@@ -1,0 +1,66 @@
+import { priceRefund, refundableLines, roundRatio, type RefundableOrderLine, type EarlierRefund, type OrderRefundLine, type StoreOrderLine, type StoreOrderCharge } from '@tallyui/core';
+import { apportionLargestRemainders } from '../order/apportion';
+
+export type PosRefundTaxRate = { code?: string; ratePpm: number; netMinor: number; taxMinor: number };
+export type PosRefundTax = { taxMinor: number; rates?: PosRefundTaxRate[] };
+
+/** ADR-095: refund tax follows each line's own rows, with a single-order-rate fallback or unassigned tax.
+ * Shipping is proportional by amount; stacked rates keep their full net base. Adjustments carry no tax. */
+export function refundTaxOf(args: {
+  lines: ReadonlyArray<RefundableOrderLine & Pick<StoreOrderLine, 'taxLines'>>;
+  refunds: readonly EarlierRefund[];
+  request: readonly OrderRefundLine[];
+  /** The order's own per-rate rows (StoreOrder.taxLines), for the single-rate fallback. */
+  orderTaxLines?: ReadonlyArray<{ code?: string; ratePpm: number }>;
+  shipping?: { lines: ReadonlyArray<Pick<StoreOrderCharge, 'totalMinor' | 'taxMinor' | 'taxLines'>>; refundableMinor: number; amountMinor: number };
+}): PosRefundTax {
+  const { lines, refunds, request, orderTaxLines, shipping } = args;
+  const priced = priceRefund(lines, refunds, request);
+  let taxMinor = priced.taxMinor;
+  const available = refundableLines(lines, refunds);
+  const rates = new Map<string, PosRefundTaxRate>();
+  const key = (row: { code?: string; ratePpm: number }) => JSON.stringify([row.code ?? '', row.ratePpm]);
+  const single = orderTaxLines?.length && orderTaxLines.every((row) => key(row) === key(orderTaxLines[0])) ? orderTaxLines[0] : undefined;
+  const usable = (rows: StoreOrderLine['taxLines'], tax: number): rows is NonNullable<StoreOrderLine['taxLines']> =>
+    rows !== undefined && rows.length > 0 && tax >= 0
+    && rows.every((row) => Number.isSafeInteger(row.amountMinor) && row.amountMinor >= 0)
+    && rows.reduce((sum, row) => sum + row.amountMinor, 0) === tax;
+  const add = (row: { code?: string; ratePpm: number }, netMinor: number, taxMinor: number) => {
+    const existing = rates.get(key(row));
+    if (existing) { existing.netMinor += netMinor; existing.taxMinor += taxMinor; }
+    else rates.set(key(row), { ...(row.code === undefined ? {} : { code: row.code }), ratePpm: row.ratePpm, netMinor, taxMinor });
+  };
+  for (const share of priced.priced) {
+    const index = lines.findIndex((line) => line.id === share.orderLineId);
+    const line = lines[index], rows = line.taxLines;
+    if (usable(rows, line.taxMinor)) {
+      const k = available[index].refundedQuantity;
+      const cumulative = (quantity: number) => Number(roundRatio(BigInt(quantity) * BigInt(line.taxMinor), BigInt(line.quantity), 'half_up'));
+      const weights = rows.map((row) => BigInt(row.amountMinor));
+      const before = apportionLargestRemainders(weights, cumulative(k), 0);
+      const after = apportionLargestRemainders(weights, cumulative(k + share.quantity), 0);
+      rows.forEach((row, i) => add(row, share.netMinor, after[i] - before[i]));
+    } else if (line.taxMinor !== 0 && single) add(single, share.netMinor, share.taxMinor);
+  }
+  if (shipping) {
+    const { lines: charges, refundableMinor, amountMinor } = shipping;
+    const gross = charges.reduce((sum, line) => sum + line.totalMinor + line.taxMinor, 0);
+    const totalTax = charges.reduce((sum, line) => sum + line.taxMinor, 0);
+    const previous = gross - refundableMinor;
+    if (amountMinor > 0 && gross > 0 && previous >= 0 && previous + amountMinor <= gross) {
+      const cumulative = (amount: number) => Number(roundRatio(BigInt(amount) * BigInt(totalTax), BigInt(gross), 'half_up'));
+      const beforeTax = cumulative(previous), afterTax = cumulative(previous + amountMinor);
+      const share = afterTax - beforeTax, netMinor = amountMinor - share;
+      taxMinor += share;
+      const rows = charges.flatMap((line, lineIndex) => (line.taxLines ?? []).map((row) => ({ ...row, lineIndex })));
+      if (usable(rows, totalTax) && netMinor >= 0) {
+        const weights = rows.map((row) => BigInt(row.amountMinor));
+        const before = apportionLargestRemainders(weights, beforeTax, 0);
+        const after = apportionLargestRemainders(weights, afterTax, 0);
+        const nets = apportionLargestRemainders(charges.map((line) => BigInt(line.totalMinor)), netMinor, 0);
+        rows.forEach((row, i) => add(row, nets[row.lineIndex], after[i] - before[i]));
+      } else if (totalTax !== 0 && single) add(single, netMinor, share);
+    }
+  }
+  return rates.size ? { taxMinor, rates: [...rates.values()] } : { taxMinor };
+}
