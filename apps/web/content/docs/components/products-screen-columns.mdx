@@ -36,11 +36,42 @@ function ProductsScreen({ products }) {
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
 | `currencySymbol` | `string` | — | Passed to the price column's `ProductPrice` |
+| `edit` | `ProductEditController` | — | The `ProductEditController` from `useProductEdit` (`@tallyui/pos`). Without it the table is read-only and unchanged. |
+
+## Editing
+
+Pass `connector.productEdit` as `productEdit`, the store `context`, the `cashier` with the opt-in `editProducts` permission, and `targetOf` to `useProductEdit`. Return `null` from `targetOf` to keep a row read-only.
+
+```tsx
+import { useProductEdit } from '@tallyui/pos';
+
+function EditableProducts({ products, connector, context, cashier, targetOf }) {
+  const edit = useProductEdit({ productEdit: connector.productEdit, context, cashier, targetOf });
+  const columns = useProductsScreenColumns({ edit: edit ?? undefined });
+  return <ProductTable items={products} columns={columns} />;
+}
+```
+
+Regular price and Sale price replace Price. Focusing a price or Stock on hand reads the store and shows its snapshot value, even when the table showed a different value. Edit state belongs to the product, not to the row object, so a pull or stock overlay that replaces a row keeps its open edit and its last notice; the next focus reads the store again. Stock shows its location when available. Manage is enabled only when the open snapshot offers it.
+
+Blur or press Enter to commit. An absent field shows “Not editable from the till.” A save shows the new value without a toast. Other outcomes show a notice under the cell:
+
+| Outcome | Notice |
+|---------|--------|
+| Conflict, fresh value `v` | `The store has changed this to ${v}. Nothing was saved.` |
+| Conflict, field absent | The store no longer offers this field. Nothing was saved. |
+| Already at the requested value | `The store already has ${v}.` (`v` falls back to `this value`) |
+| Refused: `forbidden` | This store does not let you edit products. |
+| Refused: `not_found` | This product is no longer in the store. |
+| Refused: `invalid` | The store refused this value. Nothing was saved. |
+| `read_failed` | Could not read this product from the store. |
+| `unconfirmed`: `ProductEditPricesChangedError` | `error.message` |
+| `unconfirmed`: any other error | The store did not confirm the change. Check it in the store before trying again. |
 
 ## Differences from WCPOS v2
 
-The columns are read-only. The quantity is text and the Manage switch is disabled; edits go through each platform's own API.
+Without `edit`, the columns are read-only. The quantity is text and the Manage switch is disabled; edits go through each platform's own API.
 
 Manage reads the core stock contract: `getStock(doc).quantity` is defined only when every variant is tracked, so the switch is on exactly then.
 
-There is one Price column. v2's separate Regular price and Sale price columns are left out, because `ProductPrice` already shows a sale price next to the price it replaces.
+The read-only table has one Price column. `ProductPrice` shows a sale price next to the price it replaces.

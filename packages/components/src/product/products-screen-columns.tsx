@@ -1,12 +1,14 @@
 import { useMemo } from 'react';
 import { useProductTraits, useTraitContext, type ProductTraits, type TraitContext } from '@tallyui/core';
 import { productSortValue } from '@tallyui/pos';
+import type { ProductEditController } from '@tallyui/pos';
 import { View } from 'react-native';
 import { HStack, Switch, Text, VStack } from '../ui';
 import { ProductImage } from './product-image';
 import { ProductTitle } from './product-title';
 import { ProductPrice } from './product-price';
 import { ProductStockBadge } from './product-stock-badge';
+import { EditablePriceCell, EditableStockCell } from './products-screen-edit-cells';
 import type { ProductTableColumn } from './product-table';
 
 // v2's Products screen thumbnail, about 48 px.
@@ -16,11 +18,12 @@ const SORTABLE = new Set(['name', 'stock', 'category', 'price']);
 
 /**
  * WCPOS v2's Products screen read columns: image, product (with its variation count), stock with the Manage switch,
- * stock status, categories and price. Pass them to `ProductTable columns={...}`.
+ * stock status, categories and price. Pass them to `ProductTable columns={...}`. Supply `edit` for inline stock and separate regular/sale price inputs.
  */
 export function productsScreenColumns(
-  traits: ProductTraits, context?: TraitContext, options?: { currencySymbol?: string },
+  traits: ProductTraits, context?: TraitContext, options?: { currencySymbol?: string; edit?: ProductEditController },
 ): ProductTableColumn[] {
+  const edit = options?.edit;
   const columns: ProductTableColumn[] = [
     { id: 'image', header: 'Image', hideHeader: true, flex: 0.6,
       render: (doc) => <ProductImage doc={doc} size={IMAGE_SIZE} showPlaceholder className="rounded-md" /> },
@@ -38,6 +41,7 @@ export function productsScreenColumns(
       );
     } },
     { id: 'stock', header: 'Stock', flex: 1.5, render: (doc) => {
+      if (edit) return <EditableStockCell doc={doc} edit={edit} traits={traits} />;
       // "Manages stock" from the core contract, not a new trait: getStock's quantity is "the total on hand when every
       // variant is tracked, else undefined" (packages/core/src/types/traits/product.ts, getStock).
       const quantity = traits.getStock(doc).quantity;
@@ -61,14 +65,23 @@ export function productsScreenColumns(
     { id: 'price', header: 'Price', flex: 1.5, align: 'right',
       render: (doc) => <ProductPrice doc={doc} currencySymbol={options?.currencySymbol} /> },
   ];
+  if (edit) {
+    const props = { edit, traits, context, currencySymbol: options?.currencySymbol };
+    columns.splice(-1, 1,
+      { id: 'regularPrice', header: 'Regular price', flex: 1.5, align: 'right',
+        render: (doc) => <EditablePriceCell {...props} doc={doc} field="basePrice" />,
+        sortValue: (doc) => productSortValue(doc, 'price', traits, context) },
+      { id: 'salePrice', header: 'Sale price', flex: 1.5, align: 'right',
+        render: (doc) => <EditablePriceCell {...props} doc={doc} field="salePrice" /> });
+  }
   return columns.map((column) => SORTABLE.has(column.id)
     ? { ...column, sortValue: (doc) => productSortValue(doc, column.id, traits, context) } : column);
 }
 
 /** `productsScreenColumns` from the ConnectorProvider's traits, memoised; requires a ConnectorProvider. */
-export function useProductsScreenColumns(options?: { currencySymbol?: string }): ProductTableColumn[] {
+export function useProductsScreenColumns(options?: { currencySymbol?: string; edit?: ProductEditController }): ProductTableColumn[] {
   const traits = useProductTraits();
   const context = useTraitContext();
-  const currencySymbol = options?.currencySymbol;
-  return useMemo(() => productsScreenColumns(traits, context, { currencySymbol }), [traits, context, currencySymbol]);
+  const { currencySymbol, edit } = options ?? {};
+  return useMemo(() => productsScreenColumns(traits, context, { currencySymbol, edit }), [traits, context, currencySymbol, edit]);
 }

@@ -20,6 +20,7 @@ const screens = [
   { href: '/pos/category-nav', label: 'CategoryNav' },
   { href: '/pos/product-variant-picker', label: 'ProductVariantPicker' },
   { href: '/pos/products-screen', label: 'Products screen' },
+  { href: '/pos/products-edit', label: 'Products edit' },
   { href: '/pos/phone-sale', label: 'Phone sale' },
   { href: '/pos/split-sale', label: 'Split sale' },
   // Checkout
