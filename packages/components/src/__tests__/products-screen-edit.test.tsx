@@ -1,0 +1,178 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { ConnectorProvider, formatMoney, ProductEditPricesChangedError, type ProductEditSnapshot, type ProductEditTarget } from '@tallyui/core';
+import { medusaConnector, medusaProductTraits } from '@tallyui/connector-medusa';
+import type { ProductEditCell, ProductEditController } from '@tallyui/pos';
+import { ProductTable } from '../product/product-table';
+import { productsScreenColumns, useProductsScreenColumns } from '../product/products-screen-columns';
+import { productEditNoticeText } from '../product/products-screen-edit-cells';
+
+const doc = { id: 'tracked', title: 'Tracked', status: 'published', variants: [{ id: 'grey', title: 'Grey', sku: 'GREY',
+  prices: [{ amount: 20, currency_code: 'eur' }], manage_inventory: true, inventory_quantity: 52 }] };
+const target = { productId: doc.id, variantId: 'grey' };
+const basePrice = { amount: 1750, currency: 'EUR', taxInclusive: false };
+const stockOnHand = { quantity: 52, location: { id: 'shop', name: 'Shop' } };
+const idle: ProductEditCell = { phase: 'idle', snapshot: null, notice: null };
+
+function fakeController() {
+  const states = new Map<string, ProductEditCell>();
+  const edit = {
+    targetOf: vi.fn((): ProductEditTarget | null => target),
+    stateOf: vi.fn((key: ProductEditTarget) => states.get(key.productId) ?? idle),
+    open: vi.fn(), commit: vi.fn(), dismiss: vi.fn(),
+  } satisfies ProductEditController;
+  return { edit, states };
+}
+
+function Table({ edit }: { edit?: ProductEditController }) {
+  return <ProductTable items={[doc]} columns={useProductsScreenColumns({ edit })} />;
+}
+const table = (edit?: ProductEditController) => <ConnectorProvider connector={medusaConnector} traitContext={{ currency: 'EUR' }}>
+  <Table edit={edit} />
+</ConnectorProvider>;
+function renderEditable(snapshot?: ProductEditSnapshot) {
+  const { edit, states } = fakeController();
+  if (snapshot) states.set(target.productId, { phase: 'open', snapshot, notice: null });
+  const { rerender } = render(table(edit));
+  return { edit, setCell(cell: ProductEditCell) { states.set(target.productId, cell); rerender(table(edit)); } };
+}
+const row = () => within(screen.getByTestId('product-row-tracked'));
+const input = (name: string) => row().getByRole<HTMLInputElement>('textbox', { name });
+const cellOf = (element: HTMLElement) => within(element.closest<HTMLElement>('[role="cell"]')!);
+const change = (element: HTMLElement, value: string) => fireEvent.change(element, { target: { value } });
+
+afterEach(cleanup);
+
+describe('Products screen inline editing', () => {
+  it('E1 keeps the read-only columns and disabled Manage switch without edit', () => {
+    expect(productsScreenColumns(medusaProductTraits).map((column) => column.id)).toEqual([
+      'image', 'name', 'stock', 'stockStatus', 'category', 'price',
+    ]);
+    render(table());
+    expect(row().queryByRole('textbox')).toBeNull();
+    expect(row().getByRole('switch', { name: 'Manage' }).getAttribute('aria-disabled')).toBe('true');
+  });
+
+  it('E2 replaces Price with separate regular and sale columns and keeps the regular sort', () => {
+    const columns = productsScreenColumns(medusaProductTraits, { currency: 'EUR' }, { edit: fakeController().edit });
+    expect(columns.map((column) => column.id)).toEqual(['image', 'name', 'stock', 'stockStatus', 'category', 'regularPrice', 'salePrice']);
+    expect(columns.map((column) => column.header)).toEqual(['Image', 'Product', 'Stock', 'Stock Status', 'Categories', 'Regular price', 'Sale price']);
+    for (const column of columns.slice(-2)) expect(column).toMatchObject({ flex: 1.5, align: 'right' });
+    expect(columns.filter((column) => column.sortValue).map((column) => column.id)).toEqual(['name', 'stock', 'category', 'regularPrice']);
+  });
+
+  it('E3 renders a read-only row when there is no target', () => {
+    const { edit } = fakeController();
+    edit.targetOf.mockReturnValue(null);
+    render(table(edit));
+    expect(row().queryByRole('textbox')).toBeNull();
+    expect(row().getByTestId('product-stock-quantity').textContent).toBe('52');
+    expect(row().getByRole('switch', { name: 'Manage' }).getAttribute('aria-disabled')).toBe('true');
+  });
+
+  it('E4 reads on focus, ignores typing during the read and shows the fresh snapshot', () => {
+    const { edit, setCell } = renderEditable();
+    const regular = input('Regular price');
+    expect(regular.value).toBe('20.00');
+    fireEvent.focus(regular);
+    expect(edit.open).toHaveBeenCalledWith(target, doc, 'basePrice');
+    setCell({ ...idle, phase: 'reading' });
+    expect(cellOf(regular).getByTestId('product-edit-busy')).toBeTruthy();
+    change(regular, '99');
+    expect(regular.value).toBe('20.00');
+    fireEvent.blur(regular);
+    expect(edit.commit).not.toHaveBeenCalled();
+    setCell({ phase: 'open', snapshot: { basePrice }, notice: null });
+    expect(regular.value).toBe('17.50');
+    expect(cellOf(regular).queryByTestId('product-edit-busy')).toBeNull();
+  });
+
+  it('E5 commits minor units on blur and rejects invalid prices', () => {
+    const { edit } = renderEditable({ basePrice });
+    const regular = input('Regular price');
+    change(regular, '21.00');
+    fireEvent.blur(regular);
+    expect(edit.commit).toHaveBeenCalledWith(target, 'basePrice', 2100);
+    edit.commit.mockClear();
+    change(regular, 'abc');
+    fireEvent.blur(regular);
+    expect(cellOf(regular).getByTestId('product-edit-error').textContent).toBe('Enter a number.');
+    expect(edit.commit).not.toHaveBeenCalled();
+    change(regular, '22.00');
+    expect(cellOf(regular).queryByTestId('product-edit-error')).toBeNull();
+  });
+
+  it('E6 commits null when a sale price is cleared and submitted', () => {
+    const { edit } = renderEditable({ salePrice: basePrice });
+    const sale = input('Sale price');
+    expect(sale.value).toBe('17.50');
+    change(sale, '');
+    fireEvent.keyDown(sale, { key: 'Enter' });
+    expect(edit.commit).toHaveBeenCalledWith(target, 'salePrice', null);
+  });
+
+  it('E7 shows the stock location and commits only whole numbers', () => {
+    const { edit } = renderEditable({ stockOnHand });
+    expect(row().getByTestId('product-edit-location').textContent).toBe('At Shop');
+    const stock = input('Stock on hand');
+    change(stock, '5');
+    fireEvent.blur(stock);
+    expect(edit.commit).toHaveBeenCalledWith(target, 'stockOnHand', 5);
+    edit.commit.mockClear();
+    change(stock, '1.5');
+    fireEvent.blur(stock);
+    expect(cellOf(stock).getByTestId('product-edit-error').textContent).toBe('Enter a whole number.');
+    expect(edit.commit).not.toHaveBeenCalled();
+  });
+
+  it('E8 enables Manage only for an open snapshot offering manageStock', () => {
+    const { edit, setCell } = renderEditable({ stockOnHand });
+    const toggle = row().getByRole('switch', { name: 'Manage' });
+    expect(toggle.getAttribute('aria-disabled')).toBe('true');
+    expect(toggle.getAttribute('aria-checked')).toBe('true');
+    setCell({ phase: 'open', snapshot: { stockOnHand, manageStock: { value: 'off' } }, notice: null });
+    expect(toggle.getAttribute('aria-disabled')).not.toBe('true');
+    expect(toggle.getAttribute('aria-checked')).toBe('false');
+    fireEvent.click(toggle);
+    expect(edit.commit).toHaveBeenCalledWith(target, 'manageStock', 'on');
+  });
+
+  it('E9 locks a field absent from the snapshot instead of rendering its input', () => {
+    renderEditable({ basePrice, stockOnHand });
+    expect(row().getByTestId('product-edit-locked').textContent).toBe('Not editable from the till.');
+    expect(row().queryByRole('textbox', { name: 'Sale price' })).toBeNull();
+  });
+
+  it('E10 shows and dismisses a conflict only in its own cell, even if locked', () => {
+    const { edit, setCell } = renderEditable();
+    const regular = cellOf(input('Regular price'));
+    const sale = cellOf(input('Sale price'));
+    const snapshot = { basePrice };
+    setCell({ phase: 'open', snapshot, notice: { kind: 'conflict', field: 'basePrice', snapshot } });
+    expect(regular.getByTestId('product-edit-notice').textContent).toContain(`The store has changed this to ${formatMoney(basePrice)}. Nothing was saved.`);
+    fireEvent.click(regular.getByRole('button', { name: 'Dismiss' }));
+    expect(edit.dismiss).toHaveBeenCalledWith(target);
+    setCell({ phase: 'open', snapshot, notice: { kind: 'conflict', field: 'salePrice', snapshot } });
+    expect(regular.queryByTestId('product-edit-notice')).toBeNull();
+    expect(sale.getByTestId('product-edit-notice').textContent).toContain('The store no longer offers this field. Nothing was saved.');
+  });
+
+  it('E11 distinguishes each store outcome without claiming an unconfirmed write failed', () => {
+    const field = 'basePrice';
+    const snapshot = { basePrice };
+    const describe = () => '€17.50';
+    const absent = () => undefined;
+    expect(productEditNoticeText({ kind: 'conflict', field, snapshot }, describe)).toBe('The store has changed this to €17.50. Nothing was saved.');
+    expect(productEditNoticeText({ kind: 'conflict', field, snapshot }, absent)).toBe('The store no longer offers this field. Nothing was saved.');
+    expect(productEditNoticeText({ kind: 'already', field, snapshot }, describe)).toBe('The store already has €17.50.');
+    expect(productEditNoticeText({ kind: 'already', field, snapshot }, absent)).toBe('The store already has this value.');
+    expect(productEditNoticeText({ kind: 'refused', code: 'forbidden', field }, describe)).toBe('This store does not let you edit products.');
+    expect(productEditNoticeText({ kind: 'refused', code: 'not_found', field }, describe)).toBe('This product is no longer in the store.');
+    expect(productEditNoticeText({ kind: 'refused', code: 'invalid', field }, describe)).toBe('The store refused this value. Nothing was saved.');
+    expect(productEditNoticeText({ kind: 'read_failed', field, error: new Error() }, describe)).toBe('Could not read this product from the store.');
+    const error = new ProductEditPricesChangedError(['regular']);
+    expect(productEditNoticeText({ kind: 'unconfirmed', field, error }, describe)).toBe(error.message);
+    expect(productEditNoticeText({ kind: 'unconfirmed', field, error: new Error() }, describe))
+      .toBe('The store did not confirm the change. Check it in the store before trying again.');
+  });
+});
