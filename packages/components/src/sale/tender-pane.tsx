@@ -41,6 +41,7 @@ export interface TenderPaneProps {
   /** Draws the payments ledger in the pane. Pass `false` when the host shows it in the cart column, as v2 does (Cart's `tenderLedger`). Default `true`. */
   ledger?: boolean;
   /** Draws the Back button: `sale.cancelTender`, or the cancel-payment view first when money was taken here. Pass `false` when the host leaves the tender stage itself, as v2's phone checkout does. Default `true`. */ back?: boolean;
+  /** Each new value after mount acts as a press of Back: the cancel-payment view when money was taken here, otherwise sale.cancelTender. Ignored at mount, while a take is in flight, and while the view is open. For a host exit drawn with back={false}, such as v2's phone header close. */ backRequest?: number;
   /** Passed to the ledger: v2's "Cancel this payment?" before a leg is voided. Default `false`: Cancel payment voids at once. */
   confirmVoid?: boolean;
   /** Passed to the ledger: runs before Cancel payment voids a leg; the void waits for it, and `false` or a throw keeps the leg. */
@@ -78,7 +79,7 @@ const rowsSince = (payments: readonly Leg[], plan: TenderPlan | null) => {
     .map((leg) => ({ title: leg.method, amountMinor: leg.amountMinor }));
 };
 
-export function TenderPane({ sale, state, dispatch, methods, ledger = true, back = true, confirmVoid, beforeVoid, afterVoid, beforeTake, onTaken, offline, percentSplit }: TenderPaneProps): JSX.Element | null {
+export function TenderPane({ sale, state, dispatch, methods, ledger = true, back = true, backRequest, confirmVoid, beforeVoid, afterVoid, beforeTake, onTaken, offline, percentSplit }: TenderPaneProps): JSX.Element | null {
   const formatMoney = useFormatMoney();
   const { order, stage } = sale;
   const t = useT();
@@ -111,8 +112,16 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
   const legsKey = order.payments.map((leg) => `${leg.id}:${legStatus(leg)}`).join(',');
   useEffect(() => { setRefusal(false); }, [legsKey]);
   useLayoutEffect(() => { setSaleChanged(false); }, [legsKey]);
-  const latest = useRef({ sale, state, legsKey, input: null as Parameters<Sale['addTender']>[0] | null });
-  latest.current = { sale, state, legsKey, input: null };
+  const pressBack = () => cancelLegs(order).length ? setCancelling(true) : sale.cancelTender();
+  const latest = useRef({ sale, state, legsKey, pressBack, pending, cancelling, input: null as Parameters<Sale['addTender']>[0] | null });
+  latest.current = { sale, state, legsKey, pressBack, pending, cancelling, input: null };
+  const previousRequest = useRef(backRequest);
+  useEffect(() => {
+    if (Object.is(previousRequest.current, backRequest)) return;
+    previousRequest.current = backRequest;
+    const current = latest.current;
+    if (backRequest !== undefined && current.sale.stage.kind === 'tender' && !current.pending && !current.cancelling) current.pressBack();
+  }, [backRequest]);
   const snapshot = () => {
     const { sale: current, state: entry, legsKey: legs, input } = latest.current;
     return JSON.stringify([current.order.id, current.stage.kind, legs, current.order.balanceDueMinor, entry.methodId, entry.entryMinor, entry.entryMode, entry.entryDirty, entry.pickedUnits, entry.plan, input]);
@@ -433,6 +442,6 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
         <Text className="text-center font-semibold text-primary-foreground">{t('tender.continue')}</Text>
       </Pressable>
     </> : null}
-    {back ? <Pressable accessibilityRole="button" disabled={pending} onPress={() => (cancelLegs(order).length ? setCancelling(true) : sale.cancelTender())} className={button}><Text className="text-center text-foreground">{t('common.back')}</Text></Pressable> : null}
+    {back ? <Pressable accessibilityRole="button" disabled={pending} onPress={pressBack} className={button}><Text className="text-center text-foreground">{t('common.back')}</Text></Pressable> : null}
   </View>;
 }
