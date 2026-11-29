@@ -7061,7 +7061,9 @@ interface OrderCreatePayload {
   {paymentId, minor}, counted in totalMinor. Part payments and non-cash legs are never rounded. A remainder that
   rounds to zero closes the sale. An entry lives while its leg counts toward paid and clears when the leg is voided or
   fails; it is never re-derived under taken money. Each connector carries it its platform's way." A till rounds only
-  against a store whose connector declares the cashRounding capability.
+  against a store whose connector declares the cashRounding capability. Amended 2026-11-28 (item 8): when another leg
+  that an entry depended on stops counting, the entry is re-derived or dropped. Otherwise it is never re-derived under
+  taken money.
 - **Details:**
   1. **Zero remainder.** When the remainder rounds to 0, the entry's `paymentId` is the last leg in `order.payments`
      that counts toward paid and is a cash leg; when no counting leg is cash, it is the last counting leg (`writeOffLeg`).
@@ -7069,7 +7071,8 @@ interface OrderCreatePayload {
      the write-off on the last counting leg that was not a cash pick, so it could sit on a card under a later cash
      entry; since every entry now counts toward a remainder (item 7), it goes on the last cash leg. A non-cash leg
      carries the write-off only when no counting leg is cash at the moment of the write-off; a cash leg taken later
-     rounds against it and carries its own entry, and the void rule (item 6) keeps the two a stack. The write-off
+     rounds against it and carries its own entry, and the void rules (items 6 and 8) keep the two consistent: the
+     write-off depended on every leg that counted when it was made, so voiding any of them re-derives it. The write-off
      counts on the Z of the session that took the cash leg it sits on (session-store.ts, unchanged), so when a sale's
      legs were taken in two sessions its write-off can move from the card leg's session to the cash leg's; cash
      rounding then sits with the cash. With
@@ -7109,9 +7112,10 @@ interface OrderCreatePayload {
      for up, (−inc, 0] for down. Connectors check against R per mode; that is the number they use. Why it holds:
      every rounding event (a settle, a carried pick, a write-off) rounds the goods less the live entries, so it leaves
      S = round(x) − x, which is in R. A leg carrying an entry cannot be voided while a later live cash leg carries one
-     (`cashVoidRefusal`, whatever the earlier leg's method), so the entries are a stack and a void pops back to an
-     earlier S. A search pins it
-     (`cash-rounding.search.test.ts`: every reached state, open or closed, has S in R, and none is stranded). Its
+     (`cashVoidRefusal`, whatever the earlier leg's method), so the entries are a stack. A void pops back to an
+     earlier S and re-derives the settle or write-off that depended on the voided leg (item 8). A search pins it
+     (`cash-rounding.search.test.ts`: every reached state, open or closed, has S in R, and none is stranded; after
+     every void, each live part still holds for the legs that count). Its
      limits: at most 16 entries (the order.create cap); goods sets of 2 to 3 increments plus a few minor units, and the
      fixed rows of the #1365 and S8 reviews; multi-unit picks beyond merged lines are not searched; sales closed before
      this change may hold larger sums and are read as they are, with no migration. Reopening such a sale and closing
@@ -7163,7 +7167,9 @@ interface OrderCreatePayload {
      - **Connector shapes.** A connector carrying `cashRounding` must accept any entry with |minor| < inc on a cash
        leg, of either sign in every mode; several entries per sale, up to 16; and an entry on a non-cash leg (the
        zero-remainder write-off when no counting leg was cash), which may sit before later cash legs' entries. The
-       entries' sum is in R(mode) (item 6). The one exception is a sale stored before the carry rule and closed again
+       till no longer makes that shape on a new sale, because a write-off is re-derived when a leg it depended on is
+       voided (item 8). Connectors still accept it: sales stored before item 8 can carry it, and so can their
+       reopens. The entries' sum is in R(mode) (item 6). The one exception is a sale stored before the carry rule and closed again
        after a reopen: its sum can stay outside R, and one new entry, not necessarily the last, can reach one
        increment or more (item 6). Copyable order.create rows are in the PR that made the carry rule.
      - **Per-entry basis: considered and rejected** (Front desk, 2026-11-26; #1368, #1364). Each entry would have
@@ -7173,8 +7179,79 @@ interface OrderCreatePayload {
        not sent either: with the aggregate bound as the check, it adds nothing a server can check. A connector
        checks a closed sale's sum of live entries against R(mode) (item 6), not each entry against a basis; the
        stored-reopen exception above still applies.
+  8. **A void re-derives what depended on the voided leg (#1477).** Amended 2026-11-28 (Front desk, Q1), verbatim:
+     "yes to the selective re-derive (each entry records the leg it depended on; a void drops or recomputes only
+     those). Refusing a void is off the table, as ruled on 24 Nov." Entries are created exactly as before. Only what
+     they record changes, and what a void does with it.
+     - **What an entry records.** An entry is the sum of its *parts*, one per rounding event on its leg. Each part
+       records:
+       - its kind: a settle (item 6, including a pick promoted to a settle), a carried pick (item 7) or a write-off
+         (item 1);
+       - its amount;
+       - `dependsOn`, the legs it depended on.
+
+       For a settle or a write-off, `dependsOn` is every leg that counted toward paid when the part was made. A
+       carried pick's part depends on no other leg. Its amount is its leg's amount less its goods, and the
+       latest-first refusal (item 6) already keeps it from outliving an entry it rounded against.
+     - **The balance.** Every rule here reads the same two numbers. The balance B is the goods plus the live entries
+       less the legs that count (`balanceDueMinor`). The unrounded remainder is B less the live entries: that is the
+       goods less the counting legs, since every entry counts toward a remainder (item 7). When the remainder is
+       positive, a settle's leg amount A is its rounded value, and the settle's part is A − B. When it rounds to 0 and
+       B is positive, the write-off's part is −B. A re-run computes B and the remainder with the voided leg not
+       counting and the re-run part not live; every other live part, carried picks included, stays in both.
+     - **Where parts live.** Parts are sale state. The open sale and its parked draft keep them, so a park and resume
+       keeps them. They never reach `pos_orders`, order.create, the receipt, the Z or the customer display. Each of
+       those reads `cashRoundings` exactly as before. `cashRoundings` holds one entry per leg, the sum of its parts,
+       and only where that sum is not 0.
+       - An entry whose parts sum to 0 is no entry, so the 16-entry cap counts it as none. Its parts are kept, so a
+         later void can bring back the part that remains. Example: a pick's +0.02 merged with a write-off's −0.02.
+       - An entry with no parts is one part of unknown kind with no dependencies. This covers an entry read from a
+         stored order on reopen, and one from a draft parked before this item. It clears with its own leg, as before,
+         and no other void re-derives it. It is a known limit, alongside item 6's stored-reopen exception.
+     - **The void.** A leg L is voided when it passes `cashVoidRefusal`, which is unchanged: `VOID_LATER_CASH_FIRST`
+       stays. Then:
+       1. L's own entry clears, as before.
+       2. In leg order, each part on another live leg whose `dependsOn` includes L is run again, using the rule it
+          was made under:
+          - **A settle** stays only if its leg amount A is still the rounded remainder. If so, its part becomes A − B
+            and drops when that is 0. Otherwise it drops: the leg is now a part payment, and the next settle rounds
+            the sale. A void only raises the remainder, so A is never more than the new rounded remainder.
+          - **A write-off** stays only if B is still positive and the remainder still rounds to 0. If so, its part
+            becomes −B. Otherwise it drops, and the sale is open again.
+          - **A carried pick** is never touched.
+
+       The same applies to any leg that stops counting, for example a pending leg that fails. A void never moves
+       money: no leg's amount changes, so the drawer count is unchanged, and only the rounding line moves.
+     - **Worked cases** (increment 0.05, nearest):
+       - *The issue's scenario.* Goods 10.04. Cards pay 5.02 and 5.00, and a zero tap writes off −0.02 onto the
+         second card. Voiding the first card re-runs the write-off: B is 5.04, which does not round to 0, so it
+         drops. Cash of 5.05 then settles +0.01, and the sale closes with one entry of +0.01. Before this item it
+         closed with −0.02 and +0.03.
+       - *Merged to 0.* Goods 6.66. A pick of 3.33 is paid 3.35 (+0.02). A card pays 3.31, so B is 0.02, the
+         remainder is 0, and a zero tap writes off −0.02 onto the pick's leg. The pick's entry nets to 0 and is no
+         entry. Voiding the card drops the write-off (B 3.33, remainder 3.31), so the pick's +0.02 is back. A cash
+         settle of 3.30 then adds 3.30 − 3.33 = −0.03, and the sale closes at 6.65, as item 7's example does.
+       - *A void with no later close.* Goods 10.04. A card pays 0.01, then cash 10.05 settles (+0.02). Voiding the
+         card re-runs the settle: B and the remainder are 10.04, and 10.05 is still its rounded value, so the part
+         becomes +0.01. The sale stays closed at +0.01. Dropping the part instead would leave 10.05 against 10.04,
+         with no rounding and 0.01 change.
+       - *A carried pick, then a settle that depends on a voided leg* (Front desk, 2026-11-29). Goods 6.66. A pick
+         of 3.33 is paid 3.35 (+0.02). A card pays 0.01, and cash settles 3.30 against B 3.32 (−0.02). Voiding the
+         card re-runs the settle only. B is 3.33 and the remainder is 3.31, which still rounds to 3.30, so the part
+         becomes −0.03. The pick's +0.02 is untouched. The sale stays closed at 6.65, and its sum of −0.01 is in R.
+     - **What follows.** On a new sale with no carried pick, a closed sale carries at most one entry, and that entry
+       is in R(mode): at most half the increment for `nearest`. A sale with carried picks carries one entry per pick
+       plus the closing one, and their sum stays in R(mode), as item 7 allows.
+     - **Tests.** The 15 rows of the #1477 investigation, plus the carried-pick case above, are copied into the repo
+       spec. The issue's scenario is the lead test. Each row asserts:
+       - the entries' count and sign;
+       - their sum in R;
+       - the order.create `cashRoundings`.
+
+       The search test also checks that every live part holds after every void. Where a stored row's end entries
+       change, the PR lists the row.
 - **Consequences:** one-way: one pos_orders bump. Unrounded sales are unchanged on the wire at every order.create
-  version.
+  version. Item 8 adds no bump and no wire change: parts are draft state.
 
 ## ADR-095 Edit products in place: an optional, online `TallyConnector.productEdit?` that refuses conflicts (parity row 11)
 
