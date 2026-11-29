@@ -92,12 +92,16 @@ export function writeOffLeg<L extends { id: string; method?: string; status?: Pa
 export type CashVoidRefusal = 'later_cash_rounding';
 /**
  * ADR-094 item 6: a leg carrying a live rounding entry cannot be voided while a later live cash leg (wire method 'cash') carries one; the later cash is voided first. A non-cash leg's entry (the zero-remainder write-off) never blocks, so a leg the till cannot void never strands one it can.
+ * ADR-094 item 8, “The void”: anything holding a sale passes sale.cashRoundingParts() to detect a masked pick.
+ * Omit parts only for an order without part records (a stored or reopened order).
  */
-export function cashVoidRefusal(order: { payments: readonly { id: string; method?: string; status?: PaymentLegStatus }[]; cashRoundings?: readonly { paymentId: string; minor: number }[] }, paymentId: string): CashVoidRefusal | undefined {
+export function cashVoidRefusal(order: { payments: readonly { id: string; method?: string; status?: PaymentLegStatus }[]; cashRoundings?: readonly { paymentId: string; minor: number }[] }, paymentId: string, parts?: readonly { paymentId: string; kind: CashRoundingPart['kind']; minor: number }[]): CashVoidRefusal | undefined {
   const carries = (id: string) => (order.cashRoundings ?? []).some((entry) => entry.paymentId === id && entry.minor !== 0);
   const at = order.payments.findIndex((leg) => leg.id === paymentId);
   if (at < 0 || !carries(paymentId)) return undefined;
-  return order.payments.slice(at + 1).some((leg) => leg.method === 'cash' && countsTowardPaid(leg) && carries(leg.id)) ? 'later_cash_rounding' : undefined;
+  if (order.payments.slice(at + 1).some((leg) => leg.method === 'cash' && countsTowardPaid(leg) && carries(leg.id))) return 'later_cash_rounding';
+  if (parts && order.payments.slice(at + 1).some(leg => leg.method === 'cash' && countsTowardPaid(leg) && parts.some(part =>
+    part.paymentId === leg.id && part.minor !== 0 && (part.kind === 'pick' || part.kind === 'unknown')))) return 'later_cash_rounding';
 }
 /** The balance under a cash method's rounding, with its signed difference. */
 export function roundedDue(

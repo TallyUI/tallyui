@@ -7,6 +7,7 @@ import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
 import type { ServerCapabilities } from '@tallyui/core';
 import { payloadShapeErrors, precheckCommand } from '@tallyui/core/server';
 import { createOrderBuilder } from '../order/order-builder';
+import { countsTowardPaid } from '../tender/payment-legs';
 import { deriveExpected, paymentLedgerRows } from '../register/expected';
 import { toOrderCreateEnvelope } from './command';
 import { finalizeOrder } from './finalize';
@@ -48,6 +49,32 @@ it('R10b: the drawer expects the float plus the rounded due in cash (paymentLedg
 });
 
 describe('F2: the wire', () => {
+  it('row 16 (#1477): finalized and stored orders and order.create contain entries, never parts', async () => {
+    const builder = createOrderBuilder({ currency: 'EUR', taxContext: { getTaxRatePpm: () => 0, pricesIncludeTax: false } });
+    const [line] = ['a', 'b'].map(id => builder.addLine({ productId: id, name: id, unitPrice: { amount: 333, currency: 'EUR' } }));
+    const pick = builder.addPayment({ method: 'cash', amountMinor: 335, units: { [line]: 1 } }, { kind: 'pick', minor: 2, dependsOn: [] });
+    const card = builder.addPayment({ method: 'external', amountMinor: 1 });
+    const settle = builder.addPayment({ method: 'cash', amountMinor: 330 }, { kind: 'settle', minor: -2, dependsOn: [pick, card], rule: { incrementMinor: 5, mode: 'nearest' } });
+    expect(builder.setPaymentStatus(card, 'voided')).toBe(true);
+    const order = builder.getSnapshot();
+    expect(order.cashRoundings).toEqual([{ paymentId: pick, minor: 2 }, { paymentId: settle, minor: -3 }]);
+    const finalized = finalizeOrder({ ...order, payments: order.payments.filter(countsTowardPaid) }, { capabilities: carries });
+    const db = await createRxDatabase({ name: `cashparts${uuidv7().replaceAll('-', '')}`, storage: wrappedValidateAjvStorage({ storage: getRxStorageMemory() }), multiInstance: false });
+    try {
+      const orders = await addPosOrderCollection(db);
+      await orders.insert(finalized);
+      const stored = (await orders.findOne(finalized.id).exec())!.toJSON();
+      const payload = toOrderCreateEnvelope(finalized, 'device-1', 1, { maxVersion: 12 }).payload;
+      for (const document of [finalized, stored, payload]) {
+        expect(document.cashRoundings).toEqual([{ paymentId: finalized.payments[0].id, minor: 2 }, { paymentId: finalized.payments[1].id, minor: -3 }]);
+        for (const key of ['cashRoundingParts', 'dependsOn', 'kind']) {
+          expect(document).not.toHaveProperty(key);
+          expect(JSON.stringify(document)).not.toContain(`"${key}":`);
+        }
+      }
+    } finally { await db.remove(); }
+  });
+
   it('a rounded sale carries its entries at its content version, 4 at cap 12, and passes a flagged server', () => {
     const posOrder = finalizeOrder(rounded(), { capabilities: carries });
     expect(posOrder).toMatchObject({ totalMinor: 3130, cashRoundings: [{ paymentId: posOrder.payments[0].id, minor: 5 }] });

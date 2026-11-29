@@ -1104,6 +1104,10 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       if (changed) setError((current) => current === NOTHING_DUE ? null : current);
       return changed;
     },
+    /** ADR-094 item 8: the read-only parts used to check a void. */
+    cashRoundingParts() {
+      return Object.freeze(builderNow.current.getCashRoundingParts().map(({ paymentId, kind, minor }) => Object.freeze({ paymentId, kind, minor })));
+    },
     /** The leg stays in order.payments as voided and counts nothing; removeTender removes only a leg that took no money. Refused on the receipt. */
     voidTender(paymentId: string): boolean {
       if (stageNow.current.kind === 'receipt') { setError(SALE_FINISHED); return false; } // a finished sale's legs stay
@@ -1112,7 +1116,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       if (payment?.locked) return false;
       if (locked()) return false;
       if (!payment || (payment.method !== 'cash' && payment.method !== 'external') || !canVoidLeg(payment, paymentMethodOf(payment.method))) return false;
-      if (cashVoidRefusal(builderNow.current.getSnapshot(), paymentId)) { setError(VOID_LATER_CASH_FIRST); return false; }
+      if (cashVoidRefusal(builderNow.current.getSnapshot(), paymentId, builderNow.current.getCashRoundingParts())) { setError(VOID_LATER_CASH_FIRST); return false; }
       builderNow.current.setPaymentStatus(paymentId, 'voided');
       droppedReferences.current.delete(paymentId);
       clearStaleError();

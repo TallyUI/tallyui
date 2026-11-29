@@ -79,6 +79,20 @@ describe('nearestPayableCash', () => {
 });
 
 describe('cashVoidRefusal', () => {
+  const order = { payments: [{ id: 'a', method: 'external' }, { id: 'b', method: 'cash' }], cashRoundings: [{ paymentId: 'a', minor: -6 }] };
+  const netted = (kind: 'pick' | 'unknown' | 'settle' | 'writeOff') => [
+    { paymentId: 'b', kind, minor: 3 }, { paymentId: 'b', kind: 'writeOff' as const, minor: -3 },
+  ];
+  it.each(['pick', 'unknown', 'settle', 'writeOff'] as const)('checks a later %s part even when its entry nets to zero', kind => {
+    expect(cashVoidRefusal(order, 'a', netted(kind))).toBe(kind === 'pick' || kind === 'unknown' ? 'later_cash_rounding' : undefined);
+  });
+  it('does not refuse without parts, without an earlier entry, or for a later card or voided cash', () => {
+    expect(cashVoidRefusal(order, 'a')).toBeUndefined();
+    expect(cashVoidRefusal({ payments: order.payments }, 'a', netted('pick'))).toBeUndefined();
+    for (const later of [{ method: 'external' }, { method: 'cash', status: 'voided' as const }]) {
+      expect(cashVoidRefusal({ ...order, payments: [order.payments[0], { id: 'b', ...later }] }, 'a', netted('pick'))).toBeUndefined();
+    }
+  });
   it('a leg with no entry is not refused', () => {
     expect(cashVoidRefusal({ payments: [{ id: 'a', method: 'cash', status: 'captured' }] }, 'a')).toBeUndefined();
   });

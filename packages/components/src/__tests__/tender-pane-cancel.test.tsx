@@ -292,15 +292,15 @@ describe('cancelRefusedLeg (ADR-094 item 6)', () => {
   const c: Payment = { id: 'c', method: 'external', amountMinor: 497, status: 'captured' };
   it('(a) both cash legs are voidable', () => {
     const order: Order = { ...base, payments: [a, b], cashRoundings: [{ paymentId: 'a', minor: -2 }, { paymentId: 'b', minor: 4 }] };
-    expect(cancelRefusedLeg(order, [a, b])).toBeUndefined();
+    expect(cancelRefusedLeg(order, [a, b], [])).toBeUndefined();
   });
   it('(b) the later cash leg is not voidable', () => {
     const order: Order = { ...base, payments: [a, b], cashRoundings: [{ paymentId: 'a', minor: -2 }, { paymentId: 'b', minor: 4 }] };
-    expect(cancelRefusedLeg(order, [a])).toBe(a);
+    expect(cancelRefusedLeg(order, [a], [])).toBe(a);
   });
   it('(c) the later card leg is not voidable', () => {
     const order: Order = { ...base, payments: [a, c], cashRoundings: [{ paymentId: 'a', minor: 2 }, { paymentId: 'c', minor: -3 }] };
-    expect(cancelRefusedLeg(order, [a])).toBeUndefined();
+    expect(cancelRefusedLeg(order, [a], [])).toBeUndefined();
   });
 });
 

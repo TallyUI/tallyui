@@ -72,7 +72,7 @@ export function TenderLedger({ sale, methods, closing = false, confirmVoid = fal
   const question = askedLeg && asked ? cancelLine(t, money, askedLeg, asked, true, askedLeg.amountMinor) : undefined;
 
   const cancel = async (leg: Payment) => {
-    if (cashVoidRefusal(order, leg.id)) { sale.voidTender(leg.id); return; } // ADR-094 item 6: the core refuses and sets the error; beforeVoid never journals a refused void
+    if (cashVoidRefusal(order, leg.id, sale.cashRoundingParts())) { sale.voidTender(leg.id); return; } // ADR-094 item 6: the core refuses and sets the error; beforeVoid never journals a refused void
     if (!beforeVoid) { sale.voidTender(leg.id); return; }
     if (!claimVoid(order.id, leg.id)) return; // #1271: another view, or this ledger before a remount, is journalling this leg
     setVoiding((ids) => new Set(ids).add(leg.id));

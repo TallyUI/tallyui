@@ -35,10 +35,10 @@ export function cancelLegs(order: Order): Leg[] {
 }
 
 /** ADR-094 item 6: the first of `voidable` the core would refuse once every other voidable leg is voided, or undefined. Checked before any beforeVoid, so a refused void is never journalled. */
-export function cancelRefusedLeg(order: Order, voidable: Leg[]): Leg | undefined {
+export function cancelRefusedLeg(order: Order, voidable: Leg[], parts: ReturnType<ReturnType<typeof useSale>['cashRoundingParts']>): Leg | undefined {
   const ids = new Set(voidable.map((leg) => leg.id));
   const after = { ...order, payments: order.payments.map((leg) => (ids.has(leg.id) ? { ...leg, status: 'voided' as const } : leg)) };
-  return voidable.find((leg) => cashVoidRefusal(after, leg.id));
+  return voidable.find((leg) => cashVoidRefusal(after, leg.id, parts));
 }
 
 // Row 501: a net leg (with `tenderedMinor`) returns its `amountMinor`; a leg without `tenderedMinor` is netted as finalize nets it.
@@ -73,7 +73,7 @@ export function CancelPaymentView({ sale, methods, onClose, beforeVoid, afterVoi
   // Void latest first (ADR-094 item 6: a later cash rounding is voided before the one it was computed against). A leg the core would refuse closes the view before any beforeVoid, and the pane shows the sale's error.
   const confirm = async () => {
     if (voiding) return;
-    const refused = cancelRefusedLeg(order, voidable); if (refused) { sale.voidTender(refused.id); return onClose(); }
+    const refused = cancelRefusedLeg(order, voidable, sale.cashRoundingParts()); if (refused) { sale.voidTender(refused.id); return onClose(); }
     if (!beforeVoid) { for (const leg of latestFirst) if (!sale.voidTender(leg.id)) return onClose(); sale.cancelTender(); return; }
     setVoiding(true);
     try {

@@ -2,7 +2,7 @@
 // cashRoundings stays in R(mode), the range of roundToIncrement(u) - u, in every reached state, and that no open sale is stranded.
 // The model calls the real helpers below. The settle, pick and promotion branches of useSale.addTender are not exported, so the
 // model copies them from use-sale.ts:1029-1090 (pick amount :1029, promotion :1038-1044, pick cap :1046, settle :1056-1086) and
-// voidTender's refusal from :1115; the useSale replays in packages/components/src/__tests__/tender-cash-roundings.test.tsx (C1-C16)
+// voidTender's refusal from :1119; the useSale replays in packages/components/src/__tests__/tender-cash-roundings.test.tsx (C1-C16)
 // keep those copies honest.
 import { describe, expect, it } from 'vitest';
 import type { PaymentRounding } from '@tallyui/core';
@@ -75,7 +75,7 @@ function model(goods: number[], rule: Rule) {
   /** use-sale.ts:1112-1115: voidTender; a locked leg (from-store-order.ts) is refused. */
   const voidLeg = (s: St, idx: number): St | null => {
     const leg = s.legs[idx];
-    if (!leg.live || leg.locked || cashVoidRefusal(snap(s), leg.id)) return null;
+    if (!leg.live || leg.locked || cashVoidRefusal(snap(s), leg.id, s.parts)) return null;
     const legs = s.legs.map((l, j) => (j === idx ? { ...l, live: false } : l));
     const payments = legs.filter(l => l.live).map(l => ({ id: l.id, amountMinor: l.amt }));
     const parts = rederiveParts({ goodsMinor: G, payments, parts: s.parts, stoppedLegId: leg.id });
@@ -134,7 +134,7 @@ function model(goods: number[], rule: Rule) {
   };
   const key = (s: St) => s.legs.map((l) => `${l.method[1]}${l.amt}${l.pick ? 'p' : ''}${l.line ?? ''}${l.live ? '' : 'v'}:${s.entry[l.id] ?? 0}`).join('|') + JSON.stringify(s.parts);
   const init: St = { legs: [], entry: {}, parts: [], n: 0, ops: [] };
-  return { G, S, bal, closed, entries, moves, key, init, live, voidLeg, cashSettle, add };
+  return { G, S, bal, closed, entries, moves, key, init, live, snap, voidLeg, cashSettle, add };
 }
 type Model = ReturnType<typeof model>;
 
@@ -245,8 +245,8 @@ const PUMP2 = 'card9 card9 card9 card3 cash4075 void0 cash5 void3 card2 cash5 vo
 
 describe('ADR-094 carry rule: fixed rows', () => {
   it.each([
-    ['pump1 (main: +20)', [103, 1000, 1000, 1000, 1000], nearest5, PUMP1, [-2, 1]],
-    ['pump2 (main: +18)', [103, 1000, 1000, 1000, 1000], nearest5, PUMP2, [2, -4]],
+    ['pump1 (main: +20)', [103, 1000, 1000, 1000, 1000], nearest5, PUMP1, [-1]],
+    ['pump2 (main: +18)', [103, 1000, 1000, 1000, 1000], nearest5, PUMP2, [-2]],
     ['the reviewer\'s 52 plan (main: -6)', [12, 40], nearest5, 'pick#0:12->10 card1 card2 whole#1@35 void2 cash0', [-2, 1]],
     ['plan 103 (main: -4)', [103], nearest5, 'card5 cash100 void0 card1 cash0 void1 card98', [1]],
     ['the C2+D counterexample (down 5, goods 823)', [6, 102, 104, 101, 103, 100, 102, 104, 101], { incrementMinor: 5, mode: 'down' } as Rule,
@@ -268,6 +268,27 @@ describe('ADR-094 carry rule: fixed rows', () => {
     expect(refused).toEqual([]);
     expect(s.entry[s.legs[1].id] ?? 0).toBe(0);
     expect(m.voidLeg(s, 1), witness(m, [24], s)).not.toBeNull();
+  });
+
+  it('the masked pick (#1477): a write-off netted onto a later pick leg blocks the earlier void until that leg is voided', () => {
+    const rule = { incrementMinor: 10, mode: 'down' } as const;
+    const { m, s } = replay([106, 202, 209, 206, 203, 200, 207, 204, 201], rule,
+      'mclose8 +cash1730 void1 pick#2:209->200 pick#4:203->210 mclose18 +cash1300 void0 cardPick#8 void4 whole#0 void7 whole#3 void5 mclose8 +cash1290 void8 whole#1 void11 cardPick#5 void9 whole#7 void6 void10 pick#1:202->200 card9 void14 card15 void16 pick#1:202->200 pick#3:206->210 pick#8:201->200 pick#0:106->100 pick#6:207->210 card348 cash20 void23 void15 card26 void13 card7 whole#7');
+    const earlier = s.legs[20], later = s.legs[21];
+    expect(earlier, JSON.stringify(s)).toMatchObject({ live: true, method: 'cash', pick: true });
+    expect(s.entry[earlier.id], JSON.stringify(s)).toBe(-6);
+    expect(later, JSON.stringify(s)).toMatchObject({ live: true, method: 'cash', pick: true });
+    expect(s.parts).toContainEqual({ paymentId: later.id, kind: 'pick', minor: 3, dependsOn: [] });
+    expect(s.entry[later.id] ?? 0).toBe(0);
+    expect(m.S(s)).toBe(-7);
+    expect(m.voidLeg(s, 20)).toBeNull();
+    expect(cashVoidRefusal(m.snap(s), earlier.id, s.parts)).toBe('later_cash_rounding');
+    const withoutLater = m.voidLeg(s, 21);
+    expect(withoutLater).not.toBeNull();
+    expect(inR(rule, m.S(withoutLater!))).toBe(true);
+    const withoutBoth = m.voidLeg(withoutLater!, 20);
+    expect(withoutBoth).not.toBeNull();
+    expect(inR(rule, m.S(withoutBoth!))).toBe(true);
   });
 });
 
