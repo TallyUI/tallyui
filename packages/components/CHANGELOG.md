@@ -1,5 +1,26 @@
 # @tallyui/components
 
+## 5.9.0
+
+### Minor Changes
+
+- 2c47a5a: Add staff-only exemption reasons to Order details and OrderDetail, and prompt for missing required reasons before payment.
+- 3f79890: Add the optional `percentSplit` prop to TenderPane and Tender: WCPOS v2's Percent tile in the split strip.
+
+### Patch Changes
+
+- f7c6fbd: A payment method pressed in percent mode keeps the typed percent when the host has moved the tender view.
+- 0e33b35: TenderPane's even-split tiles wrap onto more rows on a narrow pane instead of scrolling sideways.
+- Updated dependencies [920a48a]
+- Updated dependencies [089be5c]
+- Updated dependencies [d7eba93]
+- Updated dependencies [a300a0c]
+- Updated dependencies [694aff8]
+  - @tallyui/pos@5.9.0
+  - @tallyui/core@5.9.0
+  - @tallyui/primitives@5.9.0
+  - @tallyui/theme@5.9.0
+
 ## 5.8.0
 
 ### Minor Changes

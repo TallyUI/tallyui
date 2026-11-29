@@ -1,5 +1,12 @@
 # @tallyui/database
 
+## 5.9.0
+
+### Patch Changes
+
+- Updated dependencies [089be5c]
+  - @tallyui/core@5.9.0
+
 ## 5.8.0
 
 ### Patch Changes

@@ -1,5 +1,19 @@
 # @tallyui/pos
 
+## 5.9.0
+
+### Minor Changes
+
+- 920a48a: The till freezes staff-only tax-exempt reasons at checkout, enforces the store's reason requirement, and sends stored reasons only at order.create 13.
+- d7eba93: The till can store a staff-only tax-exempt reason in `pos_orders` version 25 without changing existing sales.
+- 694aff8: Cashiers can record a staff-only tax exemption reason that stays with a parked or reopened exempt sale without appearing on receipts or the customer display.
+
+### Patch Changes
+
+- a300a0c: `setTaxExemptReason` now accepts a reason in tender until a payment is captured or in motion, so a sale switched to tax exempt after Pay can still be completed.
+- Updated dependencies [089be5c]
+  - @tallyui/core@5.9.0
+
 ## 5.8.0
 
 ### Patch Changes
