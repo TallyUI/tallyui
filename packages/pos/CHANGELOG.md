@@ -1,5 +1,44 @@
 # @tallyui/pos
 
+## 6.0.0
+
+### Major Changes
+
+- **Breaking:** `posRefundCollection()` is removed as a way to open `pos_refunds`. It now throws at start with an error that names `addPosRefundCollection` (ADR-097).
+
+  **Migration (one line):** replace the `posRefundCollection()` entry in your `addCollections` call with `const refunds = await addPosRefundCollection(db);`, and pass `refunds` wherever the collection was used, for example `useRegisterSession`'s refunds option.
+
+  **One-way storage:** `addPosRefundCollection` migrates `pos_refunds` from schema version 0 to version 1 safely. Once a till has opened this version, its data is at version 1. Never roll an app back to 5.x after that.
+
+### Minor Changes
+
+- a2b7192: Add optional per-rate `taxLines` on `StoreOrderLine` and `StoreOrderCharge` (ADR-097).
+
+  Add `refundTaxOf`, a refund's tax by rate (ADR-097). Rows are apportioned by Sainte-Laguë over the cumulative refunded tax, so no refund records a negative rate. A shipping amount with no shipping lines, or outside what is left, records no tax (`undefined`).
+
+  `pos_refunds` moves to schema version 1 (ADR-097): a refund record can carry its tax by rate (`PosRefund.tax`), and `submitOrderRefund` takes an optional `tax`, recorded when an attempt is first written; a new envelope that replaces a rejected or unsent attempt records its own `tax`, or none.
+
+  The Z takes each till refund's tax off the rate it was charged at, in the session the refund was made (ADR-097). `breakdowns` gains `refunds_tax_minor`, `refunds_tax_unassigned_minor` (refund tax with no recorded rate, its own figure) and `refunds_tax_partial`; the Z document carries `refund_tax_note` (`REFUND_TAX_NOTE`) and `refund_tax_unassigned`, and the closure sheet shows the note. A session with no refunds is unchanged.
+
+  ClosureSheet shows REFUND_TAX_NOTE when a session's refund tax is not all by rate (ADR-097).
+
+  `RefundForm` takes optional `shippingLines` and `orderTaxLines` and calls `onConfirm(value, { tax })` with the refund's tax by rate (ADR-097), or `onConfirm(value, {})` when it records none; pass `tax` to `submitOrderRefund`. `RefundFormValue` is unchanged, and a one-argument `onConfirm` still works.
+  `lines` may carry each line's `taxLines`, which the refund's tax by rate reads.
+
+  **Upgrade notes**
+
+  - **Apps must switch.** Open the collection with `await addPosRefundCollection(db)`, which migrates a version-0 collection safely. `posRefundCollection()` now throws at start with an error naming `addPosRefundCollection`, because adding the collection with `addCollections` would run RxDB's own migration.
+  - **Storage is one-way.** Once a till has opened this version, `pos_refunds` is at schema version 1. Never roll an app back across this version.
+
+- ac645e8: `sale.voidRefusal(paymentId)` returns why `voidTender` would refuse a payment now, read from the live sale; `voidTender` runs the same check. The tender ledger checks it at the press and the cancel-payment view before each leg's `beforeVoid`, so the host's `beforeVoid` never journals a void the core refuses, even when the sale changed after the render. In development, passing `beforeVoid` without `afterVoid` warns once.
+
+### Patch Changes
+
+- 89febf1: `useProductEdit` stops waiting for the store after 15 seconds. A read ends with `read_failed`, a save ends with `unconfirmed`, and an answer that arrives later is ignored.
+- 48ca15e: `useSale` refuses `startTender`, `setTender` and `addTender` with `TAX_EXEMPT_UNAVAILABLE` on a tax-exempt sale once the store's capabilities no longer offer exemption, so no payment is taken on a sale `finalizeOrder` would refuse. Turning exemption off stays allowed, and the sale pays again when the capability returns.
+- Updated dependencies [a2b7192]
+  - @tallyui/core@6.0.0
+
 ## 5.13.0
 
 ### Patch Changes
