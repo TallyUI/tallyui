@@ -43,7 +43,7 @@ import { RefundForm } from '@tallyui/components';
 
 | Prop | Type | Default | Description |
 |------|------|---------|-------------|
-| `lines` | `ReadonlyArray<RefundableOrderLine & { name: string }>` | --- | Required order lines with `id`, `quantity`, `totalMinor`, `taxMinor`, and `name` |
+| `lines` | `ReadonlyArray<RefundableOrderLine & Pick<StoreOrderLine, 'taxLines'> & { name: string }>` | --- | Required order lines with `id`, `quantity`, `totalMinor`, `taxMinor` and `name`; optional `taxLines` give the refund's tax by rate |
 | `refunds` | `readonly EarlierRefund[]` | --- | Required earlier refunds, each with `lines` containing `orderLineId` and `quantity` |
 | `currency` | `string` | --- | Required currency for parsing and formatting amounts |
 | `orderReference` | `string` | --- | Required order number shown in the confirmation |

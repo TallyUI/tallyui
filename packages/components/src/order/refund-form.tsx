@@ -1,6 +1,6 @@
 import { useRef, useState, type JSX } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
-import { useFormatMoney, useMoneyFormat, useOptionalConnector, type MoneyFormat, type OrderRefundPayload, type StoreOrderCharge } from '@tallyui/core';
+import { useFormatMoney, useMoneyFormat, useOptionalConnector, type MoneyFormat, type OrderRefundPayload, type StoreOrderCharge, type StoreOrderLine } from '@tallyui/core';
 import { priceRefund, refundableLines, refundTaxOf, type EarlierRefund, type PosRefundTax, type RefundableOrderLine } from '@tallyui/pos';
 import { QuantityStepper } from '../input/quantity-stepper';
 import { errorText } from '../lib/error-text';
@@ -16,8 +16,8 @@ export type RefundFormValue = Pick<OrderRefundPayload,
   'lines' | 'shippingMinor' | 'adjustmentMinor' | 'totalMinor' | 'destination' | 'reason'>;
 
 export interface RefundFormProps {
-  /** The order's lines; a StoreOrderLine fits. */
-  lines: ReadonlyArray<RefundableOrderLine & { name: string }>;
+  /** The order's lines; a StoreOrderLine fits, and its taxLines give the refund's tax by rate (ADR-097). */
+  lines: ReadonlyArray<RefundableOrderLine & Pick<StoreOrderLine, 'taxLines'> & { name: string }>;
   /** Earlier refunds' lines, subtracted by order line id. */
   refunds: readonly EarlierRefund[];
   currency: string;
@@ -123,13 +123,12 @@ export function RefundForm({
       reason: reason.trim(),
     };
     // ADR-097: the refund's tax by rate, for the record only; the payload stays as the wire defines it.
-    const tax = refundTaxOf({
+    try { const tax = refundTaxOf({
       lines, refunds, request,
       ...(orderTaxLines ? { orderTaxLines } : {}),
       ...((shippingMinor as number) > 0
         ? { shipping: { lines: shippingLines, refundableMinor: refundableShippingMinor, amountMinor: shippingMinor as number } } : {}),
     });
-    try {
       await onConfirm(value, tax ? { tax } : {});
     } catch (e) {
       setThrown(errorText(e));

@@ -15,6 +15,7 @@ The Z takes each till refund's tax off the rate it was charged at, in the sessio
 ClosureSheet shows REFUND_TAX_NOTE when a session's refund tax is not all by rate (ADR-097).
 
 `RefundForm` takes optional `shippingLines` and `orderTaxLines` and calls `onConfirm(value, { tax })` with the refund's tax by rate (ADR-097), or `onConfirm(value, {})` when it records none; pass `tax` to `submitOrderRefund`. `RefundFormValue` is unchanged, and a one-argument `onConfirm` still works.
+`lines` may carry each line's `taxLines`, which the refund's tax by rate reads.
 
 **Upgrade notes**
 

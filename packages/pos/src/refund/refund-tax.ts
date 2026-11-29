@@ -1,5 +1,5 @@
 import { priceRefund, refundableLines, roundRatio, type RefundableOrderLine, type EarlierRefund, type OrderRefundLine, type StoreOrderLine, type StoreOrderCharge } from '@tallyui/core';
-import { apportionLargestRemainders, apportionSainteLague } from '../order/apportion';
+import { apportionSainteLague } from '../order/apportion';
 
 export type PosRefundTaxRate = { code?: string; ratePpm: number; netMinor: number; taxMinor: number };
 export type PosRefundTax = { taxMinor: number; rates?: PosRefundTaxRate[] };
@@ -49,7 +49,9 @@ export function refundTaxOf(args: {
     const gross = charges.reduce((sum, line) => sum + line.totalMinor + line.taxMinor, 0);
     const totalTax = charges.reduce((sum, line) => sum + line.taxMinor, 0);
     const previous = gross - refundableMinor;
-    if (amountMinor > 0 && gross > 0 && previous >= 0 && previous + amountMinor <= gross) {
+    if (amountMinor > 0 && gross > 0 && previous >= 0 && previous + amountMinor <= gross
+      && Number.isSafeInteger(refundableMinor) && Number.isSafeInteger(amountMinor)
+      && charges.every((line) => Number.isSafeInteger(line.totalMinor) && Number.isSafeInteger(line.taxMinor))) {
       const cumulative = (amount: number) => Number(roundRatio(BigInt(amount) * BigInt(totalTax), BigInt(gross), 'half_up'));
       const beforeTax = cumulative(previous), afterTax = cumulative(previous + amountMinor);
       const share = afterTax - beforeTax, netMinor = amountMinor - share;
@@ -59,8 +61,10 @@ export function refundTaxOf(args: {
         const weights = rows.map((row) => BigInt(row.amountMinor));
         const before = apportionSainteLague(weights, beforeTax, 0);
         const after = apportionSainteLague(weights, afterTax, 0);
-        const nets = apportionLargestRemainders(charges.map((line) => BigInt(line.totalMinor)), netMinor, 0);
-        rows.forEach((row, i) => add(row, nets[row.lineIndex], after[i] - before[i]));
+        const lineWeights = charges.map((line) => BigInt(line.totalMinor));
+        const netsBefore = apportionSainteLague(lineWeights, previous - beforeTax, 0);
+        const netsAfter = apportionSainteLague(lineWeights, previous + amountMinor - afterTax, 0);
+        rows.forEach((row, index) => add(row, netsAfter[row.lineIndex] - netsBefore[row.lineIndex], after[index] - before[index]));
       } else if (totalTax !== 0 && single) add(single, netMinor, share);
     } else if (amountMinor > 0) return undefined;
   }

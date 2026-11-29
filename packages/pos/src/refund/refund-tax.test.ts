@@ -262,4 +262,73 @@ describe('refundTaxOf', () => {
       lines: [{ ...charge, taxLines: [{ ...charge.taxLines[0], amountMinor: 60 }] }], refundableMinor: 1100, amountMinor: 550,
     } })).toStrictEqual({ taxMinor: 50 });
   });
+
+  it("RT16: two shipping lines refunded 77, 77, 76 land each rate's net on its line", () => {
+    const lines = [
+      { totalMinor: 100, taxMinor: 10, taxLines: [{ code: 'A', ratePpm: 100000, amountMinor: 10 }] },
+      { totalMinor: 100, taxMinor: 20, taxLines: [{ code: 'B', ratePpm: 200000, amountMinor: 20 }] },
+    ];
+    const results = [[77, 230], [77, 153], [76, 76]].map(([amountMinor, refundableMinor]) => refundTaxOf({
+      lines: [], refunds: [], request: [], shipping: { lines, amountMinor, refundableMinor },
+    })!);
+    expect(results.map(result => result.taxMinor)).toEqual([10, 10, 10]);
+    expect(results[0].rates!.map(rate => [rate.code, rate.netMinor])).toEqual([['A', 34], ['B', 33]]);
+    const rates = results.flatMap(result => result.rates!);
+    for (const rate of rates) {
+      expect(rate.netMinor).toBeGreaterThanOrEqual(0);
+      expect(rate.taxMinor).toBeGreaterThanOrEqual(0);
+    }
+    for (const line of lines) {
+      const byCode = rates.filter(rate => rate.code === line.taxLines[0].code);
+      expect(byCode.reduce((sum, rate) => sum + rate.netMinor, 0)).toBe(line.totalMinor);
+      expect(byCode.reduce((sum, rate) => sum + rate.taxMinor, 0)).toBe(line.taxMinor);
+    }
+  });
+
+  it('RT17: cumulative shipping nets over random lines and sequences never go negative and land on each line', { timeout: 60_000 }, () => {
+    let seed = 1525;
+    const randomBelow = (limit: number) => {
+      let value = seed = (seed + 0x6d2b79f5) | 0;
+      value = Math.imul(value ^ (value >>> 15), value | 1);
+      value ^= value + Math.imul(value ^ (value >>> 7), value | 61);
+      return Math.floor(((value ^ (value >>> 14)) >>> 0) / 2 ** 32 * limit);
+    };
+    for (let caseIndex = 0; caseIndex < 300; caseIndex++) {
+      const lines = Array.from({ length: 2 + randomBelow(3) }, (_, index) => {
+        const totalMinor = randomBelow(5001), taxMinor = randomBelow(1001);
+        return { totalMinor, taxMinor, taxLines: [{ code: `R${index}`, ratePpm: (index + 1) * 10000, amountMinor: taxMinor }] };
+      });
+      const gross = lines.reduce((sum, line) => sum + line.totalMinor + line.taxMinor, 0);
+      if (gross === 0) continue;
+      const rates = [];
+      let refundableMinor = gross;
+      for (let parts = 1 + randomBelow(Math.min(5, gross)); parts > 0; parts--) {
+        const amountMinor = parts === 1 ? refundableMinor : 1 + randomBelow(refundableMinor - parts + 1);
+        const result = refundTaxOf({ lines: [], refunds: [], request: [], shipping: { lines, amountMinor, refundableMinor } })!;
+        expect(result.rates!.reduce((sum, rate) => sum + rate.taxMinor, 0)).toBe(result.taxMinor);
+        for (const rate of result.rates!) {
+          expect(rate.netMinor).toBeGreaterThanOrEqual(0);
+          expect(rate.taxMinor).toBeGreaterThanOrEqual(0);
+          rates.push(rate);
+        }
+        refundableMinor -= amountMinor;
+      }
+      for (const line of lines) {
+        const byCode = rates.filter(rate => rate.code === line.taxLines[0].code);
+        expect(byCode.reduce((sum, rate) => sum + rate.netMinor, 0)).toBe(line.totalMinor);
+        expect(byCode.reduce((sum, rate) => sum + rate.taxMinor, 0)).toBe(line.taxMinor);
+      }
+    }
+  });
+
+  it('RT18: fractional shipping values record no tax instead of throwing', () => {
+    const valid = { totalMinor: 1200, taxMinor: 100 };
+    for (const shipping of [
+      { lines: [{ ...valid, taxMinor: 50.5 }], refundableMinor: 1000 },
+      { lines: [{ ...valid, totalMinor: 999.5 }], refundableMinor: 1000 },
+      { lines: [valid], refundableMinor: 1100.5 },
+    ]) {
+      expect(refundTaxOf({ lines: [], refunds: [], request: [], shipping: { ...shipping, amountMinor: 550 } })).toBeUndefined();
+    }
+  });
 });
