@@ -1,5 +1,16 @@
 # @tallyui/pos
 
+## 5.11.0
+
+### Minor Changes
+
+- ae9cd03: The customer display client renews its token when the connector's signalling has `renew` (ADR-096 item 7). It renews right after it collects a token, and 10 minutes after start when it holds a stored one. After that it renews at half the time left to the token's expiry, between 10 minutes and 24 hours. A renew with no answer is retried after 40 seconds, and only the latest answer is used. It saves the new token before using it, and keeps using it from memory while retrying a save that failed. A `token_refused` for a token the client no longer holds is ignored. A connector without `renew` behaves as before. A save that has not settled after 30 seconds counts as failed, and an uncoded renew error is retried like a lost answer.
+- 55a2ca0: `salesFigures` takes `bucket: 'hour'`. On a one-day range it adds `hourly`, 24 points by the store's wall-clock hour, with `comparison.hourly` for a one-day comparison. `SalesHero` draws the hourly bars when `hourly` is present. The daily series stays the default (#1232).
+
+### Patch Changes
+
+- @tallyui/core@5.11.0
+
 ## 5.10.0
 
 ### Minor Changes

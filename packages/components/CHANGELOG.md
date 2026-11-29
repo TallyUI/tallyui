@@ -1,5 +1,20 @@
 # @tallyui/components
 
+## 5.11.0
+
+### Minor Changes
+
+- 55a2ca0: `salesFigures` takes `bucket: 'hour'`. On a one-day range it adds `hourly`, 24 points by the store's wall-clock hour, with `comparison.hourly` for a one-day comparison. `SalesHero` draws the hourly bars when `hourly` is present. The daily series stays the default (#1232).
+
+### Patch Changes
+
+- Updated dependencies [ae9cd03]
+- Updated dependencies [55a2ca0]
+  - @tallyui/pos@5.11.0
+  - @tallyui/core@5.11.0
+  - @tallyui/primitives@5.11.0
+  - @tallyui/theme@5.11.0
+
 ## 5.10.0
 
 ### Patch Changes
