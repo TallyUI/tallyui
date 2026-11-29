@@ -67,6 +67,52 @@ describe('hourly bucket (#1232)', () => {
     expect(hourly).toHaveLength(24);
     expect(hourly?.[2]).toEqual({ hour: 2, grossMinor: 2000, orderCount: 2, refundsMinor: 0 });
   });
+
+  it('leaves the skipped hour at zero when daylight time starts', () => {
+    const { hourly } = salesFigures({ timezone, range: { from: '2026-09-27', to: '2026-09-27' }, bucket: 'hour', orders: [
+      order({ at: '2026-09-26T13:30:00Z' }), order({ id: 'o2', at: '2026-09-26T14:30:00Z' }),
+    ] });
+    expect(hourly).toHaveLength(24);
+    expect(hourly?.[1].orderCount).toBe(1);
+    expect(hourly?.[2].orderCount).toBe(0);
+    expect(hourly?.[3].orderCount).toBe(1);
+  });
+
+  it('agrees with the daily series for gross, orders and refunds in both periods', () => {
+    const refunds = [
+      { id: 'r1', orderId: 'a', at: '2026-11-11T01:00:00Z', amountMinor: -50 },
+      { id: 'r2', orderId: 'o1', at: '2026-11-10T10:30:00Z', amountMinor: -75 },
+    ];
+    const result = salesFigures({ orders: [...orders, order()], refunds, timezone, range: day, compare: range, bucket: 'hour' });
+    for (const period of [result, result.comparison!]) {
+      for (const field of ['grossMinor', 'orderCount', 'refundsMinor'] as const) {
+        expect(period.hourly!.reduce((sum, point) => sum + point[field], 0)).toBe(period.series[0][field]);
+      }
+    }
+  });
+
+  it('sets no comparison hourly unless the report is one day too', () => {
+    const result = salesFigures({ orders, timezone, range: { from: range.from, to: day.to }, compare: range, bucket: 'hour' });
+    expect('hourly' in result).toBe(false);
+    expect('hourly' in result.comparison!).toBe(false);
+  });
+
+  it('leaves the comparison without hourly when only the report is one day', () => {
+    const compare = { from: '2026-11-04', to: range.to };
+    const result = salesFigures({ orders, timezone, range: day, compare, bucket: 'hour' });
+    expect(result.hourly).toHaveLength(24);
+    expect('hourly' in result.comparison!).toBe(false);
+  });
+
+  it('places orders by the device zone when timezone is device', () => {
+    const at = '2026-11-11T12:00:00Z';
+    const instant = new Date(at);
+    const expected = instant.getHours();
+    const month = String(instant.getMonth() + 1).padStart(2, '0');
+    const date = `${instant.getFullYear()}-${month}-${String(instant.getDate()).padStart(2, '0')}`;
+    const { hourly } = salesFigures({ orders: [order({ at })], timezone: 'device', range: { from: date, to: date }, bucket: 'hour' });
+    expect(hourly?.[expected].orderCount).toBe(1);
+  });
 });
 
 it('counts a split sale once per method by its payments', () => {

@@ -54,6 +54,7 @@ export interface SalesFiguresInput {
   /**
    * `'hour'` adds `hourly` for a range of one day: 24 points by the store zone's wall-clock hour. On a clock-change
    * day the repeated hour's orders share one point and the skipped hour stays at zero. Default `'day'`.
+   * `comparison.hourly` requires both the report range and the comparison range to be one day.
    */
   bucket?: 'day' | 'hour';
   /** IANA zone of the store, or 'device'. */
@@ -148,7 +149,7 @@ function orderSpread(totals: number[]): { medianMinor: number; largestMinor: num
 function hourOf(at: string, timezone: string): number {
   const instant = new Date(at.endsWith('Z') ? at : `${at}Z`);
   const format = new Intl.DateTimeFormat('en-US', {
-    timeZone: timezone === 'device' ? undefined : timezone, hour: '2-digit', hourCycle: 'h23',
+    timeZone: timezone === 'device' ? undefined : timezone, hour: '2-digit', hour12: false,
   });
   return Number(format.formatToParts(instant).find((part) => part.type === 'hour')!.value) % 24;
 }
@@ -248,7 +249,7 @@ export function salesFigures(input: SalesFiguresInput): SalesFigures {
   if (input.compare) {
     const comparison = periodFigures(input, input.compare);
     result.comparison = { range: input.compare, totals: comparison.totals, series: comparison.series };
-    if (comparison.hourly) result.comparison.hourly = comparison.hourly;
+    if (hourly && comparison.hourly) result.comparison.hourly = comparison.hourly;
   }
   return result;
 }
