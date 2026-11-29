@@ -241,6 +241,24 @@ it.each([[true], [false]])('shows the store-paid tax note only when the flag is 
     .toBe(reopened ? 'Tax rates include tax on amounts paid earlier in the store.' : null);
 });
 
+it.each([true, false])('B6: the closure sheet shows the refund tax note only when refund tax is not all by rate (%s)', async (partial) => {
+  const session = await seedSession(db, 10000);
+  const counted = partial ? 9450 : 10000;
+  const closed = await closeSession(db.register_sessions, session.id, { counted: { cash: counted } });
+  const createdAt = '2026-10-07T10:00:00.000Z', sessionId = session.id, registerId = session.register_id;
+  await writeClosure({ closures: db.closures, register: db.register_sessions, storeKey: 'store', session: closed, counted,
+    otherTenders: {}, movements: [], softwareVersion: '1.0.0', orders: [], refunds: partial ? [{
+      id: 'refund', commandId: 'command', orderId: 'order', sessionId, registerId, createdAt, updatedAt: createdAt,
+      status: 'applied', tax: { taxMinor: 50 }, result: { byMethod: { cash: 550 }, totalMinor: 550, refunds: [] },
+      envelope: { id: 'command', type: 'order.refund', version: 1, createdAt, deviceId: 'till', attempt: 1,
+        payload: { clientRefundId: 'refund', orderId: 'order', sessionId, registerId, createdAt, lines: [],
+          shippingMinor: 550, adjustmentMinor: 0, totalMinor: 550, destination: 'cash', reason: 'Return' } },
+    }] : [] });
+  await renderClosure();
+  expect(screen.queryByTestId('closure-refund-tax-note')?.textContent ?? null).toBe(partial
+    ? 'Refund tax is shown by rate for returned items and shipping. Refund tax with no recorded rate is listed separately; adjustment refunds and older refunds are in the refund total only.' : null);
+});
+
 it('renders nothing before any session has closed', async () => {
   render(
     <RegisterHarness db={db}>

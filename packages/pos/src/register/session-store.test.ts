@@ -20,6 +20,7 @@ import { reopenRefusedOrder } from '../pos-order/reopen';
 import { posOrderCollection } from '../pos-order/schema';
 import type { PosOrder } from '../pos-order/types';
 import type { PosRefund } from '../refund/pos-refund';
+import { refundTaxOf } from '../refund/refund-tax';
 import { ensureRegister, readRegister } from './register-document';
 import { cashMovementSchema, closureSchema, registerSessionCreator, type RegisterSession } from './schemas';
 import { serverClose as closeOnServer } from './server-close.test-helper';
@@ -975,5 +976,113 @@ describe('cash rounding on the Z (ADR-094)', () => {
     expect(zA.breakdowns.cash_rounding_minor).toBe(-2);
     const zB = await closeWith((id) => ({ orders: [legsBy(a, id)] }));
     expect(zB.breakdowns).not.toHaveProperty('cash_rounding_minor');
+  });
+});
+
+describe('refund tax on the Z (ADR-097)', () => {
+  const gst = { code: 'GST', ratePpm: 100_000 }, pst = { code: 'PST', ratePpm: 50_000 };
+  const single = [{ id: 'A', quantity: 1, rate: gst }];
+  const mixed = [{ id: 'A', quantity: 2, rate: gst }, { id: 'B', quantity: 1, rate: pst }];
+  const fullTax = { taxMinor: 100, rates: [{ ...gst, netMinor: 1000, taxMinor: 100 }] };
+  const storeLines = [{ id: 'A', quantity: 2, totalMinor: 2000, taxMinor: 200 }, { id: 'B', quantity: 1, totalMinor: 1000, taxMinor: 50 }];
+  const request = [{ orderLineId: 'A', quantity: 1, restock: false }];
+
+  async function closeSale(lines: typeof single, refund?: { tax?: PosRefund['tax']; adjustmentMinor?: number }) {
+    await ensureRegister(db.register_sessions, 'web');
+    const session = await openSession(db.register_sessions, input);
+    const builder = createOrderBuilder({ currency: 'EUR', taxContext: { pricesIncludeTax: false, getTaxRatePpm: () => 100_000 } });
+    for (const { id, quantity, rate } of lines) {
+      builder.addLine({ productId: id, name: id, quantity, unitPrice: { amount: 1000, currency: 'EUR' }, taxRates: [rate] });
+    }
+    builder.addPayment({ method: 'cash', sessionId: session.id, amountMinor: builder.getSnapshot().totalMinor });
+    const order = { ...finalizeOrder(builder.getSnapshot()), sessionId: session.id };
+    const refunds: PosRefund[] = [];
+    let counted = input.countedFloatMinor + order.totalMinor;
+    if (refund) {
+      const { tax, adjustmentMinor = 0 } = refund;
+      const totalMinor = 1100 + adjustmentMinor, createdAt = order.createdAt;
+      const { registerId } = input, sessionId = session.id, orderId = order.id;
+      refunds.push({ id: 'refund', commandId: 'command', orderId, sessionId, registerId, createdAt, updatedAt: createdAt,
+        status: 'applied', ...(tax ? { tax } : {}), result: { byMethod: { cash: totalMinor }, totalMinor, refunds: [] },
+        envelope: { id: 'command', type: 'order.refund', version: 1, createdAt, deviceId: 'till', attempt: 1,
+          payload: { clientRefundId: 'refund', orderId, sessionId, registerId, createdAt, lines: request, shippingMinor: 0,
+            adjustmentMinor, totalMinor, destination: 'cash', reason: 'Return' } } });
+      counted -= totalMinor;
+    }
+    const closed = await closeSession(db.register_sessions, session.id, { counted: { cash: counted } });
+    const { breakdowns } = await writeClosure({ closures: db.closures, register: db.register_sessions, storeKey: 'store',
+      session: closed, counted, otherTenders: {}, movements: [], orders: [order], refunds, softwareVersion: '1.0.0' });
+    const rates = breakdowns.tax_rates as Record<string, { net_minor: number; tax_minor: number; gross_minor: number }>;
+    return { order, breakdowns, rates };
+  }
+
+  it('B1: a taxed sale fully refunded in the same session leaves its tax_rates row at 0', async () => {
+    const { breakdowns, rates } = await closeSale(single, { tax: fullTax });
+    expect(Object.keys(rates)).toEqual(['100000:GST']);
+    expect(rates['100000:GST']).toMatchObject({ net_minor: 0, tax_minor: 0, gross_minor: 0 });
+    expect(breakdowns.refunds_tax_minor).toBe(100);
+    expect(breakdowns).not.toHaveProperty('refunds_tax_unassigned_minor');
+    expect(breakdowns).not.toHaveProperty('refunds_tax_partial');
+  });
+
+  it("B4: after a partial mixed-rate refund, the Z's per-rate table is the lines' own", async () => {
+    const lines = storeLines.map((line, index) => ({ ...line, taxLines: [{ ...mixed[index].rate, amountMinor: line.taxMinor }] }));
+    const { order, breakdowns, rates } = await closeSale(mixed, { tax: refundTaxOf({ lines, refunds: [], request }) });
+    expect(rates['100000:GST']).toMatchObject({ net_minor: 1000, tax_minor: 100, gross_minor: 1100 });
+    expect(rates['50000:PST']).toMatchObject({ net_minor: 1000, tax_minor: 50, gross_minor: 1050 });
+    expect(breakdowns.refunds_tax_minor).toBe(100);
+    expect(breakdowns).not.toHaveProperty('refunds_tax_unassigned_minor');
+    expect(breakdowns).not.toHaveProperty('refunds_tax_partial');
+    expect(Object.values(rates).reduce((sum, row) => sum + row.tax_minor, 0) - Number(breakdowns.refunds_tax_unassigned_minor ?? 0))
+      .toBe(order.taxMinor - Number(breakdowns.refunds_tax_minor));
+  });
+
+  it('B3: a refund with no rates adds to refunds_tax_unassigned_minor and sets refunds_tax_partial', async () => {
+    const { breakdowns, rates } = await closeSale(single, { tax: { taxMinor: 100 } });
+    expect(rates['100000:GST']).toMatchObject({ net_minor: 1000, tax_minor: 100, gross_minor: 1100 });
+    expect(breakdowns).toMatchObject({ refunds_tax_minor: 100, refunds_tax_unassigned_minor: 100, refunds_tax_partial: true });
+  });
+
+  it('B8: on a partial mixed-rate refund with no rows, row tax minus unassigned equals sales tax minus refund tax', async () => {
+    const tax = refundTaxOf({ lines: storeLines, refunds: [], orderTaxLines: [gst, pst], request });
+    const { order, breakdowns, rates } = await closeSale(mixed, { tax });
+    expect(breakdowns.refunds_tax_unassigned_minor).toBe(100);
+    expect(Object.values(rates).reduce((sum, row) => sum + row.tax_minor, 0) - Number(breakdowns.refunds_tax_unassigned_minor))
+      .toBe(order.taxMinor - Number(breakdowns.refunds_tax_minor));
+  });
+
+  it('B5: an adjustment or a refund with no tax sets refunds_tax_partial; a session with no refunds has none of the new keys', async () => {
+    const adjusted = await closeSale(single, { tax: fullTax, adjustmentMinor: 200 });
+    expect(adjusted.breakdowns.refunds_tax_partial).toBe(true);
+    expect(adjusted.breakdowns).not.toHaveProperty('refunds_tax_unassigned_minor');
+    const legacy = await closeSale(single, {});
+    expect(legacy.breakdowns.refunds_tax_partial).toBe(true);
+    expect(legacy.breakdowns).not.toHaveProperty('refunds_tax_minor');
+    const { breakdowns, rates } = await closeSale(single);
+    expect(breakdowns).not.toHaveProperty('refunds_tax_partial');
+    expect(breakdowns).not.toHaveProperty('refunds_tax_unassigned_minor');
+    expect(breakdowns).not.toHaveProperty('refunds_tax_minor');
+    expect(Object.keys(rates)).toEqual(['100000:GST']);
+    expect(rates['100000:GST']).toMatchObject({ net_minor: 1000, tax_minor: 100, gross_minor: 1100 });
+  });
+
+  it('B9: a refund rate whose code matches no row takes the one row at its rate', async () => {
+    const { rates } = await closeSale(single, { tax: { taxMinor: 100, rates: [{ ratePpm: 100_000, netMinor: 1000, taxMinor: 100 }] } });
+    expect(Object.keys(rates)).toEqual(['100000:GST']);
+    expect(rates['100000:GST'].tax_minor).toBe(0);
+  });
+
+  it('B10: a refund rate with no row at it becomes its own negative row', async () => {
+    const { rates } = await closeSale(single, { tax: { taxMinor: 50, rates: [{ ...pst, netMinor: 1000, taxMinor: 50 }] } });
+    expect(rates['50000:PST']).toMatchObject({ net_minor: -1000, tax_minor: -50, gross_minor: -1050 });
+    expect(rates['100000:GST']).toMatchObject({ net_minor: 1000, tax_minor: 100, gross_minor: 1100 });
+  });
+
+  it('B11: with two rows at a rate and no code match, a refund rate becomes a new row', async () => {
+    const lines = [{ id: 'A', quantity: 1, rate: gst }, { id: 'B', quantity: 1, rate: { code: 'HST', ratePpm: 100_000 } }];
+    const { rates } = await closeSale(lines, { tax: { taxMinor: 100, rates: [{ code: 'XST', ratePpm: 100_000, netMinor: 1000, taxMinor: 100 }] } });
+    expect(rates['100000:GST']).toMatchObject({ net_minor: 1000, tax_minor: 100 });
+    expect(rates['100000:HST']).toMatchObject({ net_minor: 1000, tax_minor: 100 });
+    expect(rates['100000:XST']).toMatchObject({ net_minor: -1000, tax_minor: -100 });
   });
 });

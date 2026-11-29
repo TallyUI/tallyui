@@ -5,7 +5,8 @@ import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
 import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
 import type { CommandError, CommandResult, OrderRefundEnvelope, OrderRefundResult } from '@tallyui/core';
 import type { CommandTransport, TransportOutcome } from '../outbox/types';
-import { posRefundCollection, posRefundSchema, type PosRefundCollection } from './pos-refund';
+import { addPosRefundCollection } from './open';
+import { posRefundSchema, type PosRefundCollection } from './pos-refund';
 import { sendOrderRefund } from './send-order-refund';
 import { RefundAnswerPendingError, submitOrderRefund } from './submit-order-refund';
 
@@ -32,7 +33,7 @@ const needsAdmin: TransportOutcome = { kind: 'retry', reason: 'needs_admin:sessi
   needsAdmin: { id: envelope.id, reason: 'session_closed', message: 'Ask a manager.' } };
 const firstAt = '2026-10-07T10:00:00.000Z';
 const secondAt = '2026-10-07T10:00:01.000Z';
-let db: RxDatabase<{ pos_refunds: PosRefundCollection }>;
+let db: RxDatabase;
 let refunds: PosRefundCollection;
 let send: ReturnType<typeof vi.fn<CommandTransport<OrderRefundEnvelope>['send']>>;
 let now: () => string;
@@ -42,7 +43,7 @@ beforeEach(async () => {
     name: `refund${Math.random().toString(36).slice(2)}`,
     storage: wrappedValidateAjvStorage({ storage: getRxStorageMemory() }), multiInstance: false,
   });
-  await db.addCollections({ pos_refunds: posRefundCollection() });
+  await addPosRefundCollection(db);
   refunds = db.pos_refunds;
   send = vi.fn<CommandTransport<OrderRefundEnvelope>['send']>()
     .mockResolvedValue({ kind: 'results', results: [applied] });
@@ -52,7 +53,19 @@ beforeEach(async () => {
 afterEach(async () => { await db.remove(); });
 
 describe('submitOrderRefund', () => {
-  it('stores a pending needs_admin marker and round-trips it through the unchanged version 0 schema', async () => {
+  it('A1: a submitted refund records its tax, and a resend does not rewrite it', async () => {
+    const tax = { taxMinor: 100, rates: [{ code: 'GST', ratePpm: 100000, netMinor: 1000, taxMinor: 100 }] };
+    send.mockResolvedValueOnce(needsAdmin).mockImplementation(async ([sent]) => ({ kind: 'results', results: [{ ...applied, id: sent.id }] }));
+    await submitOrderRefund({ refunds, transport: { send }, envelope, now, tax });
+    expect((await refunds.findOne(envelope.payload.clientRefundId).exec())!.toJSON().tax).toStrictEqual(tax);
+    await submitOrderRefund({ refunds, transport: { send }, envelope, now, tax: { taxMinor: 7 } });
+    expect((await refunds.findOne(envelope.payload.clientRefundId).exec())!.toJSON().tax).toStrictEqual(tax);
+    const separate = { ...nextEnvelope, payload: { ...envelope.payload, clientRefundId: '019d0e2e-0000-7000-8000-000000000004' } };
+    await submitOrderRefund({ refunds, transport: { send }, envelope: separate, now });
+    expect((await refunds.findOne(separate.payload.clientRefundId).exec())!.toJSON()).not.toHaveProperty('tax');
+  });
+
+  it('stores a pending needs_admin marker and round-trips it through the version 1 schema', async () => {
     send.mockResolvedValue(needsAdmin);
     const { outcome, record } = await submitOrderRefund({ refunds, transport: { send }, envelope, now });
     expect(outcome).toStrictEqual({ kind: 'needs_admin', reason: 'session_closed', message: 'Ask a manager.' });
@@ -60,7 +73,7 @@ describe('submitOrderRefund', () => {
     expect(record.updatedAt).toBe(secondAt);
     expect(record.error).toStrictEqual({ code: 'needs_admin', message: 'Ask a manager.',
       data: { reason: 'session_closed', at: record.updatedAt } });
-    expect(posRefundSchema.version).toBe(0);
+    expect(posRefundSchema.version).toBe(1);
     expect((await refunds.findOne(record.id).exec())!.toJSON()).toStrictEqual(record);
   });
 
@@ -245,6 +258,20 @@ describe('submitOrderRefund', () => {
     expect(record).not.toHaveProperty('error');
     expect(record.createdAt).toBe(firstAt);
     expect(record.updatedAt).toBe('2026-10-07T10:00:03.000Z');
+  });
+
+  it('A5: a new envelope after a rejected attempt records its own tax, or none', async () => {
+    for (const clientRefundId of [envelope.payload.clientRefundId, '019d0e2e-0000-7000-8000-000000000004']) {
+      const payload = { ...envelope.payload, clientRefundId };
+      const replacement = clientRefundId === envelope.payload.clientRefundId ? { tax: { taxMinor: 7 } } : {};
+      send.mockResolvedValueOnce({ kind: 'results', results: [rejected] })
+        .mockResolvedValueOnce({ kind: 'results', results: [{ ...applied, id: nextEnvelope.id }] });
+      await submitOrderRefund({ refunds, transport: { send }, envelope: { ...envelope, payload }, now, tax: { taxMinor: 100 } });
+      await submitOrderRefund({ refunds, transport: { send }, envelope: { ...nextEnvelope, payload }, now, ...replacement });
+      const stored = (await refunds.findOne(clientRefundId).exec())!.toJSON();
+      if (replacement.tax) expect(stored.tax).toStrictEqual({ taxMinor: 7 });
+      else expect(stored).not.toHaveProperty('tax');
+    }
   });
 
   it('resends an unsent envelope after storing pending without its error', async () => {

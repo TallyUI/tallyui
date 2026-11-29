@@ -3,7 +3,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createRxDatabase, type RxDatabase } from 'rxdb';
 import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
 import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
-import { posRefundCollection, posRefundSchema, type PosRefund, type PosRefundCollection } from './pos-refund';
+import { addPosRefundCollection } from './open';
+import { posRefundSchema, type PosRefund } from './pos-refund';
 
 const record: PosRefund = {
   id: '019d0e2e-0000-7000-8000-000000000002', commandId: '019d0e2e-0000-7000-8000-000000000001',
@@ -26,19 +27,19 @@ const record: PosRefund = {
   },
   createdAt: '2026-10-07T10:00:00.000Z', updatedAt: '2026-10-07T10:00:01.000Z',
 };
-let db: RxDatabase<{ pos_refunds: PosRefundCollection }>;
+let db: RxDatabase;
 beforeEach(async () => {
   db = await createRxDatabase({
     name: `refundschema${Math.random().toString(36).slice(2)}`,
     storage: wrappedValidateAjvStorage({ storage: getRxStorageMemory() }), multiInstance: false,
   });
-  await db.addCollections({ pos_refunds: posRefundCollection() });
+  await addPosRefundCollection(db);
 });
 afterEach(async () => { await db.remove(); });
 
 describe('posRefundSchema', () => {
-  it('has version 0, the refund primary key, session index and exact required fields', () => {
-    expect(posRefundSchema.version).toBe(0);
+  it('has version 1, the refund primary key, session index and exact required fields', () => {
+    expect(posRefundSchema.version).toBe(1);
     expect(posRefundSchema.primaryKey).toBe('id');
     expect(posRefundSchema.indexes).toStrictEqual([['sessionId']]);
     expect(posRefundSchema.required).toStrictEqual([

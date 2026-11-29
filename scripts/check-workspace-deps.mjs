@@ -39,6 +39,8 @@ const COMPONENTS_POS_ALLOWLIST = new Set([
   // the Z report's store-paid tax line (ADR-090 ruling 38): one pure string constant ClosureSheet
   // shares with buildClosureDocument, never a hook or the store.
   'TAX_STORE_PAID_NOTE',
+  // the Z report's refund tax line (ADR-097): one pure string constant ClosureSheet shares with buildClosureDocument, never a hook or the store.
+  'REFUND_TAX_NOTE',
   // the catalogue (Catalogue 3.5.0 slice a, placement ruling 2026-10-06): the pure product
   // sort ProductTable orders rows with, never a hook or the store.
   'sortProducts', 'productSortValue',
@@ -52,8 +54,8 @@ const COMPONENTS_POS_ALLOWLIST = new Set([
   // Cancel order on store and give back and cancel (#1101): the pure store-order predicates and payment leg selectors, never a hook or the store.
   'canCancelOnStore', 'settledOnStore', 'canPayRestOnStore', 'unrecordedLegs', 'canReverseOnStore', 'recordedLegs', 'tillPayments',
   'TILL_SESSION_CLOSED',
-  // the refund form (plan unit 20, ADR-080 amendment 2): the pure refundable-quantity and refund pricing the form shows and sends, never a hook or the store.
-  'refundableLines', 'priceRefund',
+  // the refund form (plan unit 20, ADR-080 amendment 2): the pure refundable-quantity, refund pricing and refund tax (ADR-097) the form shows and sends, never a hook or the store.
+  'refundableLines', 'priceRefund', 'refundTaxOf',
   // the parked needs_admin outcome (#1280): the pure refund lead line and retry-reason parse, never a hook or the store.
   'refundNeedsAdminLine', 'needsAdminReasonOf',
   // the sale note (ADR-083 condition 2): the one pure test of whether a till order's note reached the store, never a hook or the store.

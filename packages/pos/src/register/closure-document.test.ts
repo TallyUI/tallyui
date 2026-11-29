@@ -168,6 +168,19 @@ it('adds the store-paid tax note when the flag is set', () => {
   expect(flagged.closure).toMatchObject({ tax_store_paid_note: 'Tax rates include tax on amounts paid earlier in the store.' });
   expect(buildClosureDocument(row, context).closure).not.toHaveProperty('tax_store_paid_note');
 });
+it('B3: the Z document prints REFUND_TAX_NOTE and the unassigned refund tax only when set', () => {
+  const english = createClosureContext({ currency: 'USD', store: context.store, locale: 'en-US' });
+  const { closure } = buildClosureDocument({ ...row, breakdowns: { ...row.breakdowns,
+    refunds_tax_partial: true, refunds_tax_minor: 100, refunds_tax_unassigned_minor: 100 } }, english);
+  expect(closure).toMatchObject({
+    refund_tax_note: 'Refund tax is shown by rate for returned items and shipping. Refund tax with no recorded rate is listed separately; adjustment refunds and older refunds are in the refund total only.',
+    refund_tax_unassigned: { name: 'Refund tax, no recorded rate', amount: '1.00' }, breakdowns: { refunds_tax: '1.00' },
+  });
+  const plain = buildClosureDocument(row, english).closure;
+  expect(plain).not.toHaveProperty('refund_tax_note');
+  expect(plain).not.toHaveProperty('refund_tax_unassigned');
+  expect(plain.breakdowns).not.toHaveProperty('refunds_tax');
+});
 // Revert: omit local copy marking or number the X-report.
 it('marks local copies but never numbers or persists an X-report', () => {
   expect(buildClosureDocument({ ...row, print_count: 2 }, context).fiscal).toMatchObject({

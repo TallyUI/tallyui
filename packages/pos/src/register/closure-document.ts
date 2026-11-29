@@ -28,6 +28,8 @@ type Values = Record<string, unknown>;
 export const TAX_ROUNDING_MIXED_NOTE = "This register's sales used more than one tax rounding method. Each sale's tax is as its receipt showed.";
 /** The Z report's line when the session holds a reopened sale: its tax rates are the whole order's (ADR-090 ruling 38). */
 export const TAX_STORE_PAID_NOTE = 'Tax rates include tax on amounts paid earlier in the store.';
+/** The Z report's line when refund tax is not all by rate (ADR-097; wording approved by the Front desk, 29 Nov, replacing batch 8). */
+export const REFUND_TAX_NOTE = 'Refund tax is shown by rate for returned items and shipping. Refund tax with no recorded rate is listed separately; adjustment refunds and older refunds are in the refund total only.';
 /** `writeClosure`'s own `breakdowns.movements` shape (session-store.ts): every entry carries at
  * least a string `id` and `reason`, so callers can read them without a cast. */
 type BreakdownMovement = Values & { id: string; reason: string };
@@ -127,6 +129,8 @@ function decimalizeBreakdowns(breakdowns: Values, exponent: number): Values {
       ? { movements: (breakdowns.movements as BreakdownMovement[]).map((m) => ({ ...m, amount: dec(m.amountMinor) })) }
       : {}),
     ...(breakdowns.cash_rounding_minor !== undefined ? { cash_rounding: dec(breakdowns.cash_rounding_minor) } : {}),
+    ...(breakdowns.refunds_tax_minor !== undefined ? { refunds_tax: dec(breakdowns.refunds_tax_minor) } : {}),
+    ...(breakdowns.refunds_tax_unassigned_minor !== undefined ? { refunds_tax_unassigned: dec(breakdowns.refunds_tax_unassigned_minor) } : {}),
   };
 }
 
@@ -222,9 +226,12 @@ function envelope<R extends Values>(row: R, context: ClosureContext, xreport = f
       has_cash_rounding: breakdowns.cash_rounding !== undefined,
       ...(breakdowns.tax_rounding_mixed === true ? { tax_rounding_note: TAX_ROUNDING_MIXED_NOTE } : {}),
       ...(breakdowns.tax_includes_store_paid === true ? { tax_store_paid_note: TAX_STORE_PAID_NOTE } : {}),
+      ...(breakdowns.refunds_tax_partial === true ? { refund_tax_note: REFUND_TAX_NOTE } : {}),
       ...money(row, ['period_sales_total', 'period_refunds_total', 'perpetual_sales_total', 'perpetual_refunds_total', 'unsynced_total']),
       ...(breakdowns.cash_rounding !== undefined
         ? { cash_rounding: money({ name: context.i18n.cash_rounding, amount: breakdowns.cash_rounding }, ['amount']) } : {}),
+      ...(breakdowns.refunds_tax_unassigned !== undefined
+        ? { refund_tax_unassigned: money({ name: context.i18n.refund_tax_unassigned, amount: breakdowns.refunds_tax_unassigned }, ['amount']) } : {}),
       opened_at_gmt: row.opened_at,
       opened_by: breakdowns.opened_by ?? null,
       closed_by: row.closed_by ?? null,

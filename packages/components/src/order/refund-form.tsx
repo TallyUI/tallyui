@@ -1,7 +1,7 @@
 import { useRef, useState, type JSX } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
-import { useFormatMoney, useMoneyFormat, useOptionalConnector, type MoneyFormat, type OrderRefundPayload } from '@tallyui/core';
-import { priceRefund, refundableLines, type EarlierRefund, type RefundableOrderLine } from '@tallyui/pos';
+import { useFormatMoney, useMoneyFormat, useOptionalConnector, type MoneyFormat, type OrderRefundPayload, type StoreOrderCharge, type StoreOrderLine } from '@tallyui/core';
+import { priceRefund, refundableLines, refundTaxOf, type EarlierRefund, type PosRefundTax, type RefundableOrderLine } from '@tallyui/pos';
 import { QuantityStepper } from '../input/quantity-stepper';
 import { errorText } from '../lib/error-text';
 import { parsePrice } from '../sale/price-form';
@@ -16,8 +16,8 @@ export type RefundFormValue = Pick<OrderRefundPayload,
   'lines' | 'shippingMinor' | 'adjustmentMinor' | 'totalMinor' | 'destination' | 'reason'>;
 
 export interface RefundFormProps {
-  /** The order's lines; a StoreOrderLine fits. */
-  lines: ReadonlyArray<RefundableOrderLine & { name: string }>;
+  /** The order's lines; a StoreOrderLine fits, and its taxLines give the refund's tax by rate (ADR-097). */
+  lines: ReadonlyArray<RefundableOrderLine & Pick<StoreOrderLine, 'taxLines'> & { name: string }>;
   /** Earlier refunds' lines, subtracted by order line id. */
   refunds: readonly EarlierRefund[];
   currency: string;
@@ -29,6 +29,10 @@ export interface RefundFormProps {
   refundedMinor?: number;
   /** Shipping still refundable, with tax; 0 or absent hides the shipping field. */
   refundableShippingMinor?: number;
+  /** The order's shipping lines; with them a shipping refund records its tax by rate (ADR-097). */
+  shippingLines?: ReadonlyArray<Pick<StoreOrderCharge, 'totalMinor' | 'taxMinor' | 'taxLines'>>;
+  /** The order's own per-rate rows (StoreOrder.taxLines); a single-rate order gives a line with no rows that rate (ADR-097). */
+  orderTaxLines?: ReadonlyArray<{ code?: string; ratePpm: number }>;
   /** The order's cash rounding, signed (ADR-094): the sum of its entries, or a WooCommerce order's Rounding fee. The refund that takes every line's whole remaining quantity returns it through adjustmentMinor; default 0. */
   cashRoundingMinor?: number;
   /** The cash method's rounding increment (PaymentRounding.incrementMinor). A cash refund that is not a multiple of it shows a one-line notice; the refund itself is not rounded. */
@@ -41,8 +45,8 @@ export interface RefundFormProps {
   online?: boolean;
   /** A refusal from the caller's last attempt, shown above the actions. */
   error?: string;
-  /** Called once per confirmation; the form stays busy until a returned promise settles. */
-  onConfirm: (refund: RefundFormValue) => void | Promise<unknown>;
+  /** Called once per confirmation with the payload and the refund's tax by rate (ADR-097), which the caller passes to submitOrderRefund and which never joins the payload; the form stays busy until a returned promise settles. */
+  onConfirm: (refund: RefundFormValue, extra: { tax?: PosRefundTax }) => void | Promise<unknown>;
   onCancel: () => void;
 }
 
@@ -57,7 +61,7 @@ function parseAmount(text: string, currency: string, signed = false, format?: Mo
 /** Ports WCPOS v2 form.tsx, monorepo main 5ac185b0e; the till never prices lines itself (priceRefund). */
 export function RefundForm({
   lines, refunds, currency, orderReference, orderTotalMinor, refundedMinor = 0,
-  refundableShippingMinor = 0, cashRoundingMinor = 0, cashIncrementMinor, originalMethod, defaultRestock = true, online = true,
+  refundableShippingMinor = 0, shippingLines, orderTaxLines, cashRoundingMinor = 0, cashIncrementMinor, originalMethod, defaultRestock = true, online = true,
   error, onConfirm, onCancel,
 }: RefundFormProps): JSX.Element {
   const formatMoney = useFormatMoney();
@@ -118,8 +122,14 @@ export function RefundForm({
       destination,
       reason: reason.trim(),
     };
-    try {
-      await onConfirm(value);
+    // ADR-097: the refund's tax by rate, for the record only; the payload stays as the wire defines it.
+    try { const tax = refundTaxOf({
+      lines, refunds, request,
+      ...(orderTaxLines ? { orderTaxLines } : {}),
+      ...((shippingMinor as number) > 0
+        ? { shipping: { lines: shippingLines, refundableMinor: refundableShippingMinor, amountMinor: shippingMinor as number } } : {}),
+    });
+      await onConfirm(value, tax ? { tax } : {});
     } catch (e) {
       setThrown(errorText(e));
     } finally {
