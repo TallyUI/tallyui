@@ -1,7 +1,7 @@
 import { combinePullAdapters, createReconcileFeed, SignInError, type ConnectorAuth, type CustomerInput, type CustomerPatch, type ServerCapabilities, type SyncContext, type TallyConnector } from '@tallyui/core';
 
 import { readCapabilities } from './capabilities';
-import { searchMedusaCustomers, createMedusaCustomer, getMedusaCustomer, updateMedusaCustomer } from './customers';
+import { searchMedusaCustomers, searchMedusaCustomersPage, createMedusaCustomer, getMedusaCustomer, updateMedusaCustomer } from './customers';
 import { medusaProductSchema } from './schemas/products';
 import { medusaProductTraits } from './traits/product';
 import { medusaProductSync } from './sync/products';
@@ -75,6 +75,8 @@ export const medusaCapabilities = (context: SyncContext): Promise<ServerCapabili
   readCapabilities(context.baseUrl, context.headers, { signal: context.signal });
 export const medusaSearchCustomers = (context: SyncContext, query: string, options?: { limit?: number }) =>
   searchMedusaCustomers(context.baseUrl, context.headers, query, { ...options, signal: context.signal });
+export const medusaSearchCustomersPage = (context: SyncContext, query: string, options?: { limit?: number; page?: number }) =>
+  searchMedusaCustomersPage(context.baseUrl, context.headers, query, { ...options, signal: context.signal });
 export const medusaCreateCustomer = (context: SyncContext, input: CustomerInput) =>
   createMedusaCustomer(context.baseUrl, context.headers, input, { signal: context.signal });
 export const medusaGetCustomer = (context: SyncContext, id: string) =>
@@ -172,7 +174,7 @@ const medusaConnectorParts = {
 export const createMedusaAdminUserConnector = (): TallyConnector => ({
   ...createMedusaConnector(), auth: medusaAdminUserAuth, capabilities: medusaCapabilities,
   productEdit: medusaProductEdit,
-  searchCustomers: medusaSearchCustomers, createCustomer: medusaCreateCustomer, getCustomer: medusaGetCustomer, updateCustomer: medusaUpdateCustomer,
+  searchCustomers: medusaSearchCustomers, searchCustomersPage: medusaSearchCustomersPage, createCustomer: medusaCreateCustomer, getCustomer: medusaGetCustomer, updateCustomer: medusaUpdateCustomer,
   ...createMedusaOrders(), orderFilters: MEDUSA_ORDER_FILTERS, displaySignalling: medusaDisplaySignalling,
 });
 
@@ -196,7 +198,7 @@ export { medusaProductReplication } from './replication/products';
 export { createMedusaVariantFeedReplication } from './replication/variant-feed';
 export { medusaStockReconcile } from './reconcile/stock';
 export { medusaStoreSettings } from './store-settings';
-export { searchMedusaCustomers, createMedusaCustomer, getMedusaCustomer, updateMedusaCustomer, toCustomer } from './customers';
+export { searchMedusaCustomers, searchMedusaCustomersPage, createMedusaCustomer, getMedusaCustomer, updateMedusaCustomer, toCustomer } from './customers';
 export {
   createMedusaOrders, toMedusaStoreOrder, MEDUSA_ORDER_FILTERS, medusaOrderFilters, MEDUSA_DISPLAY_NUMBER_MAX_DIGITS, MEDUSA_ORDERS_PLUGIN_CONTRACT,
   MEDUSA_ALL_CHANNELS_PLUGIN_CONTRACT,

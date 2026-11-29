@@ -1,4 +1,4 @@
-import { ConnectorUnauthorizedError, CustomerServiceError, type Customer, type CustomerAddress, type CustomerInput, type CustomerPatch } from '@tallyui/core';
+import { ConnectorUnauthorizedError, CustomerServiceError, type Customer, type CustomerAddress, type CustomerInput, type CustomerPage, type CustomerPatch } from '@tallyui/core';
 
 type MedusaAddress = { id: string; is_default_billing?: boolean; is_default_shipping?: boolean } & Record<string, unknown>;
 type MedusaCustomer = { id: string; created_at?: string | null; deleted_at?: string | null; addresses?: MedusaAddress[] } & Record<string, unknown>;
@@ -47,7 +47,7 @@ function errorMessage(error: unknown): string {
 }
 
 /** `missing: 'invalid'` refuses a 404 like a 400 (update: an id the store doesn't have). */
-async function customerRequest(url: string, key: 'customers' | 'customer', init: RequestInit & CustomerInit & { missing?: 'invalid' }) {
+async function customerBody(url: string, key: 'customers' | 'customer', init: RequestInit & CustomerInit & { missing?: 'invalid' }) {
   const { fetch: doFetch = fetch, missing, ...requestInit } = init;
   let res: Response;
   try {
@@ -67,14 +67,27 @@ async function customerRequest(url: string, key: 'customers' | 'customer', init:
   }
   if (refused) throw new CustomerServiceError('invalid', body?.message ?? `HTTP ${res.status}`, { status: res.status });
   if (key === 'customers' ? !Array.isArray(body?.[key]) : !body?.[key]) throw new CustomerServiceError('server', 'unexpected response', { status: res.status });
-  return body[key];
+  return body;
+}
+
+async function customerRequest(url: string, key: 'customers' | 'customer', init: RequestInit & CustomerInit & { missing?: 'invalid' }) {
+  const body = await customerBody(url, key, init);
+  return body === null ? null : body[key];
+}
+
+export async function searchMedusaCustomersPage(baseUrl: string, headers: Record<string, string>, query: string, init: CustomerInit & { limit?: number; page?: number } = {}): Promise<CustomerPage> {
+  const q = query.trim();
+  const limit = Math.max(1, Math.min(50, init.limit ?? 20));
+  const requested = init.page ?? 1;
+  const page = Number.isFinite(requested) ? Math.max(1, Math.floor(requested)) : 1;
+  const url = `${baseUrl}/admin/customers?${q ? `q=${encodeURIComponent(q)}&` : ''}limit=${limit}&fields=*addresses${page > 1 ? `&offset=${(page - 1) * limit}` : ''}`;
+  const body = await customerBody(url, 'customers', { method: 'GET', headers, signal: init.signal, fetch: init.fetch });
+  const customers: MedusaCustomer[] = body.customers;
+  return { customers: customers.filter((raw) => raw.deleted_at == null).map(toCustomer), ...(Number.isInteger(body.count) && body.count >= 0 ? { total: body.count } : {}) };
 }
 
 export async function searchMedusaCustomers(baseUrl: string, headers: Record<string, string>, query: string, init: CustomerInit & { limit?: number } = {}): Promise<Customer[]> {
-  if (!query.trim()) return [];
-  const limit = Math.max(1, Math.min(50, init.limit ?? 20));
-  const customers: MedusaCustomer[] = await customerRequest(`${baseUrl}/admin/customers?q=${encodeURIComponent(query.trim())}&limit=${limit}`, 'customers', { method: 'GET', headers, signal: init.signal, fetch: init.fetch });
-  return customers.filter((raw) => raw.deleted_at == null).map(toCustomer);
+  return (await searchMedusaCustomersPage(baseUrl, headers, query, init)).customers;
 }
 
 export async function createMedusaCustomer(baseUrl: string, headers: Record<string, string>, input: CustomerInput, init: CustomerInit = {}): Promise<Customer> {
