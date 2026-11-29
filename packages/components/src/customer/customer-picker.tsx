@@ -13,7 +13,7 @@ import { useT } from '../i18n';
 export interface CustomerPickerProps {
   /** The connector's searchCustomers, bound to its context by the app. `page` (1-based) asks for the next `CUSTOMER_PAGE_SIZE` when the cashier reaches the end of the list; absent means the first page. */
   search: (query: string, page?: number) => Promise<Customer[]>;
-  /** The customers to list for an empty query, as CustomerDropdown's `browse`: called at mount and whenever the query is cleared (including after a pick), while online. `page` (1-based) asks for the next CUSTOMER_PAGE_SIZE at the end of the list; absent means the first page. Absent: an empty query lists nothing. */
+  /** The customers to list for an empty query, as CustomerDropdown's `browse`: called at mount and whenever a typed query is cleared (including by a pick from a search), while online. `page` (1-based) asks for the next CUSTOMER_PAGE_SIZE at the end of the list; absent means the first page. Absent: an empty query lists nothing. */
   browse?: (page?: number) => Promise<Customer[]>;
   /** The connector's createCustomer, bound; absent hides "New customer". */
   create?: (input: CustomerInput) => Promise<Customer>;

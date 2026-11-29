@@ -32,6 +32,8 @@ export function useCustomerPages(options: {
   latest.current = options;
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [error, setError] = useState<string | null>(null);
+  // The shown error came from a page request here, not from the caller's setError (the picker's create flow shares the line).
+  const ownError = useRef(false);
   const [noResults, setNoResults] = useState(false);
   // The shown rows' paging: their generation (any newer first page makes older pages stale), query, last page loaded
   // (0 until the first page resolves), whether there is no more, and v2's latch (one later page in flight).
@@ -43,6 +45,7 @@ export function useCustomerPages(options: {
     paging.current = { gen: paging.current.gen + 1, query, page: 0, done: false, busy: false };
     const page = paging.current;
     const stale = () => paging.current.gen !== page.gen;
+    ownError.current = false;
     setError(null);
     setNoResults(false);
     const blank = !query.trim();
@@ -57,6 +60,7 @@ export function useCustomerPages(options: {
         page.done = results.length < CUSTOMER_PAGE_SIZE;
       } catch (error) {
         if (stale()) return;
+        ownError.current = true;
         setError(latest.current.describe(error));
         if (!(error instanceof CustomerServiceError)) latest.current.onError?.(error);
       }
@@ -74,7 +78,7 @@ export function useCustomerPages(options: {
     try {
       const results = await (page.query.trim() ? latest.current.search(page.query, next) : latest.current.browse?.(next) ?? []);
       if (paging.current.gen !== page.gen) return;
-      setError(null);
+      if (ownError.current) { ownError.current = false; setError(null); }
       const held = new Set(customers.map((customer) => customer.id));
       const fresh = results.filter((customer) => !held.has(customer.id));
       setCustomers((rows) => [...rows, ...fresh]);
@@ -83,9 +87,12 @@ export function useCustomerPages(options: {
       if (!fresh.length) page.done = true;
     } catch (error) {
       if (paging.current.gen !== page.gen) return;
+      ownError.current = true;
       setError(latest.current.describe(error));
       if (!(error instanceof CustomerServiceError)) latest.current.onError?.(error);
     } finally { page.busy = false; }
   };
-  return { customers, clear: () => setCustomers([]), error, setError, noResults, more };
+  return { customers, clear: () => setCustomers([]), error,
+    setError: (next: string | null) => { ownError.current = false; setError(next); },
+    noResults, more };
 }

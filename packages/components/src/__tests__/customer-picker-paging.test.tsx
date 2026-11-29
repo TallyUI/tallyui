@@ -134,4 +134,58 @@ describe('CustomerPicker paging', () => {
     if (report) expect(onError).toHaveBeenCalledExactlyOnceWith(error);
     else expect(onError).not.toHaveBeenCalled();
   });
+
+  it('keeps an invalid-email error when a later page loads', async () => {
+    const browse = vi.fn().mockResolvedValueOnce(many(50)).mockResolvedValueOnce(many(10, 50));
+    const create = vi.fn();
+    render(ui({ browse, create }));
+    await advance(0);
+    fireEvent.click(screen.getByRole('button', { name: 'New customer' }));
+    fireEvent.change(screen.getByPlaceholderText('email@example.com'), { target: { value: 'not-an-email' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save Customer' }));
+    const invalidEmail = screen.getByRole('alert').textContent;
+    expect(invalidEmail).toBeTruthy();
+    await endReached();
+    expect(browse.mock.calls).toEqual([[], [2]]);
+    expect(names()).toHaveLength(60);
+    expect(screen.getByRole('alert').textContent).toBe(invalidEmail);
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it('keeps a create error that lands while a later page is in flight', async () => {
+    const held = deferred<Customer[]>();
+    const browse = vi.fn().mockResolvedValueOnce(many(50)).mockReturnValueOnce(held.promise);
+    const create = vi.fn().mockRejectedValue(new CustomerServiceError('network', 'offline'));
+    render(ui({ browse, create }));
+    await advance(0);
+    await endReached();
+    fireEvent.click(screen.getByRole('button', { name: 'New customer' }));
+    fireEvent.change(screen.getByPlaceholderText('email@example.com'), { target: { value: 'a@b.co' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save Customer' }));
+    await act(async () => {});
+    const message = "Couldn't reach the store. Try again.";
+    expect(screen.getByRole('alert').textContent).toBe(message);
+    await act(async () => held.resolve(many(10, 50)));
+    expect(names()).toHaveLength(60);
+    expect(screen.getByRole('alert').textContent).toBe(message);
+  });
+
+  it("keeps the caller's error over a page error when the retry loads", async () => {
+    const browse = vi.fn().mockResolvedValueOnce(many(50)).mockRejectedValueOnce(new CustomerServiceError('network', 'offline')).mockResolvedValueOnce(many(10, 50));
+    render(ui({ browse, create: vi.fn() }));
+    await advance(0);
+    await endReached();
+    const pageError = "Couldn't reach the store. Try again.";
+    expect(screen.getByRole('alert').textContent).toBe(pageError);
+    fireEvent.click(screen.getByRole('button', { name: 'New customer' }));
+    fireEvent.change(screen.getByPlaceholderText('email@example.com'), { target: { value: 'not-an-email' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save Customer' }));
+    const invalidEmail = screen.getByRole('alert').textContent;
+    expect(invalidEmail).toBeTruthy();
+    expect(invalidEmail).not.toBe(pageError);
+    await endReached();
+    expect(browse.mock.calls).toEqual([[], [2], [2]]);
+    expect(names()).toHaveLength(60);
+    expect(screen.getByRole('alert').textContent).toBe(invalidEmail);
+  });
 });
