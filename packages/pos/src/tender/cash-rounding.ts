@@ -37,6 +37,7 @@ export function roundedRemainder(balanceMinor: number, entriesMinor: number, rou
   return unrounded <= 0 ? 0 : roundToIncrement(unrounded, rounding.incrementMinor, rounding.mode);
 }
 
+/** ADR-094 item 8: re-run the settles and write-offs that depended on the leg that stopped counting. */
 export function rederiveParts({ goodsMinor, payments, parts, stoppedLegId }: {
   goodsMinor: number;
   payments: readonly { id: string; amountMinor: number; status?: PaymentLegStatus }[];

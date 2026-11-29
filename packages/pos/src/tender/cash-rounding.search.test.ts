@@ -1,17 +1,18 @@
 // ADR-094 items 1, 6 and 7 (carry rule, 2026-11-26): a search over the till's cash moves, asserting that the sum S of the live
 // cashRoundings stays in R(mode), the range of roundToIncrement(u) - u, in every reached state, and that no open sale is stranded.
 // The model calls the real helpers below. The settle, pick and promotion branches of useSale.addTender are not exported, so the
-// model copies them from use-sale.ts:943-1001 (pick amount :943, promotion :950-955, pick cap :957, settle :968-998) and
-// voidTender's refusal from :1026; the useSale replays in packages/components/src/__tests__/tender-cash-roundings.test.tsx (C1-C16)
+// model copies them from use-sale.ts:1029-1090 (pick amount :1029, promotion :1038-1044, pick cap :1046, settle :1056-1086) and
+// voidTender's refusal from :1115; the useSale replays in packages/components/src/__tests__/tender-cash-roundings.test.tsx (C1-C16)
 // keep those copies honest.
 import { describe, expect, it } from 'vitest';
 import type { PaymentRounding } from '@tallyui/core';
+import type { CashRoundingPart } from '../order/types';
 import { CASH_PICK_ENTRIES_MAX } from '../sale/use-sale';
-import { cashVoidRefusal, remainderEntriesMinor, roundedPickTarget, roundedRemainder, roundToIncrement, settlesAtRoundedDue, writeOffLeg } from './cash-rounding';
+import { cashVoidRefusal, rederiveParts, remainderEntriesMinor, roundedPickTarget, roundedRemainder, roundToIncrement, settlesAtRoundedDue, writeOffLeg } from './cash-rounding';
 
 type Rule = NonNullable<PaymentRounding>;
 type Leg = { id: string; method: 'cash' | 'card'; amt: number; line?: number; pick: boolean; live: boolean; locked?: boolean };
-type St = { legs: Leg[]; entry: Record<string, number>; n: number; ops: string[] };
+type St = { legs: Leg[]; entry: Record<string, number>; parts: CashRoundingPart[]; n: number; ops: string[] };
 
 /** R(mode): the range of roundToIncrement(u) - u. */
 const inR = (rule: Rule, x: number) => {
@@ -34,11 +35,13 @@ function model(goods: number[], rule: Rule) {
     cashRoundings: entries(s),
   });
   const held = (s: St) => new Set(live(s).filter((l) => l.pick).map((l) => l.line!));
-  const add = (s: St, leg: Omit<Leg, 'id' | 'live'>, entry: number, op: string): St => {
+  const add = (s: St, leg: Omit<Leg, 'id' | 'live'>, entry: number, op: string, kind: 'settle' | 'pick' = 'settle'): St => {
     const id = `L${s.n}`;
-    return { legs: [...s.legs, { ...leg, id, live: true }], entry: entry !== 0 ? { ...s.entry, [id]: entry } : s.entry, n: s.n + 1, ops: [...s.ops, op] };
+    const parts = entry === 0 ? s.parts : [...s.parts, { paymentId: id, minor: entry, kind,
+      dependsOn: kind === 'pick' ? [] : live(s).map(leg => leg.id), ...(kind === 'settle' ? { rule } : {}) }];
+    return { legs: [...s.legs, { ...leg, id, live: true }], parts, entry: entry !== 0 ? { ...s.entry, [id]: entry } : s.entry, n: s.n + 1, ops: [...s.ops, op] };
   };
-  /** use-sale.ts:968-998, the cash leg with no tenderedMinor (a settle, a whole pick when `line` is set, or a plain part payment). */
+  /** use-sale.ts:1056-1086, the cash leg with no tenderedMinor (a settle, a whole pick when `line` is set, or a plain part payment). */
   const cashSettle = (s: St, t: number, line: number | undefined, op: string): St | null => {
     const due = bal(s);
     if (due <= 0) return null;
@@ -49,13 +52,14 @@ function model(goods: number[], rule: Rule) {
       if (n >= CASH_PICK_ENTRIES_MAX + 1 && (dueMinor > 0 ? dueMinor !== due : w !== undefined && (s.entry[w.id] ?? 0) === 0)) return null; // CASH_SETTLE_LIMIT
       if (dueMinor > 0) return add(s, { method: 'cash', amt: dueMinor, pick: line !== undefined, line }, dueMinor - due, op);
       if (!w) return null; // NOTHING_TO_ROUND_AGAINST
-      return { ...s, entry: { ...s.entry, [w.id]: (s.entry[w.id] ?? 0) - due }, ops: [...s.ops, op] };
+      return { ...s, parts: [...s.parts, { paymentId: w.id, minor: -due, kind: 'writeOff', dependsOn: live(s).map(leg => leg.id), rule }],
+        entry: { ...s.entry, [w.id]: (s.entry[w.id] ?? 0) - due }, ops: [...s.ops, op] };
     }
     if (t === 0 || line !== undefined) return null; // the pane refuses a whole pick that does not settle
     if (t % inc !== 0) return null; // CASH_NOT_PAYABLE
     return add(s, { method: 'cash', amt: Math.min(t, due), pick: false }, 0, op);
   };
-  /** use-sale.ts:943-957 and :1000-1001: a cash part pick of goods t < balance carries; one at the whole-settle due is promoted. */
+  /** use-sale.ts:1029-1046 and :1089-1090: a cash part pick of goods t < balance carries; one at the whole-settle due is promoted. */
   const partPick = (s: St, i: number, t: number): St | null => {
     const rem = remainderEntriesMinor(snap(s));
     const a = roundedPickTarget(t, rule, rem);
@@ -66,13 +70,30 @@ function model(goods: number[], rule: Rule) {
       return add(s, { method: 'cash', amt: a, pick: true, line: i }, a - B, `promo#${i}:${t}->${a}`);
     }
     if (a !== t && entries(s).length >= CASH_PICK_ENTRIES_MAX) return null; // CASH_PICK_LIMIT
-    return add(s, { method: 'cash', amt: a, pick: true, line: i }, a - t, `pick#${i}:${t}->${a}`);
+    return add(s, { method: 'cash', amt: a, pick: true, line: i }, a - t, `pick#${i}:${t}->${a}`, 'pick');
   };
-  /** use-sale.ts:1023-1026: voidTender; a locked leg (from-store-order.ts) is refused. */
+  /** use-sale.ts:1112-1115: voidTender; a locked leg (from-store-order.ts) is refused. */
   const voidLeg = (s: St, idx: number): St | null => {
     const leg = s.legs[idx];
     if (!leg.live || leg.locked || cashVoidRefusal(snap(s), leg.id)) return null;
-    return { ...s, legs: s.legs.map((l, j) => (j === idx ? { ...l, live: false } : l)), ops: [...s.ops, `void${idx}`] };
+    const legs = s.legs.map((l, j) => (j === idx ? { ...l, live: false } : l));
+    const payments = legs.filter(l => l.live).map(l => ({ id: l.id, amountMinor: l.amt }));
+    const parts = rederiveParts({ goodsMinor: G, payments, parts: s.parts, stoppedLegId: leg.id });
+    const entry: Record<string, number> = {};
+    for (const part of parts) entry[part.paymentId] = (entry[part.paymentId] ?? 0) + part.minor;
+    const next = { ...s, legs, parts, entry, ops: [...s.ops, `void${idx}`] };
+    for (const part of parts) {
+      if (!part.rule || (part.kind !== 'settle' && part.kind !== 'writeOff')) continue;
+      const owner = payments.find(payment => payment.id === part.paymentId);
+      if (!owner) continue;
+      const remainder = G - paid(next) + (part.kind === 'settle' ? owner.amountMinor : 0);
+      const others = S(next) - part.minor, balance = remainder + others;
+      const expected = part.kind === 'settle'
+        ? (remainder > 0 && roundToIncrement(remainder, part.rule.incrementMinor, part.rule.mode) === owner.amountMinor ? owner.amountMinor - balance : 0)
+        : (balance > 0 && roundedRemainder(balance, others, part.rule) === 0 ? -balance : 0);
+      if (expected !== part.minor) throw new Error(`Not a fixed point: goods=${G} ${JSON.stringify(next)} expected=${expected}`);
+    }
+    return next;
   };
   const cardAmounts = (b: number) => {
     const xs = new Set<number>([b]);
@@ -111,8 +132,8 @@ function model(goods: number[], rule: Rule) {
     s.legs.forEach((_, idx) => out.push(voidLeg(s, idx)));
     return out.filter((x): x is St => x !== null);
   };
-  const key = (s: St) => s.legs.map((l) => `${l.method[1]}${l.amt}${l.pick ? 'p' : ''}${l.line ?? ''}${l.live ? '' : 'v'}:${s.entry[l.id] ?? 0}`).join('|');
-  const init: St = { legs: [], entry: {}, n: 0, ops: [] };
+  const key = (s: St) => s.legs.map((l) => `${l.method[1]}${l.amt}${l.pick ? 'p' : ''}${l.line ?? ''}${l.live ? '' : 'v'}:${s.entry[l.id] ?? 0}`).join('|') + JSON.stringify(s.parts);
+  const init: St = { legs: [], entry: {}, parts: [], n: 0, ops: [] };
   return { G, S, bal, closed, entries, moves, key, init, live, voidLeg, cashSettle, add };
 }
 type Model = ReturnType<typeof model>;
@@ -232,8 +253,8 @@ describe('ADR-094 carry rule: fixed rows', () => {
       'card5 void0 cash10 card805 whole#1 void2 card1 cash805 void4 whole#6 void3 cardPick#6', []],
     ['the #1365 reproduction (six card 0.02, a cash pick of 0.40, void-and-tap-zero cycles)', [12, 40], nearest5,
       'card2 card2 card2 card2 card2 card2 whole#1 void0 cash0 void1 cash0 void2 cash0 void3 cash0 void4 cash0 void5 cash0', [-2]],
-    ['a card write-off under a later cash entry (nearest 5, goods 0.24)', [24], nearest5, 'card1 card21 cash0 void0 cash5', [-2, 4]],
-    ['a card write-off under a later cash entry (down 5, goods 0.24)', [24], { incrementMinor: 5, mode: 'down' } as Rule, 'card1 card19 cash0 void0 cash5', [-4, 4]],
+    ['a card write-off under a later cash entry (nearest 5, goods 0.24)', [24], nearest5, 'card1 card21 cash0 void0 cash5', [2]],
+    ['a card write-off under a later cash entry (down 5, goods 0.24)', [24], { incrementMinor: 5, mode: 'down' } as Rule, 'card1 card19 cash0 void0 cash5', []],
   ] as [string, number[], Rule, string, number[]][])('%s closes with S in R', (_name, goods, rule, plan, final) => {
     const { m, s: end } = replay(goods, rule, plan);
     const s = closeInCash(m, end);
@@ -242,11 +263,11 @@ describe('ADR-094 carry rule: fixed rows', () => {
     expect(m.entries(s).map((e) => e.minor), witness(m, goods, s)).toEqual(final);
   });
 
-  it('the card write-off cannot be voided from under the later cash entry', () => {
+  it('the void drops the card write-off, so the later cash settles once (#1477)', () => {
     const { m, s, refused } = replay([24], nearest5, 'card1 card21 cash0 void0 cash5');
     expect(refused).toEqual([]);
-    expect(s.entry[s.legs[1].id]).toBe(-2);
-    expect(m.voidLeg(s, 1), witness(m, [24], s)).toBeNull();
+    expect(s.entry[s.legs[1].id] ?? 0).toBe(0);
+    expect(m.voidLeg(s, 1), witness(m, [24], s)).not.toBeNull();
   });
 });
 
@@ -255,7 +276,8 @@ describe('ADR-094 carry rule: stored and locked legs', () => {
   const goods = [103, 1000, 1000, 1000, 1000];
   const stored: St = {
     legs: [['card', 1], ['cash', 10], ['cash', 10], ['cash', 10], ['card', 4082], ['cash', 10]].map(([method, amt], i) => ({ id: `R${i}`, method: method as Leg['method'], amt: amt as number, pick: false, live: true })),
-    entry: { R0: -4, R1: 6, R2: 6, R3: 6, R5: 6 }, n: 6, ops: ['reopen'],
+    entry: { R0: -4, R1: 6, R2: 6, R3: 6, R5: 6 },
+    parts: [-4, 6, 6, 6, 0, 6].flatMap((minor, idx) => minor ? [{ paymentId: `R${idx}`, minor, kind: 'unknown', dependsOn: [] }] : []), n: 6, ops: ['reopen'],
   };
   it('a stored out-of-range sale is read as it is: finished by card it keeps +20; a cash settle after a void brings it into R', () => {
     const m = model(goods, nearest5);
@@ -291,7 +313,7 @@ describe('ADR-094 carry rule: stored and locked legs', () => {
     for (const [, rule] of RULES) {
       const g = [rule.incrementMinor * 3 + 2, rule.incrementMinor + 1];
       const m = model(g, rule);
-      const init: St = { legs: [{ id: 'S0', method: 'card', amt: 4, pick: false, live: true, locked: true }], entry: {}, n: 1, ops: ['store-order'] };
+      const init: St = { legs: [{ id: 'S0', method: 'card', amt: 4, pick: false, live: true, locked: true }], entry: {}, parts: [], n: 1, ops: ['store-order'] };
       const acc = newAcc();
       const seen = new Set<string>();
       let front = [init];
@@ -322,7 +344,7 @@ describe('ADR-094 carry rule: stored and locked legs', () => {
       const g = [inc * 3 + 2, inc + 1];
       const m = model(g, rule);
       const G = g[0] + g[1];
-      const init: St = { legs: [{ id: 'S0', method: 'card', amt: G - 2, pick: false, live: true, locked: true }], entry: {}, n: 1, ops: ['store-order'] };
+      const init: St = { legs: [{ id: 'S0', method: 'card', amt: G - 2, pick: false, live: true, locked: true }], entry: {}, parts: [], n: 1, ops: ['store-order'] };
       const r = replay(g, rule, 'cash0', init);
       if (rule.mode === 'up') {
         expect(r.refused).toEqual(['cash0']);
