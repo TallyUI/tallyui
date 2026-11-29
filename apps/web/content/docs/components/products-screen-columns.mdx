@@ -70,6 +70,8 @@ Blur or press Enter to commit. An absent field shows “Not editable from the ti
 | `unconfirmed`: `ProductEditPricesChangedError` | `error.message` |
 | `unconfirmed`: any other error | The store did not confirm the change. Check it in the store before trying again. |
 
+A read or save that the store has not answered within 15 seconds ends with the `read_failed` or `unconfirmed` notice. An answer that arrives later is ignored.
+
 ## Differences from WCPOS v2
 
 Without `edit`, the columns are read-only. The quantity is text and the Manage switch is disabled; edits go through each platform's own API.
