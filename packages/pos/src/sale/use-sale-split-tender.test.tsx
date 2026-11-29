@@ -202,6 +202,27 @@ describe('useSale split tender', () => {
     await act(async () => { saved(); await completion; });
   });
 
+  it('#1495: voidRefusal reports saving without an error, and voidTender sets SALE_SAVING, while completion is in flight', async () => {
+    let saved!: () => void;
+    const { result } = renderSale({ onSaleCompleted: () => new Promise<void>((resolve) => { saved = resolve; }) });
+    let cash: string;
+    act(() => {
+      result.current.addTender({ method: 'external', amountMinor: 1000 });
+      cash = result.current.addTender({ method: 'cash', amountMinor: 1500 })!;
+    });
+    let completion!: Promise<void>;
+    act(() => { completion = result.current.complete(); });
+    expect(result.current.saving).toBe(true);
+    const before = result.current.order;
+    const error = result.current.error;
+    act(() => { expect(result.current.voidRefusal(cash)).toBe('saving'); });
+    expect(result.current.error).toBe(error);
+    act(() => { expect(result.current.voidTender(cash)).toBe(false); });
+    expect(result.current.error).toBe(SALE_SAVING);
+    expect(result.current.order).toEqual(before);
+    await act(async () => { saved(); await completion; });
+  });
+
   it('startTender external still sets one payment of the total', () => {
     const { result } = renderSale();
     act(() => result.current.startTender('external'));

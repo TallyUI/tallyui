@@ -3,7 +3,7 @@
  * return, a void on its method, or a refund from the order. ADR-072 d3 (amended 2026-11-22): it ends on the cart, not in
  * checkout as v2 does, because park() runs only from the cart and a refund-only leg's sale must still be able to park.
  */
-import { useState, type ComponentProps, type JSX } from 'react';
+import { useEffect, useState, type ComponentProps, type JSX } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { useFormatMoney, wireMethodOf, type PaymentMethodDescriptor } from '@tallyui/core';
 import { canVoidLeg, cashVoidRefusal, countsTowardPaid, lockedRefundDueMinor, type Order, type useSale } from '@tallyui/pos';
@@ -11,7 +11,7 @@ import { useT } from '../i18n';
 import { heldTillLeg } from './held-leg';
 import { offeredMethods } from './offered-methods';
 import { cancelLine, type TenderLedger } from './tender-ledger';
-import { claimVoid, releaseVoid } from './void-in-flight';
+import { claimVoid, releaseVoid, warnUnpairedBeforeVoid } from './void-in-flight';
 import { useTakeInFlight } from './take-in-flight';
 
 type Leg = Order['payments'][number];
@@ -63,6 +63,7 @@ export function CancelPaymentView({ sale, methods, onClose, beforeVoid, afterVoi
   const formatMoney = useFormatMoney();
   const t = useT();
   const [voiding, setVoiding] = useState(false);
+  useEffect(() => { warnUnpairedBeforeVoid(beforeVoid, afterVoid); }, [beforeVoid, afterVoid]);
   const { order } = sale;
   const taking = useTakeInFlight(order.id);
   const money = (minor: number) => formatMoney({ amount: minor, currency: order.currency }) ?? '';
@@ -73,11 +74,12 @@ export function CancelPaymentView({ sale, methods, onClose, beforeVoid, afterVoi
   // Void latest first (ADR-094 item 6: a later cash rounding is voided before the one it was computed against). A leg the core would refuse closes the view before any beforeVoid, and the pane shows the sale's error.
   const confirm = async () => {
     if (voiding) return;
-    const refused = cancelRefusedLeg(order, voidable, sale.cashRoundingParts()); if (refused) { sale.voidTender(refused.id); return onClose(); }
+    const refused = cancelRefusedLeg(order, voidable, sale.cashRoundingParts()); if (refused && sale.voidRefusal(refused.id)) { sale.voidTender(refused.id); return onClose(); } // #1495 review: act on the render-time sequence check only while the live sale still refuses that leg, so voidTender never voids it unjournalled
     if (!beforeVoid) { for (const leg of latestFirst) if (!sale.voidTender(leg.id)) return onClose(); sale.cancelTender(); return; }
     setVoiding(true);
     try {
       for (const leg of latestFirst) {
+        if (sale.voidRefusal(leg.id)) { sale.voidTender(leg.id); return onClose(); } // #1495: the live check at the press, before this leg's beforeVoid
         if (!claimVoid(order.id, leg.id)) return onClose(); // #1271: a ledger is journalling this leg; the view closes and leaves the leg to it
         let go = false;
         try { go = (await beforeVoid(leg)) !== false; } catch { /* the leg stays; the host reports its own error */ } finally { releaseVoid(order.id, leg.id); }

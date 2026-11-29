@@ -422,6 +422,14 @@ describe('TenderLedger beforeVoid (#1260)', () => {
     expect(afterVoid.mock.calls[0]).toEqual([expect.objectContaining({ id: leg(1) }), true]);
   });
 
+  it('V3 (#1495): a leg voided elsewhere after the render never reaches beforeVoid', async () => {
+    const hook = vi.fn<Hook>(), afterVoid = vi.fn();
+    guarded(hook, false, afterVoid);
+    await act(async () => { sale.voidTender(leg(0)); fireEvent.click(screen.getByTestId(`tender-leg-${leg(0)}-void`)); });
+    expect(hook).not.toHaveBeenCalled();
+    expect(afterVoid).not.toHaveBeenCalled();
+  });
+
   it('B3 afterVoid gets false when the leg is voided elsewhere while the hook awaits', async () => {
     const { hook, settle } = later();
     const afterVoid = vi.fn<(leg: Payment, voided: boolean) => void>();

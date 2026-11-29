@@ -3,18 +3,17 @@
  * each leg with its status, Next and Cancel payment. `closing` is v2's checkout cart (cart/stilled-cart.tsx): a Payments
  * heading, the legs, then Total, Paid and a Remaining (or Paid in full) lead row. Internal: TenderPane and Cart render it.
  */
-import { useState, type JSX } from 'react';
+import { useEffect, useState, type JSX } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { useFormatMoney, wireMethodOf, type PaymentMethodDescriptor } from '@tallyui/core';
 import { canVoidLeg, countsTowardPaid, legStatus, type Payment, type PaymentLegStatus, type useSale } from '@tallyui/pos';
-import { cashVoidRefusal } from '@tallyui/pos';
 import { cn } from '@tallyui/theme';
 import { useT } from '../i18n';
 import { ConfirmDialog } from '../ui/confirm-dialog';
 import { heldTillLeg } from './held-leg';
 import { offeredMethods } from './offered-methods';
 import { shortTime } from './since-text';
-import { claimVoid, releaseVoid } from './void-in-flight';
+import { claimVoid, releaseVoid, warnUnpairedBeforeVoid } from './void-in-flight';
 import { useTakeInFlight } from './take-in-flight';
 
 /** v2 labels.ts statusLabel, as catalogue keys. */
@@ -55,6 +54,7 @@ export function TenderLedger({ sale, methods, closing = false, confirmVoid = fal
   const [voiding, setVoiding] = useState<ReadonlySet<string>>(new Set());
   const { order, stage } = sale;
   const taking = useTakeInFlight(order.id);
+  useEffect(() => { warnUnpairedBeforeVoid(beforeVoid, afterVoid); }, [beforeVoid, afterVoid]);
   if (stage.kind !== 'tender') return null;
 
   const offered = offeredMethods(methods);
@@ -72,7 +72,7 @@ export function TenderLedger({ sale, methods, closing = false, confirmVoid = fal
   const question = askedLeg && asked ? cancelLine(t, money, askedLeg, asked, true, askedLeg.amountMinor) : undefined;
 
   const cancel = async (leg: Payment) => {
-    if (cashVoidRefusal(order, leg.id, sale.cashRoundingParts())) { sale.voidTender(leg.id); return; } // ADR-094 item 6: the core refuses and sets the error; beforeVoid never journals a refused void
+    if (sale.voidRefusal(leg.id)) { sale.voidTender(leg.id); return; } // #1495: the core's own live check at the press; voidTender sets the error, and beforeVoid never journals a refused void
     if (!beforeVoid) { sale.voidTender(leg.id); return; }
     if (!claimVoid(order.id, leg.id)) return; // #1271: another view, or this ledger before a remount, is journalling this leg
     setVoiding((ids) => new Set(ids).add(leg.id));
@@ -80,6 +80,7 @@ export function TenderLedger({ sale, methods, closing = false, confirmVoid = fal
     try { go = (await beforeVoid(leg)) !== false; } catch { /* the leg stays; the host reports its own error */ } finally { releaseVoid(order.id, leg.id); }
     setVoiding((ids) => { const next = new Set(ids); next.delete(leg.id); return next; });
     if (!go) return;
+    // voidTender re-runs the same live check: a change during beforeVoid is refused here and reported as afterVoid(leg, false)
     const voided = sale.voidTender(leg.id);
     try { afterVoid?.(leg, voided); } catch { /* the host reports its own error */ }
   };
