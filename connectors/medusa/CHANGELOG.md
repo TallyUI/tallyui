@@ -1,5 +1,12 @@
 # @tallyui/connector-medusa
 
+## 5.9.1
+
+### Patch Changes
+
+- 32a7884: Customers from the Medusa connector carry `createdAt`, the store's `created_at` (#1237).
+  - @tallyui/core@5.9.1
+
 ## 5.9.0
 
 ### Patch Changes

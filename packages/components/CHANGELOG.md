@@ -1,5 +1,14 @@
 # @tallyui/components
 
+## 5.9.1
+
+### Patch Changes
+
+- @tallyui/pos@5.9.1
+- @tallyui/core@5.9.1
+- @tallyui/primitives@5.9.1
+- @tallyui/theme@5.9.1
+
 ## 5.9.0
 
 ### Minor Changes

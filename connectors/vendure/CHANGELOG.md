@@ -1,5 +1,11 @@
 # @tallyui/connector-vendure
 
+## 5.9.1
+
+### Patch Changes
+
+- @tallyui/core@5.9.1
+
 ## 5.9.0
 
 ### Minor Changes
