@@ -108,6 +108,7 @@ export {
 export {
   CustomerCard,
   CustomerSelect,
+  CUSTOMER_PAGE_SIZE,
   CustomerPicker,
   type CustomerPickerProps,
   type CustomerCardProps,

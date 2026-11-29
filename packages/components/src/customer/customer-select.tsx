@@ -6,6 +6,7 @@ import { cn } from '@tallyui/theme';
 import { Avatar, avatarInitials, HStack, VStack, type VStackProps } from '../ui';
 import { SearchInput } from '../input/search-input';
 import { CustomerCard } from './customer-card';
+import { nearListEnd } from './use-customer-pages';
 
 export interface CustomerSelectProps<Doc = any> extends Omit<VStackProps, 'children'> {
   /** Customer documents to display as options */
@@ -25,6 +26,8 @@ export interface CustomerSelectProps<Doc = any> extends Omit<VStackProps, 'child
   showAvatar?: boolean;
   /** The avatar's tone; defaults to `'primary'`, v2's look (light initials on a solid primary circle) */
   avatarTone?: 'muted' | 'primary';
+  /** Called when the list scrolls within a tenth of its visible height of the end (v2's onEndReachedThreshold 0.1); CustomerPicker asks for the next page here. */
+  onEndReached?: () => void;
   className?: string;
 }
 
@@ -65,6 +68,7 @@ function CustomerSelectView<Doc>({
   showSearch = true,
   showAvatar = false,
   avatarTone = 'primary',
+  onEndReached,
   className,
   traits,
   ...props
@@ -128,7 +132,8 @@ function CustomerSelectView<Doc>({
 
         {customers.length > 0 && (
           <Select.Content asChild forceMount disablePositioningStyle>
-            <ScrollView className="max-h-60">
+            <ScrollView className="max-h-60" testID="customer-select-list" scrollEventThrottle={16}
+              onScroll={onEndReached ? (event) => { if (nearListEnd(event)) onEndReached(); } : undefined}>
               {customers.map((customer, index) => {
                 const id = traits?.getId(customer) ?? String(index);
                 const label = traits?.getName(customer) ?? '';

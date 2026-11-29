@@ -8,3 +8,4 @@ export { CustomerDropdown, type CustomerDropdownProps } from './customer-dropdow
 export { CustomersList, type CustomersListProps } from './customers-list';
 export { AddressFields, ShippingAddressFields, type AddressFieldsProps, type ShippingAddressFieldsProps } from './address-fields';
 export { AddressEditor, type AddressEditorProps, type AddressEditorValue } from './address-editor';
+export { CUSTOMER_PAGE_SIZE } from './use-customer-pages';

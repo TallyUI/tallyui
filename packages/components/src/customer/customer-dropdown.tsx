@@ -2,19 +2,18 @@
 // CustomerSelectItem): the cart header's customer chip and its search dropdown; MIT, WCPOS.
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
-import { CustomerServiceError, type Customer } from '@tallyui/core';
+import type { Customer } from '@tallyui/core';
 import { Popover } from '@tallyui/primitives';
 import { cn } from '@tallyui/theme';
 import { useT } from '../i18n';
 import { Avatar, avatarInitials, Input, UserIcon } from '../ui';
 import { MapPinIcon } from '../ui/icon/map-pin-icon';
 import { customerErrorText } from './customer-picker';
+import { nearListEnd, useCustomerPages } from './use-customer-pages';
 
 /** line-popover.tsx's focus targets: here the search field and the rows. */
 const FOCUSABLE = 'button, [href], input, [tabindex]:not([tabindex="-1"])';
 const row = 'min-h-11 flex-row items-center gap-2 rounded-md px-2 py-1.5 web:focus:bg-accent';
-/** v2's SEARCH_SELECT_PAGE_SIZE (monorepo packages/core/src/query/search-select.ts:28): a page shorter than this is the last one. */
-const PAGE_SIZE = 50;
 
 export interface CustomerDropdownProps {
   /** The connector's searchCustomers, bound to its context by the app. `page` (1-based) asks for the next 50 when the cashier reaches the end of the list; absent means the first page. */
@@ -48,79 +47,18 @@ export function GuestGlyph() {
 export function CustomerDropdown({ search, browse, selected, onSelect, onError, online, debounceMs = 250, className, testID = 'customer-dropdown-chip', onEditAddress, hasAddress = false }: CustomerDropdownProps) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
-  const [customers, setCustomers] = useState<Customer[]>([]);
-  const [error, setError] = useState<string | null>(null);
-  const searchRef = useRef(search);
-  searchRef.current = search;
-  const browseRef = useRef(browse);
-  browseRef.current = browse;
-  const canBrowse = browse !== undefined;
-  const onErrorRef = useRef(onError);
-  onErrorRef.current = onError;
   const t = useT();
-  const tRef = useRef(t);
-  tRef.current = t;
+  const pages = useCustomerPages({ search, browse, query, online, debounceMs, active: open, describe: (error) => customerErrorText(error, t), onError });
+  const { customers, error } = pages;
   const chip = useRef<View>(null);
   const name = selected?.name ?? 'Guest';
-  // The shown rows' paging: their generation (any newer first page makes older pages stale), query, last page loaded
-  // (0 until the first page resolves), whether there is no more, and v2's latch (one later page in flight).
-  const paging = useRef({ gen: 0, query: '', page: 0, done: false, busy: false });
-
-  // CustomerPicker's search: debounced, a stale response dropped; nothing sent offline; a blank query sends `browse` while
-  // open (when given), else nothing.
-  useEffect(() => {
-    paging.current = { gen: paging.current.gen + 1, query, page: 0, done: false, busy: false };
-    const p = paging.current;
-    const stale = () => paging.current.gen !== p.gen;
-    setError(null);
-    const blank = !query.trim();
-    if (!online || (blank && (!canBrowse || !open))) { setCustomers([]); return; }
-    const timer = setTimeout(async () => {
-      try {
-        const results = await (blank ? browseRef.current?.() ?? [] : searchRef.current(query));
-        if (stale()) return;
-        setCustomers(results);
-        p.page = 1;
-        p.done = results.length < PAGE_SIZE;
-      } catch (error) {
-        if (stale()) return;
-        setError(customerErrorText(error, tRef.current));
-        if (!(error instanceof CustomerServiceError)) onErrorRef.current?.(error);
-      }
-    }, blank ? 0 : debounceMs);
-    return () => { clearTimeout(timer); paging.current.gen++; };
-  }, [query, online, debounceMs, open, canBrowse]);
-
-  // v2's next page at the end of the list: the next 50 for the query the rows came from, one request at a time, never
-  // offline; rows are kept by customer id.
-  const more = async () => {
-    const p = paging.current;
-    if (!online || !open || p.page < 1 || p.done || p.busy) return;
-    p.busy = true;
-    const next = p.page + 1;
-    try {
-      const results = await (p.query.trim() ? searchRef.current(p.query, next) : browseRef.current?.(next) ?? []);
-      if (paging.current.gen !== p.gen) return;
-      setError(null);
-      const held = new Set(customers.map((customer) => customer.id));
-      const fresh = results.filter((customer) => !held.has(customer.id));
-      setCustomers((rows) => [...rows, ...fresh]);
-      p.page = next;
-      if (results.length < PAGE_SIZE) p.done = true;
-      if (!fresh.length) p.done = true;
-    } catch (error) {
-      if (paging.current.gen !== p.gen) return;
-      setError(customerErrorText(error, tRef.current));
-      if (!(error instanceof CustomerServiceError)) onErrorRef.current?.(error);
-    } finally { p.busy = false; }
-  };
   // v2's onEndReachedThreshold={0.1}: within a tenth of the visible height of the end.
-  const onScroll = ({ nativeEvent: { contentOffset, contentSize, layoutMeasurement } }: NativeSyntheticEvent<NativeScrollEvent>) => {
-    if (contentSize.height - (contentOffset.y + layoutMeasurement.height) <= 0.1 * layoutMeasurement.height) void more();
+  const onScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    if (nearListEnd(event)) void pages.more();
   };
 
   // Each open starts, and each close leaves, an empty query with no results.
-  const openChange = (next: boolean) => { setQuery(''); setCustomers([]); setOpen(next); };
+  const openChange = (next: boolean) => { setQuery(''); pages.clear(); setOpen(next); };
   const pick = (customer: Customer | null) => { openChange(false); onSelect(customer); };
   const split = onEditAddress !== undefined && !open;
 

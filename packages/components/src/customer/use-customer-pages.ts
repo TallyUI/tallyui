@@ -1,0 +1,85 @@
+import { useEffect, useRef, useState } from 'react';
+import type { NativeScrollEvent, NativeSyntheticEvent } from 'react-native';
+import { CustomerServiceError, type Customer } from '@tallyui/core';
+
+/** v2's SEARCH_SELECT_PAGE_SIZE (monorepo packages/core/src/query/search-select.ts:28): customers per page in CustomerDropdown and CustomerPicker; a page shorter than this is the last one. */
+export const CUSTOMER_PAGE_SIZE = 50;
+
+/** v2's onEndReachedThreshold={0.1}: the list is within a tenth of its visible height of the end. */
+export function nearListEnd({ nativeEvent: { contentOffset, contentSize, layoutMeasurement } }: NativeSyntheticEvent<NativeScrollEvent>): boolean {
+  return contentSize.height - (contentOffset.y + layoutMeasurement.height) <= 0.1 * layoutMeasurement.height;
+}
+
+export function useCustomerPages(options: {
+  search: (query: string, page?: number) => Promise<Customer[]>;
+  browse?: (page?: number) => Promise<Customer[]>;
+  query: string;
+  online: boolean;
+  debounceMs: number;
+  /** false: a blank query sends nothing and lists no rows (CustomerDropdown while closed). */
+  active: boolean;
+  /** The cashier's text for a failed request (the caller's customerErrorText). */
+  describe: (error: unknown) => string;
+  /** Errors that are not a CustomerServiceError, as the components' onError. */
+  onError?: (error: unknown) => void;
+}): {
+  customers: Customer[]; clear: () => void; error: string | null; setError: (error: string | null) => void;
+  noResults: boolean; more: () => Promise<void>;
+} {
+  const { query, online, debounceMs, active, browse } = options;
+  const canBrowse = browse !== undefined;
+  const latest = useRef(options);
+  latest.current = options;
+  const [customers, setCustomers] = useState<Customer[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [noResults, setNoResults] = useState(false);
+  const paging = useRef({ gen: 0, query: '', page: 0, done: false, busy: false });
+
+  useEffect(() => {
+    paging.current = { gen: paging.current.gen + 1, query, page: 0, done: false, busy: false };
+    const page = paging.current;
+    const stale = () => paging.current.gen !== page.gen;
+    setError(null);
+    setNoResults(false);
+    const blank = !query.trim();
+    if (!online || (blank && (!canBrowse || !active))) { setCustomers([]); return; }
+    const timer = setTimeout(async () => {
+      try {
+        const results = await (blank ? latest.current.browse?.() ?? [] : latest.current.search(query));
+        if (stale()) return;
+        setCustomers(results);
+        setNoResults(!blank && results.length === 0);
+        page.page = 1;
+        page.done = results.length < CUSTOMER_PAGE_SIZE;
+      } catch (error) {
+        if (stale()) return;
+        setError(latest.current.describe(error));
+        if (!(error instanceof CustomerServiceError)) latest.current.onError?.(error);
+      }
+    }, blank ? 0 : debounceMs);
+    return () => { clearTimeout(timer); paging.current.gen++; };
+  }, [query, online, debounceMs, active, canBrowse]);
+
+  const more = async () => {
+    const page = paging.current;
+    if (!online || !active || page.page < 1 || page.done || page.busy) return;
+    page.busy = true;
+    const next = page.page + 1;
+    try {
+      const results = await (page.query.trim() ? latest.current.search(page.query, next) : latest.current.browse?.(next) ?? []);
+      if (paging.current.gen !== page.gen) return;
+      setError(null);
+      const held = new Set(customers.map((customer) => customer.id));
+      const fresh = results.filter((customer) => !held.has(customer.id));
+      setCustomers((rows) => [...rows, ...fresh]);
+      page.page = next;
+      if (results.length < CUSTOMER_PAGE_SIZE) page.done = true;
+      if (!fresh.length) page.done = true;
+    } catch (error) {
+      if (paging.current.gen !== page.gen) return;
+      setError(latest.current.describe(error));
+      if (!(error instanceof CustomerServiceError)) latest.current.onError?.(error);
+    } finally { page.busy = false; }
+  };
+  return { customers, clear: () => setCustomers([]), error, setError, noResults, more };
+}
