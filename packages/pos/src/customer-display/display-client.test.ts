@@ -9,6 +9,7 @@ import { initialDisplayState } from './display-state';
 import { FakeDisplaySignalling } from './fake-display-signalling.test-helper';
 import { line, receiptWith } from './fixture.test-helper';
 import { displayCart, makeEnvelope, type DisplayConfig, type DisplayEnvelope } from './protocol';
+import { RENEW_MIN_MS, RENEW_RETRY_MS } from './renew-schedule';
 import { DISPLAY_TEMPLATE, HELLO_RETRY_MS } from './use-customer-display';
 import { FakeNetwork } from './webrtc/fake-peer.test-helper';
 import { createTillPeerLink } from './webrtc/peer-link';
@@ -36,10 +37,9 @@ function memoryTokens(initial: string | null) {
   };
 }
 
-function setup({ token = 'tok-1', snapshot = false, onError }: {
-  token?: string | null; snapshot?: boolean; onError?: (error: unknown) => void;
+function setup({ token = 'tok-1', snapshot = false, onError, fake = new FakeDisplaySignalling() }: {
+  token?: string | null; snapshot?: boolean; onError?: (error: unknown) => void; fake?: FakeDisplaySignalling;
 } = {}) {
-  const fake = new FakeDisplaySignalling();
   const network = new FakeNetwork();
   const tokens = memoryTokens(token);
   const errors: unknown[] = [];
@@ -80,6 +80,169 @@ async function linkedUp(options: { snapshot?: boolean; answer?: boolean } = {}) 
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
+
+describe('token renewal (ADR-096 item 7)', () => {
+  const minute = 60_000;
+  const saveRetry = 10_000; // TallyUI's save retry interval.
+  const renewCalls = (fake: FakeDisplaySignalling) => fake.calls.filter(({ method }) => method === 'renew');
+  const inbox = (fake: FakeDisplaySignalling) => fake.calls.filter(({ method }) => method === 'displayReceiveSignals');
+  const answer = (token: string) => ({ token, expiresAt: new Date(Date.now() + 30 * minute).toISOString() });
+
+  it('does not read renew from a connector without it', async () => {
+    const fake = new FakeDisplaySignalling();
+    expect('renew' in fake).toBe(false);
+    const readRenew = vi.fn();
+    const { client } = setup({ fake: new Proxy(fake, { get(target, key, receiver) {
+      if (key === 'renew') readRenew();
+      return Reflect.get(target, key, receiver);
+    } }) });
+    await advance(11 * minute);
+    expect(readRenew).not.toHaveBeenCalled();
+    expect(renewCalls(fake)).toEqual([]);
+    expect(new Set(inbox(fake).map(({ args }) => args[0]))).toEqual(new Set(['tok-1']));
+    expect(paired(client).online).toBe(true);
+    client.close();
+  });
+
+  it('waits ten minutes on startup and uses only the saved successor thereafter', async () => {
+    const { fake, tokens, client } = setup({ snapshot: true });
+    fake.enableRenew();
+    await advance(RENEW_MIN_MS - 1);
+    expect(renewCalls(fake)).toEqual([]);
+    await advance(1);
+    expect(renewCalls(fake).map(({ args }) => args)).toEqual([['tok-1']]);
+    expect(tokens.save).toHaveBeenCalledWith('tok-2');
+    const adopted = fake.calls.length;
+    await advance(SNAPSHOT_POLL_MS);
+    const later = fake.calls.slice(adopted);
+    expect(later.map(({ method }) => method)).toEqual(expect.arrayContaining(['displayReceiveSignals', 'readSnapshot']));
+    expect(new Set(later.map(({ args }) => args[0]))).toEqual(new Set(['tok-2']));
+    client.close();
+  });
+
+  it('renews immediately after collecting and saving a token', async () => {
+    const { fake, tokens, client } = setup({ token: null });
+    fake.enableRenew();
+    fake.collects.push({ status: 'paired', token: 'tok-9', displayId: 'd1' });
+    await client.claim('123456', 'Counter');
+    await advance(COLLECT_POLL_MS);
+    expect(renewCalls(fake).map(({ args }) => args)).toEqual([['tok-9']]);
+    expect(tokens.save.mock.calls).toEqual([['tok-9'], ['tok-2']]);
+    expect(await tokens.load()).toBe('tok-2');
+    client.close();
+  });
+
+  it('renews the adopted token halfway to its expiry', async () => {
+    const { fake, client } = setup({ token: null });
+    fake.enableRenew();
+    fake.collects.push({ status: 'paired', token: 'tok-1', displayId: 'd1' });
+    await client.claim('123456', 'Counter');
+    fake.renews.push({ token: 'tok-2', expiresAt: new Date(Date.now() + COLLECT_POLL_MS + 30 * minute).toISOString() });
+    await advance(COLLECT_POLL_MS + 15 * minute - 1);
+    expect(fake.count('renew')).toBe(1);
+    await advance(1);
+    expect(renewCalls(fake).map(({ args }) => args)).toEqual([['tok-1'], ['tok-2']]);
+    client.close();
+  });
+
+  it('retries an unanswered renew and drops the earlier answer', async () => {
+    const { fake, tokens, client } = setup();
+    fake.enableRenew();
+    const first = fake.hold('renew');
+    await advance(RENEW_MIN_MS);
+    const second = fake.hold('renew');
+    await advance(RENEW_RETRY_MS);
+    expect(renewCalls(fake).map(({ args }) => args)).toEqual([['tok-1'], ['tok-1']]);
+    second.resolve(answer('tok-3'));
+    await advance(0);
+    first.resolve(answer('tok-2'));
+    await advance(DISPLAY_SIGNAL_POLL_MS);
+    expect(tokens.save.mock.calls).toEqual([['tok-3']]);
+    expect(await tokens.load()).toBe('tok-3');
+    expect(inbox(fake).at(-1)?.args).toEqual(['tok-3']);
+    expect(paired(client).online).toBe(true);
+    client.close();
+  });
+
+  it('marks a network refusal offline and retries forty seconds after sending', async () => {
+    const { fake, client } = setup();
+    fake.enableRenew();
+    const inboxCall = fake.hold('displayReceiveSignals');
+    const renew = fake.hold('renew');
+    await advance(RENEW_MIN_MS + minute / 2);
+    renew.reject('network');
+    await advance(RENEW_RETRY_MS - minute / 2 - 1);
+    expect(paired(client).online).toBe(false);
+    expect(fake.count('renew')).toBe(1);
+    await advance(1);
+    expect(fake.count('renew')).toBe(2);
+    expect(paired(client).online).toBe(true);
+    client.close();
+    inboxCall.resolve();
+  });
+
+  it('uses the successor from memory and retries a failed save until it succeeds', async () => {
+    const { fake, tokens, client, errors } = setup();
+    fake.enableRenew();
+    const error = new Error('save failed');
+    tokens.save.mockRejectedValueOnce(error);
+    await advance(RENEW_MIN_MS + DISPLAY_SIGNAL_POLL_MS);
+    expect(errors).toEqual([error]);
+    expect(inbox(fake).at(-1)?.args).toEqual(['tok-2']);
+    await advance(saveRetry - DISPLAY_SIGNAL_POLL_MS - 1);
+    expect(tokens.save.mock.calls).toEqual([['tok-2']]);
+    await advance(1);
+    expect(await tokens.load()).toBe('tok-2');
+    await advance(saveRetry);
+    expect(tokens.save.mock.calls).toEqual([['tok-2'], ['tok-2']]);
+    client.close();
+  });
+
+  it('ignores an inbox refusal for the token it no longer holds', async () => {
+    const { fake, tokens, client, errors } = setup();
+    fake.enableRenew();
+    const pending = fake.hold('displayReceiveSignals');
+    await advance(RENEW_MIN_MS);
+    expect(inbox(fake).map(({ args }) => args)).toEqual([['tok-1']]);
+    expect(await tokens.load()).toBe('tok-2');
+    pending.reject('token_refused');
+    await advance(0);
+    expect(paired(client).online).toBe(true);
+    expect(tokens.clear).not.toHaveBeenCalled();
+    expect(errors).toEqual([]);
+    client.close();
+  });
+
+  it('forgets the display when renewal of its current token is refused', async () => {
+    const { fake, tokens, client } = setup();
+    fake.enableRenew();
+    fake.renews.push('token_refused');
+    await advance(RENEW_MIN_MS);
+    expect(client.phase).toEqual({ phase: 'enter-code', error: 'forgotten' });
+    expect(tokens.clear).toHaveBeenCalledTimes(1);
+  });
+
+  it('cancels the scheduled start renew on close', async () => {
+    const { fake, client } = setup();
+    fake.enableRenew();
+    await advance(0);
+    client.close();
+    await advance(11 * minute);
+    expect(fake.count('renew')).toBe(0);
+  });
+
+  it('does not save a renew answer received after close', async () => {
+    const { fake, tokens, client } = setup();
+    fake.enableRenew();
+    const pending = fake.hold('renew');
+    await advance(RENEW_MIN_MS);
+    expect(fake.count('renew')).toBe(1);
+    client.close();
+    pending.resolve(answer('tok-2'));
+    await advance(0);
+    expect(tokens.save).not.toHaveBeenCalled();
+  });
+});
 
 describe('createDisplayClient: pairing', () => {
   it('starts at enter-code with no token, and paired with one', async () => {
