@@ -843,8 +843,8 @@ it.each(unflagged)('%s down: without the cashRounding flag the pane takes the ex
 // Picks/legs follow-up (b), ADR-094 (desk ruling): a cash part pick rounds its own target and carries its own entry on a
 // cashRounding store; a later cash remainder rounds only the remainder. Increment 0.05 unless a test says otherwise.
 /** Untaxed custom lines in the tender stage; returns their line ids. */
-function startLines(prices: number[], methods = rounding(five), capabilities = carries, settings = pricing) {
-  render(<SaleHarness settings={settings} capabilities={capabilities}>{() => <SharedTender methods={methods} />}</SaleHarness>);
+function startLines(prices: number[], methods = rounding(five), capabilities = carries, settings = pricing, drafts?: RxCollection) {
+  render(<SaleHarness settings={settings} capabilities={capabilities} drafts={drafts}>{() => <SharedTender methods={methods} />}</SaleHarness>);
   for (const [i, priceMinor] of prices.entries()) {
     act(() => { expect(sale.addCustomLine({ name: `L${i}`, priceMinor, taxStatus: 'none' })).toMatchObject({ id: expect.any(String) }); });
   }
@@ -1091,9 +1091,26 @@ it('PK11: while a card leg is pending a cash pick not payable in steps is refuse
 
 // #1299 review (b3): order-payload-shape.ts accepts 16 cashRoundings entries; a cash leg that settles the sale may not add a 17th.
 const SETTLE_LIMIT_COPY = 'Too many rounded cash payments on this sale: take the rest by another method.';
-/** 15 lines of 333 and one of 1003 (5998), a card leg, 15 rounded picks (+2 each) and a cash settle of `settleMinor`: 16 entries; the card is then voided. */
-function sixteenEntries(cardMinor: number, settleMinor: number, lastLineMinor = 1003, methods = rounding(five)) {
-  const ids = startLines([...Array.from({ length: 15 }, () => 333), lastLineMinor], methods);
+async function resumePreItem8Draft(drafts: RxCollection) {
+  const id = sale.order.id;
+  act(() => sale.cancelTender());
+  await act(async () => { expect(await sale.park()).toBeNull(); });
+  const doc = (await drafts.findOne(id).exec())!;
+  const data = JSON.parse(doc.data) as Order & { cashRoundingParts?: unknown };
+  // Drafts parked before item 8 stored the entries without the parts that a void can re-run.
+  delete data.cashRoundingParts;
+  await doc.incrementalPatch({ data: JSON.stringify(data) });
+  await act(async () => { expect(await sale.resume(id)).toBeNull(); });
+  expect(sale.order.cashRoundings).toHaveLength(16);
+  expect(sale.order.balanceDueMinor).toBe(0);
+  act(() => sale.startTender('cash'));
+}
+
+// Once item 8 re-runs voided-leg parts, a fresh sale cannot have 16 entries with a balance due.
+// A draft parked before item 8 can: its settle survives the card void.
+async function sixteenEntries(cardMinor: number, settleMinor: number, lastLineMinor = 1003, methods = rounding(five)) {
+  const { pos_drafts } = await database();
+  const ids = startLines([...Array.from({ length: 15 }, () => 333), lastLineMinor], methods, carries, pricing, pos_drafts);
   let cardId = '';
   act(() => { cardId = sale.addTender({ method: 'external', amountMinor: cardMinor })!; });
   for (const id of ids.slice(0, 15)) cashPick(id, 500);
@@ -1101,12 +1118,13 @@ function sixteenEntries(cardMinor: number, settleMinor: number, lastLineMinor = 
   act(() => { expect(sale.addTender({ method: 'cash', amountMinor: settleMinor, rounding: five })).toBeTypeOf('string'); });
   expect(sale.order.cashRoundings).toHaveLength(16);
   expect(sale.order.balanceDueMinor).toBe(0);
+  await resumePreItem8Draft(pos_drafts);
   act(() => { expect(sale.voidTender(cardId)).toBe(true); });
   expect(sale.order.cashRoundings).toHaveLength(16);
 }
 
-it('PK12: at 16 entries a cash settle that would add an entry is refused; card finishes the sale', () => {
-  sixteenEntries(501, 500); // 5998 + 30 - 501 - 5025 = 502 due, rounded to 500 (-2)
+it('PK12: at 16 entries a cash settle that would add an entry is refused; card finishes the sale', async () => {
+  await sixteenEntries(501, 500); // 5998 + 30 - 501 - 5025 = 502 due, rounded to 500 (-2)
   // 5998 + 30 - 2 = 6026 due; 15 * 335 + 500 paid: 501 left, the settle's -2 rounds it to 505 (a +4 entry).
   expect(sale.order.balanceDueMinor).toBe(501);
   press('tender-method-cash');
@@ -1121,8 +1139,8 @@ it('PK12: at 16 entries a cash settle that would add an entry is refused; card f
   expect(sale.order.cashRoundings!.length).toBeLessThanOrEqual(16);
 });
 
-it('PK13: at 16 entries, a cash settle that needs no entry is still taken', () => {
-  sixteenEntries(500, 505); // 503 due, rounded to 505 (+2)
+it('PK13: at 16 entries, a cash settle that needs no entry is still taken', async () => {
+  await sixteenEntries(500, 505); // 503 due, rounded to 505 (+2)
   // The settle took 505 against 503 (+2): 500 left, and 500 less the +2 rounds back to 500, so no entry.
   expect(sale.order.balanceDueMinor).toBe(500);
   act(() => { expect(sale.addTender({ method: 'cash', amountMinor: 500, rounding: five })).toBeTypeOf('string'); });
@@ -1131,8 +1149,8 @@ it('PK13: at 16 entries, a cash settle that needs no entry is still taken', () =
   expect(sale.order.balanceDueMinor).toBe(0);
 });
 
-it('PK14: at 16 entries a zero-remainder write-off goes on the last cash leg, which has an entry, so it is taken', () => {
-  sixteenEntries(500, 505); // 503 due, rounded to 505 (+2)
+it('PK14: at 16 entries a zero-remainder write-off goes on the last cash leg, which has an entry, so it is taken', async () => {
+  await sixteenEntries(500, 505); // 503 due, rounded to 505 (+2)
   act(() => { expect(sale.addTender({ method: 'external', amountMinor: 497 })).toBeTypeOf('string'); });
   // 3 left less the +2 is 1, which rounds to 0: the -3 write-off merges onto the 5.05 settle's +2 (ADR-094 item 1, the last cash leg).
   expect(sale.order.balanceDueMinor).toBe(3);
@@ -1145,8 +1163,8 @@ it('PK14: at 16 entries a zero-remainder write-off goes on the last cash leg, wh
   expect(sale.order.cashRoundings).toHaveLength(16);
 });
 
-it('PK15: at 16 entries a zero-remainder write-off onto a leg that already has an entry is still taken', () => {
-  sixteenEntries(2, 1000, 1001); // 5996 + 30 - 2 - 5025 = 999 due, rounded to 1000 (+1)
+it('PK15: at 16 entries a zero-remainder write-off onto a leg that already has an entry is still taken', async () => {
+  await sixteenEntries(2, 1000, 1001); // 5996 + 30 - 2 - 5025 = 999 due, rounded to 1000 (+1)
   // 5996 + 31 - 6025 = 2 left; less the settle's +1 that is 1, which rounds to 0: the write-off merges onto the settle leg.
   expect(sale.order.balanceDueMinor).toBe(2);
   const settle = sale.order.cashRoundings!.at(-1)!.paymentId;
@@ -1165,8 +1183,8 @@ const settleLimitParkCopy = (minor: number) => `Too many rounded cash payments o
 const cashOnly = [{ ...cash, defaults: { ...cash.defaults, rounding: five } }];
 const cashOnlyNoVoid = [{ ...cash, capabilities: { ...cash.capabilities, void: false }, defaults: { ...cash.defaults, rounding: five } }];
 
-it('PK16: at 16 entries on a cash-only store the hint says to void the latest cash payment, and that frees an entry', () => {
-  sixteenEntries(501, 500, 1003, cashOnly);
+it('PK16: at 16 entries on a cash-only store the hint says to void the latest cash payment, and that frees an entry', async () => {
+  await sixteenEntries(501, 500, 1003, cashOnly);
   expect(sale.order.balanceDueMinor).toBe(501);
   press('tender-method-cash');
   expect(disabled('tender-take')).toBe(true);
@@ -1182,16 +1200,16 @@ it('PK16: at 16 entries on a cash-only store the hint says to void the latest ca
   expect(sale.order.balanceDueMinor).toBe(0);
 });
 
-it('PK17: at 16 entries on a cash-only store whose cash cannot be voided the hint says the sale can only be parked', () => {
-  sixteenEntries(501, 500, 1003, cashOnlyNoVoid);
+it('PK17: at 16 entries on a cash-only store whose cash cannot be voided the hint says the sale can only be parked', async () => {
+  await sixteenEntries(501, 500, 1003, cashOnlyNoVoid);
   press('tender-method-cash');
   expect(disabled('tender-take')).toBe(true);
   expect(text('tender-entry-hint')).toBe(settleLimitParkCopy(500));
 });
 
 const cashAndTillCash = [...cashOnly, { ...cash, id: 'till-cash', capabilities: { ...cash.capabilities, void: false }, defaults: { ...cash.defaults, rounding: five } }];
-it('PK18: at 16 entries on a cash-only store a later plain cash part payment is not the leg the hint means', () => {
-  sixteenEntries(501, 500, 1003, cashAndTillCash);
+it('PK18: at 16 entries on a cash-only store a later plain cash part payment is not the leg the hint means', async () => {
+  await sixteenEntries(501, 500, 1003, cashAndTillCash);
   expect(sale.order.balanceDueMinor).toBe(501);
   let part = '';
   // The latest cash leg (the 200, till-cash) cannot be voided, so a hint that named it would say park.
@@ -1282,8 +1300,9 @@ it('S7 (#1365): a cash pick that reaches the whole-settle due is that settle, so
   balances(posOrder, 335);
 });
 
-it('S8 (#1365): at 16 entries the carried remainder is a rounded settle that would add an entry: the pane refuses it and the card gets none', () => {
-  const ids = startLines([...Array.from({ length: 15 }, () => 333), 1003]);
+it('S8 (#1365): at 16 entries the carried remainder is a rounded settle that would add an entry: the pane refuses it and the card gets none', async () => {
+  const { pos_drafts } = await database();
+  const ids = startLines([...Array.from({ length: 15 }, () => 333), 1003], rounding(five), carries, pricing, pos_drafts);
   let early = '', target = '';
   act(() => { early = sale.addTender({ method: 'external', amountMinor: 2 })!; });
   act(() => { target = sale.addTender({ method: 'external', amountMinor: 500 })!; });
@@ -1291,6 +1310,7 @@ it('S8 (#1365): at 16 entries the carried remainder is a rounded settle that wou
   // 5998 + 30 - 502 - 5025 = 501 due: the whole last line settles at 500 (-1), the 16th entry, on a cash leg carrying units.
   act(() => { expect(sale.addTender({ method: 'cash', amountMinor: 500, units: { [ids[15]]: 1 }, rounding: five })).toBeTypeOf('string'); });
   expect(sale.order.cashRoundings).toHaveLength(16);
+  await resumePreItem8Draft(pos_drafts);
   act(() => { expect(sale.voidTender(early)).toBe(true); });
   expect(sale.order.balanceDueMinor).toBe(2);
   press('tender-method-cash');
@@ -1489,8 +1509,8 @@ it('C14 (carry): a pick whose carried amount equals its goods shows no "Rounded 
   expect(screen.queryByText(/^Rounded from/)).toBeNull();
 });
 
-it('C17 (carry): at 16 entries a write-off onto a last cash leg with no entry is refused with CASH_SETTLE_LIMIT', () => {
-  sixteenEntries(500, 505); // 500 left, entries +2
+it('C17 (carry): at 16 entries a write-off onto a last cash leg with no entry is refused with CASH_SETTLE_LIMIT', async () => {
+  await sixteenEntries(500, 505); // 500 left, entries +2
   act(() => { expect(sale.addTender({ method: 'cash', amountMinor: 490, rounding: five })).toBeTypeOf('string'); }); // a part payment: no entry
   act(() => { expect(sale.addTender({ method: 'external', amountMinor: 7 })).toBeTypeOf('string'); });
   // 3 left less the +2 is 1, which rounds to 0: the write-off would put a new -3 entry on the 4.90 cash leg.
@@ -1534,8 +1554,9 @@ it('C18b (carry): the same in down 0.05: 3.31 of 3.33 settles at 3.30 (-3)', asy
 });
 
 /** 15 lines of 3.33 and two unheld lines `x`, `y`; a card leg, 15 carried picks (entries sum 0), a cash settle of 5.00 at a 5.02 remainder (-2): 16 entries; the card is then voided. */
-function sixteenEntriesTwoLines(cardMinor: number, x: number, y: number) {
-  const ids = startLines([...Array.from({ length: 15 }, () => 333), x, y]);
+async function sixteenEntriesTwoLines(cardMinor: number, x: number, y: number) {
+  const { pos_drafts } = await database();
+  const ids = startLines([...Array.from({ length: 15 }, () => 333), x, y], rounding(five), carries, pricing, pos_drafts);
   let cardId = '';
   act(() => { cardId = sale.addTender({ method: 'external', amountMinor: cardMinor })!; });
   for (const id of ids.slice(0, 15)) cashPick(id, 500);
@@ -1544,6 +1565,8 @@ function sixteenEntriesTwoLines(cardMinor: number, x: number, y: number) {
   act(() => { expect(sale.addTender({ method: 'cash', amountMinor: 500, rounding: five })).toBeTypeOf('string'); });
   expect(sale.order.cashRoundings).toHaveLength(16);
   expect(sale.order.cashRoundings!.at(-1)!.minor).toBe(-2);
+  expect(sale.order.balanceDueMinor).toBe(0);
+  await resumePreItem8Draft(pos_drafts);
   act(() => { expect(sale.voidTender(cardId)).toBe(true); });
   expect(sale.order.cashRoundings).toHaveLength(16);
   expect(sale.order.balanceDueMinor).toBe(cardMinor);
@@ -1551,8 +1574,8 @@ function sixteenEntriesTwoLines(cardMinor: number, x: number, y: number) {
   return ids.slice(15);
 }
 
-it('C19 (carry): at 16 entries a promoted pick that would add an entry is refused with CASH_SETTLE_LIMIT, and the pane says take the rest by another method', () => {
-  const [x] = sixteenEntriesTwoLines(502, 501, 503);
+it('C19 (carry): at 16 entries a promoted pick that would add an entry is refused with CASH_SETTLE_LIMIT, and the pane says take the rest by another method', async () => {
+  const [x] = await sixteenEntriesTwoLines(502, 501, 503);
   // 5.01 less the -2 is 5.03, which rounds to 5.05; the 5.02 balance less -2 is 5.04, which rounds to 5.05: promoted, a +3 entry.
   pickLine(x);
   expect(text('tender-entry-amount')).toBe(money(505));
@@ -1564,8 +1587,8 @@ it('C19 (carry): at 16 entries a promoted pick that would add an entry is refuse
   expect(sale.order.balanceDueMinor).toBe(502);
 });
 
-it('C19b (carry): at 16 entries a promoted pick whose amount equals the balance adds no entry, so it is taken', () => {
-  const [x] = sixteenEntriesTwoLines(500, 499, 503);
+it('C19b (carry): at 16 entries a promoted pick whose amount equals the balance adds no entry, so it is taken', async () => {
+  const [x] = await sixteenEntriesTwoLines(500, 499, 503);
   // 4.99 less the -2 is 5.01, which rounds to 5.00; the 5.00 balance less -2 is 5.02, which rounds to 5.00: promoted, no entry.
   pickLine(x);
   expect(text('tender-entry-amount')).toBe(money(500));
