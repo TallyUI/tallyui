@@ -1,5 +1,5 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import { Tender } from '../sale/tender';
 import { blue, pricing, SaleHarness, sale, traits } from './sale-harness';
 
@@ -7,8 +7,9 @@ const settings = { ...pricing, taxRatesPpm: { default: 0 } };
 const cancelView = () => screen.queryByTestId('tender-cancel-view');
 afterEach(cleanup);
 
-function start({ initial, cashLeg, beforeTake }: {
+function start({ initial, cashLeg, beforeTake, beforeVoid }: {
   initial?: number; cashLeg?: boolean; beforeTake?: Parameters<typeof Tender>[0]['beforeTake'];
+  beforeVoid?: Parameters<typeof Tender>[0]['beforeVoid'];
 } = {}) {
   const root = render(<SaleHarness settings={settings}>{() => null}</SaleHarness>);
   act(() => sale.add(blue, traits));
@@ -16,7 +17,7 @@ function start({ initial, cashLeg, beforeTake }: {
   act(() => sale.startTender('cash'));
   if (cashLeg) act(() => { sale.addTender({ method: 'cash', amountMinor: 500 }); });
   const request = (value?: number) => root.rerender(<SaleHarness settings={settings}>
-    {(sale) => <Tender sale={sale} back={false} backRequest={value} beforeTake={beforeTake} />}
+    {(sale) => <Tender sale={sale} back={false} backRequest={value} beforeTake={beforeTake} beforeVoid={beforeVoid} />}
   </SaleHarness>);
   request(initial);
   return request;
@@ -74,4 +75,19 @@ it('B5: keeping the payment requires a fresh request to reopen the view', () => 
   expect(cancelView()).not.toBeNull();
   fireEvent.click(screen.getByTestId('tender-cancel-keep'));
   expect(cancelView()).toBeNull();
+});
+
+it('B6: a request leaves the cancel view open when its only leg is voided elsewhere', async () => {
+  let resolve!: (approved: boolean) => void;
+  const beforeVoid = vi.fn(() => new Promise<boolean>((done) => { resolve = done; }));
+  const request = start({ cashLeg: true, beforeVoid });
+  request(1);
+  expect(cancelView()).not.toBeNull();
+  await act(async () => { fireEvent.click(screen.getByTestId('tender-cancel-confirm')); });
+  expect(beforeVoid).toHaveBeenCalledTimes(1);
+  act(() => { sale.voidTender(sale.order.payments[0].id); });
+  request(2);
+  expect(sale.stage.kind).toBe('tender');
+  expect(cancelView()).not.toBeNull();
+  await act(async () => { resolve(false); });
 });

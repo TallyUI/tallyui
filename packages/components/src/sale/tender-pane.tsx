@@ -41,7 +41,7 @@ export interface TenderPaneProps {
   /** Draws the payments ledger in the pane. Pass `false` when the host shows it in the cart column, as v2 does (Cart's `tenderLedger`). Default `true`. */
   ledger?: boolean;
   /** Draws the Back button: `sale.cancelTender`, or the cancel-payment view first when money was taken here. Pass `false` when the host leaves the tender stage itself, as v2's phone checkout does. Default `true`. */ back?: boolean;
-  /** Each new value after mount acts as a press of Back: the cancel-payment view when money was taken here, otherwise sale.cancelTender. Ignored at mount, while a take is in flight, and while the view is open. For a host exit drawn with back={false}, such as v2's phone header close. */ backRequest?: number;
+  /** Each change to a defined value after the pane mounts acts as a press of Back: the cancel-payment view when money was taken here, otherwise sale.cancelTender. The pane mounts at each tender start, so a value set before or between tenders does nothing. Ignored while a take is in flight and while the view is open. For a host exit drawn with back={false}, such as v2's phone header close. */ backRequest?: number;
   /** Passed to the ledger: v2's "Cancel this payment?" before a leg is voided. Default `false`: Cancel payment voids at once. */
   confirmVoid?: boolean;
   /** Passed to the ledger: runs before Cancel payment voids a leg; the void waits for it, and `false` or a throw keeps the leg. */
