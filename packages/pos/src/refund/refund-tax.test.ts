@@ -352,4 +352,24 @@ describe('refundTaxOf', () => {
       expect(byCode.reduce((sum, rate) => sum + rate.netMinor, 0)).toBe(line.totalMinor);
     }
   });
+
+  it('RT20: negative shipping values record no tax instead of throwing', () => {
+    const args = { lines: [], refunds: [], request: [] };
+    for (const shipping of [
+      { lines: [{ totalMinor: -10, taxMinor: 30, taxLines: [{ code: 'A', ratePpm: 100000, amountMinor: 30 }] }], refundableMinor: 19, amountMinor: 1 },
+      { lines: [{ totalMinor: 1000, taxMinor: -5 }], refundableMinor: 995, amountMinor: 100 },
+    ]) {
+      expect(refundTaxOf({ ...args, shipping })).toBeUndefined();
+    }
+    const lines = [
+      { totalMinor: 0, taxMinor: 0, taxLines: [{ code: 'Z', ratePpm: 0, amountMinor: 0 }] },
+      { totalMinor: 1000, taxMinor: 100, taxLines: [{ code: 'V', ratePpm: 100000, amountMinor: 100 }] },
+    ];
+    expect(refundTaxOf({ ...args, shipping: { lines, refundableMinor: 1100, amountMinor: 1100 } })).toStrictEqual({
+      taxMinor: 100, rates: [
+        { code: 'Z', ratePpm: 0, netMinor: 0, taxMinor: 0 },
+        { code: 'V', ratePpm: 100000, netMinor: 1000, taxMinor: 100 },
+      ],
+    });
+  });
 });

@@ -51,7 +51,7 @@ export function refundTaxOf(args: {
     const previous = gross - refundableMinor;
     if (amountMinor > 0 && gross > 0 && previous >= 0 && previous + amountMinor <= gross
       && Number.isSafeInteger(refundableMinor) && Number.isSafeInteger(amountMinor)
-      && charges.every((line) => Number.isSafeInteger(line.totalMinor) && Number.isSafeInteger(line.taxMinor))) {
+      && charges.every((line) => Number.isSafeInteger(line.totalMinor) && Number.isSafeInteger(line.taxMinor) && line.totalMinor >= 0 && line.taxMinor >= 0)) {
       const cumulative = (amount: number) => Number(roundRatio(BigInt(amount) * BigInt(totalTax), BigInt(gross), 'half_up'));
       const beforeTax = cumulative(previous), afterTax = cumulative(previous + amountMinor);
       const share = afterTax - beforeTax, netMinor = amountMinor - share;
