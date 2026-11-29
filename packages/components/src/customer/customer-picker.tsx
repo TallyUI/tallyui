@@ -4,14 +4,17 @@ import { customerTraits, CustomerServiceError, ConnectorUnauthorizedError, type 
 import { cn } from '@tallyui/theme';
 import { CustomerCard } from './customer-card';
 import { CustomerSelect } from './customer-select';
+import { useCustomerPages } from './use-customer-pages';
 import { GuestGlyph } from './customer-dropdown';
 import { CustomerForm, type CustomerFormValues } from './customer-form';
 import type { TFunction } from 'i18next';
 import { useT } from '../i18n';
 
 export interface CustomerPickerProps {
-  /** The connector's searchCustomers, bound to its context by the app. */
-  search: (query: string) => Promise<Customer[]>;
+  /** The connector's searchCustomers, bound to its context by the app. `page` (1-based) asks for the next `CUSTOMER_PAGE_SIZE` when the cashier reaches the end of the list; absent means the first page. */
+  search: (query: string, page?: number) => Promise<Customer[]>;
+  /** The customers to list for an empty query, as CustomerDropdown's `browse`: called at mount and whenever a typed query is cleared (including by a pick from a search), while online. `page` (1-based) asks for the next CUSTOMER_PAGE_SIZE at the end of the list; absent means the first page. Absent: an empty query lists nothing. */
+  browse?: (page?: number) => Promise<Customer[]>;
   /** The connector's createCustomer, bound; absent hides "New customer". */
   create?: (input: CustomerInput) => Promise<Customer>;
   selected: Customer | null;
@@ -52,18 +55,14 @@ export function customerErrorText(error: unknown, t: TFunction): string {
       : t('customers.error_unknown');
 }
 
-export function CustomerPicker({ search, create, selected, onSelect, onError, online, debounceMs = 250, className, testID = 'customer-picker-search', showAvatar = false, withGuest = false }: CustomerPickerProps) {
+export function CustomerPicker({ search, browse, create, selected, onSelect, onError, online, debounceMs = 250, className, testID = 'customer-picker-search', showAvatar = false, withGuest = false }: CustomerPickerProps) {
   const t = useT();
   const [query, setQuery] = useState('');
-  const [customers, setCustomers] = useState<Customer[]>([]);
-  const [error, setError] = useState<string | null>(null);
+  const pages = useCustomerPages({ search, browse, query, online, debounceMs, active: true, describe: (error) => customerErrorText(error, t), onError });
+  const { customers, error, noResults, setError } = pages;
   const [showForm, setShowForm] = useState(false);
   const [creating, setCreating] = useState(false);
   const [values, setValues] = useState<CustomerFormValues>({ firstName: '', lastName: '', email: '', phone: '', address: '' });
-  const sequence = useRef(0);
-  const searchRef = useRef(search);
-  searchRef.current = search;
-  const [noResults, setNoResults] = useState(false);
   const mounted = useRef(true);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
 
@@ -71,22 +70,6 @@ export function CustomerPicker({ search, create, selected, onSelect, onError, on
     setError(customerErrorText(error, t));
     if (!(error instanceof CustomerServiceError)) onError?.(error);
   }
-
-  useEffect(() => {
-    const current = ++sequence.current;
-    setNoResults(false);
-    setError(null);
-    if (!online || !query.trim()) { setCustomers([]); return; }
-    const timer = setTimeout(async () => {
-      try {
-        const results = await searchRef.current(query);
-        if (current === sequence.current) { setCustomers(results); setNoResults(results.length === 0); }
-      } catch (error) {
-        if (current === sequence.current) handleError(error);
-      }
-    }, debounceMs);
-    return () => { clearTimeout(timer); sequence.current++; };
-  }, [query, online, debounceMs]);
 
   async function submit() {
     const email = values.email.trim();
@@ -132,6 +115,7 @@ export function CustomerPicker({ search, create, selected, onSelect, onError, on
       <Text className="text-foreground">Guest</Text>
     </Pressable>}
     <CustomerSelect customers={customers} traits={customerTraits} onSearch={setQuery} showSearch={false} showAvatar={showAvatar}
+      onEndReached={() => void pages.more()}
       onSelect={(customer) => { onSelect(customer); setQuery(''); }} />
     {create && <Pressable accessibilityRole="button" disabled={!online || creating} onPress={() => setShowForm(true)}
       className={cn('items-center rounded-lg border border-border px-4 py-3', (!online || creating) && 'opacity-50')}>

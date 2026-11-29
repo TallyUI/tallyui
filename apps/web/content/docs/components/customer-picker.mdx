@@ -17,6 +17,8 @@ import { CustomerPicker } from '@tallyui/components';
 
 The app passes the connector's `searchCustomers` and `createCustomer`, bound to its context. The picker searches after the cashier stops typing for `debounceMs`, and shows the results in a [CustomerSelect](/docs/components/customer-select) without its own search field. Choosing a result calls `onSelect` and clears the search.
 
+With `browse`, an empty query lists the browsed customers, at mount and each time a typed search is cleared, including by picking a search result. At the end of the list the picker asks for the next page with `page` (1-based), in pages of `CUSTOMER_PAGE_SIZE` (50, exported from `@tallyui/components`), and appends it, as [CustomerDropdown](/docs/components/customer-dropdown) does. A shorter page, or one with no new customers, is the last.
+
 With a selected customer, their card shows at the top with a Remove customer button, which calls `onSelect(null)`. With `withGuest`, a Guest row above the results also calls `onSelect(null)`.
 
 "New customer" shows only when `create` is given. It opens a short form; Save Customer needs an email, checks its shape and length (up to 254 characters), then calls `create` and selects the new customer.
@@ -29,7 +31,8 @@ Errors show as text in the picker. Store errors (`CustomerServiceError`) are exp
 
 | Prop | Type | Default | Description |
 |------|------|---------|-------------|
-| `search` | `(query: string) => Promise<Customer[]>` | required | The connector's customer search, bound by the app |
+| `search` | `(query: string, page?: number) => Promise<Customer[]>` | required | The connector's customer search, bound by the app; `page` (1-based) asks for the next page at the end of the list |
+| `browse` | `(page?: number) => Promise<Customer[]>` | --- | The customers listed for an empty query; `page` (1-based) asks for the next page. Absent: an empty query lists nothing |
 | `create` | `(input: CustomerInput) => Promise<Customer>` | --- | The connector's customer create; when absent, "New customer" is hidden |
 | `selected` | `Customer \| null` | required | The sale's customer |
 | `onSelect` | `(customer: Customer \| null) => void` | required | A customer picked, or `null` for Remove customer and Guest |
