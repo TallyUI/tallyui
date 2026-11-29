@@ -28,7 +28,7 @@ describe('toCustomer createdAt', () => {
   });
 
   it('omits createdAt for null, absent or invalid dates', () => {
-    for (const raw of [{ id: 'cus_1', created_at: null }, { id: 'cus_1' }, { id: 'cus_1', created_at: 'not a date' }]) {
+    for (const raw of [{ id: 'cus_1', created_at: null }, { id: 'cus_1' }, { id: 'cus_1', created_at: 'not a date' }, { id: 'cus_1', created_at: 'not a dateZ' }, { id: 'cus_1', created_at: '2026-13-01T00:00:00Z' }]) {
       expect(toCustomer(raw)).toStrictEqual({ id: 'cus_1', name: 'cus_1' });
     }
   });
