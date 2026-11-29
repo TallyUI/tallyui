@@ -256,7 +256,7 @@ it.each([true, false])('B6: the closure sheet shows the refund tax note only whe
     }] : [] });
   await renderClosure();
   expect(screen.queryByTestId('closure-refund-tax-note')?.textContent ?? null).toBe(partial
-    ? 'Refund tax is shown by rate for returned items and shipping only. Adjustment refunds, and refund tax with no recorded rate, are listed separately.' : null);
+    ? 'Refund tax is shown by rate for returned items and shipping. Refund tax with no recorded rate is listed separately; adjustment refunds and older refunds are in the refund total only.' : null);
 });
 
 it('renders nothing before any session has closed', async () => {

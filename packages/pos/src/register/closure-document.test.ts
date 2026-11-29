@@ -173,7 +173,7 @@ it('B3: the Z document prints REFUND_TAX_NOTE and the unassigned refund tax only
   const { closure } = buildClosureDocument({ ...row, breakdowns: { ...row.breakdowns,
     refunds_tax_partial: true, refunds_tax_minor: 100, refunds_tax_unassigned_minor: 100 } }, english);
   expect(closure).toMatchObject({
-    refund_tax_note: 'Refund tax is shown by rate for returned items and shipping only. Adjustment refunds, and refund tax with no recorded rate, are listed separately.',
+    refund_tax_note: 'Refund tax is shown by rate for returned items and shipping. Refund tax with no recorded rate is listed separately; adjustment refunds and older refunds are in the refund total only.',
     refund_tax_unassigned: { name: 'Refund tax, no recorded rate', amount: '1.00' }, breakdowns: { refunds_tax: '1.00' },
   });
   const plain = buildClosureDocument(row, english).closure;

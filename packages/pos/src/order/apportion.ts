@@ -27,3 +27,21 @@ export function apportionLargestRemainders(weights: readonly bigint[], totalMino
   }
   return shares.map(Number);
 }
+
+/**
+ * Splits `totalMinor` (a safe integer >= 0) over `weights` by Sainte-Laguë (highest averages, divisors 1, 3, 5, …):
+ * each unit in turn goes to the weight with the greatest w / (2s + 1), s being its units so far, compared exactly by
+ * BigInt cross-multiplication; ties go to the lower index. A negative weight counts as 0 and a 0 weight takes nothing.
+ * House-monotone: a larger total never gives a weight less, so the difference between two totals is never negative
+ * (ADR-097). Whole weights with totalMinor = Σw each take themselves. When every weight is 0 and totalMinor is not,
+ * the whole total goes to `fallbackIndex`. Runs one step per unit of totalMinor.
+ */
+export function apportionSainteLague(weights: readonly bigint[], totalMinor: number, fallbackIndex: number): number[] {
+  if (!Number.isSafeInteger(totalMinor) || totalMinor <= 0 || !weights.some(weight => weight > 0n)) return apportionLargestRemainders(weights, totalMinor, fallbackIndex);
+  const divisors = weights.map(() => 1n);
+  for (let unit = 0; unit < totalMinor; unit++) {
+    const winner = weights.reduce((best, weight, index) => weight * divisors[best] > weights[best] * divisors[index] ? index : best, 0);
+    divisors[winner] += 2n;
+  }
+  return divisors.map(divisor => Number((divisor - 1n) / 2n));
+}

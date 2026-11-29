@@ -1,19 +1,19 @@
 import { priceRefund, refundableLines, roundRatio, type RefundableOrderLine, type EarlierRefund, type OrderRefundLine, type StoreOrderLine, type StoreOrderCharge } from '@tallyui/core';
-import { apportionLargestRemainders } from '../order/apportion';
+import { apportionLargestRemainders, apportionSainteLague } from '../order/apportion';
 
 export type PosRefundTaxRate = { code?: string; ratePpm: number; netMinor: number; taxMinor: number };
 export type PosRefundTax = { taxMinor: number; rates?: PosRefundTaxRate[] };
 
 /** ADR-097: refund tax follows each line's own rows, with a single-order-rate fallback or unassigned tax.
- * Shipping is proportional by amount; stacked rates keep their full net base. Adjustments carry no tax. */
+ * Rows are apportioned by Sainte-Laguë over the cumulative refunded tax. A shipping amount with no shipping lines, or outside what is left, records no tax (undefined). */
 export function refundTaxOf(args: {
   lines: ReadonlyArray<RefundableOrderLine & Pick<StoreOrderLine, 'taxLines'>>;
   refunds: readonly EarlierRefund[];
   request: readonly OrderRefundLine[];
   /** The order's own per-rate rows (StoreOrder.taxLines), for the single-rate fallback. */
   orderTaxLines?: ReadonlyArray<{ code?: string; ratePpm: number }>;
-  shipping?: { lines: ReadonlyArray<Pick<StoreOrderCharge, 'totalMinor' | 'taxMinor' | 'taxLines'>>; refundableMinor: number; amountMinor: number };
-}): PosRefundTax {
+  shipping?: { lines?: ReadonlyArray<Pick<StoreOrderCharge, 'totalMinor' | 'taxMinor' | 'taxLines'>>; refundableMinor: number; amountMinor: number };
+}): PosRefundTax | undefined {
   const { lines, refunds, request, orderTaxLines, shipping } = args;
   const priced = priceRefund(lines, refunds, request);
   let taxMinor = priced.taxMinor;
@@ -39,13 +39,13 @@ export function refundTaxOf(args: {
       const k = available[index].refundedQuantity;
       const cumulative = (quantity: number) => Number(roundRatio(BigInt(quantity) * BigInt(basisTax), BigInt(line.quantity), 'half_up'));
       const weights = rows.map((row) => BigInt(row.amountMinor));
-      const before = apportionLargestRemainders(weights, cumulative(k), 0);
-      const after = apportionLargestRemainders(weights, cumulative(k + share.quantity), 0);
+      const before = apportionSainteLague(weights, cumulative(k), 0);
+      const after = apportionSainteLague(weights, cumulative(k + share.quantity), 0);
       rows.forEach((row, i) => add(row, share.netMinor, after[i] - before[i]));
     } else if (basisTax !== 0 && single) add(single, share.netMinor, share.taxMinor);
   }
   if (shipping) {
-    const { lines: charges, refundableMinor, amountMinor } = shipping;
+    const { lines: charges = [], refundableMinor, amountMinor } = shipping;
     const gross = charges.reduce((sum, line) => sum + line.totalMinor + line.taxMinor, 0);
     const totalTax = charges.reduce((sum, line) => sum + line.taxMinor, 0);
     const previous = gross - refundableMinor;
@@ -57,12 +57,12 @@ export function refundTaxOf(args: {
       const rows = charges.flatMap((line, lineIndex) => (line.taxLines ?? []).map((row) => ({ ...row, lineIndex })));
       if (usable(rows, totalTax) && netMinor >= 0) {
         const weights = rows.map((row) => BigInt(row.amountMinor));
-        const before = apportionLargestRemainders(weights, beforeTax, 0);
-        const after = apportionLargestRemainders(weights, afterTax, 0);
+        const before = apportionSainteLague(weights, beforeTax, 0);
+        const after = apportionSainteLague(weights, afterTax, 0);
         const nets = apportionLargestRemainders(charges.map((line) => BigInt(line.totalMinor)), netMinor, 0);
         rows.forEach((row, i) => add(row, nets[row.lineIndex], after[i] - before[i]));
       } else if (totalTax !== 0 && single) add(single, netMinor, share);
-    }
+    } else if (amountMinor > 0) return undefined;
   }
   return rates.size ? { taxMinor, rates: [...rates.values()] } : { taxMinor };
 }

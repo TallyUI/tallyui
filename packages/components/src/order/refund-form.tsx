@@ -46,7 +46,7 @@ export interface RefundFormProps {
   /** A refusal from the caller's last attempt, shown above the actions. */
   error?: string;
   /** Called once per confirmation with the payload and the refund's tax by rate (ADR-097), which the caller passes to submitOrderRefund and which never joins the payload; the form stays busy until a returned promise settles. */
-  onConfirm: (refund: RefundFormValue, extra: { tax: PosRefundTax }) => void | Promise<unknown>;
+  onConfirm: (refund: RefundFormValue, extra: { tax?: PosRefundTax }) => void | Promise<unknown>;
   onCancel: () => void;
 }
 
@@ -126,11 +126,11 @@ export function RefundForm({
     const tax = refundTaxOf({
       lines, refunds, request,
       ...(orderTaxLines ? { orderTaxLines } : {}),
-      ...(shippingLines && (shippingMinor as number) > 0
+      ...((shippingMinor as number) > 0
         ? { shipping: { lines: shippingLines, refundableMinor: refundableShippingMinor, amountMinor: shippingMinor as number } } : {}),
     });
     try {
-      await onConfirm(value, { tax });
+      await onConfirm(value, tax ? { tax } : {});
     } catch (e) {
       setThrown(errorText(e));
     } finally {

@@ -379,7 +379,7 @@ describe('the refund tax (ADR-097)', () => {
     expect(call[1].tax.taxMinor).toBe(taxMinor);
   });
 
-  it('F2: a shipping refund records its tax with shippingLines and none without', async () => {
+  it('F2: a shipping refund records its tax with shippingLines and no tax without', async () => {
     const shippingLines = [{ totalMinor: 1000, taxMinor: 100, taxLines: [{ code: 'VAT', ratePpm: 100_000, amountMinor: 100 }] }];
     for (const withRows of [true, false]) {
       const { onConfirm } = renderForm({ refundableShippingMinor: 1100, ...(withRows ? { shippingLines } : {}) });
@@ -388,9 +388,9 @@ describe('the refund tax (ADR-097)', () => {
       fireEvent.click(screen.getByTestId('refund-submit'));
       fireEvent.click(screen.getByTestId('refund-confirm'));
       await waitFor(() => expect(onConfirm).toHaveBeenCalledTimes(1));
-      expect(onConfirm.mock.calls[0][1]).toStrictEqual({ tax: withRows
-        ? { taxMinor: 100, rates: [{ code: 'VAT', ratePpm: 100_000, netMinor: 1000, taxMinor: 100 }] }
-        : { taxMinor: 0 } });
+      expect(onConfirm.mock.calls[0][1]).toStrictEqual(withRows
+        ? { tax: { taxMinor: 100, rates: [{ code: 'VAT', ratePpm: 100_000, netMinor: 1000, taxMinor: 100 }] } }
+        : {});
       cleanup();
     }
   });

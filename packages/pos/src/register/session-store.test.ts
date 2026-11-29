@@ -1071,4 +1071,18 @@ describe('refund tax on the Z (ADR-097)', () => {
     expect(Object.keys(rates)).toEqual(['100000:GST']);
     expect(rates['100000:GST'].tax_minor).toBe(0);
   });
+
+  it('B10: a refund rate with no row at it becomes its own negative row', async () => {
+    const { rates } = await closeSale(single, { tax: { taxMinor: 50, rates: [{ ...pst, netMinor: 1000, taxMinor: 50 }] } });
+    expect(rates['50000:PST']).toMatchObject({ net_minor: -1000, tax_minor: -50, gross_minor: -1050 });
+    expect(rates['100000:GST']).toMatchObject({ net_minor: 1000, tax_minor: 100, gross_minor: 1100 });
+  });
+
+  it('B11: with two rows at a rate and no code match, a refund rate becomes a new row', async () => {
+    const lines = [{ id: 'A', quantity: 1, rate: gst }, { id: 'B', quantity: 1, rate: { code: 'HST', ratePpm: 100_000 } }];
+    const { rates } = await closeSale(lines, { tax: { taxMinor: 100, rates: [{ code: 'XST', ratePpm: 100_000, netMinor: 1000, taxMinor: 100 }] } });
+    expect(rates['100000:GST']).toMatchObject({ net_minor: 1000, tax_minor: 100 });
+    expect(rates['100000:HST']).toMatchObject({ net_minor: 1000, tax_minor: 100 });
+    expect(rates['100000:XST']).toMatchObject({ net_minor: -1000, tax_minor: -100 });
+  });
 });

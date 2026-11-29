@@ -22,7 +22,7 @@ const inFlight = new WeakMap<PosRefundCollection, Map<string, Promise<unknown>>>
 export async function submitOrderRefund(args: {
   refunds: PosRefundCollection; transport: CommandTransport<OrderRefundEnvelope>;
   envelope: OrderRefundEnvelope; now?: () => string;
-  /** The refund's tax by rate (refundTaxOf), recorded on the first write only (ADR-097). */
+  /** The refund's tax by rate (refundTaxOf), recorded when an attempt is first written: a resend of the same envelope keeps it, a new envelope replaces it (ADR-097). */
   tax?: PosRefundTax;
 }): Promise<{ outcome: OrderRefundOutcome; record: PosRefund }> {
   const { refunds, envelope } = args;
@@ -88,9 +88,10 @@ async function submitOnce({ refunds, transport, envelope, tax, now = () => new D
     doc = await doc.incrementalModify((stored) => {
       mayBeHeld = true;
       if (stored.status !== 'rejected' && stored.status !== 'unsent') return stored;
-      const { result, duplicate, error, ...rest } = stored;
+      const { result, duplicate, error, tax: staleTax, ...rest } = stored;
+      void staleTax;
       mayBeHeld = false;
-      return { ...rest, commandId: envelope.id, envelope, status: 'pending', updatedAt: now() };
+      return { ...rest, ...(tax ? { tax } : {}), commandId: envelope.id, envelope, status: 'pending', updatedAt: now() };
     });
     record = doc.toJSON() as PosRefund;
     if (record.commandId === envelope.id) break;

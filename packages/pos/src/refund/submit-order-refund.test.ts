@@ -260,6 +260,20 @@ describe('submitOrderRefund', () => {
     expect(record.updatedAt).toBe('2026-10-07T10:00:03.000Z');
   });
 
+  it('A5: a new envelope after a rejected attempt records its own tax, or none', async () => {
+    for (const clientRefundId of [envelope.payload.clientRefundId, '019d0e2e-0000-7000-8000-000000000004']) {
+      const payload = { ...envelope.payload, clientRefundId };
+      const replacement = clientRefundId === envelope.payload.clientRefundId ? { tax: { taxMinor: 7 } } : {};
+      send.mockResolvedValueOnce({ kind: 'results', results: [rejected] })
+        .mockResolvedValueOnce({ kind: 'results', results: [{ ...applied, id: nextEnvelope.id }] });
+      await submitOrderRefund({ refunds, transport: { send }, envelope: { ...envelope, payload }, now, tax: { taxMinor: 100 } });
+      await submitOrderRefund({ refunds, transport: { send }, envelope: { ...nextEnvelope, payload }, now, ...replacement });
+      const stored = (await refunds.findOne(clientRefundId).exec())!.toJSON();
+      if (replacement.tax) expect(stored.tax).toStrictEqual({ taxMinor: 7 });
+      else expect(stored).not.toHaveProperty('tax');
+    }
+  });
+
   it('resends an unsent envelope after storing pending without its error', async () => {
     send.mockResolvedValueOnce({ kind: 'unauthorized' });
     await submitOrderRefund({ refunds, transport: { send }, envelope, now });

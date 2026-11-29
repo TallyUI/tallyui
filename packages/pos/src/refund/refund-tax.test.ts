@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { priceRefund, type EarlierRefund } from '@tallyui/core';
+import { priceRefund, roundRatio, type EarlierRefund } from '@tallyui/core';
+import { apportionLargestRemainders } from '../order/apportion';
 import { refundTaxOf } from './refund-tax';
 
 const L3 = {
@@ -21,10 +22,10 @@ describe('refundTaxOf', () => {
   });
 
   it('RT2: successive refunds conserve each row and each priced tax share', () => {
-    const first = refundTaxOf({ lines: [L3], refunds: [], request: [requestA] });
+    const first = refundTaxOf({ lines: [L3], refunds: [], request: [requestA] })!;
     const refunds = [{ lines: [requestA] }];
     const request = [{ ...requestA, quantity: 2 }];
-    const second = refundTaxOf({ lines: [L3], refunds, request });
+    const second = refundTaxOf({ lines: [L3], refunds, request })!;
     expect(first.rates!.reduce((sum, rate) => sum + rate.taxMinor, 0)).toBe(130);
     expect(first.rates!.map((rate, index) => rate.taxMinor + second.rates![index].taxMinor)).toStrictEqual([301, 90]);
     for (const [result, priced] of [
@@ -42,7 +43,7 @@ describe('refundTaxOf', () => {
       { id: 'c', quantity: 2, totalMinor: 1000, taxMinor: 200 },
     ];
     const request = lines.map((line) => ({ ...requestA, orderLineId: line.id }));
-    const result = refundTaxOf({ lines, refunds: [], request });
+    const result = refundTaxOf({ lines, refunds: [], request })!;
     expect(result.rates).toStrictEqual([{ ...single[0], netMinor: 3000, taxMinor: 300 }]);
     expect(result.taxMinor - result.rates!.reduce((sum, rate) => sum + rate.taxMinor, 0))
       .toBe(priceRefund([lines[2]], [], [request[2]]).taxMinor);
@@ -64,7 +65,7 @@ describe('refundTaxOf', () => {
       lines: [{ totalMinor: 1000, taxMinor: 100, taxLines: [{ ratePpm: 100000, amountMinor: 100 }] }],
       refundableMinor: 1100, amountMinor: 550,
     } });
-    const withoutShipping = refundTaxOf(args);
+    const withoutShipping = refundTaxOf(args)!;
     expect(withoutShipping.taxMinor).toBe(priceRefund([L3], [], [requestA]).taxMinor);
     expect(result).toStrictEqual({
       taxMinor: withoutShipping.taxMinor + 50,
@@ -87,7 +88,7 @@ describe('refundTaxOf', () => {
             for (let end = 1; end <= quantity; end++) {
               if (end < quantity && !(mask & (1 << (end - 1)))) continue;
               const request = [{ ...requestA, quantity: end - start }];
-              const result = refundTaxOf({ lines: [line], refunds, request });
+              const result = refundTaxOf({ lines: [line], refunds, request })!;
               const priced = priceRefund([line], refunds, request);
               if (result.taxMinor !== priced.taxMinor || result.rates?.length !== 2
                 || result.rates.reduce((sum, rate) => sum + rate.taxMinor, 0) !== priced.taxMinor) {
@@ -137,8 +138,8 @@ describe('refundTaxOf', () => {
     const shrunk = { ...sold, totalMinor: 2000, taxMinor: 261 };
     const firstRequest = [requestA], secondRequest = [{ ...requestA, quantity: 2 }];
     const refunds: EarlierRefund[] = [{ lines: firstRequest }];
-    const first = refundTaxOf({ lines: [sold], refunds: [], request: firstRequest });
-    const second = refundTaxOf({ lines: [shrunk], refunds, request: secondRequest });
+    const first = refundTaxOf({ lines: [sold], refunds: [], request: firstRequest })!;
+    const second = refundTaxOf({ lines: [shrunk], refunds, request: secondRequest })!;
     const sum = (tax: typeof first) => (tax.rates ?? []).reduce((total, rate) => total + rate.taxMinor, 0);
     expect(sum(first)).toBe(priceRefund([sold], [], firstRequest).taxMinor);
     expect(second.taxMinor).toBe(priceRefund([shrunk], refunds, secondRequest).taxMinor);
@@ -153,19 +154,112 @@ describe('refundTaxOf', () => {
       .toStrictEqual({ taxMinor: 391, rates: [{ code: 'GST', ratePpm: 100000, netMinor: 3000, taxMinor: 391 }] });
   });
 
-  it('RT11: records no shipping tax when the shipping amount is outside what is left to refund', () => {
+  it('RT11: records no tax when the shipping amount is outside what is left to refund', () => {
     const lines = [{ totalMinor: 1000, taxMinor: 100, taxLines: [{ ratePpm: 100000, amountMinor: 100 }] }];
     expect(refundTaxOf({
       lines: [], refunds: [], request: [],
       shipping: { lines, refundableMinor: 1100, amountMinor: 1200 },
-    })).toStrictEqual({ taxMinor: 0 });
+    })).toBeUndefined();
     expect(refundTaxOf({
       lines: [], refunds: [], request: [],
       shipping: { lines, refundableMinor: 1200, amountMinor: 550 },
-    })).toStrictEqual({ taxMinor: 0 });
+    })).toBeUndefined();
     expect(refundTaxOf({
       lines: [], refunds: [], request: [],
       shipping: { lines: [{ totalMinor: 0, taxMinor: 0 }], refundableMinor: 0, amountMinor: 100 },
+    })).toBeUndefined();
+    expect(refundTaxOf({
+      lines: [], refunds: [], request: [], shipping: { lines: [], refundableMinor: 0, amountMinor: 0 },
     })).toStrictEqual({ taxMinor: 0 });
+  });
+
+  it('RT12: Sainte-Laguë over random rows and refund sequences never goes negative and lands on the sold rows', { timeout: 60_000 }, () => {
+    let seed = 97;
+    const randomBelow = (limit: number) => {
+      let value = seed = (seed + 0x6d2b79f5) | 0;
+      value = Math.imul(value ^ (value >>> 15), value | 1);
+      value ^= value + Math.imul(value ^ (value >>> 7), value | 61);
+      return Math.floor(((value ^ (value >>> 14)) >>> 0) / 2 ** 32 * limit);
+    };
+    for (let caseIndex = 0; caseIndex < 400; caseIndex++) {
+      for (const kind of ['line', 'shipping']) {
+        const taxLines = Array.from({ length: 1 + randomBelow(5) }, (_, index) => ({
+          code: `R${index}`, ratePpm: (index + 1) * 10_000, amountMinor: randomBelow(61),
+        }));
+        if (taxLines.every(row => row.amountMinor === 0)) taxLines[0].amountMinor = 1 + randomBelow(60);
+        const taxMinor = taxLines.reduce((sum, row) => sum + row.amountMinor, 0);
+        const line = { id: 'a', quantity: 1 + randomBelow(8), totalMinor: randomBelow(3001), taxLines, taxMinor };
+        const whole = kind === 'line' ? line.quantity : line.totalMinor + taxMinor;
+        const weights = taxLines.map(row => BigInt(row.amountMinor));
+        const cumulative = (amount: number) => Number(roundRatio(BigInt(amount) * BigInt(taxMinor), BigInt(whole), 'half_up'));
+        const refunds: EarlierRefund[] = [];
+        const totals = taxLines.map(() => 0);
+        for (let start = 0; start < whole;) {
+          const part = 1 + randomBelow(whole - start), end = start + part;
+          const request = [{ ...requestA, quantity: part }];
+          const result = kind === 'line' ? refundTaxOf({ lines: [line], refunds, request }) : refundTaxOf({
+            lines: [], refunds: [], request: [], shipping: { lines: [line], refundableMinor: whole - start, amountMinor: part },
+          });
+          const where = `${kind} case ${caseIndex}, rows=${weights}, whole=${whole}, start=${start}, end=${end}`;
+          if (!result?.rates || result.rates.length !== weights.length || result.rates.some(row => row.taxMinor < 0)
+            || result.rates.reduce((sum, row) => sum + row.taxMinor, 0) !== result.taxMinor) throw new Error(`Row mismatch: ${where}`);
+          if (kind === 'line') {
+            if (result.taxMinor !== priceRefund([line], refunds, request).taxMinor) throw new Error(`Priced mismatch: ${where}`);
+            refunds.push({ lines: request });
+          }
+          const amounts = taxLines.map(row => result.rates!.find(rate => rate.code === row.code)?.taxMinor);
+          if (weights.length <= 2) {
+            const before = apportionLargestRemainders(weights, cumulative(start), 0);
+            const after = apportionLargestRemainders(weights, cumulative(end), 0);
+            if (amounts.some((amount, index) => amount !== after[index] - before[index])) throw new Error(`Largest-remainder mismatch: ${where}`);
+          }
+          amounts.forEach((amount, index) => {
+            if (amount === undefined) throw new Error(`Missing R${index}: ${where}`);
+            totals[index] += amount;
+          });
+          start = end;
+        }
+        if (totals.some((amount, index) => amount !== taxLines[index].amountMinor)) {
+          throw new Error(`Cumulative mismatch: ${kind} case ${caseIndex}, rows=${weights}, totals=${totals}`);
+        }
+      }
+    }
+  });
+
+  it('RT13: seven over rows 1/3/3 refunded 2, 1, 1, 1 records no negative rate', () => {
+    const line = { id: 'a', quantity: 5, totalMinor: 500, taxMinor: 7, taxLines: [
+      { code: 'ST', ratePpm: 40000, amountMinor: 1 }, { code: 'CO', ratePpm: 10000, amountMinor: 3 },
+      { code: 'CI', ratePpm: 20000, amountMinor: 3 },
+    ] };
+    const refunds: EarlierRefund[] = [];
+    for (const [quantity, taxMinor, pairs] of [
+      [2, 3, [['ST', 1], ['CO', 1], ['CI', 1]]], [1, 1, [['ST', 0], ['CO', 1], ['CI', 0]]],
+      [1, 2, [['ST', 0], ['CO', 1], ['CI', 1]]], [1, 1, [['ST', 0], ['CO', 0], ['CI', 1]]],
+    ] as const) {
+      const request = [{ ...requestA, quantity }];
+      const result = refundTaxOf({ lines: [line], refunds, request })!;
+      expect(result.rates?.map(rate => [rate.code, rate.taxMinor])).toStrictEqual(pairs);
+      expect(result.taxMinor).toBe(taxMinor);
+      refunds.push({ lines: request });
+    }
+  });
+
+  it('RT14: a shipping amount with no shipping lines records no tax', () => {
+    const args = { lines: [], refunds: [], request: [] };
+    expect(refundTaxOf({ ...args, shipping: { refundableMinor: 1100, amountMinor: 550 } })).toBeUndefined();
+    expect(refundTaxOf({ ...args, shipping: { refundableMinor: 1100, amountMinor: 0 } })).toStrictEqual({ taxMinor: 0 });
+  });
+
+  it('RT15: shipping is cumulative against what was refunded before, and unassigned without usable rows', () => {
+    const charge = { totalMinor: 1000, taxMinor: 100, taxLines: [
+      { code: 'GST', ratePpm: 70000, amountMinor: 70 }, { code: 'PST', ratePpm: 30000, amountMinor: 30 },
+    ] };
+    const args = { lines: [], refunds: [], request: [] };
+    expect(refundTaxOf({ ...args, shipping: { lines: [charge], refundableMinor: 550, amountMinor: 550 } })).toStrictEqual({
+      taxMinor: 50, rates: [{ code: 'GST', ratePpm: 70000, netMinor: 500, taxMinor: 35 }, { code: 'PST', ratePpm: 30000, netMinor: 500, taxMinor: 15 }],
+    });
+    expect(refundTaxOf({ ...args, orderTaxLines: charge.taxLines, shipping: {
+      lines: [{ ...charge, taxLines: [{ ...charge.taxLines[0], amountMinor: 60 }] }], refundableMinor: 1100, amountMinor: 550,
+    } })).toStrictEqual({ taxMinor: 50 });
   });
 });
