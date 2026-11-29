@@ -218,17 +218,16 @@ describe('Products screen inline editing', () => {
     expect(edit.open).toHaveBeenCalledTimes(1);
   });
 
-  it('E15 Manage reads on focus only while idle', () => {
-    const { edit, states } = fakeController();
-    const { rerender } = render(table(edit, [untracked]));
+  it('E15 Focusing Manage reads nothing; a press does', () => {
+    const { edit } = fakeController();
+    render(table(edit, [untracked]));
     const toggle = row().getByRole('switch', { name: 'Manage' });
     fireEvent.focus(toggle);
+    expect(edit.open).not.toHaveBeenCalled();
+    fireEvent.click(toggle);
     expect(edit.open).toHaveBeenCalledTimes(1);
     expect(edit.open).toHaveBeenCalledWith(target, 'manageStock');
-    states.set(target.productId, { phase: 'open', snapshot: { manageStock: { value: 'off' } }, notice: null });
-    rerender(table(edit, [untracked]));
-    fireEvent.focus(toggle);
-    expect(edit.open).toHaveBeenCalledTimes(1);
+    expect(edit.commit).not.toHaveBeenCalled();
   });
 
   it('E16 Manage stays disabled on an open snapshot without manageStock, and a press does nothing', () => {
@@ -240,5 +239,18 @@ describe('Products screen inline editing', () => {
     fireEvent.click(toggle);
     expect(edit.open).not.toHaveBeenCalled();
     expect(edit.commit).not.toHaveBeenCalled();
+  });
+
+  it("E17 A mouse click's focus never lets that click commit", () => {
+    const { edit, states } = fakeController();
+    const { rerender } = render(table(edit, [untracked]));
+    const toggle = row().getByRole('switch', { name: 'Manage' });
+    fireEvent.focus(toggle);
+    expect(edit.open).not.toHaveBeenCalled();
+    states.set(target.productId, { phase: 'open', snapshot: { manageStock: { value: 'on' } }, notice: null });
+    rerender(table(edit, [untracked]));
+    fireEvent.click(toggle);
+    expect(edit.commit).toHaveBeenCalledTimes(1);
+    expect(edit.commit).toHaveBeenCalledWith(target, 'manageStock', 'off');
   });
 });

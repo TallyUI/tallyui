@@ -147,7 +147,6 @@ export function EditableStockCell({ doc, edit, traits }: CellProps) {
     {showSnapshot && stock?.location ? <Text testID="product-edit-location">At {stock.location.name}</Text> : null}
     <HStack space="none" className="items-center gap-1.5">
       <Switch size="sm" disabled={!toggles && !reads} checked={manage === 'on' || ((!manage || manage === 'inherit') && quantity !== undefined)}
-        onFocus={readManage}
         onCheckedChange={(checked) => {
           if (target && toggles) edit.commit(target, 'manageStock', checked ? 'on' : 'off');
           else readManage();
