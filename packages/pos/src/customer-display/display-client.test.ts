@@ -242,6 +242,25 @@ describe('token renewal (ADR-096 item 7)', () => {
     await advance(0);
     expect(tokens.save).not.toHaveBeenCalled();
   });
+
+  it('presents the old token until the renewed one is saved', async () => {
+    const { fake, tokens, client } = setup();
+    fake.enableRenew();
+    let resolve!: () => void;
+    tokens.save.mockImplementationOnce(() => new Promise((done) => { resolve = () => done(undefined); }));
+
+    await advance(RENEW_MIN_MS);
+    await advance(3 * DISPLAY_SIGNAL_POLL_MS);
+    expect(tokens.save).toHaveBeenCalledWith('tok-2');
+    const renewIndex = fake.calls.findIndex(({ method }) => method === 'renew');
+    const polls = fake.calls.slice(renewIndex).filter(({ method }) => method === 'displayReceiveSignals');
+    expect(new Set(polls.map(({ args }) => args[0]))).toEqual(new Set(['tok-1']));
+
+    resolve();
+    await advance(DISPLAY_SIGNAL_POLL_MS);
+    expect(inbox(fake).at(-1)?.args[0]).toBe('tok-2');
+    client.close();
+  });
 });
 
 describe('createDisplayClient: pairing', () => {
