@@ -1,7 +1,7 @@
 import { ConnectorUnauthorizedError, CustomerServiceError, type Customer, type CustomerAddress, type CustomerInput, type CustomerPatch } from '@tallyui/core';
 
 type MedusaAddress = { id: string; is_default_billing?: boolean; is_default_shipping?: boolean } & Record<string, unknown>;
-type MedusaCustomer = { id: string; deleted_at?: string | null; addresses?: MedusaAddress[] } & Record<string, unknown>;
+type MedusaCustomer = { id: string; created_at?: string | null; deleted_at?: string | null; addresses?: MedusaAddress[] } & Record<string, unknown>;
 type CustomerInit = { signal?: AbortSignal; fetch?: typeof fetch };
 
 /** CustomerAddress key → Medusa customer-address field (Medusa addresses have no email). */
@@ -34,6 +34,8 @@ export function toCustomer(raw: MedusaCustomer): Customer {
   const shipping = raw.addresses?.find((address) => address.is_default_shipping);
   if (billing) customer.billing = toAddress(billing);
   if (shipping) customer.shipping = toAddress(shipping);
+  // Customer.createdAt is a UTC instant.
+  if (typeof raw.created_at === 'string' && raw.created_at.endsWith('Z') && Number.isFinite(Date.parse(raw.created_at))) customer.createdAt = raw.created_at;
   return customer;
 }
 
