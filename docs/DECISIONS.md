@@ -7397,6 +7397,7 @@ interface OrderCreatePayload {
   until the cashier forgets that display. Two residual cases also make a display
   pair again without an attacker: a renew the network delivers after its own retry's successor was presented, which
   the server cannot tell from theft; and a display restarted, inside or after the overlap, after it used a new token
-  that it held only in memory. The Medusa connector calls
+  that it held only in memory, or one restarted before the save of a renewed token finished, since its start renew
+  waits 10 minutes. The Medusa connector calls
   `POST /tally/v1/display/renew` with the token in the header, as the other display calls do; the medusapos plugin
   adds the route and turns on expiry only at the release that carries slice B.

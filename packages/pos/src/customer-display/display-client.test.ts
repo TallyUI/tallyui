@@ -9,7 +9,7 @@ import { initialDisplayState } from './display-state';
 import { FakeDisplaySignalling } from './fake-display-signalling.test-helper';
 import { line, receiptWith } from './fixture.test-helper';
 import { displayCart, makeEnvelope, type DisplayConfig, type DisplayEnvelope } from './protocol';
-import { RENEW_MIN_MS, RENEW_RETRY_MS } from './renew-schedule';
+import { RENEW_MAX_MS, RENEW_MIN_MS, RENEW_RETRY_MS } from './renew-schedule';
 import { DISPLAY_TEMPLATE, HELLO_RETRY_MS } from './use-customer-display';
 import { FakeNetwork } from './webrtc/fake-peer.test-helper';
 import { createTillPeerLink } from './webrtc/peer-link';
@@ -260,6 +260,67 @@ describe('token renewal (ADR-096 item 7)', () => {
     await advance(DISPLAY_SIGNAL_POLL_MS);
     expect(inbox(fake).at(-1)?.args[0]).toBe('tok-2');
     client.close();
+  });
+
+  it('adopts the renewed token from memory when its save does not settle in 30 s', async () => {
+    const { fake, tokens, client, errors } = setup();
+    fake.enableRenew();
+    tokens.save.mockImplementationOnce(() => new Promise(() => {}));
+    await advance(RENEW_MIN_MS);
+    await advance(30_000 + 2 * DISPLAY_SIGNAL_POLL_MS);
+    expect(inbox(fake).at(-1)?.args).toEqual(['tok-2']);
+    expect(errors).toEqual([new Error('display token save timed out')]);
+    expect(tokens.save.mock.calls).toEqual([['tok-2']]);
+    await advance(saveRetry);
+    expect(tokens.save.mock.calls).toEqual([['tok-2'], ['tok-2']]);
+    client.close();
+  });
+
+  it('retries an uncoded renew error like a lost answer', async () => {
+    const { fake, tokens, client, errors, phases } = setup();
+    fake.enableRenew();
+    const first = fake.hold('renew');
+    const error = new Error('boom');
+    await advance(RENEW_MIN_MS);
+    first.resolve(Promise.reject(error));
+    await advance(RENEW_RETRY_MS);
+    expect(errors).toEqual([error]);
+    expect(renewCalls(fake).map(({ args }) => args)).toEqual([['tok-1'], ['tok-1']]);
+    expect(tokens.save).toHaveBeenCalledWith('tok-2');
+    expect(paired(client).online).toBe(true);
+    expect(phases.some((phase) => phase.phase === 'paired' && !phase.online)).toBe(false);
+    client.close();
+  });
+
+  it('waits a day after a coded refusal', async () => {
+    const { fake, client } = setup();
+    fake.enableRenew();
+    const pending = fake.hold('displayReceiveSignals');
+    fake.renews.push('forbidden');
+    await advance(RENEW_MIN_MS + RENEW_MAX_MS - 1000);
+    expect(fake.count('renew')).toBe(1);
+    await advance(1000);
+    expect(fake.count('renew')).toBe(2);
+    client.close();
+    pending.resolve();
+  });
+
+  it('stops the old save retries once a later renew is saved', async () => {
+    const { fake, tokens, client } = setup();
+    fake.enableRenew();
+    const pending = fake.hold('displayReceiveSignals');
+    const save = tokens.save.getMockImplementation()!;
+    tokens.save.mockImplementation((token) => token === 'tok-2' ? Promise.reject(new Error('save failed')) : save(token));
+    await advance(RENEW_MIN_MS + 15_000);
+    expect(tokens.save.mock.calls).toEqual([['tok-2'], ['tok-2']]);
+    await advance(RENEW_MAX_MS - 15_000 - 1);
+    const beforeRenew = tokens.save.mock.calls.length;
+    await advance(1);
+    expect(await tokens.load()).toBe('tok-3');
+    await advance(minute);
+    expect(tokens.save.mock.calls.slice(beforeRenew)).toEqual([['tok-3']]);
+    client.close();
+    pending.resolve();
   });
 });
 

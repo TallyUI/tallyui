@@ -23,6 +23,8 @@ export const OPEN_SIGNAL_POLL_MS = 5000;
 export const SNAPSHOT_POLL_MS = 2000;
 /** TallyUI's choice: how long to wait before retrying a failed token save. */
 const RENEW_SAVE_RETRY_MS = 10_000;
+// A renewed token's save that has not settled by then counts as failed: the token is used from memory (review of #1503).
+const RENEW_SAVE_TIMEOUT_MS = 30_000;
 
 /** Where the display keeps its token; U8 binds it to a local collection that is never replicated (ADR-085 d5). */
 export interface DisplayTokenStore {
@@ -278,6 +280,7 @@ export function createDisplayClient(options: DisplayClientOptions): DisplayClien
           if (presented === token) forget();
           return;
         }
+        if (codeOf(error) === undefined) return report(error);
         clock.clearTimeout(retry);
         timers.delete(retry);
         after(RENEW_MAX_MS, () => void attempt());
@@ -297,7 +300,13 @@ export function createDisplayClient(options: DisplayClientOptions): DisplayClien
         report(error);
       };
       let failure;
-      try { await tokens.save(next.token); } catch (error) { failure = { error }; }
+      let saveTimer: unknown;
+      const timeout = new Promise<never>((_, reject) => {
+        saveTimer = after(RENEW_SAVE_TIMEOUT_MS, () => reject(new Error('display token save timed out')));
+      });
+      try { await Promise.race([tokens.save(next.token), timeout]); } catch (error) { failure = { error }; }
+      clock.clearTimeout(saveTimer);
+      timers.delete(saveTimer);
       if (!live(session) || id !== latest) return;
       token = next.token;
       after(nextRenewDelay(next.expiresAt, Date.now()), () => void attempt());
