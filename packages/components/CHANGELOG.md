@@ -1,5 +1,19 @@
 # @tallyui/components
 
+## 5.13.0
+
+### Minor Changes
+
+- b90198d: CustomerPicker takes `browse` and pages its list like CustomerDropdown, in pages of the newly exported `CUSTOMER_PAGE_SIZE` (50). CustomerSelect takes `onEndReached`.
+
+### Patch Changes
+
+- bd01975: Products screen price fields show a small basis line when the store's price is in another currency or tax basis than the table shows.
+  - @tallyui/core@5.13.0
+  - @tallyui/pos@5.13.0
+  - @tallyui/primitives@5.13.0
+  - @tallyui/theme@5.13.0
+
 ## 5.12.0
 
 ### Minor Changes
