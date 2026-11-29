@@ -1,5 +1,19 @@
 # @tallyui/pos
 
+## 5.10.0
+
+### Minor Changes
+
+- 0ec7a55: A void now re-runs the cash rounding that depended on the voided leg, so a sale closes with one rounding entry in range instead of stacking a stale write-off with a new settle. `cashVoidRefusal` takes the sale's `cashRoundingParts()` as an optional third argument and then also refuses the void that a later cash leg's pick still depends on; anything that holds a sale should pass it (ADR-094 item 8, #1477). The `OrderBuilder` interface gains a required `getCashRoundingParts()`: an app's own hand-typed `OrderBuilder` fake or mock must add it (builders from `createOrderBuilder`, `createOrderManager` and `restoreOrderDraft` already have it).
+
+  TenderLedger and Cancel payment pass the sale's rounding parts to the void refusal (#1477).
+
+### Patch Changes
+
+- 4f059e5: Setting a tender plan in the select or cancel view now clears a percent entry instead of treating it as money.
+- 4a89dcd: The order builder keeps each cash-rounding entry's parts and re-runs those that depended on a leg when it is voided (ADR-094 item 8).
+  - @tallyui/core@5.10.0
+
 ## 5.9.1
 
 ### Patch Changes
