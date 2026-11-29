@@ -52,7 +52,7 @@ function EditableProducts({ products, connector, context, cashier, targetOf }) {
 }
 ```
 
-Regular price and Sale price replace Price. Focusing a price or Stock on hand reads the store and shows its snapshot value, even when the table showed a different value. Stock shows its location when available. Manage is enabled only when the open snapshot offers it.
+Regular price and Sale price replace Price. Focusing a price or Stock on hand reads the store and shows its snapshot value, even when the table showed a different value. Edit state belongs to the product, not to the row object, so a pull or stock overlay that replaces a row keeps its open edit and its last notice; the next focus reads the store again. Stock shows its location when available. Manage is enabled only when the open snapshot offers it.
 
 Blur or press Enter to commit. An absent field shows “Not editable from the till.” A save shows the new value without a toast. Other outcomes show a notice under the cell:
 

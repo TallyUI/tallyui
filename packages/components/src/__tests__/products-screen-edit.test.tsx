@@ -19,7 +19,7 @@ function fakeController() {
   const edit = {
     targetOf: vi.fn((): ProductEditTarget | null => target),
     stateOf: vi.fn((key: ProductEditTarget) => states.get(key.productId) ?? idle),
-    open: vi.fn(), commit: vi.fn(), dismiss: vi.fn(),
+    open: vi.fn<ProductEditController['open']>(), commit: vi.fn(), dismiss: vi.fn(),
   } satisfies ProductEditController;
   return { edit, states };
 }
@@ -75,7 +75,7 @@ describe('Products screen inline editing', () => {
     const regular = input('Regular price');
     expect(regular.value).toBe('20.00');
     fireEvent.focus(regular);
-    expect(edit.open).toHaveBeenCalledWith(target, doc, 'basePrice');
+    expect(edit.open).toHaveBeenCalledWith(target, 'basePrice');
     setCell({ ...idle, phase: 'reading' });
     expect(cellOf(regular).getByTestId('product-edit-busy')).toBeTruthy();
     change(regular, '99');
@@ -184,6 +184,15 @@ describe('Products screen inline editing', () => {
     setCell({ phase: 'saving', snapshot, notice: null });
     change(regular, '99.00');
     expect(regular.value).toBe('21.00');
+    expect(edit.commit).not.toHaveBeenCalled();
+  });
+
+  it('E13 leaves blank stock without an error or a commit when the snapshot has no count', () => {
+    const { edit } = renderEditable({ stockOnHand: { quantity: null, location: null } });
+    const stock = input('Stock on hand');
+    expect(stock.value).toBe('');
+    fireEvent.blur(stock);
+    expect(cellOf(stock).queryByTestId('product-edit-error')).toBeNull();
     expect(edit.commit).not.toHaveBeenCalled();
   });
 });

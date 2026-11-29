@@ -21,8 +21,8 @@ export type ProductEditValue = number | null | 'on' | 'off';
 
 export interface ProductEditController {
   targetOf(doc: unknown): ProductEditTarget | null;
-  stateOf(target: ProductEditTarget, doc: unknown): ProductEditCell;
-  open(target: ProductEditTarget, doc: unknown, field: ProductEditField): void;
+  stateOf(target: ProductEditTarget): ProductEditCell;
+  open(target: ProductEditTarget, field: ProductEditField): void;
   commit(target: ProductEditTarget, field: ProductEditField, to: ProductEditValue): void;
   dismiss(target: ProductEditTarget): void;
 }
@@ -35,8 +35,6 @@ export interface UseProductEditOptions {
 }
 
 interface Entry extends ProductEditCell {
-  doc: unknown;
-  token: symbol;
   field: ProductEditField;
 }
 
@@ -94,27 +92,26 @@ export function useProductEdit({ productEdit, context, cashier, targetOf }: UseP
       } catch (error) {
         cell = { phase: 'idle', snapshot: null, notice: { kind: failure, field: pending.field, error } };
       }
-      if (mounted.current && latest.current[key]?.token === pending.token) put(key, { ...pending, ...cell });
+      if (mounted.current) put(key, { ...pending, ...cell });
     }
 
     return {
       targetOf,
-      stateOf(target, doc) {
+      stateOf(target) {
         const entry = entries[keyOf(target)];
-        if (!entry || entry.doc !== doc) return { phase: 'idle', snapshot: null, notice: null };
+        if (!entry) return { phase: 'idle', snapshot: null, notice: null };
         const { phase, snapshot, notice } = entry;
         return { phase, snapshot, notice };
       },
-      open(target, doc, field) {
+      open(target, field) {
         const key = keyOf(target);
         const entry = latest.current[key];
-        const sameDoc = entry && entry.doc === doc;
-        if (sameDoc && (entry.phase === 'reading' || entry.phase === 'saving')) return;
+        if (entry?.phase === 'reading' || entry?.phase === 'saving') return;
 
-        const snapshot = sameDoc ? entry.snapshot : null;
-        void settle(key, { phase: 'reading', snapshot, notice: null, doc, field, token: Symbol() }, 'read_failed', async () => {
+        const notice = entry?.notice ?? null;
+        void settle(key, { phase: 'reading', snapshot: entry?.snapshot ?? null, notice, field }, 'read_failed', async () => {
           const snapshot = await productEdit.read(context, target);
-          return snapshot ? { phase: 'open', snapshot, notice: null } : {
+          return snapshot ? { phase: 'open', snapshot, notice } : {
             phase: 'idle', snapshot: null, notice: { kind: 'refused', field, code: 'not_found' },
           };
         });
@@ -126,10 +123,10 @@ export function useProductEdit({ productEdit, context, cashier, targetOf }: UseP
         const change = changeFrom(entry.snapshot, field, to);
         if (!change) return;
 
-        void settle(key, { ...entry, phase: 'saving', field, notice: null, token: Symbol() }, 'unconfirmed', async () => {
+        void settle(key, { ...entry, phase: 'saving', field, notice: null }, 'unconfirmed', async () => {
           const result = await productEdit.update(context, target, change);
           if (result.status === 'refused') {
-            return { phase: 'idle', snapshot: entry.snapshot, notice: { kind: 'refused', field, code: result.code } };
+            return { phase: 'open', snapshot: entry.snapshot, notice: { kind: 'refused', field, code: result.code } };
           }
           const { status, snapshot } = result;
           return { phase: 'open', snapshot, notice: status === 'saved' ? null : { kind: status, field, snapshot } };

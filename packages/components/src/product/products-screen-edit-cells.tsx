@@ -47,7 +47,7 @@ export function EditablePriceCell({ doc, field, edit, traits, context, currencyS
   const resolved = resolvePrice(traits.getPrices(doc, context), context?.currency);
   const pulled = field === 'basePrice' ? resolved?.was ?? resolved?.current : resolved?.was && resolved.current;
   const target = edit.targetOf(doc);
-  const cell = target ? edit.stateOf(target, doc) : null;
+  const cell = target ? edit.stateOf(target) : null;
   const snapshot = cell?.snapshot;
   const price = snapshot?.[field];
   const [text, setText] = useState('');
@@ -78,7 +78,7 @@ export function EditablePriceCell({ doc, field, edit, traits, context, currencyS
     </> : <TextInput testID={`product-edit-${field}`} accessibilityLabel={field === 'basePrice' ? 'Regular price' : 'Sale price'}
       inputMode="decimal" className="min-w-0 rounded-md border border-border bg-background px-3 py-2 text-right text-foreground"
       value={cell.phase === 'open' || cell.phase === 'saving' ? text : pulled ? moneyInputText(pulled.amount, pulled.currency, format) : ''}
-      onFocus={() => edit.open(target, doc, field)} onBlur={commit} onSubmitEditing={commit}
+      onFocus={() => edit.open(target, field)} onBlur={commit} onSubmitEditing={commit}
       onChangeText={(next) => { if (cell.phase === 'open') { setText(next); setError(undefined); } }} />}
     {cell.phase === 'reading' || cell.phase === 'saving' ? <ActivityIndicator size="small" testID="product-edit-busy" /> : null}
     {error ? <Text testID="product-edit-error">{error}</Text> : null}
@@ -89,7 +89,7 @@ export function EditablePriceCell({ doc, field, edit, traits, context, currencyS
 export function EditableStockCell({ doc, edit, traits }: CellProps) {
   const quantity = traits.getStock(doc).quantity;
   const target = edit.targetOf(doc);
-  const cell = target ? edit.stateOf(target, doc) : null;
+  const cell = target ? edit.stateOf(target) : null;
   const snapshot = cell?.snapshot;
   const stock = snapshot?.stockOnHand;
   const manage = snapshot?.manageStock?.value;
@@ -102,6 +102,7 @@ export function EditableStockCell({ doc, edit, traits }: CellProps) {
 
   function commit() {
     if (!target || cell?.phase !== 'open' || !stock) return;
+    if (text.trim() === '' && stock.quantity === null) return;
     if (!/^-?\d+$/.test(text.trim())) setError('Enter a whole number.');
     else edit.commit(target, 'stockOnHand', Number(text.trim()));
   }
@@ -117,7 +118,7 @@ export function EditableStockCell({ doc, edit, traits }: CellProps) {
     {!target || locked ? <Text testID="product-stock-quantity">{quantity === undefined ? '—' : String(quantity)}</Text>
       : <TextInput testID="product-edit-stockOnHand" accessibilityLabel="Stock on hand" inputMode="numeric"
         className="min-w-0 rounded-md border border-border bg-background px-3 py-2 text-foreground"
-        value={showSnapshot ? text : String(quantity ?? '')} onFocus={() => edit.open(target, doc, 'stockOnHand')}
+        value={showSnapshot ? text : String(quantity ?? '')} onFocus={() => edit.open(target, 'stockOnHand')}
         onBlur={commit} onSubmitEditing={commit}
         onChangeText={(next) => { if (cell?.phase === 'open') { setText(next); setError(undefined); } }} />}
     {locked ? <Text testID="product-edit-locked">Not editable from the till.</Text> : null}

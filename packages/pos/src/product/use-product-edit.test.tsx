@@ -6,7 +6,7 @@ import { useProductEdit, type ProductEditValue, type UseProductEditOptions } fro
 const context: SyncContext = { connectorId: 'fake', baseUrl: 'https://store.test', headers: {} };
 const cashier: Cashier = { id: '1', name: 'Ana', permissions: ['editProducts'] };
 const target = { productId: 'p1', variantId: 'v1' };
-const targetOf = () => target;
+const targetOf = () => ({ ...target });
 const doc = { amount: 1800 };
 const original = { basePrice: { amount: 1800, currency: 'EUR', taxInclusive: false } };
 const fresh = { basePrice: { ...original.basePrice, amount: 2000 } };
@@ -25,15 +25,15 @@ function setup() {
   const read = vi.fn<ProductEdit['read']>().mockReturnValue(reading.promise);
   const update = vi.fn<ProductEdit['update']>().mockReturnValue(saving.promise);
   const productEdit = { read, update };
-  const { result } = renderHook(() => useProductEdit({ productEdit, context, cashier, targetOf }));
-  const state = (row = doc) => result.current!.stateOf(target, row);
-  const open = (field: ProductEditField = 'basePrice', row = doc) => act(() => { result.current!.open(target, row, field); });
+  const { result, rerender } = renderHook(() => useProductEdit({ productEdit, context, cashier, targetOf }));
+  const state = () => result.current!.stateOf(target);
+  const open = (field: ProductEditField = 'basePrice') => act(() => { result.current!.open(target, field); });
   const commit = (field: ProductEditField, to: ProductEditValue) => act(() => { result.current!.commit(target, field, to); });
   async function opened(snapshot: ProductEditSnapshot = original, field: ProductEditField = 'basePrice') {
     open(field);
     await act(async () => reading.resolve(snapshot));
   }
-  return { result, state, open, opened, commit, reading, saving, read, update };
+  return { result, rerender, state, open, opened, commit, reading, saving, read, update };
 }
 
 describe('useProductEdit', () => {
@@ -59,7 +59,7 @@ describe('useProductEdit', () => {
     expect(edit.result.current).not.toBe(before);
     await act(async () => edit.reading.resolve(original));
     expect(edit.state()).toEqual({ phase: 'open', snapshot: original, notice: null });
-    expect(edit.result.current!.stateOf({ productId: target.productId }, doc)).toEqual(idle);
+    expect(edit.result.current!.stateOf({ productId: target.productId })).toEqual(idle);
   });
 
   it('P3 reports not_found when the read returns null', async () => {
@@ -155,12 +155,14 @@ describe('useProductEdit', () => {
     expect(edit.state()).toEqual({ phase: 'open', snapshot: original, notice: { kind: 'conflict', field: 'basePrice', snapshot: original } });
   });
 
-  it('P12 keeps the snapshot but returns to idle on a forbidden write', async () => {
+  it('P12 keeps the snapshot editable after a forbidden write', async () => {
     const edit = setup();
     await edit.opened();
     edit.commit('basePrice', 2000);
     await act(async () => edit.saving.resolve({ status: 'refused', code: 'forbidden' }));
-    expect(edit.state()).toEqual({ phase: 'idle', snapshot: original, notice: { kind: 'refused', field: 'basePrice', code: 'forbidden' } });
+    expect(edit.state()).toEqual({ phase: 'open', snapshot: original, notice: { kind: 'refused', field: 'basePrice', code: 'forbidden' } });
+    await act(async () => { edit.commit('basePrice', 2100); });
+    expect(edit.update).toHaveBeenCalledTimes(2);
   });
 
   it('P13 drops the snapshot and keeps the original prices-changed error on an unconfirmed write', async () => {
@@ -174,43 +176,52 @@ describe('useProductEdit', () => {
     expect(cell.notice?.kind === 'unconfirmed' && cell.notice.error).toBe(error);
   });
 
-  it('P14 ignores duplicate opens while reading, then reopens and clears the notice', async () => {
+  it('P14 ignores duplicate opens while reading, then reopens and keeps the notice', async () => {
     const edit = setup();
     act(() => {
-      edit.result.current!.open(target, doc, 'basePrice');
-      edit.result.current!.open(target, doc, 'basePrice');
+      edit.result.current!.open(target, 'basePrice');
+      edit.result.current!.open(target, 'basePrice');
     });
     expect(edit.read).toHaveBeenCalledExactlyOnceWith(context, target);
     await act(async () => edit.reading.resolve(original));
     edit.commit('basePrice', 2000);
     await act(async () => edit.saving.resolve({ status: 'already', snapshot: fresh }));
-    expect(edit.state().notice?.kind).toBe('already');
+    const notice = edit.state().notice;
+    expect(notice?.kind).toBe('already');
     const next = deferred<ProductEditSnapshot | null>();
     edit.read.mockReturnValueOnce(next.promise);
     edit.open();
     expect(edit.read).toHaveBeenCalledTimes(2);
-    expect(edit.state()).toEqual({ phase: 'reading', snapshot: fresh, notice: null });
+    expect(edit.state()).toEqual({ phase: 'reading', snapshot: fresh, notice });
     await act(async () => next.resolve(original));
+    expect(edit.state()).toEqual({ phase: 'open', snapshot: original, notice });
+  });
+
+  it('P15 keeps state for the target across row objects and dismisses only the notice', async () => {
+    const edit = setup();
+    await edit.opened();
+    edit.rerender();
+    expect(edit.state()).toEqual({ phase: 'open', snapshot: original, notice: null });
+    await act(async () => { edit.open(); });
+    expect(edit.state()).toEqual({ phase: 'open', snapshot: original, notice: null });
+    edit.commit('basePrice', 2000);
+    await act(async () => edit.saving.resolve({ status: 'conflict', snapshot: original }));
+    expect(edit.state().notice?.kind).toBe('conflict');
+    act(() => edit.result.current!.dismiss(target));
     expect(edit.state()).toEqual({ phase: 'open', snapshot: original, notice: null });
   });
 
-  it('P15 scopes state to the doc, drops an older read and dismisses only the notice', async () => {
+  it("P16 a save's outcome survives a rerender with a different targetOf result object", async () => {
     const edit = setup();
-    const replacement = { ...doc };
-    const next = deferred<ProductEditSnapshot | null>();
-    edit.open();
-    expect(edit.state()).toEqual({ ...idle, phase: 'reading' });
-    expect(edit.state(replacement)).toEqual(idle);
-    edit.read.mockReturnValueOnce(next.promise);
-    edit.open('basePrice', replacement);
-    await act(async () => next.resolve(fresh));
-    await act(async () => edit.reading.resolve(original));
-    expect(edit.state(replacement)).toEqual({ phase: 'open', snapshot: fresh, notice: null });
-    expect(edit.state()).toEqual(idle);
-    edit.commit('basePrice', 1800);
-    await act(async () => edit.saving.resolve({ status: 'conflict', snapshot: original }));
-    expect(edit.state(replacement).notice?.kind).toBe('conflict');
-    act(() => edit.result.current!.dismiss(target));
-    expect(edit.state(replacement)).toEqual({ phase: 'open', snapshot: original, notice: null });
+    const error = new ProductEditPricesChangedError(['p1']);
+    await edit.opened();
+    edit.commit('basePrice', 2000);
+    edit.rerender();
+    const replacement = edit.result.current!.targetOf({ ...doc })!;
+    expect(replacement).not.toBe(target);
+    await act(async () => edit.saving.reject(error));
+    const cell = edit.result.current!.stateOf(replacement);
+    expect(cell).toEqual({ ...idle, notice: { kind: 'unconfirmed', field: 'basePrice', error } });
+    expect(cell.notice?.kind === 'unconfirmed' && cell.notice.error).toBe(error);
   });
 });
