@@ -7503,4 +7503,7 @@ interface OrderCreatePayload {
     refund returns through `adjustmentMinor` (ADR-094 item 4).
   - A refund that returns shipping with no shipping lines records no tax, like a refund made before version 1. The
     note's "older refunds" is meant to cover both.
-  - Sainte-Laguë runs one step per unit of the tax it apportions, times the number of rows.
+  - Sainte-Laguë starts each row from a proven lower bound of its share, ⌈(w·(2T − n) − W) / 2W⌉ for weight w of W
+    total, T units and n rows, so at most n units are left to hand out by highest average, whatever T is. It gives
+    the same figures as handing out every unit in turn (AS1; desk read, 2026-11-29). The earlier unit-by-unit loop
+    froze the refund form on a zero-decimal currency's tax.
