@@ -1,6 +1,6 @@
 // Offline defaults use the same label keys as the shipped server closure template. Port
 // provenance (ADR-032 amendment 1): WCPOS `next` `3b5331b5c` `document-labels.ts`, unchanged
-// except `cash_rounding` — no money, no imports.
+// except `cash_rounding` and `refund_tax_unassigned` — no money, no imports.
 export const labelKeys = {
   x_report: 'register.x_report',
   closure: 'reports.document.closure',
@@ -43,8 +43,9 @@ export const labelKeys = {
   no_sale: 'register.no_sale',
   void: 'register.void',
   copy: 'reports.document.copy',
-  // TallyUI's own key (ADR-094); the WCPOS server template has none.
+  // TallyUI's own keys (ADR-094, ADR-097); the WCPOS server template has none.
   cash_rounding: 'reports.document.cash_rounding',
+  refund_tax_unassigned: 'reports.document.refund_tax_unassigned',
 };
 
 // The English wording for offline documents, keyed like `ClosureContext.i18n`.
@@ -70,4 +71,5 @@ export const ENGLISH_CLOSURE_LABELS: Record<keyof typeof labelKeys, string> = {
   paid_in: 'Paid in', paid_out: 'Paid out',
   no_sale: 'No sale', void: 'Void',
   copy: 'Copy', cash_rounding: 'Rounding',
+  refund_tax_unassigned: 'Refund tax, no recorded rate',
 };

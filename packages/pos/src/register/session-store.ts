@@ -589,6 +589,25 @@ export async function writeClosure({
       });
     }
   }
+  let refundTaxMinor = 0, refundTaxUnassignedMinor = 0, refundTaxPartial = false;
+  for (const { tax, envelope } of countedRefunds) {
+    if (!tax || envelope.payload.adjustmentMinor !== 0) refundTaxPartial = true;
+    if (!tax) continue;
+    refundTaxMinor += tax.taxMinor;
+    let unassigned = tax.taxMinor;
+    // ADR-097: a refund's tax comes off the rate it was charged at, in the session the refund was made.
+    for (const rate of tax.rates ?? []) {
+      let row = taxRates.get(taxRateKey(rate.code, rate.ratePpm));
+      if (!row) {
+        const matches = [...taxRates.values()].filter((entry) => entry.ratePpm === rate.ratePpm);
+        row = matches.length === 1 ? matches[0] : { ratePpm: rate.ratePpm, code: rate.code, net_minor: 0, tax_minor: 0 };
+      }
+      taxRates.set(taxRateKey(row.code, row.ratePpm), { ...row, net_minor: row.net_minor - rate.netMinor, tax_minor: row.tax_minor - rate.taxMinor });
+      unassigned -= rate.taxMinor;
+    }
+    refundTaxUnassignedMinor += unassigned;
+    if (unassigned !== 0) refundTaxPartial = true;
+  }
   const unsynced = bound.filter((order) => order.syncStatus === 'pending');
   // ADR-094: a bound order's rounding counts as its leg's money does (S3): a till leg, in the session that took it.
   // A parked or live sale's entries count by the same rule, against that sale's own taken legs (#1281).
@@ -647,6 +666,10 @@ export async function writeClosure({
       ...(bound.some((order) => tillPayments(order.payments).length < order.payments.length) ? { tax_includes_store_paid: true } : {}),
       // ADR-094: in period_sales_total_minor, in no tax_rates row.
       ...(cashRoundingMinor !== 0 ? { cash_rounding_minor: cashRoundingMinor } : {}),
+      // ADR-097: refund tax with no rate is its own figure; the Z says when refund tax is not all by rate.
+      ...(refundTaxMinor !== 0 ? { refunds_tax_minor: refundTaxMinor } : {}),
+      ...(refundTaxUnassignedMinor !== 0 ? { refunds_tax_unassigned_minor: refundTaxUnassignedMinor } : {}),
+      ...(refundTaxPartial ? { refunds_tax_partial: true } : {}),
       opening_float: {
         expected_minor: session.expected_float_minor ?? null,
         counted_minor: session.counted_float_minor,

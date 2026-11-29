@@ -39,6 +39,8 @@ const COMPONENTS_POS_ALLOWLIST = new Set([
   // the Z report's store-paid tax line (ADR-090 ruling 38): one pure string constant ClosureSheet
   // shares with buildClosureDocument, never a hook or the store.
   'TAX_STORE_PAID_NOTE',
+  // the Z report's refund tax line (ADR-097): one pure string constant ClosureSheet shares with buildClosureDocument, never a hook or the store.
+  'REFUND_TAX_NOTE',
   // the catalogue (Catalogue 3.5.0 slice a, placement ruling 2026-10-06): the pure product
   // sort ProductTable orders rows with, never a hook or the store.
   'sortProducts', 'productSortValue',
