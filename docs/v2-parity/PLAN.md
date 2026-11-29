@@ -683,7 +683,9 @@ for products that aren't resident is optional:
 - tax exempt (left: slice 4, the switch and the receipt line);
 - tax exempt, a capability dropping mid-sale: `useSale` refuses payment once `taxExempt` drops (vendurepos
   app#568), but not once `taxExemptCoupons` drops on an exempt sale with a coupon (C8, C9) or `taxExemptReason`
-  drops on a sale with a saved reason, so the cash is taken and finalize then refuses (front desk, 2026-11-29 Q4);
+  drops on a sale with a saved reason, so the cash is taken and finalize then refuses (front desk, 2026-11-29 Q4).
+  An external payment pre-filled by `startTender` before `taxExempt` drops also stays, and only `complete()`
+  could refuse it (#1528 review F2; `cancelTender` then exemption off recovers);
 - line split;
 - open orders shown as tabs;
 - server order history in the orders panel (#540).
