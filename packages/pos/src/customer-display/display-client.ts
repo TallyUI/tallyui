@@ -4,6 +4,7 @@ import {
 import type { DisplayClock } from './display-link';
 import { displayReducer, initialDisplayState, type DisplayState } from './display-state';
 import { decode, makeEnvelope, type DisplayConfig, type DisplayEnvelope } from './protocol';
+import { nextRenewDelay, RENEW_MAX_MS, RENEW_MIN_MS, RENEW_RETRY_MS } from './renew-schedule';
 import { systemClock, SALE_ACTIONS, quietly } from './snapshot-fallback';
 import { DISPLAY_TEMPLATE, HELLO_RETRY_MS } from './use-customer-display';
 import { createDisplayPeerLink, type PeerFactory, type PeerLink, type PeerLinkState } from './webrtc';
@@ -20,6 +21,10 @@ export const OPEN_SIGNAL_POLL_MS = 5000;
 /** TallyUI's choice: how often it reads the snapshot fallback while no link is open.
  * @deprecated Internal tuning value, not supported API; leaves the public entry at the next major. */
 export const SNAPSHOT_POLL_MS = 2000;
+/** TallyUI's choice: how long to wait before retrying a failed token save. */
+const RENEW_SAVE_RETRY_MS = 10_000;
+// A renewed token's save that has not settled by then counts as failed: the token is used from memory (review of #1503).
+const RENEW_SAVE_TIMEOUT_MS = 30_000;
 
 /** Where the display keeps its token; U8 binds it to a local collection that is never replicated (ADR-085 d5). */
 export interface DisplayTokenStore {
@@ -140,23 +145,25 @@ export function createDisplayClient(options: DisplayClientOptions): DisplayClien
   };
 
   /** One token call while paired: a refused token forgets the display; `network` or `server` only marks it offline (d11). */
-  async function pairedCall<T>(session: number, work: () => Promise<T>): Promise<{ value: T } | null> {
+  async function pairedCall<T>(session: number, presented: string | null, work: (paired: string) => Promise<T>): Promise<{ value: T } | null> {
+    if (presented === null) return null;
     try {
-      const value = await work();
+      const value = await work(presented);
       if (!live(session)) return null;
       patchPaired({ online: true });
       return { value };
     } catch (error) {
       if (!live(session)) return null;
       const code = codeOf(error);
-      if (code === 'token_refused') forget();
-      else if (code === 'network' || code === 'server') patchPaired({ online: false });
+      if (code === 'token_refused') {
+        if (presented === token) forget();
+      } else if (code === 'network' || code === 'server') patchPaired({ online: false });
       else report(error);
       return null;
     }
   }
 
-  const openLink = (session: number, paired: string, offer: SignalMessage) => {
+  const openLink = (session: number, offer: SignalMessage) => {
     const previous = link;
     link = null;
     previous?.peer.close();
@@ -165,7 +172,7 @@ export function createDisplayClient(options: DisplayClientOptions): DisplayClien
       iceServers: advertisement.iceServers,
       createPeer,
       signal: {
-        send: (message) => void pairedCall(session, () => signalling.displaySendSignal(context, paired, message)),
+        send: (message) => void pairedCall(session, token, (paired) => signalling.displaySendSignal(context, paired, message)),
         onSignal: (listener) => {
           portListener = listener;
           return () => {
@@ -206,23 +213,23 @@ export function createDisplayClient(options: DisplayClientOptions): DisplayClien
       if (inboxTimer !== null) {
         clock.clearTimeout(inboxTimer);
         timers.delete(inboxTimer);
-        inboxTimer = after(DISPLAY_SIGNAL_POLL_MS, () => void pollInbox(session, paired));
+        inboxTimer = after(DISPLAY_SIGNAL_POLL_MS, () => void pollInbox(session));
       }
     });
     patchPaired({ link: peer.state });
     current.deliver(offer);
   };
 
-  async function pollInbox(session: number, paired: string) {
+  async function pollInbox(session: number) {
     inboxTimer = null;
-    const result = await pairedCall(session, () => signalling.displayReceiveSignals(context, paired));
+    const result = await pairedCall(session, token, (paired) => signalling.displayReceiveSignals(context, paired));
     if (!live(session)) return;
     for (const message of result?.value ?? []) {
       if (!live(session)) return;
-      if (message.type === 'offer') openLink(session, paired, message);
+      if (message.type === 'offer') openLink(session, message);
       else if (message.type === 'ice') link?.deliver(message);
     }
-    inboxTimer = after(linkOpen() ? OPEN_SIGNAL_POLL_MS : DISPLAY_SIGNAL_POLL_MS, () => void pollInbox(session, paired));
+    inboxTimer = after(linkOpen() ? OPEN_SIGNAL_POLL_MS : DISPLAY_SIGNAL_POLL_MS, () => void pollInbox(session));
   }
 
   const applySnapshot = (body: unknown) => {
@@ -238,21 +245,75 @@ export function createDisplayClient(options: DisplayClientOptions): DisplayClien
     else notify();
   };
 
-  async function pollSnapshot(session: number, paired: string) {
+  async function pollSnapshot(session: number) {
     if (!linkOpen()) {
-      const result = await pairedCall(session, () => signalling.readSnapshot(context, paired));
+      const result = await pairedCall(session, token, (paired) => signalling.readSnapshot(context, paired));
       if (!live(session)) return;
       if (result) applySnapshot(result.value);
     }
-    after(SNAPSHOT_POLL_MS, () => void pollSnapshot(session, paired));
+    after(SNAPSHOT_POLL_MS, () => void pollSnapshot(session));
   }
 
-  const startPaired = (paired: string) => {
+  const startPaired = (paired: string, collected = false) => {
     token = paired;
-    setPhase({ phase: 'paired', link: 'none', source: 'none', online: true });
     const session = epoch;
-    void pollInbox(session, paired);
-    if (advertisement.snapshot) void pollSnapshot(session, paired);
+    setPhase({ phase: 'paired', link: 'none', source: 'none', online: true });
+    void pollInbox(session);
+    if (advertisement.snapshot) void pollSnapshot(session);
+    if (!('renew' in signalling) || !signalling.renew || !live(session)) return;
+    const renew = signalling.renew.bind(signalling);
+    let latest = 0;
+    let saveGeneration = 0;
+    const attempt = async () => {
+      const presented = token;
+      if (presented === null) return;
+      const id = ++latest;
+      const retry = after(RENEW_RETRY_MS, () => void attempt());
+      let next;
+      try {
+        next = await renew(context, presented);
+      } catch (error) {
+        if (!live(session) || id !== latest) return;
+        const code = codeOf(error);
+        if (code === 'network' || code === 'server') return patchPaired({ online: false });
+        if (code === 'token_refused') {
+          if (presented === token) forget();
+          return;
+        }
+        if (codeOf(error) === undefined) return report(error);
+        clock.clearTimeout(retry);
+        timers.delete(retry);
+        after(RENEW_MAX_MS, () => void attempt());
+        return report(error);
+      }
+      if (!live(session) || id !== latest) return;
+      clock.clearTimeout(retry);
+      timers.delete(retry);
+      patchPaired({ online: true });
+      if (!live(session)) return;
+      const generation = ++saveGeneration;
+      const saveFailed = (error: unknown) => {
+        if (!live(session) || generation !== saveGeneration) return;
+        after(RENEW_SAVE_RETRY_MS, () => {
+          if (token !== null && generation === saveGeneration) void tokens.save(token).catch(saveFailed);
+        });
+        report(error);
+      };
+      let failure;
+      let saveTimer: unknown;
+      const timeout = new Promise<never>((_, reject) => {
+        saveTimer = after(RENEW_SAVE_TIMEOUT_MS, () => reject(new Error('display token save timed out')));
+      });
+      try { await Promise.race([tokens.save(next.token), timeout]); } catch (error) { failure = { error }; }
+      clock.clearTimeout(saveTimer);
+      timers.delete(saveTimer);
+      if (!live(session) || id !== latest) return;
+      token = next.token;
+      after(nextRenewDelay(next.expiresAt, Date.now()), () => void attempt());
+      if (failure) saveFailed(failure.error);
+    };
+    if (collected) void attempt();
+    else after(RENEW_MIN_MS, () => void attempt());
   };
 
   async function pollCollect(session: number, claimSecret: string) {
@@ -265,7 +326,7 @@ export function createDisplayClient(options: DisplayClientOptions): DisplayClien
         return;
       }
       await tokens.save(result.token).catch(report);
-      if (live(session)) startPaired(result.token);
+      if (live(session)) startPaired(result.token, true);
     } catch (error) {
       if (!live(session)) return;
       const code = codeOf(error);

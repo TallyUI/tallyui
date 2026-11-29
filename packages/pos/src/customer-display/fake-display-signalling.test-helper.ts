@@ -4,7 +4,7 @@ import {
 } from '@tallyui/core';
 import type { SignalPort } from './webrtc';
 
-type DisplayMethod = 'claim' | 'collect' | 'displaySendSignal' | 'displayReceiveSignals' | 'readSnapshot';
+type DisplayMethod = 'claim' | 'collect' | 'displaySendSignal' | 'displayReceiveSignals' | 'readSnapshot' | 'renew';
 type CollectResult = Awaited<ReturnType<DisplaySignalling['collect']>>;
 
 const tillOnly = () => Promise.reject(new Error('fake display signalling: this till-side call is not faked'));
@@ -15,8 +15,12 @@ const tillOnly = () => Promise.reject(new Error('fake display signalling: this t
  * what the display sends.
  */
 export class FakeDisplaySignalling implements DisplaySignalling {
-  /** The one token the fake accepts; `null` once the display is forgotten. */
   token: string | null = 'tok-1';
+  previous: string | null = null;
+  declare renew?: DisplaySignalling['renew'];
+  readonly renews: Array<{ token: string; expiresAt: string } | DisplaySignallingErrorCode> = [];
+  private nextToken = 2;
+  private readonly holds = new Map<DisplayMethod, Promise<unknown>>();
   checkCode = '4321';
   snapshot: unknown | null = null;
   readonly displayInbox: SignalMessage[] = [];
@@ -45,36 +49,59 @@ export class FakeDisplaySignalling implements DisplaySignalling {
     return this.calls.filter((call) => call.method === method).length;
   }
 
-  private enter(method: DisplayMethod, args: unknown[], token?: string) {
+  hold(method: DisplayMethod) {
+    let resolve!: (value?: unknown) => void;
+    let reject!: (code: DisplaySignallingErrorCode) => void;
+    this.holds.set(method, new Promise((accept, refuse) => {
+      resolve = accept;
+      reject = (code) => refuse(new DisplaySignallingError(code));
+    }));
+    return { resolve, reject };
+  }
+
+  private enter<Method extends DisplayMethod>(method: Method, args: unknown[], token?: string) {
     this.calls.push({ method, args });
+    const hold = this.holds.get(method);
+    this.holds.delete(method);
     const index = this.refusals.findIndex((refusal) => refusal.method === method);
     if (index >= 0) throw new DisplaySignallingError(this.refusals.splice(index, 1)[0].code);
-    if (token !== undefined && token !== this.token) throw new DisplaySignallingError('token_refused');
+    if (token !== undefined && token !== this.token && token !== this.previous) throw new DisplaySignallingError('token_refused');
+    return hold as Promise<Awaited<ReturnType<NonNullable<DisplaySignalling[Method]>>> | undefined> | undefined;
+  }
+
+  enableRenew() {
+    this.renew = async (_dctx, token) => {
+      const held = await this.enter('renew', [token], token);
+      const next = held ?? this.renews.shift() ?? {
+        token: `tok-${this.nextToken++}`, expiresAt: new Date(Date.now() + 2 * 24 * 60 * 60_000).toISOString(),
+      };
+      if (typeof next === 'string') throw new DisplaySignallingError(next);
+      this.previous = this.token;
+      this.token = next.token;
+      return next;
+    };
   }
 
   async claim(_dctx: DisplaySignallingContext, request: { code: string; displayName: string; token?: string }) {
-    this.enter('claim', [request]);
-    return { claimSecret: 'secret-1', checkCode: this.checkCode };
+    return await this.enter('claim', [request]) ?? { claimSecret: 'secret-1', checkCode: this.checkCode };
   }
   async collect(_dctx: DisplaySignallingContext, claimSecret: string): Promise<CollectResult> {
-    this.enter('collect', [claimSecret]);
-    const next = this.collects.shift();
+    const next = await this.enter('collect', [claimSecret]) ?? this.collects.shift();
     if (typeof next === 'string') throw new DisplaySignallingError(next);
     if (next?.status === 'paired') this.token = next.token;
     return next ?? { status: 'pending', checkCode: this.checkCode };
   }
   async displaySendSignal(_dctx: DisplaySignallingContext, token: string, message: SignalMessage) {
-    this.enter('displaySendSignal', [token, message], token);
+    await this.enter('displaySendSignal', [token, message], token);
     this.tillHeard.push(message);
     this.tillListeners.forEach((listener) => listener(message));
   }
   async displayReceiveSignals(_dctx: DisplaySignallingContext, token: string) {
-    this.enter('displayReceiveSignals', [token], token);
-    return this.displayInbox.splice(0);
+    return await this.enter('displayReceiveSignals', [token], token) ?? this.displayInbox.splice(0);
   }
   async readSnapshot(_dctx: DisplaySignallingContext, token: string) {
-    this.enter('readSnapshot', [token], token);
-    return this.snapshot;
+    const held = await this.enter('readSnapshot', [token], token);
+    return held === undefined ? this.snapshot : held;
   }
 
   registerDevice = tillOnly;
