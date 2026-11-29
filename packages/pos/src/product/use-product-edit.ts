@@ -38,6 +38,21 @@ interface Entry extends ProductEditCell {
   field: ProductEditField;
 }
 
+/**
+ * How long a connector's read or write may take before the cell stops waiting (#1515).
+ * 15 s covers a slow admin API round trip on a poor till connection. An answer after
+ * that is ignored: the cashier sees read_failed or unconfirmed and checks the store.
+ */
+const PRODUCT_EDIT_WAIT_MS = 15_000;
+
+function withinWait<T>(run: () => Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const expiry = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error('The store did not answer within 15 seconds.')), PRODUCT_EDIT_WAIT_MS);
+  });
+  return Promise.race([run(), expiry]).finally(() => clearTimeout(timer));
+}
+
 function keyOf({ productId, variantId }: ProductEditTarget) {
   return JSON.stringify([productId, variantId]);
 }
@@ -88,7 +103,7 @@ export function useProductEdit({ productEdit, context, cashier, targetOf }: UseP
       put(key, pending);
       let cell: ProductEditCell;
       try {
-        cell = await run();
+        cell = await withinWait(run);
       } catch (error) {
         cell = { phase: 'idle', snapshot: null, notice: { kind: failure, field: pending.field, error } };
       }

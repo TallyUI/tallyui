@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
 import { ProductEditPricesChangedError, type Cashier, type ProductEdit, type ProductEditField, type ProductEditResult, type ProductEditSnapshot, type SyncContext } from '@tallyui/core';
 import { useProductEdit, type ProductEditValue, type UseProductEditOptions } from './use-product-edit';
@@ -37,6 +37,8 @@ function setup() {
 }
 
 describe('useProductEdit', () => {
+  afterEach(() => { vi.useRealTimers(); });
+
   it('P1 gates editing on the surface, context and an explicit cashier grant', () => {
     const productEdit = { read: vi.fn(), update: vi.fn() };
     const options: UseProductEditOptions = { productEdit, context, cashier, targetOf };
@@ -237,5 +239,77 @@ describe('useProductEdit', () => {
     act(() => edit.result.current!.dismiss(target));
     await act(async () => next.resolve(original));
     expect(edit.state()).toEqual({ phase: 'open', snapshot: original, notice: null });
+  });
+
+  it('P18 an unanswered read ends in read_failed at 15 s and ignores a late answer', async () => {
+    vi.useFakeTimers();
+    const edit = setup();
+    edit.open();
+    await act(async () => { await vi.advanceTimersByTimeAsync(14_999); });
+    expect(edit.state().phase).toBe('reading');
+    await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+    const expired = edit.state();
+    expect(expired).toEqual({ ...idle, notice: { kind: 'read_failed', field: 'basePrice', error: expect.any(Error) } });
+    expect(expired.notice?.kind === 'read_failed' && expired.notice.error).not.toBeInstanceOf(ProductEditPricesChangedError);
+    await act(async () => edit.reading.resolve(original));
+    expect(edit.state()).toEqual(expired);
+  });
+
+  it('P19 an unanswered write ends in unconfirmed at 15 s, drops the snapshot and ignores a late save', async () => {
+    vi.useFakeTimers();
+    const edit = setup();
+    await edit.opened();
+    edit.commit('basePrice', 2000);
+    await act(async () => { await vi.advanceTimersByTimeAsync(14_999); });
+    expect(edit.state().phase).toBe('saving');
+    await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+    const expired = edit.state();
+    expect(expired).toEqual({ ...idle, notice: { kind: 'unconfirmed', field: 'basePrice', error: expect.any(Error) } });
+    await act(async () => edit.saving.resolve({ status: 'saved', snapshot: fresh }));
+    expect(edit.state()).toEqual(expired);
+  });
+
+  it('P20 a late read answer does not overwrite a newer read', async () => {
+    vi.useFakeTimers();
+    const edit = setup();
+    edit.open();
+    await act(async () => { await vi.advanceTimersByTimeAsync(15_000); });
+    expect(edit.state().notice?.kind).toBe('read_failed');
+    const next = deferred<ProductEditSnapshot | null>();
+    edit.read.mockReturnValueOnce(next.promise);
+    edit.open();
+    await act(async () => next.resolve(original));
+    const after = edit.state();
+    expect(after.phase).toBe('open');
+    expect(after.snapshot).toBe(original);
+    await act(async () => edit.reading.resolve(fresh));
+    expect(edit.state()).toEqual(after);
+  });
+
+  it('P21 an answer in time clears the wait', async () => {
+    vi.useFakeTimers();
+    const edit = setup();
+    edit.open();
+    await act(async () => { await vi.advanceTimersByTimeAsync(14_999); });
+    await act(async () => edit.reading.resolve(original));
+    const after = edit.state();
+    expect(after).toEqual({ phase: 'open', snapshot: original, notice: null });
+    expect(vi.getTimerCount()).toBe(0);
+    await act(async () => { await vi.advanceTimersByTimeAsync(1_000); });
+    expect(edit.state()).toEqual(after);
+  });
+
+  it('P22 a write that rejects after the expiry is ignored', async () => {
+    vi.useFakeTimers();
+    const edit = setup();
+    await edit.opened();
+    edit.commit('basePrice', 2000);
+    await act(async () => { await vi.advanceTimersByTimeAsync(15_000); });
+    const expired = edit.state();
+    expect(expired.notice?.kind).toBe('unconfirmed');
+    await act(async () => edit.saving.reject(new Error('late')));
+    expect(edit.state()).toEqual(expired);
+    const { notice } = edit.state();
+    expect(notice?.kind === 'unconfirmed' && notice.error).toHaveProperty('message', 'The store did not answer within 15 seconds.');
   });
 });
