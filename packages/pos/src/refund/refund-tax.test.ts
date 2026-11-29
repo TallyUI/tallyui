@@ -331,4 +331,25 @@ describe('refundTaxOf', () => {
       expect(refundTaxOf({ lines: [], refunds: [], request: [], shipping: { ...shipping, amountMinor: 550 } })).toBeUndefined();
     }
   });
+
+  it('RT19: zero-tax shipping lines 1/3/3 refunded 3, 1, 3 record no negative net (Sainte-Laguë, not largest remainders)', () => {
+    const lines = [
+      { code: 'A', totalMinor: 1 },
+      { code: 'B', totalMinor: 3 },
+      { code: 'C', totalMinor: 3 },
+    ].map(({ code, totalMinor }) => ({ totalMinor, taxMinor: 0, taxLines: [{ code, ratePpm: 0, amountMinor: 0 }] }));
+    const results = [[3, 7], [1, 4], [3, 3]].map(([amountMinor, refundableMinor]) => refundTaxOf({
+      lines: [], refunds: [], request: [], shipping: { lines, amountMinor, refundableMinor },
+    })!);
+    expect(results.map(result => result.taxMinor)).toEqual([0, 0, 0]);
+    expect(results[1].rates!.map(rate => [rate.code, rate.netMinor])).toEqual([['A', 0], ['B', 1], ['C', 0]]);
+    const rates = results.flatMap(result => result.rates!);
+    for (const rate of rates) {
+      expect(rate.netMinor).toBeGreaterThanOrEqual(0);
+    }
+    for (const line of lines) {
+      const byCode = rates.filter(rate => rate.code === line.taxLines[0].code);
+      expect(byCode.reduce((sum, rate) => sum + rate.netMinor, 0)).toBe(line.totalMinor);
+    }
+  });
 });
