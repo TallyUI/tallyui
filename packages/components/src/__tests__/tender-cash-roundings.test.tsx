@@ -1954,6 +1954,17 @@ describe('ADR-094 item 8 (#1477): the masked pick is refused at the pre-check', 
     expect(sale.error).toBe(VOID_LATER_CASH_FIRST);
   }, 20_000);
 
+  it('L1 (#1495): an up-front refusal that cleared after the render goes through beforeVoid, never voided unjournalled', async () => {
+    const beforeVoid = vi.fn(() => undefined);
+    const { earlier, later } = await maskedPick(beforeVoid);
+    expect(cancelRefusedLeg(sale.order, [earlier], sale.cashRoundingParts())).toBe(earlier);
+    fireEvent.click(screen.getByText('Back'));
+    await act(async () => { expect(sale.voidTender(later.id)).toBe(true); press('tender-cancel-confirm'); });
+    expect(beforeVoid).toHaveBeenCalledWith(expect.objectContaining({ id: earlier.id }));
+    expect(sale.order.payments.find((leg) => leg.id === earlier.id)?.status).toBe('voided');
+    expect(sale.error).not.toBe(VOID_LATER_CASH_FIRST);
+  }, 20_000);
+
   it('exposes only frozen copies of paymentId, kind and minor', async () => {
     await maskedPick();
     const parts = sale.cashRoundingParts();

@@ -74,7 +74,7 @@ export function CancelPaymentView({ sale, methods, onClose, beforeVoid, afterVoi
   // Void latest first (ADR-094 item 6: a later cash rounding is voided before the one it was computed against). A leg the core would refuse closes the view before any beforeVoid, and the pane shows the sale's error.
   const confirm = async () => {
     if (voiding) return;
-    const refused = cancelRefusedLeg(order, voidable, sale.cashRoundingParts()); if (refused) { sale.voidTender(refused.id); return onClose(); }
+    const refused = cancelRefusedLeg(order, voidable, sale.cashRoundingParts()); if (refused && sale.voidRefusal(refused.id)) { sale.voidTender(refused.id); return onClose(); } // #1495 review: act on the render-time sequence check only while the live sale still refuses that leg, so voidTender never voids it unjournalled
     if (!beforeVoid) { for (const leg of latestFirst) if (!sale.voidTender(leg.id)) return onClose(); sale.cancelTender(); return; }
     setVoiding(true);
     try {
