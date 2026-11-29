@@ -218,7 +218,11 @@ it('calls approve over threshold and closes once it resolves, refusing when it r
   expect(await db.register_sessions.find({ selector: { status: 'closed' } }).exec()).toHaveLength(0);
   await waitFor(() => expect(closeButton().disabled).toBe(false));
   approve.mockResolvedValueOnce({ approvedBy: 'manager-1' });
-  fireEvent.click(closeButton());
+  // RNW applies a new press config in an effect, so a press right after a re-render can be dropped (#1439).
+  await waitFor(() => {
+    if (approve.mock.calls.length < 2) fireEvent.click(closeButton());
+    expect(approve).toHaveBeenCalledTimes(2);
+  });
   await waitFor(async () =>
     expect(await db.register_sessions.find({ selector: { status: 'closed' } }).exec()).toHaveLength(1),
   );
