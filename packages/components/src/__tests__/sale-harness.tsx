@@ -2,6 +2,7 @@
 // the same shape as TV5's packages/pos/src/sale/use-sale.test.tsx and medusapos's sale/discount
 // screen tests, but rendering the lifted Cart/CartBar/Tender/DiscountForm instead of a mocked one.
 import type { ReactNode } from 'react';
+import type { RxCollection } from 'rxdb';
 import { fireEvent, screen } from '@testing-library/react';
 import { medusaConnector } from '@tallyui/connector-medusa';
 import { TaxProvider, taxProviderProps, useSale, catalogueEntries } from '@tallyui/pos';
@@ -17,16 +18,16 @@ const [blue] = catalogueEntries(
 export { blue };
 
 export let sale: ReturnType<typeof useSale>;
-function Inner({ settings, capabilities, children }: {
-  settings: PricingSettings; capabilities?: ServerCapabilities; children: (sale: ReturnType<typeof useSale>) => ReactNode;
+function Inner({ settings, capabilities, drafts, children }: {
+  settings: PricingSettings; capabilities?: ServerCapabilities; drafts?: RxCollection; children: (sale: ReturnType<typeof useSale>) => ReactNode;
 }) {
-  sale = useSale(settings, { registerId: 'register-1', cashierRef: 'cashier', capabilities });
+  sale = useSale(settings, { registerId: 'register-1', cashierRef: 'cashier', capabilities, drafts });
   return <>{children(sale)}</>;
 }
-export function SaleHarness({ settings = pricing, capabilities, children }: {
-  settings?: PricingSettings; capabilities?: ServerCapabilities; children: (sale: ReturnType<typeof useSale>) => ReactNode;
+export function SaleHarness({ settings = pricing, capabilities, drafts, children }: {
+  settings?: PricingSettings; capabilities?: ServerCapabilities; drafts?: RxCollection; children: (sale: ReturnType<typeof useSale>) => ReactNode;
 }) {
-  return <TaxProvider {...taxProviderProps(settings)}><Inner settings={settings} capabilities={capabilities}>{children}</Inner></TaxProvider>;
+  return <TaxProvider {...taxProviderProps(settings)}><Inner settings={settings} capabilities={capabilities} drafts={drafts}>{children}</Inner></TaxProvider>;
 }
 
 export const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));

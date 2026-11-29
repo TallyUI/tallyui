@@ -336,6 +336,15 @@ describe('OrderManager', () => {
     expect(order.payments[0].amountMinor).toBe(300);
   });
 
+  it('parks the builder’s rounding parts in the draft data', async () => {
+    const mgr = createOrderManager({ currency: 'USD', taxContext, draftsCollection: db.pos_drafts });
+    const builder = await firstValueFrom(mgr.activeOrder$);
+    builder.addProduct(product, traits);
+    const paymentId = builder.addPayment({ method: 'cash', amountMinor: 250 }, { kind: 'pick', minor: 1 });
+    const id = await mgr.parkCurrentOrder();
+    expect(JSON.parse((await db.pos_drafts.findOne(id).exec())!.data).cashRoundingParts).toEqual([{ paymentId, kind: 'pick', minor: 1, dependsOn: [] }]);
+  });
+
   it('throws when resuming non-existent order', async () => {
     const mgr = createOrderManager({ currency: 'USD', taxContext, draftsCollection: db.pos_drafts });
     await expect(mgr.resumeOrder('nonexistent')).rejects.toThrow('Parked order nonexistent not found');

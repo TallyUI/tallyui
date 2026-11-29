@@ -6,7 +6,7 @@ import { tillPayments } from '../pos-order/till-payments';
 import { capturedMinor, countsTowardPaid, isInMotion } from '../tender/payment-legs';
 import { couponPricingBasis, createOrderBuilder, isLiveLeg, type OrderBuilder } from './order-builder';
 import { isTakenAt } from './taken-at';
-import type { CashRounding, Order, Payment } from './types';
+import type { CashRounding, CashRoundingPart, Order, Payment } from './types';
 
 /** Apps create their drafts collection with this schema. */
 export const orderDraftSchema: RxJsonSchema<{
@@ -82,10 +82,10 @@ export function parkedCashRoundings(data: unknown): CashRounding[] {
   }
 }
 
-export async function writeOrderDraft(drafts: RxCollection, snapshot: Order): Promise<string> {
+export async function writeOrderDraft(drafts: RxCollection, snapshot: Order, parts?: readonly CashRoundingPart[]): Promise<string> {
   await drafts.upsert({
     id: snapshot.id,
-    data: JSON.stringify(snapshot),
+    data: JSON.stringify(parts?.length ? { ...snapshot, cashRoundingParts: parts } : snapshot),
     customerName: snapshot.customer?.name ?? '',
     itemCount: snapshot.lineItems.length,
     total: snapshot.totalMinor,
@@ -103,10 +103,10 @@ export async function writeOrderDraft(drafts: RxCollection, snapshot: Order): Pr
  * coupons back as parked, figures and all, while an unlocked leg is live (ADR-077 d3, amended 2026-11-19); otherwise none.
  * Carried coupons always restore their priced amounts against the saved basis, keeping stale figures stale.
  */
-export function restoreOrderDraft(saved: Order, options: { currency: string; taxContext: TaxContext; keepTaxRates?: boolean; keepCoupons?: boolean }): OrderBuilder {
+export function restoreOrderDraft(saved: Order & { cashRoundingParts?: unknown }, options: { currency: string; taxContext: TaxContext; keepTaxRates?: boolean; keepCoupons?: boolean }): OrderBuilder {
   if (saved.taxExempt) {
     if (!saved.exemptedFrom) throw new Error('restoreOrderDraft: an exempt draft must carry exemptedFrom');
-    const builder = restoreOrderDraft(saved.exemptedFrom, options);
+    const builder = restoreOrderDraft({ ...saved.exemptedFrom, cashRoundingParts: saved.cashRoundingParts }, options);
     builder.setTaxExempt(true);
     if (saved.taxExemptReason) builder.setTaxExemptReason(saved.taxExemptReason);
     return builder;
@@ -159,7 +159,23 @@ export function restoreOrderDraft(saved: Order, options: { currency: string; tax
     });
   }
 
-  for (const entry of saved.cashRoundings ?? []) builder.addCashRounding(entry);
+  const parts = saved.cashRoundingParts;
+  const restoredLegs = new Map(builder.getSnapshot().payments.map(leg => [leg.id, leg]));
+  const entries = saved.cashRoundings ?? [];
+  let rounding: readonly (CashRounding | CashRoundingPart)[] = entries;
+  if (Array.isArray(parts) && parts.every((part): part is CashRoundingPart =>
+    typeof part?.paymentId === 'string' && restoredLegs.has(part.paymentId) && Number.isFinite(part.minor)
+    && ['settle', 'pick', 'writeOff', 'unknown'].includes(part.kind)
+    && Array.isArray(part.dependsOn) && part.dependsOn.every((id: unknown) => typeof id === 'string')
+    && (part.rule === undefined || (Number.isFinite(part.rule?.incrementMinor) && ['nearest', 'up', 'down'].includes(part.rule.mode))))) {
+    const sums = new Map<string, number>();
+    for (const part of parts) {
+      if (countsTowardPaid(restoredLegs.get(part.paymentId)!)) sums.set(part.paymentId, (sums.get(part.paymentId) ?? 0) + part.minor);
+    }
+    for (const [id, minor] of sums) if (minor === 0) sums.delete(id);
+    if (entries.length === sums.size && entries.every(entry => sums.get(entry.paymentId) === entry.minor && sums.delete(entry.paymentId))) rounding = parts;
+  }
+  for (const entry of rounding) builder.addCashRounding(entry);
 
   // Restore line items and their discounts
   for (const line of saved.lineItems) {

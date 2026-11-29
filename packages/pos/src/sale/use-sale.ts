@@ -455,7 +455,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     }
   }, []);
 
-  function addOne(tender: { method: 'cash' | 'external'; methodId?: string; amountMinor: number; tenderedMinor?: number; changeMinor?: number; reference?: string; units?: Readonly<Record<string, number>>; status?: 'pending' | 'authorized' | 'captured' }, stamp: boolean, rounding?: { minor: number }): string {
+  function addOne(tender: { method: 'cash' | 'external'; methodId?: string; amountMinor: number; tenderedMinor?: number; changeMinor?: number; reference?: string; units?: Readonly<Record<string, number>>; status?: 'pending' | 'authorized' | 'captured' }, stamp: boolean, rounding?: Parameters<OrderBuilder['addPayment']>[1]): string {
     // A terminal reference finalize would refuse is dropped as it's entered, never the payment (the money is
     // taken): the tender applies without it, with a message that doesn't block complete() and a
     // localWarnings entry on the stored order naming the payment whose reference was dropped.
@@ -625,7 +625,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   async function writeParked(drafts: NonNullable<typeof opts.drafts>, snapshot: Order): Promise<string | null> {
     const stale = keptCodes() && !snapshot.coupons?.length;
     if (stale && liveLeg()) return COUPONS_REPRICING; // a parked live leg would be re-priced on resume (as main refuses)
-    return writeOrderDraft(drafts, stale ? patchSale(snapshot, { coupons: keptCoupons.current, couponPricesStale: true }) : snapshot).then(() => null);
+    return writeOrderDraft(drafts, stale ? patchSale(snapshot, { coupons: keptCoupons.current, couponPricesStale: true }) : snapshot, builderNow.current.getCashRoundingParts()).then(() => null);
   }
   const result = {
     order, stage, error, idle,
@@ -1038,7 +1038,9 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         if (pickRule && pickMinor === roundedRemainder(due, remainderEntriesMinor(snapshot), pickRule)) {
           if ((snapshot.cashRoundings ?? []).length >= CASH_PICK_ENTRIES_MAX + 1 && pickMinor !== due) { setError(CASH_SETTLE_LIMIT); return null; }
           clearStaleError();
-          return addOne({ ...tender, amountMinor: pickMinor, changeMinor: tender.tenderedMinor - pickMinor }, true, pickMinor !== due ? { minor: pickMinor - due } : undefined);
+          return addOne({ ...tender, amountMinor: pickMinor, changeMinor: tender.tenderedMinor - pickMinor }, true, pickMinor !== due ? {
+            minor: pickMinor - due, kind: 'settle', dependsOn: snapshot.payments.filter(countsTowardPaid).map(leg => leg.id), rule: pickRule,
+          } : undefined);
         }
         if (pickMinor !== tender.amountMinor && (snapshot.cashRoundings ?? []).length >= CASH_PICK_ENTRIES_MAX) { setError(CASH_PICK_LIMIT); return null; }
         if (rounding && opts.capabilities?.cashRounding === true && tender.method === 'cash' && inMotionMinor(snapshot.payments) > 0
@@ -1064,12 +1066,13 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
           if (roundings.length >= CASH_PICK_ENTRIES_MAX + 1 && (dueMinor > 0 ? dueMinor !== due
             : against !== undefined && !roundings.some((entry) => entry.paymentId === against.id))) { setError(CASH_SETTLE_LIMIT); return null; }
           clearStaleError();
+          const dependsOn = snapshot.payments.filter(countsTowardPaid).map(leg => leg.id);
           if (dueMinor > 0) {
-            return addOne({ ...tender, amountMinor: dueMinor, tenderedMinor: tender.amountMinor, changeMinor: tender.amountMinor - dueMinor }, true, { minor: dueMinor - due });
+            return addOne({ ...tender, amountMinor: dueMinor, tenderedMinor: tender.amountMinor, changeMinor: tender.amountMinor - dueMinor }, true, { minor: dueMinor - due, kind: 'settle', dependsOn, rule });
           }
           // A remainder that rounds to zero closes the sale: no leg, its entry goes on writeOffLeg (ADR-094 item 1, #1365).
           if (!against) { setError(NOTHING_TO_ROUND_AGAINST); return null; }
-          builderNow.current.addCashRounding({ paymentId: against.id, minor: -due });
+          builderNow.current.addCashRounding({ paymentId: against.id, minor: -due, kind: 'writeOff', dependsOn, rule });
           return against.id;
         }
         if (tender.amountMinor === 0) return null; // only the zero-remainder settle takes nothing
@@ -1084,7 +1087,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       }
       clearStaleError();
       return addOne({ ...tender, amountMinor: pickMinor, changeMinor: tender.tenderedMinor - pickMinor }, true,
-        pickMinor !== tender.amountMinor ? { minor: pickMinor - tender.amountMinor } : undefined);
+        pickMinor !== tender.amountMinor ? { minor: pickMinor - tender.amountMinor, kind: 'pick', dependsOn: [] } : undefined);
     },
     setTenderStatus(paymentId: string, status: 'authorized' | 'captured' | 'failed'): boolean {
       if (stageNow.current.kind === 'receipt') { setError(SALE_FINISHED); return false; }
@@ -1101,6 +1104,10 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       if (changed) setError((current) => current === NOTHING_DUE ? null : current);
       return changed;
     },
+    /** ADR-094 item 8: the read-only parts used to check a void. */
+    cashRoundingParts() {
+      return Object.freeze(builderNow.current.getCashRoundingParts().map(({ paymentId, kind, minor }) => Object.freeze({ paymentId, kind, minor })));
+    },
     /** The leg stays in order.payments as voided and counts nothing; removeTender removes only a leg that took no money. Refused on the receipt. */
     voidTender(paymentId: string): boolean {
       if (stageNow.current.kind === 'receipt') { setError(SALE_FINISHED); return false; } // a finished sale's legs stay
@@ -1109,7 +1116,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       if (payment?.locked) return false;
       if (locked()) return false;
       if (!payment || (payment.method !== 'cash' && payment.method !== 'external') || !canVoidLeg(payment, paymentMethodOf(payment.method))) return false;
-      if (cashVoidRefusal(builderNow.current.getSnapshot(), paymentId)) { setError(VOID_LATER_CASH_FIRST); return false; }
+      if (cashVoidRefusal(builderNow.current.getSnapshot(), paymentId, builderNow.current.getCashRoundingParts())) { setError(VOID_LATER_CASH_FIRST); return false; }
       builderNow.current.setPaymentStatus(paymentId, 'voided');
       droppedReferences.current.delete(paymentId);
       clearStaleError();

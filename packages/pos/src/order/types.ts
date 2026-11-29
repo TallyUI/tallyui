@@ -191,6 +191,17 @@ export interface AppliedDiscount extends Discount {
 /** ADR-094: one cash rounding, the signed minor units its leg (`paymentId`) settled the sale above (+) or below (-) its due. */
 export interface CashRounding { paymentId: string; minor: number }
 
+/** ADR-094 item 8: one rounding event on a leg; sale state only (open sale and parked draft), never on order.create. */
+export interface CashRoundingPart {
+  paymentId: string;
+  kind: 'settle' | 'pick' | 'writeOff' | 'unknown';
+  minor: number;
+  /** Legs that counted toward paid when the part was made (settle, writeOff); [] for pick and unknown. */
+  dependsOn: string[];
+  /** The rule the part was made under; present on settle and writeOff. */
+  rule?: { incrementMinor: number; mode: 'nearest' | 'up' | 'down' };
+}
+
 export interface Payment {
   id: string;
   /** The store's payment record id for a leg it already holds */

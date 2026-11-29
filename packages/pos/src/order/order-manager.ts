@@ -44,7 +44,7 @@ export function createOrderManager(options: OrderManagerOptions): OrderManager {
 
     async parkCurrentOrder() {
       const snapshot = activeBuilder.getSnapshot();
-      await writeOrderDraft(draftsCollection, snapshot);
+      await writeOrderDraft(draftsCollection, snapshot, activeBuilder.getCashRoundingParts());
 
       activeBuilder = createOrderBuilder({ currency, taxContext });
       activeSubject.next(activeBuilder);

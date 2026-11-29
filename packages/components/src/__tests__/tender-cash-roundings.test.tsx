@@ -2,14 +2,14 @@
 // signed difference in Order.cashRoundings, counted in totalMinor; a till rounds only against a store whose connector
 // declares the cashRounding capability. The harness is tender-picks.test.tsx's, with the store's capabilities.
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createRxDatabase, type RxCollection, type RxDatabase } from 'rxdb';
 import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
 import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
 import { formatMoney, paymentMethodOf, type PaymentMethodDescriptor, type PaymentRounding, type ServerCapabilities } from '@tallyui/core';
 import {
-  buildReceiptData, CASH_NOT_PAYABLE, CASH_PICK_LIMIT, CASH_SETTLE_LIMIT, CASH_WAITS_FOR_PAYMENT, countsTowardPaid, createOrderBuilder, displayCart, legStatus, NOTHING_TO_ROUND_AGAINST, VOID_LATER_CASH_FIRST, orderDraftSchema, posOrderCollection, reopenRefusedOrder,
-  restoreOrderDraft, takingsByMethod, TaxProvider, taxProviderProps, toOrderCreateEnvelope, useSale, writeOrderDraft, type Order, type PosOrder,
+  buildReceiptData, CASH_NOT_PAYABLE, CASH_PICK_LIMIT, CASH_SETTLE_LIMIT, CASH_WAITS_FOR_PAYMENT, cashVoidRefusal, countsTowardPaid, createOrderBuilder, displayCart, legStatus, NOTHING_TO_ROUND_AGAINST, VOID_LATER_CASH_FIRST, orderDraftSchema, posOrderCollection, reopenRefusedOrder,
+  restoreOrderDraft, roundedDue, takingsByMethod, TaxProvider, taxProviderProps, toOrderCreateEnvelope, useSale, writeOrderDraft, type Order, type PosOrder,
 } from '@tallyui/pos';
 import { CustomerDisplayScreen } from '../sale/customer-display-screen';
 import { cancelRefusedLeg } from '../sale/cancel-payment-view';
@@ -287,6 +287,7 @@ it('10.08 (desk): the void of a cash leg is allowed when no later cash leg carri
   act(() => { part = sale.addTender({ method: 'cash', amountMinor: 500 })!; });
   act(() => { cashA = sale.addTender({ method: 'cash', amountMinor: 510, rounding: five })!; });
   act(() => { expect(sale.voidTender(part)).toBe(true); });
+  expect([sale.order.cashRoundings ?? [], sale.order.balanceDueMinor]).toEqual([[], 498]);
   act(() => { cardId = sale.addTender({ method: 'external', amountMinor: 497 })!; });
   act(() => { sale.addTender({ method: 'cash', amountMinor: 0, rounding: five }); });
   expect(sale.order.cashRoundings).toEqual([{ paymentId: cashA, minor: -1 }]);
@@ -301,6 +302,7 @@ it('10.08 (desk): Cancel and void finishes with a card the till cannot void', ()
   act(() => { part = sale.addTender({ method: 'cash', amountMinor: 500 })!; });
   act(() => { cashA = sale.addTender({ method: 'cash', amountMinor: 510, rounding: five })!; });
   act(() => { expect(sale.voidTender(part)).toBe(true); });
+  expect([sale.order.cashRoundings ?? [], sale.order.balanceDueMinor]).toEqual([[], 498]);
   act(() => { cardId = sale.addTender({ method: 'external', amountMinor: 497 })!; });
   act(() => { sale.addTender({ method: 'cash', amountMinor: 0, rounding: five }); });
   fireEvent.click(screen.getByText('Back'));
@@ -329,12 +331,9 @@ it('S8 (i): Cancel and void voids latest first and reaches the cart', async () =
 it('S8 (i): a refused void from the ledger never reaches beforeVoid', async () => {
   const journal: string[] = [];
   const beforeVoid = vi.fn<NonNullable<Parameters<typeof Tender>[0]['beforeVoid']>>((leg) => { journal.push(leg.id); });
-  startCustom(1003, rounding(five), carries, beforeVoid);
-  let cardId = '', cashA = '';
-  act(() => { cardId = sale.addTender({ method: 'external', amountMinor: 501 })!; });
-  act(() => { cashA = sale.addTender({ method: 'cash', amountMinor: 500, rounding: five })!; });
-  act(() => { expect(sale.voidTender(cardId)).toBe(true); });
-  act(() => { sale.addTender({ method: 'cash', amountMinor: 505, rounding: five }); });
+  const [line] = startLines([333, 333], rounding(five), carries, pricing, undefined, beforeVoid);
+  const cashA = cashPick(line, 335).id;
+  act(() => { sale.addTender({ method: 'cash', amountMinor: 330, rounding: five }); });
   await act(async () => { press(`tender-leg-${cashA}-void`); });
   expect(journal).toEqual([]);
   expect(sale.error).toBe(VOID_LATER_CASH_FIRST);
@@ -345,13 +344,11 @@ it('S8 (i): Cancel and void never journals a void the core refuses', async () =>
   const journal: string[] = [];
   const beforeVoid = vi.fn<NonNullable<Parameters<typeof Tender>[0]['beforeVoid']>>((leg) => { journal.push(leg.id); });
   const nonVoidableCash = { ...rounding(five)[0], id: 'cash-no-void', title: 'Cash without void', capabilities: { ...cash.capabilities, void: false } };
-  startCustom(1003, [...rounding(five), nonVoidableCash], carries, beforeVoid);
-  let cardId = '', cashA = '', cashB = '';
-  act(() => { cardId = sale.addTender({ method: 'external', amountMinor: 501 })!; });
-  act(() => { cashA = sale.addTender({ method: 'cash', amountMinor: 500, rounding: five })!; });
-  act(() => { expect(sale.voidTender(cardId)).toBe(true); });
-  act(() => { cashB = sale.addTender({ method: 'cash', methodId: nonVoidableCash.id, amountMinor: 505, rounding: five })!; });
-  expect(sale.order.cashRoundings).toEqual([{ paymentId: cashA, minor: -2 }, { paymentId: cashB, minor: 4 }]);
+  const [line] = startLines([333, 333], [...rounding(five), nonVoidableCash], carries, pricing, undefined, beforeVoid);
+  const cashA = cashPick(line, 335).id;
+  let cashB = '';
+  act(() => { cashB = sale.addTender({ method: 'cash', methodId: nonVoidableCash.id, amountMinor: 330, rounding: five })!; });
+  expect(sale.order.cashRoundings).toEqual([{ paymentId: cashA, minor: 2 }, { paymentId: cashB, minor: -3 }]);
   fireEvent.click(screen.getByText('Back'));
   await act(async () => { press('tender-cancel-confirm'); });
   expect(journal).toEqual([]);
@@ -396,7 +393,7 @@ it('property (desk): a closed sale\'s entries stay under one increment; an open 
       if (sale.order.balanceDueMinor === 0 && remaining.length) {
         expect(sale.order.paidMinor - price, message).toBe(sum);
         expect(Math.abs(sum), message).toBeLessThan(5);
-      } else expect(cancelRefusedLeg(sale.order, remaining), message).toBeUndefined();
+      } else expect(cancelRefusedLeg(sale.order, remaining, sale.cashRoundingParts()), message).toBeUndefined();
     }
     if (seed % 2 === 0 && !(sale.order.balanceDueMinor === 0 && sale.order.payments.some(countsTowardPaid))) {
       const amountMinor = sale.order.balanceDueMinor + 10;
@@ -418,26 +415,28 @@ it('property (desk): a closed sale\'s entries stay under one increment; an open 
   }
 }, 120_000);
 
-it('1012 (desk review): the write-off merges onto the last cash leg, so its void leaves -2 open; cash 5 closes it at -2', () => {
+it('1012 (desk review): voiding the last cash leg clears its write-off; cash 5 closes at -2', () => {
   startCustom(1012, rounding(five), carries);
   const steps: string[] = ['nearest, price 1012'];
   let card10 = '', cash1000 = '', card9 = '', cash5 = '', card5 = '';
   steps.push('card 10'); act(() => { card10 = sale.addTender({ method: 'external', amountMinor: 10 })!; });
   steps.push('cash 1000'); act(() => { cash1000 = sale.addTender({ method: 'cash', amountMinor: 1000, rounding: five })!; });
   steps.push('void card 10'); act(() => { expect(sale.voidTender(card10), steps.join('; ')).toBe(true); });
+  expect([sale.order.cashRoundings ?? [], sale.order.balanceDueMinor]).toEqual([[], 12]);
   steps.push('card 9'); act(() => { card9 = sale.addTender({ method: 'external', amountMinor: 9 })!; });
   steps.push('cash 5'); act(() => { cash5 = sale.addTender({ method: 'cash', amountMinor: 5, rounding: five })!; });
   steps.push('void card 9'); act(() => { expect(sale.voidTender(card9), steps.join('; ')).toBe(true); });
+  expect([sale.order.cashRoundings ?? [], sale.order.balanceDueMinor]).toEqual([[], 7]);
   steps.push('card 5'); act(() => { card5 = sale.addTender({ method: 'external', amountMinor: 5 })!; });
   steps.push('cash 0'); act(() => { sale.addTender({ method: 'cash', amountMinor: 0, rounding: five }); });
   expect(sale.order.balanceDueMinor, steps.join('; ')).toBe(0);
-  expect(sale.order.cashRoundings, steps.join('; ')).toEqual([{ paymentId: cash1000, minor: -2 }]);
-  expect(sale.order.cashRoundings?.some((entry) => entry.paymentId === cash5 || entry.paymentId === card5), steps.join('; ')).toBe(false);
+  expect(sale.order.cashRoundings, steps.join('; ')).toEqual([{ paymentId: cash5, minor: -2 }]);
+  expect(sale.order.cashRoundings?.some((entry) => entry.paymentId === cash1000 || entry.paymentId === card5), steps.join('; ')).toBe(false);
   expect((sale.order.cashRoundings ?? []).reduce((sum, entry) => sum + entry.minor, 0), steps.join('; ')).toBe(-2);
   expect(sale.order.paidMinor - 1012, steps.join('; ')).toBe(-2);
   steps.push('void cash 5'); act(() => { expect(sale.voidTender(cash5), steps.join('; ')).toBe(true); });
-  expect((sale.order.cashRoundings ?? []).reduce((sum, entry) => sum + entry.minor, 0), steps.join('; ')).toBe(-2);
-  expect(sale.order.balanceDueMinor, steps.join('; ')).toBe(5);
+  expect((sale.order.cashRoundings ?? []).reduce((sum, entry) => sum + entry.minor, 0), steps.join('; ')).toBe(0);
+  expect(sale.order.balanceDueMinor, steps.join('; ')).toBe(7);
   steps.push('cash 5'); act(() => { sale.addTender({ method: 'cash', amountMinor: 5, rounding: five }); });
   expect(sale.order.balanceDueMinor, steps.join('; ')).toBe(0);
   expect((sale.order.cashRoundings ?? []).reduce((sum, entry) => sum + entry.minor, 0), steps.join('; ')).toBe(-2);
@@ -585,7 +584,7 @@ it('P10: an untouched cash due without a plan stays payable', () => {
   expect(screen.queryByTestId('tender-payable-above')).toBeNull();
 });
 
-it('S8: a void between two cash settles still rounds the sale once (10.03 takes 10.05 in cash)', () => {
+it('S8: a void drops the settle that depended on it, so 10.03 takes 10.05 in cash with one entry (#1477)', () => {
   startCustom(1003, rounding(five), carries);
   let cardId: string | null = null;
   act(() => { cardId = sale.addTender({ method: 'external', amountMinor: 501 }); });
@@ -596,17 +595,18 @@ it('S8: a void between two cash settles still rounds the sale once (10.03 takes 
   expect(sale.order.balanceDueMinor).toBe(0);
   act(() => { expect(sale.voidTender(cardId!)).toBe(true); });
   // The customer hands 5.05 for the rest.
+  expect(sale.order.balanceDueMinor).toBe(503);
   let secondCash: string | null = null;
   act(() => { secondCash = sale.addTender({ method: 'cash', amountMinor: 505, rounding: five }); });
   const cashTaken = sale.order.payments.filter((p) => p.method === 'cash' && p.status !== 'voided').reduce((sum, p) => sum + p.amountMinor, 0);
   expect(sale.order.balanceDueMinor).toBe(0);
   expect({ cashTaken, totalMinor: sale.order.totalMinor }).toEqual({ cashTaken: 1005, totalMinor: 1005 });
-  // Invariant 3: the first entry is not rewritten; only the new leg's entry is computed.
-  expect(sale.order.cashRoundings).toEqual([{ paymentId: firstCash, minor: -2 }, { paymentId: secondCash, minor: 4 }]);
+  // ADR-094 item 8: the void drops the dependent settle.
+  expect(sale.order.cashRoundings).toEqual([{ paymentId: secondCash, minor: 2 }]);
   // Invariant 2: voiding the new leg takes its entry out of the sum.
   act(() => { expect(sale.voidTender(secondCash!)).toBe(true); });
-  expect(sale.order.cashRoundings).toEqual([{ paymentId: firstCash, minor: -2 }]);
-  expect(sale.order.balanceDueMinor).toBe(501);
+  expect(sale.order.cashRoundings).toBeUndefined();
+  expect(sale.order.balanceDueMinor).toBe(503);
 });
 
 it('S8: after the void the pane shows and takes the sale\'s single rounding', () => {
@@ -627,24 +627,20 @@ it('S8: after the void the pane shows and takes the sale\'s single rounding', ()
 });
 
 it('S8 (i): a void that a later entry was computed against is refused; voiding the later cash first unwinds to zero', () => {
-  startCustom(1003, rounding(five), carries);
-  let cardId: string | null = null;
-  act(() => { cardId = sale.addTender({ method: 'external', amountMinor: 501 }); });
-  let cashA: string | null = null;
-  act(() => { cashA = sale.addTender({ method: 'cash', amountMinor: 500, rounding: five }); });
-  act(() => { expect(sale.voidTender(cardId!)).toBe(true); });
+  const [line] = startLines([333, 333]);
+  const cashA = cashPick(line, 335).id;
   let cashB: string | null = null;
-  act(() => { cashB = sale.addTender({ method: 'cash', amountMinor: 505, rounding: five }); });
-  expect(sale.order.cashRoundings).toEqual([{ paymentId: cashA, minor: -2 }, { paymentId: cashB, minor: 4 }]);
+  act(() => { cashB = sale.addTender({ method: 'cash', amountMinor: 330, rounding: five }); });
+  expect(sale.order.cashRoundings).toEqual([{ paymentId: cashA, minor: 2 }, { paymentId: cashB, minor: -3 }]);
   act(() => { expect(sale.voidTender(cashA!)).toBe(false); });
   expect(sale.error).toBe(VOID_LATER_CASH_FIRST);
   expect(sale.order.payments.find((p) => p.id === cashA)?.status).not.toBe('voided');
-  expect(sale.order.cashRoundings).toEqual([{ paymentId: cashA, minor: -2 }, { paymentId: cashB, minor: 4 }]);
+  expect(sale.order.cashRoundings).toEqual([{ paymentId: cashA, minor: 2 }, { paymentId: cashB, minor: -3 }]);
   // The later leg is never refused, so the sale cannot be stranded.
   act(() => { expect(sale.voidTender(cashB!)).toBe(true); });
   act(() => { expect(sale.voidTender(cashA!)).toBe(true); });
   expect((sale.order.cashRoundings ?? []).reduce((sum, e) => sum + e.minor, 0)).toBe(0);
-  expect(sale.order.balanceDueMinor).toBe(1003);
+  expect(sale.order.balanceDueMinor).toBe(666);
 });
 
 it('S8 (i): a later cash leg with no entry does not block the void', () => {
@@ -656,7 +652,7 @@ it('S8 (i): a later cash leg with no entry does not block the void', () => {
   act(() => { expect(sale.voidTender(cardId!)).toBe(true); });
   // A part payment is never rounded (R5), so cash B carries no entry.
   act(() => { sale.addTender({ method: 'cash', amountMinor: 200, rounding: five }); });
-  expect(sale.order.cashRoundings).toEqual([{ paymentId: cashA, minor: -2 }]);
+  expect(sale.order.cashRoundings).toBeUndefined();
   act(() => { expect(sale.voidTender(cashA!)).toBe(true); });
   expect(sale.order.cashRoundings).toBeUndefined();
   expect(sale.order.balanceDueMinor).toBe(803);
@@ -664,13 +660,9 @@ it('S8 (i): a later cash leg with no entry does not block the void', () => {
 
 it('S8 (i): the refused void shows the translated string in the pane', () => {
   // Drive the same sequence, then the pane's error line reads the catalogue's English.
-  startCustom(1003, rounding(five), carries);
-  let cardId: string | null = null;
-  act(() => { cardId = sale.addTender({ method: 'external', amountMinor: 501 }); });
-  let cashA: string | null = null;
-  act(() => { cashA = sale.addTender({ method: 'cash', amountMinor: 500, rounding: five }); });
-  act(() => { expect(sale.voidTender(cardId!)).toBe(true); });
-  act(() => { sale.addTender({ method: 'cash', amountMinor: 505, rounding: five }); });
+  const [line] = startLines([333, 333]);
+  const cashA = cashPick(line, 335).id;
+  act(() => { sale.addTender({ method: 'cash', amountMinor: 330, rounding: five }); });
   act(() => { expect(sale.voidTender(cashA!)).toBe(false); });
   expect(screen.getAllByRole('alert').map((node) => node.textContent)).toContain('Void the later cash payment first.');
 });
@@ -695,9 +687,9 @@ it('a card-only completion after a cash leg adds no rounding entry', () => {
   expect(firstCash).toEqual(expect.any(String));
   expect(sale.order.balanceDueMinor).toBe(0);
   act(() => { expect(sale.voidTender(cardId!)).toBe(true); });
-  act(() => { expect(sale.addTender({ method: 'external', amountMinor: 501 })).toEqual(expect.any(String)); });
-  expect(sale.order.cashRoundings).toEqual([{ paymentId: firstCash, minor: -2 }]);
-  expect(sale.order).toMatchObject({ totalMinor: 1001, balanceDueMinor: 0 });
+  act(() => { expect(sale.addTender({ method: 'external', amountMinor: 503 })).toEqual(expect.any(String)); });
+  expect(sale.order.cashRoundings).toBeUndefined();
+  expect(sale.order).toMatchObject({ totalMinor: 1003, balanceDueMinor: 0 });
 });
 
 it('R8: reopen keeps the stored entries as stored', async () => {
@@ -843,8 +835,8 @@ it.each(unflagged)('%s down: without the cashRounding flag the pane takes the ex
 // Picks/legs follow-up (b), ADR-094 (desk ruling): a cash part pick rounds its own target and carries its own entry on a
 // cashRounding store; a later cash remainder rounds only the remainder. Increment 0.05 unless a test says otherwise.
 /** Untaxed custom lines in the tender stage; returns their line ids. */
-function startLines(prices: number[], methods = rounding(five), capabilities = carries, settings = pricing) {
-  render(<SaleHarness settings={settings} capabilities={capabilities}>{() => <SharedTender methods={methods} />}</SaleHarness>);
+function startLines(prices: number[], methods = rounding(five), capabilities = carries, settings = pricing, drafts?: RxCollection, beforeVoid?: Parameters<typeof Tender>[0]['beforeVoid']) {
+  render(<SaleHarness settings={settings} capabilities={capabilities} drafts={drafts}>{() => <SharedTender methods={methods} beforeVoid={beforeVoid} />}</SaleHarness>);
   for (const [i, priceMinor] of prices.entries()) {
     act(() => { expect(sale.addCustomLine({ name: `L${i}`, priceMinor, taxStatus: 'none' })).toMatchObject({ id: expect.any(String) }); });
   }
@@ -1091,9 +1083,26 @@ it('PK11: while a card leg is pending a cash pick not payable in steps is refuse
 
 // #1299 review (b3): order-payload-shape.ts accepts 16 cashRoundings entries; a cash leg that settles the sale may not add a 17th.
 const SETTLE_LIMIT_COPY = 'Too many rounded cash payments on this sale: take the rest by another method.';
-/** 15 lines of 333 and one of 1003 (5998), a card leg, 15 rounded picks (+2 each) and a cash settle of `settleMinor`: 16 entries; the card is then voided. */
-function sixteenEntries(cardMinor: number, settleMinor: number, lastLineMinor = 1003, methods = rounding(five)) {
-  const ids = startLines([...Array.from({ length: 15 }, () => 333), lastLineMinor], methods);
+async function resumePreItem8Draft(drafts: RxCollection) {
+  const id = sale.order.id;
+  act(() => sale.cancelTender());
+  await act(async () => { expect(await sale.park()).toBeNull(); });
+  const doc = (await drafts.findOne(id).exec())!;
+  const data = JSON.parse(doc.data) as Order & { cashRoundingParts?: unknown };
+  // Drafts parked before item 8 stored the entries without the parts that a void can re-run.
+  delete data.cashRoundingParts;
+  await doc.incrementalPatch({ data: JSON.stringify(data) });
+  await act(async () => { expect(await sale.resume(id)).toBeNull(); });
+  expect(sale.order.cashRoundings).toHaveLength(16);
+  expect(sale.order.balanceDueMinor).toBe(0);
+  act(() => sale.startTender('cash'));
+}
+
+// Once item 8 re-runs voided-leg parts, a fresh sale cannot have 16 entries with a balance due.
+// A draft parked before item 8 can: its settle survives the card void.
+async function sixteenEntries(cardMinor: number, settleMinor: number, lastLineMinor = 1003, methods = rounding(five)) {
+  const { pos_drafts } = await database();
+  const ids = startLines([...Array.from({ length: 15 }, () => 333), lastLineMinor], methods, carries, pricing, pos_drafts);
   let cardId = '';
   act(() => { cardId = sale.addTender({ method: 'external', amountMinor: cardMinor })!; });
   for (const id of ids.slice(0, 15)) cashPick(id, 500);
@@ -1101,12 +1110,13 @@ function sixteenEntries(cardMinor: number, settleMinor: number, lastLineMinor = 
   act(() => { expect(sale.addTender({ method: 'cash', amountMinor: settleMinor, rounding: five })).toBeTypeOf('string'); });
   expect(sale.order.cashRoundings).toHaveLength(16);
   expect(sale.order.balanceDueMinor).toBe(0);
+  await resumePreItem8Draft(pos_drafts);
   act(() => { expect(sale.voidTender(cardId)).toBe(true); });
   expect(sale.order.cashRoundings).toHaveLength(16);
 }
 
-it('PK12: at 16 entries a cash settle that would add an entry is refused; card finishes the sale', () => {
-  sixteenEntries(501, 500); // 5998 + 30 - 501 - 5025 = 502 due, rounded to 500 (-2)
+it('PK12: at 16 entries a cash settle that would add an entry is refused; card finishes the sale', async () => {
+  await sixteenEntries(501, 500); // 5998 + 30 - 501 - 5025 = 502 due, rounded to 500 (-2)
   // 5998 + 30 - 2 = 6026 due; 15 * 335 + 500 paid: 501 left, the settle's -2 rounds it to 505 (a +4 entry).
   expect(sale.order.balanceDueMinor).toBe(501);
   press('tender-method-cash');
@@ -1121,8 +1131,8 @@ it('PK12: at 16 entries a cash settle that would add an entry is refused; card f
   expect(sale.order.cashRoundings!.length).toBeLessThanOrEqual(16);
 });
 
-it('PK13: at 16 entries, a cash settle that needs no entry is still taken', () => {
-  sixteenEntries(500, 505); // 503 due, rounded to 505 (+2)
+it('PK13: at 16 entries, a cash settle that needs no entry is still taken', async () => {
+  await sixteenEntries(500, 505); // 503 due, rounded to 505 (+2)
   // The settle took 505 against 503 (+2): 500 left, and 500 less the +2 rounds back to 500, so no entry.
   expect(sale.order.balanceDueMinor).toBe(500);
   act(() => { expect(sale.addTender({ method: 'cash', amountMinor: 500, rounding: five })).toBeTypeOf('string'); });
@@ -1131,8 +1141,8 @@ it('PK13: at 16 entries, a cash settle that needs no entry is still taken', () =
   expect(sale.order.balanceDueMinor).toBe(0);
 });
 
-it('PK14: at 16 entries a zero-remainder write-off goes on the last cash leg, which has an entry, so it is taken', () => {
-  sixteenEntries(500, 505); // 503 due, rounded to 505 (+2)
+it('PK14: at 16 entries a zero-remainder write-off goes on the last cash leg, which has an entry, so it is taken', async () => {
+  await sixteenEntries(500, 505); // 503 due, rounded to 505 (+2)
   act(() => { expect(sale.addTender({ method: 'external', amountMinor: 497 })).toBeTypeOf('string'); });
   // 3 left less the +2 is 1, which rounds to 0: the -3 write-off merges onto the 5.05 settle's +2 (ADR-094 item 1, the last cash leg).
   expect(sale.order.balanceDueMinor).toBe(3);
@@ -1145,8 +1155,8 @@ it('PK14: at 16 entries a zero-remainder write-off goes on the last cash leg, wh
   expect(sale.order.cashRoundings).toHaveLength(16);
 });
 
-it('PK15: at 16 entries a zero-remainder write-off onto a leg that already has an entry is still taken', () => {
-  sixteenEntries(2, 1000, 1001); // 5996 + 30 - 2 - 5025 = 999 due, rounded to 1000 (+1)
+it('PK15: at 16 entries a zero-remainder write-off onto a leg that already has an entry is still taken', async () => {
+  await sixteenEntries(2, 1000, 1001); // 5996 + 30 - 2 - 5025 = 999 due, rounded to 1000 (+1)
   // 5996 + 31 - 6025 = 2 left; less the settle's +1 that is 1, which rounds to 0: the write-off merges onto the settle leg.
   expect(sale.order.balanceDueMinor).toBe(2);
   const settle = sale.order.cashRoundings!.at(-1)!.paymentId;
@@ -1165,8 +1175,8 @@ const settleLimitParkCopy = (minor: number) => `Too many rounded cash payments o
 const cashOnly = [{ ...cash, defaults: { ...cash.defaults, rounding: five } }];
 const cashOnlyNoVoid = [{ ...cash, capabilities: { ...cash.capabilities, void: false }, defaults: { ...cash.defaults, rounding: five } }];
 
-it('PK16: at 16 entries on a cash-only store the hint says to void the latest cash payment, and that frees an entry', () => {
-  sixteenEntries(501, 500, 1003, cashOnly);
+it('PK16: at 16 entries on a cash-only store the hint says to void the latest cash payment, and that frees an entry', async () => {
+  await sixteenEntries(501, 500, 1003, cashOnly);
   expect(sale.order.balanceDueMinor).toBe(501);
   press('tender-method-cash');
   expect(disabled('tender-take')).toBe(true);
@@ -1182,16 +1192,16 @@ it('PK16: at 16 entries on a cash-only store the hint says to void the latest ca
   expect(sale.order.balanceDueMinor).toBe(0);
 });
 
-it('PK17: at 16 entries on a cash-only store whose cash cannot be voided the hint says the sale can only be parked', () => {
-  sixteenEntries(501, 500, 1003, cashOnlyNoVoid);
+it('PK17: at 16 entries on a cash-only store whose cash cannot be voided the hint says the sale can only be parked', async () => {
+  await sixteenEntries(501, 500, 1003, cashOnlyNoVoid);
   press('tender-method-cash');
   expect(disabled('tender-take')).toBe(true);
   expect(text('tender-entry-hint')).toBe(settleLimitParkCopy(500));
 });
 
 const cashAndTillCash = [...cashOnly, { ...cash, id: 'till-cash', capabilities: { ...cash.capabilities, void: false }, defaults: { ...cash.defaults, rounding: five } }];
-it('PK18: at 16 entries on a cash-only store a later plain cash part payment is not the leg the hint means', () => {
-  sixteenEntries(501, 500, 1003, cashAndTillCash);
+it('PK18: at 16 entries on a cash-only store a later plain cash part payment is not the leg the hint means', async () => {
+  await sixteenEntries(501, 500, 1003, cashAndTillCash);
   expect(sale.order.balanceDueMinor).toBe(501);
   let part = '';
   // The latest cash leg (the 200, till-cash) cannot be voided, so a hint that named it would say park.
@@ -1232,6 +1242,7 @@ async function voidCycles(rule: PaymentRounding, pickBy: 'cash' | 'external', bo
   expect(sale.order.balanceDueMinor).toBe(0);
   for (const id of cards) {
     act(() => { expect(sale.voidTender(id)).toBe(true); });
+    if (rule === five && pickBy === 'cash') console.info('S1 void', sale.order.cashRoundings ?? [], sale.order.balanceDueMinor);
     act(() => { sale.addTender({ method: 'cash', amountMinor: 0, rounding: rule }); });
     expect(Math.abs(liveEntries(true))).toBeLessThanOrEqual(bound);
     expect(liveEntries(false)).toBeGreaterThan(-12);
@@ -1251,7 +1262,7 @@ it('S1 (#1365): void-and-tap-zero cycles after a cash pick write off at most one
   expect(posOrder.payments.map((leg) => [leg.method, leg.amountMinor, legStatus(leg as Parameters<typeof legStatus>[0])])).toEqual([
     ['cash', 40, 'captured'], ['cash', 10, 'captured'], // the six voided cards are not sent
   ]);
-  expect(posOrder.cashRoundings).toEqual([{ paymentId: posOrder.payments[0].id, minor: -2 }]);
+  expect(posOrder.cashRoundings).toEqual([{ paymentId: posOrder.payments[1].id, minor: -2 }]);
 });
 
 it('S2 (#1365): the S1 cycles in up mode stay within 0.04', async () => { await voidCycles({ incrementMinor: 5, mode: 'up' }, 'cash', 4); });
@@ -1282,8 +1293,9 @@ it('S7 (#1365): a cash pick that reaches the whole-settle due is that settle, so
   balances(posOrder, 335);
 });
 
-it('S8 (#1365): at 16 entries the carried remainder is a rounded settle that would add an entry: the pane refuses it and the card gets none', () => {
-  const ids = startLines([...Array.from({ length: 15 }, () => 333), 1003]);
+it('S8 (#1365): at 16 entries the carried remainder is a rounded settle that would add an entry: the pane refuses it and the card gets none', async () => {
+  const { pos_drafts } = await database();
+  const ids = startLines([...Array.from({ length: 15 }, () => 333), 1003], rounding(five), carries, pricing, pos_drafts);
   let early = '', target = '';
   act(() => { early = sale.addTender({ method: 'external', amountMinor: 2 })!; });
   act(() => { target = sale.addTender({ method: 'external', amountMinor: 500 })!; });
@@ -1291,6 +1303,7 @@ it('S8 (#1365): at 16 entries the carried remainder is a rounded settle that wou
   // 5998 + 30 - 502 - 5025 = 501 due: the whole last line settles at 500 (-1), the 16th entry, on a cash leg carrying units.
   act(() => { expect(sale.addTender({ method: 'cash', amountMinor: 500, units: { [ids[15]]: 1 }, rounding: five })).toBeTypeOf('string'); });
   expect(sale.order.cashRoundings).toHaveLength(16);
+  await resumePreItem8Draft(pos_drafts);
   act(() => { expect(sale.voidTender(early)).toBe(true); });
   expect(sale.order.balanceDueMinor).toBe(2);
   press('tender-method-cash');
@@ -1489,8 +1502,8 @@ it('C14 (carry): a pick whose carried amount equals its goods shows no "Rounded 
   expect(screen.queryByText(/^Rounded from/)).toBeNull();
 });
 
-it('C17 (carry): at 16 entries a write-off onto a last cash leg with no entry is refused with CASH_SETTLE_LIMIT', () => {
-  sixteenEntries(500, 505); // 500 left, entries +2
+it('C17 (carry): at 16 entries a write-off onto a last cash leg with no entry is refused with CASH_SETTLE_LIMIT', async () => {
+  await sixteenEntries(500, 505); // 500 left, entries +2
   act(() => { expect(sale.addTender({ method: 'cash', amountMinor: 490, rounding: five })).toBeTypeOf('string'); }); // a part payment: no entry
   act(() => { expect(sale.addTender({ method: 'external', amountMinor: 7 })).toBeTypeOf('string'); });
   // 3 left less the +2 is 1, which rounds to 0: the write-off would put a new -3 entry on the 4.90 cash leg.
@@ -1534,8 +1547,9 @@ it('C18b (carry): the same in down 0.05: 3.31 of 3.33 settles at 3.30 (-3)', asy
 });
 
 /** 15 lines of 3.33 and two unheld lines `x`, `y`; a card leg, 15 carried picks (entries sum 0), a cash settle of 5.00 at a 5.02 remainder (-2): 16 entries; the card is then voided. */
-function sixteenEntriesTwoLines(cardMinor: number, x: number, y: number) {
-  const ids = startLines([...Array.from({ length: 15 }, () => 333), x, y]);
+async function sixteenEntriesTwoLines(cardMinor: number, x: number, y: number) {
+  const { pos_drafts } = await database();
+  const ids = startLines([...Array.from({ length: 15 }, () => 333), x, y], rounding(five), carries, pricing, pos_drafts);
   let cardId = '';
   act(() => { cardId = sale.addTender({ method: 'external', amountMinor: cardMinor })!; });
   for (const id of ids.slice(0, 15)) cashPick(id, 500);
@@ -1544,6 +1558,8 @@ function sixteenEntriesTwoLines(cardMinor: number, x: number, y: number) {
   act(() => { expect(sale.addTender({ method: 'cash', amountMinor: 500, rounding: five })).toBeTypeOf('string'); });
   expect(sale.order.cashRoundings).toHaveLength(16);
   expect(sale.order.cashRoundings!.at(-1)!.minor).toBe(-2);
+  expect(sale.order.balanceDueMinor).toBe(0);
+  await resumePreItem8Draft(pos_drafts);
   act(() => { expect(sale.voidTender(cardId)).toBe(true); });
   expect(sale.order.cashRoundings).toHaveLength(16);
   expect(sale.order.balanceDueMinor).toBe(cardMinor);
@@ -1551,8 +1567,8 @@ function sixteenEntriesTwoLines(cardMinor: number, x: number, y: number) {
   return ids.slice(15);
 }
 
-it('C19 (carry): at 16 entries a promoted pick that would add an entry is refused with CASH_SETTLE_LIMIT, and the pane says take the rest by another method', () => {
-  const [x] = sixteenEntriesTwoLines(502, 501, 503);
+it('C19 (carry): at 16 entries a promoted pick that would add an entry is refused with CASH_SETTLE_LIMIT, and the pane says take the rest by another method', async () => {
+  const [x] = await sixteenEntriesTwoLines(502, 501, 503);
   // 5.01 less the -2 is 5.03, which rounds to 5.05; the 5.02 balance less -2 is 5.04, which rounds to 5.05: promoted, a +3 entry.
   pickLine(x);
   expect(text('tender-entry-amount')).toBe(money(505));
@@ -1564,8 +1580,8 @@ it('C19 (carry): at 16 entries a promoted pick that would add an entry is refuse
   expect(sale.order.balanceDueMinor).toBe(502);
 });
 
-it('C19b (carry): at 16 entries a promoted pick whose amount equals the balance adds no entry, so it is taken', () => {
-  const [x] = sixteenEntriesTwoLines(500, 499, 503);
+it('C19b (carry): at 16 entries a promoted pick whose amount equals the balance adds no entry, so it is taken', async () => {
+  const [x] = await sixteenEntriesTwoLines(500, 499, 503);
   // 4.99 less the -2 is 5.01, which rounds to 5.00; the 5.00 balance less -2 is 5.02, which rounds to 5.00: promoted, no entry.
   pickLine(x);
   expect(text('tender-entry-amount')).toBe(money(500));
@@ -1577,7 +1593,7 @@ it('C19b (carry): at 16 entries a promoted pick whose amount equals the balance 
   expect(sale.order.balanceDueMinor).toBe(0);
 });
 
-it('C20 (connector shape W1): a card write-off stays beside a later cash entry, cannot be voided from under it, and both reach the stored order (nearest 0.05)', async () => {
+it('C20 (connector shape W1): the void drops the card write-off and the later cash settles once (nearest 0.05)', async () => {
   startCustom(24, rounding(five), carries);
   let c1 = '', c21 = '', cashId = '';
   act(() => { c1 = sale.addTender({ method: 'external', amountMinor: 1 })!; });
@@ -1586,33 +1602,281 @@ it('C20 (connector shape W1): a card write-off stays beside a later cash entry, 
   expect(sale.order.cashRoundings).toEqual([{ paymentId: c21, minor: -2 }]);
   expect(sale.order.balanceDueMinor).toBe(0);
   act(() => { expect(sale.voidTender(c1)).toBe(true); });
-  expect(sale.order.balanceDueMinor).toBe(1);
+  expect(sale.order.balanceDueMinor).toBe(3);
   act(() => { cashId = sale.addTender({ method: 'cash', amountMinor: 5, rounding: five })!; });
-  expect(sale.order.cashRoundings).toEqual([{ paymentId: c21, minor: -2 }, { paymentId: cashId, minor: 4 }]);
-  act(() => { expect(sale.voidTender(c21)).toBe(false); });
-  expect(sale.error).toBe(VOID_LATER_CASH_FIRST);
-  expect(sale.order.cashRoundings).toEqual([{ paymentId: c21, minor: -2 }, { paymentId: cashId, minor: 4 }]);
+  expect(sale.order.cashRoundings).toEqual([{ paymentId: cashId, minor: 2 }]);
+  expect(cashVoidRefusal(sale.order, c21)).toBeUndefined();
   const posOrder = await complete();
   expect(posOrder.payments).toMatchObject([{ method: 'external', amountMinor: 21 }, { method: 'cash', amountMinor: 5 }]);
-  expect(posOrder.cashRoundings).toEqual([{ paymentId: posOrder.payments[0].id, minor: -2 }, { paymentId: posOrder.payments[1].id, minor: 4 }]);
+  expect(posOrder.cashRoundings).toEqual([{ paymentId: posOrder.payments[1].id, minor: 2 }]);
 });
 
-it('C20b (connector shape W2): in down 0.05 a card write-off stays beside a later cash entry, cannot be voided from under it, and both reach the stored order', async () => {
+it('C20b (connector shape W2): the void drops the card write-off and the later cash settles exactly (down 0.05)', async () => {
   startCustom(24, rounding(down5), carries);
-  let c1 = '', c19 = '', cashId = '';
+  let c1 = '', c19 = '';
   act(() => { c1 = sale.addTender({ method: 'external', amountMinor: 1 })!; });
   act(() => { c19 = sale.addTender({ method: 'external', amountMinor: 19 })!; });
   act(() => { sale.addTender({ method: 'cash', amountMinor: 0, rounding: down5 }); });
   expect(sale.order.cashRoundings).toEqual([{ paymentId: c19, minor: -4 }]);
   expect(sale.order.balanceDueMinor).toBe(0);
   act(() => { expect(sale.voidTender(c1)).toBe(true); });
-  expect(sale.order.balanceDueMinor).toBe(1);
-  act(() => { cashId = sale.addTender({ method: 'cash', amountMinor: 5, rounding: down5 })!; });
-  expect(sale.order.cashRoundings).toEqual([{ paymentId: c19, minor: -4 }, { paymentId: cashId, minor: 4 }]);
-  act(() => { expect(sale.voidTender(c19)).toBe(false); });
-  expect(sale.error).toBe(VOID_LATER_CASH_FIRST);
-  expect(sale.order.cashRoundings).toEqual([{ paymentId: c19, minor: -4 }, { paymentId: cashId, minor: 4 }]);
+  expect(sale.order.balanceDueMinor).toBe(5);
+  act(() => { sale.addTender({ method: 'cash', amountMinor: 5, rounding: down5 }); });
+  expect(sale.order.cashRoundings).toBeUndefined();
+  expect(cashVoidRefusal(sale.order, c19)).toBeUndefined();
   const posOrder = await complete();
   expect(posOrder.payments).toMatchObject([{ method: 'external', amountMinor: 19 }, { method: 'cash', amountMinor: 5 }]);
-  expect(posOrder.cashRoundings).toEqual([{ paymentId: posOrder.payments[0].id, minor: -4 }, { paymentId: posOrder.payments[1].id, minor: 4 }]);
+  expect(posOrder.cashRoundings).toBeUndefined();
+});
+
+describe('ADR-094 item 8 (#1477): a void re-runs what depended on it', () => {
+  function take(method: 'cash' | 'external', amountMinor: number, rule?: PaymentRounding) {
+    let id = '';
+    act(() => { id = sale.addTender({ method, amountMinor, rounding: rule })!; });
+    return id;
+  }
+  const voidLeg = (id: string) => act(() => { expect(sale.voidTender(id)).toBe(true); });
+  function check(balance: number, ...entries: [string, number][]) {
+    expect(sale.order.balanceDueMinor).toBe(balance);
+    expect(sale.order.cashRoundings ?? []).toEqual(entries.map(([paymentId, minor]) => ({ paymentId, minor })));
+  }
+  async function finish(rule: NonNullable<PaymentRounding>, hasPick = false) {
+    expect(sale.order.balanceDueMinor).toBe(0);
+    const entries = sale.order.cashRoundings ?? [], live = sale.order.payments.filter(countsTowardPaid);
+    expect(inR(rule, liveEntries(false))).toBe(true);
+    if (!hasPick) expect(entries.length).toBeLessThanOrEqual(1);
+    const stored = await complete();
+    expect(stored.cashRoundings ?? []).toEqual(entries.map(({ paymentId, minor }) => ({
+      paymentId: stored.payments[live.findIndex(leg => leg.id === paymentId)].id, minor,
+    })));
+    expect(toOrderCreateEnvelope(stored, 'device-1', 1, { maxVersion: 12 }).payload.cashRoundings).toEqual(stored.cashRoundings);
+    return stored;
+  }
+
+  it('1 (#1477): voiding the first card drops the second card’s write-off; cash settles once', async () => {
+    startCustom(1004, rounding(five), carries);
+    const first = take('external', 502), second = take('external', 500);
+    take('cash', 0, five);
+    check(0, [second, -2]);
+    voidLeg(first);
+    check(504);
+    const cashId = take('cash', 505, five);
+    check(0, [cashId, 1]);
+    await finish(five);
+  });
+
+  it('2: cash 500 settles 502; voiding the card drops that settle', async () => {
+    startCustom(1004, rounding(five), carries);
+    const first = take('external', 502), settled = take('cash', 500, five);
+    check(0, [settled, -2]);
+    voidLeg(first);
+    check(504);
+    check(0, [take('cash', 505, five), 1]);
+    await finish(five);
+  });
+
+  it('3: a write-off on a part cash payment drops with the card', async () => {
+    startCustom(1003, rounding(five), carries);
+    const part = take('cash', 1000), cardId = take('external', 1);
+    take('cash', 0, five);
+    check(0, [part, -2]);
+    voidLeg(cardId);
+    check(3);
+    check(0, [take('cash', 5, five), 2]);
+    await finish(five);
+  });
+
+  it.each([332, 331])('4/4b: void card %i to recover the pick, even after a merge to zero', async amount => {
+    const [line] = startLines([333, 333]);
+    const pick = cashPick(line, 335).id, cardId = take('external', amount);
+    take('cash', 0, five);
+    if (amount === 332) check(0, [pick, 1]); else check(0);
+    voidLeg(cardId);
+    check(333, [pick, 2]);
+    check(0, [pick, 2], [take('cash', 330, five), -3]);
+    expect((await finish(five, true)).totalMinor).toBe(665);
+  });
+
+  it('9: the later cash settle blocks the pick void', () => {
+    const [line] = startLines([333, 333]);
+    const pick = cashPick(line, 335).id, settled = take('cash', 330, five);
+    check(0, [pick, 2], [settled, -3]);
+    act(() => { expect(sale.voidTender(pick)).toBe(false); });
+    expect(sale.error).toBe(VOID_LATER_CASH_FIRST);
+    check(0, [pick, 2], [settled, -3]);
+  });
+
+  it('10: voiding the leg that owns the write-off clears it', () => {
+    startCustom(1004, rounding(five), carries);
+    take('external', 502);
+    const second = take('external', 500);
+    take('cash', 0, five);
+    check(0, [second, -2]);
+    voidLeg(second);
+    check(502);
+  });
+
+  it('12: the pick does not depend on an earlier card', async () => {
+    const [line] = startLines([333, 333]);
+    const cardId = take('external', 100), pick = cashPick(line, 335).id;
+    voidLeg(cardId);
+    check(333, [pick, 2]);
+    check(0, [pick, 2], [take('cash', 330, five), -3]);
+    expect((await finish(five, true)).totalMinor).toBe(665);
+  });
+
+  it('13 (#1373): a write-off made here on a locked reopened leg re-runs', async () => {
+    startCustom(1000, rounding(five), carries);
+    take('cash', 1000);
+    const draft = await reopened(await complete());
+    cleanup();
+    const builder = restoreOrderDraft({ ...draft, payments: draft.payments.map(leg => ({ ...leg, locked: true })) }, { currency: 'EUR', taxContext, keepTaxRates: true });
+    builder.addLine({ productId: 'extra', name: 'Extra', custom: true, taxStatus: 'none', unitPrice: { amount: 3, currency: 'EUR' } });
+    await writeOrderDraft(db!.pos_drafts, builder.getSnapshot());
+    renderTill(db!.pos_drafts, rounding(five));
+    await act(async () => { expect(await till.resume(draft.id)).toBeNull(); });
+    act(() => till.startTender('cash'));
+    const [locked] = till.order.payments;
+    expect(locked).toMatchObject({ amountMinor: 1000, locked: true, reopened: true });
+    let cardId = '', cashId = '';
+    act(() => { cardId = till.addTender({ method: 'external', amountMinor: 1 })!; });
+    act(() => { till.addTender({ method: 'cash', amountMinor: 0, rounding: five }); });
+    expect(till.order.cashRoundings).toEqual([{ paymentId: locked.id, minor: -2 }]);
+    act(() => { expect(till.voidTender(cardId)).toBe(true); });
+    expect(till.order.balanceDueMinor).toBe(3);
+    expect(till.order.cashRoundings).toBeUndefined();
+    act(() => { cashId = till.addTender({ method: 'cash', amountMinor: 5, rounding: five })!; });
+    expect(till.order.cashRoundings).toEqual([{ paymentId: cashId, minor: 2 }]);
+    expect(till.order.balanceDueMinor).toBe(0);
+  }, 20_000);
+
+  it.each([up5, down5, nearest])('14: rows 1–3 stay in range with $mode $incrementMinor', async rule => {
+    const invariant = () => {
+      expect(inR(rule, liveEntries(false))).toBe(true);
+      if (!sale.order.balanceDueMinor) expect((sale.order.cashRoundings ?? []).length).toBeLessThanOrEqual(1);
+    };
+    const settle = () => take('cash', roundedDue(sale.order.balanceDueMinor, rounding(rule)[0], liveEntries(false)).dueMinor, rule);
+    for (const row of [1, 2, 3]) {
+      startCustom(row === 3 ? 1003 : 1004, rounding(rule), carries);
+      if (row === 3) { take('cash', 1000); invariant(); }
+      const first = take('external', row === 3 ? 1 : 502);
+      invariant();
+      if (row === 1) { take('external', 500); invariant(); }
+      settle();
+      invariant();
+      expect(sale.order.balanceDueMinor).toBe(0);
+      voidLeg(first);
+      invariant();
+      if (sale.order.balanceDueMinor > 0) { settle(); invariant(); }
+      await finish(rule);
+      cleanup();
+    }
+  }, 20_000);
+
+  it('15: a store without cashRounding records neither parts nor entries', async () => {
+    startCustom(1004, rounding(five), { orderCreate: 12 });
+    const empty = () => { expect(sale.order.cashRoundings).toBeUndefined(); expect(sale.cashRoundingParts()).toEqual([]); };
+    const first = take('external', 502); empty();
+    take('external', 500); empty();
+    take('cash', 0, five); empty();
+    voidLeg(first); empty();
+    take('cash', 505, five); empty();
+    expect((await finish(five)).totalMinor).toBe(1004);
+  });
+
+  it.each([16, 19])('%i: the pick stays while the settle changes, including after park/resume', async row => {
+    const drafts = row === 19 ? (await database()).pos_drafts : undefined;
+    const [line] = startLines([333, 333], rounding(five), carries, pricing, drafts);
+    const pick = cashPick(line, 335).id, cardId = take('external', 1), settled = take('cash', 330, five);
+    check(0, [pick, 2], [settled, -2]);
+    if (drafts) {
+      const id = sale.order.id;
+      act(() => sale.cancelTender());
+      await act(async () => { expect(await sale.park()).toBeNull(); });
+      await act(async () => { expect(await sale.resume(id)).toBeNull(); });
+      act(() => sale.startTender('cash'));
+    }
+    voidLeg(cardId);
+    check(0, [pick, 2], [settled, -3]);
+    expect((await finish(five, true)).totalMinor).toBe(665);
+  }, 20_000);
+
+  it('17: the void changes the settle, not the money taken or change given', async () => {
+    startCustom(1004, rounding(five), carries);
+    const cardId = take('external', 1), settled = take('cash', 1005, five);
+    check(0, [settled, 2]);
+    voidLeg(cardId);
+    check(0, [settled, 1]);
+    expect(lastLeg()).toMatchObject({ id: settled, amountMinor: 1005, changeMinor: 0 });
+    await finish(five);
+  });
+});
+
+describe('ADR-094 item 8 (#1477): the masked pick is refused at the pre-check', () => {
+  async function maskedPick(beforeVoid?: Parameters<typeof Tender>[0]['beforeVoid']) {
+    const drafts = (await database()).pos_drafts;
+    const nonVoidable = { ...rounding(down)[0], id: 'cash-no-void', capabilities: { ...cash.capabilities, void: false } };
+    const [first, second] = startLines([106, 207, 100], [...rounding(down), nonVoidable], carries, pricing, drafts, beforeVoid);
+    const earlier = cashPick(first, 100);
+    press('tender-method-cash-no-void');
+    const later = cashPick(second, 210);
+    expect(earlier).toMatchObject({ amountMinor: 100, units: { [first]: 1 } });
+    expect(later).toMatchObject({ amountMinor: 210, units: { [second]: 1 }, methodId: nonVoidable.id });
+    act(() => { sale.addTender({ method: 'external', amountMinor: sale.order.balanceDueMinor }); });
+    const cardId = lastLeg().id, id = sale.order.id;
+    act(() => sale.cancelTender());
+    await act(async () => { expect(await sale.park()).toBeNull(); });
+    const doc = (await drafts.findOne(id).exec())!, data = JSON.parse(doc.data) as Order;
+    const cashRoundingParts = [
+      { paymentId: earlier.id, kind: 'pick', minor: -6, dependsOn: [] },
+      { paymentId: later.id, kind: 'pick', minor: 3, dependsOn: [] },
+      { paymentId: later.id, kind: 'writeOff', minor: -3, dependsOn: [earlier.id, later.id, cardId], rule: down },
+    ];
+    const cashRoundings = [{ paymentId: earlier.id, minor: -6 }];
+    await doc.incrementalPatch({ total: 407, data: JSON.stringify({ ...data, payments: data.payments.map(leg => leg.id === cardId ? { ...leg, amountMinor: 97 } : leg),
+      totalMinor: 407, paidMinor: 407, display: { ...data.display, totalMinor: 407 }, cashRoundings, cashRoundingParts }) });
+    await act(async () => { expect(await sale.resume(id)).toBeNull(); });
+    expect(sale.cashRoundingParts()).toEqual(cashRoundingParts.map(({ paymentId, kind, minor }) => ({ paymentId, kind, minor })));
+    expect(sale.order.cashRoundings).toEqual(cashRoundings);
+    expect(sale.order.balanceDueMinor).toBe(0);
+    act(() => sale.startTender('cash'));
+    return { earlier, later, cashRoundings };
+  }
+
+  it('the core refuses on its own; voiding the later pick first permits the earlier void', async () => {
+    const { earlier, later, cashRoundings } = await maskedPick();
+    act(() => { expect(sale.voidTender(earlier.id)).toBe(false); });
+    expect(sale.error).toBe(VOID_LATER_CASH_FIRST);
+    expect(sale.order.cashRoundings).toEqual(cashRoundings);
+    act(() => { expect(sale.voidTender(later.id)).toBe(true); });
+    act(() => { expect(sale.voidTender(earlier.id)).toBe(true); });
+  }, 20_000);
+
+  it('TenderLedger shows the refusal before journaling', async () => {
+    const beforeVoid = vi.fn(() => undefined);
+    const { earlier } = await maskedPick(beforeVoid);
+    await act(async () => { press(`tender-leg-${earlier.id}-void`); });
+    expect(beforeVoid).not.toHaveBeenCalled();
+    expect(screen.getAllByRole('alert').map(node => node.textContent)).toContain('Void the later cash payment first.');
+  }, 20_000);
+
+  it('Cancel and void identifies the earlier pick and never journals its void', async () => {
+    const beforeVoid = vi.fn(() => undefined);
+    const { earlier } = await maskedPick(beforeVoid);
+    expect(cancelRefusedLeg(sale.order, [earlier], sale.cashRoundingParts())).toBe(earlier);
+    fireEvent.click(screen.getByText('Back'));
+    await act(async () => { press('tender-cancel-confirm'); });
+    expect(beforeVoid).not.toHaveBeenCalled();
+    expect(sale.error).toBe(VOID_LATER_CASH_FIRST);
+  }, 20_000);
+
+  it('exposes only frozen copies of paymentId, kind and minor', async () => {
+    await maskedPick();
+    const parts = sale.cashRoundingParts();
+    expect(Object.isFrozen(parts)).toBe(true);
+    for (const part of parts) {
+      expect(Object.isFrozen(part)).toBe(true);
+      expect(Object.keys(part).sort()).toEqual(['kind', 'minor', 'paymentId']);
+    }
+  }, 20_000);
 });
