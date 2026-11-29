@@ -175,4 +175,15 @@ describe('Products screen inline editing', () => {
     expect(productEditNoticeText({ kind: 'unconfirmed', field, error: new Error() }, describe))
       .toBe('The store did not confirm the change. Check it in the store before trying again.');
   });
+
+  it('E12 keeps the typed regular price and ignores changes while saving', () => {
+    const snapshot = { basePrice };
+    const { edit, setCell } = renderEditable(snapshot);
+    const regular = input('Regular price');
+    change(regular, '21.00');
+    setCell({ phase: 'saving', snapshot, notice: null });
+    change(regular, '99.00');
+    expect(regular.value).toBe('21.00');
+    expect(edit.commit).not.toHaveBeenCalled();
+  });
 });
