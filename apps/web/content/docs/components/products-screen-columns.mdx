@@ -52,7 +52,7 @@ function EditableProducts({ products, connector, context, cashier, targetOf }) {
 }
 ```
 
-Regular price and Sale price replace Price. Focusing a price or Stock on hand reads the store and shows its snapshot value, even when the table showed a different value. Edit state belongs to the product, not to the row object, so a pull or stock overlay that replaces a row keeps its open edit and its last notice; the next focus reads the store again. Stock shows its location when available. Manage is enabled only when the open snapshot offers it.
+Regular price and Sale price replace Price. Focusing a price or Stock on hand reads the store and shows its snapshot value, even when the table showed a different value. Edit state belongs to the product, not to the row object, so a pull or stock overlay that replaces a row keeps its open edit and its last notice; the next focus reads the store again. Stock shows its location when available. Pressing Manage while no snapshot is open reads the store, as focusing a field does. Manage then changes the setting only when the open snapshot offers it.
 
 When the store's price is in another currency than the table shows, or on the other side of tax, a small line under the field names the store's basis: "Price in USD", "Price before tax", "Price including tax", or both ("Price in USD, before tax"). A tax difference shows only when the table's price carries its own tax flag; otherwise the store-level setting applies and only a currency difference shows.
 

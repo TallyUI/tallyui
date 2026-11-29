@@ -129,6 +129,11 @@ export function EditableStockCell({ doc, edit, traits }: CellProps) {
   };
   const locked = cell?.phase === 'open' && !stock;
   const showSnapshot = cell?.phase === 'open' || cell?.phase === 'saving';
+  const toggles = cell?.phase === 'open' && !!manage;
+  const reads = target !== null && cell?.phase === 'idle';
+  function readManage() {
+    if (target && cell?.phase === 'idle') edit.open(target, 'manageStock');
+  }
   return <VStack space="none" className="gap-1">
     {!target || locked ? <Text testID="product-stock-quantity">{quantity === undefined ? '—' : String(quantity)}</Text>
       : <TextInput testID="product-edit-stockOnHand" accessibilityLabel="Stock on hand" inputMode="numeric"
@@ -141,8 +146,11 @@ export function EditableStockCell({ doc, edit, traits }: CellProps) {
     {target && error ? <Text testID="product-edit-error">{error}</Text> : null}
     {showSnapshot && stock?.location ? <Text testID="product-edit-location">At {stock.location.name}</Text> : null}
     <HStack space="none" className="items-center gap-1.5">
-      <Switch size="sm" disabled={cell?.phase !== 'open' || !manage} checked={manage === 'on' || ((!manage || manage === 'inherit') && quantity !== undefined)}
-        onCheckedChange={target ? (checked) => edit.commit(target, 'manageStock', checked ? 'on' : 'off') : undefined}
+      <Switch size="sm" disabled={!toggles && !reads} checked={manage === 'on' || ((!manage || manage === 'inherit') && quantity !== undefined)}
+        onCheckedChange={(checked) => {
+          if (target && toggles) edit.commit(target, 'manageStock', checked ? 'on' : 'off');
+          else readManage();
+        }}
         testID="product-manage-stock" accessibilityLabel="Manage" />
       <Text className="text-xs text-muted-foreground">Manage</Text>
     </HStack>

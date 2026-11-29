@@ -9,6 +9,7 @@ import { productEditNoticeText } from '../product/products-screen-edit-cells';
 
 const doc = { id: 'tracked', title: 'Tracked', status: 'published', variants: [{ id: 'grey', title: 'Grey', sku: 'GREY',
   prices: [{ amount: 20, currency_code: 'eur' }], manage_inventory: true, inventory_quantity: 52 }] };
+const untracked = { ...doc, variants: [{ ...doc.variants[0], manage_inventory: false, inventory_quantity: undefined }] };
 const target = { productId: doc.id, variantId: 'grey' };
 const basePrice = { amount: 1750, currency: 'EUR', taxInclusive: false };
 const stockOnHand = { quantity: 52, location: { id: 'shop', name: 'Shop' } };
@@ -24,11 +25,11 @@ function fakeController() {
   return { edit, states };
 }
 
-function Table({ edit }: { edit?: ProductEditController }) {
-  return <ProductTable items={[doc]} columns={useProductsScreenColumns({ edit })} />;
+function Table({ edit, items = [doc] }: { edit?: ProductEditController; items?: (typeof doc | typeof untracked)[] }) {
+  return <ProductTable items={items} columns={useProductsScreenColumns({ edit })} />;
 }
-const table = (edit?: ProductEditController) => <ConnectorProvider connector={medusaConnector} traitContext={{ currency: 'EUR' }}>
-  <Table edit={edit} />
+const table = (edit?: ProductEditController, items: (typeof doc | typeof untracked)[] = [doc]) => <ConnectorProvider connector={medusaConnector} traitContext={{ currency: 'EUR' }}>
+  <Table edit={edit} items={items} />
 </ConnectorProvider>;
 function renderEditable(snapshot?: ProductEditSnapshot) {
   const { edit, states } = fakeController();
@@ -194,5 +195,62 @@ describe('Products screen inline editing', () => {
     fireEvent.blur(stock);
     expect(cellOf(stock).queryByTestId('product-edit-error')).toBeNull();
     expect(edit.commit).not.toHaveBeenCalled();
+  });
+
+  it('E14 Manage reads on its own press on a row with no stock count', () => {
+    const { edit, states } = fakeController();
+    const { rerender } = render(table(edit, [untracked]));
+    const toggle = row().getByRole('switch', { name: 'Manage' });
+    expect(toggle.getAttribute('aria-disabled')).not.toBe('true');
+    expect(toggle.getAttribute('aria-checked')).toBe('false');
+    fireEvent.click(toggle);
+    expect(edit.open).toHaveBeenCalledTimes(1);
+    expect(edit.open).toHaveBeenCalledWith(target, 'manageStock');
+    expect(edit.commit).not.toHaveBeenCalled();
+    states.set(target.productId, { phase: 'reading', snapshot: null, notice: null });
+    rerender(table(edit, [untracked]));
+    expect(toggle.getAttribute('aria-disabled')).toBe('true');
+    states.set(target.productId, { phase: 'open', snapshot: { manageStock: { value: 'off' } }, notice: null });
+    rerender(table(edit, [untracked]));
+    expect(toggle.getAttribute('aria-disabled')).not.toBe('true');
+    fireEvent.click(toggle);
+    expect(edit.commit).toHaveBeenCalledWith(target, 'manageStock', 'on');
+    expect(edit.open).toHaveBeenCalledTimes(1);
+  });
+
+  it('E15 Focusing Manage reads nothing; a press does', () => {
+    const { edit } = fakeController();
+    render(table(edit, [untracked]));
+    const toggle = row().getByRole('switch', { name: 'Manage' });
+    fireEvent.focus(toggle);
+    expect(edit.open).not.toHaveBeenCalled();
+    fireEvent.click(toggle);
+    expect(edit.open).toHaveBeenCalledTimes(1);
+    expect(edit.open).toHaveBeenCalledWith(target, 'manageStock');
+    expect(edit.commit).not.toHaveBeenCalled();
+  });
+
+  it('E16 Manage stays disabled on an open snapshot without manageStock, and a press does nothing', () => {
+    const { edit, states } = fakeController();
+    states.set(target.productId, { phase: 'open', snapshot: { stockOnHand }, notice: null });
+    render(table(edit, [untracked]));
+    const toggle = row().getByRole('switch', { name: 'Manage' });
+    expect(toggle.getAttribute('aria-disabled')).toBe('true');
+    fireEvent.click(toggle);
+    expect(edit.open).not.toHaveBeenCalled();
+    expect(edit.commit).not.toHaveBeenCalled();
+  });
+
+  it("E17 A mouse click's focus never lets that click commit", () => {
+    const { edit, states } = fakeController();
+    const { rerender } = render(table(edit, [untracked]));
+    const toggle = row().getByRole('switch', { name: 'Manage' });
+    fireEvent.focus(toggle);
+    expect(edit.open).not.toHaveBeenCalled();
+    states.set(target.productId, { phase: 'open', snapshot: { manageStock: { value: 'on' } }, notice: null });
+    rerender(table(edit, [untracked]));
+    fireEvent.click(toggle);
+    expect(edit.commit).toHaveBeenCalledTimes(1);
+    expect(edit.commit).toHaveBeenCalledWith(target, 'manageStock', 'off');
   });
 });
