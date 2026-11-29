@@ -1,5 +1,18 @@
 # @tallyui/pos
 
+## 5.12.0
+
+### Minor Changes
+
+- dcc71a5: Components: opt in to inline regular price, sale price and stock editing in the Products table by passing `edit` to `productsScreenColumns`. The editor surface is opt-in: without `edit`, the table and its columns are unchanged.
+
+  POS: use `useProductEdit` to read a store snapshot on focus and commit a cashier’s change against it.
+
+### Patch Changes
+
+- 127b50d: Cart with `tenderLedger` and `noteSheet` draws an "Order details" button under the ledger in tender, so the exemption switch and reason can be reached there. `TAX_EXEMPT_REASON_REQUIRED` no longer ends with "Add it in the cart."
+  - @tallyui/core@5.12.0
+
 ## 5.11.0
 
 ### Minor Changes
