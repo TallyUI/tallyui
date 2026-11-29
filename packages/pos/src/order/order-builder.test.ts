@@ -7,6 +7,7 @@ import { medusaProductTraits } from '@tallyui/connector-medusa';
 import type { TaxContext } from '../tax/types';
 import { roundMicrosToMinor } from '../tax/exact';
 import { finalizeOrder } from '../pos-order/finalize';
+import type { CashRounding, CashRoundingPart } from './types';
 
 const traits: ProductTraits = {
   getId: (doc) => doc.id,
@@ -38,6 +39,95 @@ const taxContext: TaxContext = {
 
 const productDoc = { id: 'p1', name: 'Espresso', sku: 'ESP-001', price: 450 };
 const productDoc2 = { id: 'p2', name: 'Latte', sku: 'LAT-001', price: 500 };
+
+describe('OrderBuilder rounding parts (ADR-094 item 8)', () => {
+  const rule = { incrementMinor: 5, mode: 'nearest' } as const;
+  const pick: CashRoundingPart = { paymentId: 'p', minor: 2, kind: 'pick', dependsOn: [] };
+  const writeOff: CashRoundingPart = { paymentId: 'c2', minor: -2, kind: 'writeOff', dependsOn: ['c1', 'c2'], rule };
+  function goods(amount: number) {
+    const builder = createOrderBuilder({ currency: 'USD', taxContext: { pricesIncludeTax: false, getTaxRatePpm: () => 0 } });
+    builder.addLine({ productId: 'goods', name: 'Goods', unitPrice: { amount, currency: 'USD' } });
+    return builder;
+  }
+  function cards() {
+    const builder = goods(1004);
+    builder.addPayment({ id: 'c1', method: 'external', amountMinor: 502 });
+    builder.addPayment({ id: 'c2', method: 'external', amountMinor: 500 });
+    return builder;
+  }
+  function check(builder: ReturnType<typeof goods>, balance: number, entries: CashRounding[] | undefined, parts: CashRoundingPart[]) {
+    expect(builder.getSnapshot().cashRoundings).toEqual(entries);
+    expect(builder.getSnapshot().balanceDueMinor).toBe(balance);
+    expect(builder.getCashRoundingParts()).toEqual(parts);
+  }
+
+  it('1: voiding the first card removes the write-off on the second', () => {
+    const builder = cards();
+    builder.addCashRounding(writeOff);
+    builder.setPaymentStatus('c1', 'voided');
+    check(builder, 504, undefined, []);
+  });
+  it('16: a carried pick stays and the dependent settle changes', () => {
+    const builder = goods(666);
+    const settle: CashRoundingPart = { paymentId: 'x', kind: 'settle', minor: -2, dependsOn: ['p', 'c'], rule };
+    builder.addPayment({ id: 'p', method: 'cash', amountMinor: 335 }, pick);
+    builder.addPayment({ id: 'c', method: 'external', amountMinor: 1 });
+    builder.addPayment({ id: 'x', method: 'cash', amountMinor: 330 }, settle);
+    builder.setPaymentStatus('c', 'voided');
+    check(builder, 0, [{ paymentId: 'p', minor: 2 }, { paymentId: 'x', minor: -3 }], [pick, { ...settle, minor: -3 }]);
+  });
+  it('17: the re-derived positive settle keeps the sale closed', () => {
+    const builder = goods(1004);
+    const settle: CashRoundingPart = { paymentId: 'x', kind: 'settle', minor: 2, dependsOn: ['c'], rule };
+    builder.addPayment({ id: 'c', method: 'external', amountMinor: 1 });
+    builder.addPayment({ id: 'x', method: 'cash', amountMinor: 1005 }, settle);
+    builder.setPaymentStatus('c', 'voided');
+    check(builder, 0, [{ paymentId: 'x', minor: 1 }], [{ ...settle, minor: 1 }]);
+  });
+  it('4b: a zero sum hides the entry, not its parts', () => {
+    const builder = goods(666);
+    builder.addPayment({ id: 'p', method: 'cash', amountMinor: 335 }, pick);
+    builder.addPayment({ id: 'c', method: 'external', amountMinor: 331 });
+    const part = { ...writeOff, paymentId: 'p', dependsOn: ['p', 'c'] };
+    builder.addCashRounding(part);
+    check(builder, 0, undefined, [pick, part]);
+    builder.setPaymentStatus('c', 'voided');
+    check(builder, 333, [{ paymentId: 'p', minor: 2 }], [pick]);
+  });
+  it('U: an existing caller’s entry is unknown and does not re-run', () => {
+    const builder = cards();
+    const entry = { paymentId: 'c2', minor: -2 };
+    builder.addCashRounding(entry);
+    builder.setPaymentStatus('c1', 'voided');
+    check(builder, 502, [entry], [{ ...entry, kind: 'unknown', dependsOn: [] }]);
+  });
+  it('S: the settle sees that the write-off on the earlier leg dropped', () => {
+    const builder = cards();
+    const settle: CashRoundingPart = { paymentId: 'x', kind: 'settle', minor: -2, dependsOn: ['c1', 'c2'], rule };
+    builder.addPayment({ id: 'x', method: 'cash', amountMinor: 505 }, settle);
+    builder.addCashRounding(writeOff);
+    builder.setPaymentStatus('c1', 'voided');
+    check(builder, 0, [{ paymentId: 'x', minor: 1 }], [{ ...settle, minor: 1 }]);
+  });
+  it('a pending leg moving to failed does not re-run any part', () => {
+    const builder = goods(666);
+    builder.addPayment({ id: 'p', method: 'cash', amountMinor: 335 }, pick);
+    builder.addPayment({ id: 'c', method: 'external', amountMinor: 1, status: 'pending' });
+    const part = { ...writeOff, paymentId: 'p', dependsOn: ['c'] };
+    builder.addCashRounding(part);
+    expect(builder.setPaymentStatus('c', 'failed')).toBe(true);
+    check(builder, 331, undefined, [pick, part]);
+  });
+  it('returns copies including the dependency list and rule', () => {
+    const builder = cards();
+    builder.addCashRounding(writeOff);
+    const [copy] = builder.getCashRoundingParts();
+    copy.dependsOn.pop();
+    copy.rule!.incrementMinor = 10;
+    copy.minor = 0;
+    check(builder, 0, [{ paymentId: 'c2', minor: -2 }], [writeOff]);
+  });
+});
 
 describe('OrderBuilder', () => {
   it.each([

@@ -5,6 +5,7 @@
  * The till records the rounding as an order field, Order.cashRoundings (ADR-094).
  */
 import { wireMethodOf, type PaymentMethodDescriptor, type PaymentRounding } from '@tallyui/core';
+import type { CashRoundingPart } from '../order/types';
 import { appliedMinor, type TenderState } from './tender-state';
 import { countsTowardPaid, type PaymentLegStatus } from './payment-legs';
 
@@ -34,6 +35,35 @@ export function roundedRemainder(balanceMinor: number, entriesMinor: number, rou
   if (balanceMinor <= 0) return balanceMinor;
   const unrounded = balanceMinor - entriesMinor;
   return unrounded <= 0 ? 0 : roundToIncrement(unrounded, rounding.incrementMinor, rounding.mode);
+}
+
+export function rederiveParts({ goodsMinor, payments, parts, stoppedLegId }: {
+  goodsMinor: number;
+  payments: readonly { id: string; amountMinor: number; status?: PaymentLegStatus }[];
+  parts: readonly CashRoundingPart[];
+  stoppedLegId: string;
+}): CashRoundingPart[] {
+  const counting = payments.filter(countsTowardPaid);
+  const paid = counting.reduce((sum, leg) => sum + leg.amountMinor, 0);
+  const liveIds = new Set(counting.map(leg => leg.id));
+  let liveMinor = parts.reduce((sum, part) => sum + (liveIds.has(part.paymentId) ? part.minor : 0), 0);
+  const result: (CashRoundingPart | undefined)[] = [...parts];
+  for (const leg of counting) {
+    for (const [index, part] of parts.entries()) {
+      if (part.paymentId !== leg.id || !part.dependsOn.includes(stoppedLegId) || !part.rule
+        || (part.kind !== 'settle' && part.kind !== 'writeOff')) continue;
+      liveMinor -= part.minor;
+      const remainder = goodsMinor - paid + (part.kind === 'settle' ? leg.amountMinor : 0);
+      const balance = remainder + liveMinor;
+      let minor = 0;
+      if (part.kind === 'settle') {
+        if (remainder > 0 && roundToIncrement(remainder, part.rule.incrementMinor, part.rule.mode) === leg.amountMinor) minor = leg.amountMinor - balance;
+      } else if (balance > 0 && roundedRemainder(balance, liveMinor, part.rule) === 0) minor = -balance;
+      result[index] = minor === 0 ? undefined : { ...part, minor };
+      liveMinor += minor;
+    }
+  }
+  return result.filter((part): part is CashRoundingPart => part !== undefined);
 }
 
 /** ADR-094 item 7 (carry): a cash part pick rounds its target less `entriesMinor`, the live entries the pick carries against; it defaults to 0, the 5.0.0 per-pick rounding. 0 means cash cannot pay it. */

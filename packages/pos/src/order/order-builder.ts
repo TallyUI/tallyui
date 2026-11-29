@@ -4,6 +4,7 @@ import type { TaxContext, WooRate } from '../tax/types';
 import { taxMicros, roundMicrosToMinor, roundedTaxByRate, MICROS_PER_MINOR } from '../tax/exact';
 import { taxLogger } from '../tax/tax-provider';
 import { capturedMinor, canMoveLeg, countsTowardPaid, isInMotion, legStatus, type PaymentLegStatus } from '../tender/payment-legs';
+import { rederiveParts } from '../tender/cash-rounding';
 import { allocateOrderDiscount } from './allocate-order-discount';
 import { exemptOrder } from './tax-exempt';
 import { apportionLargestRemainders } from './apportion';
@@ -17,6 +18,7 @@ import type {
   AppliedDiscount,
   Payment,
   CashRounding,
+  CashRoundingPart,
   CustomerSummary,
   AddLineInput,
   ChargeInput, ChargeLine, FeeLine, ShippingLine, LineTaxLine,
@@ -161,6 +163,8 @@ export interface OrderBuilderOptions {
   heldRates?: { legIds: readonly string[]; taxLines: ReadonlyMap<string, readonly LineTaxLine[]> };
 }
 
+type RoundingInput = { minor: number; kind?: CashRoundingPart['kind']; dependsOn?: readonly string[]; rule?: CashRoundingPart['rule'] };
+
 export interface OrderBuilder {
   order$: Observable<Order>;
   addProduct(doc: any, traits: ProductTraits, options?: { variantId?: string; quantity?: number }): string;
@@ -196,9 +200,10 @@ export interface OrderBuilder {
   applyOrderDiscount(discount: Discount): void;
   removeDiscount(discountId: string): void;
   /** ADR-094: `rounding` adds the leg's cash rounding entry with it, so no snapshot shows the leg without it (none when `minor` is 0). */
-  addPayment(payment: Omit<Payment, 'id'> & { id?: string }, rounding?: { minor: number }): string;
+  addPayment(payment: Omit<Payment, 'id'> & { id?: string }, rounding?: RoundingInput): string;
   /** ADR-094: adds a cash rounding entry against an existing leg; it counts in totalMinor while that leg counts toward paid. */
-  addCashRounding(entry: CashRounding): void;
+  addCashRounding(entry: CashRounding & RoundingInput): void;
+  getCashRoundingParts(): CashRoundingPart[];
   /**
    * Moves a leg's status; `takenAt` is set on the leg only on a move to captured, and `sessionId` with it (S3: the
    * session that captured the leg), only on a leg that has none yet.
@@ -257,7 +262,10 @@ export function createOrderBuilder(options: OrderBuilderOptions): OrderBuilder {
   let shipping: ShippingLine[] = [];
   let orderDiscounts: AppliedDiscount[] = [];
   let payments: Payment[] = [];
-  let cashRoundings: CashRounding[] = [];
+  let parts: CashRoundingPart[] = [];
+  function appendPart(paymentId: string, { minor, kind = 'unknown', dependsOn = [], rule }: RoundingInput) {
+    parts.push({ paymentId, minor, kind, dependsOn: [...dependsOn], ...(rule ? { rule: { ...rule } } : {}) });
+  }
   let customer: CustomerSummary | null = null;
   let note = '';
   let meta: OrderCreateMeta[] = [];
@@ -515,7 +523,10 @@ export function createOrderBuilder(options: OrderBuilderOptions): OrderBuilder {
       }
     }
     // ADR-094: an entry counts while its leg counts toward paid; the subtotal above stays unrounded.
-    const live = cashRoundings.filter((e) => payments.some((p) => p.id === e.paymentId && countsTowardPaid(p)));
+    const sums = new Map<string, number>();
+    for (const part of parts) sums.set(part.paymentId, (sums.get(part.paymentId) ?? 0) + part.minor);
+    const live = Array.from(sums, ([paymentId, minor]) => ({ paymentId, minor }))
+      .filter(entry => entry.minor !== 0 && payments.some(p => p.id === entry.paymentId && countsTowardPaid(p)));
     const total = totalMinor + live.reduce((sum, e) => sum + e.minor, 0);
     const display = {
       taxInclusive, subtotalMinor: displaySubtotal, discountMinor: displayDiscount, taxMinor, totalMinor: total,
@@ -863,20 +874,18 @@ export function createOrderBuilder(options: OrderBuilderOptions): OrderBuilder {
     addPayment(payment, rounding) {
       const id = idFor(payment.id);
       payments = [...payments, { ...payment, id }];
-      if (rounding && rounding.minor !== 0) cashRoundings = [...cashRoundings, { paymentId: id, minor: rounding.minor }];
+      if (rounding && rounding.minor !== 0) appendPart(id, rounding);
       emit();
       return id;
     },
 
     addCashRounding(entry) {
-      // One entry per leg: a second entry on a leg is summed into the first, and a sum of 0 removes it.
-      const prior = cashRoundings.find((e) => e.paymentId === entry.paymentId);
-      if (!prior) cashRoundings = [...cashRoundings, { paymentId: entry.paymentId, minor: entry.minor }];
-      else {
-        const minor = prior.minor + entry.minor;
-        cashRoundings = minor === 0 ? cashRoundings.filter((e) => e !== prior) : cashRoundings.map((e) => (e === prior ? { ...e, minor } : e));
-      }
+      appendPart(entry.paymentId, entry);
       emit();
+    },
+
+    getCashRoundingParts() {
+      return parts.map(part => ({ ...part, dependsOn: [...part.dependsOn], ...(part.rule ? { rule: { ...part.rule } } : {}) }));
     },
 
     setPaymentStatus(paymentId, status, takenAt, sessionId) {
@@ -885,6 +894,11 @@ export function createOrderBuilder(options: OrderBuilderOptions): OrderBuilder {
       const stamp = status === 'captured' && takenAt !== undefined
         ? { takenAt, ...(sessionId !== undefined && payment.sessionId === undefined ? { sessionId } : {}) } : {};
       payments = payments.map((p) => p.id === paymentId ? { ...p, status, ...stamp } : p);
+      if (countsTowardPaid(payment) && !countsTowardPaid({ status })) {
+        const order = buildOrder();
+        const goodsMinor = order.totalMinor - (order.cashRoundings ?? []).reduce((sum, entry) => sum + entry.minor, 0);
+        parts = rederiveParts({ goodsMinor, payments, parts, stoppedLegId: paymentId });
+      }
       emit();
       return true;
     },
@@ -965,7 +979,7 @@ export function createOrderBuilder(options: OrderBuilderOptions): OrderBuilder {
       shipping = [];
       orderDiscounts = [];
       payments = [];
-      cashRoundings = [];
+      parts = [];
       customer = null;
       note = '';
       meta = [];

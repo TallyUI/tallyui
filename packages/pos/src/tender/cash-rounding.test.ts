@@ -1,6 +1,70 @@
 import { describe, it, expect } from 'vitest';
 import { paymentMethodOf, type PaymentRounding } from '@tallyui/core';
-import { cashVoidRefusal, nearestPayableCash, remainderEntriesMinor, roundToIncrement, roundedPickTarget, roundedDue, roundedRemainder, settlesAtRoundedDue, tenderRounding, writeOffLeg } from './cash-rounding';
+import type { CashRoundingPart } from '../order/types';
+import { cashVoidRefusal, nearestPayableCash, rederiveParts, remainderEntriesMinor, roundToIncrement, roundedPickTarget, roundedDue, roundedRemainder, settlesAtRoundedDue, tenderRounding, writeOffLeg } from './cash-rounding';
+
+describe('rederiveParts (ADR-094 item 8)', () => {
+  const nearest = { incrementMinor: 5, mode: 'nearest' } as const;
+  const pick: CashRoundingPart = { paymentId: 'p', kind: 'pick', minor: 2, dependsOn: [] };
+  const writeOff: CashRoundingPart = { paymentId: 'c2', kind: 'writeOff', minor: -2, dependsOn: ['c1', 'c2'], rule: nearest };
+  const settle: CashRoundingPart = { paymentId: 'x', kind: 'settle', minor: -2, dependsOn: ['c1'], rule: nearest };
+  const carried = { ...settle, dependsOn: ['p', 'c'] };
+  const plusTwo = { ...settle, dependsOn: ['c'], minor: 2 };
+  const pickWriteOff = { ...writeOff, paymentId: 'p', dependsOn: ['p', 'c'] };
+  const unknown: CashRoundingPart = { paymentId: 'c2', kind: 'unknown', minor: -2, dependsOn: [] };
+
+  function run(goodsMinor: number, legs: Record<string, number>, stoppedLegId: string, parts: CashRoundingPart[]) {
+    const payments = Object.entries(legs).map(([id, amountMinor]) => ({ id, amountMinor, ...(id === stoppedLegId ? { status: 'voided' as const } : {}) }));
+    return rederiveParts({ goodsMinor, payments, stoppedLegId, parts });
+  }
+
+  it('1: drops the write-off when the remaining balance no longer rounds to zero', () => {
+    expect(run(1004, { c1: 502, c2: 500 }, 'c1', [writeOff])).toEqual([]);
+  });
+  it('2: drops the settle when its amount is no longer the rounded remainder', () => {
+    expect(run(1004, { c1: 502, x: 500 }, 'c1', [settle])).toEqual([]);
+  });
+  it('16: carries the pick into the new settle amount', () => {
+    expect(run(666, { p: 335, c: 1, x: 330 }, 'c', [pick, carried])).toEqual([pick, { ...carried, minor: -3 }]);
+  });
+  it('17: reduces a positive settle by the voided cent', () => {
+    expect(run(1004, { c: 1, x: 1005 }, 'c', [plusTwo])).toEqual([{ ...plusTwo, minor: 1 }]);
+  });
+  it.each([['4', 332, -1], ['4b', 331, -2]] as const)('%s: drops only the write-off on the pick leg', (_row, card, minor) => {
+    expect(run(666, { p: 335, c: card }, 'c', [pick, { ...pickWriteOff, minor }])).toEqual([pick]);
+  });
+  it('5: a remainder of three no longer rounds to zero', () => {
+    expect(run(24, { c1: 1, c2: 21 }, 'c1', [writeOff])).toEqual([]);
+  });
+  it('6: a remainder of five rounds down to five', () => {
+    expect(run(24, { c1: 1, c2: 19 }, 'c1', [{ ...writeOff, minor: -4, rule: { incrementMinor: 5, mode: 'down' } }])).toEqual([]);
+  });
+  it.each([5, 10])('W: grows the write-off at increment %i', incrementMinor => {
+    const part = { ...writeOff, paymentId: 'x', minor: -1, dependsOn: ['x', 'c1', 'c2'], rule: { ...nearest, incrementMinor } };
+    expect(run(1003, { x: 1000, c1: 1, c2: 1 }, 'c2', [part])).toEqual([{ ...part, minor: -2 }]);
+  });
+  it('10: leaves the stopped leg’s own part in place', () => {
+    expect(run(1004, { c1: 502, c2: 500 }, 'c2', [writeOff])).toEqual([writeOff]);
+  });
+  it('U: keeps unknown parts', () => {
+    expect(run(1004, { c1: 502, c2: 500 }, 'c1', [unknown])).toEqual([unknown]);
+  });
+  it('P: leaves the pick alone', () => {
+    expect(run(666, { c: 100, p: 335 }, 'c', [pick])).toEqual([pick]);
+  });
+  it('S: runs the earlier leg’s write-off before the settle, even when it was appended later', () => {
+    expect(run(1004, { c1: 502, c2: 500, x: 505 }, 'c1', [settle, writeOff])).toEqual([{ ...settle, minor: 1 }]);
+  });
+  it('uses part order within a leg and drops a settle that becomes zero', () => {
+    const first = { ...pick, minor: 1, paymentId: 'x' };
+    expect(run(1004, { c: 1, x: 1005 }, 'c', [first, plusTwo, { ...plusTwo, minor: -1 }])).toEqual([first, { ...plusTwo, minor: 1 }, { ...plusTwo, minor: -1 }]);
+    expect(run(1004, { c: 1, x: 1005 }, 'c', [first, plusTwo])).toEqual([first]);
+  });
+  it('keeps parts without a rule or without a dependency on the stopped leg', () => {
+    const parts = [{ ...writeOff, rule: undefined }, { ...writeOff, dependsOn: ['c2'] }];
+    expect(run(1004, { c1: 502, c2: 500 }, 'c1', parts)).toEqual(parts);
+  });
+});
 
 describe('nearestPayableCash', () => {
   it.each([

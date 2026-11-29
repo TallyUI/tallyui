@@ -60,3 +60,50 @@ describe('restoreOrderDraft payment takenAt', () => {
     expect(restored.payments[1]).not.toHaveProperty('sessionId');
   });
 });
+
+describe('parked rounding parts (ADR-094 item 8)', () => {
+  const options = { currency: 'EUR', taxContext };
+  const rule = { incrementMinor: 5, mode: 'nearest' } as const;
+  const pick = { paymentId: 'p', kind: 'pick' as const, minor: 2, dependsOn: [] };
+  const settle = { paymentId: 'x', kind: 'settle' as const, minor: -2, dependsOn: ['p', 'c'], rule };
+
+  function row16() {
+    const builder = createOrderBuilder(options);
+    builder.addLine({ productId: 'goods', name: 'Goods', unitPrice: { amount: 666, currency: 'EUR' } });
+    builder.addPayment({ id: 'p', method: 'cash', amountMinor: 335 }, pick);
+    builder.addPayment({ id: 'c', method: 'external', amountMinor: 1 });
+    builder.addPayment({ id: 'x', method: 'cash', amountMinor: 330 }, settle);
+    return builder;
+  }
+
+  it('keeps row 16’s parts through park and restore, so the void can re-run the settle', async () => {
+    const builder = row16();
+    const id = await writeOrderDraft(db.order_drafts, builder.getSnapshot(), builder.getCashRoundingParts());
+    const restored = restoreOrderDraft(JSON.parse((await db.order_drafts.findOne(id).exec())!.data), options);
+    expect(restored.getCashRoundingParts()).toEqual([pick, settle]);
+    restored.setPaymentStatus('c', 'voided');
+    expect(restored.getSnapshot().cashRoundings).toEqual([{ paymentId: 'p', minor: 2 }, { paymentId: 'x', minor: -3 }]);
+  });
+  it('compares only counting legs, in any order, but restores every part', () => {
+    const builder = row16();
+    builder.setPaymentStatus('x', 'voided');
+    builder.addCashRounding({ paymentId: 'c', minor: -1 });
+    const saved = builder.getSnapshot();
+    const restored = restoreOrderDraft({ ...saved, cashRoundings: [...saved.cashRoundings!].reverse(), cashRoundingParts: builder.getCashRoundingParts() }, options);
+    expect(restored.getCashRoundingParts()).toEqual([pick, settle, { paymentId: 'c', minor: -1, kind: 'unknown', dependsOn: [] }]);
+  });
+  it.each([
+    ['no parts', undefined],
+    ['a mismatched sum', [pick, { ...settle, minor: -3 }]],
+    ['a malformed dependency list', [pick, { ...settle, dependsOn: 'c' }]],
+    ['a malformed rule', [pick, { ...settle, rule: { incrementMinor: 5, mode: 'other' } }]],
+    ['an unrestored leg', [pick, settle, { ...pick, paymentId: 'missing' }]],
+  ])('restores the entries as unknown when the draft has %s', (_case, parts) => {
+    const saved = row16().getSnapshot();
+    const restored = restoreOrderDraft(parts === undefined ? saved : { ...saved, cashRoundingParts: parts }, options);
+    expect(restored.getCashRoundingParts()).toEqual([
+      { paymentId: 'p', minor: 2, kind: 'unknown', dependsOn: [] },
+      { paymentId: 'x', minor: -2, kind: 'unknown', dependsOn: [] },
+    ]);
+  });
+});
