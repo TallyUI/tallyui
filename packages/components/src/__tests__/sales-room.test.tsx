@@ -36,6 +36,22 @@ function setup(figures: SalesFigures, props: Partial<SalesRoomProps> = {}) {
 afterEach(cleanup);
 
 describe('SalesRoom hero', () => {
+  it('draws 24 hourly bars for both periods with wall-clock axis labels', () => {
+    setup(salesFigures({ orders, range: day, compare: yesterday, timezone: 'UTC', bucket: 'hour' }));
+    expect(screen.getByTestId('hero-bar-23')).toBeTruthy();
+    expect(screen.queryByTestId('hero-bar-24')).toBeNull();
+    expect(screen.getByTestId('hero-bar-compare-23')).toBeTruthy();
+    expect(text('hero-axis-start')).toBe('00:00');
+    expect(text('hero-axis-end')).toBe('23:00');
+  });
+
+  it('keeps the single daily bar and day label by default', () => {
+    setup(salesFigures({ orders, range: day, compare: yesterday, timezone: 'UTC' }));
+    expect(screen.getByTestId('hero-bar-0')).toBeTruthy();
+    expect(screen.queryByTestId('hero-bar-1')).toBeNull();
+    expect(text('hero-axis-start')).not.toBe('00:00');
+  });
+
   it('shows the gross with its change against the comparison and the companions\' differences', () => {
     setup(salesFigures({ orders, range: day, compare: yesterday, timezone: 'UTC' }));
     expect(text('hero-total')).toBe(money(2500));

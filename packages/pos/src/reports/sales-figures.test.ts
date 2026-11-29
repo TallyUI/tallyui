@@ -15,6 +15,106 @@ const order = (overrides: Partial<ReportOrder> = {}): ReportOrder => ({
   lines: [], payments: [], taxes: [], refunds: [], ...overrides,
 });
 
+describe('hourly bucket (#1232)', () => {
+  const day = { from: '2026-11-11', to: '2026-11-11' };
+  const timezone = 'Pacific/Auckland';
+  const orders = [
+    order({ id: 'a', at: '2026-11-10T11:30:00Z', totalMinor: 100 }),
+    order({ id: 'b', at: '2026-11-10T20:15:00Z', totalMinor: 200 }),
+    order({ id: 'c', at: '2026-11-10T20:45:00Z', totalMinor: 300 }),
+    order({ id: 'd', at: '2026-11-11T10:59:00Z', totalMinor: 400 }),
+  ];
+
+  it('omits hourly from both periods by default', () => {
+    const result = salesFigures({ orders, timezone, range: day, compare: range });
+    expect('hourly' in result).toBe(false);
+    expect('hourly' in result.comparison!).toBe(false);
+  });
+
+  it('omits hourly for a two-day range', () => {
+    const result = salesFigures({ orders, timezone, range: { from: range.from, to: day.to }, bucket: 'hour' });
+    expect('hourly' in result).toBe(false);
+  });
+
+  it('places orders in 24 store-local hours, including midnight', () => {
+    const { hourly, totals } = salesFigures({ orders, timezone, range: day, bucket: 'hour' });
+    const expected = Array.from({ length: 24 }, (_, hour) => ({ hour, grossMinor: 0, orderCount: 0, refundsMinor: 0 }));
+    expected[0] = { hour: 0, grossMinor: 100, orderCount: 1, refundsMinor: 0 };
+    expected[9] = { hour: 9, grossMinor: 500, orderCount: 2, refundsMinor: 0 };
+    expected[23] = { hour: 23, grossMinor: 400, orderCount: 1, refundsMinor: 0 };
+    expect(hourly).toEqual(expected);
+    expect(hourly!.reduce((sum, point) => sum + point.grossMinor, 0)).toBe(totals.grossMinor);
+  });
+
+  it('places a dated refund by its own hour rather than the order hour', () => {
+    const refunds = [{ id: 'r1', orderId: 'a', at: '2026-11-11T01:15:00', amountMinor: -50 }];
+    const { hourly } = salesFigures({ orders, refunds, timezone, range: day, bucket: 'hour' });
+    expect(hourly?.map((point) => point.refundsMinor)).toEqual(Array.from({ length: 24 }, (_, hour) => hour === 14 ? 50 : 0));
+  });
+
+  it('places comparison orders in the comparison day’s hourly points', () => {
+    const { comparison } = salesFigures({ orders: [...orders, order()], timezone, range: day, compare: range, bucket: 'hour' });
+    expect(comparison?.hourly).toHaveLength(24);
+    expect(comparison?.hourly?.filter((point) => point.orderCount)).toEqual([
+      { hour: 23, grossMinor: 1000, orderCount: 1, refundsMinor: 0 },
+    ]);
+  });
+
+  it('counts both occurrences of 02:30 in the same hour when daylight time ends', () => {
+    const { hourly } = salesFigures({ timezone, range: { from: '2026-04-05', to: '2026-04-05' }, bucket: 'hour', orders: [
+      order({ at: '2026-04-04T13:30:00Z' }), order({ id: 'o2', at: '2026-04-04T14:30:00Z' }),
+    ] });
+    expect(hourly).toHaveLength(24);
+    expect(hourly?.[2]).toEqual({ hour: 2, grossMinor: 2000, orderCount: 2, refundsMinor: 0 });
+  });
+
+  it('leaves the skipped hour at zero when daylight time starts', () => {
+    const { hourly } = salesFigures({ timezone, range: { from: '2026-09-27', to: '2026-09-27' }, bucket: 'hour', orders: [
+      order({ at: '2026-09-26T13:30:00Z' }), order({ id: 'o2', at: '2026-09-26T14:30:00Z' }),
+    ] });
+    expect(hourly).toHaveLength(24);
+    expect(hourly?.[1].orderCount).toBe(1);
+    expect(hourly?.[2].orderCount).toBe(0);
+    expect(hourly?.[3].orderCount).toBe(1);
+  });
+
+  it('agrees with the daily series for gross, orders and refunds in both periods', () => {
+    const refunds = [
+      { id: 'r1', orderId: 'a', at: '2026-11-11T01:00:00Z', amountMinor: -50 },
+      { id: 'r2', orderId: 'o1', at: '2026-11-10T10:30:00Z', amountMinor: -75 },
+    ];
+    const result = salesFigures({ orders: [...orders, order()], refunds, timezone, range: day, compare: range, bucket: 'hour' });
+    for (const period of [result, result.comparison!]) {
+      for (const field of ['grossMinor', 'orderCount', 'refundsMinor'] as const) {
+        expect(period.hourly!.reduce((sum, point) => sum + point[field], 0)).toBe(period.series[0][field]);
+      }
+    }
+  });
+
+  it('sets no comparison hourly unless the report is one day too', () => {
+    const result = salesFigures({ orders, timezone, range: { from: range.from, to: day.to }, compare: range, bucket: 'hour' });
+    expect('hourly' in result).toBe(false);
+    expect('hourly' in result.comparison!).toBe(false);
+  });
+
+  it('leaves the comparison without hourly when only the report is one day', () => {
+    const compare = { from: '2026-11-04', to: range.to };
+    const result = salesFigures({ orders, timezone, range: day, compare, bucket: 'hour' });
+    expect(result.hourly).toHaveLength(24);
+    expect('hourly' in result.comparison!).toBe(false);
+  });
+
+  it('places orders by the device zone when timezone is device', () => {
+    const at = '2026-11-11T12:00:00Z';
+    const instant = new Date(at);
+    const expected = instant.getHours();
+    const month = String(instant.getMonth() + 1).padStart(2, '0');
+    const date = `${instant.getFullYear()}-${month}-${String(instant.getDate()).padStart(2, '0')}`;
+    const { hourly } = salesFigures({ orders: [order({ at })], timezone: 'device', range: { from: date, to: date }, bucket: 'hour' });
+    expect(hourly?.[expected].orderCount).toBe(1);
+  });
+});
+
 it('counts a split sale once per method by its payments', () => {
   const result = salesFigures({ range, timezone: 'UTC', orders: [
     order({ payments: [{ method: 'cash', amountMinor: 400 }, { method: 'external', amountMinor: 600 }] }),

@@ -2,4 +2,4 @@ export { salesFigures, marginOf, medianMinor, comparisonRange, daysOf, inRange }
 export { presetRange, DATE_PRESETS, type DatePreset } from './presets';
 export { reportOrderFromPosOrder, reportOrderFromStoreOrder, reportRefundFromPosRefund } from './adapters';
 export type { StoreDay, DayRange, ReportCategory, ReportLine, ReportPayment, ReportTax, ReportOrder, ReportRefund, LineJoin } from './types';
-export type { Margin, SalesTotals, PaymentRow, GroupRow, TaxRow, DayPoint, SalesFiguresInput, SalesFigures } from './sales-figures';
+export type { Margin, SalesTotals, PaymentRow, GroupRow, TaxRow, DayPoint, HourPoint, SalesFiguresInput, SalesFigures } from './sales-figures';

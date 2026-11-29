@@ -1,6 +1,6 @@
 /**
  * The Sales room's hero: the period's gross, its change against the comparison period and a
- * daily chart of both. Port of WCPOS v2 `screens/main/reports/hero/index.tsx` (`Difference`, the
+ * chart of both, daily or hourly when `figures.hourly` is set. Port of WCPOS v2 `screens/main/reports/hero/index.tsx` (`Difference`, the
  * companions Orders · Average order · Items) and the comparison labels of its `LEDGER.md`.
  * The bars are Views with theme token classes, so the chart takes its colours from the theme.
  */
@@ -48,7 +48,8 @@ function compareLabel(filters: SalesFilters): string {
 export function SalesHero({ figures, filters, onFiltersChange, currency }: SalesHeroProps): JSX.Element {
   const formatMoney = useFormatMoney();
   const money = (minor: number) => formatMoney({ amount: minor, currency }) ?? '';
-  const { totals, series } = figures;
+  const { totals, hourly } = figures;
+  const series = hourly ?? figures.series;
   const before = figures.comparison && figures.comparison.totals.orderCount > 0 ? figures.comparison.totals : undefined;
   const label = compareLabel(filters);
   const grossDiff = before ? totals.grossMinor - before.grossMinor : 0;
@@ -58,7 +59,8 @@ export function SalesHero({ figures, filters, onFiltersChange, currency }: Sales
     { id: 'average', name: 'Average order', value: totals.averageMinor, prev: before?.averageMinor, format: money },
     { id: 'items', name: 'Items', value: totals.items, prev: before?.items, format: String },
   ];
-  const compareSeries = figures.comparison?.series ?? [];
+  const compareSeries = (hourly ? figures.comparison?.hourly : figures.comparison?.series) ?? [];
+  const axisLabel = (point: (typeof series)[number]) => 'hour' in point ? `${String(point.hour).padStart(2, '0')}:00` : dayLabel(point.day);
   const max = Math.max(0, ...series.map((point) => point.grossMinor), ...compareSeries.map((point) => point.grossMinor));
   const height = (gross: number) => `${max > 0 ? (Math.max(0, gross) / max) * 100 : 0}%` as const;
   const oneDay = filters.preset === 'today' || filters.preset === 'yesterday' || customDays(filters) === 1;
@@ -96,7 +98,7 @@ export function SalesHero({ figures, filters, onFiltersChange, currency }: Sales
       </View>
       <View testID="hero-chart" className="h-40 flex-row items-end gap-1">
         {series.map((point, i) => (
-          <View key={point.day} className="h-full flex-1 flex-row items-end gap-0.5">
+          <View key={'hour' in point ? point.hour : point.day} className="h-full flex-1 flex-row items-end gap-0.5">
             {compareSeries[i] && (
               <View testID={`hero-bar-compare-${i}`} className="flex-1 rounded-sm bg-muted-foreground opacity-30"
                 style={{ height: height(compareSeries[i].grossMinor) }} />
@@ -107,8 +109,8 @@ export function SalesHero({ figures, filters, onFiltersChange, currency }: Sales
       </View>
       {series.length > 0 && (
         <View className="flex-row justify-between">
-          <Text className="text-xs text-muted-foreground">{dayLabel(series[0].day)}</Text>
-          {series.length > 1 && <Text className="text-xs text-muted-foreground">{dayLabel(series[series.length - 1].day)}</Text>}
+          <Text testID="hero-axis-start" className="text-xs text-muted-foreground">{axisLabel(series[0])}</Text>
+          {series.length > 1 && <Text testID="hero-axis-end" className="text-xs text-muted-foreground">{axisLabel(series[series.length - 1])}</Text>}
         </View>
       )}
     </Card>

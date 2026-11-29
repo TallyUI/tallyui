@@ -53,6 +53,7 @@ export default function SalesRoomScreen() {
       ? daysOf(filters.range).length === 1 : filters.preset === 'today' || filters.preset === 'yesterday';
     return salesFigures({
       orders, refunds: REFUNDS.filter((refund) => ids.has(refund.orderId)), range: filters.range, timezone: TIMEZONE,
+      bucket: oneDay ? 'hour' : 'day',
       compare: comparisonRange(filters.range, oneDay ? filters.compare : 'previous', filters.preset === 'custom' ? undefined : filters.preset),
     });
   }, [filters]);
