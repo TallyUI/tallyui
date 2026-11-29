@@ -1,5 +1,16 @@
 # @tallyui/connector-vendure
 
+## 5.9.0
+
+### Minor Changes
+
+- 905d444: The Vendure connector reads the store's tax exemption reason policy and disables tax exemption when the store requires a reason but cannot receive it.
+
+### Patch Changes
+
+- Updated dependencies [089be5c]
+  - @tallyui/core@5.9.0
+
 ## 5.8.0
 
 ### Minor Changes
