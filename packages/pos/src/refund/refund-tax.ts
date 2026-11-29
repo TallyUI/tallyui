@@ -4,7 +4,7 @@ import { apportionLargestRemainders } from '../order/apportion';
 export type PosRefundTaxRate = { code?: string; ratePpm: number; netMinor: number; taxMinor: number };
 export type PosRefundTax = { taxMinor: number; rates?: PosRefundTaxRate[] };
 
-/** ADR-095: refund tax follows each line's own rows, with a single-order-rate fallback or unassigned tax.
+/** ADR-097: refund tax follows each line's own rows, with a single-order-rate fallback or unassigned tax.
  * Shipping is proportional by amount; stacked rates keep their full net base. Adjustments carry no tax. */
 export function refundTaxOf(args: {
   lines: ReadonlyArray<RefundableOrderLine & Pick<StoreOrderLine, 'taxLines'>>;
@@ -33,14 +33,16 @@ export function refundTaxOf(args: {
   for (const share of priced.priced) {
     const index = lines.findIndex((line) => line.id === share.orderLineId);
     const line = lines[index], rows = line.taxLines;
-    if (usable(rows, line.taxMinor)) {
+    // priceRefund's basis: sold figures win when present (medusapos#636).
+    const basisTax = line.soldTaxMinor ?? line.taxMinor;
+    if (usable(rows, basisTax)) {
       const k = available[index].refundedQuantity;
-      const cumulative = (quantity: number) => Number(roundRatio(BigInt(quantity) * BigInt(line.taxMinor), BigInt(line.quantity), 'half_up'));
+      const cumulative = (quantity: number) => Number(roundRatio(BigInt(quantity) * BigInt(basisTax), BigInt(line.quantity), 'half_up'));
       const weights = rows.map((row) => BigInt(row.amountMinor));
       const before = apportionLargestRemainders(weights, cumulative(k), 0);
       const after = apportionLargestRemainders(weights, cumulative(k + share.quantity), 0);
       rows.forEach((row, i) => add(row, share.netMinor, after[i] - before[i]));
-    } else if (line.taxMinor !== 0 && single) add(single, share.netMinor, share.taxMinor);
+    } else if (basisTax !== 0 && single) add(single, share.netMinor, share.taxMinor);
   }
   if (shipping) {
     const { lines: charges, refundableMinor, amountMinor } = shipping;

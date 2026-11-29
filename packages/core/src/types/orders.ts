@@ -26,7 +26,7 @@ export interface StoreOrderLine {
   soldTaxMinor?: number;
   /** The store's returned quantity for the line (requested, received or dismissed returns); absent when the store does not say. Refund pricing does not read it. */
   returnedQuantity?: number;
-  /** The store's own per-rate tax rows for this line, Σ amountMinor = taxMinor; absent when the store gives none. A refund's per-rate tax comes from them (ADR-095). */
+  /** The store's own per-rate tax rows for this line, Σ amountMinor = soldTaxMinor when present, else taxMinor; absent when the store gives none. A refund's per-rate tax comes from them (ADR-097). */
   taxLines?: ReadonlyArray<{ code?: string; ratePpm: number; amountMinor: number }>;
 }
 
@@ -38,7 +38,7 @@ export interface StoreOrderCharge {
   name: string;
   totalMinor: number;
   taxMinor: number;
-  /** The store's own per-rate tax rows for this line, Σ amountMinor = taxMinor; absent when the store gives none. A refund's per-rate tax comes from them (ADR-095). */
+  /** The store's own per-rate tax rows for this line, Σ amountMinor = taxMinor; absent when the store gives none. A refund's per-rate tax comes from them (ADR-097). */
   taxLines?: ReadonlyArray<{ code?: string; ratePpm: number; amountMinor: number }>;
   /** The tax status the store recorded on the fee or shipping line; absent when the store's response carries none. */
   taxStatus?: 'taxable' | 'none';
