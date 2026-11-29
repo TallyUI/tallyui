@@ -1,5 +1,11 @@
 # @tallyui/connector-medusa
 
+## 5.12.0
+
+### Patch Changes
+
+- @tallyui/core@5.12.0
+
 ## 5.11.0
 
 ### Minor Changes

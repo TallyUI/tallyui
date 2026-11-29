@@ -1,5 +1,25 @@
 # @tallyui/components
 
+## 5.12.0
+
+### Minor Changes
+
+- 127b50d: Cart with `tenderLedger` and `noteSheet` draws an "Order details" button under the ledger in tender, so the exemption switch and reason can be reached there. `TAX_EXEMPT_REASON_REQUIRED` no longer ends with "Add it in the cart."
+- dcc71a5: Components: opt in to inline regular price, sale price and stock editing in the Products table by passing `edit` to `productsScreenColumns`. The editor surface is opt-in: without `edit`, the table and its columns are unchanged.
+
+  POS: use `useProductEdit` to read a store snapshot on focus and commit a cashier’s change against it.
+
+- 08863a9: TenderPane and Tender take backRequest: each new value acts as a press of Back, so a host exit drawn with `back={false}` can open the cancel-payment view.
+
+### Patch Changes
+
+- Updated dependencies [127b50d]
+- Updated dependencies [dcc71a5]
+  - @tallyui/pos@5.12.0
+  - @tallyui/core@5.12.0
+  - @tallyui/primitives@5.12.0
+  - @tallyui/theme@5.12.0
+
 ## 5.11.0
 
 ### Minor Changes
