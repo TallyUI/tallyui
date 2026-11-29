@@ -93,8 +93,11 @@ it('shows a thrown error by its message alone, without its class name', async ()
     </RegisterHarness>,
   );
   await waitFor(() => expect((screen.getByTestId('open-register-amount') as HTMLInputElement).value).toBe('200.00'));
-  fireEvent.click(screen.getByTestId('open-register-button'));
-  await waitFor(() => expect(screen.getByText('Finish first')).toBeTruthy());
+  // RNW applies a new press config in an effect, so a press right after a re-render can be dropped (#1439).
+  await waitFor(() => {
+    if (!screen.queryByText('Finish first')) fireEvent.click(screen.getByTestId('open-register-button'));
+    expect(screen.getByText('Finish first')).toBeTruthy();
+  });
   expect(screen.queryByText(/FooError/)).toBeNull();
 });
 

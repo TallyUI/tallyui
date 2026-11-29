@@ -165,7 +165,11 @@ describe('ReceiptSheet', () => {
     openForm();
     fireEvent.click(send());
     await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('Network down'));
-    fireEvent.click(send());
+    // RNW applies a new press config in an effect, so a press right after a re-render can be dropped (#1439).
+    await waitFor(() => {
+      if (onSend.mock.calls.length < 2) fireEvent.click(send());
+      expect(onSend).toHaveBeenCalledTimes(2);
+    });
     await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('Could not send the receipt.'));
     expect(address().value).toBe('a@b.co');
     expect(screen.getByTestId('receipt-email-form')).toBeTruthy();
