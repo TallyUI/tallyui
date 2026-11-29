@@ -721,3 +721,18 @@ it('G4: when the capability returns the exempt sale pays and completes, and a ta
   expect(taxed.current.order.paidMinor).toBe(taxed.current.order.totalMinor);
   expect(taxed.current.error).toBeNull();
 });
+
+it('G5: a capability that drops while the tender gate runs still refuses the tender', async () => {
+  let resolve!: (answer: string | null) => void;
+  const answer = new Promise<string | null>((done) => { resolve = done; });
+  const tenderGate = vi.fn(() => answer);
+  const { result, rerender, options } = renderSale({ tenderGate });
+  add(result); toggle(result, true);
+  await act(async () => { result.current.startTender('external'); });
+  rerender({ ...options, capabilities: { orderCreate: 12, coupons: true } });
+  await act(async () => { resolve(null); });
+  expect(tenderGate).toHaveBeenCalledTimes(1);
+  expect(result.current.stage.kind).toBe('cart');
+  expect(result.current.order.payments).toHaveLength(0);
+  expect(result.current.error).toBe(TAX_EXEMPT_UNAVAILABLE);
+});

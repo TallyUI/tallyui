@@ -270,6 +270,9 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   const moving = useRef(0);
   const stageNow = useRef(stage);
   stageNow.current = stage;
+  // The latest capabilities, for a check that runs from an older render's closure (a tender gate's answer).
+  const capabilitiesNow = useRef(opts.capabilities);
+  capabilitiesNow.current = opts.capabilities;
   /** True, with SALE_SAVING shown, from complete()'s entry (inFlight) through a pending retry: the sale can't change. */
   function locked() {
     const active = busy();
@@ -515,7 +518,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
 
   /** vendurepos#568: an exempt sale whose store no longer offers exemption takes no payment; finalize would refuse it after the money is taken. Turning exemption off stays allowed. */
   function taxExemptUnavailableRefusal(): string | null {
-    return builderNow.current.getSnapshot().taxExempt && opts.capabilities?.taxExempt !== true ? TAX_EXEMPT_UNAVAILABLE : null;
+    return builderNow.current.getSnapshot().taxExempt && capabilitiesNow.current?.taxExempt !== true ? TAX_EXEMPT_UNAVAILABLE : null;
   }
 
   function setTender(tender: { method: 'cash' | 'external'; methodId?: string; amountMinor: number; reference?: string } | null) {
@@ -1016,6 +1019,8 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         tenderGatePending.current = false;
         if (generation.current !== at) return;
         if (builderNow.current !== b) return setError(TENDER_SALE_CHANGED); // 5.2 backlog F5: a re-tax the gate did not judge
+        const exemptRefused = taxExemptUnavailableRefusal(); // the capability can drop while the gate runs
+        if (exemptRefused) return setError(exemptRefused);
         if (refusal !== null) setError(refusal);
         else begin(method, options);
       });
