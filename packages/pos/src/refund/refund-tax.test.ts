@@ -130,4 +130,26 @@ describe('refundTaxOf', () => {
       shipping: { lines: [{ totalMinor: 1000, taxMinor: 100 }], refundableMinor: 1100, amountMinor: 550 },
     })).toStrictEqual({ taxMinor: 50, rates: [{ code: 'VAT', ratePpm: 100000, netMinor: 500, taxMinor: 50 }] });
   });
+
+  // Desk ruling 29 Nov (Q1): a Medusa line's live totals shrink on return, its sold figures and rows do not (medusapos#636).
+  it('RT10: a line with sold figures apportions against them, like priceRefund', () => {
+    const sold = { ...L3, soldTotalMinor: 3000, soldTaxMinor: 391 };
+    const shrunk = { ...sold, totalMinor: 2000, taxMinor: 261 };
+    const firstRequest = [requestA], secondRequest = [{ ...requestA, quantity: 2 }];
+    const refunds: EarlierRefund[] = [{ lines: firstRequest }];
+    const first = refundTaxOf({ lines: [sold], refunds: [], request: firstRequest });
+    const second = refundTaxOf({ lines: [shrunk], refunds, request: secondRequest });
+    const sum = (tax: typeof first) => (tax.rates ?? []).reduce((total, rate) => total + rate.taxMinor, 0);
+    expect(sum(first)).toBe(priceRefund([sold], [], firstRequest).taxMinor);
+    expect(second.taxMinor).toBe(priceRefund([shrunk], refunds, secondRequest).taxMinor);
+    expect(sum(second)).toBe(second.taxMinor);
+    for (const { code, amountMinor } of L3.taxLines) {
+      const rateOf = (tax: typeof first) => tax.rates?.find((rate) => rate.code === code)?.taxMinor ?? 0;
+      expect(rateOf(first) + rateOf(second)).toBe(amountMinor);
+    }
+    expect(second.rates?.map((rate) => rate.netMinor)).toStrictEqual([2000, 2000]);
+    const returned = { id: 'a', quantity: 3, totalMinor: 0, taxMinor: 0, soldTotalMinor: 3000, soldTaxMinor: 391 };
+    expect(refundTaxOf({ lines: [returned], refunds: [], request: [{ ...requestA, quantity: 3 }], orderTaxLines: single }))
+      .toStrictEqual({ taxMinor: 391, rates: [{ code: 'GST', ratePpm: 100000, netMinor: 3000, taxMinor: 391 }] });
+  });
 });
