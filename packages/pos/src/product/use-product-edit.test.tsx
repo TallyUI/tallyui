@@ -224,4 +224,18 @@ describe('useProductEdit', () => {
     expect(cell).toEqual({ ...idle, notice: { kind: 'unconfirmed', field: 'basePrice', error } });
     expect(cell.notice?.kind === 'unconfirmed' && cell.notice.error).toBe(error);
   });
+
+  it('P17 a notice dismissed while reading stays dismissed', async () => {
+    const edit = setup();
+    await edit.opened();
+    edit.commit('basePrice', 2000);
+    await act(async () => edit.saving.resolve({ status: 'already', snapshot: fresh }));
+    const next = deferred<ProductEditSnapshot | null>();
+    edit.read.mockReturnValueOnce(next.promise);
+    edit.open();
+    expect(edit.state().phase).toBe('reading');
+    act(() => edit.result.current!.dismiss(target));
+    await act(async () => next.resolve(original));
+    expect(edit.state()).toEqual({ phase: 'open', snapshot: original, notice: null });
+  });
 });

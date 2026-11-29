@@ -111,7 +111,7 @@ export function useProductEdit({ productEdit, context, cashier, targetOf }: UseP
         const notice = entry?.notice ?? null;
         void settle(key, { phase: 'reading', snapshot: entry?.snapshot ?? null, notice, field }, 'read_failed', async () => {
           const snapshot = await productEdit.read(context, target);
-          return snapshot ? { phase: 'open', snapshot, notice } : {
+          return snapshot ? { phase: 'open', snapshot, notice: latest.current[key].notice } : {
             phase: 'idle', snapshot: null, notice: { kind: 'refused', field, code: 'not_found' },
           };
         });
