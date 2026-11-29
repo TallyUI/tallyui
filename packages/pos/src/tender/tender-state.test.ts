@@ -57,6 +57,21 @@ it('starts in money mode, clears the entry on a mode change, and resets mode wit
   }
 });
 
+it.each([
+  ['select', 'percent', 25, true, 0, false],
+  ['cancel', 'percent', 25, true, 0, false],
+  ['select', 'money', 250, true, 250, true],
+  ['cancel', 'money', 250, false, 250, false],
+  ['amount', 'percent', 25, true, 500, false],
+  ['amount', 'money', 250, true, 500, false],
+] as const)('#1475: set-plan in %s with a %s entry', (view, entryMode, entryMinor, entryDirty, wantMinor, wantDirty) => {
+  const next = tenderReducer(
+    { ...initialTenderState, view, entryMode, entryMinor, entryDirty },
+    { type: 'set-plan', plan: { kind: 'even', ways: 2, from: 0 }, balanceMinor: 1000 },
+  );
+  expect(next).toMatchObject({ entryMode: 'money', entryMinor: wantMinor, entryDirty: wantDirty });
+});
+
 describe('tenderReducer', () => {
   it('replaces the pre-fill on the first digit, then shifts later digits in from the right', () => {
     const picked = tenderReducer(initialTenderState, {
