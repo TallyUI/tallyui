@@ -88,7 +88,7 @@ export interface UseRegisterSessionOptions {
   sessions: RegisterSessionCollection | null;
   /** `cash_movements`; `null` while it opens. */
   movements: CashMovementCollection | null;
-  /** `pos_refunds` (`posRefundCollection()`); `null` while it opens. Leave it out when the app takes no refunds (ADR-080 amendment 1). */
+  /** `pos_refunds` (`await addPosRefundCollection(db)`); `null` while it opens. Leave it out when the app takes no refunds (ADR-080 amendment 1). */
   refunds?: PosRefundCollection | null;
   /** `closures`; `null` while it opens. */
   closures: ClosureCollection | null;

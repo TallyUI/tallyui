@@ -51,7 +51,8 @@ import { orderDraftSchema } from '../order/order-drafts';
 import { addPosOrderCollection } from '../pos-order/open';
 import { reopenRefusedOrder } from '../pos-order/reopen';
 import type { PosOrder, PosOrderPayment } from '../pos-order/types';
-import { posRefundCollection, type PosRefund, type PosRefundCollection } from '../refund/pos-refund';
+import { addPosRefundCollection } from '../refund/open';
+import type { PosRefund, PosRefundCollection } from '../refund/pos-refund';
 import { registerFactsLogger } from './facts';
 import { adoptRegisterResults } from './register-adoption';
 import { reconcileRegisterCommands, registerCommandCollection, registerCommandsLogger, type RegisterCommandCollection } from './register-commands';
@@ -105,9 +106,9 @@ beforeEach(async () => {
     cash_movements: { schema: cashMovementSchema },
     closures: { schema: closureSchema },
     register_commands: registerCommandCollection(),
-    pos_refunds: posRefundCollection(),
   });
   await addPosOrderCollection(created);
+  await addPosRefundCollection(created);
   db = created as unknown as typeof db;
   await ensureRegister(db.register_sessions, 'web');
 });

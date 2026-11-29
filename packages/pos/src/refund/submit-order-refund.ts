@@ -2,6 +2,7 @@ import type { OrderRefundEnvelope } from '@tallyui/core';
 import { RxError } from 'rxdb';
 import type { CommandTransport } from '../outbox/types';
 import type { PosRefund, PosRefundCollection } from './pos-refund';
+import type { PosRefundTax } from './refund-tax';
 import { sendOrderRefund, type OrderRefundOutcome } from './send-order-refund';
 
 export class RefundAnswerPendingError extends Error {
@@ -21,6 +22,8 @@ const inFlight = new WeakMap<PosRefundCollection, Map<string, Promise<unknown>>>
 export async function submitOrderRefund(args: {
   refunds: PosRefundCollection; transport: CommandTransport<OrderRefundEnvelope>;
   envelope: OrderRefundEnvelope; now?: () => string;
+  /** The refund's tax by rate (refundTaxOf), recorded on the first write only (ADR-097). */
+  tax?: PosRefundTax;
 }): Promise<{ outcome: OrderRefundOutcome; record: PosRefund }> {
   const { refunds, envelope } = args;
   let calls = inFlight.get(refunds);
@@ -35,9 +38,9 @@ export async function submitOrderRefund(args: {
   }
 }
 
-async function submitOnce({ refunds, transport, envelope, now = () => new Date().toISOString() }: {
+async function submitOnce({ refunds, transport, envelope, tax, now = () => new Date().toISOString() }: {
   refunds: PosRefundCollection; transport: CommandTransport<OrderRefundEnvelope>;
-  envelope: OrderRefundEnvelope; now?: () => string;
+  envelope: OrderRefundEnvelope; now?: () => string; tax?: PosRefundTax;
 }): Promise<{ outcome: OrderRefundOutcome; record: PosRefund }> {
   const id = envelope.payload.clientRefundId;
   // The record may already be held by the store unless this call wrote its pending attempt (#1285).
@@ -49,7 +52,7 @@ async function submitOnce({ refunds, transport, envelope, now = () => new Date()
     try {
       doc = await refunds.insert({
         id, commandId: envelope.id, orderId, sessionId, registerId, envelope,
-        status: 'pending', createdAt: at, updatedAt: at,
+        status: 'pending', createdAt: at, updatedAt: at, ...(tax ? { tax } : {}),
       });
       mayBeHeld = false;
     } catch (error) {

@@ -175,7 +175,7 @@ export type { OutboxCounts, OutboxHealth, UseOutboxHealthOptions, UseOutboxHealt
 export { createBackendNotFound } from './outbox/backend-not-found';
 export type { BackendNotFound } from './outbox/backend-not-found';
 export type { HttpTransportOptions, OrderOutboxOptions, OrderOutbox, TransportOutcome, CommandTransport, OrderTransportContext, OutboxState, UseOrderOutboxOptions, UseOrderOutboxResult } from './outbox';
-export { sendOrderRefund, type OrderRefundOutcome, posRefundSchema, posRefundCollection, submitOrderRefund, RefundAnswerPendingError, type PosRefund, type PosRefundStatus, type PosRefundCollection, refundableLines, priceRefund } from './refund';
+export { sendOrderRefund, type OrderRefundOutcome, posRefundSchema, posRefundCollection, posRefundCreator, addPosRefundCollection, PosRefundOpenClosedError, posRefundsLogger, POS_REFUND_MIGRATION_CLOSE_WAIT_MS, submitOrderRefund, RefundAnswerPendingError, type PosRefund, type PosRefundStatus, type PosRefundCollection, refundableLines, priceRefund } from './refund';
 export { refundNeedsAdminLine } from './refund';
 export { refundTaxOf, type PosRefundTax, type PosRefundTaxRate } from './refund';
 export { sendOrderReopen, isOrderReopenInFlight, isReopenOffered, type OrderReopenOutcome, storeOrderForReopen, ReopenEntryError, TAX_EXEMPT_REOPEN_REFUSED, REOPEN_REFUSED_STATUSES, type ReopenEntryReason, reopenStoreOrder, REOPENED_NOT_LOADED, STORE_ORDER_OPEN_HERE, type ReopenStoreOrderOutcome } from './reopen';
