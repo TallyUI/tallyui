@@ -27,3 +27,18 @@ export function releaseVoid(orderId: string, legId: string): void {
 export function useVoidInFlight(orderId: string): boolean {
   return useSyncExternalStore(subscribe, () => [...inFlight].some((key) => key.startsWith(keyOf(orderId, ''))), () => false);
 }
+
+let warnedUnpaired = false;
+/** #1495: in development, warns once when a view gets beforeVoid without afterVoid. A void the core refuses after beforeVoid has run is reported only through afterVoid(leg, false). */
+export function warnUnpairedBeforeVoid(beforeVoid: unknown, afterVoid: unknown): void {
+  if (warnedUnpaired || !beforeVoid || afterVoid) return;
+  let production = true;
+  try {
+    production = process.env.NODE_ENV === 'production'; // written literally, so a bundler that inlines NODE_ENV can drop the warning
+  } catch {
+    // No `process`: treated as production, so the warning never shows there.
+  }
+  if (production) return;
+  warnedUnpaired = true;
+  console.warn('[@tallyui/components] beforeVoid was passed without afterVoid. When the core refuses a void after beforeVoid has run, only afterVoid(leg, false) reports it: pass afterVoid to reverse what beforeVoid wrote.');
+}

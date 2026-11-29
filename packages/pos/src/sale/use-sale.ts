@@ -67,6 +67,8 @@ export const CASH_PICK_LIMIT = 'Too many rounded cash payments on this sale: tak
 export const CASH_SETTLE_LIMIT = 'Too many rounded cash payments on this sale: take the rest by another method.';
 /** voidTender's refusal for cashVoidRefusal's 'later_cash_rounding' (ADR-094 item 6); the components translate it as pos_checkout.void_later_cash_first. */
 export const VOID_LATER_CASH_FIRST = 'Void the later cash payment first.';
+/** Why voidTender would refuse a payment now (#1495); sale.voidRefusal returns it, and voidTender maps it to its error. */
+export type VoidRefusal = 'sale_finished' | 'after_close' | 'leg_locked' | 'saving' | 'not_voidable' | 'later_cash_rounding';
 /** On the receipt the finished sale refuses edits and re-tender with this; `add` starts the next sale instead (v2 #2861). */
 export const SALE_FINISHED = 'This sale is finished. Start a new sale to change it.';
 /** startTender and complete() refuse with this while the order's store-priced coupons are stale or being priced again (TallyUI#710). */
@@ -281,6 +283,15 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     const refusal = busy() ? SALE_SAVING : stageNow.current.kind === 'receipt' ? SALE_FINISHED : liveLeg() ? SALE_HAS_PAYMENT : null;
     if (refusal) setError(refusal);
     return refusal;
+  }
+  function voidRefusalOf(paymentId: string): VoidRefusal | undefined {
+    if (stageNow.current.kind === 'receipt') return 'sale_finished';
+    const snapshot = builderNow.current.getSnapshot(), payment = snapshot.payments.find((p) => p.id === paymentId);
+    if (payment && countedLeg(payment)) return 'after_close';
+    if (payment?.locked) return 'leg_locked';
+    if (busy()) return 'saving';
+    if (!payment || (payment.method !== 'cash' && payment.method !== 'external') || !canVoidLeg(payment, paymentMethodOf(payment.method))) return 'not_voidable';
+    return cashVoidRefusal(snapshot, paymentId, builderNow.current.getCashRoundingParts());
   }
   /** An unlocked leg on the live sale is captured or in motion: its total must not move. */
   function liveLeg() {
@@ -1108,15 +1119,18 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     cashRoundingParts() {
       return Object.freeze(builderNow.current.getCashRoundingParts().map(({ paymentId, kind, minor }) => Object.freeze({ paymentId, kind, minor })));
     },
+    /** #1495: why voidTender would refuse this payment now, read from the live sale; undefined when it would void. voidTender runs this same check. Changes nothing and sets no error. */
+    voidRefusal(paymentId: string): VoidRefusal | undefined { return voidRefusalOf(paymentId); },
     /** The leg stays in order.payments as voided and counts nothing; removeTender removes only a leg that took no money. Refused on the receipt. */
     voidTender(paymentId: string): boolean {
-      if (stageNow.current.kind === 'receipt') { setError(SALE_FINISHED); return false; } // a finished sale's legs stay
-      const payment = builderNow.current.getSnapshot().payments.find((p) => p.id === paymentId);
-      if (payment && countedLeg(payment)) { setError(AFTER_CLOSE_PAYMENTS_CHANGED); return false; }
-      if (payment?.locked) return false;
-      if (locked()) return false;
-      if (!payment || (payment.method !== 'cash' && payment.method !== 'external') || !canVoidLeg(payment, paymentMethodOf(payment.method))) return false;
-      if (cashVoidRefusal(builderNow.current.getSnapshot(), paymentId, builderNow.current.getCashRoundingParts())) { setError(VOID_LATER_CASH_FIRST); return false; }
+      const refusal = voidRefusalOf(paymentId);
+      if (refusal) {
+        if (refusal === 'sale_finished') setError(SALE_FINISHED);
+        else if (refusal === 'after_close') setError(AFTER_CLOSE_PAYMENTS_CHANGED);
+        else if (refusal === 'saving') setError(SALE_SAVING);
+        else if (refusal === 'later_cash_rounding') setError(VOID_LATER_CASH_FIRST);
+        return false;
+      }
       builderNow.current.setPaymentStatus(paymentId, 'voided');
       droppedReferences.current.delete(paymentId);
       clearStaleError();

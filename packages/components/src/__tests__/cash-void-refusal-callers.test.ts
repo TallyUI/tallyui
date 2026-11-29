@@ -48,5 +48,5 @@ it('every production cashVoidRefusal call passes the parts', () => {
     }
     visit(tree);
   }
-  expect(calls).toBeGreaterThanOrEqual(3);
+  expect(calls).toBeGreaterThanOrEqual(2); // voidTender's live check and the cancel view's sequence pre-check; the ledger reads sale.voidRefusal (#1495)
 });

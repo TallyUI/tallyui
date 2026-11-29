@@ -30,9 +30,9 @@ const carries: ServerCapabilities = { orderCreate: 12, cashRounding: true };
 const unflagged: [string, ServerCapabilities][] = [['R13', { orderCreate: 12 }], ['R13b', { orderCreate: 12, cashRounding: false }]];
 
 let tender: ReturnType<typeof useTender>;
-function SharedTender({ methods, beforeVoid }: { methods?: PaymentMethodDescriptor[]; beforeVoid?: Parameters<typeof Tender>[0]['beforeVoid'] }) {
+function SharedTender({ methods, beforeVoid, afterVoid }: { methods?: PaymentMethodDescriptor[]; beforeVoid?: Parameters<typeof Tender>[0]['beforeVoid']; afterVoid?: Parameters<typeof Tender>[0]['afterVoid'] }) {
   tender = useTender(sale, methods);
-  return <Tender sale={sale} tender={tender} methods={methods} beforeVoid={beforeVoid} />;
+  return <Tender sale={sale} tender={tender} methods={methods} beforeVoid={beforeVoid} afterVoid={afterVoid} />;
 }
 const money = (amount: number) => formatMoney({ amount, currency: 'EUR' }) ?? '';
 const text = (id: string) => screen.getByTestId(id).textContent;
@@ -49,8 +49,8 @@ function start(quantity = 2, methods?: PaymentMethodDescriptor[], capabilities?:
   return id;
 }
 /** R2's sale: one untaxed custom line of 3122 (order.create 5 or above, which every cap here gives). */
-function startCustom(priceMinor: number, methods: PaymentMethodDescriptor[], capabilities: ServerCapabilities, beforeVoid?: Parameters<typeof Tender>[0]['beforeVoid']) {
-  render(<SaleHarness capabilities={capabilities}>{() => <SharedTender methods={methods} beforeVoid={beforeVoid} />}</SaleHarness>);
+function startCustom(priceMinor: number, methods: PaymentMethodDescriptor[], capabilities: ServerCapabilities, beforeVoid?: Parameters<typeof Tender>[0]['beforeVoid'], afterVoid?: Parameters<typeof Tender>[0]['afterVoid']) {
+  render(<SaleHarness capabilities={capabilities}>{() => <SharedTender methods={methods} beforeVoid={beforeVoid} afterVoid={afterVoid} />}</SaleHarness>);
   act(() => { expect(sale.addCustomLine({ name: 'Item', priceMinor, taxStatus: 'none' })).toMatchObject({ id: expect.any(String) }); });
   act(() => sale.startTender('cash'));
 }
@@ -338,6 +338,90 @@ it('S8 (i): a refused void from the ledger never reaches beforeVoid', async () =
   expect(journal).toEqual([]);
   expect(sale.error).toBe(VOID_LATER_CASH_FIRST);
   expect(sale.order.payments.find((leg) => leg.id === cashA)?.status).not.toBe('voided');
+});
+
+describe('live void refusals (#1495)', () => {
+  function later() {
+    let settle!: (value: boolean | void) => void;
+    const beforeVoid = vi.fn(() => new Promise<boolean | void>((resolve) => { settle = resolve; }));
+    return { beforeVoid, settle: async (value: boolean | void) => { await act(async () => { settle(value); }); } };
+  }
+
+  it('V1: a refusal that appears after the render never reaches beforeVoid', async () => {
+    const beforeVoid = vi.fn(), afterVoid = vi.fn();
+    const [line] = startLines([333, 333], rounding(five), carries, pricing, undefined, beforeVoid, afterVoid);
+    const cashA = cashPick(line, 335).id;
+    await act(async () => {
+      sale.addTender({ method: 'cash', amountMinor: 330, rounding: five });
+      press(`tender-leg-${cashA}-void`);
+    });
+    expect(beforeVoid).not.toHaveBeenCalled();
+    expect(afterVoid).not.toHaveBeenCalled();
+    expect(sale.error).toBe(VOID_LATER_CASH_FIRST);
+    expect(sale.order.payments.find((leg) => leg.id === cashA)?.status).not.toBe('voided');
+  });
+
+  it('V2: a refusal that appears during beforeVoid reaches afterVoid as false', async () => {
+    const { beforeVoid, settle } = later(), afterVoid = vi.fn();
+    const [line] = startLines([333, 333], rounding(five), carries, pricing, undefined, beforeVoid, afterVoid);
+    const cashA = cashPick(line, 335).id;
+    await act(async () => { press(`tender-leg-${cashA}-void`); });
+    act(() => { sale.addTender({ method: 'cash', amountMinor: 330, rounding: five }); });
+    await settle(undefined);
+    expect(afterVoid).toHaveBeenCalledTimes(1);
+    expect(afterVoid).toHaveBeenCalledWith(expect.objectContaining({ id: cashA }), false);
+    expect(sale.order.payments.find((leg) => leg.id === cashA)?.status).not.toBe('voided');
+    expect(sale.error).toBe(VOID_LATER_CASH_FIRST);
+  });
+
+  it('V4: the cancel-payment view never journals a refusal that appears after the render', async () => {
+    const beforeVoid = vi.fn(), afterVoid = vi.fn();
+    const [line] = startLines([333, 333], rounding(five), carries, pricing, undefined, beforeVoid, afterVoid);
+    const cashA = cashPick(line, 335).id;
+    fireEvent.click(screen.getByText('Back'));
+    await act(async () => {
+      sale.addTender({ method: 'cash', amountMinor: 330, rounding: five });
+      press('tender-cancel-confirm');
+    });
+    expect(beforeVoid).not.toHaveBeenCalled();
+    expect(afterVoid).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('tender-cancel-view')).toBeNull();
+    expect(sale.error).toBe(VOID_LATER_CASH_FIRST);
+    expect(sale.order.payments.find((leg) => leg.id === cashA)?.status).not.toBe('voided');
+  });
+
+  it('V5: in the cancel-payment view, a refusal during beforeVoid reaches afterVoid as false', async () => {
+    const { beforeVoid, settle } = later(), afterVoid = vi.fn();
+    const [line] = startLines([333, 333], rounding(five), carries, pricing, undefined, beforeVoid, afterVoid);
+    const cashA = cashPick(line, 335).id;
+    fireEvent.click(screen.getByText('Back'));
+    await act(async () => { press('tender-cancel-confirm'); });
+    act(() => { sale.addTender({ method: 'cash', amountMinor: 330, rounding: five }); });
+    await settle(undefined);
+    expect(afterVoid).toHaveBeenCalledTimes(1);
+    expect(afterVoid).toHaveBeenCalledWith(expect.objectContaining({ id: cashA }), false);
+    expect(screen.queryByTestId('tender-cancel-view')).toBeNull();
+    expect(sale.order.payments.find((leg) => leg.id === cashA)?.status).not.toBe('voided');
+    expect(sale.error).toBe(VOID_LATER_CASH_FIRST);
+  });
+
+  it("V6: voidRefusal is voidTender's own check and sets no error", () => {
+    const beforeVoid = vi.fn(), afterVoid = vi.fn();
+    const [line] = startLines([333, 333], rounding(five), carries, pricing, undefined, beforeVoid, afterVoid);
+    const cashA = cashPick(line, 335).id;
+    let cashB = '';
+    act(() => { cashB = sale.addTender({ method: 'cash', amountMinor: 330, rounding: five })!; });
+    const before = sale.error;
+    act(() => { expect(sale.voidRefusal(cashA)).toBe('later_cash_rounding'); });
+    expect(sale.error).toBe(before);
+    expect(sale.voidRefusal('missing')).toBe('not_voidable');
+    expect(sale.voidRefusal(cashB)).toBeUndefined();
+    act(() => { expect(sale.voidTender(cashA)).toBe(false); });
+    expect(sale.error).toBe(VOID_LATER_CASH_FIRST);
+    act(() => { expect(sale.voidTender(cashB)).toBe(true); });
+    expect(sale.voidRefusal(cashB)).toBe('not_voidable');
+    expect(sale.voidRefusal(cashA)).toBeUndefined();
+  });
 });
 
 it('S8 (i): Cancel and void never journals a void the core refuses', async () => {
@@ -835,8 +919,8 @@ it.each(unflagged)('%s down: without the cashRounding flag the pane takes the ex
 // Picks/legs follow-up (b), ADR-094 (desk ruling): a cash part pick rounds its own target and carries its own entry on a
 // cashRounding store; a later cash remainder rounds only the remainder. Increment 0.05 unless a test says otherwise.
 /** Untaxed custom lines in the tender stage; returns their line ids. */
-function startLines(prices: number[], methods = rounding(five), capabilities = carries, settings = pricing, drafts?: RxCollection, beforeVoid?: Parameters<typeof Tender>[0]['beforeVoid']) {
-  render(<SaleHarness settings={settings} capabilities={capabilities} drafts={drafts}>{() => <SharedTender methods={methods} beforeVoid={beforeVoid} />}</SaleHarness>);
+function startLines(prices: number[], methods = rounding(five), capabilities = carries, settings = pricing, drafts?: RxCollection, beforeVoid?: Parameters<typeof Tender>[0]['beforeVoid'], afterVoid?: Parameters<typeof Tender>[0]['afterVoid']) {
+  render(<SaleHarness settings={settings} capabilities={capabilities} drafts={drafts}>{() => <SharedTender methods={methods} beforeVoid={beforeVoid} afterVoid={afterVoid} />}</SaleHarness>);
   for (const [i, priceMinor] of prices.entries()) {
     act(() => { expect(sale.addCustomLine({ name: `L${i}`, priceMinor, taxStatus: 'none' })).toMatchObject({ id: expect.any(String) }); });
   }
