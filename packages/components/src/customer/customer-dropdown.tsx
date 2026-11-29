@@ -52,7 +52,6 @@ export function CustomerDropdown({ search, browse, selected, onSelect, onError, 
   const { customers, error } = pages;
   const chip = useRef<View>(null);
   const name = selected?.name ?? 'Guest';
-  // v2's onEndReachedThreshold={0.1}: within a tenth of the visible height of the end.
   const onScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
     if (nearListEnd(event)) void pages.more();
   };

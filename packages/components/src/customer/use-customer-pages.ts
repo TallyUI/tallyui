@@ -33,8 +33,12 @@ export function useCustomerPages(options: {
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [noResults, setNoResults] = useState(false);
+  // The shown rows' paging: their generation (any newer first page makes older pages stale), query, last page loaded
+  // (0 until the first page resolves), whether there is no more, and v2's latch (one later page in flight).
   const paging = useRef({ gen: 0, query: '', page: 0, done: false, busy: false });
 
+  // The first page: a search debounced, a blank query's browse at once (while active, when given), else nothing; a stale
+  // response dropped; nothing sent offline.
   useEffect(() => {
     paging.current = { gen: paging.current.gen + 1, query, page: 0, done: false, busy: false };
     const page = paging.current;
@@ -60,6 +64,8 @@ export function useCustomerPages(options: {
     return () => { clearTimeout(timer); paging.current.gen++; };
   }, [query, online, debounceMs, active, canBrowse]);
 
+  // v2's next page at the end of the list: the next page for the query the rows came from, one request at a time, never
+  // offline; rows are kept by customer id.
   const more = async () => {
     const page = paging.current;
     if (!online || !active || page.page < 1 || page.done || page.busy) return;
