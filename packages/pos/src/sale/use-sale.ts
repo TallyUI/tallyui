@@ -97,7 +97,7 @@ export const TAX_EXEMPT_REASON_NOT_EXEMPT = 'Turn on tax exemption before adding
 export const TAX_EXEMPT_REASON_UNAVAILABLE = 'This store does not take an exemption reason.';
 export const TAX_EXEMPT_REASON_LOCKED = 'The exemption reason cannot change while a payment is in progress or after one is taken. Start a new order to change it.';
 export const TAX_EXEMPT_REASON_REMOVED = 'This sale had an exemption reason, but this store no longer takes one, so the reason was removed.';
-export const TAX_EXEMPT_REASON_REQUIRED = 'This store needs the reason for the tax exemption before payment. Add it in the cart.';
+export const TAX_EXEMPT_REASON_REQUIRED = 'This store needs the reason for the tax exemption before payment.';
 export const TAX_EXEMPT_REASON_NOT_SENDABLE = "This store needs the exemption reason, but this sale's coupon cannot carry it. Remove the coupon or turn off tax exemption before payment.";
 /** ADR-092 6d: setMeta's refusal once the sale left the cart or money is live; custom fields change only in the cart. */
 export const META_CHANGE_REFUSED = 'Custom fields can only change in the cart. Cancel the payment to change them, or start a new order.';

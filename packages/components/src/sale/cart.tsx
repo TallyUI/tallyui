@@ -57,7 +57,8 @@ export function Cart({ sale, taxLabel = (ratePpm: number) => `Tax ${ratePpm / 10
     /** v2's note editing, owned by the Cart: the ⋮ menu gains "Order details" (first), which opens `OrderNoteSheet`
      * on `sale.order.note`, and the note row above the buttons shows that note and opens the sheet too. `label`
      * names the note (default "Customer note"; a platform whose note the customer never sees passes its own, e.g.
-     * "Order note"). Needs `checkout`; when given, it replaces `checkout.note`. */
+     * "Order note"). Needs `checkout`; when given, it replaces `checkout.note`. With `tenderLedger`, an "Order details"
+     * button under the ledger opens the same sheet while the sale is in tender. */
     noteSheet?: { label?: string };
     /** v2's checkout cart (stilled-cart.tsx): while `sale.stage` is tender, the payments ledger (each leg with its status and Cancel payment, then Total, Paid and Remaining) sits under the totals in place of the foot. `methods` names the legs, as on Tender. Pair it with `<Tender ledger={false} />`. `confirmVoid` asks v2's "Cancel this payment?" before a leg is voided (default `false`). `beforeVoid` runs before Cancel payment voids a leg, as on TenderLedger. */
     tenderLedger?: { methods?: PaymentMethodDescriptor[]; confirmVoid?: boolean; beforeVoid?: ComponentProps<typeof TenderLedger>['beforeVoid']; afterVoid?: ComponentProps<typeof TenderLedger>['afterVoid'] };
@@ -288,11 +289,16 @@ export function Cart({ sale, taxLabel = (ratePpm: number) => `Tax ${ratePpm / 10
         <Text accessibilityRole="alert" testID="cart-tax-exempt-reason-alert" className="text-destructive">
           {noteSheet ? 'Add the exemption reason in Order details before payment.' : 'Add the exemption reason before payment.'}
         </Text>
-        {noteSheet ? <Pressable accessibilityRole="button" onPress={() => onNoteOpenChange(true)} className="min-h-11 justify-center">
+        {noteSheet && !(tenderLedger && sale.stage.kind === 'tender') ? <Pressable accessibilityRole="button" onPress={() => onNoteOpenChange(true)} className="min-h-11 justify-center">
           <Text className="text-primary">Order details</Text>
         </Pressable> : null}
       </> : null}
-      {tenderLedger && sale.stage.kind === 'tender' ? <TenderLedger sale={sale} methods={tenderLedger.methods} confirmVoid={tenderLedger.confirmVoid} beforeVoid={tenderLedger.beforeVoid} afterVoid={tenderLedger.afterVoid} closing /> : checkout ? <CartFoot total={money(totals.totalMinor)} onCheckout={() => payWithReason(checkout.onCheckout)}
+      {tenderLedger && sale.stage.kind === 'tender' ? <>
+        <TenderLedger sale={sale} methods={tenderLedger.methods} confirmVoid={tenderLedger.confirmVoid} beforeVoid={tenderLedger.beforeVoid} afterVoid={tenderLedger.afterVoid} closing />
+        {noteSheet ? <Pressable accessibilityRole="button" testID="cart-tender-order-details" onPress={() => onNoteOpenChange(true)} className="min-h-11 justify-center">
+          <Text className="text-primary">Order details</Text>
+        </Pressable> : null}
+      </> : checkout ? <CartFoot total={money(totals.totalMinor)} onCheckout={() => payWithReason(checkout.onCheckout)}
         actions={noteSheet ? [{ label: 'Order details', onPress: () => onNoteOpenChange(true) }, ...(checkout.actions ?? [])] : checkout.actions}
         note={noteSheet ? { text: order.note, onPress: () => onNoteOpenChange(true) } : checkout.note} disabled={!order.lineItems.length} /> : <View className="flex-row gap-3">
         <Pressable accessibilityRole="button" disabled={!order.lineItems.length} onPress={() => payWithReason(() => sale.startTender('cash'))} className={pay}>

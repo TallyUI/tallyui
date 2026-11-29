@@ -7,10 +7,11 @@ import { click, SaleHarness, sale } from './sale-harness';
 
 afterEach(cleanup);
 
-function seed(mode?: 'optional' | 'required', orderCreate = 13, checkout = true, noteSheet = true) {
+function seed(mode?: 'optional' | 'required', orderCreate = 13, checkout = true, noteSheet = true, tenderLedger = false) {
   const onCheckout = vi.fn();
   render(<><SaleHarness capabilities={{ orderCreate, taxExempt: true, taxExemptReason: mode }}>
-    {(sale) => <Cart sale={sale} checkout={checkout ? { onCheckout } : undefined} noteSheet={noteSheet ? {} : undefined} />}
+    {(sale) => <Cart sale={sale} checkout={checkout ? { onCheckout } : undefined} noteSheet={noteSheet ? {} : undefined}
+      tenderLedger={tenderLedger ? {} : undefined} />}
   </SaleHarness><PortalHost /></>);
   act(() => { sale.addCustomLine({ name: 'Item', priceMinor: 1000 }); });
   return onCheckout;
@@ -179,4 +180,58 @@ it('R13 Pay requests the reason without directing staff to an absent note sheet'
   pay();
   expect(screen.getByTestId(alertId).textContent).toBe('Add the exemption reason before payment.');
   expect(screen.queryByRole('button', { name: 'Order details' })).toBeNull();
+});
+
+it('R14 opens Order details under the ledger and saves a reason in tender', { timeout: 20_000 }, () => {
+  seed('required', 13, true, true, true);
+  act(() => { sale.startTender('cash'); });
+  fireEvent.click(screen.getByTestId('cart-tender-order-details'));
+  expect(screen.getByTestId('order-note-sheet')).toBeTruthy();
+  toggle(); expect(sale.taxExempt).toBe(true);
+  change(reasonId, 'Charity');
+  expect(sale.taxExemptReason).toEqual({ text: 'Charity', certificateId: undefined });
+});
+
+it('R15 entering the reason in tender clears the payment refusal', { timeout: 20_000 }, () => {
+  seed('required', 13, true, true, true);
+  act(() => { sale.startTender('cash'); });
+  act(() => { sale.setTaxExempt(true); });
+  act(() => { sale.addTender({ method: 'cash', amountMinor: 100 }); });
+  const refusal = 'This store needs the reason for the tax exemption before payment.';
+  expect(screen.getByRole('alert').textContent).toBe(refusal);
+  fireEvent.click(screen.getByTestId('cart-tender-order-details'));
+  change(reasonId, 'Charity');
+  expect(screen.queryByText(refusal)).toBeNull();
+  expect(sale.error).toBeNull();
+});
+
+it('R16 omits the tender button without a note sheet', { timeout: 20_000 }, () => {
+  seed('required', 13, true, false, true);
+  act(() => { sale.startTender('cash'); });
+  expect(screen.queryByTestId('cart-tender-order-details')).toBeNull();
+});
+
+it('R17 omits the tender button in the cart stage', { timeout: 20_000 }, () => {
+  seed('required', 13, true, true, true);
+  expect(screen.queryByTestId('cart-tender-order-details')).toBeNull();
+});
+
+it('R18 omits the tender button without a ledger', { timeout: 20_000 }, () => {
+  seed('required', 13, true, true, false);
+  act(() => { sale.startTender('cash'); });
+  expect(screen.queryByTestId('cart-tender-order-details')).toBeNull();
+});
+
+it('R19 the reason alert does not duplicate the ledger’s Order details button', { timeout: 20_000 }, () => {
+  seed('required', 13, true, true, true);
+  act(() => { sale.setTaxExempt(true); });
+  pay();
+  act(() => {
+    sale.setTaxExemptReason({ text: 'Charity' });
+    sale.startTender('cash');
+    sale.setTaxExemptReason(null);
+  });
+  expect(sale.stage.kind).toBe('tender');
+  expect(screen.getByTestId(alertId).textContent).toBe('Add the exemption reason in Order details before payment.');
+  expect(screen.getAllByRole('button', { name: 'Order details' })).toHaveLength(1);
 });
