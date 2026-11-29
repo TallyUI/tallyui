@@ -38,6 +38,17 @@ function ProductEditNoticeToast({ notice, describe, dismiss }: {
 
 interface CellProps { doc: unknown; edit: ProductEditController; traits: ProductTraits }
 
+/** The snapshot's basis as a short line, when it differs from the price the table shows; undefined when they agree. A shown price without its own tax flag
+ * (the store-level setting applies) never differs on tax. */
+function basisHint(price: { currency: string; taxInclusive: boolean }, shown: { currency: string; taxInclusive?: boolean }): string | undefined {
+  const currency = price.currency.toUpperCase();
+  const currencyDiffers = currency !== shown.currency.toUpperCase();
+  const taxDiffers = shown.taxInclusive !== undefined && shown.taxInclusive !== price.taxInclusive;
+  const phrase = price.taxInclusive ? 'including tax' : 'before tax';
+  if (currencyDiffers) return taxDiffers ? `Price in ${currency}, ${phrase}` : `Price in ${currency}`;
+  return taxDiffers ? `Price ${phrase}` : undefined;
+}
+
 export function EditablePriceCell({ doc, field, edit, traits, context, currencySymbol = '$' }: CellProps & {
   field: 'basePrice' | 'salePrice'; context?: TraitContext; currencySymbol?: string;
 }) {
@@ -46,6 +57,7 @@ export function EditablePriceCell({ doc, field, edit, traits, context, currencyS
   const display = (money: Money) => formatMoney(money) ?? `${currencySymbol}${moneyInputText(money.amount, money.currency, format)}`;
   const resolved = resolvePrice(traits.getPrices(doc, context), context?.currency);
   const pulled = field === 'basePrice' ? resolved?.was ?? resolved?.current : resolved?.was && resolved.current;
+  const shown = pulled ?? resolved?.current;
   const target = edit.targetOf(doc);
   const cell = target ? edit.stateOf(target) : null;
   const snapshot = cell?.snapshot;
@@ -59,6 +71,7 @@ export function EditablePriceCell({ doc, field, edit, traits, context, currencyS
   }, [snapshot, field, format]);
 
   if (!target || !cell) return <Text>{pulled ? display(pulled) : '—'}</Text>;
+  const hint = (cell.phase === 'open' || cell.phase === 'saving') && price && shown ? basisHint(price, shown) : undefined;
   function commit() {
     if (!target || cell?.phase !== 'open' || !price) return;
     const amount = field === 'salePrice' && !text.trim() ? null : parsePrice(text, price.currency, format);
@@ -75,11 +88,13 @@ export function EditablePriceCell({ doc, field, edit, traits, context, currencyS
     {cell.phase === 'open' && !price ? <>
       <Text>{pulled ? display(pulled) : '—'}</Text>
       <Text testID="product-edit-locked">Not editable from the till.</Text>
-    </> : <TextInput testID={`product-edit-${field}`} accessibilityLabel={field === 'basePrice' ? 'Regular price' : 'Sale price'}
+    </> : <><TextInput testID={`product-edit-${field}`} accessibilityLabel={field === 'basePrice' ? 'Regular price' : 'Sale price'}
       inputMode="decimal" className="min-w-0 rounded-md border border-border bg-background px-3 py-2 text-right text-foreground"
       value={cell.phase === 'open' || cell.phase === 'saving' ? text : pulled ? moneyInputText(pulled.amount, pulled.currency, format) : ''}
       onFocus={() => edit.open(target, field)} onBlur={commit} onSubmitEditing={commit}
-      onChangeText={(next) => { if (cell.phase === 'open') { setText(next); setError(undefined); } }} />}
+      onChangeText={(next) => { if (cell.phase === 'open') { setText(next); setError(undefined); } }} />
+      {hint ? <Text testID="product-edit-basis" className="text-right text-xs text-muted-foreground">{hint}</Text> : null}
+    </>}
     {cell.phase === 'reading' || cell.phase === 'saving' ? <ActivityIndicator size="small" testID="product-edit-busy" /> : null}
     {error ? <Text testID="product-edit-error">{error}</Text> : null}
     {cell.notice?.field === field ? <ProductEditNoticeToast notice={cell.notice} describe={describe} dismiss={() => edit.dismiss(target)} /> : null}
