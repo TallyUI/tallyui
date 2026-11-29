@@ -39,6 +39,8 @@ export interface PaymentRow { method: string; label: string; amountMinor: number
 export interface GroupRow { key: string; name: string; quantity: number; netMinor: number; margin: Margin }
 export interface TaxRow { key: string; ratePpm: number; code?: string; label: string; taxMinor: number; netMinor: number | null }
 export interface DayPoint { day: StoreDay; grossMinor: number; orderCount: number; refundsMinor: number }
+/** One wall-clock hour of the store day, 0–23. */
+export interface HourPoint { hour: number; grossMinor: number; orderCount: number; refundsMinor: number }
 export interface SalesFiguresInput {
   orders: readonly ReportOrder[];
   /**
@@ -49,6 +51,11 @@ export interface SalesFiguresInput {
   refunds?: readonly ReportRefund[];
   range: DayRange;
   compare?: DayRange;
+  /**
+   * `'hour'` adds `hourly` for a range of one day: 24 points by the store zone's wall-clock hour. On a clock-change
+   * day the repeated hour's orders share one point and the skipped hour stays at zero. Default `'day'`.
+   */
+  bucket?: 'day' | 'hour';
   /** IANA zone of the store, or 'device'. */
   timezone: string;
 }
@@ -61,7 +68,8 @@ export interface SalesFigures {
   taxes: TaxRow[];
   refunds: { count: number; amountMinor: number; orders: number };
   series: DayPoint[];
-  comparison?: { range: DayRange; totals: SalesTotals; series: DayPoint[] };
+  hourly?: HourPoint[];
+  comparison?: { range: DayRange; totals: SalesTotals; series: DayPoint[]; hourly?: HourPoint[] };
 }
 
 export function inRange(at: string, range: DayRange, timezone: string): boolean {
@@ -137,6 +145,14 @@ function orderSpread(totals: number[]): { medianMinor: number; largestMinor: num
   return { medianMinor: medianMinor(values), largestMinor: values.length ? values[values.length - 1] : null };
 }
 
+function hourOf(at: string, timezone: string): number {
+  const instant = new Date(at.endsWith('Z') ? at : `${at}Z`);
+  const format = new Intl.DateTimeFormat('en-US', {
+    timeZone: timezone === 'device' ? undefined : timezone, hour: '2-digit', hourCycle: 'h23',
+  });
+  return Number(format.formatToParts(instant).find((part) => part.type === 'hour')!.value) % 24;
+}
+
 function periodFigures(input: SalesFiguresInput, range: DayRange) {
   const orders = input.orders.filter((order) => inRange(order.at, range, input.timezone));
   const refunds = (input.refunds ?? []).filter((refund) => inRange(refund.at, range, input.timezone));
@@ -150,6 +166,8 @@ function periodFigures(input: SalesFiguresInput, range: DayRange) {
   };
   const series: DayPoint[] = daysOf(range).map((day) => ({ day, grossMinor: 0, orderCount: 0, refundsMinor: 0 }));
   const byDay = new Map(series.map((point) => [point.day, point]));
+  const hourly = input.bucket === 'hour' && range.from === range.to
+    ? Array.from({ length: 24 }, (_, hour) => ({ hour, grossMinor: 0, orderCount: 0, refundsMinor: 0 })) : undefined;
   for (const order of orders) {
     totals.grossMinor += order.totalMinor;
     totals.taxMinor += order.taxMinor;
@@ -159,21 +177,27 @@ function periodFigures(input: SalesFiguresInput, range: DayRange) {
     const point = byDay.get(businessDayOf(order.at, input.timezone))!;
     point.grossMinor += order.totalMinor;
     point.orderCount += 1;
+    if (hourly) {
+      const hour = hourly[hourOf(order.at, input.timezone)];
+      hour.grossMinor += order.totalMinor;
+      hour.orderCount += 1;
+    }
   }
   for (const refund of refunds) {
     totals.refundsMinor += Math.abs(refund.amountMinor);
     byDay.get(businessDayOf(refund.at, input.timezone))!.refundsMinor += Math.abs(refund.amountMinor);
+    if (hourly) hourly[hourOf(refund.at, input.timezone)].refundsMinor += Math.abs(refund.amountMinor);
   }
   totals.netMinor = totals.grossMinor - totals.taxMinor - totals.roundingMinor;
   totals.grossAfterRefundsMinor =
     totals.grossMinor - (totals.refundBasis === 'dated' ? totals.refundsMinor : totals.embeddedRefundsMinor);
   totals.averageMinor = orders.length ? Math.round(totals.grossMinor / orders.length) : 0;
   Object.assign(totals, orderSpread(orders.map((order) => order.totalMinor)));
-  return { orders, refunds, totals, series };
+  return { orders, refunds, totals, series, hourly };
 }
 
 export function salesFigures(input: SalesFiguresInput): SalesFigures {
-  const { orders, refunds, totals, series } = periodFigures(input, input.range);
+  const { orders, refunds, totals, series, hourly } = periodFigures(input, input.range);
   const payments = new Map<string, PaymentRow>();
   const products = new Map<string, { name: string; lines: ReportLine[] }>();
   const categories = new Map<string, { name: string; lines: ReportLine[] }>();
@@ -220,9 +244,11 @@ export function salesFigures(input: SalesFiguresInput): SalesFigures {
     refunds: { count: refunds.length, amountMinor: totals.refundsMinor, orders: new Set(refunds.map((refund) => refund.orderId)).size },
     series,
   };
+  if (hourly) result.hourly = hourly;
   if (input.compare) {
     const comparison = periodFigures(input, input.compare);
     result.comparison = { range: input.compare, totals: comparison.totals, series: comparison.series };
+    if (comparison.hourly) result.comparison.hourly = comparison.hourly;
   }
   return result;
 }
