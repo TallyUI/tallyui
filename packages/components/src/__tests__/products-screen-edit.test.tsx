@@ -188,7 +188,7 @@ describe('Products screen inline editing', () => {
   });
 
   it('E13 leaves blank stock without an error or a commit when the snapshot has no count', () => {
-    const { edit } = renderEditable({ stockOnHand: { quantity: null, location: null } });
+    const { edit } = renderEditable({ stockOnHand: { quantity: null } });
     const stock = input('Stock on hand');
     expect(stock.value).toBe('');
     fireEvent.blur(stock);
