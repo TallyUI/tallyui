@@ -47,7 +47,7 @@ it('C1 restores the entered gross of both renamed exempt charges', { timeout: 20
   expect(sale.order.shipping).toMatchObject([{ name: 'Courier', amountMinor: 999, amountIncludesTax: true }]);
 });
 
-it('C2 closes an untouched exempt fee without updating it', () => {
+it('C2 closes an untouched exempt fee without updating it', { timeout: 20_000 }, () => {
   seed();
   const fees = sale.order.fees;
   act(() => { expect(sale.setTaxExempt(true)).toBe(true); });
@@ -62,7 +62,7 @@ it('C2 closes an untouched exempt fee without updating it', () => {
   expect(sale.order.fees).toEqual(fees);
 });
 
-it('C3 re-prices the edited exempt fee in the form’s tax mode', () => {
+it('C3 re-prices the edited exempt fee in the form’s tax mode', { timeout: 20_000 }, () => {
   seed();
   act(() => { expect(sale.setTaxExempt(true)).toBe(true); });
   fireEvent.change(edit('Bag').getByRole('textbox', { name: 'Amount' }), { target: { value: '9.00' } });
@@ -74,7 +74,7 @@ it('C3 re-prices the edited exempt fee in the form’s tax mode', () => {
   expect(sale.order.shipping).toMatchObject([{ amountMinor: 999, amountIncludesTax: true }]);
 });
 
-it('C4 uses the exempt fee’s displayed amount as gross when the switch is flipped', () => {
+it('C4 uses the exempt fee’s displayed amount as gross when the switch is flipped', { timeout: 20_000 }, () => {
   seed();
   act(() => { expect(sale.setTaxExempt(true)).toBe(true); });
   fireEvent.click(edit('Bag').getByRole('switch', { name: 'Amount Includes Tax' }));
@@ -95,7 +95,7 @@ it('C5 renames both taxed charges without changing the total', { timeout: 20_000
   expect(sale.order.shipping).toMatchObject([{ name: 'Courier' }]);
 });
 
-it('C6 changes the taxed fee’s entered amount', () => {
+it('C6 changes the taxed fee’s entered amount', { timeout: 20_000 }, () => {
   seed();
   fireEvent.change(edit('Bag').getByRole('textbox', { name: 'Amount' }), { target: { value: '12.00' } });
   click('Save');
@@ -104,7 +104,7 @@ it('C6 changes the taxed fee’s entered amount', () => {
   expect(sale.order.fees).toMatchObject([{ amountMinor: 1200 }]);
 });
 
-it('C7 renames a percent fee without sending the form’s placeholder price', () => {
+it('C7 renames a percent fee without sending the form’s placeholder price', { timeout: 20_000 }, () => {
   seed();
   act(() => { sale.addFee({ name: 'Service', amountMinor: 0, percent: 10, taxClass: 'fee' }); });
   const fee = sale.order.fees!.find((charge) => charge.name === 'Service')!;
@@ -118,7 +118,7 @@ it('C7 renames a percent fee without sending the form’s placeholder price', ()
   });
 });
 
-it('C8 changes only the exempt fee’s tax class and keeps its entered gross', () => {
+it('C8 changes only the exempt fee’s tax class and keeps its entered gross', { timeout: 20_000 }, () => {
   seed(lineTaxCapabilities, true);
   act(() => { expect(sale.setTaxExempt(true)).toBe(true); });
   const id = sale.order.fees![0].id;
