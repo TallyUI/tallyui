@@ -7401,3 +7401,85 @@ interface OrderCreatePayload {
   waits 10 minutes. The Medusa connector calls
   `POST /tally/v1/display/renew` with the token in the header, as the other display calls do; the medusapos plugin
   adds the route and turns on expiry only at the release that carries slice B.
+
+## ADR-097 Refund tax: a till refund records its tax by rate, and the Z takes it off that rate
+
+- **Date:** 2026-11-29 · **Status:** Accepted (front desk: batch 6, 2026-11-22; batch 8, 2026-11-23; rulings of
+  2026-11-29) · **Relates to:** ADR-080 and its amendments (till refunds), ADR-070 (strict payloads: the refund's tax
+  is not on the wire), ADR-078 3a (the opener that migrates a collection), ADR-094 (the Z's cash rounding line, whose
+  shape the unassigned figure follows), ADR-090 ruling 38 (the Z's store-paid tax note). WCPOS v2 is the reference for
+  features and taste.
+- **Decision.** Front desk, 2026-11-22 (batch 6), verbatim: "D1 yes: PosRefund.tax and pos_refunds v0→v1 identity
+  migration, one-way, READY with the diff and a migration test on a v0 fixture. D2 changed: derive the per-rate figures
+  from the refunded lines' own tax rows (exact per line, quantity-proportional within a line with the leftover cent
+  rule the order builder uses), not a proportional split of the order; taxMinor alone only when the lines carry no tax
+  rows. The Z's per-rate table must stay right after a partial mixed-rate refund, so add that test. D3 changed: a
+  shipping refund records its tax by the same per-line rule when the shipping line carries tax rows; adjustment
+  refunds record none, with the Z note; store-recorded refunds stay amount-only. Add an ADR for refund tax covering
+  D1-D3."
+
+  Front desk, 2026-11-23 (batch 8), verbatim: "Q1 accepted as recommended (optional taxLines on StoreOrderLine and
+  StoreOrderCharge, used when present; single-rate order takes the line tax whole; otherwise unassigned; Woo fills rows
+  in the next PR; FYI to medusapos and vendurepos), with one addition: unassigned refund tax is its own figure in the
+  closure data, so rates minus assigned refund tax minus unassigned equals total tax on the Z, and a test proves that
+  sum on a partial mixed-rate refund with no rows. The ADR records the fallback order. Q2 yes, as the 3.7.0 precedent.
+  Q3 (a): "Refund tax is shown by rate for returned items and shipping only. Adjustment refunds, and refund tax with no
+  recorded rate, are listed separately." (it must be true: the unassigned figure is shown, per Q1)."
+
+  Front desk, 2026-11-29, verbatim: "Q1 yes, as a fix: apportion against the basis priceRefund uses (soldTaxMinor when
+  present), fixture with sold figures, and a test that the per-rate rows sum to priceRefund's tax share on a Medusa
+  line. Q2 yes: d7 stands, drop the report part; ship PosRefund.tax + v1 migration + Z per-rate refund rows; backlog
+  line "refunds on the report's tax rows = d7 amendment". Q3 yes: store refunds stay amount-only; backlog line."
+- **Details:**
+  1. **The rule** (`refundTaxOf`, `packages/pos/src/refund/refund-tax.ts`). A refunded line's tax basis is
+     `soldTaxMinor` when present, else `taxMinor`, as `priceRefund` prices it (2026-11-29 Q1). Its tax goes to a rate
+     in this fallback order (batch 8 Q1):
+     1. **The line's own rows.** When the line's `taxLines` amounts are whole, not negative and sum to the basis, the
+        line's cumulative tax for the quantity refunded so far (quantity-proportional, half up) is apportioned over
+        the rows by largest remainders, before and after this refund. Each row takes the difference, so repeated
+        partial refunds of a line sum to its tax exactly.
+     2. **A single-rate order.** Otherwise, when the order's own rows (`orderTaxLines`) are all one rate, the line's
+        whole tax share goes to that rate.
+     3. **Unassigned.** Otherwise the tax counts in `taxMinor` and in no row.
+
+     Shipping (D3) takes a share of the shipping lines' tax in proportion to the amount refunded, cumulative against
+     the shipping refunded before, and then follows the same fallback order over the shipping lines' rows. An
+     adjustment carries no tax.
+  2. **Storage (D1).** `pos_refunds` moves to schema version 1 with an optional `tax: { taxMinor, rates? }` and an
+     identity migration. The collection opens through `addPosRefundCollection(db)`, built on the ADR-078 3a opener.
+     `posRefundCollection()` throws, naming the new opener (batch 8 Q2). `submitOrderRefund` takes an optional `tax`
+     and records it on the first write only. The migration test runs on a v0 record in memory storage.
+  3. **The form.** `RefundForm` computes the tax and calls `onConfirm(value, { tax })`. It takes optional
+     `shippingLines` and `orderTaxLines`. `RefundFormValue`, the wire payload, is unchanged, and the caller passes
+     `tax` to `submitOrderRefund`.
+  4. **The Z.** In `writeClosure`, each counted refund's rates come off the session's `tax_rates` rows. A rate is
+     matched first by code and rate, then to the one row at that rate, and otherwise becomes a new row. Rows may go
+     negative, because a refund counts in the session it was made in.
+
+     `breakdowns` gains three keys, each present only when set:
+     - `refunds_tax_minor`, the sum of the counted refunds' `tax.taxMinor`;
+     - `refunds_tax_unassigned_minor`, the part of it with no rate, which is its own figure (batch 8 Q1);
+     - `refunds_tax_partial`, set when a counted refund has no `tax`, a non-zero `adjustmentMinor` or an unassigned
+       part.
+
+     On the Z, Σ `tax_rates[].tax_minor` − `refunds_tax_unassigned_minor` = the session's sales tax −
+     `refunds_tax_minor` (test B8, on a partial mixed-rate refund with no rows).
+
+     The Z document carries `refund_tax_note` (`REFUND_TAX_NOTE`, the batch 8 Q3 (a) wording) when the flag is set.
+     It shows the unassigned figure as `refund_tax_unassigned`, under TallyUI's own label key
+     `reports.document.refund_tax_unassigned`, which the WCPOS server template does not have. `ClosureSheet` shows the
+     note.
+  5. **Not done here, backlog lines** (2026-11-29 Q2 and Q3):
+     - "refunds on the report's tax rows = d7 amendment"
+     - "use store refund lines' tax when present"
+
+     Each connector fills `taxLines` in its own lane: WooCommerce in its next PR, with an FYI to medusapos and
+     vendurepos (batch 8 Q1).
+- **Consequences:**
+  - The `pos_refunds` migration is one-way: an app on this release cannot be rolled back onto version 0 data.
+  - A refund recorded before version 1 has no `tax`. Its tax stays out of both the rates and the unassigned figure,
+    and the Z only flags it with the note.
+  - A refund whose sale was made in an earlier session takes its tax off this session's row for that rate. That row
+    can go negative.
+  - The note shows whenever a counted refund carries an adjustment, including the cash rounding share that a final
+    refund returns through `adjustmentMinor` (ADR-094 item 4).
