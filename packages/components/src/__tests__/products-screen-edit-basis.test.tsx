@@ -12,6 +12,10 @@ const priced = { ...baseOnly, variants: [{ id: 'grey', title: 'Grey', sku: 'GREY
   currency_code: 'eur', original_amount: 20, calculated_amount: 20, is_original_price_tax_inclusive: true,
   is_calculated_price_tax_inclusive: true, calculated_price: { price_list_type: null },
 } }] };
+const onSale = { ...priced, variants: [{ ...priced.variants[0], calculated_price: {
+  ...priced.variants[0].calculated_price, calculated_amount: 16,
+  is_calculated_price_tax_inclusive: false, calculated_price: { price_list_type: 'sale' },
+} }] };
 const target = { productId: baseOnly.id, variantId: 'grey' };
 const basePrice = { amount: 1750, currency: 'EUR', taxInclusive: false };
 const idle: ProductEditCell = { phase: 'idle', snapshot: null, notice: null };
@@ -96,8 +100,11 @@ describe('Products screen inline price basis', () => {
     expect(regularHint()?.textContent).toBe('Price in USD');
   });
 
-  it('B9 shows no hint in either idle price field', () => {
-    renderEditable(priced);
+  it('B9 shows no hint in either idle price field, even with a snapshot', () => {
+    const { setCell } = renderEditable(priced);
+    setCell({ phase: 'idle', snapshot: {
+      basePrice: { ...basePrice, currency: 'USD' }, salePrice: { amount: null, currency: 'USD', taxInclusive: false },
+    }, notice: null });
     expect(regularHint()).toBeNull();
     expect(saleHint()).toBeNull();
   });
@@ -107,5 +114,12 @@ describe('Products screen inline price basis', () => {
     edit.targetOf.mockReturnValue(null);
     render(table(baseOnly, edit));
     expect(row().queryByTestId('product-edit-basis')).toBeNull();
+  });
+
+  it('B11 compares the regular field with the price a sale replaces', () => {
+    const { setCell } = renderEditable(onSale, { basePrice: { ...basePrice, taxInclusive: true } });
+    expect(regularHint()).toBeNull();
+    setCell({ phase: 'open', snapshot: { basePrice }, notice: null });
+    expect(regularHint()?.textContent).toBe('Price before tax');
   });
 });

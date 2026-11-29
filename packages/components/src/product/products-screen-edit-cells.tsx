@@ -93,7 +93,7 @@ export function EditablePriceCell({ doc, field, edit, traits, context, currencyS
       value={cell.phase === 'open' || cell.phase === 'saving' ? text : pulled ? moneyInputText(pulled.amount, pulled.currency, format) : ''}
       onFocus={() => edit.open(target, field)} onBlur={commit} onSubmitEditing={commit}
       onChangeText={(next) => { if (cell.phase === 'open') { setText(next); setError(undefined); } }} />
-      {hint ? <Text testID="product-edit-basis" className="text-xs text-muted-foreground">{hint}</Text> : null}
+      {hint ? <Text testID="product-edit-basis" className="text-right text-xs text-muted-foreground">{hint}</Text> : null}
     </>}
     {cell.phase === 'reading' || cell.phase === 'saving' ? <ActivityIndicator size="small" testID="product-edit-busy" /> : null}
     {error ? <Text testID="product-edit-error">{error}</Text> : null}
