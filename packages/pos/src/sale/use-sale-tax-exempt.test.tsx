@@ -649,3 +649,75 @@ it.each([
   expect(result.current.order.paidMinor).toBe(result.current.order.totalMinor);
   expect(result.current.error).toBeNull();
 });
+
+it('G1: an exempt sale whose store drops the capability starts no tender until exemption is turned off', () => {
+  const gone = { orderCreate: 12, coupons: true };
+  const { result, rerender, options } = renderSale();
+  add(result); toggle(result, true);
+  rerender({ ...options, capabilities: gone });
+  for (const method of ['cash', 'external'] as const) {
+    act(() => result.current.startTender(method));
+    expect(result.current.stage.kind).toBe('cart');
+    expect(result.current.order.paidMinor).toBe(0);
+    expect(result.current.error).toBe(TAX_EXEMPT_UNAVAILABLE);
+  }
+  toggle(result, false);
+  expect(result.current.taxExempt).toBe(false);
+  act(() => result.current.startTender('cash'));
+  expect(result.current.stage.kind).toBe('tender');
+});
+
+it('G2: setTender is refused on an exempt sale without the capability, and clearing is allowed', () => {
+  const gone = { orderCreate: 12, coupons: true };
+  const { result, rerender, options } = renderSale();
+  add(result); toggle(result, true);
+  rerender({ ...options, capabilities: gone });
+  act(() => result.current.setTender({ method: 'cash', amountMinor: 100 }));
+  expect(result.current.order.payments).toHaveLength(0);
+  expect(result.current.error).toBe(TAX_EXEMPT_UNAVAILABLE);
+  act(() => result.current.setTender(null));
+  expect(result.current.error).toBeNull();
+});
+
+it('G3: addTender is refused from the cart and mid-tender once the capability drops', () => {
+  const gone = { orderCreate: 12, coupons: true };
+  const { result, rerender, options } = renderSale();
+  add(result); toggle(result, true);
+  rerender({ ...options, capabilities: gone });
+  act(() => { expect(result.current.addTender({ method: 'cash', amountMinor: 100 })).toBeNull(); });
+  expect(result.current.order.paidMinor).toBe(0);
+  expect(result.current.error).toBe(TAX_EXEMPT_UNAVAILABLE);
+
+  const mid = renderSale();
+  add(mid.result); toggle(mid.result, true);
+  act(() => mid.result.current.startTender('cash'));
+  expect(mid.result.current.stage.kind).toBe('tender');
+  mid.rerender({ ...mid.options, capabilities: gone });
+  act(() => { expect(mid.result.current.addTender({ method: 'cash', amountMinor: mid.result.current.order.totalMinor })).toBeNull(); });
+  expect(mid.result.current.order.paidMinor).toBe(0);
+  expect(mid.result.current.error).toBe(TAX_EXEMPT_UNAVAILABLE);
+});
+
+it('G4: when the capability returns the exempt sale pays and completes, and a taxed sale pays without it', async () => {
+  const gone = { orderCreate: 12, coupons: true };
+  const { pos_orders } = await db.addCollections({ pos_orders: posOrderCollection() });
+  const { result, rerender, options } = renderSale({ onSaleCompleted: async order => { await pos_orders.insert(order); } });
+  add(result); toggle(result, true);
+  rerender({ ...options, capabilities: gone });
+  act(() => result.current.startTender('cash'));
+  expect(result.current.error).toBe(TAX_EXEMPT_UNAVAILABLE);
+  rerender({ ...options, capabilities: options.capabilities });
+  act(() => result.current.startTender('cash'));
+  expect(result.current.stage.kind).toBe('tender');
+  takeCash(result, result.current.order.totalMinor);
+  await act(() => result.current.complete());
+  expect(result.current.stage.kind).toBe('receipt');
+  expect((await pos_orders.findOne().exec())?.toJSON()).toMatchObject({ taxExempt: true, taxMinor: 0 });
+
+  const { result: taxed } = renderSale({ capabilities: gone });
+  add(taxed);
+  act(() => taxed.current.startTender('cash'));
+  takeCash(taxed, taxed.current.order.totalMinor);
+  expect(taxed.current.order.paidMinor).toBe(taxed.current.order.totalMinor);
+  expect(taxed.current.error).toBeNull();
+});

@@ -513,6 +513,11 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     return null;
   }
 
+  /** vendurepos#568: an exempt sale whose store no longer offers exemption takes no payment; finalize would refuse it after the money is taken. Turning exemption off stays allowed. */
+  function taxExemptUnavailableRefusal(): string | null {
+    return builderNow.current.getSnapshot().taxExempt && opts.capabilities?.taxExempt !== true ? TAX_EXEMPT_UNAVAILABLE : null;
+  }
+
   function setTender(tender: { method: 'cash' | 'external'; methodId?: string; amountMinor: number; reference?: string } | null) {
     if (stageNow.current.kind === 'receipt') return setError(SALE_FINISHED); // a finished sale's tender stays
     if (locked()) return;
@@ -520,6 +525,8 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     if (taxIdsRefused) return setError(taxIdsRefused);
     const reasonRefused = tender && taxExemptReasonRefusal();
     if (reasonRefused) return setError(reasonRefused);
+    const exemptRefused = tender && taxExemptUnavailableRefusal();
+    if (exemptRefused) return setError(exemptRefused);
     // An after-close sale's money is what its closure counted, so the sale takes and gives none (ADR-077).
     if (tender && builderNow.current.getSnapshot().afterClose) return setError(AFTER_CLOSE_PAYMENTS_CHANGED);
     const builder = builderNow.current;
@@ -995,6 +1002,8 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       if (taxIdsRefused) return setError(taxIdsRefused);
       const reasonRefused = taxExemptReasonRefusal();
       if (reasonRefused) return setError(reasonRefused);
+      const exemptRefused = taxExemptUnavailableRefusal();
+      if (exemptRefused) return setError(exemptRefused);
       if (!opts.tenderGate) return begin(method, options);
       if (locked()) return;
       const current = builderNow.current.getSnapshot();
@@ -1030,6 +1039,8 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       if (taxIdsRefused) { setError(taxIdsRefused); return null; }
       const reasonRefused = taxExemptReasonRefusal();
       if (reasonRefused) { setError(reasonRefused); return null; }
+      const exemptRefused = taxExemptUnavailableRefusal();
+      if (exemptRefused) { setError(exemptRefused); return null; }
       if (tender.method === 'cash' && tender.status !== undefined && tender.status !== 'captured') return null;
       if (tender.units) {
         const { lineItems, payments } = builderNow.current.getSnapshot();
