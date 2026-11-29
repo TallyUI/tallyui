@@ -7430,28 +7430,43 @@ interface OrderCreatePayload {
   present), fixture with sold figures, and a test that the per-rate rows sum to priceRefund's tax share on a Medusa
   line. Q2 yes: d7 stands, drop the report part; ship PosRefund.tax + v1 migration + Z per-rate refund rows; backlog
   line "refunds on the report's tax rows = d7 amendment". Q3 yes: store refunds stay amount-only; backlog line."
+
+  Front desk, 2026-11-29 (after the re-derive), verbatim: "Q1 yes, Sainte-Laguë over the cumulative refunded tax, each
+  refund recording the difference from what earlier refunds recorded. Fixed tie-break (lowest row index), and a
+  property test over 3+ rows and random refund sequences: no negative per-rate figure in any refund, each refund's rows
+  sum to its tax, a full refund lands exactly on the sold rows, and 1–2 rows match the largest-remainder figures. Your
+  7-over-1/3/3 case as a named fixture. Amend the ADR line that named largest remainders. Q2 yes: no tax recorded when
+  shippingLines is absent or the shipping amount is out of range, so the Z flags it. Test both. Q3 yes, your wording as
+  written." The Q3 wording: "Refund tax is shown by rate for returned items and shipping. Refund tax with no recorded
+  rate is listed separately; adjustment refunds and older refunds are in the refund total only."
 - **Details:**
   1. **The rule** (`refundTaxOf`, `packages/pos/src/refund/refund-tax.ts`). A refunded line's tax basis is
      `soldTaxMinor` when present, else `taxMinor`, as `priceRefund` prices it (2026-11-29 Q1). Its tax goes to a rate
      in this fallback order (batch 8 Q1):
      1. **The line's own rows.** When the line's `taxLines` amounts are whole, not negative and sum to the basis, the
         line's cumulative tax for the quantity refunded so far (quantity-proportional, half up) is apportioned over
-        the rows by largest remainders, before and after this refund. Each row takes the difference, so repeated
-        partial refunds of a line sum to its tax exactly.
+        the rows by Sainte-Laguë (highest averages, divisors 1, 3, 5, …, ties to the lowest row index), before and
+        after this refund. Each row takes the difference, so repeated partial refunds of a line sum to its tax
+        exactly. Sainte-Laguë is house-monotone, so no refund records a negative figure on a rate. Largest remainders,
+        named here first, is not: a quantity-5 line with tax 7 over rows 1/3/3, refunded 2, 1, 1 and 1, recorded −1 on
+        a rate (2026-11-29 re-derive; test RT13). On one or two rows the two methods give the same figures (RT12).
      2. **A single-rate order.** Otherwise, when the order's own rows (`orderTaxLines`) are all one rate, the line's
         whole tax share goes to that rate.
      3. **Unassigned.** Otherwise the tax counts in `taxMinor` and in no row.
 
      Shipping (D3) takes a share of the shipping lines' tax in proportion to the amount refunded, cumulative against
-     the shipping refunded before, and then follows the same fallback order over the shipping lines' rows. An
-     adjustment carries no tax.
+     the shipping refunded before, and then follows the same fallback order over the shipping lines' rows. When a
+     shipping amount is refunded but the shipping lines are absent, or the amount is outside what is left to refund,
+     `refundTaxOf` returns no tax at all, so the record has no `tax` and the Z flags it (2026-11-29 Q2). An adjustment
+     carries no tax.
   2. **Storage (D1).** `pos_refunds` moves to schema version 1 with an optional `tax: { taxMinor, rates? }` and an
      identity migration. The collection opens through `addPosRefundCollection(db)`, built on the ADR-078 3a opener.
      `posRefundCollection()` throws, naming the new opener (batch 8 Q2). `submitOrderRefund` takes an optional `tax`
-     and records it on the first write only. The migration test runs on a v0 record in memory storage.
+     and records it when an attempt is first written: a resend of the same envelope keeps it, and a new envelope that
+     replaces a rejected or unsent attempt records its own call's `tax`, or none. The migration test runs on a v0 record in memory storage.
   3. **The form.** `RefundForm` computes the tax and calls `onConfirm(value, { tax })`. It takes optional
-     `shippingLines` and `orderTaxLines`. `RefundFormValue`, the wire payload, is unchanged, and the caller passes
-     `tax` to `submitOrderRefund`.
+     `shippingLines` and `orderTaxLines`. `extra.tax` is absent when `refundTaxOf` records none. `RefundFormValue`, the
+     wire payload, is unchanged, and the caller passes `tax` to `submitOrderRefund`.
   4. **The Z.** In `writeClosure`, each counted refund's rates come off the session's `tax_rates` rows. A rate is
      matched first by code and rate, then to the one row at that rate, and otherwise becomes a new row. Rows may go
      negative, because a refund counts in the session it was made in.
@@ -7465,7 +7480,8 @@ interface OrderCreatePayload {
      On the Z, Σ `tax_rates[].tax_minor` − `refunds_tax_unassigned_minor` = the session's sales tax −
      `refunds_tax_minor` (test B8, on a partial mixed-rate refund with no rows).
 
-     The Z document carries `refund_tax_note` (`REFUND_TAX_NOTE`, the batch 8 Q3 (a) wording) when the flag is set.
+     The Z document carries `refund_tax_note` (`REFUND_TAX_NOTE`, the 2026-11-29 Q3 wording, which replaced batch 8
+     Q3 (a)) when the flag is set.
      It shows the unassigned figure as `refund_tax_unassigned`, under TallyUI's own label key
      `reports.document.refund_tax_unassigned`, which the WCPOS server template does not have. `ClosureSheet` shows the
      note.
@@ -7483,3 +7499,6 @@ interface OrderCreatePayload {
     can go negative.
   - The note shows whenever a counted refund carries an adjustment, including the cash rounding share that a final
     refund returns through `adjustmentMinor` (ADR-094 item 4).
+  - A refund that returns shipping with no shipping lines records no tax, like a refund made before version 1. The
+    note's "older refunds" is meant to cover both.
+  - Sainte-Laguë runs one step per unit of the tax it apportions, times the number of rows.

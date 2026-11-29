@@ -28,7 +28,7 @@ type Values = Record<string, unknown>;
 export const TAX_ROUNDING_MIXED_NOTE = "This register's sales used more than one tax rounding method. Each sale's tax is as its receipt showed.";
 /** The Z report's line when the session holds a reopened sale: its tax rates are the whole order's (ADR-090 ruling 38). */
 export const TAX_STORE_PAID_NOTE = 'Tax rates include tax on amounts paid earlier in the store.';
-/** The Z report's line when refund tax is not all by rate (ADR-097; wording approved by the Front desk, batch 8, 23 Nov). */
+/** The Z report's line when refund tax is not all by rate (ADR-097; wording approved by the Front desk, 29 Nov, replacing batch 8). */
 export const REFUND_TAX_NOTE = 'Refund tax is shown by rate for returned items and shipping. Refund tax with no recorded rate is listed separately; adjustment refunds and older refunds are in the refund total only.';
 /** `writeClosure`'s own `breakdowns.movements` shape (session-store.ts): every entry carries at
  * least a string `id` and `reason`, so callers can read them without a cast. */
