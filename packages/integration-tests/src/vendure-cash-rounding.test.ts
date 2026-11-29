@@ -2,6 +2,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { createVendureConnector } from '@tallyui/connector-vendure';
 import { paymentMethodOf } from '@tallyui/core';
+import { precheckCommand } from '@tallyui/core/server';
 import { changeMinor, createOrderBuilder, finalizeOrder, tenderRounding, toOrderCreateEnvelope } from '@tallyui/pos';
 
 const INFO = { contracts: { 'order.create': [1, 10, 11], 'order.refund': [1], register: [1] },
@@ -43,12 +44,16 @@ it.each([
     builder.addPayment({ method: 'cash', methodId: 'cash', amountMinor: 1309, tenderedMinor, changeMinor: changeMinor(tenderedMinor, 1309, true) });
   }
   const order = finalizeOrder(builder.getSnapshot(), { ...register, capabilities });
-  const { payload } = toOrderCreateEnvelope(order, 'device-1', 1, { maxVersion: capabilities.orderCreate });
+  const envelope = toOrderCreateEnvelope(order, 'device-1', 1, { maxVersion: capabilities.orderCreate });
+  const { payload } = envelope;
   for (const result of [order, payload]) {
     expect(result).toMatchObject({ totalMinor, payments: [{ amountMinor: totalMinor, tenderedMinor, changeMinor: change }] });
     if (minor !== 0) expect(result.cashRoundings).toEqual([{ paymentId: order.payments[0].id, minor }]);
     else expect(result).not.toHaveProperty('cashRoundings');
   }
+  expect(precheckCommand(envelope, {
+    orderCreate: INFO.contracts['order.create'], register: INFO.contracts.register, cashRounding: capabilities.cashRounding === true,
+  })).toBeUndefined();
 });
 
 it('R4 refuses a hand-built rounded sale without the capability', async () => {
