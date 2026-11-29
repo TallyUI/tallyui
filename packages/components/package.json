@@ -1,6 +1,6 @@
 {
   "name": "@tallyui/components",
-  "version": "5.13.0",
+  "version": "6.0.0",
   "type": "module",
   "description": "Universal POS UI components for Tally UI",
   "main": "./dist/index.js",
