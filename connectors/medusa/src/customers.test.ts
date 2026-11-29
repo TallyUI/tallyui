@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ConnectorUnauthorizedError, CustomerServiceError } from '@tallyui/core';
-import { createMedusaCustomer, getMedusaCustomer, searchMedusaCustomers, toCustomer, updateMedusaCustomer } from './customers';
-import { medusaAdminUserConnector, medusaConnector, medusaCreateCustomer, medusaGetCustomer, medusaSearchCustomers, medusaUpdateCustomer } from './index';
+import { createMedusaCustomer, getMedusaCustomer, searchMedusaCustomers, searchMedusaCustomersPage, toCustomer, updateMedusaCustomer } from './customers';
+import { medusaAdminUserConnector, medusaConnector, medusaCreateCustomer, medusaGetCustomer, medusaSearchCustomers, medusaSearchCustomersPage, medusaUpdateCustomer } from './index';
 import fixture from './customers.fixture.json';
 
 const baseUrl = 'https://medusa.test';
@@ -19,6 +19,7 @@ const calls = [
   ['create', () => createMedusaCustomer(baseUrl, headers, input)],
   ['get', () => getMedusaCustomer(baseUrl, headers, expected[0].id)],
   ['update', () => updateMedusaCustomer(baseUrl, headers, expected[0].id, { phone: '+45 11223344' })],
+  ['search page', () => searchMedusaCustomersPage(baseUrl, headers, 'smith')],
 ] as const;
 
 describe('toCustomer createdAt', () => {
@@ -50,18 +51,75 @@ describe('Medusa customers', () => {
     const spy = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => response(fixture.search));
     for (const [limit, sent] of [[undefined, 20], [500, 50], [0, 1], [3, 3]] as const) {
       await searchMedusaCustomers(baseUrl, headers, '  smith  ', { limit });
-      expect(spy).toHaveBeenLastCalledWith(`${baseUrl}/admin/customers?q=smith&limit=${sent}`, expect.objectContaining({ method: 'GET', headers }));
+      expect(spy).toHaveBeenLastCalledWith(`${baseUrl}/admin/customers?q=smith&limit=${sent}&fields=*addresses`, expect.objectContaining({ method: 'GET', headers }));
       expect(spy.mock.lastCall?.[1]?.headers).toBe(headers);
     }
     await searchMedusaCustomers(baseUrl, headers, '  a b@x.test  ');
-    expect(spy).toHaveBeenLastCalledWith(`${baseUrl}/admin/customers?q=a%20b%40x.test&limit=20`, expect.objectContaining({ headers }));
+    expect(spy).toHaveBeenLastCalledWith(`${baseUrl}/admin/customers?q=a%20b%40x.test&limit=20&fields=*addresses`, expect.objectContaining({ headers }));
   });
 
-  it('an empty query makes no request', async () => {
-    const spy = vi.spyOn(globalThis, 'fetch');
-    await expect(searchMedusaCustomers(baseUrl, headers, ' \t\n ')).resolves.toStrictEqual([]);
-    await expect(searchMedusaCustomers(baseUrl, headers, '')).resolves.toStrictEqual([]);
-    expect(spy).not.toHaveBeenCalled();
+  it('an empty query lists page 1 with no q', async () => {
+    const spy = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => response(fixture.search));
+    for (const query of [' \t\n ', '']) {
+      await expect(searchMedusaCustomers(baseUrl, headers, query)).resolves.toStrictEqual(expected);
+      expect(spy.mock.lastCall?.[0]).toBe(`${baseUrl}/admin/customers?limit=20&fields=*addresses`);
+    }
+  });
+
+  describe('searchMedusaCustomersPage', () => {
+    it('returns the store total and makes the same request as searchMedusaCustomers', async () => {
+      const spy = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => response(fixture.search));
+      await expect(searchMedusaCustomersPage(baseUrl, headers, 'smith')).resolves.toStrictEqual({ customers: expected, total: 72 });
+      await searchMedusaCustomers(baseUrl, headers, 'smith');
+      expect(spy.mock.calls[0]).toStrictEqual(spy.mock.calls[1]);
+    });
+
+    it.each([['smith', 'q=smith&'], [' ', '']])('offsets page 3 by two limits for query %j', async (query, prefix) => {
+      const spy = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => response(fixture.search));
+      await searchMedusaCustomersPage(baseUrl, headers, query, { page: 3 });
+      expect(spy.mock.lastCall?.[0]).toBe(`${baseUrl}/admin/customers?${prefix}limit=20&fields=*addresses&offset=40`);
+      await searchMedusaCustomersPage(baseUrl, headers, query, { limit: 3, page: 3 });
+      expect(spy.mock.lastCall?.[0]).toBe(`${baseUrl}/admin/customers?${prefix}limit=3&fields=*addresses&offset=6`);
+    });
+
+    it.each([1, 0, -2, NaN, Infinity])('omits offset for page %s', async (page) => {
+      const spy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(response(fixture.search));
+      await searchMedusaCustomersPage(baseUrl, headers, 'smith', { page });
+      expect(spy.mock.lastCall?.[0]).toBe(`${baseUrl}/admin/customers?q=smith&limit=20&fields=*addresses`);
+    });
+
+    it('floors a fractional page before calculating the offset', async () => {
+      const spy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(response(fixture.search));
+      await searchMedusaCustomersPage(baseUrl, headers, 'smith', { page: 2.7 });
+      expect(spy.mock.lastCall?.[0]).toBe(`${baseUrl}/admin/customers?q=smith&limit=20&fields=*addresses&offset=20`);
+    });
+
+    it.each([undefined, -1, 1.5, '72', null])('omits total for count %j', async (count) => {
+      vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(response({ ...fixture.search, body: { ...fixture.search.body, count } }));
+      const result = await searchMedusaCustomersPage(baseUrl, headers, 'smith');
+      expect('total' in result).toBe(false);
+      expect(result.customers).toStrictEqual(expected);
+    });
+
+    it('returns a zero total for no matches', async () => {
+      vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(response(fixture.searchEmpty));
+      await expect(searchMedusaCustomersPage(baseUrl, headers, 'nobody-here')).resolves.toStrictEqual({ customers: [], total: 0 });
+    });
+
+    it('includes default billing and shipping addresses', async () => {
+      const customer = fixture.updateWithAddresses.body.customer;
+      vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(response({ status: 200, body: { customers: [customer], count: 1 } }));
+      const result = await searchMedusaCustomersPage(baseUrl, headers, 'smith');
+      expect(result.customers).toStrictEqual([toCustomer(customer)]);
+      expect(result.customers[0].billing?.firstName).toBe('Bill');
+    });
+
+    it('excludes deleted customers without changing the store total', async () => {
+      const deleted = { ...fixture.search.body.customers[0], deleted_at: '2026-09-28T08:00:00.000Z' };
+      const body = { ...fixture.search.body, customers: [deleted, ...fixture.search.body.customers.slice(1)] };
+      vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(response({ ...fixture.search, body }));
+      await expect(searchMedusaCustomersPage(baseUrl, headers, 'smith')).resolves.toStrictEqual({ customers: expected.slice(1), total: 72 });
+    });
   });
 
   it('an empty result is an empty list', async () => {
@@ -185,20 +243,25 @@ describe('Medusa customers', () => {
 
   it('only the admin-user connector has customer methods', async () => {
     expect(medusaConnector.searchCustomers).toBeUndefined();
+    expect(medusaConnector.searchCustomersPage).toBeUndefined();
     expect(medusaConnector.createCustomer).toBeUndefined();
     expect(medusaConnector.getCustomer).toBeUndefined();
     expect(medusaConnector.updateCustomer).toBeUndefined();
     expect(medusaAdminUserConnector.updateCustomer).toBe(medusaUpdateCustomer);
     expect(medusaAdminUserConnector.searchCustomers).toBe(medusaSearchCustomers);
+    expect(medusaAdminUserConnector.searchCustomersPage).toBe(medusaSearchCustomersPage);
     expect(medusaAdminUserConnector.createCustomer).toBe(medusaCreateCustomer);
     expect(medusaAdminUserConnector.getCustomer).toBe(medusaGetCustomer);
     const context = { connectorId: 'medusa', baseUrl, headers, signal: new AbortController().signal };
     const spy = vi.spyOn(globalThis, 'fetch')
       .mockResolvedValueOnce(response(fixture.search))
+      .mockResolvedValueOnce(response(fixture.search))
       .mockResolvedValueOnce(response(fixture.create))
       .mockResolvedValueOnce(response(fixture.get));
     await expect(medusaAdminUserConnector.searchCustomers!(context, 'smith', { limit: 3 })).resolves.toStrictEqual(expected);
-    expect(spy).toHaveBeenLastCalledWith(`${baseUrl}/admin/customers?q=smith&limit=3`, expect.anything());
+    expect(spy).toHaveBeenLastCalledWith(`${baseUrl}/admin/customers?q=smith&limit=3&fields=*addresses`, expect.anything());
+    await expect(medusaAdminUserConnector.searchCustomersPage!(context, 'smith', { limit: 3, page: 2 })).resolves.toStrictEqual({ customers: expected, total: 72 });
+    expect(spy).toHaveBeenLastCalledWith(`${baseUrl}/admin/customers?q=smith&limit=3&fields=*addresses&offset=3`, expect.anything());
     await expect(medusaAdminUserConnector.createCustomer!(context, input)).resolves.toStrictEqual(created);
     await expect(medusaAdminUserConnector.getCustomer!(context, expected[0].id)).resolves.toStrictEqual(expected[0]);
     for (const [, init] of spy.mock.calls) {
