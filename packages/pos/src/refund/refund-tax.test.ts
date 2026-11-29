@@ -152,4 +152,20 @@ describe('refundTaxOf', () => {
     expect(refundTaxOf({ lines: [returned], refunds: [], request: [{ ...requestA, quantity: 3 }], orderTaxLines: single }))
       .toStrictEqual({ taxMinor: 391, rates: [{ code: 'GST', ratePpm: 100000, netMinor: 3000, taxMinor: 391 }] });
   });
+
+  it('RT11: records no shipping tax when the shipping amount is outside what is left to refund', () => {
+    const lines = [{ totalMinor: 1000, taxMinor: 100, taxLines: [{ ratePpm: 100000, amountMinor: 100 }] }];
+    expect(refundTaxOf({
+      lines: [], refunds: [], request: [],
+      shipping: { lines, refundableMinor: 1100, amountMinor: 1200 },
+    })).toStrictEqual({ taxMinor: 0 });
+    expect(refundTaxOf({
+      lines: [], refunds: [], request: [],
+      shipping: { lines, refundableMinor: 1200, amountMinor: 550 },
+    })).toStrictEqual({ taxMinor: 0 });
+    expect(refundTaxOf({
+      lines: [], refunds: [], request: [],
+      shipping: { lines: [{ totalMinor: 0, taxMinor: 0 }], refundableMinor: 0, amountMinor: 100 },
+    })).toStrictEqual({ taxMinor: 0 });
+  });
 });
