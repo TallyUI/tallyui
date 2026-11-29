@@ -1,5 +1,15 @@
 # @tallyui/connector-medusa
 
+## 5.11.0
+
+### Minor Changes
+
+- 15b4f15: The admin-user connector adds `searchCustomersPage`, which returns a page of customers with the store's total count. An empty query now lists the first page of customers instead of returning none, and search results include the default billing and shipping addresses.
+
+### Patch Changes
+
+- @tallyui/core@5.11.0
+
 ## 5.10.0
 
 ### Patch Changes
