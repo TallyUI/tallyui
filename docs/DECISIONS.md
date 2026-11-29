@@ -7192,7 +7192,8 @@ interface OrderCreatePayload {
 
        For a settle or a write-off, `dependsOn` is every leg that counted toward paid when the part was made. A
        carried pick's part depends on no other leg. Its amount is its leg's amount less its goods, and the
-       latest-first refusal (item 6) already keeps it from outliving an entry it rounded against.
+       latest-first refusal (item 6, widened under "The void" below) keeps it from outliving an entry it rounded
+       against.
      - **The balance.** Every rule here reads the same two numbers. The balance B is the goods plus the live entries
        less the legs that count (`balanceDueMinor`). The unrounded remainder is B less the live entries: that is the
        goods less the counting legs, since every entry counts toward a remainder (item 7). When the remainder is
@@ -7208,8 +7209,21 @@ interface OrderCreatePayload {
        - An entry with no parts is one part of unknown kind with no dependencies. This covers an entry read from a
          stored order on reopen, and one from a draft parked before this item. It clears with its own leg, as before,
          and no other void re-derives it. It is a known limit, alongside item 6's stored-reopen exception.
-     - **The void.** A leg L is voided when it passes `cashVoidRefusal`, which is unchanged: `VOID_LATER_CASH_FIRST`
-       stays. Then:
+     - **The void.** A leg L is voided when it passes `cashVoidRefusal`. Amended 2026-11-29 (Front desk, #1477
+       ruling): the refusal also applies when L carries a non-zero entry and a later live cash leg holds a non-zero
+       pick or unknown part, even when that later leg's entry nets to 0. Under this item a merge is no longer
+       permanent: a re-run can drop the write-off that netted the later leg to 0, and bring back a pick that was
+       carried against L's entry. The refusal is the same `VOID_LATER_CASH_FIRST`, naming the later cash leg to void
+       first.
+       - *Witness* (increment 0.10, down; goods 1.06, 2.02, 2.09, 2.06, 2.03, 2.00, 2.07, 2.04, 2.01). L20 is a
+         carried pick, 1.06 paid 1.00 (−0.06). L21 is a later carried pick, 2.07 paid 2.10 (+0.03). A −0.03
+         write-off then nets L21 to 0, and voiding L20 would drop that write-off, bring back L21's +0.03 and leave
+         the sum at +0.02, outside R. So the void of L20 is refused until L21 is voided.
+       - *Known exposure.* A later cash leg that is locked (a reopened store order's leg) cannot be voided, so a
+         refusal that names it cannot be unwound at the till. This is the same as today's refusal, and is not fixed
+         here.
+
+       Then:
        1. L's own entry clears, as before.
        2. In leg order, each part on another live leg whose `dependsOn` includes L is run again, using the rule it
           was made under:
