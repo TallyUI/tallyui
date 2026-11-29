@@ -35,7 +35,7 @@ import { RefundForm } from '@tallyui/components';
 - The destination defaults to `original_method` when `originalMethod.available` is true, and to `cash` otherwise.
 - Setting `online` to `false` disables confirmation.
 - The first submit action opens a confirmation step showing the amount and order reference.
-- The confirmation action calls `onConfirm` with the collected value.
+- The confirmation action calls `onConfirm` with the collected value and `extra.tax`, the refund's tax by rate from `refundTaxOf`; the caller passes `extra.tax` to `submitOrderRefund`, and it never joins the payload.
 - Confirmation stays disabled while the promise returned by `onConfirm` is pending.
 - The form displays the `error` prop in preference to a caught confirmation error.
 
@@ -50,13 +50,15 @@ import { RefundForm } from '@tallyui/components';
 | `orderTotalMinor` | `number` | --- | Required order total including tax, in minor units |
 | `refundedMinor` | `number` | `0` | Money already refunded on the order, expressed as a positive amount in minor units |
 | `refundableShippingMinor` | `number` | `0` | Shipping still refundable including tax, in minor units |
+| `shippingLines` | `ReadonlyArray<Pick<StoreOrderCharge, 'totalMinor' \| 'taxMinor' \| 'taxLines'>>` | --- | The order's shipping lines; with them a shipping refund records its tax by rate |
+| `orderTaxLines` | `ReadonlyArray<{ code?: string; ratePpm: number }>` | --- | The order's own per-rate rows; a single-rate order gives a line with no rows that rate |
 | `cashRoundingMinor` | `number` | `0` | Signed cash rounding on the order, returned through `adjustmentMinor` when every line's whole remaining quantity is refunded |
 | `cashIncrementMinor` | `number` | --- | Cash method's rounding increment in minor units; cash refunds off the increment show a notice |
 | `originalMethod` | `{ title: string; available: boolean }` | --- | Original payment method; omit for a cash sale |
 | `defaultRestock` | `boolean` | `true` | Starting restock choice for each line |
 | `online` | `boolean` | `true` | Whether confirmation is enabled, subject to validation and busy state |
 | `error` | `string` | --- | Caller-supplied refusal displayed above the actions |
-| `onConfirm` | `(refund: RefundFormValue) => void \| Promise<unknown>` | --- | Required callback invoked on confirmation |
+| `onConfirm` | `(refund: RefundFormValue, extra: { tax: PosRefundTax }) => void \| Promise<unknown>` | --- | Required callback invoked on confirmation |
 | `onCancel` | `() => void` | --- | Required callback for Cancel before the confirmation step |
 
 ## RefundFormValue

@@ -14,6 +14,8 @@ The Z takes each till refund's tax off the rate it was charged at, in the sessio
 
 ClosureSheet shows REFUND_TAX_NOTE when a session's refund tax is not all by rate (ADR-097).
 
+`RefundForm` takes optional `shippingLines` and `orderTaxLines` and calls `onConfirm(value, { tax })` with the refund's tax by rate (ADR-097); pass `tax` to `submitOrderRefund`. `RefundFormValue` is unchanged, and a one-argument `onConfirm` still works.
+
 **Upgrade notes**
 
 - **Apps must switch.** Open the collection with `await addPosRefundCollection(db)`, which migrates a version-0 collection safely. `posRefundCollection()` now throws at start with an error naming `addPosRefundCollection`, because adding the collection with `addCollections` would run RxDB's own migration.

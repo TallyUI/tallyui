@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ConnectorProvider, formatMoney, MoneyFormatProvider, type TallyConnector } from '@tallyui/core';
 import { priceRefund, refundPayloadErrors } from '@tallyui/core/server';
+import { refundTaxOf } from '@tallyui/pos';
 import { PortalHost } from '@tallyui/primitives';
 import { RefundForm, type RefundFormProps, type RefundFormValue } from '../order/refund-form';
 import { RefundModal } from '../order/refund-modal';
@@ -59,7 +60,7 @@ describe('refunds when live line totals shrink on return', () => {
     const priced = priceRefund([shirt], [], [{ orderLineId: shirt.id, quantity: 3, restock: true }]);
     expect(onConfirm.mock.calls).toStrictEqual([[{
       lines: priced.lines, totalMinor: priced.totalMinor, adjustmentMinor: 0, shippingMinor: 0, reason: 'Damaged', destination: 'cash',
-    }]]);
+    }, { tax: { taxMinor: priced.taxMinor } }]]);
   });
 
   it('confirms the second unit at its sold price', async () => {
@@ -67,7 +68,7 @@ describe('refunds when live line totals shrink on return', () => {
       lines: [{ ...shirt, quantity: 2, totalMinor: 200, taxMinor: 50, soldTotalMinor: 400, soldTaxMinor: 100 }], refunds: fixture.refunds,
     });
     await confirm();
-    expect(onConfirm).toHaveBeenCalledWith(expect.objectContaining({ totalMinor: 250 }));
+    expect(onConfirm).toHaveBeenCalledWith(expect.objectContaining({ totalMinor: 250 }), expect.anything());
   });
 
   it('confirms the identical partial refund without the flag or without a provider', async () => {
@@ -357,4 +358,57 @@ it('a final refund with a typed adjustment and shipping carries both with the ro
     clientRefundId: 'refund-1', orderId: 'order-1', registerId: 'register-1', sessionId: 'session-1',
     createdAt: '2026-11-10T10:00:00.000Z', ...payload,
   })).toStrictEqual([]);
+});
+
+describe('the refund tax (ADR-097)', () => {
+  it("F1: confirm passes the refund's tax as onConfirm's second argument, and the payload has no tax key", async () => {
+    const lines = fixture.lines.map((line) => line.id === 'line-a'
+      ? { ...line, taxLines: [{ code: 'VAT', ratePpm: 200_000, amountMinor: 200 }] } : line);
+    const { onConfirm } = renderForm({ lines });
+    plus('line-a');
+    fireEvent.change(screen.getByTestId('refund-reason'), { target: { value: 'Damaged' } });
+    fireEvent.click(screen.getByTestId('refund-submit'));
+    fireEvent.click(screen.getByTestId('refund-confirm'));
+    await waitFor(() => expect(onConfirm).toHaveBeenCalledTimes(1));
+    const call = onConfirm.mock.calls[0];
+    expect(call).toHaveLength(2);
+    expect(call[0]).not.toHaveProperty('tax');
+    expect(call[1]).toStrictEqual({ tax: refundTaxOf({ lines, refunds: fixture.refunds, request: call[0].lines }) });
+    const { taxMinor } = priceRefund(lines, fixture.refunds, call[0].lines);
+    expect(call[1].tax.rates).toMatchObject([{ code: 'VAT', ratePpm: 200_000, taxMinor }]);
+    expect(call[1].tax.taxMinor).toBe(taxMinor);
+  });
+
+  it('F2: a shipping refund records its tax with shippingLines and none without', async () => {
+    const shippingLines = [{ totalMinor: 1000, taxMinor: 100, taxLines: [{ code: 'VAT', ratePpm: 100_000, amountMinor: 100 }] }];
+    for (const withRows of [true, false]) {
+      const { onConfirm } = renderForm({ refundableShippingMinor: 1100, ...(withRows ? { shippingLines } : {}) });
+      fireEvent.change(screen.getByTestId('refund-shipping'), { target: { value: '11.00' } });
+      fireEvent.change(screen.getByTestId('refund-reason'), { target: { value: 'Damaged' } });
+      fireEvent.click(screen.getByTestId('refund-submit'));
+      fireEvent.click(screen.getByTestId('refund-confirm'));
+      await waitFor(() => expect(onConfirm).toHaveBeenCalledTimes(1));
+      expect(onConfirm.mock.calls[0][1]).toStrictEqual({ tax: withRows
+        ? { taxMinor: 100, rates: [{ code: 'VAT', ratePpm: 100_000, netMinor: 1000, taxMinor: 100 }] }
+        : { taxMinor: 0 } });
+      cleanup();
+    }
+  });
+
+  it('F3: with a single-rate orderTaxLines a line with no rows takes that rate; without it the tax is unassigned', async () => {
+    for (const withRows of [true, false]) {
+      const { onConfirm } = renderForm(withRows ? { orderTaxLines: [{ code: 'VAT', ratePpm: 200_000 }] } : {});
+      plus('line-b');
+      fireEvent.change(screen.getByTestId('refund-reason'), { target: { value: 'Damaged' } });
+      fireEvent.click(screen.getByTestId('refund-submit'));
+      fireEvent.click(screen.getByTestId('refund-confirm'));
+      await waitFor(() => expect(onConfirm).toHaveBeenCalledTimes(1));
+      const extra = onConfirm.mock.calls[0][1];
+      if (withRows) {
+        expect(extra.tax.rates).toMatchObject([{ code: 'VAT', ratePpm: 200_000, taxMinor: 100 }]);
+        expect(extra.tax.taxMinor).toBe(100);
+      } else expect(extra).toStrictEqual({ tax: { taxMinor: 100 } });
+      cleanup();
+    }
+  });
 });
