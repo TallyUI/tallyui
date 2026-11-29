@@ -1,5 +1,11 @@
 # @tallyui/pos
 
+## 5.13.0
+
+### Patch Changes
+
+- @tallyui/core@5.13.0
+
 ## 5.12.0
 
 ### Minor Changes
