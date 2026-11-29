@@ -8,11 +8,11 @@ const baseUrl = 'https://medusa.test';
 const headers = { Authorization: 'Bearer admin-token' };
 const input = { email: 'tally-fixture-1790577165@tally.test', firstName: 'Fixture', lastName: 'Customer' };
 const expected = [
-  { id: 'cus_01M35QXXPAW0N6S1EB0Z0XG6PY', name: 'Omar Smith', firstName: 'Omar', lastName: 'Smith', email: 'customer0035@tally.test', phone: '+45 65579366' },
-  { id: 'cus_01M35QXXPFHS0659SCPR73A17H', name: 'Elijah Smith', firstName: 'Elijah', lastName: 'Smith', email: 'customer0088@tally.test' },
-  { id: 'cus_01M35QXXPFX044EZSR19JQX1TQ', name: 'Hana Smith', firstName: 'Hana', lastName: 'Smith', email: 'customer0092@tally.test', phone: '+45 65050285' },
+  { id: 'cus_01M35QXXPAW0N6S1EB0Z0XG6PY', name: 'Omar Smith', firstName: 'Omar', lastName: 'Smith', email: 'customer0035@tally.test', phone: '+45 65579366', createdAt: '2026-09-22T23:41:30.739Z' },
+  { id: 'cus_01M35QXXPFHS0659SCPR73A17H', name: 'Elijah Smith', firstName: 'Elijah', lastName: 'Smith', email: 'customer0088@tally.test', createdAt: '2026-09-22T23:41:30.739Z' },
+  { id: 'cus_01M35QXXPFX044EZSR19JQX1TQ', name: 'Hana Smith', firstName: 'Hana', lastName: 'Smith', email: 'customer0092@tally.test', phone: '+45 65050285', createdAt: '2026-09-22T23:41:30.739Z' },
 ];
-const created = { id: 'cus_01M3KBEGSNVW84XF51BT46P4A8', name: 'Fixture Customer', ...input };
+const created = { id: 'cus_01M3KBEGSNVW84XF51BT46P4A8', name: 'Fixture Customer', ...input, createdAt: '2026-09-28T06:32:45.110Z' };
 const response = (entry: { status: number; body: unknown }) => new Response(JSON.stringify(entry.body), { status: entry.status });
 const calls = [
   ['search', () => searchMedusaCustomers(baseUrl, headers, 'smith')],
@@ -20,6 +20,23 @@ const calls = [
   ['get', () => getMedusaCustomer(baseUrl, headers, expected[0].id)],
   ['update', () => updateMedusaCustomer(baseUrl, headers, expected[0].id, { phone: '+45 11223344' })],
 ] as const;
+
+describe('toCustomer createdAt', () => {
+  it('preserves the UTC instant unchanged', () => {
+    const created_at = '2026-09-22T23:41:30.739Z';
+    expect(toCustomer({ id: 'cus_1', created_at }).createdAt).toBe(created_at);
+  });
+
+  it('omits createdAt for null, absent or invalid dates', () => {
+    for (const raw of [{ id: 'cus_1', created_at: null }, { id: 'cus_1' }, { id: 'cus_1', created_at: 'not a date' }]) {
+      expect(toCustomer(raw)).toStrictEqual({ id: 'cus_1', name: 'cus_1' });
+    }
+  });
+
+  it('omits createdAt for a timestamp without a zone', () => {
+    expect(toCustomer({ id: 'cus_1', created_at: '2026-09-22T23:41:30' })).toStrictEqual({ id: 'cus_1', name: 'cus_1' });
+  });
+});
 
 describe('Medusa customers', () => {
   afterEach(() => vi.restoreAllMocks());
@@ -158,10 +175,10 @@ describe('Medusa customers', () => {
 
   it('name falls back to company, then email, then id', () => {
     const raw = { ...fixture.get.body.customer, first_name: '', last_name: null, company_name: 'Smith Co' };
-    expect(toCustomer(raw)).toStrictEqual({ id: raw.id, name: 'Smith Co', company: 'Smith Co', email: raw.email, phone: raw.phone });
+    expect(toCustomer(raw)).toStrictEqual({ id: raw.id, name: 'Smith Co', company: 'Smith Co', email: raw.email, phone: raw.phone, createdAt: raw.created_at });
     expect(toCustomer({ ...raw, company_name: '' }).name).toBe(raw.email);
     expect(toCustomer({ ...raw, company_name: null, email: '' }).name).toBe(raw.id);
-    expect(toCustomer({ ...raw, company_name: null, email: null, phone: 123 })).toStrictEqual({ id: raw.id, name: raw.id });
+    expect(toCustomer({ ...raw, company_name: null, email: null, phone: 123 })).toStrictEqual({ id: raw.id, name: raw.id, createdAt: raw.created_at });
     expect(toCustomer({ ...raw, first_name: 'Omar' }).name).toBe('Omar');
     expect(toCustomer({ ...raw, last_name: 'Smith' }).name).toBe('Smith');
   });
@@ -217,7 +234,7 @@ describe('Medusa customer update', () => {
   const shipping = { firstName: 'Ship', lastName: 'Here', address1: '2 Dock Rd', city: 'Aarhus', postcode: '8000', country: 'DK' };
   const billingBody = { ...blank, first_name: 'Bill', last_name: 'Payer', address_1: '1 Main St', city: 'Copenhagen', postal_code: '1050', country_code: 'dk' };
   const shippingBody = { ...blank, first_name: 'Ship', last_name: 'Here', address_1: '2 Dock Rd', city: 'Aarhus', postal_code: '8000', country_code: 'dk' };
-  const updated = { id, name: 'Update Fixture', firstName: 'Update', lastName: 'Fixture', email: fixture.update.body.customer.email, phone: '+45 11223344', company: 'Fixture Co' };
+  const updated = { id, name: 'Update Fixture', firstName: 'Update', lastName: 'Fixture', email: fixture.update.body.customer.email, phone: '+45 11223344', company: 'Fixture Co', createdAt: '2026-11-10T11:57:03.895Z' };
 
   it('sends only the given scalar fields, and maps the response', async () => {
     const spy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(response(fixture.update));
