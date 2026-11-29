@@ -7455,10 +7455,12 @@ interface OrderCreatePayload {
      3. **Unassigned.** Otherwise the tax counts in `taxMinor` and in no row.
 
      Shipping (D3) takes a share of the shipping lines' tax in proportion to the amount refunded, cumulative against
-     the shipping refunded before, and then follows the same fallback order over the shipping lines' rows. When a
-     shipping amount is refunded but the shipping lines are absent, or the amount is outside what is left to refund,
-     `refundTaxOf` returns no tax at all, so the record has no `tax` and the Z flags it (2026-11-29 Q2). An adjustment
-     carries no tax.
+     the shipping refunded before, and then follows the same fallback order over the shipping lines' rows. Its net is
+     split over the shipping lines the same cumulative way, by Sainte-Laguë on each line's total, so a full shipping
+     refund lands each rate's net on its line (second re-derive, 2026-11-29; RT16, RT17, RT19). When a shipping amount
+     is refunded but the shipping lines are absent, the amount is outside what is left to refund, or a shipping value
+     is not a whole number of minor units, `refundTaxOf` returns no tax at all, so the record has no `tax` and the Z
+     flags it (2026-11-29 Q2; RT18). An adjustment carries no tax.
   2. **Storage (D1).** `pos_refunds` moves to schema version 1 with an optional `tax: { taxMinor, rates? }` and an
      identity migration. The collection opens through `addPosRefundCollection(db)`, built on the ADR-078 3a opener.
      `posRefundCollection()` throws, naming the new opener (batch 8 Q2). `submitOrderRefund` takes an optional `tax`
