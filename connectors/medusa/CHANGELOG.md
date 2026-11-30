@@ -1,5 +1,13 @@
 # @tallyui/connector-medusa
 
+## 6.1.0
+
+### Patch Changes
+
+- 2efd422: connector-medusa reads `cashRounding: true` from `/tally/v1/info` into `ServerCapabilities.cashRounding`, so a Medusa store that carries order.create's `cashRoundings` switches on the till's cash rounding (ADR-094). Any other present value is ignored with a warning.
+- Updated dependencies [788868e]
+  - @tallyui/core@6.1.0
+
 ## 6.0.0
 
 ### Patch Changes
