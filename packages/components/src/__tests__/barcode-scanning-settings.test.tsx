@@ -1,10 +1,11 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PortalHost } from '@tallyui/primitives';
 import type { ScannerProfile, TraceAnalysis } from '@tallyui/pos';
 import { BarcodeScanningSettings, type BarcodeScanningValues } from '../settings';
 import type { BarcodeScanningSettingsProps } from '../settings/barcode-scanning-settings';
 import { scannerStatusLabel } from '../settings/barcode-input-sources';
+import { historyResult, keyGlyph } from '../settings/barcode-test-history';
 import { Text } from '../ui/text';
 
 afterEach(cleanup);
@@ -264,5 +265,86 @@ describe('test verdict', () => {
       test={{ analysis: analysis({ shiftMangled: false, trailingEnter: false }) }} />);
     expect(screen.queryByTestId('barcode-test-shift')).toBeNull();
     expect(screen.queryByTestId('barcode-test-trailing-enter')).toBeNull();
+  });
+});
+
+describe('test chart and history', () => {
+  const scan: TraceAnalysis = {
+    code: '123', raw: '#123', gaps: [0, 9, 9], avgGapMs: 9.6, detectedAsScan: true, tooShort: false,
+    nearMiss: false, leadingSymbol: null, trailingEnter: false, shiftMangled: false, suggestions: [],
+  };
+  const short = { ...scan, code: '1', tooShort: true };
+  const typing = { ...scan, detectedAsScan: false, code: '', raw: 'hi', avgGapMs: Infinity };
+  const panel = (test: NonNullable<BarcodeScanningSettingsProps['test']>) =>
+    render(<BarcodeScanningSettings values={VALUES} onChange={vi.fn()} test={test} />);
+
+  it('TH1: uses glyphs for Shift and both Enter names, preserving other keys', () => {
+    expect(['Shift', 'Enter', 'Return', 'a'].map(keyGlyph)).toEqual(['⇧', '↵', '↵', 'a']);
+  });
+
+  it('TH2: distinguishes scans, too-short scans and typing', () => {
+    expect([scan, short, typing].map(historyResult)).toEqual(['scan', 'too short', 'typing']);
+  });
+
+  it('TH3: analysis alone shows neither chart nor history', () => {
+    panel({ analysis: scan });
+    expect(screen.queryByTestId('barcode-test-chart')).toBeNull();
+    expect(screen.queryByTestId('barcode-test-history')).toBeNull();
+  });
+
+  it('TH4: labels each bar with its key and shows rounded gaps before the verdict', () => {
+    render(
+      <BarcodeScanningSettings
+        values={{ ...VALUES, threshold: 30 }}
+        onChange={vi.fn()}
+        test={{ analysis: { ...scan, gaps: [0, 25.4, 40] }, keys: ['0', 'Shift', 'Enter'] }}
+      />
+    );
+    const bars = screen.getAllByTestId(/^barcode-test-bar-\d+$/);
+    expect(bars).toHaveLength(3);
+    for (const [index, glyph] of ['0', '⇧', '↵'].entries()) {
+      expect(bars[index].getAttribute('role')).toBe('img');
+      expect(within(bars[index]).getByText(glyph)).toBeTruthy();
+      expect(within(bars[index]).getByTestId(`barcode-test-bar-${index}-gap`).textContent).toBe(['—', '25', '40'][index]);
+    }
+    expect(screen.getByTestId('barcode-test-chart-legend').textContent).toContain('30ms');
+    expect(bars.map((bar) => bar.getAttribute('aria-label'))).toEqual(['0', 'Shift, 25 ms', 'Enter, 40 ms, over threshold']);
+    expect(screen.getAllByLabelText('Enter, 40 ms, over threshold')).toHaveLength(1);
+    expect(screen.getByTestId('barcode-test-chart').compareDocumentPosition(screen.getByTestId('barcode-test-verdict')))
+      .toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
+  it('TH5: never labels the first gap as over threshold', () => {
+    panel({ analysis: { ...scan, gaps: [100, 5] }, keys: ['Shift', '1'] });
+    const bars = screen.getAllByTestId(/^barcode-test-bar-\d+$/);
+    expect(bars.map((bar) => bar.getAttribute('aria-label'))).toEqual(['Shift', '1, 5 ms']);
+    expect(screen.queryAllByLabelText(/over threshold/)).toHaveLength(0);
+  });
+
+  it('TH6: shows the timing prompt for empty gaps', () => {
+    panel({ analysis: { ...scan, gaps: [] }, keys: [] });
+    expect(screen.getByTestId('barcode-test-chart-empty').textContent).toBe('Scan into this page to see keystroke timing');
+  });
+
+  it('TH7: shows Recent attempts in the supplied order after the verdict', () => {
+    panel({ analysis: scan, history: [scan, short, typing, { ...typing, raw: '' }] });
+    expect(screen.getByText('Recent attempts')).toBeTruthy();
+    const rows = screen.getAllByTestId(/^barcode-test-history-\d+$/);
+    expect(rows.map((row, index) => ['code', 'result', 'avg'].map((suffix) =>
+      within(row).getByTestId(`barcode-test-history-${index}-${suffix}`).textContent)))
+      .toEqual([['123', 'scan', '10ms'], ['1', 'too short', '10ms'], ['hi', 'typing', '—'], ['—', 'typing', '—']]);
+    expect(screen.getByTestId('barcode-test-verdict').compareDocumentPosition(screen.getByTestId('barcode-test-history')))
+      .toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
+  it('TH8: omits Recent attempts for empty history', () => {
+    panel({ analysis: scan, history: [] });
+    expect(screen.queryByTestId('barcode-test-history')).toBeNull();
+  });
+
+  it('TH9: clamps bar heights between 3px and 60px', () => {
+    panel({ analysis: { ...scan, gaps: [0, 90, 0.4] }, keys: ['a', 'b', 'c'] });
+    const bars = screen.getAllByTestId(/^barcode-test-bar-\d+$/);
+    expect(bars.map((bar) => (bar.firstElementChild as HTMLElement).style.height)).toEqual(['3px', '60px', '3px']);
   });
 });
