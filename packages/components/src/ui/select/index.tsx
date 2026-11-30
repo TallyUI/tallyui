@@ -3,6 +3,7 @@ import { View } from 'react-native';
 import { Select as SelectPrimitive } from '@tallyui/primitives';
 import { cn } from '@tallyui/theme';
 import { ChevronDownIcon } from '../icon/chevron-down-icon';
+import { useShortcutBlock } from '../../shell/shortcuts';
 
 const Select = SelectPrimitive.Root;
 const SelectGroup = SelectPrimitive.Group;
@@ -48,6 +49,8 @@ const SelectContent = React.forwardRef<
   React.ComponentRef<typeof SelectPrimitive.Content>,
   React.ComponentPropsWithoutRef<typeof SelectPrimitive.Content>
 >(function SelectContent({ className, children, ...props }, ref) {
+  const { open } = SelectPrimitive.useRootContext();
+  useShortcutBlock(open); // #1545 ruling (a): a picker silences chords while open
   return (
     <SelectPrimitive.Portal>
       <SelectPrimitive.Content

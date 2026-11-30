@@ -2,6 +2,7 @@ import * as React from 'react';
 import { View } from 'react-native';
 import { DropdownMenu as DropdownMenuPrimitive, TextClassContext } from '@tallyui/primitives';
 import { cn } from '@tallyui/theme';
+import { useShortcutBlock } from '../../shell/shortcuts';
 
 const DropdownMenu = DropdownMenuPrimitive.Root;
 const DropdownMenuTrigger = DropdownMenuPrimitive.Trigger;
@@ -14,6 +15,8 @@ const DropdownMenuContent = React.forwardRef<
   React.ComponentRef<typeof DropdownMenuPrimitive.Content>,
   React.ComponentPropsWithoutRef<typeof DropdownMenuPrimitive.Content>
 >(function DropdownMenuContent({ className, sideOffset = 4, ...props }, ref) {
+  const { open } = DropdownMenuPrimitive.useRootContext();
+  useShortcutBlock(open); // #1545 ruling (a): a picker silences chords while open
   return (
     <DropdownMenuPrimitive.Portal>
       <DropdownMenuPrimitive.Content

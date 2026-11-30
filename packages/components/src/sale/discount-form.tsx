@@ -3,6 +3,7 @@ import { Pressable, Text, TextInput, View } from 'react-native';
 import { formatMoney, useFormatMoney, useMoneyFormat, minorUnitDigits, moneyFromDecimalString, normalizeMoneyText, type Money, type MoneyFormat } from '@tallyui/core';
 import type { AppliedDiscount, Discount } from '@tallyui/pos';
 import { DiscountBadge } from '../cart';
+import { useShortcutBlock } from '../shell/shortcuts';
 import { DialogFooter } from '../ui/dialog';
 import { IconButton } from '../ui/icon-button';
 import { PlusIcon } from '../ui/icon/plus-icon';
@@ -118,6 +119,7 @@ export function DiscountForm({ title, currency, onApply, onClose, layout = 'inli
   /** Already-translated reason the New coupon button is disabled (e.g. offline); shown as its tooltip and accessibility hint. */
   newCouponDisabledReason?: string;
 }) {
+  useShortcutBlock(true); // #1545 ruling (a): an inline form silences chords while open (it is mounted only while open)
   const dialog = layout === 'dialog';
   const [kind, setKind] = useState<'quick' | 'coupon'>('quick'); // v2 add-discount-sheet.tsx:14 opens on Quick discount.
   const [type, setType] = useState<Discount['type']>(dialog ? 'fixed' : 'percentage'); // v2 add-discount.tsx:44 opens at Amount.

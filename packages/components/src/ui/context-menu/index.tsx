@@ -1,6 +1,7 @@
 import * as React from 'react';
 import { ContextMenu as ContextMenuPrimitive, TextClassContext } from '@tallyui/primitives';
 import { cn } from '@tallyui/theme';
+import { useShortcutBlock } from '../../shell/shortcuts';
 
 const ContextMenu = ContextMenuPrimitive.Root;
 const ContextMenuTrigger = ContextMenuPrimitive.Trigger;
@@ -13,6 +14,8 @@ const ContextMenuContent = React.forwardRef<
   React.ComponentRef<typeof ContextMenuPrimitive.Content>,
   React.ComponentPropsWithoutRef<typeof ContextMenuPrimitive.Content>
 >(function ContextMenuContent({ className, ...props }, ref) {
+  const { open } = ContextMenuPrimitive.useRootContext();
+  useShortcutBlock(open); // #1545 ruling (a): a picker silences chords while open
   return (
     <ContextMenuPrimitive.Portal>
       <ContextMenuPrimitive.Content

@@ -21,6 +21,10 @@ export interface ShortcutListing extends ResolvedShortcut { available: boolean }
 
 type Run = () => void | Promise<unknown>;
 type RunRef = { current: Run };
+/** #1545 ruling (c): in a text field the field keeps the keys it edits or moves with, whatever the modifiers (Option+Arrow included). */
+const FIELD_EDITING_KEYS: ReadonlySet<string> = new Set([
+  'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown', 'Backspace', 'Delete',
+]);
 const RegistryContext = createContext<{ register: (id: ShortcutId, run: RunRef) => () => void; block: () => () => void; run: (id: ShortcutId) => boolean } | null>(null);
 const StateContext = createContext<{
   bindings: ResolvedShortcut[];
@@ -106,13 +110,16 @@ export function ShortcutProvider({ enabled, actions, bindings, onConflict, child
       if (target instanceof HTMLElement && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA'
         || (target.hasAttribute('contenteditable') && target.getAttribute('contenteditable') !== 'false'))) {
         if (event.key === 'Dead' || ([...event.key].length === 1 && /[\u0300-\u036f]/.test(event.key.normalize('NFD')))) return;
+        if (FIELD_EDITING_KEYS.has(event.key)) return;
       }
       if (!registry.current.has(match.id)) return;
       event.preventDefault();
       run(match.id);
     };
-    window.addEventListener('keydown', handler);
-    return () => window.removeEventListener('keydown', handler);
+    // Capture phase: react-native-web's TextInput stops keydown propagation, so a bubble listener never hears a chord
+    // pressed in a field (#1545 ruling (c): Alt+P checks out from the search box). Never stopPropagation: scanners still see every key.
+    window.addEventListener('keydown', handler, true);
+    return () => window.removeEventListener('keydown', handler, true);
   }, [active, run]);
 
   return (
@@ -137,7 +144,7 @@ export function useShortcut(id: ShortcutId, run: Run, { enabled = true }: UseSho
   }, [enabled, id, register]);
 }
 
-/** Silences every chord of the enclosing ShortcutProvider while `active` and mounted. TallyUI's Dialog, AlertDialog, line popover and tender pane call it; call it from an overlay of your own. */
+/** Silences every chord of the enclosing ShortcutProvider while `active` and mounted. TallyUI's Dialog, AlertDialog, line popover, tender pane, pickers (Popover, Select, Combobox, DropdownMenu, ContextMenu contents) and inline price/discount forms call it; call it from an overlay of your own. */
 export function useShortcutBlock(active = true): void {
   const block = useContext(RegistryContext)?.block;
   useLayoutEffect(() => active ? block?.() : undefined, [active, block]);

@@ -70,6 +70,9 @@ useShortcutBlock(open);
 return <CustomOverlay open={open} onOpenChange={setOpen} />;
 ```
 
+- Pickers and inline forms block too: `PopoverContent`, `SelectContent`, `ComboboxContent`, `DropdownMenuContent` and `ContextMenuContent` while open, and `DiscountForm` and `PriceForm` while mounted.
+- In a text field, the arrow, Home/End, PageUp/PageDown, Backspace and Delete keys go to the field whatever the modifiers, so `Alt+ArrowLeft` and `Alt+ArrowRight` do not switch carts from inside a field. Alt+letter chords still run there, so `Alt+P` checks out from the search box.
+
 ## Default chords
 
 | Action | Label | Chord |
@@ -110,6 +113,6 @@ A cart navigation chord pressed in a field leaves focus in that field.
 
 ## Web and native
 
-An enabled web provider adds one bubble-phase `keydown` listener to the window. A registered action calls `preventDefault`, never `stopPropagation`, so the barcode scanner still sees every key. Dead keys and composed characters are left alone in editable fields so accented typing works. Unregistered actions do not prevent the default.
+An enabled web provider adds one capture-phase `keydown` listener to the window, so it hears a chord pressed in a react-native-web `TextInput`, which stops the key's propagation. A registered action calls `preventDefault`, never `stopPropagation`, so the barcode scanner still sees every key. Dead keys and composed characters are left alone in editable fields so accented typing works. Unregistered actions do not prevent the default.
 
 Native adds no listener and lists every action as unavailable. Escape stays with each component's own handler.

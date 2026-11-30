@@ -88,7 +88,7 @@ it('C4b leaves Alt+D alone with orderActions false and an order discount chip', 
   expect(screen.queryByRole('group', { name: 'Order discount' })).toBeNull();
 });
 
-it('C5 steps from the field without moving focus and starts a new cart from a sale', () => {
+it('C5 leaves Alt+Arrow to a focused field, keeps its focus, and starts a new cart from a sale', () => {
   const onSelect = vi.fn();
   const onNew = vi.fn();
   const view = (current: string) => <><input /><OpenSaleTabs sales={sales(current)} currency="EUR" onSelect={onSelect} onNew={onNew} /></>;
@@ -98,8 +98,9 @@ it('C5 steps from the field without moving focus and starts a new cart from a sa
   expect(alt('ArrowLeft', 'ArrowLeft')).toBe(false);
   const field = screen.getByRole('textbox');
   field.focus();
-  expect(alt('ArrowRight', 'ArrowRight', field)).toBe(false);
-  expect(onSelect.mock.calls).toEqual([['a'], ['c']]);
+  // #1545 ruling (c): the field keeps Alt+Arrow (Option+Arrow moves by word).
+  expect(alt('ArrowRight', 'ArrowRight', field)).toBe(true);
+  expect(onSelect.mock.calls).toEqual([['a']]);
   rerender(view('c'));
   expect(document.activeElement).toBe(field);
 });

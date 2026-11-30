@@ -203,6 +203,27 @@ it('P14 restores the earlier registration after the later one unmounts', () => {
   expect(later).toHaveBeenCalledTimes(1);
 });
 
+// #1545 ruling (c): the field keeps the keys it edits or moves with, whatever the modifiers.
+it.each([
+  'ArrowRight', 'ArrowLeft', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown', 'Backspace', 'Delete',
+])('K3 leaves Alt+%s to a focused field', key => {
+  const run = vi.fn();
+  render(<ShortcutProvider bindings={{ 'cart.next': `Alt+${key}` }}><input /><Action id="cart.next" run={run} /></ShortcutProvider>);
+  const input = screen.getByRole('textbox');
+  input.focus();
+  expect(alt(key, key, input)).toBe(true);
+  expect(run).not.toHaveBeenCalled();
+  expect(alt(key, key)).toBe(false);
+  expect(run).toHaveBeenCalledTimes(1);
+});
+
+it('K5 runs next cart with Alt+ArrowRight outside a field and prevents it', () => {
+  const run = vi.fn();
+  render(<ShortcutProvider><input /><Action id="cart.next" run={run} /></ShortcutProvider>);
+  expect(alt('ArrowRight', 'ArrowRight')).toBe(false);
+  expect(run).toHaveBeenCalledTimes(1);
+});
+
 it('P15 ignores a repeated Alt+P without preventing it', () => {
   const run = vi.fn();
   render(<ShortcutProvider><Action id="sale.checkout" run={run} /></ShortcutProvider>);
