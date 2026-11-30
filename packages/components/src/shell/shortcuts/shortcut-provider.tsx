@@ -21,11 +21,12 @@ export interface ShortcutListing extends ResolvedShortcut { available: boolean }
 
 type Run = () => void | Promise<unknown>;
 type RunRef = { current: Run };
-const RegistryContext = createContext<((id: ShortcutId, run: RunRef) => () => void) | null>(null);
+const RegistryContext = createContext<{ register: (id: ShortcutId, run: RunRef) => () => void; block: () => () => void } | null>(null);
 const StateContext = createContext<{
   bindings: ResolvedShortcut[];
   version: number;
   active: boolean;
+  blocked: boolean;
   hasRegistration: (id: ShortcutId) => boolean;
 } | null>(null);
 
@@ -46,6 +47,7 @@ export function ShortcutProvider({ enabled, actions, bindings, onConflict, child
   }, [resolved]);
 
   const registry = useRef(new Map<ShortcutId, RunRef[]>());
+  const blocks = useRef(0);
   const [version, setVersion] = useState(0);
   const register = useCallback((id: ShortcutId, run: RunRef) => {
     const stack = registry.current.get(id) ?? [];
@@ -59,6 +61,17 @@ export function ShortcutProvider({ enabled, actions, bindings, onConflict, child
     };
   }, []);
 
+  const block = useCallback(() => {
+    let released = false;
+    blocks.current++; setVersion(value => value + 1);
+    return () => {
+      if (released) return;
+      released = true;
+      blocks.current--; setVersion(value => value + 1);
+    };
+  }, []);
+  const controls = useMemo(() => ({ register, block }), [register, block]);
+
   const bound = useRef<{ id: ShortcutId; parsed: ParsedChord }[]>([]);
   useEffect(() => {
     bound.current = resolved.bindings.flatMap(({ id, chord }) => {
@@ -71,6 +84,7 @@ export function ShortcutProvider({ enabled, actions, bindings, onConflict, child
   useEffect(() => {
     if (!active) return;
     const handler = (event: KeyboardEvent) => {
+      if (blocks.current > 0) return;
       const match = bound.current.find(({ parsed }) => matchesChord(parsed, event));
       if (!match) return;
       const target = event.target;
@@ -94,8 +108,8 @@ export function ShortcutProvider({ enabled, actions, bindings, onConflict, child
   }, [active]);
 
   return (
-    <RegistryContext.Provider value={register}>
-      <StateContext.Provider value={{ active, bindings: resolved.bindings, version, hasRegistration: id => registry.current.has(id) }}>
+    <RegistryContext.Provider value={controls}>
+      <StateContext.Provider value={{ active, blocked: blocks.current > 0, bindings: resolved.bindings, version, hasRegistration: id => registry.current.has(id) }}>
         {children}
       </StateContext.Provider>
     </RegistryContext.Provider>
@@ -103,7 +117,7 @@ export function ShortcutProvider({ enabled, actions, bindings, onConflict, child
 }
 
 export function useShortcut(id: ShortcutId, run: Run, { enabled = true }: UseShortcutOptions = {}): void {
-  const register = useContext(RegistryContext);
+  const register = useContext(RegistryContext)?.register;
   const latest = useRef(run);
   useEffect(() => { latest.current = run; }, [run]);
   useEffect(() => {
@@ -111,9 +125,15 @@ export function useShortcut(id: ShortcutId, run: Run, { enabled = true }: UseSho
   }, [enabled, id, register]);
 }
 
+/** Silences every chord of the enclosing ShortcutProvider while `active` and mounted. TallyUI's Dialog, AlertDialog, line popover and tender pane call it; call it from an overlay of your own. */
+export function useShortcutBlock(active = true): void {
+  const block = useContext(RegistryContext)?.block;
+  useEffect(() => active ? block?.() : undefined, [active, block]);
+}
+
 export function useShortcuts(): ShortcutListing[] {
   const state = useContext(StateContext);
   return state?.bindings.map(binding => ({
-    ...binding, available: state.active && binding.chord !== null && state.hasRegistration(binding.id),
+    ...binding, available: state.active && !state.blocked && binding.chord !== null && state.hasRegistration(binding.id),
   })) ?? [];
 }

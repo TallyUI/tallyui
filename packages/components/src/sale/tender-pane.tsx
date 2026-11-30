@@ -15,6 +15,7 @@ import {
 import { cn } from '@tallyui/theme';
 import { QUICK_CASH_STEPS } from '../checkout/cash-tendered';
 import { useT } from '../i18n';
+import { useShortcutBlock } from '../shell/shortcuts';
 import { saleErrorText } from './sale-error-text';
 import { DIGIT_ROWS, Keypad } from '../input/keypad';
 import { offeredMethods, tenderOf } from './offered-methods';
@@ -82,6 +83,7 @@ const rowsSince = (payments: readonly Leg[], plan: TenderPlan | null) => {
 export function TenderPane({ sale, state, dispatch, methods, ledger = true, back = true, backRequest, confirmVoid, beforeVoid, afterVoid, beforeTake, onTaken, offline, percentSplit }: TenderPaneProps): JSX.Element | null {
   const formatMoney = useFormatMoney();
   const { order, stage } = sale;
+  useShortcutBlock(stage.kind === 'tender');
   const t = useT();
   const [reference, setReference] = useState('');
   const [refusal, setRefusal] = useState(false);

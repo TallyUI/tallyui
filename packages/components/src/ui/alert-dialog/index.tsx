@@ -2,6 +2,7 @@ import * as React from 'react';
 import { View, Animated, Platform } from 'react-native';
 import { AlertDialog as AlertDialogPrimitive, TextClassContext } from '@tallyui/primitives';
 import { cn } from '@tallyui/theme';
+import { useShortcutBlock } from '../../shell/shortcuts';
 import { useOverlayMotion, DIALOG_MOTION } from '../dialog/motion';
 
 const AlertDialog = AlertDialogPrimitive.Root;
@@ -27,6 +28,7 @@ const AlertDialogContent = React.forwardRef<
   React.ComponentPropsWithoutRef<typeof AlertDialogPrimitive.Content>
 >(function AlertDialogContent({ className, children, ...props }, ref) {
   const { open } = AlertDialogPrimitive.useRootContext();
+  useShortcutBlock(open);
   const { mounted, scrim, panel } = useOverlayMotion(open, true, DIALOG_MOTION);
   if (!mounted) return null;
   const { style, ...propsWithoutStyle } = props;
