@@ -1,5 +1,25 @@
 # @tallyui/components
 
+## 6.3.0
+
+### Minor Changes
+
+- e6228d5: Catalogue's optional `onResultsChange` callback reports the number of matching products after mount and whenever that count changes.
+- 071c343: CartFoot, Cart and OpenSaleTabs register the checkout, discount and cart chords inside a `ShortcutProvider`. Use `CartFootAction.shortcut` to bind an app-provided foot action such as Void.
+
+  `useShortcutBlock` silences every chord while a dialog, keypad popover or the tender pane is open, so Alt+P cannot check out behind a refund or payment form.
+
+- 26554c1: Use `ShortcutProvider`, `useShortcut`, and `useShortcuts` to register and list screen-specific keyboard shortcuts. `resolveBindings` applies controlled overrides to `DEFAULT_SHORTCUTS` and consumer actions. Inside the provider, Catalogue's Alt+F focuses its search box.
+- 6b6a030: Catalogue drops the On Sale chip and ignores its filter when the optional `salePrices` trait is `false`. The Vendure connector sets it to `false` because Vendure applies promotions at the order level.
+
+### Patch Changes
+
+- Updated dependencies [6b6a030]
+  - @tallyui/core@6.3.0
+  - @tallyui/pos@6.3.0
+  - @tallyui/primitives@6.3.0
+  - @tallyui/theme@6.3.0
+
 ## 6.2.0
 
 ### Minor Changes
