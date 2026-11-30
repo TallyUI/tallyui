@@ -8,6 +8,7 @@ export const CAPABILITIES_PATH = '/tally/v1/info';
  * connector's usual injectable `fetch`. A 404 means an old plugin and gives the default;
  * a network failure, non-2xx other than 404/401, non-JSON 2xx or malformed `taxRounding`
  * is unknown and gives `undefined`. A 401 means rejected/expired credentials and throws.
+ * Also reads the store's top-level `cashRounding` declaration (ADR-094).
  */
 export async function readCapabilities(
   baseUrl: string,
@@ -30,5 +31,12 @@ export async function readCapabilities(
   } catch {
     return undefined;
   }
-  return parseInfoCapabilities(body, (reason) => console.warn(`@tallyui/connector-medusa: ${reason}`));
+  const warn = (reason: string) => console.warn(`@tallyui/connector-medusa: ${reason}`);
+  const capabilities = parseInfoCapabilities(body, warn);
+  if (!capabilities) return undefined;
+  // ADR-094: the store carries order.create's cashRoundings only when its /info says cashRounding: true (#1526).
+  const { cashRounding } = body as { cashRounding?: unknown };
+  if (cashRounding === true) capabilities.cashRounding = true;
+  else if (cashRounding !== undefined) warn('ignoring a malformed cashRounding');
+  return capabilities;
 }
