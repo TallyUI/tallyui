@@ -11,8 +11,9 @@ import { Input } from '../ui/input';
 import { Label } from '../ui/label';
 import { Text } from '../ui/text';
 
-/** What the form hands back: the order.refund v1 payload minus the ids, session and clock the caller adds. */
+/** What the form hands back: the order.refund payload minus the ids, session and clock the caller adds. */
 export type RefundFormValue = Pick<OrderRefundPayload,
+  'cashRoundingMinor' |
   'lines' | 'shippingMinor' | 'adjustmentMinor' | 'totalMinor' | 'destination' | 'reason'>;
 
 export interface RefundFormProps {
@@ -33,10 +34,12 @@ export interface RefundFormProps {
   shippingLines?: ReadonlyArray<Pick<StoreOrderCharge, 'totalMinor' | 'taxMinor' | 'taxLines'>>;
   /** The order's own per-rate rows (StoreOrder.taxLines); a single-rate order gives a line with no rows that rate (ADR-097). */
   orderTaxLines?: ReadonlyArray<{ code?: string; ratePpm: number }>;
-  /** The order's cash rounding, signed (ADR-094): the sum of its entries, or a WooCommerce order's Rounding fee. The refund that takes every line's whole remaining quantity returns it through adjustmentMinor; default 0. */
+  /** The order's cash rounding, signed (ADR-094): the sum of its entries, or a WooCommerce order's Rounding fee. The emptying refund returns it through adjustmentMinor in v1 or cashRoundingMinor in v2; default 0. */
   cashRoundingMinor?: number;
   /** The cash method's rounding increment (PaymentRounding.incrementMinor). A cash refund that is not a multiple of it shows a one-line notice; the refund itself is not rounded. */
   cashIncrementMinor?: number;
+  /** The order.refund version the caller sends: 2 when ServerCapabilities.orderRefund >= 2 (ADR-080 amendment 4). With 2, the emptying refund hands the order's rounding back as cashRoundingMinor and adjustmentMinor stays goodwill; with 1 the rounding is folded into adjustmentMinor. */
+  refundVersion?: 1 | 2;
   /** The sale's payment method; omit for a cash sale, which always refunds in cash. */
   originalMethod?: { title: string; available: boolean };
   /** Each line's restock starting value; default true. */
@@ -62,6 +65,7 @@ function parseAmount(text: string, currency: string, signed = false, format?: Mo
 export function RefundForm({
   lines, refunds, currency, orderReference, orderTotalMinor, refundedMinor = 0,
   refundableShippingMinor = 0, shippingLines, orderTaxLines, cashRoundingMinor = 0, cashIncrementMinor, originalMethod, defaultRestock = true, online = true,
+  refundVersion = 1,
   error, onConfirm, onCancel,
 }: RefundFormProps): JSX.Element {
   const formatMoney = useFormatMoney();
@@ -117,7 +121,8 @@ export function RefundForm({
     const value: RefundFormValue = {
       lines: priced.lines,
       shippingMinor: shippingMinor as number,
-      adjustmentMinor: (adjustmentMinor as number) + roundingShareMinor,
+      adjustmentMinor: refundVersion === 2 ? adjustmentMinor as number : (adjustmentMinor as number) + roundingShareMinor,
+      ...(refundVersion === 2 && roundingShareMinor !== 0 ? { cashRoundingMinor: roundingShareMinor } : {}),
       totalMinor: totalMinor!,
       destination,
       reason: reason.trim(),

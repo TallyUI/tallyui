@@ -37,12 +37,14 @@ export interface OrderRefundLine { orderLineId: string; quantity: number; restoc
 export interface OrderRefundPayload {
   clientRefundId: string; orderId: string; clientOrderId?: string; lines: OrderRefundLine[];
   shippingMinor: number; adjustmentMinor: number; totalMinor: number;
+  /** order.refund v2 only (ADR-080 amendment 4): the sale's cash rounding (ADR-094), signed as stored, on the refund that takes every line's whole remaining quantity; already counted in totalMinor, never in adjustmentMinor. Absent on v1 and when the sale has none. */
+  cashRoundingMinor?: number;
   destination: 'original_method' | 'cash'; reason: string;
   registerId: string; sessionId: string; cashierRef?: string; createdAt: string;
 }
-/** An order.refund v1 command with the shared idempotency envelope (ADR-080). */
+/** An order.refund command with the shared idempotency envelope (ADR-080). */
 export type OrderRefundEnvelope<P = OrderRefundPayload> =
-  Omit<CommandEnvelope<P>, 'type' | 'version'> & { type: 'order.refund'; version: 1 };
+  Omit<CommandEnvelope<P>, 'type' | 'version'> & { type: 'order.refund'; version: 1 | 2 };
 /** The server's refund total, tender attribution and platform refunds (ADR-080). */
 export interface OrderRefundResult {
   totalMinor: number;

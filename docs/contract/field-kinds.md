@@ -878,13 +878,17 @@ the rest are the refusal codes of ADR-080 decision 5
   supported version it then repeats the shape check and refuses a
   malformed payload as `invalid_payload`, at most ten errors (#1346).
   The till's own capability is
-  `SUPPORTED_ORDER_REFUND_VERSIONS = [1]`
-  (`packages/core/src/server/versions.ts`).
+  `SUPPORTED_ORDER_REFUND_VERSIONS = [1, 2]`
+  (`packages/core/src/server/versions.ts`). Version 2 is version 1 plus
+  the optional `cashRoundingMinor` below (ADR-080 amendment 4); the till
+  sends it only to a server that lists 2.
 - **The payload as a whole.** It must be a plain object, or the only
   error is `payload: expected an object` (`refund-payload-shape.ts:4–9`).
   A field outside the table is `<field>: unknown field for order.refund
-  version 1`, and one inside a line is `lines[<i>].<field>: …`
-  (`refund-payload-shape.ts:13–19`, `:35–39`). Every other error reads
+  version <n>`, at the envelope's version, and one inside a line is
+  `lines[<i>].<field>: …` (`refund-payload-shape.ts:10–14`, `:30–34`).
+  `precheckCommand` checks the payload at the envelope's version
+  (`batch.ts:105`). Every other error reads
   `<path>: expected <rule>`, and the check stops at 10 errors
   (`refund-payload-shape.ts:6–8`). Every string must be NUL-free
   (`refund-payload-shape.ts:10–12`; `docs/DECISIONS.md:5394`).
@@ -932,9 +936,20 @@ the rest are the refusal codes of ADR-080 decision 5
   (`refund-payload-shape.ts:50–52`).
 - **`adjustmentMinor`.** A safe integer, either sign
   (`refund-payload-shape.ts:53`): a manual adjustment, with tax, added to
-  the refund (`docs/DECISIONS.md:5386`).
+  the refund (`docs/DECISIONS.md:5386`). In version 1 it also carries a
+  rounded sale's cash rounding on the refund that empties every line
+  (ADR-094 item 4); in version 2 it is goodwill only.
+- **`cashRoundingMinor`** (version 2 only). Optional; when present, a
+  non-zero safe integer, either sign (`refund-payload-shape.ts:49`); in
+  version 1 it is an unknown field. The till sends it only on the
+  refund that takes every line's whole remaining quantity of a sale with
+  cash rounding, whatever the destination, equal to the sale's stored
+  rounding with its sign unchanged (ADR-080 amendment 4). It is not
+  taxed. Where it lands when the sale has no cash leg is the store's
+  call, but the store must not refuse or strand the refund for it.
 - **`totalMinor` against the server's figure.** The server computes its
-  own total and refuses a difference, or a total above the order's
+  own total (lines, shipping and `adjustmentMinor`, plus
+  `cashRoundingMinor` in version 2) and refuses a difference, or a total above the order's
   refundable money, as `amount_mismatch` with `data: { expectedMinor,
   serverMinor }` (`docs/DECISIONS.md:5387`, `:5414`; `commands.ts:51`).
   No lines, no shipping and no adjustment, or a total of 0 with no

@@ -1,14 +1,15 @@
 import { isPlainObject, shapeErrors } from './shape-errors'
 
-/** Strict shape errors per ADR-070 and ADR-080 for order.refund v1; plugins run this before any lookup. */
-export function refundPayloadErrors(payload: unknown): string[] {
+/** Strict shape errors per ADR-070 and ADR-080 for order.refund v1 and v2; plugins run this before any lookup. */
+export function refundPayloadErrors(payload: unknown, version = 1): string[] {
   const { errors, check, noNul } = shapeErrors()
   if (!isPlainObject(payload)) return ['payload: expected an object']
   const fields = ['clientRefundId', 'orderId', 'registerId', 'sessionId', 'clientOrderId', 'cashierRef',
     'lines', 'shippingMinor', 'totalMinor', 'adjustmentMinor', 'destination', 'reason', 'createdAt']
+  if (version >= 2) fields.push('cashRoundingMinor')
   for (const key of Object.keys(payload)) {
     if (!fields.includes(key) && errors.length < 10) {
-      errors.push(`${key.includes('\u0000') ? JSON.stringify(key) : key}: unknown field for order.refund version 1`)
+      errors.push(`${key.includes('\u0000') ? JSON.stringify(key) : key}: unknown field for order.refund version ${version}`)
     }
   }
   for (const field of ['clientRefundId', 'orderId', 'registerId', 'sessionId', 'clientOrderId', 'cashierRef']) {
@@ -28,7 +29,7 @@ export function refundPayloadErrors(payload: unknown): string[] {
     }
     for (const key of Object.keys(line)) {
       if (!['orderLineId', 'quantity', 'restock'].includes(key) && errors.length < 10) {
-        errors.push(`${path}.${key.includes('\u0000') ? JSON.stringify(key) : key}: unknown field for order.refund version 1`)
+        errors.push(`${path}.${key.includes('\u0000') ? JSON.stringify(key) : key}: unknown field for order.refund version ${version}`)
       }
     }
     check(typeof line.orderLineId === 'string' && line.orderLineId.length > 0 && line.orderLineId.length <= 64,
@@ -45,6 +46,7 @@ export function refundPayloadErrors(payload: unknown): string[] {
     check(Number.isSafeInteger(payload[field]) && (payload[field] as number) >= 0, field, 'a safe integer >= 0')
   }
   check(Number.isSafeInteger(payload.adjustmentMinor), 'adjustmentMinor', 'a safe integer')
+  if (version >= 2 && payload.cashRoundingMinor !== undefined) check(Number.isSafeInteger(payload.cashRoundingMinor) && payload.cashRoundingMinor !== 0, 'cashRoundingMinor', 'a non-zero safe integer')
   check(payload.destination === 'original_method' || payload.destination === 'cash', 'destination', 'original_method or cash')
   noNul(payload.destination, 'destination')
   check(typeof payload.reason === 'string' && payload.reason.trim().length > 0 && payload.reason.length <= 500,

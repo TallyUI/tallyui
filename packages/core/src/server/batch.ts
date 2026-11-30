@@ -102,7 +102,7 @@ export function precheckCommand(envelope: Pick<AnyCommandEnvelope | ValidatedCom
   }
   if (envelope.type === 'order.refund') {
     return unsupportedOptional(envelope, 'orderRefund', supported.orderRefund ?? [], 'refunds')
-      ?? shapeRefusal(envelope.id, refundPayloadErrors(envelope.payload))
+      ?? shapeRefusal(envelope.id, refundPayloadErrors(envelope.payload, envelope.version))
   }
   if (envelope.type === 'order.reopen') {
     return unsupportedOptional(envelope, 'orderReopen', supported.orderReopen ?? [], 'reopens')

@@ -10,6 +10,27 @@ const payload: OrderRefundPayload = {
   destination: 'original_method', reason: 'Returned item', createdAt: '2026-01-01T08:00:00.000Z',
 }
 
+it('T1 rejects cash rounding in v1, including the default version', () => {
+  const rounded = { ...payload, cashRoundingMinor: 2 }
+  const errors = ['cashRoundingMinor: unknown field for order.refund version 1']
+  expect(refundPayloadErrors(rounded)).toEqual(errors)
+  expect(refundPayloadErrors(rounded, 1)).toEqual(errors)
+})
+
+it.each([{}, { cashRoundingMinor: 2 }, { cashRoundingMinor: -2 }, { cashRoundingMinor: undefined }])(
+  'T2 accepts optional signed rounding in v2: %j', rounding => {
+    expect(refundPayloadErrors({ ...payload, ...rounding }, 2)).toEqual([])
+  })
+
+it.each([0, 1.5, '2', null, Number.MAX_SAFE_INTEGER + 1])('T3 rejects invalid v2 rounding: %j', cashRoundingMinor => {
+  expect(refundPayloadErrors({ ...payload, cashRoundingMinor }, 2)).toEqual(['cashRoundingMinor: expected a non-zero safe integer'])
+})
+
+it('T4 names v2 for unknown payload and line fields', () => {
+  expect(refundPayloadErrors({ ...payload, extra: true }, 2)).toEqual(['extra: unknown field for order.refund version 2'])
+  expect(refundPayloadErrors({ ...payload, lines: [{ ...line, price: 1 }] }, 2)).toEqual(['lines[0].price: unknown field for order.refund version 2'])
+})
+
 it('accepts valid payloads, optional ids, empty lines and signed adjustments without checking totals', () => {
   expect(refundPayloadErrors(payload)).toEqual([])
   expect(refundPayloadErrors({ ...payload, lines: [], adjustmentMinor: -250, destination: 'cash',

@@ -18,8 +18,8 @@ export const SUPPORTED_ORDER_CREATE_VERSIONS: readonly number[] = [1, 2, 3, 4, 5
  * contract ≥ 3; ADR-082).
  */
 export const SUPPORTED_REGISTER_VERSIONS: readonly number[] = [1, 2, 3]
-/** The till's capability for order.refund versions (ADR-080); a server passes its own. */
-export const SUPPORTED_ORDER_REFUND_VERSIONS: readonly number[] = [1]
+/** The till's capability for order.refund versions (ADR-080); a server passes its own. 2 (ADR-080 amendment 4) is 1 plus the optional cashRoundingMinor. */
+export const SUPPORTED_ORDER_REFUND_VERSIONS: readonly number[] = [1, 2]
 /** The till's capability for order.reopen versions (ADR-090); a server passes its own. */
 export const SUPPORTED_ORDER_REOPEN_VERSIONS: readonly number[] = [1]
 /** The till's capability for order.update versions (ADR-090); a server passes its own. */
