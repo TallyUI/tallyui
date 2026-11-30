@@ -151,7 +151,7 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
   /** Show v2's filter chips under the search box. Default false. */
   showFilterBar?: boolean;
   /** Which chips the bar shows. Default ['inStock']; Catalogue applies In Stock, Featured and On Sale itself.
-   * The Featured chip is drawn only when the connector's traits have getFeatured. */
+   * Featured is drawn only when the traits have getFeatured; On Sale is drawn only when salePrices is not false. */
   filterChips?: readonly ProductFilterChip[];
   /** With the In Stock pill on, keep 'backorder' products in the grid (only 'out_of_stock' is dropped). Default false: WCPOS v2's pill is stock_status 'instock' and drops backorders too. */
   inStockKeepsBackorder?: boolean;
@@ -320,7 +320,7 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
   }, [entries, traits]);
   // v2's In Stock pill drops backorders unless inStockKeepsBackorder is set; a stock the backend did not report stays.
   const stockFiltered = showFilterBar && filters.inStock;
-  const saleFiltered = showFilterBar && filters.onSale;
+  const saleFiltered = showFilterBar && filters.onSale && traits.salePrices !== false;
   const featuredFiltered = showFilterBar && filters.featured && traits.getFeatured !== undefined;
   // Term picks are local unless controlled and reported through onTermPicksChange. A pick is kept but not applied
   // while no drawn group holds its term.
@@ -560,7 +560,8 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
           </View>
         ) : searchInput}
         {showFilterBar ? <ProductFilterBar value={filters} onChange={changeFilters}
-          chips={traits.getFeatured === undefined ? filterChips.filter((chip) => chip !== 'featured') : filterChips}
+          chips={filterChips.filter((chip) => (chip !== 'featured' || traits.getFeatured !== undefined)
+            && (chip !== 'onSale' || traits.salePrices !== false))}
           termGroups={termGroups.length > 0 ? termGroups.map((group) => ({
             id: group.id, label: group.name, options: group.terms.map((term) => ({ value: term.id, label: term.name })),
             value: activeTerms.find(([id]) => id === group.id)?.[1], onChange: (term: string | undefined) => pickTerm(group.id, term),

@@ -161,6 +161,8 @@ const traits: ProductTraits = {
     return undefined;
   },
 
+  // Vendure applies promotions to orders, not product or variant prices.
+  salePrices: false,
   isOnSale: () => {
     // No product-level sale flag in Vendure
     return false;

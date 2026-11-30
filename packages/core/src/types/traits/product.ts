@@ -85,6 +85,11 @@ export interface ProductTraits<Doc = any> {
    */
   getPrices: (doc: Doc, context?: TraitContext) => ProductPrice[];
 
+  /** Whether `getPrices` (or a variant's prices) can carry a sale, i.e. a resolved `was` price. Default true. A connector
+   *  whose platform prices sales elsewhere (Vendure: order promotions) sets false, and Catalogue then draws no On Sale chip
+   *  and ignores `filters.onSale`. */
+  salePrices?: boolean;
+
   /** Stock state of the whole product across its variants; `quantity` is the total on hand when every variant is tracked, else undefined. */
   getStock: (doc: Doc) => StockLevel;
 
