@@ -101,7 +101,8 @@ async function submitOnce({ refunds, transport, envelope, tax, openSessionId, no
   }
   const outcome = await sendOrderRefund(transport, envelope);
   // #1537: the session open when the applied answer lands is the one whose drawer hands the money over.
-  const open = outcome.kind === 'applied' && openSessionId ? await openSessionId() : undefined;
+  // #1537: an app's open-session lookup that throws (no session open) must not lose the store's applied answer.
+  const open = outcome.kind === 'applied' && openSessionId ? await Promise.resolve().then(openSessionId).catch(() => undefined) : undefined;
   if (outcome.kind !== 'unknown') {
     doc = await doc.incrementalModify((stored) => {
       if (stored.status !== 'pending' || stored.commandId !== envelope.id) return stored;

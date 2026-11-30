@@ -131,7 +131,10 @@ export interface DrawerTerms {
   noSales: number;
   /** Non-cash methods: captured rows minus applied refunds, keyed by method_id. */
   otherTenders: Record<string, DrawerTerm>;
-  /** Cash sales − cash refunds + Σ other tenders' amounts (v2 `register-panel.tsx:216-219`). */
+  /**
+   * Cash sales − cash refunds + Σ other tenders' amounts (v2 `register-panel.tsx:216-219`), with late refunds left out
+   * entirely: their non-cash parts are added back, so no late refund changes it (#1537).
+   */
   sessionSalesMinor: number;
   /** Exactly deriveExpected's result for the same input. */
   expected: Record<string, number>;
@@ -144,7 +147,8 @@ export interface DrawerTerms {
  * `expected.cash` is float + cash sales − cash refunds − late cash refunds + paid in − paid out, and each other
  * method's figure is its `otherTenders` amount. A refund counts once per method it touches. A late refund's cash
  * (made in an earlier session, counted here, #1537) is `lateCashRefunds`, not `cashRefunds`; its other methods are in
- * `otherTenders` as any refund's are. `sessionSalesMinor` leaves late cash refunds out.
+ * `otherTenders` as any refund's are. `sessionSalesMinor` leaves late refunds out entirely: their cash is not in
+ * `cashRefunds`, and their other methods' amounts, which lower `otherTenders`, are added back.
  */
 export function deriveDrawerTerms(input: Parameters<typeof deriveExpected>[0]): DrawerTerms {
   const { session, movements, ledgerRowsBySession, refunds } = input;
@@ -158,6 +162,8 @@ export function deriveDrawerTerms(input: Parameters<typeof deriveExpected>[0]): 
   const others = new Map<string, DrawerTerm>();
   const other = (method: string) => others.get(method) ?? others.set(method, term()).get(method)!;
   let noSales = 0;
+  // A late refund's non-cash amounts: in otherTenders (and expected), but added back to sessionSalesMinor (#1537).
+  let lateOtherMinor = 0;
   for (const row of ledgerRowsBySession) {
     if (row.session_id !== session.id || row.status !== 'captured') continue;
     const method = row.kind === 'cash' ? 'cash' : row.method_id;
@@ -175,14 +181,17 @@ export function deriveDrawerTerms(input: Parameters<typeof deriveExpected>[0]): 
     const late = refund.sessionId !== session.id;
     for (const [method, amount] of refundAmounts(refund)) {
       if (method === 'cash') add(late ? lateCashRefunds : cashRefunds, amount);
-      else add(other(method), -amount);
+      else {
+        add(other(method), -amount);
+        if (late) lateOtherMinor += amount;
+      }
     }
   }
   const otherTenders = Object.fromEntries(others);
   const otherMinor = Object.values(otherTenders).reduce((sum, row) => sum + row.amountMinor, 0);
   return {
     floatMinor: session.countedFloatMinor, cashSales, cashRefunds, lateCashRefunds, paidIn, paidOut, noSales, otherTenders,
-    sessionSalesMinor: cashSales.amountMinor - cashRefunds.amountMinor + otherMinor,
+    sessionSalesMinor: cashSales.amountMinor - cashRefunds.amountMinor + otherMinor + lateOtherMinor,
     expected: deriveExpected(input),
   };
 }

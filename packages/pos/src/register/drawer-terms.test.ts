@@ -108,6 +108,17 @@ it('#1537: a late card refund goes into other tenders, as any refund does', () =
   expect(terms.expected).toStrictEqual({ cash: 10000 - 600, card: -400 });
 });
 
+it('#1537: a late split refund (cash 600 + card 400) leaves session sales as they are with no refunds', () => {
+  const late = refund({ cash: 600, card: 400 }, { id: 'late', sessionId: 'earlier', appliedSessionId: 'session' });
+  const without = deriveDrawerTerms({ ...input, refunds: [] });
+  const terms = deriveDrawerTerms({ ...input, refunds: [late] });
+  expect(without.sessionSalesMinor).toBe(6500 + 3000);
+  expect(terms.sessionSalesMinor).toBe(without.sessionSalesMinor);
+  expect(terms.otherTenders.card).toStrictEqual({ amountMinor: without.otherTenders.card.amountMinor - 400, count: without.otherTenders.card.count + 1 });
+  expect(terms.expected).toStrictEqual(deriveExpected({ ...input, refunds: [late] }));
+  expect(terms.expected.card).toBe(without.expected.card - 400);
+});
+
 it('takes session sales as cash sales less cash refunds plus the other tenders', () => {
   expect(deriveDrawerTerms(input).sessionSalesMinor).toBe(6500 - 800 + 3000);
 });

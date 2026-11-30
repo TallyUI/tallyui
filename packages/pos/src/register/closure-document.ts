@@ -138,6 +138,9 @@ function decimalizeBreakdowns(breakdowns: Values, exponent: number): Values {
     ...(Array.isArray(breakdowns.late_refunds)
       ? { late_refunds: (breakdowns.late_refunds as Values[]).map((entry) => ({
           ...entry, amount: dec(entry.amount_minor),
+          ...(entry.by_method && typeof entry.by_method === 'object'
+            ? { by_method: Object.fromEntries(Object.entries(entry.by_method as Values).map(([method, minor]) => [method, dec(minor)])) }
+            : {}),
           ...(entry.tax_minor !== undefined ? { tax: dec(entry.tax_minor) } : {}),
           ...(entry.cash_rounding_minor !== undefined ? { cash_rounding: dec(entry.cash_rounding_minor) } : {}),
           ...(entry.tax_unassigned_minor !== undefined ? { tax_unassigned: dec(entry.tax_unassigned_minor) } : {}),
@@ -253,7 +256,13 @@ function envelope<R extends Values>(row: R, context: ClosureContext, xreport = f
       // #1537: late refunds paid out from this drawer, each its own line, and the note saying why they stand apart.
       ...(lateRefunds.length > 0 ? {
         has_late_refunds: true,
-        late_refunds: lateRefunds.map((entry) => money({ ...entry, name: context.i18n.late_refund }, ['amount', 'tax', 'cash_rounding'])),
+        // #1537: `cash` is the cash that left this drawer, beside the refund's total `amount`.
+        late_refunds: lateRefunds.map((entry) => {
+          const cash = (entry.by_method as Values | undefined)?.cash;
+          return cash === undefined
+            ? money({ ...entry, name: context.i18n.late_refund }, ['amount', 'tax', 'cash_rounding'])
+            : money({ ...entry, name: context.i18n.late_refund, cash }, ['amount', 'cash', 'tax', 'cash_rounding']);
+        }),
         late_refund_note: LATE_REFUND_NOTE,
       } : {}),
       opened_at_gmt: row.opened_at,

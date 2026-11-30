@@ -170,6 +170,20 @@ describe('submitOrderRefund', () => {
       expect(record).not.toHaveProperty('appliedSessionId');
     });
 
+    it.each([
+      ['throws', () => { throw new Error('no session open'); }],
+      ['rejects', async () => { throw new Error('no session open'); }],
+    ] as const)('keeps the applied answer, unstamped, when openSessionId %s', async (_, openSessionId) => {
+      const { outcome, record } = await submitOrderRefund({ refunds, transport: { send }, envelope, now, openSessionId });
+      expect(outcome.kind).toBe('applied');
+      expect(record.status).toBe('applied');
+      expect(record.result).toStrictEqual(refund);
+      expect(record).not.toHaveProperty('appliedSessionId');
+      const stored = (await refunds.findOne(record.id).exec())!.toJSON();
+      expect(stored.status).toBe('applied');
+      expect(stored).not.toHaveProperty('appliedSessionId');
+    });
+
     it('does not stamp a refused, rejected or unknown answer', async () => {
       const openSessionId = vi.fn(() => 'session-2');
       send.mockResolvedValueOnce({ kind: 'refused', status: 403, reason: 'forbidden' });

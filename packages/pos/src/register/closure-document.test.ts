@@ -480,8 +480,10 @@ it('#1537: the Z document lists late refunds with display fields and the note, a
   expect(closure.late_refunds).toMatchObject([
     { name: 'Late refund', refund_id: 'late-1', amount: '10.05', amount_display: '$10.05', tax: '0.91', tax_display: '$0.91',
       cash_rounding: '-0.02', cash_rounding_display: '-$0.02', tax_rates: [{ rate_ppm: 100_000, net: '9.12', tax: '0.91' }] },
-    { name: 'Late refund', refund_id: 'late-2', amount: '10.00', amount_display: '$10.00', tax_partial: true },
+    { name: 'Late refund', refund_id: 'late-2', amount: '10.00', amount_display: '$10.00', cash: '6.00', cash_display: '$6.00',
+      by_method: { cash: '6.00', card: '4.00' }, tax_partial: true },
   ]);
+  expect(closure.late_refunds?.[0]).toMatchObject({ cash: '10.05', cash_display: '$10.05', by_method: { cash: '10.05' } });
   expect(closure.late_refunds?.[1]).not.toHaveProperty('tax');
   expect(closure.late_refunds?.[1]).not.toHaveProperty('cash_rounding');
   expect(closure.breakdowns.late_refunds).toHaveLength(2);
