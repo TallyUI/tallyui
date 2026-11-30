@@ -236,12 +236,14 @@ it.each([
 });
 
 it.each([
-  ['Ctrl+V', 'v', 'KeyV', { ctrlKey: true }], ['Meta+V', 'v', 'KeyV', { metaKey: true }],
-  ['Meta+Z', 'z', 'KeyZ', { metaKey: true }], ['Ctrl+A', 'a', 'KeyA', { ctrlKey: true }],
-  ['Meta+C', 'c', 'KeyC', { metaKey: true }], ['Ctrl+X', 'x', 'KeyX', { ctrlKey: true }],
-  ['Ctrl+Y', 'y', 'KeyY', { ctrlKey: true }],
-  ['Ctrl+Shift+Z', 'Z', 'KeyZ', { ctrlKey: true, shiftKey: true }],
-] as const)('K10 leaves %s to a focused field even when bound', (chord, key, code, modifier) => {
+  ['Ctrl+V', 'Ctrl+V', 'v', 'KeyV', { ctrlKey: true }], ['Meta+V', 'Meta+V', 'v', 'KeyV', { metaKey: true }],
+  ['Meta+Z', 'Meta+Z', 'z', 'KeyZ', { metaKey: true }], ['Ctrl+A', 'Ctrl+A', 'a', 'KeyA', { ctrlKey: true }],
+  ['Meta+C', 'Meta+C', 'c', 'KeyC', { metaKey: true }], ['Ctrl+X', 'Ctrl+X', 'x', 'KeyX', { ctrlKey: true }],
+  ['Ctrl+Y', 'Ctrl+Y', 'y', 'KeyY', { ctrlKey: true }],
+  ['Ctrl+Shift+Z', 'Ctrl+Shift+Z', 'Z', 'KeyZ', { ctrlKey: true, shiftKey: true }],
+  ['Ctrl+I (Dvorak copy)', 'Ctrl+I', 'c', 'KeyI', { ctrlKey: true }],
+  ['Ctrl+Shift+I (Dvorak Shift+C)', 'Ctrl+Shift+I', 'C', 'KeyI', { ctrlKey: true, shiftKey: true }],
+] as const)('K10 leaves %s to a focused field even when bound', (_label, chord, key, code, modifier) => {
   const run = vi.fn();
   render(<ShortcutProvider bindings={{ 'cart.next': chord }}><input /><Action id="cart.next" run={run} /></ShortcutProvider>);
   const input = screen.getByRole('textbox');
