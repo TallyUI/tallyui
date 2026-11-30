@@ -5548,7 +5548,7 @@ interface OrderCreatePayload {
      the idempotency key: a replay returns the originally recorded result, so a resend never refunds twice.
      - **Capability:** `/tally/v1/info` lists `"order.refund": [1]` under `contracts`, and `ServerCapabilities` gains
        `orderRefund?: number` (absent or 0: the store takes no refunds, and the app hides the action). The till's
-       own capability is `SUPPORTED_ORDER_REFUND_VERSIONS = [1]`.
+       own capability is `SUPPORTED_ORDER_REFUND_VERSIONS = [1]` (`[1, 2]` since amendment 4).
      - **Precheck:** `precheckCommand`'s `supported` gains an optional `orderRefund` list. A server that does not
        list it answers an `order.refund` with `unsupported_version` (`data: { orderRefund: 0 }`).
   2. **Online only, never on an outbox.** The till sends one `order.refund` as a one-command batch and shows success
@@ -5736,7 +5736,7 @@ interface OrderCreatePayload {
   - **Version 2 is version 1 plus an optional signed `cashRoundingMinor`.** The till sends v2 only when
     `capabilities.orderRefund >= 2`. Below that it behaves exactly as v1 does today, with no new field on the wire.
     `SUPPORTED_ORDER_REFUND_VERSIONS` is `[1, 2]`, and `refundPayloadErrors(payload, version)` accepts the field
-    only at version 2, as a non-zero safe integer.
+    from version 2 on (never in version 1), as a non-zero safe integer.
   - **`totalMinor` is the exact refund plus R,** which is what the customer paid. `adjustmentMinor` is goodwill only.
   - **The field is sent only on the refund that empties every line,** and it equals the sale's stored sum, sign
     unchanged. That holds whatever the destination: "in v2 the till sends cashRoundingMinor on every emptying
@@ -7519,7 +7519,9 @@ interface OrderCreatePayload {
   - A refund whose sale was made in an earlier session takes its tax off this session's row for that rate. That row
     can go negative.
   - The note shows whenever a counted refund carries an adjustment, including the cash rounding share that a final
-    refund returns through `adjustmentMinor` (ADR-094 item 4).
+    refund returns through `adjustmentMinor` (ADR-094 item 4). An `order.refund` v2 refund carries that share as
+    `cashRoundingMinor` instead (ADR-080 amendment 4), so the note shows for it only on goodwill; TallyUI#1531
+    settles how the closure counts the share.
   - A refund that returns shipping with no shipping lines records no tax, like a refund made before version 1. The
     note's "older refunds" is meant to cover both.
   - Sainte-Laguë starts each row from a proven lower bound of its share, ⌈(w·(2T − n) − W) / 2W⌉ for weight w of W
