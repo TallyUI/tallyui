@@ -181,7 +181,9 @@ Rows only one app has:
     It has email, store and Sign out only.
 17. **Cart line record editor** ([Cart line: edit the whole line](#cart-line-edit-the-whole-line);
     feature; `@tallyui/components`). v2's swiped line offers Edit, which opens
-    the whole line in one form. No app has it. Not started, no spec yet.
+    the whole line in one form. `@tallyui/components` has Edit in the strip and a
+    record form for name, SKU and regular price (R4); meta, categories and
+    the JSON tab are out (front desk ruling, 2026-11-30).
 
 ## Audit disagreements
 
@@ -373,14 +375,16 @@ categories and meta, plus a JSON tab
 
 | App | Status | Kind | Fix in | What differs |
 |---|---|---|---|---|
-| Tally Woo | gap | feature | `@tallyui/components` | `@tallyui/components` has no whole-line editor; its lines edit per cell (quantity and price popovers). |
+| Tally Woo | gap | feature | `@tallyui/components` | The app's lines edit per cell (quantity and price popovers) until it takes the components release with R4's record form (name, SKU, regular price; no categories, meta or JSON tab). |
 | medusapos | gap | feature | `@tallyui/components` | The same. |
 | vendurepos | gap | feature | `@tallyui/components` | The same. |
 
-**Closes it:** a line record editor in `@tallyui/components`. Not started; no
-spec yet. When it is built, Edit joins the product line's swipe strip, which
-until then offers Remove only (front desk ruling, 2026-11-26). The per-cell
-popovers stay as they are.
+**Closes it:** `@tallyui/components` Cart's product-line strip offers Edit
+beside Remove, and Edit opens an inline record form (name, SKU, regular price)
+that writes changed fields through `sale.updateLine` (R4). The per-cell
+popovers stay as they are. Categories, meta and the JSON tab are left out
+(front desk ruling, 2026-11-30); each app gets the form on its next
+components bump.
 
 ## Fee and shipping
 

@@ -1093,7 +1093,7 @@ describe('Cart columns (v2 Cart Settings › Columns)', () => {
   });
 });
 
-// PARITY row 3, slice two: product lines get the swipe strip with Remove only.
+// PARITY row 3, slice two: product lines get the swipe strip; R4 adds Edit beside Remove.
 describe('Cart product line strip', () => {
   afterEach(() => vi.restoreAllMocks());
   // Set before the render: each strip reads the setting once, when it mounts.
@@ -1105,7 +1105,7 @@ describe('Cart product line strip', () => {
     fireEvent.click(strip(id).getByRole('button', { name: `Remove ${name}` }));
   };
 
-  it.each(['inline', 'popover'] as const)('C1/C2: the Total opens a strip with Remove only, and Remove removes the line (lineEditor %s)', async (lineEditor) => {
+  it.each(['inline', 'popover'] as const)('C1/C2: the Total opens a strip with Edit and Remove, and Remove removes the line (lineEditor %s)', async (lineEditor) => {
     reduceMotion(true);
     render(<><SaleHarness>{(sale) => <Cart sale={sale} lineEditor={lineEditor} />}</SaleHarness><PortalHost /></>);
     act(() => sale.add(blue, traits));
@@ -1118,8 +1118,7 @@ describe('Cart product line strip', () => {
       expect(screen.queryByRole('dialog')).toBeNull();
     }
     click('Edit total of Shirt');
-    expect(strip(id).queryByRole('button', { name: 'Edit Shirt' })).toBeNull();
-    expect(strip(id).queryByTestId('cart-line-edit')).toBeNull();
+    expect(strip(id).getByRole('button', { name: 'Edit Shirt' })).toBe(strip(id).getByTestId('cart-line-edit'));
     fireEvent.click(strip(id).getByRole('button', { name: 'Remove Shirt' }));
     expect(sale.order.lineItems).toEqual([]);
   });

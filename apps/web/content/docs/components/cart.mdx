@@ -34,6 +34,8 @@ The lines sit under [CartColumnHeads](/docs/components/cart-column-heads) (Qty, 
 
 With `lineEditor="popover"`, pass `lineCommit="close"` for WCPOS v2's quantity and price keypads: closing either any way but Escape writes what was typed, and a price refused on such a close shows under its line. On the quantity keypad, − and + write at once and − turns into Remove at a quantity of 1.
 
+Pressing a product line's Total opens its strip onto Edit and Remove, as WCPOS v2's. Edit opens the line's record form with Name, SKU and, with `canEditPrice`, Regular Price (never on a custom item); Save writes only the fields that changed through `sale.updateLine`, which edits a line only in the cart, and a refusal shows in the form. Editing the regular price changes neither the line's price nor the sale's total.
+
 ## Props
 
 | Prop | Type | Default | Description |
@@ -42,7 +44,7 @@ With `lineEditor="popover"`, pass `lineCommit="close"` for WCPOS v2's quantity a
 | `taxLabel` | `(ratePpm: number, rate: { code?: string; ratePpm: number }) => string` | ``(ratePpm: number) => `Tax ${ratePpm / 10000}%` `` | Formats each tax row's label from its rate in parts per million; `rate` carries the row's own tax `code` (absent when it has none), so two rates with the same percentage can be named apart |
 | `taxDisplay` | `'itemized' \| 'single'` | `'itemized'` | `itemized` draws one row per rate under `taxLabel`; `single` draws one Total Tax row with the order's total tax, only when that is not 0 |
 | `taxClasses` | `ReadonlyArray<{ id: string; label: string }>` | --- | Tax class choices passed to the charge form |
-| `canEditPrice` | `boolean` | `false` | Shows a Price action on each line; pass the till's price-edit permission |
+| `canEditPrice` | `boolean` | `false` | Shows a Price action on each line and Regular Price in a line's Edit form; pass the till's price-edit permission |
 | `onPriceChange` | `(change: { lineId: string; fromMinor: number; toMinor: number; reason?: string }) => void` | --- | Called after a price is applied for the app's audit log; the reason is kept only in this callback |
 | `quickDiscounts` | `readonly number[]` | --- | Quick-discount keys on each line's [PriceForm](/docs/components/price-form), e.g. the app's `cart.quickDiscounts` setting (default `[5, 10, 15]`); needs `canEditPrice` |
 | `lineEditor` | `'inline' \| 'popover'` | `'inline'` | `popover`: tapping a line's quantity or price opens a [LinePopover](/docs/components/line-popover) keypad, the price one with `quickDiscounts` and only with `canEditPrice`, showing the regular price struck through when the line is on sale. The line is one row with no buttons under it: Discount, Price (only when the Price column folds) and Remove are in the quantity popover, and Discount in the price popover. `inline` keeps the − / + buttons and the Price form only |
