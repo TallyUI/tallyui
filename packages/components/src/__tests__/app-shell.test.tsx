@@ -4,6 +4,7 @@ import { Text } from 'react-native';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { useRegisterSession } from '@tallyui/pos';
 import { AppShell, type ShellNavItem } from '../shell';
+import { ShortcutProvider, useShortcut } from '../shell/shortcuts';
 import { RegisterBar } from '../register/register-bar';
 
 const dimensions = { width: 1280, height: 800, scale: 1, fontScale: 1 };
@@ -45,6 +46,11 @@ function Shell({
       <Text>Page</Text>
     </AppShell>
   );
+}
+
+function Probe({ run }: { run: () => void }) {
+  useShortcut('sale.checkout', run);
+  return null;
 }
 
 beforeEach(() => Object.assign(dimensions, { width: 1280, height: 800 }));
@@ -95,6 +101,27 @@ it('opens the drawer from the menu and closes it on Escape', async () => {
   });
   await waitFor(() => expect(screen.queryByTestId('nav-drawer')).toBeNull());
   expect(onNavigate).not.toHaveBeenCalled();
+});
+
+it('blocks Alt+P while the drawer is open and runs it again once Escape closes it', async () => {
+  Object.assign(dimensions, { width: 360, height: 640 });
+  const run = vi.fn();
+  const altP = () => fireEvent.keyDown(window, { code: 'KeyP', key: 'p', altKey: true });
+  render(<><Shell /><Probe run={run} /></>, { wrapper: ShortcutProvider });
+  altP();
+  expect(run).toHaveBeenCalledTimes(1);
+
+  fireEvent.click(screen.getByTestId('register-bar-menu'));
+  expect(screen.getByTestId('nav-drawer-panel')).toBeDefined();
+  altP();
+  expect(run).toHaveBeenCalledTimes(1);
+
+  act(() => {
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+  });
+  await waitFor(() => expect(screen.queryByTestId('nav-drawer')).toBeNull());
+  altP();
+  expect(run).toHaveBeenCalledTimes(2);
 });
 
 it('closes the drawer on backdrop press, and navigates and closes on an item press', async () => {

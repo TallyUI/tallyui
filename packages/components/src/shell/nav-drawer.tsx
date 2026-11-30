@@ -3,6 +3,7 @@
 import * as React from 'react';
 import { Animated, Platform, Pressable, View } from 'react-native';
 import { NavButton, splitGroups, type ShellNavItem } from './nav-item';
+import { useShortcutBlock } from './shortcuts';
 
 /** v2's phone drawer width, a literal there too (`drawerStyle.width: phone ? 200 : railWidth`). */
 const DRAWER_WIDTH = 200;
@@ -84,6 +85,8 @@ export function NavDrawer({ open, onOpenChange, items, activeId, onNavigate, hea
 
   const close = React.useCallback(() => onOpenChange(false), [onOpenChange]);
   useFocusTrap(panel, open && mounted, close);
+  // Desk ruling on #1553: any overlay that takes focus blocks chords; released as the exit slide starts (#1545 ruling b).
+  useShortcutBlock(open);
 
   if (!mounted) return null;
   const [top, bottom] = splitGroups(items);
