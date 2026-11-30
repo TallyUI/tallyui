@@ -1,0 +1,85 @@
+import { ScrollView, View } from 'react-native';
+import type { TraceAnalysis } from '@tallyui/pos';
+import { Badge } from '../ui/badge';
+import { Text } from '../ui/text';
+
+// v2 caps the displayed bar height at 60 ms.
+const BAR_HEIGHT_CAP_MS = 60;
+// Under each bar: gap-0.5 (2px) + glyph line (text-xs, 16px) + gap-0.5 (2px) + gap label (16px). v2 uses 28, which puts the line 8px low.
+const LABELS_HEIGHT_PX = 36;
+
+export function keyGlyph(key: string): string {
+  if (key === 'Shift') return '⇧';
+  if (key === 'Enter' || key === 'Return') return '↵';
+  return key;
+}
+
+export function historyResult(entry: TraceAnalysis): 'scan' | 'typing' | 'too short' {
+  if (!entry.detectedAsScan) return 'typing';
+  return entry.tooShort ? 'too short' : 'scan';
+}
+
+export function BarcodeTimingChart({ analysis, keys, threshold }: {
+  analysis: TraceAnalysis; keys: readonly string[]; threshold: number;
+}) {
+  return (
+    <View testID="barcode-test-chart" className="gap-1 px-4">
+      <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+        <View className="relative flex-row items-end gap-1 pt-2" style={{ height: 96 }}>
+          <View className="absolute left-0 right-0 border-t border-dashed border-border"
+            style={{ bottom: Math.min(threshold, BAR_HEIGHT_CAP_MS) + LABELS_HEIGHT_PX }} />
+          {analysis.gaps.map((gap, index) => {
+            const key = keys[index] ?? '';
+            const glyph = keyGlyph(key);
+            const overThreshold = index > 0 && gap > threshold;
+            const label = index === 0 ? key : `${key}, ${Math.round(gap)} ms${overThreshold ? ', over threshold' : ''}`;
+            const testID = `barcode-test-bar-${index}`;
+            return (
+              <View key={index} testID={testID} className="w-6 items-center gap-0.5"
+                accessible role="img" accessibilityLabel={label}>
+                <View className={`w-4 rounded-t-sm ${overThreshold ? 'bg-warning' : 'bg-primary'}`}
+                  style={{ height: Math.max(3, Math.min(gap, BAR_HEIGHT_CAP_MS)) }} />
+                <Text className="font-mono text-xs text-foreground">{glyph}</Text>
+                <Text testID={`${testID}-gap`} className="text-xs text-muted-foreground">
+                  {index === 0 ? '—' : String(Math.round(gap))}
+                </Text>
+              </View>
+            );
+          })}
+          {analysis.gaps.length === 0 && (
+            <Text testID="barcode-test-chart-empty" className="text-xs text-muted-foreground">
+              Scan into this page to see keystroke timing
+            </Text>
+          )}
+        </View>
+      </ScrollView>
+      <Text testID="barcode-test-chart-legend" className="text-xs text-muted-foreground">
+        {`Dashed line = your ${threshold}ms threshold — amber bars exceed it`}
+      </Text>
+    </View>
+  );
+}
+
+export function BarcodeTestHistory({ history }: { history: readonly TraceAnalysis[] }) {
+  return (
+    <View testID="barcode-test-history" className="gap-2 px-4 pb-4">
+      <Text className="text-sm font-medium text-foreground">Recent attempts</Text>
+      {history.map((entry, index) => {
+        const testID = `barcode-test-history-${index}`;
+        const result = historyResult(entry);
+        return (
+          <View key={index} testID={testID} className="flex-row items-center gap-2 rounded-md border border-border px-3 py-2">
+            <Text testID={`${testID}-code`} className="flex-1 font-mono text-sm text-foreground" numberOfLines={1}>
+              {entry.code || entry.raw || '—'}
+            </Text>
+            <Badge testID={`${testID}-result`} label={result}
+              variant={result === 'scan' ? 'success' : result === 'too short' ? 'warning' : 'secondary'} />
+            <Text testID={`${testID}-avg`} className="w-16 text-right text-xs text-muted-foreground">
+              {Number.isFinite(entry.avgGapMs) ? `${Math.round(entry.avgGapMs)}ms` : '—'}
+            </Text>
+          </View>
+        );
+      })}
+    </View>
+  );
+}

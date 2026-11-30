@@ -38,6 +38,12 @@ const FIXTURES: Record<'scan' | 'near' | 'typing', TraceAnalysis> = {
   },
 };
 
+const KEYS: Record<'scan' | 'near' | 'typing', string[]> = {
+  scan: ['0', '1', '2', '3', 'Enter'],
+  near: ['Shift', '0', '1', '2', '3', '4', '5', '6', '7', 'Enter'],
+  typing: ['h', 'e', 'l', 'l', 'o'],
+};
+
 export default function BarcodeScanningSettingsScreen() {
   const [values, setValues] = useState(DEFAULTS);
   const { verdict, sources } = useLocalSearchParams<{ verdict?: string; sources?: string }>();
@@ -62,7 +68,10 @@ export default function BarcodeScanningSettingsScreen() {
               },
             },
           } : undefined}
-          test={verdict === 'scan' || verdict === 'near' || verdict === 'typing' ? { analysis: FIXTURES[verdict] } : undefined}
+          test={verdict === 'scan' || verdict === 'near' || verdict === 'typing' ? {
+            analysis: FIXTURES[verdict], keys: KEYS[verdict],
+            history: [FIXTURES[verdict], ...Object.values(FIXTURES).filter((entry) => entry !== FIXTURES[verdict])],
+          } : undefined}
           onChange={(patch) => setValues((current) => ({ ...current, ...patch }))} />
         <Text testID="demo-barcode-saved" className="px-4 text-xs text-muted-foreground">
           {`Saved: threshold ${values.threshold} ms · minimum length ${values.minChars} · prefix ${

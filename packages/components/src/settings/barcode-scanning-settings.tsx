@@ -7,7 +7,7 @@
  *
  * Left out, each a later row: v2's Sound section (TallyUI has no scan-sound player, so a switch would do nothing),
  * Android registration, manual Bluetooth UUID entry, the Electron device chooser, Bluetooth LE connections,
- * toasts, and the test panel's key capture, timing chart and history. The app captures
+ * toasts, and the test panel's key capture and troubleshooting link. The app captures
  * keys and runs `analyzeScanTrace`; the optional test prop draws its verdict and applies suggestions through onChange.
  */
 import { useState } from 'react';
@@ -18,6 +18,7 @@ import { Input } from '../ui/input';
 import { Notice } from '../ui/notice';
 import { Text } from '../ui/text';
 import { BarcodeInputSources } from './barcode-input-sources';
+import { BarcodeTestHistory, BarcodeTimingChart } from './barcode-test-history';
 import { SettingsGroup } from './settings-group';
 import { SettingsRow } from './settings-row';
 
@@ -46,7 +47,14 @@ export interface BarcodeScanningSettingsProps {
   };
   /** v2's Barcode Scanning Test: drawn only when given. The app captures the keys and runs `analyzeScanTrace` with the
    *  current values; `analysis` is null before the first test scan. `capture` is the app's own capture field, drawn first. */
-  test?: { analysis: TraceAnalysis | null; capture?: React.ReactNode };
+  test?: {
+    analysis: TraceAnalysis | null;
+    capture?: React.ReactNode;
+    /** Each trace entry's `key`, in the order `analyzeScanTrace` saw them: `keys[i]` labels `analysis.gaps[i]` (the first gap is 0). Draws the timing chart. */
+    keys?: readonly string[];
+    /** Analyses of the recent attempts, newest first: draws "Recent attempts". Empty or absent: no list. */
+    history?: readonly TraceAnalysis[];
+  };
 }
 
 const FIELD = 'h-11 w-28';
@@ -125,6 +133,7 @@ export function BarcodeScanningSettings({ values, onChange, className, inputSour
     {test && (
       <SettingsGroup title="Barcode Scanning Test">
         {test.capture}
+        {analysis && test.keys && <BarcodeTimingChart analysis={analysis} keys={test.keys} threshold={values.threshold} />}
         {analysis && (
           <View testID="barcode-test-verdict" className="gap-3 p-4">
             {analysis.detectedAsScan ? (
@@ -170,6 +179,7 @@ export function BarcodeScanningSettings({ values, onChange, className, inputSour
             )}
           </View>
         )}
+        {test.history && test.history.length > 0 && <BarcodeTestHistory history={test.history} />}
       </SettingsGroup>
     )}
   </>);

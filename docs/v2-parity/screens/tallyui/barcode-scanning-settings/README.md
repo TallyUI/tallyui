@@ -28,6 +28,21 @@ controls available. Same browser, size and quality; light and dark.
 
 No page errors in the run.
 
+## The test panel's timing chart and Recent attempts
+
+Same demo at `/pos/barcode-scanning-settings?verdict=near` and `?verdict=scan`, which pass a fixture analysis, its
+`keys` and a three-entry `history` (the chosen fixture first). Same browser, size and quality; light and dark.
+
+- `tallyui-test-chart-near-light.jpg`, `tallyui-test-chart-near-dark.jpg`: threshold 24 ms; ⇧ 0–7 ↵ with 31 ms gaps,
+  every bar after the first amber and over the dashed line; the near-miss verdict, the raise-threshold suggestion,
+  the Shift notice; then Recent attempts (01234567 typing 31ms, 0123 too short 9ms, hello typing 180ms).
+- `tallyui-test-chart-scan-light.jpg`, `tallyui-test-chart-scan-dark.jpg`: 0 1 2 3 ↵ with 9 ms gaps, blue bars
+  well under the line; the scan verdict, the lower-minimum suggestion and the trailing-Enter note; Recent attempts
+  with 0123 first.
+
+The run also checked each bar column is `role="img"` with a spoken label (`Shift`, `Enter, 31 ms, over threshold`)
+and is not a tab stop. No page errors in the run.
+
 ## v2
 
 `docs/v2-parity/screens/v2/settings-barcode.jpg` is v2's Settings › Barcode Scanning; its first section, Scanning, is
