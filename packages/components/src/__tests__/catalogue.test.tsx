@@ -1253,6 +1253,8 @@ describe('Catalogue On Sale chip', () => {
     const wooProps = { ...props, traits: wooProductTraits, products: [simple, discounted] };
     const noSaleTraits = { ...wooProductTraits, salePrices: false };
     const filters = { inStock: false, featured: false, onSale: true };
+    const outOfStock = [simple, discounted].map((product) => ({ ...product, stock_status: 'outofstock' }));
+    const stockAndSale = { inStock: true, featured: false, onSale: true };
 
     it('S1: draws On Sale by default when requested', () => {
       render(<Catalogue {...wooProps} />);
@@ -1277,10 +1279,14 @@ describe('Catalogue On Sale chip', () => {
       expect(tile(discounted.name)).not.toBeNull();
     });
 
-    it('S5: shows the plain search message when salePrices is false', () => {
-      render(<Catalogue {...wooProps} traits={noSaleTraits} filters={filters} />);
-      fireEvent.change(screen.getByRole('textbox'), { target: { value: 'missing' } });
-      expect(screen.getByTestId('grid').textContent).toBe('No products match "missing".');
+    it('S5: says no products in stock, not picked filters, when salePrices is false', () => {
+      render(<Catalogue {...wooProps} products={outOfStock} traits={noSaleTraits} filters={stockAndSale} />);
+      expect(screen.getByTestId('grid').textContent).toBe('No products in stock.');
+    });
+
+    it('S5b: says no products match the picked filters with default traits', () => {
+      render(<Catalogue {...wooProps} products={outOfStock} filters={stockAndSale} />);
+      expect(screen.getByTestId('grid').textContent).toBe('No products match the picked filters.');
     });
 
     it('S6: draws On Sale when salePrices is true', () => {
