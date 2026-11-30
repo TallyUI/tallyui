@@ -1,5 +1,12 @@
 # @tallyui/pos
 
+## 6.3.0
+
+### Patch Changes
+
+- Updated dependencies [6b6a030]
+  - @tallyui/core@6.3.0
+
 ## 6.2.0
 
 ### Patch Changes

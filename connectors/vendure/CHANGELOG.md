@@ -1,5 +1,16 @@
 # @tallyui/connector-vendure
 
+## 6.3.0
+
+### Minor Changes
+
+- 6b6a030: Catalogue drops the On Sale chip and ignores its filter when the optional `salePrices` trait is `false`. The Vendure connector sets it to `false` because Vendure applies promotions at the order level.
+
+### Patch Changes
+
+- Updated dependencies [6b6a030]
+  - @tallyui/core@6.3.0
+
 ## 6.2.0
 
 ### Patch Changes
