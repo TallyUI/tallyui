@@ -1110,6 +1110,44 @@ describe('refund cash rounding on the Z (ADR-080 amendment 4)', () => {
     expect(closure.period_refunds_total_minor).toBe(1005);
     expect(closure.breakdowns.cash_rounding_minor).toBe(2);
   });
+
+  it.each(signs)('Z7: a v2 refund without a tax record still nets $rounding rounding', async ({ rounding }) => {
+    const { id } = await open();
+    const order = sale(id, rounding);
+    const returned = refund(order, id, 2);
+    delete returned.tax;
+    const closure = await close(id, [order], [returned]);
+    expect(closure.breakdowns).not.toHaveProperty('cash_rounding_minor');
+    expect(closure.till_expected.cash).toBe(float);
+    expect(closure.breakdowns.refunds_tax_partial).toBe(true);
+  });
+
+  it.each(signs)('Z8: a v2 refund paid back to card still nets $rounding rounding', async ({ rounding, taken }) => {
+    const { id } = await open();
+    const order = sale(id, rounding);
+    const returned = refund(order, id, 2);
+    returned.envelope.payload.destination = 'original_method';
+    const result = returned.result!;
+    result.byMethod = { card: result.totalMinor };
+    result.refunds[0].paymentId = 'card-payment';
+    const closure = await close(id, [order], [returned], float + taken);
+    expect(closure.breakdowns).not.toHaveProperty('cash_rounding_minor');
+    expect(closure.period_refunds_total_minor).toBe(taken);
+  });
+
+  it('Z9: two rounded sales net only the rounding of their counted v2 refunds', async () => {
+    const first = await open();
+    const orders = [sale(first.id, -2), sale(first.id, -2)];
+    const closure = await close(first.id, orders, orders.map((order) => refund(order, first.id, 2)));
+    expect(closure.breakdowns).not.toHaveProperty('cash_rounding_minor');
+    expect(closure.till_expected.cash).toBe(float);
+    expectIdentity(closure, 0, 0);
+
+    const second = await open();
+    const down = sale(second.id, -2), up = sale(second.id, 2);
+    const mixed = await close(second.id, [down, up], [refund(up, second.id, 2)], float + 1000);
+    expect(mixed.breakdowns.cash_rounding_minor).toBe(-2);
+  });
 });
 
 describe('refund tax on the Z (ADR-097)', () => {
