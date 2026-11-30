@@ -153,7 +153,7 @@ export function useShortcut(id: ShortcutId, run: Run, { enabled = true }: UseSho
   }, [enabled, id, register]);
 }
 
-/** Silences every chord of the enclosing ShortcutProvider while `active` and mounted. TallyUI's Dialog, AlertDialog, line popover, tender pane, pickers (Popover, Select, Combobox, DropdownMenu, ContextMenu contents) and inline price/discount forms call it; call it from an overlay of your own. */
+/** Silences every chord of the enclosing ShortcutProvider while `active` and mounted. TallyUI's Dialog, AlertDialog, line popover, tender pane, the phone nav drawer, pickers (Popover, Select, Combobox, DropdownMenu, ContextMenu contents) and inline price/discount forms call it; call it from an overlay of your own. */
 export function useShortcutBlock(active = true): void {
   const block = useContext(RegistryContext)?.block;
   useLayoutEffect(() => active ? block?.() : undefined, [active, block]);
