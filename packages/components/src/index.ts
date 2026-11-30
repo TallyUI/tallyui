@@ -283,6 +283,7 @@ export {
   AppShell, type AppShellProps, NavRail, type NavRailProps, NavDrawer, type NavDrawerProps, type ShellNavItem,
   ConnectivityToast, type ConnectivityToastProps,
   AddedToCartToast, type AddedToCartToastProps, type AddedToCartEvent,
+  ShortcutHelpSheet, type ShortcutHelpSheetProps,
   ShortcutProvider, useShortcut, useShortcutBlock, useShortcuts, type ShortcutProviderProps, type UseShortcutOptions, type ShortcutListing,
   resolveBindings, type ShortcutOverrides, type ResolvedShortcut, type ShortcutConflict,
   DEFAULT_SHORTCUTS, type ShortcutId, type BuiltInShortcutId, type ShortcutDefinition,
