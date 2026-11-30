@@ -47,6 +47,8 @@ const screens = [
   { href: '/ui/context-menu', label: 'ContextMenu' },
   // Data
   { href: '/ui/table', label: 'Table' },
+  // Keyboard
+  { href: '/ui/shortcuts', label: 'Shortcuts' },
 ] as const;
 
 export default function UIIndex() {
