@@ -259,6 +259,27 @@ it.each([true, false])('B6: the closure sheet shows the refund tax note only whe
     ? 'Refund tax is shown by rate for returned items and shipping. Refund tax with no recorded rate is listed separately; adjustment refunds and older refunds are in the refund total only.' : null);
 });
 
+it.each([true, false])('#1537: the closure sheet shows the late refund note only when a late refund was paid out (%s), blind too', async (late) => {
+  const session = await seedSession(db, 10000);
+  const counted = late ? 9000 : 10000;
+  const closed = await closeSession(db.register_sessions, session.id, { counted: { cash: counted } });
+  // Made in an earlier session, applied while this one was open.
+  const createdAt = '2026-10-07T10:00:00.000Z', sessionId = 'earlier-session', registerId = session.register_id;
+  const closure = await writeClosure({ closures: db.closures, register: db.register_sessions, storeKey: 'store', session: closed, counted,
+    otherTenders: {}, movements: [], softwareVersion: '1.0.0', orders: [], refunds: late ? [{
+      id: 'refund', commandId: 'command', orderId: 'order', sessionId, appliedSessionId: session.id, registerId, createdAt, updatedAt: createdAt,
+      status: 'applied', tax: { taxMinor: 91, rates: [{ ratePpm: 100000, netMinor: 909, taxMinor: 91 }] },
+      result: { byMethod: { cash: 1000 }, totalMinor: 1000, refunds: [] },
+      envelope: { id: 'command', type: 'order.refund', version: 2, createdAt, deviceId: 'till', attempt: 1,
+        payload: { clientRefundId: 'refund', orderId: 'order', sessionId, registerId, createdAt, lines: [],
+          shippingMinor: 1000, adjustmentMinor: 0, totalMinor: 1000, destination: 'cash', reason: 'Return' } },
+    }] : [] });
+  expect(closure.variance.cash).toBe(0);
+  await renderClosure({ blind: true });
+  expect(screen.queryByTestId('closure-late-refund-note')?.textContent ?? null).toBe(late
+    ? "Late refunds were made in an earlier session and paid out from this drawer. Their tax and rounding are listed with them, not in this report's tax and rounding totals." : null);
+});
+
 it('renders nothing before any session has closed', async () => {
   render(
     <RegisterHarness db={db}>

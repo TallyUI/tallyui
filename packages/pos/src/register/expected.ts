@@ -4,7 +4,8 @@
  * (ADR-032 amendment 1): WCPOS `next` `3b5331b5c`.
  *
  * Refunds come from the till's applied `pos_refunds`, counted in the record's own `sessionId`
- * (ADR-080 amendment 1), by the server's rule. WCPOS's `attributeRefunds` fallbacks (allocations,
+ * (ADR-080 amendment 1), by the server's rule, or in its `appliedSessionId` when the applied answer landed while
+ * another session was open: that session's drawer handed the money over (ADR-080 amendment 5, #1537). WCPOS's `attributeRefunds` fallbacks (allocations,
  * `refunded_amount`) are not ported: the store attributes each refund to a tender in `byMethod`.
  */
 import { legMethodId } from '@tallyui/core';
@@ -14,7 +15,12 @@ import { countedTillPayments } from '../pos-order/till-payments';
 import type { PosOrderStoreSettlement } from '../pos-order/types';
 import type { PosRefund } from '../refund/pos-refund';
 
-export type RefundRow = Pick<PosRefund, 'id' | 'sessionId' | 'status' | 'result'>;
+export type RefundRow = Pick<PosRefund, 'id' | 'sessionId' | 'appliedSessionId' | 'status' | 'result'>;
+
+/** The session an applied refund counts on: the one open when its applied answer landed, else its own (#1537). */
+export function refundCountingSession(refund: RefundRow): string {
+  return refund.appliedSessionId ?? refund.sessionId;
+}
 
 export function refundAmounts(refund: RefundRow): Array<[string, number]> {
   const result = refund.result;
@@ -72,7 +78,8 @@ export type Movement = {
 /**
  * Expected totals per tender method: the counted float, plus every captured ledger row for the
  * session (grouped under `cash` for cash rows, else `method_id`), plus its non-voided
- * paid-in/paid-out movements, minus its applied refunds.
+ * paid-in/paid-out movements, minus the applied refunds it counts (`refundCountingSession`): its own, and late
+ * refunds of an earlier session paid out from its drawer (#1537).
  *
  * A movement is excluded when its own `voided_by` is set, or when a `type: 'void'` row's
  * `voids` names its id; the `void` row itself carries no amount of its own.
@@ -106,7 +113,7 @@ export function deriveExpected({
     if (row.type === 'paid_out') plus('cash', -row.amountMinor);
   }
   for (const refund of refunds ?? []) {
-    if (refund.status !== 'applied' || refund.sessionId !== session.id) continue;
+    if (refund.status !== 'applied' || refundCountingSession(refund) !== session.id) continue;
     for (const [method, amount] of refundAmounts(refund)) plus(method, -amount);
   }
   return Object.fromEntries(totals);
@@ -117,12 +124,17 @@ export interface DrawerTerms {
   floatMinor: number;
   cashSales: DrawerTerm;
   cashRefunds: DrawerTerm;
+  /** Cash handed back in this session for refunds made in an earlier session (#1537). */
+  lateCashRefunds: DrawerTerm;
   paidIn: DrawerTerm;
   paidOut: DrawerTerm;
   noSales: number;
   /** Non-cash methods: captured rows minus applied refunds, keyed by method_id. */
   otherTenders: Record<string, DrawerTerm>;
-  /** Cash sales − cash refunds + Σ other tenders' amounts (v2 `register-panel.tsx:216-219`). */
+  /**
+   * Cash sales − cash refunds + Σ other tenders' amounts (v2 `register-panel.tsx:216-219`), with late refunds left out
+   * entirely: their non-cash parts are added back, so no late refund changes it (#1537).
+   */
   sessionSalesMinor: number;
   /** Exactly deriveExpected's result for the same input. */
   expected: Record<string, number>;
@@ -132,8 +144,11 @@ export interface DrawerTerms {
  * `deriveExpected`'s figures term by term, each with the number of rows behind it, for the
  * register panel's drawer ledger (WCPOS v2 `deriveDrawerTerms`, `packages/query/src/register-session/expected.ts:210-342`).
  * It applies `deriveExpected`'s filters, and `expected` is `deriveExpected`'s own result, so
- * `expected.cash` is float + cash sales − cash refunds + paid in − paid out, and each other
- * method's figure is its `otherTenders` amount. A refund counts once per method it touches.
+ * `expected.cash` is float + cash sales − cash refunds − late cash refunds + paid in − paid out, and each other
+ * method's figure is its `otherTenders` amount. A refund counts once per method it touches. A late refund's cash
+ * (made in an earlier session, counted here, #1537) is `lateCashRefunds`, not `cashRefunds`; its other methods are in
+ * `otherTenders` as any refund's are. `sessionSalesMinor` leaves late refunds out entirely: their cash is not in
+ * `cashRefunds`, and their other methods' amounts, which lower `otherTenders`, are added back.
  */
 export function deriveDrawerTerms(input: Parameters<typeof deriveExpected>[0]): DrawerTerms {
   const { session, movements, ledgerRowsBySession, refunds } = input;
@@ -142,11 +157,13 @@ export function deriveDrawerTerms(input: Parameters<typeof deriveExpected>[0]): 
     target.amountMinor += amountMinor;
     target.count += 1;
   };
-  const [cashSales, cashRefunds, paidIn, paidOut] = [term(), term(), term(), term()];
+  const [cashSales, cashRefunds, lateCashRefunds, paidIn, paidOut] = [term(), term(), term(), term(), term()];
   // A Map, so a `__proto__` method id never writes onto Object.prototype.
   const others = new Map<string, DrawerTerm>();
   const other = (method: string) => others.get(method) ?? others.set(method, term()).get(method)!;
   let noSales = 0;
+  // A late refund's non-cash amounts: in otherTenders (and expected), but added back to sessionSalesMinor (#1537).
+  let lateOtherMinor = 0;
   for (const row of ledgerRowsBySession) {
     if (row.session_id !== session.id || row.status !== 'captured') continue;
     const method = row.kind === 'cash' ? 'cash' : row.method_id;
@@ -160,17 +177,21 @@ export function deriveDrawerTerms(input: Parameters<typeof deriveExpected>[0]): 
     if (row.type === 'no_sale') noSales += 1;
   }
   for (const refund of refunds ?? []) {
-    if (refund.status !== 'applied' || refund.sessionId !== session.id) continue;
+    if (refund.status !== 'applied' || refundCountingSession(refund) !== session.id) continue;
+    const late = refund.sessionId !== session.id;
     for (const [method, amount] of refundAmounts(refund)) {
-      if (method === 'cash') add(cashRefunds, amount);
-      else add(other(method), -amount);
+      if (method === 'cash') add(late ? lateCashRefunds : cashRefunds, amount);
+      else {
+        add(other(method), -amount);
+        if (late) lateOtherMinor += amount;
+      }
     }
   }
   const otherTenders = Object.fromEntries(others);
   const otherMinor = Object.values(otherTenders).reduce((sum, row) => sum + row.amountMinor, 0);
   return {
-    floatMinor: session.countedFloatMinor, cashSales, cashRefunds, paidIn, paidOut, noSales, otherTenders,
-    sessionSalesMinor: cashSales.amountMinor - cashRefunds.amountMinor + otherMinor,
+    floatMinor: session.countedFloatMinor, cashSales, cashRefunds, lateCashRefunds, paidIn, paidOut, noSales, otherTenders,
+    sessionSalesMinor: cashSales.amountMinor - cashRefunds.amountMinor + otherMinor + lateOtherMinor,
     expected: deriveExpected(input),
   };
 }

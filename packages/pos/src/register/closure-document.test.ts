@@ -13,7 +13,7 @@
 // key-for-key at every template section" is plain data comparison needing no renderer, so it's
 // ported below instead of deferred — 3 of 7 kept, 4 deferred.
 import { expect, expectTypeOf, it } from 'vitest';
-import { buildClosureDocument, buildXReportDocument, createClosureContext, type ClosureContext } from './closure-document';
+import { buildClosureDocument, buildXReportDocument, createClosureContext, LATE_REFUND_NOTE, type ClosureContext } from './closure-document';
 import closureFixture from './__fixtures__/closure.json';
 import closureLocalRow from './__fixtures__/closure-local-row.json';
 import type { Closure, RegisterSession } from './schemas';
@@ -463,6 +463,36 @@ it('the Z document shows cash rounding as a decimal with its display, and has_ca
     expect(doc.closure).not.toHaveProperty('cash_rounding');
     expect(doc.closure.breakdowns).not.toHaveProperty('cash_rounding');
   }
+});
+
+it('#1537: the Z document lists late refunds with display fields and the note, and a closure without them has none', () => {
+  const late_refunds = [
+    { refund_id: 'late-1', order_id: 'order-1', session_id: 'earlier', by_method: { cash: 1005 }, amount_minor: 1005,
+      tax_minor: 91, tax_rates: [{ rate_ppm: 100_000, net_minor: 912, tax_minor: 91 }], cash_rounding_minor: -2 },
+    { refund_id: 'late-2', order_id: 'order-2', session_id: 'earlier', by_method: { cash: 600, card: 400 }, amount_minor: 1000,
+      tax_partial: true },
+  ];
+  const english = createClosureContext({ currency: 'USD', store: context.store, locale: 'en-US' });
+  const { closure } = buildClosureDocument({ ...row, breakdowns: { ...row.breakdowns, late_refunds } }, english);
+  expect(closure.has_late_refunds).toBe(true);
+  expect(closure.late_refund_note).toBe(LATE_REFUND_NOTE);
+  expect(closure.late_refund_note).toBe("Late refunds were made in an earlier session and paid out from this drawer. Their tax and rounding are listed with them, not in this report's tax and rounding totals.");
+  expect(closure.late_refunds).toMatchObject([
+    { name: 'Late refund', refund_id: 'late-1', amount: '10.05', amount_display: '$10.05', tax: '0.91', tax_display: '$0.91',
+      cash_rounding: '-0.02', cash_rounding_display: '-$0.02', tax_rates: [{ rate_ppm: 100_000, net: '9.12', tax: '0.91' }] },
+    { name: 'Late refund', refund_id: 'late-2', amount: '10.00', amount_display: '$10.00', cash: '6.00', cash_display: '$6.00',
+      by_method: { cash: '6.00', card: '4.00' }, tax_partial: true },
+  ]);
+  expect(closure.late_refunds?.[0]).toMatchObject({ cash: '10.05', cash_display: '$10.05', by_method: { cash: '10.05' } });
+  expect(closure.late_refunds?.[1]).not.toHaveProperty('tax');
+  expect(closure.late_refunds?.[1]).not.toHaveProperty('cash_rounding');
+  expect(closure.breakdowns.late_refunds).toHaveLength(2);
+  const plain = buildClosureDocument(row, english).closure;
+  for (const key of ['has_late_refunds', 'late_refunds', 'late_refund_note']) expect(plain).not.toHaveProperty(key);
+  expect(plain.breakdowns).not.toHaveProperty('late_refunds');
+  const french = createClosureContext({ currency: 'EUR', store: {}, labels: { late_refund: 'Remboursement tardif' } });
+  expect(buildClosureDocument({ ...row, breakdowns: { ...row.breakdowns, late_refunds } }, french).closure.late_refunds?.[0].name)
+    .toBe('Remboursement tardif');
 });
 
 it("the Z document's rounding line is labelled and the printed figures add up", () => {

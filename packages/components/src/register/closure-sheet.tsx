@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Animated, View } from 'react-native';
 import type { useRegisterSession } from '@tallyui/pos';
-import { countVariance, TAX_ROUNDING_MIXED_NOTE, TAX_STORE_PAID_NOTE, REFUND_TAX_NOTE, varianceText } from '@tallyui/pos';
+import { countVariance, TAX_ROUNDING_MIXED_NOTE, TAX_STORE_PAID_NOTE, REFUND_TAX_NOTE, LATE_REFUND_NOTE, varianceText } from '@tallyui/pos';
 
 import { useFormatMoney, minorUnitDigits } from '@tallyui/core';
 import { errorText } from '../lib/error-text';
@@ -208,6 +208,12 @@ export function ClosureSheet({ register, currency, onPrint, onDone }: ClosureShe
         {closure.breakdowns.refunds_tax_partial === true && (
           <Text testID="closure-refund-tax-note" className="text-muted-foreground">
             {REFUND_TAX_NOTE}
+          </Text>
+        )}
+        {/* #1537: words, not a figure, so it shows blind too. */}
+        {Array.isArray(closure.breakdowns.late_refunds) && closure.breakdowns.late_refunds.length > 0 && (
+          <Text testID="closure-late-refund-note" className="text-muted-foreground">
+            {LATE_REFUND_NOTE}
           </Text>
         )}
         {!!error && (

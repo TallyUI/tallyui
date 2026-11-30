@@ -38,8 +38,8 @@ beforeEach(async () => {
 afterEach(async () => { await db.remove(); });
 
 describe('posRefundSchema', () => {
-  it('has version 1, the refund primary key, session index and exact required fields', () => {
-    expect(posRefundSchema.version).toBe(1);
+  it('has version 2, the refund primary key, session index and exact required fields', () => {
+    expect(posRefundSchema.version).toBe(2);
     expect(posRefundSchema.primaryKey).toBe('id');
     expect(posRefundSchema.indexes).toStrictEqual([['sessionId']]);
     expect(posRefundSchema.required).toStrictEqual([

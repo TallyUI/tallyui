@@ -21,6 +21,7 @@ import { posOrderCollection } from '../pos-order/schema';
 import type { PosOrder } from '../pos-order/types';
 import type { PosRefund } from '../refund/pos-refund';
 import { refundTaxOf } from '../refund/refund-tax';
+import { deriveExpected } from './expected';
 import { ensureRegister, readRegister } from './register-document';
 import { cashMovementSchema, closureSchema, registerSessionCreator, type RegisterSession } from './schemas';
 import { serverClose as closeOnServer } from './server-close.test-helper';
@@ -1147,6 +1148,159 @@ describe('refund cash rounding on the Z (ADR-080 amendment 4)', () => {
     const down = sale(second.id, -2), up = sale(second.id, 2);
     const mixed = await close(second.id, [down, up], [refund(up, second.id, 2)], float + 1000);
     expect(mixed.breakdowns.cash_rounding_minor).toBe(-2);
+  });
+
+  // #1537 (ADR-080 amendment 5): a refund made on A whose applied answer lands while B is open counts on B.
+  describe('late refunds (#1537), the combination table L1-L8', () => {
+    const tenTimes = (minor: number) => ({ taxMinor: 91, rates: [{ ratePpm: 100_000, netMinor: minor - 91, taxMinor: 91 }] });
+    function withAmounts(made: PosRefund, byMethod: Record<string, number>): PosRefund {
+      const totalMinor = Object.values(byMethod).reduce((sum, amount) => sum + amount, 0);
+      made.result = { totalMinor, byMethod, refunds: [{ id: made.id, paymentId: 'payment', totalMinor, state: 'applied' }] };
+      made.envelope.payload.totalMinor = totalMinor;
+      return made;
+    }
+    // A takes the sale and closes with the refund still pending; B opens, takes its own sale (R = +2), and the refund's
+    // applied answer lands while B is open (stamped with B unless `stamp` is false). B's cashier counts its drawer.
+    async function lateOnB(saleRounding: number, make: (order: PosOrder, a: string) => PosRefund, stamp = true) {
+      const a = await open();
+      const order = sale(a.id, saleRounding);
+      const taken = order.payments[0].amountMinor;
+      const made = make(order, a.id);
+      const atClose = await close(a.id, [order], [{ ...made, status: 'pending' }], float + taken);
+      const b = await open();
+      const own = sale(b.id, 2);
+      const applied: PosRefund = { ...made, status: 'applied', ...(stamp ? { appliedSessionId: b.id } : {}) };
+      const cashOut = applied.result!.byMethod.cash ?? 0;
+      const closure = await close(b.id, [order, own], [applied], float + 1005 - (stamp ? cashOut : 0));
+      return { a: a.id, b: b.id, atClose, closure, applied, order };
+    }
+    // B's own figures, as if the late refund were not there: one sale of 1005 (R = +2), tax 91, no refunds.
+    function expectOwnFigures(closure: Awaited<ReturnType<typeof close>>) {
+      expectIdentity(closure, 912, 91);
+      expect(closure.period_refunds_total_minor).toBe(0);
+      expect(closure.breakdowns.cash_rounding_minor).toBe(2);
+      expect(closure.breakdowns.refund_count).toBe(0);
+      expect(closure.breakdowns.refund_ids).toStrictEqual([]);
+    }
+
+    it('L1: a late cash refund (R = 0) lowers B\'s expected cash, keeps B\'s own figures and lists its tax by rate', async () => {
+      const { a, b, atClose, closure, applied, order } = await lateOnB(0, (order, a) => {
+        const made = withAmounts(refund(order, a, 2), { cash: 1000 });
+        made.tax = tenTimes(1000);
+        return made;
+      });
+      expect(closure.till_expected.cash).toBe(float + 1005 - 1000);
+      expect(closure.variance.cash).toBe(0);
+      expectOwnFigures(closure);
+      expect(closure.breakdowns.late_refunds).toStrictEqual([{
+        refund_id: applied.id, order_id: order.id, session_id: a, by_method: { cash: 1000 }, amount_minor: 1000,
+        tax_minor: 91, tax_rates: [{ rate_ppm: 100_000, net_minor: 909, tax_minor: 91 }],
+      }]);
+      expect(applied.sessionId).toBe(a);
+      expect(applied.appliedSessionId).toBe(b);
+      // Not counted on A: A's Z had it pending, and A's expected leaves the stamped refund out.
+      expect(atClose.till_expected.cash).toBe(float + 1002);
+      expect(atClose.breakdowns.pending_refund_ids).toStrictEqual([applied.id]);
+      expect(deriveExpected({ session: { id: a, countedFloatMinor: float }, ledgerRowsBySession: [], movements: [], refunds: [applied] }))
+        .toStrictEqual({ cash: float });
+    });
+
+    it('L2 (desk): a late v2 refund of 1005 (exact 1003, R = 2) leaves B\'s expected equal to its count', async () => {
+      const { a, closure, applied } = await lateOnB(2, (order, a) => refund(order, a, 2));
+      expect(applied.envelope.payload.cashRoundingMinor).toBe(2);
+      expect(closure.counted.cash).toBe(float + 1005 - 1005);
+      expect(closure.till_expected.cash).toBe(closure.counted.cash);
+      expect(closure.variance.cash).toBe(0);
+      expectOwnFigures(closure);
+      expect(closure.breakdowns.late_refunds).toStrictEqual([{
+        refund_id: applied.id, order_id: applied.orderId, session_id: a, by_method: { cash: 1005 }, amount_minor: 1005,
+        tax_minor: 91, tax_rates: [{ rate_ppm: 100_000, net_minor: 912, tax_minor: 91 }], cash_rounding_minor: -2,
+      }]);
+    });
+
+    it('L3: a refund applied while its own session is open counts there as today, unstamped', async () => {
+      const { id } = await open();
+      const order = sale(id, -2);
+      const own = refund(order, id, 2);
+      const closure = await close(id, [order], [own]);
+      expect(own).not.toHaveProperty('appliedSessionId');
+      expect(closure.period_refunds_total_minor).toBe(1000);
+      expect(closure.till_expected.cash).toBe(float);
+      expect(closure.breakdowns).not.toHaveProperty('cash_rounding_minor');
+      expectIdentity(closure, 0, 0);
+      expect(closure.breakdowns.refund_ids).toStrictEqual([own.id]);
+      expect(closure.breakdowns).not.toHaveProperty('late_refunds');
+    });
+
+    it('L4: a late card refund lowers B\'s card expected and leaves its cash alone', async () => {
+      const { closure } = await lateOnB(0, (order, a) => {
+        const made = withAmounts(refund(order, a, 2), { card: 1000 });
+        made.envelope.payload.destination = 'original_method';
+        made.tax = tenTimes(1000);
+        return made;
+      });
+      expect(closure.till_expected).toEqual({ cash: float + 1005, card: -1000 });
+      expectOwnFigures(closure);
+      const [entry] = closure.breakdowns.late_refunds as Array<Record<string, unknown>>;
+      expect(entry).toMatchObject({ by_method: { card: 1000 }, amount_minor: 1000, tax_minor: 91 });
+      expect(entry).not.toHaveProperty('cash_rounding_minor');
+    });
+
+    it('L5: an applied answer stored without openSessionId counts as today: not on B', async () => {
+      const { closure, applied } = await lateOnB(0, (order, a) => withAmounts(refund(order, a, 2), { cash: 1000 }), false);
+      expect(applied).not.toHaveProperty('appliedSessionId');
+      expect(closure.till_expected.cash).toBe(float + 1005);
+      expect(closure.variance.cash).toBe(0);
+      expectOwnFigures(closure);
+      expect(closure.breakdowns).not.toHaveProperty('late_refunds');
+    });
+
+    it('L6: a late split refund (cash 600 + card 400, v1, no tax) is partial tax with no rounding', async () => {
+      const { closure } = await lateOnB(0, (order, a) => {
+        const made = withAmounts(refund(order, a, 1), { cash: 600, card: 400 });
+        delete made.tax;
+        return made;
+      });
+      expect(closure.till_expected).toEqual({ cash: float + 1005 - 600, card: -400 });
+      expect(closure.variance.cash).toBe(0);
+      expectOwnFigures(closure);
+      const [entry] = closure.breakdowns.late_refunds as Array<Record<string, unknown>>;
+      expect(entry).toMatchObject({ by_method: { cash: 600, card: 400 }, amount_minor: 1000, tax_partial: true });
+      expect(entry).not.toHaveProperty('cash_rounding_minor');
+      expect(entry).not.toHaveProperty('tax_minor');
+      expect(entry).not.toHaveProperty('tax_rates');
+    });
+
+    it('L7: a refund of A still pending at B\'s close changes nothing on either Z', async () => {
+      const a = await open();
+      const order = sale(a.id, 0);
+      const pending: PosRefund = { ...withAmounts(refund(order, a.id, 2), { cash: 1000 }), status: 'pending' };
+      const atClose = await close(a.id, [order], [pending], float + 1002);
+      const b = await open();
+      const closure = await close(b.id, [order, sale(b.id, 2)], [pending], float + 1005);
+      expect(closure.till_expected.cash).toBe(float + 1005);
+      expectOwnFigures(closure);
+      expect(closure.breakdowns).not.toHaveProperty('late_refunds');
+      expect(closure.breakdowns.pending_refund_ids).toStrictEqual([]);
+      expect(atClose.breakdowns.pending_refund_ids).toStrictEqual([pending.id]);
+      const storedA = (await db.closures.findOne(a.id).exec())!.toJSON();
+      expect(storedA.breakdowns.pending_refund_ids).toStrictEqual([pending.id]);
+    });
+
+    it('L8: A\'s first Z, written after the stamp, leaves out its own refund stamped for B', async () => {
+      const a = await open();
+      const order = sale(a.id, 2);
+      const stamped: PosRefund = { ...refund(order, a.id, 2), appliedSessionId: 'session-b' };
+      expect(stamped.envelope.payload.cashRoundingMinor).toBe(2);
+      expect(stamped.tax?.rates).toHaveLength(1);
+      const closure = await close(a.id, [order], [stamped], float + 1005);
+      expect(closure.till_expected.cash).toBe(float + 1005);
+      expect(closure.variance.cash).toBe(0);
+      expectOwnFigures(closure);
+      expect(Object.values(closure.breakdowns.tax_rates as object)).toEqual([expect.objectContaining({ net_minor: 912, tax_minor: 91 })]);
+      expect(closure.breakdowns).not.toHaveProperty('late_refunds');
+      expect(closure.breakdowns).not.toHaveProperty('refunds_tax_partial');
+    });
   });
 });
 

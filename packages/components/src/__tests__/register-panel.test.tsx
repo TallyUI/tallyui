@@ -28,9 +28,9 @@
 //   report capabilities navigable, but hides blind amounts (%j)'.
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import type { ApprovalNeeded, RegisterSession } from '@tallyui/pos';
+import type { ApprovalNeeded, DrawerTerms, RegisterSession } from '@tallyui/pos';
 import { RegisterPanel, type RegisterPanelProps } from '../register/register-panel';
-import { describeSession } from '../register/register-side-sheet';
+import { describeSession, RegisterSideLedger } from '../register/register-side-sheet';
 import { createRegisterDb, RegisterHarness, seedMovement, seedSession, type RegisterDb } from './register-harness';
 
 // react-native-web turns nativewind classes into generated ones, so the sheet's placement is read
@@ -431,6 +431,22 @@ it('side: the ledger lists each term with its count, leaves out zero-count rows,
   expect(ledger).not.toContain('Cash refunds');
   expect(ledger).not.toContain('No sale');
   expect(screen.getByTestId('register-panel-expected').textContent).toBe('Expected in the drawer€118.00');
+});
+
+it.each([1, 0])('side #1537: the ledger shows Late refunds with its amount only when its count is above 0 (count %i)', (count) => {
+  const none = { amountMinor: 0, count: 0 };
+  const late = count > 0 ? { amountMinor: 1000, count } : none;
+  const terms: DrawerTerms = {
+    floatMinor: 10000, cashSales: { amountMinor: 2000, count: 2 }, cashRefunds: none, lateCashRefunds: late,
+    paidIn: none, paidOut: none, noSales: 0, otherTenders: {}, sessionSalesMinor: 2000,
+    expected: { cash: 12000 - late.amountMinor },
+  };
+  render(<RegisterSideLedger terms={terms} blind={false} currency="EUR" />);
+  const ledger = screen.getByTestId('register-panel-ledger').textContent;
+  if (count > 0) expect(ledger).toContain('Late refunds · 1−€10.00');
+  else expect(ledger).not.toContain('Late refunds');
+  expect(ledger).not.toContain('Cash refunds');
+  expect(screen.getByTestId('register-panel-expected').textContent).toBe(`Expected in the drawer${count > 0 ? '€110.00' : '€120.00'}`);
 });
 
 it('side: lists Other tenders with their count', async () => {

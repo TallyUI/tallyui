@@ -24,6 +24,8 @@ export async function submitOrderRefund(args: {
   envelope: OrderRefundEnvelope; now?: () => string;
   /** The refund's tax by rate (refundTaxOf), recorded when an attempt is first written: a resend of the same envelope keeps it, a new envelope replaces it (ADR-097). */
   tax?: PosRefundTax;
+  /** The register session open now. Pass it, so that an answer landing after the refund's own session closed counts on the session that hands the money over (#1537). */
+  openSessionId?: () => string | undefined | Promise<string | undefined>;
 }): Promise<{ outcome: OrderRefundOutcome; record: PosRefund }> {
   const { refunds, envelope } = args;
   let calls = inFlight.get(refunds);
@@ -38,9 +40,10 @@ export async function submitOrderRefund(args: {
   }
 }
 
-async function submitOnce({ refunds, transport, envelope, tax, now = () => new Date().toISOString() }: {
+async function submitOnce({ refunds, transport, envelope, tax, openSessionId, now = () => new Date().toISOString() }: {
   refunds: PosRefundCollection; transport: CommandTransport<OrderRefundEnvelope>;
   envelope: OrderRefundEnvelope; now?: () => string; tax?: PosRefundTax;
+  openSessionId?: () => string | undefined | Promise<string | undefined>;
 }): Promise<{ outcome: OrderRefundOutcome; record: PosRefund }> {
   const id = envelope.payload.clientRefundId;
   // The record may already be held by the store unless this call wrote its pending attempt (#1285).
@@ -97,6 +100,9 @@ async function submitOnce({ refunds, transport, envelope, tax, now = () => new D
     if (record.commandId === envelope.id) break;
   }
   const outcome = await sendOrderRefund(transport, envelope);
+  // #1537: the session open when the applied answer lands is the one whose drawer hands the money over.
+  // #1537: an app's open-session lookup that throws (no session open) must not lose the store's applied answer.
+  const open = outcome.kind === 'applied' && openSessionId ? await Promise.resolve().then(openSessionId).catch(() => undefined) : undefined;
   if (outcome.kind !== 'unknown') {
     doc = await doc.incrementalModify((stored) => {
       if (stored.status !== 'pending' || stored.commandId !== envelope.id) return stored;
@@ -108,7 +114,10 @@ async function submitOnce({ refunds, transport, envelope, tax, now = () => new D
       }
       if (outcome.kind === 'applied') {
         const { error, ...rest } = stored;
-        return { ...rest, status: 'applied', result: outcome.refund, duplicate: outcome.duplicate, updatedAt };
+        // Only when another session is open; `sessionId` stays the session that made the refund.
+        const late = typeof open === 'string' && open.length > 0 && open !== stored.sessionId;
+        return { ...rest, status: 'applied', result: outcome.refund, duplicate: outcome.duplicate,
+          ...(late ? { appliedSessionId: open } : {}), updatedAt };
       }
       if (outcome.kind === 'rejected') return { ...stored, status: 'rejected', error: outcome.error, updatedAt };
       const error = outcome.kind === 'refused'
