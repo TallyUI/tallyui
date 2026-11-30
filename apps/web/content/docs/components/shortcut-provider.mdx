@@ -55,6 +55,8 @@ return shortcuts.filter(row => row.available).map(row => (
 ));
 ```
 
+[ShortcutHelpSheet](/docs/components/shortcut-help-sheet) is one such listing.
+
 ## `useShortcutBlock`
 
 While a block is active, the provider runs no chord and prevents none. `useShortcuts()` lists every row as unavailable until the last block is released.
@@ -90,7 +92,7 @@ return <CustomOverlay open={open} onOpenChange={setOpen} />;
 | `cart.discount` | Cart | The Order discount control is shown. |
 | `cart.new`, `cart.prev`, `cart.next` | OpenSaleTabs | The + tab or the corresponding arrow key can move to another cart, with no wrap. |
 | `cart.void` | CartFoot | The app supplies a foot action with `shortcut: 'cart.void'`. |
-| `shortcuts.help` | The app, for now | The app registers its help action. |
+| `shortcuts.help` | ShortcutHelpSheet | The sheet is mounted. |
 
 A cart navigation chord pressed in a field leaves focus in that field.
 

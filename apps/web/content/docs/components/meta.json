@@ -121,6 +121,7 @@
     "connectivity-toast",
     "added-to-cart-toast",
     "shortcut-provider",
+    "shortcut-help-sheet",
     "pos-layout",
     "checkout-layout",
     "settings-layout",
