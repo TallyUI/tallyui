@@ -6,16 +6,18 @@
  * as v2 saves every change at once (there is no Save button).
  *
  * Left out, each a later row: v2's Sound section (TallyUI has no scan-sound player, so a switch would do nothing),
- * the Input sources / scanner chooser, and the test panel's key capture, timing chart and history. The app captures
+ * Android registration, manual Bluetooth UUID entry, the Electron device chooser, Bluetooth LE connections,
+ * toasts, and the test panel's key capture, timing chart and history. The app captures
  * keys and runs `analyzeScanTrace`; the optional test prop draws its verdict and applies suggestions through onChange.
  */
 import { useState } from 'react';
 import { View } from 'react-native';
-import type { TraceAnalysis } from '@tallyui/pos';
+import type { DeviceScanControls, ScannerProfile, TraceAnalysis } from '@tallyui/pos';
 import { CheckIcon } from '../ui/icon/check-icon';
 import { Input } from '../ui/input';
 import { Notice } from '../ui/notice';
 import { Text } from '../ui/text';
+import { BarcodeInputSources } from './barcode-input-sources';
 import { SettingsGroup } from './settings-group';
 import { SettingsRow } from './settings-row';
 
@@ -33,6 +35,15 @@ export interface BarcodeScanningSettingsProps {
   /** Called with only the field that changed, as soon as it holds a valid value. */
   onChange: (patch: Partial<BarcodeScanningValues>) => void;
   className?: string;
+  /** v2's Scanner section (input sources): drawn only when given. `controls` is the app's useDeviceScanControls(). */
+  inputSources?: {
+    profiles: readonly ScannerProfile[];
+    controls: DeviceScanControls;
+    /** Remove was pressed in a saved scanner's menu; the app deletes the profile (removeScannerProfile). */
+    onRemove: (profile: ScannerProfile) => void;
+    /** v2's "Scanner setup guide" link; pressing it calls this. Absent: no link. */
+    onOpenGuide?: () => void;
+  };
   /** v2's Barcode Scanning Test: drawn only when given. The app captures the keys and runs `analyzeScanTrace` with the
    *  current values; `analysis` is null before the first test scan. `capture` is the app's own capture field, drawn first. */
   test?: { analysis: TraceAnalysis | null; capture?: React.ReactNode };
@@ -88,7 +99,7 @@ const MIN_CHARS = 'Barcode Minimum Length';
 const PREFIX = 'Barcode Scanner Prefix';
 const SUFFIX = 'Barcode Scanner Suffix';
 
-export function BarcodeScanningSettings({ values, onChange, className, test }: BarcodeScanningSettingsProps) {
+export function BarcodeScanningSettings({ values, onChange, className, inputSources, test }: BarcodeScanningSettingsProps) {
   const analysis = test?.analysis;
   const avg = analysis ? Math.round(analysis.avgGapMs) : 0;
   return (<>
@@ -110,6 +121,7 @@ export function BarcodeScanningSettings({ values, onChange, className, test }: B
           onValue={(suffix) => onChange({ suffix })} />
       )} />
     </SettingsGroup>
+    {inputSources && <BarcodeInputSources {...inputSources} />}
     {test && (
       <SettingsGroup title="Barcode Scanning Test">
         {test.capture}
