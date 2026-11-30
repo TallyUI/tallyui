@@ -357,6 +357,44 @@ describe('versioned cash rounding', () => {
     expect('cashRoundingMinor' in payload).toBe(false);
     expect(payload).toMatchObject({ adjustmentMinor: 0, totalMinor: 100 });
   });
+
+  it.each(signedCases)('F7 keeps shipping and goodwill separate from rounding on a split sale of %i', async (lineMinor, orderTotalMinor, cashRoundingMinor) => {
+    const sale = {
+      ...base, lines: [{ ...mug, totalMinor: lineMinor }], originalMethod: { title: 'Card', available: true },
+      refundableShippingMinor: 250, orderTotalMinor: orderTotalMinor + 250, cashRoundingMinor,
+    };
+    const form = renderForm({ ...sale, refundVersion: 2 });
+    plus('a');
+    fireEvent.change(screen.getByTestId('refund-shipping'), { target: { value: '2,50' } });
+    fireEvent.change(screen.getByTestId('refund-adjustment'), { target: { value: '-0.10' } });
+    const payload = await confirmed(form);
+    expect(payload).toMatchObject({
+      destination: 'original_method', shippingMinor: 250, adjustmentMinor: -10, cashRoundingMinor, totalMinor: orderTotalMinor + 250 - 10,
+    });
+    expect(payload.totalMinor).toBeLessThanOrEqual(sale.orderTotalMinor - sale.refundedMinor);
+    form.unmount();
+
+    const legacy = renderForm(sale);
+    plus('a');
+    fireEvent.change(screen.getByTestId('refund-shipping'), { target: { value: '2,50' } });
+    fireEvent.change(screen.getByTestId('refund-adjustment'), { target: { value: '-0.10' } });
+    const folded = await confirmed(legacy);
+    expect(folded).toMatchObject({
+      destination: 'original_method', shippingMinor: 250, adjustmentMinor: -10 + cashRoundingMinor, totalMinor: payload.totalMinor,
+    });
+    expect('cashRoundingMinor' in folded).toBe(false);
+  });
+
+  it('F8 confirms the same rounded cash refund for explicit version 1 and the absent version', async () => {
+    const sale = { ...base, lines: [{ ...mug, totalMinor: 103 }], orderTotalMinor: 105, cashRoundingMinor: 2 };
+    const form = renderForm({ ...sale, refundVersion: 1 });
+    plus('a');
+    const explicit = await confirmed(form);
+    form.unmount();
+    const legacy = renderForm(sale);
+    plus('a');
+    expect(explicit).toStrictEqual(await confirmed(legacy));
+  });
 });
 
 it('a final partial refund that completes the order also carries the rounding', async () => {
