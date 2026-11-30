@@ -197,7 +197,11 @@ export function wcposSourceFromStoreOrder(order: StoreOrder, _config: ReceiptCon
       subtotalTaxMinor: li.subtotalTaxMinor, totalMinor: li.totalMinor, totalTaxMinor: li.taxMinor,
       ...(only !== undefined ? { taxes: [{ rateId: only, totalMinor: li.taxMinor }] } : {}),
     })),
-    fees: order.fees.map((fee) => ({ name: fee.name, totalMinor: fee.totalMinor, totalTaxMinor: fee.taxMinor })),
+    fees: [
+      ...order.fees.map((fee) => ({ name: fee.name, totalMinor: fee.totalMinor, totalTaxMinor: fee.taxMinor })),
+      // ADR-094 detail 5: a store order's rounding prints as the till's does, a tax-free fee row named 'Rounding' (#1527).
+      ...(order.cashRoundingMinor ? [{ name: 'Rounding', totalMinor: order.cashRoundingMinor, totalTaxMinor: 0 }] : []),
+    ],
     shipping: order.shipping.map((row) => ({ methodTitle: row.name, totalMinor: row.totalMinor, totalTaxMinor: row.taxMinor })),
     coupons: order.coupons.map(({ code, discountMinor, discountTaxMinor }) => ({ code, discountMinor, discountTaxMinor })),
     taxLines: order.taxLines.map((row) => ({

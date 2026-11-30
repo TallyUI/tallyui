@@ -181,6 +181,16 @@ it('counts a store order on its paid day, not on the day it was placed or change
   expect(salesFigures({ orders: [a], range, timezone }).totals).not.toStrictEqual(onlyB);
 });
 
+it("S3: a store order's cashRoundingMinor reaches the report as roundingMinor (#1527)", () => {
+  const rounded = reportOrderFromStoreOrder({ ...storeOrder, cashRoundingMinor: 2, totalMinor: 1542 });
+  expect(rounded.roundingMinor).toBe(2);
+  expect(reportOrderFromStoreOrder({ ...storeOrder, cashRoundingMinor: 0 })).not.toHaveProperty('roundingMinor');
+  expect(reportOrderFromStoreOrder(storeOrder)).not.toHaveProperty('roundingMinor');
+  const { totals } = salesFigures({ orders: [rounded], range: { from: '2000-01-01', to: '2100-01-01' }, timezone: 'UTC' });
+  expect(totals.roundingMinor).toBe(2);
+  expect(totals.netMinor).toBe(totals.grossMinor - totals.taxMinor - 2);
+});
+
 it("carries a store order's needsPayment", () => {
   expect(reportOrderFromStoreOrder({ ...storeOrder, needsPayment: true }).needsPayment).toBe(true);
   expect(reportOrderFromStoreOrder({ ...storeOrder, needsPayment: false }).needsPayment).toBe(false);

@@ -52,7 +52,7 @@ export function reportOrderFromPosOrder(order: PosOrder, join?: LineJoin, method
   };
 }
 
-/** A store order as a report row, on its paid day (`paidAt`); an order with no `paidAt` (unpaid, or a store that records none) stays on its placed day. */
+/** A store order as a report row, on its paid day (`paidAt`); an order with no `paidAt` (unpaid, or a store that records none) stays on its placed day. A store order's `cashRoundingMinor` becomes `roundingMinor`. */
 export function reportOrderFromStoreOrder(order: StoreOrder, join?: LineJoin): ReportOrder {
   return {
     id: order.id, at: order.paidAt ?? order.placedAt, totalMinor: order.totalMinor, taxMinor: order.taxMinor, discountMinor: order.discountMinor,
@@ -66,6 +66,7 @@ export function reportOrderFromStoreOrder(order: StoreOrder, join?: LineJoin): R
     })),
     refunds: order.refunds.map(({ id, amountMinor }) => ({ id, amountMinor })),
     ...(order.needsPayment !== undefined ? { needsPayment: order.needsPayment } : {}),
+    ...(order.cashRoundingMinor ? { roundingMinor: order.cashRoundingMinor } : {}),
   };
 }
 
