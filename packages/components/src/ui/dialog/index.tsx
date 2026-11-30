@@ -2,6 +2,7 @@ import * as React from 'react';
 import { View, Text, Pressable, Animated, Dimensions, Platform } from 'react-native';
 import { Dialog as DialogPrimitive, TextClassContext } from '@tallyui/primitives';
 import { cn } from '@tallyui/theme';
+import { useShortcutBlock } from '../../shell/shortcuts';
 import { useOverlayMotion, SHEET_MOTION, DIALOG_MOTION } from './motion';
 import { IconButton } from '../icon-button';
 import { XIcon } from '../icon/x-icon';
@@ -43,6 +44,7 @@ const DialogContent = React.forwardRef<
   }
 >(function DialogContent({ className, children, side = 'center', showClose = false, closeLabel = 'Close', ...props }, ref) {
   const { open } = DialogPrimitive.useRootContext();
+  useShortcutBlock(open);
   const { mounted, scrim, panel } = useOverlayMotion(open, true, side === 'center' ? DIALOG_MOTION : SHEET_MOTION);
   const [width, setWidth] = React.useState(() => Dimensions.get('window').width);
   const close = showClose ? (

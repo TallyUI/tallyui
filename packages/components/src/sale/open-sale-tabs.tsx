@@ -5,6 +5,7 @@ import { isPartlyPaid, type OpenSale } from '@tallyui/pos';
 import { cn } from '@tallyui/theme';
 import { CROSSFADE, EASE, NEW_TAB_WIDTH, PLUS_WIDTH } from '../lib/motion';
 import { useReducedMotion } from '../lib/use-reduced-motion';
+import { useShortcut } from '../shell/shortcuts';
 import { Text } from '../ui/text';
 
 const AGE_TICK_MS = 60_000; // Ages tick once a minute (v2).
@@ -70,19 +71,23 @@ export function OpenSaleTabs({ sales, currency, onSelect, onNew, className }: Op
     go(width, blank ? NEW_TAB_WIDTH : PLUS_WIDTH); // v2 cart/tabs.tsx: the + cell widens to "+ New" on the blank cart.
     go(fade, blank ? 1 : 0, () => { if (!was.current) setLabel(false); });
   }, [blank, reduced, width, fade]);
-  const step = (delta: number) => {
+  const step = (delta: number, focus = true) => {
     const at = activeIndex + delta;
     if (at < 0 || at > sales.length) return;
-    focusPending.current = true;
+    if (focus) focusPending.current = true;
     if (at === sales.length) onNew(); else onSelect(sales[at].id);
   };
+  useShortcut('cart.new', onNew, { enabled: !blank });
+  useShortcut('cart.prev', () => step(-1, false), { enabled: activeIndex > 0 });
+  useShortcut('cart.next', () => step(1, false), { enabled: activeIndex < sales.length });
   // Once a key step's tab renders active, it takes focus; a press leaves focus where it is (v2).
   const follow = (active: boolean) => (node: View | null) => {
     if (node && active && focusPending.current) { focusPending.current = false; node.focus?.(); }
   };
   // The arrow keys step from any tab, + included: the strip is their one ancestor (v2, web only).
-  const onKeyDown = Platform.OS === 'web' ? (event: { nativeEvent: { key: string }; target: unknown; defaultPrevented: boolean; preventDefault: () => void }) => {
-    const key = event.nativeEvent.key;
+  const onKeyDown = Platform.OS === 'web' ? (event: { nativeEvent: KeyboardEvent; target: unknown; defaultPrevented: boolean; preventDefault: () => void }) => {
+    const { key, altKey, ctrlKey, metaKey, shiftKey } = event.nativeEvent;
+    if (altKey || ctrlKey || metaKey || shiftKey) return;
     const from = (event.target as { getAttribute?: (n: string) => string | null })?.getAttribute?.('role');
     if (from === 'tab' && (key === 'ArrowLeft' || key === 'ArrowRight') && !event.defaultPrevented) {
       event.preventDefault();

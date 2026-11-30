@@ -4,6 +4,7 @@ import * as React from 'react';
 import { Platform, Pressable, Text, View } from 'react-native';
 import { useFormatMoney, type Money } from '@tallyui/core';
 import { cn } from '@tallyui/theme';
+import { useShortcut, type ShortcutId } from '../shell/shortcuts';
 import { CartNoteRow } from './cart-note-row';
 
 export interface CartFootAction {
@@ -11,6 +12,8 @@ export interface CartFootAction {
   onPress: () => void;
   /** Shown in the destructive colour, e.g. a Void. */
   destructive?: boolean;
+  /** Registers this action for that shortcut id while the foot is mounted, e.g. `'cart.void'` on a Void action. */
+  shortcut?: ShortcutId;
 }
 
 export interface CartFootProps {
@@ -28,6 +31,11 @@ export interface CartFootProps {
 
 const MENU_LABEL = 'More actions';
 
+function ActionShortcut({ shortcut, run }: { shortcut: ShortcutId; run: () => void }) {
+  useShortcut(shortcut, run);
+  return null;
+}
+
 /**
  * The cart's foot: a ⋮ menu of the host's actions beside one "Checkout {total}" button, as in WCPOS v2.
  * v2's ⋮ opens its Order details sheet; here the host passes the items, so it can pass one that opens its own sheet.
@@ -41,6 +49,7 @@ export function CartFoot({ total, onCheckout, actions = [], note, disabled = fal
   const [open, setOpen] = React.useState(false);
   const trigger = React.useRef<View>(null);
   const menu = React.useRef<View>(null);
+  useShortcut('sale.checkout', onCheckout, { enabled: !disabled });
 
   // Web keyboard: focus moves to the first item on open; Escape closes and hands focus back to the ⋮.
   React.useEffect(() => {
@@ -57,6 +66,8 @@ export function CartFoot({ total, onCheckout, actions = [], note, disabled = fal
 
   return (
     <View className={cn('gap-2', className)}>
+      {actions.map((action, index) => action.shortcut ? <ActionShortcut key={index} shortcut={action.shortcut}
+        run={() => { setOpen(false); action.onPress(); }} /> : null)}
       {note ? <CartNoteRow text={note.text} onPress={note.onPress} /> : null}
       {open && actions.length > 0 ? (
         <View ref={menu} role="menu" aria-label={MENU_LABEL} testID="cart-foot-menu"

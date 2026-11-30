@@ -11,6 +11,8 @@ import { CartFoot } from '@tallyui/components';
 
 ## Usage
 
+Inside a `ShortcutProvider`, `Alt+P` presses Checkout when enabled, and `Alt+V` runs a foot action if the app gives it `shortcut: 'cart.void'`.
+
 ```tsx
 <CartFoot
   total={{ amount: 3125, currency: 'EUR' }}

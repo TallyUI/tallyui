@@ -8,6 +8,7 @@ import { Popover } from '@tallyui/primitives';
 import { cn } from '@tallyui/theme';
 import { decimalRows, typeDecimal } from '../input/decimal-entry';
 import { Keypad } from '../input/keypad';
+import { useShortcutBlock } from '../shell/shortcuts';
 import { POPOVER_MOTION, useOverlayMotion } from '../ui/dialog/motion';
 import { lessPercent, parsePrice, QuickDiscountKeys, quickKeys } from './price-form';
 
@@ -53,6 +54,7 @@ export function LinePopover({ kind, lineName, currency, value, onApply, quickDis
   actions, commit = 'apply', onRemove, onCloseRefused }: LinePopoverProps) {
   const formatMoney = useFormatMoney();
   const [open, setOpen] = useState(false);
+  useShortcutBlock(open);
   const { mounted, panel } = useOverlayMotion(open, true, POPOVER_MOTION);
   // v2's entry: the typed buffer (`.` as its separator), or the lit quick key, a percentage off `value`.
   const [entry, setEntry] = useState<{ buffer: string; percent?: number }>({ buffer: '' });

@@ -42,6 +42,7 @@ function CheckoutButton({ checkout }: { checkout: () => Promise<void> }) {
 ## `useShortcut`
 
 Call `useShortcut(id, run)` in the component that owns the action. Pass `{ enabled: false }` to unregister it temporarily. If several components register the same ID, the most recent registration runs; removing it restores the previous one. If `run` returns a promise, further presses for that ID are prevented but do not run until it settles. The action presents its own errors. Without a provider, the hook does nothing.
+A held key's auto-repeat is ignored.
 
 ## `useShortcuts`
 
@@ -52,6 +53,19 @@ const shortcuts = useShortcuts();
 return shortcuts.filter(row => row.available).map(row => (
   <Text key={row.id}>{row.chord}: {row.label}</Text>
 ));
+```
+
+## `useShortcutBlock`
+
+While a block is active, the provider runs no chord and prevents none. `useShortcuts()` lists every row as unavailable until the last block is released.
+The block is taken during commit, so a chord pressed as an overlay opens is already blocked.
+
+TallyUI's `Dialog` and `AlertDialog` content block automatically, including every sheet, the refund modal and `ConfirmDialog`. The cart line keypad popover blocks while open, and `TenderPane` blocks during the tender stage. If your app builds an overlay on something else, call `useShortcutBlock(open)` in that overlay:
+
+```tsx
+const [open, setOpen] = useState(false);
+useShortcutBlock(open);
+return <CustomOverlay open={open} onOpenChange={setOpen} />;
 ```
 
 ## Default chords
@@ -66,6 +80,19 @@ return shortcuts.filter(row => row.available).map(row => (
 | `cart.discount` | Add discount | `Alt+D` |
 | `cart.void` | Void order | `Alt+V` |
 | `shortcuts.help` | Keyboard shortcuts | `Alt+Slash` |
+
+## Built-in registrations
+
+| Action | Registered by | Available while |
+|--------|---------------|-----------------|
+| `sale.search` | Catalogue | Catalogue is mounted. |
+| `sale.checkout` | CartFoot | The Checkout button is enabled. |
+| `cart.discount` | Cart | The Order discount control is shown. |
+| `cart.new`, `cart.prev`, `cart.next` | OpenSaleTabs | The + tab or the corresponding arrow key can move to another cart, with no wrap. |
+| `cart.void` | CartFoot | The app supplies a foot action with `shortcut: 'cart.void'`. |
+| `shortcuts.help` | The app, for now | The app registers its help action. |
+
+A cart navigation chord pressed in a field leaves focus in that field.
 
 ## Rebinding and conflicts
 
