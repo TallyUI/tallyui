@@ -244,6 +244,9 @@ export {
   BarcodeScanningSettings,
   type BarcodeScanningSettingsProps,
   type BarcodeScanningValues,
+  type BarcodeSoundTheme,
+  type BarcodeSoundValues,
+  type BarcodeSoundProps,
 } from './settings';
 
 // Tax components

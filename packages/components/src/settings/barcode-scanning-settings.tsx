@@ -5,8 +5,8 @@
  * the labels are v2's English strings from core.json. Props-only: the app passes the values and saves each patch,
  * as v2 saves every change at once (there is no Save button).
  *
- * Left out, each a later row: v2's Sound section (TallyUI has no scan-sound player, so a switch would do nothing),
- * Android registration, manual Bluetooth UUID entry, the Electron device chooser, Bluetooth LE connections,
+ * The optional `sound` prop draws v2's Sound section while the app plays the sounds and stores the values.
+ * Left out, each a later row: Android registration, manual Bluetooth UUID entry, the Electron device chooser, Bluetooth LE connections,
  * toasts, and the test panel's key capture and troubleshooting link. The app captures
  * keys and runs `analyzeScanTrace`; the optional test prop draws its verdict and applies suggestions through onChange.
  */
@@ -18,6 +18,7 @@ import { Input } from '../ui/input';
 import { Notice } from '../ui/notice';
 import { Text } from '../ui/text';
 import { BarcodeInputSources } from './barcode-input-sources';
+import { BarcodeSoundSection } from './barcode-sound-section';
 import { BarcodeTestHistory, BarcodeTimingChart } from './barcode-test-history';
 import { SettingsGroup } from './settings-group';
 import { SettingsRow } from './settings-row';
@@ -31,11 +32,37 @@ export interface BarcodeScanningValues {
   suffix: string;
 }
 
+export type BarcodeSoundTheme = 'classic' | 'checkout' | 'soft';
+
+export interface BarcodeSoundValues {
+  /** v2 "Play a sound on scan" (default false). Off: only this switch is shown. */
+  enabled: boolean;
+  theme: BarcodeSoundTheme;
+  /** 0.05 to 0.4, step 0.05 (v2 default 0.15). */
+  volume: number;
+  /** v2 "Success sound" (default true). */
+  success: boolean;
+  /** v2 "Failure sound" (default true). */
+  failure: boolean;
+  /** v2 "Failure vibration" (default true). Absent: no row; v2 hides it on web, so apps leave it out there. */
+  haptic?: boolean;
+}
+
+export interface BarcodeSoundProps {
+  values: BarcodeSoundValues;
+  /** Called with only the field that changed. */
+  onChange: (patch: Partial<BarcodeSoundValues>) => void;
+  /** A preview button was pressed: the app plays that theme's success or failure sound at its current volume, without vibrating (as v2's previews). */
+  onTest: (theme: BarcodeSoundTheme, kind: 'success' | 'failure') => void;
+}
+
 export interface BarcodeScanningSettingsProps {
   values: BarcodeScanningValues;
   /** Called with only the field that changed, as soon as it holds a valid value. */
   onChange: (patch: Partial<BarcodeScanningValues>) => void;
   className?: string;
+  /** v2's Sound section: drawn only when given. The app plays the sounds and saves the values. */
+  sound?: BarcodeSoundProps;
   /** v2's Scanner section (input sources): drawn only when given. `controls` is the app's useDeviceScanControls(). */
   inputSources?: {
     profiles: readonly ScannerProfile[];
@@ -107,7 +134,7 @@ const MIN_CHARS = 'Barcode Minimum Length';
 const PREFIX = 'Barcode Scanner Prefix';
 const SUFFIX = 'Barcode Scanner Suffix';
 
-export function BarcodeScanningSettings({ values, onChange, className, inputSources, test }: BarcodeScanningSettingsProps) {
+export function BarcodeScanningSettings({ values, onChange, className, sound, inputSources, test }: BarcodeScanningSettingsProps) {
   const analysis = test?.analysis;
   const avg = analysis ? Math.round(analysis.avgGapMs) : 0;
   return (<>
@@ -129,6 +156,7 @@ export function BarcodeScanningSettings({ values, onChange, className, inputSour
           onValue={(suffix) => onChange({ suffix })} />
       )} />
     </SettingsGroup>
+    {sound && <BarcodeSoundSection {...sound} />}
     {inputSources && <BarcodeInputSources {...inputSources} />}
     {test && (
       <SettingsGroup title="Barcode Scanning Test">

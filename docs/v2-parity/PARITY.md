@@ -772,8 +772,11 @@ and the Barcode Scanning Test verdict over the app's own key capture and
 `analyzeScanTrace` (#1152), with its keystroke timing chart and Recent
 attempts when the app passes the keys and history. The Scanner section (saved
 scanners and the Direct connection sheet over `DeviceScanControls`) is #1558.
-Still to build: v2's Sound section (TallyUI has no scan-sound player) and the
-test panel's own key capture. The shared scanner rules are merged (#825–#827).
+The Sound section (on/off, the three themes with previews, volume, success and
+failure sounds, and vibration when the app passes it) is the optional `sound`
+prop; each app still needs its own scan-sound player and stored settings.
+Still to build: the test panel's own key capture. The shared scanner rules are
+merged (#825–#827).
 
 ## Cashier switch and sign-out
 

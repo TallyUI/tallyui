@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PortalHost } from '@tallyui/primitives';
 import type { ScannerProfile, TraceAnalysis } from '@tallyui/pos';
-import { BarcodeScanningSettings, type BarcodeScanningValues } from '../settings';
+import { BarcodeScanningSettings, type BarcodeScanningValues, type BarcodeSoundValues } from '../settings';
 import type { BarcodeScanningSettingsProps } from '../settings/barcode-scanning-settings';
 import { scannerStatusLabel } from '../settings/barcode-input-sources';
 import { historyResult, keyGlyph } from '../settings/barcode-test-history';
@@ -70,6 +70,128 @@ describe('BarcodeScanningSettings', () => {
     expect(field('threshold').value).toBe('24');
     view.rerender(<BarcodeScanningSettings values={{ ...VALUES, threshold: 40 }} onChange={onChange} />);
     expect(field('threshold').value).toBe('40');
+  });
+});
+
+describe('sound section', () => {
+  const values: BarcodeSoundValues = { enabled: true, theme: 'soft', volume: 0.15, success: true, failure: true };
+  const soundProps = (overrides?: Partial<BarcodeSoundValues>) => ({
+    values: { ...values, ...overrides }, onChange: vi.fn(), onTest: vi.fn(),
+  });
+  const settings = (sound: BarcodeScanningSettingsProps['sound']) =>
+    <BarcodeScanningSettings values={VALUES} onChange={vi.fn()} sound={sound} />;
+  const control = (id: string) => screen.getByTestId(`barcode-sound-${id}`);
+
+  it('SS1: omits Sound when no sound prop is given', () => {
+    setup();
+    expect(screen.queryByTestId('barcode-sound')).toBeNull();
+  });
+
+  it('SS2: shows only the unchecked enable switch when disabled', () => {
+    const sound = soundProps({ enabled: false });
+    render(settings(sound));
+    expect(control('enabled')).toBe(screen.getByRole('switch', { name: 'Play a sound on scan', checked: false }));
+    expect(screen.queryByTestId('barcode-sound-options')).toBeNull();
+    fireEvent.click(control('enabled'));
+    expect(sound.onChange).toHaveBeenCalledExactlyOnceWith({ enabled: true });
+  });
+
+  it('SS3: presents the themes in order and selects via radio or label', () => {
+    const sound = soundProps();
+    render(settings(sound));
+    for (const label of ['Sound theme', 'Volume', 'Success sound', 'Failure sound']) {
+      expect(screen.getByText(label)).toBeTruthy();
+    }
+    expect(control('success')).toBe(screen.getByRole('switch', { name: 'Success sound', checked: true }));
+    expect(control('failure')).toBe(screen.getByRole('switch', { name: 'Failure sound', checked: true }));
+    expect(control('enabled')).toBe(screen.getByRole('switch', { name: 'Play a sound on scan', checked: true }));
+    const group = within(screen.getByRole('radiogroup', { name: 'Sound theme' }));
+    const radios = group.getAllByRole('radio');
+    expect(radios).toEqual(['classic', 'checkout', 'soft'].map((theme) => control(`theme-${theme}`)));
+    for (const [index, [label, description]] of [
+      ['Classic', 'Bright rising blip / low buzz'], ['Checkout', 'Supermarket-style flat beep / double low tone'],
+      ['Soft', 'Gentle chime / muted knock — for quiet shops'],
+    ].entries()) {
+      expect(radios[index]).toBe(group.getByRole('radio', { name: label, checked: label === 'Soft' }));
+      expect(group.getByText(label)).toBeTruthy();
+      expect(group.getByText(description)).toBeTruthy();
+    }
+    fireEvent.click(control('theme-checkout'));
+    fireEvent.click(group.getByText('Classic'));
+    expect(sound.onChange.mock.calls).toEqual([[{ theme: 'checkout' }], [{ theme: 'classic' }]]);
+  });
+
+  it('SS3b: pressing a theme label reports only a change', () => {
+    const sound = soundProps();
+    render(settings(sound));
+    fireEvent.click(screen.getByText('Soft'));
+    expect(sound.onChange).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText('Checkout'));
+    expect(sound.onChange).toHaveBeenCalledExactlyOnceWith({ theme: 'checkout' });
+  });
+
+  it('SS4: previews the requested theme and kind without changing settings', () => {
+    const sound = soundProps();
+    render(settings(sound));
+    for (const theme of ['classic', 'checkout', 'soft']) {
+      for (const kind of ['success', 'failure']) {
+        expect(control(`preview-${kind}-${theme}`).getAttribute('aria-label')).toBe(`Preview ${kind} sound`);
+        fireEvent.click(control(`preview-${kind}-${theme}`));
+      }
+    }
+    expect(control('preview-volume').getAttribute('aria-label')).toBe('Preview success sound');
+    fireEvent.click(control('preview-volume'));
+    expect(sound.onTest.mock.calls).toEqual([
+      ['classic', 'success'], ['classic', 'failure'], ['checkout', 'success'], ['checkout', 'failure'],
+      ['soft', 'success'], ['soft', 'failure'], ['soft', 'success'],
+    ]);
+    expect(sound.onChange).not.toHaveBeenCalled();
+  });
+
+  it('SS5: reports the volume one step to the right', () => {
+    const sound = soundProps({ volume: 0.3 });
+    render(settings(sound));
+    const slider = within(control('volume')).getByRole('slider');
+    expect(['now', 'min', 'max'].map((attr) => slider.getAttribute(`aria-value${attr}`))).toEqual(['0.3', '0.05', '0.4']);
+    fireEvent.keyDown(slider, { key: 'ArrowRight' });
+    expect(sound.onChange).toHaveBeenCalledExactlyOnceWith({ volume: 0.35 });
+  });
+
+  it('SS6: toggles success and failure independently', () => {
+    const sound = soundProps({ success: false, failure: false });
+    render(settings(sound));
+    expect(control('success')).toBe(screen.getByRole('switch', { name: 'Success sound', checked: false }));
+    expect(control('failure')).toBe(screen.getByRole('switch', { name: 'Failure sound', checked: false }));
+    fireEvent.click(control('success'));
+    fireEvent.click(control('failure'));
+    expect(sound.onChange.mock.calls).toEqual([[{ success: true }], [{ failure: true }]]);
+  });
+
+  it('SS7: shows the vibration row only when the app supplies haptic', () => {
+    const view = render(settings(soundProps()));
+    expect(screen.queryByTestId('barcode-sound-haptic')).toBeNull();
+    expect(screen.queryByText('Failure vibration')).toBeNull();
+    const sound = soundProps({ haptic: true });
+    view.rerender(settings(sound));
+    expect(screen.getByText('Failure vibration')).toBeTruthy();
+    expect(control('haptic')).toBe(screen.getByRole('switch', { name: 'Failure vibration', checked: true }));
+    fireEvent.click(control('haptic'));
+    expect(sound.onChange).toHaveBeenCalledExactlyOnceWith({ haptic: false });
+    const off = soundProps({ haptic: false });
+    view.rerender(settings(off));
+    expect(screen.getByText('Failure vibration')).toBeTruthy();
+    fireEvent.click(screen.getByRole('switch', { name: 'Failure vibration', checked: false }));
+    expect(off.onChange).toHaveBeenCalledExactlyOnceWith({ haptic: true });
+  });
+
+  it('SS8: places Sound between Scanning and Scanner, before the test group', () => {
+    const device = { available: true, connected: false, connectedDeviceKey: null, connect: vi.fn(), disconnect: vi.fn() };
+    render(<BarcodeScanningSettings values={VALUES} onChange={vi.fn()} sound={soundProps()} test={{ analysis: null }}
+      inputSources={{ profiles: [], controls: { hid: device, serial: device }, onRemove: vi.fn() }} />);
+    const titles = ['Scanning', 'Sound', 'Scanner', 'Barcode Scanning Test'].map((title) => screen.getByText(title));
+    titles.slice(1).forEach((title, index) => {
+      expect(titles[index].compareDocumentPosition(title)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    });
   });
 });
 

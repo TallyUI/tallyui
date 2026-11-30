@@ -8,4 +8,5 @@ export { PrintingSettings, type PrintingSettingsProps } from './printing-setting
 export { PrinterForm, type PrinterFormProps, type PrinterFormDraft } from './printer-form';
 export {
   BarcodeScanningSettings, type BarcodeScanningSettingsProps, type BarcodeScanningValues,
+  type BarcodeSoundTheme, type BarcodeSoundValues, type BarcodeSoundProps,
 } from './barcode-scanning-settings';

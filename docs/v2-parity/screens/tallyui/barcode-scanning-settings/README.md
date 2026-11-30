@@ -43,9 +43,25 @@ Same demo at `/pos/barcode-scanning-settings?verdict=near` and `?verdict=scan`, 
 The run also checked each bar column is `role="img"` with a spoken label (`Shift`, `Enter, 31 ms, over threshold`)
 and is not a tab stop. No page errors in the run.
 
+## The Sound section
+
+Same demo at `/pos/barcode-scanning-settings`, which always passes `sound`: on, Classic, volume 0.15, success,
+failure and vibration on (the demo passes `haptic` so the row shows; an app leaves it out on web, as v2 does). Its
+`onTest` logs `Barcode sound preview <theme> <kind>`. Same browser, size and quality; light and dark.
+
+- `tallyui-sound-on-light.jpg`, `tallyui-sound-on-dark.jpg`: after pressing the Soft radio: "Play a sound on scan"
+  on; Sound theme with Classic, Checkout and Soft (Soft checked), each with its description and ▶ / ▶✕ previews;
+  Volume at 0.15 with its ▶; Success sound, Failure sound and Failure vibration on.
+- `tallyui-sound-off-light.jpg`, `tallyui-sound-off-dark.jpg`: after switching "Play a sound on scan" off (its
+  `aria-checked` reads `false`): only that switch is left in the section.
+
+The run also checked that pressing Soft's ▶✕ and then the Volume ▶ logged `soft failure`, then `soft success`. No
+page errors in the run.
+
 ## v2
 
 `docs/v2-parity/screens/v2/settings-barcode.jpg` is v2's Settings › Barcode Scanning; its first section, Scanning, is
 the one ported first, with the same four rows, labels and defaults. Its Scanner section is ported as the optional
 `inputSources` prop, without Android registration, manual Bluetooth UUID entry, the Electron device chooser,
-Bluetooth LE and toasts. v2's Sound section is not part of this component.
+Bluetooth LE and toasts. Its Sound section is ported as the optional `sound` prop; the app plays the sounds and
+stores the values.

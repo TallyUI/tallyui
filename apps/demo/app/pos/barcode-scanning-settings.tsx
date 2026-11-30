@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { ScrollView, Text } from 'react-native';
 import { Stack, useLocalSearchParams } from 'expo-router';
-import { BarcodeScanningSettings, type BarcodeScanningValues } from '@tallyui/components';
+import { BarcodeScanningSettings, type BarcodeScanningValues, type BarcodeSoundValues } from '@tallyui/components';
 import type { ScannerProfile, TraceAnalysis } from '@tallyui/pos';
 
 // WCPOS v2's defaults. The app would save each patch to its settings; the demo keeps the values in state.
@@ -46,6 +46,9 @@ const KEYS: Record<'scan' | 'near' | 'typing', string[]> = {
 
 export default function BarcodeScanningSettingsScreen() {
   const [values, setValues] = useState(DEFAULTS);
+  const [sound, setSound] = useState<BarcodeSoundValues>({
+    enabled: true, theme: 'classic', volume: 0.15, success: true, failure: true, haptic: true,
+  });
   const { verdict, sources } = useLocalSearchParams<{ verdict?: string; sources?: string }>();
   const [profiles, setProfiles] = useState([HID, SERIAL]);
   const [hidConnected, setHidConnected] = useState(true);
@@ -55,6 +58,11 @@ export default function BarcodeScanningSettingsScreen() {
       <Stack.Screen options={{ title: 'BarcodeScanningSettings' }} />
       <ScrollView className="flex-1 bg-background" contentContainerClassName="gap-3 p-4">
         <BarcodeScanningSettings values={values}
+          sound={{
+            values: sound,
+            onChange: (patch) => setSound((current) => ({ ...current, ...patch })),
+            onTest: (theme, kind) => console.log('Barcode sound preview', theme, kind),
+          }}
           inputSources={sources === '1' ? {
             profiles, onRemove: (profile) => setProfiles((current) => current.filter((item) => item.deviceKey !== profile.deviceKey)),
             controls: {
