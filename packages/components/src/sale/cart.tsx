@@ -17,6 +17,7 @@ import { OrderNoteSheet } from './order-note-sheet';
 import { TenderLedger } from './tender-ledger';
 import { ShoppingCartIcon } from '../ui';
 import { useT } from '../i18n';
+import { useShortcut } from '../shell/shortcuts';
 import { saleErrorText } from './sale-error-text';
 
 /** `taxLabel` names each tax row; VAT isn't universal, so a platform passes its own (medusapos passes `VAT ${rate}%`). */
@@ -148,6 +149,8 @@ export function Cart({ sale, taxLabel = (ratePpm: number) => `Tax ${ratePpm / 10
   // #1115: front desk 2026-11-20, a Woo store at order.create 6+ takes a No tax shipping line (stock 2.0.4 proof F2).
   const shippingNoTax = (sale.capabilities?.orderCreate ?? 0) >= 6;
   const showOrderDiscount = !picker && order.lineItems.length > 0 && (orderActions || (orderDiscountChips && order.discounts.length > 0));
+  const showOrderDiscountControl = showOrderDiscount && orderActions;
+  useShortcut('cart.discount', () => setForm({ type: 'discount', lineId: null }), { enabled: showOrderDiscountControl });
   const showCharge = !picker && orderActions && chargesOffered;
   const discountForm = (lineId: string | null, title: string) => form?.type === 'discount' && form.lineId === lineId
     ? <DiscountForm key={lineId ?? 'order'} title={title} currency={order.currency} onClose={() => setForm(null)}
@@ -260,7 +263,7 @@ export function Cart({ sale, taxLabel = (ratePpm: number) => `Tax ${ratePpm / 10
       {showOrderDiscount ? <>
       {orderDiscountChips ? <DiscountChips discounts={order.discounts} amounts={orderAmounts} currency={order.currency}
         onRemove={sale.removeDiscount} prefix="Order discount" /> : null}
-      {!orderActions ? null : form?.type === 'discount' && form.lineId === null ? discountForm(null, 'Order discount') : <Pressable accessibilityRole="button"
+      {!showOrderDiscountControl ? null : form?.type === 'discount' && form.lineId === null ? discountForm(null, 'Order discount') : <Pressable accessibilityRole="button"
         onPress={() => setForm({ type: 'discount', lineId: null })} className="self-start rounded-md border border-border bg-card px-4 py-2 min-h-11 justify-center">
         <Text className="text-foreground">Order discount</Text></Pressable>}
       </> : null}

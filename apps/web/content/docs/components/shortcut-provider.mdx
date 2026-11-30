@@ -67,6 +67,19 @@ return shortcuts.filter(row => row.available).map(row => (
 | `cart.void` | Void order | `Alt+V` |
 | `shortcuts.help` | Keyboard shortcuts | `Alt+Slash` |
 
+## Built-in registrations
+
+| Action | Registered by | Available while |
+|--------|---------------|-----------------|
+| `sale.search` | Catalogue | Catalogue is mounted. |
+| `sale.checkout` | CartFoot | The Checkout button is enabled. |
+| `cart.discount` | Cart | The Order discount control is shown. |
+| `cart.new`, `cart.prev`, `cart.next` | OpenSaleTabs | The + tab or the corresponding arrow key can move to another cart, with no wrap. |
+| `cart.void` | CartFoot | The app supplies a foot action with `shortcut: 'cart.void'`. |
+| `shortcuts.help` | The app, for now | The app registers its help action. |
+
+A cart navigation chord pressed in a field leaves focus in that field.
+
 ## Rebinding and conflicts
 
 `bindings` is controlled: the app persists it, not TallyUI. For example, `bindings={{ 'sale.search': 'Alt+S', 'cart.void': null }}` moves search and unbinds void. Omit an ID to use its default. `resolveBindings` returns the resolved rows and conflicts without mounting a provider.
