@@ -5753,8 +5753,12 @@ interface OrderCreatePayload {
     Rounding row is that net figure. So over a session with a rounded sale and its full v2 refund, the rounding
     nets to 0 and the drawer returns to the float. A refund counted in a later session puts −R on that session's
     Z. The identity Σ `tax_rates` net = (`period_sales_total_minor` − `period_refunds_total_minor`) − Σ
-    `tax_rates` tax − `cash_rounding_minor` holds on each Z when refund tax is all by rate. Under v1 it is off by
-    R, as before. The sales report is unchanged: it takes refunds off gross only (`grossAfterRefundsMinor`).
+    `tax_rates` tax − `cash_rounding_minor` holds on the refunding session's Z when refund tax is all by rate.
+    Under v1 it is off by R, as before. It is not a property of every Z: a sale whose legs span two sessions
+    already leaves offsetting differences on their two Zs (ADR-094), and this change neither causes nor fixes
+    them. A v2 refund still pending at close and applied later is counted on no Z (the `late_refund` correction
+    moves totals only), so its R is never netted, as its tax already is not (TallyUI#1537). The sales report is
+    unchanged: it takes refunds off gross only (`grossAfterRefundsMinor`).
 
 ## ADR-081 Order history in core: optional `listOrders`/`getOrders`, and reprint from a stored order (G7)
 
