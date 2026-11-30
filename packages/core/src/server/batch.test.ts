@@ -249,6 +249,19 @@ describe('precheckCommand', () => {
     expect(precheckCommand({ ...command, type: 'order.refund', payload: validRefund }, { ...server, orderRefund: [1] })).toBeUndefined()
   })
 
+  it('B1 accepts v2 cash rounding on a server supporting both versions', () => {
+    expect(precheckCommand({ ...command, type: 'order.refund', version: 2, payload: { ...validRefund, cashRoundingMinor: -2 } },
+      { ...server, orderRefund: [1, 2] })).toBeUndefined()
+  })
+
+  it.each([
+    ['B2 rejects v1 cash rounding', 1, -2, 'cashRoundingMinor: unknown field for order.refund version 1'],
+    ['B3 rejects v2 zero rounding', 2, 0, 'cashRoundingMinor: expected a non-zero safe integer'],
+  ] as const)('%s', (_, version, cashRoundingMinor, message) => {
+    expect(precheckCommand({ ...command, type: 'order.refund', version, payload: { ...validRefund, cashRoundingMinor } },
+      { ...server, orderRefund: [1, 2] })).toEqual({ id: command.id, status: 'rejected', error: { code: 'invalid_payload', message } })
+  })
+
   it('refuses an unsupported order.refund version with the server capability', () => {
     expect(precheckCommand({ ...command, type: 'order.refund', version: 2 }, { ...server, orderRefund: [1] }))
       .toEqual({ id: command.id, status: 'rejected', error: {

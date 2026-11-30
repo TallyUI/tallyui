@@ -5729,6 +5729,24 @@ interface OrderCreatePayload {
     - what the record becomes;
     - how the till fetches the applied refund's `byMethod`;
     - how register figures count a refund whose `applied` answer the till never saw.
+- **Amendment 4 (front desk ruling, 2026-11-30): `order.refund` v2 names the cash rounding it hands back.**
+  ADR-094 item 4 hands a rounded sale's cash rounding back on the refund that takes every line's whole remaining
+  quantity, folded into `adjustmentMinor`. A store cannot tell that apart from a goodwill adjustment of the same
+  size (TallyUI#1530, from medusapos AUDIT 11). Front desk, 30 Nov, Q1 and Q2 as ruled:
+  - **Version 2 is version 1 plus an optional signed `cashRoundingMinor`.** The till sends v2 only when
+    `capabilities.orderRefund >= 2`. Below that it behaves exactly as v1 does today, with no new field on the wire.
+    `SUPPORTED_ORDER_REFUND_VERSIONS` is `[1, 2]`, and `refundPayloadErrors(payload, version)` accepts the field
+    only at version 2, as a non-zero safe integer.
+  - **`totalMinor` is the exact refund plus R,** which is what the customer paid. `adjustmentMinor` is goodwill only.
+  - **The field is sent only on the refund that empties every line,** and it equals the sale's stored sum, sign
+    unchanged. That holds whatever the destination: "in v2 the till sends cashRoundingMinor on every emptying
+    refund of a rounded sale, whatever the destination; totalMinor = exact + R = what the customer paid; the
+    RefundForm cap stays as it is. Where R lands when the split has no cash leg is the backend's job, not the
+    till's." A backend must not strand that refund.
+  - **The till builds no envelope.** `RefundForm` takes `refundVersion` (default 1) from its caller. With 2, its
+    value carries `cashRoundingMinor` and leaves it out of `adjustmentMinor`. With 1, the value is unchanged.
+  - **The closure nets a v2 refund's R into `cash_rounding_minor`** with its sign flipped (TallyUI#1531, a
+    separate change). Q3 is recorded there.
 
 ## ADR-081 Order history in core: optional `listOrders`/`getOrders`, and reprint from a stored order (G7)
 
@@ -7149,7 +7167,8 @@ interface OrderCreatePayload {
        while the sale's entries stay in R(mode) (item 6).
      - A void of a rounded pick leg clears its entry, as for any leg (item 6's latest-first rule applies). Refunds do
        not read leg entries. A refund of every line returns the order's whole rounding (the sum of all entries)
-       through item 4's `adjustmentMinor`. A partial refund returns none of a pick's entry, as for any other entry.
+       through item 4's `adjustmentMinor` (v1; `order.refund` v2 names it as `cashRoundingMinor`, ADR-080
+       amendment 4). A partial refund returns none of a pick's entry, as for any other entry.
      - **While a leg is in motion** nothing rounds (item 1). A cash pick whose target is not a whole number of cash
        steps is refused with `CASH_WAITS_FOR_PAYMENT`, as any cash leg is then (front desk, 2026-11-24: "a cash pick
        is refused or rounded in that state"). A pick already payable in steps is taken, unrounded, with no entry.

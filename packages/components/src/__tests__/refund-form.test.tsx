@@ -279,6 +279,86 @@ it.each([
   })).toStrictEqual([]);
 });
 
+describe('versioned cash rounding', () => {
+  const signedCases = [[102, 100, -2], [103, 105, 2]] as const;
+  const mug = { id: 'a', name: 'Mug', quantity: 1, totalMinor: 100, taxMinor: 0 };
+  const base = { lines: [mug], refunds: [], refundedMinor: 0, orderTotalMinor: 100 };
+  const twoLines = { ...base, lines: ['a', 'b'].map(id => ({ ...mug, id, totalMinor: 51 })), cashRoundingMinor: -2, refundVersion: 2 } as const;
+  const ids = { clientRefundId: 'refund-1', orderId: 'order-1', registerId: 'register-1', sessionId: 'session-1', createdAt: '2026-11-10T10:00:00Z' };
+
+  async function confirmed({ props, onConfirm }: Pick<ReturnType<typeof renderForm>, 'props' | 'onConfirm'>) {
+    fireEvent.change(screen.getByTestId('refund-reason'), { target: { value: 'Damaged' } });
+    fireEvent.click(screen.getByTestId('refund-submit'));
+    const previous = onConfirm.mock.calls.length;
+    await act(async () => { fireEvent.click(screen.getByTestId('refund-confirm')); });
+    expect(onConfirm).toHaveBeenCalledTimes(previous + 1);
+    const payload: RefundFormValue = onConfirm.mock.calls[previous][0];
+    if (props.refundVersion === 2) {
+      expect(refundPayloadErrors({ ...ids, ...payload }, 2)).toEqual([]);
+      const priced = priceRefund(props.lines, props.refunds, payload.lines);
+      expect(payload.totalMinor).toBe(priced.totalMinor + payload.shippingMinor + payload.adjustmentMinor + (payload.cashRoundingMinor ?? 0));
+    }
+    return payload;
+  }
+
+  it.each(signedCases)('F1 returns explicit rounding for a cash refund of %i', async (lineMinor, orderTotalMinor, cashRoundingMinor) => {
+    const form = renderForm({ ...base, lines: [{ ...mug, totalMinor: lineMinor }], orderTotalMinor, cashRoundingMinor, refundVersion: 2 });
+    plus('a');
+    expect(screen.getByTestId('refund-rounding').textContent).toBe(eur(cashRoundingMinor));
+    const payload = await confirmed(form);
+    expect(payload).toMatchObject({ destination: 'cash', cashRoundingMinor, adjustmentMinor: 0, totalMinor: orderTotalMinor });
+    expect(refundPayloadErrors({ ...ids, ...payload })).toEqual(['cashRoundingMinor: unknown field for order.refund version 1']);
+  });
+
+  it('F2 returns the rounding on the final partial refund', async () => {
+    const form = renderForm(twoLines);
+    plus('a');
+    const first = await confirmed(form);
+    const props = { ...form.props, refunds: [{ lines: first.lines }], refundedMinor: first.totalMinor };
+    form.rerender(<RefundForm {...props} />);
+    plus('b');
+    expect(await confirmed({ props, onConfirm: form.onConfirm })).toMatchObject({ adjustmentMinor: 0, cashRoundingMinor: -2, totalMinor: 49 });
+  });
+
+  it('F3 omits rounding on a non-emptying partial refund', async () => {
+    const form = renderForm(twoLines);
+    plus('a');
+    const payload = await confirmed(form);
+    expect('cashRoundingMinor' in payload).toBe(false);
+    expect(payload).toMatchObject({ adjustmentMinor: 0, totalMinor: 51 });
+  });
+
+  it('F4 keeps goodwill separate from cash rounding', async () => {
+    const form = renderForm({ ...base, lines: [{ ...mug, totalMinor: 103 }], orderTotalMinor: 105, cashRoundingMinor: 2, refundVersion: 2 });
+    plus('a');
+    fireEvent.change(screen.getByTestId('refund-adjustment'), { target: { value: '-0.10' } });
+    expect(await confirmed(form)).toMatchObject({ adjustmentMinor: -10, cashRoundingMinor: 2, totalMinor: 95 });
+  });
+
+  it.each(signedCases)('F5 returns rounding to the original method on a split sale of %i', async (lineMinor, orderTotalMinor, cashRoundingMinor) => {
+    const sale = { ...base, lines: [{ ...mug, totalMinor: lineMinor }], originalMethod: { title: 'Card', available: true }, orderTotalMinor, cashRoundingMinor };
+    const form = renderForm({ ...sale, refundVersion: 2 });
+    plus('a');
+    const payload = await confirmed(form);
+    expect(payload).toMatchObject({ destination: 'original_method', cashRoundingMinor, adjustmentMinor: 0, totalMinor: orderTotalMinor });
+    expect(payload.totalMinor).toBeLessThanOrEqual(orderTotalMinor - sale.refundedMinor);
+    form.unmount();
+    const legacy = renderForm(sale);
+    plus('a');
+    const folded = await confirmed(legacy);
+    expect(folded).toMatchObject({ destination: 'original_method', adjustmentMinor: cashRoundingMinor, totalMinor: orderTotalMinor });
+    expect('cashRoundingMinor' in folded).toBe(false);
+  });
+
+  it.each([{}, { cashRoundingMinor: 0 }])('F6 omits rounding on an unrounded sale: %j', async rounding => {
+    const form = renderForm({ ...base, ...rounding, refundVersion: 2 });
+    plus('a');
+    const payload = await confirmed(form);
+    expect('cashRoundingMinor' in payload).toBe(false);
+    expect(payload).toMatchObject({ adjustmentMinor: 0, totalMinor: 100 });
+  });
+});
+
 it('a final partial refund that completes the order also carries the rounding', async () => {
   const { rerender, props, onConfirm } = renderForm({
     lines: ['a', 'b'].map((id) => ({ id, name: id, quantity: 1, totalMinor: 51, taxMinor: 0 })),

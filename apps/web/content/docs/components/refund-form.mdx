@@ -29,7 +29,7 @@ import { RefundForm } from '@tallyui/components';
 - Shipping above `refundableShippingMinor` prevents confirmation.
 - The refund total is the amount returned by `priceRefund` plus shipping and the signed adjustment.
 - Confirmation requires a positive total no greater than `orderTotalMinor - refundedMinor`.
-- The refund that takes every line's whole remaining quantity adds `cashRoundingMinor` to the total and to `adjustmentMinor`.
+- The refund that takes every line's whole remaining quantity adds `cashRoundingMinor` to the total. With `refundVersion` 1 (the default) it is also folded into `adjustmentMinor`; with `refundVersion` 2 it is handed back as the value's own `cashRoundingMinor`, and `adjustmentMinor` is goodwill only.
 - A cash refund that is not a multiple of `cashIncrementMinor` shows a one-line notice; the refund itself is not rounded and the notice does not prevent confirmation.
 - Confirmation requires a non-blank reason.
 - The destination defaults to `original_method` when `originalMethod.available` is true, and to `cash` otherwise.
@@ -52,8 +52,9 @@ import { RefundForm } from '@tallyui/components';
 | `refundableShippingMinor` | `number` | `0` | Shipping still refundable including tax, in minor units |
 | `shippingLines` | `ReadonlyArray<Pick<StoreOrderCharge, 'totalMinor' \| 'taxMinor' \| 'taxLines'>>` | --- | The order's shipping lines; with them a shipping refund records its tax by rate; without them a shipping refund records no tax |
 | `orderTaxLines` | `ReadonlyArray<{ code?: string; ratePpm: number }>` | --- | The order's own per-rate rows; a single-rate order gives a line with no rows that rate |
-| `cashRoundingMinor` | `number` | `0` | Signed cash rounding on the order, returned through `adjustmentMinor` when every line's whole remaining quantity is refunded |
+| `cashRoundingMinor` | `number` | `0` | Signed cash rounding on the order; the emptying refund returns it through `adjustmentMinor` in v1 or as `cashRoundingMinor` in v2 |
 | `cashIncrementMinor` | `number` | --- | Cash method's rounding increment in minor units; cash refunds off the increment show a notice |
+| `refundVersion` | `1 \| 2` | `1` | The order.refund version the caller sends; 2 only when the server advertises it (`ServerCapabilities.orderRefund` of 2 or more) |
 | `originalMethod` | `{ title: string; available: boolean }` | --- | Original payment method; omit for a cash sale |
 | `defaultRestock` | `boolean` | `true` | Starting restock choice for each line |
 | `online` | `boolean` | `true` | Whether confirmation is enabled, subject to validation and busy state |
