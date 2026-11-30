@@ -6,6 +6,7 @@ import type { woocommerceTax } from '@tallyui/core';
 import type { TaxDerivation, TaxRateWhy } from '@tallyui/pos';
 import { Popover } from '@tallyui/primitives';
 import { cn } from '@tallyui/theme';
+import { useShortcutBlock } from '../shell/shortcuts';
 import { Button } from '../ui/button';
 import { XIcon } from '../ui/icon/x-icon';
 import { Text } from '../ui/text';
@@ -101,6 +102,8 @@ function RateLine({ testID, name, why, percent, strong }: { testID: string; name
  */
 export function TaxBasedOn({ derivation, onChangeSetting, onViewAllRates, countryName = intlCountryName, className }: TaxBasedOnProps) {
   const [open, setOpen] = useState(false);
+  // #1545 ruling (a): a picker silences chords while open
+  useShortcutBlock(open);
   const { taxBasedOn, failure, classes, location } = derivation;
   const setting = SETTING_LABEL[taxBasedOn];
   const none = classes.length === 0;

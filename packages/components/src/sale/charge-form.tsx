@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Pressable, Text, TextInput, View } from 'react-native';
 import { normalizeMoneyText, useCurrencySymbol, useMoneyFormat } from '@tallyui/core';
 import { useT } from '../i18n';
+import { useShortcutBlock } from '../shell/shortcuts';
 import { moneyInputText } from '../lib/money-input';
 import { Label } from '../ui/label';
 import { parsePrice } from './price-form';
@@ -45,6 +46,8 @@ const DEFAULT_NAME: Record<'fee' | 'shipping' | 'custom', string> = { fee: 'Fee'
 /** `onApply` returns a refusal to show inline, or null once applied. */
 export function ChargeForm({ currency, lineTax, taxClasses, shippingTaxFromStore, shippingNoTax, kind: fixedKind, initial, sku, allowPercent,
   pricesIncludeTax, onApply, onClose }: ChargeFormProps) {
+  // #1545 ruling (a): an inline form silences chords while open (it is mounted only while open)
+  useShortcutBlock(true);
   const currencySymbol = useCurrencySymbol();
   const format = useMoneyFormat();
   const t = useT();

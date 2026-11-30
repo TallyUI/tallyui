@@ -4,6 +4,7 @@ import { ConnectorUnauthorizedError, CustomerServiceError, type Customer } from 
 import { PortalHost } from '@tallyui/primitives';
 import { I18nProvider } from '../i18n';
 import { CustomerDropdown, type CustomerDropdownProps } from '../customer/customer-dropdown';
+import { ShortcutProvider, useShortcut } from '../shell/shortcuts';
 
 const alice: Customer = { id: 'alice', name: 'Alice Martin', email: 'alice@test.com' };
 const abby: Customer = { id: 'abby', name: 'Abby', email: 'abby@test.com' };
@@ -33,6 +34,22 @@ beforeEach(() => vi.useFakeTimers());
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 
 describe('CustomerDropdown', () => {
+  it('K6 blocks checkout while the customer picker is open, from its search field too', () => {
+    const run = vi.fn();
+    function Checkout() {
+      useShortcut('sale.checkout', run);
+      return null;
+    }
+    render(<ShortcutProvider><Checkout />{ui(props())}</ShortcutProvider>);
+    fireEvent.click(chip());
+    expect(fireEvent.keyDown(field()!, { code: 'KeyP', key: 'π', altKey: true })).toBe(true);
+    expect(run).not.toHaveBeenCalled();
+    key(field()!, 'Escape');
+    expect(field()).toBeNull();
+    expect(fireEvent.keyDown(document.body, { code: 'KeyP', key: 'p', altKey: true })).toBe(false);
+    expect(run).toHaveBeenCalledTimes(1);
+  });
+
   it("shows Guest on the chip, then the picked customer's name", () => {
     const { rerender } = render(ui(props()));
     // v2's GuestAvatar: a glyph, never initials.

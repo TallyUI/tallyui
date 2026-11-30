@@ -25,6 +25,8 @@ type RunRef = { current: Run };
 const FIELD_EDITING_KEYS: ReadonlySet<string> = new Set([
   'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown', 'Backspace', 'Delete',
 ]);
+/** A text field also keeps Ctrl/Meta+A/C/V/X/Z/Y (select all, copy, paste, cut, undo, redo), whatever an app binds. */
+const FIELD_COMMAND_KEYS: ReadonlySet<string> = new Set(['a', 'c', 'v', 'x', 'z', 'y']);
 const RegistryContext = createContext<{ register: (id: ShortcutId, run: RunRef) => () => void; block: () => () => void; run: (id: ShortcutId) => boolean } | null>(null);
 const StateContext = createContext<{
   bindings: ResolvedShortcut[];
@@ -102,6 +104,8 @@ export function ShortcutProvider({ enabled, actions, bindings, onConflict, child
   useEffect(() => {
     if (!active) return;
     const handler = (event: KeyboardEvent) => {
+      // IME composition owns its keys (react-native-web's TextInput skips them the same way).
+      if (event.isComposing || event.keyCode === 229) return;
       if (blocks.current > 0) return;
       if (event.repeat) return;
       const match = bound.current.find(({ parsed }) => matchesChord(parsed, event));
@@ -111,6 +115,7 @@ export function ShortcutProvider({ enabled, actions, bindings, onConflict, child
         || (target.hasAttribute('contenteditable') && target.getAttribute('contenteditable') !== 'false'))) {
         if (event.key === 'Dead' || ([...event.key].length === 1 && /[\u0300-\u036f]/.test(event.key.normalize('NFD')))) return;
         if (FIELD_EDITING_KEYS.has(event.key)) return;
+        if ((event.ctrlKey || event.metaKey) && FIELD_COMMAND_KEYS.has(event.key.toLowerCase())) return;
       }
       if (!registry.current.has(match.id)) return;
       event.preventDefault();

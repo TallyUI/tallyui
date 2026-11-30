@@ -23,7 +23,7 @@ import { Breadcrumb } from './breadcrumb';
 import { CategoryTile, TileStack } from '../product/category-tile';
 import { useT } from '../i18n';
 import { SearchInput } from '../input';
-import { useShortcut } from '../shell/shortcuts';
+import { useShortcut, useShortcutBlock } from '../shell/shortcuts';
 import { VStack, IconButton, PlusIcon, ChevronDownIcon, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui';
 import { skeletonCount } from '../ui/skeleton';
 import { useMinTarget } from '../scale/min-target';
@@ -482,6 +482,8 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
 
   // The variations popover (#719): the one open popover's product id, and each product's current entries in order.
   const [popoverId, setPopoverId] = useState<string | null>(null);
+  // #1545 ruling (a): a picker silences chords while open
+  useShortcutBlock(popoverId !== null);
   const entriesById = useMemo(() => {
     const byId = new Map<string, CatalogueEntry<Doc>[]>();
     if (variationsStyle !== 'popover') return byId;

@@ -5,6 +5,7 @@ import { PortalHost } from '@tallyui/primitives';
 import { CartFoot } from '../cart/cart-foot';
 import { RefundModal } from '../order/refund-modal';
 import { Cart } from '../sale/cart';
+import { ChargeForm } from '../sale/charge-form';
 import { LinePopover } from '../sale/line-popover';
 import { Tender } from '../sale/tender';
 import { ShortcutProvider, useShortcut, useShortcutBlock, useShortcuts } from '../shell/shortcuts';
@@ -204,6 +205,7 @@ it.each(pickers)('K1 blocks checkout while the %s picker is open', (_name, picke
 const forms = [
   ['DiscountForm', <DiscountForm key="discount" title="Order discount" currency="EUR" onApply={() => null} onClose={vi.fn()} />],
   ['PriceForm', <PriceForm key="price" lineName="Shirt" currency="EUR" currentMinor={1000} onApply={() => null} onClose={vi.fn()} />],
+  ['ChargeForm', <ChargeForm key="charge" currency="EUR" onApply={() => null} onClose={vi.fn()} />],
 ] as const;
 
 it.each(forms)('K2 blocks checkout while the inline %s is mounted', (_name, form) => {

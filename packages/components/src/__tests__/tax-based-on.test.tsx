@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PortalHost } from '@tallyui/primitives';
 import type { TaxDerivation } from '@tallyui/pos';
 import { TaxBasedOn, type TaxBasedOnProps } from '../tax';
+import { ShortcutProvider, useShortcut } from '../shell/shortcuts';
 
 afterEach(cleanup);
 
@@ -26,6 +27,23 @@ const state = (n: number) => screen.getByTestId(`tax-based-on-step-${n}`).getAtt
 const step = (n: number) => screen.getByTestId(`tax-based-on-step-${n}`).textContent;
 
 describe('TaxBasedOn', () => {
+  it('K7 blocks checkout while TaxBasedOn is open', () => {
+    const run = vi.fn();
+    function Checkout() {
+      useShortcut('sale.checkout', run);
+      return null;
+    }
+    render(<ShortcutProvider><Checkout /><TaxBasedOn derivation={base} onViewAllRates={vi.fn()} /><PortalHost /></ShortcutProvider>);
+    const altP = () => fireEvent.keyDown(document.body, { code: 'KeyP', key: 'p', altKey: true });
+    fireEvent.click(screen.getByTestId('tax-based-on-trigger'));
+    expect(altP()).toBe(true);
+    expect(run).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId('tax-based-on-view-all'));
+    expect(screen.queryByTestId('tax-based-on-content')).toBeNull();
+    expect(altP()).toBe(false);
+    expect(run).toHaveBeenCalledTimes(1);
+  });
+
   it('the trigger shows the value label, names the setting, and opens nothing until pressed', () => {
     render(<><TaxBasedOn derivation={base} /><PortalHost /></>);
     const trigger = screen.getByTestId('tax-based-on-trigger');

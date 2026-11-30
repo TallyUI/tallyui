@@ -224,6 +224,34 @@ it('K5 runs next cart with Alt+ArrowRight outside a field and prevents it', () =
   expect(run).toHaveBeenCalledTimes(1);
 });
 
+it.each([
+  ['isComposing', { isComposing: true }], ['keyCode 229', { keyCode: 229 }],
+] as const)('K9 leaves Alt+P to an IME composition (%s)', (_name, extra) => {
+  const run = vi.fn();
+  render(<ShortcutProvider><input /><Action id="sale.checkout" run={run} /></ShortcutProvider>);
+  const input = screen.getByRole('textbox');
+  input.focus();
+  expect(fireEvent.keyDown(input, { code: 'KeyP', key: 'p', altKey: true, ...extra })).toBe(true);
+  expect(run).not.toHaveBeenCalled();
+});
+
+it.each([
+  ['Ctrl+V', 'v', 'KeyV', { ctrlKey: true }], ['Meta+V', 'v', 'KeyV', { metaKey: true }],
+  ['Meta+Z', 'z', 'KeyZ', { metaKey: true }], ['Ctrl+A', 'a', 'KeyA', { ctrlKey: true }],
+  ['Meta+C', 'c', 'KeyC', { metaKey: true }], ['Ctrl+X', 'x', 'KeyX', { ctrlKey: true }],
+  ['Ctrl+Y', 'y', 'KeyY', { ctrlKey: true }],
+] as const)('K10 leaves %s to a focused field even when bound', (chord, key, code, modifier) => {
+  const run = vi.fn();
+  render(<ShortcutProvider bindings={{ 'cart.next': chord }}><input /><Action id="cart.next" run={run} /></ShortcutProvider>);
+  const input = screen.getByRole('textbox');
+  input.focus();
+  const press = { key, code, ...modifier };
+  expect(fireEvent.keyDown(input, press)).toBe(true);
+  expect(run).not.toHaveBeenCalled();
+  expect(fireEvent.keyDown(document.body, press)).toBe(false);
+  expect(run).toHaveBeenCalledTimes(1);
+});
+
 it('P15 ignores a repeated Alt+P without preventing it', () => {
   const run = vi.fn();
   render(<ShortcutProvider><Action id="sale.checkout" run={run} /></ShortcutProvider>);

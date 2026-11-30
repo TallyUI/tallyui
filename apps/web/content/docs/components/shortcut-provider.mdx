@@ -70,8 +70,8 @@ useShortcutBlock(open);
 return <CustomOverlay open={open} onOpenChange={setOpen} />;
 ```
 
-- Pickers and inline forms block too: `PopoverContent`, `SelectContent`, `ComboboxContent`, `DropdownMenuContent` and `ContextMenuContent` while open, and `DiscountForm` and `PriceForm` while mounted.
-- In a text field, the arrow, Home/End, PageUp/PageDown, Backspace and Delete keys go to the field whatever the modifiers, so `Alt+ArrowLeft` and `Alt+ArrowRight` do not switch carts from inside a field. Alt+letter chords still run there, so `Alt+P` checks out from the search box.
+- Pickers and inline forms block too: `PopoverContent`, `SelectContent`, `ComboboxContent`, `DropdownMenuContent`, `ContextMenuContent`, `CustomerDropdown`, the catalogue's variation popover and `TaxBasedOn` while open, and `DiscountForm`, `PriceForm` and `ChargeForm` while mounted.
+- In a text field, the arrow, Home/End, PageUp/PageDown, Backspace and Delete keys go to the field whatever the modifiers, so `Alt+ArrowLeft` and `Alt+ArrowRight` do not switch carts from inside a field. A field also keeps Ctrl or Meta with A, C, V, X, Z or Y, and every key while an IME is composing. Alt+letter chords still run there, so `Alt+P` checks out from the search box.
 
 ## Default chords
 
