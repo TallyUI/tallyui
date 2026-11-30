@@ -11,6 +11,7 @@ import { cartShowsPrice } from '../cart/cart-columns';
 import type { CartColumnSettings } from '../cart/cart-columns';
 import { DiscountChips, DiscountForm } from './discount-form';
 import { PriceForm } from './price-form';
+import { LineRecordEditor } from './line-record-editor';
 import { ChargeForm } from './charge-form';
 import { LinePopover } from './line-popover';
 import { OrderNoteSheet } from './order-note-sheet';
@@ -141,6 +142,7 @@ export function Cart({ sale, taxLabel = (ratePpm: number) => `Tax ${ratePpm / 10
   const [priceError, setPriceError] = useState<{ lineId: string; message: string } | null>(null);
   // One open form: a line's discount or price, the order's discount (lineId null), a new charge, or a charge's edit.
   const [openForm, setForm] = useState<{ type: 'discount'; lineId: string | null } | { type: 'price'; lineId: string } | { type: 'charge' }
+    | { type: 'edit-line'; lineId: string }
     | { type: 'edit-charge'; kind: 'fees' | 'shipping'; id: string } | null>(null);
   // The picker's bill is read-only: no form shows, nor any control that opens one.
   const form = picker ? null : openForm;
@@ -179,7 +181,7 @@ export function Cart({ sale, taxLabel = (ratePpm: number) => `Tax ${ratePpm / 10
   const pickable = (line: typeof order.lineItems[number]) => Number.isInteger(line.quantity) && line.quantity > 0
     && display(line.id).amountMinor >= 0 && unpaid(line) > 0;
   const renderItem = (line: typeof order.lineItems[number]) => <>
-    <Strip name={line.name} onRemove={() => removeLine(line.id)}>{(wrapTotal) => <CartLine name={line.name} attributes={line.attributes} quantity={line.quantity} unitPrice={money(line.unitPriceMinor)}
+    <Strip name={line.name} onEdit={() => setForm({ type: 'edit-line', lineId: line.id })} onRemove={() => removeLine(line.id)}>{(wrapTotal) => <CartLine name={line.name} attributes={line.attributes} quantity={line.quantity} unitPrice={money(line.unitPriceMinor)}
       regularUnitPrice={line.regularUnitPriceMinor === undefined ? undefined : money(line.regularUnitPriceMinor)}
       lineTotal={money(display(line.id).amountMinor)} showPrice={showPrice}
       columns={columns} sku={line.sku} imageUrl={line.imageUrl} onSplit={picker ? undefined : () => split(line.id)} picking={picker !== undefined}
@@ -218,6 +220,8 @@ export function Cart({ sale, taxLabel = (ratePpm: number) => `Tax ${ratePpm / 10
     {canEditPrice && !pricePopover && form?.type === 'price' && form.lineId === line.id ? <PriceForm key={line.id} lineName={line.name}
       currency={order.currency} currentMinor={line.unitPriceMinor} quickDiscounts={quickDiscounts} onClose={() => setForm(null)}
       onApply={(amount, reason) => applyPrice(line, amount, reason)} /> : null}
+    {form?.type === 'edit-line' && form.lineId === line.id ? <LineRecordEditor key={line.id} line={line} currency={order.currency}
+      onApply={(patch) => sale.updateLine(line.id, patch)} onClose={() => setForm(null)} /> : null}
   </>;
   return <View dataSet={{ print: 'hide' }} className="flex-1 min-h-0" onLayout={(event) => setCartWidth(event.nativeEvent.layout.width)}>
     {empty ? null : <CartColumnHeads showPrice={showPrice} columns={columns} picking={picker !== undefined} />}

@@ -34,6 +34,8 @@ The lines sit under [CartColumnHeads](/docs/components/cart-column-heads) (Qty, 
 
 With `lineEditor="popover"`, pass `lineCommit="close"` for WCPOS v2's quantity and price keypads: closing either any way but Escape writes what was typed, and a price refused on such a close shows under its line. On the quantity keypad, − and + write at once and − turns into Remove at a quantity of 1.
 
+Pressing a product line's Total opens its strip onto Edit and Remove, as WCPOS v2's. Edit opens the line's record form with Name, SKU and Regular Price (no Regular Price on a custom item); Save writes only the fields that changed through `sale.updateLine`, which edits a line only in the cart, and a refusal shows in the form. Editing the regular price changes neither the line's price nor the sale's total.
+
 ## Props
 
 | Prop | Type | Default | Description |

@@ -75,13 +75,13 @@ test.describe('Cart line strip swipe (PARITY row 3)', () => {
     await expect(page.getByTestId('cart-fee-0')).toHaveCount(1);
   });
 
-  test('E3: a 100 px drag left on a product line opens the strip onto Remove only', async ({ page }) => {
+  test('E3: a 100 px drag left on a product line opens the strip onto Edit and Remove', async ({ page }) => {
     await addShirt(page);
     const row = page.getByTestId('cart-line-row').filter({ hasText: 'Shirt' });
 
     await dragLeft(page, 100, row, 'Shirt');
     await expect(row.getByTestId('cart-line-strip').getByRole('button', { name: 'Remove Shirt' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Edit Shirt' })).toHaveCount(0);
+    await expect(row.getByTestId('cart-line-strip').getByRole('button', { name: 'Edit Shirt' })).toBeVisible();
   });
 
   test('E4: a drag past 70 % of a product row removes the line', async ({ page }) => {
