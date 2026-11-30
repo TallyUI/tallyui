@@ -1,5 +1,13 @@
 # @tallyui/pos
 
+## 6.2.0
+
+### Patch Changes
+
+- 62849ce: The Z report subtracts cash rounding handed back by an applied `order.refund` v2 from `breakdowns.cash_rounding_minor` in the session that counted the refund. The refund total remains the cash handed back; v1 refunds are unchanged.
+- Updated dependencies [2e92422]
+  - @tallyui/core@6.2.0
+
 ## 6.1.0
 
 ### Minor Changes
