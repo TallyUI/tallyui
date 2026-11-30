@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Platform } from 'react-native';
 import { matchesChord, parseChord, type ParsedChord, type ShortcutDefinition, type ShortcutId } from './chords';
 import { DEFAULT_SHORTCUTS } from './defaults';
@@ -85,6 +85,7 @@ export function ShortcutProvider({ enabled, actions, bindings, onConflict, child
     if (!active) return;
     const handler = (event: KeyboardEvent) => {
       if (blocks.current > 0) return;
+      if (event.repeat) return;
       const match = bound.current.find(({ parsed }) => matchesChord(parsed, event));
       if (!match) return;
       const target = event.target;
@@ -128,7 +129,7 @@ export function useShortcut(id: ShortcutId, run: Run, { enabled = true }: UseSho
 /** Silences every chord of the enclosing ShortcutProvider while `active` and mounted. TallyUI's Dialog, AlertDialog, line popover and tender pane call it; call it from an overlay of your own. */
 export function useShortcutBlock(active = true): void {
   const block = useContext(RegistryContext)?.block;
-  useEffect(() => active ? block?.() : undefined, [active, block]);
+  useLayoutEffect(() => active ? block?.() : undefined, [active, block]);
 }
 
 export function useShortcuts(): ShortcutListing[] {

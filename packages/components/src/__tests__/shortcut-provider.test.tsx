@@ -202,3 +202,13 @@ it('P14 restores the earlier registration after the later one unmounts', () => {
   expect(earlier).toHaveBeenCalledTimes(1);
   expect(later).toHaveBeenCalledTimes(1);
 });
+
+it('P15 ignores a repeated Alt+P without preventing it', () => {
+  const run = vi.fn();
+  render(<ShortcutProvider><Action id="sale.checkout" run={run} /></ShortcutProvider>);
+  const chord = { code: 'KeyP', key: 'p', altKey: true };
+  expect(fireEvent.keyDown(window, { ...chord, repeat: true })).toBe(true);
+  expect(run).not.toHaveBeenCalled();
+  expect(fireEvent.keyDown(window, { ...chord, repeat: false })).toBe(false);
+  expect(run).toHaveBeenCalledTimes(1);
+});

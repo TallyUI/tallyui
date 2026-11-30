@@ -1,4 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { useLayoutEffect } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { PortalHost } from '@tallyui/primitives';
 import { CartFoot } from '../cart/cart-foot';
@@ -145,4 +146,26 @@ it('B8 blocks checkout while the line keypad is open', () => {
 
 it('B9 mounts and unmounts a blocker without a provider', () => {
   expect(() => render(<Blocker />).unmount()).not.toThrow();
+});
+
+it('B10 holds the block before the parent layout effect dispatches Alt+P', () => {
+  const run = vi.fn();
+  const fired = { current: undefined as boolean | undefined };
+  function dispatchAltP() {
+    const event = new KeyboardEvent('keydown', { code: 'KeyP', key: 'p', altKey: true, cancelable: true });
+    window.dispatchEvent(event);
+    return event.defaultPrevented;
+  }
+  function Parent({ open }: { open: boolean }) {
+    // Child layout effects run before the parent's; a passive block would be too late.
+    useLayoutEffect(() => {
+      if (open) fired.current = dispatchAltP();
+    }, [open]);
+    return open ? <Blocker /> : null;
+  }
+  const view = (open: boolean) => <><Probe run={run} /><Parent open={open} /></>;
+  const { rerender } = render(view(false), { wrapper: ShortcutProvider });
+  rerender(view(true));
+  expect(run).not.toHaveBeenCalled();
+  expect(fired.current).toBe(false);
 });

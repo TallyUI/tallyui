@@ -42,6 +42,7 @@ function CheckoutButton({ checkout }: { checkout: () => Promise<void> }) {
 ## `useShortcut`
 
 Call `useShortcut(id, run)` in the component that owns the action. Pass `{ enabled: false }` to unregister it temporarily. If several components register the same ID, the most recent registration runs; removing it restores the previous one. If `run` returns a promise, further presses for that ID are prevented but do not run until it settles. The action presents its own errors. Without a provider, the hook does nothing.
+A held key's auto-repeat is ignored.
 
 ## `useShortcuts`
 
@@ -57,6 +58,7 @@ return shortcuts.filter(row => row.available).map(row => (
 ## `useShortcutBlock`
 
 While a block is active, the provider runs no chord and prevents none. `useShortcuts()` lists every row as unavailable until the last block is released.
+The block is taken during commit, so a chord pressed as an overlay opens is already blocked.
 
 TallyUI's `Dialog` and `AlertDialog` content block automatically, including every sheet, the refund modal and `ConfirmDialog`. The cart line keypad popover blocks while open, and `TenderPane` blocks during the tender stage. If your app builds an overlay on something else, call `useShortcutBlock(open)` in that overlay:
 
