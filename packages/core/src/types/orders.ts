@@ -111,6 +111,8 @@ export interface StoreOrder {
   discountTaxMinor: number;
   taxMinor: number;
   totalMinor: number;
+  /** ADR-094: the sum of the order's cash roundings, signed, in minor units; already counted in `totalMinor`, never also listed in `fees`. Absent when none, or when the connector cannot read it (TallyUI#1527). */
+  cashRoundingMinor?: number;
   payments: StoreOrderPayment[];
   /** The store keeps a per-payment record for this order in a shape the connector cannot read
    * (WooCommerce: a WCPOS payment ledger of another schema); `payments` is then the order's paid-state

@@ -316,6 +316,29 @@ describe('vendurepos gap 2.10: a charge entered in the other tax mode, through t
 });
 
 describe('cash rounding on a WCPOS reprint (ADR-094)', () => {
+  it("S2: a store order's cashRoundingMinor prints as a tax-free Rounding fee (#1527)", () => {
+    const order: StoreOrder = { ...twoRows, currency: 'EUR', pricesIncludeTax: false,
+      lines: [{ id: '1', name: 'Item', quantity: 1, subtotalMinor: 102, subtotalTaxMinor: 0, totalMinor: 102, taxMinor: 0 }],
+      taxLines: [], taxMinor: 0, cashRoundingMinor: -2, totalMinor: 100,
+      payments: [{ method: 'cash', kind: 'cash', amountMinor: 100 }],
+    };
+    const data = wcpos(wcposSourceFromStoreOrder(order, plain));
+    expect(data.fees).toHaveLength(1);
+    expect(data.fees[0]).toMatchObject({ label: 'Rounding', total: -0.02, total_incl: -0.02, total_excl: -0.02 });
+    expect(data.fees[0]).not.toHaveProperty('taxes');
+    expect(data.totals.total_incl).toBe(1);
+    expect(sum([...data.lines.map((line) => line.line_total_incl), ...data.fees.map((fee) => fee.total_incl),
+      ...data.shipping.map((row) => row.total_incl)])).toBeCloseTo(data.totals.total_incl, 10);
+
+    const inclusive = wcpos(wcposSourceFromStoreOrder({ ...oneRow, cashRoundingMinor: 2, totalMinor: 1322 }, plain));
+    expect(inclusive.fees[0]).toMatchObject({ label: 'Rounding', total: 0.02 });
+    const unrounded = { ...order, cashRoundingMinor: 0, totalMinor: 102, payments: [{ ...order.payments[0]!, amountMinor: 102 }] };
+    expect(wcpos(wcposSourceFromStoreOrder(unrounded, plain)).fees).toHaveLength(0);
+    const absent: StoreOrder = { ...unrounded };
+    delete absent.cashRoundingMinor;
+    expect(wcpos(wcposSourceFromStoreOrder(absent, plain)).fees).toHaveLength(0);
+  });
+
   function reprinted(lineMinor: number, minor: number): PosOrder {
     const builder = createOrderBuilder({ currency: 'EUR', taxContext: { getTaxRatePpm: () => 0, pricesIncludeTax: false } });
     builder.addLine({ productId: 'p', name: 'Item', unitPrice: { amount: lineMinor, currency: 'EUR' } });

@@ -17,8 +17,8 @@ export interface SalesTotals {
   refundsMinor: number; embeddedRefundsMinor: number;
   /**
    * Σ cash roundings in gross; gross = net + tax + rounding (front desk, 22 Nov, Q3).
-   * Only orders built by `reportOrderFromPosOrder` carry one. A store-sourced order (`reportOrderFromStoreOrder`) carries no rounding figure:
-   * Woo stores its rounding as a plain fee line, so that order's rounding stays inside net (#1282, a documented limit).
+   * A till order carries it from `cashRoundings`; a store-sourced order only when its connector sets `StoreOrder.cashRoundingMinor` (#1527).
+   * A Woo store keeps its rounding as a plain fee line, so that order's rounding stays inside net (#1282, a documented limit).
    */
   roundingMinor: number;
   orderCount: number; averageMinor: number; items: number;

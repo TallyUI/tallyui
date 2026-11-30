@@ -138,6 +138,7 @@ export function buildReceiptDataFromStoreOrder(order: StoreOrder, config: Receip
     discounts: order.coupons.map(({ code, discountMinor, discountTaxMinor }) => ({ label: code, amountMinor: gross(discountMinor, discountTaxMinor) })),
     fees: charges(order.fees),
     shipping: charges(order.shipping),
+    ...(order.cashRoundingMinor ? { rounding: { name: 'Rounding', amountMinor: order.cashRoundingMinor } } : {}),
     orderDiscountMinor: 0,
     totals: {
       ...(exempt ? { taxExempt: true as const } : {}),

@@ -374,6 +374,29 @@ describe('reprint receipt data from a StoreOrder', () => {
 });
 
 describe('cash rounding on reprint (ADR-094)', () => {
+  it("S1: a store order's cashRoundingMinor reprints as its Rounding row (#1527)", () => {
+    const exclusive = buildReceiptDataFromStoreOrder({ ...order136, cashRoundingMinor: -1, totalMinor: 3290,
+      payments: [{ ...order136.payments[0]!, amountMinor: 3290 }] }, config);
+    expect(exclusive.rounding).toEqual({ name: 'Rounding', amountMinor: -1 });
+    expect(exclusive.totals.totalMinor).toBe(3290);
+    expect(exclusive.lineItems.reduce((sum, line) => sum + line.lineTotalMinor, 0) + total(exclusive.fees)
+      + total(exclusive.shipping) + exclusive.totals.taxMinor + exclusive.rounding!.amountMinor).toBe(exclusive.totals.totalMinor);
+
+    const inclusive = buildReceiptDataFromStoreOrder({ ...order136, pricesIncludeTax: true,
+      lines: [{ ...order136.lines[0]!, subtotalMinor: 900, subtotalTaxMinor: 90, totalMinor: 800, taxMinor: 80 }],
+      coupons: [{ code: 'save5', discountMinor: 100, discountTaxMinor: 10 }],
+      fees: [{ name: 'Loyalty', totalMinor: -100, taxMinor: 0 }], shipping: [{ name: 'Delivery', totalMinor: 400, taxMinor: 40 }],
+      taxLines: [{ label: 'VAT', ratePpm: 100000, amountMinor: 120 }], discountMinor: 100, discountTaxMinor: 10, taxMinor: 120,
+      cashRoundingMinor: 2, totalMinor: 1222, payments: [{ ...order136.payments[0]!, amountMinor: 1222 }],
+    }, config);
+    expect(inclusive.rounding).toEqual({ name: 'Rounding', amountMinor: 2 });
+    expect(inclusive.lineItems.reduce((sum, line) => sum + line.lineTotalMinor, 0) + total(inclusive.fees)
+      + total(inclusive.shipping) + inclusive.rounding!.amountMinor).toBe(inclusive.totals.totalMinor);
+
+    expect(buildReceiptDataFromStoreOrder({ ...order136, cashRoundingMinor: 0 }, config)).not.toHaveProperty('rounding');
+    expect(buildReceiptDataFromStoreOrder(order136, config)).not.toHaveProperty('rounding');
+  });
+
   /** A 1.02 sale settled in cash at 1.00: one cash leg with its -2 entry, as cash-roundings.test.ts builds one. */
   function cashSale(entry?: { minor: number }) {
     const builder = createOrderBuilder({ currency: 'EUR', taxContext: { getTaxRatePpm: () => 0, pricesIncludeTax: false } });
