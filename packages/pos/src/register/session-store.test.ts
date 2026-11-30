@@ -979,6 +979,139 @@ describe('cash rounding on the Z (ADR-094)', () => {
   });
 });
 
+describe('refund cash rounding on the Z (ADR-080 amendment 4)', () => {
+  beforeEach(async () => { await ensureRegister(db.register_sessions, 'web'); });
+  const open = () => openSession(db.register_sessions, { ...input, storeKey: 'store' });
+  const float = input.countedFloatMinor;
+
+  function sale(sessionId: string, rounding: number) {
+    const builder = createOrderBuilder({ currency: 'EUR', taxContext: { pricesIncludeTax: true, getTaxRatePpm: () => 100_000 } });
+    const amount = rounding > 0 ? 1003 : 1002;
+    const taken = amount + rounding;
+    builder.addLine({ productId: 'p', name: 'Item', unitPrice: { amount, currency: 'EUR' } });
+    builder.addPayment({ method: 'cash', amountMinor: taken, tenderedMinor: taken, changeMinor: 0 }, rounding ? { minor: rounding } : undefined);
+    return { ...finalizeOrder(builder.getSnapshot(), { capabilities: { orderCreate: 12, cashRounding: true } }), sessionId };
+  }
+
+  function refund(order: PosOrder, sessionId: string, version: 1 | 2, goodwill = 0): PosRefund {
+    const { id: orderId, createdAt, taxMinor } = order;
+    const id = `refund-${orderId}`, commandId = `command-${orderId}`, registerId = input.registerId;
+    const rounding = order.cashRoundings?.[0]?.minor ?? 0;
+    const totalMinor = order.payments[0].amountMinor + goodwill;
+    const tax = { taxMinor, rates: [{ ratePpm: 100_000, netMinor: order.lines[0].unitPriceMinor - taxMinor, taxMinor }] };
+    return { id, commandId, orderId, sessionId, registerId, createdAt, updatedAt: createdAt, status: 'applied', tax,
+      result: { totalMinor, byMethod: { cash: totalMinor }, refunds: [{ id, paymentId: order.payments[0].id, totalMinor, state: 'applied' }] },
+      envelope: { id: commandId, type: 'order.refund', version, createdAt, deviceId: 'till', attempt: 1,
+        payload: { clientRefundId: id, orderId, sessionId, registerId, createdAt, lines: [{ orderLineId: order.lines[0].id, quantity: 1, restock: true }],
+          shippingMinor: 0, adjustmentMinor: version === 1 ? rounding + goodwill : goodwill, totalMinor, destination: 'cash', reason: 'Return',
+          ...(version === 2 && rounding !== 0 ? { cashRoundingMinor: rounding } : {}) } } };
+  }
+
+  async function close(sessionId: string, orders: PosOrder[], refunds: PosRefund[], counted = float) {
+    const session = await closeSession(db.register_sessions, sessionId, { counted: { cash: counted } });
+    return writeClosure({ closures: db.closures, register: db.register_sessions, storeKey: 'store', session, counted,
+      otherTenders: {}, movements: [], orders, refunds, softwareVersion: '1.0.0' });
+  }
+
+  function expectIdentity(closure: Awaited<ReturnType<typeof close>>, expectedNet: number, expectedTax: number) {
+    const { breakdowns } = closure;
+    const rates = Object.values(breakdowns.tax_rates as Record<string, { net_minor: number; tax_minor: number }>);
+    const net = rates.reduce((sum, row) => sum + row.net_minor, 0);
+    const gross = closure.period_sales_total_minor - closure.period_refunds_total_minor;
+    const tax = rates.reduce((sum, row) => sum + row.tax_minor, 0);
+    const rounding = Number(breakdowns.cash_rounding_minor ?? 0);
+    expect(net).toBe(gross - tax - rounding);
+    expect(net).toBe(expectedNet);
+    expect(tax).toBe(expectedTax);
+    expect(breakdowns).not.toHaveProperty('refunds_tax_unassigned_minor');
+    expect(breakdowns).not.toHaveProperty('refunds_tax_partial');
+  }
+
+  const signs = [{ rounding: -2, taken: 1000, net: 911 }, { rounding: 2, taken: 1005, net: 912 }];
+
+  it.each(signs)('Z1: same-session full v2 refund nets $rounding rounding and returns the drawer to float', async ({ rounding, taken }) => {
+    const { id } = await open();
+    const order = sale(id, rounding);
+    const closure = await close(id, [order], [refund(order, id, 2)]);
+    expect(closure.period_sales_total_minor).toBe(taken);
+    expect(closure.period_sales_total_minor).toBe(closure.period_refunds_total_minor);
+    expect(closure.till_expected.cash).toBe(float);
+    expect(closure.variance.cash).toBe(0);
+    expect(closure.breakdowns).not.toHaveProperty('cash_rounding_minor');
+    expectIdentity(closure, 0, 0);
+  });
+
+  it.each(signs)('Z2: a later session counts the opposite of the sale’s $rounding rounding', async ({ rounding, taken, net }) => {
+    const first = await open();
+    const order = sale(first.id, rounding);
+    const saleClosure = await close(first.id, [order], [], float + taken);
+    const second = await open();
+    const closure = await close(second.id, [order], [refund(order, second.id, 2)], float - taken);
+    expect(saleClosure.breakdowns.cash_rounding_minor).toBe(rounding);
+    expect(saleClosure.period_sales_total_minor).toBe(taken);
+    expect(saleClosure.period_refunds_total_minor).toBe(0);
+    expectIdentity(saleClosure, net, 91);
+    expect(closure.breakdowns.cash_rounding_minor).toBe(-rounding);
+    expect(closure.period_sales_total_minor).toBe(0);
+    expect(closure.period_refunds_total_minor).toBe(taken);
+    expectIdentity(closure, -net, -91);
+  });
+
+  it.each(signs)('Z3: a v1 refund leaves $rounding rounding and flags its adjustment', async ({ rounding, taken }) => {
+    const { id } = await open();
+    const order = sale(id, rounding);
+    const closure = await close(id, [order], [refund(order, id, 1)]);
+    expect(closure.period_refunds_total_minor).toBe(taken);
+    expect(closure.breakdowns).toMatchObject({ cash_rounding_minor: rounding, refunds_tax_partial: true });
+  });
+
+  it('Z3: mixed versions leave only the v1 sale’s rounding and partial tax flag', async () => {
+    const { id } = await open();
+    const down = sale(id, -2), up = sale(id, 2);
+    const closure = await close(id, [down, up], [refund(down, id, 2), refund(up, id, 1)]);
+    expect(closure.breakdowns).toMatchObject({ cash_rounding_minor: 2, refunds_tax_partial: true });
+  });
+
+  it('Z4: a v2 emptying refund nets the rounding but goodwill still flags partial tax', async () => {
+    const { id } = await open();
+    const order = sale(id, -2);
+    const closure = await close(id, [order], [refund(order, id, 2, -10)], float + 10);
+    expect(closure.period_refunds_total_minor).toBe(990);
+    expect(closure.breakdowns).not.toHaveProperty('cash_rounding_minor');
+    expect(closure.breakdowns.refunds_tax_partial).toBe(true);
+    expect(closure.breakdowns).not.toHaveProperty('refunds_tax_unassigned_minor');
+  });
+
+  it.each([1, 2] as const)('Z5: an unrounded refund has the same figures for version %i', async (version) => {
+    const { id } = await open();
+    const order = sale(id, 0);
+    const closure = await close(id, [order], [refund(order, id, version)]);
+    expect(closure).toMatchObject({ period_refunds_total_minor: 1002, period_sales_total_minor: 1002, till_expected: { cash: float } });
+    expect(closure.breakdowns).not.toHaveProperty('cash_rounding_minor');
+    expectIdentity(closure, 0, 0);
+  });
+
+  it.each(['pending', 'other session'])('Z6: a %s v2 refund does not net rounding', async (excluded) => {
+    const { id } = await open();
+    const order = sale(id, -2);
+    const returned = refund(order, excluded === 'other session' ? 'other' : id, 2);
+    if (excluded === 'pending') returned.status = 'pending';
+    const closure = await close(id, [order], [returned], float + 1000);
+    expect(closure.period_refunds_total_minor).toBe(0);
+    expect(closure.breakdowns.cash_rounding_minor).toBe(-2);
+  });
+
+  it('Z6: v1 ignores a stray cashRoundingMinor field', async () => {
+    const { id } = await open();
+    const order = sale(id, 2);
+    const returned = refund(order, id, 1);
+    returned.envelope.payload.cashRoundingMinor = 2;
+    const closure = await close(id, [order], [returned]);
+    expect(closure.period_refunds_total_minor).toBe(1005);
+    expect(closure.breakdowns.cash_rounding_minor).toBe(2);
+  });
+});
+
 describe('refund tax on the Z (ADR-097)', () => {
   const gst = { code: 'GST', ratePpm: 100_000 }, pst = { code: 'PST', ratePpm: 50_000 };
   const single = [{ id: 'A', quantity: 1, rate: gst }];

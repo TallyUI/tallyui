@@ -609,6 +609,8 @@ export async function writeClosure({
     if (unassigned !== 0) refundTaxPartial = true;
   }
   const unsynced = bound.filter((order) => order.syncStatus === 'pending');
+  const refundedCashRoundingMinor = sum(countedRefunds.map(({ envelope }) =>
+    envelope.version >= 2 ? envelope.payload.cashRoundingMinor ?? 0 : 0));
   // ADR-094: a bound order's rounding counts as its leg's money does (S3): a till leg, in the session that took it.
   // A parked or live sale's entries count by the same rule, against that sale's own taken legs (#1281).
   const cashRoundingMinor = sum(bound.flatMap((order) => {
@@ -622,7 +624,7 @@ export async function writeClosure({
     { legs: liveLegs ?? [], entries: liveRoundings ?? [] },
   ].flatMap(({ legs, entries }) => entries
     .filter((entry) => legs.some((leg) => leg.id === entry.paymentId && leg.sessionId === session.id))
-    .map((entry) => entry.minor)));
+    .map((entry) => entry.minor))) - refundedCashRoundingMinor;
   const draft: Closure = {
     id: session.id,
     session_id: session.id,
@@ -664,7 +666,7 @@ export async function writeClosure({
       ...(roundings.size > 1 ? { tax_rounding_mixed: true } : {}),
       // A reopened sale's tax rates are its whole order's, including tax on what was paid earlier in the store (ADR-090 ruling 38).
       ...(bound.some((order) => tillPayments(order.payments).length < order.payments.length) ? { tax_includes_store_paid: true } : {}),
-      // ADR-094: in period_sales_total_minor, in no tax_rates row.
+      // ADR-094: sale rounding is in period_sales_total_minor, in no tax_rates row; a v2 refund's handed-back rounding comes off (ADR-080 amendment 4).
       ...(cashRoundingMinor !== 0 ? { cash_rounding_minor: cashRoundingMinor } : {}),
       // ADR-097: refund tax with no rate is its own figure; the Z says when refund tax is not all by rate.
       ...(refundTaxMinor !== 0 ? { refunds_tax_minor: refundTaxMinor } : {}),
