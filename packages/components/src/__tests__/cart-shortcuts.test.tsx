@@ -1,5 +1,6 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
+import { formatMoney } from '@tallyui/core';
 import { CartFoot } from '../cart/cart-foot';
 import { Cart } from '../sale/cart';
 import { OpenSaleTabs } from '../sale/open-sale-tabs';
@@ -70,6 +71,19 @@ it('C4 opens the order discount form only when its control is shown', () => {
 
 it('C4 leaves Alt+D alone on an empty cart', () => {
   render(<SaleHarness>{current => <Cart sale={current} />}</SaleHarness>, { wrapper: ShortcutProvider });
+  expect(alt('KeyD', 'd')).toBe(true);
+  expect(screen.queryByRole('group', { name: 'Order discount' })).toBeNull();
+});
+
+it('C4b leaves Alt+D alone with orderActions false and an order discount chip', () => {
+  render(
+    <SaleHarness capabilities={{ orderCreate: 5 }}>{current => <Cart sale={current} orderActions={false} />}</SaleHarness>,
+    { wrapper: ShortcutProvider },
+  );
+  act(() => sale.add(blue, traits));
+  act(() => { sale.applyDiscount(null, { type: 'fixed', value: 50 }); });
+  const chip = `Remove discount Order discount −${formatMoney({ amount: 50, currency: 'EUR' })}`;
+  expect(screen.getByRole('button', { name: chip })).toBeTruthy();
   expect(alt('KeyD', 'd')).toBe(true);
   expect(screen.queryByRole('group', { name: 'Order discount' })).toBeNull();
 });
