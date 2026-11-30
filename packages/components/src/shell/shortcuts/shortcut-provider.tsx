@@ -115,8 +115,8 @@ export function ShortcutProvider({ enabled, actions, bindings, onConflict, child
       const target = event.target;
       if (target instanceof HTMLElement && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA'
         || (target.hasAttribute('contenteditable') && target.getAttribute('contenteditable') !== 'false'))) {
-        // AltGr types a character into the field, so no chord takes it.
-        if (event.getModifierState?.('AltGraph')) return;
+        // AltGr types a character into the field, so no chord takes it (Windows reports it as Ctrl+Alt; an Option key reported as AltGraph has no Ctrl and still runs Alt chords).
+        if (event.ctrlKey && event.getModifierState?.('AltGraph')) return;
         if (event.key === 'Dead' || ([...event.key].length === 1 && /[\u0300-\u036f]/.test(event.key.normalize('NFD')))) return;
         if (FIELD_EDITING_KEYS.has(event.key)) return;
         if ((event.ctrlKey || event.metaKey) && (FIELD_COMMAND_KEYS.has(event.key.toLowerCase()) || FIELD_COMMAND_CODES.has(event.code))) return;

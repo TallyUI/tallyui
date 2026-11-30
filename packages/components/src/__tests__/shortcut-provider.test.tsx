@@ -276,6 +276,15 @@ it('K13 leaves AltGr characters to a focused field', () => {
   expect(run).toHaveBeenCalledTimes(1);
 });
 
+it('K14 still runs Alt+P from a field when Option is reported as AltGraph without Ctrl', () => {
+  const run = vi.fn();
+  render(<ShortcutProvider><input /><Action id="sale.checkout" run={run} /></ShortcutProvider>);
+  const input = screen.getByRole('textbox');
+  input.focus();
+  expect(fireEvent.keyDown(input, { key: 'π', code: 'KeyP', altKey: true, modifierAltGraph: true })).toBe(false);
+  expect(run).toHaveBeenCalledTimes(1);
+});
+
 it('P15 ignores a repeated Alt+P without preventing it', () => {
   const run = vi.fn();
   render(<ShortcutProvider><Action id="sale.checkout" run={run} /></ShortcutProvider>);
