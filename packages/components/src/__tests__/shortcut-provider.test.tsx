@@ -240,6 +240,7 @@ it.each([
   ['Meta+Z', 'z', 'KeyZ', { metaKey: true }], ['Ctrl+A', 'a', 'KeyA', { ctrlKey: true }],
   ['Meta+C', 'c', 'KeyC', { metaKey: true }], ['Ctrl+X', 'x', 'KeyX', { ctrlKey: true }],
   ['Ctrl+Y', 'y', 'KeyY', { ctrlKey: true }],
+  ['Ctrl+Shift+Z', 'Z', 'KeyZ', { ctrlKey: true, shiftKey: true }],
 ] as const)('K10 leaves %s to a focused field even when bound', (chord, key, code, modifier) => {
   const run = vi.fn();
   render(<ShortcutProvider bindings={{ 'cart.next': chord }}><input /><Action id="cart.next" run={run} /></ShortcutProvider>);
@@ -249,6 +250,27 @@ it.each([
   expect(fireEvent.keyDown(input, press)).toBe(true);
   expect(run).not.toHaveBeenCalled();
   expect(fireEvent.keyDown(document.body, press)).toBe(false);
+  expect(run).toHaveBeenCalledTimes(1);
+});
+
+it('K12 leaves a non-Latin Ctrl+V to a focused field', () => {
+  const run = vi.fn();
+  render(<ShortcutProvider bindings={{ 'cart.next': 'Ctrl+V' }}><input /><Action id="cart.next" run={run} /></ShortcutProvider>);
+  const input = screen.getByRole('textbox');
+  input.focus();
+  expect(fireEvent.keyDown(input, { key: 'м', code: 'KeyV', ctrlKey: true })).toBe(true);
+  expect(run).not.toHaveBeenCalled();
+});
+
+it('K13 leaves AltGr characters to a focused field', () => {
+  const run = vi.fn();
+  render(<ShortcutProvider bindings={{ 'cart.next': 'Ctrl+Alt+E' }}><input /><Action id="cart.next" run={run} /></ShortcutProvider>);
+  const input = screen.getByRole('textbox');
+  input.focus();
+  const altGr = { key: '€', code: 'KeyE', ctrlKey: true, altKey: true, modifierAltGraph: true };
+  expect(fireEvent.keyDown(input, altGr)).toBe(true);
+  expect(run).not.toHaveBeenCalled();
+  expect(fireEvent.keyDown(input, { key: 'e', code: 'KeyE', ctrlKey: true, altKey: true })).toBe(false);
   expect(run).toHaveBeenCalledTimes(1);
 });
 

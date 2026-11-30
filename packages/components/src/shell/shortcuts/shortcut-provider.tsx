@@ -27,6 +27,8 @@ const FIELD_EDITING_KEYS: ReadonlySet<string> = new Set([
 ]);
 /** A text field also keeps Ctrl/Meta+A/C/V/X/Z/Y (select all, copy, paste, cut, undo, redo), whatever an app binds. */
 const FIELD_COMMAND_KEYS: ReadonlySet<string> = new Set(['a', 'c', 'v', 'x', 'z', 'y']);
+/** Chords match on the physical key, so a non-Latin layout's Ctrl+V (key 'м', code 'KeyV') stays with the field too. */
+const FIELD_COMMAND_CODES: ReadonlySet<string> = new Set(['KeyA', 'KeyC', 'KeyV', 'KeyX', 'KeyZ', 'KeyY']);
 const RegistryContext = createContext<{ register: (id: ShortcutId, run: RunRef) => () => void; block: () => () => void; run: (id: ShortcutId) => boolean } | null>(null);
 const StateContext = createContext<{
   bindings: ResolvedShortcut[];
@@ -113,9 +115,11 @@ export function ShortcutProvider({ enabled, actions, bindings, onConflict, child
       const target = event.target;
       if (target instanceof HTMLElement && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA'
         || (target.hasAttribute('contenteditable') && target.getAttribute('contenteditable') !== 'false'))) {
+        // AltGr types a character into the field, so no chord takes it.
+        if (event.getModifierState?.('AltGraph')) return;
         if (event.key === 'Dead' || ([...event.key].length === 1 && /[\u0300-\u036f]/.test(event.key.normalize('NFD')))) return;
         if (FIELD_EDITING_KEYS.has(event.key)) return;
-        if ((event.ctrlKey || event.metaKey) && FIELD_COMMAND_KEYS.has(event.key.toLowerCase())) return;
+        if ((event.ctrlKey || event.metaKey) && (FIELD_COMMAND_KEYS.has(event.key.toLowerCase()) || FIELD_COMMAND_CODES.has(event.code))) return;
       }
       if (!registry.current.has(match.id)) return;
       event.preventDefault();

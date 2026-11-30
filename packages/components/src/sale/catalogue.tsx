@@ -84,6 +84,13 @@ function draws(node: ReactNode): boolean {
   return node != null && typeof node !== 'boolean' && node !== '';
 }
 
+// #1545 ruling (a): the block lives inside the popover's root, so it ends when the root unmounts or closes.
+function VariationPopoverBlock() {
+  const { open } = Popover.useRootContext();
+  useShortcutBlock(open);
+  return null;
+}
+
 export function Catalogue<Doc>({ products, traits, currency, onSelect, statusText, statusAccessory, searchAccessory, lastSyncedAt, loading, pullError, lastStockCheckAt, hour12, minCodeLength,
   viewState, defaultViewState, loadViewState, saveViewState, onViewStateError, onStateChange, showViewToggle = false, items, onQueryChange, onResultsChange, showCategoryNav = false, categoryBrowse = 'chips', categories, pickAnyOptions = false,
   cartLines, showFilterBar = false, filterChips = ['inStock'], inStockKeepsBackorder = false, termPills = false, termPicks: termPicksProp, onTermPicksChange,
@@ -482,8 +489,6 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
 
   // The variations popover (#719): the one open popover's product id, and each product's current entries in order.
   const [popoverId, setPopoverId] = useState<string | null>(null);
-  // #1545 ruling (a): a picker silences chords while open
-  useShortcutBlock(popoverId !== null);
   const entriesById = useMemo(() => {
     const byId = new Map<string, CatalogueEntry<Doc>[]>();
     if (variationsStyle !== 'popover') return byId;
@@ -674,6 +679,7 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
           // it on a press outside (v2's outsidePress). Content takes only side 'top' | 'bottom', so v2's side="right" is left out.
           return (
             <Popover.Root open={popoverId === id} onOpenChange={(open) => setPopoverId((current) => open ? id : current === id ? null : current)}>
+              <VariationPopoverBlock />
               <Popover.Trigger asChild>{tile}</Popover.Trigger>
               <Popover.Portal>
                 <Popover.Overlay testID="variation-popover-overlay" style={StyleSheet.absoluteFill} />

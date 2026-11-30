@@ -55,6 +55,26 @@ it('K8 blocks checkout while a variation popover is open', () => {
   expect(run).toHaveBeenCalledTimes(1);
 });
 
+it('K11 releases the block when the open popover stops rendering', () => {
+  const run = vi.fn();
+  function Checkout() {
+    useShortcut('sale.checkout', run);
+    return null;
+  }
+  const catalogue = (product: typeof tee) => <ShortcutProvider><Checkout /><Catalogue products={[product]}
+    traits={wooProductTraits} currency="EUR" onSelect={vi.fn()} lastSyncedAt={null} variationsStyle="popover" /></ShortcutProvider>;
+  const { rerender } = render(catalogue(tee), { wrapper });
+  const altP = () => fireEvent.keyDown(document.body, { code: 'KeyP', key: 'p', altKey: true });
+  press('product-tile-Tee');
+  expect(screen.getByTestId('variation-popover')).toBeTruthy();
+  expect(altP()).toBe(true);
+  expect(run).not.toHaveBeenCalled();
+  rerender(catalogue({ ...tee, attributes: [], variation_docs: tee.variation_docs.map(doc => ({ ...doc, attributes: [] })) }));
+  expect(screen.queryByTestId('variation-popover')).toBeNull();
+  expect(altP()).toBe(false);
+  expect(run).toHaveBeenCalledTimes(1);
+});
+
 it("opens the popover from a tile, adds the picked variant only on Add, and closes", () => {
   const { onSelect } = mount({ variationsStyle: 'popover' });
   press('product-tile-Tee');
