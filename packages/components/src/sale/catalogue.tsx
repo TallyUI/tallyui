@@ -84,7 +84,7 @@ function draws(node: ReactNode): boolean {
 }
 
 export function Catalogue<Doc>({ products, traits, currency, onSelect, statusText, statusAccessory, searchAccessory, lastSyncedAt, loading, pullError, lastStockCheckAt, hour12, minCodeLength,
-  viewState, defaultViewState, loadViewState, saveViewState, onViewStateError, onStateChange, showViewToggle = false, items, onQueryChange, showCategoryNav = false, categoryBrowse = 'chips', categories, pickAnyOptions = false,
+  viewState, defaultViewState, loadViewState, saveViewState, onViewStateError, onStateChange, showViewToggle = false, items, onQueryChange, onResultsChange, showCategoryNav = false, categoryBrowse = 'chips', categories, pickAnyOptions = false,
   cartLines, showFilterBar = false, filterChips = ['inStock'], inStockKeepsBackorder = false, termPills = false, termPicks: termPicksProp, onTermPicksChange,
   filters: filtersProp, onFiltersChange, variationsStyle = 'list', cameraScan = false, cameraScanner, tableRow, rowsSlot, tileFields }: {
   products: Doc[];
@@ -141,6 +141,8 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
   items?: Doc[];
   /** Search text on every input change, and `''` when Enter selects a matching code, for apps that filter items themselves. */
   onQueryChange?: (query: string) => void;
+  /** The number of products shown after Catalogue's own search and filters (the status line's matching count), reported after mount and whenever it changes. With `items`, the length of `items`. */
+  onResultsChange?: (count: number) => void;
   /** Ask for a value for each of a variant's local "Any" option groups before onSelect (#495); set it only when the store accepts order.create version 6. */
   pickAnyOptions?: boolean;
   /** The open sale's lines (e.g. useSale's order.lineItems); each grid tile shows its product's summed quantity.
@@ -351,6 +353,14 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
       ? featured.filter((doc) => activeTerms.every(([group, term]) => hasTerm(doc, group, term, traits))) : featured;
     return state.sort ? sortProducts(filtered, state.sort, (doc, field) => productSortValue(doc, field, traits, { currency })) : filtered;
   }, [items, suppliedItems, shown, query, traits, state.sort, currency, showCategoryNav, activeCategory, stockFiltered, inStockKeepsBackorder, saleFiltered, featuredFiltered, activeTerms]);
+  const latestOnResultsChange = useRef(onResultsChange);
+  useEffect(() => { latestOnResultsChange.current = onResultsChange; }, [onResultsChange]);
+  const lastReportedCount = useRef<number | undefined>(undefined);
+  useEffect(() => {
+    if (!latestOnResultsChange.current || lastReportedCount.current === results.length) return;
+    lastReportedCount.current = results.length;
+    latestOnResultsChange.current(results.length);
+  }, [results.length]);
   const choices = useMemo(() => (chooserId === null ? []
     : entries.filter((entry) => traits.getId(entry.product) === chooserId)), [entries, chooserId, traits]);
   // A product that leaves the catalogue (a resync, or no longer sellable) closes its chooser.

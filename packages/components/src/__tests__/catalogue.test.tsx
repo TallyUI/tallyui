@@ -642,6 +642,63 @@ describe('Catalogue view state', () => {
   const gridState = { view: 'grid', gridColumns: 'auto', sort: null, categoryId: null } as const;
   const tableState = { ...gridState, view: 'table' } as const;
 
+  describe('onResultsChange (#1539)', () => {
+    it('C1: reports the product count once after mount', () => {
+      const onResultsChange = vi.fn();
+      render(<Catalogue {...props} onResultsChange={onResultsChange} />, { reactStrictMode: true });
+      expect(onResultsChange.mock.calls).toEqual([[products.length]]);
+    });
+
+    it('C2: reports a narrower search only when its count changes', () => {
+      const onResultsChange = vi.fn();
+      render(<Catalogue {...props} onResultsChange={onResultsChange} />);
+      const input = screen.getByPlaceholderText('Search or scan barcode / SKU');
+      fireEvent.change(input, { target: { value: 'red' } });
+      expect(onResultsChange.mock.calls).toEqual([[products.length], [1]]);
+      fireEvent.change(input, { target: { value: 'red sh' } });
+      expect(onResultsChange.mock.calls).toEqual([[products.length], [1]]);
+    });
+
+    it('C3: replacing the callback waits for the next count change', () => {
+      const first = vi.fn();
+      const next = vi.fn();
+      const { rerender } = render(<Catalogue {...props} onResultsChange={first} />);
+      rerender(<Catalogue {...props} onResultsChange={next} />);
+      expect(first.mock.calls).toEqual([[products.length]]);
+      expect(next.mock.calls).toEqual([]);
+      fireEvent.change(screen.getByPlaceholderText('Search or scan barcode / SKU'), { target: { value: 'red' } });
+      expect(first.mock.calls).toEqual([[products.length]]);
+      expect(next.mock.calls).toEqual([[1]]);
+    });
+
+    it('C4: turning In Stock back on excludes the sold-out product from the count', () => {
+      const onResultsChange = vi.fn();
+      const soldOut = { ...products[0], variants: [{ ...products[0].variants[0], manage_inventory: true, inventory_quantity: 0, allow_backorder: false }] };
+      render(<Catalogue {...props} products={[soldOut, products[1]]} showFilterBar onResultsChange={onResultsChange} />);
+      const inStock = screen.getByTestId('filter-chip-inStock');
+      fireEvent.click(inStock);
+      fireEvent.click(inStock);
+      expect(onResultsChange.mock.calls).toEqual([[1], [2], [1]]);
+    });
+
+    it('C5: reports supplied items length, including when the list shrinks', () => {
+      const onResultsChange = vi.fn();
+      const items = products.slice(1);
+      const { rerender } = render(<Catalogue {...props} items={items} onResultsChange={onResultsChange} />);
+      rerender(<Catalogue {...props} items={[]} onResultsChange={onResultsChange} />);
+      expect(onResultsChange.mock.calls).toEqual([[items.length], [0]]);
+    });
+
+    it('C6: shows the same matching status with and without the callback', () => {
+      for (const onResultsChange of [vi.fn(), undefined]) {
+        const { unmount } = render(<Catalogue {...props} statusText="Synced" onResultsChange={onResultsChange} />);
+        fireEvent.change(screen.getByPlaceholderText('Search or scan barcode / SKU'), { target: { value: 'red' } });
+        expect(screen.getByText('Synced · 1 matching')).toBeTruthy();
+        unmount();
+      }
+    });
+  });
+
   it('keeps the default grid and hides the toggle without new props', () => {
     render(<Catalogue {...props} />);
     expect(screen.queryByTestId('view-toggle')).toBeNull();
