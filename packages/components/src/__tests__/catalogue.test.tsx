@@ -1247,6 +1247,53 @@ describe('Catalogue On Sale chip', () => {
     rerender(<Catalogue {...props} products={both} />);
     expect(tile(base.title)).toBeNull();
   });
+
+  describe('Catalogue On Sale chip and salePrices (row 527)', () => {
+    const discounted = { ...simple, id: 12, name: 'Discounted', on_sale: true, sale_price: '15' };
+    const wooProps = { ...props, traits: wooProductTraits, products: [simple, discounted] };
+    const noSaleTraits = { ...wooProductTraits, salePrices: false };
+    const filters = { inStock: false, featured: false, onSale: true };
+    const outOfStock = [simple, discounted].map((product) => ({ ...product, stock_status: 'outofstock' }));
+    const stockAndSale = { inStock: true, featured: false, onSale: true };
+
+    it('S1: draws On Sale by default when requested', () => {
+      render(<Catalogue {...wooProps} />);
+      expect(screen.getByTestId('filter-chip-onSale')).toBeTruthy();
+    });
+
+    it('S2: hides On Sale but keeps In Stock when salePrices is false', () => {
+      render(<Catalogue {...wooProps} traits={noSaleTraits} />);
+      expect(screen.queryByTestId('filter-chip-onSale')).toBeNull();
+      expect(screen.getByTestId('filter-chip-inStock')).toBeTruthy();
+    });
+
+    it('S3: ignores a controlled On Sale filter when salePrices is false', () => {
+      render(<Catalogue {...wooProps} traits={noSaleTraits} filters={filters} />);
+      expect(tile(simple.name)).not.toBeNull();
+      expect(tile(discounted.name)).not.toBeNull();
+    });
+
+    it('S4: applies the same controlled filter with default traits', () => {
+      render(<Catalogue {...wooProps} filters={filters} />);
+      expect(tile(simple.name)).toBeNull();
+      expect(tile(discounted.name)).not.toBeNull();
+    });
+
+    it('S5: says no products in stock, not picked filters, when salePrices is false', () => {
+      render(<Catalogue {...wooProps} products={outOfStock} traits={noSaleTraits} filters={stockAndSale} />);
+      expect(screen.getByTestId('grid').textContent).toBe('No products in stock.');
+    });
+
+    it('S5b: says no products match the picked filters with default traits', () => {
+      render(<Catalogue {...wooProps} products={outOfStock} filters={stockAndSale} />);
+      expect(screen.getByTestId('grid').textContent).toBe('No products match the picked filters.');
+    });
+
+    it('S6: draws On Sale when salePrices is true', () => {
+      render(<Catalogue {...wooProps} traits={{ ...wooProductTraits, salePrices: true }} />);
+      expect(screen.getByTestId('filter-chip-onSale')).toBeTruthy();
+    });
+  });
 });
 
 describe('Catalogue Featured chip', () => {

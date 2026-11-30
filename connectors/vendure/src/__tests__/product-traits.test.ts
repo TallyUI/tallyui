@@ -227,6 +227,10 @@ describe('Vendure product traits', () => {
   });
 
   describe('getRegularPrice / getSalePrice / isOnSale', () => {
+    it('V1: opts out of product-level sale prices', () => {
+      expect(vendureProductTraits.salePrices).toBe(false);
+    });
+
     it('regular price matches price (Vendure uses promotions, not product-level sales)', () => {
       expect(vendureProductTraits.getRegularPrice(fullProduct)).toBe('4899.00');
     });
