@@ -31,7 +31,7 @@ export function Cart({ sale, taxLabel = (ratePpm: number) => `Tax ${ratePpm / 10
     /** `itemized` (default): one row per rate, under `taxLabel`. `single`: one "Total Tax" row with the order's total tax, drawn only when that is not 0. */
     taxDisplay?: 'itemized' | 'single';
     taxClasses?: ReadonlyArray<{ id: string; label: string }>;
-    /** Shows a Price action on each line. Pass the till's own permission; the control isn't shown without it. */
+    /** Shows a Price action on each line and the Regular Price field in a line's Edit form. Pass the till's own permission; neither is shown without it. */
     canEditPrice?: boolean;
     /** Called after a price is applied, for the app's audit log. The reason is kept only here. */
     onPriceChange?: (change: { lineId: string; fromMinor: number; toMinor: number; reason?: string }) => void;

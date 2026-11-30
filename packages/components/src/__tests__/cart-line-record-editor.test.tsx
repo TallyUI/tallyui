@@ -135,7 +135,7 @@ describe('Cart line record editor', () => {
     expect(sale.order.lineItems[0].name).toBe('Shirt');
   });
 
-  it('LE10: without price permission, saving a new name preserves the hidden regular price', () => {
+  it('LE10: without price permission the record form has no Regular Price, and a save never writes one', () => {
     render(<SaleHarness>{(sale) => <Cart sale={sale} />}</SaleHarness>);
     act(() => sale.add(blue, traits));
     const { regularUnitPriceMinor } = sale.order.lineItems[0];
@@ -144,10 +144,12 @@ describe('Cart line record editor', () => {
     expect(screen.queryByRole('textbox', { name: 'Regular Price' })).toBeNull();
     expect(field('Name').value).toBe('Shirt');
     expect(field('SKU').value).toBe('BLUE');
+    act(() => { sale.updateLine(sale.order.lineItems[0].id, { regularUnitPriceMinor: 2000 }); });
+    expect(sale.order.lineItems[0].regularUnitPriceMinor).toBe(2000);
     change('Name', 'Gift shirt');
     click('Save');
     expect(sale.order.lineItems[0].name).toBe('Gift shirt');
-    expect(sale.order.lineItems[0].regularUnitPriceMinor).toBe(regularUnitPriceMinor);
+    expect(sale.order.lineItems[0].regularUnitPriceMinor).toBe(2000);
     expect(editor()).toBeNull();
   });
 });
