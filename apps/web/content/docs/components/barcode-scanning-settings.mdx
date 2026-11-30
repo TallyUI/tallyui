@@ -26,7 +26,25 @@ The component is controlled and has no Save button: as in v2, every change is re
 
 The two number fields take digits only and report a whole number of 0 or more; any other character is dropped as it is typed. While a number field is empty it reports nothing, and when it loses focus it shows the current value again. Prefix and suffix are reported exactly as typed, with no trimming, since a scanner's prefix may be a space.
 
-v2's Sound section, its input source chooser, and the test panel's key capture, timing chart and history are not part of this component.
+v2's Sound section and the test panel's key capture, timing chart and history are not part of this component.
+
+## Input sources
+
+Pass `inputSources` to show the Scanner section between Scanning and the test verdict. It appears only when HID or serial is available. With no saved scanners, it explains that keyboard-mode scanners need no setup. Otherwise it lists each saved scanner with its connection details, status and a Remove action.
+
+Inside your `ScanHubProvider`, pass the result of `useDeviceScanControls()` as `controls`. Pass the profiles emitted by `scannerProfiles$` or returned by `readScannerProfiles` as `profiles`. Your `onRemove` callback should call `removeScannerProfile(collection, profile.deviceKey)`. To show the Scanner setup guide link, pass `onOpenGuide`.
+
+A profile is live when its device key matches the connected device key of either control.
+
+| Scanner type | Live | Not live |
+|--------------|------|----------|
+| Keyboard mode | Registered | Registered |
+| USB | Connected | Not plugged in |
+| Bluetooth serial | Connected | Not in range |
+| Bluetooth | Connected | Not in range |
+| HID POS | Connected | Not connected |
+
+Direct connection opens a right-side sheet with connect or disconnect buttons for the available USB (HID) and Bluetooth serial controls. Android registration, manual Bluetooth UUID entry, the Electron device chooser, Bluetooth LE connections and toasts are not included.
 
 ## Test verdict
 
@@ -46,4 +64,5 @@ Exactly one headline appears, using the first matching condition in this order (
 | `values` | `BarcodeScanningValues` | required | `{ threshold: number; minChars: number; prefix: string; suffix: string }` |
 | `onChange` | `(patch: Partial<BarcodeScanningValues>) => void` | required | Called with the one field that changed, as soon as it holds a valid value |
 | `className` | `string` | --- | Override container styles |
+| `inputSources` | `{ profiles: readonly ScannerProfile[]; controls: DeviceScanControls; onRemove: (profile: ScannerProfile) => void; onOpenGuide?: () => void }` | --- | Shows saved scanners and the Direct connection sheet when a control is available |
 | `test` | `{ analysis: TraceAnalysis \| null; capture?: ReactNode }` | --- | Draws v2's Barcode Scanning Test verdict; Apply calls `onChange` with the suggestion's settings |
