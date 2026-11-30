@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { orderBuilderFromStoreOrder } from '../order/from-store-order';
 import { finalizeOrder } from '../pos-order/finalize';
-import { deriveExpected, paymentLedgerRows, refundAmounts, takingsByMethod, type RefundRow } from './expected';
+import { deriveExpected, paymentLedgerRows, refundAmounts, refundCountingSession, takingsByMethod, type RefundRow } from './expected';
 
 // Fixtures are minor units at exponent 2 (GBP-style): WCPOS's server four-decimal amount '50'
 // (£50.00) becomes 5000; '100' (£100.00) becomes 10000. The numbers are kept real-world
@@ -113,6 +113,19 @@ it('counts only applied refunds of this session with a result', () => {
     ...(['pending', 'rejected', 'unsent'] as const).map((status) => refundRow({ cash: 1000 }, { status })),
     refundRow({ cash: 1000 }, { result: undefined }),
   ] })).toStrictEqual({ cash: 14500, card: 3000 });
+});
+
+it('#1537: an applied refund counts on its appliedSessionId, else its own sessionId', () => {
+  expect(refundCountingSession(refundRow({ cash: 1 }))).toBe('session');
+  expect(refundCountingSession(refundRow({ cash: 1 }, { sessionId: 'earlier', appliedSessionId: 'session' }))).toBe('session');
+  const late = refundRow({ cash: 1000, card: 400 }, { sessionId: 'earlier', appliedSessionId: 'session' });
+  // The session open when it was applied counts it.
+  expect(deriveExpected({ ...refundFixture, refunds: [late] })).toStrictEqual({ cash: 13500, card: 2600 });
+  // The session it was made in no longer does.
+  const ownStampedElsewhere = refundRow({ cash: 1000 }, { appliedSessionId: 'later' });
+  expect(deriveExpected({ ...refundFixture, refunds: [ownStampedElsewhere] })).toStrictEqual({ cash: 14500, card: 3000 });
+  // A late refund still pending counts nowhere.
+  expect(deriveExpected({ ...refundFixture, refunds: [{ ...late, status: 'pending' }] })).toStrictEqual({ cash: 14500, card: 3000 });
 });
 
 it('a refunded method with no sales goes negative', () => {

@@ -12,13 +12,15 @@ export interface PosRefund {
   duplicate?: boolean;
   error?: CommandError;
   tax?: PosRefundTax;
+  /** The session that was open when the applied answer landed, when it is not `sessionId` (#1537); the refund's money counts there. Absent otherwise. */
+  appliedSessionId?: string;
   createdAt: string; updatedAt: string;
 }
 export type PosRefundCollection = RxCollection<PosRefund>;
 
 /** Local-only, never replicated (ADR-080 amendment 1). */
 export const posRefundSchema: RxJsonSchema<PosRefund> = {
-  title: 'POS refunds', version: 1, primaryKey: 'id', type: 'object', additionalProperties: false,
+  title: 'POS refunds', version: 2, primaryKey: 'id', type: 'object', additionalProperties: false,
   properties: {
     id: { type: 'string', maxLength: 64 }, commandId: { type: 'string', maxLength: 64 },
     orderId: { type: 'string', maxLength: 64 }, sessionId: { type: 'string', maxLength: 64 },
@@ -35,16 +37,18 @@ export const posRefundSchema: RxJsonSchema<PosRefund> = {
         code: { type: 'string' }, ratePpm: { type: 'integer' }, netMinor: { type: 'integer' }, taxMinor: { type: 'integer' },
       } } },
     } },
+    appliedSessionId: { type: 'string', maxLength: 64 },
     createdAt: { type: 'string' }, updatedAt: { type: 'string' },
   },
   required: ['id', 'commandId', 'orderId', 'sessionId', 'registerId', 'envelope', 'status', 'createdAt', 'updatedAt'],
   indexes: [['sessionId']],
 };
 
-/** Internal: used by addPosRefundCollection and tests. v0→v1 is identity: v1 only adds the optional tax (ADR-097). */
+/** Internal: used by addPosRefundCollection and tests. v0→v1 and v1→v2 are identity: v1 only adds the optional tax (ADR-097),
+ * v2 only the optional appliedSessionId (#1537). */
 export function posRefundCreator(): RxCollectionCreator<PosRefund> {
   addRxPlugin(RxDBMigrationSchemaPlugin);
-  return { schema: posRefundSchema, migrationStrategies: { 1: (doc) => doc } };
+  return { schema: posRefundSchema, migrationStrategies: { 1: (doc) => doc, 2: (doc) => doc } };
 }
 
 /** @deprecated Use `addPosRefundCollection` to open pos_refunds. Kept so old callers compile but fail at start. */

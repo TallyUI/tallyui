@@ -5756,9 +5756,44 @@ interface OrderCreatePayload {
     `tax_rates` tax − `cash_rounding_minor` holds on the refunding session's Z when refund tax is all by rate.
     Under v1 it is off by R, as before. It is not a property of every Z: a sale whose legs span two sessions
     already leaves offsetting differences on their two Zs (ADR-094), and this change neither causes nor fixes
-    them. A v2 refund still pending at close and applied later is counted on no Z (the `late_refund` correction
-    moves totals only), so its R is never netted, as its tax already is not (TallyUI#1537). The sales report is
+    them. A v2 refund still pending at close and applied later counts on the session that pays it out, with its R
+    and tax listed on that session's Z as a late refund (amendment 5, TallyUI#1537). The sales report is
     unchanged: it takes refunds off gross only (`grossAfterRefundsMinor`).
+- **Amendment 5 (front desk ruling, 2026-11-30): a late refund counts on the session that pays it out (TallyUI#1537).**
+  A refund is still `pending` when session A closes, and its `applied` answer lands while session B is open, so the
+  cashier hands the cash out of B's drawer. Until now nothing counted that cash on B, because every figure filtered on
+  the refund's own `sessionId`, which is A's. Front desk, 30 Nov:
+  - "the cash leaves B's drawer, so B counts it."
+  - "appliedSessionId on pos_refunds, schema v1 to v2 with identity migration … Set it only when the applied answer
+    lands while a different session is open; never rewrite refund.sessionId."
+  - "B's live expected, approval gate and till_expected count the cash with R; tax by rate and R in
+    breakdowns.late_refunds[] as their own lines; out of B's tax_rates, cash_rounding_minor and
+    period_refunds_total_minor."
+  - "deriveSettled stays as it is in this PR."
+
+  What changes:
+  - **The record.** `pos_refunds` gains an optional `appliedSessionId`, and its schema goes from version 1 to 2 with
+    an identity migration. No index is added. `sessionId` is never rewritten.
+  - **The stamp.** `submitOrderRefund` takes an optional `openSessionId` (the register session open now). When the
+    answer is `applied` and the open session is a different one, the stored record gets `appliedSessionId` set to
+    it. No other answer is stamped, and nothing is stamped when no session is open or the open one is the refund's
+    own. Apps must pass `openSessionId`; without it a late refund counts as before, on no session.
+  - **The counting.** An applied refund counts on `appliedSessionId ?? sessionId` (`refundCountingSession`). So B's
+    live expected, its approval gate and its `till_expected` count the late refund's money, cash with R included,
+    and A no longer counts it. The drawer ledger shows its cash as its own term, `lateCashRefunds` ("Late refunds"),
+    beside `cashRefunds`; session sales leave it out.
+  - **The Z.** B's `tax_rates`, `cash_rounding_minor`, `period_refunds_total_minor`, refund count and refund lists
+    stay B's own refunds. Each late refund is a line of its own in `breakdowns.late_refunds`: its refund, order and
+    origin session, its money by method and total, its tax and tax by rate, its R with the sign flipped (v2 only),
+    and `tax_partial` when its tax is not all by rate. The Z document prints them, with a note saying why they
+    stand apart.
+
+  Known gap: the store's `late_refund` correction still lowers A's settled expected by the same cash, so A's
+  settled Z shows that amount over; `deriveSettled` is unchanged. The store's closures response does not carry the
+  refund id of a `late_refund` correction (WCPOS `includes/Services/Closure_Store.php` `corrections_for`, read at
+  woocommerce-pos 74883f42), so the till cannot tell which correction it already counted on a later session. WCPOS
+  itself never reaches this case, because its refunds are synchronous. The case where no session is open when the
+  answer lands is TallyUI#1550.
 
 ## ADR-081 Order history in core: optional `listOrders`/`getOrders`, and reprint from a stored order (G7)
 

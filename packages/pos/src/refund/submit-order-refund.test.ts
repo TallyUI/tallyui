@@ -65,7 +65,7 @@ describe('submitOrderRefund', () => {
     expect((await refunds.findOne(separate.payload.clientRefundId).exec())!.toJSON()).not.toHaveProperty('tax');
   });
 
-  it('stores a pending needs_admin marker and round-trips it through the version 1 schema', async () => {
+  it('stores a pending needs_admin marker and round-trips it through the version 2 schema', async () => {
     send.mockResolvedValue(needsAdmin);
     const { outcome, record } = await submitOrderRefund({ refunds, transport: { send }, envelope, now });
     expect(outcome).toStrictEqual({ kind: 'needs_admin', reason: 'session_closed', message: 'Ask a manager.' });
@@ -73,7 +73,7 @@ describe('submitOrderRefund', () => {
     expect(record.updatedAt).toBe(secondAt);
     expect(record.error).toStrictEqual({ code: 'needs_admin', message: 'Ask a manager.',
       data: { reason: 'session_closed', at: record.updatedAt } });
-    expect(posRefundSchema.version).toBe(1);
+    expect(posRefundSchema.version).toBe(2);
     expect((await refunds.findOne(record.id).exec())!.toJSON()).toStrictEqual(record);
   });
 
@@ -144,6 +144,49 @@ describe('submitOrderRefund', () => {
     });
     expect((await refunds.findOne(envelope.payload.clientRefundId).exec())!.toJSON()).toStrictEqual(answer.record);
     expect(answer.record).not.toHaveProperty('error');
+  });
+
+  describe('#1537: stamps the session open when the applied answer lands', () => {
+    it('stamps a different open session as appliedSessionId and keeps sessionId', async () => {
+      const openSessionId = vi.fn(async () => 'session-2');
+      const { record } = await submitOrderRefund({ refunds, transport: { send }, envelope, now, openSessionId });
+      expect(openSessionId).toHaveBeenCalledTimes(1);
+      expect(record.status).toBe('applied');
+      expect(record.appliedSessionId).toBe('session-2');
+      expect(record.sessionId).toBe('session-1');
+      expect((await refunds.findOne(record.id).exec())!.toJSON()).toStrictEqual(record);
+    });
+
+    it('does not stamp when the open session is the refund\'s own', async () => {
+      const { record } = await submitOrderRefund({ refunds, transport: { send }, envelope, now, openSessionId: () => 'session-1' });
+      expect(record.status).toBe('applied');
+      expect(record).not.toHaveProperty('appliedSessionId');
+      expect((await refunds.findOne(record.id).exec())!.toJSON()).not.toHaveProperty('appliedSessionId');
+    });
+
+    it('does not stamp when no session is open', async () => {
+      const { record } = await submitOrderRefund({ refunds, transport: { send }, envelope, now, openSessionId: () => undefined });
+      expect(record.status).toBe('applied');
+      expect(record).not.toHaveProperty('appliedSessionId');
+    });
+
+    it('does not stamp a refused, rejected or unknown answer', async () => {
+      const openSessionId = vi.fn(() => 'session-2');
+      send.mockResolvedValueOnce({ kind: 'refused', status: 403, reason: 'forbidden' });
+      const refused = await submitOrderRefund({ refunds, transport: { send }, envelope, now, openSessionId });
+      expect(refused.record.status).toBe('unsent');
+      expect(refused.record).not.toHaveProperty('appliedSessionId');
+      send.mockResolvedValueOnce({ kind: 'results', results: [rejected] });
+      const rejectedAnswer = await submitOrderRefund({ refunds, transport: { send }, envelope, now, openSessionId });
+      expect(rejectedAnswer.record.status).toBe('rejected');
+      expect(rejectedAnswer.record).not.toHaveProperty('appliedSessionId');
+      send.mockRejectedValueOnce(new Error('offline'));
+      const unknown = await submitOrderRefund({ refunds, transport: { send }, envelope: nextEnvelope, now, openSessionId });
+      expect(unknown.outcome.kind).toBe('unknown');
+      expect(unknown.record.status).toBe('pending');
+      expect(unknown.record).not.toHaveProperty('appliedSessionId');
+      expect(openSessionId).not.toHaveBeenCalled();
+    });
   });
 
   it('persists pending and the exact envelope before calling the transport', async () => {

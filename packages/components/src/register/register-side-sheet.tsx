@@ -172,6 +172,8 @@ export function RegisterSideLedger({ terms, blind, currency }: FiguresProps) {
   const rows = [
     { label: 'Cash sales', term: terms.cashSales, sign: '' },
     { label: 'Cash refunds', term: terms.cashRefunds, sign: '−' },
+    // #1537: refunds of an earlier session paid out from this drawer.
+    { label: 'Late refunds', term: terms.lateCashRefunds, sign: '−' },
     { label: 'Paid in', term: terms.paidIn, sign: '' },
     { label: 'Paid out', term: terms.paidOut, sign: '−' },
   ].filter((row) => row.term.count > 0);

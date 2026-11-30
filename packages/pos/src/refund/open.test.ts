@@ -6,7 +6,7 @@ import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
 import { addPosRefundCollection } from './open';
 import { posRefundCollection, posRefundSchema, type PosRefund } from './pos-refund';
 
-function versionZero(): RxJsonSchema<Omit<PosRefund, 'tax'>> {
+function versionZero(): RxJsonSchema<Omit<PosRefund, 'tax' | 'appliedSessionId'>> {
   return {
     title: 'POS refunds', version: 0, primaryKey: 'id', type: 'object', additionalProperties: false,
     properties: {
@@ -24,6 +24,30 @@ function versionZero(): RxJsonSchema<Omit<PosRefund, 'tax'>> {
     required: ['id', 'commandId', 'orderId', 'sessionId', 'registerId', 'envelope', 'status', 'createdAt', 'updatedAt'],
     indexes: [['sessionId']],
   };
+}
+
+// Version 1 as it shipped: version 0 plus the optional tax (ADR-097), before appliedSessionId (#1537).
+function versionOne(): RxJsonSchema<Omit<PosRefund, 'appliedSessionId'>> {
+  const zero = versionZero();
+  return { ...zero, version: 1, properties: { ...zero.properties,
+    tax: { type: 'object', additionalProperties: false, required: ['taxMinor'], properties: {
+      taxMinor: { type: 'integer' },
+      rates: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['ratePpm', 'netMinor', 'taxMinor'], properties: {
+        code: { type: 'string' }, ratePpm: { type: 'integer' }, netMinor: { type: 'integer' }, taxMinor: { type: 'integer' },
+      } } },
+    } },
+  } } as RxJsonSchema<Omit<PosRefund, 'appliedSessionId'>>;
+}
+
+// Each stored document of `pos_refunds` at one schema version, read from the raw storage.
+async function rawDocuments(storage: ReturnType<typeof getRxStorageMemory>, name: string, schema: RxJsonSchema<PosRefund>) {
+  const raw = await storage.createStorageInstance<PosRefund>({ databaseName: name, collectionName: 'pos_refunds',
+    schema: fillWithDefaultSettings(schema), options: {}, multiInstance: false, devMode: false, databaseInstanceToken: 'check' });
+  try {
+    const query = normalizeMangoQuery(raw.schema, { selector: {}, sort: [{ id: 'asc' }] });
+    const { documents } = await raw.query(prepareQuery(raw.schema, query));
+    return documents.map(({ _rev, _meta, _attachments, _deleted, ...doc }) => doc);
+  } finally { await raw.close(); }
 }
 
 const record: PosRefund = {
@@ -48,7 +72,7 @@ const record: PosRefund = {
   createdAt: '2026-10-07T10:00:00.000Z', updatedAt: '2026-10-07T10:00:01.000Z',
 };
 
-it('A2: a version 0 refund record migrates to version 1 with every field intact', async () => {
+it('A2: a version 0 refund record migrates to version 2 with every field intact', async () => {
   const name = `refundopen${Math.random().toString(36).slice(2)}`;
   const storage = getRxStorageMemory();
   const old = await createRxDatabase({ name, storage, multiInstance: false });
@@ -63,15 +87,45 @@ it('A2: a version 0 refund record migrates to version 1 with every field intact'
     const migrated = (await refunds.findOne(record.id).exec())!.toJSON();
     expect(migrated).toStrictEqual(record);
     expect(migrated).not.toHaveProperty('tax');
-    for (const schema of [versionZero(), posRefundSchema]) {
-      const raw = await storage.createStorageInstance<PosRefund>({ databaseName: name, collectionName: 'pos_refunds',
-        schema: fillWithDefaultSettings(schema), options: {}, multiInstance: false, devMode: false, databaseInstanceToken: 'check' });
-      try {
-        const query = normalizeMangoQuery(raw.schema, { selector: {}, sort: [{ id: 'asc' }] });
-        const { documents } = await raw.query(prepareQuery(raw.schema, query));
-        expect(documents.map(({ _rev, _meta, _attachments, _deleted, ...doc }) => doc)).toStrictEqual(schema.version === 0 ? [] : [record]);
-      } finally { await raw.close(); }
+    expect(posRefundSchema.version).toBe(2);
+    // Only the current version's storage holds the record: version 0's is emptied, and no version 1 copy is left.
+    for (const schema of [versionZero(), versionOne(), posRefundSchema]) {
+      expect(await rawDocuments(storage, name, schema as RxJsonSchema<PosRefund>)).toStrictEqual(schema.version === 2 ? [record] : []);
     }
+  } finally { await db.close(); }
+});
+
+it('A5 #1537: version 1 records, with and without tax, migrate to version 2 with every field intact', async () => {
+  const name = `refundv1${Math.random().toString(36).slice(2)}`;
+  const storage = getRxStorageMemory();
+  const taxed: PosRefund = { ...record, id: 'taxed', tax: { taxMinor: 91, rates: [{ code: 'GST', ratePpm: 100000, netMinor: 909, taxMinor: 91 }] } };
+  const old = await createRxDatabase({ name, storage, multiInstance: false });
+  try {
+    const { pos_refunds } = await old.addCollections({ pos_refunds: { schema: versionOne() } });
+    await pos_refunds.bulkInsert([record, taxed]);
+  } finally { await old.close(); }
+
+  const db = await createRxDatabase({ name, storage: wrappedValidateAjvStorage({ storage }), multiInstance: false });
+  try {
+    const refunds = await addPosRefundCollection(db);
+    expect((await refunds.findOne(record.id).exec())!.toJSON()).toStrictEqual(record);
+    expect((await refunds.findOne(taxed.id).exec())!.toJSON()).toStrictEqual(taxed);
+    for (const id of [record.id, taxed.id]) expect((await refunds.findOne(id).exec())!.toJSON()).not.toHaveProperty('appliedSessionId');
+    expect(await rawDocuments(storage, name, versionOne() as RxJsonSchema<PosRefund>)).toStrictEqual([]);
+    expect(await rawDocuments(storage, name, posRefundSchema)).toStrictEqual([record, taxed]);
+  } finally { await db.close(); }
+});
+
+it('A6 #1537: a v2 record with appliedSessionId round-trips', async () => {
+  const db = await createRxDatabase({ name: `refundlate${Math.random().toString(36).slice(2)}`,
+    storage: wrappedValidateAjvStorage({ storage: getRxStorageMemory() }), multiInstance: false });
+  try {
+    const refunds = await addPosRefundCollection(db);
+    const late: PosRefund = { ...record, id: 'late', appliedSessionId: 'session-2' };
+    await refunds.insert(late);
+    expect((await refunds.findOne(late.id).exec())!.toJSON()).toStrictEqual(late);
+    expect(posRefundSchema.required).not.toContain('appliedSessionId');
+    expect(posRefundSchema.indexes).toStrictEqual([['sessionId']]);
   } finally { await db.close(); }
 });
 

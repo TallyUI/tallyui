@@ -793,6 +793,29 @@ describe('refunds (ADR-080 amendment 1)', () => {
     });
   });
 
+  it('#1537: live expected and the approval gate count a late refund applied while this session is open', async () => {
+    const session = await seed();
+    await sale('order', session.id, [{ method: 'cash', amountMinor: 5000 }]);
+    const result = await settled({ refunds: db.pos_refunds, varianceThreshold: 500 });
+    await waitFor(() => expect(result.current.expected).toStrictEqual({ cash: 15000 }));
+    // Made in an earlier session; its applied answer lands now and is stamped with this one.
+    await act(async () => {
+      const row = await refund('late', 'earlier-session', 'pending');
+      await row.incrementalPatch({ status: 'applied', result: cashRefund, appliedSessionId: session.id });
+    });
+    await waitFor(() => expect(result.current.expected).toStrictEqual({ cash: 14000 }));
+    await waitFor(() => expect(result.current.terms?.lateCashRefunds).toStrictEqual({ amountMinor: 1000, count: 1 }));
+    await act(async () => {
+      const closure = (await result.current.actions.closeSession({ counted: { cash: 14000 } })).toJSON();
+      expect(closure.variance).toStrictEqual({ cash: 0 });
+      expect(closure.till_expected).toStrictEqual({ cash: 14000 });
+      expect(closure.period_refunds_total_minor).toBe(0);
+      expect(closure.breakdowns.refund_ids).toStrictEqual([]);
+      expect(closure.breakdowns.late_refunds).toMatchObject([{ refund_id: 'late', session_id: 'earlier-session', amount_minor: 1000 }]);
+    });
+    expect(session.getLatest().status).toBe('closed');
+  });
+
   it('freezes applied refund totals and lists a pending refund on the Z', async () => {
     const session = await seed();
     await refund('applied', session.id, 'applied', cashRefund);

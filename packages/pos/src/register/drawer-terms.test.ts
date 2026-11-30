@@ -59,7 +59,7 @@ it('holds the invariant, with expected exactly deriveExpected on the same input'
   const terms = deriveDrawerTerms(input);
   expect(terms.expected).toStrictEqual(deriveExpected(input));
   expect(terms.expected.cash).toBe(terms.floatMinor + terms.cashSales.amountMinor - terms.cashRefunds.amountMinor
-    + terms.paidIn.amountMinor - terms.paidOut.amountMinor);
+    - terms.lateCashRefunds.amountMinor + terms.paidIn.amountMinor - terms.paidOut.amountMinor);
   for (const [method, figure] of Object.entries(terms.expected)) {
     if (method !== 'cash') expect(figure).toBe(terms.otherTenders[method]?.amountMinor);
   }
@@ -77,6 +77,35 @@ it('counts a refund once per method it touches', () => {
   const terms = deriveDrawerTerms({ session, ledgerRowsBySession: [], movements: [], refunds: [refund({ cash: 300, card: 200 })] });
   expect(terms.cashRefunds).toStrictEqual({ amountMinor: 300, count: 1 });
   expect(terms.otherTenders.card).toStrictEqual({ amountMinor: -200, count: 1 });
+});
+
+it('#1537 L1: a late cash refund applied in this session is a late cash refund, not a cash refund', () => {
+  // Made in 'earlier', applied while 'session' was open: B's drawer paid it out.
+  const late = refund({ cash: 1000 }, { id: 'late', sessionId: 'earlier', appliedSessionId: 'session' });
+  const lateInput = { ...input, refunds: [late] };
+  const terms = deriveDrawerTerms(lateInput);
+  expect(terms.lateCashRefunds).toStrictEqual({ amountMinor: 1000, count: 1 });
+  expect(terms.cashRefunds).toStrictEqual({ amountMinor: 0, count: 0 });
+  expect(terms.expected).toStrictEqual(deriveExpected(lateInput));
+  expect(terms.expected.cash).toBe(10000 + 6500 - 1000 + 2000 - 500);
+  expect(terms.expected.cash).toBe(terms.floatMinor + terms.cashSales.amountMinor - terms.lateCashRefunds.amountMinor
+    + terms.paidIn.amountMinor - terms.paidOut.amountMinor);
+  // Session sales keep their formula: a late cash refund is not this session's sales.
+  expect(terms.sessionSalesMinor).toBe(6500 + 3000);
+  // The earlier session no longer counts it, and an unstamped refund of another session never counted.
+  const earlier = deriveDrawerTerms({ ...lateInput, session: { id: 'earlier', countedFloatMinor: 0 } });
+  expect(earlier.cashRefunds).toStrictEqual({ amountMinor: 0, count: 0 });
+  expect(earlier.lateCashRefunds).toStrictEqual({ amountMinor: 0, count: 0 });
+  expect(deriveDrawerTerms({ ...input, refunds: [refund({ cash: 1000 }, { sessionId: 'earlier' })] }).lateCashRefunds)
+    .toStrictEqual({ amountMinor: 0, count: 0 });
+});
+
+it('#1537: a late card refund goes into other tenders, as any refund does', () => {
+  const late = refund({ cash: 600, card: 400 }, { sessionId: 'earlier', appliedSessionId: 'session' });
+  const terms = deriveDrawerTerms({ session, ledgerRowsBySession: [], movements: [], refunds: [late] });
+  expect(terms.lateCashRefunds).toStrictEqual({ amountMinor: 600, count: 1 });
+  expect(terms.otherTenders).toStrictEqual({ card: { amountMinor: -400, count: 1 } });
+  expect(terms.expected).toStrictEqual({ cash: 10000 - 600, card: -400 });
 });
 
 it('takes session sales as cash sales less cash refunds plus the other tenders', () => {

@@ -258,7 +258,8 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
       return combineLatest([
         watchFresh(movements, { selector: { session_id: current.id } }),
         watchFresh(orders, { selector: { sessionId: current.id } }),
-        refunds ? watchFresh(refunds, { selector: { sessionId: current.id } }) : of([]),
+        // #1537: its own refunds and late ones paid out from its drawer.
+        refunds ? watchFresh(refunds, { selector: { $or: [{ sessionId: current.id }, { appliedSessionId: current.id }] } }) : of([]),
         drafts ? watchFresh(drafts, { selector: {} }) : of([]),
       ]).pipe(map(([entries, sales, refundRows, parked]) => ({ rows, closureRows, reservation, entries, sales, refundRows, parked, commandRows })));
     }));
@@ -402,7 +403,7 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
       movements: await readFresh(movements, { selector: { session_id: row.id } }),
       ledgerRowsBySession: ledgerRows(await readFresh(orders, { selector: { sessionId: row.id } }),
         [...parkedLedgerRows(await parkedFresh()), ...liveLedgerRows(liveLegs())]),
-      refunds: refunds ? await readFresh(refunds, { selector: { sessionId: row.id } }) : undefined,
+      refunds: refunds ? await readFresh(refunds, { selector: { $or: [{ sessionId: row.id }, { appliedSessionId: row.id }] } }) : undefined,
     });
   };
   const refuseDuringTender = () => {
@@ -577,7 +578,7 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
           movements: await readFresh(movements, { selector: { session_id: closed.id } }),
           orders: await readFresh(orders, { selector: { sessionId: closed.id } }),
           drafts: await parkedFresh(), ...liveTaken(),
-          refunds: refunds ? await readFresh(refunds, { selector: { sessionId: closed.id } }) : undefined,
+          refunds: refunds ? await readFresh(refunds, { selector: { $or: [{ sessionId: closed.id }, { appliedSessionId: closed.id }] } }) : undefined,
           resolveCashierName: labels?.resolveCashierName,
           labels: {
             register_name: labels?.registerName ?? '', closed_by_name: nameOf(closed.closed_by),
