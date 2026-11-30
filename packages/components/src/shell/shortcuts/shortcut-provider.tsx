@@ -21,7 +21,7 @@ export interface ShortcutListing extends ResolvedShortcut { available: boolean }
 
 type Run = () => void | Promise<unknown>;
 type RunRef = { current: Run };
-const RegistryContext = createContext<{ register: (id: ShortcutId, run: RunRef) => () => void; block: () => () => void } | null>(null);
+const RegistryContext = createContext<{ register: (id: ShortcutId, run: RunRef) => () => void; block: () => () => void; run: (id: ShortcutId) => boolean } | null>(null);
 const StateContext = createContext<{
   bindings: ResolvedShortcut[];
   version: number;
@@ -70,7 +70,22 @@ export function ShortcutProvider({ enabled, actions, bindings, onConflict, child
       blocks.current--; setVersion(value => value + 1);
     };
   }, []);
-  const controls = useMemo(() => ({ register, block }), [register, block]);
+  const activeRef = useRef(active);
+  useEffect(() => { activeRef.current = active; }, [active]);
+  const pending = useRef(new Set<ShortcutId>());
+  const run = useCallback((id: ShortcutId) => {
+    const registration = registry.current.get(id)?.at(-1);
+    if (!activeRef.current || blocks.current > 0 || !registration) return false;
+    if (pending.current.has(id)) return true;
+    const result = registration.current();
+    if (result && typeof result.then === 'function') {
+      pending.current.add(id);
+      const clear = () => pending.current.delete(id);
+      Promise.resolve(result).then(clear, clear);
+    }
+    return true;
+  }, []);
+  const controls = useMemo(() => ({ register, block, run }), [register, block, run]);
 
   const bound = useRef<{ id: ShortcutId; parsed: ParsedChord }[]>([]);
   useEffect(() => {
@@ -80,7 +95,6 @@ export function ShortcutProvider({ enabled, actions, bindings, onConflict, child
     });
   }, [resolved]);
 
-  const pending = useRef(new Set<ShortcutId>());
   useEffect(() => {
     if (!active) return;
     const handler = (event: KeyboardEvent) => {
@@ -93,20 +107,13 @@ export function ShortcutProvider({ enabled, actions, bindings, onConflict, child
         || (target.hasAttribute('contenteditable') && target.getAttribute('contenteditable') !== 'false'))) {
         if (event.key === 'Dead' || ([...event.key].length === 1 && /[\u0300-\u036f]/.test(event.key.normalize('NFD')))) return;
       }
-      const run = registry.current.get(match.id)?.at(-1);
-      if (!run) return;
+      if (!registry.current.has(match.id)) return;
       event.preventDefault();
-      if (pending.current.has(match.id)) return;
-      const result = run.current();
-      if (result && typeof result.then === 'function') {
-        pending.current.add(match.id);
-        const clear = () => pending.current.delete(match.id);
-        Promise.resolve(result).then(clear, clear);
-      }
+      run(match.id);
     };
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
-  }, [active]);
+  }, [active, run]);
 
   return (
     <RegistryContext.Provider value={controls}>
@@ -115,6 +122,10 @@ export function ShortcutProvider({ enabled, actions, bindings, onConflict, child
       </StateContext.Provider>
     </RegistryContext.Provider>
   );
+}
+
+export function useRunShortcut(): (id: ShortcutId) => boolean {
+  return useContext(RegistryContext)?.run ?? (() => false);
 }
 
 export function useShortcut(id: ShortcutId, run: Run, { enabled = true }: UseShortcutOptions = {}): void {
