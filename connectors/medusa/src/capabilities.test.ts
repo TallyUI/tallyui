@@ -101,4 +101,38 @@ describe('readCapabilities', () => {
     expect(init?.method).toBe('GET');
     expect(init?.headers).toEqual({ Authorization: 'Bearer tok' });
   });
+
+  it('M1: reads cashRounding: true into capabilities.cashRounding (#1526)', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    for (const [body, expected] of [
+      [{}, { orderCreate: 1 }],
+      [{ cashRounding: true }, { orderCreate: 1, cashRounding: true }],
+      [{ cashRounding: true, contracts: { 'order.create': [1, 2, 3] } }, { orderCreate: 3, cashRounding: true }],
+    ]) {
+      const fetch = fetchReturning(body);
+      await expect(readCapabilities('https://medusa.test', {}, { fetch })).resolves.toStrictEqual(expected);
+    }
+    expect(warn).not.toHaveBeenCalled();
+    warn.mockRestore();
+  });
+
+  it('M2: ignores a malformed cashRounding with one warning', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    for (const cashRounding of [false, 'true', 1, { v: 1 }, [], null]) {
+      const fetch = fetchReturning({ cashRounding });
+      await expect(readCapabilities('https://medusa.test', {}, { fetch })).resolves.toStrictEqual({ orderCreate: 1 });
+      expect(warn).toHaveBeenCalledExactlyOnceWith('@tallyui/connector-medusa: ignoring a malformed cashRounding');
+      warn.mockClear();
+    }
+    warn.mockRestore();
+  });
+
+  it('M3: a malformed taxRounding stays unknown with cashRounding declared', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const fetch = fetchReturning({ cashRounding: true, taxRounding: { granularity: 'bogus' } });
+    await expect(readCapabilities('https://medusa.test', {}, { fetch })).resolves.toBeUndefined();
+    expect(warn).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('malformed taxRounding'));
+    expect(warn).not.toHaveBeenCalledWith(expect.stringContaining('ignoring a malformed cashRounding'));
+    warn.mockRestore();
+  });
 });
