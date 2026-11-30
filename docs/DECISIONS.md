@@ -5745,8 +5745,20 @@ interface OrderCreatePayload {
     till's." A backend must not strand that refund.
   - **The till builds no envelope.** `RefundForm` takes `refundVersion` (default 1) from its caller. With 2, its
     value carries `cashRoundingMinor` and leaves it out of `adjustmentMinor`. With 1, the value is unchanged.
-  - **The closure nets a v2 refund's R into `cash_rounding_minor`** with its sign flipped (TallyUI#1531, a
-    separate change). Q3 is recorded there.
+  - **The closure nets a v2 refund's R into `cash_rounding_minor`** with its sign flipped (TallyUI#1531). Front desk,
+    30 Nov, Q3: "closure nets the refund's R into cash_rounding_minor with the sign flipped;
+    period_refunds_total_minor stays cash handed back; Z shows refunds net of rounding." `writeClosure` takes the
+    sum of `cashRoundingMinor` over the session's counted refunds at version 2 off the sales' rounding. A v1
+    refund, and a v1 envelope that carries the field anyway, change nothing. No other figure moves, and the Z's
+    Rounding row is that net figure. So over a session with a rounded sale and its full v2 refund, the rounding
+    nets to 0 and the drawer returns to the float. A refund counted in a later session puts −R on that session's
+    Z. The identity Σ `tax_rates` net = (`period_sales_total_minor` − `period_refunds_total_minor`) − Σ
+    `tax_rates` tax − `cash_rounding_minor` holds on the refunding session's Z when refund tax is all by rate.
+    Under v1 it is off by R, as before. It is not a property of every Z: a sale whose legs span two sessions
+    already leaves offsetting differences on their two Zs (ADR-094), and this change neither causes nor fixes
+    them. A v2 refund still pending at close and applied later is counted on no Z (the `late_refund` correction
+    moves totals only), so its R is never netted, as its tax already is not (TallyUI#1537). The sales report is
+    unchanged: it takes refunds off gross only (`grossAfterRefundsMinor`).
 
 ## ADR-081 Order history in core: optional `listOrders`/`getOrders`, and reprint from a stored order (G7)
 
@@ -7520,8 +7532,8 @@ interface OrderCreatePayload {
     can go negative.
   - The note shows whenever a counted refund carries an adjustment, including the cash rounding share that a final
     refund returns through `adjustmentMinor` (ADR-094 item 4). An `order.refund` v2 refund carries that share as
-    `cashRoundingMinor` instead (ADR-080 amendment 4), so the note shows for it only on goodwill; TallyUI#1531
-    settles how the closure counts the share.
+    `cashRoundingMinor` instead (ADR-080 amendment 4), so the note shows for it only on goodwill, and the closure
+    takes that share off `cash_rounding_minor` (TallyUI#1531).
   - A refund that returns shipping with no shipping lines records no tax, like a refund made before version 1. The
     note's "older refunds" is meant to cover both.
   - Sainte-Laguë starts each row from a proven lower bound of its share, ⌈(w·(2T − n) − W) / 2W⌉ for weight w of W
