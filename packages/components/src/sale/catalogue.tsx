@@ -23,6 +23,7 @@ import { Breadcrumb } from './breadcrumb';
 import { CategoryTile, TileStack } from '../product/category-tile';
 import { useT } from '../i18n';
 import { SearchInput } from '../input';
+import { useShortcut } from '../shell/shortcuts';
 import { VStack, IconButton, PlusIcon, ChevronDownIcon, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui';
 import { skeletonCount } from '../ui/skeleton';
 import { useMinTarget } from '../scale/min-target';
@@ -274,6 +275,10 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
   const validOverlayAsOf = parsedOverlayAsOf && !isNaN(parsedOverlayAsOf.getTime()) ? parsedOverlayAsOf : undefined;
   const stockAsOf = laterOf(laterOf(lastStockCheckAt, validOverlayAsOf), lastSyncedAt);
   const t = useT();
+  const header = useRef<View>(null);
+  useShortcut('sale.search', () => {
+    (header.current as unknown as HTMLElement | null)?.querySelector<HTMLElement>('[role="searchbox"]')?.focus();
+  });
   const [query, setQuery] = useState('');
   const [allOpen, setAllOpen] = useState(false);
   // Opening a category by its tile focuses the crumb (v2 focuses on mount); a stored category does not.
@@ -550,7 +555,7 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
 
   return (
     <View className="flex-1" onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
-      <View className="gap-2 border-b border-border bg-card px-4 pb-3 pt-3">
+      <View ref={header} className="gap-2 border-b border-border bg-card px-4 pb-3 pt-3">
         {(cameraScan && cameraScanner) || showViewToggle || draws(searchAccessory) ? (
           <View testID="catalogue-search-row" className="flex-row items-center gap-2" style={coarse ? { minHeight: band } : undefined}>
             <View className="min-w-0 flex-1 flex-row"><View testID="catalogue-search" className={cn('min-w-0 flex-1', !phone && 'max-w-160')}>{searchInput}</View></View>

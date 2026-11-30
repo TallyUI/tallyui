@@ -120,6 +120,7 @@
     "nav-drawer",
     "connectivity-toast",
     "added-to-cart-toast",
+    "shortcut-provider",
     "pos-layout",
     "checkout-layout",
     "settings-layout",

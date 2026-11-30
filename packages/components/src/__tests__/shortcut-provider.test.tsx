@@ -1,0 +1,204 @@
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { Platform } from 'react-native';
+import { afterEach, expect, it, vi } from 'vitest';
+import { DEFAULT_SHORTCUTS, ShortcutProvider, useShortcut, useShortcuts, type ShortcutId } from '../shell/shortcuts';
+
+afterEach(cleanup);
+
+function Action({ id = 'sale.search', run, enabled }: { id?: ShortcutId; run: () => void | Promise<unknown>; enabled?: boolean }) {
+  useShortcut(id, run, { enabled });
+  return null;
+}
+
+function Listings() {
+  return <output>{JSON.stringify(useShortcuts())}</output>;
+}
+
+const listings = () => JSON.parse(screen.getByRole('status').textContent!);
+const alt = (code = 'KeyF', key = 'f', target: HTMLElement = document.body) => fireEvent.keyDown(target, { code, key, altKey: true });
+
+it('P1 runs search from an input without hiding the press from scanner listeners', () => {
+  const run = vi.fn();
+  render(<ShortcutProvider><Action run={run} /><input /></ShortcutProvider>);
+  const atDocument = vi.fn();
+  const atWindow = vi.fn();
+  document.addEventListener('keydown', atDocument);
+  window.addEventListener('keydown', atWindow);
+  try {
+    expect(alt('KeyF', 'f', screen.getByRole('textbox'))).toBe(false);
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(atDocument).toHaveBeenCalledTimes(1);
+    expect(atWindow).toHaveBeenCalledTimes(1);
+  } finally {
+    document.removeEventListener('keydown', atDocument);
+    window.removeEventListener('keydown', atWindow);
+  }
+});
+
+it('P2 leaves an unbound chord alone', () => {
+  const run = vi.fn();
+  render(<ShortcutProvider><Action run={run} /></ShortcutProvider>);
+  expect(alt('KeyG', 'g')).toBe(true);
+  expect(run).not.toHaveBeenCalled();
+});
+
+it('P3 unregisters unmounted or disabled actions and registers them again when enabled', () => {
+  const run = vi.fn();
+  const { rerender } = render(<ShortcutProvider><Action run={run} /></ShortcutProvider>);
+  rerender(<ShortcutProvider />);
+  expect(alt()).toBe(true);
+  rerender(<ShortcutProvider><Action run={run} enabled={false} /></ShortcutProvider>);
+  expect(alt()).toBe(true);
+  expect(run).not.toHaveBeenCalled();
+  rerender(<ShortcutProvider><Action run={run} enabled /></ShortcutProvider>);
+  expect(alt()).toBe(false);
+  expect(run).toHaveBeenCalledTimes(1);
+  rerender(<ShortcutProvider><Action run={run} enabled={false} /></ShortcutProvider>);
+  expect(alt()).toBe(true);
+  expect(run).toHaveBeenCalledTimes(1);
+});
+
+it('P4 only listens while the provider is enabled', () => {
+  const run = vi.fn();
+  const add = vi.spyOn(window, 'addEventListener');
+  const view = (enabled: boolean) => <ShortcutProvider enabled={enabled}><Action run={run} /></ShortcutProvider>;
+  try {
+    const { rerender } = render(view(false));
+    expect(add.mock.calls.filter(([type]) => type === 'keydown')).toHaveLength(0);
+    expect(alt()).toBe(true);
+    expect(run).not.toHaveBeenCalled();
+    rerender(view(true));
+    expect(add.mock.calls.filter(([type]) => type === 'keydown')).toHaveLength(1);
+    expect(alt()).toBe(false);
+    rerender(view(false));
+    expect(alt()).toBe(true);
+    expect(run).toHaveBeenCalledTimes(1);
+  } finally {
+    add.mockRestore();
+  }
+});
+
+it('P5 replaces an override with the default on rerender', () => {
+  const run = vi.fn();
+  const action = <Action run={run} />;
+  const { rerender } = render(<ShortcutProvider bindings={{ 'sale.search': 'Alt+S' }}>{action}</ShortcutProvider>);
+  expect(alt('KeyS', 's')).toBe(false);
+  expect(alt()).toBe(true);
+  expect(run).toHaveBeenCalledTimes(1);
+  rerender(<ShortcutProvider bindings={{}}>{action}</ShortcutProvider>);
+  expect(alt('KeyS', 's')).toBe(true);
+  expect(alt()).toBe(false);
+  expect(run).toHaveBeenCalledTimes(2);
+});
+
+it('P6 reports only conflicts absent from the previous resolution', () => {
+  const first = vi.fn();
+  const next = vi.fn();
+  const { rerender } = render(<ShortcutProvider bindings={{ 'sale.search': 'Alt+P' }} onConflict={first} />);
+  expect(first.mock.calls).toEqual([[{ kind: 'displaced', id: 'sale.checkout', chord: 'Alt+P', by: 'sale.search' }]]);
+  rerender(<ShortcutProvider bindings={{ 'sale.search': 'Alt+P' }} onConflict={next} />);
+  expect(next).not.toHaveBeenCalled();
+  rerender(<ShortcutProvider bindings={{ 'sale.search': 'Alt+P', 'cart.void': 'Ctrl+W' }} onConflict={next} />);
+  expect(next.mock.calls).toEqual([[{ kind: 'reserved', id: 'cart.void', chord: 'Ctrl+W' }]]);
+  expect(first).toHaveBeenCalledTimes(1);
+});
+
+it('P7 leaves a reserved override alone and runs the default', () => {
+  const run = vi.fn();
+  render(<ShortcutProvider bindings={{ 'sale.search': 'Ctrl+W' }}><Action run={run} /></ShortcutProvider>);
+  expect(fireEvent.keyDown(document.body, { code: 'KeyW', key: 'w', ctrlKey: true })).toBe(true);
+  expect(run).not.toHaveBeenCalled();
+  expect(alt()).toBe(false);
+  expect(run).toHaveBeenCalledTimes(1);
+});
+
+it.each(['resolve', 'reject'] as const)('P8 prevents a pending second press until %s', async outcome => {
+  let settle!: () => void;
+  const pending = new Promise<void>((resolve, reject) => { settle = outcome === 'resolve' ? resolve : reject; });
+  void pending.catch(() => {});
+  const run = vi.fn(() => pending);
+  render(<ShortcutProvider><Action run={run} /></ShortcutProvider>);
+  expect(alt()).toBe(false);
+  expect(alt()).toBe(false);
+  expect(run).toHaveBeenCalledTimes(1);
+  await act(async () => settle());
+  expect(alt()).toBe(false);
+  expect(run).toHaveBeenCalledTimes(2);
+});
+
+it('P9 preserves accented typing in fields but matches physical keys elsewhere', () => {
+  const newCart = vi.fn();
+  const search = vi.fn();
+  render(<ShortcutProvider><input /><Action id="cart.new" run={newCart} /><Action run={search} /></ShortcutProvider>);
+  const input = screen.getByRole('textbox');
+  input.focus();
+  expect(alt('KeyN', 'Dead', input)).toBe(true);
+  expect(alt('KeyN', 'ñ', input)).toBe(true);
+  expect(newCart).not.toHaveBeenCalled();
+  expect(alt('KeyN', 'Dead')).toBe(false);
+  expect(newCart).toHaveBeenCalledTimes(1);
+  expect(alt('KeyF', 'ƒ', input)).toBe(false);
+  expect(search).toHaveBeenCalledTimes(1);
+});
+
+it('P10 lists resolved shortcuts in order and updates availability with registration', () => {
+  const run = vi.fn();
+  const { rerender } = render(<ShortcutProvider><Action run={run} /><Listings /></ShortcutProvider>);
+  expect(listings()).toHaveLength(8);
+  expect(listings()).toEqual(DEFAULT_SHORTCUTS.map(row => ({ ...row, available: row.id === 'sale.search' })));
+  rerender(<ShortcutProvider><Listings /></ShortcutProvider>);
+  expect(listings()).toEqual(DEFAULT_SHORTCUTS.map(row => ({ ...row, available: false })));
+  const hold = { id: 'acme:hold', label: 'Hold', chord: 'Alt+H' } as const;
+  rerender(<ShortcutProvider actions={[hold]} bindings={{ 'cart.void': null }}><Action id="cart.void" run={run} /><Listings /></ShortcutProvider>);
+  expect(listings()).toEqual([
+    ...DEFAULT_SHORTCUTS.map(row => ({ ...row, chord: row.id === 'cart.void' ? null : row.chord, available: false })),
+    { ...hold, available: false },
+  ]);
+});
+
+it('P11 adds no native listener and marks all native shortcuts unavailable', () => {
+  Object.assign(Platform, { OS: 'ios' });
+  const add = vi.spyOn(window, 'addEventListener');
+  try {
+    const run = vi.fn();
+    render(<ShortcutProvider><Action run={run} /><Listings /></ShortcutProvider>);
+    expect(add.mock.calls.filter(([type]) => type === 'keydown')).toHaveLength(0);
+    expect(alt()).toBe(true);
+    expect(run).not.toHaveBeenCalled();
+    expect(listings()).toEqual(DEFAULT_SHORTCUTS.map(row => ({ ...row, available: false })));
+  } finally {
+    Object.assign(Platform, { OS: 'web' });
+    add.mockRestore();
+  }
+});
+
+it('P12 leaves shortcuts inert and the listing empty without a provider', () => {
+  const run = vi.fn();
+  render(<><Action run={run} /><Listings /></>);
+  expect(alt()).toBe(true);
+  expect(run).not.toHaveBeenCalled();
+  expect(listings()).toEqual([]);
+});
+
+it('P13 calls the newest run function', () => {
+  const old = vi.fn();
+  const latest = vi.fn();
+  const { rerender } = render(<ShortcutProvider><Action run={old} /></ShortcutProvider>);
+  rerender(<ShortcutProvider><Action run={latest} /></ShortcutProvider>);
+  expect(alt()).toBe(false);
+  expect(old).not.toHaveBeenCalled();
+  expect(latest).toHaveBeenCalledTimes(1);
+});
+
+it('P14 restores the earlier registration after the later one unmounts', () => {
+  const earlier = vi.fn();
+  const later = vi.fn();
+  const { rerender } = render(<ShortcutProvider><Action run={earlier} /><Action run={later} /></ShortcutProvider>);
+  expect(alt()).toBe(false);
+  expect(earlier).not.toHaveBeenCalled();
+  expect(later).toHaveBeenCalledTimes(1);
+  rerender(<ShortcutProvider><Action run={earlier} /></ShortcutProvider>);
+  expect(alt()).toBe(false);
+  expect(earlier).toHaveBeenCalledTimes(1);
+  expect(later).toHaveBeenCalledTimes(1);
+});
