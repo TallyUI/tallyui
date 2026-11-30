@@ -70,10 +70,12 @@ export function ShortcutProvider({ enabled, actions, bindings, onConflict, child
       blocks.current--; setVersion(value => value + 1);
     };
   }, []);
+  const activeRef = useRef(active);
+  useEffect(() => { activeRef.current = active; }, [active]);
   const pending = useRef(new Set<ShortcutId>());
   const run = useCallback((id: ShortcutId) => {
     const registration = registry.current.get(id)?.at(-1);
-    if (blocks.current > 0 || !registration) return false;
+    if (!activeRef.current || blocks.current > 0 || !registration) return false;
     if (pending.current.has(id)) return true;
     const result = registration.current();
     if (result && typeof result.then === 'function') {

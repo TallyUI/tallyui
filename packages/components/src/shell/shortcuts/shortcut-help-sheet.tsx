@@ -40,7 +40,9 @@ function WebShortcutHelpSheet({ open: prop, onOpenChange, title = 'Keyboard shor
   const [pending, setPending] = useState<{ id: ShortcutId; closed: boolean } | null>(null);
   // After the close commit the sheet's block is released, but PortalHost drops the portaled sheet one commit later,
   // so wait that commit too. run() still refuses while another overlay blocks.
+  // A pending action survives only when the close lands in the same commit as the press; a refused close drops it.
   useEffect(() => {
+    if (open && pending !== null) return setPending(null);
     if (open || pending === null) return;
     if (!pending.closed) return setPending({ id: pending.id, closed: true });
     run(pending.id);

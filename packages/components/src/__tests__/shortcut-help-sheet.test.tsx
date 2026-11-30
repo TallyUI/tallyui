@@ -130,3 +130,27 @@ it('H10 requests a controlled open without showing the sheet', () => {
   expect(onOpenChange).toHaveBeenCalledWith(true);
   expect(screen.queryByTestId('shortcut-help-sheet')).toBeNull();
 });
+
+it('H11 drops a row press whose close the controlled parent refuses', () => {
+  const checkout = vi.fn();
+  const view = (open: boolean) => <Harness><Checkout run={checkout} /><ShortcutHelpSheet open={open} onOpenChange={() => {}} /></Harness>;
+  const { rerender } = render(view(false));
+  act(() => { rerender(view(true)); });
+  fireEvent.click(row('sale.checkout'));
+  expect(checkout).not.toHaveBeenCalled();
+  expect(title()).not.toBeNull();
+  act(() => { rerender(view(false)); });
+  expect(title()).toBeNull();
+  expect(checkout).not.toHaveBeenCalled();
+});
+
+it('H12 closes without checking out once the provider is disabled', () => {
+  const checkout = vi.fn();
+  const view = (enabled: boolean) => <Harness enabled={enabled}><Checkout run={checkout} /><ShortcutHelpSheet /></Harness>;
+  const { rerender } = render(view(true));
+  altSlash();
+  act(() => { rerender(view(false)); });
+  fireEvent.click(row('sale.checkout'));
+  expect(title()).toBeNull();
+  expect(checkout).not.toHaveBeenCalled();
+});
