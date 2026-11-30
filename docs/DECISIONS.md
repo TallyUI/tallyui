@@ -7540,3 +7540,41 @@ interface OrderCreatePayload {
     total, T units and n rows, so at most n units are left to hand out by highest average, whatever T is. It gives
     the same figures as handing out every unit in turn (AS1; desk read, 2026-11-29). The earlier unit-by-unit loop
     froze the refund form on a zero-decimal currency's tax.
+
+## ADR-098 Keyboard shortcuts: `shell/shortcuts` in components, v2's eight chords, rebindable with fixed conflict rules
+
+- **Date:** 2026-11-30 · **Status:** Accepted (front desk ruling, 2026-11-30) · **Relates to:** vendurepos row 21a.
+  The proposal is `~/agent/handoff/tallyui-shortcuts-proposal-2026-11-30.md`. WCPOS v2's `extensions/hotkeys`
+  (wiki `architecture/client/commands.md`) is the reference for the chords and their behaviour.
+- **Decision.** Front desk, 2026-11-30, verbatim: "Shortcuts proposal ruled by the desk (30 Nov): approved as
+  written, build PR 1 after row 527. 1. Home: @tallyui/components, shell/shortcuts, pure parts as plain functions.
+  Name "shortcuts" agreed. 2. Rebinding: yes, the controlled `bindings` prop and resolveBindings go in PR 1, since the
+  conflict rules are the part that is costly to add later. No persistence in TallyUI; the app owns it. 3. Defaults:
+  v2's eight chords, matched on event.code. 4. Row 21a is done at PR 1 plus PR 2 (the block while a dialog is open,
+  and the cart and checkout chords), released, with vendurepos wiring them. PR 2 must not ship without
+  useShortcutBlock: Alt+P behind an open refund or payment form is a money bug, so test it. PR 3: the help sheet yes,
+  after PR 2; the recorder waits until an app asks for a settings screen. Scope guard: nothing beyond the proposal; no
+  native keyboard module; Escape handlers stay where they are. Both PRs are two-way and additive: merge on green with
+  your one review. Add an ADR line for the name and the conflict rules."
+- **Details:**
+  1. **The name is "shortcut"**, not "command": core's `CommandEnvelope` and `CommandType` already mean commands sent
+     to the server.
+  2. **The conflict rules.** These live in `resolveBindings`, a pure function in
+     `packages/components/src/shell/shortcuts/resolve-bindings.ts`.
+     - A chord needs Alt, Ctrl or Meta, so a bare key never fights the scanner wedge or typing. An unparsable chord
+       is `invalid`.
+     - A chord using Ctrl or Meta with W, T, R, L, N or Q, or any chord on Tab, is `reserved`.
+     - A refused override falls back to the action's default chord. A refused default leaves the action unbound.
+     - Overrides beat defaults. An override that takes another action's default chord unbinds that action
+       (`displaced`).
+     - Two or more overrides on one chord bind none of them (`duplicate`), and the same holds for two defaults with
+       no override.
+     - An override for an id nothing defines is `unknown`.
+     - `null` unbinds an action, with no conflict.
+     - The provider reports each conflict once through `onConflict`, when it first appears in a resolution.
+  3. **Running.** While the provider is enabled on web, there is one `window` keydown listener.
+     - A chord runs only while a mounted `useShortcut` holds its id; otherwise nothing is prevented.
+     - A run calls `preventDefault`, never `stopPropagation`.
+     - A press whose previous run has not settled is dropped.
+     - Dead keys and composed characters are left alone inside fields.
+     - Native adds no listener.
