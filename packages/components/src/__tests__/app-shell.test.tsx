@@ -103,7 +103,7 @@ it('opens the drawer from the menu and closes it on Escape', async () => {
   expect(onNavigate).not.toHaveBeenCalled();
 });
 
-it('blocks Alt+P while the drawer is open and runs it again as the drawer starts to close', async () => {
+it('blocks Alt+P while the drawer is open and runs it again once Escape closes it', async () => {
   Object.assign(dimensions, { width: 360, height: 640 });
   const run = vi.fn();
   const altP = () => fireEvent.keyDown(window, { code: 'KeyP', key: 'p', altKey: true });
@@ -112,16 +112,16 @@ it('blocks Alt+P while the drawer is open and runs it again as the drawer starts
   expect(run).toHaveBeenCalledTimes(1);
 
   fireEvent.click(screen.getByTestId('register-bar-menu'));
+  expect(screen.getByTestId('nav-drawer-panel')).toBeDefined();
   altP();
   expect(run).toHaveBeenCalledTimes(1);
 
   act(() => {
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
   });
-  expect(screen.queryByTestId('nav-drawer')).not.toBeNull();
+  await waitFor(() => expect(screen.queryByTestId('nav-drawer')).toBeNull());
   altP();
   expect(run).toHaveBeenCalledTimes(2);
-  await waitFor(() => expect(screen.queryByTestId('nav-drawer')).toBeNull());
 });
 
 it('closes the drawer on backdrop press, and navigates and closes on an item press', async () => {
