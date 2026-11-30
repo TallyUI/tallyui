@@ -1,6 +1,7 @@
 import { useState, type JSX } from 'react';
 import { Pressable, Text, TextInput, View } from 'react-native';
 import { useFormatMoney, useMoneyFormat, minorUnitDigits, moneyFromDecimalString, normalizeMoneyText, type MoneyFormat } from '@tallyui/core';
+import { useShortcutBlock } from '../shell/shortcuts';
 
 /** The cashier's entry as integer minor units of `currency` (0 allowed), or the inline error to show. */
 export function parsePrice(text: string, currency: string, format?: MoneyFormat): number | string {
@@ -44,6 +45,7 @@ export function PriceForm({ lineName, currency, currentMinor, onApply, onClose, 
   /** Percentages off the current price, as v2's price-keypad keys; the first three valid ones (0 < n ≤ 100) are drawn. */
   quickDiscounts?: readonly number[];
 }): JSX.Element {
+  useShortcutBlock(true); // #1545 ruling (a): an inline form silences chords while open (it is mounted only while open)
   const formatMoney = useFormatMoney();
   const format = useMoneyFormat();
   const [text, setText] = useState('');

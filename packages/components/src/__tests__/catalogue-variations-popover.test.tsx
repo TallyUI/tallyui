@@ -5,6 +5,7 @@ import { ConnectorProvider } from '@tallyui/core';
 import { woocommerceConnector, wooProductTraits } from '@tallyui/connector-woocommerce';
 import { PortalHost } from '@tallyui/primitives';
 import { Catalogue } from '../sale/catalogue';
+import { ShortcutProvider, useShortcut } from '../shell/shortcuts';
 
 afterEach(cleanup);
 const wrapper = ({ children }: { children: ReactNode }) =>
@@ -35,6 +36,44 @@ function mount(props: { variationsStyle?: 'list' | 'popover'; pickAnyOptions?: b
 }
 const variants = (product: object) => wooProductTraits.getVariants!(product, { currency: 'EUR' });
 const press = (testID: string) => fireEvent.click(screen.getByTestId(testID));
+
+it('K8 blocks checkout while a variation popover is open', () => {
+  const run = vi.fn();
+  function Checkout() {
+    useShortcut('sale.checkout', run);
+    return null;
+  }
+  render(<ShortcutProvider><Checkout /><Catalogue products={[tee]} traits={wooProductTraits} currency="EUR"
+    onSelect={vi.fn()} lastSyncedAt={null} variationsStyle="popover" /></ShortcutProvider>, { wrapper });
+  const altP = () => fireEvent.keyDown(document.body, { code: 'KeyP', key: 'p', altKey: true });
+  press('product-tile-Tee');
+  expect(altP()).toBe(true);
+  expect(run).not.toHaveBeenCalled();
+  press('variation-popover-overlay');
+  expect(screen.queryByTestId('variation-popover')).toBeNull();
+  expect(altP()).toBe(false);
+  expect(run).toHaveBeenCalledTimes(1);
+});
+
+it('K11 releases the block when the open popover stops rendering', () => {
+  const run = vi.fn();
+  function Checkout() {
+    useShortcut('sale.checkout', run);
+    return null;
+  }
+  const catalogue = (product: typeof tee) => <ShortcutProvider><Checkout /><Catalogue products={[product]}
+    traits={wooProductTraits} currency="EUR" onSelect={vi.fn()} lastSyncedAt={null} variationsStyle="popover" /></ShortcutProvider>;
+  const { rerender } = render(catalogue(tee), { wrapper });
+  const altP = () => fireEvent.keyDown(document.body, { code: 'KeyP', key: 'p', altKey: true });
+  press('product-tile-Tee');
+  expect(screen.getByTestId('variation-popover')).toBeTruthy();
+  expect(altP()).toBe(true);
+  expect(run).not.toHaveBeenCalled();
+  rerender(catalogue({ ...tee, attributes: [], variation_docs: tee.variation_docs.map(doc => ({ ...doc, attributes: [] })) }));
+  expect(screen.queryByTestId('variation-popover')).toBeNull();
+  expect(altP()).toBe(false);
+  expect(run).toHaveBeenCalledTimes(1);
+});
 
 it("opens the popover from a tile, adds the picked variant only on Add, and closes", () => {
   const { onSelect } = mount({ variationsStyle: 'popover' });

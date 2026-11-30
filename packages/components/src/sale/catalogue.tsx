@@ -23,7 +23,7 @@ import { Breadcrumb } from './breadcrumb';
 import { CategoryTile, TileStack } from '../product/category-tile';
 import { useT } from '../i18n';
 import { SearchInput } from '../input';
-import { useShortcut } from '../shell/shortcuts';
+import { useShortcut, useShortcutBlock } from '../shell/shortcuts';
 import { VStack, IconButton, PlusIcon, ChevronDownIcon, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui';
 import { skeletonCount } from '../ui/skeleton';
 import { useMinTarget } from '../scale/min-target';
@@ -82,6 +82,13 @@ function isOnSale<Doc>(doc: Doc, traits: ProductTraits<Doc>, currency: string): 
 // Only when React would draw it: `!open && <Notice />` passes false, which must not leave a blank band.
 function draws(node: ReactNode): boolean {
   return node != null && typeof node !== 'boolean' && node !== '';
+}
+
+// #1545 ruling (a): the block lives inside the popover's root, so it ends when the root unmounts or closes.
+function VariationPopoverBlock() {
+  const { open } = Popover.useRootContext();
+  useShortcutBlock(open);
+  return null;
 }
 
 export function Catalogue<Doc>({ products, traits, currency, onSelect, statusText, statusAccessory, searchAccessory, lastSyncedAt, loading, pullError, lastStockCheckAt, hour12, minCodeLength,
@@ -672,6 +679,7 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
           // it on a press outside (v2's outsidePress). Content takes only side 'top' | 'bottom', so v2's side="right" is left out.
           return (
             <Popover.Root open={popoverId === id} onOpenChange={(open) => setPopoverId((current) => open ? id : current === id ? null : current)}>
+              <VariationPopoverBlock />
               <Popover.Trigger asChild>{tile}</Popover.Trigger>
               <Popover.Portal>
                 <Popover.Overlay testID="variation-popover-overlay" style={StyleSheet.absoluteFill} />

@@ -5,10 +5,19 @@ import { PortalHost } from '@tallyui/primitives';
 import { CartFoot } from '../cart/cart-foot';
 import { RefundModal } from '../order/refund-modal';
 import { Cart } from '../sale/cart';
+import { ChargeForm } from '../sale/charge-form';
 import { LinePopover } from '../sale/line-popover';
 import { Tender } from '../sale/tender';
 import { ShortcutProvider, useShortcut, useShortcutBlock, useShortcuts } from '../shell/shortcuts';
+import { DiscountForm } from '../sale/discount-form';
+import { PriceForm } from '../sale/price-form';
+import { Combobox, ComboboxContent } from '../ui/combobox';
 import { ConfirmDialog } from '../ui/confirm-dialog';
+import { ContextMenu, ContextMenuContent } from '../ui/context-menu';
+import { DropdownMenu, DropdownMenuContent } from '../ui/dropdown-menu';
+import { Popover, PopoverContent } from '../ui/popover';
+import { Select, SelectContent } from '../ui/select';
+import { Text } from '../ui/text';
 import { blue, SaleHarness, sale, traits } from './sale-harness';
 
 afterEach(cleanup);
@@ -168,4 +177,44 @@ it('B10 holds the block before the parent layout effect dispatches Alt+P', () =>
   rerender(view(true));
   expect(run).not.toHaveBeenCalled();
   expect(fired.current).toBe(false);
+});
+
+const body = <Text>Picker body</Text>;
+// #1545 ruling (a): each picker opens and closes through its root's controlled `open`, the value its content reads.
+const pickers = [
+  ['Popover', (open: boolean) => <Popover open={open} onOpenChange={vi.fn()}><PopoverContent>{body}</PopoverContent></Popover>],
+  ['Select', (open: boolean) => <Select open={open} onOpenChange={vi.fn()}><SelectContent>{body}</SelectContent></Select>],
+  ['DropdownMenu', (open: boolean) => <DropdownMenu open={open} onOpenChange={vi.fn()}><DropdownMenuContent>{body}</DropdownMenuContent></DropdownMenu>],
+  ['ContextMenu', (open: boolean) => <ContextMenu open={open} onOpenChange={vi.fn()}><ContextMenuContent>{body}</ContextMenuContent></ContextMenu>],
+  ['Combobox', (open: boolean) => <Combobox open={open} onOpenChange={vi.fn()}><ComboboxContent>{body}</ComboboxContent></Combobox>],
+] as const;
+
+it.each(pickers)('K1 blocks checkout while the %s picker is open', (_name, picker) => {
+  const run = vi.fn();
+  const view = (open: boolean) => <><Probe run={run} />{picker(open)}<PortalHost /></>;
+  const { rerender } = render(view(true), { wrapper: ShortcutProvider });
+  expect(screen.getByText('Picker body')).toBeTruthy();
+  expect(altP()).toBe(true);
+  expect(run).not.toHaveBeenCalled();
+  rerender(view(false));
+  expect(screen.queryByText('Picker body')).toBeNull();
+  expect(altP()).toBe(false);
+  expect(run).toHaveBeenCalledTimes(1);
+});
+
+const forms = [
+  ['DiscountForm', <DiscountForm key="discount" title="Order discount" currency="EUR" onApply={() => null} onClose={vi.fn()} />],
+  ['PriceForm', <PriceForm key="price" lineName="Shirt" currency="EUR" currentMinor={1000} onApply={() => null} onClose={vi.fn()} />],
+  ['ChargeForm', <ChargeForm key="charge" currency="EUR" onApply={() => null} onClose={vi.fn()} />],
+] as const;
+
+it.each(forms)('K2 blocks checkout while the inline %s is mounted', (_name, form) => {
+  const run = vi.fn();
+  const view = (mounted: boolean) => <><Probe run={run} />{mounted && form}<PortalHost /></>;
+  const { rerender } = render(view(true), { wrapper: ShortcutProvider });
+  expect(altP()).toBe(true);
+  expect(run).not.toHaveBeenCalled();
+  rerender(view(false));
+  expect(altP()).toBe(false);
+  expect(run).toHaveBeenCalledTimes(1);
 });

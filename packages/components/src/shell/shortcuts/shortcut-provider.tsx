@@ -21,6 +21,14 @@ export interface ShortcutListing extends ResolvedShortcut { available: boolean }
 
 type Run = () => void | Promise<unknown>;
 type RunRef = { current: Run };
+/** #1545 ruling (c): in a text field the field keeps the keys it edits or moves with, whatever the modifiers (Option+Arrow included). */
+const FIELD_EDITING_KEYS: ReadonlySet<string> = new Set([
+  'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown', 'Backspace', 'Delete',
+]);
+/** A text field also keeps Ctrl/Meta+A/C/V/X/Z/Y (select all, copy, paste, cut, undo, redo), whatever an app binds. */
+const FIELD_COMMAND_KEYS: ReadonlySet<string> = new Set(['a', 'c', 'v', 'x', 'z', 'y']);
+/** Chords match on the physical key, so a non-Latin layout's Ctrl+V (key 'м', code 'KeyV') stays with the field too. */
+const FIELD_COMMAND_CODES: ReadonlySet<string> = new Set(['KeyA', 'KeyC', 'KeyV', 'KeyX', 'KeyZ', 'KeyY']);
 const RegistryContext = createContext<{ register: (id: ShortcutId, run: RunRef) => () => void; block: () => () => void; run: (id: ShortcutId) => boolean } | null>(null);
 const StateContext = createContext<{
   bindings: ResolvedShortcut[];
@@ -98,6 +106,8 @@ export function ShortcutProvider({ enabled, actions, bindings, onConflict, child
   useEffect(() => {
     if (!active) return;
     const handler = (event: KeyboardEvent) => {
+      // IME composition owns its keys (react-native-web's TextInput skips them the same way).
+      if (event.isComposing || event.keyCode === 229) return;
       if (blocks.current > 0) return;
       if (event.repeat) return;
       const match = bound.current.find(({ parsed }) => matchesChord(parsed, event));
@@ -105,14 +115,20 @@ export function ShortcutProvider({ enabled, actions, bindings, onConflict, child
       const target = event.target;
       if (target instanceof HTMLElement && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA'
         || (target.hasAttribute('contenteditable') && target.getAttribute('contenteditable') !== 'false'))) {
+        // AltGr types a character into the field, so no chord takes it (Windows reports it as Ctrl+Alt; an Option key reported as AltGraph has no Ctrl and still runs Alt chords).
+        if (event.ctrlKey && event.getModifierState?.('AltGraph')) return;
         if (event.key === 'Dead' || ([...event.key].length === 1 && /[\u0300-\u036f]/.test(event.key.normalize('NFD')))) return;
+        if (FIELD_EDITING_KEYS.has(event.key)) return;
+        if ((event.ctrlKey || event.metaKey) && (FIELD_COMMAND_KEYS.has(event.key.toLowerCase()) || FIELD_COMMAND_CODES.has(event.code))) return;
       }
       if (!registry.current.has(match.id)) return;
       event.preventDefault();
       run(match.id);
     };
-    window.addEventListener('keydown', handler);
-    return () => window.removeEventListener('keydown', handler);
+    // Capture phase: react-native-web's TextInput stops keydown propagation, so a bubble listener never hears a chord
+    // pressed in a field (#1545 ruling (c): Alt+P checks out from the search box). Never stopPropagation: scanners still see every key.
+    window.addEventListener('keydown', handler, true);
+    return () => window.removeEventListener('keydown', handler, true);
   }, [active, run]);
 
   return (
@@ -137,7 +153,7 @@ export function useShortcut(id: ShortcutId, run: Run, { enabled = true }: UseSho
   }, [enabled, id, register]);
 }
 
-/** Silences every chord of the enclosing ShortcutProvider while `active` and mounted. TallyUI's Dialog, AlertDialog, line popover and tender pane call it; call it from an overlay of your own. */
+/** Silences every chord of the enclosing ShortcutProvider while `active` and mounted. TallyUI's Dialog, AlertDialog, line popover, tender pane, pickers (Popover, Select, Combobox, DropdownMenu, ContextMenu contents) and inline price/discount forms call it; call it from an overlay of your own. */
 export function useShortcutBlock(active = true): void {
   const block = useContext(RegistryContext)?.block;
   useLayoutEffect(() => active ? block?.() : undefined, [active, block]);

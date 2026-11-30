@@ -2,6 +2,7 @@ import * as React from 'react';
 import { View, TextInput, Pressable, Text, ScrollView } from 'react-native';
 import { Combobox as ComboboxPrimitive, TextClassContext } from '@tallyui/primitives';
 import { cn } from '@tallyui/theme';
+import { useShortcutBlock } from '../../shell/shortcuts';
 
 const Combobox = ComboboxPrimitive.Root;
 
@@ -45,6 +46,8 @@ const ComboboxContent = React.forwardRef<
   React.ComponentRef<typeof ComboboxPrimitive.Content>,
   React.ComponentPropsWithoutRef<typeof ComboboxPrimitive.Content>
 >(function ComboboxContent({ className, children, ...props }, ref) {
+  const { open } = ComboboxPrimitive.useRootContext();
+  useShortcutBlock(open); // #1545 ruling (a): a picker silences chords while open
   return (
     <ComboboxPrimitive.Portal>
       <TextClassContext.Provider value="text-popover-foreground">

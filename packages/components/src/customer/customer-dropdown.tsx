@@ -6,6 +6,7 @@ import type { Customer } from '@tallyui/core';
 import { Popover } from '@tallyui/primitives';
 import { cn } from '@tallyui/theme';
 import { useT } from '../i18n';
+import { useShortcutBlock } from '../shell/shortcuts';
 import { Avatar, avatarInitials, Input, UserIcon } from '../ui';
 import { MapPinIcon } from '../ui/icon/map-pin-icon';
 import { customerErrorText } from './customer-picker';
@@ -46,6 +47,8 @@ export function GuestGlyph() {
 /** v2's cart-header customer chip (the sale's customer, or Guest); it opens a search panel anchored under it, Guest first. */
 export function CustomerDropdown({ search, browse, selected, onSelect, onError, online, debounceMs = 250, className, testID = 'customer-dropdown-chip', onEditAddress, hasAddress = false }: CustomerDropdownProps) {
   const [open, setOpen] = useState(false);
+  // #1545 ruling (a): a picker silences chords while open
+  useShortcutBlock(open);
   const [query, setQuery] = useState('');
   const t = useT();
   const pages = useCustomerPages({ search, browse, query, online, debounceMs, active: open, describe: (error) => customerErrorText(error, t), onError });

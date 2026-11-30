@@ -203,6 +203,88 @@ it('P14 restores the earlier registration after the later one unmounts', () => {
   expect(later).toHaveBeenCalledTimes(1);
 });
 
+// #1545 ruling (c): the field keeps the keys it edits or moves with, whatever the modifiers.
+it.each([
+  'ArrowRight', 'ArrowLeft', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown', 'Backspace', 'Delete',
+])('K3 leaves Alt+%s to a focused field', key => {
+  const run = vi.fn();
+  render(<ShortcutProvider bindings={{ 'cart.next': `Alt+${key}` }}><input /><Action id="cart.next" run={run} /></ShortcutProvider>);
+  const input = screen.getByRole('textbox');
+  input.focus();
+  expect(alt(key, key, input)).toBe(true);
+  expect(run).not.toHaveBeenCalled();
+  expect(alt(key, key)).toBe(false);
+  expect(run).toHaveBeenCalledTimes(1);
+});
+
+it('K5 runs next cart with Alt+ArrowRight outside a field and prevents it', () => {
+  const run = vi.fn();
+  render(<ShortcutProvider><input /><Action id="cart.next" run={run} /></ShortcutProvider>);
+  expect(alt('ArrowRight', 'ArrowRight')).toBe(false);
+  expect(run).toHaveBeenCalledTimes(1);
+});
+
+it.each([
+  ['isComposing', { isComposing: true }], ['keyCode 229', { keyCode: 229 }],
+] as const)('K9 leaves Alt+P to an IME composition (%s)', (_name, extra) => {
+  const run = vi.fn();
+  render(<ShortcutProvider><input /><Action id="sale.checkout" run={run} /></ShortcutProvider>);
+  const input = screen.getByRole('textbox');
+  input.focus();
+  expect(fireEvent.keyDown(input, { code: 'KeyP', key: 'p', altKey: true, ...extra })).toBe(true);
+  expect(run).not.toHaveBeenCalled();
+});
+
+it.each([
+  ['Ctrl+V', 'Ctrl+V', 'v', 'KeyV', { ctrlKey: true }], ['Meta+V', 'Meta+V', 'v', 'KeyV', { metaKey: true }],
+  ['Meta+Z', 'Meta+Z', 'z', 'KeyZ', { metaKey: true }], ['Ctrl+A', 'Ctrl+A', 'a', 'KeyA', { ctrlKey: true }],
+  ['Meta+C', 'Meta+C', 'c', 'KeyC', { metaKey: true }], ['Ctrl+X', 'Ctrl+X', 'x', 'KeyX', { ctrlKey: true }],
+  ['Ctrl+Y', 'Ctrl+Y', 'y', 'KeyY', { ctrlKey: true }],
+  ['Ctrl+Shift+Z', 'Ctrl+Shift+Z', 'Z', 'KeyZ', { ctrlKey: true, shiftKey: true }],
+  ['Ctrl+I (Dvorak copy)', 'Ctrl+I', 'c', 'KeyI', { ctrlKey: true }],
+  ['Ctrl+Shift+I (Dvorak Shift+C)', 'Ctrl+Shift+I', 'C', 'KeyI', { ctrlKey: true, shiftKey: true }],
+] as const)('K10 leaves %s to a focused field even when bound', (_label, chord, key, code, modifier) => {
+  const run = vi.fn();
+  render(<ShortcutProvider bindings={{ 'cart.next': chord }}><input /><Action id="cart.next" run={run} /></ShortcutProvider>);
+  const input = screen.getByRole('textbox');
+  input.focus();
+  const press = { key, code, ...modifier };
+  expect(fireEvent.keyDown(input, press)).toBe(true);
+  expect(run).not.toHaveBeenCalled();
+  expect(fireEvent.keyDown(document.body, press)).toBe(false);
+  expect(run).toHaveBeenCalledTimes(1);
+});
+
+it('K12 leaves a non-Latin Ctrl+V to a focused field', () => {
+  const run = vi.fn();
+  render(<ShortcutProvider bindings={{ 'cart.next': 'Ctrl+V' }}><input /><Action id="cart.next" run={run} /></ShortcutProvider>);
+  const input = screen.getByRole('textbox');
+  input.focus();
+  expect(fireEvent.keyDown(input, { key: 'м', code: 'KeyV', ctrlKey: true })).toBe(true);
+  expect(run).not.toHaveBeenCalled();
+});
+
+it('K13 leaves AltGr characters to a focused field', () => {
+  const run = vi.fn();
+  render(<ShortcutProvider bindings={{ 'cart.next': 'Ctrl+Alt+E' }}><input /><Action id="cart.next" run={run} /></ShortcutProvider>);
+  const input = screen.getByRole('textbox');
+  input.focus();
+  const altGr = { key: '€', code: 'KeyE', ctrlKey: true, altKey: true, modifierAltGraph: true };
+  expect(fireEvent.keyDown(input, altGr)).toBe(true);
+  expect(run).not.toHaveBeenCalled();
+  expect(fireEvent.keyDown(input, { key: 'e', code: 'KeyE', ctrlKey: true, altKey: true })).toBe(false);
+  expect(run).toHaveBeenCalledTimes(1);
+});
+
+it('K14 still runs Alt+P from a field when Option is reported as AltGraph without Ctrl', () => {
+  const run = vi.fn();
+  render(<ShortcutProvider><input /><Action id="sale.checkout" run={run} /></ShortcutProvider>);
+  const input = screen.getByRole('textbox');
+  input.focus();
+  expect(fireEvent.keyDown(input, { key: 'π', code: 'KeyP', altKey: true, modifierAltGraph: true })).toBe(false);
+  expect(run).toHaveBeenCalledTimes(1);
+});
+
 it('P15 ignores a repeated Alt+P without preventing it', () => {
   const run = vi.fn();
   render(<ShortcutProvider><Action id="sale.checkout" run={run} /></ShortcutProvider>);
