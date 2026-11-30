@@ -10,9 +10,10 @@ import { parsePrice } from './price-form';
 const button = 'rounded-md border border-border px-3 py-2 min-h-11 items-center justify-center';
 const input = 'min-w-0 rounded-md border border-border bg-background px-3 py-2 text-foreground';
 
-export function LineRecordEditor({ line, currency, onApply, onClose }: {
+export function LineRecordEditor({ line, currency, canEditPrice, onApply, onClose }: {
   line: { name: string; sku?: string; regularUnitPriceMinor?: number; custom?: boolean };
   currency: string;
+  canEditPrice: boolean;
   /** Returns a refusal to show in the form, or null once saved. */
   onApply: (patch: { name?: string; sku?: string; regularUnitPriceMinor?: number | null }) => string | null;
   onClose: () => void;
@@ -31,7 +32,7 @@ export function LineRecordEditor({ line, currency, onApply, onClose }: {
     const patch: Parameters<typeof onApply>[0] = {};
     if (name.trim() !== line.name) patch.name = name;
     if (sku.trim() !== (line.sku ?? '')) patch.sku = sku;
-    if (!line.custom) {
+    if (canEditPrice && !line.custom) {
       if (price.trim() === '') {
         if (line.regularUnitPriceMinor !== undefined) patch.regularUnitPriceMinor = null;
       } else {
@@ -51,7 +52,7 @@ export function LineRecordEditor({ line, currency, onApply, onClose }: {
     <TextInput accessibilityLabelledBy="line-record-name" accessibilityLabel={t('common.name')} value={name} onChangeText={setName} className={input} />
     <Label nativeID="line-record-sku">{t('common.sku')}</Label>
     <TextInput accessibilityLabelledBy="line-record-sku" accessibilityLabel={t('common.sku')} value={sku} onChangeText={setSku} className={input} />
-    {line.custom ? null : <>
+    {canEditPrice && !line.custom && <>
       <Label nativeID="line-record-price">{t('common.regular_price')}</Label>
       <View className="flex-row items-center rounded-md border border-border bg-background">
         <Text className="pl-3 text-muted-foreground">{currencySymbol(currency)}</Text>

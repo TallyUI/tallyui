@@ -220,7 +220,7 @@ export function Cart({ sale, taxLabel = (ratePpm: number) => `Tax ${ratePpm / 10
     {canEditPrice && !pricePopover && form?.type === 'price' && form.lineId === line.id ? <PriceForm key={line.id} lineName={line.name}
       currency={order.currency} currentMinor={line.unitPriceMinor} quickDiscounts={quickDiscounts} onClose={() => setForm(null)}
       onApply={(amount, reason) => applyPrice(line, amount, reason)} /> : null}
-    {form?.type === 'edit-line' && form.lineId === line.id ? <LineRecordEditor key={line.id} line={line} currency={order.currency}
+    {form?.type === 'edit-line' && form.lineId === line.id ? <LineRecordEditor key={line.id} line={line} currency={order.currency} canEditPrice={canEditPrice}
       onApply={(patch) => sale.updateLine(line.id, patch)} onClose={() => setForm(null)} /> : null}
   </>;
   return <View dataSet={{ print: 'hide' }} className="flex-1 min-h-0" onLayout={(event) => setCartWidth(event.nativeEvent.layout.width)}>

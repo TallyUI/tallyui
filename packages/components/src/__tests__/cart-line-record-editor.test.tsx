@@ -13,7 +13,7 @@ vi.mock('react-native', async (importOriginal) => ({
 afterEach(() => { cleanup(); dimensions = tablet; });
 
 function addShirt() {
-  render(<SaleHarness>{(sale) => <Cart sale={sale} />}</SaleHarness>);
+  render(<SaleHarness>{(sale) => <Cart sale={sale} canEditPrice />}</SaleHarness>);
   act(() => sale.add(blue, traits));
 }
 function openEditor(name = 'Shirt') {
@@ -102,7 +102,7 @@ describe('Cart line record editor', () => {
   });
 
   it('LE7: a custom item has Name and SKU but no Regular Price', () => {
-    render(<SaleHarness capabilities={{ orderCreate: 5 }}>{(sale) => <Cart sale={sale} />}</SaleHarness>);
+    render(<SaleHarness capabilities={{ orderCreate: 5 }}>{(sale) => <Cart sale={sale} canEditPrice />}</SaleHarness>);
     click('Add charge');
     click('Custom item');
     change('Name', 'Alteration');
@@ -133,5 +133,21 @@ describe('Cart line record editor', () => {
     const form = within(screen.getByRole('group', { name: 'Edit Shirt' }));
     expect(form.getByRole('alert').textContent).toBe('A line can only be edited in the cart. Cancel the payment to edit it, or start a new order.');
     expect(sale.order.lineItems[0].name).toBe('Shirt');
+  });
+
+  it('LE10: without price permission, saving a new name preserves the hidden regular price', () => {
+    render(<SaleHarness>{(sale) => <Cart sale={sale} />}</SaleHarness>);
+    act(() => sale.add(blue, traits));
+    const { regularUnitPriceMinor } = sale.order.lineItems[0];
+    expect(regularUnitPriceMinor).toBe(1250);
+    openEditor();
+    expect(screen.queryByRole('textbox', { name: 'Regular Price' })).toBeNull();
+    expect(field('Name').value).toBe('Shirt');
+    expect(field('SKU').value).toBe('BLUE');
+    change('Name', 'Gift shirt');
+    click('Save');
+    expect(sale.order.lineItems[0].name).toBe('Gift shirt');
+    expect(sale.order.lineItems[0].regularUnitPriceMinor).toBe(regularUnitPriceMinor);
+    expect(editor()).toBeNull();
   });
 });
