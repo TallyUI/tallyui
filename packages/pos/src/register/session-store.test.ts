@@ -1151,7 +1151,7 @@ describe('refund cash rounding on the Z (ADR-080 amendment 4)', () => {
   });
 
   // #1537 (ADR-080 amendment 5): a refund made on A whose applied answer lands while B is open counts on B.
-  describe('late refunds (#1537), the combination table L1-L7', () => {
+  describe('late refunds (#1537), the combination table L1-L8', () => {
     const tenTimes = (minor: number) => ({ taxMinor: 91, rates: [{ ratePpm: 100_000, netMinor: minor - 91, taxMinor: 91 }] });
     function withAmounts(made: PosRefund, byMethod: Record<string, number>): PosRefund {
       const totalMinor = Object.values(byMethod).reduce((sum, amount) => sum + amount, 0);
@@ -1285,6 +1285,21 @@ describe('refund cash rounding on the Z (ADR-080 amendment 4)', () => {
       expect(atClose.breakdowns.pending_refund_ids).toStrictEqual([pending.id]);
       const storedA = (await db.closures.findOne(a.id).exec())!.toJSON();
       expect(storedA.breakdowns.pending_refund_ids).toStrictEqual([pending.id]);
+    });
+
+    it('L8: A\'s first Z, written after the stamp, leaves out its own refund stamped for B', async () => {
+      const a = await open();
+      const order = sale(a.id, 2);
+      const stamped: PosRefund = { ...refund(order, a.id, 2), appliedSessionId: 'session-b' };
+      expect(stamped.envelope.payload.cashRoundingMinor).toBe(2);
+      expect(stamped.tax?.rates).toHaveLength(1);
+      const closure = await close(a.id, [order], [stamped], float + 1005);
+      expect(closure.till_expected.cash).toBe(float + 1005);
+      expect(closure.variance.cash).toBe(0);
+      expectOwnFigures(closure);
+      expect(Object.values(closure.breakdowns.tax_rates as object)).toEqual([expect.objectContaining({ net_minor: 912, tax_minor: 91 })]);
+      expect(closure.breakdowns).not.toHaveProperty('late_refunds');
+      expect(closure.breakdowns).not.toHaveProperty('refunds_tax_partial');
     });
   });
 });
