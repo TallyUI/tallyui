@@ -1,5 +1,18 @@
 # @tallyui/components
 
+## 6.4.0
+
+### Minor Changes
+
+- c4b1855: `ShortcutHelpSheet` lists the provider's chords and opens with Alt+/. A row runs its action after the sheet closes, unless another overlay blocks shortcuts.
+
+### Patch Changes
+
+- @tallyui/core@6.4.0
+- @tallyui/pos@6.4.0
+- @tallyui/primitives@6.4.0
+- @tallyui/theme@6.4.0
+
 ## 6.3.0
 
 ### Minor Changes
