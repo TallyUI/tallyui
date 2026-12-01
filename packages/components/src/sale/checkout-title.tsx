@@ -16,9 +16,12 @@ export interface CheckoutTitleProps {
 // WCPOS v2's checkout-column.tsx title (PARITY.md:910); no skeleton because the sale is in memory.
 export function CheckoutTitle({ order, locale, hour12, now = new Date(), testID = 'checkout-title' }: CheckoutTitleProps): JSX.Element {
   const created = new Date(order.createdAt);
-  const day = created.toDateString() === now.toDateString() ? 'Today' : created.toLocaleDateString(locale, { day: 'numeric', month: 'short' });
-  const time = created.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit', hour12 });
-  return <Text testID={testID} accessibilityRole="header" className="px-3 py-2 text-sm font-semibold text-foreground">
-    {[orderReference(order), order.customer?.name || 'Guest', day, time].join(' · ')}
+  const parts = [orderReference(order), order.customer?.name || 'Guest'];
+  if (!Number.isNaN(created.getTime())) {
+    parts.push(created.toDateString() === now.toDateString() ? 'Today' : created.toLocaleDateString(locale, { day: 'numeric', month: 'short' }));
+    parts.push(created.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit', hour12 }));
+  }
+  return <Text testID={testID} role="heading" aria-level={2} className="px-3 py-2 text-sm font-semibold text-foreground">
+    {parts.join(' · ')}
   </Text>;
 }

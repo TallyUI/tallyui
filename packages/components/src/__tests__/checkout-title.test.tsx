@@ -15,13 +15,20 @@ describe('CheckoutTitle', () => {
     render(<CheckoutTitle order={order} locale="en-GB" hour12={false} now={now} />);
     const title = screen.getByTestId('checkout-title');
     expect(title.textContent).toBe('89abcdef · Guest · Today · 15:07');
-    expect(title).toBe(screen.getByRole('heading'));
+    expect(title).toBe(screen.getByRole('heading', { level: 2 }));
+  });
+
+  it('formats the time on a 12-hour clock', () => {
+    render(<CheckoutTitle order={order} locale="en-US" hour12 now={now} />);
+    expect(screen.getByTestId('checkout-title').textContent).toMatch(/^89abcdef · Guest · Today · 03:07\sPM$/u);
   });
 
   it.each([
     ['named customer', { customer: { name: 'Ada Lovelace' } }, '89abcdef · Ada Lovelace · Today · 15:07'],
     ['previous day', { createdAt: '2026-11-30T09:05:00' }, '89abcdef · Guest · 30 Nov · 09:05'],
     ['store reference', { serverRefs: { displayId: '35898' } }, '89abcdef · #35898 · Guest · Today · 15:07'],
+    ['empty customer name', { customer: { name: '' } }, '89abcdef · Guest · Today · 15:07'],
+    ['invalid date', { createdAt: 'not a date' }, '89abcdef · Guest'],
   ] as const)('formats the %s', (_label, fields, expected) => {
     render(<CheckoutTitle order={{ ...order, ...fields }} locale="en-GB" hour12={false} now={now} />);
     expect(screen.getByTestId('checkout-title').textContent).toBe(expected);
