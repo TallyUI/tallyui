@@ -266,11 +266,14 @@ export function startReplication<RxDocType, CheckpointType = any>({
   // The re-probe (v2: a fresh engine re-probes the store, so only it clears the latch; apps/main/lib/create-app-engine.ts):
   // when the latch is reset, pull again from the checkpoint and re-run the push.
   let latched = Boolean(connectivity?.current().updateRequired);
+  let wasOffline = connectivity?.current().state === 'offline';
   // Not while paused: an upstream pass run while paused sends nothing yet stores its checkpoint (upstream.js 211,
   // 287), and RxDB's start() re-syncs after a pause anyway (plugins/replication/index.js 110).
-  const probe: Subscription | undefined = connectivity?.snapshot$.subscribe(({ updateRequired }) => {
-    if (latched && !updateRequired && !tillHeld$.getValue() && !replication.isPaused()) replication.reSync();
+  // Link-up (offline to online) also pulls once under the same guards.
+  const probe: Subscription | undefined = connectivity?.snapshot$.subscribe(({ updateRequired, state }) => {
+    if ((latched || (wasOffline && state === 'online')) && !updateRequired && !tillHeld$.getValue() && !replication.isPaused()) replication.reSync();
     latched = updateRequired !== null;
+    wasOffline = state === 'offline';
   });
   replication.canceled$.subscribe((canceled) => {
     if (!canceled) return;

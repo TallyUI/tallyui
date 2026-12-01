@@ -127,6 +127,40 @@ const seven = ['a', 'b', 'c', 'd', 'e', 'f', 'g'];
 const pages = { batchSize: 2 };
 
 describe('startReplication with a connectivity tracker', () => {
+  it('link-up after a link-down re-pulls an idle replication once', async () => {
+    const { tracker, calls } = await setup(() => undefined);
+    await until(() => calls() === 1);
+    await sleep(50);
+    expect(calls()).toBe(1);
+    tracker.linkDown();
+    await sleep(50);
+    expect(calls()).toBe(1);
+    tracker.linkUp();
+    await until(() => calls() === 2);
+    await sleep(100);
+    expect(calls()).toBe(2);
+  });
+
+  it('link-up while paused does not pull; start() pulls as before', async () => {
+    const { state, tracker, calls } = await setup(() => undefined);
+    await until(() => calls() === 1);
+    await state.pause();
+    tracker.linkDown();
+    tracker.linkUp();
+    await sleep(100);
+    expect(calls()).toBe(1);
+    await state.start();
+    await until(() => calls() >= 2);
+  });
+
+  it('link-up while online asks the store nothing', async () => {
+    const { tracker, calls } = await setup(() => undefined);
+    await until(() => calls() === 1);
+    tracker.linkUp();
+    await sleep(100);
+    expect(calls()).toBe(1);
+  });
+
   it('a failing pull drives the tracker offline, and a success brings it back online', async () => {
     const { tracker, states } = await setup(call => (call <= 2 ? unreachable() : undefined));
     await until(() => states.includes('offline') && tracker.current().state === 'online');
@@ -250,6 +284,22 @@ describe('startReplication with a connectivity tracker', () => {
     await state.pause();
     await insert(collection, ...seven);
     tracker.resetUpdateRequired();
+    await sleep(100);
+    expect(calls()).toBe(0);
+    await state.start();
+    await settle(() => accepted.length >= seven.length);
+    await sleep(100);
+    expect([...accepted].sort()).toEqual(seven);
+  });
+
+  it('a link-up while paused, with rows written during the pause, sends each row once after start', async () => {
+    const tracker = createConnectivityTracker();
+    const { state, collection, accepted, calls } = await pushSetup(() => undefined, tracker, pages);
+    await sleep(50);
+    await state.pause();
+    tracker.linkDown();
+    await insert(collection, ...seven);
+    tracker.linkUp();
     await sleep(100);
     expect(calls()).toBe(0);
     await state.start();
