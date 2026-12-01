@@ -1,8 +1,9 @@
 /**
  * The Sales room's cards over unit 10's figures. Port of WCPOS v2 `screens/main/reports/cards/`
- * (`card.tsx`, `primitives.tsx`, `orders.tsx`, `payments.tsx`, `top-products.tsx`,
- * `categories.tsx`, `taxes.tsx`, `refunds.tsx`); copy is v2's English (`core.json`). An unknown
+ * (`card.tsx`, `primitives.tsx`, `orders.tsx`, `payments.tsx`, `where-sold.tsx`, `top-products.tsx`,
+ * `categories.tsx`, `brands.tsx`, `taxes.tsx`, `refunds.tsx`); copy is v2's English (`core.json`). An unknown
  * figure (margin with no costed line, kept share of no sales) shows `—`, never 0.
+ * Where sold shows v2's channel view only; Brands follows Categories (net, lines with no brand left out).
  */
 import type { JSX, ReactNode } from 'react';
 import { Pressable, Text, View } from 'react-native';
@@ -12,13 +13,13 @@ import { cn } from '@tallyui/theme';
 import { Card } from '../ui/card';
 import { ChevronRightIcon } from '../ui/icon/chevron-right-icon';
 
-export type SalesCardId = 'orders' | 'payments' | 'products' | 'categories' | 'taxes' | 'refunds';
+export type SalesCardId = 'orders' | 'payments' | 'where-sold' | 'products' | 'categories' | 'brands' | 'taxes' | 'refunds';
 export interface SalesCardsProps {
   figures: SalesFigures;
   currency: string;
   /** Opens the card's panel. */
   onOpenCard?: (card: SalesCardId) => void;
-  /** Cards to leave out, e.g. one the backend's report cannot fill; the rest keep their order. Default: all six. */
+  /** Cards to leave out, e.g. one the backend's report cannot fill; the rest keep their order. Default: all eight, except that Brands shows only when some line has a brand or a cost. */
   hide?: SalesCardId[];
 }
 
@@ -90,11 +91,11 @@ function ProportionalBar({ shares }: { shares: Share[] }): JSX.Element {
   );
 }
 
-function Legend({ shares }: { shares: Share[] }): JSX.Element {
+function Legend({ shares, testID }: { shares: Share[]; testID?: string }): JSX.Element {
   return (
     <View className="gap-1.5">
       {shares.map((share, i) => (
-        <View key={i} className="flex-row items-center gap-2">
+        <View key={i} testID={testID ? `${testID}-${i}` : undefined} className="flex-row items-center gap-2">
           <View className={cn('h-2.5 w-2.5 rounded-sm', share.swatch)} />
           <Text className="flex-1 text-sm text-foreground" numberOfLines={1}>{share.label}</Text>
           {share.note && <Text className="text-xs text-muted-foreground">{share.note}</Text>}
@@ -117,15 +118,22 @@ function shares<T>(rows: T[], toShare: (row: T) => Omit<Share, 'swatch'>, otherT
 export function SalesCards({ figures, currency, onOpenCard, hide }: SalesCardsProps): JSX.Element {
   const formatMoney = useFormatMoney();
   const money = (minor: number) => formatMoney({ amount: minor, currency }) ?? '';
-  const { totals, payments, products, categories, taxes, refunds } = figures;
+  const { totals, payments, whereSold, products, categories, brands, taxes, refunds } = figures;
   const { margin } = totals;
   const productNet = products.reduce((sum, row) => sum + row.netMinor, 0);
   const categoryNet = categories.reduce((sum, row) => sum + row.netMinor, 0);
+  const brandNet = brands.reduce((sum, row) => sum + row.netMinor, 0);
   const paymentShares = shares(payments.rows, (row) => ({
     label: paymentLabel(row), value: row.amountMinor, text: money(row.amountMinor), note: `${row.orders} orders`,
   }), money);
+  const whereSoldShares = shares(whereSold.channel, (row) => ({
+    label: row.key === 'store' ? 'In store' : 'Online', value: row.amountMinor, text: money(row.amountMinor), note: `${row.orders} orders`,
+  }), money);
   const categoryShares = shares(categories, (row) => ({
     label: categoryLabel(row), value: row.netMinor, text: money(row.netMinor), note: `${row.quantity} sold`,
+  }), money);
+  const brandShares = shares(brands, (row) => ({
+    label: row.name || 'Unknown', value: row.netMinor, text: money(row.netMinor), note: `${row.quantity} sold`,
   }), money);
   const taxShares = shares(taxes, (row) => ({
     label: taxLabel(row), value: row.taxMinor, text: money(row.taxMinor),
@@ -133,6 +141,9 @@ export function SalesCards({ figures, currency, onOpenCard, hide }: SalesCardsPr
   }), money);
   const card = { onOpen: onOpenCard };
   const shows = (id: SalesCardId) => !hide?.includes(id);
+  // Some line carries a cost (marginOf adds only costed lines to these). A store that labels products by brand, or enters costs, expects the Brands card; a store with neither sees no empty card (v2 cards/index.tsx; front desk Q-D, 1 Dec).
+  const costed = margin.costMinor !== 0 || margin.costedNetMinor !== 0;
+  const showsBrands = shows('brands') && (brands.length > 0 || costed);
 
   return (
     <View testID="sales-cards" className="flex-row flex-wrap gap-4">
@@ -161,6 +172,11 @@ export function SalesCards({ figures, currency, onOpenCard, hide }: SalesCardsPr
           <><ProportionalBar shares={paymentShares} /><Legend shares={paymentShares} /></>
         )}
       </ReportCard>)}
+      {shows('where-sold') && (<ReportCard id="where-sold" name="Where sold" figure={money(totals.grossMinor)} {...card}>
+        {whereSold.channel.length === 0 ? <Empty testID="card-where-sold-empty">No sales in this period</Empty> : (
+          <><ProportionalBar shares={whereSoldShares} /><Legend testID="card-where-sold-legend" shares={whereSoldShares} /></>
+        )}
+      </ReportCard>)}
       {shows('products') && (<ReportCard id="products" name="Top products" figure={String(totals.items)} {...card}>
         {products.length === 0 ? <Empty testID="card-products-empty">No sales in this period</Empty> : (
           <View className="gap-2">
@@ -185,6 +201,11 @@ export function SalesCards({ figures, currency, onOpenCard, hide }: SalesCardsPr
       {shows('categories') && (<ReportCard id="categories" name="Categories" figure={money(categoryNet)} {...card}>
         {categories.length === 0 ? <Empty testID="card-categories-empty">No sales in this period</Empty> : (
           <><ProportionalBar shares={categoryShares} /><Legend shares={categoryShares} /></>
+        )}
+      </ReportCard>)}
+      {showsBrands && (<ReportCard id="brands" name="Brands" figure={money(brandNet)} {...card}>
+        {brands.length === 0 ? <Empty testID="card-brands-empty">No brands on these products</Empty> : (
+          <><ProportionalBar shares={brandShares} /><Legend testID="card-brands-legend" shares={brandShares} /></>
         )}
       </ReportCard>)}
       {shows('taxes') && (<ReportCard id="taxes" name="Taxes" figure={money(totals.taxMinor)} {...card}>

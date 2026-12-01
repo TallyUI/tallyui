@@ -8,6 +8,7 @@ const TIMEZONE = 'Pacific/Auckland';
 const HOUR = 3_600_000;
 const coffee = { id: 'drinks', name: 'Drinks' };
 const bakery = { id: 'bakery', name: 'Bakery' };
+const house = { id: 'house', name: 'House roast' };
 
 // Fixture orders over the last five weeks, each with the status, cashier and register the app would filter on.
 const FIXTURES = [
@@ -20,8 +21,9 @@ const ORDERS = FIXTURES.map(([hoursAgo, status, cashierId, registerId, totalMino
   const taxMinor = Math.round(totalMinor * 0.13);
   const order: ReportOrder = {
     id: `o${i}`, at: new Date(Date.now() - hoursAgo * HOUR).toISOString(), totalMinor, taxMinor, discountMinor: i % 4 === 0 ? 100 : 0,
+    inStore: i % 3 !== 2,
     lines: [
-      { key: 'flat-white', name: 'Flat white', quantity: 2, netMinor: Math.round((totalMinor - taxMinor) * 0.6), taxMinor: 0, costMinor: 180, category: coffee },
+      { key: 'flat-white', name: 'Flat white', quantity: 2, netMinor: Math.round((totalMinor - taxMinor) * 0.6), taxMinor: 0, costMinor: 180, category: coffee, brand: house },
       { key: 'scone', name: 'Cheese scone', quantity: 1, netMinor: Math.round((totalMinor - taxMinor) * 0.4), taxMinor: 0, costMinor: i === 0 ? null : 120, category: bakery },
     ],
     payments: i === 0 ? [{ method: 'cash', amountMinor: 1000 }, { method: 'card', amountMinor: 850 }] : [{ method: i % 3 ? 'card' : 'cash', amountMinor: totalMinor }],
