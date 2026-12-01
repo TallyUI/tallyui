@@ -292,6 +292,22 @@ describe('startReplication with a connectivity tracker', () => {
     expect([...accepted].sort()).toEqual(seven);
   });
 
+  it('a link-up while paused, with rows written during the pause, sends each row once after start', async () => {
+    const tracker = createConnectivityTracker();
+    const { state, collection, accepted, calls } = await pushSetup(() => undefined, tracker, pages);
+    await sleep(50);
+    await state.pause();
+    tracker.linkDown();
+    await insert(collection, ...seven);
+    tracker.linkUp();
+    await sleep(100);
+    expect(calls()).toBe(0);
+    await state.start();
+    await settle(() => accepted.length >= seven.length);
+    await sleep(100);
+    expect([...accepted].sort()).toEqual(seven);
+  });
+
   it('a cancel releases a held push without sending it', async () => {
     const tracker = createConnectivityTracker({ connector: gate });
     tracker.recordFailure(refusal());
