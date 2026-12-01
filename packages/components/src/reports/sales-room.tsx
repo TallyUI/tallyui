@@ -20,11 +20,12 @@ export interface SalesRoomProps extends SalesFiltersBarProps {
 }
 
 export function SalesRoom({ figures, filters, onFiltersChange, currency, onOpenCard, hideCards, ...bar }: SalesRoomProps): JSX.Element {
+  const cashierName = (id: string) => bar.cashierOptions.find((option) => option.value === id)?.label;
   return (
     <View testID="sales-room" className="gap-4">
       <SalesFiltersBar filters={filters} onFiltersChange={onFiltersChange} {...bar} />
       <SalesHero figures={figures} filters={filters} onFiltersChange={onFiltersChange} currency={currency} />
-      <SalesCards figures={figures} currency={currency} onOpenCard={onOpenCard} hide={hideCards} />
+      <SalesCards figures={figures} currency={currency} onOpenCard={onOpenCard} hide={hideCards} cashierName={cashierName} />
     </View>
   );
 }

@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { formatMoney } from '@tallyui/core';
 import { PortalHost } from '@tallyui/primitives';
 import { salesFigures, type ReportOrder, type SalesFigures } from '@tallyui/pos';
-import { SalesRoom, type SalesFilters, type SalesRoomProps } from '../reports';
+import { SalesCards, SalesRoom, type SalesFilters, type SalesRoomProps } from '../reports';
 
 const day = { from: '2026-11-11', to: '2026-11-11' };
 const yesterday = { from: '2026-11-10', to: '2026-11-10' };
@@ -102,7 +102,7 @@ describe('SalesRoom cards', () => {
 
   it('shows every card by default and Brands only with a brand or a cost', () => {
     setup(salesFigures({ orders, range: day, timezone: 'UTC' }));
-    for (const id of ['orders', 'payments', 'where-sold', 'products', 'categories', 'taxes', 'refunds']) {
+    for (const id of ['orders', 'payments', 'where-sold', 'products', 'categories', 'cashiers', 'taxes', 'refunds']) {
       expect(screen.getByTestId(`card-${id}`)).toBeTruthy();
     }
     expect(screen.queryByTestId('card-brands')).toBeNull();
@@ -114,7 +114,7 @@ describe('SalesRoom cards', () => {
     expect(screen.queryByTestId('card-refunds')).toBeNull();
     expect(screen.queryByTestId('card-categories-empty')).toBeNull();
     const shown = Array.from(screen.getByTestId('sales-cards').children, (child) => child.getAttribute('data-testid'));
-    expect(shown).toEqual(['card-orders', 'card-payments', 'card-where-sold', 'card-products', 'card-taxes']);
+    expect(shown).toEqual(['card-orders', 'card-payments', 'card-where-sold', 'card-products', 'card-cashiers', 'card-taxes']);
   });
 });
 
@@ -190,6 +190,67 @@ describe('SalesRoom Where sold and Brands cards', () => {
     fireEvent.click(screen.getByTestId('card-brands-open'));
     expect(onOpenCard).toHaveBeenNthCalledWith(1, 'where-sold');
     expect(onOpenCard).toHaveBeenNthCalledWith(2, 'brands');
+  });
+});
+
+describe('SalesRoom Cashiers card', () => {
+  const at = '2026-11-11T09:00:00Z';
+
+  it('K1 shows named cashiers by gross, their order counts and the number of cashiers', () => {
+    setup(salesFigures({ orders: [
+      order('one', at, 400, { cashierId: 'u1' }),
+      order('two', at, 750, { cashierId: 'u2' }),
+      order('three', at, 250, { cashierId: 'u2' }),
+    ], range: day, timezone: 'UTC' }), { cashierOptions: [{ value: 'u1', label: 'Ana' }, { value: 'u2', label: 'Sam' }] });
+    expect(text('card-cashiers-figure')).toBe('2');
+    expect(text('card-cashiers-legend-0')).toContain('Sam');
+    expect(text('card-cashiers-legend-0')).toContain('2 orders');
+    expect(text('card-cashiers-legend-0')).toContain(money(1000));
+    expect(text('card-cashiers-legend-1')).toContain('Ana');
+    expect(text('card-cashiers-legend-1')).toContain('1 orders');
+    expect(text('card-cashiers-legend-1')).toContain(money(400));
+  });
+
+  it('K2 labels both a missing cashier and an unresolved id Unknown', () => {
+    setup(salesFigures({ orders: [order('one', at, 700), order('two', at, 400, { cashierId: 'u2' })], range: day, timezone: 'UTC' }));
+    expect(text('card-cashiers-legend-0')).toContain('Unknown');
+    expect(text('card-cashiers-legend-1')).toContain('Unknown');
+  });
+
+  it('K3 shows zero cashiers and the empty line without sales', () => {
+    setup(salesFigures({ orders: [], range: day, timezone: 'UTC' }));
+    expect(text('card-cashiers-figure')).toBe('0');
+    expect(text('card-cashiers-empty')).toBe('No sales in this period');
+  });
+
+  it('K4 folds the two smallest of seven cashiers into Other', () => {
+    setup(salesFigures({ orders: Array.from({ length: 7 }, (_, index) =>
+      order(`order-${index}`, at, (index + 1) * 100, { cashierId: `u${index + 1}` })), range: day, timezone: 'UTC' }));
+    expect(text('card-cashiers-figure')).toBe('7');
+    expect(text('card-cashiers-legend-5')).toContain('Other');
+    expect(text('card-cashiers-legend-5')).toContain(money(300));
+    expect(screen.queryByTestId('card-cashiers-legend-6')).toBeNull();
+  });
+
+  it('K5 hides Cashiers and keeps the remaining cards in order', () => {
+    setup(salesFigures({ orders: [order('one', at, 400, { lines: [
+      { key: 'tea', name: 'Tea', quantity: 1, netMinor: 400, taxMinor: 0, costMinor: 100 },
+    ] })], range: day, timezone: 'UTC' }), { hideCards: ['cashiers'] });
+    expect(screen.queryByTestId('card-cashiers')).toBeNull();
+    const shown = Array.from(screen.getByTestId('sales-cards').children, (child) => child.getAttribute('data-testid'));
+    expect(shown).toEqual(['card-orders', 'card-payments', 'card-where-sold', 'card-products', 'card-categories', 'card-brands', 'card-taxes', 'card-refunds']);
+  });
+
+  it('K6 opens Cashiers by its id', () => {
+    const { onOpenCard } = setup(salesFigures({ orders: [], range: day, timezone: 'UTC' }));
+    fireEvent.click(screen.getByTestId('card-cashiers-open'));
+    expect(onOpenCard).toHaveBeenCalledExactlyOnceWith('cashiers');
+  });
+
+  it('K7 shows Unknown when SalesCards has no cashierName', () => {
+    const figures = salesFigures({ orders: [order('one', at, 400, { cashierId: 'u1' })], range: day, timezone: 'UTC' });
+    render(<SalesCards figures={figures} currency="EUR" />);
+    expect(text('card-cashiers-legend-0')).toContain('Unknown');
   });
 });
 
