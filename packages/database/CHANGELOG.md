@@ -1,5 +1,18 @@
 # @tallyui/database
 
+## 6.6.0
+
+### Minor Changes
+
+- babee47: The connectivity tracker gains a `link-up` event and `linkUp()`, the OS saying the link is back, as WCPOS v2's online status flips on the OS event. An offline verdict ends at once, whether it came from `linkDown()` or from 30 s of failures, and the failure window restarts; while online or degraded, link-up changes nothing. The update-required latch is left alone. A replication fed by the tracker queues one more pass when the verdict goes from offline to online, unless it is paused, held for sign-in or latched; the pass runs after any pass already in progress, including a retry wait after failures.
+- 099c69d: Offline 34c: a link-down now pulls an idle replication once, so a store answer can end a wrong `offline`. While `offline`, a transient pull failure retries within the new `linkProbeMs` option (default `retryTime`) instead of backing off toward 5 minutes; a failing push, which waits the same retry time, follows it. A pull answer that ends `offline` no longer triggers a second link-up pull. Known gap: a retry wait already running is not cut short (#1574).
+
+### Patch Changes
+
+- Updated dependencies [2563bae]
+- Updated dependencies [2b323bb]
+  - @tallyui/core@6.6.0
+
 ## 6.5.0
 
 ### Patch Changes

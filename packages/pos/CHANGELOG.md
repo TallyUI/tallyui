@@ -1,5 +1,21 @@
 # @tallyui/pos
 
+## 6.6.0
+
+### Minor Changes
+
+- 0106357: Reports: `SalesFigures.brands` groups lines by their first brand like `categories`, from a new optional `brand` on the `LineJoin` answer and `ReportLine`. Lines without a brand are left out.
+- 79c38fa: Reports: `SalesFigures.cashiers` groups gross by the cashier each order records (WCPOS v2 "Cashiers"); orders with none share the `''` row. `ReportOrder.cashierId` carries a till order's `cashierRef` or a store order's `cashierId`.
+- 86a603a: Recount a store Z closure (ADR-093), as v2 does: `recountTenders` (cash, then every settled expected or counted tender, correction-only ones included), `recountCounted` (every tender typed, minor units at the currency's digits), `recountReason` (required, trimmed, at most 500 code points), `recountApproval` (approval fields hidden only for a real cashier with `manageClosures`), `settledOf` (settled drawer figures over the corrections), `useClosureRecount` (replay-safe correction id; credentials never kept) and `useStoreClosure` (one closure with its corrections, by id or the register's last).
+- 59a8174: Reports: `SalesFigures.whereSold.channel` splits gross into in-store and online rows (WCPOS v2 "Where sold"). `ReportOrder.inStore` marks an order rung in store; `reportOrderFromStoreOrder` takes an `inStore` option and defaults to WooCommerce's `createdVia` of `woocommerce-pos`.
+- 49d8d7e: Stock guard (PARITY 5-1), as in WCPOS v2. When the store's `preventOverselling` is on, `useSale().add` and `useSale().setQuantity` refuse a change that would sell more of a variant than its stock allows. The count covers every line of the variant, split lines included. Backorders `yes`/`notify` and the `backorder` status still sell, and a missing stock record refuses as "hasn't loaded on this device yet". The new option `stockFor(variantId)` gives the live stock; `add` falls back to the entry's own. `setQuantity` now returns its refusal (`string | null`) instead of `void`. Lowering or removing a line is never refused.
+
+### Patch Changes
+
+- Updated dependencies [2563bae]
+- Updated dependencies [2b323bb]
+  - @tallyui/core@6.6.0
+
 ## 6.5.0
 
 ### Minor Changes
