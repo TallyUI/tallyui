@@ -74,4 +74,47 @@ test.describe('RecountSheet', () => {
     expect(sheet!.y).toBeGreaterThanOrEqual(0);
     expect(sheet!.y + sheet!.height).toBeLessThanOrEqual(640);
   });
+
+  test('E4: a recount opened from the closure panel is recorded and shows in the panel', async ({ page }) => {
+    await page.getByTestId('open-closure-panel').click();
+    await expect(page.getByTestId('closure-panel')).toBeVisible();
+    await expect(page.getByTestId('closure-panel-title')).toHaveText('Closure #1');
+    await expect(page.getByTestId('closure-panel-correction-1')).toBeVisible();
+    await expect(page.getByTestId('closure-panel-correction-2')).toHaveCount(0);
+    await page.getByTestId('closure-panel-recount').click();
+    await expect(page.getByTestId('recount-sheet')).toBeVisible();
+    await expect(page.getByTestId('closure-panel')).toHaveCount(0);
+    await fillAll(page);
+    await page.getByTestId('recount-save').click();
+    await expect(page.getByTestId('recount-sheet')).toHaveCount(0);
+    await expect(page.getByTestId('closure-panel')).toBeVisible();
+    await expect(page.getByTestId('closure-panel-correction-2')).toBeVisible();
+    await expect(page.getByTestId('closure-panel-settled')).toContainText('after 1 recount');
+    await expect(page.getByTestId('last-recount')).toHaveText('{"cash":19500,"card":4500,"stripe":1200}');
+  });
+
+  test('E5: offline, the panel\'s Recount… is disabled and says Connect to recount', async ({ page }) => {
+    await page.getByTestId('demo-online').click();
+    await expect(page.getByTestId('demo-online')).toHaveText('Offline');
+    await page.getByTestId('open-closure-panel').click();
+    await expect(page.getByTestId('closure-panel-recount')).toBeDisabled();
+    await expect(page.getByTestId('closure-panel-recount-offline')).toHaveText('Connect to recount');
+  });
+
+  test('E6: cancelling a sheet opened from the panel brings the panel back unchanged', async ({ page }) => {
+    await page.getByTestId('open-closure-panel').click();
+    await page.getByTestId('closure-panel-recount').click();
+    await expect(page.getByTestId('recount-sheet')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('recount-sheet')).toHaveCount(0);
+    await expect(page.getByTestId('closure-panel')).toBeVisible();
+    await expect(page.getByTestId('closure-panel-correction-2')).toHaveCount(0);
+  });
+
+  test('E7: a sheet opened from open-recount does not bring up the panel on close', async ({ page }) => {
+    await openSheet(page);
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('recount-sheet')).toHaveCount(0);
+    await expect(page.getByTestId('closure-panel')).toHaveCount(0);
+  });
 });
