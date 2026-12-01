@@ -50,13 +50,14 @@ function sale(id: string, sessionId: string, payments: Omit<PosOrderPayment, 'id
 async function renderCounting(
   overrides?: Parameters<typeof RegisterHarness>[0]['overrides'],
   approve?: Parameters<typeof RegisterCount>[0]['approve'],
+  extra?: Partial<RegisterCountProps>,
 ) {
   const session = await seedSession(db, 10000);
   const row = await db.register_sessions.findOne(session.id).exec();
   await row?.incrementalPatch({ status: 'counting' });
   render(
     <RegisterHarness db={db} overrides={overrides}>
-      {(register) => <RegisterCount register={register} currency="EUR" approve={approve} />}
+      {(register) => <RegisterCount register={register} currency="EUR" approve={approve} {...extra} />}
     </RegisterHarness>,
   );
   await waitFor(() => expect(screen.getByTestId('register-count')).toBeTruthy());
@@ -69,10 +70,42 @@ const openTenders = async () => fireEvent.click(await screen.findByTestId('count
 const amount = () => (screen.getByTestId('count-amount') as HTMLInputElement).value;
 const key = (name: string) => fireEvent.click(screen.getByTestId(`count-key-${name}`));
 
+it('titles the count "Count the drawer" without a register name, and shows no description', async () => {
+  await renderCounting();
+  expect(screen.getByTestId('count-title').textContent).toBe('Count the drawer');
+  expect(screen.queryByTestId('count-description')).toBeNull();
+});
+
+it('titles the count "Close {registerName}" with the description under it, as v2', async () => {
+  await renderCounting(undefined, undefined, { registerName: 'Front Counter', description: 'US Store · open since 03:38' });
+  expect(screen.getByTestId('count-title').textContent).toBe('Close Front Counter');
+  expect(screen.getByTestId('count-description').textContent).toBe('US Store · open since 03:38');
+});
+
+it('puts Back to selling in the header as a labelled back button', async () => {
+  await renderCounting();
+  const back = screen.getByTestId('count-back');
+  expect(screen.getByTestId('count-header').contains(back)).toBe(true);
+  expect(back.getAttribute('aria-label')).toBe('Back to selling');
+});
+
+it('shows Cancel only with onCancel, and Cancel only calls it', async () => {
+  await renderCounting();
+  expect(screen.queryByTestId('count-cancel')).toBeNull();
+  cleanup();
+  await db.remove();
+  db = await createRegisterDb();
+  const onCancel = vi.fn();
+  const session = await renderCounting(undefined, undefined, { onCancel });
+  fireEvent.click(screen.getByTestId('count-cancel'));
+  expect(onCancel).toHaveBeenCalledTimes(1);
+  expect((await db.register_sessions.findOne(session.id).exec())?.status).toBe('counting');
+});
+
 it('labels the amount field, and shows a live variance line against the expected float', async () => {
   await renderCounting();
-  expect(screen.getByTestId('count-amount-label').textContent).toBe('Cash counted (€)');
-  expect(screen.getByTestId('count-amount').getAttribute('aria-label')).toBe('Cash counted (€)');
+  expect(screen.getByTestId('count-amount-label').textContent).toBe('Cash counted, float included');
+  expect(screen.getByTestId('count-amount').getAttribute('aria-label')).toBe('Cash counted, float included');
   enter('63.30');
   expect(screen.getByTestId('count-variance').textContent).toBe('Expected €100.00 · €36.70 short');
   enter('100.00');
