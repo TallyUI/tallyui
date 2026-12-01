@@ -185,6 +185,16 @@ describe('OrdersList Reopen (desk 2026-11-21)', () => {
     expect(screen.getByTestId(`order-${order.id}-reopen-error`).textContent).toBe("This sale can't be reopened here.");
   });
 
+  it('RR4 a refusal named like an Object member shows the generic sentence', async () => {
+    const order = await refused();
+    const onReopen = vi.fn(async () => { throw Object.assign(new Error('x'), { reason: 'toString' }); });
+    render(<OrdersList orders={[order]} onRetry={async () => 0} onReopen={onReopen} />);
+    await press(`order-${order.id}-reopen`);
+    const text = screen.getByTestId(`order-${order.id}-reopen-error`).textContent;
+    expect(text).toBe("This sale can't be reopened here.");
+    expect(text).not.toContain('function');
+  });
+
   it('R5 a refusal with no reason ends at "here."', async () => {
     const order = await refused();
     render(<OrdersList orders={[order]} onRetry={async () => 0} onReopen={vi.fn(async () => { throw new Error('boom'); })} />);

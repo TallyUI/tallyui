@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { useFormatMoney, useOptionalConnector, knownWarnings, type SettleOutcome } from '@tallyui/core';
-import { canCancelOnStore, canPayRestOnStore, canReverseOnStore, extrasNotSent, isRequeueableOrder, needsAdminReasonOf, needsAttention, noteDelivery, refundDueOf, REOPENABLE_CODES, settledOnStore, storeOrderLeft, TILL_SESSION_CLOSED, tillPayments, unrecordedLegs, UPDATE_UNSENDABLE, UPDATE_UNSENDABLE_MESSAGE, type OutboxState, type PosOrder } from '@tallyui/pos';
+import { canCancelOnStore, canPayRestOnStore, canReverseOnStore, extrasNotSent, isRequeueableOrder, needsAdminReasonOf, needsAttention, noteDelivery, refundDueOf, REOPENABLE_CODES, settledOnStore, storeOrderLeft, TILL_SESSION_CLOSED, tillPayments, unrecordedLegs, UPDATE_UNSENDABLE, UPDATE_UNSENDABLE_MESSAGE, type OutboxState, type PosOrder, type ReopenRefusal } from '@tallyui/pos';
 import { META_NOT_SENT, NOTE_NOT_SENT, orderReference, TAX_IDS_NOT_SENT } from './order-reference';
 import { sinceText } from './since-text';
 import { ConfirmDialog } from '../ui/confirm-dialog';
@@ -47,17 +47,19 @@ const legLabel = (method: string) => (method === 'cash' ? 'Cash' : 'Card');
 const legWording = (method: string, amount: string | undefined) => `${legLabel(method)} ${amount}: ${method === 'cash' ? 'hand it back from the drawer' : 'give it back on the card terminal'}`;
 const methodLabel = (method: string) => (method === 'cash' ? 'Cash' : 'Card terminal');
 const REOPEN_AGAIN_SENTENCE = "This order was changed in the online store after it was reopened here, so your change wasn't sent. Reopen the order and make the change again.";
-/** reopenRefusedOrder's refusal reasons (pos ReopenRefusal) as the cashier reads them; any other reason shows the generic line, never the code. */
-const REOPEN_REFUSAL_SENTENCES = new Map<string, string>([
-  ['not_found', 'This sale is no longer on this device.'],
-  ['store_order', "The online store already has this order, so it can't be reopened here."],
-  ['not_rejected', 'The online store no longer refuses this sale, so there is nothing to reopen.'],
-  ['code_not_reopenable', "Reopening can't fix what the online store refused here."],
-  ['already_replaced', 'This sale was already reopened as another sale.'],
-  ['session_closed', 'This sale is in a closed register session, so a manager settles it in Needs attention.'],
-  ['carried_draft_exists', "A parked sale already carries this sale's coupons. Resume that sale instead."],
-  ['coupon_carry_inexact', "This sale's coupons can't be carried exactly, so it can't be reopened here."],
-]);
+/** reopenRefusedOrder's refusal reasons as the cashier reads them. A Record, so a new pos ReopenRefusal fails typecheck until it has a sentence. */
+const REOPEN_REFUSAL_TEXT: Record<ReopenRefusal, string> = {
+  not_found: 'This sale is no longer on this device.',
+  store_order: "The online store already has this order, so it can't be reopened here.",
+  not_rejected: 'The online store no longer refuses this sale, so there is nothing to reopen.',
+  code_not_reopenable: "Reopening can't fix what the online store refused here.",
+  already_replaced: 'This sale was already reopened as another sale.',
+  session_closed: 'This sale is in a closed register session, so a manager settles it in Needs attention.',
+  carried_draft_exists: "A parked sale already carries this sale's coupons. Resume that sale instead.",
+  coupon_carry_inexact: "This sale's coupons can't be carried exactly, so it can't be reopened here.",
+};
+/** Looked up through a Map, so a stray code such as 'toString' never reaches Object.prototype; any other reason shows the generic line, never the code. */
+const REOPEN_REFUSAL_SENTENCES = new Map<string, string>(Object.entries(REOPEN_REFUSAL_TEXT));
 const REOPEN_REFUSED_SENTENCE = "This sale can't be reopened here.";
 
 /** Keeps an unparseable value as is, like medusapos's date util, since `Intl` throws on an invalid date. */
