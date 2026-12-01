@@ -28,7 +28,7 @@ export interface ClosureReads {
   get(context: SyncContext, id: string): Promise<StoreClosure | null>;
   last(context: SyncContext, registerId: string): Promise<StoreClosure | null>;
   /** Appends a recount (`counted` names every tender, `cash` included). Replay-safe by `correctionId`. `closure` is absent when this user may not read closures.
-   * `approval_locked` when the approver's account is locked out after failed attempts; `invalid` when the store refuses the body (id, counted or reason). */
+   * `approval_locked` when the store refuses further approval attempts for that name for now (a lockout after failed attempts, or an attempt it cannot count); `invalid` when the store refuses the body (id, counted or reason). */
   recount(context: SyncContext, id: string, input: { correctionId: string; counted: Record<string, number>; reason: string; approval?: ApproverCredentials }): Promise<{ closure?: StoreClosure } | { refused: 'approval_required' | 'approval_invalid' | 'approval_forbidden' | 'approval_locked' | 'invalid' | 'not_found' }>;
   /** Records one print and returns the closure; `forbidden` when this user may not print closures. */
   markPrinted(context: SyncContext, id: string): Promise<StoreClosure | { refused: 'forbidden' | 'not_found' }>;
