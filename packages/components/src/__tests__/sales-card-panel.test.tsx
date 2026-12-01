@@ -54,7 +54,7 @@ describe('SalesCardPanel', () => {
     expect(cells('detail-panel-row-0')).toEqual(['Coffee', '1', money(1500), money(500), money(1000), '66.7%']);
     expect(cells('detail-panel-row-1')).toEqual(['Scone', '1', money(1000), '—', '—', '—']);
     expect(cells('detail-panel-total')).toEqual(['All products', '2', money(2500), money(500), money(1000), '66.7%']);
-    expect(text('detail-panel-status')).toBe(`1 orders · ${money(2500)} · cost missing on 1 of 2 items`);
+    expect(text('detail-panel-status')).toBe(`1 order · ${money(2500)} · cost missing on 1 of 2 items`);
   });
 
   it('categories panel puts Share after the margin columns and names the uncategorised row', () => {
