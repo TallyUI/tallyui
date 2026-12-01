@@ -127,7 +127,7 @@ describe('SalesRoom Where sold and Brands cards', () => {
 
   it('splits gross between in store and online, largest first', () => {
     setup(salesFigures({ orders: [
-      order('s', '2026-11-11T09:00:00Z', 1500, { inStore: true }),
+      order('s', '2026-11-11T09:00:00Z', 1500, { inStore: true, taxMinor: 200 }),
       order('o1', '2026-11-11T10:00:00Z', 400),
       order('o2', '2026-11-11T11:00:00Z', 600),
     ], range: day, timezone: 'UTC' }));
