@@ -7,6 +7,7 @@ export { VStack, vstackVariants, type VStackProps } from './vstack';
 export { Icon, iconVariants, type IconProps } from './icon';
 export { createSvgIcon, type SvgIconProps } from './icon/svg-icon';
 export { ICON_NAMES, IconSetProvider, useIconSet, type IconName, type IconSet } from './icon/icon-set';
+export { tablerIconSet } from './icon/sets/tabler';
 export { SearchIcon } from './icon/search-icon';
 export { UserIcon } from './icon/user-icon';
 export { ShoppingCartIcon } from './icon/shopping-cart-icon';

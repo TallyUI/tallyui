@@ -30,6 +30,7 @@
   },
   "scripts": {
     "build": "tsup",
+    "icons:build": "node scripts/icons/build-sets.mjs",
     "typecheck": "tsc --noEmit"
   },
   "peerDependencies": {
