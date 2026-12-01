@@ -266,6 +266,28 @@ describe('wooClosures', () => {
       expect(await wooClosures.recount(ctx(), closureId, { ...input, approval })).toEqual({ refused });
     });
 
+    it.each([
+      ['with an approval', true],
+      ['without one', false],
+    ] as const)('maps 429 wcpos_approval_locked to approval_locked %s', async (_name, withApproval) => {
+      routes[recountPath] = refusal(429, 'wcpos_approval_locked');
+      expect(await wooClosures.recount(ctx(), closureId, withApproval ? { ...input, approval } : input)).toEqual({ refused: 'approval_locked' });
+      expect(closureRequests()).toHaveLength(1);
+    });
+
+    it('maps 400 rest_invalid_param to invalid', async () => {
+      routes[recountPath] = refusal(400, 'rest_invalid_param');
+      expect(await wooClosures.recount(ctx(), closureId, input)).toEqual({ refused: 'invalid' });
+    });
+
+    it.each([
+      [429, 'rest_cookie_invalid_nonce'],
+      [400, 'wcpos_other'],
+    ] as const)('still throws for a 429 or 400 with any other code', async (status, code) => {
+      routes[recountPath] = refusal(status, code);
+      await expect(wooClosures.recount(ctx(), closureId, input)).rejects.toThrow(`WooCommerce closure recount: HTTP ${status} ${code}`);
+    });
+
     it('maps a 404 to not_found', async () => {
       routes[recountPath] = refusal(404, 'wcpos_closure_not_found');
       expect(await wooClosures.recount(ctx(), closureId, input)).toEqual({ refused: 'not_found' });
