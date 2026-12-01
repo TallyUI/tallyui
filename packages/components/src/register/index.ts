@@ -10,6 +10,7 @@ export { RegisterPanel, type RegisterPanelProps } from './register-panel';
 export { RegisterColumn, type RegisterColumnProps } from './register-column';
 export { RegisterCount, APPROVAL_REQUIRED_TEXT, tenderLabel, type RegisterCountProps } from './register-count';
 export { ClosureSheet, type ClosureSheetProps } from './closure-sheet';
+export { RecountSheet, type RecountSheetProps } from './recount-sheet';
 export { SwitchConfirm, type SwitchConfirmProps } from './switch-confirm';
 export { HandoverSlip, type HandoverSlipProps } from './handover-slip';
 export { CashierSheet, type CashierSheetProps } from './cashier-sheet';
