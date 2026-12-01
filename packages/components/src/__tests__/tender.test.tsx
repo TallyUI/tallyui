@@ -409,13 +409,13 @@ describe('a plan keys its legs by payment id (#1133 prerequisite 1)', () => {
     expect(text('tender-plan')).toBe(label);
   }, 20_000);
 
-  it('D6: a pending leg taken under the plan does not count as taken', () => {
+  it('D6: a pending leg taken under the plan takes its row (TallyUI#1329)', () => {
     startPane();
     fireEvent.click(screen.getByTestId('tender-split-chip'));
     fireEvent.click(screen.getByTestId('tender-split-even-3'));
     expect(text('tender-plan')).toBe('1 of 3');
     act(() => { sale.addTender({ method: 'external', amountMinor: 500, status: 'pending' }); });
-    expect(text('tender-plan')).toBe('1 of 3');
+    expect(text('tender-plan')).toBe('2 of 3');
   }, 20_000);
 });
 
