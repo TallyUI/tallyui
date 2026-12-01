@@ -9,7 +9,7 @@ import type { LineJoin, ReportLine, ReportOrder, ReportRefund } from './types';
 // The createdVia WooCommerce stamps on an order rung in WCPOS or pushed from a TallyUI till (v2 cards/aggregate.ts:215).
 const WCPOS_CREATED_VIA = 'woocommerce-pos';
 
-function joinedLine(line: { productId?: string; variantId?: string; quantity: number }, join?: LineJoin): Pick<ReportLine, 'costMinor' | 'category'> {
+function joinedLine(line: { productId?: string; variantId?: string; quantity: number }, join?: LineJoin): Pick<ReportLine, 'costMinor' | 'category' | 'brand'> {
   const answer = join?.({
     ...(line.productId !== undefined ? { productId: line.productId } : {}),
     ...(line.variantId !== undefined ? { variantId: line.variantId } : {}),
@@ -18,6 +18,7 @@ function joinedLine(line: { productId?: string; variantId?: string; quantity: nu
     ...(typeof answer?.unitCostMinor === 'number' && Number.isFinite(answer.unitCostMinor)
       ? { costMinor: Math.round(answer.unitCostMinor * line.quantity) } : {}),
     ...(answer?.category ? { category: answer.category } : {}),
+    ...(answer?.brand ? { brand: answer.brand } : {}),
   };
 }
 

@@ -17,6 +17,8 @@ export interface ReportLine {
   costMinor?: number | null;
   /** The line's first category, when the caller joined one. */
   category?: ReportCategory;
+  /** The line's first brand, when the caller joined one. */
+  brand?: ReportCategory;
 }
 
 export interface ReportPayment { method: string; label?: string; amountMinor: number }
@@ -67,6 +69,6 @@ export interface ReportRefund {
   amountMinor: number;
 }
 
-/** The caller's product directory: a line's unit cost and first category. */
+/** The caller's product directory: a line's unit cost, first category and first brand. */
 export type LineJoin = (line: { productId?: string; variantId?: string }) =>
-  { unitCostMinor?: number | null; category?: ReportCategory } | undefined;
+  { unitCostMinor?: number | null; category?: ReportCategory; brand?: ReportCategory } | undefined;

@@ -159,6 +159,16 @@ it('always marks a till order in store', () => {
   expect(reportOrderFromPosOrder(finalizedSale(false).posOrder).inStore).toBe(true);
 });
 
+it('copies a joined brand in both adapters and omits the key on unbranded lines', () => {
+  const brand = { id: 'b1', name: 'Acme' };
+  const join = ({ productId }: { productId?: string }) => productId === 'p1' ? { brand } : {};
+  const { posOrder } = finalizedSale(false);
+  for (const result of [reportOrderFromPosOrder(posOrder, join), reportOrderFromStoreOrder(storeOrder, join)]) {
+    expect(result.lines[0].brand).toEqual(brand);
+    expect('brand' in result.lines[1]).toBe(false);
+  }
+});
+
 it('maps a StoreOrder', () => {
   const result = reportOrderFromStoreOrder(storeOrder);
   expect(result).toStrictEqual({

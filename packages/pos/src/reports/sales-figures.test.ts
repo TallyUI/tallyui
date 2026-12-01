@@ -79,6 +79,51 @@ describe('Where sold by channel', () => {
   });
 });
 
+describe('Brands', () => {
+  const acme = { id: 'b1', name: 'Acme' };
+  const input = { range, timezone: 'UTC', orders: [
+    order({ totalMinor: 2400, lines: [
+      line({ key: 'p1', brand: acme, quantity: 2, netMinor: 1000, costMinor: 600 }),
+      line({ key: 'p3', netMinor: 700 }),
+      line({ key: 'p6', brand: { id: 'y', name: 'Yew' }, netMinor: 700 }),
+    ] }),
+    order({ id: 'o2', totalMinor: 1900, lines: [
+      line({ key: 'p2', brand: acme, netMinor: 500 }),
+      line({ key: 'p4', brand: { id: 'zed', name: 'Zed' }, quantity: 3, netMinor: 700 }),
+      line({ key: 'p5', brand: { id: 'a', name: 'Alpha' }, quantity: 3, netMinor: 700 }),
+    ] }),
+  ] };
+
+  it('groups branded lines across orders and sorts by net, quantity, then name', () => {
+    expect(salesFigures(input).brands.map(({ key, name, quantity, netMinor }) => ({ key, name, quantity, netMinor }))).toEqual([
+      { key: 'b1', name: 'Acme', quantity: 3, netMinor: 1500 },
+      { key: 'a', name: 'Alpha', quantity: 3, netMinor: 700 },
+      { key: 'zed', name: 'Zed', quantity: 3, netMinor: 700 },
+      { key: 'y', name: 'Yew', quantity: 1, netMinor: 700 },
+    ]);
+  });
+
+  it('computes brand margin from costed lines and counts missing costs', () => {
+    expect(salesFigures(input).brands.find(row => row.key === 'b1')?.margin).toMatchObject({
+      costMinor: 600, costedNetMinor: 1000, missingLines: 1, marginPct: 0.4,
+    });
+  });
+
+  it('returns no brands for unbranded lines or an empty period', () => {
+    expect(salesFigures({ ...input, orders: [order({ lines: [line()] })] }).brands).toEqual([]);
+    expect(salesFigures({ ...input, orders: [] }).brands).toEqual([]);
+  });
+
+  it('excludes branded lines outside the report range', () => {
+    const outside = order({ at: '2026-11-09T10:00:00Z', lines: [line({ brand: acme })] });
+    expect(salesFigures({ ...input, orders: [outside] }).brands).toEqual([]);
+  });
+
+  it('keeps all lines in categories, including unbranded lines', () => {
+    expect(salesFigures(input).categories).toMatchObject([{ key: '', quantity: 11, netMinor: 4300 }]);
+  });
+});
+
 describe('hourly bucket (#1232)', () => {
   const day = { from: '2026-11-11', to: '2026-11-11' };
   const timezone = 'Pacific/Auckland';
