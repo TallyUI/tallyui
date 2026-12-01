@@ -50,6 +50,26 @@ describe('ClosurePanel', () => {
     expect(text('expected-voucher')).toContain(money(300));
   });
 
+  it('signs the cash hero short and over', () => {
+    setup(state(closure));
+    expect(text('variance-cash')).toBe(`−${money(500)}`);
+    expect(text('variance-eyebrow')?.toLowerCase()).toContain('short');
+    cleanup();
+    setup(state({ ...closure, counted: { cash: 10300, card: 5000 }, variance: { cash: 300, card: 0 } }));
+    expect(text('variance-cash')).toBe(`+${money(300)}`);
+    expect(text('variance-eyebrow')?.toLowerCase()).toContain('over');
+  });
+
+  it('formats a zero-digit currency in the figures and the notice', () => {
+    const yen = (minor: number) => formatMoney({ amount: minor, currency: 'JPY' });
+    setup(state({
+      ...closure, expected: { cash: 10000 }, counted: { cash: 9500 }, variance: { cash: -500 },
+      corrections: [recount(1, { cash: 10000 })],
+    }), { currency: 'JPY' });
+    expect(text('settled')).toBe(`Recorded ${yen(9500)} · ${yen(500)} short. Settled at ${yen(10000)} after 1 recount.`);
+    expect(text('counted-cash')).toBe(yen(10000));
+  });
+
   it('names the recorded result and the recount count in the notice', () => {
     setup(state({ ...closure, corrections: [recount(1, { cash: 10000 })] }));
     expect(text('settled')).toBe(`Recorded ${money(9500)} · ${money(500)} short. Settled at ${money(10000)} after 1 recount.`);

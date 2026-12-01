@@ -65,7 +65,7 @@ export function ClosurePanel({ state, currency, online, onRecount, onClose, scop
           {state.error !== undefined && (
             <>
               <Text testID="closure-panel-error" className="text-destructive">{errorText(state.error)}</Text>
-              <Button testID="closure-panel-retry" variant="outline" onPress={() => void state.refetch()}><Text>Retry</Text></Button>
+              <Button testID="closure-panel-retry" variant="outline" className="min-h-11" onPress={() => void state.refetch()}><Text>Retry</Text></Button>
             </>
           )}
           {!state.loading && state.error === undefined && !closure && <Text testID="closure-panel-empty">No closure to show</Text>}
