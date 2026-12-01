@@ -1,7 +1,8 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ORDER_META_MAX } from '@tallyui/core';
 import { PortalHost } from '@tallyui/primitives';
-import { OrderNoteSheet } from '../sale/order-note-sheet';
+import { OrderNoteSheet, type OrderNoteSheetProps } from '../sale/order-note-sheet';
 
 afterEach(cleanup);
 
@@ -45,5 +46,93 @@ describe('OrderNoteSheet', () => {
     rerender(<><OrderNoteSheet {...props} taxExempt={{ checked: true, onCheckedChange }} /><PortalHost /></>);
     fireEvent.click(screen.getByRole('switch', { name: 'Tax exempt', checked: true }));
     expect(onCheckedChange).toHaveBeenCalledWith(false);
+  });
+
+  const sheet = (customFields?: OrderNoteSheetProps['customFields']) => <><OrderNoteSheet value="" onChangeText={vi.fn()}
+    onOpenChange={vi.fn()} customFields={customFields} /><PortalHost /></>;
+  const press = (id: string) => fireEvent.click(screen.getByTestId(`order-custom-field-${id}`));
+  const change = (name: string, value: string) => fireEvent.change(screen.getByRole('textbox', { name }), { target: { value } });
+  const gift = { key: 'Gift', value: 'Yes' };
+
+  it('CF1 draws no custom fields without the prop', { timeout: 20_000 }, () => {
+    render(sheet());
+    expect(screen.queryByTestId('order-custom-fields')).toBeNull();
+  });
+
+  it('CF2 draws public fields and skips private ones; editing a value calls onSet', { timeout: 20_000 }, () => {
+    const onSet = vi.fn();
+    render(sheet({ entries: [gift, { key: '_till', value: 'x' }, { key: 'PO', value: '42' }], onSet }));
+    expect(screen.getByTestId('order-custom-field-key-0').textContent).toBe('Gift');
+    expect(screen.getByTestId('order-custom-field-key-2').textContent).toBe('PO');
+    expect(screen.queryByTestId('order-custom-field-key-1')).toBeNull();
+    expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'PO' }).value).toBe('42');
+    change('PO', '43');
+    expect(onSet).toHaveBeenCalledWith('PO', '43');
+  });
+
+  it('CF3 Remove calls onSet with null', { timeout: 20_000 }, () => {
+    const onSet = vi.fn();
+    render(sheet({ entries: [gift], onSet }));
+    expect(screen.getByRole('button', { name: 'Remove Gift' })).toBe(screen.getByTestId('order-custom-field-remove-0'));
+    press('remove-0');
+    expect(onSet).toHaveBeenCalledWith('Gift', null);
+  });
+
+  it('CF4 Add custom field enters a draft that adds through onSet', { timeout: 20_000 }, () => {
+    const onSet = vi.fn(() => true);
+    render(sheet({ entries: [], onSet }));
+    press('add');
+    const save = screen.getByTestId('order-custom-field-new-save');
+    expect(save.hasAttribute('disabled') || save.getAttribute('aria-disabled') === 'true').toBe(true);
+    change('Key', 'Gift'); change('Value', 'Yes'); press('new-save');
+    expect(onSet).toHaveBeenCalledWith('Gift', 'Yes');
+    expect(screen.queryByTestId('order-custom-field-new')).toBeNull();
+    expect(screen.getByTestId('order-custom-field-add')).toBeTruthy();
+  });
+
+  it('CF5 a refused add keeps the draft', { timeout: 20_000 }, () => {
+    const onSet = vi.fn(() => false);
+    render(sheet({ entries: [], onSet }));
+    press('add'); change('Key', 'Gift'); press('new-save');
+    expect(onSet).toHaveBeenCalledWith('Gift', '');
+    expect(screen.getByTestId('order-custom-field-new')).toBeTruthy();
+    expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Key' }).value).toBe('Gift');
+  });
+
+  it('CF6 a key the sale already has is refused locally', { timeout: 20_000 }, () => {
+    const onSet = vi.fn();
+    render(sheet({ entries: [gift], onSet }));
+    press('add'); change('Key', ' Gift '); press('new-save');
+    expect(onSet).not.toHaveBeenCalled();
+    const alert = screen.getByTestId('order-custom-field-new-error');
+    expect(alert.getAttribute('role')).toBe('alert');
+    expect(alert.textContent).toBe('This sale already has a custom field named "Gift".');
+  });
+
+  it('CF7 hides Add custom field at ORDER_META_MAX entries, private ones counted', { timeout: 20_000 }, () => {
+    const entries = Array.from({ length: ORDER_META_MAX - 1 }, (_, index) => ({ key: `k${index}`, value: '' }));
+    const onSet = vi.fn();
+    const { rerender } = render(sheet({ entries: [...entries, { key: '_p', value: '' }], onSet }));
+    expect(screen.queryByTestId('order-custom-field-add')).toBeNull();
+    rerender(sheet({ entries, onSet }));
+    expect(screen.getByTestId('order-custom-field-add')).toBeTruthy();
+  });
+
+  it("CF8 shows the caller's error as an alert", { timeout: 20_000 }, () => {
+    render(sheet({ entries: [], onSet: vi.fn(), error: 'No.' }));
+    const alert = screen.getByTestId('order-custom-fields-error');
+    expect(alert.getAttribute('role')).toBe('alert');
+    expect(alert.textContent).toBe('No.');
+  });
+
+  it('CF9 Cancel discards the draft without calling onSet', { timeout: 20_000 }, () => {
+    const onSet = vi.fn();
+    render(sheet({ entries: [], onSet }));
+    press('add'); change('Key', 'Gift'); change('Value', 'Yes'); press('new-cancel');
+    expect(screen.queryByTestId('order-custom-field-new')).toBeNull();
+    press('add');
+    expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Key' }).value).toBe('');
+    expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Value' }).value).toBe('');
+    expect(onSet).not.toHaveBeenCalled();
   });
 });

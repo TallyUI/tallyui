@@ -63,8 +63,9 @@ export function Cart({ sale, taxLabel = (ratePpm: number) => `Tax ${ratePpm / 10
      * on `sale.order.note`, and the note row above the buttons shows that note and opens the sheet too. `label`
      * names the note (default "Customer note"; a platform whose note the customer never sees passes its own, e.g.
      * "Order note"). Needs `checkout`; when given, it replaces `checkout.note`. With `tenderLedger`, an "Order details"
-     * button under the ledger opens the same sheet while the sale is in tender. */
-    noteSheet?: { label?: string };
+     * button under the ledger opens the same sheet while the sale is in tender.
+     * `customFields` adds v2's Custom fields to the sheet, editing `sale.order.meta` through `sale.setMeta`. */
+    noteSheet?: { label?: string; customFields?: boolean };
     /** v2's checkout cart (stilled-cart.tsx): while `sale.stage` is tender, the payments ledger (each leg with its status and Cancel payment, then Total, Paid and Remaining) sits under the totals in place of the foot. `methods` names the legs, as on Tender. Pair it with `<Tender ledger={false} />`. `confirmVoid` asks v2's "Cancel this payment?" before a leg is voided (default `false`). `beforeVoid` runs before Cancel payment voids a leg, as on TenderLedger. */
     tenderLedger?: { methods?: PaymentMethodDescriptor[]; confirmVoid?: boolean; beforeVoid?: ComponentProps<typeof TenderLedger>['beforeVoid']; afterVoid?: ComponentProps<typeof TenderLedger>['afterVoid'] };
     /** WCPOS v2's split-by-item bill (stilled-cart.tsx): the cart is read-only, and each line whose quantity is a positive
@@ -100,6 +101,7 @@ export function Cart({ sale, taxLabel = (ratePpm: number) => `Tax ${ratePpm / 10
   const { order } = sale;
   const [noteOpen, setNoteOpen] = useState(false);
   const [taxExemptRefused, setTaxExemptRefused] = useState(false);
+  const [metaRefused, setMetaRefused] = useState(false);
   const [reasonDraft, setReasonDraft] = useState({ text: '', certificateId: '' });
   const [taxExemptReasonRefused, setTaxExemptReasonRefused] = useState(false);
   const [reasonAlert, setReasonAlert] = useState(false);
@@ -321,6 +323,11 @@ export function Cart({ sale, taxLabel = (ratePpm: number) => `Tax ${ratePpm / 10
         </Pressable>
       </View>}
       {noteSheet && noteOpen ? <OrderNoteSheet value={order.note} onChangeText={sale.setNote}
+        customFields={noteSheet.customFields ? {
+          entries: order.meta ?? [],
+          onSet: (key, value) => { const ok = sale.setMeta(key, value); setMetaRefused(!ok); return ok; },
+          error: metaRefused && sale.error ? saleErrorText(t, sale.error) : null,
+        } : undefined}
         label={noteSheet.label} onOpenChange={onNoteOpenChange} taxExempt={sale.taxExemptAvailable || sale.taxExempt ? {
           checked: sale.taxExempt, onCheckedChange: (on) => setTaxExemptRefused(sale.setTaxExempt(on) === false),
           error: taxExemptRefused && sale.error ? saleErrorText(t, sale.error) : null,
