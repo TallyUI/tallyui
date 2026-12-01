@@ -11,11 +11,11 @@ const unusedTotals = {
   perpetual_sales_total_minor: 0, perpetual_refunds_total_minor: 0,
 };
 
-/** Settled drawer figures, or null for a blind closure. A withheld total is absent, never 0 (StoreClosure), so never report totals. */
+/** No settled figures if expected or counted is withheld. A withheld total is absent, never 0 (StoreClosure), so never report totals. */
 export function settledOf(closure: StoreClosure) {
-  if (closure.expected === undefined) return null;
+  if (closure.expected === undefined || closure.counted === undefined) return null;
   const { settled: { expected, counted, variance }, touched } = deriveSettled({
-    expected: closure.expected, counted: closure.counted ?? {}, variance: closure.variance ?? {}, ...unusedTotals,
+    expected: closure.expected, counted: closure.counted, variance: closure.variance ?? {}, ...unusedTotals,
   }, closure.corrections ?? []);
   return { expected, counted, variance, touched: new Set([...touched].filter(field => /^(expected|counted|variance)\./.test(field))) };
 }

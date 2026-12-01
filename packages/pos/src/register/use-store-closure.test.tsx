@@ -104,4 +104,33 @@ describe('useStoreClosure', () => {
     await act(async () => stale.resolve(closure));
     expect(result.current.closure).toBeNull();
   });
+  it('S7: a kept refetch reads the new target', async () => {
+    const { get, connector } = setup();
+    get.mockImplementation(async (_, id) => ({ ...closure, id }));
+    const { result, rerender } = renderHook(({ id }) => useStoreClosure(connector, context, { id }), { initialProps: { id: 'a' } });
+    const refetch = result.current.refetch;
+    rerender({ id: 'b' });
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    await act(() => refetch());
+    expect(get.mock.calls).toEqual([[context, 'a'], [context, 'b'], [context, 'b']]);
+    expect(result.current).toMatchObject({ loading: false, closure: { ...closure, id: 'b' } });
+  });
+  it('S8: a kept refetch resolves without reading after unmount', async () => {
+    const { get, last, connector } = setup();
+    const { result, unmount } = renderHook(() => useStoreClosure(connector, context, { last: 'r1' }));
+    const refetch = result.current.refetch;
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    unmount();
+    await expect(refetch()).resolves.toBeUndefined();
+    expect(last).toHaveBeenCalledExactlyOnceWith(context, 'r1');
+    expect(get).toHaveBeenCalledExactlyOnceWith(context, 'c1');
+  });
+  it('S9: refetch keeps its identity across targets', async () => {
+    const { connector } = setup();
+    const { result, rerender } = renderHook(({ id }) => useStoreClosure(connector, context, { id }), { initialProps: { id: 'a' } });
+    const refetch = result.current.refetch;
+    rerender({ id: 'b' });
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.refetch).toBe(refetch);
+  });
 });
