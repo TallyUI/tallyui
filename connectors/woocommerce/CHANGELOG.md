@@ -1,5 +1,17 @@
 # @tallyui/connector-woocommerce
 
+## 6.6.0
+
+### Minor Changes
+
+- 2b323bb: `ClosureReads.recount` gains two typed refusals: `approval_locked` when the store refuses further approval attempts for that name for now (WooCommerce answers 429 `wcpos_approval_locked`), and `invalid` when the store refuses the body (400 `rest_invalid_param`). The WooCommerce connector now returns these instead of throwing. A consumer that switches over `refused` exhaustively needs the two new cases.
+
+### Patch Changes
+
+- Updated dependencies [2563bae]
+- Updated dependencies [2b323bb]
+  - @tallyui/core@6.6.0
+
 ## 6.5.0
 
 ### Patch Changes
