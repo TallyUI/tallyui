@@ -12,7 +12,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from '../ui/table';
 import { Button } from '../ui/button';
 import { Text } from '../ui/text';
-import { UNKNOWN, categoryLabel, paymentLabel, percent, productLabel, taxLabel } from './cards';
+import { UNKNOWN, categoryLabel, ordersNote, paymentLabel, percent, productLabel, taxLabel } from './cards';
 
 export type SalesPanelId = 'payments' | 'products' | 'categories' | 'taxes';
 export interface SalesCardPanelProps {
@@ -116,7 +116,7 @@ export function SalesCardPanel({ card, figures, currency, scope, onClose, onExpo
           </Table>
           <DialogFooter testID="detail-panel-footer" className="flex-row items-center gap-2">
             <Text testID="detail-panel-status" className="flex-1 text-sm text-muted-foreground">
-              {`${totals.orderCount} orders · ${money(totals.grossMinor)}${costMissing}`}
+              {`${ordersNote(totals.orderCount)} · ${money(totals.grossMinor)}${costMissing}`}
             </Text>
             <Button testID="detail-panel-close" variant="outline" className="min-h-11" onPress={onClose}><Text>Close</Text></Button>
             {onExportCsv && (

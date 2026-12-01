@@ -133,7 +133,8 @@ describe('SalesRoom Where sold and Brands cards', () => {
     ], range: day, timezone: 'UTC' }));
     expect(text('card-where-sold-figure')).toBe(money(2500));
     expect(text('card-where-sold-legend-0')).toContain('In store');
-    expect(text('card-where-sold-legend-0')).toContain('1 orders');
+    expect(text('card-where-sold-legend-0')).toContain('1 order');
+    expect(text('card-where-sold-legend-0')).not.toContain('1 orders');
     expect(text('card-where-sold-legend-0')).toContain(money(1500));
     expect(text('card-where-sold-legend-1')).toContain('Online');
     expect(text('card-where-sold-legend-1')).toContain('2 orders');
@@ -207,7 +208,8 @@ describe('SalesRoom Cashiers card', () => {
     expect(text('card-cashiers-legend-0')).toContain('2 orders');
     expect(text('card-cashiers-legend-0')).toContain(money(1000));
     expect(text('card-cashiers-legend-1')).toContain('Ana');
-    expect(text('card-cashiers-legend-1')).toContain('1 orders');
+    expect(text('card-cashiers-legend-1')).toContain('1 order');
+    expect(text('card-cashiers-legend-1')).not.toContain('1 orders');
     expect(text('card-cashiers-legend-1')).toContain(money(400));
   });
 
@@ -251,6 +253,19 @@ describe('SalesRoom Cashiers card', () => {
     const figures = salesFigures({ orders: [order('one', at, 400, { cashierId: 'u1' })], range: day, timezone: 'UTC' });
     render(<SalesCards figures={figures} currency="EUR" />);
     expect(text('card-cashiers-legend-0')).toContain('Unknown');
+  });
+
+  it('PL1 the Payments legend says 1 order for one order and 2 orders for two', () => {
+    setup(salesFigures({ orders: [
+      order('p1', at, 1500, { payments: [{ method: 'card', amountMinor: 1500 }] }),
+      order('p2', at, 1000, { payments: [{ method: 'card', amountMinor: 1000 }] }),
+      order('p3', at, 400, { payments: [{ method: 'cash', amountMinor: 400 }] }),
+    ], range: day, timezone: 'UTC' }));
+    expect(text('card-payments-legend-0')).toContain('card');
+    expect(text('card-payments-legend-0')).toContain('2 orders');
+    expect(text('card-payments-legend-1')).toContain('cash');
+    expect(text('card-payments-legend-1')).toContain('1 order');
+    expect(text('card-payments-legend-1')).not.toContain('1 orders');
   });
 });
 

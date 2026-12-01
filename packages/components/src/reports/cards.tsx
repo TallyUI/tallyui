@@ -37,6 +37,8 @@ export const paymentLabel = (row: PaymentRow) =>
 export const productLabel = (row: GroupRow) => row.name || 'Unknown';
 export const categoryLabel = (row: GroupRow) => (row.key === '' ? 'Uncategorised' : row.name);
 export const taxLabel = (row: TaxRow) => row.label || 'Tax';
+/** "1 order" / "N orders" for legend notes and panel status lines (v2 reports.n_orders_note_one / _other). */
+export const ordersNote = (count: number) => `${count} ${count === 1 ? 'order' : 'orders'}`;
 
 interface Share { label: string; value: number; text: string; note?: string; swatch: string }
 
@@ -126,10 +128,10 @@ export function SalesCards({ figures, currency, onOpenCard, cashierName, hide }:
   const categoryNet = categories.reduce((sum, row) => sum + row.netMinor, 0);
   const brandNet = brands.reduce((sum, row) => sum + row.netMinor, 0);
   const paymentShares = shares(payments.rows, (row) => ({
-    label: paymentLabel(row), value: row.amountMinor, text: money(row.amountMinor), note: `${row.orders} orders`,
+    label: paymentLabel(row), value: row.amountMinor, text: money(row.amountMinor), note: ordersNote(row.orders),
   }), money);
   const whereSoldShares = shares(whereSold.channel, (row) => ({
-    label: row.key === 'store' ? 'In store' : 'Online', value: row.amountMinor, text: money(row.amountMinor), note: `${row.orders} orders`,
+    label: row.key === 'store' ? 'In store' : 'Online', value: row.amountMinor, text: money(row.amountMinor), note: ordersNote(row.orders),
   }), money);
   const categoryShares = shares(categories, (row) => ({
     label: categoryLabel(row), value: row.netMinor, text: money(row.netMinor), note: `${row.quantity} sold`,
@@ -138,7 +140,7 @@ export function SalesCards({ figures, currency, onOpenCard, cashierName, hide }:
     label: row.name || 'Unknown', value: row.netMinor, text: money(row.netMinor), note: `${row.quantity} sold`,
   }), money);
   const cashierShares = shares(cashiers, (row) => ({
-    label: (row.key && cashierName?.(row.key)) || 'Unknown', value: row.amountMinor, text: money(row.amountMinor), note: `${row.orders} orders`,
+    label: (row.key && cashierName?.(row.key)) || 'Unknown', value: row.amountMinor, text: money(row.amountMinor), note: ordersNote(row.orders),
   }), money);
   const taxShares = shares(taxes, (row) => ({
     label: taxLabel(row), value: row.taxMinor, text: money(row.taxMinor),
@@ -174,7 +176,7 @@ export function SalesCards({ figures, currency, onOpenCard, cashierName, hide }:
       </ReportCard>)}
       {shows('payments') && (<ReportCard id="payments" name="Payments" figure={money(totals.grossMinor)} {...card}>
         {payments.rows.length === 0 ? <Empty testID="card-payments-empty">No payments in this period</Empty> : (
-          <><ProportionalBar shares={paymentShares} /><Legend shares={paymentShares} /></>
+          <><ProportionalBar shares={paymentShares} /><Legend testID="card-payments-legend" shares={paymentShares} /></>
         )}
       </ReportCard>)}
       {shows('where-sold') && (<ReportCard id="where-sold" name="Where sold" figure={money(totals.grossMinor)} {...card}>
