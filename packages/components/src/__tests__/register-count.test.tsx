@@ -102,6 +102,33 @@ it('shows Cancel only with onCancel, and Cancel only calls it', async () => {
   expect((await db.register_sessions.findOne(session.id).exec())?.status).toBe('counting');
 });
 
+it('pins the header outside the scroll, so Back to selling stays in view', async () => {
+  await renderCounting();
+  const header = screen.getByTestId('count-header');
+  expect(screen.getByTestId('register-count').contains(header)).toBe(true);
+  expect(screen.getByTestId('count-scroll').contains(header)).toBe(false);
+});
+
+it('titles the count as a heading', async () => {
+  await renderCounting();
+  expect(screen.getByTestId('count-title').getAttribute('role')).toBe('heading');
+});
+
+it('disables Back to selling and Cancel while a close is in flight', async () => {
+  let release!: (value: { approvedBy: string }) => void;
+  const approve = vi.fn(() => new Promise<{ approvedBy: string }>((resolve) => { release = resolve; }));
+  await renderCounting({ varianceThreshold: 500 }, approve, { onCancel: vi.fn() });
+  enter('1.00');
+  fireEvent.click(closeButton());
+  await waitFor(() => expect(approve).toHaveBeenCalledTimes(1));
+  expect((screen.getByTestId('count-back') as HTMLButtonElement).disabled).toBe(true);
+  expect((screen.getByTestId('count-cancel') as HTMLButtonElement).disabled).toBe(true);
+  await act(async () => release({ approvedBy: 'manager-1' }));
+  await waitFor(async () =>
+    expect(await db.register_sessions.find({ selector: { status: 'closed' } }).exec()).toHaveLength(1),
+  );
+});
+
 it('labels the amount field, and shows a live variance line against the expected float', async () => {
   await renderCounting();
   expect(screen.getByTestId('count-amount-label').textContent).toBe('Cash counted, float included');

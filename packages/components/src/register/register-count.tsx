@@ -320,20 +320,21 @@ export function RegisterCount({ register, currency, approve, onPrint, failureTex
 
   return (
     <View testID="register-count" className={cn('bg-card flex-1 rounded-md', className)}>
-      <ScrollView className="flex-1" contentContainerClassName="gap-3 p-4">
-        <View testID="count-header" className="min-h-11 flex-row items-center gap-3">
-          <IconButton testID="count-back" variant="ghost" size="sm" accessibilityLabel="Back to selling" disabled={busy}
-            onPress={() => attempt(() => saving(actions.backToSelling))}>
-            <ChevronLeftIcon size={18} />
-          </IconButton>
-          <View className="h-9 w-9 items-center justify-center rounded-full bg-muted">
-            <CashRegisterIcon size={18} />
-          </View>
-          <View className="min-w-0 flex-1">
-            <Text testID="count-title" className="text-lg font-semibold" numberOfLines={1}>{registerName ? `Close ${registerName}` : 'Count the drawer'}</Text>
-            {!!description && <Text testID="count-description" className="text-sm text-muted-foreground" numberOfLines={1}>{description}</Text>}
-          </View>
+      {/* Pinned above the scroll, as the footer is below it: the way back stays in view while the tiles scroll (v2's dialog header). */}
+      <View testID="count-header" className="min-h-11 flex-row items-center gap-3 border-b border-border px-4 py-3">
+        <IconButton testID="count-back" variant="ghost" size="lg" accessibilityLabel="Back to selling" disabled={busy}
+          onPress={() => attempt(() => saving(actions.backToSelling))}>
+          <ChevronLeftIcon size={18} />
+        </IconButton>
+        <View className="h-9 w-9 items-center justify-center rounded-full bg-muted">
+          <CashRegisterIcon size={18} />
         </View>
+        <View className="min-w-0 flex-1">
+          <Text testID="count-title" role="heading" aria-level={2} className="text-lg font-semibold" numberOfLines={1}>{registerName ? `Close ${registerName}` : 'Count the drawer'}</Text>
+          {!!description && <Text testID="count-description" className="text-sm text-muted-foreground" numberOfLines={1}>{description}</Text>}
+        </View>
+      </View>
+      <ScrollView testID="count-scroll" className="flex-1" contentContainerClassName="gap-3 p-4">
         <Label testID="count-amount-label" nativeID={AMOUNT_LABEL_ID}>
           Cash counted, float included
         </Label>
@@ -484,10 +485,10 @@ export function RegisterCount({ register, currency, approve, onPrint, failureTex
       {/* Pinned below the scroll, not inside it: at phone height the tiles alone can push these
           past the fold, and the Front desk asked for Close to stay reachable without hunting. */}
       <View className="flex-row justify-end gap-2 border-t border-border p-4">
-        {onCancel && <Button testID="count-cancel" variant="outline" className="min-h-11" disabled={busy} onPress={onCancel}><Text>Cancel</Text></Button>}
+        {onCancel && <Button testID="count-cancel" variant="outline" className="min-h-14" disabled={busy} onPress={onCancel}><Text>Cancel</Text></Button>}
         <Button
           testID="count-close"
-          className="min-h-11"
+          className="min-h-14"
           disabled={!valid || otherTendersInvalid || busy}
           onPress={onClose}
         >
