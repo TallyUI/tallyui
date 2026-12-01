@@ -16,6 +16,7 @@ import { ChargeForm } from './charge-form';
 import { LinePopover } from './line-popover';
 import { OrderNoteSheet } from './order-note-sheet';
 import { TenderLedger } from './tender-ledger';
+import { CheckoutTitle } from './checkout-title';
 import { ShoppingCartIcon } from '../ui';
 import { useT } from '../i18n';
 import { useShortcut } from '../shell/shortcuts';
@@ -23,7 +24,7 @@ import { saleErrorText } from './sale-error-text';
 
 /** `taxLabel` names each tax row; VAT isn't universal, so a platform passes its own (medusapos passes `VAT ${rate}%`). */
 export function Cart({ sale, taxLabel = (ratePpm: number) => `Tax ${ratePpm / 10000}%`, taxDisplay = 'itemized', canEditPrice = false, onPriceChange, quickDiscounts, taxClasses, afterSubtotal, showTotal = true, couponDiscountMinor, orderActions = true, orderDiscountChips = true, checkout, noteSheet, tenderLedger, picker, lineEditor = 'inline',
-  lineCommit = 'apply', columns, chargeTaxSwitch = true,
+  lineCommit = 'apply', columns, chargeTaxSwitch = true, checkoutTitle = false,
   emptyIcon = <ShoppingCartIcon size={48} />, emptyText = 'Tap a product to start a sale' }:
   { sale: ReturnType<typeof useSale>;
     /** Names each tax row from its rate. The second argument carries the row's own tax `code` (when it has one) and `ratePpm`, so two rates with the same percentage can be told apart. */
@@ -56,6 +57,8 @@ export function Cart({ sale, taxLabel = (ratePpm: number) => `Tax ${ratePpm / 10
     /** Swaps the Cash and Card terminal row for v2's foot, `CartFoot`: "Checkout {total}" calls `onCheckout`, and the
      * ⋮ menu lists `actions`, with `note` above the buttons. Absent: the Cash and Card terminal row. */
     checkout?: { onCheckout: () => void; actions?: readonly CartFootAction[]; note?: { text: string; onPress: () => void } };
+    /** WCPOS v2's checkout title: while `sale.stage` is tender, the order reference, customer (or Guest), day and time sit above the lines. Default `false`. */
+    checkoutTitle?: boolean;
     /** v2's note editing, owned by the Cart: the ⋮ menu gains "Order details" (first), which opens `OrderNoteSheet`
      * on `sale.order.note`, and the note row above the buttons shows that note and opens the sheet too. `label`
      * names the note (default "Customer note"; a platform whose note the customer never sees passes its own, e.g.
@@ -224,6 +227,7 @@ export function Cart({ sale, taxLabel = (ratePpm: number) => `Tax ${ratePpm / 10
       onApply={(patch) => sale.updateLine(line.id, patch)} onClose={() => setForm(null)} /> : null}
   </>;
   return <View dataSet={{ print: 'hide' }} className="flex-1 min-h-0" onLayout={(event) => setCartWidth(event.nativeEvent.layout.width)}>
+    {checkoutTitle && sale.stage.kind === 'tender' ? <CheckoutTitle order={order} testID="cart-checkout-title" /> : null}
     {empty ? null : <CartColumnHeads showPrice={showPrice} columns={columns} picking={picker !== undefined} />}
     <CartPanel items={order.lineItems} renderItem={renderItem} pulseKey={(line) => line.quantity} identity={order.id}
     footerClassName="px-2 py-2"

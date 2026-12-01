@@ -1,0 +1,53 @@
+import { act, cleanup, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it } from 'vitest';
+import { Cart } from '../sale/cart';
+import { CheckoutTitle } from '../sale/checkout-title';
+import { orderReference } from '../sale/order-reference';
+import { blue, sale, SaleHarness, traits } from './sale-harness';
+
+afterEach(cleanup);
+
+const order = { id: 'order_0123456789abcdef', customer: null, createdAt: '2026-12-01T15:07:00' };
+const now = new Date('2026-12-01T18:00:00');
+
+describe('CheckoutTitle', () => {
+  it('heads the checkout with the guest order reference and local time', () => {
+    render(<CheckoutTitle order={order} locale="en-GB" hour12={false} now={now} />);
+    const title = screen.getByTestId('checkout-title');
+    expect(title.textContent).toBe('89abcdef · Guest · Today · 15:07');
+    expect(title).toBe(screen.getByRole('heading'));
+  });
+
+  it.each([
+    ['named customer', { customer: { name: 'Ada Lovelace' } }, '89abcdef · Ada Lovelace · Today · 15:07'],
+    ['previous day', { createdAt: '2026-11-30T09:05:00' }, '89abcdef · Guest · 30 Nov · 09:05'],
+    ['store reference', { serverRefs: { displayId: '35898' } }, '89abcdef · #35898 · Guest · Today · 15:07'],
+  ] as const)('formats the %s', (_label, fields, expected) => {
+    render(<CheckoutTitle order={{ ...order, ...fields }} locale="en-GB" hour12={false} now={now} />);
+    expect(screen.getByTestId('checkout-title').textContent).toBe(expected);
+  });
+});
+
+describe('Cart checkoutTitle', () => {
+  it('omits the heading by default during tender', () => {
+    render(<SaleHarness>{(sale) => <Cart sale={sale} />}</SaleHarness>);
+    act(() => sale.add(blue, traits));
+    act(() => sale.startTender('cash'));
+    expect(sale.stage.kind).toBe('tender');
+    expect(screen.queryByTestId('cart-checkout-title')).toBeNull();
+  });
+
+  it('shows the order heading when enabled during tender', () => {
+    render(<SaleHarness>{(sale) => <Cart sale={sale} checkoutTitle />}</SaleHarness>);
+    act(() => sale.add(blue, traits));
+    act(() => sale.startTender('cash'));
+    const text = screen.getByTestId('cart-checkout-title').textContent;
+    expect(text?.startsWith(`${orderReference(sale.order)} · Guest · `)).toBe(true);
+  });
+
+  it('omits the heading before tender even when enabled', () => {
+    render(<SaleHarness>{(sale) => <Cart sale={sale} checkoutTitle />}</SaleHarness>);
+    act(() => sale.add(blue, traits));
+    expect(screen.queryByTestId('cart-checkout-title')).toBeNull();
+  });
+});
