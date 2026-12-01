@@ -11,6 +11,24 @@ const order = { id: 'order_0123456789abcdef', customer: null, createdAt: '2026-1
 const now = new Date('2026-12-01T18:00:00');
 
 describe('CheckoutTitle', () => {
+  it('shows a line skeleton instead of the heading while saving without a store number', () => {
+    render(<CheckoutTitle order={order} saving now={now} />);
+    expect(screen.getByTestId('checkout-title-skeleton')).not.toBeNull();
+    expect(screen.queryByTestId('checkout-title')).toBeNull();
+  });
+
+  it('keeps the heading while saving once the store number is known', () => {
+    render(<CheckoutTitle order={{ ...order, serverRefs: { displayId: '35898' } }} saving locale="en-GB" hour12={false} now={now} />);
+    expect(screen.getByTestId('checkout-title').textContent).toContain('35898');
+    expect(screen.queryByTestId('checkout-title-skeleton')).toBeNull();
+  });
+
+  it('shows no skeleton when not saving', () => {
+    render(<CheckoutTitle order={order} now={now} />);
+    expect(screen.getByTestId('checkout-title')).not.toBeNull();
+    expect(screen.queryByTestId('checkout-title-skeleton')).toBeNull();
+  });
+
   it('heads the checkout with the guest order reference and local time', () => {
     render(<CheckoutTitle order={order} locale="en-GB" hour12={false} now={now} />);
     const title = screen.getByTestId('checkout-title');
@@ -41,6 +59,14 @@ describe('CheckoutTitle', () => {
 });
 
 describe('Cart checkoutTitle', () => {
+  it('passes the sale\'s saving state to the heading', () => {
+    render(<SaleHarness>{(s) => <Cart sale={{ ...s, saving: true }} checkoutTitle />}</SaleHarness>);
+    act(() => sale.add(blue, traits));
+    act(() => sale.startTender('cash'));
+    expect(screen.getByTestId('cart-checkout-title-skeleton')).not.toBeNull();
+    expect(screen.queryByTestId('cart-checkout-title')).toBeNull();
+  });
+
   it('omits the heading by default during tender', () => {
     render(<SaleHarness>{(sale) => <Cart sale={sale} />}</SaleHarness>);
     act(() => sale.add(blue, traits));

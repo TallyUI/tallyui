@@ -227,7 +227,7 @@ export function Cart({ sale, taxLabel = (ratePpm: number) => `Tax ${ratePpm / 10
       onApply={(patch) => sale.updateLine(line.id, patch)} onClose={() => setForm(null)} /> : null}
   </>;
   return <View dataSet={{ print: 'hide' }} className="flex-1 min-h-0" onLayout={(event) => setCartWidth(event.nativeEvent.layout.width)}>
-    {checkoutTitle && sale.stage.kind === 'tender' ? <CheckoutTitle order={order} testID="cart-checkout-title" /> : null}
+    {checkoutTitle && sale.stage.kind === 'tender' ? <CheckoutTitle order={order} saving={sale.saving} testID="cart-checkout-title" /> : null}
     {empty ? null : <CartColumnHeads showPrice={showPrice} columns={columns} picking={picker !== undefined} />}
     <CartPanel items={order.lineItems} renderItem={renderItem} pulseKey={(line) => line.quantity} identity={order.id}
     footerClassName="px-2 py-2"

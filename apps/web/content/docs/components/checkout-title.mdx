@@ -16,6 +16,7 @@ import { CheckoutTitle } from '@tallyui/components';
 ```
 
 [Cart](/docs/components/cart) draws this heading above the column heads during tender when its `checkoutTitle` prop is `true`.
+While the sale saves and has no store number yet, the heading gives way to a line skeleton, as WCPOS v2 does.
 
 ## Props
 
@@ -25,4 +26,5 @@ import { CheckoutTitle } from '@tallyui/components';
 | `locale` | `string` | device locale | Locale for the day and time |
 | `hour12` | `boolean` | locale default | Use a 12-hour clock when true or a 24-hour clock when false |
 | `now` | `Date` | current moment | A creation date on the same local day reads `Today`; other dates show the day and short month |
+| `saving` | `boolean` | `false` | While true and the order has no store display ID, a line skeleton (`{testID}-skeleton`) stands in for the heading, as WCPOS v2's checkout column. Cart passes `useSale().saving` |
 | `testID` | `string` | `checkout-title` | Test identifier for the heading |
