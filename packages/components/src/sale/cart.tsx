@@ -326,6 +326,8 @@ export function Cart({ sale, taxLabel = (ratePpm: number) => `Tax ${ratePpm / 10
       {noteSheet && noteOpen ? <OrderNoteSheet value={order.note} onChangeText={sale.setNote}
         customFields={noteSheet.customFields ? {
           entries: order.meta ?? [],
+          readOnly: sale.stage.kind !== 'cart',
+          onDismissError: () => setMetaRefused(false),
           onSet: (key, value) => { const ok = sale.setMeta(key, value); setMetaRefused(!ok); return ok; },
           error: metaRefused && sale.error && [META_INVALID, META_CHANGE_REFUSED].includes(sale.error) ? saleErrorText(t, sale.error) : null,
         } : undefined}

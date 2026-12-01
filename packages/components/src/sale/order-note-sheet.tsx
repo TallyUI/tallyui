@@ -34,6 +34,10 @@ export interface OrderNoteSheetProps {
     entries: ReadonlyArray<{ key: string; value: string }>;
     onSet: (key: string, value: string | null) => boolean;
     error?: string | null;
+    /** The sale has left the cart: values are shown but not editable; no Remove, no Add custom field, no draft. */
+    readOnly?: boolean;
+    /** Called when the draft's Cancel is pressed, so the caller can drop the error it shows. */
+    onDismissError?: () => void;
   };
 }
 
@@ -85,19 +89,20 @@ export function OrderNoteSheet({ value, onChangeText, onOpenChange, label = 'Cus
           {customFields.entries.map((entry, index) => entry.key.startsWith('_') ? null :
             <View key={entry.key} className="flex-row items-center gap-2">
               <Text className="flex-1" testID={`order-custom-field-key-${index}`}>{entry.key}</Text>
-              <Input className="flex-1"><Input.Field testID={`order-custom-field-value-${index}`} accessibilityLabel={entry.key}
+              <Input className="flex-1" disabled={customFields.readOnly}><Input.Field testID={`order-custom-field-value-${index}`} accessibilityLabel={entry.key} aria-disabled={customFields.readOnly}
                 value={entry.value} maxLength={ORDER_NOTE_MAX} onChangeText={(text) => customFields.onSet(entry.key, text)} /></Input>
-              <Button variant="ghost" testID={`order-custom-field-remove-${index}`} accessibilityLabel={`Remove ${entry.key}`}
-                onPress={() => customFields.onSet(entry.key, null)}><Text>Remove</Text></Button>
+              {customFields.readOnly ? null : <Button variant="ghost" testID={`order-custom-field-remove-${index}`} accessibilityLabel={`Remove ${entry.key}`}
+                onPress={() => customFields.onSet(entry.key, null)}><Text>Remove</Text></Button>}
             </View>)}
-          {draft !== null ? <View className="gap-2" testID="order-custom-field-new">
-            <Input><Input.Field testID="order-custom-field-new-key" accessibilityLabel="Key" placeholder="Key" maxLength={ORDER_META_KEY_MAX}
+          {customFields.readOnly ? <Text testID="order-custom-fields-read-only" className="text-sm text-muted-foreground">Custom fields can only change in the cart.</Text>
+          : draft !== null ? <View className="gap-2" testID="order-custom-field-new">
+            <Input><Input.Field testID="order-custom-field-new-key" accessibilityLabel="New field key" placeholder="Key" maxLength={ORDER_META_KEY_MAX}
               value={draft.key} onChangeText={(key) => { setDraft({ ...draft, key }); setDraftError(null); }} /></Input>
-            <Input><Input.Field testID="order-custom-field-new-value" accessibilityLabel="Value" placeholder="Value" maxLength={ORDER_NOTE_MAX}
+            <Input><Input.Field testID="order-custom-field-new-value" accessibilityLabel="New field value" placeholder="Value" maxLength={ORDER_NOTE_MAX}
               value={draft.value} onChangeText={(value) => setDraft({ ...draft, value })} /></Input>
             {draftError !== null ? <Text accessibilityRole="alert" testID="order-custom-field-new-error" className="text-sm text-destructive">{draftError}</Text> : null}
             <View className="flex-row gap-2">
-              <Button variant="outline" testID="order-custom-field-new-cancel" onPress={() => { setDraft(null); setDraftError(null); }}><Text>Cancel</Text></Button>
+              <Button variant="outline" testID="order-custom-field-new-cancel" onPress={() => { setDraft(null); setDraftError(null); customFields.onDismissError?.(); }}><Text>Cancel</Text></Button>
               <Button testID="order-custom-field-new-save" disabled={draft.key.trim() === ''} onPress={add}><Text>Add</Text></Button>
             </View>
           </View> : customFields.entries.length < ORDER_META_MAX ?
