@@ -72,11 +72,11 @@ const SPLIT_WAYS = [2, 3, 4, 5, 6];
 /** v2 tender-pane.tsx:177: preset whole percentages of the rest. */
 const PERCENTS = [10, 20, 25, 50];
 
-/** The captured legs in ledger order excluding `plan.before`, or sliced from `plan.from` when `before` is absent. */
+/** Captured legs and legs in motion in ledger order excluding `plan.before`, or sliced from `plan.from` when `before` is absent. */
 const rowsSince = (payments: readonly Leg[], plan: TenderPlan | null) => {
-  const captured = payments.filter(countsTowardPaid);
+  const counted = payments.filter((leg) => countsTowardPaid(leg) || isInMotion(leg));
   const before = plan?.before;
-  return (before ? captured.filter((leg) => !before.includes(leg.id)) : captured.slice(plan?.from ?? 0))
+  return (before ? counted.filter((leg) => !before.includes(leg.id)) : counted.slice(plan?.from ?? 0))
     .map((leg) => ({ title: leg.method, amountMinor: leg.amountMinor }));
 };
 
@@ -101,15 +101,22 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
     return () => { mounted.current = false; for (const id of held) { held.delete(id); releaseTake(id); } };
   }, []);
   const balance = order.balanceDueMinor;
+  // What Take can still pay: pos caps a leg at the balance less the legs in motion (use-sale.ts addTender).
+  // The split plan divides this amount too (TallyUI#1329).
+  const dueNow = Math.max(0, balance - inMotionMinor(order.payments));
   const percentHeld = percentSplit === true && state.entryMode === 'percent';
   const percentStale = (percentHeld && (state.plan !== null || Object.keys(state.pickedUnits).length > 0)) || (percentSplit !== true && state.entryMode === 'percent');
   // Leaving the tender stage ends the cancel-payment view (state adjusted while rendering, so it never outlives the stage).
   if (stage.kind !== 'tender' && cancelling) setCancelling(false);
   if (stage.kind !== 'tender' && saleChanged) setSaleChanged(false);
   // The ledger changed (a leg taken or voided) and the entry is untouched: pre-type the next leg or plan share.
+  // With no active plan (none set, or every share taken) the entry pre-types the balance and Take's hint names the cap
+  // (row 500); an active plan pre-types its share of dueNow (TallyUI#1329).
   useEffect(() => {
-    if (!state.entryDirty && !percentHeld) dispatch({ type: 'tender-recorded', rowsSinceFrom: rowsSince(order.payments, state.plan), balanceMinor: balance });
-  }, [order.payments, balance, state.entryDirty, state.plan, percentHeld, dispatch]);
+    if (state.entryDirty || percentHeld) return;
+    const rowsSinceFrom = rowsSince(order.payments, state.plan);
+    dispatch({ type: 'tender-recorded', rowsSinceFrom, balanceMinor: activePlan(state.plan, rowsSinceFrom.length, dueNow) ? dueNow : balance });
+  }, [order.payments, dueNow, balance, state.entryDirty, state.plan, percentHeld, dispatch]);
   useLayoutEffect(() => { if (percentStale) dispatch({ type: 'set-entry-mode', mode: 'money' }); }, [percentStale, dispatch]);
   const legsKey = order.payments.map((leg) => `${leg.id}:${legStatus(leg)}`).join(',');
   useEffect(() => { setRefusal(false); }, [legsKey]);
@@ -202,8 +209,6 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
   const lastRounded = order.payments.filter(countsTowardPaid).filter((leg) => leg.method === 'cash' && (order.cashRoundings ?? []).some((e) => e.paymentId === leg.id)).at(-1);
   const entryChange = zeroDue ? 0 : partPick ? changeMinor(figures.entryMinor, figures.appliedMinor, givesChange)
     : changeMinor(figures.entryMinor, Math.min(figures.appliedMinor, Math.max(0, balance - inMotionMinor(order.payments)) + figures.roundingMinor), givesChange);
-  // What Take can still pay: pos caps a leg at the balance less the legs in motion (use-sale.ts addTender).
-  const dueNow = Math.max(0, balance - inMotionMinor(order.payments));
   const left = dueNow + figures.roundingMinor - figures.appliedMinor;
   const noChange = !partPick && method !== null && !givesChange && figures.entryMinor > balance;
   // Take records only dueNow here (pos caps the leg), so the hint names it without blocking.
@@ -213,13 +218,13 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
   // v2 tender-pane.tsx:405-410: the caption names the balance only when it differs from the figure shown.
   const balanceInCaption = balance === 0 || figures.entryMinor !== balance;
   const rows = rowsSince(order.payments, state.plan).map(({ title, amountMinor }) => ({ title, minor: amountMinor }));
-  const plan = activePlan(state.plan, rows.length, balance);
-  const planned = plan ? planLegs(plan, rows, balance) : null;
+  const plan = activePlan(state.plan, rows.length, dueNow);
+  const planned = plan ? planLegs(plan, rows, dueNow) : null;
   const counted = order.payments.filter(countsTowardPaid).length;
   const splitOn = state.splitView || plan !== null;
   // v2 tender-figures.ts: a typed part payment comes first, and the ways divide what is left after it.
-  const typed = state.entryDirty && figures.appliedMinor > 0 && figures.appliedMinor < balance;
-  const restMinor = balance - (typed ? (partPick ? target : figures.appliedMinor) : 0);
+  const typed = state.entryDirty && figures.appliedMinor > 0 && figures.appliedMinor < dueNow;
+  const restMinor = dueNow - (typed ? (partPick ? target : figures.appliedMinor) : 0);
   const thisPaymentMinor = planned ? planned.thisPaymentMinor : balance;
   const dueMinor = partPick ? pickTarget : planned && planned.thisPaymentMinor < balance ? planned.thisPaymentMinor : figures.roundedDueMinor;
   const chips = !percent && givesChange ? quickTenderedAmounts(dueMinor, QUICK_CASH_STEPS.map((step) => step * 10 ** minorUnitDigits(order.currency))) : [];
@@ -387,7 +392,7 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
           </View> : null}
           {SPLIT_WAYS.map((count) => <View key={count} className="min-w-28 flex-1">
             <Pressable testID={`tender-split-even-${count}`} accessibilityRole="button" disabled={pending}
-              onPress={() => send({ type: 'set-plan', balanceMinor: balance, plan: typed
+              onPress={() => send({ type: 'set-plan', balanceMinor: dueNow, plan: typed
                 ? { kind: 'fixed', firstMinor: figures.appliedMinor, title: null, thenWays: count, from: counted, before: order.payments.map((leg) => leg.id) }
                 : { kind: 'even', ways: count, from: counted, before: order.payments.map((leg) => leg.id) } })}
               className="min-h-16 items-center justify-center gap-1 rounded-md border border-border bg-card px-2 py-2">
