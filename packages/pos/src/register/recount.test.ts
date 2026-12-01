@@ -12,6 +12,8 @@ const sale: Correction = {
 const withSale = { ...closure, expected: { cash: 10000 }, corrections: [sale] };
 const movement: Correction = { ...sale, type: 'late_movement', figures: { cash_delta: -500 } };
 const recount: Correction = { ...sale, id: 2, created_at: '2026-12-01T11:00:00Z', type: 'recount', figures: { counted: { cash: 9400 } } };
+const withVoucher = { ...closure, expected: { cash: 10000 }, counted: { cash: 10000 },
+  corrections: [{ ...recount, figures: { counted: { cash: 10000, voucher: 300 } } }] };
 
 describe('recount drawer figures', () => {
   it('T1: lists cash only once', () => {
@@ -24,8 +26,7 @@ describe('recount drawer figures', () => {
     expect(recountTenders(withSale)).toEqual(['cash', 'stripe']);
   });
   it('T4: includes a counted tender introduced by a recount', () => {
-    const corrections = [{ ...recount, figures: { counted: { cash: 10000, voucher: 300 } } }];
-    expect(recountTenders({ ...closure, expected: { cash: 10000 }, counted: { cash: 10000 }, corrections })).toEqual(['cash', 'voucher']);
+    expect(recountTenders(withVoucher)).toEqual(['cash', 'voucher']);
   });
   it('T5: lists counted tenders but no settled figures on a blind closure', () => {
     const blind = { ...closure, counted: { cash: 5000, external: 100 } };
@@ -33,8 +34,16 @@ describe('recount drawer figures', () => {
     expect(settledOf(blind)).toBeNull();
   });
   it('T6: settles late sales without returning or marking totals', () => {
-    expect(settledOf(withSale)).toEqual({ expected: { cash: 10000, stripe: 500 }, counted: {},
-      variance: { cash: -10000, stripe: -500 }, touched: new Set(['expected.stripe', 'variance.stripe', 'variance.cash']) });
+    expect(settledOf({ ...withSale, counted: { cash: 10000 } })).toEqual({ expected: { cash: 10000, stripe: 500 }, counted: { cash: 10000 },
+      variance: { cash: 0, stripe: -500 }, touched: new Set(['expected.stripe', 'variance.stripe']) });
+  });
+  it('T15: settles no figures when counted is withheld', () => {
+    expect(settledOf(withSale)).toBeNull();
+  });
+  it('T16: settles the counted and variance of a recount-only tender', () => {
+    const settled = settledOf(withVoucher);
+    expect(settled?.counted).toEqual({ cash: 10000, voucher: 300 });
+    expect(settled?.variance).toEqual({ cash: 0, voucher: 300 });
   });
   it.each([
     ['T7: movement then recount', [movement, recount]],

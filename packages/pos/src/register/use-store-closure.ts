@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { StoreClosure, SyncContext, TallyConnector } from '@tallyui/core';
 
 export type StoreClosureTarget = { id: string } | { last: string } | null;
@@ -16,11 +16,15 @@ export interface StoreClosureState {
 export function useStoreClosure(connector: TallyConnector | null, context: SyncContext | null, target: StoreClosureTarget): StoreClosureState {
   const key = !target ? '' : 'id' in target ? `id:${target.id}` : `last:${target.last}`;
   const source = useMemo(() => ({ connector, context, key }), [connector, context, key]);
+  const currentSource = useRef(source);
+  const mounted = useRef(false);
   const sequence = useRef(0);
   const supersede = useRef<(() => void) | null>(null);
   const [read, setRead] = useState<(Omit<StoreClosureState, 'refetch'> & { source: typeof source }) | null>(null);
 
   const refetch = useCallback(async () => {
+    if (!mounted.current) return;
+    const source = currentSource.current;
     const { connector, context, key } = source;
     const closures = connector?.closures;
     if (!closures || !context || !key) return;
@@ -43,16 +47,19 @@ export function useStoreClosure(connector: TallyConnector | null, context: SyncC
       }
     })();
     await Promise.race([request, superseded]);
-  }, [source]);
+  }, []);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
+    currentSource.current = source;
+    mounted.current = true;
     void refetch();
     return () => {
+      mounted.current = false;
       sequence.current = sequence.current + 1;
       supersede.current?.();
       supersede.current = null;
     };
-  }, [refetch]);
+  }, [source, refetch]);
   const latest = read?.source === source ? read : null;
   const loading = !!(connector?.closures && context && key) && (latest?.loading ?? true);
   return { closure: loading ? null : latest?.closure ?? null, loading, error: latest?.error, refetch };

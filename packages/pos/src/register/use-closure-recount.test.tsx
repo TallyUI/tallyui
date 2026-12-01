@@ -58,7 +58,7 @@ describe('useClosureRecount', () => {
     send.mockReturnValueOnce(new Promise(done => { resolve = done; }));
     let first!: Promise<RecountResult>, second!: Promise<RecountResult>;
     act(() => { first = result.current.recount!('c1', input); });
-    act(() => { second = result.current.recount!('c2', input); });
+    act(() => { second = result.current.recount!('c1', input); });
     expect(send).toHaveBeenCalledTimes(1);
     expect(second).toBe(first);
     expect(result.current.busy).toBe(true);
@@ -71,5 +71,20 @@ describe('useClosureRecount', () => {
     expect(send).toHaveBeenCalledExactlyOnceWith(context, 'c1', { ...input, approval,
       correctionId: expect.stringMatching(/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/) });
     expect(JSON.stringify(result.current)).not.toContain(approval.password);
+  });
+  it('U8: rejects a different pending input without changing the first correction id', async () => {
+    const { send, result, ids } = setup();
+    let resolve!: (value: RecountResult) => void;
+    send.mockReturnValueOnce(new Promise(done => { resolve = done; }));
+    let first!: Promise<RecountResult>;
+    act(() => { first = result.current.recount!('c1', input); });
+    await expect(result.current.recount!('c2', input)).rejects.toThrow('A recount is already in flight');
+    await expect(result.current.recount!('c1', { ...input, counted: { cash: 101 } })).rejects.toThrow('A recount is already in flight');
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(result.current.busy).toBe(true);
+    await act(async () => { resolve(refused); expect(await first).toEqual(refused); });
+    expect(result.current.busy).toBe(false);
+    await act(async () => { await result.current.recount!('c1', input); });
+    expect(ids()[1]).toBe(ids()[0]);
   });
 });
