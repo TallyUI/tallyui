@@ -1,6 +1,6 @@
 import { useEffect, useState, type ComponentProps, type ReactNode } from 'react';
 import { Pressable, Text, View, useWindowDimensions } from 'react-native';
-import { buildReceiptData, META_CHANGE_REFUSED, META_INVALID, TAX_EXEMPT_REASON_LOCKED, TAX_EXEMPT_REASON_NEEDS_TEXT, TAX_EXEMPT_REASON_NOT_EXEMPT, TAX_EXEMPT_REASON_UNAVAILABLE } from '@tallyui/pos';
+import { buildReceiptData, capturedMinor, isInMotion, META_CHANGE_REFUSED, META_INVALID, TAX_EXEMPT_REASON_LOCKED, TAX_EXEMPT_REASON_NEEDS_TEXT, TAX_EXEMPT_REASON_NOT_EXEMPT, TAX_EXEMPT_REASON_UNAVAILABLE } from '@tallyui/pos';
 import type { useSale } from '@tallyui/pos';
 import { useFormatMoney, type PaymentMethodDescriptor } from '@tallyui/core';
 import { CartColumnHeads, CartFoot, CartLine, CartLineActions, CartPanel, CartTotal, type CartFootAction } from '../cart';
@@ -326,7 +326,7 @@ export function Cart({ sale, taxLabel = (ratePpm: number) => `Tax ${ratePpm / 10
       {noteSheet && noteOpen ? <OrderNoteSheet value={order.note} onChangeText={sale.setNote}
         customFields={noteSheet.customFields ? {
           entries: order.meta ?? [],
-          readOnly: sale.stage.kind !== 'cart',
+          readOnly: sale.stage.kind !== 'cart' || capturedMinor(order.payments) !== 0 || order.payments.some(isInMotion),
           onDismissError: () => setMetaRefused(false),
           onSet: (key, value) => { const ok = sale.setMeta(key, value); setMetaRefused(!ok); return ok; },
           error: metaRefused && sale.error && [META_INVALID, META_CHANGE_REFUSED].includes(sale.error) ? saleErrorText(t, sale.error) : null,

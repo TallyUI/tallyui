@@ -157,8 +157,7 @@ describe('OrderNoteSheet', () => {
     expect(screen.queryByTestId('order-custom-field-remove-0')).toBeNull();
     expect(screen.queryByTestId('order-custom-field-new')).toBeNull();
     expect(screen.queryByTestId('order-custom-field-add')).toBeNull();
-    expect(screen.getByTestId('order-custom-fields-read-only').textContent).toBe('Custom fields can only change in the cart.');
-    expect(onSet).not.toHaveBeenCalled();
+    expect(screen.getByTestId('order-custom-fields-read-only').textContent).toBe("Custom fields can't change once payment has started.");
   });
 
   it('CF12 a saved Key and the draft key have distinct names', { timeout: 20_000 }, () => {

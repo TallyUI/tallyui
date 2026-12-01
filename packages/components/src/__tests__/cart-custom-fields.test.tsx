@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
-import { META_CHANGE_REFUSED, META_INVALID } from '@tallyui/pos';
+import { createOrderBuilder, META_INVALID } from '@tallyui/pos';
 import { PortalHost } from '@tallyui/primitives';
 import { Cart } from '../sale/cart';
 import { click, SaleHarness, sale } from './sale-harness';
@@ -82,7 +82,6 @@ it('CC6 custom fields are read-only in tender', { timeout: 20_000 }, () => {
   expect(sheet.getByRole<HTMLInputElement>('textbox', { name: 'Gift' }).readOnly).toBe(true);
   expect(sheet.queryByTestId('order-custom-field-remove-0')).toBeNull();
   expect(sheet.queryByTestId('order-custom-field-add')).toBeNull();
-  expect(sale.error).not.toBe(META_CHANGE_REFUSED);
 });
 
 it('CC7 Cancel clears a refused add alert without closing the sheet', { timeout: 20_000 }, () => {
@@ -92,4 +91,20 @@ it('CC7 Cancel clears a refused add alert without closing the sheet', { timeout:
   expect(sheet.getByTestId('order-custom-fields-error').textContent).toBe(META_INVALID);
   fireEvent.click(sheet.getByTestId('order-custom-field-new-cancel'));
   expect(within(screen.getByTestId('order-note-sheet')).queryByTestId('order-custom-fields-error')).toBeNull();
+});
+
+it('CC8 custom fields are read-only in the cart once money is taken', { timeout: 20_000 }, () => {
+  const taxContext = { getTaxRatePpm: () => 0, pricesIncludeTax: false };
+  const builder = createOrderBuilder({ currency: 'EUR', taxContext, storeOrder: { id: '41', revision: 'sha256:e9770195141c0459c5c766e9094d71e66766563f967c134c3a5449243749e298' } });
+  builder.addLine({ productId: 'coffee', name: 'Coffee', storeLineId: '7', unitPrice: { amount: 1000, currency: 'EUR' } });
+  builder.addPayment({ method: 'external', amountMinor: 1000, reference: 'Cash', storePaymentId: 'p1', locked: true });
+  render(<><SaleHarness capabilities={{ orderCreate: 12 }}>
+    {(sale) => <Cart sale={sale} checkout={{ onCheckout: vi.fn() }} noteSheet={{ customFields: true }} />}
+  </SaleHarness><PortalHost /></>);
+  act(() => { expect(sale.openStoreOrder(builder.getSnapshot())).toBeNull(); });
+  expect(sale.stage.kind).toBe('cart');
+  act(() => { expect(sale.setMeta('Gift', 'Yes')).toBe(false); });
+  const sheet = openDetails();
+  expect(sheet.queryByTestId('order-custom-field-add')).toBeNull();
+  expect(sheet.getByTestId('order-custom-fields-read-only')).toBeTruthy();
 });

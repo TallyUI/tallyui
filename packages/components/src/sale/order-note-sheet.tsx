@@ -34,7 +34,7 @@ export interface OrderNoteSheetProps {
     entries: ReadonlyArray<{ key: string; value: string }>;
     onSet: (key: string, value: string | null) => boolean;
     error?: string | null;
-    /** The sale has left the cart: values are shown but not editable; no Remove, no Add custom field, no draft. */
+    /** Payment has started or money is taken: values are shown but not editable; no Remove, no Add custom field, no draft. */
     readOnly?: boolean;
     /** Called when the draft's Cancel is pressed, so the caller can drop the error it shows. */
     onDismissError?: () => void;
@@ -94,7 +94,7 @@ export function OrderNoteSheet({ value, onChangeText, onOpenChange, label = 'Cus
               {customFields.readOnly ? null : <Button variant="ghost" testID={`order-custom-field-remove-${index}`} accessibilityLabel={`Remove ${entry.key}`}
                 onPress={() => customFields.onSet(entry.key, null)}><Text>Remove</Text></Button>}
             </View>)}
-          {customFields.readOnly ? <Text testID="order-custom-fields-read-only" className="text-sm text-muted-foreground">Custom fields can only change in the cart.</Text>
+          {customFields.readOnly ? <Text testID="order-custom-fields-read-only" className="text-sm text-muted-foreground">Custom fields can't change once payment has started.</Text>
           : draft !== null ? <View className="gap-2" testID="order-custom-field-new">
             <Input><Input.Field testID="order-custom-field-new-key" accessibilityLabel="New field key" placeholder="Key" maxLength={ORDER_META_KEY_MAX}
               value={draft.key} onChangeText={(key) => { setDraft({ ...draft, key }); setDraftError(null); }} /></Input>
