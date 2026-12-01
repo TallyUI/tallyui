@@ -9,6 +9,7 @@ export const CAPABILITIES_PATH = '/tally/v1/info';
  * a network failure, non-2xx other than 404/401, non-JSON 2xx or malformed `taxRounding`
  * is unknown and gives `undefined`. A 401 means rejected/expired credentials and throws.
  * Also reads the store's top-level `cashRounding` declaration (ADR-094).
+ * Also reads the store's top-level `chargeTaxMode` declaration (MedusaPOS contract 15).
  */
 export async function readCapabilities(
   baseUrl: string,
@@ -35,8 +36,11 @@ export async function readCapabilities(
   const capabilities = parseInfoCapabilities(body, warn);
   if (!capabilities) return undefined;
   // ADR-094: the store carries order.create's cashRoundings only when its /info says cashRounding: true (#1526).
-  const { cashRounding } = body as { cashRounding?: unknown };
+  const { cashRounding, chargeTaxMode } = body as { cashRounding?: unknown; chargeTaxMode?: unknown };
   if (cashRounding === true) capabilities.cashRounding = true;
   else if (cashRounding !== undefined) warn('ignoring a malformed cashRounding');
+  // MedusaPOS contract 15: order.create takes a fee's and a shipping charge's own amountIncludesTax only when /info says chargeTaxMode: true (#1591).
+  if (chargeTaxMode === true) capabilities.chargeTaxMode = true;
+  else if (chargeTaxMode !== undefined) warn('ignoring a malformed chargeTaxMode');
   return capabilities;
 }
