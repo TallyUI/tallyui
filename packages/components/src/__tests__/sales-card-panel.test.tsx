@@ -66,6 +66,15 @@ describe('SalesCardPanel', () => {
     expect(cells('detail-panel-total')).toEqual(['Total', '2', money(2500), money(500), money(1000), '66.7%', '']);
   });
 
+  it("categories Share is of the categories' net, not of gross, so a taxed period still adds to 100%", () => {
+    setup('categories', figuresOf([order('t', 2300, { taxMinor: 300, lines: [
+      { key: 'coffee', name: 'Coffee', quantity: 1, netMinor: 1200, taxMinor: 180, costMinor: 400, category: drinks },
+      { key: 'scone', name: 'Scone', quantity: 1, netMinor: 800, taxMinor: 120, costMinor: null },
+    ] })]));
+    expect(cells('detail-panel-row-0').at(-1)).toBe('60.0%');
+    expect(cells('detail-panel-row-1').at(-1)).toBe('40.0%');
+  });
+
   it('taxes panel shows Net and Gross as — when a rate\'s net is unknown', () => {
     setup('taxes', figuresOf([
       order('a', 1150, { taxMinor: 150, taxes: [{ ratePpm: 150_000, label: 'GST', taxMinor: 150, netMinor: 1000 }] }),

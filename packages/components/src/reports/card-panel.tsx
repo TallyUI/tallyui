@@ -55,11 +55,14 @@ function panelCells(card: SalesPanelId, figures: SalesFigures, money: (minor: nu
       rows: figures.products.map((row) => groupRow(row, productLabel(row))),
       total: groupTotal(figures.products, 'All products'),
     };
-    case 'categories': return {
-      head: ['Category', 'Qty', 'Amount', 'Cost', 'Profit', 'Margin %', 'Share'],
-      rows: figures.categories.map((row) => [...groupRow(row, categoryLabel(row)), share(row.netMinor)]),
-      total: [...groupTotal(figures.categories, 'Total'), ''],
-    };
+    case 'categories': {
+      const categoryNet = figures.categories.reduce((sum, row) => sum + row.netMinor, 0);
+      return {
+        head: ['Category', 'Qty', 'Amount', 'Cost', 'Profit', 'Margin %', 'Share'],
+        rows: figures.categories.map((row) => [...groupRow(row, categoryLabel(row)), categoryNet === 0 ? '' : percent(row.netMinor / categoryNet)]),
+        total: [...groupTotal(figures.categories, 'Total'), ''],
+      };
+    }
     case 'taxes': return {
       head: ['Rate', 'Net', 'Tax', 'Gross'],
       rows: [...figures.taxes.map((row) => [taxLabel(row), row.netMinor === null ? UNKNOWN : money(row.netMinor), money(row.taxMinor),
