@@ -296,6 +296,7 @@ describe('PrinterForm', () => {
   it('CP7: keeps cp858 selected after switching to StarPRNT and back', () => {
     setup({ printer: { ...printer, codePage: 'cp858' } });
     press('language-star-prnt');
+    expect(screen.queryByTestId('printer-form-code-page-auto')).toBeNull();
     press('language-esc-pos');
     expect(screen.getByTestId('printer-form-code-page-cp858').getAttribute('aria-pressed')).toBe('true');
   });
