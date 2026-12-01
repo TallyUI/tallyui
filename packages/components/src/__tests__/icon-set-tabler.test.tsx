@@ -55,8 +55,8 @@ it('each name is wired to its own Tabler glyph', () => {
   expect(new Set(htmls).size).toBe(ICON_NAMES.length);
 });
 
-it("LICENSE.md carries Tabler's full licence text", () => {
-  const notice = path.join(process.cwd(), 'packages/components/src/ui/icon/sets/LICENSE.md');
+it("NOTICE.md carries Tabler's full licence text", () => {
+  const notice = path.join(process.cwd(), 'packages/components/src/ui/icon/sets/NOTICE.md');
   const license = path.join(process.cwd(), 'packages/components/scripts/icons/licenses/tabler.txt');
   expect(readFileSync(notice, 'utf8')).toContain(readFileSync(license, 'utf8').trimEnd());
 });
