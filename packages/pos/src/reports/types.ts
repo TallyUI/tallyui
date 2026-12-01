@@ -57,6 +57,11 @@ export interface ReportOrder {
    * (default: WooCommerce's `createdVia` of `'woocommerce-pos'`, WCPOS v2 `cards/aggregate.ts:215`). Absent means online.
    */
   inStore?: boolean;
+  /**
+   * The cashier who rang the order, as an opaque id: a till order's `cashierRef`, a store order's `StoreOrder.cashierId`.
+   * The host resolves names. Absent when the order records none (an online order, a till with no cashier ref).
+   */
+  cashierId?: string;
 }
 
 /** A refund dated by when it was made, counted on that store day. */

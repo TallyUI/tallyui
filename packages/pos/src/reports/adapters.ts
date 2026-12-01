@@ -31,6 +31,7 @@ export function reportOrderFromPosOrder(order: PosOrder, join?: LineJoin, method
   return {
     id: order.id, at: order.createdAt, totalMinor: order.totalMinor, taxMinor: order.taxMinor,
     discountMinor: order.discountMinor, needsPayment: false, refunds: [], inStore: true,
+    ...(order.cashierRef ? { cashierId: order.cashierRef } : {}),
     lines: order.lines.map((line) => {
       const taxMinor = roundMicrosToMinor(line.taxLines.reduce((sum, tax) => sum + BigInt(tax.taxMicros), 0n));
       return {
@@ -73,6 +74,7 @@ export function reportOrderFromStoreOrder(order: StoreOrder, join?: LineJoin, op
     ...(order.needsPayment !== undefined ? { needsPayment: order.needsPayment } : {}),
     ...(order.cashRoundingMinor ? { roundingMinor: order.cashRoundingMinor } : {}),
     ...(inStore ? { inStore: true } : {}),
+    ...(order.cashierId ? { cashierId: order.cashierId } : {}),
   };
 }
 

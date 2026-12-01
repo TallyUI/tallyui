@@ -159,6 +159,19 @@ it('always marks a till order in store', () => {
   expect(reportOrderFromPosOrder(finalizedSale(false).posOrder).inStore).toBe(true);
 });
 
+it('A1 copies a till cashierRef and omits cashierId for missing or empty refs', () => {
+  const { posOrder } = finalizedSale(false);
+  expect(reportOrderFromPosOrder({ ...posOrder, cashierRef: 'till-user' }).cashierId).toBe('till-user');
+  expect(reportOrderFromPosOrder(posOrder)).not.toHaveProperty('cashierId');
+  expect(reportOrderFromPosOrder({ ...posOrder, cashierRef: '' })).not.toHaveProperty('cashierId');
+});
+
+it('A2 copies a store cashierId and omits it when missing or empty', () => {
+  expect(reportOrderFromStoreOrder({ ...storeOrder, cashierId: '007' }).cashierId).toBe('007');
+  expect(reportOrderFromStoreOrder(storeOrder)).not.toHaveProperty('cashierId');
+  expect(reportOrderFromStoreOrder({ ...storeOrder, cashierId: '' })).not.toHaveProperty('cashierId');
+});
+
 it('copies a joined brand in both adapters and omits the key on unbranded lines', () => {
   const brand = { id: 'b1', name: 'Acme' };
   const join = ({ productId }: { productId?: string }) => productId === 'p1' ? { brand } : {};
