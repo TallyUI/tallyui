@@ -20,7 +20,7 @@ const FIXTURES = [
 const ORDERS = FIXTURES.map(([hoursAgo, status, cashierId, registerId, totalMinor], i) => {
   const taxMinor = Math.round(totalMinor * 0.13);
   const order: ReportOrder = {
-    id: `o${i}`, at: new Date(Date.now() - hoursAgo * HOUR).toISOString(), totalMinor, taxMinor, discountMinor: i % 4 === 0 ? 100 : 0,
+    id: `o${i}`, cashierId, at: new Date(Date.now() - hoursAgo * HOUR).toISOString(), totalMinor, taxMinor, discountMinor: i % 4 === 0 ? 100 : 0,
     inStore: i % 3 !== 2,
     lines: [
       { key: 'flat-white', name: 'Flat white', quantity: 2, netMinor: Math.round((totalMinor - taxMinor) * 0.6), taxMinor: 0, costMinor: 180, category: coffee, brand: house },
