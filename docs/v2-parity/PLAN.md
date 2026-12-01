@@ -845,7 +845,7 @@ the same as adopted: several merged units have not reached a demo yet.
 | 29 | `PrintTransport` interface, a serial queue per printer and device-local `printer_profiles`; a system/browser transport | pos | A9 | M | 28 | all | two-way | |
 | 30 | Cashier permissions: an optional `Connector.cashier()` returning neutral permissions (`viewReports`, `manageClosures`, `approveVariance`, `refund`, `discount`), plus `can()`; the blind count and Reports gate read it | core, pos | A12 | M | — | all | two-way | |
 | 31 | Register directory: an optional `Connector.listRegisters()` with `defaultFloat`, `varianceThreshold`, `expectedCloseTime`; float suggestion = default float, else the last counted cash | core, pos | A4 | S | — | all | two-way | |
-| 32 | Recount: `register.closure.recount` v1 correction records, with the settled figure shown beside the recorded one | core, pos | A4 | M | 13 | all | **one-way** (ADR) | |
+| 32 | Recount: online `closures.recount` (ADR-093, which replaced the outbox command first planned), with the settled figure shown beside the recorded one | core, pos, components | A4 | M | 13 | all | **one-way** (ADR-093) | |
 | 33 | Handover slip and `SwitchConfirm` (cashier, register and sign-out switches; warns about unsent sales) | pos, components | A4, A12 | S | 30 | all | two-way | |
 | 34 | Connectivity `online/offline/degraded` and an update-required latch per connector (each maps its own refusal) | core, database | A6 | M | Q1 | all | two-way | |
 | 34a | **Gate before any app wires the tracker:** each connector tags fetch rejections with `fetch().catch(noResponse)`, so a browser network failure reads as offline again (#636 deviation) | connectors | A6 | S each | 34 | all | two-way | |

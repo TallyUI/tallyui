@@ -700,8 +700,7 @@ coins", and "Close & print".
 |---|---|---|
 | ![v2](screens/v2/register-close.jpg) | ![medusapos](screens/medusapos/register-close.jpg) | ![vendurepos](screens/vendurepos/register-close.jpg) |
 
-**Closes it:** PLAN unit 13 (manager approval) is merged. Units 32 (recount)
-and 27 (closures) are not started. The keypad-first count is `new`.
+**Closes it:** PLAN unit 13 (manager approval) is merged. Unit 32 (recount) is in progress: typed refusals (#1578), shared count fields (#1580) and the pos recount layer; the sheet and closure panel follow. Unit 27 (closures list) is not started. The keypad-first count is `new`.
 
 ## Reports
 
