@@ -72,7 +72,17 @@ const mySet: IconSet = glyphs;
 
 With no provider, or with `set={null}`, the built-in drawings are unchanged. `createSvgIcon(name, render, glyph?)` takes a generic name as its third argument. Glyphs made without one are never redrawn.
 
-Ready-made sets (Tabler 1.5, Hugeicons, Phosphor), a theme rule and an `IconSetPicker` follow.
+`tablerIconSet` is WCPOS v2's Tabler set, drawn at stroke 1.5. Its glyphs keep their own stroke weight, so a caller's `strokeWidth` does not thin or thicken them.
+
+```tsx
+import { IconSetProvider, tablerIconSet } from '@tallyui/components';
+
+<IconSetProvider set={tablerIconSet}><App /></IconSetProvider>
+```
+
+Generate the sets from pinned Iconify packages with `pnpm --filter @tallyui/components icons:build`. Their licences are in `src/ui/icon/sets/NOTICE.md`.
+
+Hugeicons and Phosphor sets, a theme rule and an `IconSetPicker` follow.
 
 ## Examples
 
