@@ -66,6 +66,8 @@ export interface SalesFigures {
   payments: { rows: PaymentRow[]; takenMinor: number };
   products: GroupRow[];
   categories: GroupRow[];
+  /** Lines grouped by their first brand, like `categories` (net excl. tax, refunds not subtracted). A line without a brand is left out: there is no "No brand" row. */
+  brands: GroupRow[];
   taxes: TaxRow[];
   refunds: { count: number; amountMinor: number; orders: number };
   series: DayPoint[];
@@ -202,6 +204,7 @@ export function salesFigures(input: SalesFiguresInput): SalesFigures {
   const payments = new Map<string, PaymentRow>();
   const products = new Map<string, { name: string; lines: ReportLine[] }>();
   const categories = new Map<string, { name: string; lines: ReportLine[] }>();
+  const brands = new Map<string, { name: string; lines: ReportLine[] }>();
   const taxes = new Map<string, TaxRow>();
   for (const order of orders) {
     const contributions = [...order.payments];
@@ -224,6 +227,11 @@ export function salesFigures(input: SalesFiguresInput): SalesFigures {
       const category = categories.get(key) ?? { name: line.category?.name ?? '', lines: [] };
       category.lines.push(line);
       categories.set(key, category);
+      if (line.brand) {
+        const brand = brands.get(line.brand.id) ?? { name: line.brand.name, lines: [] };
+        brand.lines.push(line);
+        brands.set(line.brand.id, brand);
+      }
     }
     for (const tax of order.taxes) {
       const key = JSON.stringify([tax.ratePpm, tax.code ?? tax.label]);
@@ -233,7 +241,7 @@ export function salesFigures(input: SalesFiguresInput): SalesFigures {
       taxes.set(key, row);
     }
   }
-  const groups = [products, categories].map((group) => Array.from(group, ([key, { name, lines }]): GroupRow => ({
+  const groups = [products, categories, brands].map((group) => Array.from(group, ([key, { name, lines }]): GroupRow => ({
     key, name, quantity: lines.reduce((sum, line) => sum + (Number.isFinite(line.quantity) ? line.quantity : 0), 0),
     netMinor: lines.reduce((sum, line) => sum + line.netMinor, 0), margin: marginOf(lines),
   })).sort((a, b) => b.netMinor - a.netMinor || b.quantity - a.quantity || a.name.localeCompare(b.name)));
@@ -241,7 +249,7 @@ export function salesFigures(input: SalesFiguresInput): SalesFigures {
   const result: SalesFigures = {
     range: input.range, totals,
     payments: { rows, takenMinor: rows.reduce((sum, row) => sum + (row.method === 'unpaid' ? 0 : row.amountMinor), 0) },
-    products: groups[0], categories: groups[1], taxes: [...taxes.values()].sort((a, b) => b.taxMinor - a.taxMinor),
+    products: groups[0], categories: groups[1], brands: groups[2], taxes: [...taxes.values()].sort((a, b) => b.taxMinor - a.taxMinor),
     refunds: { count: refunds.length, amountMinor: totals.refundsMinor, orders: new Set(refunds.map((refund) => refund.orderId)).size },
     series,
   };

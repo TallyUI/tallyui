@@ -6,7 +6,7 @@ import { roundMicrosToMinor, taxLinesByRate } from '../tax/exact';
 import { recordedTaxByRate, storedCharges, taxedLinesFor } from '../tax/taxed-lines';
 import type { LineJoin, ReportLine, ReportOrder, ReportRefund } from './types';
 
-function joinedLine(line: { productId?: string; variantId?: string; quantity: number }, join?: LineJoin): Pick<ReportLine, 'costMinor' | 'category'> {
+function joinedLine(line: { productId?: string; variantId?: string; quantity: number }, join?: LineJoin): Pick<ReportLine, 'costMinor' | 'category' | 'brand'> {
   const answer = join?.({
     ...(line.productId !== undefined ? { productId: line.productId } : {}),
     ...(line.variantId !== undefined ? { variantId: line.variantId } : {}),
@@ -15,6 +15,7 @@ function joinedLine(line: { productId?: string; variantId?: string; quantity: nu
     ...(typeof answer?.unitCostMinor === 'number' && Number.isFinite(answer.unitCostMinor)
       ? { costMinor: Math.round(answer.unitCostMinor * line.quantity) } : {}),
     ...(answer?.category ? { category: answer.category } : {}),
+    ...(answer?.brand ? { brand: answer.brand } : {}),
   };
 }
 
