@@ -9,6 +9,7 @@ describe('stockRefusal', () => {
     [{ status: 'unknown' }, 1, null],
     [{ status: 'backorder' }, 1, null],
     [{ status: 'in_stock', quantity: 2 }, 2, null],
+    [{ status: 'in_stock', quantity: 0.3 }, 0.1 + 0.2, null],
     [{ status: 'in_stock', quantity: 2 }, 3, 'Only 2 available for Shirt'],
     [{ status: 'in_stock', quantity: 2, backorders: 'no' }, 3, 'Only 2 available for Shirt'],
     [{ status: 'in_stock', quantity: 2, backorders: 'notify' }, 3, null],

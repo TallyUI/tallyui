@@ -120,4 +120,36 @@ describe('useSale stock guard', () => {
     const { id } = result.current.order.lineItems[0];
     act(() => { expect(result.current.setQuantity(id, 2)).toBe("Stock for Shirt · Blue hasn't loaded on this device yet. Try again in a moment."); });
   });
+
+  it('setQuantity with preventOverselling off is not checked, even with stockFor', () => {
+    const { result } = renderSale(pricing, { stockFor: () => ({ status: 'in_stock', quantity: 1 }) });
+    act(() => { result.current.add(entry, traits); });
+    const { id } = result.current.order.lineItems[0];
+    act(() => { expect(result.current.setQuantity(id, 5)).toBeNull(); });
+    expect(result.current.order.lineItems[0].quantity).toBe(5);
+  });
+
+  it('a successful setQuantity clears the stock refusal it showed', () => {
+    const { result } = renderSale(guarded, { stockFor: () => ({ status: 'in_stock', quantity: 3 }) });
+    act(() => { result.current.add(entry, traits); });
+    const { id } = result.current.order.lineItems[0];
+    const refusal = 'Only 3 available for Shirt · Blue';
+    act(() => { expect(result.current.setQuantity(id, 4)).toBe(refusal); });
+    expect(result.current.error).toBe(refusal);
+    act(() => { expect(result.current.setQuantity(id, 2)).toBeNull(); });
+    expect(result.current.error).toBeNull();
+    expect(result.current.order.lineItems[0].quantity).toBe(2);
+  });
+
+  it('a successful setQuantity leaves an error that is not a stock refusal', () => {
+    const { result } = renderSale(guarded, { stockFor: () => ({ status: 'in_stock', quantity: 3 }) });
+    act(() => { result.current.add(entry, traits); });
+    const { id } = result.current.order.lineItems[0];
+    act(() => { result.current.add({ ...entry, variant: { ...entry.variant, id: 'x'.repeat(256) } }, traits); });
+    const { error } = result.current;
+    expect(error).toBeTypeOf('string');
+    expect(error).not.toMatch(/^(Only|Stock for)/);
+    act(() => { expect(result.current.setQuantity(id, 2)).toBeNull(); });
+    expect(result.current.error).toBe(error);
+  });
 });

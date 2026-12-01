@@ -166,6 +166,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   /**
    * The variant's current stock in the till's catalogue (`StockLevel`), or undefined when it is not on this device.
    * With the store's `preventOverselling`, `setQuantity` checks a raise against it, and `add` prefers it to the entry's own stock.
+   * Undefined means different things in the two paths: `add` falls back to the entry's own stock, while a `setQuantity` raise refuses as not loaded.
    * Without it, `setQuantity` raises are not checked.
    */
   stockFor?: (variantId: string) => StockLevel | undefined;
@@ -205,6 +206,8 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   // The live builder's tax context, the store's or its customer's, and the address it matched (#722), from one
   // `taxContextFor` call: a newer function mid-sale never changes the address the sale's lines were taxed on.
   const taxNow = useRef<SaleTax>({ taxContext });
+  // The stock refusal `error` shows, so a later successful `setQuantity` clears it and nothing else.
+  const stockRefused = useRef<string | null>(null);
   // The default customer for a new sale, unless the server would refuse it: then the sale starts on guest.
   function defaulted(): CustomerSummary | null {
     const customer = opts.defaultCustomer ?? null;
@@ -694,7 +697,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         if (settings.preventOverselling) {
           const stock = opts.stockFor?.(entry.variant.id) ?? entry.variant.stock;
           const refused = stockRefusal(stock, unitsInCart(entry.variant.id) + 1, entryLineName(entry, traits));
-          if (refused) { setError(refused); return refused; }
+          if (refused) { stockRefused.current = refused; setError(refused); return refused; }
         }
         const lineId = addEntryToCart(builder, entry, traits, madeWith.current.currency);
         // A new line whose id or v3 tax code finalize would refuse is taken off at once, in finalize's
@@ -720,9 +723,10 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       const line = builderNow.current.getSnapshot().lineItems.find((item) => item.id === lineId);
       if (settings.preventOverselling && opts.stockFor && line && !line.custom && line.variantId !== undefined && quantity > line.quantity) {
         const refused = stockRefusal(opts.stockFor(line.variantId), unitsInCart(line.variantId, lineId) + quantity, line.name);
-        if (refused) { setError(refused); return refused; }
+        if (refused) { stockRefused.current = refused; setError(refused); return refused; }
       }
       builderNow.current.updateQuantity(lineId, quantity);
+      setError((current) => current !== null && current === stockRefused.current ? null : current); // any other error stays
       return null;
     },
     /** v2's cart Split: a line of quantity N becomes N lines of 1. Returns the refusal to show (SPLIT_FIXED_DISCOUNT), or null. */
