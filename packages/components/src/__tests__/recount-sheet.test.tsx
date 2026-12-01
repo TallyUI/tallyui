@@ -1,8 +1,9 @@
 // RecountSheet (PLAN unit 32, ADR-093; v2 `reports/closures/recount-sheet.tsx`). A money path, so
-// each row of the spec's combination table is one `it`, named with its id (RS1..RS17).
+// each row of the spec's combination table is one `it`, named with its id (RS1..RS23).
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Cashier, Correction, StoreClosure } from '@tallyui/core';
+import { MoneyFormatProvider } from '@tallyui/core';
 import type { RecountResult } from '@tallyui/pos';
 import { PortalHost } from '@tallyui/primitives';
 import { RecountSheet, type RecountSheetProps } from '../register/recount-sheet';
@@ -101,6 +102,7 @@ describe('RecountSheet', () => {
 
   it('RS5: a blank, spaces-only or over-long reason keeps Record count disabled', () => {
     show();
+    expect(field('recount-reason').getAttribute('maxlength')).toBeNull();
     fill('recount-tender-cash', '195');
     expect(disabled()).toBe(true);
     fill('recount-reason', '   ');
@@ -291,5 +293,65 @@ describe('RecountSheet', () => {
     expect(password.getAttribute('type')).toBe('password');
     expect(view.container.textContent).not.toContain('hunter2-secret');
     expect(document.body.textContent).not.toContain('hunter2-secret');
+  });
+
+  it('RS18: recording clears the password even if refreshing the closure fails', async () => {
+    const onSaved = vi.fn(async () => { throw new Error('refresh'); });
+    show({ cashier: undefined, onSaved });
+    fillValid();
+    fill('recount-username', 'mo');
+    fill('recount-password', 'pw');
+    await act(async () => { fireEvent.click(save()); });
+    await waitFor(() => expect(screen.getByTestId('recount-error').textContent)
+      .toBe('Recount recorded. Refreshing the closure failed.'));
+    expect(field('recount-password').value).toBe('');
+  });
+
+  it.each(['something_new', 'toString'])('RS19: an unknown refusal %s shows the fallback sentence', async (refused) => {
+    show({ onRecount: vi.fn(async () => ({ refused }) as unknown as RecountResult) });
+    fillValid();
+    await act(async () => { fireEvent.click(save()); });
+    await waitFor(() => expect(screen.getByTestId('recount-error').textContent)
+      .toBe('The store refused this recount. Try again.'));
+  });
+
+  it('RS20: a clerk sends the recount once with the trimmed approval username', async () => {
+    const { onRecount } = show({ cashier: CLERK });
+    fillValid();
+    fill('recount-username', '  mo  ');
+    fill('recount-password', 'pw');
+    await act(async () => { fireEvent.click(save()); });
+    await waitFor(() => expect(onRecount).toHaveBeenCalledTimes(1));
+    expect(onRecount.mock.calls[0][0]).toEqual({
+      counted: { cash: 19500 }, reason: 'Miscount', approval: { username: 'mo', password: 'pw' },
+    });
+  });
+
+  it('RS21: KWD sends all three decimal places in minor units', async () => {
+    const { onRecount } = show({ currency: 'KWD' });
+    fill('recount-tender-cash', '1.234');
+    fill('recount-reason', 'Miscount');
+    await act(async () => { fireEvent.click(save()); });
+    await waitFor(() => expect(onRecount).toHaveBeenCalledWith({ counted: { cash: 1234 }, reason: 'Miscount' }));
+  });
+
+  it('RS22: a comma-decimal store sends the amount in minor units', async () => {
+    const onRecount = vi.fn<RecountSheetProps['onRecount']>(async () => ({ closure: closureOf() }));
+    render(
+      <MoneyFormatProvider format={{ decimalSeparator: ',', thousandSeparator: '.' }}>
+        <RecountSheet closure={closureOf()} currency="EUR" online cashier={MANAGER}
+          onRecount={onRecount} onSaved={vi.fn()} onOpenChange={vi.fn()} />
+        <PortalHost />
+      </MoneyFormatProvider>,
+    );
+    fill('recount-tender-cash', '195,5');
+    fill('recount-reason', 'Miscount');
+    await act(async () => { fireEvent.click(save()); });
+    await waitFor(() => expect(onRecount).toHaveBeenCalledWith({ counted: { cash: 19550 }, reason: 'Miscount' }));
+  });
+
+  it('RS23: the reason field has an explicit accessibility label', () => {
+    show();
+    expect(field('recount-reason').getAttribute('aria-label')).toBe('Reason for recount');
   });
 });

@@ -26,12 +26,14 @@ const REFUSAL_TEXT: Record<Refusal, string> = {
   invalid: 'The store refused these amounts. Check each one and try again.',
   not_found: 'This closure is no longer on the store.',
 };
+const refusalMessages = new Map(Object.entries(REFUSAL_TEXT));
 
 /** The dialog's top and bottom margin at phone height, as `RefundModal`'s. */
 const DIALOG_VERTICAL_MARGIN = 64;
 
 export interface RecountSheetProps {
-  /** The store closure to recount, as `closures.get` returns it (with `corrections`). */
+  /** The store closure to recount, as `closures.get` returns it (with `corrections`).
+   * Read once when the sheet mounts; to recount another closure, remount the sheet (key={closure.id}). */
   closure: StoreClosure;
   /** ISO 4217 code: the amount format and the minor-unit digits sent. */
   currency: string;
@@ -107,18 +109,18 @@ export function RecountSheet({ closure, currency, online, cashier, onRecount, on
     }
     if ('refused' in result) {
       if (result.refused === 'approval_required') setApprovalRequired(true);
-      setError(REFUSAL_TEXT[result.refused]);
+      setError(refusalMessages.get(result.refused) ?? 'The store refused this recount. Try again.');
       return release();
     }
     recordedRef.current = true;
     setRecorded(true);
+    setPassword('');
     try {
       await onSaved(result.closure);
     } catch {
       setError('Recount recorded. Refreshing the closure failed.');
       return release();
     }
-    setPassword('');
     release();
     onOpenChange(false);
   };
@@ -190,7 +192,7 @@ export function RecountSheet({ closure, currency, online, cashier, onRecount, on
               testID="recount-reason"
               value={reason}
               onChangeText={setReason}
-              maxLength={RECOUNT_REASON_LIMIT}
+              accessibilityLabel="Reason for recount"
               accessibilityLabelledBy="recount-reason-label"
             />
           </Input>
