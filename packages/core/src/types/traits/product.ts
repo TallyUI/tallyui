@@ -9,6 +9,12 @@ export interface ProductCategory {
   imageUrl?: string;
 }
 
+/** A product's brand: `id` is the backend's id as a string (unique per backend), `name` its label. */
+export interface ProductBrand {
+  id: string;
+  name: string;
+}
+
 /** A label a product carries, grouped (a Vendure facet value, a WooCommerce tag or brand). Ids are the backend's, as strings. */
 export interface ProductTerm {
   /** The group's id, unique per backend (e.g. the facet's id, or 'tag'). */
@@ -171,6 +177,12 @@ export interface ProductTraits<Doc = any> {
    * Optional: without it a product has no terms, and Catalogue shows no term pills.
    */
   getTerms?: (doc: Doc) => ProductTerm[];
+
+  /**
+   * Every brand the product carries, as `{ id, name }`, in the document's order, without entries that have no name.
+   * Optional: without it a product has no brands, and the Reports Brands card leaves its lines out (there is no "No brand" row).
+   */
+  getBrands?: (doc: Doc) => ProductBrand[];
 
   /**
    * Whether the store marks the product as featured. Optional: without it, Catalogue draws no Featured chip.

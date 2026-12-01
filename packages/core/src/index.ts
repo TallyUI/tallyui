@@ -17,6 +17,7 @@ export type {
   VariantSummary,
   VariantOptionGroup,
   ProductCategory,
+  ProductBrand,
   ProductTerm,
   CustomerTraits,
   Money,
