@@ -1,5 +1,6 @@
 import * as React from 'react';
 import Svg, { type SvgProps } from 'react-native-svg';
+import { useIconSet, type IconName } from './icon-set';
 
 export type SvgIconProps = {
   size?: number;
@@ -8,8 +9,23 @@ export type SvgIconProps = {
   accessibilityLabel?: string;
 } & Omit<SvgProps, 'width' | 'height' | 'color'>;
 
-export function createSvgIcon(name: string, render: (props: { strokeWidth: number }) => React.ReactNode) {
-  function SvgIcon({ size = 16, color, strokeWidth = 2, accessibilityLabel, ...props }: SvgIconProps) {
+export function createSvgIcon(
+  name: string,
+  render: (props: { strokeWidth: number }) => React.ReactNode,
+  /** The generic name an IconSetProvider set redraws this glyph with; absent: never redrawn. */
+  glyph?: IconName,
+) {
+  function SvgIcon({ size = 16, color, strokeWidth, accessibilityLabel, ...props }: SvgIconProps) {
+    const set = useIconSet();
+    const Glyph = glyph !== undefined && set !== null ? set[glyph] : undefined;
+    if (Glyph !== undefined) {
+      return (
+        <Glyph {...props} width={size} height={size} color={color} {...(strokeWidth !== undefined ? { strokeWidth } : {})}
+          aria-hidden={accessibilityLabel === undefined} role={accessibilityLabel === undefined ? undefined : 'img'}
+          aria-label={accessibilityLabel} />
+      );
+    }
+    const width = strokeWidth ?? 2;
     return (
       <Svg
         {...props}
@@ -18,7 +34,7 @@ export function createSvgIcon(name: string, render: (props: { strokeWidth: numbe
         height={size}
         fill="none"
         stroke={color ?? 'currentColor'}
-        strokeWidth={strokeWidth}
+        strokeWidth={width}
         strokeLinecap="round"
         strokeLinejoin="round"
         color={color}
@@ -26,7 +42,7 @@ export function createSvgIcon(name: string, render: (props: { strokeWidth: numbe
         role={accessibilityLabel === undefined ? undefined : 'img'}
         aria-label={accessibilityLabel}
       >
-        {render({ strokeWidth })}
+        {render({ strokeWidth: width })}
       </Svg>
     );
   }

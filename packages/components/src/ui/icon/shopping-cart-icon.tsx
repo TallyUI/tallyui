@@ -7,4 +7,4 @@ export const ShoppingCartIcon = createSvgIcon('ShoppingCartIcon', () => (
     <Circle cx={18} cy={20} r={1.5} />
     <Path d="M2 3h3l2.5 12h11.5l2-8H6.2" />
   </>
-));
+), 'cart');
