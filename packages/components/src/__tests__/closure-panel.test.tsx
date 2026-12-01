@@ -1,0 +1,134 @@
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { formatMoney, type Correction, type StoreClosure } from '@tallyui/core';
+import type { StoreClosureState } from '@tallyui/pos';
+import { PortalHost } from '@tallyui/primitives';
+import { ClosurePanel, type ClosurePanelProps } from '../reports';
+
+const closure: StoreClosure = {
+  id: 'z1', number: 7, registerId: 'front', sessionId: 's1', reason: 'Day end',
+  openedAt: '2026-11-30T08:00:00Z', closedAt: '2026-11-30T10:00:00Z', printCount: 0, unsyncedCount: 0,
+  expected: { cash: 10000, card: 5000 }, counted: { cash: 9500, card: 5000 }, variance: { cash: -500, card: 0 },
+};
+const state = (value: StoreClosure | null, overrides: Partial<StoreClosureState> = {}): StoreClosureState => ({
+  closure: value, loading: false, error: undefined, refetch: vi.fn(async () => {}), ...overrides,
+});
+const recount = (id: number, counted: Record<string, number>, approver: Correction['approver'] = null): Correction => ({
+  id, type: 'recount', figures: { counted }, created_at: `2026-11-30T10:0${id}:00Z`,
+  actor: { id: 'a', name: 'Ana' }, approver, reason: 'Miscount',
+});
+const lateSale = (id: number, cash: number): Correction => ({
+  id, type: 'late_sale', figures: { expected_delta: { cash } }, created_at: `2026-11-30T10:0${id}:00Z`,
+  actor: { id: 'a', name: 'Ana' }, approver: null, reason: '',
+});
+const money = (minor: number) => formatMoney({ amount: minor, currency: 'EUR' });
+const text = (part: string) => screen.getByTestId(`closure-panel-${part}`).textContent;
+
+function setup(value: StoreClosureState, props: Partial<ClosurePanelProps> = {}) {
+  const onClose = vi.fn();
+  render(<ClosurePanel state={value} currency="EUR" online onClose={onClose} {...props} />,
+    { wrapper: ({ children }) => <>{children}<PortalHost /></> });
+  return onClose;
+}
+
+afterEach(cleanup);
+
+describe('ClosurePanel', () => {
+  it('titles the panel with the closure number and shows the scope', () => {
+    setup(state(closure), { scope: 'Front counter · 10:00' });
+    expect(text('title')).toBe('Closure #7');
+    expect(text('scope')).toBe('Front counter · 10:00');
+  });
+
+  it('shows settled figures after a recount, and lists a tender only a correction adds', () => {
+    setup(state({ ...closure, corrections: [recount(1, { cash: 10000 }),
+      { ...lateSale(2, 0), figures: { expected_delta: { voucher: 300 } } }] }));
+    expect(text('counted-cash')).toBe(money(10000));
+    expect(text('expected-cash')).toBe(money(10000));
+    expect(text('variance-cash')).toBe(money(0));
+    expect(text('variance-eyebrow')).toContain('Exact');
+    expect(text('expected-voucher')).toContain(money(300));
+  });
+
+  it('names the recorded result and the recount count in the notice', () => {
+    setup(state({ ...closure, corrections: [recount(1, { cash: 10000 })] }));
+    expect(text('settled')).toBe(`Recorded ${money(9500)} · ${money(500)} short. Settled at ${money(10000)} after 1 recount.`);
+    cleanup();
+    setup(state({ ...closure, corrections: [recount(1, { cash: 9800 }), recount(2, { cash: 10000 })] }));
+    expect(text('settled')).toMatch(/after 2 recounts\.$/);
+  });
+
+  it('uses the late wording when no recount settled the closure', () => {
+    setup(state({ ...closure, corrections: [lateSale(1, 200)] }));
+    expect(text('settled')).toMatch(/after a late sale, refund or movement\.$/);
+    expect(text('settled')).not.toContain('recount');
+  });
+
+  it('shows no notice without corrections or when a correction changed nothing', () => {
+    setup(state(closure));
+    expect(screen.queryByTestId('closure-panel-settled')).toBeNull();
+    cleanup();
+    setup(state({ ...closure, corrections: [recount(1, { cash: 9500 })] }));
+    expect(screen.queryByTestId('closure-panel-settled')).toBeNull();
+    expect(text('correction-1')).toContain('Recount');
+  });
+
+  it('shows no money when the store withheld the figures', () => {
+    setup(state({ ...closure, expected: undefined, corrections: [recount(1, { cash: 10000 })] }));
+    expect(screen.queryByTestId('closure-panel-figures')).toBeNull();
+    expect(screen.queryByTestId('closure-panel-settled')).toBeNull();
+    expect(text('correction-1')).toContain('Recount');
+    for (const minor of [9500, 10000, 500]) expect(screen.getByTestId('closure-panel').textContent).not.toContain(money(minor));
+  });
+
+  it('lists each correction with type, actor, approver when present, reason and time', () => {
+    const first = recount(1, { cash: 10000 }, { id: 'm', name: 'Mo' });
+    setup(state({ ...closure, corrections: [first, { ...lateSale(2, -200), type: 'late_refund' }] }));
+    const time = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(first.created_at));
+    for (const value of ['Recount', 'Ana · Approved by Mo', 'Miscount', time]) expect(text('correction-1')).toContain(value);
+    expect(text('correction-2')).toContain('Late refund');
+    expect(text('correction-2')).not.toContain('Approved by');
+  });
+
+  it('offers Recount only with onRecount, disabled offline', () => {
+    const onRecount = vi.fn();
+    setup(state(closure));
+    expect(screen.queryByTestId('closure-panel-recount')).toBeNull();
+    cleanup();
+    setup(state(closure), { onRecount, online: false });
+    expect(screen.getByTestId('closure-panel-recount').getAttribute('aria-disabled')).toBe('true');
+    expect(text('recount-offline')).toBe('Connect to recount');
+    cleanup();
+    setup(state({ ...closure, expected: undefined }), { onRecount });
+    fireEvent.click(screen.getByTestId('closure-panel-recount'));
+    expect(onRecount).toHaveBeenCalledTimes(1);
+  });
+
+  it('disables Recount while loading, after an error, or with no closure', () => {
+    for (const value of [state(closure, { loading: true }), state(closure, { error: new Error('Nope') }), state(null)]) {
+      setup(value, { onRecount: vi.fn() });
+      expect(screen.getByTestId('closure-panel-recount').getAttribute('aria-disabled')).toBe('true');
+      cleanup();
+    }
+  });
+
+  it('shows loading, error with Retry, and empty states', () => {
+    setup(state(null, { loading: true }));
+    expect(text('loading')).toBe('Loading…');
+    cleanup();
+    const failed = state(closure, { error: new Error('Store down') });
+    setup(failed);
+    expect(text('error')).toBe('Store down');
+    fireEvent.click(screen.getByTestId('closure-panel-retry'));
+    expect(failed.refetch).toHaveBeenCalledTimes(1);
+    cleanup();
+    setup(state(null));
+    expect(text('empty')).toBe('No closure to show');
+  });
+
+  it('calls onClose from Close', () => {
+    const onClose = setup(state(closure));
+    fireEvent.click(screen.getByTestId('closure-panel-close'));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+});
