@@ -18,7 +18,10 @@ import { Keypad } from '../input/keypad';
 import { errorText } from '../lib/error-text';
 import { moneyInputText, readMoneyText } from '../lib/money-input';
 import { Button } from '../ui/button';
+import { IconButton } from '../ui/icon-button';
+import { CashRegisterIcon } from '../ui/icon/cash-register-icon';
 import { ChevronDownIcon } from '../ui/icon/chevron-down-icon';
+import { ChevronLeftIcon } from '../ui/icon/chevron-left-icon';
 import { ChevronRightIcon } from '../ui/icon/chevron-right-icon';
 import { Input } from '../ui/input';
 import { Label } from '../ui/label';
@@ -134,6 +137,12 @@ export interface RegisterCountProps {
   onPrint?: () => void | Promise<void>;
   /** Shown instead of the store's message when closing the register or going back to selling fails; the host's `approve` and `onPrint` failures, and the approval-required and sale-in-progress refusals, keep their own text. */
   failureText?: string;
+  /** The register's name: the title reads "Close {registerName}", as v2. Without it the title stays "Count the drawer". */
+  registerName?: string;
+  /** A muted line under the title, as v2's close sheet (its host builds "store · open since time · age · cashier"). Hidden when absent. */
+  description?: string;
+  /** v2's footer Cancel: shown left of Close when given; it only calls this (the host closes the sheet). Back to selling stays the header's back button. */
+  onCancel?: () => void;
   className?: string;
 }
 
@@ -153,13 +162,13 @@ async function saving(call: () => Promise<unknown>) {
  * Counts the drawer at close, keypad first as v2: the cash amount typed by its keypad (which folds
  * away once a valid amount loses focus) or by notes and coins (a section closed by default), other
  * tenders kept as typed, a live variance line, and Close (gated by `approve` over threshold, then
- * `onPrint` when given) or Back to selling. Keypad and fold: WCPOS v2 (monorepo main) `register-count.tsx`.
+ * `onPrint` when given), a header back button (Back to selling), and an optional Cancel. Keypad and fold: WCPOS v2 (monorepo main) `register-count.tsx`.
  * Port provenance (ADR-032 amendment 1): WCPOS `next` `3b5331b5c` `register-count.tsx` (LEDGER
  * 59, 60, 65, 67). Leaves out WCPOS's ApproveSheet and server-demanded `approval_required`
  * (registers c2) — `approve` is the host's own gate, and it runs regardless of `blind`: dropping
  * the server flag would otherwise leave a blind count with no gate at all over threshold.
  */
-export function RegisterCount({ register, currency, approve, onPrint, failureText, className }: RegisterCountProps) {
+export function RegisterCount({ register, currency, approve, onPrint, failureText, registerName, description, onCancel, className }: RegisterCountProps) {
   const formatMoney = useFormatMoney();
   const currencySymbol = useCurrencySymbol();
   const { session, expected, blind, varianceThreshold, actions } = register;
@@ -311,10 +320,23 @@ export function RegisterCount({ register, currency, approve, onPrint, failureTex
 
   return (
     <View testID="register-count" className={cn('bg-card flex-1 rounded-md', className)}>
-      <ScrollView className="flex-1" contentContainerClassName="gap-3 p-4">
-        <Text className="min-h-11 text-lg font-semibold">Count the drawer</Text>
+      {/* Pinned above the scroll, as the footer is below it: the way back stays in view while the tiles scroll (v2's dialog header). */}
+      <View testID="count-header" className="min-h-11 flex-row items-center gap-3 border-b border-border px-4 py-3">
+        <IconButton testID="count-back" variant="ghost" size="lg" accessibilityLabel="Back to selling" disabled={busy}
+          onPress={() => attempt(() => saving(actions.backToSelling))}>
+          <ChevronLeftIcon size={18} />
+        </IconButton>
+        <View className="h-9 w-9 items-center justify-center rounded-full bg-muted">
+          <CashRegisterIcon size={18} />
+        </View>
+        <View className="min-w-0 flex-1">
+          <Text testID="count-title" role="heading" aria-level={2} className="text-lg font-semibold" numberOfLines={1}>{registerName ? `Close ${registerName}` : 'Count the drawer'}</Text>
+          {!!description && <Text testID="count-description" className="text-sm text-muted-foreground" numberOfLines={1}>{description}</Text>}
+        </View>
+      </View>
+      <ScrollView testID="count-scroll" className="flex-1" contentContainerClassName="gap-3 p-4">
         <Label testID="count-amount-label" nativeID={AMOUNT_LABEL_ID}>
-          {`Cash counted (${currencySymbol(currency)})`}
+          Cash counted, float included
         </Label>
         {/* The region: a blur leaving the field or a key for a target outside it collapses the keypad. */}
         <View ref={regionRef} testID="count-entry" className="gap-3" onBlur={leaveRegion}>
@@ -336,7 +358,7 @@ export function RegisterCount({ register, currency, approve, onPrint, failureTex
               setCashText(value);
             }}
             keyboardType="decimal-pad"
-            accessibilityLabel={`Cash counted (${currencySymbol(currency)})`}
+            accessibilityLabel="Cash counted, float included"
             accessibilityLabelledBy={AMOUNT_LABEL_ID}
             onBlur={leaveRegion}
             onFocus={() => setKeypadOpen(true)}
@@ -462,16 +484,8 @@ export function RegisterCount({ register, currency, approve, onPrint, failureTex
       </ScrollView>
       {/* Pinned below the scroll, not inside it: at phone height the tiles alone can push these
           past the fold, and the Front desk asked for Close to stay reachable without hunting. */}
-      <View className="gap-2 border-t border-border p-4">
-        <Button
-          testID="count-back"
-          variant="outline"
-          className="min-h-11"
-          disabled={busy}
-          onPress={() => attempt(() => saving(actions.backToSelling))}
-        >
-          <Text>Back to selling</Text>
-        </Button>
+      <View className="flex-row justify-end gap-2 border-t border-border p-4">
+        {onCancel && <Button testID="count-cancel" variant="outline" className="min-h-14" disabled={busy} onPress={onCancel}><Text>Cancel</Text></Button>}
         <Button
           testID="count-close"
           className="min-h-14"

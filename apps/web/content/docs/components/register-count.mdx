@@ -15,12 +15,14 @@ import { RegisterCount } from '@tallyui/components';
 <RegisterCount
   register={register}
   currency="EUR"
+  registerName="Front Counter"
+  onCancel={closeSheet}
   approve={({ counted }) => requestApproval(counted)}
   onPrint={printZReport}
 />
 ```
 
-Renders the cash amount with its keypad, which folds away once a valid amount loses focus (tap the amount to edit it again), a closed "Count by notes and coins" section of denomination tiles, other tender inputs, and Back to selling and Close register buttons. With `onPrint`, Close reads "Close & print" and prints the Z report once the close lands. Non-blind counts show expected cash and variance; closing above the variance threshold requires approval, and no session renders nothing.
+Renders the cash amount with its keypad, which folds away once a valid amount loses focus (tap the amount to edit it again), a closed "Count by notes and coins" section of denomination tiles, other tender inputs, a header back button (Back to selling), an optional Cancel, and a Close register button. With `registerName` the title reads `Close {registerName}`, as WCPOS v2's close sheet; `description` adds a muted line under it. With `onPrint`, Close reads "Close & print" and prints the Z report once the close lands. Non-blind counts show expected cash and variance; closing above the variance threshold requires approval, and no session renders nothing.
 
 A Note field, shown blind or not, sends the cashier's explanation of any difference with the close.
 
@@ -37,4 +39,7 @@ The non-cash tender inputs sit under an "Other tenders" toggle, which is closed 
 | `approve` | `(input: { counted: Record<string, number> }) => Promise<{ approvedBy: string; approvedByName?: string; approval?: string; approvedVariance?: Record<string, number> } \| null>` | --- | Requested above `register.varianceThreshold` with the count; `null` refuses without changing the count, omission refuses with `APPROVAL_REQUIRED_TEXT`, and the approval fields are passed to `closeSession` |
 | `onPrint` | `() => void \| Promise<void>` | --- | The host's Z-report print, as `ClosureSheet`'s; awaited after a successful close; a print failure is the host's to show |
 | `failureText` | `string` | --- | Shown instead of the store's message when closing the register or going back to selling fails; `approve` and `onPrint` failures, and the approval-required and sale-in-progress refusals, keep their own text |
+| `registerName` | `string` | --- | Names the register in the title; without it the title stays "Count the drawer" |
+| `description` | `string` | --- | Muted line under the title; hidden when absent |
+| `onCancel` | `() => void` | --- | Shows Cancel to the left of Close; the host closes the sheet without changing the session |
 | `className` | `string` | --- | Override container styles |

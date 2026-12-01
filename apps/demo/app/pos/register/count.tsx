@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
-import { Stack } from 'expo-router';
+import { router, Stack } from 'expo-router';
 import { ClosureSheet, RegisterCount, Text } from '@tallyui/components';
 import { openSession, startCounting } from '@tallyui/pos';
 import { useDemoRegister, type DemoRegisterDb } from '../../../lib/use-demo-register';
@@ -44,7 +44,8 @@ export default function RegisterCountScreen() {
     <>
       <Stack.Screen options={{ title: 'RegisterCount' }} />
       <View className="flex-1 bg-background p-4" testID="register-count-screen">
-        {!ready ? <Text>Loading…</Text> : <RegisterCount register={register} currency="EUR" onPrint={onPrint} />}
+        {!ready ? <Text>Loading…</Text> : <RegisterCount register={register} currency="EUR" onPrint={onPrint}
+          registerName="Front Counter" description="Demo store · open since 10:00 · Demo cashier" onCancel={() => router.back()} />}
         {printed && <Text testID="demo-z-printed">Z report sent to the demo printer</Text>}
         {showClosure && <ClosureSheet register={register} currency="EUR" onPrint={onPrint} onDone={() => setShowClosure(false)} />}
       </View>
