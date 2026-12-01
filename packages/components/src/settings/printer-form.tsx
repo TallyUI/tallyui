@@ -1,6 +1,6 @@
 import { useState, type JSX } from 'react';
 import { View } from 'react-native';
-import type { ESCPOS_CODE_PAGES, PrinterProfile } from '@tallyui/pos';
+import type { EscPosCodePageName, PrinterProfile } from '@tallyui/pos';
 import { cn } from '@tallyui/theme';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
@@ -13,7 +13,7 @@ import { ToggleGroup, ToggleGroupItem } from '../ui/toggle-group';
 export type PrinterFormDraft = Omit<PrinterProfile, 'id'>;
 
 /** Receipt Language choices, labelled by language as in WCPOS v2. A Record over the encoder's pages, so a new page fails typecheck until it has a label. */
-const CODE_PAGE_LABELS: Record<keyof typeof ESCPOS_CODE_PAGES, string> = { cp437: 'English', cp858: 'Western European' };
+const CODE_PAGE_LABELS: Record<EscPosCodePageName, string> = { cp437: 'English', cp858: 'Western European' };
 
 export interface PrinterFormProps {
   /** Given, edits this printer; absent, adds a new one. */
