@@ -84,7 +84,7 @@ describe('OrderNoteSheet', () => {
     press('add');
     const save = screen.getByTestId('order-custom-field-new-save');
     expect(save.hasAttribute('disabled') || save.getAttribute('aria-disabled') === 'true').toBe(true);
-    change('Key', 'Gift'); change('Value', 'Yes'); press('new-save');
+    change('New field key', 'Gift'); change('New field value', 'Yes'); press('new-save');
     expect(onSet).toHaveBeenCalledWith('Gift', 'Yes');
     expect(screen.queryByTestId('order-custom-field-new')).toBeNull();
     expect(screen.getByTestId('order-custom-field-add')).toBeTruthy();
@@ -93,16 +93,16 @@ describe('OrderNoteSheet', () => {
   it('CF5 a refused add keeps the draft', { timeout: 20_000 }, () => {
     const onSet = vi.fn(() => false);
     render(sheet({ entries: [], onSet }));
-    press('add'); change('Key', 'Gift'); press('new-save');
+    press('add'); change('New field key', 'Gift'); press('new-save');
     expect(onSet).toHaveBeenCalledWith('Gift', '');
     expect(screen.getByTestId('order-custom-field-new')).toBeTruthy();
-    expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Key' }).value).toBe('Gift');
+    expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'New field key' }).value).toBe('Gift');
   });
 
   it('CF6 a key the sale already has is refused locally', { timeout: 20_000 }, () => {
     const onSet = vi.fn();
     render(sheet({ entries: [gift], onSet }));
-    press('add'); change('Key', ' Gift '); press('new-save');
+    press('add'); change('New field key', ' Gift '); press('new-save');
     expect(onSet).not.toHaveBeenCalled();
     const alert = screen.getByTestId('order-custom-field-new-error');
     expect(alert.getAttribute('role')).toBe('alert');
@@ -128,22 +128,49 @@ describe('OrderNoteSheet', () => {
   it('CF9 Cancel discards the draft without calling onSet', { timeout: 20_000 }, () => {
     const onSet = vi.fn();
     render(sheet({ entries: [], onSet }));
-    press('add'); change('Key', 'Gift'); change('Value', 'Yes'); press('new-cancel');
+    press('add'); change('New field key', 'Gift'); change('New field value', 'Yes'); press('new-cancel');
     expect(screen.queryByTestId('order-custom-field-new')).toBeNull();
     press('add');
-    expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Key' }).value).toBe('');
-    expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Value' }).value).toBe('');
+    expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'New field key' }).value).toBe('');
+    expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'New field value' }).value).toBe('');
     expect(onSet).not.toHaveBeenCalled();
   });
-});
 
-it('CF10 a private key is left to onSet, not named as a duplicate', { timeout: 20_000 }, () => {
-  const onSet = vi.fn(() => false);
-  render(<><OrderNoteSheet value="" onChangeText={vi.fn()} onOpenChange={vi.fn()}
-    customFields={{ entries: [{ key: '_till', value: 'x' }], onSet }} /><PortalHost /></>);
-  fireEvent.click(screen.getByTestId('order-custom-field-add'));
-  fireEvent.change(screen.getByRole('textbox', { name: 'Key' }), { target: { value: '_till' } });
-  fireEvent.click(screen.getByTestId('order-custom-field-new-save'));
-  expect(onSet).toHaveBeenCalledWith('_till', '');
-  expect(screen.queryByTestId('order-custom-field-new-error')).toBeNull();
+  it('CF10 a private key is left to onSet, not named as a duplicate', { timeout: 20_000 }, () => {
+    const onSet = vi.fn(() => false);
+    render(<><OrderNoteSheet value="" onChangeText={vi.fn()} onOpenChange={vi.fn()}
+      customFields={{ entries: [{ key: '_till', value: 'x' }], onSet }} /><PortalHost /></>);
+    fireEvent.click(screen.getByTestId('order-custom-field-add'));
+    fireEvent.change(screen.getByRole('textbox', { name: 'New field key' }), { target: { value: '_till' } });
+    fireEvent.click(screen.getByTestId('order-custom-field-new-save'));
+    expect(onSet).toHaveBeenCalledWith('_till', '');
+    expect(screen.queryByTestId('order-custom-field-new-error')).toBeNull();
+  });
+
+  it('CF11 read-only fields disable values and hide editing controls', { timeout: 20_000 }, () => {
+    const onSet = vi.fn();
+    const { rerender } = render(sheet({ entries: [gift], onSet }));
+    press('add');
+    rerender(sheet({ entries: [gift], onSet, readOnly: true }));
+    expect(screen.getByTestId<HTMLInputElement>('order-custom-field-value-0').disabled).toBe(true);
+    expect(screen.getByTestId<HTMLInputElement>('order-custom-field-value-0').readOnly).toBe(true);
+    expect(screen.queryByTestId('order-custom-field-remove-0')).toBeNull();
+    expect(screen.queryByTestId('order-custom-field-new')).toBeNull();
+    expect(screen.queryByTestId('order-custom-field-add')).toBeNull();
+    expect(screen.getByTestId('order-custom-fields-read-only').textContent).toBe("Custom fields can't change once payment has started.");
+  });
+
+  it('CF12 a saved Key and the draft key have distinct names', { timeout: 20_000 }, () => {
+    render(sheet({ entries: [{ key: 'Key', value: 'Yes' }], onSet: vi.fn() }));
+    press('add');
+    expect(screen.getByRole('textbox', { name: 'Key' })).toBe(screen.getByTestId('order-custom-field-value-0'));
+    expect(screen.getByRole('textbox', { name: 'New field key' })).toBe(screen.getByTestId('order-custom-field-new-key'));
+  });
+
+  it('CF13 Cancel asks the caller to dismiss its error', { timeout: 20_000 }, () => {
+    const onDismissError = vi.fn();
+    render(sheet({ entries: [], onSet: vi.fn(), error: 'Refused', onDismissError }));
+    press('add'); press('new-cancel');
+    expect(onDismissError).toHaveBeenCalledTimes(1);
+  });
 });
