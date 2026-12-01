@@ -74,7 +74,7 @@ With no provider, or with `set={null}`, the built-in drawings are unchanged. `cr
 
 `tablerIconSet` is WCPOS v2's Tabler set, drawn at stroke 1.5. Its glyphs keep their own stroke weight, so a caller's `strokeWidth` does not thin or thicken them.
 
-`hugeiconsIconSet` draws its glyphs with a stroke width of 1.5 on a 24-unit grid. `phosphorIconSet` uses filled shapes on a 256-unit grid, so the caller's `strokeWidth` has no effect on it.
+`hugeiconsIconSet` draws its glyphs with a stroke width of 1.5 on a 24-unit grid; they keep that weight regardless of the caller's `strokeWidth`. `phosphorIconSet` uses filled shapes on a 256-unit grid, so the caller's `strokeWidth` has no effect on it.
 
 ```tsx
 import { IconSetProvider, tablerIconSet } from '@tallyui/components';
@@ -84,7 +84,13 @@ import { IconSetProvider, tablerIconSet } from '@tallyui/components';
 
 Generate the sets from pinned Iconify packages with `pnpm --filter @tallyui/components icons:build`. Their licences are in `src/ui/icon/sets/NOTICE.md`.
 
-A theme rule and an `IconSetPicker` follow.
+`ICON_SETS` maps each id to its set, and `resolveIconSet` turns a stored `ui.icons` value into an id. Match theme (`'auto'`) always resolves to Tabler because WCPOS v2's rule maps system, light and dark to Tabler. A missing value or retired id also resolves to Tabler. Settings › Display (`DisplaySettings`) offers the choice.
+
+```tsx
+import { ICON_SETS, IconSetProvider, resolveIconSet } from '@tallyui/components';
+
+<IconSetProvider set={ICON_SETS[resolveIconSet(settings['ui.icons'])]}><App /></IconSetProvider>
+```
 
 ## Examples
 

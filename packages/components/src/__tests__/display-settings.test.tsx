@@ -5,8 +5,9 @@ import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
 import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
 import { appSettingCollection, readAppSettings, useAppSettings, type AppSettingCollection } from '@tallyui/pos';
 import { DisplaySettings, type DisplaySettingsProps } from '../settings';
+import { ICON_SET_IDS, ICON_SETS, IconSetProvider, ShoppingCartIcon } from '../ui';
 
-const defaults: DisplaySettingsProps['settings'] = { 'ui.theme': 'system', 'ui.scale': 'auto', 'ui.font': 'auto' };
+const defaults: DisplaySettingsProps['settings'] = { 'ui.theme': 'system', 'ui.scale': 'auto', 'ui.font': 'auto', 'ui.icons': 'auto' };
 
 function setup(settings: Partial<DisplaySettingsProps['settings']> = {}) {
   const setSetting = vi.fn<DisplaySettingsProps['setSetting']>(() => Promise.resolve());
@@ -26,20 +27,23 @@ describe('DisplaySettings', () => {
       expect(screen.getAllByText(label).length).toBeGreaterThan(0);
     }
     for (const label of ['Auto', 'Compact', 'Regular', 'Spacious']) expect(screen.getByText(label)).toBeTruthy();
-    for (const label of ['Match theme', 'DM Sans · Instrument Serif', 'Space Grotesk', 'DM Sans · Fraunces', 'Manrope']) {
+    expect(screen.getAllByText('Match theme')).toHaveLength(2);
+    for (const label of ['DM Sans · Instrument Serif', 'Space Grotesk', 'DM Sans · Fraunces', 'Manrope', 'Icons', 'Tabler 1.5', 'Hugeicons', 'Phosphor']) {
       expect(screen.getByText(label)).toBeTruthy();
     }
-    expect(screen.getAllByRole('radio')).toHaveLength(9);
+    expect(screen.getAllByRole('radio')).toHaveLength(13);
   });
 
   it('shows the current values as selected', () => {
-    setup({ 'ui.theme': 'dark', 'ui.scale': 'compact', 'ui.font': 'grotesk' });
+    setup({ 'ui.theme': 'dark', 'ui.scale': 'compact', 'ui.font': 'grotesk', 'ui.icons': 'hugeicons' });
     expect(checked('settings-theme-dark')).toBe('true');
     expect(checked('settings-theme-system')).toBe('false');
     expect(pressed('settings-scale-compact')).toBe('true');
     expect(pressed('settings-scale-auto')).toBe('false');
     expect(checked('settings-fonts-grotesk')).toBe('true');
     expect(checked('settings-fonts-auto')).toBe('false');
+    expect(checked('settings-icons-hugeicons')).toBe('true');
+    expect(checked('settings-icons-auto')).toBe('false');
   });
 
   it('shows Auto for a font that is not offered', () => {
@@ -52,10 +56,29 @@ describe('DisplaySettings', () => {
     fireEvent.click(screen.getByTestId('settings-theme-light'));
     fireEvent.click(screen.getByTestId('settings-scale-spacious'));
     fireEvent.click(screen.getByTestId('settings-fonts-manrope'));
+    fireEvent.click(screen.getByTestId('settings-icons-phosphor'));
     fireEvent.click(screen.getByText('Dark'));
     expect(setSetting.mock.calls).toEqual([
-      ['ui.theme', 'light'], ['ui.scale', 'spacious'], ['ui.font', 'manrope'], ['ui.theme', 'dark'],
+      ['ui.theme', 'light'], ['ui.scale', 'spacious'], ['ui.font', 'manrope'], ['ui.icons', 'phosphor'], ['ui.theme', 'dark'],
     ]);
+  });
+
+  it('shows Match theme for an icon set that is not offered', () => {
+    setup({ 'ui.icons': 'retired' });
+    expect(checked('settings-icons-auto')).toBe('true');
+  });
+
+  it("draws each row's samples in its own family and Match theme as Tabler", () => {
+    setup();
+    const firstGlyph = (id: string) => screen.getByTestId(`settings-icons-${id}-samples`).querySelector('svg')!.outerHTML;
+    const cart = <ShoppingCartIcon size={20} className="text-foreground" />;
+    for (const id of ICON_SET_IDS) {
+      const { container } = render(<IconSetProvider set={ICON_SETS[id]}>{cart}</IconSetProvider>);
+      expect(firstGlyph(id)).toBe(container.querySelector('svg')!.outerHTML);
+    }
+    const builtIn = render(cart).container.querySelector('svg')!.outerHTML;
+    expect(new Set([...ICON_SET_IDS.map(firstGlyph), builtIn]).size).toBe(4);
+    expect(firstGlyph('auto')).toBe(firstGlyph('tabler'));
   });
 
   it('ignores a second press on the selected scale', () => {

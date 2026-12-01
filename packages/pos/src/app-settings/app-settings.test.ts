@@ -43,6 +43,13 @@ describe('app settings', () => {
     expect(await collection.find({ selector: { key: 'ui.scale' } }).exec()).toHaveLength(1);
   });
 
+  it('stores the icon set id and defaults to auto for a non-string', async () => {
+    await writeAppSetting(collection, 'ui.icons', 'phosphor');
+    expect(await readAppSettings(collection)).toEqual({ ...DEFAULT_APP_SETTINGS, 'ui.icons': 'phosphor' });
+    await collection.upsert({ key: 'ui.icons', value: '42' });
+    expect((await readAppSettings(collection))['ui.icons']).toBe('auto');
+  });
+
   it('falls back to the default for invalid stored values', async () => {
     await collection.insert({ key: 'ui.scale', value: '"huge"' });
     await collection.insert({ key: 'ui.theme', value: '"ocean"' });

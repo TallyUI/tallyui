@@ -42,6 +42,8 @@ export interface AppSettings {
   'ui.scale': UiScale;
   /** A font id; `'auto'` follows the theme. Not an enum: the font list lives in the UI layer. */
   'ui.font': string;
+  /** An icon set id; `'auto'` follows the theme. Not an enum: the set list lives in the UI layer. */
+  'ui.icons': string;
   /**
    * The cart's quick-discount keys in percent, for `Cart`'s `quickDiscounts`. v2 keeps them per screen,
    * `pos-cart.quickDiscounts: [5, 10, 15]` (`core/src/screens/main/contexts/ui-settings/initial-settings.json`).
@@ -102,13 +104,12 @@ function parseTemplatePrinters(value: unknown): Record<string, string> | undefin
   return Object.fromEntries(Object.entries(value)
     .filter((entry): entry is [string, string] => isIdString(entry[0]) && isIdString(entry[1])));
 }
+const parseUiSetId = (value: unknown) => typeof value === 'string' && value.length > 0 && value.length <= 64 ? value : undefined;
 export const APP_SETTING_DEFINITIONS: { [K in AppSettingKey]: AppSettingDefinition<AppSettings[K]> } = {
   'ui.theme': { default: 'system', parse: (value) => UI_THEMES.find((theme) => theme === value) },
   'ui.scale': { default: 'auto', parse: (value) => UI_SCALES.find((scale) => scale === value) },
-  'ui.font': {
-    default: 'auto',
-    parse: (value) => typeof value === 'string' && value.length > 0 && value.length <= 64 ? value : undefined,
-  },
+  'ui.font': { default: 'auto', parse: parseUiSetId },
+  'ui.icons': { default: 'auto', parse: parseUiSetId },
   'cart.quickDiscounts': {
     default: [5, 10, 15],
     // As v2's `ensureNumberArray`: only real percentages (0 < n <= 100) survive; an empty list is no keys.
@@ -126,6 +127,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   'ui.theme': APP_SETTING_DEFINITIONS['ui.theme'].default,
   'ui.scale': APP_SETTING_DEFINITIONS['ui.scale'].default,
   'ui.font': APP_SETTING_DEFINITIONS['ui.font'].default,
+  'ui.icons': APP_SETTING_DEFINITIONS['ui.icons'].default,
   'cart.quickDiscounts': APP_SETTING_DEFINITIONS['cart.quickDiscounts'].default,
   'cart.columns': APP_SETTING_DEFINITIONS['cart.columns'].default,
   'cart.openOrdersPosition': APP_SETTING_DEFINITIONS['cart.openOrdersPosition'].default,
