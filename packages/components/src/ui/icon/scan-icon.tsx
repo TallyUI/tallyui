@@ -10,4 +10,4 @@ export const ScanIcon = createSvgIcon('ScanIcon', () => (
     <Path d="M7 21H5a2 2 0 0 1-2-2v-2" />
     <Line x1={7} y1={12} x2={17} y2={12} />
   </>
-));
+), 'scan');

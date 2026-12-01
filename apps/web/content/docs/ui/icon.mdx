@@ -56,6 +56,24 @@ Plus all React Native `ViewProps`.
 
 The icon inherits `text-destructive-foreground` from the Button without any explicit color prop.
 
+## Icon sets
+
+Every built-in glyph has a generic name from WCPOS v2's vocabulary that describes its meaning: `SearchIcon` is `search`, and `XIcon` is `close`. `ICON_NAMES` lists the names, and `IconName` is their union type.
+
+Under `IconSetProvider`, each glyph draws the set's component for its name if one is provided. A set may leave names out; a glyph whose name the set leaves out keeps its own drawing, so new names never break a set. The component receives the caller's size as width and height, and the accessibility label. It receives `color` and `strokeWidth` only when the caller passes them. Other `SvgProps` the caller passes, such as `style` or `testID`, reach the set's component too.
+
+```tsx
+import { IconSetProvider, type IconSet } from '@tallyui/components';
+import { glyphs } from './my-icons';
+
+const mySet: IconSet = glyphs;
+<IconSetProvider set={mySet}><App /></IconSetProvider>
+```
+
+With no provider, or with `set={null}`, the built-in drawings are unchanged. `createSvgIcon(name, render, glyph?)` takes a generic name as its third argument. Glyphs made without one are never redrawn.
+
+Ready-made sets (Tabler 1.5, Hugeicons, Phosphor), a theme rule and an `IconSetPicker` follow.
+
 ## Examples
 
 ```tsx

@@ -19,7 +19,7 @@ export const RegisterIcon = createSvgIcon('RegisterIcon', () => (
     <Rect x={3} y={12} width={18} height={9} rx={1} />
     <Path d="M3 16h18" />
   </>
-));
+), 'register');
 
 const clock = (date: Date) => `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
 

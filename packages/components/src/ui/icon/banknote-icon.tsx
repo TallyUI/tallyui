@@ -8,4 +8,4 @@ export const BanknoteIcon = createSvgIcon('BanknoteIcon', () => (
     <Circle cx={12} cy={12} r={2} />
     <Path d="M6 12h.01M18 12h.01" />
   </>
-));
+), 'cash');
