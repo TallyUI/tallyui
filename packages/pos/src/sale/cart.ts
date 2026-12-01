@@ -5,6 +5,12 @@ import type { CatalogueEntry } from './catalogue';
 
 export class CartError extends Error {}
 
+/** The cart line's name for a catalogue entry: the product's, plus the variant's title when it has siblings. */
+export function entryLineName<Doc>(entry: CatalogueEntry<Doc>, traits: ProductTraits<Doc>): string {
+  const { product, variant } = entry;
+  return traits.getName(product) + (traits.getVariantCount(product) > 1 ? ` · ${variant.title}` : '');
+}
+
 export function addEntryToCart<Doc>(builder: OrderBuilder, entry: CatalogueEntry<Doc>,
   traits: ProductTraits<Doc>, currency: string): string {
   const { product, variant } = entry;
@@ -19,7 +25,7 @@ export function addEntryToCart<Doc>(builder: OrderBuilder, entry: CatalogueEntry
   }
   const anyAttributes = Object.keys(picks).sort((a, b) => position(a) - position(b));
   const attributes = { ...variant.options, ...Object.fromEntries(anyAttributes.map((name) => [name, picks[name]])) };
-  const name = traits.getName(product) + (traits.getVariantCount(product) > 1 ? ` · ${variant.title}` : '');
+  const name = entryLineName(entry, traits);
   const existing = builder.getSnapshot().lineItems.find((line) => line.variantId === variant.id && samePicks(line, { anyAttributes, attributes })
     // An edited name or SKU never merges (ADR-092 6b), so a later scan adds a new line.
     && line.name === name && line.sku === (variant.sku ?? ''));

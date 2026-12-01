@@ -1,0 +1,123 @@
+import type { ReactNode } from 'react';
+import { act, cleanup, renderHook } from '@testing-library/react';
+import { afterEach, describe, expect, it } from 'vitest';
+import type { StockLevel, StoreSettings } from '@tallyui/core';
+import { medusaConnector } from '@tallyui/connector-medusa';
+import { TaxProvider } from '../tax';
+import { taxProviderProps } from '../store-settings';
+import { catalogueEntries } from './catalogue';
+import { useSale } from './use-sale';
+
+const traits = medusaConnector.traits.product;
+const [entry] = catalogueEntries([{
+  id: 'shirt', title: 'Shirt', status: 'published', variants: [
+    { id: 'blue', title: 'Blue', sku: 'BLUE', prices: [{ amount: 12, currency_code: 'eur' }] },
+    { id: 'red', title: 'Red', sku: 'RED', prices: [{ amount: 12, currency_code: 'eur' }] },
+  ],
+}], traits);
+const withStock = (stock: StockLevel) => ({ ...entry, variant: { ...entry.variant, stock } });
+const pricing: StoreSettings = { currency: 'EUR', pricesIncludeTax: false, taxRatesPpm: { default: 200000 } };
+const guarded = { ...pricing, preventOverselling: true };
+
+function renderSale(settings: StoreSettings, overrides: Partial<Parameters<typeof useSale>[1]> = {}) {
+  function Wrapper({ children }: { children: ReactNode }) {
+    return <TaxProvider {...taxProviderProps(settings)}>{children}</TaxProvider>;
+  }
+  return renderHook((current: StoreSettings) => useSale(current, { registerId: 'register-1', cashierRef: 'cashier@store.test',
+    capabilities: { orderCreate: 3 }, ...overrides }), { wrapper: Wrapper, initialProps: settings });
+}
+
+describe('useSale stock guard', () => {
+  afterEach(() => { cleanup(); });
+
+  it('with preventOverselling off, an out-of-stock variant still adds', () => {
+    const { result } = renderSale(pricing);
+    act(() => { expect(result.current.add(withStock({ status: 'out_of_stock' }), traits)).toEqual({ lineId: expect.any(String) }); });
+    expect(result.current.order.lineItems).toHaveLength(1);
+  });
+
+  it('refuses an out-of-stock add and leaves the cart unchanged', () => {
+    const { result } = renderSale(guarded);
+    act(() => { expect(result.current.add(withStock({ status: 'out_of_stock' }), traits)).toBe('Shirt · Blue out of stock'); });
+    expect(result.current.error).toBe('Shirt · Blue out of stock');
+    expect(result.current.order.lineItems).toHaveLength(0);
+  });
+
+  it('a tracked variant refuses the add beyond its quantity', () => {
+    const { result } = renderSale(guarded);
+    const shirt = withStock({ status: 'in_stock', quantity: 2 });
+    act(() => { result.current.add(shirt, traits); result.current.add(shirt, traits); });
+    expect(result.current.order.lineItems[0].quantity).toBe(2);
+    act(() => { expect(result.current.add(shirt, traits)).toBe('Only 2 available for Shirt · Blue'); });
+    expect(result.current.order.lineItems[0].quantity).toBe(2);
+  });
+
+  it('counts every line of the variant, split lines included', () => {
+    const { result } = renderSale(guarded);
+    const shirt = withStock({ status: 'in_stock', quantity: 2 });
+    act(() => { result.current.add(shirt, traits); result.current.add(shirt, traits); });
+    act(() => { expect(result.current.splitLine(result.current.order.lineItems[0].id)).toBeNull(); });
+    act(() => { expect(result.current.add(shirt, traits)).toBe('Only 2 available for Shirt · Blue'); });
+    expect(result.current.order.lineItems.map((line) => line.quantity)).toEqual([1, 1]);
+  });
+
+  it('backorders notify and yes, the backorder status, and unknown stock still add', () => {
+    const stocks: StockLevel[] = [{ status: 'in_stock', quantity: 0, backorders: 'notify' },
+      { status: 'in_stock', quantity: 0, backorders: 'yes' }, { status: 'backorder', quantity: 0 }, { status: 'unknown' }];
+    for (const stock of stocks) {
+      const { result } = renderSale(guarded);
+      act(() => { expect(result.current.add(withStock(stock), traits)).toEqual({ lineId: expect.any(String) }); });
+    }
+  });
+
+  it('add prefers stockFor over the entry stock', () => {
+    const { result } = renderSale(guarded, { stockFor: () => ({ status: 'out_of_stock' }) });
+    act(() => { expect(result.current.add(withStock({ status: 'in_stock' }), traits)).toBe('Shirt · Blue out of stock'); });
+  });
+
+  it('setQuantity refuses a raise beyond stock and leaves the line', () => {
+    const { result } = renderSale(guarded, { stockFor: () => ({ status: 'in_stock', quantity: 3 }) });
+    act(() => { result.current.add(entry, traits); });
+    const { id } = result.current.order.lineItems[0];
+    act(() => { expect(result.current.setQuantity(id, 3)).toBeNull(); });
+    expect(result.current.order.lineItems[0].quantity).toBe(3);
+    act(() => { expect(result.current.setQuantity(id, 4)).toBe('Only 3 available for Shirt · Blue'); });
+    expect(result.current.order.lineItems[0].quantity).toBe(3);
+    expect(result.current.error).toBe('Only 3 available for Shirt · Blue');
+  });
+
+  it('setQuantity counts the variant’s other lines', () => {
+    const { result } = renderSale(guarded, { stockFor: () => ({ status: 'in_stock', quantity: 3 }) });
+    act(() => { result.current.add(entry, traits); result.current.add(entry, traits); });
+    act(() => { expect(result.current.splitLine(result.current.order.lineItems[0].id)).toBeNull(); });
+    const { id } = result.current.order.lineItems[0];
+    act(() => { expect(result.current.setQuantity(id, 3)).toBe('Only 3 available for Shirt · Blue'); });
+    act(() => { expect(result.current.setQuantity(id, 2)).toBeNull(); });
+  });
+
+  it('setQuantity never refuses a lowering or a removal', () => {
+    const { result, rerender } = renderSale(pricing, { stockFor: () => ({ status: 'out_of_stock' }) });
+    act(() => { result.current.add(entry, traits); result.current.add(entry, traits); });
+    const { id, quantity } = result.current.order.lineItems[0];
+    expect(quantity).toBe(2);
+    rerender(guarded);
+    act(() => { expect(result.current.setQuantity(id, 1)).toBeNull(); });
+    expect(result.current.order.lineItems[0].quantity).toBe(1);
+    act(() => { expect(result.current.setQuantity(id, 0)).toBeNull(); });
+    expect(result.current.order.lineItems).toHaveLength(0);
+  });
+
+  it('setQuantity without stockFor is not checked', () => {
+    const { result } = renderSale(guarded);
+    act(() => { result.current.add(withStock({ status: 'in_stock', quantity: 1 }), traits); });
+    act(() => { expect(result.current.setQuantity(result.current.order.lineItems[0].id, 5)).toBeNull(); });
+    expect(result.current.order.lineItems[0].quantity).toBe(5);
+  });
+
+  it('setQuantity on a missing stock record refuses as not loaded', () => {
+    const { result } = renderSale(guarded, { stockFor: () => undefined });
+    act(() => { result.current.add(withStock({ status: 'in_stock' }), traits); });
+    const { id } = result.current.order.lineItems[0];
+    act(() => { expect(result.current.setQuantity(id, 2)).toBe("Stock for Shirt · Blue hasn't loaded on this device yet. Try again in a moment."); });
+  });
+});

@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { RxCollection } from 'rxdb';
-import type { CustomerAddress, CustomerTaxId, PaymentRounding, ProductTraits, ServerCapabilities, StoreSettings, woocommerceTax } from '@tallyui/core';
+import type { CustomerAddress, CustomerTaxId, PaymentRounding, ProductTraits, ServerCapabilities, StockLevel, StoreSettings, woocommerceTax } from '@tallyui/core';
 import { ORDER_META_KEY_MAX, ORDER_META_MAX, paymentMethodOf, resolvePrice } from '@tallyui/core';
 import { canVoidLeg, capturedMinor, countsTowardPaid, inMotionMinor, isInMotion, legStatus, takenLeg } from '../tender/payment-legs';
 import { heldUnitsByLine, unpaidUnitsByLine } from '../tender/split-units';
@@ -21,7 +21,8 @@ import { recordRegisterFact, stampSession, type RegisterSessionCollection } from
 import { isRegisterClosing } from '../register/closing';
 import { createLogger } from '../logging';
 import type { CatalogueEntry } from './catalogue';
-import { addEntryToCart, CartError } from './cart';
+import { addEntryToCart, CartError, entryLineName } from './cart';
+import { stockRefusal } from './stock-guard';
 import { productCategories } from '../product/categories';
 import { COUPONS_UNSUPPORTED, type SaleDiscountCodes, type SaleDiscountState } from './discount-codes';
 
@@ -137,7 +138,7 @@ function refusalOf<T>(run: () => T): T | string {
 }
 
 /** Call under a `TaxProvider`: its tax context and the settings' currency price every sale. */
-export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscountsSequentially'>, opts: {
+export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscountsSequentially' | 'preventOverselling'>, opts: {
   registerId: string; cashierRef: string; capabilities?: ServerCapabilities;
   /** The platform's discount codes (ADR-077 amendment 3), e.g. woocommerceDiscountCodes.createDiscountCodes(source); without them, applyCoupon refuses with COUPONS_UNSUPPORTED. */
   discountCodes?: SaleDiscountCodes<any>;
@@ -162,6 +163,12 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
    * When set, `resume()` re-prices the restored lines from it unless asked to keep the parked prices.
    */
   currentPrice?: (variantId: string) => number | undefined;
+  /**
+   * The variant's current stock in the till's catalogue (`StockLevel`), or undefined when it is not on this device.
+   * With the store's `preventOverselling`, `setQuantity` checks a raise against it, and `add` prefers it to the entry's own stock.
+   * Without it, `setQuantity` raises are not checked.
+   */
+  stockFor?: (variantId: string) => StockLevel | undefined;
   /**
    * When set, `complete()` stamps the finalized order with this session before `onSaleCompleted`.
    * `complete()` runs after the money is taken, so a refused stamp (the session closed or went
@@ -286,6 +293,10 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     const refusal = busy() ? SALE_SAVING : stageNow.current.kind === 'receipt' ? SALE_FINISHED : liveLeg() ? SALE_HAS_PAYMENT : null;
     if (refusal) setError(refusal);
     return refusal;
+  }
+  function unitsInCart(variantId: string, exceptLineId?: string): number {
+    return builderNow.current.getSnapshot().lineItems.reduce((units, line) =>
+      !line.custom && line.variantId === variantId && line.id !== exceptLineId ? units + line.quantity : units, 0);
   }
   function voidRefusalOf(paymentId: string): VoidRefusal | undefined {
     if (stageNow.current.kind === 'receipt') return 'sale_finished';
@@ -680,6 +691,11 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
           const ids = productCategories(entry.product, traits).map(({ id }) => ({ id: Number(id) })).filter(({ id }) => Number.isSafeInteger(id));
           if (ids.length) categories.current.set(productId, ids);
         }
+        if (settings.preventOverselling) {
+          const stock = opts.stockFor?.(entry.variant.id) ?? entry.variant.stock;
+          const refused = stockRefusal(stock, unitsInCart(entry.variant.id) + 1, entryLineName(entry, traits));
+          if (refused) { setError(refused); return refused; }
+        }
         const lineId = addEntryToCart(builder, entry, traits, madeWith.current.currency);
         // A new line whose id or v3 tax code finalize would refuse is taken off at once, in finalize's
         // message shape; finalize stays the backstop.
@@ -698,7 +714,17 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         return error.message;
       }
     },
-    setQuantity(lineId: string, quantity: number) { if (!editRefusal()) builderNow.current.updateQuantity(lineId, quantity); },
+    /** Sets a line's quantity (0 or less removes it); returns the refusal `error` now shows, or null. With the store's `preventOverselling` and `stockFor`, a raise beyond the variant's stock is refused and the line is left as it was. */
+    setQuantity(lineId: string, quantity: number): string | null {
+      const held = editRefusal(); if (held) return held;
+      const line = builderNow.current.getSnapshot().lineItems.find((item) => item.id === lineId);
+      if (settings.preventOverselling && opts.stockFor && line && !line.custom && line.variantId !== undefined && quantity > line.quantity) {
+        const refused = stockRefusal(opts.stockFor(line.variantId), unitsInCart(line.variantId, lineId) + quantity, line.name);
+        if (refused) { setError(refused); return refused; }
+      }
+      builderNow.current.updateQuantity(lineId, quantity);
+      return null;
+    },
     /** v2's cart Split: a line of quantity N becomes N lines of 1. Returns the refusal to show (SPLIT_FIXED_DISCOUNT), or null. */
     splitLine(lineId: string): string | null {
       const held = editRefusal(); if (held) return held;

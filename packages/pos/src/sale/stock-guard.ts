@@ -1,0 +1,18 @@
+import type { StockLevel } from '@tallyui/core';
+
+/**
+ * v2's stock guard (WCPOS v2 `stock-guard.ts` `evaluateStockForCartChange`): the refusal to show when `requested`
+ * units of a variant (the cart's units of it after the change) would oversell it, or null when the sale may go on.
+ * Callers run it only when the store's `preventOverselling` is on.
+ * Refuse missing stock; for tracked stock, enforce the quantity unless backorders are allowed.
+ * For untracked stock, refuse only an explicit out-of-stock status.
+ */
+export function stockRefusal(stock: StockLevel | undefined, requested: number, name: string): string | null {
+  if (stock === undefined) return `Stock for ${name} hasn't loaded on this device yet. Try again in a moment.`;
+  if (typeof stock.quantity === 'number' && Number.isFinite(stock.quantity)) {
+    if (requested <= stock.quantity) return null;
+    if (stock.backorders === 'yes' || stock.backorders === 'notify' || (stock.backorders === undefined && stock.status === 'backorder')) return null;
+    return `Only ${Math.max(0, stock.quantity)} available for ${name}`;
+  }
+  return stock.status === 'out_of_stock' ? `${name} out of stock` : null;
+}
