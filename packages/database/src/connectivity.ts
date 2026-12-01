@@ -28,6 +28,8 @@ export type ConnectivityEvent =
   | { type: 'failure'; at: number; failure: FailureClass; answered?: boolean }
   /** The OS says the link is down: offline at once, as v2. */
   | { type: 'link-down' }
+  /** The OS says the link is back: offline ends at once, as v2 (`use-online-status.web.tsx`); the failure window restarts. */
+  | { type: 'link-up' }
   | { type: 'reset-update-required' };
 
 export const INITIAL_CONNECTIVITY: ConnectivitySnapshot = { state: 'online', updateRequired: null, failingSince: null };
@@ -47,6 +49,8 @@ export function reduceConnectivity(snapshot: ConnectivitySnapshot, event: Connec
       return answered(snapshot);
     case 'link-down':
       return snapshot.state === 'offline' && snapshot.failingSince === null ? snapshot : { ...snapshot, state: 'offline', failingSince: null };
+    case 'link-up':
+      return snapshot.state === 'offline' ? { ...snapshot, state: 'online', failingSince: null } : snapshot;
     case 'reset-update-required':
       return snapshot.updateRequired === null ? snapshot : { ...snapshot, updateRequired: null };
     case 'failure': {
@@ -77,6 +81,8 @@ export interface ConnectivityTracker {
   /** Classifies with the tracker's connector, reduces, and returns the class. A numeric `status` on the error is an answer. */
   recordFailure(error: unknown): FailureClass;
   linkDown(): void;
+  /** The OS says the link is back: ends an offline verdict; a replication it feeds pulls once. */
+  linkUp(): void;
   /** Clears the update-required latch once the store or the till was updated; a replication it feeds re-probes. */
   resetUpdateRequired(): void;
 }
@@ -102,6 +108,7 @@ export function createConnectivityTracker(
       return failure;
     },
     linkDown: () => dispatch({ type: 'link-down' }),
+    linkUp: () => dispatch({ type: 'link-up' }),
     resetUpdateRequired: () => dispatch({ type: 'reset-update-required' }),
   };
 }
