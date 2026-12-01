@@ -1,6 +1,6 @@
 import { useState, type JSX } from 'react';
 import { View } from 'react-native';
-import type { PrinterProfile } from '@tallyui/pos';
+import type { ESCPOS_CODE_PAGES, PrinterProfile } from '@tallyui/pos';
 import { cn } from '@tallyui/theme';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
@@ -11,6 +11,9 @@ import { ToggleGroup, ToggleGroupItem } from '../ui/toggle-group';
 
 /** What Save and Test Print hand over; the app assigns or keeps the id. */
 export type PrinterFormDraft = Omit<PrinterProfile, 'id'>;
+
+/** Receipt Language choices, labelled by language as in WCPOS v2. A Record over the encoder's pages, so a new page fails typecheck until it has a label. */
+const CODE_PAGE_LABELS: Record<keyof typeof ESCPOS_CODE_PAGES, string> = { cp437: 'English', cp858: 'Western European' };
 
 export interface PrinterFormProps {
   /** Given, edits this printer; absent, adds a new one. */
@@ -30,6 +33,7 @@ export function PrinterForm({ printer, onSave, onCancel, onTest, className }: Pr
   const [address, setAddress] = useState(printer?.address ?? '');
   const [port, setPort] = useState(String(printer?.port ?? 9100));
   const [language, setLanguage] = useState(printer?.language ?? 'esc-pos');
+  const [codePage, setCodePage] = useState(printer?.codePage);
   const [columns, setColumns] = useState(String(printer?.columns ?? 42));
   const [autoCut, setAutoCut] = useState(printer?.autoCut ?? true);
   const [autoOpenDrawer, setAutoOpenDrawer] = useState(printer?.autoOpenDrawer ?? false);
@@ -51,7 +55,7 @@ export function PrinterForm({ printer, onSave, onCancel, onTest, className }: Pr
       autoCut, autoOpenDrawer, drawerConnector, isDefault,
       ...(connectionType !== 'system' ? { address: address.trim() } : {}),
       ...(connectionType === 'network' ? { port: Number(port) } : {}),
-      ...(printer?.codePage !== undefined ? { codePage: printer.codePage } : {}),
+      ...(codePage !== undefined ? { codePage } : {}),
       ...(printer?.isBuiltIn !== undefined ? { isBuiltIn: printer.isBuiltIn } : {}),
     };
   };
@@ -116,6 +120,18 @@ export function PrinterForm({ printer, onSave, onCancel, onTest, className }: Pr
           ))}
         </ToggleGroup>
       </View>
+      {language === 'esc-pos' && (
+        <View className="gap-1">
+          <Text>Receipt Language</Text>
+          <ToggleGroup type="single" variant="outline" value={codePage ?? 'auto'} aria-label="Receipt Language" className="justify-start"
+            onValueChange={(value) => { if (value) setCodePage(value === 'auto' ? undefined : value); }}>
+            <ToggleGroupItem value="auto" testID="printer-form-code-page-auto"><Text>Automatic</Text></ToggleGroupItem>
+            {Object.entries(CODE_PAGE_LABELS).map(([value, label]) => (
+              <ToggleGroupItem key={value} value={value} testID={`printer-form-code-page-${value}`}><Text>{label}</Text></ToggleGroupItem>
+            ))}
+          </ToggleGroup>
+        </View>
+      )}
       <View className="gap-1">
         <Text>Paper Width</Text>
         {/* Match the 32 / 42 / 48 values in resolve-printer.ts's templateColumns. */}

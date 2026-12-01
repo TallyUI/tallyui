@@ -58,6 +58,8 @@ The form has no scroll of its own: inside a dialog, wrap it in a `ScrollView` an
 
 Paper Width is a preset for Characters per Line (58 mm sets it to 32 and 80 mm sets it to 42); 32 shows as 58 mm, 42 or 48 as 80 mm, and any other value shows no preset. No separate paper width is stored.
 
+Receipt Language shows for ESC/POS printers only and sets the profile's `codePage`. Automatic leaves it absent, so the encoder uses `cp437`. English is `cp437` and Western European is `cp858`, the pages `ESCPOS_CODE_PAGES` holds. A stored page that is not one of these shows no choice pressed and is saved unchanged, as is a stored page while another printer language is chosen.
+
 ## Validation
 
 Save and Test Print show only the first failure, in this order:
