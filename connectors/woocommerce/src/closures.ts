@@ -159,10 +159,13 @@ export const wooClosures: ClosureReads = {
       }
     }
     const code = await errorCode(response);
-    // Refusals: permissions_check (:72-76, :92) and the approval check in dispatch (:137-146).
+    // Refusals: permissions_check (:72-76, :92), the approval check in dispatch (:137-146),
+    // lockout (Closures_Controller.php:144-147) and the body check (:178-181).
     if (response.status === 403 && code === 'rest_forbidden' && !approval) return { refused: 'approval_required' };
     if (response.status === 403 && code === 'wcpos_recount_approval_invalid') return { refused: 'approval_invalid' };
     if (response.status === 403 && code === 'wcpos_recount_approval_forbidden') return { refused: 'approval_forbidden' };
+    if (response.status === 429 && code === 'wcpos_approval_locked') return { refused: 'approval_locked' };
+    if (response.status === 400 && code === 'rest_invalid_param') return { refused: 'invalid' };
     if (response.status === 404) return { refused: 'not_found' };
     throwIfUnauthorized(response, 'closure recount');
     throw new Error(`WooCommerce closure recount: HTTP ${response.status}${code ? ` ${code}` : ''}`);
