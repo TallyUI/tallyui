@@ -180,7 +180,7 @@ export interface ProductTraits<Doc = any> {
 
   /**
    * Every brand the product carries, as `{ id, name }`, in the document's order, without entries that have no name.
-   * Optional: without it a product has no brands, and the Reports Brands card puts its lines under "No brand".
+   * Optional: without it a product has no brands, and the Reports Brands card leaves its lines out (there is no "No brand" row).
    */
   getBrands?: (doc: Doc) => ProductBrand[];
 
