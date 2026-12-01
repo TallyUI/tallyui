@@ -28,7 +28,8 @@ export function recountTenders(closure: StoreClosure): string[] {
   return [...new Set(['cash', ...Object.keys(settled.expected), ...Object.keys(settled.counted)])];
 }
 
-/** Convert every tender's typed, canonical decimal text to minor units; empty or missing amounts are invalid. */
+/** Convert every tender's typed, canonical decimal text to minor units; empty or missing amounts are invalid.
+ * `digits` is the currency's ISO minor-unit digits (`minorUnitDigits(currency)` from `@tallyui/core`), the same digits the connector encodes `counted` with; never the store's display decimals. */
 export function recountCounted(tenders: readonly string[], texts: Readonly<Record<string, string>>, digits: number):
   { counted: Record<string, number> } | { invalid: string[] } {
   const invalid = tenders.filter(tender => !texts[tender] || !validAmount(texts[tender], digits));

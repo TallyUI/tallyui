@@ -45,6 +45,26 @@ describe('recount drawer figures', () => {
     expect(settled?.counted).toEqual({ cash: 10000, voucher: 300 });
     expect(settled?.variance).toEqual({ cash: 0, voucher: 300 });
   });
+  it('T17: preserves the recorded figures without corrections', () => {
+    const recorded = { ...closure, expected: { cash: 10000 }, counted: { cash: 9900 }, variance: { cash: -100 } };
+    const settled = { expected: { cash: 10000 }, counted: { cash: 9900 }, variance: { cash: -100 }, touched: new Set() };
+    expect(settledOf(recorded)).toEqual(settled);
+    expect(settledOf({ ...recorded, corrections: [] })).toEqual(settled);
+  });
+  it('T19: reduces expected cash for a late refund without returning totals', () => {
+    const refund: Correction = { ...sale, id: 3, type: 'late_refund', figures: { expected_delta: { cash: -1200 }, refunds_delta: 1200 } };
+    const recorded = { ...closure, expected: { cash: 10000 }, counted: { cash: 10000 }, variance: { cash: 0 }, corrections: [refund] };
+    expect(settledOf(recorded)).toEqual({ expected: { cash: 8800 }, counted: { cash: 10000 }, variance: { cash: 1200 },
+      touched: new Set(['expected.cash', 'variance.cash']) });
+  });
+  it('T20: leaves withheld variance empty until a correction recomputes it', () => {
+    const recorded = { ...closure, expected: { cash: 10000 }, counted: { cash: 9900 } };
+    expect(settledOf(recorded)?.variance).toEqual({});
+    const settled = settledOf({ ...recorded, corrections: [sale] });
+    expect(settled?.expected).toEqual({ cash: 10000, stripe: 500 });
+    expect(settled?.counted).toEqual({ cash: 9900 });
+    expect(settled?.variance).toEqual({ cash: -100, stripe: -500 });
+  });
   it.each([
     ['T7: movement then recount', [movement, recount]],
     ['T8: same recount listed twice', [movement, recount, recount]],
@@ -74,6 +94,11 @@ describe('recountCounted', () => {
   });
   it('T14: ignores extra text keys', () => {
     expect(recountCounted(['cash'], { cash: '5', other: 'x' }, 2)).toEqual({ counted: { cash: 500 } });
+  });
+  it('T18: applies the currency digits to every tender', () => {
+    expect(recountCounted(['cash', 'card'], { cash: '1500', card: '20' }, 0)).toEqual({ counted: { cash: 1500, card: 20 } });
+    expect(recountCounted(['cash', 'card'], { cash: '1.234', card: '2' }, 3)).toEqual({ counted: { cash: 1234, card: 2000 } });
+    expect(recountCounted(['cash', 'card'], { cash: '1.5', card: '2.0001' }, 3)).toEqual({ invalid: ['card'] });
   });
 });
 

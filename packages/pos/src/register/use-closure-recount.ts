@@ -23,6 +23,7 @@ export function useClosureRecount(connector: TallyConnector | null, context: Syn
     // Never keep credentials (ADR-082/093): a refused attempt wrote nothing; replaying a written one returns that record.
     const nextKey = JSON.stringify([closureId, Object.entries(input.counted).sort(), input.reason]);
     if (inFlight.current) {
+      // The shared promise's request carried the first call's approval; a new approval is sent only after it settles.
       if (inFlight.current.key === nextKey) return inFlight.current.promise;
       // The sheet disables Save while busy; this only guards against a lost UI guard.
       return Promise.reject(new Error('A recount is already in flight'));

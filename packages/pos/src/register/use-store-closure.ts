@@ -3,7 +3,7 @@ import type { StoreClosure, SyncContext, TallyConnector } from '@tallyui/core';
 
 export type StoreClosureTarget = { id: string } | { last: string } | null;
 export interface StoreClosureState {
-  /** The closure with its corrections; null while loading, when the store has none, or without closures. */
+  /** The closure with its corrections; null until the current target's first read settles, when the store has none, or without closures. A refetch of the same target keeps the last closure until it settles. */
   closure: StoreClosure | null;
   loading: boolean;
   /** What the last read rejected with; undefined after a read that resolved. */
@@ -14,7 +14,9 @@ export interface StoreClosureState {
 
 /** Read a closure with its corrections. Only the current connector, context and target may supply the result. */
 export function useStoreClosure(connector: TallyConnector | null, context: SyncContext | null, target: StoreClosureTarget): StoreClosureState {
-  const key = !target ? '' : 'id' in target ? `id:${target.id}` : `last:${target.last}`;
+  const key = !target ? '' : 'id' in target
+    ? target.id && `id:${target.id}`
+    : target.last && `last:${target.last}`;
   const source = useMemo(() => ({ connector, context, key }), [connector, context, key]);
   const currentSource = useRef(source);
   const mounted = useRef(false);
@@ -62,5 +64,5 @@ export function useStoreClosure(connector: TallyConnector | null, context: SyncC
   }, [source, refetch]);
   const latest = read?.source === source ? read : null;
   const loading = !!(connector?.closures && context && key) && (latest?.loading ?? true);
-  return { closure: loading ? null : latest?.closure ?? null, loading, error: latest?.error, refetch };
+  return { closure: latest?.closure ?? null, loading, error: latest?.error, refetch };
 }

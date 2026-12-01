@@ -97,7 +97,7 @@ describe('useStoreClosure', () => {
     get.mockReturnValueOnce(stale.promise).mockRejectedValueOnce(offline);
     let refetch!: Promise<void>;
     act(() => { refetch = result.current.refetch(); });
-    expect(result.current).toMatchObject({ loading: true, closure: null });
+    expect(result.current).toMatchObject({ loading: true, closure });
     rerender({ id: 'other' });
     await act(async () => { await refetch; });
     expect(result.current).toMatchObject({ loading: false, closure: null, error: offline });
@@ -132,5 +132,24 @@ describe('useStoreClosure', () => {
     rerender({ id: 'b' });
     await waitFor(() => expect(result.current.loading).toBe(false));
     expect(result.current.refetch).toBe(refetch);
+  });
+  it('S10: keeps the current closure until the refetch settles', async () => {
+    const { get, connector } = setup();
+    const { result } = renderHook(() => useStoreClosure(connector, context, { id: 'c1' }));
+    await waitFor(() => expect(result.current.closure).toBe(closure));
+    const pending = deferred();
+    get.mockReturnValueOnce(pending.promise);
+    act(() => { void result.current.refetch(); });
+    expect(result.current).toMatchObject({ loading: true, closure });
+    const updated = { ...closure, printCount: 1 };
+    await act(async () => pending.resolve(updated));
+    expect(result.current).toMatchObject({ loading: false, closure: updated });
+  });
+  it.each([{ id: '' }, { last: '' }])('S11: an empty target %j stays idle', target => {
+    const { get, last, connector } = setup();
+    const { result } = renderHook(() => useStoreClosure(connector, context, target));
+    expect(result.current).toMatchObject({ closure: null, loading: false });
+    expect(get).not.toHaveBeenCalled();
+    expect(last).not.toHaveBeenCalled();
   });
 });
