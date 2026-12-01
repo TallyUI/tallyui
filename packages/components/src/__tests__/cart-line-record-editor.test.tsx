@@ -24,7 +24,8 @@ const field = (name: string) => screen.getByRole<HTMLInputElement>('textbox', { 
 const change = (name: string, value: string) => fireEvent.change(field(name), { target: { value } });
 const editor = () => screen.queryByTestId('line-record-editor');
 
-describe('Cart line record editor', () => {
+// Every test here opens the record form, a multi-form jsdom render that can pass 5 s on a CI runner (TallyUI#1572, as #913).
+describe('Cart line record editor', { timeout: 20_000 }, () => {
   it('LE1: the strip opens the record with the current name, SKU and regular price', () => {
     addShirt();
     click('Edit total of Shirt');
