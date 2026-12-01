@@ -3,7 +3,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { createOrderBuilder, META_INVALID } from '@tallyui/pos';
 import { PortalHost } from '@tallyui/primitives';
 import { Cart } from '../sale/cart';
-import { click, SaleHarness, sale } from './sale-harness';
+import { click, pricing, SaleHarness, sale } from './sale-harness';
 
 afterEach(cleanup);
 
@@ -98,7 +98,7 @@ it('CC8 custom fields are read-only in the cart once money is taken', { timeout:
   const builder = createOrderBuilder({ currency: 'EUR', taxContext, storeOrder: { id: '41', revision: 'sha256:e9770195141c0459c5c766e9094d71e66766563f967c134c3a5449243749e298' } });
   builder.addLine({ productId: 'coffee', name: 'Coffee', storeLineId: '7', unitPrice: { amount: 1000, currency: 'EUR' } });
   builder.addPayment({ method: 'external', amountMinor: 1000, reference: 'Cash', storePaymentId: 'p1', locked: true });
-  render(<><SaleHarness capabilities={{ orderCreate: 12 }}>
+  render(<><SaleHarness settings={{ ...pricing, taxRatesPpm: { default: 0 } }} capabilities={{ orderCreate: 12 }}>
     {(sale) => <Cart sale={sale} checkout={{ onCheckout: vi.fn() }} noteSheet={{ customFields: true }} />}
   </SaleHarness><PortalHost /></>);
   act(() => { expect(sale.openStoreOrder(builder.getSnapshot())).toBeNull(); });
