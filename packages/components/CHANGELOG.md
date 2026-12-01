@@ -1,5 +1,33 @@
 # @tallyui/components
 
+## 6.5.0
+
+### Minor Changes
+
+- 1533921: `BarcodeScanningSettings` takes an optional `inputSources` prop and then draws WCPOS v2's Scanner section: saved scanners with their status and a Remove action, and a Direct connection sheet with the USB and Bluetooth-serial connect buttons. The app passes its scanner profiles, its `useDeviceScanControls()` value and `onRemove`. Without the prop nothing changes.
+- 34ef9f1: Add an optional controlled Sound section to `BarcodeScanningSettings` for configuring scan feedback and requesting sound previews.
+- cad8d16: `BarcodeScanningSettings`' `test` prop takes optional `keys` and `history` and then draws WCPOS v2's keystroke timing chart above the verdict and its Recent attempts list below it. Without them nothing changes.
+- 3d18538: `Cart`'s product-line strip offers Edit beside Remove, as WCPOS v2's. Edit opens an inline record form with Name, SKU and, with `canEditPrice`, Regular Price (never on a custom item) that writes only the changed fields through `sale.updateLine` and shows a refusal in the form.
+- 80f9f17: A late refund counts on the session that pays it out (#1537, ADR-080 amendment 5). When a refund's applied answer lands after its own session closed, while another session is open, that session's drawer hands the money over and now counts it.
+
+  - `pos_refunds` gains an optional `appliedSessionId`. Its schema goes from version 1 to 2 with an identity migration; `sessionId` is never rewritten.
+  - `submitOrderRefund` takes an optional `openSessionId`, the register session open now. Apps must pass it: it stamps `appliedSessionId` on an applied answer that lands while a different session is open. Without it a late refund counts on no session, as before.
+  - `deriveExpected`, the live expected, the close's approval gate and `till_expected` count an applied refund on `appliedSessionId ?? sessionId` (`refundCountingSession`).
+  - `DrawerTerms` gains a required field, `lateCashRefunds`, and the register side sheet shows it as "Late refunds".
+  - `writeClosure` lists each late refund in `breakdowns.late_refunds`, with its money by method, tax by rate and rounding, and keeps it out of the session's own tax rates, rounding and refund totals.
+  - The Z document adds `has_late_refunds`, `late_refunds` (with display fields and the new `late_refund` label) and `late_refund_note`, from the new exported `LATE_REFUND_NOTE`, which the closure sheet also shows.
+
+- 85c70cd: Pickers and inline forms now block keyboard shortcuts: `PopoverContent`, `SelectContent`, `ComboboxContent`, `DropdownMenuContent`, `ContextMenuContent`, `CustomerDropdown`, the catalogue variation popover and `TaxBasedOn` while open, and `DiscountForm`, `PriceForm` and `ChargeForm` while mounted, so a chord cannot check out or void behind them. In a text field the arrow, Home/End, PageUp/PageDown, Backspace and Delete keys now go to the field whatever the modifiers, so Alt+←/→ no longer switches carts from inside a field; Alt+letter chords such as Alt+P still run there. The provider now listens in the capture phase, because react-native-web's `TextInput` stops keydown propagation: until now no chord ran from inside a react-native-web field, and from this release Alt+F, Alt+P, Alt+D, Alt+N, Alt+V and any letter chord an app binds run from fields too. A field also keeps Ctrl/Meta+A/C/V/X/Z/Y on any keyboard layout, any key pressed with AltGr, and every key during IME composition.
+
+### Patch Changes
+
+- 9532362: The phone-width NavDrawer blocks shortcut chords while it is open, like pickers and dialogs, so Alt+P no longer checks out behind the menu. Escape still closes it, and chords run again as it starts to slide out.
+- Updated dependencies [80f9f17]
+  - @tallyui/pos@6.5.0
+  - @tallyui/core@6.5.0
+  - @tallyui/primitives@6.5.0
+  - @tallyui/theme@6.5.0
+
 ## 6.4.0
 
 ### Minor Changes
