@@ -79,6 +79,7 @@ it('CC6 custom fields are read-only in tender', { timeout: 20_000 }, () => {
   fireEvent.click(screen.getByTestId('cart-tender-order-details'));
   const sheet = within(screen.getByTestId('order-note-sheet'));
   expect(sheet.getByRole<HTMLInputElement>('textbox', { name: 'Gift' }).disabled).toBe(true);
+  expect(sheet.getByRole<HTMLInputElement>('textbox', { name: 'Gift' }).readOnly).toBe(true);
   expect(sheet.queryByTestId('order-custom-field-remove-0')).toBeNull();
   expect(sheet.queryByTestId('order-custom-field-add')).toBeNull();
   expect(sale.error).not.toBe(META_CHANGE_REFUSED);

@@ -153,6 +153,7 @@ describe('OrderNoteSheet', () => {
     press('add');
     rerender(sheet({ entries: [gift], onSet, readOnly: true }));
     expect(screen.getByTestId<HTMLInputElement>('order-custom-field-value-0').disabled).toBe(true);
+    expect(screen.getByTestId<HTMLInputElement>('order-custom-field-value-0').readOnly).toBe(true);
     expect(screen.queryByTestId('order-custom-field-remove-0')).toBeNull();
     expect(screen.queryByTestId('order-custom-field-new')).toBeNull();
     expect(screen.queryByTestId('order-custom-field-add')).toBeNull();
