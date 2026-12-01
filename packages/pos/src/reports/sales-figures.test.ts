@@ -56,6 +56,12 @@ describe('Where sold by channel', () => {
     expect(salesFigures({ ...period, orders: [] }).whereSold.channel).toEqual([]);
   });
 
+  it("gives a zero share, not NaN, when the period's gross is zero", () => {
+    const orders = [order({ inStore: true, totalMinor: 0 })];
+    const { whereSold } = salesFigures({ ...period, orders });
+    expect(whereSold.channel).toEqual([{ key: 'store', amountMinor: 0, orders: 1, share: 0 }]);
+  });
+
   it('does not subtract embedded or dated refunds from channel gross', () => {
     const sale = order({ inStore: true, totalMinor: 2000, refunds: [{ id: 'embedded', amountMinor: 500 }] });
     const refunds = [{ id: 'dated', orderId: sale.id, at: sale.at, amountMinor: 300 }];
