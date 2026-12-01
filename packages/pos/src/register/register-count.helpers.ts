@@ -20,7 +20,9 @@ export function parseMinor(text: string, exponent: number): number {
 }
 
 export const validAmount = (value: string, exponent: number) =>
-  /^(?:\d+\.?\d*|\.\d+)$/.test(value) &&
+  // The dot group is optional as a whole, not per-side: `\d+\.?\d*` lets `\d+` and `\d*` split a
+  // digit run many ways, so a long non-matching digit string backtracks quadratically (CodeQL ReDoS).
+  /^(?:\d+(?:\.\d*)?|\.\d+)$/.test(value) &&
   Number.isFinite(Number(value)) &&
   Number.isSafeInteger(parseMinor(value, exponent));
 

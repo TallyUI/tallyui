@@ -75,3 +75,24 @@ it('parses and validates minor units at a currency-specific exponent, not just t
   expect(validAmount('12.345', 3)).toBe(true);
   expect(validAmount('12.3456', 3)).toBe(false);
 });
+
+it('validAmount accepts exactly what the original pattern accepted', () => {
+  const ORIGINAL_PATTERN = /^(?:\d+\.?\d*|\.\d+)$/;
+  for (const input of [
+    '12', '12.', '12.5', '12.50', '.5', '0', '0.0', '5.', '', '.', '..', '1..2', '1.2.3',
+    ' 1', '1 ', '-1', '+1', '1e3', '1,00', 'abc', '1a', '0x10', 'Infinity', 'NaN', '12.505',
+  ]) {
+    expect(validAmount(input, 2)).toBe(
+      ORIGINAL_PATTERN.test(input) && Number.isFinite(Number(input)) && Number.isSafeInteger(parseMinor(input, 2)),
+    );
+  }
+});
+
+it('validAmount rejects a long malformed digit string quickly', () => {
+  const value = '0' + '00'.repeat(50_000) + 'x';
+  const start = performance.now();
+  const result = validAmount(value, 2);
+  const elapsed = performance.now() - start;
+  expect(result).toBe(false);
+  expect(elapsed).toBeLessThan(200);
+});
