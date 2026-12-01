@@ -76,7 +76,7 @@ const COMPONENTS_POS_ALLOWLIST = new Set([
   'tenderReducer', 'initTenderState', 'initialTenderState', 'activePlan', 'planLegs', 'evenSplitShareMinor', 'percentOfMinor', 'changeMinor', 'quickTenderedAmounts', 'tenderRounding',
   // inMotionMinor is pure, and the tender pane's pick target needs it.
   // cashVoidRefusal (ADR-094 item 6, #1292): pure; the ledger and the cancel view check it before beforeVoid.
-  'legStatus', 'countsTowardPaid', 'isInMotion', 'inMotionMinor', 'canVoidLeg', 'cashVoidRefusal',
+  'legStatus', 'countsTowardPaid', 'isInMotion', 'inMotionMinor', 'capturedMinor', 'canVoidLeg', 'cashVoidRefusal',
   // the tender picker (#1133 11c): the pure charged line figures used to price a unit pick.
   'splitUnitLines',
   // the tender picker (#1133 11c): the pure count of units captured or held by an in-motion leg.
@@ -114,6 +114,8 @@ const COMPONENTS_POS_ALLOWLIST = new Set([
   // the tax-exempt reason field (reason PR 3): the reason setter's four refusal strings the sheet shows, never a hook or the store.
   'TAX_EXEMPT_REASON_LOCKED', 'TAX_EXEMPT_REASON_NEEDS_TEXT',
   'TAX_EXEMPT_REASON_NOT_EXEMPT', 'TAX_EXEMPT_REASON_UNAVAILABLE',
+  // the order custom fields (#1554): setMeta's two refusal strings the sheet shows, never a hook or the store.
+  'META_INVALID', 'META_CHANGE_REFUSED',
   // the closure panel (ADR-093, R5): the pure recorded-plus-corrections fold the panel reads, never a hook or the store.
   'settledOf',
 ]);
