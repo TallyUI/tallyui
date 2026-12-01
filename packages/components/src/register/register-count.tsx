@@ -1,11 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import { Platform, Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
+import { Platform, ScrollView, View } from 'react-native';
 import type { useRegisterSession } from '@tallyui/pos';
 import {
   closeNeedsApproval,
   countVariance,
   denominationTotal,
-  denominations,
   parseMinor,
   validAmount,
   varianceText,
@@ -26,6 +25,7 @@ import { ChevronRightIcon } from '../ui/icon/chevron-right-icon';
 import { Input } from '../ui/input';
 import { Label } from '../ui/label';
 import { Text } from '../ui/text';
+import { DenominationGrid, TenderAmountField } from './count-fields';
 
 const AMOUNT_LABEL_ID = 'count-amount-label';
 
@@ -39,79 +39,11 @@ export function varianceWord(key: string): string {
   return 'over';
 }
 
-/**
- * A tile's face value as a locale-aware whole amount ('€500', '€1') or fraction ('€0.50'), never
- * a bare '.00' — `Intl`'s `trailingZeroDisplay` (`@tallyui/core`'s `formatMoney` has nothing
- * like it yet, so this stays local rather than inventing a second money formatter there).
- */
-type TileFormatOptions = Intl.NumberFormatOptions & { trailingZeroDisplay?: 'auto' | 'stripIfInteger' };
-const tileFormatters = new Map<string, Intl.NumberFormat>();
-function tileLabel(value: number, currency: string): string {
-  let formatter = tileFormatters.get(currency);
-  if (!formatter) {
-    const options: TileFormatOptions = { style: 'currency', currency, trailingZeroDisplay: 'stripIfInteger' };
-    formatter = new Intl.NumberFormat(undefined, options);
-    tileFormatters.set(currency, formatter);
-  }
-  return formatter.format(value / 10 ** minorUnitDigits(currency));
-}
-
 /** Plain-English label for a tender method key: `external` is the till's card tender ('Card');
  * other keys are title-cased. Shared with `ClosureSheet` and `RegisterPanel`. */
 export const tenderLabel = (method: string) =>
   new Map([['cash', 'Cash'], ['external', 'Card']]).get(method) ??
   method.charAt(0).toUpperCase() + method.slice(1);
-
-interface DenominationTileProps {
-  value: number;
-  count: number;
-  currency: string;
-  onAdd: (pieces: number) => void;
-}
-
-/**
- * One denomination face. A tap adds one; a 400 ms hold adds ten, repeating every 150 ms, with
- * no release tap on top (LEDGER 60): `held` claims the hold before `onPress` can also fire for
- * the same gesture, and the interval is cleared on release and on unmount.
- */
-function DenominationTile({ value, count, currency, onAdd }: DenominationTileProps) {
-  const label = tileLabel(value, currency);
-  const held = useRef(false);
-  const timer = useRef<ReturnType<typeof setInterval> | undefined>(undefined);
-  const stop = () => {
-    if (timer.current !== undefined) clearInterval(timer.current);
-    timer.current = undefined;
-  };
-  useEffect(() => stop, []);
-  return (
-    <Pressable
-      testID={`den-tile-${value}`}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      className="border-border bg-muted active:bg-accent h-16 flex-1 items-center justify-center gap-0.5 overflow-hidden rounded-md border px-1"
-      // Web adds its own ~50ms press-in delay, which would otherwise pad the 400ms hold.
-      {...(Platform.OS === 'web' ? { delayPressIn: 0 } : {})}
-      delayLongPress={400}
-      onPressIn={() => {
-        held.current = false;
-      }}
-      onLongPress={() => {
-        held.current = true;
-        onAdd(10);
-        timer.current = setInterval(() => onAdd(10), 150);
-      }}
-      onPressOut={stop}
-      onPress={() => {
-        if (!held.current) onAdd(1);
-      }}
-    >
-      <Text className="text-sm tabular-nums" numberOfLines={1}>{label}</Text>
-      <Text testID={`den-count-${value}`} className="bg-background min-w-6 rounded-full px-1.5 text-center text-xs tabular-nums">
-        {count}
-      </Text>
-    </Pressable>
-  );
-}
 
 export interface RegisterCountProps {
   /** `useRegisterSession`'s return value: `expected`, `blind`, `varianceThreshold`, and `backToSelling`/`closeSession`. */
@@ -175,11 +107,6 @@ export function RegisterCount({ register, currency, approve, onPrint, failureTex
   const format = useMoneyFormat();
   const separator = format?.decimalSeparator || '.';
   const digits = minorUnitDigits(currency);
-  const faces = denominations[currency] ?? denominations.default;
-  // Below 480px, a note's full label ('€500') and its count badge collide across 4 columns; 3
-  // gives each tile room for both without either overflowing into its neighbour.
-  const { width } = useWindowDimensions();
-  const columns = width < 480 ? 3 : 4;
   const [pieces, setPieces] = useState<Record<number, number>>({});
   // Resumes an interrupted close's persisted count (LEDGER 59); ordinary counting starts blank.
   const [cashText, setCashText] = useState(() =>
@@ -406,24 +333,7 @@ export function RegisterCount({ register, currency, approve, onPrint, failureTex
         </Button>
         {notesOpen && (
         <View testID="count-denomination-tiles" className="gap-2">
-          {Array.from({ length: Math.ceil(faces.length / columns) }, (_, row) => (
-            <View key={row} className="flex-row gap-2">
-              {Array.from({ length: columns }, (_, column) => {
-                const value = faces[row * columns + column];
-                return value ? (
-                  <DenominationTile
-                    key={value}
-                    value={value}
-                    count={pieces[value] ?? 0}
-                    currency={currency}
-                    onAdd={(n) => addPieces(value, n)}
-                  />
-                ) : (
-                  <View key={column} className="flex-1" />
-                );
-              })}
-            </View>
-          ))}
+          <DenominationGrid currency={currency} pieces={pieces} onAdd={addPieces} />
           <Button
             testID="count-clear"
             variant="ghost"
@@ -451,24 +361,15 @@ export function RegisterCount({ register, currency, approve, onPrint, failureTex
         </Button>
         )}
         {tendersOpen && otherMethods.map((method) => {
-          const labelId = `count-tender-${method}-label`;
           const label = `${tenderLabel(method)} counted (${currencySymbol(currency)})`;
           return (
-            <View key={method} className="gap-2">
-              <Label testID={labelId} nativeID={labelId}>
-                {label}
-              </Label>
-              <Input>
-                <Input.Field
-                  testID={`count-tender-${method}`}
-                  value={others[method] ?? ''}
-                  onChangeText={(value) => setOthers((previous) => ({ ...previous, [method]: value }))}
-                  keyboardType="decimal-pad"
-                  accessibilityLabel={label}
-                  accessibilityLabelledBy={labelId}
-                />
-              </Input>
-            </View>
+            <TenderAmountField
+              key={method}
+              testID={`count-tender-${method}`}
+              label={label}
+              value={others[method] ?? ''}
+              onChangeText={(value) => setOthers((previous) => ({ ...previous, [method]: value }))}
+            />
           );
         })}
         {!!refusal && (
