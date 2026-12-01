@@ -1,5 +1,12 @@
 # @tallyui/core
 
+## 6.6.0
+
+### Minor Changes
+
+- 2563bae: `ProductTraits.getBrands?` returns every brand a product carries as `ProductBrand` (`{ id, name }`), in the document's order; the Reports Brands card groups on the first. Optional: a connector without it has no brands, and the Brands card leaves its lines out.
+- 2b323bb: `ClosureReads.recount` gains two typed refusals: `approval_locked` when the store refuses further approval attempts for that name for now (WooCommerce answers 429 `wcpos_approval_locked`), and `invalid` when the store refuses the body (400 `rest_invalid_param`). The WooCommerce connector now returns these instead of throwing. A consumer that switches over `refused` exhaustively needs the two new cases.
+
 ## 6.5.0
 
 ## 6.4.0

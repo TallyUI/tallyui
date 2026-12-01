@@ -1,5 +1,17 @@
 # @tallyui/connector-medusa
 
+## 6.6.0
+
+### Minor Changes
+
+- 50fc580: `readCapabilities` maps the MedusaPOS plugin's `/info` `chargeTaxMode: true` (contract 15) to `ServerCapabilities.chargeTaxMode`, so a Medusa till sends a fee's and a shipping charge's own `amountIncludesTax`; any other value is ignored with a warning (#1591).
+
+### Patch Changes
+
+- Updated dependencies [2563bae]
+- Updated dependencies [2b323bb]
+  - @tallyui/core@6.6.0
+
 ## 6.5.0
 
 ### Patch Changes

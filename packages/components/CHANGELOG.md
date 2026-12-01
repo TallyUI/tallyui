@@ -1,5 +1,37 @@
 # @tallyui/components
 
+## 6.6.0
+
+### Minor Changes
+
+- 7be69e5: New `CheckoutTitle`, WCPOS v2's checkout title: the order reference, the customer (or Guest), the day and the time, as one heading. `Cart` draws it above the lines during the tender stage when given `checkoutTitle` (default `false`, so nothing changes until an app opts in). A phone checkout header can render `CheckoutTitle` on its own. There is no loading skeleton, since the sale is in memory.
+- a7feea8: Sales room: a Cashiers card (WCPOS v2) shows each cashier's gross and order count in a bar and legend, named from the cashier filter's options, with "Unknown" for an order with no cashier or a cashier missing from those options. `SalesCardId` gains `'cashiers'` and `SalesCards` an optional `cashierName`.
+- 1135dcf: Adds `ClosurePanel`: one store Z closure's settled figures, a recorded-vs-settled notice, its corrections and a Recount… footer.
+- eef86ef: Add `RecountSheet`, a dialog that records an online recount of a store Z closure: every tender typed afresh, a required reason, and a manager's approval when the cashier needs one (ADR-093).
+- 97c5642: The Sales room adds WCPOS v2's Where sold card (the period's gross split In store / Online, from `SalesFigures.whereSold.channel`) after Payments, and its Brands card (net by brand, lines with no brand left out) after Categories. Brands shows only when some line has a brand or a cost. `SalesCardId` gains `'where-sold'` and `'brands'`, so `hide`/`hideCards` can leave either out.
+- a3bd156: `RegisterCount` takes WCPOS v2's close-sheet header, label and footer:
+
+  - **Header.** A back button labelled "Back to selling", the register icon, and the title "Close {registerName}". The title falls back to "Count the drawer" without `registerName`. An optional muted `description` sits under it.
+  - **Label.** The cash label reads "Cash counted, float included".
+  - **Footer.** An optional `onCancel` shows Cancel beside Close in a right-aligned row.
+
+### Patch Changes
+
+- 4ed594c: The cart's quantity popover shows `useSale().setQuantity`'s stock refusal (PARITY 5-2): a refused Apply keeps the popover open with the message, and a refused − / + step shows it inline, instead of closing as if it had applied.
+- 576af70: OrdersList: a refused Reopen shows a sentence for each reason `reopenRefusedOrder` gives, or "This sale can't be reopened here.", never the raw refusal code.
+- 67ecd08: Tender split with a payment in motion: the split plan now divides what Take can still pay (the balance less pending or authorized legs), and a leg in motion takes its plan row. The "After this payment" heading, the "N ways" tiles, the "n of N" label, the pre-typed share and the cash chips now all match the amount Take records. A leg that fails or is voided leaves the plan, and the remaining ways re-divide. With nothing in motion, behaviour is unchanged.
+- Updated dependencies [2563bae]
+- Updated dependencies [0106357]
+- Updated dependencies [79c38fa]
+- Updated dependencies [86a603a]
+- Updated dependencies [59a8174]
+- Updated dependencies [2b323bb]
+- Updated dependencies [49d8d7e]
+  - @tallyui/core@6.6.0
+  - @tallyui/pos@6.6.0
+  - @tallyui/primitives@6.6.0
+  - @tallyui/theme@6.6.0
+
 ## 6.5.0
 
 ### Minor Changes
