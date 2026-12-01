@@ -148,6 +148,7 @@ export function DisplaySettings({ settings, setSetting, className }: DisplaySett
                     <ViewGridIcon size={20} className="text-foreground" />
                     <ViewListIcon size={20} className="text-foreground" />
                     <SettingsIcon size={20} className="text-foreground" />
+                    {/* v2's sixth sample is 'confirmed', which ICON_NAMES lacks; check is its nearest glyph. */}
                     <CheckIcon size={20} className="text-foreground" />
                   </View>
                 </IconSetProvider>

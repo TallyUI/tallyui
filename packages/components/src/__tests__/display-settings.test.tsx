@@ -5,6 +5,7 @@ import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
 import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
 import { appSettingCollection, readAppSettings, useAppSettings, type AppSettingCollection } from '@tallyui/pos';
 import { DisplaySettings, type DisplaySettingsProps } from '../settings';
+import { ICON_SET_IDS, ICON_SETS, IconSetProvider, ShoppingCartIcon } from '../ui';
 
 const defaults: DisplaySettingsProps['settings'] = { 'ui.theme': 'system', 'ui.scale': 'auto', 'ui.font': 'auto', 'ui.icons': 'auto' };
 
@@ -67,13 +68,17 @@ describe('DisplaySettings', () => {
     expect(checked('settings-icons-auto')).toBe('true');
   });
 
-  it('draws samples in their own family and uses Tabler for Match theme', () => {
+  it("draws each row's samples in its own family and Match theme as Tabler", () => {
     setup();
-    const firstGlyph = (id: string) => screen.getByTestId(`settings-icons-${id}-samples`).querySelector('svg')!;
-    expect(firstGlyph('phosphor').getAttribute('viewBox')).toBe('0 0 256 256');
-    const tabler = firstGlyph('tabler');
-    expect(tabler.getAttribute('viewBox')).toBe('0 0 24 24');
-    expect(firstGlyph('auto').innerHTML).toBe(tabler.innerHTML);
+    const firstGlyph = (id: string) => screen.getByTestId(`settings-icons-${id}-samples`).querySelector('svg')!.outerHTML;
+    const cart = <ShoppingCartIcon size={20} className="text-foreground" />;
+    for (const id of ICON_SET_IDS) {
+      const { container } = render(<IconSetProvider set={ICON_SETS[id]}>{cart}</IconSetProvider>);
+      expect(firstGlyph(id)).toBe(container.querySelector('svg')!.outerHTML);
+    }
+    const builtIn = render(cart).container.querySelector('svg')!.outerHTML;
+    expect(new Set([...ICON_SET_IDS.map(firstGlyph), builtIn]).size).toBe(4);
+    expect(firstGlyph('auto')).toBe(firstGlyph('tabler'));
   });
 
   it('ignores a second press on the selected scale', () => {

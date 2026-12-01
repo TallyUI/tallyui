@@ -14,7 +14,7 @@ export const ICON_SETTING_AUTO = 'auto';
 /** The choices offered by DisplaySettings, starting with Match theme. */
 export const ICON_SETTINGS: readonly ('auto' | IconSetId)[] = [ICON_SETTING_AUTO, ...ICON_SET_IDS];
 
-/** Resolves a stored choice; v2's theme rule maps light and dark, TallyUI's only themes, to tabler. */
-export function resolveIconSet(value: unknown, auto: IconSetId = 'tabler'): IconSetId {
-  return ICON_SET_IDS.find((id) => id === value) ?? auto;
+/** Match theme always resolves to Tabler: v2's rule maps every TallyUI theme (system, light, dark) to Tabler. */
+export function resolveIconSet(value: unknown): IconSetId {
+  return ICON_SET_IDS.find((id) => id === value) ?? 'tabler';
 }
