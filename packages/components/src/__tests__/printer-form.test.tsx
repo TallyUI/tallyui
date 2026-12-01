@@ -285,6 +285,31 @@ describe('PrinterForm', () => {
     expect(onSave).toHaveBeenCalledExactlyOnceWith({ ...expectedDraft, codePage: 'windows1252' });
   });
 
+  it('CP6: choosing English on a new printer saves cp437', () => {
+    const { onSave } = setup();
+    press('code-page-cp437');
+    validFields();
+    press('save');
+    expect(onSave).toHaveBeenCalledExactlyOnceWith({ ...expectedDraft, codePage: 'cp437' });
+  });
+
+  it('CP7: keeps cp858 selected after switching to StarPRNT and back', () => {
+    setup({ printer: { ...printer, codePage: 'cp858' } });
+    press('language-star-prnt');
+    expect(screen.queryByTestId('printer-form-code-page-auto')).toBeNull();
+    press('language-esc-pos');
+    expect(screen.getByTestId('printer-form-code-page-cp858').getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('CP8: Test Print passes the selected cp858 in the draft', () => {
+    const onTest = vi.fn();
+    setup({ onTest });
+    press('code-page-cp858');
+    validFields();
+    press('test');
+    expect(onTest).toHaveBeenCalledExactlyOnceWith({ ...expectedDraft, codePage: 'cp858' });
+  });
+
   it('disables Save and shows a loader until an asynchronous refusal settles', async () => {
     let resolve!: (value: string | null) => void;
     const onSave = vi.fn(() => new Promise<string | null>((done) => { resolve = done; }));
