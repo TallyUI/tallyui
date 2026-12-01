@@ -54,7 +54,8 @@ async function products() {
 }
 
 /** A pull that runs `answer` per call; the tracker's clock moves 30 s per call. */
-async function setup(answer: (call: number) => unknown, connector?: Pick<TallyConnector, 'classifyFailure'>) {
+async function setup(answer: (call: number) => unknown, connector?: Pick<TallyConnector, 'classifyFailure'>,
+  options: { maxRetryTimeMs?: number; linkProbeMs?: number } = {}) {
   const collection = await products();
   let calls = 0;
   const tracker = createConnectivityTracker({ connector, now: () => calls * 30_000 });
@@ -63,13 +64,13 @@ async function setup(answer: (call: number) => unknown, connector?: Pick<TallyCo
   const adapter = {
     pull: {
       handler: async (checkpoint: unknown) => {
-        const result = answer(++calls);
+        const result = await answer(++calls);
         if (result instanceof Error) throw result;
         return { documents: [], checkpoint };
       },
     },
   };
-  const state = startReplication({ collection, adapter, context, retryTime: 10, connectivity: tracker });
+  const state = startReplication({ collection, adapter, context, retryTime: 10, connectivity: tracker, ...options });
   cleanup.push(() => state.cancel());
   return { state, tracker, states, calls: () => calls };
 }
@@ -127,18 +128,73 @@ const seven = ['a', 'b', 'c', 'd', 'e', 'f', 'g'];
 const pages = { batchSize: 2 };
 
 describe('startReplication with a connectivity tracker', () => {
-  it('link-up after a link-down re-pulls an idle replication once', async () => {
-    const { tracker, calls } = await setup(() => undefined);
+  it('link-up while a link-down probe is in flight pulls once more after it', async () => {
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    const { tracker, calls } = await setup(call => (call === 2 ? held : undefined));
+    await until(() => calls() === 1);
+    await sleep(50);
+    tracker.linkDown();
+    await until(() => calls() === 2);
+    tracker.linkUp();
+    release();
+    await until(() => calls() === 3);
+    await sleep(100);
+    expect(calls()).toBe(3);
+  });
+
+  it('a link-down probes an idle replication once, and its answer ends offline without a second pull', async () => {
+    const { tracker, states, calls } = await setup(() => undefined);
     await until(() => calls() === 1);
     await sleep(50);
     expect(calls()).toBe(1);
     tracker.linkDown();
-    await sleep(50);
-    expect(calls()).toBe(1);
-    tracker.linkUp();
     await until(() => calls() === 2);
     await sleep(100);
     expect(calls()).toBe(2);
+    expect(tracker.current().state).toBe('online');
+    expect(states).toEqual(['online', 'offline', 'online']);
+  });
+
+  it('a link-down while paused does not probe; start() pulls as before', async () => {
+    const { tracker, state, calls } = await setup(() => undefined);
+    await until(() => calls() === 1);
+    await sleep(50);
+    await state.pause();
+    tracker.linkDown();
+    await sleep(100);
+    expect(calls()).toBe(1);
+    await state.start();
+    await until(() => calls() >= 2);
+  });
+
+  it('a link-down while latched does not probe', async () => {
+    const { tracker, calls } = await setup(call => (call === 1 ? refusal() : undefined), gate);
+    await until(() => tracker.current().updateRequired !== null);
+    await sleep(100);
+    const before = calls();
+    tracker.linkDown();
+    await sleep(100);
+    expect(calls()).toBe(before);
+  });
+
+  it('while offline a failing pull retries within linkProbeMs, not the backoff ceiling', async () => {
+    const { tracker, state, calls } = await setup(call => (call === 1 ? undefined : unreachable()), undefined,
+      { maxRetryTimeMs: 60_000, linkProbeMs: 10 });
+    await until(() => calls() === 1);
+    await sleep(50);
+    tracker.linkDown();
+    await until(() => calls() >= 9, 3000);
+    expect(tracker.current().state).toBe('offline');
+    expect(state.retryTime).toBe(10);
+  });
+
+  it('without offline the transient backoff still doubles (default unchanged)', async () => {
+    const busy = () => Object.assign(new Error('503'), { status: 503 });
+    const { tracker, state, calls } = await setup(() => busy(), undefined, { maxRetryTimeMs: 60_000, linkProbeMs: 10 });
+    await until(() => calls() >= 5, 3000);
+    expect(tracker.current().state).not.toBe('offline');
+    expect(state.retryTime).toBeGreaterThan(10);
   });
 
   it('link-up while paused does not pull; start() pulls as before', async () => {

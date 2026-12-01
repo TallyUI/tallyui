@@ -6,7 +6,7 @@ import {
 
 import { errorKind, type ReplicationAdapter, type SyncContext, type SyncNotice } from '@tallyui/core';
 
-import type { ConnectivityTracker } from './connectivity';
+import type { ConnectivitySnapshot, ConnectivityTracker } from './connectivity';
 
 /** The longest backoff between pull retries, and a store error's wait: 5 minutes. */
 export const MAX_RETRY_TIME_MS = 5 * 60 * 1000;
@@ -62,6 +62,11 @@ export interface StartReplicationOptions<RxDocType, CheckpointType = any> {
   autoStart?: boolean;
   /** The backoff's ceiling and a store error's wait, in ms (default: MAX_RETRY_TIME_MS); tests shorten it. */
   maxRetryTimeMs?: number;
+  /**
+   * While the connectivity tracker says `offline`, the longest wait between pull retries after a transient failure,
+   * in ms (default: `retryTime`), so a link that comes back is noticed within this, not the 5 min ceiling (PLAN 34c).
+   */
+  linkProbeMs?: number;
   /**
    * Fed with every pull and push outcome. While its update-required latch is set, the pull returns empty pages and a
    * push waits, neither calling the adapter (v2 sends nothing once latched). `resetUpdateRequired()` re-probes: the
@@ -140,6 +145,7 @@ export function startReplication<RxDocType, CheckpointType = any>({
   retryTime = 5000,
   autoStart = true,
   maxRetryTimeMs = MAX_RETRY_TIME_MS,
+  linkProbeMs = retryTime,
   connectivity,
   pullBatchSize,
   generation = 0,
@@ -160,6 +166,8 @@ export function startReplication<RxDocType, CheckpointType = any>({
   let state: RxReplicationState<RxDocType, CheckpointType> | undefined;
   const notice$ = new BehaviorSubject<SyncNotice | undefined>(undefined);
   let failures = 0;
+  // True while a pull answer is recorded: the offline it ends needs no link-up pull (the pull just ran).
+  let answering = false;
   const tillHeld$ = new BehaviorSubject(false);
   let storeError: unknown;
   let storeRetryAt = 0;
@@ -178,7 +186,8 @@ export function startReplication<RxDocType, CheckpointType = any>({
     }
     try {
       const result = await adapter.pull.handler(checkpoint, batchSize, context);
-      connectivity?.recordSuccess();
+      answering = true;
+      try { connectivity?.recordSuccess(); } finally { answering = false; }
       failures = 0;
       storeError = undefined;
       storeRetryAt = 0;
@@ -189,7 +198,8 @@ export function startReplication<RxDocType, CheckpointType = any>({
       connectivity?.recordFailure(error);
       const kind = errorKind(error);
       if (kind === 'transient') {
-        const backoff = Math.min(retryTime * 2 ** failures++, maxRetryTimeMs);
+        let backoff = Math.min(retryTime * 2 ** failures++, maxRetryTimeMs);
+        if (connectivity?.current().state === 'offline') backoff = Math.min(backoff, linkProbeMs);
         setRetryTime(Math.min(Math.max(backoff, retryAfter(error)), MAX_RETRY_AFTER_MS));
         throw error;
       }
@@ -267,13 +277,25 @@ export function startReplication<RxDocType, CheckpointType = any>({
   // when the latch is reset, pull again from the checkpoint and re-run the push.
   let latched = Boolean(connectivity?.current().updateRequired);
   let wasOffline = connectivity?.current().state === 'offline';
+  const isLinkDown = (snapshot?: Pick<ConnectivitySnapshot, 'state' | 'failingSince'>) =>
+    snapshot?.state === 'offline' && snapshot.failingSince === null;
+  let wasLinkDown = isLinkDown(connectivity?.current());
   // Not while paused: an upstream pass run while paused sends nothing yet stores its checkpoint (upstream.js 211,
   // 287), and RxDB's start() re-syncs after a pause anyway (plugins/replication/index.js 110).
-  // Link-up (offline to online) also pulls once under the same guards.
-  const probe: Subscription | undefined = connectivity?.snapshot$.subscribe(({ updateRequired, state }) => {
-    if ((latched || (wasOffline && state === 'online')) && !updateRequired && !tillHeld$.getValue() && !replication.isPaused()) replication.reSync();
+  // Like link-up, link-down pulls once under the same guards so a store answer can end a wrong offline; failures while offline retry within linkProbeMs.
+  const probe: Subscription | undefined = connectivity?.snapshot$.subscribe(({ updateRequired, state, failingSince }) => {
+    const linkDown = isLinkDown({ state, failingSince });
+    const probeDown = !wasLinkDown && linkDown;
+    if ((latched || probeDown || (wasOffline && state === 'online' && !answering)) && !updateRequired && !tillHeld$.getValue() && !replication.isPaused()) {
+      if (probeDown) {
+        failures = 0;
+        setRetryTime(retryTime);
+      }
+      replication.reSync();
+    }
     latched = updateRequired !== null;
     wasOffline = state === 'offline';
+    wasLinkDown = linkDown;
   });
   replication.canceled$.subscribe((canceled) => {
     if (!canceled) return;
