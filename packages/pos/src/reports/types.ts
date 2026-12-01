@@ -52,6 +52,11 @@ export interface ReportOrder {
   refunds: Array<{ id: string; amountMinor: number }>;
   /** Σ the order's cash roundings, signed (ADR-094); absent when none. A store-sourced order carries it only when its connector sets `StoreOrder.cashRoundingMinor` (#1527); a Woo order keeps its rounding as a plain fee, inside net (#1282). */
   roundingMinor?: number;
+  /**
+   * True when the order was rung in store: a till order always; a store order when the adapter's `inStore` says so
+   * (default: WooCommerce's `createdVia` of `'woocommerce-pos'`, WCPOS v2 `cards/aggregate.ts:215`). Absent means online.
+   */
+  inStore?: boolean;
 }
 
 /** A refund dated by when it was made, counted on that store day. */

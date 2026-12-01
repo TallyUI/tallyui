@@ -345,6 +345,8 @@ Keep `connector` and `context` the same objects across renders, from state, a re
 
 For a sales report, build the query with `salesRangeQuery({ after, before }, connector.orderFilters)`. When the connector lists `modifiedAfter`, it reads orders changed since the range start and created before its end, so an order created earlier and paid in the range is included. `reportOrderFromStoreOrder` places each order on its paid day (`paidAt`), or its placed day when it has none, and `salesFigures` drops the ones outside the range. Otherwise the read is by creation date, as before. Do not build a report's read as `dateRange: { after, before }` yourself: on a connector that records `paidAt`, an order paid on a later day than it was created is then fetched for the wrong day and dropped from both.
 
+`salesFigures(...).whereSold.channel` splits the period's gross into `store` and `online` rows, each with its order count and share of gross. A till order (`reportOrderFromPosOrder`) is always in store. A store order is in store when `reportOrderFromStoreOrder`'s `inStore` option says so. Without the option, an order is in store when its `createdVia` is `woocommerce-pos`. Pass the option on a platform whose orders carry no `createdVia`.
+
 A report's `LineJoin` may also answer `brand`, the product's first brand (`traits.getBrands?.(doc)?.[0]`). `salesFigures` then groups those lines in `brands`, the way it groups `categories`: net excluding tax, refunds not subtracted. A line without a brand is left out of `brands`.
 
 ### Store refunds in a range
