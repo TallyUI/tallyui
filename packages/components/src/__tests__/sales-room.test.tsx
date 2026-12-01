@@ -100,11 +100,12 @@ describe('SalesRoom cards', () => {
     expect(onOpenCard).toHaveBeenCalledWith('payments');
   });
 
-  it('shows all six cards by default', () => {
+  it('shows every card by default and Brands only with a brand or a cost', () => {
     setup(salesFigures({ orders, range: day, timezone: 'UTC' }));
-    for (const id of ['orders', 'payments', 'products', 'categories', 'taxes', 'refunds']) {
+    for (const id of ['orders', 'payments', 'where-sold', 'products', 'categories', 'taxes', 'refunds']) {
       expect(screen.getByTestId(`card-${id}`)).toBeTruthy();
     }
+    expect(screen.queryByTestId('card-brands')).toBeNull();
   });
 
   it('leaves out the cards named in hideCards and keeps the rest in order', () => {
@@ -113,7 +114,82 @@ describe('SalesRoom cards', () => {
     expect(screen.queryByTestId('card-refunds')).toBeNull();
     expect(screen.queryByTestId('card-categories-empty')).toBeNull();
     const shown = Array.from(screen.getByTestId('sales-cards').children, (child) => child.getAttribute('data-testid'));
-    expect(shown).toEqual(['card-orders', 'card-payments', 'card-products', 'card-taxes']);
+    expect(shown).toEqual(['card-orders', 'card-payments', 'card-where-sold', 'card-products', 'card-taxes']);
+  });
+});
+
+describe('SalesRoom Where sold and Brands cards', () => {
+  const brandedOrder = order('b', '2026-11-11T09:00:00Z', 1700, { lines: [
+    { key: 'p1', name: 'Tea', quantity: 2, netMinor: 900, taxMinor: 0, brand: { id: 'acme', name: 'Acme' } },
+    { key: 'p2', name: 'Jam', quantity: 1, netMinor: 300, taxMinor: 0, brand: { id: 'zest', name: 'Zest' } },
+    { key: 'p3', name: 'Bread', quantity: 1, netMinor: 500, taxMinor: 0 },
+  ] });
+
+  it('splits gross between in store and online, largest first', () => {
+    setup(salesFigures({ orders: [
+      order('s', '2026-11-11T09:00:00Z', 1500, { inStore: true, taxMinor: 200 }),
+      order('o1', '2026-11-11T10:00:00Z', 400),
+      order('o2', '2026-11-11T11:00:00Z', 600),
+    ], range: day, timezone: 'UTC' }));
+    expect(text('card-where-sold-figure')).toBe(money(2500));
+    expect(text('card-where-sold-legend-0')).toContain('In store');
+    expect(text('card-where-sold-legend-0')).toContain('1 orders');
+    expect(text('card-where-sold-legend-0')).toContain(money(1500));
+    expect(text('card-where-sold-legend-1')).toContain('Online');
+    expect(text('card-where-sold-legend-1')).toContain('2 orders');
+    expect(text('card-where-sold-legend-1')).toContain(money(1000));
+    expect(screen.queryByTestId('card-where-sold-legend-2')).toBeNull();
+  });
+
+  it('shows Online first when online sold more', () => {
+    setup(salesFigures({ orders: [
+      order('s', '2026-11-11T09:00:00Z', 300, { inStore: true }),
+      order('o', '2026-11-11T10:00:00Z', 900),
+    ], range: day, timezone: 'UTC' }));
+    expect(text('card-where-sold-legend-0')).toContain('Online');
+    expect(text('card-where-sold-legend-1')).toContain('In store');
+  });
+
+  it('shows the Where sold empty line with no orders', () => {
+    setup(salesFigures({ orders: [], range: day, timezone: 'UTC' }));
+    expect(text('card-where-sold-empty')).toBe('No sales in this period');
+    expect(text('card-where-sold-figure')).toBe(money(0));
+  });
+
+  it('shows Brands over branded lines only', () => {
+    setup(salesFigures({ orders: [brandedOrder], range: day, timezone: 'UTC' }));
+    expect(text('card-brands-figure')).toBe(money(1200));
+    expect(text('card-brands-legend-0')).toContain('Acme');
+    expect(text('card-brands-legend-0')).toContain('2 sold');
+    expect(text('card-brands-legend-0')).toContain(money(900));
+    expect(text('card-brands-legend-1')).toContain('Zest');
+    expect(text('card-brands-legend-1')).toContain('1 sold');
+    expect(text('card-brands-legend-1')).toContain(money(300));
+    expect(screen.queryByTestId('card-brands-legend-2')).toBeNull();
+    expect(screen.queryByTestId('card-brands-empty')).toBeNull();
+  });
+
+  it('shows Brands with an empty line when lines carry a cost but no brand', () => {
+    const costedOrder = order('c', '2026-11-11T09:00:00Z', 800, { lines: [
+      { key: 'p1', name: 'Tea', quantity: 1, netMinor: 800, taxMinor: 0, costMinor: 300 },
+    ] });
+    setup(salesFigures({ orders: [costedOrder], range: day, timezone: 'UTC' }));
+    expect(screen.getByTestId('card-brands')).toBeTruthy();
+    expect(text('card-brands-empty')).toBe('No brands on these products');
+    expect(text('card-brands-figure')).toBe(money(0));
+  });
+
+  it('keeps Brands hidden when hideCards names it, even with a brand', () => {
+    setup(salesFigures({ orders: [brandedOrder], range: day, timezone: 'UTC' }), { hideCards: ['brands'] });
+    expect(screen.queryByTestId('card-brands')).toBeNull();
+  });
+
+  it('opens Where sold and Brands by their id', () => {
+    const { onOpenCard } = setup(salesFigures({ orders: [brandedOrder], range: day, timezone: 'UTC' }));
+    fireEvent.click(screen.getByTestId('card-where-sold-open'));
+    fireEvent.click(screen.getByTestId('card-brands-open'));
+    expect(onOpenCard).toHaveBeenNthCalledWith(1, 'where-sold');
+    expect(onOpenCard).toHaveBeenNthCalledWith(2, 'brands');
   });
 });
 
