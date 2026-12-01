@@ -103,6 +103,8 @@ const COMPONENTS_POS_ALLOWLIST = new Set([
   'listTermGroups', 'hasTerm',
   // Settings › Printing's Auto label (9.5b): the pure printer pick a template's Auto choice names, never a hook or the store.
   'resolvePrinter',
+  // RecountSheet (PLAN unit 32, ADR-093): the pure tender list, amount and reason checks, approval mode and reason limit the sheet validates with, never a hook or the store.
+  'recountTenders', 'recountCounted', 'recountReason', 'recountApproval', 'RECOUNT_REASON_LIMIT',
   // customer editor (10.1d): pure form-values-to-store-call functions (10.1c), never a hook or the store.
   'toCustomerInput', 'toCustomerPatch', 'shipsToBilling',
   // carried coupon rows (ADR-077, Front desk 2026-11-21): the pure test of a carried coupon's receipt label, never a hook or the store.

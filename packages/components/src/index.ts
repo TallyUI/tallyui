@@ -212,6 +212,8 @@ export {
   type RegisterCountProps,
   ClosureSheet,
   type ClosureSheetProps,
+  RecountSheet,
+  type RecountSheetProps,
   SwitchConfirm,
   type SwitchConfirmProps,
   HandoverSlip,
