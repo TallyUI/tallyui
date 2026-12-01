@@ -141,6 +141,24 @@ const storeOrder: StoreOrder = {
   refunds: [{ id: 'r1', amountMinor: 250, reason: 'Returned' }],
 };
 
+it('marks store orders in store by createdVia unless the caller overrides it', () => {
+  const wcpos = { ...storeOrder, createdVia: 'woocommerce-pos' };
+  const checkout = { ...storeOrder, createdVia: 'checkout' };
+  expect(reportOrderFromStoreOrder(wcpos).inStore).toBe(true);
+  for (const online of [checkout, { ...storeOrder, createdVia: '' }, storeOrder]) {
+    expect(reportOrderFromStoreOrder(online)).not.toHaveProperty('inStore');
+  }
+  expect(reportOrderFromStoreOrder(checkout, undefined, { inStore: (received) => {
+    expect(received).toBe(checkout);
+    return true;
+  } }).inStore).toBe(true);
+  expect(reportOrderFromStoreOrder(wcpos, undefined, { inStore: () => false })).not.toHaveProperty('inStore');
+});
+
+it('always marks a till order in store', () => {
+  expect(reportOrderFromPosOrder(finalizedSale(false).posOrder).inStore).toBe(true);
+});
+
 it('maps a StoreOrder', () => {
   const result = reportOrderFromStoreOrder(storeOrder);
   expect(result).toStrictEqual({
@@ -266,6 +284,7 @@ describe('payment method ids (condition 4)', () => {
     expect(posOrder.payments).toStrictEqual([{ id: 'id-4', method: 'external', amountMinor: 500, reference: 'T-1' },
       { id: 'id-5', method: 'cash', amountMinor: 639, tenderedMinor: 676, changeMinor: 37 }]);
     const pinned = { id: 'id-1', at: '2026-10-14T09:30:00.000Z', totalMinor: 1139, taxMinor: 104, discountMinor: 165, needsPayment: false, refunds: [],
+      inStore: true,
       lines: [{ key: 'p1', name: 'Espresso', quantity: 2, netMinor: 765, taxMinor: 77 }, { key: 'p2', name: 'Muffin', quantity: 1, netMinor: 270, taxMinor: 27 }],
       payments: [{ method: 'external', amountMinor: 500 }, { method: 'cash', amountMinor: 639 }],
       taxes: [{ ratePpm: 100000, label: 'Tax 10%', taxMinor: 104, netMinor: 1035 }] };

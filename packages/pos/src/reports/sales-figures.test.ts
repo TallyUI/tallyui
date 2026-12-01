@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createOrderBuilder } from '../order/order-builder';
 import { finalizeOrder } from '../pos-order/finalize';
-import { reportOrderFromPosOrder } from './adapters';
+import { reportOrderFromPosOrder, reportOrderFromStoreOrder } from './adapters';
 import { comparisonRange, daysOf, inRange, marginOf, medianMinor, salesFigures } from './sales-figures';
 import type { DatePreset } from './presets';
 import type { ReportLine, ReportOrder, ReportRefund } from './types';
@@ -13,6 +13,64 @@ const line = (overrides: Partial<ReportLine> = {}): ReportLine => ({
 const order = (overrides: Partial<ReportOrder> = {}): ReportOrder => ({
   id: 'o1', at: '2026-11-10T10:00:00.000Z', totalMinor: 1000, taxMinor: 0, discountMinor: 0,
   lines: [], payments: [], taxes: [], refunds: [], ...overrides,
+});
+
+describe('Where sold by channel', () => {
+  const period = { range, timezone: 'UTC' };
+  const storeOrder = {
+    id: 'C', reference: 'C', placedAt: order().at, status: 'completed', currency: 'EUR', pricesIncludeTax: true,
+    customer: null, lines: [], fees: [], shipping: [], coupons: [], taxLines: [], payments: [], refunds: [],
+    discountMinor: 0, discountTaxMinor: 0, taxMinor: 0, totalMinor: 1000,
+  };
+
+  it('splits gross and order count between WCPOS and online orders', () => {
+    const orders = [
+      reportOrderFromStoreOrder({ ...storeOrder, id: 'A', totalMinor: 3000, createdVia: 'woocommerce-pos' }),
+      reportOrderFromStoreOrder({ ...storeOrder, id: 'B', createdVia: 'checkout' }),
+      reportOrderFromStoreOrder(storeOrder),
+    ];
+    const { channel } = salesFigures({ ...period, orders }).whereSold;
+    expect(channel).toEqual([
+      { key: 'store', amountMinor: 3000, orders: 1, share: 0.6 },
+      { key: 'online', amountMinor: 2000, orders: 2, share: 0.4 },
+    ]);
+    expect(channel.reduce((sum, row) => sum + row.share, 0)).toBeCloseTo(1);
+  });
+
+  it('counts a till order as in store', () => {
+    expect(salesFigures({ ...period, orders: [roundedSale(1852, 0, false)] }).whereSold.channel)
+      .toEqual([{ key: 'store', amountMinor: 1850, orders: 1, share: 1 }]);
+  });
+
+  it('returns only the online row for admin orders', () => {
+    const orders = ['A', 'B'].map((id) => reportOrderFromStoreOrder({ ...storeOrder, id, totalMinor: 500, createdVia: 'admin' }));
+    expect(salesFigures({ ...period, orders }).whereSold.channel).toEqual([{ key: 'online', amountMinor: 1000, orders: 2, share: 1 }]);
+  });
+
+  it('keeps store first when amounts tie, even if the online order came first', () => {
+    const orders = [order(), order({ id: 'store', inStore: true })];
+    expect(salesFigures({ ...period, orders }).whereSold.channel.map((row) => row.key)).toEqual(['store', 'online']);
+  });
+
+  it('omits both rows for an empty period', () => {
+    expect(salesFigures({ ...period, orders: [] }).whereSold.channel).toEqual([]);
+  });
+
+  it('does not subtract embedded or dated refunds from channel gross', () => {
+    const sale = order({ inStore: true, totalMinor: 2000, refunds: [{ id: 'embedded', amountMinor: 500 }] });
+    const refunds = [{ id: 'dated', orderId: sale.id, at: sale.at, amountMinor: 300 }];
+    const { whereSold, totals } = salesFigures({ ...period, orders: [sale], refunds });
+    expect(whereSold.channel).toEqual([{ key: 'store', amountMinor: 2000, orders: 1, share: 1 }]);
+    expect(whereSold.channel.reduce((sum, row) => sum + row.amountMinor, 0)).toBe(totals.grossMinor);
+  });
+
+  it('only counts orders in range and omits whereSold from the comparison', () => {
+    const compare = { from: '2026-11-09', to: '2026-11-09' };
+    const orders = [order({ id: 'store', at: '2026-11-09T10:00:00Z', inStore: true }), order()];
+    const { whereSold, comparison } = salesFigures({ ...period, orders, compare });
+    expect(whereSold.channel).toEqual([{ key: 'online', amountMinor: 1000, orders: 1, share: 1 }]);
+    expect(comparison).not.toHaveProperty('whereSold');
+  });
 });
 
 describe('hourly bucket (#1232)', () => {
