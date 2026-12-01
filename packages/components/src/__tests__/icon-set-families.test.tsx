@@ -14,8 +14,8 @@ describe.each([
     expect(Object.keys(JSON.parse(readFileSync(file, 'utf8')))).toEqual([...ICON_NAMES]);
   });
 
-  it('LICENSE.md carries the family licence text', () => {
-    const summary = path.join(process.cwd(), 'packages/components/src/ui/icon/sets/LICENSE.md');
+  it('NOTICE.md carries the family licence text', () => {
+    const summary = path.join(process.cwd(), 'packages/components/src/ui/icon/sets/NOTICE.md');
     const license = path.join(process.cwd(), `packages/components/scripts/icons/licenses/${family}.txt`);
     expect(readFileSync(summary, 'utf8')).toContain(readFileSync(license, 'utf8').trimEnd());
   });
