@@ -239,6 +239,52 @@ describe('PrinterForm', () => {
     expect(screen.queryByTestId('printer-form-drawer-pin2')).toBeNull();
   });
 
+  it('CP1: offers Automatic, English and Western European for ESC/POS with Automatic pressed', () => {
+    const { onSave } = setup();
+    expect(screen.getByTestId('printer-form-code-page-auto').textContent).toBe('Automatic');
+    expect(screen.getByTestId('printer-form-code-page-cp437').textContent).toBe('English');
+    expect(screen.getByTestId('printer-form-code-page-cp858').textContent).toBe('Western European');
+    expect(screen.getByTestId('printer-form-code-page-auto').getAttribute('aria-pressed')).toBe('true');
+    validFields();
+    press('save');
+    expect(onSave).toHaveBeenCalledExactlyOnceWith(expectedDraft);
+    expect(vi.mocked(onSave).mock.calls[0][0]).not.toHaveProperty('codePage');
+  });
+
+  it('CP2: choosing Western European saves codePage cp858', () => {
+    const { onSave } = setup();
+    press('code-page-cp858');
+    expect(screen.getByTestId('printer-form-code-page-cp858').getAttribute('aria-pressed')).toBe('true');
+    validFields();
+    press('save');
+    expect(onSave).toHaveBeenCalledExactlyOnceWith({ ...expectedDraft, codePage: 'cp858' });
+  });
+
+  it('CP3: choosing Automatic on a cp437 printer saves no codePage', () => {
+    const { onSave } = setup({ printer: { ...printer, codePage: 'cp437' } });
+    expect(screen.getByTestId('printer-form-code-page-cp437').getAttribute('aria-pressed')).toBe('true');
+    press('code-page-auto');
+    press('save');
+    expect(vi.mocked(onSave).mock.calls[0][0]).not.toHaveProperty('codePage');
+  });
+
+  it('CP4: hides Receipt Language for StarPRNT and keeps a stored page', () => {
+    const { onSave } = setup({ printer: { ...printer, codePage: 'cp858' } });
+    press('language-star-prnt');
+    expect(screen.queryByTestId('printer-form-code-page-auto')).toBeNull();
+    press('save');
+    expect(onSave).toHaveBeenCalledExactlyOnceWith({ ...expectedDraft, language: 'star-prnt', codePage: 'cp858' });
+  });
+
+  it('CP5: keeps an unknown stored page with no choice pressed', () => {
+    const { onSave } = setup({ printer: { ...printer, codePage: 'windows1252' } });
+    for (const value of ['auto', 'cp437', 'cp858']) {
+      expect(screen.getByTestId(`printer-form-code-page-${value}`).getAttribute('aria-pressed')).not.toBe('true');
+    }
+    press('save');
+    expect(onSave).toHaveBeenCalledExactlyOnceWith({ ...expectedDraft, codePage: 'windows1252' });
+  });
+
   it('disables Save and shows a loader until an asynchronous refusal settles', async () => {
     let resolve!: (value: string | null) => void;
     const onSave = vi.fn(() => new Promise<string | null>((done) => { resolve = done; }));
