@@ -1,8 +1,9 @@
 import { useRef, useState } from 'react';
 import { View } from 'react-native';
 import { Stack } from 'expo-router';
-import { Button, RecountSheet, Text, type RecountSheetProps } from '@tallyui/components';
+import { Button, ClosurePanel, RecountSheet, Text, type RecountSheetProps } from '@tallyui/components';
 import type { Cashier, StoreClosure } from '@tallyui/core';
+import type { StoreClosureState } from '@tallyui/pos';
 
 const ROLES = ['No cashier', 'Manager', 'Cashier'] as const;
 type Role = (typeof ROLES)[number];
@@ -27,6 +28,9 @@ const SEED: StoreClosure = {
 export default function RecountSheetScreen() {
   const [closure, setClosure] = useState(SEED);
   const [open, setOpen] = useState(false);
+  // One dialog at a time: the panel unmounts while its Recount… sheet is open, and comes back when the sheet closes.
+  const [panel, setPanel] = useState(false);
+  const [fromPanel, setFromPanel] = useState(false);
   const [online, setOnline] = useState(true);
   const [role, setRole] = useState<Role>('No cashier');
   const [last, setLast] = useState('');
@@ -62,8 +66,11 @@ export default function RecountSheetScreen() {
     <>
       <Stack.Screen options={{ title: 'RecountSheet' }} />
       <View className="flex-1 bg-background p-4 gap-3" testID="recount-sheet-screen">
-        <Button testID="open-recount" onPress={() => setOpen(true)}>
+        <Button testID="open-recount" onPress={() => { setFromPanel(false); setOpen(true); }}>
           <Text>Recount closure</Text>
+        </Button>
+        <Button testID="open-closure-panel" variant="outline" onPress={() => setPanel(true)}>
+          <Text>Show closure</Text>
         </Button>
         <Button testID="demo-online" variant="outline" aria-pressed={online} onPress={() => setOnline(!online)}>
           <Text>{online ? 'Online' : 'Offline'}</Text>
@@ -76,15 +83,26 @@ export default function RecountSheetScreen() {
         <Text testID="demo-corrections" className="text-muted-foreground">
           {`Corrections on closure #${closure.number}: ${closure.corrections?.length ?? 0}`}
         </Text>
+        {panel && (
+          <ClosurePanel
+            state={{ closure, loading: false, error: undefined, refetch: async () => {} } satisfies StoreClosureState}
+            currency="EUR"
+            online={online}
+            scope="Demo register"
+            onClose={() => setPanel(false)}
+            onRecount={() => { setPanel(false); setFromPanel(true); setOpen(true); }}
+          />
+        )}
         {open && (
           <RecountSheet
+            key={closure.id}
             closure={closure}
             currency="EUR"
             online={online}
             cashier={CASHIERS[role]}
             onRecount={onRecount}
             onSaved={(saved) => { if (saved) setClosure(saved); }}
-            onOpenChange={setOpen}
+            onOpenChange={(next) => { setOpen(next); if (!next && fromPanel) setPanel(true); }}
           />
         )}
       </View>
