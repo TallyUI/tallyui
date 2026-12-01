@@ -18,6 +18,9 @@ export {
 } from './session-store';
 export type { RegisterSessionCollection, CashMovementCollection, ClosureCollection } from './session-store';
 export { deriveSettled } from './settled-figures';
+export { RECOUNT_REASON_LIMIT, settledOf, recountTenders, recountCounted, recountReason, recountApproval } from './recount';
+export { useClosureRecount, type ClosureRecount, type RecountResult } from './use-closure-recount';
+export { useStoreClosure, type StoreClosureState, type StoreClosureTarget } from './use-store-closure';
 export { closureFigures } from './closure-figures';
 export type { ClosureFigures } from './closure-figures';
 export { suggestFloat } from './float-suggestion';
