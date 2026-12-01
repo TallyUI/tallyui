@@ -10,6 +10,7 @@ export { ICON_NAMES, IconSetProvider, useIconSet, type IconName, type IconSet } 
 export { tablerIconSet } from './icon/sets/tabler';
 export { hugeiconsIconSet } from './icon/sets/hugeicons';
 export { phosphorIconSet } from './icon/sets/phosphor';
+export { ICON_SETS, ICON_SET_IDS, ICON_SETTINGS, resolveIconSet, type IconSetId } from './icon/icon-sets';
 export { SearchIcon } from './icon/search-icon';
 export { UserIcon } from './icon/user-icon';
 export { ShoppingCartIcon } from './icon/shopping-cart-icon';

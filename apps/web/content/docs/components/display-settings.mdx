@@ -1,6 +1,6 @@
 ---
 title: DisplaySettings
-description: DisplaySettings is Settings › Display, the theme, scale and fonts of this device, ported from WCPOS v2's theme settings.
+description: DisplaySettings is Settings › Display, the theme, scale, fonts and icons of this device, ported from WCPOS v2's theme settings.
 ---
 
 ## Import
@@ -17,11 +17,12 @@ import { DisplaySettings } from '@tallyui/components';
 
 Ported from the WCPOS v2 theme settings screen. The settings are device-local: the app passes the result of `useAppSettings` from `@tallyui/pos`.
 
-Three groups follow each other:
+Four groups follow each other:
 
 - **Theme**: System ("Follow your device settings"), Light and Dark, saved as `ui.theme`.
 - **Scale**: Auto, Compact, Regular and Spacious, saved as `ui.scale`. Auto follows the window size.
 - **Fonts**: Match theme, System and the app's type sets, each with an "Aa" sample, saved as `ui.font`. A font that is unknown or no longer offered shows as Match theme.
+- **Icons**: Match theme, Tabler 1.5, Hugeicons and Phosphor, each with six sample glyphs drawn in that family, saved as `ui.icons`. A set that is unknown or no longer offered shows as Match theme.
 
 Each choice calls `setSetting` at once. A failed save is logged to the console; the component shows no error.
 
@@ -29,6 +30,6 @@ Each choice calls `setSetting` at once. A failed save is logged to the console; 
 
 | Prop | Type | Default | Description |
 |------|------|---------|-------------|
-| `settings` | `Pick<AppSettings, 'ui.theme' \| 'ui.scale' \| 'ui.font'>` | required | The current values, from `useAppSettings` |
+| `settings` | `Pick<AppSettings, 'ui.theme' \| 'ui.scale' \| 'ui.font' \| 'ui.icons'>` | required | The current values, from `useAppSettings` |
 | `setSetting` | `ReturnType<typeof useAppSettings>['setSetting']` | required | Saves one setting |
 | `className` | `string` | --- | Override container styles |
