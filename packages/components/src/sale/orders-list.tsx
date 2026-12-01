@@ -47,6 +47,18 @@ const legLabel = (method: string) => (method === 'cash' ? 'Cash' : 'Card');
 const legWording = (method: string, amount: string | undefined) => `${legLabel(method)} ${amount}: ${method === 'cash' ? 'hand it back from the drawer' : 'give it back on the card terminal'}`;
 const methodLabel = (method: string) => (method === 'cash' ? 'Cash' : 'Card terminal');
 const REOPEN_AGAIN_SENTENCE = "This order was changed in the online store after it was reopened here, so your change wasn't sent. Reopen the order and make the change again.";
+/** reopenRefusedOrder's refusal reasons (pos ReopenRefusal) as the cashier reads them; any other reason shows the generic line, never the code. */
+const REOPEN_REFUSAL_SENTENCES = new Map<string, string>([
+  ['not_found', 'This sale is no longer on this device.'],
+  ['store_order', "The online store already has this order, so it can't be reopened here."],
+  ['not_rejected', 'The online store no longer refuses this sale, so there is nothing to reopen.'],
+  ['code_not_reopenable', "Reopening can't fix what the online store refused here."],
+  ['already_replaced', 'This sale was already reopened as another sale.'],
+  ['session_closed', 'This sale is in a closed register session, so a manager settles it in Needs attention.'],
+  ['carried_draft_exists', "A parked sale already carries this sale's coupons. Resume that sale instead."],
+  ['coupon_carry_inexact', "This sale's coupons can't be carried exactly, so it can't be reopened here."],
+]);
+const REOPEN_REFUSED_SENTENCE = "This sale can't be reopened here.";
 
 /** Keeps an unparseable value as is, like medusapos's date util, since `Intl` throws on an invalid date. */
 function defaultFormatDate(iso: string) {
@@ -447,7 +459,7 @@ export function OrdersList({ orders, onRetry, formatDate = defaultFormatDate, fo
               </Pressable> : null}
             </> : null}
             {reopenable && reopenState?.failed !== undefined ? <Text testID={`order-${order.id}-reopen-error`} className="text-muted-foreground">
-              {reopenState.failed ? `This sale can't be reopened here (${reopenState.failed}).` : "This sale can't be reopened here."}
+              {(reopenState.failed && REOPEN_REFUSAL_SENTENCES.get(reopenState.failed)) || REOPEN_REFUSED_SENTENCE}
             </Text> : reopenable ? <>
               <Pressable accessibilityRole="button" accessibilityLabel={`Reopen order ${orderReference(order)}`} testID={`order-${order.id}-reopen`}
                 disabled={reopenState?.busy} onPress={() => reopen(order)} className="rounded-md bg-primary px-4 py-2">

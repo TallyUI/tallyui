@@ -149,13 +149,40 @@ describe('OrdersList Reopen (desk 2026-11-21)', () => {
     expect(screen.queryByTestId(`order-${order.id}-resume`)).toBeNull();
   });
 
-  it('R5 any other refusal shows its reason and offers no drop', async () => {
+  it.each([
+    ['not_found', 'This sale is no longer on this device.'],
+    ['store_order', "The online store already has this order, so it can't be reopened here."],
+    ['not_rejected', 'The online store no longer refuses this sale, so there is nothing to reopen.'],
+    ['code_not_reopenable', "Reopening can't fix what the online store refused here."],
+    ['already_replaced', 'This sale was already reopened as another sale.'],
+    ['session_closed', 'This sale is in a closed register session, so a manager settles it in Needs attention.'],
+    ['carried_draft_exists', "A parked sale already carries this sale's coupons. Resume that sale instead."],
+    ['coupon_carry_inexact', "This sale's coupons can't be carried exactly, so it can't be reopened here."],
+  ])('RR1 %s shows its sentence and offers no drop', async (reason, sentence) => {
     const order = await refused();
-    const onReopen = vi.fn(async () => { throw Object.assign(new Error('closed'), { reason: 'session_closed' }); });
+    const onReopen = vi.fn(async () => { throw Object.assign(new Error('x'), { reason }); });
     render(<OrdersList orders={[order]} onRetry={async () => 0} onReopen={onReopen} />);
     await press(`order-${order.id}-reopen`);
-    expect(screen.getByTestId(`order-${order.id}-reopen-error`).textContent).toBe("This sale can't be reopened here (session_closed).");
+    expect(screen.getByTestId(`order-${order.id}-reopen-error`).textContent).toBe(sentence);
     expect(screen.queryByTestId(`order-${order.id}-reopen-without-coupon`)).toBeNull();
+  });
+
+  it('RR2 an unknown refusal shows the generic sentence without the code', async () => {
+    const order = await refused();
+    const onReopen = vi.fn(async () => { throw Object.assign(new Error('x'), { reason: 'mystery_code' }); });
+    render(<OrdersList orders={[order]} onRetry={async () => 0} onReopen={onReopen} />);
+    await press(`order-${order.id}-reopen`);
+    const text = screen.getByTestId(`order-${order.id}-reopen-error`).textContent;
+    expect(text).toBe("This sale can't be reopened here.");
+    expect(text).not.toContain('mystery_code');
+  });
+
+  it('RR3 a non-string refusal shows the generic sentence', async () => {
+    const order = await refused();
+    const onReopen = vi.fn(async () => { throw Object.assign(new Error('x'), { reason: 42 }); });
+    render(<OrdersList orders={[order]} onRetry={async () => 0} onReopen={onReopen} />);
+    await press(`order-${order.id}-reopen`);
+    expect(screen.getByTestId(`order-${order.id}-reopen-error`).textContent).toBe("This sale can't be reopened here.");
   });
 
   it('R5 a refusal with no reason ends at "here."', async () => {
