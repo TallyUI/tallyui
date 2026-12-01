@@ -23,6 +23,11 @@ describe('CheckoutTitle', () => {
     expect(screen.getByTestId('checkout-title').textContent).toMatch(/^89abcdef · Guest · Today · 03:07\sPM$/u);
   });
 
+  it('lets hour12 override the locale clock', () => {
+    render(<CheckoutTitle order={order} locale="en-US" hour12={false} now={now} />);
+    expect(screen.getByTestId('checkout-title').textContent).toBe('89abcdef · Guest · Today · 15:07');
+  });
+
   it.each([
     ['named customer', { customer: { name: 'Ada Lovelace' } }, '89abcdef · Ada Lovelace · Today · 15:07'],
     ['previous day', { createdAt: '2026-11-30T09:05:00' }, '89abcdef · Guest · 30 Nov · 09:05'],
