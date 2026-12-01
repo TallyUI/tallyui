@@ -12,8 +12,9 @@ export const ICON_NAMES = [
 ] as const;
 export type IconName = (typeof ICON_NAMES)[number];
 /** One full SVG component per name, as v2's `IconSet`. It is drawn with the caller's width, height and color, and with
- * strokeWidth only when the caller passed one. Total by type: a set missing a name fails typecheck. */
-export type IconSet = Readonly<Record<IconName, ComponentType<SvgProps>>>;
+ * strokeWidth only when the caller passed one. A name the set leaves out keeps TallyUI's own drawing, so adding a name
+ * to ICON_NAMES never breaks a set. */
+export type IconSet = Readonly<Partial<Record<IconName, ComponentType<SvgProps>>>>;
 
 const IconSetContext = createContext<IconSet | null>(null);
 

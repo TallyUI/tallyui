@@ -19,7 +19,9 @@ import { StickyNoteIcon } from '../ui/icon/sticky-note-icon';
 import { ViewGridIcon } from '../ui/icon/view-grid-icon';
 import { ViewListIcon } from '../ui/icon/view-list-icon';
 
-const glyph = (name: string) => (props: SvgProps) => <svg data-glyph={name} {...(props as object)} />;
+const glyph = (name: string) => (props: SvgProps) => (
+  <svg data-glyph={name} data-has-stroke-width={String('strokeWidth' in props)} data-has-color={String('color' in props)} {...(props as object)} />
+);
 const full = Object.fromEntries(ICON_NAMES.map((name) => [name, glyph(name)])) as IconSet;
 
 it('without a provider every glyph draws its own drawing', () => {
@@ -54,16 +56,19 @@ it("the set's glyph gets the caller's size, colour and label", () => {
   expect(svg?.getAttribute('width')).toBe('24');
   expect(svg?.getAttribute('height')).toBe('24');
   expect(svg?.getAttribute('color')).toBe('red');
+  expect(svg?.getAttribute('data-has-color')).toBe('true');
   expect(svg?.getAttribute('role')).toBe('img');
   expect(svg?.getAttribute('aria-label')).toBe('Find');
   rerender(<IconSetProvider set={full}><SearchIcon /></IconSetProvider>);
+  expect(container.querySelector('[data-glyph]')?.getAttribute('data-has-color')).toBe('false');
   expect(container.querySelector('[data-glyph]')?.getAttribute('aria-hidden')).toBe('true');
 });
 
 it("strokeWidth reaches the set's glyph only when the caller passes one", () => {
   const { container, rerender } = render(<IconSetProvider set={full}><SearchIcon /></IconSetProvider>);
-  expect(container.querySelector('[data-glyph]')?.hasAttribute('stroke-width')).toBe(false);
+  expect(container.querySelector('[data-glyph]')?.getAttribute('data-has-stroke-width')).toBe('false');
   rerender(<IconSetProvider set={full}><SearchIcon strokeWidth={3} /></IconSetProvider>);
+  expect(container.querySelector('[data-glyph]')?.getAttribute('data-has-stroke-width')).toBe('true');
   expect(container.querySelector('[data-glyph]')?.getAttribute('stroke-width')).toBe('3');
   rerender(<SearchIcon />);
   expect(container.querySelector('svg')?.getAttribute('stroke-width')).toBe('2');
@@ -82,9 +87,12 @@ it('a custom createSvgIcon without a glyph name is never redrawn', () => {
   expect(container.querySelector('svg path')?.getAttribute('d')).toBe('M0 0h8');
 });
 
-it('ICON_NAMES has no duplicates and the type is total', () => {
+it('ICON_NAMES has no duplicates and a set may name only some icons', () => {
   expect(new Set(ICON_NAMES).size).toBe(ICON_NAMES.length);
-  // @ts-expect-error a set missing a name is not an IconSet
   const partial: IconSet = { search: glyph('search') };
-  void partial;
+  const { container } = render(<IconSetProvider set={partial}><SearchIcon /><XIcon /></IconSetProvider>);
+  expect(container.querySelectorAll('[data-glyph]')).toHaveLength(1);
+  expect(container.querySelector('[data-glyph]')?.getAttribute('data-glyph')).toBe('search');
+  expect(container.querySelectorAll('svg')).toHaveLength(2);
+  expect(container.querySelector('svg:not([data-glyph]) line')).not.toBeNull();
 });

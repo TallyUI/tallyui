@@ -20,7 +20,7 @@ export function createSvgIcon(
     const Glyph = glyph !== undefined && set !== null ? set[glyph] : undefined;
     if (Glyph !== undefined) {
       return (
-        <Glyph {...props} width={size} height={size} color={color} {...(strokeWidth !== undefined ? { strokeWidth } : {})}
+        <Glyph {...props} width={size} height={size} {...(color !== undefined ? { color } : {})} {...(strokeWidth !== undefined ? { strokeWidth } : {})}
           aria-hidden={accessibilityLabel === undefined} role={accessibilityLabel === undefined ? undefined : 'img'}
           aria-label={accessibilityLabel} />
       );
