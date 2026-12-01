@@ -135,4 +135,32 @@ describe('readCapabilities', () => {
     expect(warn).not.toHaveBeenCalledWith(expect.stringContaining('ignoring a malformed cashRounding'));
     warn.mockRestore();
   });
+
+  it('M4: reads chargeTaxMode: true into capabilities.chargeTaxMode (#1591)', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    for (const [body, expected] of [
+      [{}, { orderCreate: 1 }],
+      [{ chargeTaxMode: true }, { orderCreate: 1, chargeTaxMode: true }],
+      [
+        { chargeTaxMode: true, cashRounding: true, contracts: { 'order.create': [1, 2, 3] } },
+        { orderCreate: 3, chargeTaxMode: true, cashRounding: true },
+      ],
+    ]) {
+      const fetch = fetchReturning(body);
+      await expect(readCapabilities('https://medusa.test', {}, { fetch })).resolves.toStrictEqual(expected);
+    }
+    expect(warn).not.toHaveBeenCalled();
+    warn.mockRestore();
+  });
+
+  it('M5: warns once for malformed chargeTaxMode and preserves cashRounding', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    for (const chargeTaxMode of [false, 'yes', 1, { v: 1 }, [], null]) {
+      const fetch = fetchReturning({ chargeTaxMode, cashRounding: true });
+      await expect(readCapabilities('https://medusa.test', {}, { fetch })).resolves.toStrictEqual({ orderCreate: 1, cashRounding: true });
+      expect(warn).toHaveBeenCalledExactlyOnceWith('@tallyui/connector-medusa: ignoring a malformed chargeTaxMode');
+      warn.mockClear();
+    }
+    warn.mockRestore();
+  });
 });
