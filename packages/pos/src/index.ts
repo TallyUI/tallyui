@@ -213,4 +213,4 @@ export type { SwitchKind, SwitchWarning, SwitchWarningInput, SwitchWarnings, Han
 
 // Reports
 export { salesFigures, marginOf, medianMinor, comparisonRange, daysOf, inRange, presetRange, DATE_PRESETS, reportOrderFromPosOrder, reportOrderFromStoreOrder, reportRefundFromPosRefund } from './reports';
-export type { StoreDay, DayRange, ReportCategory, ReportLine, ReportPayment, ReportTax, ReportOrder, ReportRefund, LineJoin, Margin, SalesTotals, PaymentRow, GroupRow, TaxRow, DayPoint, HourPoint, SalesFiguresInput, SalesFigures, DatePreset } from './reports';
+export type { StoreDay, DayRange, ReportCategory, ReportLine, ReportPayment, ReportTax, ReportOrder, ReportRefund, LineJoin, Margin, SalesTotals, PaymentRow, GroupRow, WhereSoldView, WhereSoldRow, TaxRow, DayPoint, HourPoint, SalesFiguresInput, SalesFigures, DatePreset } from './reports';

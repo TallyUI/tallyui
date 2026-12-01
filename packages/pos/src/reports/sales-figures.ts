@@ -37,6 +37,10 @@ export interface SalesTotals {
 }
 export interface PaymentRow { method: string; label: string; amountMinor: number; orders: number }
 export interface GroupRow { key: string; name: string; quantity: number; netMinor: number; margin: Margin }
+/** A Where sold view. Only `channel` is built; `store` and `register` (WCPOS v2 `cards/aggregate.ts:228-263`) arrive later as optional keys. */
+export type WhereSoldView = 'channel' | 'store' | 'register';
+/** One Where sold row. Channel keys: `'store'` | `'online'`. `amountMinor` is gross incl. tax, refunds not subtracted; `share` is of the period's gross, 0 when that is 0. */
+export interface WhereSoldRow { key: string; amountMinor: number; orders: number; share: number }
 export interface TaxRow { key: string; ratePpm: number; code?: string; label: string; taxMinor: number; netMinor: number | null }
 export interface DayPoint { day: StoreDay; grossMinor: number; orderCount: number; refundsMinor: number }
 /** One wall-clock hour of the store day, 0–23. */
@@ -66,6 +70,8 @@ export interface SalesFigures {
   payments: { rows: PaymentRow[]; takenMinor: number };
   products: GroupRow[];
   categories: GroupRow[];
+  /** Each order's gross by where it was sold (WCPOS v2 "Where sold"). Only `channel` is built now. */
+  whereSold: { channel: WhereSoldRow[] } & Partial<Record<Exclude<WhereSoldView, 'channel'>, WhereSoldRow[]>>;
   taxes: TaxRow[];
   refunds: { count: number; amountMinor: number; orders: number };
   series: DayPoint[];
@@ -203,7 +209,14 @@ export function salesFigures(input: SalesFiguresInput): SalesFigures {
   const products = new Map<string, { name: string; lines: ReportLine[] }>();
   const categories = new Map<string, { name: string; lines: ReportLine[] }>();
   const taxes = new Map<string, TaxRow>();
+  const channels = new Map([
+    ['store', { amountMinor: 0, orders: 0 }],
+    ['online', { amountMinor: 0, orders: 0 }],
+  ]);
   for (const order of orders) {
+    const channel = channels.get(order.inStore ? 'store' : 'online')!;
+    channel.amountMinor += order.totalMinor;
+    channel.orders += 1;
     const contributions = [...order.payments];
     const remainder = order.totalMinor - (order.paidEarlierMinor ?? 0) - order.payments.reduce((sum, payment) => sum + payment.amountMinor, 0);
     if (remainder > 0) contributions.push({ method: order.needsPayment ? 'unpaid' : 'unknown', amountMinor: remainder });
@@ -242,6 +255,9 @@ export function salesFigures(input: SalesFiguresInput): SalesFigures {
     range: input.range, totals,
     payments: { rows, takenMinor: rows.reduce((sum, row) => sum + (row.method === 'unpaid' ? 0 : row.amountMinor), 0) },
     products: groups[0], categories: groups[1], taxes: [...taxes.values()].sort((a, b) => b.taxMinor - a.taxMinor),
+    whereSold: { channel: [...channels].filter(([, row]) => row.orders > 0)
+      .map(([key, row]) => ({ key, ...row, share: totals.grossMinor !== 0 ? row.amountMinor / totals.grossMinor : 0 }))
+      .sort((first, second) => second.amountMinor - first.amountMinor) },
     refunds: { count: refunds.length, amountMinor: totals.refundsMinor, orders: new Set(refunds.map((refund) => refund.orderId)).size },
     series,
   };

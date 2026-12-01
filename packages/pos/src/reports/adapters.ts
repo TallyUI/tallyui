@@ -6,6 +6,9 @@ import { roundMicrosToMinor, taxLinesByRate } from '../tax/exact';
 import { recordedTaxByRate, storedCharges, taxedLinesFor } from '../tax/taxed-lines';
 import type { LineJoin, ReportLine, ReportOrder, ReportRefund } from './types';
 
+// The createdVia WooCommerce stamps on an order rung in WCPOS or pushed from a TallyUI till (v2 cards/aggregate.ts:215).
+const WCPOS_CREATED_VIA = 'woocommerce-pos';
+
 function joinedLine(line: { productId?: string; variantId?: string; quantity: number }, join?: LineJoin): Pick<ReportLine, 'costMinor' | 'category'> {
   const answer = join?.({
     ...(line.productId !== undefined ? { productId: line.productId } : {}),
@@ -26,7 +29,7 @@ export function reportOrderFromPosOrder(order: PosOrder, join?: LineJoin, method
   const roundingMinor = (order.cashRoundings ?? []).reduce((total, entry) => total + entry.minor, 0);
   return {
     id: order.id, at: order.createdAt, totalMinor: order.totalMinor, taxMinor: order.taxMinor,
-    discountMinor: order.discountMinor, needsPayment: false, refunds: [],
+    discountMinor: order.discountMinor, needsPayment: false, refunds: [], inStore: true,
     lines: order.lines.map((line) => {
       const taxMinor = roundMicrosToMinor(line.taxLines.reduce((sum, tax) => sum + BigInt(tax.taxMicros), 0n));
       return {
@@ -52,8 +55,9 @@ export function reportOrderFromPosOrder(order: PosOrder, join?: LineJoin, method
   };
 }
 
-/** A store order as a report row, on its paid day (`paidAt`); an order with no `paidAt` (unpaid, or a store that records none) stays on its placed day. A store order's `cashRoundingMinor` becomes `roundingMinor`. */
-export function reportOrderFromStoreOrder(order: StoreOrder, join?: LineJoin): ReportOrder {
+/** A store order as a report row, on its paid day (`paidAt`); an order with no `paidAt` (unpaid, or a store that records none) stays on its placed day. A store order's `cashRoundingMinor` becomes `roundingMinor`. Platforms whose orders carry no `createdVia` pass their own `inStore`, for example to check for a TallyUI client id. */
+export function reportOrderFromStoreOrder(order: StoreOrder, join?: LineJoin, options?: { inStore?: (order: StoreOrder) => boolean }): ReportOrder {
+  const inStore = options?.inStore ? options.inStore(order) : order.createdVia === WCPOS_CREATED_VIA;
   return {
     id: order.id, at: order.paidAt ?? order.placedAt, totalMinor: order.totalMinor, taxMinor: order.taxMinor, discountMinor: order.discountMinor,
     lines: order.lines.map((line) => ({
@@ -67,6 +71,7 @@ export function reportOrderFromStoreOrder(order: StoreOrder, join?: LineJoin): R
     refunds: order.refunds.map(({ id, amountMinor }) => ({ id, amountMinor })),
     ...(order.needsPayment !== undefined ? { needsPayment: order.needsPayment } : {}),
     ...(order.cashRoundingMinor ? { roundingMinor: order.cashRoundingMinor } : {}),
+    ...(inStore ? { inStore: true } : {}),
   };
 }
 
