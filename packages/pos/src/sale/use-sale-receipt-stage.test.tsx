@@ -71,12 +71,12 @@ describe('useSale on the receipt stage', () => {
     const { result, receipt } = await saleOnReceipt();
     const before = bill(result.current.order);
     const lineId = result.current.order.lineItems[0].id;
-    let quantity: unknown = 'unset', fee: unknown;
+    let quantity: unknown, fee: unknown;
     act(() => {
       quantity = result.current.setQuantity(lineId, 5);
       fee = result.current.addFee({ name: 'Wrap', amountMinor: 50 });
     });
-    expect(quantity).toBeUndefined();
+    expect(quantity).toBe(SALE_FINISHED);
     expect(fee).toBe(SALE_FINISHED);
     expect(result.current.error).toBe(SALE_FINISHED);
     expect(result.current.stage).toBe(receipt);

@@ -57,7 +57,7 @@ function bill(order: Order) {
 type Ids = ReturnType<typeof saleInTender>['ids'];
 const methods: [string, (sale: Sale, ids: Ids) => unknown, 'refusal' | 'void'][] = [
   ['add', (sale) => sale.add(entries[1], traits), 'refusal'],
-  ['setQuantity', (sale, ids) => sale.setQuantity(ids.blue, 5), 'void'],
+  ['setQuantity', (sale, ids) => sale.setQuantity(ids.blue, 5), 'refusal'],
   ['splitLine', (sale, ids) => sale.splitLine(ids.blue), 'refusal'],
   ['remove', (sale, ids) => sale.remove(ids.blue), 'void'],
   ['setUnitPrice', (sale, ids) => sale.setUnitPrice(ids.blue, 1), 'refusal'],
