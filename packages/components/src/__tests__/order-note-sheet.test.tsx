@@ -136,3 +136,14 @@ describe('OrderNoteSheet', () => {
     expect(onSet).not.toHaveBeenCalled();
   });
 });
+
+it('CF10 a private key is left to onSet, not named as a duplicate', { timeout: 20_000 }, () => {
+  const onSet = vi.fn(() => false);
+  render(<><OrderNoteSheet value="" onChangeText={vi.fn()} onOpenChange={vi.fn()}
+    customFields={{ entries: [{ key: '_till', value: 'x' }], onSet }} /><PortalHost /></>);
+  fireEvent.click(screen.getByTestId('order-custom-field-add'));
+  fireEvent.change(screen.getByRole('textbox', { name: 'Key' }), { target: { value: '_till' } });
+  fireEvent.click(screen.getByTestId('order-custom-field-new-save'));
+  expect(onSet).toHaveBeenCalledWith('_till', '');
+  expect(screen.queryByTestId('order-custom-field-new-error')).toBeNull();
+});

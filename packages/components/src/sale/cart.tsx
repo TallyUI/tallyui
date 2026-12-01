@@ -1,6 +1,6 @@
 import { useEffect, useState, type ComponentProps, type ReactNode } from 'react';
 import { Pressable, Text, View, useWindowDimensions } from 'react-native';
-import { buildReceiptData, TAX_EXEMPT_REASON_LOCKED, TAX_EXEMPT_REASON_NEEDS_TEXT, TAX_EXEMPT_REASON_NOT_EXEMPT, TAX_EXEMPT_REASON_UNAVAILABLE } from '@tallyui/pos';
+import { buildReceiptData, META_CHANGE_REFUSED, META_INVALID, TAX_EXEMPT_REASON_LOCKED, TAX_EXEMPT_REASON_NEEDS_TEXT, TAX_EXEMPT_REASON_NOT_EXEMPT, TAX_EXEMPT_REASON_UNAVAILABLE } from '@tallyui/pos';
 import type { useSale } from '@tallyui/pos';
 import { useFormatMoney, type PaymentMethodDescriptor } from '@tallyui/core';
 import { CartColumnHeads, CartFoot, CartLine, CartLineActions, CartPanel, CartTotal, type CartFootAction } from '../cart';
@@ -118,6 +118,7 @@ export function Cart({ sale, taxLabel = (ratePpm: number) => `Tax ${ratePpm / 10
     if (open) setReasonDraft({ text: sale.taxExemptReason?.text ?? '', certificateId: sale.taxExemptReason?.certificateId ?? '' });
     setTaxExemptReasonRefused(false);
     setTaxExemptRefused(false);
+    setMetaRefused(false);
     setNoteOpen(open);
   };
   const payWithReason = (onPay: () => void) => {
@@ -326,7 +327,7 @@ export function Cart({ sale, taxLabel = (ratePpm: number) => `Tax ${ratePpm / 10
         customFields={noteSheet.customFields ? {
           entries: order.meta ?? [],
           onSet: (key, value) => { const ok = sale.setMeta(key, value); setMetaRefused(!ok); return ok; },
-          error: metaRefused && sale.error ? saleErrorText(t, sale.error) : null,
+          error: metaRefused && sale.error && [META_INVALID, META_CHANGE_REFUSED].includes(sale.error) ? saleErrorText(t, sale.error) : null,
         } : undefined}
         label={noteSheet.label} onOpenChange={onNoteOpenChange} taxExempt={sale.taxExemptAvailable || sale.taxExempt ? {
           checked: sale.taxExempt, onCheckedChange: (on) => setTaxExemptRefused(sale.setTaxExempt(on) === false),

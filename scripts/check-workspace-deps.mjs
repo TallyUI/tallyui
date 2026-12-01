@@ -114,6 +114,8 @@ const COMPONENTS_POS_ALLOWLIST = new Set([
   // the tax-exempt reason field (reason PR 3): the reason setter's four refusal strings the sheet shows, never a hook or the store.
   'TAX_EXEMPT_REASON_LOCKED', 'TAX_EXEMPT_REASON_NEEDS_TEXT',
   'TAX_EXEMPT_REASON_NOT_EXEMPT', 'TAX_EXEMPT_REASON_UNAVAILABLE',
+  // the order custom fields (#1554): setMeta's two refusal strings the sheet shows, never a hook or the store.
+  'META_INVALID', 'META_CHANGE_REFUSED',
   // the closure panel (ADR-093, R5): the pure recorded-plus-corrections fold the panel reads, never a hook or the store.
   'settledOf',
 ]);

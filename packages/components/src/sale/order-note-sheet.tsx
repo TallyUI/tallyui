@@ -43,7 +43,7 @@ export function OrderNoteSheet({ value, onChangeText, onOpenChange, label = 'Cus
   function add() {
     if (!draft || !customFields) return;
     const key = draft.key.trim();
-    if (customFields.entries.some((entry) => entry.key === key)) {
+    if (customFields.entries.some((entry) => !entry.key.startsWith('_') && entry.key === key)) {
       setDraftError(`This sale already has a custom field named "${key}".`);
       return;
     }

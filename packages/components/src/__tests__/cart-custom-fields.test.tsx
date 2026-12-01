@@ -48,3 +48,25 @@ it("CC3 a refused key shows the sale's refusal in the sheet", { timeout: 20_000 
   expect(sheet.getByTestId('order-custom-field-new')).toBeTruthy();
   expect(sale.order.meta ?? []).toEqual([]);
 });
+
+it('CC4 a refusal is cleared when the sheet is reopened', { timeout: 20_000 }, () => {
+  seed({ customFields: true });
+  const sheet = openDetails();
+  click('Add custom field'); change('Key', '_secret'); click('Add');
+  expect(sheet.getByTestId('order-custom-fields-error').textContent).toBe(META_INVALID);
+  fireEvent.click(sheet.getByTestId('order-custom-field-new-cancel'));
+  fireEvent.click(sheet.getByTestId('order-note-close'));
+  expect(openDetails().queryByTestId('order-custom-fields-error')).toBeNull();
+});
+
+it('CC5 an unrelated sale error is not shown under custom fields', { timeout: 20_000 }, async () => {
+  const { TAX_EXEMPT_UNAVAILABLE } = await import('@tallyui/pos');
+  seed({ customFields: true });
+  const sheet = openDetails();
+  click('Add custom field'); change('Key', '_secret'); click('Add');
+  expect(sheet.getByTestId('order-custom-fields-error').textContent).toBe(META_INVALID);
+  act(() => { expect(sale.setTaxExempt(true)).toBe(false); });
+  expect(sale.error).toBe(TAX_EXEMPT_UNAVAILABLE);
+  expect(sale.error).not.toBe(META_INVALID);
+  expect(within(screen.getByTestId('order-note-sheet')).queryByTestId('order-custom-fields-error')).toBeNull();
+});
