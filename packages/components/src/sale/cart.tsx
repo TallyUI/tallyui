@@ -190,7 +190,8 @@ export function Cart({ sale, taxLabel = (ratePpm: number) => `Tax ${ratePpm / 10
       columns={columns} sku={line.sku} imageUrl={line.imageUrl} onSplit={picker ? undefined : () => split(line.id)} picking={picker !== undefined}
       quantitySlot={picker ? pickable(line) ? <PickStepper picker={picker} id={line.id} name={line.name} unpaid={unpaid(line)}
         currency={order.currency} /> : undefined : lineEditor === 'popover' ? <LinePopover kind="quantity" lineName={line.name} currency={order.currency}
-        value={line.quantity} onApply={(quantity) => { sale.setQuantity(line.id, quantity); return null; }} commit={lineCommit}
+        // A refused outside press already shows in the cart's sale.error alert; no onCloseRefused is needed.
+        value={line.quantity} onApply={(quantity) => sale.setQuantity(line.id, quantity)} commit={lineCommit}
         onRemove={lineCommit === 'close' ? () => sale.remove(line.id) : undefined} actions={[
           ...(!pricePopover ? [{ id: 'discount', label: 'Discount', onPress: () => setForm({ type: 'discount', lineId: line.id }) }] : []),
           ...(canEditPrice && !pricePopover ? [{ id: 'price', label: 'Price', onPress: () => setForm({ type: 'price', lineId: line.id }) }] : []),

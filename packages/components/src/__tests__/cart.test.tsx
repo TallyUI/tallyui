@@ -370,6 +370,43 @@ describe('Cart', () => {
     expect(sale.order.lineItems).toEqual([]);
   });
 
+  describe('stock refusal (PARITY 5-2)', () => {
+    it('Q1: a refused Apply keeps the quantity popover open with the refusal', () => {
+      render(<><SaleHarness settings={{ ...pricing, preventOverselling: true }} stockFor={() => ({ quantity: 1, status: 'in_stock' })}>
+        {(sale) => <Cart sale={sale} lineEditor="popover" />}</SaleHarness><PortalHost /></>);
+      act(() => sale.add(blue, traits));
+      click('Edit quantity of Shirt');
+      fireEvent.click(screen.getByTestId('quantity-popover-keypad-key-3'));
+      fireEvent.click(screen.getByTestId('quantity-popover-apply'));
+      expect(screen.getByRole('dialog').textContent).toContain('Only 1 available for Shirt');
+      expect(sale.order.lineItems[0].quantity).toBe(1);
+    });
+
+    it('Q2: a refused step up shows the refusal inside the quantity popover', () => {
+      render(<><SaleHarness settings={{ ...pricing, preventOverselling: true }} stockFor={() => ({ quantity: 1, status: 'in_stock' })}>
+        {(sale) => <Cart sale={sale} lineEditor="popover" lineCommit="close" />}</SaleHarness><PortalHost /></>);
+      act(() => sale.add(blue, traits));
+      click('Edit quantity of Shirt');
+      fireEvent.click(screen.getByTestId('quantity-popover-step-up'));
+      expect(screen.getByRole('dialog').textContent).toContain('Only 1 available for Shirt');
+      expect(sale.order.lineItems[0].quantity).toBe(1);
+    });
+
+    it.each([
+      { reason: 'Q3: enough stock', preventOverselling: true, quantity: 5 },
+      { reason: 'Q4: overselling prevention off', preventOverselling: false, quantity: 1 },
+    ])('$reason allows Apply to raise the quantity and close the popover', ({ preventOverselling, quantity }) => {
+      render(<><SaleHarness settings={{ ...pricing, preventOverselling }} stockFor={() => ({ quantity, status: 'in_stock' })}>
+        {(sale) => <Cart sale={sale} lineEditor="popover" />}</SaleHarness><PortalHost /></>);
+      act(() => sale.add(blue, traits));
+      click('Edit quantity of Shirt');
+      fireEvent.click(screen.getByTestId('quantity-popover-keypad-key-3'));
+      fireEvent.click(screen.getByTestId('quantity-popover-apply'));
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(sale.order.lineItems[0].quantity).toBe(3);
+    });
+  });
+
   it('lineCommit="close": a price typed in the price popover is written on a press outside, and reported once', () => {
     const onPriceChange = vi.fn();
     render(<><SaleHarness>{(sale) => <Cart sale={sale} canEditPrice lineEditor="popover" lineCommit="close"
