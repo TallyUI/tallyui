@@ -10,6 +10,8 @@ import { fileURLToPath } from 'node:url';
 // Package pins are WCPOS v2's.
 const FAMILIES = {
   tabler: { pkg: '@iconify-json/tabler@1.2.42', licenseFrom: '@tabler/icons@3.55.0', strokeFrom: '2', strokeTo: '1.5', note: 'Tabler strokes modified from width 2 to 1.5.' },
+  hugeicons: { pkg: '@iconify-json/hugeicons@1.2.35', licenseFrom: '@hugeicons/core-free-icons@4.4.0' },
+  phosphor: { pkg: '@iconify-json/ph@1.2.2', licenseFrom: '@phosphor-icons/core@2.1.1' },
 };
 const elements = { g: 'G', path: 'Path', circle: 'Circle', ellipse: 'Ellipse', line: 'Line', polyline: 'Polyline', polygon: 'Polygon', rect: 'Rect' };
 const scripts = path.dirname(fileURLToPath(import.meta.url));
@@ -104,7 +106,8 @@ ${names.map((name) => `  ${name}: ${functionName(name)},`).join('\n')}
 `;
     fs.mkdirSync(sets, { recursive: true });
     fs.writeFileSync(path.join(sets, `${family}.tsx`), output);
-    licenses.push(`- ${family}: ${info.name} by ${info.author.name}, ${info.license.title} (${info.license.url}), from ${pkg}.`);
+    const licenseUrl = info.license.url ? ` (${info.license.url})` : '';
+    licenses.push(`- ${family}: ${info.name} by ${info.author.name}, ${info.license.title}${licenseUrl}, from ${pkg}.`);
     if (note) licenses.push(`  - ${note}`);
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });

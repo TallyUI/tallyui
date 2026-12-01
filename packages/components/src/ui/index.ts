@@ -8,6 +8,8 @@ export { Icon, iconVariants, type IconProps } from './icon';
 export { createSvgIcon, type SvgIconProps } from './icon/svg-icon';
 export { ICON_NAMES, IconSetProvider, useIconSet, type IconName, type IconSet } from './icon/icon-set';
 export { tablerIconSet } from './icon/sets/tabler';
+export { hugeiconsIconSet } from './icon/sets/hugeicons';
+export { phosphorIconSet } from './icon/sets/phosphor';
 export { SearchIcon } from './icon/search-icon';
 export { UserIcon } from './icon/user-icon';
 export { ShoppingCartIcon } from './icon/shopping-cart-icon';
