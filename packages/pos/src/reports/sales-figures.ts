@@ -41,6 +41,8 @@ export interface GroupRow { key: string; name: string; quantity: number; netMino
 export type WhereSoldView = 'channel' | 'store' | 'register';
 /** One Where sold row. Channel keys: `'store'` | `'online'`. `amountMinor` is gross incl. tax, refunds not subtracted; `share` is of the period's gross, 0 when that is 0. */
 export interface WhereSoldRow { key: string; amountMinor: number; orders: number; share: number }
+/** One Cashiers row (WCPOS v2 "Cashiers"). `key` is `ReportOrder.cashierId`, or `''` for orders that record none. `amountMinor` is gross incl. tax, refunds not subtracted; `share` is of the period's gross, 0 when that is 0. */
+export interface CashierRow { key: string; amountMinor: number; orders: number; share: number }
 export interface TaxRow { key: string; ratePpm: number; code?: string; label: string; taxMinor: number; netMinor: number | null }
 export interface DayPoint { day: StoreDay; grossMinor: number; orderCount: number; refundsMinor: number }
 /** One wall-clock hour of the store day, 0–23. */
@@ -72,6 +74,8 @@ export interface SalesFigures {
   categories: GroupRow[];
   /** Each order's gross by where it was sold (WCPOS v2 "Where sold"). Only `channel` is built now. */
   whereSold: { channel: WhereSoldRow[] } & Partial<Record<Exclude<WhereSoldView, 'channel'>, WhereSoldRow[]>>;
+  /** Each order's gross by the cashier it records. */
+  cashiers: CashierRow[];
   /** Lines grouped by their first brand, like `categories` (net excl. tax, refunds not subtracted). A line without a brand is left out: there is no "No brand" row. */
   brands: GroupRow[];
   taxes: TaxRow[];
@@ -212,6 +216,7 @@ export function salesFigures(input: SalesFiguresInput): SalesFigures {
   const categories = new Map<string, { name: string; lines: ReportLine[] }>();
   const brands = new Map<string, { name: string; lines: ReportLine[] }>();
   const taxes = new Map<string, TaxRow>();
+  const cashiers = new Map<string, { amountMinor: number; orders: number }>();
   const channels = new Map([
     ['store', { amountMinor: 0, orders: 0 }],
     ['online', { amountMinor: 0, orders: 0 }],
@@ -220,6 +225,11 @@ export function salesFigures(input: SalesFiguresInput): SalesFigures {
     const channel = channels.get(order.inStore ? 'store' : 'online')!;
     channel.amountMinor += order.totalMinor;
     channel.orders += 1;
+    const cashierKey = order.cashierId ?? '';
+    const cashier = cashiers.get(cashierKey) ?? { amountMinor: 0, orders: 0 };
+    cashier.amountMinor += order.totalMinor;
+    cashier.orders += 1;
+    cashiers.set(cashierKey, cashier);
     const contributions = [...order.payments];
     const remainder = order.totalMinor - (order.paidEarlierMinor ?? 0) - order.payments.reduce((sum, payment) => sum + payment.amountMinor, 0);
     if (remainder > 0) contributions.push({ method: order.needsPayment ? 'unpaid' : 'unknown', amountMinor: remainder });
@@ -266,6 +276,9 @@ export function salesFigures(input: SalesFiguresInput): SalesFigures {
     whereSold: { channel: [...channels].filter(([, row]) => row.orders > 0)
       .map(([key, row]) => ({ key, ...row, share: totals.grossMinor !== 0 ? row.amountMinor / totals.grossMinor : 0 }))
       .sort((first, second) => second.amountMinor - first.amountMinor) },
+    cashiers: [...cashiers]
+      .map(([key, row]) => ({ key, ...row, share: totals.grossMinor !== 0 ? row.amountMinor / totals.grossMinor : 0 }))
+      .sort((first, second) => second.amountMinor - first.amountMinor || (first.key < second.key ? -1 : first.key > second.key ? 1 : 0)),
     refunds: { count: refunds.length, amountMinor: totals.refundsMinor, orders: new Set(refunds.map((refund) => refund.orderId)).size },
     series,
   };

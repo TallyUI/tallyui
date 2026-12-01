@@ -79,6 +79,59 @@ describe('Where sold by channel', () => {
   });
 });
 
+describe('Cashiers', () => {
+  const period = { range, timezone: 'UTC' };
+
+  it('C1 groups two cashiers by gross descending, with shares summing to one', () => {
+    const orders = [order({ cashierId: 'first' }), order({ id: 'o2', cashierId: 'second' }),
+      order({ id: 'o3', cashierId: 'second', totalMinor: 2000 })];
+    const { cashiers } = salesFigures({ ...period, orders });
+    expect(cashiers).toEqual([
+      { key: 'second', amountMinor: 3000, orders: 2, share: 0.75 },
+      { key: 'first', amountMinor: 1000, orders: 1, share: 0.25 },
+    ]);
+    expect(cashiers.reduce((sum, row) => sum + row.share, 0)).toBe(1);
+  });
+
+  it('C2 groups online and till orders without a cashier under the empty key', () => {
+    const orders = [order(), roundedSale(1852, 0, false)];
+    expect(salesFigures({ ...period, orders }).cashiers).toEqual([{ key: '', amountMinor: 2850, orders: 2, share: 1 }]);
+  });
+
+  it('C3 includes tax and does not subtract dated or embedded refunds from gross', () => {
+    const sale = order({ cashierId: 'till', totalMinor: 2000, taxMinor: 200, refunds: [{ id: 'embedded', amountMinor: 300 }] });
+    const input = { ...period, orders: [sale] };
+    const refunds = [{ id: 'dated', orderId: sale.id, at: sale.at, amountMinor: 500 }];
+    for (const { cashiers, totals } of [salesFigures({ ...input, refunds }), salesFigures(input)]) {
+      expect(cashiers).toEqual([{ key: 'till', amountMinor: 2000, orders: 1, share: 1 }]);
+      expect(cashiers.reduce((sum, row) => sum + row.amountMinor, 0)).toBe(totals.grossMinor);
+    }
+  });
+
+  it('C4 gives zero share when gross is zero', () => {
+    const orders = [order({ cashierId: 'till', totalMinor: 0 })];
+    expect(salesFigures({ ...period, orders }).cashiers).toEqual([{ key: 'till', amountMinor: 0, orders: 1, share: 0 }]);
+  });
+
+  it('C5 counts only in-range orders and omits cashiers from comparison', () => {
+    const compare = { from: '2026-11-09', to: '2026-11-09' };
+    const orders = [order({ cashierId: 'today' }), order({ id: 'earlier', at: '2026-11-09T10:00:00Z', cashierId: 'prior' })];
+    const { cashiers, comparison } = salesFigures({ ...period, orders, compare });
+    expect(cashiers).toEqual([{ key: 'today', amountMinor: 1000, orders: 1, share: 1 }]);
+    expect(comparison?.totals.orderCount).toBe(1);
+    expect(comparison).not.toHaveProperty('cashiers');
+  });
+
+  it('C6 sorts equal amounts by key ascending', () => {
+    const orders = [order({ cashierId: 'alpha' }), order({ id: 'o2', cashierId: 'Zulu' })];
+    expect(salesFigures({ ...period, orders }).cashiers.map((row) => row.key)).toEqual(['Zulu', 'alpha']);
+  });
+
+  it('C7 returns no rows for an empty period', () => {
+    expect(salesFigures({ ...period, orders: [] }).cashiers).toEqual([]);
+  });
+});
+
 describe('Brands', () => {
   const acme = { id: 'b1', name: 'Acme' };
   const input = { range, timezone: 'UTC', orders: [
