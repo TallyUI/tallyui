@@ -139,4 +139,16 @@ describe('Tender split with a leg in motion', () => {
     fireEvent.click(screen.getByTestId('tender-split-even-2'));
     expect(text('tender-plan')).toBe('1 of 2');
   });
+
+  it('S10 once every share is taken, a leg in motion leaves the entry at the balance, as with no plan', () => {
+    start(3125);
+    fireEvent.click(chip());
+    fireEvent.click(screen.getByTestId('tender-split-even-2'));
+    click(`Take ${money(1563)} in Cash`);
+    expect(text('tender-plan')).toBe('2 of 2');
+    expect(text('tender-entry-amount')).toBe(money(1562));
+    act(() => { sale.addTender({ method: 'external', amountMinor: 1000, status: 'pending' }); });
+    expect(screen.queryByTestId('tender-plan')).toBeNull();
+    expect(text('tender-entry-amount')).toBe(money(1562));
+  });
 });

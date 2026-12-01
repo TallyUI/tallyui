@@ -110,9 +110,12 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
   if (stage.kind !== 'tender' && cancelling) setCancelling(false);
   if (stage.kind !== 'tender' && saleChanged) setSaleChanged(false);
   // The ledger changed (a leg taken or voided) and the entry is untouched: pre-type the next leg or plan share.
-  // With no plan the entry pre-types the balance and Take's hint names the cap (row 500); a plan pre-types its share of dueNow (TallyUI#1329).
+  // With no active plan (none set, or every share taken) the entry pre-types the balance and Take's hint names the cap
+  // (row 500); an active plan pre-types its share of dueNow (TallyUI#1329).
   useEffect(() => {
-    if (!state.entryDirty && !percentHeld) dispatch({ type: 'tender-recorded', rowsSinceFrom: rowsSince(order.payments, state.plan), balanceMinor: state.plan ? dueNow : balance });
+    if (state.entryDirty || percentHeld) return;
+    const rowsSinceFrom = rowsSince(order.payments, state.plan);
+    dispatch({ type: 'tender-recorded', rowsSinceFrom, balanceMinor: activePlan(state.plan, rowsSinceFrom.length, dueNow) ? dueNow : balance });
   }, [order.payments, dueNow, balance, state.entryDirty, state.plan, percentHeld, dispatch]);
   useLayoutEffect(() => { if (percentStale) dispatch({ type: 'set-entry-mode', mode: 'money' }); }, [percentStale, dispatch]);
   const legsKey = order.payments.map((leg) => `${leg.id}:${legStatus(leg)}`).join(',');

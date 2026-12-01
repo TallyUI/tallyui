@@ -21,7 +21,6 @@ export const runsWholeOrder = (method: PaymentMethodDescriptor | null) =>
 export interface TenderFacts {
   /** Currency decimal places; every `*Minor` number is in these units. */
   dp: number;
-  /** Callers pass the balance due less legs in motion, the amount the tender pane plans against (TallyUI#1329). */
   balanceMinor: number;
   /** The sum of the order's live cashRoundings, already counted in the balance. */
   entriesMinor?: number;

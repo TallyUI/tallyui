@@ -12,7 +12,7 @@ export type TenderPlan =
       kind: 'even'; ways: number;
       /** @deprecated The captured-leg count when the plan was set; read only when `before` is absent (#1133). */
       from: number;
-      /** Every payment id on the order when the plan was set; the plan's legs are the captured legs not in it (#1133). */
+      /** Every payment id on the order when the plan was set; the plan's legs are the captured legs and legs in motion not in it (#1133, TallyUI#1329). */
       before?: readonly string[];
     }
   | {
@@ -23,14 +23,14 @@ export type TenderPlan =
       thenWays?: number;
       /** @deprecated The captured-leg count when the plan was set; read only when `before` is absent (#1133). */
       from: number;
-      /** Every payment id on the order when the plan was set; the plan's legs are the captured legs not in it (#1133). */
+      /** Every payment id on the order when the plan was set; the plan's legs are the captured legs and legs in motion not in it (#1133, TallyUI#1329). */
       before?: readonly string[];
     }
   | {
       kind: 'items'; lineIds: TenderLineId[]; firstMinor: number; ways: number;
       /** @deprecated The captured-leg count when the plan was set; read only when `before` is absent (#1133). */
       from: number;
-      /** Every payment id on the order when the plan was set; the plan's legs are the captured legs not in it (#1133). */
+      /** Every payment id on the order when the plan was set; the plan's legs are the captured legs and legs in motion not in it (#1133, TallyUI#1329). */
       before?: readonly string[];
     };
 /** @deprecated The split sub-view retired in WCPOS v2 split V1; kept for existing callers. */
