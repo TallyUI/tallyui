@@ -158,9 +158,9 @@ export function OrderTable<Row>({
           ListEmptyComponent={emptyState ? <View>{emptyState}</View> : null}
           renderItem={({ item }) => {
             if (item instanceof DayItem) return (
-              <View testID={`${testID}-day-${item.key}`} accessibilityRole="header" style={{ height: DAY_HEADING_HEIGHT }}
+              <View testID={`${testID}-day-${item.key}`} role="row" style={{ height: DAY_HEADING_HEIGHT }}
                 className="justify-center border-b border-border bg-background px-3">
-                <Text className="text-xs text-muted-foreground">{item.label}</Text>
+                <Text role="rowheader" className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{item.label}</Text>
               </View>
             );
             const id = getRowId(item);
