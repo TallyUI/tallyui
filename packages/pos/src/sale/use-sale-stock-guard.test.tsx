@@ -215,4 +215,44 @@ describe('backorder warning', () => {
     expect(result.current.warning).toEqual({ kind: 'backorder', name, seq: 1 });
     expect(result.current.error).toBe(error);
   });
+
+  it('warns when a raise passes notify stock counted across the variant\'s other lines', () => {
+    const { result } = renderSale(guarded, { stockFor: () => ({ status: 'in_stock', quantity: 2, backorders: 'notify' }) });
+    act(() => { result.current.add(entry, traits); });
+    const { id, name } = result.current.order.lineItems[0];
+    act(() => { expect(result.current.setQuantity(id, 2)).toBeNull(); });
+    act(() => { expect(result.current.splitLine(id)).toBeNull(); });
+    expect(result.current.order.lineItems.map((line) => line.quantity)).toEqual([1, 1]);
+    expect(result.current.warning).toBeNull();
+    act(() => { expect(result.current.setQuantity(result.current.order.lineItems[1].id, 2)).toBeNull(); });
+    expect(result.current.warning).toEqual({ kind: 'backorder', name, seq: 1 });
+  });
+
+  it('add judges notify stock from stockFor, not the entry', () => {
+    for (const [entryQuantity, lookupQuantity, expectedWarning] of [
+      [50, 1, { kind: 'backorder', name: 'Shirt · Blue', seq: 1 }],
+      [1, 50, null],
+    ] as const) {
+      const shirt = withStock({ status: 'in_stock', quantity: entryQuantity, backorders: 'notify' });
+      const { result } = renderSale(guarded, { stockFor: () => ({ status: 'in_stock', quantity: lookupQuantity, backorders: 'notify' }) });
+      act(() => { result.current.add(shirt, traits); });
+      expect(result.current.warning).toBeNull();
+      act(() => { result.current.add(shirt, traits); });
+      expect(result.current.order.lineItems[0].quantity).toBe(2);
+      expect(result.current.warning).toEqual(expectedWarning);
+    }
+  });
+
+  it('a refused add leaves an earlier warning as it was', () => {
+    const notify: StockLevel = { status: 'in_stock', quantity: 1, backorders: 'notify' };
+    const unavailable: StockLevel = { status: 'in_stock', quantity: 0, backorders: 'no' };
+    const other = { ...entry, variant: { ...entry.variant, id: 'red', stock: unavailable } };
+    const { result } = renderSale(guarded, { stockFor: (id) => id === entry.variant.id ? notify : unavailable });
+    act(() => { result.current.add(entry, traits); result.current.add(entry, traits); });
+    const { warning } = result.current;
+    expect(warning?.seq).toBe(1);
+    act(() => { expect(result.current.add(other, traits)).toBeTypeOf('string'); });
+    expect(result.current.warning).toEqual(warning);
+    expect(result.current.warning?.seq).toBe(1);
+  });
 });
