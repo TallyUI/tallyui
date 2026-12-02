@@ -31,6 +31,7 @@ export function reportOrderFromPosOrder(order: PosOrder, join?: LineJoin, method
   return {
     id: order.id, at: order.createdAt, totalMinor: order.totalMinor, taxMinor: order.taxMinor,
     discountMinor: order.discountMinor, needsPayment: false, refunds: [], inStore: true,
+    ...(order.serverRefs?.displayId ? { reference: order.serverRefs.displayId } : {}),
     ...(order.cashierRef ? { cashierId: order.cashierRef } : {}),
     lines: order.lines.map((line) => {
       const taxMinor = roundMicrosToMinor(line.taxLines.reduce((sum, tax) => sum + BigInt(tax.taxMicros), 0n));
@@ -62,6 +63,7 @@ export function reportOrderFromStoreOrder(order: StoreOrder, join?: LineJoin, op
   const inStore = options?.inStore ? options.inStore(order) : order.createdVia === WCPOS_CREATED_VIA;
   return {
     id: order.id, at: order.paidAt ?? order.placedAt, totalMinor: order.totalMinor, taxMinor: order.taxMinor, discountMinor: order.discountMinor,
+    ...(order.reference ? { reference: order.reference } : {}),
     lines: order.lines.map((line) => ({
       key: line.variantId || line.productId || line.name, name: line.name, quantity: line.quantity,
       netMinor: line.totalMinor, taxMinor: line.taxMinor, ...joinedLine(line, join),

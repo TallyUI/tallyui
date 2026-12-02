@@ -35,6 +35,11 @@ export interface ReportTax {
 /** An order as the reports read it. Money in integer minor units. */
 export interface ReportOrder {
   id: string;
+  /**
+   * The number the store shows (`StoreOrder.reference`, or a till order's `serverRefs.displayId`);
+   * absent until the store has given one, when a reader falls back to the local form (`orderReference`).
+   */
+  reference?: string;
   /** ISO 8601 UTC instant the sale was made. */
   at: string;
   /** Gross, including tax. */
