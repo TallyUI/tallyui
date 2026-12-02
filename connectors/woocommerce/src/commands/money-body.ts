@@ -1,16 +1,35 @@
 import { minorUnitDigits, type PaymentMethodKind } from '@tallyui/core';
 
+export type WooRecordMethods = ReadonlyMap<string, { tendered: boolean }>;
+
+export function wooRecordMethods(body: unknown): WooRecordMethods {
+  const methods = new Map<string, { tendered: boolean }>();
+  const object = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
+  if (!object(body) || !Array.isArray(body.methods)) return methods;
+  for (const row of body.methods) {
+    if (!object(row) || typeof row.id !== 'string' || !row.id || !object(row.capture)) continue;
+    const caps = object(row.capture.capabilities) ? row.capture.capabilities : object(row.capabilities) ? row.capabilities : {};
+    if (row.capture.mode === 'manual' || caps.offline === 'record' || caps.offline === 'queue') {
+      methods.set(row.id, { tendered: row.kind === 'cash' && caps.change === true });
+    }
+  }
+  return methods;
+}
+
 /**
- * A WCPOS 2.0 ledger `record` body for one payment (`orders/{id}/payments`): the payment id, `pos_cash` or `pos_card`,
- * the amount as Woo's decimal string, the currency, and `tendered` for cash only (change is never sent). `digits` is the
+ * A WCPOS 2.0 ledger `record` body uses the till's own method id when the store lists it as recordable, else `pos_cash`
+ * or `pos_card`. Only cash methods that support change take `tendered`; change is never sent. `digits` is the
  * decimal places of the amounts, the currency's unless the sale carries a display exponent.
  */
-export function paymentRecordBody(payment: { id: string; method: PaymentMethodKind; amountMinor: number; tenderedMinor?: number },
-  currency: string, digits = minorUnitDigits(currency)) {
+export function paymentRecordBody(payment: { id: string; method: PaymentMethodKind; methodId?: string; amountMinor: number; tenderedMinor?: number },
+  currency: string, digits = minorUnitDigits(currency), methods?: WooRecordMethods) {
   const major = (minor: number) => (minor / 10 ** digits).toFixed(digits);
   const cash = payment.method === 'cash';
+  const own = payment.methodId !== undefined ? methods?.get(payment.methodId) : undefined;
+  const method_id = own ? payment.methodId : cash ? 'pos_cash' : 'pos_card';
+  const tenders = own ? own.tendered : cash;
   return { payment: {
-    id: payment.id, method_id: cash ? 'pos_cash' : 'pos_card', amount: major(payment.amountMinor), currency,
-    ...(cash && payment.tenderedMinor !== undefined ? { tendered: major(payment.tenderedMinor) } : {}),
+    id: payment.id, method_id, amount: major(payment.amountMinor), currency,
+    ...(tenders && payment.tenderedMinor !== undefined ? { tendered: major(payment.tenderedMinor) } : {}),
   } };
 }
