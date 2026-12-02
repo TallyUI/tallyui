@@ -185,6 +185,11 @@ export {
   type OrderTableSort,
 } from './order';
 
+export {
+  JsonTree,
+  type JsonTreeProps,
+} from './record';
+
 // Register components
 export {
   CashCountInput,
