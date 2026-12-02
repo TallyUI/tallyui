@@ -15,7 +15,8 @@ export const DEFAULT_SERIAL_BAUD_RATE = 9600;
 // Profile (0x1101); any other UUID must be named in `allowedBluetoothServiceClassIds` or the device is silently absent
 // (https://developer.chrome.com/blog/serial-over-bluetooth). Scanners with a vendor-specific RFCOMM service go here as
 // we learn their UUIDs; saved profiles' UUIDs are added at request time. Known limitation: a FIRST-TIME scanner with a
-// vendor UUID not yet in this list cannot appear in the chooser at all; manual UUID entry is planned for setup.
+// vendor UUID not yet in this list cannot appear in the chooser at all; the app adds it through BarcodeInputSources'
+// UUID field (`onAddProfile`), which saves a bluetooth-spp profile.
 export const STANDARD_SPP_SERVICE_CLASS_ID = '00001101-0000-1000-8000-00805f9b34fb';
 const KNOWN_SCANNER_BLUETOOTH_SERVICE_CLASS_IDS: string[] = [STANDARD_SPP_SERVICE_CLASS_ID];
 

@@ -49,6 +49,7 @@ export function BarcodeInputSources({ profiles, controls: { hid, serial }, onRem
   async function handleAddServiceUuid() {
     if (!onAddProfile) return;
     const serviceUuid = normalizeUuid(draft);
+    setError('');
     setStatus('');
     if (!isCanonicalUuid(serviceUuid)) {
       setError('Enter a full 128-bit UUID in 8-4-4-4-12 format.');
@@ -64,6 +65,7 @@ export function BarcodeInputSources({ profiles, controls: { hid, serial }, onRem
       setDraft('');
       setStatus('Bluetooth scanner UUID added');
     } catch {
+      setError('Scanner setting could not be saved.');
       setStatus('');
     }
   }
@@ -114,7 +116,12 @@ export function BarcodeInputSources({ profiles, controls: { hid, serial }, onRem
           </Button>
         </View>
       )}
-      <Dialog open={open} onOpenChange={setOpen}>
+      <Dialog open={open} onOpenChange={(nextOpen) => {
+        setDraft('');
+        setError('');
+        setStatus('');
+        setOpen(nextOpen);
+      }}>
         <SettingsRow label="Direct connection" action={(
           <DialogTrigger asChild>
             <Button testID="scanner-advanced-trigger" variant="outline" size="sm"><Text>{trigger}</Text></Button>
@@ -149,6 +156,11 @@ export function BarcodeInputSources({ profiles, controls: { hid, serial }, onRem
               </View>
               {error !== '' && <Text testID="bluetooth-service-class-id-error" className="text-sm text-destructive">{error}</Text>}
               {status !== '' && <Text testID="bluetooth-service-class-id-status" className="text-sm text-muted-foreground">{status}</Text>}
+              {onOpenGuide && (
+                <Button testID="bluetooth-service-class-id-docs-link" variant="link" size="sm" role="link" className="self-start px-0" onPress={onOpenGuide}>
+                  <Text className="text-xs">Find your scanner’s service UUID</Text>
+                </Button>
+              )}
             </View>
           )}
         </DialogContent>

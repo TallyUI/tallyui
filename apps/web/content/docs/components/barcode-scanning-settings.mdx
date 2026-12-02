@@ -38,7 +38,7 @@ Pass `inputSources` to show the Scanner section between Scanning and the test ve
 
 Inside your `ScanHubProvider`, pass the result of `useDeviceScanControls()` as `controls`. Pass the profiles emitted by `scannerProfiles$` or returned by `readScannerProfiles` as `profiles`. Your `onRemove` callback should call `removeScannerProfile(collection, profile.deviceKey)`. To show the Scanner setup guide link, pass `onOpenGuide`.
 
-Pass `onAddProfile` to show v2's “My scanner isn’t in the list” field in the Direct connection sheet when serial is available. It checks the 128-bit UUID and refuses one already saved. It calls `onAddProfile` with a `bluetooth-spp` profile, which your app saves with `saveScannerProfile(collection, profile)`. The next Bluetooth serial connect then offers that scanner.
+Pass `onAddProfile` to show v2's “My scanner isn’t in the list” field in the Direct connection sheet when serial is available. It checks the 128-bit UUID and refuses one already saved. If `onAddProfile` rejects, the field says the scanner setting could not be saved. With `onOpenGuide`, it also shows v2's “Find your scanner’s service UUID” link. It calls `onAddProfile` with a `bluetooth-spp` profile, which your app saves with `saveScannerProfile(collection, profile)`. The next Bluetooth serial connect then offers that scanner.
 
 A profile is live when its device key matches the connected device key of either control.
 
