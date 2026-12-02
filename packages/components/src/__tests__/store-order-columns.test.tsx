@@ -1,0 +1,148 @@
+import * as React from 'react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react';
+import type { StoreOrder } from '@tallyui/core';
+import { OrderTable, type OrderTableProps } from '../order/order-table';
+import {
+  DEFAULT_STORE_ORDER_COLUMNS, useStoreOrderColumns, type StoreOrderColumnsOptions,
+} from '../order/store-order-columns';
+
+// react-native-web atomizes className into hashed classes, so copy it to a data attribute.
+vi.mock('react-native', async (importOriginal) => {
+  const rn = await importOriginal<typeof import('react-native')>();
+  const withClass = (Base: React.ElementType) =>
+    React.forwardRef((props: { className?: string }, ref) => <Base ref={ref} {...props} dataSet={{ class: props.className }} />);
+  return { ...rn, Text: withClass(rn.Text) };
+});
+
+type Fields = Pick<StoreOrder, 'id'> & Partial<StoreOrder>;
+const order = (fields: Fields): StoreOrder => ({
+  reference: '#' + fields.id, status: 'completed', placedAt: '2026-12-01T09:00:00Z', customer: { id: 'cus_' + fields.id, name: 'N' + fields.id },
+  lines: [], fees: [], shipping: [], coupons: [], taxLines: [], refunds: [], payments: [],
+  discountMinor: 0, discountTaxMinor: 0, taxMinor: 0, totalMinor: 1000, currency: 'USD', pricesIncludeTax: false, ...fields,
+});
+const baseOptions: StoreOrderColumnsOptions = { formatDate: (iso) => 'D:' + iso, locale: 'en-US' };
+
+function Table({ options, ...props }: { options?: Partial<StoreOrderColumnsOptions> } & Omit<OrderTableProps<StoreOrder>, 'columns' | 'getRowId'>) {
+  const columns = useStoreOrderColumns({ ...baseOptions, ...options });
+  return <OrderTable columns={columns} getRowId={(o) => o.id} {...props} />;
+}
+const columnsOf = (options: Partial<StoreOrderColumnsOptions> = {}) =>
+  renderHook(() => useStoreOrderColumns({ ...baseOptions, ...options })).result.current;
+const rowIds = () => screen.getAllByTestId(/^order-table-row-/).map((row) => row.getAttribute('data-testid')!.slice(16));
+const all = ['status', 'number', 'customer', 'date_created', 'date_paid', 'created_via', 'cashier', 'register', 'payment_method', 'total'];
+
+afterEach(() => cleanup());
+
+describe('useStoreOrderColumns', () => {
+  it('(s1) gives each column its sortValue', () => {
+    const columns = columnsOf({ visible: all });
+    const sortOf = (id: string, o: StoreOrder) => columns.find((c) => c.id === id)!.sortValue?.(o);
+    const o = order({ id: 'a', status: 'on-hold', reference: '#12', totalMinor: 1234,
+      payments: [{ method: 'pos_cash', title: 'Cash', amountMinor: 1000 }, { method: 'pos_card', title: 'Card', amountMinor: 234 }] });
+    const guest = order({ id: 'g', customer: null, paidAt: '2026-12-02T10:00:00Z' });
+    expect(sortOf('status', o)).toBe('on-hold');
+    expect(sortOf('number', o)).toBe('#12');
+    expect(sortOf('customer', o)).toBe('Na');
+    expect(sortOf('customer', guest)).toBeUndefined();
+    expect(sortOf('date_created', o)).toBe(Date.parse('2026-12-01T09:00:00Z'));
+    expect(sortOf('date_paid', o)).toBeUndefined();
+    expect(sortOf('date_paid', guest)).toBe(Date.parse('2026-12-02T10:00:00Z'));
+    expect(sortOf('payment_method', o)).toBe('Cash + Card');
+    expect(sortOf('total', o)).toBe(1234);
+    for (const id of ['created_via', 'cashier', 'register']) expect(columns.find((c) => c.id === id)!.sortValue).toBeUndefined();
+  });
+
+  it('(s2) sorts Total by the number, not the formatted text', () => {
+    // A natural text sort orders "$9.00" before "$10.00" too, but puts "$1,000.00" before "$900.00".
+    render(<Table items={[order({ id: 'ten', totalMinor: 1000 }), order({ id: 'nine', totalMinor: 900 }),
+      order({ id: 'thousand', totalMinor: 100000 }), order({ id: 'nine-hundred', totalMinor: 90000 })]}
+    defaultSort={{ field: 'total', dir: 'asc' }} />);
+    expect(rowIds()).toEqual(['nine', 'ten', 'nine-hundred', 'thousand']);
+  });
+
+  it('(s3) sorts Status by the raw word, not the label', () => {
+    render(<Table items={[order({ id: 'p', status: 'pending' }), order({ id: 'c', status: 'completed' }),
+      order({ id: 'h', status: 'on-hold' }), order({ id: 'd', status: 'checkout-draft' })]}
+    defaultSort={{ field: 'status', dir: 'asc' }} />);
+    // By label it would be Completed, Draft, On hold, Pending.
+    expect(rowIds()).toEqual(['d', 'c', 'h', 'p']);
+  });
+
+  it('(s4) joins the payments, with the method for one without a title', () => {
+    render(<Table items={[
+      order({ id: 'a', payments: [{ method: 'pos_cash', title: 'Cash', amountMinor: 1 }, { method: 'pos_card', title: 'Card', amountMinor: 2 }] }),
+      order({ id: 'b', payments: [{ method: 'stripe', amountMinor: 3 }] }),
+    ]} />);
+    expect(screen.getByText('Cash + Card')).toBeDefined();
+    expect(screen.getByText('stripe')).toBeDefined();
+  });
+
+  it('(s5) puts a guest last under Customer and shows a plain "Guest"', () => {
+    render(<Table options={{ onFilterCustomer: vi.fn() }} defaultSort={{ field: 'customer', dir: 'asc' }} items={[
+      order({ id: 'g', customer: null }), order({ id: 'z', customer: { id: 'c1', name: 'Zoe' } }),
+      order({ id: 'a', customer: { id: 'c2', name: 'Amy' } })]} />);
+    expect(rowIds()).toEqual(['a', 'z', 'g']);
+    expect(screen.getByText('Guest')).toBeDefined();
+    expect(screen.queryByTestId('store-order-customer-g')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Filter orders by Guest' })).toBeNull();
+  });
+
+  it('(s6) a status chip filters by the raw word and does not open the order', () => {
+    const onFilterStatus = vi.fn();
+    const onOpen = vi.fn();
+    render(<Table options={{ onFilterStatus }} onOpen={onOpen} items={[order({ id: 'h', status: 'on-hold' })]} />);
+    const chip = screen.getByTestId('store-order-status-h');
+    expect(chip.getAttribute('role')).toBe('button');
+    expect(chip.getAttribute('aria-label')).toBe('Filter orders by On hold');
+    fireEvent.click(chip);
+    expect(onFilterStatus).toHaveBeenCalledTimes(1);
+    expect(onFilterStatus).toHaveBeenCalledWith('on-hold');
+    expect(onOpen).not.toHaveBeenCalled();
+    cleanup();
+    render(<Table items={[order({ id: 'h', status: 'on-hold' })]} />);
+    expect(screen.queryByTestId('store-order-status-h')).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Filter orders by/ })).toBeNull();
+  });
+
+  it('(s7) a customer chip filters by the customer', () => {
+    const onFilterCustomer = vi.fn();
+    render(<Table options={{ onFilterCustomer }} items={[order({ id: 'a', customer: { id: 'cus_9', name: 'Ana' } }),
+      order({ id: 'n', customer: { name: 'No Id' } })]} />);
+    const chip = screen.getByTestId('store-order-customer-a');
+    expect(chip.getAttribute('aria-label')).toBe('Filter orders by Ana');
+    fireEvent.click(chip);
+    expect(onFilterCustomer).toHaveBeenCalledWith({ id: 'cus_9', name: 'Ana' });
+    expect(screen.queryByTestId('store-order-customer-n')).toBeNull();
+  });
+
+  it('(s8) returns the visible ids in the fixed order, the default six by default', () => {
+    expect(columnsOf().map((c) => c.id)).toEqual([...DEFAULT_STORE_ORDER_COLUMNS]);
+    expect(columnsOf({ visible: ['total', 'register', 'status', 'date_paid'] }).map((c) => c.id))
+      .toEqual(['status', 'date_paid', 'register', 'total']);
+    expect(columnsOf({ visible: all }).map((c) => c.header)).toEqual(['Status', 'Order Number', 'Customer', 'Date Created',
+      'Date Paid', 'Created Via', 'Cashier', 'Register', 'Payment Method', 'Total']);
+  });
+
+  describe('(s9) the total and its refund line', () => {
+    const totalCell = (refunds: StoreOrder['refunds'], currency = 'USD') => {
+      render(<Table options={{ visible: ['total'] }} items={[order({ id: 'o', totalMinor: 2000, currency, refunds })]} />);
+      return screen.getByTestId('order-table-row-o').textContent;
+    };
+    it('(s9) none, USD: the total only', () => {
+      expect(totalCell([])).toBe('$20.00');
+      expect(screen.queryByText(/−/)).toBeNull();
+    });
+    it('(s9) one of 500, USD', () => {
+      expect(totalCell([{ id: 'r1', amountMinor: 500 }])).toBe('$20.00−$5.00');
+      expect(screen.getByText('−$5.00').getAttribute('data-class')?.split(' ')).toContain('text-destructive-text');
+    });
+    it('(s9) two, 500 and 250, USD: one summed line', () => {
+      expect(totalCell([{ id: 'r1', amountMinor: 500 }, { id: 'r2', amountMinor: 250 }])).toBe('$20.00−$7.50');
+      expect(screen.getAllByText(/−/)).toHaveLength(1);
+    });
+    it('(s9) one of 500, EUR order: both lines in EUR', () => {
+      expect(totalCell([{ id: 'r1', amountMinor: 500 }], 'EUR')).toBe('€20.00−€5.00');
+    });
+  });
+});

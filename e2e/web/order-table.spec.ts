@@ -59,6 +59,21 @@ test.describe('OrderTable (v2 orders list)', () => {
     await expect(page.getByTestId('order-table-opened')).toHaveText('Opened ord_1004');
   });
 
+  test('(e1) filters by a status chip and clears the filter', async ({ page }) => {
+    await page.getByTestId('store-order-status-ord_1009').click();
+    await expect(page.getByTestId('order-table-filter')).toBeVisible();
+    await expect(rows(page)).toHaveCount(3);
+    for (const id of ['ord_9', 'ord_1001', 'ord_1009']) await expect(page.getByTestId(`order-table-row-${id}`)).toBeVisible();
+    await expect(page.getByTestId('order-table-opened')).toHaveText('No order opened');
+    await page.getByRole('button', { name: 'Clear filter' }).click();
+    await expect(page.getByTestId('order-table-filter')).toHaveCount(0);
+    await expect(rows(page)).toHaveCount(8);
+  });
+
+  test('(e2) shows the refund under the total', async ({ page }) => {
+    await expect(page.getByTestId('order-table-row-ord_10')).toContainText('−$48.00');
+  });
+
   test('saves the parity screenshot beside v2', async ({ page }) => {
     const dir = `${SCREENS}/tallyui/order-table`;
     mkdirSync(dir, { recursive: true });
