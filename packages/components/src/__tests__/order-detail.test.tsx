@@ -149,6 +149,44 @@ describe('OrderDetail', () => {
     expect(screen.getByTestId('payment-probe')).toBe(payment);
     expect(mounts).toBe(1);
   });
+  it.each([
+    ['onDelete', 'order-detail-delete'],
+    ['onRefund', 'order-detail-refund'],
+    ['onSync', 'order-detail-sync'],
+    ['onReceipt', 'order-detail-receipt'],
+    ['onReopen', 'order-detail-reopen'],
+  ])('keeps the footer and payment slots mounted while %s comes and goes', (prop, buttonId) => {
+    let footerMounts = 0;
+    let paymentMounts = 0;
+    function FooterProbe() {
+      useEffect(() => { footerMounts += 1; }, []);
+      return <Text testID="footer-probe">Footer</Text>;
+    }
+    function PaymentProbe() {
+      useEffect(() => { paymentMounts += 1; }, []);
+      return <Text testID="payment-probe">Payment</Text>;
+    }
+    const slots = { footerSlot: <FooterProbe />, paymentSlot: <PaymentProbe /> };
+    const { rerender } = render(<OrderDetail {...base} {...slots} />);
+    const footer = screen.getByTestId('footer-probe');
+    const payment = screen.getByTestId('payment-probe');
+    expect(screen.queryByTestId('order-detail-actions')).toBeNull();
+
+    rerender(<OrderDetail {...base} {...slots} {...{ [prop]: vi.fn() }} />);
+    expect(screen.getByTestId('footer-probe')).toBe(footer);
+    expect(screen.getByTestId('payment-probe')).toBe(payment);
+    expect(footerMounts).toBe(1);
+    expect(paymentMounts).toBe(1);
+    expect(screen.getByTestId('order-detail-actions')).toBeDefined();
+    expect(screen.getByTestId(buttonId)).toBeDefined();
+
+    rerender(<OrderDetail {...base} {...slots} />);
+    expect(screen.getByTestId('footer-probe')).toBe(footer);
+    expect(screen.getByTestId('payment-probe')).toBe(payment);
+    expect(footerMounts).toBe(1);
+    expect(paymentMounts).toBe(1);
+    expect(screen.queryByTestId('order-detail-actions')).toBeNull();
+  });
   it('each action button shows only when its callback is passed and calls it', () => {
     const actions = { onReceipt: 'order-detail-receipt', onSync: 'order-detail-sync', onReopen: 'order-detail-reopen' };
     for (const [prop, id] of Object.entries(actions)) {
