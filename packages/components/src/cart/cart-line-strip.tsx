@@ -1,5 +1,5 @@
 // Ported from WCPOS v2 packages/core/src/screens/main/pos/cart/cells/line-strip.tsx (press to open, Remove flies the row off; the Total peeks on hover; drag to open or fling off by v2's release rule (line-strip.geometry.ts); no remove-point haptic or Edit swallow) and cells/edit-cart-item-button.tsx; MIT, WCPOS.
-import { useRef, useState, type JSX, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 import { Animated, PanResponder, Platform, Pressable, View } from 'react-native';
 import { Button, Text } from '../ui';
 import { ARM, EASE_EXIT, PANEL_SLIDE_OUT, PEEK, PEEK_SPRING } from '../lib/motion';
@@ -49,10 +49,41 @@ export function CartLineStrip({ name, onEdit, onRemove, children }: {
   const drag = useRef({ row: 0, strip: 0, base: 0, claimed: 0, settle, leave });
   Object.assign(drag.current, { row: rowWidth ?? 0, strip: stripWidth, settle, leave });
   const clamp = (x: number) => Math.min(0, Math.max(-drag.current.row, x));
+  // Web only, after v2's strip (line-strip.tsx:150-187, 500-512): while it drags, the body holds the pointer's capture, which keeps Chromium from
+  // stretching the mouse-down's selection over the catalogue (#1650, e2e E6), and is select-none (a Text sets select-text itself and stays selectable).
+  const [dragging, setDragging] = useState(false);
+  const body = useRef<View>(null);
+  const web = useRef({ pointer: -1, holding: false });
+  useEffect(() => {
+    const node = body.current as unknown as HTMLElement | null;
+    if (Platform.OS !== 'web' || !node?.addEventListener) return;
+    const down = (event: PointerEvent) => { web.current.pointer = event.pointerId; };
+    const lost = (event: Event) => { if (event.target === node) web.current.holding = false; };
+    node.addEventListener('pointerdown', down, true);
+    node.addEventListener('lostpointercapture', lost, true);
+    return () => { node.removeEventListener('pointerdown', down, true); node.removeEventListener('lostpointercapture', lost, true); };
+  }, []);
+  // The pan handlers below are created once; these read only refs and the state setter.
+  const startDrag = () => {
+    const node = body.current as unknown as HTMLElement | null;
+    if (Platform.OS !== 'web' || !node?.setPointerCapture) return;
+    setDragging(true);
+    if (web.current.pointer < 0) return;
+    // A throw means the pointer is no longer down: nothing to take.
+    try { web.current.holding = true; node.setPointerCapture(web.current.pointer); } catch { web.current.holding = false; }
+  };
+  const endDrag = () => {
+    const node = body.current as unknown as HTMLElement | null;
+    if (Platform.OS !== 'web' || !node?.releasePointerCapture) return;
+    setDragging(false);
+    if (web.current.holding && node.hasPointerCapture(web.current.pointer)) node.releasePointerCapture(web.current.pointer);
+    web.current.holding = false;
+  };
   const pan = useRef(PanResponder.create({
     onMoveShouldSetPanResponder: (_, { dx, dy }) => !leaving.current && drag.current.row > 0
       && Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy) && (drag.current.claimed = dx, true),
     onPanResponderGrant: () => {
+      startDrag();
       const { claimed } = drag.current;
       // PanResponder zeroes dx at grant (react-native Libraries/Interaction/PanResponder.js onResponderGrant; react-native-web vendor PanResponder index.js:330), so the claimed distance joins the base.
       drag.current.base = (opened.current ? -drag.current.strip : 0) + claimed;
@@ -63,6 +94,7 @@ export function CartLineStrip({ name, onEdit, onRemove, children }: {
     },
     onPanResponderMove: (_, { dx }) => offset.setValue(clamp(drag.current.base + dx)),
     onPanResponderRelease: (event, { dx, vx, _accountsForMovesUpTo }) => {
+      endDrag();
       drag.current.claimed = 0;
       const { row, strip, base } = drag.current;
       // gestureState.vx is px per ms, dx over DOM timeStamp ms (react-native-web dist/vendor/react-native/PanResponder/index.js:235); v2's rule takes px/s.
@@ -74,7 +106,7 @@ export function CartLineStrip({ name, onEdit, onRemove, children }: {
     },
     // Once the row has the drag, a text selection, a scroll parent or a neighbour cannot take it (react-native-web ends a responder on selectionchange).
     onPanResponderTerminationRequest: () => false,
-    onPanResponderTerminate: () => { drag.current.claimed = 0; drag.current.settle(opened.current); },
+    onPanResponderTerminate: () => { endDrag(); drag.current.claimed = 0; drag.current.settle(opened.current); },
   })).current;
   // v2's peek: only a closed, staying row, and only with reduced motion known to be off.
   const peek = (on: boolean) => {
@@ -101,6 +133,6 @@ export function CartLineStrip({ name, onEdit, onRemove, children }: {
           onPress={leave}><Text>Remove</Text></Button>
       </View>
     </View>
-    <Animated.View {...pan.panHandlers} className="bg-background" style={{ transform: [{ translateX: shown }] }}>{children(wrapTotal)}</Animated.View>
+    <Animated.View ref={body} {...pan.panHandlers} className={dragging ? 'web:select-none bg-background' : 'bg-background'} style={{ transform: [{ translateX: shown }] }}>{children(wrapTotal)}</Animated.View>
   </View>;
 }

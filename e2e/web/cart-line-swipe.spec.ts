@@ -109,8 +109,29 @@ test.describe('Cart line strip swipe (PARITY row 3)', () => {
     await page.mouse.move(x, y);
     await page.mouse.down();
     await page.mouse.move(to, y, { steps: 12 });
-    // react-native-web ends a responder on selectionchange; the strip refuses termination, so the release past removePoint still removes. (A selection painted over the catalogue during the drag is a known gap, see the PR.)
+    // react-native-web ends a responder on selectionchange; the strip refuses termination, so the release past removePoint still removes.
+    // With the pointer over the catalogue, the drag has painted no text selection (#1650).
+    expect(await page.evaluate(() => getSelection()!.toString())).toBe('');
     await page.mouse.up();
     await expect(row).toHaveCount(0);
+  });
+
+  test('E7: the row text is unselectable only while a drag runs', async ({ page }) => {
+    await addShirt(page);
+    const row = page.getByTestId('cart-line-row').filter({ hasText: 'Shirt' });
+    const body = row.locator(':scope > *').nth(1);
+    // 5 px, short of the strip's 8 px claim: no drag starts and the strip stays closed.
+    await dragLeft(page, 5, row, 'Shirt');
+    await expect(row.getByRole('button', { name: 'Remove Shirt' })).toBeHidden();
+    expect(await translateX(body)).toBe(0);
+    // A completed drag, open and then closed by the Total, leaves the text selectable again.
+    await dragLeft(page, 100, row, 'Shirt');
+    await expect(row.getByRole('button', { name: 'Remove Shirt' })).toBeVisible();
+    await row.getByTestId('cart-line-total').click();
+    await expect.poll(() => translateX(body), { timeout: 2000 }).toBe(0);
+    // The body's select-none ends with the drag (the name's Text sets select-text itself, so the triple-click alone cannot show it).
+    expect(await body.evaluate((node) => getComputedStyle(node).userSelect)).not.toBe('none');
+    await row.getByText('Shirt', { exact: true }).click({ clickCount: 3 });
+    expect(await page.evaluate(() => getSelection()!.toString())).toContain('Shirt');
   });
 });
