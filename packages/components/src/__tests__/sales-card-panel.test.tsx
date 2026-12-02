@@ -131,6 +131,18 @@ describe('SalesCardPanel', () => {
     expect(cells('detail-panel-row-1')).toEqual(['Beta', '1', money(1000), money(400), money(600), '60.0%', '25.0%']);
     expect(cells('detail-panel-total')).toEqual(['Total', '4', money(4000), money(1600), money(1400), '46.7%', '']);
     expect(text('detail-panel-status')).toContain('cost missing on 1 of 4 items');
+    expect(screen.queryByTestId('detail-panel-empty')).toBeNull();
+  });
+
+  it('brands panel totals margin over a costed row and a fully uncosted row', () => {
+    setup('brands', figuresOf([order('a', 4000, { lines: [
+      { key: 'l1', name: 'Widget', quantity: 1, netMinor: 1000, taxMinor: 0, costMinor: 600, brand: acme },
+      { key: 'l2', name: 'Bolt', quantity: 2, netMinor: 3000, taxMinor: 0, costMinor: null, brand: beta },
+    ] })]));
+    expect(cells('detail-panel-row-0')).toEqual(['Beta', '2', money(3000), '—', '—', '—', '75.0%']);
+    expect(cells('detail-panel-row-1')).toEqual(['Acme', '1', money(1000), money(600), money(400), '40.0%', '25.0%']);
+    expect(cells('detail-panel-total')).toEqual(['Total', '3', money(4000), money(600), money(400), '40.0%', '']);
+    expect(text('detail-panel-status')).toContain('cost missing on 2 of 3 items');
   });
 
   it('brands panel with no costed brand line shows unknown cost, profit and margin in the total', () => {

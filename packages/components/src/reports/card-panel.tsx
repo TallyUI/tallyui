@@ -46,8 +46,7 @@ function sumMargins(rows: readonly GroupRow[]): Margin {
     sum.missingLines += margin.missingLines;
     sum.missingQuantity += margin.missingQuantity;
   }
-  sum.marginPct = sum.costedNetMinor !== 0 && rows.some((row) => row.margin.missingQuantity < row.quantity)
-    ? sum.profitMinor / sum.costedNetMinor : null;
+  sum.marginPct = sum.costedNetMinor !== 0 ? sum.profitMinor / sum.costedNetMinor : null;
   return sum;
 }
 
@@ -160,7 +159,11 @@ export function SalesCardPanel({ card, figures, currency, cashierName, scope, on
             <ScrollView className="flex-1">
               <TableBody>
                 {card === 'brands' && figures.brands.length === 0 && (
-                  <Text testID="detail-panel-empty" className="text-sm text-muted-foreground">No brands on these products</Text>
+                  <TableRow testID="detail-panel-empty-row">
+                    <TableCell className="flex-1 px-2 py-2">
+                      <Text testID="detail-panel-empty" className="text-sm text-muted-foreground">No brands on these products</Text>
+                    </TableCell>
+                  </TableRow>
                 )}
                 {cells.rows.map((row, i) => <TableRow key={i} testID={`detail-panel-row-${i}`}><Cells cells={row} widths={widths} /></TableRow>)}
               </TableBody>
