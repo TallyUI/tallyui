@@ -1,8 +1,8 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { formatMoney } from '@tallyui/core';
 import { PortalHost } from '@tallyui/primitives';
-import { csvFromCells, salesFigures, type ReportOrder, type SalesFigures } from '@tallyui/pos';
+import { csvFromCells, salesFigures, type ReportOrder, type ReportTable, type SalesFigures } from '@tallyui/pos';
 import { SalesCardPanel, SalesCards, type SalesCardPanelProps, type SalesPanelId } from '../reports';
 
 const day = { from: '2026-11-11', to: '2026-11-11' };
@@ -20,6 +20,12 @@ const costed = figuresOf([order('a', 2500, { lines: [
   { key: 'coffee', name: 'Coffee', quantity: 1, netMinor: 1500, taxMinor: 0, costMinor: 500, category: drinks },
   { key: 'scone', name: 'Scone', quantity: 1, netMinor: 1000, taxMinor: 0, costMinor: null },
 ] })]);
+const branded = figuresOf([order('a', 9000, { lines: [
+  { key: 'l1', name: 'Widget', quantity: 2, netMinor: 2000, taxMinor: 0, costMinor: 1200, brand: acme },
+  { key: 'l2', name: 'Gadget', quantity: 1, netMinor: 1000, taxMinor: 0, costMinor: null, brand: acme },
+  { key: 'l3', name: 'Bolt', quantity: 1, netMinor: 1000, taxMinor: 0, costMinor: 400, brand: beta },
+  { key: 'l4', name: 'Loose', quantity: 1, netMinor: 5000, taxMinor: 0, costMinor: 1000 },
+] })]);
 const money = (minor: number) => formatMoney({ amount: minor, currency: 'EUR' });
 const text = (testID: string) => screen.getByTestId(testID).textContent;
 const cells = (testID: string) => Array.from(screen.getByTestId(testID).children, (cell) => cell.textContent);
@@ -28,11 +34,11 @@ const head = () => Array.from(screen.getByTestId('detail-panel-table').querySele
 function setup(card: SalesPanelId | null, figures: SalesFigures, props: Partial<SalesCardPanelProps> = {}) {
   const onClose = vi.fn();
   const onExportCsv = vi.fn();
-  render(
+  const { rerender } = render(
     <SalesCardPanel card={card} figures={figures} currency="EUR" scope="Today · Front" onClose={onClose} onExportCsv={onExportCsv} {...props} />,
     { wrapper: ({ children }) => <>{children}<PortalHost /></> },
   );
-  return { onClose, onExportCsv };
+  return { onClose, onExportCsv, rerender };
 }
 
 afterEach(cleanup);
@@ -118,13 +124,7 @@ describe('SalesCardPanel', () => {
   });
 
   it('brands panel lists each brand with its margin and share, and totals the branded lines only', () => {
-    const figures = figuresOf([order('a', 9000, { lines: [
-      { key: 'l1', name: 'Widget', quantity: 2, netMinor: 2000, taxMinor: 0, costMinor: 1200, brand: acme },
-      { key: 'l2', name: 'Gadget', quantity: 1, netMinor: 1000, taxMinor: 0, costMinor: null, brand: acme },
-      { key: 'l3', name: 'Bolt', quantity: 1, netMinor: 1000, taxMinor: 0, costMinor: 400, brand: beta },
-      { key: 'l4', name: 'Loose', quantity: 1, netMinor: 5000, taxMinor: 0, costMinor: 1000 },
-    ] })]);
-    setup('brands', figures);
+    setup('brands', branded);
     expect(screen.getByText('Sales by brand')).toBeTruthy();
     expect(head()).toEqual(['Brand', 'Qty', 'Amount', 'Cost', 'Profit', 'Margin %', 'Share']);
     expect(cells('detail-panel-row-0')).toEqual(['Acme', '3', money(3000), money(1200), money(800), '40.0%', '75.0%']);
@@ -238,6 +238,138 @@ describe('SalesCards legends', () => {
 const rounded = figuresOf([order('r', 1000, { taxMinor: 91, roundingMinor: -2,
   lines: [{ key: 'p-r', name: 'Coffee', quantity: 1, netMinor: 911, taxMinor: 91 }],
   taxes: [{ ratePpm: 100_000, label: 'GST', taxMinor: 91, netMinor: 911 }] })]);
+
+describe('SalesCardPanel printing', () => {
+  it('has no Print button without onPrint', () => {
+    setup('payments', payments);
+    expect(screen.queryByTestId('detail-panel-print')).toBeNull();
+  });
+
+  it.each([['payments', payments], ['taxes', rounded]] as const)('prints the same head, rows and total as the %s CSV', async (card, figures) => {
+    const onPrint = vi.fn<(table: ReportTable) => void>();
+    const { onExportCsv } = setup(card, figures, { onPrint });
+    fireEvent.click(screen.getByTestId('detail-panel-export'));
+    await act(async () => { fireEvent.click(screen.getByTestId('detail-panel-print')); });
+    const [table] = onPrint.mock.calls[0];
+    expect(table.rows).toHaveLength(2);
+    expect(csvFromCells([table.head, ...table.rows.map((row) => row.cells), table.total])).toBe(onExportCsv.mock.calls[0][0]);
+  });
+
+  it.each([['GBP', 10, 25], ['JPY', 1000, 2500]] as const)('prints raw %s money in major units with right-aligned money columns', async (currency, amount, total) => {
+    const onPrint = vi.fn<(table: ReportTable) => void>();
+    setup('payments', payments, { currency, onPrint });
+    await act(async () => { fireEvent.click(screen.getByTestId('detail-panel-print')); });
+    const [table] = onPrint.mock.calls[0];
+    expect(table.keys).toEqual(['method', 'orders', 'amount', 'share']);
+    expect(table.types).toEqual(['text', 'number', 'money', 'number']);
+    expect(table.align).toEqual(['left', 'right', 'right', 'right']);
+    expect(table.rows[1]).toEqual({ key: 'unknown', cells: ['Unknown', '1', formatMoney({ amount: 1000, currency }), '40.0%'], raw: ['Unknown', 1, amount, 40] });
+    expect(table.totalRaw).toEqual(['Total', 2, total, '']);
+  });
+
+  it.each([
+    ['cashiers', payments, ['cashier', 'orders', 'avg_order', 'amount'], ['text', 'number', 'money', 'money'],
+      '', ['Unknown', 2, 12.5, 25], ['Total', 2, 12.5, 25]],
+    ['where-sold', payments, ['channel', 'orders', 'amount', 'share'], ['text', 'number', 'money', 'number'],
+      'online', ['Online', 2, 25, 100], ['Total', 2, 25, 100]],
+    ['categories', costed, ['category', 'qty', 'amount', 'cost', 'profit', 'margin', 'share'], ['text', 'number', 'money', 'money', 'money', 'number', 'number'],
+      'drinks', ['Drinks', 1, 15, 5, 10, (10 / 15) * 100, 60], ['Total', 2, 25, 5, 10, (10 / 15) * 100, '']],
+    ['brands', branded, ['brand', 'qty', 'amount', 'cost', 'profit', 'margin', 'share'], ['text', 'number', 'money', 'money', 'money', 'number', 'number'],
+      'acme', ['Acme', 3, 30, 12, 8, 40, 75], ['Total', 4, 40, 16, 14, (14 / 30) * 100, '']],
+    ['taxes', rounded, ['rate', 'net', 'tax', 'gross'], ['text', 'money', 'money', 'money'],
+      'rounding', ['Rounding', '', '', -0.02], ['Total', 9.11, 0.91, 10]],
+  ] as const)('prints the %s keys, types, raw values and exported CSV cells', async (card, figures, keys, types, rowKey, raw, totalRaw) => {
+    const onPrint = vi.fn<(table: ReportTable) => void>();
+    const { onExportCsv } = setup(card, figures, { onPrint });
+    fireEvent.click(screen.getByTestId('detail-panel-export'));
+    await act(async () => { fireEvent.click(screen.getByTestId('detail-panel-print')); });
+    const [table] = onPrint.mock.calls[0];
+    expect(table.keys).toEqual(keys);
+    expect(table.types).toEqual(types);
+    expect(table.rows.find((row) => row.key === rowKey)?.raw).toEqual(raw);
+    expect(table.totalRaw).toEqual(totalRaw);
+    expect(csvFromCells([table.head, ...table.rows.map((row) => row.cells), table.total])).toBe(onExportCsv.mock.calls[0][0]);
+  });
+
+  it('row keys are the source ids, and an empty id never collides with another row', async () => {
+    const onPrint = vi.fn<(table: ReportTable) => void>();
+    setup('cashiers', figuresOf([order('a', 1500, { cashierId: '1' }), order('b', 1000)]), { onPrint });
+    await act(async () => { fireEvent.click(screen.getByTestId('detail-panel-print')); });
+    const [table] = onPrint.mock.calls[0];
+    expect(table.rows.map((row) => row.key)).toEqual(['1', '']);
+  });
+
+  it("prints raw '' for unknown cost, profit and margin, and margin as a percent number", async () => {
+    const onPrint = vi.fn<(table: ReportTable) => void>();
+    setup('products', costed, { onPrint });
+    await act(async () => { fireEvent.click(screen.getByTestId('detail-panel-print')); });
+    const [table] = onPrint.mock.calls[0];
+    expect(table.keys).toEqual(['product', 'qty', 'amount', 'cost', 'profit', 'margin']);
+    expect(table.types).toEqual(['text', 'number', 'money', 'money', 'money', 'number']);
+    const scone = table.rows.find((row) => row.key === 'scone');
+    const coffee = table.rows.find((row) => row.key === 'coffee');
+    expect(scone?.raw.slice(3)).toEqual(['', '', '']);
+    expect(scone?.cells.slice(3)).toEqual(['—', '—', '—']);
+    expect(coffee?.raw[3]).toBe(5);
+    expect(coffee?.raw[5]).toBe((10 / 15) * 100);
+  });
+
+  it.each([
+    ['rejecting', (): Promise<never> => Promise.reject(new Error('offline'))],
+    ['returning false', (): boolean => false],
+    ['throwing', (): never => { throw new Error('offline'); }],
+  ] as const)('shows the failure line for onPrint %s', async (_label, onPrint) => {
+    setup('payments', payments, { onPrint });
+    fireEvent.click(screen.getByTestId('detail-panel-print'));
+    expect((await screen.findByTestId('detail-panel-error')).textContent).toBe('Could not print. Try again.');
+  });
+
+  it('disables Print while printing', () => {
+    const onPrint = vi.fn();
+    setup('payments', payments, { printing: true, onPrint });
+    const button = screen.getByTestId('detail-panel-print');
+    expect(button.getAttribute('aria-disabled')).toBe('true');
+    fireEvent.click(button);
+    expect(onPrint).not.toHaveBeenCalled();
+  });
+
+  it('a print error does not follow the panel to another card', async () => {
+    const onPrint = () => false;
+    const { rerender, onClose } = setup('payments', payments, { onPrint });
+    fireEvent.click(screen.getByTestId('detail-panel-print'));
+    await screen.findByTestId('detail-panel-error');
+    rerender(<SalesCardPanel card={null} figures={payments} currency="EUR" onClose={onClose} onPrint={onPrint} />);
+    rerender(<SalesCardPanel card="taxes" figures={rounded} currency="EUR" onClose={onClose} onPrint={onPrint} />);
+    expect(screen.queryByTestId('detail-panel-error')).toBeNull();
+    expect(screen.getByTestId('detail-panel-print').getAttribute('aria-disabled')).not.toBe('true');
+  });
+
+  it('keeps Print available when switching away from a pending print', async () => {
+    let finish!: (result: boolean) => void;
+    const onPrint = () => new Promise<boolean>((resolve) => { finish = resolve; });
+    const { rerender, onClose } = setup('payments', payments, { onPrint });
+    fireEvent.click(screen.getByTestId('detail-panel-print'));
+    rerender(<SalesCardPanel card="taxes" figures={rounded} currency="EUR" onClose={onClose} onPrint={onPrint} />);
+    expect(screen.getByTestId('detail-panel-print').getAttribute('aria-disabled')).not.toBe('true');
+    await act(async () => { finish(false); });
+    expect(screen.queryByTestId('detail-panel-error')).toBeNull();
+  });
+
+  it('clears the failure on retry and disables Print until the retry finishes', async () => {
+    let finish!: () => void;
+    const pending = new Promise<void>((resolve) => { finish = resolve; });
+    setup('payments', payments, { onPrint: vi.fn().mockReturnValueOnce(false).mockReturnValueOnce(pending) });
+    const button = screen.getByTestId('detail-panel-print');
+    fireEvent.click(button);
+    await screen.findByTestId('detail-panel-error');
+    fireEvent.click(button);
+    expect(screen.queryByTestId('detail-panel-error')).toBeNull();
+    expect(button.getAttribute('aria-disabled')).toBe('true');
+    await act(async () => { finish(); });
+    expect(button.getAttribute('aria-disabled')).not.toBe('true');
+  });
+});
+
 /** A shown money cell back to minor units; '' is no amount. */
 const minorOf = (cell: string | null) => {
   if (cell === '') return 0;

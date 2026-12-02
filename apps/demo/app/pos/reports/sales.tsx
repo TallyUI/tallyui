@@ -75,7 +75,8 @@ export default function SalesRoomScreen() {
       </ScrollView>
       {panel && (
         <SalesCardPanel card={panel} figures={figures} currency="NZD" scope={`${figures.range.from} – ${figures.range.to}`}
-          cashierName={cashierName} onClose={() => setOpened(undefined)} onExportCsv={(csv, filename) => setExported(filename)} />
+          cashierName={cashierName} onClose={() => setOpened(undefined)} onExportCsv={(csv, filename) => setExported(filename)}
+          onPrint={(table) => { console.info('report print', table.head, table.rows.length); return true; }} />
       )}
     </>
   );

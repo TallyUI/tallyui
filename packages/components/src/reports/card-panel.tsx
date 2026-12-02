@@ -3,16 +3,17 @@
  * `screens/main/reports/panels/` (`panel.tsx`, `specs.ts`, `export-csv.ts`); copy is v2's
  * English. An unknown cost or margin shows `—`, never 0, as on the cards.
  */
-import type { JSX } from 'react';
+import { useState, type JSX } from 'react';
 import { ScrollView } from 'react-native';
-import { useFormatMoney } from '@tallyui/core';
+import { minorUnitDigits, useFormatMoney } from '@tallyui/core';
+import type { ReportTable } from '@tallyui/pos';
 import { csvFromCells, type GroupRow, type Margin, type SalesFigures } from '@tallyui/pos';
 import { cn } from '@tallyui/theme';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../ui/dialog';
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from '../ui/table';
 import { Button } from '../ui/button';
 import { Text } from '../ui/text';
-import { UNKNOWN, categoryLabel, channelLabel, ordersNote, paymentLabel, percent, productLabel, taxLabel } from './cards';
+import { UNKNOWN, categoryLabel, channelLabel, ordersNote, paymentLabel, percent as formatPercent, productLabel, taxLabel } from './cards';
 
 export type SalesPanelId = 'payments' | 'where-sold' | 'products' | 'categories' | 'brands' | 'taxes' | 'cashiers';
 export interface SalesCardPanelProps {
@@ -27,6 +28,10 @@ export interface SalesCardPanelProps {
   onClose: () => void;
   /** Export CSV shows only when given; receives the CSV text and v2's file name. */
   onExportCsv?: (csv: string, filename: string) => void;
+  /** Shows Print report; receives the whole table and can return false to report failure. */
+  onPrint?: (table: ReportTable) => Promise<boolean | void> | boolean | void;
+  /** Disables Print report while the host is printing. */
+  printing?: boolean;
 }
 
 const UNKNOWN_CASHIER = 'Unknown';
@@ -51,8 +56,11 @@ function sumMargins(rows: readonly GroupRow[]): Margin {
 }
 
 /** The panel's cells as shown (and exported): head, one line per row, the total row. */
-function panelCells(card: SalesPanelId, figures: SalesFigures, money: (minor: number) => string, cashierName: SalesCardPanelProps['cashierName']) {
+function panelValues(card: SalesPanelId, figures: SalesFigures, formatMoney: (minor: number) => string, currency: string, cashierName: SalesCardPanelProps['cashierName']) {
   const { totals } = figures;
+  const divisor = 10 ** minorUnitDigits(currency);
+  const money = (minor: number) => ({ cell: formatMoney(minor), raw: minor / divisor });
+  const percent = (fraction: number) => ({ cell: formatPercent(fraction), raw: fraction * 100 });
   const share = (minor: number) => (totals.grossMinor === 0 ? '' : percent(minor / totals.grossMinor));
   // Cost and Profit are unknown when no item was costed.
   const margins = (margin: Margin, quantity: number) => {
@@ -60,33 +68,37 @@ function panelCells(card: SalesPanelId, figures: SalesFigures, money: (minor: nu
     return [costed ? money(margin.costMinor) : UNKNOWN, costed ? money(margin.profitMinor) : UNKNOWN,
       margin.marginPct === null ? UNKNOWN : percent(margin.marginPct)];
   };
-  const groupRow = (row: GroupRow, label: string) => [label, String(row.quantity), money(row.netMinor), ...margins(row.margin, row.quantity)];
-  const groupTotal = (rows: GroupRow[], label: string) => [label, String(rows.reduce((sum, row) => sum + row.quantity, 0)),
+  const groupRow = (row: GroupRow, label: string) => [label, row.quantity, money(row.netMinor), ...margins(row.margin, row.quantity)];
+  const groupTotal = (rows: GroupRow[], label: string) => [label, rows.reduce((sum, row) => sum + row.quantity, 0),
     money(rows.reduce((sum, row) => sum + row.netMinor, 0)), ...margins(totals.margin, totals.items)];
   switch (card) {
     case 'cashiers': return {
       head: ['Cashier', 'Orders', 'Avg order', 'Amount'],
-      rows: figures.cashiers.map((row) => [(row.key && cashierName?.(row.key)) || UNKNOWN_CASHIER, String(row.orders),
+      keys: ['cashier', 'orders', 'avg_order', 'amount'], source: figures.cashiers,
+      rows: figures.cashiers.map((row) => [(row.key && cashierName?.(row.key)) || UNKNOWN_CASHIER, row.orders,
         money(Math.round(row.amountMinor / row.orders)), money(row.amountMinor)]),
-      total: ['Total', String(totals.orderCount), money(totals.averageMinor), money(totals.grossMinor)],
+      total: ['Total', totals.orderCount, money(totals.averageMinor), money(totals.grossMinor)],
     };
     case 'payments': return {
       head: ['Method', 'Orders', 'Amount', 'Share'],
-      rows: figures.payments.rows.map((row) => [paymentLabel(row), String(row.orders), money(row.amountMinor), share(row.amountMinor)]),
-      total: ['Total', String(totals.orderCount), money(totals.grossMinor), ''],
+      keys: ['method', 'orders', 'amount', 'share'], source: figures.payments.rows,
+      rows: figures.payments.rows.map((row) => [paymentLabel(row), row.orders, money(row.amountMinor), share(row.amountMinor)]),
+      total: ['Total', totals.orderCount, money(totals.grossMinor), ''],
     };
     case 'where-sold': {
       const { channel } = figures.whereSold;
       return {
         head: ['Channel', 'Orders', 'Amount', 'Share'],
-        rows: channel.map((row) => [channelLabel(row), String(row.orders), money(row.amountMinor), percent(row.share)]),
-        total: ['Total', String(channel.reduce((sum, row) => sum + row.orders, 0)),
+        keys: ['channel', 'orders', 'amount', 'share'], source: channel,
+        rows: channel.map((row) => [channelLabel(row), row.orders, money(row.amountMinor), percent(row.share)]),
+        total: ['Total', channel.reduce((sum, row) => sum + row.orders, 0),
           money(channel.reduce((sum, row) => sum + row.amountMinor, 0)),
           totals.grossMinor === 0 ? '' : percent(channel.reduce((sum, row) => sum + row.share, 0))],
       };
     }
     case 'products': return {
       head: ['Product', 'Qty', 'Amount', 'Cost', 'Profit', 'Margin %'],
+      keys: ['product', 'qty', 'amount', 'cost', 'profit', 'margin'], source: figures.products,
       rows: figures.products.map((row) => groupRow(row, productLabel(row))),
       total: groupTotal(figures.products, 'All products'),
     };
@@ -94,6 +106,7 @@ function panelCells(card: SalesPanelId, figures: SalesFigures, money: (minor: nu
       const categoryNet = figures.categories.reduce((sum, row) => sum + row.netMinor, 0);
       return {
         head: ['Category', 'Qty', 'Amount', 'Cost', 'Profit', 'Margin %', 'Share'],
+        keys: ['category', 'qty', 'amount', 'cost', 'profit', 'margin', 'share'], source: figures.categories,
         rows: figures.categories.map((row) => [...groupRow(row, categoryLabel(row)), categoryNet === 0 ? '' : percent(row.netMinor / categoryNet)]),
         total: [...groupTotal(figures.categories, 'Total'), ''],
       };
@@ -104,13 +117,15 @@ function panelCells(card: SalesPanelId, figures: SalesFigures, money: (minor: nu
       const sum = sumMargins(figures.brands);
       return {
         head: ['Brand', 'Qty', 'Amount', 'Cost', 'Profit', 'Margin %', 'Share'],
+        keys: ['brand', 'qty', 'amount', 'cost', 'profit', 'margin', 'share'], source: figures.brands,
         rows: figures.brands.map((row) => [...groupRow(row, productLabel(row)), brandNet === 0 ? '' : percent(row.netMinor / brandNet)]),
-        total: ['Total', String(quantity), money(brandNet), ...margins(sum, quantity), ''],
+        total: ['Total', quantity, money(brandNet), ...margins(sum, quantity), ''],
         costMissing: sum.missingLines > 0 ? ` · cost missing on ${sum.missingQuantity} of ${quantity} items` : '',
       };
     }
     case 'taxes': return {
       head: ['Rate', 'Net', 'Tax', 'Gross'],
+      keys: ['rate', 'net', 'tax', 'gross'], source: figures.taxes,
       rows: [...figures.taxes.map((row) => [taxLabel(row), row.netMinor === null ? UNKNOWN : money(row.netMinor), money(row.taxMinor),
         row.netMinor === null ? UNKNOWN : money(row.netMinor + row.taxMinor)]),
         // Rounding is in gross, in no rate's net or tax: each column sums to its total.
@@ -118,6 +133,23 @@ function panelCells(card: SalesPanelId, figures: SalesFigures, money: (minor: nu
       total: ['Total', money(totals.netMinor), money(totals.taxMinor), money(totals.grossMinor)],
     };
   }
+}
+
+function panelCells(...args: Parameters<typeof panelValues>) {
+  const { head, keys, rows, total, source, costMissing } = panelValues(...args);
+  const types: ReportTable['types'] = keys.map((key) => ['amount', 'avg_order', 'net', 'tax', 'gross', 'total', 'cost', 'profit'].includes(key) ? 'money'
+    : ['orders', 'qty', 'share', 'margin'].includes(key) ? 'number' : 'text');
+  const line = (values: typeof total) => ({
+    cells: values.map((value) => typeof value === 'object' ? value.cell : String(value)),
+    raw: values.map((value) => typeof value === 'object' ? (value.cell === '' ? '' : value.raw) : value === UNKNOWN ? '' : value),
+  });
+  const summary = line(total);
+  const table: ReportTable = { head, keys, types, align: types.map((type, index) => index === 0 || type === 'text' ? 'left' : 'right'),
+    rows: rows.map((row, index) => {
+      const item = source[index];
+      return { key: item ? ('method' in item ? item.method : item.key) : 'rounding', ...line(row) };
+    }), total: summary.cells, totalRaw: summary.raw };
+  return { table, costMissing };
 }
 
 // 9 px per character covers text-sm digits and currency letters, plus the px-2 padding (16 px).
@@ -136,12 +168,15 @@ function Cells({ cells, widths, head }: { cells: string[]; widths: number[]; hea
   );
 }
 
-export function SalesCardPanel({ card, figures, currency, cashierName, scope, onClose, onExportCsv }: SalesCardPanelProps): JSX.Element {
+export function SalesCardPanel({ card, figures, currency, cashierName, scope, onClose, onExportCsv, onPrint, printing }: SalesCardPanelProps): JSX.Element {
+  const [printState, setPrintState] = useState<{ card: SalesPanelId | null; status: 'idle' | 'printing' | 'error' }>({ card, status: 'idle' });
+  if (printState.card !== card) setPrintState({ card, status: 'idle' });
   const formatMoney = useFormatMoney();
   const money = (minor: number) => formatMoney({ amount: minor, currency }) ?? '';
   const { totals } = figures;
-  const cells = card === null ? null : panelCells(card, figures, money, cashierName);
-  const lines = cells ? [cells.head, ...cells.rows, cells.total] : [];
+  const panel = card === null ? null : panelCells(card, figures, money, currency, cashierName);
+  const cells = panel?.table;
+  const lines = cells ? [cells.head, ...cells.rows.map((row) => row.cells), cells.total] : [];
   const widths = (cells?.head ?? []).map((_, i) => columnWidth(Math.max(...lines.map((line) => line[i]?.length ?? 0))));
   const costMissing = (card === 'products' || card === 'categories') && totals.margin.missingLines > 0
     ? ` · cost missing on ${totals.margin.missingQuantity} of ${totals.items} items` : '';
@@ -165,21 +200,32 @@ export function SalesCardPanel({ card, figures, currency, cashierName, scope, on
                     </TableCell>
                   </TableRow>
                 )}
-                {cells.rows.map((row, i) => <TableRow key={i} testID={`detail-panel-row-${i}`}><Cells cells={row} widths={widths} /></TableRow>)}
+                {cells.rows.map((row, i) => <TableRow key={i} testID={`detail-panel-row-${i}`}><Cells cells={row.cells} widths={widths} /></TableRow>)}
               </TableBody>
             </ScrollView>
             <TableFooter><TableRow testID="detail-panel-total" className="border-0"><Cells cells={cells.total} widths={widths} /></TableRow></TableFooter>
           </Table>
+          {onPrint && printState.status === 'error' && <Text testID="detail-panel-error" className="text-destructive text-sm">Could not print. Try again.</Text>}
           <DialogFooter testID="detail-panel-footer" className="flex-row items-center gap-2">
             <Text testID="detail-panel-status" className="flex-1 text-sm text-muted-foreground">
-              {`${ordersNote(totals.orderCount)} · ${money(totals.grossMinor)}${cells.costMissing ?? costMissing}`}
+              {`${ordersNote(totals.orderCount)} · ${money(totals.grossMinor)}${panel?.costMissing ?? costMissing}`}
             </Text>
             <Button testID="detail-panel-close" variant="outline" className="min-h-11" onPress={onClose}><Text>Close</Text></Button>
             {onExportCsv && (
               <Button testID="detail-panel-export" variant="outline" className="min-h-11"
-                onPress={() => onExportCsv(csvFromCells([cells.head, ...cells.rows, cells.total]), `sales-${CSV_NAMES[card] ?? card}-${figures.range.from}-${figures.range.to}.csv`)}>
+                onPress={() => onExportCsv(csvFromCells(lines), `sales-${CSV_NAMES[card] ?? card}-${figures.range.from}-${figures.range.to}.csv`)}>
                 <Text>Export CSV</Text>
               </Button>
+            )}
+            {onPrint && (
+              <Button testID="detail-panel-print" className="min-h-11" disabled={printing || printState.status === 'printing'} onPress={async () => {
+                const pending = { card, status: 'printing' } as const;
+                setPrintState(pending);
+                let status: 'idle' | 'error';
+                try { status = await onPrint(cells) === false ? 'error' : 'idle'; }
+                catch { status = 'error'; }
+                setPrintState((current) => current === pending ? { card, status } : current);
+              }}><Text>Print report</Text></Button>
             )}
           </DialogFooter>
         </DialogContent>
