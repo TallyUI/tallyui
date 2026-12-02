@@ -7,7 +7,7 @@ import { recordedTaxByRate, storedCharges, taxedLinesFor } from '../tax/taxed-li
 import { receiptRounding } from './build-receipt-data';
 import { carriedRows } from './carried-rows';
 import type { ReceiptConfig, ReceiptData, ReceiptLineItem } from './types';
-import { RECEIPT_SCHEMA_VERSION } from './types';
+import { DEFAULT_SOFTWARE_NAME, RECEIPT_SCHEMA_VERSION } from './types';
 import { wooGrossMinor } from './woo-gross';
 
 /**
@@ -18,7 +18,7 @@ function reprintBlocks(config: ReceiptConfig, customer: { name?: string; email?:
   const name = customer?.name || customer?.email;
   return {
     schemaVersion: RECEIPT_SCHEMA_VERSION,
-    software: { name: 'WCPOS', plugin_version: '', app_version: '', app_build: '', platform: '', ...config.software },
+    software: { name: DEFAULT_SOFTWARE_NAME, plugin_version: '', app_version: '', app_build: '', platform: '', ...config.software },
     register: { id: config.register ?? '', name: config.registerName ?? '' },
     fiscal: { document_type: 'sale' as const, is_reprint: true, reprint_count: 1, qr_payload: '', ...config.fiscal },
     header: {

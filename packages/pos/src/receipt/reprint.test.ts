@@ -32,6 +32,12 @@ const withoutLabels = (receipt: ReceiptData) => receipt.totals.taxLines.map(({ l
 const total = (rows: Array<{ amountMinor: number }>) => rows.reduce((sum, row) => sum + row.amountMinor, 0);
 
 describe('reprint receipt data', () => {
+  it("software.name defaults to TallyUI and takes the host's name", () => {
+    const { posOrder } = finalizedSale(false);
+    expect(buildReceiptDataFromPosOrder(posOrder, config).software.name).toBe('TallyUI');
+    expect(buildReceiptDataFromPosOrder(posOrder, { ...config, software: { name: 'WCPOS' } }).software.name).toBe('WCPOS');
+  });
+
   it('reprints a stored refund-due and no change', () => {
     const { posOrder } = finalizedSale(false);
     const receipt = buildReceiptDataFromPosOrder({

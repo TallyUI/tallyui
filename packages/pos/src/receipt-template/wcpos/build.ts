@@ -2,6 +2,7 @@
 // (wcpos/monorepo 85ecbd43f, MIT). One function gives what v2's mapReceiptData(buildReceiptData(...)) gives,
 // from minor units instead of a WooCommerce order, with the gap fixes marked "Gap §5.x".
 import { minorUnitDigits } from '@tallyui/core';
+import { DEFAULT_SOFTWARE_NAME } from '../../receipt/types';
 import type {
   WcposItemTax, WcposItemTaxSource, WcposLineSource, WcposReceiptData, WcposReceiptDate, WcposReceiptLine,
   WcposReceiptOptions, WcposReceiptSource, WcposReceiptStore, WcposTaxId, WcposTaxSummaryRow, WcposTri,
@@ -304,7 +305,7 @@ export function wcposReceiptData(
       is_refund_document: false,
     },
     software: {
-      name: 'WCPOS', plugin_version: options.pluginVersion ?? '', app_version: options.appVersion ?? '',
+      name: options.softwareName ?? DEFAULT_SOFTWARE_NAME, plugin_version: options.pluginVersion ?? '', app_version: options.appVersion ?? '',
       app_build: options.appBuild ?? '',
     },
     register: {

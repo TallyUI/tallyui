@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { wcposReceiptData } from './build';
+import { wcposReceiptContext } from './context';
 import type { WcposLineSource, WcposReceiptOptions, WcposReceiptSource, WcposReceiptStore } from './types';
 
 const inclStore: WcposReceiptStore = {
@@ -30,6 +31,12 @@ const line = (overrides: Partial<WcposLineSource>): WcposLineSource => ({
 });
 
 describe('wcposReceiptData', () => {
+  it('software.name defaults to TallyUI and takes options.softwareName', () => {
+    const { store, options } = wcposReceiptContext({ storeName: 'Shop', software: { name: 'WCPOS' } }, { pricesIncludeTax: false });
+    expect(build().software.name).toBe('TallyUI');
+    expect(build(sale(), store, options).software.name).toBe('WCPOS');
+  });
+
   it.each([
     ['incl', inclStore, { unit_price: 15, line_subtotal: 30, discounts: 6, line_total: 24 }, { subtotal: 30, discount_total: 6, total: 24 }],
     ['excl', exclStore, { unit_price: 12.5, line_subtotal: 25, discounts: 5, line_total: 20 }, { subtotal: 25, discount_total: 5, total: 20 }],

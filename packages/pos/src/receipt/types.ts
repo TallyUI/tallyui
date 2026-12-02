@@ -1,6 +1,9 @@
 /** WCPOS receipt data schema version these blocks follow (wiki: fiscal groundwork, receipt identity and QR §2). */
 export const RECEIPT_SCHEMA_VERSION = '1.4.0';
 
+/** The `software.name` a document carries when the host names none; a WooCommerce host passes 'WCPOS' (desk ruling 2026-12-02). */
+export const DEFAULT_SOFTWARE_NAME = 'TallyUI';
+
 /** 1.4 `software`: which software produced the receipt. */
 export interface ReceiptSoftware { name: string; plugin_version: string; app_version: string; app_build: string; platform: string }
 /** 1.4 `register`: `{ id: '', name: '' }` when there is none. */

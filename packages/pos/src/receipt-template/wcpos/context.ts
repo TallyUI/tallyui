@@ -20,7 +20,7 @@ export function wcposReceiptContext(
     ...(config.register && config.registerName ? { register: { id: config.register, name: config.registerName } } : {}),
     // Stand-in (§3 options): TallyUI keeps the cashier's name only, so the WCPOS user id is 0.
     ...(config.cashier ? { cashier: { id: 0, name: config.cashier } } : {}),
-    pluginVersion: software?.plugin_version, appVersion: software?.app_version, appBuild: software?.app_build,
+    softwareName: software?.name, pluginVersion: software?.plugin_version, appVersion: software?.app_version, appBuild: software?.app_build,
     // `fiscal.reprint_count` is the n-th reprint, so this print is the (n + 1)-th.
     printCount: (config.fiscal?.reprint_count ?? 0) + 1,
     ...(now ? { now } : {}),

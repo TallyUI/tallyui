@@ -171,11 +171,16 @@ describe('receipt change on a reopened sale with locked legs', () => {
 });
 
 describe('receipt schema 1.4 blocks', () => {
+  it("software.name defaults to TallyUI and takes the host's name", () => {
+    expect(buildReceiptData(baseOrder, config).software.name).toBe('TallyUI');
+    expect(buildReceiptData(baseOrder, { ...config, software: { name: 'WCPOS' } }).software.name).toBe('WCPOS');
+  });
+
   it('fills the 1.4 defaults', () => {
     const receipt = buildReceiptData(baseOrder, config);
     expect(receipt.schemaVersion).toBe('1.4.0');
     expect(receipt.schemaVersion).toBe(RECEIPT_SCHEMA_VERSION);
-    expect(receipt.software).toStrictEqual({ name: 'WCPOS', plugin_version: '', app_version: '', app_build: '', platform: '' });
+    expect(receipt.software).toStrictEqual({ name: 'TallyUI', plugin_version: '', app_version: '', app_build: '', platform: '' });
     expect(receipt.register).toStrictEqual({ id: 'POS-1', name: '' });
     expect(receipt.fiscal).toStrictEqual({ document_type: 'sale', is_reprint: false, reprint_count: 0, qr_payload: '' });
   });
@@ -192,7 +197,7 @@ describe('receipt schema 1.4 blocks', () => {
       fiscal: { is_reprint: true, reprint_count: 2 },
     });
     expect(receipt.register.name).toBe('Front till');
-    expect(receipt.software).toStrictEqual({ name: 'WCPOS', plugin_version: '', app_version: '3.5.3', app_build: '', platform: 'web' });
+    expect(receipt.software).toStrictEqual({ name: 'TallyUI', plugin_version: '', app_version: '3.5.3', app_build: '', platform: 'web' });
     expect(receipt.fiscal).toStrictEqual({ document_type: 'sale', is_reprint: true, reprint_count: 2, qr_payload: '' });
   });
 

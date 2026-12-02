@@ -14,6 +14,7 @@
  * string id (not WCPOS's numeric one).
  */
 import { minorUnitDigits } from '@tallyui/core';
+import { DEFAULT_SOFTWARE_NAME } from '../receipt/types';
 import { closureFigures } from './closure-figures';
 import { ENGLISH_CLOSURE_LABELS } from './document-labels';
 import { minorToDecimal, formatDecimalMoney } from './money';
@@ -31,8 +32,7 @@ export const TAX_STORE_PAID_NOTE = 'Tax rates include tax on amounts paid earlie
 /** The Z report's line when refund tax is not all by rate (ADR-097; wording approved by the Front desk, 29 Nov, replacing batch 8). */
 export const REFUND_TAX_NOTE = 'Refund tax is shown by rate for returned items and shipping. Refund tax with no recorded rate is listed separately; adjustment refunds and older refunds are in the refund total only.';
 /**
- * The Z report's line when late refunds were paid out from this drawer (#1537). Wording from the worker spec; it goes to
- * the Front desk for approval.
+ * The Z report's line when late refunds were paid out from this drawer (#1537).
  */
 export const LATE_REFUND_NOTE = "Late refunds were made in an earlier session and paid out from this drawer. Their tax and rounding are listed with them, not in this report's tax and rounding totals.";
 /** `writeClosure`'s own `breakdowns.movements` shape (session-store.ts): every entry carries at
@@ -41,6 +41,8 @@ type BreakdownMovement = Values & { id: string; reason: string };
 
 export type ClosureContext = {
   store: Values;
+  /** The `software.name` closure and report documents carry; absent means `DEFAULT_SOFTWARE_NAME`. */
+  softwareName?: string;
   currency: string;
   timezone: string;
   locale: string;
@@ -62,6 +64,7 @@ export type ClosureContext = {
 export type CreateClosureContextOptions = {
   currency: string;
   store: Record<string, unknown>;
+  softwareName?: string;
   /** Defaults to minorUnitDigits(currency) from @tallyui/core. */
   exponent?: number;
   /** Defaults to the runtime's Intl locale. */
@@ -86,6 +89,7 @@ export function createClosureContext(options: CreateClosureContextOptions): Clos
     printedAt: options.printedAt ?? new Date().toISOString(),
     formatMoney: (v) => formatDecimalMoney(v, { currency, exponent, locale }),
     i18n: { ...ENGLISH_CLOSURE_LABELS, ...options.labels },
+    ...(options.softwareName !== undefined ? { softwareName: options.softwareName } : {}),
     ...(options.expected !== undefined ? { expected: options.expected } : {}),
     ...(options.breakdowns !== undefined ? { breakdowns: options.breakdowns } : {}),
   };
@@ -290,7 +294,7 @@ function envelope<R extends Values>(row: R, context: ClosureContext, xreport = f
     },
     store: context.store,
     register: { id: row.register_id, name: labels.register_name ?? '' },
-    software: { name: 'WCPOS', plugin_version: row.software_version ?? '' },
+    software: { name: context.softwareName ?? DEFAULT_SOFTWARE_NAME, plugin_version: row.software_version ?? '' },
     order: { currency: context.currency, printed: formatClosureDate(context.printedAt, context) },
     fiscal: {
       immutable_id: '', hash: '', qr_payload: '', tax_agency_code: '', signature_excerpt: '',

@@ -4,7 +4,7 @@ import { roundMicrosToMinor, taxLinesByRate } from '../tax/exact';
 import { storedCharges, taxedLinesFor } from '../tax/taxed-lines';
 import { carriedRows } from './carried-rows';
 import type { ReceiptConfig, ReceiptData } from './types';
-import { RECEIPT_SCHEMA_VERSION } from './types';
+import { DEFAULT_SOFTWARE_NAME, RECEIPT_SCHEMA_VERSION } from './types';
 
 /** ADR-094: the receipt's Rounding row, the sum of the order's cash roundings; none when the sum is 0. */
 export function receiptRounding(order: Pick<Order, 'cashRoundings'>): Pick<ReceiptData, 'rounding'> {
@@ -40,7 +40,7 @@ export function buildReceiptData(order: SentOrder, config: ReceiptConfig): Recei
   return {
     schemaVersion: RECEIPT_SCHEMA_VERSION,
     software: {
-      name: 'WCPOS', plugin_version: '', app_version: '', app_build: '', platform: '', ...config.software,
+      name: DEFAULT_SOFTWARE_NAME, plugin_version: '', app_version: '', app_build: '', platform: '', ...config.software,
     },
     register: { id: config.register ?? '', name: config.registerName ?? '' },
     fiscal: {
