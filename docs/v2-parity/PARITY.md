@@ -700,7 +700,7 @@ coins", and "Close & print".
 |---|---|---|
 | ![v2](screens/v2/register-close.jpg) | ![medusapos](screens/medusapos/register-close.jpg) | ![vendurepos](screens/vendurepos/register-close.jpg) |
 
-**Closes it:** PLAN unit 13 (manager approval) is merged. Unit 32 (recount) is in progress: typed refusals (#1578), shared count fields (#1580) and the pos recount layer; the sheet and closure panel follow. Unit 27 (closures list) is not started. The keypad-first count is `new`.
+**Closes it:** PLAN unit 13 (manager approval) is merged. Unit 32 (recount) is merged: typed refusals (#1578), shared count fields (#1580), the pos recount layer (#1584), `ClosurePanel` (#1589), `RecountSheet` (#1594) and the demo wiring (#1613). Unit 27 (closures list) is being vetted. The keypad-first count is `new`.
 
 ## Reports
 
@@ -717,7 +717,7 @@ Where-sold cards, and Print summary.
 |---|---|---|
 | ![v2](screens/v2/reports.jpg) | ![medusapos](screens/medusapos/reports.jpg) | ![vendurepos](screens/vendurepos/reports.jpg) |
 
-**Closes it:** PLAN unit 25 is done; units 26 and 27 remain.
+**Closes it:** PLAN unit 25 is done. Unit 26 is partly done: the card panels with full rows and Export CSV are merged, including Categories, Cashiers, Where sold and Brands (#1614, #1616, #1617, #1618); v2's Print on each panel and its Orders panel are not. Unit 27 (the Closures room) is being vetted.
 
 ## Settings: display, theme and scale
 
@@ -733,8 +733,9 @@ Where-sold cards, and Print summary.
 |---|---|---|
 | ![v2](screens/v2/settings-display.jpg) | ![medusapos](screens/medusapos/settings-display.jpg) | ![vendurepos](screens/vendurepos/settings-display.jpg) |
 
-**Closes it:** PLAN unit 22 (on 3, 4 and 5) is merged. Each app adopts the
-Scale section.
+**Closes it:** PLAN unit 22 (on 3, 4 and 5) is merged, and so are v2's icon
+sets in `DisplaySettings` (#1604, #1606, #1607, #1608). Each app adopts the
+Scale and icon-set sections.
 
 ## Settings: printers
 
