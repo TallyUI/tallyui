@@ -31,6 +31,30 @@ const classes = (id: string) => get(id).getAttribute('data-class')?.split(' ');
 const clickTab = (name: string) => fireEvent.click(get(`closures-filter-${name}`));
 
 describe('ClosureList', () => {
+  it("renders today's rows under today's heading when a later day exists", () => {
+    const later = '2026-12-04';
+    setup([row('now'), row('later', later)]);
+    expect(screen.getAllByTestId(/^closure-(day|row)-/).map((el) => el.dataset.testid)).toEqual([
+      `closure-day-${today}`, 'closure-row-now', `closure-day-${later}`, 'closure-row-later',
+    ]);
+  });
+
+  it.each([[today, 'short', 'text-destructive'], [yesterday, 'over', 'text-success']])('colours the day result by its sign: %s', (day, sign, tone) => {
+    setup([row('short'), row('over', yesterday, { counted: { cash: 1025 } })]);
+    expect(within(get(`closure-day-${day}`)).getByText(`${money(25)} ${sign}`).dataset.class?.split(' ')).toContain(tone);
+  });
+
+  it('shows the raw day when it is not a date', () => {
+    setup([row('bad', 'oops')]);
+    expect(within(get('closure-day-oops')).getByText('oops')).toBeTruthy();
+  });
+
+  it.each([1024, 375])('has a chevron on each row at width %i', (width) => {
+    dimensions = { ...tablet, width };
+    setup([row('first'), row('second')]);
+    for (const id of ['first', 'second']) expect(within(get(`closure-row-${id}`)).getByTestId(`closure-chevron-${id}`)).toBeTruthy();
+  });
+
   it('groups stamped days newest first and keeps input order within a day', () => {
     const rows = Object.freeze([row('first', older), row('b', yesterday), row('a', today), row('c', yesterday)]);
     setup(rows);
