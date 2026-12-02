@@ -14,7 +14,10 @@ export type Correction = {
 /** A Z closure as the store holds it (ADR-093), money in minor units. A figure the store withholds from this user is absent, never 0. */
 export interface StoreClosure {
   id: string; number: number; registerId: string; sessionId: string; storeId?: string; reason: string; businessDay?: string;
-  openedAt: string; closedAt: string; printedAt?: string; printCount: number; lastPrintedAt?: string;
+  openedAt: string; closedAt: string;
+  /** The user who closed the till, shaped like `Correction.actor`. Absent when the store did not say, never anonymous; `name` is absent when the store withholds or lacks it (ADR-093 item 7). */
+  closedBy?: { id: string; name?: string };
+  printedAt?: string; printCount: number; lastPrintedAt?: string;
   expected?: Record<string, number>; tillExpected?: Record<string, number>; counted?: Record<string, number>; variance?: Record<string, number>;
   periodSalesTotalMinor?: number; periodRefundsTotalMinor?: number; perpetualSalesTotalMinor?: number; perpetualRefundsTotalMinor?: number;
   unsyncedCount: number; unsyncedTotalMinor?: number; correctionsCount?: number; corrections?: Correction[];

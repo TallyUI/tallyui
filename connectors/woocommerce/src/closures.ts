@@ -68,9 +68,13 @@ function toClosure(row: unknown, currency: string): StoreClosure {
   };
   const map = (key: string) => (row[key] == null ? undefined : tenders(row[key], currency, key));
   const total = (key: string) => (row[key] == null ? undefined : amount(row[key], currency, key));
+  // Closure_Store.php:819-820 supplies the name; blind rows have no breakdowns (Closures_Controller.php:120).
+  const closerName = isRow(row.breakdowns) && isRow(row.breakdowns.labels) ? row.breakdowns.labels.closed_by_name : undefined;
   const optional: Partial<StoreClosure> = {
     storeId: typeof row.store_id === 'number' ? String(row.store_id) : undefined,
     businessDay: typeof row.business_day === 'string' ? row.business_day : undefined,
+    closedBy: typeof row.closed_by === 'number' && Number.isInteger(row.closed_by) && row.closed_by > 0
+      ? { id: String(row.closed_by), ...(typeof closerName === 'string' && closerName !== '' ? { name: closerName } : {}) } : undefined,
     printedAt: typeof row.printed_at_gmt === 'string' ? storeTime(row.printed_at_gmt) : undefined,
     lastPrintedAt: typeof row.last_printed_at_gmt === 'string' ? storeTime(row.last_printed_at_gmt) : undefined,
     expected: map('expected'), tillExpected: map('till_expected'), counted: map('counted'), variance: map('variance'),

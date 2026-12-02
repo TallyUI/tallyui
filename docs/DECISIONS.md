@@ -7114,6 +7114,10 @@ interface OrderCreatePayload {
   5. **Blind figures.** Figures a store withholds from the signed-in user are absent, never zero.
   6. **Money.** Every amount is in integer minor units, as elsewhere in core; a connector converts the store's
      decimals both ways.
+  7. **The closer.** Amended 2026-12-02 (Front desk), verbatim: "a closure may name its closer as `closedBy`,
+     shaped like `Correction.actor`. The field is optional; absent means the store did not say, never anonymous."
+     The WooCommerce connector reads `closed_by` and `breakdowns.labels.closed_by_name`. A blind user's row has no
+     `breakdowns`, so it names the closer by id alone.
 
 ## ADR-094 Cash rounding is an order field
 

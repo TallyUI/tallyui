@@ -31,6 +31,7 @@ const fullRow = () => ({
 const fullClosure: StoreClosure = {
   id: closureId, number: 12, registerId, sessionId: '9c3d4e5f-3333-4c3d-9e2f-000000000051', storeId: '2', reason: 'end_of_day',
   businessDay: '2026-11-20', openedAt: '2026-11-20T08:00:00Z', closedAt: '2026-11-20T17:05:30Z', printCount: 1,
+  closedBy: { id: '3' },
   lastPrintedAt: '2026-11-20T17:06:00Z',
   expected: { cash: 15000, card: -250 }, tillExpected: { cash: 15000, card: -250 }, counted: { cash: 14900, card: 0 },
   variance: { cash: -100, card: 250 },
@@ -347,6 +348,35 @@ describe('wooClosures', () => {
       routes['GET stores'] = () => new Response(null, { status: 500 });
       await expect(wooClosures.markPrinted(ctx(), closureId)).rejects.toThrow('WooCommerce stores: HTTP 500');
       expect(sent).toEqual([{ method: 'GET', path: 'stores' }]);
+    });
+  });
+
+  describe('C6 closer', () => {
+    const namedRow = { ...fullRow(), closed_by: 7, breakdowns: { labels: { closed_by_name: 'Aroha' } } };
+
+    it('lists the closer by id and display name', async () => {
+      routes['GET closures'] = () => Response.json([namedRow]);
+      expect((await wooClosures.list(ctx())).items[0].closedBy).toStrictEqual({ id: '7', name: 'Aroha' });
+    });
+
+    it('lists just the closer id on a blind row', async () => {
+      routes['GET closures'] = () => Response.json([blind({ ...namedRow })]);
+      expect((await wooClosures.list(ctx())).items[0].closedBy).toStrictEqual({ id: '7' });
+    });
+
+    it('lists just the closer id when the display name is empty', async () => {
+      routes['GET closures'] = () => Response.json([{ ...namedRow, breakdowns: { labels: { closed_by_name: '' } } }]);
+      expect((await wooClosures.list(ctx())).items[0].closedBy).toStrictEqual({ id: '7' });
+    });
+
+    it.each([null, 0])('omits the closer when closed_by is %s even with a name', async (id) => {
+      routes['GET closures'] = () => Response.json([{ ...namedRow, closed_by: id }]);
+      expect((await wooClosures.list(ctx())).items[0]).not.toHaveProperty('closedBy');
+    });
+
+    it('gets the same closer by id and display name', async () => {
+      routes[`GET closures/${closureId}`] = () => Response.json(namedRow);
+      expect((await wooClosures.get(ctx(), closureId))?.closedBy).toStrictEqual({ id: '7', name: 'Aroha' });
     });
   });
 
