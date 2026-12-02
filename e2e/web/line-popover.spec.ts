@@ -42,4 +42,19 @@ test.describe('Line price keypad over the till', () => {
     await expect(popover).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Edit price of Mug' })).toHaveText('€7.20');
   });
+
+  test("the price keypad draws v2's cell keys: no fill and no border at rest", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.goto('/pos/sale-charges?editor=popover');
+    await page.getByRole('button', { name: 'Add Mug' }).click();
+    await expect(page.getByText('Mug', { exact: true })).toBeVisible();
+    await page.getByTestId('price-popover-trigger').first().click();
+    const key = page.getByTestId('price-popover-keypad-key-1');
+    await expect(key).toBeVisible();
+    const style = await key.evaluate((el) => {
+      const computed = getComputedStyle(el);
+      return { backgroundColor: computed.backgroundColor, borderTopWidth: computed.borderTopWidth };
+    });
+    expect(style).toEqual({ backgroundColor: 'rgba(0, 0, 0, 0)', borderTopWidth: '0px' });
+  });
 });

@@ -105,3 +105,19 @@ test.describe('Cart charges (order.create 4)', () => {
     });
   }
 });
+
+test('the tender pane is a card surface, so its filled keys keep an edge (v2 tender-pane.tsx:1051)', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/pos/sale-charges');
+  await page.getByRole('button', { name: 'Add Shirt' }).click();
+  await page.getByTestId('cart-footer').getByTestId('cart-checkout').click();
+  const pane = page.getByTestId('tender-pane');
+  await expect(pane).toBeVisible();
+  // sale-charges hosts the pane in a bare ScrollView, so the card colour can only come from the pane itself.
+  expect(await pane.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(255, 255, 255)');
+  const key = await pane.getByTestId('tender-keypad-key-1').evaluate((el) => {
+    const style = getComputedStyle(el);
+    return { background: style.backgroundColor, border: style.borderTopWidth };
+  });
+  expect(key).toEqual({ background: 'rgb(243, 244, 246)', border: '0px' });
+});
