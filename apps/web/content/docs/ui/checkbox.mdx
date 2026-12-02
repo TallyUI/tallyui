@@ -23,6 +23,7 @@ Checkbox is a pre-styled wrapper around `Checkbox.Root` and `Checkbox.Indicator`
 |-------|---------|
 | Base | `h-4 w-4 shrink-0 rounded-sm border border-primary` |
 | Checked | `bg-primary` |
+| Indeterminate | `bg-primary` with a minus (`−`) in place of the checkmark and `aria-checked="mixed"`; a press checks it |
 | Disabled | `opacity-50 web:cursor-not-allowed` |
 | Focus (web) | `ring-2 ring-ring ring-offset-2 ring-offset-background` |
 | Indicator | `flex items-center justify-center text-current` |
@@ -35,6 +36,7 @@ Checkbox is a pre-styled wrapper around `Checkbox.Root` and `Checkbox.Indicator`
 | `checked` | `boolean` | --- | Controlled checked state |
 | `defaultChecked` | `boolean` | `false` | Initial checked state (uncontrolled) |
 | `onCheckedChange` | `(checked: boolean) => void` | --- | Called when the checked state changes |
+| `indeterminate` | `boolean` | `false` | Shows a minus and reads as mixed, for a box that stands for some but not all of a set; a press calls `onCheckedChange(true)` |
 | `disabled` | `boolean` | `false` | Prevents interaction and applies `opacity-50` |
 | `className` | `string` | --- | Additional NativeWind classes merged via `cn()` |
 
