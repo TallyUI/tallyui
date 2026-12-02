@@ -6,16 +6,17 @@
 import { useState, type JSX } from 'react';
 import { ScrollView } from 'react-native';
 import { minorUnitDigits, useFormatMoney } from '@tallyui/core';
-import type { ReportTable } from '@tallyui/pos';
+import type { ReportOrder, ReportTable } from '@tallyui/pos';
 import { csvFromCells, type GroupRow, type Margin, type SalesFigures } from '@tallyui/pos';
 import { cn } from '@tallyui/theme';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../ui/dialog';
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from '../ui/table';
 import { Button } from '../ui/button';
 import { Text } from '../ui/text';
+import { OrdersChecklist } from './orders-checklist';
 import { UNKNOWN, categoryLabel, channelLabel, ordersNote, paymentLabel, percent as formatPercent, productLabel, taxLabel } from './cards';
 
-export type SalesPanelId = 'payments' | 'where-sold' | 'products' | 'categories' | 'brands' | 'taxes' | 'cashiers';
+export type SalesPanelId = 'orders' | 'payments' | 'where-sold' | 'products' | 'categories' | 'brands' | 'taxes' | 'cashiers';
 export interface SalesCardPanelProps {
   /** The open card; null = closed. */
   card: SalesPanelId | null;
@@ -23,6 +24,18 @@ export interface SalesCardPanelProps {
   currency: string;
   /** Names a cashier id (v2 useReportCashierNames); unresolved and '' read "Unknown". Pass the same function as SalesRoom's. */
   cashierName?: (id: string) => string | undefined;
+  /** Every order in the period, including those left out, newest first as supplied by the host. */
+  orders?: readonly ReportOrder[];
+  /** Ids of orders left out of the figures. */
+  leftOut?: ReadonlySet<string>;
+  /** Receives the whole new set of left-out ids. */
+  onLeftOutChange?: (ids: ReadonlySet<string>) => void;
+  /** Formats the order's local time in the store zone, e.g. 14:05. */
+  orderTime?: (order: ReportOrder) => string;
+  /** Supplies the local number when the order has no reference. */
+  orderReference?: (order: ReportOrder) => string;
+  /** The orders are still loading. */
+  loading?: boolean;
   /** The scope line under the title, e.g. "Today · Front counter"; the app words it. */
   scope?: string;
   onClose: () => void;
@@ -37,7 +50,7 @@ export interface SalesCardPanelProps {
 const UNKNOWN_CASHIER = 'Unknown';
 const TITLES: Record<SalesPanelId, string> = {
   payments: 'Sales by payment method', products: 'Top products', categories: 'Sales by category', taxes: 'Taxes collected',
-  brands: 'Sales by brand', cashiers: 'Sales by cashier', 'where-sold': 'Channels',
+  orders: 'Orders', brands: 'Sales by brand', cashiers: 'Sales by cashier', 'where-sold': 'Channels',
 };
 const CSV_NAMES: Partial<Record<SalesPanelId, string>> = { 'where-sold': 'channels' };
 
@@ -56,7 +69,7 @@ function sumMargins(rows: readonly GroupRow[]): Margin {
 }
 
 /** The panel's cells as shown (and exported): head, one line per row, the total row. */
-function panelValues(card: SalesPanelId, figures: SalesFigures, formatMoney: (minor: number) => string, currency: string, cashierName: SalesCardPanelProps['cashierName']) {
+function panelValues(card: SalesPanelId, { figures, currency, cashierName, orders, leftOut, orderTime, orderReference }: SalesCardPanelProps, formatMoney: (minor: number) => string) {
   const { totals } = figures;
   const divisor = 10 ** minorUnitDigits(currency);
   const money = (minor: number) => ({ cell: formatMoney(minor), raw: minor / divisor });
@@ -72,6 +85,19 @@ function panelValues(card: SalesPanelId, figures: SalesFigures, formatMoney: (mi
   const groupTotal = (rows: GroupRow[], label: string) => [label, rows.reduce((sum, row) => sum + row.quantity, 0),
     money(rows.reduce((sum, row) => sum + row.netMinor, 0)), ...margins(totals.margin, totals.items)];
   switch (card) {
+    case 'orders': return {
+      head: ['Order', 'Time', 'Cashier', 'Paid by', 'Total', 'Counted'],
+      keys: ['order', 'time', 'cashier', 'paid_by', 'total', 'counted'], source: orders ?? [],
+      rows: (orders ?? []).map((order) => {
+        const labels = order.payments.map(({ label, method }) => label || (method === 'cash' ? 'Cash' : 'Unknown'));
+        const excluded = leftOut?.has(order.id);
+        return [order.reference ? `#${order.reference}` : orderReference?.(order) || 'Unknown',
+          orderTime?.(order) || 'Unknown', (order.cashierId && cashierName?.(order.cashierId)) || 'Unknown',
+          labels.length ? [...new Set(labels)].join(', ') : order.needsPayment ? 'Unpaid' : 'Unknown',
+          money(order.totalMinor), { cell: excluded ? 'No' : 'Yes', raw: excluded ? 'no' : 'yes' }];
+      }),
+      total: ['Counted', '', '', '', money(totals.grossMinor), ''],
+    };
     case 'cashiers': return {
       head: ['Cashier', 'Orders', 'Avg order', 'Amount'],
       keys: ['cashier', 'orders', 'avg_order', 'amount'], source: figures.cashiers,
@@ -139,7 +165,7 @@ function panelCells(...args: Parameters<typeof panelValues>) {
   const { head, keys, rows, total, source, costMissing } = panelValues(...args);
   const types: ReportTable['types'] = keys.map((key) => ['amount', 'avg_order', 'net', 'tax', 'gross', 'total', 'cost', 'profit'].includes(key) ? 'money'
     : ['orders', 'qty', 'share', 'margin'].includes(key) ? 'number' : 'text');
-  const line = (values: typeof total) => ({
+  const line = (values: typeof total | (typeof rows)[number]) => ({
     cells: values.map((value) => typeof value === 'object' ? value.cell : String(value)),
     raw: values.map((value) => typeof value === 'object' ? (value.cell === '' ? '' : value.raw) : value === UNKNOWN ? '' : value),
   });
@@ -147,7 +173,7 @@ function panelCells(...args: Parameters<typeof panelValues>) {
   const table: ReportTable = { head, keys, types, align: types.map((type, index) => index === 0 || type === 'text' ? 'left' : 'right'),
     rows: rows.map((row, index) => {
       const item = source[index];
-      return { key: item ? ('method' in item ? item.method : item.key) : 'rounding', ...line(row) };
+      return { key: item ? ('id' in item ? item.id : 'method' in item ? item.method : item.key) : 'rounding', ...line(row) };
     }), total: summary.cells, totalRaw: summary.raw };
   return { table, costMissing };
 }
@@ -168,16 +194,19 @@ function Cells({ cells, widths, head }: { cells: string[]; widths: number[]; hea
   );
 }
 
-export function SalesCardPanel({ card, figures, currency, cashierName, scope, onClose, onExportCsv, onPrint, printing }: SalesCardPanelProps): JSX.Element {
+export function SalesCardPanel(props: SalesCardPanelProps): JSX.Element {
+  const { card, figures, currency, scope, onClose, onExportCsv, onPrint, printing, leftOut, onLeftOutChange } = props;
   const [printState, setPrintState] = useState<{ card: SalesPanelId | null; status: 'idle' | 'printing' | 'error' }>({ card, status: 'idle' });
   if (printState.card !== card) setPrintState({ card, status: 'idle' });
   const formatMoney = useFormatMoney();
   const money = (minor: number) => formatMoney({ amount: minor, currency }) ?? '';
   const { totals } = figures;
-  const panel = card === null ? null : panelCells(card, figures, money, currency, cashierName);
+  const panel = card === null ? null : panelCells(card, props, money);
   const cells = panel?.table;
+  const loadingOrders = card === 'orders' && props.loading;
+  const excluded = card === 'orders' ? cells?.rows.filter(({ key }) => leftOut?.has(String(key))).length ?? 0 : 0;
   const lines = cells ? [cells.head, ...cells.rows.map((row) => row.cells), cells.total] : [];
-  const widths = (cells?.head ?? []).map((_, i) => columnWidth(Math.max(...lines.map((line) => line[i]?.length ?? 0))));
+  const widths = card === 'orders' ? [] : (cells?.head ?? []).map((_, i) => columnWidth(Math.max(...lines.map((line) => line[i]?.length ?? 0))));
   const costMissing = (card === 'products' || card === 'categories') && totals.margin.missingLines > 0
     ? ` · cost missing on ${totals.margin.missingQuantity} of ${totals.items} items` : '';
 
@@ -189,7 +218,9 @@ export function SalesCardPanel({ card, figures, currency, cashierName, scope, on
             <DialogTitle>{TITLES[card]}</DialogTitle>
             {scope && <DialogDescription testID="detail-panel-scope">{scope}</DialogDescription>}
           </DialogHeader>
-          <Table testID="detail-panel-table" className="flex-1">
+          {loadingOrders ? <Text testID="orders-panel-loading">Loading...</Text> : card === 'orders' ? (
+            <OrdersChecklist rows={cells.rows} leftOut={leftOut} excluded={excluded} onLeftOutChange={onLeftOutChange} />
+          ) : <Table testID="detail-panel-table" className="flex-1">
             <TableHeader><TableRow><Cells cells={cells.head} widths={widths} head /></TableRow></TableHeader>
             <ScrollView className="flex-1">
               <TableBody>
@@ -204,21 +235,22 @@ export function SalesCardPanel({ card, figures, currency, cashierName, scope, on
               </TableBody>
             </ScrollView>
             <TableFooter><TableRow testID="detail-panel-total" className="border-0"><Cells cells={cells.total} widths={widths} /></TableRow></TableFooter>
-          </Table>
+          </Table>}
           {onPrint && printState.status === 'error' && <Text testID="detail-panel-error" className="text-destructive text-sm">Could not print. Try again.</Text>}
           <DialogFooter testID="detail-panel-footer" className="flex-row items-center gap-2">
             <Text testID="detail-panel-status" className="flex-1 text-sm text-muted-foreground">
-              {`${ordersNote(totals.orderCount)} · ${money(totals.grossMinor)}${panel?.costMissing ?? costMissing}`}
+              {card === 'orders' ? `${cells.rows.length - excluded} of ${cells.rows.length} counted${excluded ? ' · the numbers follow' : ''}`
+                : `${ordersNote(totals.orderCount)} · ${money(totals.grossMinor)}${panel?.costMissing ?? costMissing}`}
             </Text>
             <Button testID="detail-panel-close" variant="outline" className="min-h-11" onPress={onClose}><Text>Close</Text></Button>
-            {onExportCsv && (
+            {onExportCsv && !loadingOrders && (
               <Button testID="detail-panel-export" variant="outline" className="min-h-11"
                 onPress={() => onExportCsv(csvFromCells(lines), `sales-${CSV_NAMES[card] ?? card}-${figures.range.from}-${figures.range.to}.csv`)}>
                 <Text>Export CSV</Text>
               </Button>
             )}
             {onPrint && (
-              <Button testID="detail-panel-print" className="min-h-11" disabled={printing || printState.status === 'printing'} onPress={async () => {
+              <Button testID="detail-panel-print" className="min-h-11" disabled={loadingOrders || printing || printState.status === 'printing'} onPress={async () => {
                 const pending = { card, status: 'printing' } as const;
                 setPrintState(pending);
                 let status: 'idle' | 'error';
