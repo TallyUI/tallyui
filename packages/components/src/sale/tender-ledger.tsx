@@ -6,7 +6,7 @@
 import { useEffect, useState, type JSX } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { useFormatMoney, wireMethodOf, type PaymentMethodDescriptor } from '@tallyui/core';
-import { canVoidLeg, countsTowardPaid, legStatus, resolvePartialLeg, type Payment, type PaymentDriver, type PaymentLegStatus, type ResolvePartialLegResult, type useSale } from '@tallyui/pos';
+import { canVoidLeg, countsTowardPaid, legStatus, type Payment, type PaymentDriver, type PaymentLegStatus, type ResolvePartialLegResult, type useSale } from '@tallyui/pos';
 import { cn } from '@tallyui/theme';
 import { useT } from '../i18n';
 import { ConfirmDialog } from '../ui/confirm-dialog';
@@ -122,7 +122,7 @@ export function TenderLedger({ sale, methods, closing = false, confirmVoid = fal
               disabled={disabled} accessibilityState={{ disabled }} className="self-start min-h-11 justify-center px-2" onPress={async () => {
                 setResults((prev) => ({ ...prev, [leg.id]: undefined }));
                 setResolving((ids) => new Set(ids).add(leg.id));
-                const next = await resolvePartialLeg({ action: 'void', sale, legId: leg.id, driver, currency: order.currency });
+                const next = await sale.resolvePartialLeg({ action: 'void', legId: leg.id, driver });
                 setResults((prev) => ({ ...prev, [leg.id]: next }));
                 setResolving((ids) => { const nextIds = new Set(ids); nextIds.delete(leg.id); return nextIds; });
               }}><Text>{voidLabel}</Text></Pressable>
@@ -155,7 +155,7 @@ export function TenderLedger({ sale, methods, closing = false, confirmVoid = fal
     {refund && askingRefund !== null ? <ConfirmDialog testID="tender-leg-partial-refund-dialog" tone="default" title={t('pos_checkout.partial_refund_question')}
       description={t('pos_checkout.partial_refund_note')} open={!taking} onOpenChange={(open) => { if (!open) setAskingRefund(null); }}
       confirmLabel={refund.reference ? t('pos_checkout.partial_refund_confirm', { taken: money(refund.chargedMinor), reference: refund.reference }) : t('pos_checkout.partial_refund_confirm_noref', { taken: money(refund.chargedMinor) })}
-      onConfirm={() => { void resolvePartialLeg({ action: 'refunded', sale, legId: askingRefund }); }} /> : null}
+      onConfirm={() => { void sale.resolvePartialLeg({ action: 'refunded', legId: askingRefund }); }} /> : null}
   </View>;
   if (!closing) return legs;
 

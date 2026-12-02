@@ -12,6 +12,8 @@ import { hasUnresolvedPartial, type CashRounding, type Payment } from '../order/
 import { cleanTaxIds, TAX_IDS_INVALID } from '../order/tax-ids';
 import { patchSale } from '../order/tax-exempt';
 import { normalizeTaxExemptReason } from '../order/tax-exempt-reason';
+import { resolvePartialLeg as resolvePartialLegOf, type ResolvePartialLegResult } from '../payment-driver/resolve-partial-leg';
+import type { PaymentDriver } from '../payment-driver/types';
 import { finalizeOrder, uuidv7, type PosOrder } from '../pos-order';
 import { AFTER_CLOSE_PAYMENTS_CHANGED, afterCloseChanged, MESSAGE_NAME_MAX, referenceError, referenceReason, withSentForm } from '../pos-order/finalize';
 import { CUSTOMER_REFUSALS, customerRefusal, cutText, PAYLOAD_STRING_MAX, TAX_EXEMPT_REASON_ORDER_CREATE_VERSION } from '../pos-order/command';
@@ -1182,6 +1184,12 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       const changed = builderNow.current.resolvePaymentPartial(paymentId, resolution, opts.cashierRef, new Date().toISOString());
       if (changed) clearStaleError();
       return changed;
+    },
+    /** #1662 S1b: the cashier's press on an under-charged leg: a reader void (`driver.void`, in the sale's currency) or the refund the cashier confirmed. resolvePartialLeg on this sale; call it from a press, never an effect. */
+    resolvePartialLeg(input: { action: 'void'; legId: string; driver: PaymentDriver } | { action: 'refunded'; legId: string }): Promise<ResolvePartialLegResult> {
+      return resolvePartialLegOf(input.action === 'void'
+        ? { ...input, sale: result, currency: builderNow.current.getSnapshot().currency }
+        : { ...input, sale: result });
     },
     setTenderStatus(paymentId: string, status: 'authorized' | 'captured' | 'failed'): boolean {
       if (stageNow.current.kind === 'receipt') { setError(SALE_FINISHED); return false; }

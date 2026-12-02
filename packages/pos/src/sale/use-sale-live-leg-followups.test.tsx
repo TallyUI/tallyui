@@ -9,6 +9,7 @@ import type { TaxRounding } from '@tallyui/core';
 import { createOrderBuilder, orderDraftSchema, writeOrderDraft, type Order } from '../order';
 import { PAYLOAD_STRING_MAX } from '../pos-order/command';
 import { isLiveLeg } from '../order/order-builder';
+import type { PaymentDriver } from '../payment-driver/types';
 import { posOrderCollection } from '../pos-order';
 import { COUPONS_NEED_CONNECTION, COUPONS_UNSUPPORTED } from './discount-codes';
 import { createTaxContext, TaxProvider } from '../tax';
@@ -94,6 +95,28 @@ describe('useSale live-leg follow-ups (#1059 review)', () => {
     act(() => { result.current.newSale(); });
     await act(async () => { expect(await result.current.resume(draftId)).toBeNull(); });
     expect(result.current.order.payments).toEqual([leg]);
+  });
+
+  it("(r11) sale.resolvePartialLeg voids on the reader in the sale's currency and marks the leg voided", async () => {
+    const { result } = renderSale();
+    const driver = { void: vi.fn(async () => ({ ok: true })) } as unknown as PaymentDriver;
+    await act(async () => {
+      const id = result.current.addTender({ method: 'external', status: 'pending', amountMinor: 1000 })!;
+      expect(result.current.markPartialTender(id, { chargedMinor: 900, status: 'captured', providerRefs: { transaction: 123 } })).toBe(true);
+      expect(await result.current.resolvePartialLeg({ action: 'void', legId: id, driver })).toEqual({ outcome: 'voided', reason: null });
+      expect(driver.void).toHaveBeenCalledExactlyOnceWith({ legId: id, providerRefs: { transaction: 123 }, amountMinor: 900, currency: result.current.order.currency });
+    });
+    expect(result.current.order.payments[0]).toMatchObject({ status: 'failed', partial: { resolution: 'voided' } });
+  });
+
+  it('(r12) sale.resolvePartialLeg records a confirmed refund without a driver', async () => {
+    const { result } = renderSale();
+    await act(async () => {
+      const id = result.current.addTender({ method: 'external', status: 'pending', amountMinor: 1000 })!;
+      expect(result.current.markPartialTender(id, { chargedMinor: 900, status: 'captured', providerRefs: { transaction: 123 } })).toBe(true);
+      expect(await result.current.resolvePartialLeg({ action: 'refunded', legId: id })).toEqual({ outcome: 'refunded', reason: null });
+    });
+    expect(result.current.order.payments[0]).toMatchObject({ status: 'failed', partial: { resolution: 'refunded' } });
   });
 
   async function apply(result: Sale, code: string) {
