@@ -12,6 +12,9 @@ import { Text } from '../ui/text';
 import type { ClosureRow } from './closure-rows';
 
 const WIDE_MIN_WIDTH = 768;
+const cashDifference = (figures: NonNullable<ReturnType<typeof settledOf>>) =>
+  figures.variance.cash ?? ((figures.counted.cash ?? 0) - (figures.expected.cash ?? 0));
+
 export type ClosureFilter = 'all' | 'open' | 'closed';
 
 export interface ClosureListProps {
@@ -65,19 +68,19 @@ export function ClosureList({ rows, currency, timezone, now = () => new Date(), 
     const parsed = new Date(`${day}T00:00:00Z`);
     const longDate = !Number.isNaN(parsed.valueOf()) && parsed.toISOString().slice(0, 10) === day ? date.format(parsed) : day;
     const dayFigures = groups.get(day)?.map(({ figures }) => figures);
-    let counted = 0, expected = 0;
+    let counted = 0, diff = 0;
     let summary: string | undefined;
     if (dayFigures?.every((figures) => figures !== null)) {
       for (const figures of dayFigures) {
         counted += figures.counted.cash ?? 0;
-        expected += figures.expected.cash ?? 0;
+        diff += cashDifference(figures);
       }
-      summary = varianceText(counted - expected, digits, formatMajor, varianceWord);
+      summary = varianceText(diff, digits, formatMajor, varianceWord);
     }
     return (
       <View testID={`closure-day-${day}`} className="flex-row items-center justify-between bg-muted px-3 py-2">
         <Text>{day === today ? 'Today' : day === yesterday ? 'Yesterday' : longDate}</Text>
-        {summary && <Text className="text-muted-foreground tabular-nums">{`${money(counted)} counted · `}<Text className={resultTone(counted - expected)}>{summary}</Text></Text>}
+        {summary && <Text className="text-muted-foreground tabular-nums">{`${money(counted)} counted · `}<Text className={resultTone(diff)}>{summary}</Text></Text>}
       </View>
     );
   };
@@ -124,7 +127,7 @@ export function ClosureList({ rows, currency, timezone, now = () => new Date(), 
             const { closure } = row;
             const { id } = closure;
             const expected = figures?.expected.cash ?? 0, counted = figures?.counted.cash ?? 0;
-            const diff = counted - expected;
+            const diff = figures ? cashDifference(figures) : 0;
             const word = diff < 0 ? 'Short' : diff > 0 ? 'Over' : 'Exact';
             const tone = resultTone(diff);
             const tint = diff < 0 ? 'bg-destructive/15' : diff > 0 ? 'bg-success/15' : 'bg-muted';

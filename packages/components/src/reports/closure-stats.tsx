@@ -49,7 +49,7 @@ export function ClosureStats({ rows, sessions, currency, blind, partial, unknown
     .map(([kind, count]) => `${count} ${kind}`).join(' · ');
   const tone = !unknown && !partial && !withheld && (discrepancy < 0 ? 'text-destructive' : discrepancy > 0 && 'text-success');
   const cells = [
-    ['discrepancy', 'Discrepancy', !withheld && discrepancy !== 0 ? signed(discrepancy) : '—', resultNote],
+    ['discrepancy', 'Discrepancy', !withheld && discrepancy !== 0 ? signed(discrepancy) : '—', withheld ? '' : resultNote],
     ['sessions', 'Sessions', rows.length + sessions.length, partial ? `${rows.length} loaded · more to load`
       : `${sessions.length} open · ${rows.length} closed`],
     ['cash-at-open', 'Cash at open', withheld || missingOpening || missingSessionFloat ? '—' : money(opening + sessionFloats), 'floats'],
@@ -65,8 +65,8 @@ export function ClosureStats({ rows, sessions, currency, blind, partial, unknown
           wide ? 'flex-1' : index === 0 ? 'w-full' : 'w-1/2 border-t',
           (wide ? index < cells.length - 1 : index % 2 === 1) && 'border-r')}>
           <Text className="text-xs text-muted-foreground">{label}</Text>
-          <Text testID={`closure-stat-${id}`} className={cn('font-semibold tabular-nums',
-            id === 'discrepancy' ? 'text-2xl' : 'text-lg', id === 'discrepancy' && tone)}>
+          <Text testID={`closure-stat-${id}`} className={cn('tabular-nums',
+            id === 'discrepancy' ? 'font-bold text-2xl' : 'font-semibold text-lg', id === 'discrepancy' && tone)}>
             {unknown ? '—' : value}
           </Text>
           <Text className="text-xs text-muted-foreground">{unknown ? '' : note}</Text>
