@@ -169,7 +169,7 @@ export function wcposSourceFromPosOrder(order: PosOrder, config: ReceiptConfig):
       : li.taxInclusive !== undefined ? { convertedTotalMinor: receipt.lineItems[index]!.lineTotalMinor } : {}),
   }));
   return {
-    id: order.id, number: order.serverRefs?.displayId ?? order.id, createdAt: order.createdAt, customerNote: order.note ?? '',
+    id: order.id, number: order.serverRefs?.displayId || order.id, createdAt: order.createdAt, customerNote: order.note ?? '',
     ...tillSource(order, receipt, lines),
     // A stored cash leg is net of change: the tender is what was handed over.
     payments: order.payments.map((p) => ({

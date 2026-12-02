@@ -37,7 +37,7 @@ export interface ReportOrder {
   id: string;
   /**
    * The number the store shows (`StoreOrder.reference`, or a till order's `serverRefs.displayId`);
-   * absent until the store has given one, when a reader falls back to the local form (`orderReference`).
+   * absent until the store has given one, when a reader falls back to the local form (`orderReference` in `@tallyui/components`).
    */
   reference?: string;
   /** ISO 8601 UTC instant the sale was made. */

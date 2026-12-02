@@ -134,6 +134,12 @@ describe('reprint receipt data', () => {
     expect(receipt.footer.barcode).toBe(posOrder.id);
   });
 
+  it('an empty display id prints the order id', () => {
+    const { posOrder: order } = finalizedSale(false);
+    const serverRefs = { orderId: 's1', displayId: '', totalMinor: order.totalMinor };
+    expect(buildReceiptDataFromPosOrder({ ...order, serverRefs }, config).header.orderNumber).toBe(order.id);
+  });
+
   it('passes reprint_count from config.fiscal', () => {
     const { posOrder } = finalizedSale(false);
     expect(buildReceiptDataFromPosOrder(posOrder, { ...config, fiscal: { reprint_count: 3 } }).fiscal)

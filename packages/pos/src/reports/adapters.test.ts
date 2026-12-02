@@ -167,6 +167,12 @@ it('pos order with an empty display id has no reference', () => {
   expect('reference' in reportOrderFromPosOrder({ ...posOrder, serverRefs })).toBe(false);
 });
 
+it('pos order with server refs but no display id has no reference', () => {
+  const { posOrder } = finalizedSale(false);
+  const serverRefs = { orderId: 's1', totalMinor: posOrder.totalMinor };
+  expect('reference' in reportOrderFromPosOrder({ ...posOrder, serverRefs })).toBe(false);
+});
+
 it('marks store orders in store by createdVia unless the caller overrides it', () => {
   const wcpos = { ...storeOrder, createdVia: 'woocommerce-pos' };
   const checkout = { ...storeOrder, createdVia: 'checkout' };

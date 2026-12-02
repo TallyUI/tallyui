@@ -247,6 +247,13 @@ describe('till orders', () => {
     expect(rest(pos)).toEqual(rest(sent));
   });
 
+  it('an empty display id prints the order id', () => {
+    const order = twoRateSale(false);
+    const posOrder = finalizeOrder(order, { capabilities: { orderCreate: 6 }, now: new Date(order.createdAt), newId: () => order.id });
+    const serverRefs = { orderId: 's1', displayId: '', totalMinor: posOrder.totalMinor };
+    expect(wcposSourceFromPosOrder({ ...posOrder, serverRefs }, plain).number).toBe(posOrder.id);
+  });
+
   it.each(['sent', 'pos'] as const)('a %s order is completed and shows its payments', (kind) => {
     const order = twoRateSale(false);
     const view = wcpos(kind === 'sent' ? wcposSourceFromSentOrder(order, plain) : wcposSourceFromPosOrder(finalize(order), plain));
