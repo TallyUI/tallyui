@@ -35,6 +35,25 @@ test.describe('OrderTable (v2 orders list)', () => {
     await expect(rows(page).nth(1)).toHaveAttribute('data-testid', 'order-table-row-ord_10');
   });
 
+  test('heads each day under the date sort, in either direction, and not under Total', async ({ page }) => {
+    const before = (first: string, second: string) => page.evaluate(([a, b]) => {
+      const [x, y] = [a, b].map((id) => document.querySelector(`[data-testid="${id}"]`)!);
+      return Boolean(x.compareDocumentPosition(y) & Node.DOCUMENT_POSITION_FOLLOWING);
+    }, [first, second]);
+    await expect(page.getByTestId('order-table-day-2026-12-02')).toBeVisible();
+    await expect(page.getByTestId('order-table-day-2026-12-01')).toBeVisible();
+    expect(await before('order-table-day-2026-12-02', 'order-table-row-ord_1010')).toBe(true);
+    const sortBy = (name: string) => page.getByRole('button', { name: `Sort by ${name}` }).click();
+    await sortBy('Total');
+    await expect(page.getByTestId('order-table-sort-total-asc')).toBeVisible();
+    await expect(page.getByTestId(/^order-table-day-/)).toHaveCount(0);
+    // From another column, one press sorts Date Created ascending (v2 header.tsx:47-52).
+    await sortBy('Date Created');
+    await expect(page.getByTestId('order-table-sort-date_created-asc')).toBeVisible();
+    await expect(page.getByTestId('order-table-day-2026-12-01')).toBeVisible();
+    expect(await before('order-table-day-2026-12-01', 'order-table-row-ord_9')).toBe(true);
+  });
+
   test('opens an order from its chevron', async ({ page }) => {
     await page.getByTestId('order-table-row-ord_1004').getByRole('button', { name: 'Open order' }).click();
     await expect(page.getByTestId('order-table-opened')).toHaveText('Opened ord_1004');
