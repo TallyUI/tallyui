@@ -3,7 +3,7 @@ import { Stack } from 'expo-router';
 import { OrderDetail, RecordTabs } from '@tallyui/components';
 import type { StoreOrder } from '@tallyui/core';
 
-/** The order the screen shows, as a host holds it; the JSON tab draws it as is. */
+/** The order the screen shows, as a host holds it; the JSON tab draws it as is. The amounts are illustrative: they match the View tab, not a real tax calculation. */
 const order: StoreOrder = {
   id: '35895', reference: '35895', status: 'completed', placedAt: '2026-12-02T14:30:00Z', currency: 'USD', pricesIncludeTax: false,
   customer: { id: '12', name: 'Brenda Walsh', email: 'brenda@example.com' },

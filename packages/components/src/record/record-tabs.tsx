@@ -31,12 +31,14 @@ export function RecordTabs({ tabs, json, initialTab, testID = 'record-tabs', cla
   const t = useT();
   const [value, setValue] = useState(() =>
     initialTab === JSON_TAB || tabs.some(tab => tab.value === initialTab) ? (initialTab as string) : tabs[0]?.value ?? JSON_TAB);
+  // A selected tab the host has since removed falls back to the first tab, as initialTab does (#1669 review S1).
+  const active = value === JSON_TAB || tabs.some(tab => tab.value === value) ? value : tabs[0]?.value ?? JSON_TAB;
   // One tree whatever the tabs or json (#1640, #1641): every panel stays mounted and an inactive one is only hidden, so
   // switching tabs, a late json or an Edit tab coming and going never remounts the View tab's slots.
-  const panel = (tabValue: string) => cn('min-h-0', value === tabValue ? 'flex-1' : 'hidden');
+  const panel = (tabValue: string) => cn('min-h-0', active === tabValue ? 'flex-1' : 'hidden');
 
   return (
-    <Tabs value={value} onValueChange={setValue}>
+    <Tabs value={active} onValueChange={setValue}>
       <View testID={testID} className={cn('min-h-0 flex-1', className)}>
         <TabsList className="mx-4 flex-row">
           {tabs.map(tab => (

@@ -106,4 +106,15 @@ describe('RecordTabs', () => {
     expect(isHidden(actions)).toBe(true);
     expect(screen.getByText('"billing":')).toBeTruthy();
   });
+
+  it('(f) shows the first tab when the selected tab is removed', () => {
+    const view: RecordTab = { value: 'view', label: 'View', content: <Text>V</Text> };
+    const edit: RecordTab = { value: 'edit', label: 'Edit', content: <Text>E</Text> };
+    const { rerender } = render(<RecordTabs tabs={[view, edit]} json={order} initialTab="edit" />);
+    expect(selected()).toBe('Edit');
+    rerender(<RecordTabs tabs={[view]} json={order} initialTab="edit" />);
+    expect(selected()).toBe('View');
+    expect(isHidden(screen.getByText('V'))).toBe(false);
+    expect(isHidden(screen.getByTestId('record-tabs-json'))).toBe(true);
+  });
 });
