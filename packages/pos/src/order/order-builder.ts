@@ -178,6 +178,7 @@ export interface OrderBuilder {
   addShipping(input: ChargeInput & { methodId?: string }): string;
   updateShipping(id: string, patch: Partial<ChargeInput & { methodId?: string }>): void;
   removeShipping(id: string): void;
+  /** Sets a line's quantity; a finite 0 or less removes the line. Throws a RangeError for a non-finite or positive part quantity (ADR-091). */
   updateQuantity(lineId: string, quantity: number): void;
   /**
    * Splits a line of quantity N into N lines of quantity 1 (v2's cart Split): the line keeps its id at quantity 1 and

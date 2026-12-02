@@ -51,6 +51,24 @@ describe('useSale stock guard', () => {
     }
   });
 
+  it('(q9) clears an invalid quantity after a valid update but preserves an unrelated refusal', () => {
+    const { result } = renderSale(guarded);
+    act(() => { result.current.add(entry, traits); });
+    const { id } = result.current.order.lineItems[0];
+    act(() => { expect(result.current.setQuantity(id, 1.5)).toBe(INVALID_QUANTITY); });
+    expect(result.current.error).toBe(INVALID_QUANTITY);
+    act(() => { expect(result.current.setQuantity(id, 2)).toBeNull(); });
+    expect(result.current.order.lineItems[0].quantity).toBe(2);
+    expect(result.current.error).toBeNull();
+
+    const invalid = { ...entry, variant: { ...entry.variant, id: 'x'.repeat(256) } };
+    const error = '"Shirt · Blue": the variant id is too long (max 255 characters)';
+    act(() => { expect(result.current.add(invalid, traits)).toBe(error); });
+    expect(result.current.error).toBe(error);
+    act(() => { expect(result.current.setQuantity(id, 3)).toBeNull(); });
+    expect(result.current.error).toBe(error);
+  });
+
   it('with preventOverselling off, an out-of-stock variant still adds', () => {
     const { result } = renderSale(pricing);
     act(() => { expect(result.current.add(withStock({ status: 'out_of_stock' }), traits)).toEqual({ lineId: expect.any(String) }); });

@@ -211,7 +211,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   // The live builder's tax context, the store's or its customer's, and the address it matched (#722), from one
   // `taxContextFor` call: a newer function mid-sale never changes the address the sale's lines were taxed on.
   const taxNow = useRef<SaleTax>({ taxContext });
-  // The stock refusal `error` shows, so a later successful `setQuantity` clears it and nothing else.
+  // Last own-input refusal from `setQuantity`/`addLine` (stock or quantity); the next successful `setQuantity` clears it and nothing else.
   const stockRefused = useRef<string | null>(null);
   // The default customer for a new sale, unless the server would refuse it: then the sale starts on guest.
   function defaulted(): CustomerSummary | null {
@@ -734,10 +734,11 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         return error.message;
       }
     },
-    /** Sets a line's quantity (0 or less removes it); returns the refusal `error` now shows, or null. With the store's `preventOverselling` and `stockFor`, a raise beyond the variant's stock is refused and the line is left as it was. */
+    /** Sets a line's quantity (a finite 0 or less removes it; a positive part or non-finite quantity is refused with INVALID_QUANTITY); returns the refusal `error` now shows, or null. With the store's `preventOverselling` and `stockFor`, a raise beyond the variant's stock is refused and the line is left as it was. */
     setQuantity(lineId: string, quantity: number): string | null {
       const held = editRefusal(); if (held) return held;
       if (!Number.isFinite(quantity) || (quantity > 0 && !isValidQuantity(quantity))) {
+        stockRefused.current = INVALID_QUANTITY;
         setError(INVALID_QUANTITY);
         return INVALID_QUANTITY;
       }
@@ -755,7 +756,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       setError((current) => current !== null && current === stockRefused.current ? null : current); // any other error stays
       return null;
     },
-    /** v2's cart Split: a line of quantity N becomes N lines of 1. Returns the refusal to show (SPLIT_FIXED_DISCOUNT), or null. */
+    /** v2's cart Split: a line of quantity N becomes N lines of 1. Returns the refusal to show (SPLIT_FIXED_DISCOUNT, SPLIT_PART_QUANTITY), or null. */
     splitLine(lineId: string): string | null {
       const held = editRefusal(); if (held) return held;
       try { builderNow.current.splitLine(lineId); return null; }
