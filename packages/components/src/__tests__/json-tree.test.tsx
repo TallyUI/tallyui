@@ -130,6 +130,8 @@ it('(j2) points arrows down for open containers and right for closed or empty on
   expect(screen.getByTestId('json-tree-toggle-root').textContent).toContain('▾');
   const billing = screen.getByTestId('json-tree-toggle-root.billing');
   expect(billing.textContent).toContain('▸');
+  expect(billing.querySelector('[aria-hidden="true"]')?.textContent).toBe('▸ ');
+  expect(billing.getAttribute('aria-label')).not.toMatch(/[▸▾]/);
   fireEvent.click(billing);
   expect(billing.textContent).toContain('▾');
   const empty = screen.getByTestId('json-tree-toggle-root.empty');
@@ -170,9 +172,11 @@ it('(j5) replaces circular references but preserves shared branches and bigint t
   }, null, 2));
 });
 
-it('(j6) names the copy button with its quoted key', () => {
-  render(<JsonTree value={order} copyText={vi.fn()} />);
-  expect(screen.getByRole('button', { name: 'Copy "billing"' })).toBe(screen.getByTestId('json-tree-copy-root.billing'));
+it("(j6) names the copy button with the raw key, and 'Copy all' at the root", () => {
+  render(<JsonTree value={order} copyText={vi.fn()} collapsed={2} />);
+  expect(screen.getByRole('button', { name: 'Copy billing' })).toBe(screen.getByTestId('json-tree-copy-root.billing'));
+  expect(screen.getByRole('button', { name: 'Copy 0' })).toBe(screen.getByTestId('json-tree-copy-root.items.0'));
+  expect(screen.getByRole('button', { name: 'Copy all' })).toBe(screen.getByTestId('json-tree-copy-root'));
 });
 
 it('(j7) uses the catalogue for singular and plural counts and the default empty text', () => {
@@ -181,10 +185,16 @@ it('(j7) uses the catalogue for singular and plural counts and the default empty
   expect(screen.getByText('2 items')).toBeTruthy();
   rerender(<JsonTree value={undefined} />);
   expect(screen.getByText('No data')).toBeTruthy();
-  const resources = { fr: { 'json_tree.item_one': '1 élément', 'json_tree.items': '{count} éléments', 'json_tree.no_data': 'Aucune donnée' } };
+  const resources = { fr: { 'json_tree.items_one': '{count} élément', 'json_tree.items_other': '{count} éléments', 'json_tree.no_data': 'Aucune donnée' } };
   rerender(<I18nProvider locale="fr" resources={resources}><JsonTree value={order} /></I18nProvider>);
   expect(screen.getByText('1 élément')).toBeTruthy();
   expect(screen.getByText('2 éléments')).toBeTruthy();
   rerender(<I18nProvider locale="fr" resources={resources}><JsonTree value={undefined} /></I18nProvider>);
   expect(screen.getByText('Aucune donnée')).toBeTruthy();
+});
+
+it('(j8) names each toggle by its raw key and count, without the arrow', () => {
+  render(<JsonTree value={{ billing: { a: 1 }, id: 7, note: 'x' }} />);
+  expect(screen.getByTestId('json-tree-toggle-root.billing').getAttribute('aria-label')).toBe('billing, 1 item');
+  expect(screen.getByTestId('json-tree-toggle-root').getAttribute('aria-label')).toBe('3 items');
 });

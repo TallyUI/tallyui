@@ -25,19 +25,22 @@ const undefinedColor = 'text-[#586e75] dark:text-[#6e8187]';
 interface NodeProps extends Pick<JsonTreeProps, 'copyText'> {
   value: unknown;
   label?: string;
+  /** The raw key, unquoted; the root has none. */
+  name?: string;
   path: string;
   ancestors: object[];
   collapsed: number;
   testID: string;
 }
 
-function JsonNode({ value, label, path, ancestors, collapsed, testID, copyText }: NodeProps): JSX.Element {
+function JsonNode({ value, label, name, path, ancestors, collapsed, testID, copyText }: NodeProps): JSX.Element {
   const t = useT();
   const [expanded, setExpanded] = useState(ancestors.length + 1 <= collapsed);
   const [fullString, setFullString] = useState(false);
   const prefix = label === undefined ? null : <Text className={keyClass}>{label}: </Text>;
   const copyButton = (read: () => string) => copyText && (
-    <Pressable accessibilityRole="button" accessibilityLabel={t('common.copy_value', { label: label ?? 'root' })}
+    <Pressable accessibilityRole="button" className="px-2"
+      accessibilityLabel={name === undefined ? t('json_tree.copy_all') : t('common.copy_value', { label: name })}
       testID={`${testID}-copy-${path}`} onPress={() => copyText(read())}>
       <Text className={`${font} text-muted-foreground`}> ⧉</Text>
     </Pressable>);
@@ -58,15 +61,17 @@ function JsonNode({ value, label, path, ancestors, collapsed, testID, copyText }
       const [open, close] = array ? ['[', ']'] : ['{', '}'];
       const showChildren = expanded && count > 0;
       const toggle = () => setExpanded(current => !current);
+      const countText = t('json_tree.items', { count });
       return (
         <View>
           <View className="flex-row">
-            <Pressable className="flex-row flex-wrap" onPress={toggle} accessibilityRole="button"
+            <Pressable className="flex-row flex-wrap shrink" onPress={toggle} accessibilityRole="button"
+              accessibilityLabel={[name, countText].filter(Boolean).join(', ')}
               accessibilityState={{ expanded }} aria-expanded={expanded} testID={`${testID}-toggle-${path}`}>
               <Text className={braceClass} accessibilityElementsHidden importantForAccessibility="no" aria-hidden>{showChildren ? '▾' : '▸'} </Text>
               {prefix}
               <Text className={braceClass}>{showChildren ? open : count ? `${open}…${close}` : open + close}</Text>
-              <Text className={`${font} text-muted-foreground`}> {count === 1 ? t('json_tree.item_one') : t('json_tree.items', { count })}</Text>
+              <Text className={`${font} text-muted-foreground`}> {countText}</Text>
             </Pressable>
             {copyButton(() => {
               const parents: object[] = [];
@@ -78,12 +83,12 @@ function JsonNode({ value, label, path, ancestors, collapsed, testID, copyText }
                   parents.push(child);
                 }
                 return child;
-              }, 2);
+              }, 2) ?? '';
             })}
           </View>
           {showChildren && <>
             <View style={{ paddingLeft: 15 }}>
-              {keys.map(key => <JsonNode key={key} label={array ? key : JSON.stringify(key)}
+              {keys.map(key => <JsonNode key={key} label={array ? key : JSON.stringify(key)} name={key}
                 value={(value as Record<string, unknown>)[key]} path={`${path}.${key}`}
                 ancestors={[...ancestors, value]} collapsed={collapsed} testID={testID} copyText={copyText} />)}
             </View>
@@ -113,7 +118,7 @@ function JsonNode({ value, label, path, ancestors, collapsed, testID, copyText }
     <View className="flex-row flex-wrap">
       {prefix}
       {typeof value === 'string' && value.length > 30 ? (
-        <Pressable accessibilityRole="button" accessibilityState={{ expanded: fullString }} aria-expanded={fullString}
+        <Pressable className="shrink" accessibilityRole="button" accessibilityState={{ expanded: fullString }} aria-expanded={fullString}
           testID={`${testID}-string-${path}`} onPress={() => setFullString(current => !current)}>{valueText}</Pressable>
       ) : valueText}
       {copyButton(() => typeof value === 'string' ? value : text)}
