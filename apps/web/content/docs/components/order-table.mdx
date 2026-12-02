@@ -14,7 +14,7 @@ import { OrderTable, type OrderTableColumn } from '@tallyui/components';
 ```tsx
 const columns: OrderTableColumn<Order>[] = [
   { id: 'number', header: 'Order Number', render: (o) => <Text>{o.reference}</Text>, sortValue: (o) => o.reference },
-  { id: 'date_created', header: 'Date Created', render: (o) => <Text>{o.date}</Text>, sortValue: (o) => Date.parse(o.placedAt) },
+  { id: 'date_created', header: 'Date Created', render: (o) => <Text>{o.placedAt}</Text>, sortValue: (o) => Date.parse(o.placedAt) },
   { id: 'total', header: 'Total', align: 'right', render: (o) => <Text>{o.total}</Text>, sortValue: (o) => o.totalMinor },
 ];
 

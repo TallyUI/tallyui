@@ -149,4 +149,30 @@ describe('OrderTable', () => {
     expect(screen.queryAllByTestId(/^order-table-row-/)).toHaveLength(0);
     expect(screen.getAllByRole('columnheader')).toHaveLength(5);
   });
+
+  it('(k) applies the defaultSort to the rows and header on first render', () => {
+    render(table({ defaultSort: { field: 'total', dir: 'asc' } }));
+    expect(rowIds()).toEqual(['b', 'a', 'c']);
+    expect(head('Total').getAttribute('aria-sort')).toBe('ascending');
+  });
+
+  it('(l) renders the supplied footer', () => {
+    render(table({ footer: <Text>Loading more orders</Text> }));
+    expect(screen.getByText('Loading more orders')).toBeDefined();
+  });
+
+  it('(m) calls onEndReached when the list scrolls to the end', () => {
+    const onEndReached = vi.fn();
+    render(table({ onEndReached }));
+    const list = screen.getAllByRole('rowgroup')[1].firstElementChild!;
+    Object.defineProperties(list, { scrollHeight: { value: 300 }, offsetHeight: { value: 100 } });
+    fireEvent.scroll(list, { target: { scrollTop: 200 } });
+    expect(onEndReached).toHaveBeenCalledOnce();
+  });
+
+  it('(n) sorts an invalid date last in the default newest-first view', () => {
+    const invalid = { ...items[0], id: 'invalid', placedAt: 'not a date' };
+    render(table({ items: [invalid, ...items] }));
+    expect(rowIds()).toEqual(['b', 'c', 'a', 'invalid']);
+  });
 });
