@@ -1,0 +1,20 @@
+import type { StoreClosure } from '@tallyui/core';
+
+/** One store Z closure as the Closures room lists it. The host stamps `day` and the names. */
+export interface ClosureRow {
+  closure: StoreClosure;
+  /** The closure's business day, `YYYY-MM-DD`: `closure.businessDay`, else its opening day in store time. */
+  day: string;
+  registerName?: string;
+  closerName?: string;
+  /** Closed on this device and not yet on the store. */
+  unsynced?: boolean;
+  /** Offline and not cached: the row is shown dimmed and cannot be opened. */
+  unavailable?: boolean;
+}
+
+/** An open or counting till in the room's scope (rendered by SessionCard, a later PR). */
+export interface OpenSessionRow {
+  id: string; registerName: string; openedAt: string; openedByName?: string;
+  sales?: number; expectedMinor?: number; status: 'open' | 'counting';
+}
