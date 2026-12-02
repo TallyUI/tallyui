@@ -18,6 +18,8 @@ export interface ClosureRow {
 /** An open or counting till in the room's scope (rendered by SessionCard, a later PR). */
 export interface OpenSessionRow {
   id: string; registerName: string; openedAt: string; openedByName?: string;
+  /** The opener's cashier id; the cashier filter matches it. */
+  openedBy?: string;
   sales?: number; expectedMinor?: number; status: 'open' | 'counting';
   /** Host-stamped counted opening float in minor units. Absent means unknown. */
   countedFloatMinor?: number;

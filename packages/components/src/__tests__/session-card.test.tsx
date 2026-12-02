@@ -1,0 +1,81 @@
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { SessionCard, type OpenSessionRow, type SessionCardProps } from '../reports';
+
+afterEach(cleanup);
+
+const session: OpenSessionRow = {
+  id: 'morning', registerName: 'Front', status: 'open', openedAt: '2026-12-02T08:30:00Z',
+  openedBy: 'cashier-7', openedByName: 'Ana', sales: 3, expectedMinor: 12550,
+};
+const defaults = { session, currency: 'GBP', timezone: 'Europe/Madrid' };
+const setup = (props: Partial<SessionCardProps> = {}) => render(<SessionCard {...defaults} {...props} />);
+const button = () => screen.getByTestId('reports-session-print');
+
+describe('SessionCard', () => {
+  it('keeps expected hidden for blind cashiers but retains the opener and sales count', () => {
+    const print = vi.fn();
+    setup({ blind: true, onPrintXReport: print });
+    expect(screen.queryByTestId('session-expected')).toBeNull();
+    expect(screen.queryByText('Expected')).toBeNull();
+    expect(screen.getByText('since 09:30 · Ana · 3 sales')).toBeTruthy();
+    expect(button().getAttribute('aria-disabled')).toBe('true');
+    fireEvent.click(button());
+    expect(print).not.toHaveBeenCalled();
+  });
+
+  it("shows expected cash and the opener's time in the store zone", () => {
+    setup({ session: { ...session, status: 'counting', sales: 1 } });
+    expect(screen.getByTestId('reports-session-card').textContent).toContain('● Open · Front');
+    expect(screen.getByText('since 09:30 · Ana · 1 sale')).toBeTruthy();
+    expect(screen.getByTestId('session-expected').textContent).toBe('£125.50');
+    expect(screen.getByText('Expected')).toBeTruthy();
+  });
+
+  it('draws the open session only for the cashier who opened it', () => {
+    const view = setup({ cashierId: session.openedBy });
+    expect(screen.getByTestId('reports-session-card')).toBeTruthy();
+    view.rerender(<SessionCard {...defaults} cashierId="cashier-8" />);
+    expect(view.container.firstChild).toBeNull();
+  });
+
+  it('renders nothing for a closed session', () => {
+    const view = setup({ session: { ...session, status: 'closed' as OpenSessionRow['status'] } });
+    expect(view.container.firstChild).toBeNull();
+  });
+
+  it('print X-report calls the host', async () => {
+    const print = vi.fn();
+    setup({ onPrintXReport: print });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Print X-report' })); });
+    expect(print).toHaveBeenCalledTimes(1);
+  });
+
+  it('a print rejection says printing failed, and the next press clears it', async () => {
+    let finish!: () => void;
+    const pending = new Promise<void>((resolve) => { finish = resolve; });
+    const print = vi.fn().mockRejectedValueOnce(new Error('offline')).mockReturnValueOnce(pending);
+    setup({ onPrintXReport: print });
+    await act(async () => { fireEvent.click(button()); });
+    expect(screen.getByTestId('session-print-error').textContent).toBe('Printing failed. Try again.');
+    expect(button().getAttribute('aria-disabled')).not.toBe('true');
+    await act(async () => { fireEvent.click(button()); });
+    expect(screen.queryByTestId('session-print-error')).toBeNull();
+    expect(button().getAttribute('aria-disabled')).toBe('true');
+    fireEvent.click(button());
+    expect(print).toHaveBeenCalledTimes(2);
+    await act(async () => { finish(); });
+    expect(button().getAttribute('aria-disabled')).not.toBe('true');
+  });
+
+  it('no Print button without onPrintXReport', () => {
+    setup();
+    expect(screen.queryByTestId('reports-session-print')).toBeNull();
+  });
+
+  it('falls back to Cashier with no opener name and drops the sales count when unknown', () => {
+    setup({ session: { ...session, openedByName: undefined, sales: undefined, expectedMinor: undefined } });
+    expect(screen.getByText('since 09:30 · Cashier')).toBeTruthy();
+    expect(screen.queryByTestId('session-expected')).toBeNull();
+  });
+});

@@ -301,6 +301,7 @@ export {
   SalesCardPanel, type SalesCardPanelProps, type SalesPanelId,
   ClosureList, type ClosureListProps, type ClosureFilter, type ClosureRow, type OpenSessionRow,
   ClosureStats, type ClosureStatsProps,
+  SessionCard, type SessionCardProps,
   ClosurePanel, type ClosurePanelProps,
   SalesFiltersBar, type SalesFiltersBarProps, type SalesFilters, type SalesOption,
   DateRangeMenu, type DateRangeMenuProps,
