@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { useEffect, type ReactNode } from 'react';
 import { Text } from 'react-native';
 import { OrderTable, type OrderTableColumn, type OrderTableProps } from '../order/order-table';
@@ -174,5 +174,79 @@ describe('OrderTable', () => {
     const invalid = { ...items[0], id: 'invalid', placedAt: 'not a date' };
     render(table({ items: [invalid, ...items] }));
     expect(rowIds()).toEqual(['b', 'c', 'a', 'invalid']);
+  });
+});
+
+describe('day headings and loading (PR2)', () => {
+  // Keys by the UTC date of the row's date field; the host decides the zone.
+  const dayOf = (row: Row) => (row.placedAt ? { key: row.placedAt.slice(0, 10), label: `Day ${row.placedAt.slice(0, 10)}` } : undefined);
+  // The list's test ids in document order, headings as `day:<key>` and rows by id.
+  const listOrder = () => screen.getAllByTestId(/^order-table-(row|day)-/).map((node) => {
+    const id = node.getAttribute('data-testid')!;
+    return id.startsWith('order-table-day-') ? 'day:' + id.slice(16) : id.slice(16);
+  });
+
+  it('(o) under the default date desc, heads each day before its first row, newest day first', () => {
+    render(table({ dayOf }));
+    expect(listOrder()).toEqual(['day:2026-12-02', 'b', 'day:2026-12-01', 'c', 'a']);
+    const heading = screen.getByTestId('order-table-day-2026-12-02');
+    expect(heading.getAttribute('role')).toBe('row');
+    expect(within(heading).getByRole('rowheader').textContent).toBe('Day 2026-12-02');
+    expect(screen.queryAllByRole('heading')).toHaveLength(0);
+  });
+
+  it('(p) after one press on Date Created (asc), heads the oldest day first', () => {
+    render(table({ dayOf }));
+    fireEvent.click(screen.getByTestId('order-table-sort-date_created'));
+    expect(head('Date Created').getAttribute('aria-sort')).toBe('ascending');
+    expect(listOrder()).toEqual(['day:2026-12-01', 'a', 'c', 'day:2026-12-02', 'b']);
+  });
+
+  it('(q) sorted by Total: no headings', () => {
+    render(table({ dayOf }));
+    fireEvent.click(screen.getByTestId('order-table-sort-total'));
+    expect(screen.queryAllByTestId(/^order-table-day-/)).toHaveLength(0);
+    expect(rowIds()).toEqual(['b', 'a', 'c']);
+  });
+
+  it('(r) without dayOf: no headings under date desc', () => {
+    render(table());
+    expect(screen.queryAllByTestId(/^order-table-day-/)).toHaveLength(0);
+  });
+
+  it('(s) sortItems={false} groups consecutive days in the given order, not by a seen-set', () => {
+    const late: Row = { ...items[0], id: 'a2', placedAt: '2026-12-01T20:00:00Z' };
+    render(table({ dayOf, sortItems: false, items: [items[0], items[1], late] }));
+    expect(listOrder()).toEqual(['day:2026-12-01', 'a', 'day:2026-12-02', 'b', 'day:2026-12-01', 'a2']);
+  });
+
+  it('(t) a row with no day gets no heading, and the next defined day after it does', () => {
+    const undated: Row = { id: 'u', reference: '#2', status: 'pending', customer: 'Di', totalMinor: 5 };
+    const later: Row = { ...items[1], id: 'b2' };
+    render(table({ dayOf, sortItems: false, items: [items[1], undated, later] }));
+    expect(listOrder()).toEqual(['day:2026-12-02', 'b', 'u', 'day:2026-12-02', 'b2']);
+  });
+
+  it('(u) loading with no items shows skeleton rows and no emptyState; with items, rows and no skeleton', () => {
+    const { rerender } = render(table({ items: [], loading: true, emptyState: <Text>No orders</Text> }));
+    expect(screen.getAllByTestId('order-table-skeleton-row').length).toBeGreaterThan(0);
+    expect(screen.getByLabelText('Loading').getAttribute('aria-busy')).toBe('true');
+    expect(screen.queryByText('No orders')).toBeNull();
+    expect(screen.getAllByRole('columnheader')).toHaveLength(5);
+    rerender(table({ loading: true, emptyState: <Text>No orders</Text> }));
+    expect(rowIds()).toEqual(['b', 'c', 'a']);
+    expect(screen.queryAllByTestId('order-table-skeleton-row')).toHaveLength(0);
+    expect(screen.queryByText('No orders')).toBeNull();
+  });
+
+  it('(v) repeated days in the given order render three headings without a duplicate key warning', () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      render(table({ dayOf, sortItems: false }));
+      expect(error.mock.calls.some((args) => args.join(' ').includes('same key'))).toBe(false);
+      expect(screen.getAllByTestId(/^order-table-day-/)).toHaveLength(3);
+    } finally {
+      error.mockRestore();
+    }
   });
 });

@@ -23,6 +23,9 @@ const orders: DemoOrder[] = [
 ];
 
 const dateFormat = new Intl.DateTimeFormat('en-AU', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' });
+const dayFormat = new Intl.DateTimeFormat('en-AU', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+// The demo keys days in UTC; a host keys them in its own zone.
+const dayOf = (o: DemoOrder) => ({ key: o.placedAt.slice(0, 10), label: dayFormat.format(new Date(o.placedAt)) });
 
 const columns: OrderTableColumn<DemoOrder>[] = [
   { id: 'status', header: 'Status', flex: 1.6, render: (o) => <OrderStatusBadge status={o.status} />, sortValue: (o) => o.status },
@@ -40,7 +43,7 @@ export default function OrderTableScreen() {
   return (
     <View className="flex-1 bg-background" testID="order-table-screen">
       <Stack.Screen options={{ title: 'OrderTable' }} />
-      <OrderTable items={orders} columns={columns} getRowId={(o) => o.id} onOpen={(o) => setOpened(o.id)} />
+      <OrderTable items={orders} columns={columns} getRowId={(o) => o.id} dayOf={dayOf} onOpen={(o) => setOpened(o.id)} />
       <Text testID="order-table-opened" className="p-3 text-sm text-muted-foreground">{opened ? `Opened ${opened}` : 'No order opened'}</Text>
     </View>
   );

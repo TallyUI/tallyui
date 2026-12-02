@@ -32,6 +32,8 @@ A column with `sortValue` gets a sort button in its header, named "Sort by" and 
 
 Leave `sort` undefined for the table to keep its own sort, starting from `defaultSort`.
 
+As in WCPOS v2's orders list, `dayOf` puts a day heading above each run of consecutive orders from one day while the table is sorted by `dayColumn`, in either direction; under any other sort there are no headings. The host keys and labels the day, so it decides the time zone. `loading` shows skeleton rows until the first items arrive.
+
 ## Props
 
 | Prop | Type | Default | Description |
@@ -47,6 +49,9 @@ Leave `sort` undefined for the table to keep its own sort, starting from `defaul
 | `onEndReached` | `() => void` | — | Called near the end of the list, for the next page |
 | `footer` | `ReactNode` | — | Drawn under the last row, e.g. a loading indicator |
 | `emptyState` | `ReactNode` | — | Shown under the header when there are no items |
+| `dayOf` | `(row) => { key, label } \| undefined` | — | The row's day, keyed and labelled by the host; heads each day under the `dayColumn` sort |
+| `dayColumn` | `string` | `'date_created'` | The column whose sort shows day headings |
+| `loading` | `boolean` | — | With no items, draws skeleton rows instead of `emptyState` |
 | `testID` | `string` | `'order-table'` | Prefix of the table's test ids |
 
 Rows are not buttons: an order opens from its chevron. Phone layouts, where v2 swaps the table for a list of rows, stay with the host.
