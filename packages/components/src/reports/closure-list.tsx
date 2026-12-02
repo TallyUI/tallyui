@@ -61,6 +61,7 @@ export function ClosureList({ rows, currency, timezone, now = () => new Date(), 
     else groups.set(row.day, [entry]);
   }
   const resultTone = (diff: number) => diff < 0 ? 'text-destructive' : diff > 0 ? 'text-success' : 'text-muted-foreground';
+  const dayTone = (diff: number) => diff < 0 ? 'text-destructive-text' : resultTone(diff);
   const dayHeading = (day: string) => {
     const parsed = new Date(`${day}T00:00:00Z`);
     const longDate = !Number.isNaN(parsed.valueOf()) && parsed.toISOString().slice(0, 10) === day ? date.format(parsed) : day;
@@ -77,7 +78,7 @@ export function ClosureList({ rows, currency, timezone, now = () => new Date(), 
     return (
       <View testID={`closure-day-${day}`} className="flex-row items-center justify-between bg-muted px-3 py-2">
         <Text>{day === today ? 'Today' : day === yesterday ? 'Yesterday' : longDate}</Text>
-        {summary && <Text className="text-muted-foreground tabular-nums">{`${money(counted)} counted · `}<Text className={resultTone(diff)}>{summary}</Text></Text>}
+        {summary && <Text className="text-muted-foreground tabular-nums">{`${money(counted)} counted · `}<Text className={dayTone(diff)}>{summary}</Text></Text>}
       </View>
     );
   };

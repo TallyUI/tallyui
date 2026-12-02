@@ -35,6 +35,8 @@
   /* Destructive */
   --color-destructive: #dc2626;
   --color-destructive-foreground: #ffffff;
+  /* Destructive words on muted and accent surfaces: AA 4.5:1 where destructive is not */
+  --color-destructive-text: #b91c1c;
 
   /* Success */
   --color-success: #047857;
@@ -122,6 +124,8 @@
     /* Destructive */
     --color-destructive: #dc2626;
     --color-destructive-foreground: #ffffff;
+    /* Destructive words on muted and accent surfaces: AA 4.5:1 where destructive is not */
+    --color-destructive-text: #b91c1c;
 
     /* Success */
     --color-success: #047857;
@@ -208,6 +212,8 @@
     /* Destructive */
     --color-destructive: #f85149;
     --color-destructive-foreground: #0d1117;
+    /* Destructive words on muted and accent surfaces: AA 4.5:1 where destructive is not */
+    --color-destructive-text: #ff7b72;
 
     /* Success */
     --color-success: #3fb950;

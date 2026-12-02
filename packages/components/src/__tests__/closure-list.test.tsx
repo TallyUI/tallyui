@@ -39,9 +39,17 @@ describe('ClosureList', () => {
     ]);
   });
 
-  it.each([[today, 'short', 'text-destructive'], [yesterday, 'over', 'text-success']])('colours the day result by its sign: %s', (day, sign, tone) => {
+  it.each([[today, 'short', 'text-destructive-text'], [yesterday, 'over', 'text-success']])('colours the day result by its sign: %s', (day, sign, tone) => {
     setup([row('short'), row('over', yesterday, { counted: { cash: 1025 } })]);
     expect(within(get(`closure-day-${day}`)).getByText(`${money(25)} ${sign}`).dataset.class?.split(' ')).toContain(tone);
+  });
+
+  it("a short day's result uses the muted-safe ink, the row keeps destructive", () => {
+    setup([row('short')]);
+    const dayClasses = within(get(`closure-day-${today}`)).getByText(`${money(25)} short`).dataset.class?.split(' ');
+    expect(dayClasses).toContain('text-destructive-text');
+    expect(dayClasses).not.toContain('text-destructive');
+    expect(classes('closure-difference-short')).toContain('text-destructive');
   });
 
   it('shows the raw day when it is not a date', () => {
@@ -163,7 +171,7 @@ describe('ClosureList', () => {
       row('short', today, { expected: { cash: 1000 }, counted: { cash: 975 } }),
     ]);
     expect(text(`closure-day-${today}`)).toContain(`${money(25)} short`);
-    expect(within(get(`closure-day-${today}`)).getByText(`${money(25)} short`).dataset.class?.split(' ')).toContain('text-destructive');
+    expect(within(get(`closure-day-${today}`)).getByText(`${money(25)} short`).dataset.class?.split(' ')).toContain('text-destructive-text');
   });
 
   it('filters All, Open and Closed without changing the scope count', () => {
