@@ -1,9 +1,10 @@
-import { useState, type JSX, type ReactNode } from 'react';
+import { useRef, useState, type JSX, type ReactNode } from 'react';
 import { FlatList, Pressable, View } from 'react-native';
 import { sortProducts } from '@tallyui/pos';
 import { cn } from '@tallyui/theme';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell, Text, Button, ChevronDownIcon, ChevronRightIcon, Skeleton,
   skeletonCount } from '../ui';
+import { useRowKeyboard } from './use-row-keyboard';
 
 // v2's orders actions column (initial-settings `actions` width 56): a 40 px icon button centred with 8 px either side.
 const OPEN_WIDTH = 56;
@@ -94,6 +95,18 @@ export function OrderTable<Row>({
     }
     data = grouped;
   }
+  // The keyboard moves through the order rows in drawn order; day headings are never in it (v2 KeyboardRow).
+  const ids = rows.map(getRowId);
+  const listRef = useRef<FlatList<Row | DayItem>>(null);
+  const keyboard = useRowKeyboard(ids, (id) => {
+    const row = rows.find((candidate) => getRowId(candidate) === id);
+    if (row !== undefined) onOpen?.(row);
+  }, (index) => {
+    const itemIndex = data.findIndex((item) => !(item instanceof DayItem) && getRowId(item) === ids[index]);
+    if (itemIndex >= 0) listRef.current?.scrollToIndex({ index: itemIndex, viewPosition: 0.5, animated: false });
+  });
+  // Without onOpen there is nothing to open, so no keyboard: no tabIndex, no key handler, no ring.
+  const keys = onOpen && keyboard.onKeyDown ? keyboard : undefined;
 
   // v2 data-table/header.tsx:47-52: the active column flips, another column starts ascending, and nothing clears.
   const changeSort = (id: string) => {
@@ -148,9 +161,14 @@ export function OrderTable<Row>({
             </TableRow>
           ))}
         </TableBody>
-      ) : <TableBody className="flex-1">
+      ) : <TableBody className="flex-1" testID={`${testID}-keyboard`} tabIndex={keys ? 0 : undefined}
+        {...{ onKeyDown: keys?.onKeyDown } /* RN's View types lack onKeyDown; react-native-web passes it to the div. */}>
         <FlatList
+          ref={listRef}
           data={data}
+          extraData={keys ? { focusIndex: keys.focusIndex, ring: keys.ring } : undefined}
+          // A row not yet measured cannot be scrolled to; the browser's own focus() scrolls it into view.
+          onScrollToIndexFailed={() => {}}
           keyExtractor={(item) => (item instanceof DayItem ? `day-${item.key}-${item.rowId}` : getRowId(item))}
           onEndReached={onEndReached}
           onEndReachedThreshold={END_THRESHOLD}
@@ -164,8 +182,15 @@ export function OrderTable<Row>({
               </View>
             );
             const id = getRowId(item);
+            const index = ids.indexOf(id);
+            const focused = keys !== undefined && keys.focusIndex === index;
             return (
-              <TableRow testID={`${testID}-row-${id}`}>
+              <TableRow testID={`${testID}-row-${id}`} {...(keys ? {
+                dataSet: { orderRow: id }, tabIndex: focused ? 0 : -1, onFocus: () => keys.focusFrom(index),
+                ref: (node: View | null) => keys.focusRow(index, node),
+                // The ring marks keyboard focus only: a click focuses the row too. Uniwind has no `focus-visible:`, so the hook decides.
+                className: cn(focused && keys.ring && 'web:outline-2 web:outline-primary web:-outline-offset-2'),
+              } : {})}>
                 {columns.map((column) => (
                   <TableCell key={column.id} style={columnStyle(column)}
                     className={cn('justify-center px-3 py-1.5', column.width !== undefined && 'flex-none', column.align && ALIGN[column.align],

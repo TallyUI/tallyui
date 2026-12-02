@@ -1,8 +1,17 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { useEffect, type ReactNode } from 'react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { forwardRef, useEffect, type ElementType, type ReactNode } from 'react';
 import { Text } from 'react-native';
 import { OrderTable, type OrderTableColumn, type OrderTableProps } from '../order/order-table';
+
+// react-native-web atomizes className into hashed classes, so copy it to data-class (as avatar.test.tsx does),
+// keeping any dataSet the component gives (the row's data-order-row).
+vi.mock('react-native', async (importOriginal) => {
+  const rn = await importOriginal<typeof import('react-native')>();
+  const withClass = (Base: ElementType) => forwardRef((props: { className?: string; dataSet?: object }, ref) =>
+    <Base ref={ref} {...props} dataSet={{ ...props.dataSet, class: props.className }} />);
+  return { ...rn, View: withClass(rn.View) };
+});
 
 interface Row { id: string; reference: string; status: string; customer: string; placedAt?: string; totalMinor: number }
 
@@ -248,5 +257,73 @@ describe('day headings and loading (PR2)', () => {
     } finally {
       error.mockRestore();
     }
+  });
+});
+
+describe('row keyboard (web)', () => {
+  const dayOf = (row: Row) => (row.placedAt ? { key: row.placedAt.slice(0, 10), label: row.placedAt.slice(0, 10) } : undefined);
+  const row = (id: string) => screen.getByTestId(`order-table-row-${id}`);
+  const press = (key: string, target: Element = screen.getByTestId('order-table-keyboard')) => fireEvent.keyDown(target, { key });
+  const ringed = (id: string) => (row(id).getAttribute('data-class') ?? '').includes('web:outline-primary');
+
+  it('(k1) ↓ ↓ ↑ moves focus through the order rows in drawn order, clamped at the top', () => {
+    render(table({ onOpen: vi.fn() }));
+    press('ArrowDown');
+    expect(document.activeElement).toBe(row('b'));
+    press('ArrowDown');
+    expect(document.activeElement).toBe(row('c'));
+    press('ArrowUp');
+    expect(document.activeElement).toBe(row('b'));
+    press('ArrowUp');
+    expect(document.activeElement).toBe(row('b'));
+    expect(row('b').getAttribute('tabindex')).toBe('0');
+    expect(row('c').getAttribute('tabindex')).toBe('-1');
+  });
+
+  it('(k2) under day headings, ↓ from the first row goes to the second order row, never a heading', () => {
+    render(table({ onOpen: vi.fn(), dayOf }));
+    expect(screen.getAllByTestId(/^order-table-day-/)).toHaveLength(2);
+    press('ArrowDown');
+    expect(document.activeElement).toBe(row('b'));
+    press('ArrowDown');
+    expect(document.activeElement).toBe(row('c'));
+  });
+
+  it('(k3) ↓ then Enter opens the first drawn row once', () => {
+    const onOpen = vi.fn();
+    render(table({ onOpen }));
+    press('ArrowDown');
+    expect(press('Enter', document.activeElement!)).toBe(false);
+    expect(onOpen).toHaveBeenCalledOnce();
+    expect(onOpen).toHaveBeenCalledWith(items[1]);
+  });
+
+  it('(k4) Enter on a control inside a row is left to that control', () => {
+    const onOpen = vi.fn();
+    render(table({ onOpen, columns: columns((r) => <Text role="button" testID={`chip-${r.id}`}>chip</Text>) }));
+    press('ArrowDown');
+    expect(document.activeElement).toBe(row('b'));
+    press('Enter', screen.getByTestId('chip-b'));
+    expect(onOpen).not.toHaveBeenCalled();
+  });
+
+  it('(k5) the ring shows after a key move, not after a click focus', () => {
+    render(table({ onOpen: vi.fn() }));
+    press('ArrowDown');
+    expect(ringed('b')).toBe(true);
+    act(() => (row('a') as HTMLElement).focus());
+    expect(document.activeElement).toBe(row('a'));
+    expect(row('a').getAttribute('tabindex')).toBe('0');
+    expect(ringed('a')).toBe(false);
+    expect(ringed('b')).toBe(false);
+  });
+
+  it('(k6) without onOpen: no tabindex in the body, and ↓ does nothing', () => {
+    render(table());
+    const body = screen.getByTestId('order-table-keyboard');
+    expect(body.hasAttribute('tabindex')).toBe(false);
+    expect(body.querySelectorAll('[tabindex]')).toHaveLength(0);
+    expect(press('ArrowDown')).toBe(true);
+    expect(document.activeElement).toBe(document.body);
   });
 });

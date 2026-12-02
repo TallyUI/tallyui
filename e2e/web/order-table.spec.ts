@@ -74,6 +74,15 @@ test.describe('OrderTable (v2 orders list)', () => {
     await expect(page.getByTestId('order-table-row-ord_10')).toContainText('−$48.00');
   });
 
+  test('(e3) ArrowDown twice and Enter open the second drawn order', async ({ page }) => {
+    await page.getByTestId('order-table-keyboard').focus();
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('ArrowDown');
+    await expect(page.getByTestId('order-table-row-ord_1009')).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(page.getByTestId('order-table-opened')).toHaveText('Opened ord_1009');
+  });
+
   test('saves the parity screenshot beside v2', async ({ page }) => {
     const dir = `${SCREENS}/tallyui/order-table`;
     mkdirSync(dir, { recursive: true });
