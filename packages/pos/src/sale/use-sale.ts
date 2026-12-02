@@ -22,7 +22,7 @@ import { isRegisterClosing } from '../register/closing';
 import { createLogger } from '../logging';
 import type { CatalogueEntry } from './catalogue';
 import { addEntryToCart, CartError, entryLineName } from './cart';
-import { stockRefusal } from './stock-guard';
+import { stockRefusal, stockWarning } from './stock-guard';
 import { productCategories } from '../product/categories';
 import { COUPONS_UNSUPPORTED, type SaleDiscountCodes, type SaleDiscountState } from './discount-codes';
 
@@ -31,6 +31,8 @@ export const saleLogger = createLogger('sale');
 
 export type SaleStage = { kind: 'cart' } | { kind: 'tender'; method: 'cash' | 'external' }
   | { kind: 'receipt'; order: SentOrder; posOrder: PosOrder };
+/** An event, not a state: seq grows by one on every warning so a host can show each one once. */
+export type SaleWarning = { kind: 'backorder'; name: string; seq: number };
 /** TallyUI finalizeOrder's refusal below order.create v2 (c19a203), shown when the discount is applied; finalize stays the backstop. */
 export const DISCOUNTS_UNSUPPORTED = 'finalize: discounts are not supported by the server yet (order.create v2)';
 /** Every sale change refuses with this while a completion is pending (see `complete()`). */
@@ -239,6 +241,11 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   const [order, setOrder] = useState(() => rendered.getSnapshot());
   const [stage, setStage] = useState<SaleStage>({ kind: 'cart' });
   const [saleError, setError] = useState<string | null>(null);
+  const [warning, setWarning] = useState<SaleWarning | null>(null);
+  const warningSeq = useRef(0);
+  function warn(name: string) {
+    setWarning({ kind: 'backorder', name, seq: ++warningSeq.current });
+  }
   // App configuration is checked on every render (so on mount and on each change), by finalize's own rule, which
   // stays the backstop: while it's bad, `error` shows it and complete() refuses, before the first sale's money.
   const configError = referenceError('cashierRef', opts.cashierRef) ?? referenceError('registerId', opts.registerId);
@@ -663,7 +670,10 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     return writeOrderDraft(drafts, stale ? patchSale(snapshot, { coupons: keptCoupons.current, couponPricesStale: true }) : snapshot, builderNow.current.getCashRoundingParts()).then(() => null);
   }
   const result = {
-    order, stage, error, idle,
+    order, stage, error,
+    /** Last backorder warning after an add or quantity raise past stock on a notify product with preventOverselling on. Never cleared; compare seq for the host-placed toast (A2). */
+    warning,
+    idle,
     /** #722: the address the sale's customer is taxed by (WooCommerce's `tax_based_on`), for a "Tax based on" panel; undefined without `taxContextFor`. */
     taxLocation,
     /** The store's capabilities as passed in: a component offers fees, shipping and custom lines
@@ -694,10 +704,13 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
           const ids = productCategories(entry.product, traits).map(({ id }) => ({ id: Number(id) })).filter(({ id }) => Number.isSafeInteger(id));
           if (ids.length) categories.current.set(productId, ids);
         }
+        let pendingWarning: 'backorder' | null = null;
         if (settings.preventOverselling) {
           const stock = opts.stockFor?.(entry.variant.id) ?? entry.variant.stock;
-          const refused = stockRefusal(stock, unitsInCart(entry.variant.id) + 1, entryLineName(entry, traits));
+          const requested = unitsInCart(entry.variant.id) + 1;
+          const refused = stockRefusal(stock, requested, entryLineName(entry, traits));
           if (refused) { stockRefused.current = refused; setError(refused); return refused; }
+          pendingWarning = stockWarning(stock, requested);
         }
         const lineId = addEntryToCart(builder, entry, traits, madeWith.current.currency);
         // A new line whose id or v3 tax code finalize would refuse is taken off at once, in finalize's
@@ -709,6 +722,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
           : referenceError(`${name}: the product id`, line.productId),
         ...taxLines.map((tax) => referenceError(`${name}: the tax code`, tax.code))].find((message) => message !== null);
         if (refused) { builder.removeItem(lineId); setError(refused); return refused; }
+        if (pendingWarning === 'backorder') warn(entryLineName(entry, traits));
         setError(null);
         return { lineId };
       } catch (error) {
@@ -721,11 +735,16 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     setQuantity(lineId: string, quantity: number): string | null {
       const held = editRefusal(); if (held) return held;
       const line = builderNow.current.getSnapshot().lineItems.find((item) => item.id === lineId);
+      let pendingWarning: 'backorder' | null = null;
       if (settings.preventOverselling && opts.stockFor && line && !line.custom && line.variantId !== undefined && quantity > line.quantity) {
-        const refused = stockRefusal(opts.stockFor(line.variantId), unitsInCart(line.variantId, lineId) + quantity, line.name);
+        const stock = opts.stockFor(line.variantId);
+        const requested = unitsInCart(line.variantId, lineId) + quantity;
+        const refused = stockRefusal(stock, requested, line.name);
         if (refused) { stockRefused.current = refused; setError(refused); return refused; }
+        pendingWarning = stockWarning(stock, requested);
       }
       builderNow.current.updateQuantity(lineId, quantity);
+      if (pendingWarning === 'backorder' && line) warn(line.name);
       setError((current) => current !== null && current === stockRefused.current ? null : current); // any other error stays
       return null;
     },

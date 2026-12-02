@@ -1,6 +1,6 @@
 import type { StockLevel } from '@tallyui/core';
 import { describe, expect, it } from 'vitest';
-import { stockRefusal } from './stock-guard';
+import { stockRefusal, stockWarning } from './stock-guard';
 
 describe('stockRefusal', () => {
   it.each<[StockLevel | undefined, number, string | null]>([
@@ -20,5 +20,22 @@ describe('stockRefusal', () => {
     [{ status: 'out_of_stock', quantity: -3, backorders: 'no' }, 1, 'Only 0 available for Shirt'],
   ])('stock %j with %i requested returns %s', (stock, requested, expected) => {
     expect(stockRefusal(stock, requested, 'Shirt')).toBe(expected);
+  });
+});
+
+describe('stockWarning', () => {
+  it.each<[StockLevel | undefined, number, 'backorder' | null]>([
+    [{ status: 'in_stock', quantity: 2, backorders: 'notify' }, 3, 'backorder'],
+    [{ status: 'in_stock', quantity: 2, backorders: 'yes' }, 3, null],
+    [{ status: 'in_stock', quantity: 2, backorders: 'no' }, 3, null],
+    [{ status: 'in_stock', quantity: 2, backorders: 'notify' }, 2, null],
+    [{ status: 'in_stock', quantity: 0.3, backorders: 'notify' }, 0.1 + 0.2, null],
+    [{ status: 'in_stock', quantity: 3, backorders: 'notify' }, 3.0000004, 'backorder'],
+    [{ status: 'backorder' }, 5, null],
+    [{ status: 'backorder', quantity: 2 }, 3, null],
+    [{ status: 'unknown', backorders: 'notify' }, 1, null],
+    [undefined, 1, null],
+  ])('stock %j with %s requested returns %s', (stock, requested, expected) => {
+    expect(stockWarning(stock, requested)).toBe(expected);
   });
 });
