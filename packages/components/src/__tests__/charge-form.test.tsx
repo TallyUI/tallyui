@@ -577,6 +577,14 @@ describe('ChargeForm reads the store money format (#1086)', () => {
       expect(onApply.mock.calls[0][0]).not.toHaveProperty('methodId');
     });
 
+    it('M6: an empty shippingMethods list shows no select and omits the methodId key', () => {
+      const onApply = ship({ shippingMethods: [] });
+      expect(trigger()).toBeNull();
+      input('Amount', '5');
+      click('Add to Cart');
+      expect(onApply.mock.calls[0][0]).not.toHaveProperty('methodId');
+    });
+
     it('(d) the fee kind shows no select', () => {
       const onApply = ship({ kind: 'fee', shippingMethods: methods });
       expect(trigger()).toBeNull();

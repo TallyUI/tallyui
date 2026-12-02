@@ -52,4 +52,13 @@ describe('Cart shipping method (D7)', { timeout: 20_000 }, () => {
     expect(sale.order.shipping).toHaveLength(1);
     expect(sale.order.shipping![0].methodId).toBeUndefined();
   });
+
+  it('M8: saving an untouched shipping line without a method keeps the same row', () => {
+    addShipping(shippingMethods);
+    const row = sale.order.shipping![0];
+    click('Edit total of Delivery');
+    click('Edit Delivery');
+    click('Save');
+    expect(sale.order.shipping![0]).toBe(row);
+  });
 });
