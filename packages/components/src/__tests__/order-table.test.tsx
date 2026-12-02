@@ -237,4 +237,15 @@ describe('day headings and loading (PR2)', () => {
     expect(screen.queryAllByTestId('order-table-skeleton-row')).toHaveLength(0);
     expect(screen.queryByText('No orders')).toBeNull();
   });
+
+  it('(r) repeated days in the given order render three headings without a duplicate key warning', () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      render(table({ dayOf, sortItems: false }));
+      expect(error.mock.calls.some((args) => args.join(' ').includes('same key'))).toBe(false);
+      expect(screen.getAllByTestId(/^order-table-day-/)).toHaveLength(3);
+    } finally {
+      error.mockRestore();
+    }
+  });
 });

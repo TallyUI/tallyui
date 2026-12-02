@@ -20,7 +20,7 @@ const SKELETON_ROW_HEIGHT = 48;
 const ALIGN = { left: 'items-start', center: 'items-center', right: 'items-end' } as const;
 
 /** A day heading in the list data; a class so `instanceof` tells it from any host row. */
-class DayItem { constructor(readonly key: string, readonly label: string) {} }
+class DayItem { constructor(readonly key: string, readonly label: string, readonly rowId: string) {} }
 
 export interface OrderTableColumn<Row> {
   /** Stable id; the sort's `field` names a column by it. */
@@ -88,7 +88,7 @@ export function OrderTable<Row>({
     let previous: string | undefined;
     for (const row of rows) {
       const day = dayOf(row);
-      if (day && day.key !== previous) grouped.push(new DayItem(day.key, day.label));
+      if (day && day.key !== previous) grouped.push(new DayItem(day.key, day.label, getRowId(row)));
       grouped.push(row);
       previous = day?.key;
     }
@@ -151,7 +151,7 @@ export function OrderTable<Row>({
       ) : <TableBody className="flex-1">
         <FlatList
           data={data}
-          keyExtractor={(item) => (item instanceof DayItem ? `day-${item.key}` : getRowId(item))}
+          keyExtractor={(item) => (item instanceof DayItem ? `day-${item.key}-${item.rowId}` : getRowId(item))}
           onEndReached={onEndReached}
           onEndReachedThreshold={END_THRESHOLD}
           ListFooterComponent={footer ? <View>{footer}</View> : null}
