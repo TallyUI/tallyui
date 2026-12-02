@@ -238,12 +238,36 @@ describe('collectTerminalLeg', () => {
     expect(collect).toHaveBeenCalledWith({ ...input, legId: 'leg-1', handoff: null, tipEligibleMinor: null });
   });
 
+  it.each(['captured', 'authorized'] as const)('reports an unrecorded %s payment when the sale refuses the status', async outcome => {
+    const sale = fakeSale();
+    sale.setTenderStatus.mockReturnValue(false);
+    const driver = stub(async () => ({ ...authorized, outcome, amountMinor: 1100 }));
+    const result = await collectTerminalLeg({ ...input, sale, driver });
+    expect(result).toMatchObject({ outcome: 'unrecorded', collect: { outcome }, chargedMinor: 1100 });
+    expect(sale.setTenderStatus).toHaveBeenCalledTimes(1);
+  });
+
+  it('retains the capture and reports the error when the sale throws recording it', async () => {
+    const sale = fakeSale();
+    sale.setTenderStatus.mockImplementation(() => { throw new Error('gone'); });
+    const driver = stub(async () => ({ ...authorized, outcome: 'captured' }));
+    const result = await collectTerminalLeg({ ...input, sale, driver });
+    expect(result).toMatchObject({ outcome: 'unrecorded', failureReason: 'gone', collect: { outcome: 'captured' } });
+  });
+
+  it('reports a decline as failed when the sale refuses the status', async () => {
+    const sale = fakeSale();
+    sale.setTenderStatus.mockReturnValue(false);
+    const driver = stub(async () => ({ ...authorized, outcome: 'declined' }));
+    expect((await collectTerminalLeg({ ...input, sale, driver })).outcome).toBe('failed');
+  });
+
   it.each(['addTender', 'voidTender', 'setTenderStatus'] as const)('stops after %s throws', async call => {
     const sale = fakeSale();
     sale[call].mockImplementation(() => { throw new Error('sale error'); });
     const collect = vi.fn(async (): Promise<CollectResult> => ({ ...authorized, outcome: call === 'voidTender' ? 'cancelled' : 'captured' }));
     const result = await collectTerminalLeg({ ...input, sale, driver: stub(collect) });
-    expect(result).toMatchObject({ outcome: 'failed', failureReason: 'sale error', legId: call === 'addTender' ? null : 'leg-1' });
+    expect(result).toMatchObject({ outcome: call === 'setTenderStatus' ? 'unrecorded' : 'failed', failureReason: 'sale error', legId: call === 'addTender' ? null : 'leg-1' });
     expect(collect).toHaveBeenCalledTimes(call === 'addTender' ? 0 : 1);
     expect(sale.addTender).toHaveBeenCalledTimes(1);
     expect(sale.voidTender).toHaveBeenCalledTimes(call === 'voidTender' ? 1 : 0);

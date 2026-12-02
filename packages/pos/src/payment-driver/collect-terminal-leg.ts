@@ -19,7 +19,8 @@ export interface CollectTerminalLegInput {
   sale: TerminalLegSale;
 }
 
-export type TerminalLegOutcome = 'refused' | 'captured' | 'authorized' | 'failed' | 'voided';
+/** `unrecorded`: the terminal took the money (captured or authorized) but the sale did not record the status; the caller must void or refund it on the terminal; `collect` holds the provider refs. */
+export type TerminalLegOutcome = 'refused' | 'captured' | 'authorized' | 'failed' | 'voided' | 'unrecorded';
 
 export interface TerminalLegResult {
   /** The leg's payment id; null when addTender refused and the driver was never called. */
@@ -60,13 +61,14 @@ export async function collectTerminalLeg(input: CollectTerminalLegInput): Promis
     result.failureReason = collect.failureReason ?? null;
     if (collect.outcome === 'cancelled' && method.capabilities.void && sale.voidTender(legId)) {
       result.outcome = 'voided';
+    } else if (collect.outcome === 'captured' || collect.outcome === 'authorized') {
+      result.outcome = 'unrecorded';
+      if (sale.setTenderStatus(legId, collect.outcome)) result.outcome = collect.outcome;
     } else {
-      const status = collect.outcome === 'captured' || collect.outcome === 'authorized' ? collect.outcome : 'failed';
-      sale.setTenderStatus(legId, status);
-      result.outcome = status;
+      sale.setTenderStatus(legId, 'failed');
     }
     return result;
   } catch (error) {
-    return { ...result, outcome: 'failed', failureReason: error instanceof Error ? error.message : String(error) };
+    return { ...result, failureReason: error instanceof Error ? error.message : String(error) };
   }
 }
