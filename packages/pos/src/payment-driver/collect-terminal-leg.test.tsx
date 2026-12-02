@@ -322,6 +322,25 @@ describe('collectTerminalLeg', () => {
     expect(sale.result.current.order.payments[0].partial).toMatchObject({ status: 'captured', chargedMinor: 0 });
   });
 
+  it.each([899.5, -5])('(a15) keeps the leg pending without a partial for invalid reader amount %s', async amountMinor => {
+    const sale = liveSale();
+    const collection = sale.start(stub(async () => ({ ...authorized, outcome: 'captured', amountMinor })));
+    await act(async () => { expect(await collection).toMatchObject({ outcome: 'unrecorded', failureReason: 'invalid_amount', chargedMinor: null }); });
+    sale.expectLeg('pending', 0, 1000);
+    expect(sale.result.current.order.payments[0].partial).toBeUndefined();
+  });
+
+  it('(a16) reports a partial refused after the pending leg was voided', async () => {
+    const sale = liveSale();
+    const collection = sale.start(stub(async ({ legId }) => {
+      expect(sale.result.current.voidTender(legId)).toBe(true);
+      return { ...authorized, outcome: 'captured', amountMinor: 400 };
+    }));
+    await act(async () => { expect(await collection).toMatchObject({ outcome: 'unrecorded', failureReason: 'partial_unrecorded', chargedMinor: 400 }); });
+    sale.expectLeg('voided', 0, 0);
+    expect(sale.result.current.order.payments[0].partial).toBeUndefined();
+  });
+
   it('reports the amount the device charged without changing the amount recorded', async () => {
     const sale = liveSale();
     const collection = sale.start(stub(async () => ({ ...authorized, outcome: 'captured', amountMinor: 1100 })));

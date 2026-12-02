@@ -145,6 +145,7 @@
 	"pos_checkout.partial_refunded_button": "I've refunded it",
 	"pos_checkout.partial_void_failed": "The reader couldn't void it: {reason}",
 	"pos_checkout.partial_void_unrecorded": "The reader gave back {taken}, but the sale didn't record it. Confirm the refund to close it.",
+	"pos_checkout.partial_refused": "This payment couldn't be updated. Check the message above and try again.",
 	"pos_checkout.partial_refund_question": "Confirm the refund",
 	"pos_checkout.partial_refund_note": "Only confirm once the money is back with the customer. The payment is then marked refunded by cashier.",
 	"pos_checkout.partial_refund_confirm": "I've refunded {taken} on the reader, ref {reference}",

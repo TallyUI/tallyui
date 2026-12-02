@@ -44,7 +44,7 @@ async function underCharge(voidMethod?: PaymentDriver['void'], outcome: 'capture
     });
     return response;
   };
-  return { result, legId, collect, resolve };
+  return { result, legId, driver, collect, resolve };
 }
 
 afterEach(cleanup);
@@ -128,6 +128,28 @@ describe('resolvePartialLeg', () => {
     const { result, resolve } = await underCharge(voidSpy(), 'authorized');
     expect((await resolve('void')).outcome).toBe('voided');
     expect(result.current.order.payments).toMatchObject([{ status: 'voided', partial: { status: 'authorized', resolution: 'voided' } }]);
+  });
+
+  it('(r13) refuses a second reader void until the first settles', async () => {
+    let finish!: () => void;
+    const reverse = voidSpy().mockImplementationOnce(() => new Promise(resolve => { finish = () => resolve({ ok: true }); }));
+    const { result, legId, driver } = await underCharge(reverse);
+    const input = { action: 'void', sale: result.current, legId, driver, currency } as const;
+    await act(async () => {
+      const first = resolvePartialLeg(input);
+      expect(await resolvePartialLeg(input)).toEqual({ outcome: 'refused', reason: 'in_flight' });
+      expect(reverse).toHaveBeenCalledTimes(1);
+      finish();
+      expect(await first).toEqual({ outcome: 'voided', reason: null });
+    });
+  });
+
+  it('(r14) releases the leg when the reader void throws', async () => {
+    const reverse = voidSpy().mockImplementationOnce(() => { throw new Error('offline'); });
+    const { resolve } = await underCharge(reverse);
+    expect(await resolve('void')).toEqual({ outcome: 'void_failed', reason: 'offline' });
+    expect(await resolve('void')).toEqual({ outcome: 'voided', reason: null });
+    expect(reverse).toHaveBeenCalledTimes(2);
   });
 
   it('(r12) keeps the refunded record on cancel and pre-fills the full tender', async () => {

@@ -130,6 +130,15 @@ describe('OrderBuilder rounding parts (ADR-094 item 8)', () => {
 });
 
 describe('OrderBuilder', () => {
+  it('(r15) refuses to resolve a pending external leg with an already resolved partial', () => {
+    const builder = createOrderBuilder({ currency: 'USD', taxContext });
+    const at = '2026-12-02T10:00:00.000Z';
+    const id = builder.addPayment({ method: 'external', amountMinor: 1000, status: 'pending', partial: {
+      chargedMinor: 400, status: 'captured', providerRefs: {}, resolution: 'refunded', resolvedBy: 'cashier', resolvedAt: at,
+    } });
+    expect(builder.resolvePaymentPartial(id, 'voided', 'cashier', at)).toBe(false);
+  });
+
   it.each([
     { current: { amount: 800, currency: 'USD' }, expected: 800 },
     { current: { amount: 800, currency: 'USD' }, was: { amount: 1000, currency: 'USD' }, expected: 1000 },

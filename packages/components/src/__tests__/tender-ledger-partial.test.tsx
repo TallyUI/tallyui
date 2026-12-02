@@ -173,3 +173,30 @@ it('(p13) names the amount when the reader gave it back but the sale did not rec
   expect(get('partial-error').textContent).toBe(`The reader gave back ${money(900)}, but the sale didn't record it. Confirm the refund to close it.`);
   expect(get('partial-refunded')).toBeTruthy();
 });
+
+it('(p14) sends only one reader void for two presses in one act', async () => {
+  const voidMethod = reverse();
+  const { get } = await seed({ voidMethod });
+  const button = get('partial-void');
+  await act(async () => { fireEvent.click(button); fireEvent.click(button); });
+  expect(voidMethod).toHaveBeenCalledTimes(1);
+});
+
+it('(p15) offers only refund confirmation after an unrecorded void', async () => {
+  const { id, get, query } = await seed({ voidMethod: async () => {
+    vi.spyOn(sale, 'resolvePartialTender').mockReturnValueOnce(false);
+    return { ok: true };
+  } });
+  await press(id('partial-void'));
+  expect(query('partial-void')).toBeNull();
+  expect(query('partial-hint')).toBeNull();
+  expect(get('partial-refunded')).toBeTruthy();
+});
+
+it('(p16) shows the cashier when the sale refuses a confirmed refund', async () => {
+  const { id, get } = await seed();
+  await press(id('partial-refunded'));
+  vi.spyOn(sale, 'resolvePartialLeg').mockResolvedValueOnce({ outcome: 'refused', reason: 'sale_refused' });
+  await press(`${dialog}-confirm`);
+  expect(get('partial-error').textContent).toBe("This payment couldn't be updated. Check the message above and try again.");
+});

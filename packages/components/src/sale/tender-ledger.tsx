@@ -118,7 +118,7 @@ export function TenderLedger({ sale, methods, closing = false, confirmVoid = fal
             : t('pos_checkout.partial_taken', { taken, requested: money(leg.amountMinor) })}</Text>
           {partial.reference ? <Text testID={`tender-leg-${leg.id}-partial-ref`}>{t('pos_checkout.partial_ref', { reference: partial.reference })}</Text> : null}
           {!partial.resolution ? <>
-            {typeof driver?.void === 'function' && result?.outcome !== 'void_unsupported' ? <Pressable testID={`tender-leg-${leg.id}-partial-void`} accessibilityRole="button" accessibilityLabel={voidLabel}
+            {result?.outcome === 'unrecorded' ? null : typeof driver?.void === 'function' && result?.outcome !== 'void_unsupported' ? <Pressable testID={`tender-leg-${leg.id}-partial-void`} accessibilityRole="button" accessibilityLabel={voidLabel}
               disabled={disabled} accessibilityState={{ disabled }} className="self-start min-h-11 justify-center px-2" onPress={async () => {
                 setResults((prev) => ({ ...prev, [leg.id]: undefined }));
                 setResolving((ids) => new Set(ids).add(leg.id));
@@ -129,11 +129,11 @@ export function TenderLedger({ sale, methods, closing = false, confirmVoid = fal
               : <Text testID={`tender-leg-${leg.id}-partial-hint`}>{t('pos_checkout.partial_no_void', { taken })}</Text>}
             <Pressable testID={`tender-leg-${leg.id}-partial-refunded`} accessibilityRole="button" accessibilityLabel={t('pos_checkout.partial_refunded_button')}
               disabled={disabled} accessibilityState={{ disabled }} className="self-start min-h-11 justify-center border border-border px-2" onPress={() => {
-                if (result?.outcome !== 'void_unsupported') setResults((prev) => ({ ...prev, [leg.id]: undefined }));
+                if (result?.outcome !== 'void_unsupported' && result?.outcome !== 'unrecorded') setResults((prev) => ({ ...prev, [leg.id]: undefined }));
                 setAskingRefund(leg.id);
               }}><Text>{t('pos_checkout.partial_refunded_button')}</Text></Pressable>
-            {result?.outcome === 'void_failed' || result?.outcome === 'unrecorded' ? <Text testID={`tender-leg-${leg.id}-partial-error`} className="text-sm text-destructive">{result.outcome === 'void_failed'
-              ? t('pos_checkout.partial_void_failed', { reason: result.reason! }) : t('pos_checkout.partial_void_unrecorded', { taken })}</Text> : null}
+            {result?.outcome === 'void_failed' || result?.outcome === 'unrecorded' || result?.outcome === 'refused' ? <Text testID={`tender-leg-${leg.id}-partial-error`} className="text-sm text-destructive">{result.outcome === 'void_failed'
+              ? t('pos_checkout.partial_void_failed', { reason: result.reason! }) : result.outcome === 'unrecorded' ? t('pos_checkout.partial_void_unrecorded', { taken }) : t('pos_checkout.partial_refused')}</Text> : null}
           </> : null}
         </> : null}
         {!partial && descriptor && canVoidLeg(leg, descriptor) && !heldTillLeg(order, leg) ? <Pressable testID={`tender-leg-${leg.id}-void`} accessibilityRole="button" accessibilityLabel={t('pos_checkout.cancel_payment')}
@@ -155,7 +155,10 @@ export function TenderLedger({ sale, methods, closing = false, confirmVoid = fal
     {refund && askingRefund !== null ? <ConfirmDialog testID="tender-leg-partial-refund-dialog" tone="default" title={t('pos_checkout.partial_refund_question')}
       description={t('pos_checkout.partial_refund_note')} open={!taking} onOpenChange={(open) => { if (!open) setAskingRefund(null); }}
       confirmLabel={refund.reference ? t('pos_checkout.partial_refund_confirm', { taken: money(refund.chargedMinor), reference: refund.reference }) : t('pos_checkout.partial_refund_confirm_noref', { taken: money(refund.chargedMinor) })}
-      onConfirm={() => { void sale.resolvePartialLeg({ action: 'refunded', legId: askingRefund }); }} /> : null}
+      onConfirm={async () => {
+        const next = await sale.resolvePartialLeg({ action: 'refunded', legId: askingRefund });
+        setResults((prev) => ({ ...prev, [askingRefund]: next }));
+      }} /> : null}
   </View>;
   if (!closing) return legs;
 

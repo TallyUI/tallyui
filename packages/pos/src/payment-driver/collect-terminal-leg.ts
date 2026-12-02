@@ -31,7 +31,7 @@ export interface TerminalLegResult {
   /** The leg's recorded amount, which the reader was asked for; null when no leg was recorded. It can be less than requested: addTender caps an external leg at what is due. */
   amountMinor: number | null;
   outcome: TerminalLegOutcome;
-  /** The driver's reason (`card_declined`, `timed_out`, …), a rejection's message, or null. */
+  /** The driver's reason, `invalid_amount`, `under_charge` (partial recorded), `partial_unrecorded` (write refused), a rejection's message, or null. */
   failureReason: string | null;
   /** The driver's result, or null when collect rejected or never ran. The caller reads providerRefs and receipt from it. */
   collect: CollectResult | null;
@@ -68,6 +68,9 @@ export async function collectTerminalLeg(input: CollectTerminalLegInput): Promis
       return { ...result, failureReason: error instanceof Error ? error.message : String(error) };
     }
     result.collect = collect;
+    if (collect.amountMinor != null && (!Number.isSafeInteger(collect.amountMinor) || collect.amountMinor < 0)) {
+      return { ...result, outcome: 'unrecorded', failureReason: 'invalid_amount' };
+    }
     result.chargedMinor = typeof collect.amountMinor === 'number' && collect.amountMinor !== legAmount ? collect.amountMinor : null;
     result.failureReason = collect.failureReason ?? null;
     if (collect.outcome === 'cancelled' && method.capabilities.void && sale.voidTender(legId)) {
@@ -75,9 +78,9 @@ export async function collectTerminalLeg(input: CollectTerminalLegInput): Promis
     } else if (collect.outcome === 'captured' || collect.outcome === 'authorized') {
       result.outcome = 'unrecorded';
       if (typeof collect.amountMinor === 'number' && collect.amountMinor < legAmount) {
-        sale.markPartialTender(legId, { chargedMinor: collect.amountMinor, status: collect.outcome, providerRefs: collect.providerRefs,
+        const recorded = sale.markPartialTender(legId, { chargedMinor: collect.amountMinor, status: collect.outcome, providerRefs: collect.providerRefs,
           ...(typeof collect.providerRefs.reference === 'string' ? { reference: collect.providerRefs.reference } : {}) });
-        return { ...result, failureReason: 'under_charge' };
+        return { ...result, failureReason: recorded ? 'under_charge' : 'partial_unrecorded' };
       }
       if (sale.setTenderStatus(legId, collect.outcome)) result.outcome = collect.outcome;
     } else {

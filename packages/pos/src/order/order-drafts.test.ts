@@ -48,11 +48,29 @@ describe('restoreOrderDraft payment takenAt', () => {
     const partial = { chargedMinor: 300, status: 'captured', providerRefs: 'x' };
     const valid = { resolution: 'refunded', resolvedBy: 'cashier', resolvedAt: '2026-12-02T10:00:00.000Z' };
     for (const fields of [{ ...valid, resolution: 'bogus' }, { resolution: 'refunded', resolvedAt: valid.resolvedAt }, valid]) {
-      const saved = { ...order, payments: [{ ...order.payments[0], partial: { ...partial, ...fields } }] };
+      const saved = { ...order, payments: [{ ...order.payments[0], status: fields === valid ? 'failed' : 'pending', partial: { ...partial, ...fields } }] };
       const [leg] = restoreOrderDraft(JSON.parse(JSON.stringify(saved)), { currency: 'EUR', taxContext }).getSnapshot().payments;
       expect(leg.partial).toEqual({ ...partial, providerRefs: {}, ...(fields === valid ? valid : {}) });
       expect(hasUnresolvedPartial(leg)).toBe(fields !== valid);
     }
+  });
+
+  it.each([-5, 899.5])('(d1) drops a partial with invalid chargedMinor %s', chargedMinor => {
+    const order = sale();
+    order.payments[0].partial = { chargedMinor, status: 'captured', providerRefs: {} };
+    const [leg] = restoreOrderDraft(order, { currency: 'EUR', taxContext }).getSnapshot().payments;
+    expect(leg.partial).toBeUndefined();
+  });
+
+  it('(d2) keeps only a partial that agrees with its external leg', () => {
+    const order = sale();
+    const [external, cash] = order.payments;
+    const partial = { chargedMinor: 300, status: 'captured', providerRefs: {} } as const;
+    const resolved = { ...partial, resolution: 'voided', resolvedBy: 'cashier', resolvedAt: '2026-12-02T10:00:00.000Z' } as const;
+    const saved: Order = { ...order, payments: [{ ...external, partial: resolved }, { ...external, id: 'failed', status: 'failed', partial },
+      { ...external, id: 'voided', status: 'voided', partial: resolved }, { ...cash, status: 'pending', partial }] };
+    const legs = restoreOrderDraft(saved, { currency: 'EUR', taxContext }).getSnapshot().payments;
+    expect(legs.map(leg => leg.partial)).toEqual([partial, undefined, resolved, undefined]);
   });
 
   it('T5 keeps takenAt through a park and resume', async () => {
