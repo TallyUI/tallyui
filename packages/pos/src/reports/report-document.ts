@@ -1,14 +1,28 @@
 import { formatClosureDate, type ClosureContext } from '../register/closure-document';
 
+/**
+ * `raw` and `totalRaw` supply each cell's wire `value` as `String(raw[i])`.
+ * Money is a decimal major-unit amount (10 for £10.00, as in the server's
+ * report-sales.json), never minor units. Hosts holding minor units convert them first.
+ */
 export type ReportTable = {
   head: string[];
   keys: string[];
   types: ('text' | 'number' | 'money')[];
   align: ('left' | 'right')[];
-  rows: { key: string; cells: string[]; raw: (string | number)[] }[];
+  rows: {
+    key: string | number; cells: string[];
+    /** Row wire values are String(raw[i]); money is in decimal major units. */
+    raw: (string | number)[];
+  }[];
   total: string[];
+  /** Total wire values are String(totalRaw[i]); money is in decimal major units. */
   totalRaw: (string | number)[];
-  groups?: { key: string; label: string; rows: ReportTable['rows']; total: string[]; totalRaw: (string | number)[] }[];
+  groups?: {
+    key: string; label: string; rows: ReportTable['rows']; total: string[];
+    /** Subtotal wire values are String(totalRaw[i]); money is in decimal major units. */
+    totalRaw: (string | number)[];
+  }[];
 };
 
 export type ReportDocumentMeta = {
@@ -68,3 +82,5 @@ export function buildReportDocument(table: ReportTable, meta: ReportDocumentMeta
     i18n: context.i18n,
   };
 }
+
+export type ReportDocument = ReturnType<typeof buildReportDocument>;

@@ -26,6 +26,19 @@ const document = (table = payments, key = 'payments') => buildReportDocument(tab
   from: '2026-07-15T04:00:00Z', to: '2026-07-16T03:59:59Z', generatedAt: context.printedAt,
 }, context);
 
+it('pins the software, register and partial fields', () => {
+  expect(document()).toMatchObject({
+    software: { name: 'WCPOS', plugin_version: '' },
+    register: { id: 'front', name: 'Front' },
+    report: { subtitle: '', is_partial: false, partial_reason: '' },
+  });
+});
+it('a numeric row key gives the same row key text', () => {
+  const numeric = document({ ...payments, rows: [{ ...payments.rows[0], key: 7 }] });
+  const text = document({ ...payments, rows: [{ ...payments.rows[0], key: '7' }] });
+  expect(numeric.report.rows[0].key).toBe(text.report.rows[0].key);
+  expect(numeric.report.rows[0].key).toBe('row-7');
+});
 it('a spec gives this document: its columns, rows and totals', () => {
   const { report } = document();
   expect(report.columns).toEqual([
