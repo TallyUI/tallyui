@@ -34,6 +34,10 @@ Leave `sort` undefined for the table to keep its own sort, starting from `defaul
 
 As in WCPOS v2's orders list, `dayOf` puts a day heading above each run of consecutive orders from one day while the table is sorted by `dayColumn`, in either direction; under any other sort there are no headings. The host keys and labels the day, so it decides the time zone. `loading` shows skeleton rows until the first items arrive.
 
+## Keyboard
+
+On the web, when `onOpen` is given, the table takes the keyboard as WCPOS v2's orders list does. With the list focused, the up and down arrows move between orders, skipping day headings, and Enter opens the focused order. Enter on a control inside a row, such as the "Open order" chevron or a host chip, does only what that control does. The focused row's outline shows after a key move only, not after a click. Without `onOpen`, and on native, the rows take no keys.
+
 ## Props
 
 | Prop | Type | Default | Description |
