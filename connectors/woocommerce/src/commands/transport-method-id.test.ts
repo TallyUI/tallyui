@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { OrderCreateEnvelope } from '@tallyui/core';
-import { createWooCommandTransport } from '../index';
+import { createWooCommandTransport, wooRecordMethods } from '../index';
 
 const baseUrl = 'https://shop.example/wp-json/wcpos/v2';
 const uuid = (n: number) => `019965af-0000-7000-8000-00000000000${n}`;
@@ -55,6 +55,37 @@ function store({ version = '2.0.4' as unknown, ledgerPayments = undefined as boo
 }
 const applied = { kind: 'results', results: [{ id: uuid(1), status: 'applied', serverRefs: { orderId: '115', displayId: '115', totalMinor: 300 } }] };
 const line = { product_id: 80, quantity: 1, subtotal: '3.00', total: '3.00' };
+
+describe('wooRecordMethods', () => {
+  it('uses capture capabilities over top-level capabilities for offline recording', () => {
+    const methods = wooRecordMethods({ methods: [
+      { id: 'cheque', kind: 'other', capture: { mode: 'webview', capabilities: { offline: 'record' } }, capabilities: { offline: 'none' } },
+      { id: 'stripe', kind: 'card', capture: { mode: 'webview', capabilities: { offline: 'none' } }, capabilities: { offline: 'record' } },
+    ] });
+    expect(methods.get('cheque')).toEqual({ tendered: false });
+    expect(methods.has('stripe')).toBe(false);
+  });
+
+  it('uses capture capabilities over top-level capabilities for cash change', () => {
+    const methods = wooRecordMethods({ methods: [
+      { id: 'till_cash', kind: 'cash', capture: { mode: 'manual', capabilities: { change: false } }, capabilities: { change: true } },
+      { id: 'drawer', kind: 'cash', capture: { mode: 'manual', capabilities: { change: true } }, capabilities: { change: false } },
+    ] });
+    expect(methods.get('till_cash')).toEqual({ tendered: false });
+    expect(methods.get('drawer')).toEqual({ tendered: true });
+  });
+
+  it('falls back to top-level capabilities when capture capabilities are absent', () => {
+    const methods = wooRecordMethods({ methods: [{ id: 'cheque', kind: 'other', capture: { mode: 'webview' }, capabilities: { offline: 'queue' } }] });
+    expect(methods.get('cheque')).toEqual({ tendered: false });
+  });
+
+  it('returns an empty map for malformed bodies or rows', () => {
+    for (const body of [null, {}, { methods: 'x' }, { methods: [null, { id: '', capture: { mode: 'manual' } }, { id: 'x' }] }]) {
+      expect(wooRecordMethods(body)).toEqual(new Map());
+    }
+  });
+});
 
 describe('WCPOS ledger payment method ids', () => {
   const card: Payment = { clientPaymentId: uuid(5), method: 'external', methodId: 'bacs', amountMinor: 300 };
