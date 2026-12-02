@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ConnectorUnauthorizedError, UnsupportedOrderFilterError, type StoreOrder } from '@tallyui/core';
+import { ConnectorUnauthorizedError, UnsupportedOrderFilterError, UnsupportedOrderSortError, type StoreOrder } from '@tallyui/core';
 import { createVendureConnector } from './index';
 import type { VendureOrder } from './orders';
 import { createVendureOrders, toVendureStoreOrder } from './store-orders';
@@ -211,6 +211,13 @@ describe('Vendure store orders', () => {
     const refusal = createVendureOrders().listOrders(context, query);
     await expect(refusal).rejects.toBeInstanceOf(UnsupportedOrderFilterError);
     await expect(refusal).rejects.toMatchObject({ fields: [field] });
+    expect(spy).not.toHaveBeenCalled();
+  });
+
+  it('refuses a sort without a request', async () => {
+    const spy = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('no request expected'));
+    const refusal = createVendureOrders().listOrders(context, { sort: { key: 'date', direction: 'asc' } });
+    await expect(refusal).rejects.toBeInstanceOf(UnsupportedOrderSortError);
     expect(spy).not.toHaveBeenCalled();
   });
 

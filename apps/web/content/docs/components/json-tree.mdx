@@ -1,0 +1,32 @@
+---
+title: JsonTree
+description: Inspect a record's keys and values in an expandable, read-only JSON tree.
+---
+
+## Import
+
+```tsx
+import { JsonTree } from '@tallyui/components';
+```
+
+## Usage
+
+```tsx
+const order = { id: 7, billing: { city: 'Paris' }, items: [1, 2] };
+
+<JsonTree value={order} />
+```
+
+As in WCPOS v2, the root starts open and containers past depth 1 start closed. Each container shows its size as “N items” (or “1 item”), and values have no type labels. Strings longer than 30 characters show the first 30 followed by `...`. Press a string to show it in full, and press again to shorten it.
+
+There is no copy button yet.
+
+## Props
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `value` | `unknown` | Required | Record or value to inspect. An undefined root shows `emptyText`. |
+| `collapsed` | `number` | `1` | Containers deeper than this level start closed. The root is level 1. |
+| `emptyText` | `string` | `'No data'` | Text shown when `value` is undefined. |
+| `className` | `string` | — | Classes for the root view. |
+| `testID` | `string` | `'json-tree'` | Identifies the root view and prefixes container toggle IDs. |

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ConnectorUnauthorizedError, CustomerServiceError, UnsupportedOrderFilterError } from '@tallyui/core';
+import { ConnectorUnauthorizedError, CustomerServiceError, UnsupportedOrderFilterError, UnsupportedOrderSortError } from '@tallyui/core';
 import { createWooOrders, toWooStoreOrder } from './orders';
 import { createWooCommerceConnector } from './index';
 // Order 136 recorded from WCPOS 1.10.20's push response; order 137 derived from it by hand.
@@ -563,6 +563,7 @@ describe('WooCommerce orders', () => {
       [{ cashierId: '2' }, [['pos_cashier', '2']]],
       [{ storeId: '1' }, [['pos_store', '1']]],
       [{ createdVia: 'woocommerce-pos' }, [['created_via', 'woocommerce-pos']]],
+      [{ paymentMethod: 'pos_cash' }, [['payment_method', 'pos_cash']]],
       [{ customerId: '0' }, [['customer', '0']]],
       [{}, []],
     ])('sends %o as exactly its own param', async (query, expected) => {
@@ -576,17 +577,30 @@ describe('WooCommerce orders', () => {
       const spy = emptyList();
       await orders.listOrders(context, {
         page: 2, perPage: 10, search: 'ada', status: 'cancelled', customerId: '3', cashierId: '2', storeId: '1',
-        createdVia: 'woocommerce-pos', dateRange: { after: '2026-11-10T00:00:00.000Z', before: '2026-11-11T00:00:00.000Z' },
+        createdVia: 'woocommerce-pos', paymentMethod: 'pos_cash', dateRange: { after: '2026-11-10T00:00:00.000Z', before: '2026-11-11T00:00:00.000Z' },
         modifiedAfter: '2026-11-01T00:00:00.000Z',
       });
       expect(spy).toHaveBeenCalledExactlyOnceWith(
         `${context.baseUrl}/orders?page=2&per_page=10&orderby=date&order=desc&search=ada&status=cancelled&customer=3&pos_cashier=2`
-          + '&pos_store=1&created_via=woocommerce-pos&dates_are_gmt=true&after=2026-11-09T23%3A59%3A59&before=2026-11-11T00%3A00%3A00&modified_after=2026-10-31T23%3A59%3A59',
+          + '&pos_store=1&created_via=woocommerce-pos&payment_method=pos_cash&dates_are_gmt=true&after=2026-11-09T23%3A59%3A59&before=2026-11-11T00%3A00%3A00&modified_after=2026-10-31T23%3A59%3A59',
         request,
       );
     });
 
-    it.each(['registerId', 'paymentMethod'] as const)('refuses %s before any request', async (field) => {
+    it('sends a non-numeric gateway id as it is', async () => {
+      const spy = emptyList();
+      await orders.listOrders(context, { paymentMethod: 'Stripe_CC' });
+      expect(filterParams(spy.mock.calls[0]![0])).toStrictEqual([['payment_method', 'Stripe_CC']]);
+    });
+
+    it('refuses a sort before any request', async () => {
+      const spy = emptyList();
+      const result = orders.listOrders(context, { sort: { key: 'date', direction: 'asc' } });
+      await expect(result).rejects.toBeInstanceOf(UnsupportedOrderSortError);
+      expect(spy).not.toHaveBeenCalled();
+    });
+
+    it.each(['registerId'] as const)('refuses %s before any request', async (field) => {
       const spy = emptyList();
       const result = orders.listOrders(context, { status: 'cancelled', [field]: '1' });
       await expect(result).rejects.toBeInstanceOf(UnsupportedOrderFilterError);
@@ -594,8 +608,16 @@ describe('WooCommerce orders', () => {
       expect(spy).not.toHaveBeenCalled();
     });
 
+    it('refuses registerId even when paymentMethod is empty', async () => {
+      const spy = emptyList();
+      const result = orders.listOrders(context, { registerId: '1', paymentMethod: '' });
+      await expect(result).rejects.toBeInstanceOf(UnsupportedOrderFilterError);
+      await expect(result).rejects.toMatchObject({ code: 'unsupported_order_filter', fields: ['registerId'] });
+      expect(spy).not.toHaveBeenCalled();
+    });
+
     // No WooCommerce order has an empty status or created_via, so '' matches nothing and is never sent.
-    it.each([{ status: '' }, { createdVia: '' }])('resolves no orders without a request for %o', async (query) => {
+    it.each([{ status: '' }, { createdVia: '' }, { paymentMethod: '' }])('resolves no orders without a request for %o', async (query) => {
       const spy = emptyList();
       await expect(orders.listOrders(context, query)).resolves.toStrictEqual({ orders: [], hasMore: false });
       expect(spy).not.toHaveBeenCalled();
@@ -651,7 +673,7 @@ describe('WooCommerce orders', () => {
     const connector = createWooCommerceConnector();
     expect(connector.listOrders).toBeTypeOf('function');
     expect(connector.getOrders).toBeTypeOf('function');
-    expect(connector.orderFilters).toStrictEqual(['status', 'customerId', 'cashierId', 'storeId', 'createdVia', 'dateRange', 'modifiedAfter']);
+    expect(connector.orderFilters).toStrictEqual(['status', 'customerId', 'cashierId', 'storeId', 'createdVia', 'paymentMethod', 'dateRange', 'modifiedAfter']);
     vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(Response.json([list[0]]));
     await expect(connector.getOrders!(context, ['136'])).resolves.toMatchObject([{ id: '136' }]);
   });

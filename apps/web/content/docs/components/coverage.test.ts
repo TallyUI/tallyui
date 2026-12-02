@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 const repoRoot = process.cwd();
 const docsDir = path.join(repoRoot, 'apps/web/content/docs/components');
 const { pages } = JSON.parse(readFileSync(path.join(docsDir, 'meta.json'), 'utf8'));
-const names = ['sale', 'register', 'shell', 'cart', 'customer', 'settings'].flatMap((group) => {
+const names = ['sale', 'register', 'shell', 'cart', 'customer', 'settings', 'record'].flatMap((group) => {
   const source = readFileSync(path.join(repoRoot, `packages/components/src/${group}/index.ts`), 'utf8');
   return [...source.matchAll(/export\s*\{([^}]+)\}\s*from\s/g)].flatMap((match) =>
     match[1].split(',').map((name) => name.trim())
@@ -14,9 +14,9 @@ const names = ['sale', 'register', 'shell', 'cart', 'customer', 'settings'].flat
   );
 });
 
-describe('sale, register, shell, cart, customer and settings component docs coverage', () => {
+describe('sale, register, shell, cart, customer, settings and record component docs coverage', () => {
   it('finds at least 60 component exports', () => {
-    expect(names.length, 'Parsed sale, register, shell, cart, customer and settings component exports').toBeGreaterThanOrEqual(60);
+    expect(names.length, 'Parsed sale, register, shell, cart, customer, settings and record component exports').toBeGreaterThanOrEqual(60);
   });
 
   for (const name of names) {

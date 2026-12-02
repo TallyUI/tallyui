@@ -1,0 +1,49 @@
+import { copyFileSync, existsSync, mkdirSync } from 'node:fs';
+import { test, expect, type Page } from '@playwright/test';
+
+const SCREENS = 'docs/v2-parity/screens';
+const rows = (page: Page) => page.getByTestId(/^order-table-row-/);
+
+test.describe('OrderTable (v2 orders list)', () => {
+  test.beforeEach(async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto('/pos/order-table');
+    await expect(rows(page)).toHaveCount(8);
+  });
+
+  test('opens sorted by Date Created, newest first', async ({ page }) => {
+    await expect(page.getByTestId('order-table-sort-date_created-desc')).toBeVisible();
+    await expect(rows(page).first()).toHaveAttribute('data-testid', 'order-table-row-ord_1010');
+    await expect(rows(page).last()).toHaveAttribute('data-testid', 'order-table-row-ord_9');
+  });
+
+  test('toggles Total ascending then descending', async ({ page }) => {
+    const total = page.getByRole('button', { name: 'Sort by Total' });
+    await total.click();
+    await expect(page.getByTestId('order-table-sort-total-asc')).toBeVisible();
+    await expect(page.getByTestId('order-table-sort-date_created-desc')).toHaveCount(0);
+    await expect(rows(page).first()).toHaveAttribute('data-testid', 'order-table-row-ord_1007');
+    await total.click();
+    await expect(page.getByTestId('order-table-sort-total-desc')).toBeVisible();
+    await expect(rows(page).first()).toHaveAttribute('data-testid', 'order-table-row-ord_1002');
+  });
+
+  test('sorts Order Number naturally: #9 before #10', async ({ page }) => {
+    await page.getByRole('button', { name: 'Sort by Order Number' }).click();
+    await expect(page.getByTestId('order-table-sort-number-asc')).toBeVisible();
+    await expect(rows(page).nth(0)).toHaveAttribute('data-testid', 'order-table-row-ord_9');
+    await expect(rows(page).nth(1)).toHaveAttribute('data-testid', 'order-table-row-ord_10');
+  });
+
+  test('opens an order from its chevron', async ({ page }) => {
+    await page.getByTestId('order-table-row-ord_1004').getByRole('button', { name: 'Open order' }).click();
+    await expect(page.getByTestId('order-table-opened')).toHaveText('Opened ord_1004');
+  });
+
+  test('saves the parity screenshot beside v2', async ({ page }) => {
+    const dir = `${SCREENS}/tallyui/order-table`;
+    mkdirSync(dir, { recursive: true });
+    await page.screenshot({ path: `${dir}/demo-order-table-light.jpg`, type: 'jpeg' });
+    if (existsSync(`${SCREENS}/v2/orders.jpg`)) copyFileSync(`${SCREENS}/v2/orders.jpg`, `${dir}/v2-order-table-light.jpg`);
+  });
+});

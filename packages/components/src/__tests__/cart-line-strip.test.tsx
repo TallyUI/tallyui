@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { AccessibilityInfo, Animated, PanResponder, Text, View, type GestureResponderEvent,
+import { AccessibilityInfo, Animated, PanResponder, Platform, Text, View, type GestureResponderEvent,
   type PanResponderCallbacks, type PanResponderGestureState } from 'react-native';
 import { CartLineStrip } from '../cart/cart-line-strip';
 import { releaseOutcome } from '../cart/line-strip-geometry';
@@ -359,6 +359,13 @@ describe('CartLineStrip', () => {
     expect(onRemove).not.toHaveBeenCalled();
   });
 
+  it('D9: the pan refuses a termination request', async () => {
+    capturePan();
+    await strip(undefined, undefined, 400);
+    act(() => pan.onPanResponderGrant!(event, gesture(0)));
+    expect(pan.onPanResponderTerminationRequest!(event, gesture(-100))).toBe(false);
+  });
+
   it('S1: the claimed distance takes a 90 px swipe past halfway', async () => {
     capturePan();
     await strip(undefined, undefined, 400);
@@ -479,5 +486,30 @@ describe('CartLineStrip', () => {
     expect(screen.queryByTestId('cart-line-edit')).toBeNull();
     click('Remove Bag');
     expect(onRemove).toHaveBeenCalledTimes(1);
+  });
+
+  it('W1: on web the drag holds the pointer that pressed the body until it ends; a refused capture still drags; native takes none', async () => {
+    capturePan();
+    await strip(undefined, undefined, 400);
+    const body = screen.getByTestId('cart-line-row').children[1] as HTMLElement;
+    const dom = { setPointerCapture: vi.fn(), hasPointerCapture: vi.fn(() => true), releasePointerCapture: vi.fn() };
+    Object.assign(body, dom);
+    fireEvent.pointerDown(body, { pointerId: 7 });
+    act(() => pan.onPanResponderGrant!(event, gesture(0)));
+    expect(dom.setPointerCapture).toHaveBeenCalledWith(7);
+    act(() => pan.onPanResponderTerminate!(event, gesture(0)));
+    expect(dom.releasePointerCapture).toHaveBeenCalledWith(7);
+    // The pointer is no longer down: the capture throws, the strip still opens, and there is nothing to let go.
+    dom.setPointerCapture.mockImplementation(() => { throw new Error('NotFoundError'); });
+    dom.releasePointerCapture.mockClear();
+    drag(-100);
+    expect(screen.getByRole('button', { name: 'Remove Bag' })).toBeTruthy();
+    expect(dom.releasePointerCapture).not.toHaveBeenCalled();
+    dom.setPointerCapture.mockReset();
+    const os = Platform.OS;
+    (Platform as { OS: string }).OS = 'ios';
+    try { drag(0); } finally { (Platform as { OS: string }).OS = os; }
+    expect(dom.setPointerCapture).not.toHaveBeenCalled();
+    expect(dom.releasePointerCapture).not.toHaveBeenCalled();
   });
 });
