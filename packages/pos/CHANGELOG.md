@@ -1,5 +1,22 @@
 # @tallyui/pos
 
+## 6.7.0
+
+### Minor Changes
+
+- 3dfd721: Exports the `EscPosCodePageName` type, the names `resolveCodePage` knows.
+- 80dbbdb: Add the `ICON_SETS` registry, `resolveIconSet`, and an Icons section with family previews in `DisplaySettings`.
+  Add the device-local `ui.icons` setting, which defaults to `'auto'`.
+- 06e189c: `buildReportDocument(table, meta, context)` turns a report panel's table into the `report` receipt document (WCPOS v2's envelope), for printing through the `report` receipt template.
+- 0fc3a48: `ReportOrder` gains an optional `reference`, the number the store shows, set by `reportOrderFromStoreOrder` and `reportOrderFromPosOrder` when the store has given one.
+- d905f20: Documents no longer claim to be WCPOS. Receipts, reprints, wcpos-template receipts, closure documents and report documents carry `software.name` 'TallyUI' unless the host names its software. Pass `ReceiptConfig.software.name`, `WcposReceiptOptions.softwareName` or `createClosureContext({ softwareName })`; a WooCommerce host passes 'WCPOS'.
+
+### Patch Changes
+
+- 89ef8ef: Receipts and reprints print the order id when the store's display id is empty, as the order reference already does.
+- Updated dependencies [eb656a2]
+  - @tallyui/core@6.7.0
+
 ## 6.6.0
 
 ### Minor Changes

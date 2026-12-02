@@ -1,5 +1,11 @@
 # @tallyui/core
 
+## 6.7.0
+
+### Minor Changes
+
+- eb656a2: A store closure can name its closer (`closedBy`); the WooCommerce connector reads it.
+
 ## 6.6.0
 
 ### Minor Changes
