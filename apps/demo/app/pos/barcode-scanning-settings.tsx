@@ -65,6 +65,7 @@ export default function BarcodeScanningSettingsScreen() {
           }}
           inputSources={sources === '1' ? {
             profiles, onRemove: (profile) => setProfiles((current) => current.filter((item) => item.deviceKey !== profile.deviceKey)),
+            onAddProfile: (profile) => setProfiles((current) => [...current, profile]),
             controls: {
               hid: {
                 available: true, connected: hidConnected, connectedDeviceKey: hidConnected ? HID.deviceKey : null,

@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import { View } from 'react-native';
 import { Circle } from 'react-native-svg';
-import type { ScannerConnectionType } from '@tallyui/pos';
+import { isCanonicalUuid, normalizeUuid, scannerDeviceKey, type ScannerConnectionType } from '@tallyui/pos';
 import { Button } from '../ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from '../ui/dialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../ui/dropdown-menu';
 import { createSvgIcon } from '../ui/icon/svg-icon';
 import { IconButton } from '../ui/icon-button';
+import { Input } from '../ui/input';
 import { Text } from '../ui/text';
 import type { BarcodeScanningSettingsProps } from './barcode-scanning-settings';
 import { SettingsGroup } from './settings-group';
@@ -36,12 +37,38 @@ export function scannerStatusLabel(connectionType: ScannerConnectionType, live: 
   }
 }
 
-export function BarcodeInputSources({ profiles, controls: { hid, serial }, onRemove, onOpenGuide }:
+export function BarcodeInputSources({ profiles, controls: { hid, serial }, onRemove, onOpenGuide, onAddProfile }:
   NonNullable<BarcodeScanningSettingsProps['inputSources']>) {
   const [open, setOpen] = useState(false);
+  const [draft, setDraft] = useState('');
+  const [error, setError] = useState('');
+  const [status, setStatus] = useState('');
   if (!hid.available && !serial.available) return null;
   const empty = profiles.length === 0;
   const trigger = empty ? 'Connect a scanner directly (advanced)' : 'Connect another scanner (advanced)';
+  async function handleAddServiceUuid() {
+    if (!onAddProfile) return;
+    const serviceUuid = normalizeUuid(draft);
+    setError('');
+    setStatus('');
+    if (!isCanonicalUuid(serviceUuid)) {
+      setError('Enter a full 128-bit UUID in 8-4-4-4-12 format.');
+      return;
+    }
+    const deviceKey = scannerDeviceKey({ connectionType: 'bluetooth-spp', serviceUuid });
+    if (profiles.some((profile) => profile.deviceKey === deviceKey)) {
+      setStatus('That Bluetooth service-class UUID is already registered.');
+      return;
+    }
+    try {
+      await onAddProfile({ deviceKey, name: '', connectionType: 'bluetooth-spp', deviceName: '', serviceUuid, createdAt: new Date().toISOString() });
+      setDraft('');
+      setStatus('Bluetooth scanner UUID added');
+    } catch {
+      setError('Scanner setting could not be saved.');
+      setStatus('');
+    }
+  }
   return (
     <SettingsGroup title="Scanner" testID="barcode-input-sources" description={empty
       ? 'Almost all barcode scanners pair as a Bluetooth or USB keyboard. Pair it in your device’s settings, then scan into the POS — the POS recognises the scan automatically.'
@@ -89,7 +116,12 @@ export function BarcodeInputSources({ profiles, controls: { hid, serial }, onRem
           </Button>
         </View>
       )}
-      <Dialog open={open} onOpenChange={setOpen}>
+      <Dialog open={open} onOpenChange={(nextOpen) => {
+        setDraft('');
+        setError('');
+        setStatus('');
+        setOpen(nextOpen);
+      }}>
         <SettingsRow label="Direct connection" action={(
           <DialogTrigger asChild>
             <Button testID="scanner-advanced-trigger" variant="outline" size="sm"><Text>{trigger}</Text></Button>
@@ -111,6 +143,26 @@ export function BarcodeInputSources({ profiles, controls: { hid, serial }, onRem
           <Text testID="scanner-keyboard-wall-note" className="text-sm text-muted-foreground">
             Scanners in keyboard mode can’t be connected to directly — that’s an operating-system restriction, not a POS one. They still scan into the POS normally.
           </Text>
+          {onAddProfile && serial.available && (
+            <View testID="bluetooth-service-class-id-control" className="gap-2">
+              <Text className="text-sm font-medium">My scanner isn’t in the list</Text>
+              <View className="flex-row gap-2">
+                <Input className="flex-1">
+                  <Input.Field testID="bluetooth-service-class-id-input" accessibilityLabel="Bluetooth service-class UUID"
+                    placeholder="Bluetooth service-class UUID" autoCapitalize="none" className="font-mono" value={draft}
+                    onChangeText={(value) => { setDraft(value); setError(''); setStatus(''); }} />
+                </Input>
+                <Button testID="bluetooth-service-class-id-add" variant="outline" size="sm" onPress={handleAddServiceUuid}><Text>Add</Text></Button>
+              </View>
+              {error !== '' && <Text testID="bluetooth-service-class-id-error" className="text-sm text-destructive">{error}</Text>}
+              {status !== '' && <Text testID="bluetooth-service-class-id-status" className="text-sm text-muted-foreground">{status}</Text>}
+              {onOpenGuide && (
+                <Button testID="bluetooth-service-class-id-docs-link" variant="link" size="sm" role="link" className="self-start px-0" onPress={onOpenGuide}>
+                  <Text className="text-xs">Find your scanner’s service UUID</Text>
+                </Button>
+              )}
+            </View>
+          )}
         </DialogContent>
       </Dialog>
     </SettingsGroup>

@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PortalHost } from '@tallyui/primitives';
-import type { ScannerProfile, TraceAnalysis } from '@tallyui/pos';
+import { scannerDeviceKey, type ScannerProfile, type TraceAnalysis } from '@tallyui/pos';
 import { BarcodeScanningSettings, type BarcodeScanningValues, type BarcodeSoundValues } from '../settings';
 import type { BarcodeScanningSettingsProps } from '../settings/barcode-scanning-settings';
 import { scannerStatusLabel } from '../settings/barcode-input-sources';
@@ -303,6 +303,95 @@ describe('input sources', () => {
     const labels = screen.getAllByText('USB');
     expect(labels).toHaveLength(2);
     expect(labels.every((label) => row.contains(label))).toBe(true);
+  });
+
+  const U = '0000ffe0-0000-1000-8000-00805f9b34fb';
+
+  it('IS10: hides the UUID field without the add callback or serial availability', () => {
+    const view = render(settings({ ...sources(), controls: { hid: control(true), serial: control(true) } }));
+    click('scanner-advanced-trigger');
+    expect(screen.getByTestId('scanner-advanced-content')).toBeTruthy();
+    expect(screen.queryByTestId('bluetooth-service-class-id-control')).toBeNull();
+    view.rerender(settings({ ...sources(), onAddProfile: vi.fn() }));
+    expect(screen.getByTestId('scanner-advanced-content')).toBeTruthy();
+    expect(screen.queryByTestId('bluetooth-service-class-id-control')).toBeNull();
+  });
+
+  it('IS11: rejects an invalid UUID and clears the error on editing', () => {
+    const onAddProfile = vi.fn();
+    render(settings({ ...sources(), controls: { hid: control(false), serial: control(true) }, onAddProfile }));
+    click('scanner-advanced-trigger');
+    const input = screen.getByTestId('bluetooth-service-class-id-input');
+    fireEvent.change(input, { target: { value: 'abc' } });
+    click('bluetooth-service-class-id-add');
+    expect(text('bluetooth-service-class-id-error')).toBe('Enter a full 128-bit UUID in 8-4-4-4-12 format.');
+    expect(onAddProfile).not.toHaveBeenCalled();
+    fireEvent.change(input, { target: { value: 'abcd' } });
+    expect(screen.queryByTestId('bluetooth-service-class-id-error')).toBeNull();
+  });
+
+  it('IS12: rejects a registered UUID regardless of case', () => {
+    const onAddProfile = vi.fn();
+    const deviceKey = scannerDeviceKey({ connectionType: 'bluetooth-spp', serviceUuid: U });
+    render(settings({ ...sources(), controls: { hid: control(false), serial: control(true) }, onAddProfile,
+      profiles: [{ ...serialProfile, deviceKey, serviceUuid: U }] }));
+    click('scanner-advanced-trigger');
+    fireEvent.change(screen.getByTestId('bluetooth-service-class-id-input'), { target: { value: U.toUpperCase() } });
+    click('bluetooth-service-class-id-add');
+    expect(text('bluetooth-service-class-id-status')).toBe('That Bluetooth service-class UUID is already registered.');
+    expect(onAddProfile).not.toHaveBeenCalled();
+  });
+
+  it('IS13: submits the normalized Bluetooth profile and clears the saved UUID', async () => {
+    const onAddProfile = vi.fn(async () => {});
+    render(settings({ ...sources(), controls: { hid: control(false), serial: control(true) }, onAddProfile }));
+    click('scanner-advanced-trigger');
+    const input = screen.getByTestId('bluetooth-service-class-id-input') as HTMLInputElement;
+    fireEvent.change(input, { target: { value: `  ${U.toUpperCase()} ` } });
+    click('bluetooth-service-class-id-add');
+    expect(onAddProfile).toHaveBeenCalledExactlyOnceWith({ deviceKey: scannerDeviceKey({ connectionType: 'bluetooth-spp', serviceUuid: U }),
+      name: '', connectionType: 'bluetooth-spp', deviceName: '', serviceUuid: U, createdAt: expect.any(String) });
+    expect((await screen.findByTestId('bluetooth-service-class-id-status')).textContent).toBe('Bluetooth scanner UUID added');
+    expect(input.value).toBe('');
+  });
+
+  it('IS14: reports a failed save and keeps the UUID for retry', async () => {
+    const onAddProfile = vi.fn(async () => { throw new Error('db'); });
+    render(settings({ ...sources(), controls: { hid: control(false), serial: control(true) }, onAddProfile }));
+    click('scanner-advanced-trigger');
+    const input = screen.getByTestId('bluetooth-service-class-id-input') as HTMLInputElement;
+    fireEvent.change(input, { target: { value: U } });
+    click('bluetooth-service-class-id-add');
+    expect((await screen.findByTestId('bluetooth-service-class-id-error')).textContent).toBe('Scanner setting could not be saved.');
+    expect(input.value).toBe(U);
+    expect(screen.queryByTestId('bluetooth-service-class-id-status')).toBeNull();
+  });
+
+  it('IS15: reopening the sheet clears the UUID and its validation error', () => {
+    render(settings({ ...sources(), controls: { hid: control(false), serial: control(true) }, onAddProfile: vi.fn() }));
+    click('scanner-advanced-trigger');
+    fireEvent.change(screen.getByTestId('bluetooth-service-class-id-input'), { target: { value: 'abc' } });
+    click('bluetooth-service-class-id-add');
+    expect(text('bluetooth-service-class-id-error')).toBe('Enter a full 128-bit UUID in 8-4-4-4-12 format.');
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    click('scanner-advanced-trigger');
+    expect(screen.queryByTestId('bluetooth-service-class-id-error')).toBeNull();
+    expect((screen.getByTestId('bluetooth-service-class-id-input') as HTMLInputElement).value).toBe('');
+  });
+
+  it('IS16: offers UUID help only when the app provides a guide', () => {
+    const props = { ...sources(), controls: { hid: control(false), serial: control(true) }, onAddProfile: vi.fn() };
+    const onOpenGuide = vi.fn();
+    const view = render(settings(props));
+    click('scanner-advanced-trigger');
+    const field = within(screen.getByTestId('bluetooth-service-class-id-control'));
+    expect(field.queryByTestId('bluetooth-service-class-id-docs-link')).toBeNull();
+    view.rerender(settings({ ...props, onOpenGuide }));
+    const link = field.getByTestId('bluetooth-service-class-id-docs-link');
+    expect(link.textContent).toBe('Find your scanner’s service UUID');
+    expect(link.getAttribute('role')).toBe('link');
+    fireEvent.click(link);
+    expect(onOpenGuide).toHaveBeenCalledTimes(1);
   });
 });
 

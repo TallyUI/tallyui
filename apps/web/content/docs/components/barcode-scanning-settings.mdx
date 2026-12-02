@@ -38,6 +38,8 @@ Pass `inputSources` to show the Scanner section between Scanning and the test ve
 
 Inside your `ScanHubProvider`, pass the result of `useDeviceScanControls()` as `controls`. Pass the profiles emitted by `scannerProfiles$` or returned by `readScannerProfiles` as `profiles`. Your `onRemove` callback should call `removeScannerProfile(collection, profile.deviceKey)`. To show the Scanner setup guide link, pass `onOpenGuide`.
 
+Pass `onAddProfile` to show v2's “My scanner isn’t in the list” field in the Direct connection sheet when serial is available. It checks the 128-bit UUID and refuses one already saved. If `onAddProfile` rejects, the field says the scanner setting could not be saved. With `onOpenGuide`, it also shows v2's “Find your scanner’s service UUID” link. It calls `onAddProfile` with a `bluetooth-spp` profile, which your app saves with `saveScannerProfile(collection, profile)`. The next Bluetooth serial connect then offers that scanner.
+
 A profile is live when its device key matches the connected device key of either control.
 
 | Scanner type | Live | Not live |
@@ -71,5 +73,5 @@ Exactly one headline appears, using the first matching condition in this order (
 | `onChange` | `(patch: Partial<BarcodeScanningValues>) => void` | required | Called with the one field that changed, as soon as it holds a valid value |
 | `className` | `string` | --- | Override container styles |
 | `sound` | `BarcodeSoundProps` | --- | `{ values: BarcodeSoundValues; onChange: (patch: Partial<BarcodeSoundValues>) => void; onTest: (theme: BarcodeSoundTheme, kind: 'success' \| 'failure') => void }`; draws the Sound section |
-| `inputSources` | `{ profiles: readonly ScannerProfile[]; controls: DeviceScanControls; onRemove: (profile: ScannerProfile) => void; onOpenGuide?: () => void }` | --- | Shows saved scanners and the Direct connection sheet when a control is available |
+| `inputSources` | `{ profiles: readonly ScannerProfile[]; controls: DeviceScanControls; onRemove: (profile: ScannerProfile) => void; onOpenGuide?: () => void; onAddProfile?: (profile: ScannerProfile) => void \| Promise<void> }` | --- | Shows saved scanners and the Direct connection sheet when a control is available |
 | `test` | `{ analysis: TraceAnalysis \| null; capture?: ReactNode; keys?: readonly string[]; history?: readonly TraceAnalysis[] }` | --- | Draws v2's Barcode Scanning Test verdict and optional timing chart and Recent attempts; Apply calls `onChange` with the suggestion's settings |
