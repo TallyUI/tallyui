@@ -134,8 +134,8 @@ export function ClosureList({ rows, currency, timezone, now = () => new Date(), 
                 {!wide && <Text testID={`closure-figures-${id}`} className="tabular-nums">{`Expected ${expectedText} · Counted ${countedText} · Difference `}<Text className={tone}>{signed}</Text></Text>}
                 {row.unavailable && <Text testID={`closure-unavailable-${id}`} className="text-muted-foreground">Unavailable offline</Text>}
                 {(badge || (!wide && result)) && <View className="flex-row items-center gap-2">
-                  {badge && <Badge testID={`closure-badge-${id}`} className="bg-warning/15"><Text className="text-warning">{badge}</Text></Badge>}
                   {!wide && result}
+                  {badge && <Badge testID={`closure-badge-${id}`} className="bg-warning/15"><Text className="text-warning">{badge}</Text></Badge>}
                 </View>}
               </ListRow>
             );

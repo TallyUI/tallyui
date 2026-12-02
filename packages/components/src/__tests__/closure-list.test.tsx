@@ -47,7 +47,7 @@ describe('ClosureList', () => {
     expect(text('closure-badge-a')).toBe('Unsynced');
     expect(within(get('closure-row-a')).queryByText('Corrected')).toBeNull();
     expect(text('closure-badge-b')).toBe('Corrected');
-    expect(get('closure-badge-a').nextElementSibling).toBe(get('closure-result-a'));
+    expect(get('closure-result-a').nextElementSibling).toBe(get('closure-badge-a'));
   });
 
   it('badges carried closures after Unsynced and before Corrected', () => {
@@ -140,6 +140,7 @@ describe('ClosureList', () => {
     expect(screen.queryByTestId('closures-head')).toBeNull();
     for (const cell of ['expected', 'counted', 'difference']) expect(screen.queryByTestId(`closure-${cell}-a`)).toBeNull();
     expect(get('closure-result-a').parentElement).toBe(get('closure-badge-a').parentElement);
+    expect(get('closure-result-a').nextElementSibling).toBe(get('closure-badge-a'));
   });
 
   it('shows Today with an open session and no closed rows, keeping the empty-scope message', () => {
