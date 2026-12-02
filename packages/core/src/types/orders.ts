@@ -130,13 +130,13 @@ export type OrderFilterField =
   | 'status' | 'customerId' | 'cashierId' | 'registerId' | 'paymentMethod' | 'storeId' | 'createdVia' | 'dateRange' | 'modifiedAfter';
 
 /** A server-side order sort key, closed: a connector maps each key it lists in `TallyConnector.orderSorts` to its platform's own sort.
- * - `date`: created;
+ * - `date`: the order's date, as `StoreOrder.placedAt` carries it (WooCommerce and Medusa: created; Vendure: placed);
  * - `modified`: last changed;
  * - `number`: the order number or id, as the platform orders it;
  * - `status`;
- * - `customer`: the customer id;
+ * - `customer`: the customer, as the platform orders it (WooCommerce: customer id);
  * - `total`: the order total;
- * - `paymentMethod`: the payment method id.
+ * - `paymentMethod`: the payment method, as the platform orders it.
  */
 export type OrderSortKey = 'date' | 'modified' | 'number' | 'status' | 'customer' | 'total' | 'paymentMethod';
 /** One sort: a key and a direction. */
@@ -174,9 +174,10 @@ export interface ListOrdersQuery {
    */
   modifiedAfter?: string;
   /**
-   * The server-side sort. Absent: the connector's default, newest first by creation date (`{ key: 'date', direction: 'desc' }`).
+   * The server-side sort. Absent: the connector's default, newest first by the order's date (`{ key: 'date', direction: 'desc' }`).
    * A sort the connector does not list in `TallyConnector.orderSorts` is refused with `UnsupportedOrderSortError`, never
-   * dropped. A different sort is a different query: start again at page 1, because a page number means something only
+   * dropped. A connector lists a sort only when it serves it with every filter and search it accepts; it never lists a sort that some accepted query would refuse.
+   * A different sort is a different query: start again at page 1, because a page number means something only
    * under the sort it was read with. Ties are ordered as the platform orders them. A UI never sorts loaded pages on the
    * client, and hides its sort control when the connector lists no sorts.
    */

@@ -478,7 +478,7 @@ export interface TallyConnector {
    */
   emailReceipt?: (context: SyncContext, orderId: string, email: string, options?: { saveToBilling?: boolean }) => Promise<void>;
   /**
-   * The store's orders, newest first, one page per call (ADR-081): online only, read-only. Rejects as `emailReceipt`
+   * The store's orders, newest first unless a listed `sort` is given, one page per call (ADR-081): online only, read-only. Rejects as `emailReceipt`
    * does (`ConnectorUnauthorizedError` for credentials; a connector's own errors otherwise, e.g. `CustomerServiceError`).
    * It rejects with `UnsupportedOrderFilterError` for a filter field outside `orderFilters`, and with `UnsupportedOrderSortError`
    * for a `sort` outside `orderSorts`; passing `orderSorts` as `assertOrderFiltersSupported`'s third argument gives that.
@@ -487,7 +487,7 @@ export interface TallyConnector {
   listOrders?: (context: SyncContext, query?: ListOrdersQuery) => Promise<StoreOrderPage>;
   /** The ListOrdersQuery filter fields listOrders honours. Absent or empty: none; listOrders refuses any filter field. */
   orderFilters?: readonly OrderFilterField[];
-  /** The ListOrdersQuery sorts listOrders honours, each key with each direction it serves. Absent or empty: none; listOrders refuses any sort and a UI shows no sort control. */
+  /** The ListOrdersQuery sorts listOrders honours, each key with each direction it serves together with every filter and search listOrders accepts. Absent or empty: none; listOrders refuses any sort and a UI shows no sort control. */
   orderSorts?: readonly OrderSort[];
   /**
    * The given orders by store id (ADR-081), in the order asked; an id the store does not have is left out. Online only,

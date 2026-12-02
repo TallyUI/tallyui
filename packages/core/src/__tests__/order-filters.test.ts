@@ -134,6 +134,19 @@ describe('sort', () => {
     expect(() => assertOrderFiltersSupported({ status: 'completed', sort }, [])).toThrow(UnsupportedOrderFilterError);
   });
 
+  it('refuses an unsupported sort before checking a malformed dateRange', () => {
+    expect(() => assertOrderFiltersSupported({ sort: { key: 'total', direction: 'asc' }, dateRange: { after: 'yesterday' } }, ['dateRange']))
+      .toThrow(UnsupportedOrderSortError);
+  });
+
+  it('reports a malformed cyclic sort', () => {
+    const cyclic: Record<string, unknown> = { key: 'x' };
+    cyclic.self = cyclic;
+    const run = () => assertOrderFiltersSupported({ sort: cyclic } as unknown as ListOrdersQuery, []);
+    expect(run).toThrow(TypeError);
+    expect(run).toThrow(/^sort must be/);
+  });
+
   it('checks dateRange after accepting a sort', () => {
     const run = () => assertOrderFiltersSupported({ sort, dateRange: { after: 'yesterday' } }, ['dateRange'], [sort]);
     expect(run).toThrow(TypeError);

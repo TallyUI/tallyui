@@ -5,8 +5,10 @@ export const ORDER_FILTER_FIELDS: readonly OrderFilterField[] = [
   'status', 'customerId', 'cashierId', 'registerId', 'paymentMethod', 'storeId', 'createdVia', 'dateRange', 'modifiedAfter',
 ];
 
+/** Every OrderSortKey, closed. */
 export const ORDER_SORT_KEYS: readonly OrderSortKey[] = ['date', 'modified', 'number', 'status', 'customer', 'total', 'paymentMethod'];
 
+/** listOrders was asked for a sort the connector does not list (`TallyConnector.orderSorts`). */
 export class UnsupportedOrderSortError extends Error {
   readonly code = 'unsupported_order_sort';
   constructor(readonly sort: OrderSort) { super(`listOrders does not support sort ${sort.key} ${sort.direction}`); this.name = 'UnsupportedOrderSortError'; }
@@ -52,12 +54,18 @@ export function assertOrderFiltersSupported(query: ListOrdersQuery | undefined, 
   const sort = query?.sort;
   if (sort !== undefined) {
     if (typeof sort !== 'object' || sort === null || !ORDER_SORT_KEYS.includes(sort.key) || (sort.direction !== 'asc' && sort.direction !== 'desc')) {
-      throw new TypeError(`sort must be { key: OrderSortKey, direction: 'asc' | 'desc' }: ${JSON.stringify(sort)}`);
+      throw new TypeError(`sort must be { key: OrderSortKey, direction: 'asc' | 'desc' }: ${describeSort(sort)}`);
     }
     if (!sorts?.some(({ key, direction }) => key === sort.key && direction === sort.direction)) throw new UnsupportedOrderSortError(sort);
   }
   if (set.includes('dateRange')) assertOrderDateRange(query?.dateRange);
   if (set.includes('modifiedAfter')) instantMs('modifiedAfter', query?.modifiedAfter);
+}
+
+function describeSort(sort: unknown): string {
+  try { return JSON.stringify(sort); } catch {
+    try { return Object.prototype.toString.call(sort); } catch { return '[unprintable]'; }
+  }
 }
 
 const UTC_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?Z$/;
