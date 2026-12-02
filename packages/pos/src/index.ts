@@ -212,5 +212,5 @@ export { switchWarnings, handoverSlip } from './register';
 export type { SwitchKind, SwitchWarning, SwitchWarningInput, SwitchWarnings, HandoverSlipInput, HandoverSlipData } from './register';
 
 // Reports
-export { salesFigures, marginOf, medianMinor, comparisonRange, daysOf, inRange, presetRange, DATE_PRESETS, reportOrderFromPosOrder, reportOrderFromStoreOrder, reportRefundFromPosRefund } from './reports';
-export type { StoreDay, DayRange, ReportCategory, ReportLine, ReportPayment, ReportTax, ReportOrder, ReportRefund, LineJoin, Margin, SalesTotals, PaymentRow, GroupRow, WhereSoldView, WhereSoldRow, CashierRow, TaxRow, DayPoint, HourPoint, SalesFiguresInput, SalesFigures, DatePreset } from './reports';
+export { salesFigures, marginOf, medianMinor, comparisonRange, daysOf, inRange, presetRange, DATE_PRESETS, reportOrderFromPosOrder, reportOrderFromStoreOrder, reportRefundFromPosRefund, buildReportDocument } from './reports';
+export type { StoreDay, DayRange, ReportCategory, ReportLine, ReportPayment, ReportTax, ReportOrder, ReportRefund, LineJoin, Margin, SalesTotals, PaymentRow, GroupRow, WhereSoldView, WhereSoldRow, CashierRow, TaxRow, DayPoint, HourPoint, SalesFiguresInput, SalesFigures, DatePreset, ReportTable, ReportDocumentMeta } from './reports';
