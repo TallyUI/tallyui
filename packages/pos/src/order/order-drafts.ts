@@ -149,6 +149,7 @@ export function restoreOrderDraft(saved: Order & { cashRoundingParts?: unknown }
       changeMinor: payment.changeMinor,
       reference: payment.reference,
       ...(payment.status !== undefined ? { status: payment.status } : {}),
+      ...(payment.partial && typeof payment.partial === 'object' && (Object.getPrototypeOf(payment.partial) === Object.prototype || Object.getPrototypeOf(payment.partial) === null) && typeof payment.partial.chargedMinor === 'number' && (payment.partial.status === 'captured' || payment.partial.status === 'authorized') ? { partial: payment.partial } : {}),
       ...(payment.storePaymentId !== undefined ? { storePaymentId: payment.storePaymentId } : {}),
       ...(payment.locked !== undefined ? { locked: payment.locked } : {}),
       ...(payment.reopened !== undefined ? { reopened: payment.reopened } : {}),

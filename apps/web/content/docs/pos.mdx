@@ -359,6 +359,8 @@ For a one-day report, pass `bucket: 'hour'` to `salesFigures` to get `hourly`: 2
 
 `collectTerminalLeg` records a `pending` external leg, then asks the reader for the leg's recorded `amountMinor`, at most what is due. If the reader reports a different amount, `chargedMinor` reports that amount. It marks the leg `captured` or `authorized` as reported; `authorized` leaves the leg in motion, not paid. If the sale does not record a capture or authorization, it returns `unrecorded`; the caller must use the provider refs in `collect` to void or refund the payment on the terminal. For `cancelled`, it voids the leg only when the method can void and the sale accepts the void; otherwise it marks the leg `failed`. A decline or driver rejection gives `failed`, but a rejection may hide a capture, so a real driver must reconcile with its provider. It never throws.
 
+An under-charge returns `unrecorded` with `failureReason: 'under_charge'` and leaves the leg pending with `partial` recording what the reader took.
+
 ## Product editing
 
 `useProductEdit({ productEdit, context, cashier, targetOf })` returns a `ProductEditController` for editing a product's price, sale price, stock on hand or manage-stock setting from the till, one field at a time. It returns `null`, and the products screen stays read-only, when any of these holds: `productEdit` is absent (pass `connector.productEdit`), `context` is `null`, or `cashier` lacks the opt-in `editProducts` permission. A `null` cashier lacks it too. `targetOf(doc)` maps a row to `{ productId, variantId? }`, or to `null` to keep that row read-only.

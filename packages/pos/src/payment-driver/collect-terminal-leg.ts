@@ -1,4 +1,5 @@
 import type { PaymentMethodDescriptor } from '@tallyui/core';
+import type { Payment } from '../order/types';
 import type { PaymentTransport } from '../tender/tender-state';
 import type { CollectResult, PaymentDriver } from './types';
 
@@ -6,6 +7,7 @@ import type { CollectResult, PaymentDriver } from './types';
 export interface TerminalLegSale {
   addTender(input: { method: 'external'; methodId?: string; amountMinor: number; status: 'pending' }): string | null;
   tenderAmount(paymentId: string): number | null;
+  markPartialTender(paymentId: string, partial: NonNullable<Payment['partial']>): boolean;
   setTenderStatus(paymentId: string, status: 'authorized' | 'captured' | 'failed'): boolean;
   voidTender(paymentId: string): boolean;
 }
@@ -40,6 +42,7 @@ export interface TerminalLegResult {
 /**
  * Records a pending leg, then asks the reader for the recorded amount, which can be less than requested.
  * A refusal skips collection. Capture and authorization are applied as reported; an authorized leg stays in motion, not paid.
+ * An under-charge stays pending with the reader's partial and returns `unrecorded` (#1662 S1).
  * A cancellation is voided when the method can void and the sale accepts the void; other outcomes and rejections are failed.
  * A rejection is not proof that no money moved: a real driver must reconcile with its provider (#1663).
  * This never throws. If the sale refuses or throws on a final write, the leg stays as it was: `failed` then means
@@ -71,6 +74,11 @@ export async function collectTerminalLeg(input: CollectTerminalLegInput): Promis
       result.outcome = 'voided';
     } else if (collect.outcome === 'captured' || collect.outcome === 'authorized') {
       result.outcome = 'unrecorded';
+      if (typeof collect.amountMinor === 'number' && collect.amountMinor < legAmount) {
+        sale.markPartialTender(legId, { chargedMinor: collect.amountMinor, status: collect.outcome, providerRefs: collect.providerRefs,
+          ...(typeof collect.providerRefs.reference === 'string' ? { reference: collect.providerRefs.reference } : {}) });
+        return { ...result, failureReason: 'under_charge' };
+      }
       if (sale.setTenderStatus(legId, collect.outcome)) result.outcome = collect.outcome;
     } else {
       sale.setTenderStatus(legId, 'failed');

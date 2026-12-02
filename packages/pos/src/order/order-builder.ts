@@ -209,6 +209,7 @@ export interface OrderBuilder {
    * session that captured the leg), only on a leg that has none yet.
    */
   setPaymentStatus(paymentId: string, status: PaymentLegStatus, takenAt?: string, sessionId?: string): boolean;
+  setPaymentPartial(id: string, partial: NonNullable<Payment['partial']>): boolean;
   removePayment(paymentId: string): void;
   setCustomer(customer: CustomerSummary | null): void;
   setTaxExempt(on: boolean): void;
@@ -886,6 +887,14 @@ export function createOrderBuilder(options: OrderBuilderOptions): OrderBuilder {
 
     getCashRoundingParts() {
       return parts.map(part => ({ ...part, dependsOn: [...part.dependsOn], ...(part.rule ? { rule: { ...part.rule } } : {}) }));
+    },
+
+    setPaymentPartial(id, partial) {
+      const payment = payments.find((p) => p.id === id);
+      if (!payment || payment.status !== 'pending' || payment.locked) return false;
+      payments = payments.map((p) => p.id === id ? { ...p, partial } : p);
+      emit();
+      return true;
     },
 
     setPaymentStatus(paymentId, status, takenAt, sessionId) {

@@ -4,7 +4,7 @@ import { paymentMethodOf, type PaymentMethodDescriptor } from '@tallyui/core';
 import { wooProductTraits as traits } from '@tallyui/connector-woocommerce';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { catalogueEntries } from '../sale/catalogue';
-import { useSale } from '../sale/use-sale';
+import { PARTIAL_UNRESOLVED, PAYMENT_IN_MOTION, useSale } from '../sale/use-sale';
 import { TaxProvider } from '../tax';
 import { capturedMinor, inMotionMinor } from '../tender/payment-legs';
 import { collectTerminalLeg, type TerminalLegResult, type TerminalLegSale } from './collect-terminal-leg';
@@ -65,6 +65,7 @@ function fakeSale() {
   return {
     addTender: vi.fn<TerminalLegSale['addTender']>().mockReturnValue('leg-1'),
     tenderAmount: vi.fn<TerminalLegSale['tenderAmount']>().mockReturnValue(1000),
+    markPartialTender: vi.fn<TerminalLegSale['markPartialTender']>().mockReturnValue(true),
     setTenderStatus: vi.fn<TerminalLegSale['setTenderStatus']>().mockReturnValue(true),
     voidTender: vi.fn<TerminalLegSale['voidTender']>().mockReturnValue(true),
   };
@@ -268,6 +269,57 @@ describe('collectTerminalLeg', () => {
     expect(capturedMinor(payments)).toBe(400);
     expect(inMotionMinor(payments)).toBe(600);
     await act(async () => { timers.advance(SIMULATED_TIMING.decisionMs); await collection; });
+  });
+
+  it.each([
+    { id: 'a8', outcome: 'captured' }, { id: 'a9', outcome: 'authorized' },
+  ] as const)('($id) keeps a $outcome under-charge pending and unpaid', async ({ outcome }) => {
+    const sale = liveSale();
+    const providerRefs = { reference: 'reader-9', transaction: 123 };
+    const due = sale.result.current.order.balanceDueMinor;
+    const collection = sale.start(stub(async () => ({ ...authorized, outcome, amountMinor: 900, providerRefs })));
+    await act(async () => { expect(await collection).toMatchObject({ outcome: 'unrecorded', failureReason: 'under_charge', chargedMinor: 900 }); });
+    sale.expectLeg('pending', 0, 1000);
+    expect(sale.result.current.order.payments[0].partial).toEqual({ chargedMinor: 900, status: outcome, providerRefs, reference: 'reader-9' });
+    expect(sale.result.current.order.balanceDueMinor).toBe(due);
+    await act(async () => { await sale.result.current.complete(); });
+    expect(sale.result.current.error).toBe(PAYMENT_IN_MOTION);
+  });
+
+  it('(a10) refuses a second external leg on a split sale but accepts cash', async () => {
+    const sale = liveSale();
+    act(() => { sale.result.current.add(shirt, traits); });
+    expect(sale.result.current.order.totalMinor).toBe(2000);
+    const collect = vi.fn(async (): Promise<CollectResult> => ({ ...authorized, outcome: 'captured', amountMinor: 900 }));
+    const driver = stub(collect);
+    const first = sale.start(driver);
+    await act(async () => { expect((await first).outcome).toBe('unrecorded'); });
+    const second = sale.start(driver);
+    await act(async () => { expect((await second).outcome).toBe('refused'); });
+    expect(sale.result.current.error).toBe(PARTIAL_UNRESOLVED);
+    expect(collect).toHaveBeenCalledTimes(1);
+    act(() => { expect(sale.result.current.addTender({ method: 'cash', amountMinor: 1000 })).toEqual(expect.any(String)); });
+  });
+
+  it('(a11) refuses capture, removal and void of an unresolved partial', async () => {
+    const sale = liveSale();
+    const collection = sale.start(stub(async () => ({ ...authorized, outcome: 'captured', amountMinor: 900 })));
+    await act(async () => { await collection; });
+    const { id } = sale.result.current.order.payments[0];
+    act(() => { expect(sale.result.current.setTenderStatus(id, 'captured')).toBe(false); });
+    act(() => { sale.result.current.removeTender(id); });
+    expect(sale.result.current.voidRefusal(id)).toBe('partial_unresolved');
+    act(() => { expect(sale.result.current.voidTender(id)).toBe(false); });
+    sale.expectLeg('pending', 0, 1000);
+    expect(sale.result.current.order.payments[0]).toMatchObject({ id, partial: { status: 'captured', chargedMinor: 900 } });
+  });
+
+  it('(a14) treats a zero capture as an under-charge', async () => {
+    const sale = liveSale();
+    const collection = sale.start(stub(async () => ({ ...authorized, outcome: 'captured', amountMinor: 0 })));
+    await act(async () => { expect(await collection).toMatchObject({ outcome: 'unrecorded', failureReason: 'under_charge', chargedMinor: 0 }); });
+    sale.expectLeg('pending', 0, 1000);
+    expect(sale.result.current.order.payments[0].partial).toMatchObject({ status: 'captured', chargedMinor: 0 });
   });
 
   it('reports the amount the device charged without changing the amount recorded', async () => {

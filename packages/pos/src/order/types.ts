@@ -215,6 +215,14 @@ export interface Payment {
   methodId?: string;
   /** Absent means captured; only captured legs count toward paidMinor. */
   status?: PaymentLegStatus;
+  /** A terminal leg the reader under-charged (#1662): it took `chargedMinor` of `amountMinor`. The leg stays pending until the partial is resolved. */
+  partial?: {
+    chargedMinor: number;
+    status: 'captured' | 'authorized';
+    providerRefs: Record<string, unknown>;
+    reference?: string;
+    resolution?: 'voided' | 'refunded';
+  };
   // A cash leg taken at Take records the amount applied here, with `tenderedMinor` and `changeMinor`. A leg without
   // `tenderedMinor` (from `setTender` or an old draft) records the full amount handed over, and finalize nets it; a reopened leg carries the stored, already netted amount.
   amountMinor: number;
@@ -227,6 +235,10 @@ export interface Payment {
   takenAt?: string;
   /** The register session the leg was taken in (money suspect S3): its cash counts there, not in the order's session. */
   sessionId?: string;
+}
+
+export function hasUnresolvedPartial(payment: Pick<Payment, 'partial'>): boolean {
+  return payment.partial !== undefined && payment.partial.resolution === undefined;
 }
 
 export interface CustomerSummary {

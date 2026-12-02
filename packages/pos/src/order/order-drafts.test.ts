@@ -34,6 +34,15 @@ async function parkAndResume(order: Order): Promise<Order> {
 }
 
 describe('restoreOrderDraft payment takenAt', () => {
+  it('(a13) restores a valid partial from JSON and drops a malformed one', () => {
+    const order = sale();
+    const partial = { chargedMinor: 300, status: 'captured', providerRefs: { reference: 'reader-3' }, reference: 'reader-3' };
+    const saved = { ...order, payments: order.payments.map((payment, index) => ({ ...payment, partial: index ? { ...partial, chargedMinor: 'x' } : partial })) };
+    const { payments } = restoreOrderDraft(JSON.parse(JSON.stringify(saved)), { currency: 'EUR', taxContext }).getSnapshot();
+    expect(payments[0].partial).toEqual(partial);
+    expect(payments[1]).not.toHaveProperty('partial');
+  });
+
   it('T5 keeps takenAt through a park and resume', async () => {
     const restored = await parkAndResume(sale());
     expect(restored.payments[0]).toMatchObject({ takenAt: '2026-11-21T10:15:00.000Z', status: 'pending' });

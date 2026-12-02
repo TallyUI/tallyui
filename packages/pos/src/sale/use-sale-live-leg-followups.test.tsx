@@ -60,6 +60,24 @@ describe('useSale live-leg follow-ups (#1059 review)', () => {
     act(() => { hook.result.current.add(entries[0], traits); });
     return hook;
   }
+  it('(a12) keeps a partial and refuses another external leg after park, reload and resume', async () => {
+    const sale = renderSale();
+    const draftId = sale.result.current.order.id;
+    const partial = { chargedMinor: 900, status: 'authorized', providerRefs: { transaction: 123 }, reference: 'reader-9' } as const;
+    act(() => {
+      const id = sale.result.current.addTender({ method: 'external', status: 'pending', amountMinor: 1000 });
+      expect(sale.result.current.markPartialTender(id!, partial)).toBe(true);
+    });
+    await act(async () => { expect(await sale.result.current.park()).toBeNull(); });
+    sale.unmount();
+    const { result } = renderSale();
+    act(() => { result.current.newSale(); });
+    await act(async () => { expect(await result.current.resume(draftId)).toBeNull(); });
+    expect(result.current.order.payments).toMatchObject([{ status: 'pending' }]);
+    expect(result.current.order.payments[0].partial).toEqual(partial);
+    act(() => { expect(result.current.addTender({ method: 'external', amountMinor: 100 })).toBeNull(); });
+  });
+
   async function apply(result: Sale, code: string) {
     await act(async () => { expect(await result.current.applyCoupon(code)).toBeNull(); });
   }
