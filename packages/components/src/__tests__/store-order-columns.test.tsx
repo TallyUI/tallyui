@@ -45,6 +45,8 @@ describe('useStoreOrderColumns', () => {
     expect(sortOf('number', o)).toBe('#12');
     expect(sortOf('customer', o)).toBe('Na');
     expect(sortOf('customer', guest)).toBeUndefined();
+    expect(sortOf('customer', order({ id: 'e', customer: { id: 'cus_e', email: 'e@x.test' } }))).toBe('e@x.test');
+    expect(sortOf('customer', order({ id: 'i', customer: { id: 'cus_i' } }))).toBe('ID: cus_i');
     expect(sortOf('date_created', o)).toBe(Date.parse('2026-12-01T09:00:00Z'));
     expect(sortOf('date_paid', o)).toBeUndefined();
     expect(sortOf('date_paid', guest)).toBe(Date.parse('2026-12-02T10:00:00Z'));
