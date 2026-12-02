@@ -133,6 +133,8 @@
 	"pos_checkout.cash_settle_limit_void": "Too many rounded cash payments on this sale: void the {amount} cash payment, then take the rest again.",
 	"pos_checkout.cash_settle_limit_park": "Too many rounded cash payments on this sale, and the {amount} cash payment cannot be voided here, so this sale can only be parked.",
 	"pos_checkout.void_on_method": "Void {amount} on {title}",
+	"products.downloadable": "Downloadable",
+	"products.virtual": "Virtual",
 	"receipt.email_queued": "Receipt email queued",
 	"receipt.email_sent": "Email sent",
 	"register.put_cash_in": "Put cash in",
