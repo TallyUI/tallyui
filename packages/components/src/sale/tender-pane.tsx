@@ -49,6 +49,8 @@ export interface TenderPaneProps {
   beforeVoid?: ComponentProps<typeof TenderLedger>['beforeVoid'];
   /** Passed to the ledger: runs after a void `beforeVoid` approved, with whether the leg was voided; `false` means the host reverses its journal entry. */
   afterVoid?: ComponentProps<typeof TenderLedger>['afterVoid'];
+  /** Passed to the ledger */
+  partialDriver?: ComponentProps<typeof TenderLedger>['partialDriver'];
   /** Asks before the pane takes a leg. Only `true` takes; `false`, any other value, a throw or a rejection takes nothing. The host must always settle it (its own timeout): the pane never times out. */
   beforeTake?: (take: { methodId: string; amountMinor: number }) => boolean | Promise<boolean>;
   /** After the pane records a new leg, with addTender's id. */
@@ -80,7 +82,7 @@ const rowsSince = (payments: readonly Leg[], plan: TenderPlan | null) => {
     .map((leg) => ({ title: leg.method, amountMinor: leg.amountMinor }));
 };
 
-export function TenderPane({ sale, state, dispatch, methods, ledger = true, back = true, backRequest, confirmVoid, beforeVoid, afterVoid, beforeTake, onTaken, offline, percentSplit }: TenderPaneProps): JSX.Element | null {
+export function TenderPane({ sale, state, dispatch, methods, ledger = true, back = true, backRequest, confirmVoid, beforeVoid, afterVoid, partialDriver, beforeTake, onTaken, offline, percentSplit }: TenderPaneProps): JSX.Element | null {
   const formatMoney = useFormatMoney();
   const { order, stage } = sale;
   useShortcutBlock(stage.kind === 'tender');
@@ -329,7 +331,7 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
       </>}
     </View> : null}
 
-    {ledger ? <TenderLedger sale={sale} methods={methods} confirmVoid={confirmVoid} beforeVoid={beforeVoid} afterVoid={afterVoid} /> : null}
+    {ledger ? <TenderLedger sale={sale} methods={methods} confirmVoid={confirmVoid} beforeVoid={beforeVoid} afterVoid={afterVoid} partialDriver={partialDriver} /> : null}
 
     {/* cardReference holds only for an external leg; the edit keeps that leg's method and its own methodId. */}
     {cardReference ? <TextInput accessibilityLabel={t('tender.terminal_reference')} placeholder={t('tender.terminal_reference')} maxLength={REFERENCE_MAX}
