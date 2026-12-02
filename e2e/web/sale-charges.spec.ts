@@ -121,3 +121,16 @@ test('the tender pane is a card surface, so its filled keys keep an edge (v2 ten
   });
   expect(key).toEqual({ background: 'rgb(243, 244, 246)', border: '0px' });
 });
+
+test('dark: the tender pane is the card colour and its filled keys sit one step up (v2 muted = card + 0.05 L)', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/pos/sale-charges');
+  await page.getByRole('button', { name: 'Add Shirt' }).click();
+  await page.getByTestId('cart-footer').getByTestId('cart-checkout').click();
+  const pane = page.getByTestId('tender-pane');
+  await expect(pane).toBeVisible();
+  expect(await pane.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(22, 27, 34)'); // card, #161b22
+  const key = await pane.getByTestId('tender-keypad-key-1').evaluate((el) => getComputedStyle(el).backgroundColor);
+  expect(key).toBe('rgb(34, 39, 46)'); // muted, #22272e
+});

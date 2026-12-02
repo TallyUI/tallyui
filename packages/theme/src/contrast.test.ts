@@ -84,6 +84,23 @@ describe('dark theme contrast', () => {
   ] as const)('%s on %s meets %s:1', (foreground, background, minimum) => {
     expect(contrast(dark[foreground], dark[background])).toBeGreaterThanOrEqual(minimum);
   });
+
+  // WCPOS v2's dark surface step: popover is card, accent is muted, muted one oklch L step above card.
+  it('popover is card, as in v2', () => {
+    expect(dark.popover).toBe(dark.card);
+  });
+
+  it('accent is muted, as in v2', () => {
+    expect(dark.accent).toBe(dark.muted);
+  });
+
+  it('muted on card is a visible step (1.12:1)', () => {
+    expect(contrast(dark.muted, dark.card)).toBeGreaterThanOrEqual(1.12);
+  });
+
+  it('accent on popover is a visible step (1.12:1)', () => {
+    expect(contrast(dark.accent, dark.popover)).toBeGreaterThanOrEqual(1.12);
+  });
 });
 
 it.each(['primary', 'ring', 'muted-foreground', 'input', 'success', 'warning', 'info', 'price', 'ok', 'ok-bg', 'warning-text', 'warning-bg', 'bad', 'bad-bg', 'c1', 'c2', 'c3', 'c4', 'c5', 'chart-1', 'chart-2', 'chart-3', 'chart-4', 'chart-5'])('%s matches in both light blocks', (name) => {
