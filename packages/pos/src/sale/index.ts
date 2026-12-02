@@ -1,7 +1,7 @@
 export { useSale, DISCOUNTS_UNSUPPORTED, SALE_SAVING, REGISTER_CLOSING, PAYMENT_IN_MOTION, SALE_PARTLY_PAID, SALE_CARD_IN_PROGRESS, SALE_IN_TENDER, SALE_HAS_PAYMENT, SALE_FINISHED, COUPONS_REPRICING, COUPON_CARRIED, COUPON_CARRY_STALE, TENDER_GATE_FAILED, TENDER_SALE_CHANGED, saleLogger } from './use-sale';
 export { openSales, isPartlyPaid } from './open-sales';
 export type { OpenSale } from './open-sales';
-export type { SaleStage } from './use-sale';
+export type { SaleStage, SaleWarning } from './use-sale';
 export { COUPONS_UNSUPPORTED, COUPONS_NEED_CONNECTION } from './discount-codes';
 export type { SaleDiscountCodes, SaleDiscountState } from './discount-codes';
 export { createStorePricedDiscountCodes } from './store-priced-discount-codes';

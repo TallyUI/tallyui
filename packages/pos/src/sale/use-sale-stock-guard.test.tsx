@@ -153,3 +153,66 @@ describe('useSale stock guard', () => {
     expect(result.current.error).toBe(error);
   });
 });
+
+describe('backorder warning', () => {
+  afterEach(() => { cleanup(); });
+
+  it('warns once for each successful add past notify stock', () => {
+    const { result } = renderSale(guarded);
+    const shirt = withStock({ status: 'in_stock', quantity: 1, backorders: 'notify' });
+    act(() => { result.current.add(shirt, traits); });
+    expect(result.current.warning).toBeNull();
+    expect(result.current.order.lineItems).toHaveLength(1);
+    act(() => { result.current.add(shirt, traits); });
+    expect(result.current.order.lineItems[0].quantity).toBe(2);
+    expect(result.current.warning).toEqual({ kind: 'backorder', name: 'Shirt · Blue', seq: 1 });
+    expect(result.current.error).toBeNull();
+    act(() => { result.current.add(shirt, traits); });
+    expect(result.current.warning).toEqual({ kind: 'backorder', name: 'Shirt · Blue', seq: 2 });
+  });
+
+  it('refuses without warning when backorders are disabled', () => {
+    const { result } = renderSale(guarded);
+    const shirt = withStock({ status: 'in_stock', quantity: 1, backorders: 'no' });
+    act(() => { result.current.add(shirt, traits); });
+    act(() => { expect(result.current.add(shirt, traits)).toBe('Only 1 available for Shirt · Blue'); });
+    expect(result.current.warning).toBeNull();
+  });
+
+  it.each([[guarded, 'yes'], [pricing, 'notify']] as const)(
+    'allows a silent backorder with settings %j and backorders %s', (settings, backorders) => {
+      const { result } = renderSale(settings);
+      const shirt = withStock({ status: 'in_stock', quantity: 1, backorders });
+      act(() => { result.current.add(shirt, traits); result.current.add(shirt, traits); });
+      expect(result.current.order.lineItems[0].quantity).toBe(2);
+      expect(result.current.warning).toBeNull();
+    },
+  );
+
+  it('warns on a raise past notify stock but not on a subsequent lowering', () => {
+    const { result } = renderSale(guarded, { stockFor: () => ({ status: 'in_stock', quantity: 2, backorders: 'notify' }) });
+    act(() => { result.current.add(entry, traits); });
+    const { id, name } = result.current.order.lineItems[0];
+    expect(name).toBe('Shirt · Blue');
+    act(() => { expect(result.current.setQuantity(id, 3)).toBeNull(); });
+    expect(result.current.order.lineItems[0].quantity).toBe(3);
+    expect(result.current.warning).toEqual({ kind: 'backorder', name, seq: 1 });
+    act(() => { expect(result.current.setQuantity(id, 2)).toBeNull(); });
+    expect(result.current.warning?.seq).toBe(1);
+  });
+
+  it('does not warn for a rolled-back add or clear its error on a warned quantity raise', () => {
+    const { result } = renderSale(guarded, { stockFor: (id) => ({ status: 'in_stock', quantity: id === entry.variant.id ? 2 : 0, backorders: 'notify' }) });
+    act(() => { result.current.add(entry, traits); });
+    const { id, name } = result.current.order.lineItems[0];
+    const invalid = { ...entry, variant: { ...entry.variant, id: 'x'.repeat(256) } };
+    const error = '"Shirt · Blue": the variant id is too long (max 255 characters)';
+    act(() => { expect(result.current.add(invalid, traits)).toBe(error); });
+    expect(result.current.order.lineItems).toHaveLength(1);
+    expect(result.current.warning).toBeNull();
+    expect(result.current.error).toBe(error);
+    act(() => { expect(result.current.setQuantity(id, 3)).toBeNull(); });
+    expect(result.current.warning).toEqual({ kind: 'backorder', name, seq: 1 });
+    expect(result.current.error).toBe(error);
+  });
+});

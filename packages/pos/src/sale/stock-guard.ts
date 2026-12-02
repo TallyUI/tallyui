@@ -18,3 +18,9 @@ export function stockRefusal(stock: StockLevel | undefined, requested: number, n
   }
   return stock.status === 'out_of_stock' ? `${name} out of stock` : null;
 }
+
+/** WCPOS v2 `stock-guard.ts:127-130`: only tracked stock with notify backorders warns. */
+export function stockWarning(stock: StockLevel | undefined, requested: number): 'backorder' | null {
+  return stock?.backorders === 'notify' && typeof stock.quantity === 'number' && Number.isFinite(stock.quantity)
+    && Number(requested.toFixed(12)) > stock.quantity ? 'backorder' : null;
+}
