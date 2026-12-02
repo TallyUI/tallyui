@@ -300,6 +300,7 @@ export {
   SalesRoom, type SalesRoomProps, SalesHero, type SalesHeroProps, SalesCards, type SalesCardsProps, type SalesCardId,
   SalesCardPanel, type SalesCardPanelProps, type SalesPanelId,
   ClosureList, type ClosureListProps, type ClosureFilter, type ClosureRow, type OpenSessionRow,
+  ClosureStats, type ClosureStatsProps,
   ClosurePanel, type ClosurePanelProps,
   SalesFiltersBar, type SalesFiltersBarProps, type SalesFilters, type SalesOption,
   DateRangeMenu, type DateRangeMenuProps,
