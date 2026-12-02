@@ -23,7 +23,7 @@ const rows: ClosureRow[] = closures.map((closure) => {
 <ClosureStats rows={rows} sessions={sessions} currency="GBP" />
 ```
 
-If any closure withholds its figures, all four money values show a dash rather than a partial total. A missing closure opening float hides cash at open and cash activity; a session missing both counted and expected floats hides only cash at open. A zero discrepancy is a dash, as is cash at close when nothing has closed. When the read is unavailable, `unknown` dashes every value, including sessions, and clears the notes.
+If any closure withholds its figures, all four money values show a dash rather than a partial total. The result note is empty then too. A missing closure opening float hides cash at open and cash activity; a session missing both counted and expected floats hides only cash at open. A zero discrepancy is a dash, as is cash at close when nothing has closed. When the read is unavailable, `unknown` dashes every value, including sessions, and clears the notes. A closure with no expected cash counts as exact, as in WCPOS v2.
 
 ## Props
 
