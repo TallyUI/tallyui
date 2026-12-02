@@ -12,39 +12,54 @@ const HOUR = 3_600_000;
 const DAY = 86_400_000;
 const dayOf = (at: Date) => presetRange('today', at, TIMEZONE).from;
 
-/** A closing time `daysAgo` days back, `minutes` earlier, or later when earlier would cross into the day before. */
-function closedAt(daysAgo: number, minutes = 0): Date {
-  const anchor = Date.now() - daysAgo * DAY;
-  const earlier = new Date(anchor - minutes * 60_000);
-  return dayOf(earlier) === dayOf(new Date(anchor)) ? earlier : new Date(anchor + minutes * 60_000);
+const daysAgo = (n: number) => dayOf(new Date(Date.now() - n * DAY));
+
+/** The instant of wall-clock `hour:minute` on store day `day` (`YYYY-MM-DD`) in TIMEZONE. */
+function atStoreTime(day: string, hour: number, minute: number): Date {
+  const [y, m, d] = day.split('-').map(Number);
+  const wall = Date.UTC(y, m - 1, d, hour, minute);
+  const format = new Intl.DateTimeFormat('en-US', { timeZone: TIMEZONE, hourCycle: 'h23',
+    year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric' });
+  const offset = (at: number) => {
+    const part = (type: string) => Number(format.formatToParts(at).find((p) => p.type === type)?.value);
+    return Date.UTC(part('year'), part('month') - 1, part('day'), part('hour'), part('minute')) - at;
+  };
+  const guess = wall - offset(wall);
+  return new Date(wall - offset(guess));
 }
 
 const RECOUNT: Correction = {
-  id: 1, type: 'recount', created_at: new Date(Date.now() - 2 * DAY + HOUR).toISOString(),
+  id: 1, type: 'recount', created_at: atStoreTime(daysAgo(2), 18, 10).toISOString(),
   actor: { id: 'u1', name: 'Aroha' }, approver: null, reason: 'Found a $2 coin under the till',
   figures: { counted: { cash: 25_000, card: 9_100 }, variance: { cash: 0, card: 0 } },
 };
 
-// Five closures on three store days: [daysAgo, minutes, register, closer, expected, counted, extra row fields].
+// Five closures on three store days: [days ago, closure number, register, closer, expected, counted, extra row fields].
+// A closure number rises per register over time, so the newest closure has the highest one.
 const FIXTURES = [
-  [1, 0, 'Front counter', 'Aroha', { cash: 32_000, card: 12_000 }, { cash: 31_500, card: 12_000 }, {}],
-  [1, 40, 'Window', 'Sam', { cash: 18_000, card: 6_400 }, { cash: 18_250, card: 6_400 }, { unsynced: true }],
-  [2, 0, 'Front counter', 'Aroha', { cash: 25_000, card: 9_100 }, { cash: 24_800, card: 9_100 }, {}],
-  [2, 40, 'Window', 'Sam', { cash: 15_000, card: 4_000 }, { cash: 15_000, card: 4_000 }, { unavailable: true }],
-  [4, 0, 'Front counter', 'Sam', { cash: 27_000, card: 11_000 }, { cash: 26_900, card: 11_000 }, {}],
+  [1, 14, 'Front counter', 'Aroha', { cash: 32_000, card: 12_000 }, { cash: 31_500, card: 12_000 }, {}],
+  [1, 8, 'Window', 'Sam', { cash: 18_000, card: 6_400 }, { cash: 18_250, card: 6_400 }, { unsynced: true }],
+  [2, 13, 'Front counter', 'Aroha', { cash: 25_000, card: 9_100 }, { cash: 24_800, card: 9_100 }, {}],
+  [2, 7, 'Window', 'Sam', { cash: 15_000, card: 4_000 }, { cash: 15_000, card: 4_000 }, { unavailable: true }],
+  [4, 12, 'Front counter', 'Sam', { cash: 27_000, card: 11_000 }, { cash: 26_900, card: 11_000 }, {}],
 ] as const;
 
-const ROWS: ClosureRow[] = FIXTURES.map(([daysAgo, minutes, registerName, closerName, expected, counted, extra], i) => {
-  const closed = closedAt(daysAgo, minutes);
+// Each register's store hours: [open hour, open minute, close hour, close minute].
+const STORE_HOURS = { 'Front counter': [9, 0, 17, 30], Window: [9, 30, 16, 50] } as const;
+
+const ROWS: ClosureRow[] = FIXTURES.map(([ago, number, registerName, closerName, expected, counted, extra], i) => {
+  const day = daysAgo(ago);
+  const [openHour, openMinute, closeHour, closeMinute] = STORE_HOURS[registerName];
   const variance = Object.fromEntries(Object.entries(expected).map(([tender, minor]) =>
     [tender, counted[tender as keyof typeof counted] - minor]));
   const corrected = i === 2 ? { correctionsCount: 1, corrections: [RECOUNT] } : {};
   const closure: StoreClosure = {
-    id: `demo-z-${i + 1}`, number: i + 1, registerId: registerName === 'Window' ? 'r2' : 'r1', sessionId: `demo-session-${i + 1}`,
-    reason: 'close', openedAt: new Date(closed.getTime() - 9 * HOUR).toISOString(), closedAt: closed.toISOString(),
+    id: `demo-z-${i + 1}`, number, registerId: registerName === 'Window' ? 'r2' : 'r1', sessionId: `demo-session-${i + 1}`,
+    reason: 'close', businessDay: day, openedAt: atStoreTime(day, openHour, openMinute).toISOString(),
+    closedAt: atStoreTime(day, closeHour, closeMinute).toISOString(),
     printCount: 0, unsyncedCount: 'unsynced' in extra ? 1 : 0, expected, counted, variance, ...corrected,
   };
-  return { closure, day: dayOf(closed), registerName, closerName, ...extra };
+  return { closure, day, registerName, closerName, ...extra };
 });
 
 const SESSIONS: OpenSessionRow[] = [{

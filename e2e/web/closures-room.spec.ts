@@ -1,9 +1,19 @@
 import { readFile } from 'node:fs/promises';
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 
 // The Closures room (PLAN unit 27) on the demo's in-memory store closures (apps/demo/app/pos/reports/closures.tsx).
 const TIMEZONE = 'Pacific/Auckland';
+const DAY_MS = 86_400_000;
 const storeDay = (at: Date) => new Intl.DateTimeFormat('en-CA', { timeZone: TIMEZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(at);
+// The demo files its closures 1, 2 and 4 store days back.
+const closedDays = (now: number) => [1, 2, 4].map((n) => storeDay(new Date(now - n * DAY_MS)));
+
+async function dayHeadings(page: Page) {
+  const headings = page.locator('[data-testid^="closure-day-"]');
+  await expect(headings.first()).toBeVisible();
+  return (await headings.evaluateAll((nodes) => nodes.map((node) => node.getAttribute('data-testid') ?? '')))
+    .map((testId) => testId.replace('closure-day-', ''));
+}
 
 test.describe('Closures room', () => {
   test.beforeEach(async ({ page }) => {
@@ -12,23 +22,22 @@ test.describe('Closures room', () => {
   });
 
   test('day headings are newest first', async ({ page }) => {
-    const headings = page.locator('[data-testid^="closure-day-"]');
-    await expect(headings.first()).toBeVisible();
-    const days = (await headings.evaluateAll((nodes) => nodes.map((node) => node.getAttribute('data-testid') ?? '')))
-      .map((testId) => testId.replace('closure-day-', ''));
+    const days = await dayHeadings(page);
+    await page.screenshot({ path: 'test-results/crd2-closures.png', fullPage: true });
     // The open session draws today's heading above its card; no closure is dated today.
     const today = storeDay(new Date());
-    if (days.includes(today)) expect(days[0]).toBe(today);
+    expect(days[0]).toBe(today);
     const closed = days.filter((day) => day !== today);
     expect(closed).toHaveLength(3);
     for (let i = 1; i < closed.length; i += 1) expect(closed[i - 1] > closed[i]).toBe(true);
+    expect(closed).toEqual(closedDays(Date.now()));
     for (const day of closed) await expect(page.getByTestId(`closure-day-${day}`)).toBeVisible();
   });
 
   test('a row opens the closure panel', async ({ page }) => {
     await page.getByTestId('closure-row-demo-z-1').click();
     await expect(page.getByTestId('closure-panel')).toBeVisible();
-    await expect(page.getByTestId('closure-panel-title')).toHaveText('Closure #1');
+    await expect(page.getByTestId('closure-panel-title')).toHaveText('Closure #14');
     await page.getByTestId('closure-panel-close').click();
     await expect(page.getByTestId('closure-panel')).toHaveCount(0);
   });
@@ -38,9 +47,8 @@ test.describe('Closures room', () => {
     // force: the row is disabled, so Playwright would otherwise wait for it to become enabled.
     await page.getByTestId('closure-row-demo-z-4').click({ force: true });
     await expect(page.getByTestId('closure-panel')).toHaveCount(0);
-    // A later tap on an available row opens that row, so the disabled tap set nothing.
     await page.getByTestId('closure-row-demo-z-1').click();
-    await expect(page.getByTestId('closure-panel-title')).toHaveText('Closure #1');
+    await expect(page.getByTestId('closure-panel-title')).toHaveText('Closure #14');
   });
 
   test('the Open filter disables Export CSV', async ({ page }) => {
@@ -71,7 +79,23 @@ test.describe('Closures room', () => {
   test('the crumbs switch between Sales and Closures', async ({ page }) => {
     await page.getByTestId('reports-back-sales').click();
     await expect(page.getByTestId('sales-room')).toBeVisible();
+    await expect(page.getByTestId('reports-closures')).toHaveCount(0);
     await page.getByTestId('reports-to-closures').click();
     await expect(page.getByTestId('reports-closures')).toBeVisible();
+    await expect(page.getByTestId('sales-room')).toHaveCount(0);
+  });
+});
+
+test.describe('Closures room before opening hours', () => {
+  test('a closure filed before 09:00 keeps its business day', async ({ page }) => {
+    // 07:30 NZST on 15 June 2026 (UTC+12): nine hours earlier is the previous store day.
+    const now = Date.parse('2026-06-14T19:30:00Z');
+    await page.clock.setFixedTime(now);
+    await page.goto('/pos/reports/closures');
+    await expect(page.getByTestId('reports-closures')).toBeVisible();
+    const days = await dayHeadings(page);
+    expect(days[0]).toBe('2026-06-15');
+    expect(days.slice(1)).toEqual(closedDays(now));
+    await expect(page.getByTestId('closure-row-demo-z-1')).toContainText('09:00 → 17:30');
   });
 });
