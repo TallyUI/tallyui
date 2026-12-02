@@ -6945,7 +6945,8 @@ interface OrderCreatePayload {
 
 ## ADR-091 Decimal (fractional) line quantities (parity "Decimal quantities", #486)
 
-- **Date:** 2026-11-19 · **Status:** Accepted, build deferred (front desk ruling on the tally-woo gap vet,
+- **Date:** 2026-11-19 · **Status:** Accepted; build reopened for WooCommerce 2.0.x on 2026-12-02 (see the
+  amendment below), deferred elsewhere (front desk ruling on the tally-woo gap vet,
   2026-11-19: "P = 6 (a v2 store order with six places must rebuild, not be refused)", "Option 3 (number in storage,
   BigInt units at the edge, no float multiplication, the mutation named) is accepted", "no decimal PRs until a
   connector can set decimalQuantity") · **Relates to:** ADR-038 (the command contract), ADR-070 (strict payloads),
@@ -6997,6 +6998,32 @@ interface OrderCreatePayload {
 - **Build deferred:** no decimal PRs until a connector can set `decimalQuantity`, since a keypad nothing can accept is
   a dead setting. Whether the released WooCommerce POS 2.0.x plugin serves it is being checked; a yes reopens the
   build.
+- **Amended 2026-12-02 (front desk rulings Q-A to Q-F on the D1 vet; parity D1):**
+  - **Context corrected.**
+    - v2 gates quantity entry on the store's `decimal_qty` (Woo "Enable decimal quantities") since 2026-10-31
+      (M `packages/core/src/screens/main/components/amount-field/use-amount.ts:30-34`). It is not ungated.
+    - Released WCPOS 2.0.7 relaxes the line `quantity` to a number on the WCPOS write lane TallyUI uses, when
+      `decimal_qty` is on. It keeps `/refunds` line quantities integer.
+    - The store object TallyUI reads carries `decimal_qty`. This rests on the plugin's code and its own contract
+      tests; the wire PR proves it live.
+  - **Build reopened for WooCommerce 2.0.x only.** The Woo connector sets `decimalQuantity` from the store's
+    `decimal_qty`. Medusa and Vendure stay integer until each has its own proof.
+  - **Wire amounts.** The till's rounded line gross (decision 3), in exact minor units, is what goes on the wire,
+    never a float `toFixed`.
+    - Before the wire PR merges, the money combination rows are proven against a dev store on released 2.0.7.
+    - If WooCommerce's totals diverge, the line falls back to the 6-place net, and the rows that diverge are named
+      to the front desk.
+    - A row that needs a WooCommerce POS plugin change stops the lane for Paul's call.
+  - **Coupons.** `limit_usage_to_x_items` follows WooCommerce's fractional `apply_quantity`, not ceil(quantity)
+    units.
+  - **Refunds (decision 8, narrowed).**
+    - A fractional line refunds by amount only, whole or partial, with no line quantity. The quantity is never
+      rounded.
+    - Restock is off for a fractional line, and the cashier copy says plainly that stock was not returned.
+  - **Display.** One `formatQuantity` (at most six places, trimmed, with the store's separators) for the cart, the
+    receipt and reprints.
+  - **Setting side effect.** On the store, `decimal_qty` also makes WooCommerce's stock amounts float store-wide.
+    That is the store owner's choice, and it is noted on the TallyUI setting's docs page.
 - **Consequences:** one pos_orders bump and one order.create bump; integer-only sales are unchanged on both. Older
   tills never send a fractional order of their own; a fractional store order read by an older till is refused at
   rebuild, which is safe. The build is about three PRs: pos maths and `isValidQuantity`, storage and wire, and the
