@@ -7,6 +7,8 @@ export interface ClosureRow {
   day: string;
   registerName?: string;
   closerName?: string;
+  /** Host-stamped opening cash in minor units: counted float, else expected. Absent means unknown. */
+  openingFloatMinor?: number;
   /** Closed on this device and not yet on the store. */
   unsynced?: boolean;
   /** Offline and not cached: the row is shown dimmed and cannot be opened. */
@@ -17,4 +19,8 @@ export interface ClosureRow {
 export interface OpenSessionRow {
   id: string; registerName: string; openedAt: string; openedByName?: string;
   sales?: number; expectedMinor?: number; status: 'open' | 'counting';
+  /** Host-stamped counted opening float in minor units. Absent means unknown. */
+  countedFloatMinor?: number;
+  /** Host-stamped expected opening float in minor units. Absent means unknown. */
+  expectedFloatMinor?: number;
 }

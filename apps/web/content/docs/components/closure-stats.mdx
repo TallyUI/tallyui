@@ -1,0 +1,37 @@
+---
+title: ClosureStats
+description: Show session counts, drawer discrepancies and cash totals above a closures list.
+---
+
+## Import
+
+```tsx
+import { ClosureStats, type ClosureRow } from '@tallyui/components';
+```
+
+## Usage
+
+```tsx
+const rows: ClosureRow[] = closures.map((closure) => {
+  const float = openingFloatsBySession.get(closure.sessionId);
+  return {
+    closure,
+    day: closure.businessDay ?? openingDayInStoreTime(closure.openedAt, timezone),
+    openingFloatMinor: float?.countedFloatMinor ?? float?.expectedFloatMinor,
+  };
+});
+<ClosureStats rows={rows} sessions={sessions} currency="GBP" />
+```
+
+If any closure withholds its figures, all four money values show a dash rather than a partial total. A missing closure opening float hides cash at open and cash activity; a session missing both counted and expected floats hides only cash at open. A zero discrepancy is a dash, as is cash at close when nothing has closed. When the read is unavailable, `unknown` dashes every value, including sessions, and clears the notes.
+
+## Props
+
+| Prop | Type | Default | Description |
+|------|------|---------|-------------|
+| `rows` | `readonly ClosureRow[]` | required | Closures with host-stamped opening floats in minor units |
+| `sessions` | `readonly OpenSessionRow[]` | required | Open sessions in scope, using the counted opening float in preference to the expected float |
+| `currency` | `string` | required | ISO currency of the amounts in minor units |
+| `blind` | `boolean` | `false` | Hide the entire strip |
+| `partial` | `boolean` | `false` | Show the number of loaded closures and leave the discrepancy uncoloured while more pages remain |
+| `unknown` | `boolean` | `false` | Keep the strip visible without reporting figures or counts |
