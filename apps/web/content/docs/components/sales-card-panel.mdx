@@ -27,13 +27,15 @@ const [card, setCard] = useState<SalesPanelId | null>(null);
 
 When `SalesCards` gets `onOpenCard`, each card head is a 44 pt button with a chevron after its figure. `SalesCardPanel` opens on the right for the Payments (Sales by payment method), Where sold (Channels), Top products, Categories (Sales by category), Brands (Sales by brand), Taxes (Taxes collected) and Cashiers (Sales by cashier) cards: a table of the card's rows with a total row, where an unknown cost, margin or net reads `—`. The footer shows `N orders · <gross>`, adds `cost missing on X of Y items` on products, categories and brands when a line has no cost, then Close and, when `onExportCsv` is given, Export CSV, which hands over the shown cells as CSV and the file name `sales-<card>-<from>-<to>.csv`. The Brands panel totals only branded lines: its total row and its cost-missing note are summed from the brand rows, and with no branded lines it says No brands on these products. The Where sold panel lists each channel that sold (In store, Online) with its orders, amount and share of the gross, and exports as `sales-channels-<from>-<to>.csv`. The Cashiers panel lists each cashier's orders, average order and amount; it names each cashier through `cashierName`, and an order with no cashier, or an id the lookup cannot name, reads Unknown. Pass the same `cashierName` to `SalesRoom`, return `undefined` while the names load, and pass `onExportCsv` only once they have, so the exported names are final.
 
+The Orders panel lists every order in `orders` under Order, Time, Cashier, Paid by, Total and Counted. Order is `#<reference>`, else the host's `orderReference`, else Unknown; Time comes from `orderTime`, so the host words it in the store's zone; Paid by joins the order's payment labels, each once, or reads Unpaid when there is no payment and the order needs one, else Unknown. In place of a table it shows a checklist: an All orders tick, which brings every order back when any is left out and otherwise leaves them all out (it shows a minus when only some are left out), then a tick per order, with a left-out order dimmed. Each tick calls `onLeftOutChange` with the whole new set of left-out ids; the host owns that set, passes it back as `leftOut` and recomputes `figures` from the orders it keeps, so the Counted total row is the counted gross. The panel paints the first 60 orders, then `and N more`; Export CSV and Print report still carry every order, with Counted as Yes or No. The footer reads `n of m counted`, adding `· the numbers follow` when any order is left out. While `loading` is true the panel reads Loading..., Export CSV is hidden and Print report is disabled.
+
 With `onPrint`, Print report hands the host the same formatted cells as Export CSV. Money in `raw` and `totalRaw` is in decimal major units: £10.00 is `10`. The host passes the table to `buildReportDocument` from `@tallyui/pos`.
 
 ## Props
 
 | Prop | Type | Default | Description |
 |------|------|---------|-------------|
-| `card` | `SalesPanelId \| null` | required | The open panel: `payments`, `where-sold`, `products`, `categories`, `brands`, `taxes` or `cashiers`; `null` closes it |
+| `card` | `SalesPanelId \| null` | required | The open panel: `orders`, `payments`, `where-sold`, `products`, `categories`, `brands`, `taxes` or `cashiers`; `null` closes it |
 | `cashierName` | `(id: string) => string \| undefined` | --- | Names a cashier id on the Cashiers panel; unresolved reads Unknown |
 | `figures` | `SalesFigures` | required | The period's figures from `salesFigures` in [@tallyui/pos](/docs/pos) |
 | `currency` | `string` | required | Currency the money cells are formatted in |
@@ -42,3 +44,9 @@ With `onPrint`, Print report hands the host the same formatted cells as Export C
 | `onExportCsv` | `(csv: string, filename: string) => void` | --- | Shows Export CSV; receives the CSV text and its file name |
 | `onPrint` | `(table: ReportTable) => Promise<boolean \| void> \| boolean \| void` | --- | Shows Print report; returning `false` or throwing or rejecting shows a retry message |
 | `printing` | `boolean` | `false` | Disables Print report while the host is printing |
+| `orders` | `readonly ReportOrder[]` | --- | Every order in the period for the Orders panel, including those left out, newest first |
+| `leftOut` | `ReadonlySet<string>` | --- | Ids of orders left out of the figures; the host owns it |
+| `onLeftOutChange` | `(ids: ReadonlySet<string>) => void` | --- | Called by a tick with the whole new set of left-out ids |
+| `orderTime` | `(order: ReportOrder) => string` | --- | The order's local time in the store's zone, such as `14:05`; missing reads Unknown |
+| `orderReference` | `(order: ReportOrder) => string` | --- | The local number shown when the order has no `reference` |
+| `loading` | `boolean` | `false` | The orders are still loading: the Orders panel reads Loading..., hides Export CSV and disables Print report |
