@@ -1,5 +1,15 @@
 import { test, expect, type Page } from '@playwright/test';
 
+/** POSLayout's column crossfade (pos-layout.tsx useColumnFade, CROSSFADE) has reached full opacity, and every cart row's
+ *  add pulse (cart-row-motion.tsx, the green tint over a row the picker sits in) has gone back to clear, so a parity
+ *  screenshot shows the settled screen, not a frame of the fade. */
+async function settled(page: Page) {
+  await expect(page.getByTestId('pos-column-fade')).toHaveCSS('opacity', '1');
+  for (const tint of await page.locator('[data-testid^="cart-row-"][data-testid$="-added"]').all()) {
+    await expect(tint).toHaveCSS('opacity', '0');
+  }
+}
+
 // The split sale screen: v2's checkout column (pos-columns.tsx:118-162). At tender the checkout pane takes the products
 // column's place, the catalogue unmounts, and the cart stays on the right as the Payments ledger.
 test.describe('Split sale at 1280x800', () => {
@@ -21,6 +31,7 @@ test.describe('Split sale at 1280x800', () => {
     const ledgerBox = await ledger.boundingBox();
     expect(columnBox!.x + columnBox!.width).toBeLessThanOrEqual(ledgerBox!.x + 1);
 
+    await settled(page);
     await page.screenshot({ path: 'docs/v2-parity/screens/tallyui/tender-checkout-column.png' });
   });
 
@@ -54,6 +65,7 @@ test.describe('Split sale at 1280x800', () => {
 
   test('pays a split sale by item', async ({ page }) => {
     await pickOneShirt(page);
+    await settled(page);
     await page.screenshot({ path: 'docs/v2-parity/screens/tallyui/tender-split-picker/after-light.png' });
 
     // A card entry one cent under the pick is refused; the exact chip takes it.
@@ -92,6 +104,7 @@ test.describe('Split sale at 1280x800', () => {
   test('pays a split sale by item, dark', async ({ page }) => {
     await page.emulateMedia({ colorScheme: 'dark' });
     await pickOneShirt(page);
+    await settled(page);
     await page.screenshot({ path: 'docs/v2-parity/screens/tallyui/tender-split-picker/after-dark.png' });
   });
 });
