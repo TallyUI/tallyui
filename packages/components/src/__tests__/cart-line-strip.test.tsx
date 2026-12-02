@@ -44,9 +44,7 @@ const capturePan = () => {
 const gesture = (dx: number, dy = 0, vx = 0, accountsFor = 0) => ({ dx, dy, vx, vy: 0, stateID: 0, moveX: 0, moveY: 0, x0: 0, y0: 0,
   numberActiveTouches: 1, _accountsForMovesUpTo: accountsFor }) as PanResponderGestureState;
 // PanResponder reads the touch history off the event (react-native-web PanResponder index.js:306); the release compares its last time with the last move's.
-// The pan cancels the DOM event on web (react-native-web createResponderEvent binds preventDefault to it).
-const touchedAt = (mostRecentTimeStamp: number, preventDefault = () => {}) => ({ touchHistory: { mostRecentTimeStamp }, preventDefault,
-  nativeEvent: {} }) as unknown as GestureResponderEvent;
+const touchedAt = (mostRecentTimeStamp: number) => ({ touchHistory: { mostRecentTimeStamp } }) as unknown as GestureResponderEvent;
 const event = touchedAt(0);
 /** Grant, move to `dx`, then release with `vx` (px/ms, as PanResponder reports it). */
 const drag = (dx: number, vx = 0) => act(() => {
@@ -368,31 +366,7 @@ describe('CartLineStrip', () => {
     expect(pan.onPanResponderTerminationRequest!(event, gesture(-100))).toBe(false);
   });
 
-  it('D10: on web the grant cancels the press and clears a selection the press began', async () => {
-    capturePan();
-    await strip(undefined, undefined, 400);
-    const text = document.body.appendChild(document.createTextNode('Bag'));
-    getSelection()!.selectAllChildren(document.body);
-    expect(getSelection()!.isCollapsed).toBe(false);
-    const preventDefault = vi.fn();
-    act(() => pan.onPanResponderGrant!(touchedAt(0, preventDefault), gesture(0)));
-    expect(preventDefault).toHaveBeenCalledTimes(1);
-    expect(getSelection()!.isCollapsed).toBe(true);
-    text.remove();
-  });
-
-  it('D11: on web each move cancels the browser\'s selection', async () => {
-    capturePan();
-    await strip(undefined, undefined, 400);
-    const preventDefault = vi.fn();
-    act(() => {
-      pan.onPanResponderGrant!(event, gesture(0));
-      pan.onPanResponderMove!(touchedAt(0, preventDefault), gesture(-40));
-    });
-    expect(preventDefault).toHaveBeenCalledTimes(1);
-  });
-
-  it('S1:the claimed distance takes a 90 px swipe past halfway', async () => {
+  it('S1: the claimed distance takes a 90 px swipe past halfway', async () => {
     capturePan();
     await strip(undefined, undefined, 400);
     expect(pan.onMoveShouldSetPanResponder!(event, gesture(-20, 0))).toBe(true);

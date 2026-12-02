@@ -52,8 +52,7 @@ export function CartLineStrip({ name, onEdit, onRemove, children }: {
   const pan = useRef(PanResponder.create({
     onMoveShouldSetPanResponder: (_, { dx, dy }) => !leaving.current && drag.current.row > 0
       && Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy) && (drag.current.claimed = dx, true),
-    onPanResponderGrant: (event) => {
-      if (Platform.OS === 'web') { event.preventDefault(); if (window.getSelection()?.isCollapsed === false) window.getSelection()!.removeAllRanges(); }
+    onPanResponderGrant: () => {
       const { claimed } = drag.current;
       // PanResponder zeroes dx at grant (react-native Libraries/Interaction/PanResponder.js onResponderGrant; react-native-web vendor PanResponder index.js:330), so the claimed distance joins the base.
       drag.current.base = (opened.current ? -drag.current.strip : 0) + claimed;
@@ -62,7 +61,7 @@ export function CartLineStrip({ name, onEdit, onRemove, children }: {
       // grabbed mid-spring can jump once by the distance between the spring's target and its real place; the immediate base above is where it starts until then.
       offset.stopAnimation((value) => { drag.current.base = value + claimed; });
     },
-    onPanResponderMove: (event, { dx }) => { if (Platform.OS === 'web') event.preventDefault(); offset.setValue(clamp(drag.current.base + dx)); },
+    onPanResponderMove: (_, { dx }) => offset.setValue(clamp(drag.current.base + dx)),
     onPanResponderRelease: (event, { dx, vx, _accountsForMovesUpTo }) => {
       drag.current.claimed = 0;
       const { row, strip, base } = drag.current;
@@ -102,7 +101,6 @@ export function CartLineStrip({ name, onEdit, onRemove, children }: {
           onPress={leave}><Text>Remove</Text></Button>
       </View>
     </View>
-    {/* Web: the pan's grant and moves cancel the browser's text selection (Text carries web:select-text), so a drag never selects. */}
     <Animated.View {...pan.panHandlers} className="bg-background" style={{ transform: [{ translateX: shown }] }}>{children(wrapTotal)}</Animated.View>
   </View>;
 }
