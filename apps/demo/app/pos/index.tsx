@@ -32,6 +32,7 @@ const screens = [
   { href: '/pos/order-status-badge', label: 'OrderStatusBadge' },
   { href: '/pos/order-card', label: 'OrderCard' },
   { href: '/pos/order-detail', label: 'OrderDetail' },
+  { href: '/pos/order-table', label: 'OrderTable' },
   { href: '/pos/needs-attention', label: 'Needs attention' },
   // Register
   { href: '/pos/cash-count-input', label: 'CashCountInput' },

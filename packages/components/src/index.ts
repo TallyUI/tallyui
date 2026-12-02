@@ -179,6 +179,10 @@ export {
   type OrderFilterBarProps,
   type OrderFilterOption,
   type PaymentMethodKind,
+  OrderTable,
+  type OrderTableColumn,
+  type OrderTableProps,
+  type OrderTableSort,
 } from './order';
 
 // Register components

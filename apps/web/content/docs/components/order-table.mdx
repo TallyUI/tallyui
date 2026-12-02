@@ -1,0 +1,52 @@
+---
+title: OrderTable
+description: WCPOS v2's orders table, with host columns, a sortable header and an Open order chevron
+---
+
+## Import
+
+```tsx
+import { OrderTable, type OrderTableColumn } from '@tallyui/components';
+```
+
+## Usage
+
+```tsx
+const columns: OrderTableColumn<Order>[] = [
+  { id: 'number', header: 'Order Number', render: (o) => <Text>{o.reference}</Text>, sortValue: (o) => o.reference },
+  { id: 'date_created', header: 'Date Created', render: (o) => <Text>{o.date}</Text>, sortValue: (o) => Date.parse(o.placedAt) },
+  { id: 'total', header: 'Total', align: 'right', render: (o) => <Text>{o.total}</Text>, sortValue: (o) => o.totalMinor },
+];
+
+<OrderTable items={orders} columns={columns} getRowId={(o) => o.id} onOpen={(o) => openOrder(o.id)} />
+```
+
+The table is generic over the host's row type. Every cell comes from a column's `render`, so a host can feed store orders, local sales or a union of both.
+
+## Sorting
+
+A column with `sortValue` gets a sort button in its header, named "Sort by" and the header text. As in WCPOS v2, pressing the sorted column flips it between ascending and descending, pressing another column sorts it ascending, and the header never returns to no sort. The default sort is Date Created, newest first (the column with id `date_created`).
+
+- **Client sort** (the default): the table orders `items` by the active column's `sortValue`. Numbers compare as numbers, text compares naturally (so `#9` comes before `#10`), a missing value goes last in both directions and ties keep their given order.
+- **Server sort** (`sortItems={false}`): for a paged list sorted by the server. The table keeps `items` in the order given and the header still shows the sort. Pass `sort` and `onSortChange`, and refetch from the first page when the sort changes.
+
+Leave `sort` undefined for the table to keep its own sort, starting from `defaultSort`.
+
+## Props
+
+| Prop | Type | Default | Description |
+|------|------|---------|-------------|
+| `items` | `readonly Row[]` | required | The rows |
+| `columns` | `OrderTableColumn<Row>[]` | required | `id`, `header`, `render`, and optionally `align`, `flex`, `width` and `sortValue` |
+| `getRowId` | `(row) => string` | required | The row's key, also used in its test ids |
+| `sort` | `OrderTableSort` | — | Controlled sort when defined |
+| `defaultSort` | `OrderTableSort` | Date Created, descending | The first sort when uncontrolled |
+| `onSortChange` | `(sort) => void` | — | Called with the next sort on each header press |
+| `sortItems` | `boolean` | `true` | `false` keeps the host's order |
+| `onOpen` | `(row) => void` | — | Draws a trailing "Open order" chevron button per row |
+| `onEndReached` | `() => void` | — | Called near the end of the list, for the next page |
+| `footer` | `ReactNode` | — | Drawn under the last row, e.g. a loading indicator |
+| `emptyState` | `ReactNode` | — | Shown under the header when there are no items |
+| `testID` | `string` | `'order-table'` | Prefix of the table's test ids |
+
+Rows are not buttons: an order opens from its chevron. Phone layouts, where v2 swaps the table for a list of rows, stay with the host.
