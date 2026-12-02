@@ -71,6 +71,9 @@ export interface BarcodeScanningSettingsProps {
     onRemove: (profile: ScannerProfile) => void;
     /** v2's "Scanner setup guide" link; pressing it calls this. Absent: no link. */
     onOpenGuide?: () => void;
+    /** v2's "My scanner isn't in the list" field: drawn in the Direct connection sheet only when given and serial is
+     *  available. Called with a stub bluetooth-spp profile for a valid, new UUID; the app saves it (saveScannerProfile). */
+    onAddProfile?: (profile: ScannerProfile) => void | Promise<void>;
   };
   /** v2's Barcode Scanning Test: drawn only when given. The app captures the keys and runs `analyzeScanTrace` with the
    *  current values; `analysis` is null before the first test scan. `capture` is the app's own capture field, drawn first. */
