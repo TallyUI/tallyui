@@ -6,14 +6,14 @@ import type { OrderCreateEnvelope } from '@tallyui/core';
 import { woocommerceConnector } from '../index';
 import { createWooCommandTransport } from './transport';
 
-type Case = { name: string; method: 'cash' | 'external'; methodId: string; tenderedMinor?: number; ledgerMethodId: string; tendered?: number };
+type Case = { name: string; method: 'cash' | 'external'; methodId: string; tenderedMinor?: number; ledgerMethodId: string; tendered?: number; orderStatus: string };
 
+// Order status is the store's per-gateway POS default: 2.0.7 puts bacs and cheque on hold (Payment_Gateways_Section::read, $on_hold_gateways; descriptor defaults.order_status).
 const cases: Case[] = [
-  { name: 'M1', method: 'cash', methodId: 'cod', tenderedMinor: 2000, ledgerMethodId: 'cod', tendered: 20 },
-  { name: 'M2', method: 'external', methodId: 'bacs', ledgerMethodId: 'bacs' },
+  { name: 'M1', method: 'cash', methodId: 'cod', tenderedMinor: 2000, ledgerMethodId: 'cod', tendered: 20, orderStatus: 'completed' }, { name: 'M2', method: 'external', methodId: 'bacs', ledgerMethodId: 'bacs', orderStatus: 'on-hold' },
   // `cheque` is a webview method on the proof store (a capture-mode filter), so the record falls back to pos_card.
-  { name: 'M3', method: 'external', methodId: 'cheque', ledgerMethodId: 'pos_card' },
-  { name: 'M4', method: 'cash', methodId: 'pos_cash', tenderedMinor: 1000, ledgerMethodId: 'pos_cash', tendered: 10 },
+  { name: 'M3', method: 'external', methodId: 'cheque', ledgerMethodId: 'pos_card', orderStatus: 'completed' },
+  { name: 'M4', method: 'cash', methodId: 'pos_cash', tenderedMinor: 1000, ledgerMethodId: 'pos_cash', tendered: 10, orderStatus: 'completed' },
 ];
 
 describe.skipIf(!process.env.WOO_METHOD_BASE_URL || !process.env.WOO_METHOD_TOKEN_FILE || !process.env.WOO_METHOD_PRODUCT_ID)('live stock WooCommerce POS 2.0.7 payment method id', () => {
@@ -61,6 +61,6 @@ describe.skipIf(!process.env.WOO_METHOD_BASE_URL || !process.env.WOO_METHOD_TOKE
     expect(row.status).toBe('captured');
     if (c.tendered !== undefined) expect(Number(row.tendered)).toBe(c.tendered);
     else expect(row.tendered ?? null).toBeNull();
-    expect(['processing', 'completed']).toContain(order.status);
+    expect(order.status).toBe(c.orderStatus);
   });
 });
