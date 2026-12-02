@@ -1,0 +1,66 @@
+import { useState, type JSX, type ReactNode } from 'react';
+import { ScrollView, View } from 'react-native';
+import { cn } from '@tallyui/theme';
+import { useT } from '../i18n';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '../ui/tabs';
+import { Text } from '../ui/text';
+import { JsonTree } from './json-tree';
+
+export interface RecordTab {
+  value: string;
+  label: string;
+  content: ReactNode;
+}
+
+export interface RecordTabsProps {
+  /** The record's own tabs, View first; JSON always follows (v2 RecordDialog). */
+  tabs: RecordTab[];
+  /** What the JSON tab shows: the record as the host holds it. Undefined still draws the tab, with JsonTree's "No data". */
+  json: unknown;
+  /** The tab to open on; an unknown value falls back to the first tab. `'json'` opens the JSON tab. */
+  initialTab?: string;
+  /** Default 'record-tabs'. */
+  testID?: string;
+  className?: string;
+}
+
+const JSON_TAB = 'json';
+
+/** v2's RecordDialog body without its dialog chrome: the record's tabs, then JSON. */
+export function RecordTabs({ tabs, json, initialTab, testID = 'record-tabs', className }: RecordTabsProps): JSX.Element {
+  const t = useT();
+  const [value, setValue] = useState(() =>
+    initialTab === JSON_TAB || tabs.some(tab => tab.value === initialTab) ? (initialTab as string) : tabs[0]?.value ?? JSON_TAB);
+  // A selected tab the host has since removed falls back to the first tab, as initialTab does (#1669 review S1).
+  const active = value === JSON_TAB || tabs.some(tab => tab.value === value) ? value : tabs[0]?.value ?? JSON_TAB;
+  // One tree whatever the tabs or json (#1640, #1641): every panel stays mounted and an inactive one is only hidden, so
+  // switching tabs, a late json or an Edit tab coming and going never remounts the View tab's slots.
+  const panel = (tabValue: string) => cn('min-h-0', active === tabValue ? 'flex-1' : 'hidden');
+
+  return (
+    <Tabs value={active} onValueChange={setValue}>
+      <View testID={testID} className={cn('min-h-0 flex-1', className)}>
+        <TabsList className="mx-4 flex-row">
+          {tabs.map(tab => (
+            <TabsTrigger key={tab.value} value={tab.value} className="flex-1" testID={`${testID}-tab-${tab.value}`}>
+              <Text>{tab.label}</Text>
+            </TabsTrigger>
+          ))}
+          <TabsTrigger value={JSON_TAB} className="flex-1" testID={`${testID}-tab-${JSON_TAB}`}>
+            <Text>{t('common.json')}</Text>
+          </TabsTrigger>
+        </TabsList>
+        {tabs.map(tab => (
+          <TabsContent key={tab.value} value={tab.value} forceMount className={panel(tab.value)} testID={`${testID}-panel-${tab.value}`}>
+            {tab.content}
+          </TabsContent>
+        ))}
+        <TabsContent value={JSON_TAB} forceMount className={panel(JSON_TAB)} testID={`${testID}-panel-${JSON_TAB}`}>
+          <ScrollView className="flex-1" contentContainerClassName="p-4">
+            <JsonTree value={json} testID={`${testID}-json`} />
+          </ScrollView>
+        </TabsContent>
+      </View>
+    </Tabs>
+  );
+}

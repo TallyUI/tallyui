@@ -32,6 +32,19 @@ Renders a scrollable detail view for a single order, including a status badge, i
 
 The actions row is pinned below the scroll and is drawn only when at least one of `onSync`, `onReceipt`, `onReopen`, `onRefund` or `onDelete` is passed. As in WCPOS v2, Delete and Refund come first on the left, then Sync, with Receipt and Re-open on the right.
 
+## View and JSON tabs
+
+To show the order's record beside the view, as WCPOS v2's order dialog does, wrap `OrderDetail` in [RecordTabs](/docs/components/record-tabs) and pass the order the host holds as `json`:
+
+```tsx
+<RecordTabs
+  json={order}
+  tabs={[{ value: 'view', label: 'View', content: <OrderDetail {...detailProps} onReceipt={printReceipt} /> }]}
+/>
+```
+
+A host that does not want the JSON tab keeps `OrderDetail` alone.
+
 ## Props
 
 | Prop | Type | Default | Description |

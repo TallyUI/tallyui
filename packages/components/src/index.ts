@@ -188,6 +188,9 @@ export {
 export {
   JsonTree,
   type JsonTreeProps,
+  RecordTabs,
+  type RecordTab,
+  type RecordTabsProps,
 } from './record';
 
 // Register components
