@@ -33,6 +33,11 @@ test.describe('Cancel payment at 1280x800', () => {
 
     await column.getByRole('button', { name: 'Back' }).click();
     await expect(page.getByTestId('tender-cancel-view')).toBeVisible();
+    // The column crossfade (pos-layout.tsx useColumnFade) and the cart rows' add pulse (cart-row-motion.tsx) have settled.
+    await expect(page.getByTestId('pos-column-fade')).toHaveCSS('opacity', '1');
+    for (const tint of await page.locator('[data-testid^="cart-row-"][data-testid$="-added"]').all()) {
+      await expect(tint).toHaveCSS('opacity', '0');
+    }
     await page.screenshot({ path: 'docs/v2-parity/screens/tallyui/tender-cancel-payment.png' });
     await page.getByTestId('tender-cancel-confirm').click();
     await expect(column).toBeHidden();
