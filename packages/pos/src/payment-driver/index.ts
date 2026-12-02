@@ -1,8 +1,12 @@
+export { collectTerminalLeg } from './collect-terminal-leg';
+export { resolvePartialLeg } from './resolve-partial-leg';
+export type { PartialLegSale, ResolvePartialLegInput, ResolvePartialOutcome, ResolvePartialLegResult } from './resolve-partial-leg';
+export type { TerminalLegSale, CollectTerminalLegInput, TerminalLegOutcome, TerminalLegResult } from './collect-terminal-leg';
 export { createPaymentDriverRegistry, driverForMethod, methodDrivers, methodForProvider } from './registry';
 export { createSimulatedDriver, SIMULATED_PROVIDER, SIMULATED_TIMING } from './simulated-driver';
 export type {
   DriverCapabilities, ReaderInfo, DriverStatus, DriverAvailability, CollectInput,
-  CollectOutcome, CollectResult, DriverStatusSource, PaymentDriver,
+  CollectOutcome, CollectResult, DriverStatusSource, PaymentDriver, VoidInput, VoidResult,
 } from './types';
 export type { PaymentDriverRegistry } from './registry';
 export type { SimulatedReaderId, SimulatedDriverOptions } from './simulated-driver';

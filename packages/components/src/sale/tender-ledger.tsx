@@ -6,7 +6,7 @@
 import { useEffect, useState, type JSX } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { useFormatMoney, wireMethodOf, type PaymentMethodDescriptor } from '@tallyui/core';
-import { canVoidLeg, countsTowardPaid, legStatus, type Payment, type PaymentLegStatus, type useSale } from '@tallyui/pos';
+import { canVoidLeg, countsTowardPaid, legStatus, type Payment, type PaymentDriver, type PaymentLegStatus, type ResolvePartialLegResult, type useSale } from '@tallyui/pos';
 import { cn } from '@tallyui/theme';
 import { useT } from '../i18n';
 import { ConfirmDialog } from '../ui/confirm-dialog';
@@ -36,7 +36,9 @@ export function cancelLine(t: ReturnType<typeof useT>, money: (minor: number) =>
     : t('pos_checkout.void_on_method', { amount: money(leg.amountMinor), title: descriptor?.title ?? leg.methodId ?? leg.method });
 }
 
-export function TenderLedger({ sale, methods, closing = false, confirmVoid = false, beforeVoid, afterVoid }: { sale: ReturnType<typeof useSale>; methods?: PaymentMethodDescriptor[]; closing?: boolean;
+export function TenderLedger({ sale, methods, closing = false, confirmVoid = false, beforeVoid, afterVoid, partialDriver }: { sale: ReturnType<typeof useSale>; methods?: PaymentMethodDescriptor[]; closing?: boolean;
+  /** The payment driver that took a leg, for its `void` (#1662 S1b). Absent, or returning a driver without `void`, the cashier refunds on the reader instead. */
+  partialDriver?: (leg: Payment) => PaymentDriver | undefined;
   /** v2's "Cancel this payment?" before a leg is voided (use-tender-flow.ts cancelOne). Default false: Cancel payment voids at once. */
   confirmVoid?: boolean;
   /**
@@ -50,6 +52,9 @@ export function TenderLedger({ sale, methods, closing = false, confirmVoid = fal
   const t = useT();
   /** The id of the leg the one question is about (confirmVoid). */
   const [asking, setAsking] = useState<string | null>(null);
+  const [askingRefund, setAskingRefund] = useState<string | null>(null);
+  const [resolving, setResolving] = useState<ReadonlySet<string>>(new Set());
+  const [results, setResults] = useState<Record<string, ResolvePartialLegResult | undefined>>({});
   /** The ids of the legs whose beforeVoid is in flight here: drives their disabled Cancel payment. The guard is the shared set in void-in-flight.ts. */
   const [voiding, setVoiding] = useState<ReadonlySet<string>>(new Set());
   const { order, stage } = sale;
@@ -68,6 +73,7 @@ export function TenderLedger({ sale, methods, closing = false, confirmVoid = fal
   const paidInFull = paidAt ? t('pos_checkout.paid_in_full_at', { time: shortTime(paidAt) }) : t('pos_checkout.paid_in_full');
   const firstPending = order.payments.find((leg) => legStatus(leg) === 'pending');
   const askedLeg = order.payments.find((leg) => leg.id === asking);
+  const refund = order.payments.find((leg) => leg.id === askingRefund)?.partial;
   const asked = askedLeg && descriptorOf(askedLeg);
   const question = askedLeg && asked ? cancelLine(t, money, askedLeg, asked, true, askedLeg.amountMinor) : undefined;
 
@@ -91,6 +97,12 @@ export function TenderLedger({ sale, methods, closing = false, confirmVoid = fal
       const voided = status === 'voided';
       const descriptor = descriptorOf(leg);
       const inFlight = taking || voiding.has(leg.id);
+      const { partial } = leg;
+      const taken = partial ? money(partial.chargedMinor) : '';
+      const driver = partial && !partial.resolution ? partialDriver?.(leg) : undefined;
+      const busy = resolving.has(leg.id), disabled = busy || taking;
+      const result = results[leg.id];
+      const voidLabel = t(busy ? 'pos_checkout.partial_voiding' : 'pos_checkout.partial_void');
       return <View key={leg.id} testID={`tender-leg-${leg.id}`} className="gap-1 border-b border-border py-2">
         <View className="flex-row items-center gap-2">
           <Text className={cn('flex-1 font-semibold text-foreground', voided && 'line-through')}>{descriptor?.title ?? leg.methodId ?? leg.method}</Text>
@@ -100,7 +112,31 @@ export function TenderLedger({ sale, methods, closing = false, confirmVoid = fal
         {leg.reference ? <Text className="text-sm text-muted-foreground">{leg.reference}</Text> : null}
         {leg.takenAt ? <Text testID={`tender-leg-${leg.id}-time`} className="text-sm text-muted-foreground">{shortTime(leg.takenAt)}</Text> : null}
         {leg === firstPending ? <Text className="text-sm text-muted-foreground">{t('pos_checkout.next_leg')}</Text> : null}
-        {descriptor && canVoidLeg(leg, descriptor) && !heldTillLeg(order, leg) ? <Pressable testID={`tender-leg-${leg.id}-void`} accessibilityRole="button" accessibilityLabel={t('pos_checkout.cancel_payment')}
+        {partial ? <>
+          <Text testID={`tender-leg-${leg.id}-partial`}>{partial.resolution
+            ? t(partial.resolution === 'voided' ? 'pos_checkout.partial_voided' : 'pos_checkout.partial_marked_refunded', { taken, time: shortTime(partial.resolvedAt!) })
+            : t('pos_checkout.partial_taken', { taken, requested: money(leg.amountMinor) })}</Text>
+          {partial.reference ? <Text testID={`tender-leg-${leg.id}-partial-ref`}>{t('pos_checkout.partial_ref', { reference: partial.reference })}</Text> : null}
+          {!partial.resolution ? <>
+            {result?.outcome === 'unrecorded' ? null : typeof driver?.void === 'function' && result?.outcome !== 'void_unsupported' ? <Pressable testID={`tender-leg-${leg.id}-partial-void`} accessibilityRole="button" accessibilityLabel={voidLabel}
+              disabled={disabled} accessibilityState={{ disabled }} className="self-start min-h-11 justify-center px-2" onPress={async () => {
+                setResults((prev) => ({ ...prev, [leg.id]: undefined }));
+                setResolving((ids) => new Set(ids).add(leg.id));
+                const next = await sale.resolvePartialLeg({ action: 'void', legId: leg.id, driver });
+                setResults((prev) => ({ ...prev, [leg.id]: next }));
+                setResolving((ids) => { const nextIds = new Set(ids); nextIds.delete(leg.id); return nextIds; });
+              }}><Text>{voidLabel}</Text></Pressable>
+              : <Text testID={`tender-leg-${leg.id}-partial-hint`}>{t('pos_checkout.partial_no_void', { taken })}</Text>}
+            <Pressable testID={`tender-leg-${leg.id}-partial-refunded`} accessibilityRole="button" accessibilityLabel={t('pos_checkout.partial_refunded_button')}
+              disabled={disabled} accessibilityState={{ disabled }} className="self-start min-h-11 justify-center border border-border px-2" onPress={() => {
+                if (result?.outcome !== 'void_unsupported' && result?.outcome !== 'unrecorded') setResults((prev) => ({ ...prev, [leg.id]: undefined }));
+                setAskingRefund(leg.id);
+              }}><Text>{t('pos_checkout.partial_refunded_button')}</Text></Pressable>
+            {result?.outcome === 'void_failed' || result?.outcome === 'unrecorded' || result?.outcome === 'refused' ? <Text testID={`tender-leg-${leg.id}-partial-error`} className="text-sm text-destructive">{result.outcome === 'void_failed'
+              ? t('pos_checkout.partial_void_failed', { reason: result.reason! }) : result.outcome === 'unrecorded' ? t('pos_checkout.partial_void_unrecorded', { taken }) : t('pos_checkout.partial_refused')}</Text> : null}
+          </> : null}
+        </> : null}
+        {!partial && descriptor && canVoidLeg(leg, descriptor) && !heldTillLeg(order, leg) ? <Pressable testID={`tender-leg-${leg.id}-void`} accessibilityRole="button" accessibilityLabel={t('pos_checkout.cancel_payment')}
           disabled={inFlight} accessibilityState={{ disabled: inFlight }}
           onPress={() => (confirmVoid ? setAsking(leg.id) : void cancel(leg))} className="self-start min-h-11 justify-center px-2">
           <Text className="text-destructive">{t('pos_checkout.cancel_payment')}</Text>
@@ -116,6 +152,13 @@ export function TenderLedger({ sale, methods, closing = false, confirmVoid = fal
     {confirmVoid ? <ConfirmDialog testID="tender-leg-void-dialog" tone="destructive" title={t('pos_checkout.cancel_payment_question')} description={question}
       confirmLabel={t('pos_checkout.cancel_payment')} open={!taking && asking !== null} onOpenChange={(open) => { if (!open) setAsking(null); }}
       onConfirm={() => { if (askedLeg) void cancel(askedLeg); }} /> : null}
+    {refund && askingRefund !== null ? <ConfirmDialog testID="tender-leg-partial-refund-dialog" tone="default" title={t('pos_checkout.partial_refund_question')}
+      description={t('pos_checkout.partial_refund_note')} open={!taking} onOpenChange={(open) => { if (!open) setAskingRefund(null); }}
+      confirmLabel={refund.reference ? t('pos_checkout.partial_refund_confirm', { taken: money(refund.chargedMinor), reference: refund.reference }) : t('pos_checkout.partial_refund_confirm_noref', { taken: money(refund.chargedMinor) })}
+      onConfirm={async () => {
+        const next = await sale.resolvePartialLeg({ action: 'refunded', legId: askingRefund });
+        setResults((prev) => ({ ...prev, [askingRefund]: next }));
+      }} /> : null}
   </View>;
   if (!closing) return legs;
 

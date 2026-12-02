@@ -42,6 +42,20 @@ export interface ParkedOrderSummary {
 /** A draft's saved order; throws on data that is not JSON. */
 const savedDraft = (data: unknown) => JSON.parse(String(data)) as Partial<Order>;
 
+// Only external legs keep partials: pending is unresolved, voided matches voided, and failed matches refunded.
+function restorePartial({ method, status: legStatus, partial }: Payment): Pick<Payment, 'partial'> {
+  if (method !== 'external' || !partial || typeof partial !== 'object' || (Object.getPrototypeOf(partial) !== Object.prototype && Object.getPrototypeOf(partial) !== null)) return {};
+  const { chargedMinor, status, providerRefs, reference, resolution, resolvedBy, resolvedAt } = partial;
+  if (!Number.isSafeInteger(chargedMinor) || chargedMinor < 0 || (status !== 'captured' && status !== 'authorized')) return {};
+  const restored = { chargedMinor, status, providerRefs: providerRefs && typeof providerRefs === 'object' && (Object.getPrototypeOf(providerRefs) === Object.prototype || Object.getPrototypeOf(providerRefs) === null) ? providerRefs : {},
+    ...(typeof reference === 'string' ? { reference } : {}) };
+  if (legStatus === 'pending') return { partial: restored };
+  if (((legStatus === 'voided' && resolution === 'voided') || (legStatus === 'failed' && resolution === 'refunded')) && typeof resolvedBy === 'string' && typeof resolvedAt === 'string') {
+    return { partial: { ...restored, resolution, resolvedBy, resolvedAt } };
+  }
+  return {};
+}
+
 function draftExtras(data: unknown): Pick<ParkedOrderSummary, 'paidMinor' | 'balanceDueMinor' | 'firstItem'> {
   try {
     const saved = savedDraft(data);
@@ -149,6 +163,7 @@ export function restoreOrderDraft(saved: Order & { cashRoundingParts?: unknown }
       changeMinor: payment.changeMinor,
       reference: payment.reference,
       ...(payment.status !== undefined ? { status: payment.status } : {}),
+      ...restorePartial(payment),
       ...(payment.storePaymentId !== undefined ? { storePaymentId: payment.storePaymentId } : {}),
       ...(payment.locked !== undefined ? { locked: payment.locked } : {}),
       ...(payment.reopened !== undefined ? { reopened: payment.reopened } : {}),

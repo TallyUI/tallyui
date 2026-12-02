@@ -7,7 +7,7 @@ import { uuidv7 } from '../pos-order/uuidv7';
 import { createOrderBuilder } from './order-builder';
 import { orderDraftSchema, restoreOrderDraft, writeOrderDraft } from './order-drafts';
 import type { TaxContext } from '../tax';
-import type { Order } from './types';
+import { hasUnresolvedPartial, type Order } from './types';
 
 // A parked sale keeps each leg's takenAt; a draft from before it restores without the key.
 const taxContext: TaxContext = { pricesIncludeTax: false, getTaxRatePpm: () => 0 };
@@ -34,6 +34,45 @@ async function parkAndResume(order: Order): Promise<Order> {
 }
 
 describe('restoreOrderDraft payment takenAt', () => {
+  it('(a13) restores a valid partial from JSON and drops a malformed one', () => {
+    const order = sale();
+    const partial = { chargedMinor: 300, status: 'captured', providerRefs: { reference: 'reader-3' }, reference: 'reader-3' };
+    const saved = { ...order, payments: order.payments.map((payment, index) => ({ ...payment, partial: index ? { ...partial, chargedMinor: 'x' } : partial })) };
+    const { payments } = restoreOrderDraft(JSON.parse(JSON.stringify(saved)), { currency: 'EUR', taxContext }).getSnapshot();
+    expect(payments[0].partial).toEqual(partial);
+    expect(payments[1]).not.toHaveProperty('partial');
+  });
+
+  it('(r11) restores resolution only with a valid outcome and both audit fields', () => {
+    const order = sale();
+    const partial = { chargedMinor: 300, status: 'captured', providerRefs: 'x' };
+    const valid = { resolution: 'refunded', resolvedBy: 'cashier', resolvedAt: '2026-12-02T10:00:00.000Z' };
+    for (const fields of [{ ...valid, resolution: 'bogus' }, { resolution: 'refunded', resolvedAt: valid.resolvedAt }, valid]) {
+      const saved = { ...order, payments: [{ ...order.payments[0], status: fields === valid ? 'failed' : 'pending', partial: { ...partial, ...fields } }] };
+      const [leg] = restoreOrderDraft(JSON.parse(JSON.stringify(saved)), { currency: 'EUR', taxContext }).getSnapshot().payments;
+      expect(leg.partial).toEqual({ ...partial, providerRefs: {}, ...(fields === valid ? valid : {}) });
+      expect(hasUnresolvedPartial(leg)).toBe(fields !== valid);
+    }
+  });
+
+  it.each([-5, 899.5])('(d1) drops a partial with invalid chargedMinor %s', chargedMinor => {
+    const order = sale();
+    order.payments[0].partial = { chargedMinor, status: 'captured', providerRefs: {} };
+    const [leg] = restoreOrderDraft(order, { currency: 'EUR', taxContext }).getSnapshot().payments;
+    expect(leg.partial).toBeUndefined();
+  });
+
+  it('(d2) keeps only a partial that agrees with its external leg', () => {
+    const order = sale();
+    const [external, cash] = order.payments;
+    const partial = { chargedMinor: 300, status: 'captured', providerRefs: {} } as const;
+    const resolved = { ...partial, resolution: 'voided', resolvedBy: 'cashier', resolvedAt: '2026-12-02T10:00:00.000Z' } as const;
+    const saved: Order = { ...order, payments: [{ ...external, partial: resolved }, { ...external, id: 'failed', status: 'failed', partial },
+      { ...external, id: 'voided', status: 'voided', partial: resolved }, { ...cash, status: 'pending', partial }] };
+    const legs = restoreOrderDraft(saved, { currency: 'EUR', taxContext }).getSnapshot().payments;
+    expect(legs.map(leg => leg.partial)).toEqual([partial, undefined, resolved, undefined]);
+  });
+
   it('T5 keeps takenAt through a park and resume', async () => {
     const restored = await parkAndResume(sale());
     expect(restored.payments[0]).toMatchObject({ takenAt: '2026-11-21T10:15:00.000Z', status: 'pending' });

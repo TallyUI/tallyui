@@ -53,6 +53,15 @@ async function connectedDriver(id: SimulatedReaderId, options: SimulatedDriverOp
 }
 
 describe('simulated payment driver', () => {
+  it('(r9) voids after the decision delay or reports the configured reason', async () => {
+    for (const voidFails of [undefined, 'nope']) {
+      const { driver, timers } = await connectedDriver('sim-approve', { voidFails });
+      const result = driver.void!({ legId: input.legId, amountMinor: 900, currency: input.currency, providerRefs });
+      timers.advance(SIMULATED_TIMING.decisionMs);
+      expect(await result).toEqual(voidFails ? { ok: false, reason: voidFails } : { ok: true });
+    }
+  });
+
   it('exposes its provider, capabilities, availability and ordered readers', async () => {
     const driver = createSimulatedDriver({ timers: manualTimers() });
     expect(SIMULATED_PROVIDER).toBe('simulated');

@@ -54,6 +54,7 @@ export { salesRangeQuery, useStoreOrdersInRange, useStoreRefundsInRange } from '
 export type { OrderDownloadProgress, OtherCurrencyRefunds, StoreOrdersInRange, StoreOrdersRangeQuery, StoreRefundsInRange, StoreRefundsRangeQuery } from './store-orders';
 export type { BasketLine } from './order';
 export { couponPricingBasis } from './order';
+export { hasUnresolvedPartial } from './order/types';
 export { QUANTITY_PLACES, isValidQuantity } from './order/quantity';
 export type { OrderBuilder, OrderBuilderOptions, OrderCouponContext, StorePricedCoupon, StorePricedCouponContext } from './order';
 export type { OrderManager, OrderManagerOptions, ParkedOrderSummary } from './order';
@@ -129,11 +130,13 @@ export { CAMERA_BARCODE_TYPES, DETECTOR_FORMATS, detectorFormatToSymbology, nati
 export type { DetectedBarcode, CameraDecoder, ViewfinderStatus, DecodeLoopOptions, UseCameraScanOptions, CameraScan } from './scanner';
 
 // Payment drivers
-export { createPaymentDriverRegistry, driverForMethod, methodDrivers, methodForProvider, createSimulatedDriver, SIMULATED_PROVIDER, SIMULATED_TIMING } from './payment-driver';
+export { collectTerminalLeg, resolvePartialLeg, createPaymentDriverRegistry, driverForMethod, methodDrivers, methodForProvider, createSimulatedDriver, SIMULATED_PROVIDER, SIMULATED_TIMING } from './payment-driver';
 export type {
   DriverCapabilities, ReaderInfo, DriverStatus, DriverAvailability, CollectInput,
   CollectOutcome, CollectResult, DriverStatusSource, PaymentDriver, PaymentDriverRegistry,
   SimulatedReaderId, SimulatedDriverOptions,
+  TerminalLegSale, CollectTerminalLegInput, TerminalLegOutcome, TerminalLegResult,
+  PartialLegSale, ResolvePartialLegInput, ResolvePartialOutcome, ResolvePartialLegResult, VoidInput, VoidResult,
 } from './payment-driver';
 
 // Printing
@@ -152,6 +155,7 @@ export type {
 } from './print';
 
 // Sale
+export { PARTIAL_UNRESOLVED } from './sale';
 export { useSale, INVALID_QUANTITY, DISCOUNTS_UNSUPPORTED, SALE_SAVING, REGISTER_CLOSING, PAYMENT_IN_MOTION, SALE_PARTLY_PAID, SALE_CARD_IN_PROGRESS, SALE_IN_TENDER, SALE_HAS_PAYMENT, SALE_FINISHED, openSales, isPartlyPaid, saleLogger, addEntryToCart, CartError, catalogueEntries, findEntryByCode, variantPriceLabel, woocommerceDiscountCodes, COUPONS_UNSUPPORTED, COUPONS_NEED_CONNECTION, COUPONS_REPRICING, COUPON_CARRIED, COUPON_CARRY_STALE, TENDER_GATE_FAILED, TENDER_SALE_CHANGED, createStorePricedDiscountCodes, cartQuantities, SPLIT_FIXED_DISCOUNT, SPLIT_PART_QUANTITY, variantFits, matchVariant, disabledOptions, orderFiltersQuery } from './sale';
 export type { SaleStage, SaleWarning, OpenSale, CatalogueEntry, SaleDiscountCodes, SaleDiscountState, StorePricedAccepted, StorePricedCodePricing, StorePricedDiscountCodesOptions, CartQuantityLine, OptionPicks, OrderFilterValue } from './sale';
 

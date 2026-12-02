@@ -9,10 +9,12 @@ import { STORE_ORDER_REBUILD_REFUSALS } from '../order/from-store-order';
 import { isLiveLeg } from '../order/order-builder';
 import { isValidQuantity } from '../order/quantity';
 import { sessionTakenLegs } from '../order/order-drafts';
-import type { CashRounding, Payment } from '../order/types';
+import { hasUnresolvedPartial, type CashRounding, type Payment } from '../order/types';
 import { cleanTaxIds, TAX_IDS_INVALID } from '../order/tax-ids';
 import { patchSale } from '../order/tax-exempt';
 import { normalizeTaxExemptReason } from '../order/tax-exempt-reason';
+import { resolvePartialLeg as resolvePartialLegOf, type ResolvePartialLegResult } from '../payment-driver/resolve-partial-leg';
+import type { PaymentDriver } from '../payment-driver/types';
 import { finalizeOrder, uuidv7, type PosOrder } from '../pos-order';
 import { AFTER_CLOSE_PAYMENTS_CHANGED, afterCloseChanged, MESSAGE_NAME_MAX, referenceError, referenceReason, withSentForm } from '../pos-order/finalize';
 import { CUSTOMER_REFUSALS, customerRefusal, cutText, PAYLOAD_STRING_MAX, TAX_EXEMPT_REASON_ORDER_CREATE_VERSION } from '../pos-order/command';
@@ -41,6 +43,7 @@ export const SALE_SAVING = 'This sale is being saved. Retry to finish it.';
 /** `complete`, `park` and `resume` refuse with this while a close for the sale's register is in flight (#1275). */
 export const REGISTER_CLOSING = 'The register is closing. Wait for the close to finish, then try again.';
 export const PAYMENT_IN_MOTION = 'Finish or void the payment in progress before completing the sale';
+export const PARTIAL_UNRESOLVED = 'The reader took part of this payment. Void or refund it before trying again.';
 /**
  * `switchSale()` and `closeSale()` refuse a sale whose legs took money (u19). v2 keeps a partly paid order's legs on
  * switching, but a TallyUI draft keeps no tender stage; `startTender` keeps taken legs and legs in motion (ADR-072 d3,
@@ -72,7 +75,7 @@ export const CASH_SETTLE_LIMIT = 'Too many rounded cash payments on this sale: t
 /** voidTender's refusal for cashVoidRefusal's 'later_cash_rounding' (ADR-094 item 6); the components translate it as pos_checkout.void_later_cash_first. */
 export const VOID_LATER_CASH_FIRST = 'Void the later cash payment first.';
 /** Why voidTender would refuse a payment now (#1495); sale.voidRefusal returns it, and voidTender maps it to its error. */
-export type VoidRefusal = 'sale_finished' | 'after_close' | 'leg_locked' | 'saving' | 'not_voidable' | 'later_cash_rounding';
+export type VoidRefusal = 'sale_finished' | 'after_close' | 'leg_locked' | 'saving' | 'not_voidable' | 'later_cash_rounding' | 'partial_unresolved';
 /** On the receipt the finished sale refuses edits and re-tender with this; `add` starts the next sale instead (v2 #2861). */
 export const SALE_FINISHED = 'This sale is finished. Start a new sale to change it.';
 /** startTender and complete() refuse with this while the order's store-priced coupons are stale or being priced again (TallyUI#710). */
@@ -317,6 +320,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     if (payment && countedLeg(payment)) return 'after_close';
     if (payment?.locked) return 'leg_locked';
     if (busy()) return 'saving';
+    if (payment && hasUnresolvedPartial(payment)) return 'partial_unresolved';
     if (!payment || (payment.method !== 'cash' && payment.method !== 'external') || !canVoidLeg(payment, paymentMethodOf(payment.method))) return 'not_voidable';
     return cashVoidRefusal(snapshot, paymentId, builderNow.current.getCashRoundingParts());
   }
@@ -343,7 +347,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   function countedLeg(p: { id: string }) { return !!builderNow.current.getSnapshot().afterClose?.payments.some((leg) => leg.id === p.id); }
   // BUG 2: a leg in motion is held too, so Back and a repeat startTender never drop a card the terminal may still capture.
   function heldLeg(p: Order['payments'][number]) { return !!p.locked || !!p.reopened || countedLeg(p) || (keptCodes() && isLiveLeg(p) && keptLegIds.current.includes(p.id))
-    || (isLiveLeg(p) && resumedLegIds.current.includes(p.id)) || taken(p) || isInMotion(p); }
+    || (isLiveLeg(p) && resumedLegIds.current.includes(p.id)) || taken(p) || isInMotion(p) || !!p.partial; }
   function taken(p: Order['payments'][number]) { return takenLeg(p) || resumedTakenIds.current.includes(p.id); }
   /** The live sale holds a captured taken payment (row 517's `taken`): newSale, openStoreOrder, resume and the empty-sale resets refuse it with SALE_PARTLY_PAID (row 516). */
   function holdsTakenPayment() { return builderNow.current.getSnapshot().payments.some((p) => !p.locked && legStatus(p) === 'captured' && taken(p)); }
@@ -658,7 +662,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     if (couponsUnpriced()) return setError(carriedCoupon() ? COUPON_CARRY_STALE : COUPONS_REPRICING);
     if (afterCloseChanged(current)) return setError(AFTER_CLOSE_PAYMENTS_CHANGED);
     tenderSession.current ??= { session: options?.session ?? opts.session }; // a repeat call mid-tender keeps the pin
-    const heldMinor = current.payments.reduce((sum, payment) => sum + (heldLeg(payment) && legStatus(payment) !== 'voided' ? payment.amountMinor : 0), 0);
+    const heldMinor = current.payments.reduce((sum, payment) => sum + (heldLeg(payment) && legStatus(payment) !== 'voided' && !payment.partial?.resolution ? payment.amountMinor : 0), 0);
     if (current.afterClose) setTender(null); // its legs are all counted
     else if (heldMinor === 0) setTender(method === 'external' ? { method, amountMinor: current.totalMinor } : null);
     else setTender(method === 'external' && current.totalMinor - heldMinor > 0 ? { method, amountMinor: current.totalMinor - heldMinor } : null);
@@ -1132,6 +1136,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       }
       if (tender.method === 'external') {
         const snapshot = builderNow.current.getSnapshot();
+        if (snapshot.payments.some(hasUnresolvedPartial)) { setError(PARTIAL_UNRESOLVED); return null; }
         const due = snapshot.balanceDueMinor - inMotionMinor(snapshot.payments);
         if (due <= 0) return null;
         clearStaleError(); // before addOne, which sets its own message for a dropped reference
@@ -1173,11 +1178,33 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       return addOne({ ...tender, amountMinor: pickMinor, changeMinor: tender.tenderedMinor - pickMinor }, true,
         pickMinor !== tender.amountMinor ? { minor: pickMinor - tender.amountMinor, kind: 'pick', dependsOn: [] } : undefined);
     },
+    markPartialTender(paymentId: string, partial: NonNullable<Payment['partial']>): boolean {
+      return builderNow.current.setPaymentPartial(paymentId, partial);
+    },
+    tenderPartial(paymentId: string): NonNullable<Payment['partial']> | null {
+      return builderNow.current.getSnapshot().payments.find((p) => p.id === paymentId)?.partial ?? null;
+    },
+    resolvePartialTender(paymentId: string, resolution: 'voided' | 'refunded'): boolean {
+      if (stageNow.current.kind === 'receipt') { setError(SALE_FINISHED); return false; }
+      if (locked()) return false;
+      const payment = builderNow.current.getSnapshot().payments.find((p) => p.id === paymentId);
+      if (payment && countedLeg(payment)) { setError(AFTER_CLOSE_PAYMENTS_CHANGED); return false; }
+      const changed = builderNow.current.resolvePaymentPartial(paymentId, resolution, opts.cashierRef, new Date().toISOString());
+      if (changed) clearStaleError();
+      return changed;
+    },
+    /** #1662 S1b: the cashier's press on an under-charged leg: a reader void (`driver.void`, in the sale's currency) or the refund the cashier confirmed. resolvePartialLeg on this sale; call it from a press, never an effect. */
+    resolvePartialLeg(input: { action: 'void'; legId: string; driver: PaymentDriver } | { action: 'refunded'; legId: string }): Promise<ResolvePartialLegResult> {
+      return resolvePartialLegOf(input.action === 'void'
+        ? { ...input, sale: result, currency: builderNow.current.getSnapshot().currency }
+        : { ...input, sale: result });
+    },
     setTenderStatus(paymentId: string, status: 'authorized' | 'captured' | 'failed'): boolean {
       if (stageNow.current.kind === 'receipt') { setError(SALE_FINISHED); return false; }
       if (locked()) return false;
       const payment = builderNow.current.getSnapshot().payments.find((p) => p.id === paymentId);
       if (payment && countedLeg(payment)) { setError(AFTER_CLOSE_PAYMENTS_CHANGED); return false; }
+      if (payment && hasUnresolvedPartial(payment)) { setError(PARTIAL_UNRESOLVED); return false; }
       // S3: a capture stamps the capturing tender's session on a leg that has none yet.
       const changed = status === 'captured'
         ? builderNow.current.setPaymentStatus(paymentId, status, new Date().toISOString(), legSessionId())
@@ -1202,6 +1229,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         else if (refusal === 'after_close') setError(AFTER_CLOSE_PAYMENTS_CHANGED);
         else if (refusal === 'saving') setError(SALE_SAVING);
         else if (refusal === 'later_cash_rounding') setError(VOID_LATER_CASH_FIRST);
+        else if (refusal === 'partial_unresolved') setError(PARTIAL_UNRESOLVED);
         return false;
       }
       builderNow.current.setPaymentStatus(paymentId, 'voided');
@@ -1217,6 +1245,8 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       if (payment?.locked) return;
       if (locked()) return;
       if (!payment) return;
+      if (hasUnresolvedPartial(payment)) return setError(PARTIAL_UNRESOLVED);
+      if (payment.partial) return setError(PAYMENT_TAKEN);
       if (taken(payment)) return setError(PAYMENT_TAKEN);
       builderNow.current.removePayment(paymentId);
       droppedReferences.current.delete(paymentId);
@@ -1226,6 +1256,10 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     tenderHeld(paymentId: string): boolean {
       const payment = builderNow.current.getSnapshot().payments.find((p) => p.id === paymentId);
       return !!payment && heldLeg(payment);
+    },
+    /** The leg's recorded amount, read live (not from the render's order); null when the sale has no such leg. addTender may record less than asked (an external leg is capped at what is due). */
+    tenderAmount(paymentId: string): number | null {
+      return builderNow.current.getSnapshot().payments.find((p) => p.id === paymentId)?.amountMinor ?? null;
     },
     cancelTender() {
       if (stageNow.current.kind === 'receipt') return setError(SALE_FINISHED);
@@ -1518,6 +1552,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     closeSale(): string | null {
       if (locked()) return SALE_SAVING;
       const { payments } = builderNow.current.getSnapshot();
+      if (payments.some(hasUnresolvedPartial)) return PARTIAL_UNRESOLVED;
       if (stageNow.current.kind !== 'receipt' && (capturedMinor(payments.filter((payment) => !payment.locked)) > 0 || payments.some(isInMotion))) return SALE_PARTLY_PAID;
       if (stageNow.current.kind === 'tender') return SALE_IN_TENDER;
       resetSale();
