@@ -249,13 +249,50 @@ describe('adoptRegisterResults', () => {
       const s = await open();
       if (server_session_id !== undefined) await s.incrementalPatch({ server_session_id });
       await reconcile();
-      await (await command(s.id)).incrementalPatch({ syncStatus: 'applied', result: { resumed: { fromSessionId: 'server-1' } } });
+      await (await command(s.id)).incrementalPatch({ syncStatus: 'applied',
+        result: { session: { id: 'server-1', status: 'open' }, resumed: { fromSessionId: s.id } } });
       await adopt();
       expect(await stored(s.id)).toMatchObject({ status: 'open', server_session_id: server_session_id ?? 'server-1' });
       const revision = (await stored(s.id))._rev;
       await adopt();
       expect((await stored(s.id))._rev).toBe(revision);
     }
+  });
+
+  it("a resume records session.id, never the till's own fromSessionId", async () => {
+    const session = await open();
+    await reconcile();
+    await (await command(session.id)).incrementalPatch({ syncStatus: 'applied',
+      result: { session: { id: 'store-7', status: 'open' }, resumed: { fromSessionId: session.id } } });
+    await adopt();
+    expect((await stored(session.id)).server_session_id).toBe('store-7');
+  });
+
+  it('a row holding its own id from the old adoption is corrected', async () => {
+    const session = await open();
+    await session.incrementalPatch({ server_session_id: session.id });
+    await reconcile();
+    await (await command(session.id)).incrementalPatch({ syncStatus: 'applied',
+      result: { session: { id: 'store-7', status: 'open' }, resumed: { fromSessionId: session.id } } });
+    await adopt();
+    const corrected = await stored(session.id);
+    expect(corrected.server_session_id).toBe('store-7');
+    await adopt();
+    expect((await stored(session.id))._rev).toBe(corrected._rev);
+  });
+
+  it('an applied open without resumed, or a resume without session.id, leaves server_session_id null', async () => {
+    const first = await open();
+    await reconcile();
+    await (await command(first.id)).incrementalPatch({ syncStatus: 'applied', result: { session: { id: 'store-8', status: 'open' } } });
+    await adopt();
+    expect((await stored(first.id)).server_session_id).toBeNull();
+
+    const second = await open();
+    await reconcile();
+    await (await command(second.id)).incrementalPatch({ syncStatus: 'applied', result: { resumed: { fromSessionId: second.id } } });
+    await adopt();
+    expect((await stored(second.id)).server_session_id).toBeNull();
   });
 
   it('a superseded rejection on any command moves open or counting to superseded, and leaves a conflict session in conflict', async () => {
@@ -274,7 +311,8 @@ describe('adoptRegisterResults', () => {
         await adopt();
       }
       expect((await stored(s.id)).status).toBe(status);
-      if (status === 'counting') await (await command(s.id)).incrementalPatch({ syncStatus: 'applied', result: { resumed: { fromSessionId: 'server-1' } } });
+      if (status === 'counting') await (await command(s.id)).incrementalPatch({ syncStatus: 'applied',
+        result: { session: { id: 'server-1', status: 'open' }, resumed: { fromSessionId: s.id } } });
       await (await db.register_commands.findOne(key).exec(true)).incrementalPatch({
         syncStatus: 'rejected', error: { code: 'register_session_superseded', message: 'Superseded' },
       });
@@ -321,7 +359,8 @@ describe('adoptRegisterResults', () => {
     const before = await Promise.all([closed, abandoned, superseded].map((s) => stored(s.id)));
     await (await command(closed.id)).incrementalPatch(refused);
     await (await command(abandoned.id)).incrementalPatch(refused);
-    await (await command(superseded.id)).incrementalPatch({ syncStatus: 'applied', result: { resumed: { fromSessionId: 'server-1' } } });
+    await (await command(superseded.id)).incrementalPatch({ syncStatus: 'applied',
+      result: { session: { id: 'server-1', status: 'open' }, resumed: { fromSessionId: superseded.id } } });
     await adopt();
     expect(await Promise.all([closed, abandoned, superseded].map((s) => stored(s.id)))).toStrictEqual(before);
   });

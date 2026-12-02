@@ -137,8 +137,10 @@ export async function adoptRegisterResults({ commands, sessions, registerId, hos
             else if (answer.type === 'register.session.open' && answer.error?.code === 'register_session_already_open'
               && (next.status === 'open' || next.status === 'counting')) next = { ...next, status: 'conflict' };
           } else if (answer.type === 'register.session.open') {
-            const resumed = answer.result?.resumed?.fromSessionId;
-            if (typeof resumed === 'string' && next.server_session_id == null) next = { ...next, server_session_id: resumed };
+            // ADR-078 decision 2: on a resume `session.id` is the store session; `resumed.fromSessionId` is this till's own id (an alias).
+            const storeSession = answer.result?.resumed ? answer.result.session?.id : undefined;
+            if (typeof storeSession === 'string' && storeSession !== doc.id
+              && (next.server_session_id == null || next.server_session_id === doc.id)) next = { ...next, server_session_id: storeSession };
             if (next.status === 'conflict') next = { ...next, status: latest?.payload.status === 'counting' ? 'counting' : 'open' };
           }
         }
