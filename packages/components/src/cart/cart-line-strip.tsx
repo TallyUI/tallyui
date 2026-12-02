@@ -25,6 +25,8 @@ export function CartLineStrip({ name, onEdit, onRemove, children }: {
   const opened = useRef(false);
   const [rowWidth, setRowWidth] = useState<number>();
   const [stripWidth, setStripWidth] = useState(0);
+  // v2's web:select-none while dragging: the press on the row's text would otherwise paint a selection over the catalogue.
+  const [dragging, setDragging] = useState(false);
   const settle = (next: boolean) => {
     if (leaving.current) return;
     setOpen(next);
@@ -46,8 +48,8 @@ export function CartLineStrip({ name, onEdit, onRemove, children }: {
     });
   };
   // The pan handlers are created once: they read the widths, the drag's base and the latest settle and leave through this ref.
-  const drag = useRef({ row: 0, strip: 0, base: 0, claimed: 0, settle, leave });
-  Object.assign(drag.current, { row: rowWidth ?? 0, strip: stripWidth, settle, leave });
+  const drag = useRef({ row: 0, strip: 0, base: 0, claimed: 0, settle, leave, setDragging });
+  Object.assign(drag.current, { row: rowWidth ?? 0, strip: stripWidth, settle, leave, setDragging });
   const clamp = (x: number) => Math.min(0, Math.max(-drag.current.row, x));
   const pan = useRef(PanResponder.create({
     onMoveShouldSetPanResponder: (_, { dx, dy }) => !leaving.current && drag.current.row > 0
@@ -57,6 +59,7 @@ export function CartLineStrip({ name, onEdit, onRemove, children }: {
       // PanResponder zeroes dx at grant (react-native Libraries/Interaction/PanResponder.js onResponderGrant; react-native-web vendor PanResponder index.js:330), so the claimed distance joins the base.
       drag.current.base = (opened.current ? -drag.current.strip : 0) + claimed;
       drag.current.claimed = 0;
+      drag.current.setDragging(true);
       // The row's real place: the callback is synchronous on the JS driver (web). On the native driver it can land after the first moves, so a row
       // grabbed mid-spring can jump once by the distance between the spring's target and its real place; the immediate base above is where it starts until then.
       offset.stopAnimation((value) => { drag.current.base = value + claimed; });
@@ -64,6 +67,7 @@ export function CartLineStrip({ name, onEdit, onRemove, children }: {
     onPanResponderMove: (_, { dx }) => offset.setValue(clamp(drag.current.base + dx)),
     onPanResponderRelease: (event, { dx, vx, _accountsForMovesUpTo }) => {
       drag.current.claimed = 0;
+      drag.current.setDragging(false);
       const { row, strip, base } = drag.current;
       // gestureState.vx is px per ms, dx over DOM timeStamp ms (react-native-web dist/vendor/react-native/PanResponder/index.js:235); v2's rule takes px/s.
       // react-native's GestureResponderEvent type leaves out touchHistory, which PanResponder itself reads (react-native-web PanResponder index.js:306).
@@ -72,7 +76,9 @@ export function CartLineStrip({ name, onEdit, onRemove, children }: {
       if (outcome === 'remove') drag.current.leave();
       else drag.current.settle(outcome === 'open');
     },
-    onPanResponderTerminate: () => { drag.current.claimed = 0; drag.current.settle(opened.current); },
+    // Once the row has the drag, a text selection, a scroll parent or a neighbour cannot take it (react-native-web ends a responder on selectionchange).
+    onPanResponderTerminationRequest: () => false,
+    onPanResponderTerminate: () => { drag.current.claimed = 0; drag.current.setDragging(false); drag.current.settle(opened.current); },
   })).current;
   // v2's peek: only a closed, staying row, and only with reduced motion known to be off.
   const peek = (on: boolean) => {
@@ -99,6 +105,6 @@ export function CartLineStrip({ name, onEdit, onRemove, children }: {
           onPress={leave}><Text>Remove</Text></Button>
       </View>
     </View>
-    <Animated.View {...pan.panHandlers} className="bg-background" style={{ transform: [{ translateX: shown }] }}>{children(wrapTotal)}</Animated.View>
+    <Animated.View {...pan.panHandlers} className={dragging ? 'bg-background web:select-none' : 'bg-background'} style={{ transform: [{ translateX: shown }] }}>{children(wrapTotal)}</Animated.View>
   </View>;
 }
