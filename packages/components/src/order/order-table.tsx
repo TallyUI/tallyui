@@ -101,8 +101,8 @@ export function OrderTable<Row>({
   const keyboard = useRowKeyboard(ids, (id) => {
     const row = rows.find((candidate) => getRowId(candidate) === id);
     if (row !== undefined) onOpen?.(row);
-  }, (index) => {
-    const itemIndex = data.findIndex((item) => !(item instanceof DayItem) && getRowId(item) === ids[index]);
+  }, (id) => {
+    const itemIndex = data.findIndex((item) => !(item instanceof DayItem) && getRowId(item) === id);
     if (itemIndex >= 0) listRef.current?.scrollToIndex({ index: itemIndex, viewPosition: 0.5, animated: false });
   });
   // Without onOpen there is nothing to open, so no keyboard: no tabIndex, no key handler, no ring.
@@ -166,8 +166,8 @@ export function OrderTable<Row>({
         <FlatList
           ref={listRef}
           data={data}
-          extraData={keys ? { focusIndex: keys.focusIndex, ring: keys.ring } : undefined}
-          // A row not yet measured cannot be scrolled to; the browser's own focus() scrolls it into view.
+          extraData={keys ? { focusId: keys.focusId, ring: keys.ring } : undefined}
+          // A row not yet measured cannot be scrolled to; it takes focus when it mounts.
           onScrollToIndexFailed={() => {}}
           keyExtractor={(item) => (item instanceof DayItem ? `day-${item.key}-${item.rowId}` : getRowId(item))}
           onEndReached={onEndReached}
@@ -182,12 +182,11 @@ export function OrderTable<Row>({
               </View>
             );
             const id = getRowId(item);
-            const index = ids.indexOf(id);
-            const focused = keys !== undefined && keys.focusIndex === index;
+            const focused = keys !== undefined && keys.focusId === id;
             return (
               <TableRow testID={`${testID}-row-${id}`} {...(keys ? {
-                dataSet: { orderRow: id }, tabIndex: focused ? 0 : -1, onFocus: () => keys.focusFrom(index),
-                ref: (node: View | null) => keys.focusRow(index, node),
+                dataSet: { orderRow: id }, tabIndex: focused ? 0 : -1, onFocus: () => keys.focusFrom(id),
+                ref: (node: View | null) => keys.focusRow(id, node),
                 // The ring marks keyboard focus only: a click focuses the row too. Uniwind has no `focus-visible:`, so the hook decides.
                 className: cn(focused && keys.ring && 'web:outline-2 web:outline-primary web:-outline-offset-2'),
               } : {})}>

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { forwardRef, useEffect, type ElementType, type ReactNode } from 'react';
-import { Text } from 'react-native';
+import { FlatList, Text } from 'react-native';
 import { OrderTable, type OrderTableColumn, type OrderTableProps } from '../order/order-table';
 
 // react-native-web atomizes className into hashed classes, so copy it to data-class (as avatar.test.tsx does),
@@ -325,5 +325,57 @@ describe('row keyboard (web)', () => {
     expect(body.querySelectorAll('[tabindex]')).toHaveLength(0);
     expect(press('ArrowDown')).toBe(true);
     expect(document.activeElement).toBe(document.body);
+  });
+
+  it('(k7) a clamped arrow leaves focus on the next clicked row without a ring', () => {
+    const onOpen = vi.fn();
+    render(table({ onOpen }));
+    press('ArrowDown');
+    expect(document.activeElement).toBe(row('b'));
+    expect(press('ArrowUp')).toBe(false);
+    expect(document.activeElement).toBe(row('b'));
+    act(() => row('a').focus());
+    expect(document.activeElement).toBe(row('a'));
+    expect(ringed('a')).toBe(false);
+    press('Enter', document.activeElement!);
+    expect(onOpen).toHaveBeenCalledWith(items[0]);
+  });
+
+  it('(k8) Enter opens the focused order after a newer order shifts its index', () => {
+    const onOpen = vi.fn();
+    const { rerender } = render(table({ onOpen }));
+    press('ArrowDown');
+    press('ArrowDown');
+    expect(document.activeElement).toBe(row('c'));
+    const newer = { ...items[0], id: 'd', placedAt: '2026-12-03T09:00:00Z' };
+    rerender(table({ onOpen, items: [...items, newer] }));
+    expect(rowIds()).toEqual(['d', 'b', 'c', 'a']);
+    press('Enter', document.activeElement!);
+    expect(onOpen).toHaveBeenCalledWith(items[2]);
+  });
+
+  it('(k9) scrolls to the data index of the second order, counting day headings', () => {
+    const scroll = vi.spyOn(FlatList.prototype, 'scrollToIndex');
+    try {
+      render(table({ onOpen: vi.fn(), dayOf }));
+      press('ArrowDown');
+      press('ArrowDown');
+      // List data: Dec 2 heading, b, Dec 1 heading, c, a.
+      expect(scroll).toHaveBeenLastCalledWith({ index: 3, viewPosition: 0.5, animated: false });
+    } finally {
+      scroll.mockRestore();
+    }
+  });
+
+  it('(k10) a checkbox inside a row keeps its Enter and arrow keys', () => {
+    const onOpen = vi.fn();
+    render(table({ onOpen, columns: columns((item) => <Text role="checkbox" testID={`check-${item.id}`}>check</Text>) }));
+    press('ArrowDown');
+    expect(document.activeElement).toBe(row('b'));
+    const checkbox = screen.getByTestId('check-b');
+    expect(press('Enter', checkbox)).toBe(true);
+    expect(onOpen).not.toHaveBeenCalled();
+    expect(press('ArrowDown', checkbox)).toBe(true);
+    expect(document.activeElement).toBe(row('b'));
   });
 });
