@@ -248,7 +248,7 @@ export async function readWooCapabilities(context: SyncContext): Promise<ServerC
     }
     const linesVersion = coupons ? WOO_TAX_ADDRESS_ORDER_CREATE_VERSION : WOO_ORDER_CREATE_VERSION;
     const fork = capabilities.includes('order_create_v5');
-    // The flag decides when present; else stock 2.0.7+ gets 9 unless prices include tax (6, #1667); 2.0.4 to 2.0.6 get 6, stock 1.10.20+ with no array gets 7; a failed /status gets 3.
+    // The flag decides when present; else stock 2.0.7+ gets WOO_LEDGER_ORDER_CREATE_VERSION (11) unless prices include tax (6, #1667); 2.0.4 to 2.0.6 get 6, stock 1.10.20+ with no array gets 7; a failed /status gets 3.
     const orderCreate = flagged === undefined ? WOO_BASE_ORDER_CREATE_VERSION : fork ? linesVersion
       : wooOnOrderLines20Line(wcposVersion) ? (atLeast(wcposVersion, WOO_ORDER_CREATE_20_9_FLOOR) && stores[0].prices_include_tax !== 'yes' ? WOO_LEDGER_ORDER_CREATE_VERSION : Math.min(WOO_ORDER_LINES_20_CAP, linesVersion))
       : !flagged && wooOnOrderLinesLine(wcposVersion) ? Math.min(WOO_ORDER_LINES_VERSION_CAP, linesVersion) : WOO_BASE_ORDER_CREATE_VERSION;
