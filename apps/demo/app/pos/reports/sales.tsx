@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { ScrollView, Text } from 'react-native';
-import { Stack } from 'expo-router';
-import { SalesCardPanel, SalesRoom, type SalesFilters, type SalesPanelId } from '@tallyui/components';
+import { Stack, router } from 'expo-router';
+import { Button, SalesCardPanel, SalesRoom, Text as ButtonText, type SalesFilters, type SalesPanelId } from '@tallyui/components';
 import { comparisonRange, daysOf, presetRange, salesFigures, type ReportOrder, type ReportRefund } from '@tallyui/pos';
 
 const TIMEZONE = 'Pacific/Auckland';
@@ -65,6 +65,10 @@ export default function SalesRoomScreen() {
     <>
       <Stack.Screen options={{ title: 'Sales room' }} />
       <ScrollView className="flex-1 bg-background" contentContainerClassName="gap-4 p-4">
+        <Button testID="reports-to-closures" variant="outline" size="sm" className="min-h-11 self-start"
+          onPress={() => router.replace('/pos/reports/closures')}>
+          <ButtonText>Closures</ButtonText>
+        </Button>
         <SalesRoom figures={figures} filters={filters} onFiltersChange={setFilters} currency="NZD" timezone={TIMEZONE}
           statusOptions={[{ value: 'done', label: 'Completed & processing' }, { value: 'all', label: 'Every status' }]}
           cashierOptions={[{ value: 'u1', label: 'Aroha' }, { value: 'u2', label: 'Sam' }]}
