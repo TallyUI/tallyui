@@ -5,6 +5,7 @@ import { useT } from '../i18n';
 import { useShortcutBlock } from '../shell/shortcuts';
 import { moneyInputText } from '../lib/money-input';
 import { Label } from '../ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
 import { parsePrice } from './price-form';
 
 export interface ChargeFormProps {
@@ -20,7 +21,10 @@ export interface ChargeFormProps {
   kind?: 'fee' | 'shipping' | 'custom';
   /** Given, the form edits that charge: prefilled, titled `Edit <name>` as v2's record dialog. */
   initial?: { name: string; amountMinor: number; taxStatus?: 'taxable' | 'none'; taxClass?: string; percent?: number; amountIncludesTax?: boolean;
-    sku?: string };
+    sku?: string; methodId?: string };
+  /** The store's shipping methods (v2's ShippingMethodSelect). Given and non-empty, the shipping kind shows a Shipping Method
+   *  select after the name; the chosen id goes to `onApply` as `methodId`. Absent or empty, no select and no `methodId`. */
+  shippingMethods?: ReadonlyArray<{ id: string; label: string }>;
   /** On the custom kind, shows v2's "+ SKU" add-row after the tax rows; pressing it shows the SKU field. */
   sku?: boolean;
   /** Shows the amount-unit toggle (currency symbol or %) on the fee kind, as v2's AmountUnitToggle. */
@@ -30,13 +34,14 @@ export interface ChargeFormProps {
   pricesIncludeTax?: boolean;
   onApply: (charge: { kind: 'fee' | 'shipping' | 'custom'; name: string; amountMinor: number;
     taxStatus?: 'none'; taxClass?: string; percent?: number; amountIncludesTax?: boolean;
-    sku?: string }) => string | null;
+    sku?: string; methodId?: string }) => string | null;
   onClose: () => void;
 }
 
 const NAME_LABEL_ID = 'charge-form-name-label';
 const AMOUNT_LABEL_ID = 'charge-form-amount-label';
 const SKU_LABEL_ID = 'charge-form-sku-label';
+const METHOD_LABEL_ID = 'charge-form-method-label';
 
 const button = 'rounded-md border border-border px-3 py-2 min-h-11 items-center justify-center';
 /** A blank name takes v2's default for the kind: add-fee.tsx:71 (`pos_cart.fee`), add-shipping.tsx:73
@@ -45,7 +50,7 @@ const DEFAULT_NAME: Record<'fee' | 'shipping' | 'custom', string> = { fee: 'Fee'
 
 /** `onApply` returns a refusal to show inline, or null once applied. */
 export function ChargeForm({ currency, lineTax, taxClasses, shippingTaxFromStore, shippingNoTax, kind: fixedKind, initial, sku, allowPercent,
-  pricesIncludeTax, onApply, onClose }: ChargeFormProps) {
+  pricesIncludeTax, shippingMethods, onApply, onClose }: ChargeFormProps) {
   // #1545 ruling (a): an inline form silences chords while open (it is mounted only while open)
   useShortcutBlock(true);
   const currencySymbol = useCurrencySymbol();
@@ -64,7 +69,11 @@ export function ChargeForm({ currency, lineTax, taxClasses, shippingTaxFromStore
   const [taxClass, setTaxClass] = useState(initial?.taxClass ?? '');
   const [skuText, setSkuText] = useState(initial?.sku ?? '');
   const [skuOpen, setSkuOpen] = useState(Boolean(initial?.sku));
+  const [methodId, setMethodId] = useState(initial?.methodId ?? '');
   const [error, setError] = useState<string | null>(null);
+  const showMethod = kind === 'shipping' && Boolean(shippingMethods?.length);
+  // An edited line's method that the list no longer has still shows, by its id, and is kept.
+  const method = methodId ? { value: methodId, label: shippingMethods?.find((option) => option.id === methodId)?.label ?? methodId } : undefined;
   const showSku = Boolean(sku) && kind === 'custom';
   const storeShipping = kind === 'shipping' && shippingTaxFromStore;
   const showNoTax = storeShipping ? shippingNoTax : lineTax?.none;
@@ -93,6 +102,7 @@ export function ChargeForm({ currency, lineTax, taxClasses, shippingTaxFromStore
       ...(percentMode ? {} : showIncludesTax ? includesTax !== pricesIncludeTax ? { amountIncludesTax: includesTax } : {}
         : initial?.amountIncludesTax !== undefined ? { amountIncludesTax: initial.amountIncludesTax } : {}),
       ...(showSku ? skuText.trim() ? { sku: skuText.trim() } : {} : initial?.sku ? { sku: initial.sku } : {}),
+      ...(showMethod ? methodId ? { methodId } : {} : initial?.methodId ? { methodId: initial.methodId } : {}),
     });
     setError(refused);
     if (refused === null) onClose();
@@ -110,6 +120,19 @@ export function ChargeForm({ currency, lineTax, taxClasses, shippingTaxFromStore
     <Label nativeID={NAME_LABEL_ID}>{t('common.name')}</Label>
     <TextInput accessibilityLabelledBy={NAME_LABEL_ID} accessibilityLabel={t('common.name')} value={name} onChangeText={setName}
       className="min-w-0 rounded-md border border-border bg-background px-3 py-2 text-foreground" />
+    {/* v2's Shipping Method select (add-shipping.tsx, shipping-method-select.tsx); no method chosen sends none. */}
+    {showMethod ? <>
+      <Label nativeID={METHOD_LABEL_ID}>{t('pos_cart.shipping_method')}</Label>
+      <Select value={method} onValueChange={(option) => { if (option) setMethodId(option.value); }}>
+        <SelectTrigger testID="charge-form-method" accessibilityLabelledBy={METHOD_LABEL_ID} accessibilityLabel={t('pos_cart.shipping_method')}>
+          <SelectValue placeholder={t('common.select_shipping_method')} className="text-sm text-foreground" />
+        </SelectTrigger>
+        <SelectContent>
+          {(shippingMethods ?? []).map((option) => <SelectItem key={option.id} testID={`charge-form-method-${option.id}`} value={option.id}
+            label={option.label}><Text className="text-sm text-popover-foreground">{option.label}</Text></SelectItem>)}
+        </SelectContent>
+      </Select>
+    </> : null}
     <Label nativeID={AMOUNT_LABEL_ID}>{t('common.amount')}</Label>
     <View className="flex-row items-center rounded-md border border-border bg-background">
       <Text testID="charge-form-currency" className="pl-3 text-muted-foreground">{percentMode ? '%' : currencySymbol(currency)}</Text>

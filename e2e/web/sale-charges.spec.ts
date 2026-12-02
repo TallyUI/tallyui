@@ -134,3 +134,25 @@ test('dark: the tender pane is the card colour and its filled keys sit one step 
   const key = await pane.getByTestId('tender-keypad-key-1').evaluate((el) => getComputedStyle(el).backgroundColor);
   expect(key).toBe('rgb(34, 39, 46)'); // muted, #22272e
 });
+
+test('Add charge › Shipping picks a Shipping Method, as v2 add-shipping.tsx (D7)', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/pos/sale-charges');
+  await page.getByRole('button', { name: 'Add Shirt' }).click();
+  await page.getByRole('button', { name: 'Add charge', exact: true }).click();
+  const form = page.getByTestId('charge-form');
+  await form.getByRole('button', { name: 'Shipping', exact: true }).click();
+  const method = form.getByTestId('charge-form-method');
+  await expect(method).toHaveText('Select Shipping Method');
+  await method.click();
+  const flatRate = page.getByTestId('charge-form-method-flat_rate');
+  await expect(flatRate).toBeVisible();
+  await page.screenshot({ path: 'test-results/d7-shipping-method.png' });
+  await flatRate.click();
+  await expect(method).toHaveText('Flat rate');
+  await form.getByRole('textbox', { name: 'Name' }).fill('Courier');
+  await form.getByRole('textbox', { name: 'Amount' }).fill('5.00');
+  await form.getByRole('button', { name: 'Add to Cart' }).click();
+  await expect(form).toHaveCount(0);
+  await expect(page.getByTestId('cart-shipping-0')).toContainText('Courier');
+});
