@@ -363,7 +363,7 @@ export function createWooCommandTransport(options: WooCommandTransportOptions): 
         }
         if (ledger && !methods && envelope.payload.payments.some(({ methodId }) => methodId !== undefined && methodId !== 'pos_cash' && methodId !== 'pos_card')) {
           const answer = await call('payment-methods', { method: 'GET' });
-          if (answer.status >= 200 && answer.status < 300) methods = wooRecordMethods(answer.body);
+          if (answer.status >= 200 && answer.status < 300 && !answer.aborted && Array.isArray(answer.body?.methods)) methods = wooRecordMethods(answer.body);
           else if (answer.status === 404) methods = new Map();
           else return results.length ? { kind: 'results', results } : failed(answer, 'payment_methods_unknown');
         }

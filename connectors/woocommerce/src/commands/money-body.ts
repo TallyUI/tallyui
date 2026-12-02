@@ -2,6 +2,7 @@ import { minorUnitDigits, type PaymentMethodKind } from '@tallyui/core';
 
 export type WooRecordMethods = ReadonlyMap<string, { tendered: boolean }>;
 
+// Mirrors Ledger::is_recordable (2.0.7). The till offers only manual methods (components offered-methods.ts), as v2 records only manual ones; an offline record/queue device method is listed here but never offered.
 export function wooRecordMethods(body: unknown): WooRecordMethods {
   const methods = new Map<string, { tendered: boolean }>();
   const object = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);

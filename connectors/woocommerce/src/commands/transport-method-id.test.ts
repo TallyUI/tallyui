@@ -126,6 +126,51 @@ describe('WCPOS ledger payment method ids', () => {
     expect(calls.at(-1)?.body.payment.method_id).toBe('pos_card');
   });
 
+  it.each([
+    ['is not JSON', new Response('not JSON')],
+    ['has no methods array', json(200, {})],
+  ] as const)('retries when the methods answer %s', async (_description, response) => {
+    const { calls, transport } = store({ ledgerPayments: true, queue: { 'payment-methods': [response] } });
+    expect(await transport.send([sale()])).toEqual({ kind: 'retry', reason: 'payment_methods_unknown' });
+    expect(calls.map(({ path }) => path)).toEqual(['payment-methods']);
+  });
+
+  it('retries when the methods read aborts even if its body is valid', async () => {
+    vi.useFakeTimers();
+    try {
+      const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>();
+      const { calls, transport } = store({ ledgerPayments: true, queue: { 'payment-methods': [new Response(readable)] } });
+      const outcome = transport.send([sale()]);
+      await vi.runAllTimersAsync();
+      const writer = writable.getWriter();
+      await writer.write(new TextEncoder().encode('{"methods":[]}'));
+      await writer.close();
+      expect(await outcome).toEqual({ kind: 'retry', reason: 'payment_methods_unknown' });
+      expect(calls.map(({ path }) => path)).toEqual(['payment-methods']);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('returns only the applied order when the next methods read fails', async () => {
+    const { calls, transport } = store({ ledgerPayments: true, queue: { 'payment-methods': [json(500, {})] } });
+    const cash = { ...order().payload.payments[0], methodId: 'pos_cash' };
+    const second = sale();
+    expect(await transport.send([{ ...order([cash]), version: 10 }, { ...second, id: uuid(6), payload: { ...second.payload,
+      clientOrderId: uuid(7), payments: [{ ...card, clientPaymentId: uuid(8) }] } }])).toEqual(applied);
+    expect(calls.map(({ path }) => path)).toEqual(['push/orders', 'orders/115/payments', 'payment-methods']);
+  });
+
+  it('retries when the methods read returns a 403 with another code', async () => {
+    const { calls, transport } = store({ ledgerPayments: true, queue: { 'payment-methods': [json(403, { code: 'some_other' })] } });
+    expect(await transport.send([sale()])).toEqual({ kind: 'retry', reason: 'payment_methods_unknown' });
+    expect(calls.map(({ path }) => path)).toEqual(['payment-methods']);
+  });
+
+  it('returns unauthorized when the methods read returns a rest_forbidden 403', async () => {
+    const { calls, transport } = store({ ledgerPayments: true, queue: { 'payment-methods': [json(403, { code: 'rest_forbidden' })] } });
+    expect(await transport.send([sale()])).toEqual({ kind: 'unauthorized' });
+    expect(calls.map(({ path }) => path)).toEqual(['payment-methods']);
+  });
+
   it('returns unauthorized when the methods read returns 401', async () => {
     const { calls, transport } = store({ ledgerPayments: true, queue: { 'payment-methods': [json(401, {})] } });
     expect(await transport.send([sale()])).toEqual({ kind: 'unauthorized' });
