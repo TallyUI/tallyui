@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
+import { I18nProvider } from '../i18n';
 import { JsonTree } from '../record';
 
 afterEach(cleanup);
@@ -62,9 +63,9 @@ it('colours each value by its type in both themes', () => {
   render(<JsonTree value={[1, 1.5, true, null, 'paid', undefined, Infinity, NaN]} />);
   for (const [text, light, dark] of [
     ['1', '#268bd2', '#268bd2'], ['1.5', '#859900', '#859900'],
-    ['true', '#2aa198', '#2aa198'], ['null', '#d33682', '#d33682'],
-    ['"paid"', '#cb4b16', '#cb4b16'], ['undefined', '#586e75', '#586e75'],
-    ['Infinity', '#268bd2', '#268bd2'], ['NaN', '#859900', '#076678'],
+    ['true', '#2aa198', '#2aa198'], ['null', '#d33682', '#d7468c'],
+    ['"paid"', '#cb4b16', '#cf5929'], ['undefined', '#586e75', '#6e8187'],
+    ['Infinity', '#268bd2', '#268bd2'], ['NaN', '#859900', '#3e8896'],
   ]) {
     const node = screen.getByText(text);
     const key = Object.keys(node).find(name => name.startsWith('__reactFiber$'))!;
@@ -108,4 +109,92 @@ it('shows empty objects and arrays inline with zero counts', () => {
     expect(row.getByText(braces)).toBeTruthy();
     expect(row.getByText('0 items')).toBeTruthy();
   }
+});
+
+it('(j1) expands a long string with a button but leaves a short string plain', () => {
+  const short = '0123456789';
+  const long = short.repeat(4);
+  render(<JsonTree value={{ s: long, short }} />);
+  const button = screen.getByTestId('json-tree-string-root.s');
+  expect(screen.getByRole('button', { name: `"${long.slice(0, 30)}..."` })).toBe(button);
+  expect(button.getAttribute('aria-expanded')).toBe('false');
+  fireEvent.click(button);
+  expect(button.getAttribute('aria-expanded')).toBe('true');
+  expect(button.textContent).toBe(`"${long}"`);
+  expect(screen.getByText(`"${short}"`)).toBeTruthy();
+  expect(screen.queryByTestId('json-tree-string-root.short')).toBeNull();
+});
+
+it('(j2) points arrows down for open containers and right for closed or empty ones', () => {
+  render(<JsonTree value={{ billing: { city: 'Paris' }, empty: [] }} />);
+  expect(screen.getByTestId('json-tree-toggle-root').textContent).toContain('▾');
+  const billing = screen.getByTestId('json-tree-toggle-root.billing');
+  expect(billing.textContent).toContain('▸');
+  expect(billing.querySelector('[aria-hidden="true"]')?.textContent).toBe('▸ ');
+  expect(billing.getAttribute('aria-label')).not.toMatch(/[▸▾]/);
+  fireEvent.click(billing);
+  expect(billing.textContent).toContain('▾');
+  const empty = screen.getByTestId('json-tree-toggle-root.empty');
+  fireEvent.click(empty);
+  expect(empty.textContent).toContain('▸');
+});
+
+it('(j3) omits all copy buttons without copyText', () => {
+  render(<JsonTree value={order} />);
+  expect(screen.queryAllByTestId(/-copy-/)).toHaveLength(0);
+});
+
+it('(j4) copies a container without toggling it and copies leaf values as text', () => {
+  const copyText = vi.fn();
+  render(<JsonTree value={order} copyText={copyText} />);
+  const billing = screen.getByTestId('json-tree-toggle-root.billing');
+  expect(billing.getAttribute('aria-expanded')).toBe('false');
+  fireEvent.click(screen.getByTestId('json-tree-copy-root.billing'));
+  expect(copyText).toHaveBeenCalledTimes(1);
+  expect(copyText).toHaveBeenCalledWith(JSON.stringify({ city: 'Paris' }, null, 2));
+  expect(billing.getAttribute('aria-expanded')).toBe('false');
+  fireEvent.click(billing);
+  fireEvent.click(screen.getByTestId('json-tree-copy-root.billing.city'));
+  expect(copyText).toHaveBeenLastCalledWith('Paris');
+  fireEvent.click(screen.getByTestId('json-tree-copy-root.id'));
+  expect(copyText).toHaveBeenLastCalledWith('7');
+});
+
+it('(j5) replaces circular references but preserves shared branches and bigint text', () => {
+  const shared = { amount: 2n };
+  const record: Record<string, unknown> = { x: 1, first: shared, second: shared };
+  record.self = record;
+  const copyText = vi.fn();
+  render(<JsonTree value={record} copyText={copyText} />);
+  fireEvent.click(screen.getByTestId('json-tree-copy-root'));
+  expect(copyText).toHaveBeenCalledWith(JSON.stringify({
+    x: 1, first: { amount: '2n' }, second: { amount: '2n' }, self: '[Circular]',
+  }, null, 2));
+});
+
+it("(j6) names the copy button with the raw key, and 'Copy all' at the root", () => {
+  render(<JsonTree value={order} copyText={vi.fn()} collapsed={2} />);
+  expect(screen.getByRole('button', { name: 'Copy billing' })).toBe(screen.getByTestId('json-tree-copy-root.billing'));
+  expect(screen.getByRole('button', { name: 'Copy 0' })).toBe(screen.getByTestId('json-tree-copy-root.items.0'));
+  expect(screen.getByRole('button', { name: 'Copy all' })).toBe(screen.getByTestId('json-tree-copy-root'));
+});
+
+it('(j7) uses the catalogue for singular and plural counts and the default empty text', () => {
+  const { rerender } = render(<JsonTree value={order} />);
+  expect(screen.getByText('1 item')).toBeTruthy();
+  expect(screen.getByText('2 items')).toBeTruthy();
+  rerender(<JsonTree value={undefined} />);
+  expect(screen.getByText('No data')).toBeTruthy();
+  const resources = { fr: { 'json_tree.items_one': '{count} élément', 'json_tree.items_other': '{count} éléments', 'json_tree.no_data': 'Aucune donnée' } };
+  rerender(<I18nProvider locale="fr" resources={resources}><JsonTree value={order} /></I18nProvider>);
+  expect(screen.getByText('1 élément')).toBeTruthy();
+  expect(screen.getByText('2 éléments')).toBeTruthy();
+  rerender(<I18nProvider locale="fr" resources={resources}><JsonTree value={undefined} /></I18nProvider>);
+  expect(screen.getByText('Aucune donnée')).toBeTruthy();
+});
+
+it('(j8) names each toggle by its raw key and count, without the arrow', () => {
+  render(<JsonTree value={{ billing: { a: 1 }, id: 7, note: 'x' }} />);
+  expect(screen.getByTestId('json-tree-toggle-root.billing').getAttribute('aria-label')).toBe('billing, 1 item');
+  expect(screen.getByTestId('json-tree-toggle-root').getAttribute('aria-label')).toBe('3 items');
 });

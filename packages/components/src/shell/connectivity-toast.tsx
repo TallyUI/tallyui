@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Platform, View } from 'react-native';
 import type { ConnectivityState } from '@tallyui/core';
 import { cn } from '@tallyui/theme';
+import { useT } from '../i18n';
 import { Toast, ToastClose, ToastDescription, ToastTitle } from '../ui/toast';
 
 // v2's CONNECTIVITY_SETTLE_MS: a verdict that reverts inside it is a flap, not an outage.
@@ -28,6 +29,7 @@ export interface ConnectivityToastProps {
 }
 
 export function ConnectivityToast({ state, testID = 'connectivity-toast' }: ConnectivityToastProps) {
+  const t = useT();
   const previous = useRef(state);
   const lastShown = useRef(state);
   const [shown, setShown] = useState<ConnectivityState | null>(null);
@@ -63,7 +65,7 @@ export function ConnectivityToast({ state, testID = 'connectivity-toast' }: Conn
           <ToastTitle>{title}</ToastTitle>
           {description ? <ToastDescription>{description}</ToastDescription> : null}
         </View>
-        <ToastClose accessibilityLabel="Close" onPress={() => setShown(null)} />
+        <ToastClose accessibilityLabel={t('common.close')} onPress={() => setShown(null)} />
       </Toast>
     </View>
   );

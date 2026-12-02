@@ -4,7 +4,7 @@ import { cn } from '@tallyui/theme';
 import { useT } from '../i18n';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../ui/tabs';
 import { Text } from '../ui/text';
-import { JsonTree } from './json-tree';
+import { JsonTree, type JsonTreeProps } from './json-tree';
 
 export interface RecordTab {
   value: string;
@@ -17,6 +17,8 @@ export interface RecordTabsProps {
   tabs: RecordTab[];
   /** What the JSON tab shows: the record as the host holds it. Undefined still draws the tab, with JsonTree's "No data". */
   json: unknown;
+  /** Passed to the JSON tab's JsonTree */
+  copyText?: JsonTreeProps['copyText'];
   /** The tab to open on; an unknown value falls back to the first tab. `'json'` opens the JSON tab. */
   initialTab?: string;
   /** Default 'record-tabs'. */
@@ -27,7 +29,7 @@ export interface RecordTabsProps {
 const JSON_TAB = 'json';
 
 /** v2's RecordDialog body without its dialog chrome: the record's tabs, then JSON. */
-export function RecordTabs({ tabs, json, initialTab, testID = 'record-tabs', className }: RecordTabsProps): JSX.Element {
+export function RecordTabs({ tabs, json, copyText, initialTab, testID = 'record-tabs', className }: RecordTabsProps): JSX.Element {
   const t = useT();
   const [value, setValue] = useState(() =>
     initialTab === JSON_TAB || tabs.some(tab => tab.value === initialTab) ? (initialTab as string) : tabs[0]?.value ?? JSON_TAB);
@@ -57,7 +59,7 @@ export function RecordTabs({ tabs, json, initialTab, testID = 'record-tabs', cla
         ))}
         <TabsContent value={JSON_TAB} forceMount className={panel(JSON_TAB)} testID={`${testID}-panel-${JSON_TAB}`}>
           <ScrollView className="flex-1" contentContainerClassName="p-4">
-            <JsonTree value={json} testID={`${testID}-json`} />
+            <JsonTree value={json} copyText={copyText} testID={`${testID}-json`} />
           </ScrollView>
         </TabsContent>
       </View>
