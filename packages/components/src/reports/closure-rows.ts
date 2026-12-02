@@ -1,5 +1,8 @@
 import type { StoreClosure } from '@tallyui/core';
 
+/** The Closures room's tablet breakpoint, as v2's useIsPhone. */
+export const WIDE_MIN_WIDTH = 768;
+
 /** One store Z closure as the Closures room lists it. The host stamps `day` and the names. */
 export interface ClosureRow {
   closure: StoreClosure;
@@ -15,7 +18,7 @@ export interface ClosureRow {
   unavailable?: boolean;
 }
 
-/** An open or counting till in the room's scope (rendered by SessionCard, a later PR). */
+/** An open or counting till in the room's scope (rendered by SessionCard). */
 export interface OpenSessionRow {
   id: string; registerName: string; openedAt: string; openedByName?: string;
   /** The opener's cashier id; the cashier filter matches it. */

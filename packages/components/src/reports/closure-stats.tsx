@@ -5,9 +5,7 @@ import { settledOf } from '@tallyui/pos';
 import { cn } from '@tallyui/theme';
 import { Text } from '../ui/text';
 import { cashDifference } from './cash-difference';
-import type { ClosureRow, OpenSessionRow } from './closure-rows';
-
-const WIDE_MIN_WIDTH = 768;
+import { WIDE_MIN_WIDTH, type ClosureRow, type OpenSessionRow } from './closure-rows';
 
 export interface ClosureStatsProps {
   rows: readonly ClosureRow[];
