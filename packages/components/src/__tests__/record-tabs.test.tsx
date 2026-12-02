@@ -1,0 +1,109 @@
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { useEffect } from 'react';
+import { Text } from 'react-native';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { OrderDetail } from '../order/order-detail';
+import { RecordTabs, type RecordTab } from '../record';
+
+afterEach(cleanup);
+
+const order = { id: 35895, billing: { city: 'Paris' } };
+const tabLabels = () => screen.getAllByRole('tab').map(tab => tab.textContent);
+const selected = () => screen.getAllByRole('tab').find(tab => tab.getAttribute('aria-selected') === 'true')?.textContent;
+// react-native-web writes aria-hidden only when true, so a shown panel has no attribute.
+const isHidden = (el: HTMLElement) => {
+  const panel = el.closest('[role="tabpanel"]');
+  expect(panel).not.toBeNull();
+  return panel?.getAttribute('aria-hidden') === 'true';
+};
+
+describe('RecordTabs', () => {
+  it('(a) takes the labels from tabs, and JSON is always the last tab', () => {
+    const tabs: RecordTab[] = [
+      { value: 'view', label: 'View', content: <Text>V</Text> },
+      { value: 'edit', label: 'Edit', content: <Text>E</Text> },
+    ];
+    const { rerender } = render(<RecordTabs tabs={tabs} json={order} />);
+    expect(tabLabels()).toEqual(['View', 'Edit', 'JSON']);
+    rerender(<RecordTabs tabs={tabs.slice(0, 1)} json={order} />);
+    expect(tabLabels()).toEqual(['View', 'JSON']);
+  });
+
+  it('(b) falls back to the first tab for an unknown initialTab, and initialTab="json" opens JSON', () => {
+    const tabs: RecordTab[] = [
+      { value: 'view', label: 'View', content: <Text>V</Text> },
+      { value: 'edit', label: 'Edit', content: <Text>E</Text> },
+    ];
+    render(<RecordTabs tabs={tabs} json={order} initialTab="nope" />);
+    expect(selected()).toBe('View');
+    expect(isHidden(screen.getByText('V'))).toBe(false);
+    cleanup();
+    render(<RecordTabs tabs={tabs} json={order} initialTab="edit" />);
+    expect(selected()).toBe('Edit');
+    cleanup();
+    render(<RecordTabs tabs={tabs} json={order} initialTab="json" />);
+    expect(selected()).toBe('JSON');
+    expect(isHidden(screen.getByTestId('record-tabs-json'))).toBe(false);
+    expect(isHidden(screen.getByText('V'))).toBe(true);
+  });
+
+  it('(c) mounts the View tab once and keeps its node while json, an Edit tab and the selected tab change', () => {
+    let mounts = 0;
+    function Probe() {
+      useEffect(() => { mounts += 1; }, []);
+      return <Text testID="view-probe">Probe</Text>;
+    }
+    const view: RecordTab = { value: 'view', label: 'View', content: <Probe /> };
+    const edit: RecordTab = { value: 'edit', label: 'Edit', content: <Text>Edit form</Text> };
+    const { rerender } = render(<RecordTabs tabs={[view]} json={undefined} />);
+    const node = screen.getByTestId('view-probe');
+    const same = () => {
+      expect(screen.getByTestId('view-probe')).toBe(node);
+      expect(mounts).toBe(1);
+    };
+
+    rerender(<RecordTabs tabs={[view]} json={order} />);
+    same();
+    rerender(<RecordTabs tabs={[view, edit]} json={order} />);
+    same();
+    expect(screen.getByText('Edit form')).toBeTruthy();
+    rerender(<RecordTabs tabs={[view]} json={order} />);
+    same();
+
+    fireEvent.click(screen.getByTestId('record-tabs-tab-json'));
+    expect(selected()).toBe('JSON');
+    expect(isHidden(node)).toBe(true);
+    fireEvent.click(screen.getByTestId('record-tabs-tab-view'));
+    expect(selected()).toBe('View');
+    same();
+    expect(isHidden(node)).toBe(false);
+  });
+
+  it('(d) draws the JSON tab when json is undefined and shows the empty text', () => {
+    render(<RecordTabs tabs={[{ value: 'view', label: 'View', content: <Text>V</Text> }]} json={undefined} />);
+    expect(tabLabels()).toEqual(['View', 'JSON']);
+    fireEvent.click(screen.getByTestId('record-tabs-tab-json'));
+    expect(selected()).toBe('JSON');
+    const empty = screen.getByText('No data');
+    expect(screen.getByTestId('record-tabs-json').contains(empty)).toBe(true);
+    expect(isHidden(empty)).toBe(false);
+  });
+
+  it('(e) shows OrderDetail\'s actions row on View and hides it on JSON', () => {
+    const onReceipt = vi.fn();
+    const detail = (
+      <OrderDetail orderNumber="#35895" status="completed" lineItems={[{ name: 'Widget', quantity: 1, total: '$92.00' }]}
+        subtotal="$92.00" tax="$9.20" total="$101.20" onReceipt={onReceipt} />
+    );
+    render(<RecordTabs tabs={[{ value: 'view', label: 'View', content: detail }]} json={order} />);
+    const actions = screen.getByTestId('order-detail-actions');
+    expect(isHidden(actions)).toBe(false);
+    fireEvent.click(screen.getByTestId('order-detail-receipt'));
+    expect(onReceipt).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByTestId('record-tabs-tab-json'));
+    expect(screen.getByTestId('order-detail-actions')).toBe(actions);
+    expect(isHidden(actions)).toBe(true);
+    expect(screen.getByText('"billing":')).toBeTruthy();
+  });
+});

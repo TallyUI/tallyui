@@ -19,6 +19,7 @@
 	"common.email": "Email",
 	"common.first_name": "First Name",
 	"common.image": "Image",
+	"common.json": "JSON",
 	"common.last_name": "Last Name",
 	"common.move_down_value": "Move {label} down",
 	"common.move_up_value": "Move {label} up",
