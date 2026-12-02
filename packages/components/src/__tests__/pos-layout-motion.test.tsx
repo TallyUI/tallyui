@@ -1,5 +1,5 @@
 import { act, cleanup, render, screen } from '@testing-library/react';
-import { useRef } from 'react';
+import { Suspense, startTransition, useRef } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { AccessibilityInfo, Animated, Text } from 'react-native';
 import { POSLayout } from '../layout/pos-layout';
@@ -8,20 +8,21 @@ const slots = { browseSlot: <Text>Products</Text>, cartSlot: <Text>Cart</Text> }
 const renderCheckout = () => <Text>Tender</Text>;
 
 // Each Animated.timing call's config and its start callback, so a test can read toValue and finish the animation.
-type Timing = { config: Animated.TimingAnimationConfig; done?: (result: { finished: boolean }) => void };
+type Timing = { config: Animated.TimingAnimationConfig; stop: ReturnType<typeof vi.fn>; done?: (result: { finished: boolean }) => void };
 let timings: Timing[] = [];
 
 beforeEach(() => {
   timings = [];
   vi.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(false);
   vi.spyOn(Animated, 'timing').mockImplementation((_value, config) => {
-    const timing: Timing = { config };
+    const timing: Timing = { config, stop: vi.fn() };
     timings.push(timing);
-    return { start: vi.fn((done) => { timing.done = done; }), stop: vi.fn(), reset: vi.fn() } as never;
+    return { start: vi.fn((done) => { timing.done = done; }), stop: timing.stop, reset: vi.fn() } as never;
   });
 });
 
 const leave = () => timings.find((t) => t.config.toValue === 0);
+const leaves = () => timings.filter((timing) => timing.config.toValue === 0);
 
 afterEach(() => {
   cleanup();
@@ -190,4 +191,48 @@ it('L9: first mount has no leaving layer', async () => {
     render(<POSLayout layout="split" {...slots} renderCheckout={renderCheckout} />);
   });
   expect(screen.queryByTestId('pos-column-leave')).toBeNull();
+});
+
+it('L10: a discarded render (transition suspends) then retry: leaving layer holds Products', async () => {
+  const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+  let ready = false;
+  let resolveLazy!: () => void;
+  const pending = new Promise<void>((resolve) => { resolveLazy = () => { ready = true; resolve(); }; });
+  function Lazy() {
+    if (!ready) throw pending;
+    return <Text>Tender</Text>;
+  }
+  const tree = (checkout?: () => React.ReactNode) => (
+    <Suspense fallback={<Text>Loading</Text>}>
+      <POSLayout layout="split" {...slots} renderCheckout={checkout} />
+    </Suspense>
+  );
+  const { rerender } = await act(async () => render(tree()));
+  await act(async () => { startTransition(() => rerender(tree(() => <Lazy />))); });
+  await act(async () => { resolveLazy(); await pending; });
+  const leaving = screen.queryAllByTestId('pos-column-leave');
+  expect(leaving.map((layer) => layer.textContent)).toEqual(['Products']);
+  expect(errors.mock.calls.filter((args) => /same key/i.test(args.join(' ')))).toEqual([]);
+});
+
+it('L11: unmount mid-fade stops the leave animation', async () => {
+  const { rerender, unmount } = await act(async () => render(<POSLayout layout="split" {...slots} />));
+  rerender(<POSLayout layout="split" {...slots} renderCheckout={renderCheckout} />);
+  expect(leaves()).toHaveLength(1);
+  unmount();
+  expect(leaves()[0].stop).toHaveBeenCalled();
+});
+
+it('L12: a third swap mid-fade stops the first leave and starts one more', async () => {
+  const checkout = (key: string) => () => <Text>{key}</Text>;
+  const { rerender } = await act(async () => render(
+    <POSLayout layout="split" {...slots} renderCheckout={checkout('t')} columnKey="t" />,
+  ));
+  rerender(<POSLayout layout="split" {...slots} renderCheckout={checkout('a')} columnKey="a" />);
+  rerender(<POSLayout layout="split" {...slots} renderCheckout={checkout('b')} columnKey="b" />);
+  expect(leaves()).toHaveLength(2);
+  expect(leaves()[0].stop).toHaveBeenCalled();
+  expect(leaves()[1].stop).not.toHaveBeenCalled();
+  act(() => leaves()[0].done!({ finished: false }));
+  expect(screen.getByTestId('pos-column-leave').textContent).toBe('a');
 });

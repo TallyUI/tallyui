@@ -38,7 +38,8 @@ function useLeavingColumn(key: string, content: ReactNode, enabled: boolean) {
     const fade = enabled && reduced === false && shown.current.content != null;
     setLeaving(fade ? { ...shown.current, opacity: new Animated.Value(1) } : null);
   } else if (!enabled && leaving) setLeaving(null);
-  shown.current = { key, content };
+  // The last committed column: a render React throws away (a suspended transition) must not overwrite it.
+  useLayoutEffect(() => { shown.current = { key, content }; });
   useLayoutEffect(() => {
     if (!leaving) return;
     const animation = Animated.timing(leaving.opacity, { toValue: 0, duration: CROSSFADE, useNativeDriver: Platform.OS !== 'web' });
