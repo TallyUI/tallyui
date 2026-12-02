@@ -1,23 +1,25 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { formatMoney, paymentMethodOf, type PaymentMethodDescriptor } from '@tallyui/core';
-import { collectTerminalLeg, type PaymentDriver } from '@tallyui/pos';
+import { canVoidLeg, collectTerminalLeg, type PaymentDriver } from '@tallyui/pos';
 import { PortalHost } from '@tallyui/primitives';
 import { Cart } from '../sale/cart';
+import { claimTake, releaseTake } from '../sale/take-in-flight';
 import { Tender } from '../sale/tender';
 import { blue, pricing, SaleHarness, sale, traits } from './sale-harness';
 
 const method: PaymentMethodDescriptor = { ...paymentMethodOf('external'), id: 'terminal', capture: { mode: 'device', provider: 'simulated', hardware: null } };
-const methods = [method], settings = { ...pricing, taxRatesPpm: { default: 0 } };
+const settings = { ...pricing, taxRatesPpm: { default: 0 } };
 const money = (amount: number) => formatMoney({ amount, currency: 'EUR' });
 const reverse = () => vi.fn<NonNullable<PaymentDriver['void']>>().mockResolvedValue({ ok: true });
 const dialog = 'tender-leg-partial-refund-dialog';
 const press = async (id: string) => { await act(async () => { fireEvent.click(screen.getByTestId(id)); }); };
 afterEach(cleanup);
 
-async function seed({ voidMethod, reference = true, location = 'cart' }: {
-  voidMethod?: PaymentDriver['void']; reference?: boolean; location?: 'cart' | 'pane' | 'no-driver';
+async function seed({ voidMethod, voidable = false, reference = true, location = 'cart' }: {
+  voidMethod?: PaymentDriver['void']; voidable?: boolean; reference?: boolean; location?: 'cart' | 'pane' | 'no-driver';
 } = {}) {
+  const methods = [voidable ? { ...method, capabilities: { ...method.capabilities, void: true } } : method];
   const driver: PaymentDriver = {
     provider: 'simulated', capabilities: { discovery: 'harness', cancel: 'app', refund: false },
     availability: () => ({ available: true }), status$: { get: () => ({ connection: 'disconnected', reader: null }), subscribe: () => () => {} },
@@ -40,7 +42,7 @@ async function seed({ voidMethod, reference = true, location = 'cart' }: {
     legId = result.legId!;
   });
   const id = (suffix: string) => `tender-leg-${legId}-${suffix}`;
-  return { legId, id, get: (suffix: string) => screen.getByTestId(id(suffix)), query: (suffix: string) => screen.queryByTestId(id(suffix)), rerender: () => rerender(view()) };
+  return { legId, id, descriptor: methods[0], get: (suffix: string) => screen.getByTestId(id(suffix)), query: (suffix: string) => screen.queryByTestId(id(suffix)), rerender: () => rerender(view()) };
 }
 
 it('(p1) names the amount taken, requested amount and reference, with only partial actions', async () => {
@@ -139,4 +141,35 @@ it('(p9) allows a confirmed refund without a partialDriver prop', async () => {
 it('(p10) passes the driver through Tender to the pane ledger', async () => {
   const { id } = await seed({ location: 'pane', voidMethod: reverse() });
   expect(within(screen.getByTestId('tender-pane')).getByTestId(id('partial-void'))).toBeTruthy();
+});
+
+it('(p11) shows no generic Cancel payment on a partial leg, even when its method can void', async () => {
+  const { descriptor, get, query } = await seed({ voidable: true, voidMethod: reverse() });
+  expect(canVoidLeg(sale.order.payments[0], descriptor)).toBe(true);
+  expect(query('void')).toBeNull();
+  expect(get('partial-void')).toBeTruthy();
+});
+
+it('(p12) disables both partial actions while a take is in flight', async () => {
+  const voidMethod = reverse();
+  const { id, get } = await seed({ voidMethod });
+  try {
+    act(() => { claimTake(sale.order.id); });
+    for (const button of ['partial-void', 'partial-refunded']) expect(get(button).getAttribute('aria-disabled')).toBe('true');
+    await press(id('partial-void'));
+    expect(voidMethod).not.toHaveBeenCalled();
+  } finally {
+    act(() => { releaseTake(sale.order.id); });
+  }
+  for (const button of ['partial-void', 'partial-refunded']) expect(get(button).getAttribute('aria-disabled')).not.toBe('true');
+});
+
+it('(p13) names the amount when the reader gave it back but the sale did not record the void', async () => {
+  const { id, get } = await seed({ voidMethod: async () => {
+    vi.spyOn(sale, 'resolvePartialTender').mockReturnValueOnce(false);
+    return { ok: true };
+  } });
+  await press(id('partial-void'));
+  expect(get('partial-error').textContent).toBe(`The reader gave back ${money(900)}, but the sale didn't record it. Confirm the refund to close it.`);
+  expect(get('partial-refunded')).toBeTruthy();
 });
