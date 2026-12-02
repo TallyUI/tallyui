@@ -22,10 +22,11 @@ const WOO_ORDER_LINES_VERSION_CAP = 7;
 const WOO_ORDER_LINES_20_FLOOR: readonly [number, number, number] = [2, 0, 4];
 // Stock 2.0.7 took order.create 7's note and 8's tax address on the ledger path; 9 adds no Woo bytes (Woo coupons carry no
 // lines, order-create contract v9); 10 records the till's own payment method id when the store lists it as recordable,
-// else pos_cash/pos_card (2 Dec 2026 stock 2.0.7 proofs, PR bodies; Front desk ruling, 2026-12-02: Woo carriage lane).
+// else pos_cash/pos_card; 11 sends the customer's addresses on a sale not taxed by address: stock 2.0.7 stores them and taxes on the base
+// (2 Dec 2026 stock 2.0.7 proofs, PR bodies; Front desk ruling, 2026-12-02: Woo carriage lane).
 // An inclusive-price stock 2.0.7+ store gets 6 (#1667).
 const WOO_ORDER_CREATE_20_9_FLOOR: readonly [number, number, number] = [2, 0, 7];
-const WOO_LEDGER_ORDER_CREATE_VERSION = 10;
+const WOO_LEDGER_ORDER_CREATE_VERSION = 11;
 const WOO_TAX_EXEMPT_20_FLOOR: readonly [number, number, number] = [2, 0, 5];
 // Stock 2.0.4 to 2.0.6 stop at 6: v7's note and v8's tax address were proven only from 2.0.7 (20 Nov stock 2.0.4 proof; desk ruling).
 const WOO_ORDER_LINES_20_CAP = 6;
