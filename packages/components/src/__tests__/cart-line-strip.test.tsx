@@ -359,6 +359,13 @@ describe('CartLineStrip', () => {
     expect(onRemove).not.toHaveBeenCalled();
   });
 
+  it('D9: the pan refuses a termination request', async () => {
+    capturePan();
+    await strip(undefined, undefined, 400);
+    act(() => pan.onPanResponderGrant!(event, gesture(0)));
+    expect(pan.onPanResponderTerminationRequest!(event, gesture(-100))).toBe(false);
+  });
+
   it('S1: the claimed distance takes a 90 px swipe past halfway', async () => {
     capturePan();
     await strip(undefined, undefined, 400);

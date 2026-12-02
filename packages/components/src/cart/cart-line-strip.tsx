@@ -72,6 +72,8 @@ export function CartLineStrip({ name, onEdit, onRemove, children }: {
       if (outcome === 'remove') drag.current.leave();
       else drag.current.settle(outcome === 'open');
     },
+    // Once the row has the drag, a text selection, a scroll parent or a neighbour cannot take it (react-native-web ends a responder on selectionchange).
+    onPanResponderTerminationRequest: () => false,
     onPanResponderTerminate: () => { drag.current.claimed = 0; drag.current.settle(opened.current); },
   })).current;
   // v2's peek: only a closed, staying row, and only with reduced motion known to be off.
