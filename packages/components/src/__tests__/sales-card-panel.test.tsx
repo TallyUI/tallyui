@@ -267,6 +267,21 @@ describe('SalesCardPanel printing', () => {
     expect(table.totalRaw).toEqual(['Total', 2, total, '']);
   });
 
+  it("prints raw '' for unknown cost, profit and margin, and margin as a percent number", async () => {
+    const onPrint = vi.fn<(table: ReportTable) => void>();
+    setup('products', costed, { onPrint });
+    await act(async () => { fireEvent.click(screen.getByTestId('detail-panel-print')); });
+    const [table] = onPrint.mock.calls[0];
+    expect(table.keys).toEqual(['product', 'qty', 'amount', 'cost', 'profit', 'margin']);
+    expect(table.types).toEqual(['text', 'number', 'money', 'money', 'money', 'number']);
+    const scone = table.rows.find((row) => row.key === 'scone');
+    const coffee = table.rows.find((row) => row.key === 'coffee');
+    expect(scone?.raw.slice(3)).toEqual(['', '', '']);
+    expect(scone?.cells.slice(3)).toEqual(['—', '—', '—']);
+    expect(coffee?.raw[3]).toBe(5);
+    expect(coffee?.raw[5]).toBe((10 / 15) * 100);
+  });
+
   it.each([
     ['rejecting', (): Promise<never> => Promise.reject(new Error('offline'))],
     ['returning false', (): boolean => false],
