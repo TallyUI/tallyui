@@ -196,6 +196,23 @@ for (const size of sizes) {
       await shoot(page, 'count', size.label);
     });
 
+    test("RegisterCount keys are filled and the empty amount's placeholder is normal weight", async ({ page }) => {
+      await page.goto('/pos/register/count');
+      await expect(page.getByTestId('register-count')).toBeVisible();
+      // The keypad shows from the start (keypadOpen starts true in register-count.tsx).
+      const key = await page.getByTestId('count-key-1').evaluate((el) => {
+        const style = getComputedStyle(el);
+        return { border: style.borderTopWidth, background: style.backgroundColor };
+      });
+      expect(key.border).toBe('0px');
+      expect(key.background).not.toBe('rgba(0, 0, 0, 0)');
+      const amount = page.getByTestId('count-amount');
+      await amount.fill('');
+      await expect(amount).toHaveValue('');
+      expect(await amount.evaluate((el) => getComputedStyle(el, '::placeholder').fontWeight)).toBe('400');
+      expect(await amount.evaluate((el) => getComputedStyle(el).fontWeight)).toBe('700');
+    });
+
     test('RegisterCount labels whole notes without decimals', async ({ page }) => {
       await page.goto('/pos/register/count');
       await page.getByTestId('count-denominations').click();

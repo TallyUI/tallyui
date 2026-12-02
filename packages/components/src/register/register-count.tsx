@@ -276,7 +276,7 @@ export function RegisterCount({ register, currency, approve, onPrint, failureTex
           </Input.Left>
           <Input.Field
             testID="count-amount"
-            className="text-4xl font-bold tabular-nums pl-1.5"
+            className="text-4xl font-bold tabular-nums pl-1.5 placeholder:font-normal"
             placeholder={moneyInputText(0, currency, format)}
             value={displayAmount}
             onChangeText={(value) => {

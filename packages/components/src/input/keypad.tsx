@@ -30,7 +30,7 @@ export function Keypad({ rows, onPress, testID, className }: KeypadProps) {
     {rows.map((row, index) => <View key={index} className="flex-row gap-2">
       {row.map(({ name, label, text, span }) => <Pressable key={name} testID={testID && `${testID}-key-${name}`} accessibilityRole="button"
         accessibilityLabel={label} onPress={() => onPress(name)} style={{ flex: span ?? 1 }}
-        className="min-h-11 items-center justify-center rounded-md border border-border bg-card px-4 py-2">
+        className="min-h-11 items-center justify-center rounded-lg bg-muted px-4 py-2 active:opacity-70">
         <Text className="text-xl font-semibold text-foreground">{text ?? label}</Text>
       </Pressable>)}
     </View>)}
