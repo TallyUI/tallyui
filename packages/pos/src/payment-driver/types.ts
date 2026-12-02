@@ -41,6 +41,8 @@ export interface CollectInput {
   /** The amount a tip may be taken on, in minor units; null when the leg takes no tip. */
   tipEligibleMinor: number | null;
 }
+export interface VoidInput { legId: string; providerRefs: Record<string, unknown>; amountMinor: number; currency: string }
+export type VoidResult = { ok: true } | { ok: false; reason: string };
 export type CollectOutcome = 'captured' | 'authorized' | 'declined' | 'cancelled';
 export interface CollectResult {
   outcome: CollectOutcome;
@@ -69,5 +71,10 @@ export interface PaymentDriver {
   disconnect?(): Promise<void>;
   collect(input: CollectInput): Promise<CollectResult>;
   cancel?(): Promise<void>;
+  /**
+   * Gives back money the reader took on a leg (#1662 S1b): void an authorization or reverse a capture.
+   * Absent when the driver cannot; the cashier then refunds on the reader. Called only from a cashier's press.
+   */
+  void?(input: VoidInput): Promise<VoidResult>;
   status$: DriverStatusSource;
 }

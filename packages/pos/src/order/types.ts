@@ -222,6 +222,9 @@ export interface Payment {
     providerRefs: Record<string, unknown>;
     reference?: string;
     resolution?: 'voided' | 'refunded';
+    /** Who resolved the partial and when; set together with `resolution`. */
+    resolvedBy?: string;
+    resolvedAt?: string;
   };
   // A cash leg taken at Take records the amount applied here, with `tenderedMinor` and `changeMinor`. A leg without
   // `tenderedMinor` (from `setTender` or an old draft) records the full amount handed over, and finalize nets it; a reopened leg carries the stored, already netted amount.

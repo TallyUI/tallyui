@@ -42,6 +42,12 @@ export interface ParkedOrderSummary {
 /** A draft's saved order; throws on data that is not JSON. */
 const savedDraft = (data: unknown) => JSON.parse(String(data)) as Partial<Order>;
 
+function restorePartial({ chargedMinor, status, providerRefs, reference, resolution, resolvedBy, resolvedAt }: NonNullable<Payment['partial']>): NonNullable<Payment['partial']> {
+  return { chargedMinor, status, providerRefs: providerRefs && typeof providerRefs === 'object' && (Object.getPrototypeOf(providerRefs) === Object.prototype || Object.getPrototypeOf(providerRefs) === null) ? providerRefs : {},
+    ...(typeof reference === 'string' ? { reference } : {}),
+    ...((resolution === 'voided' || resolution === 'refunded') && typeof resolvedBy === 'string' && typeof resolvedAt === 'string' ? { resolution, resolvedBy, resolvedAt } : {}) };
+}
+
 function draftExtras(data: unknown): Pick<ParkedOrderSummary, 'paidMinor' | 'balanceDueMinor' | 'firstItem'> {
   try {
     const saved = savedDraft(data);
@@ -149,7 +155,7 @@ export function restoreOrderDraft(saved: Order & { cashRoundingParts?: unknown }
       changeMinor: payment.changeMinor,
       reference: payment.reference,
       ...(payment.status !== undefined ? { status: payment.status } : {}),
-      ...(payment.partial && typeof payment.partial === 'object' && (Object.getPrototypeOf(payment.partial) === Object.prototype || Object.getPrototypeOf(payment.partial) === null) && typeof payment.partial.chargedMinor === 'number' && (payment.partial.status === 'captured' || payment.partial.status === 'authorized') ? { partial: payment.partial } : {}),
+      ...(payment.partial && typeof payment.partial === 'object' && (Object.getPrototypeOf(payment.partial) === Object.prototype || Object.getPrototypeOf(payment.partial) === null) && typeof payment.partial.chargedMinor === 'number' && (payment.partial.status === 'captured' || payment.partial.status === 'authorized') ? { partial: restorePartial(payment.partial) } : {}),
       ...(payment.storePaymentId !== undefined ? { storePaymentId: payment.storePaymentId } : {}),
       ...(payment.locked !== undefined ? { locked: payment.locked } : {}),
       ...(payment.reopened !== undefined ? { reopened: payment.reopened } : {}),

@@ -7,7 +7,7 @@ import { uuidv7 } from '../pos-order/uuidv7';
 import { createOrderBuilder } from './order-builder';
 import { orderDraftSchema, restoreOrderDraft, writeOrderDraft } from './order-drafts';
 import type { TaxContext } from '../tax';
-import type { Order } from './types';
+import { hasUnresolvedPartial, type Order } from './types';
 
 // A parked sale keeps each leg's takenAt; a draft from before it restores without the key.
 const taxContext: TaxContext = { pricesIncludeTax: false, getTaxRatePpm: () => 0 };
@@ -41,6 +41,18 @@ describe('restoreOrderDraft payment takenAt', () => {
     const { payments } = restoreOrderDraft(JSON.parse(JSON.stringify(saved)), { currency: 'EUR', taxContext }).getSnapshot();
     expect(payments[0].partial).toEqual(partial);
     expect(payments[1]).not.toHaveProperty('partial');
+  });
+
+  it('(r11) restores resolution only with a valid outcome and both audit fields', () => {
+    const order = sale();
+    const partial = { chargedMinor: 300, status: 'captured', providerRefs: 'x' };
+    const valid = { resolution: 'refunded', resolvedBy: 'cashier', resolvedAt: '2026-12-02T10:00:00.000Z' };
+    for (const fields of [{ ...valid, resolution: 'bogus' }, { resolution: 'refunded', resolvedAt: valid.resolvedAt }, valid]) {
+      const saved = { ...order, payments: [{ ...order.payments[0], partial: { ...partial, ...fields } }] };
+      const [leg] = restoreOrderDraft(JSON.parse(JSON.stringify(saved)), { currency: 'EUR', taxContext }).getSnapshot().payments;
+      expect(leg.partial).toEqual({ ...partial, providerRefs: {}, ...(fields === valid ? valid : {}) });
+      expect(hasUnresolvedPartial(leg)).toBe(fields !== valid);
+    }
   });
 
   it('T5 keeps takenAt through a park and resume', async () => {

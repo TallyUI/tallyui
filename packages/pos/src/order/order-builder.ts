@@ -8,6 +8,7 @@ import { rederiveParts } from '../tender/cash-rounding';
 import { allocateOrderDiscount } from './allocate-order-discount';
 import { exemptOrder } from './tax-exempt';
 import { apportionLargestRemainders } from './apportion';
+import { hasUnresolvedPartial } from './types';
 import { woocommerceLine, woocommerceTotals, woocommerceCouponReplay } from './woocommerce-tax';
 import type {
   Order,
@@ -210,6 +211,7 @@ export interface OrderBuilder {
    */
   setPaymentStatus(paymentId: string, status: PaymentLegStatus, takenAt?: string, sessionId?: string): boolean;
   setPaymentPartial(id: string, partial: NonNullable<Payment['partial']>): boolean;
+  resolvePaymentPartial(id: string, resolution: 'voided' | 'refunded', resolvedBy: string, resolvedAt: string): boolean;
   removePayment(paymentId: string): void;
   setCustomer(customer: CustomerSummary | null): void;
   setTaxExempt(on: boolean): void;
@@ -893,6 +895,15 @@ export function createOrderBuilder(options: OrderBuilderOptions): OrderBuilder {
       const payment = payments.find((p) => p.id === id);
       if (!payment || payment.status !== 'pending' || payment.locked) return false;
       payments = payments.map((p) => p.id === id ? { ...p, partial } : p);
+      emit();
+      return true;
+    },
+
+    resolvePaymentPartial(id, resolution, resolvedBy, resolvedAt) {
+      const payment = payments.find((p) => p.id === id);
+      if (!payment || payment.status !== 'pending' || payment.locked || !hasUnresolvedPartial(payment)) return false;
+      const partial = { ...payment.partial!, resolution, resolvedBy, resolvedAt };
+      payments = payments.map((p) => p.id === id ? { ...p, partial, status: resolution === 'voided' ? 'voided' : 'failed' } : p);
       emit();
       return true;
     },

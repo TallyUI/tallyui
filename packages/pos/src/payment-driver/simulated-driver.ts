@@ -5,6 +5,7 @@ export const SIMULATED_PROVIDER = 'simulated';
 export const SIMULATED_TIMING = { connectMs: 300, decisionMs: 500, readWindowMs: 1500 } as const;
 export type SimulatedReaderId = 'sim-approve' | 'sim-decline' | 'sim-cancel' | 'sim-timeout' | 'sim-tip' | 'sim-tap';
 export interface SimulatedDriverOptions {
+  voidFails?: string;
   /** Override any of the delays in SIMULATED_TIMING. */
   timing?: Partial<{ connectMs: number; decisionMs: number; readWindowMs: number }>;
   /** Timer functions; default to globalThis.setTimeout / clearTimeout. */
@@ -59,6 +60,10 @@ export function createSimulatedDriver(options: SimulatedDriverOptions = {}): Pay
         listeners.add(listener);
         return () => { listeners.delete(listener); };
       },
+    },
+    async void() {
+      await new Promise<void>((resolve) => { timers.setTimeout(resolve, timing.decisionMs); });
+      return options.voidFails === undefined ? { ok: true } : { ok: false, reason: options.voidFails };
     },
     collect(input) {
       const reader = status.reader;

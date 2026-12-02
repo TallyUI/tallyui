@@ -78,6 +78,24 @@ describe('useSale live-leg follow-ups (#1059 review)', () => {
     act(() => { expect(result.current.addTender({ method: 'external', amountMinor: 100 })).toBeNull(); });
   });
 
+  it('(r10) keeps the refunded partial and failed leg through park, reload and resume', async () => {
+    const sale = renderSale();
+    const draftId = sale.result.current.order.id;
+    act(() => {
+      const id = sale.result.current.addTender({ method: 'external', status: 'pending', amountMinor: 1000 })!;
+      expect(sale.result.current.markPartialTender(id, { chargedMinor: 900, status: 'captured', providerRefs: { transaction: 123 } })).toBe(true);
+      expect(sale.result.current.resolvePartialTender(id, 'refunded')).toBe(true);
+    });
+    const [leg] = sale.result.current.order.payments;
+    expect(leg).toMatchObject({ status: 'failed', partial: { resolution: 'refunded', resolvedBy: 'cashier@store.test', resolvedAt: expect.any(String) } });
+    await act(async () => { expect(await sale.result.current.park()).toBeNull(); });
+    sale.unmount();
+    const { result } = renderSale();
+    act(() => { result.current.newSale(); });
+    await act(async () => { expect(await result.current.resume(draftId)).toBeNull(); });
+    expect(result.current.order.payments).toEqual([leg]);
+  });
+
   async function apply(result: Sale, code: string) {
     await act(async () => { expect(await result.current.applyCoupon(code)).toBeNull(); });
   }

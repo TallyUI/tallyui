@@ -361,6 +361,8 @@ For a one-day report, pass `bucket: 'hour'` to `salesFigures` to get `hourly`: 2
 
 An under-charge returns `unrecorded` with `failureReason: 'under_charge'` and leaves the leg pending with `partial` recording what the reader took.
 
+`resolvePartialLeg` is the cashier's way to resolve an under-charge: `action: 'void'` asks the driver to give the money back, while `action: 'refunded'` records the cashier's confirmation that they refunded it on the reader. A driver without `void` returns `void_unsupported`; a failed void leaves the partial unresolved and reports the driver's reason. The resolved leg stays on the ledger as `voided` or `failed` and is never sent to the store.
+
 ## Product editing
 
 `useProductEdit({ productEdit, context, cashier, targetOf })` returns a `ProductEditController` for editing a product's price, sale price, stock on hand or manage-stock setting from the till, one field at a time. It returns `null`, and the products screen stays read-only, when any of these holds: `productEdit` is absent (pass `connector.productEdit`), `context` is `null`, or `cashier` lacks the opt-in `editProducts` permission. A `null` cashier lacks it too. `targetOf(doc)` maps a row to `{ productId, variantId? }`, or to `null` to keep that row read-only.

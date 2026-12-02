@@ -342,7 +342,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   function countedLeg(p: { id: string }) { return !!builderNow.current.getSnapshot().afterClose?.payments.some((leg) => leg.id === p.id); }
   // BUG 2: a leg in motion is held too, so Back and a repeat startTender never drop a card the terminal may still capture.
   function heldLeg(p: Order['payments'][number]) { return !!p.locked || !!p.reopened || countedLeg(p) || (keptCodes() && isLiveLeg(p) && keptLegIds.current.includes(p.id))
-    || (isLiveLeg(p) && resumedLegIds.current.includes(p.id)) || taken(p) || isInMotion(p); }
+    || (isLiveLeg(p) && resumedLegIds.current.includes(p.id)) || taken(p) || isInMotion(p) || !!p.partial; }
   function taken(p: Order['payments'][number]) { return takenLeg(p) || resumedTakenIds.current.includes(p.id); }
   /** The live sale holds a captured taken payment (row 517's `taken`): newSale, openStoreOrder, resume and the empty-sale resets refuse it with SALE_PARTLY_PAID (row 516). */
   function holdsTakenPayment() { return builderNow.current.getSnapshot().payments.some((p) => !p.locked && legStatus(p) === 'captured' && taken(p)); }
@@ -657,7 +657,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     if (couponsUnpriced()) return setError(carriedCoupon() ? COUPON_CARRY_STALE : COUPONS_REPRICING);
     if (afterCloseChanged(current)) return setError(AFTER_CLOSE_PAYMENTS_CHANGED);
     tenderSession.current ??= { session: options?.session ?? opts.session }; // a repeat call mid-tender keeps the pin
-    const heldMinor = current.payments.reduce((sum, payment) => sum + (heldLeg(payment) && legStatus(payment) !== 'voided' ? payment.amountMinor : 0), 0);
+    const heldMinor = current.payments.reduce((sum, payment) => sum + (heldLeg(payment) && legStatus(payment) !== 'voided' && !payment.partial?.resolution ? payment.amountMinor : 0), 0);
     if (current.afterClose) setTender(null); // its legs are all counted
     else if (heldMinor === 0) setTender(method === 'external' ? { method, amountMinor: current.totalMinor } : null);
     else setTender(method === 'external' && current.totalMinor - heldMinor > 0 ? { method, amountMinor: current.totalMinor - heldMinor } : null);
@@ -1171,6 +1171,18 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     markPartialTender(paymentId: string, partial: NonNullable<Payment['partial']>): boolean {
       return builderNow.current.setPaymentPartial(paymentId, partial);
     },
+    tenderPartial(paymentId: string): NonNullable<Payment['partial']> | null {
+      return builderNow.current.getSnapshot().payments.find((p) => p.id === paymentId)?.partial ?? null;
+    },
+    resolvePartialTender(paymentId: string, resolution: 'voided' | 'refunded'): boolean {
+      if (stageNow.current.kind === 'receipt') { setError(SALE_FINISHED); return false; }
+      if (locked()) return false;
+      const payment = builderNow.current.getSnapshot().payments.find((p) => p.id === paymentId);
+      if (payment && countedLeg(payment)) { setError(AFTER_CLOSE_PAYMENTS_CHANGED); return false; }
+      const changed = builderNow.current.resolvePaymentPartial(paymentId, resolution, opts.cashierRef, new Date().toISOString());
+      if (changed) clearStaleError();
+      return changed;
+    },
     setTenderStatus(paymentId: string, status: 'authorized' | 'captured' | 'failed'): boolean {
       if (stageNow.current.kind === 'receipt') { setError(SALE_FINISHED); return false; }
       if (locked()) return false;
@@ -1218,6 +1230,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       if (locked()) return;
       if (!payment) return;
       if (hasUnresolvedPartial(payment)) return setError(PARTIAL_UNRESOLVED);
+      if (payment.partial) return setError(PAYMENT_TAKEN);
       if (taken(payment)) return setError(PAYMENT_TAKEN);
       builderNow.current.removePayment(paymentId);
       droppedReferences.current.delete(paymentId);
@@ -1523,6 +1536,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     closeSale(): string | null {
       if (locked()) return SALE_SAVING;
       const { payments } = builderNow.current.getSnapshot();
+      if (payments.some(hasUnresolvedPartial)) return PARTIAL_UNRESOLVED;
       if (stageNow.current.kind !== 'receipt' && (capturedMinor(payments.filter((payment) => !payment.locked)) > 0 || payments.some(isInMotion))) return SALE_PARTLY_PAID;
       if (stageNow.current.kind === 'tender') return SALE_IN_TENDER;
       resetSale();
