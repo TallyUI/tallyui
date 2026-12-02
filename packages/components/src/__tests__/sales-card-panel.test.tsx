@@ -447,6 +447,15 @@ describe('orders panel', () => {
     expect(screen.getByText('Visa, Notes')).toBeTruthy();
   });
 
+  it('a repeated payment label shows once', () => {
+    const sales = [order('a', 250, { payments: [
+      { method: 'cash', amountMinor: 100 }, { method: 'card', label: 'Visa', amountMinor: 100 },
+      { method: 'cash', label: 'Cash', amountMinor: 50 },
+    ] })];
+    setup('orders', figuresOf(sales), { orders: sales });
+    expect(screen.getByText('Cash, Visa')).toBeTruthy();
+  });
+
   it('no payment and needsPayment reads Unpaid', () => {
     const sales = [order('a', 250, { needsPayment: true })];
     setup('orders', figuresOf(sales), { orders: sales });
