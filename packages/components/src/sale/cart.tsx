@@ -24,7 +24,7 @@ import { saleErrorText } from './sale-error-text';
 
 /** `taxLabel` names each tax row; VAT isn't universal, so a platform passes its own (medusapos passes `VAT ${rate}%`). */
 export function Cart({ sale, taxLabel = (ratePpm: number) => `Tax ${ratePpm / 10000}%`, taxDisplay = 'itemized', canEditPrice = false, onPriceChange, quickDiscounts, taxClasses, afterSubtotal, showTotal = true, couponDiscountMinor, orderActions = true, orderDiscountChips = true, checkout, noteSheet, tenderLedger, picker, lineEditor = 'inline',
-  lineCommit = 'apply', columns, chargeTaxSwitch = true, checkoutTitle = false,
+  lineCommit = 'apply', columns, chargeTaxSwitch = true, shippingMethods, checkoutTitle = false,
   emptyIcon = <ShoppingCartIcon size={48} />, emptyText = 'Tap a product to start a sale' }:
   { sale: ReturnType<typeof useSale>;
     /** Names each tax row from its rate. The second argument carries the row's own tax `code` (when it has one) and `ratePpm`, so two rates with the same percentage can be told apart. */
@@ -91,6 +91,9 @@ export function Cart({ sale, taxLabel = (ratePpm: number) => `Tax ${ratePpm / 10
     /** Shows ChargeForm's "Amount Includes Tax" switch on fees and shipping. Pass `false` to hide it, so a new charge takes
      * the store's tax mode; an existing charge keeps the flag it already has. Default `true`. */
     chargeTaxSwitch?: boolean;
+    /** The store's shipping methods, passed to ChargeForm's `shippingMethods`: Add charge › Shipping and a shipping line's
+     * edit form show the Shipping Method select, and the chosen id goes on the line as `methodId`. */
+    shippingMethods?: ReadonlyArray<{ id: string; label: string }>;
     /** The empty cart's icon, centred above `emptyText` and hidden from screen readers. Default: v2's cart icon in the
      * muted colour. Pass `null` for no icon. */
     emptyIcon?: ReactNode;
@@ -256,8 +259,9 @@ export function Cart({ sale, taxLabel = (ratePpm: number) => `Tax ${ratePpm / 10
             kind={kind === 'fees' ? 'fee' : 'shipping'} initial={charge} currency={order.currency} lineTax={sale.capabilities?.lineTax}
             allowPercent pricesIncludeTax={chargeTaxSwitch ? order.pricesIncludeTax : undefined}
             taxClasses={taxClasses} shippingTaxFromStore={sale.capabilities?.taxRounding?.granularity === 'woocommerce'}
-            shippingNoTax={shippingNoTax} onClose={() => setForm(null)} onApply={({ name, amountMinor, taxStatus, taxClass, amountIncludesTax, percent }) => {
-              const patch: Parameters<typeof sale.updateFee>[1] = {};
+            shippingNoTax={shippingNoTax} shippingMethods={shippingMethods} onClose={() => setForm(null)}
+            onApply={({ name, amountMinor, taxStatus, taxClass, amountIncludesTax, percent, methodId }) => {
+              const patch: Parameters<typeof sale.updateFee>[1] & Parameters<typeof sale.updateShipping>[1] = {};
               if (name !== charge.name) patch.name = name;
               if ((taxStatus ?? 'taxable') !== (charge.taxStatus ?? 'taxable')) patch.taxStatus = taxStatus;
               if (taxClass !== charge.taxClass) patch.taxClass = taxClass;
@@ -267,6 +271,7 @@ export function Cart({ sale, taxLabel = (ratePpm: number) => `Tax ${ratePpm / 10
                 patch.amountIncludesTax = amountIncludesTax;
                 if (kind === 'fees') patch.percent = percent;
               }
+              if (methodId !== ('methodId' in charge ? charge.methodId : undefined)) patch.methodId = methodId;
               if (!Object.keys(patch).length) return null;
               return kind === 'fees' ? sale.updateFee(charge.id, patch) : sale.updateShipping(charge.id, patch);
             }} /> : null}
@@ -282,10 +287,11 @@ export function Cart({ sale, taxLabel = (ratePpm: number) => `Tax ${ratePpm / 10
       {showCharge ? form?.type === 'charge' ? <ChargeForm currency={order.currency} lineTax={sale.capabilities?.lineTax}
         allowPercent pricesIncludeTax={chargeTaxSwitch ? order.pricesIncludeTax : undefined}
         taxClasses={taxClasses} shippingTaxFromStore={sale.capabilities?.taxRounding?.granularity === 'woocommerce'}
-        shippingNoTax={shippingNoTax} onClose={() => setForm(null)} onApply={({ kind, name, amountMinor, taxStatus, taxClass, amountIncludesTax, percent }) => {
+        shippingNoTax={shippingNoTax} shippingMethods={shippingMethods} onClose={() => setForm(null)}
+        onApply={({ kind, name, amountMinor, taxStatus, taxClass, amountIncludesTax, percent, methodId }) => {
           const result = kind === 'custom' ? sale.addCustomLine({ name, priceMinor: amountMinor, taxStatus, taxClass })
             : kind === 'fee' ? sale.addFee({ name, amountMinor, taxStatus, taxClass, amountIncludesTax, percent })
-              : sale.addShipping({ name, amountMinor, taxStatus, taxClass, amountIncludesTax });
+              : sale.addShipping({ name, amountMinor, taxStatus, taxClass, amountIncludesTax, ...(methodId ? { methodId } : {}) });
           return typeof result === 'string' ? result : null;
         }} /> : <Pressable accessibilityRole="button" onPress={() => setForm({ type: 'charge' })}
         className="self-start rounded-md border border-border bg-card px-4 py-2 min-h-11 justify-center">

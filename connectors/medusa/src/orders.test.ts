@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ConnectorUnauthorizedError, CustomerServiceError, UnsupportedOrderFilterError, type StoreOrder, type SyncContext } from '@tallyui/core';
+import { ConnectorUnauthorizedError, CustomerServiceError, UnsupportedOrderFilterError, UnsupportedOrderSortError, type StoreOrder, type SyncContext } from '@tallyui/core';
 import { createMedusaOrders, MEDUSA_ORDER_FILTERS, medusaOrderFilters, ORDER_FIELDS, toMedusaStoreOrder } from './orders';
 import { medusaMinor, medusaSumMinor } from './money';
 import { createMedusaAdminUserConnector, createMedusaConnector } from './index';
@@ -140,6 +140,13 @@ describe('Medusa order history', () => {
     expect(params.get('created_at[$gte]')).toBe('2026-11-01T00:00:00.000Z');
     expect(params.get('created_at[$lt]')).toBe('2026-11-02T00:00:00.000Z');
     expect(params.get('q')).toBe('301');
+  });
+
+  it('refuses a sort without a request', async () => {
+    const spy = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('no request expected'));
+    const refusal = listOrders(context, { sort: { key: 'date', direction: 'asc' } });
+    await expect(refusal).rejects.toBeInstanceOf(UnsupportedOrderSortError);
+    expect(spy).not.toHaveBeenCalled();
   });
 
   it('refuses unsupported filters without a request', async () => {

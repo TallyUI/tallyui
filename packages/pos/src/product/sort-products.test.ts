@@ -50,6 +50,12 @@ describe('sortProducts', () => {
       .toEqual(dir === 'asc' ? [1, 2, undefined, ''] : [2, 1, undefined, '']);
   });
 
+  it.each(['asc', 'desc'] as const)('puts non-finite numbers last in input order for %s', (dir) => {
+    const values = [NaN, 2, Infinity, -Infinity, 1];
+    expect(sortProducts(values, { field: 'value', dir }, (value) => value))
+      .toEqual(dir === 'asc' ? [1, 2, NaN, Infinity, -Infinity] : [2, 1, NaN, Infinity, -Infinity]);
+  });
+
   it.each(['asc', 'desc'] as const)('orders mixed types for %s', (dir) => {
     const values = ['1', 2, '10', 0];
     expect(sortProducts(values, { field: 'value', dir }, (value) => value))

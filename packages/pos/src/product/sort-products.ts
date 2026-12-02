@@ -35,8 +35,8 @@ export function sortProducts<Doc>(
   if (!sort) return docs;
   return docs.map((doc, index) => ({ doc, index, value: valueOf(doc, sort.field) }))
     .sort((a, b) => {
-      const aMissing = a.value === undefined || a.value === '';
-      const bMissing = b.value === undefined || b.value === '';
+      const aMissing = a.value === undefined || a.value === '' || (typeof a.value === 'number' && !Number.isFinite(a.value));
+      const bMissing = b.value === undefined || b.value === '' || (typeof b.value === 'number' && !Number.isFinite(b.value));
       if (aMissing || bMissing) {
         return aMissing === bMissing ? a.index - b.index : aMissing ? 1 : -1;
       }

@@ -6,3 +6,4 @@ export { RefundForm, type RefundFormProps, type RefundFormValue } from './refund
 export { RefundModal, type RefundModalProps } from './refund-modal';
 export { RefundNeedsAdminNotice, type RefundNeedsAdminNoticeProps } from './refund-needs-admin-notice';
 export { OrderFilterBar, type OrderFilterBarProps, type OrderFilterOption, type PaymentMethodKind } from './order-filter-bar';
+export { OrderTable, type OrderTableColumn, type OrderTableProps, type OrderTableSort } from './order-table';

@@ -1,0 +1,178 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { useEffect, type ReactNode } from 'react';
+import { Text } from 'react-native';
+import { OrderTable, type OrderTableColumn, type OrderTableProps } from '../order/order-table';
+
+interface Row { id: string; reference: string; status: string; customer: string; placedAt?: string; totalMinor: number }
+
+const items: Row[] = [
+  { id: 'a', reference: '#10', status: 'completed', customer: 'Ann', placedAt: '2026-12-01T09:00:00Z', totalMinor: 1000 },
+  { id: 'b', reference: '#9', status: 'pending', customer: 'Bob', placedAt: '2026-12-02T10:00:00Z', totalMinor: 900 },
+  { id: 'c', reference: '#1001', status: 'refunded', customer: 'Cy', placedAt: '2026-12-01T15:00:00Z', totalMinor: 12000 },
+];
+const dateValue = (row: Row) => (row.placedAt ? Date.parse(row.placedAt) : undefined);
+const columns = (probe?: (row: Row) => ReactNode): OrderTableColumn<Row>[] => [
+  { id: 'status', header: 'Status', render: (row) => <Text>{row.status}</Text>, sortValue: (row) => row.status },
+  { id: 'number', header: 'Order Number', align: 'center', render: (row) => <Text>{row.reference}</Text>, sortValue: (row) => row.reference },
+  { id: 'customer', header: 'Customer', render: (row) => <Text>{row.customer}{probe?.(row)}</Text> },
+  { id: 'date_created', header: 'Date Created', render: (row) => <Text>{row.placedAt ?? '—'}</Text>, sortValue: dateValue },
+  { id: 'total', header: 'Total', align: 'right', width: 96, render: (row) => <Text>{String(row.totalMinor)}</Text>,
+    sortValue: (row) => row.totalMinor },
+];
+const table = (props: Partial<OrderTableProps<Row>> = {}) => (
+  <OrderTable items={items} columns={columns()} getRowId={(row) => row.id} {...props} />
+);
+const rowIds = () => screen.getAllByTestId(/^order-table-row-/).map((row) => row.getAttribute('data-testid')!.slice(16));
+const head = (name: string) => screen.getAllByRole('columnheader').find((cell) => cell.textContent === name)!;
+
+afterEach(() => cleanup());
+
+describe('OrderTable', () => {
+  it('(a) renders the headers and one cell per column per row', () => {
+    render(table());
+    expect(screen.getAllByRole('columnheader').map((cell) => cell.textContent))
+      .toEqual(['Status', 'Order Number', 'Customer', 'Date Created', 'Total']);
+    expect(screen.getAllByRole('cell')).toHaveLength(15);
+    expect(screen.getByText('Bob')).toBeDefined();
+    expect(screen.getByText('12000')).toBeDefined();
+  });
+
+  it('(b) sorts by date created, newest first, by default', () => {
+    render(table());
+    expect(rowIds()).toEqual(['b', 'c', 'a']);
+    expect(screen.getByTestId('order-table-sort-date_created-desc')).toBeDefined();
+    expect(head('Date Created').getAttribute('aria-sort')).toBe('descending');
+  });
+
+  it('(c) a new column goes asc, desc, asc and never clears', () => {
+    const onSortChange = vi.fn();
+    render(table({ onSortChange }));
+    const button = screen.getByTestId('order-table-sort-total');
+    expect(button.getAttribute('aria-label')).toBe('Sort by Total');
+    fireEvent.click(button);
+    expect(head('Total').getAttribute('aria-sort')).toBe('ascending');
+    expect(head('Date Created').getAttribute('aria-sort')).toBe('none');
+    expect(screen.getByTestId('order-table-sort-total-asc')).toBeDefined();
+    expect(screen.queryByTestId('order-table-sort-date_created-desc')).toBeNull();
+    fireEvent.click(button);
+    expect(head('Total').getAttribute('aria-sort')).toBe('descending');
+    expect(screen.getByTestId('order-table-sort-total-desc')).toBeDefined();
+    fireEvent.click(button);
+    expect(head('Total').getAttribute('aria-sort')).toBe('ascending');
+    expect(rowIds()).toEqual(['b', 'a', 'c']);
+    expect(onSortChange.mock.calls).toEqual([
+      [{ field: 'total', dir: 'asc' }], [{ field: 'total', dir: 'desc' }], [{ field: 'total', dir: 'asc' }],
+    ]);
+  });
+
+  it('(d) draws a plain header, with no button and no aria-sort, for a column with no sortValue', () => {
+    render(table());
+    expect(screen.queryByTestId('order-table-sort-customer')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Sort by Customer' })).toBeNull();
+    expect(head('Customer').getAttribute('aria-sort')).toBeNull();
+    expect(screen.getAllByRole('button', { name: /^Sort by / })).toHaveLength(4);
+  });
+
+  it('(e) a controlled sort wins, and onSortChange gets the next sort', () => {
+    const onSortChange = vi.fn();
+    const { rerender } = render(table({ sort: { field: 'total', dir: 'desc' }, onSortChange }));
+    expect(rowIds()).toEqual(['c', 'a', 'b']);
+    fireEvent.click(screen.getByTestId('order-table-sort-total'));
+    expect(onSortChange).toHaveBeenLastCalledWith({ field: 'total', dir: 'asc' });
+    expect(rowIds()).toEqual(['c', 'a', 'b']);
+    expect(head('Total').getAttribute('aria-sort')).toBe('descending');
+    fireEvent.click(screen.getByTestId('order-table-sort-status'));
+    expect(onSortChange).toHaveBeenLastCalledWith({ field: 'status', dir: 'asc' });
+    rerender(table({ sort: { field: 'total', dir: 'asc' }, onSortChange }));
+    expect(rowIds()).toEqual(['b', 'a', 'c']);
+    expect(screen.getByTestId('order-table-sort-total-asc')).toBeDefined();
+  });
+
+  it('(f) sortItems={false} keeps the given order while the head shows the sort', () => {
+    render(table({ sortItems: false }));
+    expect(rowIds()).toEqual(['a', 'b', 'c']);
+    expect(head('Date Created').getAttribute('aria-sort')).toBe('descending');
+    fireEvent.click(screen.getByTestId('order-table-sort-total'));
+    expect(rowIds()).toEqual(['a', 'b', 'c']);
+    expect(screen.getByTestId('order-table-sort-total-asc')).toBeDefined();
+  });
+
+  it('(g) sorts numbers naturally, totals by minor units, and a missing date last both ways', () => {
+    const undated: Row = { id: 'd', reference: '#2', status: 'pending', customer: 'Di', totalMinor: 5 };
+    render(table({ items: [undated, ...items] }));
+    expect(rowIds()).toEqual(['b', 'c', 'a', 'd']);
+    fireEvent.click(screen.getByTestId('order-table-sort-date_created'));
+    expect(rowIds()).toEqual(['a', 'c', 'b', 'd']);
+    fireEvent.click(screen.getByTestId('order-table-sort-number'));
+    expect(rowIds()).toEqual(['d', 'b', 'a', 'c']);
+    fireEvent.click(screen.getByTestId('order-table-sort-total'));
+    expect(rowIds()).toEqual(['d', 'b', 'a', 'c']);
+    fireEvent.click(screen.getByTestId('order-table-sort-total'));
+    expect(rowIds()).toEqual(['c', 'a', 'b', 'd']);
+  });
+
+  it('(h) the Open chevron calls onOpen with its row, and is absent without onOpen', () => {
+    const onOpen = vi.fn();
+    const { rerender } = render(table({ onOpen }));
+    const open = screen.getByTestId('order-table-open-c');
+    expect(open.getAttribute('aria-label')).toBe('Open order');
+    expect(screen.getAllByRole('button', { name: 'Open order' })).toHaveLength(3);
+    expect(screen.getAllByRole('columnheader')).toHaveLength(6);
+    fireEvent.click(open);
+    expect(onOpen).toHaveBeenCalledWith(items[2]);
+    rerender(table());
+    expect(screen.queryByRole('button', { name: 'Open order' })).toBeNull();
+    expect(screen.getAllByRole('columnheader')).toHaveLength(5);
+  });
+
+  it('(i) keeps a cell mounted while onOpen and onSortChange come and go', () => {
+    let mounts = 0;
+    function Probe() {
+      useEffect(() => { mounts += 1; }, []);
+      return <Text testID="cell-probe">probe</Text>;
+    }
+    const probed = columns((row) => (row.id === 'a' ? <Probe /> : null));
+    const view = (props: Partial<OrderTableProps<Row>>) => table({ columns: probed, ...props });
+    const { rerender } = render(view({}));
+    const probe = screen.getByTestId('cell-probe');
+    for (const props of [{ onOpen: vi.fn() }, { onOpen: vi.fn(), onSortChange: vi.fn() }, { onSortChange: vi.fn() }, {}]) {
+      rerender(view(props));
+      expect(screen.getByTestId('cell-probe')).toBe(probe);
+      expect(mounts).toBe(1);
+    }
+  });
+
+  it('(j) shows emptyState with no items, under the header', () => {
+    render(table({ items: [], emptyState: <Text>No orders</Text> }));
+    expect(screen.getByText('No orders')).toBeDefined();
+    expect(screen.queryAllByTestId(/^order-table-row-/)).toHaveLength(0);
+    expect(screen.getAllByRole('columnheader')).toHaveLength(5);
+  });
+
+  it('(k) applies the defaultSort to the rows and header on first render', () => {
+    render(table({ defaultSort: { field: 'total', dir: 'asc' } }));
+    expect(rowIds()).toEqual(['b', 'a', 'c']);
+    expect(head('Total').getAttribute('aria-sort')).toBe('ascending');
+  });
+
+  it('(l) renders the supplied footer', () => {
+    render(table({ footer: <Text>Loading more orders</Text> }));
+    expect(screen.getByText('Loading more orders')).toBeDefined();
+  });
+
+  it('(m) calls onEndReached when the list scrolls to the end', () => {
+    const onEndReached = vi.fn();
+    render(table({ onEndReached }));
+    const list = screen.getAllByRole('rowgroup')[1].firstElementChild!;
+    Object.defineProperties(list, { scrollHeight: { value: 300 }, offsetHeight: { value: 100 } });
+    fireEvent.scroll(list, { target: { scrollTop: 200 } });
+    expect(onEndReached).toHaveBeenCalledOnce();
+  });
+
+  it('(n) sorts an invalid date last in the default newest-first view', () => {
+    const invalid = { ...items[0], id: 'invalid', placedAt: 'not a date' };
+    render(table({ items: [invalid, ...items] }));
+    expect(rowIds()).toEqual(['b', 'c', 'a', 'invalid']);
+  });
+});

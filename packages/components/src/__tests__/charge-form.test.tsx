@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MoneyFormatProvider } from '@tallyui/core';
+import { PortalHost } from '@tallyui/primitives';
 import { I18nProvider } from '../i18n';
 import { ChargeForm, type ChargeFormProps } from '../sale/charge-form';
 
@@ -534,6 +535,83 @@ describe('ChargeForm reads the store money format (#1086)', () => {
       expect(addRow()).toBeNull();
       click('Save');
       expect(onApply.mock.calls[0][0]).toMatchObject({ sku: 'GW-1' });
+    });
+  });
+
+  describe('shipping method (D7)', () => {
+    const methods = [{ id: 'flat_rate', label: 'Flat rate' }, { id: 'local_pickup', label: 'Local pickup' }];
+    const ship = (props: Partial<ChargeFormProps> = {}) => {
+      const onApply = vi.fn().mockReturnValue(null);
+      render(<><ChargeForm currency="EUR" kind="shipping" onApply={onApply} onClose={() => {}} {...props} /><PortalHost /></>);
+      return onApply;
+    };
+    const trigger = () => screen.queryByTestId('charge-form-method');
+
+    it('(a) the picked method goes to onApply as methodId', () => {
+      const onApply = ship({ shippingMethods: methods });
+      expect(screen.getByText('Shipping Method')).toBeTruthy();
+      expect(trigger()!.textContent).toBe('Select Shipping Method');
+      fireEvent.click(trigger()!);
+      fireEvent.click(screen.getByTestId('charge-form-method-flat_rate'));
+      expect(trigger()!.textContent).toBe('Flat rate');
+      input('Amount', '5');
+      click('Add to Cart');
+      expect(onApply).toHaveBeenCalledExactlyOnceWith({ kind: 'shipping', name: 'Shipping', amountMinor: 500,
+        taxStatus: undefined, taxClass: undefined, methodId: 'flat_rate' });
+    });
+
+    it('(b) with no pick, onApply gets no methodId key', () => {
+      const onApply = ship({ shippingMethods: methods });
+      input('Amount', '5');
+      click('Add to Cart');
+      expect(onApply.mock.calls[0][0]).not.toHaveProperty('methodId');
+    });
+
+    it('(c) without shippingMethods, no select and no methodId key', () => {
+      const onApply = ship();
+      expect(trigger()).toBeNull();
+      input('Amount', '5');
+      click('Add to Cart');
+      expect(onApply).toHaveBeenCalledExactlyOnceWith({ kind: 'shipping', name: 'Shipping', amountMinor: 500,
+        taxStatus: undefined, taxClass: undefined });
+      expect(onApply.mock.calls[0][0]).not.toHaveProperty('methodId');
+    });
+
+    it('M6: an empty shippingMethods list shows no select and omits the methodId key', () => {
+      const onApply = ship({ shippingMethods: [] });
+      expect(trigger()).toBeNull();
+      input('Amount', '5');
+      click('Add to Cart');
+      expect(onApply.mock.calls[0][0]).not.toHaveProperty('methodId');
+    });
+
+    it('(d) the fee kind shows no select', () => {
+      const onApply = ship({ kind: 'fee', shippingMethods: methods });
+      expect(trigger()).toBeNull();
+      input('Amount', '5');
+      click('Add to Cart');
+      expect(onApply.mock.calls[0][0]).not.toHaveProperty('methodId');
+    });
+
+    it('(e) an edited line shows its method and saves it unchanged', () => {
+      const onApply = ship({ shippingMethods: methods, initial: { name: 'Pickup', amountMinor: 0, methodId: 'local_pickup' } });
+      expect(trigger()!.textContent).toBe('Local pickup');
+      click('Save');
+      expect(onApply.mock.calls[0][0]).toMatchObject({ methodId: 'local_pickup' });
+    });
+
+    it('(f) a method the list no longer has shows by its id and is kept', () => {
+      const onApply = ship({ shippingMethods: methods, initial: { name: 'Old', amountMinor: 100, methodId: 'gone' } });
+      expect(trigger()!.textContent).toBe('gone');
+      click('Save');
+      expect(onApply.mock.calls[0][0]).toMatchObject({ methodId: 'gone' });
+    });
+
+    it('(f2) without shippingMethods, an edited line keeps its own methodId', () => {
+      const onApply = ship({ initial: { name: 'Old', amountMinor: 100, methodId: 'flat_rate' } });
+      expect(trigger()).toBeNull();
+      click('Save');
+      expect(onApply.mock.calls[0][0]).toMatchObject({ methodId: 'flat_rate' });
     });
   });
 });
