@@ -3,6 +3,7 @@ import { View } from 'react-native';
 import { Circle } from 'react-native-svg';
 import { isCanonicalUuid, normalizeUuid, scannerDeviceKey, type ScannerConnectionType } from '@tallyui/pos';
 import { useT } from '../i18n';
+import en from '../i18n/locales/en/components.json';
 import { Button } from '../ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from '../ui/dialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../ui/dropdown-menu';
@@ -23,18 +24,18 @@ const MoreIcon = createSvgIcon('MoreIcon', () => (
 ));
 
 const TYPE_LABEL = {
-  keyboard: 'Keyboard mode', 'usb-serial': 'USB', 'bluetooth-spp': 'Bluetooth serial',
-  'bluetooth-le': 'Bluetooth', 'hid-pos': 'HID POS',
+  keyboard: 'barcode_sources.type_keyboard', 'usb-serial': 'barcode_sources.type_usb', 'bluetooth-spp': 'barcode_sources.type_bluetooth_serial',
+  'bluetooth-le': 'barcode_sources.type_bluetooth', 'hid-pos': 'barcode_sources.type_hid',
 };
 
-export function scannerStatusLabel(connectionType: ScannerConnectionType, live: boolean) {
-  if (connectionType === 'keyboard') return 'Registered';
-  if (live) return 'Connected';
+export function scannerStatusLabel(connectionType: ScannerConnectionType, live: boolean, t = (key: keyof typeof en) => en[key]) {
+  if (connectionType === 'keyboard') return t('barcode_sources.status_registered');
+  if (live) return t('barcode_sources.status_connected');
   switch (connectionType) {
-    case 'usb-serial': return 'Not plugged in';
+    case 'usb-serial': return t('barcode_sources.status_unplugged');
     case 'bluetooth-spp':
-    case 'bluetooth-le': return 'Not in range';
-    case 'hid-pos': return 'Not connected';
+    case 'bluetooth-le': return t('barcode_sources.status_out_of_range');
+    case 'hid-pos': return t('barcode_sources.status_disconnected');
   }
 }
 
@@ -47,41 +48,43 @@ export function BarcodeInputSources({ profiles, controls: { hid, serial }, onRem
   const [status, setStatus] = useState('');
   if (!hid.available && !serial.available) return null;
   const empty = profiles.length === 0;
-  const trigger = empty ? 'Connect a scanner directly (advanced)' : 'Connect another scanner (advanced)';
+  const trigger = t(empty ? 'barcode_sources.trigger_first' : 'barcode_sources.trigger_add');
   async function handleAddServiceUuid() {
     if (!onAddProfile) return;
     const serviceUuid = normalizeUuid(draft);
     setError('');
     setStatus('');
     if (!isCanonicalUuid(serviceUuid)) {
-      setError('Enter a full 128-bit UUID in 8-4-4-4-12 format.');
+      setError('barcode_sources.invalid_uuid');
       return;
     }
     const deviceKey = scannerDeviceKey({ connectionType: 'bluetooth-spp', serviceUuid });
     if (profiles.some((profile) => profile.deviceKey === deviceKey)) {
-      setStatus('That Bluetooth service-class UUID is already registered.');
+      setStatus('barcode_sources.uuid_duplicate');
       return;
     }
     try {
       await onAddProfile({ deviceKey, name: '', connectionType: 'bluetooth-spp', deviceName: '', serviceUuid, createdAt: new Date().toISOString() });
       setDraft('');
-      setStatus('Bluetooth scanner UUID added');
+      setStatus('barcode_sources.uuid_added');
     } catch {
-      setError('Scanner setting could not be saved.');
+      setError('barcode_sources.save_error');
       setStatus('');
     }
   }
   return (
-    <SettingsGroup title="Scanner" testID="barcode-input-sources" description={empty
-      ? 'Almost all barcode scanners pair as a Bluetooth or USB keyboard. Pair it in your device’s settings, then scan into the POS — the POS recognises the scan automatically.'
+    <SettingsGroup title={t('barcode_sources.title')} testID="barcode-input-sources" description={empty
+      ? t('barcode_sources.empty_description')
       : undefined}>
-      {empty && <Text testID="scanner-no-setup-needed" className="px-4 py-3 text-sm text-muted-foreground">No setup needed for most scanners.</Text>}
+      {empty && <Text testID="scanner-no-setup-needed" className="px-4 py-3 text-sm text-muted-foreground">{t('barcode_sources.no_setup_hint')}</Text>}
       {profiles.map((profile) => {
         const { connectionType, deviceKey, vendorId, productId, serviceUuid } = profile;
         const id = `scanner-profile-${deviceKey}`;
-        const typeLabel = TYPE_LABEL[connectionType];
+        const typeLabel = t(TYPE_LABEL[connectionType]);
         const identity = vendorId !== undefined && productId !== undefined ? `${vendorId}:${productId}` : serviceUuid;
-        const status = scannerStatusLabel(connectionType, deviceKey === hid.connectedDeviceKey || deviceKey === serial.connectedDeviceKey);
+        // Use the connection state, not the translated label, for the status colour.
+        const connected = connectionType !== 'keyboard' && (deviceKey === hid.connectedDeviceKey || deviceKey === serial.connectedDeviceKey);
+        const status = scannerStatusLabel(connectionType, connected, t);
         return (
           <View key={deviceKey} testID={id} className="gap-3 px-4 py-3 sm:flex-row sm:items-center">
             <View className="flex-1 gap-0.5">
@@ -91,16 +94,16 @@ export function BarcodeInputSources({ profiles, controls: { hid, serial }, onRem
               </Text>
             </View>
             <View className="flex-row items-center gap-2">
-              <Text testID={`${id}-status`} className={status === 'Connected' ? 'text-sm text-success' : 'text-sm text-muted-foreground'}>{status}</Text>
+              <Text testID={`${id}-status`} className={connected ? 'text-sm text-success' : 'text-sm text-muted-foreground'}>{status}</Text>
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                  <IconButton testID={`${id}-menu`} size="sm" accessibilityLabel="Actions">
+                  <IconButton testID={`${id}-menu`} size="sm" accessibilityLabel={t('barcode_sources.actions')}>
                     <View className="text-foreground"><MoreIcon /></View>
                   </IconButton>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
                   <DropdownMenuItem testID={`${id}-remove`} onPress={() => onRemove(profile)}>
-                    <Text className="text-destructive">Remove</Text>
+                    <Text className="text-destructive">{t('barcode_sources.remove')}</Text>
                   </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
@@ -109,12 +112,12 @@ export function BarcodeInputSources({ profiles, controls: { hid, serial }, onRem
         );
       })}
       {!empty && <Text testID="scanner-registered-hint" className="px-4 py-3 text-xs text-muted-foreground">
-        Scans from these devices are captured directly, with no typing-speed guesswork. Keyboard-mode scanners still work alongside them — those need no setup.
+        {t('barcode_sources.registered_description')}
       </Text>}
       {onOpenGuide && (
         <View className="px-4 pb-4">
           <Button testID="scanner-setup-guide-link" variant="link" size="sm" role="link" className="h-11 self-start px-0" onPress={onOpenGuide}>
-            <Text className="text-xs">Scanner setup guide</Text>
+            <Text className="text-xs">{t('barcode_sources.guide')}</Text>
           </Button>
         </View>
       )}
@@ -124,43 +127,43 @@ export function BarcodeInputSources({ profiles, controls: { hid, serial }, onRem
         setStatus('');
         setOpen(nextOpen);
       }}>
-        <SettingsRow label="Direct connection" action={(
+        <SettingsRow label={t('barcode_sources.direct_connection')} action={(
           <DialogTrigger asChild>
             <Button testID="scanner-advanced-trigger" variant="outline" size="sm"><Text>{trigger}</Text></Button>
           </DialogTrigger>
         )} />
         <DialogContent side="right" showClose closeLabel={t('common.close')} testID="scanner-advanced-content">
           <DialogTitle>{trigger}</DialogTitle>
-          <DialogDescription>A direct connection identifies scans by the device itself instead of by typing speed. The scanner must first be switched out of keyboard mode using a barcode from its manual.</DialogDescription>
+          <DialogDescription>{t('barcode_sources.direct_description')}</DialogDescription>
           <View className="flex-row flex-wrap gap-2">
           {hid.available && <Button testID="hid-connect-button" variant="outline" size="sm"
             onPress={() => { void (hid.connected ? hid.disconnect() : hid.connect()); }}>
-            <Text>{hid.connected ? 'Disconnect USB scanner' : 'Connect over USB'}</Text>
+            <Text>{t(hid.connected ? 'barcode_sources.disconnect_usb' : 'barcode_sources.connect_usb')}</Text>
           </Button>}
           {serial.available && <Button testID="serial-connect-button" variant="outline" size="sm"
             onPress={() => { void (serial.connected ? serial.disconnect() : serial.connect()); }}>
-            <Text>{serial.connected ? 'Disconnect Bluetooth serial scanner' : 'Connect over Bluetooth serial'}</Text>
+            <Text>{t(serial.connected ? 'barcode_sources.disconnect_serial' : 'barcode_sources.connect_serial')}</Text>
           </Button>}
           </View>
           <Text testID="scanner-keyboard-wall-note" className="text-sm text-muted-foreground">
-            Scanners in keyboard mode can’t be connected to directly — that’s an operating-system restriction, not a POS one. They still scan into the POS normally.
+            {t('barcode_sources.keyboard_restriction')}
           </Text>
           {onAddProfile && serial.available && (
             <View testID="bluetooth-service-class-id-control" className="gap-2">
-              <Text className="text-sm font-medium">My scanner isn’t in the list</Text>
+              <Text className="text-sm font-medium">{t('barcode_sources.unlisted_scanner')}</Text>
               <View className="flex-row gap-2">
                 <Input className="flex-1">
-                  <Input.Field testID="bluetooth-service-class-id-input" accessibilityLabel="Bluetooth service-class UUID"
-                    placeholder="Bluetooth service-class UUID" autoCapitalize="none" className="font-mono" value={draft}
+                  <Input.Field testID="bluetooth-service-class-id-input" accessibilityLabel={t('barcode_sources.uuid_label')}
+                    placeholder={t('barcode_sources.uuid_label')} autoCapitalize="none" className="font-mono" value={draft}
                     onChangeText={(value) => { setDraft(value); setError(''); setStatus(''); }} />
                 </Input>
-                <Button testID="bluetooth-service-class-id-add" variant="outline" size="sm" onPress={handleAddServiceUuid}><Text>Add</Text></Button>
+                <Button testID="bluetooth-service-class-id-add" variant="outline" size="sm" onPress={handleAddServiceUuid}><Text>{t('barcode_sources.add_uuid')}</Text></Button>
               </View>
-              {error !== '' && <Text testID="bluetooth-service-class-id-error" className="text-sm text-destructive">{error}</Text>}
-              {status !== '' && <Text testID="bluetooth-service-class-id-status" className="text-sm text-muted-foreground">{status}</Text>}
+              {error !== '' && <Text testID="bluetooth-service-class-id-error" className="text-sm text-destructive">{t(error)}</Text>}
+              {status !== '' && <Text testID="bluetooth-service-class-id-status" className="text-sm text-muted-foreground">{t(status)}</Text>}
               {onOpenGuide && (
                 <Button testID="bluetooth-service-class-id-docs-link" variant="link" size="sm" role="link" className="self-start px-0" onPress={onOpenGuide}>
-                  <Text className="text-xs">Find your scanner’s service UUID</Text>
+                  <Text className="text-xs">{t('barcode_sources.uuid_guide')}</Text>
                 </Button>
               )}
             </View>

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { I18nProvider } from '../i18n';
 import { ConnectivityToast } from '../shell/connectivity-toast';
 
 const DESCRIPTION = 'Nothing to do — keep selling. Changes send automatically when the connection returns.';
@@ -10,6 +11,17 @@ beforeEach(() => { vi.useFakeTimers(); });
 afterEach(() => { vi.useRealTimers(); cleanup(); });
 
 describe('ConnectivityToast', () => {
+  it('(c1) translates both parts of the offline warning', () => {
+    const fr = { 'connectivity_toast.offline': 'Appareil hors ligne', 'connectivity_toast.description': 'Continuez à vendre.' };
+    const { rerender } = render(<ConnectivityToast state="online" />, {
+      wrapper: ({ children }) => <I18nProvider locale="fr" resources={{ fr }}>{children}</I18nProvider>,
+    });
+    rerender(<ConnectivityToast state="offline" />);
+    advance(5_000);
+    expect(toast()?.textContent).toContain('Appareil hors ligne');
+    expect(toast()?.textContent).toContain('Continuez à vendre.');
+  });
+
   it('shows nothing on mount', () => {
     render(<ConnectivityToast state="offline" />);
     advance(10_000);
