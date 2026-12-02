@@ -75,6 +75,14 @@ describe('SalesCardPanel', () => {
     expect(cells('detail-panel-row-1').at(-1)).toBe('40.0%');
   });
 
+  it('categories Share is blank, not NaN, when the categories net to zero', () => {
+    setup('categories', figuresOf([order('z', 0, { lines: [
+      { key: 'free', name: 'Sample', quantity: 1, netMinor: 0, taxMinor: 0, costMinor: null, category: drinks },
+    ] })]));
+    const row = screen.getByTestId('detail-panel-row-0');
+    expect(row.lastElementChild?.textContent).toBe('');
+  });
+
   it('taxes panel shows Net and Gross as — when a rate\'s net is unknown', () => {
     setup('taxes', figuresOf([
       order('a', 1150, { taxMinor: 150, taxes: [{ ratePpm: 150_000, label: 'GST', taxMinor: 150, netMinor: 1000 }] }),
