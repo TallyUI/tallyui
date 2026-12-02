@@ -394,7 +394,7 @@ Discount and Shipping. The fee sheet has a name, an amount in $ or %,
 
 | App | Status | Kind | Fix in | What differs |
 |---|---|---|---|---|
-| Tally Woo | gap | feature | Tally Woo | The add menu is there, but the fee add form has no percent or includes-tax switch, shipping has no method select, and the misc product has no SKU, virtual, downloadable or categories (code read 23 Nov, rows 73, 74, 75, 92). |
+| Tally Woo | gap | feature | Tally Woo | The add menu is there, but the fee add form has no percent or includes-tax switch, shipping has no method select, and the misc product has no SKU, virtual, downloadable or categories (code read 23 Nov, rows 73, 74, 75, 92). Virtual and downloadable: the ChargeForm rows are in components (D6-1, #1658); the wire (ADR-099, order.create 14) is waiting on Woo carriage (lane open, 2 Dec). |
 | medusapos | gap | feature | medusapos | The "+" menu holds Misc product, Fee, Discount and Shipping. The fee is a small modal with a name and an EUR amount: no %, no tax. |
 | vendurepos | close | feature | vendurepos | "Add charge" expands inline (Fee, Shipping, Custom item), with a name, an amount and tax-class chips; no %. |
 
