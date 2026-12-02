@@ -141,6 +141,32 @@ const storeOrder: StoreOrder = {
   refunds: [{ id: 'r1', amountMinor: 250, reason: 'Returned' }],
 };
 
+it('store order reference is copied', () => {
+  expect(reportOrderFromStoreOrder(storeOrder).reference).toBe('1001');
+});
+
+it('store order with an empty reference has no reference key', () => {
+  const result = reportOrderFromStoreOrder({ ...storeOrder, reference: '' });
+  expect('reference' in result).toBe(false);
+});
+
+it('pos order with a server display id carries it', () => {
+  const { posOrder } = finalizedSale(false);
+  const serverRefs = { orderId: 's1', displayId: '1001', totalMinor: posOrder.totalMinor };
+  expect(reportOrderFromPosOrder({ ...posOrder, serverRefs }).reference).toBe('1001');
+});
+
+it('pos order without server refs has no reference', () => {
+  const { posOrder } = finalizedSale(false);
+  expect('reference' in reportOrderFromPosOrder(posOrder)).toBe(false);
+});
+
+it('pos order with an empty display id has no reference', () => {
+  const { posOrder } = finalizedSale(false);
+  const serverRefs = { orderId: 's1', displayId: '', totalMinor: posOrder.totalMinor };
+  expect('reference' in reportOrderFromPosOrder({ ...posOrder, serverRefs })).toBe(false);
+});
+
 it('marks store orders in store by createdVia unless the caller overrides it', () => {
   const wcpos = { ...storeOrder, createdVia: 'woocommerce-pos' };
   const checkout = { ...storeOrder, createdVia: 'checkout' };
@@ -185,7 +211,7 @@ it('copies a joined brand in both adapters and omits the key on unbranded lines'
 it('maps a StoreOrder', () => {
   const result = reportOrderFromStoreOrder(storeOrder);
   expect(result).toStrictEqual({
-    id: 's1', at: storeOrder.placedAt, totalMinor: 1540, taxMinor: 140, discountMinor: 100,
+    id: 's1', reference: '1001', at: storeOrder.placedAt, totalMinor: 1540, taxMinor: 140, discountMinor: 100,
     lines: [
       { key: 'v1', name: 'Coffee', quantity: 2, netMinor: 900, taxMinor: 90 },
       { key: 'Muffin', name: 'Muffin', quantity: 1, netMinor: 500, taxMinor: 50 },
