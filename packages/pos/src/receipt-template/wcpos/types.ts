@@ -106,6 +106,8 @@ export interface WcposReceiptStore {
 export interface WcposReceiptOptions {
   register?: { id: string; name: string };
   cashier?: { id: number; name: string };
+  /** The host's software name for the receipt; defaults to TallyUI. */
+  softwareName?: string;
   pluginVersion?: string;
   appVersion?: string;
   appBuild?: string;

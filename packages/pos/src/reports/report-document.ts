@@ -1,3 +1,4 @@
+import { DEFAULT_SOFTWARE_NAME } from '../receipt/types';
 import { formatClosureDate, type ClosureContext } from '../register/closure-document';
 
 /**
@@ -72,7 +73,7 @@ export function buildReportDocument(table: ReportTable, meta: ReportDocumentMeta
     },
     store: context.store,
     register: { id: meta.registerId, name: meta.registerName },
-    software: { name: 'WCPOS', plugin_version: '' },
+    software: { name: context.softwareName ?? DEFAULT_SOFTWARE_NAME, plugin_version: '' },
     fiscal: {
       immutable_id: '', hash: '', qr_payload: '', tax_agency_code: '', signature_excerpt: '', document_label: '',
       sequence: null, signed_at: null, extra_fields: [], document_type: 'report', receipt_number: '',

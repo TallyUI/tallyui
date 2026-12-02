@@ -21,14 +21,19 @@ const grouped: ReportTable = { ...payments, rows: [], groups: [
 ] };
 const context = createClosureContext({ currency: 'GBP', store: fixture.store, timezone: 'America/New_York',
   locale: 'en-GB', printedAt: '2026-07-15T13:00:00Z', labels: fixture.i18n });
-const document = (table = payments, key = 'payments') => buildReportDocument(table, {
+const document = (table = payments, key = 'payments', reportContext = context) => buildReportDocument(table, {
   key, title: 'Sales', label: 'Today · Front', storeId: 1, registerId: 'front', registerName: 'Front',
   from: '2026-07-15T04:00:00Z', to: '2026-07-16T03:59:59Z', generatedAt: context.printedAt,
-}, context);
+}, reportContext);
+
+it('software.name comes from the context; default TallyUI', () => {
+  expect(document().software.name).toBe('TallyUI');
+  expect(document(payments, 'payments', { ...context, softwareName: 'WCPOS' }).software.name).toBe('WCPOS');
+});
 
 it('pins the software, register and partial fields', () => {
   expect(document()).toMatchObject({
-    software: { name: 'WCPOS', plugin_version: '' },
+    software: { name: 'TallyUI', plugin_version: '' },
     register: { id: 'front', name: 'Front' },
     report: { subtitle: '', is_partial: false, partial_reason: '' },
   });

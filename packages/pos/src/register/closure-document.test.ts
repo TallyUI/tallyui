@@ -76,6 +76,12 @@ const context: ClosureContext = {
   // that's really just this test's translations being a hand-picked subset.
   i18n: closureFixture.i18n as Record<string, string>,
 };
+it("createClosureContext softwareName names the closure document's software; default TallyUI", () => {
+  const options = { currency: 'USD', store: {} };
+  expect(buildClosureDocument(row, createClosureContext(options)).software.name).toBe('TallyUI');
+  expect(buildClosureDocument(row, createClosureContext({ ...options, softwareName: 'WCPOS' })).software.name).toBe('WCPOS');
+});
+
 // Revert: pass local maps/ISO dates directly to Mustache, omit money companions, or mutate recorded data.
 it('maps a local snapshot into the server closure envelope and display companions', () => {
   const before = JSON.stringify(row);
@@ -214,7 +220,7 @@ it('marks local copies but never numbers or persists an X-report', () => {
 it('matches the local-row fixture to the server fixture key-for-key at every template section', () => {
   const local = closureLocalRow as unknown as Closure;
   const server = closureFixture;
-  const doc = buildClosureDocument(local, { ...context, i18n: server.i18n as Record<string, string> });
+  const doc = buildClosureDocument(local, { ...context, softwareName: 'WCPOS', i18n: server.i18n as Record<string, string> });
   expect(doc.closure.tenders[0]).toMatchObject({ name: 'cash', expected: '180.00', counted: '178.00', variance: '-2.00' });
   expect(doc.closure.tenders[1]).toMatchObject({ name: 'card', expected: '120.00', counted: '120.00', variance: '0.00' });
   expect(doc.closure.breakdowns.payment_methods[0]).toMatchObject({ sales: '130.00', refunds: '50.00' });
