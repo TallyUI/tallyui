@@ -21,6 +21,7 @@ describe('TallyConnector order history types', () => {
       paymentMethod: 'pos_cash', storeId: '2', createdVia: 'woocommerce-pos',
       dateRange: { after: '2026-11-01T00:00:00.000Z', before: '2026-11-02T00:00:00.000Z' },
       modifiedAfter: '2026-11-01T00:00:00.000Z',
+      sort: { key: 'date', direction: 'desc' },
     } satisfies Required<ListOrdersQuery>;
     expectTypeOf(query).toExtend<ListOrdersQuery>();
     expectTypeOf<{ dateRange: { after: string } }>().toExtend<ListOrdersQuery>();

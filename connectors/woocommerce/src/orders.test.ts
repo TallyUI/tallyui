@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ConnectorUnauthorizedError, CustomerServiceError, UnsupportedOrderFilterError } from '@tallyui/core';
+import { ConnectorUnauthorizedError, CustomerServiceError, UnsupportedOrderFilterError, UnsupportedOrderSortError } from '@tallyui/core';
 import { createWooOrders, toWooStoreOrder } from './orders';
 import { createWooCommerceConnector } from './index';
 // Order 136 recorded from WCPOS 1.10.20's push response; order 137 derived from it by hand.
@@ -591,6 +591,13 @@ describe('WooCommerce orders', () => {
       const spy = emptyList();
       await orders.listOrders(context, { paymentMethod: 'Stripe_CC' });
       expect(filterParams(spy.mock.calls[0]![0])).toStrictEqual([['payment_method', 'Stripe_CC']]);
+    });
+
+    it('refuses a sort before any request', async () => {
+      const spy = emptyList();
+      const result = orders.listOrders(context, { sort: { key: 'date', direction: 'asc' } });
+      await expect(result).rejects.toBeInstanceOf(UnsupportedOrderSortError);
+      expect(spy).not.toHaveBeenCalled();
     });
 
     it.each(['registerId'] as const)('refuses %s before any request', async (field) => {
