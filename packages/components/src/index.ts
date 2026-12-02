@@ -183,6 +183,9 @@ export {
   type OrderTableColumn,
   type OrderTableProps,
   type OrderTableSort,
+  useStoreOrderColumns,
+  DEFAULT_STORE_ORDER_COLUMNS,
+  type StoreOrderColumnsOptions,
 } from './order';
 
 export {

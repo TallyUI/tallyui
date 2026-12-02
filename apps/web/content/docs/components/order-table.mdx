@@ -55,3 +55,26 @@ As in WCPOS v2's orders list, `dayOf` puts a day heading above each run of conse
 | `testID` | `string` | `'order-table'` | Prefix of the table's test ids |
 
 Rows are not buttons: an order opens from its chevron. Phone layouts, where v2 swaps the table for a list of rows, stay with the host.
+
+## Store orders
+
+`useStoreOrderColumns` returns WCPOS v2's orders columns for `StoreOrder` rows, so a host need not write the cells itself.
+
+```ts
+const columns = useStoreOrderColumns({ formatDate, onFilterStatus: setStatus, onFilterCustomer: setCustomer });
+```
+
+By default it returns the six columns in `DEFAULT_STORE_ORDER_COLUMNS`: `status`, `number`, `customer`, `date_created`, `payment_method` and `total`. Four more are hidden unless named in `visible`: `date_paid`, `created_via`, `cashier` and `register`. Columns always come back in v2's order, whatever the order of `visible`.
+
+| Option | Description |
+|--------|-------------|
+| `formatDate` | Formats an ISO 8601 UTC time for the date cells; the host picks the time zone |
+| `onFilterStatus` | Makes each status a button that calls it with the platform's raw status word, such as `on-hold` |
+| `onFilterCustomer` | Makes each customer with an id a button that calls it with the order's customer id and name |
+| `registerLabel`, `cashierLabel` | Name a register or cashier id; the id shows when they return nothing |
+| `visible` | The column ids to return |
+| `locale` | The locale for the totals |
+
+As in v2, the status and customer chips filter the list and never open the order. A customer without a name shows their email, then "ID: " and their id; a guest (no id) shows "Guest" as plain text, where v2 makes it a chip too. Under the total, an order with refunds shows their sum on a second line, in red with a minus sign. Status sorts by the raw word and Total by the amount; a guest sorts last under Customer, as does an order with no payments under Payment Method.
+
+Differences from v2: the default set leaves out Created Via and Cashier, which v2 shows; Customer sorts by the name shown rather than the customer id; Date Paid sorts, where v2's does not; Payment Method sorts by the joined titles rather than the method id; Created Via shows the platform's own word rather than v2's icon; and the column ids drop v2's `_gmt` and `_id` suffixes (`customer`, `date_created`, `date_paid`).
