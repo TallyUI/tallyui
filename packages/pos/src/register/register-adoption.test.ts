@@ -295,6 +295,15 @@ describe('adoptRegisterResults', () => {
     expect((await stored(second.id)).server_session_id).toBeNull();
   });
 
+  it("a resume whose session.id is the till's own id leaves server_session_id null", async () => {
+    const session = await open();
+    await reconcile();
+    await (await command(session.id)).incrementalPatch({ syncStatus: 'applied',
+      result: { session: { id: session.id, status: 'open' }, resumed: { fromSessionId: session.id } } });
+    await adopt();
+    expect((await stored(session.id)).server_session_id).toBeNull();
+  });
+
   it('a superseded rejection on any command moves open or counting to superseded, and leaves a conflict session in conflict', async () => {
     for (const status of ['open', 'counting', 'conflict'] as const) {
       const s = await open();
