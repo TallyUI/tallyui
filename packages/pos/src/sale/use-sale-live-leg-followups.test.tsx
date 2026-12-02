@@ -97,7 +97,7 @@ describe('useSale live-leg follow-ups (#1059 review)', () => {
     expect(result.current.order.payments).toEqual([leg]);
   });
 
-  it("(r11) sale.resolvePartialLeg voids on the reader in the sale's currency and marks the leg voided", async () => {
+  it("(r11) sale.resolvePartialLeg voids on the reader in the sale's currency and records the leg voided", async () => {
     const { result } = renderSale();
     const driver = { void: vi.fn(async () => ({ ok: true })) } as unknown as PaymentDriver;
     await act(async () => {
@@ -106,7 +106,7 @@ describe('useSale live-leg follow-ups (#1059 review)', () => {
       expect(await result.current.resolvePartialLeg({ action: 'void', legId: id, driver })).toEqual({ outcome: 'voided', reason: null });
       expect(driver.void).toHaveBeenCalledExactlyOnceWith({ legId: id, providerRefs: { transaction: 123 }, amountMinor: 900, currency: result.current.order.currency });
     });
-    expect(result.current.order.payments[0]).toMatchObject({ status: 'failed', partial: { resolution: 'voided' } });
+    expect(result.current.order.payments[0]).toMatchObject({ status: 'voided', partial: { resolution: 'voided' } });
   });
 
   it('(r12) sale.resolvePartialLeg records a confirmed refund without a driver', async () => {
