@@ -12,9 +12,9 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from '../ui/table';
 import { Button } from '../ui/button';
 import { Text } from '../ui/text';
-import { UNKNOWN, categoryLabel, ordersNote, paymentLabel, percent, productLabel, taxLabel } from './cards';
+import { UNKNOWN, categoryLabel, channelLabel, ordersNote, paymentLabel, percent, productLabel, taxLabel } from './cards';
 
-export type SalesPanelId = 'payments' | 'products' | 'categories' | 'taxes' | 'cashiers';
+export type SalesPanelId = 'payments' | 'where-sold' | 'products' | 'categories' | 'taxes' | 'cashiers';
 export interface SalesCardPanelProps {
   /** The open card; null = closed. */
   card: SalesPanelId | null;
@@ -32,8 +32,9 @@ export interface SalesCardPanelProps {
 const UNKNOWN_CASHIER = 'Unknown';
 const TITLES: Record<SalesPanelId, string> = {
   payments: 'Sales by payment method', products: 'Top products', categories: 'Sales by category', taxes: 'Taxes collected',
-  cashiers: 'Sales by cashier',
+  cashiers: 'Sales by cashier', 'where-sold': 'Channels',
 };
+const CSV_NAMES: Partial<Record<SalesPanelId, string>> = { 'where-sold': 'channels' };
 
 /** The panel's cells as shown (and exported): head, one line per row, the total row. */
 function panelCells(card: SalesPanelId, figures: SalesFigures, money: (minor: number) => string, cashierName: SalesCardPanelProps['cashierName']) {
@@ -60,6 +61,16 @@ function panelCells(card: SalesPanelId, figures: SalesFigures, money: (minor: nu
       rows: figures.payments.rows.map((row) => [paymentLabel(row), String(row.orders), money(row.amountMinor), share(row.amountMinor)]),
       total: ['Total', String(totals.orderCount), money(totals.grossMinor), ''],
     };
+    case 'where-sold': {
+      const { channel } = figures.whereSold;
+      return {
+        head: ['Channel', 'Orders', 'Amount', 'Share'],
+        rows: channel.map((row) => [channelLabel(row), String(row.orders), money(row.amountMinor), percent(row.share)]),
+        total: ['Total', String(channel.reduce((sum, row) => sum + row.orders, 0)),
+          money(channel.reduce((sum, row) => sum + row.amountMinor, 0)),
+          totals.grossMinor === 0 ? '' : percent(channel.reduce((sum, row) => sum + row.share, 0))],
+      };
+    }
     case 'products': return {
       head: ['Product', 'Qty', 'Amount', 'Cost', 'Profit', 'Margin %'],
       rows: figures.products.map((row) => groupRow(row, productLabel(row))),
@@ -134,7 +145,7 @@ export function SalesCardPanel({ card, figures, currency, cashierName, scope, on
             <Button testID="detail-panel-close" variant="outline" className="min-h-11" onPress={onClose}><Text>Close</Text></Button>
             {onExportCsv && (
               <Button testID="detail-panel-export" variant="outline" className="min-h-11"
-                onPress={() => onExportCsv(csvFromCells([cells.head, ...cells.rows, cells.total]), `sales-${card}-${figures.range.from}-${figures.range.to}.csv`)}>
+                onPress={() => onExportCsv(csvFromCells([cells.head, ...cells.rows, cells.total]), `sales-${CSV_NAMES[card] ?? card}-${figures.range.from}-${figures.range.to}.csv`)}>
                 <Text>Export CSV</Text>
               </Button>
             )}

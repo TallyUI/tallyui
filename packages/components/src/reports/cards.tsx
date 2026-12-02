@@ -8,7 +8,7 @@
 import type { JSX, ReactNode } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { useFormatMoney } from '@tallyui/core';
-import type { GroupRow, PaymentRow, SalesFigures, TaxRow } from '@tallyui/pos';
+import type { GroupRow, PaymentRow, SalesFigures, TaxRow, WhereSoldRow } from '@tallyui/pos';
 import { cn } from '@tallyui/theme';
 import { Card } from '../ui/card';
 import { ChevronRightIcon } from '../ui/icon/chevron-right-icon';
@@ -36,6 +36,7 @@ export const paymentLabel = (row: PaymentRow) =>
   row.label || (row.method === 'unpaid' ? 'Unpaid' : row.method === 'unknown' ? 'Unknown' : row.method);
 export const productLabel = (row: GroupRow) => row.name || 'Unknown';
 export const categoryLabel = (row: GroupRow) => (row.key === '' ? 'Uncategorised' : row.name);
+export const channelLabel = (row: WhereSoldRow) => (row.key === 'store' ? 'In store' : 'Online');
 export const taxLabel = (row: TaxRow) => row.label || 'Tax';
 /** "1 order" / "N orders" for legend notes and panel status lines (v2 reports.n_orders_note_one / _other). */
 export const ordersNote = (count: number) => `${count} ${count === 1 ? 'order' : 'orders'}`;
@@ -131,7 +132,7 @@ export function SalesCards({ figures, currency, onOpenCard, cashierName, hide }:
     label: paymentLabel(row), value: row.amountMinor, text: money(row.amountMinor), note: ordersNote(row.orders),
   }), money);
   const whereSoldShares = shares(whereSold.channel, (row) => ({
-    label: row.key === 'store' ? 'In store' : 'Online', value: row.amountMinor, text: money(row.amountMinor), note: ordersNote(row.orders),
+    label: channelLabel(row), value: row.amountMinor, text: money(row.amountMinor), note: ordersNote(row.orders),
   }), money);
   const categoryShares = shares(categories, (row) => ({
     label: categoryLabel(row), value: row.netMinor, text: money(row.netMinor), note: `${row.quantity} sold`,
