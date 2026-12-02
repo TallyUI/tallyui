@@ -94,7 +94,7 @@ function VariationPopoverBlock() {
 export function Catalogue<Doc>({ products, traits, currency, onSelect, statusText, statusAccessory, searchAccessory, lastSyncedAt, loading, pullError, lastStockCheckAt, hour12, minCodeLength,
   viewState, defaultViewState, loadViewState, saveViewState, onViewStateError, onStateChange, showViewToggle = false, items, onQueryChange, onResultsChange, showCategoryNav = false, categoryBrowse = 'chips', categories, pickAnyOptions = false,
   cartLines, showFilterBar = false, filterChips = ['inStock'], inStockKeepsBackorder = false, termPills = false, termPicks: termPicksProp, onTermPicksChange,
-  filters: filtersProp, onFiltersChange, variationsStyle = 'list', cameraScan = false, cameraScanner, tableRow, rowsSlot, tileFields }: {
+  filters: filtersProp, onFiltersChange, variationsStyle = 'list', cameraScan = false, cameraScanner, tableRow, rowsSlot, tileFields, searchDebounceMs = 0, searchText }: {
   products: Doc[];
   traits: ProductTraits<Doc>;
   currency: string;
@@ -147,8 +147,14 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
   categories?: ProductCategory[];
   /** App-filtered, sorted list shown as given; products still drives scanning and variant choices. */
   items?: Doc[];
-  /** Search text on every input change, and `''` when Enter selects a matching code, for apps that filter items themselves. */
+  /** Search text on every input change, and `''` when Enter selects a matching code, for apps that filter items themselves.
+   * With `searchDebounceMs`, after the debounce; a cleared box and an Enter selection report at once. */
   onQueryChange?: (query: string) => void;
+  /** Waits this many ms after the last keystroke before the search filters and `onQueryChange` fires, as v2 (250). Default 0: every keystroke. */
+  searchDebounceMs?: number;
+  /** Extra text a product is found by, e.g. the values of the store's added search fields (v2's search meta keys). Joins the word
+   * search only, not the exact barcode/SKU lookup. */
+  searchText?: (product: Doc) => ReadonlyArray<string | null | undefined>;
   /** The number of products shown after Catalogue's own search and filters (the status line's matching count), reported after mount and whenever it changes. With `items`, the length of `items`. */
   onResultsChange?: (count: number) => void;
   /** Ask for a value for each of a variant's local "Any" option groups before onSelect (#495); set it only when the store accepts order.create version 6. */
@@ -286,7 +292,11 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
   useShortcut('sale.search', () => {
     (header.current as unknown as HTMLElement | null)?.querySelector<HTMLElement>('[role="searchbox"]')?.focus();
   });
+  // draft is the input's text; query is the committed search, searchDebounceMs after the last keystroke.
+  const [draft, setDraft] = useState('');
   const [query, setQuery] = useState('');
+  const pendingQuery = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(pendingQuery.current), []);
   const [allOpen, setAllOpen] = useState(false);
   // Opening a category by its tile focuses the crumb (v2 focuses on mount); a stored category does not.
   const [crumbFocus, setCrumbFocus] = useState(false);
@@ -355,7 +365,7 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
   const results = useMemo(() => {
     if (items !== undefined) return suppliedItems;
     const matched = searchProducts(activeCategory
-      ? shown.filter((doc) => inCategory(doc, activeCategory.id, traits)) : shown, query, traits);
+      ? shown.filter((doc) => inCategory(doc, activeCategory.id, traits)) : shown, query, traits, searchText);
     const stocked = stockFiltered
       ? matched.filter((doc) => !(inStockKeepsBackorder ? ['out_of_stock'] : ['out_of_stock', 'backorder']).includes(traits.getStock(doc).status)) : matched;
     const priced = saleFiltered ? stocked.filter((doc) => isOnSale(doc, traits, currency)) : stocked;
@@ -364,7 +374,7 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
     const filtered = activeTerms.length > 0
       ? featured.filter((doc) => activeTerms.every(([group, term]) => hasTerm(doc, group, term, traits))) : featured;
     return state.sort ? sortProducts(filtered, state.sort, (doc, field) => productSortValue(doc, field, traits, { currency })) : filtered;
-  }, [items, suppliedItems, shown, query, traits, state.sort, currency, showCategoryNav, activeCategory, stockFiltered, inStockKeepsBackorder, saleFiltered, featuredFiltered, activeTerms]);
+  }, [items, suppliedItems, shown, query, traits, searchText, state.sort, currency, showCategoryNav, activeCategory, stockFiltered, inStockKeepsBackorder, saleFiltered, featuredFiltered, activeTerms]);
   const latestOnResultsChange = useRef(onResultsChange);
   useEffect(() => { latestOnResultsChange.current = onResultsChange; }, [onResultsChange]);
   const lastReportedCount = useRef<number | undefined>(undefined);
@@ -545,15 +555,19 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
     </View>
   ) : <Text className="mt-10 text-center text-sm text-muted-foreground">{emptyText}</Text>;
 
-  const searchInput = <SearchInput value={query} onChangeText={(text) => {
+  const searchInput = <SearchInput value={draft} onChangeText={(text) => {
     // A search typed inside a level leaves it and spans every product (v2 browse/use-browse-path.ts:521-534).
     if (browsing && level && text.trim() !== '') back();
-    setQuery(text); onQueryChange?.(text);
+    setDraft(text);
+    clearTimeout(pendingQuery.current);
+    // A cleared box never waits.
+    if (!searchDebounceMs || text === '') { setQuery(text); onQueryChange?.(text); }
+    else pendingQuery.current = setTimeout(() => { setQuery(text); onQueryChange?.(text); }, searchDebounceMs);
   }} placeholder="Search or scan barcode / SKU" autoFocus
     onSubmitEditing={() => {
-      if (minCodeLength && query.trim().length < minCodeLength) return;
-      const entry = findEntryByCode(entries, query);
-      if (entry) { select(entry); setQuery(''); onQueryChange?.(''); }
+      if (minCodeLength && draft.trim().length < minCodeLength) return;
+      const entry = findEntryByCode(entries, draft);
+      if (entry) { clearTimeout(pendingQuery.current); select(entry); setDraft(''); setQuery(''); onQueryChange?.(''); }
     }} />;
   const levelItems = level && results.length > 0 ? [LEVEL_PARENT, ...results] : results;
   // A level's slots are dealt out of the tapped tile (category-deal.tsx); any other grid renders as before.
