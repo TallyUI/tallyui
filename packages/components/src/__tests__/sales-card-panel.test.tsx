@@ -7,6 +7,8 @@ import { SalesCardPanel, SalesCards, type SalesCardPanelProps, type SalesPanelId
 
 const day = { from: '2026-11-11', to: '2026-11-11' };
 const drinks = { id: 'drinks', name: 'Drinks' };
+const acme = { id: 'acme', name: 'Acme' };
+const beta = { id: 'beta', name: 'Beta' };
 const order = (id: string, totalMinor: number, overrides: Partial<ReportOrder> = {}): ReportOrder => ({
   id, at: '2026-11-11T09:00:00Z', totalMinor, taxMinor: 0, discountMinor: 0, payments: [], taxes: [], refunds: [],
   lines: [{ key: `p-${id}`, name: 'Coffee', quantity: 1, netMinor: totalMinor, taxMinor: 0 }], ...overrides,
@@ -44,6 +46,11 @@ describe('SalesCardPanel', () => {
     expect(cells('detail-panel-row-0')).toEqual(['Aroha', '2', money(1501), money(3001)]);
     expect(cells('detail-panel-row-1')).toEqual(['Unknown', '1', money(500), money(500)]);
     expect(cells('detail-panel-total')).toEqual(['Total', '3', money(1167), money(3501)]);
+  });
+
+  it('cashiers panel reads Unknown for an order with no cashier even when cashierName names everything', () => {
+    setup('cashiers', figuresOf([order('a', 500)]), { cashierName: () => 'X' });
+    expect(cells('detail-panel-row-0')[0]).toBe('Unknown');
   });
 
   it('an id cashierName cannot name reads Unknown, and Export CSV names the file sales-cashiers', () => {
@@ -108,6 +115,46 @@ describe('SalesCardPanel', () => {
     expect(cells('detail-panel-row-0')).toEqual(['Drinks', '1', money(1500), money(500), money(1000), '66.7%', '60.0%']);
     expect(cells('detail-panel-row-1')).toEqual(['Uncategorised', '1', money(1000), '—', '—', '—', '40.0%']);
     expect(cells('detail-panel-total')).toEqual(['Total', '2', money(2500), money(500), money(1000), '66.7%', '']);
+  });
+
+  it('brands panel lists each brand with its margin and share, and totals the branded lines only', () => {
+    const figures = figuresOf([order('a', 9000, { lines: [
+      { key: 'l1', name: 'Widget', quantity: 2, netMinor: 2000, taxMinor: 0, costMinor: 1200, brand: acme },
+      { key: 'l2', name: 'Gadget', quantity: 1, netMinor: 1000, taxMinor: 0, costMinor: null, brand: acme },
+      { key: 'l3', name: 'Bolt', quantity: 1, netMinor: 1000, taxMinor: 0, costMinor: 400, brand: beta },
+      { key: 'l4', name: 'Loose', quantity: 1, netMinor: 5000, taxMinor: 0, costMinor: 1000 },
+    ] })]);
+    setup('brands', figures);
+    expect(screen.getByText('Sales by brand')).toBeTruthy();
+    expect(head()).toEqual(['Brand', 'Qty', 'Amount', 'Cost', 'Profit', 'Margin %', 'Share']);
+    expect(cells('detail-panel-row-0')).toEqual(['Acme', '3', money(3000), money(1200), money(800), '40.0%', '75.0%']);
+    expect(cells('detail-panel-row-1')).toEqual(['Beta', '1', money(1000), money(400), money(600), '60.0%', '25.0%']);
+    expect(cells('detail-panel-total')).toEqual(['Total', '4', money(4000), money(1600), money(1400), '46.7%', '']);
+    expect(text('detail-panel-status')).toContain('cost missing on 1 of 4 items');
+    expect(screen.queryByTestId('detail-panel-empty')).toBeNull();
+  });
+
+  it('brands panel totals margin over a costed row and a fully uncosted row', () => {
+    setup('brands', figuresOf([order('a', 4000, { lines: [
+      { key: 'l1', name: 'Widget', quantity: 1, netMinor: 1000, taxMinor: 0, costMinor: 600, brand: acme },
+      { key: 'l2', name: 'Bolt', quantity: 2, netMinor: 3000, taxMinor: 0, costMinor: null, brand: beta },
+    ] })]));
+    expect(cells('detail-panel-row-0')).toEqual(['Beta', '2', money(3000), '—', '—', '—', '75.0%']);
+    expect(cells('detail-panel-row-1')).toEqual(['Acme', '1', money(1000), money(600), money(400), '40.0%', '25.0%']);
+    expect(cells('detail-panel-total')).toEqual(['Total', '3', money(4000), money(600), money(400), '40.0%', '']);
+    expect(text('detail-panel-status')).toContain('cost missing on 2 of 3 items');
+  });
+
+  it('brands panel with no costed brand line shows unknown cost, profit and margin in the total', () => {
+    setup('brands', figuresOf([order('a', 700, { lines: [
+      { key: 'l1', name: 'Widget', quantity: 1, netMinor: 700, taxMinor: 0, costMinor: null, brand: acme },
+    ] })]));
+    expect(cells('detail-panel-total')).toEqual(['Total', '1', money(700), '—', '—', '—', '']);
+  });
+
+  it('brands panel with no branded lines says so', () => {
+    setup('brands', figuresOf([order('a', 500)]));
+    expect(text('detail-panel-empty')).toBe('No brands on these products');
   });
 
   it("categories Share is of the categories' net, not of gross, so a taxed period still adds to 100%", () => {
