@@ -32,7 +32,7 @@ function setup() {
   const pick = (picked: Record<string, number>, paid: Record<string, number> = {}) => view.rerender(
     <SaleHarness capabilities={{ orderCreate: 5 }}>{(sale) => <Cart sale={sale} columns={columns}
       picker={{ picked, paid, unitMinor, onPick }} />}</SaleHarness>);
-  return { a, b, pick };
+  return { a, b, pick, view };
 }
 const units = (id: string) => screen.getByTestId(`cart-line-${id}-pick-units`).textContent;
 
@@ -121,12 +121,16 @@ describe('Cart picker', () => {
     expect(quantityHead()).toBe('This payment');
   });
 
-  // The harness builds no negative-total line (a negative custom price displays 0), so P7 covers a fractional quantity.
+  // Only the view given to Cart has a fractional line: setQuantity refuses a part quantity (ADR-091 D1 step 1, #1671).
   it('P7: a fractional quantity shows no stepper', { timeout: 20_000 }, () => {
-    const { a, pick } = setup();
-    act(() => sale.setQuantity(a, 2.5));
-    expect(sale.order.lineItems.find((line) => line.id === a)!.quantity).toBe(2.5);
-    pick({});
+    const { a, view } = setup();
+    const fractional = (s: typeof sale, id: string) => ({
+      ...s,
+      order: { ...s.order, lineItems: s.order.lineItems.map((line) => line.id === id ? { ...line, quantity: 2.5 } : line) },
+    });
+    view.rerender(
+      <SaleHarness capabilities={{ orderCreate: 5 }}>{(s) => <Cart sale={fractional(s, a)} columns={columns}
+        picker={{ picked: {}, paid: {}, unitMinor, onPick }} />}</SaleHarness>);
     expect(screen.queryByTestId(`cart-line-${a}-pick-plus`)).toBeNull();
     expect(screen.getByText('2.5')).toBeTruthy();
   });

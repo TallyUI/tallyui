@@ -6,6 +6,7 @@ import { taxLogger } from '../tax/tax-provider';
 import { capturedMinor, canMoveLeg, countsTowardPaid, isInMotion, legStatus, type PaymentLegStatus } from '../tender/payment-legs';
 import { rederiveParts } from '../tender/cash-rounding';
 import { allocateOrderDiscount } from './allocate-order-discount';
+import { isValidQuantity } from './quantity';
 import { exemptOrder } from './tax-exempt';
 import { apportionLargestRemainders } from './apportion';
 import { woocommerceLine, woocommerceTotals, woocommerceCouponReplay } from './woocommerce-tax';
@@ -26,6 +27,8 @@ import type {
 
 /** splitLine's refusal: a fixed line discount copied onto every split line would multiply it. */
 export const SPLIT_FIXED_DISCOUNT = 'Remove the line’s fixed discount before splitting it';
+/** splitLine's refusal: a part quantity cannot be split into whole units. */
+export const SPLIT_PART_QUANTITY = 'This line has a part quantity, so it can’t be split by units.';
 export const LOCKED_PAYMENT = 'A payment the store already holds cannot be removed';
 
 /** Tax contexts already warned that per_rate_group_items fell back to per_order for inclusive lines (#287). */
@@ -175,11 +178,13 @@ export interface OrderBuilder {
   addShipping(input: ChargeInput & { methodId?: string }): string;
   updateShipping(id: string, patch: Partial<ChargeInput & { methodId?: string }>): void;
   removeShipping(id: string): void;
+  /** Sets a line's quantity; a finite 0 or less removes the line. Throws a RangeError for a non-finite or positive part quantity (ADR-091). */
   updateQuantity(lineId: string, quantity: number): void;
   /**
    * Splits a line of quantity N into N lines of quantity 1 (v2's cart Split): the line keeps its id at quantity 1 and
    * N − 1 copies with fresh ids, and fresh discount ids, follow it. Returns the new lines' ids; `[]`, emitting nothing,
    * for quantity 1 or an unknown line. Throws a RangeError (SPLIT_FIXED_DISCOUNT) for a line with a fixed discount.
+   * A part quantity throws a RangeError (SPLIT_PART_QUANTITY).
    */
   splitLine(lineId: string): string[];
   /** Sets a line's unit price (a till price edit), in minor units of the order's currency and the line's own tax mode; its discounts and tax are recomputed. */
@@ -630,7 +635,7 @@ export function createOrderBuilder(options: OrderBuilderOptions): OrderBuilder {
     const quantity = input.quantity ?? 1;
     if (unitPrice.currency !== currency) throw new RangeError('Line currency must match ' + currency);
     if (!Number.isInteger(unitPrice.amount)) throw new RangeError('Price must be integer minor units');
-    if (!Number.isInteger(quantity) || quantity < 1) throw new RangeError('Quantity must be an integer >= 1');
+    if (!isValidQuantity(quantity)) throw new RangeError('Quantity must be an integer >= 1');
     if (input.regularUnitPriceMinor !== undefined && (!Number.isInteger(input.regularUnitPriceMinor) || input.regularUnitPriceMinor < 0))
       throw new RangeError('Regular price must be integer minor units >= 0');
     // A rate from the tax class carries the backend's name for it when one is mapped (#287, #288).
@@ -765,10 +770,12 @@ export function createOrderBuilder(options: OrderBuilderOptions): OrderBuilder {
     },
 
     updateQuantity(lineId, quantity) {
+      if (!Number.isFinite(quantity)) throw new RangeError('Quantity must be an integer >= 1');
       if (quantity <= 0) {
         // Treat zero/negative as removal
         lineItems = lineItems.filter((li) => li.id !== lineId);
       } else {
+        if (!isValidQuantity(quantity)) throw new RangeError('Quantity must be an integer >= 1');
         lineItems = lineItems.map((li) =>
           li.id === lineId ? recalculateLine({ ...li, quantity }) : li,
         );
@@ -779,7 +786,9 @@ export function createOrderBuilder(options: OrderBuilderOptions): OrderBuilder {
     splitLine(lineId) {
       const index = lineItems.findIndex((li) => li.id === lineId);
       const source = lineItems[index];
-      if (!source || source.quantity <= 1) return [];
+      if (!source) return [];
+      if (!Number.isInteger(source.quantity)) throw new RangeError(SPLIT_PART_QUANTITY);
+      if (source.quantity <= 1) return [];
       if (source.discounts.some((d) => d.type === 'fixed')) throw new RangeError(SPLIT_FIXED_DISCOUNT);
       // Not through addLine, whose merge would fold the copies back into one line.
       const { storeLineId: _storeLineId, ...copy } = source;

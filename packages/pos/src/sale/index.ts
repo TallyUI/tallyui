@@ -1,4 +1,4 @@
-export { useSale, DISCOUNTS_UNSUPPORTED, SALE_SAVING, REGISTER_CLOSING, PAYMENT_IN_MOTION, SALE_PARTLY_PAID, SALE_CARD_IN_PROGRESS, SALE_IN_TENDER, SALE_HAS_PAYMENT, SALE_FINISHED, COUPONS_REPRICING, COUPON_CARRIED, COUPON_CARRY_STALE, TENDER_GATE_FAILED, TENDER_SALE_CHANGED, saleLogger } from './use-sale';
+export { useSale, INVALID_QUANTITY, DISCOUNTS_UNSUPPORTED, SALE_SAVING, REGISTER_CLOSING, PAYMENT_IN_MOTION, SALE_PARTLY_PAID, SALE_CARD_IN_PROGRESS, SALE_IN_TENDER, SALE_HAS_PAYMENT, SALE_FINISHED, COUPONS_REPRICING, COUPON_CARRIED, COUPON_CARRY_STALE, TENDER_GATE_FAILED, TENDER_SALE_CHANGED, saleLogger } from './use-sale';
 export { openSales, isPartlyPaid } from './open-sales';
 export type { OpenSale } from './open-sales';
 export type { SaleStage, SaleWarning } from './use-sale';
@@ -13,7 +13,7 @@ export type { CatalogueEntry } from './catalogue';
 export { variantFits, matchVariant, disabledOptions } from './variant-match';
 export type { OptionPicks } from './variant-match';
 export { cartQuantities } from './in-cart';
-export { SPLIT_FIXED_DISCOUNT } from '../order/order-builder';
+export { SPLIT_FIXED_DISCOUNT, SPLIT_PART_QUANTITY } from '../order/order-builder';
 export type { CartQuantityLine } from './in-cart';
 export { orderFiltersQuery } from './order-filters-query';
 export type { OrderFilterValue } from './order-filters-query';
