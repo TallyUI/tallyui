@@ -45,6 +45,7 @@ describe('ClosureStats', () => {
     expect(ids.map(note)).toEqual(['1 short · 1 over · 1 exact', '1 open · 3 closed', 'floats',
       'sales − refunds ± movements', '3 counts']);
     expect(tone()).toContain('text-destructive');
+    expect(tone()).toContain('font-bold');
     view.rerender(<ClosureStats {...defaults} blind />);
     expect(view.container.firstChild).toBeNull();
   });
@@ -66,6 +67,9 @@ describe('ClosureStats', () => {
   it("dashes the summed money cells when a closure's figures are withheld", () => {
     setup({ rows: [rows[0], row('withheld', { counted: undefined })] });
     expect(values()).toEqual(['—', '3', '—', '—', '—']);
+    expect(note('discrepancy')).toBe('');
+    expect(tone()).not.toContain('text-destructive');
+    expect(tone()).not.toContain('text-success');
     expect(note('sessions')).toBe('1 open · 2 closed');
   });
 
@@ -101,6 +105,16 @@ describe('ClosureStats', () => {
     expect(values()).toEqual(['−£0.50', '4', '—', '+£60.00', '£359.50']);
     view.rerender(<ClosureStats {...defaults} sessions={[{ ...session, countedFloatMinor: 0 }]} />);
     expect(get('cash-at-open').textContent).toBe('£300.00');
+  });
+
+  it('lays out five equal cells on a wide window', () => {
+    setup();
+    for (const [index, id] of ids.entries()) {
+      const classes = get(id).parentElement?.dataset.class?.split(' ');
+      expect(classes).toContain('flex-1');
+      if (index === 0) expect(classes).toContain('pl-0');
+      expect(classes?.includes('border-r')).toBe(index < 4);
+    }
   });
 
   it('wraps to a full-width first cell on a narrow window', () => {

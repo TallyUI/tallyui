@@ -135,6 +135,14 @@ describe('ClosureList', () => {
     }
   });
 
+  it('reads the settled variance before the cash difference, per row and per day', () => {
+    setup([row('over', today, { expected: { cash: 12000 }, counted: { cash: 12000 }, variance: { cash: 150 } })],
+      { currency: 'GBP' });
+    expect(text('closure-result-over')).toBe('Over');
+    expect(text('closure-difference-over')).toBe('+£1.50');
+    expect(text(`closure-day-${today}`)).toContain('£120.00 counted · £1.50 over');
+  });
+
   it('filters All, Open and Closed without changing the scope count', () => {
     const onFilterChange = vi.fn();
     const props = { ...defaults, rows: [row('a')], openSessions: 1, sessionRows: <span>Open till</span>, onFilterChange };
@@ -180,6 +188,7 @@ describe('ClosureList', () => {
 
   it('dashes the money cells when the store withholds figures', () => {
     setup([row('full'), row('withheld', today, { expected: undefined })]);
+    expect(text('closure-result-full')).toBe('Short');
     for (const cell of ['expected', 'counted', 'difference']) expect(text(`closure-${cell}-withheld`)).toBe('—');
     expect(screen.queryByTestId('closure-result-withheld')).toBeNull();
     expect(text(`closure-day-${today}`)).toBe('Today');
