@@ -56,6 +56,30 @@ describe('SalesCardPanel', () => {
     ]), 'sales-cashiers-2026-11-11-2026-11-11.csv');
   });
 
+  it('where-sold panel lists In store and Online with orders, amount and share, and a total row', () => {
+    const figures = figuresOf([order('a', 3000, { inStore: true }), order('b', 1000, { inStore: true }), order('c', 1000)]);
+    setup('where-sold', figures);
+    expect(screen.getByText('Channels')).toBeTruthy();
+    expect(head()).toEqual(['Channel', 'Orders', 'Amount', 'Share']);
+    expect(cells('detail-panel-row-0')).toEqual(['In store', '2', money(4000), '80.0%']);
+    expect(cells('detail-panel-row-1')).toEqual(['Online', '1', money(1000), '20.0%']);
+    expect(cells('detail-panel-total')).toEqual(['Total', '3', money(5000), '100.0%']);
+  });
+
+  it('where-sold panel with no sales has no rows and a blank total share', () => {
+    setup('where-sold', figuresOf([]));
+    expect(screen.queryByTestId('detail-panel-row-0')).toBeNull();
+    expect(cells('detail-panel-total')).toEqual(['Total', '0', money(0), '']);
+  });
+
+  it('where-sold panel exports as sales-channels', () => {
+    const { onExportCsv } = setup('where-sold', figuresOf([order('a', 500, { inStore: true })]));
+    fireEvent.click(screen.getByTestId('detail-panel-export'));
+    expect(onExportCsv).toHaveBeenCalledWith(csvFromCells([
+      ['Channel', 'Orders', 'Amount', 'Share'], ['In store', '1', money(500), '100.0%'], ['Total', '1', money(500), '100.0%'],
+    ]), 'sales-channels-2026-11-11-2026-11-11.csv');
+  });
+
   it('payments panel lists every method with orders, amount and share, and a total row', () => {
     setup('payments', payments);
     expect(screen.getByText('Sales by payment method')).toBeTruthy();
