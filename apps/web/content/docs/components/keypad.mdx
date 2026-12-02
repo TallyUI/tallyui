@@ -33,6 +33,6 @@ Ported from WCPOS v2's keypad. `DIGIT_ROWS` holds 1 to 9 in three rows; the call
 | `onPress` | `(name: string) => void` | required | Receives the pressed key's `name` |
 | `testID` | `string` | --- | The keypad's test ID; each key is `<testID>-key-<name>` |
 | `className` | `string` | --- | Extra classes for the keypad |
-| `face` | `key` or `cell` | `'key'` | `key` is a filled key for a page surface; `cell` is unfilled and lit under the pointer, for a keypad inside a panel such as LinePopover |
+| `face` | `key` or `cell` | `'key'` | `key` is a filled key for a page or card surface; `cell` is v2's unfilled panel key, for a keypad inside a panel such as LinePopover |
 
 A `KeypadKey` has a `name` (what a press reports), a `label` (its accessible name), an optional `text` (shown in place of the label, e.g. `⌫`) and an optional `span` (the cells it takes in its row, default 1).

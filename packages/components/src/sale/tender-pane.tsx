@@ -291,11 +291,11 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
     })();
   }
 
-  if (cancelling) return <View dataSet={{ print: 'hide' }} testID="tender-pane" className="gap-4 p-4">
+  if (cancelling) return <View dataSet={{ print: 'hide' }} testID="tender-pane" className="gap-4 bg-card p-4">
     <CancelPaymentView sale={sale} methods={methods} beforeVoid={beforeVoid} afterVoid={afterVoid} onClose={() => setCancelling(false)} />
   </View>;
 
-  return <View dataSet={{ print: 'hide' }} testID="tender-pane" className="gap-4 p-4">
+  return <View dataSet={{ print: 'hide' }} testID="tender-pane" className="gap-4 bg-card p-4">
     <View testID="tender-headline" className="items-center gap-1">
       <View className="flex-row flex-wrap items-center justify-center gap-2">
         <Text testID="tender-caption" className="text-xs uppercase tracking-wide text-muted-foreground">

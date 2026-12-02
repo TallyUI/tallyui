@@ -205,7 +205,7 @@ for (const size of sizes) {
         return { border: style.borderTopWidth, background: style.backgroundColor };
       });
       expect(key.border).toBe('0px');
-      expect(key.background).not.toBe('rgba(0, 0, 0, 0)');
+      expect(key.background).toBe('rgb(243, 244, 246)');
       const amount = page.getByTestId('count-amount');
       await amount.fill('');
       await expect(amount).toHaveValue('');
