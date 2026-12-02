@@ -127,6 +127,7 @@
     "nav-drawer",
     "connectivity-toast",
     "added-to-cart-toast",
+    "sale-warning-toast",
     "shortcut-provider",
     "shortcut-help-sheet",
     "pos-layout",
