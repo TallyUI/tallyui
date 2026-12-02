@@ -151,7 +151,7 @@ export function LinePopover({ kind, lineName, currency, value, onApply, quickDis
               onPress={() => step(shown + 1)} className={`${button} bg-card`}><Text className="text-foreground">+</Text></Pressable>
           </View> : null}
           {keys.length ? <QuickDiscountKeys keys={keys} percent={percent} onPress={quick} /> : null}
-          <Keypad testID={`${kind}-popover-keypad`} rows={rows} onPress={press} />
+          <Keypad testID={`${kind}-popover-keypad`} face="cell" rows={rows} onPress={press} />
           {error ? <Text accessibilityRole="alert" className="text-destructive">{error}</Text> : null}
           {actions?.length ? <View className="flex-row flex-wrap gap-2">
             {actions.map((action) => <Pressable key={action.id} testID={`${kind}-popover-action-${action.id}`}

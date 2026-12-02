@@ -27,6 +27,15 @@ it("a key is filled like v2's, not outlined", () => {
   render(<Keypad testID="pad" rows={DIGIT_ROWS} onPress={() => {}} />);
   const classes = (screen.getByTestId('pad-key-1').getAttribute('data-class') ?? '').split(/\s+/);
   expect(classes).toEqual(expect.arrayContaining(['bg-muted', 'rounded-lg']));
-  expect(classes).not.toContain('border');
+  expect(classes.filter((token) => token.startsWith('border'))).toEqual([]);
   expect(classes).not.toContain('bg-card');
+});
+
+it('a cell key is unfilled and lit under the pointer', () => {
+  render(<Keypad testID="pad" face="cell" rows={DIGIT_ROWS} onPress={() => {}} />);
+  const classes = (screen.getByTestId('pad-key-1').getAttribute('data-class') ?? '').split(/\s+/);
+  expect(classes).toEqual(expect.arrayContaining(['web:hover:bg-accent', 'active:bg-accent']));
+  expect(classes).not.toContain('bg-muted');
+  expect(classes).not.toContain('bg-card');
+  expect(classes.filter((token) => token.startsWith('border'))).toEqual([]);
 });

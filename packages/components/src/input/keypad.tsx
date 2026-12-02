@@ -19,19 +19,23 @@ export interface KeypadProps {
   /** A key is `<testID>-key-<name>`. */
   testID?: string;
   className?: string;
+  /** `key` (default) is a filled key for a page surface; `cell` is unfilled, lit under the pointer, for a keypad inside a panel (v2's two faces). */
+  face?: 'key' | 'cell';
 }
 
 /** v2's DIGIT_ROWS: 123 / 456 / 789; the caller adds its own last row. */
 export const DIGIT_ROWS: KeypadKey[][] = ['123', '456', '789'].map((row) => [...row].map((digit) => ({ name: digit, label: digit })));
 
 /** Rows of keys with no display or value, as v2's Keypad: the caller owns the entry. */
-export function Keypad({ rows, onPress, testID, className }: KeypadProps) {
+export function Keypad({ rows, onPress, testID, className, face = 'key' }: KeypadProps) {
+  const cell = face === 'cell';
   return <View testID={testID} className={cn('gap-2', className)}>
     {rows.map((row, index) => <View key={index} className="flex-row gap-2">
       {row.map(({ name, label, text, span }) => <Pressable key={name} testID={testID && `${testID}-key-${name}`} accessibilityRole="button"
         accessibilityLabel={label} onPress={() => onPress(name)} style={{ flex: span ?? 1 }}
-        className="min-h-11 items-center justify-center rounded-lg bg-muted px-4 py-2 active:opacity-70">
-        <Text className="text-xl font-semibold text-foreground">{text ?? label}</Text>
+        className={cn('min-h-11 items-center justify-center px-4 py-2',
+          cell ? 'rounded-md web:hover:bg-accent active:bg-accent' : 'rounded-lg bg-muted active:opacity-70')}>
+        <Text className={cell ? 'text-lg font-semibold text-popover-foreground' : 'text-xl font-semibold text-foreground'}>{text ?? label}</Text>
       </Pressable>)}
     </View>)}
   </View>;
