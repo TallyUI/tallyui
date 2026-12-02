@@ -14,12 +14,14 @@ import { Button } from '../ui/button';
 import { Text } from '../ui/text';
 import { UNKNOWN, categoryLabel, ordersNote, paymentLabel, percent, productLabel, taxLabel } from './cards';
 
-export type SalesPanelId = 'payments' | 'products' | 'categories' | 'taxes';
+export type SalesPanelId = 'payments' | 'products' | 'categories' | 'taxes' | 'cashiers';
 export interface SalesCardPanelProps {
   /** The open card; null = closed. */
   card: SalesPanelId | null;
   figures: SalesFigures;
   currency: string;
+  /** Names a cashier id (v2 useReportCashierNames); unresolved and '' read "Unknown". Pass the same function as SalesRoom's. */
+  cashierName?: (id: string) => string | undefined;
   /** The scope line under the title, e.g. "Today · Front counter"; the app words it. */
   scope?: string;
   onClose: () => void;
@@ -27,12 +29,14 @@ export interface SalesCardPanelProps {
   onExportCsv?: (csv: string, filename: string) => void;
 }
 
+const UNKNOWN_CASHIER = 'Unknown';
 const TITLES: Record<SalesPanelId, string> = {
   payments: 'Sales by payment method', products: 'Top products', categories: 'Sales by category', taxes: 'Taxes collected',
+  cashiers: 'Sales by cashier',
 };
 
 /** The panel's cells as shown (and exported): head, one line per row, the total row. */
-function panelCells(card: SalesPanelId, figures: SalesFigures, money: (minor: number) => string) {
+function panelCells(card: SalesPanelId, figures: SalesFigures, money: (minor: number) => string, cashierName: SalesCardPanelProps['cashierName']) {
   const { totals } = figures;
   const share = (minor: number) => (totals.grossMinor === 0 ? '' : percent(minor / totals.grossMinor));
   // Cost and Profit are unknown when no item was costed.
@@ -45,6 +49,12 @@ function panelCells(card: SalesPanelId, figures: SalesFigures, money: (minor: nu
   const groupTotal = (rows: GroupRow[], label: string) => [label, String(rows.reduce((sum, row) => sum + row.quantity, 0)),
     money(rows.reduce((sum, row) => sum + row.netMinor, 0)), ...margins(totals.margin, totals.items)];
   switch (card) {
+    case 'cashiers': return {
+      head: ['Cashier', 'Orders', 'Avg order', 'Amount'],
+      rows: figures.cashiers.map((row) => [(row.key && cashierName?.(row.key)) || UNKNOWN_CASHIER, String(row.orders),
+        money(Math.round(row.amountMinor / row.orders)), money(row.amountMinor)]),
+      total: ['Total', String(totals.orderCount), money(totals.averageMinor), money(totals.grossMinor)],
+    };
     case 'payments': return {
       head: ['Method', 'Orders', 'Amount', 'Share'],
       rows: figures.payments.rows.map((row) => [paymentLabel(row), String(row.orders), money(row.amountMinor), share(row.amountMinor)]),
@@ -90,11 +100,11 @@ function Cells({ cells, widths, head }: { cells: string[]; widths: number[]; hea
   );
 }
 
-export function SalesCardPanel({ card, figures, currency, scope, onClose, onExportCsv }: SalesCardPanelProps): JSX.Element {
+export function SalesCardPanel({ card, figures, currency, cashierName, scope, onClose, onExportCsv }: SalesCardPanelProps): JSX.Element {
   const formatMoney = useFormatMoney();
   const money = (minor: number) => formatMoney({ amount: minor, currency }) ?? '';
   const { totals } = figures;
-  const cells = card === null ? null : panelCells(card, figures, money);
+  const cells = card === null ? null : panelCells(card, figures, money, cashierName);
   const lines = cells ? [cells.head, ...cells.rows, cells.total] : [];
   const widths = (cells?.head ?? []).map((_, i) => columnWidth(Math.max(...lines.map((line) => line[i]?.length ?? 0))));
   const costMissing = (card === 'products' || card === 'categories') && totals.margin.missingLines > 0

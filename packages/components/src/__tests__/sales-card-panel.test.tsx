@@ -36,6 +36,26 @@ function setup(card: SalesPanelId | null, figures: SalesFigures, props: Partial<
 afterEach(cleanup);
 
 describe('SalesCardPanel', () => {
+  it('cashiers panel names each cashier through cashierName, with orders, average order and amount, and a total row', () => {
+    const figures = figuresOf([order('a', 1000, { cashierId: 'u1' }), order('b', 2001, { cashierId: 'u1' }), order('c', 500)]);
+    setup('cashiers', figures, { cashierName: (id) => (id === 'u1' ? 'Aroha' : undefined) });
+    expect(head()).toEqual(['Cashier', 'Orders', 'Avg order', 'Amount']);
+    expect(screen.getByText('Sales by cashier')).toBeTruthy();
+    expect(cells('detail-panel-row-0')).toEqual(['Aroha', '2', money(1501), money(3001)]);
+    expect(cells('detail-panel-row-1')).toEqual(['Unknown', '1', money(500), money(500)]);
+    expect(cells('detail-panel-total')).toEqual(['Total', '3', money(1167), money(3501)]);
+  });
+
+  it('an id cashierName cannot name reads Unknown, and Export CSV names the file sales-cashiers', () => {
+    const figures = figuresOf([order('x', 700, { cashierId: 'u9' })]);
+    const { onExportCsv } = setup('cashiers', figures, { cashierName: () => undefined });
+    expect(cells('detail-panel-row-0')[0]).toBe('Unknown');
+    fireEvent.click(screen.getByTestId('detail-panel-export'));
+    expect(onExportCsv).toHaveBeenCalledWith(csvFromCells([
+      ['Cashier', 'Orders', 'Avg order', 'Amount'], ['Unknown', '1', money(700), money(700)], ['Total', '1', money(700), money(700)],
+    ]), 'sales-cashiers-2026-11-11-2026-11-11.csv');
+  });
+
   it('payments panel lists every method with orders, amount and share, and a total row', () => {
     setup('payments', payments);
     expect(screen.getByText('Sales by payment method')).toBeTruthy();

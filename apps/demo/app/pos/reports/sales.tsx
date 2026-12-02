@@ -37,7 +37,8 @@ const REFUNDS: ReportRefund[] = [
   { id: 'r2', orderId: 'o6', at: new Date(Date.now() - 150 * HOUR).toISOString(), amountMinor: 900 },
 ];
 // The cards with a detail panel; Orders and Refunds have none yet.
-const PANELS: SalesPanelId[] = ['payments', 'products', 'categories', 'taxes'];
+const PANELS: SalesPanelId[] = ['payments', 'products', 'categories', 'taxes', 'cashiers'];
+const cashierName = (id: string) => ({ u1: 'Aroha', u2: 'Sam' } as Record<string, string>)[id];
 
 export default function SalesRoomScreen() {
   const [filters, setFilters] = useState<SalesFilters>(() => ({
@@ -68,13 +69,13 @@ export default function SalesRoomScreen() {
           statusOptions={[{ value: 'done', label: 'Completed & processing' }, { value: 'all', label: 'Every status' }]}
           cashierOptions={[{ value: 'u1', label: 'Aroha' }, { value: 'u2', label: 'Sam' }]}
           registerOptions={[{ value: 'r1', label: 'Front counter' }, { value: 'r2', label: 'Window' }]}
-          onOpenCard={setOpened} />
+          cashierName={cashierName} onOpenCard={setOpened} />
         {opened && !panel && <Text className="text-sm text-muted-foreground">{`Opened ${opened}`}</Text>}
         {exported && <Text className="text-sm text-muted-foreground">{`Exported ${exported}`}</Text>}
       </ScrollView>
       {panel && (
         <SalesCardPanel card={panel} figures={figures} currency="NZD" scope={`${figures.range.from} – ${figures.range.to}`}
-          onClose={() => setOpened(undefined)} onExportCsv={(csv, filename) => setExported(filename)} />
+          cashierName={cashierName} onClose={() => setOpened(undefined)} onExportCsv={(csv, filename) => setExported(filename)} />
       )}
     </>
   );
