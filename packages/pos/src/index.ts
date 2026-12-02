@@ -128,11 +128,12 @@ export { CAMERA_BARCODE_TYPES, DETECTOR_FORMATS, detectorFormatToSymbology, nati
 export type { DetectedBarcode, CameraDecoder, ViewfinderStatus, DecodeLoopOptions, UseCameraScanOptions, CameraScan } from './scanner';
 
 // Payment drivers
-export { createPaymentDriverRegistry, driverForMethod, methodDrivers, methodForProvider, createSimulatedDriver, SIMULATED_PROVIDER, SIMULATED_TIMING } from './payment-driver';
+export { collectTerminalLeg, createPaymentDriverRegistry, driverForMethod, methodDrivers, methodForProvider, createSimulatedDriver, SIMULATED_PROVIDER, SIMULATED_TIMING } from './payment-driver';
 export type {
   DriverCapabilities, ReaderInfo, DriverStatus, DriverAvailability, CollectInput,
   CollectOutcome, CollectResult, DriverStatusSource, PaymentDriver, PaymentDriverRegistry,
   SimulatedReaderId, SimulatedDriverOptions,
+  TerminalLegSale, CollectTerminalLegInput, TerminalLegOutcome, TerminalLegResult,
 } from './payment-driver';
 
 // Printing

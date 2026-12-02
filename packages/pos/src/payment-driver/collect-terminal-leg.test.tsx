@@ -1,0 +1,252 @@
+import type { ReactNode } from 'react';
+import { act, cleanup, renderHook } from '@testing-library/react';
+import { paymentMethodOf, type PaymentMethodDescriptor } from '@tallyui/core';
+import { wooProductTraits as traits } from '@tallyui/connector-woocommerce';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { catalogueEntries } from '../sale/catalogue';
+import { useSale } from '../sale/use-sale';
+import { TaxProvider } from '../tax';
+import { capturedMinor, inMotionMinor } from '../tender/payment-legs';
+import { collectTerminalLeg, type TerminalLegResult, type TerminalLegSale } from './collect-terminal-leg';
+import { createSimulatedDriver, SIMULATED_TIMING, type SimulatedReaderId } from './simulated-driver';
+import type { CollectResult, PaymentDriver } from './types';
+
+function manualTimers() {
+  let now = 0;
+  let handle = 0;
+  const entries = new Map<number, { fn: () => void; ms: number }>();
+  return {
+    setTimeout(fn: () => void, ms: number) {
+      entries.set(++handle, { fn, ms: now + ms });
+      return handle;
+    },
+    clearTimeout(timer: unknown) { entries.delete(timer as number); },
+    pending: () => entries.size,
+    advance(ms: number) {
+      const target = now + ms;
+      while (true) {
+        const next = [...entries].filter(([, entry]) => entry.ms <= target)
+          .sort((a, b) => a[1].ms - b[1].ms)[0];
+        if (!next) break;
+        now = next[1].ms;
+        entries.delete(next[0]);
+        next[1].fn();
+      }
+      now = target;
+    },
+  };
+}
+
+async function connectedDriver(id: SimulatedReaderId) {
+  const timers = manualTimers();
+  const driver = createSimulatedDriver({ timers });
+  const readers = await driver.discoverReaders!('bluetooth');
+  const connection = driver.connect!(readers.find(reader => reader.id === id)!, null);
+  timers.advance(SIMULATED_TIMING.connectMs);
+  await connection;
+  return { driver, timers };
+}
+
+const method: PaymentMethodDescriptor = {
+  ...paymentMethodOf('external'), id: 'terminal', capture: { mode: 'device', provider: 'simulated', hardware: null },
+};
+const noVoid = { ...method, capabilities: { ...method.capabilities, void: false } };
+const input = { method, currency: 'GBP', transport: 'bluetooth', amountMinor: 1000 } as const;
+const authorized: CollectResult = { outcome: 'authorized', amountMinor: 1000, receipt: {}, providerRefs: {}, transport: 'bluetooth' };
+
+function stub(collect: PaymentDriver['collect']): PaymentDriver {
+  return {
+    provider: 'simulated', capabilities: { discovery: 'harness', cancel: 'app', refund: false },
+    availability: () => ({ available: true }), status$: { get: () => ({ connection: 'disconnected', reader: null }), subscribe: () => () => {} }, collect,
+  };
+}
+
+function fakeSale() {
+  return {
+    addTender: vi.fn<TerminalLegSale['addTender']>().mockReturnValue('leg-1'),
+    setTenderStatus: vi.fn<TerminalLegSale['setTenderStatus']>().mockReturnValue(true),
+    voidTender: vi.fn<TerminalLegSale['voidTender']>().mockReturnValue(true),
+  };
+}
+
+const [shirt] = catalogueEntries([{ id: 10, name: 'Shirt', price: '10.00' }], traits, { currency: 'GBP' });
+const ratesPpm = { default: 0 };
+function liveSale() {
+  const hook = renderHook(() => useSale({ currency: 'GBP' }, { registerId: 'reg', cashierRef: 'cashier', capabilities: { orderCreate: 6 } }), {
+    wrapper: ({ children }: { children: ReactNode }) => <TaxProvider ratesPpm={ratesPpm} pricesIncludeTax={false}>{children}</TaxProvider>,
+  });
+  act(() => { hook.result.current.add(shirt, traits); });
+  function start(driver: PaymentDriver, descriptor = method, amountMinor = 1000) {
+    let collection!: Promise<TerminalLegResult>;
+    act(() => { collection = collectTerminalLeg({ ...input, driver, method: descriptor, amountMinor, sale: hook.result.current }); });
+    return collection;
+  }
+  function expectLeg(status: string, captured: number, inMotion: number) {
+    const { payments } = hook.result.current.order;
+    expect(payments).toMatchObject([{ status }]);
+    expect(capturedMinor(payments)).toBe(captured);
+    expect(inMotionMinor(payments)).toBe(inMotion);
+  }
+  return { ...hook, start, expectLeg };
+}
+
+afterEach(cleanup);
+
+describe('collectTerminalLeg', () => {
+  it('records the pending leg before collecting and forwards the leg id and handoff', async () => {
+    const order: string[] = [];
+    const sale = fakeSale();
+    sale.addTender.mockImplementation(() => { order.push('addTender'); return 'id-from-sale'; });
+    const collect = vi.fn(async () => { order.push('collect'); return authorized; });
+    const handoff = { intent: 'test-intent' };
+    const result = await collectTerminalLeg({ ...input, sale, driver: stub(collect), handoff });
+    expect(order).toEqual(['addTender', 'collect']);
+    expect(sale.addTender).toHaveBeenCalledWith({ method: 'external', methodId: method.id, amountMinor: 1000, status: 'pending' });
+    expect(collect).toHaveBeenCalledWith({ ...input, legId: 'id-from-sale', handoff, tipEligibleMinor: null });
+    expect(result).toEqual({ legId: 'id-from-sale', outcome: 'authorized', collect: authorized, failureReason: null, chargedMinor: null });
+  });
+
+  it.each(['sim-approve', 'sim-tip'] as const)('holds the leg until %s captures the requested amount', async reader => {
+    const sale = liveSale();
+    const { driver, timers } = await connectedDriver(reader);
+    const collection = sale.start(driver);
+    sale.expectLeg('pending', 0, 1000);
+    await act(async () => {
+      timers.advance(SIMULATED_TIMING.decisionMs);
+      expect(await collection).toMatchObject({ outcome: 'captured', chargedMinor: null, collect: { amountMinor: 1000 } });
+    });
+    sale.expectLeg('captured', 1000, 0);
+  });
+
+  it('leaves an authorized leg in motion, not paid', async () => {
+    const sale = liveSale();
+    const collection = sale.start(stub(async () => authorized));
+    await act(async () => { expect((await collection).outcome).toBe('authorized'); });
+    sale.expectLeg('authorized', 0, 1000);
+  });
+
+  it.each([
+    ['sim-decline', 'failed', 'card_declined', SIMULATED_TIMING.decisionMs],
+    ['sim-timeout', 'voided', 'timed_out', SIMULATED_TIMING.readWindowMs],
+  ] as const)('applies %s and reports its reason', async (reader, outcome, failureReason, delay) => {
+    const { driver, timers } = await connectedDriver(reader);
+    const sale = liveSale();
+    const collection = sale.start(driver);
+    await act(async () => {
+      timers.advance(delay);
+      expect(await collection).toMatchObject({ outcome, failureReason });
+    });
+    sale.expectLeg(outcome, 0, 0);
+  });
+
+  it('fails a timed-out leg without attempting an unsupported void', async () => {
+    const sale = fakeSale();
+    const { driver, timers } = await connectedDriver('sim-timeout');
+    const collection = collectTerminalLeg({ ...input, method: noVoid, sale, driver });
+    timers.advance(SIMULATED_TIMING.readWindowMs);
+    expect(await collection).toMatchObject({ outcome: 'failed', failureReason: 'timed_out' });
+    expect(sale.voidTender).not.toHaveBeenCalled();
+    expect(sale.setTenderStatus).toHaveBeenCalledWith('leg-1', 'failed');
+  });
+
+  it.each([
+    ['cancel', method, 'voided'], ['disconnect', method, 'voided'], ['disconnect', noVoid, 'failed'],
+  ] as const)('%s mid-collect leaves the leg %s %s', async (action, descriptor, outcome) => {
+    const { driver } = await connectedDriver('sim-approve');
+    const sale = liveSale();
+    const collection = sale.start(driver, descriptor);
+    await act(async () => {
+      await driver[action]!();
+      expect(await collection).toMatchObject({ outcome, failureReason: null });
+    });
+    sale.expectLeg(outcome, 0, 0);
+  });
+
+  it.each([new Error('Reader is in use'), 'Reader is in use'])('fails a rejected collect without throwing', async reason => {
+    const sale = liveSale();
+    const collection = sale.start(stub(async () => { throw reason; }));
+    await act(async () => {
+      expect(await collection).toMatchObject({ outcome: 'failed', failureReason: 'Reader is in use', collect: null, chargedMinor: null });
+    });
+    sale.expectLeg('failed', 0, 0);
+  });
+
+  it('never asks the driver when the sale refuses the leg', async () => {
+    const sale = fakeSale();
+    sale.addTender.mockReturnValue(null);
+    const collect = vi.fn<PaymentDriver['collect']>();
+    expect(await collectTerminalLeg({ ...input, sale, driver: stub(collect) })).toEqual({
+      outcome: 'refused', legId: null, failureReason: null, collect: null, chargedMinor: null,
+    });
+    expect(collect).not.toHaveBeenCalled();
+  });
+
+  it('applies capture to the live sale after a rerender', async () => {
+    const sale = liveSale();
+    const { driver, timers } = await connectedDriver('sim-approve');
+    const collection = sale.start(driver);
+    sale.rerender();
+    await act(async () => { timers.advance(SIMULATED_TIMING.decisionMs); await collection; });
+    sale.expectLeg('captured', 1000, 0);
+  });
+
+  it('refuses another collection when the whole balance is in motion', async () => {
+    const sale = liveSale();
+    const { driver, timers } = await connectedDriver('sim-approve');
+    const first = sale.start(driver);
+    const collect = vi.fn<PaymentDriver['collect']>();
+    expect(await sale.start(stub(collect))).toMatchObject({ outcome: 'refused', legId: null });
+    expect(collect).not.toHaveBeenCalled();
+    sale.expectLeg('pending', 0, 1000);
+    await act(async () => { timers.advance(SIMULATED_TIMING.decisionMs); await first; });
+  });
+
+  it('leaves only the balance outside the pending leg available for cash', async () => {
+    const sale = liveSale();
+    const { driver, timers } = await connectedDriver('sim-approve');
+    const collection = sale.start(driver, method, 600);
+    act(() => { sale.result.current.addTender({ method: 'cash', amountMinor: 1000 }); });
+    const { payments } = sale.result.current.order;
+    expect(payments).toMatchObject([{ method: 'external', amountMinor: 600, status: 'pending' }, { method: 'cash', amountMinor: 400 }]);
+    expect(capturedMinor(payments)).toBe(400);
+    expect(inMotionMinor(payments)).toBe(600);
+    await act(async () => { timers.advance(SIMULATED_TIMING.decisionMs); await collection; });
+  });
+
+  it('reports the amount the device charged without changing the amount recorded', async () => {
+    const sale = liveSale();
+    const collection = sale.start(stub(async () => ({ ...authorized, outcome: 'captured', amountMinor: 1100 })));
+    await act(async () => { expect(await collection).toMatchObject({ outcome: 'captured', chargedMinor: 1100 }); });
+    expect(sale.result.current.order.payments[0].amountMinor).toBe(1000);
+    sale.expectLeg('captured', 1000, 0);
+  });
+
+  it('fails a cancellation if the method can void but the sale refuses the void', async () => {
+    const sale = fakeSale();
+    sale.voidTender.mockReturnValue(false);
+    const { driver, timers } = await connectedDriver('sim-timeout');
+    const collection = collectTerminalLeg({ ...input, sale, driver });
+    timers.advance(SIMULATED_TIMING.readWindowMs);
+    expect((await collection).outcome).toBe('failed');
+    expect(sale.voidTender).toHaveBeenCalledWith('leg-1');
+    expect(sale.setTenderStatus).toHaveBeenCalledWith('leg-1', 'failed');
+  });
+
+  it('sends null handoff and tip eligibility by default', async () => {
+    const collect = vi.fn(async () => authorized);
+    await collectTerminalLeg({ ...input, sale: fakeSale(), driver: stub(collect) });
+    expect(collect).toHaveBeenCalledWith({ ...input, legId: 'leg-1', handoff: null, tipEligibleMinor: null });
+  });
+
+  it.each(['addTender', 'voidTender', 'setTenderStatus'] as const)('stops after %s throws', async call => {
+    const sale = fakeSale();
+    sale[call].mockImplementation(() => { throw new Error('sale error'); });
+    const collect = vi.fn(async (): Promise<CollectResult> => ({ ...authorized, outcome: call === 'voidTender' ? 'cancelled' : 'captured' }));
+    const result = await collectTerminalLeg({ ...input, sale, driver: stub(collect) });
+    expect(result).toMatchObject({ outcome: 'failed', failureReason: 'sale error', legId: call === 'addTender' ? null : 'leg-1' });
+    expect(collect).toHaveBeenCalledTimes(call === 'addTender' ? 0 : 1);
+    expect(sale.addTender).toHaveBeenCalledTimes(1);
+    expect(sale.voidTender).toHaveBeenCalledTimes(call === 'voidTender' ? 1 : 0);
+    expect(sale.setTenderStatus).toHaveBeenCalledTimes(call === 'setTenderStatus' ? 1 : 0);
+  });
+});
