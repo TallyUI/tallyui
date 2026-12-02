@@ -51,6 +51,7 @@ const screens = [
   { href: '/pos/tap-targets', label: 'Tap targets' },
   // Reports
   { href: '/pos/reports/sales', label: 'Sales room' },
+  { href: '/pos/reports/closures', label: 'Closures room' },
   // Settings
   { href: '/pos/connector-status', label: 'ConnectorStatus' },
   { href: '/pos/settings-group', label: 'SettingsGroup' },
