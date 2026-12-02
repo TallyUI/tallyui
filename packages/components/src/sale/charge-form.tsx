@@ -21,12 +21,16 @@ export interface ChargeFormProps {
   kind?: 'fee' | 'shipping' | 'custom';
   /** Given, the form edits that charge: prefilled, titled `Edit <name>` as v2's record dialog. */
   initial?: { name: string; amountMinor: number; taxStatus?: 'taxable' | 'none'; taxClass?: string; percent?: number; amountIncludesTax?: boolean;
-    sku?: string; methodId?: string };
+    sku?: string; methodId?: string; virtual?: boolean; downloadable?: boolean };
   /** The store's shipping methods (v2's ShippingMethodSelect). Given and non-empty, the shipping kind shows a Shipping Method
    *  select after the name; the chosen id goes to `onApply` as `methodId`. Absent or empty, no select and no `methodId`. */
   shippingMethods?: ReadonlyArray<{ id: string; label: string }>;
   /** On the custom kind, shows v2's "+ SKU" add-row after the tax rows; pressing it shows the SKU field. */
   sku?: boolean;
+  /** On the custom kind, shows v2's "+ Virtual" add-row. */
+  virtual?: boolean;
+  /** On the custom kind, shows v2's "+ Downloadable" add-row. */
+  downloadable?: boolean;
   /** Shows the amount-unit toggle (currency symbol or %) on the fee kind, as v2's AmountUnitToggle. */
   allowPercent?: boolean;
   /** The store's tax mode. Given, the fee and shipping kinds show the "Amount Includes Tax" switch (not on a percent fee), which starts at this
@@ -34,7 +38,7 @@ export interface ChargeFormProps {
   pricesIncludeTax?: boolean;
   onApply: (charge: { kind: 'fee' | 'shipping' | 'custom'; name: string; amountMinor: number;
     taxStatus?: 'none'; taxClass?: string; percent?: number; amountIncludesTax?: boolean;
-    sku?: string; methodId?: string }) => string | null;
+    sku?: string; methodId?: string; virtual?: boolean; downloadable?: boolean }) => string | null;
   onClose: () => void;
 }
 
@@ -50,7 +54,7 @@ const DEFAULT_NAME: Record<'fee' | 'shipping' | 'custom', string> = { fee: 'Fee'
 
 /** `onApply` returns a refusal to show inline, or null once applied. */
 export function ChargeForm({ currency, lineTax, taxClasses, shippingTaxFromStore, shippingNoTax, kind: fixedKind, initial, sku, allowPercent,
-  pricesIncludeTax, shippingMethods, onApply, onClose }: ChargeFormProps) {
+  pricesIncludeTax, shippingMethods, virtual, downloadable, onApply, onClose }: ChargeFormProps) {
   // #1545 ruling (a): an inline form silences chords while open (it is mounted only while open)
   useShortcutBlock(true);
   const currencySymbol = useCurrencySymbol();
@@ -69,6 +73,8 @@ export function ChargeForm({ currency, lineTax, taxClasses, shippingTaxFromStore
   const [taxClass, setTaxClass] = useState(initial?.taxClass ?? '');
   const [skuText, setSkuText] = useState(initial?.sku ?? '');
   const [skuOpen, setSkuOpen] = useState(Boolean(initial?.sku));
+  const [rows, setRows] = useState({ virtual: { open: !!initial?.virtual, value: initial?.virtual },
+    downloadable: { open: !!initial?.downloadable, value: initial?.downloadable } });
   const [methodId, setMethodId] = useState(initial?.methodId ?? '');
   const [error, setError] = useState<string | null>(null);
   const showMethod = kind === 'shipping' && Boolean(shippingMethods?.length);
@@ -94,6 +100,8 @@ export function ChargeForm({ currency, lineTax, taxClasses, shippingTaxFromStore
       : kind === 'fee' && price === 0 ? 'Enter an amount greater than zero' : price;
     // A control that is not shown keeps the edited charge's own value. The new keys go only when they carry a value,
     // so a form without allowPercent or pricesIncludeTax sends the same object as before.
+    const virtualValue = kind === 'custom' && virtual ? rows.virtual.value : initial?.virtual;
+    const downloadableValue = kind === 'custom' && downloadable ? rows.downloadable.value : initial?.downloadable;
     const refused = typeof parsed === 'string' ? parsed : onApply({
       kind, name: name.trim() || DEFAULT_NAME[kind], amountMinor: percentMode ? 0 : parsed,
       taxStatus: showNoTax ? (noTax ? 'none' : undefined) : initial?.taxStatus === 'none' ? 'none' : undefined,
@@ -102,6 +110,8 @@ export function ChargeForm({ currency, lineTax, taxClasses, shippingTaxFromStore
       ...(percentMode ? {} : showIncludesTax ? includesTax !== pricesIncludeTax ? { amountIncludesTax: includesTax } : {}
         : initial?.amountIncludesTax !== undefined ? { amountIncludesTax: initial.amountIncludesTax } : {}),
       ...(showSku ? skuText.trim() ? { sku: skuText.trim() } : {} : initial?.sku ? { sku: initial.sku } : {}),
+      ...(virtualValue !== undefined ? { virtual: virtualValue } : {}),
+      ...(downloadableValue !== undefined ? { downloadable: downloadableValue } : {}),
       ...(showMethod ? methodId ? { methodId } : {} : initial?.methodId ? { methodId: initial.methodId } : {}),
     });
     setError(refused);
@@ -174,6 +184,22 @@ export function ChargeForm({ currency, lineTax, taxClasses, shippingTaxFromStore
     </> : <Pressable testID="charge-form-add-sku" accessibilityRole="button" onPress={() => setSkuOpen(true)}
       className={`${button} bg-card self-start`}>
       <Text className="text-foreground">{`+ ${t('common.sku')}`}</Text></Pressable> : null}
+    {kind === 'custom' && (['virtual', 'downloadable'] as const).map((key) => {
+      if (!(key === 'virtual' ? virtual : downloadable)) return null;
+      const label = key === 'virtual' ? t('products.virtual') : t('products.downloadable');
+      const checked = rows[key].value === true;
+      const setRow = (open: boolean, value: boolean) => setRows(current => ({ ...current, [key]: { open, value } }));
+      return rows[key].open ? <View key={key} className="flex-row gap-2">
+        <Pressable testID={`charge-form-${key}`} accessibilityRole="switch" accessibilityLabel={label}
+          accessibilityState={{ checked }} aria-checked={checked} onPress={() => setRow(true, !checked)} className={`${button} ${checked ? 'bg-primary' : 'bg-card'}`}>
+          <Text className={checked ? 'text-primary-foreground' : 'text-foreground'}>{label}</Text></Pressable>
+        <Pressable testID={`charge-form-remove-${key}`} accessibilityRole="button" accessibilityLabel={`${t('common.remove')} ${label}`}
+          onPress={() => setRow(false, false)} className={`${button} bg-card`}>
+          <Text className="text-foreground">{t('common.remove')}</Text></Pressable>
+      </View> : <Pressable key={key} testID={`charge-form-add-${key}`} accessibilityRole="button" onPress={() => setRow(true, true)}
+        className={`${button} bg-card self-start`}>
+        <Text className="text-foreground">{`+ ${label}`}</Text></Pressable>;
+    })}
     {error ? <Text accessibilityRole="alert" className="text-destructive">{error}</Text> : null}
     <View className="flex-row gap-2">
       <Pressable accessibilityRole="button" onPress={apply} className={`${button} bg-primary`}>
