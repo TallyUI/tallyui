@@ -150,7 +150,7 @@ export function ClosureList({ rows, currency, timezone, now = () => new Date(), 
                 {row.unavailable && <Text testID={`closure-unavailable-${id}`} className="text-muted-foreground">Unavailable offline</Text>}
                 {(badge || (!wide && result)) && <View className="flex-row items-center gap-2">
                   {!wide && result}
-                  {badge && <Badge testID={`closure-badge-${id}`} className="bg-warning/15"><Text className={`${badgeTextVariants()} text-warning`}>{badge}</Text></Badge>}
+                  {badge && <Badge testID={`closure-badge-${id}`} className="bg-warning/15"><Text className={`${badgeTextVariants()} text-warning-text`}>{badge}</Text></Badge>}
                 </View>}
               </ListRow>
             );
