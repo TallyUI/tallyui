@@ -39,9 +39,17 @@ describe('ClosureList', () => {
     ]);
   });
 
-  it.each([[today, 'short', 'text-destructive'], [yesterday, 'over', 'text-success']])('colours the day result by its sign: %s', (day, sign, tone) => {
+  it.each([[today, 'short', 'text-destructive-text'], [yesterday, 'over', 'text-success']])('colours the day result by its sign: %s', (day, sign, tone) => {
     setup([row('short'), row('over', yesterday, { counted: { cash: 1025 } })]);
     expect(within(get(`closure-day-${day}`)).getByText(`${money(25)} ${sign}`).dataset.class?.split(' ')).toContain(tone);
+  });
+
+  it("a short day's result uses the muted-safe ink, the row keeps destructive", () => {
+    setup([row('short')]);
+    const dayClasses = within(get(`closure-day-${today}`)).getByText(`${money(25)} short`).dataset.class?.split(' ');
+    expect(dayClasses).toContain('text-destructive-text');
+    expect(dayClasses).not.toContain('text-destructive');
+    expect(classes('closure-difference-short')).toContain('text-destructive');
   });
 
   it('shows the raw day when it is not a date', () => {
@@ -123,15 +131,18 @@ describe('ClosureList', () => {
     expect(text('closure-counted-over')).toBe(money(1025));
     expect(text(`closure-day-${yesterday}`)).toContain(`${money(1025)} counted · ${money(25)} over`);
     expect(text(`closure-day-${older}`)).toContain(`${money(1000)} counted · Exact`);
-    for (const [id, signed, tone, tint, word] of [
-      ['short', `−${money(25)}`, 'text-destructive', 'bg-destructive/15', 'Short'],
-      ['over', `+${money(25)}`, 'text-success', 'bg-success/15', 'Over'],
-      ['exact', `${money(0)}`, 'text-muted-foreground', 'bg-muted', 'Exact'],
+    for (const [id, signed, tone, tint, word, badgeInk] of [
+      ['short', `−${money(25)}`, 'text-destructive', 'bg-destructive/15', 'Short', 'text-destructive-text'],
+      ['over', `+${money(25)}`, 'text-success', 'bg-success/15', 'Over', 'text-success'],
+      ['exact', `${money(0)}`, 'text-muted-foreground', 'bg-muted', 'Exact', 'text-muted-foreground'],
     ]) {
       expect(text(`closure-difference-${id}`)).toBe(signed);
       expect(classes(`closure-difference-${id}`)).toEqual(expect.arrayContaining(['tabular-nums', tone]));
       expect(text(`closure-result-${id}`)).toBe(word);
       expect(classes(`closure-result-${id}`)).toContain(tint);
+      const badgeClasses = within(get(`closure-result-${id}`)).getByText(word).dataset.class?.split(' ');
+      expect(badgeClasses).toContain(badgeInk);
+      if (id === 'short') expect(badgeClasses).not.toContain('text-destructive');
     }
   });
 
@@ -163,7 +174,7 @@ describe('ClosureList', () => {
       row('short', today, { expected: { cash: 1000 }, counted: { cash: 975 } }),
     ]);
     expect(text(`closure-day-${today}`)).toContain(`${money(25)} short`);
-    expect(within(get(`closure-day-${today}`)).getByText(`${money(25)} short`).dataset.class?.split(' ')).toContain('text-destructive');
+    expect(within(get(`closure-day-${today}`)).getByText(`${money(25)} short`).dataset.class?.split(' ')).toContain('text-destructive-text');
   });
 
   it('filters All, Open and Closed without changing the scope count', () => {

@@ -56,6 +56,10 @@ describe.each([['base', base], ['light', light]] as const)('%s theme contrast', 
     expect(contrast(colors[foreground], colors[background])).toBeGreaterThanOrEqual(minimum);
   });
 
+  it.each(['muted', 'accent', 'card', 'background', 'bad-bg'])('destructive-text on %s meets AA', (surface) => {
+    expect(contrast(colors['destructive-text'], colors[surface])).toBeGreaterThanOrEqual(4.5);
+  });
+
   // Light control borders match WCPOS v2 (#756): lighter than 3:1, but still stronger than the plain border.
   it.each(['background', 'card', 'muted'] as const)('input stands out more than border on %s', (bg) => {
     expect(contrast(colors.input, colors[bg])).toBeGreaterThan(contrast(colors.border, colors[bg]));
@@ -85,6 +89,10 @@ describe('dark theme contrast', () => {
     expect(contrast(dark[foreground], dark[background])).toBeGreaterThanOrEqual(minimum);
   });
 
+  it.each(['muted', 'accent', 'card', 'background', 'bad-bg'])('destructive-text on %s meets AA', (surface) => {
+    expect(contrast(dark['destructive-text'], dark[surface])).toBeGreaterThanOrEqual(4.5);
+  });
+
   // WCPOS v2's dark surface step: popover is card, accent is muted, muted one oklch L step above card.
   it('popover is card, as in v2', () => {
     expect(dark.popover).toBe(dark.card);
@@ -103,7 +111,7 @@ describe('dark theme contrast', () => {
   });
 });
 
-it.each(['primary', 'ring', 'muted-foreground', 'input', 'success', 'warning', 'info', 'price', 'ok', 'ok-bg', 'warning-text', 'warning-bg', 'bad', 'bad-bg', 'c1', 'c2', 'c3', 'c4', 'c5', 'chart-1', 'chart-2', 'chart-3', 'chart-4', 'chart-5'])('%s matches in both light blocks', (name) => {
+it.each(['primary', 'ring', 'muted-foreground', 'input', 'success', 'warning', 'info', 'price', 'ok', 'ok-bg', 'warning-text', 'warning-bg', 'destructive-text', 'bad', 'bad-bg', 'c1', 'c2', 'c3', 'c4', 'c5', 'chart-1', 'chart-2', 'chart-3', 'chart-4', 'chart-5'])('%s matches in both light blocks', (name) => {
   expect(base[name]).toBe(light[name]);
 });
 
