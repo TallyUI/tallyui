@@ -693,7 +693,8 @@ describe('readWooCapabilities', () => {
   // Woo 16b: stock WCPOS 2.0.4+ (2.0 line) sends ['products_id_fast_path'] or no array; its version is the fallback.
   // Coupons-off cases are not tested: only the /site version gates coupons (1.9.0+), so a 2.0.4 store always has them.
   it.each([
-    [['products_id_fast_path'], '2.0.9', 9], [undefined, '2.0.4', 6], [['order_create_v5'], '2.0.4', 8],
+    [['products_id_fast_path'], '2.0.9', 9], [['products_id_fast_path'], '2.0.10', 9], [undefined, '2.0.10', 9],
+    [undefined, '2.0.4', 6], [['order_create_v5'], '2.0.4', 8],
     [['products_id_fast_path'], '2.0.6', 6], [['products_id_fast_path'], '2.0.7', 9],
     [undefined, '2.0.7', 9], [['order_create_v5'], '2.0.7', 8],
   ])('H1/H3: with capabilities %j, stock site version %s gives order version %i', async (capabilities, wcpos_version, orderCreate) => {
