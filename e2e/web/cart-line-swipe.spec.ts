@@ -92,4 +92,25 @@ test.describe('Cart line strip swipe (PARITY row 3)', () => {
     await dragLeft(page, Math.ceil(width * 0.7) + 1, row, 'Shirt');
     await expect(row).toHaveCount(0);
   });
+
+  test('E6: a drag that leaves the cart panel still removes the line', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto('/pos/catalogue-search-row');
+    await page.getByTestId('product-tile-Shirt').click();
+    const row = page.getByTestId('cart-line-row').filter({ hasText: 'Shirt' });
+    // The cart is a w-96 panel right of the catalogue; the row spans it, so the row's left edge is the panel's.
+    const rowBox = (await row.boundingBox())!;
+    const strip = (await row.getByTestId('cart-line-strip-actions').boundingBox())!.width;
+    const name = (await row.getByText('Shirt', { exact: true }).boundingBox())!;
+    const [x, y] = [name.x + name.width - 8, name.y + name.height / 2];
+    // 40 px into the catalogue, and past removePoint (line-strip-geometry.ts) so the release removes.
+    const removePoint = Math.max(strip + 56, Math.round(rowBox.width * 0.6));
+    const to = Math.min(rowBox.x - 40, x - removePoint - 10);
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(to, y, { steps: 12 });
+    // react-native-web ends a responder on selectionchange; the strip refuses termination, so the release past removePoint still removes. (A selection painted over the catalogue during the drag is a known gap, see the PR.)
+    await page.mouse.up();
+    await expect(row).toHaveCount(0);
+  });
 });
