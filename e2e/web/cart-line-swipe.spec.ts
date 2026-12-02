@@ -110,7 +110,7 @@ test.describe('Cart line strip swipe (PARITY row 3)', () => {
     await page.mouse.down();
     await page.mouse.move(to, y, { steps: 12 });
     // The press on the name must not grow a text selection over the catalogue (react-native-web ends a responder on selectionchange).
-    expect.soft(await page.evaluate(() => getSelection()?.toString() ?? '')).toBe('');
+    expect(await page.evaluate(() => getSelection()?.toString() ?? '')).toBe('');
     await page.mouse.up();
     await expect(row).toHaveCount(0);
   });
