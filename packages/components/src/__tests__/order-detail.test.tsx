@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { useEffect } from 'react';
 import { Text } from 'react-native';
 import { PortalHost } from '@tallyui/primitives';
 import { OrderDetail } from '../order/order-detail';
@@ -114,6 +115,39 @@ describe('OrderDetail', () => {
   it('draws no actions row when no action is passed', () => {
     render(<OrderDetail {...base} footerSlot={<Text>Note</Text>} />);
     expect(screen.queryByTestId('order-detail-actions')).toBeNull();
+  });
+  it('keeps the footer mounted while onRefund comes and goes', () => {
+    let mounts = 0;
+    function Probe() {
+      useEffect(() => { mounts += 1; }, []);
+      return <Text testID="footer-probe">Footer</Text>;
+    }
+    const { rerender } = render(<OrderDetail {...base} footerSlot={<Probe />} />);
+    const footer = screen.getByTestId('footer-probe');
+    expect(screen.queryByTestId('order-detail-actions')).toBeNull();
+
+    rerender(<OrderDetail {...base} footerSlot={<Probe />} onRefund={vi.fn()} />);
+    expect(screen.getByTestId('footer-probe')).toBe(footer);
+    expect(mounts).toBe(1);
+    expect(screen.getByTestId('order-detail-actions')).toBeDefined();
+    expect(screen.getByTestId('order-detail-refund')).toBeDefined();
+
+    rerender(<OrderDetail {...base} footerSlot={<Probe />} />);
+    expect(screen.getByTestId('footer-probe')).toBe(footer);
+    expect(mounts).toBe(1);
+    expect(screen.queryByTestId('order-detail-actions')).toBeNull();
+  });
+  it('keeps the payment slot mounted when Sync arrives', () => {
+    let mounts = 0;
+    function Probe() {
+      useEffect(() => { mounts += 1; }, []);
+      return <Text testID="payment-probe">Payment</Text>;
+    }
+    const { rerender } = render(<OrderDetail {...base} paymentSlot={<Probe />} />);
+    const payment = screen.getByTestId('payment-probe');
+    rerender(<OrderDetail {...base} paymentSlot={<Probe />} onSync={vi.fn()} />);
+    expect(screen.getByTestId('payment-probe')).toBe(payment);
+    expect(mounts).toBe(1);
   });
   it('each action button shows only when its callback is passed and calls it', () => {
     const actions = { onReceipt: 'order-detail-receipt', onSync: 'order-detail-sync', onReopen: 'order-detail-reopen' };

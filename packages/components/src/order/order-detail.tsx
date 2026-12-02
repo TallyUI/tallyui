@@ -183,12 +183,12 @@ export function OrderDetail({
       </View>
     </ScrollView>
   );
-  if (!onReopen && !onSync && !onReceipt && !onRefund && !onDelete) return scroll;
+  // Keep one root so changing actions never remounts the scroll or its slots (#1640).
   return (
     <View className="flex-1">
       {scroll}
       {/* v2's pinned order footer (orders/edit/view.tsx): Delete, Refund and Sync on the left, Receipt and Re-open on the right. */}
-      <View testID="order-detail-actions" className="flex-row flex-wrap items-center justify-between gap-2 border-t border-border p-4">
+      {(onDelete || onRefund || onSync || onReceipt || onReopen) && <View testID="order-detail-actions" className="flex-row flex-wrap items-center justify-between gap-2 border-t border-border p-4">
         <View className="min-w-0 shrink flex-row flex-wrap gap-2">
           {onDelete && <Button variant="outline" className="border-destructive" testID="order-detail-delete" onPress={() => setDeleteOpen(true)}>
             <UIText className="text-destructive">Delete</UIText></Button>}
@@ -201,7 +201,7 @@ export function OrderDetail({
           {onReopen && <Button testID="order-detail-reopen" onPress={onReopen} disabled={reopenDisabled}
             accessibilityState={{ disabled: reopenDisabled }}><UIText>Re-open</UIText></Button>}
         </View>
-      </View>
+      </View>}
       {onDelete && <ConfirmDialog
         testID="order-detail-delete-dialog"
         title={`Delete order ${orderNumber}`}
