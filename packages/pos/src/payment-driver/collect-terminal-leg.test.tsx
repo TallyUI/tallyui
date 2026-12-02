@@ -322,7 +322,7 @@ describe('collectTerminalLeg', () => {
     expect(sale.result.current.order.payments[0].partial).toMatchObject({ status: 'captured', chargedMinor: 0 });
   });
 
-  it.each([899.5, -5])('(a15) keeps the leg pending without a partial for invalid reader amount %s', async amountMinor => {
+  it.each([899.5, -5, 1100.5])('(a15) keeps the leg pending without a partial for invalid reader amount %s', async amountMinor => {
     const sale = liveSale();
     const collection = sale.start(stub(async () => ({ ...authorized, outcome: 'captured', amountMinor })));
     await act(async () => { expect(await collection).toMatchObject({ outcome: 'unrecorded', failureReason: 'invalid_amount', chargedMinor: null }); });
@@ -337,6 +337,17 @@ describe('collectTerminalLeg', () => {
       return { ...authorized, outcome: 'captured', amountMinor: 400 };
     }));
     await act(async () => { expect(await collection).toMatchObject({ outcome: 'unrecorded', failureReason: 'partial_unrecorded', chargedMinor: 400 }); });
+    sale.expectLeg('voided', 0, 0);
+    expect(sale.result.current.order.payments[0].partial).toBeUndefined();
+  });
+
+  it('(a20) reports an over-charge partial refused after the pending leg was voided', async () => {
+    const sale = liveSale();
+    const collection = sale.start(stub(async ({ legId }) => {
+      expect(sale.result.current.voidTender(legId)).toBe(true);
+      return { ...authorized, outcome: 'captured', amountMinor: 1100 };
+    }));
+    await act(async () => { expect(await collection).toMatchObject({ outcome: 'unrecorded', failureReason: 'partial_unrecorded', chargedMinor: 1100 }); });
     sale.expectLeg('voided', 0, 0);
     expect(sale.result.current.order.payments[0].partial).toBeUndefined();
   });
