@@ -150,6 +150,7 @@ export { wooStoreSettings, readWooCapabilities, WOO_ORDER_CREATE_VERSION, WOO_NO
 export { createWooCustomers, toWooCustomer } from './customers';
 export { createWooOrders, toWooStoreOrder } from './orders';
 export { createWooRefunds, toWooStoreRefund } from './refunds';
+export { wooRecordMethods } from './commands/money-body';
 export { createWooCommandTransport, toWooOrderPayload, type WooCommandTransportOptions } from './commands/transport';
 export { createWooRegisterTransport, wooApproveSession, type WooRegisterTransportOptions } from './commands/register-transport';
 export type { ApproverCredentials } from '@tallyui/core';
