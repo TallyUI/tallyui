@@ -76,7 +76,7 @@ export function ClosureList({ rows, currency, timezone, now = () => new Date(), 
     }
     return (
       <View testID={`closure-day-${day}`} className="flex-row items-center justify-between bg-muted px-3 py-2">
-        <Text className="text-muted-foreground">{day === today ? 'Today' : day === yesterday ? 'Yesterday' : longDate}</Text>
+        <Text>{day === today ? 'Today' : day === yesterday ? 'Yesterday' : longDate}</Text>
         {summary && <Text className="text-muted-foreground tabular-nums">{`${money(counted)} counted · `}<Text className={resultTone(counted - expected)}>{summary}</Text></Text>}
       </View>
     );
