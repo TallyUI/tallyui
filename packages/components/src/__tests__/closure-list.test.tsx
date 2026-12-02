@@ -131,15 +131,18 @@ describe('ClosureList', () => {
     expect(text('closure-counted-over')).toBe(money(1025));
     expect(text(`closure-day-${yesterday}`)).toContain(`${money(1025)} counted · ${money(25)} over`);
     expect(text(`closure-day-${older}`)).toContain(`${money(1000)} counted · Exact`);
-    for (const [id, signed, tone, tint, word] of [
-      ['short', `−${money(25)}`, 'text-destructive', 'bg-destructive/15', 'Short'],
-      ['over', `+${money(25)}`, 'text-success', 'bg-success/15', 'Over'],
-      ['exact', `${money(0)}`, 'text-muted-foreground', 'bg-muted', 'Exact'],
+    for (const [id, signed, tone, tint, word, badgeInk] of [
+      ['short', `−${money(25)}`, 'text-destructive', 'bg-destructive/15', 'Short', 'text-destructive-text'],
+      ['over', `+${money(25)}`, 'text-success', 'bg-success/15', 'Over', 'text-success'],
+      ['exact', `${money(0)}`, 'text-muted-foreground', 'bg-muted', 'Exact', 'text-muted-foreground'],
     ]) {
       expect(text(`closure-difference-${id}`)).toBe(signed);
       expect(classes(`closure-difference-${id}`)).toEqual(expect.arrayContaining(['tabular-nums', tone]));
       expect(text(`closure-result-${id}`)).toBe(word);
       expect(classes(`closure-result-${id}`)).toContain(tint);
+      const badgeClasses = within(get(`closure-result-${id}`)).getByText(word).dataset.class?.split(' ');
+      expect(badgeClasses).toContain(badgeInk);
+      if (id === 'short') expect(badgeClasses).not.toContain('text-destructive');
     }
   });
 

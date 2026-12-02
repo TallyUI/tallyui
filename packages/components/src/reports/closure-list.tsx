@@ -129,7 +129,7 @@ export function ClosureList({ rows, currency, timezone, now = () => new Date(), 
             const word = diff < 0 ? 'Short' : diff > 0 ? 'Over' : 'Exact';
             const tone = resultTone(diff);
             const tint = diff < 0 ? 'bg-destructive/15' : diff > 0 ? 'bg-success/15' : 'bg-muted';
-            const result = figures && <Badge testID={`closure-result-${id}`} className={tint}><Text className={`${badgeTextVariants()} ${tone}`}>{word}</Text></Badge>;
+            const result = figures && <Badge testID={`closure-result-${id}`} className={tint}><Text className={`${badgeTextVariants()} ${dayTone(diff)}`}>{word}</Text></Badge>;
             const chevron = <ChevronRightIcon testID={`closure-chevron-${id}`} size={16} className="text-muted-foreground" />;
             const badge = row.unsynced ? 'Unsynced' : closure.reason === 'store_switch' ? 'Carried'
               : (closure.correctionsCount ?? closure.corrections?.length ?? 0) > 0 ? 'Corrected' : null;
