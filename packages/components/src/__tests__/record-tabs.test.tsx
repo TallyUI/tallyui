@@ -18,6 +18,14 @@ const isHidden = (el: HTMLElement) => {
 };
 
 describe('RecordTabs', () => {
+  it('passes copyText to the JSON tab', () => {
+    const copyText = vi.fn();
+    render(<RecordTabs tabs={[{ value: 'view', label: 'View', content: <Text>V</Text> }]} json={order} copyText={copyText} />);
+    fireEvent.click(screen.getByTestId('record-tabs-tab-json'));
+    fireEvent.click(screen.getByTestId('record-tabs-json-copy-root'));
+    expect(copyText).toHaveBeenCalledWith(JSON.stringify(order, null, 2));
+  });
+
   it('(a) takes the labels from tabs, and JSON is always the last tab', () => {
     const tabs: RecordTab[] = [
       { value: 'view', label: 'View', content: <Text>V</Text> },

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import { Circle } from 'react-native-svg';
 import { isCanonicalUuid, normalizeUuid, scannerDeviceKey, type ScannerConnectionType } from '@tallyui/pos';
+import { useT } from '../i18n';
 import { Button } from '../ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from '../ui/dialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../ui/dropdown-menu';
@@ -39,6 +40,7 @@ export function scannerStatusLabel(connectionType: ScannerConnectionType, live: 
 
 export function BarcodeInputSources({ profiles, controls: { hid, serial }, onRemove, onOpenGuide, onAddProfile }:
   NonNullable<BarcodeScanningSettingsProps['inputSources']>) {
+  const t = useT();
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState('');
   const [error, setError] = useState('');
@@ -127,7 +129,7 @@ export function BarcodeInputSources({ profiles, controls: { hid, serial }, onRem
             <Button testID="scanner-advanced-trigger" variant="outline" size="sm"><Text>{trigger}</Text></Button>
           </DialogTrigger>
         )} />
-        <DialogContent side="right" showClose closeLabel="Close" testID="scanner-advanced-content">
+        <DialogContent side="right" showClose closeLabel={t('common.close')} testID="scanner-advanced-content">
           <DialogTitle>{trigger}</DialogTitle>
           <DialogDescription>A direct connection identifies scans by the device itself instead of by typing speed. The scanner must first be switched out of keyboard mode using a barcode from its manual.</DialogDescription>
           <View className="flex-row flex-wrap gap-2">
