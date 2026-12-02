@@ -68,6 +68,7 @@
 	"pos_cart.split_line": "Split {name}",
 	"pos_cart.split_qty": "Split",
 	"pos_cart.use_different_address": "Use a different address",
+	"pos_cart.will_be_backordered": "{name} will be backordered",
 	"pos_checkout.after_this_payment": "After this payment · {amount}",
 	"pos_checkout.amount_each": "{amount} each",
 	"pos_checkout.cancel_and_void": "Cancel and void",
