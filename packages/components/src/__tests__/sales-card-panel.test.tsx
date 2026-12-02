@@ -1,8 +1,8 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { formatMoney } from '@tallyui/core';
 import { PortalHost } from '@tallyui/primitives';
-import { csvFromCells, salesFigures, type ReportOrder, type SalesFigures } from '@tallyui/pos';
+import { csvFromCells, salesFigures, type ReportOrder, type ReportTable, type SalesFigures } from '@tallyui/pos';
 import { SalesCardPanel, SalesCards, type SalesCardPanelProps, type SalesPanelId } from '../reports';
 
 const day = { from: '2026-11-11', to: '2026-11-11' };
@@ -238,6 +238,69 @@ describe('SalesCards legends', () => {
 const rounded = figuresOf([order('r', 1000, { taxMinor: 91, roundingMinor: -2,
   lines: [{ key: 'p-r', name: 'Coffee', quantity: 1, netMinor: 911, taxMinor: 91 }],
   taxes: [{ ratePpm: 100_000, label: 'GST', taxMinor: 91, netMinor: 911 }] })]);
+
+describe('SalesCardPanel printing', () => {
+  it('has no Print button without onPrint', () => {
+    setup('payments', payments);
+    expect(screen.queryByTestId('detail-panel-print')).toBeNull();
+  });
+
+  it.each([['payments', payments], ['taxes', rounded]] as const)('prints the same head, rows and total as the %s CSV', async (card, figures) => {
+    const onPrint = vi.fn<(table: ReportTable) => void>();
+    const { onExportCsv } = setup(card, figures, { onPrint });
+    fireEvent.click(screen.getByTestId('detail-panel-export'));
+    await act(async () => { fireEvent.click(screen.getByTestId('detail-panel-print')); });
+    const [table] = onPrint.mock.calls[0];
+    expect(table.rows).toHaveLength(2);
+    expect(csvFromCells([table.head, ...table.rows.map((row) => row.cells), table.total])).toBe(onExportCsv.mock.calls[0][0]);
+  });
+
+  it.each([['GBP', 10, 25], ['JPY', 1000, 2500]] as const)('prints raw %s money in major units with right-aligned money columns', async (currency, amount, total) => {
+    const onPrint = vi.fn<(table: ReportTable) => void>();
+    setup('payments', payments, { currency, onPrint });
+    await act(async () => { fireEvent.click(screen.getByTestId('detail-panel-print')); });
+    const [table] = onPrint.mock.calls[0];
+    expect(table.keys).toEqual(['method', 'orders', 'amount', 'share']);
+    expect(table.types).toEqual(['text', 'number', 'money', 'number']);
+    expect(table.align).toEqual(['left', 'right', 'right', 'right']);
+    expect(table.rows[1]).toEqual({ key: 'unknown', cells: ['Unknown', '1', formatMoney({ amount: 1000, currency }), '40.0%'], raw: ['Unknown', 1, amount, 40] });
+    expect(table.totalRaw).toEqual(['Total', 2, total, '']);
+  });
+
+  it.each([
+    ['rejecting', (): Promise<never> => Promise.reject(new Error('offline'))],
+    ['returning false', (): boolean => false],
+    ['throwing', (): never => { throw new Error('offline'); }],
+  ] as const)('shows the failure line for onPrint %s', async (_label, onPrint) => {
+    setup('payments', payments, { onPrint });
+    fireEvent.click(screen.getByTestId('detail-panel-print'));
+    expect((await screen.findByTestId('detail-panel-error')).textContent).toBe('Could not print. Try again.');
+  });
+
+  it('disables Print while printing', () => {
+    const onPrint = vi.fn();
+    setup('payments', payments, { printing: true, onPrint });
+    const button = screen.getByTestId('detail-panel-print');
+    expect(button.getAttribute('aria-disabled')).toBe('true');
+    fireEvent.click(button);
+    expect(onPrint).not.toHaveBeenCalled();
+  });
+
+  it('clears the failure on retry and disables Print until the retry finishes', async () => {
+    let finish!: () => void;
+    const pending = new Promise<void>((resolve) => { finish = resolve; });
+    setup('payments', payments, { onPrint: vi.fn().mockReturnValueOnce(false).mockReturnValueOnce(pending) });
+    const button = screen.getByTestId('detail-panel-print');
+    fireEvent.click(button);
+    await screen.findByTestId('detail-panel-error');
+    fireEvent.click(button);
+    expect(screen.queryByTestId('detail-panel-error')).toBeNull();
+    expect(button.getAttribute('aria-disabled')).toBe('true');
+    await act(async () => { finish(); });
+    expect(button.getAttribute('aria-disabled')).not.toBe('true');
+  });
+});
+
 /** A shown money cell back to minor units; '' is no amount. */
 const minorOf = (cell: string | null) => {
   if (cell === '') return 0;
