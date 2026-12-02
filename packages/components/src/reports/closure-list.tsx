@@ -1,0 +1,162 @@
+import { Fragment, useState, type JSX, type ReactNode } from 'react';
+import { View, useWindowDimensions } from 'react-native';
+import { minorUnitDigits, useFormatMoney } from '@tallyui/core';
+import { presetRange, settledOf, varianceText } from '@tallyui/pos';
+import { varianceWord } from '../register/register-count';
+import { Badge, badgeTextVariants } from '../ui/badge';
+import { Card } from '../ui/card';
+import { ChevronRightIcon } from '../ui/icon/chevron-right-icon';
+import { ListRow } from '../ui/list-row';
+import { Tabs, TabsList, TabsTrigger } from '../ui/tabs';
+import { Text } from '../ui/text';
+import type { ClosureRow } from './closure-rows';
+
+const WIDE_MIN_WIDTH = 768;
+export type ClosureFilter = 'all' | 'open' | 'closed';
+
+export interface ClosureListProps {
+  rows: readonly ClosureRow[];
+  currency: string;
+  timezone: string;
+  now?: () => Date;
+  openSessions?: number;
+  sessionRows?: ReactNode;
+  scopeFrom?: string;
+  scopeTo?: string;
+  scopeDay?: string;
+  status?: ReactNode;
+  footer?: ReactNode;
+  showEmpty?: boolean;
+  unknown?: boolean;
+  filter?: ClosureFilter;
+  onFilterChange?: (filter: ClosureFilter) => void;
+  onSelect?: (row: ClosureRow) => void;
+}
+
+export function ClosureList({ rows, currency, timezone, now = () => new Date(), openSessions = 0,
+  sessionRows, scopeFrom, scopeTo, scopeDay, status, footer, showEmpty = true, unknown,
+  filter: controlledFilter, onFilterChange, onSelect }: ClosureListProps): JSX.Element {
+  const [localFilter, setLocalFilter] = useState<ClosureFilter>('all');
+  const filter = controlledFilter ?? localFilter;
+  const wide = useWindowDimensions().width >= WIDE_MIN_WIDTH;
+  const at = now();
+  const today = presetRange('today', at, timezone).from;
+  const yesterday = presetRange('yesterday', at, timezone).from;
+  const inPeriod = !scopeFrom || !scopeTo || (scopeFrom <= today && today <= scopeTo);
+  const openCount = inPeriod ? openSessions : 0;
+  const count = rows.length + openCount;
+  const date = new Intl.DateTimeFormat(undefined, { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+  const time = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+    ...(timezone === 'device' ? {} : { timeZone: timezone }) });
+  const formatMoney = useFormatMoney();
+  const money = (minor: number) => formatMoney({ amount: minor, currency }) ?? '';
+  const digits = minorUnitDigits(currency);
+  const formatMajor = (major: number) => money(Math.round(major * 10 ** digits));
+
+  const groups = new Map<string, { row: ClosureRow; figures: ReturnType<typeof settledOf> }[]>();
+  for (const row of [...rows].sort((first, second) => second.day.localeCompare(first.day))) {
+    const entry = { row, figures: settledOf(row.closure) };
+    const group = groups.get(row.day);
+    if (group) group.push(entry);
+    else groups.set(row.day, [entry]);
+  }
+  const resultTone = (diff: number) => diff < 0 ? 'text-destructive' : diff > 0 ? 'text-success' : 'text-muted-foreground';
+  const dayHeading = (day: string) => {
+    const parsed = new Date(`${day}T00:00:00Z`);
+    const longDate = !Number.isNaN(parsed.valueOf()) && parsed.toISOString().slice(0, 10) === day ? date.format(parsed) : day;
+    const dayFigures = groups.get(day)?.map(({ figures }) => figures);
+    let counted = 0, expected = 0;
+    let summary: string | undefined;
+    if (dayFigures?.every((figures) => figures !== null)) {
+      for (const figures of dayFigures) {
+        counted += figures.counted.cash ?? 0;
+        expected += figures.expected.cash ?? 0;
+      }
+      summary = varianceText(counted - expected, digits, formatMajor, varianceWord);
+    }
+    return (
+      <View testID={`closure-day-${day}`} className="flex-row items-center justify-between bg-muted px-3 py-2">
+        <Text>{day === today ? 'Today' : day === yesterday ? 'Yesterday' : longDate}</Text>
+        {summary && <Text className="text-muted-foreground tabular-nums">{`${money(counted)} counted · `}<Text className={resultTone(counted - expected)}>{summary}</Text></Text>}
+      </View>
+    );
+  };
+
+  return (
+    <Card testID="closure-list">
+      <View className="flex-row items-center justify-between px-3 py-2">
+        <Tabs value={filter} onValueChange={(value) => {
+          setLocalFilter(value as ClosureFilter);
+          onFilterChange?.(value as ClosureFilter);
+        }}>
+          <TabsList>{(['all', 'open', 'closed'] as const).map((value) => (
+            <TabsTrigger key={value} value={value} testID={`closures-filter-${value}`}>
+              <Text>{value === 'all' ? 'All' : value === 'open' ? 'Open' : 'Closed'}</Text>
+            </TabsTrigger>
+          ))}</TabsList>
+        </Tabs>
+        {!unknown && <Text className="text-muted-foreground">{`${count} ${count === 1 ? 'session' : 'sessions'}`}</Text>}
+      </View>
+      {wide && <View testID="closures-head" className="flex-row items-center gap-3 px-3 py-2">
+        <Text className="flex-1">Closure</Text>
+        {['Expected', 'Counted', 'Difference'].map((label) => <Text key={label} className="w-28 text-right">{label}</Text>)}
+        <Text className="w-20 text-right">Result</Text>
+      </View>}
+      {(openCount > 0 || groups.has(today)) && dayHeading(today)}
+      <View style={filter === 'closed' || !inPeriod ? { display: 'none' } : undefined}>{sessionRows}</View>
+      {scopeDay === today && !groups.has(today) && openCount > 0 && filter !== 'open' && (
+        <ListRow size="sm"><Text className="text-muted-foreground">No closures today</Text></ListRow>
+      )}
+      {status}
+      {count === 0 && showEmpty && <Text testID="closures-empty" className="p-4">No closures in this period</Text>}
+      {filter !== 'open' && renderDay(today)}
+      {filter !== 'open' && Array.from(groups.keys(), (day) => day !== today && renderDay(day))}
+      {footer}
+    </Card>
+  );
+
+  function renderDay(day: string) {
+    return (
+      <Fragment key={day}>
+        {day !== today && dayHeading(day)}
+        {groups.get(day)?.map(
+          ({ row, figures }) => {
+            const { closure } = row;
+            const { id } = closure;
+            const expected = figures?.expected.cash ?? 0, counted = figures?.counted.cash ?? 0;
+            const diff = counted - expected;
+            const word = diff < 0 ? 'Short' : diff > 0 ? 'Over' : 'Exact';
+            const tone = resultTone(diff);
+            const tint = diff < 0 ? 'bg-destructive/15' : diff > 0 ? 'bg-success/15' : 'bg-muted';
+            const result = figures && <Badge testID={`closure-result-${id}`} className={tint}><Text className={`${badgeTextVariants()} ${tone}`}>{word}</Text></Badge>;
+            const chevron = <ChevronRightIcon testID={`closure-chevron-${id}`} size={16} className="text-muted-foreground" />;
+            const badge = row.unsynced ? 'Unsynced' : closure.reason === 'store_switch' ? 'Carried'
+              : (closure.correctionsCount ?? closure.corrections?.length ?? 0) > 0 ? 'Corrected' : null;
+            const expectedText = figures ? money(expected) : '—', countedText = figures ? money(counted) : '—';
+            const signed = figures ? `${diff < 0 ? '−' : diff > 0 ? '+' : ''}${money(Math.abs(diff))}` : '—';
+            return (
+              <ListRow key={id} testID={`closure-row-${id}`} disabled={row.unavailable} onPress={() => onSelect?.(row)}
+                className="border-t border-b-0 px-4" bodyClassName="gap-1"
+                trailing={wide ? <View className="flex-row items-center gap-3">
+                  <Text testID={`closure-expected-${id}`} className="w-28 text-right text-muted-foreground tabular-nums">{expectedText}</Text>
+                  <Text testID={`closure-counted-${id}`} className="w-28 text-right tabular-nums">{countedText}</Text>
+                  <Text testID={`closure-difference-${id}`} className={`w-28 text-right tabular-nums ${tone}`}>{signed}</Text>
+                  <View className="w-20 items-end">{result}</View>
+                  {chevron}
+                </View> : chevron}>
+                <Text>{`Closure #${closure.number} · ${row.registerName ?? closure.registerId.slice(0, 8)}`}</Text>
+                <Text className="text-muted-foreground">{`${time.format(new Date(closure.openedAt))} → ${time.format(new Date(closure.closedAt))} · ${row.closerName ?? 'Unknown cashier'}`}</Text>
+                {!wide && <Text testID={`closure-figures-${id}`} className="text-muted-foreground tabular-nums">{`Expected ${expectedText} · Counted ${countedText} · Difference `}<Text className={tone}>{signed}</Text></Text>}
+                {row.unavailable && <Text testID={`closure-unavailable-${id}`} className="text-muted-foreground">Unavailable offline</Text>}
+                {(badge || (!wide && result)) && <View className="flex-row items-center gap-2">
+                  {!wide && result}
+                  {badge && <Badge testID={`closure-badge-${id}`} className="bg-warning/15"><Text className={`${badgeTextVariants()} text-warning-text`}>{badge}</Text></Badge>}
+                </View>}
+              </ListRow>
+            );
+          },
+        )}
+      </Fragment>
+    );
+  }
+}

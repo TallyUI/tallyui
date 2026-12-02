@@ -1,0 +1,193 @@
+import * as React from 'react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { formatMoney, type StoreClosure } from '@tallyui/core';
+import { ClosureList, type ClosureListProps, type ClosureRow } from '../reports';
+
+const tablet = { width: 1024, height: 768, scale: 1, fontScale: 1 };
+let dimensions = tablet;
+vi.mock('react-native', async (importOriginal) => {
+  const rn = await importOriginal<typeof import('react-native')>();
+  const withClass = (Base: React.ElementType) => React.forwardRef((props: { className?: string }, ref) =>
+    <Base ref={ref} {...props} dataSet={{ class: props.className }} />);
+  return { ...rn, useWindowDimensions: () => dimensions, View: withClass(rn.View),
+    Text: withClass(rn.Text), Pressable: withClass(rn.Pressable) };
+});
+afterEach(() => { cleanup(); dimensions = tablet; });
+
+const today = '2026-12-03', yesterday = '2026-12-02', older = '2026-12-01';
+const defaults = { now: () => new Date('2026-12-02T11:30:00Z'), timezone: 'Pacific/Auckland', currency: 'NZD' };
+const row = (id: string, day = today, closure: Partial<StoreClosure> = {}): ClosureRow => ({ day, closure: {
+  id, number: 7, registerId: 'register-front', sessionId: `s-${id}`, reason: 'Day end',
+  openedAt: '2026-12-02T11:00:00Z', closedAt: '2026-12-02T11:25:00Z', printCount: 0, unsyncedCount: 0,
+  expected: { cash: 1000 }, counted: { cash: 975 }, ...closure,
+} });
+const setup = (rows: readonly ClosureRow[], props: Partial<ClosureListProps> = {}) =>
+  render(<ClosureList {...defaults} rows={rows} {...props} />);
+const money = (amount: number) => formatMoney({ amount, currency: defaults.currency });
+const get = (id: string) => screen.getByTestId(id);
+const text = (id: string) => get(id).textContent;
+const classes = (id: string) => get(id).getAttribute('data-class')?.split(' ');
+const clickTab = (name: string) => fireEvent.click(get(`closures-filter-${name}`));
+
+describe('ClosureList', () => {
+  it("renders today's rows under today's heading when a later day exists", () => {
+    const later = '2026-12-04';
+    setup([row('now'), row('later', later)]);
+    expect(screen.getAllByTestId(/^closure-(day|row)-/).map((el) => el.dataset.testid)).toEqual([
+      `closure-day-${today}`, 'closure-row-now', `closure-day-${later}`, 'closure-row-later',
+    ]);
+  });
+
+  it.each([[today, 'short', 'text-destructive'], [yesterday, 'over', 'text-success']])('colours the day result by its sign: %s', (day, sign, tone) => {
+    setup([row('short'), row('over', yesterday, { counted: { cash: 1025 } })]);
+    expect(within(get(`closure-day-${day}`)).getByText(`${money(25)} ${sign}`).dataset.class?.split(' ')).toContain(tone);
+  });
+
+  it('shows the raw day when it is not a date', () => {
+    setup([row('bad', 'oops')]);
+    expect(within(get('closure-day-oops')).getByText('oops')).toBeTruthy();
+  });
+
+  it.each([1024, 375])('has a chevron on each row at width %i', (width) => {
+    dimensions = { ...tablet, width };
+    setup([row('first'), row('second')]);
+    for (const id of ['first', 'second']) expect(within(get(`closure-row-${id}`)).getByTestId(`closure-chevron-${id}`)).toBeTruthy();
+  });
+
+  it('groups stamped days newest first and keeps input order within a day', () => {
+    const rows = Object.freeze([row('first', older), row('b', yesterday), row('a', today), row('c', yesterday)]);
+    setup(rows);
+    expect(screen.getAllByTestId(/^closure-(day|row)-/).map((el) => el.dataset.testid)).toEqual([
+      `closure-day-${today}`, 'closure-row-a', `closure-day-${yesterday}`, 'closure-row-b', 'closure-row-c',
+      `closure-day-${older}`, 'closure-row-first',
+    ]);
+    expect(text(`closure-day-${yesterday}`)).toContain(`${money(1950)} counted · ${money(50)} short`);
+  });
+
+  it('shows only Unsynced before Corrected, and puts the drawer result last', () => {
+    dimensions = { ...tablet, width: 375 };
+    setup([{ ...row('a', today, { correctionsCount: 1 }), unsynced: true }, row('b', today, { correctionsCount: 2 })]);
+    expect(text('closure-badge-a')).toBe('Unsynced');
+    expect(within(get('closure-row-a')).queryByText('Corrected')).toBeNull();
+    expect(text('closure-badge-b')).toBe('Corrected');
+    expect(get('closure-result-a').nextElementSibling).toBe(get('closure-badge-a'));
+  });
+
+  it('badges carried closures after Unsynced and before Corrected', () => {
+    const carried = { reason: 'store_switch', correctionsCount: 1 };
+    setup([{ ...row('a', today, carried), unsynced: true }, row('b', today, carried), row('c')]);
+    expect(text('closure-badge-a')).toBe('Unsynced');
+    expect(text('closure-badge-b')).toBe('Carried');
+    expect(classes('closure-badge-b')).toContain('bg-warning/15');
+    expect(screen.queryByTestId('closure-badge-c')).toBeNull();
+  });
+
+  it('opens the tapped closure', () => {
+    const onSelect = vi.fn();
+    const tapped = { ...row('b'), registerName: 'Front counter', closerName: 'Ana' };
+    setup([row('a'), tapped], { onSelect });
+    expect(within(get('closure-row-b')).getByText('Closure #7 · Front counter')).toBeTruthy();
+    fireEvent.click(get('closure-row-b'));
+    expect(onSelect).toHaveBeenCalledExactlyOnceWith(tapped);
+  });
+
+  it('labels Today and Yesterday in store time', () => {
+    setup([row('a'), row('b', yesterday), row('c', older)]);
+    const longDate = new Intl.DateTimeFormat(undefined, {
+      weekday: 'long', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC',
+    }).format(new Date(`${older}T00:00:00Z`));
+    for (const [day, label] of [[today, 'Today'], [yesterday, 'Yesterday'], [older, longDate]]) {
+      expect(within(get(`closure-day-${day}`)).getByText(label)).toBeTruthy();
+    }
+    expect(within(get('closure-row-a')).getByText('00:00 → 00:25 · Unknown cashier')).toBeTruthy();
+    expect(within(get('closure-row-a')).getByText('Closure #7 · register')).toBeTruthy();
+  });
+
+  it('dims and disables unavailable rows while keeping their figures', () => {
+    const onSelect = vi.fn();
+    setup([{ ...row('a'), unavailable: true }], { onSelect });
+    expect(get('closure-row-a').getAttribute('aria-disabled')).toBe('true');
+    expect(classes('closure-row-a')).toContain('opacity-45');
+    fireEvent.click(get('closure-row-a'));
+    expect(onSelect).not.toHaveBeenCalled();
+    expect(text('closure-unavailable-a')).toBe('Unavailable offline');
+    expect(text('closure-counted-a')).toBe(money(975));
+  });
+
+  it('distinguishes short, over and exact drawer results with semantic tokens', () => {
+    setup([row('short'), row('over', yesterday, { corrections: [{ id: 1, type: 'recount', figures: { counted: { cash: 1025 } },
+      actor: { id: 'a', name: 'Ana' }, approver: null, reason: 'Miscount', created_at: '2026-12-02T11:30:00Z' }] }),
+    row('exact', older, { counted: { cash: 1000 } })]);
+    expect(text('closure-badge-over')).toBe('Corrected');
+    expect(text('closure-counted-over')).toBe(money(1025));
+    expect(text(`closure-day-${yesterday}`)).toContain(`${money(1025)} counted · ${money(25)} over`);
+    expect(text(`closure-day-${older}`)).toContain(`${money(1000)} counted · Exact`);
+    for (const [id, signed, tone, tint, word] of [
+      ['short', `−${money(25)}`, 'text-destructive', 'bg-destructive/15', 'Short'],
+      ['over', `+${money(25)}`, 'text-success', 'bg-success/15', 'Over'],
+      ['exact', `${money(0)}`, 'text-muted-foreground', 'bg-muted', 'Exact'],
+    ]) {
+      expect(text(`closure-difference-${id}`)).toBe(signed);
+      expect(classes(`closure-difference-${id}`)).toEqual(expect.arrayContaining(['tabular-nums', tone]));
+      expect(text(`closure-result-${id}`)).toBe(word);
+      expect(classes(`closure-result-${id}`)).toContain(tint);
+    }
+  });
+
+  it('filters All, Open and Closed without changing the scope count', () => {
+    const onFilterChange = vi.fn();
+    const props = { ...defaults, rows: [row('a')], openSessions: 1, sessionRows: <span>Open till</span>, onFilterChange };
+    const view = render(<ClosureList {...props} />);
+    const till = screen.getByText('Open till');
+    for (const filter of ['open', 'closed', 'all']) {
+      clickTab(filter);
+      expect(onFilterChange).toHaveBeenLastCalledWith(filter);
+      expect(screen.getByText('2 sessions')).toBeTruthy();
+      expect(screen.getByText('Open till')).toBe(till);
+      expect(till.parentElement?.style.display === 'none').toBe(filter === 'closed');
+      expect(screen.queryAllByTestId(/^closure-row-/)).toHaveLength(filter === 'open' ? 0 : 1);
+    }
+    view.rerender(<ClosureList {...props} filter="open" />);
+    clickTab('closed');
+    expect(onFilterChange).toHaveBeenLastCalledWith('closed');
+    expect(screen.queryByTestId('closure-row-a')).toBeNull();
+    view.rerender(<ClosureList {...props} scopeFrom={older} scopeTo={yesterday} filter="all" />);
+    expect(screen.getByText('1 session')).toBeTruthy();
+    expect(till.parentElement?.style.display).toBe('none');
+  });
+
+  it('labels narrow-window figures and keeps the result beside the status badge', () => {
+    dimensions = { ...tablet, width: 375 };
+    setup([{ ...row('a'), unsynced: true }]);
+    expect(text('closure-figures-a')).toBe(`Expected ${money(1000)} · Counted ${money(975)} · Difference −${money(25)}`);
+    expect(screen.queryByTestId('closures-head')).toBeNull();
+    for (const cell of ['expected', 'counted', 'difference']) expect(screen.queryByTestId(`closure-${cell}-a`)).toBeNull();
+    expect(get('closure-result-a').parentElement).toBe(get('closure-badge-a').parentElement);
+    expect(get('closure-result-a').nextElementSibling).toBe(get('closure-badge-a'));
+  });
+
+  it('shows Today with an open session and no closed rows, keeping the empty-scope message', () => {
+    const view = setup([], { openSessions: 1, scopeDay: today });
+    expect(text(`closure-day-${today}`)).toBe('Today');
+    expect(screen.getByText('No closures today')).toBeTruthy();
+    expect(screen.queryByTestId('closures-empty')).toBeNull();
+    clickTab('open');
+    expect(screen.queryByText('No closures today')).toBeNull();
+    view.rerender(<ClosureList {...defaults} rows={[]} />);
+    expect(text('closures-empty')).toBe('No closures in this period');
+  });
+
+  it('dashes the money cells when the store withholds figures', () => {
+    setup([row('full'), row('withheld', today, { expected: undefined })]);
+    for (const cell of ['expected', 'counted', 'difference']) expect(text(`closure-${cell}-withheld`)).toBe('—');
+    expect(screen.queryByTestId('closure-result-withheld')).toBeNull();
+    expect(text(`closure-day-${today}`)).toBe('Today');
+  });
+
+  it('hides the count while the read is unknown', () => {
+    setup([row('a')], { unknown: true });
+    expect(screen.queryByText(/\d+ sessions?/)).toBeNull();
+    expect(get('closure-row-a')).toBeTruthy();
+  });
+});
