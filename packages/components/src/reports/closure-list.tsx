@@ -9,11 +9,10 @@ import { ChevronRightIcon } from '../ui/icon/chevron-right-icon';
 import { ListRow } from '../ui/list-row';
 import { Tabs, TabsList, TabsTrigger } from '../ui/tabs';
 import { Text } from '../ui/text';
+import { cashDifference } from './cash-difference';
 import type { ClosureRow } from './closure-rows';
 
 const WIDE_MIN_WIDTH = 768;
-const cashDifference = (figures: NonNullable<ReturnType<typeof settledOf>>) =>
-  figures.variance.cash ?? ((figures.counted.cash ?? 0) - (figures.expected.cash ?? 0));
 
 export type ClosureFilter = 'all' | 'open' | 'closed';
 

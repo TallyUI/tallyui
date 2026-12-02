@@ -92,6 +92,12 @@ describe('ClosureStats', () => {
     expect(note('cash-at-close')).toBe('nothing closed yet');
   });
 
+  it('counts a closure with no expected cash as exact, with no discrepancy', () => {
+    setup({ rows: [row('exact', { expected: {}, counted: { cash: 975 } })], sessions: [] });
+    expect(note('discrepancy')).toBe('1 exact');
+    expect(get('discrepancy').textContent).toBe('—');
+  });
+
   it('uses the settled variance before the cash difference', () => {
     setup({ rows: [row('over', { variance: { cash: 150 } })] });
     expect(get('discrepancy').textContent).toBe('+£1.50');

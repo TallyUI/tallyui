@@ -141,6 +141,19 @@ describe('ClosureList', () => {
     expect(text('closure-result-over')).toBe('Over');
     expect(text('closure-difference-over')).toBe('+£1.50');
     expect(text(`closure-day-${today}`)).toContain('£120.00 counted · £1.50 over');
+    expect(classes('closure-difference-over')).toContain('text-success');
+    expect(classes('closure-result-over')).toContain('bg-success/15');
+    expect(within(get(`closure-day-${today}`)).getByText('£1.50 over').dataset.class?.split(' ')).toContain('text-success');
+  });
+
+  it('a row with counted cash but no expected cash reads Exact, as v2', () => {
+    setup([row('exact', today, { expected: {}, counted: { cash: 975 } })]);
+    expect(text('closure-result-exact')).toBe('Exact');
+    expect(classes('closure-difference-exact')).not.toContain('text-success');
+    expect(classes('closure-difference-exact')).not.toContain('text-destructive');
+    expect(classes('closure-result-exact')).not.toContain('bg-success/15');
+    expect(classes('closure-result-exact')).not.toContain('bg-destructive/15');
+    expect(text(`closure-day-${today}`)).not.toMatch(/over|short/i);
   });
 
   it('filters All, Open and Closed without changing the scope count', () => {

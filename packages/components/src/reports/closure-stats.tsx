@@ -4,6 +4,7 @@ import { useFormatMoney } from '@tallyui/core';
 import { settledOf } from '@tallyui/pos';
 import { cn } from '@tallyui/theme';
 import { Text } from '../ui/text';
+import { cashDifference } from './cash-difference';
 import type { ClosureRow, OpenSessionRow } from './closure-rows';
 
 const WIDE_MIN_WIDTH = 768;
@@ -31,7 +32,7 @@ export function ClosureStats({ rows, sessions, currency, blind, partial, unknown
     const figures = settledOf(row.closure);
     if (!figures) { withheld = true; continue; }
     const expectedCash = figures.expected.cash ?? 0, countedCash = figures.counted.cash ?? 0;
-    const difference = figures.variance.cash ?? (countedCash - expectedCash);
+    const difference = cashDifference(figures);
     expected += expectedCash;
     counted += countedCash;
     discrepancy += difference;
