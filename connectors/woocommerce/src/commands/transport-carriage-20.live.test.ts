@@ -7,7 +7,9 @@ import { woocommerceConnector } from '../index';
 import { createWooCommandTransport } from './transport';
 
 describe.skipIf(!process.env.WOO_CARRIAGE_BASE_URL || !process.env.WOO_CARRIAGE_TOKEN_FILE || !process.env.WOO_CARRIAGE_PRODUCT_ID)('live stock WooCommerce POS 2.0.7 carriage', () => {
-  it.each(['N1', 'T1'])('pushes %s through the ledger without warnings', async (name) => {
+  it.for(['N1', 'T1', 'C1'])('pushes %s through the ledger without warnings', { timeout: 120000 }, async (name, { skip }) => {
+    const code = process.env.WOO_CARRIAGE_COUPON_CODE!, couponId = process.env.WOO_CARRIAGE_COUPON_ID!;
+    skip(name === 'C1' && (!code || !couponId));
     const token = (await readFile(process.env.WOO_CARRIAGE_TOKEN_FILE!, 'utf8')).trim();
     const pushes: Response[] = [];
     const transport = createWooCommandTransport({ baseUrl: process.env.WOO_CARRIAGE_BASE_URL!,
@@ -21,12 +23,15 @@ describe.skipIf(!process.env.WOO_CARRIAGE_BASE_URL || !process.env.WOO_CARRIAGE_
       const id = randomUUID();
       return `${id.slice(0, 14)}7${id.slice(15)}`;
     };
-    const createdAt = new Date().toISOString(), taxMinor = name === 'T1' ? 100 : 0, totalMinor = 1000 + taxMinor;
-    const envelope: OrderCreateEnvelope = { id: uuid(), type: 'order.create', version: name === 'N1' ? 7 : 8, createdAt, deviceId: 'till', attempt: 1,
-      payload: { clientOrderId: uuid(), createdAt, currency: 'USD', pricesIncludeTax: false, subtotalMinor: 1000, taxMinor, totalMinor,
+    const createdAt = new Date().toISOString(), taxMinor = name === 'T1' ? 100 : 0;
+    const subtotalMinor = name === 'C1' ? 900 : 1000, totalMinor = subtotalMinor + taxMinor;
+    // At cap 9 the till keeps content version 6 for a Woo coupon without line shares (pos-order/command.ts).
+    const envelope: OrderCreateEnvelope = { id: uuid(), type: 'order.create', version: name === 'C1' ? 6 : name === 'N1' ? 7 : 8, createdAt, deviceId: 'till', attempt: 1,
+      payload: { clientOrderId: uuid(), createdAt, currency: 'USD', pricesIncludeTax: false, subtotalMinor, taxMinor, totalMinor,
         lines: [{ clientLineId: 'product', variantId: process.env.WOO_CARRIAGE_PRODUCT_ID!, quantity: 1, unitPriceMinor: 1000 }],
         payments: [{ clientPaymentId: uuid(), method: 'cash', amountMinor: totalMinor, tenderedMinor: totalMinor }],
-        ...(name === 'N1' ? { note: 'Leave at the counter' } : { taxAddress: 'billing', customer: { billing: {
+        ...(name === 'C1' ? { coupons: [{ code, couponId, discountMinor: 100, discountTaxMinor: 0 }] }
+          : name === 'N1' ? { note: 'Leave at the counter' } : { taxAddress: 'billing', customer: { billing: {
           firstName: 'Probe', lastName: 'Customer', address1: '1 Test St', city: 'New York', state: 'NY', postcode: '10001', country: 'US',
         } } }),
       } };
@@ -36,10 +41,14 @@ describe.skipIf(!process.env.WOO_CARRIAGE_BASE_URL || !process.env.WOO_CARRIAGE_
     expect(pushes).toHaveLength(1);
     const { document } = await pushes[0].json();
     if (name === 'N1') expect(document.customer_note).toBe('Leave at the counter');
-    else {
+    else if (name === 'T1') {
       expect(document.meta_data).toContainEqual(expect.objectContaining({ key: '_woocommerce_pos_tax_based_on', value: 'billing' }));
       expect(document.billing.state).toBe('NY');
       expect(Number(document.total_tax)).toBe(1.00);
+    } else {
+      expect(document.coupon_lines.map((line: { code: string }) => line.code.toLowerCase())).toContain(code.toLowerCase());
+      expect(Number(document.total)).toBe(9.00);
+      expect(Number(document.discount_total)).toBe(1.00);
     }
-  }, 120000);
+  });
 });
