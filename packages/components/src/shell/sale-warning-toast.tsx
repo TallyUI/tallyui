@@ -42,10 +42,10 @@ export function SaleWarningToast({ warning, testID = 'sale-warning-toast' }: Sal
   }, [title]);
 
   if (title === null) return null;
-  // top-20, not AddedToCartToast's top-4: v2 raises both toasts on the same tap and its sonner Toaster stacks them.
+  // top-24, not AddedToCartToast's top-4: v2 raises both toasts on the same tap and its sonner Toaster stacks them. A one-line toast is 67.5 px (p-6 plus border), so the top-4 slot ends at 83.5 px and top-24 (96 px) clears it.
   // TallyUI's toasts are host-placed, so this one takes its own slot below the add toast and never covers it.
   return (
-    <View pointerEvents="box-none" className="absolute inset-x-0 top-20 z-50 items-center px-4">
+    <View pointerEvents="box-none" className="absolute inset-x-0 top-24 z-50 items-center px-4">
       <Toast testID={testID} accessibilityLiveRegion="polite" accessibilityRole="alert" className="max-w-sm border-warning">
         <View aria-hidden className="absolute inset-0 bg-warning/15" />
         <View className="flex-1 gap-1">
