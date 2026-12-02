@@ -14,7 +14,7 @@ import { Button } from '../ui/button';
 import { Text } from '../ui/text';
 import { UNKNOWN, categoryLabel, channelLabel, ordersNote, paymentLabel, percent, productLabel, taxLabel } from './cards';
 
-export type SalesPanelId = 'payments' | 'where-sold' | 'products' | 'categories' | 'taxes' | 'cashiers';
+export type SalesPanelId = 'payments' | 'where-sold' | 'products' | 'categories' | 'brands' | 'taxes' | 'cashiers';
 export interface SalesCardPanelProps {
   /** The open card; null = closed. */
   card: SalesPanelId | null;
@@ -32,9 +32,24 @@ export interface SalesCardPanelProps {
 const UNKNOWN_CASHIER = 'Unknown';
 const TITLES: Record<SalesPanelId, string> = {
   payments: 'Sales by payment method', products: 'Top products', categories: 'Sales by category', taxes: 'Taxes collected',
-  cashiers: 'Sales by cashier', 'where-sold': 'Channels',
+  brands: 'Sales by brand', cashiers: 'Sales by cashier', 'where-sold': 'Channels',
 };
 const CSV_NAMES: Partial<Record<SalesPanelId, string>> = { 'where-sold': 'channels' };
+
+/** The rows' margins summed (the panel sees rows, not lines): marginPct as marginOf computes it. */
+function sumMargins(rows: readonly GroupRow[]): Margin {
+  const sum: Margin = { costedNetMinor: 0, costMinor: 0, profitMinor: 0, marginPct: null, missingLines: 0, missingQuantity: 0 };
+  for (const { margin } of rows) {
+    sum.costedNetMinor += margin.costedNetMinor;
+    sum.costMinor += margin.costMinor;
+    sum.profitMinor += margin.profitMinor;
+    sum.missingLines += margin.missingLines;
+    sum.missingQuantity += margin.missingQuantity;
+  }
+  sum.marginPct = sum.costedNetMinor !== 0 && rows.some((row) => row.margin.missingQuantity < row.quantity)
+    ? sum.profitMinor / sum.costedNetMinor : null;
+  return sum;
+}
 
 /** The panel's cells as shown (and exported): head, one line per row, the total row. */
 function panelCells(card: SalesPanelId, figures: SalesFigures, money: (minor: number) => string, cashierName: SalesCardPanelProps['cashierName']) {
@@ -82,6 +97,17 @@ function panelCells(card: SalesPanelId, figures: SalesFigures, money: (minor: nu
         head: ['Category', 'Qty', 'Amount', 'Cost', 'Profit', 'Margin %', 'Share'],
         rows: figures.categories.map((row) => [...groupRow(row, categoryLabel(row)), categoryNet === 0 ? '' : percent(row.netMinor / categoryNet)]),
         total: [...groupTotal(figures.categories, 'Total'), ''],
+      };
+    }
+    case 'brands': {
+      const brandNet = figures.brands.reduce((sum, row) => sum + row.netMinor, 0);
+      const quantity = figures.brands.reduce((sum, row) => sum + row.quantity, 0);
+      const sum = sumMargins(figures.brands);
+      return {
+        head: ['Brand', 'Qty', 'Amount', 'Cost', 'Profit', 'Margin %', 'Share'],
+        rows: figures.brands.map((row) => [...groupRow(row, productLabel(row)), brandNet === 0 ? '' : percent(row.netMinor / brandNet)]),
+        total: ['Total', String(quantity), money(brandNet), ...margins(sum, quantity), ''],
+        costMissing: sum.missingLines > 0 ? ` · cost missing on ${sum.missingQuantity} of ${quantity} items` : '',
       };
     }
     case 'taxes': return {
@@ -133,6 +159,9 @@ export function SalesCardPanel({ card, figures, currency, cashierName, scope, on
             <TableHeader><TableRow><Cells cells={cells.head} widths={widths} head /></TableRow></TableHeader>
             <ScrollView className="flex-1">
               <TableBody>
+                {card === 'brands' && figures.brands.length === 0 && (
+                  <Text testID="detail-panel-empty" className="text-sm text-muted-foreground">No brands on these products</Text>
+                )}
                 {cells.rows.map((row, i) => <TableRow key={i} testID={`detail-panel-row-${i}`}><Cells cells={row} widths={widths} /></TableRow>)}
               </TableBody>
             </ScrollView>
@@ -140,7 +169,7 @@ export function SalesCardPanel({ card, figures, currency, cashierName, scope, on
           </Table>
           <DialogFooter testID="detail-panel-footer" className="flex-row items-center gap-2">
             <Text testID="detail-panel-status" className="flex-1 text-sm text-muted-foreground">
-              {`${ordersNote(totals.orderCount)} · ${money(totals.grossMinor)}${costMissing}`}
+              {`${ordersNote(totals.orderCount)} · ${money(totals.grossMinor)}${cells.costMissing ?? costMissing}`}
             </Text>
             <Button testID="detail-panel-close" variant="outline" className="min-h-11" onPress={onClose}><Text>Close</Text></Button>
             {onExportCsv && (

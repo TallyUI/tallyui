@@ -37,7 +37,7 @@ const REFUNDS: ReportRefund[] = [
   { id: 'r2', orderId: 'o6', at: new Date(Date.now() - 150 * HOUR).toISOString(), amountMinor: 900 },
 ];
 // The cards with a detail panel; Orders and Refunds have none yet.
-const PANELS: SalesPanelId[] = ['payments', 'where-sold', 'products', 'categories', 'taxes', 'cashiers'];
+const PANELS: SalesPanelId[] = ['payments', 'where-sold', 'products', 'categories', 'brands', 'taxes', 'cashiers'];
 const cashierName = (id: string) => ({ u1: 'Aroha', u2: 'Sam' } as Record<string, string>)[id];
 
 export default function SalesRoomScreen() {
