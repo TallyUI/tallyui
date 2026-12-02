@@ -115,7 +115,7 @@ export function TenderLedger({ sale, methods, closing = false, confirmVoid = fal
         {partial ? <>
           <Text testID={`tender-leg-${leg.id}-partial`}>{partial.resolution
             ? t(partial.resolution === 'voided' ? 'pos_checkout.partial_voided' : 'pos_checkout.partial_marked_refunded', { taken, time: shortTime(partial.resolvedAt!) })
-            : t('pos_checkout.partial_taken', { taken, requested: money(leg.amountMinor) })}</Text>
+            : t(partial.chargedMinor > leg.amountMinor ? 'pos_checkout.partial_taken_over' : 'pos_checkout.partial_taken', { taken, requested: money(leg.amountMinor) })}</Text>
           {partial.reference ? <Text testID={`tender-leg-${leg.id}-partial-ref`}>{t('pos_checkout.partial_ref', { reference: partial.reference })}</Text> : null}
           {!partial.resolution ? <>
             {result?.outcome === 'unrecorded' ? null : typeof driver?.void === 'function' && result?.outcome !== 'void_unsupported' ? <Pressable testID={`tender-leg-${leg.id}-partial-void`} accessibilityRole="button" accessibilityLabel={voidLabel}

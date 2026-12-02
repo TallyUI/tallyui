@@ -215,7 +215,7 @@ export interface Payment {
   methodId?: string;
   /** Absent means captured; only captured legs count toward paidMinor. */
   status?: PaymentLegStatus;
-  /** A terminal leg the reader under-charged (#1662): it took `chargedMinor` of `amountMinor`. The leg stays pending until the partial is resolved. */
+  /** The reader took `chargedMinor` instead of `amountMinor`: less (#1662) or more (desk 2 Dec 2026). The leg stays pending until the partial is resolved. */
   partial?: {
     chargedMinor: number;
     status: 'captured' | 'authorized';

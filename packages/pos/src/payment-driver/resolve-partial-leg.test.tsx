@@ -19,12 +19,12 @@ const [shirt] = catalogueEntries([{ id: 10, name: 'Shirt', price: '10.00' }], tr
 const ratesPpm = { default: 0 }, providerRefs = { reference: 'reader-9' };
 const voidSpy = () => vi.fn<NonNullable<PaymentDriver['void']>>().mockResolvedValue({ ok: true });
 
-async function underCharge(voidMethod?: PaymentDriver['void'], outcome: 'captured' | 'authorized' = 'captured') {
+async function partialCharge(chargedMinor: number, voidMethod?: PaymentDriver['void'], outcome: 'captured' | 'authorized' = 'captured') {
   const { result } = renderHook(() => useSale({ currency }, { registerId: 'reg', cashierRef, capabilities: { orderCreate: 6 } }), {
     wrapper: ({ children }: { children: ReactNode }) => <TaxProvider ratesPpm={ratesPpm} pricesIncludeTax={false}>{children}</TaxProvider>,
   });
   act(() => { result.current.add(shirt, traits); });
-  const collect = vi.fn<PaymentDriver['collect']>().mockResolvedValue({ outcome, amountMinor: 900, receipt: {}, providerRefs, transport: 'bluetooth' });
+  const collect = vi.fn<PaymentDriver['collect']>().mockResolvedValue({ outcome, amountMinor: chargedMinor, receipt: {}, providerRefs, transport: 'bluetooth' });
   const driver: PaymentDriver = {
     provider: 'simulated', capabilities: { discovery: 'harness', cancel: 'app', refund: false },
     availability: () => ({ available: true }), status$: { get: () => ({ connection: 'disconnected', reader: null }), subscribe: () => () => {} },
@@ -33,7 +33,8 @@ async function underCharge(voidMethod?: PaymentDriver['void'], outcome: 'capture
   let legId!: string;
   await act(async () => {
     const collection = await collectTerminalLeg({ method, currency, transport: 'bluetooth', amountMinor: 1000, driver, sale: result.current });
-    expect(collection).toMatchObject({ outcome: 'unrecorded', failureReason: 'under_charge', amountMinor: 1000, chargedMinor: 900 });
+    if (chargedMinor === 900) expect(collection).toMatchObject({ outcome: 'unrecorded', failureReason: 'under_charge', amountMinor: 1000, chargedMinor: 900 });
+    else expect(collection).toMatchObject({ outcome: 'unrecorded', failureReason: 'over_charge', amountMinor: 1000, chargedMinor });
     legId = collection.legId!;
   });
   const resolve = async (action: 'void' | 'refunded') => {
@@ -47,9 +48,19 @@ async function underCharge(voidMethod?: PaymentDriver['void'], outcome: 'capture
   return { result, legId, driver, collect, resolve };
 }
 
+const underCharge = (voidMethod?: PaymentDriver['void'], outcome: 'captured' | 'authorized' = 'captured') => partialCharge(900, voidMethod, outcome);
+
 afterEach(cleanup);
 
 describe('resolvePartialLeg', () => {
+  it('(r16) voids the full amount taken on an over-charged leg', async () => {
+    const reverse = voidSpy();
+    const { result, legId, resolve } = await partialCharge(1100, reverse);
+    expect(await resolve('void')).toEqual({ outcome: 'voided', reason: null });
+    expect(reverse).toHaveBeenCalledWith({ legId, providerRefs, amountMinor: 1100, currency });
+    expect(result.current.order.payments[0]).toMatchObject({ status: 'voided', partial: { resolution: 'voided' } });
+  });
+
   it('(r1) voids exactly what the reader took and permits another external leg', async () => {
     const reverse = voidSpy();
     const { result, legId, resolve } = await underCharge(reverse);

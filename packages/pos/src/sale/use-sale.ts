@@ -1193,7 +1193,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       if (changed) clearStaleError();
       return changed;
     },
-    /** #1662 S1b: the cashier's press on an under-charged leg: a reader void (`driver.void`, in the sale's currency) or the refund the cashier confirmed. resolvePartialLeg on this sale; call it from a press, never an effect. */
+    /** #1662 S1b: the cashier's press on a leg the reader charged a different amount: a reader void (`driver.void`, in the sale's currency) or the refund the cashier confirmed. resolvePartialLeg on this sale; call it from a press, never an effect. */
     resolvePartialLeg(input: { action: 'void'; legId: string; driver: PaymentDriver } | { action: 'refunded'; legId: string }): Promise<ResolvePartialLegResult> {
       return resolvePartialLegOf(input.action === 'void'
         ? { ...input, sale: result, currency: builderNow.current.getSnapshot().currency }

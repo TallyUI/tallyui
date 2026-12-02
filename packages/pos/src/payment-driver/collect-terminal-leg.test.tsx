@@ -341,12 +341,26 @@ describe('collectTerminalLeg', () => {
     expect(sale.result.current.order.payments[0].partial).toBeUndefined();
   });
 
-  it('reports the amount the device charged without changing the amount recorded', async () => {
+  it.each([
+    { id: 'a17', outcome: 'captured' }, { id: 'a18', outcome: 'authorized' },
+  ] as const)('($id) keeps a $outcome over-charge pending with the partial', async ({ outcome }) => {
     const sale = liveSale();
-    const collection = sale.start(stub(async () => ({ ...authorized, outcome: 'captured', amountMinor: 1100 })));
-    await act(async () => { expect(await collection).toMatchObject({ outcome: 'captured', chargedMinor: 1100 }); });
+    const providerRefs = { reference: 'reader-9', transaction: 123 };
+    const collection = sale.start(stub(async () => ({ ...authorized, outcome, amountMinor: 1100, providerRefs })));
+    await act(async () => { expect(await collection).toMatchObject({ outcome: 'unrecorded', failureReason: 'over_charge', chargedMinor: 1100 }); });
+    sale.expectLeg('pending', 0, 1000);
     expect(sale.result.current.order.payments[0].amountMinor).toBe(1000);
-    sale.expectLeg('captured', 1000, 0);
+    expect(sale.result.current.order.payments[0].partial).toEqual({ chargedMinor: 1100, status: outcome, providerRefs, reference: 'reader-9' });
+  });
+
+  it('(a19) refuses completion and leaves the balance due unchanged after an over-charge', async () => {
+    const sale = liveSale();
+    const due = sale.result.current.order.balanceDueMinor;
+    const collection = sale.start(stub(async () => ({ ...authorized, outcome: 'captured', amountMinor: 1100 })));
+    await act(async () => { await collection; });
+    expect(sale.result.current.order.balanceDueMinor).toBe(due);
+    await act(async () => { await sale.result.current.complete(); });
+    expect(sale.result.current.error).toBe(PAYMENT_IN_MOTION);
   });
 
   it('fails a cancellation if the method can void but the sale refuses the void', async () => {
@@ -369,9 +383,9 @@ describe('collectTerminalLeg', () => {
   it.each(['captured', 'authorized'] as const)('reports an unrecorded %s payment when the sale refuses the status', async outcome => {
     const sale = fakeSale();
     sale.setTenderStatus.mockReturnValue(false);
-    const driver = stub(async () => ({ ...authorized, outcome, amountMinor: 1100 }));
+    const driver = stub(async () => ({ ...authorized, outcome, amountMinor: 1000 }));
     const result = await collectTerminalLeg({ ...input, sale, driver });
-    expect(result).toMatchObject({ outcome: 'unrecorded', collect: { outcome }, chargedMinor: 1100 });
+    expect(result).toMatchObject({ outcome: 'unrecorded', collect: { outcome }, chargedMinor: null });
     expect(sale.setTenderStatus).toHaveBeenCalledTimes(1);
   });
 
