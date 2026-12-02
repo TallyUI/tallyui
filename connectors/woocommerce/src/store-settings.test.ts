@@ -704,6 +704,25 @@ describe('readWooCapabilities', () => {
   });
 
   it.each([
+    [['products_id_fast_path'], '2.0.7', 6],
+    [undefined, '2.0.10', 6],
+    [['products_id_fast_path'], '2.0.4', 6],
+    [['order_create_v5'], '2.0.7', 8],
+  ])('H4: an inclusive-price store with capabilities %j on stock %s gives order version %i (#1667)', async (capabilities, wcpos_version, orderCreate) => {
+    storesBody = [{ ...stores[0], prices_include_tax: 'yes' }];
+    statusBody = capabilities === undefined ? {} : { capabilities };
+    siteBody = { wcpos_version };
+    expect(await readWooCapabilities(context)).toMatchObject({ orderCreate });
+  });
+
+  it('H4: an exclusive-price store on stock 2.0.7 gives order version 9 (#1667)', async () => {
+    storesBody = [{ ...stores[0], prices_include_tax: 'no' }];
+    statusBody = { capabilities: ['products_id_fast_path'] };
+    siteBody = { wcpos_version: '2.0.7' };
+    expect(await readWooCapabilities(context)).toMatchObject({ orderCreate: 9 });
+  });
+
+  it.each([
     { wcpos_version: '2.0.3' }, { wcpos_version: '2.0.0' }, { wcpos_version: '2.0.4-beta.1' }, { wcpos_version: '2.0.5-beta.1' },
     { wcpos_version: '2.1.0' }, { wcpos_version: '3.0.0' }, { wcpos_version: 'x' }, {},
   ])('H2: uses order version 3 with capabilities [products_id_fast_path] and site %j', async (body) => {
