@@ -531,6 +531,28 @@ started. v2's layout is in `@tallyui/components`, for the apps to adopt:
 Still open: the sale completing when paid (`TenderPane` keeps a Complete sale
 step), and unit 18.
 
+## Partial terminal capture
+
+**v2:** when a card reader takes less than it was asked for, the device leg
+posts the captured amount (`amount: result.amount`) to the store's capture
+route and trusts the balance the server returns (`device-leg.ts:245-262`;
+`sale-completion.ts:340`). The partial counts as a tender, and the cashier
+collects the rest with another leg.
+
+| App | Status | Kind | Fix in | What differs |
+|---|---|---|---|---|
+| Tally Woo | missing | feature | `@tallyui/pos`, `@tallyui/connector-woocommerce` | #1662 records an under-charge as an unresolved partial: "The reader took X of Y". The cashier voids it or confirms a refund on the reader. It is never counted toward the sale (front desk ruling, 2 Dec). |
+| medusapos | missing | feature | `@tallyui/pos` | The same as Tally Woo. |
+| vendurepos | missing | feature | `@tallyui/pos` | The same as Tally Woo. |
+
+**Closes it:**
+- partial-as-tender: a connector that can settle a partial capture on the
+  server says so in a capability, and the till then journals the captured
+  amount as a paid leg. This is not started and was kept out of #1662 by the
+  2 Dec ruling;
+- until then, a sale with an unresolved partial can only be discarded after
+  a warning that names the amount. Autosave of such a sale is #1357.
+
 ## Split payment
 
 **v2:** "Split" on the TO PAY headline. Each payment is a leg in the ledger,
@@ -593,6 +615,11 @@ history.
 - medusapos: adopt the Medusa `listOrders` connector unit, merged in
   9dc9ce38 (#540, ADR-081; `connectors/medusa/src/orders.ts:313`);
 - vendurepos: done (#595).
+
+Still open, every app: the stored orders list does not show a sale's
+unresolved partial terminal capture ("The reader took X of Y"). It needs a
+`pos_orders` schema bump to carry the partial, so it is not built yet (front
+desk ruling, 2 Dec, #1662 S1b point 4).
 
 ## Order detail
 
