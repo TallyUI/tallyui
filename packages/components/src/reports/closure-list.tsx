@@ -10,9 +10,7 @@ import { ListRow } from '../ui/list-row';
 import { Tabs, TabsList, TabsTrigger } from '../ui/tabs';
 import { Text } from '../ui/text';
 import { cashDifference } from './cash-difference';
-import type { ClosureRow } from './closure-rows';
-
-const WIDE_MIN_WIDTH = 768;
+import { WIDE_MIN_WIDTH, type ClosureRow } from './closure-rows';
 
 export type ClosureFilter = 'all' | 'open' | 'closed';
 

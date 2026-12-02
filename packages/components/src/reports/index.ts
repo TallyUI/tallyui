@@ -3,6 +3,7 @@ export { SalesHero, type SalesHeroProps } from './hero';
 export { SalesCards, type SalesCardsProps, type SalesCardId } from './cards';
 export { SalesCardPanel, type SalesCardPanelProps, type SalesPanelId } from './card-panel';
 export { ClosureList, type ClosureListProps, type ClosureFilter } from './closure-list';
+export { ClosuresRoom, type ClosuresRoomProps, type ClosuresStatus } from './closures-room';
 export { ClosureStats, type ClosureStatsProps } from './closure-stats';
 export { SessionCard, type SessionCardProps } from './session-card';
 export type { ClosureRow, OpenSessionRow } from './closure-rows';
