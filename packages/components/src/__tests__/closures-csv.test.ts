@@ -49,6 +49,20 @@ describe('closuresCsv', () => {
     expect(last).toBe('"2026-12-01","7","Māru","West","2026-12-01T08:00:00Z","2026-12-01T12:00:00Z","Ana","","","",""');
   });
 
+  it('the written variance wins over counted minus expected', () => {
+    const closure = { ...row.closure, expected: { card: 1000 }, counted: { cash: 500, card: 975 },
+      variance: { cash: 500, card: -30 } };
+    const [header, cells] = closuresCsv([{ ...row, closure }], options).split('\r\n').map(line => line.split(','));
+    expect(cells[header.indexOf('"Variance (cash)"')]).toBe('"5.00 over"');
+    expect(cells[header.indexOf('"Variance (card)"')]).toBe('"0.30 short"');
+  });
+
+  it("the store name wins over the closure's store id", () => {
+    const cells = closuresCsv([row], { ...options, storeName: 'Main St' }).split('\r\n')[1].split(',');
+    expect(row.closure.storeId).toBe('West');
+    expect(cells[3]).toBe('"Main St"');
+  });
+
   it.each([
     [-25, 1000, 975, '0.25 short'], [40, 1000, 1040, '0.40 over'], [0, 1000, 1000, '0.00 Exact'],
     [undefined, 1000, 975, '0.25 short'], [undefined, 1000, undefined, '10.00 short'], [undefined, undefined, 975, ''],

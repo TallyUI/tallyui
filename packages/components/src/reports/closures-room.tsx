@@ -1,5 +1,6 @@
 import { useState, type JSX, type ReactNode } from 'react';
 import { ScrollView, View } from 'react-native';
+import { presetRange } from '@tallyui/pos';
 import { Button } from '../ui/button';
 import { ListRow } from '../ui/list-row';
 import { Text } from '../ui/text';
@@ -28,7 +29,7 @@ export interface ClosuresRoomProps {
   blind?: boolean;
   /** Only sessions this cashier opened are drawn and counted. */
   cashierId?: string;
-  /** The CSV's store column when a closure names none. */
+  /** The CSV's store column; otherwise the closure's store id. */
   storeName?: string;
   onSelect?: (row: ClosureRow) => void;
   /** The host's ClosurePanel for the selected row, rendered after the list. */
@@ -48,6 +49,9 @@ export function ClosuresRoom({ rows, sessions = [], currency, timezone, now, sco
   const [exportFailed, setExportFailed] = useState(false);
   const shown = sessions.filter(session => !cashierId || session.openedBy === cashierId);
   const unknown = status === 'unavailable';
+  // A historical scope keeps its figures free of today's open tills, as v2's closure-list.
+  const today = presetRange('today', (now ?? (() => new Date()))(), timezone).from;
+  const inPeriod = scopeFrom <= today && today <= scopeTo;
   const exportRows = async () => {
     setExportFailed(false);
     try {
@@ -63,7 +67,7 @@ export function ClosuresRoom({ rows, sessions = [], currency, timezone, now, sco
         disabled={filter === 'open'} onPress={exportRows}><Text>Export CSV</Text></Button>}
       <ScrollView className="flex-1">
         {exportFailed && <Text testID="closures-export-error">Export failed. Try again.</Text>}
-        <ClosureStats rows={rows} sessions={shown} currency={currency} blind={blind} partial={hasMore} unknown={unknown} />
+        <ClosureStats rows={rows} sessions={inPeriod ? shown : []} currency={currency} blind={blind} partial={hasMore} unknown={unknown} />
         <ClosureList rows={rows} currency={currency} timezone={timezone} now={now} scopeFrom={scopeFrom} scopeTo={scopeTo}
           scopeDay={scopeFrom === scopeTo ? scopeFrom : undefined} unknown={unknown} showEmpty={status === 'ready'}
           filter={filter} onFilterChange={setFilter} onSelect={onSelect} openSessions={shown.length}

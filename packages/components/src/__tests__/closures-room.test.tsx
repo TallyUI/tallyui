@@ -30,6 +30,13 @@ describe('ClosuresRoom', () => {
     expect(onPrintXReport).toHaveBeenCalledWith(session);
   });
 
+  it("a historical scope leaves today's open sessions out of the stats", () => {
+    setup({ scopeFrom: '2026-11-20', scopeTo: '2026-11-25', now: () => new Date('2026-12-01T14:00:00Z'),
+      rows: [{ ...row, openingFloatMinor: 1000 }], sessions: [{ ...session, countedFloatMinor: 5000 }] });
+    expect(get('closure-stat-sessions').textContent).toBe('1');
+    expect(get('closure-stat-cash-at-open').textContent).toContain('£10.00');
+  });
+
   it('exports the rows through onExportCsv with the closures file name', () => {
     const onExportCsv = vi.fn();
     setup({ onExportCsv, storeName: 'West' });
