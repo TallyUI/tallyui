@@ -1219,6 +1219,10 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       const payment = builderNow.current.getSnapshot().payments.find((p) => p.id === paymentId);
       return !!payment && heldLeg(payment);
     },
+    /** The leg's recorded amount, read live (not from the render's order); null when the sale has no such leg. addTender may record less than asked (an external leg is capped at what is due). */
+    tenderAmount(paymentId: string): number | null {
+      return builderNow.current.getSnapshot().payments.find((p) => p.id === paymentId)?.amountMinor ?? null;
+    },
     cancelTender() {
       if (stageNow.current.kind === 'receipt') return setError(SALE_FINISHED);
       if (locked()) return;

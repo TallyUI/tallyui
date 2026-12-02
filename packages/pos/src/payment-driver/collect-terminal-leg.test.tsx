@@ -64,6 +64,7 @@ function stub(collect: PaymentDriver['collect']): PaymentDriver {
 function fakeSale() {
   return {
     addTender: vi.fn<TerminalLegSale['addTender']>().mockReturnValue('leg-1'),
+    tenderAmount: vi.fn<TerminalLegSale['tenderAmount']>().mockReturnValue(1000),
     setTenderStatus: vi.fn<TerminalLegSale['setTenderStatus']>().mockReturnValue(true),
     voidTender: vi.fn<TerminalLegSale['voidTender']>().mockReturnValue(true),
   };
@@ -103,7 +104,61 @@ describe('collectTerminalLeg', () => {
     expect(order).toEqual(['addTender', 'collect']);
     expect(sale.addTender).toHaveBeenCalledWith({ method: 'external', methodId: method.id, amountMinor: 1000, status: 'pending' });
     expect(collect).toHaveBeenCalledWith({ ...input, legId: 'id-from-sale', handoff, tipEligibleMinor: null });
-    expect(result).toEqual({ legId: 'id-from-sale', outcome: 'authorized', collect: authorized, failureReason: null, chargedMinor: null });
+    expect(result).toEqual({ legId: 'id-from-sale', amountMinor: 1000, outcome: 'authorized', collect: authorized, failureReason: null, chargedMinor: null });
+  });
+
+  it('asks the reader for the sale total when the requested amount exceeds it', async () => {
+    const sale = liveSale();
+    const collect = vi.fn<PaymentDriver['collect']>(async ({ amountMinor }) => ({ ...authorized, outcome: 'captured', amountMinor }));
+    const collection = sale.start(stub(collect), method, 1500);
+    await act(async () => { expect(await collection).toMatchObject({ outcome: 'captured', amountMinor: 1000, chargedMinor: null }); });
+    expect(collect).toHaveBeenCalledWith(expect.objectContaining({ amountMinor: 1000 }));
+    sale.expectLeg('captured', 1000, 0);
+  });
+
+  it('collects only the amount not already in motion', async () => {
+    const sale = liveSale();
+    act(() => { sale.result.current.addTender({ method: 'external', methodId: method.id, amountMinor: 600, status: 'pending' }); });
+    const collect = vi.fn<PaymentDriver['collect']>(async ({ amountMinor }) => ({ ...authorized, outcome: 'captured', amountMinor }));
+    const collection = sale.start(stub(collect), method, 1000);
+    await act(async () => { expect((await collection).amountMinor).toBe(400); });
+    expect(collect).toHaveBeenCalledWith(expect.objectContaining({ amountMinor: 400 }));
+    expect(sale.result.current.order.payments).toMatchObject([{ amountMinor: 600, status: 'pending' }, { amountMinor: 400, status: 'captured' }]);
+  });
+
+  it('compares the reader amount with the recorded leg amount', async () => {
+    const sale = fakeSale();
+    sale.tenderAmount.mockReturnValue(800);
+    const collect = vi.fn<PaymentDriver['collect']>().mockResolvedValue({ ...authorized, outcome: 'captured', amountMinor: 800 });
+    const result = await collectTerminalLeg({ ...input, sale, driver: stub(collect) });
+    expect(collect).toHaveBeenCalledWith(expect.objectContaining({ amountMinor: 800 }));
+    expect(result).toMatchObject({ amountMinor: 800, chargedMinor: null, outcome: 'captured' });
+  });
+
+  it('refuses collection when the returned leg has no recorded amount', async () => {
+    const sale = fakeSale();
+    sale.tenderAmount.mockReturnValue(null);
+    const collect = vi.fn<PaymentDriver['collect']>();
+    const result = await collectTerminalLeg({ ...input, sale, driver: stub(collect) });
+    expect(result).toMatchObject({ legId: 'leg-1', amountMinor: null, outcome: 'refused' });
+    expect(collect).not.toHaveBeenCalled();
+    expect(sale.setTenderStatus).not.toHaveBeenCalled();
+  });
+
+  it('fails the leg when the driver resolves without a result', async () => {
+    const sale = fakeSale();
+    const driver = stub(async () => undefined as unknown as CollectResult);
+    const result = await collectTerminalLeg({ ...input, sale, driver });
+    expect(result).toMatchObject({ outcome: 'failed', failureReason: 'invalid collect result', collect: null });
+    expect(sale.setTenderStatus).toHaveBeenCalledWith('leg-1', 'failed');
+  });
+
+  it.each([['authorized', 'unrecorded'], ['declined', 'failed']] as const)('reports %s as %s when the status write throws', async (outcome, expected) => {
+    const sale = fakeSale();
+    sale.setTenderStatus.mockImplementation(() => { throw new Error('gone'); });
+    const driver = stub(async () => ({ ...authorized, outcome }));
+    const result = await collectTerminalLeg({ ...input, sale, driver });
+    expect(result).toMatchObject({ outcome: expected, failureReason: 'gone' });
   });
 
   it.each(['sim-approve', 'sim-tip'] as const)('holds the leg until %s captures the requested amount', async reader => {
@@ -150,8 +205,10 @@ describe('collectTerminalLeg', () => {
   });
 
   it.each([
-    ['cancel', method, 'voided'], ['disconnect', method, 'voided'], ['disconnect', noVoid, 'failed'],
-  ] as const)('%s mid-collect leaves the leg %s %s', async (action, descriptor, outcome) => {
+    { action: 'cancel', label: 'voidable', descriptor: method, outcome: 'voided' },
+    { action: 'disconnect', label: 'voidable', descriptor: method, outcome: 'voided' },
+    { action: 'disconnect', label: 'no void', descriptor: noVoid, outcome: 'failed' },
+  ] as const)('$action mid-collect ($label) leaves the leg $outcome', async ({ action, descriptor, outcome }) => {
     const { driver } = await connectedDriver('sim-approve');
     const sale = liveSale();
     const collection = sale.start(driver, descriptor);
@@ -176,7 +233,7 @@ describe('collectTerminalLeg', () => {
     sale.addTender.mockReturnValue(null);
     const collect = vi.fn<PaymentDriver['collect']>();
     expect(await collectTerminalLeg({ ...input, sale, driver: stub(collect) })).toEqual({
-      outcome: 'refused', legId: null, failureReason: null, collect: null, chargedMinor: null,
+      outcome: 'refused', legId: null, amountMinor: null, failureReason: null, collect: null, chargedMinor: null,
     });
     expect(collect).not.toHaveBeenCalled();
   });
