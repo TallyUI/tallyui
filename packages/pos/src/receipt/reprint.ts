@@ -81,7 +81,7 @@ export function buildReceiptDataFromPosOrder(order: PosOrder, config: ReceiptCon
 
   return {
     ...blocks,
-    header: { ...header, orderNumber: order.serverRefs?.displayId ?? order.id, date: order.createdAt },
+    header: { ...header, orderNumber: order.serverRefs?.displayId || order.id, date: order.createdAt },
     lineItems,
     discounts: display && display.orderDiscountMinor > 0 ? [{ label: 'Order discount', amountMinor: display.orderDiscountMinor }] : [],
     fees: charges(display ? display.fees : order.fees),
