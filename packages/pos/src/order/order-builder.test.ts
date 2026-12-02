@@ -414,6 +414,30 @@ describe('OrderBuilder', () => {
     expect(order.balanceDueMinor).toBe(1045);
   });
 
+  it('(q4) refuses part and non-finite quantities without changing the quantity or total', () => {
+    const builder = createOrderBuilder({ currency: 'USD', taxContext });
+    const lineId = builder.addProduct({ ...productDoc, price: 200 }, traits);
+    const { totalMinor } = builder.getSnapshot();
+    for (const quantity of [1.5, NaN, Infinity]) {
+      expect(() => builder.updateQuantity(lineId, quantity)).toThrow(new RangeError('Quantity must be an integer >= 1'));
+      expect(builder.getSnapshot().lineItems[0].quantity).toBe(1);
+      expect(builder.getSnapshot().totalMinor).toBe(totalMinor);
+    }
+  });
+
+  it('(q5) updates whole units and removes only for finite nonpositive quantities', () => {
+    const builder = createOrderBuilder({ currency: 'USD', taxContext });
+    for (const removal of [0, -1]) {
+      const lineId = builder.addProduct(productDoc, traits);
+      builder.updateQuantity(lineId, 3);
+      expect(builder.getSnapshot().lineItems[0].quantity).toBe(3);
+      expect(() => builder.updateQuantity(lineId, -Infinity)).toThrow(RangeError);
+      expect(builder.getSnapshot().lineItems[0].quantity).toBe(3);
+      builder.updateQuantity(lineId, removal);
+      expect(builder.getSnapshot().lineItems).toHaveLength(0);
+    }
+  });
+
   it('updates line item quantity', async () => {
     const builder = createOrderBuilder({ currency: 'USD', taxContext });
     const lineId = builder.addProduct(productDoc, traits);
