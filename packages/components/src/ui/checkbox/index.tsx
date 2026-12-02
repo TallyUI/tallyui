@@ -2,6 +2,7 @@ import * as React from 'react';
 import { View, Text } from 'react-native';
 import { Checkbox as CheckboxPrimitive } from '@tallyui/primitives';
 import { cn } from '@tallyui/theme';
+import { MinTargetBand } from '../../scale/min-target';
 
 const Checkbox = React.forwardRef<
   React.ComponentRef<typeof CheckboxPrimitive.Root>,
@@ -23,6 +24,7 @@ const Checkbox = React.forwardRef<
       <Indicator className="flex items-center justify-center text-current">
         <Text className="text-xs text-primary-foreground">{indeterminate ? '−' : '\u2713'}</Text>
       </Indicator>
+      <MinTargetBand square />
     </CheckboxPrimitive.Root>
   );
 });

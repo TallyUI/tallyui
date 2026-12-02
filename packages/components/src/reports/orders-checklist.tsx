@@ -21,7 +21,7 @@ export function OrdersChecklist({ rows, leftOut, excluded, onLeftOutChange }: {
   return (
     <ScrollView testID="orders-list" className="flex-1">
       <View className="min-h-12 flex-row items-center gap-3 border-b py-2">
-        <Checkbox testID="orders-panel-tick-all" accessibilityLabel="Toggle selection" className="size-5" hitSlop={12}
+        <Checkbox testID="orders-panel-tick-all" accessibilityLabel="Toggle selection" className="size-5"
           checked={rows.length > 0 && excluded === 0} indeterminate={excluded > 0 && excluded < rows.length}
           disabled={rows.length === 0} onCheckedChange={(include) => toggle(rows.map(({ key }) => String(key)), include)} />
         <Text className="flex-1 font-semibold">All orders</Text>
@@ -33,7 +33,7 @@ export function OrdersChecklist({ rows, leftOut, excluded, onLeftOutChange }: {
         return (
           <View key={id} testID={`orders-panel-row-${id}`} className={cn('min-h-12 flex-row items-center gap-3 border-b py-2', !checked && 'opacity-50')}>
             <Checkbox testID={`orders-panel-tick-${id}`} accessibilityLabel={`Include order ${number.replace(/^#/, '')}`}
-              className="size-5" hitSlop={12} checked={checked} onCheckedChange={(include) => toggle([id], include)} />
+              className="size-5" checked={checked} onCheckedChange={(include) => toggle([id], include)} />
             <View className="min-w-0 flex-1">
               <Text className="font-semibold" numberOfLines={1}>{number}</Text>
               <Text className="text-muted-foreground">{`${time} · ${cashier}`}</Text>

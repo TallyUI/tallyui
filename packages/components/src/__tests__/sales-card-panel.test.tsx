@@ -518,11 +518,13 @@ describe('orders panel', () => {
   it('tick-all is indeterminate when some are left out', () => {
     setup('orders', figuresOf(orders.slice(1)), { orders, leftOut: new Set(['a']) });
     expect(screen.getByTestId('orders-panel-tick-all').getAttribute('aria-checked')).toBe('mixed');
+    expect(screen.getByTestId('orders-panel-tick-all').parentElement?.textContent).toContain('All orders1 left out');
   });
 
   it('tick-all is disabled with no orders', () => {
     setup('orders', figuresOf([]), { orders: [] });
     expect(screen.getByTestId('orders-panel-tick-all').getAttribute('aria-disabled')).toBe('true');
+    expect(screen.getByTestId('orders-panel-tick-all').getAttribute('aria-checked')).toBe('false');
   });
 
   it('empty state', () => {
