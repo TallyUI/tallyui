@@ -1,4 +1,5 @@
 import { act, cleanup, render, screen } from '@testing-library/react';
+import { useRef } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { AccessibilityInfo, Animated, Text } from 'react-native';
 import { POSLayout } from '../layout/pos-layout';
@@ -6,10 +7,21 @@ import { POSLayout } from '../layout/pos-layout';
 const slots = { browseSlot: <Text>Products</Text>, cartSlot: <Text>Cart</Text> };
 const renderCheckout = () => <Text>Tender</Text>;
 
+// Each Animated.timing call's config and its start callback, so a test can read toValue and finish the animation.
+type Timing = { config: Animated.TimingAnimationConfig; done?: (result: { finished: boolean }) => void };
+let timings: Timing[] = [];
+
 beforeEach(() => {
+  timings = [];
   vi.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(false);
-  vi.spyOn(Animated, 'timing').mockImplementation(() => ({ start: vi.fn(), stop: vi.fn(), reset: vi.fn() }) as never);
+  vi.spyOn(Animated, 'timing').mockImplementation((_value, config) => {
+    const timing: Timing = { config };
+    timings.push(timing);
+    return { start: vi.fn((done) => { timing.done = done; }), stop: vi.fn(), reset: vi.fn() } as never;
+  });
 });
+
+const leave = () => timings.find((t) => t.config.toValue === 0);
 
 afterEach(() => {
   cleanup();
@@ -94,4 +106,88 @@ it('C9: stacked ignores a new columnKey', async () => {
   expect(Animated.timing).not.toHaveBeenCalled();
   rerender(<POSLayout layout="stacked" {...slots} renderCheckout={renderCheckout} columnKey="receipt:1" />);
   expect(Animated.timing).not.toHaveBeenCalled();
+});
+
+it('L1: split products leave over 200ms at opacity 1 while checkout fades in', async () => {
+  const { rerender } = await act(async () => render(<POSLayout layout="split" {...slots} />));
+  rerender(<POSLayout layout="split" {...slots} renderCheckout={renderCheckout} />);
+  const leaving = screen.getByTestId('pos-column-leave');
+  expect(leaving.textContent).toBe('Products');
+  expect(leaving.style.opacity).toBe('1');
+  expect(Animated.timing).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ toValue: 0, duration: 200 }));
+  expect(screen.getByTestId('pos-column-fade').textContent).toBe('Tender');
+});
+
+it('L2: the leaving layer unmounts when its fade finishes', async () => {
+  const { rerender } = await act(async () => render(<POSLayout layout="split" {...slots} />));
+  rerender(<POSLayout layout="split" {...slots} renderCheckout={renderCheckout} />);
+  act(() => leave()!.done!({ finished: true }));
+  expect(screen.queryByTestId('pos-column-leave')).toBeNull();
+  expect(screen.queryByText('Products')).toBeNull();
+});
+
+it('L3: the leaving column is the same mounted subtree, not a remount', async () => {
+  const mounts = { count: 0 };
+  function Browse() {
+    const counted = useRef(false);
+    if (!counted.current) { counted.current = true; mounts.count += 1; }
+    return <Text>Browse</Text>;
+  }
+  const browse = { browseSlot: <Browse />, cartSlot: <Text>Cart</Text> };
+  const { rerender } = await act(async () => render(<POSLayout layout="split" {...browse} />));
+  expect(mounts.count).toBe(1);
+  rerender(<POSLayout layout="split" {...browse} renderCheckout={renderCheckout} />);
+  expect(screen.getByTestId('pos-column-leave').textContent).toBe('Browse');
+  expect(mounts.count).toBe(1);
+});
+
+it('L4: the leaving layer is inert to taps and the screen reader', async () => {
+  const { rerender } = await act(async () => render(<POSLayout layout="split" {...slots} />));
+  rerender(<POSLayout layout="split" {...slots} renderCheckout={renderCheckout} />);
+  const leaving = screen.getByTestId('pos-column-leave');
+  expect(getComputedStyle(leaving).pointerEvents).toBe('none');
+  expect(leaving.getAttribute('aria-hidden')).toBe('true');
+});
+
+it('L5: reduced motion has no leaving layer', async () => {
+  vi.mocked(AccessibilityInfo.isReduceMotionEnabled).mockResolvedValue(true);
+  const { rerender } = await act(async () => render(<POSLayout layout="split" {...slots} />));
+  rerender(<POSLayout layout="split" {...slots} renderCheckout={renderCheckout} />);
+  expect(screen.queryByTestId('pos-column-leave')).toBeNull();
+});
+
+it('L6: stacked has no leaving layer', async () => {
+  const { rerender } = await act(async () => render(<POSLayout layout="stacked" {...slots} />));
+  rerender(<POSLayout layout="stacked" {...slots} renderCheckout={renderCheckout} />);
+  expect(screen.queryByTestId('pos-column-leave')).toBeNull();
+});
+
+it('L7: a further key change leaves only the most recent previous column', async () => {
+  const receipt = (key: string) => () => <Text>{`Receipt ${key}`}</Text>;
+  const { rerender } = await act(async () => render(
+    <POSLayout layout="split" {...slots} renderCheckout={renderCheckout} columnKey="tender" />,
+  ));
+  rerender(<POSLayout layout="split" {...slots} renderCheckout={receipt('receipt:1')} columnKey="receipt:1" />);
+  rerender(<POSLayout layout="split" {...slots} renderCheckout={receipt('receipt:2')} columnKey="receipt:2" />);
+  const leaving = screen.getAllByTestId('pos-column-leave');
+  expect(leaving).toHaveLength(1);
+  expect(leaving[0].textContent).toBe('Receipt receipt:1');
+  expect(screen.getByTestId('pos-column-fade').textContent).toBe('Receipt receipt:2');
+});
+
+it('L8: leaving split drops the leaving layer', async () => {
+  const { rerender } = await act(async () => render(<POSLayout layout="split" {...slots} />));
+  rerender(<POSLayout layout="split" {...slots} renderCheckout={renderCheckout} />);
+  expect(screen.getByTestId('pos-column-leave')).toBeDefined();
+  rerender(<POSLayout layout="stacked" {...slots} renderCheckout={renderCheckout} />);
+  expect(screen.queryByTestId('pos-column-leave')).toBeNull();
+  rerender(<POSLayout layout="split" {...slots} renderCheckout={renderCheckout} />);
+  expect(screen.queryByTestId('pos-column-leave')).toBeNull();
+});
+
+it('L9: first mount has no leaving layer', async () => {
+  await act(async () => {
+    render(<POSLayout layout="split" {...slots} renderCheckout={renderCheckout} />);
+  });
+  expect(screen.queryByTestId('pos-column-leave')).toBeNull();
 });

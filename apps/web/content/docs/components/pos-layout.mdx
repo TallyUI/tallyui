@@ -43,7 +43,7 @@ At tender, `renderCheckout` is WCPOS v2's checkout column: its result takes the 
 />
 ```
 
-In the split layout the column fades in over 200 ms (v2's crossfade) each time checkout opens or closes, or its `columnKey` changes; with reduced motion it swaps at once. The stacked layout does not fade.
+In the split layout the column fades in over 200 ms (v2's crossfade) each time checkout opens or closes, or its `columnKey` changes. The column it replaces fades out over the same 200 ms on top, still mounted but inert to taps and the screen reader, then unmounts. With reduced motion it swaps at once. The stacked layout does not fade.
 
 ## Props
 
