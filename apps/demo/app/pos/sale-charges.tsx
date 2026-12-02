@@ -12,6 +12,8 @@ const settings: StoreSettings = {
   currency: 'EUR', pricesIncludeTax: false, taxRatesPpm: { default: 250000, 'reduced-rate': 100000 },
 };
 const taxClasses = [{ id: 'reduced-rate', label: 'Reduced rate' }];
+// The Add Shipping form's Shipping Method choices (v2's ShippingMethodSelect); the id goes on the line as methodId.
+const shippingMethods = [{ id: 'flat_rate', label: 'Flat rate' }, { id: 'local_pickup', label: 'Local pickup' }];
 // Single-variant products, so each line reads as the product's own title.
 const entries = catalogueEntries([
   { id: 'shirt', title: 'Shirt', status: 'published', variants: [{ id: 'shirt-blue', title: 'Blue', sku: 'SHIRT', prices: [{ amount: 12.5, currency_code: 'eur' }] }] },
@@ -42,8 +44,8 @@ function Sale({ capabilities, editor }: { capabilities: ServerCapabilities; edit
       </Pressable>)}
     </View>
     {editor === 'popover'
-      ? <Cart sale={sale} taxClasses={taxClasses} lineEditor="popover" canEditPrice quickDiscounts={[5, 10, 15]} showTotal={false} checkout={{ onCheckout: () => sale.startTender('cash') }} />
-      : <Cart sale={sale} taxClasses={taxClasses} showTotal={false} checkout={{ onCheckout: () => sale.startTender('cash') }} />}
+      ? <Cart sale={sale} taxClasses={taxClasses} shippingMethods={shippingMethods} lineEditor="popover" canEditPrice quickDiscounts={[5, 10, 15]} showTotal={false} checkout={{ onCheckout: () => sale.startTender('cash') }} />
+      : <Cart sale={sale} taxClasses={taxClasses} shippingMethods={shippingMethods} showTotal={false} checkout={{ onCheckout: () => sale.startTender('cash') }} />}
   </View>;
 }
 
