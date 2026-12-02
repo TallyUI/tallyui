@@ -589,8 +589,8 @@ describe('WooCommerce orders', () => {
 
     it('sends a non-numeric gateway id as it is', async () => {
       const spy = emptyList();
-      await orders.listOrders(context, { paymentMethod: 'stripe_cc' });
-      expect(filterParams(spy.mock.calls[0]![0])).toStrictEqual([['payment_method', 'stripe_cc']]);
+      await orders.listOrders(context, { paymentMethod: 'Stripe_CC' });
+      expect(filterParams(spy.mock.calls[0]![0])).toStrictEqual([['payment_method', 'Stripe_CC']]);
     });
 
     it.each(['registerId'] as const)('refuses %s before any request', async (field) => {
@@ -598,6 +598,14 @@ describe('WooCommerce orders', () => {
       const result = orders.listOrders(context, { status: 'cancelled', [field]: '1' });
       await expect(result).rejects.toBeInstanceOf(UnsupportedOrderFilterError);
       await expect(result).rejects.toMatchObject({ code: 'unsupported_order_filter', fields: [field] });
+      expect(spy).not.toHaveBeenCalled();
+    });
+
+    it('refuses registerId even when paymentMethod is empty', async () => {
+      const spy = emptyList();
+      const result = orders.listOrders(context, { registerId: '1', paymentMethod: '' });
+      await expect(result).rejects.toBeInstanceOf(UnsupportedOrderFilterError);
+      await expect(result).rejects.toMatchObject({ code: 'unsupported_order_filter', fields: ['registerId'] });
       expect(spy).not.toHaveBeenCalled();
     });
 
