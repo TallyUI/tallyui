@@ -619,6 +619,18 @@ describe('ChargeForm reads the store money format (#1086)', () => {
       expect(screen.queryByRole('switch', { name: 'Virtual' })).toBeNull();
       expect(screen.queryByRole('switch', { name: 'Downloadable' })).toBeNull();
     });
+
+    it('v8: a row added on Custom item does not ride on a fee after switching kind', () => {
+      const onApply = mount(undefined, { virtual: true, downloadable: true });
+      click('Custom item');
+      click('+ Virtual');
+      click('Fee');
+      input('Amount', '2');
+      click('Add to Cart');
+      expect(onApply.mock.calls[0][0]).toMatchObject({ kind: 'fee' });
+      expect(onApply.mock.calls[0][0]).not.toHaveProperty('virtual');
+      expect(onApply.mock.calls[0][0]).not.toHaveProperty('downloadable');
+    });
   });
 
   describe('shipping method (D7)', () => {

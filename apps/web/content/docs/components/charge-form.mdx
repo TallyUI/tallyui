@@ -28,7 +28,8 @@ Pass `kind` to open the form on one kind without the selector, as WCPOS v2's car
 As in WCPOS v2's Add Fee and Add Shipping, `allowPercent` adds a currency-or-% unit toggle to the fee kind, and `pricesIncludeTax` adds an Amount Includes Tax switch to the fee and shipping kinds that starts at the store's tax mode. The switch is hidden on a percent fee, which is always of the cart in the store's mode, and `amountIncludesTax` is then not sent. `percent` and `amountIncludesTax` reach `onApply` only when they carry a value.
 
 As in WCPOS v2's Misc product dialog, `sku` adds a "+ SKU" row to the custom kind, and the SKU reaches `onApply` only when one is entered.
-As in v2, `virtual` and `downloadable` add "+ Virtual" and "+ Downloadable" rows to the custom kind: each starts switched on when added, and Remove sends `false`.
+
+As in WCPOS v2's Misc product dialog, `virtual` and `downloadable` add "+ Virtual" and "+ Downloadable" rows to the custom kind: each starts switched on when added, and Remove sends `false`. `false` also reaches `onApply` when a row is switched off; only `true` is meant for the order (ADR-099).
 
 ## Props
 
