@@ -4510,6 +4510,10 @@ interface OrderCreatePayload {
       - **2.0 line (#1117):** a plain `2.0.N` with N ≥ 4 (`WOO_ORDER_LINES_20_FLOOR`) gets the order-lines version,
         capped at 6 (`WOO_ORDER_LINES_20_CAP`), the highest version the 2.0.4 proof shows to the cent. This applies
         with or without a capabilities list, as long as `order_create_v5` is not in it.
+        **Amended 2026-12-02 (front desk ruling, Woo carriage lane; #1665):** stock 2.0.7+ gets 9, after a live
+        stock 2.0.7 proof: a note, a billing and a shipping tax address, and a coupon. 2.0.4 to 2.0.6 stay at 6.
+        Inclusive-price stores taxing at the customer's address are not proven live (#1667), so the connector does
+        not advertise 9 to such a store until #1667 closes.
       - Anything else (a prerelease, another line, no `/site` version) gets 3.
   - **Not on this route.** Split tender still needs `order_payments_list`. Nothing is added to the WCPOS plugin.
   - **Shipping lines with tax status `none`** (#1107): the connector sends the line's tax status to the store, and in

@@ -20,8 +20,13 @@ const WOO_ORDER_LINES_FLOOR: readonly [number, number, number] = [1, 10, 20];
 const WOO_ORDER_LINES_VERSION_CAP = 7;
 // Stock 2.0.4 took order.create v3-v6 without the order_create_v5 flag (20 Nov stock 2.0.4 proof; Front desk ruling, 2026-11-20).
 const WOO_ORDER_LINES_20_FLOOR: readonly [number, number, number] = [2, 0, 4];
+// Stock 2.0.7 took order.create 7's note and 8's tax address on the ledger path (2 Dec 2026 stock 2.0.7 proof, PR body;
+// Front desk ruling, 2026-12-02: Woo carriage lane). 9 adds no Woo bytes: Woo coupons carry no lines (order-create contract v9).
+// An inclusive-price stock 2.0.7+ store gets 6 (#1667).
+const WOO_ORDER_CREATE_20_9_FLOOR: readonly [number, number, number] = [2, 0, 7];
+const WOO_LEDGER_ORDER_CREATE_VERSION = 9;
 const WOO_TAX_EXEMPT_20_FLOOR: readonly [number, number, number] = [2, 0, 5];
-// The 2.0 route stops at 6: v7's note and v8's tax address were never sent (20 Nov stock 2.0.4 proof; desk ruling).
+// Stock 2.0.4 to 2.0.6 stop at 6: v7's note and v8's tax address were proven only from 2.0.7 (20 Nov stock 2.0.4 proof; desk ruling).
 const WOO_ORDER_LINES_20_CAP = 6;
 
 /** Whether a /site wcpos_version is a WCPOS 2.0+ (ledger) store; undefined when the version cannot be read. */
@@ -57,7 +62,7 @@ export function wooOnOrderLinesLine(version: unknown): boolean {
   return typeof version === 'string' && /^1\.10\.\d+$/.test(version.trim()) && atLeast(version, WOO_ORDER_LINES_FLOOR);
 }
 
-/** A plain `2.0.N` with N >= 4 and no prerelease or build suffix: the stock 2.0 line the version route serves, capped at 6. */
+/** A plain `2.0.N` with N >= 4 and no prerelease or build suffix: the stock 2.0 line the version route serves, capped at 6, or 9 from 2.0.7. */
 export function wooOnOrderLines20Line(version: unknown): boolean {
   return typeof version === 'string' && /^2\.0\.\d+$/.test(version.trim()) && atLeast(version, WOO_ORDER_LINES_20_FLOOR);
 }
@@ -241,9 +246,9 @@ export async function readWooCapabilities(context: SyncContext): Promise<ServerC
     }
     const linesVersion = coupons ? WOO_TAX_ADDRESS_ORDER_CREATE_VERSION : WOO_ORDER_CREATE_VERSION;
     const fork = capabilities.includes('order_create_v5');
-    // The flag decides when present; else stock 2.0.4+ gets 6 (array or not), stock 1.10.20+ with no array gets 7; a failed /status gets 3.
+    // The flag decides when present; else stock 2.0.7+ gets 9 unless prices include tax (6, #1667); 2.0.4 to 2.0.6 get 6, stock 1.10.20+ with no array gets 7; a failed /status gets 3.
     const orderCreate = flagged === undefined ? WOO_BASE_ORDER_CREATE_VERSION : fork ? linesVersion
-      : wooOnOrderLines20Line(wcposVersion) ? Math.min(WOO_ORDER_LINES_20_CAP, linesVersion)
+      : wooOnOrderLines20Line(wcposVersion) ? (atLeast(wcposVersion, WOO_ORDER_CREATE_20_9_FLOOR) && stores[0].prices_include_tax !== 'yes' ? WOO_LEDGER_ORDER_CREATE_VERSION : Math.min(WOO_ORDER_LINES_20_CAP, linesVersion))
       : !flagged && wooOnOrderLinesLine(wcposVersion) ? Math.min(WOO_ORDER_LINES_VERSION_CAP, linesVersion) : WOO_BASE_ORDER_CREATE_VERSION;
     const thresholdMinor = wooThresholdMinor(stores[0].variance_threshold, stores[0].currency);
     return {
