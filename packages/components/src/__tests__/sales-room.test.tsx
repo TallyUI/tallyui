@@ -197,6 +197,15 @@ describe('SalesRoom Where sold and Brands cards', () => {
 describe('SalesRoom Cashiers card', () => {
   const at = '2026-11-11T09:00:00Z';
 
+  it('a cashierName prop names the Cashiers card in place of cashierOptions', () => {
+    setup(salesFigures({ orders: [order('one', at, 400, { cashierId: 'u7' })], range: day, timezone: 'UTC' }),
+      { cashierName: (id) => (id === 'u7' ? 'Mere' : undefined) });
+    expect(text('card-cashiers-legend-0')).toContain('Mere');
+    cleanup();
+    setup(salesFigures({ orders: [order('one', at, 400, { cashierId: 'u1' })], range: day, timezone: 'UTC' }));
+    expect(text('card-cashiers-legend-0')).toContain('Ana');
+  });
+
   it('K1 shows named cashiers by gross, their order counts and the number of cashiers', () => {
     setup(salesFigures({ orders: [
       order('one', at, 400, { cashierId: 'u1' }),

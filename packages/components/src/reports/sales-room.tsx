@@ -13,19 +13,21 @@ import { SalesHero } from './hero';
 export interface SalesRoomProps extends SalesFiltersBarProps {
   figures: SalesFigures;
   currency: string;
+  /** Names a cashier id on the Cashiers card; defaults to the cashierOptions label. Pass the same function to SalesCardPanel. Return undefined while names load. */
+  cashierName?: (id: string) => string | undefined;
   /** Opens a card's panel. */
   onOpenCard?: (card: SalesCardId) => void;
   /** Forwarded to SalesCards as `hide`. */
   hideCards?: SalesCardId[];
 }
 
-export function SalesRoom({ figures, filters, onFiltersChange, currency, onOpenCard, hideCards, ...bar }: SalesRoomProps): JSX.Element {
-  const cashierName = (id: string) => bar.cashierOptions.find((option) => option.value === id)?.label;
+export function SalesRoom({ figures, filters, onFiltersChange, currency, cashierName, onOpenCard, hideCards, ...bar }: SalesRoomProps): JSX.Element {
+  const name = cashierName ?? ((id: string) => bar.cashierOptions.find((option) => option.value === id)?.label);
   return (
     <View testID="sales-room" className="gap-4">
       <SalesFiltersBar filters={filters} onFiltersChange={onFiltersChange} {...bar} />
       <SalesHero figures={figures} filters={filters} onFiltersChange={onFiltersChange} currency={currency} />
-      <SalesCards figures={figures} currency={currency} onOpenCard={onOpenCard} hide={hideCards} cashierName={cashierName} />
+      <SalesCards figures={figures} currency={currency} onOpenCard={onOpenCard} hide={hideCards} cashierName={name} />
     </View>
   );
 }
