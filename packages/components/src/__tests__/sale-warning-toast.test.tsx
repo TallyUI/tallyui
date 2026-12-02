@@ -79,5 +79,26 @@ describe('SaleWarningToast', () => {
   it('(i) is a polite live region', () => {
     firstWarning();
     expect(toast()?.getAttribute('aria-live')).toBe('polite');
+    expect(toast()?.getAttribute('role')).toBe('alert');
+  });
+
+  it('(j) a new object with the same seq does not restart the timer', () => {
+    const { rerender } = render(<SaleWarningToast warning={null} />);
+    rerender(<SaleWarningToast warning={{ kind: 'backorder', name: 'Mug', seq: 1 }} />);
+    advance(3_000);
+    expect(toast()).not.toBeNull();
+    rerender(<SaleWarningToast warning={{ kind: 'backorder', name: 'Mug', seq: 1 }} />);
+    advance(1_000);
+    expect(toast()).toBeNull();
+  });
+
+  it('(k) a cleared warning lets a restarted seq show again', () => {
+    const { rerender } = firstWarning();
+    expect(toast()).not.toBeNull();
+    advance(4_001);
+    expect(toast()).toBeNull();
+    rerender(<SaleWarningToast warning={null} />);
+    rerender(<SaleWarningToast warning={{ kind: 'backorder', name: 'Mug', seq: 1 }} />);
+    expect(toast()?.textContent).toContain('Mug will be backordered');
   });
 });
