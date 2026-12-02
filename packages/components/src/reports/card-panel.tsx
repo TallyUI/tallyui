@@ -147,7 +147,7 @@ function panelCells(...args: Parameters<typeof panelValues>) {
   const table: ReportTable = { head, keys, types, align: types.map((type, index) => index === 0 || type === 'text' ? 'left' : 'right'),
     rows: rows.map((row, index) => {
       const item = source[index];
-      return { key: (item && ('method' in item ? item.method : item.key)) || index, ...line(row) };
+      return { key: item ? ('method' in item ? item.method : item.key) : 'rounding', ...line(row) };
     }), total: summary.cells, totalRaw: summary.raw };
   return { table, costMissing };
 }
@@ -169,7 +169,8 @@ function Cells({ cells, widths, head }: { cells: string[]; widths: number[]; hea
 }
 
 export function SalesCardPanel({ card, figures, currency, cashierName, scope, onClose, onExportCsv, onPrint, printing }: SalesCardPanelProps): JSX.Element {
-  const [printState, setPrintState] = useState<'idle' | 'printing' | 'error'>('idle');
+  const [printState, setPrintState] = useState<{ card: SalesPanelId | null; status: 'idle' | 'printing' | 'error' }>({ card, status: 'idle' });
+  if (printState.card !== card) setPrintState({ card, status: 'idle' });
   const formatMoney = useFormatMoney();
   const money = (minor: number) => formatMoney({ amount: minor, currency }) ?? '';
   const { totals } = figures;
@@ -204,7 +205,7 @@ export function SalesCardPanel({ card, figures, currency, cashierName, scope, on
             </ScrollView>
             <TableFooter><TableRow testID="detail-panel-total" className="border-0"><Cells cells={cells.total} widths={widths} /></TableRow></TableFooter>
           </Table>
-          {onPrint && printState === 'error' && <Text testID="detail-panel-error" className="text-destructive text-sm">Could not print. Try again.</Text>}
+          {onPrint && printState.status === 'error' && <Text testID="detail-panel-error" className="text-destructive text-sm">Could not print. Try again.</Text>}
           <DialogFooter testID="detail-panel-footer" className="flex-row items-center gap-2">
             <Text testID="detail-panel-status" className="flex-1 text-sm text-muted-foreground">
               {`${ordersNote(totals.orderCount)} · ${money(totals.grossMinor)}${panel?.costMissing ?? costMissing}`}
@@ -217,10 +218,13 @@ export function SalesCardPanel({ card, figures, currency, cashierName, scope, on
               </Button>
             )}
             {onPrint && (
-              <Button testID="detail-panel-print" className="min-h-11" disabled={printing || printState === 'printing'} onPress={async () => {
-                setPrintState('printing');
-                try { setPrintState(await onPrint(cells) === false ? 'error' : 'idle'); }
-                catch { setPrintState('error'); }
+              <Button testID="detail-panel-print" className="min-h-11" disabled={printing || printState.status === 'printing'} onPress={async () => {
+                const pending = { card, status: 'printing' } as const;
+                setPrintState(pending);
+                let status: 'idle' | 'error';
+                try { status = await onPrint(cells) === false ? 'error' : 'idle'; }
+                catch { status = 'error'; }
+                setPrintState((current) => current === pending ? { card, status } : current);
               }}><Text>Print report</Text></Button>
             )}
           </DialogFooter>
