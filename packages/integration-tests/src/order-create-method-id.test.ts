@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath, URL } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { toWooOrderPayload } from '@tallyui/connector-woocommerce';
+import { toWooOrderPayload, wooRecordMethods } from '@tallyui/connector-woocommerce';
 import type { OrderCreateEnvelope } from '@tallyui/core';
 import { toOrderCreateEnvelope, type PosOrder } from '@tallyui/pos';
 
@@ -118,5 +118,52 @@ describe.each(['woocommerce', 'medusa', 'vendure'] as const)('order.create payme
     expect(sent.version).toBe(10);
     expect(sent.payload.payments.map((payment) => payment.methodId)).toEqual(order.payments.map((payment) => payment.methodId));
     expect(JSON.stringify(asToday(sent, JSON.parse(nine).version))).toBe(nine);
+  });
+});
+
+describe('WCPOS 2.0 ledger record bodies (carriage 10)', () => {
+  const stripe = 'stripe_terminal_for_woocommerce';
+  const recordable = new Map([[stripe, { tendered: false }], ['pos_cash', { tendered: true }]]);
+  const expected = golden('woocommerce');
+  const money = (order: PosOrder, cap: number, methods?: ReturnType<typeof wooRecordMethods>) => {
+    const mapped = toWooOrderPayload(envelope(order, cap), wooLocal, { ledger: true, paymentsList: true, ...(methods && { methods }) });
+    if ('error' in mapped) throw new Error(mapped.error.message);
+    return mapped.money!;
+  };
+
+  it('keeps cap-9 records byte-identical with or without methods or ids', () => {
+    const records = money(woocommerce, 9, recordable);
+    expect(records).toMatchObject([{ body: { payment: { method_id: 'pos_card' } } }, { body: { payment: { method_id: 'pos_cash' } } }]);
+    const bytes = JSON.stringify(records);
+    expect(bytes).toBe(expected['woo20:9']);
+    expect(bytes).toBe(JSON.stringify(money(woocommerce, 9)));
+    expect(bytes).toBe(JSON.stringify(money(withoutIds(woocommerce), 9, recordable)));
+  });
+
+  it('carries the listed method ids at cap 10 and tendered only on the cash leg', () => {
+    const records = money(woocommerce, 10, recordable);
+    expect(records).toMatchObject([{ body: { payment: { method_id: stripe } } }, { body: { payment: { method_id: 'pos_cash', tendered: '22.60' } } }]);
+    expect(records[0].body.payment).not.toHaveProperty('tendered');
+    expect(JSON.stringify(records)).toBe(expected['woo20:10']);
+  });
+
+  it('falls back to the cap-9 bytes for a webview that cannot record offline', () => {
+    const methods = wooRecordMethods({ methods: [
+      { id: stripe, capture: { mode: 'webview' }, capabilities: { offline: 'none' } },
+      { id: 'pos_cash', kind: 'cash', capture: { mode: 'manual' }, capabilities: { change: true } },
+    ] });
+    const bytes = JSON.stringify(money(woocommerce, 10, methods));
+    expect(bytes).toBe(expected['woo20:10:webview-fallback']);
+    expect(bytes).toBe(JSON.stringify(money(woocommerce, 9, methods)));
+  });
+
+  it('sends tendered for cod only when its ledger method takes change', () => {
+    const order: PosOrder = { ...woocommerce, payments: woocommerce.payments.map((payment) => payment.method === 'external'
+      ? { ...payment, method: 'cash', methodId: 'cod', tenderedMinor: 1000 } : payment) };
+    const cod = (tendered: boolean) => money(order, 10, new Map([['cod', { tendered }]]))[0].body.payment;
+    expect(cod(true)).toMatchObject({ method_id: 'cod', tendered: '10.00' });
+    const noChange = cod(false);
+    expect(noChange).toMatchObject({ method_id: 'cod' });
+    expect(noChange).not.toHaveProperty('tendered');
   });
 });

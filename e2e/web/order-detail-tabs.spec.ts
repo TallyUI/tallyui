@@ -44,5 +44,22 @@ for (const size of SIZES) {
       await expectView(page);
       await expect(json).toBeHidden();
     });
+
+    // #1673 B1: open rows wrap to the panel. The demo has no string over 30 characters yet, so the string loop is idle today.
+    // The tree is measured too: the panel's ScrollView clips its content, so the panel alone never overflows.
+    test('JSON rows fit the panel width with the deepest containers open', async ({ page }) => {
+      await page.goto('/pos/order-detail');
+      await page.getByRole('tab', { name: 'JSON' }).click();
+      const json = page.getByTestId('record-tabs-panel-json');
+      for (const path of ['lines', 'lines.1', 'taxLines', 'taxLines.0']) {
+        await json.getByTestId(`record-tabs-json-toggle-root.${path}`).click();
+      }
+      await expect(json.getByText('"Affirm Water Bottle"', { exact: true })).toBeVisible();
+      for (const button of await json.locator('[data-testid^="record-tabs-json-string-"]').all()) await button.click();
+      for (const id of ['record-tabs-panel-json', 'record-tabs-json']) {
+        const { scrollWidth, clientWidth } = await page.getByTestId(id).evaluate(el => ({ scrollWidth: el.scrollWidth, clientWidth: el.clientWidth }));
+        expect(scrollWidth, id).toBeLessThanOrEqual(clientWidth + 1);
+      }
+    });
   });
 }

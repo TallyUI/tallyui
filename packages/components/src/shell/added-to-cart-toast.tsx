@@ -3,6 +3,7 @@
 // stacks: in v2 #2370 a stack of add toasts covered the top product row and took the cashier's taps.
 import { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Platform, View } from 'react-native';
+import { useT } from '../i18n';
 import { Toast, ToastClose, ToastTitle } from '../ui/toast';
 
 // v2's ADDED_TO_CART_DURATION; each add restarts it.
@@ -22,6 +23,7 @@ export interface AddedToCartToastProps {
 }
 
 export function AddedToCartToast({ added, testID = 'added-to-cart-toast' }: AddedToCartToastProps) {
+  const t = useT();
   const lastKey = useRef(added?.key);
   const [toast, setToast] = useState<{ shown: boolean; count: number; name?: string }>({ shown: false, count: 0 });
 
@@ -54,7 +56,7 @@ export function AddedToCartToast({ added, testID = 'added-to-cart-toast' }: Adde
         <View className="flex-1 gap-1">
           <ToastTitle>{title}</ToastTitle>
         </View>
-        <ToastClose accessibilityLabel="Close" onPress={() => setToast({ shown: false, count: 0 })} />
+        <ToastClose accessibilityLabel={t('common.close')} onPress={() => setToast({ shown: false, count: 0 })} />
       </Toast>
     </View>
   );

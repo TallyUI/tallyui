@@ -3,7 +3,7 @@ import { minorUnitDigits, moneyFromDecimalString, moneyFromMajor, woocommerceTax
 import { WCPOS_UUID_META_KEY } from '../replication/products';
 import { wooCashRoundingGate, wooLedgerVersion, wooMultiplePaymentsGate, wooPluginSupportsCoupons, wooTaxExemptGate } from '../store-settings';
 import { createWooCall, type Answer } from './http';
-import { paymentRecordBody } from './money-body';
+import { paymentRecordBody, wooRecordMethods, type WooRecordMethods } from './money-body';
 
 export type WooTransportOutcome =
   | { kind: 'results'; results: CommandResult[] }
@@ -106,7 +106,7 @@ function wooAddress(address: OrderAddress | undefined): Record<string, string> {
   return Object.fromEntries(WOO_ADDRESS_KEYS.flatMap(([ours, theirs]) => typeof address?.[ours] === 'string' ? [[theirs, address[ours]]] : []));
 }
 
-export function toWooOrderPayload(envelope: OrderCreateEnvelope, local?: WooLocalOrder, options?: { paymentsList?: boolean; ledger?: boolean }): { payload: Record<string, unknown>; money?: WooMoneyCommand[] } | { error: { code: string; message: string } } {
+export function toWooOrderPayload(envelope: OrderCreateEnvelope, local?: WooLocalOrder, options?: { paymentsList?: boolean; ledger?: boolean; methods?: WooRecordMethods }): { payload: Record<string, unknown>; money?: WooMoneyCommand[] } | { error: { code: string; message: string } } {
   const p = envelope.payload;
   if (p.payments.length === 0 || (p.payments.length > 1 && !options?.paymentsList)) {
     return { error: { code: 'invalid_payload', message: 'WooCommerce orders take one payment.' } };
@@ -235,7 +235,7 @@ export function toWooOrderPayload(envelope: OrderCreateEnvelope, local?: WooLoca
   // (Money_Command.php:70-72): the same on every retry, never equal to a till's v7 id.
   const money: WooMoneyCommand[] | undefined = !ledger ? undefined : closes
     ? [{ path: 'close', body: { command_id: `${envelope.id.slice(0, 14)}8${envelope.id.slice(15)}` } }]
-    : p.payments.map((payment) => ({ path: 'payments', body: paymentRecordBody({ ...payment, id: payment.clientPaymentId }, p.currency, digits) }));
+    : p.payments.map((payment) => ({ path: 'payments', body: paymentRecordBody({ ...payment, id: payment.clientPaymentId }, p.currency, digits, options?.methods) }));
   return { ...(money ? { money } : {}), payload: {
     ...(ledger ? { status: 'pending', currency: p.currency } : {
       status: 'completed', set_paid: true, currency: p.currency,
@@ -294,6 +294,7 @@ export function createWooCommandTransport(options: WooCommandTransportOptions): 
     async send(batch, context) {
       if (batch.length === 0) return { kind: 'results', results: [] };
       let ledger: boolean | Answer | undefined;
+      let methods: WooRecordMethods | undefined;
       let statusRead: Awaited<ReturnType<typeof readStatus>> | undefined, siteRead: Awaited<ReturnType<typeof readSite>> | undefined;
       let coupons: boolean | undefined, cashRounding: boolean | undefined, split: boolean | undefined;
       const results: CommandResult[] = [];
@@ -360,7 +361,13 @@ export function createWooCommandTransport(options: WooCommandTransportOptions): 
           if ('kind' in statusRead) return results.length ? { kind: 'results', results } : statusRead;
           paymentsList = wooMultiplePaymentsGate(statusRead.capabilities);
         }
-        const mapped = toWooOrderPayload(envelope, context?.local?.orders?.get(envelope.id), { paymentsList, ledger });
+        if (ledger && !methods && envelope.payload.payments.some(({ methodId }) => methodId !== undefined && methodId !== 'pos_cash' && methodId !== 'pos_card')) {
+          const answer = await call('payment-methods', { method: 'GET' });
+          if (answer.status >= 200 && answer.status < 300 && !answer.aborted && Array.isArray(answer.body?.methods)) methods = wooRecordMethods(answer.body);
+          else if (answer.status === 404) methods = new Map();
+          else return results.length ? { kind: 'results', results } : failed(answer, 'payment_methods_unknown');
+        }
+        const mapped = toWooOrderPayload(envelope, context?.local?.orders?.get(envelope.id), { paymentsList, ledger, methods });
         if ('error' in mapped) {
           results.push({ id: envelope.id, status: 'rejected', error: mapped.error });
           continue;

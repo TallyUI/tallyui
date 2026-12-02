@@ -53,7 +53,7 @@ export function SaleWarningToast({ warning, testID = 'sale-warning-toast' }: Sal
         <View className="flex-1 gap-1">
           <ToastTitle>{title}</ToastTitle>
         </View>
-        <ToastClose accessibilityLabel="Close" onPress={() => setShown(null)} />
+        <ToastClose accessibilityLabel={t('common.close')} onPress={() => setShown(null)} />
       </Toast>
     </View>
   );

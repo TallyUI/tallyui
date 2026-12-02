@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PortalHost } from '@tallyui/primitives';
+import { I18nProvider } from '../i18n';
 import { scannerDeviceKey, type ScannerProfile, type TraceAnalysis } from '@tallyui/pos';
 import { BarcodeScanningSettings, type BarcodeScanningValues, type BarcodeSoundValues } from '../settings';
 import type { BarcodeScanningSettingsProps } from '../settings/barcode-scanning-settings';
@@ -284,6 +285,12 @@ describe('input sources', () => {
     expect(text(`${source}-connect-button`)).toBe(disconnect);
     click(`${source}-connect-button`);
     expect(controls[source].disconnect).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([['en', 'Close'], ['fr', 'Fermer']])('(j9) names the sheet close control from the %s catalogue', (locale, label) => {
+    render(<I18nProvider locale={locale} resources={{ fr: { 'common.close': 'Fermer' } }}>{settings(sources())}</I18nProvider>);
+    click('scanner-advanced-trigger');
+    expect(within(screen.getByTestId('scanner-advanced-content')).getByLabelText(label)).toBeTruthy();
   });
 
   it('IS8: offers the guide only when the app provides it', () => {
