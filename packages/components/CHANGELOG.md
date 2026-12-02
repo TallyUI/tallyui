@@ -1,5 +1,51 @@
 # @tallyui/components
 
+## 6.7.0
+
+### Minor Changes
+
+- 7e1857a: BarcodeScanningSettings can now register a Bluetooth serial scanner by its service-class UUID from the Direct connection sheet.
+- 3c2189a: Export `ClosurePanel` and `ClosurePanelProps` from the package root, as its docs page imports them.
+- 67cf127: Add `ClosureStats` to display session counts, settled cash totals and discrepancies for a closure period.
+- 20374d9: Add ClosuresRoom to browse closures and open sessions and export settled closure figures as CSV.
+- 7668461: Icon sets: built-in glyphs carry WCPOS v2's generic icon names (`ICON_NAMES`, `IconName`) and draw from an `IconSetProvider` set when one is given; a set may name only some icons, and the rest keep their own drawing; `createSvgIcon` takes the name as an optional third argument. Without a provider nothing changes.
+- 1bfc123: Add `hugeiconsIconSet` and `phosphorIconSet` for use with `IconSetProvider`.
+- 80dbbdb: Add the `ICON_SETS` registry, `resolveIconSet`, and an Icons section with family previews in `DisplaySettings`.
+  Add the device-local `ui.icons` setting, which defaults to `'auto'`.
+- 89f3821: `tablerIconSet`: WCPOS v2's Tabler icon set (stroke 1.5) for `IconSetProvider`, generated from `@iconify-json/tabler` by `pnpm --filter @tallyui/components icons:build`.
+- 62494d5: OrderNoteSheet: WCPOS v2's Custom fields (order meta) section, opt-in through `customFields`; Cart wires it to `sale.setMeta` with `noteSheet.customFields`.
+- 9ecd732: PrinterForm: a Receipt Language (ESC/POS code page) choice for ESC/POS printers: Automatic, English (cp437) or Western European (cp858).
+- 973268e: Add an optional Print report action to `SalesCardPanel` that passes the host a formatted report table with raw values.
+- 3b8d3c5: SalesCardPanel gains an Orders panel (as WCPOS v2): a checklist of the period's orders where unticking one leaves it out of the figures through `leftOut` and `onLeftOutChange`, and Checkbox gains an `indeterminate` state. Under a coarse pointer a Checkbox now gives a 44 pt target.
+- 27e0fca: Add `SessionCard` to show the bound register's open session and let cashiers with reports access view expected cash and print an X-report.
+
+### Patch Changes
+
+- 7066517: SalesCardPanel opens the Brands card as "Sales by brand" (quantity, amount, cost, profit, margin and share per brand, as WCPOS v2), with its total and cost-missing note summed from the branded lines.
+- d5024f9: SalesCardPanel opens the Cashiers card as "Sales by cashier" (orders, average order and amount per cashier, as WCPOS v2), and SalesRoom and SalesCardPanel take a `cashierName` lookup so a host can name cashiers who are not in its filter options.
+- 5d7d8f0: SalesCardPanel: the Categories panel's Share is now each category's share of the categories' net total, so the shares add up to 100% when the period has tax (as WCPOS v2).
+- ed49f84: ClosureList and ClosureStats read a closure with no expected cash as exact, as WCPOS v2 does, instead of over by its counted cash.
+- 8257735: ClosureList's short/over/exact results and day summary read the written variance first, as ClosureStats and WCPOS v2 do; ClosureStats hides the result counts when figures are withheld.
+- dad0d52: Make Order details custom fields read-only once payment has started, distinguish draft input labels, and clear the refusal alert on Cancel.
+- f58628c: Keypad keys are filled like WCPOS v2 (muted, no border) and take a new `face` prop: `cell` draws v2's unfilled panel key, which LinePopover now uses; the empty count amount's placeholder is drawn at normal weight. TenderPane now sits on a card surface, as in v2, so its filled keys keep an edge.
+- 9c37978: OrderDetail keeps one root element whatever action props it gets, so an action appearing no longer remounts its slots (#1640).
+- 3a5d0e3: RecountSheet counts the 500-character reason limit in Unicode code points, clears the approval password as soon as the recount is recorded, and shows a fallback message for unknown refusal codes.
+- 02f24a6: Reopen messages now describe the register session as no longer open and tell cashiers they can resume a parked sale carrying the coupons or discard it and reopen without the coupon.
+- 7c60a7a: Sales report legends and the detail panel status say "1 order" for a single order instead of "1 orders".
+- d7fd861: SalesCardPanel opens the Where sold card as "Channels" (orders, amount and share for In store and Online, as WCPOS v2), exported as `sales-channels-<from>-<to>.csv`.
+- Updated dependencies [eb656a2]
+- Updated dependencies [117c4b4]
+- Updated dependencies [89ef8ef]
+- Updated dependencies [3dfd721]
+- Updated dependencies [80dbbdb]
+- Updated dependencies [06e189c]
+- Updated dependencies [0fc3a48]
+- Updated dependencies [d905f20]
+  - @tallyui/core@6.7.0
+  - @tallyui/theme@6.7.0
+  - @tallyui/pos@6.7.0
+  - @tallyui/primitives@6.7.0
+
 ## 6.6.0
 
 ### Minor Changes
