@@ -75,6 +75,6 @@ By default it returns the six columns in `DEFAULT_STORE_ORDER_COLUMNS`: `status`
 | `visible` | The column ids to return |
 | `locale` | The locale for the totals |
 
-As in v2, the status and customer chips filter the list and never open the order. A guest shows "Guest" as plain text. Under the total, an order with refunds shows their sum on a second line, in red with a minus sign. Status sorts by the raw word and Total by the amount; a guest sorts last under Customer, as does an order with no payments under Payment Method.
+As in v2, the status and customer chips filter the list and never open the order. A customer without a name shows their email, then "ID: " and their id; a guest (no id) shows "Guest" as plain text, where v2 makes it a chip too. Under the total, an order with refunds shows their sum on a second line, in red with a minus sign. Status sorts by the raw word and Total by the amount; a guest sorts last under Customer, as does an order with no payments under Payment Method.
 
-Two differences from v2: Customer sorts by the customer's name rather than the customer id, and Created Via shows the platform's own word rather than v2's icon.
+Differences from v2: the default set leaves out Created Via and Cashier, which v2 shows; Customer sorts by the name shown rather than the customer id; Date Paid sorts, where v2's does not; Payment Method sorts by the joined titles rather than the method id; Created Via shows the platform's own word rather than v2's icon; and the column ids drop v2's `_gmt` and `_id` suffixes (`customer`, `date_created`, `date_paid`).

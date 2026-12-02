@@ -112,6 +112,7 @@ describe('useStoreOrderColumns', () => {
     const chip = screen.getByTestId('store-order-customer-a');
     expect(chip.getAttribute('aria-label')).toBe('Filter orders by Ana');
     fireEvent.click(chip);
+    expect(onFilterCustomer).toHaveBeenCalledTimes(1);
     expect(onFilterCustomer).toHaveBeenCalledWith({ id: 'cus_9', name: 'Ana' });
     expect(screen.queryByTestId('store-order-customer-n')).toBeNull();
   });
@@ -136,6 +137,7 @@ describe('useStoreOrderColumns', () => {
     it('(s9) one of 500, USD', () => {
       expect(totalCell([{ id: 'r1', amountMinor: 500 }])).toBe('$20.00−$5.00');
       expect(screen.getByText('−$5.00').getAttribute('data-class')?.split(' ')).toContain('text-destructive-text');
+      expect(screen.getByText('−$5.00').getAttribute('data-class')?.split(' ')).toContain('text-sm');
     });
     it('(s9) two, 500 and 250, USD: one summed line', () => {
       expect(totalCell([{ id: 'r1', amountMinor: 500 }, { id: 'r2', amountMinor: 250 }])).toBe('$20.00−$7.50');
@@ -144,5 +146,30 @@ describe('useStoreOrderColumns', () => {
     it('(s9) one of 500, EUR order: both lines in EUR', () => {
       expect(totalCell([{ id: 'r1', amountMinor: 500 }], 'EUR')).toBe('€20.00−€5.00');
     });
+    it('(s9) one of 500, XXX order: plain decimals, never "undefined"', () => {
+      expect(totalCell([{ id: 'r1', amountMinor: 500 }], 'XXX')).toBe('20.00−5.00');
+    });
+  });
+
+  it('(s10) a customer without a name shows their email, then their id, and is still a chip', () => {
+    const onFilterCustomer = vi.fn();
+    render(<Table options={{ onFilterCustomer }} items={[order({ id: 'e', customer: { id: 'cus_e', email: 'e@x.test' } }),
+      order({ id: 'i', customer: { id: 'cus_i' } })]} />);
+    const emailChip = screen.getByTestId('store-order-customer-e');
+    const idChip = screen.getByTestId('store-order-customer-i');
+    expect(emailChip.getAttribute('aria-label')).toBe('Filter orders by e@x.test');
+    expect(emailChip.textContent).toBe('e@x.test');
+    expect(idChip.getAttribute('aria-label')).toBe('Filter orders by ID: cus_i');
+    expect(screen.queryByText('Guest')).toBeNull();
+    fireEvent.click(idChip);
+    expect(onFilterCustomer).toHaveBeenCalledWith({ id: 'cus_i', name: undefined });
+  });
+
+  it('(s11) cashier and register show the id when the label is empty', () => {
+    const columns = columnsOf({ visible: ['cashier', 'register'], cashierLabel: () => '', registerLabel: () => '' });
+    render(<OrderTable columns={columns} getRowId={(o) => o.id} items={[order({ id: 'o', cashierId: 'u7', registerId: 'reg2' })]} />);
+    const rowText = screen.getByTestId('order-table-row-o').textContent;
+    expect(rowText).toContain('u7');
+    expect(rowText).toContain('reg2');
   });
 });
