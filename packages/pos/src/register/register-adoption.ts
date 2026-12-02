@@ -101,7 +101,7 @@ async function settleRefunds(answers: RegisterCommand[], commands: RegisterComma
 type SessionTarget = { commands: RegisterCommandCollection; sessions: RegisterSessionCollection; sessionId: string; now?: string };
 
 /**
- * Applied opens fill a missing resume id; refused opens make open/counting sessions conflict.
+ * Applied resumes record the store session (`session.id`) in a missing server_session_id or one holding the row's own id; refused opens make open/counting sessions conflict.
  * Superseded rejections make open/counting sessions terminal; a conflict session leaves only by an applied open or abandon (ADR-078 decision 9); terminal/unknown states stay untouched.
  * Applied conflict opens restore the latest transition's counting state, otherwise open; pending rows do nothing.
  * Given `host` and `storeKey`, applied rows also raise the register's counters to the store's (#651, `adoptStoreCounters`; refunds only from answers at the highest closure number among them),
@@ -137,8 +137,10 @@ export async function adoptRegisterResults({ commands, sessions, registerId, hos
             else if (answer.type === 'register.session.open' && answer.error?.code === 'register_session_already_open'
               && (next.status === 'open' || next.status === 'counting')) next = { ...next, status: 'conflict' };
           } else if (answer.type === 'register.session.open') {
-            const resumed = answer.result?.resumed?.fromSessionId;
-            if (typeof resumed === 'string' && next.server_session_id == null) next = { ...next, server_session_id: resumed };
+            // ADR-078 decision 2: on a resume `session.id` is the store session; `resumed.fromSessionId` is this till's own id (an alias).
+            const storeSession = answer.result?.resumed ? answer.result.session?.id : undefined;
+            if (typeof storeSession === 'string' && storeSession !== doc.id
+              && (next.server_session_id == null || next.server_session_id === doc.id)) next = { ...next, server_session_id: storeSession };
             if (next.status === 'conflict') next = { ...next, status: latest?.payload.status === 'counting' ? 'counting' : 'open' };
           }
         }
