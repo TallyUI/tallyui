@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { Animated, Platform, Pressable, Text, View, useWindowDimensions, type ViewProps } from 'react-native';
+import { Animated, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions, type ViewProps } from 'react-native';
 
 import { cn } from '@tallyui/theme';
 import { CROSSFADE } from '../lib/motion';
@@ -23,6 +23,32 @@ function useColumnFade(key: string, enabled: boolean) {
   return opacity;
 }
 
+type Leaving = { key: string; content: ReactNode; opacity: Animated.Value };
+
+// v2's leaving half, FadeOut.duration(CROSSFADE) (pos-columns.tsx:124). Reanimated's exiting animates a snapshot after
+// React unmounts the old column; here the old column's subtree stays mounted, inert, for CROSSFADE and then unmounts.
+// Detected during render, so the old subtree is never unmounted in between; at most one column leaves at a time.
+function useLeavingColumn(key: string, content: ReactNode, enabled: boolean) {
+  const shown = useRef({ key, content });
+  const [seenKey, setSeenKey] = useState(key);
+  const [leaving, setLeaving] = useState<Leaving | null>(null);
+  const reduced = useReducedMotion();
+  if (key !== seenKey) {
+    setSeenKey(key);
+    const fade = enabled && reduced === false && shown.current.content != null;
+    setLeaving(fade ? { ...shown.current, opacity: new Animated.Value(1) } : null);
+  } else if (!enabled && leaving) setLeaving(null);
+  // The last committed column: a render React throws away (a suspended transition) must not overwrite it.
+  useLayoutEffect(() => { shown.current = { key, content }; });
+  useLayoutEffect(() => {
+    if (!leaving) return;
+    const animation = Animated.timing(leaving.opacity, { toValue: 0, duration: CROSSFADE, useNativeDriver: Platform.OS !== 'web' });
+    animation.start(({ finished }) => { if (finished) setLeaving((now) => (now === leaving ? null : now)); });
+    return () => animation.stop();
+  }, [leaving]);
+  return leaving;
+}
+
 export interface POSLayoutProps extends Omit<ViewProps, 'children'> {
   browseSlot: ReactNode;
   cartSlot: ReactNode;
@@ -36,9 +62,9 @@ export interface POSLayoutProps extends Omit<ViewProps, 'children'> {
   /** The cart's item count, shown over the Cart tab's icon in the bottom bar; hidden at 0 or undefined. */
   cartCount?: number;
   /** v2's checkout column (pos-columns.tsx:118-162). When given, its result takes the browse column's place and the
-   *  browse slot is not rendered: in 'split' the cart column stays beside it (as the ledger); in 'stacked' it is the
-   *  whole body, with no tabs or tab bar. It is called with the layout in force, so the app can give the pane its own
-   *  ledger when the cart is not on screen. */
+   *  browse slot unmounts, in 'split' once its leave fade ends: in 'split' the cart column stays beside it (as the
+   *  ledger); in 'stacked' it is the whole body, with no tabs or tab bar. It is called with the layout in force, so the
+   *  app can give the pane its own ledger when the cart is not on screen. */
   renderCheckout?: (layout: 'split' | 'stacked') => ReactNode;
   /** v2 keys its checkout column by what it shows (pos-columns.tsx receipt:<uuid> / checkout / cart): a new key in
    *  split layout fades the column in as opening checkout does, e.g. `receipt:<order id>` when tender gives way to
@@ -63,9 +89,12 @@ export function POSLayout({
   const layout = layoutProp ?? (width >= breakpoint ? 'split' : 'stacked');
   const [activeTab, setActiveTab] = useState<'browse' | 'cart'>('browse');
   const mode = renderCheckout ? 'checkout' : 'products';
-  const opacity = useColumnFade(columnKey ? `${mode}:${columnKey}` : mode, layout === 'split');
+  const fadeKey = columnKey ? `${mode}:${columnKey}` : mode;
+  const opacity = useColumnFade(fadeKey, layout === 'split');
   const checkout = (mode: 'split' | 'stacked') =>
     <View testID="pos-checkout-column" className="flex-1 bg-card">{renderCheckout?.(mode)}</View>;
+  const column = layout === 'split' ? (renderCheckout ? checkout('split') : browseSlot) : null;
+  const leaving = useLeavingColumn(fadeKey, column, layout === 'split');
 
   return (
     <View className={cn('flex-1 bg-background', className)} {...viewProps}>
@@ -74,7 +103,15 @@ export function POSLayout({
       {layout === 'split' ? (
         <View className="flex-1 flex-row">
           <View className="flex-[3]">
-            <Animated.View testID="pos-column-fade" style={{ flex: 1, opacity }}>{renderCheckout ? checkout('split') : browseSlot}</Animated.View>
+            {/* Each layer is keyed by its fade key, so on a swap the old key's wrapper (and the column under it) survives
+                as the leaving layer instead of remounting, while the new key mounts fresh as the current layer. */}
+            <Animated.View key={fadeKey} testID="pos-column-fade" style={{ flex: 1, opacity }}>{column}</Animated.View>
+            {leaving && (
+              <Animated.View key={leaving.key} testID="pos-column-leave" pointerEvents="none" aria-hidden
+                importantForAccessibility="no-hide-descendants" style={[StyleSheet.absoluteFill, { opacity: leaving.opacity }]}>
+                {leaving.content}
+              </Animated.View>
+            )}
           </View>
           <View className="flex-[2] border-l border-border">{cartSlot}</View>
         </View>
