@@ -181,6 +181,11 @@ export {
   type PaymentMethodKind,
 } from './order';
 
+export {
+  JsonTree,
+  type JsonTreeProps,
+} from './record';
+
 // Register components
 export {
   CashCountInput,

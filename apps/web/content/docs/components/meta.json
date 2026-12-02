@@ -95,6 +95,8 @@
     "refund-form",
     "refund-modal",
     "refund-needs-admin-notice",
+    "---Record---",
+    "json-tree",
     "---Register---",
     "cash-count-input",
     "register-summary",
