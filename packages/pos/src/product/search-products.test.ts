@@ -85,4 +85,11 @@ describe('searchProducts searchText', () => {
     const byWords = (doc: { id: string }) => (doc.id === 'p1' ? ['tly-0000'] : []);
     expect(searchProducts(medusaDocs, 'tly-0000', medusaProductTraits, byWords).map((d) => d.id)).toEqual(['p1', 'p2', 'p3']);
   });
+
+  it('(p4) matches numeric searchText values, including zero', () => {
+    const product = { ...medusaDocs[0], variants: [] };
+    const numeric = () => [4211, 0, null, undefined];
+    expect(searchProducts([product], '4211', medusaProductTraits, numeric)).toEqual([product]);
+    expect(searchProducts([product], '0', medusaProductTraits, numeric)).toEqual([product]);
+  });
 });

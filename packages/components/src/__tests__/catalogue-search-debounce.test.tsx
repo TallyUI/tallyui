@@ -32,12 +32,13 @@ afterEach(() => { cleanup(); vi.useRealTimers(); });
 function mount(props: Partial<ComponentProps<typeof Catalogue<Product>>> = {}) {
   const onSelect = vi.fn();
   const onQueryChange = vi.fn();
-  const view = render(<ConnectorProvider connector={medusaConnector}>
+  const catalogue = (overrides = {}) => <ConnectorProvider connector={medusaConnector}>
     <Catalogue products={products} traits={traits} currency="EUR" onSelect={onSelect} onQueryChange={onQueryChange}
-      statusText="2 products" lastSyncedAt={null} {...props} />
-  </ConnectorProvider>);
+      statusText="2 products" lastSyncedAt={null} {...props} {...overrides} />
+  </ConnectorProvider>;
+  const view = render(catalogue());
   const input = () => screen.getByPlaceholderText('Search or scan barcode / SKU') as HTMLInputElement;
-  return { input, onSelect, onQueryChange, unmount: view.unmount };
+  return { input, onSelect, onQueryChange, unmount: view.unmount, rerender: (next: typeof props) => view.rerender(catalogue(next)) };
 }
 
 const listed = () => ['Shirt', 'Mug'].filter((name) => screen.queryByTestId(`product-tile-${name}`) !== null);
@@ -110,5 +111,33 @@ describe('Catalogue search debounce', () => {
     const plain = mount();
     type(plain.input(), 'sup-42');
     expect(listed()).toEqual([]);
+  });
+
+  it('(c6) Enter on a code miss keeps the pending search', () => {
+    const { input, onQueryChange } = mount({ searchDebounceMs: 250 });
+    type(input(), 'mu');
+    fireEvent.keyDown(input(), { key: 'Enter' });
+    expect(onQueryChange).not.toHaveBeenCalled();
+    advance(250);
+    expect(listed()).toEqual(['Mug']);
+    expect(onQueryChange).toHaveBeenCalledExactlyOnceWith('mu');
+  });
+
+  it('(c7) changing searchText updates the results without another keystroke', () => {
+    const { input, rerender } = mount({ searchDebounceMs: 0, searchText: () => [] });
+    type(input(), 'sup-42');
+    expect(listed()).toEqual([]);
+    rerender({ searchText: (product) => [product.metadata?.supplier_code] });
+    expect(listed()).toEqual(['Shirt']);
+  });
+
+  it('(c8) the pending search reports to the latest onQueryChange', () => {
+    const { input, onQueryChange, rerender } = mount({ searchDebounceMs: 250 });
+    type(input(), 'mu');
+    const latest = vi.fn();
+    rerender({ onQueryChange: latest });
+    advance(250);
+    expect(latest).toHaveBeenCalledExactlyOnceWith('mu');
+    expect(onQueryChange).not.toHaveBeenCalledWith('mu');
   });
 });

@@ -12,7 +12,7 @@ import type { ProductTraits } from '@tallyui/core';
  * returns the input unchanged.
  */
 export function searchProducts<Doc>(docs: Doc[], term: string, traits: ProductTraits<Doc>,
-  searchText?: (doc: Doc) => ReadonlyArray<string | null | undefined>): Doc[] {
+  searchText?: (doc: Doc) => ReadonlyArray<string | number | null | undefined>): Doc[] {
   const query = term.trim().toLowerCase();
   if (!query) return docs;
 
@@ -29,7 +29,7 @@ export function searchProducts<Doc>(docs: Doc[], term: string, traits: ProductTr
 
   const words = query.split(/\s+/);
   return docs.filter((doc) => {
-    const extra = (searchText?.(doc) ?? []).filter((text): text is string => Boolean(text)).map((text) => text.toLowerCase());
+    const extra = (searchText?.(doc) ?? []).filter((text) => text != null).map((text) => String(text).toLowerCase());
     const haystack = [traits.getName(doc).toLowerCase(), ...codes(doc), ...extra].join(' ');
     return words.every((word) => haystack.includes(word));
   });

@@ -154,7 +154,7 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
   searchDebounceMs?: number;
   /** Extra text a product is found by, e.g. the values of the store's added search fields (v2's search meta keys). Joins the word
    * search only, not the exact barcode/SKU lookup. */
-  searchText?: (product: Doc) => ReadonlyArray<string | null | undefined>;
+  searchText?: (product: Doc) => ReadonlyArray<string | number | null | undefined>;
   /** The number of products shown after Catalogue's own search and filters (the status line's matching count), reported after mount and whenever it changes. With `items`, the length of `items`. */
   onResultsChange?: (count: number) => void;
   /** Ask for a value for each of a variant's local "Any" option groups before onSelect (#495); set it only when the store accepts order.create version 6. */
@@ -375,6 +375,8 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
       ? featured.filter((doc) => activeTerms.every(([group, term]) => hasTerm(doc, group, term, traits))) : featured;
     return state.sort ? sortProducts(filtered, state.sort, (doc, field) => productSortValue(doc, field, traits, { currency })) : filtered;
   }, [items, suppliedItems, shown, query, traits, searchText, state.sort, currency, showCategoryNav, activeCategory, stockFiltered, inStockKeepsBackorder, saleFiltered, featuredFiltered, activeTerms]);
+  const latestOnQueryChange = useRef(onQueryChange);
+  useEffect(() => { latestOnQueryChange.current = onQueryChange; }, [onQueryChange]);
   const latestOnResultsChange = useRef(onResultsChange);
   useEffect(() => { latestOnResultsChange.current = onResultsChange; }, [onResultsChange]);
   const lastReportedCount = useRef<number | undefined>(undefined);
@@ -562,7 +564,7 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
     clearTimeout(pendingQuery.current);
     // A cleared box never waits.
     if (!searchDebounceMs || text === '') { setQuery(text); onQueryChange?.(text); }
-    else pendingQuery.current = setTimeout(() => { setQuery(text); onQueryChange?.(text); }, searchDebounceMs);
+    else pendingQuery.current = setTimeout(() => { setQuery(text); latestOnQueryChange.current?.(text); }, searchDebounceMs);
   }} placeholder="Search or scan barcode / SKU" autoFocus
     onSubmitEditing={() => {
       if (minCodeLength && draft.trim().length < minCodeLength) return;
