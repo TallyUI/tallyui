@@ -5,6 +5,12 @@ import { PortalHost } from '@tallyui/primitives';
 import { csvFromCells, salesFigures, type ReportOrder, type ReportTable, type SalesFigures } from '@tallyui/pos';
 import { SalesCardPanel, SalesCards, type SalesCardPanelProps, type SalesPanelId } from '../reports';
 
+vi.mock('react-native', async (importOriginal) => {
+  const rn = await importOriginal<typeof import('react-native')>();
+  return { ...rn, View: (props: React.ComponentProps<typeof rn.View>) => <rn.View {...props}
+    {...(props.testID?.startsWith('orders-panel-row-') && { dataSet: { class: props.className ?? '' } })} /> };
+});
+
 const day = { from: '2026-11-11', to: '2026-11-11' };
 const drinks = { id: 'drinks', name: 'Drinks' };
 const acme = { id: 'acme', name: 'Acme' };
@@ -405,5 +411,141 @@ describe('cash rounding in the taxes figures', () => {
       .map((label) => [label.textContent, label.nextSibling?.textContent ?? null]);
     expect(stats).toEqual([['Net', money(911)], ['Tax', money(91)], ['Rounding', money(-2)], ['Gross', money(1000)]]);
     expect(stats.slice(0, 3).reduce((sum, [, value]) => sum + minorOf(value), 0)).toBe(minorOf(stats[3][1]));
+  });
+});
+
+describe('orders panel', () => {
+  const orders = [order('a', 250), order('b', 500), order('c', 750)];
+  const many = Array.from({ length: 61 }, (_, index) => order(String(index + 1), 100, { reference: String(index + 1) }));
+
+  it('orders columns and Counted total row', async () => {
+    const sale = order('sale', 450, { reference: '42', cashierId: 'u1', payments: [{ method: 'cash', amountMinor: 450 }] });
+    const onPrint = vi.fn<(table: ReportTable) => void>();
+    setup('orders', figuresOf([orders[0]]), { orders: [sale, orders[0]], leftOut: new Set(['sale']),
+      orderTime: () => '14:05', cashierName: (id) => id === 'u1' ? 'Aroha' : undefined, onPrint });
+    await act(async () => { fireEvent.click(screen.getByTestId('detail-panel-print')); });
+    const [table] = onPrint.mock.calls[0];
+    expect(table.head).toEqual(['Order', 'Time', 'Cashier', 'Paid by', 'Total', 'Counted']);
+    expect(table.rows[0].cells).toEqual(['#42', '14:05', 'Aroha', 'Cash', money(450), 'No']);
+    expect(table.total).toEqual(['Counted', '', '', '', money(250), '']);
+  });
+
+  it("Order is #reference, else the host's local number, else Unknown", () => {
+    const sales = [order('a', 250, { reference: '42' }), ...orders.slice(1)];
+    setup('orders', figuresOf(sales), { orders: sales, orderReference: ({ id }) => id === 'c' ? '' : `local-${id}` });
+    for (const [id, label] of [['a', '#42'], ['b', 'local-b'], ['c', 'Unknown']]) {
+      expect(screen.getByTestId(`orders-panel-tick-${id}`).getAttribute('aria-label')).toBe(`Include order ${label.replace(/^#/, '')}`);
+      expect(cells(`orders-panel-row-${id}`)).toContain(`${label}Unknown · Unknown`);
+    }
+  });
+
+  it('split tender joins labels', () => {
+    const sales = [order('a', 250, { payments: [
+      { method: 'card', label: 'Visa', amountMinor: 150 }, { method: 'cash', label: 'Notes', amountMinor: 100 },
+    ] })];
+    setup('orders', figuresOf(sales), { orders: sales });
+    expect(screen.getByText('Visa, Notes')).toBeTruthy();
+  });
+
+  it('no payment and needsPayment reads Unpaid', () => {
+    const sales = [order('a', 250, { needsPayment: true })];
+    setup('orders', figuresOf(sales), { orders: sales });
+    expect(cells('orders-panel-row-a')).toContain(`${money(250)}Unpaid`);
+  });
+
+  it('no payment otherwise reads Unknown', () => {
+    setup('orders', figuresOf(orders), { orders });
+    expect(cells('orders-panel-row-a')).toContain(`${money(250)}Unknown`);
+  });
+
+  it('CSV carries every order even past 60 rows', () => {
+    const { onExportCsv } = setup('orders', figuresOf(many), { orders: many });
+    fireEvent.click(screen.getByTestId('detail-panel-export'));
+    const lines = onExportCsv.mock.calls[0][0].split('\r\n') as string[];
+    expect(lines).toHaveLength(63);
+    expect(lines.slice(1, -1).map((line) => line.split(',')[0])).toEqual(many.map(({ reference }) => `"#${reference}"`));
+  });
+
+  it('Print hands over every order and raw yes/no', async () => {
+    const onPrint = vi.fn<(table: ReportTable) => void>();
+    setup('orders', figuresOf(many.slice(0, 60)), { orders: many, leftOut: new Set(['61']), onPrint });
+    await act(async () => { fireEvent.click(screen.getByTestId('detail-panel-print')); });
+    const [table] = onPrint.mock.calls[0];
+    expect(table.rows).toHaveLength(61);
+    expect(table.rows.map(({ key }) => key)).toEqual(many.map(({ id }) => id));
+    expect(table.rows[0].raw[5]).toBe('yes');
+    expect(table.rows[60].raw[5]).toBe('no');
+  });
+
+  it("paints 60 rows and 'and N more'", () => {
+    setup('orders', figuresOf(many), { orders: many });
+    expect(screen.getAllByTestId(/^orders-panel-row-/)).toHaveLength(60);
+    expect(screen.getByTestId('orders-panel-row-60')).toBeTruthy();
+    expect(screen.queryByTestId('orders-panel-row-61')).toBeNull();
+    expect(text('orders-panel-more')).toBe('and 1 more');
+  });
+
+  it('unticking calls onLeftOutChange with the id', () => {
+    const onLeftOutChange = vi.fn();
+    setup('orders', figuresOf(orders.slice(1)), { orders, leftOut: new Set(['a']), onLeftOutChange });
+    fireEvent.click(screen.getByTestId('orders-panel-tick-b'));
+    expect(onLeftOutChange).toHaveBeenCalledWith(new Set(['a', 'b']));
+  });
+
+  it('tick-all re-includes when some are left out', () => {
+    const onLeftOutChange = vi.fn();
+    setup('orders', figuresOf(orders.slice(1)), { orders, leftOut: new Set(['a', 'elsewhere']), onLeftOutChange });
+    fireEvent.click(screen.getByTestId('orders-panel-tick-all'));
+    expect(onLeftOutChange).toHaveBeenCalledWith(new Set(['elsewhere']));
+  });
+
+  it('tick-all leaves every order out when none is', () => {
+    const onLeftOutChange = vi.fn();
+    setup('orders', figuresOf(orders), { orders, onLeftOutChange });
+    fireEvent.click(screen.getByTestId('orders-panel-tick-all'));
+    expect(onLeftOutChange).toHaveBeenCalledWith(new Set(['a', 'b', 'c']));
+  });
+
+  it('tick-all is indeterminate when some are left out', () => {
+    setup('orders', figuresOf(orders.slice(1)), { orders, leftOut: new Set(['a']) });
+    expect(screen.getByTestId('orders-panel-tick-all').getAttribute('aria-checked')).toBe('mixed');
+  });
+
+  it('tick-all is disabled with no orders', () => {
+    setup('orders', figuresOf([]), { orders: [] });
+    expect(screen.getByTestId('orders-panel-tick-all').getAttribute('aria-disabled')).toBe('true');
+  });
+
+  it('empty state', () => {
+    setup('orders', figuresOf([]), { orders: [] });
+    expect(text('orders-panel-empty')).toBe('No orders in this period');
+  });
+
+  it("aside reads '2 of 3 counted · the numbers follow'", () => {
+    setup('orders', figuresOf(orders.slice(1)), { orders, leftOut: new Set(['a']) });
+    expect(text('detail-panel-status')).toBe('2 of 3 counted · the numbers follow');
+  });
+
+  it("aside reads '3 of 3 counted'", () => {
+    setup('orders', figuresOf(orders), { orders, leftOut: new Set(['elsewhere']) });
+    expect(text('detail-panel-status')).toBe('3 of 3 counted');
+  });
+
+  it('loading hides Export and disables Print', () => {
+    const onPrint = vi.fn();
+    setup('orders', figuresOf(orders), { orders, loading: true, onPrint });
+    expect(text('orders-panel-loading')).toBe('Loading...');
+    expect(screen.queryByTestId('orders-list')).toBeNull();
+    expect(screen.queryByTestId('detail-panel-export')).toBeNull();
+    const print = screen.getByTestId('detail-panel-print');
+    expect(print.getAttribute('aria-disabled')).toBe('true');
+    fireEvent.click(print);
+    expect(onPrint).not.toHaveBeenCalled();
+  });
+
+  it('a left-out row is dimmed', () => {
+    setup('orders', figuresOf(orders.slice(1)), { orders, leftOut: new Set(['a']) });
+    expect(screen.getByTestId('orders-panel-row-a').getAttribute('data-class')?.split(/\s+/)).toContain('opacity-50');
+    expect(screen.getByTestId('orders-panel-row-b').getAttribute('data-class')?.split(/\s+/)).not.toContain('opacity-50');
   });
 });
