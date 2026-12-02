@@ -17,6 +17,19 @@ test.describe('Escape dismiss', () => {
     await expect(page.getByText('Profile', { exact: true })).not.toBeVisible();
   });
 
+  test('dark: a keyboard-focused DropdownMenu item lights one step above its panel', async ({ page }) => {
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await page.goto('/ui/dropdown-menu');
+    await page.getByText('Open Menu', { exact: true }).click();
+    const item = page.getByRole('menuitem', { name: 'Profile' });
+    await expect(item).toBeVisible();
+    const background = (el: Element) => getComputedStyle(el).backgroundColor;
+    expect(await page.getByRole('menu').evaluate(background)).toBe('rgb(22, 27, 34)'); // popover = card, #161b22
+    await item.focus();
+    await expect(item).toBeFocused();
+    await expect.poll(() => item.evaluate(background)).toBe('rgb(34, 39, 46)'); // accent = muted, #22272e
+  });
+
   test('E3: Escape closes the open sub menu first, then the menu', async ({ page }) => {
     await page.goto('/ui/dropdown-menu');
     await page.getByText('Actions', { exact: true }).click();
