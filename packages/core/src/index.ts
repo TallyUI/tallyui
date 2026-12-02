@@ -56,9 +56,11 @@ export type {
 export type { ReceiptTemplate, ReceiptTemplateKind } from './types/receipt-templates';
 export type {
   StoreOrder, StoreOrderLine, StoreOrderCharge, StoreOrderPayment, StoreOrderRefund, StoreOrderRefundLine, ListOrdersQuery, StoreOrderPage, OrderFilterField,
+  OrderSortKey, OrderSort,
   StoreRefund, StoreRefundOrphan, ListRefundsQuery, StoreRefundPage,
 } from './types/orders';
 export { ORDER_FILTER_FIELDS, UnsupportedOrderFilterError, StoreRefundsUnsupportedError, orderFilterFields, assertOrderFiltersSupported, assertOrderDateRange } from './order-filters';
+export { ORDER_SORT_KEYS, UnsupportedOrderSortError } from './order-filters';
 export type { RegisterInfo } from './types/registers';
 export type { ApproverCredentials, Correction, StoreClosure, ClosureReads } from './types/closures';
 export { decideProductEdit, ProductEditPricesChangedError, type ProductEdit, type ProductEditBasis, type ProductEditChange, type ProductEditField, type ProductEditPrice,

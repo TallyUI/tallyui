@@ -1,9 +1,16 @@
-import type { ListOrdersQuery, OrderFilterField } from './types/orders';
+import type { ListOrdersQuery, OrderFilterField, OrderSort, OrderSortKey } from './types/orders';
 
 /** Every ListOrdersQuery filter field, in the order refusals name them. */
 export const ORDER_FILTER_FIELDS: readonly OrderFilterField[] = [
   'status', 'customerId', 'cashierId', 'registerId', 'paymentMethod', 'storeId', 'createdVia', 'dateRange', 'modifiedAfter',
 ];
+
+export const ORDER_SORT_KEYS: readonly OrderSortKey[] = ['date', 'modified', 'number', 'status', 'customer', 'total', 'paymentMethod'];
+
+export class UnsupportedOrderSortError extends Error {
+  readonly code = 'unsupported_order_sort';
+  constructor(readonly sort: OrderSort) { super(`listOrders does not support sort ${sort.key} ${sort.direction}`); this.name = 'UnsupportedOrderSortError'; }
+}
 
 /** listOrders was asked to filter by fields the connector does not support (`TallyConnector.orderFilters`). */
 export class UnsupportedOrderFilterError extends Error {
@@ -36,11 +43,19 @@ export function orderFilterFields(query: ListOrdersQuery | undefined): OrderFilt
  * calls this first in listOrders. An empty string is a set value, so it is refused too. When `dateRange` is set and
  * supported, it is checked with `assertOrderDateRange`; a set and supported `modifiedAfter` must be a UTC instant
  * ending in Z, as a `dateRange` end must.
+ * After filter refusals and before date checks, a malformed sort throws TypeError; a pair not in `sorts` throws UnsupportedOrderSortError.
  */
-export function assertOrderFiltersSupported(query: ListOrdersQuery | undefined, supported: readonly OrderFilterField[] | undefined): void {
+export function assertOrderFiltersSupported(query: ListOrdersQuery | undefined, supported: readonly OrderFilterField[] | undefined, sorts?: readonly OrderSort[]): void {
   const set = orderFilterFields(query);
   const missing = set.filter((field) => !supported?.includes(field));
   if (missing.length > 0) throw new UnsupportedOrderFilterError(missing);
+  const sort = query?.sort;
+  if (sort !== undefined) {
+    if (typeof sort !== 'object' || sort === null || !ORDER_SORT_KEYS.includes(sort.key) || (sort.direction !== 'asc' && sort.direction !== 'desc')) {
+      throw new TypeError(`sort must be { key: OrderSortKey, direction: 'asc' | 'desc' }: ${JSON.stringify(sort)}`);
+    }
+    if (!sorts?.some(({ key, direction }) => key === sort.key && direction === sort.direction)) throw new UnsupportedOrderSortError(sort);
+  }
   if (set.includes('dateRange')) assertOrderDateRange(query?.dateRange);
   if (set.includes('modifiedAfter')) instantMs('modifiedAfter', query?.modifiedAfter);
 }

@@ -129,6 +129,19 @@ export interface StoreOrder {
 export type OrderFilterField =
   | 'status' | 'customerId' | 'cashierId' | 'registerId' | 'paymentMethod' | 'storeId' | 'createdVia' | 'dateRange' | 'modifiedAfter';
 
+/** A server-side order sort key, closed: a connector maps each key it lists in `TallyConnector.orderSorts` to its platform's own sort.
+ * - `date`: created;
+ * - `modified`: last changed;
+ * - `number`: the order number or id, as the platform orders it;
+ * - `status`;
+ * - `customer`: the customer id;
+ * - `total`: the order total;
+ * - `paymentMethod`: the payment method id.
+ */
+export type OrderSortKey = 'date' | 'modified' | 'number' | 'status' | 'customer' | 'total' | 'paymentMethod';
+/** One sort: a key and a direction. */
+export interface OrderSort { key: OrderSortKey; direction: 'asc' | 'desc' }
+
 /**
  * One page of order history, filtered on the server (#721). A connector maps each filter field its own way; a field the
  * connector does not list in `TallyConnector.orderFilters` is refused with `UnsupportedOrderFilterError`
@@ -160,6 +173,14 @@ export interface ListOrdersQuery {
    * earlier and changed since, such as one paid in a report's range (WooCommerce: `modified_after`).
    */
   modifiedAfter?: string;
+  /**
+   * The server-side sort. Absent: the connector's default, newest first by creation date (`{ key: 'date', direction: 'desc' }`).
+   * A sort the connector does not list in `TallyConnector.orderSorts` is refused with `UnsupportedOrderSortError`, never
+   * dropped. A different sort is a different query: start again at page 1, because a page number means something only
+   * under the sort it was read with. Ties are ordered as the platform orders them. A UI never sorts loaded pages on the
+   * client, and hides its sort control when the connector lists no sorts.
+   */
+  sort?: OrderSort;
 }
 
 /** One page of an order list: its orders, whether more follow, and how many the whole query matches when the store says. */

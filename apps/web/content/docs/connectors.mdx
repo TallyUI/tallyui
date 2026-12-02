@@ -108,8 +108,9 @@ All four connectors ship with pull-only product replication adapters. Each adapt
 | `updateCustomer(context, id, patch)` | no | Edits a customer online and returns the store's updated customer, rejecting credential failures with `ConnectorUnauthorizedError` and invalid, server or network failures with `CustomerServiceError`. |
 | `getCustomer(context, id)` | no | Looks up a customer online when the connector supports customers. |
 | `emailReceipt(context, orderId, email, options?)` | no | Emails an existing store order's receipt online once per call without automatic retries after timeouts, optionally saving the billing email where supported. |
-| `listOrders(context, query?)` | no | Reads store orders online, newest first and one page per call, rejecting unsupported filter fields with `UnsupportedOrderFilterError`. |
+| `listOrders(context, query?)` | no | Reads store orders online, newest first and one page per call, rejecting unsupported filter fields with `UnsupportedOrderFilterError`, and unsupported sorts with `UnsupportedOrderSortError`. |
 | `orderFilters` | no | Declares the filter fields `listOrders` honours; when absent or empty, `listOrders` refuses every filter field. |
+| `orderSorts` | no | Declares the sort keys and directions `listOrders` honours; when absent or empty, `listOrders` refuses every sort and a UI shows no sort control. A changed sort starts again at page 1. |
 | `getOrders(context, ids)` | no | Reads orders online by store ID in the requested order, omitting IDs the store does not have. |
 | `settleRefusedOrder.cancel(context, request)` | no | Cancels online, never through the outbox, an order the store created before it refused the sale, only when the store's current record shows nothing paid; resolves `done`, `changed`, `refused`, `gone` or `retry` (send the same `attemptId` again). |
 | `listRefunds(context, query?)` | no | Reads the store's refunds online, newest first and one page per call, dated by when each was made; refunds whose order the store did not return come back as orphans with no amount, and a store that cannot serve them rejects with `StoreRefundsUnsupportedError`. |
