@@ -149,11 +149,21 @@ describe('ClosureList', () => {
   it('a row with counted cash but no expected cash reads Exact, as v2', () => {
     setup([row('exact', today, { expected: {}, counted: { cash: 975 } })]);
     expect(text('closure-result-exact')).toBe('Exact');
+    expect(text('closure-difference-exact')).toBe(money(0));
     expect(classes('closure-difference-exact')).not.toContain('text-success');
     expect(classes('closure-difference-exact')).not.toContain('text-destructive');
     expect(classes('closure-result-exact')).not.toContain('bg-success/15');
     expect(classes('closure-result-exact')).not.toContain('bg-destructive/15');
     expect(text(`closure-day-${today}`)).not.toMatch(/over|short/i);
+  });
+
+  it('a day mixing a no-expected row with a short row reads short', () => {
+    setup([
+      row('none', today, { expected: {}, counted: { cash: 975 } }),
+      row('short', today, { expected: { cash: 1000 }, counted: { cash: 975 } }),
+    ]);
+    expect(text(`closure-day-${today}`)).toContain(`${money(25)} short`);
+    expect(within(get(`closure-day-${today}`)).getByText(`${money(25)} short`).dataset.class?.split(' ')).toContain('text-destructive');
   });
 
   it('filters All, Open and Closed without changing the scope count', () => {
