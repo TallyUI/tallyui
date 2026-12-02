@@ -6,7 +6,7 @@ import { medusaConnector } from '@tallyui/connector-medusa';
 import { TaxProvider } from '../tax';
 import { taxProviderProps } from '../store-settings';
 import { catalogueEntries } from './catalogue';
-import { useSale } from './use-sale';
+import { INVALID_QUANTITY, useSale } from './use-sale';
 
 const traits = medusaConnector.traits.product;
 const [entry] = catalogueEntries([{
@@ -29,6 +29,45 @@ function renderSale(settings: StoreSettings, overrides: Partial<Parameters<typeo
 
 describe('useSale stock guard', () => {
   afterEach(() => { cleanup(); });
+
+  it('(q7) reports a part quantity and leaves the line unchanged', () => {
+    const { result } = renderSale(guarded);
+    act(() => { result.current.add(entry, traits); });
+    const { id } = result.current.order.lineItems[0];
+    act(() => { expect(result.current.setQuantity(id, 1.5)).toBe(INVALID_QUANTITY); });
+    expect(result.current.error).toBe(INVALID_QUANTITY);
+    expect(result.current.order.lineItems[0].quantity).toBe(1);
+  });
+
+  it('(q8) accepts whole units and keeps the line on a non-finite update', () => {
+    const { result } = renderSale(guarded);
+    act(() => { result.current.add(entry, traits); });
+    const { id } = result.current.order.lineItems[0];
+    act(() => { expect(result.current.setQuantity(id, 2)).toBeNull(); });
+    expect(result.current.order.lineItems[0].quantity).toBe(2);
+    for (const quantity of [NaN, -Infinity]) {
+      act(() => { expect(result.current.setQuantity(id, quantity)).toBe(INVALID_QUANTITY); });
+      expect(result.current.order.lineItems[0].quantity).toBe(2);
+    }
+  });
+
+  it('(q9) clears an invalid quantity after a valid update but preserves an unrelated refusal', () => {
+    const { result } = renderSale(guarded);
+    act(() => { result.current.add(entry, traits); });
+    const { id } = result.current.order.lineItems[0];
+    act(() => { expect(result.current.setQuantity(id, 1.5)).toBe(INVALID_QUANTITY); });
+    expect(result.current.error).toBe(INVALID_QUANTITY);
+    act(() => { expect(result.current.setQuantity(id, 2)).toBeNull(); });
+    expect(result.current.order.lineItems[0].quantity).toBe(2);
+    expect(result.current.error).toBeNull();
+
+    const invalid = { ...entry, variant: { ...entry.variant, id: 'x'.repeat(256) } };
+    const error = '"Shirt · Blue": the variant id is too long (max 255 characters)';
+    act(() => { expect(result.current.add(invalid, traits)).toBe(error); });
+    expect(result.current.error).toBe(error);
+    act(() => { expect(result.current.setQuantity(id, 3)).toBeNull(); });
+    expect(result.current.error).toBe(error);
+  });
 
   it('with preventOverselling off, an out-of-stock variant still adds', () => {
     const { result } = renderSale(pricing);

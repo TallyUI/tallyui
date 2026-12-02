@@ -2,7 +2,8 @@ import { useState, type JSX, type ReactNode } from 'react';
 import { FlatList, Pressable, View } from 'react-native';
 import { sortProducts } from '@tallyui/pos';
 import { cn } from '@tallyui/theme';
-import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell, Text, Button, ChevronDownIcon, ChevronRightIcon } from '../ui';
+import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell, Text, Button, ChevronDownIcon, ChevronRightIcon, Skeleton,
+  skeletonCount } from '../ui';
 
 // v2's orders actions column (initial-settings `actions` width 56): a 40 px icon button centred with 8 px either side.
 const OPEN_WIDTH = 56;
@@ -10,9 +11,16 @@ const OPEN_WIDTH = 56;
 const DEFAULT_SORT: OrderTableSort = { field: 'date_created', dir: 'desc' };
 // v2's data table loads the next page when the list is within a tenth of its length of the end.
 const END_THRESHOLD = 0.1;
+// v2 day-heading.tsx: a 28 px band (h-band), not a row: at row height it read as an empty order.
+const DAY_HEADING_HEIGHT = 28;
+// Matches ProductTable's skeleton row: v2's DataTableSkeleton figure (48).
+const SKELETON_ROW_HEIGHT = 48;
 
 // Place column content horizontally inside column-direction Views.
 const ALIGN = { left: 'items-start', center: 'items-center', right: 'items-end' } as const;
+
+/** A day heading in the list data; a class so `instanceof` tells it from any host row. */
+class DayItem { constructor(readonly key: string, readonly label: string, readonly rowId: string) {} }
 
 export interface OrderTableColumn<Row> {
   /** Stable id; the sort's `field` names a column by it. */
@@ -49,6 +57,13 @@ export interface OrderTableProps<Row> {
   onEndReached?(): void;
   footer?: ReactNode;
   emptyState?: ReactNode;
+  /** The row's day, keyed and labelled by the host (which decides the time zone; the table never handles one). Under a
+   * sort by `dayColumn`, in either direction, a heading goes before each row whose defined day differs from the previous row's. */
+  dayOf?(row: Row): { key: string; label: string } | undefined;
+  /** The column whose sort shows day headings; default 'date_created'. */
+  dayColumn?: string;
+  /** With no items, draw skeleton rows instead of the list and emptyState. */
+  loading?: boolean;
   testID?: string;
 }
 
@@ -59,12 +74,26 @@ const columnStyle = (column: { flex?: number; width?: number }) =>
  * optional trailing "Open order" chevron. Presentational: rows are any host type and every cell comes from `columns`. */
 export function OrderTable<Row>({
   items, columns, getRowId, sort, defaultSort = DEFAULT_SORT, onSortChange, sortItems = true, onOpen,
-  onEndReached, footer, emptyState, testID = 'order-table',
+  onEndReached, footer, emptyState, dayOf, dayColumn = 'date_created', loading, testID = 'order-table',
 }: OrderTableProps<Row>): JSX.Element {
   const [internalSort, setInternalSort] = useState(defaultSort);
+  const [skeletonHeight, setSkeletonHeight] = useState(0);
   const activeSort = sort ?? internalSort;
   const rows = sortItems ? sortProducts([...items], activeSort,
     (row, field) => columns.find((column) => column.id === field)?.sortValue?.(row)) : items;
+  // v2 day-heading.tsx groupOrders: a heading when the day is defined and differs from the previous row's day.
+  let data: readonly (Row | DayItem)[] = rows;
+  if (dayOf && activeSort.field === dayColumn) {
+    const grouped: (Row | DayItem)[] = [];
+    let previous: string | undefined;
+    for (const row of rows) {
+      const day = dayOf(row);
+      if (day && day.key !== previous) grouped.push(new DayItem(day.key, day.label, getRowId(row)));
+      grouped.push(row);
+      previous = day?.key;
+    }
+    data = grouped;
+  }
 
   // v2 data-table/header.tsx:47-52: the active column flips, another column starts ascending, and nothing clears.
   const changeSort = (id: string) => {
@@ -104,15 +133,36 @@ export function OrderTable<Row>({
           {onOpen ? <TableHead aria-label="Actions" style={{ width: OPEN_WIDTH }} className="h-9 flex-none px-3 py-0" /> : null}
         </TableRow>
       </TableHeader>
-      <TableBody className="flex-1">
+      {loading && items.length === 0 ? (
+        <TableBody className="flex-1 overflow-hidden" accessibilityLabel="Loading" aria-busy
+          onLayout={(event) => setSkeletonHeight(event.nativeEvent.layout.height)}>
+          {Array.from({ length: skeletonCount(skeletonHeight, SKELETON_ROW_HEIGHT) }, (_, row) => (
+            <TableRow key={row} testID={`${testID}-skeleton-row`} style={{ minHeight: SKELETON_ROW_HEIGHT }}>
+              {columns.map((column) => (
+                <TableCell key={column.id} style={columnStyle(column)}
+                  className={cn('justify-center px-3 py-1.5', column.width !== undefined && 'flex-none', column.align && ALIGN[column.align])}>
+                  <Skeleton shape="line" className="w-3/4" />
+                </TableCell>
+              ))}
+              {onOpen ? <TableCell style={{ width: OPEN_WIDTH }} className="flex-none px-0 py-1.5" /> : null}
+            </TableRow>
+          ))}
+        </TableBody>
+      ) : <TableBody className="flex-1">
         <FlatList
-          data={rows}
-          keyExtractor={getRowId}
+          data={data}
+          keyExtractor={(item) => (item instanceof DayItem ? `day-${item.key}-${item.rowId}` : getRowId(item))}
           onEndReached={onEndReached}
           onEndReachedThreshold={END_THRESHOLD}
           ListFooterComponent={footer ? <View>{footer}</View> : null}
           ListEmptyComponent={emptyState ? <View>{emptyState}</View> : null}
           renderItem={({ item }) => {
+            if (item instanceof DayItem) return (
+              <View testID={`${testID}-day-${item.key}`} role="row" style={{ height: DAY_HEADING_HEIGHT }}
+                className="justify-center border-b border-border bg-background px-3">
+                <Text role="rowheader" className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{item.label}</Text>
+              </View>
+            );
             const id = getRowId(item);
             return (
               <TableRow testID={`${testID}-row-${id}`}>
@@ -135,7 +185,7 @@ export function OrderTable<Row>({
             );
           }}
         />
-      </TableBody>
+      </TableBody>}
     </Table>
   );
 }

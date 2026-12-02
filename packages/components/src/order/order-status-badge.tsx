@@ -43,11 +43,15 @@ const STATUS_CONFIG: Record<OrderStatus, { label: string; tone: Tone }> = {
   'checkout-draft': { label: 'Draft', tone: 'default' },
 };
 
+// As in WCPOS v2, a status not in the table shows its raw string in the default tone.
+const statusConfig = (status: string): { label: string; tone: Tone } =>
+  Object.prototype.hasOwnProperty.call(STATUS_CONFIG, status) ? STATUS_CONFIG[status as OrderStatus] : { label: status, tone: 'default' };
+
+/** The badge's label for a platform status word; the raw word when the word is not one it knows. */
+export const orderStatusLabel = (status: string): string => statusConfig(status).label;
+
 export function OrderStatusBadge({ status, className, ...viewProps }: OrderStatusBadgeProps) {
-  // As in WCPOS v2, a status not in the table shows its raw string in the default tone.
-  const config: { label: string; tone: Tone } = Object.prototype.hasOwnProperty.call(STATUS_CONFIG, status)
-    ? STATUS_CONFIG[status]
-    : { label: status, tone: 'default' };
+  const config = statusConfig(status);
 
   // As in WCPOS v2, a dot and a word with no tinted pill (removal R3); a caller's className still
   // lands on the row, so an app can add its own background.

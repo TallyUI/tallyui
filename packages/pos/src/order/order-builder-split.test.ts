@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { ProductTraits } from '@tallyui/core';
-import { createOrderBuilder, SPLIT_FIXED_DISCOUNT } from './order-builder';
+import { createOrderBuilder, SPLIT_FIXED_DISCOUNT, SPLIT_PART_QUANTITY } from './order-builder';
 import type { TaxContext } from '../tax/types';
 
 // A plain (non-WooCommerce) tax context: 10% exclusive.
@@ -25,6 +25,18 @@ function builderWith(quantity: number) {
 }
 
 describe('OrderBuilder.splitLine', () => {
+  it('(q6) refuses a restored part quantity without changing the lines', () => {
+    for (const quantity of [1.5, 0.5]) {
+      const { builder, lineId } = builderWith(1);
+      const [line] = builder.getSnapshot().lineItems;
+      builder.removeItem(lineId);
+      builder.restoreItem('line', { ...line, quantity }, 0);
+      const before = structuredClone(builder.getSnapshot().lineItems);
+      expect(() => builder.splitLine(lineId)).toThrow(new RangeError(SPLIT_PART_QUANTITY));
+      expect(builder.getSnapshot().lineItems).toEqual(before);
+    }
+  });
+
   it('splits a quantity-3 line with a 10% discount into 3 lines of 1, keeping the total', () => {
     const { builder, lineId } = builderWith(3);
     builder.applyLineDiscount(lineId, { type: 'percentage', value: 10 });

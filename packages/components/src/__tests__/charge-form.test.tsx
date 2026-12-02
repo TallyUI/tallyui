@@ -538,6 +538,101 @@ describe('ChargeForm reads the store money format (#1086)', () => {
     });
   });
 
+  describe('virtual and downloadable', () => {
+    it('v1: a host without either prop gets the original charge', () => {
+      const onApply = mount(undefined, { kind: 'custom' });
+      expect(screen.queryByTestId('charge-form-add-virtual')).toBeNull();
+      expect(screen.queryByTestId('charge-form-add-downloadable')).toBeNull();
+      input('Amount', '2');
+      click('Add to Cart');
+      expect(onApply.mock.calls[0][0]).toStrictEqual({ kind: 'custom', name: 'Product', amountMinor: 200,
+        taxStatus: undefined, taxClass: undefined });
+      expect(onApply.mock.calls[0][0]).not.toHaveProperty('virtual');
+      expect(onApply.mock.calls[0][0]).not.toHaveProperty('downloadable');
+    });
+
+    it('v2: adding Virtual opens the switch on and sends true', () => {
+      const onApply = mount(undefined, { kind: 'custom', virtual: true });
+      click('+ Virtual');
+      expect(screen.getByRole('switch', { name: 'Virtual', checked: true })).toBe(screen.getByTestId('charge-form-virtual'));
+      input('Amount', '2');
+      click('Add to Cart');
+      expect(onApply.mock.calls[0][0]).toHaveProperty('virtual', true);
+      expect(onApply.mock.calls[0][0]).not.toHaveProperty('downloadable');
+    });
+
+    it('v3: removing Virtual closes the row and sends false', () => {
+      const onApply = mount(undefined, { kind: 'custom', virtual: true });
+      click('+ Virtual');
+      click('Remove Virtual');
+      expect(screen.getByTestId('charge-form-add-virtual')).toBeTruthy();
+      expect(screen.queryByRole('switch', { name: 'Virtual' })).toBeNull();
+      input('Amount', '2');
+      click('Add to Cart');
+      expect(onApply.mock.calls[0][0]).toHaveProperty('virtual', false);
+    });
+
+    it('v4: switching Virtual off keeps the row open and sends false', () => {
+      const onApply = mount(undefined, { kind: 'custom', virtual: true });
+      click('+ Virtual');
+      fireEvent.click(screen.getByTestId('charge-form-virtual'));
+      expect(screen.getByRole('switch', { name: 'Virtual', checked: false })).toBeTruthy();
+      input('Amount', '2');
+      click('Add to Cart');
+      expect(onApply.mock.calls[0][0]).toHaveProperty('virtual', false);
+    });
+
+    it('v5: Downloadable follows SKU and Virtual, adds on and removes to false', () => {
+      const onApply = mount(undefined, { kind: 'custom', sku: true, virtual: true, downloadable: true });
+      expect(screen.getAllByTestId(/^charge-form-add-/).map(row => row.getAttribute('data-testid')))
+        .toEqual(['charge-form-add-sku', 'charge-form-add-virtual', 'charge-form-add-downloadable']);
+      click('+ Downloadable');
+      expect(screen.getByRole('switch', { name: 'Downloadable', checked: true })).toBe(screen.getByTestId('charge-form-downloadable'));
+      input('Amount', '2');
+      click('Add to Cart');
+      expect(onApply.mock.calls[0][0]).toHaveProperty('downloadable', true);
+      expect(onApply.mock.calls[0][0]).not.toHaveProperty('virtual');
+      click('Remove Downloadable');
+      expect(screen.getByTestId('charge-form-add-downloadable')).toBeTruthy();
+      expect(screen.queryByRole('switch', { name: 'Downloadable' })).toBeNull();
+      click('Add to Cart');
+      expect(onApply.mock.calls[1][0]).toHaveProperty('downloadable', false);
+    });
+
+    it.each([true, false])('v6: keeps initial values with the controls enabled: %s', (enabled) => {
+      const initial = { name: 'Gift', amountMinor: 200, virtual: true, downloadable: false };
+      const onApply = mount(undefined, { kind: 'custom', initial, ...(enabled ? { virtual: true, downloadable: true } : {}) });
+      if (enabled) {
+        expect(screen.getByRole('switch', { name: 'Virtual', checked: true })).toBeTruthy();
+        expect(screen.getByTestId('charge-form-add-downloadable')).toBeTruthy();
+      } else {
+        expect(screen.queryByTestId('charge-form-virtual')).toBeNull();
+      }
+      click('Save');
+      expect(onApply.mock.calls[0][0]).toMatchObject({ virtual: true, downloadable: false });
+    });
+
+    it.each(['fee', 'shipping'] as const)('v7: the %s kind never offers the rows', (kind) => {
+      mount(undefined, { kind, virtual: true, downloadable: true });
+      expect(screen.queryByTestId('charge-form-add-virtual')).toBeNull();
+      expect(screen.queryByTestId('charge-form-add-downloadable')).toBeNull();
+      expect(screen.queryByRole('switch', { name: 'Virtual' })).toBeNull();
+      expect(screen.queryByRole('switch', { name: 'Downloadable' })).toBeNull();
+    });
+
+    it('v8: a row added on Custom item does not ride on a fee after switching kind', () => {
+      const onApply = mount(undefined, { virtual: true, downloadable: true });
+      click('Custom item');
+      click('+ Virtual');
+      click('Fee');
+      input('Amount', '2');
+      click('Add to Cart');
+      expect(onApply.mock.calls[0][0]).toMatchObject({ kind: 'fee' });
+      expect(onApply.mock.calls[0][0]).not.toHaveProperty('virtual');
+      expect(onApply.mock.calls[0][0]).not.toHaveProperty('downloadable');
+    });
+  });
+
   describe('shipping method (D7)', () => {
     const methods = [{ id: 'flat_rate', label: 'Flat rate' }, { id: 'local_pickup', label: 'Local pickup' }];
     const ship = (props: Partial<ChargeFormProps> = {}) => {

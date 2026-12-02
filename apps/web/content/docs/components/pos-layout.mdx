@@ -43,7 +43,7 @@ At tender, `renderCheckout` is WCPOS v2's checkout column: its result takes the 
 />
 ```
 
-In the split layout the column fades in over 200 ms (v2's crossfade) each time checkout opens or closes, or its `columnKey` changes; with reduced motion it swaps at once. The stacked layout does not fade.
+In the split layout the column fades in over 200 ms (v2's crossfade) each time checkout opens or closes, or its `columnKey` changes. The column it replaces fades out over the same 200 ms on top, still mounted but inert to taps and the screen reader, then unmounts. With reduced motion it swaps at once. The stacked layout does not fade.
 
 ## Props
 
@@ -58,12 +58,12 @@ In the split layout the column fades in over 200 ms (v2's crossfade) each time c
 | `tabBar` | `'top' \| 'bottom'` | `'top'` | Where the stacked layout's tabs sit; `'bottom'` is WCPOS v2's phone tab bar (Products / Cart with icons), with both panes kept mounted |
 | `cartCount` | `number` | --- | The cart's item count, shown over the Cart tab's icon in the bottom bar; hidden at 0 |
 | `renderCheckout` | `(layout: 'split' \| 'stacked') => ReactNode` | --- | WCPOS v2's checkout column, called with the layout in force. When given, it replaces the browse column in split and the whole body (tabs included) in stacked |
-| `columnKey` | `string` | --- | What the checkout column shows (e.g. `receipt:<order id>`); a new key fades the split column in as opening checkout does |
+| `columnKey` | `string` | --- | What the checkout column shows (e.g. `receipt:<order id>`); a new key fades the old split column out and the new one in, as opening checkout does |
 
 ## Slots
 
 | Slot | Purpose |
 |------|---------|
-| `browseSlot` | Main product browsing area (left side in split, first tab in stacked); not rendered while `renderCheckout` is set |
+| `browseSlot` | Main product browsing area (left side in split, first tab in stacked); unmounted while `renderCheckout` is set (in split, once its 200 ms fade-out ends) |
 | `cartSlot` | Cart panel (right side in split, second tab in stacked); in stacked, not rendered while `renderCheckout` is set |
 | `headerSlot` | Top bar rendered above the layout with a bottom border |

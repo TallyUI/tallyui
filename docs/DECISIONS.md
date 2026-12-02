@@ -4510,6 +4510,10 @@ interface OrderCreatePayload {
       - **2.0 line (#1117):** a plain `2.0.N` with N ≥ 4 (`WOO_ORDER_LINES_20_FLOOR`) gets the order-lines version,
         capped at 6 (`WOO_ORDER_LINES_20_CAP`), the highest version the 2.0.4 proof shows to the cent. This applies
         with or without a capabilities list, as long as `order_create_v5` is not in it.
+        **Amended 2026-12-02 (front desk ruling, Woo carriage lane; #1665):** stock 2.0.7+ gets 9, after a live
+        stock 2.0.7 proof: a note, a billing and a shipping tax address, and a coupon. 2.0.4 to 2.0.6 stay at 6.
+        Inclusive-price stores taxing at the customer's address are not proven live (#1667), so the connector does
+        not advertise 9 to such a store until #1667 closes.
       - Anything else (a prerelease, another line, no `/site` version) gets 3.
   - **Not on this route.** Split tender still needs `order_payments_list`. Nothing is added to the WCPOS plugin.
   - **Shipping lines with tax status `none`** (#1107): the connector sends the line's tax status to the store, and in
@@ -6945,7 +6949,8 @@ interface OrderCreatePayload {
 
 ## ADR-091 Decimal (fractional) line quantities (parity "Decimal quantities", #486)
 
-- **Date:** 2026-11-19 · **Status:** Accepted, build deferred (front desk ruling on the tally-woo gap vet,
+- **Date:** 2026-11-19 · **Status:** Accepted; build reopened for WooCommerce 2.0.x on 2026-12-02 (see the
+  amendment below), deferred elsewhere (front desk ruling on the tally-woo gap vet,
   2026-11-19: "P = 6 (a v2 store order with six places must rebuild, not be refused)", "Option 3 (number in storage,
   BigInt units at the edge, no float multiplication, the mutation named) is accepted", "no decimal PRs until a
   connector can set decimalQuantity") · **Relates to:** ADR-038 (the command contract), ADR-070 (strict payloads),
@@ -6997,6 +7002,32 @@ interface OrderCreatePayload {
 - **Build deferred:** no decimal PRs until a connector can set `decimalQuantity`, since a keypad nothing can accept is
   a dead setting. Whether the released WooCommerce POS 2.0.x plugin serves it is being checked; a yes reopens the
   build.
+- **Amended 2026-12-02 (front desk rulings Q-A to Q-F on the D1 vet; parity D1):**
+  - **Context corrected.**
+    - v2 gates quantity entry on the store's `decimal_qty` (Woo "Enable decimal quantities") since 2026-10-31
+      (M `packages/core/src/screens/main/components/amount-field/use-amount.ts:30-34`). It is not ungated.
+    - Released WCPOS 2.0.7 relaxes the line `quantity` to a number on the WCPOS write lane TallyUI uses, when
+      `decimal_qty` is on. It keeps `/refunds` line quantities integer.
+    - The store object TallyUI reads carries `decimal_qty`. This rests on the plugin's code and its own contract
+      tests; the wire PR proves it live.
+  - **Build reopened for WooCommerce 2.0.x only.** The Woo connector sets `decimalQuantity` from the store's
+    `decimal_qty`. Medusa and Vendure stay integer until each has its own proof.
+  - **Wire amounts.** The till's rounded line gross (decision 3), in exact minor units, is what goes on the wire,
+    never a float `toFixed`.
+    - Before the wire PR merges, the money combination rows are proven against a dev store on released 2.0.7.
+    - If WooCommerce's totals diverge, the line falls back to the 6-place net, and the rows that diverge are named
+      to the front desk.
+    - A row that needs a WooCommerce POS plugin change stops the lane for Paul's call.
+  - **Coupons.** `limit_usage_to_x_items` follows WooCommerce's fractional `apply_quantity`, not ceil(quantity)
+    units.
+  - **Refunds (decision 8, narrowed).**
+    - A fractional line refunds by amount only, whole or partial, with no line quantity. The quantity is never
+      rounded.
+    - Restock is off for a fractional line, and the cashier copy says plainly that stock was not returned.
+  - **Display.** One `formatQuantity` (at most six places, trimmed, with the store's separators) for the cart, the
+    receipt and reprints.
+  - **Setting side effect.** On the store, `decimal_qty` also makes WooCommerce's stock amounts float store-wide.
+    That is the store owner's choice, and it is noted on the TallyUI setting's docs page.
 - **Consequences:** one pos_orders bump and one order.create bump; integer-only sales are unchanged on both. Older
   tills never send a fractional order of their own; a fractional store order read by an older till is refused at
   rebuild, which is safe. The build is about three PRs: pos maths and `isValidQuantity`, storage and wire, and the
@@ -7617,3 +7648,88 @@ interface OrderCreatePayload {
      - A press whose previous run has not settled is dropped.
      - Dead keys and composed characters are left alone inside fields.
      - Native adds no listener.
+
+## ADR-099 order.create v14: a custom line's virtual and downloadable facts, behind a per-fact `customLineFacts` trait (parity D6-2)
+
+- **Date:** 2026-12-02 · **Status:** Accepted (front desk ruling, 2026-12-02). **Relates to:** ADR-070 (strict payloads,
+  field kinds); ADR-075 (custom lines, v5); ADR-090 (`order.update` carries the create payload); ADR-092 (the v12
+  pattern: sent only when needed, downgrade shown); parity row 397 (Tally Woo misc product). The draft and its
+  research are `~/agent/handoff/tallyui-vets/2026-12-02-adr-099-d6-2-draft.md` and
+  `~/agent/handoff/tallyui-vets/2026-12-02-d6-2-downstream.md`, read against WCPOS 2.0.4 and WooCommerce 11.3.1.
+- **Ruling.** Front desk, 2026-12-02, verbatim: "Fable read of ADR-099: accepted as drafted (per-fact trait, true-only
+  keys, hidden without the trait, downgrade shown as not sent, conditions 1 and 2). Record it in DECISIONS.md with this
+  ruling quoted. One addition: the My Account › Downloads residual goes in the Woo dev-store proof as an explicit
+  screenshot, since v2 does the same it is accepted, not fixed." And on sequencing: "no dark schema bump. Sequence
+  instead: 1. The 22 Nov hold on Woo carriage of order.create 9–12 is lifted today. Run it as its own lane: one PR per
+  version, 9 up to 13, each with a dev-store proof that the WCPOS plugin as released (2.0.x) honours what the version
+  carries, and a golden fixture. Scope guard: connector-side mapping only. If any version needs a change in
+  woocommerce-pos or -pro, stop at that version and send me the exact gap: additions to the core plugin for TallyUI
+  are Paul's call, not mine. Codex writes each PR from your spec; no additions beyond the version's fields. 2. D6-2
+  (pos_orders 26, order.create 14, schema-and-wire plus the Woo mapping of d7 and the host wiring) is built when
+  carriage reaches 13, so it ships lit on Woo. Until then the parity row reads "waiting on Woo carriage (lane open)",
+  not "not reachable". Medusa and Vendure do not declare the trait; no emulation."
+- **Context.**
+  - v2's Misc product dialog offers Virtual and Downloadable. D6-1 (ChargeForm rows behind props) carries them in the
+    form. Nothing carries them on the wire yet: `custom` is closed (`order-payload-shape.ts`, and `custom` in
+    `pos_orders` has `additionalProperties: false`).
+  - WCPOS honours both since v1.9.0. For a `product_id` 0 item, `order_item_product` builds a synthetic
+    `WC_Product_Simple` from the `_woocommerce_pos_data` item meta and calls `set_virtual(true)` and
+    `set_downloadable(true)` (`woocommerce-pos:includes/Orders.php:828-833`). It does so on every read of the item,
+    not only at create.
+  - The Woo transport caps order.create at 5 to 8 (`connectors/woocommerce/src/store-settings.ts`), so a v14 field
+    reaches Woo only after the carriage of 9 to 13 is built (the ruling's lane).
+- **Decision.**
+  1. **Version 14** is 13 plus two optional custom-line facts, `custom.virtual?: true` and `custom.downloadable?: true`.
+     - Only `true` is sent; absent means not. WCPOS reads them with `! empty()`.
+     - Both are informational in `field-kinds.md` terms: no figure depends on them.
+  2. **The trait.** `ServerCapabilities.customLineFacts?: { virtual?: true; downloadable?: true }`.
+     - It is per fact: a platform declares only what it honours.
+     - It is parsed once in `parseInfoCapabilities`.
+     - The Woo connector declares it only when its own order.create cap reaches 14.
+     - Medusa and Vendure do not declare it (ruling).
+  3. **Sent only when needed** (ADR-092 d2). The till sends 14 only for a sale whose custom line carries a fact, when
+     the cap allows 14 and the trait lists that fact. Every other sale is sent byte for byte as today, and the v3 to
+     v13 golden fixtures stay as they are.
+  4. **Hidden without the trait, never dropped silently.**
+     - The host passes ChargeForm's `virtual` and `downloadable` props only for the facts the trait lists, and only
+       when the cap allows 14.
+     - `useSale.addCustomLine` refuses an unlisted fact, with a refusal string.
+     - If the trait or the cap is gone by send time, the sale downgrades as ADR-092 d3 does: it is sent at 13 or lower
+       without the facts, the stored facts are kept, and the order view marks them not sent.
+  5. **Server checks.** `precheckCommand` refuses either key below 14. `payloadShapeErrors` accepts only the literal
+     `true`, and only on a custom line.
+  6. **Storage.**
+     - `pos_orders` goes to 26 with an identity migration through `addPosOrderCollection`.
+     - `order_drafts` takes no bump, because its `data` is JSON. The builder's `LineItem` and the draft restore carry
+       the facts, and `finalize.ts` copies them into `custom`.
+     - `ORDER_CREATE_MAX_VERSION` becomes 14.
+  7. **Woo mapping.** The two keys go into the `_woocommerce_pos_data` JSON beside `price`, `regular_price` and
+     `tax_status`, and nowhere else.
+  8. **`order.update`** carries the facts through the wrapped create payload once a transport implements it. A future
+     Woo update transport reuses d7.
+  9. **Out of scope:** categories (D6-3, deferred).
+- **Downstream effect per connector.**
+
+  | Fact | WooCommerce (WCPOS ≥ 1.9.0) | Medusa | Vendure |
+  |---|---|---|---|
+  | virtual | **Shipping:** no change on the POS path. REST create never calls `needs_shipping`, and shipping comes only from `shipping_lines`. Later readers of `$order->needs_shipping()` see "no shipping" for the item, which is the intended meaning. **Tax:** none; the location comes from order meta or the store base, and the rate from tax status and class. **Stock:** none; `product_id` 0 is skipped. | Not declared (ruling) | Not declared (ruling) |
+  | downloadable | **Shipping, tax, stock:** none. **Status:** none; the plugin sets the gateway status (default `completed`). **Downloads:** none granted, since the synthetic product has no files. **Residual:** `has_downloadable_item()` is true, so My Account › Downloads may list the order with no files. v2 behaves the same: accepted, shown as a screenshot in the dev-store proof. | Not declared | Not declared |
+  | Till | No till figure reads either fact. | same | same |
+- **Conditions.**
+  1. No connector declares a fact until its server honours it the platform's way, proven on a dev store. For Woo that
+     proof includes the Downloads screenshot.
+  2. Before any connector declares the trait, the order view's "not sent" display covers the two facts.
+- **Consequences.**
+  - The change is one-way: `pos_orders` 26 and order.create 14.
+  - It is built only after the Woo carriage reaches 13, as one schema-and-wire PR plus the Woo mapping (d7) and the
+    host wiring, so it ships lit on Woo.
+  - Until then, the parity row reads "waiting on Woo carriage (lane open)".
+- **Evidence to come with the PRs.**
+  - A v14 golden fixture, with v3 to v13 unchanged.
+  - Prechecks that refuse each key below 14, and any value other than `true`.
+  - The flag-off refusal in `addCustomLine`.
+  - A draft round trip that keeps the facts.
+  - A downgrade that keeps the stored facts and shows them not sent.
+  - The 25 to 26 identity migration.
+  - Owner mutations M13 (accept at v13), M14 (drop the trait gate) and M15 (write `virtual` outside
+    `_woocommerce_pos_data`).
