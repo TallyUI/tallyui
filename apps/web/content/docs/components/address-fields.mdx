@@ -19,7 +19,7 @@ Each part is a labelled field with the placeholder `Add {label}`, in one column.
 | `countries` | `readonly { value: string; label: string }[]` | --- | ISO alpha-2 country options; absent, Country is a text field |
 | `statesFor` | `(country: string) => readonly { value: string; label: string }[] \| undefined` | --- | A country's states; none, State is a text field |
 | `showEmail` / `testID` | `boolean` / `string` | `false` / `'address-fields'` | Show Email (billing only); testID prefix |
-| `disabled` | `boolean` | `false` | Every part read-only, pickers closed (a locked form) |
+| `disabled` | `boolean` | `false` | Every part read-only, and the pickers do not open (a locked form) |
 
 ## ShippingAddressFields
 Shipping reads "Same as billing" while `value` is empty or billing's copy (email aside), read once at mount: key it by order. "Use a different address" calls `onChange` with billing's copy without its email and shows the parts; "Same as billing" calls `onChange(undefined)`.
