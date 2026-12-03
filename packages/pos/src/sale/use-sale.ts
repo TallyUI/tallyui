@@ -43,7 +43,7 @@ export const SALE_SAVING = 'This sale is being saved. Retry to finish it.';
 /** `complete`, `park` and `resume` refuse with this while a close for the sale's register is in flight (#1275). */
 export const REGISTER_CLOSING = 'The register is closing. Wait for the close to finish, then try again.';
 export const PAYMENT_IN_MOTION = 'Finish or void the payment in progress before completing the sale';
-export const PARTIAL_UNRESOLVED = 'The reader took part of this payment. Void or refund it before trying again.';
+export const PARTIAL_UNRESOLVED = 'The reader took a different amount on this payment. Void or refund what it took before trying again.';
 /**
  * `switchSale()` and `closeSale()` refuse a sale whose legs took money (u19). v2 keeps a partly paid order's legs on
  * switching, but a TallyUI draft keeps no tender stage; `startTender` keeps taken legs and legs in motion (ADR-072 d3,

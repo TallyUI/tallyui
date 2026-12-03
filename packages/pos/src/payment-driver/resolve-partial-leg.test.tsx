@@ -59,6 +59,8 @@ describe('resolvePartialLeg', () => {
     expect(await resolve('void')).toEqual({ outcome: 'voided', reason: null });
     expect(reverse).toHaveBeenCalledWith({ legId, providerRefs, amountMinor: 1100, currency });
     expect(result.current.order.payments[0]).toMatchObject({ status: 'voided', partial: { resolution: 'voided' } });
+    expect(capturedMinor(result.current.order.payments)).toBe(0);
+    act(() => { expect(result.current.addTender({ method: 'external', status: 'pending', amountMinor: 1000 })).not.toBeNull(); });
   });
 
   it('(r1) voids exactly what the reader took and permits another external leg', async () => {
@@ -78,6 +80,14 @@ describe('resolvePartialLeg', () => {
     expect(await resolve('void')).toEqual({ outcome: 'void_unsupported', reason: 'void_unsupported' });
     const [leg] = result.current.order.payments;
     expect(leg).toMatchObject({ status: 'pending', partial: { chargedMinor: 900 } });
+    expect(leg.partial).not.toHaveProperty('resolution');
+  });
+
+  it('(r2-oc) leaves an over-charge pending when the reader cannot void', async () => {
+    const { result, resolve } = await partialCharge(1100);
+    expect(await resolve('void')).toEqual({ outcome: 'void_unsupported', reason: 'void_unsupported' });
+    const [leg] = result.current.order.payments;
+    expect(leg).toMatchObject({ status: 'pending', partial: { chargedMinor: 1100 } });
     expect(leg.partial).not.toHaveProperty('resolution');
   });
 
@@ -102,6 +112,16 @@ describe('resolvePartialLeg', () => {
     const { payments } = result.current.order;
     expect(payments).toMatchObject([{ status: 'failed', partial: { resolution: 'refunded', resolvedBy: cashierRef } }]);
     expect(new Date(payments[0].partial!.resolvedAt!).toISOString()).toBe(payments[0].partial!.resolvedAt);
+    expect(capturedMinor(payments)).toBe(0);
+  });
+
+  it('(r4-oc) records a confirmed refund of an over-charge without calling the driver', async () => {
+    const reverse = voidSpy();
+    const { result, resolve } = await partialCharge(1100, reverse);
+    expect(await resolve('refunded')).toEqual({ outcome: 'refunded', reason: null });
+    expect(reverse).not.toHaveBeenCalled();
+    const { payments } = result.current.order;
+    expect(payments).toMatchObject([{ status: 'failed', partial: { chargedMinor: 1100, resolution: 'refunded' } }]);
     expect(capturedMinor(payments)).toBe(0);
   });
 
@@ -138,6 +158,14 @@ describe('resolvePartialLeg', () => {
   it('(r8) voids an under-charged authorization', async () => {
     const { result, resolve } = await underCharge(voidSpy(), 'authorized');
     expect((await resolve('void')).outcome).toBe('voided');
+    expect(result.current.order.payments).toMatchObject([{ status: 'voided', partial: { status: 'authorized', resolution: 'voided' } }]);
+  });
+
+  it('(r8-oc) voids the full amount of an over-charged authorization', async () => {
+    const reverse = voidSpy();
+    const { result, legId, resolve } = await partialCharge(1100, reverse, 'authorized');
+    expect((await resolve('void')).outcome).toBe('voided');
+    expect(reverse).toHaveBeenCalledWith({ legId, providerRefs, amountMinor: 1100, currency });
     expect(result.current.order.payments).toMatchObject([{ status: 'voided', partial: { status: 'authorized', resolution: 'voided' } }]);
   });
 

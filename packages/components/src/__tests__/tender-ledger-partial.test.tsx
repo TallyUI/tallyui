@@ -58,8 +58,10 @@ it('(p1) names the amount taken, requested amount and reference, with only parti
 });
 
 it('(p17) names the over-charge and confirms a refund of the full amount taken', async () => {
-  const { id, get } = await seed({ chargedMinor: 1100 });
+  const { id, get, query } = await seed({ chargedMinor: 1100 });
   expect(get('partial').textContent).toBe(`The reader took ${money(1100)}, more than the ${money(1000)} asked`);
+  expect(query('partial-void')).toBeNull();
+  expect(get('partial-hint').textContent).toBe(`This reader can't void. Refund ${money(1100)} on the reader, then confirm it here.`);
   await press(id('partial-refunded'));
   expect(screen.getByTestId(`${dialog}-confirm`).textContent).toBe(`I've refunded ${money(1100)} on the reader, ref R-77`);
 });

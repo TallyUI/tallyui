@@ -35,7 +35,7 @@ export interface TerminalLegResult {
   failureReason: string | null;
   /** The driver's result, or null when collect rejected or never ran. The caller reads providerRefs and receipt from it. */
   collect: CollectResult | null;
-  /** A capture or authorization for a different amount leaves the leg pending with a partial if recorded; `invalid_amount` leaves no partial and returns null here. */
+  /** What the reader reports it took, when that differs from the leg or the result failed. On a capture or authorization for a different amount the leg stays pending with a partial if recorded; on a cancelled or declined result that reports an amount it is reported only, with no partial. `invalid_amount` leaves no partial and returns null here. */
   chargedMinor: number | null;
 }
 
