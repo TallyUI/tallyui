@@ -10,7 +10,7 @@ import { woocommerceConnector } from '../index';
 import { createWooCommandTransport } from './transport';
 
 type Facts = { virtual?: true; downloadable?: true };
-const cases: ReadonlyArray<{ name: string; key: string; version: number; line: string; facts: Facts }> = [
+const cases: ReadonlyArray<{ name: string; key: string; version: OrderCreateEnvelope['version']; line: string; facts: Facts }> = [
   { name: 'L1: both facts at 14', key: 'L1', version: 14, line: 'LIVE-D62-VD', facts: { virtual: true, downloadable: true } },
   { name: 'L2: virtual only at 14', key: 'L2', version: 14, line: 'LIVE-D62-V', facts: { virtual: true } },
   { name: 'L3: the same sale at 13, no facts', key: 'L3', version: 13, line: 'LIVE-D62-VD', facts: {} },
@@ -24,7 +24,7 @@ const uuid = () => {
   return `${id.slice(0, 14)}7${id.slice(15)}`;
 };
 // One taxable custom line of 10.00 for the proof customer, billed to New York (10%), paid in cash.
-function sale(version: number, name: string, facts: Facts): OrderCreateEnvelope {
+function sale(version: OrderCreateEnvelope['version'], name: string, facts: Facts): OrderCreateEnvelope {
   const createdAt = new Date().toISOString();
   return { id: uuid(), type: 'order.create', version, createdAt, deviceId: 'till', attempt: 1,
     payload: { clientOrderId: uuid(), createdAt, currency: 'USD', pricesIncludeTax: false, subtotalMinor: 1000, taxMinor: 100, totalMinor: 1100,
