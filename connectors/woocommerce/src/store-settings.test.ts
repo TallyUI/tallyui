@@ -693,10 +693,10 @@ describe('readWooCapabilities', () => {
   // Woo 16b: stock WCPOS 2.0.4+ (2.0 line) sends ['products_id_fast_path'] or no array; its version is the fallback.
   // Coupons-off cases are not tested: only the /site version gates coupons (1.9.0+), so a 2.0.4 store always has them.
   it.each([
-    [['products_id_fast_path'], '2.0.9', 11], [['products_id_fast_path'], '2.0.10', 11], [undefined, '2.0.10', 11],
+    [['products_id_fast_path'], '2.0.9', 12], [['products_id_fast_path'], '2.0.10', 12], [undefined, '2.0.10', 12],
     [undefined, '2.0.4', 6], [['order_create_v5'], '2.0.4', 8],
-    [['products_id_fast_path'], '2.0.6', 6], [['products_id_fast_path'], '2.0.7', 11],
-    [undefined, '2.0.7', 11], [['order_create_v5'], '2.0.7', 8],
+    [['products_id_fast_path'], '2.0.6', 6], [['products_id_fast_path'], '2.0.7', 12],
+    [undefined, '2.0.7', 12], [['order_create_v5'], '2.0.7', 8],
   ])('H1/H3: with capabilities %j, stock site version %s gives order version %i', async (capabilities, wcpos_version, orderCreate) => {
     statusBody = capabilities === undefined ? {} : { capabilities };
     siteBody = { wcpos_version };
@@ -715,11 +715,11 @@ describe('readWooCapabilities', () => {
     expect(await readWooCapabilities(context)).toMatchObject({ orderCreate });
   });
 
-  it('H4: an exclusive-price store on stock 2.0.7 gives order version 11 (#1667)', async () => {
+  it('H4: an exclusive-price store on stock 2.0.7 gives order version 12 (#1667)', async () => {
     storesBody = [{ ...stores[0], prices_include_tax: 'no' }];
     statusBody = { capabilities: ['products_id_fast_path'] };
     siteBody = { wcpos_version: '2.0.7' };
-    expect(await readWooCapabilities(context)).toMatchObject({ orderCreate: 11 });
+    expect(await readWooCapabilities(context)).toMatchObject({ orderCreate: 12 });
   });
 
   it.each([

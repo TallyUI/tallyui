@@ -31,6 +31,11 @@ const addresses: PosOrder = { ...sale, customer: {
   email: 'ann@example.com', billing: taxAddress.customer!.billing,
   shipping: { ...taxAddress.customer!.billing, address1: '2 Pine St' },
 } };
+const extras: PosOrder = { ...sale,
+  lines: [{ ...sale.lines[0], catalogueSku: 'MUG', sku: 'MUG-RED' }, sale.lines[1]],
+  customer: { email: 'ann@example.com', taxIds: [{ type: 'eu_vat', value: 'DE123456789', country: 'DE' }, { type: 'xx_new', value: 'X1' }] },
+  meta: [{ key: 'gift', value: 'yes' }, { key: 'is_vat_exempt', value: 'no' }],
+};
 const coupon: PosOrder = { ...sale,
   coupons: [{ code: 'TEN', couponId: '303', discountMinor: 250, discountTaxMinor: 50 }],
   lines: [
@@ -47,14 +52,14 @@ const outcome = (make: () => unknown) => {
   try { return JSON.stringify(make()); } catch (error) { return `throws ${String(error)}`; }
 };
 const outcomes: Record<string, string> = {};
-for (const [name, order] of Object.entries({ note, taxAddress, coupon, addresses })) {
-  for (const cap of name === 'addresses' ? [10, 11] : [6, 8, 9, 11]) {
+for (const [name, order] of Object.entries({ note, taxAddress, coupon, addresses, extras })) {
+  for (const cap of name === 'addresses' ? [10, 11, 12] : name === 'extras' ? [11, 12] : [6, 8, 9, 11, 12]) {
     outcomes[`woo20:${name}:${cap}`] = outcome(() => toWooOrderPayload(envelope(order, cap), undefined, { paymentsList: true, ledger: true }));
   }
 }
 
 describe('stock WooCommerce POS 2.0 ledger carriage', () => {
-  it('matches the fourteen mapped outcomes', () => {
+  it('matches the twenty mapped outcomes', () => {
     const golden = JSON.parse(readFileSync(new URL('./__fixtures__/woo-carriage-20/woocommerce.json', import.meta.url), 'utf8'));
     expect(outcomes).toStrictEqual(golden);
   });
@@ -97,5 +102,30 @@ describe('stock WooCommerce POS 2.0 ledger carriage', () => {
   it('g4: uses version 11 for informational addresses only when the cap allows it', () => {
     expect(envelope(addresses, 11).version).toBe(11);
     expect(envelope(addresses, 10).version).toBeLessThanOrEqual(10);
+  });
+
+  it('g5: sends tax ids, order meta without is_vat_exempt and the edited SKU at cap 12', () => {
+    const { tax_ids, meta_data, line_items } = JSON.parse(outcomes['woo20:extras:12']).payload;
+    expect(tax_ids).toStrictEqual([{ type: 'eu_vat', value: 'DE123456789', country: 'DE' }, { type: 'other', value: 'X1', label: 'xx_new' }]);
+    expect(meta_data).toContainEqual({ key: 'gift', value: 'yes' });
+    expect(meta_data).not.toContainEqual(expect.objectContaining({ key: 'is_vat_exempt' }));
+    expect(line_items[0].meta_data).toStrictEqual([{ key: '_sku', value: 'MUG-RED' }]);
+    expect(line_items[0]).not.toHaveProperty('sku');
+  });
+
+  it('g6: sends no tax ids, order meta or SKU at cap 11', () => {
+    const { payload } = JSON.parse(outcomes['woo20:extras:11']);
+    expect(payload).not.toHaveProperty('tax_ids');
+    expect(payload.meta_data).not.toContainEqual(expect.objectContaining({ key: 'gift' }));
+    expect(payload.line_items[0]).not.toHaveProperty('meta_data');
+  });
+
+  it('g7: maps the note, tax address, coupon and address sales identically at caps 11 and 12', () => {
+    for (const name of ['note', 'taxAddress', 'coupon', 'addresses']) expect(outcomes[`woo20:${name}:12`]).toBe(outcomes[`woo20:${name}:11`]);
+  });
+
+  it('g8: uses version 12 for the extras only when the cap allows it', () => {
+    expect(envelope(extras, 12).version).toBe(12);
+    expect(envelope(extras, 11).version).toBeLessThanOrEqual(11);
   });
 });
