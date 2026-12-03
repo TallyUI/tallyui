@@ -169,6 +169,22 @@ describe('OrderEditForm', { timeout: 20_000 }, () => {
     expect(byId(`${ID}-customer-value`).textContent).toBe('Guest');
   });
 
+  it('(f11b) customer: a different customer with the same name is a change; the same id again is not', async () => {
+    const onSave = saver<OrderEditCustomer>();
+    let picker: { onSelect: (next: OrderEditCustomer) => void } | undefined;
+    const renderPicker = (props: NonNullable<typeof picker>) => { picker = props; return null; };
+    render(<OrderEditForm customer={{ value: { id: '12', label: 'John Smith' }, onSave, renderPicker }} />);
+    act(() => { picker?.onSelect({ id: '31', label: 'John Smith' }); });
+    expect(disabled(`${ID}-customer-save`)).toBe(false);
+    await press(`${ID}-customer-save`);
+    expect(onSave).toHaveBeenCalledExactlyOnceWith({ from: { id: '12', label: 'John Smith' }, to: { id: '31', label: 'John Smith' } });
+    cleanup();
+    render(<OrderEditForm customer={{ value: { id: '12', label: 'John Smith' }, onSave, renderPicker }} />);
+    act(() => { picker?.onSelect({ id: '31', label: 'John Smith' }); });
+    act(() => { picker?.onSelect({ id: '12', label: 'John Smith' }); });
+    expect(disabled(`${ID}-customer-save`)).toBe(true);
+  });
+
   it('(f12) address: a changed part enables Save and sends the whole draft; an emptied absent part does not; email on billing only', async () => {
     const base: CustomerAddress = { address1: '1 Main St', city: 'Hull', country: 'GB' };
     const onSave = saver<CustomerAddress>();
@@ -181,6 +197,20 @@ describe('OrderEditForm', { timeout: 20_000 }, () => {
     expect(disabled(`${ID}-billing-save`)).toBe(false);
     await press(`${ID}-billing-save`);
     expect(onSave).toHaveBeenCalledExactlyOnceWith({ from: base, to: { ...base, city: 'York' } });
+  });
+
+  it('(f12b) address: a host base holding \'\' for an empty part is the same address once that part is emptied again', async () => {
+    const base: CustomerAddress = { address1: '1 Main St', city: 'Hull', country: 'GB', company: '' };
+    const onSave = saver<CustomerAddress>();
+    render(<OrderEditForm billingAddress={{ value: base, onSave }} />);
+    fireEvent.change(byId(`${ID}-billing-fields-company`), { target: { value: 'Acme' } });
+    expect(disabled(`${ID}-billing-save`)).toBe(false);
+    fireEvent.change(byId(`${ID}-billing-fields-company`), { target: { value: '' } });
+    expect(disabled(`${ID}-billing-save`)).toBe(true);
+    fireEvent.change(byId(`${ID}-billing-fields-city`), { target: { value: 'York' } });
+    await press(`${ID}-billing-save`);
+    expect(onSave).toHaveBeenCalledExactlyOnceWith({ from: base, to: { address1: '1 Main St', city: 'York', country: 'GB' } });
+    expect(onSave.mock.calls[0]?.[0].from).toStrictEqual(base);
   });
 
   it.each([
