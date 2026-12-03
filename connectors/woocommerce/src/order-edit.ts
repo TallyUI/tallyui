@@ -3,7 +3,7 @@ import {
   type OrderEditResult, type OrderEditSnapshot, type OrderEditStatus, type OrderEditValues, type SyncContext,
 } from '@tallyui/core';
 import { createWooCall, type Answer } from './commands/http';
-import { paymentLedger } from './orders';
+import { blankPaidDate, LEDGER_NO_MONEY_STATUSES, paymentLedger } from './orders';
 import { WCPOS_UUID_META_KEY } from './replication/products';
 import { wooPluginSupportsOrderEdit } from './store-settings';
 import { throwIfUnauthorized } from './unauthorized';
@@ -42,7 +42,7 @@ function wooAddress(address: OrderEditAddress, kind: 'billing' | 'shipping'): Re
 const STATUS_LABELS: Record<string, string> = { pending: 'Pending payment', 'on-hold': 'On hold', cancelled: 'Cancelled' };
 const option = (value: string) => ({ value, label: STATUS_LABELS[value] });
 
-/** ADR-100 condition 4: why Cancelled cannot be offered, from the payments alone. No netting of refunds: fails closed. */
+/** ADR-100 condition 4 follows settle's unpaid rule; the store's own rule is Ledger::balance() and Sale_State::has_money(). */
 function cancelBlock(row: Row): null | 'money' | 'unreadable' {
   const entries = Array.isArray(row.meta_data) ? row.meta_data.filter((meta) => isRow(meta) && meta.key === '_wcpos_payments') : [];
   // paymentLedger reads the first entry only; a second one could hold money the first does not show.
@@ -50,15 +50,18 @@ function cancelBlock(row: Row): null | 'money' | 'unreadable' {
   const ledger = paymentLedger(row.meta_data);
   if (ledger.present) {
     if (ledger.payments === null) return 'unreadable';
-    if (ledger.payments.some((payment) => isRow(payment) && ['captured', 'pending', 'authorized'].includes(payment.status as string))) return 'money';
-    return ledger.payments.every((payment) => isRow(payment) && typeof payment.status === 'string') ? null : 'unreadable';
+    if (!ledger.payments.every((payment): payment is { status: string } => isRow(payment) && typeof payment.status === 'string')) return 'unreadable';
+    if (ledger.payments.some((payment) => !LEDGER_NO_MONEY_STATUSES.has(payment.status))) return 'money';
   }
-  return row.date_paid === null || row.date_paid === undefined || row.date_paid === '' ? null : 'money';
+  if (!blankPaidDate(row.date_paid) || !blankPaidDate(row.date_paid_gmt)) return 'money';
+  if (text(row.transaction_id) || (Array.isArray(row.refunds) && row.refunds.length > 0)) return 'money';
+  return null;
 }
 
 function posUuid(row: Row): string | undefined {
   const entry = Array.isArray(row.meta_data) ? row.meta_data.find((meta) => isRow(meta) && meta.key === WCPOS_UUID_META_KEY) : undefined;
-  return isRow(entry) ? text(entry.value) : undefined;
+  const uuid = isRow(entry) ? text(entry.value) : undefined;
+  return uuid && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(uuid) ? uuid : undefined;
 }
 
 /** One wc/v3 order row as the Edit tab opens it: only what this order can take now is writable. */
@@ -193,7 +196,7 @@ export function createWooOrderEdit(options?: { newId?: () => string }): OrderEdi
       }
       throwIfUnauthorized(response, 'orders');
       if (!response.ok) throw new Error(`connector-woocommerce: order edit read failed (HTTP ${response.status})`);
-      return response.json().catch(() => undefined);
+      return response.json().catch(() => { throw new Error(`connector-woocommerce: order edit read failed (HTTP ${response.status})`); });
     };
     const [version, body] = await Promise.all([readVersion(), readOrders()]);
     const row = Array.isArray(body) ? body.find((entry): entry is Row => isRow(entry) && String(entry.id) === orderId) : undefined;

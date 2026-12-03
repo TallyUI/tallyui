@@ -130,6 +130,19 @@ describe('wooOrderEdit rows (ADR-100 Woo)', () => {
 });
 
 describe('wooOrderEdit read and snapshot', () => {
+  it('R-nonjson: a 200 orders read with HTML rejects with the HTTP status', async () => {
+    await expect(shop({ orders: () => new Response('<html>', { status: 200 }) }).read()).rejects.toThrow('HTTP 200');
+  });
+
+  it('R-uuid: a malformed POS id puts every field in readOnly', async () => {
+    const meta_data = onHold.meta_data.map((meta) => meta.key === '_woocommerce_pos_uuid' ? { ...meta, value: 'abc' } : meta);
+    const snapshot = await shop({ order: { ...onHold, meta_data } }).read();
+    for (const field of ['customerNote', 'customer', 'billingAddress', 'shippingAddress', 'status'] as const) {
+      expect(snapshot?.readOnly?.[field]?.reason).toBe('The store sent no POS id for this order');
+      expect(snapshot?.[field]).toBeUndefined();
+    }
+  });
+
   it('s1 read maps note, customer, both addresses, status and revision from the 2.0.7 order fixture', async () => {
     const store = shop();
     expect(await store.read()).toStrictEqual({
@@ -214,6 +227,33 @@ describe('wooOrderEdit read and snapshot', () => {
 describe('wooOrderEdit condition 4 (Cancelled only with no money on the order)', () => {
   const blocked = (reason: string) => [{ value: 'cancelled', label: 'Cancelled', reason }];
 
+  const paidDate = '2026-12-01T10:00:00';
+  it.each([
+    ['R-empty-paid', withMeta([ledger([])], { date_paid: paidDate })],
+    ['R-voided-gmt', withMeta([ledger([payment('voided')])], { date_paid_gmt: paidDate })],
+    ['R-unknown', withMeta([ledger([{ status: 'refunded' }])])],
+    ['R-absent-date', withMeta([], { date_paid: undefined })],
+    ['R-gmt-only', withMeta([], { date_paid_gmt: paidDate })],
+    ['R-txn', withMeta([], { transaction_id: 'ch_1' })],
+    ['R-refunds', withMeta([], { refunds: [{ id: 9, total: '-1.00' }] })],
+  ] as const)('%s: Cancelled is unavailable until the payment is refunded', async (_id, order) => {
+    const snapshot = await shop({ order }).read();
+    expect(snapshot?.status?.options).toEqual([PENDING, ON_HOLD]);
+    expect(snapshot?.status?.unavailable).toStrictEqual(blocked('Refund the payment first'));
+  });
+
+  it('R-failed-ok: failed and voided rows without other payment evidence offer Cancelled', async () => {
+    const snapshot = await shop({ order: withMeta([ledger([payment('failed'), payment('voided')])], { refunds: [] }) }).read();
+    expect(snapshot?.status?.options).toEqual([PENDING, ON_HOLD, CANCELLED]);
+    expect(snapshot?.status?.unavailable).toBeUndefined();
+  });
+
+  it('R-mixed: a captured row and a statusless row make the ledger unreadable', async () => {
+    const snapshot = await shop({ order: withMeta([ledger([{ status: 'captured' }, {}])]) }).read();
+    expect(snapshot?.status?.options).toEqual([PENDING, ON_HOLD]);
+    expect(snapshot?.status?.unavailable).toStrictEqual(blocked("Can't check payments"));
+  });
+
   it('c4a condition 4: one captured row hides Cancelled and lists it unavailable: Refund the payment first', async () => {
     const snapshot = await shop({ order: onHoldCaptured }).read();
     expect(snapshot?.status?.options.map(({ value }) => value)).toEqual(['pending', 'on-hold']);
@@ -257,6 +297,13 @@ describe('wooOrderEdit condition 4 (Cancelled only with no money on the order)',
 });
 
 describe('wooOrderEdit 409 narrowing', () => {
+  it('R-retry-paid: a newly paid date on an empty ledger refuses the cancel without a retry', async () => {
+    const current = { ...answerConflict.current, date_paid: '2026-12-01T10:00:00' };
+    const store = shop({ pushes: [conflict(current), saved()] });
+    expect(await store.update(status('cancelled'))).toEqual({ status: 'refused', code: 'order_state' });
+    expect(store.posts()).toEqual([pushStatusCancelled]);
+  });
+
   it('n1 409: current still has the field at from: one retry with currentRevision and a new mutationId, saved', async () => {
     const store = shop({ pushes: [json(409, answerConflict), saved()] });
     expect((await store.update(status('pending'))).status).toBe('saved');

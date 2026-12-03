@@ -7778,7 +7778,7 @@ interface OrderCreatePayload {
     - answers 409 `woo_rxdb_sync_conflict` with `current`, `currentRevision` and `differs` when the revision is stale (:492-497, :816-825); the revision is a canonical hash (`Order_Serializer.php:340-347`), and the compare and the write run under a per-record lock (:183-192, :483);
     - accepts only the statuses pos-open, pending, on-hold and cancelled (`Pushable_Document.php:36`); any other status answers 422 `wcpos_status_not_pushable` (:90-112);
     - gates money-sensitive keys, including status, customer_id, billing and shipping (`Order_Writer.php:42`, `money_gate` :782-807);
-    - writes the note "Customer changed from … via WCPOS." on a customer change (`includes/Services/Order_Notes.php:139-147`, called at `Order_Writer.php:988-989` at v2.0.5, and at `Order_Writer.php:841` at v2.0.3 and v2.0.4), on every supported version. No note is written for an address, customer-note or meta edit.
+    - writes the note "Customer changed from … via WCPOS." on a customer change (`includes/Services/Order_Notes.php:139-147`, called at `Order_Writer.php:865` at v2.0.5, and at `Order_Writer.php:841` at v2.0.3 and v2.0.4), on every supported version. No note is written for an address, customer-note or meta edit.
   - **TallyUI today:**
     - `StoreOrder` is "read online (ADR-081); never stored by the till" (`packages/core/src/types/orders.ts:73-126`). It carries `revision?` (:90-91) and the platform's own `status`, but no note and no addresses.
     - The only order writes are the outbox commands. `order.update` v1 is the whole order.create payload plus `orderId`, `baseRevision?` and `createVersion` (`packages/core/src/types/commands.ts:93-100`).

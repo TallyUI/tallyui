@@ -75,11 +75,10 @@ order's or its ledger can't be read: the store itself would cancel a part-paid o
 
 `orderEdit` (WCPOS 2.0.4+) reads an order through `GET wcpos/v2/orders?include=<id>` and writes one field per call with an
 `update` push to `POST wcpos/v2/push/orders`, keyed by the order's `_woocommerce_pos_uuid` and `_rxdb_revision`. A stale
-revision is retried once, only when the store's current record still has the edited field at its old value. Status moves
-only between Pending payment, On hold and Cancelled, and Cancelled is offered only when the order's POS payment ledger shows
-no captured, pending or authorized payment (stock WCPOS does not refuse that cancel itself). Otherwise Cancelled is listed as
-unavailable with the reason the cashier sees: "Refund the payment first", or "Can't check payments" when the ledger cannot
-be read.
+revision is retried once, only when the same decision on the store's current record still says write. Status moves
+only between Pending payment, On hold and Cancelled. Cancelled is offered only when every POS payment ledger row is failed
+or voided, the order has no paid date, no transaction id and no refunds. Otherwise it is unavailable with "Refund the
+payment first", or "Can't check payments" when the ledger cannot be read.
 
 ## Errors
 

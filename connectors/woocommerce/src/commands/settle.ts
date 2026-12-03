@@ -1,5 +1,5 @@
 import { ConnectorUnauthorizedError, type RefusedOrderSettlement, type SettleCancelRequest, type SettleOutcome, type SettlePayment, type SettlePayRequest, type SettlePayResult, type SettleReverseLeg, type SettleReverseRequest, type SettleReverseResult, type SyncContext } from '@tallyui/core';
-import { minor, paymentLedger } from '../orders';
+import { blankPaidDate, LEDGER_NO_MONEY_STATUSES, minor, paymentLedger } from '../orders';
 import { createWooCall, type Answer } from './http';
 import { paymentRecordBody } from './money-body';
 
@@ -8,14 +8,10 @@ type Assessment = SettleOutcome | { kind: 'cancellable'; revision: string };
 
 const isRow = (value: unknown): value is Row => typeof value === 'object' && value !== null && !Array.isArray(value);
 const text = (value: unknown) => (typeof value === 'string' && value.length > 0 ? value : undefined);
-/** Only an explicit null or empty date is unpaid; an absent key is an incomplete record, and the check fails closed. */
-const blank = (value: unknown) => value === null || value === '';
 const retry = (reason: string): SettleOutcome => ({ kind: 'retry', reason });
 const refused = (code: string, message: string): SettleOutcome => ({ kind: 'refused', code, message });
 const unreadable = () => refused('ledger_unreadable', "The store's payment record for this order could not be read.");
 
-/** Ledger rows that hold no money; every other status (captured, authorized, pending, refunded, …) means money moved or may. */
-const NO_MONEY = new Set(['failed', 'voided']);
 /** At most this many cancel pushes per call: the first, and one resend after a conflict that still reads as cancellable. */
 const MAX_CANCELS = 2;
 const isConflict = (answer: Answer) => answer.status === 409 && isRow(answer.body) && answer.body.code === 'woo_rxdb_sync_conflict';
@@ -57,7 +53,7 @@ function assess(body: Row, storeOrderId: string): Assessment {
   const read = readLedger(body, storeOrderId);
   if (!('rows' in read)) return read;
   const { current, status, revision, rows, capturedMinor } = read;
-  const unpaid = rows.every((row) => NO_MONEY.has(row.status as string)) && blank(current.date_paid) && blank(current.date_paid_gmt);
+  const unpaid = rows.every((row) => LEDGER_NO_MONEY_STATUSES.has(row.status as string)) && blankPaidDate(current.date_paid) && blankPaidDate(current.date_paid_gmt);
   if (unpaid && status === 'cancelled') return { kind: 'done', status: 'cancelled' };
   if (unpaid && (status === 'pending' || status === 'pos-open')) return { kind: 'cancellable', revision };
   return { kind: 'changed', status, capturedMinor };
@@ -121,8 +117,8 @@ function assessReverse(body: Row, request: SettleReverseRequest): SettleReverseR
     else if (row.status === 'captured') toVoid.push(leg);
     else invalid = true;
   }
-  if (invalid || rows.some((row) => !request.legs.some((leg) => leg.paymentId === row.id) && !NO_MONEY.has(row.status as string))) return changed;
-  if (!blank(current.date_paid) || !blank(current.date_paid_gmt)) return changed;
+  if (invalid || rows.some((row) => !request.legs.some((leg) => leg.paymentId === row.id) && !LEDGER_NO_MONEY_STATUSES.has(row.status as string))) return changed;
+  if (!blankPaidDate(current.date_paid) || !blankPaidDate(current.date_paid_gmt)) return changed;
   if (status === 'cancelled' && !toVoid.length) return { outcome: { kind: 'done', status }, voided };
   return OPEN.has(status) ? { toVoid, voided, revision } : changed;
 }
