@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within, type RenderOptions } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PortalHost } from '@tallyui/primitives';
 import { I18nProvider } from '../i18n';
@@ -7,6 +7,7 @@ import { BarcodeScanningSettings, type BarcodeScanningValues, type BarcodeSoundV
 import type { BarcodeScanningSettingsProps } from '../settings/barcode-scanning-settings';
 import { scannerStatusLabel } from '../settings/barcode-input-sources';
 import { historyResult, keyGlyph } from '../settings/barcode-test-history';
+import { ICON_NAMES, IconSetProvider, type IconSet } from '../ui/icon/icon-set';
 import { Text } from '../ui/text';
 
 vi.mock('../ui/text', { spy: true });
@@ -15,9 +16,9 @@ afterEach(cleanup);
 
 const VALUES: BarcodeScanningValues = { threshold: 24, minChars: 8, prefix: '#', suffix: '' };
 
-function setup(values: BarcodeScanningValues = VALUES) {
+function setup(values: BarcodeScanningValues = VALUES, wrapper?: RenderOptions['wrapper']) {
   const onChange = vi.fn();
-  const view = render(<BarcodeScanningSettings values={values} onChange={onChange} />);
+  const view = render(<BarcodeScanningSettings values={values} onChange={onChange} />, { wrapper });
   return { onChange, view };
 }
 const field = (id: string) => screen.getByTestId(`settings-barcode-${id}`) as HTMLInputElement;
@@ -289,6 +290,14 @@ describe('input sources', () => {
     fireEvent.change(screen.getByTestId('bluetooth-service-class-id-input'), { target: { value: 'abc' } });
     click('bluetooth-service-class-id-add');
     expect(text('bluetooth-service-class-id-error')).toBe('UUID invalide');
+  });
+
+  it('I1: the scanner row menu uses the active icon set’s more glyph', () => {
+    const set = Object.fromEntries(ICON_NAMES.map((name) => [name, () => <svg data-glyph={name} />])) as IconSet;
+    const { view } = setup(VALUES, ({ children }) => <IconSetProvider set={set}>{children}</IconSetProvider>);
+    view.rerender(settings(sources()));
+    const menu = screen.getByTestId(`scanner-profile-${serialProfile.deviceKey}-menu`);
+    expect(menu.querySelector('[data-glyph="more"]')).not.toBeNull();
   });
 
   it('IS6: Remove passes the chosen profile to the app', () => {
