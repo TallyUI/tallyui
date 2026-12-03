@@ -19,8 +19,10 @@ test.describe('Terminal payment at 1280x800', () => {
 
   test('approve, then Complete sale shows the receipt', async ({ page }) => {
     await send(page, 'sim-approve');
-    await expect(page.getByTestId('terminal-leg')).toBeVisible();
+    // The simulated approval lands on its own timer, so only the end state is asserted.
+    await expect(page.getByTestId('cart-payments').locator('[data-testid^="tender-leg-"][data-testid$="-status"]')).toHaveText(['Captured']);
     await expect(page.getByTestId('terminal-leg')).toBeHidden();
+    await expect(page.getByTestId('tender-complete')).toBeEnabled();
     await page.getByTestId('tender-complete').click();
     await expect(page.getByTestId('sale-receipt')).toBeVisible();
   });

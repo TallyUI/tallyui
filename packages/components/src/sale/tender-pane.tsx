@@ -5,7 +5,7 @@
  * comes from pos (useSale's captured-only totals, tenderRounding, quickTenderedAmounts, planLegs).
  * The caption row and the hero figure follow tender-pane.tsx's caption row and AmountFigure (v2 :390-459).
  */
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type JSX } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState, type ComponentProps, type JSX } from 'react';
 import { Pressable, Text, TextInput, View } from 'react-native';
 import { useFormatMoney, minorUnitDigits, wireMethodOf, type PaymentMethodDescriptor } from '@tallyui/core';
 import {
@@ -36,8 +36,8 @@ type Leg = Sale['order']['payments'][number];
 type Approval = { orderId: string; frozen: string; input: Parameters<Sale['addTender']>[0]; units: TenderState['pickedUnits'] };
 /** A terminal leg the pane is showing: while the reader collects, then a failed or voided ending until the cashier moves on. */
 type Terminal = { phase: TerminalLegPhase; amountMinor: number; outcome: 'failed' | 'voided' | null; failureReason: string | null; method: PaymentMethodDescriptor; driver: PaymentDriver };
-/** collectTerminalLeg's `unrecorded` reasons that leave a partial leg, which TenderLedger's partial line shows. */
-const PARTIAL_REASONS: readonly (string | null)[] = ['under_charge', 'over_charge', 'partial_unrecorded'];
+/** collectTerminalLeg's `unrecorded` reasons that leave a partial leg, which TenderLedger's partial line shows: an under-charge and an over-charge. */
+const PARTIAL_REASONS: readonly (string | null)[] = ['under_charge', 'over_charge'];
 
 export interface TenderPaneProps {
   sale: Sale;
@@ -114,6 +114,9 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
   const [saleChanged, setSaleChanged] = useState(false);
   const [terminal, setTerminal] = useState<Terminal | null>(null);
   const [unrecorded, setUnrecorded] = useState(false);
+  // A driver registered after the pane mounts (an SDK that starts late) gets its device tile on the registry's notice.
+  const [, driversChanged] = useReducer((n: number) => n + 1, 0);
+  useEffect(() => drivers?.subscribe(driversChanged), [drivers]);
   const pending = useTakeInFlight(order.id);
   const voiding = useVoidInFlight(order.id);
   const send = (action: TenderAction) => { if (!pending) dispatch(action); };
@@ -145,7 +148,7 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
   }, [order.payments, dueNow, balance, state.entryDirty, state.plan, percentHeld, dispatch]);
   useLayoutEffect(() => { if (percentStale) dispatch({ type: 'set-entry-mode', mode: 'money' }); }, [percentStale, dispatch]);
   const legsKey = order.payments.map((leg) => `${leg.id}:${legStatus(leg)}`).join(',');
-  useEffect(() => { setRefusal(false); }, [legsKey]);
+  useEffect(() => { setRefusal(false); setUnrecorded(false); }, [legsKey]);
   useLayoutEffect(() => { setSaleChanged(false); }, [legsKey]);
   const pressBack = () => cancelLegs(order).length ? setCancelling(true) : sale.cancelTender();
   const latest = useRef({ sale, state, legsKey, pressBack, pending, cancelling, input: null as Parameters<Sale['addTender']>[0] | null });
@@ -318,6 +321,8 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
     if (!driver || !ready || !reader || pending || voiding || pick !== null) return;
     const orderId = order.id;
     const { amountMinor } = takeInput(deviceMethod);
+    // The reader is asked for the recorded leg, which addTender caps at the balance less the legs in motion: the view shows that.
+    const shownMinor = Math.min(amountMinor, Math.max(0, balance - inMotionMinor(order.payments)));
     const frozen = beforeTake ? snapshot() : '';
     if (!claimTake(orderId)) return;
     try {
@@ -328,10 +333,17 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
         if (answer !== true || !mounted.current) return;
         if (snapshot() !== frozen) { setSaleChanged(true); return; }
       }
-      setTerminal({ phase: 'collecting', amountMinor, outcome: null, failureReason: null, method: deviceMethod, driver });
-      const result = await latest.current.sale.collectTerminalLeg({ driver, method: deviceMethod, amountMinor, transport: reader.transport });
+      setTerminal({ phase: 'collecting', amountMinor: shownMinor, outcome: null, failureReason: null, method: deviceMethod, driver });
+      let result: Awaited<ReturnType<Sale['collectTerminalLeg']>>;
+      try { result = await latest.current.sale.collectTerminalLeg({ driver, method: deviceMethod, amountMinor, transport: reader.transport }); }
+      catch {
+        // collectTerminalLeg never throws, but a host's wrapped sale can: end on the failed view so the cashier has a way out.
+        if (mounted.current) setTerminal((current) => current && { ...current, phase: 'final', outcome: 'failed', failureReason: null });
+        return;
+      }
       // The leg is already written by the core; an unmounted pane only drops its view.
       if (!mounted.current) return;
+      // The leg is reported to onTaken even if the stage changed meanwhile: the money was taken on the reader.
       if (result.outcome === 'captured' || result.outcome === 'authorized') { setTerminal(null); takenNow.current(result.legId, {}); }
       else if (result.outcome === 'failed' || result.outcome === 'voided') {
         const outcome = result.outcome;

@@ -10,7 +10,7 @@ import { canVoidLeg, cashVoidRefusal, countsTowardPaid, lockedRefundDueMinor, ty
 import { useT } from '../i18n';
 import { heldTillLeg } from './held-leg';
 import { offeredMethods } from './offered-methods';
-import { cancelLine, type TenderLedger } from './tender-ledger';
+import { cancelLine, legTitle, type TenderLedger } from './tender-ledger';
 import { claimVoid, releaseVoid, warnUnpairedBeforeVoid } from './void-in-flight';
 import { useTakeInFlight } from './take-in-flight';
 
@@ -93,7 +93,7 @@ export function CancelPaymentView({ sale, methods, onClose, beforeVoid, afterVoi
   };
   return <View testID="tender-cancel-view" className="gap-3">
     <Text className="text-lg font-semibold text-foreground">{t('pos_checkout.cancel_payment')}</Text>
-    {legs.map((leg) => <Text key={leg.id} testID={`tender-cancel-leg-${leg.id}`} className="text-foreground">{cancelLine(t, money, leg, legDescriptor(offered, leg), voidable.includes(leg), cashToReturnMinor(order, leg))}</Text>)}
+    {legs.map((leg) => <Text key={leg.id} testID={`tender-cancel-leg-${leg.id}`} className="text-foreground">{cancelLine(t, money, leg, legDescriptor(offered, leg), voidable.includes(leg), cashToReturnMinor(order, leg), legTitle(methods, leg))}</Text>)}
     <Pressable testID="tender-cancel-keep" accessibilityRole="button" onPress={onClose} disabled={voiding} className={`rounded-md bg-primary px-4 py-3${voiding ? ' opacity-50' : ''}`}>
       <Text className="text-center font-semibold text-primary-foreground">{t('pos_checkout.keep_taking_payment')}</Text>
     </Pressable>
