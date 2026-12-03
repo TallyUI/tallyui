@@ -85,7 +85,7 @@ const SPLIT_WAYS = [2, 3, 4, 5, 6];
 /** v2 tender-pane.tsx:177: preset whole percentages of the rest. */
 const PERCENTS = [10, 20, 25, 50];
 
-// v2 tiles.ts:131-149 keeps SDK-owned sign-in reachable from the selected tile.
+// v2 tiles.ts:131-149 keeps SDK-owned sign-in reachable from the selected tile; a reason this pane does not know (a driver built against a newer @tallyui/pos) gets v2's update-the-app line.
 function unavailableKey(driver: PaymentDriver | undefined): string | null {
   if (!driver) return null;
   const availability = driver.availability();
@@ -96,6 +96,7 @@ function unavailableKey(driver: PaymentDriver | undefined): string | null {
     case 'permission': return 'pos_checkout.driver_permission';
     case 'bluetooth_off': return 'pos_checkout.driver_bluetooth_off';
     case 'not_logged_in': return driver.capabilities.discovery === 'sdk_ui' ? null : 'pos_checkout.driver_not_logged_in';
+    default: return 'pos_checkout.update_app_to_use';
   }
 }
 
