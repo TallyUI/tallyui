@@ -184,6 +184,7 @@
 	"pos_checkout.cash_settle_limit_park": "Too many rounded cash payments on this sale, and the {amount} cash payment cannot be voided here, so this sale can only be parked.",
 	"pos_checkout.void_on_method": "Void {amount} on {title}",
 	"pos_checkout.partial_taken": "The reader took {taken} of {requested}",
+	"pos_checkout.partial_taken_over": "The reader took {taken}, more than the {requested} asked",
 	"pos_checkout.partial_ref": "Reader ref {reference}",
 	"pos_checkout.partial_voided": "{taken} voided on the reader · {time}",
 	"pos_checkout.partial_marked_refunded": "{taken} marked refunded by cashier · {time}",

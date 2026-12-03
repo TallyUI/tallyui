@@ -19,12 +19,12 @@ const [shirt] = catalogueEntries([{ id: 10, name: 'Shirt', price: '10.00' }], tr
 const ratesPpm = { default: 0 }, providerRefs = { reference: 'reader-9' };
 const voidSpy = () => vi.fn<NonNullable<PaymentDriver['void']>>().mockResolvedValue({ ok: true });
 
-async function underCharge(voidMethod?: PaymentDriver['void'], outcome: 'captured' | 'authorized' = 'captured') {
+async function partialCharge(chargedMinor: number, voidMethod?: PaymentDriver['void'], outcome: 'captured' | 'authorized' = 'captured') {
   const { result } = renderHook(() => useSale({ currency }, { registerId: 'reg', cashierRef, capabilities: { orderCreate: 6 } }), {
     wrapper: ({ children }: { children: ReactNode }) => <TaxProvider ratesPpm={ratesPpm} pricesIncludeTax={false}>{children}</TaxProvider>,
   });
   act(() => { result.current.add(shirt, traits); });
-  const collect = vi.fn<PaymentDriver['collect']>().mockResolvedValue({ outcome, amountMinor: 900, receipt: {}, providerRefs, transport: 'bluetooth' });
+  const collect = vi.fn<PaymentDriver['collect']>().mockResolvedValue({ outcome, amountMinor: chargedMinor, receipt: {}, providerRefs, transport: 'bluetooth' });
   const driver: PaymentDriver = {
     provider: 'simulated', capabilities: { discovery: 'harness', cancel: 'app', refund: false },
     availability: () => ({ available: true }), status$: { get: () => ({ connection: 'disconnected', reader: null }), subscribe: () => () => {} },
@@ -33,7 +33,8 @@ async function underCharge(voidMethod?: PaymentDriver['void'], outcome: 'capture
   let legId!: string;
   await act(async () => {
     const collection = await collectTerminalLeg({ method, currency, transport: 'bluetooth', amountMinor: 1000, driver, sale: result.current });
-    expect(collection).toMatchObject({ outcome: 'unrecorded', failureReason: 'under_charge', amountMinor: 1000, chargedMinor: 900 });
+    if (chargedMinor === 900) expect(collection).toMatchObject({ outcome: 'unrecorded', failureReason: 'under_charge', amountMinor: 1000, chargedMinor: 900 });
+    else expect(collection).toMatchObject({ outcome: 'unrecorded', failureReason: 'over_charge', amountMinor: 1000, chargedMinor });
     legId = collection.legId!;
   });
   const resolve = async (action: 'void' | 'refunded') => {
@@ -47,9 +48,21 @@ async function underCharge(voidMethod?: PaymentDriver['void'], outcome: 'capture
   return { result, legId, driver, collect, resolve };
 }
 
+const underCharge = (voidMethod?: PaymentDriver['void'], outcome: 'captured' | 'authorized' = 'captured') => partialCharge(900, voidMethod, outcome);
+
 afterEach(cleanup);
 
 describe('resolvePartialLeg', () => {
+  it('(r16) voids the full amount taken on an over-charged leg', async () => {
+    const reverse = voidSpy();
+    const { result, legId, resolve } = await partialCharge(1100, reverse);
+    expect(await resolve('void')).toEqual({ outcome: 'voided', reason: null });
+    expect(reverse).toHaveBeenCalledWith({ legId, providerRefs, amountMinor: 1100, currency });
+    expect(result.current.order.payments[0]).toMatchObject({ status: 'voided', partial: { resolution: 'voided' } });
+    expect(capturedMinor(result.current.order.payments)).toBe(0);
+    act(() => { expect(result.current.addTender({ method: 'external', status: 'pending', amountMinor: 1000 })).not.toBeNull(); });
+  });
+
   it('(r1) voids exactly what the reader took and permits another external leg', async () => {
     const reverse = voidSpy();
     const { result, legId, resolve } = await underCharge(reverse);
@@ -67,6 +80,14 @@ describe('resolvePartialLeg', () => {
     expect(await resolve('void')).toEqual({ outcome: 'void_unsupported', reason: 'void_unsupported' });
     const [leg] = result.current.order.payments;
     expect(leg).toMatchObject({ status: 'pending', partial: { chargedMinor: 900 } });
+    expect(leg.partial).not.toHaveProperty('resolution');
+  });
+
+  it('(r2-oc) leaves an over-charge pending when the reader cannot void', async () => {
+    const { result, resolve } = await partialCharge(1100);
+    expect(await resolve('void')).toEqual({ outcome: 'void_unsupported', reason: 'void_unsupported' });
+    const [leg] = result.current.order.payments;
+    expect(leg).toMatchObject({ status: 'pending', partial: { chargedMinor: 1100 } });
     expect(leg.partial).not.toHaveProperty('resolution');
   });
 
@@ -91,6 +112,16 @@ describe('resolvePartialLeg', () => {
     const { payments } = result.current.order;
     expect(payments).toMatchObject([{ status: 'failed', partial: { resolution: 'refunded', resolvedBy: cashierRef } }]);
     expect(new Date(payments[0].partial!.resolvedAt!).toISOString()).toBe(payments[0].partial!.resolvedAt);
+    expect(capturedMinor(payments)).toBe(0);
+  });
+
+  it('(r4-oc) records a confirmed refund of an over-charge without calling the driver', async () => {
+    const reverse = voidSpy();
+    const { result, resolve } = await partialCharge(1100, reverse);
+    expect(await resolve('refunded')).toEqual({ outcome: 'refunded', reason: null });
+    expect(reverse).not.toHaveBeenCalled();
+    const { payments } = result.current.order;
+    expect(payments).toMatchObject([{ status: 'failed', partial: { chargedMinor: 1100, resolution: 'refunded' } }]);
     expect(capturedMinor(payments)).toBe(0);
   });
 
@@ -127,6 +158,14 @@ describe('resolvePartialLeg', () => {
   it('(r8) voids an under-charged authorization', async () => {
     const { result, resolve } = await underCharge(voidSpy(), 'authorized');
     expect((await resolve('void')).outcome).toBe('voided');
+    expect(result.current.order.payments).toMatchObject([{ status: 'voided', partial: { status: 'authorized', resolution: 'voided' } }]);
+  });
+
+  it('(r8-oc) voids the full amount of an over-charged authorization', async () => {
+    const reverse = voidSpy();
+    const { result, legId, resolve } = await partialCharge(1100, reverse, 'authorized');
+    expect((await resolve('void')).outcome).toBe('voided');
+    expect(reverse).toHaveBeenCalledWith({ legId, providerRefs, amountMinor: 1100, currency });
     expect(result.current.order.payments).toMatchObject([{ status: 'voided', partial: { status: 'authorized', resolution: 'voided' } }]);
   });
 
