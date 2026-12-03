@@ -31,6 +31,22 @@ describe('toWooOrderPayload order.create 12 extras', () => {
     expect(tax_ids).toStrictEqual([{ type: 'other', value: 'X1', country: 'FR', label: 'xx_new' }]);
   });
 
+  // WCPOS 2.0.7 `Tax_Id_Types::all_types()`; a type outside it fails the whole push with 400.
+  it.each(['eu_vat', 'gb_vat', 'au_abn', 'br_cpf', 'br_cnpj', 'in_gst', 'it_cf', 'it_piva', 'es_nif', 'ar_cuit', 'sa_vat',
+    'ca_gst_hst', 'us_ein', 'de_ust_id', 'de_steuernummer', 'de_hrb', 'nl_kvk', 'fr_siret', 'fr_siren', 'gb_company', 'ch_uid',
+    'other',
+  ])('x8: sends the stock 2.0.7 type %s as it is, without a label', (type) => {
+    const { tax_ids } = payload(order({ customer: { taxIds: [{ type, value: 'V1' }] } }));
+    expect(tax_ids).toStrictEqual([{ type, value: 'V1' }]);
+  });
+
+  it.each([
+    'no_vat', 'ch_vat', 'jp_cn', 'EU_VAT', 'eu-vat',
+  ])('x8: sends %s, outside the stock 2.0.7 types, as other labelled with it', (t) => {
+    const { tax_ids } = payload(order({ customer: { taxIds: [{ type: t, value: 'V1' }] } }));
+    expect(tax_ids).toStrictEqual([{ type: 'other', value: 'V1', label: t }]);
+  });
+
   it('x3: sends order meta but drops an is_vat_exempt key in any case', () => {
     const { meta_data } = payload(order({ meta }));
     expect(meta_data).toContainEqual({ key: 'gift', value: 'yes' });
