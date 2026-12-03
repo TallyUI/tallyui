@@ -241,8 +241,8 @@ export function toWooOrderPayload(envelope: OrderCreateEnvelope, local?: WooLoca
   }
   // v8 sends addresses with the tax meta; v11 sends informational addresses without it, so WCPOS stores them and taxes on the base.
   if (p.taxAddress) meta_data.push({ key: '_woocommerce_pos_tax_based_on', value: p.taxAddress });
-  // Version 12: the order's custom fields; a plain `is_vat_exempt` (MySQL meta_key matching is case-insensitive) is a Woo tax
-  // input, so the till's own taxExempt stays its only source.
+  // Version 12: the order's custom fields. An `is_vat_exempt` key, in any casing, is dropped so that no custom field
+  // can reach that Woo tax input; the till's own taxExempt stays its only source.
   for (const { key, value } of p.meta ?? []) if (key.toLowerCase() !== 'is_vat_exempt') meta_data.push({ key, value });
   const tax_ids = (p.customer?.taxIds ?? []).map(wooTaxId);
   const billing = { ...(p.customer?.email ? { email: p.customer.email } : {}), ...wooAddress(p.customer?.billing) };
