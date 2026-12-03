@@ -100,7 +100,7 @@ describe('collectTerminalLeg units (#1702)', () => {
   it('K1 records the pick on the pending leg', async () => {
     const sale = fakeSale();
     await collectTerminalLeg({ ...input, sale, driver: stub(async () => authorized), units: { 'line-1': 1 } });
-    expect(sale.addTender.mock.calls[0]).toStrictEqual([{ method: 'external', methodId: 'terminal', amountMinor: 1000, status: 'pending', units: { 'line-1': 1 } }]);
+    expect(sale.addTender.mock.calls[0]).toStrictEqual([{ method: 'external', methodId: 'terminal', captureMode: 'device', amountMinor: 1000, status: 'pending', units: { 'line-1': 1 } }]);
   });
 
   it('K1b omits units for an empty pick', async () => {
@@ -155,7 +155,7 @@ describe('collectTerminalLeg units (#1702)', () => {
     expect(heldUnitsByLine(sale.result.current.order.payments)).toEqual({});
   });
 
-  it('K7 voiding a captured leg frees its units', async () => {
+  it('K7 the till refuses to void a captured reader leg, and its units stay held (#1727)', async () => {
     const sale = liveSale(2);
     const id = sale.result.current.order.lineItems[0].id;
     const units = { [id]: 1 };
@@ -163,9 +163,9 @@ describe('collectTerminalLeg units (#1702)', () => {
     await act(async () => { expect((await collection).outcome).toBe('captured'); });
     const { payments } = sale.result.current.order;
     expect(heldUnitsByLine(payments)).toEqual(units);
-    act(() => { expect(sale.result.current.voidTender(payments[0].id)).toBe(true); });
-    expect(sale.result.current.order.payments[0].status).toBe('voided');
-    expect(heldUnitsByLine(sale.result.current.order.payments)).toEqual({});
+    act(() => { expect(sale.result.current.voidTender(payments[0].id)).toBe(false); });
+    expect(sale.result.current.order.payments[0].status).toBe('captured');
+    expect(heldUnitsByLine(sale.result.current.order.payments)).toEqual(units);
   });
 
   it('K8 refuses an excessive pick without asking the reader', async () => {
