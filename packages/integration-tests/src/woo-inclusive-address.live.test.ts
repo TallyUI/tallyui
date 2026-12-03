@@ -10,7 +10,7 @@ import { describe, expect, it } from 'vitest';
 import { woocommerceTax, type woocommerceCoupons, type StoreSettings } from '@tallyui/core';
 import { payloadShapeErrors } from '@tallyui/core/server';
 import { createWooCommandTransport, woocommerceConnector } from '@tallyui/connector-woocommerce';
-import { createOrderBuilder, finalizeOrder, saleTaxContexts, toOrderCreateEnvelope, type CustomerSummary, type OrderCouponContext } from '@tallyui/pos';
+import { createOrderBuilder, finalizeOrder, saleTaxContexts, toOrderCreateEnvelope, type CustomerSummary, type Discount, type OrderCouponContext } from '@tallyui/pos';
 
 const rate = (id: number, state: string, percent: string): woocommerceTax.WooTaxRate => ({ id, country: 'US', state, postcode: '',
   city: '', postcodes: [], cities: [], rate: percent, name: `${state} Tax`, priority: 1, compound: false, shipping: true, order: 0,
@@ -44,7 +44,23 @@ const cases = [...addressCases,
     code: process.env.WOO_INCL_PERCENT_COUPON_CODE!, id: process.env.WOO_INCL_PERCENT_COUPON_ID! } },
   { name: 'I1F', billing: newYork, version: 14, coupon: { discount_type: 'fixed_cart', amount: '1',
     code: process.env.WOO_INCL_FIXED_COUPON_CODE!, id: process.env.WOO_INCL_FIXED_COUPON_ID! } },
+  // #1720 live3, cap 14, CA and NY: D a till line discount with INCL10; M two lines, quantities above 1; F INCL150, a fixed
+  // $1.50 coupon whose discount tax is not round (WOO_INCL_FIXED150_COUPON_CODE / _ID, WOO_INCL_PRODUCT2_ID for "Incl Q").
+  ...[{ city: 'Los Angeles', state: 'CA', postcode: '90001' }, newYork].flatMap((billing) => {
+    const p = { productId: process.env.WOO_INCL_PRODUCT_ID!, name: 'Incl P', quantity: 1, unitMinor: 1000 };
+    const suffix = billing.state, version = 14 as const;
+    return [
+      { name: `D-${suffix}`, billing, version, lines: [{ ...p, discount: { type: 'fixed', value: 100, label: 'Discount' } }],
+        coupon: { discount_type: 'percent', amount: '10',
+          code: process.env.WOO_INCL_PERCENT_COUPON_CODE!, id: process.env.WOO_INCL_PERCENT_COUPON_ID! } },
+      { name: `M-${suffix}`, billing, version, lines: [{ ...p, quantity: 3 },
+        { productId: process.env.WOO_INCL_PRODUCT2_ID!, name: 'Incl Q', quantity: 2, unitMinor: 333 }] },
+      { name: `F-${suffix}`, billing, version, lines: [p], coupon: { discount_type: 'fixed_cart', amount: '1.50',
+        code: process.env.WOO_INCL_FIXED150_COUPON_CODE!, id: process.env.WOO_INCL_FIXED150_COUPON_ID! } },
+    ] as const;
+  }),
 ] as const;
+type Live3Line = { productId: string; name: string; quantity: number; unitMinor: number; discount?: Discount };
 
 type WooLine = { subtotal: string; subtotal_tax: string; total: string; total_tax: string };
 type WooTaxLine = { rate_id: number; tax_total: string; rate_code?: string };
@@ -56,6 +72,8 @@ describe.skipIf(!process.env.WOO_INCL_BASE_URL || !process.env.WOO_INCL_TOKEN_FI
       const { name, billing, version } = sale;
       const coupon = 'coupon' in sale ? sale.coupon : undefined;
       skip(!!coupon && (!coupon.code || !coupon.id));
+      const live3: readonly Live3Line[] | undefined = 'lines' in sale ? sale.lines : undefined;
+      skip(!!live3 && live3.some((l) => !l.productId));
       const base = process.env.WOO_INCL_BASE_URL!, productId = process.env.WOO_INCL_PRODUCT_ID!;
       const token = (await readFile(process.env.WOO_INCL_TOKEN_FILE!, 'utf8')).trim();
       const headers = () => woocommerceConnector.auth.getHeaders({ token });
@@ -74,14 +92,19 @@ describe.skipIf(!process.env.WOO_INCL_BASE_URL || !process.env.WOO_INCL_TOKEN_FI
           productCategories: new Map(), calcDiscountsSequentially: false };
       }
       const builder = createOrderBuilder({ currency: 'USD', taxContext, couponContext });
-      builder.addLine({ productId, name: 'Incl P', quantity: 1, unitPrice: { amount: 1000, currency: 'USD' } });
+      if (!live3) builder.addLine({ productId, name: 'Incl P', quantity: 1, unitPrice: { amount: 1000, currency: 'USD' } });
+      for (const l of live3 ?? []) {
+        const lineId = builder.addLine({ productId: l.productId, name: l.name, quantity: l.quantity, unitPrice: { amount: l.unitMinor, currency: 'USD' } });
+        // A cashier's line discount, as the till applies it: useSale's applyDiscount (packages/pos/src/sale/use-sale.ts:872).
+        if (l.discount) builder.applyLineDiscount(lineId, l.discount);
+      }
       builder.setCustomer(customer);
       if (coupon) builder.setCoupons([coupon.code]);
       builder.addPayment({ method: 'cash', methodId: 'pos_cash', amountMinor: builder.getSnapshot().totalMinor });
       const order = finalizeOrder(builder.getSnapshot(), { capabilities: { orderCreate: version }, taxLocation: location });
       const envelope = toOrderCreateEnvelope(order, `till-1667-${name}-${version}`, 1, { maxVersion: version });
       const till = { subtotalMinor: order.subtotalMinor, taxMinor: order.taxMinor, totalMinor: order.totalMinor,
-        lines: order.lines.map(({ netMinor, netMicros, taxLines }) => ({ netMinor, netMicros, taxLines })),
+        lines: order.lines.map(({ productId: id, quantity, netMinor, netMicros, taxLines }) => ({ ...(live3 ? { productId: id, quantity } : {}), netMinor, netMicros, taxLines })),
         location: location.location, addressUsed: location.addressUsed };
       expect(payloadShapeErrors(envelope.payload)).toStrictEqual([]);
       if ('wireVersion' in sale) expect(envelope.version).toBe(sale.wireVersion);
@@ -92,7 +115,7 @@ describe.skipIf(!process.env.WOO_INCL_BASE_URL || !process.env.WOO_INCL_TOKEN_FI
       const result = await transport.send([envelope], { local: { orders: new Map([[envelope.id, order]]) } });
       const push = result.kind === 'results' ? result.results[0] : undefined;
       let store: { http: number; id: number; total: string; total_tax: string; discount_total: string;
-        tax_lines?: WooTaxLine[]; coupon_lines?: WooCouponLine[]; line?: WooLine } | undefined;
+        tax_lines?: WooTaxLine[]; coupon_lines?: WooCouponLine[]; line?: WooLine; lines?: (WooLine & { product_id: number; quantity: number })[] } | undefined;
       if (push?.status === 'applied' && push.serverRefs?.orderId) {
         const response = await fetch(`${base.replace(/\/wcpos\/v2\/?$/, '/wcpos/v1')}/orders/${push.serverRefs.orderId}`, { headers: await headers() });
         const read = await response.json();
@@ -100,7 +123,9 @@ describe.skipIf(!process.env.WOO_INCL_BASE_URL || !process.env.WOO_INCL_TOKEN_FI
         store = { http: response.status, id: read.id, total: read.total, total_tax: read.total_tax, discount_total: read.discount_total,
           coupon_lines: (read.coupon_lines as WooCouponLine[] | undefined)?.map(({ code, discount, discount_tax }) => ({ code, discount, discount_tax })),
           tax_lines: (read.tax_lines as WooTaxLine[] | undefined)?.map(({ rate_id, rate_code, tax_total }) => ({ rate_id, rate_code, tax_total })),
-          line: line && { subtotal: line.subtotal, subtotal_tax: line.subtotal_tax, total: line.total, total_tax: line.total_tax } };
+          line: line && { subtotal: line.subtotal, subtotal_tax: line.subtotal_tax, total: line.total, total_tax: line.total_tax },
+          ...(live3 ? { lines: (read.line_items as (WooLine & { product_id: number; quantity: number })[]).map(({ product_id, quantity, subtotal, subtotal_tax, total, total_tax }) =>
+            ({ product_id, quantity, subtotal, subtotal_tax, total, total_tax })) } : {}) };
       }
       console.log('I1667', JSON.stringify({ case: name, version, wireVersion: envelope.version, billing, till, push: result.kind === 'results'
         ? { status: push?.status, serverRefs: push?.serverRefs, error: push?.error, warnings: push?.warnings } : result, store }));
@@ -116,5 +141,13 @@ describe.skipIf(!process.env.WOO_INCL_BASE_URL || !process.env.WOO_INCL_TOKEN_FI
       expect(store?.tax_lines?.[0].rate_code).toBe(tl.code);
       expect(Number(store?.line?.total).toFixed(6)).toBe((Number(till.lines[0].netMicros) / 1e8).toFixed(6));
       if (coupon) expect(Number(store?.discount_total)).toBeGreaterThan(0);
+      if (!live3) return;
+      // live3: the store's total and every line's net to the cent, lines matched by product id.
+      expect(Math.round(Number(store?.total) * 100)).toBe(till.totalMinor);
+      expect(store?.lines).toHaveLength(till.lines.length);
+      for (const line of order.lines) {
+        const stored = store?.lines?.find((l) => String(l.product_id) === line.productId);
+        expect([line.productId, Math.round(Number(stored?.total) * 100)]).toStrictEqual([line.productId, line.netMinor]);
+      }
     });
   });
