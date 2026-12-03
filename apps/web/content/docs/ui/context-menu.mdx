@@ -42,7 +42,7 @@ ContextMenu wraps the `ContextMenu` primitive from `@tallyui/primitives` with de
 
 ## Components
 
-`ContextMenuPortal` renders children into the default `PortalHost` or the one named by `hostName`. Use it for custom menu layers; `ContextMenuContent` already includes a portal.
+`ContextMenuPortal` renders children into the default `PortalHost` or the one named by `hostName`. Use it for custom menu layers; `ContextMenuContent` already includes a portal. It must sit inside `ContextMenu`, whose context it reads, and it renders nothing while the menu is closed unless it has `forceMount`.
 
 ### ContextMenuContent
 

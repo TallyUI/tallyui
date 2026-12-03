@@ -43,7 +43,7 @@ AlertDialog is a styled wrapper around the [AlertDialog primitive](/docs/primiti
 
 ## Components
 
-`AlertDialogPortal` renders children into the default `PortalHost` or the one named by `hostName`. Use it for custom dialog layers; `AlertDialogContent` already includes a portal.
+`AlertDialogPortal` renders children into the default `PortalHost` or the one named by `hostName`. Use it for custom dialog layers; `AlertDialogContent` already includes a portal. It must sit inside `AlertDialog`, whose context it reads, and it renders nothing while the dialog is closed unless it has `forceMount`.
 
 ### AlertDialogOverlay
 

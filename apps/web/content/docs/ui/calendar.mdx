@@ -21,7 +21,7 @@ function ReportDates({ today }: { today: StoreDay }) {
 }
 ```
 
-`StoreDay` is a `yyyy-MM-dd` string, not a JavaScript `Date`. A `DayRange` has two store days: `from` and `to`. Pass the selection reported by `onChange` back as `value` to show it in the grid.
+`StoreDay` is a `yyyy-MM-dd` string, not a JavaScript `Date`. A `DayRange` has two store days: `from` and `to`. Pass the selection reported by `onChange` back as `value` to show it in the grid. The month shown is set once, on mount: a later change to `value` does not move it.
 
 ## Props
 
@@ -36,7 +36,7 @@ function ReportDates({ today }: { today: StoreDay }) {
 | `weekStartsOn` | `0 \| 1 \| 2 \| 3 \| 4 \| 5 \| 6` | `1` | First weekday, from Sunday (`0`) to Saturday (`6`) |
 | `initialMonth` | `string` | Selection's start month, otherwise today's month | Month shown on mount, formatted `yyyy-MM` |
 | `locale` | `string` | `'en-GB'` | BCP 47 tag for month, weekday and accessible day labels |
-| `testID` | `string` | `'calendar'` | Identifies the grid and prefixes navigation and day IDs |
+| `testID` | `string` | `'calendar'` | Identifies the grid; the parts are `<testID>-prev`, `-next`, `-title` and `-weekdays`, and each day is `<testID>-day-yyyy-MM-dd` |
 | `className` | `string` | — | Additional classes for the outer view |
 
 ## Selection modes
