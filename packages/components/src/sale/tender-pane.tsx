@@ -85,6 +85,20 @@ const SPLIT_WAYS = [2, 3, 4, 5, 6];
 /** v2 tender-pane.tsx:177: preset whole percentages of the rest. */
 const PERCENTS = [10, 20, 25, 50];
 
+// v2 tiles.ts:131-149 keeps SDK-owned sign-in reachable from the selected tile.
+function unavailableKey(driver: PaymentDriver | undefined): string | null {
+  if (!driver) return null;
+  const availability = driver.availability();
+  if (availability.available) return null;
+  switch (availability.reason) {
+    case 'unsupported': return 'pos_checkout.update_app_to_use';
+    case 'web': return 'pos_checkout.driver_web_store_setting';
+    case 'permission': return 'pos_checkout.driver_permission';
+    case 'bluetooth_off': return 'pos_checkout.driver_bluetooth_off';
+    case 'not_logged_in': return driver.capabilities.discovery === 'sdk_ui' ? null : 'pos_checkout.driver_not_logged_in';
+  }
+}
+
 /** A device tile's reader dot, green when its driver holds a connected reader; the selected tile adds the battery when known. */
 function DeviceTileStatus({ id, driver, selected }: { id: string; driver: PaymentDriver | undefined; selected: boolean }) {
   const t = useT();
@@ -297,8 +311,8 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
   const refusedMinor = refusedLegs.reduce((total, leg) => total + leg.amountMinor, 0);
   // A refused leg the till cannot void (held, or refund-only) leaves the sale only able to park (ADR-072 d3, amended 2026-11-22).
   const kept = refusedLegs.filter((leg) => !voidableLeg(order, tillMethods, leg));
-  // A terminal leg carries no units, so a per-item pick holds Send back.
-  const sendBlocked = device && (!ready || pick !== null);
+  // A terminal leg carries no units, so Send is blocked if there is a per-item pick or its driver reports it unavailable (#1703).
+  const sendBlocked = device && (!ready || pick !== null || unavailableKey(driver) !== null);
   const canComplete = !pending && balance === 0 && !order.payments.some(isInMotion) && refused.length === 0;
   // ADR-090 gate 36 (desk Q4): changeDueMinor counts locked legs; what they hold beyond the total is the store's refund due, never till change.
   const refundDue = Math.min(order.changeDueMinor, lockedRefundDueMinor(order));
@@ -437,15 +451,17 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
               const selected = tile.id === state.methodId;
               const Icon = tile.kind === 'cash' ? BanknoteIcon : CreditCardIcon;
               const tileDevice = tile.capture.mode === 'device';
+              const blocked = tileDevice ? unavailableKey(drivers?.get(tile.capture.provider)) : null;
               return <View key={tile.id} className="min-w-0 flex-1">
                 <Pressable key={tile.id} testID={`tender-method-${tile.id}`} accessibilityRole="button" accessibilityState={{ selected: tile.id === state.methodId }}
                   // react-native-web does not render accessibilityState.selected.
-                  disabled={pending} aria-selected={tile.id === state.methodId}
+                  disabled={pending || blocked !== null} aria-selected={tile.id === state.methodId}
                   onPress={() => send({ type: 'pick-method', methodId: tile.id, prefillMinor: state.view === 'amount' || state.entryMode === 'percent' ? state.entryMinor : thisPaymentMinor, readerId: null })}
-                  className={cn('min-h-16 items-center justify-center gap-1 rounded-md border bg-card px-2 py-2', selected ? 'border-primary bg-muted' : 'border-border')}>
+                  className={cn('min-h-16 items-center justify-center gap-1 rounded-md border bg-card px-2 py-2', selected ? 'border-primary bg-muted' : 'border-border', blocked !== null && 'opacity-50')}>
                   <Icon size={20} testID={`tender-method-${tile.id}-icon`} />
                   <Text numberOfLines={2} className="text-center font-semibold text-foreground">{tile.title}</Text>
-                  {tileDevice ? <DeviceTileStatus id={tile.id} driver={drivers?.get(tile.capture.provider)} selected={selected} /> : null}
+                  {blocked !== null ? <Text testID={`tender-method-${tile.id}-unavailable`} className="text-center text-sm text-muted-foreground">{t(blocked, { title: tile.title })}</Text>
+                    : tileDevice ? <DeviceTileStatus id={tile.id} driver={drivers?.get(tile.capture.provider)} selected={selected} /> : null}
                   {offline ? <Text testID={`tender-method-${tile.id}-offline`} className="text-sm text-muted-foreground">{t('tender.offline_tile')}</Text> : null}
                 </Pressable>
               </View>;

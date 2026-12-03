@@ -4,7 +4,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { defaultPaymentMethods, paymentMethodOf, type PaymentMethodDescriptor } from '@tallyui/core';
 import {
   capturedMinor, createPaymentDriverRegistry, createSimulatedDriver, inMotionMinor, SIMULATED_PROVIDER,
-  type CollectInput, type CollectResult, type PaymentDriver, type PaymentDriverRegistry, type TenderAction, type TenderState,
+  type CollectInput, type CollectResult, type DriverAvailability, type PaymentDriver, type PaymentDriverRegistry, type TenderAction, type TenderState,
 } from '@tallyui/pos';
 import { TenderPane, type TenderPaneProps } from '../sale/tender-pane';
 import { Tender } from '../sale/tender';
@@ -28,7 +28,7 @@ const methods = [...defaultPaymentMethods(), reader];
 const press = (id: string) => fireEvent.click(screen.getByTestId(id));
 const disabled = (id: string) => screen.getByTestId(id).getAttribute('aria-disabled') === 'true';
 const enter = (minor: number) => { for (const digit of String(minor)) press(`tender-keypad-key-${digit}`); };
-const driverOf = () => createSimulatedDriver({ timing: { connectMs: 0, decisionMs: 0, readWindowMs: 0 } });
+const driverOf = (availability?: DriverAvailability) => createSimulatedDriver({ timing: { connectMs: 0, decisionMs: 0, readWindowMs: 0 }, availability });
 /** Replaces sale methods the pane is given (a host's wrapped sale); reset after each test. */
 let saleWith: Partial<typeof sale> = {};
 /** False unmounts the TenderPane while Pane (and its useTender state) stays. */
@@ -395,6 +395,69 @@ it('T-dot: the device tile dot turns to the connected tone when the reader conne
   expect(classOf('tender-method-reader-dot')).not.toContain('bg-success');
   await connect(driver, 'sim-approve');
   expect(classOf('tender-method-reader-dot')).toContain('bg-success');
+});
+
+it('A1/A5: Bluetooth off blocks only the reader tile, with a reason instead of a dot', { timeout: 20_000 }, () => {
+  const manual = paymentMethodOf('external');
+  manual.capture.provider = SIMULATED_PROVIDER;
+  start({ methods: [paymentMethodOf('cash'), manual, reader], drivers: registryOf(driverOf({ available: false, reason: 'bluetooth_off' })) });
+  expect(disabled('tender-method-reader')).toBe(true);
+  expect(screen.getByTestId('tender-method-reader-unavailable').textContent).toBe('Turn on Bluetooth to use the reader');
+  expect(screen.queryByTestId('tender-method-reader-dot')).toBeNull();
+  const before = host.state.methodId;
+  press('tender-method-reader');
+  expect(host.state.methodId).toBe(before);
+  expect(disabled('tender-method-cash')).toBe(false);
+  expect(disabled('tender-method-external')).toBe(false);
+});
+
+it('A2: unsupported names the reader method in the update instruction', { timeout: 20_000 }, () => {
+  start({ methods, drivers: registryOf(driverOf({ available: false, reason: 'unsupported' })) });
+  expect(screen.getByTestId('tender-method-reader-unavailable').textContent).toBe('Update the app to use Simulated card reader');
+});
+
+it.each([
+  ['web', "Only the app's readers are allowed for this payment method. Allow smart readers in the store's settings to pay from this till."],
+  ['permission', 'Allow access to the reader in app settings'],
+  ['not_logged_in', 'Sign in to the payment provider'],
+] as const)('A3: %s disables the reader tile and explains why', { timeout: 20_000 }, (reason, line) => {
+  start({ methods, drivers: registryOf(driverOf({ available: false, reason })) });
+  expect(disabled('tender-method-reader')).toBe(true);
+  expect(screen.getByTestId('tender-method-reader-unavailable').textContent).toBe(line);
+});
+
+it('A4: SDK sign-in stays reachable by picking the reader', { timeout: 20_000 }, () => {
+  start({ methods, drivers: registryOf({ ...driverOf({ available: false, reason: 'not_logged_in' }), capabilities: { discovery: 'sdk_ui', cancel: 'app', refund: false } }) });
+  expect(disabled('tender-method-reader')).toBe(false);
+  expect(screen.queryByTestId('tender-method-reader-unavailable')).toBeNull();
+  press('tender-method-reader');
+  expect(host.state.methodId).toBe('reader');
+});
+
+it('A4b: an sdk_ui driver with Bluetooth off is still blocked', { timeout: 20_000 }, () => {
+  start({ methods, drivers: registryOf({ ...driverOf({ available: false, reason: 'bluetooth_off' }), capabilities: { discovery: 'sdk_ui', cancel: 'app', refund: false } }) });
+  expect(disabled('tender-method-reader')).toBe(true);
+  expect(screen.getByTestId('tender-method-reader-unavailable').textContent).toBe('Turn on Bluetooth to use the reader');
+});
+
+it('A5: an available reader keeps its dot and is selectable', { timeout: 20_000 }, () => {
+  start({ methods, drivers: registryOf(driverOf()) });
+  expect(disabled('tender-method-reader')).toBe(false);
+  expect(screen.queryByTestId('tender-method-reader-unavailable')).toBeNull();
+  expect(screen.getByTestId('tender-method-reader-dot')).not.toBeNull();
+});
+
+it('A6: Send is disabled when the connected selected driver becomes unavailable', { timeout: 20_000 }, async () => {
+  let availability: DriverAvailability = { available: true };
+  const driver = { ...driverOf(), availability: () => availability };
+  const rerender = start({ methods, drivers: registryOf(driver) });
+  press('tender-method-reader');
+  await connect(driver, 'sim-approve');
+  enter(300);
+  expect(disabled('tender-take')).toBe(false);
+  availability = { available: false, reason: 'bluetooth_off' };
+  rerender({});
+  expect(disabled('tender-take')).toBe(true);
 });
 
 it('T-battery: the battery shows only on the selected device tile, and only when the reader reports one', { timeout: 20_000 }, async () => {
