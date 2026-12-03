@@ -31,7 +31,7 @@ export async function readVendureCapabilities(
     return undefined;
   }
   if (res.status === 401 || res.status === 403) {
-    const out = await signedOut({ connectorId: 'vendure', baseUrl, headers, signal: init.signal });
+    const out = await signedOut({ connectorId: 'vendure', baseUrl, headers, signal: init.signal, fetch: init.fetch });
     // The probe confirms sign-out; the route's 403 also covers missing permissions.
     if (out === true) throw new ConnectorUnauthorizedError(`Vendure refused ${CAPABILITIES_PATH}: the session is signed out`, 401);
     if (out === false) throw new ConnectorUnauthorizedError(`Vendure refused ${CAPABILITIES_PATH} although the session is signed in: the CreateOrder permission is missing (HTTP ${res.status})`, 403);

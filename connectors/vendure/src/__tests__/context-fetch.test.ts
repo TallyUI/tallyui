@@ -33,6 +33,16 @@ describe('vendure requests go through context.fetch', () => {
     expect(global).not.toHaveBeenCalled();
   });
 
+  it('connector capabilities 401 probe', async () => {
+    // /tally/v1/info refuses with 401; the sign-out probe then finds nobody signed in.
+    const fetch = vi.fn<typeof globalThis.fetch>(async (url) => new URL(String(url)).pathname === '/tally/v1/info'
+      ? new Response(null, { status: 401 })
+      : new Response(JSON.stringify({ data: { activeAdministrator: null } })));
+    await expect(createVendureConnector().capabilities!(ctx(fetch))).rejects.toThrow();
+    expect(fetch.mock.calls.map(([url]) => new URL(String(url)).pathname)).toEqual(['/tally/v1/info', '/admin-api']);
+    expect(global).not.toHaveBeenCalled();
+  });
+
   it('session-probe.ts signedOut falls back to globalThis.fetch without context.fetch', async () => {
     global.mockImplementation(answer);
     await expect(signedOut(ctx())).resolves.toBe(false);
