@@ -27,7 +27,7 @@ const WOO_ORDER_LINES_20_FLOOR: readonly [number, number, number] = [2, 0, 4];
 // (3 Dec 2026 stock 2.0.7 proof, PR body)
 // (2 Dec 2026 stock 2.0.7 proofs, PR bodies; Front desk ruling, 2026-12-02: Woo carriage lane).
 // 13 is 12 plus taxExemptReason, which this connector does not declare or map (no capability on Woo without Paul; desk ruling, 3 Dec 2026), so the till never builds 13 for Woo and the bytes are 12's.
-// Inclusive-price stores get the same version: the 3 Dec 2026 stock 2.0.7 proof (#1667) taxed a CA-base store's NY sale to the cent, with woocommerce_adjust_non_base_location_prices on and off (WCPOS stores the net the till sends).
+// Inclusive-price stores get the same version: the 3 Dec 2026 stock 2.0.7 proof (#1667) taxed a CA-base store's NY sale to the cent, with woocommerce_adjust_non_base_location_prices on and off (WCPOS stores the net the till sends). The till keeps one gross at every location (10.00 for that NY customer, where WooCommerce's default checkout charges 10.47); #1715 tracks it.
 const WOO_ORDER_CREATE_20_9_FLOOR: readonly [number, number, number] = [2, 0, 7];
 // 14 is 13 plus a custom line's virtual and downloadable, written into `_woocommerce_pos_data` as v2 does; WCPOS has read them since 1.9.0 (ADR-099 d7).
 const WOO_LEDGER_ORDER_CREATE_VERSION = 14;

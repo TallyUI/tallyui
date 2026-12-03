@@ -305,6 +305,7 @@ describe('wooOrderEdit On hold from Pending with POS money (#1714)', () => {
   });
 
   it('E4 completed sale with an awaiting attempt, no ledger and a paid date', async () => {
+    // The paid date closes Cancelled, so the snapshot has no writable status; without it Cancelled is offered and `status` is defined.
     const order = withMeta(
       [{ key: '_wcpos_completed_at', value: '2026-12-01T10:00:00' }, awaitingAttempt],
       { ...pending, date_paid: '2026-12-01T10:00:00' },
