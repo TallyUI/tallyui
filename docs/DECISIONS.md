@@ -4518,6 +4518,24 @@ interface OrderCreatePayload {
         2.0.7 proof, and the cap for stock 2.0.7+ is now 11 (`WOO_LEDGER_ORDER_CREATE_VERSION`). 10 records the till's
         own payment method id; 11 sends the customer's billing and shipping addresses on an untaxed sale, which stock
         2.0.7 stores without taxing on them. The #1667 inclusive-price gate still holds such a store at 6.
+        **Amended 2026-12-03 (#1667 closes):** the inclusive-price hold is gone, and an inclusive-price stock 2.0.7+
+        store gets the same version as an exclusive one (`WOO_LEDGER_ORDER_CREATE_VERSION`, 14 today). The live
+        proof, on a stock 2.0.7 store with prices including tax, tax based on billing and a CA base, took a CA sale
+        and a NY sale at caps 8 and 14 (wire 8 and 10). The store's total and tax matched the till's to the cent
+        (`packages/integration-tests/src/woo-inclusive-address.live.test.ts`, which asserts the total, the tax, the
+        rate and the line net). A 10% and a $1 coupon on the NY sale at cap 14 matched too. A Woo till replays its
+        coupons and holds no per-line split, so a coupon sale goes at wire 8 (6 untaxed); the transport sends only the
+        codes and the pre-coupon nets, and the store prices the coupon itself. Those two cases cover that path. Three
+        more ran live at cap 14 for a CA and a NY customer each (3 Dec): a till line discount of 1.00 with
+        the 10% coupon, two products at quantities 3 and 2, and a 1.50 fixed coupon whose discount tax does not come
+        out round. The total, the tax, the rate and every line's net matched to the cent. On the CA 1.50 coupon the
+        store contradicts itself: its `discount_total` reads 1.42 while its coupon line reads 1.43 plus 0.07 tax, so
+        a till that showed the store's `discount_total` could be a cent off; the till's own figures all matched. The
+        first proof, at cap 8, pushed the NY sale cleanly with
+        `woocommerce_adjust_non_base_location_prices` both on and off. The price differs: the till keeps one gross at
+        every location (the filter-`false` rule, as WCPOS v2 does), so the NY customer pays 10.00, while WooCommerce's
+        default checkout prices that customer at 10.47; #1715 tracks it. Undo: put back
+        `&& stores[0].prices_include_tax !== 'yes'` in the 2.0.7+ branch of the gate.
       - Anything else (a prerelease, another line, no `/site` version) gets 3.
   - **Not on this route.** Split tender still needs `order_payments_list`. Nothing is added to the WCPOS plugin.
   - **Shipping lines with tax status `none`** (#1107): the connector sends the line's tax status to the store, and in
