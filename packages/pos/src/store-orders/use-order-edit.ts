@@ -140,8 +140,12 @@ export function useOrderEdit({ connector, context, orderId, order: given, lock }
     } catch {
       found = undefined;
     }
-    if (live.current !== run) return;
     if (seq.current !== mine) return;
+    // The run ended under this read (new connector or context): its answer is not applied, so what is shown may be stale.
+    if (live.current !== run) {
+      own((current) => (current.read === 'reading' || current.read === 'idle' ? { ...current, read: 'failed' } : current));
+      return;
+    }
     own((current) => (found ? { ...current, order: found, read: 'idle' } : { ...current, read: 'failed' }));
   }, []);
 

@@ -304,7 +304,7 @@ describe('useOrderEdit', () => {
     expect(form(result).note?.value).toBe('Order 2');
   });
 
-  it('oe12b a save re-read from a run that ended does not leave orderRead reading', async () => {
+  it('oe12b a save re-read cut off by a context change leaves orderRead failed and order unchanged', async () => {
     const connector = fake();
     const writing = deferred<OrderEditResult>();
     connector.orderEdit.update.mockReturnValue(writing.promise);
@@ -318,12 +318,14 @@ describe('useOrderEdit', () => {
     await act(async () => { writing.resolve({ status: 'saved', snapshot: SNAPSHOT }); });
     await flush();
     expect(connector.getOrders).toHaveBeenCalledTimes(1);
+    expect(result.current.orderRead).toBe('idle');
     await act(async () => {
       reading.resolve([{ ...ORDER, totalMinor: 11160 }]);
       expect(await pendingSave).toEqual({ kind: 'saved' });
     });
     await flush();
-    expect(result.current.orderRead).not.toBe('reading');
+    expect(result.current.orderRead).toBe('failed');
+    expect(result.current.order).toBe(ORDER);
   });
 
   it('oe12c a new orderId drops the old order read', async () => {
@@ -361,6 +363,29 @@ describe('useOrderEdit', () => {
     const first = result.current.refresh;
     rerender({ connector, context, orderId: '35895', order: ORDER, lock: { ...clear } });
     expect(result.current.refresh).toBe(first);
+  });
+
+  it('oe12f refresh on the new run recovers the total after a dropped save re-read', async () => {
+    const connector = fake();
+    const writing = deferred<OrderEditResult>();
+    connector.orderEdit.update.mockReturnValue(writing.promise);
+    connector.getOrders.mockResolvedValue([{ ...ORDER, totalMinor: 11160 }]);
+    const { result, rerender } = await mount(connector);
+    let pendingSave!: Promise<OrderEditSaveOutcome<unknown>>;
+    await act(async () => { pendingSave = saveOf(result, 'billingAddress')(CHANGES.billingAddress); });
+    const newContext = { ...context };
+    rerender({ connector, context: newContext, orderId: '35895', order: ORDER, lock: clear });
+    await act(async () => {
+      writing.resolve({ status: 'saved', snapshot: SNAPSHOT });
+      await pendingSave;
+    });
+    expect(result.current.orderRead).toBe('failed');
+    expect(result.current.order).toBe(ORDER);
+    act(() => { result.current.refresh(); });
+    await flush();
+    expect(connector.getOrders.mock.lastCall?.[0]).toBe(newContext);
+    expect(result.current.order?.totalMinor).toBe(11160);
+    expect(result.current.orderRead).toBe('idle');
   });
 
   it('oe13 without options.order, the hook reads the order once', async () => {
