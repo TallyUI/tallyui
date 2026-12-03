@@ -1,8 +1,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { RxCollection } from 'rxdb';
 import type { CustomerAddress, CustomerTaxId, PaymentRounding, ProductTraits, ServerCapabilities, StockLevel, StoreSettings, woocommerceTax } from '@tallyui/core';
-import { ORDER_META_KEY_MAX, ORDER_META_MAX, paymentMethodOf, resolvePrice } from '@tallyui/core';
-import { canVoidLeg, capturedMinor, countsTowardPaid, inMotionMinor, isInMotion, legStatus, takenLeg } from '../tender/payment-legs';
+import { ORDER_META_KEY_MAX, ORDER_META_MAX, resolvePrice } from '@tallyui/core';
+import { capturedMinor, countsTowardPaid, inMotionMinor, isInMotion, legCaptureMode, legStatus, takenLeg, tillCanVoidLeg } from '../tender/payment-legs';
 import { heldUnitsByLine, unpaidUnitsByLine } from '../tender/split-units';
 import { createOrderBuilder, writeOrderDraft, restoreOrderDraft, type ChargeInput, type ChargeLine, type LineItem, type OrderBuilder, type CustomerSummary, type Discount, type Order, type SentOrder } from '../order';
 import { STORE_ORDER_REBUILD_REFUSALS } from '../order/from-store-order';
@@ -62,6 +62,7 @@ export const SALE_IN_TENDER = 'Finish or cancel the payment before switching sal
 export const SALE_HAS_PAYMENT = 'A payment was taken on this sale. Cancel the payment before changing the sale.';
 /** removeTender refuses a taken leg with this: it is voided, never removed (ADR-072 d3, amended 2026-11-22). */
 export const PAYMENT_TAKEN = 'This payment was taken. Void it instead of removing it.';
+export const CARD_PAYMENT_ON_READER = 'This card payment is still on the reader. Finish or cancel it on the reader, then remove it.';
 /** A cash addTender refuses with this when the balance less the legs in motion leaves nothing due (row 500). */
 export const NOTHING_DUE = 'Nothing is left to pay: the payments on this sale already cover the total.';
 /** ADR-094: a cash due that rounds to nothing is entered against the last leg counting toward paid; with none, there is nothing to round against. */
@@ -322,9 +323,10 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     const snapshot = builderNow.current.getSnapshot(), payment = snapshot.payments.find((p) => p.id === paymentId);
     if (payment && countedLeg(payment)) return 'after_close';
     if (payment?.locked) return 'leg_locked';
+    if (payment?.reopened) return 'leg_locked';
     if (busy()) return 'saving';
     if (payment && hasUnresolvedPartial(payment)) return 'partial_unresolved';
-    if (!payment || (payment.method !== 'cash' && payment.method !== 'external') || !canVoidLeg(payment, paymentMethodOf(payment.method))) return 'not_voidable';
+    if (!payment || (payment.method !== 'cash' && payment.method !== 'external') || !tillCanVoidLeg(payment)) return 'not_voidable';
     return cashVoidRefusal(snapshot, paymentId, builderNow.current.getCashRoundingParts());
   }
   /** An unlocked leg on the live sale is captured or in motion: its total must not move. */
@@ -500,7 +502,9 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     }
   }, []);
 
-  function addOne(tender: { method: 'cash' | 'external'; methodId?: string; amountMinor: number; tenderedMinor?: number; changeMinor?: number; reference?: string; units?: Readonly<Record<string, number>>; status?: 'pending' | 'authorized' | 'captured' }, stamp: boolean, rounding?: Parameters<OrderBuilder['addPayment']>[1]): string {
+  function addOne({ captureMode: rawMode, ...fields }: { method: 'cash' | 'external'; methodId?: string; captureMode?: string; amountMinor: number; tenderedMinor?: number; changeMinor?: number; reference?: string; units?: Readonly<Record<string, number>>; status?: 'pending' | 'authorized' | 'captured' }, stamp: boolean, rounding?: Parameters<OrderBuilder['addPayment']>[1]): string {
+    const captureMode = legCaptureMode(rawMode);
+    const tender = { ...fields, ...(captureMode !== undefined ? { captureMode } : {}) };
     // A terminal reference finalize would refuse is dropped as it's entered, never the payment (the money is
     // taken): the tender applies without it, with a message that doesn't block complete() and a
     // localWarnings entry on the stored order naming the payment whose reference was dropped.
@@ -513,6 +517,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     const captured = stamp && legStatus({ status: tender.status }) === 'captured', sessionId = captured ? legSessionId() : undefined;
     const takenAt = { ...(captured ? { takenAt: new Date().toISOString() } : {}), ...(sessionId !== undefined ? { sessionId } : {}) };
     const kept = dropped ? { method: tender.method, amountMinor: tender.amountMinor, ...takenAt,
+      ...(tender.captureMode !== undefined ? { captureMode: tender.captureMode } : {}),
       ...(tender.tenderedMinor !== undefined ? { tenderedMinor: tender.tenderedMinor } : {}),
       ...(tender.changeMinor !== undefined ? { changeMinor: tender.changeMinor } : {}),
       ...(tender.units !== undefined ? { units: tender.units } : {}),
@@ -1097,7 +1102,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     },
     setTender,
     /** ADR-072: external is capped at the balance due; change comes only from cash. A cash leg records the amount applied, the amount handed over (`tenderedMinor`) and the change (`changeMinor`). A leg is captured unless a status says otherwise; a leg in motion is held against the external cap. Units are checked against the units legs hold (`heldUnitsByLine`), but a leg's amount is not tied to its units' money here; the pane enforces that (#1133). A cash part pick rounds its target less the live entries on a cashRounding store, and one that reaches the whole-settle due is taken as that settle (ADR-094 item 7). */
-    addTender(input: { method: 'cash' | 'external'; methodId?: string; amountMinor: number; tenderedMinor?: number; reference?: string; units?: Readonly<Record<string, number>>; status?: 'pending' | 'authorized' | 'captured'; rounding?: PaymentRounding }): string | null {
+    addTender(input: { method: 'cash' | 'external'; methodId?: string; captureMode?: string; amountMinor: number; tenderedMinor?: number; reference?: string; units?: Readonly<Record<string, number>>; status?: 'pending' | 'authorized' | 'captured'; rounding?: PaymentRounding }): string | null {
       const { rounding, ...tender } = input;
       if (stageNow.current.kind === 'receipt') { setError(SALE_FINISHED); return null; }
       if (rounding && tender.method !== 'cash') return null;
@@ -1256,10 +1261,12 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       const payment = builderNow.current.getSnapshot().payments.find((p) => p.id === paymentId);
       if (payment && countedLeg(payment)) return setError(AFTER_CLOSE_PAYMENTS_CHANGED);
       if (payment?.locked) return;
+      if (payment?.reopened) return;
       if (locked()) return;
       if (!payment) return;
       if (hasUnresolvedPartial(payment)) return setError(PARTIAL_UNRESOLVED);
       if (payment.partial) return setError(PAYMENT_TAKEN);
+      if ((payment.captureMode ?? 'manual') !== 'manual' && isInMotion(payment)) return setError(CARD_PAYMENT_ON_READER);
       if (taken(payment)) return setError(PAYMENT_TAKEN);
       builderNow.current.removePayment(paymentId);
       droppedReferences.current.delete(paymentId);

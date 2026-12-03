@@ -5,7 +5,7 @@ import type { CollectResult, PaymentDriver } from './types';
 
 /** The useSale leg calls collectTerminalLeg needs: pass the live sale object. */
 export interface TerminalLegSale {
-  addTender(input: { method: 'external'; methodId?: string; amountMinor: number; status: 'pending' }): string | null;
+  addTender(input: { method: 'external'; methodId?: string; captureMode?: string; amountMinor: number; status: 'pending' }): string | null;
   tenderAmount(paymentId: string): number | null;
   markPartialTender(paymentId: string, partial: NonNullable<Payment['partial']>): boolean;
   setTenderStatus(paymentId: string, status: 'authorized' | 'captured' | 'failed'): boolean;
@@ -52,7 +52,7 @@ export async function collectTerminalLeg(input: CollectTerminalLegInput): Promis
   const { sale, method, amountMinor, currency, transport, driver } = input;
   const result: TerminalLegResult = { legId: null, amountMinor: null, outcome: 'failed', failureReason: null, collect: null, chargedMinor: null };
   try {
-    const legId = sale.addTender({ method: 'external', methodId: method.id, amountMinor, status: 'pending' });
+    const legId = sale.addTender({ method: 'external', methodId: method.id, amountMinor, status: 'pending', captureMode: method.capture.mode });
     result.legId = legId;
     if (legId === null) return { ...result, outcome: 'refused' };
     const legAmount = sale.tenderAmount(legId);

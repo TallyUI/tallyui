@@ -217,6 +217,8 @@ export interface Payment {
   method: string;
   /** The payment method's own id on the platform, kept for labels and takings (`legMethodId`); `method` decides cash. */
   methodId?: string;
+  /** The capture mode of the method that took this leg (`PaymentMethodDescriptor.capture.mode`); absent means manual. Set by `collectTerminalLeg`. The till voids a non-manual leg only while it is pending. */
+  captureMode?: string;
   /** Absent means captured; only captured legs count toward paidMinor. */
   status?: PaymentLegStatus;
   /** The reader took `chargedMinor` instead of `amountMinor`: less (#1662) or more (desk 2 Dec 2026). The leg stays pending until the partial is resolved. */

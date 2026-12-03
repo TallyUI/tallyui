@@ -34,6 +34,28 @@ async function parkAndResume(order: Order): Promise<Order> {
 }
 
 describe('restoreOrderDraft payment takenAt', () => {
+  it('T-draft-bad-mode: 12', () => {
+    const order = sale(), [leg] = order.payments;
+    const saved = JSON.parse(JSON.stringify({ ...order, payments: [{ ...leg, captureMode: 12 }] }));
+    const { payments } = restoreOrderDraft(saved, { currency: 'EUR', taxContext }).getSnapshot();
+    expect(payments).toMatchObject([{ id: leg.id }]);
+    expect(payments[0]).not.toHaveProperty('captureMode');
+  });
+
+  it.each(['', 'x'.repeat(33)])('T-draft-bad-mode: %s', captureMode => {
+    const order = sale(), [leg] = order.payments;
+    const saved = JSON.parse(JSON.stringify({ ...order, payments: [{ ...leg, captureMode }] }));
+    const { payments } = restoreOrderDraft(saved, { currency: 'EUR', taxContext }).getSnapshot();
+    expect(payments).toMatchObject([{ id: leg.id, captureMode: 'unknown' }]);
+  });
+
+  it('T-draft-mode', async () => {
+    const order = sale();
+    order.payments[0].captureMode = 'device';
+    const restored = await parkAndResume(order);
+    expect(restored.payments[0]).toMatchObject({ id: order.payments[0].id, captureMode: 'device' });
+  });
+
   it('(a13) restores a valid partial from JSON and drops a malformed one', () => {
     const order = sale();
     const partial = { chargedMinor: 300, status: 'captured', providerRefs: { reference: 'reader-3' }, reference: 'reader-3' };
