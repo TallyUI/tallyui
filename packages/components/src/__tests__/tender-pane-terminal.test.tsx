@@ -258,6 +258,46 @@ it('T-pick-retry: Try again after a decline sends the same pick', { timeout: 20_
   expect(sale.order.balanceDueMinor).toBe(1000);
 });
 
+it('T-pick-throw: a wrapped sale that throws after the reader declined puts the pick back, and Try again sends no more than the pick', { timeout: 20_000 }, async () => {
+  let first = true;
+  saleWith = { collectTerminalLeg: async (input) => {
+    const result = await sale.collectTerminalLeg(input);
+    if (first) { first = false; throw new Error('wrapped sale'); }
+    return result;
+  } };
+  const { driver } = await startOn('sim-decline', {}, false, 3);
+  const collect = vi.spyOn(driver, 'collect');
+  const id = sale.order.lineItems[0].id;
+  pickUnits(2);
+  await act(async () => { press('tender-take'); });
+  await waitFor(() => expect(screen.getByTestId('terminal-leg-retry')).not.toBeNull());
+  expect(host.state.pickedUnits).toEqual({ [id]: 2 });
+  expect(sale.order.payments[0].status).toBe('failed');
+  await act(async () => { await driver.disconnect!(); });
+  await connect(driver, 'sim-approve');
+  await act(async () => { press('terminal-leg-retry'); });
+  await waitFor(() => expect(sale.order.payments.map((leg) => leg.status)).toEqual(['failed', 'captured']));
+  expect(collect.mock.calls.every(([input]) => input.amountMinor <= 2000)).toBe(true);
+  expect(sale.order.payments[1].units).toEqual({ [id]: 2 });
+  expect(sale.order.balanceDueMinor).toBe(1000);
+});
+
+it('T-pick-reclamp: Try again after a decline and a quantity cut sends the re-clamped pick', { timeout: 20_000 }, async () => {
+  const { driver } = await startOn('sim-decline', {}, false, 3);
+  const collect = vi.spyOn(driver, 'collect');
+  const id = sale.order.lineItems[0].id;
+  pickUnits(2);
+  await act(async () => { press('tender-take'); });
+  await waitFor(() => expect(screen.getByTestId('terminal-leg-retry')).not.toBeNull());
+  act(() => { sale.setQuantity(id, 1); });
+  await act(async () => { await driver.disconnect!(); });
+  await connect(driver, 'sim-approve');
+  await act(async () => { press('terminal-leg-retry'); });
+  await waitFor(() => expect(sale.order.payments[1]?.status).toBe('captured'));
+  expect(collect.mock.calls.map(([input]) => input.amountMinor)).toEqual([2000, 1000]);
+  expect(sale.order.payments[1].units).toEqual({ [id]: 1 });
+});
+
 it('T-pick-another: Choose another way after a decline keeps the pick', { timeout: 20_000 }, async () => {
   await startOn('sim-decline', {}, false, 3);
   const id = sale.order.lineItems[0].id;

@@ -352,7 +352,8 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
       let result: Awaited<ReturnType<Sale['collectTerminalLeg']>>;
       try { result = await latest.current.sale.collectTerminalLeg({ driver, method: deviceMethod, amountMinor, transport: reader.transport, ...(sent ? { units: sent } : {}) }); }
       catch {
-        // collectTerminalLeg never throws, but a host's wrapped sale can: end on the failed view so the cashier has a way out.
+        // collectTerminalLeg never throws, but a host's wrapped sale can: end on the failed view so the cashier has a way out, and put the pick back as on a decline (#1702).
+        if (mounted.current && sent) for (const [lineId, units] of Object.entries(sent)) dispatch({ type: 'set-split-units', lineId, units, unpaidUnits: units });
         if (mounted.current) setTerminal((current) => current && { ...current, phase: 'final', outcome: 'failed', failureReason: null });
         return;
       }
