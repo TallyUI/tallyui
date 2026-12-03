@@ -4518,6 +4518,13 @@ interface OrderCreatePayload {
         2.0.7 proof, and the cap for stock 2.0.7+ is now 11 (`WOO_LEDGER_ORDER_CREATE_VERSION`). 10 records the till's
         own payment method id; 11 sends the customer's billing and shipping addresses on an untaxed sale, which stock
         2.0.7 stores without taxing on them. The #1667 inclusive-price gate still holds such a store at 6.
+        **Amended 2026-12-03 (#1667 closes):** the inclusive-price hold is gone, and an inclusive-price stock 2.0.7+
+        store gets the same version as an exclusive one (`WOO_LEDGER_ORDER_CREATE_VERSION`, 14 today). The live
+        proof, on a stock 2.0.7 store with prices including tax, tax based on billing and a CA base, took a CA sale
+        and a NY sale at caps 8 and 14 (wire 8 and 10). The store's total and tax matched the till's to the cent
+        (`packages/integration-tests/src/woo-inclusive-address.live.test.ts`). The first proof, at cap 8, held the NY
+        sale with `woocommerce_adjust_non_base_location_prices` both on and off. Undo: put back
+        `&& stores[0].prices_include_tax !== 'yes'` in the 2.0.7+ branch of the gate.
       - Anything else (a prerelease, another line, no `/site` version) gets 3.
   - **Not on this route.** Split tender still needs `order_payments_list`. Nothing is added to the WCPOS plugin.
   - **Shipping lines with tax status `none`** (#1107): the connector sends the line's tax status to the store, and in
