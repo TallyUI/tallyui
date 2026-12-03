@@ -641,6 +641,7 @@ export function createOrderBuilder(options: OrderBuilderOptions): OrderBuilder {
     if (!isValidQuantity(quantity)) throw new RangeError('Quantity must be an integer >= 1');
     if (input.regularUnitPriceMinor !== undefined && (!Number.isInteger(input.regularUnitPriceMinor) || input.regularUnitPriceMinor < 0))
       throw new RangeError('Regular price must be integer minor units >= 0');
+    if (!input.custom && (input.virtual || input.downloadable)) throw new RangeError('Only a custom line has virtual or downloadable');
     // A rate from the tax class carries the backend's name for it when one is mapped (#287, #288).
     const code = woo || input.taxRates ? undefined : taxContext.getTaxRateCode?.(input.taxClass);
     const taxRates = woo ? wooLine(unitPrice.amount * quantity, input.taxClass, unitPrice.taxInclusive ?? taxContext.pricesIncludeTax, input.taxStatus === 'none', false, input.id).taxLines
@@ -677,6 +678,8 @@ export function createOrderBuilder(options: OrderBuilderOptions): OrderBuilder {
       ...(fromClass ? { ...(input.taxClass !== undefined ? { taxClass: input.taxClass } : {}), taxFromClass: true as const } : {}),
       productId,
       ...(input.custom ? { custom: true as const } : {}),
+      ...(input.custom && input.virtual === true ? { virtual: true as const } : {}),
+      ...(input.custom && input.downloadable === true ? { downloadable: true as const } : {}),
       ...(input.taxStatus === 'none' ? { taxStatus: 'none' as const } : {}),
       variantId,
       name: input.name,

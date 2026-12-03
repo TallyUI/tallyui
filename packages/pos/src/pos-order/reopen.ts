@@ -95,7 +95,8 @@ export async function reopenRefusedOrder(orderId: string, deps: {
         quantity: line.quantity,
         ...(!order.taxExempt ? { taxRates: line.taxLines.map(({ code, ratePpm }) => ({ code, ratePpm })) }
           : line.taxedRates ? { taxRates: line.taxedRates.map(({ code, ratePpm }) => ({ ...(code !== undefined ? { code } : {}), ratePpm })) } : {}),
-        ...(line.custom ? { custom: true, taxClass: line.custom.taxClass, taxStatus: line.custom.taxStatus }
+        ...(line.custom ? { custom: true, taxClass: line.custom.taxClass, taxStatus: line.custom.taxStatus,
+          ...(line.custom.virtual === true ? { virtual: true as const } : {}), ...(line.custom.downloadable === true ? { downloadable: true as const } : {}) }
           : { taxClass: deps.taxClassOf?.(line.productId, line.variantId) ?? 'standard', taxStatus: line.taxStatus }),
         // Stored lines stay distinct for a coupon sale, so the carry maps by index and the drop is the rebuild it previews.
         ...(order.coupons?.length ? { separate: true as const } : {}),

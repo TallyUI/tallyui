@@ -17,7 +17,7 @@ import { resolvePartialLeg as resolvePartialLegOf, type ResolvePartialLegResult 
 import type { PaymentDriver } from '../payment-driver/types';
 import { finalizeOrder, uuidv7, type PosOrder } from '../pos-order';
 import { AFTER_CLOSE_PAYMENTS_CHANGED, afterCloseChanged, MESSAGE_NAME_MAX, referenceError, referenceReason, withSentForm } from '../pos-order/finalize';
-import { CUSTOMER_REFUSALS, customerRefusal, cutText, PAYLOAD_STRING_MAX, TAX_EXEMPT_REASON_ORDER_CREATE_VERSION } from '../pos-order/command';
+import { CUSTOM_LINE_FACTS_ORDER_CREATE_VERSION, CUSTOMER_REFUSALS, customerRefusal, cutText, PAYLOAD_STRING_MAX, TAX_EXEMPT_REASON_ORDER_CREATE_VERSION } from '../pos-order/command';
 import { cashVoidRefusal, nearestPayableCash, remainderEntriesMinor, roundedPickTarget, roundedRemainder, settlesAtRoundedDue, writeOffLeg } from '../tender/cash-rounding';
 import { useTax, type SaleTaxContext, type SaleTaxLocation, type TaxContext } from '../tax';
 import { recordRegisterFact, stampSession, type RegisterSessionCollection } from '../register';
@@ -112,6 +112,8 @@ export const TAX_EXEMPT_REASON_NOT_SENDABLE = "This store needs the exemption re
 export const META_CHANGE_REFUSED = 'Custom fields can only change in the cart. Cancel the payment to change them, or start a new order.';
 /** ADR-092 6d: setMeta's refusal of an empty, too long or `_` key, or of a new key past ORDER_META_MAX. */
 export const META_INVALID = 'A custom field needs a name of at most 255 characters that does not start with "_", and a sale takes at most 50.';
+/** ADR-099: addCustomLine's refusal of a virtual or downloadable fact the store does not list, or below order.create 14. */
+export const CUSTOM_FACT_REFUSED = 'This store does not record a custom item as virtual or downloadable.';
 /** ADR-092 6b: updateLine's refusal once the sale left the cart; a line's name, SKU and regular price change only in the cart. */
 export const LINE_EDIT_REFUSED = 'A line can only be edited in the cart. Cancel the payment to edit it, or start a new order.';
 /** setQuantity's refusal of a part or non-finite quantity (ADR-091; part quantities need the store's decimal setting, a later step). */
@@ -798,10 +800,16 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       const held = editRefusal(); if (held) return held;
       return refusalOf(() => { builderNow.current.removeShipping(id); return null; });
     },
-    /** ADR-075: adds a distinct custom product line; returns its id or the builder's refusal. */
-    addCustomLine(input: { name: string; priceMinor: number; quantity?: number; taxClass?: string; taxStatus?: 'taxable' | 'none'; sku?: string }): { id: string } | string {
+    /** ADR-075: adds a distinct custom product line; returns its id or the builder's refusal. A `virtual` or `downloadable`
+     * fact needs order.create 14 and the store's `customLineFacts` listing it, else CUSTOM_FACT_REFUSED (ADR-099). */
+    addCustomLine({ virtual, downloadable, ...input }: { name: string; priceMinor: number; quantity?: number; taxClass?: string; taxStatus?: 'taxable' | 'none'; sku?: string;
+      virtual?: boolean; downloadable?: boolean }): { id: string } | string {
       const held = editRefusal(); if (held) return held;
+      const facts = opts.capabilities?.customLineFacts;
+      if ((virtual || downloadable) && ((opts.capabilities?.orderCreate ?? 1) < CUSTOM_LINE_FACTS_ORDER_CREATE_VERSION
+        || (virtual && facts?.virtual !== true) || (downloadable && facts?.downloadable !== true))) return CUSTOM_FACT_REFUSED;
       return refusalOf(() => ({ id: builderNow.current.addLine({ ...input, custom: true, productId: `custom:${uuidv7()}`,
+        ...(virtual ? { virtual: true as const } : {}), ...(downloadable ? { downloadable: true as const } : {}),
         unitPrice: { amount: input.priceMinor, currency: madeWith.current.currency.toUpperCase() } }) }));
     },
     /** Sets a line's unit price in minor units of its own tax mode, recomputing discounts and tax; returns a refusal or null. */

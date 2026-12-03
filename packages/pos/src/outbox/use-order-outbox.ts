@@ -1,4 +1,4 @@
-import type { OrderCreateEnvelope, OrderUpdateEnvelope, SettleCancelRequest, SettleOutcome, SettlePayRequest, SettlePayResult, SettleReverseRequest, SettleReverseResult } from '@tallyui/core';
+import type { OrderCreateEnvelope, OrderUpdateEnvelope, SettleCancelRequest, SettleOutcome, SettlePayRequest, SettlePayResult, SettleReverseRequest, SettleReverseResult, ServerCapabilities } from '@tallyui/core';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { RxCollection, RxError } from 'rxdb';
 import { outboxLogger } from './logger';
@@ -25,6 +25,8 @@ export interface UseOrderOutboxOptions {
   deviceId: string;
   /** Presence is fixed when the store opens; calls use the latest function. Reopen to add or remove. */
   getMaxOrderCreateVersion?: () => number | undefined | Promise<number | undefined>;
+  /** The store's `customLineFacts` trait (ADR-099). Presence is fixed when the store opens; calls use the latest function. */
+  getCustomLineFacts?: () => ServerCapabilities['customLineFacts'] | undefined;
   /** Presence is fixed when the store opens; calls use the latest function. Reopen to add or remove. */
   refreshCapabilities?: () => Promise<void>;
   /** Called with `state.sending`, and with `false` on cleanup (medusapos: live-tab's `markBusy('outbox', …)`). */
@@ -119,6 +121,7 @@ export function useOrderOutbox(options: UseOrderOutboxOptions): UseOrderOutboxRe
       if (!active) { await store.close(); return; }
       const outbox = createOrderOutbox({ collection: store.orders, deviceId, transport: latest.current.transport(storeKey),
         getMaxOrderCreateVersion: latest.current.getMaxOrderCreateVersion ? () => latest.current.getMaxOrderCreateVersion?.() : undefined,
+        getCustomLineFacts: latest.current.getCustomLineFacts ? () => latest.current.getCustomLineFacts?.() : undefined,
         refreshCapabilities: latest.current.refreshCapabilities ? async () => { await latest.current.refreshCapabilities?.(); } : undefined });
       current.current = { storeKey, orders: store.orders, outbox };
       const status = outbox.state$.subscribe(setState);
