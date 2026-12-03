@@ -125,10 +125,14 @@ export function useOrderEdit({ connector, context, orderId, order: given, lock }
     if (live.current === run) setState({ run, snapshot: next });
   }, []);
 
+  // The newest order read wins: a save's re-read starts after every earlier read, so an older answer never replaces it.
+  const seq = useRef(0);
   const readOrder = useCallback(async (run: Run) => {
+    const mine = ++seq.current;
     const own = (update: (current: Viewed) => Viewed) =>
       setViewed((current) => (current.orderId === run.orderId ? update(current) : current));
-    own((current) => ({ ...current, read: 'reading' }));
+    // Only the live run's newest read marks or settles `read`; a dropped read leaves it to the read that is newer.
+    if (live.current === run && seq.current === mine) own((current) => ({ ...current, read: 'reading' }));
     let found: StoreOrder | undefined;
     try {
       const orders = await withinWait(() => run.connector.getOrders!(run.context, [run.orderId]));
@@ -137,6 +141,7 @@ export function useOrderEdit({ connector, context, orderId, order: given, lock }
       found = undefined;
     }
     if (live.current !== run) return;
+    if (seq.current !== mine) return;
     own((current) => (found ? { ...current, order: found, read: 'idle' } : { ...current, read: 'failed' }));
   }, []);
 
@@ -147,16 +152,20 @@ export function useOrderEdit({ connector, context, orderId, order: given, lock }
     live.current = run;
     void readSnapshot(run, true);
     if (!givenRef.current) void readOrder(run);
-    return () => { live.current = null; };
+    return () => {
+      live.current = null;
+      // A read cut short by the run's end did not land: `order` is the one before it.
+      setViewed((current) => (current.orderId === run.orderId && current.read === 'reading' ? { ...current, read: 'failed' } : current));
+    };
   }, [connector, context, orderId, readSnapshot, readOrder]);
 
   const result = { order: viewed.order, orderRead: viewed.read };
-  const refresh = () => {
+  const refresh = useCallback(() => {
     const now = live.current;
     if (!now) return;
     void readSnapshot(now, true);
     void readOrder(now);
-  };
+  }, [readSnapshot, readOrder]);
   if (!active) return { edit: { kind: 'none' }, ...result, refresh };
 
   // A snapshot from another run is stale: the current run is only starting.
