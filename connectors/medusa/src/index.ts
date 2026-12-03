@@ -13,6 +13,7 @@ import { fetchPages as fetchPricePages, fingerprint as priceFingerprint } from '
 import { fetchPages as fetchCalculatedPricePages, fingerprint as calculatedPriceFingerprint } from './reconcile/calculated-prices';
 import { medusaStoreSettings } from './store-settings';
 import { medusaProductEdit } from './product-edit';
+import { medusaOrderEdit } from './order-edit';
 import { createMedusaOrders, MEDUSA_ORDER_FILTERS } from './orders';
 import { medusaDisplaySignalling } from './display-signalling';
 
@@ -174,6 +175,7 @@ const medusaConnectorParts = {
 export const createMedusaAdminUserConnector = (): TallyConnector => ({
   ...createMedusaConnector(), auth: medusaAdminUserAuth, capabilities: medusaCapabilities,
   productEdit: medusaProductEdit,
+  orderEdit: medusaOrderEdit,
   searchCustomers: medusaSearchCustomers, searchCustomersPage: medusaSearchCustomersPage, createCustomer: medusaCreateCustomer, getCustomer: medusaGetCustomer, updateCustomer: medusaUpdateCustomer,
   ...createMedusaOrders(), orderFilters: MEDUSA_ORDER_FILTERS, displaySignalling: medusaDisplaySignalling,
 });
@@ -198,6 +200,7 @@ export { medusaProductReplication } from './replication/products';
 export { createMedusaVariantFeedReplication } from './replication/variant-feed';
 export { medusaStockReconcile } from './reconcile/stock';
 export { medusaStoreSettings } from './store-settings';
+export { medusaOrderEdit } from './order-edit';
 export { searchMedusaCustomers, searchMedusaCustomersPage, createMedusaCustomer, getMedusaCustomer, updateMedusaCustomer, toCustomer } from './customers';
 export {
   createMedusaOrders, toMedusaStoreOrder, MEDUSA_ORDER_FILTERS, medusaOrderFilters, MEDUSA_DISPLAY_NUMBER_MAX_DIGITS, MEDUSA_ORDERS_PLUGIN_CONTRACT,
