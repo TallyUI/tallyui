@@ -7,6 +7,7 @@ description: CameraScannerPanel is the inline, resizable camera barcode scanner,
 
 ```tsx
 import { CameraScannerPanel } from '@tallyui/components';
+import type { CameraDecoder } from '@tallyui/pos';
 ```
 
 ## Usage
@@ -26,7 +27,7 @@ The inline camera scanner, ported from WCPOS v2. It calls no POS hook: the app o
 
 The camera view is [ScannerViewfinder](./scanner-viewfinder) by default, which works on the web only. A native app passes its own `viewfinder` (for example one built on expo-camera) and a `permission`; while `permission.granted` is false the panel shows an "Allow camera" button that calls `permission.request` instead of the camera. On the web, leave `permission` out: the browser asks when the camera opens.
 
-Status text from the viewfinder (starting, access denied, camera unavailable, decoding failing) and the `readiness` note are shown over the bottom of the view. A handle under the view resizes it: by pointer drag on the web, reported to `onHeightChange` once when the drag ends, and by the accessibility increment and decrement actions, 16 a step, reported on each step.
+Status text from the viewfinder (starting, access denied, camera unavailable, decoding failing) and the `readiness` note are shown over the bottom of the view. A handle under the view resizes it: by pointer drag on the web, reported to `onHeightChange` once when the drag ends if the height changed, and by the accessibility increment and decrement actions, 16 points a step, reported on each step.
 
 ## Props
 

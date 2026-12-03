@@ -7,6 +7,7 @@ description: ScannerViewfinder is the web camera view that decodes barcodes from
 
 ```tsx
 import { ScannerViewfinder } from '@tallyui/components';
+import type { CameraDecoder, ViewfinderStatus } from '@tallyui/pos';
 ```
 
 ## Usage
@@ -32,9 +33,9 @@ Anywhere else, including native, it reports `'camera-unavailable'` and renders a
 
 When no `decoder` is passed and the browser has no `BarcodeDetector`, the status becomes `'decoder-error'` once the camera is open.
 
-### ViewfinderProps
+### ViewfinderStatus
 
-The props type is exported as `ViewfinderProps`, the shape a replacement viewfinder takes.
+The props in the table above are exported as the type `ViewfinderProps`, the shape a replacement viewfinder takes. `ViewfinderStatus` is the union passed to `onStatus`:
 
 ```ts
 type ViewfinderStatus = 'initializing' | 'scanning' | 'camera-denied' | 'camera-unavailable' | 'decoder-error';
