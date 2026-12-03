@@ -7,6 +7,7 @@ import { catalogueEntries } from '../sale/catalogue';
 import { PARTIAL_UNRESOLVED, PAYMENT_IN_MOTION, useSale } from '../sale/use-sale';
 import { TaxProvider } from '../tax';
 import { capturedMinor, inMotionMinor } from '../tender/payment-legs';
+import { heldUnitsByLine } from '../tender/split-units';
 import { collectTerminalLeg, type TerminalLegResult, type TerminalLegSale } from './collect-terminal-leg';
 import { createSimulatedDriver, SIMULATED_TIMING, type SimulatedReaderId } from './simulated-driver';
 import type { CollectResult, PaymentDriver } from './types';
@@ -73,14 +74,15 @@ function fakeSale() {
 
 const [shirt] = catalogueEntries([{ id: 10, name: 'Shirt', price: '10.00' }], traits, { currency: 'GBP' });
 const ratesPpm = { default: 0 };
-function liveSale() {
+function liveSale(quantity = 1) {
   const hook = renderHook(() => useSale({ currency: 'GBP' }, { registerId: 'reg', cashierRef: 'cashier', capabilities: { orderCreate: 6 } }), {
     wrapper: ({ children }: { children: ReactNode }) => <TaxProvider ratesPpm={ratesPpm} pricesIncludeTax={false}>{children}</TaxProvider>,
   });
   act(() => { hook.result.current.add(shirt, traits); });
-  function start(driver: PaymentDriver, descriptor = method, amountMinor = 1000) {
+  if (quantity !== 1) act(() => hook.result.current.setQuantity(hook.result.current.order.lineItems[0].id, quantity));
+  function start(driver: PaymentDriver, descriptor = method, amountMinor = 1000, units?: Readonly<Record<string, number>>) {
     let collection!: Promise<TerminalLegResult>;
-    act(() => { collection = collectTerminalLeg({ ...input, driver, method: descriptor, amountMinor, sale: hook.result.current }); });
+    act(() => { collection = collectTerminalLeg({ ...input, driver, method: descriptor, amountMinor, sale: hook.result.current, ...(units ? { units } : {}) }); });
     return collection;
   }
   function expectLeg(status: string, captured: number, inMotion: number) {
@@ -93,6 +95,89 @@ function liveSale() {
 }
 
 afterEach(cleanup);
+
+describe('collectTerminalLeg units (#1702)', () => {
+  it('K1 records the pick on the pending leg', async () => {
+    const sale = fakeSale();
+    await collectTerminalLeg({ ...input, sale, driver: stub(async () => authorized), units: { 'line-1': 1 } });
+    expect(sale.addTender.mock.calls[0]).toStrictEqual([{ method: 'external', methodId: 'terminal', amountMinor: 1000, status: 'pending', units: { 'line-1': 1 } }]);
+  });
+
+  it('K1b omits units for an empty pick', async () => {
+    const sale = fakeSale();
+    await collectTerminalLeg({ ...input, sale, driver: stub(async () => authorized), units: {} });
+    expect(Object.keys(sale.addTender.mock.calls[0][0])).not.toContain('units');
+  });
+
+  it.each([['K2', 'captured'], ['K3', 'authorized']] as const)('%s: a %s leg holds its units', async (_row, outcome) => {
+    const sale = liveSale(2);
+    const id = sale.result.current.order.lineItems[0].id;
+    const units = { [id]: 1 };
+    const collection = sale.start(stub(async () => ({ ...authorized, outcome })), method, 1000, units);
+    await act(async () => { expect((await collection).outcome).toBe(outcome); });
+    const { payments } = sale.result.current.order;
+    expect(payments[0]).toMatchObject({ status: outcome, amountMinor: 1000, units });
+    expect(heldUnitsByLine(payments)).toEqual(units);
+    act(() => {
+      expect(sale.result.current.addTender({ method: 'cash', amountMinor: 1000, units: { [id]: 2 } })).toBeNull();
+      expect(sale.result.current.addTender({ method: 'cash', amountMinor: 1000, units })).toBeTypeOf('string');
+    });
+  });
+
+  it.each([['K4', 'declined', 'failed'], ['K5', 'cancelled', 'voided']] as const)('%s: a %s leg frees its units', async (_row, outcome, status) => {
+    const sale = liveSale(2);
+    const id = sale.result.current.order.lineItems[0].id;
+    const collection = sale.start(stub(async () => ({ ...authorized, outcome, amountMinor: 0 })), method, 1000, { [id]: 1 });
+    await act(async () => { expect((await collection).outcome).toBe(status); });
+    const { payments } = sale.result.current.order;
+    expect(payments[0]).toMatchObject({ status, units: { [id]: 1 } });
+    expect(heldUnitsByLine(payments)).toEqual({});
+    act(() => { expect(sale.result.current.addTender({ method: 'cash', amountMinor: 2000, units: { [id]: 2 } })).toBeTypeOf('string'); });
+  });
+
+  it.each([['K6', 'refunded', 'failed'], ['K6b', 'void', 'voided']] as const)('%s: an under-charge holds its units until %s', async (_row, action, status) => {
+    const sale = liveSale(2);
+    const id = sale.result.current.order.lineItems[0].id;
+    const units = { [id]: 1 };
+    const driver: PaymentDriver = { ...stub(async () => ({ ...authorized, outcome: 'captured', amountMinor: 900 })), void: async () => ({ ok: true }) };
+    const collection = sale.start(driver, method, 1000, units);
+    await act(async () => { expect(await collection).toMatchObject({ outcome: 'unrecorded', failureReason: 'under_charge' }); });
+    const { payments } = sale.result.current.order;
+    expect(payments[0]).toMatchObject({ status: 'pending', partial: { chargedMinor: 900 }, units });
+    expect(heldUnitsByLine(payments)).toEqual(units);
+    const legId = payments[0].id;
+    await act(async () => {
+      expect(sale.result.current.addTender({ method: 'cash', amountMinor: 1000, units: { [id]: 2 } })).toBeNull();
+      const resolution = await sale.result.current.resolvePartialLeg(action === 'void' ? { action, legId, driver } : { action, legId });
+      expect(resolution.outcome).toBe(action === 'void' ? 'voided' : 'refunded');
+    });
+    expect(sale.result.current.order.payments[0].status).toBe(status);
+    expect(heldUnitsByLine(sale.result.current.order.payments)).toEqual({});
+  });
+
+  it('K7 voiding a captured leg frees its units', async () => {
+    const sale = liveSale(2);
+    const id = sale.result.current.order.lineItems[0].id;
+    const units = { [id]: 1 };
+    const collection = sale.start(stub(async () => ({ ...authorized, outcome: 'captured' })), method, 1000, units);
+    await act(async () => { expect((await collection).outcome).toBe('captured'); });
+    const { payments } = sale.result.current.order;
+    expect(heldUnitsByLine(payments)).toEqual(units);
+    act(() => { expect(sale.result.current.voidTender(payments[0].id)).toBe(true); });
+    expect(sale.result.current.order.payments[0].status).toBe('voided');
+    expect(heldUnitsByLine(sale.result.current.order.payments)).toEqual({});
+  });
+
+  it('K8 refuses an excessive pick without asking the reader', async () => {
+    const sale = liveSale(2);
+    const id = sale.result.current.order.lineItems[0].id;
+    const collect = vi.fn(async () => authorized);
+    const collection = sale.start(stub(collect), method, 1000, { [id]: 3 });
+    await act(async () => { expect(await collection).toMatchObject({ outcome: 'refused', legId: null }); });
+    expect(collect).not.toHaveBeenCalled();
+    expect(sale.result.current.order.payments).toEqual([]);
+  });
+});
 
 describe('collectTerminalLeg', () => {
   it('records the pending leg before collecting and forwards the leg id and handoff', async () => {
