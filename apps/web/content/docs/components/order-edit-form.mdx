@@ -25,7 +25,7 @@ const toResult = (result: OrderEditResult): OrderEditSaveResult<string> =>
     ? { value: snapshot.customerNote,
         onSave: async ({ from, to }) => toResult(await orderEdit.update(context, orderId, { field: 'customerNote', from, to })) }
     : { value: snapshot.readOnly?.customerNote?.value ?? '', reason: snapshot.readOnly?.customerNote?.reason }}
-  status={{ value: order.status, label: statusLabel, options: snapshot.status?.options ?? [], onSave: saveStatus }}
+  status={{ value: order.status, label: statusLabel, options: snapshot.status?.options ?? [], unavailable: snapshot.status?.unavailable, onSave: saveStatus }}
   locked={orderEditLock({ online, storageDegraded, heldHere, storeOrderId: orderId, rows }) ?? undefined}
 />
 ```
@@ -65,7 +65,7 @@ Put it in an `Edit` tab of [RecordTabs](/docs/components/record-tabs), after Vie
 | Prop | Type | Default | Description |
 |------|------|---------|-------------|
 | `customer` | `OrderEditRow<OrderEditCustomer>` and `renderPicker?` | — | The customer row. Editable only with both `onSave` and `renderPicker`; `renderPicker` receives `selected`, `onSelect` and `disabled` |
-| `status` | `OrderEditRow<string>` and `label`, `options` | — | The status row. Editable only with `onSave` and at least one option |
+| `status` | `OrderEditRow<string>` and `label`, `options`, `unavailable` | — | The status row. Editable only with `onSave` and at least one option. `unavailable` lists targets the order cannot take now, each shown under the select as a muted line with its reason; a value in both lists is unavailable |
 | `note` | `OrderEditRow<string>` | — | The customer note. Save sends the trimmed text |
 | `billingAddress` | `OrderEditRow<CustomerAddress>` and `showEmail?` | — | The billing address, with an Email input when `showEmail` |
 | `shippingAddress` | `OrderEditRow<CustomerAddress>` | — | The shipping address |

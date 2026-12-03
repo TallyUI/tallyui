@@ -1,5 +1,5 @@
 import { describe, expectTypeOf, it } from 'vitest';
-import type { OrderEdit, OrderEditChange, OrderEditResult, TallyConnector } from '@tallyui/core';
+import type { OrderEdit, OrderEditChange, OrderEditResult, OrderEditSnapshot, OrderEditStatus, OrderEditStatusUnavailable, TallyConnector } from '@tallyui/core';
 
 describe('Order edit types', () => {
   it('allows compound address parts only on a customer change', () => {
@@ -17,5 +17,13 @@ describe('Order edit types', () => {
 
   it('is an optional connector surface', () => {
     expectTypeOf<TallyConnector['orderEdit']>().toEqualTypeOf<OrderEdit | undefined>();
+  });
+
+  it('(u-t) unavailable is optional and additive', () => {
+    expectTypeOf<OrderEditStatus['unavailable']>().toEqualTypeOf<readonly OrderEditStatusUnavailable[] | undefined>();
+    const plain = { value: 'pending', label: 'Pending', options: [] } satisfies OrderEditStatus;
+    expectTypeOf(plain).toExtend<OrderEditStatus>();
+    const snapshot: OrderEditSnapshot = { status: plain };
+    expectTypeOf(snapshot).toEqualTypeOf<OrderEditSnapshot>();
   });
 });

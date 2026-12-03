@@ -169,4 +169,11 @@ describe('decideOrderEdit', () => {
     const readOnly: OrderEditSnapshot = { ...rest, readOnly: { customerNote: { value: 'Leave at the door', reason: 'Locked' } } };
     expect(decideOrderEdit({ field: 'customerNote', from: 'Leave at the door', to: 'Ring twice' }, readOnly)).toEqual(conflict(readOnly));
   });
+
+  it('(o-u) a status listed only in unavailable is refused order_state', () => {
+    const held: OrderEditSnapshot = { ...fresh, status: { value: 'pending', label: 'Pending payment',
+      options: [{ value: 'pending', label: 'Pending payment' }, { value: 'on-hold', label: 'On hold' }],
+      unavailable: [{ value: 'cancelled', label: 'Cancelled', reason: 'Refund the payment first' }] } };
+    expect(decideOrderEdit({ field: 'status', from: 'pending', to: 'cancelled' }, held)).toEqual({ status: 'refused', code: 'order_state' });
+  });
 });

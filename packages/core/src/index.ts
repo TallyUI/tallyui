@@ -67,7 +67,7 @@ export { decideProductEdit, ProductEditPricesChangedError, type ProductEdit, typ
   type ProductEditResult, type ProductEditSnapshot, type ProductEditTarget } from './types/product-edit';
 export { decideOrderEdit, isRefusedOrderEditStatus, ORDER_EDIT_REFUSED_STATUSES, sameOrderEditAddress, type OrderEdit, type OrderEditAddress, type OrderEditChange,
   type OrderEditCustomer, type OrderEditField, type OrderEditResult, type OrderEditSnapshot, type OrderEditStatus, type OrderEditStatusOption,
-  type OrderEditValues } from './types/order-edit';
+  type OrderEditStatusUnavailable, type OrderEditValues } from './types/order-edit';
 export { CASHIER_PERMISSIONS, cashierPermissions, isCashierPermission, type Cashier, type CashierPermission } from './types/cashier';
 export type { StoreSettingsErrorCode, StoreSettingsChoices } from './store-settings';
 
