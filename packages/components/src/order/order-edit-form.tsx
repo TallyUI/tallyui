@@ -42,7 +42,7 @@ export interface OrderEditFormProps {
   billingAddress?: OrderEditRow<CustomerAddress> & { showEmail?: boolean };
   shippingAddress?: OrderEditRow<CustomerAddress>;
   status?: OrderEditRow<string> & { label: string; options: readonly OrderEditStatusOption[] };
-  locked?: 'offline' | 'storage' | 'reopen';
+  locked?: 'offline' | 'storage' | 'held' | 'reopen';
   /** Default 'order-edit-form'. */
   testID?: string;
   className?: string;

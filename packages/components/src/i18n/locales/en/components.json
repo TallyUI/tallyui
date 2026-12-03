@@ -111,6 +111,7 @@
 	"order_edit.empty": "Nothing on this order can be edited here.",
 	"order_edit.failed": "Could not save. Check the connection and try again.",
 	"order_edit.guest": "Guest",
+	"order_edit.locked_held": "This order is open in a sale on this till. Finish or discard that sale to edit it.",
 	"order_edit.locked_offline": "Editing needs a connection to the store.",
 	"order_edit.locked_reopen": "Editing waits until the reopened sale has been sent.",
 	"order_edit.locked_storage": "Editing is paused while local storage has a problem.",
