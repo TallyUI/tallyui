@@ -20,7 +20,7 @@ export type StoreProduct = { id: string; variants?: Array<{ id: string; calculat
  */
 export async function storeGet(path: string, context: SyncContext): Promise<{ products?: StoreProduct[]; count: number }> {
   const key = context.pricingContext?.publishable_key ?? '';
-  const response = await fetch(`${context.baseUrl}${path}`, {
+  const response = await (context.fetch ?? globalThis.fetch)(`${context.baseUrl}${path}`, {
     headers: { 'x-publishable-api-key': key, 'Content-Type': 'application/json' },
     signal: context.signal,
   });

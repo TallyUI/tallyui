@@ -143,7 +143,7 @@ async function gql(
   query: string,
   variables?: Record<string, any>,
 ): Promise<any> {
-  const res = await fetch(`${context.baseUrl}/admin-api`, {
+  const res = await (context.fetch ?? globalThis.fetch)(`${context.baseUrl}/admin-api`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',

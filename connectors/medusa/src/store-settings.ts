@@ -23,7 +23,7 @@ const MAX_TAX_REGION_PAGES = 100;
 
 /** Except for 401/403 (`ConnectorUnauthorizedError`), a non-OK response becomes `StoreSettingsError('failed')`, carrying the HTTP status and Medusa's own `message`. */
 async function get(context: SyncContext, path: string): Promise<any> {
-  const response = await fetch(`${context.baseUrl}${path}`, {
+  const response = await (context.fetch ?? globalThis.fetch)(`${context.baseUrl}${path}`, {
     headers: { ...context.headers, 'Content-Type': 'application/json' },
     signal: context.signal,
   });

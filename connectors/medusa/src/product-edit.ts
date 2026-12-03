@@ -10,7 +10,7 @@ async function request(context: SyncContext, path: string, body?: { prices: (Pic
     : { method: 'GET', headers: context.headers };
   let response: Response;
   try {
-    response = await (context.fetch ?? fetch)(`${context.baseUrl}/admin/${path}`, { ...init, signal: context.signal });
+    response = await (context.fetch ?? globalThis.fetch)(`${context.baseUrl}/admin/${path}`, { ...init, signal: context.signal });
   } catch (error) {
     const message = error && typeof error === 'object' && 'message' in error && typeof error.message === 'string' ? error.message : String(error);
     throw new CustomerServiceError('network', message);

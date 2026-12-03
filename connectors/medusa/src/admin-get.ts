@@ -7,7 +7,7 @@ import type { SyncContext } from '@tallyui/core';
  * `Medusa API error: <status>[: <body message>]`.
  */
 export async function adminGet(path: string, context: SyncContext) {
-  const response = await fetch(`${context.baseUrl}${path}`, {
+  const response = await (context.fetch ?? globalThis.fetch)(`${context.baseUrl}${path}`, {
     headers: { ...context.headers, 'Content-Type': 'application/json' },
     signal: context.signal,
   });

@@ -14,7 +14,7 @@ export const medusaProductSync: CollectionSync = {
     const limit = 100;
 
     while (true) {
-      const response = await fetch(
+      const response = await (context.fetch ?? globalThis.fetch)(
         `${context.baseUrl}/admin/products?offset=${offset}&limit=${limit}&fields=id,updated_at`,
         {
           headers: {
@@ -50,7 +50,7 @@ export const medusaProductSync: CollectionSync = {
     const products: any[] = [];
 
     for (const id of ids) {
-      const response = await fetch(
+      const response = await (context.fetch ?? globalThis.fetch)(
         `${context.baseUrl}/admin/products/${id}?fields=*variants,*variants.prices,*images,*categories,*tags,*options,*options.values`,
         {
           headers: {
@@ -73,7 +73,7 @@ export const medusaProductSync: CollectionSync = {
   },
 
   async fetchModifiedAfter(date: string, context: SyncContext): Promise<any[]> {
-    const response = await fetch(
+    const response = await (context.fetch ?? globalThis.fetch)(
       // Medusa 2.21 honours only the operator form; `updated_at[gte]` is silently dropped.
       `${context.baseUrl}/admin/products?updated_at[$gte]=${date}&limit=100&fields=*variants,*variants.prices,*images,*categories,*tags,*options,*options.values`,
       {
