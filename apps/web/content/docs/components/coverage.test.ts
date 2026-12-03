@@ -10,17 +10,18 @@ const names = ['sale', 'register', 'shell', 'cart', 'customer', 'settings', 'rec
   const source = readFileSync(path.join(repoRoot, `packages/components/src/${group}/index.ts`), 'utf8');
   return [...source.matchAll(/export\s*\{([^}]+)\}\s*from\s/g)].flatMap((match) =>
     match[1].split(',').map((name) => name.trim())
-      .filter((name) => !name.startsWith('type ') && /^[A-Z][a-z][A-Za-z0-9]*$/.test(name)),
+      // PascalCase with a lowercase letter somewhere: keeps XIcon and HStack, leaves CONSTANTS out.
+      .filter((name) => !name.startsWith('type ') && /^[A-Z](?=[A-Za-z0-9]*[a-z])[A-Za-z0-9]*$/.test(name)),
   );
 });
 
 describe('sale, register, shell, cart, customer, settings, record, order, checkout, product, reports, layout, input, tax, scale and fonts component docs coverage', () => {
-  it('finds at least 140 component exports', () => {
-    expect(names.length, 'Parsed sale, register, shell, cart, customer, settings, record, order, checkout, product, reports, layout, input, tax, scale and fonts component exports').toBeGreaterThanOrEqual(140);
+  it('finds at least 141 component exports', () => {
+    expect(names.length, 'Parsed sale, register, shell, cart, customer, settings, record, order, checkout, product, reports, layout, input, tax, scale and fonts component exports').toBeGreaterThanOrEqual(141);
   });
 
   for (const name of names) {
-    const slug = name.replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase();
+    const slug = name.replace(/([A-Z]+)([A-Z][a-z])/g, '$1-$2').replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase();
     it(`documents ${name} at ${slug}`, () => {
       const file = path.join(docsDir, `${slug}.mdx`);
       const message = `${name} (${slug})`;
