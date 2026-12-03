@@ -1,5 +1,20 @@
 # @tallyui/components
 
+## 6.9.0
+
+### Minor Changes
+
+- 45622b7: A terminal leg can carry a per-item split pick: `collectTerminalLeg` takes `units`, and the tender pane's Send is no longer blocked by a pick. It sends the pick's amount and units, and a decline or cancel puts the pick back (#1702).
+
+### Patch Changes
+
+- d08117b: ProductTable accepts an optional `traits` prop. Catalogue passes its traits to the table so the Category column shows the same categories as the grid.
+- Updated dependencies [45622b7]
+  - @tallyui/pos@6.9.0
+  - @tallyui/core@6.9.0
+  - @tallyui/primitives@6.9.0
+  - @tallyui/theme@6.9.0
+
 ## 6.8.0
 
 ### Minor Changes
