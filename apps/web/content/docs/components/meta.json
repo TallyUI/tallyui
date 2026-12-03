@@ -97,6 +97,7 @@
     "order-detail",
     "order-edit-form",
     "order-table",
+    "order-filter-bar",
     "refund-form",
     "refund-modal",
     "refund-needs-admin-notice",
