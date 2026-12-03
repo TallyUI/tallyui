@@ -42,8 +42,7 @@ function wooAddress(address: OrderEditAddress, kind: 'billing' | 'shipping'): Re
 const STATUS_LABELS: Record<string, string> = { pending: 'Pending payment', 'on-hold': 'On hold', cancelled: 'Cancelled' };
 const option = (value: string) => ({ value, label: STATUS_LABELS[value] });
 
-/** ADR-100 condition 4 follows settle's unpaid rule; the store's own rule is Ledger::balance() and Sale_State::has_money(). */
-function cancelBlock(row: Row): null | 'money' | 'in_motion' | 'unreadable' {
+function ledgerBlock(row: Row): null | 'money' | 'in_motion' | 'unreadable' {
   const entries = Array.isArray(row.meta_data) ? row.meta_data.filter((meta) => isRow(meta) && meta.key === '_wcpos_payments') : [];
   // paymentLedger reads the first entry only; a second one could hold money the first does not show.
   if (entries.length > 1) return 'unreadable';
@@ -54,6 +53,13 @@ function cancelBlock(row: Row): null | 'money' | 'in_motion' | 'unreadable' {
     if (ledger.payments.some(({ status }) => status === 'pending' || status === 'authorized')) return 'in_motion';
     if (ledger.payments.some((payment) => !LEDGER_NO_MONEY_STATUSES.has(payment.status))) return 'money';
   }
+  return null;
+}
+
+/** ADR-100 condition 4 follows settle's unpaid rule; the store's own rule is Ledger::balance() and Sale_State::has_money(). */
+function cancelBlock(row: Row): null | 'money' | 'in_motion' | 'unreadable' {
+  const block = ledgerBlock(row);
+  if (block !== null) return block;
   if (!blankPaidDate(row.date_paid) || !blankPaidDate(row.date_paid_gmt)) return 'money';
   if (text(row.transaction_id) || (Array.isArray(row.refunds) && row.refunds.length > 0)) return 'money';
   return null;
@@ -101,8 +107,16 @@ function toSnapshot(row: Row, revision: unknown, version: unknown): OrderEditSna
   }
   // Reopening from the order view belongs to ADR-090, not orderEdit: never trigger stock WCPOS's reopen-on-pending here.
   const completed = Array.isArray(row.meta_data) && row.meta_data.some((meta) => isRow(meta) && (meta.key === '_wcpos_completed_at' || meta.key === '_wcpos_completions'));
-  const options = completed ? [option('on-hold')] : [option('pending'), option('on-hold')];
+  let options = completed ? [option('on-hold')] : [option('pending'), option('on-hold')];
   const unavailable = completed ? [{ ...option('pending'), reason: 'Reopen the sale on the till' }] : [];
+  // Stock WCPOS completes a sale with a register origin when it moves to the gateway's POS status, which may be on-hold (#1714).
+  const origin = ledgerBlock(row);
+  if (value === 'pending' && origin !== null) {
+    options = options.filter((target) => target.value !== 'on-hold');
+    unavailable.push({ ...option('on-hold'), reason: {
+      money: 'Finish the sale on the till', in_motion: 'Payment in progress. Finish or cancel it first.', unreadable: "Can't check payments",
+    }[origin] });
+  }
   // Stock WCPOS cancels an order with captured money, so Cancelled is offered only when the payments show none (condition 4).
   const block = cancelBlock(row);
   if (block === null) options.push(option('cancelled'));

@@ -242,6 +242,45 @@ describe('wooOrderEdit Pending payment on a completed POS sale', () => {
   });
 });
 
+describe('wooOrderEdit On hold from Pending with POS money (#1714)', () => {
+  const pending = { status: 'pending' };
+  const captured = ledger([payment('captured')]);
+  const pendingCaptured = withMeta([captured], pending);
+  const finish = { ...ON_HOLD, reason: 'Finish the sale on the till' };
+  const refund = { ...CANCELLED, reason: 'Refund the payment first' };
+  const inMotion = 'Payment in progress. Finish or cancel it first.';
+  const unreadable = "Can't check payments";
+  it.each([
+    ['H1 captured', pendingCaptured, [PENDING], [finish, refund]],
+    ['H2 authorized', withMeta([ledger([payment('authorized')])], pending), [PENDING],
+      [{ ...ON_HOLD, reason: inMotion }, { ...CANCELLED, reason: inMotion }]],
+    ['H3 unreadable', withMeta([ledger([payment('captured'), {}])], pending), [PENDING],
+      [{ ...ON_HOLD, reason: unreadable }, { ...CANCELLED, reason: unreadable }]],
+    ['H4 failed and voided', withMeta([ledger([payment('failed'), payment('voided')])], pending), [PENDING, ON_HOLD, CANCELLED], undefined],
+    ['H5 paid date only', withMeta([], { ...pending, date_paid: '2026-12-01T10:00:00' }), [PENDING, ON_HOLD], [refund]],
+    ['H6 already on hold', withMeta([captured]), [PENDING, ON_HOLD], [refund]],
+    ['H7 completed sale', withMeta([{ key: '_wcpos_completed_at', value: '2026-12-01T10:00:00' }, captured], pending), [],
+      [{ ...PENDING, reason: 'Reopen the sale on the till' }, finish, refund]],
+  ] as const)('%s', async (_name, order, options, unavailable) => {
+    const snapshot = await shop({ order }).read();
+    expect(snapshot?.status?.options).toEqual(options);
+    expect(snapshot?.status?.unavailable).toStrictEqual(unavailable);
+  });
+
+  it('H8 refuses On hold without a push after capture', async () => {
+    const store = shop({ order: pendingCaptured });
+    expect(await store.update(status('on-hold', 'pending'))).toEqual({ status: 'refused', code: 'order_state' });
+    expect(store.posts()).toEqual([]);
+  });
+
+  it('H9 refuses On hold without a retry when a 409 shows a capture', async () => {
+    const current = { ...answerConflict.current, ...pending, meta_data: pendingCaptured.meta_data };
+    const store = shop({ order: withMeta([], pending), pushes: [conflict(current), saved()] });
+    expect(await store.update(status('on-hold', 'pending'))).toEqual({ status: 'refused', code: 'order_state' });
+    expect(store.posts()).toHaveLength(1);
+  });
+});
+
 describe('wooOrderEdit condition 4 (Cancelled only with no money on the order)', () => {
   const blocked = (reason: string) => [{ value: 'cancelled', label: 'Cancelled', reason }];
 
