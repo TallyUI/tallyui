@@ -13,7 +13,7 @@ export const shopifyProductSync: CollectionSync = {
     let url = `${context.baseUrl}/admin/api/2024-01/products.json?fields=id,updated_at&limit=250`;
 
     while (url) {
-      const res = await fetch(url, {
+      const res = await (context.fetch ?? globalThis.fetch)(url, {
         headers: context.headers,
         signal: context.signal,
       });
@@ -38,7 +38,7 @@ export const shopifyProductSync: CollectionSync = {
   fetchByIds: async (ids: string[], context: SyncContext) => {
     // Shopify REST API supports fetching by comma-separated IDs
     const idsParam = ids.join(',');
-    const res = await fetch(
+    const res = await (context.fetch ?? globalThis.fetch)(
       `${context.baseUrl}/admin/api/2024-01/products.json?ids=${idsParam}`,
       {
         headers: context.headers,
@@ -57,7 +57,7 @@ export const shopifyProductSync: CollectionSync = {
     let url = `${context.baseUrl}/admin/api/2024-01/products.json?updated_at_min=${date}&limit=250`;
 
     while (url) {
-      const res = await fetch(url, {
+      const res = await (context.fetch ?? globalThis.fetch)(url, {
         headers: context.headers,
         signal: context.signal,
       });

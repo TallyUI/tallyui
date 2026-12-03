@@ -74,7 +74,7 @@ export async function gql(
   variables?: Record<string, any>,
 ): Promise<any> {
   type GqlBody = { data?: any; errors?: Array<{ message?: string; path?: Array<string | number>; extensions?: { code?: string } }> };
-  const res = await fetch(`${context.baseUrl}/admin-api`, {
+  const res = await (context.fetch ?? globalThis.fetch)(`${context.baseUrl}/admin-api`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',

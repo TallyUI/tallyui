@@ -148,7 +148,7 @@ export function medusaOrderFilters(capabilities?: ServerCapabilities): readonly 
 async function ordersRequest(context: SyncContext, path: string, params: URLSearchParams, missing?: 'null'): Promise<Row | null> {
   let res: Response;
   try {
-    res = await fetch(`${context.baseUrl}${path}?${params}`, { method: 'GET', headers: context.headers, signal: context.signal });
+    res = await (context.fetch ?? globalThis.fetch)(`${context.baseUrl}${path}?${params}`, { method: 'GET', headers: context.headers, signal: context.signal });
   } catch (error) {
     throw new CustomerServiceError('network', error instanceof Error ? error.message : String(error));
   }
