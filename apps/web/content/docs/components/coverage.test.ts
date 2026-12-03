@@ -1,4 +1,4 @@
-// Guards sale, register, shell, cart, customer, settings, record, order and checkout component exports against missing docs pages and sidebar entries.
+// Guards sale, register, shell, cart, customer, settings, record, order, checkout and product component exports against missing docs pages and sidebar entries.
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 const repoRoot = process.cwd();
 const docsDir = path.join(repoRoot, 'apps/web/content/docs/components');
 const { pages } = JSON.parse(readFileSync(path.join(docsDir, 'meta.json'), 'utf8'));
-const names = ['sale', 'register', 'shell', 'cart', 'customer', 'settings', 'record', 'order', 'checkout'].flatMap((group) => {
+const names = ['sale', 'register', 'shell', 'cart', 'customer', 'settings', 'record', 'order', 'checkout', 'product'].flatMap((group) => {
   const source = readFileSync(path.join(repoRoot, `packages/components/src/${group}/index.ts`), 'utf8');
   return [...source.matchAll(/export\s*\{([^}]+)\}\s*from\s/g)].flatMap((match) =>
     match[1].split(',').map((name) => name.trim())
@@ -14,9 +14,9 @@ const names = ['sale', 'register', 'shell', 'cart', 'customer', 'settings', 'rec
   );
 });
 
-describe('sale, register, shell, cart, customer, settings, record, order and checkout component docs coverage', () => {
-  it('finds at least 94 component exports', () => {
-    expect(names.length, 'Parsed sale, register, shell, cart, customer, settings, record, order and checkout component exports').toBeGreaterThanOrEqual(94);
+describe('sale, register, shell, cart, customer, settings, record, order, checkout and product component docs coverage', () => {
+  it('finds at least 117 component exports', () => {
+    expect(names.length, 'Parsed sale, register, shell, cart, customer, settings, record, order, checkout and product component exports').toBeGreaterThanOrEqual(117);
   });
 
   for (const name of names) {
