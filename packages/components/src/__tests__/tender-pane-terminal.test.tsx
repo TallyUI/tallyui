@@ -491,6 +491,42 @@ it('T-cap: with an authorized device leg of 400 on the sale, the leg view shows 
   await waitFor(() => expect(screen.getByTestId('terminal-leg-status').textContent).toContain('Payment cancelled'));
 });
 
+it('T-cap-label: with an authorized device leg of 400 on the sale, Send names the 6.00 the reader is asked for', { timeout: 20_000 }, async () => {
+  let settle!: (result: CollectResult) => void;
+  const asked: number[] = [];
+  await startStub((input) => {
+    asked.push(input.amountMinor);
+    return asked.length === 1 ? Promise.resolve(resultOf(input, { outcome: 'authorized' })) : new Promise((resolve) => { settle = resolve; });
+  });
+  expect(screen.getByTestId('tender-take').textContent).toMatch(/^Send .*10[.,]00 to Simulated card reader$/);
+  enter(400);
+  expect(screen.getByTestId('tender-take').textContent).toMatch(/^Send .*4[.,]00 to Simulated card reader$/);
+  await act(async () => { press('tender-take'); });
+  await waitFor(() => expect(sale.order.payments[0]?.status).toBe('authorized'));
+  const label = screen.getByTestId('tender-take').textContent;
+  expect(label).toMatch(/6[.,]00/);
+  expect(label).not.toMatch(/10[.,]00/);
+  const figure = label?.match(/^Send (.+?) to /)?.[1];
+  await act(async () => { press('tender-take'); });
+  expect(asked).toEqual([400, 600]);
+  expect(screen.getByTestId('terminal-leg-amount').textContent).toBe(figure);
+  await act(async () => { settle(resultOf({ amountMinor: 600 } as CollectInput, { outcome: 'cancelled' })); });
+  await waitFor(() => expect(screen.getByTestId('terminal-leg-status').textContent).toContain('Payment cancelled'));
+});
+
+it('T-cap-take: with an authorized device leg of 400 on the sale, the manual card Take names and records 6.00', { timeout: 20_000 }, async () => {
+  await startStub(async (input) => resultOf(input, { outcome: 'authorized' }));
+  enter(400);
+  await act(async () => { press('tender-take'); });
+  await waitFor(() => expect(sale.order.payments[0]?.status).toBe('authorized'));
+  press('tender-method-external');
+  const label = screen.getByTestId('tender-take').textContent;
+  expect(label).toMatch(/^Take .*6[.,]00 in Card terminal$/);
+  expect(label).not.toMatch(/10[.,]00/);
+  await act(async () => { press('tender-take'); });
+  expect(sale.order.payments[1]).toMatchObject({ amountMinor: 600 });
+});
+
 it('T-split-share: a 2-way split sends the share to the reader and leaves the other share due', { timeout: 20_000 }, async () => {
   const { driver } = await startOn('sim-approve');
   const collect = vi.spyOn(driver, 'collect');
