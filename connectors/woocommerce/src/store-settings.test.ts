@@ -727,6 +727,7 @@ describe('readWooCapabilities', () => {
     ['failed status', 3, undefined, undefined, '2.0.7', 'no'],
     ['fork on 1.8.99', 5, ['order_create_v5'], undefined, '1.8.99', 'no'],
     ['stock 1.10.x', 7, undefined, {}, '1.10.20', 'no'],
+    ['inclusive stock 2.0.6', 6, undefined, {}, '2.0.6', 'yes'],
     ['fork on 2.0.7', 8, ['order_create_v5'], undefined, '2.0.7', 'no'],
   ] as const)('H6: no customLineFacts below cap 14 (fork 5/8, 1.10.x 7): %s gives %i', async (_name, orderCreate, capabilities, status, wcpos_version, prices_include_tax) => {
     storesBody = [{ ...stores[0], prices_include_tax }];

@@ -68,7 +68,7 @@ export function wooOnOrderLinesLine(version: unknown): boolean {
   return typeof version === 'string' && /^1\.10\.\d+$/.test(version.trim()) && atLeast(version, WOO_ORDER_LINES_FLOOR);
 }
 
-/** A plain `2.0.N` with N >= 4 and no prerelease or build suffix: the stock 2.0 line the version route serves, capped at 6, or 9 from 2.0.7. */
+/** A plain `2.0.N` with N >= 4 and no prerelease or build suffix: the stock 2.0 line the version route serves, capped at WOO_ORDER_LINES_20_CAP below 2.0.7 and WOO_LEDGER_ORDER_CREATE_VERSION from 2.0.7. */
 export function wooOnOrderLines20Line(version: unknown): boolean {
   return typeof version === 'string' && /^2\.0\.\d+$/.test(version.trim()) && atLeast(version, WOO_ORDER_LINES_20_FLOOR);
 }
