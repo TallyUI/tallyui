@@ -1,7 +1,7 @@
 // @vitest-environment node
 // #1667 proof store: stock WCPOS 2.0.7, prices include tax, tax based on billing, round per line, base US:CA 90001,
 // standard rates US/CA 5% and US/NY 10% with no postcode or city. The till prices the sale through its own pipeline
-// (saleTaxContexts at order.create 8 → createOrderBuilder → finalizeOrder → toOrderCreateEnvelope); the store prices it
+// (saleTaxContexts at order.create cap 8 or 14 → createOrderBuilder → finalizeOrder → toOrderCreateEnvelope); the store prices it
 // on push. Each case prints one `I1667 {...}` line with both sides' figures before it asserts.
 import { readFile } from 'node:fs/promises';
 import { describe, expect, it } from 'vitest';
@@ -34,14 +34,15 @@ const settings: StoreSettings = {
 const cases = [
   { name: 'B0', billing: { city: 'Los Angeles', state: 'CA', postcode: '90001' } },
   { name: 'I1', billing: { city: 'New York', state: 'NY', postcode: '10001' } },
-] as const;
+].flatMap(({ name, billing }) => ([{ version: 8, wireVersion: 8 }, { version: 14, wireVersion: 10 }] as const)
+  .map(({ version, wireVersion }) => ({ name, billing, version, wireVersion })));
 
 type WooLine = { subtotal: string; subtotal_tax: string; total: string; total_tax: string };
 type WooTaxLine = { rate_id: number; tax_total: string; rate_code?: string };
 
 describe.skipIf(!process.env.WOO_INCL_BASE_URL || !process.env.WOO_INCL_TOKEN_FILE || !process.env.WOO_INCL_PRODUCT_ID)(
   'live stock WooCommerce POS 2.0.7 inclusive prices taxed by address (#1667)', () => {
-    it.for(cases)('$name: the till\'s total is the store\'s', { timeout: 120000 }, async ({ name, billing }) => {
+    it.for(cases)('$name at cap $version: the till\'s total is the store\'s', { timeout: 120000 }, async ({ name, billing, version, wireVersion }) => {
       const base = process.env.WOO_INCL_BASE_URL!, productId = process.env.WOO_INCL_PRODUCT_ID!;
       const token = (await readFile(process.env.WOO_INCL_TOKEN_FILE!, 'utf8')).trim();
       const headers = () => woocommerceConnector.auth.getHeaders({ token });
@@ -50,18 +51,18 @@ describe.skipIf(!process.env.WOO_INCL_BASE_URL || !process.env.WOO_INCL_TOKEN_FI
       // The till.
       const customer: CustomerSummary = { id: '0', name: 'Probe Customer',
         billing: { firstName: 'Probe', lastName: 'Customer', address1: '1 Test St', country: 'US', ...billing } };
-      const { taxContext, location } = saleTaxContexts(settings, { orderCreateVersion: 8 })(customer);
+      const { taxContext, location } = saleTaxContexts(settings, { orderCreateVersion: version })(customer);
       const builder = createOrderBuilder({ currency: 'USD', taxContext });
       builder.addLine({ productId, name: 'Incl P', quantity: 1, unitPrice: { amount: 1000, currency: 'USD' } });
       builder.setCustomer(customer);
       builder.addPayment({ method: 'cash', methodId: 'pos_cash', amountMinor: builder.getSnapshot().totalMinor });
-      const order = finalizeOrder(builder.getSnapshot(), { capabilities: { orderCreate: 8 }, taxLocation: location });
-      const envelope = toOrderCreateEnvelope(order, 'till-1667', 1, { maxVersion: 8 });
+      const order = finalizeOrder(builder.getSnapshot(), { capabilities: { orderCreate: version }, taxLocation: location });
+      const envelope = toOrderCreateEnvelope(order, `till-1667-${name}-${version}`, 1, { maxVersion: version });
       const till = { subtotalMinor: order.subtotalMinor, taxMinor: order.taxMinor, totalMinor: order.totalMinor,
         lines: order.lines.map(({ netMinor, netMicros, taxLines }) => ({ netMinor, netMicros, taxLines })),
         location: location.location, addressUsed: location.addressUsed };
       expect(payloadShapeErrors(envelope.payload)).toStrictEqual([]);
-      expect([envelope.version, envelope.payload.taxAddress, envelope.payload.pricesIncludeTax]).toStrictEqual([8, 'billing', true]);
+      expect([envelope.version, envelope.payload.taxAddress, envelope.payload.pricesIncludeTax]).toStrictEqual([wireVersion, 'billing', true]);
 
       // The store.
       // As the outbox sends it (packages/pos/src/outbox/order-outbox.ts): an inclusive line's net comes from the stored order.
@@ -76,7 +77,7 @@ describe.skipIf(!process.env.WOO_INCL_BASE_URL || !process.env.WOO_INCL_TOKEN_FI
           tax_lines: (read.tax_lines as WooTaxLine[] | undefined)?.map(({ rate_id, rate_code, tax_total }) => ({ rate_id, rate_code, tax_total })),
           line: line && { subtotal: line.subtotal, subtotal_tax: line.subtotal_tax, total: line.total, total_tax: line.total_tax } };
       }
-      console.log('I1667', JSON.stringify({ case: name, billing, till, push: result.kind === 'results'
+      console.log('I1667', JSON.stringify({ case: name, version, billing, till, push: result.kind === 'results'
         ? { status: push?.status, serverRefs: push?.serverRefs, error: push?.error, warnings: push?.warnings } : result, store }));
 
       expect(push).toMatchObject({ status: 'applied', serverRefs: { totalMinor: till.totalMinor } });

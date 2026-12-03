@@ -27,7 +27,7 @@ const WOO_ORDER_LINES_20_FLOOR: readonly [number, number, number] = [2, 0, 4];
 // (3 Dec 2026 stock 2.0.7 proof, PR body)
 // (2 Dec 2026 stock 2.0.7 proofs, PR bodies; Front desk ruling, 2026-12-02: Woo carriage lane).
 // 13 is 12 plus taxExemptReason, which this connector does not declare or map (no capability on Woo without Paul; desk ruling, 3 Dec 2026), so the till never builds 13 for Woo and the bytes are 12's.
-// An inclusive-price stock 2.0.7+ store gets 6 (#1667).
+// Inclusive-price stores get the same version: the 3 Dec 2026 stock 2.0.7 proof (#1667) taxed a CA-base store's NY sale to the cent, with woocommerce_adjust_non_base_location_prices on and off (WCPOS stores the net the till sends).
 const WOO_ORDER_CREATE_20_9_FLOOR: readonly [number, number, number] = [2, 0, 7];
 // 14 is 13 plus a custom line's virtual and downloadable, written into `_woocommerce_pos_data` as v2 does; WCPOS has read them since 1.9.0 (ADR-099 d7).
 const WOO_LEDGER_ORDER_CREATE_VERSION = 14;
@@ -252,9 +252,9 @@ export async function readWooCapabilities(context: SyncContext): Promise<ServerC
     }
     const linesVersion = coupons ? WOO_TAX_ADDRESS_ORDER_CREATE_VERSION : WOO_ORDER_CREATE_VERSION;
     const fork = capabilities.includes('order_create_v5');
-    // The flag decides when present; else stock 2.0.7+ gets WOO_LEDGER_ORDER_CREATE_VERSION (14) unless prices include tax (6, #1667); 2.0.4 to 2.0.6 get 6, stock 1.10.20+ with no array gets 7; a failed /status gets 3.
+    // The flag decides when present; else stock 2.0.7+ gets WOO_LEDGER_ORDER_CREATE_VERSION (14); 2.0.4 to 2.0.6 get 6, stock 1.10.20+ with no array gets 7; a failed /status gets 3.
     const orderCreate = flagged === undefined ? WOO_BASE_ORDER_CREATE_VERSION : fork ? linesVersion
-      : wooOnOrderLines20Line(wcposVersion) ? (atLeast(wcposVersion, WOO_ORDER_CREATE_20_9_FLOOR) && stores[0].prices_include_tax !== 'yes' ? WOO_LEDGER_ORDER_CREATE_VERSION : Math.min(WOO_ORDER_LINES_20_CAP, linesVersion))
+      : wooOnOrderLines20Line(wcposVersion) ? (atLeast(wcposVersion, WOO_ORDER_CREATE_20_9_FLOOR) ? WOO_LEDGER_ORDER_CREATE_VERSION : Math.min(WOO_ORDER_LINES_20_CAP, linesVersion))
       : !flagged && wooOnOrderLinesLine(wcposVersion) ? Math.min(WOO_ORDER_LINES_VERSION_CAP, linesVersion) : WOO_BASE_ORDER_CREATE_VERSION;
     const thresholdMinor = wooThresholdMinor(stores[0].variance_threshold, stores[0].currency);
     return {
