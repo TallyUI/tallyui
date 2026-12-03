@@ -17,6 +17,7 @@ import { wooClosures } from './closures';
 import { wooPaymentMethods } from './payment-methods';
 import { wooReceiptTemplates } from './receipt-templates';
 import { wooSettleRefusedOrder } from './commands/settle';
+import { wooOrderEdit } from './order-edit';
 import { version } from '../package.json';
 
 /** One part of X-WCPOS-Client as WCPOS keeps it: lowercase [a-z0-9._-], at most 32 characters. */
@@ -92,6 +93,8 @@ const wooConnectorParts = {
   receiptTemplates: wooReceiptTemplates,
   // WCPOS wcpos/v2/push/orders: cancels an order the store refused, only when its own record shows nothing paid.
   settleRefusedOrder: wooSettleRefusedOrder,
+  // WCPOS wcpos/v2/push/orders update, one field per call (ADR-100).
+  orderEdit: wooOrderEdit,
 
   auth: {
     type: 'WCPOS token',
