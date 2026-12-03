@@ -327,6 +327,11 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
         ...(!partPick && method.capture.mode === 'manual' && method.defaults.rounding ? { rounding: method.defaults.rounding } : {}) }
       : { ...tender, ...units, amountMinor: partPick ? target : figures.appliedMinor, ...(reference ? { reference } : {}) };
   }
+
+  // addTender records an external leg capped at the balance less the legs in motion; the reader is asked for that amount.
+  function externalMinor(method: PaymentMethodDescriptor): number {
+    return Math.min(takeInput(method).amountMinor, dueNow);
+  }
   if (method && (beforeTake || pending)) latest.current.input = takeInput(method);
 
   /** Send: one pending leg through sale.collectTerminalLeg, which owns every write to it; the take claim holds until the collect settles, even past an unmount. */
@@ -336,8 +341,8 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
     const orderId = order.id;
     const { amountMinor } = takeInput(deviceMethod);
     const sent = pick === null ? undefined : pick.picks;
-    // The reader is asked for the recorded leg, which addTender caps at the balance less the legs in motion: the view shows that.
-    const shownMinor = Math.min(amountMinor, Math.max(0, balance - inMotionMinor(order.payments)));
+    // The view shows the recorded, capped amount.
+    const shownMinor = externalMinor(deviceMethod);
     const frozen = beforeTake ? snapshot() : '';
     if (!claimTake(orderId)) return;
     try {
@@ -539,7 +544,7 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
       {unrecorded ? <Text accessibilityRole="alert" testID="tender-terminal-unrecorded" className="text-destructive">{t('pos_checkout.terminal_unrecorded')}</Text> : null}
       {method ? <Pressable testID="tender-take" accessibilityRole="button" aria-busy={pending || undefined} disabled={cannotTake || pending || voiding || sendBlocked}
         onPress={take} className={cn('rounded-md bg-primary px-4 py-3', (cannotTake || sendBlocked) && 'opacity-50')}>
-        <Text className="text-center font-semibold text-primary-foreground">{t(device ? 'pos_checkout.send_amount_to' : 'pos_checkout.take_amount_in', { amount: money(figures.appliedMinor), method: method.title })}</Text>
+        <Text className="text-center font-semibold text-primary-foreground">{t(device ? 'pos_checkout.send_amount_to' : 'pos_checkout.take_amount_in', { amount: money(tenderOf(method).method === 'cash' ? figures.appliedMinor : externalMinor(method)), method: method.title })}</Text>
       </Pressable> : null}
     </View> : null}
 
