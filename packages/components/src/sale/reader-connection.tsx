@@ -78,6 +78,11 @@ export function ReaderConnection({
         if (!active) return;
         const reader = found.find((r) => r.id === rememberedReaderId);
         if (reader) {
+          // Connected during discovery (from settings, say): use it, never re-pair (v2 reader-connection.tsx:96-103).
+          if (driver.status$.get().connection === 'connected' && driver.status$.get().reader?.id === reader.id) {
+            latest.current.onTransport?.(reader.transport);
+            return;
+          }
           await driver.connect?.(reader, latest.current.handoff ?? null);
           if (!active) return;
           latest.current.onTransport?.(reader.transport);

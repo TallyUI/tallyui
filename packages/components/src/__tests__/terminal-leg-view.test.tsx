@@ -146,4 +146,37 @@ describe('TerminalLegView', () => {
     const { container } = render(<TerminalLegView {...props({ phase: 'final', outcome })} />);
     expect(container.innerHTML).toBe('');
   });
+
+  it.each([
+    { phase: 'cancelling', cancel: 'app', text: 'Cancelling…', button: true, hint: false },
+    { phase: 'cancelling', cancel: 'on_device', text: 'Cancel on the reader', button: false, hint: false },
+    { phase: 'confirming', cancel: 'app', text: 'Confirming…', button: false, hint: false },
+  ] as const)('(t11) $phase with a $cancel cancel', ({ phase, cancel, text, button, hint }) => {
+    render(<TerminalLegView {...props({ phase, driver: fakeDriver(cancel) })} />);
+    expect(status().textContent).toBe(text);
+    const cancelButton = screen.queryByTestId('terminal-leg-cancel');
+    if (button) expect(cancelButton?.getAttribute('aria-disabled')).toBe('true');
+    else expect(cancelButton).toBeNull();
+    expect(screen.queryByTestId('terminal-leg-cancel-hint') !== null).toBe(hint);
+  });
+
+  it('(t12) an unknown failure reason is shown as itself', () => {
+    render(<TerminalLegView {...props({ phase: 'final', outcome: 'failed', failureReason: 'some_new_reason' })} />);
+    expect(status().textContent).toContain('some_new_reason');
+  });
+
+  it('(t13) a failed leg\'s current step is red', () => {
+    const driver = fakeDriver();
+    const { rerender } = render(<TerminalLegView {...props({ driver, phase: 'collecting' })} />);
+    rerender(<TerminalLegView {...props({ driver, phase: 'final', outcome: 'failed', failureReason: 'card_declined' })} />);
+    expect(selected(1)).toBe('true');
+    expect(screen.getByTestId('terminal-leg-step-1').getAttribute('data-class')).toContain('text-destructive');
+  });
+
+  it('(t14) final with no outcome reads as a cancelled leg', () => {
+    render(<TerminalLegView {...props({ phase: 'final', outcome: undefined })} />);
+    expect(status().textContent).toBe('Payment cancelled');
+    expect(dotClasses()).not.toContain('bg-destructive');
+    expect(screen.getByTestId('terminal-leg-retry').textContent).toBe('Try again');
+  });
 });

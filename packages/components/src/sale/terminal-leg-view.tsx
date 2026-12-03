@@ -25,7 +25,7 @@ export interface TerminalLegViewProps {
   /** ISO 4217 code of `amountMinor`. */
   currency: string;
   phase: TerminalLegPhase;
-  /** Read when phase is 'final'. */
+  /** Read when phase is 'final'. With phase 'final' and no outcome, the leg reads as cancelled (grey, Try again). */
   outcome?: 'captured' | 'authorized' | 'failed' | 'voided' | null;
   /** The driver's or collectTerminalLeg's reason, e.g. 'card_declined', 'timed_out'. */
   failureReason?: string | null;

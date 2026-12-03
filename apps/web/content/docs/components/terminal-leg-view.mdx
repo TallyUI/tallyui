@@ -39,7 +39,7 @@ It follows WCPOS v2's `terminal-leg-view.tsx`. v2's Details log, the order numbe
 | `amountMinor` | `number` | required | The leg's amount in minor units |
 | `currency` | `string` | required | ISO 4217 code of the amount |
 | `phase` | `TerminalLegPhase` | required | `'starting'`, `'collecting'`, `'confirming'`, `'cancelling'` or `'final'` |
-| `outcome` | `'captured' \| 'authorized' \| 'failed' \| 'voided' \| null` | — | Read when `phase` is `'final'` |
+| `outcome` | `'captured' \| 'authorized' \| 'failed' \| 'voided' \| null` | — | Read when `phase` is `'final'`. With phase `'final'` and no outcome, the leg reads as cancelled (grey, Try again). |
 | `failureReason` | `string \| null` | — | The driver's reason, e.g. `'card_declined'` or `'timed_out'`; an unknown reason shows as itself |
 | `method` | `PaymentMethodDescriptor` | required | The leg's payment method; its title names the reader row |
 | `driver` | `PaymentDriver` | required | The method's driver; its status and `capabilities.cancel` are read |

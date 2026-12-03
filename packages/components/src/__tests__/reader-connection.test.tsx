@@ -1,3 +1,4 @@
+import { StrictMode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { PaymentMethodDescriptor } from '@tallyui/core';
@@ -124,5 +125,46 @@ describe('ReaderConnection', () => {
     await act(async () => {});
     expect(driver.discoverReaders).not.toHaveBeenCalled();
     expect(line()).toBe('No reader connected');
+  });
+
+  it('(rc9) a reader connected during discovery is used as it is', async () => {
+    const driver = fakeDriver();
+    driver.discoverReaders.mockImplementation(async () => {
+      driver.push({ connection: 'connected', reader: wisePad });
+      return [wisePad];
+    });
+    const onTransport = vi.fn();
+    render(<ReaderConnection driver={driver} method={method} rememberedReaderId="r1" onTransport={onTransport} />);
+    await waitFor(() => expect(onTransport).toHaveBeenCalledTimes(1));
+    expect(onTransport).toHaveBeenCalledWith(wisePad.transport);
+    expect(driver.connect).not.toHaveBeenCalled();
+  });
+
+  it('(rc10) StrictMode connects once', async () => {
+    const driver = fakeDriver();
+    driver.discoverReaders.mockResolvedValue([wisePad]);
+    driver.connect.mockImplementation(async () => { driver.push({ connection: 'connected', reader: wisePad }); });
+    const onTransport = vi.fn();
+    render(
+      <StrictMode>
+        <ReaderConnection driver={driver} method={method} rememberedReaderId="r1" handoff={{ token: 't' }} onTransport={onTransport} />
+      </StrictMode>,
+    );
+    await waitFor(() => expect(onTransport).toHaveBeenCalledWith('bluetooth'));
+    await waitFor(() => expect(line()).toBe('WisePad 3 · Connected · 80%'));
+    expect(driver.connect).toHaveBeenCalledTimes(1);
+  });
+
+  it('(rc11) an unmount mid-discovery connects nothing', async () => {
+    const driver = fakeDriver();
+    let resolve!: (readers: ReaderInfo[]) => void;
+    driver.discoverReaders.mockReturnValue(new Promise<ReaderInfo[]>((r) => { resolve = r; }));
+    const onTransport = vi.fn();
+    const { unmount } = render(<ReaderConnection driver={driver} method={method} rememberedReaderId="r1" onTransport={onTransport} />);
+    unmount();
+    resolve([wisePad]);
+    await act(async () => {});
+    expect(driver.connect).not.toHaveBeenCalled();
+    expect(onTransport).not.toHaveBeenCalled();
   });
 });
