@@ -2,9 +2,10 @@ import { useMemo, useState } from 'react';
 import { ScrollView, Text } from 'react-native';
 import { Stack, router } from 'expo-router';
 import { Button, SalesCardPanel, SalesRoom, Text as ButtonText, type SalesFilters, type SalesPanelId } from '@tallyui/components';
-import { comparisonRange, daysOf, presetRange, salesFigures, type ReportOrder, type ReportRefund } from '@tallyui/pos';
+import { comparisonRange, daysOf, inRange, presetRange, salesFigures, type ReportOrder, type ReportRefund } from '@tallyui/pos';
 
 const TIMEZONE = 'Pacific/Auckland';
+const ORDER_TIME = new Intl.DateTimeFormat('en-US', { timeZone: TIMEZONE, hourCycle: 'h23', hour: '2-digit', minute: '2-digit' });
 const HOUR = 3_600_000;
 const coffee = { id: 'drinks', name: 'Drinks' };
 const bakery = { id: 'bakery', name: 'Bakery' };
@@ -22,6 +23,7 @@ const ORDERS = FIXTURES.map(([hoursAgo, status, cashierId, registerId, totalMino
   const order: ReportOrder = {
     id: `o${i}`, cashierId, at: new Date(Date.now() - hoursAgo * HOUR).toISOString(), totalMinor, taxMinor, discountMinor: i % 4 === 0 ? 100 : 0,
     inStore: i % 3 !== 2,
+    ...(i % 3 === 0 ? { reference: `10${i}` } : {}),
     lines: [
       { key: 'flat-white', name: 'Flat white', quantity: 2, netMinor: Math.round((totalMinor - taxMinor) * 0.6), taxMinor: 0, costMinor: 180, category: coffee, brand: house },
       { key: 'scone', name: 'Cheese scone', quantity: 1, netMinor: Math.round((totalMinor - taxMinor) * 0.4), taxMinor: 0, costMinor: i === 0 ? null : 120, category: bakery },
@@ -36,8 +38,8 @@ const REFUNDS: ReportRefund[] = [
   { id: 'r1', orderId: 'o1', at: new Date(Date.now() - 3 * HOUR).toISOString(), amountMinor: 450 },
   { id: 'r2', orderId: 'o6', at: new Date(Date.now() - 150 * HOUR).toISOString(), amountMinor: 900 },
 ];
-// The cards with a detail panel; Orders and Refunds have none yet.
-const PANELS: SalesPanelId[] = ['payments', 'where-sold', 'products', 'categories', 'brands', 'taxes', 'cashiers'];
+// The cards with a detail panel; Refunds has no panel yet.
+const PANELS: SalesPanelId[] = ['orders', 'payments', 'where-sold', 'products', 'categories', 'brands', 'taxes', 'cashiers'];
 const cashierName = (id: string) => ({ u1: 'Aroha', u2: 'Sam' } as Record<string, string>)[id];
 
 export default function SalesRoomScreen() {
@@ -46,11 +48,17 @@ export default function SalesRoomScreen() {
   }));
   const [opened, setOpened] = useState<string>();
   const [exported, setExported] = useState<string>();
+  const [leftOut, setLeftOut] = useState<ReadonlySet<string>>(() => new Set());
   const panel = PANELS.find((id) => id === opened);
+  const filteredOrders = useMemo(() => ORDERS.filter((row) => (filters.status === 'all' || row.status !== 'on-hold')
+    && (!filters.cashierId || row.cashierId === filters.cashierId)
+    && (!filters.registerId || row.registerId === filters.registerId)).map((row) => row.order),
+  [filters.status, filters.cashierId, filters.registerId]);
+  const periodOrders = useMemo(() => filteredOrders.filter((order) => inRange(order.at, filters.range, TIMEZONE))
+    .sort((newer, older) => older.at.localeCompare(newer.at)), [filteredOrders, filters.range]);
   const figures = useMemo(() => {
-    const orders = ORDERS.filter((row) => (filters.status === 'all' || row.status !== 'on-hold')
-      && (!filters.cashierId || row.cashierId === filters.cashierId)
-      && (!filters.registerId || row.registerId === filters.registerId)).map((row) => row.order);
+    const excludedIds = new Set(periodOrders.filter((order) => leftOut.has(order.id)).map((order) => order.id));
+    const orders = filteredOrders.filter((order) => !excludedIds.has(order.id));
     const ids = new Set(orders.map((order) => order.id));
     const oneDay = filters.preset === 'custom'
       ? daysOf(filters.range).length === 1 : filters.preset === 'today' || filters.preset === 'yesterday';
@@ -59,7 +67,7 @@ export default function SalesRoomScreen() {
       bucket: oneDay ? 'hour' : 'day',
       compare: comparisonRange(filters.range, oneDay ? filters.compare : 'previous', filters.preset === 'custom' ? undefined : filters.preset),
     });
-  }, [filters]);
+  }, [filters, filteredOrders, periodOrders, leftOut]);
 
   return (
     <>
@@ -79,6 +87,7 @@ export default function SalesRoomScreen() {
       </ScrollView>
       {panel && (
         <SalesCardPanel card={panel} figures={figures} currency="NZD" scope={`${figures.range.from} – ${figures.range.to}`}
+          orders={periodOrders} leftOut={leftOut} onLeftOutChange={setLeftOut} orderTime={(order) => ORDER_TIME.format(new Date(order.at))}
           cashierName={cashierName} onClose={() => setOpened(undefined)} onExportCsv={(csv, filename) => setExported(filename)}
           onPrint={(table) => { console.info('report print', table.head, table.rows.length); return true; }} />
       )}
