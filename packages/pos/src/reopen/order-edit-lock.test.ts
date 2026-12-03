@@ -55,7 +55,8 @@ describe('orderEditLock (ADR-100 d5, d9)', () => {
   });
 
   it('(k8) locks while this till holds the reopened sale, after offline', () => {
-    expect(orderEditLock({ ...base, heldHere: true })).toBe('reopen');
+    expect(orderEditLock({ ...base, heldHere: true })).toBe('held');
+    expect(orderEditLock({ ...base, heldHere: true, rows: [row('pending')] })).toBe('held');
     expect(orderEditLock({ ...base, heldHere: false })).toBeNull();
     expect(orderEditLock({ ...base, heldHere: true, online: false })).toBe('offline');
   });
