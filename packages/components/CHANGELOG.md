@@ -1,5 +1,68 @@
 # @tallyui/components
 
+## 6.8.0
+
+### Minor Changes
+
+- 78b75dd: `Catalogue` can debounce its search as WCPOS v2 does (`searchDebounceMs`, v2 uses 250) and find products by extra app-given text (`searchText`, e.g. a store's added search fields); `searchProducts` takes the same accessor as an optional fourth argument. Both are opt-in; without them nothing changes.
+- 46b7931: `ChargeForm` offers opt-in Virtual and Downloadable rows for custom items that start switched on when added and send `false` when removed.
+- 5c4dd02: Add optional per-node copy to JsonTree and RecordTabs, make long strings keyboard-expandable, show container arrows, improve dark-theme contrast, and localize tree text and close labels.
+- 43d62df: New `JsonTree`: a read-only JSON inspector as WCPOS v2's record dialogs show (nested containers closed past depth 1, no type labels, item counts, long strings cut with tap-to-expand), in plain React Native with no new dependency.
+- 39168da: `@tallyui/core`: order.create version 14 is 13 plus a custom line's `custom.virtual?: true` and `custom.downloadable?: true`, informational facts that set the store product's flags (ADR-099, `docs/contract/order-create-v14.md`). `ServerCapabilities.customLineFacts` (`{ virtual?: true; downloadable?: true }`) lists the facts a server records, and `parseInfoCapabilities` reads it. `precheckCommand` refuses either fact below 14, and `payloadShapeErrors` accepts only the literal `true` on a custom line.
+
+  `@tallyui/pos`: `pos_orders` goes to schema version 26 (identity migration) and stores the facts; `ORDER_CREATE_MAX_VERSION` is 14. The till sends 14 only when the cap allows it and the store's `customLineFacts` lists every fact on the sale (pass `getCustomLineFacts` to `useOrderOutbox`; without it the till never sends 14, even when the cart offers the facts); otherwise it sends 13 or lower without the facts, keeps them stored, and the order view marks them not sent. `useSale().addCustomLine` takes `virtual` and `downloadable` and refuses one the store does not list with `CUSTOM_FACT_REFUSED`. A store on an older cap, such as a WooCommerce store below order.create 14, never offers the facts.
+
+- 22409fe: Add OrderEditForm, the order detail Edit tab: one field per call with conflict, refusal and locked states (ADR-100).
+- 96af8f8: `OrderEditStatus` and `OrderEditForm`'s status row take an optional `unavailable` list: targets the order cannot take now, each shown under the status select with the connector's reason (ADR-100).
+- 054ecba: OrderTable takes dayOf for v2's day headings under the date sort, and loading for skeleton rows.
+- 22da335: OrderTable with onOpen takes v2's row keyboard on the web: the up and down arrows move between orders, skipping day headings, and Enter opens the focused one.
+- 5afd281: Add `OrderTable`, WCPOS v2's orders table: host columns, a header that toggles each sort asc and desc, client or host-controlled sorting, and an "Open order" chevron.
+- 4b60a97: RecordTabs: a record's own tabs plus a JSON tab (JsonTree), as WCPOS v2's record dialog.
+- 28856db: New `SaleWarningToast`, WCPOS v2's backorder warning toast: mount it once beside `AddedToCartToast` with `warning={sale.warning}`, and each new warning shows "Shirt will be backordered" for 4 seconds, in its own slot below the add toast. A warning present at mount never shows.
+- 1387aa1: Add Shipping and Edit shipping offer a Shipping Method select, as WCPOS v2, when `ChargeForm` or `Cart` is given `shippingMethods`: the chosen id goes on the shipping line as `methodId`. Without the prop nothing changes.
+- 2c269c5: useStoreOrderColumns: WCPOS v2's orders columns for StoreOrder rows, with tap-to-filter status and customer chips and a refund line under the total.
+- 805da7a: Show what an under-charged terminal leg took and let the cashier void it on a supported reader or confirm a refund made on the reader.
+- b032c99: `TenderPane` and `Tender` take `drivers` (a `PaymentDriverRegistry`) and `onOpenReaderSettings`. A device-capture method whose provider has a driver gets a tile with a reader status dot; selecting it shows the reader line above the keypad and turns Take into Send, which records one pending leg through the new `sale.collectTerminalLeg` and shows the terminal leg view until the reader settles. The leg counts as paid only once captured, and Complete sale stays the cashier's press. Without `drivers`, the pane is unchanged.
+- d9e0fde: Adds `TerminalLegView`, `ReaderConnection` and `useDriverStatus`, WCPOS v2's terminal leg view, reader line and driver status hook over the `PaymentDriver` port; nothing wires them into `TenderPane` yet.
+- 2699abe: `@tallyui/connector-woocommerce`: a stock WCPOS 2.0.7+ store with exclusive prices now advertises order.create 14 and declares `customLineFacts: { virtual: true, downloadable: true }`; no other store declares it. The transport writes a custom line's `virtual: true` and `downloadable: true` only inside that line's `_woocommerce_pos_data` JSON, after `price`, `regular_price` and `tax_status`, which WCPOS reads to set the product's flags (ADR-099 d7). A sale without the facts maps to the same bytes as before.
+
+  `@tallyui/components`: the cart's Add charge form shows the "+ Virtual" and "+ Downloadable" rows on a custom item only for a fact the store lists at order.create 14, and passes the chosen facts to `useSale().addCustomLine` (ADR-099 d4).
+
+### Patch Changes
+
+- 40a92c2: `AddressFields` takes `disabled`: every part is read-only and the Country and State pickers do not open. `OrderEditForm` passes it under `locked`, so a locked form's billing and shipping parts are no longer editable.
+- b179756: Barcode input sources: the row menu icon follows the active icon set.
+- 947dc90: POSLayout: in the split layout the column that gives way (products when checkout opens, checkout when it closes, or the previous `columnKey`) now fades out over 200 ms while the new one fades in, as WCPOS v2's crossfade does. It stays mounted but inert to taps and the screen reader during the fade, then unmounts. Reduced motion and the stacked layout swap at once, as before.
+- 2dfbc8e: A `destructive-text` ink keeps destructive words at AA on muted surfaces; the Closures day heading uses it.
+- fdeab0e: The JSON tree's copy button draws a `copy` icon (a new icon name, mapped in the tabler, hugeicons and phosphor sets) instead of the `⧉` character, which older Android fonts lack.
+- c011866: OrderEditForm takes the 'held' lock (a sale on this till holds the reopened order) and says why.
+- cc85fa2: Dragging a cart line on web no longer paints a text selection over the catalogue.
+- 3e41885: A cart line drag on web no longer springs back when the pointer leaves the cart panel.
+- e0b1b57: TenderPane disables unavailable reader methods, shows the driver's reason, and blocks Send if the selected reader method becomes unavailable. Methods that use the provider's own sign-in remain selectable when signed out.
+- 4862d4e: Terminal over-charges stay pending until the cashier voids the full amount taken or confirms its refund on the reader.
+- 619d336: Translate connectivity and added-to-cart toasts and scanner input sources through the components catalogue.
+- Updated dependencies [429e100]
+- Updated dependencies [78b75dd]
+- Updated dependencies [033bf22]
+- Updated dependencies [2dfbc8e]
+- Updated dependencies [6ecb9a9]
+- Updated dependencies [39168da]
+- Updated dependencies [e6d40a2]
+- Updated dependencies [96af8f8]
+- Updated dependencies [412f0c1]
+- Updated dependencies [5680534]
+- Updated dependencies [a9f7d80]
+- Updated dependencies [6a1fcaa]
+- Updated dependencies [6cc460b]
+- Updated dependencies [93b6ff3]
+- Updated dependencies [b032c99]
+- Updated dependencies [4862d4e]
+- Updated dependencies [bd4da78]
+  - @tallyui/pos@6.8.0
+  - @tallyui/theme@6.8.0
+  - @tallyui/core@6.8.0
+  - @tallyui/primitives@6.8.0
+
 ## 6.7.0
 
 ### Minor Changes

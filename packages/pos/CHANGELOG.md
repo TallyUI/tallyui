@@ -1,5 +1,42 @@
 # @tallyui/pos
 
+## 6.8.0
+
+### Minor Changes
+
+- 429e100: `useSale()` gains `warning`, as WCPOS v2's backorder notice: with the store's `preventOverselling` on, an add or quantity raise past stock on a product whose backorders are `notify` still goes through and sets `warning` to `{ kind: 'backorder', name, seq }`. `seq` grows on every warning, so a host shows each one once. Nothing renders it yet; place a warning toast in the host (a components toast follows).
+- 78b75dd: `Catalogue` can debounce its search as WCPOS v2 does (`searchDebounceMs`, v2 uses 250) and find products by extra app-given text (`searchText`, e.g. a store's added search fields); `searchProducts` takes the same accessor as an optional fourth argument. Both are opt-in; without them nothing changes.
+- 033bf22: Add `collectTerminalLeg` to record a pending terminal payment and apply the reader's outcome to the sale.
+- 39168da: `@tallyui/core`: order.create version 14 is 13 plus a custom line's `custom.virtual?: true` and `custom.downloadable?: true`, informational facts that set the store product's flags (ADR-099, `docs/contract/order-create-v14.md`). `ServerCapabilities.customLineFacts` (`{ virtual?: true; downloadable?: true }`) lists the facts a server records, and `parseInfoCapabilities` reads it. `precheckCommand` refuses either fact below 14, and `payloadShapeErrors` accepts only the literal `true` on a custom line.
+
+  `@tallyui/pos`: `pos_orders` goes to schema version 26 (identity migration) and stores the facts; `ORDER_CREATE_MAX_VERSION` is 14. The till sends 14 only when the cap allows it and the store's `customLineFacts` lists every fact on the sale (pass `getCustomLineFacts` to `useOrderOutbox`; without it the till never sends 14, even when the cart offers the facts); otherwise it sends 13 or lower without the facts, keeps them stored, and the order view marks them not sent. `useSale().addCustomLine` takes `virtual` and `downloadable` and refuses one the store does not list with `CUSTOM_FACT_REFUSED`. A store on an older cap, such as a WooCommerce store below order.create 14, never offers the facts.
+
+- e6d40a2: `@tallyui/core`: add the optional `orderEdit` connector surface (ADR-100): one stored-order field per call, compare-and-set, never queued or forced; with `decideOrderEdit` and the status guard.
+
+  `@tallyui/pos`: add `orderEditLock`: why a stored order's Edit tab is locked (offline, storage, `held` while this till's live or parked sale holds the reopened order, or `reopen` while a reopened sale is still unsent).
+
+  `@tallyui/core`: `decideOrderEdit` takes the connector's `fields` as an optional third argument and refuses a change to an unlisted field, or an unlisted compound address part, as `invalid`.
+
+  `@tallyui/pos`: `useSale().holdsStoreOrder(orderId, { ignoreReceipt: true })` leaves out the live sale while its receipt shows, for the order-edit lock; without the option it is unchanged.
+
+- 5680534: `useOrderEdit` wires a connector's `orderEdit` (ADR-100) to `OrderEditForm`: rows from the edit snapshot, one `update` per save, the `orderEditLock` lock, and a re-read of the order with `getOrders` after a save on the customer, an address or the status, so the View tab shows the store's recalculated totals.
+- a9f7d80: isValidQuantity and QUANTITY_PLACES (ADR-091). updateQuantity and setQuantity now refuse a part or non-finite quantity, as addLine does, and splitLine refuses a part-quantity line with SPLIT_PART_QUANTITY.
+- 6cc460b: resolvePartialLeg resolves an under-charged terminal leg on a cashier's press: void on the reader (new optional PaymentDriver.void) or a cashier-confirmed refund. The partial keeps who resolved it and when; a leg that had a partial is never removed, and the sale cannot be closed while one is unresolved.
+- b032c99: `TenderPane` and `Tender` take `drivers` (a `PaymentDriverRegistry`) and `onOpenReaderSettings`. A device-capture method whose provider has a driver gets a tile with a reader status dot; selecting it shows the reader line above the keypad and turns Take into Send, which records one pending leg through the new `sale.collectTerminalLeg` and shows the terminal leg view until the reader settles. The leg counts as paid only once captured, and Complete sale stays the cashier's press. Without `drivers`, the pane is unchanged.
+- 4862d4e: Terminal over-charges stay pending until the cashier voids the full amount taken or confirms its refund on the reader.
+- bd4da78: An under-charged terminal leg (the reader took less than the leg) is kept as a pending partial, never recorded paid; a new external leg, a status change, removal and void are refused until it is resolved. It survives park and resume.
+
+### Patch Changes
+
+- 6ecb9a9: The till no longer voids an authorized or captured card-reader leg, and `removeTender` refuses to remove one that is pending or authorized. A reopened leg is never voided or removed at the till. The new optional `Payment.captureMode` records how the payment was taken and survives parking and resuming the sale. `collectTerminalLeg` sets it; a host that records a reader payment itself must pass the method's `capture.mode` as `addTender`'s `captureMode`, or the payment is judged as manual. Voiding a pending card-reader leg still does not cancel the reader.
+- 6a1fcaa: A resumed register session now records the store session's id (`session.id` of the resume answer) in `server_session_id`, as ADR-078 decision 2 says, instead of the till's own id from `resumed.fromSessionId`. An open, counting or conflict session that already holds its own id there is corrected the next time its register's results are adopted; a closed, superseded or abandoned session keeps the old value (nothing in TallyUI reads the field yet).
+- 93b6ff3: `sortProducts` treats a non-finite number (`NaN`, `Infinity`, `-Infinity`) as a missing value: it sorts last in either direction and keeps its input order. Before, a `NaN` key, such as `Date.parse` of a malformed date, broke the comparator and left the order unstable.
+- Updated dependencies [39168da]
+- Updated dependencies [e6d40a2]
+- Updated dependencies [96af8f8]
+- Updated dependencies [412f0c1]
+  - @tallyui/core@6.8.0
+
 ## 6.7.0
 
 ### Minor Changes

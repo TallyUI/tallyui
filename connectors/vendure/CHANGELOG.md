@@ -1,5 +1,16 @@
 # @tallyui/connector-vendure
 
+## 6.8.0
+
+### Patch Changes
+
+- 648da7b: Every request goes through `SyncContext.fetch` when the host passes one (it was ignored on `@tallyui/connector-medusa`, `@tallyui/connector-vendure` and `@tallyui/connector-shopify`). This includes Medusa's customer search, create, get and update, and the capability re-read on Medusa and Vendure.
+- Updated dependencies [39168da]
+- Updated dependencies [e6d40a2]
+- Updated dependencies [96af8f8]
+- Updated dependencies [412f0c1]
+  - @tallyui/core@6.8.0
+
 ## 6.7.0
 
 ### Patch Changes
