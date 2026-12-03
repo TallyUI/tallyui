@@ -25,7 +25,9 @@ const toResult = (result: OrderEditResult): OrderEditSaveResult<string> =>
     ? { value: snapshot.customerNote,
         onSave: async ({ from, to }) => toResult(await orderEdit.update(context, orderId, { field: 'customerNote', from, to })) }
     : { value: snapshot.readOnly?.customerNote?.value ?? '', reason: snapshot.readOnly?.customerNote?.reason }}
-  status={{ value: order.status, label: statusLabel, options: snapshot.status?.options ?? [], unavailable: snapshot.status?.unavailable, onSave: saveStatus }}
+  status={snapshot.status
+    ? { value: order.status, label: statusLabel, options: snapshot.status.options, unavailable: snapshot.status.unavailable, onSave: saveStatus }
+    : { value: order.status, label: statusLabel, options: [], reason: snapshot.readOnly?.status?.reason }}
   locked={orderEditLock({ online, storageDegraded, heldHere, storeOrderId: orderId, rows }) ?? undefined}
 />
 ```
@@ -44,7 +46,7 @@ Put it in an `Edit` tab of [RecordTabs](/docs/components/record-tabs), after Vie
 
 ## How it behaves
 
-**Only the rows you pass.** A row is drawn only when its prop is passed, so a field the connector does not list never shows. With no row props, the form shows only "Nothing on this order can be edited here." A row passed without `onSave` is read-only and shows its `reason`, in the connector's words.
+**Only the rows you pass.** A row is drawn only when its prop is passed, so a field the connector does not list never shows. With no row props, the form shows only "Nothing on this order can be edited here." A row passed without `onSave` is read-only and shows its `reason`, in the connector's words. Pass the connector's `snapshot.readOnly.<field>.reason` there, as the example does for the note and the status; without it a read-only row shows no reason.
 
 **An explicit verb on every row.** Picking a status or a customer only stages it: Update status and Change customer send it, because those writes have effects in the store. The customer note and each address have their own Save. A verb stays disabled until its draft differs from the row's base.
 

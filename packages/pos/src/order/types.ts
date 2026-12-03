@@ -217,7 +217,7 @@ export interface Payment {
   method: string;
   /** The payment method's own id on the platform, kept for labels and takings (`legMethodId`); `method` decides cash. */
   methodId?: string;
-  /** The capture mode of the method that took this leg (`PaymentMethodDescriptor.capture.mode`); absent means manual. Set by `collectTerminalLeg`. The till voids a non-manual leg only while it is pending. */
+  /** The capture mode of the method that took this leg (`PaymentMethodDescriptor.capture.mode`); absent means manual. Set by `collectTerminalLeg`, or passed to `addTender`; an empty or over-32-character mode is kept as `'unknown'`, which counts as non-manual. The till voids a non-manual leg only while it is pending. */
   captureMode?: string;
   /** Absent means captured; only captured legs count toward paidMinor. */
   status?: PaymentLegStatus;
