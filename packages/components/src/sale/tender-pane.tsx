@@ -349,7 +349,7 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
       setUnrecorded(false);
       if (beforeTake) {
         let answer: boolean;
-        try { answer = await beforeTake({ methodId: deviceMethod.id, amountMinor: figures.appliedMinor }); } catch { answer = false; }
+        try { answer = await beforeTake({ methodId: deviceMethod.id, amountMinor: shownMinor }); } catch { answer = false; }
         if (answer !== true || !mounted.current) return;
         if (snapshot() !== frozen) { setSaleChanged(true); return; }
       }
@@ -386,7 +386,7 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
     if (!claimTake(order.id)) return;
     void (async () => {
       let answer: boolean;
-      try { answer = await beforeTake({ methodId: method.id, amountMinor: figures.appliedMinor }); }
+      try { answer = await beforeTake({ methodId: method.id, amountMinor: tenderOf(method).method === 'cash' ? figures.appliedMinor : externalMinor(method) }); }
       catch { answer = false; }
       if (answer !== true || !mounted.current) { releaseTake(order.id); return; }
       outstanding.current.add(order.id);
