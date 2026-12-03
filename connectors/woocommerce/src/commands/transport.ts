@@ -106,6 +106,18 @@ function wooAddress(address: OrderAddress | undefined): Record<string, string> {
   return Object.fromEntries(WOO_ADDRESS_KEYS.flatMap(([ours, theirs]) => typeof address?.[ours] === 'string' ? [[theirs, address[ours]]] : []));
 }
 
+// Stock WCPOS 2.0.7's tax id types (v2.0.7 includes/Services/Tax_Id_Types.php all_types()): one entry of any other type fails the
+// whole push with 400 woocommerce_pos_rest_invalid_tax_ids (API/V2/Write_Controller.php:663-697), so such an id goes as
+// `other` with its type as the label (Tax_Id_Writer.php:83 keeps it).
+const WOO_TAX_ID_TYPES: ReadonlySet<string> = new Set(['eu_vat', 'gb_vat', 'au_abn', 'br_cpf', 'br_cnpj', 'in_gst', 'it_cf', 'it_piva',
+  'es_nif', 'ar_cuit', 'sa_vat', 'ca_gst_hst', 'us_ein', 'de_ust_id', 'de_steuernummer', 'de_hrb', 'nl_kvk', 'fr_siret', 'fr_siren',
+  'gb_company', 'ch_uid', 'other']);
+
+function wooTaxId({ type, value, country }: { type: string; value: string; country?: string }) {
+  const known = WOO_TAX_ID_TYPES.has(type);
+  return { type: known ? type : 'other', value, ...(country !== undefined ? { country } : {}), ...(known ? {} : { label: type }) };
+}
+
 export function toWooOrderPayload(envelope: OrderCreateEnvelope, local?: WooLocalOrder, options?: { paymentsList?: boolean; ledger?: boolean; methods?: WooRecordMethods }): { payload: Record<string, unknown>; money?: WooMoneyCommand[] } | { error: { code: string; message: string } } {
   const p = envelope.payload;
   if (p.payments.length === 0 || (p.payments.length > 1 && !options?.paymentsList)) {
@@ -186,7 +198,10 @@ export function toWooOrderPayload(envelope: OrderCreateEnvelope, local?: WooLoca
       const value = line.attributes?.[name];
       return key && value ? [{ key, value }] : [];
     });
-    const lineMeta = [...(p.coupons?.length ? [{ key: '_woocommerce_pos_data', value: JSON.stringify({ price, regular_price }) }] : []), ...picked];
+    // Version 12: an edited catalogue SKU goes as hidden `_sku` line meta; WCPOS unsets a catalogue line's top-level sku
+    // (v2.0.7 Sync/Order_Write_Payload.php:633-640).
+    const lineMeta = [...(p.coupons?.length ? [{ key: '_woocommerce_pos_data', value: JSON.stringify({ price, regular_price }) }] : []), ...picked,
+      ...(!custom && line.sku !== undefined ? [{ key: '_sku', value: line.sku }] : [])];
     line_items.push(custom ? {
       product_id: 0, name: custom.name, ...(custom.sku ? { sku: custom.sku } : {}), quantity: line.quantity, subtotal, total,
       tax_class: custom.taxClass ?? '', meta_data: [{ key: '_woocommerce_pos_data',
@@ -226,6 +241,10 @@ export function toWooOrderPayload(envelope: OrderCreateEnvelope, local?: WooLoca
   }
   // v8 sends addresses with the tax meta; v11 sends informational addresses without it, so WCPOS stores them and taxes on the base.
   if (p.taxAddress) meta_data.push({ key: '_woocommerce_pos_tax_based_on', value: p.taxAddress });
+  // Version 12: the order's custom fields; a plain `is_vat_exempt` (MySQL meta_key matching is case-insensitive) is a Woo tax
+  // input, so the till's own taxExempt stays its only source.
+  for (const { key, value } of p.meta ?? []) if (key.toLowerCase() !== 'is_vat_exempt') meta_data.push({ key, value });
+  const tax_ids = (p.customer?.taxIds ?? []).map(wooTaxId);
   const billing = { ...(p.customer?.email ? { email: p.customer.email } : {}), ...wooAddress(p.customer?.billing) };
   const shipping = p.customer?.shipping ? wooAddress(p.customer.shipping) : undefined;
   // WCPOS 2.0 pushes only open statuses and strips money keys (v2.0.4 Writers/Pushable_Document.php:36,68-70; Services/
@@ -249,6 +268,7 @@ export function toWooOrderPayload(envelope: OrderCreateEnvelope, local?: WooLoca
     ...(p.customer?.customerId && /^\d+$/.test(p.customer.customerId) ? { customer_id: Number(p.customer.customerId) } : {}),
     ...(Object.keys(billing).length ? { billing } : {}),
     ...(shipping ? { shipping } : {}),
+    ...(tax_ids.length ? { tax_ids } : {}),
     // Version 7 (ADR-083): the till froze and cut the note already, and wc/v3 sanitises it; no note, no key.
     ...(typeof p.note === 'string' && p.note.length > 0 ? { customer_note: p.note } : {}),
   } };
