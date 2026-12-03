@@ -50,6 +50,10 @@
     "packages/primitives": {
       // Platform files that the bundler resolves.
       "entry": ["src/**/*.web.{ts,tsx}"]
+    },
+    "packages/components": {
+      // The jsdom stand-in for uniwind, loaded only through the vitest.config.ts alias (#1686).
+      "entry": ["src/__tests__/uniwind-stub.ts"]
     }
   }
 }

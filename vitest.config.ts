@@ -39,6 +39,8 @@ export default defineConfig({
       // React Native → Web for component rendering in tests
       'react-native': 'react-native-web',
       'react-native-svg': path.resolve(__dirname, 'packages/components/node_modules/react-native-svg/src/elements.web.ts'),
+      // uniwind needs CSSRuleList at import, which jsdom lacks; web icons never call it and the native icon test mocks it (#1686).
+      'uniwind': path.resolve(__dirname, 'packages/components/src/__tests__/uniwind-stub.ts'),
       // Deduplicate React to a single copy (prevents "multiple copies" errors)
       'react': path.resolve(__dirname, 'node_modules/react'),
       'react-dom': path.resolve(__dirname, 'node_modules/react-dom'),
