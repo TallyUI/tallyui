@@ -118,6 +118,7 @@
 	"order_edit.refused": "The store refused this change.",
 	"order_edit.shipping": "Shipping address",
 	"order_edit.status": "Status",
+	"order_edit.unavailable": "{label}: {reason}",
 	"order_edit.update_status": "Update status",
 	"pos_cart.amount_includes_tax": "Amount Includes Tax",
 	"pos_cart.changes_save_to_order": "Changes save to this order",

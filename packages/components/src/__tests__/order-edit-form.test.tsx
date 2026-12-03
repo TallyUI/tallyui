@@ -312,4 +312,37 @@ describe('OrderEditForm', { timeout: 20_000 }, () => {
     expect(screen.getByRole('group', { name: 'Customer note' })).toBe(byId(`${ID}-note`));
     expect(screen.getByRole('group', { name: 'Billing address' })).toBe(byId(`${ID}-billing`));
   });
+
+  const HELD = { value: 'cancelled', label: 'Cancelled', reason: 'Refund the payment first' };
+
+  it('(f18) unavailable: each target shows as a muted line with its reason and is not in the list', () => {
+    render(<OrderEditForm status={{ value: 'pending', label: 'Pending', options: OPTIONS.slice(0, 2), unavailable: [HELD], onSave: saver() }} />);
+    expect(byId(`${ID}-status-unavailable-cancelled`).textContent).toBe('Cancelled: Refund the payment first');
+    fireEvent.click(byId(`${ID}-status-select`));
+    expect(screen.queryByTestId(`${ID}-status-select-cancelled`)).toBeNull();
+    expect(byId(`${ID}-status-select-on-hold`)).toBeTruthy();
+  });
+
+  it('(f19) a value in both options and unavailable is unavailable', () => {
+    render(<OrderEditForm status={{ value: 'pending', label: 'Pending', options: OPTIONS, unavailable: [HELD], onSave: saver() }} />);
+    fireEvent.click(byId(`${ID}-status-select`));
+    expect(screen.queryByTestId(`${ID}-status-select-cancelled`)).toBeNull();
+    expect(byId(`${ID}-status-unavailable-cancelled`).textContent).toBe('Cancelled: Refund the payment first');
+  });
+
+  it('(f20) only unavailable targets: the row is read-only and draws no line', () => {
+    render(<OrderEditForm status={{ value: 'pending', label: 'Pending', options: OPTIONS.slice(2), unavailable: [HELD], reason: 'Nothing to change',
+      onSave: saver() }} />);
+    expect(screen.queryByTestId(`${ID}-status-select`)).toBeNull();
+    expect(screen.queryByTestId(`${ID}-status-save`)).toBeNull();
+    expect(byId(`${ID}-status-reason`).textContent).toBe('Nothing to change');
+    expect(screen.queryByTestId(`${ID}-status-unavailable-cancelled`)).toBeNull();
+  });
+
+  it('(f21) without unavailable the row is unchanged', () => {
+    const { container } = render(<OrderEditForm status={status(saver())} />);
+    expect(container.querySelector(`[data-testid^="${ID}-status-unavailable"]`)).toBeNull();
+    fireEvent.click(byId(`${ID}-status-select`));
+    for (const option of OPTIONS) expect(byId(`${ID}-status-select-${option.value}`)).toBeTruthy();
+  });
 });
