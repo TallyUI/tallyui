@@ -14,6 +14,7 @@ import {
   UsersIcon,
   createSvgIcon,
 } from '../ui';
+import { CopyIcon } from '../ui/icon/copy-icon';
 
 describe('SearchIcon', () => {
   it('renders with and without a label without console errors', () => {
@@ -114,4 +115,17 @@ describe("WCPOS v2's nav icons", () => {
     expect(drawn.map((path) => path.getAttribute('d'))).toEqual(paths);
     if (name === 'DiscountIcon') expect(drawn[1]?.getAttribute('fill')).toBe('currentColor');
   });
+});
+
+// Lucide copy (ISC), TallyUI's own `copy` glyph: v2 has none.
+it('CopyIcon draws the Lucide copy glyph with no icon set', () => {
+  expect(CopyIcon.displayName).toBe('CopyIcon');
+  const { container } = render(<CopyIcon />);
+  const svg = container.querySelector('svg');
+  expect(svg?.getAttribute('viewBox')).toBe('0 0 24 24');
+  const rect = svg?.querySelector('rect');
+  expect([rect?.getAttribute('width'), rect?.getAttribute('height'), rect?.getAttribute('x'), rect?.getAttribute('y'), rect?.getAttribute('rx')])
+    .toEqual(['14', '14', '8', '8', '2']);
+  expect(Array.from(svg?.querySelectorAll('path') ?? []).map((path) => path.getAttribute('d')))
+    .toEqual(['M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2']);
 });
