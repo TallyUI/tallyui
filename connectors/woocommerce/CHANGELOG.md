@@ -1,5 +1,13 @@
 # @tallyui/connector-woocommerce
 
+## 6.9.0
+
+### Patch Changes
+
+- d7dc9dd: Order edit: a gateway-attempt entry that stock WCPOS would not read (not an object, or no string `fate`) now counts as unreadable, so On hold is not offered on that order.
+- 1e88008: An inclusive-price store on stock WCPOS 2.0.7+ now gets order.create 14 like an exclusive one (#1667 proven live).
+  - @tallyui/core@6.9.0
+
 ## 6.8.0
 
 ### Minor Changes
