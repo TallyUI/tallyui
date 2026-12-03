@@ -45,7 +45,7 @@ A held leg, one taken before the sale was reopened or one the store or a closed 
 | `sale` | `ReturnType<typeof useSale>` | required | The sale from [useSale](/docs/pos) |
 | `state` | `TenderState` | required | The tender reducer's state, from `tenderReducer` in `@tallyui/pos` |
 | `dispatch` | `(action: TenderAction) => void` | required | The reducer's dispatch; the pane sends method picks, keypad keys, entries and recorded legs |
-| `methods` | `PaymentMethodDescriptor[]` | `defaultPaymentMethods()` | The methods offered: each manual-capture descriptor gets a tile and records its wire method (`cash` or `external`) plus its own id as `methodId`; other capture modes are not shown |
+| `methods` | `PaymentMethodDescriptor[]` | `defaultPaymentMethods()` | The methods offered: each manual-capture descriptor gets a tile and records its wire method (`cash` or `external`) plus its own id as `methodId`; a device-capture descriptor gets a tile only when `drivers` holds its provider; other capture modes are not shown |
 | `ledger` | `boolean` | `true` | Draws the payments ledger in the pane; pass `false` when Cart's `tenderLedger` shows it in the cart column |
 | `back` | `boolean` | `true` | Draws the Back button (`sale.cancelTender`); pass `false` when the host leaves the tender stage itself, as WCPOS v2's phone checkout does; when money was taken here, Back opens the cancel-payment view first |
 | `backRequest` | `number` | --- | Each change to a defined value after the pane mounts acts as a press of Back: the cancel-payment view when money was taken here, otherwise `sale.cancelTender`. The pane mounts at each tender start, so a value set before or between tenders does nothing. Ignored while a take is in flight and while the view is open. For a host exit drawn with `back` set to `false`, such as WCPOS v2's phone header close |
@@ -57,6 +57,10 @@ A held leg, one taken before the sale was reopened or one the store or a closed 
 | `onTaken` | `(paymentId: string) => void` | --- | Reports the new leg's payment ID. |
 | `offline` | `boolean` | `false` | Marks each method tile “Offline” without disabling it. |
 | `percentSplit` | `boolean` | `false` | Adds Percent to the split strip. |
+| `drivers` | `PaymentDriverRegistry` | --- | Offers each device-capture method whose provider has a driver here. With a device method selected, the pane shows the reader line above the keypad and the button reads `Send {amount} to {method}`. |
+| `onOpenReaderSettings` | `() => void` | --- | Called by the reader line's settings link, for the host to open its reader settings. |
+
+With a device method selected, Send is disabled until a reader is connected, and while a per-item pick stands. Send records one `pending` leg through `sale.collectTerminalLeg` and shows the terminal leg view; the leg counts as paid only once it is `captured`, and Complete sale stays the cashier's press. A decline or a cancel on the terminal shows Try again and Choose another way. If the reader's result was not recorded, the pane says so and asks the cashier to check the reader before taking the payment again. Each device tile shows the reader's connection as a dot, and the selected one its battery when known. A device method has no Terminal reference input.
 
 Only a strict `true` from `beforeTake` takes payment. Any other answer, a throw or a rejection takes nothing. The host must always settle `beforeTake`, with its own timeout; the pane never times out on its own, and a `true` that arrives after the sale changed takes nothing. If `beforeTake` never settles, Take, Back, the method tiles, Complete sale and Cancel payment stay disabled on that order until the app reloads, even after tender is cancelled and restarted or the pane remounts. A zero-due cash settle writes off the remainder without calling either hook. `onTaken` fires only for new legs this pane records.
 

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { defaultPaymentMethods, paymentMethodOf, type PaymentMethodDescriptor } from '@tallyui/core';
+import { createPaymentDriverRegistry, createSimulatedDriver, SIMULATED_PROVIDER } from '@tallyui/pos';
 import { offeredMethods, tenderOf } from '../sale/offered-methods';
 
 const own = (id: string, kind: string, mode = 'manual'): PaymentMethodDescriptor =>
@@ -13,6 +14,19 @@ describe('offeredMethods', () => {
   it('offers only the manual-capture methods, in the host order', () => {
     const methods = ['manual', 'device', 'gateway', 'webview', 'server', 'stored_value', 'manual'].map((mode, index) => own(`m${index}`, 'card', mode));
     expect(offeredMethods(methods).map(({ id }) => id)).toEqual(['m0', 'm6']);
+  });
+
+  it('row 1: offers a device method only when drivers has its provider', () => {
+    const reader: PaymentMethodDescriptor = { ...own('reader', 'card'), capture: { mode: 'device', provider: SIMULATED_PROVIDER, hardware: null } };
+    const methods = [own('m0', 'cash'), reader, own('m2', 'card')];
+    const other = createPaymentDriverRegistry();
+    other.register({ ...createSimulatedDriver(), provider: 'other' });
+    const mine = createPaymentDriverRegistry();
+    mine.register(createSimulatedDriver());
+    expect(offeredMethods(methods).map(({ id }) => id)).toEqual(['m0', 'm2']);
+    expect(offeredMethods(methods, createPaymentDriverRegistry()).map(({ id }) => id)).toEqual(['m0', 'm2']);
+    expect(offeredMethods(methods, other).map(({ id }) => id)).toEqual(['m0', 'm2']);
+    expect(offeredMethods(methods, mine).map(({ id }) => id)).toEqual(['m0', 'reader', 'm2']);
   });
 });
 
