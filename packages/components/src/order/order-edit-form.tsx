@@ -58,16 +58,19 @@ const ADDRESS_KEYS: readonly (keyof CustomerAddress)[] = ['firstName', 'lastName
 const sameAddress = (a: CustomerAddress, b: CustomerAddress) => ADDRESS_KEYS.every((key) => (a[key] ?? '') === (b[key] ?? ''));
 const sameCustomer = (a: OrderEditCustomer, b: OrderEditCustomer) => a.id === b.id && a.label === b.label;
 const sameText = (a: string, b: string) => a === b;
+/** A row's "unchanged" test: the clean check on a host re-read and the verb's dirty test use the same one. */
+const unchangedNote = (draft: string, base: string) => draft.trim() === base.trim();
+const unchangedCustomer = (draft: OrderEditCustomer, base: OrderEditCustomer) => draft.id === base.id;
 const addressLine = (address: CustomerAddress) => [address.address1, address.city, address.postcode, address.country].filter(Boolean).join(', ');
 // Stable stand-ins for an absent row, so its state never sees a "new" value.
 const NO_ADDRESS: CustomerAddress = {};
 const NO_CUSTOMER: OrderEditCustomer = { id: null, label: '' };
 
-function useRowState<T>(value: T, same: (a: T, b: T) => boolean): RowHandle<T> {
+function useRowState<T>(value: T, same: (a: T, b: T) => boolean, unchanged: (draft: T, base: T) => boolean = same): RowHandle<T> {
   const [state, setState] = useState<RowState<T>>(() => ({ seen: value, base: value, draft: value }));
   if (same(state.seen, value)) return [state, setState];
   // E4: the host re-read the order. The base follows it; a clean draft follows too, a dirty one is kept.
-  const next = { ...state, seen: value, base: value, draft: same(state.draft, state.base) ? value : state.draft };
+  const next = { ...state, seen: value, base: value, draft: unchanged(state.draft, state.base) ? value : state.draft };
   setState(next);
   return [next, setState];
 }
@@ -81,16 +84,16 @@ function Row({ id, title, reason, verb, conflict, error, children }: {
   error?: string;
   children: ReactNode;
 }) {
-  return <View testID={id} className="gap-2 border-b border-border px-4 py-3">
+  return <View testID={id} role="group" accessibilityLabel={title} className="gap-2 border-b border-border px-4 py-3">
     <Text className="text-sm font-medium text-muted-foreground">{title}</Text>
     {children}
     {reason ? <Text testID={`${id}-reason`} className="text-sm text-muted-foreground">{reason}</Text> : null}
-    {conflict ? <View testID={`${id}-conflict`} className="gap-1 rounded-md border border-warning/45 bg-warning-bg px-3 py-2">
+    {conflict ? <View testID={`${id}-conflict`} role="alert" className="gap-1 rounded-md border border-warning/45 bg-warning-bg px-3 py-2">
       <Text className="text-sm text-foreground">{conflict.text}</Text>
       <Text className="text-sm font-medium text-foreground">{conflict.fresh}</Text>
     </View> : null}
     {error ? <Text role="alert" testID={`${id}-error`} className="text-sm text-destructive">{error}</Text> : null}
-    {verb ? <Button testID={`${id}-save`} size="sm" className="self-end" disabled={verb.disabled}
+    {verb ? <Button testID={`${id}-save`} variant="outline" size="sm" className="self-end" disabled={verb.disabled}
       accessibilityState={{ disabled: verb.disabled, busy: verb.busy }} onPress={verb.onPress}>
       <Text>{verb.label}</Text>
     </Button> : null}
@@ -104,8 +107,8 @@ export function OrderEditForm({ note, customer, billingAddress, shippingAddress,
   const busy = useRef(false);
   const mounted = useRef(true);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
-  const noteRow = useRowState(note?.value ?? '', sameText);
-  const customerRow = useRowState(customer?.value ?? NO_CUSTOMER, sameCustomer);
+  const noteRow = useRowState(note?.value ?? '', sameText, unchangedNote);
+  const customerRow = useRowState(customer?.value ?? NO_CUSTOMER, sameCustomer, unchangedCustomer);
   const statusRow = useRowState(status?.value ?? '', sameText);
   const billingRow = useRowState(billingAddress?.value ?? NO_ADDRESS, sameAddress);
   const shippingRow = useRowState(shippingAddress?.value ?? NO_ADDRESS, sameAddress);
@@ -149,7 +152,7 @@ export function OrderEditForm({ note, customer, billingAddress, shippingAddress,
     const [state] = customerRow;
     const editable = !!customer.onSave && !!customer.renderPicker;
     rows.push(<Row key="customer" id={id('customer')} title={t('order_edit.customer')} reason={editable ? undefined : customer.reason}
-      verb={editable ? verb(t('order_edit.change_customer'), customerRow, state.draft.id !== state.base.id, customer, state.draft, true) : undefined}
+      verb={editable ? verb(t('order_edit.change_customer'), customerRow, !unchangedCustomer(state.draft, state.base), customer, state.draft, true) : undefined}
       conflict={conflictOf(customerRow, customerText)} error={state.error}>
       <Text testID={`${id('customer')}-value`} className="text-sm text-foreground">{customerText(state.base)}</Text>
       {editable ? customer.renderPicker?.({ selected: state.draft, onSelect: (next) => setDraft(customerRow, next), disabled: blocked }) : null}
@@ -181,7 +184,7 @@ export function OrderEditForm({ note, customer, billingAddress, shippingAddress,
     const editable = !!note.onSave;
     const to = state.draft.trim();
     rows.push(<Row key="note" id={id('note')} title={t('order_edit.note')} reason={editable ? undefined : note.reason}
-      verb={editable ? verb(t('common.save'), noteRow, to !== state.base, note, to, false) : undefined}
+      verb={editable ? verb(t('common.save'), noteRow, !unchangedNote(state.draft, state.base), note, to, false) : undefined}
       conflict={conflictOf(noteRow, (value) => value)} error={state.error}>
       {editable ? <Textarea testID={`${id('note')}-input`} accessibilityLabel={t('order_edit.note')} value={state.draft} editable={!locked}
         onChangeText={(text) => setDraft(noteRow, text)} className={cn(locked && 'opacity-50')} />

@@ -23,6 +23,7 @@ const noteInput = () => byId(`${ID}-note-input`) as HTMLTextAreaElement;
 const typeNote = (text: string) => fireEvent.change(noteInput(), { target: { value: text } });
 const press = async (testID: string) => { await act(async () => { fireEvent.click(byId(testID)); }); };
 const pick = (value: string) => { fireEvent.click(byId(`${ID}-status-select`)); fireEvent.click(byId(`${ID}-status-select-${value}`)); };
+type PickerProps = Parameters<NonNullable<NonNullable<OrderEditFormProps['customer']>['renderPicker']>>[0];
 const status = (onSave?: ReturnType<typeof saver<string>>) =>
   ({ value: 'pending', label: 'Pending', options: OPTIONS, onSave }) satisfies OrderEditFormProps['status'];
 
@@ -92,6 +93,7 @@ describe('OrderEditForm', { timeout: 20_000 }, () => {
     const conflict = byId(`${ID}-note-conflict`).textContent;
     expect(conflict).toContain('Changed in the store since you opened it; nothing was saved.');
     expect(conflict).toContain('theirs');
+    expect(byId(`${ID}-note-conflict`).getAttribute('role')).toBe('alert');
     expect(noteInput().value).toBe('mine');
     onSave.mockResolvedValueOnce({ kind: 'saved' });
     await press(`${ID}-note-save`);
@@ -108,6 +110,19 @@ describe('OrderEditForm', { timeout: 20_000 }, () => {
     expect(byId(`${ID}-status-select`).textContent).toContain('Cancelled');
     expect(disabled(`${ID}-status-save`)).toBe(true);
     expect(byId(`${ID}-status-conflict`).textContent).toMatch(/cancelled/i);
+  });
+
+  it('(f7b) conflict on customer: the pick resets to the fresh customer and Change customer is disabled', async () => {
+    const onSave = saver<OrderEditCustomer>({ kind: 'conflict', fresh: { id: '31', label: 'Cy' } });
+    const renderPicker = vi.fn((_props: PickerProps) => null);
+    render(<OrderEditForm customer={{ value: { id: '12', label: 'Brenda' }, onSave, renderPicker }} />);
+    act(() => { renderPicker.mock.lastCall?.[0].onSelect({ id: '7', label: 'Ann' }); });
+    await press(`${ID}-customer-save`);
+    expect(onSave).toHaveBeenCalledExactlyOnceWith({ from: { id: '12', label: 'Brenda' }, to: { id: '7', label: 'Ann' } });
+    expect(renderPicker.mock.lastCall?.[0].selected).toStrictEqual({ id: '31', label: 'Cy' });
+    expect(byId(`${ID}-customer-value`).textContent).toBe('Cy');
+    expect(byId(`${ID}-customer-conflict`).textContent).toContain('Cy');
+    expect(disabled(`${ID}-customer-save`)).toBe(true);
   });
 
   it('(f8) status: picking never saves; Update sends the pick, and is disabled until it differs', async () => {
@@ -140,7 +155,8 @@ describe('OrderEditForm', { timeout: 20_000 }, () => {
     expect(disabled(`${ID}-status-save`)).toBe(false);
   });
 
-  it('(f10) unmount while pending: the late answer sets no state', async () => {
+  // React 19 no longer warns on a set-state after unmount, so the `mounted` guard is checked by the code, not by this test.
+  it('(f10) unmount while pending: a late answer after unmount does not throw', async () => {
     const held = deferred<OrderEditSaveResult<string>>();
     const error = vi.spyOn(console, 'error');
     const { unmount } = render(<OrderEditForm note={{ value: 'old', onSave: () => held.promise }} />);
@@ -254,5 +270,43 @@ describe('OrderEditForm', { timeout: 20_000 }, () => {
     expect(noteInput().value).toBe('mine');
     await press(`${ID}-note-save`);
     expect(onSave).toHaveBeenCalledExactlyOnceWith({ from: 'store 2', to: 'mine' });
+  });
+
+  it('(f15) a store note with outer whitespace opens clean: Save is disabled and nothing is sent', async () => {
+    const onSave = saver<string>();
+    render(<OrderEditForm note={{ value: 'Leave at door\n', onSave }} />);
+    expect(disabled(`${ID}-note-save`)).toBe(true);
+    await press(`${ID}-note-save`);
+    expect(onSave).not.toHaveBeenCalled();
+  });
+
+  it('(f16) note: the trimmed text decides dirty on Save and clean on a host re-read', async () => {
+    const onSave = saver<string>();
+    const { rerender } = render(<OrderEditForm note={{ value: 'hi', onSave }} />);
+    typeNote('hi ');
+    expect(disabled(`${ID}-note-save`)).toBe(true);
+    typeNote('hey ');
+    await press(`${ID}-note-save`);
+    expect(onSave).toHaveBeenCalledExactlyOnceWith({ from: 'hi', to: 'hey' });
+    rerender(<OrderEditForm note={{ value: 'X', onSave }} />);
+    expect(noteInput().value).toBe('X');
+    expect(disabled(`${ID}-note-save`)).toBe(true);
+  });
+
+  it('(f17) customer: the same id under another label is unchanged, so a host re-read replaces it', () => {
+    const onSave = saver<OrderEditCustomer>();
+    const renderPicker = vi.fn((_props: PickerProps) => null);
+    const { rerender } = render(<OrderEditForm customer={{ value: { id: '12', label: 'Brenda' }, onSave, renderPicker }} />);
+    act(() => { renderPicker.mock.lastCall?.[0].onSelect({ id: '12', label: 'Brenda Walsh' }); });
+    expect(disabled(`${ID}-customer-save`)).toBe(true);
+    rerender(<OrderEditForm customer={{ value: { id: '7', label: 'Ann' }, onSave, renderPicker }} />);
+    expect(renderPicker.mock.lastCall?.[0].selected).toEqual({ id: '7', label: 'Ann' });
+    expect(disabled(`${ID}-customer-save`)).toBe(true);
+  });
+
+  it('(f18) each row is a group named by its title', () => {
+    render(<OrderEditForm note={{ value: 'old', onSave: saver() }} billingAddress={{ value: { city: 'Hull' }, onSave: saver() }} />);
+    expect(screen.getByRole('group', { name: 'Customer note' })).toBe(byId(`${ID}-note`));
+    expect(screen.getByRole('group', { name: 'Billing address' })).toBe(byId(`${ID}-billing`));
   });
 });
