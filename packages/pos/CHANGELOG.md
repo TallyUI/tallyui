@@ -1,5 +1,11 @@
 # @tallyui/pos
 
+## 6.9.1
+
+### Patch Changes
+
+- @tallyui/core@6.9.1
+
 ## 6.9.0
 
 ### Minor Changes

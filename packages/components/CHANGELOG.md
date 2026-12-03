@@ -1,5 +1,16 @@
 # @tallyui/components
 
+## 6.9.1
+
+### Patch Changes
+
+- 5169d66: TenderPane: while a leg is in motion, beforeTake is told the capped amount an external take records and the reader is asked for, the amount on the button, not the whole entry.
+- 39d92a2: TenderPane: while a leg is in motion, the Send and Take buttons of an external method name the capped amount the sale records and the reader is asked for, not the whole entry.
+  - @tallyui/core@6.9.1
+  - @tallyui/pos@6.9.1
+  - @tallyui/primitives@6.9.1
+  - @tallyui/theme@6.9.1
+
 ## 6.9.0
 
 ### Minor Changes
