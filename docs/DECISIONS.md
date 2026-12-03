@@ -4522,8 +4522,13 @@ interface OrderCreatePayload {
         store gets the same version as an exclusive one (`WOO_LEDGER_ORDER_CREATE_VERSION`, 14 today). The live
         proof, on a stock 2.0.7 store with prices including tax, tax based on billing and a CA base, took a CA sale
         and a NY sale at caps 8 and 14 (wire 8 and 10). The store's total and tax matched the till's to the cent
-        (`packages/integration-tests/src/woo-inclusive-address.live.test.ts`). The first proof, at cap 8, held the NY
-        sale with `woocommerce_adjust_non_base_location_prices` both on and off. Undo: put back
+        (`packages/integration-tests/src/woo-inclusive-address.live.test.ts`, which asserts the total, the tax, the
+        rate and the line net). A 10% and a $1 coupon on the NY sale at cap 14 matched too. They were priced by the
+        till's own replay (wire 8). A store-priced coupon carrying its per-line split (wire 9 or 10) has not run live
+        on an inclusive store. The first proof, at cap 8, pushed the NY sale cleanly with
+        `woocommerce_adjust_non_base_location_prices` both on and off. The price differs: the till keeps one gross at
+        every location (the filter-`false` rule, as WCPOS v2 does), so the NY customer pays 10.00, while WooCommerce's
+        default checkout prices that customer at 10.47; #1715 tracks it. Undo: put back
         `&& stores[0].prices_include_tax !== 'yes'` in the 2.0.7+ branch of the gate.
       - Anything else (a prerelease, another line, no `/site` version) gets 3.
   - **Not on this route.** Split tender still needs `order_payments_list`. Nothing is added to the WCPOS plugin.
