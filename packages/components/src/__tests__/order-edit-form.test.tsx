@@ -232,6 +232,7 @@ describe('OrderEditForm', { timeout: 20_000 }, () => {
   it.each([
     ['offline', 'Editing needs a connection to the store.'],
     ['storage', 'Editing is paused while local storage has a problem.'],
+    ['held', 'This order is open in a sale on this till. Finish or discard that sale to edit it.'],
     ['reopen', 'Editing waits until the reopened sale has been sent.'],
   ] as const)('(f13) locked %s: the reason shows and every verb and input is disabled', (locked, text) => {
     const address: CustomerAddress = { city: 'Hull' };
