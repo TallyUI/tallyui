@@ -2,6 +2,10 @@ export { OrderStatusBadge, type OrderStatusBadgeProps, type OrderStatus } from '
 export { OrderCard, type OrderCardProps } from './order-card';
 export { OrderList, type OrderListProps } from './order-list';
 export { OrderDetail, type OrderDetailProps, type OrderDetailLineItem, type OrderDetailTaxLine } from './order-detail';
+export {
+  OrderEditForm, type OrderEditFormProps, type OrderEditRow, type OrderEditChange, type OrderEditSaveResult, type OrderEditCustomer,
+  type OrderEditStatusOption,
+} from './order-edit-form';
 export { RefundForm, type RefundFormProps, type RefundFormValue } from './refund-form';
 export { RefundModal, type RefundModalProps } from './refund-modal';
 export { RefundNeedsAdminNotice, type RefundNeedsAdminNoticeProps } from './refund-needs-admin-notice';

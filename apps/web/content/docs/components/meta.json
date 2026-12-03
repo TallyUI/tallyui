@@ -92,6 +92,7 @@
     "order-card",
     "order-list",
     "order-detail",
+    "order-edit-form",
     "order-table",
     "refund-form",
     "refund-modal",

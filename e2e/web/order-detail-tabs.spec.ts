@@ -61,5 +61,37 @@ for (const size of SIZES) {
         expect(scrollWidth, id).toBeLessThanOrEqual(clientWidth + 1);
       }
     });
+
+    // ADR-100: the demo's mock store refuses Cancelled and answers a note of "conflict" with a fresh value.
+    test('Edit: update status, a refused cancel, a note conflict', async ({ page }) => {
+      await page.goto('/pos/order-detail');
+      await page.getByRole('tab', { name: 'Edit' }).click();
+      const panel = page.getByTestId('record-tabs-panel-edit');
+      const status = panel.getByTestId('order-edit-form-status');
+      await expect(status).toBeVisible();
+      await expect(status.getByTestId('order-edit-form-status-value')).toHaveText('Pending');
+
+      await status.getByTestId('order-edit-form-status-select').click();
+      await page.getByTestId('order-edit-form-status-select-on-hold').click();
+      await status.getByRole('button', { name: 'Update status' }).click();
+      await expect(status.getByTestId('order-edit-form-status-value')).toHaveText('On hold');
+
+      await status.getByTestId('order-edit-form-status-select').click();
+      await page.getByTestId('order-edit-form-status-select-cancelled').click();
+      await status.getByRole('button', { name: 'Update status' }).click();
+      await expect(status.getByTestId('order-edit-form-status-error')).toHaveText('Cancelled needs a refund first');
+      await expect(status.getByTestId('order-edit-form-status-value')).toHaveText('On hold');
+
+      const note = panel.getByTestId('order-edit-form-note');
+      await note.getByTestId('order-edit-form-note-input').fill('conflict');
+      await note.getByRole('button', { name: 'Save' }).click();
+      await expect(note.getByTestId('order-edit-form-note-conflict'))
+        .toContainText('Changed in the store since you opened it; nothing was saved.');
+      await expect(note.getByTestId('order-edit-form-note-conflict')).toContainText('Changed by the office');
+      await expect(note.getByTestId('order-edit-form-note-input')).toHaveValue('conflict');
+
+      await page.getByRole('tab', { name: 'View' }).click();
+      await expectView(page);
+    });
   });
 }
