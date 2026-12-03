@@ -48,7 +48,7 @@ function errorMessage(error: unknown): string {
 
 /** `missing: 'invalid'` refuses a 404 like a 400 (update: an id the store doesn't have). */
 async function customerBody(url: string, key: 'customers' | 'customer', init: RequestInit & CustomerInit & { missing?: 'invalid' }) {
-  const { fetch: doFetch = fetch, missing, ...requestInit } = init;
+  const { fetch: doFetch = globalThis.fetch, missing, ...requestInit } = init;
   let res: Response;
   try {
     res = await doFetch(url, requestInit);

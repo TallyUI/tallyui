@@ -102,7 +102,7 @@ export const createVendureConnector = (options: {
     ...createVendureOrders({ pricesIncludeTax: options.pricesIncludeTax, tallyFields: options.tallyFields }),
 
     // Re-reads a restored session's capabilities; with an API key and no sign-in, the only reader.
-    capabilities: (context) => readVendureCapabilities(context.baseUrl, context.headers, { signal: context.signal }),
+    capabilities: (context) => readVendureCapabilities(context.baseUrl, context.headers, { fetch: context.fetch, signal: context.signal }),
   };
 };
 

@@ -43,7 +43,7 @@ export const shopifyProductReplication: ReplicationAdapter<any, ShopifyProductCh
       const allProducts: any[] = [];
 
       while (url) {
-        const response = await fetch(url, {
+        const response = await (context.fetch ?? globalThis.fetch)(url, {
           headers: {
             ...context.headers,
             'Content-Type': 'application/json',
