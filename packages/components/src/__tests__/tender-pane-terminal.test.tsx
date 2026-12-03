@@ -527,6 +527,38 @@ it('T-cap-take: with an authorized device leg of 400 on the sale, the manual car
   expect(sale.order.payments[1]).toMatchObject({ amountMinor: 600 });
 });
 
+it('T-cap-before-send: with an authorized device leg of 400 on the sale, beforeTake is told the 600 the reader is asked for', { timeout: 20_000 }, async () => {
+  const beforeTake = vi.fn<NonNullable<Props['beforeTake']>>(async () => true);
+  let settle!: (result: CollectResult) => void;
+  const asked: number[] = [];
+  await startStub((input) => {
+    asked.push(input.amountMinor);
+    return asked.length === 1 ? Promise.resolve(resultOf(input, { outcome: 'authorized' })) : new Promise((resolve) => { settle = resolve; });
+  }, { beforeTake });
+  enter(400);
+  await act(async () => { press('tender-take'); });
+  await waitFor(() => expect(sale.order.payments[0]?.status).toBe('authorized'));
+  await act(async () => { press('tender-take'); });
+  expect(asked).toEqual([400, 600]);
+  expect(beforeTake.mock.calls.map(([take]) => take)).toEqual([
+    { methodId: 'reader', amountMinor: 400 }, { methodId: 'reader', amountMinor: 600 },
+  ]);
+  await act(async () => { settle(resultOf({ amountMinor: 600 } as CollectInput, { outcome: 'cancelled' })); });
+  await waitFor(() => expect(screen.getByTestId('terminal-leg-status').textContent).toContain('Payment cancelled'));
+});
+
+it('T-cap-before-take: with an authorized device leg of 400 on the sale, the manual card Take tells beforeTake 600', { timeout: 20_000 }, async () => {
+  const beforeTake = vi.fn(async () => true);
+  await startStub(async (input) => resultOf(input, { outcome: 'authorized' }), { beforeTake });
+  enter(400);
+  await act(async () => { press('tender-take'); });
+  await waitFor(() => expect(sale.order.payments[0]?.status).toBe('authorized'));
+  press('tender-method-external');
+  await act(async () => { press('tender-take'); });
+  expect(beforeTake).toHaveBeenLastCalledWith({ methodId: 'external', amountMinor: 600 });
+  await waitFor(() => expect(sale.order.payments[1]).toMatchObject({ amountMinor: 600 }));
+});
+
 it('T-split-share: a 2-way split sends the share to the reader and leaves the other share due', { timeout: 20_000 }, async () => {
   const { driver } = await startOn('sim-approve');
   const collect = vi.spyOn(driver, 'collect');
