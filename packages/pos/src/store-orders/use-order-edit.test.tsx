@@ -502,6 +502,31 @@ describe('useOrderEdit', () => {
     expect(form(result).note?.value).toBe(SNAPSHOT.customerNote);
   });
 
+  it("oe12l an ended run's save landing after the new run's read leaves the new form open", async () => {
+    const connector = fake();
+    const writing = deferred<OrderEditResult>();
+    const reading = deferred<OrderEditSnapshot>();
+    connector.orderEdit.update.mockReturnValue(writing.promise);
+    const { result, rerender } = await mount(connector);
+    let pendingSave!: Promise<OrderEditSaveOutcome<unknown>>;
+    await act(async () => { pendingSave = saveOf(result, 'billingAddress')(CHANGES.billingAddress); });
+    const newContext = { ...context };
+    connector.orderEdit.read.mockReturnValueOnce(reading.promise);
+    rerender({ connector, context: newContext, orderId: '35895', order: ORDER, lock: clear });
+    expect(connector.orderEdit.read.mock.lastCall?.[0]).toBe(newContext);
+    expect(result.current.edit.kind).toBe('reading');
+    await act(async () => { reading.resolve(SNAPSHOT); });
+    await flush();
+    expect(result.current.edit.kind).toBe('open');
+    await act(async () => {
+      writing.resolve({ status: 'saved', snapshot: { ...SNAPSHOT, customerNote: 'Old run' } });
+      await pendingSave;
+    });
+    await flush();
+    expect(result.current.edit.kind).toBe('open');
+    expect(form(result).note?.value).toBe(SNAPSHOT.customerNote);
+  });
+
   it('oe13 without options.order, the hook reads the order once', async () => {
     const connector = fake();
     const answer = { ...ORDER, totalMinor: 11160 };
