@@ -269,6 +269,12 @@ describe('wooOrderEdit On hold from Pending with POS money (#1714)', () => {
     ['A4 duplicate attempts meta', withMeta([idleAttempt, idleAttempt], pending), [PENDING, CANCELLED], [{ ...ON_HOLD, reason: unreadable }]],
     ['A5 already on hold with awaiting attempt', withMeta([awaitingAttempt]), [PENDING, ON_HOLD, CANCELLED], undefined],
     ['A6 legacy fate map', withMeta([{ key, value: '{"att-1":"paid"}' }], pending), [PENDING, ON_HOLD, CANCELLED], undefined],
+    ['A8 empty attempts meta', withMeta([{ key, value: '' }], pending), [PENDING, ON_HOLD, CANCELLED], undefined],
+    ['A9 attempts JSON null', withMeta([{ key, value: 'null' }], pending), [PENDING, CANCELLED], [{ ...ON_HOLD, reason: unreadable }]],
+    ['A10 attempts JSON number', withMeta([{ key, value: '5' }], pending), [PENDING, CANCELLED], [{ ...ON_HOLD, reason: unreadable }]],
+    ['A11 attempts JSON list', withMeta([{ key, value: '[]' }], pending), [PENDING, CANCELLED], [{ ...ON_HOLD, reason: unreadable }]],
+    ['A12 attempts key null', withMeta([{ key, value: '{"schema":1,"attempts":null}' }], pending), [PENDING, CANCELLED], [{ ...ON_HOLD, reason: unreadable }]],
+    ['A13 attempts key list', withMeta([{ key, value: '{"schema":1,"attempts":[]}' }], pending), [PENDING, CANCELLED], [{ ...ON_HOLD, reason: unreadable }]],
     ['N1a refunded ledger row', withMeta([ledger([{ status: 'refunded' }])], pending), [PENDING], [finish, refund]],
     ['N1b pending ledger row', withMeta([ledger([{ status: 'pending' }])], pending), [PENDING],
       [{ ...ON_HOLD, reason: inMotion }, { ...CANCELLED, reason: inMotion }]],
@@ -290,6 +296,16 @@ describe('wooOrderEdit On hold from Pending with POS money (#1714)', () => {
     const snapshot = await shop({ order }).read();
     expect(snapshot?.status).toBeUndefined();
     expect(snapshot?.readOnly?.status).toStrictEqual({ value: { ...PENDING, options: [] }, reason });
+  });
+
+  it('E4 completed sale with an awaiting attempt, no ledger and a paid date', async () => {
+    const order = withMeta(
+      [{ key: '_wcpos_completed_at', value: '2026-12-01T10:00:00' }, awaitingAttempt],
+      { ...pending, date_paid: '2026-12-01T10:00:00' },
+    );
+    const snapshot = await shop({ order }).read();
+    expect(snapshot?.status).toBeUndefined();
+    expect(snapshot?.readOnly?.status).toStrictEqual({ value: { ...PENDING, options: [] }, reason: inMotion });
   });
 
   it('A7 refuses On hold without a push for an awaiting attempt', async () => {
