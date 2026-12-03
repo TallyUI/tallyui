@@ -103,7 +103,7 @@ describe('collectTerminalLeg', () => {
     const handoff = { intent: 'test-intent' };
     const result = await collectTerminalLeg({ ...input, sale, driver: stub(collect), handoff });
     expect(order).toEqual(['addTender', 'collect']);
-    expect(sale.addTender).toHaveBeenCalledWith({ method: 'external', methodId: method.id, amountMinor: 1000, status: 'pending' });
+    expect(sale.addTender).toHaveBeenCalledWith({ method: 'external', methodId: method.id, amountMinor: 1000, status: 'pending', captureMode: 'device' });
     expect(collect).toHaveBeenCalledWith({ ...input, legId: 'id-from-sale', handoff, tipEligibleMinor: null });
     expect(result).toEqual({ legId: 'id-from-sale', amountMinor: 1000, outcome: 'authorized', collect: authorized, failureReason: null, chargedMinor: null });
   });

@@ -1,10 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import { paymentMethodOf } from '@tallyui/core';
-import { legStatus, countsTowardPaid, isInMotion, capturedMinor, inMotionMinor, canMoveLeg, canVoidLeg, type PaymentLegStatus } from './payment-legs';
+import { legStatus, countsTowardPaid, isInMotion, capturedMinor, inMotionMinor, canMoveLeg, canVoidLeg, tillCanVoidLeg, type PaymentLegStatus } from './payment-legs';
 
 const statuses: PaymentLegStatus[] = ['pending', 'authorized', 'captured', 'failed', 'voided'];
 
 describe('payment legs', () => {
+  it.each([undefined, 'manual', 'device', 'gateway'].flatMap(captureMode => [undefined, ...statuses].map(status => ({ captureMode, status }))))(
+    'T-unit: $captureMode / $status', ({ captureMode, status }) => {
+      const leg = { method: 'external' as const, ...(status ? { status } : {}), ...(captureMode ? { captureMode } : {}) };
+      expect(tillCanVoidLeg(leg)).toBe(!captureMode || captureMode === 'manual' ? canVoidLeg(leg, paymentMethodOf(leg.method)) : status === 'pending');
+    });
+
+  it('T-unit: unknown manual method', () => {
+    expect(tillCanVoidLeg({ method: 'gift', status: 'captured' })).toBe(false);
+  });
+
   it('defaults an absent status to captured', () => {
     expect(legStatus({})).toBe('captured');
     expect(legStatus({ status: 'pending' })).toBe('pending');

@@ -1,5 +1,5 @@
 /** Local sale state; the order.create wire does not carry payment status yet. */
-import type { PaymentMethodDescriptor } from '@tallyui/core';
+import { paymentMethodOf, type PaymentMethodDescriptor } from '@tallyui/core';
 
 export type PaymentLegStatus = 'pending' | 'authorized' | 'captured' | 'failed' | 'voided';
 type Leg = { amountMinor: number; status?: PaymentLegStatus };
@@ -45,6 +45,16 @@ export function canMoveLeg(from: PaymentLegStatus, to: PaymentLegStatus): boolea
 /** Voids live legs, captured only manually: v2 payments/ledger.ts partitionVoidableRows. */
 export function canVoidLeg(leg: { status?: PaymentLegStatus }, method: PaymentMethodDescriptor): boolean {
   return method.capabilities.void && (isInMotion(leg) || (legStatus(leg) === 'captured' && method.capture.mode === 'manual'));
+}
+
+/** voidTender only writes the sale: it never asks the reader. A non-manual leg is voidable only while the reader holds nothing.
+ * Release a hold or charge on the reader (resolvePartialLeg for partials; full legs are a separate reader-side release). */
+export function tillCanVoidLeg(leg: { method: string; status?: PaymentLegStatus; captureMode?: string }): boolean {
+  if ((leg.captureMode ?? 'manual') === 'manual') {
+    if (leg.method !== 'cash' && leg.method !== 'external') return false;
+    return canVoidLeg(leg, paymentMethodOf(leg.method));
+  }
+  return legStatus(leg) === 'pending';
 }
 
 /** Money was taken (captured, or voided after capture): the leg is never removed (ADR-072 d3, amended 2026-11-22). */
