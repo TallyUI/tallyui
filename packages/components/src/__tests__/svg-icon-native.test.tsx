@@ -11,7 +11,14 @@ vi.mock('react-native', async (importOriginal) => {
 });
 
 vi.mock('uniwind', () => ({
-  useResolveClassNames: (className: string) => (className.split(' ').includes('text-muted-foreground') ? { color: '#94a3b8' } : {}),
+  useResolveClassNames: (className: string) => {
+    const style: { color?: string } = {};
+    for (const token of className.split(' ')) {
+      if (token === 'text-muted-foreground') style.color = '#94a3b8';
+      if (token === 'text-primary') style.color = '#2563eb';
+    }
+    return style;
+  },
   useCSSVariable: (name: string) => (name === '--color-foreground' ? '#f1f5f9' : undefined),
 }));
 
@@ -43,4 +50,23 @@ it('n5: passes the theme foreground to a replacement glyph', () => {
   const Fake = (props: SvgProps) => <svg data-glyph="copy" {...(props as object)} />;
   const { container } = render(<IconSetProvider set={{ copy: Fake }}><CopyIcon /></IconSetProvider>);
   expect(container.querySelector('[data-glyph="copy"]')?.getAttribute('color')).toBe('#f1f5f9');
+});
+
+it('n6: uses the icon text class without a provider', () => {
+  const { container } = render(<CopyIcon className="text-primary" />);
+  expect(container.querySelector('svg')?.getAttribute('stroke')).toBe('#2563eb');
+});
+
+it('n7: prefers the icon text class to the context class', () => {
+  const { container } = render(
+    <TextClassContext.Provider value="text-sm text-muted-foreground"><CopyIcon className="text-primary" /></TextClassContext.Provider>,
+  );
+  expect(container.querySelector('svg')?.getAttribute('stroke')).toBe('#2563eb');
+});
+
+it('n8: prefers an explicit colour to both text classes', () => {
+  const { container } = render(
+    <TextClassContext.Provider value="text-sm text-muted-foreground"><CopyIcon className="text-primary" color="#123456" /></TextClassContext.Provider>,
+  );
+  expect(container.querySelector('svg')?.getAttribute('stroke')).toBe('#123456');
 });

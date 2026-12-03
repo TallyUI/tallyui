@@ -101,6 +101,8 @@ export const snackDependencies = [
   `@tallyui/connector-woocommerce@${tallyVersion}`,
   `@tallyui/connector-medusa@${tallyVersion}`,
   'react-native-svg',
+  // @tallyui/components imports uniwind for native icon colour (#1686).
+  `uniwind@${componentsPackage.devDependencies.uniwind}`,
   // rxdb is deliberately omitted: every release has an npm: alias devDependency
   // (rxdb-old) that Snack refuses to resolve, which broke every demo.
   // Nothing in the Snacks loads rxdb, so the notice that @tallyui/core wants
@@ -143,6 +145,8 @@ export const propsSnackDependencies = [
   `@tallyui/primitives@${tallyVersion}`,
   `@tallyui/theme@${tallyVersion}`,
   'react-native-svg',
+  // @tallyui/components imports uniwind for native icon colour (#1686).
+  `uniwind@${componentsPackage.devDependencies.uniwind}`,
   // See snackDependencies above for why rxdb is deliberately omitted.
   `rxjs@${componentsPackage.devDependencies.rxjs}`,
 ].join(',');

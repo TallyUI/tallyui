@@ -40,7 +40,7 @@
     "react": ">=18",
     "react-native": ">=0.74",
     "react-native-svg": ">=15",
-    "uniwind": ">=1.2"
+    "uniwind": "^1.2.2"
   },
   "dependencies": {
     "class-variance-authority": "^0.7.1",
