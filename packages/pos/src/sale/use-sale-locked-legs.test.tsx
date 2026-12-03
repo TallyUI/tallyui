@@ -9,7 +9,7 @@ import { createOrderBuilder, orderDraftSchema, restoreOrderDraft, writeOrderDraf
 import { STORE_ORDER_REBUILD_REFUSALS } from '../order/from-store-order';
 import type { CommandTransport } from '../outbox/types';
 import { posOrderCollection, type PosOrder } from '../pos-order';
-import { isReopenOffered, reopenStoreOrder } from '../reopen';
+import { isReopenOffered, orderEditLock, reopenStoreOrder } from '../reopen';
 import { TaxProvider } from '../tax';
 import { taxProviderProps } from '../store-settings';
 import { SALE_PARTLY_PAID, useSale } from './use-sale';
@@ -46,7 +46,7 @@ async function resumeSale(covered = false) {
   return { ...hook, lockedLeg, orders };
 }
 
-async function emptySale() {
+async function emptySale(orderCreate = 2) {
   db = await createRxDatabase({
     name: `lockedlegs${Math.random().toString(36).slice(2)}`,
     storage: wrappedValidateAjvStorage({ storage: getRxStorageMemory() }), multiInstance: false,
@@ -58,10 +58,10 @@ async function emptySale() {
     return <TaxProvider {...taxProviderProps(pricing)}>{children}</TaxProvider>;
   }
   const hook = renderHook(() => useSale(pricing, {
-    registerId: 'register-1', cashierRef: 'cashier@store.test', capabilities: { orderCreate: 2 }, drafts,
+    registerId: 'register-1', cashierRef: 'cashier@store.test', capabilities: { orderCreate }, drafts,
     onSaleCompleted: async (order) => { await orders.insert(order); },
   }), { wrapper: Wrapper });
-  return { ...hook, drafts };
+  return { ...hook, drafts, orders };
 }
 
 function reopenedBuilder(taxes = taxContext) {
@@ -343,5 +343,67 @@ describe('useSale locked legs', () => {
     expect(lockedLeg.amountMinor).toBe(result.current.order.totalMinor);
     act(() => { result.current.startTender('external'); });
     expect(result.current.order.payments).toEqual([lockedLeg]);
+  });
+});
+
+describe('order edit lock follows holdsStoreOrder (ADR-100 d9)', () => {
+  type Rows = Parameters<typeof orderEditLock>[0]['rows'];
+  const lockFor = async (result: { current: ReturnType<typeof useSale> }, rows: Rows = []) =>
+    orderEditLock({ online: true, storageDegraded: false, storeOrderId: '41', rows, heldHere: await result.current.holdsStoreOrder('41', { ignoreReceipt: true }) });
+
+  it('(L1) is held while the reopened sale is live on this till', async () => {
+    const { result } = await emptySale();
+    act(() => { expect(result.current.openStoreOrder(reopenedBuilder().getSnapshot())).toBeNull(); });
+    expect(await lockFor(result)).toBe('held');
+  });
+
+  it('(L2) is held while the reopened sale is parked on this till', async () => {
+    const { result } = await emptySale();
+    act(() => { expect(result.current.openStoreOrder(reopenedBuilder().getSnapshot())).toBeNull(); });
+    await act(async () => { expect(await result.current.switchSale(null)).toBeNull(); });
+    expect(await lockFor(result)).toBe('held');
+  });
+
+  it('(L3) after complete and leaving the receipt (newSale), is reopen while the pos_orders row is pending and unlocked once applied', async () => {
+    const { result, orders } = await resumeSale();
+    act(() => { result.current.startTender('external'); });
+    await act(async () => { await result.current.complete(); });
+    expect(result.current.error).toBeNull();
+    act(() => { result.current.newSale(); });
+    const row = (await orders.find().exec())[0].toJSON() as PosOrder;
+    expect(row).toMatchObject({ storeOrderId: '41', syncStatus: 'pending' });
+    expect(await lockFor(result, [row])).toBe('reopen');
+    expect(await lockFor(result, [{ ...row, syncStatus: 'applied' }])).toBeNull();
+  });
+
+  it('(L4) is unlocked after the live sale is discarded with closeSale', async () => {
+    const { result } = await emptySale();
+    act(() => { expect(result.current.openStoreOrder(reopenedBuilder().getSnapshot())).toBeNull(); });
+    act(() => { expect(result.current.closeSale()).toBeNull(); });
+    expect(await lockFor(result)).toBeNull();
+  });
+
+  it('(L4) is unlocked after the parked draft is removed from pos_drafts (the hook has no remove)', async () => {
+    const { result, drafts } = await emptySale();
+    act(() => { expect(result.current.openStoreOrder(reopenedBuilder().getSnapshot())).toBeNull(); });
+    await act(async () => { expect(await result.current.switchSale(null)).toBeNull(); });
+    expect(await lockFor(result)).toBe('held');
+    const [parked] = await drafts.find().exec();
+    await parked.remove();
+    expect(await lockFor(result)).toBeNull();
+  });
+
+  it('(L5) on the receipt (no newSale), is reopen while the row is pending, unlocked once applied; the default still holds', async () => {
+    const { result, orders } = await emptySale(5);
+    act(() => { expect(result.current.openStoreOrder(reopenedBuilder().getSnapshot())).toBeNull(); });
+    act(() => { result.current.startTender('external'); });
+    await act(async () => { await result.current.complete(); });
+    expect(result.current.error).toBeNull();
+    expect(result.current.stage.kind).toBe('receipt');
+    const row = (await orders.find().exec())[0].toJSON() as PosOrder;
+    expect(row).toMatchObject({ storeOrderId: '41', syncStatus: 'pending' });
+    expect(await lockFor(result, [row])).toBe('reopen');
+    expect(await lockFor(result, [{ ...row, syncStatus: 'applied' }])).toBeNull();
+    expect(await result.current.holdsStoreOrder('41')).toBe(true);
   });
 });
