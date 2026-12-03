@@ -113,7 +113,7 @@ function PrinterRow({ printer, testing, onTest, onEdit, onSetDefault, onDelete, 
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <IconButton testID={`printer-row-${id}-menu`} size="sm" accessibilityLabel="More actions">
-                <View className="text-foreground"><MoreIcon /></View>
+                <View className="text-foreground"><MoreIcon className="text-foreground" /></View>
               </IconButton>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">

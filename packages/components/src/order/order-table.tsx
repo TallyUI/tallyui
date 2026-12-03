@@ -135,7 +135,7 @@ export function OrderTable<Row>({
                     {active ? (
                       <View testID={`${testID}-sort-${column.id}-${activeSort.dir}`} className="text-muted-foreground"
                         style={activeSort.dir === 'asc' ? { transform: [{ rotate: '180deg' }] } : undefined}>
-                        <ChevronDownIcon size={14} />
+                        <ChevronDownIcon size={14} className="text-muted-foreground" />
                       </View>
                     ) : null}
                   </Pressable>
@@ -201,7 +201,7 @@ export function OrderTable<Row>({
                   <TableCell style={{ width: OPEN_WIDTH }} className="flex-none items-center justify-center px-0 py-1.5">
                     <Button variant="ghost" size="icon" accessibilityLabel="Open order" testID={`${testID}-open-${id}`}
                       onPress={() => onOpen(item)}>
-                      <View className="text-muted-foreground"><ChevronRightIcon size={18} /></View>
+                      <View className="text-muted-foreground"><ChevronRightIcon size={18} className="text-muted-foreground" /></View>
                     </Button>
                   </TableCell>
                 ) : null}

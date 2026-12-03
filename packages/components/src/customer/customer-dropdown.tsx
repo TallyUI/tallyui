@@ -41,7 +41,7 @@ export interface CustomerDropdownProps {
 
 /** v2's GuestAvatar: the Guest is not a person, so a neutral glyph on a muted circle, never initials. */
 export function GuestGlyph() {
-  return <View className="h-6 w-6 items-center justify-center rounded-full bg-muted text-muted-foreground"><UserIcon size={14} /></View>;
+  return <View className="h-6 w-6 items-center justify-center rounded-full bg-muted text-muted-foreground"><UserIcon size={14} className="text-muted-foreground" /></View>;
 }
 
 /** v2's cart-header customer chip (the sale's customer, or Guest); it opens a search panel anchored under it, Guest first. */
@@ -69,7 +69,7 @@ export function CustomerDropdown({ search, browse, selected, onSelect, onError, 
   const trigger = <Popover.Trigger ref={chip} testID={testID} accessibilityLabel={`Customer: ${name}`}
     className={split ? 'flex-row items-center gap-1.5 rounded-l-full px-3 web:hover:bg-accent'
       : cn('min-h-11 flex-row items-center gap-1.5 rounded-full border border-border px-3', open ? 'border-primary/30 bg-primary/10' : 'bg-card')}>
-    {open ? <><View className="text-muted-foreground"><UserIcon size={16} /></View><Text className="text-foreground">Select Customer</Text></>
+    {open ? <><View className="text-muted-foreground"><UserIcon size={16} className="text-muted-foreground" /></View><Text className="text-foreground">Select Customer</Text></>
       : <>{selected ? <Avatar tone="primary" className="h-6 w-6" fallback={avatarInitials(selected.name)} aria-hidden /> : <GuestGlyph />}
         <Text numberOfLines={1} className="text-foreground">{name}</Text></>}
   </Popover.Trigger>;

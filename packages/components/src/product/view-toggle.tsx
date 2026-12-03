@@ -30,7 +30,7 @@ export function ViewToggle({ value, onChange, labels, className, variant, ...vie
         <Tooltip>
           <TooltipTrigger asChild>
             <IconButton variant="ghost" testID={`view-toggle-${next}`} accessibilityLabel={label} onPress={() => onChange(next)}>
-              <View className="text-foreground">{value === 'table' ? <ViewGridIcon size={20} /> : <ViewListIcon size={20} />}</View>
+              <View className="text-foreground">{value === 'table' ? <ViewGridIcon size={20} className="text-foreground" /> : <ViewListIcon size={20} className="text-foreground" />}</View>
               <MinTargetBand square />
             </IconButton>
           </TooltipTrigger>

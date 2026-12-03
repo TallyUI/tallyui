@@ -22,7 +22,7 @@ export function SearchInput({ value, onChangeText, className, placeholder = 'Sea
     )}>
       <Label.Root nativeID={labelId} asChild>
         <View aria-hidden className="text-muted-foreground">
-          <SearchIcon size={16} />
+          <SearchIcon size={16} className="text-muted-foreground" />
         </View>
       </Label.Root>
       <TextInput

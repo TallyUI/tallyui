@@ -33,7 +33,8 @@ const Icon = React.forwardRef<View, IconProps>(function Icon(
       className={cn(iconVariants({ size }), textClass, className)}
       {...props}
     >
-      {children}
+      {/* On native a View passes no colour to its children, so nested SVG icons read the class from context (#1686). */}
+      <TextClassContext.Provider value={cn(textClass, className)}>{children}</TextClassContext.Provider>
     </View>
   );
 });

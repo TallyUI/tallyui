@@ -65,7 +65,7 @@ export function CustomersList({ customers, query, onQueryChange, onOpen, onEndRe
           leading={<Avatar tone="primary" fallback={avatarInitials(customer.name)} aria-hidden />}
           trailing={<>
             <Text numberOfLines={1} className="max-w-1/3 text-sm text-muted-foreground">{location}</Text>
-            {onOpen ? <View className="text-muted-foreground"><ChevronRightIcon size={16} /></View> : null}
+            {onOpen ? <View className="text-muted-foreground"><ChevronRightIcon size={16} className="text-muted-foreground" /></View> : null}
           </>}>
           <Text numberOfLines={1}>{customer.name}</Text>
           {customer.email ? <Text numberOfLines={1} className="text-sm text-muted-foreground">{customer.email}</Text> : null}

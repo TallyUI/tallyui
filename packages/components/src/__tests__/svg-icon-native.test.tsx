@@ -3,6 +3,7 @@ import { render } from '@testing-library/react';
 import type { SvgProps } from 'react-native-svg';
 import { expect, it, vi } from 'vitest';
 import { IconSetProvider } from '../ui';
+import { Icon } from '../ui/icon';
 import { CopyIcon } from '../ui/icon/copy-icon';
 
 vi.mock('react-native', async (importOriginal) => {
@@ -69,4 +70,18 @@ it('n8: prefers an explicit colour to both text classes', () => {
     <TextClassContext.Provider value="text-sm text-muted-foreground"><CopyIcon className="text-primary" color="#123456" /></TextClassContext.Provider>,
   );
   expect(container.querySelector('svg')?.getAttribute('stroke')).toBe('#123456');
+});
+
+it('n9: uses the Icon wrapper colour without a provider', () => {
+  const { container } = render(<Icon className="text-primary"><CopyIcon /></Icon>);
+  expect(container.querySelector('svg')?.getAttribute('stroke')).toBe('#2563eb');
+});
+
+it('n10: prefers the Icon wrapper colour to the outer text class', () => {
+  const { container } = render(
+    <TextClassContext.Provider value="text-sm text-muted-foreground">
+      <Icon className="text-primary"><CopyIcon /></Icon>
+    </TextClassContext.Provider>,
+  );
+  expect(container.querySelector('svg')?.getAttribute('stroke')).toBe('#2563eb');
 });

@@ -213,7 +213,7 @@ export function ProductTable({
                         {cell === 0 && expandable && variationsButton ? <Pressable accessibilityRole="button" aria-expanded={expanded}
                           testID={'product-row-variations-' + key} className="mt-0.5 self-start flex-row items-center gap-1"
                           onPress={(event) => { event.stopPropagation?.(); onToggleExpand!(item); }}>
-                          <View className="text-muted-foreground">{expanded ? <ChevronDownIcon size={14} /> : <ChevronRightIcon size={14} />}</View>
+                          <View className="text-muted-foreground">{expanded ? <ChevronDownIcon size={14} className="text-muted-foreground" /> : <ChevronRightIcon size={14} className="text-muted-foreground" />}</View>
                           <Text className="text-xs text-muted-foreground">{`${variantCount} variations`}</Text>
                         </Pressable> : null}</TableCell>
                     ))}
@@ -223,7 +223,7 @@ export function ProductTable({
                           accessibilityLabel={variations ? 'Variations' : count > 0 ? `In cart: ${count}` : 'Add to cart'}
                           onPress={(event) => { event.stopPropagation?.(); onSelect!(item); }}>
                           {variations || count <= 0 ? <View className="text-muted-foreground">
-                            {variations ? <ChevronRightIcon size={18} /> : <PlusIcon size={18} />}</View> : null}
+                            {variations ? <ChevronRightIcon size={18} className="text-muted-foreground" /> : <PlusIcon size={18} className="text-muted-foreground" />}</View> : null}
                           {!variations && cartQuantity ? <InCartBadge count={count} identity={key} testID={'product-row-in-cart-' + key} /> : null}
                           <MinTargetBand square />
                         </IconButton>

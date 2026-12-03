@@ -43,7 +43,7 @@ function JsonNode({ value, label, name, path, ancestors, collapsed, testID, copy
     <Pressable accessibilityRole="button" className="px-2"
       accessibilityLabel={name === undefined ? t('json_tree.copy_all') : t('common.copy_value', { label: name })}
       testID={`${testID}-copy-${path}`} onPress={() => copyText(read())}>
-      <View className="h-4 justify-center text-muted-foreground"><CopyIcon size={12} /></View>
+      <View className="h-4 justify-center text-muted-foreground"><CopyIcon size={12} className="text-muted-foreground" /></View>
     </Pressable>);
   let text = 'undefined';
   let color = undefinedColor;

@@ -101,7 +101,7 @@ export function RegisterBar({
       {openMenu && (
         <IconButton testID="register-bar-menu" accessibilityLabel="Open menu" onPress={openMenu}>
           <View className="text-foreground">
-            <MenuIcon size={24} />
+            <MenuIcon size={24} className="text-foreground" />
           </View>
           <MinTargetBand square />
         </IconButton>

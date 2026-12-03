@@ -70,7 +70,7 @@ function Step({ n, state, label, title, detail, last, children }: { n: number; s
     <View testID={`tax-based-on-step-${n}`} dataSet={{ state }} className="flex-row gap-3">
       <View className="items-center pt-0.5">
         <View className={cn('size-4 items-center justify-center rounded-full', BEAD[state])}>
-          {state === 'failed' ? <View className="text-destructive-foreground"><XIcon size={10} strokeWidth={3} /></View> : null}
+          {state === 'failed' ? <View className="text-destructive-foreground"><XIcon size={10} strokeWidth={3} className="text-destructive-foreground" /></View> : null}
         </View>
         {last ? null : <View className={cn('mt-1 w-0.5 flex-1 bg-border', (state === 'failed' || state === 'quiet') && 'opacity-50')} />}
       </View>

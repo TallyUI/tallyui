@@ -98,7 +98,7 @@ export function BarcodeInputSources({ profiles, controls: { hid, serial }, onRem
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <IconButton testID={`${id}-menu`} size="sm" accessibilityLabel={t('barcode_sources.actions')}>
-                    <View className="text-foreground"><MoreIcon /></View>
+                    <View className="text-foreground"><MoreIcon className="text-foreground" /></View>
                   </IconButton>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
