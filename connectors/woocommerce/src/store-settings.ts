@@ -62,6 +62,11 @@ export function wooPluginSupportsRefunds(version: unknown): boolean {
   return atLeast(version, [2, 0, 0]);
 }
 
+/** WCPOS 2.0.4 and later: the push/orders update and Protocol 3 gate ADR-100's order edit needs (condition 2). */
+export function wooPluginSupportsOrderEdit(version: unknown): boolean {
+  return atLeast(version, [2, 0, 4]);
+}
+
 /** A plain `1.10.N` with N >= 20 and no prerelease or build suffix: the stock 1.10 line the version route serves. */
 export function wooOnOrderLinesLine(version: unknown): boolean {
   return typeof version === 'string' && /^1\.10\.\d+$/.test(version.trim()) && atLeast(version, WOO_ORDER_LINES_FLOOR);

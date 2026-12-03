@@ -73,6 +73,14 @@ whose 409 answer carries the order as the store has it. Only when that record sh
 revision; it resends once after a conflict. It refuses (`order_mismatch`, `ledger_unreadable`) when the record is another
 order's or its ledger can't be read: the store itself would cancel a part-paid order.
 
+`orderEdit` (WCPOS 2.0.4+) reads an order through `GET wcpos/v2/orders?include=<id>` and writes one field per call with an
+`update` push to `POST wcpos/v2/push/orders`, keyed by the order's `_woocommerce_pos_uuid` and `_rxdb_revision`. A stale
+revision is retried once, only when the store's current record still has the edited field at its old value. Status moves
+only between Pending payment, On hold and Cancelled, and Cancelled is offered only when the order's POS payment ledger shows
+no captured, pending or authorized payment (stock WCPOS does not refuse that cancel itself). Otherwise Cancelled is listed as
+unavailable with the reason the cashier sees: "Refund the payment first", or "Can't check payments" when the ledger cannot
+be read.
+
 ## Errors
 
 - `ConnectorUnauthorizedError`, from `@tallyui/core` and re-exported here: the store refused the request (401: the token is missing, expired or revoked; 403: signed in but not allowed), or `WooMissingTokenError` (a subclass) was thrown for a missing token. `error.status` is `401` (`code: 'unauthorized'`, sign in again) or `403` (`code: 'forbidden'`, signed in but not allowed: the pull retries on the store schedule; don't sign out).

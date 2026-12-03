@@ -7778,7 +7778,7 @@ interface OrderCreatePayload {
     - answers 409 `woo_rxdb_sync_conflict` with `current`, `currentRevision` and `differs` when the revision is stale (:492-497, :816-825); the revision is a canonical hash (`Order_Serializer.php:340-347`), and the compare and the write run under a per-record lock (:183-192, :483);
     - accepts only the statuses pos-open, pending, on-hold and cancelled (`Pushable_Document.php:36`); any other status answers 422 `wcpos_status_not_pushable` (:90-112);
     - gates money-sensitive keys, including status, customer_id, billing and shipping (`Order_Writer.php:42`, `money_gate` :782-807);
-    - writes the note "Customer changed from … via WCPOS." on a customer change (`includes/Services/Order_Notes.php:139-147`, called at `Order_Writer.php:988-989`), but only from tag v2.0.5 on. No note is written for an address, customer-note or meta edit.
+    - writes the note "Customer changed from … via WCPOS." on a customer change (`includes/Services/Order_Notes.php:139-147`, called at `Order_Writer.php:988-989` at v2.0.5, and at `Order_Writer.php:841` at v2.0.3 and v2.0.4), on every supported version. No note is written for an address, customer-note or meta edit.
   - **TallyUI today:**
     - `StoreOrder` is "read online (ADR-081); never stored by the till" (`packages/core/src/types/orders.ts:73-126`). It carries `revision?` (:90-91) and the platform's own `status`, but no note and no addresses.
     - The only order writes are the outbox commands. `order.update` v1 is the whole order.create payload plus `orderId`, `baseRevision?` and `createVersion` (`packages/core/src/types/commands.ts:93-100`).
@@ -7825,7 +7825,7 @@ interface OrderCreatePayload {
      - The row shows the store's fresh value under "Changed in the store since you opened it; nothing was saved."
      - For text and address rows, the cashier's draft stays in the input. Saving again sends the fresh value as `from`, so it is a new, deliberate write, never an automatic one.
      - Status and customer rows reset to the fresh value.
-     - Woo's revision conflict is narrowed to the field, as in ADR-095's Woo C2. On a 409 the connector compares the edited field in `current` with `from`. If they are equal, it retries once with `currentRevision`. Otherwise it returns `conflict`. v2's blind rebase is not copied.
+     - Woo's revision conflict is narrowed to the field, as in ADR-095's Woo C2. On a 409 the connector builds a snapshot from the answer's `current` and runs `decideOrderEdit` on it again. Only when that decision is still `write` does it retry, once, with `currentRevision` and a new `mutationId`; otherwise it returns that decision. Comparing the field alone is not enough: a capture that lands between read and write moves the revision but not the status, and would let a cancel through over captured money. v2's blind rebase is not copied.
   5. **Offline: refused, never queued.**
      - The Edit tab's inputs are disabled while offline or while storage is degraded, with the reason shown. The rule is the same as `isReopenOffered` (`packages/pos/src/reopen/send-order-reopen.ts:57-60`).
      - Why: a store order is not stored on the till (ADR-081), and the order outbox is driven by `pos_orders` rows (`order-outbox.ts:59`). So a queued edit would need a new local collection and a new outbox.
@@ -7844,7 +7844,7 @@ interface OrderCreatePayload {
   7. **Audit: the till writes no note of its own. The platform's record is the audit.**
      - Medusa records order changes with `created_by` (`update-order.js:131-201`).
      - Vendure's `setOrderCustomer` writes history naming the administrator (`order.service.js:420-453`).
-     - The WCPOS plugin notes a customer change from 2.0.5 on (`Order_Notes.php:139-147`).
+     - The WCPOS plugin notes a customer change on every supported version (`Order_Notes.php:139-147`; called at `Order_Writer.php:841` at v2.0.3).
      - WooCommerce core's own note on a status change is **(inference, not verified here)**.
      - A Woo address or customer-note edit leaves no note, the same as v2. If the desk wants one, that is a gap in the plugin, to be filled in TallyUI's fork of woocommerce-pos (never in `wcpos/woocommerce-pos`). It is not a second write from the till.
      - A second write from the till (edit, then add a note) was rejected because it is not atomic: the edit can land while the note fails.
@@ -7877,7 +7877,7 @@ interface OrderCreatePayload {
 
 - **Conditions.**
   1. Each connector slice proves every row of its column against a dev store with a golden fixture, including the refusals: Woo's 409 narrowing, a non-pushable status, and Medusa's canceled order and country change.
-  2. The Woo slice requires WCPOS ≥ 2.0.4. A store below 2.0.5 makes the customer-change note absent, not an error.
+  2. The Woo slice requires WCPOS ≥ 2.0.4.
   3. A host lights the Edit tab only when the connector has `orderEdit`. A flag-off test shows no tab.
   4. **Woo Cancelled (front desk, 2026-12-03).** Cancelled is offered only when the order has no captured, unrefunded money. A test pins this by reading the order's payments, not its status.
   5. **The reopen-in-flight lock (front desk, 2026-12-03).** Decision 9 is tested in the core contract PR, not left to the host.
