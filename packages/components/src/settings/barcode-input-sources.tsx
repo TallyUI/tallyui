@@ -21,7 +21,7 @@ const MoreIcon = createSvgIcon('MoreIcon', () => (
     <Circle cx="19" cy="12" r="1" />
     <Circle cx="5" cy="12" r="1" />
   </>
-));
+), 'more');
 
 const TYPE_LABEL = {
   keyboard: 'barcode_sources.type_keyboard', 'usb-serial': 'barcode_sources.type_usb', 'bluetooth-spp': 'barcode_sources.type_bluetooth_serial',
