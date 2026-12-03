@@ -7841,6 +7841,10 @@ interface OrderCreatePayload {
        - refunded (only `order.refund` reaches it).
      - **Woo:** the options are pending, on-hold and cancelled (`Pushable_Document.php:36` without pos-open). The row is offered only when the current status is itself pushable. Cancelled is left out while captured money can still be refunded (v2's `derive.ts:113-127` rule, read from the order's payments).
      - Gap (desk 3 Dec 2026): on a completed POS sale (`_wcpos_completed_at` or `_wcpos_completions` present) Pending payment is unavailable with 'Reopen the sale on the till'; reopen from the order view is ADR-090's job, not orderEdit's. Pending or authorized ledger rows give 'Payment in progress. Finish or cancel it first.'
+     - Gap (#1714, 3 Dec 2026): from **pending**, On hold is unavailable while the `_wcpos_payments` ledger shows money ('Finish the sale on the till'), money in motion ('Payment in progress. Finish or cancel it first.') or cannot be read ("Can't check payments").
+       - Why: on stock WCPOS 2.0.7, a move to a gateway's POS order status (on-hold for bacs and cheque by default) on an order with a register origin completes the sale (`Completion_Stamp.php:31,51-57,277-284`; `Orders.php:262-273,758-770`; read from source, not proven live).
+       - The connector cannot read the gateway's POS status, so it blocks on the ledger alone. Over-blocking only hides one status move.
+       - A paid date or transaction id alone does not block On hold; those still block Cancelled.
      - **Medusa and Vendure:** the status row is read-only in this ADR. Their cancel and complete are workflows with money and fulfilment effects (`cancel-order.js:38-48`; `default-order-process.js:56-114`), so each needs its own decision.
   7. **Audit: the till writes no note of its own. The platform's record is the audit.**
      - Medusa records order changes with `created_by` (`update-order.js:131-201`).
