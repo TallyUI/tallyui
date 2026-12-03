@@ -350,6 +350,8 @@ describe('useOrderEdit', () => {
     const { result, rerender } = await mount(connector, { order: undefined });
     expect(result.current.orderRead).toBe('reading');
     rerender({ connector, context: null, orderId: '35895', lock: clear });
+    await flush();
+    expect(result.current.orderRead).toBe('failed');
     await act(async () => { first.resolve([ORDER]); });
     await flush();
     expect(result.current.edit).toEqual({ kind: 'none' });
@@ -386,6 +388,70 @@ describe('useOrderEdit', () => {
     expect(connector.getOrders.mock.lastCall?.[0]).toBe(newContext);
     expect(result.current.order?.totalMinor).toBe(11160);
     expect(result.current.orderRead).toBe('idle');
+  });
+
+  it("oe12g a late save on the previous order does not strand the shown order's read", async () => {
+    const connector = fake();
+    const writing = deferred<OrderEditResult>();
+    const reading = deferred<StoreOrder[]>();
+    const first = { ...ORDER, id: '1', reference: '1' };
+    const second = { ...ORDER, id: '2', reference: '2' };
+    connector.orderEdit.update.mockReturnValue(writing.promise);
+    connector.getOrders.mockImplementation((_, ids) => (ids[0] === '2' ? reading.promise : Promise.resolve([first])));
+    const { result, rerender } = await mount(connector, { orderId: '1', order: undefined });
+    let pendingSave!: Promise<OrderEditSaveOutcome<unknown>>;
+    await act(async () => { pendingSave = saveOf(result, 'billingAddress')(CHANGES.billingAddress); });
+    connector.getOrders.mockClear();
+    rerender({ connector, context, orderId: '2', lock: clear });
+    expect(result.current.orderRead).toBe('reading');
+    await act(async () => {
+      writing.resolve({ status: 'saved', snapshot: SNAPSHOT });
+      expect(await pendingSave).toEqual({ kind: 'saved' });
+      reading.resolve([second]);
+    });
+    await flush();
+    expect(result.current.order).toBe(second);
+    expect(result.current.orderRead).toBe('idle');
+    expect(connector.getOrders).not.toHaveBeenCalledWith(context, ['1']);
+  });
+
+  it("oe12h an old run's re-read landing after a newer read settled changes nothing", async () => {
+    const connector = fake();
+    const reading = deferred<StoreOrder[]>();
+    connector.orderEdit.update.mockResolvedValue({ status: 'saved', snapshot: SNAPSHOT });
+    connector.getOrders.mockReturnValueOnce(reading.promise).mockResolvedValue([{ ...ORDER, totalMinor: 11160 }]);
+    const { result, rerender } = await mount(connector);
+    let pendingSave!: Promise<OrderEditSaveOutcome<unknown>>;
+    await act(async () => { pendingSave = saveOf(result, 'billingAddress')(CHANGES.billingAddress); });
+    expect(result.current.orderRead).toBe('reading');
+    rerender({ connector, context: { ...context }, orderId: '35895', order: ORDER, lock: clear });
+    expect(result.current.orderRead).toBe('failed');
+    act(() => { result.current.refresh(); });
+    await flush();
+    expect(result.current.orderRead).toBe('idle');
+    await act(async () => {
+      reading.resolve([{ ...ORDER, totalMinor: 11362 }]);
+      await pendingSave;
+    });
+    await flush();
+    expect(result.current.order?.totalMinor).toBe(11160);
+    expect(result.current.orderRead).toBe('idle');
+  });
+
+  it("oe12i a snapshot read started before a save does not overwrite the save's answer", async () => {
+    const connector = fake();
+    const reading = deferred<OrderEditSnapshot>();
+    const billingAddress = { ...SNAPSHOT.billingAddress, city: 'Shelbyville' };
+    connector.orderEdit.update.mockResolvedValue({ status: 'saved', snapshot: { ...SNAPSHOT, billingAddress } });
+    const { result } = await mount(connector);
+    const saveBilling = saveOf(result, 'billingAddress');
+    connector.orderEdit.read.mockReturnValueOnce(reading.promise);
+    act(() => { result.current.refresh(); });
+    expect(result.current.edit.kind).toBe('reading');
+    await act(async () => { expect(await saveBilling(CHANGES.billingAddress)).toEqual({ kind: 'saved' }); });
+    await act(async () => { reading.resolve(SNAPSHOT); });
+    await flush();
+    expect(form(result).billingAddress?.value).toEqual(billingAddress);
   });
 
   it('oe13 without options.order, the hook reads the order once', async () => {

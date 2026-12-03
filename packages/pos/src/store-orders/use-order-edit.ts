@@ -47,7 +47,7 @@ export interface UseOrderEditResult {
   edit: OrderEditView;
   /** The order for the View tab: `options.order`, then each re-read. null until the first read lands, or when it found nothing. */
   order: StoreOrder | null;
-  /** The last read of `order`. 'failed': it threw, timed out or did not return the order; `order` is the one before it. */
+  /** The last read of `order`. 'failed': it threw, timed out, did not return the order, or its run ended under it; `order` is the one before it. */
   orderRead: 'idle' | 'reading' | 'failed';
   /** Reads the snapshot and the order again. */
   refresh: () => void;
@@ -103,6 +103,8 @@ export function useOrderEdit({ connector, context, orderId, order: given, lock }
   const live = useRef<Run | null>(null);
   const givenRef = useRef(given);
   givenRef.current = given;
+  const shown = useRef(orderId);
+  shown.current = orderId;
   const [state, setState] = useState<{ run: Run; snapshot: Snapshot } | null>(null);
   const [viewedState, setViewed] = useState<Viewed>(() => ({ orderId, order: given ?? null, read: active && !given ? 'reading' : 'idle' }));
 
@@ -113,7 +115,9 @@ export function useOrderEdit({ connector, context, orderId, order: given, lock }
     setViewed(viewed);
   }
 
+  const snapSeq = useRef(0);
   const readSnapshot = useCallback(async (run: Run, phase: boolean) => {
+    const mine = ++snapSeq.current;
     if (phase) setState({ run, snapshot: { kind: 'reading' } });
     let next: Snapshot;
     try {
@@ -122,12 +126,14 @@ export function useOrderEdit({ connector, context, orderId, order: given, lock }
     } catch (error) {
       next = { kind: 'read_failed', error };
     }
-    if (live.current === run) setState({ run, snapshot: next });
+    if (live.current === run && snapSeq.current === mine) setState({ run, snapshot: next });
   }, []);
 
   // The newest order read wins: a save's re-read starts after every earlier read, so an older answer never replaces it.
   const seq = useRef(0);
   const readOrder = useCallback(async (run: Run) => {
+    // The view has moved to another order: this read could only stale-drop the shown order's own read.
+    if (shown.current !== run.orderId) return;
     const mine = ++seq.current;
     const own = (update: (current: Viewed) => Viewed) =>
       setViewed((current) => (current.orderId === run.orderId ? update(current) : current));
@@ -193,6 +199,8 @@ export function useOrderEdit({ connector, context, orderId, order: given, lock }
       if (answer.status === 'refused') {
         return answer.message === undefined ? { kind: 'refused' } : { kind: 'refused', message: answer.message };
       }
+      // The newest snapshot wins: a save's answer is newer than any read started before it.
+      if (live.current === run) ++snapSeq.current;
       if (live.current === run) setState({ run, snapshot: { kind: 'open', snapshot: answer.snapshot } });
       if (view) await readOrder(run);
       if (answer.status === 'conflict') return { kind: 'conflict', fresh: freshOf(answer.snapshot, field, from) as T };
