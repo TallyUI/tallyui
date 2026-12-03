@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import { afterEach, expect, it, vi } from 'vitest';
 import { I18nProvider } from '../i18n';
 import { JsonTree } from '../record';
+import { IconSetProvider } from '../ui';
 
 afterEach(cleanup);
 
@@ -197,4 +198,15 @@ it('(j8) names each toggle by its raw key and count, without the arrow', () => {
   render(<JsonTree value={{ billing: { a: 1 }, id: 7, note: 'x' }} />);
   expect(screen.getByTestId('json-tree-toggle-root.billing').getAttribute('aria-label')).toBe('billing, 1 item');
   expect(screen.getByTestId('json-tree-toggle-root').getAttribute('aria-label')).toBe('3 items');
+});
+
+it('(n3a) draws the copy button with the copy icon, not the ⧉ character, and still copies', () => {
+  const copyText = vi.fn();
+  const set = { copy: () => <svg data-glyph="copy" /> };
+  render(<IconSetProvider set={set}><JsonTree value={order} copyText={copyText} /></IconSetProvider>);
+  const button = screen.getByTestId('json-tree-copy-root.billing');
+  expect(button.textContent).not.toContain('⧉');
+  expect(button.querySelector('[data-glyph="copy"]')).not.toBeNull();
+  fireEvent.click(button);
+  expect(copyText).toHaveBeenCalledWith(JSON.stringify({ city: 'Paris' }, null, 2));
 });
