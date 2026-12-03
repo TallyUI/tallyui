@@ -1,0 +1,292 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { act, renderHook } from '@testing-library/react';
+import type {
+  OrderEdit, OrderEditField, OrderEditResult, OrderEditSnapshot, OrderEditStatus, StoreOrder, SyncContext, TallyConnector,
+} from '@tallyui/core';
+import { useOrderEdit, type OrderEditFormRows, type OrderEditSaveOutcome, type UseOrderEditOptions, type UseOrderEditResult } from './use-order-edit';
+
+const context: SyncContext = { connectorId: 'fake', baseUrl: 'https://store.test', headers: {} };
+const ORDER: StoreOrder = {
+  id: '35895', reference: '35895', status: 'pending', placedAt: '2026-12-01T10:00:00Z', currency: 'USD', pricesIncludeTax: false,
+  customer: null, lines: [], fees: [], shipping: [], coupons: [], taxLines: [], discountMinor: 0, discountTaxMinor: 0,
+  taxMinor: 1362, totalMinor: 11362, payments: [], refunds: [],
+};
+const ALL: readonly OrderEditField[] = ['customerNote', 'customer', 'billingAddress', 'shippingAddress', 'status'];
+const pending = { value: 'pending', label: 'Pending' };
+const onHold = { value: 'on-hold', label: 'On hold' };
+const STATUS: OrderEditStatus = { value: 'pending', label: 'Pending', options: [pending, onHold] };
+const SNAPSHOT: OrderEditSnapshot = {
+  customerNote: 'Side door',
+  customer: { id: '12', label: 'Brenda' },
+  billingAddress: { city: 'Springfield', email: 'b@example.com' },
+  shippingAddress: { city: 'Springfield' },
+  status: STATUS,
+};
+const clear = { online: true, storageDegraded: false, rows: [] };
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (error: unknown) => void;
+  const promise = new Promise<T>((accept, fail) => { resolve = accept; reject = fail; });
+  return { promise, resolve, reject };
+}
+
+function fake(fields: readonly OrderEditField[] = ALL) {
+  const read = vi.fn<OrderEdit['read']>().mockResolvedValue(SNAPSHOT);
+  const update = vi.fn<OrderEdit['update']>();
+  const getOrders = vi.fn<NonNullable<TallyConnector['getOrders']>>().mockResolvedValue([ORDER]);
+  return { orderEdit: { fields, read, update }, getOrders };
+}
+
+/** Lets every pending promise chain run, inside act. Works with fake timers too. */
+const flush = () => act(async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); });
+
+async function mount(connector: UseOrderEditOptions['connector'], overrides: Partial<UseOrderEditOptions> = {}) {
+  const view = renderHook((props: UseOrderEditOptions) => useOrderEdit(props), {
+    initialProps: { connector, context, orderId: '35895', order: ORDER, lock: clear, ...overrides },
+  });
+  await flush();
+  return view;
+}
+
+function form(result: { current: UseOrderEditResult }): OrderEditFormRows {
+  const { edit } = result.current;
+  if (edit.kind !== 'open') throw new Error(`edit is ${edit.kind}`);
+  return edit.form;
+}
+
+/** The row's onSave, by connector field; customerNote is the form's `note`. */
+function saveOf(result: { current: UseOrderEditResult }, field: OrderEditField) {
+  const rows = form(result) as Record<string, { onSave?: (change: { from: unknown; to: unknown }) => Promise<OrderEditSaveOutcome<unknown>> }>;
+  const onSave = rows[field === 'customerNote' ? 'note' : field]?.onSave;
+  if (!onSave) throw new Error(`no onSave on ${field}`);
+  return onSave;
+}
+
+async function save(result: { current: UseOrderEditResult }, field: OrderEditField, change: { from: unknown; to: unknown }) {
+  let outcome: OrderEditSaveOutcome<unknown> | undefined;
+  await act(async () => { outcome = await saveOf(result, field)(change); });
+  return outcome;
+}
+
+const CHANGES: Record<OrderEditField, { from: unknown; to: unknown }> = {
+  customerNote: { from: 'Side door', to: 'Back door' },
+  customer: { from: { id: '12', label: 'Brenda' }, to: { id: '13', label: 'Homer' } },
+  billingAddress: { from: SNAPSHOT.billingAddress, to: { ...SNAPSHOT.billingAddress, city: 'Shelbyville' } },
+  shippingAddress: { from: SNAPSHOT.shippingAddress, to: { city: 'Shelbyville' } },
+  status: { from: 'pending', to: 'on-hold' },
+};
+
+describe('useOrderEdit', () => {
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('oe1 flag off: no orderEdit, no getOrders or no context gives kind none and no read', async () => {
+    const { orderEdit, getOrders } = fake();
+    for (const overrides of [
+      { connector: { getOrders } }, { connector: { orderEdit } }, { connector: { orderEdit, getOrders }, context: null },
+    ] as Partial<UseOrderEditOptions>[]) {
+      const { result } = await mount(overrides.connector, overrides);
+      expect(result.current.edit).toEqual({ kind: 'none' });
+      expect(result.current.order).toBe(ORDER);
+    }
+    expect(orderEdit.read).not.toHaveBeenCalled();
+    expect(getOrders).not.toHaveBeenCalled();
+  });
+
+  it('oe2 rows follow fields and the snapshot', async () => {
+    const connector = fake(['customerNote', 'billingAddress', 'status', 'customer']);
+    const unavailable = [{ value: 'cancelled', label: 'Cancelled', reason: 'Refund the payment first' }];
+    connector.orderEdit.read.mockResolvedValue({
+      customerNote: 'Side door',
+      billingAddress: { city: 'Springfield', email: 'b@example.com' },
+      status: { ...STATUS, unavailable },
+      readOnly: { customer: { value: { id: '12', label: 'Brenda' }, reason: 'Not here' } },
+      shippingAddress: { city: 'X' },
+    });
+    const { result } = await mount(connector);
+    const rows = form(result);
+    expect(rows.note).toEqual({ value: 'Side door', onSave: expect.any(Function) });
+    expect(rows.billingAddress?.showEmail).toBe(true);
+    expect(rows.status?.unavailable).toEqual(unavailable);
+    expect(rows.customer).toEqual({ value: { id: '12', label: 'Brenda' }, reason: 'Not here' });
+    expect(rows.customer?.onSave).toBeUndefined();
+    expect(rows.shippingAddress).toBeUndefined();
+    expect(connector.orderEdit.read).toHaveBeenCalledExactlyOnceWith(context, '35895');
+  });
+
+  it.each<{ name: string; answer: OrderEditResult; outcome: OrderEditSaveOutcome<string>; note: string }>([
+    { name: 'saved', answer: { status: 'saved', snapshot: { ...SNAPSHOT, customerNote: 'Back door' } }, outcome: { kind: 'saved' }, note: 'Back door' },
+    { name: 'already', answer: { status: 'already', snapshot: { ...SNAPSHOT, customerNote: 'Back door' } }, outcome: { kind: 'already' }, note: 'Back door' },
+    {
+      name: 'conflict', answer: { status: 'conflict', snapshot: { ...SNAPSHOT, customerNote: 'Changed by the office' } },
+      outcome: { kind: 'conflict', fresh: 'Changed by the office' }, note: 'Changed by the office',
+    },
+    { name: 'refused', answer: { status: 'refused', code: 'forbidden', message: 'No' }, outcome: { kind: 'refused', message: 'No' }, note: 'Side door' },
+  ])('oe3 each save is one update call, and each result maps to the form outcome: $name', async ({ answer, outcome, note }) => {
+    const connector = fake();
+    connector.orderEdit.update.mockResolvedValue(answer);
+    const { result } = await mount(connector);
+    expect(await save(result, 'customerNote', CHANGES.customerNote)).toEqual(outcome);
+    expect(connector.orderEdit.update).toHaveBeenCalledExactlyOnceWith(context, '35895', { field: 'customerNote', from: 'Side door', to: 'Back door' });
+    expect(form(result).note?.value).toBe(note);
+  });
+
+  it('oe3 a status conflict gives the fresh status value from the result snapshot', async () => {
+    const connector = fake();
+    connector.orderEdit.update.mockResolvedValue({ status: 'conflict', snapshot: { ...SNAPSHOT, status: { ...STATUS, value: 'on-hold', label: 'On hold' } } });
+    const { result } = await mount(connector);
+    expect(await save(result, 'status', CHANGES.status)).toEqual({ kind: 'conflict', fresh: 'on-hold' });
+    expect(form(result).status?.value).toBe('on-hold');
+  });
+
+  it.each<[OrderEditField, string, OrderEditResult['status']]>([
+    ['billingAddress', 'pending', 'saved'],
+    ['shippingAddress', 'on-hold', 'saved'],
+    ['customer', 'pending', 'saved'],
+    ['status', 'on-hold', 'saved'],
+    ['billingAddress', 'completed', 'saved'],
+    ['shippingAddress', 'pending', 'conflict'],
+  ])('oe4 P5: a %s change on a %s order (%s) re-reads the order before the save resolves', async (field, status, kind) => {
+    const connector = fake();
+    const fresh = { ...SNAPSHOT, shippingAddress: { city: 'Capital City' } };
+    connector.orderEdit.update.mockResolvedValue({ status: kind, snapshot: kind === 'conflict' ? fresh : SNAPSHOT } as OrderEditResult);
+    const { result } = await mount(connector, { order: { ...ORDER, status } });
+    expect(connector.getOrders).not.toHaveBeenCalled();
+    const reading = deferred<StoreOrder[]>();
+    connector.getOrders.mockReturnValue(reading.promise);
+
+    let settled = false;
+    let pendingSave!: Promise<OrderEditSaveOutcome<unknown>>;
+    await act(async () => {
+      pendingSave = saveOf(result, field)(CHANGES[field]).then((outcome) => { settled = true; return outcome; });
+    });
+    await flush();
+    expect(connector.getOrders).toHaveBeenCalledExactlyOnceWith(context, ['35895']);
+    expect(settled).toBe(false);
+    expect(result.current.orderRead).toBe('reading');
+
+    let outcome: OrderEditSaveOutcome<unknown> | undefined;
+    await act(async () => {
+      reading.resolve([{ ...ORDER, status, totalMinor: 11160 }]);
+      outcome = await pendingSave;
+    });
+    expect(outcome).toEqual(kind === 'conflict' ? { kind: 'conflict', fresh: { city: 'Capital City' } } : { kind: 'saved' });
+    expect(result.current.order?.totalMinor).toBe(11160);
+    expect(result.current.orderRead).toBe('idle');
+  });
+
+  it('oe5 a note-only save does not re-read', async () => {
+    const connector = fake();
+    connector.orderEdit.update.mockResolvedValue({ status: 'saved', snapshot: { ...SNAPSHOT, customerNote: 'Back door' } });
+    const { result } = await mount(connector);
+    expect(connector.getOrders).not.toHaveBeenCalled();
+    const before = result.current.order;
+    expect(await save(result, 'customerNote', CHANGES.customerNote)).toEqual({ kind: 'saved' });
+    expect(connector.getOrders).not.toHaveBeenCalled();
+    expect(result.current.order).toBe(before);
+  });
+
+  it('oe6 a refused address save does not re-read', async () => {
+    const connector = fake();
+    connector.orderEdit.update.mockResolvedValue({ status: 'refused', code: 'invalid' });
+    const { result } = await mount(connector);
+    expect(await save(result, 'billingAddress', CHANGES.billingAddress)).toEqual({ kind: 'refused' });
+    expect(connector.getOrders).not.toHaveBeenCalled();
+  });
+
+  it.each<[string, (getOrders: ReturnType<typeof fake>['getOrders']) => void]>([
+    ['getOrders rejects', (getOrders) => getOrders.mockRejectedValue(new Error('net'))],
+    ['getOrders misses the order', (getOrders) => getOrders.mockResolvedValue([])],
+  ])('oe7 a failed re-read keeps the old order, marks it failed, and the save still reports saved: %s', async (_, failRead) => {
+    const connector = fake();
+    connector.orderEdit.update.mockResolvedValue({ status: 'saved', snapshot: SNAPSHOT });
+    const { result } = await mount(connector);
+    failRead(connector.getOrders);
+    expect(await save(result, 'billingAddress', CHANGES.billingAddress)).toEqual({ kind: 'saved' });
+    expect(result.current.order).toBe(ORDER);
+    expect(result.current.order?.totalMinor).toBe(11362);
+    expect(result.current.orderRead).toBe('failed');
+
+    connector.getOrders.mockResolvedValue([{ ...ORDER, totalMinor: 11160 }]);
+    act(() => { result.current.refresh(); });
+    await flush();
+    expect(result.current.orderRead).toBe('idle');
+    expect(result.current.order?.totalMinor).toBe(11160);
+  });
+
+  it.each<[OrderEditField, number]>([
+    ['billingAddress', 1],
+    ['customerNote', 0],
+  ])('oe8 a thrown write on %s reads again and rejects', async (field, reads) => {
+    const connector = fake();
+    const error = new Error('net');
+    connector.orderEdit.update.mockRejectedValue(error);
+    const { result } = await mount(connector);
+    let thrown: unknown;
+    await act(async () => { await saveOf(result, field)(CHANGES[field]).catch((caught: unknown) => { thrown = caught; }); });
+    await flush();
+    expect(thrown).toBe(error);
+    expect(connector.orderEdit.read).toHaveBeenCalledTimes(2);
+    expect(connector.getOrders).toHaveBeenCalledTimes(reads);
+  });
+
+  it.each<[string, UseOrderEditOptions['lock'], string | undefined]>([
+    ['offline', { online: false, storageDegraded: false, rows: [] }, 'offline'],
+    ['storage', { online: true, storageDegraded: true, rows: [] }, 'storage'],
+    ['held', { ...clear, heldHere: true }, 'held'],
+    ['reopen', { ...clear, rows: [{ storeOrderId: '35895', syncStatus: 'pending' }] }, 'reopen'],
+    ['clear', clear, undefined],
+  ])('oe9 locked follows orderEditLock: %s', async (_, lock, locked) => {
+    const { result } = await mount(fake(), { lock });
+    expect(form(result).locked).toBe(locked);
+  });
+
+  it.each<[string, (read: ReturnType<typeof fake>['orderEdit']['read']) => void, string]>([
+    ['read rejects', (read) => read.mockRejectedValue(new Error('net')), 'read_failed'],
+    ['read finds nothing', (read) => read.mockResolvedValue(null), 'not_found'],
+    ['read never answers', (read) => read.mockReturnValue(new Promise(() => {})), 'read_failed'],
+  ])('oe10 read failures and refresh: %s', async (name, failRead, kind) => {
+    const connector = fake();
+    failRead(connector.orderEdit.read);
+    if (name === 'read never answers') vi.useFakeTimers();
+    const { result } = await mount(connector);
+    if (name === 'read never answers') {
+      expect(result.current.edit.kind).toBe('reading');
+      await act(async () => { await vi.advanceTimersByTimeAsync(15_000); });
+    }
+    expect(result.current.edit.kind).toBe(kind);
+
+    connector.orderEdit.read.mockResolvedValue(SNAPSHOT);
+    act(() => { result.current.refresh(); });
+    expect(result.current.edit.kind).toBe('reading');
+    await flush();
+    expect(result.current.edit.kind).toBe('open');
+  });
+
+  it('oe12 a new orderId reads again and drops the old answer', async () => {
+    const connector = fake();
+    const first = deferred<OrderEditSnapshot | null>();
+    connector.orderEdit.read.mockImplementation((_, id) => (id === '1' ? first.promise : Promise.resolve({ ...SNAPSHOT, customerNote: 'Order 2' })));
+    const { result, rerender } = await mount(connector, { orderId: '1' });
+    rerender({ connector, context, orderId: '2', order: ORDER, lock: clear });
+    await flush();
+    expect(form(result).note?.value).toBe('Order 2');
+    await act(async () => { first.resolve({ ...SNAPSHOT, customerNote: 'Order 1' }); });
+    await flush();
+    expect(form(result).note?.value).toBe('Order 2');
+  });
+
+  it('oe13 without options.order, the hook reads the order once', async () => {
+    const connector = fake();
+    const answer = { ...ORDER, totalMinor: 11160 };
+    connector.getOrders.mockResolvedValue([answer]);
+    const { result } = await mount(connector, { order: undefined });
+    expect(connector.getOrders).toHaveBeenCalledExactlyOnceWith(context, ['35895']);
+    expect(result.current.order).toBe(answer);
+    expect(result.current.orderRead).toBe('idle');
+
+    const given = fake();
+    await mount(given);
+    expect(given.getOrders).not.toHaveBeenCalled();
+  });
+});
