@@ -31,6 +31,10 @@ The step is the `scale` prop when it is `compact`, `regular` or `spacious`. For 
 
 On the web the provider also writes the nine tokens onto `document.documentElement` as `px` custom properties, because portalled content leaves the provider's subtree. It rewrites them when the step or pointer changes and removes them when it unmounts. On native nothing is written to a root; pass `scope` to apply the tokens to the subtree.
 
+The custom properties only move class-based styling if the app imports the opt-in `@tallyui/theme/scale.css` after `tokens.css`: it defines the `ctl`, `row`, `tile` and `amt` utilities and the derived text and radius ramp. Without it only the `useScale()` style numbers change.
+
+Mount one `ScaleProvider` at the app root. On the web every provider writes the same root properties: the last to commit wins, and unmounting any of them removes all nine. The `ScaleOverride`, `ScaleStep`, `Pointer` and `ScaleVariables` types come from `@tallyui/theme`.
+
 ## Props
 
 | Prop | Type | Default | Description |
