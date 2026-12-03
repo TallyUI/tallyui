@@ -8,7 +8,7 @@ import type { StoreSettings, woocommerceTax } from '@tallyui/core';
 import { wooProductTraits as traits } from '@tallyui/connector-woocommerce';
 import { couponPricingBasis, createOrderBuilder, orderDraftSchema, writeOrderDraft, type Order } from '../order';
 import { patchSale } from '../order/tax-exempt';
-import { posOrderCollection } from '../pos-order';
+import { posOrderCollection, toOrderCreateEnvelope, type PosOrder } from '../pos-order';
 import { receiptRounding } from '../receipt/build-receipt-data';
 import { taxProviderProps } from '../store-settings';
 import { saleTaxContexts, TaxProvider } from '../tax';
@@ -735,4 +735,22 @@ it('G5: a capability that drops while the tender gate runs still refuses the ten
   expect(result.current.stage.kind).toBe('cart');
   expect(result.current.order.payments).toHaveLength(0);
   expect(result.current.error).toBe(TAX_EXEMPT_UNAVAILABLE);
+});
+
+it('w13: the till never stores or sends a reason on Woo at cap 13', async () => {
+  const { pos_orders } = await db.addCollections({ pos_orders: posOrderCollection() });
+  let completed: PosOrder | undefined;
+  // readWooCapabilities on stock WCPOS 2.0.7, exclusive prices: order.create 13, taxExempt, no taxExemptReason (desk ruling, 3 Dec 2026).
+  const woo = { orderCreate: 13, taxExempt: true };
+  const { result } = renderSale({ capabilities: woo, onSaleCompleted: async order => { completed = order; await pos_orders.insert(order); } });
+  add(result); toggle(result, true);
+  setReason(result, { text: 'Diplomatic mission' }, TAX_EXEMPT_REASON_UNAVAILABLE);
+  takeCash(result, result.current.order.totalMinor);
+  await act(() => result.current.complete());
+  expect(result.current.stage.kind).toBe('receipt');
+  expect((await pos_orders.findOne().exec())?.toJSON()).not.toHaveProperty('taxExemptReason');
+  const sent = toOrderCreateEnvelope(completed!, 'd', 1, { maxVersion: 13 });
+  expect(sent.version).toBeLessThan(13);
+  expect(sent.payload).toHaveProperty('taxExempt', true);
+  expect(sent.payload).not.toHaveProperty('taxExemptReason');
 });

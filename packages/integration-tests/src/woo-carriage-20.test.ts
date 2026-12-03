@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { toWooOrderPayload } from '@tallyui/connector-woocommerce';
+import { payloadShapeErrors } from '@tallyui/core/server';
 import { toOrderCreateEnvelope, type PosOrder } from '@tallyui/pos';
 
 const mugId = '019f8a10-0000-7000-8000-000000000002', teaId = '019f8a10-0000-7000-8000-000000000003';
@@ -36,6 +37,12 @@ const extras: PosOrder = { ...sale,
   customer: { email: 'ann@example.com', taxIds: [{ type: 'eu_vat', value: 'DE123456789', country: 'DE' }, { type: 'xx_new', value: 'X1' }] },
   meta: [{ key: 'gift', value: 'yes' }, { key: 'is_vat_exempt', value: 'no' }],
 };
+// An exempt sale as finalizeOrder stores it: no tax anywhere, and a staff-only reason restored with it (pos_orders v25).
+const exemptReason: PosOrder = { ...extras, taxExempt: true, taxExemptReason: { text: 'Diplomatic mission', certificateId: 'CERT-9' },
+  lines: extras.lines.map((line) => ({ ...line, taxLines: [] })), taxMinor: 0, totalMinor: 2500,
+  payments: [{ ...sale.payments[0], amountMinor: 2500, tenderedMinor: 2500 }],
+  display: { ...sale.display, taxMinor: 0, totalMinor: 2500 }, taxByRate: [{ ratePpm: 0, netMinor: 2500, amountMinor: 0, grossMinor: 2500 }],
+};
 const coupon: PosOrder = { ...sale,
   coupons: [{ code: 'TEN', couponId: '303', discountMinor: 250, discountTaxMinor: 50 }],
   lines: [
@@ -53,13 +60,13 @@ const outcome = (make: () => unknown) => {
 };
 const outcomes: Record<string, string> = {};
 for (const [name, order] of Object.entries({ note, taxAddress, coupon, addresses, extras })) {
-  for (const cap of name === 'addresses' ? [10, 11, 12] : name === 'extras' ? [11, 12] : [6, 8, 9, 11, 12]) {
+  for (const cap of name === 'addresses' ? [10, 11, 12, 13] : name === 'extras' ? [11, 12, 13] : [6, 8, 9, 11, 12, 13]) {
     outcomes[`woo20:${name}:${cap}`] = outcome(() => toWooOrderPayload(envelope(order, cap), undefined, { paymentsList: true, ledger: true }));
   }
 }
 
 describe('stock WooCommerce POS 2.0 ledger carriage', () => {
-  it('matches the twenty mapped outcomes', () => {
+  it('matches the twenty-five mapped outcomes', () => {
     const golden = JSON.parse(readFileSync(new URL('./__fixtures__/woo-carriage-20/woocommerce.json', import.meta.url), 'utf8'));
     expect(outcomes).toStrictEqual(golden);
   });
@@ -127,5 +134,20 @@ describe('stock WooCommerce POS 2.0 ledger carriage', () => {
   it('g8: uses version 12 for the extras only when the cap allows it', () => {
     expect(envelope(extras, 12).version).toBe(12);
     expect(envelope(extras, 11).version).toBeLessThanOrEqual(11);
+  });
+
+  // Desk ruling, 3 Dec 2026: Woo declares no taxExemptReason, so cap 13 adds no bytes.
+  it('g9: maps every sale identically at caps 12 and 13', () => {
+    for (const name of ['note', 'taxAddress', 'coupon', 'addresses', 'extras']) expect(outcomes[`woo20:${name}:13`]).toBe(outcomes[`woo20:${name}:12`]);
+  });
+
+  // Backstop for a reason restored from a draft: the till's own path refuses to store one on Woo (use-sale-tax-exempt w13).
+  it('g10: sends no tax-exempt reason to Woo for an exempt sale that stores one, at cap 13', () => {
+    const sent = envelope(exemptReason, 13);
+    expect(sent.payload.taxExemptReason).toStrictEqual({ text: 'Diplomatic mission', certificateId: 'CERT-9' });
+    expect(payloadShapeErrors(sent.payload)).toStrictEqual([]);
+    const woo = JSON.stringify(toWooOrderPayload(sent, undefined, { paymentsList: true, ledger: true }));
+    expect(JSON.parse(woo).payload.meta_data).toContainEqual({ key: 'is_vat_exempt', value: 'yes' });
+    expect(woo).not.toMatch(/Diplomatic mission|CERT-9|taxExemptReason/);
   });
 });
