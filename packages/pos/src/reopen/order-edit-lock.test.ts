@@ -53,4 +53,10 @@ describe('orderEditLock (ADR-100 d5, d9)', () => {
   it('(k7) is unlocked by a pending new sale with no storeOrderId', () => {
     expect(orderEditLock({ ...base, rows: [row('pending', undefined, null)] })).toBeNull();
   });
+
+  it('(k8) locks while this till holds the reopened sale, after offline', () => {
+    expect(orderEditLock({ ...base, heldHere: true })).toBe('reopen');
+    expect(orderEditLock({ ...base, heldHere: false })).toBeNull();
+    expect(orderEditLock({ ...base, heldHere: true, online: false })).toBe('offline');
+  });
 });

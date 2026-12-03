@@ -8,7 +8,10 @@ export type OrderEditField = 'customerNote' | 'customer' | 'billingAddress' | 's
 /** `id: null` is a guest. `label` is for display only and is never compared. */
 export interface OrderEditCustomer { id: string | null; label: string }
 
-/** Woo billing carries the order's email; other addresses ignore it. */
+/**
+ * Woo billing carries the order's email; other addresses ignore it.
+ * A key absent from `to` means `''`: the connector writes it as empty.
+ */
 export type OrderEditAddress = OrderAddress & { email?: string };
 
 export interface OrderEditStatusOption { value: string; label: string }
@@ -71,9 +74,9 @@ export interface OrderEdit {
  */
 export const ORDER_EDIT_REFUSED_STATUSES: readonly string[] = Object.freeze(['pos-open', 'processing', 'completed', 'refunded']);
 
-/** Whether the till refuses to write this status: lowercased, one leading `wc-` stripped, then listed or a reopen target. */
+/** Whether the till refuses to write this status: trimmed, lowercased, every leading `wc-` stripped, then listed or a reopen target. */
 export function isRefusedOrderEditStatus(value: string): boolean {
-  const status = value.toLowerCase().replace(/^wc-/, '');
+  const status = value.trim().toLowerCase().replace(/^(wc-)+/, '');
   return ORDER_EDIT_REFUSED_STATUSES.includes(status) || status.includes('reopen');
 }
 
@@ -102,7 +105,12 @@ const part = <T>(current: T | undefined, from: T, to: T, same: (a: T, b: T) => b
 const sameString = (a: string, b: string) => a === b;
 const sameCustomer = (a: OrderEditCustomer, b: OrderEditCustomer) => a?.id === b?.id;
 
-/** Compare against the fresh store value before writing (ADR-100 d3, ADR-095's table). A resend that finds `to` does not write again. */
+/**
+ * Compare against the fresh store value before writing (ADR-100 d3, ADR-095's table). A resend that finds `to` does not write again.
+ * Order: invalid; `not_found`; a field absent from fresh, `conflict`; every part at `to`, `already`; any part off its `from`,
+ * `conflict`; status only, `to` not among `fresh.status.options`, refused `order_state`; otherwise `write`.
+ * A store that moved returns the fresh snapshot rather than a refusal, so the row resets from it (ADR-100 d4).
+ */
 export function decideOrderEdit(change: OrderEditChange, fresh: OrderEditSnapshot | null): { action: 'write' } | OrderEditResult {
   const compound = change as { billingAddress?: unknown; shippingAddress?: unknown };
   if (change.field !== 'customer' && (compound.billingAddress !== undefined || compound.shippingAddress !== undefined)) return invalid;
@@ -151,9 +159,9 @@ export function decideOrderEdit(change: OrderEditChange, fresh: OrderEditSnapsho
 
   if (parts.some((p) => p.current === undefined)) return { status: 'conflict', snapshot: fresh };
   if (parts.every((p) => p.same(p.current, p.to))) return { status: 'already', snapshot: fresh };
+  if (!parts.every((p) => p.same(p.current, p.from))) return { status: 'conflict', snapshot: fresh };
   if (change.field === 'status' && !(fresh.status?.options ?? []).some((option) => option.value === change.to)) {
     return { status: 'refused', code: 'order_state' };
   }
-  if (parts.every((p) => p.same(p.current, p.from))) return { action: 'write' };
-  return { status: 'conflict', snapshot: fresh };
+  return { action: 'write' };
 }

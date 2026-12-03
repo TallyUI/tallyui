@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ORDER_NOTE_MAX } from '../commands';
-import { decideOrderEdit, sameOrderEditAddress, type OrderEditChange, type OrderEditSnapshot } from './order-edit';
+import { decideOrderEdit, isRefusedOrderEditStatus, sameOrderEditAddress, type OrderEditChange, type OrderEditSnapshot } from './order-edit';
 
 const billing = { firstName: 'Ann', lastName: 'Lee', city: 'Perth', email: 'ann@example.com' };
 const shipping = { firstName: 'Ann', city: 'Perth', country: 'AU' };
@@ -61,6 +61,16 @@ describe('decideOrderEdit', () => {
     expect(decideOrderEdit({ field: 'shippingAddress', from: shipping, to: { ...shipping, address1: 'x'.repeat(255) } }, fresh)).toEqual(write);
   });
 
+  it('(o5b) conflicts when the store changed only the billing email', () => {
+    const emailMoved = { ...fresh, billingAddress: { ...billing, email: 'ann@store.example' } };
+    expect(decideOrderEdit({ field: 'billingAddress', from: billing, to: { ...billing, city: 'Fremantle' } }, emailMoved)).toEqual(conflict(emailMoved));
+    const compound: OrderEditChange = {
+      field: 'customer', from: { id: '12', label: 'Ann Lee' }, to: { id: '9', label: 'Bo' },
+      billingAddress: { from: billing, to: { firstName: 'Bo', city: 'Albany', email: 'bo@example.com' } },
+    };
+    expect(decideOrderEdit(compound, emailMoved)).toEqual(conflict(emailMoved));
+  });
+
   describe('(o6) a compound customer change', () => {
     const newBilling = { firstName: 'Bo', city: 'Albany', email: 'bo@example.com' };
     const newShipping = { firstName: 'Bo', city: 'Albany' };
@@ -95,13 +105,26 @@ describe('decideOrderEdit', () => {
   });
 
   describe('(o7) the status guard', () => {
-    it.each(['pos-open', 'wc-processing', 'Completed', 'refunded', 'pos-reopened'])('refuses %s even when the store offers it', (to) => {
+    it.each([
+      'pos-open', 'wc-processing', 'Completed', 'refunded', 'pos-reopened', 'wc-wc-processing', ' completed ', 'WC-Refunded', '\tpos-open',
+    ])('refuses %j even when the store offers it', (to) => {
       const offered = { ...fresh, status: { ...fresh.status!, options: [...fresh.status!.options, { value: to, label: to }] } };
       expect(decideOrderEdit({ field: 'status', from: 'pending', to }, offered)).toEqual(invalid);
     });
 
     it('writes on-hold', () => {
       expect(decideOrderEdit({ field: 'status', from: 'pending', to: 'on-hold' }, fresh)).toEqual(write);
+    });
+
+    it.each(['on-hold', 'wc-on-hold'])('does not refuse %s in the guard', (status) => {
+      expect(isRefusedOrderEditStatus(status)).toBe(false);
+    });
+
+    it('conflicts with the fresh snapshot when the store moved, before any options refusal', () => {
+      const moved = { ...fresh, status: { value: 'cancelled', label: 'Cancelled', options: [] } };
+      expect(decideOrderEdit({ field: 'status', from: 'pending', to: 'on-hold' }, moved)).toEqual(conflict(moved));
+      const narrow = { ...fresh, status: { ...fresh.status!, options: fresh.status!.options.filter((o) => o.value !== 'on-hold') } };
+      expect(decideOrderEdit({ field: 'status', from: 'pending', to: 'on-hold' }, narrow)).toEqual({ status: 'refused', code: 'order_state' });
     });
 
     it('refuses a status the store does not offer from the current one', () => {
