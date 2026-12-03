@@ -413,6 +413,49 @@ A read that finds no product ends `idle` with `{ kind: 'refused', field, code: '
 
 `unconfirmed` does not mean that nothing was written: when its `error` is a `ProductEditPricesChangedError`, the write landed, so show its message and read again. `already` is never proof that an earlier send landed. The products screen's editable columns show each outcome as a notice under the cell; the wording is on [productsScreenColumns](/docs/components/products-screen-columns#editing).
 
+## Order editing
+
+`useOrderEdit({ connector, context, orderId, order, lock })` connects a connector's `orderEdit` (ADR-100) to `OrderEditForm` from `@tallyui/components`. It reads the order's edit snapshot and returns `edit`, which is `none` when the connector has no `orderEdit` or no `getOrders`, or `context` is `null`: show no Edit tab then. Once it is `open`, `edit.form` holds the rows to spread into the form, each save sending one `orderEdit.update` call, and `locked` from `orderEditLock`. The customer row needs your own picker as `renderPicker`. Pass a stable (memoized) `connector` and `context`: the hook reads again whenever either changes identity, so a new object on each render reads again on each render.
+
+```tsx
+import type { ReactNode } from 'react';
+import { useOrderEdit } from '@tallyui/pos';
+import { OrderEditForm, RecordTabs, OrderDetail, Text } from '@tallyui/components';
+import type { OrderEditCustomer, StoreOrder, SyncContext, TallyConnector } from '@tallyui/core';
+
+declare const connector: TallyConnector, context: SyncContext, order: StoreOrder;
+declare function renderPicker(props: { selected: OrderEditCustomer; onSelect: (next: OrderEditCustomer) => void; disabled: boolean }): ReactNode;
+
+function OrderRecord() {
+  const result = useOrderEdit({ connector, context, orderId: order.id, order, lock: { online: true, storageDegraded: false, rows: [] } });
+  const { edit } = result;
+  // Draw the View tab with OrderDetail from result.order, which carries the store's re-read totals.
+  const tabs = [{ value: 'view', label: 'View', content: <Text>{result.order?.totalMinor}</Text> }];
+  if (edit.kind !== 'none') {
+    tabs.push({
+      value: 'edit',
+      label: 'Edit',
+      content: edit.kind === 'open'
+        ? <OrderEditForm {...edit.form} customer={edit.form.customer && { ...edit.form.customer, renderPicker }} />
+        : <Text>{edit.kind}</Text>,
+    });
+  }
+  return <RecordTabs json={result.order} tabs={tabs} />;
+}
+```
+
+| `edit.kind` | What it means |
+|-------------|---------------|
+| `none` | The connector has no `orderEdit` or no `getOrders`, or `context` is `null`: show no Edit tab. |
+| `reading` | The snapshot is being read with `orderEdit.read`, on open, on a new `orderId` and on `refresh()`. |
+| `read_failed` | The read threw or got no answer within 15 seconds; `error` holds why. |
+| `not_found` | The store has no such order. |
+| `open` | `form` holds the rows and `locked`. |
+
+A saved address or customer change may change the order's totals, as it does in wp-admin: a store can recalculate an editable order, such as a pending or on-hold WooCommerce order. So after a save on the customer, either address or the status (saved, already there, or changed in the store), `useOrderEdit` reads the order again with `connector.getOrders` before the save resolves, and `order` carries the store's new totals. A note save reads nothing again. When that read fails, `order` keeps the previous order and `orderRead` is `'failed'`; call `refresh()`. The same holds when connector or context changes while that read is out: the answer is not applied. The form shows no hint of its own.
+
+A write that throws may still have landed (ADR-100), so the hook reads the snapshot again before the cashier retries. After a timeout the write may still land after that re-read, so the form and `order` can show the order from before it; the cashier's retry heals this, because the store then answers `already`, which reads again.
+
 ## Repositories
 
 `createRepository` wraps an RxDB collection with a clean read/write API that returns plain JSON objects instead of RxDB documents:

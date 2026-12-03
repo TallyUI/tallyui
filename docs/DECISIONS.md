@@ -7851,7 +7851,7 @@ interface OrderCreatePayload {
      - A second write from the till (edit, then add a note) was rejected because it is not atomic: the edit can land while the note fails.
   8. **Replicated collections are not touched.**
      - Store orders are never replicated or stored by the till (ADR-081), and `orderEdit` writes only to the store.
-     - The view shows the snapshot from the result, then re-reads with `getOrders` (`connector.ts:480-496`).
+     - The view shows the snapshot from the result. After a customer, address or status result (saved, already or conflict), on any order status, it re-reads the order with `getOrders` (`connector.ts:497`) before the save settles, so a total the store recalculated shows at once; a note result needs no re-read, as StoreOrder carries no note. A connector without `getOrders` gets no Edit tab.
      - The `pos_orders` row (the frozen form of the sale as sent) is never written by an edit.
   9. **No edit while a reopen is in flight.**
      - The Edit tab is disabled while the till holds an unsent `pos_orders` row whose `storeOrderId` is this order, meaning a reopened sale whose `order.update` is still pending, or while this till's live or parked sale holds the reopened order (useSale holdsStoreOrder).
