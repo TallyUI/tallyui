@@ -243,7 +243,9 @@ export function toWooOrderPayload(envelope: OrderCreateEnvelope, local?: WooLoca
   if (p.taxAddress) meta_data.push({ key: '_woocommerce_pos_tax_based_on', value: p.taxAddress });
   // Version 12: the order's custom fields. An `is_vat_exempt` key, in any casing, is dropped so that no custom field
   // can reach that Woo tax input; the till's own taxExempt stays its only source.
-  for (const { key, value } of p.meta ?? []) if (key.toLowerCase() !== 'is_vat_exempt') meta_data.push({ key, value });
+  // The till never builds a `_` key (core shape and useSale.setMeta refuse it); this keeps a WCPOS or Woo internal key
+  // (such as `_woocommerce_pos_uuid` or `_order_total`) out of order meta even when an envelope arrives by another path.
+  for (const { key, value } of p.meta ?? []) if (key.toLowerCase() !== 'is_vat_exempt' && !key.startsWith('_')) meta_data.push({ key, value });
   const tax_ids = (p.customer?.taxIds ?? []).map(wooTaxId);
   const billing = { ...(p.customer?.email ? { email: p.customer.email } : {}), ...wooAddress(p.customer?.billing) };
   const shipping = p.customer?.shipping ? wooAddress(p.customer.shipping) : undefined;
