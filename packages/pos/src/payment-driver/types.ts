@@ -64,6 +64,7 @@ export interface PaymentDriver {
   /** Matches a payment method's `capture.provider`. */
   readonly provider: string;
   readonly capabilities: DriverCapabilities;
+  /** The tender pane calls this while it renders, on every render: keep it cheap and synchronous, and never throw (the pane does not catch). */
   availability(): DriverAvailability;
   /** Scan for readers; `until` names a reader id the caller waits for, so a driver may stop early. */
   discoverReaders?(transport: PaymentTransport, options?: { until?: string }): Promise<ReaderInfo[]>;

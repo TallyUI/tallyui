@@ -666,6 +666,27 @@ it('A6: Send is disabled when the connected selected driver becomes unavailable'
   expect(disabled('tender-take')).toBe(true);
 });
 
+it('A6b: after the selected reader becomes unavailable, the cashier can still pick cash', { timeout: 20_000 }, async () => {
+  let availability: DriverAvailability = { available: true };
+  const driver = { ...driverOf(), availability: () => availability };
+  const rerender = start({ methods, drivers: registryOf(driver) });
+  press('tender-method-reader');
+  await connect(driver, 'sim-approve');
+  enter(300);
+  expect(disabled('tender-take')).toBe(false);
+  availability = { available: false, reason: 'bluetooth_off' };
+  rerender({});
+  press('tender-method-cash');
+  expect(host.state.methodId).toBe('cash');
+  expect(disabled('tender-method-cash')).toBe(false);
+});
+
+it('A7: an off-contract reason disables the tile with the update-the-app line', { timeout: 20_000 }, () => {
+  start({ methods, drivers: registryOf(driverOf({ available: false, reason: 'from_a_newer_pos' } as unknown as DriverAvailability)) });
+  expect(disabled('tender-method-reader')).toBe(true);
+  expect(screen.getByTestId('tender-method-reader-unavailable').textContent).toBe('Update the app to use Simulated card reader');
+});
+
 it('T-battery: the battery shows only on the selected device tile, and only when the reader reports one', { timeout: 20_000 }, async () => {
   const driver = driverOf();
   start({ methods, drivers: registryOf(driver) });
