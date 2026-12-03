@@ -1,7 +1,7 @@
 # order.create version 14: a custom line's virtual and downloadable facts
 
-Status: contract agreed (ADR-099, front desk ruling 2026-12-02); server checks built in `@tallyui/core/server`, till
-side to follow. A server advertises 14 only when it records the facts, and its connector declares each fact it records
+Status: built (ADR-099, front desk ruling 2026-12-02): server checks in `@tallyui/core/server`, the till in
+`@tallyui/pos`. A server advertises 14 only when it records the facts, and its connector declares each fact it records
 in the `customLineFacts` trait.
 
 ## Why
@@ -68,5 +68,10 @@ and `lines[<i>].custom.downloadable requires version 14`, joined with `; ` in li
 
 ## The till's storage
 
-Comes with the till side: `pos_orders` 26 stores the facts in a line's `custom`, `sentVersion` / `downgradedFrom` go
-up to 14, and `ORDER_CREATE_MAX_VERSION` becomes 14. Until then the till never sends 14.
+`pos_orders` 26 stores the facts in a line's `custom`, `sentVersion` / `downgradedFrom` go up to 14, and
+`ORDER_CREATE_MAX_VERSION` is 14.
+
+The till sends 14 only when the host passes `getCustomLineFacts` to `useOrderOutbox` and it lists every fact on the
+sale. The cart reads the trait from the store's capabilities, so a host that declares the trait but does not pass
+`getCustomLineFacts` offers the facts and then sends 13 without them; the order view marks them not sent. A host
+that shows the facts must wire both.
