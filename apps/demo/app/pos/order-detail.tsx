@@ -1,7 +1,8 @@
+import { useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { Stack } from 'expo-router';
-import { OrderDetail, RecordTabs } from '@tallyui/components';
-import type { StoreOrder } from '@tallyui/core';
+import { Button, OrderDetail, OrderEditForm, RecordTabs, Text, type OrderEditCustomer, type OrderEditSaveResult } from '@tallyui/components';
+import type { CustomerAddress, StoreOrder } from '@tallyui/core';
 
 /** The order the screen shows, as a host holds it; the JSON tab draws it as is. The amounts are illustrative: they match the View tab, not a real tax calculation. */
 const order: StoreOrder = {
@@ -20,7 +21,41 @@ const order: StoreOrder = {
   refunds: [],
 };
 
+const STATUS_OPTIONS = [{ value: 'pending', label: 'Pending' }, { value: 'on-hold', label: 'On hold' }, { value: 'cancelled', label: 'Cancelled' }];
+const BRENDA: OrderEditCustomer = { id: '12', label: 'Brenda Walsh' };
+const GUEST: OrderEditCustomer = { id: null, label: '' };
+
+/** A mock store call: waits 300 ms, then answers what `answer` returns, or applies the change and answers `saved`. */
+function store<T>(apply: (to: T) => void, answer?: (to: T) => OrderEditSaveResult<T> | undefined) {
+  return ({ to }: { from: T; to: T }) => new Promise<OrderEditSaveResult<T>>((resolve) => setTimeout(() => {
+    const result = answer?.(to);
+    if (!result) apply(to);
+    resolve(result ?? { kind: 'saved' });
+  }, 300));
+}
+
 export default function OrderDetailScreen() {
+  const [status, setStatus] = useState('pending');
+  const [note, setNote] = useState('Leave at the side door');
+  const [customer, setCustomer] = useState(BRENDA);
+  const [billing, setBilling] = useState<CustomerAddress>({ firstName: 'Brenda', lastName: 'Walsh', email: 'brenda@example.com',
+    address1: '12 Elm Street', city: 'Springfield', postcode: '62704', country: 'US' });
+  const edit = (
+    <ScrollView className="flex-1" contentContainerClassName="py-2">
+      <OrderEditForm
+        status={{ value: status, label: STATUS_OPTIONS.find((option) => option.value === status)?.label ?? status, options: STATUS_OPTIONS,
+          onSave: store<string>(setStatus, (to) => (to === 'cancelled' ? { kind: 'refused', message: 'Cancelled needs a refund first' } : undefined)) }}
+        note={{ value: note, onSave: store<string>(setNote, (to) => (to === 'conflict' ? { kind: 'conflict', fresh: 'Changed by the office' } : undefined)) }}
+        customer={{ value: customer, onSave: store<OrderEditCustomer>(setCustomer), renderPicker: ({ onSelect, disabled }) => (
+          <View className="flex-row gap-2">
+            <Button variant="outline" size="sm" disabled={disabled} onPress={() => onSelect(BRENDA)}><Text>Brenda Walsh</Text></Button>
+            <Button variant="outline" size="sm" disabled={disabled} onPress={() => onSelect(GUEST)}><Text>Guest</Text></Button>
+          </View>
+        ) }}
+        billingAddress={{ value: billing, onSave: store<CustomerAddress>(setBilling), showEmail: true }}
+      />
+    </ScrollView>
+  );
   return (
     <>
       <Stack.Screen options={{ title: 'OrderDetail' }} />
@@ -53,7 +88,7 @@ export default function OrderDetailScreen() {
                 onReceipt={() => {}}
               />
             ),
-          }]} />
+          }, { value: 'edit', label: 'Edit', content: edit }]} />
         </View>
       </ScrollView>
     </>
