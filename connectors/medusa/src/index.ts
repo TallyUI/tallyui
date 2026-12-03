@@ -37,7 +37,7 @@ const jwtExpiresAt = (token: string): string | undefined => {
 };
 
 export const medusaSignIn: NonNullable<ConnectorAuth['signIn']> = async (baseUrl, { email, password }, init = {}) => {
-  const doFetch = init.fetch ?? fetch;
+  const doFetch = init.fetch ?? globalThis.fetch;
   let res: Response;
   try {
     res = await doFetch(`${baseUrl}/auth/user/emailpass`, {
@@ -72,17 +72,17 @@ export const medusaSignIn: NonNullable<ConnectorAuth['signIn']> = async (baseUrl
 
 /** Re-reads the store's `order.create` capability (ADR-062) for a restored session, with the connector's own headers. */
 export const medusaCapabilities = (context: SyncContext): Promise<ServerCapabilities | undefined> =>
-  readCapabilities(context.baseUrl, context.headers, { signal: context.signal });
+  readCapabilities(context.baseUrl, context.headers, { fetch: context.fetch, signal: context.signal });
 export const medusaSearchCustomers = (context: SyncContext, query: string, options?: { limit?: number }) =>
-  searchMedusaCustomers(context.baseUrl, context.headers, query, { ...options, signal: context.signal });
+  searchMedusaCustomers(context.baseUrl, context.headers, query, { ...options, fetch: context.fetch, signal: context.signal });
 export const medusaSearchCustomersPage = (context: SyncContext, query: string, options?: { limit?: number; page?: number }) =>
-  searchMedusaCustomersPage(context.baseUrl, context.headers, query, { ...options, signal: context.signal });
+  searchMedusaCustomersPage(context.baseUrl, context.headers, query, { ...options, fetch: context.fetch, signal: context.signal });
 export const medusaCreateCustomer = (context: SyncContext, input: CustomerInput) =>
-  createMedusaCustomer(context.baseUrl, context.headers, input, { signal: context.signal });
+  createMedusaCustomer(context.baseUrl, context.headers, input, { fetch: context.fetch, signal: context.signal });
 export const medusaGetCustomer = (context: SyncContext, id: string) =>
-  getMedusaCustomer(context.baseUrl, context.headers, id, { signal: context.signal });
+  getMedusaCustomer(context.baseUrl, context.headers, id, { fetch: context.fetch, signal: context.signal });
 export const medusaUpdateCustomer = (context: SyncContext, id: string, patch: CustomerPatch) =>
-  updateMedusaCustomer(context.baseUrl, context.headers, id, patch, { signal: context.signal });
+  updateMedusaCustomer(context.baseUrl, context.headers, id, patch, { fetch: context.fetch, signal: context.signal });
 
 // The JWT from Medusa's emailpass sign-in (POST /auth/user/emailpass) is stored as token.
 // email and password are only sign-in form fields and are never sent as headers.

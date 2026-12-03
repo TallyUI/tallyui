@@ -1,0 +1,57 @@
+---
+title: SalesFiltersBar
+description: Choose the Sales room's period, order status, cashier and register.
+---
+
+## Import
+
+```tsx
+import { SalesFiltersBar, type SalesFilters, type SalesOption } from '@tallyui/components';
+```
+
+## Usage
+
+```tsx
+const [filters, setFilters] = React.useState<SalesFilters>({
+  preset: 'today', range: presetRange('today', new Date(), timezone), compare: 'previous',
+  status: 'completed', cashierId: null, registerId: null,
+});
+<SalesFiltersBar filters={filters} onFiltersChange={setFilters} timezone={timezone}
+  statusOptions={[{ value: 'completed', label: 'Completed' }]}
+  cashierOptions={cashierOptions} registerOptions={registerOptions} />
+```
+
+The bar shows a [DateRangeMenu](./date-range-menu) for the period, then a status, a cashier and a register choice. The cashier choice starts with Everyone and the register choice with All registers; choosing Everyone or All registers sets that filter to `null`. Every change calls `onFiltersChange` with the whole filter object. [SalesRoom](./sales-room) renders this bar above its hero.
+
+## Props
+
+| Prop | Type | Default | Description |
+|------|------|---------|-------------|
+| `filters` | `SalesFilters` | required | The current filters |
+| `onFiltersChange` | `(next: SalesFilters) => void` | required | Called with the updated filters |
+| `timezone` | `string` | required | IANA zone of the store, or `device` |
+| `now` | `() => Date` | Time of the press | The clock presets are worked out from |
+| `earliestDay` | `StoreDay` | — | The earliest store day the data covers; the calendar's minimum |
+| `statusOptions` | `SalesOption[]` | required | Status choices |
+| `cashierOptions` | `SalesOption[]` | required | Cashier choices, after Everyone |
+| `registerOptions` | `SalesOption[]` | required | Register choices, after All registers |
+
+### SalesFilters
+
+```ts
+interface SalesFilters {
+  preset: DatePreset | 'custom';
+  range: DayRange;
+  /** A single day's comparison: the day before or the same weekday last week. */
+  compare: 'previous' | 'week';
+  status: string;
+  cashierId: string | null;
+  registerId: string | null;
+}
+```
+
+### SalesOption
+
+```ts
+interface SalesOption { value: string; label: string }
+```

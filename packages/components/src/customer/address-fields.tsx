@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import { View } from 'react-native';
 import type { CustomerAddress } from '@tallyui/core';
+import { cn } from '@tallyui/theme';
 import { useT } from '../i18n';
 import { Input } from '../ui/input';
 import { Combobox, ComboboxContent, ComboboxEmpty, ComboboxInput, ComboboxItem, ComboboxList, ComboboxTrigger } from '../ui/combobox';
@@ -27,6 +28,8 @@ export interface AddressFieldsProps {
   showEmail?: boolean;
   /** Prefix for every testID. Default 'address-fields'. */
   testID?: string;
+  /** Every part is read-only and the pickers do not open (a locked form). Default false. */
+  disabled?: boolean;
 }
 
 /** Every part is optional (v2 address.tsx:11-28): an emptied part leaves the address, never stays as '' or undefined. */
@@ -43,20 +46,21 @@ function withCountry(address: CustomerAddress, next: string, statesFor: AddressF
 }
 
 /** ui/combobox as a form field, as sale/discount-form.tsx composes it; ComboboxPill is a chip, not a field. */
-function PartPicker({ id, label, placeholder, value, options, onPick }: {
+function PartPicker({ id, label, placeholder, value, options, onPick, disabled }: {
   id: string;
   label: string;
   placeholder: string;
   value?: string;
   options: readonly FilterOption[];
   onPick: (text: string) => void;
+  disabled?: boolean;
 }) {
   const [search, setSearch] = useState('');
   const needle = search.trim().toLowerCase();
   const shown = needle ? options.filter((option) => option.label.toLowerCase().includes(needle)) : options;
   const picked = value === undefined ? undefined : { value, label: labelOf([...options], value) };
   return <Combobox value={picked} onValueChange={(next) => onPick(next?.value ?? '')} searchValue={search} onSearchValueChange={setSearch}>
-    <ComboboxTrigger testID={id}><Text className={picked ? 'text-foreground' : 'text-muted-foreground'}>{picked?.label ?? placeholder}</Text></ComboboxTrigger>
+    <ComboboxTrigger testID={id} disabled={disabled} accessibilityState={{ disabled }} className={cn(disabled && 'opacity-50')}><Text className={picked ? 'text-foreground' : 'text-muted-foreground'}>{picked?.label ?? placeholder}</Text></ComboboxTrigger>
     <ComboboxContent>
       <View className="border-b border-border px-2 py-1.5"><ComboboxInput testID={`${id}-search`} accessibilityLabel={label} placeholder={placeholder} /></View>
       <ComboboxList>
@@ -69,7 +73,7 @@ function PartPicker({ id, label, placeholder, value, options, onPick }: {
 }
 
 /** A controlled CustomerAddress form, one column. Country and State are pickers when the app passes their options. */
-export function AddressFields({ value, onChange, countries, statesFor, showEmail = false, testID = 'address-fields' }: AddressFieldsProps) {
+export function AddressFields({ value, onChange, countries, statesFor, showEmail = false, testID = 'address-fields', disabled }: AddressFieldsProps) {
   const t = useT();
   const states = value.country ? statesFor?.(value.country) : undefined;
   const parts: readonly Part[] = showEmail ? [...PARTS.slice(0, 2), 'email', ...PARTS.slice(2)] : PARTS;
@@ -80,8 +84,8 @@ export function AddressFields({ value, onChange, countries, statesFor, showEmail
     const options = part === 'country' ? countries : part === 'state' && states?.length ? states : undefined;
     return <View key={part} className="gap-1">
       <Text className="text-xs font-medium text-muted-foreground">{label}</Text>
-      {options ? <PartPicker id={`${testID}-${part}`} label={label} placeholder={placeholder} value={value[part]} options={options} onPick={write} />
-        : <Input><Input.Field testID={`${testID}-${part}`} accessibilityLabel={label} value={value[part] ?? ''} placeholder={placeholder}
+      {options ? <PartPicker id={`${testID}-${part}`} label={label} placeholder={placeholder} value={value[part]} options={options} onPick={write} disabled={disabled} />
+        : <Input disabled={disabled}><Input.Field testID={`${testID}-${part}`} accessibilityLabel={label} value={value[part] ?? ''} placeholder={placeholder}
           keyboardType={KEYBOARD[part]} onChangeText={write} /></Input>}
     </View>;
   })}</View>;

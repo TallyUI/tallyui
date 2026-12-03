@@ -15,7 +15,7 @@ type LoginBody = { data?: { login?: { __typename: string; errorCode?: string; me
 // Signs in on the Admin API; the session token comes back in the vendure-auth-token header.
 // Vendure sessions roll forward on use, so there is no expiresAt.
 export const vendureSignIn: NonNullable<ConnectorAuth['signIn']> = async (baseUrl, { email, password }, init = {}) => {
-  const doFetch = init.fetch ?? fetch;
+  const doFetch = init.fetch ?? globalThis.fetch;
   let res: Response;
   try {
     res = await doFetch(`${baseUrl}/admin-api`, {

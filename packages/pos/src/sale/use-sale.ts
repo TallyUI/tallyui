@@ -1414,9 +1414,13 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         return null;
       } finally { moving.current--; }
     },
-    /** Whether the live sale or a parked draft holds this store order; unreadable drafts do not count. */
-    async holdsStoreOrder(orderId: string): Promise<boolean> {
-      if (builderNow.current.getSnapshot().storeOrder?.id === orderId) return true;
+    /**
+     * Whether the live sale or a parked draft holds this store order; unreadable drafts do not count. `ignoreReceipt` is
+     * for the order-edit lock (ADR-100 d9): on the receipt the live sale is already sent, so only parked drafts count.
+     */
+    async holdsStoreOrder(orderId: string, holdOpts?: { ignoreReceipt?: boolean }): Promise<boolean> {
+      const live = !(holdOpts?.ignoreReceipt === true && stageNow.current.kind === 'receipt');
+      if (live && builderNow.current.getSnapshot().storeOrder?.id === orderId) return true;
       if (!opts.drafts) return false;
       const drafts = await opts.drafts.find().exec();
       return drafts.some((doc) => {

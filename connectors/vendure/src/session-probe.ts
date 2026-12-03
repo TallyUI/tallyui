@@ -8,7 +8,7 @@ import type { SyncContext } from '@tallyui/core';
  */
 export async function signedOut(context: SyncContext): Promise<boolean | undefined> {
   try {
-    const res = await fetch(`${context.baseUrl}/admin-api`, {
+    const res = await (context.fetch ?? globalThis.fetch)(`${context.baseUrl}/admin-api`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', ...context.headers },
       body: JSON.stringify({ query: 'query { activeAdministrator { id } }' }),

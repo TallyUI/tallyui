@@ -127,6 +127,21 @@ describe('AddressFields', { timeout: 20_000 }, () => {
     type('Email', 'a@b.co');
     expect(last(onChange)).toStrictEqual({ email: 'a@b.co' });
   });
+
+  it('(disabled) every part is read-only and the country picker does not open', () => {
+    const readOnly = (part: string) => (screen.getByTestId(`address-fields-${part}`) as HTMLInputElement).readOnly;
+    const onChange = mount({ country: 'NZ' }, { disabled: true, showEmail: true, countries: COUNTRIES });
+    for (const part of ['firstName', 'lastName', 'email', 'company', 'phone', 'address1', 'address2', 'city', 'postcode', 'state']) {
+      expect(readOnly(part), part).toBe(true);
+    }
+    press('address-fields-country');
+    expect(screen.queryByTestId('address-fields-country-search')).toBeNull();
+    expect(ids(/^address-fields-country-[A-Z]+$/)).toStrictEqual([]);
+    expect(onChange).not.toHaveBeenCalled();
+    cleanup();
+    mount({});
+    expect(readOnly('city')).toBe(false);
+  });
 });
 
 describe('ShippingAddressFields', { timeout: 20_000 }, () => {

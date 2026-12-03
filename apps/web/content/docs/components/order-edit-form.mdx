@@ -25,8 +25,8 @@ const toResult = (result: OrderEditResult): OrderEditSaveResult<string> =>
     ? { value: snapshot.customerNote,
         onSave: async ({ from, to }) => toResult(await orderEdit.update(context, orderId, { field: 'customerNote', from, to })) }
     : { value: snapshot.readOnly?.customerNote?.value ?? '', reason: snapshot.readOnly?.customerNote?.reason }}
-  status={{ value: order.status, label: statusLabel, options: snapshot.status?.options ?? [], onSave: saveStatus }}
-  locked={orderEditLock({ online, storageDegraded, storeOrderId: orderId, rows }) ?? undefined}
+  status={{ value: order.status, label: statusLabel, options: snapshot.status?.options ?? [], unavailable: snapshot.status?.unavailable, onSave: saveStatus }}
+  locked={orderEditLock({ online, storageDegraded, heldHere, storeOrderId: orderId, rows }) ?? undefined}
 />
 ```
 
@@ -58,18 +58,18 @@ Put it in an `Edit` tab of [RecordTabs](/docs/components/record-tabs), after Vie
 
 **Failed.** When `onSave` throws or rejects, the row shows "Could not save. Check the connection and try again." The draft and the base are kept.
 
-**Locked.** `locked` disables every verb, the note input and the status select, and passes `disabled` to the customer picker, and shows its reason above the rows: `'offline'`, `'storage'` (local storage degraded) or `'reopen'` (a reopened sale's update is still unsent). The host decides when. The address inputs stay editable, but their Save is disabled.
+**Locked.** `locked` disables every verb, the note input and the status select, and passes `disabled` to the customer picker, and shows its reason above the rows: `'offline'`, `'storage'` (local storage degraded), `'held'` (a live or parked sale on this till holds the reopened order; the cashier finishes or discards it) or `'reopen'` (a reopened sale's update is still unsent). The host decides when. The billing and shipping parts are read-only too: `AddressFields` gets `disabled`, so its inputs take no typing and its Country and State pickers do not open.
 
 ## Props
 
 | Prop | Type | Default | Description |
 |------|------|---------|-------------|
 | `customer` | `OrderEditRow<OrderEditCustomer>` and `renderPicker?` | — | The customer row. Editable only with both `onSave` and `renderPicker`; `renderPicker` receives `selected`, `onSelect` and `disabled` |
-| `status` | `OrderEditRow<string>` and `label`, `options` | — | The status row. Editable only with `onSave` and at least one option |
+| `status` | `OrderEditRow<string>` and `label`, `options`, `unavailable` | — | The status row. Editable only with `onSave` and at least one option. `unavailable` lists targets the order cannot take now, each shown under the select as a muted line with its reason; a value in both lists is unavailable |
 | `note` | `OrderEditRow<string>` | — | The customer note. Save sends the trimmed text |
 | `billingAddress` | `OrderEditRow<CustomerAddress>` and `showEmail?` | — | The billing address, with an Email input when `showEmail` |
 | `shippingAddress` | `OrderEditRow<CustomerAddress>` | — | The shipping address |
-| `locked` | `'offline' \| 'storage' \| 'reopen'` | — | Disables editing and shows why |
+| `locked` | `'offline' \| 'storage' \| 'held' \| 'reopen'` | — | Disables editing and shows why |
 | `testID` | `string` | `'order-edit-form'` | Prefix of every row's testID (`-customer`, `-status`, `-note`, `-billing`, `-shipping`) |
 | `className` | `string` | — | Override container styles |
 

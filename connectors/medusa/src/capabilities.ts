@@ -16,7 +16,7 @@ export async function readCapabilities(
   headers: Record<string, string>,
   init: { fetch?: typeof fetch; signal?: AbortSignal } = {},
 ): Promise<ServerCapabilities | undefined> {
-  const doFetch = init.fetch ?? fetch;
+  const doFetch = init.fetch ?? globalThis.fetch;
   let res: Response;
   try {
     res = await doFetch(`${baseUrl}${CAPABILITIES_PATH}`, { method: 'GET', headers, signal: init.signal });

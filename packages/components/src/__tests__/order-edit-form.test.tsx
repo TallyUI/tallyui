@@ -232,6 +232,7 @@ describe('OrderEditForm', { timeout: 20_000 }, () => {
   it.each([
     ['offline', 'Editing needs a connection to the store.'],
     ['storage', 'Editing is paused while local storage has a problem.'],
+    ['held', 'This order is open in a sale on this till. Finish or discard that sale to edit it.'],
     ['reopen', 'Editing waits until the reopened sale has been sent.'],
   ] as const)('(f13) locked %s: the reason shows and every verb and input is disabled', (locked, text) => {
     const address: CustomerAddress = { city: 'Hull' };
@@ -250,10 +251,13 @@ describe('OrderEditForm', { timeout: 20_000 }, () => {
     fireEvent.change(byId(`${ID}-billing-fields-city`), { target: { value: 'York' } });
     fireEvent.change(byId(`${ID}-shipping-fields-city`), { target: { value: 'York' } });
     for (const row of ['note', 'status', 'customer', 'billing', 'shipping']) expect(disabled(`${ID}-${row}-save`), row).toBe(false);
+    const cities = () => ['billing', 'shipping'].map((key) => (byId(`${ID}-${key}-fields-city`) as HTMLInputElement).readOnly);
+    expect(cities()).toStrictEqual([false, false]);
     rerender(<OrderEditForm {...props(locked)} />);
     expect(byId(`${ID}-locked`).textContent).toContain(text);
     for (const row of ['note', 'status', 'customer', 'billing', 'shipping']) expect(disabled(`${ID}-${row}-save`), row).toBe(true);
     expect(noteInput().readOnly).toBe(true);
+    expect(cities()).toStrictEqual([true, true]);
     expect((byId('pick-ann') as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(byId(`${ID}-status-select`));
     expect(screen.queryAllByRole('option')).toHaveLength(0);
@@ -308,5 +312,38 @@ describe('OrderEditForm', { timeout: 20_000 }, () => {
     render(<OrderEditForm note={{ value: 'old', onSave: saver() }} billingAddress={{ value: { city: 'Hull' }, onSave: saver() }} />);
     expect(screen.getByRole('group', { name: 'Customer note' })).toBe(byId(`${ID}-note`));
     expect(screen.getByRole('group', { name: 'Billing address' })).toBe(byId(`${ID}-billing`));
+  });
+
+  const HELD = { value: 'cancelled', label: 'Cancelled', reason: 'Refund the payment first' };
+
+  it('(f18) unavailable: each target shows as a muted line with its reason and is not in the list', () => {
+    render(<OrderEditForm status={{ value: 'pending', label: 'Pending', options: OPTIONS.slice(0, 2), unavailable: [HELD], onSave: saver() }} />);
+    expect(byId(`${ID}-status-unavailable-cancelled`).textContent).toBe('Cancelled: Refund the payment first');
+    fireEvent.click(byId(`${ID}-status-select`));
+    expect(screen.queryByTestId(`${ID}-status-select-cancelled`)).toBeNull();
+    expect(byId(`${ID}-status-select-on-hold`)).toBeTruthy();
+  });
+
+  it('(f19) a value in both options and unavailable is unavailable', () => {
+    render(<OrderEditForm status={{ value: 'pending', label: 'Pending', options: OPTIONS, unavailable: [HELD], onSave: saver() }} />);
+    fireEvent.click(byId(`${ID}-status-select`));
+    expect(screen.queryByTestId(`${ID}-status-select-cancelled`)).toBeNull();
+    expect(byId(`${ID}-status-unavailable-cancelled`).textContent).toBe('Cancelled: Refund the payment first');
+  });
+
+  it('(f20) only unavailable targets: the row is read-only and draws no line', () => {
+    render(<OrderEditForm status={{ value: 'pending', label: 'Pending', options: OPTIONS.slice(2), unavailable: [HELD], reason: 'Nothing to change',
+      onSave: saver() }} />);
+    expect(screen.queryByTestId(`${ID}-status-select`)).toBeNull();
+    expect(screen.queryByTestId(`${ID}-status-save`)).toBeNull();
+    expect(byId(`${ID}-status-reason`).textContent).toBe('Nothing to change');
+    expect(screen.queryByTestId(`${ID}-status-unavailable-cancelled`)).toBeNull();
+  });
+
+  it('(f21) without unavailable the row is unchanged', () => {
+    const { container } = render(<OrderEditForm status={status(saver())} />);
+    expect(container.querySelector(`[data-testid^="${ID}-status-unavailable"]`)).toBeNull();
+    fireEvent.click(byId(`${ID}-status-select`));
+    for (const option of OPTIONS) expect(byId(`${ID}-status-select-${option.value}`)).toBeTruthy();
   });
 });

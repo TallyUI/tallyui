@@ -32,6 +32,7 @@ export interface OrderEditRow<T> {
 export interface OrderEditCustomer { id: string | null; label: string }
 
 export interface OrderEditStatusOption { value: string; label: string }
+export interface OrderEditStatusUnavailable { value: string; label: string; reason: string }
 
 export interface OrderEditFormProps {
   note?: OrderEditRow<string>;
@@ -41,8 +42,8 @@ export interface OrderEditFormProps {
   };
   billingAddress?: OrderEditRow<CustomerAddress> & { showEmail?: boolean };
   shippingAddress?: OrderEditRow<CustomerAddress>;
-  status?: OrderEditRow<string> & { label: string; options: readonly OrderEditStatusOption[] };
-  locked?: 'offline' | 'storage' | 'reopen';
+  status?: OrderEditRow<string> & { label: string; options: readonly OrderEditStatusOption[]; unavailable?: readonly OrderEditStatusUnavailable[] };
+  locked?: 'offline' | 'storage' | 'held' | 'reopen';
   /** Default 'order-edit-form'. */
   testID?: string;
   className?: string;
@@ -144,7 +145,10 @@ export function OrderEditForm({ note, customer, billingAddress, shippingAddress,
     state.fresh ? { text: t('order_edit.conflict'), fresh: text(state.fresh.value) } : undefined;
   const id = (row: string) => `${testID}-${row}`;
   const customerText = (value: OrderEditCustomer) => (value.id === null ? t('order_edit.guest') : value.label);
-  const statusText = (value: string) => status?.options.find((option) => option.value === value)?.label
+  // A value in both lists is a connector bug: it reads as unavailable.
+  const unavailable = (status?.unavailable ?? []).filter((entry, i, all) => all.findIndex((e) => e.value === entry.value) === i);
+  const options = (status?.options ?? []).filter((option) => !unavailable.some((entry) => entry.value === option.value));
+  const statusText = (value: string) => (options.find((option) => option.value === value) ?? unavailable.find((entry) => entry.value === value))?.label
     ?? (value === status?.value ? status.label : value);
 
   const rows: ReactNode[] = [];
@@ -160,7 +164,7 @@ export function OrderEditForm({ note, customer, billingAddress, shippingAddress,
   }
   if (status) {
     const [state] = statusRow;
-    const editable = !!status.onSave && status.options.length > 0;
+    const editable = !!status.onSave && options.length > 0;
     rows.push(<Row key="status" id={id('status')} title={t('order_edit.status')} reason={editable ? undefined : status.reason}
       verb={editable ? verb(t('order_edit.update_status'), statusRow, state.draft !== state.base, status, state.draft, true) : undefined}
       conflict={conflictOf(statusRow, statusText)} error={state.error}>
@@ -171,12 +175,15 @@ export function OrderEditForm({ note, customer, billingAddress, shippingAddress,
           <SelectValue placeholder={t('order_edit.status')} className="text-sm text-foreground" numberOfLines={1} />
         </SelectTrigger>
         <SelectContent>
-          {status.options.map((option) => <SelectItem key={option.value} value={option.value} label={option.label}
+          {options.map((option) => <SelectItem key={option.value} value={option.value} label={option.label}
             testID={`${id('status')}-select-${option.value}`} className="min-h-11">
             <Text className="text-sm">{option.label}</Text>
           </SelectItem>)}
         </SelectContent>
       </Select> : null}
+      {editable ? unavailable.map((entry) => <Text key={entry.value} testID={`${id('status')}-unavailable-${entry.value}`} className="text-sm text-muted-foreground">
+        {t('order_edit.unavailable', { label: entry.label, reason: entry.reason })}
+      </Text>) : null}
     </Row>);
   }
   if (note) {
@@ -198,7 +205,7 @@ export function OrderEditForm({ note, customer, billingAddress, shippingAddress,
     rows.push(<Row key={key} id={id(key)} title={t(`order_edit.${key}`)} reason={editable ? undefined : row.reason}
       verb={editable ? verb(t('common.save'), handle, !sameAddress(state.draft, state.base), row, state.draft, false) : undefined}
       conflict={conflictOf(handle, addressLine)} error={state.error}>
-      {editable ? <AddressFields value={state.draft} onChange={(next) => setDraft(handle, next)} showEmail={showEmail} testID={`${id(key)}-fields`} />
+      {editable ? <AddressFields value={state.draft} onChange={(next) => setDraft(handle, next)} showEmail={showEmail} testID={`${id(key)}-fields`} disabled={!!locked} />
         : <Text testID={`${id(key)}-value`} className="text-sm text-foreground">{addressLine(row.value)}</Text>}
     </Row>);
   };
