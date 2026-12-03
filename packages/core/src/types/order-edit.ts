@@ -24,7 +24,7 @@ export interface OrderEditStatus {
   label: string;
   options: readonly OrderEditStatusOption[];
   /** Targets this order cannot take now, each with the reason in the connector's words, shown to the cashier. Never a write target: decideOrderEdit refuses any status not in options. A value in both lists is a connector bug; the form treats it as unavailable. */
-  unavailable: readonly OrderEditStatusUnavailable[];
+  unavailable?: readonly OrderEditStatusUnavailable[];
 }
 
 /** The value of each field. */
