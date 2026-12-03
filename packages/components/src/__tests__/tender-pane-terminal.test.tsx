@@ -434,6 +434,12 @@ it('A4: SDK sign-in stays reachable by picking the reader', { timeout: 20_000 },
   expect(host.state.methodId).toBe('reader');
 });
 
+it('A4b: an sdk_ui driver with Bluetooth off is still blocked', { timeout: 20_000 }, () => {
+  start({ methods, drivers: registryOf({ ...driverOf({ available: false, reason: 'bluetooth_off' }), capabilities: { discovery: 'sdk_ui', cancel: 'app', refund: false } }) });
+  expect(disabled('tender-method-reader')).toBe(true);
+  expect(screen.getByTestId('tender-method-reader-unavailable').textContent).toBe('Turn on Bluetooth to use the reader');
+});
+
 it('A5: an available reader keeps its dot and is selectable', { timeout: 20_000 }, () => {
   start({ methods, drivers: registryOf(driverOf()) });
   expect(disabled('tender-method-reader')).toBe(false);
