@@ -177,7 +177,7 @@ export function RecountSheet({ closure, currency, online, cashier, onRecount, on
             aria-expanded={notesOpen}
             onPress={() => setNotesOpen(!notesOpen)}
           >
-            <View className="text-muted-foreground">{notesOpen ? <ChevronDownIcon size={18} /> : <ChevronRightIcon size={18} />}</View>
+            <View className="text-muted-foreground">{notesOpen ? <ChevronDownIcon size={18} className="text-muted-foreground" /> : <ChevronRightIcon size={18} className="text-muted-foreground" />}</View>
             <Text>Count by notes and coins</Text>
           </Button>
           {notesOpen && (

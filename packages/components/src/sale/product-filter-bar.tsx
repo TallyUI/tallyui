@@ -77,7 +77,7 @@ export function ProductFilterBar({ value, onChange, chips = PRODUCT_FILTER_CHIPS
             className={cn('min-h-11 flex-row items-center gap-1.5 rounded-full border px-3',
               on ? 'border-primary/30 bg-primary/10' : 'border-border bg-card')}>
             <Text className={cn('text-sm', on ? 'text-primary' : 'text-foreground')}>{LABELS[chip]}</Text>
-            {on && chip === 'inStock' ? <View className="text-primary"><XIcon size={14} /></View> : null}
+            {on && chip === 'inStock' ? <View className="text-primary"><XIcon size={14} className="text-primary" /></View> : null}
           </Pressable>
         );
       })}

@@ -328,7 +328,7 @@ export function RegisterCount({ register, currency, approve, onPrint, failureTex
           aria-expanded={notesOpen}
           onPress={() => setNotesOpen(!notesOpen)}
         >
-          <View className="text-muted-foreground">{notesOpen ? <ChevronDownIcon size={18} /> : <ChevronRightIcon size={18} />}</View>
+          <View className="text-muted-foreground">{notesOpen ? <ChevronDownIcon size={18} className="text-muted-foreground" /> : <ChevronRightIcon size={18} className="text-muted-foreground" />}</View>
           <Text>Count by notes and coins</Text>
         </Button>
         {notesOpen && (
@@ -356,7 +356,7 @@ export function RegisterCount({ register, currency, approve, onPrint, failureTex
           aria-expanded={tendersOpen}
           onPress={() => setTendersOpen(!tendersOpen)}
         >
-          <View className="text-muted-foreground">{tendersOpen ? <ChevronDownIcon size={18} /> : <ChevronRightIcon size={18} />}</View>
+          <View className="text-muted-foreground">{tendersOpen ? <ChevronDownIcon size={18} className="text-muted-foreground" /> : <ChevronRightIcon size={18} className="text-muted-foreground" />}</View>
           <Text>Other tenders</Text>
         </Button>
         )}

@@ -22,7 +22,7 @@ export function Breadcrumb({ parents, here, autoFocus, phone, testID }: {
   }, []);
   let sep = 0;
   const separator = () => (
-    <View aria-hidden testID={`${testID}-sep-${sep++}`} className="text-muted-foreground"><ChevronRightIcon size={14} /></View>
+    <View aria-hidden testID={`${testID}-sep-${sep++}`} className="text-muted-foreground"><ChevronRightIcon size={14} className="text-muted-foreground" /></View>
   );
   return (
     <View testID={testID} className="flex-row flex-wrap items-center gap-1 px-4 pt-2">
@@ -33,7 +33,7 @@ export function Breadcrumb({ parents, here, autoFocus, phone, testID }: {
             onPress={parent.onPress} testID={parent.testID ?? `${testID}-parent-${index}`}
             className="min-h-11 max-w-full justify-center rounded-md px-2">
             <View className="max-w-full flex-row items-center gap-1 text-foreground">
-              {phone && <ChevronLeftIcon size={16} />}
+              {phone && <ChevronLeftIcon size={16} className="text-foreground" />}
               <Text className="shrink font-medium text-foreground">{parent.label}</Text>
             </View>
           </Pressable>

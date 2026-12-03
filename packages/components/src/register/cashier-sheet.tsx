@@ -186,7 +186,7 @@ function DrawerDoor({ drawer }: { drawer: CashierSheetDrawer }) {
         </View>
         <View testID="cashier-sheet-drawer-verbs" className="flex-row items-center justify-between border-t border-border px-3 py-2">
           <Text className="text-primary">{verbs}</Text>
-          <View className="text-primary"><ChevronRightIcon size={18} /></View>
+          <View className="text-primary"><ChevronRightIcon size={18} className="text-primary" /></View>
         </View>
         <PressVeil pressed={pressed} className="rounded-lg" />
       </>}

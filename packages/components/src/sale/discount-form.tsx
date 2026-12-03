@@ -92,7 +92,7 @@ function CouponTab({ coupons, onApplyCoupon, onClose, onNewCoupon, newCouponDisa
         <IconButton variant="ghost" testID="add-coupon-new" accessibilityLabel="New coupon" disabled={!!newCouponDisabledReason}
           accessibilityHint={newCouponDisabledReason || undefined} onPress={onNewCoupon}
           aria-describedby={newCouponDisabledReason ? hintId : undefined}>
-          <View className="text-foreground"><PlusIcon size={20} /></View>
+          <View className="text-foreground"><PlusIcon size={20} className="text-foreground" /></View>
         </IconButton>
       </TooltipTrigger><TooltipContent><Text>{newCouponDisabledReason || 'New coupon'}</Text></TooltipContent></Tooltip> : null}
       {/* RN-web drops accessibilityHint; aria-describedby carries it on web. */}

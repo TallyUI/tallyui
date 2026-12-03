@@ -478,7 +478,7 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
           ))}
         </View>
         <IconButton size="sm" testID={`variation-filters-${id}-collapse`} accessibilityLabel="Collapse" onPress={() => toggleExpanded(id)}>
-          <View className="text-muted-foreground" style={{ transform: [{ rotate: '180deg' }] }}><ChevronDownIcon size={18} /></View>
+          <View className="text-muted-foreground" style={{ transform: [{ rotate: '180deg' }] }}><ChevronDownIcon size={18} className="text-muted-foreground" /></View>
         </IconButton>
       </View>
     );
@@ -492,7 +492,7 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
         <Text className="text-xs text-muted-foreground">{STOCK_STATUS_LABELS[entry.variant.stock.status] ?? STOCK_STATUS_LABELS.unknown}</Text>
         <View style={{ width: VARIANT_ADD_WIDTH }} className="flex-none items-center">
           <IconButton testID={`variation-row-add-${entry.variant.id}`} accessibilityLabel="Add to cart" onPress={() => select(entry)}>
-            <View className="text-muted-foreground"><PlusIcon size={18} /></View>
+            <View className="text-muted-foreground"><PlusIcon size={18} className="text-muted-foreground" /></View>
           </IconButton>
         </View>
       </View>

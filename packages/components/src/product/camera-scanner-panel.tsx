@@ -133,7 +133,7 @@ export function CameraScannerPanel({ onClose, height: heightProp = SCANNER_DEFAU
           testID="camera-scanner-flash" /> : null}
         <View className="absolute top-1 right-1">
           <IconButton size="sm" onPress={onClose} accessibilityLabel="Close barcode scanner" testID="camera-scanner-close">
-            <View className="text-white"><XIcon size={16} /></View>
+            <View className="text-white"><XIcon size={16} className="text-white" /></View>
           </IconButton>
         </View>
         {statusText || readiness ? (
@@ -149,7 +149,7 @@ export function CameraScannerPanel({ onClose, height: heightProp = SCANNER_DEFAU
         accessibilityValue={{ min: SCANNER_MIN_HEIGHT, max: SCANNER_MAX_HEIGHT, now: height }}
         accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]} onAccessibilityAction={onAccessibilityAction}
         onPointerDown={(event) => startDrag(event.nativeEvent.clientY)} testID="camera-scanner-resize-handle">
-        <View className="-my-0.5 text-foreground"><GripIcon size={16} /></View>
+        <View className="-my-0.5 text-foreground"><GripIcon size={16} className="text-foreground" /></View>
       </View>
     </View>
   );
