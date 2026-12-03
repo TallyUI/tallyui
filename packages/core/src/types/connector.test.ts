@@ -309,3 +309,37 @@ describe('parseInfoCapabilities pluginContract (#1114)', () => {
     expect(warn).toHaveBeenCalledExactlyOnceWith(`malformed pluginContract: ${JSON.stringify(pluginContract)}`);
   });
 });
+
+describe('parseInfoCapabilities C1–C4 customLineFacts (ADR-099)', () => {
+  const base = { contracts: { 'order.create': [1], register: [1, 2, 3] }, coupons: true };
+
+  it('C1 keeps { virtual: true }', () => {
+    const warn = vi.fn();
+    expect(parseInfoCapabilities({ ...base, customLineFacts: { virtual: true } }, warn))
+      .toStrictEqual({ orderCreate: 1, register: 3, coupons: true, customLineFacts: { virtual: true } });
+    expect(parseInfoCapabilities({ ...base, customLineFacts: { virtual: true, downloadable: true } }, warn))
+      .toStrictEqual({ orderCreate: 1, register: 3, coupons: true, customLineFacts: { virtual: true, downloadable: true } });
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it.each([[{ virtual: 'yes' }], [{ virtual: false }], [true], [null], [[]]])('C2 warns once and drops %j', (customLineFacts) => {
+    const warn = vi.fn();
+    expect(parseInfoCapabilities({ ...base, customLineFacts }, warn))
+      .toStrictEqual({ orderCreate: 1, register: 3, coupons: true });
+    expect(warn).toHaveBeenCalledExactlyOnceWith('customLineFacts: expected an object of true flags');
+  });
+
+  it('C3 drops {} without a warning, and an absent trait gives no key', () => {
+    const warn = vi.fn();
+    expect(parseInfoCapabilities({ ...base, customLineFacts: {} }, warn)).toStrictEqual({ orderCreate: 1, register: 3, coupons: true });
+    expect(parseInfoCapabilities(base, warn)).not.toHaveProperty('customLineFacts');
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('C4 warns once and drops { virtual: true, other: true }', () => {
+    const warn = vi.fn();
+    expect(parseInfoCapabilities({ ...base, customLineFacts: { virtual: true, other: true } }, warn))
+      .toStrictEqual({ orderCreate: 1, register: 3, coupons: true });
+    expect(warn).toHaveBeenCalledExactlyOnceWith('customLineFacts: expected an object of true flags');
+  });
+});

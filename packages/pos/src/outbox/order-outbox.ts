@@ -1,4 +1,4 @@
-import type { OrderCreateEnvelope, OrderUpdateEnvelope } from '@tallyui/core';
+import type { OrderCreateEnvelope, OrderUpdateEnvelope, ServerCapabilities } from '@tallyui/core';
 import { deepEqual, type RxCollection, type RxDocumentData } from 'rxdb';
 import { BehaviorSubject, type Observable, type Subscription } from 'rxjs';
 import { outboxLogger } from './logger';
@@ -59,6 +59,8 @@ export interface OrderOutboxOptions {
   transport: CommandTransport<OrderCreateEnvelope | OrderUpdateEnvelope>;
   deviceId: string;
   getMaxOrderCreateVersion?: () => number | undefined | Promise<number | undefined>;
+  /** The store's `customLineFacts` trait (ADR-099), read beside the max on a first send; absent means none. */
+  getCustomLineFacts?: () => ServerCapabilities['customLineFacts'] | undefined;
   refreshCapabilities?: () => Promise<void>;
   batchSize?: number;
   initialBackoffMs?: number;
@@ -98,8 +100,9 @@ export const refreshOutboxState = (outbox: OrderOutbox): Promise<void> => stateR
 export function createOrderOutbox(options: OrderOutboxOptions): OrderOutbox {
   const { collection, transport, deviceId } = options;
   // A reopened sale goes as order.update, never order.create (ADR-090 decision 4).
-  const toEnvelope = (order: PosOrder, attempt: number, maxVersion: number) => order.storeOrderId !== undefined
-    ? toOrderUpdateEnvelope(order, deviceId, attempt, { maxVersion }) : toOrderCreateEnvelope(order, deviceId, attempt, { maxVersion });
+  const toEnvelope = (order: PosOrder, attempt: number, maxVersion: number, customLineFacts?: ServerCapabilities['customLineFacts']) =>
+    order.storeOrderId !== undefined ? toOrderUpdateEnvelope(order, deviceId, attempt, { maxVersion, customLineFacts })
+      : toOrderCreateEnvelope(order, deviceId, attempt, { maxVersion, customLineFacts });
   const batchSize = Math.min(options.batchSize ?? 10, 10);
   const initialBackoff = options.initialBackoffMs ?? DEFAULT_INITIAL_BACKOFF_MS;
   const maxBackoff = options.maxBackoffMs ?? DEFAULT_MAX_BACKOFF_MS;
@@ -325,6 +328,7 @@ export function createOrderOutbox(options: OrderOutboxOptions): OrderOutbox {
       const readMax = firstSend ? validMax(await Promise.resolve().then(() => options.getMaxOrderCreateVersion?.())
         .catch((cause) => { outboxLogger.warn('Failed to read capabilities', { cause }); })) : undefined;
       const serverMax = readMax || 3;
+      const customLineFacts = firstSend ? options.getCustomLineFacts?.() : undefined;
       const localOrders = new Map<string, PosOrder>();
       const built = orders.map((order): { order: PosOrder; unsendable: unknown }
         | { order: PosOrder; frozen: PosOrder; attempt: number; envelope: OrderCreateEnvelope | OrderUpdateEnvelope } => {
@@ -332,7 +336,7 @@ export function createOrderOutbox(options: OrderOutboxOptions): OrderOutbox {
         const attempt = (attempts.get(order.commandId) ?? 0) + 1;
         let envelope: OrderCreateEnvelope | OrderUpdateEnvelope;
         try {
-          envelope = toEnvelope(frozen, attempt, order.sentVersion ?? serverMax);
+          envelope = toEnvelope(frozen, attempt, order.sentVersion ?? serverMax, customLineFacts);
         } catch (cause) {
           if (order.storeOrderId !== undefined && (!(cause instanceof UnsupportedOrderVersionError)
             || order.sentVersion !== undefined || readMax !== undefined)) return { order, unsendable: cause };
@@ -341,7 +345,7 @@ export function createOrderOutbox(options: OrderOutboxOptions): OrderOutbox {
           let max = cause.needed >= 5 ? cause.needed : 3;
           // Including the first build above, try at most three times, only while the needed version rises.
           for (let build = 2; ; build++) {
-            try { envelope = toEnvelope(frozen, attempt, max); break; }
+            try { envelope = toEnvelope(frozen, attempt, max, customLineFacts); break; }
             catch (error) {
               if (build < 3 && error instanceof UnsupportedOrderVersionError && error.needed > max) {
                 max = error.needed; continue;
@@ -459,9 +463,9 @@ export function createOrderOutbox(options: OrderOutboxOptions): OrderOutbox {
           const from = batch.find((command) => command.id === order.commandId)!.version;
           if (max !== undefined && max < (stored.sentVersion ?? from)) {
             try {
-              const to = toOrderCreateEnvelope(stored, deviceId, 1, { maxVersion: max }).version;
-              // Each downgrade strictly lowers sentVersion and stays within the store's cap; sentVersion runs 13 down to 1,
-              // so an order downgrades at most 12 times. A pick that doesn't is terminal, never a resend at a version the store refused.
+              const to = toOrderCreateEnvelope(stored, deviceId, 1, { maxVersion: max, customLineFacts }).version;
+              // Each downgrade strictly lowers sentVersion and stays within the store's cap; sentVersion runs 14 down to 1,
+              // so an order downgrades at most 13 times. A pick that doesn't is terminal, never a resend at a version the store refused.
               if (to <= max && to < (stored.sentVersion ?? from)) {
                 let changed = false;
                 await current.incrementalModify((data) => {

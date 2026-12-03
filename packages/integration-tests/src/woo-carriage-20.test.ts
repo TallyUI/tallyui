@@ -53,20 +53,28 @@ const coupon: PosOrder = { ...sale,
   display: { ...sale.display, discountMinor: 250, taxMinor: 450, totalMinor: 2700, coupons: [{ code: 'TEN', amountMinor: 250 }] },
   taxByRate: [{ code: 'VAT', ratePpm: 200000, netMinor: 2250, amountMinor: 450, grossMinor: 2700 }],
 };
+// ADR-099: the tea line as a custom line that is both virtual and downloadable.
+const facts: PosOrder = { ...sale, lines: [sale.lines[0], { ...sale.lines[1], productId: 'custom:gift', name: 'Gift card', sku: '',
+  custom: { name: 'Gift card', taxStatus: 'taxable', virtual: true, downloadable: true } }] };
+// Two legs in mixed tenders, used by g11 only (no golden keys of its own).
+const twoLeg: PosOrder = { ...sale, payments: [{ id: '019f8a10-0000-7000-8000-000000000007', method: 'external', methodId: 'pos_card', amountMinor: 1000 },
+  { ...sale.payments[0], amountMinor: 2000, tenderedMinor: 2000 }] };
 
-const envelope = (order: PosOrder, cap: number) => toOrderCreateEnvelope(order, 'device-golden', 1, { maxVersion: cap });
+const envelope = (order: PosOrder, cap: number, customLineFacts = cap >= 14 ? { virtual: true, downloadable: true } as const : undefined) =>
+  toOrderCreateEnvelope(order, 'device-golden', 1, { maxVersion: cap, customLineFacts });
+const woo = (sent: ReturnType<typeof envelope>) => toWooOrderPayload(sent, undefined, { paymentsList: true, ledger: true });
 const outcome = (make: () => unknown) => {
   try { return JSON.stringify(make()); } catch (error) { return `throws ${String(error)}`; }
 };
 const outcomes: Record<string, string> = {};
-for (const [name, order] of Object.entries({ note, taxAddress, coupon, addresses, extras })) {
-  for (const cap of name === 'addresses' ? [10, 11, 12, 13] : name === 'extras' ? [11, 12, 13] : [6, 8, 9, 11, 12, 13]) {
-    outcomes[`woo20:${name}:${cap}`] = outcome(() => toWooOrderPayload(envelope(order, cap), undefined, { paymentsList: true, ledger: true }));
+for (const [name, order] of Object.entries({ note, taxAddress, coupon, addresses, extras, facts })) {
+  for (const cap of name === 'addresses' ? [10, 11, 12, 13] : name === 'extras' ? [11, 12, 13] : name === 'facts' ? [13, 14] : [6, 8, 9, 11, 12, 13]) {
+    outcomes[`woo20:${name}:${cap}`] = outcome(() => woo(envelope(order, cap)));
   }
 }
 
 describe('stock WooCommerce POS 2.0 ledger carriage', () => {
-  it('matches the twenty-five mapped outcomes', () => {
+  it('matches the twenty-seven mapped outcomes', () => {
     const golden = JSON.parse(readFileSync(new URL('./__fixtures__/woo-carriage-20/woocommerce.json', import.meta.url), 'utf8'));
     expect(outcomes).toStrictEqual(golden);
   });
@@ -149,5 +157,31 @@ describe('stock WooCommerce POS 2.0 ledger carriage', () => {
     const woo = JSON.stringify(toWooOrderPayload(sent, undefined, { paymentsList: true, ledger: true }));
     expect(JSON.parse(woo).payload.meta_data).toContainEqual({ key: 'is_vat_exempt', value: 'yes' });
     expect(woo).not.toMatch(/Diplomatic mission|CERT-9|taxExemptReason/);
+  });
+
+  // ADR-099 d7: the facts are informational, so no sale without them changes, split and mixed tenders included.
+  it('g11: maps every sale without facts identically at caps 13 and 14', () => {
+    for (const order of [note, taxAddress, coupon, addresses, extras, twoLeg]) {
+      expect(outcome(() => woo(envelope(order, 14)))).toBe(outcome(() => woo(envelope(order, 13))));
+    }
+    expect(JSON.parse(outcome(() => woo(envelope(twoLeg, 14)))).money).toHaveLength(2);
+  });
+
+  it('g12: sends both facts at cap 14 inside the custom line\'s _woocommerce_pos_data only, and neither at 13', () => {
+    expect(envelope(facts, 14).version).toBe(14);
+    const { line_items } = JSON.parse(outcomes['woo20:facts:14']).payload;
+    expect(line_items[1]).not.toHaveProperty('virtual');
+    expect(line_items[1]).not.toHaveProperty('downloadable');
+    expect(line_items[1].meta_data).toHaveLength(1);
+    expect(JSON.parse(line_items[1].meta_data[0].value)).toStrictEqual({ price: '5.00', regular_price: '5.00', tax_status: 'taxable', virtual: true, downloadable: true });
+    expect(outcomes['woo20:facts:14'].match(/virtual/g)).toHaveLength(1);
+    expect(outcomes['woo20:facts:14'].match(/downloadable/g)).toHaveLength(1);
+    expect(outcomes['woo20:facts:13']).not.toMatch(/virtual|downloadable/);
+  });
+
+  it('g13: builds version 13 and its bytes for the facts sale at cap 14 without customLineFacts', () => {
+    const sent = toOrderCreateEnvelope(facts, 'device-golden', 1, { maxVersion: 14 });
+    expect(sent.version).toBeLessThanOrEqual(13);
+    expect(outcome(() => woo(sent))).toBe(outcomes['woo20:facts:13']);
   });
 });

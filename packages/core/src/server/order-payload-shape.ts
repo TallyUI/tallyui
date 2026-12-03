@@ -156,13 +156,18 @@ export function payloadShapeErrors(payload: unknown): string[] {
       if (custom && (!object(entry) || item === undefined)) return
       check(object(item), path, 'an object')
       if (!object(item)) return
-      const keys = custom ? ['name', 'sku', 'taxClass', 'taxStatus']
+      const keys = custom ? ['name', 'sku', 'taxClass', 'taxStatus', 'virtual', 'downloadable']
         : [id, 'name', 'amountMinor', 'amountIncludesTax', 'taxMinor', 'taxStatus', 'taxClass', ...(field === 'shipping' ? ['methodId'] : [])]
       for (const key of Object.keys(item)) check(keys.includes(key), `${path}.${key}`, 'no unknown key')
       check(typeof item.name === 'string' && item.name.length > 0, `${path}.name`, 'a non-empty string')
       check(item.taxStatus === 'taxable' || item.taxStatus === 'none', `${path}.taxStatus`, 'taxable or none')
       for (const key of keys.filter(key => ['sku', 'taxClass', 'methodId'].includes(key))) {
         if (item[key] !== undefined) check(typeof item[key] === 'string', `${path}.${key}`, 'a string')
+      }
+      if (custom) {
+        // Version 14 (ADR-099): only the literal true is sent.
+        if (item.virtual !== undefined) check(item.virtual === true, `${path}.virtual`, 'true')
+        if (item.downloadable !== undefined) check(item.downloadable === true, `${path}.downloadable`, 'true')
       }
       if (!custom) {
         if (item.amountIncludesTax !== undefined) check(typeof item.amountIncludesTax === 'boolean', `${path}.amountIncludesTax`, 'a boolean')

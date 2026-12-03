@@ -14,8 +14,9 @@ export interface CommandEnvelope<P = unknown> {
    *  9 is 8 plus each coupon's per-line amounts (`coupons[].lines`, #790), sent only when every coupon carries them; it needs no `taxAddress`.
    *  11 is 10 plus the customer's addresses on a sale with no taxAddress, as informational fields (ADR-086 d2 amended).
    *  12 is 11 plus the customer's tax ids, a catalogue line's edited SKU and order meta, as informational fields (ADR-092).
-   *  13 is 12 plus taxExemptReason, a staff-only reason on a tax-exempt sale. */
-  version: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13;
+   *  13 is 12 plus taxExemptReason, a staff-only reason on a tax-exempt sale.
+   *  14 is 13 plus a custom line's `virtual` and `downloadable`, informational (ADR-099). */
+  version: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14;
   payload: P;
   createdAt: string; // ISO 8601, client clock
   deviceId: string;
@@ -109,8 +110,9 @@ export interface OrderUpdateReopenRequiredData { orderStatus: string }
  * 9 is 8 plus each coupon's per-line amounts (`coupons[].lines`, #790), sent only when every coupon carries them; it needs no `taxAddress`.
  * 11 is 10 plus the customer's addresses on a sale with no taxAddress, as informational fields (ADR-086 d2 amended).
  * 12 is 11 plus the customer's tax ids, a catalogue line's edited SKU and order meta, as informational fields (ADR-092).
- * 13 is 12 plus taxExemptReason, a staff-only reason on a tax-exempt sale. */
-export type OrderCreateEnvelope = CommandEnvelope<OrderCreatePayload> & { type: 'order.create'; version: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 };
+ * 13 is 12 plus taxExemptReason, a staff-only reason on a tax-exempt sale.
+ * 14 is 13 plus a custom line's `virtual` and `downloadable`, informational (ADR-099). */
+export type OrderCreateEnvelope = CommandEnvelope<OrderCreatePayload> & { type: 'order.create'; version: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 };
 
 /** Outcome of processing a command. */
 export type CommandStatus = 'applied' | 'duplicate' | 'rejected';
@@ -303,6 +305,10 @@ export interface OrderCreateLine {
     taxClass?: string;
     /** Instruction: `none` means no tax on this line. */
     taxStatus: 'taxable' | 'none';
+    /** Version 14 (ADR-099): informational, sets the store product's virtual flag; only `true` is sent. */
+    virtual?: true;
+    /** Version 14 (ADR-099): informational, sets the store product's downloadable flag; only `true` is sent. */
+    downloadable?: true;
   };
   title?: string;
   /** Version 12 (ADR-092): a catalogue line's SKU as the cashier edited it, 1–100 characters; a custom line uses `custom.sku`. */

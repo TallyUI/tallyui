@@ -1,12 +1,12 @@
 import { ORDER_META_KEY_MAX, ORDER_META_MAX, ORDER_NOTE_MAX, ORDER_TAX_ID_TYPE_MAX, ORDER_TAX_ID_VALUE_MAX, ORDER_TAX_IDS_MAX } from '@tallyui/core';
-import type { OrderCreateEnvelope, OrderCreateMeta, OrderCreatePayload, OrderCreateTaxId, OrderUpdateEnvelope, OrderUpdatePayload } from '@tallyui/core';
+import type { OrderCreateEnvelope, OrderCreateLine, OrderCreateMeta, OrderCreatePayload, OrderCreateTaxId, OrderUpdateEnvelope, OrderUpdatePayload, ServerCapabilities } from '@tallyui/core';
 import { MICROS_PER_MINOR, roundMicrosToMinor, taxMicros } from '../tax/exact';
 import { woocommerceChargeTaxMinor, woocommerceLine } from '../order/woocommerce-tax';
 import type { LineTaxLine } from '../order/types';
 import type { PosOrder, PosOrderLine } from './types';
 
 /** The highest order.create version this till sends; pos_orders' sentVersion and downgradedFrom maxima must equal it. */
-export const ORDER_CREATE_MAX_VERSION = 13 as const;
+export const ORDER_CREATE_MAX_VERSION = 14 as const;
 /** order.create 10 (ruling A, 2026-11-18) is 9 plus each payment's `methodId`, the payment method's own id on the platform. */
 export const PAYMENT_METHOD_ID_ORDER_CREATE_VERSION = 10 as const;
 /** order.create 11 (ADR-086 d2, amended 2026-11-19) is 10 plus the customer's addresses on a sale not taxed by address, as informational fields. */
@@ -15,6 +15,10 @@ export const UNTAXED_ADDRESS_ORDER_CREATE_VERSION = 11 as const;
 export const INFORMATIONAL_EXTRAS_ORDER_CREATE_VERSION = 12 as const;
 /** order.create 13 is 12 plus a staff-only taxExemptReason on a tax-exempt sale. */
 export const TAX_EXEMPT_REASON_ORDER_CREATE_VERSION = 13 as const;
+/** order.create 14 (ADR-099) is 13 plus a custom line's informational `virtual` and `downloadable`. */
+export const CUSTOM_LINE_FACTS_ORDER_CREATE_VERSION = 14 as const;
+/** The send-time options of order.create: the server's cap, and the custom-line facts it records (ADR-099 d3). */
+type CreateOptions = { maxVersion?: number; customLineFacts?: ServerCapabilities['customLineFacts'] };
 /** Whether order.create at maxVersion would carry this order's tax-exempt reason; false when it would not or cannot be built. */
 export function sendsTaxExemptReason(order: PosOrder, maxVersion: number): boolean {
   try {
@@ -166,16 +170,18 @@ function wireChargeMinor(order: PosOrder, charge: { id: string; amountMinor: num
  * Version 11 is 10 plus the customer's addresses on a sale with no `taxAddress`: only at a cap of 11 or more, for an order with figures (4+) whose coupons all have lines; otherwise they are dropped.
  * Version 12 is 11 plus the customer's tax ids (without `label`), order meta and a catalogue line's edited `sku` (ADR-092): only at a cap of 12 or more, for an order with figures (4+) whose coupons all have lines; otherwise they are dropped.
  * Version 13 is 12 plus `taxExemptReason`, on 12's terms, only for an exempt sale that stores one; below 13 the reason is not sent.
+ * Version 14 (ADR-099) is 13 plus a custom line's `virtual` and `downloadable`, on 12's terms, only when `customLineFacts` lists every
+ * fact on the sale (or the order was already sent at 14, so a retry keeps its bytes); otherwise no fact is sent and the version is 13's.
  * Orders with Any picks (#495) need version 6 too, carrying a line's `anyAttributes`, and coupons only when they have some.
  * A reopened sale (`storeOrderId`) throws: it goes as `order.update` (`toOrderUpdateEnvelope`).
  */
 export function toOrderCreateEnvelope(order: PosOrder, deviceId: string, attempt = 1,
-  options?: { maxVersion?: number }): OrderCreateEnvelope {
+  options?: CreateOptions): OrderCreateEnvelope {
   if (order.storeOrderId !== undefined) throw new Error(`Order ${order.id} reopened store order ${order.storeOrderId}: it is sent as order.update, never order.create (ADR-090)`);
   return createEnvelope(order, deviceId, attempt, options);
 }
 
-function createEnvelope(order: PosOrder, deviceId: string, attempt: number, options?: { maxVersion?: number }, floor?: 5): OrderCreateEnvelope {
+function createEnvelope(order: PosOrder, deviceId: string, attempt: number, options?: CreateOptions, floor?: 5): OrderCreateEnvelope {
   const redeemable = (order.coupons ?? []).filter((coupon) => !coupon.carried), carried = (order.coupons ?? []).filter((coupon) => coupon.carried);
   const grossMinor = order.lines.reduce((sum, line) => sum + line.discountMinor, 0);
   const content = contentVersion(order);
@@ -212,7 +218,13 @@ function createEnvelope(order: PosOrder, deviceId: string, attempt: number, opti
   const { taxExemptReason } = order;
   const reasonSent = order.taxExempt === true && taxExemptReason !== undefined && cap !== undefined
     && cap >= TAX_EXEMPT_REASON_ORDER_CREATE_VERSION && base >= 4 && (!redeemable.length || couponLines);
-  const version = (reasonSent ? 13 : extras ? 12 : untaxedAddresses ? 11 : methodIds ? 10 : couponLines && base === 6 && cap !== undefined && cap >= 9 ? 9 : taxAddress ? TAX_ADDRESS_ORDER_CREATE_VERSION
+  // Version 14 (ADR-099) is 13 plus the custom-line facts, on 12's terms, all or nothing: only when the store lists every fact
+  // on the sale. An order already sent at 14 keeps 14 without the trait, so a retry resends its bytes.
+  const factLines = order.lines.filter((line) => line.custom?.virtual || line.custom?.downloadable);
+  const factsSent = factLines.length > 0 && cap !== undefined && cap >= CUSTOM_LINE_FACTS_ORDER_CREATE_VERSION && base >= 4 && (!redeemable.length || couponLines)
+    && (order.sentVersion === CUSTOM_LINE_FACTS_ORDER_CREATE_VERSION || factLines.every((line) =>
+      (!line.custom!.virtual || options?.customLineFacts?.virtual) && (!line.custom!.downloadable || options?.customLineFacts?.downloadable)));
+  const version = (factsSent ? 14 : reasonSent ? 13 : extras ? 12 : untaxedAddresses ? 11 : methodIds ? 10 : couponLines && base === 6 && cap !== undefined && cap >= 9 ? 9 : taxAddress ? TAX_ADDRESS_ORDER_CREATE_VERSION
     : note && base >= 3 && cap !== undefined && cap >= 7 ? 7 : base) as OrderCreateEnvelope['version'];
   const withTaxAddress = version === 8 || (version >= 9 && taxAddress !== undefined);
   const withAddresses = withTaxAddress || version >= UNTAXED_ADDRESS_ORDER_CREATE_VERSION;
@@ -238,7 +250,7 @@ function createEnvelope(order: PosOrder, deviceId: string, attempt: number, opti
     payload: {
       clientOrderId: order.id, createdAt: order.createdAt, currency: order.currency, pricesIncludeTax: order.pricesIncludeTax,
       lines: order.lines.map((line, i) => ({
-        clientLineId: line.id, ...(line.custom ? { custom: { ...line.custom } } : { variantId: line.variantId ?? line.productId }), title: line.name,
+        clientLineId: line.id, ...(line.custom ? { custom: wireCustom(line.custom, version) } : { variantId: line.variantId ?? line.productId }), title: line.name,
         ...(version >= INFORMATIONAL_EXTRAS_ORDER_CREATE_VERSION && editedSku(line) ? { sku: line.sku } : {}),
         quantity: line.quantity, unitPriceMinor: line.unitPriceMinor,
         ...(line.taxInclusive !== undefined ? { taxInclusive: line.taxInclusive } : {}),
@@ -316,6 +328,13 @@ function createEnvelope(order: PosOrder, deviceId: string, attempt: number, opti
   };
 }
 
+/** A stored custom line as sent: the facts (ADR-099) only at 14, after taxStatus; below 14 the stored object without them, so no byte of a ≤13 payload changes. */
+function wireCustom(custom: NonNullable<PosOrderLine['custom']>, version: number): NonNullable<OrderCreateLine['custom']> {
+  const { virtual, downloadable, ...rest } = custom;
+  return version < CUSTOM_LINE_FACTS_ORDER_CREATE_VERSION ? rest
+    : { ...rest, ...(virtual ? { virtual } : {}), ...(downloadable ? { downloadable } : {}) };
+}
+
 /** Gate 8 (ADR-090): each kept item's store id goes on the update item with the same client id, never by position. */
 export function pairStoreIds(payload: OrderCreatePayload, order: PosOrder): Pick<OrderUpdatePayload, 'lines' | 'payments' | 'fees' | 'shipping'> {
   const lines = new Map<string, string | undefined>(order.lines.map((line) => [line.id, line.storeLineId]));
@@ -339,8 +358,9 @@ export function pairStoreIds(payload: OrderCreatePayload, order: PosOrder): Pick
 }
 
 /** Builds at order.create version 5 or more (a store's cap below 5 throws UnsupportedOrderVersionError(5, cap)).
- * Refuses a row without baseRevision or figures, and pairs store ids by client id. */
-export function toOrderUpdateEnvelope(order: PosOrder, deviceId: string, attempt = 1, options?: { maxVersion?: number }): OrderUpdateEnvelope {
+ * Refuses a row without baseRevision or figures, and pairs store ids by client id. The wrapped create payload carries the
+ * custom-line facts at createVersion 14 under order.create's rule (ADR-099 d8). */
+export function toOrderUpdateEnvelope(order: PosOrder, deviceId: string, attempt = 1, options?: CreateOptions): OrderUpdateEnvelope {
   if (order.taxExemptReason !== undefined) throw new Error(`Order ${order.id}: a tax-exempt reason is never sent on order.update`);
   if (order.storeOrderId === undefined) throw new Error(`Order ${order.id} has no storeOrderId: it is sent as order.create`);
   if (order.baseRevision === undefined) throw new Error(`Order ${order.id} reopened store order ${order.storeOrderId} without its base revision: order.update needs it (ADR-090)`);
