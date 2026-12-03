@@ -74,4 +74,13 @@ describe('toWooOrderPayload order.create 12 extras', () => {
     expect(result).not.toHaveProperty('tax_ids');
     expect(result.meta_data).toStrictEqual([{ key: '_woocommerce_pos_uuid', value: uuid(3) }]);
   });
+
+  // Desk ruling, 3 Dec 2026: Woo carries no exemption reason, so a version-13 envelope's bytes are version 12's.
+  it("x9: sends no tax-exempt reason at version 13; the payload is version 12's", () => {
+    const v13 = { ...order({ taxExempt: true, taxExemptReason: { text: 'Diplomatic mission', certificateId: 'CERT-9' } }), version: 13 as const };
+    const result = toWooOrderPayload(v13);
+    expect(result).toHaveProperty('payload');
+    expect(JSON.stringify(result)).not.toMatch(/Diplomatic mission|CERT-9|taxExemptReason/);
+    expect(result).toStrictEqual(toWooOrderPayload(order({ taxExempt: true })));
+  });
 });

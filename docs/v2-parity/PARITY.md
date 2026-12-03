@@ -482,7 +482,9 @@ are `new`.
 **Closes it:**
 - PLAN unit 6 and the cart note row (#820) are merged, and vendurepos adopts
   them;
-- the hand-over block and tax exempt are `new`.
+- the hand-over block and tax exempt are `new`;
+- Tally Woo: the staff-only tax-exempt reason (order.create 13) is not carried. Stock WCPOS 2.0.7 has no field for it
+  and adding one is a plugin change; Paul's call, not built (desk ruling, 3 Dec 2026).
 
 ## Park and open orders
 
