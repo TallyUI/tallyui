@@ -44,15 +44,15 @@ export default function OrderDetailScreen() {
     <ScrollView className="flex-1" contentContainerClassName="py-2">
       <OrderEditForm
         status={{ value: status, label: STATUS_OPTIONS.find((option) => option.value === status)?.label ?? status, options: STATUS_OPTIONS,
-          onSave: store(setStatus, (to) => (to === 'cancelled' ? { kind: 'refused', message: 'Cancelled needs a refund first' } : undefined)) }}
-        note={{ value: note, onSave: store(setNote, (to) => (to === 'conflict' ? { kind: 'conflict', fresh: 'Changed by the office' } : undefined)) }}
-        customer={{ value: customer, onSave: store(setCustomer), renderPicker: ({ onSelect, disabled }) => (
+          onSave: store<string>(setStatus, (to) => (to === 'cancelled' ? { kind: 'refused', message: 'Cancelled needs a refund first' } : undefined)) }}
+        note={{ value: note, onSave: store<string>(setNote, (to) => (to === 'conflict' ? { kind: 'conflict', fresh: 'Changed by the office' } : undefined)) }}
+        customer={{ value: customer, onSave: store<OrderEditCustomer>(setCustomer), renderPicker: ({ onSelect, disabled }) => (
           <View className="flex-row gap-2">
             <Button variant="outline" size="sm" disabled={disabled} onPress={() => onSelect(BRENDA)}><Text>Brenda Walsh</Text></Button>
             <Button variant="outline" size="sm" disabled={disabled} onPress={() => onSelect(GUEST)}><Text>Guest</Text></Button>
           </View>
         ) }}
-        billingAddress={{ value: billing, onSave: store(setBilling), showEmail: true }}
+        billingAddress={{ value: billing, onSave: store<CustomerAddress>(setBilling), showEmail: true }}
       />
     </ScrollView>
   );
