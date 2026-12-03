@@ -250,6 +250,10 @@ describe('wooOrderEdit On hold from Pending with POS money (#1714)', () => {
   const refund = { ...CANCELLED, reason: 'Refund the payment first' };
   const inMotion = 'Payment in progress. Finish or cancel it first.';
   const unreadable = "Can't check payments";
+  const key = '_wcpos_gateway_attempts';
+  const awaitingAttempt = { key, value: '{"schema":1,"attempts":{"att-1":{"fate":"sent","awaiting":{"destination":"email","at_gmt":"2026-12-03T00:00:00"}}}}' };
+  const idleAttempt = { key, value: '{"schema":1,"attempts":{"att-1":{"fate":"sent","awaiting":null}}}' };
+  const pendingAwaiting = withMeta([awaitingAttempt], pending);
   it.each([
     ['H1 captured', pendingCaptured, [PENDING], [finish, refund]],
     ['H2 authorized', withMeta([ledger([payment('authorized')])], pending), [PENDING],
@@ -259,12 +263,39 @@ describe('wooOrderEdit On hold from Pending with POS money (#1714)', () => {
     ['H4 failed and voided', withMeta([ledger([payment('failed'), payment('voided')])], pending), [PENDING, ON_HOLD, CANCELLED], undefined],
     ['H5 paid date only', withMeta([], { ...pending, date_paid: '2026-12-01T10:00:00' }), [PENDING, ON_HOLD], [refund]],
     ['H6 already on hold', withMeta([captured]), [PENDING, ON_HOLD], [refund]],
-    ['H7 completed sale', withMeta([{ key: '_wcpos_completed_at', value: '2026-12-01T10:00:00' }, captured], pending), [],
-      [{ ...PENDING, reason: 'Reopen the sale on the till' }, finish, refund]],
+    ['A1 awaiting attempt', pendingAwaiting, [PENDING, CANCELLED], [{ ...ON_HOLD, reason: inMotion }]],
+    ['A2 idle attempt', withMeta([idleAttempt], pending), [PENDING, ON_HOLD, CANCELLED], undefined],
+    ['A3 malformed attempts JSON', withMeta([{ key, value: '{not json' }], pending), [PENDING, CANCELLED], [{ ...ON_HOLD, reason: unreadable }]],
+    ['A4 duplicate attempts meta', withMeta([idleAttempt, idleAttempt], pending), [PENDING, CANCELLED], [{ ...ON_HOLD, reason: unreadable }]],
+    ['A5 already on hold with awaiting attempt', withMeta([awaitingAttempt]), [PENDING, ON_HOLD, CANCELLED], undefined],
+    ['A6 legacy fate map', withMeta([{ key, value: '{"att-1":"paid"}' }], pending), [PENDING, ON_HOLD, CANCELLED], undefined],
+    ['N1a refunded ledger row', withMeta([ledger([{ status: 'refunded' }])], pending), [PENDING], [finish, refund]],
+    ['N1b pending ledger row', withMeta([ledger([{ status: 'pending' }])], pending), [PENDING],
+      [{ ...ON_HOLD, reason: inMotion }, { ...CANCELLED, reason: inMotion }]],
+    ['N1c duplicate ledger meta', withMeta([ledger([]), ledger([])], pending), [PENDING],
+      [{ ...ON_HOLD, reason: unreadable }, { ...CANCELLED, reason: unreadable }]],
+    ['N1d no payment or completion evidence', withMeta([], pending), [PENDING, ON_HOLD, CANCELLED], undefined],
   ] as const)('%s', async (_name, order, options, unavailable) => {
     const snapshot = await shop({ order }).read();
     expect(snapshot?.status?.options).toEqual(options);
     expect(snapshot?.status?.unavailable).toStrictEqual(unavailable);
+  });
+
+  it.each([
+    ['E1 (H7) completed sale with capture', captured, finish.reason],
+    ['E2 completed sale with authorization', ledger([payment('authorized')]), inMotion],
+    ['E3 completed sale with statusless payment', ledger([{}]), unreadable],
+  ] as const)('%s', async (_name, payments, reason) => {
+    const order = withMeta([{ key: '_wcpos_completed_at', value: '2026-12-01T10:00:00' }, payments], pending);
+    const snapshot = await shop({ order }).read();
+    expect(snapshot?.status).toBeUndefined();
+    expect(snapshot?.readOnly?.status).toStrictEqual({ value: { ...PENDING, options: [] }, reason });
+  });
+
+  it('A7 refuses On hold without a push for an awaiting attempt', async () => {
+    const store = shop({ order: pendingAwaiting });
+    expect(await store.update(status('on-hold', 'pending'))).toEqual({ status: 'refused', code: 'order_state' });
+    expect(store.posts()).toEqual([]);
   });
 
   it('H8 refuses On hold without a push after capture', async () => {

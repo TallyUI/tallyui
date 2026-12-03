@@ -56,6 +56,21 @@ function ledgerBlock(row: Row): null | 'money' | 'in_motion' | 'unreadable' {
   return null;
 }
 
+function attemptBlock(row: Row): null | 'in_motion' | 'unreadable' {
+  const entries = Array.isArray(row.meta_data) ? row.meta_data.filter((meta) => isRow(meta) && meta.key === '_wcpos_gateway_attempts') : [];
+  if (!entries.length) return null;
+  if (entries.length > 1) return 'unreadable';
+  let value: unknown = entries[0].value;
+  if (value === '') return null;
+  if (typeof value === 'string') {
+    try { value = JSON.parse(value); } catch { return 'unreadable'; }
+  }
+  if (!isRow(value)) return 'unreadable';
+  if (!('attempts' in value)) return null;
+  if (!isRow(value.attempts)) return 'unreadable';
+  return Object.values(value.attempts).some((entry) => isRow(entry) && entry.awaiting != null) ? 'in_motion' : null;
+}
+
 /** ADR-100 condition 4 follows settle's unpaid rule; the store's own rule is Ledger::balance() and Sale_State::has_money(). */
 function cancelBlock(row: Row): null | 'money' | 'in_motion' | 'unreadable' {
   const block = ledgerBlock(row);
@@ -109,8 +124,8 @@ function toSnapshot(row: Row, revision: unknown, version: unknown): OrderEditSna
   const completed = Array.isArray(row.meta_data) && row.meta_data.some((meta) => isRow(meta) && (meta.key === '_wcpos_completed_at' || meta.key === '_wcpos_completions'));
   let options = completed ? [option('on-hold')] : [option('pending'), option('on-hold')];
   const unavailable = completed ? [{ ...option('pending'), reason: 'Reopen the sale on the till' }] : [];
-  // Stock WCPOS completes a sale with a register origin when it moves to the gateway's POS status, which may be on-hold (#1714).
-  const origin = ledgerBlock(row);
+  // Stock WCPOS completes a sale with a ledger row or an awaiting attempt when it moves to the gateway's POS status, which may be on-hold (#1714).
+  const origin = ledgerBlock(row) ?? attemptBlock(row);
   if (value === 'pending' && origin !== null) {
     options = options.filter((target) => target.value !== 'on-hold');
     unavailable.push({ ...option('on-hold'), reason: {
@@ -123,6 +138,11 @@ function toSnapshot(row: Row, revision: unknown, version: unknown): OrderEditSna
   else unavailable.push({ ...option('cancelled'), reason: {
     in_motion: 'Payment in progress. Finish or cancel it first.', money: 'Refund the payment first', unreadable: "Can't check payments",
   }[block] });
+  if (!options.length) {
+    const reason = unavailable.find((target) => target.value === 'on-hold')!.reason;
+    snapshot.readOnly = { status: { value: readOnlyStatus, reason } };
+    return snapshot;
+  }
   snapshot.status = { value, label, options, ...(unavailable.length ? { unavailable } : {}) };
   return snapshot;
 }
