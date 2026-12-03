@@ -117,6 +117,8 @@ export function useOrderEdit({ connector, context, orderId, order: given, lock }
 
   const snapSeq = useRef(0);
   const readSnapshot = useCallback(async (run: Run, phase: boolean) => {
+    // An ended run's read could only stale-drop the live run's own read.
+    if (live.current !== run) return;
     const mine = ++snapSeq.current;
     if (phase) setState({ run, snapshot: { kind: 'reading' } });
     let next: Snapshot;
