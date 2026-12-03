@@ -752,6 +752,8 @@ Where-sold cards, and Print summary.
 
 **Closes it:** PLAN unit 25 is done. Unit 26 is partly done: the card panels with full rows and Export CSV are merged, including Categories, Cashiers, Where sold and Brands (#1614, #1616, #1617, #1618); v2's Print on each panel and its Orders panel are not. Unit 27 (the Closures room) is being vetted.
 
+Left out of the Orders panel: v2's "Rung up later" badge on a late order (`orders-panel.tsx`, `row.late`). TallyUI has no manager sale-day correction, so `ReportOrder` has no late flag; if that correction lands, the flag is a one-way pos addition.
+
 ## Settings: display, theme and scale
 
 **v2:** Settings › Theme: ten themes, Scale, and icon sets.
