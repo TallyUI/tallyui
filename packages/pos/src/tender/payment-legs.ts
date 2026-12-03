@@ -1,5 +1,5 @@
 /** Local sale state; the order.create wire does not carry payment status yet. */
-import type { PaymentMethodDescriptor } from '@tallyui/core';
+import { paymentMethodOf, type PaymentMethodDescriptor } from '@tallyui/core';
 
 export type PaymentLegStatus = 'pending' | 'authorized' | 'captured' | 'failed' | 'voided';
 type Leg = { amountMinor: number; status?: PaymentLegStatus };
@@ -11,6 +11,12 @@ const moves: Record<PaymentLegStatus, readonly PaymentLegStatus[]> = {
   failed: [],
   voided: [],
 };
+
+/** A leg's capture mode as the till keeps it: absent when not a string; a string of 1 to 32 characters as given; any other string as 'unknown', which is non-manual, so the till fails closed. */
+export function legCaptureMode(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  return value.length > 0 && value.length <= 32 ? value : 'unknown';
+}
 
 /** Defaults legacy legs to captured using v2 payments/types.ts PaymentStatus. */
 export function legStatus(leg: { status?: PaymentLegStatus }): PaymentLegStatus {
@@ -45,6 +51,16 @@ export function canMoveLeg(from: PaymentLegStatus, to: PaymentLegStatus): boolea
 /** Voids live legs, captured only manually: v2 payments/ledger.ts partitionVoidableRows. */
 export function canVoidLeg(leg: { status?: PaymentLegStatus }, method: PaymentMethodDescriptor): boolean {
   return method.capabilities.void && (isInMotion(leg) || (legStatus(leg) === 'captured' && method.capture.mode === 'manual'));
+}
+
+/** voidTender only writes the sale: it never asks the reader. A non-manual leg is voidable here only while pending, and a pending leg may still be mid-collect or unrecorded on the reader: the caller owns the reader side.
+ * Release a hold or charge on the reader (resolvePartialLeg for partials; full legs are a separate reader-side release). */
+export function tillCanVoidLeg(leg: { method: string; status?: PaymentLegStatus; captureMode?: string }): boolean {
+  if ((leg.captureMode ?? 'manual') === 'manual') {
+    if (leg.method !== 'cash' && leg.method !== 'external') return false;
+    return canVoidLeg(leg, paymentMethodOf(leg.method));
+  }
+  return legStatus(leg) === 'pending';
 }
 
 /** Money was taken (captured, or voided after capture): the leg is never removed (ADR-072 d3, amended 2026-11-22). */
