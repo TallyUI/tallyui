@@ -5,13 +5,13 @@ type MedusaCustomer = { id: string; created_at?: string | null; deleted_at?: str
 type CustomerInit = { signal?: AbortSignal; fetch?: typeof fetch };
 
 /** CustomerAddress key → Medusa customer-address field (Medusa addresses have no email). */
-const ADDRESS_FIELDS = [
+export const ADDRESS_FIELDS = [
   ['firstName', 'first_name'], ['lastName', 'last_name'], ['company', 'company'], ['address1', 'address_1'],
   ['address2', 'address_2'], ['city', 'city'], ['state', 'province'], ['postcode', 'postal_code'],
   ['country', 'country_code'], ['phone', 'phone'],
 ] as const;
 
-function toAddress(raw: MedusaAddress): CustomerAddress {
+export function toAddress(raw: MedusaAddress): CustomerAddress {
   const address: CustomerAddress = {};
   for (const [key, field] of ADDRESS_FIELDS) {
     const value = raw[field];
