@@ -39,7 +39,8 @@
     "@tallyui/theme": "workspace:^",
     "react": ">=18",
     "react-native": ">=0.74",
-    "react-native-svg": ">=15"
+    "react-native-svg": ">=15",
+    "uniwind": "^1.2.2"
   },
   "dependencies": {
     "class-variance-authority": "^0.7.1",
@@ -56,6 +57,7 @@
     "react": "^19.2.4",
     "react-native-svg": "15.12.1",
     "rxdb": "17.5.0",
-    "rxjs": "7.8.2"
+    "rxjs": "7.8.2",
+    "uniwind": "^1.2.2"
   }
 }

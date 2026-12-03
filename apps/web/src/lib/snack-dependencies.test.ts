@@ -33,4 +33,8 @@ describe.each([
   it('lists rxjs at the version the components build against', () => {
     expect(dependencies.get('rxjs')).toBe(componentsPackage.devDependencies.rxjs);
   });
+
+  it('lists uniwind at the version the components build against', () => {
+    expect(dependencies.get('uniwind')).toBe(componentsPackage.devDependencies.uniwind);
+  });
 });

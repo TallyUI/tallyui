@@ -1,5 +1,6 @@
 import * as React from 'react';
 import Svg, { type SvgProps } from 'react-native-svg';
+import { useIconColor } from './icon-color';
 import { useIconSet, type IconName } from './icon-set';
 
 export type SvgIconProps = {
@@ -17,10 +18,11 @@ export function createSvgIcon(
 ) {
   function SvgIcon({ size = 16, color, strokeWidth, accessibilityLabel, ...props }: SvgIconProps) {
     const set = useIconSet();
+    const drawn = useIconColor(color, (props as { className?: string }).className);
     const Glyph = glyph !== undefined && set !== null ? set[glyph] : undefined;
     if (Glyph !== undefined) {
       return (
-        <Glyph {...props} width={size} height={size} {...(color !== undefined ? { color } : {})} {...(strokeWidth !== undefined ? { strokeWidth } : {})}
+        <Glyph {...props} width={size} height={size} {...(drawn !== undefined ? { color: drawn } : {})} {...(strokeWidth !== undefined ? { strokeWidth } : {})}
           aria-hidden={accessibilityLabel === undefined} role={accessibilityLabel === undefined ? undefined : 'img'}
           aria-label={accessibilityLabel} />
       );
@@ -33,11 +35,11 @@ export function createSvgIcon(
         width={size}
         height={size}
         fill="none"
-        stroke={color ?? 'currentColor'}
+        stroke={drawn ?? 'currentColor'}
         strokeWidth={width}
         strokeLinecap="round"
         strokeLinejoin="round"
-        color={color}
+        color={drawn}
         aria-hidden={accessibilityLabel === undefined}
         role={accessibilityLabel === undefined ? undefined : 'img'}
         aria-label={accessibilityLabel}
