@@ -1,11 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { I18nProvider } from '../i18n';
 import { AddedToCartToast } from '../shell/added-to-cart-toast';
 
 const advance = (ms: number) => act(() => { vi.advanceTimersByTime(ms); });
 const toast = () => screen.queryByTestId('added-to-cart-toast');
-const firstAdd = () => {
-  const view = render(<AddedToCartToast added={null} />);
+const firstAdd = (wrapper?: React.ComponentType<React.PropsWithChildren>) => {
+  const view = render(<AddedToCartToast added={null} />, { wrapper });
   view.rerender(<AddedToCartToast added={{ key: 1, name: 'Shirt' }} />);
   return view;
 };
@@ -14,6 +15,21 @@ beforeEach(() => { vi.useFakeTimers(); });
 afterEach(() => { vi.useRealTimers(); cleanup(); });
 
 describe('AddedToCartToast', () => {
+  it('(c2) translates the named first add and subsequent count', () => {
+    const fr = { 'added_to_cart_toast.named': '{name} au panier', 'added_to_cart_toast.count_other': '{count} articles au panier' };
+    const { rerender } = firstAdd(({ children }) => <I18nProvider locale="fr" resources={{ fr }}>{children}</I18nProvider>);
+    expect(toast()?.textContent).toContain('Shirt au panier');
+    rerender(<AddedToCartToast added={{ key: 2 }} />);
+    expect(toast()?.textContent).toContain('2 articles au panier');
+  });
+
+  it('(c2b) selects the Arabic dual for two adds', () => {
+    const ar = { 'added_to_cart_toast.count_two': 'أضيف عنصران', 'added_to_cart_toast.count_few': 'أضيفت {count} عناصر', 'added_to_cart_toast.count_other': 'أضيف {count} عنصرًا' };
+    const { rerender } = firstAdd(({ children }) => <I18nProvider locale="ar" resources={{ ar }}>{children}</I18nProvider>);
+    rerender(<AddedToCartToast added={{ key: 2 }} />);
+    expect(toast()?.textContent).toContain('أضيف عنصران');
+  });
+
   it('shows nothing before the first add', () => {
     render(<AddedToCartToast added={null} />);
     expect(toast()).toBeNull();

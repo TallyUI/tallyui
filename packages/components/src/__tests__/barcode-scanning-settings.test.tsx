@@ -9,6 +9,8 @@ import { scannerStatusLabel } from '../settings/barcode-input-sources';
 import { historyResult, keyGlyph } from '../settings/barcode-test-history';
 import { Text } from '../ui/text';
 
+vi.mock('../ui/text', { spy: true });
+
 afterEach(cleanup);
 
 const VALUES: BarcodeScanningValues = { threshold: 24, minChars: 8, prefix: '#', suffix: '' };
@@ -253,10 +255,40 @@ describe('input sources', () => {
     expect(text('scanner-profile-offline-status')).toBe(offline);
   });
 
+  it('(c6) keeps a keyboard profile muted even when its key matches a live control', () => {
+    vi.mocked(Text).mockClear();
+    render(settings({ ...sources(), controls: { serial: control(true, 'live'), hid: control(false) },
+      profiles: [{ connectionType: 'keyboard', deviceKey: 'live', deviceName: '' }] }));
+    expect(vi.mocked(Text).mock.calls.map(([props]) => props)).toContainEqual(expect.objectContaining({
+      testID: 'scanner-profile-live-status', children: 'Registered', className: expect.not.stringContaining('text-success'),
+    }));
+  });
+
   it('IS5: matches the live HID key without marking the Bluetooth scanner connected', () => {
     render(settings(sources()));
     expect(text(`scanner-profile-${hidProfile.deviceKey}-status`)).toBe('Connected');
     expect(text(`scanner-profile-${serialProfile.deviceKey}-status`)).toBe('Not in range');
+  });
+
+  it('(c3) keeps the success colour for a translated connected scanner', () => {
+    const id = `scanner-profile-${hidProfile.deviceKey}-status`;
+    render(<I18nProvider locale="fr" resources={{ fr: { 'barcode_sources.status_connected': 'Connecté' } }}>{settings(sources())}</I18nProvider>);
+    expect(text(id)).toBe('Connecté');
+    expect(vi.mocked(Text).mock.calls.map(([props]) => props)).toContainEqual(expect.objectContaining({
+      testID: id, children: 'Connecté', className: expect.stringContaining('text-success'),
+    }));
+  });
+
+  it('(c4) translates the scanner heading, guide and UUID error', () => {
+    const fr = { 'barcode_sources.title': 'Lecteur', 'barcode_sources.guide': 'Guide du lecteur', 'barcode_sources.invalid_uuid': 'UUID invalide' };
+    const props = { ...sources(), controls: { hid: control(false), serial: control(true) }, onOpenGuide: vi.fn(), onAddProfile: vi.fn() };
+    render(<I18nProvider locale="fr" resources={{ fr }}>{settings(props)}</I18nProvider>);
+    expect(screen.getByText('Lecteur')).toBeTruthy();
+    expect(text('scanner-setup-guide-link')).toBe('Guide du lecteur');
+    click('scanner-advanced-trigger');
+    fireEvent.change(screen.getByTestId('bluetooth-service-class-id-input'), { target: { value: 'abc' } });
+    click('bluetooth-service-class-id-add');
+    expect(text('bluetooth-service-class-id-error')).toBe('UUID invalide');
   });
 
   it('IS6: Remove passes the chosen profile to the app', () => {

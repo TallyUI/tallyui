@@ -14,12 +14,12 @@ const SETTLE_MS = 5_000;
 // How long the toast stays; TallyUI's choice, v2's Toaster passes no duration of its own.
 const VISIBLE_MS = 4_000;
 // v2 SYNC121's action hint, shown under both warnings.
-const DESCRIPTION = 'Nothing to do — keep selling. Changes send automatically when the connection returns.';
+const DESCRIPTION = 'connectivity_toast.description';
 
 const TEXT: Record<ConnectivityState, { title: string; description?: string; warning: boolean }> = {
-  offline: { title: 'Device went offline', description: DESCRIPTION, warning: true },
-  degraded: { title: 'Website is unreachable', description: DESCRIPTION, warning: true },
-  online: { title: 'Connection restored', warning: false },
+  offline: { title: 'connectivity_toast.offline', description: DESCRIPTION, warning: true },
+  degraded: { title: 'connectivity_toast.degraded', description: DESCRIPTION, warning: true },
+  online: { title: 'connectivity_toast.online', warning: false },
 };
 
 export interface ConnectivityToastProps {
@@ -47,13 +47,18 @@ export function ConnectivityToast({ state, testID = 'connectivity-toast' }: Conn
 
   useEffect(() => {
     if (shown === null) return;
-    if (Platform.OS === 'ios') {
-      const { title, description } = TEXT[shown];
-      AccessibilityInfo.announceForAccessibility(description ? `${title} ${description}` : title);
-    }
     const timer = setTimeout(() => setShown(null), VISIBLE_MS);
     return () => clearTimeout(timer);
   }, [shown]);
+
+  let announcement: string | null = null;
+  if (shown !== null) {
+    const { title, description } = TEXT[shown];
+    announcement = description ? `${t(title)} ${t(description)}` : t(title);
+  }
+  useEffect(() => {
+    if (announcement !== null && Platform.OS === 'ios') AccessibilityInfo.announceForAccessibility(announcement);
+  }, [announcement]);
 
   if (shown === null) return null;
   const { title, description, warning } = TEXT[shown];
@@ -62,8 +67,8 @@ export function ConnectivityToast({ state, testID = 'connectivity-toast' }: Conn
       <Toast testID={testID} accessibilityLiveRegion="polite" className={cn('max-w-sm', warning ? 'border-warning' : 'border-success')}>
         <View aria-hidden className={cn('absolute inset-0', warning ? 'bg-warning/15' : 'bg-success/15')} />
         <View className="flex-1 gap-1">
-          <ToastTitle>{title}</ToastTitle>
-          {description ? <ToastDescription>{description}</ToastDescription> : null}
+          <ToastTitle>{t(title)}</ToastTitle>
+          {description ? <ToastDescription>{t(description)}</ToastDescription> : null}
         </View>
         <ToastClose accessibilityLabel={t('common.close')} onPress={() => setShown(null)} />
       </Toast>
