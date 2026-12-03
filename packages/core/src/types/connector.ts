@@ -12,6 +12,7 @@ import type { ReceiptTemplate, ReceiptTemplateKind } from './receipt-templates';
 import type { RegisterInfo } from './registers';
 import type { ClosureReads } from './closures';
 import type { ProductEdit } from './product-edit';
+import type { OrderEdit } from './order-edit';
 import type { Cashier } from './cashier';
 import type { PaymentMethodKind } from './commands';
 import type { FailureClass } from '../connectivity';
@@ -521,6 +522,11 @@ export interface TallyConnector {
    * `undefined` when the connector cannot edit products: the products screen stays read-only.
    */
   productEdit?: ProductEdit;
+  /**
+   * Edits one stored order's fields, one per call, refusing a conflict (ADR-100). Online only; never queued and never forced.
+   * `undefined`: the app shows no Edit tab.
+   */
+  orderEdit?: OrderEdit;
   /**
    * The signed-in cashier and their neutral POS permissions (v2 parity A12), mapped from the platform's own roles or
    * capabilities. Read-only. `null` when the connector has no cashier to describe; `undefined` (no method) when the

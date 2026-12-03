@@ -7853,8 +7853,10 @@ interface OrderCreatePayload {
      - The view shows the snapshot from the result, then re-reads with `getOrders` (`connector.ts:480-496`).
      - The `pos_orders` row (the frozen form of the sale as sent) is never written by an edit.
   9. **No edit while a reopen is in flight.**
-     - The Edit tab is disabled while the till holds an unsent `pos_orders` row whose `storeOrderId` is this order, meaning a reopened sale whose `order.update` is still pending.
+     - The Edit tab is disabled while the till holds an unsent `pos_orders` row whose `storeOrderId` is this order, meaning a reopened sale whose `order.update` is still pending, or while this till's live or parked sale holds the reopened order (useSale holdsStoreOrder).
      - Otherwise that whole-state update would overwrite the edited note, customer and addresses, or be refused with `revision_conflict` and not resent (`order-outbox.ts:31-36`).
+     - The lock answers `held` for that case, so the cashier sees why: the sale is open on this till.
+     - Known limit: a reopen held by another till is not covered by this lock; the connector's conflict result is the guard there (desk ruling, 3 Dec 2026).
   10. **Per connector, in this ADR:**
 
       | Field | Woo (WCPOS ≥ 2.0.4, protocol 3) | Medusa 2.21 | Vendure 3.7 | Shopify |
