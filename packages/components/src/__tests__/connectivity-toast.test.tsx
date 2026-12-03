@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { AccessibilityInfo, Platform } from 'react-native';
 import { I18nProvider } from '../i18n';
 import { ConnectivityToast } from '../shell/connectivity-toast';
 
@@ -20,6 +21,29 @@ describe('ConnectivityToast', () => {
     advance(5_000);
     expect(toast()?.textContent).toContain('Appareil hors ligne');
     expect(toast()?.textContent).toContain('Continuez à vendre.');
+  });
+
+  it('(c5) announces the translated warning once and hides it on time across provider rerenders', () => {
+    const os = Platform.OS;
+    Object.assign(Platform, { OS: 'ios' });
+    const announce = vi.spyOn(AccessibilityInfo, 'announceForAccessibility');
+    try {
+      const fr = { 'connectivity_toast.offline': 'Appareil hors ligne', 'connectivity_toast.description': 'Continuez à vendre.' };
+      const { rerender } = render(<ConnectivityToast state="online" />, {
+        wrapper: ({ children }) => <I18nProvider locale="fr" resources={{ fr }}>{children}</I18nProvider>,
+      });
+      rerender(<ConnectivityToast state="offline" />);
+      advance(5_000);
+      expect(toast()).not.toBeNull();
+      advance(3_000);
+      rerender(<ConnectivityToast state="offline" />);
+      advance(1_000);
+      expect(toast()).toBeNull();
+      expect(announce.mock.calls).toEqual([['Appareil hors ligne Continuez à vendre.']]);
+    } finally {
+      announce.mockRestore();
+      Object.assign(Platform, { OS: os });
+    }
   });
 
   it('shows nothing on mount', () => {

@@ -47,13 +47,18 @@ export function ConnectivityToast({ state, testID = 'connectivity-toast' }: Conn
 
   useEffect(() => {
     if (shown === null) return;
-    if (Platform.OS === 'ios') {
-      const { title, description } = TEXT[shown];
-      AccessibilityInfo.announceForAccessibility(description ? `${t(title)} ${t(description)}` : t(title));
-    }
     const timer = setTimeout(() => setShown(null), VISIBLE_MS);
     return () => clearTimeout(timer);
-  }, [shown, t]);
+  }, [shown]);
+
+  let announcement: string | null = null;
+  if (shown !== null) {
+    const { title, description } = TEXT[shown];
+    announcement = description ? `${t(title)} ${t(description)}` : t(title);
+  }
+  useEffect(() => {
+    if (announcement !== null && Platform.OS === 'ios') AccessibilityInfo.announceForAccessibility(announcement);
+  }, [announcement]);
 
   if (shown === null) return null;
   const { title, description, warning } = TEXT[shown];

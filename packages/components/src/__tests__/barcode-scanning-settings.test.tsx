@@ -255,6 +255,15 @@ describe('input sources', () => {
     expect(text('scanner-profile-offline-status')).toBe(offline);
   });
 
+  it('(c6) keeps a keyboard profile muted even when its key matches a live control', () => {
+    vi.mocked(Text).mockClear();
+    render(settings({ ...sources(), controls: { serial: control(true, 'live'), hid: control(false) },
+      profiles: [{ connectionType: 'keyboard', deviceKey: 'live', deviceName: '' }] }));
+    expect(vi.mocked(Text).mock.calls.map(([props]) => props)).toContainEqual(expect.objectContaining({
+      testID: 'scanner-profile-live-status', children: 'Registered', className: expect.not.stringContaining('text-success'),
+    }));
+  });
+
   it('IS5: matches the live HID key without marking the Bluetooth scanner connected', () => {
     render(settings(sources()));
     expect(text(`scanner-profile-${hidProfile.deviceKey}-status`)).toBe('Connected');
