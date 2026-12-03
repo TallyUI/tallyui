@@ -250,10 +250,13 @@ describe('OrderEditForm', { timeout: 20_000 }, () => {
     fireEvent.change(byId(`${ID}-billing-fields-city`), { target: { value: 'York' } });
     fireEvent.change(byId(`${ID}-shipping-fields-city`), { target: { value: 'York' } });
     for (const row of ['note', 'status', 'customer', 'billing', 'shipping']) expect(disabled(`${ID}-${row}-save`), row).toBe(false);
+    const cities = () => ['billing', 'shipping'].map((key) => (byId(`${ID}-${key}-fields-city`) as HTMLInputElement).readOnly);
+    expect(cities()).toStrictEqual([false, false]);
     rerender(<OrderEditForm {...props(locked)} />);
     expect(byId(`${ID}-locked`).textContent).toContain(text);
     for (const row of ['note', 'status', 'customer', 'billing', 'shipping']) expect(disabled(`${ID}-${row}-save`), row).toBe(true);
     expect(noteInput().readOnly).toBe(true);
+    expect(cities()).toStrictEqual([true, true]);
     expect((byId('pick-ann') as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(byId(`${ID}-status-select`));
     expect(screen.queryAllByRole('option')).toHaveLength(0);

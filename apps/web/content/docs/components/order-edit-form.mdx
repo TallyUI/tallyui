@@ -58,7 +58,7 @@ Put it in an `Edit` tab of [RecordTabs](/docs/components/record-tabs), after Vie
 
 **Failed.** When `onSave` throws or rejects, the row shows "Could not save. Check the connection and try again." The draft and the base are kept.
 
-**Locked.** `locked` disables every verb, the note input and the status select, and passes `disabled` to the customer picker, and shows its reason above the rows: `'offline'`, `'storage'` (local storage degraded) or `'reopen'` (a reopened sale's update is still unsent). The host decides when. The address inputs stay editable, but their Save is disabled.
+**Locked.** `locked` disables every verb, the note input and the status select, and passes `disabled` to the customer picker, and shows its reason above the rows: `'offline'`, `'storage'` (local storage degraded) or `'reopen'` (a reopened sale's update is still unsent). The host decides when. The billing and shipping parts are read-only too: `AddressFields` gets `disabled`, so its inputs take no typing and its Country and State pickers do not open.
 
 ## Props
 

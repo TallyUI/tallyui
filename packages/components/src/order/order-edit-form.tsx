@@ -198,7 +198,7 @@ export function OrderEditForm({ note, customer, billingAddress, shippingAddress,
     rows.push(<Row key={key} id={id(key)} title={t(`order_edit.${key}`)} reason={editable ? undefined : row.reason}
       verb={editable ? verb(t('common.save'), handle, !sameAddress(state.draft, state.base), row, state.draft, false) : undefined}
       conflict={conflictOf(handle, addressLine)} error={state.error}>
-      {editable ? <AddressFields value={state.draft} onChange={(next) => setDraft(handle, next)} showEmail={showEmail} testID={`${id(key)}-fields`} />
+      {editable ? <AddressFields value={state.draft} onChange={(next) => setDraft(handle, next)} showEmail={showEmail} testID={`${id(key)}-fields`} disabled={!!locked} />
         : <Text testID={`${id(key)}-value`} className="text-sm text-foreground">{addressLine(row.value)}</Text>}
     </Row>);
   };
