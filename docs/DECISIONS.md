@@ -4523,9 +4523,12 @@ interface OrderCreatePayload {
         proof, on a stock 2.0.7 store with prices including tax, tax based on billing and a CA base, took a CA sale
         and a NY sale at caps 8 and 14 (wire 8 and 10). The store's total and tax matched the till's to the cent
         (`packages/integration-tests/src/woo-inclusive-address.live.test.ts`, which asserts the total, the tax, the
-        rate and the line net). A 10% and a $1 coupon on the NY sale at cap 14 matched too. They were priced by the
-        till's own replay (wire 8). A store-priced coupon carrying its per-line split (wire 9 or 10) has not run live
-        on an inclusive store. The first proof, at cap 8, pushed the NY sale cleanly with
+        rate and the line net). A 10% and a $1 coupon on the NY sale at cap 14 matched too. A Woo till replays its
+        coupons and holds no per-line split, so a coupon sale goes at wire 8 (6 untaxed); the transport sends only the
+        codes and the pre-coupon nets, and the store prices the coupon itself. Those two cases cover that path. Not yet
+        run live on an inclusive store: a till line discount together with a coupon, several lines or quantities above
+        1, and a fixed coupon whose discount tax does not come out round. The first proof, at cap 8, pushed the NY
+        sale cleanly with
         `woocommerce_adjust_non_base_location_prices` both on and off. The price differs: the till keeps one gross at
         every location (the filter-`false` rule, as WCPOS v2 does), so the NY customer pays 10.00, while WooCommerce's
         default checkout prices that customer at 10.47; #1715 tracks it. Undo: put back
