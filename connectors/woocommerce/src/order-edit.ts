@@ -68,7 +68,10 @@ function attemptBlock(row: Row): null | 'in_motion' | 'unreadable' {
   if (!isRow(value)) return 'unreadable';
   if (!('attempts' in value)) return null;
   if (!isRow(value.attempts)) return 'unreadable';
-  return Object.values(value.attempts).some((entry) => isRow(entry) && entry.awaiting != null) ? 'in_motion' : null;
+  const attempts = Object.values(value.attempts);
+  // Stock WCPOS reads an entry only when it is an object with a string fate (Attempts::of); anything else is unreadable here.
+  if (!attempts.every((entry): entry is Row => isRow(entry) && typeof entry.fate === 'string')) return 'unreadable';
+  return attempts.some((entry) => entry.awaiting != null) ? 'in_motion' : null;
 }
 
 /** ADR-100 condition 4 follows settle's unpaid rule; the store's own rule is Ledger::balance() and Sale_State::has_money(). */
