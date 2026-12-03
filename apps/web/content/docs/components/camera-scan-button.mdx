@@ -1,0 +1,26 @@
+---
+title: CameraScanButton
+description: CameraScanButton is the icon button that opens and closes the camera barcode scanner panel.
+---
+
+## Import
+
+```tsx
+import { CameraScanButton } from '@tallyui/components';
+```
+
+## Usage
+
+```tsx
+<CameraScanButton open={scannerOpen} onPress={() => setScannerOpen((open) => !open)} />
+```
+
+A scan icon button with a tooltip, ported from WCPOS v2. It does not open anything itself: the app keeps the open state and shows [CameraScannerPanel](./camera-scanner-panel) when it is true. While `open` is true the button is drawn in the secondary style, its label and tooltip read "Close barcode scanner" (otherwise "Scan barcode with camera"), and it reports itself as expanded to assistive technology.
+
+## Props
+
+| Prop | Type | Default | Description |
+|------|------|---------|-------------|
+| `open` | `boolean` | required | The scanner is showing, so the button closes it |
+| `onPress` | `() => void` | required | Called on press; the app toggles the scanner |
+| `testID` | `string` | `'camera-scan-button'` | Test id of the button |
