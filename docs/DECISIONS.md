@@ -7733,3 +7733,152 @@ interface OrderCreatePayload {
   - The 25 to 26 identity migration.
   - Owner mutations M13 (accept at v13), M14 (drop the trait gate) and M15 (write `virtual` outside
     `_woocommerce_pos_data`).
+
+## ADR-100 Edit a stored order's fields: an optional, online `TallyConnector.orderEdit?` that refuses conflicts (parity D4a)
+
+- **Date:** 2026-12-03 · **Status:** Accepted (front desk ruling, 2026-12-03). **Relates to:**
+  - ADR-081 (store orders are read online and never stored);
+  - ADR-090 (`order.reopen` and `order.update`: the outbox whole-state checkout of a reopened sale);
+  - ADR-095 (`productEdit`: one field per call, from/to, conflict refused, no force; the pattern copied here);
+  - the parity row for the order detail Edit tab (`docs/v2-parity/PARITY.md:631`).
+
+  The draft is `~/agent/handoff/tallyui-vets/2026-12-03-d4a-adr-draft.md`. The vet that asked for it is `~/agent/handoff/tallyui-vets/2026-12-02-d3-d4-order-json-edit.md` (§3, §5 ruling 5).
+- **Ruling.** Front desk, 2026-12-02: the stored-order write path gets its own ADR before any host wiring.
+
+  Front desk, 2026-12-03, after reading §A in full, verbatim: "Accepted, C1 to C7 as recommended. A stored-order edit is its own online orderEdit surface, one field per call, compare-and-set, never forced and never queued; order.update stays ADR-090's outbox command. The till writes no audit note; a Woo note for address or customer-note edits is a fork-only plugin gap and not built now."
+
+  It added two conditions, recorded as Conditions 4 and 5 below. C1 to C7 are the draft's §C:
+  - C1: a new surface, not a widened order.update.
+  - C2: keep the cashier's text and address draft on a conflict.
+  - C3: the Medusa status and customer rows wait.
+  - C4: Vendure addresses wait.
+  - C5: the Woo status row only from a pushable status, never to pos-open.
+  - C6: no new permission.
+  - C7: no note from the till.
+
+- **Context.**
+  - **v2's Edit tab**, in monorepo `packages/core/src/screens/main/orders/edit/form.tsx`:
+    - Fields: the customer, the customer note, billing and shipping, plus currency, meta_data and tax_ids (:97-105). Status is a separate form (:107).
+    - Fields autosave (:212-225). Changing the customer is one compound write: customer_id, billing, shipping and tax_ids together (:395-435).
+    - Payment is locked (:663-676).
+    - The status select is disabled unless the current status is pushable (:493-500, :589). Before writing, it re-checks `allowedOrderStatuses` against the latest record, and an unchanged status writes nothing (:239-256).
+    - `allowedOrderStatuses` hides Cancelled while captured money can still be refunded (monorepo `packages/order-math/src/payments/derive.ts:113-127`).
+    - The Edit tab is not offered to free users (`modal.tsx:25,47`).
+  - **v2 is local-first:**
+    - It patches its local order and queues a push (monorepo `query/src/mutations/resident.ts:417-471`). The push waits up to 45 s (`push-record.ts:22,50-56,93-95`). If the push is refused, the form reverts and shows a toast (`form.tsx:357-376`).
+    - Offline, the write stays queued and the form says it is still sending (`write-drain-lane.ts:377-378`; `form.tsx:353-358,383`).
+    - On a 409 it rebases blindly once, with no field compare (`create-rxdb-sync-engine.ts:623-639`; `drainMutationQueue.ts:1104-1125`). A second 409 parks the row as `conflicted` (:641-693).
+    - v2's client writes no order note of its own.
+  - **WCPOS 2.0.x receives the write** at `POST wcpos/v2/push/orders` (`woocommerce-pos:includes/API/V2/Write_Controller.php:115-125`), which forwards it as a `PUT wc/v3/orders/<id>` (`Order_Writer.php:116-118`). The endpoint:
+    - answers 428 when `baseRevision` is missing (:470-477);
+    - answers 409 `woo_rxdb_sync_conflict` with `current`, `currentRevision` and `differs` when the revision is stale (:492-497, :816-825); the revision is a canonical hash (`Order_Serializer.php:340-347`), and the compare and the write run under a per-record lock (:183-192, :483);
+    - accepts only the statuses pos-open, pending, on-hold and cancelled (`Pushable_Document.php:36`); any other status answers 422 `wcpos_status_not_pushable` (:90-112);
+    - gates money-sensitive keys, including status, customer_id, billing and shipping (`Order_Writer.php:42`, `money_gate` :782-807);
+    - writes the note "Customer changed from … via WCPOS." on a customer change (`includes/Services/Order_Notes.php:139-147`, called at `Order_Writer.php:988-989`), but only from tag v2.0.5 on. No note is written for an address, customer-note or meta edit.
+  - **TallyUI today:**
+    - `StoreOrder` is "read online (ADR-081); never stored by the till" (`packages/core/src/types/orders.ts:73-126`). It carries `revision?` (:90-91) and the platform's own `status`, but no note and no addresses.
+    - The only order writes are the outbox commands. `order.update` v1 is the whole order.create payload plus `orderId`, `baseRevision?` and `createVersion` (`packages/core/src/types/commands.ts:93-100`).
+    - `order.update` exists only for a reopened sale's checkout (ADR-090 d4), is driven by `pos_orders` rows (`packages/pos/src/outbox/order-outbox.ts:59`), and is refused with `payment_in_motion | reopen_required | revision_conflict` (`commands.ts:102`).
+    - No connector writes a single field of a stored order. The Woo connector's settle path already sends a partial `push/orders` update with a `baseRevision` (`connectors/woocommerce/src/commands/settle.ts:152-153`) and reads `current` and `currentRevision` back from a 409 (`settle.ts:21,26-53`).
+  - **Medusa 2.21** has `POST /admin/orders/:id` (`AdminUpdateOrder`, `@medusajs/medusa/dist/api/admin/orders/validators.js:108-114`):
+    - It accepts only email, shipping_address, billing_address, locale and metadata. There is no customer_id.
+    - It refuses a canceled order and a change of address country (`core-flows/dist/order/workflows/update-order.js:34-49`; `order-validation.js:11-15`).
+    - It records each changed field as an order change, with `created_by` and the old and new values (`update-order.js:131-201`).
+    - Changing the customer is a separate transfer flow (`AdminTransferOrder`, `validators.js:97-102`). Not proven here.
+    - There is no order-note entity.
+    - Its statuses are pending, completed, draft, archived, canceled and requires_action (`utils/dist/order/status.js:14-35`). Cancel and complete are their own workflows, with rules on fulfilments (`cancel-order.js:38-48`; `order-module-service.js:1749-1788`).
+    - `Order.version` exists (`order/dist/models/order.js:34`), but no update takes a precondition on it.
+  - **Vendure 3.7** has no `updateOrder` (`@vendure/core` `admin-api/order.api.graphql`). What it does have:
+    - `setOrderCustomer` (:25) writes an `ORDER_CUSTOMER_UPDATED` history entry naming the administrator (`order.service.js:420-453`).
+    - `addNoteToOrder` (:15).
+    - `transitionOrderToState` (:18) and `cancelOrder` (:12), which follow the order process (`default-order-process.js:56-114`).
+    - Addresses on a placed order change only through `modifyOrder` in the `Modifying` state (:30; `order-modifier.js:327-329`).
+    - There is no version precondition.
+  - **So each platform has its own shape.** One whole-order "update" would force Woo's shape on Medusa and Vendure (Paul, 2026-10-07).
+
+- **Decision.**
+  1. **A new optional online surface, not a widened `order.update`.**
+     - `TallyConnector.orderEdit?: OrderEdit` sits beside `productEdit?` (`packages/core/src/types/connector.ts:519-523`).
+     - `order.update` keeps its ADR-090 meaning: the outbox command that re-sends a reopened sale's whole state. Its v1 shape does not change.
+     - An Edit-tab edit is not an outbox command and does not travel the batch route.
+  2. **The writable fields are a declared capability, with two levels.**
+     - `OrderEdit.fields: readonly OrderEditField[]` is static per connector and store protocol. The Edit tab never shows a row that is not listed.
+     - `read(context, orderId)` returns an `OrderEditSnapshot`. A field's key is present only when that field can be written on this order right now. When it is absent, the row shows the value read-only, with a reason in the connector's words.
+     - The fields: `customerNote` (string), `customer` (`{ id: string | null; label: string }`, where null is a guest), `billingAddress` and `shippingAddress` (`OrderAddress`, `commands.ts:512-523`; Woo billing adds `email`), and `status` (`{ value: string; options: readonly { value: string; label: string }[] }`, where the options are what the connector will accept from the current value).
+     - The snapshot carries the connector's own opaque `revision?`, which the core never reads.
+  3. **One field per call, compare-and-set, no force** (ADR-095 d3 and d4, taken whole).
+     - `update(context, orderId, change)` takes `{ field, from, to }` and returns:
+       - `saved` with the fresh snapshot;
+       - `already`;
+       - `conflict` with the fresh snapshot;
+       - `refused` with `invalid | forbidden | not_found | order_state` and an optional store message.
+     - A core `decideOrderEdit` applies ADR-095's table in this order: invalid, then not_found, then field absent (conflict), then fresh equals `to` (already), then fresh equals `from` (write), otherwise conflict.
+     - Addresses compare by value over the `OrderAddress` keys.
+     - One compound case is allowed. A `customer` change may carry the picked customer's billing and shipping (v2 `form.tsx:421-428`), but only where the connector lists those address fields. Each part carries its own `from`; any mismatch makes the whole call a conflict, and nothing is written.
+     - Tax ids, currency and meta_data are out of scope.
+     - No `force`, `overwrite` or retry-with-force goes in any type.
+  4. **Conflict: what the cashier sees.**
+     - The row shows the store's fresh value under "Changed in the store since you opened it; nothing was saved."
+     - For text and address rows, the cashier's draft stays in the input. Saving again sends the fresh value as `from`, so it is a new, deliberate write, never an automatic one.
+     - Status and customer rows reset to the fresh value.
+     - Woo's revision conflict is narrowed to the field, as in ADR-095's Woo C2. On a 409 the connector compares the edited field in `current` with `from`. If they are equal, it retries once with `currentRevision`. Otherwise it returns `conflict`. v2's blind rebase is not copied.
+  5. **Offline: refused, never queued.**
+     - The Edit tab's inputs are disabled while offline or while storage is degraded, with the reason shown. The rule is the same as `isReopenOffered` (`packages/pos/src/reopen/send-order-reopen.ts:57-60`).
+     - Why: a store order is not stored on the till (ADR-081), and the order outbox is driven by `pos_orders` rows (`order-outbox.ts:59`). So a queued edit would need a new local collection and a new outbox.
+     - A queued conflict would also surface after the cashier has gone. And a status write has effects in the store (stock, emails) **(inference for each platform's hooks)**.
+     - This matches ADR-090 d2, ADR-095 d1 and `updateCustomer` (`connector.ts:463-468`).
+     - This departs knowingly from v2's local-first queue.
+  6. **Status transitions: the connector decides, and the till refuses on top.**
+     - The connector puts in `status.options` only what its platform accepts from the current value.
+     - The core refuses:
+       - a `to` that is not in the fresh options;
+       - `pos-open` or any "reopen" target (that is ADR-090's own action);
+       - any paid or complete status (ADR-090: the till never writes a paid status);
+       - refunded (only `order.refund` reaches it).
+     - **Woo:** the options are pending, on-hold and cancelled (`Pushable_Document.php:36` without pos-open). The row is offered only when the current status is itself pushable. Cancelled is left out while captured money can still be refunded (v2's `derive.ts:113-127` rule, read from the order's payments).
+     - **Medusa and Vendure:** the status row is read-only in this ADR. Their cancel and complete are workflows with money and fulfilment effects (`cancel-order.js:38-48`; `default-order-process.js:56-114`), so each needs its own decision.
+  7. **Audit: the till writes no note of its own. The platform's record is the audit.**
+     - Medusa records order changes with `created_by` (`update-order.js:131-201`).
+     - Vendure's `setOrderCustomer` writes history naming the administrator (`order.service.js:420-453`).
+     - The WCPOS plugin notes a customer change from 2.0.5 on (`Order_Notes.php:139-147`).
+     - WooCommerce core's own note on a status change is **(inference, not verified here)**.
+     - A Woo address or customer-note edit leaves no note, the same as v2. If the desk wants one, that is a gap in the plugin, to be filled in TallyUI's fork of woocommerce-pos (never in `wcpos/woocommerce-pos`). It is not a second write from the till.
+     - A second write from the till (edit, then add a note) was rejected because it is not atomic: the edit can land while the note fails.
+  8. **Replicated collections are not touched.**
+     - Store orders are never replicated or stored by the till (ADR-081), and `orderEdit` writes only to the store.
+     - The view shows the snapshot from the result, then re-reads with `getOrders` (`connector.ts:480-496`).
+     - The `pos_orders` row (the frozen form of the sale as sent) is never written by an edit.
+  9. **No edit while a reopen is in flight.**
+     - The Edit tab is disabled while the till holds an unsent `pos_orders` row whose `storeOrderId` is this order, meaning a reopened sale whose `order.update` is still pending.
+     - Otherwise that whole-state update would overwrite the edited note, customer and addresses, or be refused with `revision_conflict` and not resent (`order-outbox.ts:31-36`).
+  10. **Per connector, in this ADR:**
+
+      | Field | Woo (WCPOS ≥ 2.0.4, protocol 3) | Medusa 2.21 | Vendure 3.7 | Shopify |
+      |---|---|---|---|---|
+      | customerNote | yes (`customer_note`) | no: no field (no metadata emulation) | no | none |
+      | customer | yes (`customer_id`, plus addresses as one compound write) | no, until a transfer fixture proves it | yes (`setOrderCustomer`) | none |
+      | billingAddress | yes | yes, no country change | no: `Modifying` only (later slice) | none |
+      | shippingAddress | yes | yes, no country change | no: `Modifying` only (later slice) | none |
+      | status | pending / on-hold / cancelled, from a pushable status | read-only | read-only | none |
+      | concurrency | `baseRevision`, 409 narrowed to the field | read, compare, write (window accepted, ADR-095 d6) | read, compare, write (window accepted) | n/a |
+
+      - Woo writes through `push/orders` `operation:'update'` with a partial payload, as settle does (`settle.ts:152-153`).
+      - Medusa refuses a canceled order with `order_state`.
+      - A connector without `orderEdit` shows no Edit tab.
+  11. **Permission.**
+      - No new cashier permission (ruling C6). The store authorises the write, and a refusal comes back as `forbidden`.
+      - An opt-in `editOrders`, like `editProducts` (`packages/core/src/types/cashier.ts:10`), was considered and not taken.
+
+- **Conditions.**
+  1. Each connector slice proves every row of its column against a dev store with a golden fixture, including the refusals: Woo's 409 narrowing, a non-pushable status, and Medusa's canceled order and country change.
+  2. The Woo slice requires WCPOS ≥ 2.0.4. A store below 2.0.5 makes the customer-change note absent, not an error.
+  3. A host lights the Edit tab only when the connector has `orderEdit`. A flag-off test shows no tab.
+  4. **Woo Cancelled (front desk, 2026-12-03).** Cancelled is offered only when the order has no captured, unrefunded money. A test pins this by reading the order's payments, not its status.
+  5. **The reopen-in-flight lock (front desk, 2026-12-03).** Decision 9 is tested in the core contract PR, not left to the host.
+
+- **Consequences.**
+  - The Edit tab works one field at a time and online only, which is slower than v2's autosave when the network is poor. A conflict never overwrites.
+  - Medusa and Vendure start with fewer rows than Woo. Each later slice (Vendure addresses through `Modifying`; status on either; a Medusa customer transfer) is its own ADR amendment.
+  - `order.update` stays a single-purpose outbox command.
+
+- **Evidence.** It comes with the PRs: a dev-store proof per connector, the decision-table tests, the offline-disabled test, and the reopen-in-flight guard test.
