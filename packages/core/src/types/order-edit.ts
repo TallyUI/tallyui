@@ -16,8 +16,16 @@ export type OrderEditAddress = OrderAddress & { email?: string };
 
 export interface OrderEditStatusOption { value: string; label: string }
 
+export interface OrderEditStatusUnavailable { value: string; label: string; reason: string }
+
 /** The current status, and what the connector accepts from it. */
-export interface OrderEditStatus { value: string; label: string; options: readonly OrderEditStatusOption[] }
+export interface OrderEditStatus {
+  value: string;
+  label: string;
+  options: readonly OrderEditStatusOption[];
+  /** Targets this order cannot take now, each with the reason in the connector's words, shown to the cashier. Never a write target: decideOrderEdit refuses any status not in options. A value in both lists is a connector bug; the form treats it as unavailable. */
+  unavailable?: readonly OrderEditStatusUnavailable[];
+}
 
 /** The value of each field. */
 export interface OrderEditValues {

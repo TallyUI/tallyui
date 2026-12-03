@@ -175,6 +175,7 @@ export {
   type OrderEditSaveResult,
   type OrderEditCustomer,
   type OrderEditStatusOption,
+  type OrderEditStatusUnavailable,
   RefundForm,
   type RefundFormProps,
   type RefundFormValue,
