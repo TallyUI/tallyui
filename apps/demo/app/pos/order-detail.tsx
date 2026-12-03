@@ -1,12 +1,24 @@
-import { useState } from 'react';
+// A fake in-memory store, not a platform: the screen edits it through useOrderEdit and reads the View tab back from it.
+import { useState, type ReactNode } from 'react';
 import { ScrollView, View } from 'react-native';
-import { Stack } from 'expo-router';
-import { Button, OrderDetail, OrderEditForm, RecordTabs, Text, type OrderEditCustomer, type OrderEditSaveResult } from '@tallyui/components';
-import type { CustomerAddress, StoreOrder } from '@tallyui/core';
+import { Stack, useLocalSearchParams } from 'expo-router';
+import { Button, OrderDetail, OrderEditForm, RecordTabs, Text, type OrderEditCustomer, type OrderStatus } from '@tallyui/components';
+import {
+  decideOrderEdit, formatMoney, type OrderEdit, type OrderEditAddress, type OrderEditField, type OrderEditSnapshot, type StoreOrder,
+  type SyncContext,
+} from '@tallyui/core';
+import { useOrderEdit } from '@tallyui/pos';
 
-/** The order the screen shows, as a host holds it; the JSON tab draws it as is. The amounts are illustrative: they match the View tab, not a real tax calculation. */
+/**
+ * A fake in-memory store with an `orderEdit` surface and `getOrders`, not a platform. It recalculates the order's tax from the
+ * billing postcode as a store might on a pending or on-hold order; the numbers are illustrative.
+ */
+const US_TAX = { label: 'US 10%', ratePpm: 100000, amountMinor: 920 };
+const AL_TAX = { label: 'US AL 2%', ratePpm: 20000, amountMinor: 202 };
+/** The order's total before tax: the literal's 11362 less its 1122 of tax. */
+const TOTAL_BEFORE_TAX_MINOR = 11362 - 1122;
 const order: StoreOrder = {
-  id: '35895', reference: '35895', status: 'completed', placedAt: '2026-12-02T14:30:00Z', currency: 'USD', pricesIncludeTax: false,
+  id: '35895', reference: '35895', status: 'pending', placedAt: '2026-12-02T14:30:00Z', currency: 'USD', pricesIncludeTax: false,
   customer: { id: '12', name: 'Brenda Walsh', email: 'brenda@example.com' },
   lines: [
     { id: '901', name: 'Dash Digital Watch', quantity: 1, subtotalMinor: 9200, subtotalTaxMinor: 1104, totalMinor: 8280, taxMinor: 994 },
@@ -15,60 +27,116 @@ const order: StoreOrder = {
   fees: [{ id: '903', name: 'Service fee', totalMinor: 200, taxMinor: 0 }],
   shipping: [{ id: '904', name: 'Flat rate', totalMinor: 500, taxMinor: 0, methodId: 'flat_rate' }],
   coupons: [{ code: 'SAVE10', discountMinor: 1060, discountTaxMinor: 0 }],
-  taxLines: [{ label: 'US 10%', ratePpm: 100000, amountMinor: 920 }, { label: 'US AL 2%', ratePpm: 20000, amountMinor: 202 }],
+  taxLines: [{ ...US_TAX }, { ...AL_TAX }],
   discountMinor: 1060, discountTaxMinor: 0, taxMinor: 1122, totalMinor: 11362,
   payments: [{ method: 'pos_cash', title: 'Cash', kind: 'cash', amountMinor: 11362 }],
   refunds: [],
 };
-
-const STATUS_OPTIONS = [{ value: 'pending', label: 'Pending' }, { value: 'on-hold', label: 'On hold' }, { value: 'cancelled', label: 'Cancelled' }];
 const BRENDA: OrderEditCustomer = { id: '12', label: 'Brenda Walsh' };
 const GUEST: OrderEditCustomer = { id: null, label: '' };
+let note = 'Leave at the side door';
+let customer: OrderEditCustomer = BRENDA;
+let billing: OrderEditAddress = { firstName: 'Brenda', lastName: 'Walsh', email: 'brenda@example.com',
+  address1: '12 Elm Street', city: 'Mobile', state: 'AL', postcode: '36602', country: 'US' };
+let revision = 1;
 
-/** A mock store call: waits 300 ms, then answers what `answer` returns, or applies the change and answers `saved`. */
-function store<T>(apply: (to: T) => void, answer?: (to: T) => OrderEditSaveResult<T> | undefined) {
-  return ({ to }: { from: T; to: T }) => new Promise<OrderEditSaveResult<T>>((resolve) => setTimeout(() => {
-    const result = answer?.(to);
-    if (!result) apply(to);
-    resolve(result ?? { kind: 'saved' });
-  }, 300));
+const STATUS_OPTIONS = [{ value: 'pending', label: 'Pending' }, { value: 'on-hold', label: 'On hold' }];
+const fields: readonly OrderEditField[] = ['customerNote', 'customer', 'billingAddress', 'status'];
+const wait = () => new Promise((resolve) => setTimeout(resolve, 300));
+
+function snapshot(): OrderEditSnapshot {
+  return {
+    customerNote: note, customer, billingAddress: billing,
+    status: { value: order.status, label: STATUS_OPTIONS.find((option) => option.value === order.status)?.label ?? order.status,
+      options: STATUS_OPTIONS, unavailable: [{ value: 'cancelled', label: 'Cancelled', reason: 'Refund the payment first' }] },
+    revision: String(revision),
+  };
 }
 
+function recalculate() {
+  if (order.status !== 'pending' && order.status !== 'on-hold') return;
+  order.taxLines = [{ ...US_TAX }, ...(/^3[56]/.test(billing.postcode ?? '') ? [{ ...AL_TAX }] : [])];
+  order.taxMinor = order.taxLines.reduce((sum, line) => sum + line.amountMinor, 0);
+  order.totalMinor = TOTAL_BEFORE_TAX_MINOR + order.taxMinor;
+}
+
+const orderEdit: OrderEdit = {
+  fields,
+  async read(_context, orderId) {
+    await wait();
+    return orderId === order.id ? snapshot() : null;
+  },
+  async update(_context, orderId, change) {
+    await wait();
+    if (change.field === 'customerNote' && change.to === 'refuse') return { status: 'refused', code: 'invalid', message: 'The store refused this note' };
+    if (change.field === 'customerNote' && change.to === 'conflict') note = 'Changed by the office';
+    const decision = decideOrderEdit(change, orderId === order.id ? snapshot() : null, fields);
+    if (!('action' in decision)) return decision;
+    switch (change.field) {
+      case 'customerNote': note = change.to; break;
+      case 'customer':
+        customer = change.to;
+        order.customer = change.to.id === null ? null : { ...order.customer, id: change.to.id, name: change.to.label };
+        break;
+      case 'billingAddress': billing = { ...change.to }; break;
+      case 'status': order.status = change.to; break;
+    }
+    revision += 1;
+    recalculate();
+    return { status: 'saved', snapshot: snapshot() };
+  },
+};
+
+async function getOrders(_context: SyncContext, ids: readonly string[]): Promise<StoreOrder[]> {
+  await wait();
+  return ids.includes(order.id) ? [structuredClone(order)] : [];
+}
+
+const connector = { orderEdit, getOrders };
+const viewOnly = { getOrders };
+const context: SyncContext = { connectorId: 'demo', baseUrl: 'https://demo.invalid', headers: {} };
+const lock = { online: true, storageDegraded: false, rows: [] };
+
+/** The statuses the fake can produce; any other shows as pending. */
+const SHOWN_STATUSES: readonly OrderStatus[] = ['pending', 'on-hold'];
+const shownStatus = (status: string): OrderStatus => SHOWN_STATUSES.find((known) => known === status) ?? 'pending';
+
+const EDIT_STATES = { reading: 'Reading the order…', read_failed: 'Could not read the order', not_found: 'This order is not in the store' };
+
+const renderPicker = ({ onSelect, disabled }: { onSelect: (next: OrderEditCustomer) => void; disabled: boolean }): ReactNode => (
+  <View className="flex-row gap-2">
+    <Button variant="outline" size="sm" disabled={disabled} onPress={() => onSelect(BRENDA)}><Text>Brenda Walsh</Text></Button>
+    <Button variant="outline" size="sm" disabled={disabled} onPress={() => onSelect(GUEST)}><Text>Guest</Text></Button>
+  </View>
+);
+
 export default function OrderDetailScreen() {
-  const [status, setStatus] = useState('pending');
-  const [note, setNote] = useState('Leave at the side door');
-  const [customer, setCustomer] = useState(BRENDA);
-  const [billing, setBilling] = useState<CustomerAddress>({ firstName: 'Brenda', lastName: 'Walsh', email: 'brenda@example.com',
-    address1: '12 Elm Street', city: 'Springfield', postcode: '62704', country: 'US' });
-  const edit = (
-    <ScrollView className="flex-1" contentContainerClassName="py-2">
-      <OrderEditForm
-        status={{ value: status, label: STATUS_OPTIONS.find((option) => option.value === status)?.label ?? status, options: STATUS_OPTIONS,
-          onSave: store<string>(setStatus, (to) => (to === 'cancelled' ? { kind: 'refused', message: 'Cancelled needs a refund first' } : undefined)) }}
-        note={{ value: note, onSave: store<string>(setNote, (to) => (to === 'conflict' ? { kind: 'conflict', fresh: 'Changed by the office' } : undefined)) }}
-        customer={{ value: customer, onSave: store<OrderEditCustomer>(setCustomer), renderPicker: ({ onSelect, disabled }) => (
-          <View className="flex-row gap-2">
-            <Button variant="outline" size="sm" disabled={disabled} onPress={() => onSelect(BRENDA)}><Text>Brenda Walsh</Text></Button>
-            <Button variant="outline" size="sm" disabled={disabled} onPress={() => onSelect(GUEST)}><Text>Guest</Text></Button>
-          </View>
-        ) }}
-        billingAddress={{ value: billing, onSave: store<CustomerAddress>(setBilling), showEmail: true }}
-      />
-    </ScrollView>
-  );
+  const { edit: editParam } = useLocalSearchParams<{ edit?: string }>();
+  const [initial] = useState(() => structuredClone(order));
+  const result = useOrderEdit({ connector: editParam === 'off' ? viewOnly : connector, context, orderId: '35895', order: initial, lock });
+  const shown = result.order ?? initial;
+  const money = (amount: number) => formatMoney({ amount, currency: shown.currency }) ?? '';
+  const { edit } = result;
+  const editContent = edit.kind === 'open'
+    ? (
+      <ScrollView className="flex-1" contentContainerClassName="py-2">
+        <OrderEditForm {...edit.form} customer={edit.form.customer && { ...edit.form.customer, renderPicker }} />
+      </ScrollView>
+    )
+    : edit.kind === 'none' ? null : <Text className="px-4 py-3 text-sm text-muted-foreground">{EDIT_STATES[edit.kind]}</Text>;
   return (
     <>
       <Stack.Screen options={{ title: 'OrderDetail' }} />
       <ScrollView testID="order-detail-page" className="flex-1 bg-background" contentContainerClassName="p-4">
         <View className="w-full max-w-[560px] self-end border-l border-border bg-background" style={{ height: 760 }}>
-          <RecordTabs json={order} tabs={[{
+          <RecordTabs json={shown} tabs={[{
             value: 'view',
             label: 'View',
             content: (
               <OrderDetail
                 orderNumber="Order #35895"
-                status="completed"
-                meta={['Today · 14:30', 'US Store', 'Brenda Walsh']}
+                status={shownStatus(shown.status)}
+                meta={['Today · 14:30', 'US Store', shown.customer?.name ?? 'Guest']}
                 lineItems={[
                   { name: 'Dash Digital Watch', quantity: 1, total: '$92.00' },
                   { name: 'Affirm Water Bottle', quantity: 2, total: '$14.00' },
@@ -79,16 +147,13 @@ export default function OrderDetailScreen() {
                 shipping="$5.00"
                 shippingMethod="Flat rate"
                 fees="$2.00"
-                tax="$11.22"
-                taxLines={[
-                  { label: 'US 10%', amount: '$9.20' },
-                  { label: 'US AL 2%', amount: '$2.02' },
-                ]}
-                total="$113.62"
+                tax={money(shown.taxMinor)}
+                taxLines={shown.taxLines.map((line) => ({ label: line.label, amount: money(line.amountMinor) }))}
+                total={money(shown.totalMinor)}
                 onReceipt={() => {}}
               />
             ),
-          }, { value: 'edit', label: 'Edit', content: edit }]} />
+          }, ...(edit.kind === 'none' ? [] : [{ value: 'edit', label: 'Edit', content: editContent }])]} />
         </View>
       </ScrollView>
     </>

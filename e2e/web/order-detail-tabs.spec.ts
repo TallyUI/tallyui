@@ -4,9 +4,9 @@ import { test, expect, type Page } from '@playwright/test';
 const SIZES = [{ width: 1280, height: 720 }, { width: 360, height: 640 }];
 
 /** The View tab's order total and its actions row (the demo passes onReceipt). */
-async function expectView(page: Page) {
+async function expectView(page: Page, total = '$113.62') {
   await expect(page.getByRole('tab', { name: 'View' })).toHaveAttribute('aria-selected', 'true');
-  await expect(page.getByText('$113.62', { exact: true })).toBeVisible();
+  await expect(page.getByText(total, { exact: true })).toBeVisible();
   await expect(page.getByTestId('order-detail-actions')).toBeVisible();
   await expect(page.getByTestId('order-detail-receipt')).toBeVisible();
 }
@@ -62,36 +62,57 @@ for (const size of SIZES) {
       }
     });
 
-    // ADR-100: the demo's mock store refuses Cancelled and answers a note of "conflict" with a fresh value.
-    test('Edit: update status, a refused cancel, a note conflict', async ({ page }) => {
+    // ADR-100 and the front desk P5 condition of 3 Dec 2026: a saved billing address on a pending or on-hold order changes the
+    // View total at once, with no reload or refresh. The demo's fake store offers pending and on-hold, lists Cancelled as
+    // unavailable, refuses a note of "refuse", answers a note of "conflict" with a fresh value, and taxes AL postcodes 2%.
+    test('Edit: status, an unavailable status, a refused note, a note conflict, then an address save changes the View total', async ({ page }) => {
       await page.goto('/pos/order-detail');
       await page.getByRole('tab', { name: 'Edit' }).click();
       const panel = page.getByTestId('record-tabs-panel-edit');
       const status = panel.getByTestId('order-edit-form-status');
-      await expect(status).toBeVisible();
       await expect(status.getByTestId('order-edit-form-status-value')).toHaveText('Pending');
 
       await status.getByTestId('order-edit-form-status-select').click();
       await page.getByTestId('order-edit-form-status-select-on-hold').click();
-      await status.getByRole('button', { name: 'Update status' }).click();
+      await status.getByTestId('order-edit-form-status-save').click();
       await expect(status.getByTestId('order-edit-form-status-value')).toHaveText('On hold');
 
+      await expect(status.getByTestId('order-edit-form-status-unavailable-cancelled')).toContainText('Refund the payment first');
       await status.getByTestId('order-edit-form-status-select').click();
-      await page.getByTestId('order-edit-form-status-select-cancelled').click();
-      await status.getByRole('button', { name: 'Update status' }).click();
-      await expect(status.getByTestId('order-edit-form-status-error')).toHaveText('Cancelled needs a refund first');
-      await expect(status.getByTestId('order-edit-form-status-value')).toHaveText('On hold');
+      await expect(page.getByTestId('order-edit-form-status-select-pending')).toBeVisible();
+      await expect(page.getByTestId('order-edit-form-status-select-cancelled')).toHaveCount(0);
+      await page.keyboard.press('Escape');
 
       const note = panel.getByTestId('order-edit-form-note');
+      await note.getByTestId('order-edit-form-note-input').fill('refuse');
+      await note.getByTestId('order-edit-form-note-save').click();
+      await expect(note.getByTestId('order-edit-form-note-error')).toHaveText('The store refused this note');
+
       await note.getByTestId('order-edit-form-note-input').fill('conflict');
-      await note.getByRole('button', { name: 'Save' }).click();
+      await note.getByTestId('order-edit-form-note-save').click();
       await expect(note.getByTestId('order-edit-form-note-conflict'))
         .toContainText('Changed in the store since you opened it; nothing was saved.');
       await expect(note.getByTestId('order-edit-form-note-conflict')).toContainText('Changed by the office');
       await expect(note.getByTestId('order-edit-form-note-input')).toHaveValue('conflict');
 
+      const billing = panel.getByTestId('order-edit-form-billing');
+      await billing.getByTestId('order-edit-form-billing-fields-postcode').fill('62704');
+      await billing.getByTestId('order-edit-form-billing-save').click();
+      // A clean save leaves the row's Save disabled; the form is idle again once the still-dirty note row's Save is enabled.
+      await expect(note.getByTestId('order-edit-form-note-save')).toBeEnabled();
+      await expect(billing.getByTestId('order-edit-form-billing-save')).toBeDisabled();
+      await expect(billing.getByTestId('order-edit-form-billing-error')).toHaveCount(0);
+
       await page.getByRole('tab', { name: 'View' }).click();
+      await expectView(page, '$111.60');
+      await expect(page.getByTestId('order-detail-tax-line-0').getByText('$9.20', { exact: true })).toBeVisible();
+      await expect(page.getByText('US AL 2%', { exact: true })).toHaveCount(0);
+    });
+
+    test('?edit=off shows no Edit tab', async ({ page }) => {
+      await page.goto('/pos/order-detail?edit=off');
       await expectView(page);
+      await expect(page.getByRole('tab', { name: 'Edit' })).toHaveCount(0);
     });
   });
 }
