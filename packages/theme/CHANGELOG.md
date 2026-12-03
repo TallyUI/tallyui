@@ -1,5 +1,11 @@
 # @tallyui/theme
 
+## 6.8.0
+
+### Minor Changes
+
+- 2dfbc8e: A `destructive-text` ink keeps destructive words at AA on muted surfaces; the Closures day heading uses it.
+
 ## 6.7.0
 
 ### Patch Changes

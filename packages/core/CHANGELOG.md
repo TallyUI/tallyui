@@ -1,5 +1,24 @@
 # @tallyui/core
 
+## 6.8.0
+
+### Minor Changes
+
+- 39168da: `@tallyui/core`: order.create version 14 is 13 plus a custom line's `custom.virtual?: true` and `custom.downloadable?: true`, informational facts that set the store product's flags (ADR-099, `docs/contract/order-create-v14.md`). `ServerCapabilities.customLineFacts` (`{ virtual?: true; downloadable?: true }`) lists the facts a server records, and `parseInfoCapabilities` reads it. `precheckCommand` refuses either fact below 14, and `payloadShapeErrors` accepts only the literal `true` on a custom line.
+
+  `@tallyui/pos`: `pos_orders` goes to schema version 26 (identity migration) and stores the facts; `ORDER_CREATE_MAX_VERSION` is 14. The till sends 14 only when the cap allows it and the store's `customLineFacts` lists every fact on the sale (pass `getCustomLineFacts` to `useOrderOutbox`; without it the till never sends 14, even when the cart offers the facts); otherwise it sends 13 or lower without the facts, keeps them stored, and the order view marks them not sent. `useSale().addCustomLine` takes `virtual` and `downloadable` and refuses one the store does not list with `CUSTOM_FACT_REFUSED`. A store on an older cap, such as a WooCommerce store below order.create 14, never offers the facts.
+
+- e6d40a2: `@tallyui/core`: add the optional `orderEdit` connector surface (ADR-100): one stored-order field per call, compare-and-set, never queued or forced; with `decideOrderEdit` and the status guard.
+
+  `@tallyui/pos`: add `orderEditLock`: why a stored order's Edit tab is locked (offline, storage, `held` while this till's live or parked sale holds the reopened order, or `reopen` while a reopened sale is still unsent).
+
+  `@tallyui/core`: `decideOrderEdit` takes the connector's `fields` as an optional third argument and refuses a change to an unlisted field, or an unlisted compound address part, as `invalid`.
+
+  `@tallyui/pos`: `useSale().holdsStoreOrder(orderId, { ignoreReceipt: true })` leaves out the live sale while its receipt shows, for the order-edit lock; without the option it is unchanged.
+
+- 96af8f8: `OrderEditStatus` and `OrderEditForm`'s status row take an optional `unavailable` list: targets the order cannot take now, each shown under the status select with the connector's reason (ADR-100).
+- 412f0c1: `ListOrdersQuery.sort` and `TallyConnector.orderSorts`: a closed set of server-side order sorts a connector declares per key and direction. A connector that declares none refuses a sort with `UnsupportedOrderSortError` (via `assertOrderFiltersSupported`'s new third argument) and keeps newest first.
+
 ## 6.7.0
 
 ### Minor Changes
