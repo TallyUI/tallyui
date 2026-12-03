@@ -30,6 +30,23 @@ describe('ProductTable', () => {
     expect(screen.getAllByRole('cell')).toHaveLength(18);
   });
 
+  it("uses a traits prop in place of the provider's for the Category column and its sort", () => {
+    render(table({
+      items: [{ ...items[0], categories: [{ name: 'Alpha' }] }, { ...items[1], categories: [{ name: 'Zeta' }] }],
+      traits: { ...connector.traits.product, getCategoryNames: (doc) => [doc.id === 1 ? 'Zulu' : 'Bravo'] },
+    }));
+    expect(within(screen.getByTestId('product-row-1')).getAllByRole('cell')[5].textContent).toBe('Zulu');
+    expect(within(screen.getByTestId('product-row-2')).getAllByRole('cell')[5].textContent).toBe('Bravo');
+    expect(screen.queryAllByRole('cell', { name: /Alpha|Zeta/ })).toHaveLength(0);
+    fireEvent.click(screen.getByTestId('product-table-sort-category'));
+    expect(rowIds()).toEqual(['product-row-2', 'product-row-1']);
+  });
+
+  it("without a traits prop, the provider's traits are used", () => {
+    render(table({ items: [{ ...items[0], categories: [{ name: 'Alpha' }, { name: 'Zeta' }] }] }));
+    expect(screen.getAllByRole('cell')[5].textContent).toBe('Alpha, Zeta');
+  });
+
   it('cycles Name through ascending, descending and original order', () => {
     const onSortChange = vi.fn();
     render(table({ items: [items[1], items[0], items[2]], onSortChange }));
