@@ -3,8 +3,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createRxDatabase, type RxCollection, type RxDatabase } from 'rxdb';
 import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
 import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
-import { formatMoney, paymentMethodOf, type PaymentMethodDescriptor } from '@tallyui/core';
-import { canVoidLeg, createOrderBuilder, NOTHING_DUE, orderDraftSchema, TaxProvider, taxProviderProps, useSale, writeOrderDraft, type Order, type Payment } from '@tallyui/pos';
+import { defaultPaymentMethods, formatMoney, paymentMethodOf, type PaymentMethodDescriptor } from '@tallyui/core';
+import { canVoidLeg, createOrderBuilder, NOTHING_DUE, orderDraftSchema, SIMULATED_PROVIDER, TaxProvider, taxProviderProps, useSale, writeOrderDraft, type Order, type Payment } from '@tallyui/pos';
 import { PortalHost } from '@tallyui/primitives';
 import { Cart } from '../sale/cart';
 import { Tender } from '../sale/tender';
@@ -67,6 +67,22 @@ describe('Cart tenderLedger', () => {
     expect([0, 1, 2].map(title)).toEqual(['Till cash', 'Cheque', 'gift_voucher']);
     expect(screen.getByTestId(`tender-leg-${leg(1)}-void`)).toBeTruthy();
     expect(screen.queryByTestId(`tender-leg-${leg(2)}-void`)).toBeNull();
+  });
+
+  it('a device leg shows its method title and no Cancel payment while authorized or captured', () => {
+    const reader: PaymentMethodDescriptor = {
+      ...paymentMethodOf('external'), id: 'reader', title: 'Simulated card reader',
+      capture: { mode: 'device', provider: SIMULATED_PROVIDER, hardware: { discovery: 'sdk', transports: [{ transport: 'bluetooth', offline: 'none', tips: 'none' }] } },
+    };
+    start(5000, [...defaultPaymentMethods(), reader]);
+    let id = '';
+    act(() => { id = sale.addTender({ method: 'external', methodId: 'reader', amountMinor: 500, status: 'pending' }) ?? ''; });
+    for (const status of ['authorized', 'captured'] as const) {
+      act(() => { sale.setTenderStatus(id, status); });
+      expect(sale.order.payments[0].status).toBe(status);
+      expect(text(`tender-leg-${id}`)).toMatch(/^Simulated card reader/);
+      expect(screen.queryByTestId(`tender-leg-${id}-void`)).toBeNull();
+    }
   });
 
   it("never reads an external leg with methodId 'cash' as the default Cash: titled by its id, with no Cancel payment", () => {

@@ -195,6 +195,8 @@ must equal the order's tax mode when charges are present; subtotal excludes char
 | `payload.lines[].custom.sku` | instruction (honoured by recording), optional, ≤ 64 characters | 5 |
 | `payload.lines[].custom.taxStatus` | instruction (`taxable` or `none`) | 5 |
 | `payload.lines[].custom.taxClass` | instruction (absent means standard), ≤ 64 characters | 5 |
+| `payload.lines[].custom.virtual` | informational (ADR-099): `true` when present; sets the store product's virtual flag; needs the server's `customLineFacts.virtual` | 14 |
+| `payload.lines[].custom.downloadable` | informational (ADR-099): `true` when present; sets the store product's downloadable flag; needs the server's `customLineFacts.downloadable` | 14 |
 | `payload.fees`, `payload.shipping` | instruction (omitted when none; never discounted) | 5 |
 | `payload.fees[].clientFeeId`, `payload.shipping[].clientShippingId` | identity (UUID, stable per order, ≤ 36 characters) | 5 |
 | `payload.fees[].name`, `payload.shipping[].name` | instruction (honoured by recording), 1–255 characters | 5 |
@@ -326,6 +328,7 @@ must equal the order's tax mode when charges are present; subtotal excludes char
 - `payload.payments[].methodId` (version 10) is the payment method's own id on the platform, 1–64 characters, no NUL; `method` still decides cash. At 10 a leg may carry it; below 10 none does.
 - `payload.customer.taxIds`, a catalogue line's `payload.lines[].sku` and `payload.meta` (version 12, ADR-092) are the sale's tax ids, an edited SKU and the order's custom fields: informational, stored on the order (`docs/contract/order-create-v12.md`). Below 12 they are dropped, and a payload below 12 that carries one is `invalid_payload` (`<field> requires version 12`).
 - `payload.taxExemptReason` (version 13) is why a tax-exempt sale is exempt, plus an optional certificate number: informational and staff-only, never on a receipt, the customer display, the note or an error (`docs/contract/order-create-v13.md`). It needs the server's `taxExemptReason` capability. Under `'optional'` a cap below 13 drops it; under `'required'` an exempt sale never goes below 13.
+- `payload.lines[].custom.virtual` and `payload.lines[].custom.downloadable` (version 14, ADR-099) are a custom line's facts: informational, no figure depends on them (`docs/contract/order-create-v14.md`). Only `true` is sent. The till sends them only when the server's `customLineFacts` lists every fact on the sale; otherwise the sale goes at 13 or lower without them and the order view marks them not sent. A payload below 14 that carries one is `invalid_payload` (`lines[<i>].custom.<fact> requires version 14`).
 - `payload.sessionId` is the session the server's register figures count
   the sale in (ADR-068 decision 13), and `payload.registerId` is the
   till's device id, never the drawer (ADR-068 decision 7a). A server

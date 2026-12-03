@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { useFormatMoney, useOptionalConnector, knownWarnings, type SettleOutcome } from '@tallyui/core';
 import { canCancelOnStore, canPayRestOnStore, canReverseOnStore, extrasNotSent, isRequeueableOrder, needsAdminReasonOf, needsAttention, noteDelivery, refundDueOf, REOPENABLE_CODES, settledOnStore, storeOrderLeft, TILL_SESSION_CLOSED, tillPayments, unrecordedLegs, UPDATE_UNSENDABLE, UPDATE_UNSENDABLE_MESSAGE, type OutboxState, type PosOrder, type ReopenRefusal } from '@tallyui/pos';
-import { META_NOT_SENT, NOTE_NOT_SENT, orderReference, TAX_IDS_NOT_SENT } from './order-reference';
+import { downloadableNotSent, META_NOT_SENT, NOTE_NOT_SENT, orderReference, TAX_IDS_NOT_SENT, virtualNotSent } from './order-reference';
 import { sinceText } from './since-text';
 import { ConfirmDialog } from '../ui/confirm-dialog';
 import { Skeleton } from '../ui/skeleton';
@@ -173,6 +173,12 @@ export function OrderSyncNotices({ order, stuck, children }: OrderSyncNoticesPro
     {extras.meta ? <Text testID={`order-meta-not-sent-${order.id}`} className="text-foreground">{META_NOT_SENT}</Text> : null}
     {extras.skuLineIds.length ? <Text testID={`order-sku-not-sent-${order.id}`} className="text-foreground">
       {((ids) => `The edited ${ids.length === 1 ? 'SKU' : 'SKUs'} of ${order.lines.filter((line) => ids.includes(line.id)).map((line) => line.name).join(', ')} couldn't be sent to the store.`)(extras.skuLineIds)}
+    </Text> : null}
+    {extras.virtualLineIds.length ? <Text testID={`order-virtual-not-sent-${order.id}`} className="text-foreground">
+      {virtualNotSent(order.lines.filter((line) => extras.virtualLineIds.includes(line.id)).map((line) => line.name))}
+    </Text> : null}
+    {extras.downloadableLineIds.length ? <Text testID={`order-downloadable-not-sent-${order.id}`} className="text-foreground">
+      {downloadableNotSent(order.lines.filter((line) => extras.downloadableLineIds.includes(line.id)).map((line) => line.name))}
     </Text> : null}
     {children}
     {knownWarnings(order.warnings).filter((warning) => warning.code !== 'register_session_unknown').map((warning, index) => <View key={index} className="border-l-4 border-warning pl-2"><Text className="text-foreground">

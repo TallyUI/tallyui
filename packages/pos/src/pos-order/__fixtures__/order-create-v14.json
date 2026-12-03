@@ -1,0 +1,79 @@
+{
+  "id": "019fe2c4-7800-7000-8000-000000000005",
+  "type": "order.create",
+  "version": 14,
+  "createdAt": "2026-12-03T10:00:00.000Z",
+  "deviceId": "device_golden",
+  "attempt": 1,
+  "payload": {
+    "clientOrderId": "019fe2c4-7800-7000-8000-000000000001",
+    "createdAt": "2026-12-03T10:00:00.000Z",
+    "currency": "EUR",
+    "pricesIncludeTax": false,
+    "lines": [
+      {
+        "clientLineId": "019fe2c4-7800-7000-8000-000000000002",
+        "variantId": "v",
+        "title": "Coffee",
+        "quantity": 1,
+        "unitPriceMinor": 1000
+      },
+      {
+        "clientLineId": "019fe2c4-7800-7000-8000-000000000003",
+        "custom": {
+          "name": "E-gift design",
+          "sku": "GIFT",
+          "taxStatus": "taxable",
+          "virtual": true,
+          "downloadable": true
+        },
+        "title": "E-gift design",
+        "quantity": 1,
+        "unitPriceMinor": 500
+      }
+    ],
+    "payments": [
+      {
+        "clientPaymentId": "019fe2c4-7800-7000-8000-000000000004",
+        "method": "cash",
+        "amountMinor": 1785,
+        "tenderedMinor": 1785,
+        "changeMinor": 0
+      }
+    ],
+    "subtotalMinor": 1500,
+    "taxMinor": 285,
+    "totalMinor": 1785,
+    "display": {
+      "currency": "EUR",
+      "exponent": 2,
+      "taxInclusive": false,
+      "subtotalMinor": 1500,
+      "discountMinor": 0,
+      "taxMinor": 285,
+      "totalMinor": 1785,
+      "lines": [
+        {
+          "clientLineId": "019fe2c4-7800-7000-8000-000000000002",
+          "amountMinor": 1000,
+          "discounts": []
+        },
+        {
+          "clientLineId": "019fe2c4-7800-7000-8000-000000000003",
+          "amountMinor": 500,
+          "discounts": []
+        }
+      ],
+      "orderDiscountMinor": 0
+    },
+    "taxByRate": [
+      {
+        "ratePpm": 190000,
+        "netMinor": 1500,
+        "taxMinor": 285,
+        "grossMinor": 1785
+      }
+    ],
+    "customer": {}
+  }
+}

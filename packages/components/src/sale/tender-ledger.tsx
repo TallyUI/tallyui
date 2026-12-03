@@ -5,7 +5,7 @@
  */
 import { useEffect, useState, type JSX } from 'react';
 import { Pressable, Text, View } from 'react-native';
-import { useFormatMoney, wireMethodOf, type PaymentMethodDescriptor } from '@tallyui/core';
+import { defaultPaymentMethods, useFormatMoney, wireMethodOf, type PaymentMethodDescriptor } from '@tallyui/core';
 import { canVoidLeg, countsTowardPaid, legStatus, type Payment, type PaymentDriver, type PaymentLegStatus, type ResolvePartialLegResult, type useSale } from '@tallyui/pos';
 import { cn } from '@tallyui/theme';
 import { useT } from '../i18n';
@@ -26,14 +26,19 @@ const STATUS_TONE: Record<PaymentLegStatus, string> = {
   pending: 'text-muted-foreground', authorized: 'text-success', captured: 'text-success', failed: 'text-destructive', voided: 'text-muted-foreground',
 };
 
+/** A leg's method title from every host method, device ones included, matched as the ledger's descriptorOf matches. Titles only: never the input to canVoidLeg. */
+export function legTitle(methods: PaymentMethodDescriptor[] | undefined, leg: { method: string; methodId?: string }): string | undefined {
+  return (methods ?? defaultPaymentMethods()).find((method) => method.id === (leg.methodId ?? leg.method) && wireMethodOf(method) === leg.method)?.title;
+}
+
 // One leg's line in v2's cancel-payment view (use-tender-flow.ts cancelOne): voidable cash not captured by the server goes back as
 // `cashMinor` cash, any other voidable leg is voided on its method, and a leg the till cannot void is refunded from the order.
 export function cancelLine(t: ReturnType<typeof useT>, money: (minor: number) => string, leg: ReturnType<typeof useSale>['order']['payments'][number],
-  descriptor: PaymentMethodDescriptor | undefined, voidable: boolean, cashMinor: number): string {
-  if (!voidable) return t('pos_checkout.refund_on_method', { amount: money(leg.amountMinor), title: descriptor?.title ?? leg.methodId ?? leg.method });
+  descriptor: PaymentMethodDescriptor | undefined, voidable: boolean, cashMinor: number, title?: string): string {
+  if (!voidable) return t('pos_checkout.refund_on_method', { amount: money(leg.amountMinor), title: descriptor?.title ?? title ?? leg.methodId ?? leg.method });
   return descriptor?.kind === 'cash' && descriptor.capture.mode !== 'server'
     ? t('pos_checkout.return_cash', { amount: money(cashMinor) })
-    : t('pos_checkout.void_on_method', { amount: money(leg.amountMinor), title: descriptor?.title ?? leg.methodId ?? leg.method });
+    : t('pos_checkout.void_on_method', { amount: money(leg.amountMinor), title: descriptor?.title ?? title ?? leg.methodId ?? leg.method });
 }
 
 export function TenderLedger({ sale, methods, closing = false, confirmVoid = false, beforeVoid, afterVoid, partialDriver }: { sale: ReturnType<typeof useSale>; methods?: PaymentMethodDescriptor[]; closing?: boolean;
@@ -105,7 +110,7 @@ export function TenderLedger({ sale, methods, closing = false, confirmVoid = fal
       const voidLabel = t(busy ? 'pos_checkout.partial_voiding' : 'pos_checkout.partial_void');
       return <View key={leg.id} testID={`tender-leg-${leg.id}`} className="gap-1 border-b border-border py-2">
         <View className="flex-row items-center gap-2">
-          <Text className={cn('flex-1 font-semibold text-foreground', voided && 'line-through')}>{descriptor?.title ?? leg.methodId ?? leg.method}</Text>
+          <Text className={cn('flex-1 font-semibold text-foreground', voided && 'line-through')}>{descriptor?.title ?? legTitle(methods, leg) ?? leg.methodId ?? leg.method}</Text>
           <Text className={cn('text-foreground', voided && 'line-through')}>{money(leg.amountMinor)}</Text>
           <Text testID={`tender-leg-${leg.id}-status`} className={cn('text-sm font-semibold', STATUS_TONE[status])}>{voided ? t('pos_checkout.cancelled') : t(STATUS_LABEL[status])}</Text>
         </View>

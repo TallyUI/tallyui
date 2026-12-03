@@ -57,10 +57,10 @@ describe('order.create v12: tax ids, a catalogue line\'s edited SKU and order me
     expect(payloadBoundErrors(sent.payload)).toEqual([]);
   });
 
-  it('pins the stored maxima to the till maximum of 13 and the golden version to 12', () => {
+  it('pins the stored maxima to the till maximum of 14 and the golden version to 12', () => {
     const { properties } = posOrderCollection().schema;
     expect(INFORMATIONAL_EXTRAS_ORDER_CREATE_VERSION).toBe(12);
-    expect(ORDER_CREATE_MAX_VERSION).toBe(13);
+    expect(ORDER_CREATE_MAX_VERSION).toBe(14);
     expect(properties.sentVersion.maximum).toBe(ORDER_CREATE_MAX_VERSION);
     expect(properties.downgradedFrom.maximum).toBe(ORDER_CREATE_MAX_VERSION);
     expect(JSON.parse(readFileSync(fixturePath, 'utf8')).version).toBe(12);

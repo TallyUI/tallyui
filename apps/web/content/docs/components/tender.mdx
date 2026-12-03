@@ -30,7 +30,7 @@ Renders only during the sale's tender stage. The headline shows the total, or wh
 |------|------|---------|-------------|
 | `sale` | `ReturnType<typeof useSale>` | required | The sale from [useSale](/docs/pos) |
 | `tender` | `ReturnType<typeof useTender>` | own reducer | Share [useTender](/docs/components/use-tender)'s state and dispatch with Cart's unit picker |
-| `methods` | `PaymentMethodDescriptor[]` | `defaultPaymentMethods()` | The methods offered: each manual-capture descriptor gets a tile and records its wire method (`cash` or `external`) plus its own id as `methodId`; other capture modes are not shown |
+| `methods` | `PaymentMethodDescriptor[]` | `defaultPaymentMethods()` | The methods offered: each manual-capture descriptor gets a tile and records its wire method (`cash` or `external`) plus its own id as `methodId`; a device-capture descriptor gets a tile only when `drivers` holds its provider; other capture modes are not shown |
 | `ledger` | `boolean` | `true` | Draws the payments ledger in the [TenderPane](/docs/components/tender-pane); pass `false` when Cart's `tenderLedger` shows it in the cart column |
 | `back` | `boolean` | `true` | Draws the [TenderPane](/docs/components/tender-pane)'s Back button; pass `false` when the host leaves the tender stage itself, as WCPOS v2's phone checkout does; when money was taken here, Back opens the cancel-payment view first |
 | `backRequest` | `number` | --- | Passed to the [TenderPane](/docs/components/tender-pane): each change to a defined value after the pane mounts acts as a press of Back: the cancel-payment view when money was taken here, otherwise `sale.cancelTender`. The pane mounts at each tender start, so a value set before or between tenders does nothing. Ignored while a take is in flight and while the view is open. For a host exit drawn with `back` set to `false`, such as WCPOS v2's phone header close |
@@ -42,6 +42,8 @@ Renders only during the sale's tender stage. The headline shows the total, or wh
 | `onTaken` | `(paymentId: string) => void` | --- | Reports the new leg's payment ID. |
 | `offline` | `boolean` | `false` | Marks each method tile “Offline” without disabling it. |
 | `percentSplit` | `boolean` | `false` | Passed to the TenderPane. |
+| `drivers` | `PaymentDriverRegistry` | --- | Passed to the [TenderPane](/docs/components/tender-pane): offers each device-capture method whose provider has a driver here, with Send in place of Take for it. |
+| `onOpenReaderSettings` | `() => void` | --- | Passed to the [TenderPane](/docs/components/tender-pane): called by the reader line's settings link. |
 
 Only a strict `true` from `beforeTake` takes payment. Any other answer, a throw or a rejection takes nothing. The host must always settle `beforeTake`, with its own timeout; the pane never times out on its own, and a `true` that arrives after the sale changed takes nothing. If `beforeTake` never settles, Take, Back, the method tiles, Complete sale and Cancel payment stay disabled on that order until the app reloads, even after tender is cancelled and restarted or the pane remounts. A zero-due cash settle writes off the remainder without calling either hook. `onTaken` fires only for new legs this pane records.
 

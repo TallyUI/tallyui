@@ -16,7 +16,7 @@ vi.mock('../pos-order/command', async (importActual) => {
   const actual = await importActual<typeof import('../pos-order/command')>();
   const toOrderCreateEnvelope: typeof actual.toOrderCreateEnvelope = (order, deviceId, attempt, options) =>
     actual.toOrderCreateEnvelope(order, deviceId, attempt, options?.maxVersion === undefined ? options
-      : { maxVersion: Math.min(actual.ORDER_CREATE_MAX_VERSION, options.maxVersion + pick.above) });
+      : { ...options, maxVersion: Math.min(actual.ORDER_CREATE_MAX_VERSION, options.maxVersion + pick.above) });
   return { ...actual, toOrderCreateEnvelope };
 });
 
@@ -126,6 +126,40 @@ describe('order outbox downgrade from order.create 12 (ADR-092)', () => {
       expect(sent[1].payload).not.toHaveProperty('meta');
       expect((await collection.findOne(order.id).exec())!.toJSON())
         .toMatchObject({ syncStatus: 'applied', sentVersion: 11, downgradedFrom: 12 });
+    } finally { await db.remove(); }
+  }, 10_000);
+});
+
+describe('order outbox downgrade from order.create 14 (ADR-099)', () => {
+  it('D14 resends a sale sent at 14 at 13 for a store capped at 13, without the facts, and keeps them stored', async () => {
+    pick.above = 0;
+    const db = await createRxDatabase({ name: `downgradebound${Math.random().toString(36).slice(2)}`,
+      storage: wrappedValidateAjvStorage({ storage: getRxStorageMemory() }) });
+    try {
+      const { pos_orders: collection } = await db.addCollections({ pos_orders: posOrderCollection() });
+      // A tax-exempt sale with a reason (13) and a virtual custom line (14).
+      const capabilities = { orderCreate: 14, taxExempt: true, taxExemptReason: 'optional', customLineFacts: { virtual: true } } as const;
+      const builder = createOrderBuilder({ currency: 'EUR', taxContext: { pricesIncludeTax: false, getTaxRatePpm: () => 88750 } });
+      builder.addLine({ productId: 'custom:gift', custom: true, name: 'E-gift design', unitPrice: { amount: 1000, currency: 'EUR' }, virtual: true });
+      builder.setTaxExempt(true);
+      builder.addPayment({ method: 'cash', amountMinor: builder.getSnapshot().totalMinor });
+      const order = finalizeOrder({ ...builder.getSnapshot(), taxExemptReason: { text: 'Charity, form ST-5 on file' } }, { capabilities });
+      await collection.insert(order);
+      const send = vi.fn<CommandTransport<OrderCreateEnvelope>['send']>(async (batch) => ({ kind: 'results',
+        results: batch.map((command): CommandResult => command.version > 13
+          ? { id: command.id, status: 'rejected', error: { code: 'unsupported_version', message: 'Maximum 13', data: { orderCreate: 13 } } }
+          : { id: command.id, status: 'applied', serverRefs: { orderId: 'server-1', totalMinor: command.payload.totalMinor } }) }));
+      const outbox = createOrderOutbox({ collection, transport: { send }, deviceId: 'device', random: () => 0.5,
+        getMaxOrderCreateVersion: () => 14, getCustomLineFacts: () => capabilities.customLineFacts });
+      try { await outbox.flush(); } finally { outbox.stop(); }
+      const sent = send.mock.calls.map(([batch]) => batch[0]);
+      expect(sent.map((command) => command.version)).toEqual([14, 13]);
+      expect(sent[0].payload.lines[0].custom).toStrictEqual({ name: 'E-gift design', taxStatus: 'taxable', virtual: true });
+      expect(sent[1].payload.lines[0].custom).toStrictEqual({ name: 'E-gift design', taxStatus: 'taxable' });
+      expect(sent[1].payload.taxExemptReason).toStrictEqual({ text: 'Charity, form ST-5 on file' });
+      const stored = (await collection.findOne(order.id).exec())!.toJSON();
+      expect(stored).toMatchObject({ syncStatus: 'applied', sentVersion: 13, downgradedFrom: 14 });
+      expect(stored.lines[0].custom).toStrictEqual({ name: 'E-gift design', taxStatus: 'taxable', virtual: true });
     } finally { await db.remove(); }
   }, 10_000);
 });
