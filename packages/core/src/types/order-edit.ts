@@ -9,7 +9,7 @@ export type OrderEditField = 'customerNote' | 'customer' | 'billingAddress' | 's
 export interface OrderEditCustomer { id: string | null; label: string }
 
 /**
- * Woo billing carries the order's email; other addresses ignore it.
+ * Woo billing carries the order's email; other addresses leave it absent, and an absent email compares equal to `''`.
  * A key absent from `to` means `''`: the connector writes it as empty.
  */
 export type OrderEditAddress = OrderAddress & { email?: string };
@@ -59,7 +59,11 @@ export type OrderEditResult =
   | { status: 'conflict'; snapshot: OrderEditSnapshot }
   | { status: 'refused'; code: 'invalid' | 'forbidden' | 'not_found' | 'order_state'; message?: string };
 
-/** Online only (ADR-100 d5): never queued, never forced. Rejects like `ProductEdit` does. */
+/**
+ * Online only (ADR-100 d5): never queued, never forced. `read` and `update` reject only for transport, auth or unexpected
+ * server errors (`ConnectorUnauthorizedError` for credentials). A rejection from `update` does not prove nothing was
+ * written: read again before retrying.
+ */
 export interface OrderEdit {
   /** Static per connector and store protocol: the Edit tab never shows a row that is not listed. */
   fields: readonly OrderEditField[];
@@ -70,7 +74,8 @@ export interface OrderEdit {
 
 /**
  * Statuses the till never writes through `orderEdit` (ADR-100 d6). The till never writes a paid or complete status
- * (ADR-090); refunded is reached only by `order.refund`; pos-open is ADR-090's reopen.
+ * (ADR-090); refunded is reached only by `order.refund`; pos-open is ADR-090's reopen. The list covers the Woo and Medusa
+ * statuses known today; a Vendure or Medusa status slice extends it.
  */
 export const ORDER_EDIT_REFUSED_STATUSES: readonly string[] = Object.freeze(['pos-open', 'processing', 'completed', 'refunded']);
 
@@ -110,10 +115,17 @@ const sameCustomer = (a: OrderEditCustomer, b: OrderEditCustomer) => a?.id === b
  * Order: invalid; `not_found`; a field absent from fresh, `conflict`; every part at `to`, `already`; any part off its `from`,
  * `conflict`; status only, `to` not among `fresh.status.options`, refused `order_state`; otherwise `write`.
  * A store that moved returns the fresh snapshot rather than a refusal, so the row resets from it (ADR-100 d4).
+ * A connector passes its own `fields`: then a change to an unlisted field, or a customer change carrying an unlisted
+ * address part, is refused `invalid` (ADR-100 d3). Without `fields` an unlisted part is not checked here.
  */
-export function decideOrderEdit(change: OrderEditChange, fresh: OrderEditSnapshot | null): { action: 'write' } | OrderEditResult {
+export function decideOrderEdit(
+  change: OrderEditChange, fresh: OrderEditSnapshot | null, fields?: readonly OrderEditField[],
+): { action: 'write' } | OrderEditResult {
   const compound = change as { billingAddress?: unknown; shippingAddress?: unknown };
   if (change.field !== 'customer' && (compound.billingAddress !== undefined || compound.shippingAddress !== undefined)) return invalid;
+  if (fields && (!fields.includes(change.field)
+    || (compound.billingAddress !== undefined && !fields.includes('billingAddress'))
+    || (compound.shippingAddress !== undefined && !fields.includes('shippingAddress')))) return invalid;
   switch (change.field) {
     case 'customerNote':
       if (typeof change.to !== 'string' || change.to.length > ORDER_NOTE_MAX) return invalid;

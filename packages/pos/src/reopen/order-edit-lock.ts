@@ -14,8 +14,8 @@ export type OrderEditLock = 'offline' | 'storage' | 'held' | 'reopen';
 export function orderEditLock(input: {
   online: boolean; storageDegraded: boolean; storeOrderId: string;
   /**
-   * This till's live or parked sale holds the reopened order (useSale `holdsStoreOrder`); its later order.update would
-   * overwrite the edit (ADR-100 d9).
+   * This till's live or parked sale holds the reopened order; its later order.update would overwrite the edit (ADR-100
+   * d9). The host passes `holdsStoreOrder(id, { ignoreReceipt: true })`: the receipt is a sale already sent.
    */
   heldHere?: boolean;
   /** The till's pos_orders rows; the caller may pass only those whose storeOrderId matches. */

@@ -98,6 +98,12 @@ describe('decideOrderEdit', () => {
       expect(decideOrderEdit(change, withoutBilling)).toEqual(conflict(withoutBilling));
     });
 
+    it('conflicts on any mismatch: the customer already at to, billing still at from (ADR-100 d3)', () => {
+      const { shippingAddress: _, ...customerAndBilling } = change as Extract<OrderEditChange, { field: 'customer' }>;
+      const half = { ...fresh, customer: { id: '9', label: 'Bo' } };
+      expect(decideOrderEdit(customerAndBilling, half)).toEqual(conflict(half));
+    });
+
     it('refuses a compound part on another field at run time', () => {
       const stray = { field: 'status', from: 'pending', to: 'on-hold', billingAddress: { from: billing, to: newBilling } };
       expect(decideOrderEdit(stray as unknown as OrderEditChange, fresh)).toEqual(invalid);
@@ -106,7 +112,7 @@ describe('decideOrderEdit', () => {
 
   describe('(o7) the status guard', () => {
     it.each([
-      'pos-open', 'wc-processing', 'Completed', 'refunded', 'pos-reopened', 'wc-wc-processing', ' completed ', 'WC-Refunded', '\tpos-open',
+      'pos-open', 'wc-processing', 'Completed', 'refunded', 'pos-reopened', 'wc-wc-processing', ' completed ', 'WC-Refunded', '\tpos-open', ' WC-Completed ',
     ])('refuses %j even when the store offers it', (to) => {
       const offered = { ...fresh, status: { ...fresh.status!, options: [...fresh.status!.options, { value: to, label: to }] } };
       expect(decideOrderEdit({ field: 'status', from: 'pending', to }, offered)).toEqual(invalid);
@@ -142,6 +148,20 @@ describe('decideOrderEdit', () => {
     const from = 'Leave at the door';
     expect(decideOrderEdit({ field: 'customerNote', from, to: 'x'.repeat(ORDER_NOTE_MAX + 1) }, fresh)).toEqual(invalid);
     expect(decideOrderEdit({ field: 'customerNote', from, to: 'x'.repeat(ORDER_NOTE_MAX) }, fresh)).toEqual(write);
+  });
+
+  it('(o10) refuses an unlisted field or compound address part when the connector passes its fields (ADR-100 d3)', () => {
+    const compound: OrderEditChange = {
+      field: 'customer', from: { id: '12', label: 'Ann Lee' }, to: { id: '9', label: 'Bo' },
+      billingAddress: { from: billing, to: { firstName: 'Bo', city: 'Albany' } },
+    };
+    expect(decideOrderEdit(compound, fresh, ['customer'])).toEqual(invalid);
+    expect(decideOrderEdit({ ...compound, billingAddress: undefined, shippingAddress: { from: shipping, to: shipping } }, fresh, ['customer', 'billingAddress'])).toEqual(invalid);
+    expect(decideOrderEdit(compound, null, ['customer'])).toEqual(invalid);
+    expect(decideOrderEdit(compound, fresh, ['customer', 'billingAddress'])).toEqual(write);
+    expect(decideOrderEdit({ field: 'status', from: 'pending', to: 'on-hold' }, fresh, ['customerNote'])).toEqual(invalid);
+    const { billingAddress: _, ...withoutBilling } = fresh;
+    expect(decideOrderEdit(compound, withoutBilling)).toEqual(conflict(withoutBilling));
   });
 
   it('(o9) never reads the snapshot readOnly', () => {
