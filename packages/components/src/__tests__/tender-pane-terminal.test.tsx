@@ -289,6 +289,7 @@ it('T-pick-reclamp: Try again after a decline and a quantity cut sends the re-cl
   pickUnits(2);
   await act(async () => { press('tender-take'); });
   await waitFor(() => expect(screen.getByTestId('terminal-leg-retry')).not.toBeNull());
+  expect(host.state.pickedUnits).toEqual({ [id]: 2 });
   act(() => { sale.setQuantity(id, 1); });
   await act(async () => { await driver.disconnect!(); });
   await connect(driver, 'sim-approve');
