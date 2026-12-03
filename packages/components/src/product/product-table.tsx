@@ -72,6 +72,8 @@ export interface ProductTableProps extends Omit<ViewProps, 'children'> {
   showUnsellable?: boolean;
   /** Passed to the default price column's ProductPrice. */
   currencySymbol?: string;
+  /** Traits to use in place of the ConnectorProvider's (e.g. Catalogue's own `traits`), for the default columns, their sort, the sellable filter, the thumbnail and the variant count. Cell components (ProductTitle, ProductSku, ProductPrice, ProductStockBadge, the thumbnail image) still read the provider. Default: the provider's. */
+  traits?: ProductTraits;
   /** Lead each row with the product's thumbnail, as v2's image column: 40 px, 56 px under a coarse pointer, an
    * initial tile when there is no image. Needs a ConnectorProvider. Default false. */
   showThumbnail?: boolean;
@@ -123,17 +125,18 @@ export function useDefaultProductColumns(options?: { currencySymbol?: string }):
 }
 
 export function ProductTable({
-  items, columns, sort, defaultSort = null, onSortChange, sortItems = true, onSelect,
+  items, traits: traitsProp, columns, sort, defaultSort = null, onSortChange, sortItems = true, onSelect,
   searchSlot, filterSlot, emptyState, showUnsellable = false, currencySymbol, showThumbnail = false,
   showAddButton = false, cartQuantity, isExpanded, onToggleExpand, renderExpanded, variationsButton = false, loading = false, className, ...viewProps
 }: ProductTableProps): JSX.Element {
   // Without a ConnectorProvider, custom columns can render without traits.
-  let traits: ReturnType<typeof useProductTraits> | undefined;
+  let providerTraits: ReturnType<typeof useProductTraits> | undefined;
   try {
-    traits = useProductTraits();
+    providerTraits = useProductTraits();
   } catch {
-    traits = undefined;
+    providerTraits = undefined;
   }
+  const traits = traitsProp ?? providerTraits;
   const context = useTraitContext();
   const thumb = usePointer() === 'coarse' ? THUMB_COARSE : THUMB_FINE;
   const thumbnail = showThumbnail && traits !== undefined;

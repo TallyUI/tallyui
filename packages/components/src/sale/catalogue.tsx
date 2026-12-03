@@ -641,7 +641,7 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
       {level && drillEntries.length === 0 ? <Breadcrumb testID="category-crumb" phone={phone} autoFocus={crumbFocus}
         parents={[{ label: 'Categories', testID: 'category-crumb-root', onPress: () => deal.back(() => latestBack.current()) }]} here={activeCategory?.name ?? 'All products'} /> : null}
       {state.view === 'table' ? (
-        <ProductTable items={results} sort={state.sort} onSortChange={(sort) => changeState({ type: 'setSort', sort })}
+        <ProductTable items={results} traits={traits} sort={state.sort} onSortChange={(sort) => changeState({ type: 'setSort', sort })}
           sortItems={false} onSelect={selectProduct} emptyState={emptyState} loading={showLoading}
           showThumbnail={tableRow?.thumbnail} showAddButton={tableRow?.addButton}
           isExpanded={tableRow?.expand ? (doc) => expandedIds.has(traits.getId(doc)) : undefined}
