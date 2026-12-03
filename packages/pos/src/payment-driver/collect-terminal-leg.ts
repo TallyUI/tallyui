@@ -5,7 +5,7 @@ import type { CollectResult, PaymentDriver } from './types';
 
 /** The useSale leg calls collectTerminalLeg needs: pass the live sale object. */
 export interface TerminalLegSale {
-  addTender(input: { method: 'external'; methodId?: string; captureMode?: string; amountMinor: number; status: 'pending' }): string | null;
+  addTender(input: { method: 'external'; methodId?: string; captureMode?: string; amountMinor: number; status: 'pending'; units?: Readonly<Record<string, number>> }): string | null;
   tenderAmount(paymentId: string): number | null;
   markPartialTender(paymentId: string, partial: NonNullable<Payment['partial']>): boolean;
   setTenderStatus(paymentId: string, status: 'authorized' | 'captured' | 'failed'): boolean;
@@ -16,6 +16,8 @@ export interface CollectTerminalLegInput {
   driver: PaymentDriver;
   method: PaymentMethodDescriptor;
   amountMinor: number;
+  /** Per-item pick the leg pays for, as `addTender` takes it (#1133). Held while the leg is pending, authorized or captured, freed when it fails or is voided. `addTender` checks it: a pick it refuses is `refused` and the reader is never asked (#1702). */
+  units?: Readonly<Record<string, number>>;
   currency: string;
   transport: PaymentTransport;
   handoff?: Record<string, unknown> | null;
@@ -52,7 +54,7 @@ export async function collectTerminalLeg(input: CollectTerminalLegInput): Promis
   const { sale, method, amountMinor, currency, transport, driver } = input;
   const result: TerminalLegResult = { legId: null, amountMinor: null, outcome: 'failed', failureReason: null, collect: null, chargedMinor: null };
   try {
-    const legId = sale.addTender({ method: 'external', methodId: method.id, amountMinor, status: 'pending', captureMode: method.capture.mode });
+    const legId = sale.addTender({ method: 'external', methodId: method.id, amountMinor, status: 'pending', captureMode: method.capture.mode, ...(input.units && Object.keys(input.units).length ? { units: input.units } : {}) });
     result.legId = legId;
     if (legId === null) return { ...result, outcome: 'refused' };
     const legAmount = sale.tenderAmount(legId);

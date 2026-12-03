@@ -311,8 +311,8 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
   const refusedMinor = refusedLegs.reduce((total, leg) => total + leg.amountMinor, 0);
   // A refused leg the till cannot void (held, or refund-only) leaves the sale only able to park (ADR-072 d3, amended 2026-11-22).
   const kept = refusedLegs.filter((leg) => !voidableLeg(order, tillMethods, leg));
-  // A terminal leg carries no units, so Send is blocked if there is a per-item pick or its driver reports it unavailable (#1703).
-  const sendBlocked = device && (!ready || pick !== null || unavailableKey(driver) !== null);
+  // A per-item pick rides on the terminal leg as its units (#1702); Send is blocked while the method's driver reports it unavailable (#1703).
+  const sendBlocked = device && (!ready || unavailableKey(driver) !== null);
   const canComplete = !pending && balance === 0 && !order.payments.some(isInMotion) && refused.length === 0;
   // ADR-090 gate 36 (desk Q4): changeDueMinor counts locked legs; what they hold beyond the total is the store's refund due, never till change.
   const refundDue = Math.min(order.changeDueMinor, lockedRefundDueMinor(order));
@@ -332,9 +332,10 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
   /** Send: one pending leg through sale.collectTerminalLeg, which owns every write to it; the take claim holds until the collect settles, even past an unmount. */
   async function collect(deviceMethod: PaymentMethodDescriptor) {
     const reader = driverStatus.reader;
-    if (!driver || !ready || !reader || pending || voiding || pick !== null) return;
+    if (!driver || !ready || !reader || pending || voiding) return;
     const orderId = order.id;
     const { amountMinor } = takeInput(deviceMethod);
+    const sent = pick === null ? undefined : pick.picks;
     // The reader is asked for the recorded leg, which addTender caps at the balance less the legs in motion: the view shows that.
     const shownMinor = Math.min(amountMinor, Math.max(0, balance - inMotionMinor(order.payments)));
     const frozen = beforeTake ? snapshot() : '';
@@ -349,18 +350,21 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
       }
       setTerminal({ phase: 'collecting', amountMinor: shownMinor, outcome: null, failureReason: null, method: deviceMethod, driver });
       let result: Awaited<ReturnType<Sale['collectTerminalLeg']>>;
-      try { result = await latest.current.sale.collectTerminalLeg({ driver, method: deviceMethod, amountMinor, transport: reader.transport }); }
+      try { result = await latest.current.sale.collectTerminalLeg({ driver, method: deviceMethod, amountMinor, transport: reader.transport, ...(sent ? { units: sent } : {}) }); }
       catch {
-        // collectTerminalLeg never throws, but a host's wrapped sale can: end on the failed view so the cashier has a way out.
+        // collectTerminalLeg never throws, but a host's wrapped sale can: end on the failed view so the cashier has a way out, and put the pick back as on a decline (#1702).
+        if (mounted.current && sent) for (const [lineId, units] of Object.entries(sent)) dispatch({ type: 'set-split-units', lineId, units, unpaidUnits: units });
         if (mounted.current) setTerminal((current) => current && { ...current, phase: 'final', outcome: 'failed', failureReason: null });
         return;
       }
       // The leg is already written by the core; an unmounted pane only drops its view.
       if (!mounted.current) return;
       // The leg is reported to onTaken even if the stage changed meanwhile: the money was taken on the reader.
-      if (result.outcome === 'captured' || result.outcome === 'authorized') { setTerminal(null); takenNow.current(result.legId, {}); }
+      if (result.outcome === 'captured' || result.outcome === 'authorized') { setTerminal(null); takenNow.current(result.legId, sent ?? {}); }
       else if (result.outcome === 'failed' || result.outcome === 'voided') {
         const outcome = result.outcome;
+        // A declined or cancelled leg frees its units: put the cashier's pick back, so Try again and Choose another way send it again (#1702). The use-tender effect re-clamps it to what is unpaid.
+        if (sent) for (const [lineId, units] of Object.entries(sent)) dispatch({ type: 'set-split-units', lineId, units, unpaidUnits: units });
         setTerminal((current) => current && { ...current, phase: 'final', outcome, failureReason: result.failureReason });
       } else if (result.outcome === 'refused') { setTerminal(null); setRefusal(true); }
       else { setTerminal(null); if (!PARTIAL_REASONS.includes(result.failureReason)) setUnrecorded(true); }
