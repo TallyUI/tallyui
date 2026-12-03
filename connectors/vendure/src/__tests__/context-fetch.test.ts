@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import type { SyncContext } from '@tallyui/core';
 
+import { createVendureConnector } from '../index';
 import { gql } from '../replication/products';
 import { signedOut } from '../session-probe';
 import { createVendureProductSync } from '../sync/products';
@@ -16,18 +17,19 @@ beforeEach(() => {
 });
 afterEach(() => vi.restoreAllMocks());
 
-const cases: Array<[string, (context: SyncContext) => Promise<unknown>]> = [
-  ['replication/products.ts gql', (c) => gql(c, 'query { products { totalItems } }')],
-  ['session-probe.ts signedOut', (c) => expect(signedOut(c)).resolves.toBe(false)],
-  ['sync/products.ts gql (fetchAllIds)', (c) => createVendureProductSync().fetchAllIds(c)],
+const cases: Array<[string, (context: SyncContext) => Promise<unknown>, string]> = [
+  ['replication/products.ts gql', (c) => gql(c, 'query { products { totalItems } }'), '/admin-api'],
+  ['session-probe.ts signedOut', (c) => expect(signedOut(c)).resolves.toBe(false), '/admin-api'],
+  ['sync/products.ts gql (fetchAllIds)', (c) => createVendureProductSync().fetchAllIds(c), '/admin-api'],
+  ['connector capabilities', (c) => createVendureConnector().capabilities!(c), '/tally/v1/info'],
 ];
 
 describe('vendure requests go through context.fetch', () => {
-  it.each(cases)('%s', async (_name, run) => {
+  it.each(cases)('%s', async (_name, run, path) => {
     const fetch = vi.fn<typeof globalThis.fetch>(answer);
     await run(ctx(fetch));
     expect(fetch).toHaveBeenCalled();
-    expect(new URL(String(fetch.mock.calls[0]![0])).pathname).toBe('/admin-api');
+    expect(new URL(String(fetch.mock.calls[0]![0])).pathname).toBe(path);
     expect(global).not.toHaveBeenCalled();
   });
 
