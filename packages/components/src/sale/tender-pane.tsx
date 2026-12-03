@@ -5,12 +5,12 @@
  * comes from pos (useSale's captured-only totals, tenderRounding, quickTenderedAmounts, planLegs).
  * The caption row and the hero figure follow tender-pane.tsx's caption row and AmountFigure (v2 :390-459).
  */
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type JSX } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState, type ComponentProps, type JSX } from 'react';
 import { Pressable, Text, TextInput, View } from 'react-native';
 import { useFormatMoney, minorUnitDigits, wireMethodOf, type PaymentMethodDescriptor } from '@tallyui/core';
 import {
   activePlan, CASH_PICK_ENTRIES_MAX, changeMinor, countsTowardPaid, evenSplitShareMinor, inMotionMinor, isInMotion, legStatus, lockedRefundDueMinor, nearestPayableCash, percentOfMinor, planLegs, quickTenderedAmounts, remainderEntriesMinor, roundedPickTarget, tenderRounding, tillLegsTheStoreRefuses, writeOffLeg,
-  type TenderAction, type TenderKey, type TenderPlan, type TenderState, type useSale,
+  type PaymentDriver, type PaymentDriverRegistry, type TenderAction, type TenderKey, type TenderPlan, type TenderState, type useSale,
 } from '@tallyui/pos';
 import { cn } from '@tallyui/theme';
 import { QUICK_CASH_STEPS } from '../checkout/cash-tendered';
@@ -21,8 +21,11 @@ import { DIGIT_ROWS, Keypad } from '../input/keypad';
 import { offeredMethods, tenderOf } from './offered-methods';
 import { heldTillLeg } from './held-leg';
 import { CancelPaymentView, cancelLegs, legDescriptor, voidableLeg } from './cancel-payment-view';
-import { cancelLine, TenderLedger } from './tender-ledger';
+import { cancelLine, legTitle, TenderLedger } from './tender-ledger';
 import { claimTake, releaseTake, useTakeInFlight } from './take-in-flight';
+import { ReaderConnection } from './reader-connection';
+import { TerminalLegView, type TerminalLegPhase } from './terminal-leg-view';
+import { useDriverStatus } from './use-driver-status';
 import { useVoidInFlight } from './void-in-flight';
 import { pickFigure } from './use-tender';
 import { BanknoteIcon } from '../ui/icon/banknote-icon';
@@ -31,13 +34,17 @@ import { CreditCardIcon } from '../ui/icon/credit-card-icon';
 type Sale = ReturnType<typeof useSale>;
 type Leg = Sale['order']['payments'][number];
 type Approval = { orderId: string; frozen: string; input: Parameters<Sale['addTender']>[0]; units: TenderState['pickedUnits'] };
+/** A terminal leg the pane is showing: while the reader collects, then a failed or voided ending until the cashier moves on. */
+type Terminal = { phase: TerminalLegPhase; amountMinor: number; outcome: 'failed' | 'voided' | null; failureReason: string | null; method: PaymentMethodDescriptor; driver: PaymentDriver };
+/** collectTerminalLeg's `unrecorded` reasons that leave a partial leg, which TenderLedger's partial line shows: an under-charge and an over-charge. */
+const PARTIAL_REASONS: readonly (string | null)[] = ['under_charge', 'over_charge'];
 
 export interface TenderPaneProps {
   sale: Sale;
   /** The tender reducer's state (`tenderReducer` in @tallyui/pos); the host owns the reducer. */
   state: TenderState;
   dispatch: (action: TenderAction) => void;
-  /** Defaults to `defaultPaymentMethods()`. Each manual-capture method is offered, recorded as its wire method (`wireMethodOf`) plus its own id. */
+  /** Defaults to `defaultPaymentMethods()`. Each manual-capture method is offered, recorded as its wire method (`wireMethodOf`) plus its own id; a device method only with its driver in `drivers`. */
   methods?: PaymentMethodDescriptor[];
   /** Draws the payments ledger in the pane. Pass `false` when the host shows it in the cart column, as v2 does (Cart's `tenderLedger`). Default `true`. */
   ledger?: boolean;
@@ -59,6 +66,10 @@ export interface TenderPaneProps {
   offline?: boolean;
   /** Adds WCPOS v2's Percent tile to the split strip: the cashier pays a whole percent of the rest. Default false. */
   percentSplit?: boolean;
+  /** Offers each `device` method whose `capture.provider` has a driver here: Send collects on its reader (collectTerminalLeg). Absent, only manual methods are offered. */
+  drivers?: PaymentDriverRegistry;
+  /** Opens the host's card-reader settings, from the reader line above the keypad (ReaderConnection's `onOpenSettings`). */
+  onOpenReaderSettings?: () => void;
 }
 
 /** order.create's bound on `payments[].reference`, in UTF-16 units. */
@@ -74,6 +85,16 @@ const SPLIT_WAYS = [2, 3, 4, 5, 6];
 /** v2 tender-pane.tsx:177: preset whole percentages of the rest. */
 const PERCENTS = [10, 20, 25, 50];
 
+/** A device tile's reader dot, green when its driver holds a connected reader; the selected tile adds the battery when known. */
+function DeviceTileStatus({ id, driver, selected }: { id: string; driver: PaymentDriver | undefined; selected: boolean }) {
+  const t = useT();
+  const { connection, reader } = useDriverStatus(driver);
+  return <View className="flex-row items-center gap-1">
+    <View testID={`tender-method-${id}-dot`} className={cn('h-2 w-2 rounded-full', connection === 'connected' && reader !== null ? 'bg-success' : 'bg-muted-foreground opacity-50')} />
+    {selected && reader?.battery != null ? <Text testID={`tender-method-${id}-battery`} className="text-xs text-muted-foreground">{t('pos_checkout.reader_battery_percent', { battery: reader.battery })}</Text> : null}
+  </View>;
+}
+
 /** Captured legs and legs in motion in ledger order excluding `plan.before`, or sliced from `plan.from` when `before` is absent. */
 const rowsSince = (payments: readonly Leg[], plan: TenderPlan | null) => {
   const counted = payments.filter((leg) => countsTowardPaid(leg) || isInMotion(leg));
@@ -82,7 +103,7 @@ const rowsSince = (payments: readonly Leg[], plan: TenderPlan | null) => {
     .map((leg) => ({ title: leg.method, amountMinor: leg.amountMinor }));
 };
 
-export function TenderPane({ sale, state, dispatch, methods, ledger = true, back = true, backRequest, confirmVoid, beforeVoid, afterVoid, partialDriver, beforeTake, onTaken, offline, percentSplit }: TenderPaneProps): JSX.Element | null {
+export function TenderPane({ sale, state, dispatch, methods, ledger = true, back = true, backRequest, confirmVoid, beforeVoid, afterVoid, partialDriver, beforeTake, onTaken, offline, percentSplit, drivers, onOpenReaderSettings }: TenderPaneProps): JSX.Element | null {
   const formatMoney = useFormatMoney();
   const { order, stage } = sale;
   useShortcutBlock(stage.kind === 'tender');
@@ -91,6 +112,11 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
   const [refusal, setRefusal] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const [saleChanged, setSaleChanged] = useState(false);
+  const [terminal, setTerminal] = useState<Terminal | null>(null);
+  const [unrecorded, setUnrecorded] = useState(false);
+  // A driver registered after the pane mounts (an SDK that starts late) gets its device tile on the registry's notice.
+  const [, driversChanged] = useReducer((n: number) => n + 1, 0);
+  useEffect(() => drivers?.subscribe(driversChanged), [drivers]);
   const pending = useTakeInFlight(order.id);
   const voiding = useVoidInFlight(order.id);
   const send = (action: TenderAction) => { if (!pending) dispatch(action); };
@@ -111,6 +137,7 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
   // Leaving the tender stage ends the cancel-payment view (state adjusted while rendering, so it never outlives the stage).
   if (stage.kind !== 'tender' && cancelling) setCancelling(false);
   if (stage.kind !== 'tender' && saleChanged) setSaleChanged(false);
+  if (stage.kind !== 'tender' && terminal) setTerminal(null);
   // The ledger changed (a leg taken or voided) and the entry is untouched: pre-type the next leg or plan share.
   // With no active plan (none set, or every share taken) the entry pre-types the balance and Take's hint names the cap
   // (row 500); an active plan pre-types its share of dueNow (TallyUI#1329).
@@ -121,7 +148,7 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
   }, [order.payments, dueNow, balance, state.entryDirty, state.plan, percentHeld, dispatch]);
   useLayoutEffect(() => { if (percentStale) dispatch({ type: 'set-entry-mode', mode: 'money' }); }, [percentStale, dispatch]);
   const legsKey = order.payments.map((leg) => `${leg.id}:${legStatus(leg)}`).join(',');
-  useEffect(() => { setRefusal(false); }, [legsKey]);
+  useEffect(() => { setRefusal(false); setUnrecorded(false); }, [legsKey]);
   useLayoutEffect(() => { setSaleChanged(false); }, [legsKey]);
   const pressBack = () => cancelLegs(order).length ? setCancelling(true) : sale.cancelTender();
   const latest = useRef({ sale, state, legsKey, pressBack, pending, cancelling, input: null as Parameters<Sale['addTender']>[0] | null });
@@ -144,6 +171,9 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
     dispatch({ type: 'tender-started', paymentId: id, units });
     if (!zeroDue) { try { onTaken?.(id); } catch { /* the leg stays taken */ } }
   }, [dispatch, onTaken]);
+  // A collect settles after later renders: its outcome reports through the latest taken, so a fresh onTaken is the one called.
+  const takenNow = useRef(taken);
+  takenNow.current = taken;
   useLayoutEffect(() => {
     if (!approvals.length) return;
     setApprovals([]);
@@ -160,15 +190,22 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
       } finally { if (outstanding.current.delete(orderId)) releaseTake(orderId); }
     }
   }, [approvals, stage.kind, sale, taken]);
+  const offered = offeredMethods(methods, drivers);
+  // The till's own voids read manual methods only: sale.voidTender cannot give back what a reader charged.
+  const tillMethods = offeredMethods(methods);
+  const descriptorOf = (id: string) => offered.find((method) => method.id === id);
+  const method = state.methodId ? descriptorOf(state.methodId) ?? null : null;
+  // A device method collects on its provider's reader (collectTerminalLeg); Send waits for a connected reader.
+  const device = method?.capture.mode === 'device';
+  const driver = device ? drivers?.get(method.capture.provider) : undefined;
+  const driverStatus = useDriverStatus(driver);
+  const ready = driverStatus.connection === 'connected' && driverStatus.reader !== null;
   if (stage.kind !== 'tender') return null;
 
   const percent = percentHeld && !percentStale;
   const percentRest = Math.max(0, balance - inMotionMinor(order.payments));
   const share = percent ? percentOfMinor(percentRest, state.entryMinor) : 0;
-  const offered = offeredMethods(methods);
-  const descriptorOf = (id: string) => offered.find((method) => method.id === id);
   const money = (minor: number) => formatMoney({ amount: minor, currency: order.currency }) ?? '';
-  const method = state.methodId ? descriptorOf(state.methodId) ?? null : null;
   // ADR-072: change comes only from cash, so a non-cash method's `change: true` gives none (take() records no change for it).
   const givesChange = method !== null && wireMethodOf(method) === 'cash' && method.capabilities.change === true;
   const pick = state.plan || Object.keys(state.pickedUnits).length === 0 ? null : pickFigure(order, state.pickedUnits);
@@ -206,7 +243,7 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
   const settleLimit = ((!partPick && sale.capabilities?.cashRounding === true && figures.roundingMinor !== 0) || (promoted && pickTarget !== balance))
     && (order.cashRoundings ?? []).length > CASH_PICK_ENTRIES_MAX
     && !(zeroDue && lastCounted !== undefined && (order.cashRoundings ?? []).some((e) => e.paymentId === lastCounted.id));
-  // With no other method, a cash-only store frees an entry by voiding its latest rounded cash leg, which no later cash leg's entry blocks; offered methods are all manual capture.
+  // With no other method, a cash-only store frees an entry by voiding its latest rounded cash leg, which no later cash leg's entry blocks; a device method offered with its driver is another way.
   const otherWay = offered.some((m) => !(wireMethodOf(m) === 'cash' && m.defaults.rounding));
   const lastRounded = order.payments.filter(countsTowardPaid).filter((leg) => leg.method === 'cash' && (order.cashRoundings ?? []).some((e) => e.paymentId === leg.id)).at(-1);
   const entryChange = zeroDue ? 0 : partPick ? changeMinor(figures.entryMinor, figures.appliedMinor, givesChange)
@@ -241,7 +278,7 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
     : cashWaits ? t('pos_checkout.cash_waits_for_payment')
     : pickLimit ? t('pos_checkout.cash_pick_limit')
     : settleLimit ? (otherWay ? t('pos_checkout.cash_settle_limit')
-      : lastRounded && voidableLeg(order, offered, lastRounded) ? t('pos_checkout.cash_settle_limit_void', { amount: money(lastRounded.amountMinor) })
+      : lastRounded && voidableLeg(order, tillMethods, lastRounded) ? t('pos_checkout.cash_settle_limit_void', { amount: money(lastRounded.amountMinor) })
         : t('pos_checkout.cash_settle_limit_park', { amount: lastRounded ? money(lastRounded.amountMinor) : '' }))
     : percent ? (share === 0 ? t('pos_checkout.percent_takes_nothing', { percent: Math.min(state.entryMinor, 100), amount: money(percentRest) })
       : zeroDue || figures.roundingMinor !== 0 || figures.appliedMinor >= percentRest ? t('pos_checkout.percent_of_amount', { percent: Math.min(state.entryMinor, 100), amount: money(percentRest) })
@@ -259,7 +296,9 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
   const refusedLegs = order.payments.filter((leg) => refused.includes(leg.id));
   const refusedMinor = refusedLegs.reduce((total, leg) => total + leg.amountMinor, 0);
   // A refused leg the till cannot void (held, or refund-only) leaves the sale only able to park (ADR-072 d3, amended 2026-11-22).
-  const kept = refusedLegs.filter((leg) => !voidableLeg(order, offered, leg));
+  const kept = refusedLegs.filter((leg) => !voidableLeg(order, tillMethods, leg));
+  // A terminal leg carries no units, so a per-item pick holds Send back.
+  const sendBlocked = device && (!ready || pick !== null);
   const canComplete = !pending && balance === 0 && !order.payments.some(isInMotion) && refused.length === 0;
   // ADR-090 gate 36 (desk Q4): changeDueMinor counts locked legs; what they hold beyond the total is the store's refund due, never till change.
   const refundDue = Math.min(order.changeDueMinor, lockedRefundDueMinor(order));
@@ -276,7 +315,46 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
   }
   if (method && (beforeTake || pending)) latest.current.input = takeInput(method);
 
+  /** Send: one pending leg through sale.collectTerminalLeg, which owns every write to it; the take claim holds until the collect settles, even past an unmount. */
+  async function collect(deviceMethod: PaymentMethodDescriptor) {
+    const reader = driverStatus.reader;
+    if (!driver || !ready || !reader || pending || voiding || pick !== null) return;
+    const orderId = order.id;
+    const { amountMinor } = takeInput(deviceMethod);
+    // The reader is asked for the recorded leg, which addTender caps at the balance less the legs in motion: the view shows that.
+    const shownMinor = Math.min(amountMinor, Math.max(0, balance - inMotionMinor(order.payments)));
+    const frozen = beforeTake ? snapshot() : '';
+    if (!claimTake(orderId)) return;
+    try {
+      setUnrecorded(false);
+      if (beforeTake) {
+        let answer: boolean;
+        try { answer = await beforeTake({ methodId: deviceMethod.id, amountMinor: figures.appliedMinor }); } catch { answer = false; }
+        if (answer !== true || !mounted.current) return;
+        if (snapshot() !== frozen) { setSaleChanged(true); return; }
+      }
+      setTerminal({ phase: 'collecting', amountMinor: shownMinor, outcome: null, failureReason: null, method: deviceMethod, driver });
+      let result: Awaited<ReturnType<Sale['collectTerminalLeg']>>;
+      try { result = await latest.current.sale.collectTerminalLeg({ driver, method: deviceMethod, amountMinor, transport: reader.transport }); }
+      catch {
+        // collectTerminalLeg never throws, but a host's wrapped sale can: end on the failed view so the cashier has a way out.
+        if (mounted.current) setTerminal((current) => current && { ...current, phase: 'final', outcome: 'failed', failureReason: null });
+        return;
+      }
+      // The leg is already written by the core; an unmounted pane only drops its view.
+      if (!mounted.current) return;
+      // The leg is reported to onTaken even if the stage changed meanwhile: the money was taken on the reader.
+      if (result.outcome === 'captured' || result.outcome === 'authorized') { setTerminal(null); takenNow.current(result.legId, {}); }
+      else if (result.outcome === 'failed' || result.outcome === 'voided') {
+        const outcome = result.outcome;
+        setTerminal((current) => current && { ...current, phase: 'final', outcome, failureReason: result.failureReason });
+      } else if (result.outcome === 'refused') { setTerminal(null); setRefusal(true); }
+      else { setTerminal(null); if (!PARTIAL_REASONS.includes(result.failureReason)) setUnrecorded(true); }
+    } finally { releaseTake(orderId); }
+  }
+
   function take() {
+    if (method && device) { void collect(method); return; }
     if (!method || pickRefused || pending || voiding) return;
     if (saleChanged) setSaleChanged(false);
     const input = latest.current.input ?? takeInput(method);
@@ -292,6 +370,17 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
       setApprovals((previous) => [...previous, { orderId: order.id, frozen, input, units: pick === null ? {} : pick.picks }]);
     })();
   }
+
+  if (terminal) return <View dataSet={{ print: 'hide' }} testID="tender-pane" className="gap-4 bg-card p-4">
+    <TerminalLegView amountMinor={terminal.amountMinor} currency={order.currency} phase={terminal.phase} outcome={terminal.outcome} failureReason={terminal.failureReason}
+      method={terminal.method} driver={terminal.driver} onChooseAnother={() => setTerminal(null)}
+      onCancel={() => {
+        setTerminal((current) => current && { ...current, phase: 'cancelling' });
+        // The collect's own cancelled result ends it; collectTerminalLeg voids the leg.
+        void terminal.driver.cancel?.().catch(() => { /* the reader's own result still settles the collect */ });
+      }}
+      onRetry={() => { setTerminal(null); void collect(terminal.method); }} />
+  </View>;
 
   if (cancelling) return <View dataSet={{ print: 'hide' }} testID="tender-pane" className="gap-4 bg-card p-4">
     <CancelPaymentView sale={sale} methods={methods} beforeVoid={beforeVoid} afterVoid={afterVoid} onClose={() => setCancelling(false)} />
@@ -334,7 +423,7 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
     {ledger ? <TenderLedger sale={sale} methods={methods} confirmVoid={confirmVoid} beforeVoid={beforeVoid} afterVoid={afterVoid} partialDriver={partialDriver} /> : null}
 
     {/* cardReference holds only for an external leg; the edit keeps that leg's method and its own methodId. */}
-    {cardReference ? <TextInput accessibilityLabel={t('tender.terminal_reference')} placeholder={t('tender.terminal_reference')} maxLength={REFERENCE_MAX}
+    {cardReference && !device ? <TextInput accessibilityLabel={t('tender.terminal_reference')} placeholder={t('tender.terminal_reference')} maxLength={REFERENCE_MAX}
       value={prefill.reference ?? ''} onChangeText={(text) => sale.setTender({ method: 'external', ...(prefill.methodId !== undefined ? { methodId: prefill.methodId } : {}), amountMinor: prefill.amountMinor, reference: text })}
       className="rounded-md border border-border px-3 py-2 text-foreground" /> : null}
 
@@ -347,6 +436,7 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
               if (!tile) return <View key={column} className="min-w-0 flex-1" />;
               const selected = tile.id === state.methodId;
               const Icon = tile.kind === 'cash' ? BanknoteIcon : CreditCardIcon;
+              const tileDevice = tile.capture.mode === 'device';
               return <View key={tile.id} className="min-w-0 flex-1">
                 <Pressable key={tile.id} testID={`tender-method-${tile.id}`} accessibilityRole="button" accessibilityState={{ selected: tile.id === state.methodId }}
                   // react-native-web does not render accessibilityState.selected.
@@ -355,6 +445,7 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
                   className={cn('min-h-16 items-center justify-center gap-1 rounded-md border bg-card px-2 py-2', selected ? 'border-primary bg-muted' : 'border-border')}>
                   <Icon size={20} testID={`tender-method-${tile.id}-icon`} />
                   <Text numberOfLines={2} className="text-center font-semibold text-foreground">{tile.title}</Text>
+                  {tileDevice ? <DeviceTileStatus id={tile.id} driver={drivers?.get(tile.capture.provider)} selected={selected} /> : null}
                   {offline ? <Text testID={`tender-method-${tile.id}-offline`} className="text-sm text-muted-foreground">{t('tender.offline_tile')}</Text> : null}
                 </Pressable>
               </View>;
@@ -363,7 +454,7 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
         ))}
       </View>
       {planned ? <Text testID="tender-plan" className="text-sm text-muted-foreground">{t('pos_checkout.n_of_ways', { n: planned.label.n, ways: planned.label.ways })}</Text> : null}
-      {method && wireMethodOf(method) === 'external' ? <TextInput accessibilityLabel={t('tender.terminal_reference')} placeholder={t('tender.terminal_reference')} maxLength={REFERENCE_MAX}
+      {method && wireMethodOf(method) === 'external' && !device ? <TextInput accessibilityLabel={t('tender.terminal_reference')} placeholder={t('tender.terminal_reference')} maxLength={REFERENCE_MAX}
         value={reference} onChangeText={setReference} editable={!pending} className="rounded-md border border-border px-3 py-2 text-foreground" /> : null}
       {state.splitView && !plan ? percent ? <>
         <Text testID="tender-percent-heading" className="text-center text-sm text-muted-foreground">{t('pos_checkout.percent_of_the_rest')}</Text>
@@ -422,11 +513,13 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
             : figures.entryMinor === balanceChip ? t('pos_checkout.full_balance_label') : t('pos_checkout.full_balance', { amount: money(balanceChip) })}</Text>
         </Pressable> : null}
       </View> : null}
+      {method && device && driver ? <ReaderConnection driver={driver} method={method} onOpenSettings={onOpenReaderSettings} disabled={pending} /> : null}
       <Keypad testID="tender-keypad" rows={keypadRows(t)} onPress={(name) => send({ type: 'key', key: name as TenderKey })} />
       {refusal ? <Text accessibilityRole="alert" className="text-destructive">{t('tender.not_taken')}</Text> : null}
-      {method ? <Pressable testID="tender-take" accessibilityRole="button" aria-busy={pending || undefined} disabled={cannotTake || pending || voiding}
-        onPress={take} className={cn('rounded-md bg-primary px-4 py-3', cannotTake && 'opacity-50')}>
-        <Text className="text-center font-semibold text-primary-foreground">{t('pos_checkout.take_amount_in', { amount: money(figures.appliedMinor), method: method.title })}</Text>
+      {unrecorded ? <Text accessibilityRole="alert" testID="tender-terminal-unrecorded" className="text-destructive">{t('pos_checkout.terminal_unrecorded')}</Text> : null}
+      {method ? <Pressable testID="tender-take" accessibilityRole="button" aria-busy={pending || undefined} disabled={cannotTake || pending || voiding || sendBlocked}
+        onPress={take} className={cn('rounded-md bg-primary px-4 py-3', (cannotTake || sendBlocked) && 'opacity-50')}>
+        <Text className="text-center font-semibold text-primary-foreground">{t(device ? 'pos_checkout.send_amount_to' : 'pos_checkout.take_amount_in', { amount: money(figures.appliedMinor), method: method.title })}</Text>
       </Pressable> : null}
     </View> : null}
 
@@ -434,11 +527,11 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
     {refused.length > 0 ? <>
       <Text testID="tender-store-holds" className="text-foreground">{kept.length ? t('pos_checkout.store_holds_park', { amount: money(kept.reduce((total, leg) => total + leg.amountMinor, 0)) })
         : t('pos_checkout.store_holds_payment', { amount: money(refusedMinor) })}</Text>
-      {refusedLegs.filter((leg) => !heldTillLeg(order, leg)).map((leg) => voidableLeg(order, offered, leg)
+      {refusedLegs.filter((leg) => !heldTillLeg(order, leg)).map((leg) => voidableLeg(order, tillMethods, leg)
         ? <Pressable key={leg.id} testID={`tender-leg-${leg.id}-refused-void`} accessibilityRole="button" disabled={pending} onPress={() => sale.voidTender(leg.id)} className={button}>
           <Text className="text-center text-foreground">{t('pos_checkout.cancel_payment')}</Text>
         </Pressable>
-        : <Text key={leg.id} testID={`tender-leg-${leg.id}-refused-refund`} className="text-foreground">{cancelLine(t, money, leg, legDescriptor(offered, leg), false, leg.amountMinor)}</Text>)}
+        : <Text key={leg.id} testID={`tender-leg-${leg.id}-refused-refund`} className="text-foreground">{cancelLine(t, money, leg, legDescriptor(tillMethods, leg), false, leg.amountMinor, legTitle(methods, leg))}</Text>)}
     </> : null}
     <Pressable testID="tender-complete" accessibilityRole="button" disabled={!canComplete} onPress={sale.complete}
       className={cn('rounded-md bg-primary px-4 py-3', !canComplete && 'opacity-50')}>

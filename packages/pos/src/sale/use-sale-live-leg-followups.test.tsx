@@ -5,7 +5,7 @@ import { createRxDatabase, type RxDatabase } from 'rxdb';
 import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
 import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
 import { wooProductTraits as traits } from '@tallyui/connector-woocommerce';
-import type { TaxRounding } from '@tallyui/core';
+import { paymentMethodOf, type PaymentMethodDescriptor, type TaxRounding } from '@tallyui/core';
 import { createOrderBuilder, orderDraftSchema, writeOrderDraft, type Order } from '../order';
 import { PAYLOAD_STRING_MAX } from '../pos-order/command';
 import { isLiveLeg } from '../order/order-builder';
@@ -107,6 +107,23 @@ describe('useSale live-leg follow-ups (#1059 review)', () => {
       expect(driver.void).toHaveBeenCalledExactlyOnceWith({ legId: id, providerRefs: { transaction: 123 }, amountMinor: 900, currency: result.current.order.currency });
     });
     expect(result.current.order.payments[0]).toMatchObject({ status: 'voided', partial: { resolution: 'voided' } });
+  });
+
+  it("sale.collectTerminalLeg records the leg in the sale's currency and applies the outcome", async () => {
+    const { result } = renderSale();
+    const collect = vi.fn<PaymentDriver['collect']>(async (input) => ({ outcome: 'captured', providerRefs: {}, receipt: {}, amountMinor: input.amountMinor, transport: input.transport }));
+    const driver = { collect } as unknown as PaymentDriver;
+    const method: PaymentMethodDescriptor = { ...paymentMethodOf('external'), id: 'reader', capture: { mode: 'device', provider: 'stub', hardware: null } };
+    let legId: string | null = null;
+    await act(async () => {
+      const leg = await result.current.collectTerminalLeg({ driver, method, amountMinor: 1000, transport: 'bluetooth' });
+      expect(leg).toMatchObject({ outcome: 'captured', amountMinor: 1000, failureReason: null });
+      legId = leg.legId;
+    });
+    expect(collect).toHaveBeenCalledOnce();
+    expect(collect.mock.calls[0][0]).toMatchObject({ legId, amountMinor: 1000, currency: result.current.order.currency, transport: 'bluetooth' });
+    expect(result.current.order.currency).toBe('GBP');
+    expect(result.current.order.payments).toMatchObject([{ id: legId, method: 'external', methodId: 'reader', status: 'captured', amountMinor: 1000 }]);
   });
 
   it('(r12) sale.resolvePartialLeg records a confirmed refund without a driver', async () => {

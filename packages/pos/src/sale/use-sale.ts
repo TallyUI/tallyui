@@ -13,6 +13,7 @@ import { hasUnresolvedPartial, type CashRounding, type Payment } from '../order/
 import { cleanTaxIds, TAX_IDS_INVALID } from '../order/tax-ids';
 import { patchSale } from '../order/tax-exempt';
 import { normalizeTaxExemptReason } from '../order/tax-exempt-reason';
+import { collectTerminalLeg as collectTerminalLegOf, type CollectTerminalLegInput, type TerminalLegResult } from '../payment-driver/collect-terminal-leg';
 import { resolvePartialLeg as resolvePartialLegOf, type ResolvePartialLegResult } from '../payment-driver/resolve-partial-leg';
 import type { PaymentDriver } from '../payment-driver/types';
 import { finalizeOrder, uuidv7, type PosOrder } from '../pos-order';
@@ -1198,6 +1199,10 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       return resolvePartialLegOf(input.action === 'void'
         ? { ...input, sale: result, currency: builderNow.current.getSnapshot().currency }
         : { ...input, sale: result });
+    },
+    /** collectTerminalLeg on this sale, in the sale's currency: records the pending leg, asks the reader, applies the outcome. Call it from a press, never an effect. */
+    collectTerminalLeg(input: Omit<CollectTerminalLegInput, 'sale' | 'currency'>): Promise<TerminalLegResult> {
+      return collectTerminalLegOf({ ...input, sale: result, currency: builderNow.current.getSnapshot().currency });
     },
     setTenderStatus(paymentId: string, status: 'authorized' | 'captured' | 'failed'): boolean {
       if (stageNow.current.kind === 'receipt') { setError(SALE_FINISHED); return false; }

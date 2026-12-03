@@ -187,6 +187,8 @@
 	"pos_checkout.store_holds_park": "The store already holds this sale's payment. The {amount} taken here can only be refunded from the order, so this sale can only be parked.",
 	"pos_checkout.store_holds_payment": "The store already holds this sale's payment. Cancel the {amount} taken here to finish.",
 	"pos_checkout.take_amount_in": "Take {amount} in {method}",
+	"pos_checkout.send_amount_to": "Send {amount} to {method}",
+	"pos_checkout.terminal_unrecorded": "The reader's result was not recorded. Check the reader before you take this payment again.",
 	"pos_checkout.tendered": "Tendered",
 	"pos_checkout.this_payment": "This payment",
 	"pos_checkout.to_pay": "To pay",

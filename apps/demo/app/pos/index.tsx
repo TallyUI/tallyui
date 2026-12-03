@@ -23,6 +23,7 @@ const screens = [
   { href: '/pos/products-edit', label: 'Products edit' },
   { href: '/pos/phone-sale', label: 'Phone sale' },
   { href: '/pos/split-sale', label: 'Split sale' },
+  { href: '/pos/terminal-sale', label: 'Terminal sale' },
   // Checkout
   { href: '/pos/cash-tendered', label: 'CashTendered' },
   { href: '/pos/change-display', label: 'ChangeDisplay' },
