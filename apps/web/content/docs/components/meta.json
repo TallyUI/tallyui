@@ -155,6 +155,9 @@
     "settings-layout",
     "live-tab-screen",
     "store-settings-choice-screen",
+    "---App setup---",
+    "scale-provider",
+    "font-provider",
     "---Translations---",
     "i18n-provider"
   ]
