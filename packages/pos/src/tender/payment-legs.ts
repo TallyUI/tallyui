@@ -12,6 +12,12 @@ const moves: Record<PaymentLegStatus, readonly PaymentLegStatus[]> = {
   voided: [],
 };
 
+/** A leg's capture mode as the till keeps it: absent when not a string; a string of 1 to 32 characters as given; any other string as 'unknown', which is non-manual, so the till fails closed. */
+export function legCaptureMode(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  return value.length > 0 && value.length <= 32 ? value : 'unknown';
+}
+
 /** Defaults legacy legs to captured using v2 payments/types.ts PaymentStatus. */
 export function legStatus(leg: { status?: PaymentLegStatus }): PaymentLegStatus {
   return leg.status ?? 'captured';
@@ -47,7 +53,7 @@ export function canVoidLeg(leg: { status?: PaymentLegStatus }, method: PaymentMe
   return method.capabilities.void && (isInMotion(leg) || (legStatus(leg) === 'captured' && method.capture.mode === 'manual'));
 }
 
-/** voidTender only writes the sale: it never asks the reader. A non-manual leg is voidable only while the reader holds nothing.
+/** voidTender only writes the sale: it never asks the reader. A non-manual leg is voidable here only while pending, and a pending leg may still be mid-collect or unrecorded on the reader: the caller owns the reader side.
  * Release a hold or charge on the reader (resolvePartialLeg for partials; full legs are a separate reader-side release). */
 export function tillCanVoidLeg(leg: { method: string; status?: PaymentLegStatus; captureMode?: string }): boolean {
   if ((leg.captureMode ?? 'manual') === 'manual') {

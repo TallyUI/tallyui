@@ -119,6 +119,12 @@ it.each([['T-collect-capt', 'captured', PAYMENT_TAKEN], ['T-collect-auth', 'auth
   expect(cancel(sale)).toBe(true);
 });
 
+it('T-live-no-mode', () => {
+  const sale = renderSale();
+  act(() => { sale.current.addTender({ method: 'external', amountMinor: 1000, status: 'pending' }); });
+  expect(sale.current.order.payments[0]).not.toHaveProperty('captureMode');
+});
+
 describe('resumed sale', () => {
   let db: RxDatabase<{ order_drafts: RxCollection; pos_orders: RxCollection<PosOrder>; register_sessions: RegisterSessionCollection }>;
   beforeEach(async () => {
@@ -127,6 +133,20 @@ describe('resumed sale', () => {
     await db.addCollections({ order_drafts: { schema: orderDraftSchema }, pos_orders: posOrderCollection(), register_sessions: registerSessionCreator() });
   });
   afterEach(async () => { await db.remove(); });
+
+  it.each(['', 'x'.repeat(33)])('T-live-bad-mode: %s', async captureMode => {
+    const sale = renderSale(db.order_drafts), orderId = sale.current.order.id;
+    act(() => {
+      const id = sale.current.addTender({ method: 'external', amountMinor: 1000, status: 'pending', captureMode });
+      expect(sale.current.setTenderStatus(id!, 'authorized')).toBe(true);
+    });
+    const [leg] = sale.current.order.payments;
+    expect(leg).toMatchObject({ status: 'authorized', captureMode: 'unknown' });
+    checkVoid(sale, 'not_voidable');
+    await act(async () => { expect(await sale.current.park()).toBeNull(); });
+    await act(async () => { expect(await sale.current.resume(orderId)).toBeNull(); });
+    expect(sale.current.voidRefusal(leg.id)).toBe('not_voidable');
+  });
 
   it('T-D-resumed', async () => {
     const sale = renderSale(db.order_drafts), id = sale.current.order.id;

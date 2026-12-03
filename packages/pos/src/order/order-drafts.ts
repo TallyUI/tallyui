@@ -3,7 +3,7 @@ import type { RxCollection, RxJsonSchema } from 'rxdb';
 import type { TaxContext } from '../tax/types';
 import { customerRefusal } from '../pos-order/command';
 import { tillPayments } from '../pos-order/till-payments';
-import { capturedMinor, countsTowardPaid, isInMotion } from '../tender/payment-legs';
+import { capturedMinor, countsTowardPaid, isInMotion, legCaptureMode } from '../tender/payment-legs';
 import { couponPricingBasis, createOrderBuilder, isLiveLeg, type OrderBuilder } from './order-builder';
 import { isTakenAt } from './taken-at';
 import type { CashRounding, CashRoundingPart, Order, Payment } from './types';
@@ -155,6 +155,7 @@ export function restoreOrderDraft(saved: Order & { cashRoundingParts?: unknown }
   // Payments come first so that a held paid draft's lines are held when they are added (row 497).
   // Restore payments
   for (const payment of saved.payments) {
+    const captureMode = legCaptureMode(payment.captureMode);
     builder.addPayment({
       id: payment.id,
       method: payment.method,
@@ -168,7 +169,7 @@ export function restoreOrderDraft(saved: Order & { cashRoundingParts?: unknown }
       ...(payment.locked !== undefined ? { locked: payment.locked } : {}),
       ...(payment.reopened !== undefined ? { reopened: payment.reopened } : {}),
       ...(payment.methodId !== undefined ? { methodId: payment.methodId } : {}),
-      ...(typeof payment.captureMode === 'string' && payment.captureMode.length > 0 && payment.captureMode.length <= 32 ? { captureMode: payment.captureMode } : {}),
+      ...(captureMode !== undefined ? { captureMode } : {}),
       ...(payment.units !== undefined ? { units: payment.units } : {}),
       ...(isTakenAt(payment.takenAt) ? { takenAt: payment.takenAt } : {}),
       ...(typeof payment.sessionId === 'string' ? { sessionId: payment.sessionId } : {}),
