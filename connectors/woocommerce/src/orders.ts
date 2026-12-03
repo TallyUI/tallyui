@@ -54,6 +54,11 @@ const wpId = (value: string | undefined) => (value && /^\d+$/.test(value) && val
 
 const PAYMENT_KINDS: Record<string, PaymentMethodKind> = { pos_cash: 'cash', pos_card: 'external' };
 
+/** Ledger rows that hold no money; every other status (captured, authorized, pending, refunded, …) means money moved or may. */
+export const LEDGER_NO_MONEY_STATUSES = new Set(['failed', 'voided']);
+/** Only an explicit null or empty date is unpaid; an absent key is an incomplete record, and the check fails closed. */
+export const blankPaidDate = (value: unknown) => value === null || value === '';
+
 /** The `_wcpos_payments` ledger: absent, readable (schema 1 with a payments array), or present but unreadable. */
 export function paymentLedger(metaData: unknown): { present: boolean; payments: unknown[] | null } {
   const entry = rows(metaData).find((meta) => meta.key === '_wcpos_payments');

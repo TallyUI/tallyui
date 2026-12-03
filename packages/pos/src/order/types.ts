@@ -113,6 +113,10 @@ export interface LineItem {
   netMicros?: string;
   totalMinor?: number;
   custom?: true;
+  /** Custom lines only (ADR-099): the store product is virtual; sent at order.create 14. */
+  virtual?: true;
+  /** Custom lines only (ADR-099): the store product is downloadable; sent at order.create 14. */
+  downloadable?: true;
   taxStatus?: 'none';
   productId: string;
   variantId?: string;
@@ -274,6 +278,10 @@ export interface AddLineInput {
   /** Add as its own line: never merged into an equal line (a draft's lines restore one for one). */
   separate?: true;
   custom?: true;
+  /** Custom lines only (ADR-099); a non-custom line throws. */
+  virtual?: true;
+  /** Custom lines only (ADR-099); a non-custom line throws. */
+  downloadable?: true;
   taxStatus?: 'taxable' | 'none';
   variantId?: string;
   name: string;

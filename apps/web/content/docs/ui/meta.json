@@ -12,6 +12,9 @@
     "loader",
     "skeleton",
     "badge",
+    "status-badge",
+    "tone-disc",
+    "notice",
     "avatar",
     "---Interactive---",
     "button",
@@ -37,6 +40,7 @@
     "---Overlay---",
     "dialog",
     "alert-dialog",
+    "confirm-dialog",
     "popover",
     "tooltip",
     "hover-card",
@@ -46,6 +50,8 @@
     "combobox",
     "dropdown-menu",
     "context-menu",
+    "---Date---",
+    "calendar",
     "---Data---",
     "table"
   ]

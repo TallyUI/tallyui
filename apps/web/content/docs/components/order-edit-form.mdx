@@ -11,7 +11,7 @@ import { OrderEditForm } from '@tallyui/components';
 
 ## Usage
 
-The form only calls back: it never writes to the store itself. The host builds one row per field its connector can write (ADR-100) and maps each store answer to an `OrderEditSaveResult`:
+The form only calls back: it never writes to the store itself. The host builds one row per field its connector can write (ADR-100) and maps each store answer to an `OrderEditSaveResult`. In an app, `useOrderEdit` from [`@tallyui/pos`](/docs/pos#order-editing) builds these rows from the connector. By hand:
 
 ```tsx
 // Illustrative: `orderEdit` is the connector's ADR-100 surface (`Connector.orderEdit`).

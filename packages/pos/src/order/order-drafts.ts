@@ -203,6 +203,8 @@ export function restoreOrderDraft(saved: Order & { cashRoundingParts?: unknown }
       separate: true,
       ...(line.storeLineId !== undefined ? { storeLineId: line.storeLineId } : {}),
       custom: line.custom,
+      ...(line.virtual ? { virtual: line.virtual } : {}),
+      ...(line.downloadable ? { downloadable: line.downloadable } : {}),
       taxStatus: line.taxStatus,
       ...(rederive || taxContext.rounding?.granularity === 'woocommerce' ? { taxClass: line.taxClass } : {}),
       variantId: line.variantId,

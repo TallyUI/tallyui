@@ -205,7 +205,8 @@ export function toWooOrderPayload(envelope: OrderCreateEnvelope, local?: WooLoca
     line_items.push(custom ? {
       product_id: 0, name: custom.name, ...(custom.sku ? { sku: custom.sku } : {}), quantity: line.quantity, subtotal, total,
       tax_class: custom.taxClass ?? '', meta_data: [{ key: '_woocommerce_pos_data',
-        value: JSON.stringify({ price, regular_price, tax_status: custom.taxStatus }) }],
+        value: JSON.stringify({ price, regular_price, tax_status: custom.taxStatus,
+          ...(custom.virtual === true ? { virtual: true } : {}), ...(custom.downloadable === true ? { downloadable: true } : {}) }) }],
     } : { product_id: Number(line.variantId), quantity: line.quantity, subtotal, total,
       ...(lineMeta.length ? { meta_data: lineMeta } : {}) });
   }

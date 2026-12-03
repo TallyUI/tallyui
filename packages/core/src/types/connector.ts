@@ -102,6 +102,8 @@ export interface ServerCapabilities {
   taxExemptCoupons?: boolean;
   /** Absent means the till never asks for or sends a reason; 'optional' sends it at 13; 'required' means the store refuses an exempt order without one; this means something only beside `taxExempt: true`. */
   taxExemptReason?: 'optional' | 'required';
+  /** ADR-099 d2: the custom-line facts this server records at order.create 14; absent means none. */
+  customLineFacts?: { virtual?: true; downloadable?: true };
 }
 
 /** #287, ADR-071. `custom`: the till computes as when absent; that server never emits `figures_mismatch` for subtotal or tax. */
@@ -176,6 +178,17 @@ function parseReceiptEmail(value: unknown, warn?: (reason: string) => void): num
   return undefined;
 }
 
+/** ADR-099 d2: an object whose only keys are `virtual` and/or `downloadable`, each `true`; `{}` is none, anything else warns. */
+function parseCustomLineFacts(value: unknown, warn?: (reason: string) => void): ServerCapabilities['customLineFacts'] {
+  if (value === undefined) return undefined;
+  const entries = typeof value === 'object' && value !== null && !Array.isArray(value) ? Object.entries(value) : undefined;
+  if (entries?.every(([key, flag]) => (key === 'virtual' || key === 'downloadable') && flag === true)) {
+    return entries.length ? Object.fromEntries(entries) : undefined;
+  }
+  warn?.('customLineFacts: expected an object of true flags');
+  return undefined;
+}
+
 const maxVersion = (list: unknown): number | undefined => {
   const valid = Array.isArray(list) ? list.filter((v): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v > 0) : [];
   return valid.length > 0 ? Math.max(...valid) : undefined;
@@ -192,6 +205,7 @@ const maxVersion = (list: unknown): number | undefined => {
  * `customerDisplay` is present only when `parseDisplayAdvertisement` accepts it; a malformed one warns (ADR-085).
  * `receiptEmail` is `v` of `receiptEmail: { v }` when `v` is a safe integer above 0; a malformed one is left out and warns.
  * `pluginContract` is the top-level `pluginContract` when it is a safe integer of 1 or more; a malformed one is left out and warns (#1114).
+ * `customLineFacts` is kept when its only keys are `virtual` and/or `downloadable`, each `true`; `{}` is left out, and any other value is left out and warns (ADR-099).
  * Absent `taxRounding` uses the default; a present malformed value is unknown, so settings wait.
  * A non-object body is also unknown, not a statement of the store's defaults.
  */
@@ -200,7 +214,7 @@ export function parseInfoCapabilities(body: unknown, warn?: (reason: string) => 
     warn?.('non-object info body: capabilities unknown');
     return undefined;
   }
-  const { contracts, taxRounding, lineTax, registerApproval, coupons, customerDisplay, receiptEmail, pluginContract } = body as { contracts?: Record<string, unknown> | null; taxRounding?: unknown; lineTax?: unknown; registerApproval?: unknown; coupons?: unknown; customerDisplay?: unknown; receiptEmail?: unknown; pluginContract?: unknown };
+  const { contracts, taxRounding, lineTax, registerApproval, coupons, customerDisplay, receiptEmail, pluginContract, customLineFacts } = body as { contracts?: Record<string, unknown> | null; taxRounding?: unknown; lineTax?: unknown; registerApproval?: unknown; coupons?: unknown; customerDisplay?: unknown; receiptEmail?: unknown; pluginContract?: unknown; customLineFacts?: unknown };
   const register = maxVersion(contracts?.register);
   const orderRefund = maxVersion(contracts?.['order.refund']);
   const orderReopen = maxVersion(contracts?.['order.reopen']);
@@ -216,6 +230,7 @@ export function parseInfoCapabilities(body: unknown, warn?: (reason: string) => 
   const emailVersion = parseReceiptEmail(receiptEmail, warn);
   const contractOk = typeof pluginContract === 'number' && Number.isSafeInteger(pluginContract) && pluginContract >= 1;
   if (pluginContract !== undefined && !contractOk) warn?.(`malformed pluginContract: ${JSON.stringify(pluginContract)}`);
+  const facts = parseCustomLineFacts(customLineFacts, warn);
   return { orderCreate: maxVersion(contracts?.['order.create']) ?? 1,
     ...(orderRefund !== undefined ? { orderRefund } : {}),
     ...(orderReopen !== undefined ? { orderReopen } : {}),
@@ -224,7 +239,7 @@ export function parseInfoCapabilities(body: unknown, warn?: (reason: string) => 
     ...(parsedLineTax ? { lineTax: parsedLineTax } : {}),
     ...(parsed ? { registerApproval: parsed } : {}), ...(coupons === true ? { coupons: true } : {}),
     ...(display ? { customerDisplay: display } : {}), ...(emailVersion !== undefined ? { receiptEmail: emailVersion } : {}),
-    ...(contractOk ? { pluginContract } : {}) };
+    ...(contractOk ? { pluginContract } : {}), ...(facts ? { customLineFacts: facts } : {}) };
 }
 
 export interface AuthField {

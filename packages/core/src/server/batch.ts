@@ -182,6 +182,13 @@ export function precheckCommand(envelope: Pick<AnyCommandEnvelope | ValidatedCom
   const v12Fields = payload.customer?.taxIds !== undefined ? ['customer.taxIds'] : []
   if (Array.isArray(lines)) lines.forEach((line, index) => { if (line?.sku !== undefined) v12Fields.push(`lines[${index}].sku`) })
   if (payload.meta !== undefined) v12Fields.push('meta')
+  // Version 14 (ADR-099): a custom line's informational facts, in line order, then key order.
+  const v14Fields: string[] = []
+  if (Array.isArray(lines)) lines.forEach((line, index) => {
+    for (const field of ['virtual', 'downloadable'] as const) {
+      if (line?.custom?.[field] !== undefined) v14Fields.push(`lines[${index}].custom.${field}`)
+    }
+  })
   let versionError = command.version < 5 && v5Fields.length ? v5Fields.map(field => `${field} requires version 5`).join('; ')
     : command.version < 6 && v6Fields.length ? v6Fields.map(field => `${field} requires version 6`).join('; ')
     : command.version < 7 && payload.note !== undefined ? 'note requires version 7'
@@ -192,6 +199,7 @@ export function precheckCommand(envelope: Pick<AnyCommandEnvelope | ValidatedCom
     : command.version < 10 && paymentsWithMethodId ? 'payments[].methodId requires version 10'
     : command.version < 12 && v12Fields.length ? v12Fields.map(field => `${field} requires version 12`).join('; ')
     : command.version < 13 && payload.taxExemptReason !== undefined ? 'taxExemptReason requires version 13'
+    : command.version < 14 && v14Fields.length ? v14Fields.map(field => `${field} requires version 14`).join('; ')
     : command.version >= 9 && couponsWithoutLines.length ? 'version 9 requires coupons[].lines'
     : command.version === 8 && payload.taxAddress === undefined ? 'version 8 requires taxAddress'
     : command.version >= 9 && command.version < 11 && payload.taxAddress === undefined && (payload.customer?.billing !== undefined || payload.customer?.shipping !== undefined)

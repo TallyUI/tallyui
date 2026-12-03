@@ -1,0 +1,58 @@
+{
+  "id": 1236,
+  "number": "1236",
+  "status": "pos-open",
+  "currency": "AUD",
+  "total": "25.00",
+  "customer_id": 7,
+  "customer_note": "Leave at the door",
+  "date_created_gmt": "2026-12-01T09:30:00",
+  "date_paid": null,
+  "date_paid_gmt": null,
+  "billing": {
+    "first_name": "Live",
+    "last_name": "Test",
+    "company": "",
+    "address_1": "1 Test Street",
+    "address_2": "",
+    "city": "Testville",
+    "state": "NSW",
+    "postcode": "2000",
+    "country": "AU",
+    "email": "live.test@example.com",
+    "phone": "0400000000"
+  },
+  "shipping": {
+    "first_name": "Live",
+    "last_name": "Test",
+    "company": "",
+    "address_1": "1 Test Street",
+    "address_2": "",
+    "city": "Testville",
+    "state": "NSW",
+    "postcode": "2000",
+    "country": "AU",
+    "phone": ""
+  },
+  "meta_data": [
+    {
+      "id": 501,
+      "key": "_woocommerce_pos_uuid",
+      "value": "1c2d3e4f-5a6b-4c7d-8e9f-a0b1c2d3e4f5"
+    },
+    {
+      "id": 502,
+      "key": "_pos_user",
+      "value": "2"
+    },
+    {
+      "id": 503,
+      "key": "_wcpos_payments",
+      "value": {
+        "schema": 1,
+        "payments": []
+      }
+    }
+  ],
+  "_rxdb_revision": "sha256:5555555555555555555555555555555555555555555555555555555555555555"
+}

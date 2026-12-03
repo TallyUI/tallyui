@@ -29,7 +29,8 @@ const WOO_ORDER_LINES_20_FLOOR: readonly [number, number, number] = [2, 0, 4];
 // 13 is 12 plus taxExemptReason, which this connector does not declare or map (no capability on Woo without Paul; desk ruling, 3 Dec 2026), so the till never builds 13 for Woo and the bytes are 12's.
 // An inclusive-price stock 2.0.7+ store gets 6 (#1667).
 const WOO_ORDER_CREATE_20_9_FLOOR: readonly [number, number, number] = [2, 0, 7];
-const WOO_LEDGER_ORDER_CREATE_VERSION = 13;
+// 14 is 13 plus a custom line's virtual and downloadable, written into `_woocommerce_pos_data` as v2 does; WCPOS has read them since 1.9.0 (ADR-099 d7).
+const WOO_LEDGER_ORDER_CREATE_VERSION = 14;
 const WOO_TAX_EXEMPT_20_FLOOR: readonly [number, number, number] = [2, 0, 5];
 // Stock 2.0.4 to 2.0.6 stop at 6: v7's note and v8's tax address were proven only from 2.0.7 (20 Nov stock 2.0.4 proof; desk ruling).
 const WOO_ORDER_LINES_20_CAP = 6;
@@ -60,6 +61,11 @@ export function wooPluginSupportsCoupons(version: unknown): boolean {
 /** WCPOS 2.0.0 and later serve wcpos/v2/refunds; a 2.0.0 prerelease, a 1.x or an unreadable version does not count. */
 export function wooPluginSupportsRefunds(version: unknown): boolean {
   return atLeast(version, [2, 0, 0]);
+}
+
+/** WCPOS 2.0.4 and later: the push/orders update and Protocol 3 gate ADR-100's order edit needs (condition 2). */
+export function wooPluginSupportsOrderEdit(version: unknown): boolean {
+  return atLeast(version, [2, 0, 4]);
 }
 
 /** A plain `1.10.N` with N >= 20 and no prerelease or build suffix: the stock 1.10 line the version route serves. */
@@ -251,7 +257,7 @@ export async function readWooCapabilities(context: SyncContext): Promise<ServerC
     }
     const linesVersion = coupons ? WOO_TAX_ADDRESS_ORDER_CREATE_VERSION : WOO_ORDER_CREATE_VERSION;
     const fork = capabilities.includes('order_create_v5');
-    // The flag decides when present; else stock 2.0.7+ gets WOO_LEDGER_ORDER_CREATE_VERSION (13) unless prices include tax (6, #1667); 2.0.4 to 2.0.6 get 6, stock 1.10.20+ with no array gets 7; a failed /status gets 3.
+    // The flag decides when present; else stock 2.0.7+ gets WOO_LEDGER_ORDER_CREATE_VERSION (14) unless prices include tax (6, #1667); 2.0.4 to 2.0.6 get 6, stock 1.10.20+ with no array gets 7; a failed /status gets 3.
     const orderCreate = flagged === undefined ? WOO_BASE_ORDER_CREATE_VERSION : fork ? linesVersion
       : wooOnOrderLines20Line(wcposVersion) ? (atLeast(wcposVersion, WOO_ORDER_CREATE_20_9_FLOOR) && stores[0].prices_include_tax !== 'yes' ? WOO_LEDGER_ORDER_CREATE_VERSION : Math.min(WOO_ORDER_LINES_20_CAP, linesVersion))
       : !flagged && wooOnOrderLinesLine(wcposVersion) ? Math.min(WOO_ORDER_LINES_VERSION_CAP, linesVersion) : WOO_BASE_ORDER_CREATE_VERSION;
@@ -271,6 +277,7 @@ export async function readWooCapabilities(context: SyncContext): Promise<ServerC
       ...(thresholdMinor !== undefined ? { registerApproval: { thresholdMinor } } : {}),
       // WCPOS 2.0's per-store register_sessions setting: the register transport sends to sessions, movements and closures.
       ...(stores[0].register_sessions === true ? { register: 3 } : {}),
+      ...(orderCreate === 14 ? { customLineFacts: { virtual: true, downloadable: true } } : {}),
     };
   } catch (error) {
     if (error instanceof ConnectorUnauthorizedError) throw error;
