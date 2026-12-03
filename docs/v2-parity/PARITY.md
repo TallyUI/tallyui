@@ -644,6 +644,7 @@ payments, plus Delete, Refund, Sync, Close, Receipt and Re-open.
 - the Edit tab is ADR-100 (`orderEdit`); known gap, stricter than v2 and accepted on 3 Dec 2026: Tally Woo keeps Cancelled
   unavailable while any captured, pending or authorized POS payment row remains, even after a full refund, where v2 nets
   refunds (`allowedOrderStatuses`).
+- Woo order Edit: Pending payment is not offered on a completed POS sale; reopen it on the till (ADR-090).
 
 ## Refund
 

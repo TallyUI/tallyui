@@ -43,7 +43,7 @@ const STATUS_LABELS: Record<string, string> = { pending: 'Pending payment', 'on-
 const option = (value: string) => ({ value, label: STATUS_LABELS[value] });
 
 /** ADR-100 condition 4 follows settle's unpaid rule; the store's own rule is Ledger::balance() and Sale_State::has_money(). */
-function cancelBlock(row: Row): null | 'money' | 'unreadable' {
+function cancelBlock(row: Row): null | 'money' | 'in_motion' | 'unreadable' {
   const entries = Array.isArray(row.meta_data) ? row.meta_data.filter((meta) => isRow(meta) && meta.key === '_wcpos_payments') : [];
   // paymentLedger reads the first entry only; a second one could hold money the first does not show.
   if (entries.length > 1) return 'unreadable';
@@ -51,6 +51,7 @@ function cancelBlock(row: Row): null | 'money' | 'unreadable' {
   if (ledger.present) {
     if (ledger.payments === null) return 'unreadable';
     if (!ledger.payments.every((payment): payment is { status: string } => isRow(payment) && typeof payment.status === 'string')) return 'unreadable';
+    if (ledger.payments.some(({ status }) => status === 'pending' || status === 'authorized')) return 'in_motion';
     if (ledger.payments.some((payment) => !LEDGER_NO_MONEY_STATUSES.has(payment.status))) return 'money';
   }
   if (!blankPaidDate(row.date_paid) || !blankPaidDate(row.date_paid_gmt)) return 'money';
@@ -98,12 +99,17 @@ function toSnapshot(row: Row, revision: unknown, version: unknown): OrderEditSna
     snapshot.readOnly = { status: { value: readOnlyStatus, reason: value === 'pos-open' ? 'Open on a till' : `Not editable from ${label}` } };
     return snapshot;
   }
+  // Reopening from the order view belongs to ADR-090, not orderEdit: never trigger stock WCPOS's reopen-on-pending here.
+  const completed = Array.isArray(row.meta_data) && row.meta_data.some((meta) => isRow(meta) && (meta.key === '_wcpos_completed_at' || meta.key === '_wcpos_completions'));
+  const options = completed ? [option('on-hold')] : [option('pending'), option('on-hold')];
+  const unavailable = completed ? [{ ...option('pending'), reason: 'Reopen the sale on the till' }] : [];
   // Stock WCPOS cancels an order with captured money, so Cancelled is offered only when the payments show none (condition 4).
   const block = cancelBlock(row);
-  snapshot.status = block === null
-    ? { value, label, options: [option('pending'), option('on-hold'), option('cancelled')] }
-    : { value, label, options: [option('pending'), option('on-hold')],
-      unavailable: [{ ...option('cancelled'), reason: block === 'money' ? 'Refund the payment first' : "Can't check payments" }] };
+  if (block === null) options.push(option('cancelled'));
+  else unavailable.push({ ...option('cancelled'), reason: {
+    in_motion: 'Payment in progress. Finish or cancel it first.', money: 'Refund the payment first', unreadable: "Can't check payments",
+  }[block] });
+  snapshot.status = { value, label, options, ...(unavailable.length ? { unavailable } : {}) };
   return snapshot;
 }
 

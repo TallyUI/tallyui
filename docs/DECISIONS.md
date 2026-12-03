@@ -7840,6 +7840,7 @@ interface OrderCreatePayload {
        - any paid or complete status (ADR-090: the till never writes a paid status);
        - refunded (only `order.refund` reaches it).
      - **Woo:** the options are pending, on-hold and cancelled (`Pushable_Document.php:36` without pos-open). The row is offered only when the current status is itself pushable. Cancelled is left out while captured money can still be refunded (v2's `derive.ts:113-127` rule, read from the order's payments).
+     - Gap (desk 3 Dec 2026): on a completed POS sale (`_wcpos_completed_at` or `_wcpos_completions` present) Pending payment is unavailable with 'Reopen the sale on the till'; reopen from the order view is ADR-090's job, not orderEdit's. Pending or authorized ledger rows give 'Payment in progress. Finish or cancel it first.'
      - **Medusa and Vendure:** the status row is read-only in this ADR. Their cancel and complete are workflows with money and fulfilment effects (`cancel-order.js:38-48`; `default-order-process.js:56-114`), so each needs its own decision.
   7. **Audit: the till writes no note of its own. The platform's record is the audit.**
      - Medusa records order changes with `created_by` (`update-order.js:131-201`).

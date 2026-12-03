@@ -224,6 +224,24 @@ describe('wooOrderEdit read and snapshot', () => {
   });
 });
 
+describe('wooOrderEdit Pending payment on a completed POS sale', () => {
+  const completedAt = { key: '_wcpos_completed_at', value: '' };
+  const completions = { key: '_wcpos_completions', value: [] };
+  const reopen = { ...PENDING, reason: 'Reopen the sale on the till' };
+  const failed = ledger([payment('failed')]);
+  it.each([
+    ['S2-a', withMeta([completedAt, failed]), ON_HOLD, [ON_HOLD, CANCELLED], [reopen]],
+    ['S2-b', withMeta([completions, ledger([payment('captured')])]), ON_HOLD, [ON_HOLD], [reopen, { ...CANCELLED, reason: 'Refund the payment first' }]],
+    ['S2-c', withMeta([completedAt, failed], { status: 'pending' }), PENDING, [ON_HOLD, CANCELLED], [reopen]],
+    ['S2-d', withMeta([failed]), ON_HOLD, [PENDING, ON_HOLD, CANCELLED], undefined],
+  ] as const)('%s: preserves the current status and offers only allowed targets', async (_id, order, current, options, unavailable) => {
+    const snapshot = await shop({ order }).read();
+    expect(snapshot?.status?.value).toBe(current.value);
+    expect(snapshot?.status?.options).toEqual(options);
+    expect(snapshot?.status?.unavailable).toStrictEqual(unavailable);
+  });
+});
+
 describe('wooOrderEdit condition 4 (Cancelled only with no money on the order)', () => {
   const blocked = (reason: string) => [{ value: 'cancelled', label: 'Cancelled', reason }];
 
@@ -254,7 +272,7 @@ describe('wooOrderEdit condition 4 (Cancelled only with no money on the order)',
     expect(snapshot?.status?.unavailable).toStrictEqual(blocked("Can't check payments"));
   });
 
-  it('c4a condition 4: one captured row hides Cancelled and lists it unavailable: Refund the payment first', async () => {
+  it('N2-c / c4a condition 4: one captured row hides Cancelled and lists it unavailable: Refund the payment first', async () => {
     const snapshot = await shop({ order: onHoldCaptured }).read();
     expect(snapshot?.status?.options.map(({ value }) => value)).toEqual(['pending', 'on-hold']);
     expect(snapshot?.status?.unavailable).toStrictEqual(blocked('Refund the payment first'));
@@ -266,12 +284,15 @@ describe('wooOrderEdit condition 4 (Cancelled only with no money on the order)',
     expect(store.posts()).toEqual([]);
   });
 
-  it('c4c condition 4: a pending or an authorized row hides Cancelled with Refund the payment first', async () => {
-    for (const rows of [[payment('captured'), payment('pending')], [payment('authorized')]]) {
-      const snapshot = await shop({ order: withMeta([ledger(rows)]) }).read();
-      expect(snapshot?.status?.options.map(({ value }) => value)).toEqual(['pending', 'on-hold']);
-      expect(snapshot?.status?.unavailable).toStrictEqual(blocked('Refund the payment first'));
-    }
+  it.each([
+    ['c4c', [payment('captured'), payment('pending')], 'Payment in progress. Finish or cancel it first.'],
+    ['N2-a', [payment('authorized')], 'Payment in progress. Finish or cancel it first.'],
+    ['N2-b', [payment('pending'), payment('captured')], 'Payment in progress. Finish or cancel it first.'],
+    ['N2-d', [payment('authorized'), {}], "Can't check payments"],
+  ] as const)('%s: unreadable payments take precedence over in-progress payments, then other money', async (_id, rows, reason) => {
+    const snapshot = await shop({ order: withMeta([ledger(rows)]) }).read();
+    expect(snapshot?.status?.options.map(({ value }) => value)).toEqual(['pending', 'on-hold']);
+    expect(snapshot?.status?.unavailable).toStrictEqual(blocked(reason));
   });
 
   it('c4d condition 4: only failed and voided rows offer Cancelled', async () => {
