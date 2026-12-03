@@ -143,7 +143,7 @@ export function ProductTable({
   const skeletonRow = Math.max(SKELETON_ROW_HEIGHT, thumbnail ? thumb + SKELETON_THUMB_PAD : 0);
   const addButton = showAddButton && onSelect !== undefined;
   const resolvedColumns = useMemo(() => columns ?? (traits
-    ? defaultProductColumns(traits, context, { currencySymbol }) : []), [columns, traits, traitsProp, context, currencySymbol]);
+    ? defaultProductColumns(traits, context, { currencySymbol }) : []), [columns, traits, context, currencySymbol]);
   const [internalSort, setInternalSort] = useState(defaultSort);
   const [skeletonHeight, setSkeletonHeight] = useState(0);
   const activeSort = sort === undefined ? internalSort : sort;
