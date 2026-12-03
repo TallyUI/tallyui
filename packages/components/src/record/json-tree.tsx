@@ -1,6 +1,7 @@
 import { useState, type JSX } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { useT } from '../i18n';
+import { CopyIcon } from '../ui/icon/copy-icon';
 
 export interface JsonTreeProps {
   /** The record to show. undefined shows `emptyText`. */
@@ -42,7 +43,7 @@ function JsonNode({ value, label, name, path, ancestors, collapsed, testID, copy
     <Pressable accessibilityRole="button" className="px-2"
       accessibilityLabel={name === undefined ? t('json_tree.copy_all') : t('common.copy_value', { label: name })}
       testID={`${testID}-copy-${path}`} onPress={() => copyText(read())}>
-      <Text className={`${font} text-muted-foreground`}> ⧉</Text>
+      <View className="h-4 justify-center text-muted-foreground"><CopyIcon size={12} /></View>
     </Pressable>);
   let text = 'undefined';
   let color = undefinedColor;
