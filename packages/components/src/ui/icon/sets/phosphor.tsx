@@ -92,6 +92,14 @@ function PhosphorClose(props: SvgProps) {
   );
 }
 
+function PhosphorCopy(props: SvgProps) {
+  return (
+    <Svg {...props} viewBox="0 0 256 256">
+      <Path fill="currentColor" d="M216 32H88a8 8 0 0 0-8 8v40H40a8 8 0 0 0-8 8v128a8 8 0 0 0 8 8h128a8 8 0 0 0 8-8v-40h40a8 8 0 0 0 8-8V40a8 8 0 0 0-8-8m-56 176H48V96h112Zm48-48h-32V88a8 8 0 0 0-8-8H96V48h112Z" />
+    </Svg>
+  );
+}
+
 function PhosphorCustomer(props: SvgProps) {
   return (
     <Svg {...props} viewBox="0 0 256 256">
@@ -289,6 +297,7 @@ export const phosphorIconSet: Required<IconSet> = {
   chevronLeft: PhosphorChevronLeft,
   chevronRight: PhosphorChevronRight,
   close: PhosphorClose,
+  copy: PhosphorCopy,
   customer: PhosphorCustomer,
   customers: PhosphorCustomers,
   discount: PhosphorDiscount,

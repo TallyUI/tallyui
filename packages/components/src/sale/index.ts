@@ -21,3 +21,6 @@ export { OpenSaleTabs, type OpenSaleTabsProps } from './open-sale-tabs';
 export { ProductFilterBar, DEFAULT_PRODUCT_FILTERS, PRODUCT_FILTER_CHIPS, type ProductFilterBarProps, type ProductFilterChip, type ProductFilters, type ProductTermFilter, type FilterOption } from './product-filter-bar';
 export { CustomerDisplayScreen } from './customer-display-screen';
 export { CustomerDisplayPairing, type CustomerDisplayPairingProps } from './customer-display-pairing';
+export { ReaderConnection, type ReaderConnectionProps } from './reader-connection';
+export { TerminalLegView, type TerminalLegViewProps, type TerminalLegPhase } from './terminal-leg-view';
+export { useDriverStatus } from './use-driver-status';

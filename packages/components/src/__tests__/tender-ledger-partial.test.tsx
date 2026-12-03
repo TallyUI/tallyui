@@ -16,14 +16,15 @@ const dialog = 'tender-leg-partial-refund-dialog';
 const press = async (id: string) => { await act(async () => { fireEvent.click(screen.getByTestId(id)); }); };
 afterEach(cleanup);
 
-async function seed({ voidMethod, voidable = false, reference = true, location = 'cart' }: {
+async function seed({ voidMethod, voidable = false, reference = true, location = 'cart', chargedMinor = 900 }: {
   voidMethod?: PaymentDriver['void']; voidable?: boolean; reference?: boolean; location?: 'cart' | 'pane' | 'no-driver';
+  chargedMinor?: number;
 } = {}) {
   const methods = [voidable ? { ...method, capabilities: { ...method.capabilities, void: true } } : method];
   const driver: PaymentDriver = {
     provider: 'simulated', capabilities: { discovery: 'harness', cancel: 'app', refund: false },
     availability: () => ({ available: true }), status$: { get: () => ({ connection: 'disconnected', reader: null }), subscribe: () => () => {} },
-    collect: async () => ({ outcome: 'captured', amountMinor: 900, receipt: {}, providerRefs: reference ? { reference: 'R-77' } : {}, transport: 'bluetooth' }),
+    collect: async () => ({ outcome: 'captured', amountMinor: chargedMinor, receipt: {}, providerRefs: reference ? { reference: 'R-77' } : {}, transport: 'bluetooth' }),
     ...(voidMethod ? { void: voidMethod } : {}),
   };
   const partialDriver = () => driver;
@@ -38,7 +39,8 @@ async function seed({ voidMethod, voidable = false, reference = true, location =
   let legId!: string;
   await act(async () => {
     const result = await collectTerminalLeg({ sale, method, driver, amountMinor: 1000, currency: 'EUR', transport: 'bluetooth' });
-    expect(result).toMatchObject({ outcome: 'unrecorded', failureReason: 'under_charge', chargedMinor: 900 });
+    if (chargedMinor === 900) expect(result).toMatchObject({ outcome: 'unrecorded', failureReason: 'under_charge', chargedMinor: 900 });
+    else expect(result).toMatchObject({ outcome: 'unrecorded', failureReason: 'over_charge', chargedMinor });
     legId = result.legId!;
   });
   const id = (suffix: string) => `tender-leg-${legId}-${suffix}`;
@@ -53,6 +55,15 @@ it('(p1) names the amount taken, requested amount and reference, with only parti
   expect(get('partial-refunded').textContent).toBe("I've refunded it");
   expect(query('void')).toBeNull();
   expect(query('partial-hint')).toBeNull();
+});
+
+it('(p17) names the over-charge and confirms a refund of the full amount taken', async () => {
+  const { id, get, query } = await seed({ chargedMinor: 1100 });
+  expect(get('partial').textContent).toBe(`The reader took ${money(1100)}, more than the ${money(1000)} asked`);
+  expect(query('partial-void')).toBeNull();
+  expect(get('partial-hint').textContent).toBe(`This reader can't void. Refund ${money(1100)} on the reader, then confirm it here.`);
+  await press(id('partial-refunded'));
+  expect(screen.getByTestId(`${dialog}-confirm`).textContent).toBe(`I've refunded ${money(1100)} on the reader, ref R-77`);
 });
 
 it('(p2) directs the cashier to refund on a reader without void', async () => {

@@ -31,18 +31,18 @@ export interface TerminalLegResult {
   /** The leg's recorded amount, which the reader was asked for; null when no leg was recorded. It can be less than requested: addTender caps an external leg at what is due. */
   amountMinor: number | null;
   outcome: TerminalLegOutcome;
-  /** The driver's reason, `invalid_amount`, `under_charge` (partial recorded), `partial_unrecorded` (write refused), a rejection's message, or null. */
+  /** The driver's reason, `invalid_amount`, `under_charge` or `over_charge` (partial recorded), `partial_unrecorded` (write refused), a rejection's message, or null. */
   failureReason: string | null;
   /** The driver's result, or null when collect rejected or never ran. The caller reads providerRefs and receipt from it. */
   collect: CollectResult | null;
-  /** A reader amount different from the leg's recorded amount (amountMinor); the leg keeps its recorded amount. */
+  /** What the reader reports it took, when that differs from the leg or the result failed. On a capture or authorization for a different amount the leg stays pending with a partial if recorded; on a cancelled or declined result that reports an amount it is reported only, with no partial. `invalid_amount` leaves no partial and returns null here. */
   chargedMinor: number | null;
 }
 
 /**
  * Records a pending leg, then asks the reader for the recorded amount, which can be less than requested.
  * A refusal skips collection. Capture and authorization are applied as reported; an authorized leg stays in motion, not paid.
- * An under-charge stays pending with the reader's partial and returns `unrecorded` (#1662 S1).
+ * An under- or over-charge stays pending with the reader's partial and returns `unrecorded` (#1662 S1; over-charge: desk 2 Dec 2026).
  * A cancellation is voided when the method can void and the sale accepts the void; other outcomes and rejections are failed.
  * A rejection is not proof that no money moved: a real driver must reconcile with its provider (#1663).
  * This never throws. If the sale refuses or throws on a final write, the leg stays as it was: `failed` then means
@@ -77,10 +77,10 @@ export async function collectTerminalLeg(input: CollectTerminalLegInput): Promis
       result.outcome = 'voided';
     } else if (collect.outcome === 'captured' || collect.outcome === 'authorized') {
       result.outcome = 'unrecorded';
-      if (typeof collect.amountMinor === 'number' && collect.amountMinor < legAmount) {
+      if (typeof collect.amountMinor === 'number' && collect.amountMinor !== legAmount) {
         const recorded = sale.markPartialTender(legId, { chargedMinor: collect.amountMinor, status: collect.outcome, providerRefs: collect.providerRefs,
           ...(typeof collect.providerRefs.reference === 'string' ? { reference: collect.providerRefs.reference } : {}) });
-        return { ...result, failureReason: recorded ? 'under_charge' : 'partial_unrecorded' };
+        return { ...result, failureReason: !recorded ? 'partial_unrecorded' : collect.amountMinor < legAmount ? 'under_charge' : 'over_charge' };
       }
       if (sale.setTenderStatus(legId, collect.outcome)) result.outcome = collect.outcome;
     } else {

@@ -41,8 +41,8 @@ export function AddedToCartToast({ added, testID = 'added-to-cart-toast' }: Adde
 
   // The count line only shows from 2, so a single add never reads "1 item".
   const title = !toast.shown ? null
-    : toast.count > 1 ? `${toast.count} items added to cart`
-    : toast.name ? `${toast.name} added to cart` : 'Added to cart';
+    : toast.count > 1 ? t('added_to_cart_toast.count', { count: toast.count })
+    : toast.name ? t('added_to_cart_toast.named', { name: toast.name }) : t('added_to_cart_toast.generic');
 
   useEffect(() => {
     if (title !== null && Platform.OS === 'ios') AccessibilityInfo.announceForAccessibility(title);
