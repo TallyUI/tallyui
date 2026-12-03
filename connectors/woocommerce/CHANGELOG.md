@@ -1,5 +1,31 @@
 # @tallyui/connector-woocommerce
 
+## 6.8.0
+
+### Minor Changes
+
+- 3419b4f: Stock WCPOS 2.0.7+ stores with exclusive prices advertise order.create 13. The connector declares no exemption-reason capability, so the till never sends a staff-only reason to WooCommerce and the bytes stay 12's.
+- fcf723c: Stock WCPOS 2.0.7+ stores take order.create 9, so the sale note (7) and the tax address (8) reach WooCommerce; 2.0.4 to 2.0.6 stay at 6.
+- 47a2bfe: Stock WCPOS 2.0.7+ stores with exclusive prices now accept order.create 12 and save the customer's tax ids, order custom fields and edited catalogue SKUs. An edited SKU is stored as hidden `_sku` line meta, so WCPOS receipts and emails still print the catalogue SKU.
+- 21f7cf8: A stock WCPOS 2.0.7+ store with exclusive prices now takes order.create 10. The ledger records a payment's own method id when the store lists it as recordable, otherwise using `pos_cash` or `pos_card` as before.
+- 2699abe: `@tallyui/connector-woocommerce`: a stock WCPOS 2.0.7+ store with exclusive prices now advertises order.create 14 and declares `customLineFacts: { virtual: true, downloadable: true }`; no other store declares it. The transport writes a custom line's `virtual: true` and `downloadable: true` only inside that line's `_woocommerce_pos_data` JSON, after `price`, `regular_price` and `tax_status`, which WCPOS reads to set the product's flags (ADR-099 d7). A sale without the facts maps to the same bytes as before.
+
+  `@tallyui/components`: the cart's Add charge form shows the "+ Virtual" and "+ Downloadable" rows on a custom item only for a fact the store lists at order.create 14, and passes the chosen facts to `useSale().addCustomLine` (ADR-099 d4).
+
+- 1a38fe1: Add `orderEdit` for WCPOS 2.0.4+ stores: one order field per call (note, customer, addresses, status), compare-and-set, never queued (ADR-100).
+- 89d48f8: `listOrders` now sends `paymentMethod` to WCPOS `wcpos/v2/orders` as `payment_method`, matching the order's gateway or any split tender's gateway. Both `orderFilters` and `WOO_ORDER_FILTERS` now list `paymentMethod`. An empty `paymentMethod` resolves no orders without a request. `registerId` is still refused.
+- 60adeef: Stock WCPOS 2.0.7+ stores with exclusive prices now accept order.create 11 and save customer billing and shipping addresses without changing how the sale is taxed.
+
+### Patch Changes
+
+- 345226d: The WooCommerce connector now drops order custom fields whose key starts with `_`, so a WCPOS or WooCommerce internal key such as `_order_total` or `_woocommerce_pos_uuid` can never reach an order's meta.
+- dc47a05: Order view: a pending POS order no longer offers On hold while its payments show money, a payment is in progress or awaiting, or the payments cannot be read, because stock WCPOS may complete the sale on that move (#1714). A completed pending sale with no status move left shows its status as read-only with the reason.
+- Updated dependencies [39168da]
+- Updated dependencies [e6d40a2]
+- Updated dependencies [96af8f8]
+- Updated dependencies [412f0c1]
+  - @tallyui/core@6.8.0
+
 ## 6.7.0
 
 ### Minor Changes
