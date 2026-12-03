@@ -6,7 +6,8 @@ const statuses: PaymentLegStatus[] = ['pending', 'authorized', 'captured', 'fail
 
 describe('payment legs', () => {
   it.each([
-    [undefined, undefined], [12, undefined], ['device', 'device'], ['manual', 'manual'],
+    [undefined, undefined], [12, 'unknown'], ['device', 'device'], ['manual', 'manual'],
+    [null, undefined], [{}, 'unknown'], [true, 'unknown'], [false, 'unknown'],
     ['x'.repeat(32), 'x'.repeat(32)], ['', 'unknown'], ['x'.repeat(33), 'unknown'],
   ])('T-mode-helper: %s', (value, expected) => {
     expect(legCaptureMode(value)).toBe(expected);
