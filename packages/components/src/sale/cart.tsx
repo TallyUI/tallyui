@@ -159,6 +159,8 @@ export function Cart({ sale, taxLabel = (ratePpm: number) => `Tax ${ratePpm / 10
   const chargesOffered = (sale.capabilities?.orderCreate ?? 0) >= 5;
   // #1115: front desk 2026-11-20, a Woo store at order.create 6+ takes a No tax shipping line (stock 2.0.4 proof F2).
   const shippingNoTax = (sale.capabilities?.orderCreate ?? 0) >= 6;
+  // ADR-099 d4: a custom line's virtual and downloadable rows, only for a fact the store lists at order.create 14.
+  const facts = (sale.capabilities?.orderCreate ?? 1) >= 14 ? sale.capabilities?.customLineFacts : undefined;
   const showOrderDiscount = !picker && order.lineItems.length > 0 && (orderActions || (orderDiscountChips && order.discounts.length > 0));
   const showOrderDiscountControl = showOrderDiscount && orderActions;
   useShortcut('cart.discount', () => setForm({ type: 'discount', lineId: null }), { enabled: showOrderDiscountControl });
@@ -288,8 +290,10 @@ export function Cart({ sale, taxLabel = (ratePpm: number) => `Tax ${ratePpm / 10
         allowPercent pricesIncludeTax={chargeTaxSwitch ? order.pricesIncludeTax : undefined}
         taxClasses={taxClasses} shippingTaxFromStore={sale.capabilities?.taxRounding?.granularity === 'woocommerce'}
         shippingNoTax={shippingNoTax} shippingMethods={shippingMethods} onClose={() => setForm(null)}
-        onApply={({ kind, name, amountMinor, taxStatus, taxClass, amountIncludesTax, percent, methodId }) => {
-          const result = kind === 'custom' ? sale.addCustomLine({ name, priceMinor: amountMinor, taxStatus, taxClass })
+        virtual={facts?.virtual === true} downloadable={facts?.downloadable === true}
+        onApply={({ kind, name, amountMinor, taxStatus, taxClass, amountIncludesTax, percent, methodId, virtual, downloadable }) => {
+          const result = kind === 'custom' ? sale.addCustomLine({ name, priceMinor: amountMinor, taxStatus, taxClass,
+            ...(virtual ? { virtual: true } : {}), ...(downloadable ? { downloadable: true } : {}) })
             : kind === 'fee' ? sale.addFee({ name, amountMinor, taxStatus, taxClass, amountIncludesTax, percent })
               : sale.addShipping({ name, amountMinor, taxStatus, taxClass, amountIncludesTax, ...(methodId ? { methodId } : {}) });
           return typeof result === 'string' ? result : null;

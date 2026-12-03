@@ -693,10 +693,10 @@ describe('readWooCapabilities', () => {
   // Woo 16b: stock WCPOS 2.0.4+ (2.0 line) sends ['products_id_fast_path'] or no array; its version is the fallback.
   // Coupons-off cases are not tested: only the /site version gates coupons (1.9.0+), so a 2.0.4 store always has them.
   it.each([
-    [['products_id_fast_path'], '2.0.9', 13], [['products_id_fast_path'], '2.0.10', 13], [undefined, '2.0.10', 13],
+    [['products_id_fast_path'], '2.0.9', 14], [['products_id_fast_path'], '2.0.10', 14], [undefined, '2.0.10', 14],
     [undefined, '2.0.4', 6], [['order_create_v5'], '2.0.4', 8],
-    [['products_id_fast_path'], '2.0.6', 6], [['products_id_fast_path'], '2.0.7', 13],
-    [undefined, '2.0.7', 13], [['order_create_v5'], '2.0.7', 8],
+    [['products_id_fast_path'], '2.0.6', 6], [['products_id_fast_path'], '2.0.7', 14],
+    [undefined, '2.0.7', 14], [['order_create_v5'], '2.0.7', 8],
   ])('H1/H3: with capabilities %j, stock site version %s gives order version %i', async (capabilities, wcpos_version, orderCreate) => {
     statusBody = capabilities === undefined ? {} : { capabilities };
     siteBody = { wcpos_version };
@@ -715,17 +715,43 @@ describe('readWooCapabilities', () => {
     expect(await readWooCapabilities(context)).toMatchObject({ orderCreate });
   });
 
-  it('H4: an exclusive-price store on stock 2.0.7 gives order version 13 (#1667)', async () => {
+  it('H4: an exclusive-price store on stock 2.0.7 gives order version 14 (#1667)', async () => {
     storesBody = [{ ...stores[0], prices_include_tax: 'no' }];
     statusBody = { capabilities: ['products_id_fast_path'] };
     siteBody = { wcpos_version: '2.0.7' };
-    expect(await readWooCapabilities(context)).toMatchObject({ orderCreate: 13 });
+    expect(await readWooCapabilities(context)).toMatchObject({ orderCreate: 14 });
+  });
+
+  // ADR-099 d2/d7: customLineFacts only at cap 14; the fixtures are the H/G rows above.
+  it.each([
+    ['failed status', 3, undefined, undefined, '2.0.7', 'no'],
+    ['fork on 1.8.99', 5, ['order_create_v5'], undefined, '1.8.99', 'no'],
+    ['inclusive 2.0.7', 6, ['products_id_fast_path'], undefined, '2.0.7', 'yes'],
+    ['stock 1.10.x', 7, undefined, {}, '1.10.20', 'no'],
+    ['fork on 2.0.7', 8, ['order_create_v5'], undefined, '2.0.7', 'no'],
+  ] as const)('H6: no customLineFacts below cap 14 (inclusive 6, fork 5/8, 1.10.x 7): %s gives %i', async (_name, orderCreate, capabilities, status, wcpos_version, prices_include_tax) => {
+    storesBody = [{ ...stores[0], prices_include_tax }];
+    if (orderCreate === 3) fetchMock.mockResolvedValueOnce(Response.json(storesBody)).mockResolvedValueOnce(new Response(null, { status: 500 }));
+    statusBody = status ?? { capabilities };
+    siteBody = { wcpos_version };
+    const caps = await readWooCapabilities(context);
+    expect(caps).toMatchObject({ orderCreate });
+    expect(caps).not.toHaveProperty('customLineFacts');
+  });
+
+  it('H7: a stock 2.0.7+ exclusive store gives order version 14 and customLineFacts virtual and downloadable', async () => {
+    storesBody = [{ ...stores[0], prices_include_tax: 'no' }];
+    statusBody = { capabilities: ['products_id_fast_path'] };
+    siteBody = { wcpos_version: '2.0.7' };
+    const caps = await readWooCapabilities(context);
+    expect(caps).toMatchObject({ orderCreate: 14 });
+    expect(caps?.customLineFacts).toStrictEqual({ virtual: true, downloadable: true });
   });
 
   // Desk ruling, 3 Dec 2026: no exemption-reason capability on Woo. Every stock 2.0.7 exclusive store declares taxExempt,
   // so the off row is the inclusive store (K4), which also drops to 6.
   it.each([
-    ['on', 'no', 13], ['off', 'yes', 6],
+    ['on', 'no', 14], ['off', 'yes', 6],
   ])('H5: stock 2.0.7 with tax exemption %s declares no taxExemptReason (prices_include_tax %s, order version %i)', async (exempt, prices_include_tax, orderCreate) => {
     storesBody = [{ ...stores[0], prices_include_tax }];
     statusBody = { capabilities: ['products_id_fast_path'] };
