@@ -11,7 +11,8 @@ const docs = new Map(readdirSync(docsDir).filter((file) => file.endsWith('.mdx')
 const source = readFileSync(path.join(repoRoot, 'packages/components/src/ui/index.ts'), 'utf8');
 const names = [...source.matchAll(/export\s*\{([^}]+)\}\s*from\s/g)].flatMap((match) =>
   match[1].split(',').map((name) => name.trim())
-    .filter((name) => !name.startsWith('type ') && /^[A-Z][a-z][A-Za-z0-9]*$/.test(name)),
+    // PascalCase with a lowercase letter somewhere: keeps XIcon and HStack, leaves CONSTANTS out.
+    .filter((name) => !name.startsWith('type ') && /^[A-Z](?=[A-Za-z0-9]*[a-z])[A-Za-z0-9]*$/.test(name)),
 );
 const dedicatedPages = new Map([
   ['StatusBadge', 'status-badge'], ['ToneDisc', 'tone-disc'], ['Notice', 'notice'],
@@ -19,8 +20,8 @@ const dedicatedPages = new Map([
 ]);
 
 describe('UI docs coverage', () => {
-  it('finds at least 155 UI exports', () => {
-    expect(names.length).toBeGreaterThanOrEqual(155);
+  it('finds at least 158 UI exports', () => {
+    expect(names.length).toBeGreaterThanOrEqual(158);
   });
 
   for (const name of names) {
