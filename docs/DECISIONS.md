@@ -4514,6 +4514,10 @@ interface OrderCreatePayload {
         stock 2.0.7 proof: a note, a billing and a shipping tax address, and a coupon. 2.0.4 to 2.0.6 stay at 6.
         Inclusive-price stores taxing at the customer's address are not proven live (#1667), so the connector does
         not advertise 9 to such a store until #1667 closes.
+        **Amended 2026-12-02 (ADR-099 Woo carriage lane, #1675 and #1678):** each later version has its own live stock
+        2.0.7 proof, and the cap for stock 2.0.7+ is now 11 (`WOO_LEDGER_ORDER_CREATE_VERSION`). 10 records the till's
+        own payment method id; 11 sends the customer's billing and shipping addresses on an untaxed sale, which stock
+        2.0.7 stores without taxing on them. The #1667 inclusive-price gate still holds such a store at 6.
       - Anything else (a prerelease, another line, no `/site` version) gets 3.
   - **Not on this route.** Split tender still needs `order_payments_list`. Nothing is added to the WCPOS plugin.
   - **Shipping lines with tax status `none`** (#1107): the connector sends the line's tax status to the store, and in

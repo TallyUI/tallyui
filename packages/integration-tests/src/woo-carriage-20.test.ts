@@ -27,6 +27,10 @@ const note: PosOrder = { ...sale, note: 'Leave at the counter' };
 const taxAddress: PosOrder = { ...sale, taxAddress: 'billing', customer: {
   billing: { firstName: 'Ann', address1: '1 State St', city: 'Albany', state: 'NY', postcode: '12207', country: 'US' },
 } };
+const addresses: PosOrder = { ...sale, customer: {
+  email: 'ann@example.com', billing: taxAddress.customer!.billing,
+  shipping: { ...taxAddress.customer!.billing, address1: '2 Pine St' },
+} };
 const coupon: PosOrder = { ...sale,
   coupons: [{ code: 'TEN', couponId: '303', discountMinor: 250, discountTaxMinor: 50 }],
   lines: [
@@ -43,14 +47,14 @@ const outcome = (make: () => unknown) => {
   try { return JSON.stringify(make()); } catch (error) { return `throws ${String(error)}`; }
 };
 const outcomes: Record<string, string> = {};
-for (const [name, order] of Object.entries({ note, taxAddress, coupon })) {
-  for (const cap of [6, 8, 9]) {
+for (const [name, order] of Object.entries({ note, taxAddress, coupon, addresses })) {
+  for (const cap of name === 'addresses' ? [10, 11] : [6, 8, 9, 11]) {
     outcomes[`woo20:${name}:${cap}`] = outcome(() => toWooOrderPayload(envelope(order, cap), undefined, { paymentsList: true, ledger: true }));
   }
 }
 
 describe('stock WooCommerce POS 2.0 ledger carriage', () => {
-  it('matches the nine mapped outcomes', () => {
+  it('matches the fourteen mapped outcomes', () => {
     const golden = JSON.parse(readFileSync(new URL('./__fixtures__/woo-carriage-20/woocommerce.json', import.meta.url), 'utf8'));
     expect(outcomes).toStrictEqual(golden);
   });
@@ -71,5 +75,27 @@ describe('stock WooCommerce POS 2.0 ledger carriage', () => {
     expect(meta_data).toContainEqual({ key: '_woocommerce_pos_tax_based_on', value: 'billing' });
     expect(billing.state).toBe('NY');
     expect(outcomes['woo20:taxAddress:6']).toBe('throws UnsupportedOrderVersionError: This sale needs order.create version 8; the server supports up to 6.');
+  });
+
+  it('g1: sends both informational addresses and the email without tax meta at cap 11', () => {
+    const { billing, shipping, meta_data } = JSON.parse(outcomes['woo20:addresses:11']).payload;
+    expect(billing).toMatchObject({ email: 'ann@example.com', state: 'NY', address_1: '1 State St' });
+    expect(shipping).toMatchObject({ state: 'NY', address_1: '2 Pine St' });
+    expect(meta_data).not.toContainEqual(expect.objectContaining({ key: '_woocommerce_pos_tax_based_on' }));
+  });
+
+  it('g2: sends only the billing email at cap 10', () => {
+    const { payload } = JSON.parse(outcomes['woo20:addresses:10']);
+    expect(payload).not.toHaveProperty('shipping');
+    expect(payload.billing).toStrictEqual({ email: 'ann@example.com' });
+  });
+
+  it('g3: maps the taxed sale identically at caps 9 and 11', () => {
+    expect(outcomes['woo20:taxAddress:11']).toBe(outcomes['woo20:taxAddress:9']);
+  });
+
+  it('g4: uses version 11 for informational addresses only when the cap allows it', () => {
+    expect(envelope(addresses, 11).version).toBe(11);
+    expect(envelope(addresses, 10).version).toBeLessThanOrEqual(10);
   });
 });

@@ -72,7 +72,7 @@ describe('order.create v11: the customer\'s addresses on a sale not taxed by add
     expect(JSON.parse(readFileSync(fixturePath, 'utf8')).version).toBe(11);
   });
 
-  it.each([[4, 4, 4], [8, 4, 7], [9, 4, 7], [10, 4, 10]])('V2 at cap %i sends a sale with addresses byte-identical to one without (v8-only backend and cap 4): version %i, %i with a note and a methodId',
+  it.each([[3, 3, 3], [4, 4, 4], [6, 4, 4], [7, 4, 7], [8, 4, 7], [9, 4, 7], [10, 4, 10]])('V2 at cap %i sends a sale with addresses byte-identical to one without (v8-only backend and cap 4): version %i, %i with a note and a methodId',
     (cap, plain, noted) => {
       for (const [order, version] of [[sale(), plain], [sale({ note: 'Gift wrap', methodId: 'cod' }), noted]] as const) {
         const sent = envelope(order, cap);

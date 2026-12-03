@@ -224,10 +224,10 @@ export function toWooOrderPayload(envelope: OrderCreateEnvelope, local?: WooLoca
       ...(payment.method === 'cash' && payment.changeMinor !== undefined ? { change: major(payment.changeMinor) } : {}),
     }))) });
   }
-  // Version 8 (#722): WCPOS taxes the order on the address its meta names (billing, or shipping with no fallback), else the base.
+  // v8 sends addresses with the tax meta; v11 sends informational addresses without it, so WCPOS stores them and taxes on the base.
   if (p.taxAddress) meta_data.push({ key: '_woocommerce_pos_tax_based_on', value: p.taxAddress });
-  const billing = { ...(p.customer?.email ? { email: p.customer.email } : {}), ...(p.taxAddress ? wooAddress(p.customer?.billing) : {}) };
-  const shipping = p.taxAddress && p.customer?.shipping ? wooAddress(p.customer.shipping) : undefined;
+  const billing = { ...(p.customer?.email ? { email: p.customer.email } : {}), ...wooAddress(p.customer?.billing) };
+  const shipping = p.customer?.shipping ? wooAddress(p.customer.shipping) : undefined;
   // WCPOS 2.0 pushes only open statuses and strips money keys (v2.0.4 Writers/Pushable_Document.php:36,68-70; Services/
   // Pos_Order_Audit.php:72): a ledger sale is pushed pending, then one `record` per payment (API/V2/Payments_Controller.php:
   // 62-75,138-163; id, method_id, positive amount, matching currency, cash-only tendered: Ledger.php:603-636,1644-1661), or a
