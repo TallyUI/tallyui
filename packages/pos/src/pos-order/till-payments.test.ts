@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { paymentLedgerRows, toCheckLedgerRows } from '../register/expected';
-import { countedTillPayments, paymentsToCheck, tillPayments } from './till-payments';
+import { countedTillPayments, countsAsZTransaction, paymentsToCheck, tillPayments } from './till-payments';
 import type { PosOrderPayment } from './types';
 
 it("keeps the till's payments and drops the store's locked legs", () => {
@@ -16,6 +16,30 @@ const second: PosOrderPayment = { id: 'b', method: 'external', amountMinor: 600 
 const failed = { code: 'payment_capture_failed', clientPaymentId: second.id, paymentIntentId: 'pi_1', holdReleased: true };
 const uncertain = { code: 'payment_capture_uncertain', clientPaymentId: second.id, paymentIntentId: 'pi_2' };
 const applied = { sessionId: 's1', syncStatus: 'applied', payments: [first, second] };
+
+it('ZT1: counts an applied sale with no warnings', () => {
+  expect(countsAsZTransaction(applied)).toBe(true);
+});
+
+it.each([failed, uncertain])('ZT2: excludes a sale with $code on a till leg', (warning) => {
+  expect(countsAsZTransaction({ ...applied, warnings: [warning] })).toBe(false);
+});
+
+it('ZT3: counts a sale with a warning on a locked store leg', () => {
+  expect(countsAsZTransaction({ ...applied, payments: [first, { ...second, storePaymentId: '901' }], warnings: [uncertain] })).toBe(true);
+});
+
+it('ZT4: counts a sale with an unmatched warning', () => {
+  expect(countsAsZTransaction({ ...applied, warnings: [{ ...failed, clientPaymentId: 'missing' }] })).toBe(true);
+});
+
+it('ZT5: counts a pending sale despite a warning', () => {
+  expect(countsAsZTransaction({ ...applied, syncStatus: 'pending', warnings: [failed] })).toBe(true);
+});
+
+it('ZT6: excludes a sale settled away on the store', () => {
+  expect(countsAsZTransaction({ ...applied, storeSettlement: { kind: 'cancel', state: 'done' } as const })).toBe(false);
+});
 
 it('an applied capture warning leaves its leg out', () => {
   const order = { ...applied, warnings: [failed] };

@@ -752,6 +752,20 @@ it.each([false, true])('counts reopened cash once in expected, salesCount and cl
   expect(await order_drafts.count().exec()).toBe(1);
 });
 
+it('ZS1: excludes warned and settled-away sales from the live count but keeps the warned cash and card to check', async () => {
+  const session = await seed();
+  await sale('plain', session.id, [{ method: 'cash', amountMinor: 100 }], { syncStatus: 'applied' });
+  await sale('warned', session.id, [{ method: 'cash', amountMinor: 200 }, { method: 'external', amountMinor: 300 }], {
+    syncStatus: 'applied', warnings: [{ code: 'payment_capture_uncertain', clientPaymentId: 'warned-payment-1', paymentIntentId: 'pi_1' }],
+  });
+  await sale('cancelled', session.id, [{ method: 'cash', amountMinor: 400 }], { syncStatus: 'applied',
+    storeSettlement: { kind: 'cancel', state: 'done', attemptId: 'a', at: '2026-09-16T10:00:00.000Z' } });
+  const result = await settled();
+  await waitFor(() => expect(result.current.expected.cash).toBe(10300));
+  expect(result.current.salesCount).toBe(1);
+  expect(result.current.terms?.cardsToCheck).toEqual({ amountMinor: 300, count: 1 });
+});
+
 describe('refunds (ADR-080 amendment 1)', () => {
   function refund(id: string, sessionId: string, status: PosRefund['status'], result?: PosRefund['result']) {
     const createdAt = '2026-10-07T10:00:00.000Z';

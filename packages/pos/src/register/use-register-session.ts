@@ -23,6 +23,7 @@ import { safeErrorString } from '../outbox/safe-error';
 import type { CashRounding, Payment } from '../order/types';
 import type { PosOrder } from '../pos-order/types';
 import { replacedOrderIds } from '../pos-order/reopened';
+import { countsAsZTransaction } from '../pos-order/till-payments';
 import type { PosRefund, PosRefundCollection } from '../refund/pos-refund';
 import { readFresh, watchFresh } from '../rxdb';
 import { closingByRegister, notifyClosing, subscribeClosing } from './closing';
@@ -422,7 +423,7 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
     expected,
     /** `expected`'s drawer ledger, term by term with row counts (`deriveDrawerTerms`); `null` without a session. */
     terms,
-    salesCount: sales.filter((order) => !replaced.has(order.id)).length,
+    salesCount: sales.filter((order) => !replaced.has(order.id) && countsAsZTransaction(order)).length,
     overdue,
     /** A `closeSession` for this register is in flight, in any hook instance: the session can already be stored `closed` while its closure isn't written yet. */
     closing,
