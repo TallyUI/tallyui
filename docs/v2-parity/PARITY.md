@@ -770,12 +770,9 @@ Where-sold cards, and Print summary.
 |---|---|---|
 | ![v2](screens/v2/reports.jpg) | ![medusapos](screens/medusapos/reports.jpg) | ![vendurepos](screens/vendurepos/reports.jpg) |
 
-**Closes it:** PLAN unit 25 is done. Unit 26 is merged in components: the card panels with full rows and Export CSV, including Categories, Cashiers, Where sold and Brands (#1614, #1616, #1617, #1618), v2's Print on each panel (#1631), and its Orders panel with the order reference (#1633, #1636). The demo's Sales room passes the period's orders, the left-out set and `allLeftOut` (#1752, #1755), and its Print builds the report document; it prints nothing until a default report template lands (unit 26 PR6). Unit 27 (the Closures room) is merged; see Register close.
+**Closes it:** PLAN unit 25 is done. Unit 26 is merged in components: the card panels with full rows and Export CSV, including Categories, Cashiers, Where sold and Brands (#1614, #1616, #1617, #1618), v2's Print on each panel (#1631), and its Orders panel with the order reference (#1633, #1636). The demo's Sales room passes the period's orders, the left-out set and `allLeftOut` (#1752, #1755), and its Print builds the report document. v2's fallback `DEFAULT_REPORT_TEMPLATE` and the `ReceiptSheet` `printLabel` are merged in pos and components (#1763, unit 26 PR6); the demo's Print still shows only the printed row count and does not render that template. Unit 27 (the Closures room) is merged; see Register close.
 
 Left out of the Orders panel: v2's "Rung up later" badge on a late order (`orders-panel.tsx`, `row.late`). TallyUI has no manager sale-day correction, so `ReportOrder` has no late flag; if that correction lands, the flag is a one-way pos addition.
-
-Ruled on 4 Dec 2026, to build after the demo wiring: port v2's
-`DEFAULT_REPORT_TEMPLATE` and the `ReceiptSheet` `printLabel`.
 
 ## Settings: display, theme and scale
 
