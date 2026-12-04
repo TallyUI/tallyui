@@ -17,6 +17,9 @@ export interface StoreClosure {
   openedAt: string; closedAt: string;
   /** The user who closed the till, shaped like `Correction.actor`. Absent when the store did not say, never anonymous; `name` is absent when the store withholds or lacks it (ADR-093 item 7). */
   closedBy?: { id: string; name?: string };
+  /** The till's opening float in minor units: `counted` is the cash counted in, `expected` what the till expected (as WCPOS v2 shows, counted else expected).
+   * Each half is absent when the store did not give it; the whole field is absent when neither is (a blind user's row has no float). */
+  openingFloat?: { counted?: number; expected?: number };
   printedAt?: string; printCount: number; lastPrintedAt?: string;
   expected?: Record<string, number>; tillExpected?: Record<string, number>; counted?: Record<string, number>; variance?: Record<string, number>;
   periodSalesTotalMinor?: number; periodRefundsTotalMinor?: number; perpetualSalesTotalMinor?: number; perpetualRefundsTotalMinor?: number;

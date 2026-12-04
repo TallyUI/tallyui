@@ -7172,6 +7172,11 @@ interface OrderCreatePayload {
      shaped like `Correction.actor`. The field is optional; absent means the store did not say, never anonymous."
      The WooCommerce connector reads `closed_by` and `breakdowns.labels.closed_by_name`. A blind user's row has no
      `breakdowns`, so it names the closer by id alone.
+  8. **The opening float.** Amended 2026-12-04 (Front desk), verbatim: "349 should-3: yes, StoreClosure carries the
+     opening float and Woo toClosure keeps breakdowns." A closure may carry `openingFloat` (`counted`, `expected`, minor units),
+     each half optional; absent means the store did not say, never 0. The WooCommerce connector reads `breakdowns.opening_float.counted`
+     and `.expected`; a blind user's row has no `breakdowns`, so it has no float, and a malformed value leaves its half absent
+     rather than failing the read.
 
 ## ADR-094 Cash rounding is an order field
 
