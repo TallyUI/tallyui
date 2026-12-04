@@ -5,9 +5,10 @@ export type { TerminalLegSale, CollectTerminalLegInput, TerminalLegOutcome, Term
 export { createPaymentDriverRegistry, driverForMethod, methodDrivers, methodForProvider } from './registry';
 export { createSimulatedDriver, SIMULATED_PROVIDER, SIMULATED_TIMING } from './simulated-driver';
 export { createServerTerminalDriver } from './server-terminal-driver';
+export { PaymentStateUnknownError, PAYMENT_STATE_UNKNOWN } from './payment-state-unknown';
 export type {
   DriverCapabilities, ReaderInfo, DriverStatus, DriverAvailability, CollectInput,
-  CollectOutcome, CollectResult, DriverStatusSource, DriverCaptureMode, PaymentDriver, VoidInput, VoidResult,
+  CollectOutcome, CollectResult, DriverStatusSource, DriverCaptureMode, PaymentDriver, VoidInput, VoidResult, SettleInput,
 } from './types';
 export type { PaymentDriverRegistry } from './registry';
 export type { SimulatedReaderId, SimulatedDriverOptions } from './simulated-driver';

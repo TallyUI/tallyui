@@ -42,6 +42,8 @@ export interface CollectInput {
   tipEligibleMinor: number | null;
 }
 export interface VoidInput { legId: string; providerRefs: Record<string, unknown>; amountMinor: number; currency: string }
+/** A held leg to read once (ruling B, H1): its void input plus the transport its result reports. */
+export interface SettleInput extends VoidInput { transport: PaymentTransport }
 export type VoidResult = { ok: true } | { ok: false; reason: string };
 export type CollectOutcome = 'captured' | 'authorized' | 'declined' | 'cancelled';
 export interface CollectResult {
@@ -82,5 +84,7 @@ export interface PaymentDriver {
    * Absent when the driver cannot; the cashier then refunds on the reader. Called only from a cashier's press.
    */
   void?(input: VoidInput): Promise<VoidResult>;
+  /** One status read of a held leg (ruling B, H1): resolves the mapped result, or rejects with PaymentStateUnknownError while the outcome is still unknown. Sends no cancel. */
+  settle?(input: SettleInput): Promise<CollectResult>;
   status$: DriverStatusSource;
 }
