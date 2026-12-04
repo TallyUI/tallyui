@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { useEffect } from 'react';
 import { Text } from 'react-native';
 import { PortalHost } from '@tallyui/primitives';
@@ -240,5 +240,51 @@ describe('OrderDetail', () => {
     expect(reopen.getAttribute('aria-disabled')).toBe('true');
     fireEvent.click(reopen);
     expect(onReopen).not.toHaveBeenCalled();
+  });
+  it('(OD1) onClose draws Close in the right-hand group before Receipt and Re-open, labelled Close, and calls it on press', () => {
+    const onClose = vi.fn();
+    const onReceipt = vi.fn();
+    const onReopen = vi.fn();
+    render(<OrderDetail {...base} onSync={vi.fn()} onClose={onClose} onReceipt={onReceipt} onReopen={onReopen} />);
+    const sync = screen.getByTestId('order-detail-sync');
+    const close = screen.getByTestId('order-detail-close');
+    const receipt = screen.getByTestId('order-detail-receipt');
+    const reopen = screen.getByTestId('order-detail-reopen');
+    expect(sync.compareDocumentPosition(close) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(close.compareDocumentPosition(receipt) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(receipt.compareDocumentPosition(reopen) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(close.parentElement).toBe(receipt.parentElement);
+    expect(close.parentElement).not.toBe(sync.parentElement);
+    expect(within(close).getByText('Close')).toBeDefined();
+    fireEvent.click(close);
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(onReceipt).not.toHaveBeenCalled();
+    expect(onReopen).not.toHaveBeenCalled();
+  });
+  it('(OD2) onClose alone draws the actions row', () => {
+    render(<OrderDetail {...base} onClose={vi.fn()} />);
+    expect(screen.getByTestId('order-detail-actions')).toBeDefined();
+    expect(screen.getByTestId('order-detail-close')).toBeDefined();
+  });
+  it('(OD3) syncDisabled disables Sync', () => {
+    const onSync = vi.fn();
+    const { rerender } = render(<OrderDetail {...base} onSync={onSync} syncDisabled />);
+    const sync = screen.getByTestId('order-detail-sync');
+    expect(sync.getAttribute('aria-disabled')).toBe('true');
+    fireEvent.click(sync);
+    expect(onSync).not.toHaveBeenCalled();
+    rerender(<OrderDetail {...base} onSync={onSync} />);
+    const enabledSync = screen.getByTestId('order-detail-sync');
+    expect(enabledSync.getAttribute('aria-disabled')).not.toBe('true');
+    fireEvent.click(enabledSync);
+    expect(onSync).toHaveBeenCalledTimes(1);
+  });
+  it('(OD4) a host that passes neither prop renders the row as before', () => {
+    render(<OrderDetail {...base} onDelete={vi.fn()} onRefund={vi.fn()} onSync={vi.fn()} onReceipt={vi.fn()} onReopen={vi.fn()} />);
+    const actions = screen.getByTestId('order-detail-actions').querySelectorAll('[data-testid^="order-detail-"]');
+    expect(Array.from(actions, (action) => action.getAttribute('data-testid'))).toEqual([
+      'order-detail-delete', 'order-detail-refund', 'order-detail-sync', 'order-detail-receipt', 'order-detail-reopen',
+    ]);
+    expect(screen.getByTestId('order-detail-sync').getAttribute('aria-disabled')).not.toBe('true');
   });
 });
