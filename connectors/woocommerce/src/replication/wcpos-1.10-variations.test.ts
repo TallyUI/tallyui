@@ -8,6 +8,7 @@ import fixture from '../__tests__/fixtures/wcpos-1.10.20-variations.json';
 import { closeTills, context, createFakeStore, startTill } from '../__tests__/fake-store';
 import { toProductDocument, toVariationDocument, wooProductReplication } from './products';
 import { wooProductSchema } from '../schemas/products';
+import { wooProductTraits } from '../traits/product';
 
 afterEach(closeTills);
 
@@ -43,7 +44,7 @@ describe('WCPOS 1.10.20 variation documents', () => {
     expect(toVariationDocument({ id: 1 })).not.toHaveProperty('low_stock_amount');
   });
 
-  it('the stored product passes the version 5 schema', async () => {
+  it('the stored product passes the version 6 schema', async () => {
     const db = await createRxDatabase({ name: `woo${Math.random().toString(36).slice(2)}`,
       storage: wrappedValidateAjvStorage({ storage: getRxStorageMemory() }), multiInstance: false });
     try {
@@ -57,6 +58,27 @@ describe('WCPOS 1.10.20 variation documents', () => {
       // Items under variation_docs accept unknown keys, so a wrong type is what shows the property is declared there.
       await expect(db.products.insert(toProductDocument({ id: 1, uuid: 'ux', status: 'publish',
         variation_docs: [toVariationDocument({ id: 2, low_stock_amount: 'x' })] }))).rejects.toThrow();
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('stores a variation on its parent\'s stock and pools it when read back', async () => {
+    const db = await createRxDatabase({ name: `woo${Math.random().toString(36).slice(2)}`,
+      storage: wrappedValidateAjvStorage({ storage: getRxStorageMemory() }), multiInstance: false });
+    try {
+      await db.addCollections({ products: connectorCollection(wooProductSchema) });
+      await db.products.insert(toProductDocument({ id: 102, uuid: 'up', status: 'publish', type: 'variable', manage_stock: true,
+        stock_quantity: 5, stock_status: 'instock', variation_docs: [
+          toVariationDocument({ id: 104, status: 'publish', purchasable: true, manage_stock: 'parent', stock_quantity: 9, stock_status: 'instock' }),
+          toVariationDocument({ id: 105, status: 'publish', purchasable: true, manage_stock: true, stock_quantity: 2, stock_status: 'instock' }),
+          toVariationDocument({ id: 106, status: 'publish', purchasable: true, manage_stock: false, stock_status: 'instock' }),
+        ] }));
+      const stored = (await db.products.findOne('up').exec())!.toJSON();
+      expect(stored.variation_docs.map((variation: { manage_stock: boolean | string }) => variation.manage_stock)).toEqual(['parent', true, false]);
+      expect(wooProductTraits.getVariants!(stored, { currency: 'EUR' }).map((variant) => variant.stock)).toEqual([
+        { status: 'in_stock', quantity: 5, poolId: '102' }, { status: 'in_stock', quantity: 2 }, { status: 'in_stock', quantity: undefined },
+      ]);
     } finally {
       await db.close();
     }
@@ -79,8 +101,8 @@ describe('WCPOS 1.10.20 variation documents', () => {
 });
 
 describe('WCPOS 1.10.20 variations pull', () => {
-  it('uses product schema version 5 and retains replicated variation tax fields', async () => {
-    expect(wooProductSchema.version).toBe(5);
+  it('uses product schema version 6 and retains replicated variation tax fields', async () => {
+    expect(wooProductSchema.version).toBe(6);
     const store = createFakeStore(1);
     Object.assign(store.rows[0], { id: 102, type: 'variable', variations: [104, 105, 106] });
     store.respond = (url) => url.pathname === '/wp-json/wcpos/v2/variations'

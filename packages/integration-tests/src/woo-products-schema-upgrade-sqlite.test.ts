@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { afterEach, describe, expect, it } from 'vitest';
-import { createRxDatabase } from 'rxdb';
+import { createRxDatabase, type JsonSchema } from 'rxdb';
 import { wooProductSchema } from '@tallyui/connector-woocommerce';
 import { connectorCollection } from '@tallyui/database';
 import { loadSQLiteStorage, openNodeSQLite } from '@tallyui/storage-sqlite/node-sqlite.test-helper';
@@ -10,18 +10,19 @@ if (!getRxStorageSQLite && process.env.CI) {
   it('requires rxdb-premium in CI', () => { throw new Error('rxdb-premium is missing in CI'); });
 }
 
-/** The version 4 product schema: version 5 without featured. */
+/** The version 5 product schema: version 6 with a boolean-only variation manage_stock. */
 function previousProductSchema(): typeof wooProductSchema {
   const properties = { ...wooProductSchema.properties };
-  delete properties.featured;
-  return { ...wooProductSchema, version: 4, properties };
+  const items = properties.variation_docs.items as JsonSchema;
+  properties.variation_docs = { ...properties.variation_docs, items: { ...items, properties: { ...items.properties, manage_stock: { type: 'boolean' } } } };
+  return { ...wooProductSchema, version: 5, properties };
 }
 
 (getRxStorageSQLite ? describe : describe.skip)('WooCommerce product schema upgrade on SQLite storage', () => {
   let handle: ReturnType<typeof openNodeSQLite>;
   afterEach(() => { handle?.raw.close(); });
 
-  it('drops a version 4 product cache on open under schema version 5 and resyncs it', async () => {
+  it('drops a version 5 product cache on open under schema version 6 and resyncs it', async () => {
     // One SQLite handle: every open below reads and writes the same database.
     handle = openNodeSQLite();
     const open = async (schema: typeof wooProductSchema) => {
@@ -35,7 +36,7 @@ function previousProductSchema(): typeof wooProductSchema {
     await db.close();
 
     db = await open(wooProductSchema);
-    expect(db.products.schema.version).toBe(5);
+    expect(db.products.schema.version).toBe(6);
     expect(await db.products.count().exec()).toBe(0);
     await db.products.insert({ uuid: 'fresh', id: 1, name: 'Fresh', status: 'publish', low_stock_amount: 3 });
     await db.close();

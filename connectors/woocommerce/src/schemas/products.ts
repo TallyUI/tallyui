@@ -7,7 +7,7 @@ import type { RxJsonSchema } from 'rxdb';
  */
 export const wooProductSchema: RxJsonSchema<any> = {
   title: 'WooCommerce Product',
-  version: 5, // 3: backorders (A16); 4: low_stock_amount; 5: featured; a till resyncs its products once
+  version: 6, // 3: backorders (A16); 4: low_stock_amount; 5: featured; 6: a variation's manage_stock may be "parent"; a till resyncs its products once
   type: 'object',
   primaryKey: 'uuid',
   properties: {
@@ -148,7 +148,7 @@ export const wooProductSchema: RxJsonSchema<any> = {
       tax_class: { type: 'string' }, tax_status: { type: 'string' },
       on_sale: { type: 'boolean' }, stock_status: { type: 'string' }, stock_quantity: { type: ['number', 'null'] },
       low_stock_amount: { type: ['number', 'null'] },
-      manage_stock: { type: 'boolean' }, backorders: { type: 'string' }, status: { type: 'string' }, purchasable: { type: 'boolean' },
+      manage_stock: { anyOf: [{ type: 'boolean' }, { type: 'string' }] }, backorders: { type: 'string' }, status: { type: 'string' }, purchasable: { type: 'boolean' },
       attributes: { type: 'array', items: { type: 'object', properties: { name: { type: 'string' }, option: { type: 'string' } } } },
     } } },
     meta_data: {
