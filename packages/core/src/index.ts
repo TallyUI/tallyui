@@ -53,6 +53,9 @@ export type {
   PaymentMethodDescriptor, PaymentKind, CaptureMode, CaptureModeEntry, PaymentHardware, PaymentTransport,
   PaymentOfflineMode, PaymentTipsMode, PaymentRounding,
 } from './types/payment-methods';
+export type {
+  ServerTerminalState, ServerTerminalRefusalCode, ServerTerminalCollectRequest, ServerTerminalRef, ServerTerminalAnswer, ServerTerminalClient,
+} from './types/server-terminal';
 export type { ReceiptTemplate, ReceiptTemplateKind } from './types/receipt-templates';
 export type {
   StoreOrder, StoreOrderLine, StoreOrderCharge, StoreOrderPayment, StoreOrderRefund, StoreOrderRefundLine, ListOrdersQuery, StoreOrderPage, OrderFilterField,

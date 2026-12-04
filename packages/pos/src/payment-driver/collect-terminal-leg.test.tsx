@@ -9,6 +9,7 @@ import { TaxProvider } from '../tax';
 import { capturedMinor, inMotionMinor } from '../tender/payment-legs';
 import { heldUnitsByLine } from '../tender/split-units';
 import { collectTerminalLeg, type TerminalLegResult, type TerminalLegSale } from './collect-terminal-leg';
+import { PaymentStateUnknownError } from './payment-state-unknown';
 import { createSimulatedDriver, SIMULATED_TIMING, type SimulatedReaderId } from './simulated-driver';
 import type { CollectResult, PaymentDriver } from './types';
 
@@ -147,6 +148,29 @@ describe('server leg id and intent (desk ruling A)', () => {
       status: 'pending', partial: { status: 'authorized', chargedMinor: 600 }, paymentIntentId: 'pi_1',
     });
   });
+});
+
+it('HL9: a device rejection fails the leg unless the payment state is unknown', async () => {
+  const sale = fakeSale();
+  const failed = await collectTerminalLeg({ ...input, sale, driver: stub(vi.fn().mockRejectedValue(new Error('reader lost'))) });
+  expect(failed).toMatchObject({ outcome: 'failed', failureReason: 'reader lost' });
+  expect(sale.setTenderStatus).toHaveBeenCalledWith('leg-1', 'failed');
+
+  const heldSale = { ...fakeSale(), setTenderIntent: vi.fn() };
+  const held = await collectTerminalLeg({ ...input, sale: heldSale, driver: stub(vi.fn().mockRejectedValue(new PaymentStateUnknownError('pi_x'))) });
+  expect(held).toMatchObject({ outcome: 'held', failureReason: 'payment_state_unknown' });
+  expect(heldSale.setTenderIntent).not.toHaveBeenCalled();
+  expect(heldSale.setTenderStatus).not.toHaveBeenCalled();
+});
+
+it.each(['server', 'device'] as const)('HL11: a code-only unknown holds a %s leg', async mode => {
+  const sale = { ...fakeSale(), setTenderIntent: vi.fn(), barTenderCapture: vi.fn() };
+  const driver = stub(vi.fn().mockRejectedValue({ code: 'payment_state_unknown', paymentIntentId: 'pi_9', captureBarred: true }));
+  const held = await collectTerminalLeg({ ...input, method: { ...method, capture: { ...method.capture, mode } }, sale, driver });
+  expect(held).toMatchObject({ outcome: 'held', failureReason: 'payment_state_unknown' });
+  expect(sale.setTenderIntent.mock.calls).toEqual(mode === 'server' ? [['leg-1', 'pi_9']] : []);
+  expect(sale.barTenderCapture.mock.calls).toEqual(mode === 'server' ? [['leg-1']] : []);
+  expect(sale.setTenderStatus).not.toHaveBeenCalled();
 });
 
 describe('collectTerminalLeg units (#1702)', () => {

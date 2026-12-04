@@ -187,6 +187,7 @@ export function restoreOrderDraft(saved: Order & { cashRoundingParts?: unknown }
       ...(payment.methodId !== undefined ? { methodId: payment.methodId } : {}),
       ...(captureMode !== undefined ? { captureMode } : {}),
       ...(typeof payment.paymentIntentId === 'string' && payment.paymentIntentId.length >= 1 && payment.paymentIntentId.length <= 255 ? { paymentIntentId: payment.paymentIntentId } : {}),
+      ...(payment.captureBarred === true ? { captureBarred: true } : {}),
       ...(payment.units !== undefined ? { units: payment.units } : {}),
       ...(isTakenAt(payment.takenAt) ? { takenAt: payment.takenAt } : {}),
       ...(typeof payment.sessionId === 'string' ? { sessionId: payment.sessionId } : {}),

@@ -219,6 +219,8 @@ export interface OrderBuilder {
   setPaymentStatus(paymentId: string, status: PaymentLegStatus, takenAt?: string, sessionId?: string): boolean;
   /** Records a server-capture leg's payment intent. False (nothing changes) for an unknown, locked or non-server leg, an intent that is not 1 to 255 characters, or a leg that already holds a different intent; true without a change when it holds the same one. */
   setPaymentIntent(paymentId: string, paymentIntentId: string): boolean;
+  /** Permanently bar a pending server leg from being recorded captured after an uncertain or confirmed cancel. */
+  barPaymentCapture(paymentId: string): boolean;
   setPaymentPartial(id: string, partial: NonNullable<Payment['partial']>): boolean;
   resolvePaymentPartial(id: string, resolution: 'voided' | 'refunded', resolvedBy: string, resolvedAt: string): boolean;
   removePayment(paymentId: string): void;
@@ -947,6 +949,15 @@ export function createOrderBuilder(options: OrderBuilderOptions): OrderBuilder {
         || typeof paymentIntentId !== 'string' || paymentIntentId.length < 1 || paymentIntentId.length > 255) return false;
       if (payment.paymentIntentId !== undefined) return payment.paymentIntentId === paymentIntentId;
       payments = payments.map((leg) => leg.id === paymentId ? { ...leg, paymentIntentId } : leg);
+      emit();
+      return true;
+    },
+
+    barPaymentCapture(paymentId) {
+      const payment = payments.find((leg) => leg.id === paymentId);
+      if (!payment || payment.locked || payment.captureMode !== 'server' || legStatus(payment) !== 'pending') return false;
+      if (payment.captureBarred) return true;
+      payments = payments.map((leg) => leg.id === paymentId ? { ...leg, captureBarred: true } : leg);
       emit();
       return true;
     },
