@@ -41,6 +41,12 @@ it('ZT6: excludes a sale settled away on the store', () => {
   expect(countsAsZTransaction({ ...applied, storeSettlement: { kind: 'cancel', state: 'done' } as const })).toBe(false);
 });
 
+it('ZT7: counts a sale whose capture warning is malformed', () => {
+  const { holdReleased: _held, ...malformed } = failed;
+  expect(countsAsZTransaction({ ...applied, warnings: [malformed] })).toBe(true);
+  expect(countedTillPayments({ ...applied, warnings: [malformed] })).toEqual([first, second]);
+});
+
 it('an applied capture warning leaves its leg out', () => {
   const order = { ...applied, warnings: [failed] };
   expect(countedTillPayments(order)).toEqual([first]);
