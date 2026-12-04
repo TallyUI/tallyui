@@ -125,16 +125,17 @@ jobs:
 
       # Run timeout under sudo because apt runs as root and a user-owned timeout
       # cannot kill it. The orphaned apt process kept the dpkg lock, so every retry failed (#1697).
+      # The repair between attempts has its own timeout because a hung maintainer script would hang it too.
       - name: Install Playwright system dependencies
         shell: bash
-        timeout-minutes: 20
+        timeout-minutes: 30
         run: |
           for attempt in 1 2 3; do
             if sudo env "PATH=$PATH" timeout --kill-after=30 300 ./node_modules/.bin/playwright install-deps chromium; then
               exit 0
             fi
             echo "::warning::Playwright system dependency install attempt $attempt failed, retrying"
-            sudo dpkg --configure -a || true
+            sudo timeout --kill-after=10 120 dpkg --configure -a || true
             if [ "$attempt" -lt 3 ]; then sleep 15; fi
           done
           exit 1
