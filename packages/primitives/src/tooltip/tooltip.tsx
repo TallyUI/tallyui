@@ -111,7 +111,8 @@ type HandlerEvent<K extends keyof TriggerProps> =
 
 /**
  * Opens on hover (after `delayDuration`) and on focus no press caused; closes on leave and blur.
- * A press only closes it unless `openOnPress` is set, which touch (no hover) needs to open it.
+ * A press closes it (on pointerdown, as v2's Radix tooltip) unless `openOnPress` is set,
+ * which touch (no hover) needs to open it; then a press toggles it.
  * `onLongPress` is left to the caller: binding it makes react-native-web drop a slow press.
  */
 const Trigger = React.forwardRef<View, TriggerProps>(function Trigger(
@@ -206,9 +207,10 @@ const Trigger = React.forwardRef<View, TriggerProps>(function Trigger(
   const onPointerDown = React.useCallback(
     (ev: HandlerEvent<'onPointerDown'>) => {
       pressing.current = true;
+      if (!openOnPress) hide();
       onPointerDownProp?.(ev);
     },
-    [onPointerDownProp]
+    [hide, onPointerDownProp, openOnPress]
   );
 
   const onPointerUp = React.useCallback(
