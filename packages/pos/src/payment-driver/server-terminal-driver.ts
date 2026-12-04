@@ -1,6 +1,9 @@
 import type { ServerTerminalAnswer, ServerTerminalClient, ServerTerminalRef } from '@tallyui/core';
 import type { CollectResult, DriverStatus, PaymentDriver } from './types';
 
+// The hold may still be live, so the till must not treat the leg as unpaid.
+const STATE_UNKNOWN = 'payment_state_unknown';
+
 export interface ServerTerminalDriverOptions {
   /** Matches the payment method's `capture.provider`. */
   provider: string;
@@ -72,6 +75,18 @@ export function createServerTerminalDriver(options: ServerTerminalDriverOptions)
       };
       let cancelRequested = false;
       let cashierCancel: Promise<ServerTerminalAnswer | undefined> | undefined;
+      const settleHold = async (): Promise<'captured' | 'none' | 'unknown'> => {
+        if (!intents.has(legId)) return 'none';
+        let answer = cashierCancel && await cashierCancel;
+        const settled = () => answer?.ok && ['authorized', 'cancelled', 'declined'].includes(answer.state);
+        if (!settled()) answer = await cancelKnown();
+        if (!settled() && cashierCancel) answer = await cashierCancel;
+        if (!settled()) {
+          try { answer = await client.status({ clientPaymentId: legId, paymentIntentId: intents.get(legId)! }); } catch { return 'unknown'; }
+        }
+        if (answer?.ok && answer.state === 'authorized') return 'captured';
+        return settled() ? 'none' : 'unknown';
+      };
       cancelCollection = async () => {
         cancelRequested = true;
         if (intents.has(legId)) cashierCancel ??= cancelKnown();
@@ -88,10 +103,7 @@ export function createServerTerminalDriver(options: ServerTerminalDriverOptions)
           } catch (error) {
             if ((!cancelRequested || !intents.has(legId)) && failures < retries) await wait();
             if ((cancelRequested && intents.has(legId)) || failures++ >= retries) {
-              const cashier = cashierCancel && await cashierCancel;
-              if (cashier?.ok && cashier.state === 'cancelled') throw error;
-              const cancelled = cashier?.ok && cashier.state === 'authorized' ? cashier : await cancelKnown();
-              if (cancelled?.ok && cancelled.state === 'authorized') return result('captured', null);
+              if (await settleHold() === 'captured') return result('captured', null);
               throw error;
             }
             continue;
@@ -102,7 +114,7 @@ export function createServerTerminalDriver(options: ServerTerminalDriverOptions)
           if (!answer.ok && ['unknown_payment', 'client_payment_id_reused', 'payment_cancelled'].includes(answer.code)) deadLegs.add(legId);
           if (!answer.ok && answer.code === 'unknown_payment') intents.delete(legId);
           const pollLimit = answer.ok && answer.state === 'pending' && ref && ++pendingPolls >= maxPolls;
-          let cashier = cashierCancel && await cashierCancel;
+          const cashier = cashierCancel && await cashierCancel;
           if (!reused && !pollLimit && (answer.ok || !answer.retryable) && cashier?.ok && cashier.state === 'cancelled') return result('cancelled', cashier.failureReason ?? null);
           if (!reused && cashier?.ok && cashier.state === 'authorized') return result('captured', null);
           if (!answer.ok) {
@@ -110,14 +122,15 @@ export function createServerTerminalDriver(options: ServerTerminalDriverOptions)
               if (!cancelRequested && failures++ < retries) {
                 await wait();
                 if (!cancelRequested) continue;
-                cashier = cashierCancel && await cashierCancel;
               }
             } else {
               if (answer.code === 'payment_cancelled') return result('cancelled', answer.code);
               if (['payment_recorded', 'already_captured', 'unknown_payment'].includes(answer.code)) return result('declined', answer.code);
             }
-            const cancelled = !reused && cashier?.ok && (cashier.state === 'authorized' || cashier.state === 'cancelled') ? cashier : await cancelKnown();
-            if (!reused && cancelled?.ok && cancelled.state === 'authorized') return result('captured', null);
+            if (reused) { await cancelKnown(); return result('declined', answer.code); }
+            const hold = await settleHold();
+            if (hold === 'captured') return result('captured', null);
+            if (hold === 'unknown') throw new Error(STATE_UNKNOWN);
             return result('declined', answer.code);
           }
           failures = 0;
@@ -127,6 +140,12 @@ export function createServerTerminalDriver(options: ServerTerminalDriverOptions)
               if (cancelRequested) {
                 try {
                   const checked = await client.status({ clientPaymentId: legId, paymentIntentId: answer.paymentIntentId });
+                  if (!checked.ok && (checked.code === 'payment_cancelled' || checked.code === 'unknown_payment')) {
+                    deadLegs.add(legId);
+                    if (checked.code === 'payment_cancelled') return result('cancelled', checked.code);
+                    intents.delete(legId);
+                    return result('declined', checked.code);
+                  }
                   if (checked.ok && checked.state === 'cancelled') return result('cancelled', checked.failureReason ?? null);
                   if (checked.ok && checked.state === 'declined') return result('declined', checked.failureReason ?? 'declined');
                 } catch { return result('captured', null); }
@@ -136,16 +155,18 @@ export function createServerTerminalDriver(options: ServerTerminalDriverOptions)
             case 'cancelled': return result('cancelled', answer.failureReason ?? null);
             case 'pending':
               if (pollLimit) {
-                const cancelled = cashier?.ok && cashier.state === 'cancelled' ? cashier : await cancelKnown();
-                if (cancelled?.ok && cancelled.state === 'authorized') return result('captured', null);
+                const hold = await settleHold();
+                if (hold === 'captured') return result('captured', null);
+                if (hold === 'unknown') throw new Error(STATE_UNKNOWN);
                 return result('cancelled', 'timed_out');
               }
               ref = { clientPaymentId: legId, paymentIntentId: answer.paymentIntentId };
               await wait();
               break;
             default: {
-              const cancelled = await cancelKnown();
-              if (cancelled?.ok && cancelled.state === 'authorized') return result('captured', null);
+              const hold = await settleHold();
+              if (hold === 'captured') return result('captured', null);
+              if (hold === 'unknown') throw new Error(STATE_UNKNOWN);
               return result('declined', 'invalid_answer');
             }
           }
