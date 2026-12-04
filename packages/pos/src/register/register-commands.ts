@@ -6,6 +6,7 @@ import type {
 import { createLogger } from '../logging';
 import { uuidv7 } from '../pos-order/uuidv7';
 import { readFresh } from '../rxdb';
+import { closureFigures } from './closure-figures';
 import { markCommandsSince, type RegisterHost } from './register-document';
 import type { CashMovement, Closure, RegisterSession } from './schemas';
 import type { CashMovementCollection, ClosureCollection, RegisterSessionCollection } from './session-store';
@@ -86,6 +87,11 @@ export function movementCommand(m: CashMovement): BuiltCommand {
 /** ADR-082 d1: version 3 with the store's opaque approval at register contract 3; below 3 or unknown, version 1 and today's bytes. */
 export function closureCommand(c: Closure, v3: { registerContract?: number; approval?: string | null } = {}): BuiltCommand {
   const at3 = (v3.registerContract ?? 0) >= 3;
+  const { countedMinor, expectedMinor, varianceMinor } = closureFigures(c).openingFloat;
+  // The float is informational: omit figures the store would refuse rather than block the closure.
+  const sendable = countedMinor !== undefined && Number.isSafeInteger(countedMinor) && countedMinor >= 0
+    && (expectedMinor === undefined || (Number.isSafeInteger(expectedMinor) && expectedMinor >= 0))
+    && (varianceMinor === undefined || Number.isSafeInteger(varianceMinor));
   return { key: `closure.submit:${c.id}`, type: 'register.closure.submit', version: at3 ? 3 : 1, payload: {
     closureId: c.id, sessionId: c.session_id, registerId: c.register_id, number: c.number,
     openedAt: c.opened_at, closedAt: c.closed_at,
@@ -97,6 +103,11 @@ export function closureCommand(c: Closure, v3: { registerContract?: number; appr
     perpetualSalesTotalMinor: c.perpetual_sales_total_minor, perpetualRefundsTotalMinor: c.perpetual_refunds_total_minor,
     unsyncedCount: c.unsynced_count, unsyncedTotalMinor: c.unsynced_total_minor, softwareVersion: c.software_version,
     orderIds: c.order_ids, movementIds: c.movement_ids,
+    ...(!sendable ? {} : { openingFloat: {
+      countedMinor,
+      ...(expectedMinor === undefined ? {} : { expectedMinor }),
+      ...(varianceMinor === undefined ? {} : { varianceMinor }),
+    } }),
     ...(at3 && v3.approval ? { approval: v3.approval } : {}),
   } satisfies RegisterClosureSubmitPayload };
 }

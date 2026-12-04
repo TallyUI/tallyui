@@ -124,6 +124,14 @@ export function createWooRegisterTransport(options: WooRegisterTransportOptions)
         if (keys.some((key) => !TENDER_KEY.test(key)) || Object.values(p.counted).some((minor) => minor < 0)) {
           return rejected(id, 'invalid_payload', 'A closure tender must be named with letters, digits, _ or -, and counted at 0 or more.');
         }
+        const float = p.openingFloat;
+        if (float !== undefined && (float === null || typeof float !== 'object'
+          || (Object.getPrototypeOf(float) !== Object.prototype && Object.getPrototypeOf(float) !== null)
+          || !Number.isSafeInteger(float.countedMinor) || float.countedMinor < 0
+          || (float.expectedMinor !== undefined && (!Number.isSafeInteger(float.expectedMinor) || float.expectedMinor < 0))
+          || (float.varianceMinor !== undefined && !Number.isSafeInteger(float.varianceMinor)))) {
+          return rejected(id, 'invalid_payload', 'A closure opening float must be whole minor units, counted and expected at 0 or more.');
+        }
         const counting = await post(`sessions/${p.sessionId}/status`, { status: 'counting', at: p.closedAt });
         if (counting.status !== 200 && counting.status !== 409) {
           return answered(counting, (answer) => answer.status === 404 ? rejected(id, 'register_session_unknown', answer.body?.message) : undefined);
@@ -131,7 +139,12 @@ export function createWooRegisterTransport(options: WooRegisterTransportOptions)
         return answered(await post('closures', {
           id: p.closureId, session_id: p.sessionId, number: p.number, opened_at: p.openedAt, closed_at: p.closedAt,
           ...(typeof p.businessDay === 'string' && p.businessDay ? { business_day: p.businessDay } : {}),
-          software_version: p.softwareVersion, breakdowns: {},
+          software_version: p.softwareVersion,
+          breakdowns: float ? { opening_float: {
+            expected: float.expectedMinor === undefined ? null : wooDecimal(float.expectedMinor, digits),
+            counted: wooDecimal(float.countedMinor, digits),
+            variance: float.varianceMinor === undefined ? null : wooDecimal(float.varianceMinor, digits),
+          } } : {},
           till_expected: wooTenders(p.tillExpected, digits), counted: wooTenders(p.counted, digits),
           period_sales_total: decimal(p.periodSalesTotalMinor), period_refunds_total: decimal(p.periodRefundsTotalMinor),
           perpetual_sales_total: decimal(p.perpetualSalesTotalMinor), perpetual_refunds_total: decimal(p.perpetualRefundsTotalMinor),

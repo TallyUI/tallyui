@@ -159,6 +159,45 @@ describe('closureCommand', () => {
   });
 });
 
+describe('closureCommand openingFloat', () => {
+  it('C1: carries the frozen float, all three figures', () => {
+    const opening_float = { counted_minor: 10000, expected_minor: 10000, variance_minor: 0 };
+    expect(closureCommand({ ...closure, breakdowns: { opening_float } }).payload.openingFloat)
+      .toStrictEqual({ countedMinor: 10000, expectedMinor: 10000, varianceMinor: 0 });
+  });
+
+  it('C2: a negative opening variance is carried with its sign', () => {
+    const opening_float = { counted_minor: 9950, expected_minor: 10000, variance_minor: -50 };
+    expect(closureCommand({ ...closure, breakdowns: { opening_float } }).payload.openingFloat)
+      .toStrictEqual({ countedMinor: 9950, expectedMinor: 10000, varianceMinor: -50 });
+  });
+
+  it('C3: a null expected and variance are omitted, counted 0 is kept', () => {
+    const opening_float = { counted_minor: 0, expected_minor: null, variance_minor: null };
+    expect(closureCommand({ ...closure, breakdowns: { opening_float } }).payload.openingFloat).toStrictEqual({ countedMinor: 0 });
+  });
+
+  it('C4: a closure without opening_float has no openingFloat key', () => {
+    expect(closureCommand(closure).payload).not.toHaveProperty('openingFloat');
+  });
+
+  it('C5: a malformed counted figure leaves openingFloat out', () => {
+    const opening_float = { counted_minor: 0.5, expected_minor: 10000 };
+    expect(closureCommand({ ...closure, breakdowns: { opening_float } }).payload).not.toHaveProperty('openingFloat');
+  });
+
+  it.each([
+    { counted_minor: -100, expected_minor: 10000 },
+    { counted_minor: 10000, expected_minor: -100 },
+    { counted_minor: 2 ** 53 },
+    { counted_minor: 10000, variance_minor: 2 ** 53 },
+  ])('C6: a float the store would refuse is left out, the closure still carries everything else', (opening_float) => {
+    const { payload } = closureCommand({ ...closure, breakdowns: { opening_float } });
+    expect(payload).not.toHaveProperty('openingFloat');
+    expect(payload.closureId).toBe(closure.id);
+  });
+});
+
 describe('register versions', () => {
   it('every register command the till builds uses a version core lists', () => {
     const built = [

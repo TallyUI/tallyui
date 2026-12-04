@@ -78,6 +78,16 @@ export function registerPayloadErrors(type: string, payload: unknown): string[] 
       for (const field of ['number', 'unsyncedCount'])
         check((payload[field] as number) <= 2147483647, field, 'at most 2147483647')
       for (const field of ['tillExpected', 'counted']) record(field)
+      if (payload.openingFloat !== undefined) {
+        const float = payload.openingFloat
+        check(isPlainObject(float), 'openingFloat', 'an object')
+        if (isPlainObject(float)) {
+          const { countedMinor, expectedMinor, varianceMinor } = float
+          check(Number.isSafeInteger(countedMinor) && (countedMinor as number) >= 0, 'openingFloat.countedMinor', 'a safe integer >= 0')
+          if (expectedMinor !== undefined) check(Number.isSafeInteger(expectedMinor) && (expectedMinor as number) >= 0, 'openingFloat.expectedMinor', 'a safe integer >= 0')
+          if (varianceMinor !== undefined) check(Number.isSafeInteger(varianceMinor), 'openingFloat.varianceMinor', 'a safe integer')
+        }
+      }
       for (const field of ['orderIds', 'movementIds']) {
         const value = payload[field]
         check(Array.isArray(value), field, 'an array of ids')
