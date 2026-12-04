@@ -123,12 +123,28 @@ jobs:
       - name: Build packages
         run: pnpm build
 
+      # Run timeout under sudo because apt runs as root and a user-owned timeout
+      # cannot kill it. The orphaned apt process kept the dpkg lock, so every retry failed (#1697).
+      - name: Install Playwright system dependencies
+        shell: bash
+        timeout-minutes: 20
+        run: |
+          for attempt in 1 2 3; do
+            if sudo env "PATH=$PATH" timeout --kill-after=30 300 ./node_modules/.bin/playwright install-deps chromium; then
+              exit 0
+            fi
+            echo "::warning::Playwright system dependency install attempt $attempt failed, retrying"
+            sudo dpkg --configure -a || true
+            if [ "$attempt" -lt 3 ]; then sleep 15; fi
+          done
+          exit 1
+
       - name: Install Playwright browsers
         shell: bash
         timeout-minutes: 35
         run: |
           for attempt in 1 2 3; do
-            if timeout 600 pnpm exec playwright install --with-deps chromium; then
+            if timeout 600 pnpm exec playwright install chromium; then
               exit 0
             fi
             echo "::warning::Playwright browser install attempt $attempt failed, retrying"
