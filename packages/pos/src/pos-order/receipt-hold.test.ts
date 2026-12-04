@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createOrderBuilder, type Payment } from '../order';
 import { finalizeOrder } from './finalize';
 import { receiptHold } from './receipt-hold';
+import type { PosOrder } from './types';
 import { uuidv7 } from './uuidv7';
 
 const cash = { method: 'cash', amountMinor: 1200 };
@@ -39,7 +40,7 @@ describe('receiptHold', () => {
   it('a server-captured leg prints once the store applied the order', () => {
     const applied = { ...stored, syncStatus: 'applied' } as const;
     expect(receiptHold(order, applied)).toBe('print');
-    expect(receiptHold(order, { ...applied, warnings: [{ code: 'payment_capture_uncertain', clientPaymentId: order.payments[0].id, paymentIntentId: '' }] })).toBe('print');
+    expect(receiptHold(order, { ...applied, warnings: [{ code: 'payment_capture_uncertain', clientPaymentId: order.payments[0].id, paymentIntentId: '' }] })).toBe('not_paid');
   });
 
   it.each([
@@ -63,5 +64,32 @@ describe('receiptHold', () => {
     const paid = sale(cash);
     const payments = [...paid.order.payments, { ...server, id: 'leg-card', status }];
     expect(receiptHold({ payments }, paid.stored)).toBe('print');
+  });
+
+  it('RH1: a reopened captured server leg waits until the store applies the order', () => {
+    const reopened = sale({ ...server, reopened: true });
+    expect(receiptHold(reopened.order, reopened.stored)).toBe('wait');
+    expect(receiptHold(reopened.order, { ...reopened.stored, syncStatus: 'applied' })).toBe('print');
+  });
+
+  it.each(['payment_capture_failed', 'payment_capture_uncertain'])('RH2: a malformed %s warning is not paid', (code) => {
+    const warnings = [{ code }] as unknown as PosOrder['warnings'];
+    expect(receiptHold(order, { ...stored, syncStatus: 'applied', warnings })).toBe('not_paid');
+  });
+
+  it.each([
+    { kind: 'non-array', raw: { code: 'payment_capture_failed' } },
+    { kind: 'null entry', raw: [null] },
+    { kind: 'string entry', raw: ['payment_capture_failed'] },
+    { kind: 'numeric code', raw: [{ code: 123 }] },
+  ])('RH3: a $kind does not hold the applied receipt', ({ raw }) => {
+    const warnings = raw as unknown as PosOrder['warnings'];
+    expect(receiptHold(order, { ...stored, syncStatus: 'applied', warnings })).toBe('print');
+  });
+
+  it('RH4: a malformed capture warning does not hold a cash receipt', () => {
+    const paid = sale(cash);
+    const warnings = [{ code: 'payment_capture_failed' }] as unknown as PosOrder['warnings'];
+    expect(receiptHold(paid.order, { ...paid.stored, syncStatus: 'applied', warnings })).toBe('print');
   });
 });
