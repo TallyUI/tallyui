@@ -152,3 +152,33 @@ it('L8: Cart without drivers shows the warning and Cancel payment but not Check 
   expect(cart.getByTestId(id('held-void')).textContent).toBe('Cancel payment');
   expect(cart.queryByTestId(id('check'))).toBeNull();
 });
+
+it('L9a: a held Void bars capture while the reader cancel is unanswered', timing, async () => {
+  const { id, reverse } = await send({ beforeVoid: () => true });
+  let finish!: (result: { ok: true }) => void;
+  reverse.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  await press(id('held-void'));
+  await act(async () => {});
+  expect(sale.order.payments[0]).toMatchObject({ status: 'pending', captureBarred: true });
+  await act(async () => { finish({ ok: true }); });
+  expect(reverse).toHaveBeenCalledTimes(1);
+  expect(sale.order.payments[0].status).toBe('voided');
+});
+
+it('L9b: when the host refuses the local void, Check payment still honours the bar', timing, async () => {
+  const { id, settle } = await send({ beforeVoid: () => false });
+  await press(id('held-void'));
+  expect(sale.order.payments[0]).toMatchObject({ status: 'pending', captureBarred: true });
+  settle.mockResolvedValue(answer('captured'));
+  await press(id('check'));
+  expect(settle).toHaveBeenCalledWith(expect.objectContaining({ captureBarred: true }));
+  expect(sale.order.payments[0].status).toBe('pending');
+});
+
+it('L9c: a local Void without an intent does not bar capture', timing, async () => {
+  const { id, reverse } = await send({ result: new PaymentStateUnknownError() });
+  await press(id('held-void'));
+  expect(reverse).not.toHaveBeenCalled();
+  expect(sale.order.payments[0].captureBarred).toBeUndefined();
+  expect(sale.order.payments[0].status).toBe('voided');
+});

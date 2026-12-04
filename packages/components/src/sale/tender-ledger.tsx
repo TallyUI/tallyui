@@ -106,13 +106,15 @@ export function TenderLedger({ sale, methods, closing = false, confirmVoid = fal
   };
 
   const voidHeld = async (leg: Payment) => {
-    setHeldBusy((ids) => new Set(ids).add(leg.id));
     const driver = heldDriver(leg)?.driver;
     if (leg.paymentIntentId && typeof driver?.void === 'function') {
+      // ruling B capture rule: a cancel sent and not yet answered bars capture; the bar is written to the leg before the cancel goes, so it outlives this view, a reload and a fresh driver
+      if (!sale.barTenderCapture(leg.id)) { if (sale.voidRefusal(leg.id)) sale.voidTender(leg.id); return; } // the sale refuses the bar only where it refuses the void; voidTender shows that refusal. Never a local void without the bar
+      setHeldBusy((ids) => new Set(ids).add(leg.id));
       try { await driver.void({ legId: leg.id, providerRefs: { paymentIntentId: leg.paymentIntentId }, amountMinor: leg.amountMinor, currency: order.currency }); }
       catch { /* ruling B H2: the cancel is sent once per Void; whatever it answers, the cashier has been told to check the payment, and the local void follows */ }
+      setHeldBusy((ids) => { const next = new Set(ids); next.delete(leg.id); return next; });
     }
-    setHeldBusy((ids) => { const next = new Set(ids); next.delete(leg.id); return next; });
     await cancel(leg);
   };
 

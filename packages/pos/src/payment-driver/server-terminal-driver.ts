@@ -55,15 +55,28 @@ export function createServerTerminalDriver(options: ServerTerminalDriverOptions)
   });
   const sendCancel = (legId: string, paymentIntentId: string) => {
     const sent = (async () => record(legId, await client.cancel({ clientPaymentId: legId, paymentIntentId })))();
-    cancels.set(legId, sent.then(answer => {
+    const prior = cancels.get(legId);
+    const own: Promise<CancelResult> = sent.then(answer => {
       if (settled(answer)?.outcome === 'cancelled') barred.add(legId);
       return { answer };
-    }, () => { barred.add(legId); return { threw: true }; }));
+    }, () => { barred.add(legId); return { threw: true }; });
+    cancels.set(legId, prior ? prior.then(() => own) : own);
     return sent;
   };
   const cancelOnce = (legId: string, paymentIntentId: string) => {
     if (!cancels.has(legId)) void sendCancel(legId, paymentIntentId);
     return cancels.get(legId)!;
+  };
+  /** Ruling B capture rule: waits for every cancel sent for the leg and returns the last entry, or undefined if none was sent. */
+  const cancelsAnswered = async (legId: string) => {
+    let entry = cancels.get(legId);
+    while (entry) {
+      await entry;
+      const next = cancels.get(legId);
+      if (next === entry) return { entry };
+      entry = next;
+    }
+    return { entry: undefined };
   };
   const readSettlement = async (legId: string, paymentIntentId: string) => {
     try { return settled(record(legId, await client.status({ clientPaymentId: legId, paymentIntentId }))); } catch { return null; }
@@ -109,14 +122,16 @@ export function createServerTerminalDriver(options: ServerTerminalDriverOptions)
         return { ok: false, reason: error instanceof Error ? error.message : String(error) };
       }
     },
+    /** Waits for every cancel before reading status and reports unknown if another cancel is sent during the read. */
     async settle(input) {
       if (input.legId === collectingLeg) throw new Error('collect_in_progress');
       const { paymentIntentId } = input.providerRefs;
       if (typeof paymentIntentId !== 'string' || !paymentIntentId) throw new PaymentStateUnknownError();
+      const seen = (await cancelsAnswered(input.legId)).entry;
       if (input.captureBarred) barred.add(input.legId);
       intents.set(input.legId, paymentIntentId);
       const mapping = await readSettlement(input.legId, paymentIntentId);
-      if (!mapping || !capturable(input.legId, mapping)) throw new PaymentStateUnknownError(paymentIntentId, barred.has(input.legId));
+      if (!mapping || cancels.get(input.legId) !== seen || !capturable(input.legId, mapping)) throw new PaymentStateUnknownError(paymentIntentId, barred.has(input.legId));
       return result(input, mapping);
     },
     async collect(input) {

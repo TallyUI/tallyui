@@ -439,6 +439,56 @@ describe('createServerTerminalDriver', () => {
     expect(await collecting).toEqual(captured);
   });
 
+  it.each([['D8a', cancelled], ['D8b', 'throws'], ['D8c', busy]] as const)('%s: settle waits for the held Void cancel (%j)', async (_title, answer) => {
+    let finish!: (answer: ServerTerminalAnswer) => void;
+    let fail!: (error: Error) => void;
+    client.cancel.mockImplementationOnce(() => new Promise((resolve, reject) => { finish = resolve; fail = reject; }));
+    reply('status', authorized);
+    const voiding = driver.void!(voidInput);
+    const settling = driver.settle!(voidInput);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expectCalls(cancelCall);
+    if (answer === 'throws') fail(offline);
+    else finish(answer);
+    if (answer === busy) expect(await settling).toEqual(captured);
+    else await expectUnknown(settling, 'pi_1', true);
+    await voiding;
+    expectCalls(cancelCall, statusCall);
+  });
+
+  it('D8d: a Void cancel sent during the status read makes authorization unknown', async () => {
+    let started!: () => void;
+    const reading = new Promise<void>(resolve => { started = resolve; });
+    let finish!: (answer: ServerTerminalAnswer) => void;
+    client.status.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; started(); }));
+    reply('cancel', busy);
+    const settling = driver.settle!(voidInput);
+    await reading;
+    expect(await driver.void!(voidInput)).toEqual({ ok: false, reason: 'reader_busy' });
+    finish(authorized);
+    await expectUnknown(settling, 'pi_1');
+    expectCalls(statusCall, cancelCall);
+  });
+
+  it('D8e: settle waits for both concurrent Void cancels after a busy answer', async () => {
+    reply('cancel', busy);
+    expect(await driver.void!(voidInput)).toEqual({ ok: false, reason: 'reader_busy' });
+    let finish!: (answer: ServerTerminalAnswer) => void;
+    client.cancel.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    reply('cancel', busy);
+    reply('status', authorized);
+    const first = driver.void!(voidInput);
+    const second = driver.void!(voidInput);
+    expect(await second).toEqual({ ok: false, reason: 'reader_busy' });
+    const settling = driver.settle!(voidInput);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expectCalls(cancelCall, cancelCall, cancelCall);
+    finish(cancelled);
+    await expectUnknown(settling, 'pi_1', true);
+    expect(await first).toEqual({ ok: true });
+    expectCalls(cancelCall, cancelCall, cancelCall, statusCall);
+  });
+
   it('legs are independent: an unknown first leg does not prevent a second capture', async () => {
     client.collect.mockResolvedValueOnce({ ...invalidPayload, paymentIntentId: 'pi_1' }).mockResolvedValueOnce({ ...authorized, paymentIntentId: 'pi_2' });
     client.cancel.mockRejectedValueOnce(offline);
