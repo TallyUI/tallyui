@@ -75,6 +75,26 @@ describe('attention handled through the outbox (ADR-092 6f)', () => {
     expect(again.commandId).not.toBe(again.attentionHandledFor);
     expect((await attention()).map(({ id }) => id)).toEqual([input.id]);
   });
+
+  it('R2 a handled same-command refusal shows again when the retry is refused', async () => {
+    const input = order(1); await collection.insert(input);
+    const { outbox, send } = setup();
+    send.mockResolvedValue({ kind: 'results', results: [{ id: input.commandId, status: 'rejected',
+      error: { code: 'store_configuration', message: 'fix the key' } }] });
+    await outbox.flush(); outbox.stop();
+    expect(await markAttentionHandled(collection, input.id)).toBe(true);
+    expect((await stored(input.id)).attentionHandledFor).toBe(input.commandId);
+    expect(await attention()).toEqual([]);
+
+    expect(await outbox.requeue([input.id])).toBe(1);
+    const requeued = await stored(input.id);
+    expect(requeued).toMatchObject({ syncStatus: 'pending', commandId: input.commandId });
+    expect(requeued).not.toHaveProperty('attentionHandledFor');
+    await outbox.flush();
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(await stored(input.id)).toMatchObject({ syncStatus: 'rejected', commandId: input.commandId });
+    expect((await attention()).map(({ id }) => id)).toEqual([input.id]);
+  });
 });
 
 describe('a refusal that names a store order (#1101)', () => {

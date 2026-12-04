@@ -53,7 +53,8 @@ export interface UseOrderOutboxResult {
    * Stores a finalized order, then flushes. It resolves only once `state.pending` counts the order. Throws the opening error, or "Orders are not ready.", before the store is ready.
    * Recording an order whose `id` is already stored, not deleted, with the same money-bearing content (`sameSale`;
    * a retried `complete()`) counts as stored, never overwrites it, and still flushes, whatever the stored `commandId`
-   * (a requeue mints a new one; the difference is logged at warn). Other content rejects with `OrderContentMismatchError`.
+   * (a same-command requeue clears the attention mark instead of minting a new id; a different id is logged at warn).
+   * Other content rejects with `OrderContentMismatchError`.
    */
   record(posOrder: PosOrder): Promise<void>;
   /**
@@ -216,7 +217,8 @@ export function useOrderOutbox(options: UseOrderOutboxOptions): UseOrderOutboxRe
           // useSale's retry hands over the order a failed save already stored (complete() is idempotent,
           // ADR-052). RxDB 16's insert throws RxError code 'CONFLICT' for an existing primary key, with the
           // stored document in `parameters.writeError.documentInDb`. The same id and content means it is stored, even
-          // under another commandId: a requeue mints one, and requiring it stuck the tender on Retry (medusapos #79).
+          // under another commandId: only same-command requeues keep the id and clear the attention mark.
+          // Requiring the original id stuck the tender on Retry (medusapos #79).
           const stored = (error as RxError)?.code === 'CONFLICT' ? (error as RxError).parameters.writeError : undefined;
           const inDb = stored?.status === 409 ? stored.documentInDb : undefined;
           if (!inDb || inDb._deleted) throw error;

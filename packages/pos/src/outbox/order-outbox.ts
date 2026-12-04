@@ -17,6 +17,9 @@ const AUTH_FAILURES_BEFORE_PROMPT = 3;
 // command id could duplicate it, so requeue() leaves these for manual reconciliation.
 const NOT_REQUEUEABLE = new Set(['idempotency_mismatch', 'coupon_invalid', 'total_mismatch']);
 
+// The server does not store these refusals, so the same command applies once the store is fixed (ADR-038, #1741).
+const SAME_COMMAND_CODES = new Set(['store_configuration', 'unsupported_currency', 'unsupported_tax_mode']);
+
 /** Whether the outbox resends a rejection with this code. */
 export function isRequeueable(code: string | undefined): boolean {
   return !NOT_REQUEUEABLE.has(code ?? '');
@@ -38,7 +41,7 @@ export function isRequeueableOrder(order: Pick<PosOrder, 'syncStatus' | 'storeOr
 // The store's message in the refusal log is cut to this many characters, the cap connectors use for a foreign 426 message.
 const REFUSAL_LOG_MESSAGE_MAX = 200;
 
-/** An order's sync record, keyed by its durable `id` (a resend gets a new commandId). */
+/** An order's sync record, keyed by its durable `id` (a requeue can change its commandId). */
 const syncRecordOf = (orderId: string, outcome: SyncRecordOutcome): LogSyncRecord =>
   ({ collection: 'pos_orders', recordId: orderId, outcome });
 
@@ -78,7 +81,8 @@ export interface OrderOutboxOptions {
 export interface OrderOutbox {
   /** Sends pending orders until empty or retrying. Concurrent calls share one run. */
   flush(): Promise<void>;
-  /** Requeues rejected orders with a new commandId, or clears a pending update's unsendable mark, then flushes.
+  /** Requeues rejected orders (SAME_COMMAND_CODES keep their commandId and clear the attention mark; others get a new id),
+   * or clears a pending update's unsendable mark, then flushes.
    * Orders isRequeueableOrder refuses are left alone. Resolves to the number requeued. */
   requeue(orderIds?: string[]): Promise<number>;
   /** Removes the rejected order `orderId` from the collection, after any running flush ends. Resolves to true when
@@ -585,9 +589,17 @@ export function createOrderOutbox(options: OrderOutboxOptions): OrderOutbox {
             data.updatedAt = new Date(now()).toISOString();
             return data;
           }
+          const keepCommand = SAME_COMMAND_CODES.has(data.error?.code ?? '');
           data.syncStatus = 'pending';
           delete data.error;
           delete data.serverFailures;
+          data.updatedAt = new Date(now()).toISOString();
+          // Resend the unstored command with its original id and version.
+          if (keepCommand) {
+            // A kept commandId would keep the order hidden if refused again.
+            delete data.attentionHandledFor;
+            return data;
+          }
           // A new commandId is a new idempotency key, so the next send chooses its version afresh.
           delete data.sentVersion;
           delete data.downgradedFrom;
@@ -596,7 +608,6 @@ export function createOrderOutbox(options: OrderOutboxOptions): OrderOutbox {
           // unchanged; so the resend of a row whose order the store created (storeOrderLeft, #1101) carries that order's
           // clientOrderId again.
           data.commandId = uuidv7();
-          data.updatedAt = new Date(now()).toISOString();
           return data;
         });
         if (changed) { count++; attempts.delete(oldCommandId); }
