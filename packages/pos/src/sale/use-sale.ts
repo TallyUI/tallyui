@@ -48,7 +48,7 @@ export const PAYMENT_IN_MOTION = 'Finish or void the payment in progress before 
 /** A pre-6.11 server card leg can't be sent (#1799, desk 4 Dec 2026). */
 export const SERVER_LEG_BEFORE_UPDATE = "This card payment was taken before an update and can't be sent with this sale. Refund it with the card provider, then void it here and take the card again.";
 /** A held server card leg (ruling B, H2/H3): its outcome is unknown. The host shows this next to Check payment and Void. */
-export const SERVER_LEG_UNKNOWN = "We couldn't confirm this card payment. Check it with the card provider before you void it. If the card was charged, refund it there.";
+export const SERVER_LEG_UNKNOWN = "Check this card payment before you void it or take payment again. If the customer was charged, refund it with the card provider.";
 /** A captured server-capture leg whose id is not a UUID: taken before 6.11, so the store can't match it (#1799). */
 function legacyServerLeg(payment: Payment) {
   return payment.captureMode === 'server' && legStatus(payment) === 'captured' && !isUuid(payment.id);
@@ -1254,6 +1254,11 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     setTenderIntent(paymentId: string, paymentIntentId: string): boolean {
       if (stageNow.current.kind === 'receipt' || busy()) return false;
       return builderNow.current.setPaymentIntent(paymentId, paymentIntentId);
+    },
+    /** Desk ruling B: bars capture of a pending server leg (OrderBuilder.barPaymentCapture). Sets no error; false on the receipt or while the sale is locked. */
+    barTenderCapture(paymentId: string): boolean {
+      if (stageNow.current.kind === 'receipt' || busy()) return false;
+      return builderNow.current.barPaymentCapture(paymentId);
     },
     /** ADR-094 item 8: the read-only parts used to check a void. */
     cashRoundingParts() {

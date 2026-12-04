@@ -163,6 +163,16 @@ it('HL9: a device rejection fails the leg unless the payment state is unknown', 
   expect(heldSale.setTenderStatus).not.toHaveBeenCalled();
 });
 
+it.each(['server', 'device'] as const)('HL11: a code-only unknown holds a %s leg', async mode => {
+  const sale = { ...fakeSale(), setTenderIntent: vi.fn(), barTenderCapture: vi.fn() };
+  const driver = stub(vi.fn().mockRejectedValue({ code: 'payment_state_unknown', paymentIntentId: 'pi_9', captureBarred: true }));
+  const held = await collectTerminalLeg({ ...input, method: { ...method, capture: { ...method.capture, mode } }, sale, driver });
+  expect(held).toMatchObject({ outcome: 'held', failureReason: 'payment_state_unknown' });
+  expect(sale.setTenderIntent.mock.calls).toEqual(mode === 'server' ? [['leg-1', 'pi_9']] : []);
+  expect(sale.barTenderCapture.mock.calls).toEqual(mode === 'server' ? [['leg-1']] : []);
+  expect(sale.setTenderStatus).not.toHaveBeenCalled();
+});
+
 describe('collectTerminalLeg units (#1702)', () => {
   it('K1 records the pick on the pending leg', async () => {
     const sale = fakeSale();

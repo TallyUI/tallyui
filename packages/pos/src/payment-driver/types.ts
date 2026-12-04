@@ -43,7 +43,11 @@ export interface CollectInput {
 }
 export interface VoidInput { legId: string; providerRefs: Record<string, unknown>; amountMinor: number; currency: string }
 /** A held leg to read once (ruling B, H1): its void input plus the transport its result reports. */
-export interface SettleInput extends VoidInput { transport: PaymentTransport }
+export interface SettleInput extends VoidInput {
+  transport: PaymentTransport;
+  /** The leg is capture-barred (Payment.captureBarred): an authorized read must not capture it. */
+  captureBarred?: boolean;
+}
 export type VoidResult = { ok: true } | { ok: false; reason: string };
 export type CollectOutcome = 'captured' | 'authorized' | 'declined' | 'cancelled';
 export interface CollectResult {

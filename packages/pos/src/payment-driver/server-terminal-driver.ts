@@ -5,6 +5,9 @@ import type { CollectInput, CollectResult, DriverStatus, PaymentDriver } from '.
 type Settlement = Pick<CollectResult, 'outcome' | 'failureReason'>;
 type CancelResult = { answer: ServerTerminalAnswer } | { threw: true };
 
+// A refusal that proves no hold was made, when no call for the leg threw (ruling B S2, amended 4 Dec).
+const NO_HOLD_REFUSALS = new Set(['reader_busy', 'reader_offline', 'unknown_reader', 'store_configuration', 'invalid_payload']);
+
 function settled(answer: ServerTerminalAnswer): Settlement | null {
   if (answer.ok) {
     switch (answer.state) {
@@ -37,6 +40,8 @@ export function createServerTerminalDriver(options: ServerTerminalDriverOptions)
   const { client, pollMs = 1000, maxPolls = 120, retries = 2, timers = globalThis } = options;
   const intents = new Map<string, string>();
   const deadLegs = new Set<string>();
+  const barred = new Set<string>();
+  const capturable = (legId: string, mapping: Settlement) => mapping.outcome !== 'captured' || !barred.has(legId);
   const cancels = new Map<string, Promise<CancelResult>>();
   const record = (legId: string, answer: ServerTerminalAnswer) => {
     if (answer.paymentIntentId !== undefined) intents.set(legId, answer.paymentIntentId);
@@ -50,7 +55,10 @@ export function createServerTerminalDriver(options: ServerTerminalDriverOptions)
   });
   const sendCancel = (legId: string, paymentIntentId: string) => {
     const sent = (async () => record(legId, await client.cancel({ clientPaymentId: legId, paymentIntentId })))();
-    cancels.set(legId, sent.then(answer => ({ answer }), () => ({ threw: true })));
+    cancels.set(legId, sent.then(answer => {
+      if (settled(answer)?.outcome === 'cancelled') barred.add(legId);
+      return { answer };
+    }, () => { barred.add(legId); return { threw: true }; }));
     return sent;
   };
   const cancelOnce = (legId: string, paymentIntentId: string) => {
@@ -63,6 +71,7 @@ export function createServerTerminalDriver(options: ServerTerminalDriverOptions)
   const listeners = new Set<(status: DriverStatus) => void>();
   let status: DriverStatus = { connection: 'disconnected', reader: null };
   let cancelCollection: (() => Promise<void>) | undefined;
+  let collectingLeg: string | undefined;
   const publish = (next: DriverStatus) => {
     status = next;
     listeners.forEach((listener) => listener(status));
@@ -86,23 +95,28 @@ export function createServerTerminalDriver(options: ServerTerminalDriverOptions)
     },
     async cancel() { await cancelCollection?.(); },
     async void(input) {
+      if (input.legId === collectingLeg) return { ok: false, reason: 'collect_in_progress' };
       const { paymentIntentId } = input.providerRefs;
       if (typeof paymentIntentId !== 'string' || !paymentIntentId) return { ok: false, reason: 'no_payment_intent' };
       try {
         const entry = cancels.get(input.legId);
         const previous = entry && await entry;
-        const answer = previous && 'answer' in previous ? previous.answer : await sendCancel(input.legId, paymentIntentId);
+        const prior = previous && 'answer' in previous ? previous.answer : undefined;
+        const outcome = prior && settled(prior)?.outcome;
+        const answer = prior && (outcome === 'cancelled' || outcome === 'declined') ? prior : await sendCancel(input.legId, paymentIntentId);
         return answer.ok && answer.state === 'cancelled' ? { ok: true } : { ok: false, reason: answer.ok ? answer.state : answer.code };
       } catch (error) {
         return { ok: false, reason: error instanceof Error ? error.message : String(error) };
       }
     },
     async settle(input) {
+      if (input.legId === collectingLeg) throw new Error('collect_in_progress');
       const { paymentIntentId } = input.providerRefs;
       if (typeof paymentIntentId !== 'string' || !paymentIntentId) throw new PaymentStateUnknownError();
+      if (input.captureBarred) barred.add(input.legId);
       intents.set(input.legId, paymentIntentId);
       const mapping = await readSettlement(input.legId, paymentIntentId);
-      if (!mapping) throw new PaymentStateUnknownError(paymentIntentId);
+      if (!mapping || !capturable(input.legId, mapping)) throw new PaymentStateUnknownError(paymentIntentId, barred.has(input.legId));
       return result(input, mapping);
     },
     async collect(input) {
@@ -111,6 +125,7 @@ export function createServerTerminalDriver(options: ServerTerminalDriverOptions)
       if (status.connection !== 'connected' || !reader) throw new Error('No reader connected');
       if (cancelCollection) throw new Error('Reader is in use');
       if (deadLegs.has(legId)) throw new Error('Payment leg cannot be collected again; start a new leg');
+      collectingLeg = legId;
       let wake: (() => void) | undefined;
       let finish!: () => void;
       const finished = new Promise<void>(resolve => { finish = resolve; });
@@ -124,6 +139,7 @@ export function createServerTerminalDriver(options: ServerTerminalDriverOptions)
       let pendingPolls = 0;
       let failures = 0;
       let lastFailure: 'throw' | { refusal: string } | null = null;
+      let threw = false;
       let pollLimit = false;
       try {
         while (!cancelRequested) {
@@ -131,10 +147,13 @@ export function createServerTerminalDriver(options: ServerTerminalDriverOptions)
           try {
             answer = record(legId, ref ? await client.status(ref) : await client.collect({ clientPaymentId: legId, amountMinor, currency, readerId: reader.id, ...providerRefs(legId) }));
             lastFailure = answer.ok ? null : { refusal: answer.code };
-          } catch { lastFailure = 'throw'; }
+          } catch { threw = true; lastFailure = 'throw'; }
           const mapping = answer && settled(answer);
           // C1, P1: a settled answer wins unless Cancel raced an authorization.
-          if (mapping && (!cancelRequested || mapping.outcome !== 'captured')) return result(input, mapping);
+          if (mapping && (!cancelRequested || mapping.outcome !== 'captured')) {
+            if (!capturable(legId, mapping)) throw new PaymentStateUnknownError(intents.get(legId), true);
+            return result(input, mapping);
+          }
           if (cancelRequested) break; // C5
           if (answer?.ok && answer.state === 'pending') {
             failures = 0; // C2, P2
@@ -153,21 +172,21 @@ export function createServerTerminalDriver(options: ServerTerminalDriverOptions)
 
         const intent = intents.get(legId);
         if (intent === undefined) {
-          if (lastFailure && lastFailure !== 'throw') return result(input, { outcome: 'declined', failureReason: lastFailure.refusal }); // S2
+          if (!threw && lastFailure && lastFailure !== 'throw' && NO_HOLD_REFUSALS.has(lastFailure.refusal)) return result(input, { outcome: 'declined', failureReason: lastFailure.refusal }); // S2
           throw new PaymentStateUnknownError(); // S3
         }
         // S1: read status after the leg's single cancel, even if it threw.
         const cancelled = await cancelOnce(legId, intent);
         const checked = await readSettlement(legId, intent);
-        if (checked?.outcome === 'captured' && 'threw' in cancelled) throw new PaymentStateUnknownError(intent); // S1b
         const mapping = checked ?? ('answer' in cancelled ? settled(cancelled.answer) : null);
-        if (!mapping) throw new PaymentStateUnknownError(intent);
+        if (!mapping || !capturable(legId, mapping)) throw new PaymentStateUnknownError(intent, barred.has(legId));
         if (pollLimit && mapping.outcome === 'cancelled') mapping.failureReason = 'timed_out';
         return result(input, mapping);
       } catch (error) {
         if (error instanceof PaymentStateUnknownError) deadLegs.add(legId); // U
         throw error;
       } finally {
+        collectingLeg = undefined;
         cancelCollection = undefined;
         finish();
       }

@@ -6,7 +6,7 @@ import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
 import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
 import { paymentMethodOf, type StoreSettings } from '@tallyui/core';
 import { orderDraftSchema } from '../order';
-import { collectTerminalLeg, PaymentStateUnknownError, settleTerminalLeg, type CollectResult, type PaymentDriver } from '../payment-driver';
+import { collectTerminalLeg, createServerTerminalDriver, PaymentStateUnknownError, settleTerminalLeg, type CollectResult, type PaymentDriver } from '../payment-driver';
 import { posOrderCollection, type PosOrder } from '../pos-order';
 import { taxProviderProps } from '../store-settings';
 import { TaxProvider } from '../tax';
@@ -35,19 +35,23 @@ function renderSale() {
   }), { wrapper: Wrapper });
 }
 
-async function heldSale(paymentIntentId?: string) {
-  const { result } = renderSale();
-  act(() => { result.current.addCustomLine({ name: 'Shirt', priceMinor: 500 }); });
-  const driver = {
+function heldDriver(paymentIntentId?: string, captureBarred = false) {
+  return {
     provider: 'stripe_terminal', capabilities: { discovery: 'harness', cancel: 'app', refund: false },
     availability: () => ({ available: true }), status$: { get: () => ({ connection: 'disconnected', reader: null }), subscribe: () => () => {} },
-    collect: vi.fn<PaymentDriver['collect']>().mockRejectedValue(new PaymentStateUnknownError(paymentIntentId)),
+    collect: vi.fn<PaymentDriver['collect']>().mockRejectedValue(new PaymentStateUnknownError(paymentIntentId, captureBarred)),
     settle: vi.fn<NonNullable<PaymentDriver['settle']>>(),
   } satisfies PaymentDriver;
+}
+
+async function heldSale(paymentIntentId?: string, captureBarred = false) {
+  const { result } = renderSale();
+  act(() => { result.current.addCustomLine({ name: 'Shirt', priceMinor: 500 }); });
+  const driver = heldDriver(paymentIntentId, captureBarred);
   const collected = await act(() => collectTerminalLeg({ ...input, driver, amountMinor: 500, sale: result.current }));
   const legId = result.current.order.payments[0].id;
   function check(checkDriver: PaymentDriver = driver) {
-    return act(() => settleTerminalLeg({ ...input, driver: checkDriver, legId, paymentIntentId: result.current.order.payments[0].paymentIntentId, sale: result.current }));
+    return act(() => settleTerminalLeg({ ...input, driver: checkDriver, leg: result.current.order.payments[0], sale: result.current }));
   }
   return { result, driver, collected, legId, check };
 }
@@ -130,4 +134,49 @@ it('HL8 refuses to complete or remove a held leg', async () => {
   act(() => { result.current.removeTender(legId); });
   expect(result.current.order.payments).toMatchObject([{ id: legId, status: 'pending' }]);
   expect(result.current.error).toBe(CARD_PAYMENT_ON_READER);
+});
+
+it('HL10 records the bar and intent on the pending leg', async () => {
+  const { result, collected } = await heldSale('pi_1', true);
+  expect(collected.outcome).toBe('held');
+  expect(result.current.order.payments[0]).toMatchObject({ status: 'pending', paymentIntentId: 'pi_1', captureBarred: true });
+});
+
+it.each(['captured', 'failed', 'voided', 'manual', 'partial'] as const)('HL12 refuses to check a %s leg', async kind => {
+  const { result } = renderSale();
+  const driver = heldDriver();
+  act(() => { result.current.addCustomLine({ name: 'Shirt', priceMinor: 500 }); });
+  act(() => {
+    const id = result.current.addTender({ method: 'external', captureMode: kind === 'manual' ? 'manual' : 'server', status: 'pending', amountMinor: 500 })!;
+    if (kind === 'failed' || kind === 'captured') expect(result.current.setTenderStatus(id, kind)).toBe(true);
+    if (kind === 'voided') expect(result.current.voidTender(id)).toBe(true);
+    if (kind === 'partial') expect(result.current.markPartialTender(id, { chargedMinor: 200, status: 'authorized', providerRefs: {} })).toBe(true);
+  });
+  const leg = result.current.order.payments[0];
+  expect(await act(() => settleTerminalLeg({ ...input, driver, leg, sale: result.current }))).toMatchObject({ outcome: 'refused', failureReason: 'not_held' });
+  expect(driver.settle).not.toHaveBeenCalled();
+});
+
+it.each([['captured', 'held', 'pending'], ['cancelled', 'voided', 'voided'], ['declined', 'failed', 'failed']] as const)(
+  'HL13: checking a barred leg with %s leaves it %s', async (answer, outcome, status) => {
+    const { result, driver, check } = await heldSale('pi_1', true);
+    driver.settle.mockResolvedValue({ outcome: answer, amountMinor: answer === 'captured' ? 500 : null, providerRefs: { paymentIntentId: 'pi_1' }, receipt: {}, transport: 'network' });
+    expect(await check()).toMatchObject({ outcome, ...(answer === 'captured' ? { failureReason: 'capture_barred' } : {}) });
+    expect(driver.settle).toHaveBeenCalledWith(expect.objectContaining({ captureBarred: true }));
+    expect(result.current.order.payments[0]).toMatchObject({ status, captureBarred: true });
+  });
+
+it('HL15: a throw then two busy refusals leave the live sale held', async () => {
+  const { result } = renderSale();
+  act(() => { result.current.addCustomLine({ name: 'Shirt', priceMinor: 500 }); });
+  const client = { collect: vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValue({ ok: false, code: 'reader_busy', retryable: true }), status: vi.fn(), cancel: vi.fn() };
+  const driver = createServerTerminalDriver({ provider: 'stripe_terminal', client, pollMs: 0 });
+  await driver.connect!({ id: 'tmr_1', label: 'Front', transport: 'network' }, null);
+  const collected = await act(() => collectTerminalLeg({ ...input, driver, amountMinor: 500, sale: result.current }));
+  expect(collected).toMatchObject({ outcome: 'held', failureReason: 'payment_state_unknown' });
+  expect(client.collect).toHaveBeenCalledTimes(3);
+  const [leg] = result.current.order.payments;
+  expect(leg.status).toBe('pending');
+  expect(leg.paymentIntentId).toBeUndefined();
+  expect(leg.captureBarred).toBeUndefined();
 });

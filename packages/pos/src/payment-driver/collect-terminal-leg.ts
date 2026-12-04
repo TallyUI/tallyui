@@ -1,7 +1,8 @@
 import type { PaymentMethodDescriptor } from '@tallyui/core';
 import type { Payment } from '../order/types';
+import { legStatus } from '../tender/payment-legs';
 import type { PaymentTransport } from '../tender/tender-state';
-import { PaymentStateUnknownError } from './payment-state-unknown';
+import { PAYMENT_STATE_UNKNOWN } from './payment-state-unknown';
 import type { CollectResult, PaymentDriver } from './types';
 
 /** The useSale leg calls collectTerminalLeg needs: pass the live sale object. */
@@ -11,6 +12,7 @@ export interface TerminalLegSale {
   markPartialTender(paymentId: string, partial: NonNullable<Payment['partial']>): boolean;
   setTenderStatus(paymentId: string, status: 'authorized' | 'captured' | 'failed'): boolean;
   setTenderIntent?(paymentId: string, paymentIntentId: string): boolean;
+  barTenderCapture?(paymentId: string): boolean;
   voidTender(paymentId: string): boolean;
 }
 
@@ -44,6 +46,12 @@ export interface TerminalLegResult {
   chargedMinor: number | null;
 }
 
+function unknownState(error: unknown): { paymentIntentId?: string; captureBarred: boolean } | null {
+  if (!error || typeof error !== 'object' || !('code' in error) || error.code !== PAYMENT_STATE_UNKNOWN) return null;
+  const intent = 'paymentIntentId' in error && error.paymentIntentId;
+  return { ...(typeof intent === 'string' && intent ? { paymentIntentId: intent } : {}), captureBarred: 'captureBarred' in error && error.captureBarred === true };
+}
+
 /**
  * Records a pending leg, then asks the reader for the recorded amount, which can be less than requested.
  * A refusal skips collection. Capture and authorization are applied as reported; an authorized leg stays in motion, not paid.
@@ -69,10 +77,12 @@ export async function collectTerminalLeg(input: CollectTerminalLegInput): Promis
       collect = await driver.collect({ legId, amountMinor: legAmount, currency, method, transport, handoff: input.handoff ?? null, tipEligibleMinor: null });
       if (typeof collect?.outcome !== 'string') throw new Error('invalid collect result');
     } catch (error) {
-      if (error instanceof PaymentStateUnknownError) {
+      const state = unknownState(error);
+      if (state) {
         result.outcome = 'held';
-        if (method.capture.mode === 'server' && typeof error.paymentIntentId === 'string' && error.paymentIntentId) sale.setTenderIntent?.(legId, error.paymentIntentId);
-        return { ...result, failureReason: error.code };
+        if (method.capture.mode === 'server' && state.paymentIntentId) sale.setTenderIntent?.(legId, state.paymentIntentId);
+        if (method.capture.mode === 'server' && state.captureBarred) sale.barTenderCapture?.(legId);
+        return { ...result, failureReason: PAYMENT_STATE_UNKNOWN };
       }
       sale.setTenderStatus(legId, 'failed');
       return { ...result, failureReason: error instanceof Error ? error.message : String(error) };
@@ -111,28 +121,31 @@ function applyCollectResult(result: TerminalLegResult, collect: CollectResult, s
 export interface SettleTerminalLegInput {
   driver: PaymentDriver;
   method: PaymentMethodDescriptor;
-  /** The held leg's payment id. */
-  legId: string;
+  /** The held leg, read from the sale's payments; its id, intent and bar are used */
+  leg: Payment;
   currency: string;
   transport: PaymentTransport;
-  /** The intent recorded on the held leg (`Payment.paymentIntentId`), if any. */
-  paymentIntentId?: string;
   sale: TerminalLegSale;
 }
 
 /** Check payment on a held leg (ruling B, H1): one driver.settle read, written like a collect's result. Still unknown, a rejection or no settle: the leg stays held. Never throws. */
 export async function settleTerminalLeg(input: SettleTerminalLegInput): Promise<TerminalLegResult> {
-  const { driver, method, legId, currency, transport, paymentIntentId, sale } = input;
+  const { driver, method, leg, currency, transport, sale } = input;
+  const { id: legId, paymentIntentId } = leg;
   const result: TerminalLegResult = { legId, amountMinor: null, outcome: 'failed', failureReason: null, collect: null, chargedMinor: null };
   try {
+    if (legStatus(leg) !== 'pending' || leg.captureMode !== 'server' || leg.partial !== undefined) return { ...result, outcome: 'refused', failureReason: 'not_held' };
     const legAmount = sale.tenderAmount(legId);
     if (legAmount === null) return { ...result, outcome: 'refused' };
     result.amountMinor = legAmount;
     if (!driver.settle) return { ...result, outcome: 'held', failureReason: 'settle_unsupported' };
-    const collect = await driver.settle({ legId, providerRefs: paymentIntentId ? { paymentIntentId } : {}, amountMinor: legAmount, currency, transport });
+    const collect = await driver.settle({ legId, providerRefs: paymentIntentId ? { paymentIntentId } : {}, amountMinor: legAmount, currency, transport, ...(leg.captureBarred === true ? { captureBarred: true } : {}) });
     if (typeof collect?.outcome !== 'string') throw new Error('invalid collect result');
+    if (leg.captureBarred === true && (collect.outcome === 'captured' || collect.outcome === 'authorized')) return { ...result, collect, outcome: 'held', failureReason: 'capture_barred' };
     return applyCollectResult(result, collect, sale, method, legId, legAmount);
   } catch (error) {
-    return { ...result, outcome: 'held', failureReason: error instanceof PaymentStateUnknownError ? error.code : error instanceof Error ? error.message : String(error) };
+    const state = unknownState(error);
+    if (state?.captureBarred && !leg.captureBarred) sale.barTenderCapture?.(legId);
+    return { ...result, outcome: 'held', failureReason: state ? PAYMENT_STATE_UNKNOWN : error instanceof Error ? error.message : String(error) };
   }
 }
