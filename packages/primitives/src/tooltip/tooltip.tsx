@@ -55,14 +55,20 @@ function useRootContext(): RootContextType {
 // Root
 // ---------------------------------------------------------------------------
 
+// v2 on web: @rn-primitives/tooltip 1.5.2 uses @radix-ui/react-tooltip 1.2.9's default delay, one Provider per Root.
+const DEFAULT_DELAY_DURATION = 700;
+// v2 on web: @rn-primitives/tooltip 1.5.2 uses @radix-ui/react-tooltip 1.2.9's skip window, one Provider per Root.
+const SKIP_DELAY_DURATION = 300;
+
 function Root({
   open: openProp,
   defaultOpen,
   onOpenChange: onOpenChangeProp,
-  delayDuration = 0,
+  delayDuration = DEFAULT_DELAY_DURATION,
   children,
 }: RootProps) {
   const nativeID = React.useId();
+  const closedAt = React.useRef<number | null>(null);
   const [open = false, onOpenChange] = useControllableState({
     prop: openProp,
     defaultProp: defaultOpen,
@@ -76,7 +82,11 @@ function Root({
       <RootContext.Provider
         value={{
           open,
-          onOpenChange,
+          onOpenChange: (nextOpen) => {
+            if (!nextOpen) closedAt.current = Date.now();
+            onOpenChange(nextOpen);
+          },
+          openDelayed: () => closedAt.current === null || Date.now() - closedAt.current >= SKIP_DELAY_DURATION,
           delayDuration,
           triggerPosition,
           setTriggerPosition,
@@ -121,7 +131,7 @@ const Trigger = React.forwardRef<View, TriggerProps>(function Trigger(
   },
   ref
 ) {
-  const { open, onOpenChange, delayDuration, setTriggerPosition } = useRootContext();
+  const { open, onOpenChange, delayDuration, openDelayed, setTriggerPosition } = useRootContext();
   const delayTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const clearDelay = React.useCallback(() => {
@@ -161,7 +171,7 @@ const Trigger = React.forwardRef<View, TriggerProps>(function Trigger(
 
   const handleHoverIn = (ev: HandlerEvent<'onHoverIn'>) => {
     clearDelay();
-    if (delayDuration > 0) {
+    if (delayDuration > 0 && openDelayed()) {
       delayTimer.current = setTimeout(show, delayDuration);
     } else {
       show();

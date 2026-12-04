@@ -9,7 +9,7 @@ interface RootProps {
   open?: boolean;
   defaultOpen?: boolean;
   onOpenChange?: (open: boolean) => void;
-  /** Delay in ms between the pointer entering the trigger and the tooltip opening. Defaults to `0`. */
+  /** Delay in ms between the pointer entering the trigger and the tooltip opening. Defaults to `700`, as WCPOS v2 on web. A re-hover within 300 ms of this tooltip closing opens at once. */
   delayDuration?: number;
   children?: React.ReactNode;
 }
@@ -34,6 +34,7 @@ interface RootContext {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   delayDuration: number;
+  openDelayed: () => boolean;
   triggerPosition: LayoutPosition | null;
   setTriggerPosition: (position: LayoutPosition | null) => void;
   contentLayout: LayoutRectangle | null;

@@ -36,7 +36,9 @@ Manages the open/closed state with an optional delay. Does not render a DOM elem
 | `open` | `boolean` | — | Controlled open state |
 | `defaultOpen` | `boolean` | `false` | Initial state (uncontrolled) |
 | `onOpenChange` | `(open: boolean) => void` | — | Called when open state changes |
-| `delayDuration` | `number` | `0` | Delay in ms before the tooltip appears |
+| `delayDuration` | `number` | `700` | Delay in ms before the tooltip appears |
+
+A re-hover within 300 ms of the tooltip closing opens it at once, as WCPOS v2 does on web.
 
 ### Tooltip.Trigger
 
