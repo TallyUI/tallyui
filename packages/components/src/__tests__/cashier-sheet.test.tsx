@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { Text } from 'react-native';
 import { formatMoney } from '@tallyui/core';
 import { PortalHost } from '@tallyui/primitives';
 import { CashierSheet, type CashierSheetDrawer, type CashierSheetHandTo, type CashierSheetPlace, type CashierSheetProps } from '../register/cashier-sheet';
@@ -14,6 +15,45 @@ const show = (props: Partial<CashierSheetProps> = {}) => {
 };
 
 describe('CashierSheet', () => {
+  it('shows the sales count under the label only when supplied, including zero', () => {
+    const salesToday = { amountMinor: 1200, currency: 'EUR' };
+    for (const [salesCount, line] of [[1, '1 sale'], [0, '0 sales'], [3, '3 sales']] as const) {
+      show({ salesToday: { ...salesToday, salesCount } });
+      const count = screen.getByTestId('cashier-sheet-sales-count');
+      expect(count.textContent).toBe(line);
+      expect(screen.getByText('Your sales today').nextElementSibling).toBe(count);
+      cleanup();
+    }
+    show({ salesToday });
+    expect(screen.queryByTestId('cashier-sheet-sales-count')).toBeNull();
+  });
+
+  it('renders the app link in a foot row only when supplied', () => {
+    show({ foot: <Text testID="admin-link">Admin</Text> });
+    const foot = screen.getByTestId('cashier-sheet-foot');
+    expect(foot.contains(screen.getByTestId('admin-link'))).toBe(true);
+    expect(foot.nextElementSibling).toBe(screen.getByTestId('cashier-sheet-sign-out').parentElement);
+    cleanup();
+    show();
+    expect(screen.queryByTestId('cashier-sheet-foot')).toBeNull();
+  });
+
+  it('puts the optional Close after Sign out in footer order, and dismisses without signing out', () => {
+    const { onOpenChange, onSignOut } = show({ showClose: true });
+    const signOut = screen.getByTestId('cashier-sheet-sign-out');
+    const close = screen.getByTestId('cashier-sheet-close');
+    expect(close.textContent).toBe('Close');
+    expect(signOut.parentElement).toBe(close.parentElement);
+    expect(signOut.compareDocumentPosition(close)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    fireEvent.click(close);
+    expect(onOpenChange).toHaveBeenCalledTimes(1);
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+    expect(onSignOut).not.toHaveBeenCalled();
+    cleanup();
+    show();
+    expect(screen.queryByTestId('cashier-sheet-close')).toBeNull();
+  });
+
   it("shows the cashier's name and the header line", () => {
     show({ description: 'Main Street · Till 2 · since 09:05' });
     expect(screen.getByTestId('cashier-sheet')).toBeTruthy();
@@ -140,6 +180,46 @@ describe('CashierSheet', () => {
       ],
       onHandTo: vi.fn(),
       ...over,
+    });
+
+    it('puts Another account… last and calls only the account callback', () => {
+      const onAnotherAccount = vi.fn();
+      const props = handTo({ cashiers: [{ id: 'ben', name: 'Ben' }], onAnotherAccount });
+      const { onOpenChange } = show({ handTo: props });
+      const row = screen.getByTestId('cashier-sheet-another-account');
+      expect(screen.getByTestId('cashier-sheet-hand-to').lastElementChild).toBe(row);
+      expect(row.previousElementSibling).toBe(screen.getByTestId('cashier-sheet-hand-to-ben'));
+      expect(row.textContent).toBe('Another account…');
+      fireEvent.click(row);
+      expect(onAnotherAccount).toHaveBeenCalledTimes(1);
+      expect(props.onHandTo).not.toHaveBeenCalled();
+      expect(onOpenChange).not.toHaveBeenCalled();
+    });
+
+    it('shows just the heading and account row when no other cashier is listed', () => {
+      show({ handTo: handTo({ cashiers: [], onAnotherAccount: vi.fn() }) });
+      expect(screen.getByTestId('cashier-sheet-hand-to').textContent).toBe('Hand the till toAnother account…');
+    });
+
+    it('omits empty hand-over sections and account rows without an account action', () => {
+      show({ handTo: handTo({ cashiers: [] }) });
+      expect(screen.queryByTestId('cashier-sheet-hand-to')).toBeNull();
+      cleanup();
+      show({ handTo: handTo() });
+      expect(screen.queryByTestId('cashier-sheet-another-account')).toBeNull();
+    });
+
+    it.each(['disabled', 'paying', 'counting'] as const)('%s blocks the account row', (hold) => {
+      const onAnotherAccount = vi.fn();
+      const props = handTo({ onAnotherAccount, disabled: hold === 'disabled', counting: hold === 'counting' });
+      const { onOpenChange, onSignOut } = show({ handTo: props, paying: hold === 'paying' });
+      const row = screen.getByTestId('cashier-sheet-another-account');
+      expect(row.getAttribute('aria-disabled')).toBe('true');
+      fireEvent.click(row);
+      expect(onAnotherAccount).not.toHaveBeenCalled();
+      expect(props.onHandTo).not.toHaveBeenCalled();
+      expect(onOpenChange).not.toHaveBeenCalled();
+      expect(onSignOut).not.toHaveBeenCalled();
     });
 
     it('T1: nothing is drawn without handTo, paying or awaitingStore, and awaitingStore 0 draws no notice', () => {
