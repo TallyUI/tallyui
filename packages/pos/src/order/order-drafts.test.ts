@@ -33,6 +33,16 @@ async function parkAndResume(order: Order): Promise<Order> {
   return restoreOrderDraft(saved, { currency: 'EUR', taxContext }).getSnapshot();
 }
 
+it("a resumed draft keeps each line's stockPoolId", () => {
+  const builder = createOrderBuilder({ currency: 'EUR', taxContext });
+  const unitPrice = { amount: 1000, currency: 'EUR' };
+  builder.addLine({ productId: 'shirt', variantId: 'blue', name: 'Blue', unitPrice, stockPoolId: 'shirt' });
+  builder.addLine({ productId: 'shirt', variantId: 'red', name: 'Red', unitPrice });
+  const { lineItems } = restoreOrderDraft(builder.getSnapshot(), { currency: 'EUR', taxContext }).getSnapshot();
+  expect(lineItems[0].stockPoolId).toBe('shirt');
+  expect(lineItems[1]).not.toHaveProperty('stockPoolId');
+});
+
 describe('restoreOrderDraft payment takenAt', () => {
   it('T-draft-bad-mode: 12', () => {
     const order = sale(), [leg] = order.payments;
