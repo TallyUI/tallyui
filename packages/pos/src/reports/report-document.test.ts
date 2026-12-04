@@ -162,4 +162,5 @@ it('default report template prints group headings and subtotals', () => {
   expect(html).toContain('>Empty</th>');
   expect(html.split('</tbody>')[0]).toContain('<strong>£10.00</strong>');
   expect(html.match(/<td\b/g)?.length).toBeGreaterThan(grouped.groups![0].rows[0].cells.length);
+  expect(html).toContain('>100%</td>');
 });
