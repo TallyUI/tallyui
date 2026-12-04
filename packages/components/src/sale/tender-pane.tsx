@@ -29,6 +29,7 @@ import { useDriverStatus } from './use-driver-status';
 import { useVoidInFlight } from './void-in-flight';
 import { pickFigure } from './use-tender';
 import { BanknoteIcon } from '../ui/icon/banknote-icon';
+import { ChevronDownIcon } from '../ui/icon/chevron-down-icon';
 import { CreditCardIcon } from '../ui/icon/credit-card-icon';
 
 type Sale = ReturnType<typeof useSale>;
@@ -129,6 +130,7 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
   const [saleChanged, setSaleChanged] = useState(false);
   const [terminal, setTerminal] = useState<Terminal | null>(null);
   const [unrecorded, setUnrecorded] = useState(false);
+  const [unavailableOpen, setUnavailableOpen] = useState(false);
   // A driver registered after the pane mounts (an SDK that starts late) gets its device tile on the registry's notice.
   const [, driversChanged] = useReducer((n: number) => n + 1, 0);
   useEffect(() => drivers?.subscribe(driversChanged), [drivers]);
@@ -206,6 +208,9 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
     }
   }, [approvals, stage.kind, sale, taken]);
   const offered = offeredMethods(methods, drivers);
+  const blockedOf = offered.map((tile) => ({ tile, key: tile.capture.mode === 'device' ? unavailableKey(drivers?.get(tile.capture.provider)) : null }));
+  const choosable = blockedOf.flatMap(({ tile, key }) => key === null ? [tile] : []);
+  const unavailable = blockedOf.flatMap(({ tile, key }) => key === null ? [] : [{ tile, key }]);
   // The till's own voids read manual methods only: sale.voidTender cannot give back what a reader charged.
   const tillMethods = offeredMethods(methods);
   const descriptorOf = (id: string) => offered.find((method) => method.id === id);
@@ -453,25 +458,23 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
 
     {balance > 0 ? <View testID="tender-entry" className="gap-3">
       <View testID="tender-methods" className="w-full gap-2">
-        {Array.from({ length: Math.ceil(offered.length / TILE_COLUMNS) }, (_, row) => (
+        {Array.from({ length: Math.ceil(choosable.length / TILE_COLUMNS) }, (_, row) => (
           <View key={row} className="flex-row gap-2">
             {Array.from({ length: TILE_COLUMNS }, (_, column) => {
-              const tile = offered[row * TILE_COLUMNS + column];
+              const tile = choosable[row * TILE_COLUMNS + column];
               if (!tile) return <View key={column} className="min-w-0 flex-1" />;
               const selected = tile.id === state.methodId;
               const Icon = tile.kind === 'cash' ? BanknoteIcon : CreditCardIcon;
               const tileDevice = tile.capture.mode === 'device';
-              const blocked = tileDevice ? unavailableKey(drivers?.get(tile.capture.provider)) : null;
               return <View key={tile.id} className="min-w-0 flex-1">
                 <Pressable key={tile.id} testID={`tender-method-${tile.id}`} accessibilityRole="button" accessibilityState={{ selected: tile.id === state.methodId }}
                   // react-native-web does not render accessibilityState.selected.
-                  disabled={pending || blocked !== null} aria-selected={tile.id === state.methodId}
+                  disabled={pending} aria-selected={tile.id === state.methodId}
                   onPress={() => send({ type: 'pick-method', methodId: tile.id, prefillMinor: state.view === 'amount' || state.entryMode === 'percent' ? state.entryMinor : thisPaymentMinor, readerId: null })}
-                  className={cn('min-h-16 items-center justify-center gap-1 rounded-md border bg-card px-2 py-2', selected ? 'border-primary bg-muted' : 'border-border', blocked !== null && 'opacity-50')}>
+                  className={cn('min-h-16 items-center justify-center gap-1 rounded-md border bg-card px-2 py-2', selected ? 'border-primary bg-muted' : 'border-border')}>
                   <Icon size={20} testID={`tender-method-${tile.id}-icon`} />
                   <Text numberOfLines={2} className="text-center font-semibold text-foreground">{tile.title}</Text>
-                  {blocked !== null ? <Text testID={`tender-method-${tile.id}-unavailable`} className="text-center text-sm text-muted-foreground">{t(blocked, { title: tile.title })}</Text>
-                    : tileDevice ? <DeviceTileStatus id={tile.id} driver={drivers?.get(tile.capture.provider)} selected={selected} /> : null}
+                  {tileDevice ? <DeviceTileStatus id={tile.id} driver={drivers?.get(tile.capture.provider)} selected={selected} /> : null}
                   {offline ? <Text testID={`tender-method-${tile.id}-offline`} className="text-sm text-muted-foreground">{t('tender.offline_tile')}</Text> : null}
                 </Pressable>
               </View>;
@@ -479,6 +482,22 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
           </View>
         ))}
       </View>
+      {unavailable.length > 0 ? <>
+        <Pressable testID="tender-unavailable-toggle" accessibilityRole="button" aria-expanded={unavailableOpen} disabled={pending}
+          onPress={() => setUnavailableOpen((open) => !open)} className="min-h-11 flex-row items-center justify-center gap-1 self-center px-2">
+          <Text className="text-center text-sm text-muted-foreground" numberOfLines={2}>{unavailable.length === 1
+            ? t('pos_checkout.method_not_available_right_now', { method: unavailable[0].tile.title })
+            : t('pos_checkout.not_available_right_now_n', { n: unavailable.length })}</Text>
+          <View style={unavailableOpen ? { transform: [{ rotate: '180deg' }] } : undefined}><ChevronDownIcon size={16} className="text-muted-foreground" /></View>
+        </Pressable>
+        {unavailableOpen && unavailable.map(({ tile, key }) => {
+          const Icon = tile.kind === 'cash' ? BanknoteIcon : CreditCardIcon;
+          return <View key={tile.id} testID={`tender-unavailable-${tile.id}`} className="flex-row items-center gap-2 rounded-md bg-muted p-2">
+            <Icon size={20} /><Text className="text-sm text-foreground">{tile.title}</Text>
+            <Text testID={`tender-unavailable-${tile.id}-reason`} className="flex-1 text-sm text-muted-foreground">{t(key, { title: tile.title })}</Text>
+          </View>;
+        })}
+      </> : null}
       {planned ? <Text testID="tender-plan" className="text-sm text-muted-foreground">{t('pos_checkout.n_of_ways', { n: planned.label.n, ways: planned.label.ways })}</Text> : null}
       {method && wireMethodOf(method) === 'external' && !device ? <TextInput accessibilityLabel={t('tender.terminal_reference')} placeholder={t('tender.terminal_reference')} maxLength={REFERENCE_MAX}
         value={reference} onChangeText={setReference} editable={!pending} className="rounded-md border border-border px-3 py-2 text-foreground" /> : null}
