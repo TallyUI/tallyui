@@ -28,6 +28,17 @@ describe('offeredMethods', () => {
     expect(offeredMethods(methods, other).map(({ id }) => id)).toEqual(['m0', 'm2']);
     expect(offeredMethods(methods, mine).map(({ id }) => id)).toEqual(['m0', 'reader', 'm2']);
   });
+
+  it('offers a server method only when its driver takes server', () => {
+    const server = { ...own('server', 'card'), capture: { mode: 'server', provider: SIMULATED_PROVIDER, hardware: null } };
+    const methods = [own('m0', 'cash'), server, own('m2', 'card')];
+    const registry = createPaymentDriverRegistry();
+    expect(offeredMethods(methods).map(({ id }) => id)).toEqual(['m0', 'm2']);
+    registry.register(createSimulatedDriver());
+    expect(offeredMethods(methods, registry).map(({ id }) => id)).toEqual(['m0', 'm2']);
+    registry.register({ ...createSimulatedDriver(), captureModes: ['server'] });
+    expect(offeredMethods(methods, registry)).toEqual(methods);
+  });
 });
 
 describe('tenderOf', () => {

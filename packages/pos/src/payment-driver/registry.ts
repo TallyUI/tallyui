@@ -30,12 +30,14 @@ export function createPaymentDriverRegistry(): PaymentDriverRegistry {
   };
 }
 
-/** The driver for a method taken on a device: `capture.mode === 'device'` and a driver registered under `capture.provider`. */
+/** The registered driver for `capture.provider` if it takes the method's primary capture mode (device only by default). */
 export function driverForMethod(
   registry: PaymentDriverRegistry,
   method: PaymentMethodDescriptor | null | undefined,
 ): PaymentDriver | undefined {
-  return method?.capture.mode === 'device' ? registry.get(method.capture.provider) : undefined;
+  if (!method) return undefined;
+  const driver = registry.get(method.capture.provider);
+  return driver && (driver.captureModes ?? ['device']).some((mode) => mode === method.capture.mode) ? driver : undefined;
 }
 
 /** The first of `methods` a driver for `provider` takes on a device: primary `capture.mode === 'device'` and

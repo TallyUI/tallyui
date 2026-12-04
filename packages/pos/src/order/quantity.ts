@@ -1,3 +1,5 @@
+import { roundRatio } from '@tallyui/core';
+
 /** ADR-091: quantities live on a grid of 10^-6 (v2's QUANTITY_PLACES). */
 export const QUANTITY_PLACES = 6;
 /** ADR-091 decision 1: finite, > 0 and on the 10^-6 grid; integer unless the store allows decimal quantities. */
@@ -6,4 +8,26 @@ export function isValidQuantity(quantity: number, allowDecimal = false): boolean
   if (!allowDecimal) return Number.isInteger(quantity);
   const scaled = quantity * 10 ** QUANTITY_PLACES;
   return scaled <= Number.MAX_SAFE_INTEGER && Math.abs(scaled - Math.round(scaled)) < 1e-6;
+}
+
+/** ADR-091 decision 3: unitPriceMinor × quantity in whole minor units, on BigInt units of 10^-6, rounded once half away from zero. Throws a RangeError for a quantity off the grid (isValidQuantity(q, true) false), a non-integer price, or a result outside the safe integers. */
+export function lineGrossMinor(unitPriceMinor: number, quantity: number): number {
+  const price = BigInt(unitPriceMinor);
+  let gross: bigint;
+  if (Number.isInteger(quantity)) gross = price * BigInt(quantity);
+  else {
+    if (!isValidQuantity(quantity, true)) throw new RangeError('Quantity must be on the 10^-6 grid and > 0');
+    const units = BigInt(Math.round(quantity * 10 ** QUANTITY_PLACES));
+    gross = roundRatio(price * units, 10n ** BigInt(QUANTITY_PLACES));
+  }
+  if (!Number.isSafeInteger(Number(gross))) throw new RangeError('Line gross must be a safe integer');
+  return Number(gross);
+}
+
+/** Adds two grid quantities exactly (0.1 + 0.2 === 0.3); throws a RangeError for either off the grid. */
+export function addQuantities(a: number, b: number): number {
+  if (Number.isInteger(a) && Number.isInteger(b)) return a + b;
+  if (!isValidQuantity(a, true) || !isValidQuantity(b, true)) throw new RangeError('Quantity must be on the 10^-6 grid and > 0');
+  const scale = 10 ** QUANTITY_PLACES;
+  return Number(BigInt(Math.round(a * scale)) + BigInt(Math.round(b * scale))) / scale;
 }
