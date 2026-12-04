@@ -18,6 +18,7 @@ const busy = { ok: false, code: 'reader_busy', retryable: true, paymentIntentId:
 const base = { providerRefs: { paymentIntentId: 'pi_1' }, receipt: {}, amountMinor: null, transport: 'network' };
 const captured = { ...base, outcome: 'captured', amountMinor: 1250, failureReason: null };
 const voidInput = { ...input, providerRefs: base.providerRefs };
+const deadLegError = 'Payment leg cannot be collected again; start a new leg';
 
 describe('createServerTerminalDriver', () => {
   const client = {
@@ -91,31 +92,33 @@ describe('createServerTerminalDriver', () => {
     expect(client.cancel).toHaveBeenNthCalledWith(1, ref);
   });
 
-  it('unknown_payment forgets the payment intent', async () => {
-    client.collect.mockResolvedValueOnce(busy).mockResolvedValueOnce({ ok: false, code: 'unknown_payment' }).mockResolvedValueOnce(authorized);
+  it('a dead leg cannot be collected again: unknown_payment', async () => {
+    client.collect.mockResolvedValueOnce(busy).mockResolvedValueOnce({ ok: false, code: 'unknown_payment' });
     expect(await driver.collect(input)).toEqual({ ...base, providerRefs: {}, outcome: 'declined', failureReason: 'unknown_payment' });
-    expect(await driver.collect(input)).toEqual(captured);
+    await expect(driver.collect(input)).rejects.toThrow(deadLegError);
     expect(client.collect).toHaveBeenNthCalledWith(1, request);
     expect(client.collect).toHaveBeenNthCalledWith(2, withIntent);
-    expect(client.collect).toHaveBeenNthCalledWith(3, request);
+    expect(client.collect).toHaveBeenCalledTimes(2);
+    expect(client.status).not.toHaveBeenCalled();
     expect(client.cancel).not.toHaveBeenCalled();
   });
 
-  it('client_payment_id_reused cancels the hold before declining', async () => {
-    client.collect.mockResolvedValueOnce(authorized).mockResolvedValueOnce({ ok: false, code: 'client_payment_id_reused' }).mockResolvedValueOnce(authorized);
+  it('a dead leg cannot be collected again: client_payment_id_reused cancels the hold before declining', async () => {
+    client.collect.mockResolvedValueOnce(authorized).mockResolvedValueOnce({ ok: false, code: 'client_payment_id_reused', paymentIntentId: 'pi_old' });
     let finishCancel!: (answer: ServerTerminalAnswer) => void;
     client.cancel.mockImplementationOnce(() => new Promise(resolve => { finishCancel = resolve; }));
     expect(await driver.collect(input)).toEqual(captured);
     const collecting = driver.collect(input);
     await Promise.resolve();
-    expect(client.cancel).toHaveBeenNthCalledWith(1, ref);
+    expect(client.cancel).toHaveBeenNthCalledWith(1, { ...ref, paymentIntentId: 'pi_old' });
     await expect(driver.collect(input)).rejects.toThrow('Reader is in use');
-    finishCancel({ ...pending, state: 'cancelled' });
+    finishCancel({ ...authorized, paymentIntentId: 'pi_old' });
     expect(await collecting).toEqual({ ...base, providerRefs: {}, outcome: 'declined', failureReason: 'client_payment_id_reused' });
-    expect(await driver.collect(input)).toEqual(captured);
+    await expect(driver.collect(input)).rejects.toThrow(deadLegError);
     expect(client.collect).toHaveBeenNthCalledWith(1, request);
     expect(client.collect).toHaveBeenNthCalledWith(2, withIntent);
-    expect(client.collect).toHaveBeenNthCalledWith(3, request);
+    expect(client.collect).toHaveBeenCalledTimes(2);
+    expect(client.status).not.toHaveBeenCalled();
     expect(client.cancel).toHaveBeenCalledTimes(1);
   });
 
@@ -128,12 +131,13 @@ describe('createServerTerminalDriver', () => {
     expect(client.cancel).not.toHaveBeenCalled();
   });
 
-  it('payment_cancelled resolves cancelled', async () => {
-    client.collect.mockResolvedValueOnce({ ok: false, code: 'payment_cancelled', paymentIntentId: 'pi_1' }).mockResolvedValueOnce(authorized);
+  it('a dead leg cannot be collected again: payment_cancelled resolves cancelled', async () => {
+    client.collect.mockResolvedValueOnce({ ok: false, code: 'payment_cancelled', paymentIntentId: 'pi_1' });
     expect(await driver.collect(input)).toEqual({ ...base, providerRefs: {}, outcome: 'cancelled', failureReason: 'payment_cancelled' });
-    expect(await driver.collect(input)).toEqual(captured);
+    await expect(driver.collect(input)).rejects.toThrow(deadLegError);
     expect(client.collect).toHaveBeenNthCalledWith(1, request);
-    expect(client.collect).toHaveBeenNthCalledWith(2, request);
+    expect(client.collect).toHaveBeenCalledTimes(1);
+    expect(client.status).not.toHaveBeenCalled();
     expect(client.cancel).not.toHaveBeenCalled();
   });
 
@@ -151,10 +155,10 @@ describe('createServerTerminalDriver', () => {
     expect(client.collect).toHaveBeenNthCalledWith(1, request);
   });
 
-  it('cancel asks the server and reports what it answers', async () => {
+  it('a cashier cancel without a settled answer leaves the server\'s status to decide', async () => {
     client.collect.mockResolvedValueOnce(pending).mockResolvedValueOnce(pending);
     client.status.mockResolvedValueOnce({ ...pending, state: 'cancelled' }).mockResolvedValueOnce(authorized);
-    client.cancel.mockResolvedValue(authorized);
+    client.cancel.mockResolvedValue({ ok: false, code: 'stripe_uncertain', retryable: true, paymentIntentId: 'pi_1' });
     const first = driver.collect(input);
     await driver.cancel!();
     await driver.cancel!();
@@ -177,13 +181,109 @@ describe('createServerTerminalDriver', () => {
     await driver.connect!(reader, null);
     client.collect.mockResolvedValueOnce(pending);
     client.status.mockResolvedValueOnce(pending);
-    client.cancel.mockResolvedValueOnce(authorized);
+    client.cancel.mockResolvedValueOnce({ ...pending, state: 'cancelled' });
     expect(await driver.collect(input)).toEqual({ ...base, outcome: 'cancelled', failureReason: 'timed_out' });
     expect(client.collect).toHaveBeenNthCalledWith(1, request);
     expect(client.status).toHaveBeenCalledTimes(1);
     expect(client.status).toHaveBeenNthCalledWith(1, ref);
     expect(client.cancel).toHaveBeenCalledTimes(1);
     expect(client.cancel).toHaveBeenNthCalledWith(1, ref);
+  });
+
+  it('a poll-limit cancel that answers authorized resolves captured', async () => {
+    driver = createServerTerminalDriver({ provider, client, pollMs: 0, maxPolls: 1 });
+    await driver.connect!(reader, null);
+    client.collect.mockResolvedValueOnce(pending);
+    client.status.mockResolvedValueOnce(pending);
+    client.cancel.mockResolvedValueOnce(authorized);
+    expect(await driver.collect(input)).toEqual(captured);
+    expect(client.collect).toHaveBeenCalledTimes(1);
+    expect(client.collect).toHaveBeenNthCalledWith(1, request);
+    expect(client.status).toHaveBeenCalledTimes(1);
+    expect(client.status).toHaveBeenNthCalledWith(1, ref);
+    expect(client.cancel).toHaveBeenCalledTimes(1);
+    expect(client.cancel).toHaveBeenNthCalledWith(1, ref);
+  });
+
+  it.each(['refusal', 'throw'])('an exhausted retry whose cancel answers authorized resolves captured: %s', async (failure) => {
+    client.collect.mockResolvedValueOnce(pending);
+    if (failure === 'throw') client.status.mockRejectedValue(new Error('offline'));
+    else client.status.mockResolvedValue(busy);
+    client.cancel.mockResolvedValueOnce(authorized);
+    expect(await driver.collect(input)).toEqual(captured);
+    expect(client.collect).toHaveBeenCalledTimes(1);
+    expect(client.collect).toHaveBeenNthCalledWith(1, request);
+    expect(client.status).toHaveBeenCalledTimes(3);
+    for (const call of [1, 2, 3]) expect(client.status).toHaveBeenNthCalledWith(call, ref);
+    expect(client.cancel).toHaveBeenCalledTimes(1);
+    expect(client.cancel).toHaveBeenNthCalledWith(1, ref);
+  });
+
+  it.each([
+    { title: 'a cashier cancel the server confirms wins over a stale authorized', cancel: { ...pending, state: 'cancelled', failureReason: 'by_cashier' }, status: authorized, expected: { ...base, outcome: 'cancelled', failureReason: 'by_cashier' } },
+    { title: 'a cashier cancel answered authorized resolves captured', cancel: authorized, status: { ...pending, state: 'declined' }, expected: captured },
+  ] as const)('$title', async ({ cancel, status, expected }) => {
+    client.collect.mockResolvedValueOnce(pending);
+    client.cancel.mockResolvedValueOnce(cancel);
+    client.status.mockImplementationOnce(async () => {
+      await driver.cancel!();
+      await expect(driver.collect(input)).rejects.toThrow('Reader is in use');
+      return status;
+    });
+    expect(await driver.collect(input)).toEqual(expected);
+    expect(client.collect).toHaveBeenCalledTimes(1);
+    expect(client.collect).toHaveBeenNthCalledWith(1, request);
+    expect(client.status).toHaveBeenCalledTimes(1);
+    expect(client.status).toHaveBeenNthCalledWith(1, ref);
+    expect(client.cancel).toHaveBeenCalledTimes(1);
+    expect(client.cancel).toHaveBeenNthCalledWith(1, ref);
+  });
+
+  it.each(['cancelled', 'authorized'] as const)('a non-retryable refusal cancels the known hold: %s', async (state) => {
+    client.collect.mockResolvedValueOnce({ ok: false, code: 'stripe_refused', paymentIntentId: 'pi_1' });
+    client.cancel.mockResolvedValueOnce({ ...pending, state });
+    expect(await driver.collect(input)).toEqual(state === 'authorized' ? captured : { ...base, outcome: 'declined', failureReason: 'stripe_refused' });
+    expect(client.collect).toHaveBeenCalledTimes(1);
+    expect(client.collect).toHaveBeenNthCalledWith(1, request);
+    expect(client.status).not.toHaveBeenCalled();
+    expect(client.cancel).toHaveBeenCalledTimes(1);
+    expect(client.cancel).toHaveBeenNthCalledWith(1, ref);
+  });
+
+  it('a cashier cancel answered authorized does not capture a reused leg', async () => {
+    const oldRef = { ...ref, paymentIntentId: 'pi_old' };
+    client.collect.mockResolvedValueOnce({ ok: false, code: 'client_payment_id_reused', paymentIntentId: 'pi_old' });
+    client.cancel.mockResolvedValue({ ...authorized, paymentIntentId: 'pi_old' });
+    const collecting = driver.collect(input);
+    await driver.cancel!();
+    expect(await collecting).toEqual({ ...base, providerRefs: {}, outcome: 'declined', failureReason: 'client_payment_id_reused' });
+    await expect(driver.collect(input)).rejects.toThrow(deadLegError);
+    expect(client.collect).toHaveBeenCalledTimes(1);
+    expect(client.collect).toHaveBeenNthCalledWith(1, request);
+    expect(client.status).not.toHaveBeenCalled();
+    expect(client.cancel).toHaveBeenCalledTimes(2);
+    expect(client.cancel).toHaveBeenNthCalledWith(1, oldRef);
+    expect(client.cancel).toHaveBeenNthCalledWith(2, oldRef);
+  });
+
+  it.each(['refusal', 'throw'])('a cashier cancel stops the retries: %s', async (failure) => {
+    const error = new Error('offline');
+    client.collect.mockResolvedValueOnce(pending);
+    client.cancel.mockResolvedValue(busy);
+    client.status.mockImplementationOnce(async () => {
+      await driver.cancel!();
+      if (failure === 'throw') throw error;
+      return busy;
+    });
+    if (failure === 'throw') await expect(driver.collect(input)).rejects.toBe(error);
+    else expect(await driver.collect(input)).toEqual({ ...base, outcome: 'declined', failureReason: 'reader_busy' });
+    expect(client.collect).toHaveBeenCalledTimes(1);
+    expect(client.collect).toHaveBeenNthCalledWith(1, request);
+    expect(client.status).toHaveBeenCalledTimes(1);
+    expect(client.status).toHaveBeenNthCalledWith(1, ref);
+    expect(client.cancel).toHaveBeenCalledTimes(2);
+    expect(client.cancel).toHaveBeenNthCalledWith(1, ref);
+    expect(client.cancel).toHaveBeenNthCalledWith(2, ref);
   });
 
   it('refuses without a reader or while collecting', async () => {

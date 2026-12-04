@@ -19,6 +19,7 @@ export function createServerTerminalDriver(options: ServerTerminalDriverOptions)
   const { client, pollMs = 1000, maxPolls = 120, retries = 2, timers = globalThis } = options;
   const wait = () => new Promise<void>((resolve) => { timers.setTimeout(resolve, pollMs); });
   const intents = new Map<string, string>();
+  const deadLegs = new Set<string>();
   const listeners = new Set<(status: DriverStatus) => void>();
   let status: DriverStatus = { connection: 'disconnected', reader: null };
   let cancelCollection: (() => Promise<void>) | undefined;
@@ -58,24 +59,23 @@ export function createServerTerminalDriver(options: ServerTerminalDriverOptions)
       const reader = status.reader;
       if (status.connection !== 'connected' || !reader) throw new Error('No reader connected');
       if (cancelCollection) throw new Error('Reader is in use');
+      if (deadLegs.has(legId)) throw new Error('Payment leg cannot be collected again; start a new leg');
       const providerRefs = () => intents.has(legId) ? { paymentIntentId: intents.get(legId) } : {};
       const result = (outcome: CollectResult['outcome'], failureReason: string | null): CollectResult => ({
-        outcome, failureReason, providerRefs: providerRefs(), receipt: {}, amountMinor: outcome === 'captured' ? amountMinor : null, transport,
+        outcome, failureReason, providerRefs: deadLegs.has(legId) && outcome !== 'captured' ? {} : providerRefs(), receipt: {}, amountMinor: outcome === 'captured' ? amountMinor : null, transport,
       });
       const cancelKnown = async () => {
         const paymentIntentId = intents.get(legId);
         if (paymentIntentId !== undefined) {
-          try { await client.cancel({ clientPaymentId: legId, paymentIntentId }); } catch { return; }
+          try { return await client.cancel({ clientPaymentId: legId, paymentIntentId }); } catch { return; }
         }
       };
       let cancelRequested = false;
-      let cancelSent = false;
+      let cashierCancel: Promise<ServerTerminalAnswer | undefined> | undefined;
       cancelCollection = async () => {
         cancelRequested = true;
-        if (!cancelSent && intents.has(legId)) {
-          cancelSent = true;
-          await cancelKnown();
-        }
+        if (intents.has(legId)) cashierCancel ??= cancelKnown();
+        await cashierCancel;
       };
       let ref: ServerTerminalRef | undefined;
       let pendingPolls = 0;
@@ -86,27 +86,33 @@ export function createServerTerminalDriver(options: ServerTerminalDriverOptions)
           try {
             answer = ref ? await client.status(ref) : await client.collect({ clientPaymentId: legId, amountMinor, currency, readerId: reader.id, ...providerRefs() });
           } catch (error) {
-            if (failures++ >= retries) {
-              await cancelKnown();
+            if (!cancelRequested && failures < retries) await wait();
+            if (cancelRequested || failures++ >= retries) {
+              const cancelled = await cancelKnown();
+              if (cancelled?.ok && cancelled.state === 'authorized') return result('captured', null);
               throw error;
             }
-            await wait();
             continue;
           }
           if (answer.paymentIntentId !== undefined) intents.set(legId, answer.paymentIntentId);
-          if (cancelRequested && !cancelSent) await cancelCollection();
+          if (cancelRequested && !cashierCancel) await cancelCollection();
+          const reused = !answer.ok && answer.code === 'client_payment_id_reused';
+          if (!answer.ok && ['unknown_payment', 'client_payment_id_reused', 'payment_cancelled'].includes(answer.code)) deadLegs.add(legId);
+          const cashier = cashierCancel && await cashierCancel;
+          if (!reused && cashier?.ok && cashier.state === 'cancelled') return result('cancelled', cashier.failureReason ?? null);
+          if (!reused && cashier?.ok && cashier.state === 'authorized') return result('captured', null);
           if (!answer.ok) {
-            if (answer.retryable) {
-              if (failures++ < retries) {
+            if (answer.retryable && !reused) {
+              if (!cancelRequested && failures++ < retries) {
                 await wait();
-                continue;
+                if (!cancelRequested) continue;
               }
-              await cancelKnown();
             } else {
-              if (answer.code === 'client_payment_id_reused') await cancelKnown();
-              if (['unknown_payment', 'client_payment_id_reused', 'payment_cancelled'].includes(answer.code)) intents.delete(legId);
               if (answer.code === 'payment_cancelled') return result('cancelled', answer.code);
+              if (['payment_recorded', 'already_captured', 'unknown_payment'].includes(answer.code)) return result('declined', answer.code);
             }
+            const cancelled = await cancelKnown();
+            if (!reused && cancelled?.ok && cancelled.state === 'authorized') return result('captured', null);
             return result('declined', answer.code);
           }
           failures = 0;
@@ -117,7 +123,8 @@ export function createServerTerminalDriver(options: ServerTerminalDriverOptions)
             case 'cancelled': return result('cancelled', answer.failureReason ?? null);
             case 'pending':
               if (ref && ++pendingPolls >= maxPolls) {
-                await cancelKnown();
+                const cancelled = await cancelKnown();
+                if (cancelled?.ok && cancelled.state === 'authorized') return result('captured', null);
                 return result('cancelled', 'timed_out');
               }
               ref = { clientPaymentId: legId, paymentIntentId: answer.paymentIntentId };
