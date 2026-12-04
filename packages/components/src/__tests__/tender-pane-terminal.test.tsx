@@ -721,3 +721,21 @@ it('S1: the cancel-payment view titles a captured device leg by its method', { t
   expect(line).toContain('Simulated card reader');
   expect(line).not.toContain(' on reader ');
 });
+
+it('N3: the reader line is disabled once the selected reader becomes unavailable', { timeout: 20_000 }, () => {
+  let availability: DriverAvailability = { available: true };
+  const driver = { ...driverOf(), availability: () => availability };
+  const rerender = start({ methods, drivers: registryOf(driver), onOpenReaderSettings: vi.fn() });
+  press('tender-method-reader');
+  expect(disabled('reader-connection-settings-link')).toBe(false);
+  availability = { available: false, reason: 'bluetooth_off' };
+  rerender({});
+  expect(disabled('reader-connection-settings-link')).toBe(true);
+});
+
+it('N3b: an sdk_ui driver signed out keeps the reader line enabled', { timeout: 20_000 }, () => {
+  const driver: PaymentDriver = { ...driverOf({ available: false, reason: 'not_logged_in' }), capabilities: { discovery: 'sdk_ui', cancel: 'app', refund: false } };
+  start({ methods, drivers: registryOf(driver), onOpenReaderSettings: vi.fn() });
+  press('tender-method-reader');
+  expect(disabled('reader-connection-settings-link')).toBe(false);
+});
