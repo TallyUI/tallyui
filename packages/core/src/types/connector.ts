@@ -104,6 +104,8 @@ export interface ServerCapabilities {
   taxExemptReason?: 'optional' | 'required';
   /** ADR-099 d2: the custom-line facts this server records at order.create 14; absent means none. */
   customLineFacts?: { virtual?: true; downloadable?: true };
+  /** ADR-091 d6: 1 when this server accepts a fractional line quantity and the store wants fractions. Absent: quantities stay whole numbers. Only WooCommerce sets it (the store's `decimal_qty` on stock WCPOS 2.0.7+); Medusa and Vendure never do. */
+  decimalQuantity?: 1;
 }
 
 /** #287, ADR-071. `custom`: the till computes as when absent; that server never emits `figures_mismatch` for subtotal or tax. */

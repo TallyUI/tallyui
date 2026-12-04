@@ -278,6 +278,8 @@ export async function readWooCapabilities(context: SyncContext): Promise<ServerC
       // WCPOS 2.0's per-store register_sessions setting: the register transport sends to sessions, movements and closures.
       ...(stores[0].register_sessions === true ? { register: 3 } : {}),
       ...(orderCreate === 14 ? { customLineFacts: { virtual: true, downloadable: true } } : {}),
+      // ADR-091 (amended 2 Dec 2026, desk Q-A): the store's "Enable decimal quantities", only on the stock 2.0.7+ ledger lane, where WCPOS retypes a line quantity to a number.
+      ...(orderCreate === WOO_LEDGER_ORDER_CREATE_VERSION && stores[0].decimal_qty === true ? { decimalQuantity: 1 as const } : {}),
     };
   } catch (error) {
     if (error instanceof ConnectorUnauthorizedError) throw error;
