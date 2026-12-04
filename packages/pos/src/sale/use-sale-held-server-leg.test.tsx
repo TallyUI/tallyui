@@ -1,0 +1,133 @@
+import type { ReactNode } from 'react';
+import { act, cleanup, renderHook } from '@testing-library/react';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { createRxDatabase, type RxCollection, type RxDatabase } from 'rxdb';
+import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
+import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
+import { paymentMethodOf, type StoreSettings } from '@tallyui/core';
+import { orderDraftSchema } from '../order';
+import { collectTerminalLeg, PaymentStateUnknownError, settleTerminalLeg, type CollectResult, type PaymentDriver } from '../payment-driver';
+import { posOrderCollection, type PosOrder } from '../pos-order';
+import { taxProviderProps } from '../store-settings';
+import { TaxProvider } from '../tax';
+import { CARD_PAYMENT_ON_READER, useSale } from './use-sale';
+
+const pricing: StoreSettings = { currency: 'EUR', pricesIncludeTax: false, taxRatesPpm: { default: 0 } };
+const method = { ...paymentMethodOf('external'), capture: { mode: 'server', provider: 'stripe_terminal', hardware: null } };
+const input = { method, currency: 'EUR', transport: 'network' } as const;
+let db: RxDatabase<{ pos_drafts: RxCollection; pos_orders: RxCollection<PosOrder> }>;
+
+beforeEach(async () => {
+  db = await createRxDatabase({ name: `heldcard${Math.random().toString(36).slice(2)}`,
+    storage: wrappedValidateAjvStorage({ storage: getRxStorageMemory() }), multiInstance: false });
+  await db.addCollections({ pos_drafts: { schema: orderDraftSchema }, pos_orders: posOrderCollection() });
+});
+
+afterEach(async () => { cleanup(); await db.remove(); });
+
+function Wrapper({ children }: { children: ReactNode }) {
+  return <TaxProvider {...taxProviderProps(pricing)}>{children}</TaxProvider>;
+}
+
+function renderSale() {
+  return renderHook(() => useSale(pricing, { registerId: 'reg', cashierRef: 'cashier', drafts: db.pos_drafts,
+    capabilities: { orderCreate: 12 }, onSaleCompleted: async order => { await db.pos_orders.insert(order); },
+  }), { wrapper: Wrapper });
+}
+
+async function heldSale(paymentIntentId?: string) {
+  const { result } = renderSale();
+  act(() => { result.current.addCustomLine({ name: 'Shirt', priceMinor: 500 }); });
+  const driver = {
+    provider: 'stripe_terminal', capabilities: { discovery: 'harness', cancel: 'app', refund: false },
+    availability: () => ({ available: true }), status$: { get: () => ({ connection: 'disconnected', reader: null }), subscribe: () => () => {} },
+    collect: vi.fn<PaymentDriver['collect']>().mockRejectedValue(new PaymentStateUnknownError(paymentIntentId)),
+    settle: vi.fn<NonNullable<PaymentDriver['settle']>>(),
+  } satisfies PaymentDriver;
+  const collected = await act(() => collectTerminalLeg({ ...input, driver, amountMinor: 500, sale: result.current }));
+  const legId = result.current.order.payments[0].id;
+  function check(checkDriver: PaymentDriver = driver) {
+    return act(() => settleTerminalLeg({ ...input, driver: checkDriver, legId, paymentIntentId: result.current.order.payments[0].paymentIntentId, sale: result.current }));
+  }
+  return { result, driver, collected, legId, check };
+}
+
+it('HL1 holds an unknown server leg with its intent and records no money paid', async () => {
+  const { result, collected, legId } = await heldSale('pi_9');
+  expect(collected).toMatchObject({ legId, amountMinor: 500, outcome: 'held', failureReason: 'payment_state_unknown' });
+  expect(result.current.order.payments).toMatchObject([{ id: legId, status: 'pending', paymentIntentId: 'pi_9', captureMode: 'server' }]);
+  expect(result.current.order.paidMinor).toBe(0);
+});
+
+it('HL2 holds an unknown leg without an intent', async () => {
+  const { result, collected } = await heldSale();
+  expect(collected.outcome).toBe('held');
+  expect(result.current.order.payments[0].status).toBe('pending');
+  expect(result.current.order.payments[0].paymentIntentId).toBeUndefined();
+});
+
+it.each([['captured', 'captured'], ['cancelled', 'voided'], ['declined', 'failed']] as const)(
+  'HL3 checks once and records %s as %s', async (outcome, status) => {
+    const { result, driver, check, legId } = await heldSale('pi_9');
+    driver.settle.mockResolvedValue({ outcome, amountMinor: outcome === 'captured' ? 500 : null, providerRefs: { paymentIntentId: 'pi_9' }, receipt: {}, transport: 'network' });
+    expect(await check()).toMatchObject({ legId, amountMinor: 500, outcome: status });
+    expect(driver.settle.mock.calls).toEqual([[{ legId, providerRefs: { paymentIntentId: 'pi_9' }, amountMinor: 500, currency: 'EUR', transport: 'network' }]]);
+    expect(result.current.order.payments[0].status).toBe(status);
+    if (outcome === 'captured') {
+      await act(() => result.current.complete());
+      const orders = await db.pos_orders.find().exec();
+      expect(orders).toHaveLength(1);
+      expect(orders[0].toJSON().payments.map(payment => payment.id)).toEqual([legId]);
+    }
+  });
+
+it.each([
+  ['unknown', new PaymentStateUnknownError('pi_9'), 'payment_state_unknown'],
+  ['rejected', new Error('boom'), 'boom'],
+  ['missing outcome', {}, 'invalid collect result'],
+] as const)('HL4 keeps the leg held after a check: %s', async (_label, answer, failureReason) => {
+  const { result, driver, check } = await heldSale('pi_9');
+  if (answer instanceof Error) driver.settle.mockRejectedValue(answer);
+  else driver.settle.mockResolvedValue(answer as CollectResult);
+  expect(await check()).toMatchObject({ outcome: 'held', failureReason });
+  expect(result.current.order.payments[0].status).toBe('pending');
+});
+
+it('HL5 keeps the leg unchanged when the driver has no settle', async () => {
+  const { result, driver, check } = await heldSale('pi_9');
+  const before = { ...result.current.order.payments[0] };
+  const { settle, ...unsupported } = driver;
+  expect(await check(unsupported)).toMatchObject({ outcome: 'held', failureReason: 'settle_unsupported' });
+  expect(settle).not.toHaveBeenCalled();
+  expect(result.current.order.payments[0]).toEqual(before);
+});
+
+it('HL6 voids the held leg and stores only its replacement', async () => {
+  const { result, legId } = await heldSale('pi_9');
+  expect(result.current.voidRefusal(legId)).toBeUndefined();
+  act(() => { expect(result.current.voidTender(legId)).toBe(true); });
+  expect(result.current.order.payments[0].status).toBe('voided');
+  expect(result.current.order.balanceDueMinor).toBe(500);
+  const replacement = await act(async () => result.current.addTender({ method: 'external', captureMode: 'server', status: 'captured', amountMinor: 500 }));
+  expect(replacement).not.toBe(legId);
+  await act(() => result.current.complete());
+  const orders = await db.pos_orders.find().exec();
+  expect(orders).toHaveLength(1);
+  expect(orders[0].toJSON().payments.map(payment => payment.id)).toEqual([replacement]);
+});
+
+it('HL7 voids a held leg without an intent', async () => {
+  const { result, legId } = await heldSale();
+  act(() => { expect(result.current.voidTender(legId)).toBe(true); });
+  expect(result.current.order.payments[0].status).toBe('voided');
+});
+
+it('HL8 refuses to complete or remove a held leg', async () => {
+  const { result, legId } = await heldSale('pi_9');
+  await act(() => result.current.complete());
+  expect(await db.pos_orders.find().exec()).toHaveLength(0);
+  expect(result.current.order.payments).toMatchObject([{ id: legId, status: 'pending' }]);
+  act(() => { result.current.removeTender(legId); });
+  expect(result.current.order.payments).toMatchObject([{ id: legId, status: 'pending' }]);
+  expect(result.current.error).toBe(CARD_PAYMENT_ON_READER);
+});

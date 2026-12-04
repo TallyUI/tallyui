@@ -1,7 +1,7 @@
-export { collectTerminalLeg } from './collect-terminal-leg';
+export { collectTerminalLeg, settleTerminalLeg } from './collect-terminal-leg';
 export { resolvePartialLeg } from './resolve-partial-leg';
 export type { PartialLegSale, ResolvePartialLegInput, ResolvePartialOutcome, ResolvePartialLegResult } from './resolve-partial-leg';
-export type { TerminalLegSale, CollectTerminalLegInput, TerminalLegOutcome, TerminalLegResult } from './collect-terminal-leg';
+export type { TerminalLegSale, CollectTerminalLegInput, SettleTerminalLegInput, TerminalLegOutcome, TerminalLegResult } from './collect-terminal-leg';
 export { createPaymentDriverRegistry, driverForMethod, methodDrivers, methodForProvider } from './registry';
 export { createSimulatedDriver, SIMULATED_PROVIDER, SIMULATED_TIMING } from './simulated-driver';
 export { createServerTerminalDriver } from './server-terminal-driver';

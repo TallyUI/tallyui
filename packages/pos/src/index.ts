@@ -130,12 +130,12 @@ export { CAMERA_BARCODE_TYPES, DETECTOR_FORMATS, detectorFormatToSymbology, nati
 export type { DetectedBarcode, CameraDecoder, ViewfinderStatus, DecodeLoopOptions, UseCameraScanOptions, CameraScan } from './scanner';
 
 // Payment drivers
-export { collectTerminalLeg, resolvePartialLeg, createPaymentDriverRegistry, driverForMethod, methodDrivers, methodForProvider, createSimulatedDriver, createServerTerminalDriver, SIMULATED_PROVIDER, SIMULATED_TIMING, PaymentStateUnknownError, PAYMENT_STATE_UNKNOWN } from './payment-driver';
+export { collectTerminalLeg, settleTerminalLeg, resolvePartialLeg, createPaymentDriverRegistry, driverForMethod, methodDrivers, methodForProvider, createSimulatedDriver, createServerTerminalDriver, SIMULATED_PROVIDER, SIMULATED_TIMING, PaymentStateUnknownError, PAYMENT_STATE_UNKNOWN } from './payment-driver';
 export type {
   DriverCapabilities, ReaderInfo, DriverStatus, DriverAvailability, CollectInput,
   CollectOutcome, CollectResult, DriverStatusSource, DriverCaptureMode, PaymentDriver, PaymentDriverRegistry,
   SimulatedReaderId, SimulatedDriverOptions, ServerTerminalDriverOptions,
-  TerminalLegSale, CollectTerminalLegInput, TerminalLegOutcome, TerminalLegResult,
+  TerminalLegSale, CollectTerminalLegInput, SettleTerminalLegInput, TerminalLegOutcome, TerminalLegResult,
   PartialLegSale, ResolvePartialLegInput, ResolvePartialOutcome, ResolvePartialLegResult, VoidInput, VoidResult, SettleInput,
 } from './payment-driver';
 
@@ -167,7 +167,7 @@ export { settledAwayOnStore, tillPayments } from './pos-order';
 export { extrasNotSent, type ExtrasNotSent } from './pos-order';
 export { refundDueOf } from './pos-order';
 export { lockedRefundDueMinor, tillLegsTheStoreRefuses } from './pos-order/refund-due';
-export { ADDRESS_CHANGE_REFUSED, NOTHING_DUE, NOTHING_TO_ROUND_AGAINST, CASH_NOT_PAYABLE, CASH_WAITS_FOR_PAYMENT, CASH_PICK_LIMIT, CASH_SETTLE_LIMIT, CASH_PICK_ENTRIES_MAX, VOID_LATER_CASH_FIRST, type VoidRefusal, PAYMENT_TAKEN, SERVER_LEG_BEFORE_UPDATE, CARD_PAYMENT_ON_READER, CUSTOMER_RETAX_REFUSED, LINE_EDIT_REFUSED, META_CHANGE_REFUSED, META_INVALID, CUSTOM_FACT_REFUSED, RESTORE_STALE, TAX_IDS_CHANGE_REFUSED, TAX_IDS_INVALID, TAX_EXEMPT_UNAVAILABLE, TAX_EXEMPT_PAYMENT_TAKEN, TAX_EXEMPT_LOCKED, TAX_EXEMPT_COUPONS, TAX_EXEMPT_CONVERTED_LINE, TAX_EXEMPT_REMOVED, type SaleRemoval } from './sale/use-sale';
+export { ADDRESS_CHANGE_REFUSED, NOTHING_DUE, NOTHING_TO_ROUND_AGAINST, CASH_NOT_PAYABLE, CASH_WAITS_FOR_PAYMENT, CASH_PICK_LIMIT, CASH_SETTLE_LIMIT, CASH_PICK_ENTRIES_MAX, VOID_LATER_CASH_FIRST, type VoidRefusal, PAYMENT_TAKEN, SERVER_LEG_BEFORE_UPDATE, SERVER_LEG_UNKNOWN, CARD_PAYMENT_ON_READER, CUSTOMER_RETAX_REFUSED, LINE_EDIT_REFUSED, META_CHANGE_REFUSED, META_INVALID, CUSTOM_FACT_REFUSED, RESTORE_STALE, TAX_IDS_CHANGE_REFUSED, TAX_IDS_INVALID, TAX_EXEMPT_UNAVAILABLE, TAX_EXEMPT_PAYMENT_TAKEN, TAX_EXEMPT_LOCKED, TAX_EXEMPT_COUPONS, TAX_EXEMPT_CONVERTED_LINE, TAX_EXEMPT_REMOVED, type SaleRemoval } from './sale/use-sale';
 export { CUSTOM_LINE_FACTS_ORDER_CREATE_VERSION, INFORMATIONAL_EXTRAS_ORDER_CREATE_VERSION, ORDER_CREATE_MAX_VERSION, TAX_ADDRESS_ORDER_CREATE_VERSION, TAX_EXEMPT_REASON_ORDER_CREATE_VERSION, UNTAXED_ADDRESS_ORDER_CREATE_VERSION } from './pos-order/command';
 export { TAX_EXEMPT_REASON_LOCKED, TAX_EXEMPT_REASON_NEEDS_TEXT, TAX_EXEMPT_REASON_NOT_EXEMPT, TAX_EXEMPT_REASON_UNAVAILABLE, TAX_EXEMPT_REASON_REMOVED, TAX_EXEMPT_REASON_REQUIRED, TAX_EXEMPT_REASON_NOT_SENDABLE } from './sale/use-sale';
 export type { PosOrderSyncStatus, PosOrderLine, PosOrderCoupon, PosOrderPayment, PosOrderLocalWarning, PosOrderServerFailures, PosOrder, PosOrderStoreSettlement, FinalizeOptions, MoneyDivergence } from './pos-order';
