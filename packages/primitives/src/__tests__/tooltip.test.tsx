@@ -155,6 +155,28 @@ describe('Tooltip', () => {
     expect(screen.queryByTestId('content')).toBeNull();
   });
 
+  it('pointerdown on the trigger closes an open tooltip before the click', () => {
+    renderTooltip({ defaultOpen: true });
+    const trigger = screen.getByTestId('trigger');
+    expect(screen.getByTestId('content')).toBeTruthy();
+    fireEvent.pointerDown(trigger, { button: 0, buttons: 1 });
+    expect(screen.queryByTestId('content')).toBeNull();
+  });
+
+  it('openOnPress: pointerdown leaves the toggle to the press', () => {
+    renderTooltip({}, { openOnPress: true });
+    const trigger = screen.getByTestId('trigger');
+    fireEvent.pointerDown(trigger, { button: 0, buttons: 1 });
+    fireEvent.pointerUp(trigger, { button: 0 });
+    fireEvent.click(trigger);
+    expect(screen.getByTestId('content')).toBeTruthy();
+    fireEvent.pointerDown(trigger, { button: 0, buttons: 1 });
+    expect(screen.getByTestId('content')).toBeTruthy();
+    fireEvent.pointerUp(trigger, { button: 0 });
+    fireEvent.click(trigger);
+    expect(screen.queryByTestId('content')).toBeNull();
+  });
+
   it('openOnPress: a press opens it and a second press closes it', () => {
     renderTooltip({}, { openOnPress: true });
     const trigger = screen.getByTestId('trigger');
