@@ -55,7 +55,7 @@ export type { OrderDownloadProgress, OrderEditFormRows, OrderEditRowProps, Order
 export type { BasketLine } from './order';
 export { couponPricingBasis } from './order';
 export { hasUnresolvedPartial } from './order/types';
-export { QUANTITY_PLACES, isValidQuantity } from './order/quantity';
+export { QUANTITY_PLACES, isValidQuantity, lineGrossMinor, addQuantities } from './order/quantity';
 export type { OrderBuilder, OrderBuilderOptions, OrderCouponContext, StorePricedCoupon, StorePricedCouponContext } from './order';
 export type { OrderManager, OrderManagerOptions, ParkedOrderSummary } from './order';
 export type {
