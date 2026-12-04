@@ -1,4 +1,4 @@
-import { BehaviorSubject, type Observable } from 'rxjs';
+import { BehaviorSubject, Subject, type Observable } from 'rxjs';
 
 import { classifyFailure, type ConnectivityState, type FailureClass, type TallyConnector, type UpdateRequired } from '@tallyui/core';
 
@@ -28,7 +28,8 @@ export type ConnectivityEvent =
   | { type: 'failure'; at: number; failure: FailureClass; answered?: boolean }
   /** The OS says the link is down: offline at once, as v2. */
   | { type: 'link-down' }
-  /** The OS says the link is back: offline ends at once, as v2 (`use-online-status.web.tsx`); the failure window restarts. */
+  /** The OS says the link is back: offline waits for the store's answer, as v2's `use-online-status.web.tsx` probes.
+   * While latched, no request can answer, so offline ends at once. */
   | { type: 'link-up' }
   | { type: 'reset-update-required' };
 
@@ -50,7 +51,7 @@ export function reduceConnectivity(snapshot: ConnectivitySnapshot, event: Connec
     case 'link-down':
       return snapshot.state === 'offline' && snapshot.failingSince === null ? snapshot : { ...snapshot, state: 'offline', failingSince: null };
     case 'link-up':
-      return snapshot.state === 'offline' ? { ...snapshot, state: 'online', failingSince: null } : snapshot;
+      return snapshot.state === 'offline' && snapshot.updateRequired !== null ? { ...snapshot, state: 'online', failingSince: null } : snapshot;
     case 'reset-update-required':
       return snapshot.updateRequired === null ? snapshot : { ...snapshot, updateRequired: null };
     case 'failure': {
@@ -76,12 +77,14 @@ export function reduceConnectivity(snapshot: ConnectivitySnapshot, event: Connec
 export interface ConnectivityTracker {
   /** The current snapshot on subscribe, then each change. */
   readonly snapshot$: Observable<ConnectivitySnapshot>;
+  /** Emits when `linkUp()` is called while offline and not latched: the moment to probe the store. */
+  readonly linkUp$: Observable<void>;
   current(): ConnectivitySnapshot;
   recordSuccess(): void;
   /** Classifies with the tracker's connector, reduces, and returns the class. A numeric `status` on the error is an answer. */
   recordFailure(error: unknown): FailureClass;
   linkDown(): void;
-  /** The OS says the link is back: ends an offline verdict; a replication it feeds pulls once. */
+  /** Offline waits for the store's answer (`linkUp$` asks a replication it feeds to pull); while latched, link-up ends offline at once. */
   linkUp(): void;
   /** Clears the update-required latch once the store or the till was updated; a replication it feeds re-probes. */
   resetUpdateRequired(): void;
@@ -93,12 +96,14 @@ export function createConnectivityTracker(
 ): ConnectivityTracker {
   const { connector, now = Date.now } = options;
   const subject = new BehaviorSubject<ConnectivitySnapshot>(INITIAL_CONNECTIVITY);
+  const linkUp = new Subject<void>();
   const dispatch = (event: ConnectivityEvent) => {
     const next = reduceConnectivity(subject.getValue(), event);
     if (next !== subject.getValue()) subject.next(next);
   };
   return {
     snapshot$: subject.asObservable(),
+    linkUp$: linkUp.asObservable(),
     current: () => subject.getValue(),
     recordSuccess: () => dispatch({ type: 'success', at: now() }),
     recordFailure: (error) => {
@@ -108,7 +113,11 @@ export function createConnectivityTracker(
       return failure;
     },
     linkDown: () => dispatch({ type: 'link-down' }),
-    linkUp: () => dispatch({ type: 'link-up' }),
+    linkUp: () => {
+      const snapshot = subject.getValue();
+      dispatch({ type: 'link-up' });
+      if (snapshot.state === 'offline' && snapshot.updateRequired === null) linkUp.next();
+    },
     resetUpdateRequired: () => dispatch({ type: 'reset-update-required' }),
   };
 }

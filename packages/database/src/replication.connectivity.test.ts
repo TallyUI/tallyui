@@ -217,6 +217,20 @@ describe('startReplication with a connectivity tracker', () => {
     expect(calls()).toBe(1);
   });
 
+  it('link-up keeps offline until a pull answers', async () => {
+    let up = false;
+    const { tracker, states, calls } = await setup(call => (call > 1 && !up ? unreachable() : undefined));
+    await until(() => calls() === 1);
+    tracker.linkDown();
+    await until(() => calls() >= 3);
+    expect(tracker.current().state).toBe('offline');
+    tracker.linkUp();
+    expect(tracker.current().state).toBe('offline');
+    up = true;
+    await until(() => tracker.current().state === 'online');
+    expect(states[states.length - 1]).toBe('online');
+  });
+
   it('a failing pull drives the tracker offline, and a success brings it back online', async () => {
     const { tracker, states } = await setup(call => (call <= 2 ? unreachable() : undefined));
     await until(() => states.includes('offline') && tracker.current().state === 'online');
