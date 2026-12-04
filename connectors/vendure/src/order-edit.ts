@@ -96,9 +96,11 @@ export const vendureOrderEdit: OrderEdit = {
     };
     const input = { orderId, [inputKey]: address, options: { recalculateShipping: false, freezePromotions: true } };
     let priorState = order.state;
+    let modifyingNext: readonly string[] = [];
     try {
       const result = await transition(context, orderId, 'Modifying', TO_MODIFYING);
       if ('errorCode' in result) return { status: 'refused', code: 'order_state', message: result.transitionError };
+      modifyingNext = result.nextStates;
       const entry = result.history?.items?.[0];
       if (entry?.type === 'ORDER_STATE_TRANSITION' && entry.data?.to === 'Modifying' && typeof entry.data.from === 'string' && entry.data.from.length > 0) {
         priorState = entry.data.from;
@@ -114,6 +116,10 @@ export const vendureOrderEdit: OrderEdit = {
     let restored: RawOrder;
     try {
       if (priorState !== order.state) return { status: 'refused', code: 'order_state', message: 'This order changed in Vendure Admin; reopen it and try again' };
+      // A custom OrderProcess may not let Modifying return to the prior state, so refuse before writing.
+      if (!modifyingNext.includes(priorState)) {
+        return { status: 'refused', code: 'order_state', message: `Vendure's order process can't return this order to ${priorState} after a change; edit it in Vendure Admin` };
+      }
       for (const dryRun of [true, false]) {
         const result: RawOrder | ErrorResult = (await gql(context, MODIFY, { input: { ...input, dryRun } })).data.modifyOrder;
         if ('errorCode' in result) {
