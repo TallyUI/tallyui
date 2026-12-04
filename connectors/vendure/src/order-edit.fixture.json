@@ -1,0 +1,1606 @@
+{
+  "_recorded": "Vendure 3.7.3 Admin API, local vendure-dev store (127.0.0.1:3000), 2026-12-04, superadmin bearer token. Seed data is synthetic (seed-orders.mjs). Order 2 (QJZMYQ855NE279UW) is PaymentSettled with DE addresses; 3 (55NX4LUZ4UWVC82E) is Cancelled; 4 (6V7TX6N7EUL3566X) has no billing address. Customer 4 is a registered customer. Entries are in capture order; each write's effect shows in the entries after it.",
+  "readEdit": {
+    "request": {
+      "query": "query ($id: ID!) { order(id: $id) { id code state active nextStates orderPlacedAt updatedAt total totalWithTax customer { id firstName lastName emailAddress } shippingAddress { fullName company streetLine1 streetLine2 city province postalCode country countryCode phoneNumber } billingAddress { fullName company streetLine1 streetLine2 city province postalCode country countryCode phoneNumber } } }",
+      "variables": {
+        "id": "2"
+      }
+    },
+    "status": 200,
+    "body": {
+      "data": {
+        "order": {
+          "id": "2",
+          "code": "QJZMYQ855NE279UW",
+          "state": "PaymentSettled",
+          "active": false,
+          "nextStates": [
+            "PartiallyDelivered",
+            "Delivered",
+            "PartiallyShipped",
+            "Shipped",
+            "Cancelled",
+            "Modifying",
+            "ArrangingAdditionalPayment"
+          ],
+          "orderPlacedAt": "2026-12-04T04:08:54.221Z",
+          "updatedAt": "2026-12-04T04:08:54.136Z",
+          "total": 253,
+          "totalWithTax": 316,
+          "customer": {
+            "id": "1",
+            "firstName": "POS",
+            "lastName": "edit",
+            "emailAddress": "edit@tally.test"
+          },
+          "shippingAddress": {
+            "fullName": "Ship edit",
+            "company": "Tally Test",
+            "streetLine1": "Lieferweg 5",
+            "streetLine2": "Hof 2",
+            "city": "Berlin",
+            "province": "BE",
+            "postalCode": "10115",
+            "country": "Germany",
+            "countryCode": "DE",
+            "phoneNumber": "+49 30 000000"
+          },
+          "billingAddress": {
+            "fullName": "Bill edit",
+            "company": "Tally Test",
+            "streetLine1": "Hauptstr. 1",
+            "streetLine2": "Hof 2",
+            "city": "Berlin",
+            "province": "BE",
+            "postalCode": "10115",
+            "country": "Germany",
+            "countryCode": "DE",
+            "phoneNumber": "+49 30 000000"
+          }
+        }
+      }
+    }
+  },
+  "readCanceled": {
+    "request": {
+      "query": "query ($id: ID!) { order(id: $id) { id code state active nextStates orderPlacedAt updatedAt total totalWithTax customer { id firstName lastName emailAddress } shippingAddress { fullName company streetLine1 streetLine2 city province postalCode country countryCode phoneNumber } billingAddress { fullName company streetLine1 streetLine2 city province postalCode country countryCode phoneNumber } } }",
+      "variables": {
+        "id": "3"
+      }
+    },
+    "status": 200,
+    "body": {
+      "data": {
+        "order": {
+          "id": "3",
+          "code": "55NX4LUZ4UWVC82E",
+          "state": "Cancelled",
+          "active": false,
+          "nextStates": [],
+          "orderPlacedAt": "2026-12-04T04:08:54.348Z",
+          "updatedAt": "2026-12-04T04:08:54.676Z",
+          "total": 0,
+          "totalWithTax": 0,
+          "customer": {
+            "id": "2",
+            "firstName": "POS",
+            "lastName": "canceled",
+            "emailAddress": "canceled@tally.test"
+          },
+          "shippingAddress": {
+            "fullName": "Ship canceled",
+            "company": "Tally Test",
+            "streetLine1": "Lieferweg 5",
+            "streetLine2": "Hof 2",
+            "city": "Berlin",
+            "province": "BE",
+            "postalCode": "10115",
+            "country": "Germany",
+            "countryCode": "DE",
+            "phoneNumber": "+49 30 000000"
+          },
+          "billingAddress": {
+            "fullName": "Bill canceled",
+            "company": "Tally Test",
+            "streetLine1": "Hauptstr. 1",
+            "streetLine2": "Hof 2",
+            "city": "Berlin",
+            "province": "BE",
+            "postalCode": "10115",
+            "country": "Germany",
+            "countryCode": "DE",
+            "phoneNumber": "+49 30 000000"
+          }
+        }
+      }
+    }
+  },
+  "readNoBilling": {
+    "request": {
+      "query": "query ($id: ID!) { order(id: $id) { id code state active nextStates orderPlacedAt updatedAt total totalWithTax customer { id firstName lastName emailAddress } shippingAddress { fullName company streetLine1 streetLine2 city province postalCode country countryCode phoneNumber } billingAddress { fullName company streetLine1 streetLine2 city province postalCode country countryCode phoneNumber } } }",
+      "variables": {
+        "id": "4"
+      }
+    },
+    "status": 200,
+    "body": {
+      "data": {
+        "order": {
+          "id": "4",
+          "code": "6V7TX6N7EUL3566X",
+          "state": "PaymentSettled",
+          "active": false,
+          "nextStates": [
+            "PartiallyDelivered",
+            "Delivered",
+            "PartiallyShipped",
+            "Shipped",
+            "Cancelled",
+            "Modifying",
+            "ArrangingAdditionalPayment"
+          ],
+          "orderPlacedAt": "2026-12-04T04:08:54.439Z",
+          "updatedAt": "2026-12-04T04:08:54.389Z",
+          "total": 253,
+          "totalWithTax": 316,
+          "customer": {
+            "id": "3",
+            "firstName": "POS",
+            "lastName": "nobilling",
+            "emailAddress": "nobilling@tally.test"
+          },
+          "shippingAddress": {
+            "fullName": "Ship nobilling",
+            "company": "Tally Test",
+            "streetLine1": "Lieferweg 5",
+            "streetLine2": "Hof 2",
+            "city": "Berlin",
+            "province": "BE",
+            "postalCode": "10115",
+            "country": "Germany",
+            "countryCode": "DE",
+            "phoneNumber": "+49 30 000000"
+          },
+          "billingAddress": {
+            "fullName": null,
+            "company": null,
+            "streetLine1": null,
+            "streetLine2": null,
+            "city": null,
+            "province": null,
+            "postalCode": null,
+            "country": null,
+            "countryCode": null,
+            "phoneNumber": null
+          }
+        }
+      }
+    }
+  },
+  "readMissing": {
+    "request": {
+      "query": "query ($id: ID!) { order(id: $id) { id code state active nextStates orderPlacedAt updatedAt total totalWithTax customer { id firstName lastName emailAddress } shippingAddress { fullName company streetLine1 streetLine2 city province postalCode country countryCode phoneNumber } billingAddress { fullName company streetLine1 streetLine2 city province postalCode country countryCode phoneNumber } } }",
+      "variables": {
+        "id": "9999"
+      }
+    },
+    "status": 200,
+    "body": {
+      "data": {
+        "order": null
+      }
+    }
+  },
+  "modifyWhileSettled": {
+    "request": {
+      "query": "mutation ($input: ModifyOrderInput!) { modifyOrder(input: $input) { ... on Order { id code state active nextStates orderPlacedAt updatedAt total totalWithTax customer { id firstName lastName emailAddress } shippingAddress { fullName company streetLine1 streetLine2 city province postalCode country countryCode phoneNumber } billingAddress { fullName company streetLine1 streetLine2 city province postalCode country countryCode phoneNumber } } ... on ErrorResult { errorCode message } } }",
+      "variables": {
+        "input": {
+          "orderId": "2",
+          "dryRun": false,
+          "updateBillingAddress": {
+            "city": "Hamburg"
+          }
+        }
+      }
+    },
+    "status": 200,
+    "body": {
+      "data": {
+        "modifyOrder": {
+          "errorCode": "ORDER_MODIFICATION_STATE_ERROR",
+          "message": "errorResult.ORDER_MODIFICATION_STATE_ERROR"
+        }
+      }
+    }
+  },
+  "setCustomerWhileSettled": {
+    "request": {
+      "query": "mutation ($input: SetOrderCustomerInput!) { setOrderCustomer(input: $input) { ... on Order { id code state active nextStates orderPlacedAt updatedAt total totalWithTax customer { id firstName lastName emailAddress } shippingAddress { fullName company streetLine1 streetLine2 city province postalCode country countryCode phoneNumber } billingAddress { fullName company streetLine1 streetLine2 city province postalCode country countryCode phoneNumber } } } }",
+      "variables": {
+        "input": {
+          "orderId": "2",
+          "customerId": "4",
+          "note": "golden: customer change"
+        }
+      }
+    },
+    "status": 200,
+    "body": {
+      "data": {
+        "setOrderCustomer": {
+          "id": "2",
+          "code": "QJZMYQ855NE279UW",
+          "state": "PaymentSettled",
+          "active": false,
+          "nextStates": [
+            "PartiallyDelivered",
+            "Delivered",
+            "PartiallyShipped",
+            "Shipped",
+            "Cancelled",
+            "Modifying",
+            "ArrangingAdditionalPayment"
+          ],
+          "orderPlacedAt": "2026-12-04T04:08:54.221Z",
+          "updatedAt": "2026-12-04T04:08:54.136Z",
+          "total": 253,
+          "totalWithTax": 316,
+          "customer": {
+            "id": "4",
+            "firstName": "Ada",
+            "lastName": "Target",
+            "emailAddress": "ada.target@tally.test"
+          },
+          "shippingAddress": {
+            "fullName": "Ship edit",
+            "company": "Tally Test",
+            "streetLine1": "Lieferweg 5",
+            "streetLine2": "Hof 2",
+            "city": "Berlin",
+            "province": "BE",
+            "postalCode": "10115",
+            "country": "Germany",
+            "countryCode": "DE",
+            "phoneNumber": "+49 30 000000"
+          },
+          "billingAddress": {
+            "fullName": "Bill edit",
+            "company": "Tally Test",
+            "streetLine1": "Hauptstr. 1",
+            "streetLine2": "Hof 2",
+            "city": "Berlin",
+            "province": "BE",
+            "postalCode": "10115",
+            "country": "Germany",
+            "countryCode": "DE",
+            "phoneNumber": "+49 30 000000"
+          }
+        }
+      }
+    }
+  },
+  "readEditAfterSetCustomer": {
+    "request": {
+      "query": "query ($id: ID!) { order(id: $id) { id code state active nextStates orderPlacedAt updatedAt total totalWithTax customer { id firstName lastName emailAddress } shippingAddress { fullName company streetLine1 streetLine2 city province postalCode country countryCode phoneNumber } billingAddress { fullName company streetLine1 streetLine2 city province postalCode country countryCode phoneNumber } } }",
+      "variables": {
+        "id": "2"
+      }
+    },
+    "status": 200,
+    "body": {
+      "data": {
+        "order": {
+          "id": "2",
+          "code": "QJZMYQ855NE279UW",
+          "state": "PaymentSettled",
+          "active": false,
+          "nextStates": [
+            "PartiallyDelivered",
+            "Delivered",
+            "PartiallyShipped",
+            "Shipped",
+            "Cancelled",
+            "Modifying",
+            "ArrangingAdditionalPayment"
+          ],
+          "orderPlacedAt": "2026-12-04T04:08:54.221Z",
+          "updatedAt": "2026-12-04T04:09:25.099Z",
+          "total": 253,
+          "totalWithTax": 316,
+          "customer": {
+            "id": "4",
+            "firstName": "Ada",
+            "lastName": "Target",
+            "emailAddress": "ada.target@tally.test"
+          },
+          "shippingAddress": {
+            "fullName": "Ship edit",
+            "company": "Tally Test",
+            "streetLine1": "Lieferweg 5",
+            "streetLine2": "Hof 2",
+            "city": "Berlin",
+            "province": "BE",
+            "postalCode": "10115",
+            "country": "Germany",
+            "countryCode": "DE",
+            "phoneNumber": "+49 30 000000"
+          },
+          "billingAddress": {
+            "fullName": "Bill edit",
+            "company": "Tally Test",
+            "streetLine1": "Hauptstr. 1",
+            "streetLine2": "Hof 2",
+            "city": "Berlin",
+            "province": "BE",
+            "postalCode": "10115",
+            "country": "Germany",
+            "countryCode": "DE",
+            "phoneNumber": "+49 30 000000"
+          }
+        }
+      }
+    }
+  },
+  "toModifying": {
+    "request": {
+      "query": "mutation ($id: ID!, $state: String!) { transitionOrderToState(id: $id, state: $state) { ... on Order { id code state active nextStates orderPlacedAt updatedAt total totalWithTax customer { id firstName lastName emailAddress } shippingAddress { fullName company streetLine1 streetLine2 city province postalCode country countryCode phoneNumber } billingAddress { fullName company streetLine1 streetLine2 city province postalCode country countryCode phoneNumber } } ... on OrderStateTransitionError { errorCode message transitionError fromState toState } } }",
+      "variables": {
+        "id": "2",
+        "state": "Modifying"
+      }
+    },
+    "status": 200,
+    "body": {
+      "data": {
+        "transitionOrderToState": {
+          "id": "2",
+          "code": "QJZMYQ855NE279UW",
+          "state": "Modifying",
+          "active": false,
+          "nextStates": [
+            "PaymentAuthorized",
+            "PaymentSettled",
+            "PartiallyShipped",
+            "Shipped",
+            "PartiallyDelivered",
+            "ArrangingAdditionalPayment"
+          ],
+          "orderPlacedAt": "2026-12-04T04:08:54.221Z",
+          "updatedAt": "2026-12-04T04:09:25.099Z",
+          "total": 253,
+          "totalWithTax": 316,
+          "customer": {
+            "id": "4",
+            "firstName": "Ada",
+            "lastName": "Target",
+            "emailAddress": "ada.target@tally.test"
+          },
+          "shippingAddress": {
+            "fullName": "Ship edit",
+            "company": "Tally Test",
+            "streetLine1": "Lieferweg 5",
+            "streetLine2": "Hof 2",
+            "city": "Berlin",
+            "province": "BE",
+            "postalCode": "10115",
+            "country": "Germany",
+            "countryCode": "DE",
+            "phoneNumber": "+49 30 000000"
+          },
+          "billingAddress": {
+            "fullName": "Bill edit",
+            "company": "Tally Test",
+            "streetLine1": "Hauptstr. 1",
+            "streetLine2": "Hof 2",
+            "city": "Berlin",
+            "province": "BE",
+            "postalCode": "10115",
+            "country": "Germany",
+            "countryCode": "DE",
+            "phoneNumber": "+49 30 000000"
+          }
+        }
+      }
+    }
+  },
+  "modifyDryRunBilling": {
+    "request": {
+      "query": "mutation ($input: ModifyOrderInput!) { modifyOrder(input: $input) { ... on Order { id code state active nextStates orderPlacedAt updatedAt total totalWithTax customer { id firstName lastName emailAddress } shippingAddress { fullName company streetLine1 streetLine2 city province postalCode country countryCode phoneNumber } billingAddress { fullName company streetLine1 streetLine2 city province postalCode country countryCode phoneNumber } } ... on ErrorResult { errorCode message } } }",
+      "variables": {
+        "input": {
+          "orderId": "2",
+          "dryRun": true,
+          "updateBillingAddress": {
+            "fullName": "Dry Run Name"
+          }
+        }
+      }
+    },
+    "status": 200,
+    "body": {
+      "data": {
+        "modifyOrder": {
+          "id": "2",
+          "code": "QJZMYQ855NE279UW",
+          "state": "Modifying",
+          "active": false,
+          "nextStates": [
+            "PaymentAuthorized",
+            "PaymentSettled",
+            "PartiallyShipped",
+            "Shipped",
+            "PartiallyDelivered",
+            "ArrangingAdditionalPayment"
+          ],
+          "orderPlacedAt": "2026-12-04T04:08:54.221Z",
+          "updatedAt": "2026-12-04T04:09:25.099Z",
+          "total": 253,
+          "totalWithTax": 316,
+          "customer": {
+            "id": "4",
+            "firstName": "Ada",
+            "lastName": "Target",
+            "emailAddress": "ada.target@tally.test"
+          },
+          "shippingAddress": {
+            "fullName": "Ship edit",
+            "company": "Tally Test",
+            "streetLine1": "Lieferweg 5",
+            "streetLine2": "Hof 2",
+            "city": "Berlin",
+            "province": "BE",
+            "postalCode": "10115",
+            "country": "Germany",
+            "countryCode": "DE",
+            "phoneNumber": "+49 30 000000"
+          },
+          "billingAddress": {
+            "fullName": "Dry Run Name",
+            "company": "Tally Test",
+            "streetLine1": "Hauptstr. 1",
+            "streetLine2": "Hof 2",
+            "city": "Berlin",
+            "province": "BE",
+            "postalCode": "10115",
+            "country": "Germany",
+            "countryCode": "DE",
+            "phoneNumber": "+49 30 000000"
+          }
+        }
+      }
+    }
+  },
+  "readAfterDryRun": {
+    "request": {
+      "query": "query ($id: ID!) { order(id: $id) { id code state active nextStates orderPlacedAt updatedAt total totalWithTax customer { id firstName lastName emailAddress } shippingAddress { fullName company streetLine1 streetLine2 city province postalCode country countryCode phoneNumber } billingAddress { fullName company streetLine1 streetLine2 city province postalCode country countryCode phoneNumber } } }",
+      "variables": {
+        "id": "2"
+      }
+    },
+    "status": 200,
+    "body": {
+      "data": {
+        "order": {
+          "id": "2",
+          "code": "QJZMYQ855NE279UW",
+          "state": "Modifying",
+          "active": false,
+          "nextStates": [
+            "PaymentAuthorized",
+            "PaymentSettled",
+            "PartiallyShipped",
+            "Shipped",
+            "PartiallyDelivered",
+            "ArrangingAdditionalPayment"
+          ],
+          "orderPlacedAt": "2026-12-04T04:08:54.221Z",
+          "updatedAt": "2026-12-04T04:09:25.099Z",
+          "total": 253,
+          "totalWithTax": 316,
+          "customer": {
+            "id": "4",
+            "firstName": "Ada",
+            "lastName": "Target",
+            "emailAddress": "ada.target@tally.test"
+          },
+          "shippingAddress": {
+            "fullName": "Ship edit",
+            "company": "Tally Test",
+            "streetLine1": "Lieferweg 5",
+            "streetLine2": "Hof 2",
+            "city": "Berlin",
+            "province": "BE",
+            "postalCode": "10115",
+            "country": "Germany",
+            "countryCode": "DE",
+            "phoneNumber": "+49 30 000000"
+          },
+          "billingAddress": {
+            "fullName": "Bill edit",
+            "company": "Tally Test",
+            "streetLine1": "Hauptstr. 1",
+            "streetLine2": "Hof 2",
+            "city": "Berlin",
+            "province": "BE",
+            "postalCode": "10115",
+            "country": "Germany",
+            "countryCode": "DE",
+            "phoneNumber": "+49 30 000000"
+          }
+        }
+      }
+    }
+  },
+  "modifyBillingCityOnly": {
+    "request": {
+      "query": "mutation ($input: ModifyOrderInput!) { modifyOrder(input: $input) { ... on Order { id code state active nextStates orderPlacedAt updatedAt total totalWithTax customer { id firstName lastName emailAddress } shippingAddress { fullName company streetLine1 streetLine2 city province postalCode country countryCode phoneNumber } billingAddress { fullName company streetLine1 streetLine2 city province postalCode country countryCode phoneNumber } } ... on ErrorResult { errorCode message } } }",
+      "variables": {
+        "input": {
+          "orderId": "2",
+          "dryRun": false,
+          "updateBillingAddress": {
+            "city": "Hamburg"
+          }
+        }
+      }
+    },
+    "status": 200,
+    "body": {
+      "data": {
+        "modifyOrder": {
+          "id": "2",
+          "code": "QJZMYQ855NE279UW",
+          "state": "Modifying",
+          "active": false,
+          "nextStates": [
+            "PaymentAuthorized",
+            "PaymentSettled",
+            "PartiallyShipped",
+            "Shipped",
+            "PartiallyDelivered",
+            "ArrangingAdditionalPayment"
+          ],
+          "orderPlacedAt": "2026-12-04T04:08:54.221Z",
+          "updatedAt": "2026-12-04T04:09:25.099Z",
+          "total": 253,
+          "totalWithTax": 316,
+          "customer": {
+            "id": "4",
+            "firstName": "Ada",
+            "lastName": "Target",
+            "emailAddress": "ada.target@tally.test"
+          },
+          "shippingAddress": {
+            "fullName": "Ship edit",
+            "company": "Tally Test",
+            "streetLine1": "Lieferweg 5",
+            "streetLine2": "Hof 2",
+            "city": "Berlin",
+            "province": "BE",
+            "postalCode": "10115",
+            "country": "Germany",
+            "countryCode": "DE",
+            "phoneNumber": "+49 30 000000"
+          },
+          "billingAddress": {
+            "fullName": "Bill edit",
+            "company": "Tally Test",
+            "streetLine1": "Hauptstr. 1",
+            "streetLine2": "Hof 2",
+            "city": "Hamburg",
+            "province": "BE",
+            "postalCode": "10115",
+            "country": "Germany",
+            "countryCode": "DE",
+            "phoneNumber": "+49 30 000000"
+          }
+        }
+      }
+    }
+  },
+  "modifyShippingCountry": {
+    "request": {
+      "query": "mutation ($input: ModifyOrderInput!) { modifyOrder(input: $input) { ... on Order { id code state active nextStates orderPlacedAt updatedAt total totalWithTax customer { id firstName lastName emailAddress } shippingAddress { fullName company streetLine1 streetLine2 city province postalCode country countryCode phoneNumber } billingAddress { fullName company streetLine1 streetLine2 city province postalCode country countryCode phoneNumber } } ... on ErrorResult { errorCode message } } }",
+      "variables": {
+        "input": {
+          "orderId": "2",
+          "dryRun": false,
+          "updateShippingAddress": {
+            "countryCode": "DK"
+          }
+        }
+      }
+    },
+    "status": 200,
+    "body": {
+      "data": {
+        "modifyOrder": {
+          "id": "2",
+          "code": "QJZMYQ855NE279UW",
+          "state": "Modifying",
+          "active": false,
+          "nextStates": [
+            "PaymentAuthorized",
+            "PaymentSettled",
+            "PartiallyShipped",
+            "Shipped",
+            "PartiallyDelivered",
+            "ArrangingAdditionalPayment"
+          ],
+          "orderPlacedAt": "2026-12-04T04:08:54.221Z",
+          "updatedAt": "2026-12-04T04:09:25.099Z",
+          "total": 253,
+          "totalWithTax": 316,
+          "customer": {
+            "id": "4",
+            "firstName": "Ada",
+            "lastName": "Target",
+            "emailAddress": "ada.target@tally.test"
+          },
+          "shippingAddress": {
+            "fullName": "Ship edit",
+            "company": "Tally Test",
+            "streetLine1": "Lieferweg 5",
+            "streetLine2": "Hof 2",
+            "city": "Berlin",
+            "province": "BE",
+            "postalCode": "10115",
+            "country": "Denmark",
+            "countryCode": "DK",
+            "phoneNumber": "+49 30 000000"
+          },
+          "billingAddress": {
+            "fullName": "Bill edit",
+            "company": "Tally Test",
+            "streetLine1": "Hauptstr. 1",
+            "streetLine2": "Hof 2",
+            "city": "Hamburg",
+            "province": "BE",
+            "postalCode": "10115",
+            "country": "Germany",
+            "countryCode": "DE",
+            "phoneNumber": "+49 30 000000"
+          }
+        }
+      }
+    }
+  },
+  "modifyBillingEmptyCompany": {
+    "request": {
+      "query": "mutation ($input: ModifyOrderInput!) { modifyOrder(input: $input) { ... on Order { id code state active nextStates orderPlacedAt updatedAt total totalWithTax customer { id firstName lastName emailAddress } shippingAddress { fullName company streetLine1 streetLine2 city province postalCode country countryCode phoneNumber } billingAddress { fullName company streetLine1 streetLine2 city province postalCode country countryCode phoneNumber } } ... on ErrorResult { errorCode message } } }",
+      "variables": {
+        "input": {
+          "orderId": "2",
+          "dryRun": false,
+          "updateBillingAddress": {
+            "company": ""
+          }
+        }
+      }
+    },
+    "status": 200,
+    "body": {
+      "data": {
+        "modifyOrder": {
+          "id": "2",
+          "code": "QJZMYQ855NE279UW",
+          "state": "Modifying",
+          "active": false,
+          "nextStates": [
+            "PaymentAuthorized",
+            "PaymentSettled",
+            "PartiallyShipped",
+            "Shipped",
+            "PartiallyDelivered",
+            "ArrangingAdditionalPayment"
+          ],
+          "orderPlacedAt": "2026-12-04T04:08:54.221Z",
+          "updatedAt": "2026-12-04T04:09:25.099Z",
+          "total": 253,
+          "totalWithTax": 316,
+          "customer": {
+            "id": "4",
+            "firstName": "Ada",
+            "lastName": "Target",
+            "emailAddress": "ada.target@tally.test"
+          },
+          "shippingAddress": {
+            "fullName": "Ship edit",
+            "company": "Tally Test",
+            "streetLine1": "Lieferweg 5",
+            "streetLine2": "Hof 2",
+            "city": "Berlin",
+            "province": "BE",
+            "postalCode": "10115",
+            "country": "Denmark",
+            "countryCode": "DK",
+            "phoneNumber": "+49 30 000000"
+          },
+          "billingAddress": {
+            "fullName": "Bill edit",
+            "company": "",
+            "streetLine1": "Hauptstr. 1",
+            "streetLine2": "Hof 2",
+            "city": "Hamburg",
+            "province": "BE",
+            "postalCode": "10115",
+            "country": "Germany",
+            "countryCode": "DE",
+            "phoneNumber": "+49 30 000000"
+          }
+        }
+      }
+    }
+  },
+  "modifyBillingNullStreet2": {
+    "request": {
+      "query": "mutation ($input: ModifyOrderInput!) { modifyOrder(input: $input) { ... on Order { id code state active nextStates orderPlacedAt updatedAt total totalWithTax customer { id firstName lastName emailAddress } shippingAddress { fullName company streetLine1 streetLine2 city province postalCode country countryCode phoneNumber } billingAddress { fullName company streetLine1 streetLine2 city province postalCode country countryCode phoneNumber } } ... on ErrorResult { errorCode message } } }",
+      "variables": {
+        "input": {
+          "orderId": "2",
+          "dryRun": false,
+          "updateBillingAddress": {
+            "streetLine2": null
+          }
+        }
+      }
+    },
+    "status": 200,
+    "body": {
+      "data": {
+        "modifyOrder": {
+          "id": "2",
+          "code": "QJZMYQ855NE279UW",
+          "state": "Modifying",
+          "active": false,
+          "nextStates": [
+            "PaymentAuthorized",
+            "PaymentSettled",
+            "PartiallyShipped",
+            "Shipped",
+            "PartiallyDelivered",
+            "ArrangingAdditionalPayment"
+          ],
+          "orderPlacedAt": "2026-12-04T04:08:54.221Z",
+          "updatedAt": "2026-12-04T04:09:25.099Z",
+          "total": 253,
+          "totalWithTax": 316,
+          "customer": {
+            "id": "4",
+            "firstName": "Ada",
+            "lastName": "Target",
+            "emailAddress": "ada.target@tally.test"
+          },
+          "shippingAddress": {
+            "fullName": "Ship edit",
+            "company": "Tally Test",
+            "streetLine1": "Lieferweg 5",
+            "streetLine2": "Hof 2",
+            "city": "Berlin",
+            "province": "BE",
+            "postalCode": "10115",
+            "country": "Denmark",
+            "countryCode": "DK",
+            "phoneNumber": "+49 30 000000"
+          },
+          "billingAddress": {
+            "fullName": "Bill edit",
+            "company": "",
+            "streetLine1": "Hauptstr. 1",
+            "streetLine2": null,
+            "city": "Hamburg",
+            "province": "BE",
+            "postalCode": "10115",
+            "country": "Germany",
+            "countryCode": "DE",
+            "phoneNumber": "+49 30 000000"
+          }
+        }
+      }
+    }
+  },
+  "modifyBadCountry": {
+    "request": {
+      "query": "mutation ($input: ModifyOrderInput!) { modifyOrder(input: $input) { ... on Order { id code state active nextStates orderPlacedAt updatedAt total totalWithTax customer { id firstName lastName emailAddress } shippingAddress { fullName company streetLine1 streetLine2 city province postalCode country countryCode phoneNumber } billingAddress { fullName company streetLine1 streetLine2 city province postalCode country countryCode phoneNumber } } ... on ErrorResult { errorCode message } } }",
+      "variables": {
+        "input": {
+          "orderId": "2",
+          "dryRun": false,
+          "updateBillingAddress": {
+            "countryCode": "XX"
+          }
+        }
+      }
+    },
+    "status": 200,
+    "body": {
+      "errors": [
+        {
+          "message": "The countryCode \"XX\" was not recognized",
+          "locations": [
+            {
+              "line": 1,
+              "column": 40
+            }
+          ],
+          "path": [
+            "modifyOrder"
+          ],
+          "extensions": {
+            "code": "USER_INPUT_ERROR"
+          }
+        }
+      ],
+      "data": null
+    }
+  },
+  "modifyNoChanges": {
+    "request": {
+      "query": "mutation ($input: ModifyOrderInput!) { modifyOrder(input: $input) { ... on Order { id code state active nextStates orderPlacedAt updatedAt total totalWithTax customer { id firstName lastName emailAddress } shippingAddress { fullName company streetLine1 streetLine2 city province postalCode country countryCode phoneNumber } billingAddress { fullName company streetLine1 streetLine2 city province postalCode country countryCode phoneNumber } } ... on ErrorResult { errorCode message } } }",
+      "variables": {
+        "input": {
+          "orderId": "2",
+          "dryRun": false
+        }
+      }
+    },
+    "status": 200,
+    "body": {
+      "data": {
+        "modifyOrder": {
+          "errorCode": "NO_CHANGES_SPECIFIED_ERROR",
+          "message": "errorResult.NO_CHANGES_SPECIFIED_ERROR"
+        }
+      }
+    }
+  },
+  "modifyNoteOnly": {
+    "request": {
+      "query": "mutation ($input: ModifyOrderInput!) { modifyOrder(input: $input) { ... on Order { id code state active nextStates orderPlacedAt updatedAt total totalWithTax customer { id firstName lastName emailAddress } shippingAddress { fullName company streetLine1 streetLine2 city province postalCode country countryCode phoneNumber } billingAddress { fullName company streetLine1 streetLine2 city province postalCode country countryCode phoneNumber } } ... on ErrorResult { errorCode message } } }",
+      "variables": {
+        "input": {
+          "orderId": "2",
+          "dryRun": false,
+          "note": "golden: note only"
+        }
+      }
+    },
+    "status": 200,
+    "body": {
+      "data": {
+        "modifyOrder": {
+          "errorCode": "NO_CHANGES_SPECIFIED_ERROR",
+          "message": "errorResult.NO_CHANGES_SPECIFIED_ERROR"
+        }
+      }
+    }
+  },
+  "readWhileModifying": {
+    "request": {
+      "query": "query ($id: ID!) { order(id: $id) { id code state active nextStates orderPlacedAt updatedAt total totalWithTax customer { id firstName lastName emailAddress } shippingAddress { fullName company streetLine1 streetLine2 city province postalCode country countryCode phoneNumber } billingAddress { fullName company streetLine1 streetLine2 city province postalCode country countryCode phoneNumber } } }",
+      "variables": {
+        "id": "2"
+      }
+    },
+    "status": 200,
+    "body": {
+      "data": {
+        "order": {
+          "id": "2",
+          "code": "QJZMYQ855NE279UW",
+          "state": "Modifying",
+          "active": false,
+          "nextStates": [
+            "PaymentAuthorized",
+            "PaymentSettled",
+            "PartiallyShipped",
+            "Shipped",
+            "PartiallyDelivered",
+            "ArrangingAdditionalPayment"
+          ],
+          "orderPlacedAt": "2026-12-04T04:08:54.221Z",
+          "updatedAt": "2026-12-04T04:09:25.099Z",
+          "total": 253,
+          "totalWithTax": 316,
+          "customer": {
+            "id": "4",
+            "firstName": "Ada",
+            "lastName": "Target",
+            "emailAddress": "ada.target@tally.test"
+          },
+          "shippingAddress": {
+            "fullName": "Ship edit",
+            "company": "Tally Test",
+            "streetLine1": "Lieferweg 5",
+            "streetLine2": "Hof 2",
+            "city": "Berlin",
+            "province": "BE",
+            "postalCode": "10115",
+            "country": "Denmark",
+            "countryCode": "DK",
+            "phoneNumber": "+49 30 000000"
+          },
+          "billingAddress": {
+            "fullName": "Bill edit",
+            "company": "",
+            "streetLine1": "Hauptstr. 1",
+            "streetLine2": null,
+            "city": "Hamburg",
+            "province": "BE",
+            "postalCode": "10115",
+            "country": "Germany",
+            "countryCode": "DE",
+            "phoneNumber": "+49 30 000000"
+          }
+        }
+      }
+    }
+  },
+  "backToSettled": {
+    "request": {
+      "query": "mutation ($id: ID!, $state: String!) { transitionOrderToState(id: $id, state: $state) { ... on Order { id code state active nextStates orderPlacedAt updatedAt total totalWithTax customer { id firstName lastName emailAddress } shippingAddress { fullName company streetLine1 streetLine2 city province postalCode country countryCode phoneNumber } billingAddress { fullName company streetLine1 streetLine2 city province postalCode country countryCode phoneNumber } } ... on OrderStateTransitionError { errorCode message transitionError fromState toState } } }",
+      "variables": {
+        "id": "2",
+        "state": "PaymentSettled"
+      }
+    },
+    "status": 200,
+    "body": {
+      "data": {
+        "transitionOrderToState": {
+          "id": "2",
+          "code": "QJZMYQ855NE279UW",
+          "state": "PaymentSettled",
+          "active": false,
+          "nextStates": [
+            "PartiallyDelivered",
+            "Delivered",
+            "PartiallyShipped",
+            "Shipped",
+            "Cancelled",
+            "Modifying",
+            "ArrangingAdditionalPayment"
+          ],
+          "orderPlacedAt": "2026-12-04T04:08:54.221Z",
+          "updatedAt": "2026-12-04T04:09:25.099Z",
+          "total": 253,
+          "totalWithTax": 316,
+          "customer": {
+            "id": "4",
+            "firstName": "Ada",
+            "lastName": "Target",
+            "emailAddress": "ada.target@tally.test"
+          },
+          "shippingAddress": {
+            "fullName": "Ship edit",
+            "company": "Tally Test",
+            "streetLine1": "Lieferweg 5",
+            "streetLine2": "Hof 2",
+            "city": "Berlin",
+            "province": "BE",
+            "postalCode": "10115",
+            "country": "Denmark",
+            "countryCode": "DK",
+            "phoneNumber": "+49 30 000000"
+          },
+          "billingAddress": {
+            "fullName": "Bill edit",
+            "company": "",
+            "streetLine1": "Hauptstr. 1",
+            "streetLine2": null,
+            "city": "Hamburg",
+            "province": "BE",
+            "postalCode": "10115",
+            "country": "Germany",
+            "countryCode": "DE",
+            "phoneNumber": "+49 30 000000"
+          }
+        }
+      }
+    }
+  },
+  "readEditAfter": {
+    "request": {
+      "query": "query ($id: ID!) { order(id: $id) { id code state active nextStates orderPlacedAt updatedAt total totalWithTax customer { id firstName lastName emailAddress } shippingAddress { fullName company streetLine1 streetLine2 city province postalCode country countryCode phoneNumber } billingAddress { fullName company streetLine1 streetLine2 city province postalCode country countryCode phoneNumber } } }",
+      "variables": {
+        "id": "2"
+      }
+    },
+    "status": 200,
+    "body": {
+      "data": {
+        "order": {
+          "id": "2",
+          "code": "QJZMYQ855NE279UW",
+          "state": "PaymentSettled",
+          "active": false,
+          "nextStates": [
+            "PartiallyDelivered",
+            "Delivered",
+            "PartiallyShipped",
+            "Shipped",
+            "Cancelled",
+            "Modifying",
+            "ArrangingAdditionalPayment"
+          ],
+          "orderPlacedAt": "2026-12-04T04:08:54.221Z",
+          "updatedAt": "2026-12-04T04:09:25.099Z",
+          "total": 253,
+          "totalWithTax": 316,
+          "customer": {
+            "id": "4",
+            "firstName": "Ada",
+            "lastName": "Target",
+            "emailAddress": "ada.target@tally.test"
+          },
+          "shippingAddress": {
+            "fullName": "Ship edit",
+            "company": "Tally Test",
+            "streetLine1": "Lieferweg 5",
+            "streetLine2": "Hof 2",
+            "city": "Berlin",
+            "province": "BE",
+            "postalCode": "10115",
+            "country": "Denmark",
+            "countryCode": "DK",
+            "phoneNumber": "+49 30 000000"
+          },
+          "billingAddress": {
+            "fullName": "Bill edit",
+            "company": "",
+            "streetLine1": "Hauptstr. 1",
+            "streetLine2": null,
+            "city": "Hamburg",
+            "province": "BE",
+            "postalCode": "10115",
+            "country": "Germany",
+            "countryCode": "DE",
+            "phoneNumber": "+49 30 000000"
+          }
+        }
+      }
+    }
+  },
+  "historyEditAfter": {
+    "request": {
+      "query": "query ($id: ID!) { order(id: $id) { id state history(options: { sort: { createdAt: DESC }, take: 8 }) { items { type data } } } }",
+      "variables": {
+        "id": "2"
+      }
+    },
+    "status": 200,
+    "body": {
+      "data": {
+        "order": {
+          "id": "2",
+          "state": "PaymentSettled",
+          "history": {
+            "items": [
+              {
+                "type": "ORDER_STATE_TRANSITION",
+                "data": {
+                  "from": "Modifying",
+                  "to": "PaymentSettled"
+                }
+              },
+              {
+                "type": "ORDER_MODIFIED",
+                "data": {
+                  "modificationId": 4
+                }
+              },
+              {
+                "type": "ORDER_MODIFIED",
+                "data": {
+                  "modificationId": 3
+                }
+              },
+              {
+                "type": "ORDER_MODIFIED",
+                "data": {
+                  "modificationId": 2
+                }
+              },
+              {
+                "type": "ORDER_MODIFIED",
+                "data": {
+                  "modificationId": 1
+                }
+              },
+              {
+                "type": "ORDER_STATE_TRANSITION",
+                "data": {
+                  "from": "PaymentSettled",
+                  "to": "Modifying"
+                }
+              },
+              {
+                "type": "ORDER_CUSTOMER_UPDATED",
+                "data": {
+                  "previousCustomerId": 1,
+                  "previousCustomerName": "POS edit",
+                  "newCustomerId": 4,
+                  "newCustomerName": "Ada Target",
+                  "note": "golden: customer change"
+                }
+              },
+              {
+                "type": "ORDER_PAYMENT_TRANSITION",
+                "data": {
+                  "paymentId": 1,
+                  "from": "Created",
+                  "to": "Settled"
+                }
+              }
+            ]
+          }
+        }
+      }
+    }
+  },
+  "canceledToModifying": {
+    "request": {
+      "query": "mutation ($id: ID!, $state: String!) { transitionOrderToState(id: $id, state: $state) { ... on Order { id code state active nextStates orderPlacedAt updatedAt total totalWithTax customer { id firstName lastName emailAddress } shippingAddress { fullName company streetLine1 streetLine2 city province postalCode country countryCode phoneNumber } billingAddress { fullName company streetLine1 streetLine2 city province postalCode country countryCode phoneNumber } } ... on OrderStateTransitionError { errorCode message transitionError fromState toState } } }",
+      "variables": {
+        "id": "3",
+        "state": "Modifying"
+      }
+    },
+    "status": 200,
+    "body": {
+      "data": {
+        "transitionOrderToState": {
+          "errorCode": "ORDER_STATE_TRANSITION_ERROR",
+          "message": "Cannot transition Order from \"Cancelled\" to \"Modifying\"",
+          "transitionError": "Cannot transition Order from \"Cancelled\" to \"Modifying\"",
+          "fromState": "Cancelled",
+          "toState": "Modifying"
+        }
+      }
+    }
+  },
+  "modifyCanceled": {
+    "request": {
+      "query": "mutation ($input: ModifyOrderInput!) { modifyOrder(input: $input) { ... on Order { id code state active nextStates orderPlacedAt updatedAt total totalWithTax customer { id firstName lastName emailAddress } shippingAddress { fullName company streetLine1 streetLine2 city province postalCode country countryCode phoneNumber } billingAddress { fullName company streetLine1 streetLine2 city province postalCode country countryCode phoneNumber } } ... on ErrorResult { errorCode message } } }",
+      "variables": {
+        "input": {
+          "orderId": "3",
+          "dryRun": false,
+          "updateBillingAddress": {
+            "city": "Hamburg"
+          }
+        }
+      }
+    },
+    "status": 200,
+    "body": {
+      "data": {
+        "modifyOrder": {
+          "errorCode": "ORDER_MODIFICATION_STATE_ERROR",
+          "message": "errorResult.ORDER_MODIFICATION_STATE_ERROR"
+        }
+      }
+    }
+  },
+  "setCustomerCanceled": {
+    "request": {
+      "query": "mutation ($input: SetOrderCustomerInput!) { setOrderCustomer(input: $input) { ... on Order { id code state active nextStates orderPlacedAt updatedAt total totalWithTax customer { id firstName lastName emailAddress } shippingAddress { fullName company streetLine1 streetLine2 city province postalCode country countryCode phoneNumber } billingAddress { fullName company streetLine1 streetLine2 city province postalCode country countryCode phoneNumber } } } }",
+      "variables": {
+        "input": {
+          "orderId": "3",
+          "customerId": "4"
+        }
+      }
+    },
+    "status": 200,
+    "body": {
+      "data": {
+        "setOrderCustomer": {
+          "id": "3",
+          "code": "55NX4LUZ4UWVC82E",
+          "state": "Cancelled",
+          "active": false,
+          "nextStates": [],
+          "orderPlacedAt": "2026-12-04T04:08:54.348Z",
+          "updatedAt": "2026-12-04T04:08:54.676Z",
+          "total": 0,
+          "totalWithTax": 0,
+          "customer": {
+            "id": "4",
+            "firstName": "Ada",
+            "lastName": "Target",
+            "emailAddress": "ada.target@tally.test"
+          },
+          "shippingAddress": {
+            "fullName": "Ship canceled",
+            "company": "Tally Test",
+            "streetLine1": "Lieferweg 5",
+            "streetLine2": "Hof 2",
+            "city": "Berlin",
+            "province": "BE",
+            "postalCode": "10115",
+            "country": "Germany",
+            "countryCode": "DE",
+            "phoneNumber": "+49 30 000000"
+          },
+          "billingAddress": {
+            "fullName": "Bill canceled",
+            "company": "Tally Test",
+            "streetLine1": "Hauptstr. 1",
+            "streetLine2": "Hof 2",
+            "city": "Berlin",
+            "province": "BE",
+            "postalCode": "10115",
+            "country": "Germany",
+            "countryCode": "DE",
+            "phoneNumber": "+49 30 000000"
+          }
+        }
+      }
+    }
+  },
+  "noBillingToModifying": {
+    "request": {
+      "query": "mutation ($id: ID!, $state: String!) { transitionOrderToState(id: $id, state: $state) { ... on Order { id code state active nextStates orderPlacedAt updatedAt total totalWithTax customer { id firstName lastName emailAddress } shippingAddress { fullName company streetLine1 streetLine2 city province postalCode country countryCode phoneNumber } billingAddress { fullName company streetLine1 streetLine2 city province postalCode country countryCode phoneNumber } } ... on OrderStateTransitionError { errorCode message transitionError fromState toState } } }",
+      "variables": {
+        "id": "4",
+        "state": "Modifying"
+      }
+    },
+    "status": 200,
+    "body": {
+      "data": {
+        "transitionOrderToState": {
+          "id": "4",
+          "code": "6V7TX6N7EUL3566X",
+          "state": "Modifying",
+          "active": false,
+          "nextStates": [
+            "PaymentAuthorized",
+            "PaymentSettled",
+            "PartiallyShipped",
+            "Shipped",
+            "PartiallyDelivered",
+            "ArrangingAdditionalPayment"
+          ],
+          "orderPlacedAt": "2026-12-04T04:08:54.439Z",
+          "updatedAt": "2026-12-04T04:08:54.389Z",
+          "total": 253,
+          "totalWithTax": 316,
+          "customer": {
+            "id": "3",
+            "firstName": "POS",
+            "lastName": "nobilling",
+            "emailAddress": "nobilling@tally.test"
+          },
+          "shippingAddress": {
+            "fullName": "Ship nobilling",
+            "company": "Tally Test",
+            "streetLine1": "Lieferweg 5",
+            "streetLine2": "Hof 2",
+            "city": "Berlin",
+            "province": "BE",
+            "postalCode": "10115",
+            "country": "Germany",
+            "countryCode": "DE",
+            "phoneNumber": "+49 30 000000"
+          },
+          "billingAddress": {
+            "fullName": null,
+            "company": null,
+            "streetLine1": null,
+            "streetLine2": null,
+            "city": null,
+            "province": null,
+            "postalCode": null,
+            "country": null,
+            "countryCode": null,
+            "phoneNumber": null
+          }
+        }
+      }
+    }
+  },
+  "modifyNoBillingAddBilling": {
+    "request": {
+      "query": "mutation ($input: ModifyOrderInput!) { modifyOrder(input: $input) { ... on Order { id code state active nextStates orderPlacedAt updatedAt total totalWithTax customer { id firstName lastName emailAddress } shippingAddress { fullName company streetLine1 streetLine2 city province postalCode country countryCode phoneNumber } billingAddress { fullName company streetLine1 streetLine2 city province postalCode country countryCode phoneNumber } } ... on ErrorResult { errorCode message } } }",
+      "variables": {
+        "input": {
+          "orderId": "4",
+          "dryRun": false,
+          "updateBillingAddress": {
+            "fullName": "New Bill",
+            "streetLine1": "Neu 1",
+            "city": "Berlin",
+            "postalCode": "10115",
+            "countryCode": "DE"
+          }
+        }
+      }
+    },
+    "status": 200,
+    "body": {
+      "data": {
+        "modifyOrder": {
+          "id": "4",
+          "code": "6V7TX6N7EUL3566X",
+          "state": "Modifying",
+          "active": false,
+          "nextStates": [
+            "PaymentAuthorized",
+            "PaymentSettled",
+            "PartiallyShipped",
+            "Shipped",
+            "PartiallyDelivered",
+            "ArrangingAdditionalPayment"
+          ],
+          "orderPlacedAt": "2026-12-04T04:08:54.439Z",
+          "updatedAt": "2026-12-04T04:08:54.389Z",
+          "total": 253,
+          "totalWithTax": 316,
+          "customer": {
+            "id": "3",
+            "firstName": "POS",
+            "lastName": "nobilling",
+            "emailAddress": "nobilling@tally.test"
+          },
+          "shippingAddress": {
+            "fullName": "Ship nobilling",
+            "company": "Tally Test",
+            "streetLine1": "Lieferweg 5",
+            "streetLine2": "Hof 2",
+            "city": "Berlin",
+            "province": "BE",
+            "postalCode": "10115",
+            "country": "Germany",
+            "countryCode": "DE",
+            "phoneNumber": "+49 30 000000"
+          },
+          "billingAddress": {
+            "fullName": "New Bill",
+            "company": null,
+            "streetLine1": "Neu 1",
+            "streetLine2": null,
+            "city": "Berlin",
+            "province": null,
+            "postalCode": "10115",
+            "country": "Germany",
+            "countryCode": "DE",
+            "phoneNumber": null
+          }
+        }
+      }
+    }
+  },
+  "noBillingBackToSettled": {
+    "request": {
+      "query": "mutation ($id: ID!, $state: String!) { transitionOrderToState(id: $id, state: $state) { ... on Order { id code state active nextStates orderPlacedAt updatedAt total totalWithTax customer { id firstName lastName emailAddress } shippingAddress { fullName company streetLine1 streetLine2 city province postalCode country countryCode phoneNumber } billingAddress { fullName company streetLine1 streetLine2 city province postalCode country countryCode phoneNumber } } ... on OrderStateTransitionError { errorCode message transitionError fromState toState } } }",
+      "variables": {
+        "id": "4",
+        "state": "PaymentSettled"
+      }
+    },
+    "status": 200,
+    "body": {
+      "data": {
+        "transitionOrderToState": {
+          "id": "4",
+          "code": "6V7TX6N7EUL3566X",
+          "state": "PaymentSettled",
+          "active": false,
+          "nextStates": [
+            "PartiallyDelivered",
+            "Delivered",
+            "PartiallyShipped",
+            "Shipped",
+            "Cancelled",
+            "Modifying",
+            "ArrangingAdditionalPayment"
+          ],
+          "orderPlacedAt": "2026-12-04T04:08:54.439Z",
+          "updatedAt": "2026-12-04T04:08:54.389Z",
+          "total": 253,
+          "totalWithTax": 316,
+          "customer": {
+            "id": "3",
+            "firstName": "POS",
+            "lastName": "nobilling",
+            "emailAddress": "nobilling@tally.test"
+          },
+          "shippingAddress": {
+            "fullName": "Ship nobilling",
+            "company": "Tally Test",
+            "streetLine1": "Lieferweg 5",
+            "streetLine2": "Hof 2",
+            "city": "Berlin",
+            "province": "BE",
+            "postalCode": "10115",
+            "country": "Germany",
+            "countryCode": "DE",
+            "phoneNumber": "+49 30 000000"
+          },
+          "billingAddress": {
+            "fullName": "New Bill",
+            "company": null,
+            "streetLine1": "Neu 1",
+            "streetLine2": null,
+            "city": "Berlin",
+            "province": null,
+            "postalCode": "10115",
+            "country": "Germany",
+            "countryCode": "DE",
+            "phoneNumber": null
+          }
+        }
+      }
+    }
+  },
+  "readNoBillingAfter": {
+    "request": {
+      "query": "query ($id: ID!) { order(id: $id) { id code state active nextStates orderPlacedAt updatedAt total totalWithTax customer { id firstName lastName emailAddress } shippingAddress { fullName company streetLine1 streetLine2 city province postalCode country countryCode phoneNumber } billingAddress { fullName company streetLine1 streetLine2 city province postalCode country countryCode phoneNumber } } }",
+      "variables": {
+        "id": "4"
+      }
+    },
+    "status": 200,
+    "body": {
+      "data": {
+        "order": {
+          "id": "4",
+          "code": "6V7TX6N7EUL3566X",
+          "state": "PaymentSettled",
+          "active": false,
+          "nextStates": [
+            "PartiallyDelivered",
+            "Delivered",
+            "PartiallyShipped",
+            "Shipped",
+            "Cancelled",
+            "Modifying",
+            "ArrangingAdditionalPayment"
+          ],
+          "orderPlacedAt": "2026-12-04T04:08:54.439Z",
+          "updatedAt": "2026-12-04T04:08:54.389Z",
+          "total": 253,
+          "totalWithTax": 316,
+          "customer": {
+            "id": "3",
+            "firstName": "POS",
+            "lastName": "nobilling",
+            "emailAddress": "nobilling@tally.test"
+          },
+          "shippingAddress": {
+            "fullName": "Ship nobilling",
+            "company": "Tally Test",
+            "streetLine1": "Lieferweg 5",
+            "streetLine2": "Hof 2",
+            "city": "Berlin",
+            "province": "BE",
+            "postalCode": "10115",
+            "country": "Germany",
+            "countryCode": "DE",
+            "phoneNumber": "+49 30 000000"
+          },
+          "billingAddress": {
+            "fullName": "New Bill",
+            "company": null,
+            "streetLine1": "Neu 1",
+            "streetLine2": null,
+            "city": "Berlin",
+            "province": null,
+            "postalCode": "10115",
+            "country": "Germany",
+            "countryCode": "DE",
+            "phoneNumber": null
+          }
+        }
+      }
+    }
+  },
+  "settledToDelivered": {
+    "request": {
+      "query": "mutation ($id: ID!, $state: String!) { transitionOrderToState(id: $id, state: $state) { ... on Order { id code state active nextStates orderPlacedAt updatedAt total totalWithTax customer { id firstName lastName emailAddress } shippingAddress { fullName company streetLine1 streetLine2 city province postalCode country countryCode phoneNumber } billingAddress { fullName company streetLine1 streetLine2 city province postalCode country countryCode phoneNumber } } ... on OrderStateTransitionError { errorCode message transitionError fromState toState } } }",
+      "variables": {
+        "id": "4",
+        "state": "Delivered"
+      }
+    },
+    "status": 200,
+    "body": {
+      "data": {
+        "transitionOrderToState": {
+          "errorCode": "ORDER_STATE_TRANSITION_ERROR",
+          "message": "Cannot transition Order from \"PaymentSettled\" to \"Delivered\"",
+          "transitionError": "Cannot transition Order to the \"Delivered\" state unless all OrderItems are delivered",
+          "fromState": "PaymentSettled",
+          "toState": "Delivered"
+        }
+      }
+    }
+  },
+  "settledToCancelled": {
+    "request": {
+      "query": "mutation ($id: ID!, $state: String!) { transitionOrderToState(id: $id, state: $state) { ... on Order { id code state active nextStates orderPlacedAt updatedAt total totalWithTax customer { id firstName lastName emailAddress } shippingAddress { fullName company streetLine1 streetLine2 city province postalCode country countryCode phoneNumber } billingAddress { fullName company streetLine1 streetLine2 city province postalCode country countryCode phoneNumber } } ... on OrderStateTransitionError { errorCode message transitionError fromState toState } } }",
+      "variables": {
+        "id": "4",
+        "state": "Cancelled"
+      }
+    },
+    "status": 200,
+    "body": {
+      "data": {
+        "transitionOrderToState": {
+          "errorCode": "ORDER_STATE_TRANSITION_ERROR",
+          "message": "Cannot transition Order from \"PaymentSettled\" to \"Cancelled\"",
+          "transitionError": "Cannot transition Order to the \"Cancelled\" state unless all OrderItems are cancelled",
+          "fromState": "PaymentSettled",
+          "toState": "Cancelled"
+        }
+      }
+    }
+  },
+  "readNoBillingFinal": {
+    "request": {
+      "query": "query ($id: ID!) { order(id: $id) { id code state active nextStates orderPlacedAt updatedAt total totalWithTax customer { id firstName lastName emailAddress } shippingAddress { fullName company streetLine1 streetLine2 city province postalCode country countryCode phoneNumber } billingAddress { fullName company streetLine1 streetLine2 city province postalCode country countryCode phoneNumber } } }",
+      "variables": {
+        "id": "4"
+      }
+    },
+    "status": 200,
+    "body": {
+      "data": {
+        "order": {
+          "id": "4",
+          "code": "6V7TX6N7EUL3566X",
+          "state": "PaymentSettled",
+          "active": false,
+          "nextStates": [
+            "PartiallyDelivered",
+            "Delivered",
+            "PartiallyShipped",
+            "Shipped",
+            "Cancelled",
+            "Modifying",
+            "ArrangingAdditionalPayment"
+          ],
+          "orderPlacedAt": "2026-12-04T04:08:54.439Z",
+          "updatedAt": "2026-12-04T04:08:54.389Z",
+          "total": 253,
+          "totalWithTax": 316,
+          "customer": {
+            "id": "3",
+            "firstName": "POS",
+            "lastName": "nobilling",
+            "emailAddress": "nobilling@tally.test"
+          },
+          "shippingAddress": {
+            "fullName": "Ship nobilling",
+            "company": "Tally Test",
+            "streetLine1": "Lieferweg 5",
+            "streetLine2": "Hof 2",
+            "city": "Berlin",
+            "province": "BE",
+            "postalCode": "10115",
+            "country": "Germany",
+            "countryCode": "DE",
+            "phoneNumber": "+49 30 000000"
+          },
+          "billingAddress": {
+            "fullName": "New Bill",
+            "company": null,
+            "streetLine1": "Neu 1",
+            "streetLine2": null,
+            "city": "Berlin",
+            "province": null,
+            "postalCode": "10115",
+            "country": "Germany",
+            "countryCode": "DE",
+            "phoneNumber": null
+          }
+        }
+      }
+    }
+  }
+}
