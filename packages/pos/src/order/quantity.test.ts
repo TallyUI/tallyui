@@ -95,4 +95,11 @@ describe('lineGrossMinor and addQuantities', () => {
     expect(failures).toEqual([]);
     expect(lineGrossMinor(1000000, 4294967296.0002)).toBe(4294967296000200);
   });
+
+  it('(QG7) refuses a negative decimal quantity before it reaches the micro-units; negative whole quantities keep the integer path', () => {
+    for (const quantity of [-0.5, -1.5, -0.000001]) expect(() => lineGrossMinor(100, quantity)).toThrow(RangeError);
+    for (const [a, b] of [[1.5, -1], [-0.5, 1], [-1.5, -0.5], [2.5, -0.5]]) expect(() => addQuantities(a, b)).toThrow(RangeError);
+    expect(lineGrossMinor(100, -2)).toBe(-200);
+    expect(addQuantities(3, -1)).toBe(2);
+  });
 });
