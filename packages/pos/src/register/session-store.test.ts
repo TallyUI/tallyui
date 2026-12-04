@@ -826,6 +826,18 @@ describe('store settlements on the Z', () => {
     expect(closure.breakdowns.cards_to_check).toEqual({ count: 2, amount_minor: 1200 });
   });
 
+  it('counts each uncertain card leg of one sale', async () => {
+    await ensureRegister(db.register_sessions, 'web');
+    const { id } = await openSession(db.register_sessions, input);
+    const plain = sale(id, 100_000), warned = sale(id, 200_000);
+    warned.payments = warned.payments.map((payment) => ({ ...payment, method: 'external' }));
+    warned.warnings = warned.payments.map((payment) => ({
+      code: 'payment_capture_uncertain', clientPaymentId: payment.id, paymentIntentId: `pi_${payment.id}`,
+    }));
+    const closure = await close(id, input.countedFloatMinor + 1200, [plain, warned]);
+    expect(closure.breakdowns.cards_to_check).toEqual({ count: 2, amount_minor: 1200 });
+  });
+
   it('leaves out an uncertain card leg taken in another session', async () => {
     await ensureRegister(db.register_sessions, 'web');
     const { id } = await openSession(db.register_sessions, input);

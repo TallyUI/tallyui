@@ -78,7 +78,7 @@ export function closureFigures(closure: Pick<Closure, 'breakdowns'>): ClosureFig
       varianceMinor: integer(float.variance_minor),
     }),
     paymentMethods, taxRates, movements,
-    ...(count !== undefined && amountMinor !== undefined ? { cardsToCheck: { count, amountMinor } } : {}),
+    ...(count !== undefined && count > 0 && amountMinor !== undefined ? { cardsToCheck: { count, amountMinor } } : {}),
     ...known({ transactionCount: integer(b.transaction_count), refundCount: integer(b.refund_count) }),
     cashiers,
     taxRoundingMixed: b.tax_rounding_mixed === true,

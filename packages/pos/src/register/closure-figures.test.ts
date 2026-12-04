@@ -60,6 +60,7 @@ it('reads the frozen count and amount of card payments to check', () => {
 
 it.each([{}, { cards_to_check: null }, { cards_to_check: { count: '2', amount_minor: 1200 } },
   { cards_to_check: { count: 2 } }, { cards_to_check: { count: 1.5, amount_minor: 100 } },
+  { cards_to_check: { count: 0, amount_minor: 0 } }, { cards_to_check: { count: -1, amount_minor: 600 } },
 ])('omits an absent or malformed card summary: %j', (breakdowns) => {
   expect(closureFigures({ breakdowns }).cardsToCheck).toBeUndefined();
 });
