@@ -68,7 +68,7 @@ export interface ProductTableProps extends Omit<ViewProps, 'children'> {
   onSelect?: (doc: any) => void;
   searchSlot?: ReactNode;
   filterSlot?: ReactNode;
-  /** Where `filterSlot` goes: `'top'` (default) above the table; `'belowHeader'` between the column headers and the rows. With no table drawn (the empty state), it stays on top. */
+  /** Where `filterSlot` goes: `'top'` (default) above the table; `'belowHeader'` between the column headers and the rows. With no table drawn (the empty state), it stays on top. The filter remounts when it moves between the two places, so keep its state controlled. */
   filterPlacement?: 'top' | 'belowHeader';
   emptyState?: ReactNode;
   showUnsellable?: boolean;
@@ -189,7 +189,7 @@ export function ProductTable({
               {addButton ? <TableHead aria-label="Actions" style={{ width: ACTION_WIDTH }} className="h-9 flex-none px-3 py-0" /> : null}
             </TableRow>
           </TableHeader>
-          {filterPlacement === 'belowHeader' && filterSlot && <View className="px-3 pb-2">{filterSlot}</View>}
+          {filterPlacement === 'belowHeader' && filterSlot && <View role="rowgroup" className="px-3 pb-2"><View role="row"><View role="cell">{filterSlot}</View></View></View>}
           {rows.length ? <TableBody className="flex-1">
             <FlatList
               data={rows}
