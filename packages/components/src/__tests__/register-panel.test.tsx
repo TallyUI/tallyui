@@ -138,8 +138,16 @@ it('dialog: lists card payments to check with their count and amount', async () 
   await waitFor(() => expect(screen.getByTestId('register-panel-cards-to-check').textContent).toBe('Card payments to check · 1€7.00'));
 });
 
-it('dialog: blind shows no card payments to check', async () => {
+it('dialog: blind shows no card payments to check, and the uncertain sale leaves the count', async () => {
   await db.pos_orders.insert({ ...uncertainCardSale, sessionId });
+  const { warnings: _warnings, ...plainSale } = uncertainCardSale;
+  await db.pos_orders.insert({
+    ...plainSale,
+    id: 'cash-sale',
+    commandId: 'command-cash-sale',
+    payments: [{ id: 'cash-payment-0', method: 'cash' as const, amountMinor: 700 }],
+    sessionId,
+  });
   await renderPanel({ blind: true });
   await waitFor(() => expect(screen.getByTestId('register-panel-sales-count').textContent).toBe('1 sale this session'));
   expect(screen.queryByTestId('register-panel-cards-to-check')).toBeNull();

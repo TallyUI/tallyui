@@ -38,3 +38,11 @@ export function paymentsToCheck<P extends { id?: string; storePaymentId?: string
   const { uncertain } = captureWarnedPayments(order);
   return tillPayments(order.payments).filter(({ id }) => id !== undefined && uncertain.has(id));
 }
+
+/** #1741 ruling 2: a sale counts on the Z (its tax by rate, transaction_count) and in the live salesCount unless it is
+ * settled away on the store or one of this till's legs failed or may not have been captured. */
+export function countsAsZTransaction(order: Parameters<typeof countedTillPayments>[0]): boolean {
+  if (settledAwayOnStore(order)) return false;
+  const { failed, uncertain } = captureWarnedPayments(order);
+  return !tillPayments(order.payments).some(({ id }) => id !== undefined && (failed.has(id) || uncertain.has(id)));
+}
