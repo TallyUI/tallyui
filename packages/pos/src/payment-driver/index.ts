@@ -4,9 +4,11 @@ export type { PartialLegSale, ResolvePartialLegInput, ResolvePartialOutcome, Res
 export type { TerminalLegSale, CollectTerminalLegInput, TerminalLegOutcome, TerminalLegResult } from './collect-terminal-leg';
 export { createPaymentDriverRegistry, driverForMethod, methodDrivers, methodForProvider } from './registry';
 export { createSimulatedDriver, SIMULATED_PROVIDER, SIMULATED_TIMING } from './simulated-driver';
+export { createServerTerminalDriver } from './server-terminal-driver';
 export type {
   DriverCapabilities, ReaderInfo, DriverStatus, DriverAvailability, CollectInput,
   CollectOutcome, CollectResult, DriverStatusSource, DriverCaptureMode, PaymentDriver, VoidInput, VoidResult,
 } from './types';
 export type { PaymentDriverRegistry } from './registry';
 export type { SimulatedReaderId, SimulatedDriverOptions } from './simulated-driver';
+export type { ServerTerminalDriverOptions } from './server-terminal-driver';
