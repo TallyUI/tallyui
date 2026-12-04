@@ -80,10 +80,10 @@ const products = [
 
 afterEach(() => cleanup());
 
-function mount(items = products, lastSyncedAt: Date | null = null, lastStockCheckAt: Date | null = null, hour12?: boolean, minCodeLength?: number) {
+function mount(items = products, lastSyncedAt: Date | null = null, lastStockCheckAt: Date | null = null, hour12?: boolean, minCodeLength?: number, onCodeMiss?: (code: string) => void) {
   const onSelect = vi.fn();
   render(<Catalogue products={items} traits={traits} currency="EUR" onSelect={onSelect} statusText="Synced"
-    lastSyncedAt={lastSyncedAt} lastStockCheckAt={lastStockCheckAt} hour12={hour12} minCodeLength={minCodeLength} />);
+    lastSyncedAt={lastSyncedAt} lastStockCheckAt={lastStockCheckAt} hour12={hour12} minCodeLength={minCodeLength} onCodeMiss={onCodeMiss} />);
   const input = screen.getByPlaceholderText('Search or scan barcode / SKU') as HTMLInputElement;
   return { input, onSelect };
 }
@@ -232,6 +232,47 @@ describe('Catalogue', () => {
     fireEvent.keyDown(input, { key: 'Enter' });
     expect(onSelect).not.toHaveBeenCalled();
     expect(input.value).toBe('   ABCDE   ');
+  });
+  it('reports the trimmed unknown code and leaves the search intact', () => {
+    const onCodeMiss = vi.fn();
+    const { input, onSelect } = mount(products, null, null, undefined, undefined, onCodeMiss);
+    fireEvent.change(input, { target: { value: ' nope-123 ' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(onCodeMiss).toHaveBeenCalledExactlyOnceWith('nope-123');
+    expect(onSelect).not.toHaveBeenCalled();
+    expect(input.value).toBe(' nope-123 ');
+  });
+  it('selects a matching barcode without reporting a miss', () => {
+    const onCodeMiss = vi.fn();
+    const { input, onSelect } = mount(products, null, null, undefined, undefined, onCodeMiss);
+    fireEvent.change(input, { target: { value: ' large-code ' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(onSelect).toHaveBeenCalledExactlyOnceWith({
+      product: products[1], variant: traits.getVariants!(products[1])[1],
+    });
+    expect(input.value).toBe('');
+    expect(onCodeMiss).not.toHaveBeenCalled();
+  });
+  it('does not report a miss below minCodeLength', () => {
+    const onCodeMiss = vi.fn();
+    const { input } = mount(scanCodes, null, null, undefined, 8, onCodeMiss);
+    fireEvent.change(input, { target: { value: 'ZZZZZ' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(onCodeMiss).not.toHaveBeenCalled();
+  });
+  it('does not report a miss for whitespace alone', () => {
+    const onCodeMiss = vi.fn();
+    const { input } = mount(products, null, null, undefined, undefined, onCodeMiss);
+    fireEvent.change(input, { target: { value: '   ' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(onCodeMiss).not.toHaveBeenCalled();
+  });
+  it('reports a miss at exactly minCodeLength', () => {
+    const onCodeMiss = vi.fn();
+    const { input } = mount(scanCodes, null, null, undefined, 8, onCodeMiss);
+    fireEvent.change(input, { target: { value: 'ZZZZZZZZ' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(onCodeMiss).toHaveBeenCalledExactlyOnceWith('ZZZZZZZZ');
   });
   it('leaves an unknown code and its results intact', () => {
     const { input, onSelect } = mount();
