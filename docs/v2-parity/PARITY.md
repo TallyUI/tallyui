@@ -226,7 +226,8 @@ for a new device.
 | ![v2 register pick](screens/v2/store-pick.jpg) | ![Tally Woo refused](screens/tally-woo/store-pick.jpg) | ![medusapos register pick](screens/medusapos/store-pick.jpg) | (one demo store, no pick) |
 
 **Closes it:** PLAN unit 31 (register directory) is merged in core.
-`listRegisters()` is not started in any connector. The sign-in itself is
+`listRegisters()` is in the Woo connector (#1121); Medusa and Vendure have
+none. The sign-in itself is
 each platform's own.
 
 ## Sale screen, wide
@@ -733,7 +734,7 @@ coins", and "Close & print".
 |---|---|---|
 | ![v2](screens/v2/register-close.jpg) | ![medusapos](screens/medusapos/register-close.jpg) | ![vendurepos](screens/vendurepos/register-close.jpg) |
 
-**Closes it:** PLAN unit 13 (manager approval) is merged. Unit 32 (recount) is merged: typed refusals (#1578), shared count fields (#1580), the pos recount layer (#1584), `ClosurePanel` (#1589), `RecountSheet` (#1594) and the demo wiring (#1613). Unit 27 (closures list) is being vetted. The keypad-first count is `new`.
+**Closes it:** PLAN unit 13 (manager approval) is merged. Unit 32 (recount) is merged: typed refusals (#1578), shared count fields (#1580), the pos recount layer (#1584), `ClosurePanel` (#1589), `RecountSheet` (#1594) and the demo wiring (#1613). Unit 27 (the Closures room) is merged: `ClosureList` (#1622), `ClosureStats` (#1628), `SessionCard` (#1632), `ClosuresRoom` (#1635), closed-by (#1639) and the demo screen (#1645). The keypad-first count is `new`.
 
 ## Reports
 
@@ -750,7 +751,7 @@ Where-sold cards, and Print summary.
 |---|---|---|
 | ![v2](screens/v2/reports.jpg) | ![medusapos](screens/medusapos/reports.jpg) | ![vendurepos](screens/vendurepos/reports.jpg) |
 
-**Closes it:** PLAN unit 25 is done. Unit 26 is partly done: the card panels with full rows and Export CSV are merged, including Categories, Cashiers, Where sold and Brands (#1614, #1616, #1617, #1618); v2's Print on each panel and its Orders panel are not. Unit 27 (the Closures room) is being vetted.
+**Closes it:** PLAN unit 25 is done. Unit 26 is merged in components: the card panels with full rows and Export CSV, including Categories, Cashiers, Where sold and Brands (#1614, #1616, #1617, #1618), v2's Print on each panel (#1631), and its Orders panel with the order reference (#1633, #1636). The demo's Sales room does not pass orders to the panel yet. Unit 27 (the Closures room) is merged; see Register close.
 
 Left out of the Orders panel: v2's "Rung up later" badge on a late order (`orders-panel.tsx`, `row.late`). TallyUI has no manager sale-day correction, so `ReportOrder` has no late flag; if that correction lands, the flag is a one-way pos addition.
 
