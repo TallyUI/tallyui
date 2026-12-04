@@ -19,15 +19,17 @@ export interface SalesRoomProps extends SalesFiltersBarProps {
   onOpenCard?: (card: SalesCardId) => void;
   /** Forwarded to SalesCards as `hide`. */
   hideCards?: SalesCardId[];
+  /** Forwarded to SalesCards. */
+  allLeftOut?: boolean;
 }
 
-export function SalesRoom({ figures, filters, onFiltersChange, currency, cashierName, onOpenCard, hideCards, ...bar }: SalesRoomProps): JSX.Element {
+export function SalesRoom({ figures, filters, onFiltersChange, currency, cashierName, onOpenCard, hideCards, allLeftOut, ...bar }: SalesRoomProps): JSX.Element {
   const name = cashierName ?? ((id: string) => bar.cashierOptions.find((option) => option.value === id)?.label);
   return (
     <View testID="sales-room" className="gap-4">
       <SalesFiltersBar filters={filters} onFiltersChange={onFiltersChange} {...bar} />
       <SalesHero figures={figures} filters={filters} onFiltersChange={onFiltersChange} currency={currency} />
-      <SalesCards figures={figures} currency={currency} onOpenCard={onOpenCard} hide={hideCards} cashierName={name} />
+      <SalesCards figures={figures} currency={currency} onOpenCard={onOpenCard} hide={hideCards} allLeftOut={allLeftOut} cashierName={name} />
     </View>
   );
 }
