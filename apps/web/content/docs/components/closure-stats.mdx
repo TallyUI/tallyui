@@ -12,16 +12,15 @@ import { ClosureStats, type ClosureRow } from '@tallyui/components';
 ## Usage
 
 ```tsx
-const rows: ClosureRow[] = closures.map((closure) => {
-  const float = openingFloatsBySession.get(closure.sessionId);
-  return {
-    closure,
-    day: closure.businessDay ?? openingDayInStoreTime(closure.openedAt, timezone),
-    openingFloatMinor: float?.countedFloatMinor ?? float?.expectedFloatMinor,
-  };
-});
+const rows: ClosureRow[] = closures.map((closure) => ({
+  closure,
+  day: closure.businessDay ?? openingDayInStoreTime(closure.openedAt, timezone),
+  openingFloatMinor: closure.openingFloat?.counted ?? closure.openingFloat?.expected,
+}));
 <ClosureStats rows={rows} sessions={sessions} currency="GBP" />
 ```
+
+A store closure carries `openingFloat` when the store recorded one; counted wins over expected, as in WCPOS v2.
 
 If any closure withholds its figures, all four money values show a dash rather than a partial total. The result note is empty then too. A missing closure opening float hides cash at open and cash activity; a session missing both counted and expected floats hides only cash at open. A zero discrepancy is a dash, as is cash at close when nothing has closed. When the read is unavailable, `unknown` dashes every value, including sessions, and clears the notes. A closure with no expected cash and no recorded variance counts as exact, as in WCPOS v2.
 

@@ -380,6 +380,53 @@ describe('wooClosures', () => {
     });
   });
 
+  describe('C7 opening float', () => {
+    const both = { counted: '100.0000', expected: '90.0000', variance: '10.0000' };
+    const bothRow = { ...fullRow(), breakdowns: { opening_float: both } };
+
+    it.each([
+      ['both halves without variance', both, { counted: 10000, expected: 9000 }],
+      ['counted only', { counted: '100' }, { counted: 10000 }],
+      ['expected only', { expected: '50' }, { expected: 5000 }],
+      ['a counted zero', { counted: '0', expected: '20' }, { counted: 0, expected: 2000 }],
+      ['expected with a null count', { counted: null, expected: '70' }, { expected: 7000 }],
+      ['expected with a malformed count', { counted: 'abc', expected: '90.0000' }, { expected: 9000 }],
+    ] as const)('lists %s', async (_name, float, expected) => {
+      const row = { ...fullRow(), breakdowns: { opening_float: float } };
+      routes['GET closures'] = () => Response.json([row]);
+      expect((await wooClosures.list(ctx())).items[0].openingFloat).toStrictEqual(expected);
+    });
+
+    it('lists a JPY count in yen', async () => {
+      store = { id: 0, currency: 'jpy' };
+      const row = { ...fullRow(), breakdowns: { opening_float: { counted: '1500.0000' } } };
+      routes['GET closures'] = () => Response.json([row]);
+      expect((await wooClosures.list(ctx())).items[0].openingFloat).toStrictEqual({ counted: 1500 });
+    });
+
+    it.each([
+      ['empty breakdowns', fullRow()],
+      ['a blind row', blind({ ...bothRow })],
+      ['a PHP empty array', { ...fullRow(), breakdowns: { opening_float: [] } }],
+    ] as const)('omits the opening float for %s', async (_name, row) => {
+      routes['GET closures'] = () => Response.json([row]);
+      expect((await wooClosures.list(ctx())).items[0]).not.toHaveProperty('openingFloat');
+    });
+
+    it('omits two malformed halves but still reads the counted tenders', async () => {
+      const row = { ...fullRow(), breakdowns: { opening_float: { counted: 'abc', expected: 100 } } };
+      routes['GET closures'] = () => Response.json([row]);
+      const closure = (await wooClosures.list(ctx())).items[0];
+      expect(closure).not.toHaveProperty('openingFloat');
+      expect(closure.counted).toStrictEqual({ cash: 14900, card: 0 });
+    });
+
+    it('gets the same opening float', async () => {
+      routes[`GET closures/${closureId}`] = () => Response.json(bothRow);
+      expect((await wooClosures.get(ctx(), closureId))?.openingFloat).toStrictEqual({ counted: 10000, expected: 9000 });
+    });
+  });
+
   describe('A1 unauthorized', () => {
     const unauthorized = () => new Response(null, { status: 401 });
     it.each([

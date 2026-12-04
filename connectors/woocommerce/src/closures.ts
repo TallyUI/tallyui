@@ -37,6 +37,16 @@ function tenders(value: unknown, currency: string, field: string): Record<string
   return Object.fromEntries(Object.entries(value).map(([tender, text]) => [tender, amount(text, currency, `${field}.${tender}`)]));
 }
 
+// WCPOS v2 closure-stats.tsx:29-30 prefers counted to expected; Receipt_Data_Builder.php:189-190 treats a non-array float as empty.
+function openingFloat(breakdowns: unknown, currency: string): StoreClosure['openingFloat'] {
+  if (!isRow(breakdowns) || !isRow(breakdowns.opening_float)) return undefined;
+  const float = breakdowns.opening_float;
+  const counted = wooSignedMinor(float.counted, currency);
+  const expected = wooSignedMinor(float.expected, currency);
+  if (counted === undefined && expected === undefined) return undefined;
+  return { ...(counted !== undefined ? { counted } : {}), ...(expected !== undefined ? { expected } : {}) };
+}
+
 const storeTime = (value: string) => value.replace(STORE_TIME, '$1T$2Z');
 
 // Correction rows: Closure_Store::corrections_for (v2.0.4 Closure_Store.php:402-416).
@@ -75,6 +85,7 @@ function toClosure(row: unknown, currency: string): StoreClosure {
     businessDay: typeof row.business_day === 'string' ? row.business_day : undefined,
     closedBy: typeof row.closed_by === 'number' && Number.isInteger(row.closed_by) && row.closed_by > 0
       ? { id: String(row.closed_by), ...(typeof closerName === 'string' && closerName !== '' ? { name: closerName } : {}) } : undefined,
+    openingFloat: openingFloat(row.breakdowns, currency),
     printedAt: typeof row.printed_at_gmt === 'string' ? storeTime(row.printed_at_gmt) : undefined,
     lastPrintedAt: typeof row.last_printed_at_gmt === 'string' ? storeTime(row.last_printed_at_gmt) : undefined,
     expected: map('expected'), tillExpected: map('till_expected'), counted: map('counted'), variance: map('variance'),
