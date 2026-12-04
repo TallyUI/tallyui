@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { useFormatMoney, useOptionalConnector, knownWarnings, type SettleOutcome } from '@tallyui/core';
-import { canCancelOnStore, canPayRestOnStore, canReverseOnStore, extrasNotSent, isRequeueableOrder, needsAdminReasonOf, needsAttention, noteDelivery, refundDueOf, REOPENABLE_CODES, settledOnStore, storeOrderLeft, TILL_SESSION_CLOSED, tillPayments, unrecordedLegs, UPDATE_UNSENDABLE, UPDATE_UNSENDABLE_MESSAGE, type OutboxState, type PosOrder, type ReopenRefusal } from '@tallyui/pos';
+import { canCancelOnStore, canPayRestOnStore, canReverseOnStore, captureNotPaid, extrasNotSent, isRequeueableOrder, needsAdminReasonOf, needsAttention, noteDelivery, refundDueOf, REOPENABLE_CODES, settledOnStore, storeOrderLeft, TILL_SESSION_CLOSED, tillPayments, unrecordedLegs, UPDATE_UNSENDABLE, UPDATE_UNSENDABLE_MESSAGE, type OutboxState, type PosOrder, type ReopenRefusal } from '@tallyui/pos';
 import { downloadableNotSent, META_NOT_SENT, NOTE_NOT_SENT, orderReference, TAX_IDS_NOT_SENT, virtualNotSent } from './order-reference';
 import { sinceText } from './since-text';
 import { ConfirmDialog } from '../ui/confirm-dialog';
@@ -87,10 +87,12 @@ export function OrderSyncNotices({ order, stuck, children }: OrderSyncNoticesPro
   const stuckEntry = order.syncStatus === 'pending' ? stuck?.orders.find((entry) => entry.commandId === order.commandId) : undefined;
   const needsAdminReason = stuckEntry ? needsAdminReasonOf(stuckEntry.reason) : undefined;
   const left = storeOrderLeft(order);
+  const leg = typeof order.error?.data?.clientPaymentId === 'string' ? order.payments.find((payment) => payment.id === order.error?.data?.clientPaymentId) : undefined;
   // #1101: the store created this order, so invalid_payload's "a form the store can't read" would be wrong.
   const sentence = order.syncStatus === 'rejected'
     ? order.storeOrderId !== undefined && ['reopen_required', 'revision_conflict'].includes(order.error?.code ?? '')
-      ? REOPEN_AGAIN_SENTENCE : refusalSentence(left && order.error?.code === 'invalid_payload' ? 'platform_error' : order.error?.code)
+      ? REOPEN_AGAIN_SENTENCE : order.error?.code === 'payment_unverified'
+      ? `The online store refused this sale: it could not confirm ${leg ? `the ${formatMoney({ amount: leg.amountMinor, currency: order.currency })} card payment` : 'a card payment'} with the card payment provider. Check that payment with the provider before taking payment again.` : refusalSentence(left && order.error?.code === 'invalid_payload' ? 'platform_error' : order.error?.code)
     : order.syncStatus === 'pending' && order.error?.code === UPDATE_UNSENDABLE ? UPDATE_UNSENDABLE_MESSAGE : undefined;
   const extras = extrasNotSent(order);
   // #1101: where the till's cancel, or pay of the rest, of the order the refused sale left on the store stands. Done, gone
@@ -409,7 +411,7 @@ export function OrdersList({ orders, onRetry, formatDate = defaultFormatDate, fo
                 return next;
               })}>
               <Text className="text-foreground">{`Order ${orderReference(order)} · ${count} ${count === 1 ? 'item' : 'items'}`}</Text>
-              <Text className="text-muted-foreground">{formatDate(order.createdAt)} · {formatMoney({ amount: order.totalMinor, currency: order.currency })} · {STATUS_LABEL[order.syncStatus]}</Text>
+              <Text className="text-muted-foreground">{formatDate(order.createdAt)} · {formatMoney({ amount: order.totalMinor, currency: order.currency })} · {captureNotPaid(order) ? 'Synced, not paid' : STATUS_LABEL[order.syncStatus]}</Text>
             </Pressable>
             {onOpen ? <Pressable accessibilityRole="button" accessibilityLabel={`Open order ${orderReference(order)}`}
               testID={`order-open-${order.id}`} onPress={() => onOpen(order)}
