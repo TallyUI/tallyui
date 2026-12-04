@@ -15,6 +15,7 @@ const [entry] = catalogueEntries([{
     { id: 'red', title: 'Red', sku: 'RED', prices: [{ amount: 12, currency_code: 'eur' }] },
   ],
 }], traits);
+const red = { ...entry, variant: { ...entry.variant, id: 'red', title: 'Red', sku: 'RED' } };
 const withStock = (stock: StockLevel) => ({ ...entry, variant: { ...entry.variant, stock } });
 const pricing: StoreSettings = { currency: 'EUR', pricesIncludeTax: false, taxRatesPpm: { default: 200000 } };
 const guarded = { ...pricing, preventOverselling: true };
@@ -98,6 +99,43 @@ describe('useSale stock guard', () => {
     act(() => { expect(result.current.splitLine(result.current.order.lineItems[0].id)).toBeNull(); });
     act(() => { expect(result.current.add(shirt, traits)).toBe('Only 2 available for Shirt · Blue'); });
     expect(result.current.order.lineItems.map((line) => line.quantity)).toEqual([1, 1]);
+  });
+
+  it("add counts every line in the variant's stock pool", () => {
+    const { result } = renderSale(guarded, { stockFor: () => ({ status: 'in_stock', quantity: 3, poolId: 'shirt' }) });
+    act(() => { result.current.add(entry, traits); result.current.add(entry, traits); result.current.add(red, traits); });
+    expect(result.current.order.lineItems.map((line) => line.quantity)).toEqual([2, 1]);
+    act(() => { expect(result.current.add(red, traits)).toBe('Only 3 available for Shirt · Red'); });
+    expect(result.current.order.lineItems.map((line) => line.quantity)).toEqual([2, 1]);
+  });
+
+  it("setQuantity counts every line in the variant's stock pool", () => {
+    const { result } = renderSale(guarded, { stockFor: () => ({ status: 'in_stock', quantity: 3, poolId: 'shirt' }) });
+    act(() => { result.current.add(entry, traits); result.current.add(entry, traits); result.current.add(red, traits); });
+    const { id } = result.current.order.lineItems[1];
+    act(() => { expect(result.current.setQuantity(id, 2)).toBe('Only 3 available for Shirt · Red'); });
+    expect(result.current.order.lineItems.map((line) => line.quantity)).toEqual([2, 1]);
+  });
+
+  it('add within a shared pool still adds', () => {
+    const { result } = renderSale(guarded, { stockFor: () => ({ status: 'in_stock', quantity: 2, poolId: 'shirt' }) });
+    act(() => { result.current.add(entry, traits); result.current.add(red, traits); });
+    expect(result.current.order.lineItems.map((line) => line.quantity)).toEqual([1, 1]);
+  });
+
+  it('lines in other pools do not count', () => {
+    const { result } = renderSale(guarded, { stockFor: (id) => ({ status: 'in_stock', quantity: 1, poolId: id === 'blue' ? 'a' : 'b' }) });
+    act(() => { result.current.add(entry, traits); result.current.add(red, traits); });
+    expect(result.current.order.lineItems.map((line) => line.quantity)).toEqual([1, 1]);
+  });
+
+  it('a line with no stock record counts only against its own variant', () => {
+    const green = { ...entry, variant: { ...entry.variant, id: 'green', title: 'Green', sku: 'GREEN' } };
+    const { result } = renderSale(guarded, { stockFor: (id) => id === 'blue' ? undefined
+      : { status: 'in_stock', quantity: 1, poolId: id === 'red' ? 'shirt' : 'blue' } });
+    act(() => { result.current.add(withStock({ status: 'in_stock' }), traits); result.current.add(red, traits); });
+    expect(result.current.order.lineItems.map((line) => line.quantity)).toEqual([1, 1]);
+    act(() => { expect(result.current.add(green, traits)).toBe('Only 1 available for Shirt · Green'); });
   });
 
   it('backorders notify and yes, the backorder status, and unknown stock still add', () => {
@@ -265,6 +303,15 @@ describe('backorder warning', () => {
     expect(result.current.warning).toBeNull();
     act(() => { expect(result.current.setQuantity(result.current.order.lineItems[1].id, 2)).toBeNull(); });
     expect(result.current.warning).toEqual({ kind: 'backorder', name, seq: 1 });
+  });
+
+  it('warns when a raise passes notify stock counted across the pool', () => {
+    const { result } = renderSale(guarded, { stockFor: () => ({ status: 'in_stock', quantity: 2, backorders: 'notify', poolId: 'shirt' }) });
+    act(() => { result.current.add(entry, traits); result.current.add(red, traits); });
+    expect(result.current.warning).toBeNull();
+    act(() => { expect(result.current.setQuantity(result.current.order.lineItems[1].id, 2)).toBeNull(); });
+    expect(result.current.order.lineItems.map((line) => line.quantity)).toEqual([1, 2]);
+    expect(result.current.warning).toEqual({ kind: 'backorder', name: 'Shirt · Red', seq: 1 });
   });
 
   it('add judges notify stock from stockFor, not the entry', () => {
