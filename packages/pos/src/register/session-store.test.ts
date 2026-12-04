@@ -1086,6 +1086,40 @@ describe('refund cash rounding on the Z (ADR-080 amendment 4)', () => {
 
   const signs = [{ rounding: -2, taken: 1000, net: 911 }, { rounding: 2, taken: 1005, net: 912 }];
 
+  const adminRejection = { syncStatus: 'rejected', error: { code: 'platform_error', message: 'x', data: { platformCode: 'TALLY_ADMIN_REJECTED' } } } as const;
+
+  it.each(['AR7: orderId', 'AR8: clientOrderId'])('%s links an own refund to the rejected sale and removes both from the Z', async (link) => {
+    const session = await open();
+    const order = { ...sale(session.id, 2), ...adminRejection };
+    const made = refund(order, session.id, 2);
+    if (link === 'AR8: clientOrderId') {
+      made.orderId = made.envelope.payload.orderId = 'store-1';
+      made.envelope.payload.clientOrderId = order.id;
+    }
+    const closure = await close(session.id, [order], [made]);
+    expect(closure.till_expected.cash).toBe(float);
+    expect(closure.period_refunds_total_minor).toBe(0);
+    expect(closure.breakdowns.refund_count).toBe(0);
+    expect(closure.breakdowns.refund_ids).toEqual([]);
+  });
+
+  it('AR9: the standing refund beside a rejected sale and its refund still counts', async () => {
+    const session = await open();
+    const rejected = { ...sale(session.id, 2), ...adminRejection }, standing = sale(session.id, -2);
+    const kept = refund(standing, session.id, 2);
+    const closure = await close(session.id, [rejected, standing], [refund(rejected, session.id, 2), kept]);
+    expect(closure.breakdowns.refund_count).toBe(1);
+    expect(closure.period_refunds_total_minor).toBe(kept.result!.totalMinor);
+  });
+
+  it('AR10: a pending refund of a rejected sale remains listed', async () => {
+    const session = await open();
+    const order = { ...sale(session.id, 2), ...adminRejection };
+    const made = refund(order, session.id, 2);
+    const closure = await close(session.id, [order], [{ ...made, status: 'pending' }]);
+    expect(closure.breakdowns.pending_refund_ids).toEqual([made.id]);
+  });
+
   it.each(signs)('Z1: same-session full v2 refund nets $rounding rounding and returns the drawer to float', async ({ rounding, taken }) => {
     const { id } = await open();
     const order = sale(id, rounding);
@@ -1208,6 +1242,19 @@ describe('refund cash rounding on the Z (ADR-080 amendment 4)', () => {
 
   // #1537 (ADR-080 amendment 5): a refund made on A whose applied answer lands while B is open counts on B.
   describe('late refunds (#1537), the combination table L1-L8', () => {
+    it('AR11: an earlier rejected sale id excludes its late refund from the paying session', async () => {
+      const earlier = await open();
+      const order = { ...sale(earlier.id, 2), ...adminRejection };
+      const made = refund(order, earlier.id, 2);
+      await close(earlier.id, [order], [{ ...made, status: 'pending' }]);
+      const later = await open();
+      const session = await closeSession(db.register_sessions, later.id, { counted: { cash: float } });
+      const closure = await writeClosure({ closures: db.closures, register: db.register_sessions, storeKey: 'store', session, counted: float,
+        otherTenders: {}, movements: [], orders: [], refunds: [{ ...made, appliedSessionId: later.id }], rejectedOrderIds: [order.id], softwareVersion: '1.0.0' });
+      expect(closure.till_expected.cash).toBe(float);
+      expect(closure.breakdowns).not.toHaveProperty('late_refunds');
+    });
+
     const tenTimes = (minor: number) => ({ taxMinor: 91, rates: [{ ratePpm: 100_000, netMinor: minor - 91, taxMinor: 91 }] });
     function withAmounts(made: PosRefund, byMethod: Record<string, number>): PosRefund {
       const totalMinor = Object.values(byMethod).reduce((sum, amount) => sum + amount, 0);

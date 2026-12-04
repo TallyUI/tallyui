@@ -1,7 +1,9 @@
 import { expect, it } from 'vitest';
 import { orderBuilderFromStoreOrder } from '../order/from-store-order';
+import { adminRejectedOrderIds } from '../pos-order/admin-rejected';
 import { finalizeOrder } from '../pos-order/finalize';
-import { deriveExpected, paymentLedgerRows, refundAmounts, refundCountingSession, takingsByMethod, type RefundRow } from './expected';
+import type { PosRefund } from '../refund/pos-refund';
+import { deriveExpected, paymentLedgerRows, refundAmounts, refundCountingSession, refundsOfStandingSales, takingsByMethod, type RefundRow } from './expected';
 
 // Fixtures are minor units at exponent 2 (GBP-style): WCPOS's server four-decimal amount '50'
 // (£50.00) becomes 5000; '100' (£100.00) becomes 10000. The numbers are kept real-world
@@ -14,6 +16,27 @@ import { deriveExpected, paymentLedgerRows, refundAmounts, refundCountingSession
 //   - 'moves succeeded split allocations to the refund session without moving legacy refunds'
 //   - 'uses cash fallback when the only allocation is %s'
 //   - 'debits the unallocated remainder to cash without adding a remainder to a fully allocated refund'
+
+it('AR5: standing refunds match neither rejected order id, and an empty set keeps every refund', () => {
+  const row = (orderId: string, clientOrderId?: string): Pick<PosRefund, 'orderId' | 'envelope'> => ({
+    orderId, envelope: { id: 'command', type: 'order.refund', version: 2, attempt: 1, deviceId: 'till', createdAt: 'now',
+      payload: { clientRefundId: 'refund', orderId, clientOrderId, registerId: 'register', sessionId: 'session', createdAt: 'now',
+        lines: [], shippingMinor: 0, adjustmentMinor: 0, totalMinor: 0, destination: 'cash', reason: 'Return' } },
+  });
+  const kept = row('other', 'client-other');
+  const rows = [row('rejected'), row('store-1', 'rejected'), kept];
+  expect(refundsOfStandingSales(rows, new Set(['rejected']))).toEqual([kept]);
+  expect(refundsOfStandingSales(rows, new Set())).toEqual(rows);
+});
+
+it('AR6: only an admin rejection on a rejected sale contributes its id', () => {
+  const error = { code: 'platform_error', message: 'x', data: { platformCode: 'TALLY_ADMIN_REJECTED' } } as const;
+  expect(adminRejectedOrderIds([
+    { id: 'admin', syncStatus: 'rejected', error },
+    { id: 'other', syncStatus: 'rejected', error: { ...error, data: { platformCode: 'OTHER' } } },
+    { id: 'applied', syncStatus: 'applied', error },
+  ])).toEqual(new Set(['admin']));
+});
 
 it('paymentLedgerRows leaves out locked store payments (gate 11)', () => {
   const rows = paymentLedgerRows([{ sessionId: 'session', payments: [

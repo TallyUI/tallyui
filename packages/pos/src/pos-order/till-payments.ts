@@ -21,8 +21,8 @@ export function captureWarnedPayments(order: { syncStatus?: string; warnings?: u
   };
 }
 
-/** #1380: follow the plugin's captured-only Z, leaving out cancelled sales and confirmed voids. */
-// Front desk, 4 Dec 2026 (item 6): an admin-rejected sale (TALLY_ADMIN_REJECTED) leaves the Z like a sale settled away.
+/** #1380: follow the plugin's captured-only Z, leaving out cancelled sales and confirmed voids.
+ * Front desk, 4 Dec 2026 (item 6): an admin-rejected sale (TALLY_ADMIN_REJECTED) leaves the Z like a sale settled away. */
 export function countedTillPayments<P extends { id?: string; storePaymentId?: string }>(order: {
   syncStatus?: string; error?: CommandError; warnings?: unknown;
   payments: readonly P[]; storeSettlement?: Pick<PosOrderStoreSettlement, 'kind' | 'state' | 'legs'>;

@@ -14,13 +14,14 @@ import type { RxCollection } from 'rxdb';
 import { DEFAULT_TAX_ROUNDING, taxLinesByRate } from '../tax/exact';
 import { storedCharges, taxedLinesFor } from '../tax/taxed-lines';
 import type { PosOrder } from '../pos-order/types';
+import { adminRejectedOrderIds } from '../pos-order/admin-rejected';
 import { replacedOrderIds } from '../pos-order/reopened';
 import { countedTillPayments, countsAsZTransaction, tillPayments } from '../pos-order/till-payments';
 import type { PosRefund } from '../refund/pos-refund';
 import { readFresh } from '../rxdb';
 import { parkedCashRoundings, parkedTakenLegs } from '../order/order-drafts';
 import type { CashRounding, Payment } from '../order/types';
-import { deriveExpected, liveLedgerRows, parkedLedgerRows, paymentLedgerRows, refundAmounts, refundCountingSession } from './expected';
+import { deriveExpected, liveLedgerRows, parkedLedgerRows, paymentLedgerRows, refundAmounts, refundCountingSession, refundsOfStandingSales } from './expected';
 import { recordRegisterFact } from './facts';
 import { MAX_REASON_LENGTH } from './movement-input';
 import { countVariance } from './register-count.helpers';
@@ -489,6 +490,7 @@ export async function writeClosure({
   liveLegs,
   liveRoundings,
   refunds,
+  rejectedOrderIds,
   tillExpected,
   labels,
   resolveCashierName,
@@ -518,6 +520,8 @@ export async function writeClosure({
   liveRoundings?: readonly CashRounding[];
   /** `pos_refunds` rows; only the applied ones this session counts are counted (ADR-080 amendments 1 and 5). */
   refunds?: readonly PosRefund[];
+  /** Ids of admin-rejected sales from any session (item 6): a refund of one leaves this Z. The admin-rejected sales among orders are added. */
+  rejectedOrderIds?: readonly string[];
   tillExpected?: Record<string, number>;
   labels?: { register_name: string; closed_by_name: string; opened_by_name?: string; approved_by_name?: string };
   resolveCashierName?: (id: string) => string;
@@ -536,15 +540,17 @@ export async function writeClosure({
     });
     return existing;
   }
+  const rejected = new Set([...adminRejectedOrderIds(orders), ...(rejectedOrderIds ?? [])]);
+  const standingRefunds = refunds === undefined ? undefined : refundsOfStandingSales(refunds, rejected);
   const replaced = replacedOrderIds(orders);
   const bound = orders.filter((order) => order.sessionId === session.id && !replaced.has(order.id));
   // Own refunds: made here and counted here. An own refund stamped as applied in a later session counts there instead.
-  const countedRefunds = (refunds ?? []).filter((refund) => refund.status === 'applied' && refund.sessionId === session.id
+  const countedRefunds = (standingRefunds ?? []).filter((refund) => refund.status === 'applied' && refund.sessionId === session.id
     && refundCountingSession(refund) === session.id);
   // #1537, Front desk 30 Nov: "the cash leaves B's drawer, so B counts it." A late refund is in till_expected (deriveExpected
   // counts it) and in breakdowns.late_refunds with its own tax by rate and rounding, but out of this Z's tax_rates,
   // cash_rounding_minor, period_refunds_total_minor and the refund lists, which stay this session's own refunds.
-  const lateRefunds = (refunds ?? []).filter((refund) => refund.status === 'applied' && refund.appliedSessionId === session.id
+  const lateRefunds = (standingRefunds ?? []).filter((refund) => refund.status === 'applied' && refund.appliedSessionId === session.id
     && refund.sessionId !== session.id);
   // S3: a leg counts in the session that took it, here or on another session's Z, never on both.
   const rows = [...paymentLedgerRows(bound), ...parkedLedgerRows(drafts ?? []), ...liveLedgerRows(liveLegs ?? [])]
@@ -556,7 +562,7 @@ export async function writeClosure({
       session: { id: session.id, countedFloatMinor: session.counted_float_minor },
       movements: entries,
       ledgerRowsBySession: rows,
-      refunds,
+      refunds: standingRefunds,
     });
   const counts = { cash: counted, ...otherTenders };
   const sum = (values: number[]) => values.reduce((total, value) => total + value, 0);
