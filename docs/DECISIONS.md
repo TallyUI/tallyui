@@ -1270,8 +1270,17 @@ interface OrderCreatePayload {
       - Such an order arises in only two ways: this admin reject, or a
         compensation that leaves a cancelled order. That compensation must
         also set the flag and release the client id.
-      - The admin is told that the till's Retry records the sale again, as a
-        new sale.
+      - Was: "The admin is told that the till's Retry records the sale
+        again, as a new sale." **Amended 2026-12-04 (Front desk).** An admin
+        rejection is a person's decision about that sale, not a delivery
+        failure, so it is terminal: the sale is never requeued and no Retry
+        is offered. The cashier settles what the rejection leaves (cash to
+        hand back, Mark handled) and, if the customer still wants the goods,
+        rings a new sale. This replaces "Retry after an admin reject is
+        processed as a NEW sale": a one-tap retry re-raised a sale an admin
+        had just refused, and the new sale it made carried the old sale's
+        tenders. (`isRequeueableOrder` answers false through
+        `adminRejected(order)`, `packages/pos/src/pos-order/admin-rejected.ts`.)
   - **A backstop against a second sale:** Retry resends the same
     `clientOrderId` under a new command id. Where a plugin has a unique
     client order id (Vendure's `tallyClientOrderId`, ADR-047 step 2), it
@@ -1316,6 +1325,9 @@ interface OrderCreatePayload {
         `tally_rejected`, whether or not a ledger row remains.
       - A rejected row with a live order is unreachable, by the reject's
         ordering above.
+      - Since 2026-12-04 the till never sends this Retry after an admin
+        reject (the amendment above). The store rule stays for any other
+        rejected-and-cancelled source row.
     - **Stay transient in every other case:** the plugin can't find the
       order, the source row is in progress with a **fresh** lease, or the
       source row is marked as needing an admin. In that last case the new id
