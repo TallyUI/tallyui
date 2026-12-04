@@ -135,8 +135,8 @@ it('a correction answer from before an offline flip is dropped and read again', 
   rerender({ online: false });
   rerender({ online: true });
   await waitFor(() => expect(get).toHaveBeenCalledTimes(2));
-  await act(async () => first.reject(new Error('stale')));
   await act(async () => second.resolve({ ...closure, corrections: [correction] }));
+  await act(async () => first.reject(new Error('stale')));
   expect(result.current.rows[0].closure.corrections).toEqual([correction]);
   expect(get).toHaveBeenCalledTimes(2);
 });
