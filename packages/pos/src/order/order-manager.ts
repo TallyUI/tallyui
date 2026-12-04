@@ -3,8 +3,8 @@ import type { RxCollection } from 'rxdb';
 import type { TaxContext } from '../tax/types';
 import { createOrderBuilder, type OrderBuilder } from './order-builder';
 import type { Order } from './types';
-import { capturedMinor } from '../tender/payment-legs';
-import { writeOrderDraft, restoreOrderDraft, draftHoldsPaymentInMotion, PARKED_PAYMENT_IN_MOTION, parkedOrderSummaries$, type ParkedOrderSummary } from './order-drafts';
+import { capturedMinor, isInMotion } from '../tender/payment-legs';
+import { writeOrderDraft, restoreOrderDraft, draftHoldsPaymentInMotion, PARKED_PAYMENT_IN_MOTION, ACTIVE_SALE_HAS_PAYMENT, parkedOrderSummaries$, type ParkedOrderSummary } from './order-drafts';
 
 export type { ParkedOrderSummary } from './order-drafts';
 
@@ -32,11 +32,17 @@ export function createOrderManager(options: OrderManagerOptions): OrderManager {
 
   const parkedOrders$ = parkedOrderSummaries$(draftsCollection);
 
+  const activeHoldsMoney = () => {
+    const { payments } = activeBuilder.getSnapshot();
+    return capturedMinor(payments.filter((leg) => !leg.locked)) > 0 || payments.some(isInMotion);
+  };
+
   return {
     activeOrder$: activeSubject.asObservable(),
     parkedOrders$,
 
     newOrder() {
+      if (activeHoldsMoney()) throw new Error(ACTIVE_SALE_HAS_PAYMENT);
       activeBuilder = createOrderBuilder({ currency, taxContext });
       activeSubject.next(activeBuilder);
       return activeBuilder;
@@ -52,6 +58,7 @@ export function createOrderManager(options: OrderManagerOptions): OrderManager {
     },
 
     async resumeOrder(orderId) {
+      if (activeHoldsMoney()) throw new Error(ACTIVE_SALE_HAS_PAYMENT);
       const doc = await draftsCollection.findOne(orderId).exec();
       if (!doc) throw new Error(`Parked order ${orderId} not found`);
 

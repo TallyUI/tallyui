@@ -6,7 +6,7 @@ import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
 import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
 import { createOrderManager } from './order-manager';
 import { createOrderBuilder } from './order-builder';
-import { PARKED_PAYMENT_IN_MOTION, writeOrderDraft } from './order-drafts';
+import { ACTIVE_SALE_HAS_PAYMENT, PARKED_PAYMENT_IN_MOTION, writeOrderDraft } from './order-drafts';
 import type { ProductTraits } from '@tallyui/core';
 import type { TaxContext } from '../tax/types';
 import type { DisplayTotals } from './types';
@@ -301,6 +301,46 @@ describe('OrderManager', () => {
     const id = await writeOrderDraft(db.pos_drafts, builder.getSnapshot());
     await mgr.deleteParkedOrder(id);
     expect(await db.pos_drafts.findOne(id).exec()).toBeNull();
+  });
+
+  it('M3: keeps the active order and its pending server leg when starting a new order is refused', async () => {
+    const mgr = createOrderManager({ currency: 'USD', taxContext, draftsCollection: db.pos_drafts });
+    const builder = await firstValueFrom(mgr.activeOrder$);
+    const id = builder.addPayment({ method: 'external', captureMode: 'server', amountMinor: 500, status: 'pending' });
+    expect(() => mgr.newOrder()).toThrow(ACTIVE_SALE_HAS_PAYMENT);
+    expect(await firstValueFrom(mgr.activeOrder$)).toBe(builder);
+    expect(builder.getSnapshot().payments).toMatchObject([{ id, status: 'pending', amountMinor: 500 }]);
+  });
+
+  it('M4: keeps the draft and the active authorized leg when resume is refused', async () => {
+    const mgr = createOrderManager({ currency: 'USD', taxContext, draftsCollection: db.pos_drafts });
+    const builder = await firstValueFrom(mgr.activeOrder$);
+    const id = builder.addPayment({ method: 'external', captureMode: 'server', amountMinor: 500, status: 'authorized' });
+    const draftId = await writeOrderDraft(db.pos_drafts, createOrderBuilder({ currency: 'USD', taxContext }).getSnapshot());
+    await expect(mgr.resumeOrder(draftId)).rejects.toThrow(ACTIVE_SALE_HAS_PAYMENT);
+    expect(await db.pos_drafts.findOne(draftId).exec()).not.toBeNull();
+    expect(await firstValueFrom(mgr.activeOrder$)).toBe(builder);
+    expect(builder.getSnapshot().payments).toMatchObject([{ id, status: 'authorized', amountMinor: 500 }]);
+  });
+
+  it('M5: refuses a new order when the active order holds captured cash', async () => {
+    const mgr = createOrderManager({ currency: 'USD', taxContext, draftsCollection: db.pos_drafts });
+    const builder = await firstValueFrom(mgr.activeOrder$);
+    builder.addPayment({ method: 'cash', amountMinor: 500 });
+    expect(() => mgr.newOrder()).toThrow(ACTIVE_SALE_HAS_PAYMENT);
+  });
+
+  it('M6: allows new and resumed orders when the only active leg is voided', async () => {
+    const mgr = createOrderManager({ currency: 'USD', taxContext, draftsCollection: db.pos_drafts });
+    const builder = await firstValueFrom(mgr.activeOrder$);
+    const leg = { method: 'external', captureMode: 'server', amountMinor: 500, status: 'voided' } as const;
+    builder.addPayment(leg);
+    const fresh = mgr.newOrder();
+    expect(fresh).not.toBe(builder);
+    fresh.addPayment(leg);
+    const draftId = await writeOrderDraft(db.pos_drafts, createOrderBuilder({ currency: 'USD', taxContext }).getSnapshot());
+    expect((await mgr.resumeOrder(draftId)).getSnapshot().id).toBe(draftId);
+    expect(await db.pos_drafts.findOne(draftId).exec()).toBeNull();
   });
 
   it('preserves line-level discounts through park/resume', async () => {

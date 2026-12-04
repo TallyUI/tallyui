@@ -45,6 +45,9 @@ const savedDraft = (data: unknown) => JSON.parse(String(data)) as Partial<Order>
 /** Desk ruling A3 (4 Dec 2026): a parked sale holding a payment in motion (a held or authorized card leg) cannot be discarded. */
 export const PARKED_PAYMENT_IN_MOTION = 'This parked sale has a payment in progress. Resume it and finish or void the payment before you discard it.';
 
+/** Ruling A3: OrderManager.newOrder and resumeOrder refuse to drop an active sale that holds captured money or a payment in motion. */
+export const ACTIVE_SALE_HAS_PAYMENT = 'The active sale has a payment on it. Park it, or finish or void the payment, before you start or resume another sale.';
+
 /** Whether a draft's saved data holds a leg in motion (pending or authorized); false for data that is not JSON or has no payments. */
 export function draftHoldsPaymentInMotion(data: unknown): boolean {
   try {
