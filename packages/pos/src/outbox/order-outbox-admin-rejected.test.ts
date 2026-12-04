@@ -6,7 +6,7 @@ import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
 import type { OrderCreateEnvelope, OrderUpdateEnvelope } from '@tallyui/core';
 import { createOrderBuilder } from '../order/order-builder';
 import { adminRejected, finalizeOrder, posOrderCollection, TALLY_ADMIN_REJECTED, uuidv7, type PosOrder } from '../pos-order';
-import { createOrderOutbox, isRequeueableOrder, type OrderOutbox } from './order-outbox';
+import { createOrderOutbox, isRequeueableOrder } from './order-outbox';
 import type { CommandTransport } from './types';
 
 const adminError = { code: 'platform_error', message: 'Sale refused',
@@ -39,11 +39,10 @@ async function flushRefusal(error: NonNullable<PosOrder['error']>) {
   }));
   const db = await createRxDatabase<{ pos_orders: RxCollection<PosOrder> }>({ name: `outbox${uuidv7().replaceAll('-', '')}`,
     storage: wrappedValidateAjvStorage({ storage: getRxStorageMemory() }), multiInstance: false });
-  let outbox: OrderOutbox | undefined;
-  onTestFinished(async () => { outbox?.stop(); await db.remove(); });
   const { pos_orders: collection } = await db.addCollections({ pos_orders: posOrderCollection() });
   await collection.insert(order);
-  outbox = createOrderOutbox({ collection, transport: { send }, deviceId: 'till' });
+  const outbox = createOrderOutbox({ collection, transport: { send }, deviceId: 'till' });
+  onTestFinished(async () => { outbox.stop(); await db.remove(); });
   await outbox.flush();
   outbox.stop();
   const read = async () => (await collection.findOne(order.id).exec())!.toJSON();
