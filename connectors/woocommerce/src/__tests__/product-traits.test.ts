@@ -115,6 +115,35 @@ describe('WooCommerce getVariants', () => {
     expect(wooProductTraits.getVariants!(product).map((variant) => variant.options))
       .toEqual([{ Size: 'S' }, { Colour: 'Red' }]);
   });
+
+  it("a variation without its own stock shares the parent's managed stock", () => {
+    const product = { id: 102, type: 'variable', manage_stock: true, stock_quantity: 5,
+      stock_status: 'instock', backorders: 'notify', variation_docs: [
+        { id: 104, status: 'publish', purchasable: true, manage_stock: false, stock_quantity: 9, stock_status: 'outofstock' },
+        { id: 105, status: 'publish', purchasable: true, manage_stock: 'parent', stock_quantity: 9, stock_status: 'outofstock' },
+      ] };
+    const variants = wooProductTraits.getVariants!(product);
+    const parentStock = { status: 'in_stock', quantity: 5, backorders: 'notify', poolId: '102' };
+    expect(variants[0].stock).toStrictEqual(parentStock);
+    expect(variants[1].stock).toStrictEqual(parentStock);
+  });
+
+  it('a variation that manages its own stock keeps it', () => {
+    const product = { id: 102, type: 'variable', manage_stock: true, stock_quantity: 5,
+      stock_status: 'instock', backorders: 'notify', variation_docs: [
+        { id: 104, status: 'publish', purchasable: true, manage_stock: true, stock_quantity: 2, stock_status: 'instock' },
+      ] };
+    expect(wooProductTraits.getVariants!(product)[0].stock).toStrictEqual({ status: 'in_stock', quantity: 2 });
+  });
+
+  it('a variation is not pooled when the parent does not manage stock', () => {
+    const product = { id: 102, type: 'variable', manage_stock: false, variation_docs: [
+      { id: 104, status: 'publish', purchasable: true, manage_stock: false, stock_status: 'instock' },
+    ] };
+    const stock = wooProductTraits.getVariants!(product)[0].stock;
+    expect(stock).toStrictEqual({ status: 'in_stock', quantity: undefined });
+    expect(stock).not.toHaveProperty('poolId');
+  });
 });
 
 describe('WooCommerce getVariantOptions', () => {

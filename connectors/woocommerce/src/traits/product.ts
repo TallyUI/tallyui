@@ -99,7 +99,10 @@ export const wooProductTraits: ProductTraits = {
       sku: v.sku || undefined,
       barcode: v.barcode || undefined,
       prices: wooProductTraits.getPrices(v, context),
-      stock: wooProductTraits.getStock(v),
+      // WCPOS v2: the variation owns stock when it manages stock; otherwise the parent owns it if it manages stock.
+      stock: v.manage_stock !== true && doc.manage_stock === true
+        ? { ...wooProductTraits.getStock(doc), poolId: String(doc.id) }
+        : wooProductTraits.getStock(v),
     })) : [{
     id: String(doc.id),
     sku: doc.sku || undefined,
