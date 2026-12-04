@@ -2,7 +2,7 @@
 // `useClosureRows` hook's server-merge tests (job c), which are not ported. These exercise the
 // two pure selectors directly.
 import { expect, it } from 'vitest';
-import { clampClosureScope, selectClosureRows, type ClosureScope } from './closure-rows';
+import { clampClosureScope, mergeClosureRows, selectClosureRows, storeClosureOf, type ClosureScope } from './closure-rows';
 import type { Closure } from './schemas';
 
 const row = (overrides: Partial<Closure>): Closure =>
@@ -105,4 +105,79 @@ it('K2: with no scope store, a keyless closure is selected and a keyed one is no
   const rows = [row({ id: 'keyless', store_key: null }), row({ id: 'keyed', store_key: 'store-1' })];
   const scope: ClosureScope = { from: '2026-09-17', to: '2026-09-17', registerId: 'r1' };
   expect(selectClosureRows(rows, scope, 'UTC').map((r) => r.id)).toEqual(['keyless']);
+});
+
+const mergeScope = { from: '2026-09-16', to: '2026-09-17', registerId: 'r1' };
+const mergeOptions = { scope: mergeScope, timezone: 'UTC', pendingIds: new Set<string>() };
+
+it('storeClosureOf maps every figure and leaves absent what the row lacks', () => {
+  const bare = row({ business_day: '', closed_by: null, printed_at: null, store_key: 'not-a-store-id',
+    expected: { cash: 100 }, till_expected: { cash: 200 }, counted: { cash: 300 }, variance: { cash: -10 },
+    period_sales_total_minor: 11, period_refunds_total_minor: 12, perpetual_sales_total_minor: 13,
+    perpetual_refunds_total_minor: 14, unsynced_count: 2, unsynced_total_minor: 15 });
+  const required = { id: 'c', number: 1, registerId: 'r1', sessionId: 's', reason: 'end_of_day',
+    openedAt: '2026-09-17T08:00:00Z', closedAt: '2026-09-17T17:00:00Z', printCount: 0,
+    expected: { cash: 100 }, tillExpected: { cash: 200 }, counted: { cash: 300 }, variance: { cash: -10 },
+    periodSalesTotalMinor: 11, periodRefundsTotalMinor: 12, perpetualSalesTotalMinor: 13,
+    perpetualRefundsTotalMinor: 14, unsyncedCount: 2, unsyncedTotalMinor: 15 };
+  const printedAt = '2026-09-17T18:00:00Z';
+  expect(storeClosureOf({ ...bare, business_day: '2026-09-17', server_closure_id: 'server', closed_by: 'ana',
+    print_count: 4, printed_at: printedAt, corrections_count: 0 })).toEqual({ ...required, id: 'server',
+    businessDay: '2026-09-17', closedBy: { id: 'ana' }, printCount: 4, printedAt, correctionsCount: 0 });
+  const mapped = storeClosureOf(bare);
+  expect(mapped).toEqual(required);
+  expect(Object.keys(mapped).sort()).toEqual(Object.keys(required).sort());
+});
+
+it("merge: a pending local row wins over the store's row", () => {
+  const local = row({ id: 'device', server_closure_id: 'server', counted: { cash: 100 } });
+  const closure = storeClosureOf(local);
+  const rows = mergeClosureRows({ ...mergeOptions, local: [local], server: [{ ...closure, counted: { cash: 200 } }],
+    pendingIds: new Set(['device']) });
+  expect(rows).toEqual([{ closure, day: '2026-09-17', unsynced: true }]);
+});
+
+it("merge: an applied row takes the store's figures and keeps this device's print mark", () => {
+  const local = row({ id: 'device', server_closure_id: 'server', counted: { cash: 100 },
+    print_count: 3, printed_at: '2026-09-17T18:00:00Z' });
+  const server = { ...storeClosureOf(local), counted: { cash: 200 }, printCount: 1, printedAt: '2026-09-17T17:00:00Z' };
+  expect(mergeClosureRows({ ...mergeOptions, local: [local], server: [server] })).toEqual([
+    { closure: { ...server, printCount: 3, printedAt: local.printed_at }, day: '2026-09-17', unsynced: false },
+  ]);
+});
+
+it('merge: store-only and local-only rows both list, newest day first then newest close', () => {
+  const earlier = row({ id: 'earlier', business_day: '2026-09-16' });
+  const latest = row({ id: 'latest', closed_at: '2026-09-17T19:00:00Z' });
+  const server = storeClosureOf(row({ id: 'remote', business_day: '' }));
+  const rows = mergeClosureRows({ ...mergeOptions, local: [earlier, latest], server: [server] });
+  expect(rows.map(({ closure, day, unsynced }) => [closure.id, day, unsynced])).toEqual([
+    ['latest', '2026-09-17', false], ['remote', '2026-09-17', false], ['earlier', '2026-09-16', false],
+  ]);
+});
+
+it('merge: an applied row never fills figures the store left out', () => {
+  const local = row({ id: 'device', server_closure_id: 'server', expected: { cash: 100 }, variance: { cash: -10 } });
+  const server = storeClosureOf(local);
+  delete server.expected;
+  delete server.variance;
+  const [{ closure }] = mergeClosureRows({ ...mergeOptions, local: [local], server: [server] });
+  expect('expected' in closure).toBe(false);
+  expect('variance' in closure).toBe(false);
+});
+
+it("merge: drops the store's rows for another store when storeId is given", () => {
+  const unnamed = storeClosureOf(row({ id: 'unnamed' }));
+  const server = [{ ...unnamed, id: 'a', storeId: '1' }, { ...unnamed, id: 'b', storeId: '2' }, unnamed];
+  const options = { ...mergeOptions, local: [], server };
+  expect(mergeClosureRows({ ...options, storeId: '1' }).map(row => row.closure)).toEqual([server[0], unnamed]);
+  expect(mergeClosureRows(options).map(row => row.closure)).toEqual(server);
+});
+
+it("merge: filters the store's rows by day, register and closer", () => {
+  const closure = storeClosureOf(row({ closed_by: 'ana' }));
+  const rows = mergeClosureRows({ ...mergeOptions, scope: { ...mergeScope, cashier: 'ana' }, local: [],
+    server: [closure, { ...closure, id: 'wrong-day', businessDay: '2026-09-18' },
+      { ...closure, id: 'wrong-register', registerId: 'r2' }, { ...closure, id: 'wrong-closer', closedBy: { id: 'other' } }] });
+  expect(rows).toEqual([{ closure, day: '2026-09-17', unsynced: false }]);
 });
