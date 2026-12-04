@@ -455,3 +455,11 @@ describe('Download PDF', () => {
     expect(ids).toEqual(['receipt-close-button', 'receipt-email-button', 'receipt-download-pdf-button', 'receipt-print-button']);
   });
 });
+
+it('ReceiptSheet shows printLabel', () => {
+  setup({ printLabel: 'Print report' });
+  expect(print().textContent).toBe('Print report');
+  cleanup();
+  setup({ printLabel: 'Print report', printed: true });
+  expect(print().textContent).toBe('Print again');
+});

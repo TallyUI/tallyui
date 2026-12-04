@@ -142,3 +142,24 @@ it('fiscal marks a report document', () => {
       is_sale_document: false, is_refund_document: false, is_closure_document: false });
   }
 });
+
+import { DEFAULT_REPORT_TEMPLATE, renderLogiclessTemplate } from '../receipt-template';
+
+it('default report template renders title, every row and the totals from a buildReportDocument envelope', () => {
+  const envelope = document(orders, 'orders');
+  const html = renderLogiclessTemplate(DEFAULT_REPORT_TEMPLATE, envelope);
+  expect(html).toContain('Sales');
+  expect(html).toContain('Today · Front');
+  for (const formatted of orders.rows[0].cells.filter(Boolean)) expect(html).toContain(`>${formatted}</td>`);
+  expect(html).toContain('<strong>Counted</strong>');
+  expect(html).toContain('TallyUI');
+  expect(html).toContain(envelope.report.generated_at.datetime);
+});
+
+it('default report template prints group headings and subtotals', () => {
+  const html = renderLogiclessTemplate(DEFAULT_REPORT_TEMPLATE, document(grouped, 'payments'));
+  expect(html).toContain('>Cash</th>');
+  expect(html).toContain('>Empty</th>');
+  expect(html.split('</tbody>')[0]).toContain('<strong>£10.00</strong>');
+  expect(html.match(/<td\b/g)?.length).toBeGreaterThan(grouped.groups![0].rows[0].cells.length);
+});

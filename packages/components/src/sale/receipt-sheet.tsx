@@ -59,6 +59,8 @@ export interface ReceiptSheetProps {
   printing?: boolean;
   /** Print reads "Print again". */
   printed?: boolean;
+  /** The Print button's text when not yet printed; a host previewing a report passes 'Print report'. */
+  printLabel?: string;
   /** "Email Receipt" is drawn only when given. */
   onEmail?: () => void;
   /** v2's email form: "Email Receipt" opens it inside the sheet. When given, it takes the place of `onEmail`. */
@@ -206,7 +208,7 @@ export function ReceiptEmailForm({ email, onDone }: ReceiptEmailFormProps): JSX.
 
 export function ReceiptSheet({ open, onOpenChange, title = 'Receipt', templates, templateId, onTemplateChange,
   printerLabel = 'Browser print dialog', printers, printerId, autoPrinterName, onPrinterChange,
-  onPrint, printing = false, printed = false, onEmail, email, onDownloadPdf, downloadingPdf = false, children }: ReceiptSheetProps): JSX.Element {
+  onPrint, printing = false, printed = false, printLabel = 'Print receipt', onEmail, email, onDownloadPdf, downloadingPdf = false, children }: ReceiptSheetProps): JSX.Element {
   const [sent, setSent] = useState<'sent' | 'queued' | null>(null);
   const [emailOpen, setEmailOpen] = useState(false);
   // Closing the sheet closes the form too, so it opens fresh next time.
@@ -254,7 +256,7 @@ export function ReceiptSheet({ open, onOpenChange, title = 'Receipt', templates,
           <Button testID="receipt-print-button" onPress={onPrint} disabled={printing}
             accessibilityState={{ disabled: printing, busy: printing }}>
             {printing ? <Loader size="sm" /> : <PrinterIcon size={16} className="text-primary-foreground" />}
-            <Text>{printed ? 'Print again' : 'Print receipt'}</Text>
+            <Text>{printed ? 'Print again' : printLabel}</Text>
           </Button>
         </DialogFooter>
       </DialogContent>

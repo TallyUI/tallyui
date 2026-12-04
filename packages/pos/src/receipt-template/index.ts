@@ -3,7 +3,7 @@ export { renderHtml } from './render-html';
 export { sanitizeHtml } from './sanitize-html';
 export { renderReceiptTemplate, renderLogiclessTemplate, renderThermalPreview } from './render-template';
 export { receiptTemplateData } from './template-data';
-export { DEFAULT_RECEIPT_TEMPLATES, PAPER_COLUMNS } from './default-templates';
+export { DEFAULT_RECEIPT_TEMPLATES, DEFAULT_REPORT_TEMPLATE, PAPER_COLUMNS } from './default-templates';
 export { renderReceiptHtml } from './render-receipt';
 export type { ThermalNode, ReceiptNode } from './types';
 export type { SanitizeHtmlOptions } from './sanitize-html';
