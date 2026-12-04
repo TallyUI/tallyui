@@ -256,7 +256,7 @@ export class RegisterReapproveError extends Error {
 
 /**
  * ADR-082 d7: requeues a closure the store refused with either approval code, in its ledger place (the same key and
- * `seq`), with a new command id (the store replays a stored refusal for the old one), version 3, the new proof and
+ * `seq`), with a new command id (the store replays a stored refusal for the old one), version 3, or 4 for a version-4 row (only v4 keeps the float), the new proof and
  * approver, and every other payload field as it was. The local closure, its Z and the session are not rewritten.
  */
 export async function reapproveClosure({ commands, closureId, approval, approvedBy, registerContract, now }: {
@@ -272,8 +272,10 @@ export async function reapproveClosure({ commands, closureId, approval, approved
     await row.incrementalModify((doc) => {
       if (doc.syncStatus !== 'rejected' || !CLOSURE_HOLDING_REJECTIONS.has(doc.error?.code ?? '')) throw new RegisterReapproveError('REGISTER_REAPPROVE_NOT_REFUSED');
       const { error: _refusal, ...rest } = doc;
-      return { ...rest, commandId: uuidv7(), version: 3, syncStatus: 'pending',
-        payload: { ...doc.payload, approval, approvedBy }, updatedAt: now ?? new Date().toISOString() };
+      const version = Math.max(doc.version, 3);
+      const { openingFloat, ...others } = doc.payload;
+      return { ...rest, commandId: uuidv7(), version, syncStatus: 'pending',
+        payload: { ...others, ...(version >= 4 && openingFloat !== undefined ? { openingFloat } : {}), approval, approvedBy }, updatedAt: now ?? new Date().toISOString() };
     });
   });
   chains.set(commands, run.then(() => undefined, () => undefined));

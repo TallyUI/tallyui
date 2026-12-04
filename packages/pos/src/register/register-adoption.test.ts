@@ -1188,6 +1188,24 @@ describe('ADR-082 unit 4: live at the store, approval status and reapproval', ()
       });
     }
 
+    it('(R-float4) a version-4 row keeps version 4 and its openingFloat', async () => {
+      const openingFloat = { countedMinor: 5000 };
+      await seed({ version: 4, payload: { ...payload, openingFloat } });
+      await reapprove({ registerContract: 4 });
+      const after = await current();
+      expect(after.version).toBe(4);
+      expect(after.payload).toStrictEqual({ ...payload, openingFloat, approval: 'new-proof', approvedBy: '9' });
+    });
+
+    it('(R-float3) a row below version 4 that carries openingFloat (6.10.0) is requeued at version 3 without it', async () => {
+      await seed({ version: 3, payload: { ...payload, openingFloat: { countedMinor: 5000 } } });
+      await reapprove();
+      const after = await current();
+      expect(after.version).toBe(3);
+      expect(after.payload).toStrictEqual({ ...payload, approval: 'new-proof', approvedBy: '9' });
+      expect(after.payload).not.toHaveProperty('openingFloat');
+    });
+
     it('refuses below contract 3, without a proof or approver, and for a row the store did not refuse for its approval, writing nothing', async () => {
       await expect(reapprove()).rejects.toMatchObject({ code: 'REGISTER_REAPPROVE_NOT_REFUSED' }); // no row
       const before = (await seed()).toJSON();
