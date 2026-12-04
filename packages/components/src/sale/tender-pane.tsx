@@ -539,7 +539,7 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
             : figures.entryMinor === balanceChip ? t('pos_checkout.full_balance_label') : t('pos_checkout.full_balance', { amount: money(balanceChip) })}</Text>
         </Pressable> : null}
       </View> : null}
-      {method && device && driver ? <ReaderConnection driver={driver} method={method} onOpenSettings={onOpenReaderSettings} disabled={pending} /> : null}
+      {method && device && driver ? <ReaderConnection driver={driver} method={method} onOpenSettings={onOpenReaderSettings} disabled={pending || unavailableKey(driver) !== null} /> : null}
       <Keypad testID="tender-keypad" rows={keypadRows(t)} onPress={(name) => send({ type: 'key', key: name as TenderKey })} />
       {refusal ? <Text accessibilityRole="alert" className="text-destructive">{t('tender.not_taken')}</Text> : null}
       {unrecorded ? <Text accessibilityRole="alert" testID="tender-terminal-unrecorded" className="text-destructive">{t('pos_checkout.terminal_unrecorded')}</Text> : null}
