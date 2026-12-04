@@ -12,7 +12,7 @@ export function entryLineName<Doc>(entry: CatalogueEntry<Doc>, traits: ProductTr
 }
 
 export function addEntryToCart<Doc>(builder: OrderBuilder, entry: CatalogueEntry<Doc>,
-  traits: ProductTraits<Doc>, currency: string): string {
+  traits: ProductTraits<Doc>, currency: string, stockPoolId?: string): string {
   const { product, variant } = entry;
   const picks = entry.picks ?? {};
   const groups = Object.keys(picks).length ? traits.getVariantOptions?.(product) ?? [] : [];
@@ -38,6 +38,7 @@ export function addEntryToCart<Doc>(builder: OrderBuilder, entry: CatalogueEntry
   const unitPrice = resolved.current, regularPrice = regularUnitPriceMinor(resolved);
   return builder.addLine({
     productId: traits.getId(product), variantId: variant.id, name,
+    ...(stockPoolId !== undefined ? { stockPoolId } : {}),
     ...(Object.keys(attributes).length ? { attributes } : {}),
     ...(anyAttributes.length ? { anyAttributes } : {}),
     sku: variant.sku ?? '', imageUrl: traits.getImageUrl?.(product), unitPrice,

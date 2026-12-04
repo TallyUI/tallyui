@@ -120,6 +120,8 @@ export interface LineItem {
   taxStatus?: 'none';
   productId: string;
   variantId?: string;
+  /** The stock pool (StockLevel.poolId) the line's variant was added with; read by the till's stock guard when the host's stockFor has no record of the variant. Never finalized or sent. */
+  stockPoolId?: string;
   name: string;
   /** The variant's chosen options, name to value (#495). */
   attributes?: Record<string, string>;
@@ -284,6 +286,8 @@ export interface AddLineInput {
   downloadable?: true;
   taxStatus?: 'taxable' | 'none';
   variantId?: string;
+  /** The stock pool to carry on a new non-custom line. */
+  stockPoolId?: string;
   name: string;
   /** The variant's chosen options, name to value (#495). */
   attributes?: Record<string, string>;
