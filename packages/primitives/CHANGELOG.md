@@ -1,5 +1,15 @@
 # @tallyui/primitives
 
+## 6.10.0
+
+### Minor Changes
+
+- 1bee2e1: Tooltip hover now waits 700 ms by default, as WCPOS v2 does on web (Radix's default), and a re-hover within 300 ms of the same tooltip closing opens at once. Pass `delayDuration={0}` to open at once as before.
+
+### Patch Changes
+
+- 9abe2bb: The tooltip closes when the pointer goes down on its trigger, as WCPOS v2's tooltip does, not on the click that follows.
+
 ## 6.9.1
 
 ## 6.9.0
