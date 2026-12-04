@@ -211,12 +211,14 @@ manager.parkedOrders$.subscribe((parked) => {
 });
 
 // Resume a parked order (restores all line items, discounts, payments)
+// Rejects with ACTIVE_SALE_HAS_PAYMENT while the active sale holds money
 const builder = await manager.resumeOrder(parkedId);
 
 // Delete a parked order without resuming
+// Rejects with PARKED_PAYMENT_IN_MOTION when the draft has a pending or authorized card leg
 await manager.deleteParkedOrder(parkedId);
 
-// Start a fresh order manually
+// Start a fresh order manually (throws ACTIVE_SALE_HAS_PAYMENT, like resumeOrder)
 manager.newOrder();
 ```
 
