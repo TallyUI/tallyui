@@ -99,8 +99,8 @@ export const wooProductTraits: ProductTraits = {
       sku: v.sku || undefined,
       barcode: v.barcode || undefined,
       prices: wooProductTraits.getPrices(v, context),
-      // WCPOS v2: the variation owns stock when it manages stock; otherwise the parent owns it if it manages stock.
-      stock: v.manage_stock !== true && doc.manage_stock === true
+      // WooCommerce marks a variation that sells from its parent's stock with manage_stock "parent"; only then, and only while the parent manages stock, does it share the parent's quantity (poolId).
+      stock: v.manage_stock === 'parent' && doc.manage_stock === true
         ? { ...wooProductTraits.getStock(doc), poolId: String(doc.id) }
         : wooProductTraits.getStock(v),
     })) : [{
