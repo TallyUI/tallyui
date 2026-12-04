@@ -1,5 +1,21 @@
 # @tallyui/connector-vendure
 
+## 6.10.0
+
+### Minor Changes
+
+- f136820: Admin users can edit an order's billing or shipping address through Vendure's Modifying state; edits that would alter the order total are refused.
+
+### Patch Changes
+
+- 3cf4be7: `vendureRefundable` now counts the units of a Failed refund marked by the vendurepos plugin (`metadata.tallyFailedObservedAt`) as refunded, but does not subtract its shipping or money. The refund form no longer offers those units again (vendurepos/app#614).
+- 2443f5d: An address edit is refused before anything is written when the store's order process does not let `Modifying` return to the order's prior state.
+- Updated dependencies [f7b42e3]
+- Updated dependencies [3538b16]
+- Updated dependencies [2d55198]
+- Updated dependencies [776aa1e]
+  - @tallyui/core@6.10.0
+
 ## 6.9.1
 
 ### Patch Changes

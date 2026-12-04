@@ -1,5 +1,21 @@
 # @tallyui/connector-woocommerce
 
+## 6.10.0
+
+### Minor Changes
+
+- 3538b16: A store closure can carry its opening float (`openingFloat`, counted and expected); the WooCommerce connector reads it from the closure's breakdowns.
+- 2d55198: The closure command carries the opening float when the till recorded one. The WooCommerce close posts it as `breakdowns.opening_float`, as WCPOS v2 does.
+- 7189f8f: A variation whose `manage_stock` is `"parent"` (it sells from its parent's stock) now reports the parent's stock with `poolId` set to the parent's id while the parent manages stock, so the till's stock guard can count such variations against the one parent quantity. The product schema moves to version 6 so a variation's `manage_stock` may be stored as `"parent"`; a till resyncs its products once.
+
+### Patch Changes
+
+- Updated dependencies [f7b42e3]
+- Updated dependencies [3538b16]
+- Updated dependencies [2d55198]
+- Updated dependencies [776aa1e]
+  - @tallyui/core@6.10.0
+
 ## 6.9.1
 
 ### Patch Changes

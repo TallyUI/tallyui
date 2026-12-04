@@ -1,5 +1,19 @@
 # @tallyui/database
 
+## 6.10.0
+
+### Minor Changes
+
+- 3b91d3b: Link-up no longer ends `offline` at once: the tracker's new `linkUp$` asks a replication it feeds to pull, and the store's answer ends `offline`, as in v2's `use-online-status.web.tsx`. While the update-required latch is set, link-up still ends `offline` at once.
+
+### Patch Changes
+
+- Updated dependencies [f7b42e3]
+- Updated dependencies [3538b16]
+- Updated dependencies [2d55198]
+- Updated dependencies [776aa1e]
+  - @tallyui/core@6.10.0
+
 ## 6.9.1
 
 ### Patch Changes

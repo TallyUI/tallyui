@@ -1,5 +1,14 @@
 # @tallyui/core
 
+## 6.10.0
+
+### Minor Changes
+
+- f7b42e3: `CommandWarning` gains `payment_capture_failed` (`clientPaymentId`, `paymentIntentId`, `holdReleased`) and `payment_capture_uncertain` (`clientPaymentId`, `paymentIntentId`), for a store that captures a card payment inside order.create (#1741); `knownWarnings` keeps them and `parseCommandResult` accepts them when `clientPaymentId` is 1 to 64 characters and `paymentIntentId` 1 to 255; the orders list tells the cashier which card payment did not go through and whether the customer was charged. When the capture's outcome is unknown, it tells the cashier to check with the card payment provider before taking payment again.
+- 3538b16: A store closure can carry its opening float (`openingFloat`, counted and expected); the WooCommerce connector reads it from the closure's breakdowns.
+- 2d55198: The closure command carries the opening float when the till recorded one. The WooCommerce close posts it as `breakdowns.opening_float`, as WCPOS v2 does.
+- 776aa1e: `StockLevel` gains an optional `poolId` for stock shared by several variants (absent: the variant's own stock). With `preventOverselling`, `useSale` counts every cart line in the same pool against its quantity, so variants sharing one stock cannot oversell it. Pools are read through `stockFor`.
+
 ## 6.9.1
 
 ## 6.9.0
