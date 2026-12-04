@@ -48,18 +48,18 @@ describe('reduceConnectivity', () => {
     expect(run([fail(0), { type: 'link-down' }])).toEqual({ state: 'offline', updateRequired: null, failingSince: null });
   });
 
-  it('link-up ends a link-down offline at once', () => {
-    expect(run([{ type: 'link-down' }, { type: 'link-up' }])).toEqual(INITIAL_CONNECTIVITY);
+  it('link-up keeps a link-down offline until the store answers', () => {
+    const offline = run([{ type: 'link-down' }, { type: 'link-up' }]);
+    expect(offline.state).toBe('offline');
+    expect(reduceConnectivity(offline, { type: 'success', at: 1 })).toEqual(INITIAL_CONNECTIVITY);
   });
 
-  it('link-up ends a failure-confirmed offline and restarts the window', () => {
+  it('link-up keeps a failure-confirmed offline', () => {
     const offline = run([fail(0), fail(30_000)]);
-    const online = reduceConnectivity(offline, { type: 'link-up' });
-    expect(online).toEqual({ state: 'online', updateRequired: null, failingSince: null });
-    expect(reduceConnectivity(online, fail(40_000))).toMatchObject({ state: 'online', failingSince: 40_000 });
+    expect(reduceConnectivity(offline, { type: 'link-up' })).toBe(offline);
   });
 
-  it('link-up leaves degraded and the update-required latch alone', () => {
+  it('link-up leaves degraded alone; while latched it ends offline at once', () => {
     const degraded = run([fail(0, 'degraded'), fail(30_000, 'degraded')]);
     expect(reduceConnectivity(degraded, { type: 'link-up' })).toBe(degraded);
     const offline = run([fail(0, { updateRequired: till }), { type: 'link-down' }]);
@@ -93,14 +93,25 @@ describe('reduceConnectivity', () => {
 });
 
 describe('createConnectivityTracker', () => {
-  it('linkUp ends a linkDown offline and emits once', () => {
-    const tracker = createConnectivityTracker();
+  it('linkUp keeps offline and emits linkUp$ once per call while offline', () => {
+    const tracker = createConnectivityTracker({ connector: { classifyFailure: () => ({ updateRequired: till }) } });
     const states: ConnectivitySnapshot['state'][] = [];
+    let probes = 0;
+    tracker.linkUp$.subscribe(() => { probes++; });
     tracker.snapshot$.subscribe(({ state }) => states.push(state));
+    tracker.linkUp();
+    expect(probes).toBe(0);
     tracker.linkDown();
     tracker.linkUp();
     tracker.linkUp();
-    expect(states).toEqual(['online', 'offline', 'online']);
+    expect(states).toEqual(['online', 'offline']);
+    expect(probes).toBe(2);
+
+    tracker.recordFailure(new Error('426'));
+    tracker.linkDown();
+    tracker.linkUp();
+    expect(probes).toBe(2);
+    expect(tracker.current().state).toBe('online');
   });
 
   it('emits only on change and classifies with its connector', () => {

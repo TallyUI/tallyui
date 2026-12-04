@@ -282,7 +282,7 @@ export function startReplication<RxDocType, CheckpointType = any>({
   let wasLinkDown = isLinkDown(connectivity?.current());
   // Not while paused: an upstream pass run while paused sends nothing yet stores its checkpoint (upstream.js 211,
   // 287), and RxDB's start() re-syncs after a pause anyway (plugins/replication/index.js 110).
-  // Like link-up, link-down pulls once under the same guards so a store answer can end a wrong offline; failures while offline retry within linkProbeMs.
+  // A fresh link-down or a link-up while offline probes the store; its answer can end offline, and failures retry within linkProbeMs while offline.
   const probe: Subscription | undefined = connectivity?.snapshot$.subscribe(({ updateRequired, state, failingSince }) => {
     const linkDown = isLinkDown({ state, failingSince });
     const probeDown = !wasLinkDown && linkDown;
@@ -297,10 +297,18 @@ export function startReplication<RxDocType, CheckpointType = any>({
     wasOffline = state === 'offline';
     wasLinkDown = linkDown;
   });
+  const linkProbe: Subscription | undefined = connectivity?.linkUp$.subscribe(() => {
+    if (!connectivity.current().updateRequired && !tillHeld$.getValue() && !replication.isPaused()) {
+      failures = 0;
+      setRetryTime(retryTime);
+      replication.reSync();
+    }
+  });
   replication.canceled$.subscribe((canceled) => {
     if (!canceled) return;
     release();
     probe?.unsubscribe();
+    linkProbe?.unsubscribe();
   });
   const resume = async () => {
     notice$.next(undefined);
