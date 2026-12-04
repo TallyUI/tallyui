@@ -63,6 +63,32 @@ function totals(order: Order | PosOrder) {
   return { totalMinor: order.totalMinor, subtotalMinor: order.subtotalMinor, discountMinor: order.discountMinor, taxMinor: order.taxMinor };
 }
 
+async function refusedStockOrder() {
+  const builder = createOrderBuilder({ currency: 'EUR', taxContext });
+  const unitPrice = { amount: 1200, currency: 'EUR' };
+  builder.addLine({ productId: 'shirt', variantId: 'blue', name: 'Shirt', unitPrice });
+  builder.addLine({ productId: 'mug', variantId: 'mug-1', name: 'Mug', unitPrice });
+  builder.addLine({ productId: 'custom', name: 'Alteration', custom: true, unitPrice });
+  builder.addPayment({ method: 'cash', amountMinor: builder.getSnapshot().totalMinor });
+  const order = finalizeOrder(builder.getSnapshot(), { capabilities: { orderCreate: 12 }, now });
+  await db.pos_orders.insert({ ...order, syncStatus: 'rejected', error: { code: 'total_mismatch', message: 'x' } });
+  return order.id;
+}
+
+it("reopen carries each catalogue line's stock pool from stockPoolOf", async () => {
+  const stockPoolOf = vi.fn((productId: string) => productId === 'shirt' ? 'shirt-pool' : undefined);
+  const saved = await draft(await reopenRefusedOrder(await refusedStockOrder(), { ...deps(), stockPoolOf }));
+  expect(saved.lineItems[0]).toHaveProperty('stockPoolId', 'shirt-pool');
+  expect(saved.lineItems[1]).not.toHaveProperty('stockPoolId');
+  expect(saved.lineItems[2]).not.toHaveProperty('stockPoolId');
+  expect(stockPoolOf.mock.calls).toEqual([['shirt', 'blue'], ['mug', 'mug-1']]);
+});
+
+it('without stockPoolOf no line carries a stock pool', async () => {
+  const saved = await draft(await reopenRefusedOrder(await refusedStockOrder(), deps()));
+  for (const line of saved.lineItems) expect(line).not.toHaveProperty('stockPoolId');
+});
+
 it('T11 reopens a total_mismatch with the inclusive fee the cashier entered', async () => {
   const context = { pricesIncludeTax: false, getTaxRatePpm: () => 250000 };
   const builder = createOrderBuilder({ currency: 'EUR', taxContext: context });
@@ -479,4 +505,25 @@ it('reopen drops a stored takenAt that is not an ISO instant, keeping the leg', 
   const [leg] = await reopenedTakenAt('yesterday');
   expect(leg).toMatchObject({ method: 'cash', amountMinor: storedOrder().payments[0].amountMinor, reopened: true });
   expect(leg).not.toHaveProperty('takenAt');
+});
+
+async function reopenedServerLeg() {
+  const order = storedOrder();
+  const [cash, external] = order.payments;
+  const server = { ...external, id: uuidv7(), captureMode: 'server', paymentIntentId: 'pi_1' };
+  await db.pos_orders.insert({ ...order, payments: [server, cash] });
+  return { server, cash, saved: await draft(await reopenRefusedOrder(order.id, deps())) };
+}
+
+it('SR1 reopens the collected server id, mode and intent but assigns cash a new id', async () => {
+  const { saved, server, cash } = await reopenedServerLeg();
+  expect(saved.payments[0]).toMatchObject({ id: server.id, captureMode: 'server', paymentIntentId: 'pi_1', reopened: true });
+  expect(saved.payments[1].id).not.toBe(cash.id);
+});
+
+it('SR2 sends the original server clientPaymentId after reopening and finalizing', async () => {
+  const { saved, server } = await reopenedServerLeg();
+  const restored = restoreOrderDraft(saved, { currency: saved.currency, taxContext });
+  const order = finalizeOrder(restored.getSnapshot(), { capabilities: { orderCreate: 6 } });
+  expect(toOrderCreateEnvelope(order, 'device-1').payload.payments[0].clientPaymentId).toBe(server.id);
 });

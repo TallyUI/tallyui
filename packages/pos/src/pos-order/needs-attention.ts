@@ -9,6 +9,11 @@ import type { PosOrder } from './types';
 export const UPDATE_UNSENDABLE = 'update_unsendable';
 export const UPDATE_UNSENDABLE_MESSAGE = "The store can't accept this change yet. Ask the owner to update the POS plugin, then press Retry.";
 
+/** Whether a cashier marked this order handled for its current commandId (`markAttentionHandled`, ADR-092 6f). The mark does not hide a sale whose order the store created (`storeOrderLeft`, #1101). */
+export function attentionHandled(order: Pick<PosOrder, 'attentionHandledFor' | 'commandId' | 'error' | 'syncStatus' | 'storeOrderId' | 'payments'>): boolean {
+  return order.attentionHandledFor !== undefined && order.attentionHandledFor === order.commandId && storeOrderLeft(order) === undefined;
+}
+
 function discountedLineCount(order: PosOrder): number {
   return order.lines.filter((line) => (order.coupons ?? []).reduce((discount, coupon) => discount + (coupon.carried && coupon.lines
     ? coupon.lines.find(({ lineId }) => lineId === line.id)?.discountMinor ?? 0 : 0), netDiscountMinor(line, order)) > 0).length;
@@ -31,7 +36,7 @@ function roundingBridgeTolerance(order: PosOrder, discountsAreTaxedRows: boolean
  * A refused order is left out once its finalized successor is in `orders`.
  * Pending updates marked `UPDATE_UNSENDABLE` are shown until a person acts.
  * An order a cashier marked handled (`markAttentionHandled`) is left out while its `commandId` is the one it was marked
- * for; a requeue mints a new `commandId`, so a fresh refusal shows again (ADR-092 6f). The mark does not hide a refused
+ * for; a requeue mints a new id or keeps it and clears the mark, so a fresh refusal shows again (ADR-092 6f). The mark does not hide a refused
  * sale whose order the store created (`storeOrderLeft`, #1101). A refused sale whose store order is settled on the store
  * (`settledOnStore`: cancelled or gone, #1101) is not shown for its refusal; any other reason above still shows it.
  */
@@ -46,7 +51,6 @@ export function needsAttention(orders: PosOrder[], options: { stuckCommandIds?: 
       || order.lateSessionId !== undefined
       || (order.syncStatus === 'pending' && options.stuckCommandIds?.includes(order.commandId) === true);
   })
-    .filter((order) => !replaced.has(order.id) && !(order.attentionHandledFor !== undefined && order.attentionHandledFor === order.commandId
-      && storeOrderLeft(order) === undefined))
+    .filter((order) => !replaced.has(order.id) && !attentionHandled(order))
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }

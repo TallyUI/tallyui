@@ -26,7 +26,7 @@ import { replacedOrderIds } from '../pos-order/reopened';
 import type { PosRefund, PosRefundCollection } from '../refund/pos-refund';
 import { readFresh, watchFresh } from '../rxdb';
 import { closingByRegister, notifyClosing, subscribeClosing } from './closing';
-import { deriveDrawerTerms, deriveExpected, liveLedgerRows, parkedLedgerRows, paymentLedgerRows, type LedgerRow } from './expected';
+import { deriveDrawerTerms, deriveExpected, liveLedgerRows, parkedLedgerRows, paymentLedgerRows, toCheckLedgerRows, type LedgerRow } from './expected';
 import { recordRegisterFact, registerFactsLogger, type Actor } from './facts';
 import { closeNeedsApproval, closureVariance } from './register-count.helpers';
 import {
@@ -356,7 +356,7 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
   // The drawer ledger's terms; their `expected` is `deriveExpected`'s own result for the same rows.
   const sale = options.liveSale?.();
   const terms = session
-    ? deriveDrawerTerms({ session: { id: session.id, countedFloatMinor: session.counted_float_minor }, movements: entries, ledgerRowsBySession: ledgerRows(sales, [...parkedRows, ...liveLedgerRows(sale?.saving ? [] : sale?.takenLegs ?? [])], replaced), refunds: data?.refundRows ?? [] })
+    ? deriveDrawerTerms({ toCheckRows: toCheckLedgerRows(sales.filter((order) => !replaced.has(order.id))), session: { id: session.id, countedFloatMinor: session.counted_float_minor }, movements: entries, ledgerRowsBySession: ledgerRows(sales, [...parkedRows, ...liveLedgerRows(sale?.saving ? [] : sale?.takenLegs ?? [])], replaced), refunds: data?.refundRows ?? [] })
     : null;
   const expected = terms ? terms.expected : {};
   const now = new Date();

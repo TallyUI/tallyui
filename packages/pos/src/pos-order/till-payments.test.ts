@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
-import { tillPayments } from './till-payments';
+import { paymentLedgerRows, toCheckLedgerRows } from '../register/expected';
+import { countedTillPayments, paymentsToCheck, tillPayments } from './till-payments';
 import type { PosOrderPayment } from './types';
 
 it("keeps the till's payments and drops the store's locked legs", () => {
@@ -8,4 +9,49 @@ it("keeps the till's payments and drops the store's locked legs", () => {
   const locked: PosOrderPayment = { id: 's', method: 'external', amountMinor: 700, storePaymentId: '901' };
   expect(tillPayments([cash, locked, card])).toEqual([cash, card]);
   expect(tillPayments([locked])).toEqual([]);
+});
+
+const first: PosOrderPayment = { id: 'a', method: 'external', amountMinor: 400 };
+const second: PosOrderPayment = { id: 'b', method: 'external', amountMinor: 600 };
+const failed = { code: 'payment_capture_failed', clientPaymentId: second.id, paymentIntentId: 'pi_1', holdReleased: true };
+const uncertain = { code: 'payment_capture_uncertain', clientPaymentId: second.id, paymentIntentId: 'pi_2' };
+const applied = { sessionId: 's1', syncStatus: 'applied', payments: [first, second] };
+
+it('an applied capture warning leaves its leg out', () => {
+  const order = { ...applied, warnings: [failed] };
+  expect(countedTillPayments(order)).toEqual([first]);
+  expect(paymentLedgerRows([order])).toEqual([{ session_id: 's1', kind: 'other', method_id: 'external', status: 'captured', amountMinor: 400 }]);
+  expect(toCheckLedgerRows([order])).toEqual([]);
+
+  const unmatched = { ...applied, warnings: [{ ...uncertain, clientPaymentId: 'missing' }] };
+  expect(countedTillPayments(unmatched)).toEqual([first, second]);
+  expect(toCheckLedgerRows([unmatched])).toEqual([]);
+
+  const locked = { ...applied, payments: [first, { ...second, storePaymentId: '901' }], warnings: [uncertain] };
+  expect(countedTillPayments(locked)).toEqual([first]);
+  expect(toCheckLedgerRows([locked])).toEqual([]);
+});
+
+it('a capture warning counts only on an applied order', () => {
+  for (const order of [
+    { ...applied, syncStatus: 'pending', warnings: [failed, uncertain] },
+    { ...applied, syncStatus: 'rejected', warnings: [failed, uncertain] },
+    { ...applied, warnings: [{ code: 'payment_capture_uncertain', clientPaymentId: second.id }] },
+  ]) {
+    expect(countedTillPayments(order)).toEqual([first, second]);
+    expect(toCheckLedgerRows([order])).toEqual([]);
+  }
+});
+
+it('both warnings on one leg', () => {
+  const order = { ...applied, warnings: [failed, uncertain] };
+  expect(countedTillPayments(order)).toEqual([first]);
+  expect(paymentsToCheck(order)).toEqual([second]);
+  expect(toCheckLedgerRows([order])).toEqual([{ session_id: 's1', kind: 'other', method_id: 'external', status: 'capture_uncertain', amountMinor: 600 }]);
+});
+
+it('a settled-away order has no payment to check', () => {
+  const order = { ...applied, warnings: [uncertain], storeSettlement: { kind: 'cancel', state: 'done' } as const };
+  expect(countedTillPayments(order)).toEqual([]);
+  expect(toCheckLedgerRows([order])).toEqual([]);
 });

@@ -43,6 +43,9 @@ export async function reopenRefusedOrder(orderId: string, deps: {
   taxContext: TaxContext;
   /** The product's tax class from the catalogue (ProductTraits.getTaxClass); undefined falls back to 'standard'. */
   taxClassOf?: (productId: string, variantId?: string) => string | undefined;
+  /** The stock pool (StockLevel.poolId) of the line's variant in the catalogue; carried on the reopened catalogue line so the
+   * till's stock guard counts it with its pool when stockFor has no record of it. Absent or undefined: the line carries none. */
+  stockPoolOf?: (productId: string, variantId?: string) => string | undefined;
   now?: () => Date;
   /** The store's capabilities: a coupon carry needs `orderCreate` 4 or more; absent counts as 1, as in finalize. */
   capabilities?: ServerCapabilities;
@@ -86,8 +89,10 @@ export async function reopenRefusedOrder(orderId: string, deps: {
     const carry = !!order.coupons?.length && !options?.withoutCoupons;
     const lineIds: string[] = [];
     for (const [i, line] of order.lines.entries()) {
+      const stockPoolId = !line.custom && line.variantId ? deps.stockPoolOf?.(line.productId, line.variantId) : undefined;
       const lineId = builder.addLine({
         productId: line.productId, variantId: line.variantId, name: line.name, sku: (line.custom ? undefined : line.catalogueSku) ?? line.sku,
+        ...(stockPoolId !== undefined ? { stockPoolId } : {}),
         unitPrice: { amount: line.unitPriceMinor, currency: order.currency, taxInclusive: line.taxInclusive },
         ...(line.regularUnitPriceMinor !== undefined ? { regularUnitPriceMinor: line.regularUnitPriceMinor } : {}),
         ...(line.attributes !== undefined ? { attributes: line.attributes } : {}),
@@ -132,8 +137,9 @@ export async function reopenRefusedOrder(orderId: string, deps: {
     });
     const legIds = new Map<string, string>();
     for (const payment of order.payments) legIds.set(payment.id, builder.addPayment({
-      // After close each leg keeps the refused order's id, so finalize knows it for the leg that closure counted.
-      ...(afterClose ? { id: payment.id } : {}), method: payment.method, amountMinor: payment.amountMinor, reopened: true,
+      // After close each leg keeps the id that closure counted. A server leg also keeps its id, mode and intent: the store captures the intent held under that id (desk ruling A).
+      ...(afterClose || payment.captureMode === 'server' ? { id: payment.id } : {}), method: payment.method, amountMinor: payment.amountMinor, reopened: true,
+      ...(payment.captureMode === 'server' ? { captureMode: 'server', ...(payment.paymentIntentId !== undefined ? { paymentIntentId: payment.paymentIntentId } : {}) } : {}),
       ...(payment.reference !== undefined ? { reference: payment.reference } : {}),
       ...(payment.methodId !== undefined ? { methodId: payment.methodId } : {}),
       ...(isTakenAt(payment.takenAt) ? { takenAt: payment.takenAt } : {}),

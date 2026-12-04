@@ -196,6 +196,9 @@ export function RegisterSideLedger({ terms, blind, currency }: FiguresProps) {
           ))}
         </View>
       )}
+      {terms.cardsToCheck && terms.cardsToCheck.count > 0 && <View testID="register-panel-cards-to-check">
+        <Line label={`Card payments to check · ${terms.cardsToCheck.count}`} amount={money(terms.cardsToCheck.amountMinor)} />
+      </View>}
     </>
   );
 }

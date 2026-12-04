@@ -405,6 +405,19 @@ describe('OrdersList', () => {
     expect(screen.queryAllByRole('button', { name: 'Retry' })).toHaveLength(code === 'idempotency_mismatch' ? 0 : 1);
   });
 
+  it('AR4 shows the refusal but offers Retry only for the non-admin platform error', () => {
+    const orders = ['TALLY_ADMIN_REJECTED', 'NOT_FOUND'].map(platformCode => order(platformCode, {
+      syncStatus: 'rejected', error: { code: 'platform_error', message: 'Refused', data: { platformCode } },
+    }));
+    render(<OrdersList orders={orders} onRetry={async () => 0} />);
+    const attention = within(screen.getByRole('heading', { name: 'Needs attention' }).parentElement!);
+    const admin = within(attention.getByTestId('order-row-TALLY_ADMIN_REJECTED').parentElement!);
+    const other = within(attention.getByTestId('order-row-NOT_FOUND').parentElement!);
+    expect(admin.getByText(refusals.platform_error)).toBeTruthy();
+    expect(admin.queryByRole('button', { name: 'Retry' })).toBeNull();
+    expect(other.getByRole('button', { name: 'Retry' })).toBeTruthy();
+  });
+
   it.each([
     ['an unknown code', { code: 'future_code', message: 'Something new (distinctive)' }],
     ['no error', undefined],

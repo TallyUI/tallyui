@@ -6,7 +6,7 @@ import { taxLogger } from '../tax/tax-provider';
 import { capturedMinor, canMoveLeg, countsTowardPaid, isInMotion, legStatus, type PaymentLegStatus } from '../tender/payment-legs';
 import { rederiveParts } from '../tender/cash-rounding';
 import { allocateOrderDiscount } from './allocate-order-discount';
-import { isValidQuantity } from './quantity';
+import { addQuantities, isValidQuantity, lineGrossMinor } from './quantity';
 import { exemptOrder } from './tax-exempt';
 import { apportionLargestRemainders } from './apportion';
 import { hasUnresolvedPartial } from './types';
@@ -157,6 +157,8 @@ export function couponPricingBasis(snapshot: Pick<Order, 'currency' | 'customer'
 export interface OrderBuilderOptions {
   currency: string;
   taxContext: TaxContext;
+  /** ADR-091: a part quantity on the 10^-6 grid may enter a line (the store's decimalQuantity capability). Off by default; nothing sets it until the keypad and wire PRs. */
+  allowDecimalQuantity?: boolean;
   taxExempt?: true;
   id?: string;
   createdAt?: string; // a restored order's own (#742); absent is now
@@ -179,7 +181,7 @@ export interface OrderBuilder {
   addShipping(input: ChargeInput & { methodId?: string }): string;
   updateShipping(id: string, patch: Partial<ChargeInput & { methodId?: string }>): void;
   removeShipping(id: string): void;
-  /** Sets a line's quantity; a finite 0 or less removes the line. Throws a RangeError for a non-finite or positive part quantity (ADR-091). */
+  /** Sets a line's quantity; a finite 0 or less removes the line. Throws a RangeError for a quantity outside the configured grid (ADR-091). */
   updateQuantity(lineId: string, quantity: number): void;
   /**
    * Splits a line of quantity N into N lines of quantity 1 (v2's cart Split): the line keeps its id at quantity 1 and
@@ -215,6 +217,8 @@ export interface OrderBuilder {
    * session that captured the leg), only on a leg that has none yet.
    */
   setPaymentStatus(paymentId: string, status: PaymentLegStatus, takenAt?: string, sessionId?: string): boolean;
+  /** Records a server-capture leg's payment intent. False (nothing changes) for an unknown, locked or non-server leg, an intent that is not 1 to 255 characters, or a leg that already holds a different intent; true without a change when it holds the same one. */
+  setPaymentIntent(paymentId: string, paymentIntentId: string): boolean;
   setPaymentPartial(id: string, partial: NonNullable<Payment['partial']>): boolean;
   resolvePaymentPartial(id: string, resolution: 'voided' | 'refunded', resolvedBy: string, resolvedAt: string): boolean;
   removePayment(paymentId: string): void;
@@ -232,7 +236,8 @@ export interface OrderBuilder {
 }
 
 export function createOrderBuilder(options: OrderBuilderOptions): OrderBuilder {
-  const { taxContext } = options;
+  const { taxContext, allowDecimalQuantity } = options;
+  const quantityError = allowDecimalQuantity ? 'Quantity must be on the 10^-6 grid and > 0' : 'Quantity must be an integer >= 1';
   const unavailable = 'order builder: tax exemption is not available on a prices-include-tax store';
   let taxExempt = options.taxExempt === true;
   let taxExemptReason: OrderCreateTaxExemptReason | null = null;
@@ -289,7 +294,7 @@ export function createOrderBuilder(options: OrderBuilderOptions): OrderBuilder {
 
   /** Stored lines carry no order share; buildOrder recalculates each with its allocated share (ADR-062). */
   function recalculateLine(line: LineItem, orderDiscountMinor = 0, couponMinor = 0): LineItem {
-    const grossMinor = line.unitPriceMinor * line.quantity;
+    const grossMinor = lineGrossMinor(line.unitPriceMinor, line.quantity);
 
     // Each amount is what that discount actually removed, capped at what's left, matching buildOrder's order-discount path (ADR-062).
     const recalcedDiscounts = capSequentially(line.discounts, grossMinor);
@@ -354,7 +359,7 @@ export function createOrderBuilder(options: OrderBuilderOptions): OrderBuilder {
     // parity). A fixed discount is computed on what remains, as before. Every discount is then capped at what
     // remains, which decreases as each is applied, and the total is allocated to the lines, which are then
     // taxed on what is left.
-    const lineAmounts = lineItems.map((li) => woo ? li.unitPriceMinor * li.quantity - li.discountMinor : li.netMinor);
+    const lineAmounts = lineItems.map((li) => woo ? lineGrossMinor(li.unitPriceMinor, li.quantity) - li.discountMinor : li.netMinor);
     const base = lineAmounts.reduce((sum, amount) => sum + Math.max(0, amount), 0);
     const recalcedOrderDiscounts = capSequentially(orderDiscounts, base);
     const shares = allocateOrderDiscount(lineAmounts, recalcedOrderDiscounts.reduce((sum, d) => sum + d.amountMinor, 0));
@@ -452,7 +457,7 @@ export function createOrderBuilder(options: OrderBuilderOptions): OrderBuilder {
       }));
       const shareMinor = displayAmount(li, li.orderDiscountMinor);
       const remainingMinor = storeModeMinor(li);
-      const amountMinor = !woo && li.taxInclusive === taxInclusive && !returned ? li.unitPriceMinor * li.quantity
+      const amountMinor = !woo && li.taxInclusive === taxInclusive && !returned ? lineGrossMinor(li.unitPriceMinor, li.quantity)
         : discounts.reduce((sum, d) => sum + d.amountMinor, remainingMinor + shareMinor);
       return { line: { lineId: li.id, amountMinor, discounts }, shareMinor, remainingMinor, returned };
     });
@@ -638,13 +643,13 @@ export function createOrderBuilder(options: OrderBuilderOptions): OrderBuilder {
     const quantity = input.quantity ?? 1;
     if (unitPrice.currency !== currency) throw new RangeError('Line currency must match ' + currency);
     if (!Number.isInteger(unitPrice.amount)) throw new RangeError('Price must be integer minor units');
-    if (!isValidQuantity(quantity)) throw new RangeError('Quantity must be an integer >= 1');
+    if (!isValidQuantity(quantity, allowDecimalQuantity)) throw new RangeError(quantityError);
     if (input.regularUnitPriceMinor !== undefined && (!Number.isInteger(input.regularUnitPriceMinor) || input.regularUnitPriceMinor < 0))
       throw new RangeError('Regular price must be integer minor units >= 0');
     if (!input.custom && (input.virtual || input.downloadable)) throw new RangeError('Only a custom line has virtual or downloadable');
     // A rate from the tax class carries the backend's name for it when one is mapped (#287, #288).
     const code = woo || input.taxRates ? undefined : taxContext.getTaxRateCode?.(input.taxClass);
-    const taxRates = woo ? wooLine(unitPrice.amount * quantity, input.taxClass, unitPrice.taxInclusive ?? taxContext.pricesIncludeTax, input.taxStatus === 'none', false, input.id).taxLines
+    const taxRates = woo ? wooLine(lineGrossMinor(unitPrice.amount, quantity), input.taxClass, unitPrice.taxInclusive ?? taxContext.pricesIncludeTax, input.taxStatus === 'none', false, input.id).taxLines
       : input.taxStatus === 'none' ? [{ ...(code !== undefined ? { code } : {}), ratePpm: 0 }]
       : input.taxRates ?? [{ ...(code !== undefined ? { code } : {}), ratePpm: taxContext.getTaxRatePpm(input.taxClass) }];
     const taxInclusive = unitPrice.taxInclusive ?? taxContext.pricesIncludeTax;
@@ -663,7 +668,7 @@ export function createOrderBuilder(options: OrderBuilderOptions): OrderBuilder {
 
     if (existing) {
       lineItems = lineItems.map((li) =>
-        li.id === existing.id ? recalculateLine({ ...li, quantity: li.quantity + quantity }) : li,
+        li.id === existing.id ? recalculateLine({ ...li, quantity: addQuantities(li.quantity, quantity) }) : li,
       );
       emit();
       return existing.id;
@@ -777,12 +782,12 @@ export function createOrderBuilder(options: OrderBuilderOptions): OrderBuilder {
     },
 
     updateQuantity(lineId, quantity) {
-      if (!Number.isFinite(quantity)) throw new RangeError('Quantity must be an integer >= 1');
+      if (!Number.isFinite(quantity)) throw new RangeError(quantityError);
       if (quantity <= 0) {
         // Treat zero/negative as removal
         lineItems = lineItems.filter((li) => li.id !== lineId);
       } else {
-        if (!isValidQuantity(quantity)) throw new RangeError('Quantity must be an integer >= 1');
+        if (!isValidQuantity(quantity, allowDecimalQuantity)) throw new RangeError(quantityError);
         lineItems = lineItems.map((li) =>
           li.id === lineId ? recalculateLine({ ...li, quantity }) : li,
         );
@@ -854,7 +859,7 @@ export function createOrderBuilder(options: OrderBuilderOptions): OrderBuilder {
     applyLineDiscount(lineId, discount) {
       lineItems = lineItems.map((li) => {
         if (li.id !== lineId) return li;
-        const base = li.unitPriceMinor * li.quantity;
+        const base = lineGrossMinor(li.unitPriceMinor, li.quantity);
         const applied: AppliedDiscount = {
           ...discount,
           id: idFor(discount.id),
@@ -932,6 +937,16 @@ export function createOrderBuilder(options: OrderBuilderOptions): OrderBuilder {
         const goodsMinor = order.totalMinor - (order.cashRoundings ?? []).reduce((sum, entry) => sum + entry.minor, 0);
         parts = rederiveParts({ goodsMinor, payments, parts, stoppedLegId: paymentId });
       }
+      emit();
+      return true;
+    },
+
+    setPaymentIntent(paymentId, paymentIntentId) {
+      const payment = payments.find((leg) => leg.id === paymentId);
+      if (!payment || payment.locked || payment.captureMode !== 'server'
+        || typeof paymentIntentId !== 'string' || paymentIntentId.length < 1 || paymentIntentId.length > 255) return false;
+      if (payment.paymentIntentId !== undefined) return payment.paymentIntentId === paymentIntentId;
+      payments = payments.map((leg) => leg.id === paymentId ? { ...leg, paymentIntentId } : leg);
       emit();
       return true;
     },

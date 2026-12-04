@@ -1,5 +1,21 @@
 # @tallyui/pos
 
+## 6.11.0
+
+### Minor Changes
+
+- 3e7d694: lineGrossMinor and addQuantities (ADR-091 decision 3): a line's gross is computed on BigInt units of 10^-6 and rounded once, half away from zero. The order builder takes `allowDecimalQuantity` (off by default) so a part quantity can enter a line; whole-number quantities give the same figures as before.
+- 9336c36: A payment driver may declare `captureModes` (default `['device']`); the till pairs a method with a driver only when the method's capture mode is one of them, so a server-terminal driver takes `server` methods.
+- 3f4c5f2: A card payment the store answered `payment_capture_failed` or `payment_capture_uncertain` for is no longer counted as taken: it leaves the drawer's expected figures, the takings, the closure totals and the sales report. An uncertain one shows in the register panel as "Card payments to check", with its count and amount (`toCheckLedgerRows`, `DrawerTerms.cardsToCheck`) (#1741).
+
+### Patch Changes
+
+- 7b6c54f: A closure sends `openingFloat` only when the store's register contract is 4 (`contracts.register` includes 4), as closure.submit version 4. Below 4 it sends the 6.9.0 bytes again: 6.10.0 sent the float to every store, and a store that checks payloads strictly refused the closure. The WooCommerce connector advertises register contract 4 when register sessions are on, so its closures keep the float.
+- b9a8f65: `reopenRefusedOrder` takes an optional `stockPoolOf` catalogue lookup and carries each reopened line's stock pool, so the till's stock guard counts it with its pool.
+- c8187bf: A sale the store refused with `store_configuration`, `unsupported_currency` or `unsupported_tax_mode` is resent under its own command id and payload version once the store is fixed, and a retry clears its handled mark so a second refusal shows again (ADR-038, #1741).
+- Updated dependencies [7b6c54f]
+  - @tallyui/core@6.11.0
+
 ## 6.10.0
 
 ### Minor Changes

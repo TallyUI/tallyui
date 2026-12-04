@@ -1,7 +1,7 @@
 // A fake in-memory store, not a platform: the screen edits it through useOrderEdit and reads the View tab back from it.
 import { useState, type ReactNode } from 'react';
 import { ScrollView, View } from 'react-native';
-import { Stack, useLocalSearchParams } from 'expo-router';
+import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { Button, OrderDetail, OrderEditForm, RecordTabs, Text, type OrderEditCustomer, type OrderStatus } from '@tallyui/components';
 import {
   decideOrderEdit, formatMoney, type OrderEdit, type OrderEditAddress, type OrderEditField, type OrderEditSnapshot, type StoreOrder,
@@ -111,6 +111,7 @@ const renderPicker = ({ onSelect, disabled }: { onSelect: (next: OrderEditCustom
 );
 
 export default function OrderDetailScreen() {
+  const router = useRouter();
   const { edit: editParam } = useLocalSearchParams<{ edit?: string }>();
   const [initial] = useState(() => structuredClone(order));
   const result = useOrderEdit({ connector: editParam === 'off' ? viewOnly : connector, context, orderId: '35895', order: initial, lock });
@@ -151,6 +152,9 @@ export default function OrderDetailScreen() {
                 taxLines={shown.taxLines.map((line) => ({ label: line.label, amount: money(line.amountMinor) }))}
                 total={money(shown.totalMinor)}
                 onReceipt={() => {}}
+                onSync={() => {}}
+                syncDisabled={editParam === 'off'}
+                onClose={() => (router.canGoBack() ? router.back() : router.replace('/pos'))}
               />
             ),
           }, ...(edit.kind === 'none' ? [] : [{ value: 'edit', label: 'Edit', content: editContent }])]} />

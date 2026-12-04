@@ -3,12 +3,14 @@ import { test, expect, type Page } from '@playwright/test';
 // Desktop Chrome's default size, and the phone size address-editor.spec.ts uses.
 const SIZES = [{ width: 1280, height: 720 }, { width: 360, height: 640 }];
 
-/** The View tab's order total and its actions row (the demo passes onReceipt). */
+/** The View tab's order total and its actions row (the demo passes onReceipt, onSync and onClose). */
 async function expectView(page: Page, total = '$113.62') {
   await expect(page.getByRole('tab', { name: 'View' })).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByText(total, { exact: true })).toBeVisible();
   await expect(page.getByTestId('order-detail-actions')).toBeVisible();
   await expect(page.getByTestId('order-detail-receipt')).toBeVisible();
+  await expect(page.getByTestId('order-detail-close')).toBeVisible();
+  await expect(page.getByTestId('order-detail-sync')).toBeVisible();
 }
 
 for (const size of SIZES) {

@@ -57,8 +57,12 @@ export interface OrderDetailProps extends Omit<ViewProps, 'children'> {
   onRefund?: () => void;
   /** Delete the order; draws Delete, which asks for confirmation and calls this only on confirm. */
   onDelete?: () => void;
+  /** Close the view; draws Close (outline) first in the actions row's right-hand group, as v2's dialog footer does. Absent: no Close. */
+  onClose?: () => void;
   /** Disables Re-open, e.g. while it runs or while storage is degraded. Default `false`. */
   reopenDisabled?: boolean;
+  /** Disables Sync, e.g. while it runs, offline, or for an order the server has not got yet. Default `false`. */
+  syncDisabled?: boolean;
   className?: string;
 }
 
@@ -85,7 +89,9 @@ export function OrderDetail({
   onReceipt,
   onRefund,
   onDelete,
+  onClose,
   reopenDisabled = false,
+  syncDisabled = false,
   className,
   ...viewProps
 }: OrderDetailProps) {
@@ -187,16 +193,18 @@ export function OrderDetail({
   return (
     <View className="flex-1">
       {scroll}
-      {/* v2's pinned order footer (orders/edit/view.tsx): Delete, Refund and Sync on the left, Receipt and Re-open on the right. */}
-      {(onDelete || onRefund || onSync || onReceipt || onReopen) && <View testID="order-detail-actions" className="flex-row flex-wrap items-center justify-between gap-2 border-t border-border p-4">
+      {/* v2's pinned order footer (orders/edit/view.tsx): Delete, Refund and Sync on the left; Close, Receipt and Re-open on the right. */}
+      {(onDelete || onRefund || onSync || onReceipt || onReopen || onClose) && <View testID="order-detail-actions" className="flex-row flex-wrap items-center justify-between gap-2 border-t border-border p-4">
         <View className="min-w-0 shrink flex-row flex-wrap gap-2">
           {onDelete && <Button variant="outline" className="border-destructive" testID="order-detail-delete" onPress={() => setDeleteOpen(true)}>
             <UIText className="text-destructive">Delete</UIText></Button>}
           {onRefund && <Button variant="outline" className="border-destructive" testID="order-detail-refund" onPress={onRefund}>
             <UIText className="text-destructive">Refund</UIText></Button>}
-          {onSync && <Button variant="outline" testID="order-detail-sync" onPress={onSync}><UIText>Sync</UIText></Button>}
+          {onSync && <Button variant="outline" testID="order-detail-sync" onPress={onSync} disabled={syncDisabled}
+            accessibilityState={{ disabled: syncDisabled }}><UIText>Sync</UIText></Button>}
         </View>
         <View className="ml-auto flex-row flex-wrap gap-2">
+          {onClose && <Button variant="outline" testID="order-detail-close" onPress={onClose}><UIText>Close</UIText></Button>}
           {onReceipt && <Button variant="outline" testID="order-detail-receipt" onPress={onReceipt}><UIText>Receipt</UIText></Button>}
           {onReopen && <Button testID="order-detail-reopen" onPress={onReopen} disabled={reopenDisabled}
             accessibilityState={{ disabled: reopenDisabled }}><UIText>Re-open</UIText></Button>}

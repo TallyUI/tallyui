@@ -2,7 +2,7 @@ import type { OrderCreateEnvelope, OrderUpdateEnvelope, SettleCancelRequest, Set
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { RxCollection, RxError } from 'rxdb';
 import { outboxLogger } from './logger';
-import { OrderContentMismatchError, sameSale, type PosOrder } from '../pos-order';
+import { markAttentionHandled, OrderContentMismatchError, sameSale, type PosOrder } from '../pos-order';
 import { watchFresh } from '../rxdb';
 import { createOrderOutbox, refreshOutboxState } from './order-outbox';
 import { cancelOnStore as cancelStoreOrder, payRestOnStore as payStoreRest, reverseOnStore } from './store-settlement';
@@ -53,7 +53,8 @@ export interface UseOrderOutboxResult {
    * Stores a finalized order, then flushes. It resolves only once `state.pending` counts the order. Throws the opening error, or "Orders are not ready.", before the store is ready.
    * Recording an order whose `id` is already stored, not deleted, with the same money-bearing content (`sameSale`;
    * a retried `complete()`) counts as stored, never overwrites it, and still flushes, whatever the stored `commandId`
-   * (a requeue mints a new one; the difference is logged at warn). Other content rejects with `OrderContentMismatchError`.
+   * (a same-command requeue clears the attention mark instead of minting a new id; a different id is logged at warn).
+   * Other content rejects with `OrderContentMismatchError`.
    */
   record(posOrder: PosOrder): Promise<void>;
   /**
@@ -68,6 +69,8 @@ export interface UseOrderOutboxResult {
   requeue(orderIds?: string[]): Promise<number>;
   /** Removes one rejected order (see `OrderOutbox.discard`); resolves to false before the current store is ready. */
   discard(orderId: string): Promise<boolean>;
+  /** Marks a refused order handled (`markAttentionHandled`, ADR-092 6f), then refreshes `state` so the rejected count drops before it resolves; resolves to false before the current store is ready. */
+  markAttentionHandled(orderId: string): Promise<boolean>;
   /**
    * Cancels on the store the order a refused sale left behind (`cancelOnStore`, #1101), with the `cancel` of
    * `storeSettlement` for the open store, then recounts the outbox state, whether the cancel resolved or rejected.
@@ -162,6 +165,15 @@ export function useOrderOutbox(options: UseOrderOutboxOptions): UseOrderOutboxRe
       const opened = current.current;
       return opened && opened.storeKey === storeKey ? opened.outbox.discard(orderId) : false;
     },
+    async markAttentionHandled(orderId) {
+      const opened = current.current;
+      if (!opened || opened.storeKey !== storeKey) return false;
+      try {
+        return await markAttentionHandled(opened.orders, orderId);
+      } finally {
+        try { await refreshOutboxState(opened.outbox); } catch (cause) { outboxLogger.warn('Failed to refresh the outbox state', { cause }); }
+      }
+    },
     async cancelOnStore(orderId) {
       if (!latest.current.openSessionId) return { kind: 'not_offered' };
       const opened = current.current;
@@ -216,7 +228,8 @@ export function useOrderOutbox(options: UseOrderOutboxOptions): UseOrderOutboxRe
           // useSale's retry hands over the order a failed save already stored (complete() is idempotent,
           // ADR-052). RxDB 16's insert throws RxError code 'CONFLICT' for an existing primary key, with the
           // stored document in `parameters.writeError.documentInDb`. The same id and content means it is stored, even
-          // under another commandId: a requeue mints one, and requiring it stuck the tender on Retry (medusapos #79).
+          // under another commandId: only same-command requeues keep the id and clear the attention mark.
+          // Requiring the original id stuck the tender on Retry (medusapos #79).
           const stored = (error as RxError)?.code === 'CONFLICT' ? (error as RxError).parameters.writeError : undefined;
           const inDb = stored?.status === 409 ? stored.documentInDb : undefined;
           if (!inDb || inDb._deleted) throw error;

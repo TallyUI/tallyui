@@ -31,7 +31,7 @@ function Sale() {
       </ScrollView>
       : undefined;
   const cart = stage.kind === 'tender'
-    ? <Cart sale={sale} showTotal={false} tenderLedger={{}} picker={tender.picker} />
+    ? <Cart sale={sale} showTotal={false} checkoutTitle tenderLedger={{}} picker={tender.picker} />
     : <Cart sale={sale} showTotal={false} checkout={{ onCheckout: () => sale.startTender('cash') }} />;
   return <>
     <Stack.Screen options={{ title: 'Split sale' }} />

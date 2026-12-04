@@ -1,8 +1,8 @@
-import { useMemo, useState } from 'react';
-import { ScrollView, Text } from 'react-native';
+import { useMemo, useRef, useState } from 'react';
+import { Platform, ScrollView, Text } from 'react-native';
 import { Stack, router } from 'expo-router';
-import { Button, SalesCardPanel, SalesRoom, Text as ButtonText, type SalesFilters, type SalesPanelId } from '@tallyui/components';
-import { buildReportDocument, comparisonRange, createClosureContext, daysOf, inRange, presetRange, salesFigures, type ReportOrder, type ReportRefund } from '@tallyui/pos';
+import { Button, ReceiptSheet, SalesCardPanel, SalesRoom, Text as ButtonText, type ReceiptSheetTemplate, type SalesFilters, type SalesPanelId } from '@tallyui/components';
+import { DEFAULT_REPORT_TEMPLATE, buildReportDocument, comparisonRange, createClosureContext, daysOf, inRange, presetRange, renderLogiclessTemplate, salesFigures, type ReportOrder, type ReportRefund } from '@tallyui/pos';
 
 const TIMEZONE = 'Pacific/Auckland';
 const ORDER_TIME = new Intl.DateTimeFormat('en-US', { timeZone: TIMEZONE, hourCycle: 'h23', hour: '2-digit', minute: '2-digit' });
@@ -44,6 +44,8 @@ const PANEL_TITLES: Record<SalesPanelId, string> = {
   orders: 'Orders', payments: 'Payments', 'where-sold': 'Where sold', products: 'Products',
   categories: 'Categories', brands: 'Brands', taxes: 'Taxes', cashiers: 'Cashiers',
 };
+// v2 falls back to its built-in report template when the store has none.
+const REPORT_TEMPLATES: ReceiptSheetTemplate[] = [{ id: 'report', title: 'Report' }];
 const REGISTERS = [{ value: 'r1', label: 'Front counter' }, { value: 'r2', label: 'Window' }];
 const cashierName = (id: string) => ({ u1: 'Aroha', u2: 'Sam' } as Record<string, string>)[id];
 
@@ -54,6 +56,9 @@ export default function SalesRoomScreen() {
   const [opened, setOpened] = useState<string>();
   const [exported, setExported] = useState<string>();
   const [printed, setPrinted] = useState<string>();
+  const [report, setReport] = useState<{ title: string; html: string }>();
+  const [reportPrinted, setReportPrinted] = useState(false);
+  const frame = useRef<HTMLIFrameElement | null>(null);
   const [leftOut, setLeftOut] = useState<ReadonlySet<string>>(() => new Set());
   const panel = PANELS.find((id) => id === opened);
   const filteredOrders = useMemo(() => ORDERS.filter((row) => (filters.status === 'all' || row.status !== 'on-hold')
@@ -107,9 +112,19 @@ export default function SalesRoomScreen() {
               from: `${figures.range.from}T00:00:00Z`, to: `${figures.range.to}T23:59:59Z`, generatedAt: context.printedAt,
             }, context);
             setPrinted(`Printed ${document.report.title}: ${document.report.count} rows`);
+            setReport({ title: document.report.title, html: renderLogiclessTemplate(DEFAULT_REPORT_TEMPLATE, document) });
+            setReportPrinted(false);
             return true;
           }} />
       )}
+      <ReceiptSheet open={report !== undefined} onOpenChange={(open) => { if (!open) setReport(undefined); }}
+        title={report?.title ?? 'Report'} templates={REPORT_TEMPLATES} templateId="report" printLabel="Print report"
+        printed={reportPrinted} onPrint={() => { frame.current?.contentWindow?.print(); setReportPrinted(true); }}>
+        {report && (Platform.OS === 'web'
+          ? <iframe ref={frame} title={report.title} srcDoc={report.html} data-testid="report-print-preview"
+              style={{ width: '100%', height: 480, border: 0, backgroundColor: 'white' }} />
+          : <Text className="text-sm text-foreground">{report.title}</Text>)}
+      </ReceiptSheet>
     </>
   );
 }

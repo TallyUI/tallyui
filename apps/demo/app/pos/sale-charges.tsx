@@ -22,7 +22,7 @@ const entries = catalogueEntries([
 // The components' two-column split (packages/components/src/layout/checkout-layout.tsx:20); not exported.
 const splitBreakpoint = 768;
 
-function Sale({ capabilities, editor }: { capabilities: ServerCapabilities; editor?: string }) {
+function Sale({ capabilities, editor, commit }: { capabilities: ServerCapabilities; editor?: string; commit?: string }) {
   const sale = useSale(settings, { registerId: 'demo-register', cashierRef: 'demo-cashier', capabilities });
   const { width } = useWindowDimensions();
   const { stage } = sale;
@@ -34,7 +34,7 @@ function Sale({ capabilities, editor }: { capabilities: ServerCapabilities; edit
   }
   // v2 tender-checkout.tsx:96-100: a phone's checkout is the pane alone, with its own ledger; wide puts it in the cart.
   if (stage.kind === 'tender' && width < splitBreakpoint) return <ScrollView className="flex-1"><Tender sale={sale} /></ScrollView>;
-  if (stage.kind === 'tender') return <View className="flex-1 flex-row"><ScrollView className="flex-1"><Tender sale={sale} ledger={false} /></ScrollView><View testID="sale-charges-cart" className="w-96 border-l border-border"><Cart sale={sale} taxClasses={taxClasses} showTotal={false} tenderLedger={{}} noteSheet={{}} /></View></View>;
+  if (stage.kind === 'tender') return <View className="flex-1 flex-row"><ScrollView className="flex-1"><Tender sale={sale} ledger={false} /></ScrollView><View testID="sale-charges-cart" className="w-96 border-l border-border"><Cart sale={sale} taxClasses={taxClasses} showTotal={false} checkoutTitle tenderLedger={{}} noteSheet={{}} /></View></View>;
   return <View className="flex-1">
     <View className="flex-row flex-wrap gap-2 p-3">
       {entries.map((entry) => <Pressable key={entry.variant.id} accessibilityRole="button"
@@ -44,21 +44,22 @@ function Sale({ capabilities, editor }: { capabilities: ServerCapabilities; edit
       </Pressable>)}
     </View>
     {editor === 'popover'
-      ? <Cart sale={sale} taxClasses={taxClasses} shippingMethods={shippingMethods} lineEditor="popover" canEditPrice quickDiscounts={[5, 10, 15]} showTotal={false} checkout={{ onCheckout: () => sale.startTender('cash') }} />
+      ? <Cart sale={sale} taxClasses={taxClasses} shippingMethods={shippingMethods} lineEditor="popover" lineCommit={commit === 'close' ? 'close' : 'apply'} canEditPrice quickDiscounts={[5, 10, 15]} showTotal={false} checkout={{ onCheckout: () => sale.startTender('cash') }} />
       : <Cart sale={sale} taxClasses={taxClasses} shippingMethods={shippingMethods} showTotal={false} checkout={{ onCheckout: () => sale.startTender('cash') }} />}
   </View>;
 }
 
 /** `?v=4` is a store on order.create 4, which takes no fees, shipping or custom lines: the Cart offers no "Add charge".
- * `?editor=popover` opens each line's quantity and price in v2's keypad popover, with 5/10/15% quick discounts. */
+ * `?editor=popover` opens each line's quantity and price in v2's keypad popover, with 5/10/15% quick discounts.
+ * `&commit=close` makes that popover v2's grow keypad: −, + and trash, no Apply; Done writes and Escape discards. */
 export default function SaleChargesScreen() {
-  const { v, editor } = useLocalSearchParams<{ v?: string; editor?: string }>();
+  const { v, editor, commit } = useLocalSearchParams<{ v?: string; editor?: string; commit?: string }>();
   const orderCreate = v === '4' ? 4 : 5;
   return (
     <View className="flex-1 bg-background" testID="sale-charges-screen">
       <Stack.Screen options={{ title: 'Cart charges' }} />
       <TaxProvider {...taxProviderProps(settings)}>
-        <Sale key={orderCreate} capabilities={{ orderCreate, lineTax: { none: true, classes: true } }} editor={editor} />
+        <Sale key={orderCreate} capabilities={{ orderCreate, lineTax: { none: true, classes: true } }} editor={editor} commit={commit} />
       </TaxProvider>
     </View>
   );

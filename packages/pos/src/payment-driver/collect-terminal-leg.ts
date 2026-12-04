@@ -9,6 +9,7 @@ export interface TerminalLegSale {
   tenderAmount(paymentId: string): number | null;
   markPartialTender(paymentId: string, partial: NonNullable<Payment['partial']>): boolean;
   setTenderStatus(paymentId: string, status: 'authorized' | 'captured' | 'failed'): boolean;
+  setTenderIntent?(paymentId: string, paymentIntentId: string): boolean;
   voidTender(paymentId: string): boolean;
 }
 
@@ -79,6 +80,8 @@ export async function collectTerminalLeg(input: CollectTerminalLegInput): Promis
       result.outcome = 'voided';
     } else if (collect.outcome === 'captured' || collect.outcome === 'authorized') {
       result.outcome = 'unrecorded';
+      const intent = collect.providerRefs?.paymentIntentId;
+      if (method.capture.mode === 'server' && typeof intent === 'string') sale.setTenderIntent?.(legId, intent);
       if (typeof collect.amountMinor === 'number' && collect.amountMinor !== legAmount) {
         const recorded = sale.markPartialTender(legId, { chargedMinor: collect.amountMinor, status: collect.outcome, providerRefs: collect.providerRefs,
           ...(typeof collect.providerRefs.reference === 'string' ? { reference: collect.providerRefs.reference } : {}) });

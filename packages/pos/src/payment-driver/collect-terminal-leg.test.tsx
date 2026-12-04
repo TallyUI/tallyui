@@ -96,6 +96,59 @@ function liveSale(quantity = 1) {
 
 afterEach(cleanup);
 
+describe('server leg id and intent (desk ruling A)', () => {
+  const serverMethod = { ...method, capture: { ...method.capture, mode: 'server' } } as PaymentMethodDescriptor;
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+  const withIntent = { ...authorized, providerRefs: { paymentIntentId: 'pi_1' } };
+
+  it('SA1: the server leg keeps the UUIDv7 sent to the reader and the returned intent', async () => {
+    const sale = liveSale();
+    const collect = vi.fn<PaymentDriver['collect']>().mockResolvedValue(withIntent);
+    const collection = sale.start(stub(collect), serverMethod);
+    await act(async () => { await collection; });
+    const leg = sale.result.current.order.payments[0];
+    expect(leg.id).toMatch(uuid);
+    expect(leg).toMatchObject({ id: collect.mock.calls[0][0].legId, status: 'authorized', captureMode: 'server', paymentIntentId: 'pi_1' });
+  });
+
+  it('SA2: a device leg uses the builder id and does not keep the intent', async () => {
+    const sale = liveSale();
+    const collect = vi.fn<PaymentDriver['collect']>().mockResolvedValue(withIntent);
+    const collection = sale.start(stub(collect), method);
+    await act(async () => { await collection; });
+    const leg = sale.result.current.order.payments[0];
+    expect(leg).toMatchObject({ id: collect.mock.calls[0][0].legId, status: 'authorized', captureMode: 'device' });
+    expect(leg.id).not.toMatch(uuid);
+    expect(leg.paymentIntentId).toBeUndefined();
+  });
+
+  it('SA3: records the intent before moving the leg to authorized', async () => {
+    const sale = { ...fakeSale(), setTenderIntent: vi.fn().mockReturnValue(true) };
+    await collectTerminalLeg({ ...input, method: serverMethod, sale, driver: stub(async () => withIntent) });
+    expect(sale.setTenderIntent).toHaveBeenCalledTimes(1);
+    expect(sale.setTenderIntent).toHaveBeenCalledWith('leg-1', 'pi_1');
+    expect(sale.setTenderIntent.mock.invocationCallOrder[0]).toBeLessThan(sale.setTenderStatus.mock.invocationCallOrder[0]);
+  });
+
+  it.each([
+    ['SA3: a non-string intent', { ...authorized, providerRefs: { paymentIntentId: 7 } }],
+    ['SA3b: a decline carrying an intent', { ...withIntent, outcome: 'declined' }],
+  ] as const)('%s does not set the intent', async (_label, result) => {
+    const sale = { ...fakeSale(), setTenderIntent: vi.fn().mockReturnValue(true) };
+    await collectTerminalLeg({ ...input, method: serverMethod, sale, driver: stub(async () => result) });
+    expect(sale.setTenderIntent).not.toHaveBeenCalled();
+  });
+
+  it('SA4: a partial authorization keeps the intent on the pending leg', async () => {
+    const sale = liveSale();
+    const collection = sale.start(stub(async () => ({ ...withIntent, amountMinor: 600 })), serverMethod);
+    await act(async () => { await collection; });
+    expect(sale.result.current.order.payments[0]).toMatchObject({
+      status: 'pending', partial: { status: 'authorized', chargedMinor: 600 }, paymentIntentId: 'pi_1',
+    });
+  });
+});
+
 describe('collectTerminalLeg units (#1702)', () => {
   it('K1 records the pick on the pending leg', async () => {
     const sale = fakeSale();

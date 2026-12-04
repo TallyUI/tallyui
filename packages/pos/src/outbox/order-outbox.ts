@@ -4,7 +4,9 @@ import { BehaviorSubject, type Observable, type Subscription } from 'rxjs';
 import { outboxLogger } from './logger';
 import type { LogSyncRecord, SyncRecordOutcome } from '../logging';
 import { toOrderCreateEnvelope, toOrderUpdateEnvelope, UnsupportedOrderVersionError, UPDATE_UNSENDABLE, UPDATE_UNSENDABLE_MESSAGE, uuidv7, replacedOrderIds, settledOnStore, storeOrderLeft, type PosOrder, type PosOrderServerFailures } from '../pos-order';
+import { adminRejected } from '../pos-order/admin-rejected';
 import { freezeSentForm } from '../pos-order/finalize';
+import { attentionHandled } from '../pos-order/needs-attention';
 import { countFresh, readFresh } from '../rxdb';
 import { createBackendNotFound, type BackendNotFound } from './backend-not-found';
 import { DEFAULT_INITIAL_BACKOFF_MS, DEFAULT_MAX_BACKOFF_MS, retryDelay } from './retry-delay';
@@ -17,6 +19,9 @@ const AUTH_FAILURES_BEFORE_PROMPT = 3;
 // command id could duplicate it, so requeue() leaves these for manual reconciliation.
 const NOT_REQUEUEABLE = new Set(['idempotency_mismatch', 'coupon_invalid', 'total_mismatch']);
 
+// The server does not store these refusals, so the same command applies once the store is fixed (ADR-038, #1741).
+const SAME_COMMAND_CODES = new Set(['store_configuration', 'unsupported_currency', 'unsupported_tax_mode']);
+
 /** Whether the outbox resends a rejection with this code. */
 export function isRequeueable(code: string | undefined): boolean {
   return !NOT_REQUEUEABLE.has(code ?? '');
@@ -27,18 +32,20 @@ export function isRequeueable(code: string | undefined): boolean {
  * sale (`storeOrderId`) refused with `reopen_required` or `revision_conflict` needs a fresh reopen, not a resend
  * (ADR-090 gate 5). A pending order the outbox could not build as an update (`UPDATE_UNSENDABLE`): yes, it is tried again.
  * An order with a `storeSettlement` (#1101): never; the till is settling its store order instead.
+ * An admin-rejected sale (`adminRejected`): never; the rejection is a person's decision about that sale (desk, 4 Dec 2026).
  */
 export function isRequeueableOrder(order: Pick<PosOrder, 'syncStatus' | 'storeOrderId' | 'error' | 'storeSettlement'>): boolean {
   if (order.storeSettlement !== undefined) return false;
   return order.syncStatus === 'pending' ? order.error?.code === UPDATE_UNSENDABLE
     : order.syncStatus === 'rejected' && isRequeueable(order.error?.code)
+      && !adminRejected(order)
       && !(order.storeOrderId !== undefined && ['reopen_required', 'revision_conflict'].includes(order.error?.code ?? ''));
 }
 
 // The store's message in the refusal log is cut to this many characters, the cap connectors use for a foreign 426 message.
 const REFUSAL_LOG_MESSAGE_MAX = 200;
 
-/** An order's sync record, keyed by its durable `id` (a resend gets a new commandId). */
+/** An order's sync record, keyed by its durable `id` (a requeue can change its commandId). */
 const syncRecordOf = (orderId: string, outcome: SyncRecordOutcome): LogSyncRecord =>
   ({ collection: 'pos_orders', recordId: orderId, outcome });
 
@@ -78,7 +85,8 @@ export interface OrderOutboxOptions {
 export interface OrderOutbox {
   /** Sends pending orders until empty or retrying. Concurrent calls share one run. */
   flush(): Promise<void>;
-  /** Requeues rejected orders with a new commandId, or clears a pending update's unsendable mark, then flushes.
+  /** Requeues rejected orders (SAME_COMMAND_CODES keep their commandId and clear the attention mark; others get a new id),
+   * or clears a pending update's unsendable mark, then flushes.
    * Orders isRequeueableOrder refuses are left alone. Resolves to the number requeued. */
   requeue(orderIds?: string[]): Promise<number>;
   /** Removes the rejected order `orderId` from the collection, after any running flush ends. Resolves to true when
@@ -222,8 +230,8 @@ export function createOrderOutbox(options: OrderOutboxOptions): OrderOutbox {
     const refused = await readFresh(collection, { selector: { syncStatus: 'rejected' } });
     const successors = refused.length ? await readFresh(collection, { selector: { saleId: { $in: refused.map((order) => order.id) } } }) : [];
     const replaced = replacedOrderIds([...refused, ...successors]);
-    // A refused sale whose store order is settled on the store (#1101) no longer counts.
-    const rejected = refused.filter((order) => !replaced.has(order.id) && !settledOnStore(order)).length;
+    // A refusal settled on the store (#1101) or marked handled for its current command no longer counts.
+    const rejected = refused.filter((order) => !replaced.has(order.id) && !settledOnStore(order) && !attentionHandled(order)).length;
     state$.next({ ...state$.value, ...patch, pending, rejected, stuck: stuckState() });
   }
 
@@ -585,9 +593,17 @@ export function createOrderOutbox(options: OrderOutboxOptions): OrderOutbox {
             data.updatedAt = new Date(now()).toISOString();
             return data;
           }
+          const keepCommand = SAME_COMMAND_CODES.has(data.error?.code ?? '');
           data.syncStatus = 'pending';
           delete data.error;
           delete data.serverFailures;
+          data.updatedAt = new Date(now()).toISOString();
+          // Resend the unstored command with its original id and version.
+          if (keepCommand) {
+            // A kept commandId would keep the order hidden if refused again.
+            delete data.attentionHandledFor;
+            return data;
+          }
           // A new commandId is a new idempotency key, so the next send chooses its version afresh.
           delete data.sentVersion;
           delete data.downgradedFrom;
@@ -596,7 +612,6 @@ export function createOrderOutbox(options: OrderOutboxOptions): OrderOutbox {
           // unchanged; so the resend of a row whose order the store created (storeOrderLeft, #1101) carries that order's
           // clientOrderId again.
           data.commandId = uuidv7();
-          data.updatedAt = new Date(now()).toISOString();
           return data;
         });
         if (changed) { count++; attempts.delete(oldCommandId); }
