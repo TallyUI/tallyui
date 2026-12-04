@@ -11,6 +11,8 @@ const closure: StoreClosure = {
   id: 'c1', registerId: 'r1', sessionId: 's1', number: 1, reason: 'end_of_day', businessDay: today,
   openedAt: `${today}T08:00:00Z`, closedAt: `${today}T17:00:00Z`, printCount: 0, unsyncedCount: 0,
 };
+const correction: Correction = { id: 8, type: 'recount', reason: '', created_at: closure.closedAt,
+  actor: { id: 'ana', name: 'Ana' }, approver: null, figures: { counted: { cash: 100 } } };
 const local: Closure = {
   id: 'device', server_closure_id: 'c1', register_id: 'r1', session_id: 's1', number: 1, business_day: today,
   opened_at: closure.openedAt, closed_at: closure.closedAt, print_count: 0, unsynced_count: 0, unsynced_total_minor: 0,
@@ -28,8 +30,9 @@ function setup() {
 
 function deferred<Value>() {
   let resolve!: (value: Value) => void;
-  const promise = new Promise<Value>(done => { resolve = done; });
-  return { promise, resolve };
+  let reject!: (error: Error) => void;
+  const promise = new Promise<Value>((done, fail) => { resolve = done; reject = fail; });
+  return { promise, resolve, reject };
 }
 
 it('pages closures.list 50 at a time and loadMore reads the next page', async () => {
@@ -75,14 +78,92 @@ it('reads corrections for corrected rows, at most 3 at a time', async () => {
   const { result } = renderHook(() => useClosureRows(options));
   await waitFor(() => expect(get).toHaveBeenCalledTimes(3));
   expect(get.mock.calls).toEqual(items.slice(0, 3).map(item => [context, item.id]));
-  const correction: Correction = { id: 8, type: 'recount', reason: '', created_at: closure.closedAt,
-    actor: { id: 'ana', name: 'Ana' }, approver: null, figures: { counted: { cash: 100 } } };
   for (const [index, item] of items.entries()) {
     const corrections = [{ ...correction, id: index + 1 }];
     await act(async () => pending[index].resolve({ ...item, corrections }));
     expect(get).toHaveBeenCalledTimes(Math.min(4 + index, items.length));
     expect(result.current.rows[index].closure.corrections).toEqual(corrections);
   }
+});
+
+it('a page read in flight across an offline flip is ignored and page 2 is still read', async () => {
+  const { list, options } = setup();
+  const first = deferred<Awaited<ReturnType<ClosureReads['list']>>>();
+  const second = deferred<Awaited<ReturnType<ClosureReads['list']>>>();
+  list.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise)
+    .mockResolvedValueOnce({ items: [{ ...closure, id: 'c2' }], hasMore: false });
+  const { result, rerender } = renderHook(({ online }) => useClosureRows({ ...options, online }),
+    { initialProps: { online: true } });
+  rerender({ online: false });
+  rerender({ online: true });
+  expect(list.mock.calls.map(([, query]) => query?.page)).toEqual([1, 1]);
+  const page = { items: [closure], hasMore: true };
+  await act(async () => first.resolve(page));
+  expect(result.current.status).toBe('loading');
+  expect(result.current.rows).toEqual([]);
+  await act(async () => second.resolve(page));
+  await act(() => result.current.loadMore());
+  expect(list.mock.calls.map(([, query]) => query?.page)).toEqual([1, 1, 2]);
+  expect(result.current.rows.map(row => row.closure.id)).toEqual(['c1', 'c2']);
+});
+
+it('a correction read that fails is read again after coming back online', async () => {
+  const { get, list, options } = setup();
+  list.mockResolvedValue({ items: [{ ...closure, correctionsCount: 1 }], hasMore: false });
+  get.mockRejectedValueOnce(new Error('failed')).mockResolvedValueOnce({ ...closure, corrections: [correction] });
+  const { result, rerender } = renderHook(({ online }) => useClosureRows({ ...options, online }),
+    { initialProps: { online: true } });
+  await waitFor(() => expect(get).toHaveBeenCalledTimes(1));
+  rerender({ online: true });
+  expect(result.current.rows[0].closure.corrections).toBeUndefined();
+  expect(get).toHaveBeenCalledTimes(1);
+  rerender({ online: false });
+  rerender({ online: true });
+  await waitFor(() => expect(result.current.rows[0]?.closure.corrections).toEqual([correction]));
+  expect(get).toHaveBeenCalledTimes(2);
+});
+
+it('a correction answer from before an offline flip is dropped and read again', async () => {
+  const { get, list, options } = setup();
+  list.mockResolvedValue({ items: [{ ...closure, correctionsCount: 1 }], hasMore: false });
+  const first = deferred<StoreClosure>();
+  const second = deferred<StoreClosure>();
+  get.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+  const { result, rerender } = renderHook(({ online }) => useClosureRows({ ...options, online }),
+    { initialProps: { online: true } });
+  await waitFor(() => expect(get).toHaveBeenCalledTimes(1));
+  rerender({ online: false });
+  rerender({ online: true });
+  await waitFor(() => expect(get).toHaveBeenCalledTimes(2));
+  await act(async () => first.reject(new Error('stale')));
+  await act(async () => second.resolve({ ...closure, corrections: [correction] }));
+  expect(result.current.rows[0].closure.corrections).toEqual([correction]);
+  expect(get).toHaveBeenCalledTimes(2);
+});
+
+it('a connector or context change drops the old page and reads page 1 again', async () => {
+  const { list, options } = setup();
+  const first = deferred<Awaited<ReturnType<ClosureReads['list']>>>();
+  list.mockReturnValueOnce(first.promise);
+  const { result, rerender } = renderHook(props => useClosureRows({ ...options, context: props.context }),
+    { initialProps: { context } });
+  const replacement = { ...context, headers: { Authorization: 'new' } };
+  rerender({ context: replacement });
+  await waitFor(() => expect(result.current.status).toBe('ready'));
+  await act(async () => first.resolve({ items: [{ ...closure, id: 'stale' }], hasMore: true }));
+  expect(result.current.rows.map(row => row.closure)).toEqual([closure]);
+  expect(list).toHaveBeenNthCalledWith(2, replacement, expect.objectContaining({ page: 1 }));
+});
+
+it('the cashier fill stops once enough rows show', async () => {
+  const { list, options } = setup();
+  const items = Array.from({ length: 50 }, (_, index) => ({ ...closure, id: String(index), closedBy: { id: 'ana' } }));
+  list.mockResolvedValueOnce({ items, hasMore: true });
+  const { result } = renderHook(() => useClosureRows({ ...options, scope: { ...scope, cashier: 'ana' } }));
+  await waitFor(() => expect(result.current.status).toBe('ready'));
+  expect(result.current.rows).toHaveLength(50);
+  expect(result.current.hasMore).toBe(true);
+  expect(list).toHaveBeenCalledTimes(1);
 });
 
 it('offline it is unavailable and names the rows this device does not hold', async () => {

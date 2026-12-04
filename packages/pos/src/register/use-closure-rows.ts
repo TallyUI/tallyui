@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ConnectorUnauthorizedError, type Correction, type StoreClosure, type SyncContext, type TallyConnector } from '@tallyui/core';
 import { clampClosureScope, mergeClosureRows, selectClosureRows, type ClosureListRow, type ClosureScope } from './closure-rows';
 import type { Closure } from './schemas';
@@ -9,6 +9,8 @@ export interface ClosureRowsOptions {
   context: SyncContext | null;
   /** The requested scope: clamped to `today` and the 92-day history when the store's closures are read. */
   scope: ClosureScope;
+  /** The store's own id (`StoreClosure.storeId`); when set, the store's closures for another store are not listed. */
+  storeId?: string;
   /** Today in store time, `yyyy-MM-dd`. */
   today: string;
   timezone: string;
@@ -44,15 +46,15 @@ type Held = Record<string, { count: number; corrections: Correction[] | null }>;
 type PageStatus = 'idle' | 'loading' | 'ready' | 'error' | 'denied';
 
 export function useClosureRows({ connector, context, scope, today, timezone, local, pendingIds = emptyIds,
-  boundRegisterId, online }: ClosureRowsOptions): ClosureRows {
+  boundRegisterId, storeId, online }: ClosureRowsOptions): ClosureRows {
   const reads = connector?.closures;
   const needsServer = !!reads && !!context;
   const effective = needsServer ? clampClosureScope(scope, today) : {
     from: today, to: today, registerId: boundRegisterId ?? 'unbound', storeKey: scope.storeKey, cashier: scope.cashier,
   };
-  const key = JSON.stringify(effective);
+  const key = JSON.stringify({ ...effective, storeId });
   const source = useMemo(() => ({ key, connector, context }), [key, connector, context]);
-  const initial = { source, key, rows: [] as StoreClosure[], next: 1, target: 0, more: true,
+  const initial = { source, key, gen: {} as object, rows: [] as StoreClosure[], next: 1, target: 0, more: true,
     status: 'idle' as PageStatus, held: {} as Held };
   const [page, setPage] = useState(initial);
   const [wasOnline, setWasOnline] = useState(online);
@@ -62,39 +64,41 @@ export function useClosureRows({ connector, context, scope, today, timezone, loc
     setPage({ ...initial, held: Object.fromEntries(Object.entries(page.held).filter(([, answer]) => answer.corrections !== null)) });
   }
 
-  const rows = mergeClosureRows({ server: page.rows, local, pendingIds, scope: effective, timezone });
+  const { gen } = page;
+  const rows = mergeClosureRows({ server: page.rows, local, pendingIds, scope: effective, timezone, storeId });
   const fillCashierPage = effective.cashier !== undefined && rows.length < page.target && page.more && page.status === 'ready';
   const { from: after, to: before, registerId } = effective;
   const loadMore = useCallback(async () => {
     if (!online || !needsServer || !page.more || page.status === 'loading' || page.status === 'denied') return;
     const target = fillCashierPage ? page.target : rows.length + PAGE_SIZE;
-    setPage(current => current.source !== source ? current : { ...current, target, status: 'loading' });
+    const requested = page.next;
+    setPage(current => current.gen !== gen ? current : { ...current, target, status: 'loading' });
     try {
       const { items, hasMore } = await reads.list(context, {
-        registerId: registerId || undefined, after, before, page: page.next, perPage: PAGE_SIZE,
+        registerId: registerId || undefined, after, before, page: requested, perPage: PAGE_SIZE,
       });
-      setPage(current => current.source !== source ? current : {
-        ...current, rows: [...current.rows, ...items], next: current.next + 1, more: hasMore, status: 'ready',
+      setPage(current => current.gen !== gen ? current : {
+        ...current, rows: [...current.rows, ...items], next: requested + 1, more: hasMore, status: 'ready',
       });
     } catch (error) {
       const status = error instanceof ConnectorUnauthorizedError ? 'denied' : 'error';
-      setPage(current => current.source !== source ? current : { ...current, status });
+      setPage(current => current.gen !== gen ? current : { ...current, status });
     }
-  }, [online, needsServer, page.more, page.status, page.target, page.next, fillCashierPage, rows.length, source, reads, context, registerId, after, before]);
+  }, [online, needsServer, page.more, page.status, page.target, page.next, fillCashierPage, rows.length, gen, reads, context, registerId, after, before]);
   useEffect(() => {
     if (needsServer && (page.status === 'idle' || fillCashierPage)) void loadMore();
   }, [needsServer, page.status, fillCashierPage, loadMore]);
 
-  const inFlight = useRef(new Set<string>());
+  const inFlight = useMemo(() => ({ gen, keys: new Set<string>() }), [gen]);
   useEffect(() => {
     if (!needsServer || !online) return;
     for (const { closure } of rows) {
-      if (inFlight.current.size >= CORRECTION_READS) break;
+      if (inFlight.keys.size >= CORRECTION_READS) break;
       const { id, correctionsCount: count } = closure;
       const readKey = `${id}:${count}`;
       if (!count || count <= (closure.corrections?.length ?? 0) ||
-        page.held[id]?.count === count || inFlight.current.has(readKey)) continue;
-      inFlight.current.add(readKey);
+        page.held[id]?.count === count || inFlight.keys.has(readKey)) continue;
+      inFlight.keys.add(readKey);
       void (async () => {
         let corrections: Correction[] | null;
         try {
@@ -102,20 +106,20 @@ export function useClosureRows({ connector, context, scope, today, timezone, loc
         } catch {
           corrections = null;
         }
-        inFlight.current.delete(readKey);
-        setPage(current => current.source !== source ? { ...current } : {
+        inFlight.keys.delete(readKey);
+        setPage(current => current.gen !== inFlight.gen ? current : {
           ...current, held: { ...current.held, [id]: { count, corrections } },
         });
       })();
     }
-  }, [needsServer, online, rows, page.held, reads, context, source]);
+  }, [needsServer, online, rows, page.held, reads, context, inFlight]);
 
   const refreshRow = async (id: string) => {
     if (!needsServer) return;
     try {
       const detail = await reads.get(context, id);
       if (!detail) return;
-      setPage(current => current.source !== source ? current : {
+      setPage(current => current.gen !== gen ? current : {
         ...current, rows: current.rows.some(row => row.id === id)
           ? current.rows.map(row => row.id === id ? detail : row) : [...current.rows, detail],
       });

@@ -156,6 +156,24 @@ it('merge: store-only and local-only rows both list, newest day first then newes
   ]);
 });
 
+it('merge: an applied row never fills figures the store left out', () => {
+  const local = row({ id: 'device', server_closure_id: 'server', expected: { cash: 100 }, variance: { cash: -10 } });
+  const server = storeClosureOf(local);
+  delete server.expected;
+  delete server.variance;
+  const [{ closure }] = mergeClosureRows({ ...mergeOptions, local: [local], server: [server] });
+  expect('expected' in closure).toBe(false);
+  expect('variance' in closure).toBe(false);
+});
+
+it("merge: drops the store's rows for another store when storeId is given", () => {
+  const unnamed = storeClosureOf(row({ id: 'unnamed' }));
+  const server = [{ ...unnamed, id: 'a', storeId: '1' }, { ...unnamed, id: 'b', storeId: '2' }, unnamed];
+  const options = { ...mergeOptions, local: [], server };
+  expect(mergeClosureRows({ ...options, storeId: '1' }).map(row => row.closure)).toEqual([server[0], unnamed]);
+  expect(mergeClosureRows(options).map(row => row.closure)).toEqual(server);
+});
+
 it("merge: filters the store's rows by day, register and closer", () => {
   const closure = storeClosureOf(row({ closed_by: 'ana' }));
   const rows = mergeClosureRows({ ...mergeOptions, scope: { ...mergeScope, cashier: 'ana' }, local: [],

@@ -91,18 +91,20 @@ export function storeClosureOf(row: Closure): StoreClosure {
   };
 }
 
-/** v2's merge (use-closure-rows.ts:241-258) over the store's pages and this device's rows, within `scope`. */
-export function mergeClosureRows({ server, local, pendingIds, scope, timezone }: {
+/** v2's merge (use-closure-rows.ts:241-258) within `scope`, excluding store rows that name a different `storeId` when set. */
+export function mergeClosureRows({ server, local, pendingIds, scope, timezone, storeId }: {
   server: readonly StoreClosure[];
   local: readonly Closure[];
   /** Local closure ids (`Closure.id`) whose `closure.submit` the store has not applied. */
   pendingIds: ReadonlySet<string>;
+  storeId?: string;
   scope: ClosureScope;
   timezone: string;
 }): ClosureListRow[] {
   const scoped = selectClosureRows(local, scope, timezone);
   const byId = new Map<string, ClosureListRow>();
   for (const closure of server) {
+    if (storeId !== undefined && closure.storeId !== undefined && closure.storeId !== storeId) continue;
     byId.set(closure.id, { closure, day: closure.businessDay || businessDayOf(closure.openedAt, timezone), unsynced: false });
   }
   for (const row of scoped) {
