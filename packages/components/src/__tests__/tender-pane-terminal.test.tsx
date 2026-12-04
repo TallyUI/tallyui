@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, expect, it, vi } from 'vitest';
 import { defaultPaymentMethods, paymentMethodOf, type PaymentMethodDescriptor } from '@tallyui/core';
 import {
-  capturedMinor, createPaymentDriverRegistry, createSimulatedDriver, inMotionMinor, SIMULATED_PROVIDER,
+  capturedMinor, createPaymentDriverRegistry, createSimulatedDriver, inMotionMinor, PaymentStateUnknownError, SERVER_LEG_UNKNOWN, SIMULATED_PROVIDER,
   type CollectInput, type CollectResult, type DriverAvailability, type PaymentDriver, type PaymentDriverRegistry, type TenderAction, type TenderState,
 } from '@tallyui/pos';
 import { TenderPane, type TenderPaneProps } from '../sale/tender-pane';
@@ -380,6 +380,21 @@ it('beforeTake false collects nothing and releases the claim', { timeout: 20_000
   expect(collect).not.toHaveBeenCalled();
   expect(sale.order.payments).toHaveLength(0);
   expect(disabled('tender-take')).toBe(false);
+});
+
+it.each([true, false])('P1/P2: a held result leaves the reader view and is explained once (ledger: %s)', { timeout: 20_000 }, async (ledger) => {
+  const server = { ...reader, id: 'server-reader', capture: { mode: 'server', provider: SIMULATED_PROVIDER, hardware: null } };
+  const driver: PaymentDriver = { ...driverOf(), captureModes: ['server'], collect: vi.fn().mockRejectedValue(new PaymentStateUnknownError('pi_1')) };
+  start({ methods: [...defaultPaymentMethods(), server], drivers: registryOf(driver), ledger });
+  await connect(driver, 'sim-approve');
+  press('tender-method-server-reader');
+  await act(async () => { press('tender-take'); });
+  const [leg] = sale.order.payments;
+  expect(leg).toMatchObject({ status: 'pending', paymentIntentId: 'pi_1' });
+  expect(screen.queryByTestId('terminal-leg')).toBeNull();
+  expect(screen.queryByTestId('tender-terminal-unrecorded')).toBeNull();
+  expect(screen.getByTestId(ledger ? `tender-leg-${leg.id}-unknown` : 'tender-terminal-held').textContent).toBe(SERVER_LEG_UNKNOWN);
+  if (ledger) expect(screen.queryByTestId('tender-terminal-held')).toBeNull();
 });
 
 it('an unrecorded result shows the not-recorded alert, and a later cash take clears it', { timeout: 20_000 }, async () => {
