@@ -27,6 +27,7 @@ The cards appear in this order: Orders, Payments, Where sold, Top products, Cate
 | `onOpenCard` | `(card: SalesCardId) => void` | — | Opens the card's panel; omit for cards without a button |
 | `cashierName` | `(id: string) => string \| undefined` | — | A cashier id's display name; unknown or absent ids show “Unknown” |
 | `hide` | `SalesCardId[]` | — | Cards to leave out, for example one the backend's report cannot fill; the rest keep their order |
+| `allLeftOut` | `boolean` | `false` | The host left out every order of the period; the Orders card reads Every order is left out while it counts none |
 
 ### SalesCardId
 

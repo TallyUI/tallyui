@@ -23,6 +23,8 @@ export interface SalesCardsProps {
   cashierName?: (id: string) => string | undefined;
   /** Cards to leave out, e.g. one the backend's report cannot fill; the rest keep their order. Default: all nine, except that Brands shows only when some line has a brand or a cost. */
   hide?: SalesCardId[];
+  /** The host left out every order of the period (SalesCardPanel's Orders checklist): the Orders card reads "Every order is left out" while it counts none. */
+  allLeftOut?: boolean;
 }
 
 const SWATCHES = ['bg-primary', 'bg-info', 'bg-success', 'bg-warning', 'bg-destructive'];
@@ -120,7 +122,7 @@ function shares<T>(rows: T[], toShare: (row: T) => Omit<Share, 'swatch'>, otherT
   return [...head, { label: 'Other', value: total, text: otherText(total), swatch: OTHER_SWATCH }];
 }
 
-export function SalesCards({ figures, currency, onOpenCard, cashierName, hide }: SalesCardsProps): JSX.Element {
+export function SalesCards({ figures, currency, onOpenCard, cashierName, hide, allLeftOut }: SalesCardsProps): JSX.Element {
   const formatMoney = useFormatMoney();
   const money = (minor: number) => formatMoney({ amount: minor, currency }) ?? '';
   const { totals, payments, whereSold, products, categories, brands, cashiers, taxes, refunds } = figures;
@@ -156,7 +158,7 @@ export function SalesCards({ figures, currency, onOpenCard, cashierName, hide }:
   return (
     <View testID="sales-cards" className="flex-row flex-wrap gap-4">
       {shows('orders') && (<ReportCard id="orders" name="Orders" figure={String(totals.orderCount)} {...card}>
-        {totals.orderCount === 0 ? <Empty testID="card-orders-empty">No orders in this period</Empty> : (
+        {totals.orderCount === 0 ? <Empty testID="card-orders-empty">{allLeftOut ? 'Every order is left out' : 'No orders in this period'}</Empty> : (
           <View className="gap-2">
             <StatGrid stats={[
               { label: 'Average order', value: money(totals.averageMinor) },

@@ -81,6 +81,16 @@ describe('SalesRoom cards', () => {
     expect(text('card-orders-cost-missing')).toBe('Cost missing on 2 of 2 items');
   });
 
+  it("reads 'Every order is left out' when the host left out every order", () => {
+    setup(salesFigures({ orders: [], range: day, timezone: 'UTC' }), { allLeftOut: true });
+    expect(text('card-orders-empty')).toBe('Every order is left out');
+  });
+
+  it('allLeftOut is ignored while the card counts orders', () => {
+    setup(salesFigures({ orders, range: day, timezone: 'UTC' }), { allLeftOut: true });
+    expect(screen.queryByTestId('card-orders-empty')).toBeNull();
+  });
+
   it('the Orders card shows Median and Largest', () => {
     const figures = salesFigures({ orders, range: day, timezone: 'UTC' });
     setup(figures);
