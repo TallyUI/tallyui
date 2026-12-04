@@ -70,7 +70,7 @@ describe('Tooltip', () => {
   });
 
   it('on web measures the trigger with measureInWindow, not measure', () => {
-    renderTooltip();
+    renderTooltip({ delayDuration: 0 });
     const trigger = screen.getByTestId('trigger');
     const measure = vi.fn();
     const measureInWindow = vi.fn();
@@ -80,10 +80,65 @@ describe('Tooltip', () => {
     expect(measure).not.toHaveBeenCalled();
   });
 
-  it('hover opens at once when delayDuration is omitted', () => {
+  it('hover opens after 700 ms when delayDuration is omitted, as v2 on web', () => {
+    vi.useFakeTimers();
     renderTooltip();
     hover(screen.getByTestId('trigger'));
+    advance(699);
+    expect(screen.queryByTestId('content')).toBeNull();
+    advance(1);
     expect(screen.getByTestId('content')).toBeTruthy();
+  });
+
+  it('delayDuration 0 opens at once', () => {
+    renderTooltip({ delayDuration: 0 });
+    hover(screen.getByTestId('trigger'));
+    expect(screen.getByTestId('content')).toBeTruthy();
+  });
+
+  it('a re-hover within 300 ms of a close opens at once; after 300 ms the delay applies again', () => {
+    vi.useFakeTimers();
+    renderTooltip();
+    const trigger = screen.getByTestId('trigger');
+    hover(trigger);
+    advance(700);
+    expect(screen.getByTestId('content')).toBeTruthy();
+    leave(trigger);
+    expect(screen.queryByTestId('content')).toBeNull();
+    advance(299);
+    hover(trigger);
+    expect(screen.getByTestId('content')).toBeTruthy();
+    leave(trigger);
+    advance(300);
+    hover(trigger);
+    expect(screen.queryByTestId('content')).toBeNull();
+    advance(700);
+    expect(screen.getByTestId('content')).toBeTruthy();
+  });
+
+  it('the skip window belongs to one tooltip', () => {
+    vi.useFakeTimers();
+    render(
+      <>
+        <Tooltip.Root>
+          <Tooltip.Trigger testID="t1" />
+          <Tooltip.Content testID="c1" />
+        </Tooltip.Root>
+        <Tooltip.Root>
+          <Tooltip.Trigger testID="t2" />
+          <Tooltip.Content testID="c2" />
+        </Tooltip.Root>
+      </>
+    );
+    const first = screen.getByTestId('t1');
+    hover(first);
+    advance(700);
+    expect(screen.getByTestId('c1')).toBeTruthy();
+    leave(first);
+    hover(screen.getByTestId('t2'));
+    expect(screen.queryByTestId('c2')).toBeNull();
+    advance(700);
+    expect(screen.getByTestId('c2')).toBeTruthy();
   });
 
   it('a press does not open the tooltip and calls the trigger onPress once', () => {
@@ -174,7 +229,7 @@ describe('Tooltip', () => {
 
   it('supports controlled mode: a hover calls onOpenChange(true)', () => {
     const onOpenChange = vi.fn();
-    renderTooltip({ open: false, onOpenChange });
+    renderTooltip({ open: false, onOpenChange, delayDuration: 0 });
     hover(screen.getByTestId('trigger'));
     expect(onOpenChange).toHaveBeenCalledWith(true);
     expect(screen.queryByTestId('content')).toBeNull();
@@ -196,7 +251,7 @@ describe('Tooltip', () => {
     render(
       <div>
         <PortalHost />
-        <Tooltip.Root>
+        <Tooltip.Root delayDuration={0}>
           <Tooltip.Trigger asChild>
             <Pressable testID="child" onPress={childPress} />
           </Tooltip.Trigger>
