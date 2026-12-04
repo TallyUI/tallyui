@@ -748,6 +748,40 @@ describe('readWooCapabilities', () => {
     expect(caps?.customLineFacts).toStrictEqual({ virtual: true, downloadable: true });
   });
 
+  it.each([
+    ['2.0.7', { capabilities: ['products_id_fast_path'] }],
+    ['2.0.10', {}],
+  ] as const)('D1: a stock %s store with decimal_qty on declares decimalQuantity 1', async (wcpos_version, status) => {
+    storesBody = [{ ...stores[0], decimal_qty: true }];
+    statusBody = status;
+    siteBody = { wcpos_version };
+    expect(await readWooCapabilities(context)).toMatchObject({ orderCreate: 14, decimalQuantity: 1 });
+  });
+
+  it.each([false, undefined, 'yes'])('D2: a stock 2.0.7 store with decimal_qty %j declares no decimalQuantity', async (decimal_qty) => {
+    if (decimal_qty !== undefined) storesBody = [{ ...stores[0], decimal_qty }];
+    statusBody = { capabilities: ['products_id_fast_path'] };
+    siteBody = { wcpos_version: '2.0.7' };
+    const caps = await readWooCapabilities(context);
+    expect(caps).toMatchObject({ orderCreate: 14 });
+    expect(caps).not.toHaveProperty('decimalQuantity');
+  });
+
+  it.each([
+    ['stock 2.0.6', 6, {}, '2.0.6'],
+    ['stock 1.10.20', 7, {}, '1.10.20'],
+    ['fork on 2.0.7', 8, { capabilities: ['order_create_v5'] }, '2.0.7'],
+    ['failed /status on 2.0.7', 3, undefined, '2.0.7'],
+  ] as const)('D3: %s with decimal_qty on declares no decimalQuantity', async (_name, orderCreate, status, wcpos_version) => {
+    storesBody = [{ ...stores[0], decimal_qty: true }];
+    if (status === undefined) fetchMock.mockResolvedValueOnce(Response.json(storesBody)).mockResolvedValueOnce(new Response(null, { status: 500 }));
+    else statusBody = status;
+    siteBody = { wcpos_version };
+    const caps = await readWooCapabilities(context);
+    expect(caps).toMatchObject({ orderCreate });
+    expect(caps).not.toHaveProperty('decimalQuantity');
+  });
+
   // Desk ruling, 3 Dec 2026: no exemption-reason capability on Woo. Every stock 2.0.7 exclusive store declares taxExempt,
   // so the off row is the inclusive store (K4).
   it.each([

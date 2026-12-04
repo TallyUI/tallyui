@@ -343,3 +343,11 @@ describe('parseInfoCapabilities C1–C4 customLineFacts (ADR-099)', () => {
     expect(warn).toHaveBeenCalledExactlyOnceWith('customLineFacts: expected an object of true flags');
   });
 });
+
+describe('parseInfoCapabilities decimalQuantity (ADR-091)', () => {
+  it('ignores decimalQuantity without warning', () => {
+    const warn = vi.fn();
+    expect(parseInfoCapabilities({ contracts: { 'order.create': [1, 14] }, decimalQuantity: 1 }, warn)).not.toHaveProperty('decimalQuantity');
+    expect(warn).not.toHaveBeenCalled();
+  });
+});
