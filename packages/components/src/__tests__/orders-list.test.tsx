@@ -283,6 +283,13 @@ describe('OrdersList', () => {
     expect(screen.getAllByText("The terminal's payment reference couldn't be kept; the payment is recorded without it.")).toHaveLength(2);
   });
 
+  it('explains why the store records an older card payment under a new id', () => {
+    render(<OrdersList orders={[order('local', { syncStatus: 'applied', localWarnings: [
+      { code: 'payment_id_renewed', paymentId: '0192aaaa-bbbb-7ccc-8ddd-eeee12345678' },
+    ] })]} onRetry={async () => 0} />);
+    expect(screen.getAllByText('This card payment was taken before an update, so the store records it under a new payment id.')).toHaveLength(2);
+  });
+
   it('shows only Recent when no order needs attention, with each status label, money and date', () => {
     render(<OrdersList orders={[order('a'), order('b', { syncStatus: 'applied', serverRefs: { orderId: 'o', displayId: '42', totalMinor: 1200 } })]}
       onRetry={async () => 0} formatDate={formatDate} />);

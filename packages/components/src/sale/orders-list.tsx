@@ -168,6 +168,7 @@ export function OrderSyncNotices({ order, stuck, children }: OrderSyncNoticesPro
     {order.localWarnings?.map((warning, index) => <Text key={index} className="text-foreground">
       {warning.code === 'customer_omitted'
         ? `The customer's ${warning.field} couldn't be sent to the store, so the order isn't linked to them.`
+        : warning.code === 'payment_id_renewed' ? 'This card payment was taken before an update, so the store records it under a new payment id.'
         : "The terminal's payment reference couldn't be kept; the payment is recorded without it."}
     </Text>)}
     {noteDelivery(order) === 'not_sent' ? <Text testID={`order-note-not-sent-${order.id}`} className="text-foreground">{NOTE_NOT_SENT}</Text> : null}

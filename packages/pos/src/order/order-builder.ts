@@ -3,6 +3,7 @@ import { resolvePrice, woocommerceTax, type woocommerceCoupons, type OrderCreate
 import type { TaxContext, WooRate } from '../tax/types';
 import { taxMicros, roundMicrosToMinor, roundedTaxByRate, MICROS_PER_MINOR } from '../tax/exact';
 import { taxLogger } from '../tax/tax-provider';
+import { isUuid } from '../pos-order/uuidv7';
 import { capturedMinor, canMoveLeg, countsTowardPaid, isInMotion, legStatus, type PaymentLegStatus } from '../tender/payment-legs';
 import { rederiveParts } from '../tender/cash-rounding';
 import { allocateOrderDiscount } from './allocate-order-discount';
@@ -219,6 +220,8 @@ export interface OrderBuilder {
   setPaymentStatus(paymentId: string, status: PaymentLegStatus, takenAt?: string, sessionId?: string): boolean;
   /** Records a server-capture leg's payment intent. False (nothing changes) for an unknown, locked or non-server leg, an intent that is not 1 to 255 characters, or a leg that already holds a different intent; true without a change when it holds the same one. */
   setPaymentIntent(paymentId: string, paymentIntentId: string): boolean;
+  /** Records the UUIDv7 a pre-6.11 server leg (its own id not a UUID) is stored and sent under (`Payment.serverPaymentId`); the leg keeps its id. False (nothing changes) for an unknown, locked or non-server leg, a leg whose id is already a UUID, or a value that is not a UUID; a leg that already holds one answers whether it is the same, without a change. */
+  setServerPaymentId(paymentId: string, serverPaymentId: string): boolean;
   setPaymentPartial(id: string, partial: NonNullable<Payment['partial']>): boolean;
   resolvePaymentPartial(id: string, resolution: 'voided' | 'refunded', resolvedBy: string, resolvedAt: string): boolean;
   removePayment(paymentId: string): void;
@@ -947,6 +950,15 @@ export function createOrderBuilder(options: OrderBuilderOptions): OrderBuilder {
         || typeof paymentIntentId !== 'string' || paymentIntentId.length < 1 || paymentIntentId.length > 255) return false;
       if (payment.paymentIntentId !== undefined) return payment.paymentIntentId === paymentIntentId;
       payments = payments.map((leg) => leg.id === paymentId ? { ...leg, paymentIntentId } : leg);
+      emit();
+      return true;
+    },
+
+    setServerPaymentId(paymentId, serverPaymentId) {
+      const payment = payments.find((leg) => leg.id === paymentId);
+      if (!payment || payment.locked || payment.captureMode !== 'server' || isUuid(payment.id) || !isUuid(serverPaymentId)) return false;
+      if (payment.serverPaymentId !== undefined) return payment.serverPaymentId === serverPaymentId;
+      payments = payments.map((leg) => leg.id === paymentId ? { ...leg, serverPaymentId } : leg);
       emit();
       return true;
     },

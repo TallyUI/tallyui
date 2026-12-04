@@ -17,6 +17,7 @@ import { collectTerminalLeg as collectTerminalLegOf, type CollectTerminalLegInpu
 import { resolvePartialLeg as resolvePartialLegOf, type ResolvePartialLegResult } from '../payment-driver/resolve-partial-leg';
 import type { PaymentDriver } from '../payment-driver/types';
 import { finalizeOrder, uuidv7, type PosOrder } from '../pos-order';
+import { isUuid } from '../pos-order/uuidv7';
 import { AFTER_CLOSE_PAYMENTS_CHANGED, afterCloseChanged, MESSAGE_NAME_MAX, referenceError, referenceReason, withSentForm } from '../pos-order/finalize';
 import { CUSTOM_LINE_FACTS_ORDER_CREATE_VERSION, CUSTOMER_REFUSALS, customerRefusal, cutText, PAYLOAD_STRING_MAX, TAX_EXEMPT_REASON_ORDER_CREATE_VERSION } from '../pos-order/command';
 import { cashVoidRefusal, nearestPayableCash, remainderEntriesMinor, roundedPickTarget, roundedRemainder, settlesAtRoundedDue, writeOffLeg } from '../tender/cash-rounding';
@@ -1326,6 +1327,9 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       confirm(null);
       if (pending.current) return deliver(pending.current);
       setSaving(true);
+      for (const leg of builderNow.current.getSnapshot().payments) {
+        if (leg.captureMode === 'server' && countsTowardPaid(leg) && !isUuid(leg.id) && !leg.serverPaymentId) builderNow.current.setServerPaymentId(leg.id, uuidv7());
+      }
       const snapshot = builderNow.current.getSnapshot();
       if (snapshot.payments.some(isInMotion)) { setSaving(false); setError(PAYMENT_IN_MOTION); return; }
       if (couponsUnpriced()) { setSaving(false); setError(carriedCoupon() ? COUPON_CARRY_STALE : COUPONS_REPRICING); return; }
@@ -1336,8 +1340,9 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       const current = { ...snapshot, payments: snapshot.payments.filter(countsTowardPaid)
         .map((payment) => payment.takenAt === undefined && !payment.locked && !payment.reopened && !resumedTakenIds.current.includes(payment.id)
           ? { ...payment, takenAt: completedAt, ...(sessionId !== undefined && payment.sessionId === undefined ? { sessionId } : {}) } : payment) };
-      const localWarnings = current.payments.filter((payment) => droppedReferences.current.has(payment.id))
+      const localWarnings: NonNullable<PosOrder['localWarnings']> = current.payments.filter((payment) => droppedReferences.current.has(payment.id))
         .map((payment) => ({ code: 'payment_reference_dropped' as const, paymentId: payment.id }));
+      for (const payment of current.payments) if (payment.serverPaymentId) localWarnings.push({ code: 'payment_id_renewed' as const, paymentId: payment.id });
       let posOrder: PosOrder;
       try {
         posOrder = finalizeOrder(current, { registerId: opts.registerId, cashierRef: opts.cashierRef, capabilities: opts.capabilities,
