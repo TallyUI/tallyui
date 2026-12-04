@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { useEffect } from 'react';
 import { Text } from 'react-native';
 import { PortalHost } from '@tallyui/primitives';
@@ -241,16 +241,21 @@ describe('OrderDetail', () => {
     fireEvent.click(reopen);
     expect(onReopen).not.toHaveBeenCalled();
   });
-  it('(OD1) onClose draws Close before Receipt and Re-open and calls it on press', () => {
+  it('(OD1) onClose draws Close in the right-hand group before Receipt and Re-open, labelled Close, and calls it on press', () => {
     const onClose = vi.fn();
     const onReceipt = vi.fn();
     const onReopen = vi.fn();
-    render(<OrderDetail {...base} onClose={onClose} onReceipt={onReceipt} onReopen={onReopen} />);
+    render(<OrderDetail {...base} onSync={vi.fn()} onClose={onClose} onReceipt={onReceipt} onReopen={onReopen} />);
+    const sync = screen.getByTestId('order-detail-sync');
     const close = screen.getByTestId('order-detail-close');
     const receipt = screen.getByTestId('order-detail-receipt');
     const reopen = screen.getByTestId('order-detail-reopen');
+    expect(sync.compareDocumentPosition(close) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(close.compareDocumentPosition(receipt) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(receipt.compareDocumentPosition(reopen) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(close.parentElement).toBe(receipt.parentElement);
+    expect(close.parentElement).not.toBe(sync.parentElement);
+    expect(within(close).getByText('Close')).toBeDefined();
     fireEvent.click(close);
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(onReceipt).not.toHaveBeenCalled();
