@@ -16,6 +16,7 @@ export type ClosureFigures = {
   movements: { id: string; type: string; amountMinor: number; reason: string; voided: boolean; createdAtGmt?: string; createdBy?: string }[];
   transactionCount?: number;
   refundCount?: number;
+  cardsToCheck?: { count: number; amountMinor: number };
   cashiers: { id: string; name: string }[];
   taxRoundingMixed: boolean;
   taxIncludesStorePaid: boolean;
@@ -41,6 +42,9 @@ const known = <T extends Values>(values: T) =>
 export function closureFigures(closure: Pick<Closure, 'breakdowns'>): ClosureFigures {
   const b = closure.breakdowns;
   const float = record(b.opening_float) ?? {};
+  const cards = record(b.cards_to_check);
+  const count = integer(cards?.count);
+  const amountMinor = integer(cards?.amount_minor);
   const paymentMethods = entries(b.payment_methods).flatMap(([id, entry]) => {
     const salesMinor = integer(entry.sales_minor);
     const refundsMinor = integer(entry.refunds_minor);
@@ -74,6 +78,7 @@ export function closureFigures(closure: Pick<Closure, 'breakdowns'>): ClosureFig
       varianceMinor: integer(float.variance_minor),
     }),
     paymentMethods, taxRates, movements,
+    ...(count !== undefined && amountMinor !== undefined ? { cardsToCheck: { count, amountMinor } } : {}),
     ...known({ transactionCount: integer(b.transaction_count), refundCount: integer(b.refund_count) }),
     cashiers,
     taxRoundingMixed: b.tax_rounding_mixed === true,

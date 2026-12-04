@@ -53,6 +53,17 @@ it('a missing opening float is unknown, never 0 (#1261)', () => {
   expect([counts.transactionCount, counts.refundCount]).toEqual([undefined, undefined]);
 });
 
+it('reads the frozen count and amount of card payments to check', () => {
+  expect(closureFigures(withBreakdowns({ cards_to_check: { count: 2, amount_minor: 1200 } })).cardsToCheck)
+    .toEqual({ count: 2, amountMinor: 1200 });
+});
+
+it.each([{}, { cards_to_check: null }, { cards_to_check: { count: '2', amount_minor: 1200 } },
+  { cards_to_check: { count: 2 } }, { cards_to_check: { count: 1.5, amount_minor: 100 } },
+])('omits an absent or malformed card summary: %j', (breakdowns) => {
+  expect(closureFigures({ breakdowns }).cardsToCheck).toBeUndefined();
+});
+
 it('drops a payment method or tax rate whose money is not an integer', () => {
   const figures = closureFigures(withBreakdowns({
     payment_methods: {

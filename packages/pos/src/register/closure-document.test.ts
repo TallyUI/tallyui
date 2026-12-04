@@ -187,6 +187,20 @@ it('B3: the Z document prints REFUND_TAX_NOTE and the unassigned refund tax only
   expect(plain).not.toHaveProperty('refund_tax_unassigned');
   expect(plain.breakdowns).not.toHaveProperty('refunds_tax');
 });
+it('carries the count and formatted amount of card payments to check on the Z', () => {
+  const english = createClosureContext({ currency: context.currency, locale: context.locale, store: context.store });
+  const { closure } = buildClosureDocument({ ...row, breakdowns: { ...row.breakdowns,
+    cards_to_check: { count: 1, amount_minor: 700 } } }, english);
+  expect(closure.has_cards_to_check).toBe(true);
+  expect(closure.cards_to_check).toEqual({ name: 'Card payments to check', count: 1, amount: '7.00', amount_display: '$7.00' });
+});
+
+it('omits both card payments to check keys when there is no frozen summary', () => {
+  const { closure } = buildClosureDocument(row, context);
+  expect(closure).not.toHaveProperty('has_cards_to_check');
+  expect(closure).not.toHaveProperty('cards_to_check');
+});
+
 // Revert: omit local copy marking or number the X-report.
 it('marks local copies but never numbers or persists an X-report', () => {
   expect(buildClosureDocument({ ...row, print_count: 2 }, context).fiscal).toMatchObject({
