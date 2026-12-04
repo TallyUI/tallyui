@@ -826,6 +826,16 @@ describe('store settlements on the Z', () => {
     expect(closure.breakdowns.cards_to_check).toEqual({ count: 2, amount_minor: 1200 });
   });
 
+  it('leaves out an uncertain card leg taken in another session', async () => {
+    await ensureRegister(db.register_sessions, 'web');
+    const { id } = await openSession(db.register_sessions, input);
+    const plain = sale(id, 100_000), warned = sale(id, 200_000);
+    warned.payments[1] = { ...warned.payments[1], method: 'external', sessionId: 'earlier-session' };
+    warned.warnings = [{ code: 'payment_capture_uncertain', clientPaymentId: warned.payments[1].id, paymentIntentId: 'pi_1' }];
+    const closure = await close(id, 11800, [plain, warned]);
+    expect('cards_to_check' in closure.breakdowns).toBe(false);
+  });
+
   it('G7: an unsettled sale taken in a closed session contributes nothing to the next Z', async () => {
     await ensureRegister(db.register_sessions, 'web');
     const first = await openSession(db.register_sessions, input);
