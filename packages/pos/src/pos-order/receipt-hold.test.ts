@@ -82,14 +82,44 @@ describe('receiptHold', () => {
     { kind: 'null entry', raw: [null] },
     { kind: 'string entry', raw: ['payment_capture_failed'] },
     { kind: 'numeric code', raw: [{ code: 123 }] },
-  ])('RH3: a $kind does not hold the applied receipt', ({ raw }) => {
+  ])('RH3: a $kind fails closed', ({ raw }) => {
     const warnings = raw as unknown as PosOrder['warnings'];
-    expect(receiptHold(order, { ...stored, syncStatus: 'applied', warnings })).toBe('print');
+    expect(receiptHold(order, { ...stored, syncStatus: 'applied', warnings })).toBe('not_paid');
   });
 
   it('RH4: a malformed capture warning does not hold a cash receipt', () => {
     const paid = sale(cash);
     const warnings = [{ code: 'payment_capture_failed' }] as unknown as PosOrder['warnings'];
     expect(receiptHold(paid.order, { ...paid.stored, syncStatus: 'applied', warnings })).toBe('print');
+  });
+
+  it.each([
+    { code: 'payment_capture_failed', holdReleased: true },
+    { code: 'payment_capture_uncertain' },
+  ] as const)('RH5: $code holds a legacy reprint', (warning) => {
+    const legacy = sale(card).stored;
+    const warnings = [{ ...warning, clientPaymentId: legacy.payments[0].id, paymentIntentId: 'pi_1' }];
+    const applied = { ...legacy, syncStatus: 'applied', warnings } as const;
+    expect(receiptHold(applied, applied)).toBe('not_paid');
+  });
+
+  it.each([
+    { kind: 'undefined', warnings: undefined },
+    { kind: 'null', warnings: null as unknown as PosOrder['warnings'] },
+    { kind: 'empty', warnings: [] },
+    { kind: 'non-capture', warnings: [
+      { code: 'total_mismatch', expectedMinor: 1200, serverMinor: 1000 },
+      { code: 'insufficient_stock', variantId: 'blue', quantity: 1 },
+    ] },
+  ] satisfies { kind: string; warnings: PosOrder['warnings'] }[])('RH6: $kind warnings allow the applied receipt', ({ warnings }) => {
+    expect(receiptHold(order, { ...stored, syncStatus: 'applied', warnings })).toBe('print');
+  });
+
+  it.each([
+    { kind: 'nested', raw: [[{ code: 'payment_capture_failed' }]] },
+    { kind: 'upper-case', raw: [{ code: 'PAYMENT_CAPTURE_FAILED' }] },
+  ])('RH7: a $kind capture warning holds the applied receipt', ({ raw }) => {
+    const warnings = raw as unknown as PosOrder['warnings'];
+    expect(receiptHold(order, { ...stored, syncStatus: 'applied', warnings })).toBe('not_paid');
   });
 });
