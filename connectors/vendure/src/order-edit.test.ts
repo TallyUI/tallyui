@@ -171,6 +171,64 @@ describe('Vendure order edit', () => {
     expect(send.mock.calls[3]?.[1]?.signal?.aborted).toBe(false);
   });
 
+  it('moves the order back when the move to Modifying fails after Vendure committed it', async () => {
+    const caller = new AbortController();
+    const aborted = new DOMException('Aborted', 'AbortError');
+    const modifying = structuredClone(readEdit);
+    modifying.body.data.order.state = 'Modifying';
+    const { context, send, requests } = setup(readEdit);
+    send.mockImplementationOnce(async () => {
+      caller.abort();
+      throw aborted;
+    }).mockResolvedValueOnce(Response.json(modifying.body)).mockResolvedValueOnce(Response.json(backToSettled.body));
+    await expect(edit.update({ ...context, signal: caller.signal }, orderId, billing)).rejects.toBe(aborted);
+    expect(requests().at(-1).variables).toStrictEqual(back);
+    expect(send.mock.calls[2]?.[1]?.signal?.aborted).toBe(false);
+    expect(send.mock.calls[3]?.[1]?.signal?.aborted).toBe(false);
+  });
+
+  it('does not move the order when the move to Modifying failed before Vendure committed it', async () => {
+    const caller = new AbortController();
+    const aborted = new DOMException('Aborted', 'AbortError');
+    const { context, send } = setup(readEdit);
+    send.mockImplementationOnce(async () => {
+      caller.abort();
+      throw aborted;
+    }).mockResolvedValueOnce(Response.json(readEdit.body));
+    await expect(edit.update({ ...context, signal: caller.signal }, orderId, billing)).rejects.toBe(aborted);
+    expect(send).toHaveBeenCalledTimes(3);
+  });
+
+  it('rejects as left in Modifying when the move to Modifying fails and the way back fails', async () => {
+    const modifying = structuredClone(readEdit);
+    modifying.body.data.order.state = 'Modifying';
+    const refused = { status: 200, body: { data: { transitionOrderToState: {
+      errorCode: 'ORDER_STATE_TRANSITION_ERROR', message: 'Transition refused', transitionError: 'Cannot return to PaymentSettled',
+    } } } };
+    const { context, send } = setup(readEdit);
+    send.mockRejectedValueOnce(new Error('Connection lost'))
+      .mockResolvedValueOnce(Response.json(modifying.body)).mockResolvedValueOnce(Response.json(refused.body, { status: refused.status }));
+    await expect(edit.update(context, orderId, billing)).rejects.toThrow('order left in Modifying');
+  });
+
+  it('the way back has its own time limit', async () => {
+    const caller = new AbortController();
+    const aborted = new DOMException('Aborted', 'AbortError');
+    const { context, send } = setup(readEdit, toModifying);
+    send.mockImplementationOnce(async () => {
+      caller.abort();
+      throw aborted;
+    }).mockResolvedValueOnce(Response.json(backToSettled.body));
+    const timeout = vi.spyOn(AbortSignal, 'timeout');
+    try {
+      await expect(edit.update({ ...context, signal: caller.signal }, orderId, billing)).rejects.toBe(aborted);
+      expect(timeout).toHaveBeenCalledWith(30_000);
+      expect(send.mock.calls[3]?.[1]?.signal).toBe(timeout.mock.results[0].value);
+    } finally {
+      timeout.mockRestore();
+    }
+  });
+
   it('adds a missing billing address to an order that had none', async () => {
     const added = fixture.modifyNoBillingAddBilling;
     const golden = added.request.variables.input.updateBillingAddress;

@@ -3,6 +3,8 @@ import { gql, VendureApiError } from './replication/products';
 
 export const VENDURE_ORDER_EDIT_FIELDS: readonly OrderEditField[] = ['billingAddress', 'shippingAddress', 'status'];
 
+// The way back runs even after the caller gave up, so it gets its own time limit instead of the caller's signal.
+const WAY_BACK_TIMEOUT_MS = 30_000;
 const ADDR = 'fullName company streetLine1 streetLine2 city province postalCode countryCode phoneNumber';
 const ORDER = `id state nextStates totalWithTax billingAddress { ${ADDR} } shippingAddress { ${ADDR} }`;
 const READ = `query ($id: ID!) { order(id: $id) { ${ORDER} } }`;
@@ -57,8 +59,8 @@ async function transition(context: SyncContext, id: string, state: string, query
 
 async function transitionBack(context: SyncContext, id: string, state: string): Promise<RawOrder> {
   try {
-    // An aborted caller must not leave the order in Modifying.
-    const result = await transition({ ...context, signal: new AbortController().signal }, id, state);
+    // The way back has its own signal with a time limit.
+    const result = await transition({ ...context, signal: AbortSignal.timeout(WAY_BACK_TIMEOUT_MS) }, id, state);
     if ('errorCode' in result) throw new Error(result.transitionError);
     return result;
   } catch (error) {
@@ -103,6 +105,8 @@ export const vendureOrderEdit: OrderEdit = {
       }
     } catch (error) {
       if (error instanceof ConnectorUnauthorizedError && error.status === 403) return { status: 'refused', code: 'forbidden' };
+      const current = await readOrder({ ...context, signal: AbortSignal.timeout(WAY_BACK_TIMEOUT_MS) }, orderId);
+      if (current?.state === 'Modifying') await transitionBack(context, orderId, order.state);
       throw error;
     }
 
