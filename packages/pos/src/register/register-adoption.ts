@@ -64,7 +64,10 @@ async function renumberRefused(commands: RegisterCommandCollection, closures: Cl
     await (await commands.findOne(submit.key).exec())?.incrementalModify((doc) => {
       if (doc.commandId !== submit.commandId || doc.syncStatus !== submit.syncStatus) return doc;
       const { error: _refusal, ...rest } = doc;
-      return { ...rest, commandId: uuidv7(), syncStatus: 'pending', updatedAt: new Date().toISOString(), payload: { ...doc.payload,
+      // openingFloat is v4 only (desk ruling, 2026-12-04): a row 6.10.0 queued below v4 with it is requeued without it.
+      const { openingFloat, ...others } = doc.payload;
+      return { ...rest, commandId: uuidv7(), syncStatus: 'pending', updatedAt: new Date().toISOString(), payload: { ...others,
+        ...(doc.version >= 4 && openingFloat !== undefined ? { openingFloat } : {}),
         number, perpetualSalesTotalMinor: sales, perpetualRefundsTotalMinor: refunds } };
     });
   }
@@ -256,7 +259,7 @@ export class RegisterReapproveError extends Error {
 
 /**
  * ADR-082 d7: requeues a closure the store refused with either approval code, in its ledger place (the same key and
- * `seq`), with a new command id (the store replays a stored refusal for the old one), version 3, or 4 for a version-4 row (only v4 keeps the float), the new proof and
+ * `seq`), with a new command id (the store replays a stored refusal for the old one), version 4 only for a v4 row at contract 4 (otherwise version 3), the new proof and
  * approver, and every other payload field as it was. The local closure, its Z and the session are not rewritten.
  */
 export async function reapproveClosure({ commands, closureId, approval, approvedBy, registerContract, now }: {
@@ -272,7 +275,7 @@ export async function reapproveClosure({ commands, closureId, approval, approved
     await row.incrementalModify((doc) => {
       if (doc.syncStatus !== 'rejected' || !CLOSURE_HOLDING_REJECTIONS.has(doc.error?.code ?? '')) throw new RegisterReapproveError('REGISTER_REAPPROVE_NOT_REFUSED');
       const { error: _refusal, ...rest } = doc;
-      const version = Math.max(doc.version, 3);
+      const version = (registerContract ?? 0) >= 4 && doc.version >= 4 ? 4 : 3;
       const { openingFloat, ...others } = doc.payload;
       return { ...rest, commandId: uuidv7(), version, syncStatus: 'pending',
         payload: { ...others, ...(version >= 4 && openingFloat !== undefined ? { openingFloat } : {}), approval, approvedBy }, updatedAt: now ?? new Date().toISOString() };
