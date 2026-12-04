@@ -11,6 +11,7 @@ const deviceMethod = (id: string, provider: string) => ({
 });
 const deviceStripeA = deviceMethod('stripe-a', 'stripe');
 const deviceSimulated = deviceMethod('simulated', 'simulated');
+const serverSimulated = { ...deviceSimulated, capture: { ...deviceSimulated.capture, mode: 'server' } };
 const deviceStripeB = deviceMethod('stripe-b', 'stripe');
 
 describe('payment driver registry', () => {
@@ -79,6 +80,44 @@ describe('payment driver registry', () => {
     expect(methodForProvider([manualStripe], 'stripe')).toBeNull();
     expect(methodForProvider([manualStripe, deviceStripeB], 'stripe')).toBe(deviceStripeB);
     expect(methodForProvider([], 'stripe')).toBeNull();
+  });
+
+  it('captureModes absent means device only', () => {
+    const registry = createPaymentDriverRegistry();
+    const driver = createSimulatedDriver();
+    registry.register(driver);
+    expect(driverForMethod(registry, deviceSimulated)).toBe(driver);
+    expect(driverForMethod(registry, serverSimulated)).toBeUndefined();
+  });
+
+  it('a server driver takes only server methods', () => {
+    const registry = createPaymentDriverRegistry();
+    const driver = { ...createSimulatedDriver(), captureModes: ['server'] as const };
+    registry.register(driver);
+    expect(driverForMethod(registry, serverSimulated)).toBe(driver);
+    expect(driverForMethod(registry, deviceSimulated)).toBeUndefined();
+  });
+
+  it('a driver with both modes', () => {
+    const registry = createPaymentDriverRegistry();
+    const driver = { ...createSimulatedDriver(), captureModes: ['device', 'server'] as const };
+    registry.register(driver);
+    expect(driverForMethod(registry, deviceSimulated)).toBe(driver);
+    expect(driverForMethod(registry, serverSimulated)).toBe(driver);
+    for (const mode of ['manual', 'gateway', 'webview', 'stored_value']) {
+      expect(driverForMethod(registry, { ...deviceSimulated, capture: { ...deviceSimulated.capture, mode } })).toBeUndefined();
+    }
+  });
+
+  it('methodDrivers honours captureModes', () => {
+    const registry = createPaymentDriverRegistry();
+    const methods = [{ ...deviceSimulated, id: 'd' }, { ...serverSimulated, id: 's' }];
+    const device = createSimulatedDriver();
+    registry.register(device);
+    expect([...methodDrivers(registry, methods)]).toEqual([['d', device]]);
+    const both = { ...device, captureModes: ['device', 'server'] as const };
+    registry.register(both);
+    expect([...methodDrivers(registry, methods)]).toEqual([['d', both], ['s', both]]);
   });
 
   it('maps each method with a registered driver to that driver, in methods order', () => {

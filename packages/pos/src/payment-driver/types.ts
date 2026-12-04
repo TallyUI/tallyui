@@ -60,9 +60,14 @@ export interface DriverStatusSource {
   subscribe(listener: (status: DriverStatus) => void): () => void;
   get(): DriverStatus;
 }
+/** The capture modes a driver can take: `device` (the till drives a reader) or `server` (the store's server drives it). */
+export type DriverCaptureMode = 'device' | 'server';
+
 export interface PaymentDriver {
   /** Matches a payment method's `capture.provider`. */
   readonly provider: string;
+  /** The `capture.mode`s of the methods this driver takes; absent means `['device']`. A server-terminal driver declares `['server']` and is never paired with a `device` method. */
+  readonly captureModes?: readonly DriverCaptureMode[];
   readonly capabilities: DriverCapabilities;
   /** The tender pane calls this while it renders, on every render: keep it cheap and synchronous, and never throw (the pane does not catch). */
   availability(): DriverAvailability;

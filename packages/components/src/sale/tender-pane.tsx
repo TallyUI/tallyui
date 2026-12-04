@@ -9,7 +9,7 @@ import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState, 
 import { Pressable, Text, TextInput, View } from 'react-native';
 import { useFormatMoney, minorUnitDigits, wireMethodOf, type PaymentMethodDescriptor } from '@tallyui/core';
 import {
-  activePlan, CASH_PICK_ENTRIES_MAX, changeMinor, countsTowardPaid, evenSplitShareMinor, inMotionMinor, isInMotion, legStatus, lockedRefundDueMinor, nearestPayableCash, percentOfMinor, planLegs, quickTenderedAmounts, remainderEntriesMinor, roundedPickTarget, tenderRounding, tillLegsTheStoreRefuses, writeOffLeg,
+  activePlan, CASH_PICK_ENTRIES_MAX, changeMinor, countsTowardPaid, driverForMethod, evenSplitShareMinor, inMotionMinor, isInMotion, legStatus, lockedRefundDueMinor, nearestPayableCash, percentOfMinor, planLegs, quickTenderedAmounts, remainderEntriesMinor, roundedPickTarget, tenderRounding, tillLegsTheStoreRefuses, writeOffLeg,
   type PaymentDriver, type PaymentDriverRegistry, type TenderAction, type TenderKey, type TenderPlan, type TenderState, type useSale,
 } from '@tallyui/pos';
 import { cn } from '@tallyui/theme';
@@ -67,7 +67,7 @@ export interface TenderPaneProps {
   offline?: boolean;
   /** Adds WCPOS v2's Percent tile to the split strip: the cashier pays a whole percent of the rest. Default false. */
   percentSplit?: boolean;
-  /** Offers each `device` method whose `capture.provider` has a driver here: Send collects on its reader (collectTerminalLeg). Absent, only manual methods are offered. */
+  /** Offers a method when its provider's driver takes its capture mode: Send collects on its reader (collectTerminalLeg). Absent, only manual methods are offered. */
   drivers?: PaymentDriverRegistry;
   /** Opens the host's card-reader settings, from the reader line above the keypad (ReaderConnection's `onOpenSettings`). */
   onOpenReaderSettings?: () => void;
@@ -208,7 +208,8 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
     }
   }, [approvals, stage.kind, sale, taken]);
   const offered = offeredMethods(methods, drivers);
-  const blockedOf = offered.map((tile) => ({ tile, key: tile.capture.mode === 'device' ? unavailableKey(drivers?.get(tile.capture.provider)) : null }));
+  const driverOf = (descriptor: PaymentMethodDescriptor | null) => drivers ? driverForMethod(drivers, descriptor) : undefined;
+  const blockedOf = offered.map((tile) => ({ tile, key: unavailableKey(driverOf(tile)) }));
   const choosable = blockedOf.flatMap(({ tile, key }) => key === null ? [tile] : []);
   const unavailable = blockedOf.flatMap(({ tile, key }) => key === null ? [] : [{ tile, key }]);
   // The till's own voids read manual methods only: sale.voidTender cannot give back what a reader charged.
@@ -216,8 +217,8 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
   const descriptorOf = (id: string) => offered.find((method) => method.id === id);
   const method = state.methodId ? descriptorOf(state.methodId) ?? null : null;
   // A device method collects on its provider's reader (collectTerminalLeg); Send waits for a connected reader.
-  const device = method?.capture.mode === 'device';
-  const driver = device ? drivers?.get(method.capture.provider) : undefined;
+  const driver = driverOf(method);
+  const device = driver !== undefined;
   const driverStatus = useDriverStatus(driver);
   const ready = driverStatus.connection === 'connected' && driverStatus.reader !== null;
   if (stage.kind !== 'tender') return null;
@@ -465,7 +466,7 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
               if (!tile) return <View key={column} className="min-w-0 flex-1" />;
               const selected = tile.id === state.methodId;
               const Icon = tile.kind === 'cash' ? BanknoteIcon : CreditCardIcon;
-              const tileDevice = tile.capture.mode === 'device';
+              const tileDevice = driverOf(tile);
               return <View key={tile.id} className="min-w-0 flex-1">
                 <Pressable key={tile.id} testID={`tender-method-${tile.id}`} accessibilityRole="button" accessibilityState={{ selected: tile.id === state.methodId }}
                   // react-native-web does not render accessibilityState.selected.
@@ -474,7 +475,7 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
                   className={cn('min-h-16 items-center justify-center gap-1 rounded-md border bg-card px-2 py-2', selected ? 'border-primary bg-muted' : 'border-border')}>
                   <Icon size={20} testID={`tender-method-${tile.id}-icon`} />
                   <Text numberOfLines={2} className="text-center font-semibold text-foreground">{tile.title}</Text>
-                  {tileDevice ? <DeviceTileStatus id={tile.id} driver={drivers?.get(tile.capture.provider)} selected={selected} /> : null}
+                  {tileDevice ? <DeviceTileStatus id={tile.id} driver={tileDevice} selected={selected} /> : null}
                   {offline ? <Text testID={`tender-method-${tile.id}-offline`} className="text-sm text-muted-foreground">{t('tender.offline_tile')}</Text> : null}
                 </Pressable>
               </View>;

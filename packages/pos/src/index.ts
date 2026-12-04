@@ -55,7 +55,7 @@ export type { OrderDownloadProgress, OrderEditFormRows, OrderEditRowProps, Order
 export type { BasketLine } from './order';
 export { couponPricingBasis } from './order';
 export { hasUnresolvedPartial } from './order/types';
-export { QUANTITY_PLACES, isValidQuantity } from './order/quantity';
+export { QUANTITY_PLACES, isValidQuantity, lineGrossMinor, addQuantities } from './order/quantity';
 export type { OrderBuilder, OrderBuilderOptions, OrderCouponContext, StorePricedCoupon, StorePricedCouponContext } from './order';
 export type { OrderManager, OrderManagerOptions, ParkedOrderSummary } from './order';
 export type {
@@ -133,7 +133,7 @@ export type { DetectedBarcode, CameraDecoder, ViewfinderStatus, DecodeLoopOption
 export { collectTerminalLeg, resolvePartialLeg, createPaymentDriverRegistry, driverForMethod, methodDrivers, methodForProvider, createSimulatedDriver, SIMULATED_PROVIDER, SIMULATED_TIMING } from './payment-driver';
 export type {
   DriverCapabilities, ReaderInfo, DriverStatus, DriverAvailability, CollectInput,
-  CollectOutcome, CollectResult, DriverStatusSource, PaymentDriver, PaymentDriverRegistry,
+  CollectOutcome, CollectResult, DriverStatusSource, DriverCaptureMode, PaymentDriver, PaymentDriverRegistry,
   SimulatedReaderId, SimulatedDriverOptions,
   TerminalLegSale, CollectTerminalLegInput, TerminalLegOutcome, TerminalLegResult,
   PartialLegSale, ResolvePartialLegInput, ResolvePartialOutcome, ResolvePartialLegResult, VoidInput, VoidResult,
