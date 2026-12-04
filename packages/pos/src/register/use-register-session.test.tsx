@@ -709,6 +709,17 @@ const logged = (message: string, context: Record<string, unknown>) =>
     message, data: expect.objectContaining({ actor, context: expect.objectContaining(context) }),
   }));
 
+it('a sale with an uncertain capture is a card payment to check', async () => {
+  const session = await seed();
+  await sale('card', session.id, [{ method: 'external', amountMinor: 700 }], { syncStatus: 'applied', warnings: [
+    { code: 'payment_capture_uncertain', clientPaymentId: 'card-payment-0', paymentIntentId: 'pi_2' },
+  ] });
+  const result = await settled();
+  await waitFor(() => expect(result.current.terms?.cardsToCheck).toEqual({ amountMinor: 700, count: 1 }));
+  expect(result.current.terms?.expected).toEqual({ cash: 10000 });
+  expect(result.current.expected).toEqual({ cash: 10000 });
+});
+
 it('derives expected locally while a movement is still on its way to the server', async () => {
   const session = await seed();
   await movement(session.id, 'paid_in', 2000);

@@ -21,6 +21,13 @@ const today: Row[] = [
 ];
 
 describe('takingsByMethod (condition 4)', () => {
+  it('a leg the store could not capture is not taken', () => {
+    const order = { sessionId: 's1', syncStatus: 'applied', payments: [
+      { id: 'a', method: 'external', amountMinor: 500 }, { id: 'b', method: 'external', amountMinor: 700 },
+    ], warnings: [{ code: 'payment_capture_failed', clientPaymentId: 'b', paymentIntentId: 'pi_1', holdReleased: true }] };
+    expect({ ...takingsByMethod([order], 's1') }).toStrictEqual({ external: { amountMinor: 500, count: 1 } });
+  });
+
   it('groups legs with no methodId exactly as deriveDrawerTerms does', () => {
     const { cashSales, otherTenders } = drawer(today);
     expect(takings(today, 's1')).toStrictEqual({ ...(cashSales.count ? { cash: cashSales } : {}), ...otherTenders });
