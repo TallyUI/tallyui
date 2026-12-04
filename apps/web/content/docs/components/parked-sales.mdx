@@ -37,7 +37,7 @@ Renders a dialog with Park this sale and a list of parked sales showing time, it
 |------|------|---------|-------------|
 | `sale` | `ReturnType<typeof useSale>` | required | The sale from [useSale](/docs/pos) |
 | `parked` | `ParkedOrderSummary[]` | required | Parked sale summaries, such as the list returned by `useParkedSales(drafts)` |
-| `onDiscard` | `(id: string) => Promise<void>` | required | Discards a parked sale after confirmation |
+| `onDiscard` | `(id: string) => Promise<void>` | required | Discards a parked sale after confirmation; may reject, for example with `PARKED_PAYMENT_IN_MOTION` when the sale has a pending or authorized card leg, and the dialog shows the rejection's message |
 | `onPark` | `() => Promise<string \| null>` | --- | Parks the current sale; uses `sale.park` when omitted; return a refusal or `null` |
 | `onResume` | `(id: string) => Promise<string \| null>` | --- | Resumes the selected sale; uses `sale.resume` when omitted; `null` closes the dialog, while a refusal is shown inline |
 | `currency` | `string` | required | Currency used to format parked sale totals |
