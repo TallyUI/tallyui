@@ -41,6 +41,39 @@ it('a report leaves out card legs the store could not capture', () => {
   expect(report.paidEarlierMinor).toBe(500);
 });
 
+const splitPayments: PosOrder['payments'] = [
+  { id: 'cash', method: 'cash', amountMinor: 1000 }, { id: 'card', method: 'external', amountMinor: 540 },
+];
+
+it.each([
+  { code: 'payment_capture_failed', clientPaymentId: 'card', paymentIntentId: 'pi_1', holdReleased: true },
+  { code: 'payment_capture_uncertain', clientPaymentId: 'card', paymentIntentId: 'pi_2' },
+] as const)('a card leg the store could not capture is unpaid in the report: $code', (warning) => {
+  const { posOrder } = finalizedSale(false);
+  const report = reportOrderFromPosOrder({ ...posOrder, totalMinor: 1540, payments: splitPayments, syncStatus: 'applied', warnings: [warning] });
+  const { rows, takenMinor } = salesFigures({ orders: [report], range: { from: '2000-01-01', to: '2100-01-01' }, timezone: 'UTC' }).payments;
+  expect(rows.map(({ method, amountMinor }) => ({ method, amountMinor }))).toEqual([
+    { method: 'cash', amountMinor: 1000 }, { method: 'unpaid', amountMinor: 540 },
+  ]);
+  expect(takenMinor).toBe(1000);
+});
+
+it('a capture warning on an order not yet applied changes nothing in the report', () => {
+  const { posOrder } = finalizedSale(false);
+  const warning = { code: 'payment_capture_failed', clientPaymentId: 'card', paymentIntentId: 'pi_1' } as const;
+  for (const state of [
+    { syncStatus: 'pending', warnings: [{ ...warning, holdReleased: true }] },
+    { syncStatus: 'applied', warnings: [warning] as NonNullable<PosOrder['warnings']> },
+  ] satisfies Pick<PosOrder, 'syncStatus' | 'warnings'>[]) {
+    const report = reportOrderFromPosOrder({ ...posOrder, totalMinor: 1540, payments: splitPayments, ...state });
+    expect(report.needsPayment).toBe(false);
+    const { rows } = salesFigures({ orders: [report], range: { from: '2000-01-01', to: '2100-01-01' }, timezone: 'UTC' }).payments;
+    expect(rows.map(({ method, amountMinor }) => ({ method, amountMinor }))).toEqual([
+      { method: 'cash', amountMinor: 1000 }, { method: 'external', amountMinor: 540 },
+    ]);
+  }
+});
+
 it.each([false, true])('maps a finalized PosOrder', (pricesIncludeTax) => {
   const { order, posOrder } = finalizedSale(pricesIncludeTax);
   const result = reportOrderFromPosOrder(posOrder);

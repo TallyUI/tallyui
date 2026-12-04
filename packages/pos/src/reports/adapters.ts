@@ -27,11 +27,12 @@ export function reportOrderFromPosOrder(order: PosOrder, join?: LineJoin, method
   const taxes = recordedTaxByRate(order) ?? taxLinesByRate(taxedLines, order.taxMinor, undefined, order.taxRounding);
   const till = tillPayments(order.payments);
   const { failed, uncertain } = captureWarnedPayments(order);
+  const excluded = till.some(({ id }) => failed.has(id) || uncertain.has(id));
   const amountOf = (payments: readonly { amountMinor: number }[]) => payments.reduce((total, payment) => total + payment.amountMinor, 0);
   const roundingMinor = (order.cashRoundings ?? []).reduce((total, entry) => total + entry.minor, 0);
   return {
     id: order.id, at: order.createdAt, totalMinor: order.totalMinor, taxMinor: order.taxMinor,
-    discountMinor: order.discountMinor, needsPayment: false, refunds: [], inStore: true,
+    discountMinor: order.discountMinor, needsPayment: excluded, refunds: [], inStore: true,
     ...(order.serverRefs?.displayId ? { reference: order.serverRefs.displayId } : {}),
     ...(order.cashierRef ? { cashierId: order.cashierRef } : {}),
     lines: order.lines.map((line) => {

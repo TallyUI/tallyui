@@ -194,6 +194,12 @@ export function RegisterPanel({
               ))}
             </View>
           )}
+          {!side && !blind && terms?.cardsToCheck && terms.cardsToCheck.count > 0 && (
+            <View testID="register-panel-cards-to-check" className="min-h-11 flex-row items-center justify-between">
+              <Text>{`Card payments to check · ${terms.cardsToCheck.count}`}</Text>
+              <Text className="tabular-nums">{formatMoney({ amount: terms.cardsToCheck.amountMinor, currency })}</Text>
+            </View>
+          )}
           <Button
             testID="register-panel-movements"
             variant="ghost"
