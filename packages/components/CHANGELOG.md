@@ -1,5 +1,24 @@
 # @tallyui/components
 
+## 6.12.0
+
+### Minor Changes
+
+- c33af26: `ProductTable` takes `filterPlacement: 'top' | 'belowHeader'` (default `'top'`, unchanged). `'belowHeader'` draws `filterSlot` between the column headers and the rows. With no table drawn (the empty state), it stays on top.
+
+### Patch Changes
+
+- Updated dependencies [5405db3]
+- Updated dependencies [de0aaa0]
+- Updated dependencies [a0ff3b6]
+- Updated dependencies [a45ed96]
+- Updated dependencies [a45ed96]
+- Updated dependencies [a45ed96]
+  - @tallyui/pos@6.12.0
+  - @tallyui/core@6.12.0
+  - @tallyui/primitives@6.12.0
+  - @tallyui/theme@6.12.0
+
 ## 6.11.0
 
 ### Minor Changes
