@@ -146,6 +146,17 @@ describe('Vendure order edit', () => {
     expect(requests().at(-1).variables).toStrictEqual({ id: orderId, state: 'Shipped' });
   });
 
+  it('refuses before any write when Modifying cannot return to the prior state', async () => {
+    const stuck = structuredClone(toModifying);
+    stuck.body.data.transitionOrderToState.nextStates = ['Cancelled'];
+    const { context, requests } = setup(readEdit, stuck, backToSettled);
+    expect(await edit.update(context, orderId, billing)).toStrictEqual({
+      status: 'refused', code: 'order_state', message: "Vendure's order process can't return this order to PaymentSettled after a change; edit it in Vendure Admin",
+    });
+    expect(requests().filter(({ variables }) => 'input' in variables)).toHaveLength(0);
+    expect(requests().at(-1).variables).toStrictEqual(back);
+  });
+
   it('returns to the read state when the history entry is not its own transition', async () => {
     const moved = structuredClone(toModifying);
     Object.assign(moved.body.data.transitionOrderToState, { history: { items: [
