@@ -534,6 +534,16 @@ started. v2's layout is in `@tallyui/components`, for the apps to adopt:
 Still open: the sale completing when paid (`TenderPane` keeps a Complete sale
 step), and unit 18.
 
+Ruled on 4 Dec 2026, from review 1725 of the tile availability work:
+- N1, to build: unavailable tiles leave the grid and go into v2's collapsed
+  "Not available right now" list, each with its reason (v2 `tender-pane.tsx`).
+- N5, nothing to build: v2's default pick skips a disabled tile, and
+  TallyUI's cannot land on one. `openingMethodId`
+  (`packages/components/src/sale/use-tender.ts`) opens only on a manual
+  method, and only a device tile is ever disabled.
+- N2, parked: no driver_web "Having trouble" link until tallyui.com has a
+  card-reader docs page for it to open.
+
 ## Partial terminal capture
 
 **v2:** when a card reader takes less than it was asked for, the device leg
@@ -736,6 +746,15 @@ coins", and "Close & print".
 
 **Closes it:** PLAN unit 13 (manager approval) is merged. Unit 32 (recount) is merged: typed refusals (#1578), shared count fields (#1580), the pos recount layer (#1584), `ClosurePanel` (#1589), `RecountSheet` (#1594) and the demo wiring (#1613). Unit 27 (the Closures room) is merged: `ClosureList` (#1622), `ClosureStats` (#1628), `SessionCard` (#1632), `ClosuresRoom` (#1635), closed-by (#1639) and the demo screen (#1645). The keypad-first count is `new`.
 
+Still open in unit 27: the closures-room plan's PR 6, the pos `useClosureRows`
+hook with a pure `mergeClosureRows` that pages `closures.list` and merges it with
+local rows (one-way, new pos exports). Only the pure selectors in
+`packages/pos/src/register/closure-rows.ts` are on main.
+
+Ruled on 4 Dec 2026, to build: `StoreClosure` carries the opening float, as v2
+shows it, and the Woo `toClosure` keeps the breakdowns. This is a one-way core
+contract change.
+
 ## Reports
 
 **v2:** a Reports screen: a hero total, a sales chart, Orders, Payments and
@@ -754,6 +773,9 @@ Where-sold cards, and Print summary.
 **Closes it:** PLAN unit 25 is done. Unit 26 is merged in components: the card panels with full rows and Export CSV, including Categories, Cashiers, Where sold and Brands (#1614, #1616, #1617, #1618), v2's Print on each panel (#1631), and its Orders panel with the order reference (#1633, #1636). The demo's Sales room does not pass orders to the panel yet. Unit 27 (the Closures room) is merged; see Register close.
 
 Left out of the Orders panel: v2's "Rung up later" badge on a late order (`orders-panel.tsx`, `row.late`). TallyUI has no manager sale-day correction, so `ReportOrder` has no late flag; if that correction lands, the flag is a one-way pos addition.
+
+Ruled on 4 Dec 2026, to build after the demo wiring: port v2's
+`DEFAULT_REPORT_TEMPLATE` and the `ReceiptSheet` `printLabel`.
 
 ## Settings: display, theme and scale
 
@@ -840,7 +862,9 @@ merged (#825–#827).
 #982) has the header, Your sales today and Sign out, and now also "Hand the
 till to" (530744b7) and the Store and Register rows with Switch
 (bef8aebb). PLAN unit 33 is the handover slip and switch confirm, not the
-sheet. vendurepos adopts the sheet (`cashier()` is not started in any
+sheet. The open-carts count on each cashier row is deferred (ruled 4 Dec
+2026): drafts carry no cashier, so it needs a one-way `order_drafts` schema
+change, which waits until a cashier-scoped draft is needed elsewhere. vendurepos adopts the sheet (`cashier()` is not started in any
 connector).
 
 ## Offline
@@ -865,6 +889,10 @@ pill; search and sales carry on.
 PLAN unit 34 is still open: 34a is partly done (#636; no connector reports a
 lost response to the tracker), and 34b and 34c are not started. Unit 23
 (outbox health) is merged.
+
+Ruled on 4 Dec 2026 for 34b: v2 wins. When the link comes back the till stays
+offline until the probe answers (v2 `use-online-status.web.tsx`), instead of
+clearing offline at once as PLAN 34b says.
 
 ---
 
