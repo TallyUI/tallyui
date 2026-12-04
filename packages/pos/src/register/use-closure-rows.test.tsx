@@ -69,6 +69,33 @@ it('fills pages for the cashier filter until enough rows show or the store has n
   expect(result.current).toMatchObject({ rows: [{ closure: match }], status: 'ready', hasMore: false });
 });
 
+it("fills pages when storeId hides another store's rows", async () => {
+  const { list, options } = setup();
+  const second = deferred<Awaited<ReturnType<ClosureReads['list']>>>();
+  list.mockResolvedValueOnce({ items: [{ ...closure, storeId: 'store-b' }], hasMore: true }).mockReturnValueOnce(second.promise);
+  const { result } = renderHook(() => useClosureRows({ ...options, storeId: 'store-a' }));
+  await waitFor(() => expect(list).toHaveBeenCalledTimes(2));
+  expect(list.mock.calls[1][1]?.page).toBe(2);
+  expect(result.current).toMatchObject({ rows: [], status: 'loading', hasMore: false });
+  await act(async () => second.resolve({ items: [{ ...closure, id: 'c2', storeId: 'store-a' }], hasMore: false }));
+  expect(result.current.rows.map(row => row.closure.id)).toEqual(['c2']);
+  expect(result.current).toMatchObject({ status: 'ready', hasMore: false });
+});
+
+it('a storeId change drops the old page and reads page 1 again', async () => {
+  const { list, options } = setup();
+  const first = deferred<Awaited<ReturnType<ClosureReads['list']>>>();
+  list.mockReturnValueOnce(first.promise);
+  const { result, rerender } = renderHook(({ storeId }) => useClosureRows({ ...options, storeId }),
+    { initialProps: { storeId: 'store-a' } });
+  await waitFor(() => expect(list).toHaveBeenCalledTimes(1));
+  rerender({ storeId: 'store-b' });
+  await waitFor(() => expect(result.current.status).toBe('ready'));
+  await act(async () => first.resolve({ items: [{ ...closure, id: 'stale' }], hasMore: false }));
+  expect(list.mock.calls.map(([, query]) => query?.page)).toEqual([1, 1]);
+  expect(result.current.rows.map(row => row.closure.id)).toEqual(['c1']);
+});
+
 it('reads corrections for corrected rows, at most 3 at a time', async () => {
   const { list, get, options } = setup();
   const items = Array.from({ length: 5 }, (_, index) => ({ ...closure, id: String(index), correctionsCount: 1 }));

@@ -27,7 +27,7 @@ export interface ClosureRows {
   scope: ClosureScope;
   rows: ClosureListRow[];
   status: ClosureRowsStatus;
-  /** Another store page can be read (and no cashier fill is running). */
+  /** Another store page can be read (and no page fill for a cashier filter or `storeId` is running). */
   hasMore: boolean;
   /** Reads the next store page; a no-op offline, without closures, while loading, after `denied` or when nothing is left. */
   loadMore: () => Promise<void>;
@@ -35,7 +35,8 @@ export interface ClosureRows {
   retry: () => Promise<void>;
   /** Offline: ids of listed closures this device does not hold, which cannot be opened. */
   unavailableIds: ReadonlySet<string>;
-  /** Reads one closure (`closures.get`) and replaces it in the store's pages, appending it when absent; failures are ignored. */
+  /** Reads one closure (`closures.get`) and replaces it in the store's pages, appending it when absent; failures are ignored.
+   * Call the latest `refreshRow`: one from a render before a reset (a scope, source or online change) is ignored. */
   refreshRow: (id: string) => Promise<void>;
 }
 
@@ -66,11 +67,11 @@ export function useClosureRows({ connector, context, scope, today, timezone, loc
 
   const { gen } = page;
   const rows = mergeClosureRows({ server: page.rows, local, pendingIds, scope: effective, timezone, storeId });
-  const fillCashierPage = effective.cashier !== undefined && rows.length < page.target && page.more && page.status === 'ready';
+  const fillPage = (effective.cashier !== undefined || storeId !== undefined) && rows.length < page.target && page.more && page.status === 'ready';
   const { from: after, to: before, registerId } = effective;
   const loadMore = useCallback(async () => {
     if (!online || !needsServer || !page.more || page.status === 'loading' || page.status === 'denied') return;
-    const target = fillCashierPage ? page.target : rows.length + PAGE_SIZE;
+    const target = fillPage ? page.target : rows.length + PAGE_SIZE;
     const requested = page.next;
     setPage(current => current.gen !== gen ? current : { ...current, target, status: 'loading' });
     try {
@@ -84,10 +85,10 @@ export function useClosureRows({ connector, context, scope, today, timezone, loc
       const status = error instanceof ConnectorUnauthorizedError ? 'denied' : 'error';
       setPage(current => current.gen !== gen ? current : { ...current, status });
     }
-  }, [online, needsServer, page.more, page.status, page.target, page.next, fillCashierPage, rows.length, gen, reads, context, registerId, after, before]);
+  }, [online, needsServer, page.more, page.status, page.target, page.next, fillPage, rows.length, gen, reads, context, registerId, after, before]);
   useEffect(() => {
-    if (needsServer && (page.status === 'idle' || fillCashierPage)) void loadMore();
-  }, [needsServer, page.status, fillCashierPage, loadMore]);
+    if (needsServer && (page.status === 'idle' || fillPage)) void loadMore();
+  }, [needsServer, page.status, fillPage, loadMore]);
 
   const inFlight = useMemo(() => ({ gen, keys: new Set<string>() }), [gen]);
   useEffect(() => {
@@ -139,8 +140,8 @@ export function useClosureRows({ connector, context, scope, today, timezone, loc
   });
   return {
     scope: effective, rows: correctedRows,
-    status: !needsServer ? 'ready' : !online ? 'unavailable' : page.status === 'idle' || fillCashierPage ? 'loading' : page.status,
-    hasMore: needsServer && page.more && page.status === 'ready' && !fillCashierPage,
+    status: !needsServer ? 'ready' : !online ? 'unavailable' : page.status === 'idle' || fillPage ? 'loading' : page.status,
+    hasMore: needsServer && page.more && page.status === 'ready' && !fillPage,
     loadMore, retry: loadMore, unavailableIds, refreshRow,
   };
 }
