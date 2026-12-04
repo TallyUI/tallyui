@@ -2,10 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { createOrderBuilder, type Payment } from '../order';
 import { finalizeOrder } from './finalize';
 import { receiptHold } from './receipt-hold';
+import { uuidv7 } from './uuidv7';
 
 const cash = { method: 'cash', amountMinor: 1200 };
 const card = { method: 'external', methodId: 'card', amountMinor: 1200 };
-const server = { ...card, captureMode: 'server', status: 'captured' } as const;
+const server = { ...card, id: uuidv7(), captureMode: 'server', status: 'captured' } as const;
 
 function sale(...payments: Omit<Payment, 'id'>[]) {
   const builder = createOrderBuilder({ currency: 'EUR', taxContext: { pricesIncludeTax: false, getTaxRatePpm: () => 0 } });
