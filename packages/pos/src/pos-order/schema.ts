@@ -47,6 +47,7 @@ import type { PosOrder } from './types';
  * Version 24 adds the order's optional `taxExempt` and the taxed twin's `taxedRates` on lines and `taxedEntry` on fees and shipping for reopen; identity migration, one-way like version 23.
  * Version 25 adds the order's optional `taxExemptReason` (staff-only, order.create 13) and lets sentVersion and downgradedFrom be 13; identity migration, one-way like version 24.
  * Version 26 adds a custom line's virtual and downloadable (ADR-099); identity migration, one-way like version 25.
+ * Version 27 adds a payment's optional captureMode and paymentIntentId (desk ruling A, server card legs); identity migration, one-way like version 26.
  */
 /** A customer's address on an order (#722, OrderAddress): ten optional strings. */
 const orderAddressSchema = { type: 'object', additionalProperties: false, properties: {
@@ -56,7 +57,7 @@ const orderAddressSchema = { type: 'object', additionalProperties: false, proper
 } } as const;
 
 export const posOrderSchema: RxJsonSchema<PosOrder> = {
-  version: 26, primaryKey: 'id', type: 'object', additionalProperties: false,
+  version: 27, primaryKey: 'id', type: 'object', additionalProperties: false,
   properties: {
     id: { type: 'string', maxLength: 36 },
     saleId: { type: 'string', maxLength: 36 },
@@ -167,6 +168,7 @@ export const posOrderSchema: RxJsonSchema<PosOrder> = {
         methodId: { type: 'string', minLength: 1, maxLength: 64 },
         storePaymentId: { type: 'string', minLength: 1, maxLength: 64 },
         amountMinor: { type: 'integer' }, tenderedMinor: { type: 'integer' }, changeMinor: { type: 'integer' }, reference: { type: 'string' },
+        captureMode: { type: 'string', minLength: 1, maxLength: 32 }, paymentIntentId: { type: 'string', minLength: 1, maxLength: 255 },
         takenAt: { type: 'string', maxLength: 40 },
       }, required: ['id', 'method', 'amountMinor'],
     } },
@@ -264,5 +266,5 @@ export function posOrderCollection(): { schema: RxJsonSchema<PosOrder>; migratio
   // it means no older sale is ever re-rounded (#287).
   const recordRounding = (doc: PosOrder) => { doc.taxRounding ??= { ...DEFAULT_TAX_ROUNDING }; return doc; };
   return { schema: posOrderSchema,
-    migrationStrategies: { 1: identity, 2: identity, 3: identity, 4: identity, 5: recordSent, 6: recordRounding, 7: identity, 8: identity, 9: identity, 10: identity, 11: identity, 12: identity, 13: identity, 14: identity, 15: identity, 16: identity, 17: identity, 18: identity, 19: identity, 20: identity, 21: identity, 22: identity, 23: identity, 24: identity, 25: identity, 26: identity } };
+    migrationStrategies: { 1: identity, 2: identity, 3: identity, 4: identity, 5: recordSent, 6: recordRounding, 7: identity, 8: identity, 9: identity, 10: identity, 11: identity, 12: identity, 13: identity, 14: identity, 15: identity, 16: identity, 17: identity, 18: identity, 19: identity, 20: identity, 21: identity, 22: identity, 23: identity, 24: identity, 25: identity, 26: identity, 27: identity } };
 }

@@ -90,7 +90,7 @@ it('X14 preserves pending and applied v23 orders and their metadata, then round-
   const db = await createRxDatabase({ name, storage, multiInstance: false });
   try {
     const orders = await addPosOrderCollection(db);
-    expect(orders.schema.version).toBe(26);
+    expect(orders.schema.version).toBe(27);
     for (const [index, order] of [pending, applied].entries()) {
       const migrated = (await orders.findOne(order.id).exec())!;
       expect(migrated.toJSON()).toStrictEqual(order);

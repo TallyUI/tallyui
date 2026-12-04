@@ -137,8 +137,9 @@ export async function reopenRefusedOrder(orderId: string, deps: {
     });
     const legIds = new Map<string, string>();
     for (const payment of order.payments) legIds.set(payment.id, builder.addPayment({
-      // After close each leg keeps the refused order's id, so finalize knows it for the leg that closure counted.
-      ...(afterClose ? { id: payment.id } : {}), method: payment.method, amountMinor: payment.amountMinor, reopened: true,
+      // After close each leg keeps the id that closure counted. A server leg also keeps its id, mode and intent: the store captures the intent held under that id (desk ruling A).
+      ...(afterClose || payment.captureMode === 'server' ? { id: payment.id } : {}), method: payment.method, amountMinor: payment.amountMinor, reopened: true,
+      ...(payment.captureMode === 'server' ? { captureMode: 'server', ...(payment.paymentIntentId !== undefined ? { paymentIntentId: payment.paymentIntentId } : {}) } : {}),
       ...(payment.reference !== undefined ? { reference: payment.reference } : {}),
       ...(payment.methodId !== undefined ? { methodId: payment.methodId } : {}),
       ...(isTakenAt(payment.takenAt) ? { takenAt: payment.takenAt } : {}),

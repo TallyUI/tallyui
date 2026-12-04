@@ -80,6 +80,10 @@ export interface PosOrderPayment {
   takenAt?: string;
   /** The session the leg was taken in (`Payment.sessionId`, S3); absent means the order's session. */
   sessionId?: string;
+  /** 'server' for a leg the store's server captures (desk ruling A, 4 Dec 2026); absent on every other leg. pos_orders v27. */
+  captureMode?: string;
+  /** A server leg's payment intent from the reader collect, 1 to 255 characters; never sent (desk ruling A). pos_orders v27. */
+  paymentIntentId?: string;
 }
 
 export interface PosOrder {

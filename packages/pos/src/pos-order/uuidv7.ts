@@ -1,3 +1,8 @@
+/** Whether `id` is a UUID (any version, RFC 4122 variant): the store ledger requires one (connectors/woocommerce/src/commands/transport.ts:128). */
+export function isUuid(id: unknown): id is string {
+  return typeof id === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id);
+}
+
 function format(ms: number, bytes: Uint8Array): string {
   let timestamp = BigInt(ms);
   for (let i = 5; i >= 0; i--) {
