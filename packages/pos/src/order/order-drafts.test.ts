@@ -38,8 +38,7 @@ describe('restoreOrderDraft payment takenAt', () => {
     const order = sale(), [leg] = order.payments;
     const saved = JSON.parse(JSON.stringify({ ...order, payments: [{ ...leg, captureMode: 12 }] }));
     const { payments } = restoreOrderDraft(saved, { currency: 'EUR', taxContext }).getSnapshot();
-    expect(payments).toMatchObject([{ id: leg.id }]);
-    expect(payments[0]).not.toHaveProperty('captureMode');
+    expect(payments).toMatchObject([{ id: leg.id, captureMode: 'unknown' }]);
   });
 
   it.each(['', 'x'.repeat(33)])('T-draft-bad-mode: %s', captureMode => {

@@ -12,10 +12,10 @@ const moves: Record<PaymentLegStatus, readonly PaymentLegStatus[]> = {
   voided: [],
 };
 
-/** A leg's capture mode as the till keeps it: absent when not a string; a string of 1 to 32 characters as given; any other string as 'unknown', which is non-manual, so the till fails closed. */
+/** A leg's capture mode as the till keeps it: absent when undefined or null (a legacy leg, manual); a string of 1 to 32 characters as given; any other value as 'unknown', which is non-manual, so the till fails closed. */
 export function legCaptureMode(value: unknown): string | undefined {
-  if (typeof value !== 'string') return undefined;
-  return value.length > 0 && value.length <= 32 ? value : 'unknown';
+  if (value === undefined || value === null) return undefined;
+  return typeof value === 'string' && value.length > 0 && value.length <= 32 ? value : 'unknown';
 }
 
 /** Defaults legacy legs to captured using v2 payments/types.ts PaymentStatus. */
