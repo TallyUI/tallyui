@@ -153,6 +153,29 @@ describe('ProductTable', () => {
     expect(screen.queryAllByRole('columnheader')).toHaveLength(0);
   });
 
+  it('FP1: places the filters before the first column header by default', () => {
+    render(table({ filterSlot: <Text testID="filters">Filters</Text> }));
+    const filters = screen.getByTestId('filters');
+    const [firstHeader] = screen.getAllByRole('columnheader');
+    expect(filters.compareDocumentPosition(firstHeader) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('FP2: places belowHeader filters between the last column header and the first row', () => {
+    render(table({ filterPlacement: 'belowHeader', filterSlot: <Text testID="filters">Filters</Text> }));
+    const filters = screen.getByTestId('filters');
+    const headers = screen.getAllByRole('columnheader');
+    const [firstRow] = screen.getAllByTestId(/^product-row-/);
+    expect(headers[headers.length - 1].compareDocumentPosition(filters) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(filters.compareDocumentPosition(firstRow) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('FP3: keeps belowHeader filters visible in the empty state', () => {
+    render(table({ items: [], emptyState: <Text>No products</Text>, filterPlacement: 'belowHeader',
+      filterSlot: <Text testID="filters">Filters</Text> }));
+    expect(screen.getByTestId('filters')).toBeTruthy();
+    expect(screen.queryAllByRole('columnheader')).toHaveLength(0);
+  });
+
   it('mounts fewer than 200 rows initially for 2,000 items', () => {
     render(<ProductTable items={Array.from({ length: 2000 }, (_, i) => ({ id: 'p' + i }))}
       columns={[{ id: 'id', header: 'ID', render: (doc) => <Text>{doc.id}</Text> }]} />);
