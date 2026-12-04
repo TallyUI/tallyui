@@ -315,7 +315,11 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     if (refusal) setError(refusal);
     return refusal;
   }
-  function poolOf(variantId: string): string { return opts.stockFor?.(variantId)?.poolId ?? variantId; }
+  // Prefix pool and variant ids so an unrelated variant whose id equals a pool id is never counted in that pool.
+  function poolOf(variantId: string): string {
+    const poolId = opts.stockFor?.(variantId)?.poolId;
+    return poolId === undefined ? `variant:${variantId}` : `pool:${poolId}`;
+  }
   function unitsInPool(poolId: string, exceptLineId?: string): number {
     return builderNow.current.getSnapshot().lineItems.reduce((units, line) =>
       !line.custom && line.id !== exceptLineId && line.variantId !== undefined && poolOf(line.variantId) === poolId ? units + line.quantity : units, 0);

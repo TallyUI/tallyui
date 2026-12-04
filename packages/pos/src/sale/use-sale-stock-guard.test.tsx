@@ -130,12 +130,25 @@ describe('useSale stock guard', () => {
   });
 
   it('a line with no stock record counts only against its own variant', () => {
-    const green = { ...entry, variant: { ...entry.variant, id: 'green', title: 'Green', sku: 'GREEN' } };
     const { result } = renderSale(guarded, { stockFor: (id) => id === 'blue' ? undefined
       : { status: 'in_stock', quantity: 1, poolId: id === 'red' ? 'shirt' : 'blue' } });
     act(() => { result.current.add(withStock({ status: 'in_stock' }), traits); result.current.add(red, traits); });
     expect(result.current.order.lineItems.map((line) => line.quantity)).toEqual([1, 1]);
-    act(() => { expect(result.current.add(green, traits)).toBe('Only 1 available for Shirt · Green'); });
+  });
+
+  it("a pool id equal to another variant's id does not join that variant", () => {
+    const { result } = renderSale(guarded, { stockFor: (id) => id === 'blue' ? { status: 'in_stock', quantity: 1 }
+      : { status: 'in_stock', quantity: 1, poolId: 'blue' } });
+    act(() => { result.current.add(entry, traits); result.current.add(red, traits); });
+    expect(result.current.order.lineItems.map((line) => line.quantity)).toEqual([1, 1]);
+  });
+
+  it('lines with no stock record each count against their own variant', () => {
+    const { result } = renderSale(guarded, { stockFor: () => undefined });
+    const blue = withStock({ status: 'in_stock', quantity: 1 });
+    const stockedRed = { ...red, variant: { ...red.variant, stock: { status: 'in_stock' as const, quantity: 1 } } };
+    act(() => { result.current.add(blue, traits); result.current.add(stockedRed, traits); });
+    expect(result.current.order.lineItems.map((line) => line.quantity)).toEqual([1, 1]);
   });
 
   it('backorders notify and yes, the backorder status, and unknown stock still add', () => {
