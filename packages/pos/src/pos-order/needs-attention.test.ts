@@ -14,6 +14,14 @@ function sale(): PosOrder {
 }
 
 describe('needsAttention', () => {
+  it.each([
+    { code: 'payment_capture_failed', clientPaymentId: 'leg-card', paymentIntentId: 'pi-1', holdReleased: true },
+    { code: 'payment_capture_uncertain', clientPaymentId: 'leg-card', paymentIntentId: 'pi-1' },
+  ] as const)('includes an applied order with a capture warning: %s', (warning) => {
+    const order: PosOrder = { ...sale(), syncStatus: 'applied', warnings: [warning] };
+    expect(needsAttention([order])).toEqual([order]);
+  });
+
   it('shows a pending reopened sale the outbox could not build', () => {
     const order: PosOrder = { ...sale(), storeOrderId: 'store-1', error: { code: UPDATE_UNSENDABLE, message: UPDATE_UNSENDABLE_MESSAGE } };
     expect(needsAttention([order])).toEqual([order]);

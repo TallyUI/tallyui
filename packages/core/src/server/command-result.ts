@@ -172,6 +172,19 @@ export function parseCommandResult(value: unknown): CommandResult {
           return { lineId: entry.lineId, field: entry.field as 'subtotalMinor' | 'taxMinor' | 'discountMinor' | 'totalMinor', tillMinor: entry.tillMinor as number, serverMinor: entry.serverMinor as number }
         }) }
       }
+      if (item.code === 'payment_capture_failed') {
+        const { clientPaymentId, paymentIntentId, holdReleased } = item
+        if (typeof clientPaymentId !== 'string' || clientPaymentId === '' || clientPaymentId.length > 64) throw new CommandResultError(`Invalid ${field}.clientPaymentId`)
+        if (typeof paymentIntentId !== 'string' || paymentIntentId === '' || paymentIntentId.length > 255) throw new CommandResultError(`Invalid ${field}.paymentIntentId`)
+        if (typeof holdReleased !== 'boolean') throw new CommandResultError(`Invalid ${field}.holdReleased`)
+        return { code: item.code, clientPaymentId, paymentIntentId, holdReleased }
+      }
+      if (item.code === 'payment_capture_uncertain') {
+        const { clientPaymentId, paymentIntentId } = item
+        if (typeof clientPaymentId !== 'string' || clientPaymentId === '' || clientPaymentId.length > 64) throw new CommandResultError(`Invalid ${field}.clientPaymentId`)
+        if (typeof paymentIntentId !== 'string' || paymentIntentId === '' || paymentIntentId.length > 255) throw new CommandResultError(`Invalid ${field}.paymentIntentId`)
+        return { code: item.code, clientPaymentId, paymentIntentId }
+      }
       throw new CommandResultError(`Invalid ${field}.code`)
     })
   }

@@ -2,6 +2,33 @@ import { describe, expect, it } from 'vitest';
 import { knownWarnings } from './known-warnings';
 
 describe('knownWarnings', () => {
+  describe('capture warnings', () => {
+    for (const variant of [{ code: 'payment_capture_failed', holdReleased: false }, { code: 'payment_capture_uncertain' }]) {
+      const clientPaymentId = 'c'.repeat(64);
+      const paymentIntentId = 'p'.repeat(255);
+      const warning = { ...variant, clientPaymentId, paymentIntentId };
+      it(`keeps ${variant.code} rebuilt from known keys`, () => {
+        expect(knownWarnings([{ holdReleased: true, extra: true, ...warning }])).toStrictEqual([warning]);
+      });
+      it.each([
+        ['missing clientPaymentId', { ...variant, paymentIntentId }],
+        ['non-string clientPaymentId', { ...warning, clientPaymentId: 1 }],
+        ['empty clientPaymentId', { ...warning, clientPaymentId: '' }],
+        ['long clientPaymentId', { ...warning, clientPaymentId: 'c'.repeat(65) }],
+        ['missing paymentIntentId', { ...variant, clientPaymentId }],
+        ['non-string paymentIntentId', { ...warning, paymentIntentId: 1 }],
+        ['empty paymentIntentId', { ...warning, paymentIntentId: '' }],
+        ['long paymentIntentId', { ...warning, paymentIntentId: 'p'.repeat(256) }],
+        ...(variant.code === 'payment_capture_failed' ? [
+          ['missing holdReleased', { code: variant.code, clientPaymentId, paymentIntentId }],
+          ['non-boolean holdReleased', { ...warning, holdReleased: 'false' }],
+        ] satisfies [string, unknown][] : []),
+      ])(`drops ${variant.code} with %s`, (_reason, value) => {
+        expect(knownWarnings([value])).toEqual([]);
+      });
+    }
+  });
+
   it('keeps a total_mismatch without bridgeMinor', () => {
     const warning = { code: 'total_mismatch', expectedMinor: 1200, serverMinor: 1000 };
     expect(knownWarnings([warning])).toEqual([warning]);

@@ -192,6 +192,15 @@ export function OrderSyncNotices({ order, stuck, children }: OrderSyncNoticesPro
         ? `The online store worked out different figures for this sale. ${warning.fields.map(({ field, tillMinor, serverMinor }) => `${FIGURE_LABELS.get(field) ?? field}: till ${formatMoney({ amount: tillMinor, currency: order.currency })}, store ${formatMoney({ amount: serverMinor, currency: order.currency })}.`).join(' ')}`
         : warning.code === 'line_figures_mismatch'
         ? ((n) => `The online store worked out different figures for ${n === 1 ? 'one line' : `${n} lines`} of this sale.`)(new Set(warning.lines.map((line) => line.lineId)).size)
+        : warning.code === 'payment_capture_failed' || warning.code === 'payment_capture_uncertain'
+        ? (() => {
+          const leg = order.payments.find((payment) => payment.id === warning.clientPaymentId);
+          const what = leg ? `The ${formatMoney({ amount: leg.amountMinor, currency: order.currency })} card payment` : 'A card payment';
+          if (warning.code === 'payment_capture_uncertain') return `${what} may or may not have gone through. Check it in the store's admin before taking payment again. This sale is not paid.`;
+          return warning.holdReleased
+            ? `${what} did not go through. The customer was not charged. This sale is not paid.`
+            : `${what} did not go through. The customer was not charged, but a hold may show on their card for a few days. This sale is not paid.`;
+        })()
         : warning.bridgeMinor !== undefined
         ? `Store calculated ${formatMoney({ amount: warning.serverMinor, currency: order.currency })}; a rounding line of ${warning.bridgeMinor > 0 ? '+' : ''}${formatMoney({ amount: warning.bridgeMinor, currency: order.currency })} brought it to ${formatMoney({ amount: warning.expectedMinor, currency: order.currency })}`
         : `Store total ${formatMoney({ amount: warning.serverMinor, currency: order.currency })} vs POS ${formatMoney({ amount: warning.expectedMinor, currency: order.currency })}`}

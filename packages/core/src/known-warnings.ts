@@ -47,6 +47,8 @@ function lineFiguresMismatchLines(lines: unknown): LineFiguresMismatchLine[] | n
  * A figure name it doesn't know (any non-empty string) is kept, since a newer store may send one.
  * A `line_figures_mismatch` is dropped entirely unless `lines` is non-empty and each entry has a `lineId` of 1 to 64
  * characters, a non-empty `field` (kept when unknown), two differing safe integers, and a `lineId` and `field` pair of its own.
+ * A `payment_capture_uncertain` requires strings of 1 to 64 characters for `clientPaymentId` and 1 to 255 for `paymentIntentId`.
+ * A `payment_capture_failed` requires the same ids and a boolean `holdReleased`.
  */
 export function knownWarnings(warnings: unknown): CommandWarning[] {
   if (!Array.isArray(warnings)) return [];
@@ -97,6 +99,17 @@ export function knownWarnings(warnings: unknown): CommandWarning[] {
       case 'line_figures_mismatch': {
         const lines = lineFiguresMismatchLines(warning.lines);
         if (lines !== null) kept.push({ code: 'line_figures_mismatch', lines });
+        break;
+      }
+      case 'payment_capture_failed':
+      case 'payment_capture_uncertain': {
+        const { clientPaymentId, paymentIntentId, holdReleased } = warning;
+        if (typeof clientPaymentId !== 'string' || clientPaymentId === '' || clientPaymentId.length > 64) continue;
+        if (typeof paymentIntentId !== 'string' || paymentIntentId === '' || paymentIntentId.length > 255) continue;
+        if (warning.code === 'payment_capture_failed') {
+          if (typeof holdReleased !== 'boolean') continue;
+          kept.push({ code: warning.code, clientPaymentId, paymentIntentId, holdReleased });
+        } else kept.push({ code: warning.code, clientPaymentId, paymentIntentId });
         break;
       }
       default:
