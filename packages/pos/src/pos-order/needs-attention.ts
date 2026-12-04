@@ -9,6 +9,11 @@ import type { PosOrder } from './types';
 export const UPDATE_UNSENDABLE = 'update_unsendable';
 export const UPDATE_UNSENDABLE_MESSAGE = "The store can't accept this change yet. Ask the owner to update the POS plugin, then press Retry.";
 
+/** Whether a cashier marked this order handled for its current commandId (`markAttentionHandled`, ADR-092 6f). The mark does not hide a sale whose order the store created (`storeOrderLeft`, #1101). */
+export function attentionHandled(order: Pick<PosOrder, 'attentionHandledFor' | 'commandId' | 'error' | 'syncStatus' | 'storeOrderId' | 'payments'>): boolean {
+  return order.attentionHandledFor !== undefined && order.attentionHandledFor === order.commandId && storeOrderLeft(order) === undefined;
+}
+
 function discountedLineCount(order: PosOrder): number {
   return order.lines.filter((line) => (order.coupons ?? []).reduce((discount, coupon) => discount + (coupon.carried && coupon.lines
     ? coupon.lines.find(({ lineId }) => lineId === line.id)?.discountMinor ?? 0 : 0), netDiscountMinor(line, order)) > 0).length;
@@ -46,7 +51,6 @@ export function needsAttention(orders: PosOrder[], options: { stuckCommandIds?: 
       || order.lateSessionId !== undefined
       || (order.syncStatus === 'pending' && options.stuckCommandIds?.includes(order.commandId) === true);
   })
-    .filter((order) => !replaced.has(order.id) && !(order.attentionHandledFor !== undefined && order.attentionHandledFor === order.commandId
-      && storeOrderLeft(order) === undefined))
+    .filter((order) => !replaced.has(order.id) && !attentionHandled(order))
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }

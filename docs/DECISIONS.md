@@ -1270,8 +1270,20 @@ interface OrderCreatePayload {
       - Such an order arises in only two ways: this admin reject, or a
         compensation that leaves a cancelled order. That compensation must
         also set the flag and release the client id.
-      - The admin is told that the till's Retry records the sale again, as a
-        new sale.
+      - Was: "The admin is told that the till's Retry records the sale
+        again, as a new sale." **Amended 2026-12-04 (Front desk).** An admin
+        rejection is a person's decision about that sale, not a delivery
+        failure, so it is terminal: the sale is never requeued and no Retry
+        is offered. The cashier settles what the rejection leaves (cash to
+        hand back, Mark handled) and, if the customer still wants the goods,
+        rings a new sale. This replaces "Retry after an admin reject is
+        processed as a NEW sale": a one-tap retry re-raised a sale an admin
+        had just refused, and the new sale it made carried the old sale's
+        tenders. (`isRequeueableOrder` answers false through
+        `adminRejected(order)`, `packages/pos/src/pos-order/admin-rejected.ts`.
+        Mark handled is the host's control over
+        `useOrderOutbox().markAttentionHandled` (ADR-092 6f); TallyUI's
+        OrdersList draws none.)
   - **A backstop against a second sale:** Retry resends the same
     `clientOrderId` under a new command id. Where a plugin has a unique
     client order id (Vendure's `tallyClientOrderId`, ADR-047 step 2), it
@@ -1316,6 +1328,9 @@ interface OrderCreatePayload {
         `tally_rejected`, whether or not a ledger row remains.
       - A rejected row with a live order is unreachable, by the reject's
         ordering above.
+      - Since 2026-12-04 the till never sends this Retry after an admin
+        reject (the amendment above). The store rule stays for any other
+        rejected-and-cancelled source row.
     - **Stay transient in every other case:** the plugin can't find the
       order, the source row is in progress with a **fresh** lease, or the
       source row is marked as needing an admin. In that last case the new id
@@ -7922,3 +7937,28 @@ interface OrderCreatePayload {
   - `order.update` stays a single-purpose outbox command.
 
 - **Evidence.** It comes with the PRs: a dev-store proof per connector, the decision-table tests, the offline-disabled test, and the reopen-in-flight guard test.
+
+## ADR-101 Server card legs keep one id from collect to order.create; a pre-6.11 leg is refused and voided, never re-sent (ruling A)
+
+- **Date:** 2026-12-04 · **Status:** Accepted (front desk rulings, 2026-12-04). **Relates to:**
+  - ADR-038 (the `order.create` contract: `clientPaymentId` is a UUIDv7);
+  - PR #1799 (`feat/server-leg-persistence`), its review `~/agent/handoff/tallyui-vets/2026-12-04-rev-1799-server-leg.md` (Q4), and the specs `2026-12-04-spec-server-leg-a2.md` and `2026-12-04-spec-server-leg-legacy-refuse.md` in the same folder.
+- **Ruling.**
+  - Front desk, 2026-12-04, ruling A: "the stored payment keeps the till leg id as clientPaymentId in order.create and stores capture mode and payment intent; no wire change". Non-server legs keep the fresh `newId()` finalize gives them.
+  - Front desk, 2026-12-04, on the review's Q4, verbatim: "complete() refuses before finalize with "This card payment was taken before an update and can't be sent with this sale. Refund it with the card provider, then void it here and take the card again."; voidTender allows only a captured server leg whose id is not a UUID (becomes voided, sale stays). Remove serverPaymentId, legacyLegId, payment_id_renewed and the v27 legacyLegId field; keep ruling A's one id for 6.11+."
+- **Context.**
+  - A server-capture card leg (`captureMode: 'server'`) is charged by the store's server, which records the payment under the `clientPaymentId` the till gave the reader collect (`CollectInput.legId`). order.create must send that same id. The one store that captures (vendurepos) writes the collect id into the PaymentIntent metadata, and order.create refuses with `payment_unverified` when the tender's `clientPaymentId` differs. medusapos has no server capture.
+  - Before ruling A, finalize gave every leg a fresh UUIDv7 (`finalize.ts`, MVP T5), because builder ids (`<ms>-<n>`) are not UUIDs and the store ledger requires one (`connectors/woocommerce/src/commands/transport.ts:128`).
+  - From 6.11 a server leg is minted with a UUIDv7 when it is added (`use-sale.ts` `addOne`), and finalize keeps it. finalize refuses a server leg whose id is not a UUID.
+  - A leg taken on 6.8 to 6.10 by a host that set `captureMode: 'server'` by hand, and parked, has a builder id. Under the UUID guard alone that sale could never complete: the leg cannot be removed (taken) or voided (not pending) (review Q4).
+- **Decision.**
+  - **One id (6.11+).** A server leg's builder id is its collect's `clientPaymentId`, the stored payment id and order.create's `clientPaymentId`. The stored payment also keeps `captureMode` and `paymentIntentId` (`pos_orders` v27). Nothing new goes over the wire. Finalize never mints a server leg's id; it comes from the leg.
+  - **A pre-6.11 server leg is never sent.**
+    - `complete()` refuses a sale with a captured server leg whose id is not a UUID, before finalize, with `SERVER_LEG_BEFORE_UPDATE`. Nothing is stored or sent.
+    - `voidTender` voids such a leg in place. It stays on the sale as voided and counts nothing. Every earlier refusal (locked, reopened, counted after close, saving, partial) still wins.
+    - The cashier refunds the charge with the card provider, voids the leg and takes the card again. The new leg has a UUID, so the sale finalizes under ruling A's one id.
+    - finalize keeps its UUID guard as the backstop.
+  - A separate server id minted for the legacy leg was tried on this PR and withdrawn, because the store verifies the collect's id and refuses a different one.
+- **Consequences.**
+  - A reopened sale reuses its refused order's `clientPaymentId`s, so the store must accept a known `clientPaymentId` on a successor order (review Q5). That is store-side work, named in #1799.
+  - The refund of a voided legacy leg happens outside the till, with the card provider. The till records only the void.

@@ -123,9 +123,32 @@ it('splits card takings out of Expected in the drawer into Other tenders', async
   expect(otherTenders.textContent).toContain('€9.52');
 });
 
+const uncertainCardSale = {
+  id: 'card-sale', commandId: 'command-card-sale', createdAt: '2026-09-20T10:00:00.000Z', updatedAt: '2026-09-20T10:00:00.000Z',
+  currency: 'EUR', pricesIncludeTax: false, lines: [], subtotalMinor: 700, discountMinor: 0, taxMinor: 0,
+  totalMinor: 700, customer: null, syncStatus: 'applied' as const, cashierRef: '7',
+  taxRounding: { granularity: 'per_order', mode: 'half_away_from_zero' } as const,
+  payments: [{ id: 'card-payment-0', method: 'external' as const, amountMinor: 700 }],
+  warnings: [{ code: 'payment_capture_uncertain' as const, clientPaymentId: 'card-payment-0', paymentIntentId: 'pi_2' }],
+};
+
+it('dialog: lists card payments to check with their count and amount', async () => {
+  await db.pos_orders.insert({ ...uncertainCardSale, sessionId });
+  await renderPanel();
+  await waitFor(() => expect(screen.getByTestId('register-panel-cards-to-check').textContent).toBe('Card payments to check · 1€7.00'));
+});
+
+it('dialog: blind shows no card payments to check', async () => {
+  await db.pos_orders.insert({ ...uncertainCardSale, sessionId });
+  await renderPanel({ blind: true });
+  await waitFor(() => expect(screen.getByTestId('register-panel-sales-count').textContent).toBe('1 sale this session'));
+  expect(screen.queryByTestId('register-panel-cards-to-check')).toBeNull();
+});
+
 it('omits Other tenders without a non-cash sale', async () => {
   await renderPanel();
   expect(screen.queryByTestId('register-panel-other-tenders')).toBeNull();
+  expect(screen.queryByTestId('register-panel-cards-to-check')).toBeNull();
 });
 
 // The Front desk review (2026-09-28): a bare, unlabelled headline amount duplicated the Cash
@@ -447,6 +470,27 @@ it.each([1, 0])('side #1537: the ledger shows Late refunds with its amount only 
   else expect(ledger).not.toContain('Late refunds');
   expect(ledger).not.toContain('Cash refunds');
   expect(screen.getByTestId('register-panel-expected').textContent).toBe(`Expected in the drawer${count > 0 ? '€110.00' : '€120.00'}`);
+});
+
+const emptyTerm = { amountMinor: 0, count: 0 };
+const emptyLedger: DrawerTerms = {
+  floatMinor: 10000, cashSales: emptyTerm, cashRefunds: emptyTerm, lateCashRefunds: emptyTerm,
+  paidIn: emptyTerm, paidOut: emptyTerm, noSales: 0, otherTenders: {}, sessionSalesMinor: 0, expected: { cash: 10000 },
+};
+
+it('shows card payments to check', () => {
+  const terms = { ...emptyLedger, cardsToCheck: { amountMinor: 1250, count: 2 } };
+  const view = render(<RegisterSideLedger terms={terms} blind={false} currency="EUR" />);
+  expect(screen.getByTestId('register-panel-cards-to-check').textContent).toBe('Card payments to check · 2€12.50');
+  view.rerender(<RegisterSideLedger terms={terms} blind currency="EUR" />);
+  expect(screen.queryByTestId('register-panel-cards-to-check')).toBeNull();
+});
+
+it('no card payments to check line when there are none', () => {
+  const view = render(<RegisterSideLedger terms={emptyLedger} blind={false} currency="EUR" />);
+  expect(screen.queryByTestId('register-panel-cards-to-check')).toBeNull();
+  view.rerender(<RegisterSideLedger terms={{ ...emptyLedger, cardsToCheck: emptyTerm }} blind={false} currency="EUR" />);
+  expect(screen.queryByTestId('register-panel-cards-to-check')).toBeNull();
 });
 
 it('side: lists Other tenders with their count', async () => {

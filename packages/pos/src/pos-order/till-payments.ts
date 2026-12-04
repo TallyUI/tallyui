@@ -1,3 +1,4 @@
+import { knownWarnings } from '@tallyui/core';
 import type { PosOrderStoreSettlement } from './types';
 
 /** The payments this till took: a locked store payment (storePaymentId set) is the store's earlier money (ADR-090 gate 11). */
@@ -10,12 +11,30 @@ export function settledAwayOnStore(order: { storeSettlement?: Pick<PosOrderStore
   return (settlement?.kind === 'cancel' || settlement?.kind === 'reverse') && settlement.state === 'done';
 }
 
+/** #1741 ruling 2: the legs an applied store answer says failed or may not have been captured. */
+export function captureWarnedPayments(order: { syncStatus?: string; warnings?: unknown }) {
+  const warnings = order.syncStatus === 'applied' ? knownWarnings(order.warnings) : [];
+  return {
+    failed: new Set(warnings.filter((warning) => warning.code === 'payment_capture_failed').map((warning) => warning.clientPaymentId)),
+    uncertain: new Set(warnings.filter((warning) => warning.code === 'payment_capture_uncertain').map((warning) => warning.clientPaymentId)),
+  };
+}
+
 /** #1380: follow the plugin's captured-only Z, leaving out cancelled sales and confirmed voids. */
 export function countedTillPayments<P extends { id?: string; storePaymentId?: string }>(order: {
+  syncStatus?: string; warnings?: unknown;
   payments: readonly P[]; storeSettlement?: Pick<PosOrderStoreSettlement, 'kind' | 'state' | 'legs'>;
 }): P[] {
   const settlement = order.storeSettlement;
   if (settledAwayOnStore(order)) return [];
-  const payments = tillPayments(order.payments);
+  const { failed, uncertain } = captureWarnedPayments(order);
+  const payments = tillPayments(order.payments).filter(({ id }) => id === undefined || (!failed.has(id) && !uncertain.has(id)));
   return settlement?.kind === 'reverse' ? payments.filter((payment) => !settlement.legs?.some((leg) => leg.done && leg.paymentId === payment.id)) : payments;
+}
+
+/** #1741 ruling 2: this till's legs whose capture still needs checking. */
+export function paymentsToCheck<P extends { id?: string; storePaymentId?: string }>(order: Parameters<typeof countedTillPayments<P>>[0]): P[] {
+  if (settledAwayOnStore(order)) return [];
+  const { uncertain } = captureWarnedPayments(order);
+  return tillPayments(order.payments).filter(({ id }) => id !== undefined && uncertain.has(id));
 }

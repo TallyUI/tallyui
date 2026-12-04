@@ -275,8 +275,8 @@ export async function readWooCapabilities(context: SyncContext): Promise<ServerC
       // Only on a version that reads as pre-2.0: a 2.0+ (ledger) store's transport refuses cashRoundings, and an unreadable one cannot be classified (desk, 2026-11-24).
       ...(wooCashRoundingGate({ fork, wcposVersion }) ? { cashRounding: true } : {}),
       ...(thresholdMinor !== undefined ? { registerApproval: { thresholdMinor } } : {}),
-      // WCPOS 2.0's per-store register_sessions setting: the register transport sends to sessions, movements and closures.
-      ...(stores[0].register_sessions === true ? { register: 3 } : {}),
+      // WCPOS 2.0's per-store register_sessions setting: the register transport sends to sessions, movements and closures; 4 because the transport maps openingFloat to breakdowns.opening_float.
+      ...(stores[0].register_sessions === true ? { register: 4 } : {}),
       ...(orderCreate === 14 ? { customLineFacts: { virtual: true, downloadable: true } } : {}),
       // ADR-091 (amended 2 Dec 2026, desk Q-A): the store's "Enable decimal quantities", only on the stock 2.0.7+ ledger lane, where WCPOS retypes a line quantity to a number.
       ...(orderCreate === WOO_LEDGER_ORDER_CREATE_VERSION && stores[0].decimal_qty === true ? { decimalQuantity: 1 as const } : {}),

@@ -10,7 +10,7 @@ import { taxedLinesFor } from '../tax/taxed-lines';
 import { outboxLogger } from '../outbox/logger';
 import { cutText, PAYLOAD_STRING_MAX, REVISION_MAX, sendable, sendsTaxExemptReason, TAX_EXEMPT_REASON_ORDER_CREATE_VERSION, UnsupportedOrderVersionError } from './command';
 import type { PosOrder, PosOrderLocalWarning, PosOrderPayment } from './types';
-import { uuidv7 } from './uuidv7';
+import { isUuid, uuidv7 } from './uuidv7';
 
 export interface FinalizeOptions {
   localWarnings?: PosOrderLocalWarning[];
@@ -282,6 +282,7 @@ export function finalizeOrder(order: Order, options: FinalizeOptions = {}): PosO
       throw new Error(`finalize: unsupported payment method ${payment.method}`);
     }
     if (legStatus(payment) !== 'captured') throw new Error(`finalize: the ${payment.method} payment is ${legStatus(payment)}, not captured`);
+    if (payment.captureMode === 'server' && !isUuid(payment.id)) throw new Error('finalize: a server-capture payment needs a UUID id');
   }
   // A reopened sale's store ids (ADR-090 D7c5), checked before any id is minted: a dropped or bent id makes the store
   // take a kept line or a captured payment as new. Gate 1 is core's id rule, gate 3 its uniqueness rule.
@@ -355,8 +356,9 @@ export function finalizeOrder(order: Order, options: FinalizeOptions = {}): PosO
   const keep = { chargeTaxMode: options.capabilities?.chargeTaxMode, granularity: order.taxRounding?.granularity };
   const fees = order.fees?.map((charge, i) => ({ ...storedCharge(charge, order.pricesIncludeTax, order.display.fees?.[i]?.amountMinor, keep, twin?.fees?.[i]), id: newId(), taxLines: charge.taxLines.map((tax) => ({ ...tax })) }));
   const shipping = order.shipping?.map((charge, i) => ({ ...storedCharge(charge, order.pricesIncludeTax, order.display.shipping?.[i]?.amountMinor, keep, twin?.shipping?.[i]), id: newId(), taxLines: charge.taxLines.map((tax) => ({ ...tax })) }));
+  // Non-server legs get a fresh UUIDv7 because builder ids are not UUIDs (MVP T5); a server leg keeps its collect's clientPaymentId (desk ruling A).
   const payments: PosOrderPayment[] = order.payments.map((payment) => ({
-    id: newId(), ...(payment.storePaymentId !== undefined ? { storePaymentId: payment.storePaymentId } : {}),
+    id: payment.captureMode === 'server' ? payment.id : newId(), ...(payment.storePaymentId !== undefined ? { storePaymentId: payment.storePaymentId } : {}),
     method: payment.method as PosOrderPayment['method'],
     ...(payment.methodId !== undefined && sendable(payment.methodId, 64) ? { methodId: payment.methodId } : {}),
     amountMinor: payment.amountMinor,
@@ -365,6 +367,7 @@ export function finalizeOrder(order: Order, options: FinalizeOptions = {}): PosO
     ...(payment.reference !== undefined ? { reference: payment.reference } : {}),
     ...(isTakenAt(payment.takenAt) ? { takenAt: payment.takenAt } : {}),
     ...(payment.sessionId !== undefined ? { sessionId: payment.sessionId } : {}),
+    ...(payment.captureMode === 'server' ? { captureMode: 'server', ...(typeof payment.paymentIntentId === 'string' && payment.paymentIntentId.length >= 1 && payment.paymentIntentId.length <= 255 ? { paymentIntentId: payment.paymentIntentId } : {}) } : {}),
   }));
   // A warning naming a payment the order no longer has is dropped and logged, never thrown: this runs at sale completion.
   const localWarnings = options.localWarnings?.flatMap((warning): PosOrderLocalWarning[] => {

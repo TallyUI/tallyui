@@ -17,6 +17,7 @@ import { collectTerminalLeg as collectTerminalLegOf, type CollectTerminalLegInpu
 import { resolvePartialLeg as resolvePartialLegOf, type ResolvePartialLegResult } from '../payment-driver/resolve-partial-leg';
 import type { PaymentDriver } from '../payment-driver/types';
 import { finalizeOrder, uuidv7, type PosOrder } from '../pos-order';
+import { isUuid } from '../pos-order/uuidv7';
 import { AFTER_CLOSE_PAYMENTS_CHANGED, afterCloseChanged, MESSAGE_NAME_MAX, referenceError, referenceReason, withSentForm } from '../pos-order/finalize';
 import { CUSTOM_LINE_FACTS_ORDER_CREATE_VERSION, CUSTOMER_REFUSALS, customerRefusal, cutText, PAYLOAD_STRING_MAX, TAX_EXEMPT_REASON_ORDER_CREATE_VERSION } from '../pos-order/command';
 import { cashVoidRefusal, nearestPayableCash, remainderEntriesMinor, roundedPickTarget, roundedRemainder, settlesAtRoundedDue, writeOffLeg } from '../tender/cash-rounding';
@@ -44,6 +45,12 @@ export const SALE_SAVING = 'This sale is being saved. Retry to finish it.';
 /** `complete`, `park` and `resume` refuse with this while a close for the sale's register is in flight (#1275). */
 export const REGISTER_CLOSING = 'The register is closing. Wait for the close to finish, then try again.';
 export const PAYMENT_IN_MOTION = 'Finish or void the payment in progress before completing the sale';
+/** A pre-6.11 server card leg can't be sent (#1799, desk 4 Dec 2026). */
+export const SERVER_LEG_BEFORE_UPDATE = "This card payment was taken before an update and can't be sent with this sale. Refund it with the card provider, then void it here and take the card again.";
+/** A captured server-capture leg whose id is not a UUID: taken before 6.11, so the store can't match it (#1799). */
+function legacyServerLeg(payment: Payment) {
+  return payment.captureMode === 'server' && legStatus(payment) === 'captured' && !isUuid(payment.id);
+}
 export const PARTIAL_UNRESOLVED = 'The reader took a different amount on this payment. Void or refund what it took before trying again.';
 /**
  * `switchSale()` and `closeSale()` refuse a sale whose legs took money (u19). v2 keeps a partly paid order's legs on
@@ -334,7 +341,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     if (payment?.reopened) return 'leg_locked';
     if (busy()) return 'saving';
     if (payment && hasUnresolvedPartial(payment)) return 'partial_unresolved';
-    if (!payment || (payment.method !== 'cash' && payment.method !== 'external') || !tillCanVoidLeg(payment)) return 'not_voidable';
+    if (!payment || (payment.method !== 'cash' && payment.method !== 'external') || (!tillCanVoidLeg(payment) && !legacyServerLeg(payment))) return 'not_voidable';
     return cashVoidRefusal(snapshot, paymentId, builderNow.current.getCashRoundingParts());
   }
   /** An unlocked leg on the live sale is captured or in motion: its total must not move. */
@@ -532,7 +539,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       ...(tender.methodId !== undefined ? { methodId: tender.methodId } : {}), ...(tender.status !== undefined ? { status: tender.status } : {}) } : { ...tender, ...takenAt };
     const builder = builderNow.current;
     const { units, ...payment } = kept;
-    const paymentId = builder.addPayment({ ...payment, ...(units && Object.keys(units).length ? { units } : {}) }, rounding);
+    const paymentId = builder.addPayment({ ...payment, ...(payment.captureMode === 'server' ? { id: uuidv7() } : {}), ...(units && Object.keys(units).length ? { units } : {}) }, rounding);
     if (dropped) {
       droppedReferences.current.add(paymentId);
       setError(`${REFERENCE_DROPPED} (${dropped}); the payment is recorded without it.`);
@@ -1241,6 +1248,11 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       if (changed) setError((current) => current === NOTHING_DUE ? null : current);
       return changed;
     },
+    /** Desk ruling A: records a server-capture leg's payment intent (OrderBuilder.setPaymentIntent). Sets no error; false on the receipt or while the sale is locked. */
+    setTenderIntent(paymentId: string, paymentIntentId: string): boolean {
+      if (stageNow.current.kind === 'receipt' || busy()) return false;
+      return builderNow.current.setPaymentIntent(paymentId, paymentIntentId);
+    },
     /** ADR-094 item 8: the read-only parts used to check a void. */
     cashRoundingParts() {
       return Object.freeze(builderNow.current.getCashRoundingParts().map(({ paymentId, kind, minor }) => Object.freeze({ paymentId, kind, minor })));
@@ -1324,6 +1336,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       const snapshot = builderNow.current.getSnapshot();
       if (snapshot.payments.some(isInMotion)) { setSaving(false); setError(PAYMENT_IN_MOTION); return; }
       if (couponsUnpriced()) { setSaving(false); setError(carriedCoupon() ? COUPON_CARRY_STALE : COUPONS_REPRICING); return; }
+      if (snapshot.payments.some(legacyServerLeg)) { setSaving(false); setError(SERVER_LEG_BEFORE_UPDATE); return; }
       // Failed and voided legs stay on the screen's ledger but are never sent: only captured money is the sale's.
       // A leg with no takenAt yet (setTender's pre-filled one) was taken now; store, reopened and resumed pre-4.2 legs keep what they have.
       // Only this copy is stamped, never the builder, so a retry (pending.current) keeps this attempt's instant.

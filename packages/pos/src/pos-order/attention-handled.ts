@@ -7,6 +7,8 @@ import type { PosOrder } from './types';
  * commandId); false, with nothing changed, when the id is unknown or the order is pending (still the outbox's to settle).
  * The stamp does not hide a refused sale whose order the store created (`storeOrderLeft`, #1101): it is still written
  * and the call still resolves to true, but `needsAttention` keeps that sale.
+ * This call does not refresh an order outbox's `state.rejected` (outbox health's `attention`): the count drops at the
+ * outbox's next state update. `useOrderOutbox().markAttentionHandled` refreshes it before it resolves; use that.
  */
 export async function markAttentionHandled(orders: RxCollection<PosOrder>, orderId: string, now?: () => Date): Promise<boolean> {
   const doc = await orders.findOne(orderId).exec();

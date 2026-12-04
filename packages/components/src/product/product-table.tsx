@@ -68,6 +68,8 @@ export interface ProductTableProps extends Omit<ViewProps, 'children'> {
   onSelect?: (doc: any) => void;
   searchSlot?: ReactNode;
   filterSlot?: ReactNode;
+  /** Where `filterSlot` goes: `'top'` (default) above the table; `'belowHeader'` between the column headers and the rows. With no table drawn (the empty state), it stays on top. The filter remounts when it moves between the two places, so keep its state controlled. */
+  filterPlacement?: 'top' | 'belowHeader';
   emptyState?: ReactNode;
   showUnsellable?: boolean;
   /** Passed to the default price column's ProductPrice. */
@@ -127,6 +129,7 @@ export function useDefaultProductColumns(options?: { currencySymbol?: string }):
 export function ProductTable({
   items, traits: traitsProp, columns, sort, defaultSort = null, onSortChange, sortItems = true, onSelect,
   searchSlot, filterSlot, emptyState, showUnsellable = false, currencySymbol, showThumbnail = false,
+  filterPlacement = 'top',
   showAddButton = false, cartQuantity, isExpanded, onToggleExpand, renderExpanded, variationsButton = false, loading = false, className, ...viewProps
 }: ProductTableProps): JSX.Element {
   // Without a ConnectorProvider, custom columns can render without traits.
@@ -151,6 +154,7 @@ export function ProductTable({
   const overlaidItems = useStockOverlaid(visibleItems);
   const rows = sortItems ? sortProducts([...overlaidItems], activeSort,
     (doc, field) => resolvedColumns.find((column) => column.id === field)?.sortValue?.(doc)) : overlaidItems;
+  const showTable = rows.length || (loading && items.length === 0);
 
   const changeSort = (id: string) => {
     const next: ProductSort | null = activeSort?.field !== id ? { field: id, dir: 'asc' }
@@ -162,8 +166,8 @@ export function ProductTable({
   return (
     <VStack space="none" className={cn('flex-1', className)} {...viewProps}>
       {searchSlot && <View className="px-3 py-2">{searchSlot}</View>}
-      {filterSlot && <View className="px-3 pb-2">{filterSlot}</View>}
-      {rows.length || (loading && items.length === 0) ? (
+      {(filterPlacement === 'top' || !showTable) && filterSlot && <View className="px-3 pb-2">{filterSlot}</View>}
+      {showTable ? (
         <Table className="flex-1">
           <TableHeader>
             <TableRow>
@@ -185,6 +189,7 @@ export function ProductTable({
               {addButton ? <TableHead aria-label="Actions" style={{ width: ACTION_WIDTH }} className="h-9 flex-none px-3 py-0" /> : null}
             </TableRow>
           </TableHeader>
+          {filterPlacement === 'belowHeader' && filterSlot && <View role="rowgroup" className="px-3 pb-2"><View role="row"><View role="cell">{filterSlot}</View></View></View>}
           {rows.length ? <TableBody className="flex-1">
             <FlatList
               data={rows}

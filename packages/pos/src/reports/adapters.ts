@@ -1,5 +1,5 @@
 import { legMethodId, type StoreOrder } from '@tallyui/core';
-import { tillPayments } from '../pos-order/till-payments';
+import { captureWarnedPayments, tillPayments } from '../pos-order/till-payments';
 import type { PosOrder } from '../pos-order/types';
 import type { PosRefund } from '../refund/pos-refund';
 import { roundMicrosToMinor, taxLinesByRate } from '../tax/exact';
@@ -26,11 +26,13 @@ export function reportOrderFromPosOrder(order: PosOrder, join?: LineJoin, method
   const taxedLines = taxedLinesFor(order.lines, storedCharges([...(order.fees ?? []), ...(order.shipping ?? [])]), order.pricesIncludeTax, order.taxRounding);
   const taxes = recordedTaxByRate(order) ?? taxLinesByRate(taxedLines, order.taxMinor, undefined, order.taxRounding);
   const till = tillPayments(order.payments);
+  const { failed, uncertain } = captureWarnedPayments(order);
+  const excluded = till.some(({ id }) => failed.has(id) || uncertain.has(id));
   const amountOf = (payments: readonly { amountMinor: number }[]) => payments.reduce((total, payment) => total + payment.amountMinor, 0);
   const roundingMinor = (order.cashRoundings ?? []).reduce((total, entry) => total + entry.minor, 0);
   return {
     id: order.id, at: order.createdAt, totalMinor: order.totalMinor, taxMinor: order.taxMinor,
-    discountMinor: order.discountMinor, needsPayment: false, refunds: [], inStore: true,
+    discountMinor: order.discountMinor, needsPayment: excluded, refunds: [], inStore: true,
     ...(order.serverRefs?.displayId ? { reference: order.serverRefs.displayId } : {}),
     ...(order.cashierRef ? { cashierId: order.cashierRef } : {}),
     lines: order.lines.map((line) => {
@@ -43,7 +45,7 @@ export function reportOrderFromPosOrder(order: PosOrder, join?: LineJoin, method
         taxMinor, ...joinedLine(line, join),
       };
     }),
-    payments: till.map((payment) => {
+    payments: till.filter(({ id }) => !failed.has(id) && !uncertain.has(id)).map((payment) => {
       const method = legMethodId(payment);
       // The title is looked up by the platform's own id, never the kind+id key; an id the host cannot name labels itself.
       const label = payment.methodId !== undefined && payment.methodId !== payment.method ? methodTitle?.(payment.methodId) ?? payment.methodId : undefined;

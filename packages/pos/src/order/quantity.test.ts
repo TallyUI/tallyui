@@ -15,6 +15,40 @@ describe('isValidQuantity', () => {
   it('(q3) uses six quantity places', () => {
     expect(QUANTITY_PLACES).toBe(6);
   });
+
+  it('(q4) accepts every six-place quantity from 2^14 to 2^32', () => {
+    const failures: number[] = [];
+    for (let k = 14; k <= 32; k++) {
+      for (let i = 0; i < 500; i++) {
+        const quantity = Number(`${2 ** k}.${String(1 + i * 1999).padStart(6, '0')}`);
+        if (!isValidQuantity(quantity, true)) failures.push(quantity);
+      }
+    }
+    expect(failures).toEqual([]);
+    expect(isValidQuantity(16384.000015, true)).toBe(true);
+  });
+
+  it('(q5) still accepts a float sum near the grid', () => {
+    for (const quantity of [0.1 + 0.2, 0.7 + 0.1, 1.1 + 2.2]) expect(isValidQuantity(quantity, true)).toBe(true);
+  });
+
+  it('(q6) refuses off-grid quantities, large and tiny', () => {
+    for (const quantity of [16384.0000155, 1048576.0000005, 1e-7]) expect(isValidQuantity(quantity, true)).toBe(false);
+    expect(isValidQuantity(16384.000015)).toBe(false);
+  });
+
+  it('(q7) refuses a decimal quantity from 2^33 up; whole quantities are unchanged', () => {
+    const ambiguousQuantity = Number('8589935548.664006');
+    expect(isValidQuantity(8589934592.5, true)).toBe(false);
+    expect(isValidQuantity(ambiguousQuantity, true)).toBe(false);
+    expect(isValidQuantity(8589934591.999999, true)).toBe(true);
+    expect(isValidQuantity(8589934592, true)).toBe(true);
+    expect(isValidQuantity(8589934592)).toBe(true);
+    expect(lineGrossMinor(1000000, 8589934591.999999)).toBe(8589934591999999);
+    expect(lineGrossMinor(1, 8589934592)).toBe(8589934592);
+    expect(() => lineGrossMinor(1000000, ambiguousQuantity)).toThrow(RangeError);
+    expect(() => addQuantities(8589934592.5, 1)).toThrow(RangeError);
+  });
 });
 
 describe('lineGrossMinor and addQuantities', () => {
@@ -44,5 +78,28 @@ describe('lineGrossMinor and addQuantities', () => {
     expect(() => lineGrossMinor(Number.MAX_SAFE_INTEGER, 2)).toThrow(RangeError);
     expect(() => addQuantities(1.0000001, 1)).toThrow(RangeError);
     expect(() => addQuantities(1, 1.0000001)).toThrow(RangeError);
+  });
+
+  it('(QG6) exact micro-units at 2^31 and 2^32', () => {
+    const failures: string[] = [];
+    for (const k of [31, 32]) {
+      const whole = 2 ** k;
+      for (let i = 0; i < 500; i++) {
+        const frac = 1 + i * 1999;
+        const quantity = Number(`${whole}.${String(frac).padStart(6, '0')}`);
+        const units = BigInt(whole) * 1000000n + BigInt(frac);
+        if (lineGrossMinor(1000000, quantity) !== Number(units)) failures.push(`lineGrossMinor: ${quantity}`);
+        if (addQuantities(quantity, 0.000001) !== Number(`${whole}.${String(frac + 1).padStart(6, '0')}`)) failures.push(`addQuantities: ${quantity}`);
+      }
+    }
+    expect(failures).toEqual([]);
+    expect(lineGrossMinor(1000000, 4294967296.0002)).toBe(4294967296000200);
+  });
+
+  it('(QG7) refuses a negative decimal quantity before it reaches the micro-units; negative whole quantities keep the integer path', () => {
+    for (const quantity of [-0.5, -1.5, -0.000001]) expect(() => lineGrossMinor(100, quantity)).toThrow(RangeError);
+    for (const [a, b] of [[1.5, -1], [-0.5, 1], [-1.5, -0.5], [2.5, -0.5]]) expect(() => addQuantities(a, b)).toThrow(RangeError);
+    expect(lineGrossMinor(100, -2)).toBe(-200);
+    expect(addQuantities(3, -1)).toBe(2);
   });
 });
