@@ -86,6 +86,7 @@ Send refuses an address that is not `name@domain` (one `@`, no spaces) inline ("
 | `onPrint` | `() => void` | required | Called when Print is pressed |
 | `printing` | `boolean` | `false` | Print shows a spinner and cannot be pressed |
 | `printed` | `boolean` | `false` | Print reads "Print again" instead of "Print receipt" |
+| `printLabel` | `string` | `'Print receipt'` | Print's text until printed; a report preview passes "Print report" |
 | `onEmail` | `() => void` | — | Draws Email Receipt, which calls it |
 | `email` | `ReceiptSheetEmail` | — | Draws Email Receipt, which opens the sheet's email form; takes the place of `onEmail` |
 | `onDownloadPdf` | `() => void` | — | Draws Download PDF, which calls it |
