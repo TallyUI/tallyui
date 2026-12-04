@@ -4,6 +4,7 @@ import { BehaviorSubject, type Observable, type Subscription } from 'rxjs';
 import { outboxLogger } from './logger';
 import type { LogSyncRecord, SyncRecordOutcome } from '../logging';
 import { toOrderCreateEnvelope, toOrderUpdateEnvelope, UnsupportedOrderVersionError, UPDATE_UNSENDABLE, UPDATE_UNSENDABLE_MESSAGE, uuidv7, replacedOrderIds, settledOnStore, storeOrderLeft, type PosOrder, type PosOrderServerFailures } from '../pos-order';
+import { adminRejected } from '../pos-order/admin-rejected';
 import { freezeSentForm } from '../pos-order/finalize';
 import { attentionHandled } from '../pos-order/needs-attention';
 import { countFresh, readFresh } from '../rxdb';
@@ -31,11 +32,13 @@ export function isRequeueable(code: string | undefined): boolean {
  * sale (`storeOrderId`) refused with `reopen_required` or `revision_conflict` needs a fresh reopen, not a resend
  * (ADR-090 gate 5). A pending order the outbox could not build as an update (`UPDATE_UNSENDABLE`): yes, it is tried again.
  * An order with a `storeSettlement` (#1101): never; the till is settling its store order instead.
+ * An admin-rejected sale (`adminRejected`): never; the rejection is a person's decision about that sale (desk, 4 Dec 2026).
  */
 export function isRequeueableOrder(order: Pick<PosOrder, 'syncStatus' | 'storeOrderId' | 'error' | 'storeSettlement'>): boolean {
   if (order.storeSettlement !== undefined) return false;
   return order.syncStatus === 'pending' ? order.error?.code === UPDATE_UNSENDABLE
     : order.syncStatus === 'rejected' && isRequeueable(order.error?.code)
+      && !adminRejected(order)
       && !(order.storeOrderId !== undefined && ['reopen_required', 'revision_conflict'].includes(order.error?.code ?? ''));
 }
 
