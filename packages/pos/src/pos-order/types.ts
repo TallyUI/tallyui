@@ -151,7 +151,8 @@ export interface PosOrder {
   lateSessionId?: string;
   /**
    * The order.create version every attempt under this `commandId` goes out at: the outbox records it before the first
-   * send, and lowers it only on a downgrade (ADR-065 amendment). Absent means not sent yet (or requeued).
+   * send, and lowers it only on a downgrade (ADR-065 amendment). Absent means this command has not been sent yet.
+   * A same-command requeue keeps the version and commandId and clears the attention mark.
    */
   sentVersion?: OrderCreateEnvelope['version'];
   /** The version first tried, before the downgrade (the order's audit). */

@@ -482,9 +482,9 @@ describe('order outbox', () => {
     expect(stored).not.toHaveProperty('downgradedFrom');
   });
 
-  it('a store_configuration requeue resends the same command', async () => {
+  it.each(['store_configuration', 'unsupported_currency', 'unsupported_tax_mode'])('a %s requeue resends the same command', async (code) => {
     const input: PosOrder = { ...v3Order(), sentVersion: 2, downgradedFrom: 3, syncStatus: 'rejected',
-      error: { code: 'store_configuration', message: 'fix the key' } };
+      error: { code, message: 'fix the store configuration' } };
     await collection.insert(input);
     const { outbox, send } = setup({ getMaxOrderCreateVersion: () => 4 });
     outbox.stop();
@@ -494,6 +494,27 @@ describe('order outbox', () => {
     expect(requeued).not.toHaveProperty('error');
     await outbox.flush();
     expect(send.mock.calls[0][0][0]).toMatchObject({ id: input.commandId, version: 2 });
+  });
+
+  it('a store_configuration refusal applies under the same command once the store is fixed', async () => {
+    const input = v3Order();
+    await collection.insert(input);
+    const { outbox, send } = setup();
+    send.mockResolvedValueOnce({ kind: 'results', results: [{ id: input.commandId, status: 'rejected',
+      error: { code: 'store_configuration', message: 'fix the key' } }] });
+    await outbox.flush(); outbox.stop();
+    expect((await collection.findOne(input.id).exec())!.toJSON()).toMatchObject({ syncStatus: 'rejected', error: { code: 'store_configuration' } });
+    expect(await outbox.requeue([input.id])).toBe(1);
+    await outbox.flush();
+    expect(send).toHaveBeenCalledTimes(2);
+    const first = send.mock.calls[0][0][0];
+    const second = send.mock.calls[1][0][0];
+    expect(first.id).toBe(input.commandId);
+    expect(second).toMatchObject({ id: first.id, version: first.version });
+    expect(second.payload).toStrictEqual(first.payload);
+    const stored = (await collection.findOne(input.id).exec())!.toJSON();
+    expect(stored.syncStatus).toBe('applied');
+    expect(stored).not.toHaveProperty('error');
   });
 
   it('a second unsupported answer with a lower maximum lowers the order again', async () => {
