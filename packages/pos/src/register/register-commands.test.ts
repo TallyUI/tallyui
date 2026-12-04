@@ -185,6 +185,17 @@ describe('closureCommand openingFloat', () => {
     const opening_float = { counted_minor: 0.5, expected_minor: 10000 };
     expect(closureCommand({ ...closure, breakdowns: { opening_float } }).payload).not.toHaveProperty('openingFloat');
   });
+
+  it.each([
+    { counted_minor: -100, expected_minor: 10000 },
+    { counted_minor: 10000, expected_minor: -100 },
+    { counted_minor: 2 ** 53 },
+    { counted_minor: 10000, variance_minor: 2 ** 53 },
+  ])('C6: a float the store would refuse is left out, the closure still carries everything else', (opening_float) => {
+    const { payload } = closureCommand({ ...closure, breakdowns: { opening_float } });
+    expect(payload).not.toHaveProperty('openingFloat');
+    expect(payload.closureId).toBe(closure.id);
+  });
 });
 
 describe('register versions', () => {

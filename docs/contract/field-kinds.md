@@ -1087,7 +1087,10 @@ only.
 | `payload.unsyncedCount` | informational | 1 |
 | `payload.unsyncedTotalMinor` | informational | 1 |
 | `payload.softwareVersion` | informational | 1 |
-| `payload.openingFloat` (`countedMinor`, optional `expectedMinor`, `varianceMinor`; minor units) | informational | 1 |
+| `payload.openingFloat` (object, minor units; omitted when the till has no sendable float) | informational | 1 |
+| `payload.openingFloat.countedMinor` | informational | 1 |
+| `payload.openingFloat.expectedMinor` (optional) | informational | 1 |
+| `payload.openingFloat.varianceMinor` (optional, signed) | informational | 1 |
 | `payload.orderIds` | instruction | 1 |
 | `payload.movementIds` | instruction | 1 |
 

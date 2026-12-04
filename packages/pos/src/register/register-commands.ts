@@ -88,6 +88,10 @@ export function movementCommand(m: CashMovement): BuiltCommand {
 export function closureCommand(c: Closure, v3: { registerContract?: number; approval?: string | null } = {}): BuiltCommand {
   const at3 = (v3.registerContract ?? 0) >= 3;
   const { countedMinor, expectedMinor, varianceMinor } = closureFigures(c).openingFloat;
+  // The float is informational: omit figures the store would refuse rather than block the closure.
+  const sendable = countedMinor !== undefined && Number.isSafeInteger(countedMinor) && countedMinor >= 0
+    && (expectedMinor === undefined || (Number.isSafeInteger(expectedMinor) && expectedMinor >= 0))
+    && (varianceMinor === undefined || Number.isSafeInteger(varianceMinor));
   return { key: `closure.submit:${c.id}`, type: 'register.closure.submit', version: at3 ? 3 : 1, payload: {
     closureId: c.id, sessionId: c.session_id, registerId: c.register_id, number: c.number,
     openedAt: c.opened_at, closedAt: c.closed_at,
@@ -99,7 +103,7 @@ export function closureCommand(c: Closure, v3: { registerContract?: number; appr
     perpetualSalesTotalMinor: c.perpetual_sales_total_minor, perpetualRefundsTotalMinor: c.perpetual_refunds_total_minor,
     unsyncedCount: c.unsynced_count, unsyncedTotalMinor: c.unsynced_total_minor, softwareVersion: c.software_version,
     orderIds: c.order_ids, movementIds: c.movement_ids,
-    ...(countedMinor === undefined ? {} : { openingFloat: {
+    ...(!sendable ? {} : { openingFloat: {
       countedMinor,
       ...(expectedMinor === undefined ? {} : { expectedMinor }),
       ...(varianceMinor === undefined ? {} : { varianceMinor }),
