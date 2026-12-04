@@ -6,7 +6,7 @@ export { allocateOrderDiscount } from './allocate-order-discount';
 export { couponPricingBasis } from './order-builder';
 export type { OrderBuilder, OrderBuilderOptions, OrderCouponContext, StorePricedCoupon, StorePricedCouponContext } from './order-builder';
 export { createOrderManager } from './order-manager';
-export { orderDraftSchema, writeOrderDraft, restoreOrderDraft, parkedOrderSummaries$ } from './order-drafts';
+export { orderDraftSchema, writeOrderDraft, restoreOrderDraft, parkedOrderSummaries$, PARKED_PAYMENT_IN_MOTION, ACTIVE_SALE_HAS_PAYMENT, draftHoldsPaymentInMotion } from './order-drafts';
 export { useParkedSales } from './use-parked-sales';
 export type { OrderManager, OrderManagerOptions, ParkedOrderSummary } from './order-manager';
 export type {

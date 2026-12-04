@@ -130,6 +130,7 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
   const [saleChanged, setSaleChanged] = useState(false);
   const [terminal, setTerminal] = useState<Terminal | null>(null);
   const [unrecorded, setUnrecorded] = useState(false);
+  const [held, setHeld] = useState(false);
   const [unavailableOpen, setUnavailableOpen] = useState(false);
   // A driver registered after the pane mounts (an SDK that starts late) gets its device tile on the registry's notice.
   const [, driversChanged] = useReducer((n: number) => n + 1, 0);
@@ -165,7 +166,7 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
   }, [order.payments, dueNow, balance, state.entryDirty, state.plan, percentHeld, dispatch]);
   useLayoutEffect(() => { if (percentStale) dispatch({ type: 'set-entry-mode', mode: 'money' }); }, [percentStale, dispatch]);
   const legsKey = order.payments.map((leg) => `${leg.id}:${legStatus(leg)}`).join(',');
-  useEffect(() => { setRefusal(false); setUnrecorded(false); }, [legsKey]);
+  useEffect(() => { setRefusal(false); setUnrecorded(false); setHeld(false); }, [legsKey]);
   useLayoutEffect(() => { setSaleChanged(false); }, [legsKey]);
   const pressBack = () => cancelLegs(order).length ? setCancelling(true) : sale.cancelTender();
   const latest = useRef({ sale, state, legsKey, pressBack, pending, cancelling, input: null as Parameters<Sale['addTender']>[0] | null });
@@ -354,6 +355,7 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
     if (!claimTake(orderId)) return;
     try {
       setUnrecorded(false);
+      setHeld(false);
       if (beforeTake) {
         let answer: boolean;
         try { answer = await beforeTake({ methodId: deviceMethod.id, amountMinor: shownMinor }); } catch { answer = false; }
@@ -379,6 +381,7 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
         if (sent) for (const [lineId, units] of Object.entries(sent)) dispatch({ type: 'set-split-units', lineId, units, unpaidUnits: units });
         setTerminal((current) => current && { ...current, phase: 'final', outcome, failureReason: result.failureReason });
       } else if (result.outcome === 'refused') { setTerminal(null); setRefusal(true); }
+      else if (result.outcome === 'held') { setTerminal(null); setHeld(true); }
       else { setTerminal(null); if (!PARTIAL_REASONS.includes(result.failureReason)) setUnrecorded(true); }
     } finally { releaseTake(orderId); }
   }
@@ -450,7 +453,7 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
       </>}
     </View> : null}
 
-    {ledger ? <TenderLedger sale={sale} methods={methods} confirmVoid={confirmVoid} beforeVoid={beforeVoid} afterVoid={afterVoid} partialDriver={partialDriver} /> : null}
+    {ledger ? <TenderLedger sale={sale} methods={methods} confirmVoid={confirmVoid} beforeVoid={beforeVoid} afterVoid={afterVoid} partialDriver={partialDriver} drivers={drivers} /> : null}
 
     {/* cardReference holds only for an external leg; the edit keeps that leg's method and its own methodId. */}
     {cardReference && !device ? <TextInput accessibilityLabel={t('tender.terminal_reference')} placeholder={t('tender.terminal_reference')} maxLength={REFERENCE_MAX}
@@ -563,6 +566,8 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
       <Keypad testID="tender-keypad" rows={keypadRows(t)} onPress={(name) => send({ type: 'key', key: name as TenderKey })} />
       {refusal ? <Text accessibilityRole="alert" className="text-destructive">{t('tender.not_taken')}</Text> : null}
       {unrecorded ? <Text accessibilityRole="alert" testID="tender-terminal-unrecorded" className="text-destructive">{t('pos_checkout.terminal_unrecorded')}</Text> : null}
+      {/* When the pane renders its own ledger, the ledger's line says it, so the pane says nothing more. */}
+      {held && !ledger ? <Text accessibilityRole="alert" testID="tender-terminal-held" className="text-destructive">{t('pos_checkout.server_leg_unknown')}</Text> : null}
       {method ? <Pressable testID="tender-take" accessibilityRole="button" aria-busy={pending || undefined} disabled={cannotTake || pending || voiding || sendBlocked}
         onPress={take} className={cn('rounded-md bg-primary px-4 py-3', (cannotTake || sendBlocked) && 'opacity-50')}>
         <Text className="text-center font-semibold text-primary-foreground">{t(device ? 'pos_checkout.send_amount_to' : 'pos_checkout.take_amount_in', { amount: money(tenderOf(method).method === 'cash' ? figures.appliedMinor : externalMinor(method)), method: method.title })}</Text>

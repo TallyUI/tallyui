@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { RxCollection } from 'rxdb';
-import { parkedOrderSummaries$, type ParkedOrderSummary } from './order-drafts';
+import { draftHoldsPaymentInMotion, PARKED_PAYMENT_IN_MOTION, parkedOrderSummaries$, type ParkedOrderSummary } from './order-drafts';
 
 /** The parked sales in `drafts`, newest first, live; and a discard that removes one. */
 export function useParkedSales(drafts: RxCollection | undefined): {
@@ -18,7 +18,10 @@ export function useParkedSales(drafts: RxCollection | undefined): {
 
   const discard = async (id: string): Promise<void> => {
     if (!drafts) throw new Error('useParkedSales: discard() needs the drafts collection');
-    await (await drafts.findOne(id).exec())?.remove();
+    const doc = await drafts.findOne(id).exec();
+    if (!doc) return;
+    if (draftHoldsPaymentInMotion(doc.toJSON().data)) throw new Error(PARKED_PAYMENT_IN_MOTION);
+    await doc.remove();
   };
   return { parked, discard };
 }

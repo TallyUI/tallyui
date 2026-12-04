@@ -42,6 +42,22 @@ export interface ParkedOrderSummary {
 /** A draft's saved order; throws on data that is not JSON. */
 const savedDraft = (data: unknown) => JSON.parse(String(data)) as Partial<Order>;
 
+/** Desk ruling A3 (4 Dec 2026): a parked sale holding a payment in motion (a held or authorized card leg) cannot be discarded. */
+export const PARKED_PAYMENT_IN_MOTION = 'This parked sale has a payment in progress. Resume it and finish or void the payment before you discard it.';
+
+/** Ruling A3: OrderManager.newOrder and resumeOrder refuse to drop an active sale that holds captured money or a payment in motion. */
+export const ACTIVE_SALE_HAS_PAYMENT = 'The active sale has a payment on it. Park it, or finish or void the payment, before you start or resume another sale.';
+
+/** Whether a draft's saved data holds a leg in motion (pending or authorized); false for data that is not JSON or has no payments. */
+export function draftHoldsPaymentInMotion(data: unknown): boolean {
+  try {
+    const { payments } = savedDraft(data);
+    return Array.isArray(payments) && payments.some(leg => leg != null && isInMotion(leg));
+  } catch {
+    return false;
+  }
+}
+
 // Only external legs keep partials: pending is unresolved, voided matches voided, and failed matches refunded.
 function restorePartial({ method, status: legStatus, partial }: Payment): Pick<Payment, 'partial'> {
   if (method !== 'external' || !partial || typeof partial !== 'object' || (Object.getPrototypeOf(partial) !== Object.prototype && Object.getPrototypeOf(partial) !== null)) return {};
@@ -171,6 +187,7 @@ export function restoreOrderDraft(saved: Order & { cashRoundingParts?: unknown }
       ...(payment.methodId !== undefined ? { methodId: payment.methodId } : {}),
       ...(captureMode !== undefined ? { captureMode } : {}),
       ...(typeof payment.paymentIntentId === 'string' && payment.paymentIntentId.length >= 1 && payment.paymentIntentId.length <= 255 ? { paymentIntentId: payment.paymentIntentId } : {}),
+      ...(payment.captureBarred === true ? { captureBarred: true } : {}),
       ...(payment.units !== undefined ? { units: payment.units } : {}),
       ...(isTakenAt(payment.takenAt) ? { takenAt: payment.takenAt } : {}),
       ...(typeof payment.sessionId === 'string' ? { sessionId: payment.sessionId } : {}),
