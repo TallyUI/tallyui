@@ -2,9 +2,9 @@
  * The closures list's pure selectors (ADR-032): a requested scope clamped to the local history
  * window, and its rows within that scope, newest first. Port provenance (ADR-032 amendment 1):
  * WCPOS `next` `3b5331b5c` `use-closure-rows.ts` — `ClosureScope`, `clampClosureScope` and
- * `selectClosureRows` only. The React hook that pages the server and merges local/remote rows is
- * registers job c, not ported here.
+ * `selectClosureRows`. The paging hook is ported in `use-closure-rows.ts`.
  */
+import type { StoreClosure } from '@tallyui/core';
 import { businessDayOf } from './session-store';
 import type { Closure } from './schemas';
 
@@ -63,4 +63,63 @@ export function selectClosureRows(rows: readonly Closure[], scope: ClosureScope,
         (scope.cashier === undefined || row.closed_by === scope.cashier),
     )
     .sort((a, b) => b.business_day.localeCompare(a.business_day) || b.closed_at.localeCompare(a.closed_at));
+}
+
+/** One closure as the Closures room lists it: the store's shape, its business day, and whether the store still lacks it. */
+export interface ClosureListRow {
+  closure: StoreClosure;
+  /** `yyyy-MM-dd`: the closure's business day, else its opening day in store time. */
+  day: string;
+  /** Closed on this device and the store has not applied it yet. */
+  unsynced: boolean;
+}
+
+/** A local closure in the store's shape (ADR-093 `StoreClosure`). */
+export function storeClosureOf(row: Closure): StoreClosure {
+  return {
+    id: row.server_closure_id ?? row.id, number: row.number, registerId: row.register_id, sessionId: row.session_id,
+    reason: 'end_of_day', // Local closures carry no reason; the Woo connector's default (closures.ts:64).
+    ...(row.business_day && { businessDay: row.business_day }),
+    openedAt: row.opened_at, closedAt: row.closed_at,
+    ...(row.closed_by && { closedBy: { id: row.closed_by } }),
+    ...(typeof row.printed_at === 'string' && { printedAt: row.printed_at }), printCount: row.print_count,
+    expected: row.expected, tillExpected: row.till_expected, counted: row.counted, variance: row.variance,
+    periodSalesTotalMinor: row.period_sales_total_minor, periodRefundsTotalMinor: row.period_refunds_total_minor,
+    perpetualSalesTotalMinor: row.perpetual_sales_total_minor, perpetualRefundsTotalMinor: row.perpetual_refunds_total_minor,
+    unsyncedCount: row.unsynced_count, unsyncedTotalMinor: row.unsynced_total_minor,
+    ...(typeof row.corrections_count === 'number' && { correctionsCount: row.corrections_count }),
+  };
+}
+
+/** v2's merge (use-closure-rows.ts:241-258) over the store's pages and this device's rows, within `scope`. */
+export function mergeClosureRows({ server, local, pendingIds, scope, timezone }: {
+  server: readonly StoreClosure[];
+  local: readonly Closure[];
+  /** Local closure ids (`Closure.id`) whose `closure.submit` the store has not applied. */
+  pendingIds: ReadonlySet<string>;
+  scope: ClosureScope;
+  timezone: string;
+}): ClosureListRow[] {
+  const scoped = selectClosureRows(local, scope, timezone);
+  const byId = new Map<string, ClosureListRow>();
+  for (const closure of server) {
+    byId.set(closure.id, { closure, day: closure.businessDay || businessDayOf(closure.openedAt, timezone), unsynced: false });
+  }
+  for (const row of scoped) {
+    const key = row.server_closure_id ?? row.id;
+    const pending = pendingIds.has(row.id);
+    const listed = byId.get(key);
+    if (!listed || pending) {
+      byId.set(key, { closure: storeClosureOf(row), day: row.business_day, unsynced: pending });
+    } else {
+      const printedAt = row.printed_at ?? listed.closure.printedAt;
+      byId.set(key, { ...listed, unsynced: false, closure: { ...listed.closure,
+        printCount: Math.max(listed.closure.printCount, row.print_count), ...(typeof printedAt === 'string' && { printedAt }),
+      } });
+    }
+  }
+  return [...byId.values()].filter(({ closure, day }) => scope.from <= day && day <= scope.to &&
+    (!scope.registerId || closure.registerId === scope.registerId) &&
+    (scope.cashier === undefined || closure.closedBy?.id === scope.cashier))
+    .sort((left, right) => right.day.localeCompare(left.day) || right.closure.closedAt.localeCompare(left.closure.closedAt));
 }

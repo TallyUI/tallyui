@@ -746,10 +746,10 @@ coins", and "Close & print".
 
 **Closes it:** PLAN unit 13 (manager approval) is merged. Unit 32 (recount) is merged: typed refusals (#1578), shared count fields (#1580), the pos recount layer (#1584), `ClosurePanel` (#1589), `RecountSheet` (#1594) and the demo wiring (#1613). Unit 27 (the Closures room) is merged: `ClosureList` (#1622), `ClosureStats` (#1628), `SessionCard` (#1632), `ClosuresRoom` (#1635), closed-by (#1639) and the demo screen (#1645). The keypad-first count is `new`.
 
-Still open in unit 27: the closures-room plan's PR 6, the pos `useClosureRows`
-hook with a pure `mergeClosureRows` that pages `closures.list` and merges it with
-local rows (one-way, new pos exports). Only the pure selectors in
-`packages/pos/src/register/closure-rows.ts` are on main.
+The closures-room plan's PR 6 is in pos: `useClosureRows` pages `closures.list`
+50 at a time and merges it with local rows through the pure `mergeClosureRows`
+(`packages/pos/src/register/use-closure-rows.ts`). The demo's Closures room keeps
+its fixed rows: it has no store connector, so an app host wires the hook.
 
 Ruled on 4 Dec 2026, to build: `StoreClosure` carries the opening float, as v2
 shows it, and the Woo `toClosure` keeps the breakdowns. This is a one-way core
