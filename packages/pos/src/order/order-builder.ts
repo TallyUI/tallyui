@@ -217,6 +217,8 @@ export interface OrderBuilder {
    * session that captured the leg), only on a leg that has none yet.
    */
   setPaymentStatus(paymentId: string, status: PaymentLegStatus, takenAt?: string, sessionId?: string): boolean;
+  /** Records a server-capture leg's payment intent. False (nothing changes) for an unknown, locked or non-server leg, an intent that is not 1 to 255 characters, or a leg that already holds a different intent; true without a change when it holds the same one. */
+  setPaymentIntent(paymentId: string, paymentIntentId: string): boolean;
   setPaymentPartial(id: string, partial: NonNullable<Payment['partial']>): boolean;
   resolvePaymentPartial(id: string, resolution: 'voided' | 'refunded', resolvedBy: string, resolvedAt: string): boolean;
   removePayment(paymentId: string): void;
@@ -935,6 +937,16 @@ export function createOrderBuilder(options: OrderBuilderOptions): OrderBuilder {
         const goodsMinor = order.totalMinor - (order.cashRoundings ?? []).reduce((sum, entry) => sum + entry.minor, 0);
         parts = rederiveParts({ goodsMinor, payments, parts, stoppedLegId: paymentId });
       }
+      emit();
+      return true;
+    },
+
+    setPaymentIntent(paymentId, paymentIntentId) {
+      const payment = payments.find((leg) => leg.id === paymentId);
+      if (!payment || payment.locked || payment.captureMode !== 'server'
+        || typeof paymentIntentId !== 'string' || paymentIntentId.length < 1 || paymentIntentId.length > 255) return false;
+      if (payment.paymentIntentId !== undefined) return payment.paymentIntentId === paymentIntentId;
+      payments = payments.map((leg) => leg.id === paymentId ? { ...leg, paymentIntentId } : leg);
       emit();
       return true;
     },

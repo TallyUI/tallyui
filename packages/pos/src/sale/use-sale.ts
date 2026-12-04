@@ -532,7 +532,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       ...(tender.methodId !== undefined ? { methodId: tender.methodId } : {}), ...(tender.status !== undefined ? { status: tender.status } : {}) } : { ...tender, ...takenAt };
     const builder = builderNow.current;
     const { units, ...payment } = kept;
-    const paymentId = builder.addPayment({ ...payment, ...(units && Object.keys(units).length ? { units } : {}) }, rounding);
+    const paymentId = builder.addPayment({ ...payment, ...(payment.captureMode === 'server' ? { id: uuidv7() } : {}), ...(units && Object.keys(units).length ? { units } : {}) }, rounding);
     if (dropped) {
       droppedReferences.current.add(paymentId);
       setError(`${REFERENCE_DROPPED} (${dropped}); the payment is recorded without it.`);
@@ -1240,6 +1240,11 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       // A leg moved, so the due changed: a stale NOTHING_DUE goes (row 502).
       if (changed) setError((current) => current === NOTHING_DUE ? null : current);
       return changed;
+    },
+    /** Desk ruling A: records a server-capture leg's payment intent (OrderBuilder.setPaymentIntent). Sets no error; false on the receipt or while the sale is locked. */
+    setTenderIntent(paymentId: string, paymentIntentId: string): boolean {
+      if (stageNow.current.kind === 'receipt' || busy()) return false;
+      return builderNow.current.setPaymentIntent(paymentId, paymentIntentId);
     },
     /** ADR-094 item 8: the read-only parts used to check a void. */
     cashRoundingParts() {
