@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { ScrollView, Text } from 'react-native';
 import { Stack, router } from 'expo-router';
 import { Button, SalesCardPanel, SalesRoom, Text as ButtonText, type SalesFilters, type SalesPanelId } from '@tallyui/components';
-import { comparisonRange, daysOf, inRange, presetRange, salesFigures, type ReportOrder, type ReportRefund } from '@tallyui/pos';
+import { buildReportDocument, comparisonRange, createClosureContext, daysOf, inRange, presetRange, salesFigures, type ReportOrder, type ReportRefund } from '@tallyui/pos';
 
 const TIMEZONE = 'Pacific/Auckland';
 const ORDER_TIME = new Intl.DateTimeFormat('en-US', { timeZone: TIMEZONE, hourCycle: 'h23', hour: '2-digit', minute: '2-digit' });
@@ -40,6 +40,11 @@ const REFUNDS: ReportRefund[] = [
 ];
 // The cards with a detail panel; Refunds has no panel yet.
 const PANELS: SalesPanelId[] = ['orders', 'payments', 'where-sold', 'products', 'categories', 'brands', 'taxes', 'cashiers'];
+const PANEL_TITLES: Record<SalesPanelId, string> = {
+  orders: 'Orders', payments: 'Payments', 'where-sold': 'Where sold', products: 'Products',
+  categories: 'Categories', brands: 'Brands', taxes: 'Taxes', cashiers: 'Cashiers',
+};
+const REGISTERS = [{ value: 'r1', label: 'Front counter' }, { value: 'r2', label: 'Window' }];
 const cashierName = (id: string) => ({ u1: 'Aroha', u2: 'Sam' } as Record<string, string>)[id];
 
 export default function SalesRoomScreen() {
@@ -48,6 +53,7 @@ export default function SalesRoomScreen() {
   }));
   const [opened, setOpened] = useState<string>();
   const [exported, setExported] = useState<string>();
+  const [printed, setPrinted] = useState<string>();
   const [leftOut, setLeftOut] = useState<ReadonlySet<string>>(() => new Set());
   const panel = PANELS.find((id) => id === opened);
   const filteredOrders = useMemo(() => ORDERS.filter((row) => (filters.status === 'all' || row.status !== 'on-hold')
@@ -80,16 +86,29 @@ export default function SalesRoomScreen() {
         <SalesRoom figures={figures} filters={filters} onFiltersChange={setFilters} currency="NZD" timezone={TIMEZONE}
           statusOptions={[{ value: 'done', label: 'Completed & processing' }, { value: 'all', label: 'Every status' }]}
           cashierOptions={[{ value: 'u1', label: 'Aroha' }, { value: 'u2', label: 'Sam' }]}
-          registerOptions={[{ value: 'r1', label: 'Front counter' }, { value: 'r2', label: 'Window' }]}
+          registerOptions={REGISTERS}
+          allLeftOut={periodOrders.length > 0 && periodOrders.every((order) => leftOut.has(order.id))}
           cashierName={cashierName} onOpenCard={setOpened} />
         {opened && !panel && <Text className="text-sm text-muted-foreground">{`Opened ${opened}`}</Text>}
         {exported && <Text className="text-sm text-muted-foreground">{`Exported ${exported}`}</Text>}
+        {printed && <Text className="text-sm text-muted-foreground">{printed}</Text>}
       </ScrollView>
       {panel && (
         <SalesCardPanel card={panel} figures={figures} currency="NZD" scope={`${figures.range.from} – ${figures.range.to}`}
           orders={periodOrders} leftOut={leftOut} onLeftOutChange={setLeftOut} orderTime={(order) => ORDER_TIME.format(new Date(order.at))}
           cashierName={cashierName} onClose={() => setOpened(undefined)} onExportCsv={(csv, filename) => setExported(filename)}
-          onPrint={(table) => { console.info('report print', table.head, table.rows.length); return true; }} />
+          onPrint={(table) => {
+            // The demo has no store-zone day boundaries, so the range days are printed as UTC days.
+            const context = createClosureContext({ currency: 'NZD', store: { name: 'Demo store' }, timezone: 'UTC' });
+            const document = buildReportDocument(table, {
+              key: `sales-${panel}`, title: PANEL_TITLES[panel], label: `${figures.range.from} – ${figures.range.to}`,
+              storeId: 'demo', registerId: filters.registerId ?? '',
+              registerName: REGISTERS.find((register) => register.value === filters.registerId)?.label ?? 'All registers',
+              from: `${figures.range.from}T00:00:00Z`, to: `${figures.range.to}T23:59:59Z`, generatedAt: context.printedAt,
+            }, context);
+            setPrinted(`Printed ${document.report.title}: ${document.report.count} rows`);
+            return true;
+          }} />
       )}
     </>
   );
