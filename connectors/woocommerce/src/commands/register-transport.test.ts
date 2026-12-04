@@ -141,6 +141,47 @@ describe('createWooRegisterTransport: movements', () => {
 describe('createWooRegisterTransport: register.closure.submit', () => {
   const closures = (...answers: Response[]) => ({ queue: { closures: answers } });
 
+  it("W1: posts the opening float as v2's breakdowns.opening_float decimals", async () => {
+    const { calls, transport } = store();
+    await transport.send([closure({ openingFloat: { countedMinor: 10000, expectedMinor: 10000, varianceMinor: 0 } })]);
+    expect(calls[1].body.breakdowns).toStrictEqual({ opening_float: { expected: '100.00', counted: '100.00', variance: '0.00' } });
+  });
+
+  it('W2: a negative variance posts with its sign', async () => {
+    const { calls, transport } = store();
+    await transport.send([closure({ openingFloat: { countedMinor: 9950, expectedMinor: 10000, varianceMinor: -50 } })]);
+    expect(calls[1].body.breakdowns).toStrictEqual({ opening_float: { expected: '100.00', counted: '99.50', variance: '-0.50' } });
+  });
+
+  it('W3: absent expected and variance post as null', async () => {
+    const { calls, transport } = store();
+    await transport.send([closure({ openingFloat: { countedMinor: 0 } })]);
+    expect(calls[1].body.breakdowns).toStrictEqual({ opening_float: { expected: null, counted: '0.00', variance: null } });
+  });
+
+  it('W4: no openingFloat posts breakdowns {}', async () => {
+    const { calls, transport } = store();
+    await transport.send([closure()]);
+    expect(calls[1].body.breakdowns).toStrictEqual({});
+  });
+
+  it('W5: a zero-decimal currency posts whole units', async () => {
+    const { calls, transport } = store({ currency: 'JPY' });
+    await transport.send([closure({ openingFloat: { countedMinor: 500 } })]);
+    expect(calls[1].body.breakdowns).toStrictEqual({ opening_float: { expected: null, counted: '500', variance: null } });
+  });
+
+  it('W6: a malformed openingFloat is refused as invalid_payload and nothing is posted', async () => {
+    const { calls, transport } = store();
+    for (const openingFloat of [null, [], {}, { countedMinor: -1 }, { countedMinor: 0.5 }, { countedMinor: 0, expectedMinor: -1 },
+      { countedMinor: 0, varianceMinor: 0.5 }, { countedMinor: Number.MAX_SAFE_INTEGER + 1 }]) {
+      expect(await transport.send([closure({ openingFloat })])).toMatchObject({ kind: 'results', results: [{ status: 'rejected', error: {
+        code: 'invalid_payload', message: 'A closure opening float must be whole minor units, counted and expected at 0 or more.',
+      } }] });
+    }
+    expect(calls).toStrictEqual([]);
+  });
+
   it('T5: moves the session to counting, then posts exactly the closure keys as decimals', async () => {
     const { calls, transport } = store();
     expect(await transport.send([closure({ businessDay: '2026-11-20' })])).toStrictEqual({ kind: 'results', results: [{ id: 'cmd-1', status: 'applied',

@@ -3622,11 +3622,13 @@ interface OrderCreatePayload {
       | `register.session.transition` | `sessionId`, `status` (`open`, `counting` or `closed`), `at`; when closing only, optional `counted` (tender → minor units), `closedBy`, `approvedBy` |
       | `register.movement.record` | `movementId`, `sessionId`, `type` (`paid_in`, `paid_out` or `no_sale`), `amountMinor`, `reason`, `createdAt`; optional `createdBy` |
       | `register.movement.void` | `movementId` (the void's own id), `sessionId`, `voids` (the voided movement's id), `createdAt`; optional `createdBy` |
-      | `register.closure.submit` | `closureId`, `sessionId`, `registerId`, `number`, `openedAt`, `closedAt`, `tillExpected`, `counted`, `periodSalesTotalMinor`, `periodRefundsTotalMinor`, `perpetualSalesTotalMinor`, `perpetualRefundsTotalMinor`, `unsyncedCount`, `unsyncedTotalMinor`, `softwareVersion`, `orderIds`, `movementIds`; optional `businessDay`, `closedBy`, `approvedBy` |
+      | `register.closure.submit` | `closureId`, `sessionId`, `registerId`, `number`, `openedAt`, `closedAt`, `tillExpected`, `counted`, `periodSalesTotalMinor`, `periodRefundsTotalMinor`, `perpetualSalesTotalMinor`, `perpetualRefundsTotalMinor`, `unsyncedCount`, `unsyncedTotalMinor`, `softwareVersion`, `orderIds`, `movementIds`; optional `businessDay`, `closedBy`, `approvedBy`, `openingFloat` (`countedMinor`, optional `expectedMinor`, `varianceMinor`) |
 
       - The closure payload leaves out the till's `expected`, `variance`,
-        `breakdowns`, print fields and server fields. The server derives
-        expected cash from its own ledger.
+        print fields and server fields. It omits `breakdowns` except for
+        `breakdowns.opening_float`, which it carries as `openingFloat` because
+        WCPOS v2 sends `breakdowns.opening_float` with every close. The server
+        derives expected cash from its own ledger. (amended 2026-12-04)
       - `approvedBy` is `breakdowns.approved_by` when that is a non-empty
         string.
       - **Movement amounts:** `amountMinor` is always positive, and `type`

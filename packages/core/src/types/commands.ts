@@ -287,6 +287,8 @@ export interface RegisterClosureSubmitPayload {
   periodSalesTotalMinor: number; periodRefundsTotalMinor: number;
   perpetualSalesTotalMinor: number; perpetualRefundsTotalMinor: number;
   unsyncedCount: number; unsyncedTotalMinor: number; softwareVersion: string;
+  /** The session's opening float as the till froze it in the closure (WCPOS v2 sends it as breakdowns.opening_float); absent for a closure without one. */
+  openingFloat?: { countedMinor: number; expectedMinor?: number; varianceMinor?: number };
   orderIds: string[]; movementIds: string[];
 }
 

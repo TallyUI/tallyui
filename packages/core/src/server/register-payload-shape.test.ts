@@ -136,6 +136,23 @@ it('limits errors to ten and rejects non-object payloads', () => {
   for (const payload of [null, [], 1]) expect(registerPayloadErrors('register.session.open', payload)).toEqual(['payload: expected an object'])
 })
 
+it('S1: closure.submit accepts a well-formed openingFloat', () => {
+  for (const openingFloat of [{ countedMinor: 9950, expectedMinor: 10000, varianceMinor: -50 }, { countedMinor: 0 }]) {
+    expect(registerPayloadErrors('register.closure.submit', { ...closure, openingFloat })).toStrictEqual([])
+  }
+})
+
+it.each<[unknown, string]>([
+  [{}, 'openingFloat.countedMinor'],
+  [{ countedMinor: -1 }, 'openingFloat.countedMinor'],
+  [{ countedMinor: 0.5 }, 'openingFloat.countedMinor'],
+  [{ countedMinor: 0, expectedMinor: -1 }, 'openingFloat.expectedMinor'],
+  [{ countedMinor: 0, varianceMinor: 0.5 }, 'openingFloat.varianceMinor'],
+  [null, 'openingFloat'],
+])('S2: closure.submit refuses a malformed openingFloat naming the path', (openingFloat, field) => {
+  expect(registerPayloadErrors('register.closure.submit', { ...closure, openingFloat })).toEqual([expect.stringContaining(`${field}: expected `)])
+})
+
 it('accepts an opaque approval proof on a closure', () => {
   expect(registerPayloadErrors('register.closure.submit', { ...closure, approval: 'opaque-proof' })).toEqual([])
 })
