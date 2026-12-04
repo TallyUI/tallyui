@@ -55,7 +55,7 @@ const [open, setOpen] = useState(false);
 | `awaitingStore` | `number` | `0` | Sales the store has still to hear; the notice is hidden at 0 |
 | `store` | `CashierSheetPlace` | --- | The Store row; hidden when absent |
 | `register` | `CashierSheetPlace` | --- | The Register row; hidden when absent |
-| `foot` | `ReactNode` | --- | The app's links in a ruled row above the actions; hidden when absent |
+| `foot` | `ReactNode` | --- | The app's links in a ruled row above the actions; hidden when absent or `false` |
 | `showClose` | `boolean` | `false` | Adds an outline Close button that calls `onOpenChange(false)` |
 
 ### CashierSheetDrawer
