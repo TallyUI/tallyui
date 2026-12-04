@@ -13,6 +13,7 @@ const refund = {
   id: 'refund-1', total: 120, items: 100, shipping: 20, adjustment: 0,
   state: 'Settled', reason: 'Return', metadata: {}, lines: [{ orderLineId: 'line-1', quantity: 1 }],
 };
+const markedFailedRefund = { ...refund, state: 'Failed', metadata: { tallyFailedObservedAt: '2026-12-01T10:00:00.000Z' } };
 const payment = {
   id: 'payment-1', method: 'cash', amount: 360, state: 'Settled',
   transactionId: '', createdAt: '2026-01-02T10:00:00.000Z', metadata: {}, refunds: [refund],
@@ -49,6 +50,32 @@ describe('vendureRefundable', () => {
     expect(result.lines[0]).toMatchObject({ refundedQuantity: 2, refundableQuantity: 1 });
     expect(result.shippingWithTax).toBe(20);
     expect(result.moneyWithTax).toBe(120);
+  });
+
+  it("counts a marked-failed refund's units but not its shipping or money", () => {
+    expect(vendureRefundable({ ...order, payments: [{ ...payment, refunds: [markedFailedRefund] }] })).toStrictEqual({
+      lines: [{
+        orderLineId: 'line-1', quantity: 3, refundedQuantity: 1, cancelledQuantity: 0,
+        refundableQuantity: 2, unitRefundWithTax: 100, lineTotalWithTax: 300,
+      }],
+      shippingWithTax: 60, moneyWithTax: 360,
+    });
+  });
+
+  it.each([{ tallyFailedObservedAt: '' }, { tallyFailedObservedAt: null }, null, 'marked'])(
+    'treats a Failed refund with metadata %j as not refunded', metadata => {
+      const result = vendureRefundable({ ...order, payments: [{ ...payment, refunds: [{ ...refund, state: 'Failed', metadata }] }] });
+      expect(result.lines[0].refundedQuantity).toBe(0);
+      expect(result.shippingWithTax).toBe(60);
+      expect(result.moneyWithTax).toBe(360);
+    },
+  );
+
+  it('ignores tallyFailedObservedAt on a refund that is not Failed', () => {
+    const result = vendureRefundable({ ...order, payments: [{ ...payment, refunds: [{ ...refund, metadata: markedFailedRefund.metadata }] }] });
+    expect(result.lines[0].refundedQuantity).toBe(1);
+    expect(result.shippingWithTax).toBe(40);
+    expect(result.moneyWithTax).toBe(240);
   });
 
   it('only adds Settled payments to money while counting refunds from a Declined payment', () => {
@@ -155,6 +182,12 @@ describe('vendureLineRefundWithTax', () => {
 
   it('a partial refund after an earlier one takes the remainder of the line total', () => {
     const refundable = vendureRefundable({ ...refundOrder, payments: [payment] }).lines[0];
+    expect(vendureLineRefundWithTax(refundable, 2)).toBe(833);
+  });
+
+  it('prices the remaining units after a marked-failed refund as the rest of the line total', () => {
+    const refundable = vendureRefundable({ ...refundOrder, payments: [{ ...payment, refunds: [markedFailedRefund] }] }).lines[0];
+    expect(refundable.refundableQuantity).toBe(2);
     expect(vendureLineRefundWithTax(refundable, 2)).toBe(833);
   });
 
