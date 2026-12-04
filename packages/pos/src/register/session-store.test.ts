@@ -865,6 +865,34 @@ describe('store settlements on the Z', () => {
     expect(Object.keys(closure.breakdowns.tax_rates as object)).toEqual(['200000:']);
   });
 
+  it.each(['payment_capture_failed', 'payment_capture_uncertain'] as const)('ZX1: %s excludes the sale from Z tax and count', async (code) => {
+    await ensureRegister(db.register_sessions, 'web');
+    const session = await openSession(db.register_sessions, input);
+    const plain = sale(session.id, 100_000), warned = sale(session.id, 200_000);
+    warned.payments[1] = { ...warned.payments[1], method: 'external' };
+    const leg = { clientPaymentId: warned.payments[1].id, paymentIntentId: 'pi_1' };
+    warned.warnings = [code === 'payment_capture_failed' ? { code, ...leg, holdReleased: true } : { code, ...leg }];
+    const closure = await close(session.id, 11800, [plain, warned]);
+    expect(closure.breakdowns.transaction_count).toBe(1);
+    expect(Object.keys(closure.breakdowns.tax_rates as object)).toEqual(['100000:']);
+    expect(closure.period_sales_total_minor).toBe(1800);
+    expect(closure.till_expected).toEqual({ cash: 11800 });
+    expect(closure.order_ids).toEqual([plain.id, warned.id]);
+  });
+
+  it.each(['payment_capture_failed', 'payment_capture_uncertain'] as const)('ZX2: an unmatched %s leaves the sale on the Z', async (code) => {
+    await ensureRegister(db.register_sessions, 'web');
+    const session = await openSession(db.register_sessions, input);
+    const plain = sale(session.id, 100_000), warned = sale(session.id, 200_000);
+    warned.payments[1] = { ...warned.payments[1], method: 'external' };
+    const leg = { clientPaymentId: 'missing', paymentIntentId: 'pi_1' };
+    warned.warnings = [code === 'payment_capture_failed' ? { code, ...leg, holdReleased: true } : { code, ...leg }];
+    const closure = await close(session.id, 11800, [plain, warned]);
+    expect(closure.breakdowns.transaction_count).toBe(2);
+    expect(Object.keys(closure.breakdowns.tax_rates as object)).toEqual(['100000:', '200000:']);
+    expect(closure.period_sales_total_minor).toBe(2400);
+  });
+
   it.each(['done', 'refused'] as const)('Z1/Z2: count the reverse and its tax only when not done (%s)', async (state) => {
     await ensureRegister(db.register_sessions, 'web');
     const session = await openSession(db.register_sessions, input);

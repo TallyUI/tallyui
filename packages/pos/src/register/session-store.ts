@@ -15,7 +15,7 @@ import { DEFAULT_TAX_ROUNDING, taxLinesByRate } from '../tax/exact';
 import { storedCharges, taxedLinesFor } from '../tax/taxed-lines';
 import type { PosOrder } from '../pos-order/types';
 import { replacedOrderIds } from '../pos-order/reopened';
-import { countedTillPayments, settledAwayOnStore, tillPayments } from '../pos-order/till-payments';
+import { countedTillPayments, countsAsZTransaction, tillPayments } from '../pos-order/till-payments';
 import type { PosRefund } from '../refund/pos-refund';
 import { readFresh } from '../rxdb';
 import { parkedCashRoundings, parkedTakenLegs } from '../order/order-drafts';
@@ -582,7 +582,7 @@ export async function writeClosure({
   const taxRateKey = (code: string | undefined, ratePpm: number) => `${ratePpm}:${(code ?? '').replace(/[%.[\]\\]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)}`;
   const taxRates = new Map<string, { ratePpm: number; code?: string; net_minor: number; tax_minor: number }>();
   const roundings = new Set<string>();
-  const transactions = bound.filter((order) => !settledAwayOnStore(order));
+  const transactions = bound.filter((order) => countsAsZTransaction(order));
   for (const order of transactions) {
     // Grouped by the rule applied: a `custom` sale used the default figures, so it joins the default's group.
     const recorded = order.taxRounding ?? DEFAULT_TAX_ROUNDING;
