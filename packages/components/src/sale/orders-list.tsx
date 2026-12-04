@@ -196,7 +196,7 @@ export function OrderSyncNotices({ order, stuck, children }: OrderSyncNoticesPro
         ? (() => {
           const leg = order.payments.find((payment) => payment.id === warning.clientPaymentId);
           const what = leg ? `The ${formatMoney({ amount: leg.amountMinor, currency: order.currency })} card payment` : 'A card payment';
-          if (warning.code === 'payment_capture_uncertain') return `${what} may or may not have gone through. Check it in the store's admin before taking payment again. This sale is not paid.`;
+          if (warning.code === 'payment_capture_uncertain') return `${what} may or may not have gone through. Check it with the card payment provider before taking payment again; the store has not recorded this sale as paid.`;
           return warning.holdReleased
             ? `${what} did not go through. The customer was not charged. This sale is not paid.`
             : `${what} did not go through. The customer was not charged, but a hold may show on their card for a few days. This sale is not paid.`;

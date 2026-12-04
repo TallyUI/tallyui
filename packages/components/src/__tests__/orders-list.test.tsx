@@ -575,7 +575,7 @@ describe('OrdersList', () => {
     ['renders a payment_capture_failed with the hold kept', { ...capture, code: 'payment_capture_failed', holdReleased: false },
       `${card} did not go through. The customer was not charged, but a hold may show on their card for a few days. This sale is not paid.`],
     ['renders a payment_capture_uncertain', { ...capture, code: 'payment_capture_uncertain' },
-      `${card} may or may not have gone through. Check it in the store's admin before taking payment again. This sale is not paid.`],
+      `${card} may or may not have gone through. Check it with the card payment provider before taking payment again; the store has not recorded this sale as paid.`],
     ['names a card payment it cannot find as "A card payment"', { ...capture, clientPaymentId: 'gone', code: 'payment_capture_failed', holdReleased: true },
       'A card payment did not go through. The customer was not charged. This sale is not paid.'],
   ] as const)('%s', (_name, warning, expected) => {
