@@ -129,11 +129,27 @@ describe('useSale stock guard', () => {
     expect(result.current.order.lineItems.map((line) => line.quantity)).toEqual([1, 1]);
   });
 
-  it('a line with no stock record counts only against its own variant', () => {
+  it("an entry's own poolId joins its pool when stockFor has no record of it", () => {
     const { result } = renderSale(guarded, { stockFor: (id) => id === 'blue' ? undefined
-      : { status: 'in_stock', quantity: 1, poolId: id === 'red' ? 'shirt' : 'blue' } });
-    act(() => { result.current.add(withStock({ status: 'in_stock' }), traits); result.current.add(red, traits); });
+      : { status: 'in_stock', quantity: 1, poolId: 'shirt' } });
+    act(() => { result.current.add(red, traits); result.current.add(withStock({ status: 'in_stock', quantity: 1, poolId: 'shirt' }), traits); });
+    expect(result.current.order.lineItems.map((line) => line.quantity)).toEqual([1]);
+    expect(result.current.error).toBe('Only 1 available for Shirt · Blue');
+  });
+
+  it("an entry's own poolId still counts its own variant's lines without stockFor", () => {
+    const { result } = renderSale(guarded);
+    const blue = withStock({ status: 'in_stock', quantity: 1, poolId: 'shirt' });
+    act(() => { result.current.add(blue, traits); result.current.add(blue, traits); });
+    expect(result.current.order.lineItems.map((line) => line.quantity)).toEqual([1]);
+    expect(result.current.error).toBe('Only 1 available for Shirt · Blue');
+  });
+
+  it('variants without a poolId each count against their own stock', () => {
+    const { result } = renderSale(guarded, { stockFor: () => ({ status: 'in_stock', quantity: 1 }) });
+    act(() => { result.current.add(entry, traits); result.current.add(red, traits); result.current.add(entry, traits); });
     expect(result.current.order.lineItems.map((line) => line.quantity)).toEqual([1, 1]);
+    expect(result.current.error).toBe('Only 1 available for Shirt · Blue');
   });
 
   it("a pool id equal to another variant's id does not join that variant", () => {
