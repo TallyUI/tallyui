@@ -27,6 +27,9 @@ it('AR5: standing refunds match neither rejected order id, and an empty set keep
   const rows = [row('rejected'), row('store-1', 'rejected'), kept];
   expect(refundsOfStandingSales(rows, new Set(['rejected']))).toEqual([kept]);
   expect(refundsOfStandingSales(rows, new Set())).toEqual(rows);
+  const noPayload = { ...row('other'), envelope: {} as PosRefund['envelope'] };
+  expect(refundsOfStandingSales([noPayload], new Set(['rejected']))).toEqual([noPayload]);
+  expect(refundsOfStandingSales([noPayload], new Set(['other']))).toEqual([]);
 });
 
 it('AR6: only an admin rejection on a rejected sale contributes its id', () => {

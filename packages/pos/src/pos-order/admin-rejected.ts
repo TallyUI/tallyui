@@ -9,5 +9,8 @@ export function adminRejected(order: { syncStatus?: string; error?: PosOrder['er
   const { data } = order.error;
   return typeof data === 'object' && data !== null && data.platformCode === TALLY_ADMIN_REJECTED;
 }
+
 /** The ids of the admin-rejected sales among `orders` (item 6): their till refunds leave the Z with them. */
-export function adminRejectedOrderIds(orders: readonly ({ id: string } & Parameters<typeof adminRejected>[0])[]): Set<string> { return new Set(orders.filter(adminRejected).map(({ id }) => id)); }
+export function adminRejectedOrderIds(orders: readonly ({ id: string } & Parameters<typeof adminRejected>[0])[]): Set<string> {
+  return new Set(orders.filter(adminRejected).map(({ id }) => id));
+}

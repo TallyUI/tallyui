@@ -849,10 +849,10 @@ describe('refunds (ADR-080 amendment 1)', () => {
     await sale('order', session.id, [{ method: 'cash', amountMinor: 3000 }], adminRejection);
     await refund('own', session.id, 'applied', cashRefund);
     const result = await settled({ refunds: db.pos_refunds });
-    expect(result.current.expected).toStrictEqual({ cash: 15000 });
-    expect(result.current.salesCount).toBe(1);
+    await waitFor(() => expect(result.current.expected).toStrictEqual({ cash: 15000 }));
+    await waitFor(() => expect(result.current.salesCount).toBe(1));
     await act(async () => {
-      const closure = await result.current.actions.closeSession({ counted: { cash: 15000 } });
+      const closure = (await result.current.actions.closeSession({ counted: { cash: 15000 } })).toJSON();
       expect(closure.till_expected).toStrictEqual({ cash: 15000 });
       expect(closure.period_refunds_total_minor).toBe(0);
     });
@@ -874,10 +874,10 @@ describe('refunds (ADR-080 amendment 1)', () => {
     const late = await refund('late', 'earlier-session', 'pending');
     await late.incrementalPatch({ status: 'applied', result: cashRefund, appliedSessionId: session.id });
     const result = await settled({ refunds: db.pos_refunds });
-    expect(result.current.expected).toStrictEqual({ cash: 10000 });
-    expect(result.current.terms?.lateCashRefunds.count).toBe(0);
+    await waitFor(() => expect(result.current.expected).toStrictEqual({ cash: 10000 }));
+    await waitFor(() => expect(result.current.terms?.lateCashRefunds.count).toBe(0));
     await act(async () => {
-      const closure = await result.current.actions.closeSession({ counted: { cash: 10000 } });
+      const closure = (await result.current.actions.closeSession({ counted: { cash: 10000 } })).toJSON();
       expect(closure.till_expected).toStrictEqual({ cash: 10000 });
       expect(closure.breakdowns).not.toHaveProperty('late_refunds');
     });

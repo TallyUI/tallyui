@@ -22,9 +22,12 @@ export function refundCountingSession(refund: RefundRow): string {
   return refund.appliedSessionId ?? refund.sessionId;
 }
 /** Front desk, 4 Dec 2026 (item 6): a till refund of an admin-rejected sale leaves the Z with the sale. It is matched by the
- * refund's `clientOrderId` (the rejected sale never gets a store id) or its `orderId`. */
+ * refund's `clientOrderId` (the rejected sale never gets a store id) or its `orderId`. A stored row without a readable envelope is matched by orderId only. */
 export function refundsOfStandingSales<R extends Pick<PosRefund, 'orderId' | 'envelope'>>(refunds: readonly R[], rejectedOrderIds: ReadonlySet<string>): R[] {
-  return refunds.filter(({ orderId, envelope: { payload: { clientOrderId } } }) => !rejectedOrderIds.has(orderId) && (clientOrderId === undefined || !rejectedOrderIds.has(clientOrderId)));
+  return refunds.filter((refund) => {
+    const clientOrderId = (refund.envelope as { payload?: { clientOrderId?: unknown } } | undefined)?.payload?.clientOrderId;
+    return !rejectedOrderIds.has(refund.orderId) && (typeof clientOrderId !== 'string' || !rejectedOrderIds.has(clientOrderId));
+  });
 }
 
 export function refundAmounts(refund: RefundRow): Array<[string, number]> {
