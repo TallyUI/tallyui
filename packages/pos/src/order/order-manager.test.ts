@@ -5,6 +5,8 @@ import { RxDBDevModePlugin } from 'rxdb/plugins/dev-mode';
 import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
 import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
 import { createOrderManager } from './order-manager';
+import { createOrderBuilder } from './order-builder';
+import { PARKED_PAYMENT_IN_MOTION, writeOrderDraft } from './order-drafts';
 import type { ProductTraits } from '@tallyui/core';
 import type { TaxContext } from '../tax/types';
 import type { DisplayTotals } from './types';
@@ -281,6 +283,24 @@ describe('OrderManager', () => {
 
     const parked = await firstValueFrom(mgr.parkedOrders$);
     expect(parked).toHaveLength(0);
+  });
+
+  it('M1: refuses to delete a parked order with a pending server leg', async () => {
+    const mgr = createOrderManager({ currency: 'USD', taxContext, draftsCollection: db.pos_drafts });
+    const builder = createOrderBuilder({ currency: 'USD', taxContext });
+    builder.addPayment({ method: 'external', captureMode: 'server', amountMinor: 500, status: 'pending' });
+    const id = await writeOrderDraft(db.pos_drafts, builder.getSnapshot());
+    await expect(mgr.deleteParkedOrder(id)).rejects.toThrow(PARKED_PAYMENT_IN_MOTION);
+    expect(await db.pos_drafts.findOne(id).exec()).not.toBeNull();
+  });
+
+  it('M2: deletes a parked order whose only leg is voided', async () => {
+    const mgr = createOrderManager({ currency: 'USD', taxContext, draftsCollection: db.pos_drafts });
+    const builder = createOrderBuilder({ currency: 'USD', taxContext });
+    builder.addPayment({ method: 'external', captureMode: 'server', amountMinor: 500, status: 'voided' });
+    const id = await writeOrderDraft(db.pos_drafts, builder.getSnapshot());
+    await mgr.deleteParkedOrder(id);
+    expect(await db.pos_drafts.findOne(id).exec()).toBeNull();
   });
 
   it('preserves line-level discounts through park/resume', async () => {

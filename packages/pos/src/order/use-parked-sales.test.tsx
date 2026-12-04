@@ -4,7 +4,7 @@ import { createRxDatabase, type RxDatabase } from 'rxdb';
 import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
 import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
 import { createOrderBuilder } from './order-builder';
-import { orderDraftSchema, writeOrderDraft } from './order-drafts';
+import { orderDraftSchema, PARKED_PAYMENT_IN_MOTION, writeOrderDraft } from './order-drafts';
 import { useParkedSales } from './use-parked-sales';
 
 let db: RxDatabase;
@@ -50,4 +50,46 @@ it('returns an empty list without drafts and rejects discard', async () => {
   const { result } = renderHook(() => useParkedSales(undefined));
   expect(result.current.parked).toEqual([]);
   await expect(result.current.discard('missing')).rejects.toThrow('useParkedSales: discard() needs the drafts collection');
+});
+
+const options = { currency: 'EUR', taxContext: { pricesIncludeTax: false, getTaxRatePpm: () => 0 } };
+
+it.each([
+  ['P1: pending server leg', ['pending']],
+  ['P2: authorized leg', ['authorized']],
+  ['P3: split with a pending second leg', ['captured', 'pending']],
+] as const)('%s prevents discard and keeps the parked sale', async (_name, statuses) => {
+  const builder = createOrderBuilder(options);
+  for (const status of statuses) builder.addPayment({ method: 'external', captureMode: 'server', amountMinor: 500, status });
+  const id = await writeOrderDraft(db.pos_drafts, builder.getSnapshot());
+  const { result } = renderHook(() => useParkedSales(db.pos_drafts));
+  await waitFor(() => expect(result.current.parked).toContainEqual(expect.objectContaining({ id })));
+
+  await expect(result.current.discard(id)).rejects.toThrow(PARKED_PAYMENT_IN_MOTION);
+  expect(await db.pos_drafts.findOne(id).exec()).not.toBeNull();
+  expect(result.current.parked).toContainEqual(expect.objectContaining({ id }));
+});
+
+it('P4: discards a draft with only voided and failed legs', async () => {
+  const builder = createOrderBuilder(options);
+  for (const status of ['voided', 'failed'] as const) builder.addPayment({ method: 'external', captureMode: 'server', amountMinor: 500, status });
+  const id = await writeOrderDraft(db.pos_drafts, builder.getSnapshot());
+  const { result } = renderHook(() => useParkedSales(db.pos_drafts));
+  await act(async () => { await result.current.discard(id); });
+  expect(await db.pos_drafts.findOne(id).exec()).toBeNull();
+});
+
+it('P5: discards a draft with unreadable data', async () => {
+  const id = await writeOrderDraft(db.pos_drafts, createOrderBuilder(options).getSnapshot());
+  await (await db.pos_drafts.findOne(id).exec())!.incrementalPatch({ data: 'not json' });
+  const { result } = renderHook(() => useParkedSales(db.pos_drafts));
+  await act(async () => { await result.current.discard(id); });
+  expect(await db.pos_drafts.findOne(id).exec()).toBeNull();
+});
+
+it('P6: discarding an unknown id resolves without removing another draft', async () => {
+  const id = await writeOrderDraft(db.pos_drafts, createOrderBuilder(options).getSnapshot());
+  const { result } = renderHook(() => useParkedSales(db.pos_drafts));
+  await act(async () => { await expect(result.current.discard('missing')).resolves.toBeUndefined(); });
+  expect(await db.pos_drafts.findOne(id).exec()).not.toBeNull();
 });

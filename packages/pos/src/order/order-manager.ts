@@ -4,7 +4,7 @@ import type { TaxContext } from '../tax/types';
 import { createOrderBuilder, type OrderBuilder } from './order-builder';
 import type { Order } from './types';
 import { capturedMinor } from '../tender/payment-legs';
-import { writeOrderDraft, restoreOrderDraft, parkedOrderSummaries$, type ParkedOrderSummary } from './order-drafts';
+import { writeOrderDraft, restoreOrderDraft, draftHoldsPaymentInMotion, PARKED_PAYMENT_IN_MOTION, parkedOrderSummaries$, type ParkedOrderSummary } from './order-drafts';
 
 export type { ParkedOrderSummary } from './order-drafts';
 
@@ -69,7 +69,9 @@ export function createOrderManager(options: OrderManagerOptions): OrderManager {
 
     async deleteParkedOrder(orderId) {
       const doc = await draftsCollection.findOne(orderId).exec();
-      if (doc) await doc.remove();
+      if (!doc) return;
+      if (draftHoldsPaymentInMotion(doc.toJSON().data)) throw new Error(PARKED_PAYMENT_IN_MOTION);
+      await doc.remove();
     },
   };
 }
