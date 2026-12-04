@@ -279,6 +279,33 @@ it('drops unknown keys at every level without mutating the input', () => {
   expect(value.warnings.every(warning => warning.extra)).toBe(true)
 })
 
+for (const variant of [{ code: 'payment_capture_failed', holdReleased: false }, { code: 'payment_capture_uncertain' }]) {
+  const clientPaymentId = 'c'.repeat(64)
+  const paymentIntentId = 'p'.repeat(255)
+  const warning = { ...variant, clientPaymentId, paymentIntentId }
+  it(`accepts ${variant.code} and drops extra keys`, () => {
+    expect(parseCommandResult({ ...applied, warnings: [{ holdReleased: true, extra: true, ...warning }] }).warnings).toStrictEqual([warning])
+  })
+  it.each([
+    ['Invalid warnings[0].clientPaymentId', { ...variant, paymentIntentId }],
+    ['Invalid warnings[0].clientPaymentId', { ...warning, clientPaymentId: 1 }],
+    ['Invalid warnings[0].clientPaymentId', { ...warning, clientPaymentId: '' }],
+    ['Invalid warnings[0].clientPaymentId', { ...warning, clientPaymentId: 'c'.repeat(65) }],
+    ['Invalid warnings[0].paymentIntentId', { ...variant, clientPaymentId }],
+    ['Invalid warnings[0].paymentIntentId', { ...warning, paymentIntentId: 1 }],
+    ['Invalid warnings[0].paymentIntentId', { ...warning, paymentIntentId: '' }],
+    ['Invalid warnings[0].paymentIntentId', { ...warning, paymentIntentId: 'p'.repeat(256) }],
+    ...(variant.code === 'payment_capture_failed' ? [
+      ['Invalid warnings[0].holdReleased', { code: variant.code, clientPaymentId, paymentIntentId }],
+      ['Invalid warnings[0].holdReleased', { ...warning, holdReleased: 'false' }],
+    ] satisfies [string, unknown][] : []),
+  ])(`rejects ${variant.code} (#%#): %s`, (message, value) => {
+    const error = thrown({ ...applied, warnings: [value] })
+    expect(error).toBeInstanceOf(CommandResultError)
+    expect((error as Error).message).toBe(message)
+  })
+}
+
 const lineTotal = { lineId: 'l1', field: 'totalMinor', tillMinor: 1000, serverMinor: 990 }
 const lineTax = { lineId: 'l2', field: 'taxMinor', tillMinor: 100, serverMinor: 99 }
 const lineFigures = (lines: unknown) => ({ ...applied, warnings: [{ code: 'line_figures_mismatch', lines }] })

@@ -567,6 +567,23 @@ describe('OrdersList', () => {
   });
 
   const eur = (amount: number) => formatMoney({ amount, currency: 'EUR' });
+  const card = `The ${eur(1200)} card payment`;
+  const capture = { clientPaymentId: 'leg-card', paymentIntentId: 'pi-1' };
+  it.each([
+    ['renders a payment_capture_failed with the hold released', { ...capture, code: 'payment_capture_failed', holdReleased: true },
+      `${card} did not go through. The customer was not charged. This sale is not paid.`],
+    ['renders a payment_capture_failed with the hold kept', { ...capture, code: 'payment_capture_failed', holdReleased: false },
+      `${card} did not go through. The customer was not charged, but a hold may show on their card for a few days. This sale is not paid.`],
+    ['renders a payment_capture_uncertain', { ...capture, code: 'payment_capture_uncertain' },
+      `${card} may or may not have gone through. Check it with the card payment provider before taking payment again; the store has not recorded this sale as paid.`],
+    ['names a card payment it cannot find as "A card payment"', { ...capture, clientPaymentId: 'gone', code: 'payment_capture_failed', holdReleased: true },
+      'A card payment did not go through. The customer was not charged. This sale is not paid.'],
+  ] as const)('%s', (_name, warning, expected) => {
+    const warned = order('w', { syncStatus: 'applied', payments: [{ id: 'leg-card', method: 'external', amountMinor: 1200 }], warnings: [warning] });
+    render(<OrdersList orders={[warned]} onRetry={async () => 0} />);
+    expect(screen.getAllByText(expected)).toHaveLength(2);
+  });
+
   it.each([
     [`The online store worked out different figures for this sale. Subtotal: till ${eur(1050)}, store ${eur(1000)}.`,
       [{ field: 'subtotalMinor', tillMinor: 1050, serverMinor: 1000 }] as const],

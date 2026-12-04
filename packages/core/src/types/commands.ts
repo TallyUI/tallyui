@@ -185,7 +185,18 @@ export type CommandWarning =
   | {
       code: 'line_figures_mismatch';
       lines: Array<{ lineId: string; field: 'subtotalMinor' | 'taxMinor' | 'discountMinor' | 'totalMinor' | (string & {}); tillMinor: number; serverMinor: number }>;
-    };
+    }
+  /**
+   * The store recorded the sale but could not capture this card payment (#1741): the order is unpaid. `holdReleased`
+   * true means the authorization was cancelled; false means a hold may stay on the card until it expires.
+   * `clientPaymentId` is the payment's order.create `clientPaymentId`.
+   */
+  | { code: 'payment_capture_failed'; clientPaymentId: string; paymentIntentId: string; holdReleased: boolean }
+  /**
+   * The store recorded the sale but does not know whether this card payment was captured (a timeout or a server
+   * error, #1741): the order is unpaid and the hold is still on; an admin checks the payment provider.
+   */
+  | { code: 'payment_capture_uncertain'; clientPaymentId: string; paymentIntentId: string };
 
 /** Error reported when a command is rejected. */
 export interface CommandError {
