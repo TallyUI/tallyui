@@ -1280,7 +1280,10 @@ interface OrderCreatePayload {
         processed as a NEW sale": a one-tap retry re-raised a sale an admin
         had just refused, and the new sale it made carried the old sale's
         tenders. (`isRequeueableOrder` answers false through
-        `adminRejected(order)`, `packages/pos/src/pos-order/admin-rejected.ts`.)
+        `adminRejected(order)`, `packages/pos/src/pos-order/admin-rejected.ts`.
+        Mark handled is the host's control over
+        `useOrderOutbox().markAttentionHandled` (ADR-092 6f); TallyUI's
+        OrdersList draws none.)
   - **A backstop against a second sale:** Retry resends the same
     `clientOrderId` under a new command id. Where a plugin has a unique
     client order id (Vendure's `tallyClientOrderId`, ADR-047 step 2), it
