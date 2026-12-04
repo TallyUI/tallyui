@@ -36,6 +36,19 @@ describe('isValidQuantity', () => {
     for (const quantity of [16384.0000155, 1048576.0000005, 1e-7]) expect(isValidQuantity(quantity, true)).toBe(false);
     expect(isValidQuantity(16384.000015)).toBe(false);
   });
+
+  it('(q7) refuses a decimal quantity from 2^33 up; whole quantities are unchanged', () => {
+    const ambiguousQuantity = Number('8589935548.664006');
+    expect(isValidQuantity(8589934592.5, true)).toBe(false);
+    expect(isValidQuantity(ambiguousQuantity, true)).toBe(false);
+    expect(isValidQuantity(8589934591.999999, true)).toBe(true);
+    expect(isValidQuantity(8589934592, true)).toBe(true);
+    expect(isValidQuantity(8589934592)).toBe(true);
+    expect(lineGrossMinor(1000000, 8589934591.999999)).toBe(8589934591999999);
+    expect(lineGrossMinor(1, 8589934592)).toBe(8589934592);
+    expect(() => lineGrossMinor(1000000, ambiguousQuantity)).toThrow(RangeError);
+    expect(() => addQuantities(8589934592.5, 1)).toThrow(RangeError);
+  });
 });
 
 describe('lineGrossMinor and addQuantities', () => {

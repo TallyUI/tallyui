@@ -2,10 +2,13 @@ import { roundRatio } from '@tallyui/core';
 
 /** ADR-091: quantities live on a grid of 10^-6 (v2's QUANTITY_PLACES). */
 export const QUANTITY_PLACES = 6;
+/** ADR-091: from 2^33 up one number spans more than 10^-6, so two six-place decimals can share a number; a decimal quantity must stay below this. */
+const DECIMAL_QUANTITY_LIMIT = 2 ** 33;
 /** ADR-091 decision 1: finite, > 0 and on the 10^-6 grid; integer unless the store allows decimal quantities. */
 export function isValidQuantity(quantity: number, allowDecimal = false): boolean {
   if (!Number.isFinite(quantity) || quantity <= 0) return false;
   if (!allowDecimal) return Number.isInteger(quantity);
+  if (!Number.isInteger(quantity) && quantity >= DECIMAL_QUANTITY_LIMIT) return false;
   const scaled = quantity * 10 ** QUANTITY_PLACES;
   if (!(scaled <= Number.MAX_SAFE_INTEGER)) return false;
   // A float sum such as 0.1 + 0.2 lands within 1e-6 of the grid; a typed or stored quantity prints with at most six places.
@@ -20,7 +23,7 @@ function decimalPlaces(quantity: number): number {
   return dot < 0 ? 0 : text.length - dot - 1;
 }
 
-/** The quantity in units of 10^-6: from its shortest decimal when that has at most six places (exact at any magnitude under the cap), else the nearest unit of the scaled float (a float sum such as 0.1 + 0.2). */
+/** The quantity in units of 10^-6: from its shortest decimal when that has at most six places (exact for every decimal below 2^33), else the nearest unit of the scaled float (a float sum such as 0.1 + 0.2). */
 function quantityUnits(quantity: number): bigint {
   if (decimalPlaces(quantity) > QUANTITY_PLACES) return BigInt(Math.round(quantity * 10 ** QUANTITY_PLACES));
   const [whole, fraction = ''] = String(quantity).split('.');
