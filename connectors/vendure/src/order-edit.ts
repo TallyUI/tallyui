@@ -9,6 +9,10 @@ const READ = `query ($id: ID!) { order(id: $id) { ${ORDER} } }`;
 const TRANSITION = `mutation ($id: ID!, $state: String!) { transitionOrderToState(id: $id, state: $state) {
   ... on Order { ${ORDER} } ... on OrderStateTransitionError { errorCode message transitionError }
 } }`;
+const TO_MODIFYING = `mutation ($id: ID!, $state: String!) { transitionOrderToState(id: $id, state: $state) {
+  ... on Order { ${ORDER} history(options: { sort: { createdAt: DESC }, take: 1 }) { items { type data } } }
+  ... on OrderStateTransitionError { errorCode message transitionError }
+} }`;
 const MODIFY = `mutation ($input: ModifyOrderInput!) { modifyOrder(input: $input) {
   ... on Order { ${ORDER} } ... on ErrorResult { errorCode message }
 } }`;
@@ -17,6 +21,7 @@ type RawAddress = Record<string, unknown> | null;
 interface RawOrder {
   state: string; nextStates: string[]; totalWithTax: number;
   billingAddress: RawAddress; shippingAddress: RawAddress;
+  history?: { items: { type: string; data?: { from?: unknown; to?: unknown } }[] };
 }
 interface ErrorResult { errorCode: string; message: string }
 
@@ -46,13 +51,14 @@ function toSnapshot(order: RawOrder): OrderEditSnapshot {
   return snapshot;
 }
 
-async function transition(context: SyncContext, id: string, state: string): Promise<RawOrder | (ErrorResult & { transitionError: string })> {
-  return (await gql(context, TRANSITION, { id, state })).data.transitionOrderToState;
+async function transition(context: SyncContext, id: string, state: string, query = TRANSITION): Promise<RawOrder | (ErrorResult & { transitionError: string })> {
+  return (await gql(context, query, { id, state })).data.transitionOrderToState;
 }
 
 async function transitionBack(context: SyncContext, id: string, state: string): Promise<RawOrder> {
   try {
-    const result = await transition(context, id, state);
+    // An aborted caller must not leave the order in Modifying.
+    const result = await transition({ ...context, signal: new AbortController().signal }, id, state);
     if ('errorCode' in result) throw new Error(result.transitionError);
     return result;
   } catch (error) {
@@ -87,9 +93,14 @@ export const vendureOrderEdit: OrderEdit = {
       postalCode: to.postcode ?? '', countryCode: to.country, phoneNumber: to.phone ?? '',
     };
     const input = { orderId, [inputKey]: address, options: { recalculateShipping: false, freezePromotions: true } };
+    let priorState = order.state;
     try {
-      const result = await transition(context, orderId, 'Modifying');
+      const result = await transition(context, orderId, 'Modifying', TO_MODIFYING);
       if ('errorCode' in result) return { status: 'refused', code: 'order_state', message: result.transitionError };
+      const entry = result.history?.items?.[0];
+      if (entry?.type === 'ORDER_STATE_TRANSITION' && entry.data?.to === 'Modifying' && typeof entry.data.from === 'string' && entry.data.from.length > 0) {
+        priorState = entry.data.from;
+      }
     } catch (error) {
       if (error instanceof ConnectorUnauthorizedError && error.status === 403) return { status: 'refused', code: 'forbidden' };
       throw error;
@@ -98,6 +109,7 @@ export const vendureOrderEdit: OrderEdit = {
     let status: 'saved' | 'already' = 'saved';
     let restored: RawOrder;
     try {
+      if (priorState !== order.state) return { status: 'refused', code: 'order_state', message: 'This order changed in Vendure Admin; reopen it and try again' };
       for (const dryRun of [true, false]) {
         const result: RawOrder | ErrorResult = (await gql(context, MODIFY, { input: { ...input, dryRun } })).data.modifyOrder;
         if ('errorCode' in result) {
@@ -116,7 +128,7 @@ export const vendureOrderEdit: OrderEdit = {
       }
       throw error;
     } finally {
-      restored = await transitionBack(context, orderId, order.state);
+      restored = await transitionBack(context, orderId, priorState);
     }
     return { status, snapshot: toSnapshot(restored) };
   },

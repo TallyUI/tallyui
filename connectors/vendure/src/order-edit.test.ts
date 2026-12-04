@@ -132,6 +132,87 @@ describe('Vendure order edit', () => {
     expect(send).not.toHaveBeenCalled();
   });
 
+  it('returns the order to the state it left when it moved before Modifying', async () => {
+    const moved = structuredClone(toModifying);
+    Object.assign(moved.body.data.transitionOrderToState, { history: { items: [
+      { type: 'ORDER_STATE_TRANSITION', data: { from: 'Shipped', to: 'Modifying' } },
+    ] } });
+    const { context, requests } = setup(readEdit, moved, backToSettled);
+    expect(await edit.update(context, orderId, billing)).toStrictEqual({
+      status: 'refused', code: 'order_state', message: 'This order changed in Vendure Admin; reopen it and try again',
+    });
+    expect(requests()[1].query).toContain('history(options: { sort: { createdAt: DESC }, take: 1 }) { items { type data } }');
+    expect(requests().filter(({ variables }) => 'input' in variables)).toHaveLength(0);
+    expect(requests().at(-1).variables).toStrictEqual({ id: orderId, state: 'Shipped' });
+  });
+
+  it('returns to the read state when the history entry is not its own transition', async () => {
+    const moved = structuredClone(toModifying);
+    Object.assign(moved.body.data.transitionOrderToState, { history: { items: [
+      { type: 'ORDER_MODIFIED', data: { modificationId: 1 } },
+    ] } });
+    const dryRun = structuredClone(modifyDryRunBilling);
+    dryRun.body.data.modifyOrder.totalWithTax = 316;
+    const { context, requests } = setup(readEdit, moved, dryRun, modifyBillingCityOnly, backToSettled);
+    expect((await edit.update(context, orderId, billing)).status).toBe('saved');
+    expect(requests().at(-1).variables).toStrictEqual(back);
+  });
+
+  it('transitions back with its own signal when the caller aborts', async () => {
+    const caller = new AbortController();
+    const aborted = new DOMException('Aborted', 'AbortError');
+    const { context, send, requests } = setup(readEdit, toModifying);
+    send.mockImplementationOnce(async () => {
+      caller.abort();
+      throw aborted;
+    }).mockResolvedValueOnce(Response.json(backToSettled.body));
+    await expect(edit.update({ ...context, signal: caller.signal }, orderId, billing)).rejects.toBe(aborted);
+    expect(requests()[3].variables).toStrictEqual(back);
+    expect(send.mock.calls[3]?.[1]?.signal?.aborted).toBe(false);
+  });
+
+  it('adds a missing billing address to an order that had none', async () => {
+    const added = fixture.modifyNoBillingAddBilling;
+    const golden = added.request.variables.input.updateBillingAddress;
+    const to = { firstName: golden.fullName, address1: golden.streetLine1, city: golden.city, postcode: golden.postalCode, country: golden.countryCode };
+    const { context, requests } = setup(fixture.readNoBilling, fixture.noBillingToModifying, added, added, fixture.noBillingBackToSettled);
+    expect((await edit.update(context, '4', { field: 'billingAddress', from: {}, to })).status).toBe('saved');
+    expect(requests()[3].variables.input.updateBillingAddress).toStrictEqual({ ...golden, company: '', streetLine2: '', province: '', phoneNumber: '' });
+  });
+
+  it('still transitions back and rejects when modifyOrder fails unexpectedly', async () => {
+    const { context, requests } = setup(readEdit, toModifying, { status: 500, body: {} }, backToSettled);
+    await expect(edit.update(context, orderId, billing)).rejects.toThrow(/^Vendure API error: 500$/);
+    expect(requests().at(-1).variables).toStrictEqual(back);
+  });
+
+  it('rejects as left in Modifying when a refusal cannot transition back', async () => {
+    const refused = { status: 200, body: { data: { transitionOrderToState: {
+      errorCode: 'ORDER_STATE_TRANSITION_ERROR', message: 'Transition refused', transitionError: 'Cannot return to PaymentSettled',
+    } } } };
+    const { context } = setup(readEdit, toModifying, fixture.modifyBadCountry, refused);
+    await expect(edit.update(context, orderId, billing)).rejects.toThrow('order left in Modifying');
+  });
+
+  it('saves a shipping address change through updateShippingAddress', async () => {
+    const { modifyShippingCountry } = fixture;
+    const { context, requests } = setup(readEdit, toModifying, modifyShippingCountry, modifyShippingCountry, backToSettled);
+    expect((await edit.update(context, orderId, { field: 'shippingAddress', from: shipping, to: { ...shipping, country: 'DK' } })).status).toBe('saved');
+    for (const { variables } of requests().slice(2, 4)) {
+      expect(variables.input.updateShippingAddress).toMatchObject({ countryCode: 'DK' });
+      expect(variables.input).not.toHaveProperty('updateBillingAddress');
+    }
+  });
+
+  it('returns already when Vendure reports no changes', async () => {
+    const { context, requests } = setup(readEdit, toModifying, fixture.modifyNoChanges, backToSettled);
+    expect(await edit.update(context, orderId, billing)).toStrictEqual({ status: 'already', snapshot: {
+      readOnly: fresh.readOnly, shippingAddress: { ...shipping, country: 'DK' },
+      billingAddress: { firstName: 'Bill edit', address1: 'Hauptstr. 1', city: 'Hamburg', state: 'BE', postcode: '10115', country: 'DE', phone: '+49 30 000000' },
+    } });
+    expect(requests().filter(({ variables }) => 'input' in variables)).toHaveLength(1);
+  });
+
   it('the connector exposes orderEdit', () => {
     expect(createVendureConnector().orderEdit).toBe(edit);
     expect(edit.fields).toStrictEqual(['billingAddress', 'shippingAddress', 'status']);
