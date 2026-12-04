@@ -359,6 +359,27 @@ describe('useOrderOutbox options', () => {
     expect(outbox.state.rejected).toBe(0);
   });
 
+  describe('markAttentionHandled (desk item 7)', () => {
+    it('AH1 refreshes the rejected count before resolving true', async () => {
+      const order = sale();
+      const send = vi.fn<CommandTransport<OrderCreateEnvelope>['send']>().mockResolvedValueOnce({ kind: 'results',
+        results: [{ id: order.commandId, status: 'rejected', error: { code: 'platform_error', message: 'Try again' } }] });
+      renderOptions({ storeKey: session.baseUrl, deviceId: 'register-1', open: openStore, transport: fakeTransport(send) });
+      await waitFor(() => expect(outbox.orders).not.toBeNull());
+      await act(async () => { await outbox.record(order); });
+      await waitFor(() => expect(outbox.state.rejected).toBe(1));
+      let result: boolean | undefined;
+      await act(async () => { result = await outbox.markAttentionHandled(order.id); });
+      expect(result).toBe(true);
+      expect(outbox.state.rejected).toBe(0);
+    });
+
+    it('AH2 resolves false before the store is ready', async () => {
+      renderOptions({ storeKey: null, deviceId: 'register-1', open: openStore, transport: fakeTransport(appliedResults) });
+      expect(await outbox.markAttentionHandled('x')).toBe(false);
+    });
+  });
+
   describe('cancelOnStore (#1101)', () => {
     const leftBehind = { code: 'invalid_payload', message: 'created, not paid', data: { orderId: '115' } };
     const refusing = (order: PosOrder, error = leftBehind) => vi.fn<CommandTransport<OrderCreateEnvelope>['send']>()
