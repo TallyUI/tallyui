@@ -13,7 +13,7 @@ import { hasUnresolvedPartial, type CashRounding, type Payment } from '../order/
 import { cleanTaxIds, TAX_IDS_INVALID } from '../order/tax-ids';
 import { patchSale } from '../order/tax-exempt';
 import { normalizeTaxExemptReason } from '../order/tax-exempt-reason';
-import { collectTerminalLeg as collectTerminalLegOf, type CollectTerminalLegInput, type TerminalLegResult } from '../payment-driver/collect-terminal-leg';
+import { collectTerminalLeg as collectTerminalLegOf, settleTerminalLeg as settleTerminalLegOf, type CollectTerminalLegInput, type SettleTerminalLegInput, type TerminalLegResult } from '../payment-driver/collect-terminal-leg';
 import { resolvePartialLeg as resolvePartialLegOf, type ResolvePartialLegResult } from '../payment-driver/resolve-partial-leg';
 import type { PaymentDriver } from '../payment-driver/types';
 import { finalizeOrder, uuidv7, type PosOrder } from '../pos-order';
@@ -1233,6 +1233,13 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     /** collectTerminalLeg on this sale, in the sale's currency: records the pending leg, asks the reader, applies the outcome. Call it from a press, never an effect. */
     collectTerminalLeg(input: Omit<CollectTerminalLegInput, 'sale' | 'currency'>): Promise<TerminalLegResult> {
       return collectTerminalLegOf({ ...input, sale: result, currency: builderNow.current.getSnapshot().currency });
+    },
+    /** Check payment (ruling B, H1): settleTerminalLeg on this sale, in the sale's currency, on the leg as it is now in the sale. A leg the sale no longer has is refused as not held. Call it from a press, never an effect. */
+    settleTerminalLeg(input: Omit<SettleTerminalLegInput, 'sale' | 'currency' | 'leg'> & { legId: string }): Promise<TerminalLegResult> {
+      const { legId, ...rest } = input;
+      const leg = builderNow.current.getSnapshot().payments.find((p) => p.id === legId);
+      if (!leg) return Promise.resolve({ legId, amountMinor: null, outcome: 'refused', failureReason: 'not_held', collect: null, chargedMinor: null });
+      return settleTerminalLegOf({ ...rest, leg, sale: result, currency: builderNow.current.getSnapshot().currency });
     },
     setTenderStatus(paymentId: string, status: 'authorized' | 'captured' | 'failed'): boolean {
       if (stageNow.current.kind === 'receipt') { setError(SALE_FINISHED); return false; }

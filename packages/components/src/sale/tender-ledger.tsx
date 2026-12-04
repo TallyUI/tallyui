@@ -6,7 +6,7 @@
 import { useEffect, useState, type JSX } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { defaultPaymentMethods, useFormatMoney, wireMethodOf, type PaymentMethodDescriptor } from '@tallyui/core';
-import { canVoidLeg, countsTowardPaid, driverForMethod, legStatus, settleTerminalLeg, type Payment, type PaymentDriver, type PaymentDriverRegistry, type PaymentLegStatus, type ResolvePartialLegResult, type useSale } from '@tallyui/pos';
+import { canVoidLeg, countsTowardPaid, driverForMethod, legStatus, type Payment, type PaymentDriver, type PaymentDriverRegistry, type PaymentLegStatus, type ResolvePartialLegResult, type useSale } from '@tallyui/pos';
 import { cn } from '@tallyui/theme';
 import { useT } from '../i18n';
 import { ConfirmDialog } from '../ui/confirm-dialog';
@@ -170,7 +170,7 @@ export function TenderLedger({ sale, methods, closing = false, confirmVoid = fal
               setHeldBusy((ids) => new Set(ids).add(leg.id));
               const { driver, descriptor } = provider;
               // a server leg's reader is on the network; the transport is only echoed into the result
-              await settleTerminalLeg({ driver, method: descriptor, leg, currency: order.currency, transport: driver.status$.get().reader?.transport ?? 'network', sale });
+              await sale.settleTerminalLeg({ driver, method: descriptor, legId: leg.id, transport: driver.status$.get().reader?.transport ?? 'network' });
               setHeldBusy((ids) => { const next = new Set(ids); next.delete(leg.id); return next; });
             }}><Text>{t('pos_checkout.check_payment')}</Text></Pressable> : null}
           <Pressable testID={`tender-leg-${leg.id}-held-void`} accessibilityRole="button" accessibilityLabel={t('pos_checkout.cancel_payment')}

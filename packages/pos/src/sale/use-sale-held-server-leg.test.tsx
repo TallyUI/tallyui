@@ -180,3 +180,32 @@ it('HL15: a throw then two busy refusals leave the live sale held', async () => 
   expect(leg.paymentIntentId).toBeUndefined();
   expect(leg.captureBarred).toBeUndefined();
 });
+
+it('W1 checks the current capture bar before the sale rerenders', async () => {
+  const { result, driver, legId } = await heldSale('pi_1');
+  expect(result.current.order.payments[0].captureBarred).toBeUndefined();
+  driver.settle.mockResolvedValue({ outcome: 'captured', amountMinor: 500, providerRefs: { paymentIntentId: 'pi_1' }, receipt: {}, transport: 'network' });
+  const checked = await act(() => {
+    expect(result.current.barTenderCapture(legId)).toBe(true);
+    return result.current.settleTerminalLeg({ driver, method, legId, transport: 'network' });
+  });
+  expect(checked).toMatchObject({ outcome: 'held', failureReason: 'capture_barred' });
+  expect(driver.settle).toHaveBeenCalledWith(expect.objectContaining({ captureBarred: true }));
+  expect(result.current.order.payments[0].status).toBe('pending');
+});
+
+it('W2 refuses a missing leg without calling settle', async () => {
+  const { result } = renderSale();
+  const driver = heldDriver();
+  expect(await result.current.settleTerminalLeg({ driver, method, legId: 'missing', transport: 'network' }))
+    .toMatchObject({ legId: 'missing', outcome: 'refused', failureReason: 'not_held' });
+  expect(driver.settle).not.toHaveBeenCalled();
+});
+
+it('W3 returns failed and fails the held leg on decline', async () => {
+  const { result, driver, legId } = await heldSale('pi_1');
+  driver.settle.mockResolvedValue({ outcome: 'declined', amountMinor: null, providerRefs: { paymentIntentId: 'pi_1' }, receipt: {}, transport: 'network' });
+  const checked = await act(() => result.current.settleTerminalLeg({ driver, method, legId, transport: 'network' }));
+  expect(checked.outcome).toBe('failed');
+  expect(result.current.order.payments[0].status).toBe('failed');
+});
