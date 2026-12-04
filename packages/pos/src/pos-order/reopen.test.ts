@@ -506,3 +506,24 @@ it('reopen drops a stored takenAt that is not an ISO instant, keeping the leg', 
   expect(leg).toMatchObject({ method: 'cash', amountMinor: storedOrder().payments[0].amountMinor, reopened: true });
   expect(leg).not.toHaveProperty('takenAt');
 });
+
+async function reopenedServerLeg() {
+  const order = storedOrder();
+  const [cash, external] = order.payments;
+  const server = { ...external, id: uuidv7(), captureMode: 'server', paymentIntentId: 'pi_1' };
+  await db.pos_orders.insert({ ...order, payments: [server, cash] });
+  return { server, cash, saved: await draft(await reopenRefusedOrder(order.id, deps())) };
+}
+
+it('SR1 reopens the collected server id, mode and intent but assigns cash a new id', async () => {
+  const { saved, server, cash } = await reopenedServerLeg();
+  expect(saved.payments[0]).toMatchObject({ id: server.id, captureMode: 'server', paymentIntentId: 'pi_1', reopened: true });
+  expect(saved.payments[1].id).not.toBe(cash.id);
+});
+
+it('SR2 sends the original server clientPaymentId after reopening and finalizing', async () => {
+  const { saved, server } = await reopenedServerLeg();
+  const restored = restoreOrderDraft(saved, { currency: saved.currency, taxContext });
+  const order = finalizeOrder(restored.getSnapshot(), { capabilities: { orderCreate: 6 } });
+  expect(toOrderCreateEnvelope(order, 'device-1').payload.payments[0].clientPaymentId).toBe(server.id);
+});
