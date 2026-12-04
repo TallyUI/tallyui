@@ -180,6 +180,8 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
    * With the store's `preventOverselling`, `setQuantity` checks a raise against it, and `add` prefers it to the entry's own stock.
    * Undefined means different things in the two paths: `add` falls back to the entry's own stock, while a `setQuantity` raise refuses as not loaded.
    * Without it, `setQuantity` raises are not checked.
+   * Lines whose `stockFor` stock carries the same `poolId` are counted together. When `stockFor` has no record of the
+   * variant being added, `add` takes the pool from the entry's own stock; other lines are found only through `stockFor`.
    */
   stockFor?: (variantId: string) => StockLevel | undefined;
   /**
@@ -314,9 +316,15 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     if (refusal) setError(refusal);
     return refusal;
   }
-  function unitsInCart(variantId: string, exceptLineId?: string): number {
+  // Prefix pool and variant ids so an unrelated variant whose id equals a pool id is never counted in that pool.
+  function poolOf(variantId: string, fallback?: StockLevel): string {
+    const poolId = (opts.stockFor?.(variantId) ?? fallback)?.poolId;
+    return poolId === undefined ? `variant:${variantId}` : `pool:${poolId}`;
+  }
+  function unitsInPool(poolId: string, exceptLineId?: string, variantId?: string): number {
     return builderNow.current.getSnapshot().lineItems.reduce((units, line) =>
-      !line.custom && line.variantId === variantId && line.id !== exceptLineId ? units + line.quantity : units, 0);
+      !line.custom && line.id !== exceptLineId && line.variantId !== undefined
+        && (line.variantId === variantId || poolOf(line.variantId) === poolId) ? units + line.quantity : units, 0);
   }
   function voidRefusalOf(paymentId: string): VoidRefusal | undefined {
     if (stageNow.current.kind === 'receipt') return 'sale_finished';
@@ -722,7 +730,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         let pendingWarning: 'backorder' | null = null;
         if (settings.preventOverselling) {
           const stock = opts.stockFor?.(entry.variant.id) ?? entry.variant.stock;
-          const requested = unitsInCart(entry.variant.id) + 1;
+          const requested = unitsInPool(poolOf(entry.variant.id, entry.variant.stock), undefined, entry.variant.id) + 1;
           const refused = stockRefusal(stock, requested, entryLineName(entry, traits));
           if (refused) { stockRefused.current = refused; setError(refused); return refused; }
           pendingWarning = stockWarning(stock, requested);
@@ -758,7 +766,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       let pendingWarning: 'backorder' | null = null;
       if (settings.preventOverselling && opts.stockFor && line && !line.custom && line.variantId !== undefined && quantity > line.quantity) {
         const stock = opts.stockFor(line.variantId);
-        const requested = unitsInCart(line.variantId, lineId) + quantity;
+        const requested = unitsInPool(poolOf(line.variantId), lineId) + quantity;
         const refused = stockRefusal(stock, requested, line.name);
         if (refused) { stockRefused.current = refused; setError(refused); return refused; }
         pendingWarning = stockWarning(stock, requested);
