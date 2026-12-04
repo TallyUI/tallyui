@@ -99,7 +99,10 @@ export const wooProductTraits: ProductTraits = {
       sku: v.sku || undefined,
       barcode: v.barcode || undefined,
       prices: wooProductTraits.getPrices(v, context),
-      stock: wooProductTraits.getStock(v),
+      // WooCommerce marks a variation that sells from its parent's stock with manage_stock "parent"; only then, and only while the parent manages stock, does it share the parent's quantity (poolId).
+      stock: v.manage_stock === 'parent' && doc.manage_stock === true
+        ? { ...wooProductTraits.getStock(doc), poolId: String(doc.id) }
+        : wooProductTraits.getStock(v),
     })) : [{
     id: String(doc.id),
     sku: doc.sku || undefined,

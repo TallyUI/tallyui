@@ -682,6 +682,7 @@ export function createOrderBuilder(options: OrderBuilderOptions): OrderBuilder {
       ...(input.custom && input.downloadable === true ? { downloadable: true as const } : {}),
       ...(input.taxStatus === 'none' ? { taxStatus: 'none' as const } : {}),
       variantId,
+      ...(input.stockPoolId !== undefined && !input.custom ? { stockPoolId: input.stockPoolId } : {}),
       name: input.name,
       ...(input.attributes && Object.keys(input.attributes).length ? { attributes: { ...input.attributes } } : {}),
       ...(input.anyAttributes?.length ? { anyAttributes: [...input.anyAttributes] } : {}),

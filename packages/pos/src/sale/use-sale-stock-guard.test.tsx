@@ -137,6 +137,46 @@ describe('useSale stock guard', () => {
     expect(result.current.error).toBe('Only 1 available for Shirt · Blue');
   });
 
+  it("the line's own pool counts when stockFor has no record of it, either add order", () => {
+    const stock: StockLevel = { status: 'in_stock', quantity: 1, poolId: 'shirt' };
+    const blue = withStock(stock);
+    for (const [first, second, refusal] of [[blue, red, 'Only 1 available for Shirt · Red'], [red, blue, 'Only 1 available for Shirt · Blue']] as const) {
+      const { result } = renderSale(guarded, { stockFor: (id) => id === 'blue' ? undefined : stock });
+      act(() => { expect(result.current.add(first, traits)).toEqual({ lineId: expect.any(String) }); });
+      act(() => { expect(result.current.add(second, traits)).toBe(refusal); });
+      expect(result.current.order.lineItems.map((line) => line.quantity)).toEqual([1]);
+    }
+  });
+
+  it('setQuantity counts a line by its carried pool when stockFor has no record of it', () => {
+    const stock: StockLevel = { status: 'in_stock', quantity: 2, poolId: 'shirt' };
+    const { result } = renderSale(guarded, { stockFor: (id) => id === 'blue' ? undefined : stock });
+    act(() => { result.current.add(withStock(stock), traits); result.current.add(red, traits); });
+    const redLineId = result.current.order.lineItems[1].id;
+    act(() => { expect(result.current.setQuantity(redLineId, 2)).toBe('Only 2 available for Shirt · Red'); });
+    expect(result.current.order.lineItems.map((line) => line.quantity)).toEqual([1, 1]);
+  });
+
+  it("stockFor's record wins over a line's carried pool", () => {
+    let records: Record<string, StockLevel | undefined> = {};
+    const { result } = renderSale(guarded, { stockFor: (id) => records[id] });
+    act(() => { result.current.add(withStock({ status: 'in_stock', quantity: 1, poolId: 'shirt' }), traits); });
+    records = { blue: { status: 'in_stock', quantity: 5 }, red: { status: 'in_stock', quantity: 1, poolId: 'shirt' } };
+    act(() => { expect(result.current.add(red, traits)).toEqual({ lineId: expect.any(String) }); });
+    expect(result.current.order.lineItems.map((line) => line.quantity)).toEqual([1, 1]);
+  });
+
+  it('add puts the pool it judged on the new line', () => {
+    for (const settings of [guarded, pricing]) {
+      const { result } = renderSale(settings, { stockFor: () => ({ status: 'in_stock', quantity: 3, poolId: 'shirt' }) });
+      act(() => { result.current.add(entry, traits); });
+      expect(result.current.order.lineItems[0].stockPoolId).toBe('shirt');
+    }
+    const { result } = renderSale(guarded);
+    act(() => { result.current.add(withStock({ status: 'in_stock', quantity: 3 }), traits); });
+    expect(result.current.order.lineItems[0]).not.toHaveProperty('stockPoolId');
+  });
+
   it("an entry's own poolId still counts its own variant's lines without stockFor", () => {
     const { result } = renderSale(guarded);
     const blue = withStock({ status: 'in_stock', quantity: 1, poolId: 'shirt' });

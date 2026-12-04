@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createRxDatabase } from 'rxdb';
+import { createRxDatabase, type JsonSchema } from 'rxdb';
 import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
 import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
 import { connectorCollection } from '@tallyui/database';
@@ -119,26 +119,27 @@ describe('WooCommerce product pass cursor in the real RxDB replication loop', ()
   });
 });
 
-/** The version 4 product schema: version 5 without featured. */
+/** The version 5 product schema: version 6 with a boolean-only variation manage_stock. */
 function previousProductSchema(): typeof wooProductSchema {
   const properties = { ...wooProductSchema.properties };
-  delete properties.featured;
-  return { ...wooProductSchema, version: 4, properties };
+  const items = properties.variation_docs.items as JsonSchema;
+  properties.variation_docs = { ...properties.variation_docs, items: { ...items, properties: { ...items.properties, manage_stock: { type: 'boolean' } } } };
+  return { ...wooProductSchema, version: 5, properties };
 }
 
 describe('WooCommerce product schema upgrade', () => {
-  it('drops a version 4 product cache on open under schema version 5 and resyncs it', async () => {
-    const v4Schema = previousProductSchema();
+  it('drops a version 5 product cache on open under schema version 6 and resyncs it', async () => {
+    const v5Schema = previousProductSchema();
     const options = { name: `woo${Math.random().toString(36).slice(2)}`, storage: wrappedValidateAjvStorage({ storage: getRxStorageMemory() }), multiInstance: false };
     let db = await createRxDatabase(options);
     try {
-      await db.addCollections({ products: connectorCollection(v4Schema) });
+      await db.addCollections({ products: connectorCollection(v5Schema) });
       await db.products.insert({ uuid: 'stale', id: 999, name: 'Stale', status: 'publish', date_modified_gmt: '2026-01-01T00:00:00' });
       expect(await db.products.count().exec()).toBe(1);
       await db.close();
       db = await createRxDatabase(options);
       await db.addCollections({ products: connectorCollection(wooProductSchema) });
-      expect(db.products.schema.version).toBe(5);
+      expect(db.products.schema.version).toBe(6);
       expect(await db.products.count().exec()).toBe(0);
       const { sync, local } = await startTill(createFakeStore(3), { db });
       await sync();
