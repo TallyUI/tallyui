@@ -5,6 +5,7 @@ import { outboxLogger } from './logger';
 import type { LogSyncRecord, SyncRecordOutcome } from '../logging';
 import { toOrderCreateEnvelope, toOrderUpdateEnvelope, UnsupportedOrderVersionError, UPDATE_UNSENDABLE, UPDATE_UNSENDABLE_MESSAGE, uuidv7, replacedOrderIds, settledOnStore, storeOrderLeft, type PosOrder, type PosOrderServerFailures } from '../pos-order';
 import { freezeSentForm } from '../pos-order/finalize';
+import { attentionHandled } from '../pos-order/needs-attention';
 import { countFresh, readFresh } from '../rxdb';
 import { createBackendNotFound, type BackendNotFound } from './backend-not-found';
 import { DEFAULT_INITIAL_BACKOFF_MS, DEFAULT_MAX_BACKOFF_MS, retryDelay } from './retry-delay';
@@ -226,8 +227,8 @@ export function createOrderOutbox(options: OrderOutboxOptions): OrderOutbox {
     const refused = await readFresh(collection, { selector: { syncStatus: 'rejected' } });
     const successors = refused.length ? await readFresh(collection, { selector: { saleId: { $in: refused.map((order) => order.id) } } }) : [];
     const replaced = replacedOrderIds([...refused, ...successors]);
-    // A refused sale whose store order is settled on the store (#1101) no longer counts.
-    const rejected = refused.filter((order) => !replaced.has(order.id) && !settledOnStore(order)).length;
+    // A refusal settled on the store (#1101) or marked handled for its current command no longer counts.
+    const rejected = refused.filter((order) => !replaced.has(order.id) && !settledOnStore(order) && !attentionHandled(order)).length;
     state$.next({ ...state$.value, ...patch, pending, rejected, stuck: stuckState() });
   }
 

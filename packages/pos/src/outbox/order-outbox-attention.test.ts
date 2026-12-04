@@ -3,9 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createRxDatabase, type RxCollection, type RxDatabase } from 'rxdb';
 import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
 import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
+import { firstValueFrom } from 'rxjs';
 import type { CommandResult, OrderCreateEnvelope, OrderUpdateEnvelope } from '@tallyui/core';
 import { markAttentionHandled, needsAttention, posOrderCollection, uuidv7, type PosOrder } from '../pos-order';
-import { createOrderOutbox, type OrderOutbox } from './order-outbox';
+import { createOrderOutbox, refreshOutboxState, type OrderOutbox } from './order-outbox';
 import type { CommandTransport } from './types';
 
 let db: RxDatabase<{ pos_orders: RxCollection<PosOrder> }>;
@@ -93,6 +94,44 @@ describe('attention handled through the outbox (ADR-092 6f)', () => {
     await outbox.flush();
     expect(send).toHaveBeenCalledTimes(2);
     expect(await stored(input.id)).toMatchObject({ syncStatus: 'rejected', commandId: input.commandId });
+    expect((await attention()).map(({ id }) => id)).toEqual([input.id]);
+  });
+});
+
+describe('state.rejected follows the handled mark (desk item 7)', () => {
+  it('AC1 stops counting a refusal marked handled for its current command', async () => {
+    const input = order(1); await collection.insert(input);
+    const { outbox } = setup(); await outbox.flush();
+    expect((await firstValueFrom(outbox.state$)).rejected).toBe(1);
+    expect((await attention()).map(({ id }) => id)).toEqual([input.id]);
+    expect(await markAttentionHandled(collection, input.id)).toBe(true);
+    await refreshOutboxState(outbox);
+    expect((await firstValueFrom(outbox.state$)).rejected).toBe(0);
+    expect(await attention()).toEqual([]);
+  });
+
+  it('AC2 counts a fresh refusal after a handled order gets a new commandId', async () => {
+    const input = order(1); await collection.insert(input);
+    const { outbox } = setup(); await outbox.flush(); outbox.stop();
+    expect(await markAttentionHandled(collection, input.id)).toBe(true);
+    await refreshOutboxState(outbox);
+    expect((await firstValueFrom(outbox.state$)).rejected).toBe(0);
+    expect(await outbox.requeue([input.id])).toBe(1);
+    await outbox.flush();
+    expect((await stored(input.id)).commandId).not.toBe(input.commandId);
+    expect((await firstValueFrom(outbox.state$)).rejected).toBe(1);
+    expect((await attention()).map(({ id }) => id)).toEqual([input.id]);
+  });
+
+  it('AC3 still counts a marked refusal when the store created its order', async () => {
+    const input = order(1); await collection.insert(input);
+    const { outbox, send } = setup();
+    send.mockResolvedValueOnce({ kind: 'results', results: [{ id: input.commandId, status: 'rejected',
+      error: { code: 'platform_error', message: 'Try again', data: { orderId: '115' } } }] });
+    await outbox.flush();
+    expect(await markAttentionHandled(collection, input.id)).toBe(true);
+    await refreshOutboxState(outbox);
+    expect((await firstValueFrom(outbox.state$)).rejected).toBe(1);
     expect((await attention()).map(({ id }) => id)).toEqual([input.id]);
   });
 });

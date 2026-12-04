@@ -2,7 +2,7 @@ import type { OrderCreateEnvelope, OrderUpdateEnvelope, SettleCancelRequest, Set
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { RxCollection, RxError } from 'rxdb';
 import { outboxLogger } from './logger';
-import { OrderContentMismatchError, sameSale, type PosOrder } from '../pos-order';
+import { markAttentionHandled, OrderContentMismatchError, sameSale, type PosOrder } from '../pos-order';
 import { watchFresh } from '../rxdb';
 import { createOrderOutbox, refreshOutboxState } from './order-outbox';
 import { cancelOnStore as cancelStoreOrder, payRestOnStore as payStoreRest, reverseOnStore } from './store-settlement';
@@ -69,6 +69,8 @@ export interface UseOrderOutboxResult {
   requeue(orderIds?: string[]): Promise<number>;
   /** Removes one rejected order (see `OrderOutbox.discard`); resolves to false before the current store is ready. */
   discard(orderId: string): Promise<boolean>;
+  /** Marks a refused order handled (`markAttentionHandled`, ADR-092 6f), then refreshes `state` so the rejected count drops before it resolves; resolves to false before the current store is ready. */
+  markAttentionHandled(orderId: string): Promise<boolean>;
   /**
    * Cancels on the store the order a refused sale left behind (`cancelOnStore`, #1101), with the `cancel` of
    * `storeSettlement` for the open store, then recounts the outbox state, whether the cancel resolved or rejected.
@@ -162,6 +164,15 @@ export function useOrderOutbox(options: UseOrderOutboxOptions): UseOrderOutboxRe
     async discard(orderId) {
       const opened = current.current;
       return opened && opened.storeKey === storeKey ? opened.outbox.discard(orderId) : false;
+    },
+    async markAttentionHandled(orderId) {
+      const opened = current.current;
+      if (!opened || opened.storeKey !== storeKey) return false;
+      try {
+        return await markAttentionHandled(opened.orders, orderId);
+      } finally {
+        try { await refreshOutboxState(opened.outbox); } catch (cause) { outboxLogger.warn('Failed to refresh the outbox state', { cause }); }
+      }
     },
     async cancelOnStore(orderId) {
       if (!latest.current.openSessionId) return { kind: 'not_offered' };
