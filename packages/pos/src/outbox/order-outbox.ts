@@ -78,7 +78,8 @@ export interface OrderOutboxOptions {
 export interface OrderOutbox {
   /** Sends pending orders until empty or retrying. Concurrent calls share one run. */
   flush(): Promise<void>;
-  /** Requeues rejected orders with a new commandId, or clears a pending update's unsendable mark, then flushes.
+  /** Requeues rejected orders (a store_configuration rejection uses its own commandId; others get a new one),
+   * or clears a pending update's unsendable mark, then flushes.
    * Orders isRequeueableOrder refuses are left alone. Resolves to the number requeued. */
   requeue(orderIds?: string[]): Promise<number>;
   /** Removes the rejected order `orderId` from the collection, after any running flush ends. Resolves to true when
@@ -585,9 +586,13 @@ export function createOrderOutbox(options: OrderOutboxOptions): OrderOutbox {
             data.updatedAt = new Date(now()).toISOString();
             return data;
           }
+          const keepCommand = data.error?.code === 'store_configuration';
           data.syncStatus = 'pending';
           delete data.error;
           delete data.serverFailures;
+          data.updatedAt = new Date(now()).toISOString();
+          // The server stores no store_configuration rejection, so the same command applies once the store is fixed (#1741).
+          if (keepCommand) return data;
           // A new commandId is a new idempotency key, so the next send chooses its version afresh.
           delete data.sentVersion;
           delete data.downgradedFrom;
@@ -596,7 +601,6 @@ export function createOrderOutbox(options: OrderOutboxOptions): OrderOutbox {
           // unchanged; so the resend of a row whose order the store created (storeOrderLeft, #1101) carries that order's
           // clientOrderId again.
           data.commandId = uuidv7();
-          data.updatedAt = new Date(now()).toISOString();
           return data;
         });
         if (changed) { count++; attempts.delete(oldCommandId); }

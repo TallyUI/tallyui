@@ -482,6 +482,20 @@ describe('order outbox', () => {
     expect(stored).not.toHaveProperty('downgradedFrom');
   });
 
+  it('a store_configuration requeue resends the same command', async () => {
+    const input: PosOrder = { ...v3Order(), sentVersion: 2, downgradedFrom: 3, syncStatus: 'rejected',
+      error: { code: 'store_configuration', message: 'fix the key' } };
+    await collection.insert(input);
+    const { outbox, send } = setup({ getMaxOrderCreateVersion: () => 4 });
+    outbox.stop();
+    expect(await outbox.requeue([input.id])).toBe(1);
+    const requeued = (await collection.findOne(input.id).exec())!.toJSON();
+    expect(requeued).toMatchObject({ syncStatus: 'pending', commandId: input.commandId, sentVersion: 2, downgradedFrom: 3 });
+    expect(requeued).not.toHaveProperty('error');
+    await outbox.flush();
+    expect(send.mock.calls[0][0][0]).toMatchObject({ id: input.commandId, version: 2 });
+  });
+
   it('a second unsupported answer with a lower maximum lowers the order again', async () => {
     const input = v3Order(0, false);
     await collection.insert(input);
