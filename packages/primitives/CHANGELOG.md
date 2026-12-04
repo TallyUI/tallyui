@@ -1,5 +1,7 @@
 # @tallyui/primitives
 
+## 6.11.0
+
 ## 6.10.0
 
 ### Minor Changes

@@ -1,5 +1,26 @@
 # @tallyui/components
 
+## 6.11.0
+
+### Minor Changes
+
+- 2d3abbf: `OrderDetail` takes `onClose`, which draws v2's Close in the actions row, and `syncDisabled`, which disables Sync. Both are optional; a host that passes neither renders as before.
+- 3f4c5f2: A card payment the store answered `payment_capture_failed` or `payment_capture_uncertain` for is no longer counted as taken: it leaves the drawer's expected figures, the takings, the closure totals and the sales report. An uncertain one shows in the register panel as "Card payments to check", with its count and amount (`toCheckLedgerRows`, `DrawerTerms.cardsToCheck`) (#1741).
+
+### Patch Changes
+
+- 9336c36: A payment driver may declare `captureModes` (default `['device']`); the till pairs a method with a driver only when the method's capture mode is one of them, so a server-terminal driver takes `server` methods.
+- Updated dependencies [3e7d694]
+- Updated dependencies [9336c36]
+- Updated dependencies [7b6c54f]
+- Updated dependencies [b9a8f65]
+- Updated dependencies [c8187bf]
+- Updated dependencies [3f4c5f2]
+  - @tallyui/pos@6.11.0
+  - @tallyui/core@6.11.0
+  - @tallyui/primitives@6.11.0
+  - @tallyui/theme@6.11.0
+
 ## 6.10.0
 
 ### Minor Changes
