@@ -91,7 +91,7 @@ function VariationPopoverBlock() {
   return null;
 }
 
-export function Catalogue<Doc>({ products, traits, currency, onSelect, statusText, statusAccessory, searchAccessory, lastSyncedAt, loading, pullError, lastStockCheckAt, hour12, minCodeLength,
+export function Catalogue<Doc>({ products, traits, currency, onSelect, statusText, statusAccessory, searchAccessory, lastSyncedAt, loading, pullError, lastStockCheckAt, hour12, minCodeLength, onCodeMiss,
   viewState, defaultViewState, loadViewState, saveViewState, onViewStateError, onStateChange, showViewToggle = false, items, onQueryChange, onResultsChange, showCategoryNav = false, categoryBrowse = 'chips', categories, pickAnyOptions = false,
   cartLines, showFilterBar = false, filterChips = ['inStock'], inStockKeepsBackorder = false, termPills = false, termPicks: termPicksProp, onTermPicksChange,
   filters: filtersProp, onFiltersChange, variationsStyle = 'list', cameraScan = false, cameraScanner, tableRow, rowsSlot, tileFields, searchDebounceMs = 0, searchText }: {
@@ -123,6 +123,9 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
    * search instead of doing a code lookup. A scanner's timing threshold is the app's own concern,
    * in its unfocused wedge listener — not this prop's job. */
   minCodeLength?: number;
+  /** Enter in the search box found no product by that barcode or SKU: called with the trimmed text, which stays as the search.
+   * Not called for empty text or text shorter than `minCodeLength`. Scans the app takes through useBarcodeScanner are its own. */
+  onCodeMiss?: (code: string) => void;
   /** Controlled view state; changes are reported through onStateChange. */
   viewState?: CatalogueViewState;
   /** Uncontrolled initial state, merged over DEFAULT_CATALOGUE_VIEW_STATE. */
@@ -570,6 +573,7 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
       if (minCodeLength && draft.trim().length < minCodeLength) return;
       const entry = findEntryByCode(entries, draft);
       if (entry) { clearTimeout(pendingQuery.current); select(entry); setDraft(''); setQuery(''); onQueryChange?.(''); }
+      else if (draft.trim()) onCodeMiss?.(draft.trim());
     }} />;
   const levelItems = level && results.length > 0 ? [LEVEL_PARENT, ...results] : results;
   // A level's slots are dealt out of the tapped tile (category-deal.tsx); any other grid renders as before.
