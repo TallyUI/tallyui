@@ -20,6 +20,13 @@ function decimalPlaces(quantity: number): number {
   return dot < 0 ? 0 : text.length - dot - 1;
 }
 
+/** The quantity in units of 10^-6: from its shortest decimal when that has at most six places (exact at any magnitude under the cap), else the nearest unit of the scaled float (a float sum such as 0.1 + 0.2). */
+function quantityUnits(quantity: number): bigint {
+  if (decimalPlaces(quantity) > QUANTITY_PLACES) return BigInt(Math.round(quantity * 10 ** QUANTITY_PLACES));
+  const [whole, fraction = ''] = String(quantity).split('.');
+  return BigInt(whole) * 10n ** BigInt(QUANTITY_PLACES) + BigInt(fraction.padEnd(QUANTITY_PLACES, '0'));
+}
+
 /** ADR-091 decision 3: unitPriceMinor × quantity in whole minor units, on BigInt units of 10^-6, rounded once half away from zero. Throws a RangeError for a quantity off the grid (isValidQuantity(q, true) false), a non-integer price, or a result outside the safe integers. */
 export function lineGrossMinor(unitPriceMinor: number, quantity: number): number {
   const price = BigInt(unitPriceMinor);
@@ -27,7 +34,7 @@ export function lineGrossMinor(unitPriceMinor: number, quantity: number): number
   if (Number.isInteger(quantity)) gross = price * BigInt(quantity);
   else {
     if (!isValidQuantity(quantity, true)) throw new RangeError('Quantity must be on the 10^-6 grid and > 0');
-    const units = BigInt(Math.round(quantity * 10 ** QUANTITY_PLACES));
+    const units = quantityUnits(quantity);
     gross = roundRatio(price * units, 10n ** BigInt(QUANTITY_PLACES));
   }
   if (!Number.isSafeInteger(Number(gross))) throw new RangeError('Line gross must be a safe integer');
@@ -39,5 +46,5 @@ export function addQuantities(a: number, b: number): number {
   if (Number.isInteger(a) && Number.isInteger(b)) return a + b;
   if (!isValidQuantity(a, true) || !isValidQuantity(b, true)) throw new RangeError('Quantity must be on the 10^-6 grid and > 0');
   const scale = 10 ** QUANTITY_PLACES;
-  return Number(BigInt(Math.round(a * scale)) + BigInt(Math.round(b * scale))) / scale;
+  return Number(quantityUnits(a) + quantityUnits(b)) / scale;
 }

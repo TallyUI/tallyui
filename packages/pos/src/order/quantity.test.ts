@@ -66,4 +66,20 @@ describe('lineGrossMinor and addQuantities', () => {
     expect(() => addQuantities(1.0000001, 1)).toThrow(RangeError);
     expect(() => addQuantities(1, 1.0000001)).toThrow(RangeError);
   });
+
+  it('(QG6) exact micro-units at 2^31 and 2^32', () => {
+    const failures: string[] = [];
+    for (const k of [31, 32]) {
+      const whole = 2 ** k;
+      for (let i = 0; i < 500; i++) {
+        const frac = 1 + i * 1999;
+        const quantity = Number(`${whole}.${String(frac).padStart(6, '0')}`);
+        const units = BigInt(whole) * 1000000n + BigInt(frac);
+        if (lineGrossMinor(1000000, quantity) !== Number(units)) failures.push(`lineGrossMinor: ${quantity}`);
+        if (addQuantities(quantity, 0.000001) !== Number(`${whole}.${String(frac + 1).padStart(6, '0')}`)) failures.push(`addQuantities: ${quantity}`);
+      }
+    }
+    expect(failures).toEqual([]);
+    expect(lineGrossMinor(1000000, 4294967296.0002)).toBe(4294967296000200);
+  });
 });
