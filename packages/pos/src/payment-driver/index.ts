@@ -6,7 +6,7 @@ export { createPaymentDriverRegistry, driverForMethod, methodDrivers, methodForP
 export { createSimulatedDriver, SIMULATED_PROVIDER, SIMULATED_TIMING } from './simulated-driver';
 export type {
   DriverCapabilities, ReaderInfo, DriverStatus, DriverAvailability, CollectInput,
-  CollectOutcome, CollectResult, DriverStatusSource, PaymentDriver, VoidInput, VoidResult,
+  CollectOutcome, CollectResult, DriverStatusSource, DriverCaptureMode, PaymentDriver, VoidInput, VoidResult,
 } from './types';
 export type { PaymentDriverRegistry } from './registry';
 export type { SimulatedReaderId, SimulatedDriverOptions } from './simulated-driver';

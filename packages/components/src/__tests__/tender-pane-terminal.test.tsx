@@ -98,6 +98,23 @@ async function cancelCollect() {
   await waitFor(() => expect(screen.getByTestId('terminal-leg-status').textContent).toContain('Payment cancelled'));
 }
 
+it('server-leg step 1: a server method collects through a driver that takes server; a device-only driver gives it no tile', { timeout: 20_000 }, async () => {
+  const server = { ...reader, id: 'server-reader', capture: { mode: 'server', provider: SIMULATED_PROVIDER, hardware: null } };
+  const serverMethods = [...defaultPaymentMethods(), server];
+  start({ methods: serverMethods, drivers: registryOf(driverOf()) });
+  expect(screen.queryByTestId('tender-method-server-reader')).toBeNull();
+  cleanup();
+
+  const driver: PaymentDriver = { ...driverOf(), captureModes: ['server'] };
+  start({ methods: serverMethods, drivers: registryOf(driver) });
+  await connect(driver, 'sim-cancel');
+  press('tender-method-server-reader');
+  await act(async () => { press('tender-take'); });
+  expect(sale.order.payments).toHaveLength(1);
+  expect(sale.order.payments[0]).toMatchObject({ methodId: 'server-reader', status: 'pending', captureMode: 'server', amountMinor: 1000 });
+  await cancelCollect();
+});
+
 it('row 1: without drivers the device method has no tile and Take is unchanged', { timeout: 20_000 }, () => {
   start({ methods });
   expect(screen.queryByTestId('tender-method-reader')).toBeNull();
