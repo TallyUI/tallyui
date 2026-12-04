@@ -537,7 +537,10 @@ step), and unit 18.
 Ruled on 4 Dec 2026, from review 1725 of the tile availability work:
 - N1, to build: unavailable tiles leave the grid and go into v2's collapsed
   "Not available right now" list, each with its reason (v2 `tender-pane.tsx`).
-- N5, to build: the default pick skips a disabled tile.
+- N5, nothing to build: v2's default pick skips a disabled tile, and
+  TallyUI's cannot land on one. `openingMethodId`
+  (`packages/components/src/sale/use-tender.ts`) opens only on a manual
+  method, and only a device tile is ever disabled.
 - N2, parked: no driver_web "Having trouble" link until tallyui.com has a
   card-reader docs page for it to open.
 
