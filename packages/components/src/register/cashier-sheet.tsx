@@ -6,6 +6,7 @@ import { Avatar, avatarInitials } from '../ui/avatar';
 import { Button } from '../ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../ui/dialog';
 import { ChevronRightIcon } from '../ui/icon/chevron-right-icon';
+import { PlusIcon } from '../ui/icon/plus-icon';
 import { Text } from '../ui/text';
 import { ToneDisc } from '../ui/tone-disc';
 import { RegisterIcon } from './register-side-sheet';
@@ -35,6 +36,7 @@ export interface CashierSheetCashier {
 export interface CashierSheetHandTo {
   /** The other cashiers (the app leaves out the one signed in, as v2's UserRows does). */ cashiers: CashierSheetCashier[];
   /** A row was pressed: the app shows its `SwitchConfirm kind="cashier"`. The sheet stays open. */ onHandTo: (id: string) => void;
+  /** v2's AddUserButton: the last row, "Another account…"; the app signs this cashier out so another can sign in. With it the section shows even with no other cashier (v2's empty state). */ onAnotherAccount?: () => void;
   /** v2's `busy` (a busy switch): every row is disabled. */ disabled?: boolean;
   /** v2's `countingHere`: a count is open on this register; rows are disabled and the header says why. */ counting?: boolean;
 }
@@ -50,7 +52,7 @@ export interface CashierSheetProps {
   /** The header line, already joined: store · register (when there are several) · "since HH:mm". Hidden when absent. */
   description?: string;
   /** "Your sales today", in integer minor units. Hidden when absent. */
-  salesToday?: { amountMinor: number; currency: string };
+  salesToday?: { amountMinor: number; currency: string; /** This cashier's number of sales today; shows "n sales" under the label. Hidden when absent. */ salesCount?: number };
   /** Sign out pressed. The sheet stays open; the app decides, after its `SwitchConfirm`. */
   onSignOut: () => void;
   /** v2's holds (a payment in progress, a busy switch): Sign out is disabled. */
@@ -58,11 +60,13 @@ export interface CashierSheetProps {
   onOpenChange: (open: boolean) => void;
   /** v2's drawer door under "Your sales today": the app's figures; pressing it opens the app's register panel. Hidden when absent. */
   drawer?: CashierSheetDrawer;
-  /** v2's "Hand the till to": the other cashiers; pressing a row calls `onHandTo(id)`. Hidden when absent or empty. */ handTo?: CashierSheetHandTo;
+  /** v2's "Hand the till to": pressing a cashier row calls `onHandTo(id)`. Hidden without cashiers or an account action. */ handTo?: CashierSheetHandTo;
   /** v2's `paying` hold: shows "Finish the payment first" and disables the hand-to rows (Sign out keeps `signOutDisabled`). */ paying?: boolean;
   /** The sales the store has still to hear; the notice is hidden at 0 or undefined. */ awaitingStore?: number;
   /** v2's Store row; hidden when absent. */ store?: CashierSheetPlace;
   /** v2's Register row; hidden when absent. The app passes it only when bound with two or more registers, as v2 does. */ register?: CashierSheetPlace;
+  /** v2's foot row above the actions: the app's own links (its admin link). Hidden when absent or false. */ foot?: React.ReactNode;
+  /** v2's footer Close: an outline button that calls `onOpenChange(false)`. Phone: Close above Sign out; wider: Sign out left, Close right. */ showClose?: boolean;
 }
 
 /**
@@ -72,9 +76,9 @@ export interface CashierSheetProps {
  * `main` ec022c989 `packages/core/src/screens/main/pos/cart/user-sheet.tsx` (:632 the container, :654-676 the
  * header, :680-687 the sales row, :688-691 the drawer door from :120-165 and :180-229, :693-723 the notices and "Hand the
  * till to" from :231-289, :724-753 the Store and Register rows with `StoreRow` from :436-475, :800-821 Sign out), with its English copy (`core.json` `register.*`). Literal
- * English, as the other register components carry it. Not here: v2's in-sheet store and register panes (the app opens its own picker) and the Woo footer.
+ * English, as the other register components carry it. Not here: v2's in-sheet store and register panes (the app opens its own picker). The app's foot slot replaces the Woo footer.
  */
-export function CashierSheet({ cashier, description, salesToday, onSignOut, signOutDisabled = false, onOpenChange, drawer, handTo, paying = false, awaitingStore = 0, store, register }: CashierSheetProps) {
+export function CashierSheet({ cashier, description, salesToday, onSignOut, signOutDisabled = false, onOpenChange, drawer, handTo, paying = false, awaitingStore = 0, store, register, foot, showClose = false }: CashierSheetProps) {
   const formatMoney = useFormatMoney();
   return (
     <Dialog open onOpenChange={onOpenChange}>
@@ -89,7 +93,10 @@ export function CashierSheet({ cashier, description, salesToday, onSignOut, sign
         <View className="flex-1">
           {salesToday && (
             <View testID="cashier-sheet-sales-today" className="flex-row items-center justify-between px-3 py-2.5">
-              <Text className="font-medium">Your sales today</Text>
+              <View>
+                <Text className="font-medium">Your sales today</Text>
+                {typeof salesToday.salesCount === 'number' && <Text testID="cashier-sheet-sales-count" className="text-sm text-muted-foreground">{countLine(salesToday.salesCount, 'sale', 'sales')}</Text>}
+              </View>
               <Text className="text-xl font-semibold tabular-nums">
                 {formatMoney({ amount: salesToday.amountMinor, currency: salesToday.currency })}
               </Text>
@@ -101,16 +108,18 @@ export function CashierSheet({ cashier, description, salesToday, onSignOut, sign
             <Text className="text-sm text-muted-foreground">Sent when you are signed in online.</Text>
           </View>}
           {paying && <View testID="cashier-sheet-hold" className="bg-info/10 mx-3 mt-2 rounded-md p-3"><Text className="font-semibold">Finish the payment first</Text></View>}
-          {handTo && handTo.cashiers.length > 0 && <HandTo handTo={handTo} paying={paying} />}
+          {handTo && (handTo.cashiers.length > 0 || handTo.onAnotherAccount) && <HandTo handTo={handTo} paying={paying} />}
           {(store || register) && <View testID="cashier-sheet-places" className="mt-2">
             {store && <PlaceRow id="store" label="Store" place={store} paying={paying} />}
             {register && <PlaceRow id="register" label="Register" place={register} paying={paying} />}
           </View>}
         </View>
-        <DialogFooter bordered>
+        {foot != null && foot !== false && <View testID="cashier-sheet-foot" className="flex-row flex-wrap items-center gap-4 border-t border-border px-3 py-2">{foot}</View>}
+        <DialogFooter bordered className="gap-2">
           <Button variant="destructive" testID="cashier-sheet-sign-out" disabled={signOutDisabled} onPress={onSignOut}>
             <Text>Sign out</Text>
           </Button>
+          {showClose && <Button variant="outline" testID="cashier-sheet-close" onPress={() => onOpenChange(false)}><Text>Close</Text></Button>}
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -154,6 +163,9 @@ function HandTo({ handTo, paying }: { handTo: CashierSheetHandTo; paying: boolea
           </>}
         </Pressable>
       ))}
+      {handTo.onAnotherAccount && <Pressable testID="cashier-sheet-another-account" accessibilityRole="button" disabled={disabled} onPress={() => handTo.onAnotherAccount?.()} className="flex-row items-center gap-3 px-3 py-2.5">
+        {({ pressed }) => <><PlusIcon size={20} /><Text className="font-medium">Another account…</Text><PressVeil pressed={pressed} /></>}
+      </Pressable>}
     </View>
   );
 }
