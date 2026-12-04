@@ -7,6 +7,15 @@ import { CashierSheet, type CashierSheetDrawer, type CashierSheetHandTo, type Ca
 
 afterEach(cleanup);
 
+// jsdom renders no NativeWind classes: read the className the nearest View above a host node was rendered with.
+function renderedClassName(node: Element) {
+  const key = Object.keys(node).find((name) => name.startsWith('__reactFiber$'))!;
+  type Fiber = { type?: unknown; memoizedProps?: { className?: string }; return?: Fiber };
+  let fiber = (node as unknown as Record<string, Fiber>)[key];
+  while (fiber && (typeof fiber.type === 'string' || fiber.memoizedProps?.className === undefined)) fiber = fiber.return!;
+  return fiber.memoizedProps?.className;
+}
+
 const show = (props: Partial<CashierSheetProps> = {}) => {
   const handlers = { onSignOut: vi.fn(), onOpenChange: vi.fn() };
   // Dialog renders through a Portal, which needs a host in the tree.
@@ -36,6 +45,9 @@ describe('CashierSheet', () => {
     cleanup();
     show();
     expect(screen.queryByTestId('cashier-sheet-foot')).toBeNull();
+    cleanup();
+    show({ foot: false });
+    expect(screen.queryByTestId('cashier-sheet-foot')).toBeNull();
   });
 
   it('puts the optional Close after Sign out in footer order, and dismisses without signing out', () => {
@@ -44,6 +56,7 @@ describe('CashierSheet', () => {
     const close = screen.getByTestId('cashier-sheet-close');
     expect(close.textContent).toBe('Close');
     expect(signOut.parentElement).toBe(close.parentElement);
+    expect(renderedClassName(close.parentElement!)!.split(/\s+/)).toContain('gap-2');
     expect(signOut.compareDocumentPosition(close)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     fireEvent.click(close);
     expect(onOpenChange).toHaveBeenCalledTimes(1);
@@ -192,6 +205,7 @@ describe('CashierSheet', () => {
       expect(row.textContent).toBe('Another account…');
       fireEvent.click(row);
       expect(onAnotherAccount).toHaveBeenCalledTimes(1);
+      expect(onAnotherAccount).toHaveBeenCalledWith();
       expect(props.onHandTo).not.toHaveBeenCalled();
       expect(onOpenChange).not.toHaveBeenCalled();
     });

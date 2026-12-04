@@ -65,7 +65,7 @@ export interface CashierSheetProps {
   /** The sales the store has still to hear; the notice is hidden at 0 or undefined. */ awaitingStore?: number;
   /** v2's Store row; hidden when absent. */ store?: CashierSheetPlace;
   /** v2's Register row; hidden when absent. The app passes it only when bound with two or more registers, as v2 does. */ register?: CashierSheetPlace;
-  /** v2's foot row above the actions: the app's own links (its admin link). Hidden when absent. */ foot?: React.ReactNode;
+  /** v2's foot row above the actions: the app's own links (its admin link). Hidden when absent or false. */ foot?: React.ReactNode;
   /** v2's footer Close: an outline button that calls `onOpenChange(false)`. Phone: Close above Sign out; wider: Sign out left, Close right. */ showClose?: boolean;
 }
 
@@ -114,8 +114,8 @@ export function CashierSheet({ cashier, description, salesToday, onSignOut, sign
             {register && <PlaceRow id="register" label="Register" place={register} paying={paying} />}
           </View>}
         </View>
-        {foot != null && <View testID="cashier-sheet-foot" className="flex-row flex-wrap items-center gap-4 border-t border-border px-3 py-2">{foot}</View>}
-        <DialogFooter bordered>
+        {foot != null && foot !== false && <View testID="cashier-sheet-foot" className="flex-row flex-wrap items-center gap-4 border-t border-border px-3 py-2">{foot}</View>}
+        <DialogFooter bordered className="gap-2">
           <Button variant="destructive" testID="cashier-sheet-sign-out" disabled={signOutDisabled} onPress={onSignOut}>
             <Text>Sign out</Text>
           </Button>
@@ -163,7 +163,7 @@ function HandTo({ handTo, paying }: { handTo: CashierSheetHandTo; paying: boolea
           </>}
         </Pressable>
       ))}
-      {handTo.onAnotherAccount && <Pressable testID="cashier-sheet-another-account" accessibilityRole="button" disabled={disabled} onPress={handTo.onAnotherAccount} className="flex-row items-center gap-3 px-3 py-2.5">
+      {handTo.onAnotherAccount && <Pressable testID="cashier-sheet-another-account" accessibilityRole="button" disabled={disabled} onPress={() => handTo.onAnotherAccount?.()} className="flex-row items-center gap-3 px-3 py-2.5">
         {({ pressed }) => <><PlusIcon size={20} /><Text className="font-medium">Another account…</Text><PressVeil pressed={pressed} /></>}
       </Pressable>}
     </View>
