@@ -7,7 +7,7 @@ import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
 import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
 import { addPosOrderCollection } from '../pos-order/open';
 import type { PosOrder } from '../pos-order/types';
-import { deriveDrawerTerms, deriveExpected, type RefundRow } from './expected';
+import { deriveDrawerTerms, deriveExpected, paymentLedgerRows, toCheckLedgerRows, type RefundRow } from './expected';
 import { addRegisterSessionCollection } from './open';
 import { ensureRegister } from './register-document';
 import { cashMovementSchema, closureSchema } from './schemas';
@@ -41,6 +41,31 @@ const input = {
   ],
   refunds: [refund({ cash: 800 }), refund({ cash: 600 }, { id: 'pending', status: 'pending' })],
 };
+
+it('an uncertain capture is a card payment to check, outside expected', () => {
+  const payment = { id: 'b', method: 'external', amountMinor: 1500 };
+  const order = { sessionId: 's1', syncStatus: 'applied', payments: [payment], warnings: [
+    { code: 'payment_capture_uncertain', clientPaymentId: 'b', paymentIntentId: 'pi_2' },
+  ] };
+  for (const takingSession of ['s1', 's2']) {
+    const orders = [takingSession === 's1' ? order : { ...order, payments: [{ ...payment, sessionId: 's2' }] }];
+    const ledgerRowsBySession = paymentLedgerRows(orders);
+    const toCheckRows = toCheckLedgerRows(orders);
+    expect(ledgerRowsBySession).toEqual([]);
+    expect(toCheckRows).toEqual([{ session_id: takingSession, kind: 'other', method_id: 'external', status: 'capture_uncertain', amountMinor: 1500 }]);
+    for (const id of ['s1', 's2']) {
+      const terms = deriveDrawerTerms({ session: { ...session, id }, movements: [], ledgerRowsBySession, toCheckRows });
+      expect(terms.cardsToCheck).toEqual(id === takingSession ? { amountMinor: 1500, count: 1 } : { amountMinor: 0, count: 0 });
+      expect(terms.expected).toEqual({ cash: 10000 });
+      expect(terms.sessionSalesMinor).toBe(0);
+      expect(terms.otherTenders).toEqual({});
+    }
+  }
+});
+
+it('no capture warnings: no card payments to check', () => {
+  expect(deriveDrawerTerms(input).cardsToCheck).toEqual({ amountMinor: 0, count: 0 });
+});
 
 it('gives each term and its count from the session own captured, standing rows', () => {
   const terms = deriveDrawerTerms(input);

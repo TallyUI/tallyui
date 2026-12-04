@@ -898,6 +898,19 @@ describe('cash rounding on the Z (ADR-094)', () => {
     });
   }
 
+  it('a closure leaves out a card leg the store could not capture', async () => {
+    const closure = await closeWith((id) => {
+      const order = roundedOrder(id);
+      return { orders: [{ ...order, syncStatus: 'applied', payments: [...order.payments, { id: 'b', method: 'external', amountMinor: 700 }],
+        warnings: [{ code: 'payment_capture_failed', clientPaymentId: 'b', paymentIntentId: 'pi_1', holdReleased: true }],
+      }] };
+    }, 1000);
+    expect(closure.period_sales_total_minor).toBe(1000);
+    expect(closure.till_expected).toEqual({ cash: 11000 });
+    expect(closure.breakdowns.payment_methods).toEqual({ cash: { sales_minor: 1000, refunds_minor: 0 } });
+    expect(closure.breakdowns.cash_rounding_minor).toBe(-2);
+  });
+
   it('W1 #1281: a parked draft\'s rounded leg taken in this session counts its rounding here', async () => {
     const closure = await closeWith((id) => ({ drafts: [draftOf([leg(id)], [{ paymentId: 'leg', minor: -2 }])] }), 1000);
     expect(closure.breakdowns.cash_rounding_minor).toBe(-2);

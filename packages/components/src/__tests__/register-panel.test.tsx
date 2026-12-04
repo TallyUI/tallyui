@@ -449,6 +449,27 @@ it.each([1, 0])('side #1537: the ledger shows Late refunds with its amount only 
   expect(screen.getByTestId('register-panel-expected').textContent).toBe(`Expected in the drawer${count > 0 ? '€110.00' : '€120.00'}`);
 });
 
+const emptyTerm = { amountMinor: 0, count: 0 };
+const emptyLedger: DrawerTerms = {
+  floatMinor: 10000, cashSales: emptyTerm, cashRefunds: emptyTerm, lateCashRefunds: emptyTerm,
+  paidIn: emptyTerm, paidOut: emptyTerm, noSales: 0, otherTenders: {}, sessionSalesMinor: 0, expected: { cash: 10000 },
+};
+
+it('shows card payments to check', () => {
+  const terms = { ...emptyLedger, cardsToCheck: { amountMinor: 1250, count: 2 } };
+  const view = render(<RegisterSideLedger terms={terms} blind={false} currency="EUR" />);
+  expect(screen.getByTestId('register-panel-cards-to-check').textContent).toBe('Card payments to check · 2€12.50');
+  view.rerender(<RegisterSideLedger terms={terms} blind currency="EUR" />);
+  expect(screen.queryByTestId('register-panel-cards-to-check')).toBeNull();
+});
+
+it('no card payments to check line when there are none', () => {
+  const view = render(<RegisterSideLedger terms={emptyLedger} blind={false} currency="EUR" />);
+  expect(screen.queryByTestId('register-panel-cards-to-check')).toBeNull();
+  view.rerender(<RegisterSideLedger terms={{ ...emptyLedger, cardsToCheck: emptyTerm }} blind={false} currency="EUR" />);
+  expect(screen.queryByTestId('register-panel-cards-to-check')).toBeNull();
+});
+
 it('side: lists Other tenders with their count', async () => {
   await db.pos_orders.insert({
     id: 'card-sale', commandId: 'command-card-sale', createdAt: '2026-09-20T10:00:00.000Z', updatedAt: '2026-09-20T10:00:00.000Z',

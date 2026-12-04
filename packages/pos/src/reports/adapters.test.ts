@@ -28,6 +28,19 @@ function finalizedSale(pricesIncludeTax: boolean, rounding?: TaxRounding, charge
   return { order, posOrder };
 }
 
+it('a report leaves out card legs the store could not capture', () => {
+  const { posOrder } = finalizedSale(false);
+  const report = reportOrderFromPosOrder({ ...posOrder, syncStatus: 'applied', storeOrderId: '900', payments: [
+    ...posOrder.payments, { id: 'b', method: 'external', amountMinor: 700 }, { id: 'b2', method: 'external', amountMinor: 600 },
+    { id: 'locked', method: 'external', amountMinor: 500, storePaymentId: '901' },
+  ], warnings: [
+    { code: 'payment_capture_failed', clientPaymentId: 'b', paymentIntentId: 'pi_1', holdReleased: true },
+    { code: 'payment_capture_uncertain', clientPaymentId: 'b2', paymentIntentId: 'pi_2' },
+  ] });
+  expect(report.payments).toEqual([{ method: 'cash', amountMinor: posOrder.totalMinor }]);
+  expect(report.paidEarlierMinor).toBe(500);
+});
+
 it.each([false, true])('maps a finalized PosOrder', (pricesIncludeTax) => {
   const { order, posOrder } = finalizedSale(pricesIncludeTax);
   const result = reportOrderFromPosOrder(posOrder);
