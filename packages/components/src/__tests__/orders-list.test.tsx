@@ -569,6 +569,27 @@ describe('OrdersList', () => {
   const eur = (amount: number) => formatMoney({ amount, currency: 'EUR' });
   const card = `The ${eur(1200)} card payment`;
   const capture = { clientPaymentId: 'leg-card', paymentIntentId: 'pi-1' };
+  it.each(['payment_capture_failed', 'payment_capture_uncertain'] as const)('labels an applied sale with a %s "Synced, not paid"', (code) => {
+    const warning = code === 'payment_capture_failed' ? { ...capture, code, holdReleased: true } : { ...capture, code };
+    const sale = order('w', { syncStatus: 'applied', payments: [{ id: 'leg-card', method: 'external', amountMinor: 1200 }], warnings: [warning] });
+    render(<OrdersList orders={[sale]} formatDate={formatDate} onRetry={async () => 0} />);
+    const dateAndTotal = `${formatDate(sale.createdAt)} · ${eur(sale.totalMinor)}`;
+    expect(screen.getAllByText(`${dateAndTotal} · Synced, not paid`)).toHaveLength(2);
+    expect(screen.queryAllByText(`${dateAndTotal} · Synced`)).toHaveLength(0);
+  });
+
+  it.each([
+    [{ path: 'payments[0]', clientPaymentId: 'leg-card' }, `the ${eur(1200)} card payment`],
+    [{ path: 'payments[0]', clientPaymentId: 'gone' }, 'a card payment'],
+    [undefined, 'a card payment'],
+  ] as const)('payment_unverified with data %j names %s', (data, what) => {
+    const rejected = order('r', { syncStatus: 'rejected', error: { code: 'payment_unverified', message: 'x', ...(data ? { data } : {}) },
+      payments: [{ id: 'leg-card', method: 'external', amountMinor: 1200 }] });
+    render(<OrdersList orders={[rejected]} onRetry={async () => 0} />);
+    expect(screen.getAllByText(`The online store refused this sale: it could not confirm ${what} with the card payment provider. Check that payment with the provider before taking payment again.`)).toHaveLength(2);
+    expect(screen.queryByText(refusals.platform_error)).toBeNull();
+  });
+
   it.each([
     ['renders a payment_capture_failed with the hold released', { ...capture, code: 'payment_capture_failed', holdReleased: true },
       `${card} did not go through. The customer was not charged. This sale is not paid.`],

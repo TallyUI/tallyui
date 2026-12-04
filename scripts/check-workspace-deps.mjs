@@ -99,6 +99,8 @@ const COMPONENTS_POS_ALLOWLIST = new Set([
   'daysOf',
   // the cart tabs (v2 cart/tab-chip.tsx): the one pure test of a partly paid sale the tab chip shows, never a hook or the store.
   'isPartlyPaid',
+  // the orders list's "not paid" label (#1741): the pure test of a sale whose card capture failed or is uncertain, never a hook or the store.
+  'captureNotPaid',
   // the Sales room panels (v2 panels/export-csv.ts): the pure CSV the Export CSV button hands over, never a hook or the store.
   'csvFromCells',
   // the catalogue term pills (vendurepos gap 1.6): the pure term-group list and membership test Catalogue filters with, never a hook or the store.
