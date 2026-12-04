@@ -47,7 +47,7 @@ export type LedgerRow = {
  * A payment stamped with the session that took it counts there, else in its order's (S3).
  */
 export function paymentLedgerRows<P extends { id?: string; method: string; amountMinor: number; storePaymentId?: string; sessionId?: string }>(
-  orders: readonly { sessionId?: string; payments: readonly P[]; storeSettlement?: TillOrder['storeSettlement']; syncStatus?: string; warnings?: unknown }[],
+  orders: readonly { sessionId?: string; payments: readonly P[]; storeSettlement?: TillOrder['storeSettlement']; syncStatus?: string; error?: import('@tallyui/core').CommandError; warnings?: unknown }[],
 ): LedgerRow[] {
   return orders.flatMap((order) => countedTillPayments(order).map((payment) => ({
     session_id: payment.sessionId ?? order.sessionId, kind: payment.method === 'cash' ? 'cash' : 'other', method_id: payment.method,

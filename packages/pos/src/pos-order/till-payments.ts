@@ -1,4 +1,5 @@
-import { knownWarnings } from '@tallyui/core';
+import { type CommandError, knownWarnings } from '@tallyui/core';
+import { adminRejected } from './admin-rejected';
 import type { PosOrderStoreSettlement } from './types';
 
 /** The payments this till took: a locked store payment (storePaymentId set) is the store's earlier money (ADR-090 gate 11). */
@@ -21,12 +22,13 @@ export function captureWarnedPayments(order: { syncStatus?: string; warnings?: u
 }
 
 /** #1380: follow the plugin's captured-only Z, leaving out cancelled sales and confirmed voids. */
+// Front desk, 4 Dec 2026 (item 6): an admin-rejected sale (TALLY_ADMIN_REJECTED) leaves the Z like a sale settled away.
 export function countedTillPayments<P extends { id?: string; storePaymentId?: string }>(order: {
-  syncStatus?: string; warnings?: unknown;
+  syncStatus?: string; error?: CommandError; warnings?: unknown;
   payments: readonly P[]; storeSettlement?: Pick<PosOrderStoreSettlement, 'kind' | 'state' | 'legs'>;
 }): P[] {
   const settlement = order.storeSettlement;
-  if (settledAwayOnStore(order)) return [];
+  if (settledAwayOnStore(order) || adminRejected(order)) return [];
   const { failed, uncertain } = captureWarnedPayments(order);
   const payments = tillPayments(order.payments).filter(({ id }) => id === undefined || (!failed.has(id) && !uncertain.has(id)));
   return settlement?.kind === 'reverse' ? payments.filter((payment) => !settlement.legs?.some((leg) => leg.done && leg.paymentId === payment.id)) : payments;
@@ -34,15 +36,15 @@ export function countedTillPayments<P extends { id?: string; storePaymentId?: st
 
 /** #1741 ruling 2: this till's legs whose capture still needs checking. */
 export function paymentsToCheck<P extends { id?: string; storePaymentId?: string }>(order: Parameters<typeof countedTillPayments<P>>[0]): P[] {
-  if (settledAwayOnStore(order)) return [];
+  if (settledAwayOnStore(order) || adminRejected(order)) return [];
   const { uncertain } = captureWarnedPayments(order);
   return tillPayments(order.payments).filter(({ id }) => id !== undefined && uncertain.has(id));
 }
 
 /** #1741 ruling 2: a sale counts on the Z (its tax by rate, transaction_count) and in the live salesCount unless it is
- * settled away on the store or one of this till's legs failed or may not have been captured. */
+ * settled away on the store, an admin rejected it, or one of this till's legs failed or may not have been captured. */
 export function countsAsZTransaction(order: Parameters<typeof countedTillPayments>[0]): boolean {
-  if (settledAwayOnStore(order)) return false;
+  if (settledAwayOnStore(order) || adminRejected(order)) return false;
   const { failed, uncertain } = captureWarnedPayments(order);
   return !tillPayments(order.payments).some(({ id }) => id !== undefined && (failed.has(id) || uncertain.has(id)));
 }

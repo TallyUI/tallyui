@@ -4,7 +4,7 @@ import type { PosOrder } from './types';
 export const TALLY_ADMIN_REJECTED = 'TALLY_ADMIN_REJECTED';
 
 /** Whether the store refused this sale because an admin rejected it: a `platform_error` whose `data.platformCode` is `TALLY_ADMIN_REJECTED`. Terminal (desk, 4 Dec 2026): never requeued. */
-export function adminRejected(order: Pick<PosOrder, 'syncStatus' | 'error'>): boolean {
+export function adminRejected(order: { syncStatus?: string; error?: PosOrder['error'] }): boolean {
   if (order.syncStatus !== 'rejected' || order.error?.code !== 'platform_error') return false;
   const { data } = order.error;
   return typeof data === 'object' && data !== null && data.platformCode === TALLY_ADMIN_REJECTED;

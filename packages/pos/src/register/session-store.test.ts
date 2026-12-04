@@ -790,6 +790,21 @@ describe('store settlements on the Z', () => {
       otherTenders: {}, movements: [], orders, softwareVersion: '1.0.0' });
   }
 
+  it('AR4: an admin-rejected sale leaves till_expected, takings, tax and transaction_count', async () => {
+    await ensureRegister(db.register_sessions, 'web');
+    const first = await openSession(db.register_sessions, input);
+    const plain = sale(first.id, 100_000), rejected = sale(first.id, 200_000);
+    rejected.syncStatus = 'rejected';
+    rejected.error = { code: 'platform_error', message: 'rejected', data: { platformCode: 'TALLY_ADMIN_REJECTED' } };
+    const closure = await close(first.id, 11200, [plain, rejected]);
+    const next = await openSession(db.register_sessions, input);
+    const plainOnly = await close(next.id, 11200, [sale(next.id, 100_000)]);
+    expect(closure.till_expected.cash).toBe(plainOnly.till_expected.cash);
+    expect(closure.period_sales_total_minor).toBe(plainOnly.period_sales_total_minor);
+    expect(closure.breakdowns.transaction_count).toBe(plainOnly.breakdowns.transaction_count);
+    expect(closure.breakdowns.tax_rates).toEqual(plainOnly.breakdowns.tax_rates);
+  });
+
   it('G7: an unsettled sale taken in a closed session contributes nothing to the next Z', async () => {
     await ensureRegister(db.register_sessions, 'web');
     const first = await openSession(db.register_sessions, input);

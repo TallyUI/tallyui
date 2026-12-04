@@ -16,6 +16,25 @@ const second: PosOrderPayment = { id: 'b', method: 'external', amountMinor: 600 
 const failed = { code: 'payment_capture_failed', clientPaymentId: second.id, paymentIntentId: 'pi_1', holdReleased: true };
 const uncertain = { code: 'payment_capture_uncertain', clientPaymentId: second.id, paymentIntentId: 'pi_2' };
 const applied = { sessionId: 's1', syncStatus: 'applied', payments: [first, second] };
+const adminRejectedOrder = { ...applied, syncStatus: 'rejected',
+  error: { code: 'platform_error', message: 'rejected', data: { platformCode: 'TALLY_ADMIN_REJECTED' } } };
+
+it('AR1: an admin-rejected sale has no till payments, cards to check or Z transaction', () => {
+  const order = { ...adminRejectedOrder, warnings: [uncertain] };
+  expect(countedTillPayments(order)).toEqual([]);
+  expect(paymentsToCheck(order)).toEqual([]);
+  expect(countsAsZTransaction(order)).toBe(false);
+});
+
+it('AR2: a sale rejected with another platform code still counts', () => {
+  const order = { ...adminRejectedOrder, error: { ...adminRejectedOrder.error, data: { platformCode: 'OTHER' } } };
+  expect(countedTillPayments(order)).toEqual([first, second]);
+  expect(countsAsZTransaction(order)).toBe(true);
+});
+
+it('AR3: an admin-rejected sale has no payment ledger rows', () => {
+  expect(paymentLedgerRows([adminRejectedOrder])).toEqual([]);
+});
 
 it('ZT1: counts an applied sale with no warnings', () => {
   expect(countsAsZTransaction(applied)).toBe(true);
