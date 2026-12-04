@@ -3,7 +3,6 @@ import type { RxCollection, RxJsonSchema } from 'rxdb';
 import type { TaxContext } from '../tax/types';
 import { customerRefusal } from '../pos-order/command';
 import { tillPayments } from '../pos-order/till-payments';
-import { isUuid } from '../pos-order/uuidv7';
 import { capturedMinor, countsTowardPaid, isInMotion, legCaptureMode } from '../tender/payment-legs';
 import { couponPricingBasis, createOrderBuilder, isLiveLeg, type OrderBuilder } from './order-builder';
 import { isTakenAt } from './taken-at';
@@ -172,7 +171,6 @@ export function restoreOrderDraft(saved: Order & { cashRoundingParts?: unknown }
       ...(payment.methodId !== undefined ? { methodId: payment.methodId } : {}),
       ...(captureMode !== undefined ? { captureMode } : {}),
       ...(typeof payment.paymentIntentId === 'string' && payment.paymentIntentId.length >= 1 && payment.paymentIntentId.length <= 255 ? { paymentIntentId: payment.paymentIntentId } : {}),
-      ...(isUuid(payment.serverPaymentId) && !isUuid(payment.id) ? { serverPaymentId: payment.serverPaymentId } : {}),
       ...(payment.units !== undefined ? { units: payment.units } : {}),
       ...(isTakenAt(payment.takenAt) ? { takenAt: payment.takenAt } : {}),
       ...(typeof payment.sessionId === 'string' ? { sessionId: payment.sessionId } : {}),

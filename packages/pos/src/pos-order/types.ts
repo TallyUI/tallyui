@@ -4,7 +4,6 @@ import type { CashRounding, DisplayTotals, FeeLine, ShippingLine } from '../orde
 export type PosOrderSyncStatus = 'pending' | 'applied' | 'rejected';
 
 export type PosOrderLocalWarning = { code: 'customer_omitted'; field: 'email' | 'id' }
-  | { code: 'payment_id_renewed'; paymentId: string }
   | { code: 'payment_reference_dropped'; paymentId: string };
 /** The outbox's server-failure state for a pending order, kept so a restart restores it. */
 export interface PosOrderServerFailures {
@@ -85,8 +84,6 @@ export interface PosOrderPayment {
   captureMode?: string;
   /** A server leg's payment intent from the reader collect, 1 to 255 characters; never sent (desk ruling A). pos_orders v27. */
   paymentIntentId?: string;
-  /** A server leg taken before 6.11 whose collect had no provider refs: its old till id, which a driver may have built its provider reference from (CollectInput.legId). Never sent; kept for refunds and support. pos_orders v27. */
-  legacyLegId?: string;
 }
 
 export interface PosOrder {

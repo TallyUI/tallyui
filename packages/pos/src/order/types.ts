@@ -223,8 +223,6 @@ export interface Payment {
   captureMode?: string;
   /** A server-capture leg's payment intent, from the reader collect's `providerRefs.paymentIntentId` (desk ruling A, 4 Dec 2026); 1 to 255 characters. */
   paymentIntentId?: string;
-  /** A server-capture leg whose id is not a UUID (taken before 6.11): the UUIDv7 finalize stores and sends as its clientPaymentId, minted once by complete() before the first finalize. The leg keeps its own id (desk ruling, 4 Dec 2026: the one exception to ruling A's one id). */
-  serverPaymentId?: string;
   /** Absent means captured; only captured legs count toward paidMinor. */
   status?: PaymentLegStatus;
   /** The reader took `chargedMinor` instead of `amountMinor`: less (#1662) or more (desk 2 Dec 2026). The leg stays pending until the partial is resolved. */

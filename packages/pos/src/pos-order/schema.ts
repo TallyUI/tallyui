@@ -47,7 +47,7 @@ import type { PosOrder } from './types';
  * Version 24 adds the order's optional `taxExempt` and the taxed twin's `taxedRates` on lines and `taxedEntry` on fees and shipping for reopen; identity migration, one-way like version 23.
  * Version 25 adds the order's optional `taxExemptReason` (staff-only, order.create 13) and lets sentVersion and downgradedFrom be 13; identity migration, one-way like version 24.
  * Version 26 adds a custom line's virtual and downloadable (ADR-099); identity migration, one-way like version 25.
- * Version 27 adds a payment's optional captureMode and paymentIntentId (desk ruling A, server card legs) and legacyLegId, a pre-6.11 server leg's old till id (desk ruling, 4 Dec 2026); identity migration, one-way like version 26.
+ * Version 27 adds a payment's optional captureMode and paymentIntentId (desk ruling A, server card legs); identity migration, one-way like version 26.
  */
 /** A customer's address on an order (#722, OrderAddress): ten optional strings. */
 const orderAddressSchema = { type: 'object', additionalProperties: false, properties: {
@@ -169,7 +169,6 @@ export const posOrderSchema: RxJsonSchema<PosOrder> = {
         storePaymentId: { type: 'string', minLength: 1, maxLength: 64 },
         amountMinor: { type: 'integer' }, tenderedMinor: { type: 'integer' }, changeMinor: { type: 'integer' }, reference: { type: 'string' },
         captureMode: { type: 'string', minLength: 1, maxLength: 32 }, paymentIntentId: { type: 'string', minLength: 1, maxLength: 255 },
-        legacyLegId: { type: 'string', minLength: 1, maxLength: 64 },
         takenAt: { type: 'string', maxLength: 40 },
       }, required: ['id', 'method', 'amountMinor'],
     } },

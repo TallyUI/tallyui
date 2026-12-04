@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { uuidv7 } from '../pos-order/uuidv7';
 import type { TaxContext } from '../tax/types';
 import { createOrderBuilder } from './order-builder';
 
@@ -51,22 +50,4 @@ describe('setPaymentIntent', () => {
     const builder = createOrderBuilder(options);
     expect(builder.setPaymentIntent('missing', 'pi_1')).toBe(false);
   });
-});
-
-it('SB6 sets a legacy server id once, without changing an ineligible leg', () => {
-  const builder = createOrderBuilder(options);
-  const valid = builder.addPayment(serverLeg);
-  const locked = builder.addPayment({ ...serverLeg, locked: true });
-  const device = builder.addPayment({ ...serverLeg, captureMode: 'device' });
-  const collected = builder.addPayment({ ...serverLeg, id: uuidv7() });
-  const serverPaymentId = uuidv7(), before = builder.getSnapshot();
-  for (const id of ['unknown', locked, device, collected]) expect(builder.setServerPaymentId(id, serverPaymentId)).toBe(false);
-  expect(builder.setServerPaymentId(valid, 'not-a-uuid')).toBe(false);
-  expect(builder.getSnapshot()).toBe(before);
-  expect(builder.setServerPaymentId(valid, serverPaymentId)).toBe(true);
-  const recorded = builder.getSnapshot();
-  expect(recorded.payments[0]).toMatchObject({ id: valid, serverPaymentId });
-  expect(builder.setServerPaymentId(valid, serverPaymentId)).toBe(true);
-  expect(builder.setServerPaymentId(valid, uuidv7())).toBe(false);
-  expect(builder.getSnapshot()).toBe(recorded);
 });
