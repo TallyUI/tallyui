@@ -603,37 +603,44 @@ it('T-dot: the device tile dot turns to the connected tone when the reader conne
   expect(classOf('tender-method-reader-dot')).toContain('bg-success');
 });
 
-it('A1/A5: Bluetooth off blocks only the reader tile, with a reason instead of a dot', { timeout: 20_000 }, () => {
+it('A1/A5: Bluetooth off moves only the reader out of the grid and folds its reason', { timeout: 20_000 }, () => {
   const manual = paymentMethodOf('external');
   manual.capture.provider = SIMULATED_PROVIDER;
   start({ methods: [paymentMethodOf('cash'), manual, reader], drivers: registryOf(driverOf({ available: false, reason: 'bluetooth_off' })) });
-  expect(disabled('tender-method-reader')).toBe(true);
-  expect(screen.getByTestId('tender-method-reader-unavailable').textContent).toBe('Turn on Bluetooth to use the reader');
+  expect(screen.queryByTestId('tender-method-reader')).toBeNull();
+  const toggle = screen.getByTestId('tender-unavailable-toggle');
+  expect(toggle.textContent).toBe('Simulated card reader is not available right now');
+  expect(toggle.getAttribute('aria-expanded')).toBe('false');
+  expect(screen.queryByTestId('tender-unavailable-reader')).toBeNull();
+  press('tender-unavailable-toggle');
+  expect(toggle.getAttribute('aria-expanded')).toBe('true');
+  expect(screen.getByTestId('tender-unavailable-reader')).not.toBeNull();
+  expect(screen.getByTestId('tender-unavailable-reader-reason').textContent).toBe('Turn on Bluetooth to use the reader');
   expect(screen.queryByTestId('tender-method-reader-dot')).toBeNull();
-  const before = host.state.methodId;
-  press('tender-method-reader');
-  expect(host.state.methodId).toBe(before);
   expect(disabled('tender-method-cash')).toBe(false);
   expect(disabled('tender-method-external')).toBe(false);
 });
 
 it('A2: unsupported names the reader method in the update instruction', { timeout: 20_000 }, () => {
   start({ methods, drivers: registryOf(driverOf({ available: false, reason: 'unsupported' })) });
-  expect(screen.getByTestId('tender-method-reader-unavailable').textContent).toBe('Update the app to use Simulated card reader');
+  press('tender-unavailable-toggle');
+  expect(screen.getByTestId('tender-unavailable-reader-reason').textContent).toBe('Update the app to use Simulated card reader');
 });
 
 it.each([
   ['web', "Only the app's readers are allowed for this payment method. Allow smart readers in the store's settings to pay from this till."],
   ['permission', 'Allow access to the reader in app settings'],
   ['not_logged_in', 'Sign in to the payment provider'],
-] as const)('A3: %s disables the reader tile and explains why', { timeout: 20_000 }, (reason, line) => {
+] as const)('A3: %s removes the reader tile and explains why', { timeout: 20_000 }, (reason, line) => {
   start({ methods, drivers: registryOf(driverOf({ available: false, reason })) });
-  expect(disabled('tender-method-reader')).toBe(true);
-  expect(screen.getByTestId('tender-method-reader-unavailable').textContent).toBe(line);
+  expect(screen.queryByTestId('tender-method-reader')).toBeNull();
+  press('tender-unavailable-toggle');
+  expect(screen.getByTestId('tender-unavailable-reader-reason').textContent).toBe(line);
 });
 
 it('A4: SDK sign-in stays reachable by picking the reader', { timeout: 20_000 }, () => {
   start({ methods, drivers: registryOf({ ...driverOf({ available: false, reason: 'not_logged_in' }), capabilities: { discovery: 'sdk_ui', cancel: 'app', refund: false } }) });
+  expect(screen.queryByTestId('tender-unavailable-toggle')).toBeNull();
   expect(disabled('tender-method-reader')).toBe(false);
   expect(screen.queryByTestId('tender-method-reader-unavailable')).toBeNull();
   press('tender-method-reader');
@@ -642,12 +649,14 @@ it('A4: SDK sign-in stays reachable by picking the reader', { timeout: 20_000 },
 
 it('A4b: an sdk_ui driver with Bluetooth off is still blocked', { timeout: 20_000 }, () => {
   start({ methods, drivers: registryOf({ ...driverOf({ available: false, reason: 'bluetooth_off' }), capabilities: { discovery: 'sdk_ui', cancel: 'app', refund: false } }) });
-  expect(disabled('tender-method-reader')).toBe(true);
-  expect(screen.getByTestId('tender-method-reader-unavailable').textContent).toBe('Turn on Bluetooth to use the reader');
+  expect(screen.queryByTestId('tender-method-reader')).toBeNull();
+  press('tender-unavailable-toggle');
+  expect(screen.getByTestId('tender-unavailable-reader-reason').textContent).toBe('Turn on Bluetooth to use the reader');
 });
 
 it('A5: an available reader keeps its dot and is selectable', { timeout: 20_000 }, () => {
   start({ methods, drivers: registryOf(driverOf()) });
+  expect(screen.queryByTestId('tender-unavailable-toggle')).toBeNull();
   expect(disabled('tender-method-reader')).toBe(false);
   expect(screen.queryByTestId('tender-method-reader-unavailable')).toBeNull();
   expect(screen.getByTestId('tender-method-reader-dot')).not.toBeNull();
@@ -681,10 +690,30 @@ it('A6b: after the selected reader becomes unavailable, the cashier can still pi
   expect(disabled('tender-method-cash')).toBe(false);
 });
 
-it('A7: an off-contract reason disables the tile with the update-the-app line', { timeout: 20_000 }, () => {
+it('A7: an off-contract reason lists the method with the update-the-app line', { timeout: 20_000 }, () => {
   start({ methods, drivers: registryOf(driverOf({ available: false, reason: 'from_a_newer_pos' } as unknown as DriverAvailability)) });
-  expect(disabled('tender-method-reader')).toBe(true);
-  expect(screen.getByTestId('tender-method-reader-unavailable').textContent).toBe('Update the app to use Simulated card reader');
+  expect(screen.queryByTestId('tender-method-reader')).toBeNull();
+  press('tender-unavailable-toggle');
+  expect(screen.getByTestId('tender-unavailable-reader-reason').textContent).toBe('Update the app to use Simulated card reader');
+});
+
+it('N1: two unavailable device methods fold into one "2 not available" line', { timeout: 20_000 }, () => {
+  start({ methods: [...defaultPaymentMethods(), reader, { ...reader, id: 'reader2', title: 'Second reader' }], drivers: registryOf(driverOf({ available: false, reason: 'bluetooth_off' })) });
+  expect(screen.getByTestId('tender-unavailable-toggle').textContent).toBe('2 not available right now');
+  expect(screen.queryByTestId('tender-method-reader')).toBeNull();
+  expect(screen.queryByTestId('tender-method-reader2')).toBeNull();
+  press('tender-unavailable-toggle');
+  expect(screen.getByTestId('tender-unavailable-reader')).not.toBeNull();
+  expect(screen.getByTestId('tender-unavailable-reader2')).not.toBeNull();
+  expect(disabled('tender-method-cash')).toBe(false);
+});
+
+it('N1b: pressing the line again folds the list', { timeout: 20_000 }, () => {
+  start({ methods, drivers: registryOf(driverOf({ available: false, reason: 'bluetooth_off' })) });
+  press('tender-unavailable-toggle');
+  press('tender-unavailable-toggle');
+  expect(screen.queryByTestId('tender-unavailable-reader')).toBeNull();
+  expect(screen.getByTestId('tender-unavailable-toggle').getAttribute('aria-expanded')).toBe('false');
 });
 
 it('T-battery: the battery shows only on the selected device tile, and only when the reader reports one', { timeout: 20_000 }, async () => {

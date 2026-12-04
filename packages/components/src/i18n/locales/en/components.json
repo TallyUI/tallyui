@@ -241,6 +241,8 @@
 	"pos_checkout.driver_permission": "Allow access to the reader in app settings",
 	"pos_checkout.driver_bluetooth_off": "Turn on Bluetooth to use the reader",
 	"pos_checkout.driver_not_logged_in": "Sign in to the payment provider",
+	"pos_checkout.method_not_available_right_now": "{method} is not available right now",
+	"pos_checkout.not_available_right_now_n": "{n} not available right now",
 	"pos_checkout.connect_in_card_readers": "Connect in Settings → Card readers",
 	"pos_checkout.reader_this_device": "This device",
 	"pos_checkout.on_the_terminal": "ON THE TERMINAL",
