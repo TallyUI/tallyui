@@ -845,13 +845,13 @@ describe('readWooCapabilities', () => {
   });
 
   // Woo 23: WCPOS 2.0.4's per-store register_sessions setting (Abstracts/Store.php:76,179).
-  it('T9: reads register_sessions true as register 3 from the one /stores read', async () => {
+  it('T9: reads register_sessions true as register 4 from the one /stores read', async () => {
     storesBody = [{ ...stores[0], register_sessions: true }];
     expect(await readWooCapabilities(context)).toStrictEqual({
       orderCreate: 8, taxRounding: { granularity: 'woocommerce', roundAtSubtotal: false }, multiplePayments: false,
       coupons: true,
       lineTax: { none: true, classes: true }, cashRounding: true,
-      register: 3,
+      register: 4,
     });
     expect(fetchMock.mock.calls.filter(([input]) => String(input).endsWith('/stores'))).toHaveLength(1);
   });

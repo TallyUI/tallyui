@@ -485,6 +485,32 @@ describe('adoptRegisterResults', () => {
       expect(await mintClosureNumber(db.register_sessions, 'store', 'register')).toBe(43);
     });
 
+    it('(RN-float3) a row below v4 carrying openingFloat (6.10.0) is renumbered without it', async () => {
+      const id = await closeWith(3000, '2026-11-10T17:00:00.000Z');
+      await reconcile();
+      const row = await submit(id);
+      expect(row.version).toBeLessThan(4);
+      await row.incrementalPatch({ payload: { ...row.toJSON().payload, openingFloat: { countedMinor: 10000 } } });
+      await refuse(id, counters(41, 500000, 2000));
+      await renumber();
+      const { payload } = (await submit(id)).toJSON();
+      expect(payload.number).toBe(42);
+      expect(payload).not.toHaveProperty('openingFloat');
+    });
+
+    it('(RN-float4) a v4 row keeps its openingFloat when renumbered', async () => {
+      const id = await closeWith(3000, '2026-11-10T17:00:00.000Z');
+      await reconcile();
+      const row = await submit(id);
+      await row.incrementalPatch({ version: 4, payload: { ...row.toJSON().payload, openingFloat: { countedMinor: 10000 } } });
+      await refuse(id, counters(41, 500000, 2000));
+      await renumber();
+      const after = (await submit(id)).toJSON();
+      expect(after.version).toBe(4);
+      expect(after.payload.number).toBe(42);
+      expect(after.payload.openingFloat).toStrictEqual({ countedMinor: 10000 });
+    });
+
     it('a second device took the number: the till re-sends the store\'s last plus one', async () => {
       for (let i = 0; i < 5; i++) await mintClosureNumber(db.register_sessions, 'store', 'register');
       const id = await closeWith(3000, '2026-11-10T17:00:00.000Z');
@@ -1187,6 +1213,33 @@ describe('ADR-082 unit 4: live at the store, approval status and reapproval', ()
         expect(await db.register_commands.find().exec()).toHaveLength(1);
       });
     }
+
+    it('(R-float4) a version-4 row keeps version 4 and its openingFloat', async () => {
+      const openingFloat = { countedMinor: 5000 };
+      await seed({ version: 4, payload: { ...payload, openingFloat } });
+      await reapprove({ registerContract: 4 });
+      const after = await current();
+      expect(after.version).toBe(4);
+      expect(after.payload).toStrictEqual({ ...payload, openingFloat, approval: 'new-proof', approvedBy: '9' });
+    });
+
+    it('(R-float4-down) a v4 row reapproved at contract 3 goes to version 3 without the float', async () => {
+      await seed({ version: 4, payload: { ...payload, openingFloat: { countedMinor: 5000 } } });
+      await reapprove({ registerContract: 3 });
+      const after = await current();
+      expect(after.version).toBe(3);
+      expect(after.payload).toStrictEqual({ ...payload, approval: 'new-proof', approvedBy: '9' });
+      expect(after.payload).not.toHaveProperty('openingFloat');
+    });
+
+    it('(R-float3) a row below version 4 that carries openingFloat (6.10.0) is requeued at version 3 without it', async () => {
+      await seed({ version: 3, payload: { ...payload, openingFloat: { countedMinor: 5000 } } });
+      await reapprove();
+      const after = await current();
+      expect(after.version).toBe(3);
+      expect(after.payload).toStrictEqual({ ...payload, approval: 'new-proof', approvedBy: '9' });
+      expect(after.payload).not.toHaveProperty('openingFloat');
+    });
 
     it('refuses below contract 3, without a proof or approver, and for a row the store did not refuse for its approval, writing nothing', async () => {
       await expect(reapprove()).rejects.toMatchObject({ code: 'REGISTER_REAPPROVE_NOT_REFUSED' }); // no row

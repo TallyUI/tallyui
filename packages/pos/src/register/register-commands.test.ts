@@ -129,9 +129,9 @@ describe('closureCommand', () => {
     expect(JSON.stringify(command)).toBe(JSON.stringify(closureCommand(closure)));
   });
 
-  it.each([3, 4])('carries approval at version 3 for contract %s', (registerContract) => {
+  it.each([[3, 3], [4, 4], [5, 4]])('carries approval for contract %s at version %s', (registerContract, version) => {
     const command = closureCommand(closure, { registerContract, approval: 'proof' });
-    expect(command.version).toBe(3);
+    expect(command.version).toBe(version);
     expect(command.payload).toStrictEqual({ ...v1Payload, approvedBy: 'manager', approval: 'proof' });
   });
 
@@ -162,28 +162,28 @@ describe('closureCommand', () => {
 describe('closureCommand openingFloat', () => {
   it('C1: carries the frozen float, all three figures', () => {
     const opening_float = { counted_minor: 10000, expected_minor: 10000, variance_minor: 0 };
-    expect(closureCommand({ ...closure, breakdowns: { opening_float } }).payload.openingFloat)
+    expect(closureCommand({ ...closure, breakdowns: { opening_float } }, { registerContract: 4 }).payload.openingFloat)
       .toStrictEqual({ countedMinor: 10000, expectedMinor: 10000, varianceMinor: 0 });
   });
 
   it('C2: a negative opening variance is carried with its sign', () => {
     const opening_float = { counted_minor: 9950, expected_minor: 10000, variance_minor: -50 };
-    expect(closureCommand({ ...closure, breakdowns: { opening_float } }).payload.openingFloat)
+    expect(closureCommand({ ...closure, breakdowns: { opening_float } }, { registerContract: 4 }).payload.openingFloat)
       .toStrictEqual({ countedMinor: 9950, expectedMinor: 10000, varianceMinor: -50 });
   });
 
   it('C3: a null expected and variance are omitted, counted 0 is kept', () => {
     const opening_float = { counted_minor: 0, expected_minor: null, variance_minor: null };
-    expect(closureCommand({ ...closure, breakdowns: { opening_float } }).payload.openingFloat).toStrictEqual({ countedMinor: 0 });
+    expect(closureCommand({ ...closure, breakdowns: { opening_float } }, { registerContract: 4 }).payload.openingFloat).toStrictEqual({ countedMinor: 0 });
   });
 
   it('C4: a closure without opening_float has no openingFloat key', () => {
-    expect(closureCommand(closure).payload).not.toHaveProperty('openingFloat');
+    expect(closureCommand(closure, { registerContract: 4 }).payload).not.toHaveProperty('openingFloat');
   });
 
   it('C5: a malformed counted figure leaves openingFloat out', () => {
     const opening_float = { counted_minor: 0.5, expected_minor: 10000 };
-    expect(closureCommand({ ...closure, breakdowns: { opening_float } }).payload).not.toHaveProperty('openingFloat');
+    expect(closureCommand({ ...closure, breakdowns: { opening_float } }, { registerContract: 4 }).payload).not.toHaveProperty('openingFloat');
   });
 
   it.each([
@@ -192,9 +192,27 @@ describe('closureCommand openingFloat', () => {
     { counted_minor: 2 ** 53 },
     { counted_minor: 10000, variance_minor: 2 ** 53 },
   ])('C6: a float the store would refuse is left out, the closure still carries everything else', (opening_float) => {
-    const { payload } = closureCommand({ ...closure, breakdowns: { opening_float } });
+    const { payload } = closureCommand({ ...closure, breakdowns: { opening_float } }, { registerContract: 4 });
     expect(payload).not.toHaveProperty('openingFloat');
     expect(payload.closureId).toBe(closure.id);
+  });
+
+  it('(C7) sends the float only at contract 4 and above, and the 6.9.0 bytes below 3', () => {
+    const withFloat = { ...closure, breakdowns: { ...closure.breakdowns,
+      opening_float: { counted_minor: 10000, expected_minor: 10000, variance_minor: 0 } } };
+    for (const registerContract of [undefined, 0, 1, 2]) {
+      const command = closureCommand(withFloat, { registerContract });
+      expect(JSON.stringify(command)).toBe(JSON.stringify(closureCommand(closure)));
+      expect(command.payload).not.toHaveProperty('openingFloat');
+    }
+    const at3 = closureCommand(withFloat, { registerContract: 3 });
+    expect(at3.version).toBe(3);
+    expect(at3.payload).not.toHaveProperty('openingFloat');
+    for (const registerContract of [4, 5]) {
+      const command = closureCommand(withFloat, { registerContract });
+      expect(command.version).toBe(4);
+      expect(command.payload.openingFloat).toStrictEqual({ countedMinor: 10000, expectedMinor: 10000, varianceMinor: 0 });
+    }
   });
 });
 
@@ -203,6 +221,7 @@ describe('register versions', () => {
     const built = [
       sessionOpenCommand(session), sessionOpenCommand(session, { registerContract: 2 }), sessionOpenCommand(session, { registerContract: 3 }),
       closureCommand(closure, {}), closureCommand(closure, { registerContract: 3 }),
+      closureCommand(closure, { registerContract: 4 }),
     ];
     expect([...new Set(built.map((command) => command.version))].sort((a, b) => a - b)).toEqual([...SUPPORTED_REGISTER_VERSIONS]);
   });
@@ -248,6 +267,19 @@ describe('register command ledger', () => {
     for (const other of rows.filter((other) => other.key !== row.key)) {
       expect(other.version).toBe(other.type === 'register.session.open' ? 3 : 1);
     }
+  });
+
+  it.each([3, 4])('(L-float) the wire payload carries the float at contract 4 and leaves it out at 3: contract %s', async (registerContract) => {
+    const session = await open();
+    const closed = await closeSession(db.register_sessions, session.id, { counted: { cash: 8600 }, approval: 'proof' });
+    const z = await write(closed);
+    expect(z.breakdowns.opening_float).toBeDefined();
+    await reconcile(undefined, undefined, { registerContract });
+    const row = (await ledger()).find((row) => row.key === `closure.submit:${z.id}`)!;
+    expect(row.version).toBe(registerContract);
+    const payload = JSON.parse(JSON.stringify(row.payload));
+    if (registerContract === 3) expect(payload).not.toHaveProperty('openingFloat');
+    else expect(payload.openingFloat).toStrictEqual({ countedMinor: 10000, expectedMinor: 10000, varianceMinor: 0 });
   });
 
   it('a closure queued at contract 2 stays version 1 when the store later says 3', async () => {
