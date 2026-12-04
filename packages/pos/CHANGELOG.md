@@ -1,5 +1,30 @@
 # @tallyui/pos
 
+## 6.10.0
+
+### Minor Changes
+
+- f26fbf3: A sale whose card payment the store could not capture, or may not have captured, now reads "Synced, not paid" in the orders list, and `captureNotPaid(order)` from `@tallyui/pos` tells a host not to print a paid receipt for it. A `payment_unverified` refusal names the card payment the store could not confirm.
+- 2d55198: The closure command carries the opening float when the till recorded one. The WooCommerce close posts it as `breakdowns.opening_float`, as WCPOS v2 does.
+- ba4a354: Export `DEFAULT_REPORT_TEMPLATE`, v2's fallback report template with logicless HTML for a `buildReportDocument` envelope.
+  Add `printLabel` to `ReceiptSheet`, defaulting to 'Print receipt'.
+- 776aa1e: `StockLevel` gains an optional `poolId` for stock shared by several variants (absent: the variant's own stock). With `preventOverselling`, `useSale` counts every cart line in the same pool against its quantity, so variants sharing one stock cannot oversell it. Pools are read through `stockFor`.
+- 3874b10: Export `useClosureRows`, the Closures room's data hook: it pages `connector.closures.list` 50 at a time, merges the store's closures with this device's (a pending local closure wins), fills pages for a cashier filter, reads corrections for corrected closures three at a time, and reports `loading | ready | unavailable | denied | error`. Without `connector.closures` it lists today's local closures for the bound register. Also export the pure `mergeClosureRows` and `storeClosureOf`, and the `ClosureListRow` type.
+
+  Pass the optional `storeId` to exclude store closures that name a different store.
+
+### Patch Changes
+
+- c775c17: A payment whose stored `captureMode` is not a string (a number, boolean or object, for example in a corrupted parked sale) is now kept as `'unknown'` and judged as a card-reader leg, so the till no longer voids it once authorized or captured. Only a missing or `null` mode still means manual.
+- 18f8155: Each cart line keeps the stock pool it was added with. When `stockFor` has no record of a line's variant, the stock guard still counts the line in its pool, regardless of add order. Parked drafts keep the pool, but it is never sent with the order.
+- d7aa556: TenderPane: a card-reader driver that reports an unavailability reason this version does not know now shows "Update the app to use …" on its disabled tile, as v2 does, instead of a blank line. `PaymentDriver.availability()` is documented as called on every render of the tender pane: keep it cheap and never throw.
+- Updated dependencies [f7b42e3]
+- Updated dependencies [3538b16]
+- Updated dependencies [2d55198]
+- Updated dependencies [2a78fea]
+- Updated dependencies [776aa1e]
+  - @tallyui/core@6.10.0
+
 ## 6.9.1
 
 ### Patch Changes

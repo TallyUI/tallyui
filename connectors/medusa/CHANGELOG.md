@@ -1,5 +1,20 @@
 # @tallyui/connector-medusa
 
+## 6.10.0
+
+### Minor Changes
+
+- 01a79b3: Allow admin users to edit an order's existing billing or shipping address without changing its country.
+
+### Patch Changes
+
+- Updated dependencies [f7b42e3]
+- Updated dependencies [3538b16]
+- Updated dependencies [2d55198]
+- Updated dependencies [2a78fea]
+- Updated dependencies [776aa1e]
+  - @tallyui/core@6.10.0
+
 ## 6.9.1
 
 ### Patch Changes

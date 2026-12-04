@@ -1,5 +1,41 @@
 # @tallyui/components
 
+## 6.10.0
+
+### Minor Changes
+
+- ba4a354: Export `DEFAULT_REPORT_TEMPLATE`, v2's fallback report template with logicless HTML for a `buildReportDocument` envelope.
+  Add `printLabel` to `ReceiptSheet`, defaulting to 'Print receipt'.
+- b3da268: On native, an icon given no colour is drawn in its own text class colour, the TextClassContext text colour or the theme foreground instead of black (#1686). `@tallyui/components` now has `uniwind` (^1.2.2) as a peer dependency.
+- 36fd529: TenderPane moves unavailable device methods out of the grid into v2's folded "not available right now" list with each reason. The two new catalogue keys are `pos_checkout.method_not_available_right_now` and `pos_checkout.not_available_right_now_n`.
+
+### Patch Changes
+
+- f26fbf3: A sale whose card payment the store could not capture, or may not have captured, now reads "Synced, not paid" in the orders list, and `captureNotPaid(order)` from `@tallyui/pos` tells a host not to print a paid receipt for it. A `payment_unverified` refusal names the card payment the store could not confirm.
+- f7b42e3: `CommandWarning` gains `payment_capture_failed` (`clientPaymentId`, `paymentIntentId`, `holdReleased`) and `payment_capture_uncertain` (`clientPaymentId`, `paymentIntentId`), for a store that captures a card payment inside order.create (#1741); `knownWarnings` keeps them and `parseCommandResult` accepts them when `clientPaymentId` is 1 to 64 characters and `paymentIntentId` 1 to 255; the orders list tells the cashier which card payment did not go through and whether the customer was charged. When the capture's outcome is unknown, it tells the cashier to check with the card payment provider before taking payment again.
+- f09de28: On native, SVG icons inside an `Icon` wrapper or a `text-*` View wrapper now draw the wrapper's text colour instead of the theme foreground (#1686).
+- 47fa9df: SalesCards and SalesRoom accept `allLeftOut` to show “Every order is left out” on the Orders card when its count is zero.
+- 99ef53a: SyncStatus's store-version line now names `pluginName` and asks the store owner to check it is up to date.
+- 7327c79: TenderPane: the reader line above the keypad is now disabled while the selected card-reader driver reports itself unavailable, as v2 does, so it no longer starts a reconnect or offers the reader-settings link for a driver that cannot be used. A provider-owned (`sdk_ui`) sign-in still keeps the line enabled.
+- d7aa556: TenderPane: a card-reader driver that reports an unavailability reason this version does not know now shows "Update the app to use …" on its disabled tile, as v2 does, instead of a blank line. `PaymentDriver.availability()` is documented as called on every render of the tender pane: keep it cheap and never throw.
+- Updated dependencies [c775c17]
+- Updated dependencies [f26fbf3]
+- Updated dependencies [f7b42e3]
+- Updated dependencies [3538b16]
+- Updated dependencies [2d55198]
+- Updated dependencies [2a78fea]
+- Updated dependencies [ba4a354]
+- Updated dependencies [776aa1e]
+- Updated dependencies [18f8155]
+- Updated dependencies [d7aa556]
+- Updated dependencies [1bee2e1]
+- Updated dependencies [9abe2bb]
+- Updated dependencies [3874b10]
+  - @tallyui/pos@6.10.0
+  - @tallyui/core@6.10.0
+  - @tallyui/primitives@6.10.0
+  - @tallyui/theme@6.10.0
+
 ## 6.9.1
 
 ### Patch Changes
