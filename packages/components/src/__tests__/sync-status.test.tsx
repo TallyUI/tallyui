@@ -697,7 +697,7 @@ describe('SyncStatus', () => {
 });
 
 describe('store_version_unknown', () => {
-  const versionLine = "The online store didn't say which POS plugin version it runs.";
+  const versionLine = "The online store didn't say which version of the POS plugin it runs. Ask the store owner to check the POS plugin is up to date.";
   const lines = (container: HTMLElement) => Array.from(container.querySelectorAll('[dir]')).map((element) => element.textContent);
   const at = () => { vi.useFakeTimers(); const now = Date.now(); vi.setSystemTime(now); return now; };
   it('shows the line below "Retrying in 5 s.", outside the live region, with no reason code', () => {
@@ -709,6 +709,12 @@ describe('store_version_unknown', () => {
     expect([shown.getAttribute('aria-live'), shown.getAttribute('aria-label')]).toEqual([null, null]);
     expect(label()).toBe('1 sale waiting to sync');
     expect(container.textContent).not.toContain('store_version_unknown');
+  });
+  it('names the pluginName prop in both places', () => {
+    const now = at();
+    const { container } = render(<SyncStatus pluginName="WCPOS" state={{ pending: 1, sending: false, lastRetryReason: 'store_version_unknown',
+      nextAttemptAt: now + 5000 }} />);
+    expect(lines(container).slice(-1)).toEqual(["The online store didn't say which version of WCPOS it runs. Ask the store owner to check WCPOS is up to date."]);
   });
   it('keeps the line while sending', () => {
     const now = at();
@@ -726,7 +732,7 @@ describe('store_version_unknown', () => {
   ])('shows no line with %s', (_name, state) => {
     const now = at();
     const { container } = render(<SyncStatus state={{ ...state, nextAttemptAt: now + 5000 }} />);
-    expect(container.textContent).not.toContain('POS plugin version');
+    expect(container.textContent).not.toContain("didn't say which version");
   });
   it('follows the outbox shown: the till updates when only they wait, else the sales', () => {
     const now = at();
@@ -736,7 +742,7 @@ describe('store_version_unknown', () => {
     cleanup();
     const sales = render(<SyncStatus state={{ pending: 1, sending: false, lastRetryReason: 'status_503', nextAttemptAt: now + 5000 }}
       registerState={{ pending: 1, sending: false, ...reason }} />);
-    expect(sales.container.textContent).not.toContain('POS plugin version');
+    expect(sales.container.textContent).not.toContain("didn't say which version");
   });
   it('shows the line below the stuck sentence and the retry line', () => {
     const now = at();
