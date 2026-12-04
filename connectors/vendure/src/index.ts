@@ -14,6 +14,7 @@ import { vendureStoreSettings } from './store-settings';
 import { vendureGlobalStockSettings } from './global-settings';
 import { searchVendureCustomers, createVendureCustomer, getVendureCustomer, updateVendureCustomer } from './customers';
 import { createVendureOrders } from './store-orders';
+import { vendureOrderEdit } from './order-edit';
 
 /** Ids per fetchByIds request: it sends the reconcile feed's whole chunk (at most 1,000 ids, ADR-060) in one query. */
 const VENDURE_IDS_PER_REQUEST = 1000;
@@ -97,6 +98,8 @@ export const createVendureConnector = (options: {
     createCustomer: createVendureCustomer,
     getCustomer: getVendureCustomer,
     updateCustomer: updateVendureCustomer,
+    // Needs ReadOrder and UpdateOrder.
+    orderEdit: vendureOrderEdit,
 
     // Order history (ADR-081): needs the administrator's ReadOrder permission.
     ...createVendureOrders({ pricesIncludeTax: options.pricesIncludeTax, tallyFields: options.tallyFields }),
@@ -125,6 +128,7 @@ export { vendureGlobalStockSettings } from './global-settings';
 export { searchVendureCustomers, createVendureCustomer, getVendureCustomer, updateVendureCustomer, toVendureCustomer, listVendureCustomers, type VendureCustomerListOptions } from './customers';
 export { listVendureOrders, getVendureOrder, listVendureOrderDetails, type VendureOrderListOptions, type VendureOrderList, type VendureOrderSummary, type VendureOrder } from './orders';
 export { createVendureOrders, toVendureStoreOrder } from './store-orders';
+export { vendureOrderEdit } from './order-edit';
 export { vendureRefundable, vendureLineRefundWithTax, type VendureRefundableLine, type VendureRefundable } from './refunds';
 
 export { ConnectorUnauthorizedError } from '@tallyui/core';
