@@ -76,3 +76,10 @@ it('M8: the pane alone still shows the cash handed back', () => {
   takeCash(2000);
   expect(text('tender-change')).toBe(`Change ${money(500)}`);
 });
+
+it('M9: the pane ledger has no Tendered line', () => {
+  start(undefined, true);
+  const leg = takeCash(2000);
+  expect(screen.getByTestId(leg)).toBeTruthy();
+  expect(screen.queryByTestId(`${leg}-tendered`)).toBeNull();
+});
