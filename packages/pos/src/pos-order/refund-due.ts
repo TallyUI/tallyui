@@ -13,6 +13,11 @@ export function refundDueOf(order: Pick<PosOrder, 'refundDueMinor' | 'payments' 
   return order.refundDueMinor ?? Math.max(0, sum(order.payments.map((payment) => payment.amountMinor)) - order.totalMinor);
 }
 
+/** uvp (desk ruling Q1/Q11, 5 Dec 2026): what a reopened unknown_variant sale still owes on the card terminal, Σ its legs' paidBackMinor of kind terminal_refund_owed; 0 when none. Cash already returned is not owed. */
+export function terminalRefundOwedMinor(order: { payments: readonly { paidBackMinor?: number; paidBackKind?: string }[] }): number {
+  return order.payments.reduce((total, leg) => total + (leg.paidBackKind === 'terminal_refund_owed' ? leg.paidBackMinor ?? 0 : 0), 0);
+}
+
 /**
  * The same figure for a sale still in the builder: the locked legs (the store's own, ADR-090) beyond the new total.
  * Unlocked legs never count, so a cashier's cash overpayment stays change.

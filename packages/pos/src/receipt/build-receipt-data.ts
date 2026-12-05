@@ -1,5 +1,7 @@
 import type { Discount, Order, SentOrder } from '../order/types';
-import { lockedRefundDueMinor } from '../pos-order/refund-due';
+import type { PosOrder } from '../pos-order/types';
+import { payBackDescriptor, sentPayments } from '../pos-order/pay-back';
+import { lockedRefundDueMinor, terminalRefundOwedMinor } from '../pos-order/refund-due';
 import { roundMicrosToMinor, taxLinesByRate } from '../tax/exact';
 import { storedCharges, taxedLinesFor } from '../tax/taxed-lines';
 import { carriedRows } from './carried-rows';
@@ -12,7 +14,21 @@ export function receiptRounding(order: Pick<Order, 'cashRoundings'>): Pick<Recei
   return amountMinor !== 0 ? { rounding: { name: 'Rounding', amountMinor } } : {};
 }
 
-export function buildReceiptData(order: SentOrder, config: ReceiptConfig): ReceiptData {
+export function receiptPayBack(stored: Pick<PosOrder, 'payments'>, config: ReceiptConfig) {
+  const cuts = stored.payments.filter((leg) => (leg.paidBackMinor ?? 0) > 0);
+  if (!cuts.length) return undefined;
+  const payments = sentPayments(stored.payments);
+  // A leg cut to 0 is left out of the payment rows, but its original change still counts.
+  const changeDueMinor = stored.payments.reduce((total, leg) => total + (leg.changeMinor ?? 0) - (leg.method === 'cash' && leg.paidBackKind === 'cash_returned' && leg.tenderedMinor !== undefined && leg.tenderedMinor > leg.amountMinor ? leg.paidBackMinor ?? 0 : 0), 0);
+  const paidBack = cuts.map((leg) => {
+    const title = leg.paidBackKind === 'terminal_refund_owed' && config.paymentMethods ? payBackDescriptor(config.paymentMethods, leg)?.title?.trim() : undefined;
+    return { method: leg.method, amountMinor: leg.paidBackMinor!, kind: leg.paidBackKind!, ...(title ? { methodTitle: title } : {}) };
+  });
+  return { payments, changeDueMinor, paidBack, refundDueMinor: terminalRefundOwedMinor(stored) };
+}
+
+/** @param stored the stored sale; when it paid money back (uvp), its legs replace the draft's */
+export function buildReceiptData(order: SentOrder, config: ReceiptConfig, stored?: Pick<PosOrder, 'payments'>): ReceiptData {
   // Drops the shared helper's `netMinor` (the Z report's own use): the receipt's tax summary
   // never showed it, and an exact-shape test elsewhere in this package pins that.
   const taxedLines = taxedLinesFor(order.lineItems, storedCharges([...(order.fees ?? []), ...(order.shipping ?? [])]), order.pricesIncludeTax, order.taxRounding);
@@ -34,7 +50,8 @@ export function buildReceiptData(order: SentOrder, config: ReceiptConfig): Recei
   });
   const label = (d: Discount) => d.label ?? d.couponCode ?? `${d.type} discount`;
   const customer = order.customer?.name || order.customer?.email;
-  const refundDueMinor = lockedRefundDueMinor(order);
+  const payBack = stored?.payments && receiptPayBack(stored, config);
+  const refundDueMinor = payBack?.refundDueMinor ?? lockedRefundDueMinor(order);
   const exempt = order.taxExempt === true && order.display.taxMinor === 0;
 
   return {
@@ -86,13 +103,14 @@ export function buildReceiptData(order: SentOrder, config: ReceiptConfig): Recei
       taxMinor: order.display.taxMinor,
       totalMinor: order.display.totalMinor,
     },
-    payments: order.payments.map((p) => ({
+    payments: (payBack?.payments ?? order.payments).map((p) => ({
       method: p.method,
       amountMinor: p.tenderedMinor ?? p.amountMinor,
       ...(p.changeMinor !== undefined ? { changeMinor: p.changeMinor } : {}),
       reference: p.reference,
     })),
-    changeDueMinor: order.changeDueMinor - refundDueMinor + order.payments.reduce((sum, p) => sum + (p.changeMinor ?? 0), 0),
+    changeDueMinor: payBack?.changeDueMinor ?? order.changeDueMinor - refundDueMinor + order.payments.reduce((sum, p) => sum + (p.changeMinor ?? 0), 0),
+    ...(payBack && { paidBack: payBack.paidBack }),
     ...(refundDueMinor > 0 ? { refundDueMinor } : {}),
     footer: {
       note: order.note || undefined,

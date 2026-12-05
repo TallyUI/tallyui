@@ -1,3 +1,4 @@
+import { sentPayments } from './pay-back';
 import type { PosOrder } from './types';
 
 /**
@@ -16,6 +17,6 @@ export function storeOrderLeft(order: Pick<PosOrder, 'syncStatus' | 'storeOrderI
   return {
     orderId,
     reference: typeof displayId === 'string' && displayId ? displayId : orderId,
-    recordedMinor: order.payments.slice(0, count).reduce((sum, payment) => sum + payment.amountMinor, 0),
+    recordedMinor: sentPayments(order.payments).slice(0, count).reduce((sum, payment) => sum + payment.amountMinor, 0),
   };
 }

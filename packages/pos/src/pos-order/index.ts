@@ -1,6 +1,8 @@
 export type { PosOrderSyncStatus, PosOrderLine, PosOrderCoupon, PosOrderPayment, PosOrderLocalWarning, PosOrderServerFailures, PosOrder, PosOrderStoreSettlement } from './types';
 export { uuidv7 } from './uuidv7';
 export { AFTER_CLOSE_PAYMENTS_CHANGED, finalizeOrder } from './finalize';
+export { planPayBack, payBackDescriptor } from './pay-back';
+export type { PayBackKind, PayBackCut, PayBackPlan, PayBackRefusal } from './pay-back';
 export type { FinalizeOptions } from './finalize';
 export { toOrderCreateEnvelope, toOrderUpdateEnvelope, UnsupportedOrderVersionError } from './command';
 export { posOrderSchema, posOrderCollection } from './schema';
@@ -21,4 +23,4 @@ export { noteDelivery, type NoteDelivery } from './note-delivery';
 export { taxExemptReasonDelivery, type TaxExemptReasonDelivery } from './tax-exempt-reason-delivery';
 export { extrasNotSent, type ExtrasNotSent } from './extras-delivery';
 export { sameSale, OrderContentMismatchError } from './same-sale';
-export { refundDueOf } from './refund-due';
+export { refundDueOf, terminalRefundOwedMinor } from './refund-due';
