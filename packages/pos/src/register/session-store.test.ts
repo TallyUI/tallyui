@@ -790,6 +790,64 @@ describe('store settlements on the Z', () => {
       otherTenders: {}, movements: [], orders, softwareVersion: '1.0.0' });
   }
 
+  it('freezes only the uncertain card leg beside a plain sale', async () => {
+    await ensureRegister(db.register_sessions, 'web');
+    const { id } = await openSession(db.register_sessions, input);
+    const plain = sale(id, 100_000), warned = sale(id, 200_000);
+    warned.payments[1] = { ...warned.payments[1], method: 'external' };
+    warned.warnings = [{ code: 'payment_capture_uncertain', clientPaymentId: warned.payments[1].id, paymentIntentId: 'pi_1' }];
+    const closure = await close(id, 11800, [plain, warned]);
+    expect(closure.breakdowns.cards_to_check).toEqual({ count: 1, amount_minor: 600 });
+  });
+
+  it.each(['failed', 'pending', 'missing'])('omits cards to check for a %s capture case', async (kind) => {
+    await ensureRegister(db.register_sessions, 'web');
+    const { id } = await openSession(db.register_sessions, input);
+    const plain = sale(id, 100_000), warned = sale(id, 200_000);
+    warned.payments[1] = { ...warned.payments[1], method: 'external' };
+    const clientPaymentId = kind === 'missing' ? 'missing' : warned.payments[1].id;
+    warned.warnings = [kind === 'failed'
+      ? { code: 'payment_capture_failed', clientPaymentId, paymentIntentId: 'pi_1', holdReleased: true }
+      : { code: 'payment_capture_uncertain', clientPaymentId, paymentIntentId: 'pi_1' }];
+    if (kind === 'pending') warned.syncStatus = 'pending';
+    const closure = await close(id, kind === 'failed' ? 11800 : 12400, [plain, warned]);
+    expect('cards_to_check' in closure.breakdowns).toBe(false);
+  });
+
+  it('sums the uncertain card legs across two sales', async () => {
+    await ensureRegister(db.register_sessions, 'web');
+    const { id } = await openSession(db.register_sessions, input);
+    const orders = [sale(id, 100_000), sale(id, 200_000)];
+    for (const order of orders) {
+      order.payments[1] = { ...order.payments[1], method: 'external' };
+      order.warnings = [{ code: 'payment_capture_uncertain', clientPaymentId: order.payments[1].id, paymentIntentId: 'pi_1' }];
+    }
+    const closure = await close(id, 11200, orders);
+    expect(closure.breakdowns.cards_to_check).toEqual({ count: 2, amount_minor: 1200 });
+  });
+
+  it('counts each uncertain card leg of one sale', async () => {
+    await ensureRegister(db.register_sessions, 'web');
+    const { id } = await openSession(db.register_sessions, input);
+    const plain = sale(id, 100_000), warned = sale(id, 200_000);
+    warned.payments = warned.payments.map((payment) => ({ ...payment, method: 'external' }));
+    warned.warnings = warned.payments.map((payment) => ({
+      code: 'payment_capture_uncertain', clientPaymentId: payment.id, paymentIntentId: `pi_${payment.id}`,
+    }));
+    const closure = await close(id, input.countedFloatMinor + 1200, [plain, warned]);
+    expect(closure.breakdowns.cards_to_check).toEqual({ count: 2, amount_minor: 1200 });
+  });
+
+  it('leaves out an uncertain card leg taken in another session', async () => {
+    await ensureRegister(db.register_sessions, 'web');
+    const { id } = await openSession(db.register_sessions, input);
+    const plain = sale(id, 100_000), warned = sale(id, 200_000);
+    warned.payments[1] = { ...warned.payments[1], method: 'external', sessionId: 'earlier-session' };
+    warned.warnings = [{ code: 'payment_capture_uncertain', clientPaymentId: warned.payments[1].id, paymentIntentId: 'pi_1' }];
+    const closure = await close(id, 11800, [plain, warned]);
+    expect('cards_to_check' in closure.breakdowns).toBe(false);
+  });
+
   it('G7: an unsettled sale taken in a closed session contributes nothing to the next Z', async () => {
     await ensureRegister(db.register_sessions, 'web');
     const first = await openSession(db.register_sessions, input);

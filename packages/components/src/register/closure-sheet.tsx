@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Animated, View } from 'react-native';
 import type { useRegisterSession } from '@tallyui/pos';
-import { countVariance, TAX_ROUNDING_MIXED_NOTE, TAX_STORE_PAID_NOTE, REFUND_TAX_NOTE, LATE_REFUND_NOTE, varianceText } from '@tallyui/pos';
+import { closureFigures, countVariance, TAX_ROUNDING_MIXED_NOTE, TAX_STORE_PAID_NOTE, REFUND_TAX_NOTE, LATE_REFUND_NOTE, varianceText } from '@tallyui/pos';
 
 import { useFormatMoney, minorUnitDigits } from '@tallyui/core';
 import { errorText } from '../lib/error-text';
@@ -68,6 +68,7 @@ export function ClosureSheet({ register, currency, onPrint, onDone }: ClosureShe
   const [error, setError] = useState('');
   if (!closure) return null;
   const methods = Object.keys(closure.counted);
+  const { cardsToCheck } = closureFigures(closure);
   const approvedByName = closure.breakdowns.approved_by_name;
   const approvedById = closure.breakdowns.approved_by;
   const note = closure.breakdowns.variance_note;
@@ -175,6 +176,12 @@ export function ClosureSheet({ register, currency, onPrint, onDone }: ClosureShe
                 </View>
               );
             })}
+            {cardsToCheck && cardsToCheck.count > 0 && (
+              <View testID="closure-cards-to-check" className="flex-row justify-between">
+                <Text>{`Card payments to check · ${cardsToCheck.count}`}</Text>
+                <Text>{formatMoney({ amount: cardsToCheck.amountMinor, currency })}</Text>
+              </View>
+            )}
           </View>
         )}
         {/* Not a figure: shows who approved the close even while blind. */}
