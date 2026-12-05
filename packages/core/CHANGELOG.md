@@ -1,5 +1,11 @@
 # @tallyui/core
 
+## 6.13.0
+
+### Minor Changes
+
+- 5c3bccf: `ServerTerminalClient` (core) describes a store server's card-terminal endpoints, and `createServerTerminalDriver({ provider, client })` (pos) turns one into a payment driver that takes `server` capture methods, retries with the leg's known payment intent, and acts on each refusal code (#1741).
+
 ## 6.12.0
 
 ## 6.11.0

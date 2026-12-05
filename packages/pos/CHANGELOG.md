@@ -1,5 +1,30 @@
 # @tallyui/pos
 
+## 6.13.0
+
+### Minor Changes
+
+- 5d21d52: A closure keeps its card payments to check, the count and amount of card legs the store may not have captured, in `breakdowns.cards_to_check`; `closureFigures` reads it as `cardsToCheck`, the Z document carries it as `cards_to_check` with the new `cards_to_check` label, and the closure sheet shows it when not blind (#1741 ruling 2).
+- 60d941d: Add `receiptHold` so hosts can wait for the store's answer before printing a receipt for a server-captured payment.
+  On a sale with a server-captured leg, `receiptHold` answers `not_paid` when the stored warnings are malformed or carry a capture code in any case; a capture warning holds a receipt whatever the legs.
+- 5c3bccf: A server card leg whose outcome the driver cannot know (`PaymentStateUnknownError`) is held: `collectTerminalLeg` answers `held` and leaves the leg pending, with its payment intent recorded. `settleTerminalLeg` (Check payment) reads it once through `driver.settle` and records the settled answer. A leg that never settles is voided with `voidTender` after the cashier checks with the card provider (`SERVER_LEG_UNKNOWN`). `createServerTerminalDriver` follows ruling B: Cancel only sets a flag, each leg gets at most one cancel, and an unknown outcome rejects with `PaymentStateUnknownError` instead of resolving declined.
+
+  A server leg whose cancel threw or answered cancelled is capture-barred and is never recorded captured; Check payment can only settle it to voided or failed. `settleTerminalLeg` takes the held `leg` instead of `legId` and `paymentIntentId`, and refuses a leg that is not held.
+
+  `useSale` exposes `settleTerminalLeg({ driver, method, legId, transport })`, Check payment on the leg as it is now in the sale.
+
+- 5c3bccf: `ServerTerminalClient` (core) describes a store server's card-terminal endpoints, and `createServerTerminalDriver({ provider, client })` (pos) turns one into a payment driver that takes `server` capture methods, retries with the leg's known payment intent, and acts on each refusal code (#1741).
+
+### Patch Changes
+
+- dd29ac3: A sale an admin rejected on the store (`TALLY_ADMIN_REJECTED`) leaves the register's expected cash, takings, cards to check, tax and transaction count, live and on the Z, like a sale settled away on the store.
+  Its till refunds, matched by clientOrderId or orderId, leave the expected cash, refund totals and late refunds with it; a pending one is still listed.
+- 7a2c7c8: `useParkedSales().discard` and `OrderManager.deleteParkedOrder` now refuse a parked sale that holds a payment in motion (a held or authorized card leg), rejecting with `PARKED_PAYMENT_IN_MOTION` and keeping the draft (desk ruling A3).
+  `OrderManager.newOrder` and `OrderManager.resumeOrder` now refuse to replace the active sale with `ACTIVE_SALE_HAS_PAYMENT` if it holds unlocked captured money or a pending or authorized payment, leaving both the active sale and any parked draft unchanged.
+- da9fffe: A sale with a card leg the store could not capture, or may not have captured, leaves the Z's tax by rate and transaction count and the live sales count, as its leg already left the takings (#1741 ruling 2). A sale settled away on the store leaves the live sales count too, as it already left the Z's.
+- Updated dependencies [5c3bccf]
+  - @tallyui/core@6.13.0
+
 ## 6.12.0
 
 ### Minor Changes

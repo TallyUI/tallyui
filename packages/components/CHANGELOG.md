@@ -1,5 +1,29 @@
 # @tallyui/components
 
+## 6.13.0
+
+### Minor Changes
+
+- eae27d5: `CashierSheet` can now offer “Another account…” even with no other cashiers, show today's sales count, render app links above the footer, and provide a Close button. All four additions are optional.
+- 5615536: `Catalogue` takes an optional `onCodeMiss(code)`, called when Enter in the search box finds no product by that barcode or SKU.
+- 5d21d52: A closure keeps its card payments to check, the count and amount of card legs the store may not have captured, in `breakdowns.cards_to_check`; `closureFigures` reads it as `cardsToCheck`, the Z document carries it as `cards_to_check` with the new `cards_to_check` label, and the closure sheet shows it when not blind (#1741 ruling 2).
+- 5c3bccf: The tender ledger gives a held card payment (ruling B) a way out: it says to check the payment before voiding it or taking payment again, with Check payment and Cancel payment. TenderPane passes its drivers to the ledger, and Cart's `tenderLedger` takes `drivers`.
+  The held Void bars the leg's capture before it sends the reader cancel, and the server driver's `settle` waits for every cancel it sent for the leg before it decides.
+
+### Patch Changes
+
+- Updated dependencies [dd29ac3]
+- Updated dependencies [5d21d52]
+- Updated dependencies [7a2c7c8]
+- Updated dependencies [60d941d]
+- Updated dependencies [5c3bccf]
+- Updated dependencies [5c3bccf]
+- Updated dependencies [da9fffe]
+  - @tallyui/pos@6.13.0
+  - @tallyui/core@6.13.0
+  - @tallyui/primitives@6.13.0
+  - @tallyui/theme@6.13.0
+
 ## 6.12.0
 
 ### Minor Changes
