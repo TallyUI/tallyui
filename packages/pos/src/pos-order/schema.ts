@@ -49,6 +49,7 @@ import type { PosOrder } from './types';
  * Version 26 adds a custom line's virtual and downloadable (ADR-099); identity migration, one-way like version 25.
  * Version 27 adds a payment's optional captureMode and paymentIntentId (desk ruling A, server card legs); identity migration, one-way like version 26.
  * Version 28 adds the order's optional, indexed toCheckSessionId, the open session a late uncertain card answer was carried to (#1741 ruling 2, to-check part B; never sent); identity migration, one-way like version 27.
+ * Version 29 adds a payment's optional paidBackMinor and paidBackKind, the till's pay-back on a reopened unknown_variant sale (uvp, desk ruling 5 Dec 2026; never sent); identity migration, one-way like version 28.
  */
 /** A customer's address on an order (#722, OrderAddress): ten optional strings. */
 const orderAddressSchema = { type: 'object', additionalProperties: false, properties: {
@@ -58,7 +59,7 @@ const orderAddressSchema = { type: 'object', additionalProperties: false, proper
 } } as const;
 
 export const posOrderSchema: RxJsonSchema<PosOrder> = {
-  version: 28, primaryKey: 'id', type: 'object', additionalProperties: false,
+  version: 29, primaryKey: 'id', type: 'object', additionalProperties: false,
   properties: {
     id: { type: 'string', maxLength: 36 },
     saleId: { type: 'string', maxLength: 36 },
@@ -170,6 +171,7 @@ export const posOrderSchema: RxJsonSchema<PosOrder> = {
         methodId: { type: 'string', minLength: 1, maxLength: 64 },
         storePaymentId: { type: 'string', minLength: 1, maxLength: 64 },
         amountMinor: { type: 'integer' }, tenderedMinor: { type: 'integer' }, changeMinor: { type: 'integer' }, reference: { type: 'string' },
+        paidBackMinor: { type: 'integer', minimum: 1 }, paidBackKind: { type: 'string', enum: ['cash_returned', 'terminal_refund_owed'] },
         captureMode: { type: 'string', minLength: 1, maxLength: 32 }, paymentIntentId: { type: 'string', minLength: 1, maxLength: 255 },
         takenAt: { type: 'string', maxLength: 40 },
       }, required: ['id', 'method', 'amountMinor'],
@@ -268,5 +270,5 @@ export function posOrderCollection(): { schema: RxJsonSchema<PosOrder>; migratio
   // it means no older sale is ever re-rounded (#287).
   const recordRounding = (doc: PosOrder) => { doc.taxRounding ??= { ...DEFAULT_TAX_ROUNDING }; return doc; };
   return { schema: posOrderSchema,
-    migrationStrategies: { 1: identity, 2: identity, 3: identity, 4: identity, 5: recordSent, 6: recordRounding, 7: identity, 8: identity, 9: identity, 10: identity, 11: identity, 12: identity, 13: identity, 14: identity, 15: identity, 16: identity, 17: identity, 18: identity, 19: identity, 20: identity, 21: identity, 22: identity, 23: identity, 24: identity, 25: identity, 26: identity, 27: identity, 28: identity } };
+    migrationStrategies: { 1: identity, 2: identity, 3: identity, 4: identity, 5: recordSent, 6: recordRounding, 7: identity, 8: identity, 9: identity, 10: identity, 11: identity, 12: identity, 13: identity, 14: identity, 15: identity, 16: identity, 17: identity, 18: identity, 19: identity, 20: identity, 21: identity, 22: identity, 23: identity, 24: identity, 25: identity, 26: identity, 27: identity, 28: identity, 29: identity } };
 }

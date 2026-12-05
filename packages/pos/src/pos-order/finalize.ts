@@ -1,18 +1,21 @@
 import { minorUnitDigits, ORDER_LINE_SKU_MAX, ORDER_META_KEY_MAX, ORDER_NOTE_MAX, ORDER_TAX_ID_TYPE_MAX, ORDER_TAX_ID_VALUE_MAX, type CustomerAddress, type OrderAddress, type ServerCapabilities, type TaxRounding,
-  ORDER_TAX_EXEMPT_REASON_MAX, ORDER_TAX_EXEMPT_CERTIFICATE_MAX, type woocommerceTax } from '@tallyui/core';
+  ORDER_TAX_EXEMPT_REASON_MAX, ORDER_TAX_EXEMPT_CERTIFICATE_MAX, defaultPaymentMethods, type PaymentMethodDescriptor, type woocommerceTax } from '@tallyui/core';
 import { chargeOrderModeMinor } from '../order/order-builder';
 import { cleanTaxIds, TAX_IDS_INVALID } from '../order/tax-ids';
 import { isTakenAt } from '../order/taken-at';
 import type { ChargeLine, Order, SentOrder } from '../order/types';
-import { legStatus } from '../tender/payment-legs';
+import { countsTowardPaid, legStatus } from '../tender/payment-legs';
 import { DEFAULT_TAX_ROUNDING, taxLinesByRate } from '../tax/exact';
 import { taxedLinesFor } from '../tax/taxed-lines';
 import { outboxLogger } from '../outbox/logger';
 import { cutText, PAYLOAD_STRING_MAX, REVISION_MAX, sendable, sendsTaxExemptReason, TAX_EXEMPT_REASON_ORDER_CREATE_VERSION, UnsupportedOrderVersionError } from './command';
 import type { PosOrder, PosOrderLocalWarning, PosOrderPayment } from './types';
+import { planPayBack, type PayBackCut } from './pay-back';
 import { isUuid, uuidv7 } from './uuidv7';
 
 export interface FinalizeOptions {
+  /** The methods the till offers (uvp): which legs may be paid back. Absent is defaultPaymentMethods(). */
+  paymentMethods?: readonly PaymentMethodDescriptor[];
   localWarnings?: PosOrderLocalWarning[];
   registerId?: string;
   // No `sessionId`: `stampSession` is the only way to set a sale's session, because it checks the
@@ -312,7 +315,16 @@ export function finalizeOrder(order: Order, options: FinalizeOptions = {}): PosO
   }
   const refundDue = heldByStore ? lockedMinor - order.totalMinor : 0;
   if (order.paidMinor < order.totalMinor) throw new Error('finalize: underpaid');
-  let change = heldByStore ? 0 : order.paidMinor - order.totalMinor;
+  const payBack = order.reopenedFor === 'unknown_variant' && !order.storeOrder && !order.afterClose && order.paidMinor > order.totalMinor;
+  let cuts: PayBackCut[] = [];
+  if (payBack) {
+    const legs = order.payments.filter(countsTowardPaid);
+    if (legs.some((leg) => !leg.sessionId || leg.sessionId !== legs[0].sessionId)) throw new Error('finalize: a pay-back leg is not in one session');
+    const plan = planPayBack(order.payments, order.paidMinor - order.totalMinor, options.paymentMethods ?? defaultPaymentMethods());
+    if ('refusal' in plan) throw new Error(`finalize: pay-back refused (${plan.refusal})`);
+    cuts = plan.cuts;
+  }
+  let change = heldByStore || payBack ? 0 : order.paidMinor - order.totalMinor;
   const cash = order.payments.reduce((sum, p) => sum + (p.method === 'cash' && !p.locked && p.tenderedMinor === undefined ? p.amountMinor : 0), 0);
   if (change > cash) throw new Error('finalize: change exceeds cash');
   // Refused before any id is minted, so such a value never reaches the stored order or the outbox.
@@ -369,6 +381,12 @@ export function finalizeOrder(order: Order, options: FinalizeOptions = {}): PosO
     ...(payment.sessionId !== undefined ? { sessionId: payment.sessionId } : {}),
     ...(payment.captureMode === 'server' ? { captureMode: 'server', ...(typeof payment.paymentIntentId === 'string' && payment.paymentIntentId.length >= 1 && payment.paymentIntentId.length <= 255 ? { paymentIntentId: payment.paymentIntentId } : {}) } : {}),
   }));
+  for (const cut of cuts) {
+    const payment = payments[order.payments.findIndex((leg) => leg.id === cut.paymentId)];
+    payment.amountMinor -= cut.minor;
+    payment.paidBackMinor = cut.minor;
+    payment.paidBackKind = cut.kind;
+  }
   // A warning naming a payment the order no longer has is dropped and logged, never thrown: this runs at sale completion.
   const localWarnings = options.localWarnings?.flatMap((warning): PosOrderLocalWarning[] => {
     if (warning.code !== 'payment_reference_dropped') return [{ ...warning }];
@@ -393,6 +411,8 @@ export function finalizeOrder(order: Order, options: FinalizeOptions = {}): PosO
   if (payments.reduce((sum, p) => sum + p.amountMinor, 0) - refundDue !== order.totalMinor) {
     throw new Error('finalize: payments do not reconcile');
   }
+  const refundDueMinor = cuts.reduce((sum, cut) => sum + cut.minor, 0);
+  if (payBack && payments.reduce((sum, leg) => sum + (leg.paidBackMinor ?? 0), 0) !== refundDueMinor) throw new Error('finalize: pay-back does not reconcile');
   let display: PosOrder['display'];
   let taxByRate: PosOrder['taxByRate'];
   if ((options.capabilities?.orderCreate ?? 1) >= 3) {
@@ -442,6 +462,7 @@ export function finalizeOrder(order: Order, options: FinalizeOptions = {}): PosO
     ...(order.cashRoundings?.length ? { cashRoundings: order.cashRoundings.map((entry) => {
       const index = order.payments.findIndex((payment) => payment.id === entry.paymentId);
       if (index === -1) throw new Error('finalize: a cash rounding names no payment on the order');
+      if (payments[index].paidBackMinor && payments[index].amountMinor === 0) throw new Error('finalize: a cash rounding names a leg paid back to 0');
       return { paymentId: payments[index].id, minor: entry.minor };
     }) } : {}),
     ...(order.taxExempt ? { taxExempt: true } : {}),
@@ -450,6 +471,7 @@ export function finalizeOrder(order: Order, options: FinalizeOptions = {}): PosO
     subtotalMinor: order.subtotalMinor, discountMinor: order.discountMinor,
     taxMinor: order.taxMinor, totalMinor: order.totalMinor, taxRounding,
     ...(order.storeOrder ? { storeOrderId: order.storeOrder.id, baseRevision: order.storeOrder.revision, refundDueMinor: refundDue } : {}),
+    ...(payBack ? { refundDueMinor } : {}),
     ...(order.coupons?.length ? { coupons: order.coupons.map((coupon) => ({
       code: coupon.code, couponId: coupon.couponId, discountMinor: coupon.discountMinor, discountTaxMinor: coupon.discountTaxMinor,
       ...(coupon.carried ? { carried: true as const } : {}),

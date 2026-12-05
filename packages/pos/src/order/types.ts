@@ -31,6 +31,8 @@ export interface Order {
   /** Set only on a reopened sale whose closed session's closure already counted it (ADR-077, Front desk 2026-11-21): it is re-sent with its original time and register, in no session, with the payment legs, fees, shipping and tax that closure counted, at the legs' sum as its total. */
   afterClose?: { sessionId: string; createdAt: string; registerId?: string; payments: Array<{ id: string; method: string; amountMinor: number }>;
     taxMinor: number; fees: Array<Pick<ChargeLine, 'totalMinor' | 'taxLines'>>; shipping: Array<Pick<ChargeLine, 'totalMinor' | 'taxLines'>> };
+  /** Set by reopenRefusedOrder on the draft of a till sale refused with `unknown_variant` (uvp, desk ruling 5 Dec 2026): line removal and the leg-by-leg pay-back apply only to it. Draft-only; finalize never stores it. */
+  reopenedFor?: 'unknown_variant';
   status: 'draft' | 'parked' | 'saved' | 'completed';
   lineItems: LineItem[];
   fees?: FeeLine[];

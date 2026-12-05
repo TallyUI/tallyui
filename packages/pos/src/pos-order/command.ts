@@ -285,7 +285,8 @@ function createEnvelope(order: PosOrder, deviceId: string, attempt: number, opti
         ...(version >= 9 ? { lines: lines!.map(({ lineId, discountMinor, discountTaxMinor }) =>
           ({ clientLineId: lineId, discountMinor, discountTaxMinor })) } : {}),
       })) } : {}),
-      payments: order.payments.map((payment) => ({
+      // Desk ruling Q6 (5 Dec 2026): keep legs paid back to zero locally, never send them or their rounding entries.
+      payments: order.payments.filter((payment) => !(payment.amountMinor === 0 && (payment.paidBackMinor ?? 0) > 0)).map((payment) => ({
         clientPaymentId: payment.id, method: payment.method, amountMinor: payment.amountMinor,
         ...(payment.tenderedMinor !== undefined ? { tenderedMinor: payment.tenderedMinor } : {}),
         ...(payment.changeMinor !== undefined ? { changeMinor: payment.changeMinor } : {}),
@@ -297,7 +298,12 @@ function createEnvelope(order: PosOrder, deviceId: string, attempt: number, opti
       taxMinor: order.taxMinor, totalMinor: order.totalMinor,
       // ADR-094: a rounded sale's entries ride at its content version; finalize refuses them unless the store declares cashRounding.
       ...(order.cashRoundings?.length
-        ? { cashRoundings: order.cashRoundings.map(({ paymentId, minor }) => ({ paymentId, minor })) } : {}),
+        ? { cashRoundings: order.cashRoundings.map(({ paymentId, minor }) => {
+          if (order.payments.some((leg) => leg.id === paymentId && leg.amountMinor === 0 && (leg.paidBackMinor ?? 0) > 0)) {
+            throw new Error('order.create: a cash rounding names a payment that is not sent');
+          }
+          return { paymentId, minor };
+        }) } : {}),
       ...(order.taxExempt ? { taxExempt: true } : {}),
       ...(reasonSent ? { taxExemptReason: { text: taxExemptReason.text,
         ...(taxExemptReason.certificateId !== undefined ? { certificateId: taxExemptReason.certificateId } : {}) } } : {}),
