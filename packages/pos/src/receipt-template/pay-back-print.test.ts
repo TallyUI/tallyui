@@ -1,0 +1,143 @@
+import { describe, expect, it } from 'vitest';
+import { formatMoney, paymentMethodOf, type ReceiptTemplate } from '@tallyui/core';
+import { createOrderBuilder } from '../order/order-builder';
+import type { Order } from '../order/types';
+import type { PosOrder } from '../pos-order/types';
+import { encodeEscPos } from '../print/escpos/encode';
+import { buildReceiptData } from '../receipt/build-receipt-data';
+import { buildReceiptDataFromPosOrder } from '../receipt/reprint';
+import type { ReceiptData } from '../receipt/types';
+import { receiptTemplateData, renderReceiptHtml, renderStoreReceiptTemplate, wcposSourceFromPosOrder, wcposSourceFromSentOrder } from './index';
+
+const config = { storeName: 'S' };
+const format = { formatMoney: (minor: number) => `USD ${(minor / 100).toFixed(2)}` };
+const cash = { id: 'cash', method: 'cash', amountMinor: 70, tenderedMinor: 70, changeMinor: 0, paidBackMinor: 30, paidBackKind: 'cash_returned' } as const;
+const card = { id: 'card', method: 'external', methodId: 'reader', amountMinor: 70, paidBackMinor: 30, paidBackKind: 'terminal_refund_owed' } as const;
+const zeroCash = { ...cash, amountMinor: 0, tenderedMinor: 50, changeMinor: 50 };
+function payBackSale(payments: PosOrder['payments']) {
+  const builder = createOrderBuilder({ currency: 'USD', taxContext: { getTaxRatePpm: () => 0, pricesIncludeTax: false } });
+  const totalMinor = payments.reduce((sum, leg) => sum + leg.amountMinor, 0);
+  builder.addLine({ productId: 'kept', name: 'Kept', unitPrice: { amount: totalMinor, currency: 'USD' } });
+  for (const leg of payments) builder.addPayment({ method: leg.method, methodId: leg.methodId, reopened: true, amountMinor: leg.amountMinor + (leg.paidBackMinor ?? 0) });
+  const order: Order = { ...builder.getSnapshot(), reopenedFor: 'unknown_variant' };
+  const stored: PosOrder = { id: order.id, createdAt: order.createdAt, updatedAt: order.updatedAt, commandId: 'cmd', syncStatus: 'pending',
+    lines: [], customer: null, currency: 'USD', pricesIncludeTax: false, taxRounding: { granularity: 'per_order', mode: 'half_away_from_zero' },
+    discountMinor: 0, subtotalMinor: totalMinor, taxMinor: 0, totalMinor, payments, refundDueMinor: order.paidMinor - totalMinor };
+  return { order, stored };
+}
+
+const f2t = [{ ...cash, amountMinor: 20, tenderedMinor: 50, changeMinor: 30, paidBackMinor: 10 }];
+const v5 = [{ ...cash, amountMinor: 0, tenderedMinor: 0 }, card];
+const returned = 'Cash returned';
+const owed = 'Refund owed to this payment method';
+const cases: [string, PosOrder['payments'], [string, number][], number, number, number[], number?][] = [
+  ['F2T', f2t, [[returned, 10]], 20, 30, [50]],
+  ['F2T0', [zeroCash], [[returned, 30]], 20, 50, []],
+  ['V1', [cash], [[returned, 30]], 0, 30, [70]],
+  ['V5', v5, [[returned, 30], [owed, 30]], 0, 30, [70], 30],
+];
+
+describe.each(cases)('%s', (_name, legs, cuts, change, cashBack, amounts, refund) => {
+  it('formats the pay-back instead of Refund due on live and reprinted receipts', () => {
+    const { order, stored } = payBackSale(legs);
+    for (const receipt of [buildReceiptData(order, config, stored), buildReceiptDataFromPosOrder(stored, config)]) {
+      const data = receiptTemplateData(receipt, format);
+      expect(data.paidBack).toStrictEqual(cuts.map(([label, amount]) => ({ label, amount: format.formatMoney(amount) })));
+      expect(data.change).toBe(change ? format.formatMoney(change) : '');
+      expect(data).not.toHaveProperty('refundDue');
+    }
+  });
+
+  it('reports the retained tender and all cash handed back on both WCPOS paths', () => {
+    const { order, stored } = payBackSale(legs);
+    for (const source of [wcposSourceFromPosOrder(stored, config), wcposSourceFromSentOrder(order, config, stored)]) {
+      expect(source.changeMinor).toBe(cashBack);
+      expect(source.payments.map((leg) => leg.amountMinor)).toStrictEqual(amounts);
+      if (refund) {
+        expect(source.refundDueMinor).toBe(refund);
+        expect(source.payments.map((leg) => leg.methodId)).toStrictEqual(['external']);
+      } else expect(source).not.toHaveProperty('refundDueMinor');
+    }
+  });
+});
+
+it('names the reader on a V5 refund when configured', () => {
+  const { order, stored } = payBackSale(v5);
+  const named = { ...config, paymentMethods: [{ ...paymentMethodOf('external'), id: 'reader', title: 'Card' }] };
+  for (const receipt of [buildReceiptData(order, named, stored), buildReceiptDataFromPosOrder(stored, named)]) {
+    expect(receiptTemplateData(receipt, format).paidBack?.[1]?.label).toBe('Refund owed to Card');
+  }
+});
+
+function rows(html: string): string[] {
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  return Array.from(doc.querySelectorAll('[style*="display: flex"]')).map((row) =>
+    Array.from(row.children).map((child) => (child.textContent ?? '').trim()).join(' | '));
+}
+
+it.each(['58mm', '80mm'] as const)('prints each pay-back in order on %s paper', (paper) => {
+  const rendered = (legs: PosOrder['payments']) => rows(renderReceiptHtml(buildReceiptDataFromPosOrder(payBackSale(legs).stored, config), { ...format, paper }));
+  const first = rendered(f2t);
+  const change = first.indexOf(`Change | ${format.formatMoney(20)}`);
+  expect(change).toBeGreaterThanOrEqual(0);
+  expect(first[change + 1]).toBe(`${returned} | ${format.formatMoney(10)}`);
+  const split = rendered(v5);
+  const returnedRow = split.indexOf(`${returned} | ${format.formatMoney(30)}`);
+  expect(returnedRow).toBeGreaterThanOrEqual(0);
+  expect(split[returnedRow + 1]).toBe(`${owed} | ${format.formatMoney(30)}`);
+  expect([...first, ...split].some((row) => row.startsWith('Refund due'))).toBe(false);
+});
+
+const LF = '\n';
+const bytes = (data: ReceiptData, columns: number, extra = {}) => Array.from(encodeEscPos(data, { columns, ...format, ...extra }));
+const textLines = (encoded: number[]) => String.fromCharCode(...encoded).split(LF);
+
+it('prints cash returned after change on a 32-column ESC/POS receipt', () => {
+  const lines = textLines(bytes(buildReceiptDataFromPosOrder(payBackSale(f2t).stored, config), 32));
+  const change = lines.findIndex((line) => /Change\s+USD 0\.20$/.test(line));
+  expect(change).toBeGreaterThanOrEqual(0);
+  expect(lines[change + 1]).toMatch(/^Cash returned\s+USD 0\.10$/);
+  expect(lines.some((line) => line.includes('Refund due'))).toBe(false);
+});
+
+it('uses the stored sale on the first print for either store template model', () => {
+  const { order, stored } = payBackSale(f2t);
+  const sale = { kind: 'sent', order, stored } as const;
+  const context = { config, pricesIncludeTax: false };
+  const template: ReceiptTemplate = { id: 't1', title: 'Receipt', kind: 'receipt', engine: 'html', dataModel: 'tallyui',
+    body: '{{change}}|{{#paidBack}}{{label}}={{amount}};{{/paidBack}}' };
+  const usd = (amount: number) => formatMoney({ amount, currency: 'USD' });
+  expect(renderStoreReceiptTemplate(template, sale, context)).toBe(`${usd(20)}|Cash returned=${usd(10)};`);
+  expect(renderStoreReceiptTemplate({ ...template, dataModel: 'wcpos', body: '[{{totals.change_total}}]' }, sale, context)).toBe('[0.3]');
+  expect(renderStoreReceiptTemplate(template, { kind: 'sent', order }, context)).not.toContain(returned);
+});
+
+it('keeps ordinary sent orders and standalone Refund due unchanged', () => {
+  const builder = createOrderBuilder({ currency: 'USD', taxContext: { getTaxRatePpm: () => 0, pricesIncludeTax: false } });
+  builder.addLine({ productId: 'p', name: 'Item', unitPrice: { amount: 100, currency: 'USD' } });
+  builder.addPayment({ method: 'cash', amountMinor: 120 });
+  const order = builder.getSnapshot();
+  const receipt = buildReceiptData(order, config);
+  const data = receiptTemplateData(receipt, format);
+  expect(data).not.toHaveProperty('paidBack');
+  expect(data).not.toHaveProperty('refundDue');
+  const refund = receiptTemplateData({ ...receipt, changeDueMinor: 0, refundDueMinor: 800 }, format);
+  expect(refund).not.toHaveProperty('paidBack');
+  expect(refund.refundDue).toBe(format.formatMoney(800));
+  const original = wcposSourceFromSentOrder(order, config);
+  expect(wcposSourceFromSentOrder(order, config, undefined)).toStrictEqual(original);
+  expect(wcposSourceFromSentOrder(order, config, { payments: [{ id: 'leg', method: 'cash', amountMinor: 100, tenderedMinor: 120, changeMinor: 20 }] })).toStrictEqual(original);
+});
+
+it('keeps both cash tenders and sums their change on an ordinary WCPOS reprint', () => {
+  const { stored } = payBackSale([
+    { id: 'one', method: 'cash', amountMinor: 40, tenderedMinor: 50, changeMinor: 10 },
+    { id: 'two', method: 'cash', amountMinor: 80, tenderedMinor: 100, changeMinor: 20 },
+  ]);
+  const source = wcposSourceFromPosOrder(stored, config);
+  expect(source.changeMinor).toBe(30);
+  expect(source.payments).toStrictEqual([
+    { methodId: 'cash', methodTitle: 'Cash', amountMinor: 50, tenderedMinor: 50, changeMinor: 10 },
+    { methodId: 'cash', methodTitle: 'Cash', amountMinor: 100, tenderedMinor: 100, changeMinor: 20 },
+  ]);
+});

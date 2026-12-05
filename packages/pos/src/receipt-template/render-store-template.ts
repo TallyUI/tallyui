@@ -15,7 +15,9 @@ import type { WcposReceiptOptions, WcposReceiptStore } from './wcpos/types';
 
 /** A sale a receipt prints from: the order as sent, the till's stored order, or an order read from the store. */
 export type PrintableSale =
-  | { kind: 'sent'; order: SentOrder }
+  | { kind: 'sent'; order: SentOrder;
+    /** The till's stored sale, when it paid money back at finalize (reopened unknown_variant); without it a pay-back prints as plain change. */
+    stored?: Pick<PosOrder, 'payments'> }
   | { kind: 'pos'; order: PosOrder }
   | { kind: 'store'; order: StoreOrder };
 
@@ -31,13 +33,13 @@ export interface StoreTemplateContext {
 function templateData(template: ReceiptTemplate, sale: PrintableSale, context: StoreTemplateContext): object {
   const { config } = context;
   if (template.dataModel === 'wcpos') {
-    const source = sale.kind === 'sent' ? wcposSourceFromSentOrder(sale.order, config)
+    const source = sale.kind === 'sent' ? wcposSourceFromSentOrder(sale.order, config, sale.stored)
       : sale.kind === 'pos' ? wcposSourceFromPosOrder(sale.order, config) : wcposSourceFromStoreOrder(sale.order, config);
     const base = wcposReceiptContext(config, { pricesIncludeTax: context.pricesIncludeTax });
     const options = { ...base.options, ...context.options };
     return formatWcposReceiptData(wcposReceiptData(source, { ...base.store, ...context.store }, options));
   }
-  const receipt = sale.kind === 'sent' ? buildReceiptData(sale.order, config)
+  const receipt = sale.kind === 'sent' ? buildReceiptData(sale.order, config, sale.stored)
     : sale.kind === 'pos' ? buildReceiptDataFromPosOrder(sale.order, config) : buildReceiptDataFromStoreOrder(sale.order, config);
   return receiptTemplateData(receipt);
 }
