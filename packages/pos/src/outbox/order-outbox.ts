@@ -520,7 +520,7 @@ export function createOrderOutbox(options: OrderOutboxOptions): OrderOutbox {
             ? { syncStatus: 'rejected' as const, error, updatedAt }
             : { syncStatus: 'applied' as const, serverRefs: result.serverRefs,
               ...(result.warnings ? { warnings: result.warnings } : {}), updatedAt });
-          if (typeof open === 'string' && open && paymentsToCheck(data).some((leg) => {
+          if (typeof open === 'string' && open && data.toCheckSessionId === undefined && paymentsToCheck(data).some((leg) => {
             const session = leg.sessionId ?? data.sessionId;
             return typeof session === 'string' && session !== open;
           })) data.toCheckSessionId = open;

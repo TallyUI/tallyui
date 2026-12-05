@@ -831,6 +831,7 @@ describe('store settlements on the Z', () => {
     expect(closure.breakdowns.cards_to_check).toEqual({ count: 1, amount_minor: 600 });
     expect(closure.till_expected).toEqual(baseline.till_expected);
     expect(closure.period_sales_total_minor).toBe(baseline.period_sales_total_minor);
+    expect(closure.breakdowns.tax_rates).toEqual(baseline.breakdowns.tax_rates);
     expect(closure.breakdowns.transaction_count).toBe(baseline.breakdowns.transaction_count);
   });
 

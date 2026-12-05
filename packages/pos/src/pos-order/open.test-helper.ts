@@ -21,6 +21,7 @@ import { uuidv7 } from './uuidv7';
 export function versionTwentySeven(): RxJsonSchema<PosOrder> {
   const schema = structuredClone(posOrderSchema);
   delete (schema.properties as Record<string, unknown>).toCheckSessionId;
+  schema.indexes = schema.indexes!.filter((index) => index !== 'toCheckSessionId');
   return { ...schema, version: 27 };
 }
 

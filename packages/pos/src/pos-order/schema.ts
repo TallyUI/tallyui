@@ -48,7 +48,7 @@ import type { PosOrder } from './types';
  * Version 25 adds the order's optional `taxExemptReason` (staff-only, order.create 13) and lets sentVersion and downgradedFrom be 13; identity migration, one-way like version 24.
  * Version 26 adds a custom line's virtual and downloadable (ADR-099); identity migration, one-way like version 25.
  * Version 27 adds a payment's optional captureMode and paymentIntentId (desk ruling A, server card legs); identity migration, one-way like version 26.
- * Version 28 adds the order's optional toCheckSessionId, the open session a late uncertain card answer was carried to (#1741 ruling 2, to-check part B; never sent); identity migration, one-way like version 27.
+ * Version 28 adds the order's optional, indexed toCheckSessionId, the open session a late uncertain card answer was carried to (#1741 ruling 2, to-check part B; never sent); identity migration, one-way like version 27.
  */
 /** A customer's address on an order (#722, OrderAddress): ten optional strings. */
 const orderAddressSchema = { type: 'object', additionalProperties: false, properties: {
@@ -239,7 +239,7 @@ export const posOrderSchema: RxJsonSchema<PosOrder> = {
   },
   required: ['id', 'createdAt', 'currency', 'pricesIncludeTax', 'lines', 'subtotalMinor', 'discountMinor', 'taxMinor',
     'totalMinor', 'payments', 'customer', 'syncStatus', 'commandId', 'updatedAt', 'taxRounding'],
-  indexes: ['createdAt', 'syncStatus', ['syncStatus', 'createdAt'], 'sessionId'],
+  indexes: ['createdAt', 'syncStatus', ['syncStatus', 'createdAt'], 'sessionId', 'toCheckSessionId'],
 };
 
 /**
