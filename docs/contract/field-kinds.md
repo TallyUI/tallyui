@@ -218,7 +218,7 @@ must equal the order's tax mode when charges are present; subtotal excludes char
 | `payload.payments[].amountMinor` | instruction | 1 |
 | `payload.payments[].tenderedMinor` | informational | 1 |
 | `payload.payments[].changeMinor` | informational | 1 |
-| `payload.payments[].reference` | informational | 1 |
+| `payload.payments[].reference` | informational; on a server-capture leg (6.14+) it is the PaymentIntent, which the store verifies (ADR-101) | 1 |
 | `payload.payments[].methodId` | informational | 10 |
 | `payload.display` | informational | 3 |
 | `payload.display.currency` | informational | 3 |
