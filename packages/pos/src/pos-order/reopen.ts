@@ -11,7 +11,7 @@ import { customerRefusal } from './command';
 import { sameCharges, sameTaxes } from './finalize';
 import type { PosOrder } from './types';
 
-export const REOPENABLE_CODES: readonly string[] = ['coupon_invalid', 'total_mismatch'];
+export const REOPENABLE_CODES: readonly string[] = ['coupon_invalid', 'total_mismatch', 'unknown_variant'];
 export type ReopenRefusal = 'not_found' | 'store_order' | 'not_rejected' | 'code_not_reopenable' | 'already_replaced' | 'session_closed'
   | 'coupon_carry_inexact' | 'carried_draft_exists';
 export class ReopenRefusedOrderError extends Error {

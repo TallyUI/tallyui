@@ -82,7 +82,7 @@ afterEach(async () => {
 
 describe('order outbox', () => {
   it.each([
-    ['idempotency_mismatch', false], ['coupon_invalid', false], ['total_mismatch', false],
+    ['idempotency_mismatch', false], ['coupon_invalid', false], ['total_mismatch', false], ['unknown_variant', false],
     ['platform_error', true], [undefined, true],
   ] as const)('isRequeueable(%s) is %s', (code, expected) => {
     expect(isRequeueable(code)).toBe(expected);
@@ -726,7 +726,7 @@ describe('order outbox', () => {
     await collection.insert(input);
     const { outbox, send, states } = setup();
     send.mockResolvedValueOnce({ kind: 'results', results: [{ id: input.commandId,
-      status: 'rejected', error: { code: 'unknown_variant', message: 'x' } }] });
+      status: 'rejected', error: { code: 'invalid_quantity', message: 'x' } }] });
     await outbox.flush();
     expect((await collection.findOne(input.id).exec())?.syncStatus).toBe('rejected');
     await expect(outbox.requeue(['no-such-id'])).resolves.toBe(0);
@@ -752,7 +752,7 @@ describe('order outbox', () => {
     await collection.insert(input);
     const { outbox, send, states } = setup();
     send.mockResolvedValueOnce({ kind: 'results', results: [{ id: input.commandId,
-      status: 'rejected', error: { code: 'unknown_variant', message: 'x' } }] });
+      status: 'rejected', error: { code: 'invalid_quantity', message: 'x' } }] });
     await outbox.flush();
     expect(states.at(-1)).toMatchObject({ pending: 0, rejected: 1 });
     outbox.stop();
@@ -791,8 +791,20 @@ describe('order outbox', () => {
     expect(send).not.toHaveBeenCalled();
   });
 
+  it('leaves an unknown_variant rejection unchanged on targeted and bulk requeue', async () => {
+    const input: PosOrder = { ...order(0), syncStatus: 'rejected', error: { code: 'unknown_variant', message: 'gone' } };
+    await collection.insert(input);
+    const { outbox, send } = setup();
+    await expect(outbox.requeue([input.id])).resolves.toBe(0);
+    await expect(outbox.requeue()).resolves.toBe(0);
+    expect((await collection.findOne(input.id).exec())?.toJSON()).toMatchObject({
+      syncStatus: 'rejected', commandId: input.commandId, error: input.error,
+    });
+    expect(send).not.toHaveBeenCalled();
+  });
+
   it('requeues once when two calls find the same rejected order', async () => {
-    const input = { ...order(0), syncStatus: 'rejected' as const, error: { code: 'unknown_variant', message: 'x' } };
+    const input = { ...order(0), syncStatus: 'rejected' as const, error: { code: 'invalid_quantity', message: 'x' } };
     const doc = await collection.insert(input);
     const { outbox } = setup();
     outbox.stop();
@@ -817,7 +829,7 @@ describe('order outbox', () => {
   });
 
   it.each(['applied', 'idempotency_mismatch'])('leaves a stale requeue unchanged after %s', async (change) => {
-    const input = { ...order(0), syncStatus: 'rejected' as const, error: { code: 'unknown_variant', message: 'x' } };
+    const input = { ...order(0), syncStatus: 'rejected' as const, error: { code: 'invalid_quantity', message: 'x' } };
     const doc = await collection.insert(input);
     const { outbox, send } = setup();
     const modify = doc.incrementalModify.bind(doc);
@@ -841,7 +853,7 @@ describe('order outbox', () => {
     await collection.bulkInsert([input, mismatch]);
     const { outbox, send } = setup();
     send.mockResolvedValueOnce({ kind: 'results', results: [
-      { id: input.commandId, status: 'rejected', error: { code: 'unknown_variant', message: 'x' } },
+      { id: input.commandId, status: 'rejected', error: { code: 'invalid_quantity', message: 'x' } },
       { id: mismatch.commandId, status: 'rejected', error },
     ] });
     await outbox.flush();
@@ -1936,7 +1948,7 @@ describe('order outbox isolation', () => {
   });
 
   it('a requeue during a walk sends the next probe, and the requeued order is sent under its new commandId', async () => {
-    const rejected: PosOrder = { ...order(9), syncStatus: 'rejected', error: { code: 'unknown_variant', message: 'gone' } };
+    const rejected: PosOrder = { ...order(9), syncStatus: 'rejected', error: { code: 'invalid_quantity', message: 'gone' } };
     await collection.insert(rejected);
     const { outbox, tail, inputs, allApplied } = await walking();
     expect(await outbox.requeue()).toBe(1);
@@ -2372,7 +2384,7 @@ describe('order outbox isolation', () => {
     });
 
     it('requeue() clears it', async () => {
-      const rejected: PosOrder = { ...order(0), syncStatus: 'rejected', error: { code: 'unknown_variant', message: 'gone' },
+      const rejected: PosOrder = { ...order(0), syncStatus: 'rejected', error: { code: 'invalid_quantity', message: 'gone' },
         serverFailures: { since: epoch, reason: 'status_503', isolated: true } };
       await collection.insert(rejected);
       const { outbox, send } = timed();

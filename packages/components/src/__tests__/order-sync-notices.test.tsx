@@ -136,7 +136,7 @@ describe('OrderSyncNotices refusals', () => {
     ['internal_error', "The online store hit a fault in its POS plugin and refused this sale. Ask the store owner to look at the till's sync log."],
     ['insufficient_stock', "The online store refused this sale: it doesn't have enough stock of one of the items."],
     ['unsupported_tax_mode', "The online store refused this sale: its tax settings can't take a sale like this one. Ask the store owner to check them."],
-    ['unknown_variant', 'The online store refused this sale: that product variation no longer exists.'],
+    ['unknown_variant', 'The online store refused this sale: an item on it no longer exists in the store. Reopen it to take that item off and sell it again.'],
     ['invalid_quantity', "The online store refused this sale: a quantity or a discount on it isn't allowed."],
     ['underpaid', 'The online store refused this sale: the payments add up to less than the total.'],
     ['unsupported_currency', "The online store refused this sale: the store doesn't take this currency."],
