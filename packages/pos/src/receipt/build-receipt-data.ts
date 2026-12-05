@@ -14,12 +14,17 @@ export function receiptRounding(order: Pick<Order, 'cashRoundings'>): Pick<Recei
   return amountMinor !== 0 ? { rounding: { name: 'Rounding', amountMinor } } : {};
 }
 
+/** uvp: finalize added this cash leg's cut to its changeMinor (it had a tendered amount), so tenderedMinor is still what was handed over. */
+export function cutInChange(leg: PosOrder['payments'][number]): boolean {
+  return leg.method === 'cash' && leg.paidBackKind === 'cash_returned' && leg.tenderedMinor !== undefined && leg.tenderedMinor > leg.amountMinor;
+}
+
 export function receiptPayBack(stored: Pick<PosOrder, 'payments'>, config: ReceiptConfig) {
   const cuts = stored.payments.filter((leg) => (leg.paidBackMinor ?? 0) > 0);
   if (!cuts.length) return undefined;
   const payments = sentPayments(stored.payments);
   // A leg cut to 0 is left out of the payment rows, but its original change still counts.
-  const changeDueMinor = stored.payments.reduce((total, leg) => total + (leg.changeMinor ?? 0) - (leg.method === 'cash' && leg.paidBackKind === 'cash_returned' && leg.tenderedMinor !== undefined && leg.tenderedMinor > leg.amountMinor ? leg.paidBackMinor ?? 0 : 0), 0);
+  const changeDueMinor = stored.payments.reduce((total, leg) => total + (leg.changeMinor ?? 0) - (cutInChange(leg) ? leg.paidBackMinor ?? 0 : 0), 0);
   const paidBack = cuts.map((leg) => {
     const title = leg.paidBackKind === 'terminal_refund_owed' && config.paymentMethods ? payBackDescriptor(config.paymentMethods, leg)?.title?.trim() : undefined;
     return { method: leg.method, amountMinor: leg.paidBackMinor!, kind: leg.paidBackKind!, ...(title ? { methodTitle: title } : {}) };
