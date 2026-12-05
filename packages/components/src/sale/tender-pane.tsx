@@ -7,7 +7,6 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState, type ComponentProps, type JSX } from 'react';
 import { Pressable, Text, TextInput, View } from 'react-native';
-import { defaultPaymentMethods } from '@tallyui/core';
 import { useFormatMoney, minorUnitDigits, wireMethodOf, type PaymentMethodDescriptor } from '@tallyui/core';
 import {
   payBackDescriptor, planPayBack,
@@ -217,8 +216,8 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
   const unavailable = blockedOf.flatMap(({ tile, key }) => key === null ? [] : [{ tile, key }]);
   // The till's own voids read manual methods only: sale.voidTender cannot give back what a reader charged.
   const tillMethods = offeredMethods(methods);
-  // uvp4b: the pay-back plan and its method title read the same list finalize plans with (opts.paymentMethods, unfiltered).
-  const planMethods = methods ?? defaultPaymentMethods();
+  // The pay-back plan and its method title read the sale's list, the one line removal and finalize use.
+  const planMethods = sale.paymentMethods;
   const descriptorOf = (id: string) => offered.find((method) => method.id === id);
   const method = state.methodId ? descriptorOf(state.methodId) ?? null : null;
   // A device method collects on its provider's reader (collectTerminalLeg); Send waits for a connected reader.

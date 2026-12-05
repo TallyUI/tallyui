@@ -17,7 +17,7 @@ let db: RxDatabase<{ pos_drafts: RxCollection }> | undefined;
 afterEach(async () => { cleanup(); await db?.remove(); db = undefined; });
 
 async function openDraft(legs: Leg[], overpaid: number, title: string, kind: 'pay-back' | 'store' | 'ordinary' | 'resend' = 'pay-back',
-  methods = [paymentMethodOf('cash'), { ...paymentMethodOf('external'), id: 'reader', title }]) {
+  methods = [paymentMethodOf('cash'), { ...paymentMethodOf('external'), id: 'reader', title }], paneMethods = methods) {
   db = await createRxDatabase({ name: `paybackpane${Math.random().toString(36).slice(2)}`,
     storage: wrappedValidateAjvStorage({ storage: getRxStorageMemory() }), multiInstance: false });
   await db.addCollections({ pos_drafts: { schema: orderDraftSchema } });
@@ -29,7 +29,7 @@ async function openDraft(legs: Leg[], overpaid: number, title: string, kind: 'pa
   for (const leg of legs) builder.addPayment({ ...leg, ...(kind === 'ordinary' ? {} : kind === 'store' ? { locked: true, storePaymentId: 'store-leg' } : { reopened: true }) });
   const draft = { ...builder.getSnapshot(), ...(kind === 'pay-back' ? { reopenedFor: 'unknown_variant' as const } : {}) };
   await writeOrderDraft(db.pos_drafts, draft);
-  render(<SaleHarness settings={settings} drafts={db.pos_drafts}>{(live) => <Tender sale={live} methods={methods} />}</SaleHarness>);
+  render(<SaleHarness settings={settings} drafts={db.pos_drafts} paymentMethods={methods}>{(live) => <Tender sale={live} methods={paneMethods} />}</SaleHarness>);
   await act(async () => { expect(await sale.resume(draft.id)).toBeNull(); });
   act(() => sale.startTender('cash'));
   expect(sale.stage.kind).toBe('tender');
@@ -64,13 +64,13 @@ it.each(['ordinary', 'resend', 'store'] as const)('V0: %s keeps its original cha
   else expect(screen.getByTestId('tender-change').textContent).toBe('Change €4.00');
 });
 
-it('V27: a device refund shows the reader title and matches the planned cut', async () => {
+it.each<[string, PaymentMethodDescriptor[] | undefined]>([['V27', undefined], ['V29', [paymentMethodOf('cash')]]])('%s: a device refund shows the reader title and matches the planned cut', async (_row, paneMethods) => {
   const external = paymentMethodOf('external');
   const methods: PaymentMethodDescriptor[] = [paymentMethodOf('cash'), { ...external, id: 'reader', title: 'Reader',
     capture: { mode: 'device', provider: 'stripe', hardware: null },
     capabilities: { ...external.capabilities, refunds: { via: 'device', partial: true } } }];
-  const draft = await openDraft([card], 400, 'Reader', 'pay-back', methods);
-  expect(planPayBack(draft.payments, 400, methods)).toEqual({ cuts: [{ paymentId: draft.payments[0].id, minor: 400, kind: 'terminal_refund_owed' }] });
+  const draft = await openDraft([card], 400, 'Reader', 'pay-back', methods, paneMethods);
+  expect(planPayBack(draft.payments, 400, sale.paymentMethods)).toEqual({ cuts: [{ paymentId: draft.payments[0].id, minor: 400, kind: 'terminal_refund_owed' }] });
   expect(screen.queryByTestId('tender-change')).toBeNull();
   expect(screen.getAllByTestId(/^tender-pay-back-/).map((row) => row.textContent)).toEqual(['Refund €4.00 to Reader']);
 });
@@ -79,4 +79,11 @@ it('V28: tendered cash change stays separate from the planned cash return', asyn
   await openDraft([{ ...cash, amountMinor: 1500, tenderedMinor: 2000, changeMinor: 500 }], 300, 'Card');
   expect(screen.getByTestId('tender-change').textContent).toBe('Change €5.00');
   expect(screen.getAllByTestId(/^tender-pay-back-/).map((row) => row.textContent)).toEqual(['Return €3.00 in cash']);
+});
+
+it('V30: a full cash return keeps the original change beside it', async () => {
+  const draft = await openDraft([card, { ...cash, amountMinor: 500, tenderedMinor: 1000, changeMinor: 500 }], 500, 'Card');
+  expect(planPayBack(draft.payments, 500, sale.paymentMethods)).toEqual({ cuts: [{ paymentId: draft.payments[1].id, minor: 500, kind: 'cash_returned' }] });
+  expect(screen.getByTestId('tender-change').textContent).toBe('Change €5.00');
+  expect(screen.getAllByTestId(/^tender-pay-back-/).map((row) => row.textContent)).toEqual(['Return €5.00 in cash']);
 });
