@@ -242,13 +242,14 @@ type TillOrder = { sessionId?: string; payments: readonly TillLeg[]; storeSettle
  * parked draft's `parkedTakenLegs`, the live sale's `registerView().takenLegs`), each counted only in its own `sessionId`; they are legs,
  * not `LedgerRow`s, because a row keeps no `methodId` to key by. Refunds and movements are not here: they are keyed
  * by the wire method. The map has no prototype, so a platform id such as `__proto__` or `toString` is a key like any other.
+ * A leg paid back to 0 (uvp, ruling Q6) is not taken, as in deriveDrawerTerms.
  */
 export function takingsByMethod(
   orders: readonly TillOrder[], sessionId: string, extra: readonly TillLeg[] = [],
 ): Record<string, DrawerTerm> {
   const takings: Record<string, DrawerTerm> = Object.create(null);
   for (const order of [...orders, { payments: extra }] as readonly TillOrder[]) {
-    for (const payment of countedTillPayments(order)) {
+    for (const payment of sentPayments(countedTillPayments(order))) {
       if ((payment.sessionId ?? order.sessionId) !== sessionId) continue;
       const term = (takings[legMethodId(payment)] ??= { amountMinor: 0, count: 0 });
       term.amountMinor += payment.amountMinor;

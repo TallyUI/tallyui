@@ -28,6 +28,24 @@ function finalizedSale(pricesIncludeTax: boolean, rounding?: TaxRounding, charge
   return { order, posOrder };
 }
 
+it('leaves a leg paid back to zero out of report payments and order counts by method', () => {
+  const report = reportOrderFromPosOrder({ ...finalizedSale(false).posOrder, totalMinor: 70, payments: [
+    { id: 'c', method: 'cash', amountMinor: 0, paidBackMinor: 100, paidBackKind: 'cash_returned' },
+    { id: 'e', method: 'external', amountMinor: 70, paidBackMinor: 30, paidBackKind: 'terminal_refund_owed' },
+  ] });
+  expect(report.payments).toStrictEqual([{ method: 'external', amountMinor: 70 }]);
+  const { rows } = salesFigures({ orders: [report], range: { from: '2000-01-01', to: '2100-01-01' }, timezone: 'UTC' }).payments;
+  expect(rows.map(({ method, orders }) => ({ method, orders }))).toStrictEqual([{ method: 'external', orders: 1 }]);
+});
+
+it('reports an ordinary zero cash leg when all the tendered cash was change', () => {
+  const report = reportOrderFromPosOrder({ ...finalizedSale(false).posOrder, totalMinor: 100, payments: [
+    { id: 'e', method: 'external', amountMinor: 100 },
+    { id: 'c', method: 'cash', amountMinor: 0, tenderedMinor: 20, changeMinor: 20 },
+  ] });
+  expect(report.payments).toStrictEqual([{ method: 'external', amountMinor: 100 }, { method: 'cash', amountMinor: 0 }]);
+});
+
 it('a report leaves out card legs the store could not capture', () => {
   const { posOrder } = finalizedSale(false);
   const report = reportOrderFromPosOrder({ ...posOrder, syncStatus: 'applied', storeOrderId: '900', payments: [
