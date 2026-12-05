@@ -316,7 +316,7 @@ describe('OrdersList', () => {
   it('offers Reopen but not Retry for an unknown_variant refusal', () => {
     const rejected = order('r', { syncStatus: 'rejected', error: { code: 'unknown_variant', message: 'gone' } });
     render(<OrdersList orders={[rejected]} onReopen={vi.fn()} onRetry={async () => 0} />);
-    expect(screen.getByRole('button', { name: 'Reopen' })).toBeTruthy();
+    expect(screen.getByTestId('order-r-reopen').getAttribute('aria-label')).toMatch(/^Reopen order /);
     expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
     expect(screen.getAllByText(refusals.unknown_variant)).toHaveLength(2);
   });
@@ -324,7 +324,7 @@ describe('OrdersList', () => {
   it('shows the unknown_variant refusal without either action when onReopen is absent', () => {
     const rejected = order('r', { syncStatus: 'rejected', error: { code: 'unknown_variant', message: 'gone' } });
     render(<OrdersList orders={[rejected]} onRetry={async () => 0} />);
-    expect(screen.queryByRole('button', { name: 'Reopen' })).toBeNull();
+    expect(screen.queryByTestId('order-r-reopen')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
     expect(screen.getAllByText(refusals.unknown_variant)).toHaveLength(2);
   });
