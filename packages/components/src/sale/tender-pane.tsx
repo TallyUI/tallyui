@@ -10,7 +10,7 @@ import { Pressable, Text, TextInput, View } from 'react-native';
 import { useFormatMoney, minorUnitDigits, wireMethodOf, type PaymentMethodDescriptor } from '@tallyui/core';
 import {
   payBackDescriptor, planPayBack,
-  activePlan, CASH_PICK_ENTRIES_MAX, changeMinor, countsTowardPaid, driverForMethod, evenSplitShareMinor, inMotionMinor, isInMotion, legStatus, lockedRefundDueMinor, nearestPayableCash, percentOfMinor, planLegs, quickTenderedAmounts, remainderEntriesMinor, roundedPickTarget, tenderRounding, tillLegsTheStoreRefuses, writeOffLeg,
+  activePlan, CASH_PICK_ENTRIES_MAX, changeMinor, countsTowardPaid, driverForMethod, evenSplitShareMinor, inMotionMinor, isInMotion, legStatus, nearestPayableCash, percentOfMinor, planLegs, quickTenderedAmounts, remainderEntriesMinor, roundedPickTarget, tenderRounding, tillLegsTheStoreRefuses, writeOffLeg,
   type PaymentDriver, type PaymentDriverRegistry, type TenderAction, type TenderKey, type TenderPlan, type TenderState, type useSale,
 } from '@tallyui/pos';
 import { cn } from '@tallyui/theme';
@@ -23,6 +23,7 @@ import { offeredMethods, tenderOf } from './offered-methods';
 import { heldTillLeg } from './held-leg';
 import { CancelPaymentView, cancelLegs, legDescriptor, voidableLeg } from './cancel-payment-view';
 import { cancelLine, legTitle, TenderLedger } from './tender-ledger';
+import { refundDueMinor, tillChangeMinor } from './till-change';
 import { claimTake, releaseTake, useTakeInFlight } from './take-in-flight';
 import { ReaderConnection } from './reader-connection';
 import { TerminalLegView, type TerminalLegPhase } from './terminal-leg-view';
@@ -326,13 +327,12 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
   const sendBlocked = device && (!ready || unavailableKey(driver) !== null);
   const canComplete = !pending && balance === 0 && !order.payments.some(isInMotion) && refused.length === 0;
   // ADR-090 gate 36 (desk Q4): changeDueMinor counts locked legs; what they hold beyond the total is the store's refund due, never till change.
-  const refundDue = Math.min(order.changeDueMinor, lockedRefundDueMinor(order));
+  const refundDue = refundDueMinor(order);
   // Match uvp2's finalizeOrder pay-back condition term for term.
   const payBack = order.reopenedFor === 'unknown_variant' && !order.storeOrder && !order.afterClose && order.paidMinor > order.totalMinor;
   const payBackPlan = payBack && planPayBack(order.payments, order.paidMinor - order.totalMinor, planMethods);
   const cuts = payBackPlan && 'cuts' in payBackPlan ? payBackPlan.cuts : undefined;
-  const tenderedChange = order.payments.reduce((sum, leg) => sum + (!leg.locked && countsTowardPaid(leg) ? leg.changeMinor ?? 0 : 0), 0);
-  const tillChange = cuts ? tenderedChange : order.changeDueMinor - refundDue + tenderedChange;
+  const tillChange = tillChangeMinor(order, planMethods);
 
   function takeInput(method: PaymentMethodDescriptor) {
     const tender = tenderOf(method);

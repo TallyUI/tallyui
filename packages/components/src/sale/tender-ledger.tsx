@@ -212,7 +212,7 @@ export function TenderLedger({ sale, methods, closing = false, confirmVoid = fal
   </View>;
   if (!closing) return legs;
 
-  const tillChange = tillChangeMinor(order);
+  const tillChange = tillChangeMinor(order, sale.paymentMethods);
   const row = (label: string, minor: number) => <View className="flex-row justify-between">
     <Text className="text-sm text-muted-foreground">{label}</Text><Text className="text-sm text-foreground">{money(minor)}</Text>
   </View>;

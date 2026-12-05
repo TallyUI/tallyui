@@ -6,6 +6,7 @@ import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
 import { paymentMethodOf, type PaymentMethodDescriptor } from '@tallyui/core';
 import { createOrderBuilder, orderDraftSchema, planPayBack, writeOrderDraft } from '@tallyui/pos';
 import { Tender } from '../sale/tender';
+import { tillChangeMinor } from '../sale/till-change';
 import { pricing, SaleHarness, sale } from './sale-harness';
 
 const settings = { ...pricing, taxRatesPpm: { default: 0 } };
@@ -86,4 +87,18 @@ it('V30: a full cash return keeps the original change beside it', async () => {
   expect(planPayBack(draft.payments, 500, sale.paymentMethods)).toEqual({ cuts: [{ paymentId: draft.payments[1].id, minor: 500, kind: 'cash_returned' }] });
   expect(screen.getByTestId('tender-change').textContent).toBe('Change €5.00');
   expect(screen.getAllByTestId(/^tender-pay-back-/).map((row) => row.textContent)).toEqual(['Return €5.00 in cash']);
+});
+
+it.each<[string, Leg[], number, number, Parameters<typeof openDraft>[3]?]>([
+  ['V1', [cash], 400, 0],
+  ['V3', [card], 400, 0],
+  ['V5', [card, { ...cash, amountMinor: 200 }], 600, 0],
+  ['V28', [{ ...cash, amountMinor: 1500, tenderedMinor: 2000, changeMinor: 500 }], 300, 500],
+  ['V30', [card, { ...cash, amountMinor: 500, tenderedMinor: 1000, changeMinor: 500 }], 500, 500],
+  ['V8', [{ ...card, captureMode: 'server', paymentIntentId: 'intent' }], 400, 400],
+  ['V0 ordinary', [cash], 400, 400, 'ordinary'],
+  ['V0 store', [card], 400, 0, 'store'],
+])('M10 %s: tillChangeMinor reports the change handed back', async (_row, legs, overpaid, expected, kind) => {
+  await openDraft(legs, overpaid, 'Card', kind);
+  expect(tillChangeMinor(sale.order, sale.paymentMethods)).toBe(expected);
 });
