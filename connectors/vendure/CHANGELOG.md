@@ -1,5 +1,17 @@
 # @tallyui/connector-vendure
 
+## 6.14.0
+
+### Minor Changes
+
+- bb3a222: Use the new `customFields` option to select product and variant fields by name. Their values are stored on `doc.customFields` and `doc.variants[i].customFields`, respectively. The product schema moves to v4, so products resync once on upgrade. Without field lists, the queries are unchanged.
+
+### Patch Changes
+
+- 2e79454: `ConnectorAuth.signIn` takes the till's other stored credentials as `init.credentials`. Vendure's sign-in now reads the store's capabilities with them, so a multi-channel server answers for the till's channel (pass `{ credentials: { channel_token } }`). Without them, sign-in behaves as before.
+- Updated dependencies [2e79454]
+  - @tallyui/core@6.14.0
+
 ## 6.13.0
 
 ### Patch Changes

@@ -1,5 +1,11 @@
 # @tallyui/core
 
+## 6.14.0
+
+### Minor Changes
+
+- 2e79454: `ConnectorAuth.signIn` takes the till's other stored credentials as `init.credentials`. Vendure's sign-in now reads the store's capabilities with them, so a multi-channel server answers for the till's channel (pass `{ credentials: { channel_token } }`). Without them, sign-in behaves as before.
+
 ## 6.13.0
 
 ### Minor Changes
