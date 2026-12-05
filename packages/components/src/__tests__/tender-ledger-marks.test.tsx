@@ -71,6 +71,13 @@ it('M5: external legs and cancelled cash legs omit Tendered', () => {
   expect(screen.queryByTestId(`${cash}-tendered`)).toBeNull();
 });
 
+it('M5b: an external leg with a tendered amount omits Tendered', () => {
+  start();
+  act(() => { sale.addTender({ method: 'external', amountMinor: 500, tenderedMinor: 500 }); });
+  expect(sale.order.payments[0].tenderedMinor).toBe(500);
+  expect(screen.queryByTestId(`tender-leg-${sale.order.payments[0].id}-tendered`)).toBeNull();
+});
+
 it('M8: the pane alone still shows the cash handed back', () => {
   start(undefined, true);
   takeCash(2000);
