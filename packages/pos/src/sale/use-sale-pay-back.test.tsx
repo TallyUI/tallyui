@@ -20,7 +20,7 @@ import { closureSchema, registerSessionCreator } from '../register/schemas';
 import { closeSession, writeClosure, type ClosureCollection, type RegisterSessionCollection } from '../register/session-store';
 import { createTaxContext, TaxProvider } from '../tax';
 import { CUSTOMER_RETAX_REFUSED, REOPEN_COUPON_LINES, REOPEN_LAST_LINE, REOPEN_LEG_NOT_REFUNDABLE, REOPEN_SERVER_LEG,
-  REOPEN_SESSION_CLOSED, REOPEN_ROUNDING_CHANGED, REOPEN_LINE_UNAVAILABLE, SALE_HAS_PAYMENT, useSale } from './use-sale';
+  REOPEN_SESSION_CLOSED, REOPEN_ROUNDING_CHANGED, REOPEN_LINE_UNAVAILABLE, REOPEN_LINE_STILL_SOLD, SALE_HAS_PAYMENT, useSale } from './use-sale';
 
 const currency = 'EUR', registerId = 'register-a', sessionId = 'session-a', capabilities = { orderCreate: 12, cashRounding: true };
 let db: RxDatabase<{ pos_orders: RxCollection<PosOrder>; order_drafts: RxCollection; register_sessions: RegisterSessionCollection; closures: ClosureCollection }>;
@@ -39,7 +39,7 @@ afterEach(async () => { cleanup(); vi.restoreAllMocks(); await db.remove(); });
 type Options = Parameters<typeof useSale>[1];
 type Leg = Omit<Payment, 'id'> & { id?: string };
 type Fixture = { prices?: number[]; rate?: number; inclusive?: boolean; percent?: number; coupon?: number; oldEntry?: number;
-  legs?: Leg[]; code?: string; fee?: number };
+  legs?: Leg[]; code?: string; fee?: number; gone?: string };
 const taxProps = ({ inclusive = false, rate = 0 }: Fixture) => ({ pricesIncludeTax: inclusive, ratesPpm: { default: rate } });
 const line = (productId: string, amount: number) => ({ productId, variantId: productId, name: productId, unitPrice: { amount, currency } });
 const cash = (amountMinor: number): Leg => ({ method: 'cash', amountMinor });
@@ -50,6 +50,7 @@ function cashMethods(mode: NonNullable<PaymentRounding>['mode'] = 'nearest', inc
   return [{ ...method, defaults: { ...method.defaults, rounding: { mode, incrementMinor } } }, paymentMethodOf('external')];
 }
 const deps = (config: Fixture) => ({ orders: db.pos_orders, drafts: db.order_drafts, sessions: db.register_sessions, closures: db.closures,
+  ...(config.gone ? { variantGone: (productId: string) => productId === config.gone } : {}),
   capabilities, taxContext: createTaxContext(taxProps(config)) });
 async function refused(config: Fixture) {
   const builder = createOrderBuilder({ currency, taxContext: deps(config).taxContext });
@@ -130,7 +131,7 @@ it.each([
   { row: 'B2up', config: { prices: [101, 2], oldEntry: -3 }, mode: 'up', minor: -1, total: 100, amounts: [100] },
 ] satisfies { row: string; config: Fixture; mode: NonNullable<PaymentRounding>['mode']; minor: number; total: number; amounts: number[] }[])(
   '$row: re-works the rounding without asking for more or paying back cash', async ({ config, mode, minor, total, amounts }) => {
-    const sale = await reopened(config, { paymentMethods: cashMethods(mode, 5) });
+    const sale = await reopened({ ...config, gone: 'item-1' }, { paymentMethods: cashMethods(mode, 5) });
     remove(sale);
     expect(sale.current.error).toBeNull();
     const draft = sale.current.order, entries = [{ paymentId: draft.payments.at(-1)!.id, minor }];
@@ -152,17 +153,18 @@ it.each([
   });
 
 it('B3: refuses removal of the last line even when a fee would keep the total positive', async () => {
-  const sale = await reopened({ prices: [100], fee: 10 });
+  const sale = await reopened({ prices: [100], fee: 10, gone: 'item-0' });
   expectRefused(sale, REOPEN_LAST_LINE);
-  const { payload } = toOrderCreateEnvelope(await complete(sale), 'dev-1');
-  expect(payload).toMatchObject({ totalMinor: 110, lines: [{ unitPriceMinor: 100 }], fees: [{ name: 'Fee', amountMinor: 10 }] });
+  expect(sale.current.order).toMatchObject({ totalMinor: 110, lineItems: [{ unitPrice: { amount: 100 } }], fees: [{ name: 'Fee', amountMinor: 10 }] });
+  await act(async () => { await sale.current.complete(); });
+  expect(sale.current.error).toBe(REOPEN_LINE_UNAVAILABLE);
 });
 
 it.each([
   { row: 'B5', opts: { capabilities: { orderCreate: 12 }, paymentMethods: cashMethods('nearest', 5) } },
   { row: 'B6', opts: { paymentMethods: defaultPaymentMethods() } },
 ])('$row: pays back one on the last cash leg without rounding', async ({ opts }) => {
-  const sale = await reopened({ prices: [103, 1], legs: [cash(50), cash(54)] }, opts);
+  const sale = await reopened({ prices: [103, 1], legs: [cash(50), cash(54)], gone: 'item-1' }, opts);
   remove(sale);
   expect(sale.current.error).toBeNull();
   expect(sale.current.order.totalMinor).toBe(103);
@@ -176,7 +178,7 @@ it.each([
 });
 
 it('U1: removes a whole line, pays back cash once, and does not allow undo', async () => {
-  const sale = await reopened(), gone = sale.current.order.lineItems[1].id;
+  const sale = await reopened({ gone: 'item-1' }), gone = sale.current.order.lineItems[1].id;
   const before = sale.current.removal('line', gone)!;
   remove(sale);
   expect(sale.current.removal('line', gone)).toBeNull();
@@ -192,6 +194,48 @@ async function reopenWithLookup(config: Fixture = {}, variantGone = (productId: 
   const id = await reopenRefusedOrder(row.id, { ...deps(config), variantGone });
   return { sale: (await resume(id, config, opts)).result, row };
 }
+
+it('R1: refusing the unmarked line leaves the order, payments and rounding untouched', async () => {
+  const sale = await reopened({ gone: 'item-1' });
+  const { payments, cashRoundings } = sale.current.order;
+  expectRefused(sale, REOPEN_LINE_STILL_SOLD, 0);
+  expect(sale.current.order.payments).toEqual(payments);
+  expect(sale.current.order.cashRoundings).toEqual(cashRoundings);
+});
+
+it('R2: removing the marked line completes with 70 kept and 30 paid back in cash', async () => {
+  const sale = await reopened({ gone: 'item-1' });
+  remove(sale, 1);
+  expect(sale.current.error).toBeNull();
+  expect(sale.current.order.lineItems.map((item) => item.productId)).toEqual(['item-0']);
+  expect(await complete(sale)).toMatchObject({ refundDueMinor: 30, payments: [{ method: 'cash', amountMinor: 70, paidBackMinor: 30 }] });
+});
+
+it('R3: without a variantGone lookup neither line can be removed', async () => {
+  const sale = await reopened();
+  expectRefused(sale, REOPEN_LINE_STILL_SOLD, 0);
+  expectRefused(sale, REOPEN_LINE_STILL_SOLD, 1);
+});
+
+it('R4: an unpaid plain sale still allows either line to be removed', () => {
+  const sale = renderSale().result;
+  act(() => {
+    sale.current.addCustomLine({ name: 'First', priceMinor: 70 });
+    sale.current.addCustomLine({ name: 'Second', priceMinor: 30 });
+  });
+  remove(sale, 0);
+  expect(sale.current.order.lineItems.map((item) => item.name)).toEqual(['Second']);
+  remove(sale, 0);
+  expect(sale.current.order.lineItems).toEqual([]);
+  expect(sale.current.error).toBeNull();
+});
+
+it('R5: an unmarked remaining line refuses before the last-line pay-back check', async () => {
+  const sale = await reopened({ gone: 'item-1' });
+  remove(sale, 1);
+  expect(sale.current.order.lineItems).toHaveLength(1);
+  expectRefused(sale, REOPEN_LINE_STILL_SOLD, 0);
+});
 
 it('G5: a marked line prevents completion before the successor is saved', async () => {
   const onSaleCompleted = vi.fn(async (order: PosOrder) => { await db.pos_orders.insert(order); });
@@ -239,19 +283,19 @@ it('G9: when no line is gone the original sale total completes intact', async ()
 
 it('U5: cuts the custom refundable external method only after exhausting cash', async () => {
   const method = { ...paymentMethodOf('external'), id: 'bank' };
-  const sale = await reopened({ legs: [cash(20), { ...external(80), methodId: 'bank' }] }, { paymentMethods: [method] });
+  const sale = await reopened({ legs: [cash(20), { ...external(80), methodId: 'bank' }], gone: 'item-1' }, { paymentMethods: [method] });
   remove(sale);
   expect((await complete(sale)).payments).toMatchObject([{ amountMinor: 0, paidBackMinor: 20 },
     { amountMinor: 70, paidBackMinor: 10, paidBackKind: 'terminal_refund_owed' }]);
 });
 
 it.each([['U8', [server(100)]], ['U10', [cash(20), server(80)]]] as const)('%s: restores the first line when the cut reaches the reader', async (_row, legs) => {
-  const sale = await reopened({ legs: [...legs] });
+  const sale = await reopened({ legs: [...legs], gone: 'item-0' });
   expectRefused(sale, REOPEN_SERVER_LEG);
 });
 
 it('U9: leaves the reader payment unchanged when cash covers the refund', async () => {
-  const reader = server(60), sale = await reopened({ legs: [cash(40), reader] });
+  const reader = server(60), sale = await reopened({ legs: [cash(40), reader], gone: 'item-1' });
   remove(sale);
   const stored = await complete(sale);
   expect(stored.payments[1]).toMatchObject(reader);
@@ -260,11 +304,11 @@ it('U9: leaves the reader payment unchanged when cash covers the refund', async 
 });
 
 it.each([['U11', [100]], ['U35', [100, 0]]] as const)('%s: refuses an empty or free remainder', async (_row, prices) => {
-  expectRefused(await reopened({ prices: [...prices] }), REOPEN_LAST_LINE);
+  expectRefused(await reopened({ prices: [...prices], gone: 'item-0' }), REOPEN_LAST_LINE);
 });
 
 it('U12, U37: a parked exact carry still blocks removal; reopening without coupons allows it', async () => {
-  const config = { coupon: 10 }, row = await refused(config);
+  const config = { coupon: 10, gone: 'item-0' }, row = await refused(config);
   await reopenRefusedOrder(row.id, deps(config));
   const first = await resume(row.id);
   expectRefused(first.result, REOPEN_COUPON_LINES);
@@ -274,7 +318,7 @@ it('U12, U37: a parked exact carry still blocks removal; reopening without coupo
   const second = await resume(row.id);
   expectRefused(second.result, REOPEN_COUPON_LINES);
   second.unmount();
-  await reopenRefusedOrder(row.id, deps(config), { withoutCoupons: true });
+  await reopenRefusedOrder(row.id, deps({ ...config, gone: 'item-1' }), { withoutCoupons: true });
   const dropped = (await resume(row.id)).result;
   remove(dropped);
   expect(dropped.current.error).toBeNull();
@@ -284,7 +328,7 @@ it('U12, U37: a parked exact carry still blocks removal; reopening without coupo
 it.each([
   ['U13 nearest', 103, 5, 'nearest', 2], ['U38 up', 101, 5, 'up', 4], ['U38 down', 104, 5, 'down', -4], ['U38 tie', 105, 10, 'nearest', 5],
 ] as const)('%s: re-derives the entry on the last cash leg still positive', async (_row, goods, increment, mode, delta) => {
-  const sale = await reopened({ prices: [goods, 200 - goods], legs: [cash(100), cash(90), cash(10)] }, { paymentMethods: cashMethods(mode, increment) });
+  const sale = await reopened({ prices: [goods, 200 - goods], legs: [cash(100), cash(90), cash(10)], gone: 'item-1' }, { paymentMethods: cashMethods(mode, increment) });
   remove(sale);
   const owner = goods + delta > 100 ? 1 : 0;
   expect(sale.current.order.cashRoundings).toEqual([{ paymentId: sale.current.order.payments[owner].id, minor: delta }]);
@@ -294,7 +338,7 @@ it.each([
 });
 
 it('U38 zero: a write-off follows the remaining external leg', async () => {
-  const sale = await reopened({ prices: [71, 29], legs: [external(70), cash(30)] }, { paymentMethods: cashMethods() });
+  const sale = await reopened({ prices: [71, 29], legs: [external(70), cash(30)], gone: 'item-1' }, { paymentMethods: cashMethods() });
   remove(sale);
   expect(sale.current.order.cashRoundings).toEqual([{ paymentId: sale.current.order.payments[0].id, minor: -1 }]);
   const stored = await complete(sale);
@@ -303,7 +347,7 @@ it('U38 zero: a write-off follows the remaining external leg', async () => {
 });
 
 it.each([['U39', 0], ['U40', 1]] as const)('%s: leaves no rounding when the non-cash leg covers all goods', async (_row, oldEntry) => {
-  const sale = await reopened({ prices: [70, 30 - oldEntry], legs: [cash(20), external(80)], oldEntry }, { paymentMethods: cashMethods() });
+  const sale = await reopened({ prices: [70, 30 - oldEntry], legs: [cash(20), external(80)], oldEntry, gone: 'item-1' }, { paymentMethods: cashMethods() });
   if (oldEntry) expect(sale.current.order.cashRoundings?.[0].minor).toBe(oldEntry);
   remove(sale);
   expect(sale.current.order.cashRoundings).toBeUndefined();
@@ -313,7 +357,7 @@ it.each([['U39', 0], ['U40', 1]] as const)('%s: leaves no rounding when the non-
 });
 
 it.each([['U14', false, 10], ['U15', true, 0], ['U16', false, 0]] as const)('%s: matches a fresh kept line, including tax and discount', async (_row, inclusive, percent) => {
-  const config = { prices: [103, 97], inclusive, rate: 200000, percent }, sale = await reopened(config);
+  const config = { prices: [103, 97], inclusive, rate: 200000, percent }, sale = await reopened({ ...config, gone: 'item-1' });
   remove(sale);
   const fresh = createOrderBuilder({ currency, taxContext: deps(config).taxContext });
   fresh.addLine(line('item-0', 103));
@@ -363,7 +407,7 @@ it.each([false, true])('U19/U20: ordinary sale, captured leg = %s', (captured) =
 });
 
 it('U20b: a new live leg disables pay-back removal', async () => {
-  const sale = await reopened({ coupon: 10 }, {}, true);
+  const sale = await reopened({ coupon: 10, gone: 'item-0' }, {}, true);
   act(() => { expect(sale.current.addTender({ method: 'cash', amountMinor: 10 })).not.toBeNull(); });
   expect(sale.current.order.payments.map((leg) => leg.reopened)).toEqual([true, undefined]);
   expectRefused(sale, SALE_HAS_PAYMENT);
@@ -381,7 +425,7 @@ async function expectSessionRefusal(sale: Sale) {
 }
 
 it.each([undefined, 'session-b'])('U21/U42: park, close the session, resume with %s', async (nextId) => {
-  const first = await reopened(), id = first.current.order.id;
+  const first = await reopened({ gone: 'item-1' }), id = first.current.order.id;
   remove(first);
   await act(async () => { expect(await first.current.park()).toBeNull(); });
   await closeSession(db.register_sessions, sessionId, { counted: { cash: 100 } });
@@ -392,13 +436,13 @@ it.each([undefined, 'session-b'])('U21/U42: park, close the session, resume with
 });
 
 it('U41: even a legacy leg with no session stamp blocks completion', async () => {
-  const sale = await reopened({ legs: [cash(50), { ...external(50), sessionId: undefined }] });
+  const sale = await reopened({ legs: [cash(50), { ...external(50), sessionId: undefined }], gone: 'item-1' });
   remove(sale);
   await expectSessionRefusal(sale);
 });
 
 it('U43: an actually closed session at stamp time refuses without recording a late sale', async () => {
-  const sale = await reopened();
+  const sale = await reopened({ gone: 'item-1' });
   remove(sale);
   await closeSession(db.register_sessions, sessionId, { counted: { cash: 100 } });
   const facts = vi.spyOn(registerFactsLogger, 'warn');
@@ -407,7 +451,7 @@ it('U43: an actually closed session at stamp time refuses without recording a la
 });
 
 it('U22: coupons take precedence on an after-close carry; without them it is still not editable', async () => {
-  const config = { coupon: 10 }, row = await refused(config);
+  const config = { coupon: 10, gone: 'item-0' }, row = await refused(config);
   await ensureRegister(db.register_sessions, 'web');
   const closed = await closeSession(db.register_sessions, sessionId, { counted: { cash: 90 } });
   await writeClosure({ closures: db.closures, register: db.register_sessions, storeKey: 'store', counted: 90, otherTenders: {},
@@ -423,7 +467,7 @@ it('U22: coupons take precedence on an after-close carry; without them it is sti
 });
 
 it('U23: park and resume preserve the removal, discount basis, rounding and pay-back', async () => {
-  const sale = await reopened({ prices: [103, 97], percent: 10 }, { paymentMethods: cashMethods() });
+  const sale = await reopened({ prices: [103, 97], percent: 10, gone: 'item-1' }, { paymentMethods: cashMethods() });
   remove(sale);
   const before = sale.current.order;
   expect(before.totalMinor).toBe(95);
@@ -437,7 +481,7 @@ it('U23: park and resume preserve the removal, discount basis, rounding and pay-
 });
 
 it('U36a: a coupon drop and removal that balance exactly need no pay-back', async () => {
-  const sale = await reopened({ coupon: 30 }, {}, true);
+  const sale = await reopened({ coupon: 30, gone: 'item-1' }, {}, true);
   remove(sale);
   const stored = await complete(sale);
   expect(stored.payments[0]).not.toHaveProperty('paidBackMinor');
@@ -445,7 +489,7 @@ it('U36a: a coupon drop and removal that balance exactly need no pay-back', asyn
 });
 
 it('U36b: after a coupon drop an underpaid remainder keeps its original rounding', async () => {
-  const sale = await reopened({ coupon: 40, oldEntry: 1 }, { paymentMethods: cashMethods() }, true);
+  const sale = await reopened({ coupon: 40, oldEntry: 1, gone: 'item-1' }, { paymentMethods: cashMethods() }, true);
   const before = sale.current.order;
   remove(sale);
   expect(sale.current.error).toBeNull();
@@ -458,21 +502,22 @@ it('U36b: after a coupon drop an underpaid remainder keeps its original rounding
 it.each([true, false])('U34L/U32N: the blocked external method is labelled only when known (%s)', async (known) => {
   const method = paymentMethodOf('external');
   const bank = { ...method, id: 'bank', title: 'Bank transfer', capabilities: { ...method.capabilities, refunds: { via: 'manual', partial: false } } };
-  const sale = await reopened({ legs: [cash(20), { ...external(80), methodId: 'bank' }] }, { paymentMethods: known ? [bank] : [method] });
+  const sale = await reopened({ legs: [cash(20), { ...external(80), methodId: 'bank' }], gone: 'item-0' }, { paymentMethods: known ? [bank] : [method] });
   const fallback = "This payment method can't give a part refund, so this item can't be removed. Ask a manager.";
   expect(REOPEN_LEG_NOT_REFUNDABLE).toBe(fallback);
   expectRefused(sale, known ? "Bank transfer can't give a part refund, so this item can't be removed. Ask a manager." : fallback);
 });
 
 it('C1: a kept rounding entry prevents paying its leg back to zero', async () => {
-  const sale = await reopened({ prices: [103, 2], legs: [cash(100), cash(1)], oldEntry: -2 }, { paymentMethods: defaultPaymentMethods() });
+  const sale = await reopened({ prices: [103, 2], legs: [cash(100), cash(1)], oldEntry: -2, gone: 'item-1' }, { paymentMethods: defaultPaymentMethods() });
   expectRefused(sale, REOPEN_ROUNDING_CHANGED, 1);
   expect(sale.current.order.lineItems).toHaveLength(2);
-  await complete(sale);
+  await act(async () => { await sale.current.complete(); });
+  expect(sale.current.error).toBe(REOPEN_LINE_UNAVAILABLE);
 });
 
 it('C2: a capped rounding entry of a whole step refuses the removal', async () => {
-  const sale = await reopened({ prices: [101, 2], oldEntry: -3 }, { paymentMethods: cashMethods('nearest', 1) });
+  const sale = await reopened({ prices: [101, 2], oldEntry: -3, gone: 'item-1' }, { paymentMethods: cashMethods('nearest', 1) });
   expectRefused(sale, REOPEN_ROUNDING_CHANGED, 1);
 });
 

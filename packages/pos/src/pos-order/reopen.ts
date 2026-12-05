@@ -49,7 +49,7 @@ export async function reopenRefusedOrder(orderId: string, deps: {
   /** Reopen of an unknown_variant refusal only: true when the catalogue definitely no longer sells the line's variant
    * (deleted or disabled; a simple product is asked with its product id and no variantId). That line comes back marked
    * `unavailable`, and complete() refuses until it is removed. Answer false while unsure (catalogue not loaded): a wrong
-   * true blocks the sale until the line is taken off. Absent: no line is marked (the pre-#1816 behaviour). */
+   * true blocks the sale until the line is taken off. Absent: no line is marked (the pre-#1816 behaviour). Only a marked line can be removed from the reopened sale (REOPEN_LINE_STILL_SOLD). */
   variantGone?: (productId: string, variantId?: string) => boolean;
   now?: () => Date;
   /** The store's capabilities: a coupon carry needs `orderCreate` 4 or more; absent counts as 1, as in finalize. */

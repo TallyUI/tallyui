@@ -88,6 +88,8 @@ export const REOPEN_SESSION_CLOSED = "The register session this sale was paid in
 export const REOPEN_ROUNDING_CHANGED = "The cash rounding on this till has changed since this sale was paid, so it can't be finished here. Ask a manager.";
 /** #1816: a reopened unknown_variant sale still has a line whose variant the store no longer sells. */
 export const REOPEN_LINE_UNAVAILABLE = 'An item on this sale is no longer sold by the store. Remove it before finishing the sale.';
+/** #1816 (desk, 5 Dec 2026): on a reopened unknown_variant sale only a line marked `unavailable` can be removed. */
+export const REOPEN_LINE_STILL_SOLD = 'Only an item the store no longer sells can be removed from this sale.';
 /** removeTender refuses a taken leg with this: it is voided, never removed (ADR-072 d3, amended 2026-11-22). */
 export const PAYMENT_TAKEN = 'This payment was taken. Void it instead of removing it.';
 export const CARD_PAYMENT_ON_READER = 'This card payment is still on the reader. Finish or cancel it on the reader, then remove it.';
@@ -734,6 +736,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     const builder = builderNow.current, snapshot = builder.getSnapshot();
     if (snapshot.coupons?.length || snapshot.discounts.some((discount) => discount.couponCode !== undefined) || carriedCoupon()) return REOPEN_COUPON_LINES;
     if (snapshot.afterClose) return SALE_HAS_PAYMENT;
+    const target = snapshot.lineItems.find((item) => item.id === lineId); if (target && target.unavailable !== true) return REOPEN_LINE_STILL_SOLD;
     const before = result.removal('line', lineId);
     if (!before) return null;
     builder.removeItem(lineId);
