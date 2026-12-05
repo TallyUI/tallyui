@@ -20,7 +20,7 @@ import { closureSchema, registerSessionCreator } from '../register/schemas';
 import { closeSession, writeClosure, type ClosureCollection, type RegisterSessionCollection } from '../register/session-store';
 import { createTaxContext, TaxProvider } from '../tax';
 import { CUSTOMER_RETAX_REFUSED, REOPEN_COUPON_LINES, REOPEN_LAST_LINE, REOPEN_LEG_NOT_REFUNDABLE, REOPEN_SERVER_LEG,
-  REOPEN_SESSION_CLOSED, SALE_HAS_PAYMENT, useSale } from './use-sale';
+  REOPEN_SESSION_CLOSED, REOPEN_ROUNDING_CHANGED, SALE_HAS_PAYMENT, useSale } from './use-sale';
 
 const currency = 'EUR', registerId = 'register-a', sessionId = 'session-a', capabilities = { orderCreate: 12, cashRounding: true };
 let db: RxDatabase<{ pos_orders: RxCollection<PosOrder>; order_drafts: RxCollection; register_sessions: RegisterSessionCollection; closures: ClosureCollection }>;
@@ -406,4 +406,24 @@ it.each([true, false])('U34L/U32N: the blocked external method is labelled only 
   const fallback = "This payment method can't give a part refund, so this item can't be removed. Ask a manager.";
   expect(REOPEN_LEG_NOT_REFUNDABLE).toBe(fallback);
   expectRefused(sale, known ? "Bank transfer can't give a part refund, so this item can't be removed. Ask a manager." : fallback);
+});
+
+it('C1: a kept rounding entry prevents paying its leg back to zero', async () => {
+  const sale = await reopened({ prices: [103, 2], legs: [cash(100), cash(1)], oldEntry: -2 }, { paymentMethods: defaultPaymentMethods() });
+  expectRefused(sale, REOPEN_ROUNDING_CHANGED, 1);
+  expect(sale.current.order.lineItems).toHaveLength(2);
+  await complete(sale);
+});
+
+it('C2: a capped rounding entry of a whole step refuses the removal', async () => {
+  const sale = await reopened({ prices: [101, 2], oldEntry: -3 }, { paymentMethods: cashMethods('nearest', 1) });
+  expectRefused(sale, REOPEN_ROUNDING_CHANGED, 1);
+});
+
+it('C3: a reopened sale with rounding entries cannot finish without the capability', async () => {
+  const sale = await reopened({ prices: [101, 2], oldEntry: -3 }, { capabilities: { orderCreate: 12 }, paymentMethods: cashMethods('nearest', 5) });
+  await act(async () => { await sale.current.complete(); });
+  expect(sale.current.error).toBe(REOPEN_ROUNDING_CHANGED);
+  expect(sale.current.error).not.toMatch(/^finalize:/);
+  expect((await db.pos_orders.find().exec()).map((row) => row.id)).toEqual([sale.current.order.id]);
 });
