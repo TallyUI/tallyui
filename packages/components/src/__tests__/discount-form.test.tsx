@@ -204,6 +204,18 @@ describe('DiscountForm coupon tab', () => {
     expect(onApplyCoupon).toHaveBeenCalledExactlyOnceWith('SAVE10');
   });
 
+  it('CT7: picking a coupon after searching keeps it selected for Apply', async () => {
+    const onApplyCoupon = vi.fn().mockResolvedValue(null);
+    renderTabs(onApplyCoupon);
+    press('add-coupon-combobox');
+    search('vi');
+    press('add-coupon-option-VIP');
+    expect(screen.getByTestId('add-coupon-combobox').textContent).toBe('VIP');
+    expect(submit().getAttribute('aria-disabled')).toBeNull();
+    await act(async () => { fireEvent.click(submit()); });
+    expect(onApplyCoupon).toHaveBeenCalledExactlyOnceWith('VIP');
+  });
+
   it('dialog without onApplyCoupon: no Quick discount / Coupon tabs, today\'s body', () => {
     render(<DiscountForm layout="dialog" currency="EUR" onApply={vi.fn()} onClose={vi.fn()} coupons={COUPONS} />);
     expect(screen.queryByTestId('add-discount-kind-quick')).toBeNull();
