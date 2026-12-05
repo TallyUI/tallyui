@@ -7952,7 +7952,8 @@ interface OrderCreatePayload {
   - From 6.11 a server leg is minted with a UUIDv7 when it is added (`use-sale.ts` `addOne`), and finalize keeps it. finalize refuses a server leg whose id is not a UUID.
   - A leg taken on 6.8 to 6.10 by a host that set `captureMode: 'server'` by hand, and parked, has a builder id. Under the UUID guard alone that sale could never complete: the leg cannot be removed (taken) or voided (not pending) (review Q4).
 - **Decision.**
-  - **One id (6.11+).** A server leg's builder id is its collect's `clientPaymentId`, the stored payment id and order.create's `clientPaymentId`. The stored payment also keeps `captureMode` and `paymentIntentId` (`pos_orders` v27). Nothing new goes over the wire. Finalize never mints a server leg's id; it comes from the leg.
+  - **One id (6.11+).** A server leg's builder id is its collect's `clientPaymentId`, the stored payment id and order.create's `clientPaymentId`. The stored payment also keeps `captureMode` and `paymentIntentId` (`pos_orders` v27). Nothing new went over the wire then; since 6.14 the PaymentIntent rides in `reference` (next bullet). Finalize never mints a server leg's id; it comes from the leg.
+  - **The PaymentIntent rides in `reference` (desk ruling (a), 2026-12-05).** order.create and order.update send a server leg's `paymentIntentId` as the payment's `reference`, because the store verifies the intent from there. A server leg's own reference stays on the stored order and is not sent. Other legs are unchanged. No wire field, version or schema change.
   - **A pre-6.11 server leg is never sent.**
     - `complete()` refuses a sale with a captured server leg whose id is not a UUID, before finalize, with `SERVER_LEG_BEFORE_UPDATE`. Nothing is stored or sent.
     - `voidTender` voids such a leg in place. It stays on the sale as voided and counts nothing. Every earlier refusal (locked, reopened, counted after close, saving, partial) still wins.
