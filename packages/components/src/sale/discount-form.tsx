@@ -40,7 +40,7 @@ export type DiscountCoupon = { code: string; detail?: string; amountLabel?: stri
 
 const FAILED_COUPON = 'Failed to apply coupon.'; // v2 core.json:1119, also v2's fallback for an empty refusal.
 
-/** v2 add-coupon.tsx: pick one of the app's coupons, Apply through the app; a refusal stays inline and the dialog open. */
+/** v2 add-coupon.tsx: pick one of the app's coupons, or type a code in the search box; Apply goes through the app; a refusal stays inline and the dialog open. */
 function CouponTab({ coupons, onApplyCoupon, onClose, onNewCoupon, newCouponDisabledReason }: {
   coupons: readonly DiscountCoupon[]; onApplyCoupon: (code: string) => Promise<string | null>; onClose: () => void;
   onNewCoupon?: () => void; newCouponDisabledReason?: string;
@@ -50,13 +50,14 @@ function CouponTab({ coupons, onApplyCoupon, onClose, onNewCoupon, newCouponDisa
   const [picked, setPicked] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [applying, setApplying] = useState(false);
+  const typed = search.trim(); const code = typed ? (coupons.find((c) => c.code.toLowerCase() === typed.toLowerCase())?.code ?? typed) : picked;
   const needle = search.trim().toLowerCase();
   const shown = needle ? coupons.filter((c) => [c.code, c.detail ?? ''].some((s) => s.toLowerCase().includes(needle))) : coupons;
   async function apply() {
-    if (picked === null || applying) return;
+    if (code === null || applying) return;
     setApplying(true); setError(null);
     let refused: string | null;
-    try { refused = await onApplyCoupon(picked); } catch { refused = FAILED_COUPON; }
+    try { refused = await onApplyCoupon(code); } catch { refused = FAILED_COUPON; }
     setApplying(false);
     if (refused === null) onClose(); else setError(refused || FAILED_COUPON);
   }
@@ -66,9 +67,8 @@ function CouponTab({ coupons, onApplyCoupon, onClose, onNewCoupon, newCouponDisa
       <View className="flex-1">
         <Combobox value={picked === null ? undefined : { value: picked, label: picked }} searchValue={search}
           onValueChange={(next) => { setPicked(next?.value ?? null); setError(null); }}
-          onSearchValueChange={(text) => { setSearch(text); setError(null); }}>
-          <ComboboxTrigger testID="add-coupon-combobox"><Text className={picked === null ? 'text-muted-foreground' : 'text-foreground'}>
-            {picked ?? 'Select coupon...'}</Text></ComboboxTrigger>
+          onSearchValueChange={(text) => { setSearch(text); setPicked(null); setError(null); }}>
+          <ComboboxTrigger testID="add-coupon-combobox"><Text className={code === null ? 'text-muted-foreground' : 'text-foreground'}>{code ?? 'Select coupon...'}</Text></ComboboxTrigger>
           <ComboboxContent>
             <View className="border-b border-border px-2 py-1.5"><ComboboxInput testID="add-coupon-search-input" placeholder="Search coupons..." /></View>
             <ComboboxList>
@@ -100,8 +100,7 @@ function CouponTab({ coupons, onApplyCoupon, onClose, onNewCoupon, newCouponDisa
     </View>
     <DialogFooter>
       <Pressable accessibilityRole="button" onPress={onClose} className={`${button} bg-card`}><Text className="text-foreground">Cancel</Text></Pressable>
-      <Pressable testID="add-coupon-submit" accessibilityRole="button" disabled={picked === null || applying}
-        onPress={() => void apply()} className={`${button} bg-primary ${picked === null || applying ? 'opacity-50' : ''}`}>
+      <Pressable testID="add-coupon-submit" accessibilityRole="button" disabled={code === null || applying} onPress={() => void apply()} className={`${button} bg-primary ${code === null || applying ? 'opacity-50' : ''}`}>
         <Text className="font-semibold text-primary-foreground">Apply</Text></Pressable>
     </DialogFooter>
   </>;
@@ -112,7 +111,7 @@ export function DiscountForm({ title, currency, onApply, onClose, layout = 'inli
   title?: string; currency: string; onApply: (discount: Discount) => string | null; onClose: () => void; layout?: 'inline' | 'dialog';
   /** layout="dialog" only: with this, the dialog shows v2's Quick discount / Coupon tabs. Resolve a refusal to show, or null once applied (e.g. sale.applyCoupon). */
   onApplyCoupon?: (code: string) => Promise<string | null>;
-  /** The coupons the Coupon tab lists (the app's data). Default []. */
+  /** The coupons the Coupon tab lists (the app's data). Default []. A code typed in the tab's search box can be applied too. */
   coupons?: readonly DiscountCoupon[];
   /** With this, the Coupon tab shows v2's "New coupon" (+) button; creating the coupon is the app's job. */
   onNewCoupon?: () => void;
