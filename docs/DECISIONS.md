@@ -6969,7 +6969,7 @@ interface OrderCreatePayload {
       - **Scope.** A till sale refused with `unknown_variant` and reopened (`reopenedFor`). Never a store reopen
         (W4f's locked legs keep their own refund due) and never an after-close draft.
       - **Removal (uvp1).** `useSale.remove` refuses, in this order: `REOPEN_COUPON_LINES` while a coupon is on the
-        draft (Q4); `SALE_HAS_PAYMENT` after close (D1). It then re-derives the cash rounding on the remaining cash
+        draft (Q4); `SALE_HAS_PAYMENT` after close (D1). Then `REOPEN_LINE_STILL_SOLD` (#1816) while a line is marked `unavailable` and the line being removed is not. It then re-derives the cash rounding on the remaining cash
         settlement (Q7), capped so the total is never above what was paid, and refuses `REOPEN_ROUNDING_CHANGED`
         (Q13) when the rounding cannot be re-derived within one step. Then `REOPEN_LAST_LINE` when no line is left,
         the new total is 0 (Q3) or no leg can carry the rounding; `REOPEN_SERVER_LEG` when cash and partially
@@ -6978,6 +6978,7 @@ interface OrderCreatePayload {
         `REOPEN_ROUNDING_CHANGED` when a kept rounding entry names a leg the pay-back cuts to 0 (Q13). The reopened
         order's fixed cart discount scales pro rata (Q10). `complete()` also refuses `REOPEN_ROUNDING_CHANGED` when
         the draft keeps rounding entries but the store no longer declares `cashRounding` (Q13).
+        `complete()` refuses `REOPEN_LINE_UNAVAILABLE` (#1816) while a marked line remains.
       - **Order of pay-back (D6).** Cash legs first, last leg first; then external legs whose method allows a
         partial refund (`refunds.partial`, `refunds.via` not `none`), last leg first.
       - **Sessions (Q8).** Reopen already refuses `session_closed` unless the refused order's session is open,

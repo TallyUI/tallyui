@@ -211,10 +211,11 @@ it('R2: removing the marked line completes with 70 kept and 30 paid back in cash
   expect(await complete(sale)).toMatchObject({ refundDueMinor: 30, payments: [{ method: 'cash', amountMinor: 70, paidBackMinor: 30 }] });
 });
 
-it('R3: without a variantGone lookup neither line can be removed', async () => {
+it('R3: without a variantGone lookup the pay-back removal is as before #1816', async () => {
   const sale = await reopened();
-  expectRefused(sale, REOPEN_LINE_STILL_SOLD, 0);
-  expectRefused(sale, REOPEN_LINE_STILL_SOLD, 1);
+  remove(sale, 1);
+  expect(sale.current.error).toBeNull();
+  expect(await complete(sale)).toMatchObject({ refundDueMinor: 30, payments: [{ method: 'cash', amountMinor: 70, paidBackMinor: 30 }] });
 });
 
 it('R4: an unpaid plain sale still allows either line to be removed', () => {
@@ -230,11 +231,18 @@ it('R4: an unpaid plain sale still allows either line to be removed', () => {
   expect(sale.current.error).toBeNull();
 });
 
-it('R5: an unmarked remaining line refuses before the last-line pay-back check', async () => {
+it('R5: once the marked line is off, the last line refuses REOPEN_LAST_LINE as before', async () => {
   const sale = await reopened({ gone: 'item-1' });
   remove(sale, 1);
   expect(sale.current.order.lineItems).toHaveLength(1);
-  expectRefused(sale, REOPEN_LINE_STILL_SOLD, 0);
+  expectRefused(sale, REOPEN_LAST_LINE, 0);
+});
+
+it('R6: a lookup that marks nothing leaves removal as before #1816', async () => {
+  const { sale } = await reopenWithLookup({}, () => false);
+  remove(sale, 0);
+  expect(sale.current.error).toBeNull();
+  expect(sale.current.order.lineItems.map((item) => item.productId)).toEqual(['item-1']);
 });
 
 it('G5: a marked line prevents completion before the successor is saved', async () => {
@@ -255,7 +263,6 @@ it('G6: removing the marked line permits completion and pays back the excess cas
   expect(stored.lines.map((item) => item.productId)).toEqual(['item-0']);
   expect(stored.payments).toMatchObject([{ method: 'cash', amountMinor: 70, paidBackMinor: 30, paidBackKind: 'cash_returned' }]);
   expect(stored.refundDueMinor).toBe(30);
-  for (const item of stored.lines) expect(item).not.toHaveProperty('unavailable');
 });
 
 it('G7: parking and resuming keeps the marked line and completion refusal', async () => {

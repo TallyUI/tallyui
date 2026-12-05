@@ -736,7 +736,9 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     const builder = builderNow.current, snapshot = builder.getSnapshot();
     if (snapshot.coupons?.length || snapshot.discounts.some((discount) => discount.couponCode !== undefined) || carriedCoupon()) return REOPEN_COUPON_LINES;
     if (snapshot.afterClose) return SALE_HAS_PAYMENT;
-    const target = snapshot.lineItems.find((item) => item.id === lineId); if (target && target.unavailable !== true) return REOPEN_LINE_STILL_SOLD;
+    const target = snapshot.lineItems.find((item) => item.id === lineId);
+    // #1816: while a line is marked gone, only a marked line comes off; with none marked, removal is as before.
+    if (target && target.unavailable !== true && snapshot.lineItems.some((line) => line.unavailable === true)) return REOPEN_LINE_STILL_SOLD;
     const before = result.removal('line', lineId);
     if (!before) return null;
     builder.removeItem(lineId);
