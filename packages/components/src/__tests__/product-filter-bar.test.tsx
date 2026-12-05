@@ -145,3 +145,75 @@ describe('termGroups', () => {
     expect(chipIds()).toEqual(['filter-chip-inStock', 'filter-chip-featured', 'filter-chip-onSale']);
   });
 });
+
+function renderedClassName(node: Element) {
+  const key = Object.keys(node).find((name) => name.startsWith('__reactFiber$'))!;
+  type Fiber = { type?: unknown; memoizedProps?: { className?: string }; return?: Fiber };
+  let fiber = (node as unknown as Record<string, Fiber>)[key];
+  while (fiber && (typeof fiber.type === 'string' || fiber.memoizedProps?.className === undefined)) fiber = fiber.return!;
+  return fiber.memoizedProps?.className;
+}
+
+describe('wrapping and chip icons', () => {
+  const props = { value: DEFAULT_PRODUCT_FILTERS, onChange: vi.fn(), onTermPress: vi.fn() };
+  const ids = ['filter-chip-inStock', 'filter-chip-featured', 'filter-chip-onSale', 'filter-chip-category', 'filter-chip-tag', 'filter-chip-brand'];
+
+  it('W1: puts all chips directly in the wrapping row', () => {
+    render(<ProductFilterBar {...props} wrap />);
+    const root = screen.getByTestId('product-filter-bar');
+    expect(renderedClassName(root)?.split(' ')).toContain('flex-wrap');
+    for (const id of ids) expect(screen.getByTestId(id).parentElement).toBe(root);
+  });
+
+  it('W2: keeps the scroll content container and chip ids by default', () => {
+    render(<ProductFilterBar {...props} />);
+    const root = screen.getByTestId('product-filter-bar');
+    const first = screen.getByTestId(ids[0]);
+    expect(root.contains(first)).toBe(true);
+    expect(first.parentElement).not.toBe(root);
+    expect(chipIds()).toEqual(ids);
+  });
+
+  it('W3: keeps the accessory after the last wrapped chip', () => {
+    render(<ProductFilterBar {...props} wrap accessory={<span>Saved</span>} />);
+    expect(screen.getByTestId('filter-chip-brand').nextElementSibling).toBe(screen.getByText('Saved'));
+  });
+
+  it('I1: draws only the supplied toggle glyph, before the label', () => {
+    render(<ProductFilterBar {...props} chipIcon={(chip) => chip === 'inStock' ? <span data-testid="glyph-store" /> : null} />);
+    const icon = screen.getByTestId('chip-icon-inStock');
+    expect(screen.getByTestId('filter-chip-inStock').contains(icon)).toBe(true);
+    expect(icon.contains(screen.getByTestId('glyph-store'))).toBe(true);
+    expect(icon.compareDocumentPosition(screen.getByText('In Stock'))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(screen.getAllByTestId(/^chip-icon-/)).toEqual([icon]);
+  });
+
+  it('I2: omits icon wrappers for missing or null glyphs', () => {
+    const { rerender } = render(<ProductFilterBar {...props} />);
+    expect(screen.queryAllByTestId(/^chip-icon-/)).toHaveLength(0);
+    rerender(<ProductFilterBar {...props} chipIcon={() => null} />);
+    expect(screen.queryAllByTestId(/^chip-icon-/)).toHaveLength(0);
+  });
+
+  it('I3: draws the glyph before the picker label and still picks a term', () => {
+    const onChange = vi.fn();
+    render(<><ProductFilterBar {...props} terms={{ category: { options: [{ value: 'tea', label: 'Tea' }], onChange } }}
+      chipIcon={(chip) => chip === 'category' ? <span /> : null} /><PortalHost /></>);
+    const icon = screen.getByTestId('chip-icon-category');
+    expect(screen.getByTestId('filter-chip-category').contains(icon)).toBe(true);
+    expect(icon.compareDocumentPosition(screen.getByText('Category'))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    press('filter-chip-category');
+    press('filter-chip-category-tea');
+    expect(onChange).toHaveBeenCalledExactlyOnceWith('tea');
+  });
+
+  it('I4: draws a glyph in an onTermPress chip', () => {
+    render(<ProductFilterBar {...props} chipIcon={(chip) => chip === 'tag' ? <span /> : null} />);
+    expect(screen.getByTestId('filter-chip-tag').contains(screen.getByTestId('chip-icon-tag'))).toBe(true);
+  });
+
+  it('I5: glyphs leave the chip ids unchanged', () => {
+    render(<ProductFilterBar {...props} chipIcon={() => <span />} />);
+    expect(chipIds()).toEqual(ids);
+  });
+});

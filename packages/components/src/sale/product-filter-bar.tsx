@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { cn } from '@tallyui/theme';
-import { ComboboxPill, type FilterOption } from '../filter/filter-pills';
+import { ComboboxPill, PillIcon, type FilterOption } from '../filter/filter-pills';
 import { XIcon } from '../ui/icon/x-icon';
 
 export type { FilterOption };
@@ -46,11 +46,15 @@ export interface ProductFilterBarProps {
   termGroups?: readonly (ProductTermFilter & { id: string; label: string; searchPlaceholder?: string })[];
   /** Opens the app's term picker for a term chip that has no entry in `terms`. */
   onTermPress?: (chip: TermChip) => void;
-  /** Drawn at the end of the chip row, after the term pills and inside the same horizontal scroll: e.g. the app's
+  /** Drawn at the end of the chip row, after the term pills and inside the same horizontal scroll (or the wrapped row with `wrap`): e.g. the app's
    *  saved filter buttons and its Save as / Customise controls (v2's quick filters). The app stores and applies them
    *  through the bar's own props. An empty accessory (`false`, `null`, `''`) draws nothing.
    *  Pass elements, not bare text or numbers: React Native needs text inside `<Text>`. */
   accessory?: ReactNode;
+  /** Draw the pills in a wrapping row (flex-row flex-wrap gap-2) instead of the horizontal scroll. Default false. */
+  wrap?: boolean;
+  /** An app glyph drawn before a built-in chip's label, coloured like the label (primary when on). Null or absent draws none. */
+  chipIcon?: (chip: ProductFilterChip) => ReactNode | null;
   className?: string;
 }
 
@@ -64,16 +68,22 @@ function isToggle(chip: ProductFilterChip): chip is ToggleChip {
  * `FilterBar`, packages/core/src/screens/main/pos/products/filter-bar/filter-bar.tsx (MIT, WCPOS).
  * `termGroups` adds a pill per extra term group (TallyUI's extension; v2's set is fixed).
  * `accessory` ends the row with the app's own controls (v2's quick filters and Save as button).
+ * `wrap` lets the row wrap (v2 on a phone); `chipIcon` draws the app's glyph before a chip's label.
  */
-export function ProductFilterBar({ value, onChange, chips = PRODUCT_FILTER_CHIPS, terms, termGroups, onTermPress, accessory, className }: ProductFilterBarProps) {
+export function ProductFilterBar({ value, onChange, chips = PRODUCT_FILTER_CHIPS, terms, termGroups, onTermPress, accessory, wrap, chipIcon, className }: ProductFilterBarProps) {
   const shown = chips.filter((chip) => isToggle(chip) || terms?.[chip] || onTermPress);
-  return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} className={className} contentContainerClassName="flex-row gap-2">
+  const iconFor = (chip: ProductFilterChip, on: boolean) => {
+    const node = chipIcon?.(chip);
+    return node != null && typeof node !== 'boolean' && node !== '' ? <PillIcon testID={`chip-icon-${chip}`} on={on}>{node}</PillIcon> : null;
+  };
+  const children = (
+    <>
       {shown.map((chip) => {
         const t = isToggle(chip) ? undefined : terms?.[chip];
         if (t) {
           return (
             <ComboboxPill key={chip} id={`filter-chip-${chip}`} offLabel={LABELS[chip]} placeholder={SEARCH[chip as TermChip]}
+              icon={iconFor(chip, t.value !== undefined)}
               value={t.value} options={[...t.options]} onSearch={t.onSearch} onPick={t.onChange} onClear={() => t.onChange(undefined)} />
           );
         }
@@ -83,6 +93,7 @@ export function ProductFilterBar({ value, onChange, chips = PRODUCT_FILTER_CHIPS
             onPress={() => (isToggle(chip) ? onChange({ ...value, [chip]: !value[chip] }) : onTermPress?.(chip))}
             className={cn('min-h-11 flex-row items-center gap-1.5 rounded-full border px-3',
               on ? 'border-primary/30 bg-primary/10' : 'border-border bg-card')}>
+            {iconFor(chip, on)}
             <Text className={cn('text-sm', on ? 'text-primary' : 'text-foreground')}>{LABELS[chip]}</Text>
             {on && chip === 'inStock' ? <View className="text-primary"><XIcon size={14} className="text-primary" /></View> : null}
           </Pressable>
@@ -94,6 +105,8 @@ export function ProductFilterBar({ value, onChange, chips = PRODUCT_FILTER_CHIPS
           onSearch={group.onSearch} onPick={group.onChange} onClear={() => group.onChange(undefined)} />
       ))}
       {accessory != null && typeof accessory !== 'boolean' && accessory !== '' ? accessory : null}
-    </ScrollView>
+    </>
   );
+  return wrap ? <View testID="product-filter-bar" className={cn('flex-row flex-wrap gap-2', className)}>{children}</View>
+    : <ScrollView testID="product-filter-bar" horizontal showsHorizontalScrollIndicator={false} className={className} contentContainerClassName="flex-row gap-2">{children}</ScrollView>;
 }
