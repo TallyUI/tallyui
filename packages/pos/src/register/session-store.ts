@@ -504,7 +504,7 @@ export async function writeClosure({
   counted: number;
   otherTenders: Record<string, number>;
   movements: readonly CashMovement[];
-  /** Any `pos_orders`; only those whose `sessionId` is this session's are counted. */
+  /** Any `pos_orders`; those whose `sessionId` is this session's are counted; those whose `toCheckSessionId` is this session's count in its cards to check only. */
   orders: readonly PosOrder[];
   /**
    * `order_drafts` documents: a parked sale's legs taken in this session count here (S3). Optional here only because
@@ -538,7 +538,8 @@ export async function writeClosure({
   }
   const replaced = replacedOrderIds(orders);
   const bound = orders.filter((order) => order.sessionId === session.id && !replaced.has(order.id));
-  const toCheck = toCheckLedgerRows(bound).filter((row) => row.session_id === session.id);
+  const toCheck = toCheckLedgerRows(orders.filter((order) => !replaced.has(order.id) && (order.sessionId === session.id || order.toCheckSessionId === session.id)))
+    .filter((row) => row.session_id === session.id);
   // Own refunds: made here and counted here. An own refund stamped as applied in a later session counts there instead.
   const countedRefunds = (refunds ?? []).filter((refund) => refund.status === 'applied' && refund.sessionId === session.id
     && refundCountingSession(refund) === session.id);

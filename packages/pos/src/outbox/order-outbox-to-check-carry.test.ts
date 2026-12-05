@@ -1,0 +1,61 @@
+// @vitest-environment node
+import { expect, it, onTestFinished, vi } from 'vitest';
+import { createRxDatabase, type RxCollection } from 'rxdb';
+import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
+import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
+import { createOrderBuilder } from '../order/order-builder';
+import { finalizeOrder, posOrderCollection, uuidv7, type PosOrder } from '../pos-order';
+import { createOrderOutbox, type OrderOutboxOptions } from './order-outbox';
+
+async function apply(options: Pick<OrderOutboxOptions, 'openSessionId'>, warning: 'uncertain' | 'failed' | 'none' = 'uncertain', sessionId?: string) {
+  const builder = createOrderBuilder({ currency: 'EUR', taxContext: { pricesIncludeTax: false, getTaxRatePpm: () => 0 } });
+  builder.addLine({ productId: 'p', name: 'Item', unitPrice: { amount: 300, currency: 'EUR' } });
+  builder.addPayment({ method: 'external', amountMinor: 300, sessionId });
+  const order = { ...finalizeOrder(builder.getSnapshot()), sessionId: 'S' };
+  const db = await createRxDatabase<{ pos_orders: RxCollection<PosOrder> }>({ name: `outbox${uuidv7().replaceAll('-', '')}`,
+    storage: wrappedValidateAjvStorage({ storage: getRxStorageMemory() }), multiInstance: false });
+  const { pos_orders: collection } = await db.addCollections({ pos_orders: posOrderCollection() });
+  await collection.insert(order);
+  const leg = { clientPaymentId: order.payments[0].id, paymentIntentId: 'pi_1' };
+  const outbox = createOrderOutbox({ collection, deviceId: 'till', ...options, transport: { send: async (batch) => ({
+    kind: 'results', results: batch.map(({ id }) => ({ id, status: 'applied', serverRefs: { orderId: 'store-order', totalMinor: order.totalMinor },
+      ...(warning === 'none' ? {} : { warnings: [warning === 'failed' ? { ...leg, code: 'payment_capture_failed', holdReleased: true }
+        : { ...leg, code: 'payment_capture_uncertain' }] }) })),
+  }) } });
+  onTestFinished(async () => { outbox.stop(); await db.remove(); });
+  await outbox.flush();
+  const stored = (await collection.findOne(order.id).exec())!.toJSON();
+  expect(stored.syncStatus).toBe('applied');
+  return stored;
+}
+
+it('TC1 carries a late uncertain leg to the open session', async () => {
+  expect((await apply({ openSessionId: () => 'T' })).toCheckSessionId).toBe('T');
+});
+
+it('TC2 leaves a leg in its own open session', async () => {
+  expect(await apply({ openSessionId: () => 'S' })).not.toHaveProperty('toCheckSessionId');
+});
+
+it.each([() => undefined, async () => undefined])('TC3 applies without a carry when no session is open (%#)', async (openSessionId) => {
+  expect(await apply({ openSessionId })).not.toHaveProperty('toCheckSessionId');
+});
+
+it('TC4 does not carry a failed capture', async () => {
+  expect(await apply({ openSessionId: () => 'T' }, 'failed')).not.toHaveProperty('toCheckSessionId');
+});
+
+it('TC5 applies without a carry when the lookup is absent or throws', async () => {
+  expect(await apply({})).not.toHaveProperty('toCheckSessionId');
+  expect(await apply({ openSessionId: () => { throw new Error('lookup failed'); } })).not.toHaveProperty('toCheckSessionId');
+});
+
+it('TC6 carries an earlier leg even if the order belongs to the open session', async () => {
+  expect((await apply({ openSessionId: () => 'S' }, 'uncertain', 'P')).toCheckSessionId).toBe('S');
+});
+
+it('TC7 applies a warning-free answer without looking up the open session', async () => {
+  const openSessionId = vi.fn(() => 'T');
+  expect(await apply({ openSessionId }, 'none')).not.toHaveProperty('toCheckSessionId');
+  expect(openSessionId).not.toHaveBeenCalled();
+});

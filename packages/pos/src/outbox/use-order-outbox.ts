@@ -123,6 +123,7 @@ export function useOrderOutbox(options: UseOrderOutboxOptions): UseOrderOutboxRe
     void latest.current.open(storeKey).then(async (store) => {
       if (!active) { await store.close(); return; }
       const outbox = createOrderOutbox({ collection: store.orders, deviceId, transport: latest.current.transport(storeKey),
+        openSessionId: latest.current.openSessionId ? () => latest.current.openSessionId?.() : undefined,
         getMaxOrderCreateVersion: latest.current.getMaxOrderCreateVersion ? () => latest.current.getMaxOrderCreateVersion?.() : undefined,
         getCustomLineFacts: latest.current.getCustomLineFacts ? () => latest.current.getCustomLineFacts?.() : undefined,
         refreshCapabilities: latest.current.refreshCapabilities ? async () => { await latest.current.refreshCapabilities?.(); } : undefined });

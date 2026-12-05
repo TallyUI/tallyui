@@ -766,6 +766,27 @@ it('ZS1: excludes warned and settled-away sales from the live count but keeps th
   expect(result.current.terms?.cardsToCheck).toEqual({ amountMinor: 300, count: 1 });
 });
 
+it.each([
+  { tc: 'TC12', origin: 'closed-s', amountMinor: 700 }, { tc: 'TC13', origin: 'open', amountMinor: 300 },
+])('$tc counts an uncertain leg from $origin once, live and on the Z', async ({ origin, amountMinor }) => {
+  const session = await seed();
+  const result = await settled();
+  await act(async () => { await sale('warned', origin === 'open' ? session.id : origin, [{ method: 'external', amountMinor }], {
+    syncStatus: 'applied', toCheckSessionId: session.id,
+    warnings: [{ code: 'payment_capture_uncertain', clientPaymentId: 'warned-payment-0', paymentIntentId: 'pi_1' }],
+  }); });
+  await waitFor(() => expect(result.current.terms?.cardsToCheck).toEqual({ amountMinor, count: 1 }));
+  expect(result.current.expected).toEqual({ cash: 10000 });
+  expect(result.current.salesCount).toBe(0);
+  await act(() => result.current.actions.startCounting());
+  await waitFor(() => expect(result.current.session?.status).toBe('counting'));
+  await act(async () => {
+    const closure = await result.current.actions.closeSession({ counted: { cash: 10000 } });
+    expect(closure.breakdowns.cards_to_check).toEqual({ count: 1, amount_minor: amountMinor });
+    expect(closure.period_sales_total_minor).toBe(0);
+  });
+});
+
 describe('refunds (ADR-080 amendment 1)', () => {
   function refund(id: string, sessionId: string, status: PosRefund['status'], result?: PosRefund['result']) {
     const createdAt = '2026-10-07T10:00:00.000Z';

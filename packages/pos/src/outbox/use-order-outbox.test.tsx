@@ -229,6 +229,17 @@ describe('useOrderOutbox options', () => {
   const appliedResults: CommandTransport<OrderCreateEnvelope>['send'] = async (batch) => ({ kind: 'results', results: batch.map((command) =>
     ({ id: command.id, status: 'applied', serverRefs: { orderId: `server-${command.id}`, totalMinor: command.payload.totalMinor } })) });
 
+  it('TC8 carries a pending sale when its uncertain answer lands in another session', async () => {
+    const order = { ...sale(), sessionId: 'S' };
+    order.payments[0].method = 'external';
+    renderOptions({ storeKey: session.baseUrl, deviceId: 'register-1', open: openStore, openSessionId: () => 'T',
+      transport: fakeTransport(async () => ({ kind: 'results', results: [{ id: order.commandId, status: 'applied',
+        serverRefs: { orderId: 'store-order', totalMinor: order.totalMinor }, warnings: [{ code: 'payment_capture_uncertain', clientPaymentId: order.payments[0].id, paymentIntentId: 'pi_1' }] }] })) });
+    await waitFor(() => expect(outbox.orders).not.toBeNull());
+    await act(async () => { await outbox.record(order); });
+    await waitFor(async () => expect((await outbox.orders!.findOne(order.id).exec())?.toCheckSessionId).toBe('T'));
+  });
+
   it('counts the order in state.pending by the time record() resolves, so no render shows the caller resolved without it', async () => {
     const sending = deferred<void>();
     const send = vi.fn<CommandTransport<OrderCreateEnvelope>['send']>(async (batch) => { await sending.promise; return appliedResults(batch); });

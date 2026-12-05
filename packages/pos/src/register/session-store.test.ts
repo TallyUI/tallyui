@@ -800,6 +800,33 @@ describe('store settlements on the Z', () => {
     expect(closure.breakdowns.cards_to_check).toEqual({ count: 1, amount_minor: 600 });
   });
 
+  function carriedSale(sessionId: string, toCheckSessionId: string) {
+    const order = sale(sessionId, 200_000);
+    order.payments[1].method = 'external';
+    order.warnings = [{ code: 'payment_capture_uncertain', clientPaymentId: order.payments[1].id, paymentIntentId: 'pi_1' }];
+    return { ...order, toCheckSessionId };
+  }
+
+  it('TC10 counts a carried leg on the receiving Z without moving its sale', async () => {
+    await ensureRegister(db.register_sessions, 'web');
+    const first = await openSession(db.register_sessions, input);
+    const baseline = await close(first.id, 11200, [sale(first.id, 100_000)]);
+    const { id } = await openSession(db.register_sessions, input);
+    const closure = await close(id, 11200, [sale(id, 100_000), carriedSale(first.id, id)]);
+    expect(closure.breakdowns.cards_to_check).toEqual({ count: 1, amount_minor: 600 });
+    expect(closure.till_expected).toEqual(baseline.till_expected);
+    expect(closure.period_sales_total_minor).toBe(baseline.period_sales_total_minor);
+    expect(closure.breakdowns.transaction_count).toBe(baseline.breakdowns.transaction_count);
+  });
+
+  it('TC11 leaves the counted part of the sale, but not the carried leg to check, on its own Z', async () => {
+    await ensureRegister(db.register_sessions, 'web');
+    const { id } = await openSession(db.register_sessions, input);
+    const closure = await close(id, 10600, [carriedSale(id, 'T')]);
+    expect(closure.breakdowns).not.toHaveProperty('cards_to_check');
+    expect(closure.period_sales_total_minor).toBe(600);
+  });
+
   it.each(['failed', 'pending', 'missing'])('omits cards to check for a %s capture case', async (kind) => {
     await ensureRegister(db.register_sessions, 'web');
     const { id } = await openSession(db.register_sessions, input);

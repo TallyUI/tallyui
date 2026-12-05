@@ -146,7 +146,7 @@ export interface UseRegisterSessionOptions {
 type Reservation = RegisterBucket['closure_reservation'];
 type Snapshot = {
   rows: RegisterSession[]; closureRows: Closure[]; reservation: Reservation;
-  entries: CashMovement[]; sales: PosOrder[]; refundRows: PosRefund[]; parked: { data?: unknown }[];
+  entries: CashMovement[]; sales: PosOrder[]; carried: PosOrder[]; refundRows: PosRefund[]; parked: { data?: unknown }[];
   /** The register's open and closure command rows (ADR-082 d4, d7, d9). */
   commandRows: RegisterCommand[];
 };
@@ -255,14 +255,15 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
       } }) : of([] as RegisterCommand[]),
     ]).pipe(switchMap(([rows, closureRows, reservation, commandRows]) => {
       const current = currentSession(rows, closureRows, reservation);
-      if (!current) return of({ rows, closureRows, reservation, entries: [], sales: [], refundRows: [], parked: [], commandRows } as Snapshot);
+      if (!current) return of({ rows, closureRows, reservation, entries: [], sales: [], carried: [], refundRows: [], parked: [], commandRows } as Snapshot);
       return combineLatest([
         watchFresh(movements, { selector: { session_id: current.id } }),
         watchFresh(orders, { selector: { sessionId: current.id } }),
+        watchFresh(orders, { selector: { toCheckSessionId: current.id } }),
         // #1537: its own refunds and late ones paid out from its drawer.
         refunds ? watchFresh(refunds, { selector: { $or: [{ sessionId: current.id }, { appliedSessionId: current.id }] } }) : of([]),
         drafts ? watchFresh(drafts, { selector: {} }) : of([]),
-      ]).pipe(map(([entries, sales, refundRows, parked]) => ({ rows, closureRows, reservation, entries, sales, refundRows, parked, commandRows })));
+      ]).pipe(map(([entries, sales, carried, refundRows, parked]) => ({ rows, closureRows, reservation, entries, sales, carried, refundRows, parked, commandRows })));
     }));
   }, [enabled, sessions, movements, closures, orders, register, storeKey, registerId, commandTarget, refunds, drafts]);
   // A latest-value ref: an `actions` object from an earlier render still sees the current flag.
@@ -352,12 +353,14 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
   const entries = data?.entries ?? [];
   const sales = data?.sales ?? [];
   const replaced = replacedOrderIds(sales);
+  const salesIds = new Set(sales.map((order) => order.id));
+  const carried = (data?.carried ?? []).filter((order) => !salesIds.has(order.id));
   const parked = data?.parked;
   const parkedRows = useMemo(() => parkedLedgerRows(parked ?? []), [parked]);
   // The drawer ledger's terms; their `expected` is `deriveExpected`'s own result for the same rows.
   const sale = options.liveSale?.();
   const terms = session
-    ? deriveDrawerTerms({ toCheckRows: toCheckLedgerRows(sales.filter((order) => !replaced.has(order.id))), session: { id: session.id, countedFloatMinor: session.counted_float_minor }, movements: entries, ledgerRowsBySession: ledgerRows(sales, [...parkedRows, ...liveLedgerRows(sale?.saving ? [] : sale?.takenLegs ?? [])], replaced), refunds: data?.refundRows ?? [] })
+    ? deriveDrawerTerms({ toCheckRows: toCheckLedgerRows([...sales, ...carried].filter((order) => !replaced.has(order.id))), session: { id: session.id, countedFloatMinor: session.counted_float_minor }, movements: entries, ledgerRowsBySession: ledgerRows(sales, [...parkedRows, ...liveLedgerRows(sale?.saving ? [] : sale?.takenLegs ?? [])], replaced), refunds: data?.refundRows ?? [] })
     : null;
   const expected = terms ? terms.expected : {};
   const now = new Date();
@@ -577,7 +580,7 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
           closures, register, storeKey, session: closed,
           counted: cash, otherTenders, timezone, softwareVersion: options.softwareVersion,
           movements: await readFresh(movements, { selector: { session_id: closed.id } }),
-          orders: await readFresh(orders, { selector: { sessionId: closed.id } }),
+          orders: await readFresh(orders, { selector: { $or: [{ sessionId: closed.id }, { toCheckSessionId: closed.id }] } }),
           drafts: await parkedFresh(), ...liveTaken(),
           refunds: refunds ? await readFresh(refunds, { selector: { $or: [{ sessionId: closed.id }, { appliedSessionId: closed.id }] } }) : undefined,
           resolveCashierName: labels?.resolveCashierName,
