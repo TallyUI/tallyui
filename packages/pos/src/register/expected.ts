@@ -11,6 +11,7 @@
 import { type CommandError, legMethodId } from '@tallyui/core';
 import { parkedTakenLegs } from '../order/order-drafts';
 import type { Payment } from '../order/types';
+import { sentPayments } from '../pos-order/pay-back';
 import { countedTillPayments, paymentsToCheck } from '../pos-order/till-payments';
 import type { PosOrderStoreSettlement } from '../pos-order/types';
 import type { PosRefund } from '../refund/pos-refund';
@@ -54,10 +55,11 @@ export type LedgerRow = {
  * A locked store payment (storePaymentId set) is the store's earlier money, not this till's, and is left out (ADR-090 gate 11).
  * A payment stamped with the session that took it counts there, else in its order's (S3).
  */
-export function paymentLedgerRows<P extends { id?: string; method: string; amountMinor: number; storePaymentId?: string; sessionId?: string }>(
+export function paymentLedgerRows<P extends { id?: string; method: string; amountMinor: number; paidBackMinor?: number; storePaymentId?: string; sessionId?: string }>(
   orders: readonly { sessionId?: string; payments: readonly P[]; storeSettlement?: TillOrder['storeSettlement']; syncStatus?: string; error?: CommandError; warnings?: unknown }[],
 ): LedgerRow[] {
-  return orders.flatMap((order) => countedTillPayments(order).map((payment) => ({
+  // uvp, ruling Q6: a leg paid back to zero stays on the order but is not a ledger row.
+  return orders.flatMap((order) => sentPayments(countedTillPayments(order)).map((payment) => ({
     session_id: payment.sessionId ?? order.sessionId, kind: payment.method === 'cash' ? 'cash' : 'other', method_id: payment.method,
     status: 'captured', amountMinor: payment.amountMinor,
   })));
@@ -68,6 +70,13 @@ export function toCheckLedgerRows(orders: readonly (Parameters<typeof paymentLed
   return orders.flatMap((order) => paymentsToCheck(order).map(({ sessionId, method, amountMinor }) => ({
     session_id: order.toCheckSessionId ?? sessionId ?? order.sessionId, kind: method === 'cash' ? 'cash' : 'other', method_id: method, status: 'capture_uncertain', amountMinor,
   })));
+}
+
+/** uvp (desk ruling Q11, 5 Dec 2026): each till leg paid back as `terminal_refund_owed`, in the session that took it (else its order's). Information only: nothing prompts a payout. */
+export function terminalRefundsOwedRows(orders: readonly { sessionId?: string; payments: readonly { method: string; sessionId?: string; paidBackMinor?: number; paidBackKind?: string }[] }[]): LedgerRow[] {
+  return orders.flatMap((order) => order.payments.flatMap((leg) => leg.paidBackKind === 'terminal_refund_owed' && leg.paidBackMinor !== undefined && leg.paidBackMinor > 0 ? [{
+    session_id: leg.sessionId ?? order.sessionId, kind: 'other', method_id: leg.method, status: 'refund_owed', amountMinor: leg.paidBackMinor,
+  }] : []));
 }
 
 /** S3: the ledger rows of the live sale's taken legs (`useSale`'s `registerView().takenLegs`), each in the session that took it. */
@@ -138,6 +147,8 @@ export interface DrawerTerm { amountMinor: number; count: number }
 export interface DrawerTerms {
   /** Card payments the store may not have captured (#1741 ruling 2): outside expected and every total. Set by deriveDrawerTerms. */
   cardsToCheck?: DrawerTerm;
+  /** Refunds owed on terminal (uvp, ruling Q11): outside expected and every total, apart from cardsToCheck. Set by deriveDrawerTerms. */
+  terminalRefundsOwed?: DrawerTerm;
   floatMinor: number;
   cashSales: DrawerTerm;
   cashRefunds: DrawerTerm;
@@ -167,7 +178,7 @@ export interface DrawerTerms {
  * `otherTenders` as any refund's are. `sessionSalesMinor` leaves late refunds out entirely: their cash is not in
  * `cashRefunds`, and their other methods' amounts, which lower `otherTenders`, are added back.
  */
-export function deriveDrawerTerms(input: Parameters<typeof deriveExpected>[0] & { toCheckRows?: readonly LedgerRow[] }): DrawerTerms {
+export function deriveDrawerTerms(input: Parameters<typeof deriveExpected>[0] & { toCheckRows?: readonly LedgerRow[]; owedRows?: readonly LedgerRow[] }): DrawerTerms {
   const { session, movements, ledgerRowsBySession, refunds } = input;
   const term = (): DrawerTerm => ({ amountMinor: 0, count: 0 });
   const add = (target: DrawerTerm, amountMinor: number) => {
@@ -177,6 +188,8 @@ export function deriveDrawerTerms(input: Parameters<typeof deriveExpected>[0] & 
   const [cashSales, cashRefunds, lateCashRefunds, paidIn, paidOut] = [term(), term(), term(), term(), term()];
   const cardsToCheck = term();
   for (const row of input.toCheckRows ?? []) if (row.session_id === session.id) add(cardsToCheck, row.amountMinor);
+  const terminalRefundsOwed = term();
+  for (const row of input.owedRows ?? []) if (row.session_id === session.id) add(terminalRefundsOwed, row.amountMinor);
   // A Map, so a `__proto__` method id never writes onto Object.prototype.
   const others = new Map<string, DrawerTerm>();
   const other = (method: string) => others.get(method) ?? others.set(method, term()).get(method)!;
@@ -210,6 +223,7 @@ export function deriveDrawerTerms(input: Parameters<typeof deriveExpected>[0] & 
   const otherMinor = Object.values(otherTenders).reduce((sum, row) => sum + row.amountMinor, 0);
   return {
     cardsToCheck,
+    terminalRefundsOwed,
     floatMinor: session.countedFloatMinor, cashSales, cashRefunds, lateCashRefunds, paidIn, paidOut, noSales, otherTenders,
     sessionSalesMinor: cashSales.amountMinor - cashRefunds.amountMinor + otherMinor + lateOtherMinor,
     expected: deriveExpected(input),

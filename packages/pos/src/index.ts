@@ -191,6 +191,7 @@ export type { PaymentTransport, TenderView, TenderLineId, TenderPlan, SplitTab, 
 
 // Register
 export { toCheckLedgerRows } from './register';
+export { terminalRefundsOwedRows } from './register';
 export { normalizeAmount, isServerDecimal, movementFieldError, deriveExpected, deriveDrawerTerms, takingsByMethod, parseMinor, validAmount, countVariance, overThreshold, closeNeedsApproval, closureVariance, denominationTotal, varianceText, denominations } from './register';
 export type { MovementType, LedgerRow, Movement, DrawerTerm, DrawerTerms } from './register';
 export { registerSessionSchema, registerSessionCollection, cashMovementSchema, closureSchema } from './register';
