@@ -13,7 +13,7 @@ import type { PosOrder } from './types';
 
 export const REOPENABLE_CODES: readonly string[] = ['coupon_invalid', 'total_mismatch', 'unknown_variant'];
 export type ReopenRefusal = 'not_found' | 'store_order' | 'not_rejected' | 'code_not_reopenable' | 'already_replaced' | 'session_closed'
-  | 'coupon_carry_inexact' | 'carried_draft_exists';
+  | 'coupon_carry_inexact' | 'carried_draft_exists' | 'paid_back';
 export class ReopenRefusedOrderError extends Error {
   constructor(readonly orderId: string, readonly reason: ReopenRefusal, readonly toCollectMinor?: number) {
     super(`Cannot reopen order ${orderId}: ${reason}`);
@@ -58,6 +58,7 @@ export async function reopenRefusedOrder(orderId: string, deps: {
   if (order.storeOrderId !== undefined) throw new ReopenRefusedOrderError(orderId, 'store_order');
   if (order.syncStatus !== 'rejected') throw new ReopenRefusedOrderError(orderId, 'not_rejected');
   if (!REOPENABLE_CODES.includes(order.error?.code ?? '')) throw new ReopenRefusedOrderError(orderId, 'code_not_reopenable');
+  if (order.payments.some((p) => (p.paidBackMinor ?? 0) > 0)) throw new ReopenRefusedOrderError(orderId, 'paid_back');
   const successors = await readFresh(deps.orders, { selector: { saleId: orderId } });
   if (successors.some((successor) => successor.id !== orderId)) throw new ReopenRefusedOrderError(orderId, 'already_replaced');
   // A successor already counted in a frozen closure: a manager settles it in Needs attention (ADR-077).
@@ -83,7 +84,8 @@ export async function reopenRefusedOrder(orderId: string, deps: {
     throw new ReopenRefusedOrderError(orderId, 'carried_draft_exists');
   }
   if (!existing) {
-    const builder = createOrderBuilder({ currency: order.currency, taxContext: deps.taxContext, id: order.id, ...(afterClose ? { afterClose } : {}) });
+    const builder = createOrderBuilder({ currency: order.currency, taxContext: deps.taxContext, id: order.id, ...(afterClose ? { afterClose } : {}),
+      ...(order.error?.code === 'unknown_variant' ? { reopenedFor: 'unknown_variant' } : {}) });
     const converted = order.lines.some((line) => line.taxInclusive !== undefined && line.taxInclusive !== order.pricesIncludeTax);
     const display = order.display && !converted ? order.display : undefined;
     const carry = !!order.coupons?.length && !options?.withoutCoupons;
@@ -118,7 +120,7 @@ export async function reopenRefusedOrder(orderId: string, deps: {
       }
     }
     if (display && display.orderDiscountMinor > 0) {
-      builder.applyOrderDiscount({ type: 'fixed', value: display.orderDiscountMinor, label: 'Discount' });
+      builder.applyOrderDiscount({ type: 'fixed', value: display.orderDiscountMinor, label: 'Discount', basisMinor: builder.orderDiscountBase() });
     }
     for (const fee of order.fees ?? []) builder.addFee({
       name: fee.name, amountMinor: fee.taxedEntry?.amountMinor ?? fee.entered?.amountMinor ?? fee.amountMinor,

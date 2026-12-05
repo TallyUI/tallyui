@@ -156,6 +156,7 @@ export function restoreOrderDraft(saved: Order & { cashRoundingParts?: unknown }
     ...(saved.createdAt ? { createdAt: saved.createdAt } : {}), // #742: with every id below (fees and shipping replay whole)
     ...(saved.storeOrder !== undefined ? { storeOrder: saved.storeOrder } : {}),
     ...(saved.afterClose !== undefined ? { afterClose: saved.afterClose } : {}),
+    ...(saved.reopenedFor !== undefined ? { reopenedFor: saved.reopenedFor } : {}),
   });
 
   // Restore state from saved order
@@ -256,6 +257,7 @@ export function restoreOrderDraft(saved: Order & { cashRoundingParts?: unknown }
   for (const discount of saved.discounts) {
     builder.applyOrderDiscount({
       id: discount.id,
+      ...(discount.basisMinor !== undefined ? { basisMinor: discount.basisMinor } : {}),
       type: discount.type,
       value: discount.value,
       label: discount.label,

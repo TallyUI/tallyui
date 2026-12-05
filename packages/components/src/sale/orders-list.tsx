@@ -53,6 +53,7 @@ const REOPEN_REFUSAL_TEXT: Record<ReopenRefusal, string> = {
   store_order: "The online store already has this order, so it can't be reopened here.",
   not_rejected: 'The online store no longer refuses this sale, so there is nothing to reopen.',
   code_not_reopenable: "Reopening can't fix what the online store refused here.",
+  paid_back: "Money was already paid back on this sale, so it can't be reopened. Ask a manager to settle it.",
   already_replaced: 'This sale was already reopened as another sale.',
   session_closed: "This sale's register session is no longer open, so a manager settles it in Needs attention.",
   carried_draft_exists: "A parked sale already carries this sale's coupons. Resume it, or discard it and reopen without the coupon.",

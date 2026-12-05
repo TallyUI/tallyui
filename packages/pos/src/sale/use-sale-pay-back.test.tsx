@@ -1,0 +1,354 @@
+import type { ReactNode } from 'react';
+import { act, cleanup, renderHook } from '@testing-library/react';
+import { paymentMethodOf, type PaymentRounding } from '@tallyui/core';
+import { createRxDatabase, type RxCollection, type RxDatabase } from 'rxdb';
+import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
+import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { createOrderBuilder, orderDraftSchema, writeOrderDraft, type Order } from '../order';
+import { couponPricingBasis } from '../order/order-builder';
+import type { Payment } from '../order/types';
+import { toOrderCreateEnvelope } from '../pos-order/command';
+import { finalizeOrder } from '../pos-order/finalize';
+import { reopenRefusedOrder } from '../pos-order/reopen';
+import { posOrderCollection } from '../pos-order/schema';
+import type { PosOrder } from '../pos-order/types';
+import { uuidv7 } from '../pos-order/uuidv7';
+import { registerFactsLogger } from '../register/facts';
+import { ensureRegister } from '../register/register-document';
+import { closureSchema, registerSessionCreator } from '../register/schemas';
+import { closeSession, writeClosure, type ClosureCollection, type RegisterSessionCollection } from '../register/session-store';
+import { createTaxContext, TaxProvider } from '../tax';
+import { CUSTOMER_RETAX_REFUSED, REOPEN_COUPON_LINES, REOPEN_LAST_LINE, REOPEN_LEG_NOT_REFUNDABLE, REOPEN_SERVER_LEG,
+  REOPEN_SESSION_CLOSED, SALE_HAS_PAYMENT, useSale } from './use-sale';
+
+const currency = 'EUR', registerId = 'register-a', sessionId = 'session-a', capabilities = { orderCreate: 12, cashRounding: true };
+let db: RxDatabase<{ pos_orders: RxCollection<PosOrder>; order_drafts: RxCollection; register_sessions: RegisterSessionCollection; closures: ClosureCollection }>;
+async function openSession(id: string) {
+  await db.register_sessions.insert({ id, register_id: registerId, status: 'open', opened_at_gmt: '2026-12-05T08:00:00Z', counted_float_minor: 0 });
+}
+beforeEach(async () => {
+  db = await createRxDatabase({ name: `salepayback${uuidv7().replaceAll('-', '')}`,
+    storage: wrappedValidateAjvStorage({ storage: getRxStorageMemory() }), multiInstance: false });
+  await db.addCollections({ pos_orders: posOrderCollection(), order_drafts: { schema: orderDraftSchema },
+    register_sessions: registerSessionCreator(), closures: { schema: closureSchema } });
+  await openSession(sessionId);
+});
+afterEach(async () => { cleanup(); vi.restoreAllMocks(); await db.remove(); });
+
+type Options = Parameters<typeof useSale>[1];
+type Leg = Omit<Payment, 'id'> & { id?: string };
+type Fixture = { prices?: number[]; rate?: number; inclusive?: boolean; percent?: number; coupon?: number; oldEntry?: number;
+  legs?: Leg[]; code?: string };
+const taxProps = ({ inclusive = false, rate = 0 }: Fixture) => ({ pricesIncludeTax: inclusive, ratesPpm: { default: rate } });
+const line = (productId: string, amount: number) => ({ productId, variantId: productId, name: productId, unitPrice: { amount, currency } });
+const cash = (amountMinor: number): Leg => ({ method: 'cash', amountMinor });
+const external = (amountMinor: number): Leg => ({ method: 'external', amountMinor });
+const server = (amountMinor: number): Leg => ({ ...external(amountMinor), id: uuidv7(), captureMode: 'server', paymentIntentId: 'intent' });
+function cashMethods(mode: NonNullable<PaymentRounding>['mode'] = 'nearest', incrementMinor = 5) {
+  const method = paymentMethodOf('cash');
+  return [{ ...method, defaults: { ...method.defaults, rounding: { mode, incrementMinor } } }, paymentMethodOf('external')];
+}
+const deps = (config: Fixture) => ({ orders: db.pos_orders, drafts: db.order_drafts, sessions: db.register_sessions, closures: db.closures,
+  capabilities, taxContext: createTaxContext(taxProps(config)) });
+async function refused(config: Fixture) {
+  const builder = createOrderBuilder({ currency, taxContext: deps(config).taxContext });
+  const lines = (config.prices ?? [70, 30]).map((price, index) => builder.addLine(line(`item-${index}`, price)));
+  if (config.percent) builder.applyOrderDiscount({ type: 'percentage', value: config.percent });
+  if (config.coupon) builder.setCoupons(['save'], { kind: 'store-priced', basis: couponPricingBasis(builder.getSnapshot()),
+    priced: new Map([['save', { couponId: 'save', lines: [{ lineId: lines[0], amountMinor: config.coupon }] }]]) });
+  const legs = config.legs ?? [cash(builder.getSnapshot().totalMinor + (config.oldEntry ?? 0))];
+  for (const leg of legs) {
+    const id = builder.addPayment({ sessionId, ...leg });
+    if (config.oldEntry && leg.method === 'cash') builder.addCashRounding({ paymentId: id, minor: config.oldEntry });
+  }
+  const row: PosOrder = { ...finalizeOrder(builder.getSnapshot(), { capabilities, registerId }), sessionId, syncStatus: 'rejected',
+    error: { code: config.code ?? 'unknown_variant', message: 'x' } };
+  await db.pos_orders.insert(row);
+  return row;
+}
+function renderSale(config: Fixture = {}, opts: Partial<Options> = {}) {
+  const wrapper = ({ children }: { children: ReactNode }) => <TaxProvider {...taxProps(config)}>{children}</TaxProvider>;
+  return renderHook(() => useSale({ currency }, { registerId, cashierRef: 'cashier', capabilities, drafts: db.order_drafts,
+    session: { id: sessionId, sessions: db.register_sessions }, onSaleCompleted: async (order) => { await db.pos_orders.insert(order); }, ...opts }), { wrapper });
+}
+async function resume(id: string, config: Fixture = {}, opts: Partial<Options> = {}) {
+  const hook = renderSale(config, opts);
+  await act(async () => { expect(await hook.result.current.resume(id)).toBeNull(); });
+  return hook;
+}
+async function reopened(config: Fixture = {}, opts: Partial<Options> = {}, withoutCoupons = false) {
+  const row = await refused(config);
+  const id = await reopenRefusedOrder(row.id, deps(config), withoutCoupons ? { withoutCoupons: true } : undefined);
+  return (await resume(id, config, opts)).result;
+}
+type Sale = ReturnType<typeof renderSale>['result'];
+function remove(sale: Sale, index = sale.current.order.lineItems.length - 1) {
+  act(() => { sale.current.remove(sale.current.order.lineItems[index].id); });
+}
+function expectRefused(sale: Sale, error: string, index = 0) {
+  const before = sale.current.order;
+  remove(sale, index);
+  expect(sale.current.error).toBe(error);
+  expect(sale.current.order).toStrictEqual(before);
+}
+async function complete(sale: Sale) {
+  const draft = sale.current.order;
+  await act(async () => { await sale.current.complete(); });
+  expect(sale.current.error).toBeNull();
+  expect(sale.current.stage.kind).toBe('receipt');
+  const stored = (await db.pos_orders.findOne({ selector: { saleId: draft.id } }).exec())!.toMutableJSON();
+  expect(stored.sessionId).toBe(sessionId);
+  expect(stored.totalMinor).toBe(draft.totalMinor);
+  const { payload } = toOrderCreateEnvelope(stored, 'dev-1');
+  expect(payload.payments.map((leg) => leg.clientPaymentId)).toEqual(stored.payments.filter((leg) => leg.amountMinor > 0).map((leg) => leg.id));
+  expect(payload.payments.reduce((sum, leg) => sum + leg.amountMinor, 0)).toBe(payload.totalMinor);
+  for (const leg of payload.payments) {
+    expect(leg.amountMinor).toBeGreaterThan(0);
+    if (leg.method === 'cash') expect(leg.tenderedMinor! - leg.changeMinor!).toBe(leg.amountMinor);
+  }
+  for (const entry of payload.cashRoundings ?? []) expect(payload.payments.map((leg) => leg.clientPaymentId)).toContain(entry.paymentId);
+  expect(payload.cashRoundings ?? []).toEqual(stored.cashRoundings ?? []);
+  const paidBack = stored.payments.reduce((sum, leg) => sum + (leg.paidBackMinor ?? 0), 0);
+  expect(stored.refundDueMinor).toBe(paidBack || undefined);
+  return stored;
+}
+
+it('U1: removes a whole line, pays back cash once, and does not allow undo', async () => {
+  const sale = await reopened(), gone = sale.current.order.lineItems[1].id;
+  const before = sale.current.removal('line', gone)!;
+  remove(sale);
+  expect(sale.current.removal('line', gone)).toBeNull();
+  act(() => { expect(sale.current.restore(before)).toBe(SALE_HAS_PAYMENT); });
+  const stored = await complete(sale);
+  expect(stored.lines.map((item) => item.productId)).toEqual(['item-0']);
+  expect(stored.payments).toMatchObject([{ method: 'cash', amountMinor: 70, paidBackMinor: 30, paidBackKind: 'cash_returned' }]);
+  expect(stored.refundDueMinor).toBe(30);
+});
+
+it('U5: cuts the custom refundable external method only after exhausting cash', async () => {
+  const method = { ...paymentMethodOf('external'), id: 'bank' };
+  const sale = await reopened({ legs: [cash(20), { ...external(80), methodId: 'bank' }] }, { paymentMethods: [method] });
+  remove(sale);
+  expect((await complete(sale)).payments).toMatchObject([{ amountMinor: 0, paidBackMinor: 20 },
+    { amountMinor: 70, paidBackMinor: 10, paidBackKind: 'terminal_refund_owed' }]);
+});
+
+it.each([['U8', [server(100)]], ['U10', [cash(20), server(80)]]] as const)('%s: restores the first line when the cut reaches the reader', async (_row, legs) => {
+  const sale = await reopened({ legs: [...legs] });
+  expectRefused(sale, REOPEN_SERVER_LEG);
+});
+
+it('U9: leaves the reader payment unchanged when cash covers the refund', async () => {
+  const reader = server(60), sale = await reopened({ legs: [cash(40), reader] });
+  remove(sale);
+  const stored = await complete(sale);
+  expect(stored.payments[1]).toMatchObject(reader);
+  expect(stored.payments[1]).not.toHaveProperty('paidBackMinor');
+  expect(stored.payments[0].amountMinor).toBe(10);
+});
+
+it.each([['U11', [100]], ['U35', [100, 0]]] as const)('%s: refuses an empty or free remainder', async (_row, prices) => {
+  expectRefused(await reopened({ prices: [...prices] }), REOPEN_LAST_LINE);
+});
+
+it('U12, U37: a parked exact carry still blocks removal; reopening without coupons allows it', async () => {
+  const config = { coupon: 10 }, row = await refused(config);
+  await reopenRefusedOrder(row.id, deps(config));
+  const first = await resume(row.id);
+  expectRefused(first.result, REOPEN_COUPON_LINES);
+  await act(async () => { expect(await first.result.current.park()).toBeNull(); });
+  first.unmount();
+  await reopenRefusedOrder(row.id, deps(config));
+  const second = await resume(row.id);
+  expectRefused(second.result, REOPEN_COUPON_LINES);
+  second.unmount();
+  await reopenRefusedOrder(row.id, deps(config), { withoutCoupons: true });
+  const dropped = (await resume(row.id)).result;
+  remove(dropped);
+  expect(dropped.current.error).toBeNull();
+  expect(dropped.current.order.lineItems).toHaveLength(1);
+});
+
+it.each([
+  ['U13 nearest', 103, 5, 'nearest', 2], ['U38 up', 101, 5, 'up', 4], ['U38 down', 104, 5, 'down', -4], ['U38 tie', 105, 10, 'nearest', 5],
+] as const)('%s: re-derives the entry on the last cash leg still positive', async (_row, goods, increment, mode, delta) => {
+  const sale = await reopened({ prices: [goods, 200 - goods], legs: [cash(100), cash(90), cash(10)] }, { paymentMethods: cashMethods(mode, increment) });
+  remove(sale);
+  const owner = goods + delta > 100 ? 1 : 0;
+  expect(sale.current.order.cashRoundings).toEqual([{ paymentId: sale.current.order.payments[owner].id, minor: delta }]);
+  expect(sale.current.order.totalMinor).toBe(goods + delta);
+  const stored = await complete(sale);
+  expect(stored.cashRoundings).toEqual([{ paymentId: stored.payments[owner].id, minor: delta }]);
+});
+
+it('U38 zero: a write-off follows the remaining external leg', async () => {
+  const sale = await reopened({ prices: [71, 29], legs: [external(70), cash(30)] }, { paymentMethods: cashMethods() });
+  remove(sale);
+  expect(sale.current.order.cashRoundings).toEqual([{ paymentId: sale.current.order.payments[0].id, minor: -1 }]);
+  const stored = await complete(sale);
+  expect(stored.payments[1].amountMinor).toBe(0);
+  expect(stored.cashRoundings).toEqual([{ paymentId: stored.payments[0].id, minor: -1 }]);
+});
+
+it.each([['U39', 0], ['U40', 1]] as const)('%s: leaves no rounding when the non-cash leg covers all goods', async (_row, oldEntry) => {
+  const sale = await reopened({ prices: [70, 30 - oldEntry], legs: [cash(20), external(80)], oldEntry }, { paymentMethods: cashMethods() });
+  if (oldEntry) expect(sale.current.order.cashRoundings?.[0].minor).toBe(oldEntry);
+  remove(sale);
+  expect(sale.current.order.cashRoundings).toBeUndefined();
+  const stored = await complete(sale);
+  expect(stored.cashRoundings).toBeUndefined();
+  expect(stored.payments).toMatchObject([{ amountMinor: 0, paidBackMinor: 20 }, { amountMinor: 70, paidBackMinor: 10 }]);
+});
+
+it.each([['U14', false, 10], ['U15', true, 0], ['U16', false, 0]] as const)('%s: matches a fresh kept line, including tax and discount', async (_row, inclusive, percent) => {
+  const config = { prices: [103, 97], inclusive, rate: 200000, percent }, sale = await reopened(config);
+  remove(sale);
+  const fresh = createOrderBuilder({ currency, taxContext: deps(config).taxContext });
+  fresh.addLine(line('item-0', 103));
+  if (percent) {
+    fresh.applyOrderDiscount({ type: 'fixed', value: 10 });
+    expect(sale.current.order.discounts[0]).toMatchObject({ basisMinor: 200, value: 20, amountMinor: 10 });
+  }
+  const { totalMinor, taxMinor } = fresh.getSnapshot();
+  expect(sale.current.order).toMatchObject({ totalMinor, taxMinor });
+  expect(await complete(sale)).toMatchObject({ totalMinor, taxMinor });
+});
+
+it('U17: other edits keep their guards; only a same-rates customer is accepted', async () => {
+  const same = deps({}).taxContext, other = deps({ rate: 200000 }).taxContext;
+  const location = { taxBasedOn: 'base', addressUsed: 'base', location: { country: 'GB', state: '', postcode: '', city: '' } } as const;
+  const sale = await reopened({}, { taxContextFor: (customer) => ({ taxContext: customer?.id === '2' ? other : same, location }) });
+  const before = sale.current.order, first = before.lineItems[0].id;
+  for (const edit of [() => sale.current.addCustomLine({ name: 'New', priceMinor: 30 }), () => sale.current.setQuantity(first, 2),
+    () => sale.current.setUnitPrice(first, 200), () => sale.current.applyDiscount(null, { type: 'fixed', value: 1 })]) {
+    act(() => { expect(edit()).toBe(SALE_HAS_PAYMENT); });
+    expect(sale.current.error).toBe(SALE_HAS_PAYMENT);
+    expect(sale.current.order).toStrictEqual(before);
+  }
+  act(() => { sale.current.setCustomer({ id: '1', name: 'Same' }); });
+  expect(sale.current.order.customer?.id).toBe('1');
+  expect(sale.current.order.totalMinor).toBe(before.totalMinor);
+  act(() => { sale.current.setCustomer({ id: '2', name: 'Other' }); });
+  expect(sale.current.error).toBe(CUSTOMER_RETAX_REFUSED);
+  expect(sale.current.order.customer?.id).toBe('1');
+});
+
+it.each(['coupon_invalid', 'total_mismatch'])('U18: %s reopen is not editable', async (code) => {
+  expectRefused(await reopened({ code }), SALE_HAS_PAYMENT);
+});
+
+it.each([false, true])('U19/U20: ordinary sale, captured leg = %s', (captured) => {
+  const sale = renderSale().result;
+  act(() => { sale.current.addCustomLine({ name: 'Item', priceMinor: 50 }); });
+  if (captured) {
+    act(() => { expect(sale.current.addTender({ method: 'cash', amountMinor: 50 })).not.toBeNull(); });
+    expectRefused(sale, SALE_HAS_PAYMENT);
+  } else {
+    remove(sale);
+    expect(sale.current.order.lineItems).toEqual([]);
+    expect(sale.current.error).toBeNull();
+  }
+});
+
+it('U20b: a new live leg disables pay-back removal', async () => {
+  const sale = await reopened({ coupon: 10 }, {}, true);
+  act(() => { expect(sale.current.addTender({ method: 'cash', amountMinor: 10 })).not.toBeNull(); });
+  expect(sale.current.order.payments.map((leg) => leg.reopened)).toEqual([true, undefined]);
+  expectRefused(sale, SALE_HAS_PAYMENT);
+});
+
+async function expectSessionRefusal(sale: Sale) {
+  const before = sale.current.order;
+  await act(async () => { await sale.current.complete(); });
+  expect(sale.current.error).toBe(REOPEN_SESSION_CLOSED);
+  expect(sale.current.stage.kind).toBe('cart');
+  expect(sale.current.saving).toBe(false);
+  expect(sale.current.order).toStrictEqual(before);
+  expect((await db.pos_orders.find().exec()).map((row) => row.id)).toEqual([before.id]);
+  expect(await db.order_drafts.findOne(before.id).exec()).toBeNull();
+}
+
+it.each([undefined, 'session-b'])('U21/U42: park, close the session, resume with %s', async (nextId) => {
+  const first = await reopened(), id = first.current.order.id;
+  remove(first);
+  await act(async () => { expect(await first.current.park()).toBeNull(); });
+  await closeSession(db.register_sessions, sessionId, { counted: { cash: 100 } });
+  if (nextId) await openSession(nextId);
+  const sale = (await resume(id, {}, { session: nextId ? { id: nextId, sessions: db.register_sessions } : undefined })).result;
+  expect(sale.current.order.payments[0].sessionId).toBe(sessionId);
+  await expectSessionRefusal(sale);
+});
+
+it('U41: even a legacy leg with no session stamp blocks completion', async () => {
+  const sale = await reopened({ legs: [cash(50), { ...external(50), sessionId: undefined }] });
+  remove(sale);
+  await expectSessionRefusal(sale);
+});
+
+it('U43: an actually closed session at stamp time refuses without recording a late sale', async () => {
+  const sale = await reopened();
+  remove(sale);
+  await closeSession(db.register_sessions, sessionId, { counted: { cash: 100 } });
+  const facts = vi.spyOn(registerFactsLogger, 'warn');
+  await expectSessionRefusal(sale);
+  expect(facts).not.toHaveBeenCalled();
+});
+
+it('U22: coupons take precedence on an after-close carry; without them it is still not editable', async () => {
+  const config = { coupon: 10 }, row = await refused(config);
+  await ensureRegister(db.register_sessions, 'web');
+  const closed = await closeSession(db.register_sessions, sessionId, { counted: { cash: 90 } });
+  await writeClosure({ closures: db.closures, register: db.register_sessions, storeKey: 'store', counted: 90, otherTenders: {},
+    movements: [], orders: [row], session: closed, softwareVersion: '1' });
+  await reopenRefusedOrder(row.id, deps(config));
+  const first = await resume(row.id), saved = first.result.current.order;
+  expect(saved.afterClose?.sessionId).toBe(sessionId);
+  expectRefused(first.result, REOPEN_COUPON_LINES);
+  first.unmount();
+  const { coupons: _stripped, ...stripped } = saved;
+  await writeOrderDraft(db.order_drafts, stripped);
+  expectRefused((await resume(row.id)).result, SALE_HAS_PAYMENT);
+});
+
+it('U23: park and resume preserve the removal, discount basis, rounding and pay-back', async () => {
+  const sale = await reopened({ prices: [103, 97], percent: 10 }, { paymentMethods: cashMethods() });
+  remove(sale);
+  const before = sale.current.order;
+  expect(before.totalMinor).toBe(95);
+  await act(async () => { expect(await sale.current.park()).toBeNull(); });
+  await act(async () => { expect(await sale.current.resume(before.id)).toBeNull(); });
+  expect(sale.current.order.lineItems.map((item) => item.productId)).toEqual(['item-0']);
+  expect(sale.current.order.reopenedFor).toBe('unknown_variant');
+  expect(sale.current.order.discounts[0]).toMatchObject({ value: 20, basisMinor: 200, amountMinor: 10 });
+  expect(sale.current.order.cashRoundings).toEqual([{ paymentId: before.payments[0].id, minor: 2 }]);
+  expect(await complete(sale)).toMatchObject({ totalMinor: 95, refundDueMinor: 85, payments: [{ amountMinor: 95, paidBackMinor: 85 }] });
+});
+
+it('U36a: a coupon drop and removal that balance exactly need no pay-back', async () => {
+  const sale = await reopened({ coupon: 30 }, {}, true);
+  remove(sale);
+  const stored = await complete(sale);
+  expect(stored.payments[0]).not.toHaveProperty('paidBackMinor');
+  expect(stored).not.toHaveProperty('refundDueMinor');
+});
+
+it('U36b: after a coupon drop an underpaid remainder keeps its original rounding', async () => {
+  const sale = await reopened({ coupon: 40, oldEntry: 1 }, { paymentMethods: cashMethods() }, true);
+  const before = sale.current.order;
+  remove(sale);
+  expect(sale.current.error).toBeNull();
+  expect(sale.current.order.lineItems).toHaveLength(1);
+  expect(sale.current.order.cashRoundings).toEqual([{ paymentId: before.payments[0].id, minor: 1 }]);
+  expect(sale.current.order.balanceDueMinor).toBe(10);
+  expect(sale.current.order.payments).toEqual(before.payments);
+});
+
+it.each([true, false])('U34L/U32N: the blocked external method is labelled only when known (%s)', async (known) => {
+  const method = paymentMethodOf('external');
+  const bank = { ...method, id: 'bank', title: 'Bank transfer', capabilities: { ...method.capabilities, refunds: { via: 'manual', partial: false } } };
+  const sale = await reopened({ legs: [cash(20), { ...external(80), methodId: 'bank' }] }, { paymentMethods: known ? [bank] : [method] });
+  const fallback = "This payment method can't give a part refund, so this item can't be removed. Ask a manager.";
+  expect(REOPEN_LEG_NOT_REFUNDABLE).toBe(fallback);
+  expectRefused(sale, known ? "Bank transfer can't give a part refund, so this item can't be removed. Ask a manager." : fallback);
+});

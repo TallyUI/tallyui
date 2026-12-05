@@ -187,6 +187,8 @@ export interface Discount {
   id?: string; // as an input, a restored discount's own (#742); a taken id throws
   type: 'percentage' | 'fixed';
   value: number;              // percentage: percent (e.g. 10); fixed: integer minor units
+  /** A fixed order discount made at reopen (uvp, desk ruling Q10 5 Dec 2026): the order-discount base it was taken on; on a smaller base it scales pro rata. Draft-only; never sent. */
+  basisMinor?: number;
   label?: string;
   couponCode?: string;
 }
