@@ -1,5 +1,35 @@
 # @tallyui/components
 
+## 6.15.0
+
+### Minor Changes
+
+- 5aedca7: Cart's `tenderLedger.readOnlyLines` draws the cart read-only during tender, as with `picker`: no line, fee or shipping edits, no discount chips, and no Order discount or Add charge. Off by default. Cart's `checkoutTitle` accepts an `hour12` option to select a 12- or 24-hour clock.
+- f64c608: DiscountForm's Coupon tab applies a code typed in its search box through `onApplyCoupon`, as well as a listed one (TallyUI#1450). A typed code matching a listed one, ignoring case, sends the listed spelling; typing clears a pick.
+- 68c895d: ProductFilterBar takes `wrap` (pills wrap instead of scrolling, TallyUI#1379) and `chipIcon` (an app glyph before a chip's label); Catalogue passes them as `filterBarWrap` and `filterChipIcon`, and takes a `footer` drawn under the product list.
+- 53c6312: The cart marks a reopened sale's line the store no longer sells, and Tender's Complete sale waits, with the reason shown, until that line is removed.
+- faa9dc2: TenderLedger (Cart `tenderLedger`) takes `legNote` for a host's muted line under a leg. The cart's closing ledger now also shows, as WCPOS v2's checkout cart does, a cash leg's Tendered and change and a Change row in the payment totals when the till hands cash back; every Cart that passes `tenderLedger` gets these two without a new prop.
+- 40ee264: A reopened unknown_variant sale that paid money back says so: the tender pane shows "Return X in cash" / "Refund X to <method>" in place of change, the receipt and reprint list each leg's "Cash returned" or "Refund owed to <method>" (ReceiptData.paidBack; refundDueMinor is now only the amount still owed back to a payment method), Orders shows "Refund owed", and the closure sheet, session panel and side sheet show the register's "Refunds owed" figure. Information only: nothing prompts a payout. buildReceiptData takes the stored order as an optional third argument; terminalRefundOwedMinor is new. New optional fields name the method a refund is owed to: ReceiptConfig.paymentMethods, Receipt's paymentMethods prop and ReceiptData.paidBack[].methodTitle. Every other sale renders as before. useSale returns paymentMethods, the list its line removal and completion plan a pay-back with, and the tender pane plans from it.
+
+### Patch Changes
+
+- 40ee264: A sale refused with `unknown_variant` can now be reopened (`REOPENABLE_CODES`). As with `coupon_invalid` and `total_mismatch`, neither `requeue()` nor Retry resends it. The Needs attention message tells the cashier to reopen the sale, take the missing item off and sell it again.
+- 40ee264: A till sale the store refused with unknown_variant can lose a whole line after it is reopened: useSale.remove refuses REOPEN_LAST_LINE, REOPEN_COUPON_LINES, REOPEN_SERVER_LEG or REOPEN_LEG_NOT_REFUNDABLE when the desk's rules forbid it, re-derives the cash rounding, and scales a fixed cart discount pro rata; complete() refuses REOPEN_SESSION_CLOSED unless every leg is in the open session. useSale takes an optional paymentMethods. A successor that paid money back cannot be reopened again (paid_back).
+  The cash rounding is re-worked whenever what was paid exceeds the new total, and a rounding that would ask for more than was paid is capped at what was paid, so nothing is paid back.
+  A reopened sale whose till's cash rounding changed after it was paid refuses with REOPEN_ROUNDING_CHANGED instead of failing at finalize.
+- Updated dependencies [53c6312]
+- Updated dependencies [53c6312]
+- Updated dependencies [40ee264]
+- Updated dependencies [40ee264]
+- Updated dependencies [40ee264]
+- Updated dependencies [40ee264]
+- Updated dependencies [40ee264]
+- Updated dependencies [939524c]
+  - @tallyui/pos@6.15.0
+  - @tallyui/core@6.15.0
+  - @tallyui/primitives@6.15.0
+  - @tallyui/theme@6.15.0
+
 ## 6.14.0
 
 ### Minor Changes
