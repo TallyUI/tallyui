@@ -1,0 +1,30 @@
+
+  query GetProduct($id: ID!) {
+    product(id: $id) {
+      id
+      createdAt
+      updatedAt
+      name
+      slug
+      description
+      enabled
+      featuredAsset { id preview }
+      assets { id preview }
+      collections { id name slug }
+      facetValues { id name code facet { id name } }
+      optionGroups { id code name options { id code name } }
+      variants {
+        id
+        name
+        sku
+        price
+        priceWithTax
+        currencyCode
+        stockLevels { stockLocationId stockOnHand stockAllocated }
+        trackInventory
+        featuredAsset { id preview }
+        options { id name code groupId }
+        customFields { barcode }
+      }
+    }
+  }

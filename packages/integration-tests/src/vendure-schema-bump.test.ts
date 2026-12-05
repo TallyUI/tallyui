@@ -68,7 +68,7 @@ describe('the Vendure products schema bump v2 → v3 drops server data only (ven
     await before.close();
 
     const after = await open(name, storage, vendureProductSchema);
-    expect(after.products.schema.version).toBe(3);
+    expect(after.products.schema.version).toBe(4);
     expect(await after.products.count().exec()).toBe(0);
     // The reconcile gate is server-derived (the next pass rebuilds it); the drop leaves it in place.
     expect((await after.products.getLocal('catalogue-reconcile'))?.toJSON(true).data).toEqual({ lastCompletedAt: 1 });

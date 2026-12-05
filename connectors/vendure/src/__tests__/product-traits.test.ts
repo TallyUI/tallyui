@@ -606,7 +606,7 @@ describe('vendureProductSchema v1 (backlog 28) and v2 (#288)', () => {
         useGlobalOutOfStockThreshold: false, enabled: true, taxCategory: { id: '2' },
       }],
     });
-    expect(vendureProductSchema.version).toBe(3); // v2 declares taxCategory (#288), v3 optionGroups (gap 2.5)
+    expect(vendureProductSchema.version).toBe(4); // v2 declares taxCategory (#288), v3 optionGroups (gap 2.5), v4 product customFields (#1742)
     expect(doc.toJSON().variants[0]).toMatchObject({
       trackInventory: 'FALSE', outOfStockThreshold: -5, useGlobalOutOfStockThreshold: false, enabled: true, taxCategory: { id: '2' },
     });
@@ -666,7 +666,7 @@ describe('variant option groups (vendurepos gap 2.5)', () => {
   });
 
   it('V5: schema v3 declares optionGroups and the variant options\' groupId', async () => {
-    expect(vendureProductSchema.version).toBe(3);
+    expect(vendureProductSchema.version).toBe(4);
     expect(vendureProductSchema.properties).toMatchObject({
       optionGroups: { type: 'array', items: { properties: {
         id: { type: 'string' }, code: { type: 'string' }, name: { type: 'string' },

@@ -1,5 +1,6 @@
 import { ConnectorUnauthorizedError } from '@tallyui/core';
 import type { CollectionSync, SyncContext } from '@tallyui/core';
+import { customFieldsSelection, type VendureCustomFieldNames } from '../replication/products';
 import { forbiddenError } from '../session-probe';
 
 /**
@@ -17,7 +18,9 @@ const PRODUCT_LIST_QUERY = `
   }
 `;
 
-const PRODUCT_DETAIL_QUERY = (barcodeField?: string) => `
+const PRODUCT_DETAIL_QUERY = (barcodeField?: string, customFields?: VendureCustomFieldNames) => {
+  const product = customFieldsSelection(customFields?.product ?? []);
+  return `
   query GetProduct($id: ID!) {
     product(id: $id) {
       id
@@ -31,7 +34,7 @@ const PRODUCT_DETAIL_QUERY = (barcodeField?: string) => `
       assets { id preview }
       collections { id name slug }
       facetValues { id name code facet { id name } }
-      optionGroups { id code name options { id code name } }
+      optionGroups { id code name options { id code name } }${product ? ` ${product}` : ''}
       variants {
         id
         name
@@ -43,11 +46,12 @@ const PRODUCT_DETAIL_QUERY = (barcodeField?: string) => `
         trackInventory
         featuredAsset { id preview }
         options { id name code groupId }
-        ${barcodeField ? `customFields { ${barcodeField} }` : ''}
+        ${customFieldsSelection([barcodeField, ...(customFields?.variant ?? [])])}
       }
     }
   }
 `;
+};
 
 /**
  * Vendure product sync implementation.
@@ -55,7 +59,7 @@ const PRODUCT_DETAIL_QUERY = (barcodeField?: string) => `
  * Uses the Admin GraphQL API. Vendure uses offset-based pagination
  * with `take` and `skip` options.
  */
-export const createVendureProductSync = (barcodeField?: string): CollectionSync => ({
+export const createVendureProductSync = (barcodeField?: string, customFields?: VendureCustomFieldNames): CollectionSync => ({
   fetchAllIds: async (context: SyncContext) => {
     const entries: { id: string; dateModified?: string }[] = [];
     const take = 100;
@@ -88,7 +92,7 @@ export const createVendureProductSync = (barcodeField?: string): CollectionSync 
     const products: any[] = [];
     // Vendure doesn't support batch-by-IDs natively, so fetch individually
     for (const id of ids) {
-      const res = await gql(context, PRODUCT_DETAIL_QUERY(barcodeField), { id });
+      const res = await gql(context, PRODUCT_DETAIL_QUERY(barcodeField, customFields), { id });
       if (res.data?.product) {
         products.push(res.data.product);
       }
@@ -120,7 +124,7 @@ export const createVendureProductSync = (barcodeField?: string): CollectionSync 
 
       // Fetch full details for each modified product
       for (const item of data.items ?? []) {
-        const detail = await gql(context, PRODUCT_DETAIL_QUERY(barcodeField), { id: item.id });
+        const detail = await gql(context, PRODUCT_DETAIL_QUERY(barcodeField, customFields), { id: item.id });
         if (detail.data?.product) {
           products.push(detail.data.product);
         }

@@ -11,7 +11,17 @@ export type VendureProductCheckpoint = {
   passTotal?: number;
 };
 
-export const PRODUCT_LIST_QUERY = (barcodeField?: string) => `
+export type VendureCustomFieldNames = { product?: readonly string[]; variant?: readonly string[] };
+
+/** `customFields { a b }` for the given names, deduped in first-seen order, skipping undefined and ''; '' when none. */
+export function customFieldsSelection(names: readonly (string | undefined)[]): string {
+  const fields = [...new Set(names.filter(Boolean))].join(' ');
+  return fields ? `customFields { ${fields} }` : '';
+}
+
+export const PRODUCT_LIST_QUERY = (barcodeField?: string, customFields?: VendureCustomFieldNames) => {
+  const product = customFieldsSelection(customFields?.product ?? []);
+  return `
   query GetProducts($options: ProductListOptions) {
     products(options: $options) {
       items {
@@ -26,7 +36,7 @@ export const PRODUCT_LIST_QUERY = (barcodeField?: string) => `
         assets { id preview }
         collections { id name slug }
         facetValues { id name code facet { id name } }
-        optionGroups { id code name options { id code name } }
+        optionGroups { id code name options { id code name } }${product ? ` ${product}` : ''}
         variants {
           id
           name
@@ -42,13 +52,14 @@ export const PRODUCT_LIST_QUERY = (barcodeField?: string) => `
           featuredAsset { id preview }
           options { id name code groupId }
           taxCategory { id }
-          ${barcodeField ? `customFields { ${barcodeField} }` : ''}
+          ${customFieldsSelection([barcodeField, ...(customFields?.variant ?? [])])}
         }
       }
       totalItems
     }
   }
 `;
+};
 
 /** The high-water mark and the skew probes only compare ids and timestamps (backlog 29). */
 const PRODUCT_MARK_QUERY = `
@@ -175,7 +186,7 @@ export function toProductDocument(p: any): Record<string, unknown> {
  * for RxDB's replicateRxCollection. Catalogue data is server-owned; the
  * POS never writes products.
  */
-export const createVendureProductReplication = (barcodeField?: string, updatedAtSkewMs = 0): ReplicationAdapter<any, VendureProductCheckpoint> => ({
+export const createVendureProductReplication = (barcodeField?: string, updatedAtSkewMs = 0, customFields?: VendureCustomFieldNames): ReplicationAdapter<any, VendureProductCheckpoint> => ({
   pull: {
     async handler(lastCheckpoint, batchSize, context) {
       if (batchSize > 1000) throw new Error('Vendure Admin API take must not exceed 1000');
@@ -222,19 +233,19 @@ export const createVendureProductReplication = (barcodeField?: string, updatedAt
         };
       }
 
-      const res = await gql(context, PRODUCT_LIST_QUERY(barcodeField), { options });
+      const res = await gql(context, PRODUCT_LIST_QUERY(barcodeField, customFields), { options });
 
       let data = res.data?.products;
       let passTotal = options.skip === 0 ? data.totalItems : lastCheckpoint?.passTotal ?? data.totalItems;
       if (options.skip > 0 && data.totalItems < passTotal) {
         options.skip = 0;
-        const restarted = await gql(context, PRODUCT_LIST_QUERY(barcodeField), { options });
+        const restarted = await gql(context, PRODUCT_LIST_QUERY(barcodeField, customFields), { options });
         data = restarted.data?.products;
         passTotal = data.totalItems;
       }
       const products: any[] = data?.items ?? [];
       if (!products.length && options.skip > 0) {
-        return createVendureProductReplication(barcodeField, updatedAtSkewMs).pull.handler(
+        return createVendureProductReplication(barcodeField, updatedAtSkewMs, customFields).pull.handler(
           { skip: 0, updatedAt: lastCheckpoint?.updatedAt ?? '' }, batchSize, context,
         );
       }

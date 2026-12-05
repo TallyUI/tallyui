@@ -1,5 +1,5 @@
 import type { ReplicationAdapter, SyncContext } from '@tallyui/core';
-import { gql, PRODUCT_LIST_QUERY, probeUpdatedAtSkew, toProductDocument, type VendureProductCheckpoint } from './products';
+import { gql, PRODUCT_LIST_QUERY, probeUpdatedAtSkew, toProductDocument, type VendureCustomFieldNames, type VendureProductCheckpoint } from './products';
 
 /** Vendure Admin API maximum `take`; variant pages and parent re-fetch chunks use it. */
 const MAX_TAKE = 1000;
@@ -33,7 +33,7 @@ const newest = (context: SyncContext) => variants(context, 'id updatedAt', { tak
  *
  * `variantPageSize` (the variant page `take`) is for tests and tuning.
  */
-export const createVendureVariantFeedReplication = (barcodeField?: string, updatedAtSkewMs = 0, variantPageSize = MAX_TAKE): ReplicationAdapter<any, VendureProductCheckpoint> => ({
+export const createVendureVariantFeedReplication = (barcodeField?: string, updatedAtSkewMs = 0, variantPageSize = MAX_TAKE, customFields?: VendureCustomFieldNames): ReplicationAdapter<any, VendureProductCheckpoint> => ({
   pull: {
     // The next call's unchanged-high-water check then ends at one read, unless
     // a variant changed since. The skew probe runs when a pass starts from it.
@@ -78,7 +78,7 @@ export const createVendureVariantFeedReplication = (barcodeField?: string, updat
         const parentIds = [...new Set(data.items.map((v) => String(v.productId)))].filter((id) => !seen.has(id));
         parentIds.forEach((id) => seen.add(id));
         if (parentIds.length) { // At most variantPageSize (<= MAX_TAKE) ids: one variant page's worth.
-          const res = await gql(context, PRODUCT_LIST_QUERY(barcodeField), {
+          const res = await gql(context, PRODUCT_LIST_QUERY(barcodeField, customFields), {
             options: { take: parentIds.length, filter: { id: { in: parentIds } } },
           });
           documents.push(...(res.data?.products?.items ?? []).map(toProductDocument));
@@ -99,7 +99,7 @@ export const createVendureVariantFeedReplication = (barcodeField?: string, updat
       const moved = (['skip', 'updatedAt', 'passHighWater', 'passTotal'] as const)
         .some((key) => checkpoint[key] !== lastCheckpoint?.[key]);
       if (!documents.length && moved) {
-        const res = await gql(context, PRODUCT_LIST_QUERY(barcodeField), { options: { take: 1 } });
+        const res = await gql(context, PRODUCT_LIST_QUERY(barcodeField, customFields), { options: { take: 1 } });
         documents.push(...(res.data?.products?.items ?? []).map(toProductDocument));
       }
       return { documents, checkpoint };
