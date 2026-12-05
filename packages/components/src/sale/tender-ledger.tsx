@@ -13,6 +13,7 @@ import { ConfirmDialog } from '../ui/confirm-dialog';
 import { heldTillLeg } from './held-leg';
 import { offeredMethods } from './offered-methods';
 import { shortTime } from './since-text';
+import { tillChangeMinor } from './till-change';
 import { claimVoid, releaseVoid, warnUnpairedBeforeVoid } from './void-in-flight';
 import { useTakeInFlight } from './take-in-flight';
 
@@ -41,7 +42,9 @@ export function cancelLine(t: ReturnType<typeof useT>, money: (minor: number) =>
     : t('pos_checkout.void_on_method', { amount: money(leg.amountMinor), title: descriptor?.title ?? title ?? leg.methodId ?? leg.method });
 }
 
-export function TenderLedger({ sale, methods, closing = false, confirmVoid = false, beforeVoid, afterVoid, partialDriver, drivers }: { sale: ReturnType<typeof useSale>; methods?: PaymentMethodDescriptor[]; closing?: boolean;
+export function TenderLedger({ sale, methods, closing = false, confirmVoid = false, beforeVoid, afterVoid, partialDriver, drivers, legNote }: { sale: ReturnType<typeof useSale>; methods?: PaymentMethodDescriptor[]; closing?: boolean;
+  /** A host's own muted line under a leg (e.g. "Recorded offline"); null or '' draws none. Already translated. */
+  legNote?: (leg: Payment) => string | null;
   /** The host's payment drivers: a held server leg's Check payment and its reader-side void go through its provider's driver (ruling B). Absent, a held leg offers Void only. */
   drivers?: PaymentDriverRegistry;
   /** The payment driver that took a leg, for its `void` (#1662 S1b). Absent, or returning a driver without `void`, the cashier refunds on the reader instead. */
@@ -122,6 +125,7 @@ export function TenderLedger({ sale, methods, closing = false, confirmVoid = fal
     {order.payments.length === 0 ? <Text className="text-muted-foreground">{t('pos_checkout.no_payments_yet')}</Text> : order.payments.map((leg) => {
       const status = legStatus(leg);
       const voided = status === 'voided';
+      const note = legNote?.(leg);
       const descriptor = descriptorOf(leg);
       const inFlight = taking || voiding.has(leg.id);
       const held = isHeld(leg), provider = held ? heldDriver(leg) : undefined;
@@ -139,7 +143,9 @@ export function TenderLedger({ sale, methods, closing = false, confirmVoid = fal
           <Text testID={`tender-leg-${leg.id}-status`} className={cn('text-sm font-semibold', STATUS_TONE[status])}>{voided ? t('pos_checkout.cancelled') : t(STATUS_LABEL[status])}</Text>
         </View>
         {leg.reference ? <Text className="text-sm text-muted-foreground">{leg.reference}</Text> : null}
+        {leg.method === 'cash' && leg.tenderedMinor !== undefined && !voided ? <Text testID={`tender-leg-${leg.id}-tendered`} className="text-sm text-muted-foreground">{t('pos_checkout.tendered_change', { tendered: money(leg.tenderedMinor), change: money(leg.changeMinor ?? 0) })}</Text> : null}
         {leg.takenAt ? <Text testID={`tender-leg-${leg.id}-time`} className="text-sm text-muted-foreground">{shortTime(leg.takenAt)}</Text> : null}
+        {note ? <Text testID={`tender-leg-${leg.id}-note`} className="text-sm text-muted-foreground">{note}</Text> : null}
         {leg === firstPending ? <Text className="text-sm text-muted-foreground">{t('pos_checkout.next_leg')}</Text> : null}
         {partial ? <>
           <Text testID={`tender-leg-${leg.id}-partial`}>{partial.resolution
@@ -206,6 +212,7 @@ export function TenderLedger({ sale, methods, closing = false, confirmVoid = fal
   </View>;
   if (!closing) return legs;
 
+  const tillChange = tillChangeMinor(order);
   const row = (label: string, minor: number) => <View className="flex-row justify-between">
     <Text className="text-sm text-muted-foreground">{label}</Text><Text className="text-sm text-foreground">{money(minor)}</Text>
   </View>;
@@ -215,6 +222,7 @@ export function TenderLedger({ sale, methods, closing = false, confirmVoid = fal
     <View testID="tender-ledger-totals" className="gap-1.5">
       {row(t('common.total'), order.totalMinor)}
       {row(t('pos_checkout.paid'), order.paidMinor)}
+      {tillChange > 0 ? <View testID="tender-ledger-change">{row(t('pos_checkout.change'), tillChange)}</View> : null}
       <View testID="tender-ledger-lead" className="mt-1.5 flex-row justify-between border-t border-border pt-2">
         {balance === 0 && settled ? <Text className="font-semibold text-success">{paidInFull}</Text> : <>
           <Text className="font-semibold text-foreground">{t('pos_checkout.remaining')}</Text>
