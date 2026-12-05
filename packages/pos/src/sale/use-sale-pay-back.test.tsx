@@ -155,7 +155,7 @@ it.each([
 it('B3: refuses removal of the last line even when a fee would keep the total positive', async () => {
   const sale = await reopened({ prices: [100], fee: 10, gone: 'item-0' });
   expectRefused(sale, REOPEN_LAST_LINE);
-  expect(sale.current.order).toMatchObject({ totalMinor: 110, lineItems: [{ unitPrice: { amount: 100 } }], fees: [{ name: 'Fee', amountMinor: 10 }] });
+  expect(sale.current.order).toMatchObject({ totalMinor: 110, lineItems: [{ unitPriceMinor: 100 }], fees: [{ name: 'Fee', amountMinor: 10 }] });
   await act(async () => { await sale.current.complete(); });
   expect(sale.current.error).toBe(REOPEN_LINE_UNAVAILABLE);
 });
