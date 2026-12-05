@@ -6,7 +6,7 @@ import type { RxCollection } from 'rxdb';
 import { fireEvent, screen } from '@testing-library/react';
 import { medusaConnector } from '@tallyui/connector-medusa';
 import { TaxProvider, taxProviderProps, useSale, catalogueEntries } from '@tallyui/pos';
-import type { StoreSettings as PricingSettings, ServerCapabilities, StockLevel } from '@tallyui/core';
+import type { PaymentMethodDescriptor, StoreSettings as PricingSettings, ServerCapabilities, StockLevel } from '@tallyui/core';
 
 export const traits = medusaConnector.traits.product;
 export const pricing: PricingSettings = { currency: 'EUR', pricesIncludeTax: false, taxRatesPpm: { default: 250000 } };
@@ -18,18 +18,20 @@ const [blue] = catalogueEntries(
 export { blue };
 
 export let sale: ReturnType<typeof useSale>;
-function Inner({ settings, capabilities, drafts, stockFor, children }: {
+function Inner({ settings, capabilities, drafts, stockFor, paymentMethods, children }: {
+  paymentMethods?: readonly PaymentMethodDescriptor[];
   stockFor?: (variantId: string) => StockLevel | undefined;
   settings: PricingSettings; capabilities?: ServerCapabilities; drafts?: RxCollection; children: (sale: ReturnType<typeof useSale>) => ReactNode;
 }) {
-  sale = useSale(settings, { registerId: 'register-1', cashierRef: 'cashier', capabilities, drafts, stockFor });
+  sale = useSale(settings, { registerId: 'register-1', cashierRef: 'cashier', capabilities, drafts, stockFor, ...(paymentMethods ? { paymentMethods } : {}) });
   return <>{children(sale)}</>;
 }
-export function SaleHarness({ settings = pricing, capabilities, drafts, stockFor, children }: {
+export function SaleHarness({ settings = pricing, capabilities, drafts, stockFor, paymentMethods, children }: {
+  paymentMethods?: readonly PaymentMethodDescriptor[];
   stockFor?: (variantId: string) => StockLevel | undefined;
   settings?: PricingSettings; capabilities?: ServerCapabilities; drafts?: RxCollection; children: (sale: ReturnType<typeof useSale>) => ReactNode;
 }) {
-  return <TaxProvider {...taxProviderProps(settings)}><Inner settings={settings} capabilities={capabilities} drafts={drafts} stockFor={stockFor}>{children}</Inner></TaxProvider>;
+  return <TaxProvider {...taxProviderProps(settings)}><Inner settings={settings} capabilities={capabilities} drafts={drafts} stockFor={stockFor} paymentMethods={paymentMethods}>{children}</Inner></TaxProvider>;
 }
 
 export const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));

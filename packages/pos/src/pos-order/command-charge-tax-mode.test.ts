@@ -107,7 +107,7 @@ it('T10 stores the cashier entry in schema 25', async () => {
     storage: wrappedValidateAjvStorage({ storage: getRxStorageMemory() }), multiInstance: false });
   try {
     const { pos_orders } = await db.addCollections({ pos_orders: posOrderCollection() });
-    expect(pos_orders.schema.version).toBe(28);
+    expect(pos_orders.schema.version).toBe(29);
     expect((await pos_orders.insert(order)).toJSON()).toStrictEqual(order);
   } finally { await db.remove(); }
 });

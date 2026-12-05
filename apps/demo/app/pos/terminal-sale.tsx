@@ -24,7 +24,7 @@ const methods = [...defaultPaymentMethods(), simulatedReader];
 const readers = [['sim-approve', 'approve'], ['sim-decline', 'decline'], ['sim-cancel', 'cancel']] as const;
 
 function Sale() {
-  const sale = useSale(settings, { registerId: 'demo-register', cashierRef: 'demo-cashier', capabilities: { orderCreate: 5, lineTax: { none: true, classes: true } } });
+  const sale = useSale(settings, { registerId: 'demo-register', cashierRef: 'demo-cashier', paymentMethods: methods, capabilities: { orderCreate: 5, lineTax: { none: true, classes: true } } });
   const { stage } = sale;
   const tender = useTender(sale, methods);
   const [{ driver, drivers }] = useState(() => {

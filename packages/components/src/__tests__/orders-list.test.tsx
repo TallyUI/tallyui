@@ -36,6 +36,18 @@ const formatDate = (iso: string) => `date:${iso.slice(0, 10)}`;
 const headers = () => screen.getAllByRole('heading').map((heading) => heading.textContent);
 
 describe('OrdersList refund-due', () => {
+  it.each(['cash', 'card', 'both'])('shows only what is still owed after %s pay-back', (kind) => {
+    const payments: PosOrder['payments'] = [
+      ...(kind === 'card' ? [] : [{ id: 'cash', method: 'cash' as const, amountMinor: kind === 'cash' ? 1200 : 0, paidBackMinor: 200, paidBackKind: 'cash_returned' as const }]),
+      ...(kind === 'cash' ? [] : [{ id: 'card', method: 'external' as const, amountMinor: 1200, paidBackMinor: 400, paidBackKind: 'terminal_refund_owed' as const }]),
+    ];
+    render(<OrdersList orders={[order('uvp', { payments, refundDueMinor: kind === 'both' ? 600 : kind === 'cash' ? 200 : 400 })]} onRetry={async () => 0} />);
+    fireEvent.click(screen.getByTestId('order-row-uvp'));
+    expect(screen.queryByTestId('order-refund-due-uvp')).toBeNull();
+    if (kind === 'cash') expect(screen.queryByTestId('order-refund-owed-uvp')).toBeNull();
+    else expect(screen.getByTestId('order-refund-owed-uvp').textContent).toBe(`Refund owed ${formatMoney({ amount: 400, currency: 'EUR' })}`);
+    expect(screen.queryByTestId(/refund-owed-action/)).toBeNull();
+  });
   it('shows Refund due in an expanded order that the store owes money back on', () => {
     render(<OrdersList orders={[order('o1', { refundDueMinor: 800 })]} onRetry={async () => 0} />);
     expect(screen.queryByTestId('order-refund-due-o1')).toBeNull();
@@ -185,7 +197,7 @@ const refusals = {
   internal_error: "The online store hit a fault in its POS plugin and refused this sale. Ask the store owner to look at the till's sync log.",
   insufficient_stock: "The online store refused this sale: it doesn't have enough stock of one of the items.",
   unsupported_tax_mode: "The online store refused this sale: its tax settings can't take a sale like this one. Ask the store owner to check them.",
-  unknown_variant: 'The online store refused this sale: that product variation no longer exists.',
+  unknown_variant: 'The online store refused this sale: an item on it no longer exists in the store. Reopen it to take that item off and sell it again.',
   invalid_quantity: "The online store refused this sale: a quantity or a discount on it isn't allowed.",
   underpaid: 'The online store refused this sale: the payments add up to less than the total.',
   unsupported_currency: "The online store refused this sale: the store doesn't take this currency.",
@@ -303,14 +315,30 @@ describe('OrdersList', () => {
   });
 
   it('lists rejected and warned orders under Needs attention as well as Recent', () => {
-    const rejected = order('r', { syncStatus: 'rejected', error: { code: 'unknown_variant', message: 'Variant was removed' } });
+    const rejected = order('r', { syncStatus: 'rejected', error: { code: 'invalid_quantity', message: 'Variant was removed' } });
     const warned = order('w', { syncStatus: 'applied', warnings: [{ code: 'insufficient_stock', variantId: 'blue', quantity: 1 }] });
     render(<OrdersList orders={[rejected, warned, order('p')]} onRetry={async () => 0} formatDate={formatDate} />);
     expect(headers()).toEqual(['Needs attention', 'Recent']);
     expect(screen.getAllByText(/· Not accepted$/)).toHaveLength(2);
-    expect(screen.getAllByText(refusals.unknown_variant)).toHaveLength(2);
+    expect(screen.getAllByText(refusals.invalid_quantity)).toHaveLength(2);
     expect(screen.getAllByText('1 sold without stock: Blue shirt')).toHaveLength(2);
     expect(screen.getAllByRole('button', { name: 'Retry' })).toHaveLength(1);
+  });
+
+  it('offers Reopen but not Retry for an unknown_variant refusal', () => {
+    const rejected = order('r', { syncStatus: 'rejected', error: { code: 'unknown_variant', message: 'gone' } });
+    render(<OrdersList orders={[rejected]} onReopen={vi.fn()} onRetry={async () => 0} />);
+    expect(screen.getByTestId('order-r-reopen').getAttribute('aria-label')).toMatch(/^Reopen order /);
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+    expect(screen.getAllByText(refusals.unknown_variant)).toHaveLength(2);
+  });
+
+  it('shows the unknown_variant refusal without either action when onReopen is absent', () => {
+    const rejected = order('r', { syncStatus: 'rejected', error: { code: 'unknown_variant', message: 'gone' } });
+    render(<OrdersList orders={[rejected]} onRetry={async () => 0} />);
+    expect(screen.queryByTestId('order-r-reopen')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+    expect(screen.getAllByText(refusals.unknown_variant)).toHaveLength(2);
   });
 
   it('shows a stock warning as the units of this sale sold without stock', () => {
@@ -401,8 +429,8 @@ describe('OrdersList', () => {
     expect(container.textContent).not.toContain(message);
     expect(container.textContent).not.toContain(code);
     for (const element of Array.from(container.querySelectorAll('*'))) expect(element.textContent).not.toMatch(/^\s*:|:\s*$|\w+_\w+:/);
-    // idempotency_mismatch isn't requeueable: no Retry. Every other code keeps it under Needs attention.
-    expect(screen.queryAllByRole('button', { name: 'Retry' })).toHaveLength(code === 'idempotency_mismatch' ? 0 : 1);
+    // idempotency_mismatch and unknown_variant aren't requeueable (unknown_variant reopens instead): no Retry. Every other code keeps it under Needs attention.
+    expect(screen.queryAllByRole('button', { name: 'Retry' })).toHaveLength(code === 'idempotency_mismatch' || code === 'unknown_variant' ? 0 : 1);
   });
 
   it('AR4 shows the refusal but offers Retry only for the non-admin platform error', () => {
@@ -462,7 +490,7 @@ describe('OrdersList', () => {
   });
 
   it('calls onRetry with the order id and stays retrying until the order leaves rejected', async () => {
-    const rejected = order('r', { syncStatus: 'rejected', error: { code: 'unknown_variant', message: 'gone' } });
+    const rejected = order('r', { syncStatus: 'rejected', error: { code: 'invalid_quantity', message: 'gone' } });
     let settle!: (count: number) => void;
     const onRetry = vi.fn(() => new Promise<number>((resolve) => { settle = resolve; }));
     const view = render(<OrdersList orders={[rejected]} onRetry={onRetry} />);
@@ -795,7 +823,7 @@ describe('OrdersList history rows (ADR-052 amendment 1)', () => {
   });
 
   it('never lists a history row under Needs attention, and gives it no Retry', () => {
-    render(<OrdersList orders={[order('r', { syncStatus: 'rejected', error: { code: 'unknown_variant', message: 'x' } })]}
+    render(<OrdersList orders={[order('r', { syncStatus: 'rejected', error: { code: 'invalid_quantity', message: 'x' } })]}
       history={[historyRow('h1')]} onRetry={async () => 0} />);
     expect(headers()).toEqual(['Needs attention', 'Recent']);
     expect(screen.getAllByTestId('history-row-h1')).toHaveLength(1);

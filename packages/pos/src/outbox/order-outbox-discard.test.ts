@@ -24,7 +24,7 @@ function order(i: number, overrides: Partial<PosOrder> = {}): PosOrder {
     taxRounding: { granularity: 'per_order', mode: 'half_away_from_zero' }, ...overrides,
   };
 }
-const refused = { code: 'unknown_variant', message: 'gone' };
+const refused = { code: 'invalid_quantity', message: 'gone' };
 const rejectedOrder = (i: number) => order(i, { syncStatus: 'rejected', error: refused });
 const result = (input: PosOrder, status: 'applied' | 'rejected'): CommandResult => status === 'applied'
   ? { id: input.commandId, status, serverRefs: { orderId: `server-${input.commandId}`, totalMinor: input.totalMinor } }

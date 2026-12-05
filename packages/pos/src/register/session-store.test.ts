@@ -21,7 +21,7 @@ import { posOrderCollection } from '../pos-order/schema';
 import type { PosOrder } from '../pos-order/types';
 import type { PosRefund } from '../refund/pos-refund';
 import { refundTaxOf } from '../refund/refund-tax';
-import { deriveExpected } from './expected';
+import { deriveDrawerTerms, deriveExpected, paymentLedgerRows, terminalRefundsOwedRows } from './expected';
 import { ensureRegister, readRegister } from './register-document';
 import { cashMovementSchema, closureSchema, registerSessionCreator, type RegisterSession } from './schemas';
 import { serverClose as closeOnServer } from './server-close.test-helper';
@@ -789,6 +789,74 @@ describe('store settlements on the Z', () => {
     return writeClosure({ closures: db.closures, register: db.register_sessions, storeKey: 'store', session, counted,
       otherTenders: {}, movements: [], orders, softwareVersion: '1.0.0' });
   }
+
+  function storedSale(sessionId: string, payments: PosOrder['payments']): PosOrder {
+    const total = payments.reduce((sum, leg) => sum + leg.amountMinor, 0);
+    return { id: 'net', commandId: 'command-net', createdAt: '2026-09-16T10:00:00Z', updatedAt: '2026-09-16T10:00:00Z',
+      sessionId, currency: 'EUR', pricesIncludeTax: false, customer: null, lines: [], subtotalMinor: total, discountMinor: 0,
+      taxMinor: 0, totalMinor: total, taxRounding: { granularity: 'per_order', mode: 'half_away_from_zero' }, syncStatus: 'applied', payments };
+  }
+  function storedTerms(id: string, orders: PosOrder[]) {
+    return deriveDrawerTerms({ session: { id, countedFloatMinor: input.countedFloatMinor }, movements: [],
+      ledgerRowsBySession: paymentLedgerRows(orders), owedRows: terminalRefundsOwedRows(orders) });
+  }
+  const owedLeg = { id: 'external', method: 'external', amountMinor: 700, paidBackMinor: 300, paidBackKind: 'terminal_refund_owed' } as const;
+
+  it('G0: an ordinary sale freezes exactly the ordinary breakdowns', async () => {
+    await ensureRegister(db.register_sessions, 'web');
+    const { id } = await openSession(db.register_sessions, input);
+    const orders = [storedSale(id, [{ id: 'cash', method: 'cash', amountMinor: 1000 }])];
+    expect(storedTerms(id, orders).terminalRefundsOwed).toEqual({ count: 0, amountMinor: 0 });
+    const { breakdowns } = await close(id, 11000, orders);
+    expect(breakdowns).not.toHaveProperty('terminal_refunds_owed');
+    expect(Object.keys(breakdowns).sort()).toEqual(['approved_by', 'cashiers', 'movements', 'opened_by', 'opening_float',
+      'payment_methods', 'refund_count', 'tax_rates', 'transaction_count']);
+    expect(breakdowns).toEqual({ approved_by: null, cashiers: [], movements: [], opened_by: '7',
+      opening_float: { expected_minor: 10000, counted_minor: 10000, variance_minor: 0 }, payment_methods: { cash: { sales_minor: 1000, refunds_minor: 0 } },
+      refund_count: 0, tax_rates: {}, transaction_count: 1 });
+  });
+
+  it('G1: cash returned counts as one net cash sale and nothing owed', async () => {
+    await ensureRegister(db.register_sessions, 'web');
+    const { id } = await openSession(db.register_sessions, input);
+    const orders = [storedSale(id, [{ id: 'cash', method: 'cash', amountMinor: 700, paidBackMinor: 300, paidBackKind: 'cash_returned' }])];
+    expect(storedTerms(id, orders)).toMatchObject({ cashSales: { count: 1, amountMinor: 700 }, terminalRefundsOwed: { count: 0, amountMinor: 0 } });
+    expect((await close(id, 10700, orders)).breakdowns).not.toHaveProperty('terminal_refunds_owed');
+  });
+
+  it('G3: the closure freezes the refund due without adding it to the external tender or sales', async () => {
+    await ensureRegister(db.register_sessions, 'web');
+    const { id } = await openSession(db.register_sessions, input);
+    const orders = [storedSale(id, [owedLeg])];
+    expect(storedTerms(id, orders)).toMatchObject({ otherTenders: { external: { count: 1, amountMinor: 700 } },
+      terminalRefundsOwed: { count: 1, amountMinor: 300 }, sessionSalesMinor: 700 });
+    const closure = await close(id, 10000, orders);
+    expect(closure.breakdowns.terminal_refunds_owed).toEqual({ count: 1, amount_minor: 300 });
+    expect(closure.breakdowns.payment_methods).toEqual({ external: { sales_minor: 700, refunds_minor: 0 } });
+    expect(closure.till_expected).toEqual({ cash: 10000, external: 700 });
+    expect(closure.period_sales_total_minor).toBe(700);
+  });
+
+  it.each([false, true])('G44: a refused successor’s owed leg stays until replaced (replaced: %s)', async (replaced) => {
+    await ensureRegister(db.register_sessions, 'web');
+    const { id } = await openSession(db.register_sessions, input);
+    const refused: PosOrder = { ...storedSale(id, [owedLeg]), saleId: 'original', syncStatus: 'rejected', error: { code: 'unknown_variant', message: 'gone' } };
+    const orders = [refused];
+    if (replaced) orders.push({ ...storedSale(id, [{ id: 'cash', method: 'cash', amountMinor: 700 }]), id: 'successor', saleId: refused.id });
+    const { breakdowns } = await close(id, replaced ? 10700 : 10000, orders);
+    if (replaced) expect(breakdowns).not.toHaveProperty('terminal_refunds_owed');
+    else expect(breakdowns.terminal_refunds_owed).toEqual({ count: 1, amount_minor: 300 });
+  });
+
+  it('GS: only the session that took the owed leg freezes it', async () => {
+    await ensureRegister(db.register_sessions, 'web');
+    const first = await openSession(db.register_sessions, input);
+    const taken = storedSale(first.id, [{ ...owedLeg, sessionId: first.id }]);
+    expect((await close(first.id, 10000, [taken])).breakdowns.terminal_refunds_owed).toEqual({ count: 1, amount_minor: 300 });
+    const next = await openSession(db.register_sessions, input);
+    const otherStamp = { ...storedSale(next.id, [{ ...owedLeg, sessionId: first.id }]), id: 'other-stamp' };
+    expect((await close(next.id, 10000, [taken, otherStamp])).breakdowns).not.toHaveProperty('terminal_refunds_owed');
+  });
 
   it('AR4: an admin-rejected sale leaves till_expected, takings, tax and transaction_count', async () => {
     await ensureRegister(db.register_sessions, 'web');

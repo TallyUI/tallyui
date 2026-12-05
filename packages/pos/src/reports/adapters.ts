@@ -1,4 +1,5 @@
 import { legMethodId, type StoreOrder } from '@tallyui/core';
+import { sentPayments } from '../pos-order/pay-back';
 import { captureWarnedPayments, tillPayments } from '../pos-order/till-payments';
 import type { PosOrder } from '../pos-order/types';
 import type { PosRefund } from '../refund/pos-refund';
@@ -45,7 +46,8 @@ export function reportOrderFromPosOrder(order: PosOrder, join?: LineJoin, method
         taxMinor, ...joinedLine(line, join),
       };
     }),
-    payments: till.filter(({ id }) => !failed.has(id) && !uncertain.has(id)).map((payment) => {
+    // uvp, ruling Q6: a leg paid back to 0 was never sent and took nothing.
+    payments: sentPayments(till.filter(({ id }) => !failed.has(id) && !uncertain.has(id))).map((payment) => {
       const method = legMethodId(payment);
       // The title is looked up by the platform's own id, never the kind+id key; an id the host cannot name labels itself.
       const label = payment.methodId !== undefined && payment.methodId !== payment.method ? methodTitle?.(payment.methodId) ?? payment.methodId : undefined;

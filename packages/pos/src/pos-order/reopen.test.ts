@@ -480,8 +480,23 @@ it("RK1 keeps a catalogue line's edited SKU on the reopened sale and in its orde
   expect(envelope.payload.lines[1]).not.toHaveProperty('sku');
 });
 
-it('exports only the two reopenable refusal codes', () => {
-  expect(REOPENABLE_CODES).toEqual(['coupon_invalid', 'total_mismatch']);
+it('reopens an unknown_variant refusal in an open session with every stored line and payment', async () => {
+  const order = { ...storedOrder(), sessionId: 'session', error: { code: 'unknown_variant', message: 'gone' } };
+  await db.register_sessions.insert({ id: order.sessionId, register_id: 'register', status: 'open',
+    opened_at_gmt: '2026-10-06T08:00:00Z', counted_float_minor: 10000 });
+  const document = await db.pos_orders.insert(order);
+  await expect(reopenRefusedOrder(order.id, deps())).resolves.toBe(order.id);
+  const saved = await draft(order.id);
+  expect(saved.lineItems.map(({ productId, variantId, quantity, unitPriceMinor }) => [productId, variantId, quantity, unitPriceMinor]))
+    .toEqual(order.lines.map(({ productId, variantId, quantity, unitPriceMinor }) => [productId, variantId, quantity, unitPriceMinor]));
+  expect(saved.payments.map(({ id: _id, ...payment }) => payment)).toEqual(order.payments.map(({ method, amountMinor, reference }) => ({
+    method, amountMinor, reopened: true, ...(reference !== undefined ? { reference } : {}),
+  })));
+  expect(document.getLatest().reopenedAt).toBe(now.toISOString());
+});
+
+it('exports the three reopenable refusal codes', () => {
+  expect(REOPENABLE_CODES).toEqual(['coupon_invalid', 'total_mismatch', 'unknown_variant']);
 });
 
 async function reopenedTakenAt(takenAt = '2026-10-06T11:58:00.000Z') {

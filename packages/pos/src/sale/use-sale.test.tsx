@@ -1450,7 +1450,7 @@ describe('complete() is idempotent for one tender', () => {
     outboxLogger.addSink({ id: 'requeue-retry-capture', levels: ['warn'], write: (entry) => logged.push(entry) });
     let sends = 0;
     const send: CommandTransport<OrderCreateEnvelope>['send'] = async (batch) => ({ kind: 'results', results: batch.map((command) => sends++ === 0
-      ? { id: command.id, status: 'rejected', error: { code: 'unknown_variant', message: 'gone' } }
+      ? { id: command.id, status: 'rejected', error: { code: 'invalid_quantity', message: 'gone' } }
       : { id: command.id, status: 'applied', serverRefs: { orderId: 'server-order', totalMinor: command.payload.totalMinor } }) });
     const { result, unmount, completed, stored, send: transport } = await renderWithOutbox({ after: 1, send });
     try {
@@ -1470,7 +1470,7 @@ describe('complete() is idempotent for one tender', () => {
       expect(commands.filter((id) => id === requeued.commandId)).toHaveLength(1);
       // The first send's refusal goes to the sync log too (#269).
       expect(logged).toEqual([expect.objectContaining({ level: 'warn', message: 'Order refused by the store',
-        data: { orderId: first.id, code: 'unknown_variant', message: 'gone' } }), expect.objectContaining({ level: 'warn',
+        data: { orderId: first.id, code: 'invalid_quantity', message: 'gone' } }), expect.objectContaining({ level: 'warn',
         data: { orderId: first.id, storedCommandId: requeued.commandId, recordedCommandId: first.commandId } })]);
     } finally {
       outboxLogger.removeSink('requeue-retry-capture');

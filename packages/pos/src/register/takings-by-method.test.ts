@@ -21,6 +21,26 @@ const today: Row[] = [
 ];
 
 describe('takingsByMethod (condition 4)', () => {
+  it('leaves a leg paid back to zero out of takings, as in the drawer', () => {
+    const order: Row = { sessionId: 's1', payments: [
+      { id: 'c', method: 'cash', amountMinor: 0, paidBackMinor: 100, paidBackKind: 'cash_returned' },
+      { id: 'e', method: 'external', amountMinor: 70, paidBackMinor: 30, paidBackKind: 'terminal_refund_owed' },
+    ] };
+    const taken = takings([order], 's1');
+    expect(taken).toStrictEqual({ external: { amountMinor: 70, count: 1 } });
+    const { cashSales, otherTenders } = drawer([order]);
+    expect(cashSales).toStrictEqual({ amountMinor: 0, count: 0 });
+    expect(otherTenders.external).toStrictEqual(taken.external);
+  });
+
+  it('counts an ordinary zero cash leg when all the tendered cash was change', () => {
+    const order: Row = { sessionId: 's1', payments: [
+      { id: 'e', method: 'external', amountMinor: 100 },
+      { id: 'c', method: 'cash', amountMinor: 0, tenderedMinor: 20, changeMinor: 20 },
+    ] };
+    expect(takings([order], 's1')).toStrictEqual({ external: { amountMinor: 100, count: 1 }, cash: { amountMinor: 0, count: 1 } });
+  });
+
   it('a leg the store could not capture is not taken', () => {
     const order = { sessionId: 's1', syncStatus: 'applied', payments: [
       { id: 'a', method: 'external', amountMinor: 500 }, { id: 'b', method: 'external', amountMinor: 700 },

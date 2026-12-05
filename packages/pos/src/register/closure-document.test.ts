@@ -195,6 +195,19 @@ it('carries the count and formatted amount of card payments to check on the Z', 
   expect(closure.cards_to_check).toEqual({ name: 'Card payments to check', count: 1, amount: '7.00', amount_display: '$7.00' });
 });
 
+it('G3: the Z names the owed amount and count without prompting a payout', () => {
+  const english = createClosureContext({ currency: context.currency, locale: context.locale, store: context.store });
+  const { closure } = buildClosureDocument({ ...row, breakdowns: { ...row.breakdowns, terminal_refunds_owed: { count: 1, amount_minor: 300 } } }, english);
+  expect(closure.has_terminal_refunds_owed).toBe(true);
+  expect(closure.terminal_refunds_owed).toEqual({ name: 'Refunds owed', count: 1, amount: '3.00', amount_display: '$3.00' });
+});
+
+it('G0: the Z leaves out both owed keys without a frozen summary', () => {
+  const { closure } = buildClosureDocument(row, context);
+  expect(closure).not.toHaveProperty('has_terminal_refunds_owed');
+  expect(closure).not.toHaveProperty('terminal_refunds_owed');
+});
+
 it('omits both card payments to check keys when there is no frozen summary', () => {
   const { closure } = buildClosureDocument(row, context);
   expect(closure).not.toHaveProperty('has_cards_to_check');

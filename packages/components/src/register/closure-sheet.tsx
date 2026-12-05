@@ -68,7 +68,7 @@ export function ClosureSheet({ register, currency, onPrint, onDone }: ClosureShe
   const [error, setError] = useState('');
   if (!closure) return null;
   const methods = Object.keys(closure.counted);
-  const { cardsToCheck } = closureFigures(closure);
+  const { cardsToCheck, terminalRefundsOwed } = closureFigures(closure);
   const approvedByName = closure.breakdowns.approved_by_name;
   const approvedById = closure.breakdowns.approved_by;
   const note = closure.breakdowns.variance_note;
@@ -182,6 +182,9 @@ export function ClosureSheet({ register, currency, onPrint, onDone }: ClosureShe
                 <Text>{formatMoney({ amount: cardsToCheck.amountMinor, currency })}</Text>
               </View>
             )}
+            {terminalRefundsOwed && terminalRefundsOwed.count > 0 && <View testID="closure-terminal-refunds-owed" className="flex-row justify-between">
+              <Text>{`Refunds owed · ${terminalRefundsOwed.count}`}</Text>
+              <Text>{formatMoney({ amount: terminalRefundsOwed.amountMinor, currency })}</Text></View>}
           </View>
         )}
         {/* Not a figure: shows who approved the close even while blind. */}

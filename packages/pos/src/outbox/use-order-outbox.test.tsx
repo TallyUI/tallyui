@@ -127,7 +127,7 @@ describe('useOutbox with the TallyUI HTTP transport', () => {
 
   it('puts rejected responses in needs attention', async () => {
     const order = sale();
-    const error = { code: 'unknown_variant', message: 'Variant was removed' };
+    const error = { code: 'invalid_quantity', message: 'Variant was removed' };
     fetchStub.mockResolvedValue(new Response(JSON.stringify({ results: [{ id: order.commandId, status: 'rejected', error }] })));
     renderHarness(session);
     await waitFor(() => expect(outbox.orders).not.toBeNull());
@@ -341,7 +341,7 @@ describe('useOrderOutbox options', () => {
   it('requeues a rejected order and resends it under a new command id; resolves to 0 before the store is ready', async () => {
     const order = sale();
     const send = vi.fn<CommandTransport<OrderCreateEnvelope>['send']>()
-      .mockResolvedValueOnce({ kind: 'results', results: [{ id: order.commandId, status: 'rejected', error: { code: 'unknown_variant', message: 'gone' } }] })
+      .mockResolvedValueOnce({ kind: 'results', results: [{ id: order.commandId, status: 'rejected', error: { code: 'invalid_quantity', message: 'gone' } }] })
       .mockImplementation(appliedResults);
     const view = renderOptions({ storeKey: null, deviceId: 'register-1', open: openStore, transport: fakeTransport(send) });
     expect(await outbox.requeue()).toBe(0);
@@ -358,7 +358,7 @@ describe('useOrderOutbox options', () => {
   it('discards a rejected order; resolves to false before the store is ready', async () => {
     const order = sale();
     const send = vi.fn<CommandTransport<OrderCreateEnvelope>['send']>()
-      .mockResolvedValueOnce({ kind: 'results', results: [{ id: order.commandId, status: 'rejected', error: { code: 'unknown_variant', message: 'gone' } }] });
+      .mockResolvedValueOnce({ kind: 'results', results: [{ id: order.commandId, status: 'rejected', error: { code: 'invalid_quantity', message: 'gone' } }] });
     const view = renderOptions({ storeKey: null, deviceId: 'register-1', open: openStore, transport: fakeTransport(send) });
     expect(await outbox.discard(order.id)).toBe(false);
     view.rerender({ storeKey: session.baseUrl, deviceId: 'register-1', open: openStore, transport: fakeTransport(send) });
@@ -617,7 +617,7 @@ describe('useOrderOutbox options', () => {
     it('is true for the same id and content, including after a requeue changed the commandId', async () => {
       const order = sale();
       const send = vi.fn<CommandTransport['send']>().mockResolvedValueOnce({ kind: 'results',
-        results: [{ id: order.commandId, status: 'rejected', error: { code: 'unknown_variant', message: 'gone' } }] })
+        results: [{ id: order.commandId, status: 'rejected', error: { code: 'invalid_quantity', message: 'gone' } }] })
         .mockImplementation(retryLater);
       renderOptions({ storeKey: session.baseUrl, deviceId: 'register-1', open: openStore, transport: fakeTransport(send) });
       await waitFor(() => expect(outbox.orders).not.toBeNull());

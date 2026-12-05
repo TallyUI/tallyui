@@ -3,7 +3,14 @@ import { createOrderBuilder } from '../order/order-builder';
 import type { Order } from '../order/types';
 import { countsTowardPaid } from '../tender/payment-legs';
 import { finalizeOrder } from './finalize';
-import { lockedRefundDueMinor, refundDueOf, tillLegsTheStoreRefuses } from './refund-due';
+import { lockedRefundDueMinor, refundDueOf, terminalRefundOwedMinor, tillLegsTheStoreRefuses } from './refund-due';
+
+it('counts only cuts still owed to a payment method', () => {
+  const cash = { paidBackKind: 'cash_returned', paidBackMinor: 30 };
+  const card = { paidBackKind: 'terminal_refund_owed', paidBackMinor: 40 };
+  expect(terminalRefundOwedMinor({ payments: [cash, {}, card, card] })).toBe(80);
+  expect(terminalRefundOwedMinor({ payments: [cash, {}] })).toBe(0);
+});
 
 describe('refund-due', () => {
   it('uses the stored refundDueMinor over the payments', () => {

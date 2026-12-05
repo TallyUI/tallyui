@@ -1,5 +1,6 @@
 import type { CommandError, CommandServerRefs, CommandWarning, OrderAddress, OrderCreateEnvelope, OrderCreateLine, OrderCreateTaxExemptReason, PaymentMethodKind, TaxRounding } from '@tallyui/core';
 import type { CashRounding, DisplayTotals, FeeLine, ShippingLine } from '../order/types';
+import type { PayBackKind } from './pay-back';
 
 export type PosOrderSyncStatus = 'pending' | 'applied' | 'rejected';
 
@@ -75,6 +76,10 @@ export interface PosOrderPayment {
   amountMinor: number;
   tenderedMinor?: number;
   changeMinor?: number;
+  /** What the till paid back on this leg when a reopened `unknown_variant` sale lost a line (uvp, desk ruling Q1 5 Dec 2026), ≥ 1; never sent. pos_orders v29. */
+  paidBackMinor?: number;
+  /** How it was paid back: `cash_returned` from the drawer, or `terminal_refund_owed` for the cashier to refund on the terminal. Recorded once; nothing prompts a second payout. pos_orders v29. */
+  paidBackKind?: PayBackKind;
   reference?: string;
   /** When the till recorded the leg (`Payment.takenAt`); absent on store-held and older legs. */
   takenAt?: string;
@@ -120,7 +125,7 @@ export interface PosOrder {
   discountMinor: number;
   taxMinor: number;
   totalMinor: number;
-  /** What the store owes back on a reopened sale whose locked payments exceed its new total, in minor units (pos_orders v15, ADR-090). `finalizeOrder` writes it on every reopened sale, 0 when nothing is due; absent on a till sale. */
+  /** What is owed back on a reopened sale, in minor units: the locked store legs beyond the new total (pos_orders v15, ADR-090), or the till legs paid back on a reopened unknown_variant sale (uvp). Written on every store reopen (0 when nothing is due) and on every pay-back sale; absent on any other till sale. */
   refundDueMinor?: number;
   payments: PosOrderPayment[];
   /** ADR-094: the cash rounding entries, keyed by this order's payment ids and counted in totalMinor. Absent when empty. */
