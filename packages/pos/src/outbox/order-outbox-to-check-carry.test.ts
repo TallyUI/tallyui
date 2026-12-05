@@ -7,11 +7,11 @@ import { createOrderBuilder } from '../order/order-builder';
 import { finalizeOrder, posOrderCollection, uuidv7, type PosOrder } from '../pos-order';
 import { createOrderOutbox, type OrderOutboxOptions } from './order-outbox';
 
-async function apply(options: Pick<OrderOutboxOptions, 'openSessionId'>, warning: 'uncertain' | 'failed' | 'none' = 'uncertain', sessionId?: string) {
+async function apply(options: Pick<OrderOutboxOptions, 'openSessionId'>, warning: 'uncertain' | 'failed' | 'none' = 'uncertain', sessionId?: string, orderSessionId: string | null = 'S') {
   const builder = createOrderBuilder({ currency: 'EUR', taxContext: { pricesIncludeTax: false, getTaxRatePpm: () => 0 } });
   builder.addLine({ productId: 'p', name: 'Item', unitPrice: { amount: 300, currency: 'EUR' } });
   builder.addPayment({ method: 'external', amountMinor: 300, sessionId });
-  const order = { ...finalizeOrder(builder.getSnapshot()), sessionId: 'S' };
+  const order = { ...finalizeOrder(builder.getSnapshot()), ...(orderSessionId === null ? {} : { sessionId: orderSessionId }) };
   const db = await createRxDatabase<{ pos_orders: RxCollection<PosOrder> }>({ name: `outbox${uuidv7().replaceAll('-', '')}`,
     storage: wrappedValidateAjvStorage({ storage: getRxStorageMemory() }), multiInstance: false });
   const { pos_orders: collection } = await db.addCollections({ pos_orders: posOrderCollection() });
@@ -58,4 +58,8 @@ it('TC7 applies a warning-free answer without looking up the open session', asyn
   const openSessionId = vi.fn(() => 'T');
   expect(await apply({ openSessionId }, 'none')).not.toHaveProperty('toCheckSessionId');
   expect(openSessionId).not.toHaveBeenCalled();
+});
+
+it('TC14 does not carry a late sale that has no session', async () => {
+  expect(await apply({ openSessionId: () => 'T' }, 'uncertain', undefined, null)).not.toHaveProperty('toCheckSessionId');
 });
