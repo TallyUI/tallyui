@@ -4,7 +4,7 @@ import { refundDueOf } from '../pos-order/refund-due';
 import type { PosOrder } from '../pos-order/types';
 import { roundMicrosToMinor, taxLinesByRate } from '../tax/exact';
 import { recordedTaxByRate, storedCharges, taxedLinesFor } from '../tax/taxed-lines';
-import { receiptRounding } from './build-receipt-data';
+import { receiptPayBack, receiptRounding } from './build-receipt-data';
 import { carriedRows } from './carried-rows';
 import type { ReceiptConfig, ReceiptData, ReceiptLineItem } from './types';
 import { DEFAULT_SOFTWARE_NAME, RECEIPT_SCHEMA_VERSION } from './types';
@@ -38,7 +38,8 @@ export function buildReceiptDataFromPosOrder(order: PosOrder, config: ReceiptCon
   const { header, ...blocks } = reprintBlocks(config, order.customer);
   const { display, taxRounding: rounding } = order;
   const exempt = order.taxExempt === true && (display ? display.taxMinor : order.taxMinor) === 0;
-  const refundDueMinor = refundDueOf(order);
+  const payBack = receiptPayBack(order, config);
+  const refundDueMinor = payBack?.refundDueMinor ?? refundDueOf(order);
   const lineTaxMicros = (line: PosOrder['lines'][number]) => line.taxLines.reduce((total, row) => total + BigInt(row.taxMicros), 0n);
   let taxSoFar = order.pricesIncludeTax ? 0n : order.lines.reduce((total, line) => line.taxInclusive === undefined ? total + lineTaxMicros(line) : total, 0n);
   const lineTotals = order.lines.map((line) => {
@@ -101,8 +102,9 @@ export function buildReceiptDataFromPosOrder(order: PosOrder, config: ReceiptCon
         discountMinor: sum(order.lines.map((line) => line.discountMinor)),
         taxLines, taxMinor: order.taxMinor, totalMinor: order.totalMinor,
       },
-    payments: order.payments.map((p) => ({ method: p.method, amountMinor: p.tenderedMinor ?? p.amountMinor, reference: p.reference })),
-    changeDueMinor: sum(order.payments.map((p) => p.changeMinor ?? 0)),
+    payments: (payBack?.payments ?? order.payments).map((p) => ({ method: p.method, amountMinor: p.tenderedMinor ?? p.amountMinor, reference: p.reference })),
+    changeDueMinor: payBack?.changeDueMinor ?? sum(order.payments.map((p) => p.changeMinor ?? 0)),
+    ...(payBack && { paidBack: payBack.paidBack }),
     ...(refundDueMinor > 0 ? { refundDueMinor } : {}),
     footer: { note: order.note || undefined, ...(noteDelivery(order) === 'not_sent' ? { noteNotSent: true as const } : {}), barcode: order.id },
     currency: order.currency,

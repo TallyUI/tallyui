@@ -1,6 +1,7 @@
 import { useEffect, type ReactNode } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { useFormatMoney } from '@tallyui/core';
+import type { PaymentMethodDescriptor } from '@tallyui/core';
 import { buildReceiptData, isCarriedCouponLabel, noteDelivery, type ReceiptData, type SentOrder } from '@tallyui/pos';
 import type { PosOrder } from '@tallyui/pos';
 import { injectPrintStyle } from './print-style';
@@ -24,6 +25,8 @@ type ReceiptProps = {
   /** The finalized order (useSale's receipt stage has it). With it the receipt prints its reference and time, the
    * same as Orders; without it (a preview before finalize) the sale id is marked as a draft. */
   posOrder?: PosOrder;
+  /** uvp: the till's payment methods, so a refund owed names its method. */
+  paymentMethods?: readonly PaymentMethodDescriptor[];
   receipt?: never;
 } | {
   /** A prebuilt receipt, e.g. a reprint from `buildReceiptDataFromPosOrder`/`buildReceiptDataFromStoreOrder` (ADR-081). */
@@ -48,9 +51,10 @@ export function Receipt(props: ReceiptProps) {
   const receipt = props.receipt === undefined ? buildReceiptData(props.order, {
     storeName: props.store.name, storeAddress: props.store.address, cashier: props.cashier, register: props.registerId,
     registerName: props.registerName,
-  }) : props.receipt;
+    ...(props.paymentMethods ? { paymentMethods: props.paymentMethods } : {}),
+  }, posOrder) : props.receipt;
   const money = (amount: number) => formatMoney({ amount, currency: receipt.currency }) ?? '';
-  const row = (label: string, amount: string, bold = false, key?: number) => <View key={key} accessibilityLabel={`${label}: ${amount}`} className="flex-row justify-between gap-4">
+  const row = (label: string, amount: string, bold = false, key?: number, testID?: string) => <View key={key} testID={testID} accessibilityLabel={`${label}: ${amount}`} className="flex-row justify-between gap-4">
     <Text className={`text-foreground ${bold ? 'font-semibold' : ''}`}>{label}</Text>
     <Text className={`text-right text-foreground ${bold ? 'font-semibold' : ''}`}>{amount}</Text>
   </View>;
@@ -93,8 +97,9 @@ export function Receipt(props: ReceiptProps) {
     {receipt.payments.map((payment, index) => row(payment.method === 'cash' ? 'Cash tendered'
       : order || payment.method === 'external' ? 'Card terminal' : payment.method,
       money(payment.amountMinor) + (payment.reference ? ` · ${payment.reference}` : ''), false, index))}
-    {order || receipt.changeDueMinor > 0 ? row('Change', money(receipt.changeDueMinor)) : null}
-    {receipt.refundDueMinor ? row('Refund due', money(receipt.refundDueMinor)) : null}
+    {(order && !receipt.paidBack) || receipt.changeDueMinor > 0 ? row('Change', money(receipt.changeDueMinor)) : null}
+    {receipt.paidBack ? receipt.paidBack.map((entry, index) => row(entry.kind === 'cash_returned' ? 'Cash returned' : `Refund owed to ${entry.methodTitle ?? 'this payment method'}`,
+      money(entry.amountMinor), false, index, `receipt-paid-back-${index}`)) : receipt.refundDueMinor ? row('Refund due', money(receipt.refundDueMinor)) : null}
     {receipt.footer.note ? <View testID="receipt-note" className="gap-1">
       <Text className="text-foreground">{receipt.footer.note}</Text>
       {/* ADR-083 condition 2: for the cashier, so it is not printed. */}

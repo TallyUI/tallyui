@@ -494,6 +494,22 @@ it('shows card payments to check', () => {
   expect(screen.queryByTestId('register-panel-cards-to-check')).toBeNull();
 });
 
+it.each([
+  ['dialog', false, 2], ['side', false, 2], ['dialog', true, 2], ['side', true, 2], ['dialog', false, 0], ['side', false, 0],
+] as const)('VR1: %s, blind=%s, count=%s shows only one visible owed figure below cards to check', async (presentation, blind, count) => {
+  const terms = { ...emptyLedger, cardsToCheck: { count: 1, amountMinor: 700 }, terminalRefundsOwed: { count, amountMinor: count ? 450 : 0 } };
+  render(<RegisterHarness db={db}>{(register) => <RegisterPanel register={{ ...register, terms, blind }} currency="EUR" open
+    onOpenChange={() => {}} presentation={presentation} />}</RegisterHarness>);
+  await waitFor(() => expect(screen.getByTestId('register-panel-paid-in')).toBeTruthy());
+  if (blind || !count) expect(screen.queryByTestId('register-panel-terminal-refunds-owed')).toBeNull();
+  else {
+    const owed = screen.getByTestId('register-panel-terminal-refunds-owed');
+    expect(owed.textContent).toBe('Refunds owed · 2€4.50');
+    expect(screen.getByTestId('register-panel-cards-to-check').compareDocumentPosition(owed) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  }
+  expect(screen.queryByTestId(/refund-owed-action/)).toBeNull();
+});
+
 it('no card payments to check line when there are none', () => {
   const view = render(<RegisterSideLedger terms={emptyLedger} blind={false} currency="EUR" />);
   expect(screen.queryByTestId('register-panel-cards-to-check')).toBeNull();

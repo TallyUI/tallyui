@@ -36,6 +36,18 @@ const formatDate = (iso: string) => `date:${iso.slice(0, 10)}`;
 const headers = () => screen.getAllByRole('heading').map((heading) => heading.textContent);
 
 describe('OrdersList refund-due', () => {
+  it.each(['cash', 'card', 'both'])('shows only what is still owed after %s pay-back', (kind) => {
+    const payments: PosOrder['payments'] = [
+      ...(kind === 'card' ? [] : [{ id: 'cash', method: 'cash' as const, amountMinor: kind === 'cash' ? 1200 : 0, paidBackMinor: 200, paidBackKind: 'cash_returned' as const }]),
+      ...(kind === 'cash' ? [] : [{ id: 'card', method: 'external' as const, amountMinor: 1200, paidBackMinor: 400, paidBackKind: 'terminal_refund_owed' as const }]),
+    ];
+    render(<OrdersList orders={[order('uvp', { payments, refundDueMinor: kind === 'both' ? 600 : kind === 'cash' ? 200 : 400 })]} onRetry={async () => 0} />);
+    fireEvent.click(screen.getByTestId('order-row-uvp'));
+    expect(screen.queryByTestId('order-refund-due-uvp')).toBeNull();
+    if (kind === 'cash') expect(screen.queryByTestId('order-refund-owed-uvp')).toBeNull();
+    else expect(screen.getByTestId('order-refund-owed-uvp').textContent).toBe(`Refund owed ${formatMoney({ amount: 400, currency: 'EUR' })}`);
+    expect(screen.queryByTestId(/refund-owed-action/)).toBeNull();
+  });
   it('shows Refund due in an expanded order that the store owes money back on', () => {
     render(<OrdersList orders={[order('o1', { refundDueMinor: 800 })]} onRetry={async () => 0} />);
     expect(screen.queryByTestId('order-refund-due-o1')).toBeNull();

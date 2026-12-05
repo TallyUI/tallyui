@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { StoreOrder, TaxRounding } from '@tallyui/core';
+import { paymentMethodOf } from '@tallyui/core';
 import { createOrderBuilder } from '../order/order-builder';
 import { finalizeOrder } from '../pos-order/finalize';
 import { buildReceiptData } from './build-receipt-data';
@@ -32,6 +33,22 @@ const withoutLabels = (receipt: ReceiptData) => receipt.totals.taxLines.map(({ l
 const total = (rows: Array<{ amountMinor: number }>) => rows.reduce((sum, row) => sum + row.amountMinor, 0);
 
 describe('reprint receipt data', () => {
+  it.each([true, false])('V3P/V3PN: the reprint names the owed method only with its descriptor (%s)', (named) => {
+    const { posOrder } = finalizedSale(false);
+    const receipt = buildReceiptDataFromPosOrder({ ...posOrder, refundDueMinor: 400,
+      payments: [{ id: 'reader-leg', method: 'external', methodId: 'reader', amountMinor: posOrder.totalMinor, paidBackMinor: 400, paidBackKind: 'terminal_refund_owed' }] },
+    named ? { ...config, paymentMethods: [{ ...paymentMethodOf('external'), id: 'reader', title: 'Card' }] } : config);
+    expect(receipt.paidBack).toStrictEqual([{ method: 'external', amountMinor: 400, kind: 'terminal_refund_owed', ...(named ? { methodTitle: 'Card' } : {}) }]);
+    expect(receipt.refundDueMinor).toBe(400);
+    expect(receipt.changeDueMinor).toBe(0);
+  });
+
+  it('V0: ordinary reprints do not acquire pay-back fields from the config', () => {
+    const { posOrder } = finalizedSale(false);
+    const original = buildReceiptDataFromPosOrder(posOrder, config);
+    expect(original).not.toHaveProperty('paidBack');
+    expect(buildReceiptDataFromPosOrder(posOrder, { ...config, paymentMethods: [paymentMethodOf('cash')] })).toStrictEqual(original);
+  });
   it("software.name defaults to TallyUI and takes the host's name", () => {
     const { posOrder } = finalizedSale(false);
     expect(buildReceiptDataFromPosOrder(posOrder, config).software.name).toBe('TallyUI');
