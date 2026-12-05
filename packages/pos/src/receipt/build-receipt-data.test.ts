@@ -1,4 +1,6 @@
 import { describe, it, expect } from 'vitest';
+import { paymentMethodOf } from '@tallyui/core';
+import type { PosOrder } from '../pos-order/types';
 import { createOrderBuilder } from '../order/order-builder';
 import { buildReceiptData } from './build-receipt-data';
 import { buildReceiptDataFromPosOrder } from './reprint';
@@ -104,6 +106,60 @@ it('D2: live receipt rows show picked cash tender and change, with no change key
 });
 
 describe('live receipt refund-due', () => {
+  const cash = { id: 'cash', method: 'cash', amountMinor: 70, tenderedMinor: 70, changeMinor: 0, paidBackMinor: 30, paidBackKind: 'cash_returned' } as const;
+  const card = { id: 'card', method: 'external', methodId: 'reader', amountMinor: 70, paidBackMinor: 30, paidBackKind: 'terminal_refund_owed' } as const;
+  const zeroCash = { ...cash, amountMinor: 0, tenderedMinor: 50, changeMinor: 50 };
+  function payBackSale(payments: PosOrder['payments']) {
+    const builder = createOrderBuilder({ currency: 'USD', taxContext: { getTaxRatePpm: () => 0, pricesIncludeTax: false } });
+    const totalMinor = payments.reduce((sum, leg) => sum + leg.amountMinor, 0);
+    builder.addLine({ productId: 'kept', name: 'Kept', unitPrice: { amount: totalMinor, currency: 'USD' } });
+    for (const leg of payments) builder.addPayment({ method: leg.method, methodId: leg.methodId, reopened: true, amountMinor: leg.amountMinor + (leg.paidBackMinor ?? 0) });
+    const order: Order = { ...builder.getSnapshot(), reopenedFor: 'unknown_variant' };
+    const stored: PosOrder = { id: order.id, createdAt: order.createdAt, updatedAt: order.updatedAt, commandId: 'cmd', syncStatus: 'pending',
+      lines: [], customer: null, currency: 'USD', pricesIncludeTax: false, taxRounding: { granularity: 'per_order', mode: 'half_away_from_zero' },
+      discountMinor: 0, subtotalMinor: totalMinor, taxMinor: 0, totalMinor, payments, refundDueMinor: order.paidMinor - totalMinor };
+    return { order, stored };
+  }
+
+  // The zero leg was tendered 50 for 30, so its original change of 20 is still handed back.
+  it.each<[string, PosOrder['payments'], number[], number, number, number[]]>([
+    ['V1', [cash], [70], 0, 0, [30]],
+    ['V5', [{ ...cash, amountMinor: 0, tenderedMinor: 0 }, card], [70], 0, 30, [30, 30]],
+    ['F2T', [{ ...cash, amountMinor: 20, tenderedMinor: 50, changeMinor: 30, paidBackMinor: 10 }], [50], 20, 0, [10]],
+    ['F2T0', [zeroCash], [], 20, 0, [30]],
+    ['F2T2/V26', [{ ...cash, amountMinor: 90, tenderedMinor: 90, paidBackMinor: 10 }, { ...zeroCash, id: 'cash2' }], [90], 20, 0, [10, 30]],
+  ])('%s: live and reprint show only the original change and the separate leg cuts', (_row, payments, amounts, change, owed, cuts) => {
+    const { order, stored } = payBackSale(payments);
+    for (const receipt of [buildReceiptData(order, config, stored), buildReceiptDataFromPosOrder(stored, config)]) {
+      expect(receipt.payments.map((leg) => leg.amountMinor)).toEqual(amounts);
+      expect(receipt.changeDueMinor).toBe(change);
+      if (owed) expect(receipt.refundDueMinor).toBe(owed);
+      else expect(receipt).not.toHaveProperty('refundDueMinor');
+      expect(receipt.paidBack).toStrictEqual(cuts.map((amountMinor, index) => ({ method: payments[index].method, amountMinor, kind: payments[index].paidBackKind })));
+    }
+  });
+
+  it.each(['Card', ''])('V3/V3N: the live receipt carries only a non-empty descriptor title (%s)', (title) => {
+    const { order, stored } = payBackSale([card]);
+    const receipt = buildReceiptData(order, { ...config, paymentMethods: [{ ...paymentMethodOf('external'), id: 'reader', title }] }, stored);
+    expect(receipt.paidBack).toStrictEqual([{ method: 'external', amountMinor: 30, kind: 'terminal_refund_owed', ...(title ? { methodTitle: title } : {}) }]);
+    expect(receipt.refundDueMinor).toBe(30);
+    expect(receipt.changeDueMinor).toBe(0);
+  });
+
+  it.each(['ordinary', 'store', 'resend'])('V0: no cut leaves the %s receipt byte for byte unchanged', (kind) => {
+    const builder = createOrderBuilder({ currency: 'USD', taxContext: { getTaxRatePpm: () => 0, pricesIncludeTax: false },
+      ...(kind === 'store' ? { storeOrder: { id: '41', revision: 'r1' } } : {}) });
+    builder.addLine({ productId: 'kept', name: 'Kept', unitPrice: { amount: 100, currency: 'USD' } });
+    builder.addPayment({ method: 'cash', amountMinor: 120, ...(kind === 'store' ? { locked: true } : kind === 'resend' ? { reopened: true } : {}) });
+    const order = builder.getSnapshot();
+    const stored = { payments: [{ id: 'stored', method: 'cash' as const, amountMinor: 100, tenderedMinor: 120, changeMinor: 20 }] };
+    const original = buildReceiptData(order, config);
+    expect(JSON.stringify(buildReceiptData(order, config, stored))).toBe(JSON.stringify(original));
+    expect(buildReceiptData(order, { ...config, paymentMethods: [paymentMethodOf('cash')] }, stored)).toStrictEqual(original);
+    expect(original).not.toHaveProperty('paidBack');
+    expect(original.changeDueMinor).toBe(kind === 'store' ? 0 : 20);
+  });
   it('shows refund-due on a live reopened sale paid beyond its new total by locked legs, and no change', () => {
     const receipt = buildReceiptData({
       ...baseOrder, payments: [{ id: 'p1', method: 'external', amountMinor: 5000, locked: true }],

@@ -200,6 +200,9 @@ export function RegisterPanel({
               <Text className="tabular-nums">{formatMoney({ amount: terms.cardsToCheck.amountMinor, currency })}</Text>
             </View>
           )}
+          {!side && !blind && terms?.terminalRefundsOwed && terms.terminalRefundsOwed.count > 0 && <View testID="register-panel-terminal-refunds-owed" className="min-h-11 flex-row items-center justify-between">
+            <Text>{`Refunds owed · ${terms.terminalRefundsOwed.count}`}</Text>
+            <Text className="tabular-nums">{formatMoney({ amount: terms.terminalRefundsOwed.amountMinor, currency })}</Text></View>}
           <Button
             testID="register-panel-movements"
             variant="ghost"

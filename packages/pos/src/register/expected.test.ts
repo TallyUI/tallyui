@@ -2,8 +2,26 @@ import { expect, it } from 'vitest';
 import { orderBuilderFromStoreOrder } from '../order/from-store-order';
 import { adminRejectedOrderIds } from '../pos-order/admin-rejected';
 import { finalizeOrder } from '../pos-order/finalize';
+import type { PosOrder } from '../pos-order/types';
 import type { PosRefund } from '../refund/pos-refund';
-import { deriveExpected, paymentLedgerRows, refundAmounts, refundCountingSession, refundsOfStandingSales, takingsByMethod, toCheckLedgerRows, type RefundRow } from './expected';
+import { deriveDrawerTerms, deriveExpected, paymentLedgerRows, refundAmounts, refundCountingSession, refundsOfStandingSales, takingsByMethod, terminalRefundsOwedRows, toCheckLedgerRows, type RefundRow } from './expected';
+
+it('GS: owed rows follow each leg’s session stamp, falling back to its order', () => {
+  const order: PosOrder = { id: 'net', commandId: 'command-net', sessionId: 'A', syncStatus: 'applied', createdAt: 'now', updatedAt: 'now',
+    currency: 'EUR', pricesIncludeTax: false, customer: null, lines: [], subtotalMinor: 120, discountMinor: 0, taxMinor: 0, totalMinor: 120,
+    taxRounding: { granularity: 'per_order', mode: 'half_away_from_zero' }, payments: [
+      { id: 'one', method: 'external', amountMinor: 90, sessionId: 'B', paidBackMinor: 10, paidBackKind: 'terminal_refund_owed' },
+      { id: 'two', method: 'external', amountMinor: 30, paidBackMinor: 20, paidBackKind: 'terminal_refund_owed' },
+    ] };
+  const owedRows = terminalRefundsOwedRows([order]);
+  expect(owedRows).toEqual([
+    { session_id: 'B', kind: 'other', method_id: 'external', status: 'refund_owed', amountMinor: 10 },
+    { session_id: 'A', kind: 'other', method_id: 'external', status: 'refund_owed', amountMinor: 20 },
+  ]);
+  const terms = (id: string) => deriveDrawerTerms({ session: { id, countedFloatMinor: 0 }, movements: [], ledgerRowsBySession: paymentLedgerRows([order]), owedRows });
+  expect(terms('A').terminalRefundsOwed).toEqual({ count: 1, amountMinor: 20 });
+  expect(terms('B').terminalRefundsOwed).toEqual({ count: 1, amountMinor: 10 });
+});
 
 it('TC9 attributes an uncertain leg to the session it was carried to', () => {
   const rows = toCheckLedgerRows([{ sessionId: 'S', toCheckSessionId: 'T', syncStatus: 'applied',

@@ -53,6 +53,17 @@ it('a missing opening float is unknown, never 0 (#1261)', () => {
   expect([counts.transactionCount, counts.refundCount]).toEqual([undefined, undefined]);
 });
 
+it('G3: reads the frozen count and amount of refunds owed', () => {
+  expect(closureFigures(withBreakdowns({ terminal_refunds_owed: { count: 1, amount_minor: 300 } })).terminalRefundsOwed)
+    .toEqual({ count: 1, amountMinor: 300 });
+});
+
+it.each([null, { count: 0, amount_minor: 300 }, { count: -1, amount_minor: 300 }, { count: 1.5, amount_minor: 300 },
+  { count: '1', amount_minor: 300 }, { count: 1 }, { count: 1, amount_minor: 1.5 }, { count: 1, amount_minor: '300' },
+])('G0: omits a malformed owed summary: %j', (summary) => {
+  expect(closureFigures(withBreakdowns({ terminal_refunds_owed: summary }))).not.toHaveProperty('terminalRefundsOwed');
+});
+
 it('reads the frozen count and amount of card payments to check', () => {
   expect(closureFigures(withBreakdowns({ cards_to_check: { count: 2, amount_minor: 1200 } })).cardsToCheck)
     .toEqual({ count: 2, amountMinor: 1200 });

@@ -121,6 +121,17 @@ it('omits the card payments to check row without a frozen summary', async () => 
   await closeWithCount(10000);
   await renderClosure({ blind: false });
   expect(screen.queryByTestId('closure-cards-to-check')).toBeNull();
+  expect(screen.queryByTestId('closure-terminal-refunds-owed')).toBeNull();
+});
+
+it('VR2: prints frozen refunds owed below the cards to check', async () => {
+  const closure = await closeWithCount(10000);
+  await closure.incrementalPatch({ breakdowns: { ...closure.breakdowns, cards_to_check: { count: 1, amount_minor: 700 }, terminal_refunds_owed: { count: 2, amount_minor: 450 } } });
+  await renderClosure({ blind: false });
+  const owed = screen.getByTestId('closure-terminal-refunds-owed');
+  expect(owed.textContent).toBe('Refunds owed · 2€4.50');
+  expect(screen.getByTestId('closure-cards-to-check').compareDocumentPosition(owed) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(screen.queryByTestId(/refund-owed-action/)).toBeNull();
 });
 
 it('renders no print button without onPrint, and calls onPrint, showing a busy state, when given one', async () => {

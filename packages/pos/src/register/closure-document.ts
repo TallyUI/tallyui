@@ -209,7 +209,7 @@ function envelope<R extends Values>(row: R, context: ClosureContext, xreport = f
       Object.fromEntries(fields.map((key) => [`${key}_display`, context.formatMoney(String(values[key] ?? ''))])),
     ) as T & Record<`${K}_display`, string>;
   const breakdowns = (row.breakdowns ?? {}) as Values;
-  const { cardsToCheck, cashiers } = closureFigures({ breakdowns });
+  const { cardsToCheck, terminalRefundsOwed, cashiers } = closureFigures({ breakdowns });
   const labels: Values = {
     opened_by_name: '', closed_by_name: '', approved_by_name: '',
     ...Object.fromEntries(Object.entries(breakdowns).filter(([key]) => key.endsWith('_name'))),
@@ -262,6 +262,10 @@ function envelope<R extends Values>(row: R, context: ClosureContext, xreport = f
         has_cards_to_check: true,
         cards_to_check: money({ name: context.i18n.cards_to_check, count: cardsToCheck.count,
           amount: minorToDecimal(cardsToCheck.amountMinor, context.exponent) }, ['amount']),
+      } : {}),
+      ...(terminalRefundsOwed ? { has_terminal_refunds_owed: true,
+        terminal_refunds_owed: money({ name: context.i18n.terminal_refunds_owed, count: terminalRefundsOwed.count,
+          amount: minorToDecimal(terminalRefundsOwed.amountMinor, context.exponent) }, ['amount']),
       } : {}),
       // #1537: late refunds paid out from this drawer, each its own line, and the note saying why they stand apart.
       ...(lateRefunds.length > 0 ? {

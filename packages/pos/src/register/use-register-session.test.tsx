@@ -720,6 +720,58 @@ it('a sale with an uncertain capture is a card payment to check', async () => {
   expect(result.current.expected).toEqual({ cash: 10000 });
 });
 
+it('G5: a cash leg paid back to zero is not a cash sale; only the external remainder is owed', async () => {
+  const { id } = await seed();
+  await sale('net', id, [
+    { method: 'cash', amountMinor: 0, paidBackMinor: 200, paidBackKind: 'cash_returned' },
+    { method: 'external', amountMinor: 700, paidBackMinor: 100, paidBackKind: 'terminal_refund_owed' },
+  ]);
+  const result = await settled();
+  await waitFor(() => expect(result.current.terms?.terminalRefundsOwed).toEqual({ count: 1, amountMinor: 100 }));
+  expect(result.current.terms?.cashSales).toEqual({ count: 0, amountMinor: 0 });
+  expect(result.current.terms?.otherTenders).toEqual({ external: { count: 1, amountMinor: 700 } });
+  expect(result.current.terms?.sessionSalesMinor).toBe(700);
+  expect(result.current.expected).toEqual({ cash: 10000, external: 700 });
+});
+
+it('G8: a refused pay-back leaves the original server leg counted, with nothing owed', async () => {
+  const { id } = await seed();
+  await sale('original', id, [{ method: 'external', amountMinor: 1000, captureMode: 'server', paymentIntentId: 'pi_1' }],
+    { syncStatus: 'rejected', error: { code: 'unknown_variant', message: 'gone' } });
+  const result = await settled();
+  await waitFor(() => expect(result.current.terms?.otherTenders).toEqual({ external: { count: 1, amountMinor: 1000 } }));
+  expect(result.current.terms?.terminalRefundsOwed).toEqual({ count: 0, amountMinor: 0 });
+  expect((await closeFully(id)).breakdowns).not.toHaveProperty('terminal_refunds_owed');
+});
+
+it('G44: live terms keep a rejected successor’s refund owed until another successor is stored', async () => {
+  const { id } = await seed();
+  await sale('refused', id, [{ method: 'external', amountMinor: 700, paidBackMinor: 300, paidBackKind: 'terminal_refund_owed' }],
+    { saleId: 'original', syncStatus: 'rejected', error: { code: 'unknown_variant', message: 'gone' } });
+  const result = await settled();
+  await waitFor(() => expect(result.current.terms?.terminalRefundsOwed).toEqual({ count: 1, amountMinor: 300 }));
+  await sale('successor', id, [{ method: 'external', amountMinor: 700 }], { saleId: 'refused' });
+  await waitFor(() => expect(result.current.terms?.terminalRefundsOwed).toEqual({ count: 0, amountMinor: 0 }));
+});
+
+it('GC: live and frozen figures keep cards to check separate from each leg owed', async () => {
+  const { id } = await seed();
+  await sale('owed', id, [
+    { method: 'external', amountMinor: 700, paidBackMinor: 300, paidBackKind: 'terminal_refund_owed' },
+    { method: 'external', amountMinor: 0, paidBackMinor: 150, paidBackKind: 'terminal_refund_owed' },
+  ]);
+  await sale('card', id, [{ method: 'external', amountMinor: 600 }], { syncStatus: 'applied', warnings: [
+    { code: 'payment_capture_uncertain', clientPaymentId: 'card-payment-0', paymentIntentId: 'pi_2' },
+  ] });
+  const result = await settled();
+  await waitFor(() => expect(result.current.terms?.cardsToCheck).toEqual({ count: 1, amountMinor: 600 }));
+  expect(result.current.terms?.terminalRefundsOwed).toEqual({ count: 2, amountMinor: 450 });
+  expect(result.current.expected).toEqual({ cash: 10000, external: 700 });
+  const { breakdowns } = await closeFully(id);
+  expect(breakdowns.cards_to_check).toEqual({ count: 1, amount_minor: 600 });
+  expect(breakdowns.terminal_refunds_owed).toEqual({ count: 2, amount_minor: 450 });
+});
+
 it('derives expected locally while a movement is still on its way to the server', async () => {
   const session = await seed();
   await movement(session.id, 'paid_in', 2000);
