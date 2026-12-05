@@ -4,7 +4,7 @@ import { paymentMethodOf, type StoreOrder } from '@tallyui/core';
 import type { ChargeLine, SentOrder } from '../../order/types';
 import { sentPayments } from '../../pos-order/pay-back';
 import type { PosOrder } from '../../pos-order/types';
-import { buildReceiptData } from '../../receipt/build-receipt-data';
+import { buildReceiptData, cutInChange } from '../../receipt/build-receipt-data';
 import { buildReceiptDataFromPosOrder } from '../../receipt/reprint';
 import type { ReceiptConfig, ReceiptData } from '../../receipt/types';
 import { wooGrossMinor } from '../../receipt/woo-gross';
@@ -137,7 +137,11 @@ const methodTitle = (method: string) => (method === 'cash' || method === 'extern
 function payBackTender(stored: Pick<PosOrder, 'payments'>, receipt: ReceiptData) {
   if (!receipt.paidBack?.length) return;
   return {
-    payments: sentPayments(stored.payments),
+    payments: stored.payments.flatMap((leg) => {
+      if (leg.method !== 'cash' || leg.paidBackKind !== 'cash_returned') return sentPayments([leg]);
+      const handedOver = cutInChange(leg) ? leg.tenderedMinor! : (leg.tenderedMinor ?? leg.amountMinor) + leg.paidBackMinor!;
+      return [{ ...leg, amountMinor: handedOver, ...(leg.tenderedMinor !== undefined ? { tenderedMinor: handedOver } : {}) }];
+    }),
     changeMinor: receipt.paidBack.reduce((sum, entry) => sum + (entry.kind === 'cash_returned' ? entry.amountMinor : 0), receipt.changeDueMinor),
   };
 }

@@ -29,8 +29,9 @@ export interface ReceiptTemplateData {
   total: string;
   payments: { method: string; amount: string; reference: string }[];
   change: string;
+  /** uvp: one row per leg a reopened unknown_variant sale paid back ("Cash returned", or "Refund owed to <method>"); present only when the sale paid back. */
   paidBack?: ReceiptTemplateRow[];
-  /** What the store owes back on a reopened sale (ADR-090); present only when above 0. Never shown as change. */
+  /** What the store owes back on a reopened sale (ADR-090), present when above 0. Never shown as change. The default templates hide it when paidBack is present (paidBack names the same money per leg); kept for templates that predate paidBack. */
   refundDue?: string;
   note: string;
   qrPayload: string;
@@ -97,7 +98,8 @@ export function receiptTemplateData(receipt: ReceiptData, options: ReceiptTempla
     ...(receipt.paidBack?.length ? { paidBack: receipt.paidBack.map((entry) => ({
       label: entry.kind === 'cash_returned' ? 'Cash returned' : `Refund owed to ${entry.methodTitle ?? 'this payment method'}`,
       amount: money(entry.amountMinor),
-    })) } : receipt.refundDueMinor && receipt.refundDueMinor > 0 ? { refundDue: money(receipt.refundDueMinor) } : {}),
+    })) } : {}),
+    ...(receipt.refundDueMinor && receipt.refundDueMinor > 0 ? { refundDue: money(receipt.refundDueMinor) } : {}),
     note: receipt.footer.note ?? '',
     qrPayload: fiscal.qr_payload,
   };

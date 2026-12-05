@@ -66,9 +66,11 @@ function receiptTemplate(columns: number, labelWidth: number, amountWidth: numbe
   {{#paidBack}}
   <row><col width="*">{{label}}</col><col width="${amountWidth}" align="right">{{amount}}</col></row>
   {{/paidBack}}
+  {{^paidBack}}
   {{#refundDue}}
   <row><col width="*">Refund due</col><col width="${amountWidth}" align="right">{{refundDue}}</col></row>
   {{/refundDue}}
+  {{/paidBack}}
   {{#note}}
   <feed lines="1" />
   <text>{{note}}</text>
