@@ -57,8 +57,8 @@ export function Cart({ sale, taxLabel = (ratePpm: number) => `Tax ${ratePpm / 10
     /** Swaps the Cash and Card terminal row for v2's foot, `CartFoot`: "Checkout {total}" calls `onCheckout`, and the
      * ⋮ menu lists `actions`, with `note` above the buttons. Absent: the Cash and Card terminal row. */
     checkout?: { onCheckout: () => void; actions?: readonly CartFootAction[]; note?: { text: string; onPress: () => void } };
-    /** WCPOS v2's checkout title: while `sale.stage` is tender, the order reference, customer (or Guest), day and time sit above the lines. Default `false`. */
-    checkoutTitle?: boolean;
+    /** WCPOS v2's checkout title: while `sale.stage` is tender, the order reference, customer (or Guest), day and time sit above the lines. Set `hour12` to override the locale's clock. Default `false`. */
+    checkoutTitle?: boolean | { hour12?: boolean };
     /** v2's note editing, owned by the Cart: the ⋮ menu gains "Order details" (first), which opens `OrderNoteSheet`
      * on `sale.order.note`, and the note row above the buttons shows that note and opens the sheet too. `label`
      * names the note (default "Customer note"; a platform whose note the customer never sees passes its own, e.g.
@@ -67,7 +67,8 @@ export function Cart({ sale, taxLabel = (ratePpm: number) => `Tax ${ratePpm / 10
      * `customFields` adds v2's Custom fields to the sheet, editing `sale.order.meta` through `sale.setMeta`. */
     noteSheet?: { label?: string; customFields?: boolean };
     /** v2's checkout cart (stilled-cart.tsx): while `sale.stage` is tender, the payments ledger (each leg with its status and Cancel payment, then Total, Paid and Remaining) sits under the totals in place of the foot. `methods` names the legs, as on Tender. Pair it with `<Tender ledger={false} />`. `confirmVoid` asks v2's "Cancel this payment?" before a leg is voided (default `false`). `beforeVoid` runs before Cancel payment voids a leg, as on TenderLedger. `legNote` draws the host's muted line under a leg (e.g. Recorded offline). */
-    tenderLedger?: { methods?: PaymentMethodDescriptor[]; confirmVoid?: boolean; beforeVoid?: ComponentProps<typeof TenderLedger>['beforeVoid']; afterVoid?: ComponentProps<typeof TenderLedger>['afterVoid']; partialDriver?: ComponentProps<typeof TenderLedger>['partialDriver']; drivers?: ComponentProps<typeof TenderLedger>['drivers']; legNote?: ComponentProps<typeof TenderLedger>['legNote'] };
+    tenderLedger?: { methods?: PaymentMethodDescriptor[]; confirmVoid?: boolean; beforeVoid?: ComponentProps<typeof TenderLedger>['beforeVoid']; afterVoid?: ComponentProps<typeof TenderLedger>['afterVoid']; partialDriver?: ComponentProps<typeof TenderLedger>['partialDriver']; drivers?: ComponentProps<typeof TenderLedger>['drivers']; legNote?: ComponentProps<typeof TenderLedger>['legNote'];
+      /** Draws the lines read-only during tender, as with `picker`. Default `false`. */ readOnlyLines?: boolean };
     /** WCPOS v2's split-by-item bill (stilled-cart.tsx): the cart is read-only, and each line whose quantity is a positive
      * whole number, whose total is not negative and that has units left unpaid shows this payment's `− n of unpaid +`
      * stepper in its quantity cell, with what the picked units add under it. `picked`: this payment's units per line id;
@@ -153,18 +154,20 @@ export function Cart({ sale, taxLabel = (ratePpm: number) => `Tax ${ratePpm / 10
   const [openForm, setForm] = useState<{ type: 'discount'; lineId: string | null } | { type: 'price'; lineId: string } | { type: 'charge' }
     | { type: 'edit-line'; lineId: string }
     | { type: 'edit-charge'; kind: 'fees' | 'shipping'; id: string } | null>(null);
-  // The picker's bill is read-only: no form shows, nor any control that opens one.
-  const form = picker ? null : openForm;
-  const Strip = picker ? ReadOnlyStrip : CartLineStrip;
+  // The picker's bill and the stilled tender cart are read-only: no form shows, nor any control that opens one.
+  const stilled = tenderLedger?.readOnlyLines === true && sale.stage.kind === 'tender';
+  const readOnly = picker !== undefined || stilled;
+  const form = readOnly ? null : openForm;
+  const Strip = readOnly ? ReadOnlyStrip : CartLineStrip;
   const chargesOffered = (sale.capabilities?.orderCreate ?? 0) >= 5;
   // #1115: front desk 2026-11-20, a Woo store at order.create 6+ takes a No tax shipping line (stock 2.0.4 proof F2).
   const shippingNoTax = (sale.capabilities?.orderCreate ?? 0) >= 6;
   // ADR-099 d4: a custom line's virtual and downloadable rows, only for a fact the store lists at order.create 14.
   const facts = (sale.capabilities?.orderCreate ?? 1) >= 14 ? sale.capabilities?.customLineFacts : undefined;
-  const showOrderDiscount = !picker && order.lineItems.length > 0 && (orderActions || (orderDiscountChips && order.discounts.length > 0));
+  const showOrderDiscount = !readOnly && order.lineItems.length > 0 && (orderActions || (orderDiscountChips && order.discounts.length > 0));
   const showOrderDiscountControl = showOrderDiscount && orderActions;
   useShortcut('cart.discount', () => setForm({ type: 'discount', lineId: null }), { enabled: showOrderDiscountControl });
-  const showCharge = !picker && orderActions && chargesOffered;
+  const showCharge = !readOnly && orderActions && chargesOffered;
   const discountForm = (lineId: string | null, title: string) => form?.type === 'discount' && form.lineId === lineId
     ? <DiscountForm key={lineId ?? 'order'} title={title} currency={order.currency} onClose={() => setForm(null)}
       onApply={(discount) => sale.applyDiscount(lineId, discount)} /> : null;
@@ -195,9 +198,9 @@ export function Cart({ sale, taxLabel = (ratePpm: number) => `Tax ${ratePpm / 10
     <Strip name={line.name} onEdit={() => setForm({ type: 'edit-line', lineId: line.id })} onRemove={() => removeLine(line.id)}>{(wrapTotal) => <CartLine name={line.name} attributes={line.attributes} quantity={line.quantity} unitPrice={money(line.unitPriceMinor)}
       regularUnitPrice={line.regularUnitPriceMinor === undefined ? undefined : money(line.regularUnitPriceMinor)}
       lineTotal={money(display(line.id).amountMinor)} showPrice={showPrice}
-      columns={columns} sku={line.sku} imageUrl={line.imageUrl} onSplit={picker ? undefined : () => split(line.id)} picking={picker !== undefined}
+      columns={columns} sku={line.sku} imageUrl={line.imageUrl} onSplit={readOnly ? undefined : () => split(line.id)} picking={picker !== undefined}
       quantitySlot={picker ? pickable(line) ? <PickStepper picker={picker} id={line.id} name={line.name} unpaid={unpaid(line)}
-        currency={order.currency} /> : undefined : lineEditor === 'popover' ? <LinePopover kind="quantity" lineName={line.name} currency={order.currency}
+        currency={order.currency} /> : undefined : !stilled && lineEditor === 'popover' ? <LinePopover kind="quantity" lineName={line.name} currency={order.currency}
         // A refused outside press already shows in the cart's sale.error alert; no onCloseRefused is needed.
         value={line.quantity} onApply={(quantity) => sale.setQuantity(line.id, quantity)} commit={lineCommit}
         onRemove={lineCommit === 'close' ? () => sale.remove(line.id) : undefined} actions={[
@@ -205,7 +208,7 @@ export function Cart({ sale, taxLabel = (ratePpm: number) => `Tax ${ratePpm / 10
           ...(canEditPrice && !pricePopover ? [{ id: 'price', label: 'Price', onPress: () => setForm({ type: 'price', lineId: line.id }) }] : []),
           ...(lineCommit === 'close' ? [] : [{ id: 'remove', label: 'Remove', destructive: true, onPress: () => sale.remove(line.id) }]),
         ]} /> : undefined}
-      priceSlot={pricePopover && !picker ? <LinePopover kind="price" lineName={line.name} currency={order.currency} value={line.unitPriceMinor}
+      priceSlot={pricePopover && !readOnly ? <LinePopover kind="price" lineName={line.name} currency={order.currency} value={line.unitPriceMinor}
         regularValue={line.regularUnitPriceMinor} actions={[{ id: 'discount', label: 'Discount', onPress: () => setForm({ type: 'discount', lineId: line.id }) }]}
         quickDiscounts={quickDiscounts} textClassName="text-right text-muted-foreground" onApply={(amount) => applyPrice(line, amount)}
         commit={lineCommit} onCloseRefused={(message) => setPriceError({ lineId: line.id, message })} /> : undefined} wrapTotal={wrapTotal} />}
@@ -214,8 +217,8 @@ export function Cart({ sale, taxLabel = (ratePpm: number) => `Tax ${ratePpm / 10
       className="px-3 text-sm text-destructive">{splitError.message}</Text> : null}
     {priceError?.lineId === line.id ? <Text accessibilityRole="alert" testID="cart-line-price-error"
       className="px-3 text-sm text-destructive">{priceError.message}</Text> : null}
-    {picker ? null : <DiscountChips discounts={line.discounts} amounts={display(line.id).discounts} currency={order.currency} onRemove={sale.removeDiscount} />}
-    {lineEditor === 'inline' && !picker ? <CartLineActions actions={[
+    {readOnly ? null : <DiscountChips discounts={line.discounts} amounts={display(line.id).discounts} currency={order.currency} onRemove={sale.removeDiscount} />}
+    {lineEditor === 'inline' && !readOnly ? <CartLineActions actions={[
       { id: 'discount', label: 'Discount', color: 'text-primary', onPress: () => setForm({ type: 'discount', lineId: line.id }) },
       ...(canEditPrice && !pricePopover ? [{ id: 'price', label: 'Price', color: 'text-primary', onPress: () => setForm({ type: 'price', lineId: line.id }) }] : []),
     ]}>
@@ -236,7 +239,7 @@ export function Cart({ sale, taxLabel = (ratePpm: number) => `Tax ${ratePpm / 10
       onApply={(patch) => sale.updateLine(line.id, patch)} onClose={() => setForm(null)} /> : null}
   </>;
   return <View dataSet={{ print: 'hide' }} className="flex-1 min-h-0" onLayout={(event) => setCartWidth(event.nativeEvent.layout.width)}>
-    {checkoutTitle && sale.stage.kind === 'tender' ? <CheckoutTitle order={order} testID="cart-checkout-title" /> : null}
+    {checkoutTitle && sale.stage.kind === 'tender' ? <CheckoutTitle order={order} hour12={typeof checkoutTitle === 'object' ? checkoutTitle.hour12 : undefined} testID="cart-checkout-title" /> : null}
     {empty ? null : <CartColumnHeads showPrice={showPrice} columns={columns} picking={picker !== undefined} />}
     <CartPanel items={order.lineItems} renderItem={renderItem} pulseKey={(line) => line.quantity} identity={order.id}
     footerClassName="px-2 py-2"
