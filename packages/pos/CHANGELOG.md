@@ -1,5 +1,15 @@
 # @tallyui/pos
 
+## 6.14.0
+
+### Patch Changes
+
+- 24fce9b: A server-capture card leg's PaymentIntent now reaches the store: order.create and order.update send the leg's `paymentIntentId` as the payment's `reference`, where the store verifies it. A stored reference on such a leg stays local. Other legs are unchanged, and there is no wire, version or schema change.
+- 7c9497f: pos_orders version 28 adds and indexes the optional local `toCheckSessionId` (identity migration).
+  A `payment_capture_uncertain` answer that lands after the leg's session closed is carried to the till's open session: its cards to check count the leg, live and on its Z (`useOrderOutbox`'s `openSessionId`, already used for cancel and reverse, now also feeds this).
+- Updated dependencies [2e79454]
+  - @tallyui/core@6.14.0
+
 ## 6.13.0
 
 ### Minor Changes

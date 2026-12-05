@@ -1,5 +1,21 @@
 # @tallyui/components
 
+## 6.14.0
+
+### Minor Changes
+
+- 980c684: `ProductFilterBar` takes `accessory` and `Catalogue` takes `filterBarAccessory` (a `ReactNode`, default none), drawn at the end of the filter chip row, so an app can put its saved filter buttons and Save as control in the bar as WCPOS v2 does. Without it the bar is unchanged.
+
+### Patch Changes
+
+- Updated dependencies [24fce9b]
+- Updated dependencies [7c9497f]
+- Updated dependencies [2e79454]
+  - @tallyui/pos@6.14.0
+  - @tallyui/core@6.14.0
+  - @tallyui/primitives@6.14.0
+  - @tallyui/theme@6.14.0
+
 ## 6.13.0
 
 ### Minor Changes
