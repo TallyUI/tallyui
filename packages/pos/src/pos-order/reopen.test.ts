@@ -89,6 +89,44 @@ it('without stockPoolOf no line carries a stock pool', async () => {
   for (const line of saved.lineItems) expect(line).not.toHaveProperty('stockPoolId');
 });
 
+async function stockRefusal(code: string) {
+  const id = await refusedStockOrder();
+  const row = await db.pos_orders.findOne(id).exec();
+  await row!.incrementalPatch({ error: { ...error, code } });
+  return id;
+}
+
+it('G1: marks only the catalogue line reported gone and never asks about custom lines', async () => {
+  const variantGone = vi.fn((productId: string) => productId === 'shirt');
+  const saved = await draft(await reopenRefusedOrder(await stockRefusal('unknown_variant'), { ...deps(), variantGone }));
+  expect(saved.lineItems[0]).toHaveProperty('unavailable', true);
+  expect(saved.lineItems[1]).not.toHaveProperty('unavailable');
+  expect(saved.lineItems[2]).not.toHaveProperty('unavailable');
+  expect(variantGone.mock.calls).toEqual([['shirt', 'blue'], ['mug', 'mug-1']]);
+});
+
+it('G2: without variantGone no line comes back marked', async () => {
+  const saved = await draft(await reopenRefusedOrder(await stockRefusal('unknown_variant'), deps()));
+  for (const line of saved.lineItems) expect(line).not.toHaveProperty('unavailable');
+});
+
+it.each(['total_mismatch', 'coupon_invalid'])('G3: a %s refusal never asks the catalogue about gone lines', async (code) => {
+  const variantGone = vi.fn(() => true);
+  const saved = await draft(await reopenRefusedOrder(await stockRefusal(code), { ...deps(), variantGone }));
+  expect(variantGone).not.toHaveBeenCalled();
+  for (const line of saved.lineItems) expect(line).not.toHaveProperty('unavailable');
+});
+
+it('G4: a simple product is checked by product id with no variant id', async () => {
+  const order = storedOrder();
+  const { variantId: _variantId, ...simple } = order.lines[0];
+  await db.pos_orders.insert({ ...order, lines: [simple, order.lines[1]], error: { code: 'unknown_variant', message: 'gone' } });
+  const variantGone = vi.fn(() => true);
+  const saved = await draft(await reopenRefusedOrder(order.id, { ...deps(), variantGone }));
+  expect(variantGone.mock.calls).toEqual([[simple.productId, undefined]]);
+  expect(saved.lineItems[0]).toHaveProperty('unavailable', true);
+});
+
 it('T11 reopens a total_mismatch with the inclusive fee the cashier entered', async () => {
   const context = { pricesIncludeTax: false, getTaxRatePpm: () => 250000 };
   const builder = createOrderBuilder({ currency: 'EUR', taxContext: context });

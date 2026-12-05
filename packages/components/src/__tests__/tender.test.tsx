@@ -205,7 +205,7 @@ describe('Tender', () => {
   describe('Continue after a failed save (the Front desk, 2026-09-27)', () => {
     const stub = (canContinue: boolean) => ({
       stage: { kind: 'tender', method: 'external' }, error: 'The sale could not be saved: flush failed', canContinue,
-      order: { currency: 'EUR', totalMinor: 1250, paidMinor: 1250, balanceDueMinor: 0, changeDueMinor: 0, payments: [] },
+      order: { currency: 'EUR', totalMinor: 1250, paidMinor: 1250, balanceDueMinor: 0, changeDueMinor: 0, payments: [], lineItems: [] },
       complete: vi.fn(), continueSale: vi.fn(), setTender: vi.fn(), cancelTender: vi.fn(),
     }) as unknown as ReturnType<typeof useSale>;
     const message = 'This sale is stored and will be sent. Continue to the next sale.';

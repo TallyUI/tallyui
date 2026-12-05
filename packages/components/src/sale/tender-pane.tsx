@@ -325,7 +325,8 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
   const kept = refusedLegs.filter((leg) => !voidableLeg(order, tillMethods, leg));
   // A per-item pick rides on the terminal leg as its units (#1702); Send is blocked while the method's driver reports it unavailable (#1703).
   const sendBlocked = device && (!ready || unavailableKey(driver) !== null);
-  const canComplete = !pending && balance === 0 && !order.payments.some(isInMotion) && refused.length === 0;
+  const goneLine = order.lineItems.some((line) => line.unavailable === true);
+  const canComplete = !pending && balance === 0 && !order.payments.some(isInMotion) && refused.length === 0 && !goneLine;
   // ADR-090 gate 36 (desk Q4): changeDueMinor counts locked legs; what they hold beyond the total is the store's refund due, never till change.
   const refundDue = refundDueMinor(order);
   // Match uvp2's finalizeOrder pay-back condition term for term.
@@ -595,6 +596,7 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
         </Pressable>
         : <Text key={leg.id} testID={`tender-leg-${leg.id}-refused-refund`} className="text-foreground">{cancelLine(t, money, leg, legDescriptor(tillMethods, leg), false, leg.amountMinor, legTitle(methods, leg))}</Text>)}
     </> : null}
+    {goneLine ? <Text testID="tender-line-unavailable" className="text-destructive">{t('pos_checkout.line_unavailable')}</Text> : null}
     <Pressable testID="tender-complete" accessibilityRole="button" disabled={!canComplete} onPress={sale.complete}
       className={cn('rounded-md bg-primary px-4 py-3', !canComplete && 'opacity-50')}>
       <Text className="text-center font-semibold text-primary-foreground">{t('tender.complete_sale')}</Text>

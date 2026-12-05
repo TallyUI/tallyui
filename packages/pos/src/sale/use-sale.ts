@@ -86,6 +86,10 @@ export const REOPEN_LEG_NOT_REFUNDABLE = reopenLegNotRefundable();
 export const REOPEN_SESSION_CLOSED = "The register session this sale was paid in has closed, so it can't be paid back here. Ask a manager.";
 /** Desk ruling Q13 (5 Dec 2026): the till's cash rounding changed after a reopened sale was paid. */
 export const REOPEN_ROUNDING_CHANGED = "The cash rounding on this till has changed since this sale was paid, so it can't be finished here. Ask a manager.";
+/** #1816: a reopened unknown_variant sale still has a line whose variant the store no longer sells. */
+export const REOPEN_LINE_UNAVAILABLE = 'An item on this sale is no longer sold by the store. Remove it before finishing the sale.';
+/** #1816 (desk, 5 Dec 2026): on a reopened unknown_variant sale only a line marked `unavailable` can be removed. */
+export const REOPEN_LINE_STILL_SOLD = 'Only an item the store no longer sells can be removed from this sale.';
 /** removeTender refuses a taken leg with this: it is voided, never removed (ADR-072 d3, amended 2026-11-22). */
 export const PAYMENT_TAKEN = 'This payment was taken. Void it instead of removing it.';
 export const CARD_PAYMENT_ON_READER = 'This card payment is still on the reader. Finish or cancel it on the reader, then remove it.';
@@ -732,6 +736,9 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     const builder = builderNow.current, snapshot = builder.getSnapshot();
     if (snapshot.coupons?.length || snapshot.discounts.some((discount) => discount.couponCode !== undefined) || carriedCoupon()) return REOPEN_COUPON_LINES;
     if (snapshot.afterClose) return SALE_HAS_PAYMENT;
+    const target = snapshot.lineItems.find((item) => item.id === lineId);
+    // #1816: while a line is marked gone, only a marked line comes off; with none marked, removal is as before.
+    if (target && target.unavailable !== true && snapshot.lineItems.some((line) => line.unavailable === true)) return REOPEN_LINE_STILL_SOLD;
     const before = result.removal('line', lineId);
     if (!before) return null;
     builder.removeItem(lineId);
@@ -1440,6 +1447,9 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       if (snapshot.payments.some(isInMotion)) { setSaving(false); setError(PAYMENT_IN_MOTION); return; }
       if (couponsUnpriced()) { setSaving(false); setError(carriedCoupon() ? COUPON_CARRY_STALE : COUPONS_REPRICING); return; }
       if (snapshot.payments.some(legacyServerLeg)) { setSaving(false); setError(SERVER_LEG_BEFORE_UPDATE); return; }
+      if (snapshot.reopenedFor === 'unknown_variant' && snapshot.lineItems.some((line) => line.unavailable)) {
+        setSaving(false); setError(REOPEN_LINE_UNAVAILABLE); return;
+      }
       // Failed and voided legs stay on the screen's ledger but are never sent: only captured money is the sale's.
       // A leg with no takenAt yet (setTender's pre-filled one) was taken now; store, reopened and resumed pre-4.2 legs keep what they have.
       // Only this copy is stamped, never the builder, so a retry (pending.current) keeps this attempt's instant.

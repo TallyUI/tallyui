@@ -124,6 +124,9 @@ export interface LineItem {
   variantId?: string;
   /** The stock pool (StockLevel.poolId) the line's variant was added with; read by the till's stock guard when the host's stockFor has no record of the variant. Never finalized or sent. */
   stockPoolId?: string;
+  /** Reopened unknown_variant only: the catalogue reports this line's variant gone (reopenRefusedOrder's variantGone);
+   * complete() refuses with REOPEN_LINE_UNAVAILABLE while such a line remains. Never finalized or sent. */
+  unavailable?: true;
   name: string;
   /** The variant's chosen options, name to value (#495). */
   attributes?: Record<string, string>;
@@ -296,6 +299,9 @@ export interface AddLineInput {
   variantId?: string;
   /** The stock pool to carry on a new non-custom line. */
   stockPoolId?: string;
+  /** Reopened unknown_variant only: the catalogue reports this line's variant gone (reopenRefusedOrder's variantGone);
+   * complete() refuses with REOPEN_LINE_UNAVAILABLE while such a line remains. Never finalized or sent. */
+  unavailable?: true;
   name: string;
   /** The variant's chosen options, name to value (#495). */
   attributes?: Record<string, string>;
