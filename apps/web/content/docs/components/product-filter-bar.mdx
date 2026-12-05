@@ -35,6 +35,14 @@ A horizontal row of chips in WCPOS v2's order: In Stock, Featured, On Sale, Cate
 
 The Tag chip opens a searchable list of `tags` (`{ value, label }`). A picked tag shows its name and an x that clears it (`onChange(undefined)`). Pass `onSearch` to search the app's terms instead of filtering `options` by label.
 
+### Saved filter buttons
+
+The app stores each saved button's filters and term picks itself, applies them through `value`/`onChange` (or `Catalogue`'s `filters` and `termPicks`), and draws the buttons here.
+
+```tsx
+<ProductFilterBar value={filters} onChange={setFilters} accessory={<SavedFilters />} />
+```
+
 ## Props
 
 | Prop | Type | Default | Description |
@@ -45,6 +53,7 @@ The Tag chip opens a searchable list of `tags` (`{ value, label }`). A picked ta
 | `terms` | `Partial<Record<'category' \| 'tag' \| 'brand', ProductTermFilter>>` | — | Turns those term chips into searchable picker pills |
 | `termGroups` | `readonly (ProductTermFilter & { id: string; label: string; searchPlaceholder?: string })[]` | — | Extra searchable term pills after the built-in chips, one per group and in this order (e.g. one per Vendure facet) |
 | `onTermPress` | `(chip: 'category' \| 'tag' \| 'brand') => void` | — | Opens the app's term picker for a term chip without `terms`; such chips are hidden without it |
+| `accessory` | `ReactNode` | — | Content at the end of the chip row, inside its horizontal scroll (e.g. the app's saved filter buttons and a Save as control); an empty accessory draws nothing |
 | `className` | `string` | — | Override container styles |
 
 ### ProductFilters

@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { cn } from '@tallyui/theme';
 import { ComboboxPill, type FilterOption } from '../filter/filter-pills';
@@ -45,6 +46,10 @@ export interface ProductFilterBarProps {
   termGroups?: readonly (ProductTermFilter & { id: string; label: string; searchPlaceholder?: string })[];
   /** Opens the app's term picker for a term chip that has no entry in `terms`. */
   onTermPress?: (chip: TermChip) => void;
+  /** Drawn at the end of the chip row, after the term pills and inside the same horizontal scroll: e.g. the app's
+   *  saved filter buttons and its Save as / Customise controls (v2's quick filters). The app stores and applies them
+   *  through the bar's own props. An empty accessory (`false`, `null`, `''`) draws nothing. */
+  accessory?: ReactNode;
   className?: string;
 }
 
@@ -57,8 +62,9 @@ function isToggle(chip: ProductFilterChip): chip is ToggleChip {
  * and Brand open a term picker, the bar's own (`terms`) or the app's (`onTermPress`). Ported from WCPOS v2
  * `FilterBar`, packages/core/src/screens/main/pos/products/filter-bar/filter-bar.tsx (MIT, WCPOS).
  * `termGroups` adds a pill per extra term group (TallyUI's extension; v2's set is fixed).
+ * `accessory` ends the row with the app's own controls (v2's quick filters and Save as button).
  */
-export function ProductFilterBar({ value, onChange, chips = PRODUCT_FILTER_CHIPS, terms, termGroups, onTermPress, className }: ProductFilterBarProps) {
+export function ProductFilterBar({ value, onChange, chips = PRODUCT_FILTER_CHIPS, terms, termGroups, onTermPress, accessory, className }: ProductFilterBarProps) {
   const shown = chips.filter((chip) => isToggle(chip) || terms?.[chip] || onTermPress);
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false} className={className} contentContainerClassName="flex-row gap-2">
@@ -86,6 +92,7 @@ export function ProductFilterBar({ value, onChange, chips = PRODUCT_FILTER_CHIPS
           placeholder={group.searchPlaceholder ?? `Search ${group.label}`} value={group.value} options={[...group.options]}
           onSearch={group.onSearch} onPick={group.onChange} onClear={() => group.onChange(undefined)} />
       ))}
+      {accessory != null && typeof accessory !== 'boolean' && accessory !== '' ? accessory : null}
     </ScrollView>
   );
 }

@@ -763,6 +763,17 @@ describe('Catalogue view state', () => {
     expect(saveViewState.mock.calls).toEqual([[tableState]]);
   });
 
+  it('draws the filter bar accessory after the In Stock chip', () => {
+    render(<Catalogue {...props} showFilterBar filterBarAccessory={<span data-testid="bar-accessory">Saved</span>} />);
+    const accessory = screen.getByTestId('bar-accessory');
+    expect(screen.getByTestId('filter-chip-inStock').compareDocumentPosition(accessory)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
+  it('omits the filter bar accessory without showFilterBar', () => {
+    render(<Catalogue {...props} filterBarAccessory={<span data-testid="bar-accessory">Saved</span>} />);
+    expect(screen.queryByTestId('bar-accessory')).toBeNull();
+  });
+
   it('puts the view toggle and searchAccessory in the search row, in v2\'s order', () => {
     const accessory = <span data-testid="search-accessory">Settings</span>;
     const { rerender } = render(<Catalogue {...props} showViewToggle searchAccessory={accessory} />);
