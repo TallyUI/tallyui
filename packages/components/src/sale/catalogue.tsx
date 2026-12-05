@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { cn } from '@tallyui/theme';
 import { resolvePrice, useProductStock, useStockOverlaid, useStockOverlayAsOf, type ProductTraits, type ProductCategory, type VariantSummary } from '@tallyui/core';
@@ -94,7 +94,7 @@ function VariationPopoverBlock() {
 export function Catalogue<Doc>({ products, traits, currency, onSelect, statusText, statusAccessory, searchAccessory, lastSyncedAt, loading, pullError, lastStockCheckAt, hour12, minCodeLength, onCodeMiss,
   viewState, defaultViewState, loadViewState, saveViewState, onViewStateError, onStateChange, showViewToggle = false, items, onQueryChange, onResultsChange, showCategoryNav = false, categoryBrowse = 'chips', categories, pickAnyOptions = false,
   cartLines, showFilterBar = false, filterChips = ['inStock'], inStockKeepsBackorder = false, termPills = false, termPicks: termPicksProp, onTermPicksChange,
-  filterBarAccessory,
+  filterBarAccessory, filterBarWrap, filterChipIcon, footer,
   filters: filtersProp, onFiltersChange, variationsStyle = 'list', cameraScan = false, cameraScanner, tableRow, rowsSlot, tileFields, searchDebounceMs = 0, searchText }: {
   products: Doc[];
   traits: ProductTraits<Doc>;
@@ -174,6 +174,10 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
   /** With showFilterBar, drawn at the end of the filter bar's chip row (ProductFilterBar `accessory`): e.g. the app's
    *  saved filter buttons, which it applies through `filters` and `termPicks`, and its Save as / Customise controls. */
   filterBarAccessory?: ReactNode;
+  /** With showFilterBar, the bar's pills wrap onto more lines instead of scrolling (ProductFilterBar `wrap`), e.g. at phone width. Default false. */
+  filterBarWrap?: boolean;
+  /** With showFilterBar, an app glyph before a chip's label (ProductFilterBar `chipIcon`). */
+  filterChipIcon?: (chip: ProductFilterChip) => ReactElement | null;
   /** With the In Stock pill on, keep 'backorder' products in the grid (only 'out_of_stock' is dropped). Default false: WCPOS v2's pill is stock_status 'instock' and drops backorders too. */
   inStockKeepsBackorder?: boolean;
   /** With showFilterBar, a term pill per term group (traits.getTerms) after the chips: `true` for every group the listed
@@ -210,6 +214,8 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
   /** v2's rows between the chips and the products (its ListColumn `rows`): notices such as "Price check only until
    * the register is open.", rendered under the header and above the grid, table or category tiles. Default none. */
   rowsSlot?: ReactNode;
+  /** Drawn under the grid, table or category tiles, full width and outside the scrolling list (v2's "17 products ⟳" footer). Default none; an empty node draws nothing. */
+  footer?: ReactNode;
   /** v2's Product settings › Tile Fields: which words a grid tile shows. Merged over DEFAULT_TILE_FIELDS (today's tile:
    * name, price with its on-sale strike, stock status). Apps feed it from the `catalogue.tileFields` app setting. The grid
    * tiles, the drill's variant tiles and the loading skeleton follow it; the table does not. */
@@ -597,6 +603,7 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
         ) : searchInput}
         {showFilterBar ? <ProductFilterBar value={filters} onChange={changeFilters}
           accessory={filterBarAccessory}
+          wrap={filterBarWrap} chipIcon={filterChipIcon}
           chips={filterChips.filter((chip) => (chip !== 'featured' || traits.getFeatured !== undefined)
             && (chip !== 'onSale' || traits.salePrices !== false))}
           termGroups={termGroups.length > 0 ? termGroups.map((group) => ({
@@ -720,6 +727,7 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
         })}
         emptyState={emptyState} />}
       </LevelWrap>}</DealStage>
+      {draws(footer) ? <View testID="catalogue-footer" className="border-t border-border bg-card px-4 py-2">{footer}</View> : null}
     </View>
   );
 }

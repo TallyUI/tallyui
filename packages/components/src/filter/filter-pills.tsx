@@ -4,6 +4,7 @@
  */
 import { useState, type ReactNode } from 'react';
 import { Pressable, Text, View } from 'react-native';
+import { TextClassContext } from '@tallyui/primitives';
 import { cn } from '@tallyui/theme';
 import { Combobox, ComboboxContent, ComboboxEmpty, ComboboxInput, ComboboxItem, ComboboxList, ComboboxTrigger } from '../ui/combobox';
 import { XIcon } from '../ui/icon/x-icon';
@@ -16,12 +17,20 @@ export const chipClass = (on: boolean) => cn('min-h-11 flex-row items-center gap
 export const TRIGGER_RESET = 'h-auto min-h-11 w-auto justify-start rounded-none border-0 bg-transparent px-0 py-0';
 export const labelOf = (options: FilterOption[] | undefined, value: string) => options?.find((o) => o.value === value)?.label ?? value;
 
-export function Chip({ id, on, label, onClear, trigger }: {
+/** An app glyph before a pill's label, coloured as the label: TextClassContext carries the colour to TU icons on native; the class gives CSS `color` (currentColor) on web. Hidden from screen readers: the label names the chip. */
+export function PillIcon({ testID, on, children }: { testID: string; on: boolean; children: ReactNode }) {
+  const color = on ? 'text-primary' : 'text-foreground';
+  return <TextClassContext.Provider value={color}><View testID={testID} className={color} aria-hidden importantForAccessibility="no-hide-descendants">{children}</View></TextClassContext.Provider>;
+}
+
+export function Chip({ id, on, label, icon, onClear, trigger }: {
+  icon?: ReactNode;
   id: string; on: boolean; label: string; onClear: () => void; trigger: (children: ReactNode) => ReactNode;
 }) {
+  const labelText = <Text className={cn('text-sm', on ? 'text-primary' : 'text-foreground')}>{label}</Text>;
   return (
     <View className={chipClass(on)}>
-      {trigger(<Text className={cn('text-sm', on ? 'text-primary' : 'text-foreground')}>{label}</Text>)}
+      {trigger(icon ? <View className="flex-row items-center gap-1.5">{icon}{labelText}</View> : labelText)}
       {on ? (
         <Pressable testID={`${id}-remove`} role="button" accessibilityLabel="Remove" onPress={onClear}
           hitSlop={8} className="min-h-11 min-w-8 items-center justify-center text-primary">
@@ -32,7 +41,8 @@ export function Chip({ id, on, label, onClear, trigger }: {
   );
 }
 
-export function ComboboxPill({ id, offLabel, placeholder, value, options, onSearch, onPick, onClear }: {
+export function ComboboxPill({ id, offLabel, placeholder, value, options, onSearch, onPick, onClear, icon }: {
+  icon?: ReactNode;
   id: string; offLabel: string; placeholder: string; value?: string; options: FilterOption[];
   onSearch?: (text: string) => void; onPick: (value: string) => void; onClear: () => void;
 }) {
@@ -43,7 +53,7 @@ export function ComboboxPill({ id, offLabel, placeholder, value, options, onSear
   return (
     <Combobox value={selected} onValueChange={(next) => { if (next) onPick(next.value); }} searchValue={search}
       onSearchValueChange={(text) => { setSearch(text); onSearch?.(text); }}>
-      <Chip id={id} on={!!selected} label={selected?.label ?? offLabel} onClear={onClear}
+      <Chip id={id} on={!!selected} label={selected?.label ?? offLabel} onClear={onClear} icon={icon}
         trigger={(label) => <ComboboxTrigger testID={id} className={TRIGGER_RESET}>{label}</ComboboxTrigger>} />
       <ComboboxContent testID={`${id}-menu`}>
         <View className="border-b border-border px-2 py-1.5">

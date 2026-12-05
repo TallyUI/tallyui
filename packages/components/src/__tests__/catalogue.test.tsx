@@ -683,6 +683,40 @@ describe('Catalogue view state', () => {
   const gridState = { view: 'grid', gridColumns: 'auto', sort: null, categoryId: null } as const;
   const tableState = { ...gridState, view: 'table' } as const;
 
+  describe('filter bar and footer slots', () => {
+    it('C1: wraps the chips only with filterBarWrap', () => {
+      const { rerender } = render(<Catalogue {...props} showFilterBar filterBarWrap />);
+      expect(screen.getByTestId('filter-chip-inStock').parentElement).toBe(screen.getByTestId('product-filter-bar'));
+      rerender(<Catalogue {...props} showFilterBar />);
+      expect(screen.getByTestId('filter-chip-inStock').parentElement).not.toBe(screen.getByTestId('product-filter-bar'));
+    });
+
+    it('C2: draws the chip glyph only with filterChipIcon', () => {
+      const { rerender } = render(<Catalogue {...props} showFilterBar filterChipIcon={(chip) => chip === 'inStock' ? <span /> : null} />);
+      expect(screen.getByTestId('chip-icon-inStock')).toBeTruthy();
+      rerender(<Catalogue {...props} showFilterBar />);
+      expect(screen.queryByTestId('chip-icon-inStock')).toBeNull();
+    });
+
+    it.each([gridState, tableState])('C3: draws the footer after and outside the $view', (viewState) => {
+      render(<Catalogue {...props} viewState={viewState} footer={<span>17 products</span>} />);
+      const list = screen.getByTestId(viewState.view);
+      const footer = screen.getByTestId('catalogue-footer');
+      expect(footer.textContent).toBe('17 products');
+      expect(list.compareDocumentPosition(footer)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+      expect(list.contains(footer)).toBe(false);
+    });
+
+    it('C4: omits the footer when absent or empty', () => {
+      const { rerender } = render(<Catalogue {...props} />);
+      expect(screen.queryByTestId('catalogue-footer')).toBeNull();
+      for (const footer of [false, null, '']) {
+        rerender(<Catalogue {...props} footer={footer} />);
+        expect(screen.queryByTestId('catalogue-footer')).toBeNull();
+      }
+    });
+  });
+
   describe('onResultsChange (#1539)', () => {
     it('C1: reports the product count once after mount', () => {
       const onResultsChange = vi.fn();
