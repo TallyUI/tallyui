@@ -795,6 +795,8 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     /** The store's capabilities as passed in: a component offers fees, shipping and custom lines
      * only when `orderCreate >= 5`, and their tax status and class only as `lineTax` allows. */
     capabilities: opts.capabilities,
+    /** uvp4c: the payment methods line removal and finalize plan a pay-back with (`opts.paymentMethods`, else the defaults); the tender pane plans from it. */
+    paymentMethods: opts.paymentMethods ?? defaultPaymentMethods(),
     /** A completion is pending (see `complete()`): the sale is locked, and the UI offers Retry. */
     saving,
     /** The failed save's order is confirmed stored (see `isStored`): the UI also offers Continue (`continueSale()`). */

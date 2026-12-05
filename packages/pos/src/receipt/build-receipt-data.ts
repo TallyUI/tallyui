@@ -18,8 +18,8 @@ export function receiptPayBack(stored: Pick<PosOrder, 'payments'>, config: Recei
   const cuts = stored.payments.filter((leg) => (leg.paidBackMinor ?? 0) > 0);
   if (!cuts.length) return undefined;
   const payments = sentPayments(stored.payments);
-  // A cut with an original tender keeps tendered − change = amount, hence tendered > amount; a tender filled later equals amount.
-  const changeDueMinor = payments.reduce((total, leg) => total + (leg.changeMinor ?? 0) - (leg.method === 'cash' && leg.paidBackKind === 'cash_returned' && leg.tenderedMinor !== undefined && leg.tenderedMinor > leg.amountMinor ? leg.paidBackMinor ?? 0 : 0), 0);
+  // A leg cut to 0 is left out of the payment rows, but its original change still counts.
+  const changeDueMinor = stored.payments.reduce((total, leg) => total + (leg.changeMinor ?? 0) - (leg.method === 'cash' && leg.paidBackKind === 'cash_returned' && leg.tenderedMinor !== undefined && leg.tenderedMinor > leg.amountMinor ? leg.paidBackMinor ?? 0 : 0), 0);
   const paidBack = cuts.map((leg) => {
     const title = leg.paidBackKind === 'terminal_refund_owed' && config.paymentMethods ? payBackDescriptor(config.paymentMethods, leg)?.title?.trim() : undefined;
     return { method: leg.method, amountMinor: leg.paidBackMinor!, kind: leg.paidBackKind!, ...(title ? { methodTitle: title } : {}) };

@@ -118,6 +118,12 @@ async function complete(sale: Sale) {
   return stored;
 }
 
+it('P1: exposes the configured payment methods or the defaults when omitted', () => {
+  const methods = cashMethods();
+  expect(renderSale({}, { paymentMethods: methods }).result.current.paymentMethods).toBe(methods);
+  expect(renderSale().result.current.paymentMethods).toEqual(defaultPaymentMethods());
+});
+
 it.each([
   { row: 'B1', config: { prices: [103, 1], legs: [cash(50), cash(54)] }, mode: 'nearest', minor: 1, total: 104, amounts: [50, 54] },
   { row: 'B2', config: { prices: [101, 2], oldEntry: -3 }, mode: 'nearest', minor: -1, total: 100, amounts: [100] },

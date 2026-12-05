@@ -121,12 +121,13 @@ describe('live receipt refund-due', () => {
     return { order, stored };
   }
 
+  // The zero leg was tendered 50 for 30, so its original change of 20 is still handed back.
   it.each<[string, PosOrder['payments'], number[], number, number, number[]]>([
     ['V1', [cash], [70], 0, 0, [30]],
     ['V5', [{ ...cash, amountMinor: 0, tenderedMinor: 0 }, card], [70], 0, 30, [30, 30]],
     ['F2T', [{ ...cash, amountMinor: 20, tenderedMinor: 50, changeMinor: 30, paidBackMinor: 10 }], [50], 20, 0, [10]],
-    ['F2T0', [zeroCash], [], 0, 0, [30]],
-    ['F2T2/V26', [{ ...cash, amountMinor: 90, tenderedMinor: 90, paidBackMinor: 10 }, { ...zeroCash, id: 'cash2' }], [90], 0, 0, [10, 30]],
+    ['F2T0', [zeroCash], [], 20, 0, [30]],
+    ['F2T2/V26', [{ ...cash, amountMinor: 90, tenderedMinor: 90, paidBackMinor: 10 }, { ...zeroCash, id: 'cash2' }], [90], 20, 0, [10, 30]],
   ])('%s: live and reprint show only the original change and the separate leg cuts', (_row, payments, amounts, change, owed, cuts) => {
     const { order, stored } = payBackSale(payments);
     for (const receipt of [buildReceiptData(order, config, stored), buildReceiptDataFromPosOrder(stored, config)]) {
