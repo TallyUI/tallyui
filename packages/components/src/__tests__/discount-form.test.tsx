@@ -140,6 +140,123 @@ describe('DiscountForm coupon tab', () => {
   const search = (text: string) => fireEvent.change(screen.getByTestId('add-coupon-search-input'), { target: { value: text } });
   const optionCodes = () => screen.queryAllByTestId(/^add-coupon-option-/).map((row) => row.getAttribute('data-testid')!.slice('add-coupon-option-'.length));
 
+  it('CT1: shows and applies a trimmed typed code, then closes on success', async () => {
+    const onApplyCoupon = vi.fn().mockResolvedValue(null);
+    const onClose = renderTabs(onApplyCoupon);
+    press('add-coupon-combobox');
+    search(' SAVE10 ');
+    expect(screen.getByTestId('add-coupon-combobox').textContent).toBe('SAVE10');
+    expect(submit().getAttribute('aria-disabled')).toBeNull();
+    await act(async () => { fireEvent.click(submit()); });
+    expect(onApplyCoupon).toHaveBeenCalledExactlyOnceWith('SAVE10');
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('CT2: a case-insensitive match sends the listed spelling', async () => {
+    const onApplyCoupon = vi.fn().mockResolvedValue(null);
+    renderTabs(onApplyCoupon);
+    press('add-coupon-combobox');
+    search('summer10');
+    await act(async () => { fireEvent.click(submit()); });
+    expect(onApplyCoupon).toHaveBeenCalledExactlyOnceWith('SUMMER10');
+  });
+
+  it('CT3: a refused typed code shows the refusal and leaves Apply enabled', async () => {
+    const refusal = 'Coupon "SAVE10" does not exist.';
+    const onClose = renderTabs(vi.fn().mockResolvedValue(refusal));
+    press('add-coupon-combobox');
+    search('SAVE10');
+    await act(async () => { fireEvent.click(submit()); });
+    expect(screen.getByRole('alert').textContent).toBe(refusal);
+    expect(onClose).not.toHaveBeenCalled();
+    expect(submit().getAttribute('aria-disabled')).toBeNull();
+  });
+
+  it('CT4: typing after a pick sends the typed code', async () => {
+    const onApplyCoupon = vi.fn().mockResolvedValue(null);
+    renderTabs(onApplyCoupon);
+    pick('VIP');
+    press('add-coupon-combobox');
+    search('NEW5');
+    await act(async () => { fireEvent.click(submit()); });
+    expect(onApplyCoupon).toHaveBeenCalledExactlyOnceWith('NEW5');
+  });
+
+  it('CT5: whitespace alone leaves Apply disabled and sends nothing', async () => {
+    const onApplyCoupon = vi.fn().mockResolvedValue(null);
+    renderTabs(onApplyCoupon);
+    press('add-coupon-combobox');
+    search('   ');
+    expect(submit().getAttribute('aria-disabled')).toBe('true');
+    await act(async () => { fireEvent.click(submit()); });
+    expect(onApplyCoupon).not.toHaveBeenCalled();
+  });
+
+  it.each([{}, { coupons: [] }])('CT6: the Coupon tab accepts a typed code with props %j', async (props) => {
+    const onApplyCoupon = vi.fn().mockResolvedValue(null);
+    render(<><DiscountForm layout="dialog" currency="EUR" onApply={vi.fn()} onClose={vi.fn()}
+      onApplyCoupon={onApplyCoupon} {...props} /><PortalHost /></>);
+    expect(screen.getByTestId('add-discount-kind-coupon')).toBeTruthy();
+    press('add-discount-kind-coupon');
+    press('add-coupon-combobox');
+    search('SAVE10');
+    await act(async () => { fireEvent.click(submit()); });
+    expect(onApplyCoupon).toHaveBeenCalledExactlyOnceWith('SAVE10');
+  });
+
+  it('CT7: picking a coupon after searching keeps it selected for Apply', async () => {
+    const onApplyCoupon = vi.fn().mockResolvedValue(null);
+    renderTabs(onApplyCoupon);
+    press('add-coupon-combobox');
+    search('vi');
+    press('add-coupon-option-VIP');
+    expect(screen.getByTestId('add-coupon-combobox').textContent).toBe('VIP');
+    expect(submit().getAttribute('aria-disabled')).toBeNull();
+    await act(async () => { fireEvent.click(submit()); });
+    expect(onApplyCoupon).toHaveBeenCalledExactlyOnceWith('VIP');
+  });
+
+  it('CT8: typing and erasing a code clears the previous pick', async () => {
+    const onApplyCoupon = vi.fn().mockResolvedValue(null);
+    renderTabs(onApplyCoupon);
+    pick('VIP');
+    press('add-coupon-combobox');
+    search('x');
+    search('');
+    expect(screen.getByTestId('add-coupon-combobox').textContent).toBe('Select coupon...');
+    expect(submit().getAttribute('aria-disabled')).toBe('true');
+    await act(async () => { fireEvent.click(submit()); });
+    expect(onApplyCoupon).not.toHaveBeenCalled();
+  });
+
+  it('CT9: typing unselects the previously picked row', () => {
+    renderTabs();
+    pick('VIP');
+    press('add-coupon-combobox');
+    search('v');
+    expect(screen.getByTestId('add-coupon-option-VIP').getAttribute('aria-selected')).not.toBe('true');
+  });
+
+  it('CT10: reopening the picker shows only the picked row as selected', () => {
+    renderTabs();
+    pick('VIP');
+    press('add-coupon-combobox');
+    expect(screen.getByTestId('add-coupon-option-VIP').getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByTestId('add-coupon-option-SUMMER10').getAttribute('aria-selected')).not.toBe('true');
+  });
+
+  it('CT11: picking another coupon after typing shows and applies the new pick', async () => {
+    const onApplyCoupon = vi.fn().mockResolvedValue(null);
+    renderTabs(onApplyCoupon);
+    pick('VIP');
+    press('add-coupon-combobox');
+    search('su');
+    press('add-coupon-option-SUMMER10');
+    expect(screen.getByTestId('add-coupon-combobox').textContent).toBe('SUMMER10');
+    await act(async () => { fireEvent.click(submit()); });
+    expect(onApplyCoupon).toHaveBeenCalledExactlyOnceWith('SUMMER10');
+  });
+
   it('dialog without onApplyCoupon: no Quick discount / Coupon tabs, today\'s body', () => {
     render(<DiscountForm layout="dialog" currency="EUR" onApply={vi.fn()} onClose={vi.fn()} coupons={COUPONS} />);
     expect(screen.queryByTestId('add-discount-kind-quick')).toBeNull();
