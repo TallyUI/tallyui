@@ -86,6 +86,25 @@ describe('Vendure sign-in', () => {
     const result = vendureAuth.signIn!('https://vendure.test', { email: 'superadmin', password: 'pw' }, { fetch });
     await expect(result).rejects.toBe(abortError);
   });
+
+  const channelCredentials = { url: 'https://vendure.test', channel_token: 'ch_pos' };
+  const bearer = { Authorization: 'Bearer tok_new' };
+  const channelHeaders = { ...bearer, 'vendure-token': 'ch_pos' };
+  it.each<{ name: string; credentials?: Record<string, string>; path: string; headers: Record<string, string> }>([
+    { name: 'reads capabilities on the till channel', credentials: channelCredentials, path: '/tally/v1/info', headers: channelHeaders },
+    { name: 'reads capabilities with only the bearer token without credentials', path: '/tally/v1/info', headers: bearer },
+    { name: 'uses the new session instead of stored keys and tokens', path: '/tally/v1/info', headers: channelHeaders,
+      credentials: { kind: 'api-key', api_key: 'key_1', token: 'stale', auth_token: 'older', channel_token: 'ch_pos' } },
+    { name: 'does not send channel credentials with the login', credentials: channelCredentials, path: '/admin-api', headers: { 'Content-Type': 'application/json' } },
+    { name: 'omits an empty channel token from the capabilities read', credentials: { channel_token: '' }, path: '/tally/v1/info', headers: bearer },
+  ])('$name', async ({ credentials, path, headers }) => {
+    const fetch = vi.fn(async (url: string | URL | Request, _init?: RequestInit) => String(url).endsWith('/tally/v1/info')
+      ? new Response(JSON.stringify({ contracts: { 'order.create': [1, 2, 3] } }), { status: 200 })
+      : loginResponse({ __typename: 'CurrentUser', id: '1' }, { 'vendure-auth-token': 'tok_new' }));
+    const result = await vendureAuth.signIn!('https://vendure.test', { email: 'superadmin', password: 'pw' }, credentials ? { fetch, credentials } : { fetch });
+    expect(fetch.mock.calls.find(([url]) => url === `https://vendure.test${path}`)?.[1]?.headers).toStrictEqual(headers);
+    expect(result).toStrictEqual({ token: 'tok_new', expiresAt: undefined, capabilities: { orderCreate: 3 } });
+  });
 });
 
 describe('Vendure getHeaders', () => {
