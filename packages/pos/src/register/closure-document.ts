@@ -209,6 +209,7 @@ function envelope<R extends Values>(row: R, context: ClosureContext, xreport = f
       Object.fromEntries(fields.map((key) => [`${key}_display`, context.formatMoney(String(values[key] ?? ''))])),
     ) as T & Record<`${K}_display`, string>;
   const breakdowns = (row.breakdowns ?? {}) as Values;
+  const { cardsToCheck, cashiers } = closureFigures({ breakdowns });
   const labels: Values = {
     opened_by_name: '', closed_by_name: '', approved_by_name: '',
     ...Object.fromEntries(Object.entries(breakdowns).filter(([key]) => key.endsWith('_name'))),
@@ -257,6 +258,11 @@ function envelope<R extends Values>(row: R, context: ClosureContext, xreport = f
         ? { cash_rounding: money({ name: context.i18n.cash_rounding, amount: breakdowns.cash_rounding }, ['amount']) } : {}),
       ...(breakdowns.refunds_tax_unassigned !== undefined
         ? { refund_tax_unassigned: money({ name: context.i18n.refund_tax_unassigned, amount: breakdowns.refunds_tax_unassigned }, ['amount']) } : {}),
+      ...(cardsToCheck ? {
+        has_cards_to_check: true,
+        cards_to_check: money({ name: context.i18n.cards_to_check, count: cardsToCheck.count,
+          amount: minorToDecimal(cardsToCheck.amountMinor, context.exponent) }, ['amount']),
+      } : {}),
       // #1537: late refunds paid out from this drawer, each its own line, and the note saying why they stand apart.
       ...(lateRefunds.length > 0 ? {
         has_late_refunds: true,
@@ -289,7 +295,7 @@ function envelope<R extends Values>(row: R, context: ClosureContext, xreport = f
           type_label: context.i18n[String(m.type)] ?? m.type,
           voided: !!m.voided_by,
         })),
-        cashiers: closureFigures({ breakdowns }).cashiers,
+        cashiers,
       },
     },
     store: context.store,

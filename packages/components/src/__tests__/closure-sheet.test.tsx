@@ -109,6 +109,20 @@ it('blind closure hides every figure, but still shows the closure number', async
   expect(screen.queryByTestId('closure-print')).toBeNull();
 });
 
+it.each([false, true])('shows frozen card payments to check only when not blind (blind: %s)', async (blind) => {
+  const closure = await closeWithCount(10000);
+  await closure.incrementalPatch({ breakdowns: { ...closure.breakdowns, cards_to_check: { count: 1, amount_minor: 700 } } });
+  await renderClosure({ blind });
+  if (blind) expect(screen.queryByTestId('closure-cards-to-check')).toBeNull();
+  else expect(screen.getByTestId('closure-cards-to-check').textContent).toBe('Card payments to check · 1€7.00');
+});
+
+it('omits the card payments to check row without a frozen summary', async () => {
+  await closeWithCount(10000);
+  await renderClosure({ blind: false });
+  expect(screen.queryByTestId('closure-cards-to-check')).toBeNull();
+});
+
 it('renders no print button without onPrint, and calls onPrint, showing a busy state, when given one', async () => {
   await closeWithCount(10000);
   await renderClosure();
