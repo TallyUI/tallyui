@@ -6969,20 +6969,26 @@ interface OrderCreatePayload {
       - **Scope.** A till sale refused with `unknown_variant` and reopened (`reopenedFor`). Never a store reopen
         (W4f's locked legs keep their own refund due) and never an after-close draft.
       - **Removal (uvp1).** `useSale.remove` refuses, in this order: `REOPEN_COUPON_LINES` while a coupon is on the
-        draft (Q4); `SALE_HAS_PAYMENT` after close (D1); `REOPEN_LAST_LINE` when the new total is 0 (Q3);
-        `REOPEN_SERVER_LEG` when the pay-back would reach a server-capture leg (Q5/Q12; there is no
-        `capturePartial`); and `REOPEN_LEG_NOT_REFUNDABLE` when no leg may take the rest. A fixed cart discount
-        scales pro rata (Q10). The cash rounding is re-derived on the remaining cash settlement (Q7), capped so the
-        total is never above what was paid. When the till's cash rounding changed after the sale was paid, removal
-        and `complete()` refuse `REOPEN_ROUNDING_CHANGED` (Q13) instead of failing at finalize.
+        draft (Q4); `SALE_HAS_PAYMENT` after close (D1). It then re-derives the cash rounding on the remaining cash
+        settlement (Q7), capped so the total is never above what was paid, and refuses `REOPEN_ROUNDING_CHANGED`
+        (Q13) when the rounding cannot be re-derived within one step. Then `REOPEN_LAST_LINE` when no line is left,
+        the new total is 0 (Q3) or no leg can carry the rounding; `REOPEN_SERVER_LEG` when cash and partially
+        refundable legs cannot cover the overpayment and a server-capture leg is on the sale (Q5/Q12; there is no
+        `capturePartial`); `REOPEN_LEG_NOT_REFUNDABLE` otherwise when no leg may take the rest; and last
+        `REOPEN_ROUNDING_CHANGED` when a kept rounding entry names a leg the pay-back cuts to 0 (Q13). The reopened
+        order's fixed cart discount scales pro rata (Q10). `complete()` also refuses `REOPEN_ROUNDING_CHANGED` when
+        the draft keeps rounding entries but the store no longer declares `cashRounding` (Q13).
       - **Order of pay-back (D6).** Cash legs first, last leg first; then external legs whose method allows a
         partial refund (`refunds.partial`, `refunds.via` not `none`), last leg first.
-      - **Sessions (Q8).** `complete()` refuses `REOPEN_SESSION_CLOSED` unless every leg's session, the order's
-        session and the open session are the same; the sale stays in the cart, not finished.
+      - **Sessions (Q8).** Reopen already refuses `session_closed` unless the refused order's session is open,
+        apart from the after-close coupon draft, on which removal is refused (Q-d4b-5, D1). When money is
+        paid back, `complete()` refuses `REOPEN_SESSION_CLOSED` unless there is an open session and every counting
+        leg was taken in it, and also when stamping the open session fails; the sale stays open, not finished.
+        Finalize throws if the counting legs are not all in one session.
       - **The stored sale (uvp2, `pos_orders` v29).** Each cut leg keeps its net `amountMinor`, `paidBackMinor` and
-        `paidBackKind` (`cash_returned` or `terminal_refund_owed`). `refundDueMinor` is the sum of the cuts, and
-        there is no change. A leg cut to 0 is kept locally and left off the wire, and a cash rounding that names
-        one is refused (Q6). The order.create bytes carry no new field.
+        `paidBackKind` (`cash_returned` or `terminal_refund_owed`). `refundDueMinor` is the sum of the cuts. No change
+        is computed; a cash leg with a recorded tender adds its cut to its `changeMinor`. A leg cut to 0 is kept
+        locally and left off the wire, and a cash rounding that names one is refused (Q6). The order.create bytes carry no new field.
       - **Second reopen.** A successor that paid money back is refused `paid_back`, so the owed figure cannot be
         hidden by a second rejection.
       - **The register (uvp3, Q11).** "Refunds owed": `deriveDrawerTerms().terminalRefundsOwed`, frozen
