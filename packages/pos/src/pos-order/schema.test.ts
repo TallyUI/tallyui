@@ -11,7 +11,7 @@ import type { PosOrder } from './types';
 import { uuidv7 } from './uuidv7';
 
 it('validates schema-19 carried coupon amounts and countedInClosureOf', async () => {
-  expect(posOrderSchema.version).toBe(27);
+  expect(posOrderSchema.version).toBe(28);
   const db = await createRxDatabase({ name: `posorder${uuidv7().replaceAll('-', '')}`,
     storage: wrappedValidateAjvStorage({ storage: getRxStorageMemory() }), multiInstance: false });
   try {
@@ -171,7 +171,7 @@ it('inserts a finalised order into an AJV-validated RxDB memory collection', asy
     await expect(pos_orders.insert({ ...order, id: uuidv7(), warnings: [{ code: 'x'.repeat(65) }] })).rejects.toThrow();
     await expect(pos_orders.insert({ ...order, id: uuidv7(), syncStatus: 'invalid' })).rejects.toThrow();
     await expect(pos_orders.insert({ ...order, id: uuidv7(), extra: true })).rejects.toThrow();
-    expect(posOrderSchema.indexes).toEqual(['createdAt', 'syncStatus', ['syncStatus', 'createdAt'], 'sessionId']);
+    expect(posOrderSchema.indexes).toEqual(['createdAt', 'syncStatus', ['syncStatus', 'createdAt'], 'sessionId', 'toCheckSessionId']);
     expect(posOrderSchema.properties.sessionId.maxLength).toBe(36);
   } finally {
     await db.remove();
@@ -184,7 +184,7 @@ it("stores a line's taxInclusive (ADR-038 amendment) without a schema version bu
   // the `warnings` items above, which declare it explicitly. Adding `taxInclusive` to PosOrderLine
   // needs no matching schema edit, so there is nothing to migrate. (Version 1 is the top-level
   // `sessionId`, ADR-032; version 2 adds `lateSessionId`, `display` and `taxByRate`; version 3 indexes `sessionId`; see migration.test.ts.)
-  expect(posOrderSchema.version).toBe(27);
+  expect(posOrderSchema.version).toBe(28);
   expect(posOrderSchema.properties.lines.items).not.toHaveProperty('additionalProperties');
   const db = await createRxDatabase({ name: `posorder${uuidv7().replaceAll('-', '')}`,
     storage: wrappedValidateAjvStorage({ storage: getRxStorageMemory() }), multiInstance: false });
@@ -249,7 +249,7 @@ it('stores sentVersion and downgradedFrom, and refuses values outside 1–14', a
 });
 
 it("stores schema-20's payment takenAt and refuses one over 40 characters", async () => {
-  expect(posOrderSchema.version).toBe(27);
+  expect(posOrderSchema.version).toBe(28);
   const db = await createRxDatabase({ name: `posorder${uuidv7().replaceAll('-', '')}`,
     storage: wrappedValidateAjvStorage({ storage: getRxStorageMemory() }), multiInstance: false });
   try {
@@ -285,7 +285,7 @@ it('a payment keeps its sessionId through insert and read', async () => {
 });
 
 it("M2 stores schema-18 tax ids, meta, a line's catalogueSku and attentionHandledFor, closed (ADR-092)", async () => {
-  expect(posOrderSchema.version).toBe(27);
+  expect(posOrderSchema.version).toBe(28);
   const db = await createRxDatabase({ name: `posorder${uuidv7().replaceAll('-', '')}`,
     storage: wrappedValidateAjvStorage({ storage: getRxStorageMemory() }), multiInstance: false });
   try {

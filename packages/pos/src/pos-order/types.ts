@@ -148,6 +148,12 @@ export interface PosOrder {
   /** The closed session whose closure already counted this sale: set by finalize on an after-close reopen (ADR-077), which then joins no session. */
   countedInClosureOf?: string;
   /**
+   * The open register session an uncertain card answer was carried to (#1741 ruling 2, to-check part B): set by the order
+   * outbox when a `payment_capture_uncertain` answer lands after the leg's own session closed. That session's cards to check
+   * count the order's uncertain legs; nothing else (sales, expected, tax, count) moves. Local only, never sent.
+   */
+  toCheckSessionId?: string;
+  /**
    * Set only by `useSale`'s late-sale path (ADR-032): the session the sale was taken for, which
    * refused the stamp after the money was taken. Such an order has no `sessionId`, so no closure
    * counts it. Sent at `order.create` version 3 as the payload's `sessionId` (the stamped or late session, one field).

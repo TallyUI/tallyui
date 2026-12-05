@@ -3,7 +3,14 @@ import { orderBuilderFromStoreOrder } from '../order/from-store-order';
 import { adminRejectedOrderIds } from '../pos-order/admin-rejected';
 import { finalizeOrder } from '../pos-order/finalize';
 import type { PosRefund } from '../refund/pos-refund';
-import { deriveExpected, paymentLedgerRows, refundAmounts, refundCountingSession, refundsOfStandingSales, takingsByMethod, type RefundRow } from './expected';
+import { deriveExpected, paymentLedgerRows, refundAmounts, refundCountingSession, refundsOfStandingSales, takingsByMethod, toCheckLedgerRows, type RefundRow } from './expected';
+
+it('TC9 attributes an uncertain leg to the session it was carried to', () => {
+  const rows = toCheckLedgerRows([{ sessionId: 'S', toCheckSessionId: 'T', syncStatus: 'applied',
+    payments: [{ id: 'card', sessionId: 'S', method: 'external', amountMinor: 600 }],
+    warnings: [{ code: 'payment_capture_uncertain', clientPaymentId: 'card', paymentIntentId: 'pi_1' }] }]);
+  expect(rows.map((row) => row.session_id)).toEqual(['T']);
+});
 
 // Fixtures are minor units at exponent 2 (GBP-style): WCPOS's server four-decimal amount '50'
 // (£50.00) becomes 5000; '100' (£100.00) becomes 10000. The numbers are kept real-world

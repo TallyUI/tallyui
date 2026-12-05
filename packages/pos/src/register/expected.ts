@@ -63,10 +63,10 @@ export function paymentLedgerRows<P extends { id?: string; method: string; amoun
   })));
 }
 
-/** #1741 ruling 2: uncertain card payments, attributed to the session that took each leg. */
-export function toCheckLedgerRows(orders: Parameters<typeof paymentLedgerRows>[0]): LedgerRow[] {
+/** Each uncertain leg belongs to exactly one session: the one it was carried to (to-check part B), else the one that took it. */
+export function toCheckLedgerRows(orders: readonly (Parameters<typeof paymentLedgerRows>[0][number] & { toCheckSessionId?: string })[]): LedgerRow[] {
   return orders.flatMap((order) => paymentsToCheck(order).map(({ sessionId, method, amountMinor }) => ({
-    session_id: sessionId ?? order.sessionId, kind: method === 'cash' ? 'cash' : 'other', method_id: method, status: 'capture_uncertain', amountMinor,
+    session_id: order.toCheckSessionId ?? sessionId ?? order.sessionId, kind: method === 'cash' ? 'cash' : 'other', method_id: method, status: 'capture_uncertain', amountMinor,
   })));
 }
 

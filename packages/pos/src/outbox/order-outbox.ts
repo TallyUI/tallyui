@@ -7,6 +7,7 @@ import { toOrderCreateEnvelope, toOrderUpdateEnvelope, UnsupportedOrderVersionEr
 import { adminRejected } from '../pos-order/admin-rejected';
 import { freezeSentForm } from '../pos-order/finalize';
 import { attentionHandled } from '../pos-order/needs-attention';
+import { paymentsToCheck } from '../pos-order/till-payments';
 import { countFresh, readFresh } from '../rxdb';
 import { createBackendNotFound, type BackendNotFound } from './backend-not-found';
 import { DEFAULT_INITIAL_BACKOFF_MS, DEFAULT_MAX_BACKOFF_MS, retryDelay } from './retry-delay';
@@ -65,6 +66,8 @@ export interface OrderOutboxOptions {
   collection: RxCollection<PosOrder>;
   transport: CommandTransport<OrderCreateEnvelope | OrderUpdateEnvelope>;
   deviceId: string;
+  /** The till's open register session, read when an applied answer lands (to-check part B): a leg the store answered `payment_capture_uncertain` whose session is another one is carried to it (`PosOrder.toCheckSessionId`). Absent, or no open session, carries nothing. */
+  openSessionId?: () => string | undefined | Promise<string | undefined>;
   getMaxOrderCreateVersion?: () => number | undefined | Promise<number | undefined>;
   /** The store's `customLineFacts` trait (ADR-099), read beside the max on a first send; absent means none. */
   getCustomLineFacts?: () => ServerCapabilities['customLineFacts'] | undefined;
@@ -508,13 +511,20 @@ export function createOrderOutbox(options: OrderOutboxOptions): OrderOutbox {
               ...(message ? { reason: message } : {}) } });
         }
         const updatedAt = new Date(now()).toISOString();
+        const open = result.status === 'applied' && result.warnings?.length && options.openSessionId
+          ? await Promise.resolve().then(options.openSessionId).catch(() => undefined) : undefined;
         // Progress removes the stored serverFailures in the write that marks the order applied or rejected.
         await current.incrementalModify((data) => {
           delete data.serverFailures;
-          return Object.assign(data, result.status === 'rejected'
+          Object.assign(data, result.status === 'rejected'
             ? { syncStatus: 'rejected' as const, error, updatedAt }
             : { syncStatus: 'applied' as const, serverRefs: result.serverRefs,
               ...(result.warnings ? { warnings: result.warnings } : {}), updatedAt });
+          if (typeof open === 'string' && open && data.toCheckSessionId === undefined && paymentsToCheck(data).some((leg) => {
+            const session = leg.sessionId ?? data.sessionId;
+            return typeof session === 'string' && session !== open;
+          })) data.toCheckSessionId = open;
+          return data;
         });
         if (result.status !== 'rejected') {
           outboxLogger.info('Order accepted by the store', { orderId: order.id }, { syncRecord: syncRecordOf(order.id, 'ok') });
