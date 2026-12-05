@@ -3,8 +3,8 @@ import { afterEach, expect, it } from 'vitest';
 import { createRxDatabase, type RxCollection, type RxDatabase } from 'rxdb';
 import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
 import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
-import { paymentMethodOf } from '@tallyui/core';
-import { createOrderBuilder, orderDraftSchema, writeOrderDraft } from '@tallyui/pos';
+import { paymentMethodOf, type PaymentMethodDescriptor } from '@tallyui/core';
+import { createOrderBuilder, orderDraftSchema, planPayBack, writeOrderDraft } from '@tallyui/pos';
 import { Tender } from '../sale/tender';
 import { pricing, SaleHarness, sale } from './sale-harness';
 
@@ -16,11 +16,11 @@ const card = { method: 'external', methodId: 'reader', amountMinor: 1000 };
 let db: RxDatabase<{ pos_drafts: RxCollection }> | undefined;
 afterEach(async () => { cleanup(); await db?.remove(); db = undefined; });
 
-async function openDraft(legs: Leg[], overpaid: number, title: string, kind: 'pay-back' | 'store' | 'ordinary' | 'resend' = 'pay-back') {
+async function openDraft(legs: Leg[], overpaid: number, title: string, kind: 'pay-back' | 'store' | 'ordinary' | 'resend' = 'pay-back',
+  methods = [paymentMethodOf('cash'), { ...paymentMethodOf('external'), id: 'reader', title }]) {
   db = await createRxDatabase({ name: `paybackpane${Math.random().toString(36).slice(2)}`,
     storage: wrappedValidateAjvStorage({ storage: getRxStorageMemory() }), multiInstance: false });
   await db.addCollections({ pos_drafts: { schema: orderDraftSchema } });
-  const methods = [paymentMethodOf('cash'), { ...paymentMethodOf('external'), id: 'reader', title }];
   const builder = createOrderBuilder({ currency: 'EUR', taxContext, ...(kind === 'store' ? {
     storeOrder: { id: '41', revision: 'sha256:e9770195141c0459c5c766e9094d71e66766563f967c134c3a5449243749e298' },
   } : {}) });
@@ -33,6 +33,7 @@ async function openDraft(legs: Leg[], overpaid: number, title: string, kind: 'pa
   await act(async () => { expect(await sale.resume(draft.id)).toBeNull(); });
   act(() => sale.startTender('cash'));
   expect(sale.stage.kind).toBe('tender');
+  return draft;
 }
 
 it.each<[string, Leg[], number, string, string[]]>([
@@ -61,4 +62,21 @@ it.each(['ordinary', 'resend', 'store'] as const)('V0: %s keeps its original cha
   expect(screen.queryByTestId(/^tender-pay-back-/)).toBeNull();
   if (kind === 'store') expect(screen.getByTestId('tender-refund-due').textContent).toBe('Refund due €4.00');
   else expect(screen.getByTestId('tender-change').textContent).toBe('Change €4.00');
+});
+
+it('V27: a device refund shows the reader title and matches the planned cut', async () => {
+  const external = paymentMethodOf('external');
+  const methods: PaymentMethodDescriptor[] = [paymentMethodOf('cash'), { ...external, id: 'reader', title: 'Reader',
+    capture: { mode: 'device', provider: 'stripe', hardware: null },
+    capabilities: { ...external.capabilities, refunds: { via: 'device', partial: true } } }];
+  const draft = await openDraft([card], 400, 'Reader', 'pay-back', methods);
+  expect(planPayBack(draft.payments, 400, methods)).toEqual({ cuts: [{ paymentId: draft.payments[0].id, minor: 400, kind: 'terminal_refund_owed' }] });
+  expect(screen.queryByTestId('tender-change')).toBeNull();
+  expect(screen.getAllByTestId(/^tender-pay-back-/).map((row) => row.textContent)).toEqual(['Refund €4.00 to Reader']);
+});
+
+it('V28: tendered cash change stays separate from the planned cash return', async () => {
+  await openDraft([{ ...cash, amountMinor: 1500, tenderedMinor: 2000, changeMinor: 500 }], 300, 'Card');
+  expect(screen.getByTestId('tender-change').textContent).toBe('Change €5.00');
+  expect(screen.getAllByTestId(/^tender-pay-back-/).map((row) => row.textContent)).toEqual(['Return €3.00 in cash']);
 });

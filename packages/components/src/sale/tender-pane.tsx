@@ -7,6 +7,7 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState, type ComponentProps, type JSX } from 'react';
 import { Pressable, Text, TextInput, View } from 'react-native';
+import { defaultPaymentMethods } from '@tallyui/core';
 import { useFormatMoney, minorUnitDigits, wireMethodOf, type PaymentMethodDescriptor } from '@tallyui/core';
 import {
   payBackDescriptor, planPayBack,
@@ -216,6 +217,8 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
   const unavailable = blockedOf.flatMap(({ tile, key }) => key === null ? [] : [{ tile, key }]);
   // The till's own voids read manual methods only: sale.voidTender cannot give back what a reader charged.
   const tillMethods = offeredMethods(methods);
+  // uvp4b: the pay-back plan and its method title read the same list finalize plans with (opts.paymentMethods, unfiltered).
+  const planMethods = methods ?? defaultPaymentMethods();
   const descriptorOf = (id: string) => offered.find((method) => method.id === id);
   const method = state.methodId ? descriptorOf(state.methodId) ?? null : null;
   // A device method collects on its provider's reader (collectTerminalLeg); Send waits for a connected reader.
@@ -327,9 +330,10 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
   const refundDue = Math.min(order.changeDueMinor, lockedRefundDueMinor(order));
   // Match uvp2's finalizeOrder pay-back condition term for term.
   const payBack = order.reopenedFor === 'unknown_variant' && !order.storeOrder && !order.afterClose && order.paidMinor > order.totalMinor;
-  const payBackPlan = payBack && planPayBack(order.payments, order.paidMinor - order.totalMinor, tillMethods);
+  const payBackPlan = payBack && planPayBack(order.payments, order.paidMinor - order.totalMinor, planMethods);
   const cuts = payBackPlan && 'cuts' in payBackPlan ? payBackPlan.cuts : undefined;
-  const tillChange = cuts ? 0 : order.changeDueMinor - refundDue + order.payments.reduce((sum, leg) => sum + (!leg.locked && countsTowardPaid(leg) ? leg.changeMinor ?? 0 : 0), 0);
+  const tenderedChange = order.payments.reduce((sum, leg) => sum + (!leg.locked && countsTowardPaid(leg) ? leg.changeMinor ?? 0 : 0), 0);
+  const tillChange = cuts ? tenderedChange : order.changeDueMinor - refundDue + tenderedChange;
 
   function takeInput(method: PaymentMethodDescriptor) {
     const tender = tenderOf(method);
@@ -445,7 +449,7 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
       {tillChange > 0 ? <Text testID="tender-change" className="text-lg font-semibold text-success">{t('pos_checkout.change_due', { amount: money(tillChange) })}</Text> : null}
       {cuts?.map((cut, index) => <Text key={cut.paymentId} testID={`tender-pay-back-${index}`} className="text-lg font-semibold text-foreground">{cut.kind === 'cash_returned'
         ? t('pos_checkout.pay_back_cash', { amount: money(cut.minor) }) : t('pos_checkout.pay_back_terminal', { amount: money(cut.minor),
-          method: payBackDescriptor(tillMethods, order.payments.find((leg) => leg.id === cut.paymentId)!)?.title?.trim() || t('pos_checkout.pay_back_method_fallback') })}</Text>)}
+          method: payBackDescriptor(planMethods, order.payments.find((leg) => leg.id === cut.paymentId)!)?.title?.trim() || t('pos_checkout.pay_back_method_fallback') })}</Text>)}
       {refundDue > 0 ? <Text testID="tender-refund-due" className="text-lg font-semibold text-foreground">{t('pos_checkout.refund_due', { amount: money(refundDue) })}</Text> : null}
     </View>
 
