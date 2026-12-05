@@ -45,6 +45,11 @@ const cases: [string, PosOrder['payments'], [string, number][], number, number, 
     [[returned, 10], [returned, 30]], 20, 60, [100, 50]],
   ['newer exact tender cut partly', [{ ...cash, amountMinor: 20, tenderedMinor: 30, changeMinor: 10, paidBackMinor: 10 }], [[returned, 10]], 0, 10, [30]],
   ['cash to 0 + card to 0', [exactZero, { ...card, amountMinor: 0, paidBackMinor: 100 }], [[returned, 30], [owed, 100]], 0, 30, [30], 100, ['cash']],
+  ['newer exact tender cut to 0', [{ ...cash, amountMinor: 0, tenderedMinor: 30, changeMinor: 30, paidBackMinor: 30 }], [[returned, 30]], 0, 30, [30]],
+  ['kept reopened + newer cut to 0', [{ ...cash, amountMinor: 100, tenderedMinor: 100, paidBackMinor: undefined, paidBackKind: undefined }, { ...zeroCash, id: 'cash2' }],
+    [[returned, 30]], 20, 50, [100, 50]],
+  ['two cards, later cut to 0', [{ ...card, paidBackMinor: 10 }, { ...card, id: 'card2', amountMinor: 0, paidBackMinor: 50 }],
+    [[owed, 10], [owed, 50]], 0, 0, [70], 60, ['external']],
 ];
 
 describe.each(cases)('%s', (_name, legs, cuts, change, cashBack, amounts, refund, methodIds) => {
