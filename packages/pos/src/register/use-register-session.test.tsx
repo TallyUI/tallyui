@@ -843,12 +843,12 @@ describe('refunds (ADR-080 amendment 1)', () => {
 
   const adminRejection = { syncStatus: 'rejected', error: { code: 'platform_error', message: 'x', data: { platformCode: 'TALLY_ADMIN_REJECTED' } } } as const;
 
-  it('AR12: live expected and the close ignore the rejected sale and its own refund', async () => {
+  it('AR12: live expected, the approval gate and the close ignore the rejected sale and its own refund', async () => {
     const session = await seed();
     await sale('plain', session.id, [{ method: 'cash', amountMinor: 5000 }]);
     await sale('order', session.id, [{ method: 'cash', amountMinor: 3000 }], adminRejection);
     await refund('own', session.id, 'applied', cashRefund);
-    const result = await settled({ refunds: db.pos_refunds });
+    const result = await settled({ refunds: db.pos_refunds, varianceThreshold: 500 });
     await waitFor(() => expect(result.current.expected).toStrictEqual({ cash: 15000 }));
     await waitFor(() => expect(result.current.salesCount).toBe(1));
     await act(async () => {
@@ -868,12 +868,12 @@ describe('refunds (ADR-080 amendment 1)', () => {
     await waitFor(() => expect(result.current.expected).toStrictEqual({ cash: 10000 }));
   });
 
-  it('AR14: an earlier rejected sale excludes its late refund live and at close', async () => {
+  it('AR14: an earlier rejected sale excludes its late refund live, at the approval gate and at close', async () => {
     const session = await seed();
     await sale('order', 'earlier-session', [{ method: 'cash', amountMinor: 3000 }], adminRejection);
     const late = await refund('late', 'earlier-session', 'pending');
     await late.incrementalPatch({ status: 'applied', result: cashRefund, appliedSessionId: session.id });
-    const result = await settled({ refunds: db.pos_refunds });
+    const result = await settled({ refunds: db.pos_refunds, varianceThreshold: 500 });
     await waitFor(() => expect(result.current.expected).toStrictEqual({ cash: 10000 }));
     await waitFor(() => expect(result.current.terms?.lateCashRefunds.count).toBe(0));
     await act(async () => {
