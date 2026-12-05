@@ -84,6 +84,8 @@ export function reopenLegNotRefundable(methodTitle?: string): string {
 export const REOPEN_LEG_NOT_REFUNDABLE = reopenLegNotRefundable();
 /** Desk ruling Q8: the order and its counting legs must share the open session. */
 export const REOPEN_SESSION_CLOSED = "The register session this sale was paid in has closed, so it can't be paid back here. Ask a manager.";
+/** Desk ruling Q13 (5 Dec 2026): the till's cash rounding changed after a reopened sale was paid. */
+export const REOPEN_ROUNDING_CHANGED = "The cash rounding on this till has changed since this sale was paid, so it can't be finished here. Ask a manager.";
 /** removeTender refuses a taken leg with this: it is voided, never removed (ADR-072 d3, amended 2026-11-22). */
 export const PAYMENT_TAKEN = 'This payment was taken. Void it instead of removing it.';
 export const CARD_PAYMENT_ON_READER = 'This card payment is still on the reader. Finish or cancel it on the reader, then remove it.';
@@ -756,7 +758,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       total = goods + delta;
       // uvp1b, desk ruling Q7: a reopened sale never asks for more than was paid; the entry absorbs it, under one step.
       if (total > sale.paidMinor) { delta = sale.paidMinor - goods; total = sale.paidMinor; owner = undefined; }
-      if (delta !== 0 && (!canRound || !rule || Math.abs(delta) >= rule.incrementMinor)) return refuse(REOPEN_LAST_LINE);
+      if (delta !== 0 && (!canRound || !rule || Math.abs(delta) >= rule.incrementMinor)) return refuse(REOPEN_ROUNDING_CHANGED);
     }
     if (!sale.lineItems.length || total <= 0) return refuse(REOPEN_LAST_LINE);
     const plan = planPayBack(sale.payments, sale.paidMinor - total, methods);
@@ -768,6 +770,12 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       });
       return refuse(reopenLegNotRefundable(blocked && payBackDescriptor(methods, blocked)?.title));
     }
+    // Desk ruling Q13 (a): a kept rounding entry may not name a leg the pay-back cuts to 0 (finalize refuses it).
+    if (entries.some((entry) => {
+      const leg = sale.payments.find((payment) => payment.id === entry.paymentId);
+      const cut = plan.cuts.find((c) => c.paymentId === entry.paymentId)?.minor ?? 0;
+      return leg !== undefined && cut > 0 && cut >= leg.amountMinor;
+    })) return refuse(REOPEN_ROUNDING_CHANGED);
     if (delta !== 0) {
       owner ??= cash.reverse().find((leg) => leg.amountMinor > (plan.cuts.find((cut) => cut.paymentId === leg.id)?.minor ?? 0));
       if (!owner) return refuse(REOPEN_LAST_LINE);
@@ -1444,6 +1452,10 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       const session = tenderSession.current?.session ?? opts.session;
       if (payBack && (!session || snapshot.payments.some((leg) => countsTowardPaid(leg) && leg.sessionId !== session.id))) {
         setSaving(false); setError(REOPEN_SESSION_CLOSED); return;
+      }
+      // Desk ruling Q13 (c): a reopened sale's old rounding entries need the capability, or finalize throws raw text.
+      if (snapshot.reopenedFor === 'unknown_variant' && snapshot.cashRoundings?.length && opts.capabilities?.cashRounding !== true) {
+        setSaving(false); setError(REOPEN_ROUNDING_CHANGED); return;
       }
       try {
         posOrder = finalizeOrder(current, { registerId: opts.registerId, cashierRef: opts.cashierRef, capabilities: opts.capabilities,
