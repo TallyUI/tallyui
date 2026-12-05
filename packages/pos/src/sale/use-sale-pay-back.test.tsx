@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { act, cleanup, renderHook } from '@testing-library/react';
-import { paymentMethodOf, type PaymentRounding } from '@tallyui/core';
+import { defaultPaymentMethods, paymentMethodOf, type PaymentRounding } from '@tallyui/core';
 import { createRxDatabase, type RxCollection, type RxDatabase } from 'rxdb';
 import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
 import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
@@ -39,7 +39,7 @@ afterEach(async () => { cleanup(); vi.restoreAllMocks(); await db.remove(); });
 type Options = Parameters<typeof useSale>[1];
 type Leg = Omit<Payment, 'id'> & { id?: string };
 type Fixture = { prices?: number[]; rate?: number; inclusive?: boolean; percent?: number; coupon?: number; oldEntry?: number;
-  legs?: Leg[]; code?: string };
+  legs?: Leg[]; code?: string; fee?: number };
 const taxProps = ({ inclusive = false, rate = 0 }: Fixture) => ({ pricesIncludeTax: inclusive, ratesPpm: { default: rate } });
 const line = (productId: string, amount: number) => ({ productId, variantId: productId, name: productId, unitPrice: { amount, currency } });
 const cash = (amountMinor: number): Leg => ({ method: 'cash', amountMinor });
@@ -57,6 +57,7 @@ async function refused(config: Fixture) {
   if (config.percent) builder.applyOrderDiscount({ type: 'percentage', value: config.percent });
   if (config.coupon) builder.setCoupons(['save'], { kind: 'store-priced', basis: couponPricingBasis(builder.getSnapshot()),
     priced: new Map([['save', { couponId: 'save', lines: [{ lineId: lines[0], amountMinor: config.coupon }] }]]) });
+  if (config.fee !== undefined) builder.addFee({ name: 'Fee', amountMinor: config.fee, amountIncludesTax: true, taxClass: 'standard' });
   const legs = config.legs ?? [cash(builder.getSnapshot().totalMinor + (config.oldEntry ?? 0))];
   for (const leg of legs) {
     const id = builder.addPayment({ sessionId, ...leg });
@@ -116,6 +117,57 @@ async function complete(sale: Sale) {
   expect(stored.refundDueMinor).toBe(paidBack || undefined);
   return stored;
 }
+
+it.each([
+  { row: 'B1', config: { prices: [103, 1], legs: [cash(50), cash(54)] }, mode: 'nearest', minor: 1, total: 104, amounts: [50, 54] },
+  { row: 'B2', config: { prices: [101, 2], oldEntry: -3 }, mode: 'nearest', minor: -1, total: 100, amounts: [100] },
+  { row: 'B2up', config: { prices: [101, 2], oldEntry: -3 }, mode: 'up', minor: -1, total: 100, amounts: [100] },
+] satisfies { row: string; config: Fixture; mode: NonNullable<PaymentRounding>['mode']; minor: number; total: number; amounts: number[] }[])(
+  '$row: re-works the rounding without asking for more or paying back cash', async ({ config, mode, minor, total, amounts }) => {
+    const sale = await reopened(config, { paymentMethods: cashMethods(mode, 5) });
+    remove(sale);
+    expect(sale.current.error).toBeNull();
+    const draft = sale.current.order, entries = [{ paymentId: draft.payments.at(-1)!.id, minor }];
+    expect(draft.totalMinor).toBe(total);
+    expect(draft.cashRoundings).toEqual(entries);
+    const stored = await complete(sale);
+    expect(stored).not.toHaveProperty('refundDueMinor');
+    for (const leg of stored.payments) expect(leg).not.toHaveProperty('paidBackMinor');
+    for (const entry of draft.cashRoundings!) {
+      expect(Math.abs(entry.minor)).toBeLessThan(5);
+      const owner = stored.payments[draft.payments.findIndex((leg) => leg.id === entry.paymentId)];
+      expect(owner?.method).toBe('cash');
+      expect(owner?.amountMinor).toBeGreaterThan(0);
+    }
+    const { payload } = toOrderCreateEnvelope(stored, 'dev-1');
+    expect(payload.totalMinor).toBe(total);
+    expect(payload.cashRoundings).toEqual([{ paymentId: stored.payments.at(-1)!.id, minor }]);
+    expect(payload.payments.map((leg) => leg.amountMinor)).toEqual(amounts);
+  });
+
+it('B3: refuses removal of the last line even when a fee would keep the total positive', async () => {
+  const sale = await reopened({ prices: [100], fee: 10 });
+  expectRefused(sale, REOPEN_LAST_LINE);
+  const { payload } = toOrderCreateEnvelope(await complete(sale), 'dev-1');
+  expect(payload).toMatchObject({ totalMinor: 110, lines: [{ unitPriceMinor: 100 }], fees: [{ name: 'Fee', amountMinor: 10 }] });
+});
+
+it.each([
+  { row: 'B5', opts: { capabilities: { orderCreate: 12 }, paymentMethods: cashMethods('nearest', 5) } },
+  { row: 'B6', opts: { paymentMethods: defaultPaymentMethods() } },
+])('$row: pays back one on the last cash leg without rounding', async ({ opts }) => {
+  const sale = await reopened({ prices: [103, 1], legs: [cash(50), cash(54)] }, opts);
+  remove(sale);
+  expect(sale.current.error).toBeNull();
+  expect(sale.current.order.totalMinor).toBe(103);
+  expect(sale.current.order.cashRoundings).toBeUndefined();
+  const stored = await complete(sale);
+  expect(stored.refundDueMinor).toBe(1);
+  expect(stored.payments[1]).toMatchObject({ method: 'cash', paidBackMinor: 1, paidBackKind: 'cash_returned' });
+  const { payload } = toOrderCreateEnvelope(stored, 'dev-1');
+  expect(payload.cashRoundings).toBeUndefined();
+  expect(payload).toMatchObject({ totalMinor: 103, payments: [{ amountMinor: 50 }, { amountMinor: 53 }] });
+});
 
 it('U1: removes a whole line, pays back cash once, and does not allow undo', async () => {
   const sale = await reopened(), gone = sale.current.order.lineItems[1].id;

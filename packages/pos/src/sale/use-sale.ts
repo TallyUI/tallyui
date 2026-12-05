@@ -740,11 +740,12 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     const counting = sale.payments.filter(countsTowardPaid), cash = counting.filter((leg) => leg.method === 'cash');
     const nonCash = counting.filter((leg) => leg.method !== 'cash');
     let total = sale.totalMinor, entries = previous, delta = 0, owner: Payment | undefined;
-    if (sale.paidMinor > goods) {
+    const lastCash = cash.at(-1), rule = lastCash && payBackDescriptor(methods, lastCash)?.defaults.rounding;
+    const canRound = opts.capabilities?.cashRounding === true && rule !== undefined && rule !== null;
+    if (sale.paidMinor > goods || (canRound && sale.paidMinor > sale.totalMinor)) { // uvp1b, desk ruling Q7 (5 Dec 2026): re-work the rounding whenever paid > the current total.
       entries = [];
-      const lastCash = cash.at(-1), rule = lastCash && payBackDescriptor(methods, lastCash)?.defaults.rounding;
       const remainder = goods - nonCash.reduce((sum, leg) => sum + leg.amountMinor, 0);
-      if (opts.capabilities?.cashRounding === true && rule && remainder > 0) {
+      if (canRound && rule && remainder > 0) {
         const rounded = roundToIncrement(remainder, rule.incrementMinor, rule.mode);
         delta = rounded - remainder;
         if (rounded === 0) {
@@ -753,6 +754,9 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         }
       }
       total = goods + delta;
+      // uvp1b, desk ruling Q7: a reopened sale never asks for more than was paid; the entry absorbs it, under one step.
+      if (total > sale.paidMinor) { delta = sale.paidMinor - goods; total = sale.paidMinor; owner = undefined; }
+      if (delta !== 0 && (!canRound || !rule || Math.abs(delta) >= rule.incrementMinor)) return refuse(REOPEN_LAST_LINE);
     }
     if (!sale.lineItems.length || total <= 0) return refuse(REOPEN_LAST_LINE);
     const plan = planPayBack(sale.payments, sale.paidMinor - total, methods);
@@ -766,7 +770,8 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     }
     if (delta !== 0) {
       owner ??= cash.reverse().find((leg) => leg.amountMinor > (plan.cuts.find((cut) => cut.paymentId === leg.id)?.minor ?? 0));
-      entries = [{ paymentId: owner!.id, minor: delta }];
+      if (!owner) return refuse(REOPEN_LAST_LINE);
+      entries = [{ paymentId: owner.id, minor: delta }];
     }
     if (entries.length !== previous.length || entries.some((entry, index) => entry.paymentId !== previous[index].paymentId || entry.minor !== previous[index].minor)) builder.setCashRoundings(entries);
     clearStaleError();
