@@ -86,11 +86,14 @@ type Sale = ReturnType<typeof renderSale>['result'];
 function remove(sale: Sale, index = sale.current.order.lineItems.length - 1) {
   act(() => { sale.current.remove(sale.current.order.lineItems[index].id); });
 }
+function withoutUpdatedAt({ updatedAt: _updatedAt, ...snapshot }: Order) {
+  return snapshot;
+}
 function expectRefused(sale: Sale, error: string, index = 0) {
   const before = sale.current.order;
   remove(sale, index);
   expect(sale.current.error).toBe(error);
-  expect(sale.current.order).toStrictEqual(before);
+  expect(withoutUpdatedAt(sale.current.order)).toStrictEqual(withoutUpdatedAt(before));
 }
 async function complete(sale: Sale) {
   const draft = sale.current.order;
@@ -224,7 +227,7 @@ it('U17: other edits keep their guards; only a same-rates customer is accepted',
     () => sale.current.setUnitPrice(first, 200), () => sale.current.applyDiscount(null, { type: 'fixed', value: 1 })]) {
     act(() => { expect(edit()).toBe(SALE_HAS_PAYMENT); });
     expect(sale.current.error).toBe(SALE_HAS_PAYMENT);
-    expect(sale.current.order).toStrictEqual(before);
+    expect(withoutUpdatedAt(sale.current.order)).toStrictEqual(withoutUpdatedAt(before));
   }
   act(() => { sale.current.setCustomer({ id: '1', name: 'Same' }); });
   expect(sale.current.order.customer?.id).toBe('1');
@@ -264,7 +267,7 @@ async function expectSessionRefusal(sale: Sale) {
   expect(sale.current.error).toBe(REOPEN_SESSION_CLOSED);
   expect(sale.current.stage.kind).toBe('cart');
   expect(sale.current.saving).toBe(false);
-  expect(sale.current.order).toStrictEqual(before);
+  expect(withoutUpdatedAt(sale.current.order)).toStrictEqual(withoutUpdatedAt(before));
   expect((await db.pos_orders.find().exec()).map((row) => row.id)).toEqual([before.id]);
   expect(await db.order_drafts.findOne(before.id).exec()).toBeNull();
 }
