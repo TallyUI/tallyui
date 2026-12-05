@@ -7,7 +7,7 @@ export function refundDueMinor(order: Order): number {
 }
 
 /** Matches finalizeOrder's pay-back condition: a planned pay-back leaves only the tendered change. */
-export function tillChangeMinor(order: Order, methods: PaymentMethodDescriptor[] | undefined): number {
+export function tillChangeMinor(order: Order, methods: readonly PaymentMethodDescriptor[]): number {
   const payBack = order.reopenedFor === 'unknown_variant' && !order.storeOrder && !order.afterClose && order.paidMinor > order.totalMinor;
   const payBackPlan = payBack && planPayBack(order.payments, order.paidMinor - order.totalMinor, methods);
   const cuts = payBackPlan && 'cuts' in payBackPlan ? payBackPlan.cuts : undefined;
