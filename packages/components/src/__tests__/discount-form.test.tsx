@@ -216,6 +216,47 @@ describe('DiscountForm coupon tab', () => {
     expect(onApplyCoupon).toHaveBeenCalledExactlyOnceWith('VIP');
   });
 
+  it('CT8: typing and erasing a code clears the previous pick', async () => {
+    const onApplyCoupon = vi.fn().mockResolvedValue(null);
+    renderTabs(onApplyCoupon);
+    pick('VIP');
+    press('add-coupon-combobox');
+    search('x');
+    search('');
+    expect(screen.getByTestId('add-coupon-combobox').textContent).toBe('Select coupon...');
+    expect(submit().getAttribute('aria-disabled')).toBe('true');
+    await act(async () => { fireEvent.click(submit()); });
+    expect(onApplyCoupon).not.toHaveBeenCalled();
+  });
+
+  it('CT9: typing unselects the previously picked row', () => {
+    renderTabs();
+    pick('VIP');
+    press('add-coupon-combobox');
+    search('v');
+    expect(screen.getByTestId('add-coupon-option-VIP').getAttribute('aria-selected')).not.toBe('true');
+  });
+
+  it('CT10: reopening the picker shows only the picked row as selected', () => {
+    renderTabs();
+    pick('VIP');
+    press('add-coupon-combobox');
+    expect(screen.getByTestId('add-coupon-option-VIP').getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByTestId('add-coupon-option-SUMMER10').getAttribute('aria-selected')).not.toBe('true');
+  });
+
+  it('CT11: picking another coupon after typing shows and applies the new pick', async () => {
+    const onApplyCoupon = vi.fn().mockResolvedValue(null);
+    renderTabs(onApplyCoupon);
+    pick('VIP');
+    press('add-coupon-combobox');
+    search('su');
+    press('add-coupon-option-SUMMER10');
+    expect(screen.getByTestId('add-coupon-combobox').textContent).toBe('SUMMER10');
+    await act(async () => { fireEvent.click(submit()); });
+    expect(onApplyCoupon).toHaveBeenCalledExactlyOnceWith('SUMMER10');
+  });
+
   it('dialog without onApplyCoupon: no Quick discount / Coupon tabs, today\'s body', () => {
     render(<DiscountForm layout="dialog" currency="EUR" onApply={vi.fn()} onClose={vi.fn()} coupons={COUPONS} />);
     expect(screen.queryByTestId('add-discount-kind-quick')).toBeNull();

@@ -65,9 +65,10 @@ function CouponTab({ coupons, onApplyCoupon, onClose, onNewCoupon, newCouponDisa
     {error ? <Text accessibilityRole="alert" className="text-destructive">{error}</Text> : null}
     <View className="flex-row items-center gap-2"><Text className="text-foreground">Coupon</Text>
       <View className="flex-1">
-        <Combobox value={picked === null ? undefined : { value: picked, label: picked }} searchValue={search}
+        {/* Always controlled: undefined would hand the primitive its own stale copy of the last pick (aria-selected). '' matches no row. */}
+        <Combobox value={{ value: picked ?? '', label: picked ?? '' }} searchValue={search}
           onValueChange={(next) => { setPicked(next?.value ?? null); setError(null); }}
-          onSearchValueChange={(text) => { setSearch(text); setPicked(null); setError(null); }}>
+          onSearchValueChange={(text) => { setSearch(text); if (text) setPicked(null); setError(null); }}>
           <ComboboxTrigger testID="add-coupon-combobox"><Text className={code === null ? 'text-muted-foreground' : 'text-foreground'}>{code ?? 'Select coupon...'}</Text></ComboboxTrigger>
           <ComboboxContent>
             <View className="border-b border-border px-2 py-1.5"><ComboboxInput testID="add-coupon-search-input" placeholder="Search coupons..." /></View>
