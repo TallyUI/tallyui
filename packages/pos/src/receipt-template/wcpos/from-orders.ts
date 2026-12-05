@@ -139,8 +139,9 @@ function payBackTender(stored: Pick<PosOrder, 'payments'>, receipt: ReceiptData)
   return {
     payments: stored.payments.flatMap((leg) => {
       if (leg.method !== 'cash' || leg.paidBackKind !== 'cash_returned') return sentPayments([leg]);
-      const handedOver = cutInChange(leg) ? leg.tenderedMinor! : (leg.tenderedMinor ?? leg.amountMinor) + leg.paidBackMinor!;
-      return [{ ...leg, amountMinor: handedOver, ...(leg.tenderedMinor !== undefined ? { tenderedMinor: handedOver } : {}) }];
+      if (cutInChange(leg)) return [{ ...leg, amountMinor: leg.tenderedMinor! }];
+      const handedOver = (leg.tenderedMinor ?? leg.amountMinor) + leg.paidBackMinor!;
+      return [{ ...leg, amountMinor: handedOver, tenderedMinor: handedOver, changeMinor: (leg.changeMinor ?? 0) + leg.paidBackMinor! }];
     }),
     changeMinor: receipt.paidBack.reduce((sum, entry) => sum + (entry.kind === 'cash_returned' ? entry.amountMinor : 0), receipt.changeDueMinor),
   };

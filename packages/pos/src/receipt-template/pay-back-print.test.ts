@@ -38,9 +38,13 @@ const cases: [string, PosOrder['payments'], [string, number][], number, number, 
   ['V1-0', [exactZero], [[returned, 30]], 0, 30, [30]],
   ['V3', [card], [[owed, 30]], 0, 0, [70], 30, ['external']],
   ['V5', v5, [[returned, 30], [owed, 30]], 0, 30, [30, 70], 30, ['cash', 'external']],
-  ['card to 0 + cash kept', [{ ...cash, paidBackMinor: undefined, paidBackKind: undefined }, { ...card, amountMinor: 0 }], [[owed, 30]], 0, 0, [70], 30, ['cash']],
   ['cash part + card untouched', [cash, { ...card, paidBackMinor: undefined, paidBackKind: undefined }], [[returned, 30]], 0, 30, [100, 70]],
-  ['F2T2', [f2t[0], { ...cash, id: 'cash2' }], [[returned, 10], [returned, 30]], 20, 60, [50, 100]],
+  ['kept reopened + newer cut partly', [{ ...cash, amountMinor: 100, tenderedMinor: 100, paidBackMinor: undefined, paidBackKind: undefined }, { ...f2t[0], id: 'cash2' }],
+    [[returned, 10]], 20, 30, [100, 50]],
+  ['reopened cut partly + newer cut to 0', [{ ...cash, amountMinor: 90, tenderedMinor: 90, paidBackMinor: 10 }, { ...zeroCash, id: 'cash2' }],
+    [[returned, 10], [returned, 30]], 20, 60, [100, 50]],
+  ['newer exact tender cut partly', [{ ...cash, amountMinor: 20, tenderedMinor: 30, changeMinor: 10, paidBackMinor: 10 }], [[returned, 10]], 0, 10, [30]],
+  ['cash to 0 + card to 0', [exactZero, { ...card, amountMinor: 0, paidBackMinor: 100 }], [[returned, 30], [owed, 100]], 0, 30, [30], 100, ['cash']],
 ];
 
 describe.each(cases)('%s', (_name, legs, cuts, change, cashBack, amounts, refund, methodIds) => {
@@ -61,12 +65,22 @@ describe.each(cases)('%s', (_name, legs, cuts, change, cashBack, amounts, refund
       expect(source.changeMinor).toBe(cashBack);
       expect(source.payments.map((leg) => leg.amountMinor)).toStrictEqual(amounts);
       expect(source.payments.reduce((sum, leg) => sum + leg.amountMinor, 0) - source.changeMinor!).toBe(stored.totalMinor);
+      expect(source.payments.reduce((sum, leg) => sum + (leg.changeMinor ?? 0), 0)).toBe(source.changeMinor);
+      expect(source.payments.filter((leg) => leg.methodId === 'cash').map((leg) => leg.tenderedMinor! - (leg.changeMinor ?? 0)))
+        .toStrictEqual(stored.payments.filter((leg) => leg.method === 'cash').map((leg) => leg.amountMinor));
       if (refund) {
         expect(source.refundDueMinor).toBe(refund);
         expect(source.payments.map((leg) => leg.methodId)).toStrictEqual(methodIds);
       } else expect(source).not.toHaveProperty('refundDueMinor');
     }
   });
+});
+
+it('prints the full tender and returned cash on the V1 payment row on both WCPOS paths', () => {
+  const { order, stored } = payBackSale([cash]);
+  for (const source of [wcposSourceFromPosOrder(stored, config), wcposSourceFromSentOrder(order, config, stored)]) {
+    expect(source.payments).toStrictEqual([{ methodId: 'cash', methodTitle: 'Cash', amountMinor: 100, tenderedMinor: 100, changeMinor: 30 }]);
+  }
 });
 
 it('distinguishes cash cuts folded into change from exact tenders and card cuts', () => {
