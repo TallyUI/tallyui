@@ -145,7 +145,7 @@ describe('from version 21', () => {
     let db = await createRxDatabase({ name, storage, multiInstance: false });
     try {
       let orders = await addPosOrderCollection(db);
-      expect(orders.schema.version).toBe(27);
+      expect(orders.schema.version).toBe(28);
       const migrated = await orders.findOne(order.id).exec();
       expect(migrated?.toJSON()).toStrictEqual(order);
       expect(migrated?.toJSON(true)._meta).toEqual(original._meta);
