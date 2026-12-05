@@ -9,6 +9,7 @@ import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState, 
 import { Pressable, Text, TextInput, View } from 'react-native';
 import { useFormatMoney, minorUnitDigits, wireMethodOf, type PaymentMethodDescriptor } from '@tallyui/core';
 import {
+  payBackDescriptor, planPayBack,
   activePlan, CASH_PICK_ENTRIES_MAX, changeMinor, countsTowardPaid, driverForMethod, evenSplitShareMinor, inMotionMinor, isInMotion, legStatus, lockedRefundDueMinor, nearestPayableCash, percentOfMinor, planLegs, quickTenderedAmounts, remainderEntriesMinor, roundedPickTarget, tenderRounding, tillLegsTheStoreRefuses, writeOffLeg,
   type PaymentDriver, type PaymentDriverRegistry, type TenderAction, type TenderKey, type TenderPlan, type TenderState, type useSale,
 } from '@tallyui/pos';
@@ -324,7 +325,11 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
   const canComplete = !pending && balance === 0 && !order.payments.some(isInMotion) && refused.length === 0;
   // ADR-090 gate 36 (desk Q4): changeDueMinor counts locked legs; what they hold beyond the total is the store's refund due, never till change.
   const refundDue = Math.min(order.changeDueMinor, lockedRefundDueMinor(order));
-  const tillChange = order.changeDueMinor - refundDue + order.payments.reduce((sum, leg) => sum + (!leg.locked && countsTowardPaid(leg) ? leg.changeMinor ?? 0 : 0), 0);
+  // Match uvp2's finalizeOrder pay-back condition term for term.
+  const payBack = order.reopenedFor === 'unknown_variant' && !order.storeOrder && !order.afterClose && order.paidMinor > order.totalMinor;
+  const payBackPlan = payBack && planPayBack(order.payments, order.paidMinor - order.totalMinor, tillMethods);
+  const cuts = payBackPlan && 'cuts' in payBackPlan ? payBackPlan.cuts : undefined;
+  const tillChange = cuts ? 0 : order.changeDueMinor - refundDue + order.payments.reduce((sum, leg) => sum + (!leg.locked && countsTowardPaid(leg) ? leg.changeMinor ?? 0 : 0), 0);
 
   function takeInput(method: PaymentMethodDescriptor) {
     const tender = tenderOf(method);
@@ -438,6 +443,9 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
       </View>
       {order.paidMinor > 0 ? <Text testID="tender-paid" className="text-sm text-muted-foreground">{t('pos_checkout.paid_of_total', { paid: money(order.paidMinor), total: money(order.totalMinor) })}</Text> : null}
       {tillChange > 0 ? <Text testID="tender-change" className="text-lg font-semibold text-success">{t('pos_checkout.change_due', { amount: money(tillChange) })}</Text> : null}
+      {cuts?.map((cut, index) => <Text key={cut.paymentId} testID={`tender-pay-back-${index}`} className="text-lg font-semibold text-foreground">{cut.kind === 'cash_returned'
+        ? t('pos_checkout.pay_back_cash', { amount: money(cut.minor) }) : t('pos_checkout.pay_back_terminal', { amount: money(cut.minor),
+          method: payBackDescriptor(tillMethods, order.payments.find((leg) => leg.id === cut.paymentId)!)?.title?.trim() || t('pos_checkout.pay_back_method_fallback') })}</Text>)}
       {refundDue > 0 ? <Text testID="tender-refund-due" className="text-lg font-semibold text-foreground">{t('pos_checkout.refund_due', { amount: money(refundDue) })}</Text> : null}
     </View>
 

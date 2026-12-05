@@ -4,12 +4,70 @@ import { Text } from 'react-native';
 import { formatMoney, type StoreOrder } from '@tallyui/core';
 import { buildReceiptDataFromStoreOrder, type PosOrder } from '@tallyui/pos';
 import { Receipt } from '../sale/receipt';
+import { paymentMethodOf } from '@tallyui/core';
+import { buildReceiptDataFromPosOrder, createOrderBuilder } from '@tallyui/pos';
 import { blue, pricing, sale, SaleHarness, traits } from './sale-harness';
 
 const money = (amount: number) => formatMoney({ amount, currency: 'EUR' })!;
 const store = { name: 'Shop' };
 
 afterEach(() => cleanup());
+
+describe('receipt pay-back rows', () => {
+  const cash = { id: 'cash', method: 'cash', amountMinor: 600, paidBackMinor: 400, paidBackKind: 'cash_returned' } as const;
+  const card = { ...cash, method: 'external', id: 'card', methodId: 'reader', paidBackKind: 'terminal_refund_owed' } as const;
+  function show(payments: PosOrder['payments'], reprint: boolean, title?: string) {
+    const paymentMethods = title === undefined ? undefined : [{ ...paymentMethodOf('external'), id: 'reader', title }];
+    const totalMinor = payments.reduce((sum, leg) => sum + leg.amountMinor, 0);
+    const builder = createOrderBuilder({ currency: 'EUR', taxContext: { getTaxRatePpm: () => 0, pricesIncludeTax: false } });
+    builder.addLine({ productId: 'kept', name: 'Kept', unitPrice: { amount: totalMinor, currency: 'EUR' } });
+    for (const leg of payments) builder.addPayment({ method: leg.method, reopened: true, amountMinor: leg.amountMinor + (leg.paidBackMinor ?? 0) });
+    const order = { ...builder.getSnapshot(), reopenedFor: 'unknown_variant' as const };
+    const posOrder: PosOrder = { id: order.id, createdAt: order.createdAt, updatedAt: order.updatedAt, commandId: 'cmd', syncStatus: 'pending',
+      lines: [], customer: null, currency: 'EUR', pricesIncludeTax: false, taxRounding: { granularity: 'per_order', mode: 'half_away_from_zero' },
+      discountMinor: 0, subtotalMinor: totalMinor, taxMinor: 0, totalMinor, payments, refundDueMinor: order.paidMinor - totalMinor };
+    if (reprint) render(<Receipt receipt={buildReceiptDataFromPosOrder(posOrder, { storeName: 'Shop', ...(paymentMethods && { paymentMethods }) })} actions={false} />);
+    else render(<Receipt order={order} posOrder={posOrder} paymentMethods={paymentMethods} store={store} cashier="Alex" registerId="front" actions={false} />);
+    expect(screen.queryByText('Refund due')).toBeNull();
+    expect(screen.queryByTestId(/refund-owed-action/)).toBeNull();
+  }
+
+  it.each([false, true])('V1: one net cash payment and a separate return, reprint=%s', (reprint) => {
+    show([cash], reprint);
+    expect(screen.getByLabelText(`Cash tendered: ${money(600)}`)).toBeTruthy();
+    expect(screen.getByTestId('receipt-paid-back-0').textContent).toBe(`Cash returned${money(400)}`);
+    expect(screen.queryByText('Change')).toBeNull();
+  });
+
+  it.each([
+    ['V3', false, 'Card', 'Card'], ['V3P', true, 'Card', 'Card'],
+    ['V3N', false, '', 'this payment method'], ['V3PN/V44b', true, undefined, 'this payment method'],
+  ] as const)('%s: names the owed method without prompting a payout', (_row, reprint, title, label) => {
+    show([card], reprint, title);
+    expect(screen.getByTestId('receipt-paid-back-0').textContent).toBe(`Refund owed to ${label}${money(400)}`);
+    expect(screen.queryByText('Change')).toBeNull();
+  });
+
+  it('V5: zero cash has only a cash-returned row, alongside the owed card refund', () => {
+    show([{ ...cash, amountMinor: 0, paidBackMinor: 200 }, card], false);
+    expect(screen.queryByText('Cash tendered')).toBeNull();
+    expect(screen.getByTestId('receipt-paid-back-0').textContent).toBe(`Cash returned${money(200)}`);
+    expect(screen.getByTestId('receipt-paid-back-1').textContent).toBe(`Refund owed to this payment method${money(400)}`);
+  });
+
+  it('V26: prints both cash returns in stored order, with only the surviving payment', () => {
+    show([cash, { ...cash, id: 'cash2', amountMinor: 0, paidBackMinor: 200 }], false);
+    expect(screen.getAllByText('Cash tendered')).toHaveLength(1);
+    expect(screen.getByTestId('receipt-paid-back-0').textContent).toBe(`Cash returned${money(400)}`);
+    expect(screen.getByTestId('receipt-paid-back-1').textContent).toBe(`Cash returned${money(200)}`);
+  });
+
+  it('F2T: prints the original 0.20 change and the 0.10 cash returned separately', () => {
+    show([{ ...cash, amountMinor: 20, tenderedMinor: 50, changeMinor: 30, paidBackMinor: 10 }], false);
+    expect(screen.getByLabelText(`Change: ${money(20)}`)).toBeTruthy();
+    expect(screen.getByTestId('receipt-paid-back-0').textContent).toBe(`Cash returned${money(10)}`);
+  });
+});
 
 describe('Receipt', () => {
   it('prints the register name when given, after the cashier', () => {
