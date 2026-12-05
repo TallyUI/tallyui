@@ -289,7 +289,10 @@ function createEnvelope(order: PosOrder, deviceId: string, attempt: number, opti
         clientPaymentId: payment.id, method: payment.method, amountMinor: payment.amountMinor,
         ...(payment.tenderedMinor !== undefined ? { tenderedMinor: payment.tenderedMinor } : {}),
         ...(payment.changeMinor !== undefined ? { changeMinor: payment.changeMinor } : {}),
-        ...(payment.reference !== undefined ? { reference: payment.reference } : {}),
+        // ADR-101 (desk ruling 2026-12-05): the store verifies a server leg's PaymentIntent from reference; its stored reference stays local.
+        ...(payment.captureMode === 'server' && typeof payment.paymentIntentId === 'string'
+          ? { reference: payment.paymentIntentId }
+          : payment.reference !== undefined ? { reference: payment.reference } : {}),
         ...(version >= PAYMENT_METHOD_ID_ORDER_CREATE_VERSION && payment.methodId !== undefined ? { methodId: payment.methodId } : {}),
       })),
       subtotalMinor: order.subtotalMinor,
