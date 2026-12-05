@@ -5,7 +5,7 @@ import { readVendureCapabilities } from './capabilities';
 import { vendureProductSchema } from './schemas/products';
 import { createVendureProductTraits } from './traits/product';
 import { createVendureProductSync } from './sync/products';
-import { createVendureProductReplication } from './replication/products';
+import { createVendureProductReplication, type VendureCustomFieldNames } from './replication/products';
 import { createVendureVariantFeedReplication } from './replication/variant-feed';
 import { vendureStockReconcile } from './reconcile/stock';
 import { createFetchByIds, fetchPages, variantIds } from './reconcile/ids';
@@ -47,9 +47,11 @@ export const createVendureConnector = (options: {
   barcodeField?: string; stockLocationId?: string; pricesIncludeTax?: boolean; updatedAtSkewMs?: number;
   globalTrackInventory?: boolean; globalOutOfStockThreshold?: number;
   tallyFields?: boolean;
+  /** Admin API product and variant custom field names, checked as scalar by the caller, selected as is, and stored on `customFields`. */
+  customFields?: VendureCustomFieldNames;
 } = {}): TallyConnector => {
   // The id reconcile's corrections reach `products` only through this pull adapter (ADR-060).
-  const idFeed = createReconcileFeed({ fetchByIds: createFetchByIds(options.barcodeField) });
+  const idFeed = createReconcileFeed({ fetchByIds: createFetchByIds(options.barcodeField, options.customFields) });
   return {
     id: 'vendure',
     name: 'Vendure',
@@ -72,15 +74,15 @@ export const createVendureConnector = (options: {
     },
 
     sync: {
-      products: createVendureProductSync(options.barcodeField),
+      products: createVendureProductSync(options.barcodeField, options.customFields),
     },
 
     replication: {
       // One replication per collection: the product, variant and id-reconcile feeds
       // share it (ADR-060). reconcile is last so its fetch wins duplicates.
       products: combinePullAdapters({
-        products: createVendureProductReplication(options.barcodeField, options.updatedAtSkewMs),
-        variants: createVendureVariantFeedReplication(options.barcodeField, options.updatedAtSkewMs),
+        products: createVendureProductReplication(options.barcodeField, options.updatedAtSkewMs, options.customFields),
+        variants: createVendureVariantFeedReplication(options.barcodeField, options.updatedAtSkewMs, undefined, options.customFields),
         reconcile: idFeed.adapter,
       }, { legacyKey: 'products' }),
     },
@@ -120,7 +122,7 @@ export { vendureAuth, vendureAuthFieldSets, vendureSignIn, type VendureCredentia
 export { vendureProductSchema } from './schemas/products';
 export { vendureProductTraits } from './traits/product';
 export { vendureProductSync } from './sync/products';
-export { createVendureProductReplication, vendureProductReplication } from './replication/products';
+export { createVendureProductReplication, vendureProductReplication, type VendureCustomFieldNames } from './replication/products';
 export { createVendureVariantFeedReplication } from './replication/variant-feed';
 export { vendureStockReconcile } from './reconcile/stock';
 export { vendureStoreSettings } from './store-settings';

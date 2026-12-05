@@ -14,9 +14,9 @@ import type { RxJsonSchema } from 'rxdb';
 export const vendureProductSchema: RxJsonSchema<any> = {
   // 1: declares variant trackInventory/outOfStockThreshold/useGlobalOutOfStockThreshold/enabled
   // (backlog 28). 2: declares variant taxCategory { id } (#288). 3: declares optionGroups and
-  // variant options[].groupId (vendurepos gap 2.5). A bump drops and resyncs
+  // variant options[].groupId (vendurepos gap 2.5). 4: declares product customFields (#1742). A bump drops and resyncs
   // (ConnectorSchemas, ADR-060 amendment 9).
-  version: 3,
+  version: 4,
   primaryKey: 'id',
   type: 'object',
   properties: {
@@ -25,6 +25,7 @@ export const vendureProductSchema: RxJsonSchema<any> = {
     slug: { type: 'string', maxLength: 255 },
     description: { type: 'string' },
     enabled: { type: 'boolean' },
+    customFields: { type: 'object' },
     featuredAsset: {
       type: ['object', 'null'],
       properties: {
