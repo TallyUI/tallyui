@@ -417,8 +417,8 @@ describe('OrdersList', () => {
     expect(container.textContent).not.toContain(message);
     expect(container.textContent).not.toContain(code);
     for (const element of Array.from(container.querySelectorAll('*'))) expect(element.textContent).not.toMatch(/^\s*:|:\s*$|\w+_\w+:/);
-    // idempotency_mismatch isn't requeueable: no Retry. Every other code keeps it under Needs attention.
-    expect(screen.queryAllByRole('button', { name: 'Retry' })).toHaveLength(code === 'idempotency_mismatch' ? 0 : 1);
+    // idempotency_mismatch and unknown_variant aren't requeueable (unknown_variant reopens instead): no Retry. Every other code keeps it under Needs attention.
+    expect(screen.queryAllByRole('button', { name: 'Retry' })).toHaveLength(code === 'idempotency_mismatch' || code === 'unknown_variant' ? 0 : 1);
   });
 
   it('AR4 shows the refusal but offers Retry only for the non-admin platform error', () => {
