@@ -46,6 +46,11 @@ export async function reopenRefusedOrder(orderId: string, deps: {
   /** The stock pool (StockLevel.poolId) of the line's variant in the catalogue; carried on the reopened catalogue line so the
    * till's stock guard counts it with its pool when stockFor has no record of it. Absent or undefined: the line carries none. */
   stockPoolOf?: (productId: string, variantId?: string) => string | undefined;
+  /** Reopen of an unknown_variant refusal only: true when the catalogue definitely no longer sells the line's variant
+   * (deleted or disabled; a simple product is asked with its product id and no variantId). That line comes back marked
+   * `unavailable`, and complete() refuses until it is removed. Answer false while unsure (catalogue not loaded): a wrong
+   * true blocks the sale until the line is taken off. Absent: no line is marked (the pre-#1816 behaviour). */
+  variantGone?: (productId: string, variantId?: string) => boolean;
   now?: () => Date;
   /** The store's capabilities: a coupon carry needs `orderCreate` 4 or more; absent counts as 1, as in finalize. */
   capabilities?: ServerCapabilities;
@@ -95,6 +100,7 @@ export async function reopenRefusedOrder(orderId: string, deps: {
       const lineId = builder.addLine({
         productId: line.productId, variantId: line.variantId, name: line.name, sku: (line.custom ? undefined : line.catalogueSku) ?? line.sku,
         ...(stockPoolId !== undefined ? { stockPoolId } : {}),
+        ...(order.error?.code === 'unknown_variant' && !line.custom && deps.variantGone?.(line.productId, line.variantId) ? { unavailable: true } : {}),
         unitPrice: { amount: line.unitPriceMinor, currency: order.currency, taxInclusive: line.taxInclusive },
         ...(line.regularUnitPriceMinor !== undefined ? { regularUnitPriceMinor: line.regularUnitPriceMinor } : {}),
         ...(line.attributes !== undefined ? { attributes: line.attributes } : {}),

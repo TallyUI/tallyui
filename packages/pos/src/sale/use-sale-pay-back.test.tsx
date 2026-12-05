@@ -20,7 +20,7 @@ import { closureSchema, registerSessionCreator } from '../register/schemas';
 import { closeSession, writeClosure, type ClosureCollection, type RegisterSessionCollection } from '../register/session-store';
 import { createTaxContext, TaxProvider } from '../tax';
 import { CUSTOMER_RETAX_REFUSED, REOPEN_COUPON_LINES, REOPEN_LAST_LINE, REOPEN_LEG_NOT_REFUNDABLE, REOPEN_SERVER_LEG,
-  REOPEN_SESSION_CLOSED, REOPEN_ROUNDING_CHANGED, SALE_HAS_PAYMENT, useSale } from './use-sale';
+  REOPEN_SESSION_CLOSED, REOPEN_ROUNDING_CHANGED, REOPEN_LINE_UNAVAILABLE, SALE_HAS_PAYMENT, useSale } from './use-sale';
 
 const currency = 'EUR', registerId = 'register-a', sessionId = 'session-a', capabilities = { orderCreate: 12, cashRounding: true };
 let db: RxDatabase<{ pos_orders: RxCollection<PosOrder>; order_drafts: RxCollection; register_sessions: RegisterSessionCollection; closures: ClosureCollection }>;
@@ -185,6 +185,56 @@ it('U1: removes a whole line, pays back cash once, and does not allow undo', asy
   expect(stored.lines.map((item) => item.productId)).toEqual(['item-0']);
   expect(stored.payments).toMatchObject([{ method: 'cash', amountMinor: 70, paidBackMinor: 30, paidBackKind: 'cash_returned' }]);
   expect(stored.refundDueMinor).toBe(30);
+});
+
+async function reopenWithLookup(config: Fixture = {}, variantGone = (productId: string): boolean => productId === 'item-1', opts: Partial<Options> = {}) {
+  const row = await refused(config);
+  const id = await reopenRefusedOrder(row.id, { ...deps(config), variantGone });
+  return { sale: (await resume(id, config, opts)).result, row };
+}
+
+it('G5: a marked line prevents completion before the successor is saved', async () => {
+  const onSaleCompleted = vi.fn(async (order: PosOrder) => { await db.pos_orders.insert(order); });
+  const { sale } = await reopenWithLookup({}, undefined, { onSaleCompleted });
+  const draft = sale.current.order;
+  await act(async () => { await sale.current.complete(); });
+  expect(sale.current.error).toBe(REOPEN_LINE_UNAVAILABLE);
+  expect(sale.current.stage.kind).not.toBe('receipt');
+  expect(await db.pos_orders.findOne({ selector: { saleId: draft.id } }).exec()).toBeNull();
+  expect(onSaleCompleted).not.toHaveBeenCalled();
+});
+
+it('G6: removing the marked line permits completion and pays back the excess cash', async () => {
+  const { sale } = await reopenWithLookup();
+  remove(sale);
+  const stored = await complete(sale);
+  expect(stored.lines.map((item) => item.productId)).toEqual(['item-0']);
+  expect(stored.payments).toMatchObject([{ method: 'cash', amountMinor: 70, paidBackMinor: 30, paidBackKind: 'cash_returned' }]);
+  expect(stored.refundDueMinor).toBe(30);
+  for (const item of stored.lines) expect(item).not.toHaveProperty('unavailable');
+});
+
+it('G7: parking and resuming keeps the marked line and completion refusal', async () => {
+  const { sale, row } = await reopenWithLookup();
+  await act(async () => { expect(await sale.current.park()).toBeNull(); });
+  await act(async () => { expect(await sale.current.resume(row.id)).toBeNull(); });
+  expect(sale.current.order.lineItems[1]).toHaveProperty('unavailable', true);
+  await act(async () => { await sale.current.complete(); });
+  expect(sale.current.error).toBe(REOPEN_LINE_UNAVAILABLE);
+});
+
+it('G8: a marked last line can neither be removed nor completed', async () => {
+  const { sale } = await reopenWithLookup({ prices: [100] }, () => true);
+  expectRefused(sale, REOPEN_LAST_LINE);
+  await act(async () => { await sale.current.complete(); });
+  expect(sale.current.error).toBe(REOPEN_LINE_UNAVAILABLE);
+});
+
+it('G9: when no line is gone the original sale total completes intact', async () => {
+  const { sale, row } = await reopenWithLookup({}, () => false);
+  const stored = await complete(sale);
+  expect(stored.totalMinor).toBe(row.totalMinor);
+  expect(stored.lines.map((item) => item.productId)).toEqual(['item-0', 'item-1']);
 });
 
 it('U5: cuts the custom refundable external method only after exhausting cash', async () => {

@@ -704,6 +704,7 @@ export function createOrderBuilder(options: OrderBuilderOptions): OrderBuilder {
       ...(input.taxStatus === 'none' ? { taxStatus: 'none' as const } : {}),
       variantId,
       ...(input.stockPoolId !== undefined && !input.custom ? { stockPoolId: input.stockPoolId } : {}),
+      ...(input.unavailable !== undefined && !input.custom ? { unavailable: input.unavailable } : {}),
       name: input.name,
       ...(input.attributes && Object.keys(input.attributes).length ? { attributes: { ...input.attributes } } : {}),
       ...(input.anyAttributes?.length ? { anyAttributes: [...input.anyAttributes] } : {}),
