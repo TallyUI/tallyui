@@ -14,7 +14,7 @@ afterEach(cleanup);
 const columns = { quantity: { split: true } };
 const controls = ['Decrease Shirt', 'Increase Shirt', 'Remove Shirt', 'Order discount', 'Add charge', 'Edit total of Bag'];
 
-function setup(props: Pick<ComponentProps<typeof Cart>, 'tenderLedger' | 'checkoutTitle'>) {
+function setup(props: Pick<ComponentProps<typeof Cart>, 'tenderLedger' | 'checkoutTitle' | 'lineEditor' | 'lineCommit' | 'canEditPrice'>) {
   render(<SaleHarness capabilities={{ orderCreate: 5 }}>{(sale) => <Cart sale={sale} columns={columns} {...props} />}</SaleHarness>);
   act(() => { sale.add(blue, traits); sale.add(blue, traits); sale.add(blue, traits); });
   act(() => { sale.addCustomLine({ name: 'Alteration', priceMinor: 360 }); });
@@ -56,6 +56,15 @@ describe('Cart tender lines', () => {
     act(() => sale.startTender('cash'));
     act(() => { sale.cancelTender(); });
     expectEditable();
+  });
+
+  it('S8: the popover editor hides its quantity and price triggers in tender', { timeout: 20_000 }, () => {
+    setup({ tenderLedger: { readOnlyLines: true }, lineEditor: 'popover', lineCommit: 'close', canEditPrice: true });
+    expect(screen.queryAllByTestId('quantity-popover-trigger').length).toBeGreaterThan(0);
+    expect(screen.queryAllByTestId('price-popover-trigger').length).toBeGreaterThan(0);
+    act(() => sale.startTender('cash'));
+    expect(screen.queryAllByTestId('quantity-popover-trigger')).toHaveLength(0);
+    expect(screen.queryAllByTestId('price-popover-trigger')).toHaveLength(0);
   });
 });
 
