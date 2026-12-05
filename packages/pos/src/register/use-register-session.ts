@@ -22,12 +22,13 @@ import { CLOSURE_HOLDING_REJECTIONS } from '../outbox/register-outbox';
 import { safeErrorString } from '../outbox/safe-error';
 import type { CashRounding, Payment } from '../order/types';
 import type { PosOrder } from '../pos-order/types';
+import { adminRejectedOrderIds } from '../pos-order/admin-rejected';
 import { replacedOrderIds } from '../pos-order/reopened';
 import { countsAsZTransaction } from '../pos-order/till-payments';
 import type { PosRefund, PosRefundCollection } from '../refund/pos-refund';
 import { readFresh, watchFresh } from '../rxdb';
 import { closingByRegister, notifyClosing, subscribeClosing } from './closing';
-import { deriveDrawerTerms, deriveExpected, liveLedgerRows, parkedLedgerRows, paymentLedgerRows, toCheckLedgerRows, type LedgerRow } from './expected';
+import { deriveDrawerTerms, deriveExpected, liveLedgerRows, parkedLedgerRows, paymentLedgerRows, refundsOfStandingSales, toCheckLedgerRows, type LedgerRow } from './expected';
 import { recordRegisterFact, registerFactsLogger, type Actor } from './facts';
 import { closeNeedsApproval, closureVariance } from './register-count.helpers';
 import {
@@ -145,6 +146,7 @@ export interface UseRegisterSessionOptions {
 
 type Reservation = RegisterBucket['closure_reservation'];
 type Snapshot = {
+  rejectedIds: string[];
   rows: RegisterSession[]; closureRows: Closure[]; reservation: Reservation;
   entries: CashMovement[]; sales: PosOrder[]; carried: PosOrder[]; refundRows: PosRefund[]; parked: { data?: unknown }[];
   /** The register's open and closure command rows (ADR-082 d4, d7, d9). */
@@ -255,7 +257,7 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
       } }) : of([] as RegisterCommand[]),
     ]).pipe(switchMap(([rows, closureRows, reservation, commandRows]) => {
       const current = currentSession(rows, closureRows, reservation);
-      if (!current) return of({ rows, closureRows, reservation, entries: [], sales: [], carried: [], refundRows: [], parked: [], commandRows } as Snapshot);
+      if (!current) return of({ rows, closureRows, reservation, entries: [], sales: [], carried: [], refundRows: [], parked: [], rejectedIds: [], commandRows } as Snapshot);
       return combineLatest([
         watchFresh(movements, { selector: { session_id: current.id } }),
         watchFresh(orders, { selector: { sessionId: current.id } }),
@@ -263,7 +265,8 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
         // #1537: its own refunds and late ones paid out from its drawer.
         refunds ? watchFresh(refunds, { selector: { $or: [{ sessionId: current.id }, { appliedSessionId: current.id }] } }) : of([]),
         drafts ? watchFresh(drafts, { selector: {} }) : of([]),
-      ]).pipe(map(([entries, sales, carried, refundRows, parked]) => ({ rows, closureRows, reservation, entries, sales, carried, refundRows, parked, commandRows })));
+        watchFresh(orders, { selector: { syncStatus: 'rejected' } }).pipe(map((rows) => [...adminRejectedOrderIds(rows)])),
+      ]).pipe(map(([entries, sales, carried, refundRows, parked, rejectedIds]) => ({ rows, closureRows, reservation, entries, sales, carried, refundRows, parked, rejectedIds, commandRows })));
     }));
   }, [enabled, sessions, movements, closures, orders, register, storeKey, registerId, commandTarget, refunds, drafts]);
   // A latest-value ref: an `actions` object from an earlier render still sees the current flag.
@@ -360,7 +363,7 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
   // The drawer ledger's terms; their `expected` is `deriveExpected`'s own result for the same rows.
   const sale = options.liveSale?.();
   const terms = session
-    ? deriveDrawerTerms({ toCheckRows: toCheckLedgerRows([...sales, ...carried].filter((order) => !replaced.has(order.id))), session: { id: session.id, countedFloatMinor: session.counted_float_minor }, movements: entries, ledgerRowsBySession: ledgerRows(sales, [...parkedRows, ...liveLedgerRows(sale?.saving ? [] : sale?.takenLegs ?? [])], replaced), refunds: data?.refundRows ?? [] })
+    ? deriveDrawerTerms({ toCheckRows: toCheckLedgerRows([...sales, ...carried].filter((order) => !replaced.has(order.id))), session: { id: session.id, countedFloatMinor: session.counted_float_minor }, movements: entries, ledgerRowsBySession: ledgerRows(sales, [...parkedRows, ...liveLedgerRows(sale?.saving ? [] : sale?.takenLegs ?? [])], replaced), refunds: refundsOfStandingSales(data?.refundRows ?? [], new Set(data?.rejectedIds ?? [])) })
     : null;
   const expected = terms ? terms.expected : {};
   const now = new Date();
@@ -407,7 +410,7 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
       movements: await readFresh(movements, { selector: { session_id: row.id } }),
       ledgerRowsBySession: ledgerRows(await readFresh(orders, { selector: { sessionId: row.id } }),
         [...parkedLedgerRows(await parkedFresh()), ...liveLedgerRows(liveLegs())]),
-      refunds: refunds ? await readFresh(refunds, { selector: { $or: [{ sessionId: row.id }, { appliedSessionId: row.id }] } }) : undefined,
+      refunds: refunds ? refundsOfStandingSales(await readFresh(refunds, { selector: { $or: [{ sessionId: row.id }, { appliedSessionId: row.id }] } }), adminRejectedOrderIds(await readFresh(orders, { selector: { syncStatus: 'rejected' } }))) : undefined,
     });
   };
   const refuseDuringTender = () => {
@@ -583,6 +586,7 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
           orders: await readFresh(orders, { selector: { $or: [{ sessionId: closed.id }, { toCheckSessionId: closed.id }] } }),
           drafts: await parkedFresh(), ...liveTaken(),
           refunds: refunds ? await readFresh(refunds, { selector: { $or: [{ sessionId: closed.id }, { appliedSessionId: closed.id }] } }) : undefined,
+          rejectedOrderIds: [...adminRejectedOrderIds(await readFresh(orders, { selector: { syncStatus: 'rejected' } }))],
           resolveCashierName: labels?.resolveCashierName,
           labels: {
             register_name: labels?.registerName ?? '', closed_by_name: nameOf(closed.closed_by),

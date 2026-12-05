@@ -8,7 +8,7 @@
  * another session was open: that session's drawer handed the money over (ADR-080 amendment 5, #1537). WCPOS's `attributeRefunds` fallbacks (allocations,
  * `refunded_amount`) are not ported: the store attributes each refund to a tender in `byMethod`.
  */
-import { legMethodId } from '@tallyui/core';
+import { type CommandError, legMethodId } from '@tallyui/core';
 import { parkedTakenLegs } from '../order/order-drafts';
 import type { Payment } from '../order/types';
 import { countedTillPayments, paymentsToCheck } from '../pos-order/till-payments';
@@ -20,6 +20,14 @@ export type RefundRow = Pick<PosRefund, 'id' | 'sessionId' | 'appliedSessionId' 
 /** The session an applied refund counts on: the one open when its applied answer landed, else its own (#1537). */
 export function refundCountingSession(refund: RefundRow): string {
   return refund.appliedSessionId ?? refund.sessionId;
+}
+/** Front desk, 4 Dec 2026 (item 6): a till refund of an admin-rejected sale leaves the Z with the sale. It is matched by the
+ * refund's `clientOrderId` (its local id) or its `orderId` (a store order id the sale is known by; see `adminRejectedOrderIds`). A stored row without a readable envelope is matched by orderId only. */
+export function refundsOfStandingSales<R extends Pick<PosRefund, 'orderId' | 'envelope'>>(refunds: readonly R[], rejectedOrderIds: ReadonlySet<string>): R[] {
+  return refunds.filter((refund) => {
+    const clientOrderId = (refund.envelope as { payload?: { clientOrderId?: unknown } } | undefined)?.payload?.clientOrderId;
+    return !rejectedOrderIds.has(refund.orderId) && (typeof clientOrderId !== 'string' || !rejectedOrderIds.has(clientOrderId));
+  });
 }
 
 export function refundAmounts(refund: RefundRow): Array<[string, number]> {
@@ -47,7 +55,7 @@ export type LedgerRow = {
  * A payment stamped with the session that took it counts there, else in its order's (S3).
  */
 export function paymentLedgerRows<P extends { id?: string; method: string; amountMinor: number; storePaymentId?: string; sessionId?: string }>(
-  orders: readonly { sessionId?: string; payments: readonly P[]; storeSettlement?: TillOrder['storeSettlement']; syncStatus?: string; warnings?: unknown }[],
+  orders: readonly { sessionId?: string; payments: readonly P[]; storeSettlement?: TillOrder['storeSettlement']; syncStatus?: string; error?: CommandError; warnings?: unknown }[],
 ): LedgerRow[] {
   return orders.flatMap((order) => countedTillPayments(order).map((payment) => ({
     session_id: payment.sessionId ?? order.sessionId, kind: payment.method === 'cash' ? 'cash' : 'other', method_id: payment.method,

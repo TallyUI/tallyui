@@ -1,7 +1,9 @@
 import { expect, it } from 'vitest';
 import { orderBuilderFromStoreOrder } from '../order/from-store-order';
+import { adminRejectedOrderIds } from '../pos-order/admin-rejected';
 import { finalizeOrder } from '../pos-order/finalize';
-import { deriveExpected, paymentLedgerRows, refundAmounts, refundCountingSession, takingsByMethod, toCheckLedgerRows, type RefundRow } from './expected';
+import type { PosRefund } from '../refund/pos-refund';
+import { deriveExpected, paymentLedgerRows, refundAmounts, refundCountingSession, refundsOfStandingSales, takingsByMethod, toCheckLedgerRows, type RefundRow } from './expected';
 
 it('TC9 attributes an uncertain leg to the session it was carried to', () => {
   const rows = toCheckLedgerRows([{ sessionId: 'S', toCheckSessionId: 'T', syncStatus: 'applied',
@@ -21,6 +23,32 @@ it('TC9 attributes an uncertain leg to the session it was carried to', () => {
 //   - 'moves succeeded split allocations to the refund session without moving legacy refunds'
 //   - 'uses cash fallback when the only allocation is %s'
 //   - 'debits the unallocated remainder to cash without adding a remainder to a fully allocated refund'
+
+it('AR5: standing refunds match neither rejected order id, and an empty set keeps every refund', () => {
+  const row = (orderId: string, clientOrderId?: string): Pick<PosRefund, 'orderId' | 'envelope'> => ({
+    orderId, envelope: { id: 'command', type: 'order.refund', version: 2, attempt: 1, deviceId: 'till', createdAt: 'now',
+      payload: { clientRefundId: 'refund', orderId, clientOrderId, registerId: 'register', sessionId: 'session', createdAt: 'now',
+        lines: [], shippingMinor: 0, adjustmentMinor: 0, totalMinor: 0, destination: 'cash', reason: 'Return' } },
+  });
+  const kept = row('other', 'client-other');
+  const rows = [row('rejected'), row('store-1', 'rejected'), kept];
+  expect(refundsOfStandingSales(rows, new Set(['rejected']))).toEqual([kept]);
+  expect(refundsOfStandingSales(rows, new Set())).toEqual(rows);
+  const noPayload = { ...row('other'), envelope: {} as PosRefund['envelope'] };
+  expect(refundsOfStandingSales([noPayload], new Set(['rejected']))).toEqual([noPayload]);
+  expect(refundsOfStandingSales([noPayload], new Set(['other']))).toEqual([]);
+});
+
+it('AR6: only an admin rejection on a rejected sale contributes its id', () => {
+  const error = { code: 'platform_error', message: 'x', data: { platformCode: 'TALLY_ADMIN_REJECTED' } } as const;
+  expect(adminRejectedOrderIds([
+    { id: 'admin', syncStatus: 'rejected', error, payments: [] },
+    { id: 'reopened', syncStatus: 'rejected', error, payments: [], storeOrderId: 'store-7' },
+    { id: 'left', syncStatus: 'rejected', error: { ...error, data: { ...error.data, orderId: 'store-9' } }, payments: [] },
+    { id: 'other', syncStatus: 'rejected', error: { ...error, data: { platformCode: 'OTHER' } }, payments: [], storeOrderId: 'store-x' },
+    { id: 'applied', syncStatus: 'applied', error, payments: [] },
+  ])).toEqual(new Set(['admin', 'reopened', 'store-7', 'left', 'store-9']));
+});
 
 it('paymentLedgerRows leaves out locked store payments (gate 11)', () => {
   const rows = paymentLedgerRows([{ sessionId: 'session', payments: [

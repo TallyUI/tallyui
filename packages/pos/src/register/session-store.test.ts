@@ -790,6 +790,21 @@ describe('store settlements on the Z', () => {
       otherTenders: {}, movements: [], orders, softwareVersion: '1.0.0' });
   }
 
+  it('AR4: an admin-rejected sale leaves till_expected, takings, tax and transaction_count', async () => {
+    await ensureRegister(db.register_sessions, 'web');
+    const first = await openSession(db.register_sessions, input);
+    const plain = sale(first.id, 100_000), rejected = sale(first.id, 200_000);
+    rejected.syncStatus = 'rejected';
+    rejected.error = { code: 'platform_error', message: 'rejected', data: { platformCode: 'TALLY_ADMIN_REJECTED' } };
+    const closure = await close(first.id, 11200, [plain, rejected]);
+    const next = await openSession(db.register_sessions, input);
+    const plainOnly = await close(next.id, 11200, [sale(next.id, 100_000)]);
+    expect(closure.till_expected.cash).toBe(plainOnly.till_expected.cash);
+    expect(closure.period_sales_total_minor).toBe(plainOnly.period_sales_total_minor);
+    expect(closure.breakdowns.transaction_count).toBe(plainOnly.breakdowns.transaction_count);
+    expect(closure.breakdowns.tax_rates).toEqual(plainOnly.breakdowns.tax_rates);
+  });
+
   it('freezes only the uncertain card leg beside a plain sale', async () => {
     await ensureRegister(db.register_sessions, 'web');
     const { id } = await openSession(db.register_sessions, input);
@@ -1156,6 +1171,57 @@ describe('refund cash rounding on the Z (ADR-080 amendment 4)', () => {
 
   const signs = [{ rounding: -2, taken: 1000, net: 911 }, { rounding: 2, taken: 1005, net: 912 }];
 
+  const adminRejection = { syncStatus: 'rejected', error: { code: 'platform_error', message: 'x', data: { platformCode: 'TALLY_ADMIN_REJECTED' } } } as const;
+
+  it.each(['AR7: orderId', 'AR8: clientOrderId'])('%s links an own refund to the rejected sale and removes both from the Z', async (link) => {
+    const session = await open();
+    const order = { ...sale(session.id, 2), ...adminRejection };
+    const made = refund(order, session.id, 2);
+    if (link === 'AR8: clientOrderId') {
+      made.orderId = made.envelope.payload.orderId = 'store-1';
+      made.envelope.payload.clientOrderId = order.id;
+    }
+    const closure = await close(session.id, [order], [made]);
+    expect(closure.till_expected.cash).toBe(float);
+    expect(closure.period_refunds_total_minor).toBe(0);
+    expect(closure.breakdowns.refund_count).toBe(0);
+    expect(closure.breakdowns.refund_ids).toEqual([]);
+    expect(closure.breakdowns).not.toHaveProperty('refunds_tax_minor');
+    expect(closure.breakdowns).not.toHaveProperty('cash_rounding_minor');
+    for (const row of Object.values(closure.breakdowns.tax_rates ?? {})) {
+      expect(row).toMatchObject({ net_minor: 0, tax_minor: 0, gross_minor: 0 });
+    }
+  });
+
+  it('AR15: a refund linked only by the store order id the rejected sale left leaves the Z', async () => {
+    const session = await open();
+    const order = { ...sale(session.id, 2), ...adminRejection, error: { ...adminRejection.error, data: { ...adminRejection.error.data, orderId: 'store-9' } } };
+    const made = refund(order, session.id, 2);
+    made.orderId = made.envelope.payload.orderId = 'store-9';
+    const closure = await close(session.id, [order], [made]);
+    expect(closure.till_expected.cash).toBe(float);
+    expect(closure.period_refunds_total_minor).toBe(0);
+    expect(closure.breakdowns.refund_count).toBe(0);
+    expect(closure.breakdowns.refund_ids).toEqual([]);
+  });
+
+  it('AR9: the standing refund beside a rejected sale and its refund still counts', async () => {
+    const session = await open();
+    const rejected = { ...sale(session.id, 2), ...adminRejection }, standing = sale(session.id, -2);
+    const kept = refund(standing, session.id, 2);
+    const closure = await close(session.id, [rejected, standing], [refund(rejected, session.id, 2), kept]);
+    expect(closure.breakdowns.refund_count).toBe(1);
+    expect(closure.period_refunds_total_minor).toBe(kept.result!.totalMinor);
+  });
+
+  it('AR10: a pending refund of a rejected sale remains listed', async () => {
+    const session = await open();
+    const order = { ...sale(session.id, 2), ...adminRejection };
+    const made = refund(order, session.id, 2);
+    const closure = await close(session.id, [order], [{ ...made, status: 'pending' }]);
+    expect(closure.breakdowns.pending_refund_ids).toEqual([made.id]);
+  });
+
   it.each(signs)('Z1: same-session full v2 refund nets $rounding rounding and returns the drawer to float', async ({ rounding, taken }) => {
     const { id } = await open();
     const order = sale(id, rounding);
@@ -1278,6 +1344,19 @@ describe('refund cash rounding on the Z (ADR-080 amendment 4)', () => {
 
   // #1537 (ADR-080 amendment 5): a refund made on A whose applied answer lands while B is open counts on B.
   describe('late refunds (#1537), the combination table L1-L8', () => {
+    it('AR11: an earlier rejected sale id excludes its late refund from the paying session', async () => {
+      const earlier = await open();
+      const order = { ...sale(earlier.id, 2), ...adminRejection };
+      const made = refund(order, earlier.id, 2);
+      await close(earlier.id, [order], [{ ...made, status: 'pending' }]);
+      const later = await open();
+      const session = await closeSession(db.register_sessions, later.id, { counted: { cash: float } });
+      const closure = await writeClosure({ closures: db.closures, register: db.register_sessions, storeKey: 'store', session, counted: float,
+        otherTenders: {}, movements: [], orders: [], refunds: [{ ...made, appliedSessionId: later.id }], rejectedOrderIds: [order.id], softwareVersion: '1.0.0' });
+      expect(closure.till_expected.cash).toBe(float);
+      expect(closure.breakdowns).not.toHaveProperty('late_refunds');
+    });
+
     const tenTimes = (minor: number) => ({ taxMinor: 91, rates: [{ ratePpm: 100_000, netMinor: minor - 91, taxMinor: 91 }] });
     function withAmounts(made: PosRefund, byMethod: Record<string, number>): PosRefund {
       const totalMinor = Object.values(byMethod).reduce((sum, amount) => sum + amount, 0);

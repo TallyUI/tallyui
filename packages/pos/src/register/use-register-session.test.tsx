@@ -862,6 +862,48 @@ describe('refunds (ADR-080 amendment 1)', () => {
     expect(session.getLatest().status).toBe('closed');
   });
 
+  const adminRejection = { syncStatus: 'rejected', error: { code: 'platform_error', message: 'x', data: { platformCode: 'TALLY_ADMIN_REJECTED' } } } as const;
+
+  it('AR12: live expected, the approval gate and the close ignore the rejected sale and its own refund', async () => {
+    const session = await seed();
+    await sale('plain', session.id, [{ method: 'cash', amountMinor: 5000 }]);
+    await sale('order', session.id, [{ method: 'cash', amountMinor: 3000 }], adminRejection);
+    await refund('own', session.id, 'applied', cashRefund);
+    const result = await settled({ refunds: db.pos_refunds, varianceThreshold: 500 });
+    await waitFor(() => expect(result.current.expected).toStrictEqual({ cash: 15000 }));
+    await waitFor(() => expect(result.current.salesCount).toBe(1));
+    await act(async () => {
+      const closure = (await result.current.actions.closeSession({ counted: { cash: 15000 } })).toJSON();
+      expect(closure.till_expected).toStrictEqual({ cash: 15000 });
+      expect(closure.period_refunds_total_minor).toBe(0);
+    });
+  });
+
+  it('AR13: live expected removes the sale and its refund when an admin rejects it', async () => {
+    const session = await seed();
+    const order = await sale('order', session.id, [{ method: 'cash', amountMinor: 3000 }], { syncStatus: 'applied' });
+    await refund('own', session.id, 'applied', cashRefund);
+    const result = await settled({ refunds: db.pos_refunds });
+    expect(result.current.expected).toStrictEqual({ cash: 12000 });
+    await act(async () => { await order.incrementalPatch(adminRejection); });
+    await waitFor(() => expect(result.current.expected).toStrictEqual({ cash: 10000 }));
+  });
+
+  it('AR14: an earlier rejected sale excludes its late refund live, at the approval gate and at close', async () => {
+    const session = await seed();
+    await sale('order', 'earlier-session', [{ method: 'cash', amountMinor: 3000 }], adminRejection);
+    const late = await refund('late', 'earlier-session', 'pending');
+    await late.incrementalPatch({ status: 'applied', result: cashRefund, appliedSessionId: session.id });
+    const result = await settled({ refunds: db.pos_refunds, varianceThreshold: 500 });
+    await waitFor(() => expect(result.current.expected).toStrictEqual({ cash: 10000 }));
+    await waitFor(() => expect(result.current.terms?.lateCashRefunds.count).toBe(0));
+    await act(async () => {
+      const closure = (await result.current.actions.closeSession({ counted: { cash: 10000 } })).toJSON();
+      expect(closure.till_expected).toStrictEqual({ cash: 10000 });
+      expect(closure.breakdowns).not.toHaveProperty('late_refunds');
+    });
+  });
+
   it('freezes applied refund totals and lists a pending refund on the Z', async () => {
     const session = await seed();
     await refund('applied', session.id, 'applied', cashRefund);
