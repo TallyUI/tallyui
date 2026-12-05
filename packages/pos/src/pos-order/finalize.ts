@@ -382,8 +382,10 @@ export function finalizeOrder(order: Order, options: FinalizeOptions = {}): PosO
     ...(payment.captureMode === 'server' ? { captureMode: 'server', ...(typeof payment.paymentIntentId === 'string' && payment.paymentIntentId.length >= 1 && payment.paymentIntentId.length <= 255 ? { paymentIntentId: payment.paymentIntentId } : {}) } : {}),
   }));
   for (const cut of cuts) {
-    const payment = payments[order.payments.findIndex((leg) => leg.id === cut.paymentId)];
+    const index = order.payments.findIndex((leg) => leg.id === cut.paymentId);
+    const payment = payments[index];
     payment.amountMinor -= cut.minor;
+    if (payment.method === 'cash' && order.payments[index].tenderedMinor !== undefined) payment.changeMinor = (payment.changeMinor ?? 0) + cut.minor;
     payment.paidBackMinor = cut.minor;
     payment.paidBackKind = cut.kind;
   }

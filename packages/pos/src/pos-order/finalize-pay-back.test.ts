@@ -85,6 +85,21 @@ it.each<[string, Leg[], number, number[]]>([
   assertEnvelope(order);
 });
 
+const tenderedCash = { ...cash, amountMinor: 30, tenderedMinor: 50, changeMinor: 20 };
+it.each<[string, Leg[], number, Partial<PosOrder['payments'][number]>[]]>([
+  ['F2T', [tenderedCash], 10, [{ amountMinor: 20, tenderedMinor: 50, changeMinor: 30, paidBackMinor: 10 }]],
+  ['F2T0', [tenderedCash], 30, [{ amountMinor: 0, tenderedMinor: 50, changeMinor: 50, paidBackMinor: 30 }]],
+  ['F2T2', [cash, tenderedCash], 40, [
+    { amountMinor: 90, tenderedMinor: 90, changeMinor: 0, paidBackMinor: 10 },
+    { amountMinor: 0, tenderedMinor: 50, changeMinor: 50, paidBackMinor: 30 },
+  ]],
+])('%s: a tendered cash leg cut at pay-back keeps tendered − change = amount', (_row, legs, removed, expected) => {
+  const order = finalizeOrder(draft(legs, removed));
+  expect(order.payments).toMatchObject(expected.map((leg) => ({ ...leg, method: 'cash', paidBackKind: 'cash_returned' })));
+  for (const payment of order.payments) expect(payment.tenderedMinor! - payment.changeMinor!).toBe(payment.amountMinor);
+  assertEnvelope(order);
+});
+
 it('F2: reopen uses the original cash net, not the original tendered amount', async () => {
   const db = await createRxDatabase<{ pos_orders: RxCollection<PosOrder>; order_drafts: RxCollection; register_sessions: RegisterSessionCollection }>({
     name: `payback${uuidv7().replaceAll('-', '')}`, storage: wrappedValidateAjvStorage({ storage: getRxStorageMemory() }), multiInstance: false,
