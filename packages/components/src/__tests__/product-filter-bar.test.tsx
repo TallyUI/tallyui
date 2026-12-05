@@ -30,6 +30,30 @@ describe('ProductFilterBar', () => {
     expect(chipIds()).toEqual(['filter-chip-inStock', 'filter-chip-featured', 'filter-chip-onSale']);
   });
 
+  it('draws the accessory after the term pills without changing the chips', () => {
+    render(<ProductFilterBar value={DEFAULT_PRODUCT_FILTERS} onChange={vi.fn()} onTermPress={vi.fn()}
+      termGroups={[{ id: 'facet', label: 'Colour', options: [], onChange: vi.fn() }]}
+      accessory={<span data-testid="bar-accessory">Saved</span>} />);
+    const accessory = screen.getByTestId('bar-accessory');
+    expect(accessory.parentElement).toBe(screen.getByTestId('filter-chip-group-facet').parentElement?.parentElement);
+    expect(screen.getByTestId('filter-chip-group-facet').compareDocumentPosition(accessory)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(chipIds()).toEqual(['filter-chip-inStock', 'filter-chip-featured', 'filter-chip-onSale',
+      'filter-chip-category', 'filter-chip-tag', 'filter-chip-brand', 'filter-chip-group-facet']);
+  });
+
+  it('renders the same row for an empty accessory as for an omitted one', () => {
+    // React draws nothing for these values anyway: this pins that no wrapper is drawn around an absent accessory.
+    const props = { value: DEFAULT_PRODUCT_FILTERS, onChange: vi.fn() };
+    const baseline = render(<ProductFilterBar {...props} />);
+    const expected = (baseline.container.firstChild as HTMLElement).innerHTML;
+    baseline.unmount();
+    for (const accessory of [false, null, undefined, '']) {
+      const { container, unmount } = render(<ProductFilterBar {...props} accessory={accessory} />);
+      expect((container.firstChild as HTMLElement).innerHTML).toBe(expected);
+      unmount();
+    }
+  });
+
   it('toggles a chip into the filters passed out', () => {
     const onChange = vi.fn();
     render(<ProductFilterBar value={DEFAULT_PRODUCT_FILTERS} onChange={onChange} />);

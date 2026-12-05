@@ -94,6 +94,7 @@ function VariationPopoverBlock() {
 export function Catalogue<Doc>({ products, traits, currency, onSelect, statusText, statusAccessory, searchAccessory, lastSyncedAt, loading, pullError, lastStockCheckAt, hour12, minCodeLength, onCodeMiss,
   viewState, defaultViewState, loadViewState, saveViewState, onViewStateError, onStateChange, showViewToggle = false, items, onQueryChange, onResultsChange, showCategoryNav = false, categoryBrowse = 'chips', categories, pickAnyOptions = false,
   cartLines, showFilterBar = false, filterChips = ['inStock'], inStockKeepsBackorder = false, termPills = false, termPicks: termPicksProp, onTermPicksChange,
+  filterBarAccessory,
   filters: filtersProp, onFiltersChange, variationsStyle = 'list', cameraScan = false, cameraScanner, tableRow, rowsSlot, tileFields, searchDebounceMs = 0, searchText }: {
   products: Doc[];
   traits: ProductTraits<Doc>;
@@ -170,6 +171,9 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
   /** Which chips the bar shows. Default ['inStock']; Catalogue applies In Stock, Featured and On Sale itself.
    * Featured is drawn only when the traits have getFeatured; On Sale is drawn only when salePrices is not false. */
   filterChips?: readonly ProductFilterChip[];
+  /** With showFilterBar, drawn at the end of the filter bar's chip row (ProductFilterBar `accessory`): e.g. the app's
+   *  saved filter buttons, which it applies through `filters` and `termPicks`, and its Save as / Customise controls. */
+  filterBarAccessory?: ReactNode;
   /** With the In Stock pill on, keep 'backorder' products in the grid (only 'out_of_stock' is dropped). Default false: WCPOS v2's pill is stock_status 'instock' and drops backorders too. */
   inStockKeepsBackorder?: boolean;
   /** With showFilterBar, a term pill per term group (traits.getTerms) after the chips: `true` for every group the listed
@@ -592,6 +596,7 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
           </View>
         ) : searchInput}
         {showFilterBar ? <ProductFilterBar value={filters} onChange={changeFilters}
+          accessory={filterBarAccessory}
           chips={filterChips.filter((chip) => (chip !== 'featured' || traits.getFeatured !== undefined)
             && (chip !== 'onSale' || traits.salePrices !== false))}
           termGroups={termGroups.length > 0 ? termGroups.map((group) => ({
