@@ -216,4 +216,10 @@ describe('wrapping and chip icons', () => {
     render(<ProductFilterBar {...props} chipIcon={() => <span />} />);
     expect(chipIds()).toEqual(ids);
   });
+
+  it('I6: keeps the glyph out of the chip\'s accessible name', () => {
+    render(<ProductFilterBar {...props} chipIcon={(chip) => chip === 'inStock' ? <span aria-label="Store" data-testid="glyph-labelled" /> : null} />);
+    expect(screen.getByRole('button', { name: 'In Stock' })).toBeTruthy();
+    expect(screen.getByTestId('chip-icon-inStock')).toBeTruthy();
+  });
 });

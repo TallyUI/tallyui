@@ -17,10 +17,10 @@ export const chipClass = (on: boolean) => cn('min-h-11 flex-row items-center gap
 export const TRIGGER_RESET = 'h-auto min-h-11 w-auto justify-start rounded-none border-0 bg-transparent px-0 py-0';
 export const labelOf = (options: FilterOption[] | undefined, value: string) => options?.find((o) => o.value === value)?.label ?? value;
 
-/** An app glyph before a pill's label, coloured as the label: TextClassContext carries the colour to TU icons on native; the class gives CSS `color` (currentColor) on web. */
+/** An app glyph before a pill's label, coloured as the label: TextClassContext carries the colour to TU icons on native; the class gives CSS `color` (currentColor) on web. Hidden from screen readers: the label names the chip. */
 export function PillIcon({ testID, on, children }: { testID: string; on: boolean; children: ReactNode }) {
   const color = on ? 'text-primary' : 'text-foreground';
-  return <TextClassContext.Provider value={color}><View testID={testID} className={color}>{children}</View></TextClassContext.Provider>;
+  return <TextClassContext.Provider value={color}><View testID={testID} className={color} aria-hidden importantForAccessibility="no-hide-descendants">{children}</View></TextClassContext.Provider>;
 }
 
 export function Chip({ id, on, label, icon, onClear, trigger }: {

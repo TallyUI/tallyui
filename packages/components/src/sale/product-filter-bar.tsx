@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { ReactElement, ReactNode } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { cn } from '@tallyui/theme';
 import { ComboboxPill, PillIcon, type FilterOption } from '../filter/filter-pills';
@@ -53,8 +53,8 @@ export interface ProductFilterBarProps {
   accessory?: ReactNode;
   /** Draw the pills in a wrapping row (flex-row flex-wrap gap-2) instead of the horizontal scroll. Default false. */
   wrap?: boolean;
-  /** An app glyph drawn before a built-in chip's label, coloured like the label (primary when on). Null or absent draws none. */
-  chipIcon?: (chip: ProductFilterChip) => ReactNode | null;
+  /** An app glyph element drawn before a built-in chip's label. TallyUI icons take the label's colour (primary when on); other icon sets keep their own. Null or absent draws none. */
+  chipIcon?: (chip: ProductFilterChip) => ReactElement | null;
   className?: string;
 }
 
@@ -74,7 +74,7 @@ export function ProductFilterBar({ value, onChange, chips = PRODUCT_FILTER_CHIPS
   const shown = chips.filter((chip) => isToggle(chip) || terms?.[chip] || onTermPress);
   const iconFor = (chip: ProductFilterChip, on: boolean) => {
     const node = chipIcon?.(chip);
-    return node != null && typeof node !== 'boolean' && node !== '' ? <PillIcon testID={`chip-icon-${chip}`} on={on}>{node}</PillIcon> : null;
+    return node ? <PillIcon testID={`chip-icon-${chip}`} on={on}>{node}</PillIcon> : null;
   };
   const children = (
     <>

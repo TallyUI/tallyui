@@ -55,7 +55,7 @@ The app stores each saved button's filters and term picks itself, applies them t
 | `onTermPress` | `(chip: 'category' \| 'tag' \| 'brand') => void` | — | Opens the app's term picker for a term chip without `terms`; such chips are hidden without it |
 | `accessory` | `ReactNode` | — | Content at the end of the chip row, inside its horizontal scroll or wrapped row (e.g. the app's saved filter buttons and a Save as control); an empty accessory draws nothing; pass elements, not bare text or numbers |
 | `wrap` | `boolean` | `false` | Draw the pills in a wrapping row instead of the horizontal scroll (v2 on a phone) |
-| `chipIcon` | `(chip: ProductFilterChip) => ReactNode \| null` | — | The app's glyph before a built-in chip's label, coloured like the label; null draws none |
+| `chipIcon` | `(chip: ProductFilterChip) => ReactElement \| null` | — | The app's glyph element (not bare text) before a built-in chip's label; TallyUI icons take the label's colour, other icon sets keep their own; null draws none |
 | `className` | `string` | — | Override container styles |
 
 ### ProductFilters

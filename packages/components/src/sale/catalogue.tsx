@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { cn } from '@tallyui/theme';
 import { resolvePrice, useProductStock, useStockOverlaid, useStockOverlayAsOf, type ProductTraits, type ProductCategory, type VariantSummary } from '@tallyui/core';
@@ -177,7 +177,7 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
   /** With showFilterBar, the bar's pills wrap onto more lines instead of scrolling (ProductFilterBar `wrap`), e.g. at phone width. Default false. */
   filterBarWrap?: boolean;
   /** With showFilterBar, an app glyph before a chip's label (ProductFilterBar `chipIcon`). */
-  filterChipIcon?: (chip: ProductFilterChip) => ReactNode | null;
+  filterChipIcon?: (chip: ProductFilterChip) => ReactElement | null;
   /** With the In Stock pill on, keep 'backorder' products in the grid (only 'out_of_stock' is dropped). Default false: WCPOS v2's pill is stock_status 'instock' and drops backorders too. */
   inStockKeepsBackorder?: boolean;
   /** With showFilterBar, a term pill per term group (traits.getTerms) after the chips: `true` for every group the listed
