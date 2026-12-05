@@ -48,7 +48,8 @@ export interface ProductFilterBarProps {
   onTermPress?: (chip: TermChip) => void;
   /** Drawn at the end of the chip row, after the term pills and inside the same horizontal scroll: e.g. the app's
    *  saved filter buttons and its Save as / Customise controls (v2's quick filters). The app stores and applies them
-   *  through the bar's own props. An empty accessory (`false`, `null`, `''`) draws nothing. */
+   *  through the bar's own props. An empty accessory (`false`, `null`, `''`) draws nothing.
+   *  Pass elements, not bare text or numbers: React Native needs text inside `<Text>`. */
   accessory?: ReactNode;
   className?: string;
 }
