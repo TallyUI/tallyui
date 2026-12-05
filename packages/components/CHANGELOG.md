@@ -1,5 +1,15 @@
 # @tallyui/components
 
+## 6.14.0
+
+### Patch Changes
+
+- Updated dependencies [7c9497f]
+  - @tallyui/pos@6.14.0
+  - @tallyui/core@6.14.0
+  - @tallyui/primitives@6.14.0
+  - @tallyui/theme@6.14.0
+
 ## 6.13.0
 
 ### Minor Changes
