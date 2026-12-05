@@ -3,12 +3,15 @@ import { afterEach, expect, it } from 'vitest';
 import { createRxDatabase, type RxCollection, type RxDatabase } from 'rxdb';
 import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
 import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
-import { paymentMethodOf, type PaymentMethodDescriptor } from '@tallyui/core';
+import { formatMoney, paymentMethodOf, type PaymentMethodDescriptor } from '@tallyui/core';
 import { createOrderBuilder, orderDraftSchema, planPayBack, writeOrderDraft } from '@tallyui/pos';
+import { Cart } from '../sale/cart';
 import { Tender } from '../sale/tender';
+import { tillChangeMinor } from '../sale/till-change';
 import { pricing, SaleHarness, sale } from './sale-harness';
 
 const settings = { ...pricing, taxRatesPpm: { default: 0 } };
+const money = (amount: number) => formatMoney({ amount, currency: 'EUR' }) ?? '';
 const taxContext = { getTaxRatePpm: () => 0, pricesIncludeTax: false };
 type Leg = Parameters<ReturnType<typeof createOrderBuilder>['addPayment']>[0];
 const cash = { method: 'cash', amountMinor: 1000 };
@@ -17,7 +20,7 @@ let db: RxDatabase<{ pos_drafts: RxCollection }> | undefined;
 afterEach(async () => { cleanup(); await db?.remove(); db = undefined; });
 
 async function openDraft(legs: Leg[], overpaid: number, title: string, kind: 'pay-back' | 'store' | 'ordinary' | 'resend' = 'pay-back',
-  methods = [paymentMethodOf('cash'), { ...paymentMethodOf('external'), id: 'reader', title }], paneMethods = methods) {
+  methods = [paymentMethodOf('cash'), { ...paymentMethodOf('external'), id: 'reader', title }], paneMethods = methods, cart = false) {
   db = await createRxDatabase({ name: `paybackpane${Math.random().toString(36).slice(2)}`,
     storage: wrappedValidateAjvStorage({ storage: getRxStorageMemory() }), multiInstance: false });
   await db.addCollections({ pos_drafts: { schema: orderDraftSchema } });
@@ -29,7 +32,10 @@ async function openDraft(legs: Leg[], overpaid: number, title: string, kind: 'pa
   for (const leg of legs) builder.addPayment({ ...leg, ...(kind === 'ordinary' ? {} : kind === 'store' ? { locked: true, storePaymentId: 'store-leg' } : { reopened: true }) });
   const draft = { ...builder.getSnapshot(), ...(kind === 'pay-back' ? { reopenedFor: 'unknown_variant' as const } : {}) };
   await writeOrderDraft(db.pos_drafts, draft);
-  render(<SaleHarness settings={settings} drafts={db.pos_drafts} paymentMethods={methods}>{(live) => <Tender sale={live} methods={paneMethods} />}</SaleHarness>);
+  render(<SaleHarness settings={settings} drafts={db.pos_drafts} paymentMethods={methods}>{(live) => cart ? <>
+    <Tender sale={live} methods={paneMethods} ledger={false} />
+    <Cart sale={live} showTotal={false} tenderLedger={{ methods: paneMethods }} />
+  </> : <Tender sale={live} methods={paneMethods} />}</SaleHarness>);
   await act(async () => { expect(await sale.resume(draft.id)).toBeNull(); });
   act(() => sale.startTender('cash'));
   expect(sale.stage.kind).toBe('tender');
@@ -86,4 +92,30 @@ it('V30: a full cash return keeps the original change beside it', async () => {
   expect(planPayBack(draft.payments, 500, sale.paymentMethods)).toEqual({ cuts: [{ paymentId: draft.payments[1].id, minor: 500, kind: 'cash_returned' }] });
   expect(screen.getByTestId('tender-change').textContent).toBe('Change €5.00');
   expect(screen.getAllByTestId(/^tender-pay-back-/).map((row) => row.textContent)).toEqual(['Return €5.00 in cash']);
+});
+
+it.each<[string, Leg[], number, number, Parameters<typeof openDraft>[3]?]>([
+  ['V1', [cash], 400, 0],
+  ['V3', [card], 400, 0],
+  ['V5', [card, { ...cash, amountMinor: 200 }], 600, 0],
+  ['V28', [{ ...cash, amountMinor: 1500, tenderedMinor: 2000, changeMinor: 500 }], 300, 500],
+  ['V30', [card, { ...cash, amountMinor: 500, tenderedMinor: 1000, changeMinor: 500 }], 500, 500],
+  ['V8', [{ ...card, captureMode: 'server', paymentIntentId: 'intent' }], 400, 400],
+  ['V0 ordinary', [cash], 400, 400, 'ordinary'],
+  ['V0 store', [card], 400, 0, 'store'],
+])('M10 %s: tillChangeMinor reports the change handed back', async (_row, legs, overpaid, expected, kind) => {
+  await openDraft(legs, overpaid, 'Card', kind);
+  expect(tillChangeMinor(sale.order, sale.paymentMethods)).toBe(expected);
+});
+
+it.each<[string, Leg[], number, Parameters<typeof openDraft>[3], number | null]>([
+  ['V1', [cash], 400, 'pay-back', null],
+  ['V3', [card], 400, 'pay-back', null],
+  ['V28', [{ ...cash, amountMinor: 1500, tenderedMinor: 2000, changeMinor: 500 }], 300, 'pay-back', 500],
+  ['V0 ordinary', [cash], 400, 'ordinary', 400],
+  ['V0 store', [card], 400, 'store', null],
+])('M11 %s: the Cart shows Change only for cash handed back', async (_row, legs, overpaid, kind, expected) => {
+  await openDraft(legs, overpaid, 'Card', kind, undefined, undefined, true);
+  if (expected === null) expect(screen.queryByTestId('tender-ledger-change')).toBeNull();
+  else expect(screen.getByTestId('tender-ledger-change').textContent).toBe(`Change${money(expected)}`);
 });
