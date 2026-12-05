@@ -5,9 +5,11 @@ import { type VariantProps } from 'class-variance-authority';
 import { toggleVariants, toggleTextVariants } from '../toggle';
 
 type ToggleGroupProps = React.ComponentPropsWithoutRef<typeof ToggleGroupPrimitive.Root> &
+  { attached?: boolean } &
   VariantProps<typeof toggleVariants>;
 
-const ToggleGroupContext = React.createContext<VariantProps<typeof toggleVariants>>({
+const ToggleGroupIndexContext = React.createContext(0);
+const ToggleGroupContext = React.createContext<Pick<ToggleGroupProps, 'variant' | 'size' | 'attached'>>({
   size: 'default',
   variant: 'default',
 });
@@ -15,15 +17,17 @@ const ToggleGroupContext = React.createContext<VariantProps<typeof toggleVariant
 const ToggleGroup = React.forwardRef<
   React.ComponentRef<typeof ToggleGroupPrimitive.Root>,
   ToggleGroupProps
->(function ToggleGroup({ className, variant, size, children, ...props }, ref) {
+>(function ToggleGroup({ className, variant, size, attached, children, ...props }, ref) {
   return (
     <ToggleGroupPrimitive.Root
       ref={ref}
-      className={cn('flex flex-row items-center justify-center gap-1', className)}
+      className={cn(attached ? 'flex flex-row items-stretch gap-0 rounded-md border border-input overflow-hidden' : 'flex flex-row items-center justify-center gap-1', className)}
       {...props}
     >
-      <ToggleGroupContext.Provider value={{ variant, size }}>
-        {children}
+      <ToggleGroupContext.Provider value={{ variant, size, attached }}>
+        {attached ? React.Children.toArray(children).map((child, index) => (
+          <ToggleGroupIndexContext.Provider key={index} value={index}>{child}</ToggleGroupIndexContext.Provider>
+        )) : children}
       </ToggleGroupContext.Provider>
     </ToggleGroupPrimitive.Root>
   );
@@ -38,14 +42,15 @@ const ToggleGroupItem = React.forwardRef<
   ToggleGroupItemProps
 >(function ToggleGroupItem({ className, variant, size, ...props }, ref) {
   const context = React.useContext(ToggleGroupContext);
+  const index = React.useContext(ToggleGroupIndexContext);
   const pressed = toggleGroupUtils.getIsSelected(ToggleGroupPrimitive.useRootContext().value, props.value);
 
   return (
     <TextClassContext.Provider
-      value={toggleTextVariants({
+      value={cn(toggleTextVariants({
         variant: variant || context.variant,
         size: size || context.size,
-      })}
+      }), context.attached && pressed && 'font-semibold')}
     >
       <ToggleGroupPrimitive.Item
         ref={ref}
@@ -54,7 +59,9 @@ const ToggleGroupItem = React.forwardRef<
             variant: variant || context.variant,
             size: size || context.size,
           }),
-          pressed && 'bg-accent text-accent-foreground',
+          context.attached && 'rounded-none border-0',
+          context.attached && index > 0 && 'border-l border-input',
+          pressed && (context.attached ? 'bg-muted' : 'bg-accent text-accent-foreground'),
           className,
         )}
         {...props}
