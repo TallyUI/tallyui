@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
+import { terminalRefundOwedMinor } from '@tallyui/pos';
 import { useFormatMoney, useOptionalConnector, knownWarnings, type SettleOutcome } from '@tallyui/core';
 import { canCancelOnStore, canPayRestOnStore, canReverseOnStore, captureNotPaid, extrasNotSent, isRequeueableOrder, needsAdminReasonOf, needsAttention, noteDelivery, refundDueOf, REOPENABLE_CODES, settledOnStore, storeOrderLeft, TILL_SESSION_CLOSED, tillPayments, unrecordedLegs, UPDATE_UNSENDABLE, UPDATE_UNSENDABLE_MESSAGE, type OutboxState, type PosOrder, type ReopenRefusal } from '@tallyui/pos';
 import { downloadableNotSent, META_NOT_SENT, NOTE_NOT_SENT, orderReference, TAX_IDS_NOT_SENT, virtualNotSent } from './order-reference';
@@ -53,6 +54,7 @@ const REOPEN_REFUSAL_TEXT: Record<ReopenRefusal, string> = {
   store_order: "The online store already has this order, so it can't be reopened here.",
   not_rejected: 'The online store no longer refuses this sale, so there is nothing to reopen.',
   code_not_reopenable: "Reopening can't fix what the online store refused here.",
+  paid_back: "Money was already paid back on this sale, so it can't be reopened. Ask a manager to settle it.",
   already_replaced: 'This sale was already reopened as another sale.',
   session_closed: "This sale's register session is no longer open, so a manager settles it in Needs attention.",
   carried_draft_exists: "A parked sale already carries this sale's coupons. Resume it, or discard it and reopen without the coupon.",
@@ -377,7 +379,8 @@ export function OrdersList({ orders, onRetry, formatDate = defaultFormatDate, fo
             </View>;
           }
           const count = order.lines.reduce((sum, line) => sum + line.quantity, 0);
-          const refundDueMinor = refundDueOf(order);
+          const paidBack = order.payments.some((leg) => (leg.paidBackMinor ?? 0) > 0);
+          const refundDueMinor = paidBack ? terminalRefundOwedMinor(order) : refundDueOf(order);
           const key = `${section.title}:${order.id}`;
           const isExpanded = expanded.has(key);
           const attention = section.title === 'Needs attention';
@@ -423,8 +426,8 @@ export function OrdersList({ orders, onRetry, formatDate = defaultFormatDate, fo
               {order.payments.map((payment) => <Text key={payment.id} className="text-muted-foreground">
                 {`${methodLabel(payment.method)} ${formatMoney({ amount: payment.amountMinor, currency: order.currency })}${payment.reference ? ` · ${payment.reference}` : ''}`}
               </Text>)}
-              {refundDueMinor > 0 ? <Text testID={`order-refund-due-${order.id}`} className="text-foreground">
-                {`Refund due ${formatMoney({ amount: refundDueMinor, currency: order.currency })}`}</Text> : null}
+              {refundDueMinor > 0 ? <Text testID={`order-refund-${paidBack ? 'owed' : 'due'}-${order.id}`} className="text-foreground">
+                {`${paidBack ? 'Refund owed' : 'Refund due'} ${formatMoney({ amount: refundDueMinor, currency: order.currency })}`}</Text> : null}
               {order.note ? <Text testID={`order-note-${order.id}`} className="text-foreground">{`Customer note: ${order.note}`}</Text> : null}
             </View> : null}
             <OrderSyncNotices order={order} stuck={stuck}>

@@ -28,7 +28,7 @@ import { countsAsZTransaction } from '../pos-order/till-payments';
 import type { PosRefund, PosRefundCollection } from '../refund/pos-refund';
 import { readFresh, watchFresh } from '../rxdb';
 import { closingByRegister, notifyClosing, subscribeClosing } from './closing';
-import { deriveDrawerTerms, deriveExpected, liveLedgerRows, parkedLedgerRows, paymentLedgerRows, refundsOfStandingSales, toCheckLedgerRows, type LedgerRow } from './expected';
+import { deriveDrawerTerms, deriveExpected, liveLedgerRows, parkedLedgerRows, paymentLedgerRows, refundsOfStandingSales, terminalRefundsOwedRows, toCheckLedgerRows, type LedgerRow } from './expected';
 import { recordRegisterFact, registerFactsLogger, type Actor } from './facts';
 import { closeNeedsApproval, closureVariance } from './register-count.helpers';
 import {
@@ -363,7 +363,8 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
   // The drawer ledger's terms; their `expected` is `deriveExpected`'s own result for the same rows.
   const sale = options.liveSale?.();
   const terms = session
-    ? deriveDrawerTerms({ toCheckRows: toCheckLedgerRows([...sales, ...carried].filter((order) => !replaced.has(order.id))), session: { id: session.id, countedFloatMinor: session.counted_float_minor }, movements: entries, ledgerRowsBySession: ledgerRows(sales, [...parkedRows, ...liveLedgerRows(sale?.saving ? [] : sale?.takenLegs ?? [])], replaced), refunds: refundsOfStandingSales(data?.refundRows ?? [], new Set(data?.rejectedIds ?? [])) })
+    ? deriveDrawerTerms({ owedRows: terminalRefundsOwedRows([...sales, ...carried].filter((order) => !replaced.has(order.id))),
+      toCheckRows: toCheckLedgerRows([...sales, ...carried].filter((order) => !replaced.has(order.id))), session: { id: session.id, countedFloatMinor: session.counted_float_minor }, movements: entries, ledgerRowsBySession: ledgerRows(sales, [...parkedRows, ...liveLedgerRows(sale?.saving ? [] : sale?.takenLegs ?? [])], replaced), refunds: refundsOfStandingSales(data?.refundRows ?? [], new Set(data?.rejectedIds ?? [])) })
     : null;
   const expected = terms ? terms.expected : {};
   const now = new Date();

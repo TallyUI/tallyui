@@ -21,7 +21,7 @@ import type { PosRefund } from '../refund/pos-refund';
 import { readFresh } from '../rxdb';
 import { parkedCashRoundings, parkedTakenLegs } from '../order/order-drafts';
 import type { CashRounding, Payment } from '../order/types';
-import { deriveExpected, liveLedgerRows, parkedLedgerRows, paymentLedgerRows, refundAmounts, refundCountingSession, refundsOfStandingSales, toCheckLedgerRows } from './expected';
+import { deriveExpected, liveLedgerRows, parkedLedgerRows, paymentLedgerRows, refundAmounts, refundCountingSession, refundsOfStandingSales, terminalRefundsOwedRows, toCheckLedgerRows } from './expected';
 import { recordRegisterFact } from './facts';
 import { MAX_REASON_LENGTH } from './movement-input';
 import { countVariance } from './register-count.helpers';
@@ -547,6 +547,8 @@ export async function writeClosure({
   const bound = orders.filter((order) => order.sessionId === session.id && !replaced.has(order.id));
   const toCheck = toCheckLedgerRows(orders.filter((order) => !replaced.has(order.id) && (order.sessionId === session.id || order.toCheckSessionId === session.id)))
     .filter((row) => row.session_id === session.id);
+  const owed = terminalRefundsOwedRows(orders.filter((order) => !replaced.has(order.id) && order.sessionId === session.id))
+    .filter((row) => row.session_id === session.id);
   // Own refunds: made here and counted here. An own refund stamped as applied in a later session counts there instead.
   const countedRefunds = (standingRefunds ?? []).filter((refund) => refund.status === 'applied' && refund.sessionId === session.id
     && refundCountingSession(refund) === session.id);
@@ -715,6 +717,8 @@ export async function writeClosure({
       ...(toCheck.length > 0 ? { cards_to_check: {
         count: toCheck.length, amount_minor: toCheck.reduce((sum, row) => sum + row.amountMinor, 0),
       } } : {}),
+      // uvp, desk ruling Q11 (5 Dec 2026): freeze the terminal refunds still owed at close, apart from cards to check.
+      ...(owed.length > 0 ? { terminal_refunds_owed: { count: owed.length, amount_minor: owed.reduce((sum, row) => sum + row.amountMinor, 0) } } : {}),
       opening_float: {
         expected_minor: session.expected_float_minor ?? null,
         counted_minor: session.counted_float_minor,

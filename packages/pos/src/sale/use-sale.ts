@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { RxCollection } from 'rxdb';
 import type { CustomerAddress, CustomerTaxId, PaymentRounding, ProductTraits, ServerCapabilities, StockLevel, StoreSettings, woocommerceTax } from '@tallyui/core';
-import { ORDER_META_KEY_MAX, ORDER_META_MAX, resolvePrice } from '@tallyui/core';
+import { defaultPaymentMethods, ORDER_META_KEY_MAX, ORDER_META_MAX, resolvePrice, type PaymentMethodDescriptor } from '@tallyui/core';
 import { capturedMinor, countsTowardPaid, inMotionMinor, isInMotion, legCaptureMode, legStatus, takenLeg, tillCanVoidLeg } from '../tender/payment-legs';
 import { heldUnitsByLine, unpaidUnitsByLine } from '../tender/split-units';
 import { createOrderBuilder, writeOrderDraft, restoreOrderDraft, type ChargeInput, type ChargeLine, type LineItem, type OrderBuilder, type CustomerSummary, type Discount, type Order, type SentOrder } from '../order';
@@ -20,7 +20,8 @@ import { finalizeOrder, uuidv7, type PosOrder } from '../pos-order';
 import { isUuid } from '../pos-order/uuidv7';
 import { AFTER_CLOSE_PAYMENTS_CHANGED, afterCloseChanged, MESSAGE_NAME_MAX, referenceError, referenceReason, withSentForm } from '../pos-order/finalize';
 import { CUSTOM_LINE_FACTS_ORDER_CREATE_VERSION, CUSTOMER_REFUSALS, customerRefusal, cutText, PAYLOAD_STRING_MAX, TAX_EXEMPT_REASON_ORDER_CREATE_VERSION } from '../pos-order/command';
-import { cashVoidRefusal, nearestPayableCash, remainderEntriesMinor, roundedPickTarget, roundedRemainder, settlesAtRoundedDue, writeOffLeg } from '../tender/cash-rounding';
+import { payBackDescriptor, planPayBack } from '../pos-order/pay-back';
+import { cashVoidRefusal, nearestPayableCash, remainderEntriesMinor, roundedPickTarget, roundedRemainder, roundToIncrement, settlesAtRoundedDue, writeOffLeg } from '../tender/cash-rounding';
 import { useTax, type SaleTaxContext, type SaleTaxLocation, type TaxContext } from '../tax';
 import { recordRegisterFact, stampSession, type RegisterSessionCollection } from '../register';
 import { isRegisterClosing } from '../register/closing';
@@ -69,6 +70,22 @@ export const SALE_IN_TENDER = 'Finish or cancel the payment before switching sal
  * "Cancel the payment" names the leg's button, `pos_checkout.cancel_payment` ("Cancel payment") in packages/components.
  */
 export const SALE_HAS_PAYMENT = 'A payment was taken on this sale. Cancel the payment before changing the sale.';
+/** Desk ruling Q3: a pay-back needs a remaining item and a positive total. */
+export const REOPEN_LAST_LINE = "This is the last item left to pay for, so it can't be removed. Ask a manager to settle this sale.";
+/** Desk ruling Q4: the coupon must be dropped at reopen. */
+export const REOPEN_COUPON_LINES = "This sale has a coupon, so items can't be removed. Reopen it without the coupon first.";
+/** Desk ruling D6: a reader payment cannot be cut. */
+export const REOPEN_SERVER_LEG = "The refund would come out of a card payment taken on the reader, which can't be part-refunded here. Ask a manager.";
+/** The method-labelled form (desk copy, 5 Dec 2026): `{method}` is the leg's descriptor `title`, else "This payment method". */
+export function reopenLegNotRefundable(methodTitle?: string): string {
+  return `${methodTitle?.trim() ? methodTitle.trim() : 'This payment method'} can't give a part refund, so this item can't be removed. Ask a manager.`;
+}
+/** Desk ruling D6, the no-label form for comparison and export. */
+export const REOPEN_LEG_NOT_REFUNDABLE = reopenLegNotRefundable();
+/** Desk ruling Q8: the order and its counting legs must share the open session. */
+export const REOPEN_SESSION_CLOSED = "The register session this sale was paid in has closed, so it can't be paid back here. Ask a manager.";
+/** Desk ruling Q13 (5 Dec 2026): the till's cash rounding changed after a reopened sale was paid. */
+export const REOPEN_ROUNDING_CHANGED = "The cash rounding on this till has changed since this sale was paid, so it can't be finished here. Ask a manager.";
 /** removeTender refuses a taken leg with this: it is voided, never removed (ADR-072 d3, amended 2026-11-22). */
 export const PAYMENT_TAKEN = 'This payment was taken. Void it instead of removing it.';
 export const CARD_PAYMENT_ON_READER = 'This card payment is still on the reader. Finish or cancel it on the reader, then remove it.';
@@ -161,6 +178,8 @@ function refusalOf<T>(run: () => T): T | string {
 /** Call under a `TaxProvider`: its tax context and the settings' currency price every sale. */
 export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscountsSequentially' | 'preventOverselling'>, opts: {
   registerId: string; cashierRef: string; capabilities?: ServerCapabilities;
+  /** The methods the till offers (uvp): the pay-back's refund rules and the cash rounding rule on a reopened unknown_variant sale. Absent is defaultPaymentMethods(). */
+  paymentMethods?: readonly PaymentMethodDescriptor[];
   /** The platform's discount codes (ADR-077 amendment 3), e.g. woocommerceDiscountCodes.createDiscountCodes(source); without them, applyCoupon refuses with COUPONS_UNSUPPORTED. */
   discountCodes?: SaleDiscountCodes<any>;
   /**
@@ -701,6 +720,71 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     if (stale && liveLeg()) return COUPONS_REPRICING; // a parked live leg would be re-priced on resume (as main refuses)
     return writeOrderDraft(drafts, stale ? patchSale(snapshot, { coupons: keptCoupons.current, couponPricesStale: true }) : snapshot, builderNow.current.getCashRoundingParts()).then(() => null);
   }
+  function payBackDraft() {
+    const snapshot = builderNow.current.getSnapshot();
+    if (snapshot.reopenedFor !== 'unknown_variant') return false;
+    const live = snapshot.payments.filter(isLiveLeg);
+    return live.length > 0 && live.every((leg) => leg.reopened === true);
+  }
+  function payBackRemoval(lineId: string): string | null {
+    if (busy()) return SALE_SAVING;
+    if (stageNow.current.kind === 'receipt') return SALE_FINISHED;
+    const builder = builderNow.current, snapshot = builder.getSnapshot();
+    if (snapshot.coupons?.length || snapshot.discounts.some((discount) => discount.couponCode !== undefined) || carriedCoupon()) return REOPEN_COUPON_LINES;
+    if (snapshot.afterClose) return SALE_HAS_PAYMENT;
+    const before = result.removal('line', lineId);
+    if (!before) return null;
+    builder.removeItem(lineId);
+    const refuse = (message: string) => { builder.restoreItem('line', before.item, before.index); return message; };
+    const sale = builder.getSnapshot(), previous = sale.cashRoundings ?? [];
+    const goods = sale.totalMinor - previous.reduce((sum, entry) => sum + entry.minor, 0);
+    const methods = opts.paymentMethods ?? defaultPaymentMethods();
+    const counting = sale.payments.filter(countsTowardPaid), cash = counting.filter((leg) => leg.method === 'cash');
+    const nonCash = counting.filter((leg) => leg.method !== 'cash');
+    let total = sale.totalMinor, entries = previous, delta = 0, owner: Payment | undefined;
+    const lastCash = cash.at(-1), rule = lastCash && payBackDescriptor(methods, lastCash)?.defaults.rounding;
+    const canRound = opts.capabilities?.cashRounding === true && rule !== undefined && rule !== null;
+    if (sale.paidMinor > goods || (canRound && sale.paidMinor > sale.totalMinor)) { // uvp1b, desk ruling Q7 (5 Dec 2026): re-work the rounding whenever paid > the current total.
+      entries = [];
+      const remainder = goods - nonCash.reduce((sum, leg) => sum + leg.amountMinor, 0);
+      if (canRound && rule && remainder > 0) {
+        const rounded = roundToIncrement(remainder, rule.incrementMinor, rule.mode);
+        delta = rounded - remainder;
+        if (rounded === 0) {
+          owner = nonCash.at(-1);
+          if (!owner) return refuse(REOPEN_LAST_LINE);
+        }
+      }
+      total = goods + delta;
+      // uvp1b, desk ruling Q7: a reopened sale never asks for more than was paid; the entry absorbs it, under one step.
+      if (total > sale.paidMinor) { delta = sale.paidMinor - goods; total = sale.paidMinor; owner = undefined; }
+      if (delta !== 0 && (!canRound || !rule || Math.abs(delta) >= rule.incrementMinor)) return refuse(REOPEN_ROUNDING_CHANGED);
+    }
+    if (!sale.lineItems.length || total <= 0) return refuse(REOPEN_LAST_LINE);
+    const plan = planPayBack(sale.payments, sale.paidMinor - total, methods);
+    if ('refusal' in plan) {
+      if (plan.refusal === 'server_leg') return refuse(REOPEN_SERVER_LEG);
+      const blocked = nonCash.reverse().find((leg) => {
+        const refunds = payBackDescriptor(methods, leg)?.capabilities.refunds;
+        return !leg.locked && leg.captureMode !== 'server' && (!refunds?.partial || refunds.via === 'none');
+      });
+      return refuse(reopenLegNotRefundable(blocked && payBackDescriptor(methods, blocked)?.title));
+    }
+    // Desk ruling Q13 (a): a kept rounding entry may not name a leg the pay-back cuts to 0 (finalize refuses it).
+    if (entries.some((entry) => {
+      const leg = sale.payments.find((payment) => payment.id === entry.paymentId);
+      const cut = plan.cuts.find((c) => c.paymentId === entry.paymentId)?.minor ?? 0;
+      return leg !== undefined && cut > 0 && cut >= leg.amountMinor;
+    })) return refuse(REOPEN_ROUNDING_CHANGED);
+    if (delta !== 0) {
+      owner ??= cash.reverse().find((leg) => leg.amountMinor > (plan.cuts.find((cut) => cut.paymentId === leg.id)?.minor ?? 0));
+      if (!owner) return refuse(REOPEN_LAST_LINE);
+      entries = [{ paymentId: owner.id, minor: delta }];
+    }
+    if (entries.length !== previous.length || entries.some((entry, index) => entry.paymentId !== previous[index].paymentId || entry.minor !== previous[index].minor)) builder.setCashRoundings(entries);
+    clearStaleError();
+    return null;
+  }
   const result = {
     order, stage, error,
     /** Last backorder warning after an add or quantity raise past stock on a notify product with preventOverselling on. Never cleared; compare seq for the host-placed toast (A2). */
@@ -711,6 +795,8 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     /** The store's capabilities as passed in: a component offers fees, shipping and custom lines
      * only when `orderCreate >= 5`, and their tax status and class only as `lineTax` allows. */
     capabilities: opts.capabilities,
+    /** uvp4c: the payment methods line removal and finalize plan a pay-back with (`opts.paymentMethods`, else the defaults); the tender pane plans from it. */
+    paymentMethods: opts.paymentMethods ?? defaultPaymentMethods(),
     /** A completion is pending (see `complete()`): the sale is locked, and the UI offers Retry. */
     saving,
     /** The failed save's order is confirmed stored (see `isStored`): the UI also offers Continue (`continueSale()`). */
@@ -862,7 +948,10 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         throw error;
       }
     },
-    remove(lineId: string) { if (!editRefusal()) builderNow.current.removeItem(lineId); },
+    remove(lineId: string) {
+      if (payBackDraft()) { const refusal = payBackRemoval(lineId); if (refusal) setError(refusal); }
+      else if (!editRefusal()) builderNow.current.removeItem(lineId);
+    },
     /** #1095: the line, fee or shipping line `id` as it is now, taken before a remove for `restore()`; null when it is not there. */
     removal(kind: SaleRemoval['kind'], id: string): SaleRemoval | null {
       const order = builderNow.current.getSnapshot();
@@ -1361,8 +1450,18 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       const localWarnings = current.payments.filter((payment) => droppedReferences.current.has(payment.id))
         .map((payment) => ({ code: 'payment_reference_dropped' as const, paymentId: payment.id }));
       let posOrder: PosOrder;
+      const payBack = snapshot.reopenedFor === 'unknown_variant' && snapshot.paidMinor > snapshot.totalMinor;
+      const session = tenderSession.current?.session ?? opts.session;
+      if (payBack && (!session || snapshot.payments.some((leg) => countsTowardPaid(leg) && leg.sessionId !== session.id))) {
+        setSaving(false); setError(REOPEN_SESSION_CLOSED); return;
+      }
+      // Desk ruling Q13 (c): a reopened sale's old rounding entries need the capability, or finalize throws raw text.
+      if (snapshot.reopenedFor === 'unknown_variant' && snapshot.cashRoundings?.length && opts.capabilities?.cashRounding !== true) {
+        setSaving(false); setError(REOPEN_ROUNDING_CHANGED); return;
+      }
       try {
         posOrder = finalizeOrder(current, { registerId: opts.registerId, cashierRef: opts.cashierRef, capabilities: opts.capabilities,
+          ...(opts.paymentMethods ? { paymentMethods: opts.paymentMethods } : {}),
           ...(localWarnings.length ? { localWarnings } : {}),
           // #722: the address the sale's lines were taxed on, kept with their context (taxNow), never a newer function's.
           ...(taxNow.current.location ? { taxLocation: taxNow.current.location } : {}) });
@@ -1373,7 +1472,6 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       }
       // The tender's pinned session; opts.session only for a complete() with no startTender (setTender from the cart),
       // or when the tender pinned none but a session has rendered since (the backstop, warned: see startTender).
-      const session = tenderSession.current?.session ?? opts.session;
       if (tenderSession.current && !tenderSession.current.session && session) {
         try {
           saleLogger.warn('the tender started before its session rendered; pass the confirmed session to startTender',
@@ -1387,6 +1485,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         try {
           posOrder = await stampSession(posOrder, session.id, session.sessions);
         } catch {
+          if (payBack) { setSaving(false); setError(REOPEN_SESSION_CLOSED); return; }
           // The money is taken: keep the sale, outside every closure (ADR-032, late sale).
           const { sessionId: _unstamped, ...unstamped } = posOrder;
           posOrder = { ...unstamped, lateSessionId: session.id };

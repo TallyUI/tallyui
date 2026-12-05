@@ -1,3 +1,6 @@
+import type { PaymentMethodDescriptor } from '@tallyui/core';
+import type { PayBackKind } from '../pos-order';
+
 /** WCPOS receipt data schema version these blocks follow (wiki: fiscal groundwork, receipt identity and QR §2). */
 export const RECEIPT_SCHEMA_VERSION = '1.4.0';
 
@@ -65,6 +68,10 @@ export interface ReceiptData {
   changeDueMinor: number;
   /** What the store owes back on a reopened sale (ADR-090); present only when above 0. Never part of changeDueMinor. */
   refundDueMinor?: number;
+  /** uvp: what a reopened unknown_variant sale paid back, one entry per cut leg in stored order; present only when non-empty. `cash_returned` left the drawer; `terminal_refund_owed` is still owed on the terminal and is also `refundDueMinor`. */
+  paidBack?: { method: string; amountMinor: number; kind: PayBackKind;
+    /** The leg's payment method name (`PaymentMethodDescriptor.title`) from `ReceiptConfig.paymentMethods`; only on `terminal_refund_owed` entries, only when non-empty. */
+    methodTitle?: string }[];
   footer: {
     note?: string;
     /** ADR-083 condition 2: set only on a reprint of a till order whose note was not sent to the store. */
@@ -83,4 +90,6 @@ export interface ReceiptConfig {
   software?: Partial<ReceiptSoftware>;
   fiscal?: Partial<ReceiptFiscal>;
   taxLabels?: Record<number, string>;
+  /** uvp: the till's payment methods, to name the method a refund is owed to (`paidBack[].methodTitle`). Optional; without it the receipt says "this payment method". */
+  paymentMethods?: readonly PaymentMethodDescriptor[];
 }

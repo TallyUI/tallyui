@@ -74,6 +74,8 @@ const COMPONENTS_POS_ALLOWLIST = new Set([
   'VOID_LATER_CASH_FIRST', 'CASH_NOT_PAYABLE', 'CASH_WAITS_FOR_PAYMENT', 'CASH_PICK_LIMIT', 'CASH_SETTLE_LIMIT', 'CASH_PICK_ENTRIES_MAX', 'nearestPayableCash', 'roundedPickTarget', 'remainderEntriesMinor', 'writeOffLeg',
   // ADR-090 W4e and gates 36/36c: the pure refund-due figures and refused till legs the orders list and the tender pane show.
   'refundDueOf', 'lockedRefundDueMinor', 'tillLegsTheStoreRefuses',
+  // uvp: checkout plans the pay-back and names its method; Orders shows only the amount still owed.
+  'terminalRefundOwedMinor', 'planPayBack', 'payBackDescriptor',
   // Settings › Display (plan unit 22): the two pure lists of choices the app settings parse against, never a hook or the store.
   'UI_SCALES', 'UI_THEMES',
   // the tender pane (plan unit 16): the pure tender reducer, plan, rounding, quick-cash and leg-status maths the pane shows, never a hook or the store.

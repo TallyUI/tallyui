@@ -164,6 +164,7 @@ export interface OrderBuilderOptions {
   createdAt?: string; // a restored order's own (#742); absent is now
   storeOrder?: StoreOrderRef;
   afterClose?: Order['afterClose'];
+  reopenedFor?: Order['reopenedFor'];
   couponContext?: OrderCouponContext;
   /** A restored paid draft's parked tax lines by line, fee or shipping id (row 497); held only while one of `legIds` is captured or moving. */
   heldRates?: { legIds: readonly string[]; taxLines: ReadonlyMap<string, readonly LineTaxLine[]> };
@@ -206,12 +207,14 @@ export interface OrderBuilder {
   restoreItem(kind: 'line' | 'fee' | 'shipping', item: LineItem | ChargeLine, index: number): void;
   applyLineDiscount(lineId: string, discount: Discount): void;
   applyOrderDiscount(discount: Discount): void;
+  orderDiscountBase(): number;
   removeDiscount(discountId: string): void;
   /** ADR-094: `rounding` adds the leg's cash rounding entry with it, so no snapshot shows the leg without it (none when `minor` is 0). */
   addPayment(payment: Omit<Payment, 'id'> & { id?: string }, rounding?: RoundingInput): string;
   /** ADR-094: adds a cash rounding entry against an existing leg; it counts in totalMinor while that leg counts toward paid. */
   addCashRounding(entry: CashRounding & RoundingInput): void;
   getCashRoundingParts(): CashRoundingPart[];
+  setCashRoundings(entries: readonly CashRounding[]): void;
   /**
    * Moves a leg's status; `takenAt` is set on the leg only on a move to captured, and `sessionId` with it (S3: the
    * session that captured the leg), only on a leg that has none yet.
@@ -246,6 +249,7 @@ export function createOrderBuilder(options: OrderBuilderOptions): OrderBuilder {
   if (taxExempt && taxContext.pricesIncludeTax) throw new Error(unavailable);
   let storeOrder = options.storeOrder;
   let afterClose = options.afterClose;
+  let reopenedFor = options.reopenedFor;
   let couponContext: OrderCouponContext | StorePricedCouponContext | KeptCouponContext | undefined = options.couponContext;
   const currency = options.currency.toUpperCase();
   const orderId = options.id ?? uid();
@@ -348,10 +352,19 @@ export function createOrderBuilder(options: OrderBuilderOptions): OrderBuilder {
   function capSequentially<D extends Discount>(discounts: readonly D[], base: number): (D & { amountMinor: number })[] {
     let remaining = base;
     return discounts.map((d) => {
-      const amountMinor = Math.min(remaining, computeDiscountAmount(d, d.type === 'percentage' ? base : remaining));
+      const discount = d.type === 'fixed' && d.basisMinor !== undefined && base < d.basisMinor
+        ? { ...d, value: roundHalfAway(d.value * base / d.basisMinor) } : d;
+      const amountMinor = Math.min(remaining, computeDiscountAmount(discount, d.type === 'percentage' ? base : remaining));
       remaining -= amountMinor;
       return { ...d, amountMinor };
     });
+  }
+
+  function orderLineAmounts() {
+    return lineItems.map((li) => woo ? lineGrossMinor(li.unitPriceMinor, li.quantity) - li.discountMinor : li.netMinor);
+  }
+  function orderDiscountBase(amounts = orderLineAmounts()) {
+    return amounts.reduce((sum, amount) => sum + Math.max(0, amount), 0);
   }
 
   function buildOrder(): Order {
@@ -361,8 +374,8 @@ export function createOrderBuilder(options: OrderBuilderOptions): OrderBuilder {
     // parity). A fixed discount is computed on what remains, as before. Every discount is then capped at what
     // remains, which decreases as each is applied, and the total is allocated to the lines, which are then
     // taxed on what is left.
-    const lineAmounts = lineItems.map((li) => woo ? lineGrossMinor(li.unitPriceMinor, li.quantity) - li.discountMinor : li.netMinor);
-    const base = lineAmounts.reduce((sum, amount) => sum + Math.max(0, amount), 0);
+    const lineAmounts = orderLineAmounts();
+    const base = orderDiscountBase(lineAmounts);
     const recalcedOrderDiscounts = capSequentially(orderDiscounts, base);
     const shares = allocateOrderDiscount(lineAmounts, recalcedOrderDiscounts.reduce((sum, d) => sum + d.amountMinor, 0));
     const displaySourceLines = lineItems.map((li, index) => recalculateLine(li, shares[index]));
@@ -558,6 +571,7 @@ export function createOrderBuilder(options: OrderBuilderOptions): OrderBuilder {
       id: orderId,
       ...(storeOrder !== undefined ? { storeOrder } : {}),
       ...(afterClose !== undefined ? { afterClose } : {}),
+      ...(reopenedFor !== undefined ? { reopenedFor } : {}),
       status: 'draft',
       lineItems: lines,
       ...(coupons ? { coupons } : {}),
@@ -872,6 +886,7 @@ export function createOrderBuilder(options: OrderBuilderOptions): OrderBuilder {
       emit();
     },
 
+    orderDiscountBase,
     applyOrderDiscount(discount) {
       const applied: AppliedDiscount = {
         ...discount,
@@ -904,6 +919,12 @@ export function createOrderBuilder(options: OrderBuilderOptions): OrderBuilder {
 
     addCashRounding(entry) {
       appendPart(entry.paymentId, entry);
+      emit();
+    },
+
+    setCashRoundings(entries) {
+      parts = [];
+      for (const entry of entries) if (entry.minor !== 0) appendPart(entry.paymentId, { minor: entry.minor });
       emit();
     },
 
@@ -1033,6 +1054,7 @@ export function createOrderBuilder(options: OrderBuilderOptions): OrderBuilder {
       taxExemptReason = null;
       storeOrder = undefined;
       afterClose = undefined;
+      reopenedFor = undefined;
       lineItems = [];
       fees = [];
       shipping = [];
