@@ -5159,6 +5159,10 @@ interface OrderCreatePayload {
       - *Amended 2026-11-10:* the note's prefix is superseded by ADR-083 condition 1. The refusal stays on the
         refused `pos_orders` row's `error`, and the reopened draft's note holds only the cashier's note. A
         prefix left by @tallyui/pos 3.12.0 is stripped when the order.create command is built.
+      - *Amended 2026-12-05 (#1817, desk ruling uvp):* `unknown_variant` reopens too (`REOPENABLE_CODES`). Its draft
+        is marked `reopenedFor: 'unknown_variant'`, and on it alone the cashier may take a line off and the till pays
+        the overpayment back leg by leg (ADR-090, "Pay-back on a reopened unknown_variant sale"). Neither Retry nor
+        `requeue()` resends it.
     - **Q-d4b-5, a closed session.** A refusal that arrives after the order's register session has closed is refused
       by `reopenRefusedOrder` with `session_closed`, and the order stays in Needs attention for a manual settle. The
       closed Z report has counted that cash, so carrying the payments would count it twice and dropping them would
@@ -5258,6 +5262,8 @@ interface OrderCreatePayload {
       `resume(id, { keepParkedPrices: true })`.
       - **Open.** A reopened draft finalized after its refused order's session has closed carries payments that closed
         Z already counted; phase (e) decides how resuming such a draft is handled.
+        - *2026-12-05 (desk ruling uvp, D1):* line removal is refused on an after-close draft (`SALE_HAS_PAYMENT`).
+          The rest of this open point stands.
       - **Open.** `reopenRefusedOrder` sees only parked drafts. Resuming the draft deletes it, so a second reopen
         while the sale is in the cart writes a second draft with the same payments, and two finalized successors
         would both count. Phase (e) must not offer or run Reopen while the live sale's id is the refused order's id.
@@ -6958,6 +6964,45 @@ interface OrderCreatePayload {
       - Readers use the stored `refundDueMinor`. `refundDueOf` computes `sum(payments) − total` only for a row without it.
       - On the live receipt, the figure is the locked legs beyond the new total, and it is taken out of `changeDueMinor`. So every reader of the receipt data (template, ESC/POS, customer display) stops showing it as change.
       - Their own refund-due rows, and the tender pane, are a separate PR that gates phase e wiring (desk Q4, 2026-11-17).
+    - **Pay-back on a reopened unknown_variant sale (desk ruling, 2026-12-05).** The ruling, quoted:
+      "Q1 yes: refundDue for display plus per-leg paidBackMinor with a kind. Kinds in this version are only cash_returned and terminal_refund_owed. No terminal_refund_done and no state machine: an owed refund is recorded once, a reprint shows it as owed, and nothing ever prompts a second payout."
+      - **Scope.** A till sale refused with `unknown_variant` and reopened (`reopenedFor`). Never a store reopen
+        (W4f's locked legs keep their own refund due) and never an after-close draft.
+      - **Removal (uvp1).** `useSale.remove` refuses, in this order: `REOPEN_COUPON_LINES` while a coupon is on the
+        draft (Q4); `SALE_HAS_PAYMENT` after close (D1). It then re-derives the cash rounding on the remaining cash
+        settlement (Q7), capped so the total is never above what was paid, and refuses `REOPEN_ROUNDING_CHANGED`
+        (Q13) when the rounding cannot be re-derived within one step. Then `REOPEN_LAST_LINE` when no line is left,
+        the new total is 0 (Q3) or no leg can carry the rounding; `REOPEN_SERVER_LEG` when cash and partially
+        refundable legs cannot cover the overpayment and a server-capture leg is on the sale (Q5/Q12; there is no
+        `capturePartial`); `REOPEN_LEG_NOT_REFUNDABLE` otherwise when no leg may take the rest; and last
+        `REOPEN_ROUNDING_CHANGED` when a kept rounding entry names a leg the pay-back cuts to 0 (Q13). The reopened
+        order's fixed cart discount scales pro rata (Q10). `complete()` also refuses `REOPEN_ROUNDING_CHANGED` when
+        the draft keeps rounding entries but the store no longer declares `cashRounding` (Q13).
+      - **Order of pay-back (D6).** Cash legs first, last leg first; then external legs whose method allows a
+        partial refund (`refunds.partial`, `refunds.via` not `none`), last leg first.
+      - **Sessions (Q8).** Reopen already refuses `session_closed` unless the refused order's session is open,
+        apart from the after-close coupon draft, on which removal is refused (Q-d4b-5, D1). When money is
+        paid back, `complete()` refuses `REOPEN_SESSION_CLOSED` unless there is an open session and every counting
+        leg was taken in it, and also when stamping the open session fails; the sale stays open, not finished.
+        Finalize throws if the counting legs are not all in one session.
+      - **The stored sale (uvp2, `pos_orders` v29).** Each cut leg keeps its net `amountMinor`, `paidBackMinor` and
+        `paidBackKind` (`cash_returned` or `terminal_refund_owed`). `refundDueMinor` is the sum of the cuts. No change
+        is computed; a cash leg with a recorded tender adds its cut to its `changeMinor`. A leg cut to 0 is kept
+        locally and left off the wire, and a cash rounding that names one is refused (Q6). The order.create bytes carry no new field.
+      - **Second reopen.** A successor that paid money back is refused `paid_back`, so the owed figure cannot be
+        hidden by a second rejection.
+      - **The register (uvp3, Q11).** "Refunds owed": `deriveDrawerTerms().terminalRefundsOwed`, frozen
+        as the closure's `terminal_refunds_owed` and shown on the Z. It is apart from cards to check and outside
+        expected and every total. A leg cut to 0 is left out of the drawer ledger, takings by method and the sales
+        report.
+      - **Screens (uvp4).** The tender pane shows "Return … in cash" and "Refund … to …" in place of Change for the
+        overpayment, planned with `useSale`'s `paymentMethods`, the list line removal and finalize use (uvp4c); a
+        tendered cash leg's own change still shows (uvp4b), on the receipt too, even when the leg is cut to 0. The
+        receipt and the reprint list each cut leg (`ReceiptData.paidBack`), and their `refundDueMinor` is only the
+        terminal amount still owed (`terminalRefundOwedMinor`); the receipt rows read "Cash returned" and "Refund owed
+        to …". Orders shows "Refund owed". Nothing
+        offers an action or a prompt.
+      - **Not in this version.** Quantity decrease (Q2); partial capture (Q5/Q12, #1822); a terminal-refund-done state.
     - **The writer (W4f).** `finalizeOrder` completes a reopened sale; the backstop that refused one is gone.
       - It writes `storeOrderId`, `baseRevision` and `refundDueMinor` on every reopened row, 0 included. It also writes `storeLineId` on each kept line, fee and shipping line, and `storePaymentId` on each payment the store already holds. W4 alone writes these (desk ruling); a till sale gets none of them, and its stored form is unchanged.
       - Before any id is minted it refuses what core's `updatePayloadErrors` would refuse:
