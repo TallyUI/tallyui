@@ -74,6 +74,8 @@ const COMPONENTS_POS_ALLOWLIST = new Set([
   'VOID_LATER_CASH_FIRST', 'CASH_NOT_PAYABLE', 'CASH_WAITS_FOR_PAYMENT', 'CASH_PICK_LIMIT', 'CASH_SETTLE_LIMIT', 'CASH_PICK_ENTRIES_MAX', 'nearestPayableCash', 'roundedPickTarget', 'remainderEntriesMinor', 'writeOffLeg',
   // ADR-090 W4e and gates 36/36c: the pure refund-due figures and refused till legs the orders list and the tender pane show.
   'refundDueOf', 'lockedRefundDueMinor', 'tillLegsTheStoreRefuses',
+  // #1816 (desk, 5 Dec 2026): the one pure refusal string the gone-line hint and the sale error are translated from, never a hook or the store.
+  'REOPEN_LINE_UNAVAILABLE',
   // uvp: checkout plans the pay-back and names its method; Orders shows only the amount still owed.
   'terminalRefundOwedMinor', 'planPayBack', 'payBackDescriptor',
   // Settings › Display (plan unit 22): the two pure lists of choices the app settings parse against, never a hook or the store.
