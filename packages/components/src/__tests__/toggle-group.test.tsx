@@ -2,6 +2,7 @@ import * as React from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { Text } from 'react-native';
+import { TextClassContext } from '@tallyui/primitives';
 import { ToggleGroup, ToggleGroupItem } from '../ui/toggle-group';
 
 // react-native-web atomizes className into hashed classes, so copy it to a data attribute.
@@ -9,7 +10,7 @@ vi.mock('react-native', async (importOriginal) => {
   const rn = await importOriginal<typeof import('react-native')>();
   const withClass = (Base: React.ElementType) =>
     React.forwardRef((props: { className?: string }, ref) => <Base ref={ref} {...props} dataSet={{ class: props.className }} />);
-  return { ...rn, Pressable: withClass(rn.Pressable) };
+  return { ...rn, Pressable: withClass(rn.Pressable), View: withClass(rn.View) };
 });
 afterEach(() => cleanup());
 
@@ -27,4 +28,72 @@ it('marks every selected item of a multiple group pressed', () => {
   expect(screen.getByTestId('a').getAttribute('data-class')).toContain('bg-accent');
   expect(screen.getByTestId('c').getAttribute('data-class')).toContain('bg-accent');
   expect(screen.getByTestId('b').getAttribute('data-class')).not.toContain('bg-accent');
+});
+
+function Probe({ id }: { id: string }) {
+  const value = React.useContext(TextClassContext);
+  return <span data-testid={id} data-text={value} />;
+}
+
+const items = ['a', 'b', 'c'].map(value => (
+  <ToggleGroupItem key={value} value={value} testID={value}>
+    <Text>{value}</Text><Probe id={`probe-${value}`} />
+  </ToggleGroupItem>
+));
+
+function renderGroup(attached?: boolean) {
+  render(<ToggleGroup testID="group" type="single" defaultValue="b" attached={attached}>{items}</ToggleGroup>);
+}
+
+function classes(id: string) {
+  return screen.getByTestId(id).getAttribute('data-class')?.split(' ');
+}
+
+it('joins attached items inside a rounded, clipped group border', () => {
+  renderGroup(true);
+  const group = classes('group');
+  expect(group).toEqual(expect.arrayContaining(['rounded-md', 'border', 'gap-0', 'overflow-hidden']));
+  expect(group).not.toContain('gap-1');
+});
+
+it('keeps the default group spaced and its items rounded', () => {
+  renderGroup();
+  expect(classes('group')).toContain('gap-1');
+  expect(classes('group')).not.toContain('border-input');
+  expect(classes('a')).toContain('rounded-md');
+  expect(classes('a')).not.toContain('rounded-none');
+});
+
+it('adds dividers only after the first attached item', () => {
+  renderGroup(true);
+  expect(classes('a')).toContain('rounded-none');
+  expect(classes('a')).not.toContain('border-l');
+  expect(classes('b')).toContain('border-l');
+  expect(classes('c')).toContain('border-l');
+});
+
+it('marks the attached selection with muted fill and semibold text, and moves the fill on press', () => {
+  renderGroup(true);
+  expect(classes('b')).toContain('bg-muted');
+  expect(classes('b')).not.toContain('bg-accent');
+  expect(classes('a')).not.toContain('bg-muted');
+  expect(screen.getByTestId('probe-b').getAttribute('data-text')).toContain('font-semibold');
+  expect(screen.getByTestId('probe-a').getAttribute('data-text')).not.toContain('font-semibold');
+  fireEvent.click(screen.getByTestId('a'));
+  expect(classes('a')).toContain('bg-muted');
+  expect(classes('b')).not.toContain('bg-muted');
+});
+
+it('keeps the default selection accented without semibold text', () => {
+  renderGroup();
+  expect(classes('b')).toContain('bg-accent');
+  expect(screen.getByTestId('probe-b').getAttribute('data-text')).not.toContain('font-semibold');
+});
+
+it('ignores false and null children when placing attached dividers', () => {
+  render(<ToggleGroup testID="group" type="single" defaultValue="b" attached>
+    {false}{null}{items[0]}{items[1]}
+  </ToggleGroup>);
+  expect(classes('a')).not.toContain('border-l');
+  expect(classes('b')).toContain('border-l');
 });
