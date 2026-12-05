@@ -6995,7 +6995,8 @@ interface OrderCreatePayload {
         as the closure's `terminal_refunds_owed` and shown on the Z. It is apart from cards to check and outside
         expected and every total. A leg cut to 0 is left out of the drawer ledger, takings by method and the sales
         report.
-      - **Screens (uvp4).** The tender pane shows "Return … in cash" and "Refund … to …" in place of Change. The
+      - **Screens (uvp4).** The tender pane shows "Return … in cash" and "Refund … to …" in place of Change for the
+        overpayment, planned with the same method list finalize uses; a tendered cash leg's own change still shows (uvp4b). The
         receipt and the reprint list each cut leg (`ReceiptData.paidBack`), and their `refundDueMinor` is only the
         terminal amount still owed (`terminalRefundOwedMinor`); the receipt rows read "Cash returned" and "Refund owed
         to …". Orders shows "Refund owed". Nothing
