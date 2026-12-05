@@ -35,9 +35,10 @@ export interface ConnectorAuth {
   validate?: (credentials: Record<string, string>) => Promise<boolean>;
   /**
    * Exchanges a user's email and password for a credential (token) to store and pass back to getHeaders as `token`.
+   * `init.credentials` holds the till's other stored credential fields (for example a channel token); a connector that reads anything after signing in builds those reads' headers from them with its own `getHeaders`.
    * Rejects with a `SignInError`: `invalid_credentials`, `unsupported` or `failed`.
    */
-  signIn?: (baseUrl: string, login: { email: string; password: string }, init?: { signal?: AbortSignal; fetch?: typeof fetch }) => Promise<SignInResult>;
+  signIn?: (baseUrl: string, login: { email: string; password: string }, init?: { signal?: AbortSignal; fetch?: typeof fetch; credentials?: Record<string, string> }) => Promise<SignInResult>;
 }
 
 export interface SignInResult {

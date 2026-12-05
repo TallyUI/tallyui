@@ -12,6 +12,8 @@ Vendure supports two credential kinds: email and password (`kind: 'password'`), 
 
 Render `vendureAuth.fieldSets.password` or `vendureAuth.fieldSets['api-key']` (also exported as `vendureAuthFieldSets`) and store `kind` with the credentials. `vendureAuth.fields` remains the email and password form. Each kind sends only its chosen credential; when `kind` is absent, `api_key` wins over a session token as before.
 
+On a multi-channel server, pass the till's other credentials to sign-in, as in `signIn(url, { email, password }, { credentials: { channel_token } })`, so the capabilities it returns are the till's channel's and not the default channel's.
+
 `capabilities()` works with a device key and no sign-in. Signing out a device-key till forgets the key on the device; it does not revoke the key on the server. The store owner revokes the key in Vendure.
 
 ## Customers

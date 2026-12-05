@@ -46,7 +46,8 @@ export const vendureSignIn: NonNullable<ConnectorAuth['signIn']> = async (baseUr
     throw new SignInError('unsupported', "Vendure signed in but sent no 'vendure-auth-token' header. Add 'bearer' to the server's authOptions.tokenMethod. This connector reads the default header name, so a server that renames authOptions.authTokenHeaderKey also gives this error.");
   }
   // A capabilities read that fails never fails the sign-in: the capabilities are then unknown.
-  const capabilities = await readVendureCapabilities(baseUrl, { Authorization: `Bearer ${token}` }, { fetch: doFetch, signal: init.signal })
+  // Use the till's own headers so a multi-channel server answers for the till's channel (#1819).
+  const capabilities = await readVendureCapabilities(baseUrl, vendureAuth.getHeaders({ ...init.credentials, kind: 'password', token }), { fetch: doFetch, signal: init.signal })
     .catch(() => undefined);
   return { token, expiresAt: undefined, capabilities };
 };
