@@ -35,10 +35,12 @@ it('AR5: standing refunds match neither rejected order id, and an empty set keep
 it('AR6: only an admin rejection on a rejected sale contributes its id', () => {
   const error = { code: 'platform_error', message: 'x', data: { platformCode: 'TALLY_ADMIN_REJECTED' } } as const;
   expect(adminRejectedOrderIds([
-    { id: 'admin', syncStatus: 'rejected', error },
-    { id: 'other', syncStatus: 'rejected', error: { ...error, data: { platformCode: 'OTHER' } } },
-    { id: 'applied', syncStatus: 'applied', error },
-  ])).toEqual(new Set(['admin']));
+    { id: 'admin', syncStatus: 'rejected', error, payments: [] },
+    { id: 'reopened', syncStatus: 'rejected', error, payments: [], storeOrderId: 'store-7' },
+    { id: 'left', syncStatus: 'rejected', error: { ...error, data: { ...error.data, orderId: 'store-9' } }, payments: [] },
+    { id: 'other', syncStatus: 'rejected', error: { ...error, data: { platformCode: 'OTHER' } }, payments: [], storeOrderId: 'store-x' },
+    { id: 'applied', syncStatus: 'applied', error, payments: [] },
+  ])).toEqual(new Set(['admin', 'reopened', 'store-7', 'left', 'store-9']));
 });
 
 it('paymentLedgerRows leaves out locked store payments (gate 11)', () => {

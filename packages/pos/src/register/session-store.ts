@@ -474,6 +474,7 @@ export async function voidMovement(
  * Only a closed session (`closed` with `closed_at_gmt`) has a closure, and a closed session is
  * final, so its existing closure is returned as it was frozen. Orders the server rejected still
  * count in the drawer, because the cash was taken, until a finalized successor carries their payments (ADR-077 R5 amended).
+ * A sale an admin rejected (TALLY_ADMIN_REJECTED) does not count, and neither do its till refunds (front desk item 6).
  * A refund still pending at close is not counted, and the Z lists it. A late refund (made in an earlier session, applied
  * while this one was open) counts in this drawer's expected cash and is listed on its own (#1537).
  */

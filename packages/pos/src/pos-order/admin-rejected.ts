@@ -1,3 +1,4 @@
+import { storeOrderLeft } from './store-order-left';
 import type { PosOrder } from './types';
 
 /** The platformCode a store stores when an admin rejects a till sale (ADR-038 admin reject; the `TALLY_` prefix is TallyUI's, never a platform's). */
@@ -10,7 +11,10 @@ export function adminRejected(order: { syncStatus?: string; error?: PosOrder['er
   return typeof data === 'object' && data !== null && data.platformCode === TALLY_ADMIN_REJECTED;
 }
 
-/** The ids of the admin-rejected sales among `orders` (item 6): their till refunds leave the Z with them. */
-export function adminRejectedOrderIds(orders: readonly ({ id: string } & Parameters<typeof adminRejected>[0])[]): Set<string> {
-  return new Set(orders.filter(adminRejected).map(({ id }) => id));
+/** The ids an admin-rejected sale is known by (item 6): its local id (a refund's `clientOrderId`) and any store order id (`storeOrderId` of a reopened sale, the order `storeOrderLeft` reads), which a refund's `orderId` names. Its till refunds leave the Z with it. */
+export function adminRejectedOrderIds(orders: readonly Pick<PosOrder, 'id' | 'syncStatus' | 'storeOrderId' | 'error' | 'payments'>[]): Set<string> {
+  return new Set(orders.filter(adminRejected).flatMap((order) => {
+    const left = storeOrderLeft(order)?.orderId;
+    return [order.id, ...(typeof order.storeOrderId === 'string' && order.storeOrderId ? [order.storeOrderId] : []), ...(left !== undefined ? [left] : [])];
+  }));
 }

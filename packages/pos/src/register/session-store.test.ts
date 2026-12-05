@@ -1159,6 +1159,23 @@ describe('refund cash rounding on the Z (ADR-080 amendment 4)', () => {
     expect(closure.period_refunds_total_minor).toBe(0);
     expect(closure.breakdowns.refund_count).toBe(0);
     expect(closure.breakdowns.refund_ids).toEqual([]);
+    expect(closure.breakdowns).not.toHaveProperty('refunds_tax_minor');
+    expect(closure.breakdowns).not.toHaveProperty('cash_rounding_minor');
+    for (const row of Object.values(closure.breakdowns.tax_rates ?? {})) {
+      expect(row).toMatchObject({ net_minor: 0, tax_minor: 0, gross_minor: 0 });
+    }
+  });
+
+  it('AR15: a refund linked only by the store order id the rejected sale left leaves the Z', async () => {
+    const session = await open();
+    const order = { ...sale(session.id, 2), ...adminRejection, error: { ...adminRejection.error, data: { ...adminRejection.error.data, orderId: 'store-9' } } };
+    const made = refund(order, session.id, 2);
+    made.orderId = made.envelope.payload.orderId = 'store-9';
+    const closure = await close(session.id, [order], [made]);
+    expect(closure.till_expected.cash).toBe(float);
+    expect(closure.period_refunds_total_minor).toBe(0);
+    expect(closure.breakdowns.refund_count).toBe(0);
+    expect(closure.breakdowns.refund_ids).toEqual([]);
   });
 
   it('AR9: the standing refund beside a rejected sale and its refund still counts', async () => {
