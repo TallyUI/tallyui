@@ -36,3 +36,7 @@ export function planPayBack(
   }
   return { refusal: legs.some((leg) => leg.captureMode === 'server') ? 'server_leg' : 'leg_not_refundable' };
 }
+/** The legs order.create sends (desk ruling Q6, 5 Dec 2026); the store's `recorded` count is over these. */
+export function sentPayments<T extends { amountMinor: number; paidBackMinor?: number }>(payments: readonly T[]): T[] {
+  return payments.filter((payment) => !(payment.amountMinor === 0 && (payment.paidBackMinor ?? 0) > 0));
+}

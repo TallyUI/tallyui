@@ -1,3 +1,4 @@
+import { sentPayments } from './pay-back';
 import { storeOrderLeft } from './store-order-left';
 import type { PosOrder } from './types';
 
@@ -34,15 +35,15 @@ function recordedCount(order: Pick<PosOrder, 'error'>): number {
   return Number.isSafeInteger(recorded) && (recorded as number) > 0 ? recorded as number : 0;
 }
 
-/** The till's legs the store had recorded at the refusal, in recording order. */
+/** The prefix of the legs sent that the store had recorded at the refusal, in recording order. */
 export function recordedLegs(order: Pick<PosOrder, 'error' | 'payments'>): PosOrder['payments'] {
-  return order.payments.slice(0, recordedCount(order));
+  return sentPayments(order.payments).slice(0, recordedCount(order));
 }
 
-/** The till's legs the store had not recorded at the refusal (#1101 slice 3): the payments after `data.recorded`, counted
+/** The remainder of the legs sent that the store had not recorded at the refusal (#1101 slice 3), counted
  * as `storeOrderLeft` counts them. */
 export function unrecordedLegs(order: Pick<PosOrder, 'error' | 'payments'>): PosOrder['payments'] {
-  return order.payments.slice(recordedCount(order));
+  return sentPayments(order.payments).slice(recordedCount(order));
 }
 
 /** Whether the till can take its recorded legs off the store order and cancel it (#1101 slice 4). */

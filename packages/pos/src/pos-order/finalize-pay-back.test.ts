@@ -165,6 +165,10 @@ it.each([undefined, 's-2'])('F41: refuses session %s before minting any id', (se
   expect(newId).not.toHaveBeenCalled();
 });
 
+it('F41b: refuses a pay-back whose only leg has no session', () => {
+  expect(() => finalizeOrder(draft([{ ...cash, sessionId: undefined }], 30))).toThrow('finalize: a pay-back leg is not in one session');
+});
+
 it('F44: a second attempt changes only attempt', () => {
   const order = finalizeOrder(draft([cash, external], 130));
   assertEnvelope(order);
@@ -191,4 +195,27 @@ it('F0: without the marker, cash still gives change and external cannot cover ch
   expect(order.payments[0]).toStrictEqual({ id: order.payments[0].id, sessionId: 's-1', method: 'cash', amountMinor: 70, tenderedMinor: 100, changeMinor: 30 });
   assertEnvelope(order);
   expect(() => finalizeOrder({ ...draft([external], 30), reopenedFor: undefined })).toThrow('finalize: change exceeds cash');
+});
+
+it('F0x: an exactly paid marked draft stores the same payments as an unmarked draft', () => {
+  const order = draft([cash, external], 0);
+  let nextId = 0;
+  const newId = () => `id-${++nextId}`;
+  const marked = finalizeOrder(order, { newId });
+  nextId = 0;
+  const unmarked = finalizeOrder({ ...order, reopenedFor: undefined }, { newId });
+  expect(marked).not.toHaveProperty('refundDueMinor');
+  for (const leg of marked.payments) {
+    expect(leg).not.toHaveProperty('paidBackMinor');
+    expect(leg).not.toHaveProperty('paidBackKind');
+  }
+  expect(marked.payments).toStrictEqual(unmarked.payments);
+});
+
+it('E0: the envelope sends an ordinary zero-amount cash leg', () => {
+  const order = finalizeOrder({ ...draft([external, { ...cash, amountMinor: 20 }], 20), reopenedFor: undefined });
+  expect(order.payments[1]).not.toHaveProperty('paidBackMinor');
+  expect(toOrderCreateEnvelope(order, 'dev-1').payload.payments).toContainEqual(expect.objectContaining({
+    clientPaymentId: order.payments[1].id, method: 'cash', amountMinor: 0,
+  }));
 });

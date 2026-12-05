@@ -6,6 +6,7 @@ import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
 import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
 import { addPosOrderCollection } from './open';
 import { addPosOrderCollectionTests, olderCollection } from './open.test-helper';
+import { storeOrderLeft } from './store-order-left';
 import { canCancelOnStore, canPayRestOnStore, canReverseOnStore, recordedLegs, settledOnStore, unrecordedLegs } from './store-settlement';
 import type { PosOrder, PosOrderStoreSettlement } from './types';
 import { uuidv7 } from './uuidv7';
@@ -23,6 +24,35 @@ function refused(overrides: Partial<PosOrder> = {}, data: Record<string, unknown
 }
 const settlement = (state: PosOrderStoreSettlement['state'], kind: PosOrderStoreSettlement['kind'] = 'cancel'): PosOrderStoreSettlement =>
   ({ kind, state, attemptId: uuidv7(), at: '2026-11-25T10:00:00.000Z' });
+
+const paidBackPayments: PosOrder['payments'] = [
+  { id: 'cash', method: 'cash', amountMinor: 0, paidBackMinor: 100, paidBackKind: 'cash_returned' },
+  { id: 'external', method: 'external', amountMinor: 70, paidBackMinor: 30, paidBackKind: 'terminal_refund_owed' },
+];
+
+it('S1: one recorded leg holds the external payment and prevents cancellation', () => {
+  const order = refused({ payments: paidBackPayments }, { orderId: 'o1', recorded: 1 });
+  expect(storeOrderLeft(order)?.recordedMinor).toBe(70);
+  expect(recordedLegs(order)).toEqual([paidBackPayments[1]]);
+  expect(unrecordedLegs(order)).toEqual([]);
+  expect(canCancelOnStore(order)).toBe(false);
+});
+
+it('S2: without a recorded count, only the external payment remains unrecorded', () => {
+  const order = refused({ payments: paidBackPayments });
+  expect(storeOrderLeft(order)?.recordedMinor).toBe(0);
+  expect(recordedLegs(order)).toEqual([]);
+  expect(unrecordedLegs(order)).toEqual([paidBackPayments[1]]);
+});
+
+it('S3: an ordinary cash leg given entirely as change still counts as recorded', () => {
+  const order = refused({ payments: [
+    { id: 'external', method: 'external', amountMinor: 100 },
+    { id: 'cash', method: 'cash', amountMinor: 0, tenderedMinor: 20, changeMinor: 20 },
+  ] }, { orderId: 'o1', recorded: 2 });
+  expect(recordedLegs(order)).toEqual(order.payments);
+  expect(storeOrderLeft(order)?.recordedMinor).toBe(100);
+});
 
 it('row 15: offer reverse only for positive recorded legs and resumable settlements', () => {
   const order = refused({}, { orderId: '115', recorded: 1 });

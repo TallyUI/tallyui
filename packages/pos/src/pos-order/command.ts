@@ -3,6 +3,7 @@ import type { OrderCreateEnvelope, OrderCreateLine, OrderCreateMeta, OrderCreate
 import { MICROS_PER_MINOR, roundMicrosToMinor, taxMicros } from '../tax/exact';
 import { woocommerceChargeTaxMinor, woocommerceLine } from '../order/woocommerce-tax';
 import type { LineTaxLine } from '../order/types';
+import { sentPayments } from './pay-back';
 import type { PosOrder, PosOrderLine } from './types';
 
 /** The highest order.create version this till sends; pos_orders' sentVersion and downgradedFrom maxima must equal it. */
@@ -286,7 +287,7 @@ function createEnvelope(order: PosOrder, deviceId: string, attempt: number, opti
           ({ clientLineId: lineId, discountMinor, discountTaxMinor })) } : {}),
       })) } : {}),
       // Desk ruling Q6 (5 Dec 2026): keep legs paid back to zero locally, never send them or their rounding entries.
-      payments: order.payments.filter((payment) => !(payment.amountMinor === 0 && (payment.paidBackMinor ?? 0) > 0)).map((payment) => ({
+      payments: sentPayments(order.payments).map((payment) => ({
         clientPaymentId: payment.id, method: payment.method, amountMinor: payment.amountMinor,
         ...(payment.tenderedMinor !== undefined ? { tenderedMinor: payment.tenderedMinor } : {}),
         ...(payment.changeMinor !== undefined ? { changeMinor: payment.changeMinor } : {}),
