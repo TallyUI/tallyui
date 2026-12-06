@@ -157,7 +157,7 @@ it('B3: refuses removal of the last line even when a fee would keep the total po
   expectRefused(sale, REOPEN_LAST_LINE);
   expect(sale.current.order).toMatchObject({ totalMinor: 110, lineItems: [{ unitPriceMinor: 100 }], fees: [{ name: 'Fee', amountMinor: 10 }] });
   await act(async () => { await sale.current.complete(); });
-  expect(sale.current.error).toBe(REOPEN_LINE_UNAVAILABLE);
+  expect(sale.current.error).toBe(REOPEN_LINE_UNAVAILABLE_DISCARD);
 });
 
 it.each([
