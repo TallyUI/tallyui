@@ -1,0 +1,27 @@
+---
+title: PaidBackToast
+description: Shows the total paid back on a discarded sale and any refunds the cashier must make on a terminal.
+---
+
+## Import
+
+```tsx
+import { PaidBackToast } from '@tallyui/components';
+```
+
+## Usage
+
+```tsx
+<PaidBackToast paidBack={sale.paidBack} />
+```
+
+Mount it once near the end of the screen's root view. After the cashier confirms a discard and the sale clears, it shows the total paid back. If only cash was returned, it closes after 4 seconds. If a terminal refund is owed, it lists each refund and stays until the cashier closes it. An event already present at mount does not show.
+
+A host that does not mount it shows no toast. The register panel and the Z still list owed terminal refunds.
+
+## Props
+
+| Prop | Type | Default | Description |
+|------|------|---------|-------------|
+| `paidBack` | `SalePaidBack \| null` | required | `useSale().paidBack`: the last successful pay-back, or `null` before any; a new `seq` shows it again |
+| `testID` | `string` | `'paid-back-toast'` | Test identifier |

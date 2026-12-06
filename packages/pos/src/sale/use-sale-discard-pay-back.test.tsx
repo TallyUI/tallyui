@@ -275,3 +275,15 @@ it('D19: a skipped zero cash leg does not keep the paid-back original on the Z',
   expect(closure.breakdowns.transaction_count).toBe(0);
   expect(closure.till_expected.cash).toBe(float);
 });
+
+it('D20: only a successful discard publishes the total and terminal refunds', async () => {
+  const { sale } = await reopened(mixed, { paymentMethods: [{ ...paymentMethodOf('external'), title: ' Desk card ' }] });
+  const draft = sale.current.order;
+  await payBack(sale);
+  const event = { currency, totalMinor: 100, refunds: [{ minor: 60, method: 'Desk card' }], seq: 1 };
+  expect(sale.current.paidBack).toStrictEqual(event);
+  await writeOrderDraft(db.order_drafts, draft);
+  await act(async () => { expect(await sale.current.resume(draft.id)).toBeNull(); });
+  await act(async () => { expect(await sale.current.discardAndPayBack()).toBe(DISCARD_PAY_BACK_DONE); });
+  expect(sale.current.paidBack).toStrictEqual(event);
+});

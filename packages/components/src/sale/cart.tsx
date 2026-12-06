@@ -21,6 +21,7 @@ import { ShoppingCartIcon } from '../ui';
 import { useT } from '../i18n';
 import { useShortcut } from '../shell/shortcuts';
 import { saleErrorText } from './sale-error-text';
+import { DiscardPayBack } from './discard-pay-back';
 
 /** `taxLabel` names each tax row; VAT isn't universal, so a platform passes its own (medusapos passes `VAT ${rate}%`). */
 export function Cart({ sale, taxLabel = (ratePpm: number) => `Tax ${ratePpm / 10000}%`, taxDisplay = 'itemized', canEditPrice = false, onPriceChange, quickDiscounts, taxClasses, afterSubtotal, showTotal = true, couponDiscountMinor, orderActions = true, orderDiscountChips = true, checkout, noteSheet, tenderLedger, picker, lineEditor = 'inline',
@@ -314,6 +315,7 @@ export function Cart({ sale, taxLabel = (ratePpm: number) => `Tax ${ratePpm / 10
         fees={money(fees.reduce((sum, row) => sum + row.amountMinor, 0))}
         shipping={money(shipping.reduce((sum, row) => sum + row.amountMinor, 0))}
         taxLines={taxRows} taxInclusive={order.taxExempt === true ? undefined : totals.taxInclusive} afterSubtotal={afterSubtotal} showTotal={showTotal} />
+      <DiscardPayBack sale={sale} testID="cart-discard-pay-back" />
       {sale.error ? <Text accessibilityRole="alert" className="text-destructive">{saleErrorText(t, sale.error)}</Text> : null}
       {reasonAlert && sale.taxExemptReasonMissing ? <>
         <Text accessibilityRole="alert" testID="cart-tax-exempt-reason-alert" className="text-destructive">

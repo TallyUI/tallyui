@@ -4,7 +4,7 @@ export { REOPEN_LINE_UNAVAILABLE_CANCEL } from './use-sale';
 export { goneLineWayOut, type GoneLineWayOut } from './gone-line';
 export { openSales, isPartlyPaid } from './open-sales';
 export type { OpenSale } from './open-sales';
-export type { SaleStage, SaleWarning } from './use-sale';
+export type { SaleStage, SaleWarning, SalePaidBack } from './use-sale';
 export { COUPONS_UNSUPPORTED, COUPONS_NEED_CONNECTION } from './discount-codes';
 export type { SaleDiscountCodes, SaleDiscountState } from './discount-codes';
 export { createStorePricedDiscountCodes } from './store-priced-discount-codes';

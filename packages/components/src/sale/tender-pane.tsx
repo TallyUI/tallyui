@@ -19,6 +19,7 @@ import { QUICK_CASH_STEPS } from '../checkout/cash-tendered';
 import { useT } from '../i18n';
 import { useShortcutBlock } from '../shell/shortcuts';
 import { saleErrorText } from './sale-error-text';
+import { DiscardPayBack } from './discard-pay-back';
 import { DIGIT_ROWS, Keypad } from '../input/keypad';
 import { offeredMethods, tenderOf } from './offered-methods';
 import { heldTillLeg } from './held-leg';
@@ -594,6 +595,7 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
         : <Text key={leg.id} testID={`tender-leg-${leg.id}-refused-refund`} className="text-foreground">{cancelLine(t, money, leg, legDescriptor(tillMethods, leg), false, leg.amountMinor, legTitle(methods, leg))}</Text>)}
     </> : null}
     {goneLine ? <Text testID="tender-line-unavailable" className="text-destructive">{t({ remove: 'pos_checkout.line_unavailable', discard: 'pos_checkout.line_unavailable_discard', cancel_payment: 'pos_checkout.line_unavailable_cancel' }[goneLineWayOut(order) ?? 'remove'])}</Text> : null}
+    <DiscardPayBack sale={sale} testID="tender-discard-pay-back" />
     <Pressable testID="tender-complete" accessibilityRole="button" disabled={!canComplete} onPress={sale.complete}
       className={cn('rounded-md bg-primary px-4 py-3', !canComplete && 'opacity-50')}>
       <Text className="text-center font-semibold text-primary-foreground">{t('tender.complete_sale')}</Text>

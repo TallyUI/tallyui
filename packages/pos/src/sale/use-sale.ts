@@ -42,6 +42,7 @@ export type SaleStage = { kind: 'cart' } | { kind: 'tender'; method: 'cash' | 'e
   | { kind: 'receipt'; order: SentOrder; posOrder: PosOrder };
 /** An event, not a state: seq grows by one on every warning so a host can show each one once. */
 export type SaleWarning = { kind: 'backorder'; name: string; seq: number };
+export type SalePaidBack = { currency: string; totalMinor: number; refunds: { minor: number; method?: string }[]; seq: number };
 /** TallyUI finalizeOrder's refusal below order.create v2 (c19a203), shown when the discount is applied; finalize stays the backstop. */
 export const DISCOUNTS_UNSUPPORTED = 'finalize: discounts are not supported by the server yet (order.create v2)';
 /** Every sale change refuses with this while a completion is pending (see `complete()`). */
@@ -306,6 +307,8 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   const [saleError, setError] = useState<string | null>(null);
   const [warning, setWarning] = useState<SaleWarning | null>(null);
   const warningSeq = useRef(0);
+  const [paidBack, setPaidBack] = useState<SalePaidBack | null>(null);
+  const paidBackSeq = useRef(0);
   function warn(name: string) {
     setWarning({ kind: 'backorder', name, seq: ++warningSeq.current });
   }
@@ -829,6 +832,8 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     order, stage, error,
     /** Last backorder warning after an add or quantity raise past stock on a notify product with preventOverselling on. Never cleared; compare seq for the host-placed toast (A2). */
     warning,
+    /** Last successful discardAndPayBack(), for the host-placed PaidBackToast; never cleared, compare seq */
+    paidBack,
     idle,
     /** #722: the address the sale's customer is taxed by (WooCommerce's `tax_based_on`), for a "Tax based on" panel; undefined without `taxContextFor`. */
     taxLocation,
@@ -1753,13 +1758,14 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     async discardAndPayBack(): Promise<string | null> {
       if (locked()) return SALE_SAVING;
       setSaving(true);
+      let captured!: Omit<SalePaidBack, 'seq'>;
       const save = async (): Promise<string | null | { refusal: string }> => {
         const preview = discardPayBack();
         if (!preview) return REOPEN_DISCARD_PAY_BACK_UNAVAILABLE;
         if ('refusal' in preview) return preview.refusal;
         const { orders, session } = opts;
         if (!orders) return DISCARD_PAY_BACK_FAILED;
-        const { id, payments } = builderNow.current.getSnapshot();
+        const { id, payments, currency } = builderNow.current.getSnapshot();
         if (!session || (await readSession(session.sessions, session.id))?.status !== 'open') return REOPEN_SESSION_CLOSED;
         if ((await readFresh(orders, { selector: { saleId: id } })).some((row) => row.id !== id)) return DISCARD_PAY_BACK_DONE;
         const doc = await orders.findOne(id).exec();
@@ -1789,7 +1795,13 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         });
         if (refusal) return refusal;
         try { await (await opts.drafts?.findOne(id).exec())?.remove(); } catch { /* The original already records the pay-back. */ }
-        return stale ? first : null;
+        if (stale) return first;
+        const methods = opts.paymentMethods ?? defaultPaymentMethods();
+        captured = { currency, totalMinor: preview.totalMinor, refunds: preview.cuts.filter((cut) => cut.kind === 'terminal_refund_owed').map((cut) => {
+          const leg = payments.find((payment) => payment.id === cut.paymentId)!;
+          return { minor: cut.minor, method: payBackDescriptor(methods, leg)?.title?.trim() || undefined };
+        }) };
+        return null;
       };
       const attempt = save().catch(() => DISCARD_PAY_BACK_FAILED);
       inFlight.current = attempt.then(() => undefined);
@@ -1797,6 +1809,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       inFlight.current = null;
       setSaving(false);
       if (typeof outcome !== 'string') resetSale();
+      if (outcome === null) setPaidBack({ ...captured, seq: ++paidBackSeq.current });
       const refusal = typeof outcome === 'string' ? outcome : outcome?.refusal ?? null;
       if (refusal) setError(refusal);
       return refusal;
