@@ -2,7 +2,11 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { encodeThermalTemplate as entryEncode, renderEscpos as entryRender } from '../../index';
+import type { ReceiptData } from '../../receipt/types';
+import { DEFAULT_RECEIPT_TEMPLATES } from '../../receipt-template/default-templates';
 import { parseXml } from '../../receipt-template/parse-xml';
+import { receiptTemplateData } from '../../receipt-template/template-data';
+import { encodeEscPos } from './encode';
 import { encodeThermalTemplate, renderEscpos, type RenderEscposOptions } from '../index';
 import { resolveCodePage, type EscPosCodePage } from './code-page';
 
@@ -224,6 +228,119 @@ describe('renderEscpos: layout rules', () => {
     expect(count(bytes, [GS, 0x6b])).toBe(0);
     expect(count(bytes, [LF])).toBe(0);
     expect(strip(bytes)).toEqual([]);
+  });
+});
+
+describe('renderEscpos: money and cut (vendurepos thermal bug)', () => {
+  const receipt: ReceiptData = {
+    schemaVersion: '1.4.0', currency: 'EUR',
+    software: { name: 'TallyUI', plugin_version: '', app_version: '3.12.0', app_build: '', platform: 'web' },
+    header: { storeName: 'Corner Cafe', orderNumber: '1001', date: '2026-11-10T09:30:00.000Z' },
+    register: { id: '', name: '' },
+    fiscal: { document_type: 'sale', is_reprint: false, reprint_count: 0, qr_payload: '' },
+    lineItems: [{
+      name: 'Tea', sku: 'TEA', quantity: 2, unitPriceMinor: 952, lineTotalMinor: 1904, displayAmountMinor: 1904,
+      displayDiscounts: [],
+    }],
+    fees: [], shipping: [{ name: 'Delivery', amountMinor: 2450 }], discounts: [], orderDiscountMinor: 0,
+    totals: { taxInclusive: false, subtotalMinor: 1904, discountMinor: 0, taxLines: [], taxMinor: 0, totalMinor: 4354 },
+    payments: [{ method: 'cash', amountMinor: 4354 }], changeDueMinor: 0, footer: {},
+  };
+  const formatDate = (iso: string) => iso.slice(0, 10);
+  const data = receiptTemplateData(receipt, { formatDate });
+  const template = DEFAULT_RECEIPT_TEMPLATES['58mm'];
+
+  it.each([['58mm', 32], ['80mm', 48]] as const)('M1 right-aligns the cp437 total on %s', (paper, columns) => {
+    const lines = strip(encodeThermalTemplate(DEFAULT_RECEIPT_TEMPLATES[paper], data));
+    expect(lines.join('\n')).not.toContain('?');
+    const total = lines.find((line) => line.startsWith('Total'));
+    expect(total).toHaveLength(columns);
+    expect(total).toMatch(/EUR 43\.54$/);
+  });
+
+  it('M2 prints the same total amount bytes as encodeEscPos', () => {
+    const expected = seq('EUR 43.54');
+    for (const bytes of [encodeThermalTemplate(template, data), encodeEscPos(receipt, { columns: 32, formatDate })]) {
+      const total = find(bytes, seq('Total'));
+      expect(total).toBeGreaterThan(-1);
+      const line = bytes.slice(total, bytes.indexOf(LF, total));
+      const amount = find(line, expected);
+      expect(Array.from(line.slice(amount, amount + expected.length))).toEqual(expected);
+    }
+  });
+
+  it('M3 keeps the euro byte on cp858', () => {
+    const bytes = encodeThermalTemplate(template, data, { codePage: 'cp858' });
+    expect(bytes).toContain(0xd5);
+    expect(strip(bytes, resolveCodePage('cp858')).join('\n')).not.toMatch(/EUR|\?/);
+  });
+
+  it('W1 keeps a large euro total on one full 58mm line', () => {
+    const large = receiptTemplateData({ ...receipt, totals: { ...receipt.totals, totalMinor: 1234567 } }, { formatDate });
+    const lines = strip(encodeThermalTemplate(template, large));
+    const totals = lines.filter((line) => line.startsWith('Total'));
+    expect(totals).toHaveLength(1);
+    expect(totals[0]).toHaveLength(32);
+    expect(totals[0]).toMatch(/EUR 12,345\.67$/);
+    expect(lines.map((line) => line.trim())).not.toContain('EUR');
+  });
+
+  it('W2 keeps a trailing currency code with its amount', () => {
+    const xml = '<receipt paper-width="32"><row><col width="*">Total</col><col width="12" align="right">12.345,67 €</col></row></receipt>';
+    expect(strip(render(xml))).toEqual(['Total' + ' '.repeat(14) + '12.345,67 EUR']);
+  });
+
+  it('W3 wraps fixed columns when there is no room to widen', () => {
+    const xml = '<receipt paper-width="10"><row><col width="5">abcdefgh</col><col width="5">x</col></row></receipt>';
+    expect(strip(render(xml))).toEqual(['abcde' + ' '.repeat(5), 'fgh  x    ']);
+  });
+
+  it('W4 lets the star column keep its own text', () => {
+    const xml = '<receipt paper-width="14"><row><col width="*">ab</col><col width="10" align="right">abcdefghijklmn</col></row></receipt>';
+    expect(strip(render(xml))).toEqual(['  abcdefghijkl', 'ab' + ' '.repeat(10) + 'mn']);
+  });
+
+  it('W5 borrows from the last star column first', () => {
+    const xml = '<receipt paper-width="10"><row><col width="*">A</col><col width="*">B</col><col width="2">123</col></row></receipt>';
+    expect(strip(render(xml))).toEqual(['A   B  123']);
+  });
+
+  it('W6 keeps the full name on the last line while a long SKU wraps', () => {
+    const xml = '<receipt paper-width="32"><row><col width="*">Flat white large oat</col><col width="8">SKU-ABCDEFGHIJKLMNOPQRSTUVW</col></row></receipt>';
+    expect(strip(render(xml))).toEqual([
+      ' '.repeat(20) + 'SKU-ABCDEFGH',
+      ' '.repeat(20) + 'IJKLMNOPQRST',
+      'Flat white large oatUVW' + ' '.repeat(9),
+    ]);
+  });
+
+  it('W7 lends nothing from an overflowing star column', () => {
+    const xml = '<receipt paper-width="10"><row><col width="*">ABCDEFG</col><col width="4">123456</col></row></receipt>';
+    expect(strip(render(xml))).toEqual(['ABCDEF1234', 'G     56  ']);
+  });
+
+  it('W8 keeps the indent when a left-aligned star column lends space', () => {
+    const xml = '<receipt paper-width="11"><row><col width="*" align="left">  ABCD</col><col width="4">123456</col></row></receipt>';
+    expect(strip(render(xml))).toEqual(['      12345', '  ABCD6    ']);
+  });
+
+  it('C1 omits only the trailing cut when cutting is disabled', () => {
+    const bytes = encodeThermalTemplate(template, data);
+    expect(tail(bytes, 4)).toEqual(seq(GS, 'V', 0x42, 0));
+    const uncut = encodeThermalTemplate(template, data, { cut: false });
+    expect(count(uncut, seq(GS, 'V'))).toBe(0);
+    expect(uncut).toEqual(bytes.slice(0, -4));
+  });
+
+  it('C2 pulses the drawer once without a cut', () => {
+    const bytes = encodeThermalTemplate(template, data, { openDrawer: true, cut: false });
+    expect(count(bytes, seq(ESC, 'p', 0, 0x19, 0xfa))).toBe(1);
+    expect(count(bytes, seq(GS, 'V'))).toBe(0);
+  });
+
+  it('F2 centres the folded barcode text fallback', () => {
+    const bytes = render('<receipt paper-width="32"><barcode type="upca">€5</barcode></receipt>');
+    expect(strip(bytes)).toContain(' '.repeat(13) + 'EUR 5');
   });
 });
 
