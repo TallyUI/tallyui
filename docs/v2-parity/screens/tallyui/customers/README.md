@@ -6,6 +6,8 @@ over stub `create` and `update` calls that answer after 300 ms), Playwright Chro
 and dark (`colorScheme`). 720 rather than 800 high: at 800 the first ten rows fit without scrolling, so the next page
 could never load (see `e2e/web/customers.spec.ts`).
 
+The dark shots come from a page loaded in dark (u7), not from switching the scheme on a page already loaded.
+
 Retake: `pnpm exec playwright test e2e/web/customers.spec.ts --project=chromium --workers=1`
 
 - `tallyui-customers-light.jpg`, `tallyui-customers-dark.jpg`: the first page, Abbott to Fletcher, with Foster cut
@@ -38,11 +40,12 @@ the first 10 rows without scrolling, rows 11 to 25 cannot be reached except by s
 - v2's Add customer is an icon button in the header bar beside the settings and notification icons; TallyUI's is a
   filled text button before the search field.
 - v2's search has a magnifier icon and stops at about half the width; TallyUI's has no icon and fills the row.
-- Dark: the dialog's close X is dark grey on the dark panel and barely shows, and the Add customer button's dark text
-  on indigo is low in contrast.
+- Dark: the dialog's close X is near-black on the near-black panel and barely shows, and the Add customer button's
+  dark indigo text on a light indigo fill is low in contrast (the dialog's Add Customer save button is the same).
 - TallyUI shows two header bars, "pos" and "Customers", above the list; v2 has one search row at the top and a left
   navigation sidebar.
-- Dark: the avatar initials are dark indigo on a light indigo circle and low in contrast.
+- Dark: the avatar initials are dark indigo on a light indigo circle, the same pairing as the button, and low in
+  contrast.
 
 The repo has no v2 shot of the customer editor form: `customer-create.jpg` shows only the cart menu's "Add new
 customer" entry. So the Add and Edit shots have no v2 counterpart to stand beside.

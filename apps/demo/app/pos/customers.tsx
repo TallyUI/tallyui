@@ -66,6 +66,8 @@ export default function CustomersScreen() {
   const [target, setTarget] = useState<Customer | undefined>();
   const [taxIds, setTaxIds] = useState<CustomerTaxId[]>([]);
   const nextId = useRef(0);
+  const store = useRef(CUSTOMERS);
+  const write = (fn: (list: Customer[]) => Customer[]) => { store.current = fn(store.current); setCustomers(store.current); };
 
   const needle = query.trim().toLowerCase();
   const matches = customers.filter((customer) => `${customer.name}\n${customer.email ?? ''}`.toLowerCase().includes(needle));
@@ -76,20 +78,20 @@ export default function CustomersScreen() {
   const create = (input: CustomerInput) => later(() => {
     nextId.current += 1;
     const created: Customer = { ...input, id: `new-${nextId.current}`, name: nameOf(input), createdAt: CREATED_AT };
-    setCustomers((list) => [created, ...list]);
+    write((list) => [created, ...list]);
     return created;
   });
   const update = (id: string, patch: CustomerPatch) => later(() => {
-    const stored = customers.find((customer) => customer.id === id);
+    const stored = store.current.find((customer) => customer.id === id);
     if (!stored) throw new Error(`No customer ${id}`);
     const merged: Customer = { ...stored, ...patch };
     if ('firstName' in patch || 'lastName' in patch) merged.name = nameOf(merged);
-    setCustomers((list) => list.map((customer) => (customer.id === id ? merged : customer)));
+    write((list) => list.map((customer) => (customer.id === id ? merged : customer)));
     return merged;
   });
   const saved = (customer: Customer) => {
     // CustomerEditor's Save does not send the tax-id rows, so the demo stores them on the saved customer here.
-    setCustomers((list) => list.map((row) => (row.id === customer.id ? { ...row, taxIds } : row)));
+    write((list) => list.map((row) => (row.id === customer.id ? { ...row, taxIds } : row)));
     setOpen(false);
   };
 

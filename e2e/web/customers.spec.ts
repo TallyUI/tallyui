@@ -20,11 +20,7 @@ test.afterEach(() => {
 
 async function shoot(page: Page, name: string) {
   mkdirSync(DIR, { recursive: true });
-  for (const colorScheme of ['light', 'dark'] as const) {
-    await page.emulateMedia({ colorScheme });
-    await page.screenshot({ path: `${DIR}/${name}-${colorScheme}.jpg`, type: 'jpeg', quality: 70 });
-  }
-  await page.emulateMedia({ colorScheme: 'light' });
+  await page.screenshot({ path: `${DIR}/${name}-light.jpg`, type: 'jpeg', quality: 70 });
 }
 
 const field = (page: Page, placeholder: string) => page.getByTestId('customers-editor-dialog').getByPlaceholder(placeholder, { exact: true });
@@ -105,4 +101,22 @@ test('(u6) Save in Edit stores a changed tax id and keeps both addresses', async
   await expect(taxId).toHaveValue('GB111222333');
   await expect(page.getByTestId('customer-editor-form-addresses-shipping-fields-address1')).toHaveValue('Unit 3, Feeder Road');
   await expect(page.getByTestId('customer-editor-form-addresses-billing-summary')).toHaveText('9 Kiln Row, Bristol, BS1 5TR, GB');
+});
+
+test('(u7) dark shots come from a page loaded in dark: the list, Add filled in and Edit for Dan Bishop', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.goto('/pos/customers');
+  await expect(page.locator(ROWS)).toHaveCount(10);
+  const dark = (name: string) => page.screenshot({ path: `${DIR}/${name}-dark.jpg`, type: 'jpeg', quality: 70 });
+  await dark('tallyui-customers');
+  await page.getByTestId('customers-add').click();
+  await field(page, 'First name').fill('Nina');
+  await field(page, 'Last name').fill('Newman');
+  await field(page, 'email@example.com').fill('nina.newman@example.com');
+  await dark('tallyui-customer-add');
+  await page.getByTestId('customer-editor-cancel').click();
+  await expect(page.getByTestId('customers-editor-dialog')).toHaveCount(0);
+  await page.getByTestId('customers-list-row-dan-bishop').click();
+  await expect(page.getByTestId('customer-editor-form-tax-ids-0-value')).toHaveValue('GB123456789');
+  await dark('tallyui-customer-edit');
 });
