@@ -64,8 +64,19 @@ export function renderEscpos(ast: ReceiptNode, options: RenderEscposOptions = {}
   };
   const row = (cols: ColNode[]) => {
     const widths = rowWidths(cols, Math.floor(columns / style.width));
+    const texts = cols.map((col) => foldText(extractText(col.children).split(BREAK).join(' '), page));
+    texts.forEach((text, index) => {
+      if (cols[index].width === '*') return;
+      const longest = text.split(' ').reduce((max, word) => Math.max(max, word.length), 0);
+      for (let donor = cols.length - 1; donor >= 0 && widths[index] < longest; donor--) {
+        if (cols[donor].width !== '*') continue;
+        const take = Math.min(longest - widths[index], widths[donor] - 1);
+        widths[donor] -= take;
+        widths[index] += take;
+      }
+    });
     const cells = cols.map((col, i) => {
-      const text = foldText(extractText(col.children).split(BREAK).join(' '), page);
+      const text = texts[i];
       const indent = col.align === 'left' ? Math.min(leading(text), widths[i] - 1) : 0;
       return wrapText(text.slice(leading(text)), widths[i] - indent).map((cell) =>
         col.align === 'left' ? (' '.repeat(indent) + cell).padEnd(widths[i]) : cell.padStart(widths[i]));

@@ -275,6 +275,31 @@ describe('renderEscpos: money and cut (vendurepos thermal bug)', () => {
     expect(strip(bytes, resolveCodePage('cp858')).join('\n')).not.toMatch(/EUR|\?/);
   });
 
+  it('W1 keeps a large euro total on one full 58mm line', () => {
+    const large = receiptTemplateData({ ...receipt, totals: { ...receipt.totals, totalMinor: 1234567 } }, { formatDate });
+    const lines = strip(encodeThermalTemplate(template, large));
+    const totals = lines.filter((line) => line.startsWith('Total'));
+    expect(totals).toHaveLength(1);
+    expect(totals[0]).toHaveLength(32);
+    expect(totals[0]).toMatch(/EUR 12,345\.67$/);
+    expect(lines.map((line) => line.trim())).not.toContain('EUR');
+  });
+
+  it('W2 keeps a trailing currency code with its amount', () => {
+    const xml = '<receipt paper-width="32"><row><col width="*">Total</col><col width="12" align="right">12.345,67 €</col></row></receipt>';
+    expect(strip(render(xml))).toEqual(['Total' + ' '.repeat(14) + '12.345,67 EUR']);
+  });
+
+  it('W3 wraps fixed columns when there is no room to widen', () => {
+    const xml = '<receipt paper-width="10"><row><col width="5">abcdefgh</col><col width="5">x</col></row></receipt>';
+    expect(strip(render(xml))).toEqual(['abcde' + ' '.repeat(5), 'fgh  x    ']);
+  });
+
+  it('W4 leaves one character in the star column', () => {
+    const xml = '<receipt paper-width="14"><row><col width="*">ab</col><col width="10" align="right">abcdefghijklmn</col></row></receipt>';
+    expect(strip(render(xml))).toEqual(['aabcdefghijklm', 'b' + ' '.repeat(12) + 'n']);
+  });
+
   it('C1 omits only the trailing cut when cutting is disabled', () => {
     const bytes = encodeThermalTemplate(template, data);
     expect(tail(bytes, 4)).toEqual(seq(GS, 'V', 0x42, 0));

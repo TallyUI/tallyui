@@ -100,7 +100,8 @@ export function escpos(page: EscPosCodePage = resolveCodePage()): EscPosBuilder 
     align: (mode) => push(ESC, 0x61, mode === 'left' ? 0 : mode === 'center' ? 1 : 2),
     bold: (on) => push(ESC, 0x45, on ? 1 : 0),
     size: (width, height) => push(GS, 0x21, (clamp(width) << 4) | clamp(height)),
-    text: (value) => push(...Array.from(foldText(value, page), (char) =>
+    // foldText's no-break separator is for wrapping only; the printer gets a space, as in v2's normalisation.
+    text: (value) => push(...Array.from(foldText(value, page).replace(/\u00a0/g, ' '), (char) =>
       char.charCodeAt(0) < 0x80 ? char.charCodeAt(0) : 0x80 + page.high.indexOf(char))),
     feed: (lines) => push(ESC, 0x64, Math.min(255, Math.max(0, lines))),
     cut: (type = 'partial') => push(GS, 0x56, type === 'full' ? 0x41 : 0x42, 0),

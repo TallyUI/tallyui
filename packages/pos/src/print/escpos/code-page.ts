@@ -38,6 +38,7 @@ const CURRENCY_CODES: Record<string, string> = {
  * spaces to a space); an unambiguous currency symbol the page lacks becomes its ISO code, as in v2's
  * `format-money.ts`. A character the page has stays; `×` becomes `x`; an accented letter outside the
  * page loses its accent (`ź` → `z`); anything else prints as `?`.
+ * As in Intl's code display, a no-break space joins the code and amount so wrapping keeps them together; the builder prints it as a space.
  */
 export function foldText(text: string, page: EscPosCodePage): string {
   const normalized = text
@@ -45,13 +46,14 @@ export function foldText(text: string, page: EscPosCodePage): string {
     .replace(/[\u2018\u2019]/g, "'")
     .replace(/[\u201C\u201D]/g, '"')
     .replace(/[\u00A0\u202F\u2009\u2007]/g, ' ')
-    .replace(/\p{Sc}/gu, (symbol, offset: number, source: string) => {
+    .replace(/( ?)(\p{Sc})( ?)/gu, (match, before, symbol, after, offset: number, source: string) => {
       const code = CURRENCY_CODES[symbol];
-      if (!code || page.high.includes(symbol)) return symbol;
-      return (/\d/.test(source.charAt(offset - 1)) ? ' ' : '') + code + (/\d/.test(source.charAt(offset + 1)) ? ' ' : '');
+      if (!code || page.high.includes(symbol)) return match;
+      return (/\d/.test(source.charAt(offset - 1)) ? '\u00a0' : before) + code
+        + (/\d/.test(source.charAt(offset + match.length)) ? '\u00a0' : after);
     });
   return Array.from(normalized, (char) => {
-    if (char === '\n' || PRINTABLE_ASCII.test(char) || page.high.includes(char)) return char;
+    if (char === '\n' || char === '\u00a0' || PRINTABLE_ASCII.test(char) || page.high.includes(char)) return char;
     if (char === '\u00D7') return 'x';
     const base = char.normalize('NFD').replace(/[\u0300-\u036F]/g, '');
     return PRINTABLE_ASCII.test(base) ? base : '?';
