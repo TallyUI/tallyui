@@ -94,7 +94,7 @@ function VariationPopoverBlock() {
 export function Catalogue<Doc>({ products, traits, currency, onSelect, statusText, statusAccessory, searchAccessory, lastSyncedAt, loading, pullError, lastStockCheckAt, hour12, minCodeLength, onCodeMiss,
   viewState, defaultViewState, loadViewState, saveViewState, onViewStateError, onStateChange, showViewToggle = false, items, onQueryChange, onResultsChange, showCategoryNav = false, categoryBrowse = 'chips', categories, pickAnyOptions = false,
   cartLines, showFilterBar = false, filterChips = ['inStock'], inStockKeepsBackorder = false, termPills = false, termPicks: termPicksProp, onTermPicksChange,
-  filterBarAccessory, filterBarWrap, filterChipIcon, footer,
+  filterBarAccessory, filterBarWrap, filterChipIcon, filterGroupIcon, footer,
   filters: filtersProp, onFiltersChange, variationsStyle = 'list', cameraScan = false, cameraScanner, tableRow, rowsSlot, tileFields, searchDebounceMs = 0, searchText }: {
   products: Doc[];
   traits: ProductTraits<Doc>;
@@ -178,6 +178,8 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
   filterBarWrap?: boolean;
   /** With showFilterBar, an app glyph before a chip's label (ProductFilterBar `chipIcon`). */
   filterChipIcon?: (chip: ProductFilterChip) => ReactElement | null;
+  /** With showFilterBar and termPills, an app glyph before a term group pill's label (ProductFilterBar `groupIcon`), keyed by group id. */
+  filterGroupIcon?: (groupId: string) => ReactElement | null;
   /** With the In Stock pill on, keep 'backorder' products in the grid (only 'out_of_stock' is dropped). Default false: WCPOS v2's pill is stock_status 'instock' and drops backorders too. */
   inStockKeepsBackorder?: boolean;
   /** With showFilterBar, a term pill per term group (traits.getTerms) after the chips: `true` for every group the listed
@@ -603,7 +605,7 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
         ) : searchInput}
         {showFilterBar ? <ProductFilterBar value={filters} onChange={changeFilters}
           accessory={filterBarAccessory}
-          wrap={filterBarWrap} chipIcon={filterChipIcon}
+          wrap={filterBarWrap} chipIcon={filterChipIcon} groupIcon={filterGroupIcon}
           chips={filterChips.filter((chip) => (chip !== 'featured' || traits.getFeatured !== undefined)
             && (chip !== 'onSale' || traits.salePrices !== false))}
           termGroups={termGroups.length > 0 ? termGroups.map((group) => ({

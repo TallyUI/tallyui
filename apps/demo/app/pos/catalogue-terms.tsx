@@ -1,5 +1,6 @@
 // The term pills proof: a pill per term group (here Brand and Colour, demo-local terms), each a single-select search.
-import { View } from 'react-native';
+// The Brand pill carries a folder glyph via filterGroupIcon, standing in for v2's folder.
+import { Text, View } from 'react-native';
 import { Stack } from 'expo-router';
 import { Catalogue } from '@tallyui/components';
 import { medusaConnector } from '@tallyui/connector-medusa';
@@ -30,7 +31,8 @@ export default function CatalogueTermsScreen() {
       <TaxProvider {...taxProviderProps(settings)}>
         <View className="flex-1 bg-background" testID="catalogue-terms-screen">
           <Stack.Screen options={{ title: 'Catalogue terms' }} />
-          <Catalogue products={products} traits={traits} currency="EUR" lastSyncedAt={null} showFilterBar termPills onSelect={() => {}} />
+          <Catalogue products={products} traits={traits} currency="EUR" lastSyncedAt={null} showFilterBar termPills
+            filterGroupIcon={(id) => (id === 'brand' ? <Text>📁</Text> : null)} onSelect={() => {}} />
         </View>
       </TaxProvider>
     </ConnectorProvider>

@@ -223,3 +223,47 @@ describe('wrapping and chip icons', () => {
     expect(screen.getByTestId('chip-icon-inStock')).toBeTruthy();
   });
 });
+
+describe('groupIcon', () => {
+  const termGroups = [
+    { id: 'brand', label: 'Brand', options: [{ value: 'acme', label: 'Acme' }], onChange: vi.fn() },
+    { id: 'colour', label: 'Colour', options: [{ value: 'blue', label: 'Blue' }], onChange: vi.fn() },
+  ];
+  const props = { value: DEFAULT_PRODUCT_FILTERS, onChange: vi.fn(), termGroups };
+
+  it('G1: draws only the supplied group glyph, before the label', () => {
+    render(<ProductFilterBar {...props} groupIcon={(id) => id === 'brand' ? <span data-testid="glyph-folder" /> : null} />);
+    const icon = screen.getByTestId('chip-icon-group-brand');
+    expect(screen.getByTestId('filter-chip-group-brand').contains(icon)).toBe(true);
+    expect(icon.contains(screen.getByTestId('glyph-folder'))).toBe(true);
+    expect(icon.compareDocumentPosition(screen.getByText('Brand'))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(screen.queryByTestId('chip-icon-group-colour')).toBeNull();
+  });
+
+  it('G2: omits group icon wrappers for missing or null glyphs', () => {
+    const { rerender } = render(<ProductFilterBar {...props} />);
+    expect(screen.queryAllByTestId(/^chip-icon-group-/)).toHaveLength(0);
+    rerender(<ProductFilterBar {...props} groupIcon={() => null} />);
+    expect(screen.queryAllByTestId(/^chip-icon-group-/)).toHaveLength(0);
+  });
+
+  it('G3: still picks a term from a group with a glyph', () => {
+    render(<><ProductFilterBar {...props} groupIcon={() => <span />} /><PortalHost /></>);
+    press('filter-chip-group-brand');
+    press('filter-chip-group-brand-acme');
+    expect(termGroups[0].onChange).toHaveBeenCalledExactlyOnceWith('acme');
+  });
+
+  it('G4: keeps built-in chip and group glyphs separate', () => {
+    const { rerender } = render(<ProductFilterBar {...props} onTermPress={vi.fn()} groupIcon={() => <span />} />);
+    expect(screen.queryAllByTestId(/^chip-icon-(?!group-)/)).toHaveLength(0);
+    rerender(<ProductFilterBar {...props} chipIcon={() => <span />} />);
+    expect(screen.queryAllByTestId(/^chip-icon-group-/)).toHaveLength(0);
+  });
+
+  it('G5: keeps the glyph out of the group pill\'s accessible name', () => {
+    render(<ProductFilterBar {...props} groupIcon={() => <span aria-label="Folder" />} />);
+    expect(screen.getByRole('button', { name: 'Brand' })).toBe(screen.getByTestId('filter-chip-group-brand'));
+    expect(screen.getByTestId('chip-icon-group-brand')).toBeTruthy();
+  });
+});
