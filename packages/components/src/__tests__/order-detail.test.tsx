@@ -1,9 +1,16 @@
 import { describe, it, expect, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { useEffect } from 'react';
+import { forwardRef, useEffect, type ElementType } from 'react';
 import { Text } from 'react-native';
 import { PortalHost } from '@tallyui/primitives';
 import { OrderDetail } from '../order/order-detail';
+
+vi.mock('react-native', async (importOriginal) => {
+  const rn = await importOriginal<typeof import('react-native')>();
+  const withClass = (Base: ElementType) => forwardRef((props: { className?: string }, ref) =>
+    <Base ref={ref} {...props} dataSet={{ class: props.className }} />);
+  return { ...rn, Text: withClass(rn.Text) };
+});
 
 describe('OrderDetail', () => {
   const lineItems = [{ name: 'Widget', quantity: 2, total: '20.00' }];
@@ -69,6 +76,42 @@ describe('OrderDetail', () => {
     expect(screen.queryByTestId('order-detail-meta')).toBeNull();
     rerender(<OrderDetail {...base} meta={['', '']} />);
     expect(screen.queryByTestId('order-detail-meta')).toBeNull();
+  });
+  const storeMeta = ['Today · 04:10', { text: 'AL 12345 Store', emphasis: true }, 'Demo Cashier'];
+  const storeMetaText = 'Today · 04:10 · AL 12345 Store · Demo Cashier';
+  const badge = <Text testID="meta-badge">POS</Text>;
+
+  it('draws the emphasized store name in the foreground within the joined meta line', () => {
+    render(<OrderDetail {...base} meta={storeMeta} />);
+    expect(screen.getByTestId('order-detail-meta').textContent).toBe(storeMetaText);
+    const emphasis = screen.getByTestId('order-detail-meta-emphasis');
+    expect(emphasis.textContent).toBe('AL 12345 Store');
+    expect(emphasis.dataset.class?.split(' ')).toContain('text-foreground');
+  });
+  it('renders plain object parts as text and drops empty emphasized parts', () => {
+    render(<OrderDetail {...base} meta={['A', { text: 'B' }, { text: '', emphasis: true }, 'C']} />);
+    expect(screen.getByTestId('order-detail-meta').textContent).toBe('A · B · C');
+    expect(screen.queryByTestId('order-detail-meta-emphasis')).toBeNull();
+  });
+  it('places the accessory in the row without changing the meta text', () => {
+    render(<OrderDetail {...base} meta={storeMeta} metaAccessory={badge} />);
+    const row = within(screen.getByTestId('order-detail-meta-row'));
+    expect(row.getByTestId('meta-badge').textContent).toBe('POS');
+    expect(row.getByTestId('order-detail-meta').textContent).toBe(storeMetaText);
+  });
+  it('leaves plain meta text muted and unwrapped without an accessory', () => {
+    render(<OrderDetail {...base} meta={['A']} />);
+    expect(screen.queryByTestId('order-detail-meta-row')).toBeNull();
+    expect(screen.getByTestId('order-detail-meta').dataset.class?.split(' ')).toContain('text-muted-foreground');
+  });
+  it('shows the accessory alone when all meta parts are empty', () => {
+    render(<OrderDetail {...base} meta={['', { text: '' }]} metaAccessory={badge} />);
+    expect(within(screen.getByTestId('order-detail-meta-row')).getByTestId('meta-badge').textContent).toBe('POS');
+    expect(screen.queryByTestId('order-detail-meta')).toBeNull();
+  });
+  it('omits the meta row for a false accessory', () => {
+    render(<OrderDetail {...base} meta={['A']} metaAccessory={false} />);
+    expect(screen.queryByTestId('order-detail-meta-row')).toBeNull();
   });
   it('renders discount with coupon chip, shipping with method, and fees', () => {
     render(<OrderDetail {...base} {...extras} />);
