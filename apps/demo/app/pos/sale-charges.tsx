@@ -33,8 +33,9 @@ function Sale({ capabilities, editor, commit }: { capabilities: ServerCapabiliti
     </ScrollView>;
   }
   // v2 tender-checkout.tsx:96-100: a phone's checkout is the pane alone, with its own ledger; wide puts it in the cart.
+  // v2 cart/stilled-cart.tsx: the wide checkout's cart lines are read-only while the sale is in tender.
   if (stage.kind === 'tender' && width < splitBreakpoint) return <ScrollView className="flex-1"><Tender sale={sale} /></ScrollView>;
-  if (stage.kind === 'tender') return <View className="flex-1 flex-row"><ScrollView className="flex-1"><Tender sale={sale} ledger={false} /></ScrollView><View testID="sale-charges-cart" className="w-96 border-l border-border"><Cart sale={sale} taxClasses={taxClasses} showTotal={false} checkoutTitle tenderLedger={{}} noteSheet={{}} /></View></View>;
+  if (stage.kind === 'tender') return <View className="flex-1 flex-row"><ScrollView className="flex-1"><Tender sale={sale} ledger={false} /></ScrollView><View testID="sale-charges-cart" className="w-96 border-l border-border"><Cart sale={sale} taxClasses={taxClasses} showTotal={false} checkoutTitle tenderLedger={{ readOnlyLines: true }} noteSheet={{}} /></View></View>;
   return <View className="flex-1">
     <View className="flex-row flex-wrap gap-2 p-3">
       {entries.map((entry) => <Pressable key={entry.variant.id} accessibilityRole="button"

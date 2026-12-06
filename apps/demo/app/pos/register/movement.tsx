@@ -27,8 +27,10 @@ export default function MovementSheetScreen() {
           </Button>
         ))}
         {last && <Text testID="last-recorded">Last recorded: {last}</Text>}
+        {/* v2 screens/v2/register.jpg: Paid in / Paid out take the amount on a keypad. */}
         {ready && type && (
           <MovementSheet
+            keypad
             register={register}
             type={type}
             currency="EUR"
