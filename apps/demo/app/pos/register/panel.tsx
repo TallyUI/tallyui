@@ -29,8 +29,9 @@ export default function RegisterPanelScreen() {
         <Button testID="open-panel" onPress={() => setOpen(true)} disabled={!ready}>
           <Text>Open panel</Text>
         </Button>
+        {/* v2 screens/v2/register.jpg: the panel's Paid in / Paid out take the amount on a keypad. */}
         {ready && open && (
-          <RegisterPanel register={register} currency="EUR" registerName="Front counter" open onOpenChange={setOpen} {...sideProps} />
+          <RegisterPanel movementKeypad register={register} currency="EUR" registerName="Front counter" open onOpenChange={setOpen} {...sideProps} />
         )}
       </View>
     </>

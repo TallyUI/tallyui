@@ -1,0 +1,35 @@
+# Demo v2 switches: Order details Tax exempt and Custom fields, the movement keypad, the stilled tender cart (R8a, R8g)
+
+Shared components already draw these v2 rows; these demo pages now turn them on. Playwright Chromium, 1280x800,
+JPEG quality 70, light and dark (`colorScheme`), taken with a scratch script (not an always-on e2e spec).
+
+- `tallyui-note-sheet-light.jpg`, `tallyui-note-sheet-dark.jpg`: `/pos/sale-note` (the Cart's `noteSheet` with
+  `customFields`, and `useSale` capabilities `taxExempt: true`). After Add Shirt, ⋮ › Order details: the Customer
+  note, Tax exempt switched on (its `aria-checked` reads `true`) with "Removes all tax from this order, including
+  fees and shipping.", and Custom fields with one field added (`Table` = `12`, its Remove) above "Add custom field"
+  and Close. Behind the sheet the cart's tax row reads €0.00 and Checkout €12.50.
+- `tallyui-paid-in-keypad-light.jpg`, `tallyui-paid-in-keypad-dark.jpg`: `/pos/register/movement` (MovementSheet
+  `keypad`). Paid in after pressing the keypad's 1, 2, ., 5, 0: the amount field reads `12.50` in the large keypad
+  face, the 1-9 / . 0 ⌫ keypad under it, then the reason chips and field, and "Put €12.50 in" (disabled until a
+  reason is given). `/pos/register/panel` passes the same keypad through RegisterPanel's `movementKeypad`.
+- `tallyui-tender-stilled-light.jpg`, `tallyui-tender-stilled-dark.jpg`: `/pos/sale-charges` in tender at 1280 wide
+  (the wide Cart's `tenderLedger={{ readOnlyLines: true }}`). After Add Shirt and Checkout: the cart beside the tender
+  pane shows the checkout title and the Shirt line read-only, with no line editing, Discount, Order discount or Add
+  charge (the run checked none of those buttons is in the cart), then the totals, the Payments ledger and Order
+  details.
+
+No page errors in the run.
+
+## v2
+
+- `docs/v2-parity/screens/v2/note.jpg` is v2's Order details. Both have the Customer note, the Tax exempt switch with
+  the same line, and custom fields. Differences: v2 puts each label on the left of its field, has Form / JSON tabs, the
+  Hand over section (Status, Cashier, Store, Register, Send), a "Hidden fields" row, "+ Currency" and "+ Custom field"
+  buttons, and a Void / Close / Print / Sync order foot; TallyUI lists the added fields inline with an "Add custom
+  field" button and one Close.
+- `docs/v2-parity/screens/v2/register.jpg` is v2's register panel with its Paid in / Paid out / No sale buttons; it
+  does not show the Paid in sheet itself, so the keypad shot has no v2 capture of the same state to sit beside.
+- `docs/v2-parity/screens/v2/tender.jpg` is v2's checkout. Both still the cart's lines (no quantity box, no line
+  actions) and put the Payments ledger (No payments yet, Total, Paid, Remaining) under the totals. Differences: v2's
+  totals follow straight after the lines, where TallyUI's sit at the foot of the cart column with space above; TallyUI
+  adds an "Order details" link under the ledger; v2 has no app header over the tender pane.

@@ -14,7 +14,8 @@ const entries = catalogueEntries([
 ], traits);
 
 function Sale() {
-  const sale = useSale(settings, { registerId: 'demo-register', cashierRef: 'demo-cashier', capabilities: { orderCreate: 7 } });
+  // v2 screens/v2/note.jpg: Order details carries the Tax exempt switch and Custom fields under the note.
+  const sale = useSale(settings, { registerId: 'demo-register', cashierRef: 'demo-cashier', capabilities: { orderCreate: 7, taxExempt: true } });
   return <View className="flex-1">
     <View className="flex-row flex-wrap gap-2 p-3">
       {entries.map((entry) => <Pressable key={entry.variant.id} accessibilityRole="button"
@@ -24,7 +25,7 @@ function Sale() {
       </Pressable>)}
     </View>
     {/* Checkout is sale-charges' subject; this screen is the note's. */}
-    <Cart sale={sale} showTotal={false} checkout={{ onCheckout: () => {} }} noteSheet={{}} />
+    <Cart sale={sale} showTotal={false} checkout={{ onCheckout: () => {} }} noteSheet={{ customFields: true }} />
   </View>;
 }
 
