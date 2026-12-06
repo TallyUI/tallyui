@@ -1,0 +1,10 @@
+import type { Order } from '../order/types';
+
+export type GoneLineWayOut = 'remove' | 'discard';
+/** #1843 (desk, 5 Dec 2026): what the cashier can do about a gone line on a reopened unknown_variant sale; null when there is none. */
+export function goneLineWayOut(order: Order): GoneLineWayOut | null {
+  if (order.reopenedFor !== 'unknown_variant' || !order.lineItems.some((line) => line.unavailable === true)) return null;
+  if (order.coupons?.length || order.discounts.some((discount) => discount.couponCode !== undefined)
+    || order.lineItems.every((line) => line.unavailable === true)) return 'discard';
+  return 'remove';
+}

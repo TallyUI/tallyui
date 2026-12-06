@@ -6,6 +6,7 @@ import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
 import { paymentMethodOf, type PaymentMethodDescriptor } from '@tallyui/core';
 import {
   createOrderBuilder, finalizeOrder, orderDraftSchema, posOrderCollection, reopenRefusedOrder, REOPEN_LINE_UNAVAILABLE,
+  REOPEN_LINE_UNAVAILABLE_DISCARD,
   TaxProvider, taxProviderProps, useSale, type Order, type PosOrder,
 } from '@tallyui/pos';
 import { useT } from '../i18n';
@@ -93,4 +94,23 @@ it('N5: saleErrorText translates the refusal through the checkout catalogue key'
   const t = ((key: string) => `T:${key}`) as never;
   expect(saleErrorText(t, REOPEN_LINE_UNAVAILABLE)).toBe('T:pos_checkout.line_unavailable');
   expect(saleErrorText(renderHook(useT).result.current, REOPEN_LINE_UNAVAILABLE)).toBe(en['pos_checkout.line_unavailable']);
+});
+
+it('N6: Cart and Tender say discard when both lines are gone', async () => {
+  const lines = await resumeSale(() => true, true);
+  for (const line of lines) expect(screen.getByTestId(mark(line.id)).textContent).toBe(en['pos_cart.line_unavailable_discard']);
+  expect(screen.getByTestId('tender-line-unavailable').textContent).toBe(en['pos_checkout.line_unavailable_discard']);
+});
+
+it('N7: Cart and Tender still say remove when a sold line remains', async () => {
+  const [, second] = await resumeSale(secondGone, true);
+  expect(screen.getByTestId(mark(second.id)).textContent).toBe(en['pos_cart.line_unavailable']);
+  expect(screen.getByTestId('tender-line-unavailable').textContent).toBe(en['pos_checkout.line_unavailable']);
+});
+
+it('N8: saleErrorText translates the discard refusal through its checkout key', () => {
+  const t = ((key: string) => `T:${key}`) as never;
+  expect(saleErrorText(t, REOPEN_LINE_UNAVAILABLE_DISCARD)).toBe('T:pos_checkout.line_unavailable_discard');
+  expect(saleErrorText(renderHook(useT).result.current, REOPEN_LINE_UNAVAILABLE_DISCARD)).toBe(en['pos_checkout.line_unavailable_discard']);
+  expect(en['pos_checkout.line_unavailable_discard']).toBe(REOPEN_LINE_UNAVAILABLE_DISCARD);
 });
