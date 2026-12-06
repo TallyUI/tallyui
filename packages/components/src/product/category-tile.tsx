@@ -7,6 +7,15 @@ import { CategoryIcon } from '../ui/icon/category-icon';
 import { ChevronLeftIcon } from '../ui/icon/chevron-left-icon';
 import { ViewGridIcon } from '../ui/icon/view-grid-icon';
 
+// Literal classes, so the stylesheet keeps them (v2 poster-tile/style.ts TINTS).
+const TINTS = ['bg-tile-tint-0', 'bg-tile-tint-1', 'bg-tile-tint-2', 'bg-tile-tint-3', 'bg-tile-tint-4', 'bg-tile-tint-5'] as const;
+/** v2 tint-of.ts: the sum of the key's UTF-16 code units, modulo six, so a key always gets the same tint. */
+function tintOf(key: string): (typeof TINTS)[number] {
+  let sum = 0;
+  for (let index = 0; index < key.length; index += 1) sum += key.charCodeAt(index);
+  return TINTS[((sum % 6) + 6) % 6];
+}
+
 // v2 poster-tile/style.ts CARD, FAR and NEAR: the two cards drawn behind a stacked tile.
 const CARD = 'absolute rounded-lg border border-border bg-card';
 const FAR = { top: 6, left: 6, right: -6, bottom: -6, opacity: 0.6 };
@@ -29,6 +38,10 @@ export interface CategoryTileProps {
    * A new URL gets its own chance to load.
    */
   imageUrl?: string;
+  /** Without a photo, the tile takes one of six tile tints chosen from this key (v2 `tintOf`), and its initial, name and count use foreground ink. Pass the category id. Without it, the primary wash as before. */
+  tintKey?: string;
+  /** Fills the tile with the primary colour, with no photo and no initial, and inks the name and count primary-foreground, as v2's All products tile. Wins over `imageUrl` and `tintKey` (default false). */
+  filled?: boolean;
   /** Products in the category, shown under the name when above 0. */
   count?: number;
   /** Draws two cards behind the tile, as v2's poster tile does (default false). */
@@ -46,32 +59,33 @@ export interface CategoryTileProps {
 
 /**
  * A category as a square tile: its photo full-bleed with the name over the foot, or the name's initial on a
- * tint when there is no photo.
+ * per-key tint (the primary wash without a key) when there is no photo. With `filled`, only the solid primary face and its labels replace the photo or initial.
  *
  * Ported from WCPOS v2 `TermTile`, packages/core/src/screens/main/pos/products/browse/term-tile.tsx
  * (MIT, WCPOS): the picture fills the square (`contentFit="cover"`), else a tint; the name bold over two
  * lines with the count under it. The stack and the mark follow v2's `PosterTile` (poster-tile/index.tsx).
  */
-export function CategoryTile({ name, imageUrl, count, stacked = false, mark, back = false, accessibilityLabel, onPress, testID, className }: CategoryTileProps) {
+export function CategoryTile({ name, imageUrl, tintKey, filled = false, count, stacked = false, mark, back = false, accessibilityLabel, onPress, testID, className }: CategoryTileProps) {
   const id = testID ?? 'category-tile';
   // Keyed by the URL, as v2's useTermPicture: a failed photo falls back to the initial, a new URL is tried.
   const [failed, setFailed] = useState<string | null>(null);
-  const photo = imageUrl && imageUrl !== failed ? imageUrl : undefined;
+  const photo = !filled && imageUrl && imageUrl !== failed ? imageUrl : undefined;
+  const tinted = !filled && !photo && tintKey !== undefined;
   return (
     <Pressable testID={testID} role="button" accessibilityLabel={accessibilityLabel ?? name} onPress={onPress} className={className}>
       {stacked ? <TileStack id={id} /> : null}
-      <View className={cn('aspect-square overflow-hidden rounded-lg border border-border', photo ? 'bg-card' : 'bg-primary/10')}>
+      <View testID={`${id}-face`} className={cn('aspect-square overflow-hidden rounded-lg border border-border', filled ? 'bg-primary' : photo ? 'bg-card' : tinted ? tintOf(tintKey) : 'bg-primary/10')}>
         {photo ? (
           <Image.Root key={photo} testID={`${id}-image`} source={{ uri: photo }} alt="" contentFit="cover"
             onError={() => setFailed(photo)} className="absolute inset-0" style={{ width: '100%', height: '100%' }} />
-        ) : (
+        ) : filled ? null : (
           <View testID={`${id}-fallback`} className="absolute inset-0 items-center justify-center">
-            <Text className="text-3xl font-semibold text-primary">{name.trim().charAt(0).toUpperCase() || '?'}</Text>
+            <Text className={cn('text-3xl font-semibold', tinted ? 'text-foreground' : 'text-primary')}>{name.trim().charAt(0).toUpperCase() || '?'}</Text>
           </View>
         )}
         <View className={cn('absolute inset-x-0 bottom-0 px-2.5 py-2', photo && 'bg-card/80')}>
-          <Text className="font-bold text-foreground" numberOfLines={2}>{name}</Text>
-          {count !== undefined && count > 0 ? <Text className="text-xs text-muted-foreground">{count === 1 ? '1 product' : `${count} products`}</Text> : null}
+          <Text className={cn('font-bold', filled ? 'text-primary-foreground' : 'text-foreground')} numberOfLines={2}>{name}</Text>
+          {count !== undefined && count > 0 ? <Text className={cn('text-xs', filled ? 'text-primary-foreground' : tinted ? 'text-foreground' : 'text-muted-foreground')}>{count === 1 ? '1 product' : `${count} products`}</Text> : null}
         </View>
         {mark ? (
           <View testID={`${id}-mark`} aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants"

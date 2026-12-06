@@ -61,7 +61,30 @@ const props = { products, traits, currency: 'EUR', onSelect: vi.fn(), lastSynced
 
 afterEach(() => { cleanup(); Object.assign(dimensions, { width: 1280, height: 800 }); });
 
+function renderedClassName(node: Element) {
+  const key = Object.keys(node).find((name) => name.startsWith('__reactFiber$'))!;
+  type Fiber = { type?: unknown; memoizedProps?: { className?: string }; return?: Fiber };
+  let fiber = (node as unknown as Record<string, Fiber>)[key];
+  while (fiber && (typeof fiber.type === 'string' || fiber.memoizedProps?.className === undefined)) fiber = fiber.return!;
+  return fiber.memoizedProps?.className;
+}
+
 describe('Catalogue category browse', () => {
+  it('T6: fills All products and tints each category by id', () => {
+    render(<Catalogue {...props} categoryBrowse="tiles" />);
+    const allFace = renderedClassName(screen.getByTestId('category-tile-all-face'));
+    expect(allFace).toContain('bg-primary');
+    expect(allFace).not.toContain('bg-primary/10');
+    expect(renderedClassName(screen.getByTestId('category-tile-pcat_hats-face'))).toContain('bg-tile-tint-3');
+    expect(renderedClassName(screen.getByTestId('category-tile-pcat_shirts-face'))).toContain('bg-tile-tint-0');
+  });
+
+  it('T7: keeps the category tint on the level-parent tile', () => {
+    render(<Catalogue {...props} categoryBrowse="tiles" />);
+    fireEvent.click(screen.getByTestId('category-tile-pcat_hats'));
+    expect(renderedClassName(screen.getByTestId('category-level-parent-face'))).toContain('bg-tile-tint-3');
+  });
+
   it('keeps the chips by default', () => {
     render(<Catalogue {...props} />);
     expect(screen.getByTestId('category-nav')).toBeTruthy();

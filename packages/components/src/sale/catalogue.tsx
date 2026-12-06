@@ -683,6 +683,7 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
       : <ProductGrid items={levelItems} numColumns={columns}
         renderItem={dealt((product: Doc) => {
           if (product === LEVEL_PARENT) return <CategoryTile testID="category-level-parent" back stacked accessibilityLabel={t('common.back')}
+            {...(activeCategory ? { tintKey: activeCategory.id } : { filled: true })}
             name={activeCategory?.name ?? 'All products'} imageUrl={activeCategory?.imageUrl}
             mark={activeCategory ? 'folder' : 'all'} count={results.length} onPress={() => deal.back(() => latestBack.current())} />;
           const id = traits.getId(product);

@@ -4,6 +4,58 @@ import { CategoryTile } from '../product/category-tile';
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
+function renderedClassName(node: Element) {
+  const key = Object.keys(node).find((name) => name.startsWith('__reactFiber$'))!;
+  type Fiber = { type?: unknown; memoizedProps?: { className?: string }; return?: Fiber };
+  let fiber = (node as unknown as Record<string, Fiber>)[key];
+  while (fiber && (typeof fiber.type === 'string' || fiber.memoizedProps?.className === undefined)) fiber = fiber.return!;
+  return fiber.memoizedProps?.className;
+}
+
+describe('tints (v2 tintOf)', () => {
+  it('T1: chooses a tint from the key', () => {
+    render(<CategoryTile name="Clothing" tintKey="a" />);
+    expect(renderedClassName(screen.getByTestId('category-tile-face'))).toContain('bg-tile-tint-1');
+    cleanup();
+    render(<CategoryTile name="Clothing" tintKey="b" />);
+    expect(renderedClassName(screen.getByTestId('category-tile-face'))).toContain('bg-tile-tint-2');
+  });
+
+  it('T2: keeps the primary wash and initial without a key', () => {
+    render(<CategoryTile name="Clothing" />);
+    const face = renderedClassName(screen.getByTestId('category-tile-face'));
+    expect(face).toContain('bg-primary/10');
+    expect(face).not.toContain('bg-tile-tint-');
+    expect(renderedClassName(screen.getByText('C'))).toContain('text-primary');
+  });
+
+  it('T3: uses foreground ink for the initial and count on a tint', () => {
+    render(<CategoryTile name="Clothing" tintKey="a" count={3} />);
+    const initial = renderedClassName(screen.getByText('C'));
+    const count = renderedClassName(screen.getByText('3 products'));
+    expect(initial).toContain('text-foreground');
+    expect(initial).not.toContain('text-primary');
+    expect(count).toContain('text-foreground');
+    expect(count).not.toContain('text-muted-foreground');
+  });
+
+  it('T4: fill wins over the photo and tint and uses primary-foreground ink', () => {
+    render(<CategoryTile name="Clothing" filled tintKey="a" imageUrl="https://example.test/clothing.jpg" count={2} />);
+    const face = renderedClassName(screen.getByTestId('category-tile-face'));
+    expect(face).toContain('bg-primary');
+    expect(face).not.toContain('bg-primary/10');
+    expect(screen.queryByTestId('category-tile-image')).toBeNull();
+    expect(screen.queryByTestId('category-tile-fallback')).toBeNull();
+    expect(renderedClassName(screen.getByText('Clothing'))).toContain('text-primary-foreground');
+    expect(renderedClassName(screen.getByText('2 products'))).toContain('text-primary-foreground');
+  });
+
+  it('T5: a photo wins over the tint', () => {
+    render(<CategoryTile name="Clothing" tintKey="a" imageUrl="https://example.test/clothing.jpg" />);
+    expect(renderedClassName(screen.getByTestId('category-tile-face'))).toContain('bg-card');
+  });
+});
+
 describe('CategoryTile', () => {
   it('renders the category photo', () => {
     const onPress = vi.fn();

@@ -147,6 +147,16 @@ describe.each([['light', light], ['dark', dark]] as const)('%s chart colours', (
   });
 });
 
+describe.each([['light', light], ['dark', dark]] as const)('%s category tile tints', (_, colors) => {
+  it.each([0, 1, 2, 3, 4, 5])('foreground on tile-tint-%i meets AA (4.5:1)', (index) => {
+    expect(contrast(colors.foreground, colors[`tile-tint-${index}`])).toBeGreaterThanOrEqual(4.5);
+  });
+});
+
+it.each([0, 1, 2, 3, 4, 5])('tile-tint-%i matches in both light blocks', (index) => {
+  expect(base[`tile-tint-${index}`]).toBe(light[`tile-tint-${index}`]);
+});
+
 function over(fg: string, bg: string, alpha: number): string {
   return '#' + [1, 3, 5].map((offset) => {
     const foreground = parseInt(fg.slice(offset, offset + 2), 16);

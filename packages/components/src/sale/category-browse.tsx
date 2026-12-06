@@ -28,13 +28,13 @@ export function CategoryBrowseGrid({ categories, counts, total, columns, onOpen 
     <ScrollView testID="category-browse" className="flex-1" contentContainerClassName="flex-row flex-wrap p-2">
       <View className="p-1" style={{ width: `${100 / columns}%` }}>
         <Animated.View {...box(null)}>
-          <CategoryTile testID="category-tile-all" name="All products" count={total} stacked mark="all" onPress={() => open(null)} />
+          <CategoryTile testID="category-tile-all" name="All products" count={total} filled stacked mark="all" onPress={() => open(null)} />
         </Animated.View>
       </View>
       {shown.map((category) => (
         <View key={category.id} className="p-1" style={{ width: `${100 / columns}%` }}>
           <Animated.View {...box(category.id)}>
-            <CategoryTile testID={`category-tile-${category.id}`} name={category.name} imageUrl={category.imageUrl}
+            <CategoryTile testID={`category-tile-${category.id}`} name={category.name} imageUrl={category.imageUrl} tintKey={category.id}
               count={counts.get(category.id) ?? 0} stacked mark="folder" onPress={() => open(category.id)} />
           </Animated.View>
         </View>

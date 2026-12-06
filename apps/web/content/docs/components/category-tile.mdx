@@ -30,6 +30,8 @@ With `stacked`, two cards sit behind the tile as in v2's poster tiles, and `mark
 |------|------|---------|-------------|
 | `name` | `string` | required | Category name, up to two lines |
 | `imageUrl` | `string` | — | Category photo; omitted, or failing to load, shows the initial fallback, and a new URL is tried again |
+| `tintKey` | `string` | — | Without a photo, the tile takes one of six tile tints chosen from this key (v2 `tintOf`), and its initial, name and count use foreground ink. Pass the category id. Without it, the primary wash as before. |
+| `filled` | `boolean` | `false` | Fills the tile with the primary colour, with no photo and no initial, and inks the name and count primary-foreground, as v2's All products tile. Wins over `imageUrl` and `tintKey` (default false). |
 | `count` | `number` | — | Products in the category, shown when above 0 |
 | `stacked` | `boolean` | `false` | Draws two cards behind the tile |
 | `mark` | `'folder' \| 'all'` | — | Corner mark: a folder for a category, a grid for All products |
