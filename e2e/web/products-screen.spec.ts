@@ -1,0 +1,63 @@
+import { expect, test, type Page } from '@playwright/test';
+
+const ALL = ['beanie', 'scarf', 'gift-card', 'mug', 'tee'];
+let errors: string[] = [];
+
+test.use({ viewport: { width: 1280, height: 800 } });
+test.beforeEach(async ({ page }) => {
+  errors = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.goto('/pos/products-screen');
+  await expect(page.getByTestId('products-showing')).toBeVisible();
+});
+test.afterEach(() => {
+  expect(errors).toEqual([]);
+});
+
+async function expectRows(page: Page, ids: string[]) {
+  await expect(page.getByTestId('products-showing')).toHaveText(`Showing ${ids.length} of 5`);
+  for (const id of ALL) {
+    await expect(page.getByTestId(`product-row-${id}`)).toHaveCount(ids.includes(id) ? 1 : 0);
+  }
+}
+
+test('T1: In Stock is on at load and hides the out-of-stock scarf', async ({ page }) => {
+  await expect(page.getByTestId('filter-chip-inStock')).toHaveAttribute('aria-pressed', 'true');
+  await expectRows(page, ['beanie', 'gift-card', 'mug', 'tee']);
+});
+
+test('T2: In Stock off shows every product', async ({ page }) => {
+  await page.getByTestId('filter-chip-inStock').click();
+  await expectRows(page, ALL);
+  await expect(page.getByTestId('product-row-scarf')).toBeVisible();
+});
+
+test('T3: the search narrows to the mug', async ({ page }) => {
+  await page.getByTestId('products-search').fill('mug');
+  await expectRows(page, ['mug']);
+  await expect(page.getByTestId('product-row-mug')).toContainText('Enamel Mug');
+});
+
+test('T4: On Sale keeps only the mug', async ({ page }) => {
+  await expect(page.getByTestId('products-search')).toHaveValue('');
+  await page.getByTestId('filter-chip-onSale').click();
+  await expectRows(page, ['mug']);
+});
+
+test('T5: the Hats category keeps only the beanie', async ({ page }) => {
+  await page.getByTestId('filter-chip-category').click();
+  await page.getByTestId('filter-chip-category-hats').click();
+  await expectRows(page, ['beanie']);
+  await expect(page.getByTestId('product-row-beanie')).toContainText('Wool Beanie');
+});
+
+test('T6: screenshots in the default state, light and dark', async ({ page }) => {
+  await expectRows(page, ['beanie', 'gift-card', 'mug', 'tee']);
+  test.skip(process.env.TALLYUI_SHOTS !== '1', 'set TALLYUI_SHOTS=1 to retake the tracked screenshots');
+  const dir = 'docs/v2-parity/screens/tallyui/products-screen';
+  await page.screenshot({ path: `${dir}/tallyui-light.jpg`, type: 'jpeg', quality: 70 });
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.goto('/pos/products-screen');
+  await expectRows(page, ['beanie', 'gift-card', 'mug', 'tee']);
+  await page.screenshot({ path: `${dir}/tallyui-dark.jpg`, type: 'jpeg', quality: 70 });
+});

@@ -1,14 +1,18 @@
-# Products screen: v2's read columns (R9a)
+# Products screen: v2's read columns (R9a), toolbar (R7b)
 
 TallyUI demo `/pos/products-screen` (apps/demo: `ProductTable` with `columns={useProductsScreenColumns()}` under a
 `ConnectorProvider` with `medusaConnector`, five Medusa products in EUR), Playwright Chromium, 1280x800, JPEG quality
-70, light and dark (`colorScheme`).
+70, light and dark (`colorScheme`). `e2e/web/products-screen.spec.ts` writes both shots only with `TALLYUI_SHOTS=1`.
 
-- `tallyui-light.jpg`, `tallyui-dark.jpg`: the table with all five products. Columns left to right: image (no head),
-  Product, Stock, Stock Status, Categories, Price. Wool Beanie is tracked with 52 (Manage on), Cashmere Scarf is
-  tracked and out of stock at 0, Gift Card is not tracked (— and Manage off), Enamel Mug is on sale (€9.00 was
-  €12.00), Organic Tee has five variants ("5 variations"). The Manage switches are disabled: the columns are
-  read-only.
+- Toolbar: a "Search Products" field (`SearchInput`, name, SKU or barcode) and under it `ProductFilterBar` with the
+  In Stock, On Sale and Category pills. In Stock hides out-of-stock and backorder products; On Sale keeps a product
+  whose price or a variant's price has a was price; Category picks one of the fixtures' categories.
+- Footer: "Showing N of M" at the bottom right, the products shown out of the five.
+- `tallyui-light.jpg`, `tallyui-dark.jpg`: the default state. In Stock is on, so the out-of-stock Cashmere Scarf is
+  hidden and the footer reads "Showing 4 of 5". Columns left to right: image (no head), Product, Stock, Stock Status,
+  Categories, Price. Wool Beanie is tracked with 52 (Manage on), Gift Card is not tracked (— and Manage off), Enamel
+  Mug is on sale (€9.00 was €12.00), Organic Tee has five variants ("5 variations"). The Manage switches are
+  disabled: the columns are read-only.
 
 No page errors in the run.
 
@@ -17,3 +21,6 @@ No page errors in the run.
 `docs/v2-parity/screens/v2/products.jpg` is v2's Products screen and the reference for these columns. v2's quantity
 is an editable field and its switch toggles; here both are read-only. v2's Regular Price and Sale Price columns are
 left out: the one Price column shows a sale price with the price it replaces.
+
+v2's Featured, Tags and Brands pills are left out: Medusa has no featured flag or brands, and the fixtures have no
+tags. v2's footer also holds a tax-display switch ("Shop base") and a sync button; the demo has neither.
