@@ -1,8 +1,11 @@
-import { useState } from 'react';
-import { ScrollView, Text } from 'react-native';
+// The Barcode Scanning Test panel is a live capture field unless `?verdict=scan|near|typing` asks for a fixture.
+import { useEffect, useRef, useState } from 'react';
+import {
+  ScrollView, Text, TextInput, View, type NativeSyntheticEvent, type TextInputKeyPressEventData,
+} from 'react-native';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { BarcodeScanningSettings, type BarcodeScanningValues, type BarcodeSoundValues } from '@tallyui/components';
-import type { ScannerProfile, TraceAnalysis } from '@tallyui/pos';
+import { analyzeScanTrace, type ScannerProfile, type TraceAnalysis, type TraceKey } from '@tallyui/pos';
 
 // WCPOS v2's defaults. The app would save each patch to its settings; the demo keeps the values in state.
 const DEFAULTS: BarcodeScanningValues = { threshold: 24, minChars: 8, prefix: '', suffix: '' };
@@ -44,6 +47,63 @@ const KEYS: Record<'scan' | 'near' | 'typing', string[]> = {
   typing: ['h', 'e', 'l', 'l', 'o'],
 };
 
+// Recent attempts kept in the live test, newest first: enough to compare a few scans against each other.
+const HISTORY_SIZE = 5;
+// A trace with no Enter or Tab ends this long after its last key: a person typing ends their trace this way.
+const IDLE_END_MS = 500;
+
+/** The live test: records each keydown with its time, and analyses the trace when it ends. */
+function useLiveTest(values: BarcodeScanningValues) {
+  const [text, setText] = useState('');
+  const [analysis, setAnalysis] = useState<TraceAnalysis | null>(null);
+  const [keys, setKeys] = useState<string[]>([]);
+  const [history, setHistory] = useState<TraceAnalysis[]>([]);
+  const trace = useRef<TraceKey[]>([]);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // The values current when a trace ends, also for the idle timer's callback.
+  const latest = useRef(values);
+  useEffect(() => { latest.current = values; }, [values]);
+  useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
+
+  const end = () => {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = null;
+    const done = trace.current;
+    trace.current = [];
+    if (done.length === 0) return;
+    const result = analyzeScanTrace(done, latest.current);
+    setAnalysis(result);
+    setKeys(done.map((entry) => entry.key));
+    setHistory((current) => [result, ...current].slice(0, HISTORY_SIZE));
+    setText('');
+  };
+
+  // On web, react-native-web calls onKeyPress from the input's keydown, so Shift, Enter and Tab arrive here too.
+  const onKeyPress = (event: NativeSyntheticEvent<TextInputKeyPressEventData>) => {
+    const { key } = event.nativeEvent;
+    const stamp = (event.nativeEvent as { timeStamp?: unknown }).timeStamp;
+    trace.current.push({ key, timeMs: typeof stamp === 'number' && Number.isFinite(stamp) ? stamp : performance.now() });
+    if (key === 'Enter' || key === 'Tab') {
+      // Keeps focus in the field for the next scan; without it, Tab moves focus to the next control.
+      event.preventDefault();
+      end();
+    } else {
+      if (timer.current) clearTimeout(timer.current);
+      timer.current = setTimeout(end, IDLE_END_MS);
+    }
+  };
+
+  const capture = (
+    <View className="gap-1.5 px-4 pt-4">
+      <Text className="text-sm text-muted-foreground">Keypress Event</Text>
+      <TextInput testID="demo-barcode-capture" accessibilityLabel="Barcode test input" placeholder="Scan a barcode here"
+        className="h-11 rounded-md border border-input bg-background px-3 text-foreground"
+        placeholderTextColorClassName="accent-muted-foreground" value={text} onChangeText={setText} onKeyPress={onKeyPress} />
+    </View>
+  );
+  return { analysis, keys, history, capture };
+}
+
 export default function BarcodeScanningSettingsScreen() {
   const [values, setValues] = useState(DEFAULTS);
   const [sound, setSound] = useState<BarcodeSoundValues>({
@@ -53,6 +113,7 @@ export default function BarcodeScanningSettingsScreen() {
   const [profiles, setProfiles] = useState([HID, SERIAL]);
   const [hidConnected, setHidConnected] = useState(true);
   const [serialConnected, setSerialConnected] = useState(false);
+  const live = useLiveTest(values);
   return (
     <>
       <Stack.Screen options={{ title: 'BarcodeScanningSettings' }} />
@@ -80,7 +141,7 @@ export default function BarcodeScanningSettingsScreen() {
           test={verdict === 'scan' || verdict === 'near' || verdict === 'typing' ? {
             analysis: FIXTURES[verdict], keys: KEYS[verdict],
             history: [FIXTURES[verdict], ...Object.values(FIXTURES).filter((entry) => entry !== FIXTURES[verdict])],
-          } : undefined}
+          } : live}
           onChange={(patch) => setValues((current) => ({ ...current, ...patch }))} />
         <Text testID="demo-barcode-saved" className="px-4 text-xs text-muted-foreground">
           {`Saved: threshold ${values.threshold} ms · minimum length ${values.minChars} · prefix ${

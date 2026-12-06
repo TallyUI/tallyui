@@ -58,6 +58,21 @@ failure and vibration on (the demo passes `haptic` so the row shows; an app leav
 The run also checked that pressing Soft's ▶✕ and then the Volume ▶ logged `soft failure`, then `soft success`. No
 page errors in the run.
 
+## The live test scan (R7e)
+
+Same demo at `/pos/barcode-scanning-settings` with no `verdict` param: the Barcode Scanning Test group starts with a
+"Keypress Event" capture field (placeholder "Scan a barcode here"). Every keydown in it, Shift, Enter and Tab
+included, is recorded with its time; the trace ends on Enter or Tab (focus stays in the field) or 500 ms after the
+last key. The demo then runs `analyzeScanTrace` with the current values, draws its verdict and chart, puts it first in
+Recent attempts (up to five) and clears the field. Same browser, size and quality; light and dark.
+
+- `tallyui-test-live-light.jpg`, `tallyui-test-live-dark.jpg`: threshold 50 ms, after typing `01234567` and Enter in
+  Playwright: the empty capture field, the timing chart (0–7 ↵), "Detected as a scan → 01234567", and Recent
+  attempts with that scan first.
+
+The `?verdict=scan|near|typing` routes still pass their fixtures, with no capture field. The run also checked a short
+scan's Apply, slow typing, the idle end and the history order. No page errors in the run.
+
 ## v2
 
 `docs/v2-parity/screens/v2/settings-barcode.jpg` is v2's Settings › Barcode Scanning; its first section, Scanning, is
