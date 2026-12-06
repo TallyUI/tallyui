@@ -15,7 +15,7 @@ import { cn } from '@tallyui/theme';
 import { decimalRows, typeDecimal } from '../input/decimal-entry';
 import { Keypad } from '../input/keypad';
 import { errorText } from '../lib/error-text';
-import { moneyInputText, readMoneyText } from '../lib/money-input';
+import { keypadBuffer, moneyInputText, readMoneyText } from '../lib/money-input';
 import { Button } from '../ui/button';
 import { IconButton } from '../ui/icon-button';
 import { CashRegisterIcon } from '../ui/icon/cash-register-icon';
@@ -182,9 +182,10 @@ export function RegisterCount({ register, currency, approve, onPrint, failureTex
     const fresh = usingTiles;
     setPieces({});
     setCashText((previous) => {
-      const point = previous.indexOf(separator);
-      const fullZero = Number(previous.replace(separator, '.')) === 0 && point >= 0 && previous.length - point - 1 >= digits;
-      return typeDecimal(fresh || fullZero ? '' : previous, key, digits, separator);
+      const canonical = keypadBuffer(previous, separator, format) ?? previous;
+      const point = canonical.indexOf(separator);
+      const fullZero = Number(canonical.replace(separator, '.')) === 0 && point >= 0 && canonical.length - point - 1 >= digits;
+      return typeDecimal(fresh || fullZero ? '' : previous, key, digits, separator, format);
     });
   };
 
