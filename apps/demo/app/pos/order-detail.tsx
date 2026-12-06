@@ -2,7 +2,9 @@
 import { useState, type ReactNode } from 'react';
 import { ScrollView, View } from 'react-native';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
-import { Button, OrderDetail, OrderEditForm, RecordTabs, Text, type OrderEditCustomer, type OrderStatus } from '@tallyui/components';
+import {
+  Button, OrderDetail, OrderEditForm, RecordTabs, RefundModal, Text, type OrderEditCustomer, type OrderStatus,
+} from '@tallyui/components';
 import {
   decideOrderEdit, formatMoney, type OrderEdit, type OrderEditAddress, type OrderEditField, type OrderEditSnapshot, type StoreOrder,
   type SyncContext,
@@ -118,6 +120,8 @@ export default function OrderDetailScreen() {
   const shown = result.order ?? initial;
   const money = (amount: number) => formatMoney({ amount, currency: shown.currency }) ?? '';
   const { edit } = result;
+  const [refundOpen, setRefundOpen] = useState(false);
+  const [refundNote, setRefundNote] = useState('');
   const editContent = edit.kind === 'open'
     ? (
       <ScrollView className="flex-1" contentContainerClassName="py-2">
@@ -151,6 +155,9 @@ export default function OrderDetailScreen() {
                 tax={money(shown.taxMinor)}
                 taxLines={shown.taxLines.map((line) => ({ label: line.label, amount: money(line.amountMinor) }))}
                 total={money(shown.totalMinor)}
+                footerSlot={refundNote
+                  ? <Text testID="order-detail-refund-note" className="text-sm text-foreground">{refundNote}</Text> : undefined}
+                onRefund={() => setRefundOpen(true)}
                 onReceipt={() => {}}
                 onSync={() => {}}
                 syncDisabled={editParam === 'off'}
@@ -160,6 +167,25 @@ export default function OrderDetailScreen() {
           }, ...(edit.kind === 'none' ? [] : [{ value: 'edit', label: 'Edit', content: editContent }])]} />
         </View>
       </ScrollView>
+      {/* A stub: the demo sends nothing and keeps no refund, so a second refund starts from the same lines. */}
+      <RefundModal
+        open={refundOpen}
+        onOpenChange={setRefundOpen}
+        lines={shown.lines}
+        refunds={[]}
+        currency={shown.currency}
+        orderReference={shown.reference}
+        orderTotalMinor={shown.totalMinor}
+        refundableShippingMinor={shown.shipping.reduce((sum, line) => sum + line.totalMinor + line.taxMinor, 0)}
+        shippingLines={shown.shipping}
+        orderTaxLines={shown.taxLines}
+        online
+        onConfirm={async (refund) => {
+          await wait();
+          setRefundOpen(false);
+          setRefundNote(`Refunded ${money(refund.totalMinor)} (demo: nothing was sent)`);
+        }}
+      />
     </>
   );
 }
