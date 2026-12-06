@@ -6,7 +6,9 @@ over stub `create` and `update` calls that answer after 300 ms), Playwright Chro
 and dark (`colorScheme`). 720 rather than 800 high: at 800 the first ten rows fit without scrolling, so the next page
 could never load (see `e2e/web/customers.spec.ts`).
 
-The dark shots come from a page loaded in dark (u7), not from switching the scheme on a page already loaded.
+The dark shots come from a page loaded in dark (u7, `colorScheme: 'dark'`), not from switching the scheme on a page
+already loaded. The ⚡ square at the bottom left of `tallyui-customer-add-dark.jpg` is the `expo start --web` dev
+server's own floating button, not part of the app.
 
 Retake: `pnpm exec playwright test e2e/web/customers.spec.ts --project=chromium --workers=1`
 
@@ -42,6 +44,7 @@ the first 10 rows without scrolling, rows 11 to 25 cannot be reached except by s
 - v2's search has a magnifier icon and stops at about half the width; TallyUI's has no icon and fills the row.
 - Dark: the dialog's close X is near-black on the near-black panel and barely shows, and the Add customer button's
   dark indigo text on a light indigo fill is low in contrast (the dialog's Add Customer save button is the same).
+  (tracked in #1882)
 - TallyUI shows two header bars, "pos" and "Customers", above the list; v2 has one search row at the top and a left
   navigation sidebar.
 - Dark: the avatar initials are dark indigo on a light indigo circle, the same pairing as the button, and low in
