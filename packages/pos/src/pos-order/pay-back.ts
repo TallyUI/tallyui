@@ -7,6 +7,31 @@ export type PayBackKind = 'cash_returned' | 'terminal_refund_owed';
 export type PayBackRefusal = 'server_leg' | 'leg_not_refundable';
 export interface PayBackCut { paymentId: string; minor: number; kind: PayBackKind }
 export type PayBackPlan = { cuts: PayBackCut[] } | { refusal: PayBackRefusal };
+export type DiscardPayBackPlan = { cuts: PayBackCut[] } | { refusal: PayBackRefusal; paymentId: string };
+
+/** #1895 (desk D1/D3, 6 Dec 2026): every counting till leg paid back in full. A full refund is not a partial one, so
+ * refunds.partial does not block it; a server leg or a method with refunds.via 'none' (or no descriptor) refuses the whole plan. */
+export function planDiscardPayBack(
+  payments: readonly { id: string; method: string; methodId?: string; amountMinor: number; captureMode?: string; status?: Payment['status']; locked?: boolean; storePaymentId?: string }[],
+  methods: readonly PaymentMethodDescriptor[],
+): DiscardPayBackPlan {
+  const cuts: PayBackCut[] = [];
+  for (const leg of payments) {
+    if (!countsTowardPaid(leg) || leg.locked || leg.storePaymentId !== undefined || leg.amountMinor <= 0) continue;
+    if (leg.captureMode === 'server') return { refusal: 'server_leg', paymentId: leg.id };
+    if (leg.method !== 'cash') {
+      const refunds = payBackDescriptor(methods, leg)?.capabilities.refunds;
+      if (!refunds || refunds.via === 'none') return { refusal: 'leg_not_refundable', paymentId: leg.id };
+    }
+    cuts.push({ paymentId: leg.id, minor: leg.amountMinor, kind: leg.method === 'cash' ? 'cash_returned' : 'terminal_refund_owed' });
+  }
+  return { cuts };
+}
+
+/** #1895: a refused original discarded with every leg paid back to 0 (only discardAndPayBack writes this shape). */
+export function discardedWithPayBack(order: { syncStatus?: string; payments: readonly { amountMinor?: number; paidBackMinor?: number }[] }): boolean {
+  return order.syncStatus === 'rejected' && order.payments.length > 0 && order.payments.every((leg) => leg.amountMinor === 0 && (leg.paidBackMinor ?? 0) > 0);
+}
 
 /** The planned pay-back cuts (finalizeOrder's condition term for term), or undefined when the sale pays nothing back. Shared by the Tender pane, the closing ledger and tillChangeMinor. */
 export function payBackCuts(order: Pick<Order, 'reopenedFor' | 'storeOrder' | 'afterClose' | 'paidMinor' | 'totalMinor' | 'payments'>, methods: readonly PaymentMethodDescriptor[]): PayBackCut[] | undefined {

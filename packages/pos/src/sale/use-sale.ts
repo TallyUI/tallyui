@@ -21,11 +21,13 @@ import { isUuid } from '../pos-order/uuidv7';
 import { AFTER_CLOSE_PAYMENTS_CHANGED, afterCloseChanged, MESSAGE_NAME_MAX, referenceError, referenceReason, withSentForm } from '../pos-order/finalize';
 import { CUSTOM_LINE_FACTS_ORDER_CREATE_VERSION, CUSTOMER_REFUSALS, customerRefusal, cutText, PAYLOAD_STRING_MAX, TAX_EXEMPT_REASON_ORDER_CREATE_VERSION } from '../pos-order/command';
 import { goneLineWayOut } from './gone-line';
-import { payBackDescriptor, planPayBack } from '../pos-order/pay-back';
+import { payBackDescriptor, planPayBack, planDiscardPayBack, markPayBackCuts, type PayBackCut } from '../pos-order/pay-back';
 import { cashVoidRefusal, nearestPayableCash, remainderEntriesMinor, roundedPickTarget, roundedRemainder, roundToIncrement, settlesAtRoundedDue, writeOffLeg } from '../tender/cash-rounding';
 import { useTax, type SaleTaxContext, type SaleTaxLocation, type TaxContext } from '../tax';
 import { recordRegisterFact, stampSession, type RegisterSessionCollection } from '../register';
 import { isRegisterClosing } from '../register/closing';
+import { readSession } from '../register/session-store';
+import { readFresh } from '../rxdb';
 import { createLogger } from '../logging';
 import type { CatalogueEntry } from './catalogue';
 import { addEntryToCart, CartError, entryLineName } from './cart';
@@ -83,6 +85,16 @@ export function reopenLegNotRefundable(methodTitle?: string): string {
 }
 /** Desk ruling D6, the no-label form for comparison and export. */
 export const REOPEN_LEG_NOT_REFUNDABLE = reopenLegNotRefundable();
+/** #1895 (desk D1, 6 Dec 2026): closeSale on a paid reopened sale whose way out is discard. */
+export const REOPEN_DISCARD_PAY_BACK = 'This sale was paid. Pay the customer back to discard it.';
+export const REOPEN_DISCARD_PAY_BACK_UNAVAILABLE = 'This sale can only be discarded with a pay-back when every item on it can no longer be sold, or it carries a coupon.';
+export const DISCARD_SERVER_LEG = "This sale was paid on the card reader, so it can't be paid back here. Ask a manager.";
+/** Desk D3 copy: `{method}` is the leg's descriptor title, else "This payment method". */
+export function discardLegNotRefundable(methodTitle?: string): string {
+  return `${methodTitle?.trim() || 'This payment method'} can't be refunded from the till. Ask a manager.`;
+}
+export const DISCARD_PAY_BACK_DONE = 'This sale was already paid back or completed. Nothing was changed.';
+export const DISCARD_PAY_BACK_FAILED = "The pay-back couldn't be saved, so nothing changed. Try again, or ask a manager.";
 /** Desk ruling Q8: the order and its counting legs must share the open session. */
 export const REOPEN_SESSION_CLOSED = "The register session this sale was paid in has closed, so it can't be paid back here. Ask a manager.";
 /** Desk ruling Q13 (5 Dec 2026): the till's cash rounding changed after a reopened sale was paid. */
@@ -207,6 +219,8 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   defaultCustomer?: CustomerSummary | null;
   /** Where `park()` keeps parked carts; create it with `orderDraftSchema` */
   drafts?: RxCollection;
+  /** #1895: the till's pos_orders. discardAndPayBack() records the pay-back on the refused original here; without it, it refuses DISCARD_PAY_BACK_FAILED. */
+  orders?: RxCollection<PosOrder>;
   /**
    * The current unit price (integer minor units) of a variant in the till's catalogue, or undefined when unknown.
    * When set, `resume()` re-prices the restored lines from it unless asked to keep the parked prices.
@@ -734,6 +748,20 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     if (snapshot.reopenedFor !== 'unknown_variant') return false;
     const live = snapshot.payments.filter(isLiveLeg);
     return live.length > 0 && live.every((leg) => leg.reopened === true);
+  }
+  function discardPlan(payments: Parameters<typeof planDiscardPayBack>[0]) {
+    const methods = opts.paymentMethods ?? defaultPaymentMethods(), plan = planDiscardPayBack(payments, methods);
+    if ('refusal' in plan) {
+      const leg = payments.find((payment) => payment.id === plan.paymentId)!;
+      return { refusal: plan.refusal === 'server_leg' ? DISCARD_SERVER_LEG : discardLegNotRefundable(payBackDescriptor(methods, leg)?.title) };
+    }
+    return { cuts: plan.cuts, totalMinor: plan.cuts.reduce((sum, cut) => sum + cut.minor, 0) };
+  }
+  /** Preview the full pay-back or its refusal for the discard confirmation dialog. */
+  function discardPayBack(): { cuts: PayBackCut[]; totalMinor: number } | { refusal: string } | null {
+    const snapshot = builderNow.current.getSnapshot();
+    if (!payBackDraft() || goneLineWayOut(snapshot) !== 'discard') return null;
+    return snapshot.afterClose ? { refusal: REOPEN_SESSION_CLOSED } : discardPlan(snapshot.payments);
   }
   function payBackRemoval(lineId: string): string | null {
     if (busy()) return SALE_SAVING;
@@ -1720,12 +1748,64 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         return draftId === null ? null : await result.resume(draftId);
       } finally { moving.current--; }
     },
+    discardPayBack,
+    /** Pay back every carried leg on the refused original, then discard the live draft. */
+    async discardAndPayBack(): Promise<string | null> {
+      if (locked()) return SALE_SAVING;
+      setSaving(true);
+      const save = async (): Promise<string | null> => {
+        const preview = discardPayBack();
+        if (!preview) return REOPEN_DISCARD_PAY_BACK_UNAVAILABLE;
+        if ('refusal' in preview) return preview.refusal;
+        const { orders, session } = opts;
+        if (!orders) return DISCARD_PAY_BACK_FAILED;
+        const { id, payments } = builderNow.current.getSnapshot();
+        if (!session || (await readSession(session.sessions, session.id))?.status !== 'open') return REOPEN_SESSION_CLOSED;
+        if ((await readFresh(orders, { selector: { saleId: id } })).some((row) => row.id !== id)) return DISCARD_PAY_BACK_DONE;
+        const doc = await orders.findOne(id).exec();
+        if (!doc) return DISCARD_PAY_BACK_FAILED;
+        const original = doc.toJSON(), total = capturedMinor(payments.filter((leg) => leg.reopened));
+        const check = (data: typeof original): { cuts: PayBackCut[] } | { refusal: string } => {
+          if (data.syncStatus !== 'rejected' || data.error?.code !== 'unknown_variant' || data.storeOrderId !== undefined
+            || data.payments.some((leg) => (leg.paidBackMinor ?? 0) > 0)) return { refusal: DISCARD_PAY_BACK_DONE };
+          if (data.payments.some((leg) => (leg.sessionId ?? data.sessionId) !== session.id)) return { refusal: REOPEN_SESSION_CLOSED };
+          const plan = discardPlan(data.payments);
+          if (plan.refusal !== undefined) return { refusal: plan.refusal };
+          return plan.totalMinor === total ? plan : { refusal: DISCARD_PAY_BACK_FAILED };
+        };
+        const first = check(original);
+        if ('refusal' in first) return first.refusal;
+        let refusal: string | null = null;
+        await doc.incrementalModify((data) => {
+          const plan = check(data);
+          refusal = 'refusal' in plan ? plan.refusal : null;
+          if ('cuts' in plan) {
+            data.payments = markPayBackCuts(data.payments, plan.cuts);
+            data.attentionHandledFor = data.commandId;
+            data.updatedAt = new Date().toISOString();
+          }
+          return data;
+        });
+        if (refusal) return refusal;
+        try { await (await opts.drafts?.findOne(id).exec())?.remove(); } catch { /* The original already records the pay-back. */ }
+        return null;
+      };
+      const attempt = save().catch(() => DISCARD_PAY_BACK_FAILED);
+      inFlight.current = attempt.then(() => undefined);
+      const refusal = await attempt;
+      inFlight.current = null;
+      setSaving(false);
+      if (refusal) setError(refusal);
+      else resetSale();
+      return refusal;
+    },
     /** Discards the current sale (nothing is parked) and starts an empty one; refused while saving, once a leg of an unfinished sale took or holds money, or in the tender stage.
      * A reopened sale's locked store legs do not stop it closing; the store order stays reopened, as in v2. */
     closeSale(): string | null {
       if (locked()) return SALE_SAVING;
-      const { payments } = builderNow.current.getSnapshot();
+      const snapshot = builderNow.current.getSnapshot(), { payments } = snapshot;
       if (payments.some(hasUnresolvedPartial)) return PARTIAL_UNRESOLVED;
+      if (stageNow.current.kind !== 'receipt' && payBackDraft() && goneLineWayOut(snapshot) === 'discard') return REOPEN_DISCARD_PAY_BACK;
       if (stageNow.current.kind !== 'receipt' && (capturedMinor(payments.filter((payment) => !payment.locked)) > 0 || payments.some(isInMotion))) return SALE_PARTLY_PAID;
       if (stageNow.current.kind === 'tender') return SALE_IN_TENDER;
       resetSale();
