@@ -255,7 +255,8 @@ describe('groupIcon', () => {
   });
 
   it('G4: keeps built-in chip and group glyphs separate', () => {
-    const { rerender } = render(<ProductFilterBar {...props} onTermPress={vi.fn()} groupIcon={() => <span />} />);
+    const { rerender } = render(<ProductFilterBar {...props} onTermPress={vi.fn()} groupIcon={() => <span />}
+      terms={{ category: { options: [{ value: 'tea', label: 'Tea' }], onChange: vi.fn() } }} />);
     expect(screen.queryAllByTestId(/^chip-icon-(?!group-)/)).toHaveLength(0);
     rerender(<ProductFilterBar {...props} chipIcon={() => <span />} />);
     expect(screen.queryAllByTestId(/^chip-icon-group-/)).toHaveLength(0);
@@ -265,5 +266,19 @@ describe('groupIcon', () => {
     render(<ProductFilterBar {...props} groupIcon={() => <span aria-label="Folder" />} />);
     expect(screen.getByRole('button', { name: 'Brand' })).toBe(screen.getByTestId('filter-chip-group-brand'));
     expect(screen.getByTestId('chip-icon-group-brand')).toBeTruthy();
+  });
+
+  it('G7: colours the group glyph primary once the group has a pick', () => {
+    const { unmount } = render(<ProductFilterBar {...props} groupIcon={() => <span />} />);
+    const unpicked = renderedClassName(screen.getByTestId('chip-icon-group-brand'))?.split(' ');
+    expect(unpicked).toContain('text-foreground');
+    expect(unpicked).not.toContain('text-primary');
+    unmount();
+
+    const pickedGroups = termGroups.map((group) => group.id === 'brand' ? { ...group, value: 'acme' } : group);
+    render(<ProductFilterBar {...props} termGroups={pickedGroups} groupIcon={() => <span />} />);
+    const picked = renderedClassName(screen.getByTestId('chip-icon-group-brand'))?.split(' ');
+    expect(picked).toContain('text-primary');
+    expect(picked).not.toContain('text-foreground');
   });
 });
