@@ -272,7 +272,7 @@ carries the total.
 | ![v2](screens/v2/sale-phone.jpg) | ![medusapos](screens/medusapos/sale-phone.jpg) | ![vendurepos](screens/vendurepos/sale-phone.jpg) |
 
 **Closes it:** PLAN unit 4 (Scale) is merged. One bottom-tab layout in the
-shared shell is `new`.
+shared shell is done (#961; `POSLayout tabBar="bottom"`, demo `apps/demo/app/pos/phone-sale.tsx`).
 
 ## Product search and scan
 
@@ -291,8 +291,9 @@ Featured, On Sale, Category, Tag, Brand); results stay as tiles.
 
 **Closes it:**
 - the scanner: done (#692–#734, #825–#828);
-- the Featured, On Sale, Tag and Brand pills: `new`. On Woo, the term-feeds
-  connector unit carries their data.
+- the Featured, On Sale, Tag and Brand pills: done in the library
+  (`ProductFilterBar`: the chips in d96bfc25, term groups in 26377f65). On
+  Woo, the term-feeds connector unit carries their data.
 
 ## Categories
 
@@ -328,7 +329,7 @@ to pick the variation.
 | ![v2](screens/v2/variable.jpg) | ![medusapos](screens/medusapos/variable.jpg) | ![vendurepos](screens/vendurepos/variable.jpg) |
 
 **Closes it:** the variations popover (#736) is merged. The attribute chips
-are `new` (attributes on the line are #495, needs-paul).
+are done (`packages/components/src/product/variant-tile.tsx`, one chip per option value as in v2's `option-chips.tsx`; `variation-picker.tsx`). Attributes on the line are #495, needs-paul.
 
 ## Cart line: quantity
 
@@ -346,7 +347,7 @@ button.
 | ![v2](screens/v2/line-quantity.jpg) | ![medusapos](screens/medusapos/line-quantity.jpg) | ![vendurepos](screens/vendurepos/line-quantity.jpg) |
 
 **Closes it:** the keypad is done. The −, + and trash buttons and dropping
-Apply are `new`.
+Apply are done (42e15170, #989, `line-popover.tsx`; demo `?commit=close`, #1785).
 
 ## Cart line: price and discount
 
@@ -441,7 +442,7 @@ store's customers, with an address button beside it.
 |---|---|---|
 | ![v2](screens/v2/customer.jpg) | ![medusapos](screens/medusapos/customer.jpg) | ![vendurepos](screens/vendurepos/customer.jpg) |
 
-**Closes it:** `new` (one dropdown picker in components).
+**Closes it:** the customer dropdown is done (`packages/components/src/customer/customer-dropdown.tsx`; demo `customer-dropdown.tsx`).
 
 ## Customer create
 
@@ -460,7 +461,7 @@ phone, and billing and shipping addresses.
 
 **Closes it:** PLAN unit 7 (`updateCustomer` with addresses) is merged, as
 are its connector units (#611, #613, #614). The address fields in the form
-are `new`.
+are done (a95ffbf7; `customer-form.tsx` with `AddressEditor`).
 
 ## Cart note
 
@@ -483,7 +484,7 @@ are `new`.
 **Closes it:**
 - PLAN unit 6 and the cart note row (#820) are merged, and vendurepos adopts
   them;
-- the hand-over block and tax exempt are `new`;
+- the hand-over block is `new`; tax exempt is done (`cart.tsx`, `build-receipt-data.ts`; demo switch #1874);
 - Tally Woo: the staff-only tax-exempt reason (order.create 13) is not carried. Stock WCPOS 2.0.7 has no field for it
   and adding one is a plugin change; Paul's call, not built (desk ruling, 3 Dec 2026).
 
@@ -502,7 +503,7 @@ a count and a "+" for a new one.
 |---|---|---|
 | ![v2](screens/v2/open-orders.jpg) | ![medusapos](screens/medusapos/open-orders.jpg) | ![vendurepos](screens/vendurepos/open-orders.jpg) |
 
-**Closes it:** done (PLAN unit 19). The tab ages are `new`.
+**Closes it:** done (PLAN unit 19). The tab ages are done (b084d5ad; `open-sale-tabs.tsx`).
 
 ## Tender
 
@@ -524,19 +525,19 @@ a count and a "+" for a new one.
 | ![v2](screens/v2/tender.jpg) | ![medusapos](screens/medusapos/tender.jpg) | ![vendurepos](screens/vendurepos/tender.jpg) |
 
 **Closes it:** PLAN units 14, 15, 16 and 17 are merged: legs, rounding, the
-keypad and chips, and the driver. Unit 18 (terminal leg view) is not
-started. v2's layout is in `@tallyui/components`, for the apps to adopt:
+keypad and chips, and the driver. Unit 18 is done (`TerminalLegView` d9e0fde4 #1682,
+wired into `TenderPane` b032c993 #1706, demo `terminal-sale.tsx`). v2's layout is in `@tallyui/components`, for the apps to adopt:
 - the pane over the products column: `POSLayout`'s `renderCheckout`
   (`packages/components/src/layout/pos-layout.tsx:42`);
 - the cart as the ledger: `TenderLedger`'s `closing` mode
   (`packages/components/src/sale/tender-ledger.tsx:39`).
 
 Still open: the sale completing when paid (`TenderPane` keeps a Complete sale
-step), and unit 18.
+step).
 
 Ruled on 4 Dec 2026, from review 1725 of the tile availability work:
-- N1, to build: unavailable tiles leave the grid and go into v2's collapsed
-  "Not available right now" list, each with its reason (v2 `tender-pane.tsx`).
+- N1, done: unavailable tiles leave the grid and go into the collapsed
+  "Not available right now" list, each with its reason (36fd5292, #1757; `tender-pane.tsx`, testID `tender-unavailable-toggle`).
 - N5, nothing to build: v2's default pick skips a disabled tile, and
   TallyUI's cannot land on one. `openingMethodId`
   (`packages/components/src/sale/use-tender.ts`) opens only on a manual
@@ -582,8 +583,8 @@ and a leg can be voided.
 | ![v2](screens/v2/split.jpg) | (no split control) | (no split control) |
 
 **Closes it:** PLAN units 14 (payment legs) and 16 are merged, but neither
-demo shows a split. Adopt it in each app, or add a Split entry to the
-shared pane if the merged pane lacks one (`new`).
+demo shows a split. The shared pane's Split entry is done (`tender-pane.tsx`,
+`SPLIT_WAYS`); each app still adopts it.
 
 ## Receipt and print
 
@@ -709,8 +710,7 @@ switch, variations and prices, edited in place.
 |---|---|---|
 | ![v2](screens/v2/products.jpg) | ![medusapos](screens/medusapos/products.jpg) | ![vendurepos](screens/vendurepos/products.jpg) |
 
-**Closes it:** `new` (a products screen; stock edits are each platform's own
-API).
+**Closes it:** the shared products screen is done (9f3e83e6 `productsScreenColumns`, 89d0f763 edit cells, ADR-095, demo `products-edit` dcc71a5c, expandable variations in `product-table.tsx`), as is the demo toolbar (#1871). Stock edits are each platform's own API.
 
 ## Register: open, cash in and out
 
@@ -727,7 +727,7 @@ sale, the expected cash, Print X-report and Close register.
 |---|---|---|
 | ![v2](screens/v2/register.jpg) | ![medusapos](screens/medusapos/register.jpg) | ![vendurepos](screens/vendurepos/register.jpg) |
 
-**Closes it:** done (#735). v2's "Other tenders" line is the only extra.
+**Closes it:** done (#735). The "Other tenders" line is done (e2be8d19, #716; `register-side-sheet.tsx`, `register-panel.tsx`).
 
 ## Register close (X and Z)
 
@@ -744,14 +744,14 @@ coins", and "Close & print".
 |---|---|---|
 | ![v2](screens/v2/register-close.jpg) | ![medusapos](screens/medusapos/register-close.jpg) | ![vendurepos](screens/vendurepos/register-close.jpg) |
 
-**Closes it:** PLAN unit 13 (manager approval) is merged. Unit 32 (recount) is merged: typed refusals (#1578), shared count fields (#1580), the pos recount layer (#1584), `ClosurePanel` (#1589), `RecountSheet` (#1594) and the demo wiring (#1613). Unit 27 (the Closures room) is merged: `ClosureList` (#1622), `ClosureStats` (#1628), `SessionCard` (#1632), `ClosuresRoom` (#1635), closed-by (#1639) and the demo screen (#1645). The keypad-first count is `new`.
+**Closes it:** PLAN unit 13 (manager approval) is merged. Unit 32 (recount) is merged: typed refusals (#1578), shared count fields (#1580), the pos recount layer (#1584), `ClosurePanel` (#1589), `RecountSheet` (#1594) and the demo wiring (#1613). Unit 27 (the Closures room) is merged: `ClosureList` (#1622), `ClosureStats` (#1628), `SessionCard` (#1632), `ClosuresRoom` (#1635), closed-by (#1639) and the demo screen (#1645). The keypad-first count is done (1234170d, #948).
 
 The closures-room plan's PR 6 is in pos: `useClosureRows` pages `closures.list`
 50 at a time and merges it with local rows through the pure `mergeClosureRows`
 (`packages/pos/src/register/use-closure-rows.ts`). The demo's Closures room keeps
 its fixed rows: it has no store connector, so an app host wires the hook.
 
-Ruled on 4 Dec 2026, to build: `StoreClosure` carries the opening float, as v2
+Ruled on 4 Dec 2026, done (#1764, #1766): `StoreClosure` carries the opening float, as v2
 shows it, and the Woo `toClosure` keeps the breakdowns. This is a one-way core
 contract change.
 
@@ -770,7 +770,7 @@ Where-sold cards, and Print summary.
 |---|---|---|
 | ![v2](screens/v2/reports.jpg) | ![medusapos](screens/medusapos/reports.jpg) | ![vendurepos](screens/vendurepos/reports.jpg) |
 
-**Closes it:** PLAN unit 25 is done. Unit 26 is merged in components: the card panels with full rows and Export CSV, including Categories, Cashiers, Where sold and Brands (#1614, #1616, #1617, #1618), v2's Print on each panel (#1631), and its Orders panel with the order reference (#1633, #1636). The demo's Sales room passes the period's orders, the left-out set and `allLeftOut` (#1752, #1755), and its Print builds the report document. v2's fallback `DEFAULT_REPORT_TEMPLATE` and the `ReceiptSheet` `printLabel` are merged in pos and components (#1763, unit 26 PR6); the demo's Print still shows only the printed row count and does not render that template. Unit 27 (the Closures room) is merged; see Register close.
+**Closes it:** PLAN unit 25 is done. Unit 26 is merged in components: the card panels with full rows and Export CSV, including Categories, Cashiers, Where sold and Brands (#1614, #1616, #1617, #1618), v2's Print on each panel (#1631), and its Orders panel with the order reference (#1633, #1636). The demo's Sales room passes the period's orders, the left-out set and `allLeftOut` (#1752, #1755), and its Print builds the report document. v2's fallback `DEFAULT_REPORT_TEMPLATE` and the `ReceiptSheet` `printLabel` are merged in pos and components (#1763, unit 26 PR6); the demo's Print renders that template (#1786, #1870). Unit 27 (the Closures room) is merged; see Register close.
 
 Left out of the Orders panel: v2's "Rung up later" badge on a late order (`orders-panel.tsx`, `row.late`). TallyUI has no manager sale-day correction, so `ReportOrder` has no late flag; if that correction lands, the flag is a one-way pos addition.
 
@@ -808,7 +808,7 @@ templates.
 | ![v2](screens/v2/settings-hardware.jpg) | (no section) | ![vendurepos](screens/vendurepos/settings-hardware.jpg) |
 
 **Closes it:** PLAN units 29 (print transport) and 38 (ESC/POS) are merged.
-A Printing settings section with printers and templates is `new`.
+A Printing settings section with printers and templates is done (#941 98288ed3, 257aafa7; demo `printing-settings.tsx`).
 
 ## Settings: barcode
 
@@ -834,7 +834,8 @@ scanners and the Direct connection sheet over `DeviceScanControls`) is #1558.
 The Sound section (on/off, the three themes with previews, volume, success and
 failure sounds, and vibration when the app passes it) is the optional `sound`
 prop; each app still needs its own scan-sound player and stored settings.
-Still to build: the test panel's own key capture. The shared scanner rules are
+Each app owns its key capture: the demo shows one (#1872), and each app still
+needs its own. The shared scanner rules are
 merged (#825–#827).
 
 ## Cashier switch and sign-out
@@ -884,7 +885,7 @@ pill; search and sales carry on.
 - the RegisterBar's Offline pill (`packages/components/src/register/register-bar.helpers.ts:64`).
 
 PLAN unit 34 is still open: 34a is partly done (#636; no connector reports a
-lost response to the tracker), and 34b and 34c are not started. Unit 23
+lost response to the tracker). 34b is done in babee47f (#1570), reworked in #1761; 34c is done in 099c69d9 (#1573). Unit 23
 (outbox health) is merged.
 
 Ruled on 4 Dec 2026 for 34b: v2 wins. When the link comes back the till stays
@@ -970,7 +971,7 @@ sheet slides from the right, and Escape closes it.
 - syncing table rows (`components/data-table/index.tsx:405`);
 - the checkout title (`checkout-column.tsx:46`).
 
-**TallyUI progress:** Skeletons are in place for products (#940, #1148), the customers and orders lists (#1408), and the register column's loading rows (#1410). The checkout title itself is `CheckoutTitle` (#1571: reference · customer or Guest · day · time), drawn by `Cart` with `checkoutTitle` during tender. It has no skeleton, since the sale is in memory, and no app turns it on yet. The products/checkout column fades in on each swap with v2's `CROSSFADE` and respects reduced motion (`POSLayout`, #1155). Unlike v2 it has no fade-out of the leaving column and no tear roll, since TallyUI has no tear theme trait. The category deal has not started.
+**TallyUI progress:** Skeletons are in place for products (#940, #1148), the customers and orders lists (#1408), and the register column's loading rows (#1410). The checkout title itself is `CheckoutTitle` (#1571: reference · customer or Guest · day · time), drawn by `Cart` with `checkoutTitle` during tender. It has no skeleton, since the sale is in memory. The demo turns it on (`split-sale.tsx`, `sale-charges.tsx`, #1785). The products/checkout column fades in on each swap with v2's `CROSSFADE` and respects reduced motion (`POSLayout`, #1155). Unlike v2 it has no fade-out of the leaving column and no tear roll, since TallyUI has no tear theme trait. The category deal is done (ac8af99c, `components/src/sale/category-deal.tsx`, used at `catalogue.tsx`).
 
 The products and checkout columns roll or crossfade
 (`pos/columns/pos-columns.tsx:123`), and categories drill with a "deal"

@@ -772,6 +772,8 @@ are independent and run in parallel.
 
 ### Unit status at 2026-11-17 (origin/main 7bf9270e)
 
+Updated 6 Dec 2026: see the corrections below.
+
 [PARITY.md](PARITY.md) (refreshed the same day against the live demos) says
 which of these the medusapos and vendurepos demos already show. Merged is not
 the same as adopted: several merged units have not reached a demo yet.
@@ -780,11 +782,12 @@ the same as adopted: several merged units have not reached a demo yet.
 - **Partly done:**
   - 28: #609 has no refund, Z or report defaults;
   - 34a: #636.
-- **Tax exempt:** slices 1–3 merged (#1420, #1422, #1425, #1430). Still to
-  do: slice 4, the Order details switch and the receipt line.
-- **Not started:** 18, 24, 26, 27, 32, 34b, 34c, 39 and 40+.
+- **Tax exempt:** slices 1–3 merged (#1420, #1422, #1425, #1430). Slice 4,
+  the Order details switch and the receipt line, is done.
+- **Not started:** 24 and 40+ (18, 26, 27, 32, 34b, 34c and 39 have merged or are partly merged; see PARITY.md).
 - **Connector units:**
-  - Medusa `listOrders` and `emailReceipt` are not started.
+  - Medusa `listOrders` is done (#1087, issue #540); `emailReceipt` is not
+    started.
   - Vendure orders are done (#595).
   - `updateCustomer` is done for Woo (#611), Medusa (#613) and Vendure
     (#614).
@@ -794,7 +797,9 @@ the same as adopted: several merged units have not reached a demo yet.
     customers collection and barcode lookup.
   - `cashier()` and `listRegisters()` are not started in any connector.
 - **Shared asks:**
-  - not started: decimal quantity, the stock guard and `MovementSheet`
+  - decimal quantity: the order builder's `allowDecimalQuantity` is in
+    (ADR-091 decision 3, #1784), off by default, and nothing sets it yet;
+  - not started: the stock guard and `MovementSheet`
     chips;
   - partly done: `updateLine`;
   - merged: tax by address (#731, #738, #739, #755, #761) and
