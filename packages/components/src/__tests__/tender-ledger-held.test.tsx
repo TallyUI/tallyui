@@ -228,3 +228,37 @@ it('L12: a refused void through the dialog closes it and shows the held error', 
   expect(sale.order.payments[0]).toMatchObject({ status: 'pending', captureBarred: true });
   expect(screen.getByTestId(id('held-error')).textContent).toBe("The reader couldn't void it: reader_busy");
 });
+
+it('L13: a second press while the cancel is unanswered sends no second cancel', timing, async () => {
+  const { id, reverse } = await send();
+  let finish!: (result: { ok: true }) => void;
+  reverse.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  await press(id('held-void'));
+  await act(async () => {});
+  expect(screen.getByTestId(id('held-void')).getAttribute('aria-disabled')).toBe('true');
+  await press(id('held-void'));
+  expect(reverse).toHaveBeenCalledTimes(1);
+  await act(async () => { finish({ ok: true }); });
+  expect(sale.order.payments[0].status).toBe('voided');
+});
+
+it.each(['missing reason', 'non-Error throw', 'empty Error message'])('L14: an unconfirmed Void falls back to void_failed (%s)', timing, async (response) => {
+  const { id, reverse } = await send();
+  if (response === 'missing reason') reverse.mockResolvedValueOnce({ ok: false } as never);
+  else if (response === 'non-Error throw') reverse.mockRejectedValueOnce('boom');
+  else reverse.mockRejectedValueOnce(new Error(''));
+  await press(id('held-void'));
+  expect(screen.getByTestId(id('held-error')).textContent).toBe("The reader couldn't void it: void_failed");
+  expect(sale.order.payments[0]).toMatchObject({ status: 'pending', captureBarred: true });
+});
+
+it('L15: the held error disappears when Check payment resolves the leg', timing, async () => {
+  const { id, reverse, settle } = await send();
+  reverse.mockResolvedValueOnce({ ok: false, reason: 'reader_busy' });
+  await press(id('held-void'));
+  expect(screen.getByTestId(id('held-error')).textContent).toBe("The reader couldn't void it: reader_busy");
+  settle.mockResolvedValue(answer('cancelled'));
+  await press(id('check'));
+  expect(sale.order.payments[0].status).toBe('voided');
+  expect(screen.queryByTestId(id('held-error'))).toBeNull();
+});
