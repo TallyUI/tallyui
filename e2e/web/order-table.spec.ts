@@ -3,6 +3,10 @@ import { test, expect, type Page } from '@playwright/test';
 
 const SCREENS = 'docs/v2-parity/screens';
 const rows = (page: Page) => page.getByTestId(/^order-table-row-/);
+const expectRows = async (page: Page, ids: string[]) => {
+  await expect(rows(page)).toHaveCount(ids.length);
+  for (const id of ids) await expect(page.getByTestId(`order-table-row-${id}`)).toBeVisible();
+};
 
 test.describe('OrderTable (v2 orders list)', () => {
   test.beforeEach(async ({ page }) => {
@@ -61,13 +65,53 @@ test.describe('OrderTable (v2 orders list)', () => {
 
   test('(e1) filters by a status chip and clears the filter', async ({ page }) => {
     await page.getByTestId('store-order-status-ord_1009').click();
-    await expect(page.getByTestId('order-table-filter')).toBeVisible();
-    await expect(rows(page)).toHaveCount(3);
-    for (const id of ['ord_9', 'ord_1001', 'ord_1009']) await expect(page.getByTestId(`order-table-row-${id}`)).toBeVisible();
+    await expectRows(page, ['ord_9', 'ord_1001', 'ord_1009']);
+    await expect(page.getByTestId('order-filter-status')).toHaveText('Completed');
     await expect(page.getByTestId('order-table-opened')).toHaveText('No order opened');
-    await page.getByRole('button', { name: 'Clear filter' }).click();
-    await expect(page.getByTestId('order-table-filter')).toHaveCount(0);
+    await page.getByTestId('order-filter-status-remove').click();
+    await expect(page.getByTestId('order-filter-status')).toHaveText('Status');
     await expect(rows(page)).toHaveCount(8);
+  });
+
+  test('(e5) payment method and customer pills combine, and Clear all resets', async ({ page }) => {
+    await page.getByTestId('order-filter-payment-method').click();
+    await page.getByTestId('order-filter-payment-method-pos_card').click();
+    await expectRows(page, ['ord_10', 'ord_1002', 'ord_1004', 'ord_1009', 'ord_1010']);
+    await page.getByTestId('order-filter-customer').click();
+    await page.getByTestId('order-filter-customer-cus_6').click();
+    await expectRows(page, ['ord_1009']);
+    await expect(page.getByTestId('orders-filter-clear-all')).toBeVisible();
+    const dir = `${SCREENS}/tallyui/order-table`;
+    mkdirSync(dir, { recursive: true });
+    await page.screenshot({ path: `${dir}/demo-order-table-filtered-light.jpg`, type: 'jpeg' });
+    await page.getByTestId('orders-filter-clear-all').click();
+    await expect(rows(page)).toHaveCount(8);
+    await expect(page.getByTestId('orders-filter-clear-all')).toHaveCount(0);
+  });
+
+  test('(e6) picking a status from the Status pill filters the rows', async ({ page }) => {
+    const status = page.getByTestId('order-filter-status');
+    await status.click();
+    await page.getByTestId('order-filter-status-on-hold').click();
+    await expectRows(page, ['ord_1002']);
+    await expect(status).toHaveText('On hold');
+    await status.click();
+    await page.getByTestId('order-filter-status-pos-open').click();
+    await expect(status).toHaveText('POS open');
+    await expectRows(page, ['ord_1007']);
+  });
+
+  test('(e4) the date range keeps one day, at either end of the data', async ({ page }) => {
+    await page.getByTestId('order-filter-date').click();
+    await page.getByTestId('order-filter-date-calendar-day-2026-12-02').click();
+    await page.getByTestId('order-filter-date-done').click();
+    await expect(page.getByTestId('order-filter-date')).toHaveText('Today');
+    await expectRows(page, ['ord_1004', 'ord_1007', 'ord_1009', 'ord_1010']);
+    await page.getByTestId('order-filter-date').click();
+    await page.getByTestId('order-filter-date-calendar-day-2026-12-01').click();
+    await page.getByTestId('order-filter-date-done').click();
+    await expect(page.getByTestId('order-filter-date')).toHaveText('Yesterday');
+    await expectRows(page, ['ord_9', 'ord_10', 'ord_1001', 'ord_1002']);
   });
 
   test('(e2) shows the refund under the total', async ({ page }) => {
