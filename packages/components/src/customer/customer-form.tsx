@@ -73,18 +73,24 @@ function FormField({
 
 function TaxIdSection({ id, value, onChange, types, saveToCustomer }: { id: string } & NonNullable<CustomerFormProps['taxIds']>) {
   const t = useT();
-  const [draft, setDraft] = useState(() => value.map(({ type, value, country }) => ({ type, value, country: country ?? '' })));
+  const [draft, storeDraft] = useState(() => value.map(row => ({ ...row, country: row.country ?? '' })));
+  const draftRef = useRef(draft);
+  const setDraft = (next: typeof draft) => { draftRef.current = next; storeDraft(next); };
   const listOf = (rows: typeof draft) => rows.filter(({ type, value }) => type.trim() && value.trim())
-    .map(({ type, value, country }) => ({ type, value, ...(country.trim() ? { country } : {}) }));
+    .map(row => ({ type: row.type, value: row.value, ...(row.country.trim() ? { country: row.country } : {}), ...(row.label !== undefined ? { label: row.label } : {}) }));
   const lastSent = useRef(listOf(draft));
-  const [attemptedRows, setAttemptedRows] = useState(0);
+  const lastRefused = useRef<string | undefined>(undefined);
+  const [touched, setTouched] = useState(() => new Set<number>());
   const [refused, setRefused] = useState(false);
-  function commit(next: typeof draft) {
-    setAttemptedRows(next.length);
+  function commit(next: typeof draft, index?: number) {
+    if (index !== undefined) setTouched(previous => new Set(previous).add(index));
     const list = listOf(next);
-    if (JSON.stringify(list) === JSON.stringify(lastSent.current)) return;
+    const json = JSON.stringify(list);
+    if (json === JSON.stringify(lastSent.current)) { setRefused(false); lastRefused.current = undefined; return; }
+    if (json === lastRefused.current) return;
     const rejected = onChange(list) === false;
     setRefused(rejected);
+    lastRefused.current = rejected ? json : undefined;
     if (!rejected) lastSent.current = list;
   }
   const labelClass = 'text-xs font-medium text-muted-foreground';
@@ -93,12 +99,12 @@ function TaxIdSection({ id, value, onChange, types, saveToCustomer }: { id: stri
     {draft.map((row, index) => {
       const prefix = `${id}-tax-ids-${index}`;
       const write = (field: keyof typeof row, text: string, send = false) => {
-        const next = draft.map((entry, pos) => pos === index ? { ...entry, [field]: text } : entry);
+        const next = draftRef.current.map((entry, pos) => pos === index ? { ...entry, [field]: text } : entry);
         setDraft(next);
-        if (send) commit(next);
+        if (send) commit(next, index);
       };
-      const fieldProps = (field: keyof typeof row) => ({ testID: `${prefix}-${field}`, value: row[field],
-        onChangeText: (text: string) => write(field, text), onBlur: () => commit(draft), onSubmitEditing: () => commit(draft) });
+      const fieldProps = (field: 'type' | 'value' | 'country') => ({ testID: `${prefix}-${field}`, value: row[field],
+        onChangeText: (text: string) => write(field, text), onBlur: () => commit(draftRef.current, index), onSubmitEditing: () => commit(draftRef.current, index) });
       const typeLabel = t('customers.tax_id_type');
       return <View key={prefix} className="gap-1">
         <View testID={prefix} className="flex-row flex-wrap items-end gap-3">
@@ -109,10 +115,11 @@ function TaxIdSection({ id, value, onChange, types, saveToCustomer }: { id: stri
           <FormField label={t('customers.tax_id_value')} {...fieldProps('value')} />
           <FormField label={t('common.country')} {...fieldProps('country')} autoCapitalize="characters" maxLength={2} className="w-20" />
           <Pressable accessibilityRole="button" testID={`${prefix}-remove`} onPress={() => {
+            setTouched(previous => new Set([...previous].filter(pos => pos !== index).map(pos => pos > index ? pos - 1 : pos)));
             const next = draft.filter((_, pos) => pos !== index); setDraft(next); commit(next);
           }}><Text className="text-sm text-primary">{t('common.remove')}</Text></Pressable>
         </View>
-        {index < attemptedRows && !!(row.type || row.value || row.country) && (!row.type.trim() || !row.value.trim()) &&
+        {touched.has(index) && !!(row.type || row.value || row.country) && (!row.type.trim() || !row.value.trim()) &&
           <Text testID={`${prefix}-incomplete`} className="text-xs text-muted-foreground">{t('customers.tax_id_incomplete')}</Text>}
       </View>;
     })}

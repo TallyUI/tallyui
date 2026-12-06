@@ -211,4 +211,58 @@ describe('CustomerForm tax ids (#1792)', () => {
     press('save');
     expect(onCheckedChange).toHaveBeenCalledExactlyOnceWith(true);
   });
+
+  const labeled = [{ type: 'eu_vat', value: 'DE1', label: 'USt-IdNr.' }, { type: 'gb_vat', value: 'GB2' }];
+
+  it('T10 keeps the seeded label when another row changes', () => {
+    const onChange = vi.fn();
+    mount({ value: labeled, types, onChange });
+    change('1-country', 'gb');
+    blur('1-country');
+    expect(onChange).toHaveBeenLastCalledWith([labeled[0], { type: 'gb_vat', value: 'GB2', country: 'gb' }]);
+  });
+
+  it('T11 keeps the seeded label when another row is removed', () => {
+    const onChange = vi.fn();
+    mount({ value: labeled, types, onChange });
+    press('1-remove');
+    expect(onChange).toHaveBeenLastCalledWith([labeled[0]]);
+  });
+
+  it('T12 clears the refusal without sending the reverted list', () => {
+    const onChange = vi.fn(() => false);
+    mount({ value: [], types, onChange });
+    pickType();
+    change('0-value', 'DE9');
+    blur('0-value');
+    expect(get('error')).toBeTruthy();
+    const calls = onChange.mock.calls.length;
+    press('0-remove');
+    expect(query('error')).toBeNull();
+    expect(onChange).toHaveBeenCalledTimes(calls);
+  });
+
+  it('T13 keeps the alert without resending the refused list on blur', () => {
+    const onChange = vi.fn(() => false);
+    mount({ value: [], types, onChange });
+    pickType();
+    change('0-value', 'DE9');
+    blur('0-value');
+    expect(get('error')).toBeTruthy();
+    const calls = onChange.mock.calls.length;
+    blur('0-value');
+    expect(onChange).toHaveBeenCalledTimes(calls);
+    expect(get('error')).toBeTruthy();
+  });
+
+  it('T14 shows the incomplete hint only on the touched row', () => {
+    mount({ value: [], onChange: vi.fn() });
+    press('add');
+    press('add');
+    change('0-value', 'X');
+    blur('0-value');
+    change('1-value', 'Y');
+    expect(get('0-incomplete')).toBeTruthy();
+    expect(query('1-incomplete')).toBeNull();
+  });
 });
