@@ -39,6 +39,8 @@ it('discard: the first blocked leg refuses the whole plan with its id', () => {
 it('recognizes only a rejected original whose legs were all paid back to zero', () => {
   const payments = [{ amountMinor: 0, paidBackMinor: 100 }];
   expect(discardedWithPayBack({ syncStatus: 'rejected', payments })).toBe(true);
+  expect(discardedWithPayBack({ syncStatus: 'rejected', payments: [...payments, { amountMinor: 0 }] })).toBe(true);
+  expect(discardedWithPayBack({ syncStatus: 'rejected', payments: [{ amountMinor: 0 }] })).toBe(false);
   expect(discardedWithPayBack({ syncStatus: 'rejected', payments: [...payments, cash] })).toBe(false);
   expect(discardedWithPayBack({ syncStatus: 'rejected', payments: [] })).toBe(false);
   expect(discardedWithPayBack({ syncStatus: 'pending', payments })).toBe(false);

@@ -21,7 +21,7 @@ import { isUuid } from '../pos-order/uuidv7';
 import { AFTER_CLOSE_PAYMENTS_CHANGED, afterCloseChanged, MESSAGE_NAME_MAX, referenceError, referenceReason, withSentForm } from '../pos-order/finalize';
 import { CUSTOM_LINE_FACTS_ORDER_CREATE_VERSION, CUSTOMER_REFUSALS, customerRefusal, cutText, PAYLOAD_STRING_MAX, TAX_EXEMPT_REASON_ORDER_CREATE_VERSION } from '../pos-order/command';
 import { goneLineWayOut } from './gone-line';
-import { payBackDescriptor, planPayBack, planDiscardPayBack, markPayBackCuts, type PayBackCut } from '../pos-order/pay-back';
+import { discardedWithPayBack, payBackDescriptor, planPayBack, planDiscardPayBack, markPayBackCuts, type PayBackCut } from '../pos-order/pay-back';
 import { cashVoidRefusal, nearestPayableCash, remainderEntriesMinor, roundedPickTarget, roundedRemainder, roundToIncrement, settlesAtRoundedDue, writeOffLeg } from '../tender/cash-rounding';
 import { useTax, type SaleTaxContext, type SaleTaxLocation, type TaxContext } from '../tax';
 import { recordRegisterFact, stampSession, type RegisterSessionCollection } from '../register';
@@ -1753,7 +1753,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     async discardAndPayBack(): Promise<string | null> {
       if (locked()) return SALE_SAVING;
       setSaving(true);
-      const save = async (): Promise<string | null> => {
+      const save = async (): Promise<string | null | { refusal: string }> => {
         const preview = discardPayBack();
         if (!preview) return REOPEN_DISCARD_PAY_BACK_UNAVAILABLE;
         if ('refusal' in preview) return preview.refusal;
@@ -1774,9 +1774,10 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
           return plan.totalMinor === total ? plan : { refusal: DISCARD_PAY_BACK_FAILED };
         };
         const first = check(original);
-        if ('refusal' in first) return first.refusal;
+        const stale = 'refusal' in first && first.refusal === DISCARD_PAY_BACK_DONE && discardedWithPayBack(original);
+        if ('refusal' in first && !stale) return first.refusal;
         let refusal: string | null = null;
-        await doc.incrementalModify((data) => {
+        if (!stale) await doc.incrementalModify((data) => {
           const plan = check(data);
           refusal = 'refusal' in plan ? plan.refusal : null;
           if ('cuts' in plan) {
@@ -1788,15 +1789,16 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         });
         if (refusal) return refusal;
         try { await (await opts.drafts?.findOne(id).exec())?.remove(); } catch { /* The original already records the pay-back. */ }
-        return null;
+        return stale ? first : null;
       };
       const attempt = save().catch(() => DISCARD_PAY_BACK_FAILED);
       inFlight.current = attempt.then(() => undefined);
-      const refusal = await attempt;
+      const outcome = await attempt;
       inFlight.current = null;
       setSaving(false);
+      if (typeof outcome !== 'string') resetSale();
+      const refusal = typeof outcome === 'string' ? outcome : outcome?.refusal ?? null;
       if (refusal) setError(refusal);
-      else resetSale();
       return refusal;
     },
     /** Discards the current sale (nothing is parked) and starts an empty one; refused while saving, once a leg of an unfinished sale took or holds money, or in the tender stage.

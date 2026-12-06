@@ -169,6 +169,7 @@ it('D8: the cut includes cash rounding, but the Z no longer does', async () => {
 it('D9: a simultaneous second discard refuses while the first pays back each leg once', async () => {
   const { sale, row } = await reopened(mixed);
   await act(async () => { expect(await Promise.all([sale.current.discardAndPayBack(), sale.current.discardAndPayBack()])).toEqual([null, SALE_SAVING]); });
+  expect(sale.current.error).toBeNull();
   expect((await stored(row.id)).payments).toMatchObject([{ amountMinor: 0, paidBackMinor: 40, changeMinor: 40 }, { amountMinor: 0, paidBackMinor: 60 }]);
 });
 
@@ -177,7 +178,14 @@ it('D10: resuming a stale draft cannot pay back the original twice', async () =>
   await payBack(sale);
   await writeOrderDraft(db.order_drafts, stale);
   await act(async () => { expect(await sale.current.resume(stale.id)).toBeNull(); });
-  await expectRefused(sale, DISCARD_PAY_BACK_DONE);
+  await writeOrderDraft(db.order_drafts, stale);
+  const original = await stored(stale.id);
+  await act(async () => { expect(await sale.current.discardAndPayBack()).toBe(DISCARD_PAY_BACK_DONE); });
+  expect(sale.current.order.id).not.toBe(stale.id);
+  expect(sale.current.order.payments).toStrictEqual([]);
+  expect(sale.current.error).toBe(DISCARD_PAY_BACK_DONE);
+  expect(await db.order_drafts.findOne(stale.id).exec()).toBeNull();
+  expect(await stored(stale.id)).toStrictEqual(original);
 });
 
 it('D11: a throwing original write leaves both the stored order and live draft unchanged', async () => {
@@ -255,4 +263,15 @@ it('D18: without orders, the preview works but discard refuses without writing',
   const { sale } = await reopened({}, { orders: undefined });
   expect(sale.current.discardPayBack()).toStrictEqual({ cuts: [{ paymentId: sale.current.order.payments[0].id, minor: 100, kind: 'cash_returned' }], totalMinor: 100 });
   await expectRefused(sale, DISCARD_PAY_BACK_FAILED);
+});
+
+it('D19: a skipped zero cash leg does not keep the paid-back original on the Z', async () => {
+  const { sale, row } = await reopened({ legs: [cash(100), cash(0)] });
+  await payBack(sale);
+  const { payments } = await stored(row.id);
+  expect(payments).toMatchObject([{ amountMinor: 0, paidBackMinor: 100 }, { amountMinor: 0 }]);
+  expect(payments[1]).not.toHaveProperty('paidBackMinor');
+  const closure = await closeRegister();
+  expect(closure.breakdowns.transaction_count).toBe(0);
+  expect(closure.till_expected.cash).toBe(float);
 });
