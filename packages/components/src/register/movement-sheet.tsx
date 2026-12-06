@@ -6,6 +6,8 @@ import { movementFieldError, normalizeAmount, parseMinor } from '@tallyui/pos';
 import { useCurrencySymbol, useFormatMoney, useMoneyFormat, minorUnitDigits } from '@tallyui/core';
 import { cn } from '@tallyui/theme';
 import { useT } from '../i18n';
+import { decimalRows, typeDecimal } from '../input/decimal-entry';
+import { Keypad } from '../input/keypad';
 import { errorText } from '../lib/error-text';
 import { readMoneyText } from '../lib/money-input';
 import { Button } from '../ui/button';
@@ -44,6 +46,8 @@ export interface MovementSheetProps {
   onOpenDrawer?: () => void;
   /** Replaces the default reason chips for this type; `[]` shows only "Other…". */
   reasons?: readonly string[];
+  /** v2's Pay in / Pay out: a keypad under the amount field edits the same amount (the field still takes typing). Ignored for a no-sale. Default false. */
+  keypad?: boolean;
 }
 
 /**
@@ -54,11 +58,12 @@ export interface MovementSheetProps {
  * after: a refusal afterwards would mean cash already moved with no record of it. A no-sale
  * hides the amount field, always records zero, and opens the drawer once the row is written.
  */
-export function MovementSheet({ register, type, currency, onDone, onOpenChange, onOpenDrawer, reasons }: MovementSheetProps) {
+export function MovementSheet({ register, type, currency, onDone, onOpenChange, onOpenDrawer, reasons, keypad }: MovementSheetProps) {
   const t = useT();
   const currencySymbol = useCurrencySymbol();
   const formatMoney = useFormatMoney();
   const format = useMoneyFormat();
+  const separator = format?.decimalSeparator || '.';
   const digits = minorUnitDigits(currency);
   const [amount, setAmount] = useState('');
   const [reason, setReason] = useState('');
@@ -123,10 +128,15 @@ export function MovementSheet({ register, type, currency, onDone, onOpenChange, 
                 value={amount}
                 onChangeText={setAmount}
                 keyboardType="decimal-pad"
+                {...(keypad && { showSoftInputOnFocus: false, className: 'text-2xl font-semibold tabular-nums' })}
                 accessibilityLabel={`Amount (${currencySymbol(currency)})`}
                 accessibilityLabelledBy={AMOUNT_LABEL_ID}
               />
             </Input>
+            {keypad && (
+              <Keypad testID="movement-keypad" rows={decimalRows(digits, separator)}
+                onPress={(key) => setAmount((a) => typeDecimal(a, key, digits, separator))} />
+            )}
           </>
         )}
         <Label testID="movement-reason-label" nativeID={REASON_LABEL_ID}>
