@@ -1,9 +1,11 @@
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Platform, ScrollView, Text } from 'react-native';
 import { Stack, router } from 'expo-router';
 import { Button, ReceiptSheet, SalesCardPanel, SalesRoom, Text as ButtonText, type ReceiptSheetTemplate, type SalesFilters, type SalesPanelId } from '@tallyui/components';
-import { DEFAULT_REPORT_TEMPLATE, buildReportDocument, comparisonRange, createClosureContext, daysOf, inRange, presetRange, renderLogiclessTemplate, salesFigures, type ReportOrder, type ReportRefund } from '@tallyui/pos';
+import { DEFAULT_REPORT_TEMPLATE, buildReportDocument, comparisonRange, createClosureContext, createSystemPrintTransport, daysOf, inRange, presetRange, renderLogiclessTemplate, salesFigures, toPrintError, type ReportOrder, type ReportRefund } from '@tallyui/pos';
 
+// The demo passes no printHtml, so native printing rejects as unavailable and the sheet shows the error.
+const PRINT = createSystemPrintTransport();
 const TIMEZONE = 'Pacific/Auckland';
 const ORDER_TIME = new Intl.DateTimeFormat('en-US', { timeZone: TIMEZONE, hourCycle: 'h23', hour: '2-digit', minute: '2-digit' });
 const HOUR = 3_600_000;
@@ -58,7 +60,8 @@ export default function SalesRoomScreen() {
   const [printed, setPrinted] = useState<string>();
   const [report, setReport] = useState<{ title: string; html: string }>();
   const [reportPrinted, setReportPrinted] = useState(false);
-  const frame = useRef<HTMLIFrameElement | null>(null);
+  const [reportPrinting, setReportPrinting] = useState(false);
+  const [reportError, setReportError] = useState<string>();
   const [leftOut, setLeftOut] = useState<ReadonlySet<string>>(() => new Set());
   const panel = PANELS.find((id) => id === opened);
   const filteredOrders = useMemo(() => ORDERS.filter((row) => (filters.status === 'all' || row.status !== 'on-hold')
@@ -114,16 +117,27 @@ export default function SalesRoomScreen() {
             setPrinted(`Printed ${document.report.title}: ${document.report.count} rows`);
             setReport({ title: document.report.title, html: renderLogiclessTemplate(DEFAULT_REPORT_TEMPLATE, document) });
             setReportPrinted(false);
+            setReportError(undefined);
             return true;
           }} />
       )}
       <ReceiptSheet open={report !== undefined} onOpenChange={(open) => { if (!open) setReport(undefined); }}
         title={report?.title ?? 'Report'} templates={REPORT_TEMPLATES} templateId="report" printLabel="Print report"
-        printed={reportPrinted} onPrint={() => { frame.current?.contentWindow?.print(); setReportPrinted(true); }}>
-        {report && (Platform.OS === 'web'
-          ? <iframe ref={frame} title={report.title} srcDoc={report.html} data-testid="report-print-preview"
-              style={{ width: '100%', height: 480, border: 0, backgroundColor: 'white' }} />
-          : <Text className="text-sm text-foreground">{report.title}</Text>)}
+        printing={reportPrinting} printed={reportPrinted} onPrint={() => {
+          if (!report) return;
+          setReportPrinting(true);
+          setReportError(undefined);
+          PRINT.print({ id: `report-${Date.now()}`, kind: 'report', html: report.html })
+            .then(() => setReportPrinted(true), (error: unknown) => setReportError(toPrintError(error).message))
+            .finally(() => setReportPrinting(false));
+        }}>
+        <>
+          {report && (Platform.OS === 'web'
+            ? <iframe sandbox="" title={report.title} srcDoc={report.html} data-testid="report-print-preview"
+                style={{ width: '100%', height: 480, border: 0, backgroundColor: 'white' }} />
+            : <Text className="text-sm text-foreground">{report.title}</Text>)}
+          {reportError && <Text testID="report-print-error" className="text-sm text-destructive">{`Could not print: ${reportError}`}</Text>}
+        </>
       </ReceiptSheet>
     </>
   );

@@ -16,6 +16,21 @@ test.describe('Sales room print preview', () => {
     await expect(preview.getByText('Demo store', { exact: false })).toBeVisible();
     await page.screenshot({ path: 'test-results/r7d-report-print-preview.png' });
 
+    await expect(page.getByTestId('report-print-preview')).toHaveAttribute('sandbox', '');
+    await page.evaluate(() => {
+      (window as unknown as { __printedH1: string[] }).__printedH1 = [];
+      const seen = new Set<HTMLIFrameElement>();
+      new MutationObserver(() => {
+        const frame = document.getElementById('tallyui-print-frame');
+        if (!(frame instanceof HTMLIFrameElement) || seen.has(frame)) return;
+        seen.add(frame);
+        (window as unknown as { __printedH1: string[] }).__printedH1.push(frame.contentDocument?.querySelector('h1')?.textContent ?? '');
+      }).observe(document.body, { childList: true });
+    });
+    await page.getByTestId('receipt-print-button').click();
+    await expect.poll(() => page.evaluate(() => (window as unknown as { __printedH1: string[] }).__printedH1)).toEqual(['Payments']);
+    await expect(page.getByTestId('report-print-error')).toHaveCount(0);
+
     await page.getByTestId('receipt-close-button').click();
     await expect(page.getByTestId('receipt-dialog')).toBeHidden();
   });
