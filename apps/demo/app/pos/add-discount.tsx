@@ -39,7 +39,7 @@ export default function AddDiscountScreen() {
       <Button testID="open-add-discount" onPress={() => setOpen(true)}><Text>Add Discount</Text></Button>
       <Text testID="add-discount-applied" className="text-foreground">{applied ?? 'No discount applied'}</Text>
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent testID="add-discount-dialog">
+        <DialogContent testID="add-discount-dialog" side="left" showClose>
           <DialogHeader><DialogTitle>Add Discount</DialogTitle></DialogHeader>
           <DiscountForm layout="dialog" currency="EUR" onApply={quick} onClose={() => setOpen(false)}
             coupons={COUPONS} onApplyCoupon={coupon} />

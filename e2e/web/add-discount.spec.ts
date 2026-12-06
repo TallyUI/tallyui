@@ -55,4 +55,15 @@ test('(c3) Quick discount applies a percentage', async ({ page }) => {
   await page.getByTestId('discount-amount-input').fill('10');
   await page.getByTestId('add-discount-submit').click();
   await expect(page.getByTestId('add-discount-applied')).toHaveText('Quick discount 10%');
+  await expect(page.getByTestId('add-discount-dialog')).toHaveCount(0);
+});
+
+test('(c4) a listed code typed in lower case applies with its listed spelling', async ({ page }) => {
+  await openCoupon(page);
+  await page.getByTestId('add-coupon-search-input').fill('summer10');
+  // The open list covers Apply; Escape closes only the list and keeps the typed code.
+  await page.keyboard.press('Escape');
+  await page.getByTestId('add-coupon-submit').click();
+  await expect(page.getByTestId('add-discount-dialog')).toHaveCount(0);
+  await expect(page.getByTestId('add-discount-applied')).toHaveText('Coupon SUMMER10');
 });

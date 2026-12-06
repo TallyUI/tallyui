@@ -19,9 +19,7 @@ in the run.
 `docs/v2-parity/screens/v2/coupon.jpg` is v2's Add Discount sheet on its Coupon tab, before any code is chosen. The
 differences visible beside it:
 
-- v2's sheet is a full-height panel docked at the left over the POS; the demo's is a centred dialog sized to its
-  content, over an otherwise empty page.
-- v2's header has a close (✕) button; the demo's dialog header has only the title.
+- Both are full-height sheets docked at the left. v2's sits over the POS; the demo's sits over an otherwise empty page.
 - v2's Quick discount / Coupon tabs are one full-width segmented control, the selected segment tinted blue with blue
   text; TallyUI's are two content-width outline toggles, and the selected one is only a faint grey in light. In dark
   the selected Coupon segment is a light grey with light text and barely reads.
