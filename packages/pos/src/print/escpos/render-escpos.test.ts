@@ -295,14 +295,23 @@ describe('renderEscpos: money and cut (vendurepos thermal bug)', () => {
     expect(strip(render(xml))).toEqual(['abcde' + ' '.repeat(5), 'fgh  x    ']);
   });
 
-  it('W4 leaves one character in the star column', () => {
+  it('W4 lets the star column keep its own text', () => {
     const xml = '<receipt paper-width="14"><row><col width="*">ab</col><col width="10" align="right">abcdefghijklmn</col></row></receipt>';
-    expect(strip(render(xml))).toEqual(['aabcdefghijklm', 'b' + ' '.repeat(12) + 'n']);
+    expect(strip(render(xml))).toEqual(['  abcdefghijkl', 'ab' + ' '.repeat(10) + 'mn']);
   });
 
   it('W5 borrows from the last star column first', () => {
     const xml = '<receipt paper-width="10"><row><col width="*">A</col><col width="*">B</col><col width="2">123</col></row></receipt>';
     expect(strip(render(xml))).toEqual(['A   B  123']);
+  });
+
+  it('W6 keeps the full name on the last line while a long SKU wraps', () => {
+    const xml = '<receipt paper-width="32"><row><col width="*">Flat white large oat</col><col width="8">SKU-ABCDEFGHIJKLMNOPQRSTUVW</col></row></receipt>';
+    expect(strip(render(xml))).toEqual([
+      ' '.repeat(20) + 'SKU-ABCDEFGH',
+      ' '.repeat(20) + 'IJKLMNOPQRST',
+      'Flat white large oatUVW' + ' '.repeat(9),
+    ]);
   });
 
   it('C1 omits only the trailing cut when cutting is disabled', () => {
