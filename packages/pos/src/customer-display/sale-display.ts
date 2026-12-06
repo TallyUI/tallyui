@@ -4,6 +4,8 @@
  * Not ported: v2's coupon debounce (TallyUI has no COUPON_TOTALS_DEBOUNCE_MS yet) and its mount counter (one publisher per link).
  */
 import type { Order, Payment, SentOrder } from '../order';
+import { markPayBackCuts, payBackCuts } from '../pos-order/pay-back';
+import type { PosOrder } from '../pos-order/types';
 import { buildReceiptData } from '../receipt/build-receipt-data';
 import type { ReceiptConfig } from '../receipt/types';
 import type { SaleStage } from '../sale/use-sale';
@@ -87,7 +89,10 @@ export function createSaleDisplayPublisher(link: DisplayLink, options: SaleDispl
         send('cart', null);
         return remember();
       }
-      const receipt = buildReceiptData({ ...shown, payments: shown.payments.filter(countsTowardPaid) }, options.receipt ?? { storeName: '' });
+      const input = { ...shown, payments: shown.payments.filter(countsTowardPaid) }, config = options.receipt ?? { storeName: '' };
+      const cuts = completed ? undefined : payBackCuts(shown, options.receipt?.paymentMethods ?? []);
+      const receipt = completed ? buildReceiptData(input, config, stage.posOrder) : cuts?.length
+        ? buildReceiptData(input, config, { payments: markPayBackCuts(input.payments as PosOrder['payments'], cuts) }) : buildReceiptData(input, config);
       // A switch to another sale is never a payment event.
       const event = sameOrder ? derivePaymentEvent(prior?.payments ?? [], shown.payments, prior?.completed ?? false,
         completed, shown.balanceDueMinor, options) : null;
