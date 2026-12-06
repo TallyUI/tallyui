@@ -45,12 +45,6 @@ test('(f2, f3) one watch prices the refund, and confirming closes the modal and 
   // Observed in the shot: "$92.74", the form's price for the watch line (its 8280 total plus its 994 tax).
   const shown = (await total.textContent()) ?? '';
   await expect(page.getByTestId('refund-line-amount-901')).toHaveText(shown);
-  mkdirSync(DIR, { recursive: true });
-  for (const colorScheme of ['light', 'dark'] as const) {
-    await page.emulateMedia({ colorScheme });
-    await page.screenshot({ path: `${DIR}/tallyui-refund-${colorScheme}.jpg`, type: 'jpeg', quality: 70 });
-  }
-  await page.emulateMedia({ colorScheme: 'light' });
 
   // The form asks for a reason, then a second press to confirm.
   await page.getByTestId('refund-reason').fill('Wrong size');
@@ -59,14 +53,32 @@ test('(f2, f3) one watch prices the refund, and confirming closes the modal and 
   await page.getByTestId('refund-confirm').click();
   await expect(page.getByTestId('refund-modal')).toHaveCount(0);
   const note = page.getByTestId('order-detail-refund-note');
+  await note.scrollIntoViewIfNeeded();
+  await expect(note).toBeVisible();
   await expect(note).toContainText('Refunded');
   await expect(note).toContainText(shown);
+});
+
+test('(shots) the modal with the watch chosen, light and dark', async ({ page }) => {
+  mkdirSync(DIR, { recursive: true });
+  for (const colorScheme of ['light', 'dark'] as const) {
+    // Dark is set before a fresh load: switching a loaded page leaves parts of it light.
+    await page.emulateMedia({ colorScheme });
+    await page.goto('/pos/order-detail');
+    await openRefund(page);
+    await chooseWatch(page);
+    // The form's scroll offset differs from load to load; show the Refund Total in both shots.
+    await page.getByTestId('refund-total').scrollIntoViewIfNeeded();
+    await page.screenshot({ path: `${DIR}/tallyui-refund-${colorScheme}.jpg`, type: 'jpeg', quality: 70 });
+  }
 });
 
 test('(f4) the close X shuts the modal with no note', async ({ page }) => {
   await openRefund(page);
   await page.getByTestId('refund-modal-dismiss').click();
   await expect(page.getByTestId('refund-modal')).toHaveCount(0);
+  // The stub shows its note 300 ms after a confirm, so wait past that before checking none came.
+  await page.waitForTimeout(400);
   await expect(page.getByTestId('order-detail-refund-note')).toHaveCount(0);
 });
 
@@ -75,5 +87,7 @@ test('(f5) Cancel with a line chosen shuts the modal with no note', async ({ pag
   await chooseWatch(page);
   await page.getByTestId('refund-cancel').click();
   await expect(page.getByTestId('refund-modal')).toHaveCount(0);
+  // The stub shows its note 300 ms after a confirm, so wait past that before checking none came.
+  await page.waitForTimeout(400);
   await expect(page.getByTestId('order-detail-refund-note')).toHaveCount(0);
 });

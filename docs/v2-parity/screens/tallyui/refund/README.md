@@ -28,12 +28,14 @@ visible beside it:
 - v2's columns are PRODUCT, PRICE, QTY, REFUND QTY, REFUND AMOUNT, upper case and muted over a ruled header. TallyUI's
   are Product, Qty, Refund Qty, Refund Amount, Restock in normal case: no Price column, and a Restock checkbox per line.
 - v2's refund quantity is a number box; TallyUI's is a − / + stepper.
-- v2 shows amounts without a currency sign (92.00, 0.00); TallyUI shows $92.74 and $0.00.
+- v2's line and Custom Amount cells show amounts without a currency sign (92.00, 0.00); its Total and Refund
+  Total rows show the sign ($103.22, $0.00). TallyUI shows the sign everywhere ($92.74, $0.00).
 - v2 has one Custom Amount field. TallyUI has Shipping ("Up to $5.00") and a signed Adjustment field.
 - v2's reason is optional ("Reason for refund (optional)"); TallyUI's is required, so "Enter a reason." shows and
   Process Refund stays disabled until one is typed.
 - v2 pins Cancel and Process Refund at the bottom right of the sheet under a rule; TallyUI's sit at the bottom left of
   the form.
 - v2's shot is the empty state ($0.00); this shot has the watch chosen.
-- Dark: the Cancel button is a white fill with pale text that barely reads, and the close X is dark on dark and
-  nearly invisible.
+- Dark (taken on a page loaded dark): Cancel, Close and Receipt are dark outline buttons with light text and read
+  well; the close X at the top right is still a dark glyph on the dark card and nearly invisible; the disabled
+  Process Refund is a dim indigo fill with dark indigo text.
