@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Platform, ScrollView, Text } from 'react-native';
 import { Stack, router } from 'expo-router';
 import { Button, ReceiptSheet, SalesCardPanel, SalesRoom, Text as ButtonText, type ReceiptSheetTemplate, type SalesFilters, type SalesPanelId } from '@tallyui/components';
@@ -62,6 +62,8 @@ export default function SalesRoomScreen() {
   const [reportPrinted, setReportPrinted] = useState(false);
   const [reportPrinting, setReportPrinting] = useState(false);
   const [reportError, setReportError] = useState<string>();
+  // A print that settles after its sheet closes or a new report opens changes nothing.
+  const printJob = useRef(0);
   const [leftOut, setLeftOut] = useState<ReadonlySet<string>>(() => new Set());
   const panel = PANELS.find((id) => id === opened);
   const filteredOrders = useMemo(() => ORDERS.filter((row) => (filters.status === 'all' || row.status !== 'on-hold')
@@ -115,21 +117,33 @@ export default function SalesRoomScreen() {
               from: `${figures.range.from}T00:00:00Z`, to: `${figures.range.to}T23:59:59Z`, generatedAt: context.printedAt,
             }, context);
             setPrinted(`Printed ${document.report.title}: ${document.report.count} rows`);
+            printJob.current++;
+            setReportPrinting(false);
             setReport({ title: document.report.title, html: renderLogiclessTemplate(DEFAULT_REPORT_TEMPLATE, document) });
             setReportPrinted(false);
             setReportError(undefined);
             return true;
           }} />
       )}
-      <ReceiptSheet open={report !== undefined} onOpenChange={(open) => { if (!open) setReport(undefined); }}
+      <ReceiptSheet open={report !== undefined} onOpenChange={(open) => {
+        if (!open) {
+          printJob.current++;
+          setReportPrinting(false);
+          setReport(undefined);
+        }
+      }}
         title={report?.title ?? 'Report'} templates={REPORT_TEMPLATES} templateId="report" printLabel="Print report"
         printing={reportPrinting} printed={reportPrinted} onPrint={() => {
           if (!report) return;
+          const job = ++printJob.current;
           setReportPrinting(true);
           setReportError(undefined);
           PRINT.print({ id: `report-${Date.now()}`, kind: 'report', html: report.html })
-            .then(() => setReportPrinted(true), (error: unknown) => setReportError(toPrintError(error).message))
-            .finally(() => setReportPrinting(false));
+            .then(
+              () => { if (job === printJob.current) setReportPrinted(true); },
+              (error: unknown) => { if (job === printJob.current) setReportError(toPrintError(error).message); },
+            )
+            .finally(() => { if (job === printJob.current) setReportPrinting(false); });
         }}>
         <>
           {report && (Platform.OS === 'web'
