@@ -1,6 +1,6 @@
 import { useEffect, useState, type ComponentProps, type ReactNode } from 'react';
 import { Pressable, Text, View, useWindowDimensions } from 'react-native';
-import { buildReceiptData, capturedMinor, isInMotion, META_CHANGE_REFUSED, META_INVALID, TAX_EXEMPT_REASON_LOCKED, TAX_EXEMPT_REASON_NEEDS_TEXT, TAX_EXEMPT_REASON_NOT_EXEMPT, TAX_EXEMPT_REASON_UNAVAILABLE } from '@tallyui/pos';
+import { buildReceiptData, capturedMinor, goneLineWayOut, isInMotion, META_CHANGE_REFUSED, META_INVALID, TAX_EXEMPT_REASON_LOCKED, TAX_EXEMPT_REASON_NEEDS_TEXT, TAX_EXEMPT_REASON_NOT_EXEMPT, TAX_EXEMPT_REASON_UNAVAILABLE } from '@tallyui/pos';
 import type { useSale } from '@tallyui/pos';
 import { useFormatMoney, type PaymentMethodDescriptor } from '@tallyui/core';
 import { CartColumnHeads, CartFoot, CartLine, CartLineActions, CartPanel, CartTotal, type CartFootAction } from '../cart';
@@ -103,6 +103,7 @@ export function Cart({ sale, taxLabel = (ratePpm: number) => `Tax ${ratePpm / 10
   }) {
   const t = useT();
   const { order } = sale;
+  const unavailableKey = { remove: 'pos_cart.line_unavailable', discard: 'pos_cart.line_unavailable_discard', cancel_payment: 'pos_cart.line_unavailable_cancel' }[goneLineWayOut(order) ?? 'remove'];
   const [noteOpen, setNoteOpen] = useState(false);
   const [taxExemptRefused, setTaxExemptRefused] = useState(false);
   const [metaRefused, setMetaRefused] = useState(false);
@@ -213,7 +214,7 @@ export function Cart({ sale, taxLabel = (ratePpm: number) => `Tax ${ratePpm / 10
         quickDiscounts={quickDiscounts} textClassName="text-right text-muted-foreground" onApply={(amount) => applyPrice(line, amount)}
         commit={lineCommit} onCloseRefused={(message) => setPriceError({ lineId: line.id, message })} /> : undefined} wrapTotal={wrapTotal} />}
     </Strip>
-    {line.unavailable ? <Text testID={`cart-line-${line.id}-unavailable`} className="px-3 text-sm text-destructive">{t('pos_cart.line_unavailable')}</Text> : null}
+    {line.unavailable ? <Text testID={`cart-line-${line.id}-unavailable`} className="px-3 text-sm text-destructive">{t(unavailableKey)}</Text> : null}
     {splitError?.lineId === line.id ? <Text accessibilityRole="alert" testID="cart-line-split-error"
       className="px-3 text-sm text-destructive">{splitError.message}</Text> : null}
     {priceError?.lineId === line.id ? <Text accessibilityRole="alert" testID="cart-line-price-error"

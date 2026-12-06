@@ -20,6 +20,7 @@ import { finalizeOrder, uuidv7, type PosOrder } from '../pos-order';
 import { isUuid } from '../pos-order/uuidv7';
 import { AFTER_CLOSE_PAYMENTS_CHANGED, afterCloseChanged, MESSAGE_NAME_MAX, referenceError, referenceReason, withSentForm } from '../pos-order/finalize';
 import { CUSTOM_LINE_FACTS_ORDER_CREATE_VERSION, CUSTOMER_REFUSALS, customerRefusal, cutText, PAYLOAD_STRING_MAX, TAX_EXEMPT_REASON_ORDER_CREATE_VERSION } from '../pos-order/command';
+import { goneLineWayOut } from './gone-line';
 import { payBackDescriptor, planPayBack } from '../pos-order/pay-back';
 import { cashVoidRefusal, nearestPayableCash, remainderEntriesMinor, roundedPickTarget, roundedRemainder, roundToIncrement, settlesAtRoundedDue, writeOffLeg } from '../tender/cash-rounding';
 import { useTax, type SaleTaxContext, type SaleTaxLocation, type TaxContext } from '../tax';
@@ -88,6 +89,10 @@ export const REOPEN_SESSION_CLOSED = "The register session this sale was paid in
 export const REOPEN_ROUNDING_CHANGED = "The cash rounding on this till has changed since this sale was paid, so it can't be finished here. Ask a manager.";
 /** #1816: a reopened unknown_variant sale still has a line whose variant the store no longer sells. */
 export const REOPEN_LINE_UNAVAILABLE = 'An item on this sale is no longer sold by the store. Remove it before finishing the sale.';
+/** #1843 (desk, 5 Dec 2026): the gone line can't come off this sale (it is the last line, or a coupon is carried). */
+export const REOPEN_LINE_UNAVAILABLE_DISCARD = "An item on this sale is no longer sold by the store and can't be removed here. Discard this sale and refund the customer.";
+/** #1843 case 3: a new payment turns off removing the gone line until it is cancelled. */
+export const REOPEN_LINE_UNAVAILABLE_CANCEL = 'An item on this sale is no longer sold by the store. Cancel the new payment, then remove the item.';
 /** #1816 (desk, 5 Dec 2026): on a reopened unknown_variant sale only a line marked `unavailable` can be removed. */
 export const REOPEN_LINE_STILL_SOLD = 'Only an item the store no longer sells can be removed from this sale.';
 /** removeTender refuses a taken leg with this: it is voided, never removed (ADR-072 d3, amended 2026-11-22). */
@@ -1448,7 +1453,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       if (couponsUnpriced()) { setSaving(false); setError(carriedCoupon() ? COUPON_CARRY_STALE : COUPONS_REPRICING); return; }
       if (snapshot.payments.some(legacyServerLeg)) { setSaving(false); setError(SERVER_LEG_BEFORE_UPDATE); return; }
       if (snapshot.reopenedFor === 'unknown_variant' && snapshot.lineItems.some((line) => line.unavailable)) {
-        setSaving(false); setError(REOPEN_LINE_UNAVAILABLE); return;
+        setSaving(false); setError({ remove: REOPEN_LINE_UNAVAILABLE, discard: REOPEN_LINE_UNAVAILABLE_DISCARD, cancel_payment: REOPEN_LINE_UNAVAILABLE_CANCEL }[goneLineWayOut(snapshot) ?? 'remove']); return;
       }
       // Failed and voided legs stay on the screen's ledger but are never sent: only captured money is the sale's.
       // A leg with no takenAt yet (setTender's pre-filled one) was taken now; store, reopened and resumed pre-4.2 legs keep what they have.
