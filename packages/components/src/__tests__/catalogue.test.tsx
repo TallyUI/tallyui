@@ -65,6 +65,14 @@ vi.mock('../ui', async (importOriginal) => ({
 }));
 
 const traits = medusaConnector.traits.product;
+const brand = (id: string, name: string): ProductTerm => ({ group: 'f2', groupName: 'Brand', id, name });
+const colour = (id: string, name: string): ProductTerm => ({ group: 'f1', groupName: 'Colour', id, name });
+const TERMS: Record<string, ProductTerm[]> = {
+  hat: [brand('a1', 'Acme'), colour('blue', 'Blue')],
+  shirt: [brand('a1', 'Acme'), colour('red', 'Red')],
+  mug: [brand('z1', 'Zest'), colour('blue', 'Blue')],
+};
+const termTraits = { ...traits, getTerms: (doc: { id: string }) => TERMS[doc.id] ?? [] };
 const products = [
   { id: 'hat', title: 'Blue Hat', status: 'published', variants: [
     { id: 'hat-one', title: 'One size', sku: 'LARGE-CODE', barcode: '111',
@@ -696,6 +704,14 @@ describe('Catalogue view state', () => {
       expect(screen.getByTestId('chip-icon-inStock')).toBeTruthy();
       rerender(<Catalogue {...props} showFilterBar />);
       expect(screen.queryByTestId('chip-icon-inStock')).toBeNull();
+    });
+
+    it('G6: draws the term group glyph only with filterGroupIcon', () => {
+      const { rerender } = render(<Catalogue {...props} traits={termTraits} showFilterBar termPills
+        filterGroupIcon={(id) => (id === 'f2' ? <span /> : null)} />);
+      expect(screen.getByTestId('chip-icon-group-f2')).toBeTruthy();
+      rerender(<Catalogue {...props} traits={termTraits} showFilterBar termPills />);
+      expect(screen.queryByTestId('chip-icon-group-f2')).toBeNull();
     });
 
     it.each([gridState, tableState])('C3: draws the footer after and outside the $view', (viewState) => {
@@ -1438,14 +1454,6 @@ describe('Catalogue term pills', { timeout: 20_000 }, () => {
   const mug = { id: 'mug', title: 'Plain Mug', status: 'published', variants: [
     { id: 'mug-one', title: 'One size', sku: 'MUG', barcode: '555', prices: [{ amount: 8, currency_code: 'eur' }], manage_inventory: false },
   ] };
-  const brand = (id: string, name: string): ProductTerm => ({ group: 'f2', groupName: 'Brand', id, name });
-  const colour = (id: string, name: string): ProductTerm => ({ group: 'f1', groupName: 'Colour', id, name });
-  const TERMS: Record<string, ProductTerm[]> = {
-    hat: [brand('a1', 'Acme'), colour('blue', 'Blue')],
-    shirt: [brand('a1', 'Acme'), colour('red', 'Red')],
-    mug: [brand('z1', 'Zest'), colour('blue', 'Blue')],
-  };
-  const termTraits = { ...traits, getTerms: (doc: { id: string }) => TERMS[doc.id] ?? [] };
   const all = [...products, mug];
   const press = (testID: string) => fireEvent.click(screen.getByTestId(testID));
   const pick = (group: string, term: string) => { press(`filter-chip-group-${group}`); press(`filter-chip-group-${group}-${term}`); };

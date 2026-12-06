@@ -56,6 +56,7 @@ The app stores each saved button's filters and term picks itself, applies them t
 | `accessory` | `ReactNode` | — | Content at the end of the chip row, inside its horizontal scroll or wrapped row (e.g. the app's saved filter buttons and a Save as control); an empty accessory draws nothing; pass elements, not bare text or numbers |
 | `wrap` | `boolean` | `false` | Draw the pills in a wrapping row instead of the horizontal scroll (v2 on a phone) |
 | `chipIcon` | `(chip: ProductFilterChip) => ReactElement \| null` | — | The app's glyph element (not bare text) before a built-in chip's label; TallyUI icons take the label's colour, other icon sets keep their own; null draws none |
+| `groupIcon` | `(groupId: string) => ReactElement \| null` | — | The app's glyph element (not bare text) before a `termGroups` pill's label, keyed by group id; drawn like `chipIcon`; null draws none |
 | `className` | `string` | — | Override container styles |
 
 ### ProductFilters
