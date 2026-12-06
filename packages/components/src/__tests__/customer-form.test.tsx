@@ -265,4 +265,75 @@ describe('CustomerForm tax ids (#1792)', () => {
     expect(get('0-incomplete')).toBeTruthy();
     expect(query('1-incomplete')).toBeNull();
   });
+
+  it('T15 drops a seeded label when the type changes', () => {
+    const onChange = vi.fn();
+    mount({ value: [labeled[0]], types, onChange });
+    press('0-type');
+    press('0-type-gb_vat');
+    expect(onChange).toHaveBeenLastCalledWith([{ type: 'gb_vat', value: 'DE1' }]);
+  });
+
+  it('T16 keeps a seeded label when the value changes', () => {
+    const onChange = vi.fn();
+    mount({ value: [labeled[0]], types, onChange });
+    change('0-value', 'DE2');
+    blur('0-value');
+    expect(onChange).toHaveBeenLastCalledWith([{ type: 'eu_vat', value: 'DE2', label: 'USt-IdNr.' }]);
+  });
+
+  it('T17 retries the refused list after the field regains focus', () => {
+    const onChange = vi.fn(() => false);
+    mount({ value: [], types, onChange });
+    pickType();
+    change('0-value', 'DE9');
+    blur('0-value');
+    expect(get('error')).toBeTruthy();
+    const calls = onChange.mock.calls.length;
+    fireEvent.focus(get('0-value'));
+    blur('0-value');
+    expect(onChange).toHaveBeenCalledTimes(calls + 1);
+    expect(get('error')).toBeTruthy();
+  });
+
+  it('T18 sends the refused list only once on Return then blur', () => {
+    const onChange = vi.fn(() => false);
+    mount({ value: [], types, onChange });
+    pickType();
+    change('0-value', 'DE9');
+    fireEvent.keyDown(get('0-value'), { key: 'Enter' });
+    expect(onChange).toHaveBeenCalledExactlyOnceWith([{ type: 'eu_vat', value: 'DE9' }]);
+    blur('0-value');
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(get('error')).toBeTruthy();
+  });
+
+  it('T19 waits for blur before showing the hint after a type pick', () => {
+    mount({ value: [], types, onChange: vi.fn() });
+    pickType();
+    expect(query('0-incomplete')).toBeNull();
+    blur('0-value');
+    expect(get('0-incomplete')).toBeTruthy();
+  });
+
+  it('T20 moves the touched row’s hint when the preceding row is removed', () => {
+    mount({ value: [], onChange: vi.fn() });
+    press('add');
+    press('add');
+    change('1-value', 'Y');
+    blur('1-value');
+    press('0-remove');
+    expect(get('0-incomplete')).toBeTruthy();
+  });
+
+  it('T21 keeps the surviving row untouched when the touched row is removed', () => {
+    mount({ value: [], onChange: vi.fn() });
+    press('add');
+    press('add');
+    change('0-value', 'X');
+    blur('0-value');
+    change('1-value', 'Y');
+    press('0-remove');
+    expect(query('0-incomplete')).toBeNull();
+  });
 });

@@ -99,18 +99,24 @@ function TaxIdSection({ id, value, onChange, types, saveToCustomer }: { id: stri
     {draft.map((row, index) => {
       const prefix = `${id}-tax-ids-${index}`;
       const write = (field: keyof typeof row, text: string, send = false) => {
-        const next = draftRef.current.map((entry, pos) => pos === index ? { ...entry, [field]: text } : entry);
+        const next = draftRef.current.map((entry, pos) => {
+          if (pos !== index) return entry;
+          const updated = { ...entry, [field]: text };
+          if (field === 'type' && text !== entry.type) delete updated.label;
+          return updated;
+        });
         setDraft(next);
-        if (send) commit(next, index);
+        if (send) commit(next);
       };
       const fieldProps = (field: 'type' | 'value' | 'country') => ({ testID: `${prefix}-${field}`, value: row[field],
+        onFocus: () => { lastRefused.current = undefined; },
         onChangeText: (text: string) => write(field, text), onBlur: () => commit(draftRef.current, index), onSubmitEditing: () => commit(draftRef.current, index) });
       const typeLabel = t('customers.tax_id_type');
       return <View key={prefix} className="gap-1">
         <View testID={prefix} className="flex-row flex-wrap items-end gap-3">
           {types ? <View className="gap-1"><Text className={labelClass}>{typeLabel}</Text>
             <PartPicker id={`${prefix}-type`} label={typeLabel} placeholder={t('common.add_value', { label: typeLabel })}
-              value={row.type || undefined} options={types} onPick={(text) => write('type', text, true)} /></View>
+              value={row.type || undefined} options={types} onPick={(text) => { lastRefused.current = undefined; write('type', text, true); }} /></View>
             : <FormField label={typeLabel} {...fieldProps('type')} />}
           <FormField label={t('customers.tax_id_value')} {...fieldProps('value')} />
           <FormField label={t('common.country')} {...fieldProps('country')} autoCapitalize="characters" maxLength={2} className="w-20" />
