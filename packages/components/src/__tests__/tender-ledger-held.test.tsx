@@ -20,8 +20,8 @@ const press = async (id: string) => { await act(async () => { fireEvent.click(sc
 const ledgerText = () => screen.getByTestId('tender-ledger').textContent;
 afterEach(cleanup);
 
-async function send({ result = new PaymentStateUnknownError('pi_1'), cart = false, beforeVoid, confirmVoid }: {
-  result?: PaymentStateUnknownError | CollectResult; cart?: boolean; beforeVoid?: () => boolean; confirmVoid?: boolean;
+async function send({ result = new PaymentStateUnknownError('pi_1'), cart = false, beforeVoid, confirmVoid, withoutVoid }: {
+  result?: PaymentStateUnknownError | CollectResult; cart?: boolean; beforeVoid?: () => boolean; confirmVoid?: boolean; withoutVoid?: boolean;
 } = {}) {
   const settle = vi.fn<NonNullable<PaymentDriver['settle']>>();
   const reverse = vi.fn<NonNullable<PaymentDriver['void']>>().mockResolvedValue({ ok: true });
@@ -29,6 +29,7 @@ async function send({ result = new PaymentStateUnknownError('pi_1'), cart = fals
     ...createSimulatedDriver({ timing: { connectMs: 0, decisionMs: 0, readWindowMs: 0 } }), captureModes: ['server'], settle, void: reverse,
     collect: async () => { if (result instanceof PaymentStateUnknownError) throw result; return result; },
   };
+  if (withoutVoid) delete driver.void;
   const drivers = createPaymentDriverRegistry();
   drivers.register(driver);
   render(<><SaleHarness settings={settings} capabilities={{ orderCreate: 12 }}>{(current) => <>
@@ -260,5 +261,31 @@ it('L15: the held error disappears when Check payment resolves the leg', timing,
   settle.mockResolvedValue(answer('cancelled'));
   await press(id('check'));
   expect(sale.order.payments[0].status).toBe('voided');
+  expect(screen.queryByTestId(id('held-error'))).toBeNull();
+});
+
+it.each(['cart without drivers', 'driver without void'])('L16: an unsupported void leaves the intent held (%s)', timing, async (scenario) => {
+  const cart = scenario === 'cart without drivers';
+  const beforeVoid = vi.fn(() => true);
+  const { id, reverse } = await send(cart ? { cart } : { withoutVoid: true, beforeVoid });
+  const ledger = cart ? within(screen.getByTestId('cart-payments')) : screen;
+  await act(async () => { fireEvent.click(ledger.getByTestId(id('held-void'))); });
+  expect(sale.order.payments[0]).toMatchObject({ status: 'pending', paymentIntentId: 'pi_1' });
+  expect(sale.order.payments[0].captureBarred).not.toBe(true);
+  if (cart) expect(reverse).not.toHaveBeenCalled();
+  else expect(beforeVoid).not.toHaveBeenCalled();
+  expect(ledger.getByTestId(id('held-error')).textContent).toBe("The reader couldn't void it: void_unsupported");
+});
+
+it('L17: Check payment clears the void error even when the leg stays held', timing, async () => {
+  const { id, reverse, settle } = await send();
+  reverse.mockResolvedValueOnce({ ok: false, reason: 'reader_busy' });
+  await press(id('held-void'));
+  expect(screen.getByTestId(id('held-error')).textContent).toBe("The reader couldn't void it: reader_busy");
+  settle.mockRejectedValueOnce(new PaymentStateUnknownError('pi_1'));
+  await press(id('check'));
+  expect(settle).toHaveBeenCalledTimes(1);
+  expect(sale.order.payments[0].status).toBe('pending');
+  expect(screen.getByTestId(id('unknown')).textContent).toBe(SERVER_LEG_UNKNOWN);
   expect(screen.queryByTestId(id('held-error'))).toBeNull();
 });

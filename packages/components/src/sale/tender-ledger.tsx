@@ -112,7 +112,12 @@ export function TenderLedger({ sale, methods, closing = false, confirmVoid = fal
   const voidHeld = async (leg: Payment) => {
     setHeldErrors((errors) => ({ ...errors, [leg.id]: undefined }));
     const driver = heldDriver(leg)?.driver;
-    if (leg.paymentIntentId && typeof driver?.void === 'function') {
+    if (leg.paymentIntentId) {
+      // #1889 ruling 6 Dec: no local void while a hold may exist
+      if (typeof driver?.void !== 'function') {
+        setHeldErrors((errors) => ({ ...errors, [leg.id]: 'void_unsupported' }));
+        return;
+      }
       // ruling B capture rule: a cancel sent and not yet answered bars capture; the bar is written to the leg before the cancel goes, so it outlives this view, a reload and a fresh driver
       if (!sale.barTenderCapture(leg.id)) { if (sale.voidRefusal(leg.id)) sale.voidTender(leg.id); return; } // the sale refuses the bar only where it refuses the void; voidTender shows that refusal. Never a local void without the bar
       setHeldBusy((ids) => new Set(ids).add(leg.id));
@@ -189,6 +194,7 @@ export function TenderLedger({ sale, methods, closing = false, confirmVoid = fal
           <Text testID={`tender-leg-${leg.id}-unknown`}>{t('pos_checkout.server_leg_unknown')}</Text>
           {leg.paymentIntentId && typeof provider?.driver.settle === 'function' ? <Pressable testID={`tender-leg-${leg.id}-check`} accessibilityRole="button" accessibilityLabel={t('pos_checkout.check_payment')}
             disabled={heldDisabled} accessibilityState={{ disabled: heldDisabled }} className="self-start min-h-11 justify-center px-2" onPress={async () => {
+              setHeldErrors((errors) => ({ ...errors, [leg.id]: undefined }));
               setHeldBusy((ids) => new Set(ids).add(leg.id));
               const { driver, descriptor } = provider;
               // a server leg's reader is on the network; the transport is only echoed into the result
