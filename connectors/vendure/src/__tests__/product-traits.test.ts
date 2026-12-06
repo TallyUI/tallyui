@@ -358,6 +358,38 @@ describe('Vendure product traits', () => {
   });
 
   describe('getCategories', () => {
+    it('sets imageUrl only for a non-empty collection asset preview', () => {
+      const categories = vendureProductTraits.getCategories!({ collections: [
+        { id: '5', name: 'Equipment', featuredAsset: { id: '9', preview: 'https://cdn.test/equipment.jpg' } },
+        { id: '6', name: 'Mugs', featuredAsset: null },
+        { id: '7', name: 'Jugs', featuredAsset: { id: '10', preview: '' } },
+      ] });
+      expect(categories).toEqual([
+        { id: '5', name: 'Equipment', imageUrl: 'https://cdn.test/equipment.jpg' },
+        { id: '6', name: 'Mugs' },
+        { id: '7', name: 'Jugs' },
+      ]);
+      expect(categories[1]).not.toHaveProperty('imageUrl');
+      expect(categories[2]).not.toHaveProperty('imageUrl');
+    });
+
+    it('declares and stores a collection featured asset', async () => {
+      expect(vendureProductSchema.properties.collections).toMatchObject({
+        items: { properties: { featuredAsset: {
+          type: ['object', 'null'], properties: { id: { type: 'string' }, preview: { type: 'string' } },
+        } } },
+      });
+      const db = await createRxDatabase({
+        name: `vendureschemav5${Date.now()}`, multiInstance: false,
+        storage: wrappedValidateAjvStorage({ storage: getRxStorageMemory() }),
+      });
+      const { products } = await db.addCollections({ products: connectorCollection(vendureProductSchema) });
+      const featuredAsset = { id: '9', preview: 'https://cdn.test/equipment.jpg' };
+      const doc = await products.insert({ id: '1', collections: [{ id: '5', name: 'Equipment', featuredAsset }] });
+      expect(doc.toJSON().collections[0].featuredAsset).toEqual(featuredAsset);
+      await db.close();
+    });
+
     it('returns collection pairs in document order', () => {
       expect(vendureProductTraits.getCategories!(fullProduct)).toEqual([
         { id: '5', name: 'Equipment' },
@@ -606,7 +638,7 @@ describe('vendureProductSchema v1 (backlog 28) and v2 (#288)', () => {
         useGlobalOutOfStockThreshold: false, enabled: true, taxCategory: { id: '2' },
       }],
     });
-    expect(vendureProductSchema.version).toBe(4); // v2 declares taxCategory (#288), v3 optionGroups (gap 2.5), v4 product customFields (#1742)
+    expect(vendureProductSchema.version).toBe(5); // v2 declares taxCategory (#288), v3 optionGroups (gap 2.5), v4 product customFields (#1742), v5 collections[].featuredAsset (1.5)
     expect(doc.toJSON().variants[0]).toMatchObject({
       trackInventory: 'FALSE', outOfStockThreshold: -5, useGlobalOutOfStockThreshold: false, enabled: true, taxCategory: { id: '2' },
     });
@@ -666,7 +698,7 @@ describe('variant option groups (vendurepos gap 2.5)', () => {
   });
 
   it('V5: schema v3 declares optionGroups and the variant options\' groupId', async () => {
-    expect(vendureProductSchema.version).toBe(4);
+    expect(vendureProductSchema.version).toBe(5);
     expect(vendureProductSchema.properties).toMatchObject({
       optionGroups: { type: 'array', items: { properties: {
         id: { type: 'string' }, code: { type: 'string' }, name: { type: 'string' },

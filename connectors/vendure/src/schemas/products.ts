@@ -7,7 +7,7 @@ import type { RxJsonSchema } from 'rxdb';
  * - Uses `name` (like WooCommerce, unlike Medusa's `title`)
  * - Prices are integers in cents on `variants[].priceWithTax`
  * - Images use `assets[].preview` and `featuredAsset.preview`
- * - Categories are `collections[].name`
+ * - Categories are `collections[].name`; each collection's `featuredAsset.preview` is its category picture
  * - Stock level is a string (`IN_STOCK`, `OUT_OF_STOCK`, `LOW_STOCK`)
  * - No native barcode field (custom fields only)
  */
@@ -16,7 +16,8 @@ export const vendureProductSchema: RxJsonSchema<any> = {
   // (backlog 28). 2: declares variant taxCategory { id } (#288). 3: declares optionGroups and
   // variant options[].groupId (vendurepos gap 2.5). 4: declares product customFields (#1742). A bump drops and resyncs
   // (ConnectorSchemas, ADR-060 amendment 9).
-  version: 4,
+  // 5: declares collections[].featuredAsset (vendurepos 1.5).
+  version: 5,
   primaryKey: 'id',
   type: 'object',
   properties: {
@@ -51,6 +52,10 @@ export const vendureProductSchema: RxJsonSchema<any> = {
           id: { type: 'string' },
           name: { type: 'string' },
           slug: { type: 'string' },
+          featuredAsset: {
+            type: ['object', 'null'],
+            properties: { id: { type: 'string' }, preview: { type: 'string' } },
+          },
         },
       },
     },
