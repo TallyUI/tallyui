@@ -5,6 +5,7 @@ export type { ShellNavItem } from './nav-item';
 export { ConnectivityToast, type ConnectivityToastProps } from './connectivity-toast';
 export { AddedToCartToast, type AddedToCartToastProps, type AddedToCartEvent } from './added-to-cart-toast';
 export { SaleWarningToast, type SaleWarningToastProps } from './sale-warning-toast';
+export { PaidBackToast, type PaidBackToastProps } from './paid-back-toast';
 export {
   ShortcutHelpSheet, type ShortcutHelpSheetProps,
   ShortcutProvider, useShortcut, useShortcutBlock, useShortcuts, type ShortcutProviderProps, type UseShortcutOptions, type ShortcutListing,

@@ -148,6 +148,7 @@
     "connectivity-toast",
     "added-to-cart-toast",
     "sale-warning-toast",
+    "paid-back-toast",
     "shortcut-provider",
     "shortcut-help-sheet",
     "pos-layout",
