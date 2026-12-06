@@ -19,11 +19,21 @@ export function cutInChange(leg: PosOrder['payments'][number]): boolean {
   return leg.method === 'cash' && leg.paidBackKind === 'cash_returned' && leg.tenderedMinor !== undefined && leg.tenderedMinor > leg.amountMinor;
 }
 
+/** #1834 (desk Q1, 5 Dec 2026): a pay-back sale's legs as the customer handed them over, for every receipt model.
+ *  A `cash_returned` cash leg shows its full tender (a leg cut to 0 included) and its changeMinor counts the returned cash; every other leg is as sent. */
+export function handedOverLegs(payments: readonly PosOrder['payments'][number][]): PosOrder['payments'][number][] {
+  return payments.flatMap((leg) => {
+    if (leg.method !== 'cash' || leg.paidBackKind !== 'cash_returned') return sentPayments([leg]);
+    if (cutInChange(leg)) return [{ ...leg, amountMinor: leg.tenderedMinor! }];
+    const handedOver = (leg.tenderedMinor ?? leg.amountMinor) + leg.paidBackMinor!;
+    return [{ ...leg, amountMinor: handedOver, tenderedMinor: handedOver, changeMinor: (leg.changeMinor ?? 0) + leg.paidBackMinor! }];
+  });
+}
+
 export function receiptPayBack(stored: Pick<PosOrder, 'payments'>, config: ReceiptConfig) {
   const cuts = stored.payments.filter((leg) => (leg.paidBackMinor ?? 0) > 0);
   if (!cuts.length) return undefined;
-  const payments = sentPayments(stored.payments);
-  // A leg cut to 0 is left out of the payment rows, but its original change still counts.
+  const payments = handedOverLegs(stored.payments).map((leg) => leg.method === 'cash' && leg.paidBackKind === 'cash_returned' ? { ...leg, changeMinor: (leg.changeMinor ?? 0) - leg.paidBackMinor! } : leg);
   const changeDueMinor = stored.payments.reduce((total, leg) => total + (leg.changeMinor ?? 0) - (cutInChange(leg) ? leg.paidBackMinor ?? 0 : 0), 0);
   const paidBack = cuts.map((leg) => {
     const title = leg.paidBackKind === 'terminal_refund_owed' && config.paymentMethods ? payBackDescriptor(config.paymentMethods, leg)?.title?.trim() : undefined;
