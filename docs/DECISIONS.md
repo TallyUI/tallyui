@@ -7003,6 +7003,11 @@ interface OrderCreatePayload {
         terminal amount still owed (`terminalRefundOwedMinor`); the receipt rows read "Cash returned" and "Refund owed
         to …". Orders shows "Refund owed". Nothing
         offers an action or a prompt.
+        - *Amended 2026-12-06 (#1834, desk ruling Q1 of 5 Dec):* every receipt path (the Receipt component,
+          `renderReceiptHtml`, ESC/POS and the reprint) prints each `cash_returned` cash leg as the customer handed it
+          over, including a leg cut to 0, as the WCPOS store template already did. All of them share `handedOverLegs`.
+          Change stays the leg's original change, and the Cash returned rows stay separate, so payment rows − Change −
+          Cash returned = total. The reprint still drops each row's `changeMinor`; nothing printed reads it.
       - **Not in this version.** Quantity decrease (Q2); partial capture (Q5/Q12, #1822); a terminal-refund-done state.
     - **The writer (W4f).** `finalizeOrder` completes a reopened sale; the backstop that refused one is gone.
       - It writes `storeOrderId`, `baseRevision` and `refundDueMinor` on every reopened row, 0 included. It also writes `storeLineId` on each kept line, fee and shipping line, and `storePaymentId` on each payment the store already holds. W4 alone writes these (desk ruling); a till sale gets none of them, and its stored form is unchanged.

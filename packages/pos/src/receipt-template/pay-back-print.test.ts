@@ -79,6 +79,25 @@ describe.each(cases)('%s', (_name, legs, cuts, change, cashBack, amounts, refund
       } else expect(source).not.toHaveProperty('refundDueMinor');
     }
   });
+
+  it('prints each payment as handed over on the receipt data, HTML and ESC/POS, live and reprint', () => {
+    const { order, stored } = payBackSale(legs);
+    const live = buildReceiptData(order, config, stored);
+    const formatted = amounts.map(format.formatMoney);
+    for (const receipt of [live, buildReceiptDataFromPosOrder(stored, config)]) {
+      expect(receipt.payments.map((p) => p.amountMinor)).toStrictEqual(amounts);
+      const paid = receipt.payments.reduce((sum, p) => sum + p.amountMinor, 0);
+      const cashReturned = receipt.paidBack!.reduce((sum, cut) => sum + (cut.kind === 'cash_returned' ? cut.amountMinor : 0), 0);
+      expect(paid - receipt.changeDueMinor - cashReturned).toBe(stored.totalMinor);
+      if (receipt === live) expect(receipt.payments.reduce((sum, p) => sum + (p.changeMinor ?? 0), 0)).toBe(receipt.changeDueMinor);
+      for (const paper of ['58mm', '80mm'] as const) {
+        const payments = rows(renderReceiptHtml(receipt, { ...format, paper })).filter((row) => row.startsWith('Cash | ') || row.startsWith('Card terminal | '));
+        expect(payments.map((row) => row.split(' | ').at(-1))).toStrictEqual(formatted);
+      }
+      const lines = textLines(bytes(receipt, 48)).filter((line) => /^(Cash|Card terminal)\s+USD /.test(line));
+      expect(lines.map((line) => line.match(/USD \d+\.\d{2}$/)?.[0])).toStrictEqual(formatted);
+    }
+  });
 });
 
 it('prints the full tender and returned cash on the V1 payment row on both WCPOS paths', () => {
