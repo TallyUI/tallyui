@@ -361,9 +361,23 @@ take over and supersede are ADR-078.
   `packages/pos/src/register/register-commands.ts`.
 - **A capability gates it.** A store advertises `contracts.register` on
   `GET /tally/v1/info`; core reads it as `ServerCapabilities.register`
-  (`packages/core/src/types/connector.ts`). Version 1 is ADR-068. Version 2
-  adds the take-over open (ADR-078). With no `register` contract, nothing is
-  recorded or sent.
+  (`packages/core/src/types/connector.ts`). With no `register` contract,
+  nothing is recorded or sent.
+  - **Version 1** is ADR-068.
+  - **Version 2** adds the take-over open (ADR-078).
+  - **Version 3** adds the store's approval (ADR-082). The open and the
+    closure go as command version 3, and a closure carries the store's opaque
+    `approval`. When the store advertises `registerApproval`, a close whose
+    cash variance is over its `thresholdMinor` needs that approval. With no
+    `registerApproval`, the app's own threshold asks only for `approvedBy`.
+  - **Version 4** adds the opening float. `register.closure.submit` goes as
+    version 4 with `openingFloat` (counted, expected and variance, in minor
+    units). Figures the store would refuse are left out rather than block the
+    closure (`closureCommand` in `register-commands.ts`). Advertise 4 only once
+    the store accepts `openingFloat`. Below 4, a closure built now never
+    carries it. A closure that 6.10.0 queued below version 4 with the float is
+    requeued without it when it is renumbered or reapproved
+    (`register-adoption.ts`); otherwise it is sent as queued.
 - **A local command ledger.** `reconcileRegisterCommands` appends each fact to
   `register_commands` with a fixed key, a per-register `seq` and fixed bytes,
   so a retry sends the same command. The ledger is never pruned.
