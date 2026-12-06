@@ -1,10 +1,14 @@
 // WCPOS v2's Products screen read columns (productsScreenColumns) on five Medusa products: tracked, out of stock,
 // untracked, on sale and with several variants.
-import { View } from 'react-native';
+// Toolbar (R7b): v2's search field, In Stock, On Sale and Category pills, and a "Showing N of M" footer; v2's
+// Featured, Tags and Brands pills are left out because Medusa has no featured flag or brands.
+import { useMemo, useState } from 'react';
+import { Text, View } from 'react-native';
 import { Stack } from 'expo-router';
-import { ProductTable, useProductsScreenColumns } from '@tallyui/components';
+import { DEFAULT_PRODUCT_FILTERS, ProductFilterBar, ProductTable, SearchInput, useProductsScreenColumns } from '@tallyui/components';
 import { medusaConnector } from '@tallyui/connector-medusa';
-import { ConnectorProvider } from '@tallyui/core';
+import { ConnectorProvider, resolvePrice, useProductTraits } from '@tallyui/core';
+import { inCategory, listCategories, searchProducts } from '@tallyui/pos';
 
 // Inline thumbnails, so the page needs no network.
 const square = (fill: string) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><rect width="40" height="40" fill="${fill}"/></svg>`)}`;
@@ -24,8 +28,40 @@ const products = [
     variants: ['XS', 'S', 'M', 'L', 'XL'].map((size, i) => ({ id: 'tee-' + size, title: size, sku: 'TEE-' + size, prices: price(25), ...tracked(i * 3) })) },
 ];
 
+const currency = 'EUR';
+
 function Table() {
-  return <ProductTable items={products} columns={useProductsScreenColumns()} />;
+  const traits = useProductTraits();
+  const columns = useProductsScreenColumns();
+  const [query, setQuery] = useState('');
+  const [filters, setFilters] = useState(DEFAULT_PRODUCT_FILTERS);
+  const [category, setCategory] = useState<string | undefined>();
+  const categories = useMemo(() => listCategories(products, traits).map(({ id, name }) => ({ value: id, label: name })), [traits]);
+  const shown = useMemo(() => {
+    const matched = searchProducts(products, query, traits);
+    const stocked = filters.inStock
+      ? matched.filter((doc) => !['out_of_stock', 'backorder'].includes(traits.getStock(doc).status)) : matched;
+    // Same check as the private isOnSale in packages/components/src/sale/catalogue.tsx.
+    const priced = filters.onSale ? stocked.filter((doc) => !!resolvePrice(traits.getPrices(doc, { currency }), currency)?.was
+      || (traits.getVariants?.(doc, { currency }).some((variant) => !!resolvePrice(variant.prices, currency)?.was) ?? false)) : stocked;
+    return category ? priced.filter((doc) => inCategory(doc, category, traits)) : priced;
+  }, [traits, query, filters, category]);
+  return (
+    <>
+      <View className="gap-2 p-3">
+        <SearchInput value={query} onChangeText={setQuery} placeholder="Search Products" accessibilityLabel="Search products"
+          testID="products-search" className="max-w-xl" />
+        <ProductFilterBar value={filters} onChange={setFilters} chips={['inStock', 'onSale', 'category']}
+          terms={{ category: { options: categories, value: category, onChange: setCategory } }} />
+      </View>
+      <View className="flex-1">
+        <ProductTable items={shown} columns={columns} />
+      </View>
+      <Text testID="products-showing" className="self-end p-3 text-sm text-muted-foreground">
+        Showing {shown.length} of {products.length}
+      </Text>
+    </>
+  );
 }
 
 export default function ProductsScreen() {
