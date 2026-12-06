@@ -64,7 +64,7 @@ const completeDisabled = () => screen.getByTestId('tender-complete').getAttribut
 
 it('N1: Cart marks only the line whose variant is gone', async () => {
   const [first, second] = await resumeSale(secondGone, true);
-  expect(screen.getByTestId(mark(second.id)).textContent).toBe('No longer sold. Remove this item to finish the sale.');
+  expect(screen.getByTestId(mark(second.id)).textContent).toBe("No longer sold. Remove this item to finish the sale. If it can't be removed, ask a manager.");
   expect(screen.queryByTestId(mark(first.id))).toBeNull();
 });
 
