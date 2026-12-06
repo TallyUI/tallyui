@@ -16,6 +16,14 @@ function savedDraft(captureBarred = false) {
 }
 
 describe('restoreOrderDraft payment intent', () => {
+  it('N3: restores the server leg without its NUL intent', () => {
+    const { id, saved } = savedDraft();
+    saved.payments[0].paymentIntentId = 'pi_\u00001';
+    const { payments } = restoreOrderDraft(saved, options).getSnapshot();
+    expect(payments).toMatchObject([{ id, captureMode: 'server' }]);
+    expect(payments[0]).not.toHaveProperty('paymentIntentId');
+  });
+
   it('DR1: keeps a pending server leg capture-barred through a JSON round trip', () => {
     const { id, saved } = savedDraft(true);
     expect(restoreOrderDraft(saved, options).getSnapshot().payments).toMatchObject([{ id, status: 'pending', captureMode: 'server', captureBarred: true }]);

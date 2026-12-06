@@ -968,7 +968,7 @@ export function createOrderBuilder(options: OrderBuilderOptions): OrderBuilder {
     setPaymentIntent(paymentId, paymentIntentId) {
       const payment = payments.find((leg) => leg.id === paymentId);
       if (!payment || payment.locked || payment.captureMode !== 'server'
-        || typeof paymentIntentId !== 'string' || paymentIntentId.length < 1 || paymentIntentId.length > 255) return false;
+        || typeof paymentIntentId !== 'string' || paymentIntentId.length < 1 || paymentIntentId.length > 255 || paymentIntentId.includes('\u0000')) return false;
       if (payment.paymentIntentId !== undefined) return payment.paymentIntentId === paymentIntentId;
       payments = payments.map((leg) => leg.id === paymentId ? { ...leg, paymentIntentId } : leg);
       emit();

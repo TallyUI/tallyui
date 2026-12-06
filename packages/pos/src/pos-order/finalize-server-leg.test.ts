@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { expect, it, vi } from 'vitest';
+import { payloadShapeErrors } from '@tallyui/core/server';
 import { createOrderBuilder } from '../order/order-builder';
 import { toOrderCreateEnvelope } from './command';
 import { finalizeOrder } from './finalize';
@@ -50,4 +51,13 @@ it('SF5 keeps a server id and mode without inventing an intent', () => {
   const [server] = finalize().payments;
   expect(server).toMatchObject({ id: legId, captureMode: 'server' });
   expect(server).not.toHaveProperty('paymentIntentId');
+});
+
+it('N4 keeps the server leg without its NUL intent and produces a valid payload', () => {
+  const { legId, finalize } = sale({ id: uuidv7(), captureMode: 'server', paymentIntentId: 'pi_\u00001' });
+  const finalized = finalize();
+  const [server] = finalized.payments;
+  expect(server).toMatchObject({ id: legId, captureMode: 'server' });
+  expect(server).not.toHaveProperty('paymentIntentId');
+  expect(payloadShapeErrors(toOrderCreateEnvelope(finalized, 'device-1').payload)).toEqual([]);
 });
