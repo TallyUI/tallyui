@@ -30,7 +30,7 @@ async function scan(page: Page) {
 }
 
 async function typeHello(page: Page) {
-  await page.keyboard.type('hello', { delay: 300 });
+  await page.keyboard.type('hello', { delay: 200 });
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('barcode-test-headline')).toContainText('Treated as typing');
 }
@@ -82,6 +82,15 @@ test('L7: ?verdict= still draws its fixture with no capture field', async ({ pag
   await page.goto(`${ROUTE}?verdict=near`);
   await expect(page.getByTestId('barcode-test-headline')).toContainText('average gap 31ms is above your 24ms threshold');
   await expect(page.getByTestId('demo-barcode-capture')).toHaveCount(0);
+});
+
+test('L9: Tab ends the trace and focus stays in the field', async ({ page }) => {
+  await open(page, '100');
+  await page.keyboard.type('01234567');
+  await page.keyboard.press('Tab');
+  await expect(page.getByTestId('barcode-test-headline')).toContainText('01234567');
+  await expect(page.getByTestId('demo-barcode-capture')).toBeFocused();
+  await expect(page.getByTestId('demo-barcode-capture')).toHaveValue('');
 });
 
 test('L8: screenshots of a live scan, light and dark', async ({ page }) => {

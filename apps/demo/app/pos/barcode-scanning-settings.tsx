@@ -85,7 +85,7 @@ function useLiveTest(values: BarcodeScanningValues) {
     const stamp = (event.nativeEvent as { timeStamp?: unknown }).timeStamp;
     trace.current.push({ key, timeMs: typeof stamp === 'number' && Number.isFinite(stamp) ? stamp : performance.now() });
     if (key === 'Enter' || key === 'Tab') {
-      // Keeps focus in the field for the next scan; without it, Tab moves focus to the next control.
+      // Keeps focus in the field for the next scan: without it, Tab moves focus on, and react-native-web blurs the field after Enter.
       event.preventDefault();
       end();
     } else {
