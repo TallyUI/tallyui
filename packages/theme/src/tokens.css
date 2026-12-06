@@ -89,6 +89,14 @@
   /* Commerce */
   --color-price: #047857;
   --color-sale: #dc2626;
+
+  /* Category tile tints (WCPOS v2 --tile-tint-*), picked by id; never by meaning */
+  --color-tile-tint-0: #b1d2ff;
+  --color-tile-tint-1: #9becc1;
+  --color-tile-tint-2: #ffc1a6;
+  --color-tile-tint-3: #e3c1fe;
+  --color-tile-tint-4: #fadb86;
+  --color-tile-tint-5: #8ceaef;
 }
 
 @layer theme {
@@ -178,6 +186,14 @@
     /* Commerce */
     --color-price: #047857;
     --color-sale: #dc2626;
+
+    /* Category tile tints (WCPOS v2 --tile-tint-*), picked by id; never by meaning */
+    --color-tile-tint-0: #b1d2ff;
+    --color-tile-tint-1: #9becc1;
+    --color-tile-tint-2: #ffc1a6;
+    --color-tile-tint-3: #e3c1fe;
+    --color-tile-tint-4: #fadb86;
+    --color-tile-tint-5: #8ceaef;
   }
 
   @variant dark {
@@ -266,5 +282,13 @@
     /* Commerce */
     --color-price: #3fb950;
     --color-sale: #f85149;
+
+    /* Category tile tints (WCPOS v2 --tile-tint-*), picked by id; never by meaning */
+    --color-tile-tint-0: #1e354b;
+    --color-tile-tint-1: #193b2a;
+    --color-tile-tint-2: #4b2c21;
+    --color-tile-tint-3: #372d49;
+    --color-tile-tint-4: #423717;
+    --color-tile-tint-5: #1d3536;
   }
 }
