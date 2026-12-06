@@ -54,6 +54,23 @@ describe('tints (v2 tintOf)', () => {
     render(<CategoryTile name="Clothing" tintKey="a" imageUrl="https://example.test/clothing.jpg" />);
     expect(renderedClassName(screen.getByTestId('category-tile-face'))).toContain('bg-card');
   });
+
+  it('T5b: a photo keeps the count muted even with a tint key', () => {
+    render(<CategoryTile name="Clothing" tintKey="a" imageUrl="https://example.test/clothing.jpg" count={3} />);
+    expect(renderedClassName(screen.getByText('3 products'))).toContain('text-muted-foreground');
+  });
+
+  it('T8: a failed photo falls back to the keyed tint and foreground initial', () => {
+    const loads: HTMLImageElement[] = [];
+    vi.stubGlobal('Image', function Image() { const img = document.createElement('img'); loads.push(img); return img; });
+    render(<CategoryTile name="Clothing" tintKey="a" imageUrl="https://example.test/clothing.jpg" />);
+    fireEvent.error(loads[0]);
+    expect(screen.getByTestId('category-tile-fallback')).toBeTruthy();
+    const face = renderedClassName(screen.getByTestId('category-tile-face'));
+    expect(face).toContain('bg-tile-tint-1');
+    expect(face).not.toContain('bg-card');
+    expect(renderedClassName(screen.getByText('C'))).toContain('text-foreground');
+  });
 });
 
 describe('CategoryTile', () => {
