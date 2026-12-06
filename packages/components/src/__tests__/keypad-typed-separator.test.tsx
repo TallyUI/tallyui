@@ -20,10 +20,16 @@ describe('keypad after typed text', () => {
     ['K5', COMMA, '1.234,5', [['0', '1234,50'], ['0', '1234,50']], '1234.50'],
     ['K6', APOS, '1,5', [['0', '1,5'], ['decimal', '1,5']], undefined],
     ['K7', COMMA, '1.5', [['decimal', '1,5']], '1.5'],
-    ['K8', COMMA, '1.500', [['backspace', '1.50']], '1.50'],
+    ['K8', COMMA, '1.500', [['backspace', '150']], '150'],
     ['K10', COMMA, '12,', [['5', '12,5'], ['5', '12,55'], ['5', '12,55']], '12.55'],
     ['K11', APOS, '1,', [['5', '1,']], undefined],
     ['K12', DOT, '1,', [['5', '1.5']], '1.5'],
+    ['K13', DOT, '1,500', [['backspace', '150'], ['5', '1505']], '1505'],
+    ['K14', DOT, '1,5000', [['backspace', '1.500']], '1.500'],
+    ['K15', APOS, '1,5', [['backspace', '1,']], undefined],
+    ['K16', COMMA, '1, ', [['5', '1,5']], '1.5'],
+    ['K17', DOT, '1. ', [['5', '1.5']], '1.5'],
+    ['K18', COMMA, '0,00', [['backspace', '0,0']], '0.0'],
   ] as const)('%s: keys continue from %j input %s', (_id, format, text, steps, read) => {
     let buffer: string = text;
     for (const [key, expected] of steps) {

@@ -22,6 +22,6 @@ export function keypadBuffer(text: string, separator: string, format?: MoneyForm
   if (!format) return undefined;
   const read = readMoneyText(text, format);
   if (read === undefined) return undefined;
-  if (/[.,]$/.test(text) && /^-?\d+$/.test(read)) return read + separator;
+  if (/[.,]\s*$/.test(text) && /^-?\d+$/.test(read)) return read + separator;
   return read.replace('.', () => separator);
 }
