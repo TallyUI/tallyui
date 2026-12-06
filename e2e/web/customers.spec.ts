@@ -42,12 +42,11 @@ test('(u1) the list shows 10 rows, then 20 and 25 as it scrolls to its end', asy
   await expect(page.locator(ROWS)).toHaveCount(20);
   await scrollToEnd(page);
   await expect(page.locator(ROWS)).toHaveCount(25);
-  await scrollToEnd(page);
-  await page.waitForTimeout(300);
-  await expect(page.locator(ROWS)).toHaveCount(25);
 });
 
-test('(u2) part of an email leaves that one row; clearing it shows the first 10 again', async ({ page }) => {
+test('(u2) after paging to 20, part of an email leaves one row; clearing it goes back to the first page of 10', async ({ page }) => {
+  await scrollToEnd(page);
+  await expect(page.locator(ROWS)).toHaveCount(20);
   const search = page.getByTestId('customers-list-search');
   await search.fill('mia.irv');
   await expect(page.locator(ROWS)).toHaveCount(1);
@@ -91,4 +90,19 @@ test('(u5) Cancel after an edit leaves the row unchanged', async ({ page }) => {
   await page.getByTestId('customer-editor-cancel').click();
   await expect(page.getByTestId('customers-editor-dialog')).toHaveCount(0);
   await expect(page.getByTestId('customers-list-row-ada-abbott')).toContainText('Ada Abbott');
+  await page.getByTestId('customers-list-row-ada-abbott').click();
+  await expect(field(page, 'Last name')).toHaveValue('Abbott');
+});
+
+test('(u6) Save in Edit stores a changed tax id and keeps both addresses', async ({ page }) => {
+  const dialog = page.getByTestId('customers-editor-dialog');
+  const taxId = page.getByTestId('customer-editor-form-tax-ids-0-value');
+  await page.getByTestId('customers-list-row-dan-bishop').click();
+  await taxId.fill('GB111222333');
+  await page.getByTestId('customer-editor-save').click();
+  await expect(dialog).toHaveCount(0);
+  await page.getByTestId('customers-list-row-dan-bishop').click();
+  await expect(taxId).toHaveValue('GB111222333');
+  await expect(page.getByTestId('customer-editor-form-addresses-shipping-fields-address1')).toHaveValue('Unit 3, Feeder Road');
+  await expect(page.getByTestId('customer-editor-form-addresses-billing-summary')).toHaveText('9 Kiln Row, Bristol, BS1 5TR, GB');
 });

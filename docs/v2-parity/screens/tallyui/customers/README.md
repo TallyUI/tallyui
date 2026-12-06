@@ -16,9 +16,16 @@ Retake: `pnpm exec playwright test e2e/web/customers.spec.ts --project=chromium 
   GB VAT tax-id row, the billing summary and the top of the separate shipping address (its fields are below the fold
   of the dialog's scrolling body).
 
-The run also checked that scrolling the list to its end shows 20 rows, then 25 and no more; that part of an email
-leaves one row and clearing it brings back the first 10; that Save in Add puts the new customer at the top; that Save
-in Edit renames the row; and that Cancel leaves an edited row unchanged. No page errors in the run.
+The run also checked that scrolling the list to its end shows 20 rows, then 25; that after paging to 20, part of an
+email leaves one row and clearing it goes back to the first page of 10; that Save in Add puts the new customer at the
+top; that Save in Edit renames the row, and stores a changed tax id while keeping both addresses; and that Cancel
+leaves an edited row unchanged, so reopening it shows the old last name. No page errors in the run.
+
+## Gaps
+
+`CustomersList` loads the next page only from `onEndReached`, which fires on scroll. In a window tall enough to show
+the first 10 rows without scrolling, rows 11 to 25 cannot be reached except by searching. That is why the e2e runs
+720 high.
 
 ## v2
 
@@ -33,6 +40,9 @@ in Edit renames the row; and that Cancel leaves an edited row unchanged. No page
 - v2's search has a magnifier icon and stops at about half the width; TallyUI's has no icon and fills the row.
 - Dark: the dialog's close X is dark grey on the dark panel and barely shows, and the Add customer button's dark text
   on indigo is low in contrast.
+- TallyUI shows two header bars, "pos" and "Customers", above the list; v2 has one search row at the top and a left
+  navigation sidebar.
+- Dark: the avatar initials are dark indigo on a light indigo circle and low in contrast.
 
 The repo has no v2 shot of the customer editor form: `customer-create.jpg` shows only the cart menu's "Add new
 customer" entry. So the Add and Edit shots have no v2 counterpart to stand beside.
