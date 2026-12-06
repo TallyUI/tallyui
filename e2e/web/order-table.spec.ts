@@ -89,12 +89,17 @@ test.describe('OrderTable (v2 orders list)', () => {
     await expect(page.getByTestId('orders-filter-clear-all')).toHaveCount(0);
   });
 
-  test('(e4) the date range keeps one day', async ({ page }) => {
+  test('(e4) the date range keeps one day, at either end of the data', async ({ page }) => {
     await page.getByTestId('order-filter-date').click();
     await page.getByTestId('order-filter-date-calendar-day-2026-12-02').click();
     await page.getByTestId('order-filter-date-done').click();
     await expect(page.getByTestId('order-filter-date')).toHaveText('Today');
     await expectRows(page, ['ord_1004', 'ord_1007', 'ord_1009', 'ord_1010']);
+    await page.getByTestId('order-filter-date').click();
+    await page.getByTestId('order-filter-date-calendar-day-2026-12-01').click();
+    await page.getByTestId('order-filter-date-done').click();
+    await expect(page.getByTestId('order-filter-date')).toHaveText('Yesterday');
+    await expectRows(page, ['ord_9', 'ord_10', 'ord_1001', 'ord_1002']);
   });
 
   test('(e2) shows the refund under the total', async ({ page }) => {
