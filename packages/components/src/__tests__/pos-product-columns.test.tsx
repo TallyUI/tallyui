@@ -62,4 +62,6 @@ it('orders the rows by Type, then by SKU, when their headers are pressed', () =>
   expect(rows()).toEqual(['product-row-card', 'product-row-mug']);
   fireEvent.click(screen.getByRole('button', { name: 'Sort by SKU' }));
   expect(rows()).toEqual(['product-row-mug', 'product-row-card']);
+  fireEvent.click(screen.getByRole('button', { name: 'Sort by SKU' }));
+  expect(rows()).toEqual(['product-row-card', 'product-row-mug']);
 });

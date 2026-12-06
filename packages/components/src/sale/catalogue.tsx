@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode
 import { Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { cn } from '@tallyui/theme';
 import { resolvePrice, useProductStock, useStockOverlaid, useStockOverlayAsOf, type ProductTraits, type ProductCategory, type VariantSummary } from '@tallyui/core';
-import { catalogueEntries, findEntryByCode, searchProducts, variantPriceLabel, sortProducts, productSortValue,
+import { catalogueEntries, findEntryByCode, searchProducts, variantPriceLabel, sortProducts, productSortValue, PRODUCT_SORT_FIELDS,
   catalogueViewReducer, normalizeCatalogueViewState, resolveGridColumns, DEFAULT_CATALOGUE_VIEW_STATE,
   listCategories, inCategory, productCategories, cartQuantities, listTermGroups, hasTerm, DEFAULT_TILE_FIELDS,
   type TileFields, type CatalogueEntry, type CatalogueViewState, type CatalogueViewAction, type CartQuantityLine } from '@tallyui/pos';
@@ -391,7 +391,9 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
     const filtered = activeTerms.length > 0
       ? featured.filter((doc) => activeTerms.every(([group, term]) => hasTerm(doc, group, term, traits))) : featured;
     if (!state.sort) return filtered;
-    const sortValue = state.view === 'table' ? columns?.find((column) => column.id === state.sort?.field)?.sortValue : undefined;
+    const field = state.sort.field;
+    const sortValue = state.view === 'table' && !(PRODUCT_SORT_FIELDS as readonly string[]).includes(field)
+      ? columns?.find((column) => column.id === field)?.sortValue : undefined;
     return sortProducts(filtered, state.sort, sortValue ?? ((doc, field) => productSortValue(doc, field, traits, { currency })));
   }, [items, suppliedItems, shown, query, traits, searchText, state.sort, state.view, columns, currency, showCategoryNav, activeCategory, stockFiltered, inStockKeepsBackorder, saleFiltered, featuredFiltered, activeTerms]);
   const latestOnQueryChange = useRef(onQueryChange);
