@@ -1,7 +1,8 @@
 import { test, expect, type Page } from '@playwright/test';
 
 // termPills: a pill per term group (Brand, Colour) after the chips; a pick narrows the grid, picks in two groups AND
-// together, each pill's x clears its pick, and a pill's search filters its terms.
+// together, each pill's x clears its pick, and a pill's search filters its terms;
+// the Brand pill carries the demo's folder glyph (filterGroupIcon) outside its name.
 const NAMES = ['Shirt', 'Mug', 'Cap', 'Tote'];
 
 async function expectTiles(page: Page, shown: string[]) {
@@ -22,9 +23,11 @@ for (const [width, height] of [[390, 844], [1280, 800]] as const) {
     await page.goto('/pos/catalogue-terms');
     await expect(page.getByTestId('catalogue-terms-screen')).toBeVisible();
     await expectTiles(page, NAMES);
+    await expect(page.getByTestId('chip-icon-group-brand')).toBeVisible();
+    await expect(page.getByTestId('chip-icon-group-colour')).toHaveCount(0);
 
     await pick(page, 'brand', 'acme');
-    await expect(page.getByTestId('filter-chip-group-brand')).toHaveText('Acme');
+    await expect(page.getByTestId('filter-chip-group-brand')).toHaveAccessibleName('Acme');
     await expectTiles(page, ['Shirt', 'Mug']);
     await pick(page, 'colour', 'blue');
     await expectTiles(page, ['Shirt']);
