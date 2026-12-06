@@ -786,7 +786,8 @@ the same as adopted: several merged units have not reached a demo yet.
   the Order details switch and the receipt line, is done.
 - **Not started:** 24 and 40+ (18, 26, 27, 32, 34b, 34c and 39 have merged or are partly merged; see PARITY.md).
 - **Connector units:**
-  - Medusa `listOrders` is done (#540); `emailReceipt` is not started.
+  - Medusa `listOrders` is done (#1087, issue #540); `emailReceipt` is not
+    started.
   - Vendure orders are done (#595).
   - `updateCustomer` is done for Woo (#611), Medusa (#613) and Vendure
     (#614).
@@ -796,7 +797,8 @@ the same as adopted: several merged units have not reached a demo yet.
     customers collection and barcode lookup.
   - `cashier()` and `listRegisters()` are not started in any connector.
 - **Shared asks:**
-  - decimal quantity: D1 step 2 is in (#1784);
+  - decimal quantity: the order builder's `allowDecimalQuantity` is in
+    (ADR-091 decision 3, #1784), off by default, and nothing sets it yet;
   - not started: the stock guard and `MovementSheet`
     chips;
   - partly done: `updateLine`;

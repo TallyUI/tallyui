@@ -291,8 +291,9 @@ Featured, On Sale, Category, Tag, Brand); results stay as tiles.
 
 **Closes it:**
 - the scanner: done (#692–#734, #825–#828);
-- the Featured, On Sale, Tag and Brand pills: done in the library (`ProductFilterBar`, d96bfc25: Featured/On Sale and term groups). On Woo, the term-feeds
-  connector unit carries their data.
+- the Featured, On Sale, Tag and Brand pills: done in the library
+  (`ProductFilterBar`: the chips in d96bfc25, term groups in 26377f65). On
+  Woo, the term-feeds connector unit carries their data.
 
 ## Categories
 
@@ -582,7 +583,8 @@ and a leg can be voided.
 | ![v2](screens/v2/split.jpg) | (no split control) | (no split control) |
 
 **Closes it:** PLAN units 14 (payment legs) and 16 are merged, but neither
-demo shows a split. The shared pane's Split entry is done (`tender-pane.tsx`, `SPLIT_WAYS`).
+demo shows a split. The shared pane's Split entry is done (`tender-pane.tsx`,
+`SPLIT_WAYS`); each app still adopts it.
 
 ## Receipt and print
 
@@ -742,7 +744,7 @@ coins", and "Close & print".
 |---|---|---|
 | ![v2](screens/v2/register-close.jpg) | ![medusapos](screens/medusapos/register-close.jpg) | ![vendurepos](screens/vendurepos/register-close.jpg) |
 
-**Closes it:** PLAN unit 13 (manager approval) is merged. Unit 32 (recount) is merged: typed refusals (#1578), shared count fields (#1580), the pos recount layer (#1584), `ClosurePanel` (#1589), `RecountSheet` (#1594) and the demo wiring (#1613). Unit 27 (the Closures room) is merged: `ClosureList` (#1622), `ClosureStats` (#1628), `SessionCard` (#1632), `ClosuresRoom` (#1635), closed-by (#1639) and the demo screen (#1645). The keypad-first count is done (#1576).
+**Closes it:** PLAN unit 13 (manager approval) is merged. Unit 32 (recount) is merged: typed refusals (#1578), shared count fields (#1580), the pos recount layer (#1584), `ClosurePanel` (#1589), `RecountSheet` (#1594) and the demo wiring (#1613). Unit 27 (the Closures room) is merged: `ClosureList` (#1622), `ClosureStats` (#1628), `SessionCard` (#1632), `ClosuresRoom` (#1635), closed-by (#1639) and the demo screen (#1645). The keypad-first count is done (1234170d, #948).
 
 The closures-room plan's PR 6 is in pos: `useClosureRows` pages `closures.list`
 50 at a time and merges it with local rows through the pure `mergeClosureRows`
@@ -832,7 +834,8 @@ scanners and the Direct connection sheet over `DeviceScanControls`) is #1558.
 The Sound section (on/off, the three themes with previews, volume, success and
 failure sounds, and vibration when the app passes it) is the optional `sound`
 prop; each app still needs its own scan-sound player and stored settings.
-Each app owns its key capture; the demo shows one (#1872). The shared scanner rules are
+Each app owns its key capture: the demo shows one (#1872), and each app still
+needs its own. The shared scanner rules are
 merged (#825–#827).
 
 ## Cashier switch and sign-out
@@ -968,7 +971,7 @@ sheet slides from the right, and Escape closes it.
 - syncing table rows (`components/data-table/index.tsx:405`);
 - the checkout title (`checkout-column.tsx:46`).
 
-**TallyUI progress:** Skeletons are in place for products (#940, #1148), the customers and orders lists (#1408), and the register column's loading rows (#1410). The checkout title itself is `CheckoutTitle` (#1571: reference · customer or Guest · day · time), drawn by `Cart` with `checkoutTitle` during tender. It has no skeleton, since the sale is in memory, and the demo turns it on (`split-sale.tsx`, `sale-charges.tsx`, #1785). The products/checkout column fades in on each swap with v2's `CROSSFADE` and respects reduced motion (`POSLayout`, #1155). Unlike v2 it has no fade-out of the leaving column and no tear roll, since TallyUI has no tear theme trait. The category deal is done (ac8af99c, `components/src/sale/category-deal.tsx`, used at `catalogue.tsx`).
+**TallyUI progress:** Skeletons are in place for products (#940, #1148), the customers and orders lists (#1408), and the register column's loading rows (#1410). The checkout title itself is `CheckoutTitle` (#1571: reference · customer or Guest · day · time), drawn by `Cart` with `checkoutTitle` during tender. It has no skeleton, since the sale is in memory. The demo turns it on (`split-sale.tsx`, `sale-charges.tsx`, #1785). The products/checkout column fades in on each swap with v2's `CROSSFADE` and respects reduced motion (`POSLayout`, #1155). Unlike v2 it has no fade-out of the leaving column and no tear roll, since TallyUI has no tear theme trait. The category deal is done (ac8af99c, `components/src/sale/category-deal.tsx`, used at `catalogue.tsx`).
 
 The products and checkout columns roll or crossfade
 (`pos/columns/pos-columns.tsx:123`), and categories drill with a "deal"
