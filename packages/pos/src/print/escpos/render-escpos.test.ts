@@ -314,6 +314,11 @@ describe('renderEscpos: money and cut (vendurepos thermal bug)', () => {
     ]);
   });
 
+  it('W7 lends nothing from an overflowing star column', () => {
+    const xml = '<receipt paper-width="10"><row><col width="*">ABCDEFG</col><col width="4">123456</col></row></receipt>';
+    expect(strip(render(xml))).toEqual(['ABCDEF1234', 'G     56  ']);
+  });
+
   it('C1 omits only the trailing cut when cutting is disabled', () => {
     const bytes = encodeThermalTemplate(template, data);
     expect(tail(bytes, 4)).toEqual(seq(GS, 'V', 0x42, 0));
