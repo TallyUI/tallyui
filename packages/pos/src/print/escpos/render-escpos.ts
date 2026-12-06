@@ -70,7 +70,8 @@ export function renderEscpos(ast: ReceiptNode, options: RenderEscposOptions = {}
       const longest = text.split(' ').reduce((max, word) => Math.max(max, word.length), 0);
       for (let donor = cols.length - 1; donor >= 0 && widths[index] < longest; donor--) {
         if (cols[donor].width !== '*') continue;
-        const spare = Math.max(0, widths[donor] - Math.max(1, texts[donor].trim().length));
+        const needed = cols[donor].align === 'left' ? texts[donor].trimEnd().length : texts[donor].trim().length;
+        const spare = Math.max(0, widths[donor] - Math.max(1, needed));
         const take = Math.min(longest - widths[index], spare);
         widths[donor] -= take;
         widths[index] += take;

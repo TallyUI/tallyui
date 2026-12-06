@@ -319,6 +319,11 @@ describe('renderEscpos: money and cut (vendurepos thermal bug)', () => {
     expect(strip(render(xml))).toEqual(['ABCDEF1234', 'G     56  ']);
   });
 
+  it('W8 keeps the indent when a left-aligned star column lends space', () => {
+    const xml = '<receipt paper-width="11"><row><col width="*" align="left">  ABCD</col><col width="4">123456</col></row></receipt>';
+    expect(strip(render(xml))).toEqual(['      12345', '  ABCD6    ']);
+  });
+
   it('C1 omits only the trailing cut when cutting is disabled', () => {
     const bytes = encodeThermalTemplate(template, data);
     expect(tail(bytes, 4)).toEqual(seq(GS, 'V', 0x42, 0));
