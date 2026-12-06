@@ -88,7 +88,7 @@ export const REOPEN_SESSION_CLOSED = "The register session this sale was paid in
 /** Desk ruling Q13 (5 Dec 2026): the till's cash rounding changed after a reopened sale was paid. */
 export const REOPEN_ROUNDING_CHANGED = "The cash rounding on this till has changed since this sale was paid, so it can't be finished here. Ask a manager.";
 /** #1816: a reopened unknown_variant sale still has a line whose variant the store no longer sells. */
-export const REOPEN_LINE_UNAVAILABLE = 'An item on this sale is no longer sold by the store. Remove it before finishing the sale.';
+export const REOPEN_LINE_UNAVAILABLE = "An item on this sale is no longer sold. Remove it to finish the sale. If it can't be removed, ask a manager.";
 /** #1843 (desk, 5 Dec 2026): the gone line can't come off this sale (it is the last line, or a coupon is carried). */
 export const REOPEN_LINE_UNAVAILABLE_DISCARD = "An item on this sale is no longer sold by the store and can't be removed here. Discard this sale and refund the customer.";
 /** #1843 case 3: a new payment turns off removing the gone line until it is cancelled. */
