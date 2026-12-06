@@ -8,12 +8,13 @@ load).
 
 - `tallyui-coupon-refused-light.jpg`, `tallyui-coupon-refused-dark.jpg`: the Coupon tab after typing `NOPE` into the
   picker's search box, pressing Escape (it closes the list and keeps the code) and pressing Apply: the inline refusal
-  `Coupon "NOPE" does not exist!` above the Coupon row, the picker reading NOPE, Cancel and Apply in the footer, the
-  dialog still open and the page still reading "No discount applied".
+  `Coupon "NOPE" does not exist!` above the Coupon row, the picker reading NOPE, Cancel and Apply in the footer and the
+  dialog still open.
 
-The run also checked that picking SUMMER10 from the list and pressing Apply closes the dialog and records
-`Coupon SUMMER10`, and that the Quick discount tab with Percent and `10` records `Quick discount 10%`. No page errors
-in the run.
+The run also checked that the page still reads "No discount applied" after the refusal (the sheet covers it in the
+shots); that picking SUMMER10 from the list and pressing Apply closes the dialog and records `Coupon SUMMER10`; that
+a listed code typed in lower case (`summer10`) applies as `Coupon SUMMER10`; and that the Quick discount tab with
+Percent and `10` records `Quick discount 10%`. No page errors in the run.
 
 ## v2
 
@@ -29,3 +30,5 @@ differences visible beside it:
 - v2's shot is the empty state (Select coupon..., Apply disabled); this shot is the refusal state, so it has the red
   inline message and an enabled Apply, which v2's capture does not show.
 - v2's footer sits at the bottom of the sheet under a rule; TallyUI's sits directly under the Coupon row.
+- Dark: the sheet's close X at the top right is near-black on the near-black sheet and barely shows (tracked in
+  #1882).
