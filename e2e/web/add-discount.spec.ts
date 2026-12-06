@@ -30,7 +30,7 @@ test('(c1) a listed coupon applies and closes the dialog', async ({ page }) => {
   await expect(page.getByTestId('add-discount-applied')).toHaveText('Coupon SUMMER10');
 });
 
-test('(c2) an unknown typed code is refused inline and the dialog stays open', async ({ page }) => {
+async function refuseNope(page: Page) {
   await openCoupon(page);
   await page.getByTestId('add-coupon-search-input').fill('NOPE');
   // The open list covers Apply; Escape closes only the list and keeps the typed code.
@@ -39,11 +39,24 @@ test('(c2) an unknown typed code is refused inline and the dialog stays open', a
   await expect(page.getByTestId('add-coupon-combobox')).toHaveText('NOPE');
   await page.getByTestId('add-coupon-submit').click();
   await expect(dialog.getByRole('alert')).toHaveText('Coupon "NOPE" does not exist!');
+  return dialog;
+}
+
+test('(c2) an unknown typed code is refused inline and the dialog stays open', async ({ page }) => {
+  const dialog = await refuseNope(page);
   await expect(dialog).toBeVisible();
   await expect(page.getByTestId('add-discount-applied')).toHaveText('No discount applied');
+});
+
+test('(shots) the refused coupon, light and dark', async ({ page }) => {
   mkdirSync(DIR, { recursive: true });
   for (const colorScheme of ['light', 'dark'] as const) {
+    // Dark is set before a fresh load: switching a loaded page leaves parts of it light.
     await page.emulateMedia({ colorScheme });
+    await page.goto('/pos/add-discount');
+    await refuseNope(page);
+    // The dialog fade is not a Web Animation, so there is nothing to wait on.
+    await page.waitForTimeout(400);
     await page.screenshot({ path: `${DIR}/tallyui-coupon-refused-${colorScheme}.jpg`, type: 'jpeg', quality: 70 });
   }
 });
