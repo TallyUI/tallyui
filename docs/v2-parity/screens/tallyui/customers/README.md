@@ -1,0 +1,38 @@
+# Customers screen: list, Add and Edit (R8d, R8e)
+
+TallyUI demo `/pos/customers` (apps/demo: `CustomersList` over 25 made-up customers sorted by last name, searched on
+name or email and shown 10 at a time, with an Add customer button; a row or Add opens `CustomerEditor` in a `Dialog`
+over stub `create` and `update` calls that answer after 300 ms), Playwright Chromium, 1280x720, JPEG quality 70, light
+and dark (`colorScheme`). 720 rather than 800 high: at 800 the first ten rows fit without scrolling, so the next page
+could never load (see `e2e/web/customers.spec.ts`).
+
+Retake: `pnpm exec playwright test e2e/web/customers.spec.ts --project=chromium --workers=1`
+
+- `tallyui-customers-light.jpg`, `tallyui-customers-dark.jpg`: the first page, Abbott to Fletcher, with Foster cut
+  off at the bottom edge.
+- `tallyui-customer-add-light.jpg`, `tallyui-customer-add-dark.jpg`: the Add customer dialog with first name, last
+  name and email filled, before Save.
+- `tallyui-customer-edit-light.jpg`, `tallyui-customer-edit-dark.jpg`: Edit customer for Dan Bishop: his email, the
+  GB VAT tax-id row, the billing summary and the top of the separate shipping address (its fields are below the fold
+  of the dialog's scrolling body).
+
+The run also checked that scrolling the list to its end shows 20 rows, then 25 and no more; that part of an email
+leaves one row and clearing it brings back the first 10; that Save in Add puts the new customer at the top; that Save
+in Edit renames the row; and that Cancel leaves an edited row unchanged. No page errors in the run.
+
+## v2
+
+`docs/v2-parity/screens/v2/customers.jpg` is v2's Customers screen. The differences visible beside it:
+
+- v2 is a table with First name, Last name (sorted, with an arrow), Email, Billing address and Date created columns;
+  TallyUI's is a list of rows with the name and email stacked and "city, country" at the right. No date is shown.
+- v2's billing column shows the whole address on several lines; TallyUI shows the city and country only.
+- v2 has a "Showing 10 of 5,150" footer with a sync icon; TallyUI has no count or footer.
+- v2's Add customer is an icon button in the header bar beside the settings and notification icons; TallyUI's is a
+  filled text button before the search field.
+- v2's search has a magnifier icon and stops at about half the width; TallyUI's has no icon and fills the row.
+- Dark: the dialog's close X is dark grey on the dark panel and barely shows, and the Add customer button's dark text
+  on indigo is low in contrast.
+
+The repo has no v2 shot of the customer editor form: `customer-create.jpg` shows only the cart menu's "Add new
+customer" entry. So the Add and Edit shots have no v2 counterpart to stand beside.

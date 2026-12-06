@@ -1,0 +1,94 @@
+import { mkdirSync } from 'node:fs';
+import { expect, test, type Page } from '@playwright/test';
+
+const DIR = 'docs/v2-parity/screens/tallyui/customers';
+const ROWS = '[data-testid^="customers-list-row-"]';
+let errors: string[] = [];
+
+// The list starts 184 px down and ten rows are 570 px tall: at 1280x800 they fit in the 616 px left, so nothing scrolls
+// and the next page could never load; at 720 they overflow the 536 px left.
+test.use({ viewport: { width: 1280, height: 720 } });
+test.beforeEach(async ({ page }) => {
+  errors = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.goto('/pos/customers');
+  await expect(page.locator(ROWS)).toHaveCount(10);
+});
+test.afterEach(() => {
+  expect(errors).toEqual([]);
+});
+
+async function shoot(page: Page, name: string) {
+  mkdirSync(DIR, { recursive: true });
+  for (const colorScheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme });
+    await page.screenshot({ path: `${DIR}/${name}-${colorScheme}.jpg`, type: 'jpeg', quality: 70 });
+  }
+  await page.emulateMedia({ colorScheme: 'light' });
+}
+
+const field = (page: Page, placeholder: string) => page.getByTestId('customers-editor-dialog').getByPlaceholder(placeholder, { exact: true });
+
+async function scrollToEnd(page: Page) {
+  await page.getByTestId('customers-list-scroll').hover();
+  await page.mouse.wheel(0, 5000);
+}
+
+test('(u1) the list shows 10 rows, then 20 and 25 as it scrolls to its end', async ({ page }) => {
+  const scroll = page.getByTestId('customers-list-scroll');
+  expect(await scroll.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
+  await shoot(page, 'tallyui-customers');
+  await scrollToEnd(page);
+  await expect(page.locator(ROWS)).toHaveCount(20);
+  await scrollToEnd(page);
+  await expect(page.locator(ROWS)).toHaveCount(25);
+  await scrollToEnd(page);
+  await page.waitForTimeout(300);
+  await expect(page.locator(ROWS)).toHaveCount(25);
+});
+
+test('(u2) part of an email leaves that one row; clearing it shows the first 10 again', async ({ page }) => {
+  const search = page.getByTestId('customers-list-search');
+  await search.fill('mia.irv');
+  await expect(page.locator(ROWS)).toHaveCount(1);
+  await expect(page.getByTestId('customers-list-row-mia-irving')).toBeVisible();
+  await search.fill('');
+  await expect(page.locator(ROWS)).toHaveCount(10);
+});
+
+test('(u3) Add saves a new customer to the top of the list', async ({ page }) => {
+  await page.getByTestId('customers-add').click();
+  const dialog = page.getByTestId('customers-editor-dialog');
+  await expect(dialog).toContainText('Add customer');
+  await field(page, 'First name').fill('Nina');
+  await field(page, 'Last name').fill('Newman');
+  await field(page, 'email@example.com').fill('nina.newman@example.com');
+  await shoot(page, 'tallyui-customer-add');
+  await page.getByTestId('customer-editor-save').click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.locator(ROWS).first()).toHaveAttribute('data-testid', 'customers-list-row-new-1');
+  await expect(page.locator(ROWS).first()).toContainText('Nina Newman');
+});
+
+test('(u4) Edit shows email, both addresses and the tax id, and saves a new last name', async ({ page }) => {
+  await page.getByTestId('customers-list-row-dan-bishop').click();
+  const dialog = page.getByTestId('customers-editor-dialog');
+  await expect(dialog).toContainText('Edit customer');
+  await expect(field(page, 'email@example.com')).toHaveValue('dan.bishop@example.com');
+  await expect(page.getByTestId('customer-editor-form-addresses-billing-summary')).toHaveText('9 Kiln Row, Bristol, BS1 5TR, GB');
+  await expect(page.getByTestId('customer-editor-form-addresses-shipping-fields-address1')).toHaveValue('Unit 3, Feeder Road');
+  await expect(page.getByTestId('customer-editor-form-tax-ids-0-value')).toHaveValue('GB123456789');
+  await shoot(page, 'tallyui-customer-edit');
+  await field(page, 'Last name').fill('Bishop-Wright');
+  await page.getByTestId('customer-editor-save').click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByTestId('customers-list-row-dan-bishop')).toContainText('Dan Bishop-Wright');
+});
+
+test('(u5) Cancel after an edit leaves the row unchanged', async ({ page }) => {
+  await page.getByTestId('customers-list-row-ada-abbott').click();
+  await field(page, 'Last name').fill('Zed');
+  await page.getByTestId('customer-editor-cancel').click();
+  await expect(page.getByTestId('customers-editor-dialog')).toHaveCount(0);
+  await expect(page.getByTestId('customers-list-row-ada-abbott')).toContainText('Ada Abbott');
+});
