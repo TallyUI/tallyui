@@ -39,15 +39,17 @@ test.describe('CashierSheet demo wiring', () => {
   // `test.use` sets each viewport before the beforeEach opens the sheet. Both boxes are read in one frame, as the sheet may still be sliding in.
   const boxes = (page: Page) => page.evaluate(() => {
     const box = (id: string) => { const { x, y, width } = document.querySelector(`[data-testid="cashier-sheet-${id}"]`)!.getBoundingClientRect(); return { x, y, width }; };
-    return { signOut: box('sign-out'), close: box('close') };
+    const { x, width } = document.querySelector('[data-testid="cashier-sheet"]')!.getBoundingClientRect();
+    return { signOut: box('sign-out'), close: box('close'), sheet: { x, width } };
   });
   for (const [row, width, height] of [['E-a', 1280, 800], ['E-b', 640, 800]] as const) {
     test.describe(`${width}×${height}`, () => {
       test.use({ viewport: { width, height } });
-      test(`${row}: Sign out sits left of Close on one row`, async ({ page }) => {
-        const { signOut, close } = await boxes(page);
+      test(`${row}: Sign out sits flush left, Close flush right, on one row`, async ({ page }) => {
+        const { signOut, close, sheet } = await boxes(page);
         expect(signOut.x + signOut.width).toBeLessThanOrEqual(close.x);
         expect(Math.abs(signOut.y - close.y)).toBeLessThan(4);
+        expect(Math.abs((signOut.x - sheet.x) - (sheet.x + sheet.width - close.x - close.width))).toBeLessThan(2);
       });
     });
   }
