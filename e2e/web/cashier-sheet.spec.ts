@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 
 test.describe('CashierSheet demo wiring', () => {
   test.beforeEach(async ({ page }) => {
@@ -33,5 +33,35 @@ test.describe('CashierSheet demo wiring', () => {
     await page.getByTestId('register-bar-cashier').click();
     await expect(page.getByTestId('cashier-sheet-store-switch')).toBeDisabled();
     await expect(page.getByText('Finish the payment first', { exact: true })).toBeVisible();
+  });
+
+  // v2's footer (dialog/index.tsx:308-380): Sign out left of Close from 640 px, Close above Sign out on a phone.
+  // `test.use` sets each viewport before the beforeEach opens the sheet. Both boxes are read in one frame, as the sheet may still be sliding in.
+  const boxes = (page: Page) => page.evaluate(() => {
+    const box = (id: string) => { const { x, y, width } = document.querySelector(`[data-testid="cashier-sheet-${id}"]`)!.getBoundingClientRect(); return { x, y, width }; };
+    return { signOut: box('sign-out'), close: box('close') };
+  });
+  for (const [row, width, height] of [['E-a', 1280, 800], ['E-b', 640, 800]] as const) {
+    test.describe(`${width}×${height}`, () => {
+      test.use({ viewport: { width, height } });
+      test(`${row}: Sign out sits left of Close on one row`, async ({ page }) => {
+        const { signOut, close } = await boxes(page);
+        expect(signOut.x + signOut.width).toBeLessThanOrEqual(close.x);
+        expect(Math.abs(signOut.y - close.y)).toBeLessThan(4);
+      });
+    });
+  }
+
+  test.describe('390×844', () => {
+    test.use({ viewport: { width: 390, height: 844 } });
+    test('E-c: Close sits above Sign out on a phone', async ({ page }) => {
+      const { signOut, close } = await boxes(page);
+      expect(close.y).toBeLessThan(signOut.y);
+    });
+  });
+
+  test('E-d: the header ✕ closes the sheet', async ({ page }) => {
+    await page.getByTestId('cashier-sheet-x').click();
+    await expect(page.getByTestId('cashier-sheet')).toBeHidden();
   });
 });

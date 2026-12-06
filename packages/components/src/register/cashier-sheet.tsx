@@ -4,9 +4,11 @@ import { useFormatMoney } from '@tallyui/core';
 import { PressVeil } from '../product/press-veil';
 import { Avatar, avatarInitials } from '../ui/avatar';
 import { Button } from '../ui/button';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../ui/dialog';
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../ui/dialog';
+import { IconButton } from '../ui/icon-button';
 import { ChevronRightIcon } from '../ui/icon/chevron-right-icon';
 import { PlusIcon } from '../ui/icon/plus-icon';
+import { XIcon } from '../ui/icon/x-icon';
 import { Text } from '../ui/text';
 import { ToneDisc } from '../ui/tone-disc';
 import { RegisterIcon } from './register-side-sheet';
@@ -23,7 +25,7 @@ export type CashierSheetDrawer = {
       figure: { kind: 'cash'; amountMinor: number; currency: string } | { kind: 'blind'; salesCount: number } | { kind: 'pending' };
       /** The open time, already formatted ("HH:mm" in the store's zone). */
       openedAt: string;
-      opener: { name: string; avatar?: string };
+      /** Who opened the drawer; absent when not recorded: the line reads "opened HH:mm" with no "by" and no avatar. */ opener?: { name: string; avatar?: string };
       /** Only when there is more than one register (v2 :182-185). */ registerName?: string;
       /** state "counting" only: when the count began, already formatted. Default "—". */ countingSince?: string;
     }
@@ -67,6 +69,7 @@ export interface CashierSheetProps {
   /** v2's Register row; hidden when absent. The app passes it only when bound with two or more registers, as v2 does. */ register?: CashierSheetPlace;
   /** v2's foot row above the actions: the app's own links (its admin link). Hidden when absent or false. */ foot?: React.ReactNode;
   /** v2's footer Close: an outline button that calls `onOpenChange(false)`. Phone: Close above Sign out; wider: Sign out left, Close right. */ showClose?: boolean;
+  /** v2's header ✕ (tablet and phone): closes the sheet through `onOpenChange(false)`. Default false. */ showHeaderClose?: boolean;
 }
 
 /**
@@ -78,7 +81,7 @@ export interface CashierSheetProps {
  * till to" from :231-289, :724-753 the Store and Register rows with `StoreRow` from :436-475, :800-821 Sign out), with its English copy (`core.json` `register.*`). Literal
  * English, as the other register components carry it. Not here: v2's in-sheet store and register panes (the app opens its own picker). The app's foot slot replaces the Woo footer.
  */
-export function CashierSheet({ cashier, description, salesToday, onSignOut, signOutDisabled = false, onOpenChange, drawer, handTo, paying = false, awaitingStore = 0, store, register, foot, showClose = false }: CashierSheetProps) {
+export function CashierSheet({ cashier, description, salesToday, onSignOut, signOutDisabled = false, onOpenChange, drawer, handTo, paying = false, awaitingStore = 0, store, register, foot, showClose = false, showHeaderClose = false }: CashierSheetProps) {
   const formatMoney = useFormatMoney();
   return (
     <Dialog open onOpenChange={onOpenChange}>
@@ -89,6 +92,7 @@ export function CashierSheet({ cashier, description, salesToday, onSignOut, sign
             <DialogTitle numberOfLines={1}>{cashier.name}</DialogTitle>
             {!!description && <DialogDescription testID="cashier-sheet-description">{description}</DialogDescription>}
           </View>
+          {showHeaderClose && <DialogClose asChild><IconButton variant="ghost" size="sm" testID="cashier-sheet-x" accessibilityLabel="Close"><XIcon size={18} /></IconButton></DialogClose>}
         </DialogHeader>
         <View className="flex-1">
           {salesToday && (
@@ -116,8 +120,8 @@ export function CashierSheet({ cashier, description, salesToday, onSignOut, sign
         </View>
         {foot != null && foot !== false && <View testID="cashier-sheet-foot" className="flex-row flex-wrap items-center gap-4 border-t border-border px-3 py-2">{foot}</View>}
         <DialogFooter bordered className="gap-2">
-          <Button variant="destructive" testID="cashier-sheet-sign-out" disabled={signOutDisabled} onPress={onSignOut}>
-            <Text>Sign out</Text>
+          <Button variant="outline" className="border-destructive sm:mr-auto" testID="cashier-sheet-sign-out" disabled={signOutDisabled} onPress={onSignOut}>
+            <Text className="text-destructive">Sign out</Text>
           </Button>
           {showClose && <Button variant="outline" testID="cashier-sheet-close" onPress={() => onOpenChange(false)}><Text>Close</Text></Button>}
         </DialogFooter>
@@ -190,8 +194,8 @@ function DrawerDoor({ drawer }: { drawer: CashierSheetDrawer }) {
             <Text className="font-medium">In the drawer</Text>
             {open && <View className="flex-row items-center gap-1">
               <Text testID="cashier-sheet-drawer-opener" className="text-sm text-muted-foreground">{f?.kind === 'pending' ? 'Figures arrive with the next sync.'
-                : `${drawer.registerName ? `${drawer.registerName} · ` : ''}opened ${drawer.openedAt} by`}</Text>
-              {f?.kind !== 'pending' && <Avatar size="sm" src={drawer.opener.avatar} alt={drawer.opener.name} fallback={avatarInitials(drawer.opener.name)} />}
+                : `${drawer.registerName ? `${drawer.registerName} · ` : ''}opened ${drawer.openedAt}${drawer.opener ? ' by' : ''}`}</Text>
+              {f?.kind !== 'pending' && drawer.opener && <Avatar size="sm" src={drawer.opener.avatar} alt={drawer.opener.name} fallback={avatarInitials(drawer.opener.name)} />}
             </View>}
           </View>
           <Text testID="cashier-sheet-drawer-figure" className={f ? 'text-xl font-semibold tabular-nums' : undefined}>{amount}</Text>
