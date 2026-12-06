@@ -46,7 +46,15 @@ export function CustomerDisplayScreen({ state }: { state: DisplayState }) {
     <Text className="text-base font-semibold uppercase text-foreground">{t('total')}</Text>
     <Text className="text-4xl font-bold text-foreground">{money(receipt.totals.totalMinor)}</Text>
   </View>;
-  const refundDue = receipt.refundDueMinor && receipt.refundDueMinor > 0
+  const refundDue = receipt.paidBack?.length ? receipt.paidBack.map((entry, index) => {
+    const label = entry.kind === 'cash_returned' ? config?.i18n.cash_returned ?? tr('customer_display.cash_returned')
+      : (config?.i18n.refund_owed ?? tr('customer_display.refund_owed', { method: '{method}' })).replace('{method}',
+        entry.methodTitle ?? (config?.i18n.refund_owed_method_fallback ?? tr('customer_display.refund_owed_method_fallback')));
+    const testID = `customer-display-paid-back-${index}`, amount = money(entry.amountMinor);
+    return view.screen === 'payment' && view.payment.state === 'complete'
+      ? <Text key={index} testID={testID} className={`text-lg ${CARD_TEXT.complete}`}>{`${label} ${amount}`}</Text>
+      : <View key={index} testID={testID}>{row(label, amount)}</View>;
+  }) : receipt.refundDueMinor && receipt.refundDueMinor > 0
     ? <View testID="customer-display-refund-due">{row(refundDueLabel, money(receipt.refundDueMinor))}</View> : null;
   return <View testID={`customer-display-${view.screen}`} className="flex-1 flex-col bg-card sm:flex-row">
     <ScrollView className="flex-1" contentContainerClassName="p-8 sm:p-12">
@@ -73,7 +81,7 @@ export function CustomerDisplayScreen({ state }: { state: DisplayState }) {
         {total}
         {refundDue}
       </View> : <PaymentCard receipt={receipt} payment={view.payment} money={money} t={t} refundDueLabel={refundDueLabel}>
-        {total}{refundDue}
+        {view.payment.state === 'complete' ? null : total}{refundDue}
       </PaymentCard>}
     </View>
   </View>;
@@ -101,7 +109,7 @@ function PaymentCard({ receipt, payment, money, t, refundDueLabel, children }: {
         <Text className={`text-lg ${text}`}>{`${t('change')} ${money(payment.leg.changeMinor ?? 0)}`}</Text>
       </> : null}
       {complete && receipt.changeDueMinor > 0 ? <Text className={`text-lg ${text}`}>{`${t('change')} ${money(receipt.changeDueMinor)}`}</Text> : null}
-      {complete && receipt.refundDueMinor && receipt.refundDueMinor > 0
+      {complete && receipt.paidBack?.length ? children : complete && receipt.refundDueMinor && receipt.refundDueMinor > 0
         ? <Text className={`text-lg ${text}`}>{`${refundDueLabel} ${money(receipt.refundDueMinor)}`}</Text> : null}
       {message ? <Text className={`text-lg ${text}`}>{message}</Text> : null}
     </View>

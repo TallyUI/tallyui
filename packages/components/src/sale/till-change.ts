@@ -1,5 +1,5 @@
 import type { PaymentMethodDescriptor } from '@tallyui/core';
-import { countsTowardPaid, lockedRefundDueMinor, payBackDescriptor, planPayBack, type Order, type PayBackCut } from '@tallyui/pos';
+import { countsTowardPaid, lockedRefundDueMinor, payBackDescriptor, payBackCuts, type Order, type PayBackCut } from '@tallyui/pos';
 import type { useT } from '../i18n';
 
 /** ADR-090 gate 36 (desk Q4): changeDueMinor counts locked legs; what they hold beyond the total is the store's refund due, never till change. */
@@ -7,12 +7,7 @@ export function refundDueMinor(order: Order): number {
   return Math.min(order.changeDueMinor, lockedRefundDueMinor(order));
 }
 
-/** The planned pay-back cuts (finalizeOrder's condition term for term), or undefined when the sale pays nothing back. Shared by the Tender pane, the closing ledger and tillChangeMinor. */
-export function payBackCuts(order: Order, methods: readonly PaymentMethodDescriptor[]): PayBackCut[] | undefined {
-  const payBack = order.reopenedFor === 'unknown_variant' && !order.storeOrder && !order.afterClose && order.paidMinor > order.totalMinor;
-  const payBackPlan = payBack && planPayBack(order.payments, order.paidMinor - order.totalMinor, methods);
-  return payBackPlan && 'cuts' in payBackPlan ? payBackPlan.cuts : undefined;
-}
+export { payBackCuts };
 
 /** The cashier's line for one cut: "Return {amount} in cash" or "Refund {amount} to {method}", the method's title falling back to the generic phrase. */
 export function payBackLine(t: ReturnType<typeof useT>, money: (minor: number) => string, cut: PayBackCut, order: Order, methods: readonly PaymentMethodDescriptor[]): string {
