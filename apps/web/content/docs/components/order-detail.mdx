@@ -55,7 +55,8 @@ A host that does not want the JSON tab keeps `OrderDetail` alone.
 | `subtotal` | `string` | required | Formatted subtotal |
 | `tax` | `string` | required | Formatted tax amount |
 | `total` | `string` | required | Formatted order total |
-| `meta` | `string[]` | — | Line under the header ("when · store · cashier"); empty parts are dropped |
+| `meta` | `OrderDetailMetaPart[]` | — | Line under the header ("when · store · cashier"); empty parts are dropped; a `{ text, emphasis: true }` part draws in the foreground colour |
+| `metaAccessory` | `ReactNode` | — | Drawn at the end of the meta line (e.g. a POS source badge) |
 | `discount` | `string` | — | Formatted discount, shown as given (e.g. `-$2.00`); omit to hide the row |
 | `couponCodes` | `string` | — | Coupon codes, already joined, in a chip beside "Discount" |
 | `shipping` | `string` | — | Formatted shipping total; omit to hide the row |

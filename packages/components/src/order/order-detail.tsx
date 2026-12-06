@@ -20,6 +20,9 @@ export interface OrderDetailTaxLine {
   amount: string;
 }
 
+/** One part of the meta line: plain text, or text drawn in the foreground colour (v2's store name). */
+export type OrderDetailMetaPart = string | { text: string; emphasis?: boolean };
+
 export interface OrderDetailProps extends Omit<ViewProps, 'children'> {
   orderNumber: string;
   status: OrderStatus;
@@ -27,8 +30,10 @@ export interface OrderDetailProps extends Omit<ViewProps, 'children'> {
   subtotal: string;
   tax: string;
   total: string;
-  /** The line under the header, v2's "when · store · cashier"; empty parts are dropped. */
-  meta?: string[];
+  /** The line under the header, v2's "when · store · cashier"; empty parts are dropped; an { emphasis: true } part draws in the foreground colour. */
+  meta?: ReadonlyArray<OrderDetailMetaPart>;
+  /** Drawn at the end of the meta line, e.g. v2's POS source badge. Absent: the line is as before. */
+  metaAccessory?: ReactNode;
   /** Formatted discount, shown as given (pass the negative, e.g. "-$2.00"). Omit to hide the row. */
   discount?: string;
   /** Coupon codes, already joined (v2 joins with ", "), in a chip beside "Discount". */
@@ -74,6 +79,7 @@ export function OrderDetail({
   tax,
   total,
   meta,
+  metaAccessory,
   discount,
   couponCodes,
   shipping,
@@ -96,7 +102,13 @@ export function OrderDetail({
   ...viewProps
 }: OrderDetailProps) {
   const [deleteOpen, setDeleteOpen] = useState(false);
-  const metaLine = meta?.filter(Boolean).join(' · ');
+  const parts = meta?.filter(part => typeof part === 'string' ? part : part.text);
+  const metaLine = parts?.length ? (
+    <Text testID="order-detail-meta" className="text-xs text-muted-foreground">
+      {parts.map((part, index) => [index ? ' · ' : '', typeof part === 'string' ? part : part.emphasis
+        ? <Text key={index} testID="order-detail-meta-emphasis" className="text-foreground">{part.text}</Text> : part.text])}
+    </Text>
+  ) : null;
   const scroll = (
     <ScrollView className={cn('flex-1', className)} {...viewProps}>
       <View className="gap-4 p-4">
@@ -104,11 +116,9 @@ export function OrderDetail({
           <Text className="text-lg font-bold text-foreground">{orderNumber}</Text>
           <OrderStatusBadge status={status} />
         </View>
-        {metaLine ? (
-          <Text testID="order-detail-meta" className="text-xs text-muted-foreground">
-            {metaLine}
-          </Text>
-        ) : null}
+        {metaAccessory != null && metaAccessory !== false ? (
+          <View testID="order-detail-meta-row" className="flex-row items-center gap-2">{metaLine}{metaAccessory}</View>
+        ) : metaLine}
 
         {customerSlot && <View className="border-b border-border pb-3">{customerSlot}</View>}
 
