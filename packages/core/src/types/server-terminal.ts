@@ -28,5 +28,10 @@ export type ServerTerminalAnswer =
 export interface ServerTerminalClient {
   collect(request: ServerTerminalCollectRequest): Promise<ServerTerminalAnswer>;
   status(ref: ServerTerminalRef): Promise<ServerTerminalAnswer>;
+  /**
+   * Answers with the payment's state after the cancel. The POS releases the leg when the answer is ok `cancelled` or `declined`, or a
+   * `payment_cancelled` or `unknown_payment` refusal, so the server must never answer `unknown_payment` or `declined` for an intent it
+   * once reported `authorized` (for example after losing its payment record) while that authorisation may still hold money.
+   */
   cancel(ref: ServerTerminalRef): Promise<ServerTerminalAnswer>;
 }
