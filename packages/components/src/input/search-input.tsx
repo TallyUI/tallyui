@@ -1,5 +1,6 @@
 import { useId, useState } from 'react';
-import { TextInput, View, type TextInputProps } from 'react-native';
+import { View, type TextInputProps } from 'react-native';
+import { FontTextInput } from '../ui/input/font-text-input';
 import { Label } from '@tallyui/primitives';
 import { cn } from '@tallyui/theme';
 import { SearchIcon, HStack } from '../ui';
@@ -25,7 +26,7 @@ export function SearchInput({ value, onChangeText, className, placeholder = 'Sea
           <SearchIcon size={16} className="text-muted-foreground" />
         </View>
       </Label.Root>
-      <TextInput
+      <FontTextInput
         role="searchbox"
         aria-labelledby={labelId}
         value={value}

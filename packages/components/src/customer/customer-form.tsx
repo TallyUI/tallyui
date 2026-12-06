@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
-import { Pressable, Text, TextInput, View, type ViewProps } from 'react-native';
+import { Pressable, Text, View, type ViewProps } from 'react-native';
+import { FontTextInput } from '../ui/input/font-text-input';
 
 import type { CustomerTaxId } from '@tallyui/core';
 import { cn } from '@tallyui/theme';
@@ -60,7 +61,7 @@ function FormField({
   return (
     <View className="gap-1">
       <Text className="text-xs font-medium text-muted-foreground">{label}</Text>
-      <TextInput
+      <FontTextInput
         value={value}
         onChangeText={onChangeText}
         placeholderTextColorClassName="accent-muted-foreground"

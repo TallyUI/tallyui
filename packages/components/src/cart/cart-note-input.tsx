@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Pressable, Text, TextInput, View, type ViewProps } from 'react-native';
+import { Pressable, Text, View, type ViewProps } from 'react-native';
+import { FontTextInput } from '../ui/input/font-text-input';
 
 import { cn } from '@tallyui/theme';
 
@@ -40,7 +41,7 @@ export function CartNoteInput({
 
   return (
     <View className={cn('px-3 py-2', className)} {...viewProps}>
-      <TextInput
+      <FontTextInput
         value={value}
         onChangeText={onChangeText}
         placeholder={placeholder}

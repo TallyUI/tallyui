@@ -1,5 +1,6 @@
 import { useId, useState } from 'react';
-import { Pressable, Text, TextInput, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
+import { FontTextInput } from '../ui/input/font-text-input';
 import { formatMoney, useFormatMoney, useMoneyFormat, minorUnitDigits, moneyFromDecimalString, normalizeMoneyText, type Money, type MoneyFormat } from '@tallyui/core';
 import type { AppliedDiscount, Discount } from '@tallyui/pos';
 import { DiscountBadge } from '../cart';
@@ -137,7 +138,7 @@ export function DiscountForm({ title, currency, onApply, onClose, layout = 'inli
     className={`${button} ${type === option ? 'bg-primary' : 'bg-card'}`}>
     <Text className={type === option ? 'text-primary-foreground' : 'text-foreground'}>{option === 'percentage' ? 'Percent' : 'Amount'}</Text>
   </Pressable>);
-  const field = <TextInput accessibilityLabel="Discount value" value={text} onChangeText={setText} onSubmitEditing={apply}
+  const field = <FontTextInput accessibilityLabel="Discount value" value={text} onChangeText={setText} onSubmitEditing={apply}
     inputMode="decimal" placeholder={type === 'percentage' ? '%' : currency} testID={dialog ? 'discount-amount-input' : undefined}
     className="min-w-0 flex-1 rounded-md border border-border bg-background px-3 py-2 text-foreground" />;
   const cancel = <Pressable accessibilityRole="button" onPress={onClose} className={`${button} bg-card`}>

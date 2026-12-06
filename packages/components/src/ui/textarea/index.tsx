@@ -1,5 +1,6 @@
 import * as React from 'react';
-import { TextInput, type TextInputProps } from 'react-native';
+import type { TextInput, TextInputProps } from 'react-native';
+import { FontTextInput } from '../input/font-text-input';
 import { cn } from '@tallyui/theme';
 
 type TextareaProps = TextInputProps & {
@@ -9,7 +10,7 @@ type TextareaProps = TextInputProps & {
 const Textarea = React.forwardRef<TextInput, TextareaProps>(
   function Textarea({ className, ...props }, ref) {
     return (
-      <TextInput
+      <FontTextInput
         ref={ref}
         multiline
         textAlignVertical="top"

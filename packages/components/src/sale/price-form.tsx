@@ -1,5 +1,6 @@
 import { useState, type JSX } from 'react';
-import { Pressable, Text, TextInput, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
+import { FontTextInput } from '../ui/input/font-text-input';
 import { useFormatMoney, useMoneyFormat, minorUnitDigits, moneyFromDecimalString, normalizeMoneyText, type MoneyFormat } from '@tallyui/core';
 import { useShortcutBlock } from '../shell/shortcuts';
 
@@ -70,11 +71,11 @@ export function PriceForm({ lineName, currency, currentMinor, onApply, onClose, 
         {`${current} −${percent}% → ${formatMoney({ amount: draft, currency })}`}</Text>}
     {keys.length ? <QuickDiscountKeys keys={keys} percent={percent}
       onPress={(key) => { setPercent(key === percent ? undefined : key); setText(''); setError(null); }} /> : null}
-    <TextInput testID="price-input" accessibilityLabel="Price value" value={text}
+    <FontTextInput testID="price-input" accessibilityLabel="Price value" value={text}
       onChangeText={(next) => { setText(next); setPercent(undefined); }}
       onSubmitEditing={apply} inputMode="decimal" placeholder={currency}
       className="min-w-0 rounded-md border border-border bg-background px-3 py-2 text-foreground" />
-    <TextInput testID="price-reason" accessibilityLabel="Reason (optional)" placeholder="Reason (optional)"
+    <FontTextInput testID="price-reason" accessibilityLabel="Reason (optional)" placeholder="Reason (optional)"
       value={reason} onChangeText={setReason}
       className="min-w-0 rounded-md border border-border bg-background px-3 py-2 text-foreground" />
     {error ? <Text testID="price-error" accessibilityRole="alert" className="text-destructive">{error}</Text> : null}

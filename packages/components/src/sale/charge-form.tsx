@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Pressable, Text, TextInput, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
+import { FontTextInput } from '../ui/input/font-text-input';
 import { normalizeMoneyText, useCurrencySymbol, useMoneyFormat } from '@tallyui/core';
 import { useT } from '../i18n';
 import { useShortcutBlock } from '../shell/shortcuts';
@@ -128,7 +129,7 @@ export function ChargeForm({ currency, lineTax, taxClasses, shippingTaxFromStore
       </Pressable>)}
     </View> : null}
     <Label nativeID={NAME_LABEL_ID}>{t('common.name')}</Label>
-    <TextInput accessibilityLabelledBy={NAME_LABEL_ID} accessibilityLabel={t('common.name')} value={name} onChangeText={setName}
+    <FontTextInput accessibilityLabelledBy={NAME_LABEL_ID} accessibilityLabel={t('common.name')} value={name} onChangeText={setName}
       className="min-w-0 rounded-md border border-border bg-background px-3 py-2 text-foreground" />
     {/* v2's Shipping Method select (add-shipping.tsx, shipping-method-select.tsx); no method chosen sends none. */}
     {showMethod ? <>
@@ -146,7 +147,7 @@ export function ChargeForm({ currency, lineTax, taxClasses, shippingTaxFromStore
     <Label nativeID={AMOUNT_LABEL_ID}>{t('common.amount')}</Label>
     <View className="flex-row items-center rounded-md border border-border bg-background">
       <Text testID="charge-form-currency" className="pl-3 text-muted-foreground">{percentMode ? '%' : currencySymbol(currency)}</Text>
-      <TextInput accessibilityLabelledBy={AMOUNT_LABEL_ID} accessibilityLabel={t('common.amount')} value={text} onChangeText={setText} onSubmitEditing={apply}
+      <FontTextInput accessibilityLabelledBy={AMOUNT_LABEL_ID} accessibilityLabel={t('common.amount')} value={text} onChangeText={setText} onSubmitEditing={apply}
         inputMode="decimal" className="min-w-0 flex-1 px-3 py-2 text-foreground" />
     </View>
     {/* v2's AmountUnitToggle (amount-unit-toggle.tsx): the currency symbol or %, on Add Fee only. */}
@@ -178,7 +179,7 @@ export function ChargeForm({ currency, lineTax, taxClasses, shippingTaxFromStore
     {/* v2's "+ SKU" add-row (add-misc-product.tsx) on the custom item. */}
     {showSku ? skuOpen ? <>
       <Label nativeID={SKU_LABEL_ID}>{t('common.sku')}</Label>
-      <TextInput testID="charge-form-sku-input" accessibilityLabelledBy={SKU_LABEL_ID} accessibilityLabel={t('common.sku')}
+      <FontTextInput testID="charge-form-sku-input" accessibilityLabelledBy={SKU_LABEL_ID} accessibilityLabel={t('common.sku')}
         value={skuText} onChangeText={setSkuText}
         className="min-w-0 rounded-md border border-border bg-background px-3 py-2 text-foreground" />
     </> : <Pressable testID="charge-form-add-sku" accessibilityRole="button" onPress={() => setSkuOpen(true)}
