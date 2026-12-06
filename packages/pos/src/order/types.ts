@@ -228,7 +228,7 @@ export interface Payment {
   methodId?: string;
   /** The capture mode of the method that took this leg (`PaymentMethodDescriptor.capture.mode`); absent means manual. Set by `collectTerminalLeg`, or passed to `addTender`; an empty or over-32-character mode is kept as `'unknown'`, which counts as non-manual. The till voids a non-manual leg only while it is pending. */
   captureMode?: string;
-  /** A server-capture leg's payment intent, from the reader collect's `providerRefs.paymentIntentId` (desk ruling A, 4 Dec 2026); 1 to 255 characters. */
+  /** A server-capture leg's payment intent, from the reader collect's `providerRefs.paymentIntentId` (desk ruling A, 4 Dec 2026); 1 to 255 characters, no NUL. */
   paymentIntentId?: string;
   /** A cancel sent for this server leg threw or answered cancelled: an authorized read must never record it captured (ruling B, the capture rule, desk 4 Dec 2026). Set by collectTerminalLeg/settleTerminalLeg and the held Void (before its reader cancel) through barPaymentCapture; never cleared. */
   captureBarred?: true;

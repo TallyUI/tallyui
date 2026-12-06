@@ -7,6 +7,23 @@ const options = { currency: 'EUR', taxContext };
 const serverLeg = { method: 'external', captureMode: 'server', amountMinor: 500, status: 'pending' } as const;
 
 describe('setPaymentIntent', () => {
+  it('N1: refuses a NUL intent and still accepts a valid intent afterward', () => {
+    const builder = createOrderBuilder(options);
+    const id = builder.addPayment(serverLeg);
+    expect(builder.setPaymentIntent(id, 'pi_\u00001')).toBe(false);
+    expect(builder.getSnapshot().payments[0]).not.toHaveProperty('paymentIntentId');
+    expect(builder.setPaymentIntent(id, 'pi_1')).toBe(true);
+    expect(builder.getSnapshot().payments[0].paymentIntentId).toBe('pi_1');
+  });
+
+  it('N2: refusing a NUL intent preserves the recorded intent', () => {
+    const builder = createOrderBuilder(options);
+    const id = builder.addPayment(serverLeg);
+    expect(builder.setPaymentIntent(id, 'pi_1')).toBe(true);
+    expect(builder.setPaymentIntent(id, 'pi_\u00001')).toBe(false);
+    expect(builder.getSnapshot().payments[0].paymentIntentId).toBe('pi_1');
+  });
+
   it('SB1: records one intent, accepts a repeat without a change and refuses a different intent', () => {
     const builder = createOrderBuilder(options);
     const id = builder.addPayment(serverLeg);

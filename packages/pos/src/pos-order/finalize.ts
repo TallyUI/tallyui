@@ -379,7 +379,7 @@ export function finalizeOrder(order: Order, options: FinalizeOptions = {}): PosO
     ...(payment.reference !== undefined ? { reference: payment.reference } : {}),
     ...(isTakenAt(payment.takenAt) ? { takenAt: payment.takenAt } : {}),
     ...(payment.sessionId !== undefined ? { sessionId: payment.sessionId } : {}),
-    ...(payment.captureMode === 'server' ? { captureMode: 'server', ...(typeof payment.paymentIntentId === 'string' && payment.paymentIntentId.length >= 1 && payment.paymentIntentId.length <= 255 ? { paymentIntentId: payment.paymentIntentId } : {}) } : {}),
+    ...(payment.captureMode === 'server' ? { captureMode: 'server', ...(typeof payment.paymentIntentId === 'string' && payment.paymentIntentId.length >= 1 && payment.paymentIntentId.length <= 255 && !payment.paymentIntentId.includes('\u0000') ? { paymentIntentId: payment.paymentIntentId } : {}) } : {}),
   }));
   for (const cut of cuts) {
     const index = order.payments.findIndex((leg) => leg.id === cut.paymentId);

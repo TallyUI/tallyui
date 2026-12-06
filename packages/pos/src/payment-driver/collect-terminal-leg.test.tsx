@@ -102,6 +102,24 @@ describe('server leg id and intent (desk ruling A)', () => {
   const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
   const withIntent = { ...authorized, providerRefs: { paymentIntentId: 'pi_1' } };
 
+  it('N5: authorizes the server leg without recording a NUL intent', async () => {
+    const sale = liveSale();
+    const collection = sale.start(stub(async () => ({ ...authorized, providerRefs: { paymentIntentId: 'pi_\u00001' } })), serverMethod);
+    await act(async () => { await collection; });
+    const leg = sale.result.current.order.payments[0];
+    expect(leg).toMatchObject({ status: 'authorized', captureMode: 'server' });
+    expect(leg).not.toHaveProperty('paymentIntentId');
+  });
+
+  it('N6: holds an unknown server leg pending without recording a NUL intent', async () => {
+    const sale = liveSale();
+    const collection = sale.start(stub(vi.fn().mockRejectedValue(new PaymentStateUnknownError('pi_\u00001'))), serverMethod);
+    await act(async () => { expect((await collection).outcome).toBe('held'); });
+    const leg = sale.result.current.order.payments[0];
+    expect(leg.status).toBe('pending');
+    expect(leg).not.toHaveProperty('paymentIntentId');
+  });
+
   it('SA1: the server leg keeps the UUIDv7 sent to the reader and the returned intent', async () => {
     const sale = liveSale();
     const collect = vi.fn<PaymentDriver['collect']>().mockResolvedValue(withIntent);
