@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, Text, TextInput, View, type ViewProps } from 'react-native';
+import { Pressable, Text, View, type ViewProps } from 'react-native';
+import { FontTextInput } from '../ui/input/font-text-input';
 
 import { useFormatMoney, useMoneyFormat, minorUnitDigits, moneyFromDecimalString, normalizeMoneyText, type Money } from '@tallyui/core';
 import { quickTenderedAmounts } from '@tallyui/pos';
@@ -80,7 +81,7 @@ export function CashTendered({
           </Pressable>
         ))}
       </View>
-      <TextInput
+      <FontTextInput
         value={text}
         onChangeText={(text) => {
           const parsed = moneyFromDecimalString(normalizeMoneyText(text, format), total.currency);

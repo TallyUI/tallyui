@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, TextInput } from 'react-native';
+import { ActivityIndicator } from 'react-native';
+import { FontTextInput } from '../ui/input/font-text-input';
 import { ProductEditPricesChangedError, resolvePrice, useFormatMoney, useMoneyFormat,
   type Money, type ProductEditField, type ProductEditSnapshot, type ProductTraits, type TraitContext } from '@tallyui/core';
 import type { ProductEditController, ProductEditNotice } from '@tallyui/pos';
@@ -88,7 +89,7 @@ export function EditablePriceCell({ doc, field, edit, traits, context, currencyS
     {cell.phase === 'open' && !price ? <>
       <Text>{pulled ? display(pulled) : '—'}</Text>
       <Text testID="product-edit-locked">Not editable from the till.</Text>
-    </> : <><TextInput testID={`product-edit-${field}`} accessibilityLabel={field === 'basePrice' ? 'Regular price' : 'Sale price'}
+    </> : <><FontTextInput testID={`product-edit-${field}`} accessibilityLabel={field === 'basePrice' ? 'Regular price' : 'Sale price'}
       inputMode="decimal" className="min-w-0 rounded-md border border-border bg-background px-3 py-2 text-right text-foreground"
       value={cell.phase === 'open' || cell.phase === 'saving' ? text : pulled ? moneyInputText(pulled.amount, pulled.currency, format) : ''}
       onFocus={() => edit.open(target, field)} onBlur={commit} onSubmitEditing={commit}
@@ -136,7 +137,7 @@ export function EditableStockCell({ doc, edit, traits }: CellProps) {
   }
   return <VStack space="none" className="gap-1">
     {!target || locked ? <Text testID="product-stock-quantity">{quantity === undefined ? '—' : String(quantity)}</Text>
-      : <TextInput testID="product-edit-stockOnHand" accessibilityLabel="Stock on hand" inputMode="numeric"
+      : <FontTextInput testID="product-edit-stockOnHand" accessibilityLabel="Stock on hand" inputMode="numeric"
         className="min-w-0 rounded-md border border-border bg-background px-3 py-2 text-foreground"
         value={showSnapshot ? text : String(quantity ?? '')} onFocus={() => edit.open(target, 'stockOnHand')}
         onBlur={commit} onSubmitEditing={commit}

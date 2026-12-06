@@ -1,5 +1,6 @@
 import * as React from 'react';
-import { TextInput, View, type TextInputProps, type ViewProps } from 'react-native';
+import { View, type TextInput, type TextInputProps, type ViewProps } from 'react-native';
+import { FontTextInput } from './font-text-input';
 import { cn } from '@tallyui/theme';
 
 interface InputContextType {
@@ -75,7 +76,7 @@ const InputField = React.forwardRef<TextInput, TextInputProps>(
     const { disabled } = useInputContext();
 
     return (
-      <TextInput
+      <FontTextInput
         ref={ref}
         editable={!disabled}
         className={cn(

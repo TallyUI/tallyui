@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, Text, TextInput, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
+import { FontTextInput } from '../ui/input/font-text-input';
 import { customerTraits, CustomerServiceError, ConnectorUnauthorizedError, type Customer, type CustomerInput } from '@tallyui/core';
 import { cn } from '@tallyui/theme';
 import { CustomerCard } from './customer-card';
@@ -103,7 +104,7 @@ export function CustomerPicker({ search, browse, create, selected, onSelect, onE
       <Pressable accessibilityRole="button" className="items-center rounded-lg border border-border px-4 py-3" onPress={() => onSelect(null)}><Text className="text-sm font-semibold text-foreground">Remove customer</Text></Pressable>
     </View>}
     <Text className="text-xs font-medium text-muted-foreground">Search customers</Text>
-    <TextInput accessibilityLabel="Search customers" testID={testID} value={query} onChangeText={setQuery} editable={online}
+    <FontTextInput accessibilityLabel="Search customers" testID={testID} value={query} onChangeText={setQuery} editable={online}
       className="rounded-lg border border-border bg-card px-3 py-2 text-sm text-foreground"
       placeholderTextColorClassName="accent-muted-foreground" placeholder="Name or email" />
     {!online && <Text className="text-sm text-muted-foreground">Connect to search or add customers.</Text>}
