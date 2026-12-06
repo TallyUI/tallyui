@@ -3,6 +3,7 @@
  * core/screens/main/pos/customer-display/snapshot-source.tsx and core/services/customer-display/ledger.ts.
  * Not ported: v2's coupon debounce (TallyUI has no COUPON_TOTALS_DEBOUNCE_MS yet) and its mount counter (one publisher per link).
  */
+import { defaultPaymentMethods } from '@tallyui/core';
 import type { Order, Payment, SentOrder } from '../order';
 import { markPayBackCuts, payBackCuts } from '../pos-order/pay-back';
 import type { PosOrder } from '../pos-order/types';
@@ -90,7 +91,7 @@ export function createSaleDisplayPublisher(link: DisplayLink, options: SaleDispl
         return remember();
       }
       const input = { ...shown, payments: shown.payments.filter(countsTowardPaid) }, config = options.receipt ?? { storeName: '' };
-      const cuts = completed ? undefined : payBackCuts(shown, options.receipt?.paymentMethods ?? []);
+      const cuts = completed ? undefined : payBackCuts(shown, options.receipt?.paymentMethods ?? defaultPaymentMethods()); // finalize.ts's own fallback, so the display plans what finalize cuts
       const receipt = completed ? buildReceiptData(input, config, stage.posOrder) : cuts?.length
         ? buildReceiptData(input, config, { payments: markPayBackCuts(input.payments as PosOrder['payments'], cuts) }) : buildReceiptData(input, config);
       // A switch to another sale is never a payment event.

@@ -84,12 +84,14 @@ it('D7: a server leg refuses the plan', () => {
   expect(() => complete(order)).toThrow('finalize: pay-back refused (server_leg)');
 });
 
-it('D8: without descriptors only completion shows the stored cuts', () => {
+it("D8: without descriptors the display plans with finalize's defaults", () => {
   const order = draft(mixed, 500), receipt = { storeName: 'Shop' };
   const before = publish(order, tender, receipt);
-  expect(before).not.toHaveProperty('paidBack');
-  expect(before).toStrictEqual(buildReceiptData(order, receipt));
-  expect(publish(order, complete(order), receipt).paidBack).toEqual([returned(300), owed]);
+  const after = publish(order, complete(order), receipt);
+  expect(before.paidBack).toEqual([returned(300), owed]);
+  expect(after.paidBack).toEqual(before.paidBack);
+  expect(after.changeDueMinor).toEqual(before.changeDueMinor);
+  expect(after.payments).toEqual(before.payments);
 });
 
 it('D9: the cart gets the planned cash return', () => {
