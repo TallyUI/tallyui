@@ -9,8 +9,9 @@ import { ViewGridIcon } from '../ui/icon/view-grid-icon';
 
 // Literal classes, so the stylesheet keeps them (v2 poster-tile/style.ts TINTS).
 const TINTS = ['bg-tile-tint-0', 'bg-tile-tint-1', 'bg-tile-tint-2', 'bg-tile-tint-3', 'bg-tile-tint-4', 'bg-tile-tint-5'] as const;
-/** v2 tint-of.ts: the sum of the key's UTF-16 code units, modulo six, so a key always gets the same tint. */
+/** Modulo six, a digits-only key counts as its number (as v2 does for numeric ids); other keys use the sum of their UTF-16 code units. */
 function tintOf(key: string): (typeof TINTS)[number] {
+  if (/^\d+$/.test(key)) return TINTS[Array.from(key).reduce((remainder, digit) => (remainder * 10 + Number(digit)) % 6, 0)];
   let sum = 0;
   for (let index = 0; index < key.length; index += 1) sum += key.charCodeAt(index);
   return TINTS[((sum % 6) + 6) % 6];
@@ -38,7 +39,7 @@ export interface CategoryTileProps {
    * A new URL gets its own chance to load.
    */
   imageUrl?: string;
-  /** Without a photo, the tile takes one of six tile tints chosen from this key (v2 `tintOf`), and its initial, name and count use foreground ink. Pass the category id. Without it, the primary wash as before. */
+  /** Without a photo, the tile takes one of six tile tints chosen from this key (v2 `tintOf`), and its initial, name and count use foreground ink. Pass the category id. Without it, the primary wash as before. A digits-only key counts as its number modulo six, as v2 does for numeric ids. */
   tintKey?: string;
   /** Fills the tile with the primary colour, with no photo and no initial, and inks the name and count primary-foreground, as v2's All products tile. Wins over `imageUrl` and `tintKey` (default false). */
   filled?: boolean;
@@ -74,7 +75,7 @@ export function CategoryTile({ name, imageUrl, tintKey, filled = false, count, s
   return (
     <Pressable testID={testID} role="button" accessibilityLabel={accessibilityLabel ?? name} onPress={onPress} className={className}>
       {stacked ? <TileStack id={id} /> : null}
-      <View testID={`${id}-face`} className={cn('aspect-square overflow-hidden rounded-lg border border-border', filled ? 'bg-primary' : photo ? 'bg-card' : tinted ? tintOf(tintKey) : 'bg-primary/10')}>
+      <View testID={`${id}-face`} className={cn('aspect-square overflow-hidden rounded-lg border border-border', filled ? 'bg-primary border-transparent' : photo ? 'bg-card' : tinted ? tintOf(tintKey) : 'bg-primary/10')}>
         {photo ? (
           <Image.Root key={photo} testID={`${id}-image`} source={{ uri: photo }} alt="" contentFit="cover"
             onError={() => setFailed(photo)} className="absolute inset-0" style={{ width: '100%', height: '100%' }} />

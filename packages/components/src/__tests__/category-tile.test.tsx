@@ -43,6 +43,7 @@ describe('tints (v2 tintOf)', () => {
     render(<CategoryTile name="Clothing" filled tintKey="a" imageUrl="https://example.test/clothing.jpg" count={2} />);
     const face = renderedClassName(screen.getByTestId('category-tile-face'));
     expect(face).toContain('bg-primary');
+    expect(face).toContain('border-transparent');
     expect(face).not.toContain('bg-primary/10');
     expect(screen.queryByTestId('category-tile-image')).toBeNull();
     expect(screen.queryByTestId('category-tile-fallback')).toBeNull();
@@ -70,6 +71,22 @@ describe('tints (v2 tintOf)', () => {
     expect(face).toContain('bg-tile-tint-1');
     expect(face).not.toContain('bg-card');
     expect(renderedClassName(screen.getByText('C'))).toContain('text-foreground');
+  });
+
+  it.each([
+    ['15', 'bg-tile-tint-3'],
+    ['12', 'bg-tile-tint-0'],
+    ['7', 'bg-tile-tint-1'],
+    // Digit sum 96 is divisible by 3; the final digit is odd, so the remainder modulo 6 is 3.
+    ['12345678901234567890123', 'bg-tile-tint-3'],
+  ])('T9: numeric key %s uses its value modulo six', (tintKey, expected) => {
+    render(<CategoryTile name="Clothing" tintKey={tintKey} />);
+    expect(renderedClassName(screen.getByTestId('category-tile-face'))).toContain(expected);
+  });
+
+  it('T10: a mixed key uses the sum of its UTF-16 code units', () => {
+    render(<CategoryTile name="Clothing" tintKey="12a" />);
+    expect(renderedClassName(screen.getByTestId('category-tile-face'))).toContain('bg-tile-tint-4');
   });
 });
 
