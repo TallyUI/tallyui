@@ -45,7 +45,7 @@ export function cancelLine(t: ReturnType<typeof useT>, money: (minor: number) =>
 export function TenderLedger({ sale, methods, closing = false, confirmVoid = false, beforeVoid, afterVoid, partialDriver, drivers, legNote }: { sale: ReturnType<typeof useSale>; methods?: PaymentMethodDescriptor[]; closing?: boolean;
   /** A host's own muted line under a leg (e.g. "Recorded offline"); null or '' draws none. Already translated. */
   legNote?: (leg: Payment) => string | null;
-  /** The host's payment drivers: a held server leg's Check payment and its reader-side void go through its provider's driver (ruling B). Absent, a held leg offers Void only. */
+  /** The host's payment drivers: a held server leg's Check payment and its reader-side void go through its provider's driver (ruling B). Absent (or its driver has no `void`), a held leg offers Cancel payment only: a leg with a payment intent stays held and shows `void_unsupported`, and only a leg with no intent voids locally (#1889). */
   drivers?: PaymentDriverRegistry;
   /** The payment driver that took a leg, for its `void` (#1662 S1b). Absent, or returning a driver without `void`, the cashier refunds on the reader instead. */
   partialDriver?: (leg: Payment) => PaymentDriver | undefined;
