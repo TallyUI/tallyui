@@ -19,8 +19,9 @@ import { ensureRegister } from '../register/register-document';
 import { closureSchema, registerSessionCreator } from '../register/schemas';
 import { closeSession, writeClosure, type ClosureCollection, type RegisterSessionCollection } from '../register/session-store';
 import { createTaxContext, TaxProvider } from '../tax';
+import { goneLineWayOut } from './gone-line';
 import { CUSTOMER_RETAX_REFUSED, REOPEN_COUPON_LINES, REOPEN_LAST_LINE, REOPEN_LEG_NOT_REFUNDABLE, REOPEN_SERVER_LEG,
-  REOPEN_SESSION_CLOSED, REOPEN_ROUNDING_CHANGED, REOPEN_LINE_UNAVAILABLE, REOPEN_LINE_UNAVAILABLE_DISCARD, REOPEN_LINE_STILL_SOLD, SALE_HAS_PAYMENT, useSale } from './use-sale';
+  REOPEN_SESSION_CLOSED, REOPEN_ROUNDING_CHANGED, REOPEN_LINE_UNAVAILABLE, REOPEN_LINE_UNAVAILABLE_DISCARD, REOPEN_LINE_UNAVAILABLE_CANCEL, REOPEN_LINE_STILL_SOLD, SALE_HAS_PAYMENT, useSale } from './use-sale';
 
 const currency = 'EUR', registerId = 'register-a', sessionId = 'session-a', capabilities = { orderCreate: 12, cashRounding: true };
 let db: RxDatabase<{ pos_orders: RxCollection<PosOrder>; order_drafts: RxCollection; register_sessions: RegisterSessionCollection; closures: ClosureCollection }>;
@@ -295,7 +296,7 @@ it('G10: a carried coupon refuses removal and completion says discard', async ()
   expect(sale.current.error).toBe(REOPEN_LINE_UNAVAILABLE_DISCARD);
 });
 
-it('G11: a reopened sale takes no new payment, so the gone-line hint never names a void (#1843 case 3)', async () => {
+it('G11: a fully paid reopened sale takes no new payment (#1843)', async () => {
   const { sale } = await reopenWithLookup();
   const paymentIds = sale.current.order.payments.map((leg) => leg.id);
   const cashId = sale.current.order.payments.find((leg) => leg.method === 'cash' && leg.reopened)!.id;
@@ -311,6 +312,24 @@ it('G13: completion still says remove when only one of two lines is gone', async
   const { sale } = await reopenWithLookup();
   await act(async () => { await sale.current.complete(); });
   expect(sale.current.error).toBe(REOPEN_LINE_UNAVAILABLE);
+});
+
+it('G14: cancelling the new payment allows the gone line to be removed', async () => {
+  const sale = await reopened({ coupon: 10, gone: 'item-1' }, {}, true);
+  expect(goneLineWayOut(sale.current.order)).toBe('remove');
+  let newId: string | null = null;
+  act(() => { newId = sale.current.addTender({ method: 'cash', amountMinor: sale.current.order.balanceDueMinor }); });
+  expect(newId).not.toBeNull();
+  expect(goneLineWayOut(sale.current.order)).toBe('cancel_payment');
+  expectRefused(sale, SALE_HAS_PAYMENT, 1);
+  expect(sale.current.order.lineItems.map((line) => line.productId)).toEqual(['item-0', 'item-1']);
+  await act(async () => { await sale.current.complete(); });
+  expect(sale.current.error).toBe(REOPEN_LINE_UNAVAILABLE_CANCEL);
+  act(() => { expect(sale.current.voidTender(newId!)).toBe(true); });
+  expect(goneLineWayOut(sale.current.order)).toBe('remove');
+  remove(sale, 1);
+  expect(sale.current.error).toBeNull();
+  expect(sale.current.order.lineItems.map((line) => line.productId)).toEqual(['item-0']);
 });
 
 it('U5: cuts the custom refundable external method only after exhausting cash', async () => {

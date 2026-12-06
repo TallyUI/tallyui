@@ -597,7 +597,7 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
         </Pressable>
         : <Text key={leg.id} testID={`tender-leg-${leg.id}-refused-refund`} className="text-foreground">{cancelLine(t, money, leg, legDescriptor(tillMethods, leg), false, leg.amountMinor, legTitle(methods, leg))}</Text>)}
     </> : null}
-    {goneLine ? <Text testID="tender-line-unavailable" className="text-destructive">{t(goneLineWayOut(order) === 'discard' ? 'pos_checkout.line_unavailable_discard' : 'pos_checkout.line_unavailable')}</Text> : null}
+    {goneLine ? <Text testID="tender-line-unavailable" className="text-destructive">{t({ remove: 'pos_checkout.line_unavailable', discard: 'pos_checkout.line_unavailable_discard', cancel_payment: 'pos_checkout.line_unavailable_cancel' }[goneLineWayOut(order) ?? 'remove'])}</Text> : null}
     <Pressable testID="tender-complete" accessibilityRole="button" disabled={!canComplete} onPress={sale.complete}
       className={cn('rounded-md bg-primary px-4 py-3', !canComplete && 'opacity-50')}>
       <Text className="text-center font-semibold text-primary-foreground">{t('tender.complete_sale')}</Text>

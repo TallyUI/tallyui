@@ -103,7 +103,7 @@ export function Cart({ sale, taxLabel = (ratePpm: number) => `Tax ${ratePpm / 10
   }) {
   const t = useT();
   const { order } = sale;
-  const unavailableKey = goneLineWayOut(order) === 'discard' ? 'pos_cart.line_unavailable_discard' : 'pos_cart.line_unavailable';
+  const unavailableKey = { remove: 'pos_cart.line_unavailable', discard: 'pos_cart.line_unavailable_discard', cancel_payment: 'pos_cart.line_unavailable_cancel' }[goneLineWayOut(order) ?? 'remove'];
   const [noteOpen, setNoteOpen] = useState(false);
   const [taxExemptRefused, setTaxExemptRefused] = useState(false);
   const [metaRefused, setMetaRefused] = useState(false);

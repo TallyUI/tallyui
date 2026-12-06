@@ -36,3 +36,20 @@ it('W5: a carried coupon means discard', () => {
 it('W6: a coupon-coded discount without coupons means discard', () => {
   expect(goneLineWayOut({ ...order([false, true]), discounts: [{ id: 'discount', type: 'fixed', value: 1, amountMinor: 1, couponCode: 'save' }] })).toBe('discard');
 });
+
+const newLeg = { id: 'new', method: 'external', amountMinor: 1, status: 'captured' } as const;
+
+it('W7: cancel a new captured payment before removing a gone line', () => {
+  const sale = order([false, true]);
+  expect(goneLineWayOut({ ...sale, payments: [...sale.payments, newLeg] })).toBe('cancel_payment');
+});
+
+it('W8: a gone last line still means discard with a new payment', () => {
+  const sale = order([true]);
+  expect(goneLineWayOut({ ...sale, payments: [...sale.payments, newLeg] })).toBe('discard');
+});
+
+it('W9: a voided new payment does not prevent removal', () => {
+  const sale = order([false, true]);
+  expect(goneLineWayOut({ ...sale, payments: [...sale.payments, { ...newLeg, status: 'voided' }] })).toBe('remove');
+});

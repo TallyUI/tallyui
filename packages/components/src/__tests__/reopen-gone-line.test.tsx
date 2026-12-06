@@ -6,7 +6,7 @@ import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
 import { paymentMethodOf, type PaymentMethodDescriptor } from '@tallyui/core';
 import {
   createOrderBuilder, finalizeOrder, orderDraftSchema, posOrderCollection, reopenRefusedOrder, REOPEN_LINE_UNAVAILABLE,
-  REOPEN_LINE_UNAVAILABLE_DISCARD,
+  couponPricingBasis, REOPEN_LINE_UNAVAILABLE_DISCARD, REOPEN_LINE_UNAVAILABLE_CANCEL,
   TaxProvider, taxProviderProps, useSale, type Order, type PosOrder,
 } from '@tallyui/pos';
 import { useT } from '../i18n';
@@ -37,21 +37,23 @@ const renderTill = (drafts: RxCollection, methods: PaymentMethodDescriptor[], ca
   render(<TaxProvider {...taxProviderProps(pricing)}><Till drafts={drafts} methods={methods} cart={cart} /></TaxProvider>);
 const taxContext = { pricesIncludeTax: false, getTaxRatePpm: () => 250000 };
 type VariantGone = NonNullable<Parameters<typeof reopenRefusedOrder>[1]['variantGone']>;
-async function reopened(posOrder: PosOrder, variantGone: VariantGone) {
+async function reopened(posOrder: PosOrder, variantGone: VariantGone, withoutCoupons = false) {
   const { pos_orders, order_drafts } = await database();
   await pos_orders.insert({ ...posOrder, syncStatus: 'rejected', error: { code: 'unknown_variant', message: 'gone' } });
-  const id = await reopenRefusedOrder(posOrder.id, { orders: pos_orders, drafts: order_drafts, sessions: undefined as never, taxContext, variantGone });
+  const id = await reopenRefusedOrder(posOrder.id, { orders: pos_orders, drafts: order_drafts, sessions: undefined as never, taxContext, variantGone }, withoutCoupons ? { withoutCoupons: true } : undefined);
   return JSON.parse(String((await order_drafts.findOne(id).exec())!.data)) as Order;
 }
 
 const secondGone: VariantGone = (_productId, variantId) => variantId === 'navy';
-async function resumeSale(variantGone: VariantGone, cart: boolean) {
+async function resumeSale(variantGone: VariantGone, cart: boolean, coupon?: number) {
   const currency = 'EUR';
   const builder = createOrderBuilder({ currency, taxContext });
-  builder.addLine({ productId: 'shirt', variantId: 'blue', name: 'Shirt', unitPrice: { amount: 1000, currency } });
+  const first = builder.addLine({ productId: 'shirt', variantId: 'blue', name: 'Shirt', unitPrice: { amount: 1000, currency } });
   builder.addLine({ productId: 'cap', variantId: 'navy', name: 'Cap', unitPrice: { amount: 500, currency } });
+  if (coupon !== undefined) builder.setCoupons(['save'], { kind: 'store-priced', basis: couponPricingBasis(builder.getSnapshot()),
+    priced: new Map([['save', { couponId: 'save', lines: [{ lineId: first, amountMinor: coupon }] }]]) });
   builder.addPayment({ method: 'cash', amountMinor: builder.getSnapshot().totalMinor });
-  const draft = await reopened(finalizeOrder(builder.getSnapshot(), { capabilities: carries }), variantGone);
+  const draft = await reopened(finalizeOrder(builder.getSnapshot(), { capabilities: carries }), variantGone, coupon !== undefined);
   renderTill(db!.order_drafts, [paymentMethodOf('cash')], cart);
   await act(async () => { expect(await till.resume(draft.id)).toBeNull(); });
   act(() => till.startTender('cash'));
@@ -113,4 +115,18 @@ it('N8: saleErrorText translates the discard refusal through its checkout key', 
   expect(saleErrorText(t, REOPEN_LINE_UNAVAILABLE_DISCARD)).toBe('T:pos_checkout.line_unavailable_discard');
   expect(saleErrorText(renderHook(useT).result.current, REOPEN_LINE_UNAVAILABLE_DISCARD)).toBe(en['pos_checkout.line_unavailable_discard']);
   expect(en['pos_checkout.line_unavailable_discard']).toBe(REOPEN_LINE_UNAVAILABLE_DISCARD);
+});
+
+it('N9: Cart and Tender say to cancel the new payment first', async () => {
+  const [, second] = await resumeSale(secondGone, true, 100);
+  act(() => { expect(till.addTender({ method: 'cash', amountMinor: till.order.balanceDueMinor })).not.toBeNull(); });
+  expect(screen.getByTestId(mark(second.id)).textContent).toBe(en['pos_cart.line_unavailable_cancel']);
+  expect(screen.getByTestId('tender-line-unavailable').textContent).toBe(en['pos_checkout.line_unavailable_cancel']);
+});
+
+it('N10: saleErrorText translates the cancel-payment refusal through its checkout key', () => {
+  const t = ((key: string) => `T:${key}`) as never;
+  expect(saleErrorText(t, REOPEN_LINE_UNAVAILABLE_CANCEL)).toBe('T:pos_checkout.line_unavailable_cancel');
+  expect(saleErrorText(renderHook(useT).result.current, REOPEN_LINE_UNAVAILABLE_CANCEL)).toBe(en['pos_checkout.line_unavailable_cancel']);
+  expect(en['pos_checkout.line_unavailable_cancel']).toBe(REOPEN_LINE_UNAVAILABLE_CANCEL);
 });
