@@ -5,10 +5,21 @@ import type { CatalogueEntry } from './catalogue';
 
 export class CartError extends Error {}
 
-/** The cart line's name for a catalogue entry: the product's, plus the variant's title when it has siblings. */
+// Separators a connector puts between a product name and the rest of a variant's full name.
+const SEPARATORS = /^[\s\-–—·:/,]+/;
+/** The variant's title without a leading product name (#1212: Vendure titles carry it); undefined when nothing is left. */
+function variantSuffix(productName: string, title: string | undefined): string | undefined {
+  if (!title || !title.startsWith(productName)) return title || undefined;
+  const rest = title.slice(productName.length);
+  return rest && !SEPARATORS.test(rest) ? title : rest.replace(SEPARATORS, '') || undefined;
+}
+
+/** The cart line's name for a catalogue entry: the product's, plus the variant's title, without a leading product name, when it has siblings. */
 export function entryLineName<Doc>(entry: CatalogueEntry<Doc>, traits: ProductTraits<Doc>): string {
   const { product, variant } = entry;
-  return traits.getName(product) + (traits.getVariantCount(product) > 1 ? ` · ${variant.title}` : '');
+  const name = traits.getName(product);
+  const suffix = variantSuffix(name, variant.title);
+  return name + (traits.getVariantCount(product) > 1 && suffix ? ` · ${suffix}` : '');
 }
 
 export function addEntryToCart<Doc>(builder: OrderBuilder, entry: CatalogueEntry<Doc>,

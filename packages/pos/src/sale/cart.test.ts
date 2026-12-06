@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { medusaConnector } from '@tallyui/connector-medusa';
 import { createOrderBuilder } from '../order';
 import { catalogueEntries } from './catalogue';
-import { addEntryToCart, CartError } from './cart';
+import { addEntryToCart, CartError, entryLineName } from './cart';
 
 const traits = medusaConnector.traits.product;
 const product = {
@@ -13,6 +13,32 @@ const entry = catalogueEntries([product], traits)[0];
 function orderBuilder() {
   return createOrderBuilder({ currency: 'EUR', taxContext: { getTaxRatePpm: () => 190000, pricesIncludeTax: false } });
 }
+
+describe('entryLineName (#1212)', () => {
+  function firstEntry(title: string, variantTitle: string) {
+    const multi = { ...product, title, variants: [
+      { ...product.variants[0], title: variantTitle },
+      { ...product.variants[0], id: 'other', title: 'Other' },
+    ] };
+    return catalogueEntries([multi], traits)[0];
+  }
+
+  it.each([
+    ['Tally T-Shirt', 'Tally T-Shirt M White', 'Tally T-Shirt · M White'],
+    ['Tally T-Shirt', 'Tally T-Shirt - M / White', 'Tally T-Shirt · M / White'],
+    ['Tally T-Shirt', 'Tally T-Shirt', 'Tally T-Shirt'],
+    ['Tea', 'Teapot Large', 'Tea · Teapot Large'],
+    ['Shirt', 'Small', 'Shirt · Small'],
+  ])('names the %s line for variant %s', (title, variantTitle, expected) => {
+    expect(entryLineName(firstEntry(title, variantTitle), traits)).toBe(expected);
+  });
+
+  it('stores the variant suffix alongside the product name on the cart line', () => {
+    const builder = orderBuilder();
+    addEntryToCart(builder, firstEntry('Tally T-Shirt', 'Tally T-Shirt M White'), traits, 'EUR');
+    expect(builder.getSnapshot().lineItems[0].name).toBe('Tally T-Shirt · M White');
+  });
+});
 
 describe('addEntryToCart', () => {
   it.each([false, true])('stores the regular price of a variant, on sale: %s', (onSale) => {
