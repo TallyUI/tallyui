@@ -73,7 +73,7 @@ test.describe('OrderTable (v2 orders list)', () => {
     await expect(rows(page)).toHaveCount(8);
   });
 
-  test('(e3) payment method and customer pills combine, and Clear all resets', async ({ page }) => {
+  test('(e5) payment method and customer pills combine, and Clear all resets', async ({ page }) => {
     await page.getByTestId('order-filter-payment-method').click();
     await page.getByTestId('order-filter-payment-method-pos_card').click();
     await expectRows(page, ['ord_10', 'ord_1002', 'ord_1004', 'ord_1009', 'ord_1010']);
@@ -87,6 +87,18 @@ test.describe('OrderTable (v2 orders list)', () => {
     await page.getByTestId('orders-filter-clear-all').click();
     await expect(rows(page)).toHaveCount(8);
     await expect(page.getByTestId('orders-filter-clear-all')).toHaveCount(0);
+  });
+
+  test('(e6) picking a status from the Status pill filters the rows', async ({ page }) => {
+    const status = page.getByTestId('order-filter-status');
+    await status.click();
+    await page.getByTestId('order-filter-status-on-hold').click();
+    await expectRows(page, ['ord_1002']);
+    await expect(status).toHaveText('On hold');
+    await status.click();
+    await page.getByTestId('order-filter-status-pos-open').click();
+    await expect(status).toHaveText('POS open');
+    await expectRows(page, ['ord_1007']);
   });
 
   test('(e4) the date range keeps one day, at either end of the data', async ({ page }) => {

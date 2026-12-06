@@ -45,10 +45,19 @@ const dayOf = (o: StoreOrder) => ({ key: o.placedAt.slice(0, 10), label: dayForm
 const FILTER_FIELDS: readonly OrderFilterField[] = ['status', 'paymentMethod', 'customerId', 'dateRange'];
 // The demo's orders are 1-2 Dec 2026, so the date presets land on them.
 const DEMO_NOW = new Date('2026-12-02T18:00:00Z');
+// orderStatusLabel is not exported from @tallyui/components, so the demo copies its labels.
+const STATUS_LABELS: Record<string, string> = {
+  pending: 'Pending',
+  processing: 'Processing',
+  completed: 'Completed',
+  refunded: 'Refunded',
+  'on-hold': 'On hold',
+  'pos-open': 'POS open',
+};
 const distinct = <T,>(list: T[], key: (t: T) => string) => list.filter((t, i) => list.findIndex((u) => key(u) === key(t)) === i);
 const filterOptions = {
   status: distinct(orders.map((o) => o.status), (s) => s)
-    .map((s) => ({ value: s, label: s.charAt(0).toUpperCase() + s.slice(1).replace(/-/g, ' ') })),
+    .map((s) => ({ value: s, label: STATUS_LABELS[s] ?? s })),
   paymentMethod: [{ value: 'pos_cash', label: 'Cash', kind: 'cash' as const }, { value: 'pos_card', label: 'Card', kind: 'card' as const }],
   customer: distinct(orders.flatMap(({ customer: c }) => (c?.id ? [{ value: c.id, label: c.name ?? c.id }] : [])), (c) => c.value),
 };
@@ -56,6 +65,7 @@ const filterOptions = {
 function matches(o: StoreOrder, f: OrderFilterValue): boolean {
   const day = o.placedAt.slice(0, 10);
   return (f.status === undefined || o.status === f.status)
+    // A split-tender demo order matches each of its methods; a connector filters on whatever method its platform records.
     && (f.paymentMethod === undefined || o.payments.some((p) => p.method === f.paymentMethod))
     && (f.customerId === undefined || o.customer?.id === f.customerId)
     && (f.dateRange === undefined || (f.dateRange.from <= day && day <= f.dateRange.to));
