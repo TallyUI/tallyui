@@ -1,5 +1,15 @@
 # @tallyui/connector-vendure
 
+## 6.16.0
+
+### Minor Changes
+
+- 5686c86: Category browse tiles show a Vendure collection's featured asset: products now fetch `collections { featuredAsset { id preview } }` and `getCategories` returns it as `imageUrl`. The products schema goes to version 5, so the products collection drops and resyncs once.
+
+### Patch Changes
+
+- @tallyui/core@6.16.0
+
 ## 6.15.0
 
 ### Patch Changes

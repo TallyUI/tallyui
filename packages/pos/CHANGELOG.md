@@ -1,5 +1,22 @@
 # @tallyui/pos
 
+## 6.16.0
+
+### Minor Changes
+
+- b623fdd: The customer display shows a reopened sale's pay-back lines instead of change (#1825).
+- 946c956: Add `goneLineWayOut` and the `REOPEN_LINE_UNAVAILABLE_DISCARD` refusal. The Cart and Tender hints and `complete()`'s refusal now say “discard this sale and refund the customer” when the gone line can't be removed because it is the last line or the sale carries a coupon.
+  When a new payment prevents removal, the hints and `REOPEN_LINE_UNAVAILABLE_CANCEL` say to cancel the new payment first, then remove the item.
+- e12bb2b: Thermal templates print a currency symbol the code page lacks as its ISO code: `€9.52` prints as `EUR 9.52` on cp437 instead of `?9.52`, and stays `€` on cp858. `foldText` does this for every ESC/POS text, so the template path and `encodeEscPos` agree; the code and its amount wrap as one word, and a fixed-width `<col>` whose longest word does not fit widens into the row's `*` columns, so a large total stays on one right-aligned line. `renderEscpos` and `encodeThermalTemplate` take `cut: false` to skip `<cut>` nodes; pass a printer profile's `autoCut ?? true`.
+
+### Patch Changes
+
+- 325df20: The gone-line hint now says to ask a manager if the item can't be removed, matching the refusal the cashier sees next (#1848).
+- 3ba08aa: A server leg's payment intent containing a NUL is refused where it is recorded, restored or finalized, so the leg goes on without an intent instead of the order being refused at sync (#1823).
+- d22673f: A cart line no longer repeats the product name when the variant's title already starts with it (Vendure: "Tally T-Shirt · M White", not "Tally T-Shirt · Tally T-Shirt M White") (#1212).
+- a2049c8: On a reopened sale that paid cash back, the receipt, HTML and thermal receipts, and reprints show the cash handed over for each payment, including a cash payment cut to zero, just as the WCPOS store template does. The Change and Cash returned rows stay the same, so the payments less Change and Cash returned equal the total.
+  - @tallyui/core@6.16.0
+
 ## 6.15.0
 
 ### Minor Changes

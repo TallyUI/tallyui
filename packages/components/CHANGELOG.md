@@ -1,5 +1,39 @@
 # @tallyui/components
 
+## 6.16.0
+
+### Minor Changes
+
+- 90562a5: `CashierSheet` gains `showHeaderClose` (v2's header ✕), `drawer.opener` is optional (the opener line has no "by" and no avatar when it is unknown), and Sign out is drawn outline-destructive on the left from 640 px, with Close on the right, as v2 and the `showClose` doc describe.
+- df406cb: CategoryTile gains `tintKey` (one of six new `tile-tint` theme colours, picked from the key as WCPOS v2 does) and `filled` (a solid primary tile). CategoryBrowse tints each category by its id and fills All products; Catalogue's level-parent tile follows.
+- 8c79764: CustomerForm and CustomerEditor take an opt-in `taxIds` section (#1792).
+- 0d8f0ca: ProductFilterBar takes `groupIcon` (an app glyph before a `termGroups` pill's label, keyed by group id); Catalogue passes it as `filterGroupIcon`.
+- 4faada4: Text inputs (InputField, Textarea, the combobox search and every form field) now draw the chosen type set's face, as Text does: the numbers face for `tabular-nums`, none for an explicit `font-mono`/`font-sans`/`font-serif`, and the caller's `style` last. Without a FontProvider, nothing changes (#1581).
+- f4e2184: `MovementSheet` takes `keypad` to show v2's Pay in / Pay out keypad, which edits the same amount as the typed field. The decimal key appears only for currencies with decimal places, uses the store's decimal separator, and the keypad refuses digits beyond the currency's precision. `RegisterPanel` passes this option through as `movementKeypad`. Without it, nothing changes.
+- 17d8b21: `OrderDetail` now accepts `{ text, emphasis }` meta parts: `emphasis: true` draws the text in the foreground colour, as v2 draws the store name. The new `metaAccessory` is drawn at the end of the meta line, as with v2's POS source badge. Plain strings render as before.
+- 883f799: Add an optional `attached` prop to `ToggleGroup` for joined segments with dividers and a muted, semibold selection.
+
+### Patch Changes
+
+- b623fdd: The customer display shows a reopened sale's pay-back lines instead of change (#1825).
+- 325df20: The gone-line hint now says to ask a manager if the item can't be removed, matching the refusal the cashier sees next (#1848).
+- 946c956: Add `goneLineWayOut` and the `REOPEN_LINE_UNAVAILABLE_DISCARD` refusal. The Cart and Tender hints and `complete()`'s refusal now say “discard this sale and refund the customer” when the gone line can't be removed because it is the last line or the sale carries a coupon.
+  When a new payment prevents removal, the hints and `REOPEN_LINE_UNAVAILABLE_CANCEL` say to cancel the new payment first, then remove the item.
+- 3c189af: A keypad press after typed text continues from the amount the field reads, so a typed other separator can no longer turn into thousands (#1858).
+- ac03009: The Cart's closing ledger lists the same pay-back lines and Refund due as the Tender pane, so a reopened sale that pays money back explains it in the Cart too (#1841).
+- Updated dependencies [df406cb]
+- Updated dependencies [b623fdd]
+- Updated dependencies [325df20]
+- Updated dependencies [946c956]
+- Updated dependencies [3ba08aa]
+- Updated dependencies [d22673f]
+- Updated dependencies [a2049c8]
+- Updated dependencies [e12bb2b]
+  - @tallyui/theme@6.16.0
+  - @tallyui/pos@6.16.0
+  - @tallyui/core@6.16.0
+  - @tallyui/primitives@6.16.0
+
 ## 6.15.0
 
 ### Minor Changes
