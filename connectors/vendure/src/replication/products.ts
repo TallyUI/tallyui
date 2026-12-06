@@ -34,7 +34,7 @@ export const PRODUCT_LIST_QUERY = (barcodeField?: string, customFields?: Vendure
         enabled
         featuredAsset { id preview }
         assets { id preview }
-        collections { id name slug }
+        collections { id name slug featuredAsset { id preview } }
         facetValues { id name code facet { id name } }
         optionGroups { id code name options { id code name } }${product ? ` ${product}` : ''}
         variants {

@@ -210,7 +210,11 @@ const traits: ProductTraits = {
 
   getCategories: (doc) =>
     (doc.collections ?? []).filter((c: any) => c.name)
-      .map((c: any) => ({ id: c.id != null ? String(c.id) : c.name, name: c.name })),
+      .map((c: any) => ({
+        id: c.id != null ? String(c.id) : c.name,
+        name: c.name,
+        ...(typeof c.featuredAsset?.preview === 'string' && c.featuredAsset.preview ? { imageUrl: c.featuredAsset.preview } : {}),
+      })),
 };
 return traits;
 }
