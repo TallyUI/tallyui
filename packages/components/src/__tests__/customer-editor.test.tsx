@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CustomerServiceError, type Customer, type CustomerInput, type CustomerPatch } from '@tallyui/core';
 import { toCustomerInput } from '@tallyui/pos';
+import { PortalHost } from '@tallyui/primitives';
 import { CustomerEditor, type CustomerEditorProps } from '../customer/customer-editor';
 
 const before: Customer = { id: 'c1', name: 'Ann Lee', firstName: 'Ann', lastName: 'Lee', email: 'a@x.io', billing: { firstName: 'Ann', lastName: 'Lee', email: 'a@x.io', city: 'Hull' } };
@@ -122,5 +123,30 @@ describe('CustomerEditor', { timeout: 20_000 }, () => {
     fireEvent.change(screen.getByTestId('customer-editor-form-addresses-billing-city'), { target: { value: 'York' } });
     await act(async () => { press('customer-editor-save'); });
     expect(update.mock.calls[0]?.[1].shipping).toStrictEqual({ firstName: 'Ann', lastName: 'Lee', city: 'York' });
+  });
+});
+
+describe('CustomerEditor tax ids (#1792)', () => {
+  const prefix = 'customer-editor-form-tax-ids';
+  it('E1 omits the section by default', () => {
+    mount();
+    expect(screen.queryByTestId(`${prefix}-add`)).toBeNull();
+  });
+
+  it('E2 commits before Save and leaves the sale alone on Cancel', () => {
+    const onChange = vi.fn();
+    const types = [{ value: 'eu_vat', label: 'EU VAT' }, { value: 'gb_vat', label: 'GB VAT' }];
+    const { onCancel } = mount({ taxIds: { value: [], onChange, types } });
+    render(<PortalHost />);
+    press(`${prefix}-add`);
+    press(`${prefix}-0-type`);
+    press(`${prefix}-0-type-eu_vat`);
+    const input = screen.getByTestId(`${prefix}-0-value`);
+    fireEvent.change(input, { target: { value: 'DE123' } });
+    fireEvent.blur(input);
+    expect(onChange).toHaveBeenCalledExactlyOnceWith([{ type: 'eu_vat', value: 'DE123' }]);
+    press('customer-editor-cancel');
+    expect(onCancel).toHaveBeenCalledOnce();
+    expect(onChange).toHaveBeenCalledTimes(1);
   });
 });
