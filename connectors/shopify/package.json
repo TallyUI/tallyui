@@ -1,6 +1,6 @@
 {
   "name": "@tallyui/connector-shopify",
-  "version": "6.16.1",
+  "version": "6.17.0",
   "type": "module",
   "description": "Shopify connector for Tally UI",
   "main": "./dist/index.js",
