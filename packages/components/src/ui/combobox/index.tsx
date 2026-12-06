@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { View, Pressable, Text, ScrollView } from 'react-native';
+import { View, Pressable, Text, ScrollView, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
 import { Combobox as ComboboxPrimitive, TextClassContext } from '@tallyui/primitives';
 import { cn } from '@tallyui/theme';
 import { useShortcutBlock } from '../../shell/shortcuts';
@@ -33,7 +33,8 @@ const ComboboxInput = React.forwardRef<
   return (
     <ComboboxPrimitive.Input
       ref={ref}
-      style={useFontStyle(className, style)}
+      // The primitive's Input is typed as a View but renders a TextInput, so its style is a text style (#1581).
+      style={useFontStyle(className, style as StyleProp<TextStyle>) as StyleProp<ViewStyle>}
       className={cn(
         'flex-1 text-sm text-foreground web:outline-none placeholder:text-muted-foreground',
         className,
