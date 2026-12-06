@@ -37,3 +37,4 @@ The sheet offers v2's common reasons as chips that fill the reason field, and "O
 | `onOpenChange` | `(open: boolean) => void` | required | Receives dialog visibility changes; called with `false` after recording |
 | `onOpenDrawer` | `() => void` | --- | Called after recording a no-sale movement to open the drawer |
 | `reasons` | `readonly string[]` | v2's reasons for the type | Replaces the default reason chips for this type; `[]` shows only "Other…" |
+| `keypad` | `boolean` | `false` | Shows a keypad below the Paid in / Paid out amount field. The field still accepts typing. Ignored for a no-sale |

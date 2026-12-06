@@ -380,3 +380,90 @@ describe('the amount in the store money format', () => {
     expect(await recorded()).toBe(1250);
   });
 });
+
+describe('movement keypad', () => {
+  const mount = (keypad: boolean, type: 'paid_in' | 'paid_out' | 'no_sale', currency = 'EUR', comma = false) => {
+    const onDone = vi.fn();
+    const sheet = (
+      <RegisterHarness db={db}>
+        {(register) => <MovementSheet register={register} type={type} currency={currency} keypad={keypad}
+          onOpenChange={vi.fn()} onDone={onDone} />}
+      </RegisterHarness>
+    );
+    render(comma ? (
+      <MoneyFormatProvider locale="en" format={{ position: 'right_space', thousandSeparator: '.', decimalSeparator: ',', symbol: '€' }}>
+        {sheet}
+      </MoneyFormatProvider>
+    ) : sheet);
+    return onDone;
+  };
+  const press = (...keys: string[]) => {
+    for (const key of keys) fireEvent.click(screen.getByTestId(`movement-keypad-key-${key}`));
+  };
+  const amount = () => (screen.getByTestId('movement-amount') as HTMLInputElement).value;
+  const confirmRecorded = async (onDone: ReturnType<typeof mount>, type: 'paid_in' | 'paid_out', amountMinor: number) => {
+    typeReason('Change');
+    fireEvent.click(confirmButton());
+    await waitFor(() => expect(onDone).toHaveBeenCalledWith(expect.any(String), type, amountMinor));
+    const [row] = await db.cash_movements.find().exec();
+    expect(row?.toJSON()).toMatchObject({ type, amountMinor });
+  };
+
+  it('K1: flag off leaves just the typed amount field', () => {
+    mount(false, 'paid_in');
+    expect(amount()).toBe('');
+    expect(screen.queryByTestId('movement-keypad')).toBeNull();
+  });
+
+  it.each([
+    ['K2: enters a decimal amount', 'paid_in', ['1', '2', 'decimal', '5'], '12.5', 1250],
+    ['K3: backspaces a digit', 'paid_out', ['1', '2', 'backspace'], '1', 100],
+    ['K5: refuses a third decimal place', 'paid_in', ['5', 'decimal', '1', '2', '9'], '5.12', 512],
+    ['K8: replaces a lone zero', 'paid_in', ['0', '0', '7'], '7', 700],
+  ] as const)('%s', async (_title, type, keys, field, minor) => {
+    const onDone = mount(true, type);
+    press(...keys);
+    expect(amount()).toBe(field);
+    await confirmRecorded(onDone, type, minor);
+  });
+
+  it('K4: JPY has no decimal key and records whole yen', async () => {
+    const onDone = mount(true, 'paid_out', 'JPY');
+    expect(screen.queryByTestId('movement-keypad-key-decimal')).toBeNull();
+    press('1', '2', '0', '0');
+    await confirmRecorded(onDone, 'paid_out', 1200);
+  });
+
+  it('K6: the amount and confirm label use the store decimal separator', async () => {
+    const onDone = mount(true, 'paid_in', 'EUR', true);
+    press('5', 'decimal', '1', '2');
+    expect(amount()).toBe('5,12');
+    expect(confirmButton().textContent).toBe('Put 5,12 € in');
+    await confirmRecorded(onDone, 'paid_in', 512);
+  });
+
+  it('K7: a key edits the typed amount', async () => {
+    const onDone = mount(true, 'paid_in');
+    typeAmount('1.2');
+    press('5');
+    expect(amount()).toBe('1.25');
+    await confirmRecorded(onDone, 'paid_in', 125);
+  });
+
+  it('K9: a no-sale shows neither the keypad nor the amount', () => {
+    mount(true, 'no_sale');
+    expect(screen.queryByTestId('movement-keypad')).toBeNull();
+    expect(screen.queryByTestId('movement-amount')).toBeNull();
+  });
+
+  it('K10: a decimal alone cannot be recorded', async () => {
+    const onDone = mount(true, 'paid_in');
+    typeReason('Change');
+    press('decimal');
+    expect(amount()).toBe('0.');
+    expect(confirmButton().disabled).toBe(true);
+    fireEvent.click(confirmButton());
+    expect(onDone).not.toHaveBeenCalled();
+    expect(await db.cash_movements.find().exec()).toHaveLength(0);
+  });
+});

@@ -677,3 +677,20 @@ it("movementReasons replaces the chips for that type, and the chip's label recor
   fireEvent.click(screen.getByTestId('register-panel-paid-out'));
   expect(chipIds()[0]).toBe('movement-reason-supplier');
 });
+
+it('K11: movementKeypad shows the Paid in keypad', async () => {
+  render(
+    <RegisterHarness db={db}>
+      {(register) => <RegisterPanel register={register} currency="EUR" open onOpenChange={vi.fn()} movementKeypad />}
+    </RegisterHarness>,
+  );
+  fireEvent.click(await screen.findByTestId('register-panel-paid-in'));
+  expect(screen.getByTestId('movement-keypad')).toBeTruthy();
+});
+
+it('K12: Paid in has no keypad by default', async () => {
+  await renderPanel();
+  fireEvent.click(screen.getByTestId('register-panel-paid-in'));
+  expect(screen.getByTestId('movement-amount')).toBeTruthy();
+  expect(screen.queryByTestId('movement-keypad')).toBeNull();
+});

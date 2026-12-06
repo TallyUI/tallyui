@@ -53,6 +53,8 @@ export interface RegisterPanelProps {
   openedBy?: { name: string; avatar?: string };
   /** Replaces MovementSheet's default reason chips per movement type (`MovementSheet.reasons`); a type left out keeps v2's defaults. */
   movementReasons?: Partial<Record<MovementType, readonly string[]>>;
+  /** Passed to MovementSheet's `keypad`: Paid in / Paid out take the amount on a keypad, as v2 does. Default false. */
+  movementKeypad?: boolean;
 }
 
 /**
@@ -66,6 +68,7 @@ export interface RegisterPanelProps {
  */
 export function RegisterPanel({
   register, currency, registerName, open, onOpenChange, reapprove, className, presentation = 'dialog', storeName, onPrintXReport, now, openedBy, movementReasons,
+  movementKeypad,
 }: RegisterPanelProps) {
   const formatMoney = useFormatMoney();
   const { session, expected, salesCount, blind, movements, lastClosure, approvalNeeded, actions, terms } = register;
@@ -245,6 +248,7 @@ export function RegisterPanel({
             type={movementType}
             currency={currency}
             reasons={movementReasons?.[movementType]}
+            keypad={movementKeypad}
             onOpenChange={(value) => {
               if (!value) setMovementType(null);
             }}
