@@ -94,16 +94,26 @@ it('L4: a held leg without an intent offers only a local void', timing, async ()
   expect(sale.order.payments[0].status).toBe('voided');
 });
 
-it.each(['ok', 'reader_busy', 'throws', 'host refuses'])('L5: Void asks the driver once, then follows the local void flow (%s)', timing, async (response) => {
+it.each(['ok', 'host refuses'])('L5: Void asks the driver once, then follows the local void flow (%s)', timing, async (response) => {
   const beforeVoid = vi.fn(() => response !== 'host refuses');
   const { legId, id, reverse } = await send({ beforeVoid });
-  if (response === 'reader_busy') reverse.mockResolvedValue({ ok: false, reason: 'reader_busy' });
-  if (response === 'throws') reverse.mockRejectedValue(new Error('unanswered'));
   await press(id('held-void'));
   expect(reverse.mock.calls).toEqual([[{ legId, providerRefs: { paymentIntentId: 'pi_1' }, amountMinor: 1000, currency: 'EUR' }]]);
   expect(beforeVoid).toHaveBeenCalledTimes(1);
   expect(reverse.mock.invocationCallOrder[0]).toBeLessThan(beforeVoid.mock.invocationCallOrder[0]);
   expect(sale.order.payments[0].status).toBe(response === 'host refuses' ? 'pending' : 'voided');
+});
+
+it.each(['reader_busy', 'throws'])('L5: an unconfirmed Void keeps the leg held (%s)', timing, async (response) => {
+  const beforeVoid = vi.fn(() => true);
+  const { legId, id, reverse } = await send({ beforeVoid });
+  if (response === 'reader_busy') reverse.mockResolvedValue({ ok: false, reason: 'reader_busy' });
+  else reverse.mockRejectedValue(new Error('unanswered'));
+  await press(id('held-void'));
+  expect(reverse.mock.calls).toEqual([[{ legId, providerRefs: { paymentIntentId: 'pi_1' }, amountMinor: 1000, currency: 'EUR' }]]);
+  expect(beforeVoid).not.toHaveBeenCalled();
+  expect(sale.order.payments[0]).toMatchObject({ status: 'pending', captureBarred: true });
+  expect(screen.getByTestId(id('held-error')).textContent).toBe(`The reader couldn't void it: ${response === 'throws' ? 'unanswered' : 'reader_busy'}`);
 });
 
 it('L5: confirmVoid explains the held payment before sending the void', timing, async () => {
@@ -181,4 +191,40 @@ it('L9c: a local Void without an intent does not bar capture', timing, async () 
   expect(reverse).not.toHaveBeenCalled();
   expect(sale.order.payments[0].captureBarred).toBeUndefined();
   expect(sale.order.payments[0].status).toBe('voided');
+});
+
+it('L10: a missing void answer keeps the leg held with a fallback reason', timing, async () => {
+  const beforeVoid = vi.fn(() => true);
+  const { id, reverse } = await send({ beforeVoid });
+  reverse.mockResolvedValueOnce(undefined as never);
+  await press(id('held-void'));
+  expect(beforeVoid).not.toHaveBeenCalled();
+  expect(sale.order.payments[0]).toMatchObject({ status: 'pending', captureBarred: true });
+  expect(screen.getByTestId(id('held-error')).textContent).toBe("The reader couldn't void it: void_failed");
+});
+
+it('L11: pressing Void again clears the leg error while awaiting the new answer', timing, async () => {
+  const { id, reverse } = await send();
+  reverse.mockResolvedValueOnce({ ok: false, reason: 'reader_busy' });
+  await press(id('held-void'));
+  expect(screen.getByTestId(id('held-error')).textContent).toBe("The reader couldn't void it: reader_busy");
+  let finish!: (result: { ok: true }) => void;
+  reverse.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  await press(id('held-void'));
+  expect(screen.queryByTestId(id('held-error'))).toBeNull();
+  expect(sale.order.payments[0]).toMatchObject({ status: 'pending', captureBarred: true });
+  await act(async () => { finish({ ok: true }); });
+  expect(reverse).toHaveBeenCalledTimes(2);
+  expect(sale.order.payments[0].status).toBe('voided');
+});
+
+it('L12: a refused void through the dialog closes it and shows the held error', timing, async () => {
+  const { id, reverse } = await send({ confirmVoid: true });
+  reverse.mockResolvedValueOnce({ ok: false, reason: 'reader_busy' });
+  await press(id('held-void'));
+  await press('tender-leg-void-dialog-confirm');
+  expect(reverse).toHaveBeenCalledTimes(1);
+  expect(screen.queryByTestId('tender-leg-void-dialog')).toBeNull();
+  expect(sale.order.payments[0]).toMatchObject({ status: 'pending', captureBarred: true });
+  expect(screen.getByTestId(id('held-error')).textContent).toBe("The reader couldn't void it: reader_busy");
 });
