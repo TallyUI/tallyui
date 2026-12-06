@@ -66,7 +66,7 @@ included, is recorded with its time; the trace ends on Enter or Tab (focus stays
 last key. The demo then runs `analyzeScanTrace` with the current values, draws its verdict and chart, puts it first in
 Recent attempts (up to five) and clears the field. Same browser, size and quality; light and dark.
 
-- `tallyui-test-live-light.jpg`, `tallyui-test-live-dark.jpg`: threshold 50 ms, after typing `01234567` and Enter in
+- `tallyui-test-live-light.jpg`, `tallyui-test-live-dark.jpg`: threshold 100 ms, after typing `01234567` and Enter in
   Playwright: the empty capture field, the timing chart (0–7 ↵), "Detected as a scan → 01234567", and Recent
   attempts with that scan first.
 
