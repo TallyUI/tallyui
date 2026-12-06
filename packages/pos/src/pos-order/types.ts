@@ -80,6 +80,7 @@ export interface PosOrderPayment {
   paidBackMinor?: number;
   /** How it was paid back: `cash_returned` from the drawer, or `terminal_refund_owed` for the cashier to refund on the terminal. Recorded once; nothing prompts a second payout. pos_orders v29. */
   paidBackKind?: PayBackKind;
+  holdCancelledMinor?: number;
   reference?: string;
   /** When the till recorded the leg (`Payment.takenAt`); absent on store-held and older legs. */
   takenAt?: string;

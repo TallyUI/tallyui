@@ -1,0 +1,149 @@
+import type { ReactNode } from 'react';
+import { act, cleanup, renderHook } from '@testing-library/react';
+import { createRxDatabase, type RxCollection, type RxDatabase } from 'rxdb';
+import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
+import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { createOrderBuilder, orderDraftSchema, writeOrderDraft } from '../order';
+import { createSimulatedDriver, type PaymentDriver } from '../payment-driver';
+import { AFTER_CLOSE_PAYMENTS_CHANGED, finalizeOrder, posOrderCollection, reopenRefusedOrder, uuidv7, type PosOrder } from '../pos-order';
+import { countedTillPayments, countsAsZTransaction } from '../pos-order/till-payments';
+import { registerSessionCreator } from '../register/schemas';
+import type { RegisterSessionCollection } from '../register/session-store';
+import { createTaxContext, TaxProvider } from '../tax';
+import { DISCARD_SERVER_LEG, HOLD_CANCEL_NOT_SAVED, REOPEN_SESSION_CLOSED, useSale } from './use-sale';
+
+const currency = 'EUR', registerId = 'register-a', sessionId = 'session-a', capabilities = { orderCreate: 12 };
+const tax = { pricesIncludeTax: false, ratesPpm: { default: 0 } };
+let db: RxDatabase<{ pos_orders: RxCollection<PosOrder>; drafts: RxCollection; sessions: RegisterSessionCollection }>;
+beforeEach(async () => {
+  db = await createRxDatabase({ name: `hold${uuidv7().replaceAll('-', '')}`, multiInstance: false,
+    storage: wrappedValidateAjvStorage({ storage: getRxStorageMemory() }) });
+  await db.addCollections({ pos_orders: posOrderCollection(), drafts: { schema: orderDraftSchema }, sessions: registerSessionCreator() });
+  await db.sessions.insert({ id: sessionId, register_id: registerId, status: 'open', opened_at_gmt: '2026-12-06T08:00:00Z', counted_float_minor: 0 });
+});
+afterEach(async () => { cleanup(); await db.remove(); });
+
+async function reopened({ cash = 0, gone = false, noIntent = false, afterClose = false, legSession = sessionId } = {}) {
+  const legId = uuidv7(), taxContext = createTaxContext(tax);
+  const builder = createOrderBuilder({ currency, taxContext });
+  builder.addLine({ productId: 'item', name: 'Item', unitPrice: { amount: 100, currency } });
+  if (cash) builder.addPayment({ method: 'cash', amountMinor: cash });
+  builder.addPayment({ id: legId, method: 'external', captureMode: 'server', amountMinor: 100 - cash,
+    sessionId: legSession, ...(!noIntent && { paymentIntentId: 'pi_hold' }) });
+  const doc = await db.pos_orders.insert({ ...finalizeOrder(builder.getSnapshot(), { capabilities, registerId }), sessionId,
+    syncStatus: 'rejected', error: { code: 'unknown_variant', message: 'gone' } });
+  const id = await reopenRefusedOrder(doc.id, { orders: db.pos_orders, drafts: db.drafts, sessions: db.sessions, taxContext, variantGone: () => gone });
+  if (afterClose) {
+    const draft = JSON.parse(String((await db.drafts.findOne(id).exec())!.data));
+    await writeOrderDraft(db.drafts, { ...draft, afterClose: { sessionId, createdAt: doc.createdAt, payments: doc.payments, taxMinor: 0, fees: [], shipping: [] } });
+  }
+  const wrapper = ({ children }: { children: ReactNode }) => <TaxProvider {...tax}>{children}</TaxProvider>;
+  const sale = renderHook(() => useSale({ currency }, { registerId, cashierRef: 'cashier', capabilities, orders: db.pos_orders, drafts: db.drafts,
+    session: { id: sessionId, sessions: db.sessions }, onSaleCompleted: async order => { await db.pos_orders.insert(order); } }), { wrapper }).result;
+  await act(async () => { expect(await sale.current.resume(id)).toBeNull(); });
+  const reverse = vi.fn<NonNullable<PaymentDriver['void']>>().mockResolvedValue({ ok: true });
+  const driver = { ...createSimulatedDriver(), void: reverse };
+  const cancel = async () => await act(async () => sale.current.cancelReopenedHold({ legId, driver }));
+  const original = async () => (await db.pos_orders.findOne(id).exec())!.toMutableJSON();
+  const leg = () => sale.current.order.payments.find(payment => payment.id === legId)!;
+  return { doc, sale, leg, legId, reverse, cancel, original };
+}
+
+it('H1: a confirmed single hold leaves the Z and the draft can close', async () => {
+  const { doc, sale, leg, legId, reverse, cancel, original } = await reopened();
+  expect(await cancel()).toEqual({ outcome: 'cancelled' });
+  expect(reverse.mock.calls).toEqual([[{ legId, providerRefs: { paymentIntentId: 'pi_hold' }, amountMinor: 100, currency }]]);
+  const row = await original();
+  expect(row.payments).toMatchObject([{ id: legId, amountMinor: 0, holdCancelledMinor: 100 }]);
+  expect(row.attentionHandledFor).toBe(doc.commandId);
+  expect(countedTillPayments(row)).toEqual([]);
+  expect(countsAsZTransaction(row)).toBe(false);
+  expect(leg().status).toBe('voided');
+  act(() => { expect(sale.current.closeSale()).toBeNull(); });
+});
+
+it('H2: discard recomputes the pay-back for cash alone after the hold is cancelled', async () => {
+  const { sale, cancel, original } = await reopened({ cash: 40, gone: true });
+  const before = await original();
+  expect(sale.current.discardPayBack()).toEqual({ refusal: DISCARD_SERVER_LEG });
+  expect(await cancel()).toEqual({ outcome: 'cancelled' });
+  const row = await original();
+  expect(row.payments[0]).toStrictEqual(before.payments[0]);
+  expect(row.payments[1]).toMatchObject({ amountMinor: 0, holdCancelledMinor: 60 });
+  expect(row.attentionHandledFor).toBeUndefined();
+  expect(sale.current.discardPayBack()).toHaveProperty('totalMinor', 40);
+  await act(async () => { expect(await sale.current.discardAndPayBack()).toBeNull(); });
+  expect(countsAsZTransaction(await original())).toBe(false);
+});
+
+it.each(['already_captured', 'payment_recorded', 'reader_busy'])('H3: provider refusal %s keeps the original unchanged', async reason => {
+  const { leg, reverse, cancel, original } = await reopened(), before = await original(), draft = leg();
+  reverse.mockResolvedValueOnce({ ok: false, reason });
+  expect(await cancel()).toEqual({ outcome: 'provider', reason });
+  expect(await original()).toStrictEqual(before);
+  expect(leg()).toStrictEqual({ ...draft, captureBarred: true });
+});
+
+it('H4: an unreachable provider keeps the hold and original unchanged', async () => {
+  const { sale, leg, reverse, cancel, original } = await reopened(), before = await original(), draft = leg();
+  reverse.mockRejectedValueOnce(new Error('offline'));
+  expect(await cancel()).toEqual({ outcome: 'provider', reason: 'offline' });
+  expect(await original()).toStrictEqual(before);
+  expect(leg()).toStrictEqual({ ...draft, captureBarred: true });
+  expect(sale.current.error).toBeNull();
+});
+
+it('H5: a reopened leg without an intent stays locked', async () => {
+  const { reverse, cancel } = await reopened({ noIntent: true });
+  expect(await cancel()).toEqual({ outcome: 'refused', error: 'leg_locked' });
+  expect(reverse).not.toHaveBeenCalled();
+});
+
+it('H6: a counted after-close leg cannot be cancelled', async () => {
+  const { sale, reverse, cancel } = await reopened({ afterClose: true });
+  expect(await cancel()).toEqual({ outcome: 'refused', error: 'after_close' });
+  expect(sale.current.error).toBe(AFTER_CLOSE_PAYMENTS_CHANGED);
+  expect(reverse).not.toHaveBeenCalled();
+});
+
+it('H7: the original leg must belong to the open session', async () => {
+  const { sale, reverse, cancel, original } = await reopened({ legSession: 'other' }), before = await original(), draft = sale.current.order;
+  expect(await cancel()).toEqual({ outcome: 'refused', error: REOPEN_SESSION_CLOSED });
+  expect(reverse).not.toHaveBeenCalled();
+  expect(await original()).toStrictEqual(before);
+  expect(sale.current.order).toStrictEqual(draft);
+});
+
+it('H8: a changed original refuses the write; another confirmed cancel can record it', async () => {
+  const { sale, doc, leg, reverse, cancel, original } = await reopened();
+  reverse.mockImplementationOnce(async () => { await doc.incrementalPatch({ syncStatus: 'pending' }); return { ok: true }; });
+  expect(await cancel()).toEqual({ outcome: 'refused', error: HOLD_CANCEL_NOT_SAVED });
+  expect(sale.current.error).toBe(HOLD_CANCEL_NOT_SAVED);
+  expect(leg().status).not.toBe('voided');
+  expect((await original()).payments[0].amountMinor).toBe(100);
+  await doc.incrementalPatch({ syncStatus: 'rejected' });
+  expect(await cancel()).toEqual({ outcome: 'cancelled' });
+  expect(reverse).toHaveBeenCalledTimes(2);
+  expect((await original()).payments[0]).toMatchObject({ amountMinor: 0, holdCancelledMinor: 100 });
+  expect(leg().status).toBe('voided');
+  expect(sale.current.error).toBeNull();
+});
+
+it('H9: voidTender cannot release a reopened hold locally', async () => {
+  const { sale, legId, original } = await reopened(), before = await original(), draft = sale.current.order;
+  act(() => { expect(sale.current.voidTender(legId)).toBe(false); });
+  expect(sale.current.order).toStrictEqual(draft);
+  expect(await original()).toStrictEqual(before);
+  expect(sale.current.error).toBeNull();
+});
+
+it('H10: completing with replacement cash stores only cash on the successor', async () => {
+  const { doc, sale, cancel } = await reopened();
+  expect(await cancel()).toEqual({ outcome: 'cancelled' });
+  act(() => { sale.current.addTender({ method: 'cash', amountMinor: 100 }); });
+  await act(async () => sale.current.complete());
+  const successor = (await db.pos_orders.find().exec()).find(row => row.id !== doc.id);
+  expect(successor?.saleId).toBe(doc.id);
+  expect(successor?.payments).toMatchObject([{ method: 'cash', amountMinor: 100 }]);
+});

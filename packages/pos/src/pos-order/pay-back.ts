@@ -28,9 +28,10 @@ export function planDiscardPayBack(
   return { cuts };
 }
 
-/** #1895: a rejected original with every leg at zero and at least one paid back; the plan skips legs already at zero. */
-export function discardedWithPayBack(order: { syncStatus?: string; payments: readonly { amountMinor?: number; paidBackMinor?: number }[] }): boolean {
-  return order.syncStatus === 'rejected' && order.payments.every((leg) => leg.amountMinor === 0) && order.payments.some((leg) => (leg.paidBackMinor ?? 0) > 0);
+/** A rejected original with every leg at zero and at least one paid back or its hold cancelled. */
+export function discardedWithPayBack(order: { syncStatus?: string; payments: readonly { amountMinor?: number; paidBackMinor?: number; holdCancelledMinor?: number }[] }): boolean {
+  return order.syncStatus === 'rejected' && order.payments.every((leg) => leg.amountMinor === 0)
+    && order.payments.some((leg) => (leg.paidBackMinor ?? 0) > 0 || (leg.holdCancelledMinor ?? 0) > 0);
 }
 
 /** The planned pay-back cuts (finalizeOrder's condition term for term), or undefined when the sale pays nothing back. Shared by the Tender pane, the closing ledger and tillChangeMinor. */
@@ -83,6 +84,6 @@ export function planPayBack(
   return { refusal: legs.some((leg) => leg.captureMode === 'server') ? 'server_leg' : 'leg_not_refundable' };
 }
 /** The legs order.create sends (desk ruling Q6, 5 Dec 2026); the store's `recorded` count is over these. */
-export function sentPayments<T extends { amountMinor: number; paidBackMinor?: number }>(payments: readonly T[]): T[] {
-  return payments.filter((payment) => !(payment.amountMinor === 0 && (payment.paidBackMinor ?? 0) > 0));
+export function sentPayments<T extends { amountMinor: number; paidBackMinor?: number; holdCancelledMinor?: number }>(payments: readonly T[]): T[] {
+  return payments.filter((payment) => !(payment.amountMinor === 0 && ((payment.paidBackMinor ?? 0) > 0 || (payment.holdCancelledMinor ?? 0) > 0)));
 }

@@ -23,6 +23,7 @@ export function versionTwentyEight(): RxJsonSchema<PosOrder> {
   const payment = (schema.properties.payments.items as { properties: Record<string, unknown> }).properties;
   delete payment.paidBackMinor;
   delete payment.paidBackKind;
+  delete payment.holdCancelledMinor;
   return { ...schema, version: 28 };
 }
 

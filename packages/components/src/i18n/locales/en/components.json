@@ -242,6 +242,7 @@
 	"pos_checkout.partial_no_void": "This reader can't void. Refund {taken} on the reader, then confirm it here.",
 	"pos_checkout.partial_refunded_button": "I've refunded it",
 	"pos_checkout.partial_void_failed": "The reader couldn't void it: {reason}",
+	"pos_checkout.held_void_already_taken": "This card payment was already taken, so it can't be cancelled here. Ask a manager.",
 	"pos_checkout.partial_void_unrecorded": "The reader gave back {taken}, but the sale didn't record it. Confirm the refund to close it.",
 	"pos_checkout.partial_refused": "This payment couldn't be updated. Check the message above and try again.",
 	"pos_checkout.partial_refund_question": "Confirm the refund",
