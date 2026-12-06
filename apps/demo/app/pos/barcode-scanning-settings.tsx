@@ -54,7 +54,8 @@ const IDLE_END_MS = 500;
 
 /** The live test: records each keydown with its time, and analyses the trace when it ends. */
 function useLiveTest(values: BarcodeScanningValues) {
-  const [text, setText] = useState('');
+  // The field is uncontrolled so a key causes no re-render between keydowns.
+  const input = useRef<TextInput>(null);
   const [analysis, setAnalysis] = useState<TraceAnalysis | null>(null);
   const [keys, setKeys] = useState<string[]>([]);
   const [history, setHistory] = useState<TraceAnalysis[]>([]);
@@ -75,7 +76,7 @@ function useLiveTest(values: BarcodeScanningValues) {
     setAnalysis(result);
     setKeys(done.map((entry) => entry.key));
     setHistory((current) => [result, ...current].slice(0, HISTORY_SIZE));
-    setText('');
+    input.current?.clear();
   };
 
   // On web, react-native-web calls onKeyPress from the input's keydown, so Shift, Enter and Tab arrive here too.
@@ -98,7 +99,7 @@ function useLiveTest(values: BarcodeScanningValues) {
       <Text className="text-sm text-muted-foreground">Keypress Event</Text>
       <TextInput testID="demo-barcode-capture" accessibilityLabel="Barcode test input" placeholder="Scan a barcode here"
         className="h-11 rounded-md border border-input bg-background px-3 text-foreground"
-        placeholderTextColorClassName="accent-muted-foreground" value={text} onChangeText={setText} onKeyPress={onKeyPress} />
+        placeholderTextColorClassName="accent-muted-foreground" ref={input} onKeyPress={onKeyPress} />
     </View>
   );
   return { analysis, keys, history, capture };

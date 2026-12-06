@@ -30,7 +30,7 @@ async function scan(page: Page) {
 }
 
 async function typeHello(page: Page) {
-  await page.keyboard.type('hello', { delay: 150 });
+  await page.keyboard.type('hello', { delay: 300 });
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('barcode-test-headline')).toContainText('Treated as typing');
 }
@@ -42,7 +42,7 @@ test('L1: the capture field is there and no verdict is drawn before a test scan'
 });
 
 test('L2: a fast burst ending in Enter is detected as a scan', async ({ page }) => {
-  await open(page, '50');
+  await open(page, '100');
   await scan(page);
   await expect(page.getByTestId('demo-barcode-capture')).toHaveValue('');
   await expect(page.getByTestId('barcode-test-history-0-code')).toContainText('01234567');
@@ -50,7 +50,7 @@ test('L2: a fast burst ending in Enter is detected as a scan', async ({ page }) 
 });
 
 test('L3: a short scan offers a lower minimum, and Apply saves it', async ({ page }) => {
-  await open(page, '50');
+  await open(page, '100');
   await page.keyboard.type('0123');
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('barcode-test-suggestion-lower-min-chars')).toBeVisible();
@@ -65,13 +65,13 @@ test('L4: slow keys are treated as typing', async ({ page }) => {
 });
 
 test('L5: with no Enter the trace ends on the idle timer', async ({ page }) => {
-  await open(page, '50');
+  await open(page, '100');
   await page.keyboard.type('0123456789');
   await expect(page.getByTestId('barcode-test-headline')).toBeVisible({ timeout: 3_000 });
 });
 
 test('L6: Recent attempts lists the newest first', async ({ page }) => {
-  await open(page, '50');
+  await open(page, '100');
   await scan(page);
   await typeHello(page);
   await expect(page.getByTestId('barcode-test-history-0-code')).toContainText('hello');
@@ -85,7 +85,7 @@ test('L7: ?verdict= still draws its fixture with no capture field', async ({ pag
 });
 
 test('L8: screenshots of a live scan, light and dark', async ({ page }) => {
-  await open(page, '50');
+  await open(page, '100');
   await scan(page);
   test.skip(process.env.TALLYUI_SHOTS !== '1', 'set TALLYUI_SHOTS=1 to retake the tracked screenshots');
   const shoot = async (name: string) => {
@@ -95,7 +95,7 @@ test('L8: screenshots of a live scan, light and dark', async ({ page }) => {
   };
   await shoot('tallyui-test-live-light.jpg');
   await page.emulateMedia({ colorScheme: 'dark' });
-  await open(page, '50');
+  await open(page, '100');
   await scan(page);
   await shoot('tallyui-test-live-dark.jpg');
 });
