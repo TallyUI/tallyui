@@ -300,6 +300,11 @@ describe('renderEscpos: money and cut (vendurepos thermal bug)', () => {
     expect(strip(render(xml))).toEqual(['aabcdefghijklm', 'b' + ' '.repeat(12) + 'n']);
   });
 
+  it('W5 borrows from the last star column first', () => {
+    const xml = '<receipt paper-width="10"><row><col width="*">A</col><col width="*">B</col><col width="2">123</col></row></receipt>';
+    expect(strip(render(xml))).toEqual(['A   B  123']);
+  });
+
   it('C1 omits only the trailing cut when cutting is disabled', () => {
     const bytes = encodeThermalTemplate(template, data);
     expect(tail(bytes, 4)).toEqual(seq(GS, 'V', 0x42, 0));
