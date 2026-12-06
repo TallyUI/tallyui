@@ -1,0 +1,49 @@
+---
+title: posProductColumns
+description: Use WCPOS v2's till product columns in Catalogue or ProductTable, with stock and categories under the product name.
+---
+
+## Import
+
+```tsx
+import { Catalogue, posProductColumns, usePosProductColumns } from '@tallyui/components';
+```
+
+## Usage
+
+```tsx
+function TillCatalogue({ products, traits, currency, onSelect, lastSyncedAt }) {
+  return <Catalogue products={products} traits={traits} currency={currency} onSelect={onSelect}
+    lastSyncedAt={lastSyncedAt} defaultViewState={{ view: 'table' }}
+    columns={usePosProductColumns()} tableRow={{ thumbnail: true, addButton: true }} />;
+}
+```
+
+`usePosProductColumns(options?)` reads traits and context from the `ConnectorProvider` and memoises the columns. Use `posProductColumns(traits, context?, options?)` to build the same columns directly. Both work with `ProductTable` as well as `Catalogue`.
+
+## Columns
+
+| Id | Header | Shows | Default shown | Sortable |
+|----|--------|-------|---------------|----------|
+| `name` | Product Name | Up to two lines of title, followed by the enabled `underName` lines | yes | yes |
+| `sku` | SKU | SKU, or “—” when empty | no | yes |
+| `barcode` | Barcode | Barcode, or “—” when empty | no | yes |
+| `type` | Type | Product type, or “—” when empty | no | yes |
+| `stock` | Stock | Quantity on hand, centred; “—” when not tracked | no | yes |
+| `price` | Price | `ProductPrice`, right-aligned | yes | yes |
+
+## Options
+
+| Option | Type | Default | Description |
+|--------|------|---------|-------------|
+| `currencySymbol` | `string` | — | Passed to `ProductPrice` |
+| `show` | `Partial<Record<PosProductColumnId, boolean>>` | Name and price on | Overrides visibility for individual columns |
+| `underName` | Object of booleans | Stock and categories on; SKU and barcode off | In order: `stock` (“In stock: N” if tracked), `categories` (joined with commas), `sku`, `barcode`. Empty values have no line. |
+
+## Differences from WCPOS v2
+
+- Image and actions are `Catalogue` row options (`tableRow.thumbnail` and `tableRow.addButton`), not columns.
+- There is no Cost of Goods Sold column because no product trait carries it.
+- Tags, brands, attributes and custom fields do not appear under the name.
+- There are no tax-under-price or show-the-sale switches. `ProductPrice` always shows a sale when one applies.
+- The host sets column order and visibility through the columns it passes, not through a settings form.

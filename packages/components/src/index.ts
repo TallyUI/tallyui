@@ -25,6 +25,7 @@ export {
   useDefaultProductColumns,
   productsScreenColumns,
   useProductsScreenColumns,
+  posProductColumns, usePosProductColumns, type PosProductColumnId, type PosProductColumnsOptions,
   type ProductTableProps,
   type ProductTableColumn,
   type ProductTitleProps,

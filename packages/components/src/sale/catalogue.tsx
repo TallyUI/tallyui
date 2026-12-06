@@ -6,7 +6,7 @@ import { catalogueEntries, findEntryByCode, searchProducts, variantPriceLabel, s
   catalogueViewReducer, normalizeCatalogueViewState, resolveGridColumns, DEFAULT_CATALOGUE_VIEW_STATE,
   listCategories, inCategory, productCategories, cartQuantities, listTermGroups, hasTerm, DEFAULT_TILE_FIELDS,
   type TileFields, type CatalogueEntry, type CatalogueViewState, type CatalogueViewAction, type CartQuantityLine } from '@tallyui/pos';
-import { ProductGrid, ProductImage, ProductPrice, ProductStockBadge, ProductTitle, ProductTable, ViewToggle, CategoryNav } from '../product';
+import { ProductGrid, ProductImage, ProductPrice, ProductStockBadge, ProductTitle, ProductTable, type ProductTableColumn, ViewToggle, CategoryNav } from '../product';
 import { ProductVariantPicker } from '../product/product-variant-picker';
 import { STOCK_STATUS_LABELS } from '../product/product-stock-badge';
 import { VariationPicker } from '../product/variation-picker';
@@ -95,7 +95,7 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
   viewState, defaultViewState, loadViewState, saveViewState, onViewStateError, onStateChange, showViewToggle = false, items, onQueryChange, onResultsChange, showCategoryNav = false, categoryBrowse = 'chips', categories, pickAnyOptions = false,
   cartLines, showFilterBar = false, filterChips = ['inStock'], inStockKeepsBackorder = false, termPills = false, termPicks: termPicksProp, onTermPicksChange,
   filterBarAccessory, filterBarWrap, filterChipIcon, filterGroupIcon, footer,
-  filters: filtersProp, onFiltersChange, variationsStyle = 'list', cameraScan = false, cameraScanner, tableRow, rowsSlot, tileFields, searchDebounceMs = 0, searchText }: {
+  filters: filtersProp, onFiltersChange, variationsStyle = 'list', cameraScan = false, cameraScanner, tableRow, columns, rowsSlot, tileFields, searchDebounceMs = 0, searchText }: {
   products: Doc[];
   traits: ProductTraits<Doc>;
   currency: string;
@@ -213,6 +213,8 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
    * variant as the list chooser does; variationsButton adds v2's '{count} variations' button under the name, which shows
    * or hides the variants as expand does; it needs expand. Default: none. */
   tableRow?: { thumbnail?: boolean; addButton?: boolean; expand?: boolean; variationsButton?: boolean };
+  /** Table view only: usePosProductColumns provides v2's POS table columns. Defaults to ProductTable's trait columns. */
+  columns?: ProductTableColumn[];
   /** v2's rows between the chips and the products (its ListColumn `rows`): notices such as "Price check only until
    * the register is open.", rendered under the header and above the grid, table or category tiles. Default none. */
   rowsSlot?: ReactNode;
@@ -347,7 +349,7 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
   }
   const [width, setWidth] = useState(0);
   const [loadingHeight, setLoadingHeight] = useState(0);
-  const columns = resolveGridColumns(state.gridColumns, width);
+  const gridColumns = resolveGridColumns(state.gridColumns, width);
   const entries = useMemo(() => catalogueEntries(shown, traits, { currency }), [shown, traits, currency]);
   // Entries per product id: the drill stacks a tile that selectProduct would drill into (v2 product-tile.tsx:54,76).
   const entryCounts = useMemo(() => {
@@ -388,8 +390,10 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
     const featured = featuredFiltered && getFeatured ? priced.filter((doc) => getFeatured(doc)) : priced;
     const filtered = activeTerms.length > 0
       ? featured.filter((doc) => activeTerms.every(([group, term]) => hasTerm(doc, group, term, traits))) : featured;
-    return state.sort ? sortProducts(filtered, state.sort, (doc, field) => productSortValue(doc, field, traits, { currency })) : filtered;
-  }, [items, suppliedItems, shown, query, traits, searchText, state.sort, currency, showCategoryNav, activeCategory, stockFiltered, inStockKeepsBackorder, saleFiltered, featuredFiltered, activeTerms]);
+    if (!state.sort) return filtered;
+    const sortValue = state.view === 'table' ? columns?.find((column) => column.id === state.sort?.field)?.sortValue : undefined;
+    return sortProducts(filtered, state.sort, sortValue ?? ((doc, field) => productSortValue(doc, field, traits, { currency })));
+  }, [items, suppliedItems, shown, query, traits, searchText, state.sort, state.view, columns, currency, showCategoryNav, activeCategory, stockFiltered, inStockKeepsBackorder, saleFiltered, featuredFiltered, activeTerms]);
   const latestOnQueryChange = useRef(onQueryChange);
   useEffect(() => { latestOnQueryChange.current = onQueryChange; }, [onQueryChange]);
   const latestOnResultsChange = useRef(onResultsChange);
@@ -559,8 +563,8 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
       onLayout={(event) => setLoadingHeight(event.nativeEvent.layout.height)}>
       {Array.from({ length: skeletonCount(loadingHeight, tileRow(fields)) }, (_, row) => (
         <View key={row} className="flex-row">
-          {Array.from({ length: columns }, (_, column) => (
-            <View key={column} style={{ width: `${100 / columns}%` }} className="p-1">
+          {Array.from({ length: gridColumns }, (_, column) => (
+            <View key={column} style={{ width: `${100 / gridColumns}%` }} className="p-1">
               <View testID="catalogue-loading-tile" aria-busy className="items-center rounded-lg border border-transparent bg-muted p-3">
                 <View style={{ width: TILE_IMAGE, height: TILE_IMAGE }} />
                 <View testID="catalogue-loading-band" style={{ height: tileBand(fields) }} />
@@ -654,12 +658,12 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
         ) : null}
       </View>
       {draws(rowsSlot) ? <View testID="catalogue-rows" className="gap-4 p-4">{rowsSlot}</View> : null}
-      <DealStage>{(deal) => atRoot ? <CategoryBrowseGrid categories={categoryList} counts={counts} total={shown.length} columns={columns}
+      <DealStage>{(deal) => atRoot ? <CategoryBrowseGrid categories={categoryList} counts={counts} total={shown.length} columns={gridColumns}
         onOpen={(id, node) => deal.open(node, () => { setCrumbFocus(true); if (id === null) setAllOpen(true); else changeState({ type: 'setCategory', categoryId: id }); }, id)} /> : <LevelWrap level={!!level} onBack={() => deal.back(() => latestBack.current())}>
       {level && drillEntries.length === 0 ? <Breadcrumb testID="category-crumb" phone={phone} autoFocus={crumbFocus}
         parents={[{ label: 'Categories', testID: 'category-crumb-root', onPress: () => deal.back(() => latestBack.current()) }]} here={activeCategory?.name ?? 'All products'} /> : null}
       {state.view === 'table' ? (
-        <ProductTable items={results} traits={traits} sort={state.sort} onSortChange={(sort) => changeState({ type: 'setSort', sort })}
+        <ProductTable items={results} traits={traits} columns={columns} sort={state.sort} onSortChange={(sort) => changeState({ type: 'setSort', sort })}
           sortItems={false} onSelect={selectProduct} emptyState={emptyState} loading={showLoading}
           showThumbnail={tableRow?.thumbnail} showAddButton={tableRow?.addButton}
           isExpanded={tableRow?.expand ? (doc) => expandedIds.has(traits.getId(doc)) : undefined}
@@ -671,7 +675,7 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
         <Breadcrumb testID="products-breadcrumb" phone={phone} autoFocus
           parents={[{ label: 'Products', testID: 'products-breadcrumb-back', onPress: () => setDrillId(null) }]}
           here={traits.getName(drillEntries[0].product)} />
-        <ProductGrid numColumns={columns} showUnsellable
+        <ProductGrid numColumns={gridColumns} showUnsellable
         items={[{ id: 'parent' }, ...drillEntries.map((entry) => ({ id: `variant-${entry.variant.id}`, entry }))]}
         renderItem={({ entry }: { entry?: CatalogueEntry<Doc> }) => entry
           ? <VariantTile testID={`variation-tile-${entry.variant.id}`} name={traits.getName(entry.product)} chips={chipsOf(entry)}
@@ -680,7 +684,7 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
             inCart={variantQuantities.get(entry.variant.id) ?? 0} />
           : <VariantParentTile doc={drillEntries[0].product} onPress={() => setDrillId(null)} />} />
       </LevelWrap>
-      : <ProductGrid items={levelItems} numColumns={columns}
+      : <ProductGrid items={levelItems} numColumns={gridColumns}
         renderItem={dealt((product: Doc) => {
           if (product === LEVEL_PARENT) return <CategoryTile testID="category-level-parent" back stacked accessibilityLabel={t('common.back')}
             {...(activeCategory ? { tintKey: activeCategory.id } : { filled: true })}
