@@ -13,12 +13,13 @@ import { reopenRefusedOrder } from '../pos-order/reopen';
 import { posOrderCollection } from '../pos-order/schema';
 import type { PosOrder } from '../pos-order/types';
 import { uuidv7 } from '../pos-order/uuidv7';
+import { closingByRegister } from '../register/closing';
 import { ensureRegister } from '../register/register-document';
 import { closureSchema, registerSessionCreator } from '../register/schemas';
 import { closeSession, writeClosure, type ClosureCollection, type RegisterSessionCollection } from '../register/session-store';
 import { createTaxContext, TaxProvider } from '../tax';
 import { goneLineWayOut } from './gone-line';
-import { DISCARD_PAY_BACK_DONE, DISCARD_PAY_BACK_FAILED, DISCARD_SERVER_LEG, discardLegNotRefundable, REOPEN_DISCARD_PAY_BACK,
+import { DISCARD_PAY_BACK_DONE, DISCARD_PAY_BACK_FAILED, DISCARD_SERVER_LEG, discardLegNotRefundable, REGISTER_CLOSING, REOPEN_DISCARD_PAY_BACK,
   REOPEN_DISCARD_PAY_BACK_UNAVAILABLE, REOPEN_SESSION_CLOSED, SALE_PARTLY_PAID, SALE_SAVING, useSale } from './use-sale';
 
 const currency = 'EUR', registerId = 'register-a', sessionId = 'session-a', float = 200, capabilities = { orderCreate: 12, cashRounding: true };
@@ -286,4 +287,27 @@ it('D20: only a successful discard publishes the total and terminal refunds', as
   await act(async () => { expect(await sale.current.resume(draft.id)).toBeNull(); });
   await act(async () => { expect(await sale.current.discardAndPayBack()).toBe(DISCARD_PAY_BACK_DONE); });
   expect(sale.current.paidBack).toStrictEqual(event);
+});
+
+it('D21: a close in flight refuses the discard; after it ends the discard goes through', async () => {
+  const { sale } = await reopened();
+  closingByRegister.set(registerId, new Promise(() => {}) as never);
+  try {
+    await expectRefused(sale, REGISTER_CLOSING);
+    expect(sale.current.paidBack).toBeNull();
+  } finally {
+    closingByRegister.delete(registerId);
+  }
+  await payBack(sale);
+});
+
+it('D22: a discard while park() is writing refuses with SALE_SAVING', async () => {
+  const { sale, row } = await reopened();
+  const original = await stored(row.id);
+  await act(async () => {
+    const parking = sale.current.park();
+    expect(await sale.current.discardAndPayBack()).toBe(SALE_SAVING);
+    expect(await parking).toBeNull();
+  });
+  expect((await stored(row.id)).payments).toStrictEqual(original.payments);
 });

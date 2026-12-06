@@ -1754,9 +1754,14 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       } finally { moving.current--; }
     },
     discardPayBack,
-    /** Pay back every carried leg on the refused original, then discard the live draft. */
+    /**
+     * Pay back every carried leg on the refused original, then discard the live draft.
+     * Refused with `REGISTER_CLOSING`, changing nothing, while a close for this register is in flight (#1275), and with `SALE_SAVING` while the sale is parking, resuming or switching.
+     */
     async discardAndPayBack(): Promise<string | null> {
       if (locked()) return SALE_SAVING;
+      if (moving.current > 0) { setError(SALE_SAVING); return SALE_SAVING; }
+      if (isRegisterClosing(opts.registerId)) { setError(REGISTER_CLOSING); return REGISTER_CLOSING; }
       setSaving(true);
       let captured!: Omit<SalePaidBack, 'seq'>;
       const save = async (): Promise<string | null | { refusal: string }> => {
