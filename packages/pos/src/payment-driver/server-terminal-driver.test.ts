@@ -522,6 +522,24 @@ describe('createServerTerminalDriver', () => {
     expect(client.cancel).toHaveBeenNthCalledWith(1, ref);
   });
 
+  it.each([
+    [declined, { ok: true }],
+    [paymentCancelled, { ok: true }],
+    [unknownPayment, { ok: true }],
+    [pending, { ok: false, reason: 'pending' }],
+  ] as const)('V1: void succeeds only when the cancel answer proves no hold: %j', async (answer, expected) => {
+    reply('cancel', answer);
+    expect(await driver.void!(voidInput)).toEqual(expected);
+    expectCalls(cancelCall);
+  });
+
+  it('V2: a second void reuses a declined answer without sending another cancel', async () => {
+    client.cancel.mockResolvedValueOnce(declined);
+    expect(await driver.void!(voidInput)).toEqual({ ok: true });
+    expect(await driver.void!(voidInput)).toEqual({ ok: true });
+    expectCalls(cancelCall);
+  });
+
   it('void reports a missing intent, unexpected state, refusal or throw', async () => {
     expect(await driver.void!({ ...voidInput, legId: 'leg-a', providerRefs: {} })).toEqual({ ok: false, reason: 'no_payment_intent' });
     expect(client.cancel).not.toHaveBeenCalled();

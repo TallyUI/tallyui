@@ -117,7 +117,8 @@ export function createServerTerminalDriver(options: ServerTerminalDriverOptions)
         const prior = previous && 'answer' in previous ? previous.answer : undefined;
         const outcome = prior && settled(prior)?.outcome;
         const answer = prior && (outcome === 'cancelled' || outcome === 'declined') ? prior : await sendCancel(input.legId, paymentIntentId);
-        return answer.ok && answer.state === 'cancelled' ? { ok: true } : { ok: false, reason: answer.ok ? answer.state : answer.code };
+        const cancelOutcome = settled(answer)?.outcome; // ruling B one mapping: an answer that settles cancelled or declined proves no hold, so the void succeeded (#1889 follow-up)
+        return cancelOutcome === 'cancelled' || cancelOutcome === 'declined' ? { ok: true } : { ok: false, reason: answer.ok ? answer.state : answer.code };
       } catch (error) {
         return { ok: false, reason: error instanceof Error ? error.message : String(error) };
       }
