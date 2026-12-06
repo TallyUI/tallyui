@@ -14,3 +14,14 @@ export function readMoneyText(text: string, format?: MoneyFormat): string | unde
   const canonical = normalizeMoneyText(text, format);
   return /^-?\d+(\.\d+)?$/.test(canonical) ? canonical : undefined;
 }
+
+/** typed text as the keypad's buffer, from the amount the field reads; undefined when the field refuses it */
+export function keypadBuffer(text: string, separator: string, format?: MoneyFormat): string | undefined {
+  const escaped = separator.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  if (new RegExp(`^-?\\d*(${escaped}\\d*)?$`).test(text)) return text;
+  if (!format) return undefined;
+  const read = readMoneyText(text, format);
+  if (read === undefined) return undefined;
+  if (/[.,]\s*$/.test(text) && /^-?\d+$/.test(read)) return read + separator;
+  return read.replace('.', () => separator);
+}
