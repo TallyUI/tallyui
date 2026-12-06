@@ -1,5 +1,11 @@
 # @tallyui/connector-shopify
 
+## 6.17.0
+
+### Patch Changes
+
+- @tallyui/core@6.17.0
+
 ## 6.16.1
 
 ### Patch Changes
