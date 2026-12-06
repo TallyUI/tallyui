@@ -144,7 +144,7 @@ it('lists modified product ids and selects custom fields on the detail fetch', a
   expect(doc.variants[0].customFields).toEqual({ barcode: '123', mpn: null });
 });
 
-it('declares product customFields in schema v4', () => {
-  expect(vendureProductSchema.version).toBe(4);
+it('declares product customFields (schema v4 onward)', () => {
+  expect(vendureProductSchema.version).toBe(5);
   expect(vendureProductSchema.properties.customFields).toEqual({ type: 'object' });
 });
