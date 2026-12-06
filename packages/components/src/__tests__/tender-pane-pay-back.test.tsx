@@ -119,3 +119,37 @@ it.each<[string, Leg[], number, Parameters<typeof openDraft>[3], number | null]>
   if (expected === null) expect(screen.queryByTestId('tender-ledger-change')).toBeNull();
   else expect(screen.getByTestId('tender-ledger-change').textContent).toBe(`Change${money(expected)}`);
 });
+
+it.each<[string, Leg[], number, string, Parameters<typeof openDraft>[3], string[], string | undefined, string | undefined]>([
+  ['P1 V28', [{ ...cash, amountMinor: 1500, tenderedMinor: 2000, changeMinor: 500 }], 300, 'Card', 'pay-back', ['Return €3.00 in cash'], undefined, 'Change€5.00'],
+  ['P2 V5', [card, { ...cash, amountMinor: 200 }], 600, 'Card', 'pay-back', ['Return €2.00 in cash', 'Refund €4.00 to Card'], undefined, undefined],
+  ['P3 V3', [card], 400, '', 'pay-back', ['Refund €4.00 to this payment method'], undefined, undefined],
+  ['P4 V26', [cash, { ...cash, amountMinor: 200 }], 600, 'Card', 'pay-back', ['Return €2.00 in cash', 'Return €4.00 in cash'], undefined, undefined],
+  ['P5 V0 store', [card], 400, 'Card', 'store', [], 'Refund due €4.00', undefined],
+  ['P6 V0 ordinary', [cash], 400, 'Card', 'ordinary', [], undefined, 'Change€4.00'],
+  ['P7 V8', [{ ...card, captureMode: 'server', paymentIntentId: 'intent' }], 400, 'Card', 'pay-back', [], undefined, 'Change€4.00'],
+])('%s: the closing ledger separates pay-back, refund due and change', async (_row, legs, overpaid, title, kind, lines, refundDue, change) => {
+  await openDraft(legs, overpaid, title, kind, undefined, undefined, true);
+  expect(screen.queryAllByTestId(/^tender-ledger-pay-back-/).map((row) => row.textContent)).toEqual(lines);
+  expect(screen.queryByTestId('tender-ledger-refund-due')?.textContent).toBe(refundDue);
+  expect(screen.queryByTestId('tender-ledger-change')?.textContent).toBe(change);
+});
+
+it.each<[string, Leg[], number]>([
+  ['V1', [cash], 400],
+  ['V3', [card], 400],
+  ['V5', [card, { ...cash, amountMinor: 200 }], 600],
+  ['V26', [cash, { ...cash, amountMinor: 200 }], 600],
+  ['V28', [{ ...cash, amountMinor: 1500, tenderedMinor: 2000, changeMinor: 500 }], 300],
+  ['V30', [card, { ...cash, amountMinor: 500, tenderedMinor: 1000, changeMinor: 500 }], 500],
+])('P8 %s: closing ledger lines match the Tender pane in order', async (_row, legs, overpaid) => {
+  await openDraft(legs, overpaid, 'Card', 'pay-back', undefined, [paymentMethodOf('cash')], true);
+  expect(screen.queryAllByTestId(/^tender-ledger-pay-back-/).map((row) => row.textContent))
+    .toEqual(screen.getAllByTestId(/^tender-pay-back-/).map((row) => row.textContent));
+});
+
+it('P9 V1: the non-closing ledger does not repeat the pay-back', async () => {
+  await openDraft([cash], 400, 'Card');
+  expect(screen.queryAllByTestId(/^tender-ledger-pay-back-/)).toEqual([]);
+  expect(screen.queryByTestId('tender-ledger-refund-due')).toBeNull();
+});

@@ -13,7 +13,7 @@ import { ConfirmDialog } from '../ui/confirm-dialog';
 import { heldTillLeg } from './held-leg';
 import { offeredMethods } from './offered-methods';
 import { shortTime } from './since-text';
-import { tillChangeMinor } from './till-change';
+import { payBackCuts, payBackLine, refundDueMinor, tillChangeMinor } from './till-change';
 import { claimVoid, releaseVoid, warnUnpairedBeforeVoid } from './void-in-flight';
 import { useTakeInFlight } from './take-in-flight';
 
@@ -223,6 +223,8 @@ export function TenderLedger({ sale, methods, closing = false, confirmVoid = fal
       {row(t('common.total'), order.totalMinor)}
       {row(t('pos_checkout.paid'), order.paidMinor)}
       {tillChange > 0 ? <View testID="tender-ledger-change">{row(t('pos_checkout.change'), tillChange)}</View> : null}
+      {payBackCuts(order, sale.paymentMethods)?.map((cut, index) => <Text key={cut.paymentId} testID={`tender-ledger-pay-back-${index}`} className="text-sm text-foreground">{payBackLine(t, money, cut, order, sale.paymentMethods)}</Text>)}
+      {refundDueMinor(order) > 0 ? <Text testID="tender-ledger-refund-due" className="text-sm text-foreground">{t('pos_checkout.refund_due', { amount: money(refundDueMinor(order)) })}</Text> : null}
       <View testID="tender-ledger-lead" className="mt-1.5 flex-row justify-between border-t border-border pt-2">
         {balance === 0 && settled ? <Text className="font-semibold text-success">{paidInFull}</Text> : <>
           <Text className="font-semibold text-foreground">{t('pos_checkout.remaining')}</Text>
