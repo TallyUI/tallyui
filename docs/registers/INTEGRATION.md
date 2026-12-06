@@ -367,16 +367,17 @@ take over and supersede are ADR-078.
   - **Version 2** adds the take-over open (ADR-078).
   - **Version 3** adds the store's approval (ADR-082). The open and the
     closure go as command version 3, and a closure carries the store's opaque
-    `approval`. A close whose cash variance is over the store's
-    `registerApproval` threshold (or the app's own, when the store sets none)
-    needs that approval.
+    `approval`. When the store advertises `registerApproval`, a close whose
+    cash variance is over its `thresholdMinor` needs that approval. With no
+    `registerApproval`, the app's own threshold asks only for `approvedBy`.
   - **Version 4** adds the opening float. `register.closure.submit` goes as
     version 4 with `openingFloat` (counted, expected and variance, in minor
     units). Figures the store would refuse are left out rather than block the
     closure (`closureCommand` in `register-commands.ts`). Advertise 4 only once
-    the store accepts `openingFloat`. Below 4, the till never sends it, and a
-    closure that 6.10.0 queued below version 4 with the float is requeued
-    without it (`register-adoption.ts`).
+    the store accepts `openingFloat`. Below 4, a closure built now never
+    carries it. A closure that 6.10.0 queued below version 4 with the float is
+    requeued without it when it is renumbered or reapproved
+    (`register-adoption.ts`); otherwise it is sent as queued.
 - **A local command ledger.** `reconcileRegisterCommands` appends each fact to
   `register_commands` with a fixed key, a per-register `seq` and fixed bytes,
   so a retry sends the same command. The ledger is never pruned.
