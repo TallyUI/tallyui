@@ -34,6 +34,8 @@ export default function CashierSheetScreen() {
             salesToday={{ amountMinor: 123450, currency: 'EUR' }}
             onSignOut={() => setLast('Sign out')}
             onOpenChange={setOpen}
+            showClose
+            showHeaderClose
             drawer={{ state: 'open', figure: { kind: 'cash', amountMinor: 18250, currency: 'EUR' }, openedAt: '09:05', opener: { name: DEMO_ACTOR.name }, onOpen: () => setLast('Drawer') }}
             handTo={{ cashiers: [{ id: 'sam', name: 'Sam Lee', openCarts: 2 }, { id: 'ana', name: 'Ana Ruiz' }], onHandTo: (id) => setLast(`Hand to ${id}`) }}
             paying={paying}

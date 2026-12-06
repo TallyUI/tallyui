@@ -33,7 +33,7 @@ const [open, setOpen] = useState(false);
 - **Header:** the cashier's avatar (or initials) and name. The `description` line shows as given; the app joins the store, the register (when there are several) and "since HH:mm" with " · ". Without it the line is hidden.
 - **Your sales today:** the app's figure for the cashier's own sales on the store day, formatted in the given currency. With `salesToday.salesCount`, a line under the label reads "1 sale" or "`n` sales" (0 included). Without `salesToday` the row is hidden. The sheet does not compute the figure or the count.
 - **Drawer door:** with `drawer`, an "In the drawer" door sits under "Your sales today". It shows the app's figure: the expected cash, a blind count's number of sales, "—" while figures are pending, or "Register closed · last closure `{n}`". It also shows the opener line and the register verbs. Pressing it calls `drawer.onOpen` and leaves the sheet open, and `drawer.disabled` blocks it. The sheet computes nothing.
-- **Sign out:** a destructive button that calls `onSignOut`. It never closes the sheet itself: the app decides, for example after `SwitchConfirm` with `kind="signOut"`. `signOutDisabled` disables it while a payment or a switch is in progress.
+- **Sign out:** an outline destructive button, on the left from 640 px, that calls `onSignOut`. It never closes the sheet itself: the app decides, for example after `SwitchConfirm` with `kind="signOut"`. `signOutDisabled` disables it while a payment or a switch is in progress.
 - **Notices and "Hand the till to":** `awaitingStore` above 0 shows "Awaiting store · `n` sales" with "Sent when you are signed in online."; `paying` shows "Finish the payment first". With `handTo`, a row per other cashier (with "`n` open carts" when above 0) calls `handTo.onHandTo(id)` and leaves the sheet open, so the app can show `SwitchConfirm` with `kind="cashier"`; the rows are disabled while `handTo.disabled`, `paying` or `handTo.counting`, and counting adds "Finish or abandon the count first" to the header unless paying. The app passes the list without the signed-in cashier and counts the carts.
 - **Another account…:** with `handTo.onAnotherAccount`, "Hand the till to" ends with a "+ Another account…" row that calls it and leaves the sheet open; the app signs the cashier out after its `SwitchConfirm`, so another can sign in. With it the section shows even when `cashiers` is empty, as WCPOS v2's empty state. The row is disabled whenever the cashier rows are.
 - **Foot and Close:** `foot` renders the app's own links (for example its admin link) in a ruled row above the actions; the sheet knows nothing about them. With `showClose`, an outline "Close" button calls `onOpenChange(false)`: above Sign out on a phone, right of it on wider screens.
@@ -57,6 +57,7 @@ const [open, setOpen] = useState(false);
 | `register` | `CashierSheetPlace` | --- | The Register row; hidden when absent |
 | `foot` | `ReactNode` | --- | The app's links in a ruled row above the actions; hidden when absent or `false` |
 | `showClose` | `boolean` | `false` | Adds an outline Close button that calls `onOpenChange(false)` |
+| `showHeaderClose` | `boolean` | `false` | Adds the header ✕ that calls `onOpenChange(false)` |
 
 ### CashierSheetDrawer
 
@@ -70,7 +71,7 @@ type CashierSheetDrawer = {
       state: 'open' | 'counting';
       figure: { kind: 'cash'; amountMinor: number; currency: string } | { kind: 'blind'; salesCount: number } | { kind: 'pending' };
       openedAt: string; // already formatted, "HH:mm" in the store's zone
-      opener: { name: string; avatar?: string };
+      opener?: { name: string; avatar?: string }; // absent when not recorded: no "by" and no avatar
       registerName?: string; // only when there is more than one register
       countingSince?: string; // state "counting" only, already formatted; default "—"
     }

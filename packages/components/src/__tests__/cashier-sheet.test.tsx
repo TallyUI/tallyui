@@ -67,6 +67,38 @@ describe('CashierSheet', () => {
     expect(screen.queryByTestId('cashier-sheet-close')).toBeNull();
   });
 
+  it('C1: the header ✕ is named Close and dismisses through onOpenChange(false) without signing out', () => {
+    const { onOpenChange, onSignOut } = show({ showHeaderClose: true });
+    const x = screen.getByTestId('cashier-sheet-x');
+    expect(screen.getByRole('button', { name: 'Close' })).toBe(x);
+    fireEvent.click(x);
+    expect(onOpenChange).toHaveBeenCalledTimes(1);
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+    expect(onSignOut).not.toHaveBeenCalled();
+  });
+
+  it('C2: no header ✕ by default', () => {
+    show();
+    expect(screen.queryByTestId('cashier-sheet-x')).toBeNull();
+  });
+
+  it('C3: the header ✕ and the footer Close are different elements', () => {
+    show({ showHeaderClose: true, showClose: true });
+    const x = screen.getByTestId('cashier-sheet-x');
+    const close = screen.getByTestId('cashier-sheet-close');
+    expect(x).not.toBe(close);
+  });
+
+  it('C6: Sign out is outline-destructive and pushed left from 640 px', () => {
+    show({ showClose: true });
+    const signOut = screen.getByTestId('cashier-sheet-sign-out');
+    const classes = renderedClassName(signOut)!.split(/\s+/);
+    expect(classes).toContain('border-destructive');
+    expect(classes).toContain('sm:mr-auto');
+    expect(classes).not.toContain('bg-destructive');
+    expect(renderedClassName(screen.getByText('Sign out'))!.split(/\s+/)).toContain('text-destructive');
+  });
+
   it("shows the cashier's name and the header line", () => {
     show({ description: 'Main Street · Till 2 · since 09:05' });
     expect(screen.getByTestId('cashier-sheet')).toBeTruthy();
@@ -139,6 +171,22 @@ describe('CashierSheet', () => {
     it('T3: registerName leads the opener line', () => {
       show({ drawer: openDrawer({ registerName: 'Front' }) });
       expect(text('cashier-sheet-drawer-opener')).toBe('Front · opened 09:05 by');
+    });
+
+    it('C4: without an opener the line has no "by" and no avatar', () => {
+      // The avatar is the opener text's next sibling (see T2's drawer); check that first with an opener.
+      show({ drawer: openDrawer() });
+      expect(screen.getByTestId('cashier-sheet-drawer-opener').nextElementSibling).not.toBeNull();
+      cleanup();
+      show({ drawer: openDrawer({ opener: undefined }) });
+      const opener = screen.getByTestId('cashier-sheet-drawer-opener');
+      expect(opener.textContent).toBe('opened 09:05');
+      expect(opener.nextElementSibling).toBeNull();
+    });
+
+    it('C5: registerName leads the line without an opener', () => {
+      show({ drawer: openDrawer({ opener: undefined, registerName: 'Front' }) });
+      expect(text('cashier-sheet-drawer-opener')).toBe('Front · opened 09:05');
     });
 
     it('T4: a blind figure counts sales, singular and plural', () => {
