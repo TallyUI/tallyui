@@ -10,6 +10,7 @@ import { wrapText } from './encode';
 export interface RenderEscposOptions {
   /** Characters per line at 1× width. Default: the template's `paperWidth`. */ columns?: number;
   /** A code page name for `resolveCodePage`. Default cp437. */ codePage?: string;
+  /** Default true. `false` prints no `<cut>` node, wherever it sits (a printer profile's `autoCut: false`). */ cut?: boolean;
   /** Pulse the drawer when the template has no `<drawer>` node (v2 rule). Default false. */ openDrawer?: boolean;
   /** For `openDrawer` and for a `<drawer>` with no connector. Default 'pin2'. */ drawerConnector?: DrawerConnector;
 }
@@ -87,7 +88,8 @@ export function renderEscpos(ast: ReceiptNode, options: RenderEscposOptions = {}
       native = false;
     }
     if (native) { print(out.align(align)).align('left'); return; }
-    emit(foldText(node.value, page), Array.from(node.value, () => style), 'center', style.width);
+    const text = foldText(node.value, page);
+    emit(text, Array.from(text, () => style), 'center', style.width);
   };
   // Nested style and align nodes restore the context they found; an align ends its pending line inside.
   const within = (children: ThermalNode[], nextStyle: Style, nextAlign: Align, ends = false) => {
@@ -115,7 +117,7 @@ export function renderEscpos(ast: ReceiptNode, options: RenderEscposOptions = {}
       case 'row': return row(node.children);
       case 'barcode': case 'qrcode': return code(node);
       case 'feed': out.text('\n'.repeat(node.lines)); return;
-      case 'cut': out.cut(node.cutType); return;
+      case 'cut': if (options.cut !== false) out.cut(node.cutType); return;
       case 'drawer': out.pulse(node.connector ?? connector); return;
       case 'line':
         sync(style);

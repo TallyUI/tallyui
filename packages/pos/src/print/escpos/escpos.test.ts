@@ -8,6 +8,7 @@ import {
   createEscPosTransport, createPrintQueue, encodeEscPos, escpos, ESCPOS_CODE_PAGES, PrintError, type PrinterProfile,
 } from '../index';
 import { escpos as entryEscpos, type EscPosBarcodeOptions, type EscPosQrOptions } from '../../index';
+import { foldText } from './code-page';
 
 const ESC = 0x1b;
 const GS = 0x1d;
@@ -112,6 +113,22 @@ describe('encodeEscPos', () => {
     const mixed = 'Crème brûlée ☕ 日本 “x”';
     expect(Array.from(escpos().text(mixed).bytes())).toEqual(seq('Cr', 0x8a, 'me br', 0x96, 'l', 0x82, 'e ? ?? "x"'));
     expect(Array.from(escpos(ESCPOS_CODE_PAGES.cp858).codePage().text('€').bytes())).toEqual([ESC, 0x74, 19, 0xd5]);
+  });
+
+  it('FT1 folds missing currency symbols to ISO codes with a space next to digits', () => {
+    const { cp437, cp858 } = ESCPOS_CODE_PAGES;
+    for (const [input, expected] of [
+      ['€9.52', 'EUR 9.52'], ['-€9.52', '-EUR 9.52'], ['9,52 €', '9,52 EUR'], ['9,52€', '9,52 EUR'],
+      ['€ 9.52', 'EUR 9.52'], ['€', 'EUR'], ['Total €1', 'Total EUR 1'], ['₹100', 'INR 100'],
+      ['9,52\u00a0€', '9,52 EUR'], ['₩ ₺ ₽ ₪ ₫ ₱ ₦ ₴', 'KRW TRY RUB ILS VND PHP NGN UAH'],
+      ['₡ ₲ ₵ ₸ ₼ ₾ ฿', 'CRC PYG GHS KZT AZN GEL THB'],
+    ] as const) {
+      const folded = foldText(input, cp437);
+      expect(folded).toBe(expected);
+      expect(foldText(folded, cp437)).toBe(folded);
+    }
+    expect(foldText('€', cp858)).toBe('€');
+    expect(foldText('Łódź', cp437)).toBe('?ódz');
   });
 
   it('falls back to the currency code when the page has no symbol', () => {

@@ -26,11 +26,17 @@ export function resolveCodePage(name?: string): EscPosCodePage {
 }
 
 const PRINTABLE_ASCII = /^[\x20-\x7E]$/;
+const CURRENCY_CODES: Record<string, string> = {
+  '€': 'EUR', '₹': 'INR', '₩': 'KRW', '₺': 'TRY', '₽': 'RUB', '₪': 'ILS',
+  '₫': 'VND', '₱': 'PHP', '₦': 'NGN', '₴': 'UAH', '₡': 'CRC', '₲': 'PYG',
+  '₵': 'GHS', '₸': 'KZT', '₼': 'AZN', '₾': 'GEL', '฿': 'THB',
+};
 
 /**
- * Text the page can print, one character for one, so `length` is the columns it takes. v2's
+ * The result is what the page prints, and its `length` is the columns it takes. v2's
  * `normalizeThermalText` first (dashes and the minus sign to `-`, curly quotes to ASCII, no-break and thin
- * spaces to a space); then a character the page has stays; `×` becomes `x`; an accented letter outside the
+ * spaces to a space); an unambiguous currency symbol the page lacks becomes its ISO code, as in v2's
+ * `format-money.ts`. A character the page has stays; `×` becomes `x`; an accented letter outside the
  * page loses its accent (`ź` → `z`); anything else prints as `?`.
  */
 export function foldText(text: string, page: EscPosCodePage): string {
@@ -38,7 +44,12 @@ export function foldText(text: string, page: EscPosCodePage): string {
     .replace(/[\u2010-\u2014\u2212]/g, '-')
     .replace(/[\u2018\u2019]/g, "'")
     .replace(/[\u201C\u201D]/g, '"')
-    .replace(/[\u00A0\u202F\u2009\u2007]/g, ' ');
+    .replace(/[\u00A0\u202F\u2009\u2007]/g, ' ')
+    .replace(/\p{Sc}/gu, (symbol, offset: number, source: string) => {
+      const code = CURRENCY_CODES[symbol];
+      if (!code || page.high.includes(symbol)) return symbol;
+      return (/\d/.test(source.charAt(offset - 1)) ? ' ' : '') + code + (/\d/.test(source.charAt(offset + 1)) ? ' ' : '');
+    });
   return Array.from(normalized, (char) => {
     if (char === '\n' || PRINTABLE_ASCII.test(char) || page.high.includes(char)) return char;
     if (char === '\u00D7') return 'x';
