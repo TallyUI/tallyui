@@ -1,9 +1,13 @@
+import { useRef, useState } from 'react';
 import { Pressable, Text, TextInput, View, type ViewProps } from 'react-native';
 
+import type { CustomerTaxId } from '@tallyui/core';
 import { cn } from '@tallyui/theme';
 
 import { useT } from '../i18n';
+import { Checkbox } from '../ui/checkbox';
 import { AddressEditor, type AddressEditorProps, type AddressEditorValue } from './address-editor';
+import { PartPicker } from './address-fields';
 
 export interface CustomerFormValues {
   firstName: string;
@@ -32,6 +36,15 @@ export interface CustomerFormProps extends Omit<ViewProps, 'children'> {
   defaultCountry?: AddressEditorProps['defaultCountry'];
   /** A Company field after Email and Phone (v2 customer-form.tsx:171-172). Default false. */
   showCompany?: boolean;
+  /** #1792: an opt-in Tax ID section (v2's cti-1 row). Absent: no section. Rows commit to `onChange` when a Type is picked,
+   *  a text field loses focus, or a row is removed; only rows with a type and a number are sent. `onChange` returning false
+   *  shows a refusal. `types` makes Type a picker (else free text); `saveToCustomer` absent means per sale only. */
+  taxIds?: {
+    value: readonly CustomerTaxId[];
+    onChange: (next: CustomerTaxId[]) => boolean | void;
+    types?: readonly { value: string; label: string }[];
+    saveToCustomer?: { checked: boolean; onCheckedChange: (checked: boolean) => void };
+  };
   /** Shown as an alert under the Email field. The form does not validate; the caller decides. */
   emailError?: string;
   className?: string;
@@ -41,6 +54,7 @@ function FormField({
   label,
   value,
   onChangeText,
+  className,
   ...props
 }: { label: string; value: string; onChangeText: (t: string) => void } & Record<string, any>) {
   return (
@@ -50,11 +64,64 @@ function FormField({
         value={value}
         onChangeText={onChangeText}
         placeholderTextColorClassName="accent-muted-foreground"
-        className="rounded-lg border border-border bg-card px-3 py-2 text-sm text-foreground"
+        className={cn('rounded-lg border border-border bg-card px-3 py-2 text-sm text-foreground', className)}
         {...props}
       />
     </View>
   );
+}
+
+function TaxIdSection({ id, value, onChange, types, saveToCustomer }: { id: string } & NonNullable<CustomerFormProps['taxIds']>) {
+  const t = useT();
+  const [draft, setDraft] = useState(() => value.map(({ type, value, country }) => ({ type, value, country: country ?? '' })));
+  const listOf = (rows: typeof draft) => rows.filter(({ type, value }) => type.trim() && value.trim())
+    .map(({ type, value, country }) => ({ type, value, ...(country.trim() ? { country } : {}) }));
+  const lastSent = useRef(listOf(draft));
+  const [attemptedRows, setAttemptedRows] = useState(0);
+  const [refused, setRefused] = useState(false);
+  function commit(next: typeof draft) {
+    setAttemptedRows(next.length);
+    const list = listOf(next);
+    if (JSON.stringify(list) === JSON.stringify(lastSent.current)) return;
+    const rejected = onChange(list) === false;
+    setRefused(rejected);
+    if (!rejected) lastSent.current = list;
+  }
+  const labelClass = 'text-xs font-medium text-muted-foreground';
+  return <View className="gap-3">
+    <Text className={labelClass}>{t('customers.tax_id')}</Text>
+    {draft.map((row, index) => {
+      const prefix = `${id}-tax-ids-${index}`;
+      const write = (field: keyof typeof row, text: string, send = false) => {
+        const next = draft.map((entry, pos) => pos === index ? { ...entry, [field]: text } : entry);
+        setDraft(next);
+        if (send) commit(next);
+      };
+      const fieldProps = (field: keyof typeof row) => ({ testID: `${prefix}-${field}`, value: row[field],
+        onChangeText: (text: string) => write(field, text), onBlur: () => commit(draft), onSubmitEditing: () => commit(draft) });
+      const typeLabel = t('customers.tax_id_type');
+      return <View key={prefix} className="gap-1">
+        <View testID={prefix} className="flex-row flex-wrap items-end gap-3">
+          {types ? <View className="gap-1"><Text className={labelClass}>{typeLabel}</Text>
+            <PartPicker id={`${prefix}-type`} label={typeLabel} placeholder={t('common.add_value', { label: typeLabel })}
+              value={row.type || undefined} options={types} onPick={(text) => write('type', text, true)} /></View>
+            : <FormField label={typeLabel} {...fieldProps('type')} />}
+          <FormField label={t('customers.tax_id_value')} {...fieldProps('value')} />
+          <FormField label={t('common.country')} {...fieldProps('country')} autoCapitalize="characters" maxLength={2} className="w-20" />
+          <Pressable accessibilityRole="button" testID={`${prefix}-remove`} onPress={() => {
+            const next = draft.filter((_, pos) => pos !== index); setDraft(next); commit(next);
+          }}><Text className="text-sm text-primary">{t('common.remove')}</Text></Pressable>
+        </View>
+        {index < attemptedRows && !!(row.type || row.value || row.country) && (!row.type.trim() || !row.value.trim()) &&
+          <Text testID={`${prefix}-incomplete`} className="text-xs text-muted-foreground">{t('customers.tax_id_incomplete')}</Text>}
+      </View>;
+    })}
+    {saveToCustomer && <View className="flex-row items-center gap-2"><Checkbox testID={`${id}-tax-ids-save`} {...saveToCustomer}
+      accessibilityLabel={t('customers.tax_id_save_to_customer')} /><Text>{t('customers.tax_id_save_to_customer')}</Text></View>}
+    {refused && <Text role="alert" testID={`${id}-tax-ids-error`} className="text-xs text-destructive">{t('customers.tax_id_refused')}</Text>}
+    <Pressable accessibilityRole="button" testID={`${id}-tax-ids-add`} className="self-start flex-row items-center gap-1 rounded-lg border border-border px-3 py-2"
+      onPress={() => setDraft([...draft, { type: '', value: '', country: '' }])}><Text className="text-sm text-foreground">+ {t('customers.tax_id')}</Text></Pressable>
+  </View>;
 }
 
 export function CustomerForm({
@@ -69,6 +136,7 @@ export function CustomerForm({
   statesFor,
   defaultCountry,
   showCompany = false,
+  taxIds,
   emailError,
   className,
   ...viewProps
@@ -89,6 +157,7 @@ export function CustomerForm({
       {emailError ? <Text role="alert" testID={`${id}-email-error`} className="text-xs text-destructive">{emailError}</Text> : null}
       <FormField label={t('common.phone')} value={values.phone} onChangeText={(v) => onChangeField('phone', v)} placeholder="Phone number" keyboardType="phone-pad" />
       {showCompany && <FormField label={t('common.company')} value={values.company ?? ''} onChangeText={(v) => onChangeField('company', v)} />}
+      {taxIds && <TaxIdSection id={id} {...taxIds} />}
       {addresses && onChangeAddresses ? (
         <AddressEditor value={addresses} onChange={onChangeAddresses} countries={countries} statesFor={statesFor}
           defaultCountry={defaultCountry} testID={`${id}-addresses`} />

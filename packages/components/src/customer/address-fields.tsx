@@ -46,7 +46,7 @@ function withCountry(address: CustomerAddress, next: string, statesFor: AddressF
 }
 
 /** ui/combobox as a form field, as sale/discount-form.tsx composes it; ComboboxPill is a chip, not a field. */
-function PartPicker({ id, label, placeholder, value, options, onPick, disabled }: {
+export function PartPicker({ id, label, placeholder, value, options, onPick, disabled }: {
   id: string;
   label: string;
   placeholder: string;

@@ -24,6 +24,8 @@ export interface CustomerEditorProps {
   countries?: CustomerFormProps['countries'];
   statesFor?: CustomerFormProps['statesFor'];
   defaultCountry?: CustomerFormProps['defaultCountry'];
+  /** #1792: passed through to CustomerForm. The rows commit to the sale as they are edited; Save and Cancel do not touch them. */
+  taxIds?: CustomerFormProps['taxIds'];
   className?: string;
   /** Default 'customer-editor'. */
   testID?: string;
@@ -39,7 +41,7 @@ function initialValues(customer: Customer | undefined): CustomerEditValues {
   };
 }
 
-export function CustomerEditor({ customer, create, update, onSaved, onCancel, online, countries, statesFor, defaultCountry, className, testID = 'customer-editor' }: CustomerEditorProps) {
+export function CustomerEditor({ customer, create, update, onSaved, onCancel, online, countries, statesFor, defaultCountry, taxIds, className, testID = 'customer-editor' }: CustomerEditorProps) {
   const t = useT();
   const [values, setValues] = useState<CustomerEditValues>(() => initialValues(customer));
   const [emailError, setEmailError] = useState<string | undefined>();
@@ -83,7 +85,7 @@ export function CustomerEditor({ customer, create, update, onSaved, onCancel, on
   const button = 'items-center rounded-lg px-4 py-3';
   return <View className={cn('gap-3', className)}>
     <CustomerForm values={{ ...values, address: '' }} onChangeField={(field, value) => change({ [field]: value })}
-      addresses={{ billing: values.billing, shipping: values.shipping }} onChangeAddresses={(next) => change(next)} showCompany
+      addresses={{ billing: values.billing, shipping: values.shipping }} onChangeAddresses={(next) => change(next)} showCompany taxIds={taxIds}
       countries={countries} statesFor={statesFor} defaultCountry={defaultCountry} emailError={emailError} testID={`${testID}-form`} />
     {saveError ? <Text role="alert" testID={`${testID}-error`} className="px-4 text-sm text-destructive">{saveError}</Text> : null}
     <View className="flex-row justify-end gap-3 px-4">
