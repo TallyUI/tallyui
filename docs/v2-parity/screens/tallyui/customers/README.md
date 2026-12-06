@@ -1,0 +1,54 @@
+# Customers screen: list, Add and Edit (R8d, R8e)
+
+TallyUI demo `/pos/customers` (apps/demo: `CustomersList` over 25 made-up customers sorted by last name, searched on
+name or email and shown 10 at a time, with an Add customer button; a row or Add opens `CustomerEditor` in a `Dialog`
+over stub `create` and `update` calls that answer after 300 ms), Playwright Chromium, 1280x720, JPEG quality 70, light
+and dark (`colorScheme`). 720 rather than 800 high: at 800 the first ten rows fit without scrolling, so the next page
+could never load (see `e2e/web/customers.spec.ts`).
+
+The dark shots come from a page loaded in dark (u7, `colorScheme: 'dark'`), not from switching the scheme on a page
+already loaded. The ⚡ square at the bottom left of `tallyui-customer-add-dark.jpg` is the `expo start --web` dev
+server's own floating button, not part of the app.
+
+Retake: `pnpm exec playwright test e2e/web/customers.spec.ts --project=chromium --workers=1`
+
+- `tallyui-customers-light.jpg`, `tallyui-customers-dark.jpg`: the first page, Abbott to Fletcher, with Foster cut
+  off at the bottom edge.
+- `tallyui-customer-add-light.jpg`, `tallyui-customer-add-dark.jpg`: the Add customer dialog with first name, last
+  name and email filled, before Save.
+- `tallyui-customer-edit-light.jpg`, `tallyui-customer-edit-dark.jpg`: Edit customer for Dan Bishop: his email, the
+  GB VAT tax-id row, the billing summary and the top of the separate shipping address (its fields are below the fold
+  of the dialog's scrolling body).
+
+The run also checked that scrolling the list to its end shows 20 rows, then 25; that after paging to 20, part of an
+email leaves one row and clearing it goes back to the first page of 10; that Save in Add puts the new customer at the
+top; that Save in Edit renames the row, and stores a changed tax id while keeping both addresses; and that Cancel
+leaves an edited row unchanged, so reopening it shows the old last name. No page errors in the run.
+
+## Gaps
+
+`CustomersList` loads the next page only from `onEndReached`, which fires on scroll. In a window tall enough to show
+the first 10 rows without scrolling, rows 11 to 25 cannot be reached except by searching. That is why the e2e runs
+720 high.
+
+## v2
+
+`docs/v2-parity/screens/v2/customers.jpg` is v2's Customers screen. The differences visible beside it:
+
+- v2 is a table with First name, Last name (sorted, with an arrow), Email, Billing address and Date created columns;
+  TallyUI's is a list of rows with the name and email stacked and "city, country" at the right. No date is shown.
+- v2's billing column shows the whole address on several lines; TallyUI shows the city and country only.
+- v2 has a "Showing 10 of 5,150" footer with a sync icon; TallyUI has no count or footer.
+- v2's Add customer is an icon button in the header bar beside the settings and notification icons; TallyUI's is a
+  filled text button before the search field.
+- v2's search has a magnifier icon and stops at about half the width; TallyUI's has no icon and fills the row.
+- Dark: the dialog's close X is near-black on the near-black panel and barely shows, and the Add customer button's
+  dark indigo text on a light indigo fill is low in contrast (the dialog's Add Customer save button is the same).
+  (tracked in #1882)
+- TallyUI shows two header bars, "pos" and "Customers", above the list; v2 has one search row at the top and a left
+  navigation sidebar.
+- Dark: the avatar initials are dark indigo on a light indigo circle, the same pairing as the button, and low in
+  contrast.
+
+The repo has no v2 shot of the customer editor form: `customer-create.jpg` shows only the cart menu's "Add new
+customer" entry. So the Add and Edit shots have no v2 counterpart to stand beside.
