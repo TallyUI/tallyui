@@ -12,9 +12,9 @@ import { XIcon } from '../ui/icon/x-icon';
 export interface FilterOption { value: string; label: string }
 
 // The chip look is ProductFilterBar's; the trigger inside it drops the form-field look of SelectTrigger/ComboboxTrigger.
-export const chipClass = (on: boolean) => cn('min-h-11 flex-row items-center gap-1.5 rounded-full border px-3',
+export const chipClass = (on: boolean) => cn('min-h-11 flex-row items-center gap-1.5 rounded-full border px-3 web:focus-within:ring-2 web:focus-within:ring-inset web:focus-within:ring-ring',
   on ? 'border-primary/30 bg-primary/10' : 'border-border bg-card');
-export const TRIGGER_RESET = 'h-auto min-h-11 w-auto justify-start rounded-none border-0 bg-transparent px-0 py-0';
+export const TRIGGER_RESET = 'h-auto min-h-11 w-auto justify-start rounded-none border-0 bg-transparent px-0 py-0 web:focus:[box-shadow:none]';
 export const labelOf = (options: FilterOption[] | undefined, value: string) => options?.find((o) => o.value === value)?.label ?? value;
 
 /** An app glyph before a pill's label, coloured as the label: TextClassContext carries the colour to TU icons on native; the class gives CSS `color` (currentColor) on web. Hidden from screen readers: the label names the chip. */
