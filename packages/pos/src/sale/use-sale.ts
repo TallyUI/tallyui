@@ -20,7 +20,7 @@ import { finalizeOrder, uuidv7, type PosOrder } from '../pos-order';
 import { isUuid } from '../pos-order/uuidv7';
 import { AFTER_CLOSE_PAYMENTS_CHANGED, afterCloseChanged, MESSAGE_NAME_MAX, referenceError, referenceReason, withSentForm } from '../pos-order/finalize';
 import { CUSTOM_LINE_FACTS_ORDER_CREATE_VERSION, CUSTOMER_REFUSALS, customerRefusal, cutText, PAYLOAD_STRING_MAX, TAX_EXEMPT_REASON_ORDER_CREATE_VERSION } from '../pos-order/command';
-import { goneLineWayOut } from './gone-line';
+import { goneLineWayOut, goneMarksToClear } from './gone-line';
 import { discardedWithPayBack, payBackDescriptor, planPayBack, planDiscardPayBack, markPayBackCuts, type PayBackCut } from '../pos-order/pay-back';
 import { cashVoidRefusal, nearestPayableCash, remainderEntriesMinor, roundedPickTarget, roundedRemainder, roundToIncrement, settlesAtRoundedDue, writeOffLeg } from '../tender/cash-rounding';
 import { useTax, type SaleTaxContext, type SaleTaxLocation, type TaxContext } from '../tax';
@@ -223,6 +223,12 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   /** #1895: the till's pos_orders. discardAndPayBack() records the pay-back on the refused original here; without it, it refuses DISCARD_PAY_BACK_FAILED. */
   orders?: RxCollection<PosOrder>;
   /**
+   * #1899: the till's catalogue lookup, as reopenRefusedOrder's `variantGone`. While the live sale is a reopened unknown_variant sale,
+   * a marked line the lookup answers false for loses its mark; no line is ever marked by it. Pass undefined until the catalogue is
+   * loaded: an undefined lookup changes nothing.
+   */
+  variantGone?: (productId: string, variantId?: string) => boolean;
+  /**
    * The current unit price (integer minor units) of a variant in the till's catalogue, or undefined when unknown.
    * When set, `resume()` re-prices the restored lines from it unless asked to keep the parked prices.
    */
@@ -292,6 +298,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   // The live builder, which every mutator reads (#301): newSale() sets it before setBuilder(next) renders, so a
   // call from an older render never reaches a discarded builder. The state only moves the `order` subscription.
   const builderNow = useRef(rendered);
+  const goneChecked = useRef<{ builder: OrderBuilder; variantGone: (productId: string, variantId?: string) => boolean } | null>(null);
   const applied = useRef(new Map<string, unknown>());
   const appliedWith = useRef<SaleDiscountCodes<any> | null>(null);
   const categories = useRef(new Map<number, { id: number }[]>());
@@ -501,6 +508,15 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   useEffect(() => {
     if (order.couponPricesStale && applied.current.size > 0 && !repricing.current
       && stageNow.current.kind !== 'receipt' && !busy() && !liveLeg() && stopped.current?.order !== order) void (appliedWith.current ? reprice() : dropKept());
+  });
+  useEffect(() => {
+    const variantGone = opts.variantGone;
+    if (!variantGone || stageNow.current.kind === 'receipt' || busy() || moving.current > 0) return;
+    const builder = builderNow.current;
+    if (goneChecked.current?.builder === builder && goneChecked.current.variantGone === variantGone) return;
+    goneChecked.current = { builder, variantGone };
+    const ids = goneMarksToClear(builder.getSnapshot(), variantGone);
+    if (ids.length) builder.clearUnavailable(ids);
   });
   function dropKept() { // kept coupons resumed with no discount codes: nothing can price them again
     builderNow.current.setCoupons([], { kind: 'store-priced', priced: new Map(), basis: '' });

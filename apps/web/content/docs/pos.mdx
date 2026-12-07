@@ -235,6 +235,7 @@ manager.newOrder();
 | `tenderGate?` | `(attempt: { method: 'cash' \| 'external' }) => Promise<string \| null>` | Awaited after checkout checks: return a refusal or `null` to start tender; rejection gives `TENDER_GATE_FAILED`. If a customer or address change re-taxes the sale while the gate runs, tender does not start and the sale shows `TENDER_SALE_CHANGED`. |
 | `defaultCustomer?` | `CustomerSummary \| null` | Customer for each new sale, never a resumed one; changes apply to an idle cart or the next new sale, and a refused customer is skipped. |
 | `drafts?` | `RxCollection` | Collection created with `orderDraftSchema` where `park()` keeps carts. |
+| `variantGone?` | `(productId: string, variantId?: string) => boolean` | On a reopened `unknown_variant` sale, a marked line loses its mark when this lookup answers `false`. It never marks a line. Pass `undefined` until the catalogue is loaded: an undefined lookup changes nothing. |
 | `currentPrice?` | `(variantId: string) => number \| undefined` | Current variant price in integer minor units, or unknown; `resume()` re-prices unless asked to keep parked prices. |
 | `session?` | `{ id: string; sessions: RegisterSessionCollection }` | Session pinned at tender start for completion; a refused stamp uses `lateSessionId` and records a `late-sale` fact without stopping the sale. |
 | `onSaleCompleted?` | `(posOrder: PosOrder) => Promise<void> \| void` | Receives the finalized order; must accept the same order again when completion is retried. |

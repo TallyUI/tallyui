@@ -1,6 +1,6 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { createOrderBuilder, type Order } from '../order';
-import { goneLineWayOut } from './gone-line';
+import { goneLineWayOut, goneMarksToClear } from './gone-line';
 
 function order(marked: boolean[], reopened = true): Order {
   const currency = 'EUR';
@@ -12,6 +12,17 @@ function order(marked: boolean[], reopened = true): Order {
     lineItems: snapshot.lineItems.map((line, index) => marked[index] ? { ...line, unavailable: true } : line),
     payments: snapshot.payments.map((leg) => reopened ? { ...leg, reopened: true } : leg) };
 }
+
+it('GL1: only marked catalogue lines on an unknown_variant sale are checked and only sold lines clear', () => {
+  const sale = order([true, true, true, false]);
+  const [simple, variant, custom, unmarked] = sale.lineItems;
+  const lines = [simple, { ...variant, variantId: 'v1' }, { ...custom, custom: true as const }, unmarked];
+  const lookup = vi.fn((_productId: string, variantId?: string) => variantId === 'v1');
+  expect(goneMarksToClear({ ...sale, reopenedFor: undefined, lineItems: lines }, lookup)).toEqual([]);
+  expect(lookup).not.toHaveBeenCalled();
+  expect(goneMarksToClear({ ...sale, lineItems: lines }, lookup)).toEqual([simple.id]);
+  expect(lookup.mock.calls).toEqual([[simple.productId, undefined], [variant.productId, 'v1']]);
+});
 
 it('W1: a marked line outside a reopened sale gives no hint', () => {
   expect(goneLineWayOut(order([false, true], false))).toBeNull();
