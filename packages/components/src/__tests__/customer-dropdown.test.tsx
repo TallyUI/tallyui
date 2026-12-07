@@ -426,4 +426,18 @@ describe('CustomerDropdown disabledReason', () => {
       cleanup();
     }
   });
+
+  it("CD-R4 the pin's tooltip shows the reason in the popover's text colour", () => {
+    render(ui(props({ onEditAddress: vi.fn(), hasAddress: true, disabledReason: REASON })));
+    fireEvent.focus(pin());
+    const hintId = pin().getAttribute('aria-describedby');
+    const matches = screen.getAllByText(REASON).filter((node) => node.id !== hintId);
+    expect(matches).toHaveLength(1);
+    const node = matches[0]!;
+    const fiberKey = Object.keys(node).find((name) => name.startsWith('__reactFiber$'))!;
+    type Fiber = { type?: unknown; memoizedProps?: { children?: unknown; className?: string }; return?: Fiber };
+    let fiber: Fiber | undefined = (node as unknown as Record<string, Fiber>)[fiberKey];
+    while (fiber && (typeof fiber.type === 'string' || fiber.memoizedProps?.children !== REASON)) fiber = fiber.return;
+    expect(fiber?.memoizedProps?.className).toContain('text-popover-foreground');
+  });
 });

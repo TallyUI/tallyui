@@ -9,6 +9,7 @@ import { useT } from '../i18n';
 import { useShortcutBlock } from '../shell/shortcuts';
 import { Avatar, avatarInitials, Input, UserIcon } from '../ui';
 import { MapPinIcon } from '../ui/icon/map-pin-icon';
+import { Text as UiText } from '../ui/text';
 import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip';
 import { customerErrorText } from './customer-picker';
 import { nearListEnd, useCustomerPages } from './use-customer-pages';
@@ -95,7 +96,7 @@ export function CustomerDropdown({ search, browse, selected, onSelect, onError, 
       {/* The wrapper stays while open (no frame, no pin) so the trigger is not remounted and focus can return to it on close. */}
       {onEditAddress ? <View className={cn('flex-row', split && 'min-h-11 items-stretch rounded-full border border-border bg-card')}>
         {trigger}
-        {split && (reason ? <Tooltip><TooltipTrigger asChild>{pin}</TooltipTrigger><TooltipContent><Text>{reason}</Text></TooltipContent></Tooltip> : pin)}
+        {split && (reason ? <Tooltip><TooltipTrigger asChild>{pin}</TooltipTrigger><TooltipContent><UiText>{reason}</UiText></TooltipContent></Tooltip> : pin)}
         {/* RN-web drops accessibilityHint; aria-describedby carries it on web. */}
         {split && reason ? <Text id={hintId} className="hidden">{reason}</Text> : null}
       </View> : trigger}
