@@ -225,7 +225,7 @@ export interface OrderBuilder {
   setPaymentStatus(paymentId: string, status: PaymentLegStatus, takenAt?: string, sessionId?: string): boolean;
   /** Records a server-capture leg's payment intent. False (nothing changes) for an unknown, locked or non-server leg, an intent that is not 1 to 255 characters, or a leg that already holds a different intent; true without a change when it holds the same one. */
   setPaymentIntent(paymentId: string, paymentIntentId: string): boolean;
-  /** Permanently bar a pending server leg from being recorded captured after an uncertain or confirmed cancel. */
+  /** Bar a pending server leg (or a reopened captured one with an intent) from being recorded captured after an uncertain or confirmed cancel; permanent for a live leg, lifted only by liftPaymentCaptureBar (#1905). */
   barPaymentCapture(paymentId: string): boolean;
   /** #1905: lift the bar from a reopened, captured server leg with an intent once its provider says the hold is already taken. False (nothing changes) for any other leg; a live leg's bar stays permanent. */
   liftPaymentCaptureBar(paymentId: string): boolean;
