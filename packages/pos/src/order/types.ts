@@ -234,7 +234,7 @@ export interface Payment {
   captureMode?: string;
   /** A server-capture leg's payment intent, from the reader collect's `providerRefs.paymentIntentId` (desk ruling A, 4 Dec 2026); 1 to 255 characters, no NUL. */
   paymentIntentId?: string;
-  /** A cancel sent for this server leg threw or answered cancelled: an authorized read must never record it captured (ruling B, the capture rule, desk 4 Dec 2026). Set by collectTerminalLeg/settleTerminalLeg and the held Void (before its reader cancel) through barPaymentCapture; never cleared. */
+  /** A cancel sent for this server leg threw or answered cancelled: an authorized read must never record it captured (ruling B, the capture rule, desk 4 Dec 2026). Set by collectTerminalLeg/settleTerminalLeg and the held Void (before its reader cancel) through barPaymentCapture, and by cancelReopenedHold before its void. Cleared only by liftPaymentCaptureBar on a reopened leg whose provider answers already_captured or payment_recorded (#1905); a live leg's bar is never cleared. */
   captureBarred?: true;
   /** Absent means captured; only captured legs count toward paidMinor. */
   status?: PaymentLegStatus;
