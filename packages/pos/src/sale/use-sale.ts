@@ -226,8 +226,8 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
    * #1899: the till's catalogue lookup, as reopenRefusedOrder's `variantGone`. While the live sale is a reopened unknown_variant sale,
    * a marked line the lookup answers false for loses its mark; no line is ever marked by it. Answer false only if the loaded catalogue sells it;
    * answer true when unsure (e.g. missing while syncing), the opposite of reopenRefusedOrder. Only reuse a lookup that answers that way.
-   * Pass undefined until loaded, then a new function when the catalogue changes: each (sale, lookup) pair is checked once.
-   * A clear waits if clearing would leave no exit (partial clear off discard, or old rounding without the capability). */
+   * Pass undefined until loaded, then a new function when the catalogue changes: each (cart, lookup) pair is checked once, and again after a park and resume.
+   * A clear that would leave no exit is skipped until a new lookup or cart (partial clear off discard, or old rounding without the capability). */
   variantGone?: (productId: string, variantId?: string) => boolean;
   /**
    * The current unit price (integer minor units) of a variant in the till's catalogue, or undefined when unknown.
@@ -1514,6 +1514,11 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       if (snapshot.payments.some(legacyServerLeg)) { setSaving(false); setError(SERVER_LEG_BEFORE_UPDATE); return; }
       if (snapshot.reopenedFor === 'unknown_variant' && snapshot.lineItems.some((line) => line.unavailable)) {
         setSaving(false); setError({ remove: REOPEN_LINE_UNAVAILABLE, discard: REOPEN_LINE_UNAVAILABLE_DISCARD, cancel_payment: REOPEN_LINE_UNAVAILABLE_CANCEL }[goneLineWayOut(snapshot) ?? 'remove']); return;
+      }
+      // #1899 review: a reopened sale whose original was already paid back (a discard that failed after its write) never sells.
+      if (snapshot.reopenedFor === 'unknown_variant' && opts.orders) {
+        const original = (await opts.orders.findOne(snapshot.id).exec())?.toJSON();
+        if (original && discardedWithPayBack(original)) { setSaving(false); setError(DISCARD_PAY_BACK_DONE); return; }
       }
       // Failed and voided legs stay on the screen's ledger but are never sent: only captured money is the sale's.
       // A leg with no takenAt yet (setTender's pre-filled one) was taken now; store, reopened and resumed pre-4.2 legs keep what they have.

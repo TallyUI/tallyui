@@ -14,7 +14,7 @@ import { registerSessionCreator } from '../register/schemas';
 import type { RegisterSessionCollection } from '../register/session-store';
 import { createTaxContext, TaxProvider } from '../tax';
 import * as goneLine from './gone-line';
-import { DISCARD_PAY_BACK_FAILED, REOPEN_DISCARD_PAY_BACK_UNAVAILABLE, REOPEN_LINE_UNAVAILABLE, REOPEN_LINE_UNAVAILABLE_DISCARD, useSale } from './use-sale';
+import { DISCARD_PAY_BACK_DONE, DISCARD_PAY_BACK_FAILED, REOPEN_DISCARD_PAY_BACK_UNAVAILABLE, REOPEN_LINE_UNAVAILABLE, REOPEN_LINE_UNAVAILABLE_DISCARD, useSale } from './use-sale';
 
 const currency = 'EUR', registerId = 'register-a', sessionId = 'session-a', capabilities = { orderCreate: 12, cashRounding: true };
 const taxProps = { pricesIncludeTax: false, ratesPpm: { default: 0 } };
@@ -32,21 +32,22 @@ beforeEach(async () => {
 });
 afterEach(async () => { cleanup(); vi.restoreAllMocks(); await db.remove(); });
 
-async function draft(variantGone = onlyA, coupon = 0, code = 'unknown_variant', options?: { withoutCoupons: true }) {
+async function draft(variantGone = onlyA, coupon = 0, code = 'unknown_variant', options?: { withoutCoupons: true }, rounding = 0) {
   const builder = orderApi.createOrderBuilder({ currency, taxContext });
   const lines = ['A', 'B'].map((productId, index) => builder.addLine({ productId, variantId: `v-${productId}`, name: productId,
     unitPrice: { amount: [70, 30][index], currency } }));
   if (coupon) builder.setCoupons(['save'], { kind: 'store-priced', basis: orderApi.couponPricingBasis(builder.getSnapshot()),
     priced: new Map([['save', { couponId: 'save', lines: [{ lineId: lines[0], amountMinor: coupon }] }]]) });
-  builder.addPayment({ method: 'cash', amountMinor: builder.getSnapshot().totalMinor, sessionId });
+  const paymentId = builder.addPayment({ method: 'cash', amountMinor: builder.getSnapshot().totalMinor + rounding, sessionId });
+  if (rounding) builder.addCashRounding({ paymentId, minor: rounding });
   const row: PosOrder = { ...finalizeOrder(builder.getSnapshot(), { capabilities, registerId }), sessionId, syncStatus: 'rejected', error: { code, message: 'x' } };
   await db.pos_orders.insert(row);
   await reopenRefusedOrder(row.id, { orders: db.pos_orders, drafts: db.order_drafts, sessions: db.register_sessions, capabilities, taxContext, variantGone }, options);
   return row;
 }
-function renderSale() {
+function renderSale(saleCapabilities = capabilities) {
   const wrapper = ({ children }: { children: ReactNode }) => <TaxProvider {...taxProps}>{children}</TaxProvider>;
-  return renderHook(({ variantGone }: { variantGone: Lookup }) => useSale({ currency }, { registerId, cashierRef: 'cashier', capabilities, variantGone,
+  return renderHook(({ variantGone }: { variantGone: Lookup }) => useSale({ currency }, { registerId, cashierRef: 'cashier', capabilities: saleCapabilities, variantGone,
     drafts: db.order_drafts, orders: db.pos_orders, session: { id: sessionId, sessions: db.register_sessions },
     onSaleCompleted: async (order) => { await db.pos_orders.insert(order); } }), { wrapper, initialProps: { variantGone: undefined as Lookup } });
 }
@@ -250,4 +251,32 @@ it('V16: with a new live payment on an all-marked sale, a partial clear is still
   rerender({ variantGone: onlyA });
   expect(sale.current.order.lineItems.map((line) => line.unavailable)).toEqual([true, true]);
   expect(goneLine.goneLineWayOut(sale.current.order)).toBe('discard');
+});
+
+it('V17: after park and resume, a paid-back original prevents completion even after a full clear', async () => {
+  const { sale, row, rerender } = await reopened(allGone);
+  const original = (await db.pos_orders.findOne(row.id).exec())!;
+  const modify = original.incrementalModify;
+  Object.defineProperty(original, 'incrementalModify', { value: async (...args: Parameters<typeof modify>) => {
+    await modify(...args);
+    throw new Error('failed after the write');
+  } });
+  await act(async () => { expect(await sale.current.discardAndPayBack()).toBe(DISCARD_PAY_BACK_FAILED); });
+  expect((await db.pos_orders.findOne(row.id).exec())!.toJSON().payments[0].paidBackMinor).toBeGreaterThan(0);
+  await act(async () => { expect(await sale.current.park()).toBeNull(); });
+  await resume(sale, row.id);
+  rerender({ variantGone: allSold });
+  await act(async () => { await sale.current.complete(); });
+  expect(sale.current.error).toBe(DISCARD_PAY_BACK_DONE);
+  expect(sale.current.stage.kind).not.toBe('receipt');
+  expect((await db.pos_orders.find().exec()).map((doc) => doc.id)).toEqual([row.id]);
+});
+
+it('V18: without cash rounding, old rounding entries hold a full clear', async () => {
+  const row = await draft(allGone, 2, 'unknown_variant', undefined, 2);
+  const { result: sale, rerender } = renderSale({ ...capabilities, cashRounding: false });
+  await resume(sale, row.id);
+  expect(sale.current.order.cashRoundings).toEqual([{ paymentId: sale.current.order.payments[0].id, minor: 2 }]);
+  rerender({ variantGone: allSold });
+  expect(sale.current.order.lineItems.map((line) => line.unavailable)).toEqual([true, true]);
 });
