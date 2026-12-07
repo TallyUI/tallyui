@@ -104,6 +104,20 @@ describe('closure refunds (ADR-080 amendment 1)', () => {
   }
   const perpetualRefunds = async () => (await readRegister(db.register_sessions))?.stores.store?.registers?.register?.perpetual_refunds_total_minor;
 
+  it('C1: an own-payment-only refund leaves closure tenders and register refund totals unchanged', async () => {
+    const baseline = (await writeClosure(await closedInput())).toJSON();
+    const args = await closedInput();
+    const before = await perpetualRefunds();
+    const closure = (await writeClosure({ ...args, refunds: [{ ...refund('own', args.session.id, {}), result: {
+      byMethod: {}, ownPaymentMinor: 500, totalMinor: 500, refunds: [{ id: 'r', paymentId: 'p', totalMinor: 500, state: 'Settled' }],
+    } }] })).toJSON();
+    expect(closure.till_expected).toStrictEqual(baseline.till_expected);
+    expect(closure.variance).toStrictEqual(baseline.variance);
+    expect(closure.breakdowns.payment_methods).toStrictEqual(baseline.breakdowns.payment_methods);
+    expect(closure.period_refunds_total_minor).toBe(0);
+    expect(await perpetualRefunds()).toBe(before);
+  });
+
   it('counts applied session refunds in every closure figure and the perpetual total', async () => {
     const baseline = await writeClosure(await closedInput());
     const args = await closedInput();

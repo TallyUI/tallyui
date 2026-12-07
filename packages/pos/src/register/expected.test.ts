@@ -155,6 +155,18 @@ const refundRow = (byMethod: Record<string, number>, overrides: Partial<RefundRo
   result: { byMethod, totalMinor: 0, refunds: [] }, ...overrides,
 });
 
+it('E1: an own-payment-only refund leaves expected tenders and drawer terms unchanged', () => {
+  const result = { byMethod: {}, ownPaymentMinor: 500, totalMinor: 500, refunds: [] };
+  const input = { ...refundFixture, refunds: [refundRow({}, { result })] };
+  expect(deriveExpected(input)).toStrictEqual({ cash: 14500, card: 3000 });
+  expect(deriveDrawerTerms(input)).toStrictEqual(deriveDrawerTerms({ ...refundFixture, refunds: [] }));
+});
+
+it('E2: a mixed refund lowers expected cash by its tender portion only', () => {
+  const result = { byMethod: { cash: 300 }, ownPaymentMinor: 500, totalMinor: 800, refunds: [] };
+  expect(deriveExpected({ ...refundFixture, refunds: [refundRow({}, { result })] })).toStrictEqual({ cash: 14200, card: 3000 });
+});
+
 it('applied session refunds lower cash and card expected', () => {
   expect(deriveExpected({ ...refundFixture, refunds: [refundRow({ cash: 1500 }), refundRow({ card: 700 })] }))
     .toStrictEqual({ cash: 13000, card: 2300 });

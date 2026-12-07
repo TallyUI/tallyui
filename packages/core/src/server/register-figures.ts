@@ -4,6 +4,7 @@
  * archived and cancelled POS orders, so a received sale stays counted after an admin archives or cancels it) and
  * passes each order's recorded POS payments; this function only sums. Refunds made in the session (by the refund's
  * own sessionId, ADR-080) lower expected per method.
+ * A refund's ownPaymentMinor (#1914) never left a drawer: it lowers no expected figure and is not in refundsTotalMinor.
  */
 export function deriveSessionFigures(input: {
   countedFloatMinor: number
