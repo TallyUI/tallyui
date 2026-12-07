@@ -292,6 +292,55 @@ it('G17 (tax-exempt): an exempt guest sale with an address keeps every tax figur
   expect(stored.lines[0].taxLines).toEqual([]);
 });
 
+it.each([
+  { title: "G18: the idle reset keeps a guest's entered address and taxes the new sale on it", picked: null },
+  { title: "G19: the idle reset keeps a customer's address override", picked: au },
+])('$title', ({ picked }) => {
+  const provider = taxProviderProps(settings);
+  const { result, rerender } = renderHook(({ taxContextFor }) => useSale(settings, {
+    registerId: 'register-1', cashierRef: 'cashier@store.test', capabilities: { orderCreate: 8 }, taxContextFor,
+  }), { wrapper: ({ children }) => <TaxProvider {...provider}>{children}</TaxProvider>,
+    initialProps: { taxContextFor: saleTaxContexts(settings, { orderCreateVersion: 8 }) } });
+  if (picked) act(() => result.current.setCustomer(picked));
+  edit(result, { shipping });
+  const before = result.current.order.id;
+  rerender({ taxContextFor: saleTaxContexts(settings, { orderCreateVersion: 8 }) });
+  expect(result.current.order.id).not.toBe(before);
+  expect(result.current.order.customer).toEqual(picked);
+  expect(result.current.addresses).toStrictEqual({ shipping });
+  expect(result.current.addressSource).toBe('entered');
+  act(() => result.current.add(entries[0], traits));
+  expect(result.current.order.taxMinor).toBe(150);
+});
+
+it('G20: a new default customer starts a new sale without the old entered addresses', () => {
+  const provider = taxProviderProps(settings);
+  const taxContextFor = saleTaxContexts(settings, { orderCreateVersion: 8 });
+  const { result, rerender } = renderHook((props: { defaultCustomer?: CustomerSummary }) => useSale(settings, {
+    registerId: 'register-1', cashierRef: 'cashier@store.test', capabilities: { orderCreate: 8 }, taxContextFor, ...props,
+  }), { wrapper: ({ children }) => <TaxProvider {...provider}>{children}</TaxProvider>, initialProps: {} });
+  edit(result, { shipping });
+  rerender({ defaultCustomer: au });
+  expect(result.current.order.customer).toEqual(au);
+  expect(result.current.addresses.shipping).toEqual(au.shipping);
+  expect(result.current.addressSource).toBe('customer');
+  act(() => result.current.add(entries[0], traits));
+  expect(result.current.order.taxMinor).toBe(100);
+});
+
+it("G21: cancelTender keeps a guest's entered address and its rates", () => {
+  const result = cart();
+  edit(result, { shipping });
+  expect(result.current.order.taxMinor).toBe(150);
+  act(() => result.current.startTender('cash'));
+  expect(result.current.stage.kind).toBe('tender');
+  act(() => result.current.cancelTender());
+  expect(result.current.stage.kind).toBe('cart');
+  expect(result.current.order.taxMinor).toBe(150);
+  expect(result.current.addresses.shipping).toStrictEqual(shipping);
+  expect(result.current.addressSource).toBe('entered');
+});
+
 function deps() {
   const { taxContext } = saleTaxContexts(settings, { orderCreateVersion: 8 })(null);
   return { orders: db.pos_orders, drafts: db.pos_drafts, sessions: db.register_sessions, taxContext, now: () => now };

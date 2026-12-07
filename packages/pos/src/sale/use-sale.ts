@@ -489,7 +489,8 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   function couponsUnpriced() { return !!(builderNow.current.getSnapshot().couponPricesStale || repricing.current); }
   function carriedCoupon() { return builderNow.current.getSnapshot().coupons?.some((coupon) => coupon.carried); }
   // newSale()'s body (see its doc comment for the guards): `newSale()` is `resetSale()` after newSale's guard, on the default customer.
-  function resetSale(customer: CustomerSummary | null = defaulted(), restored?: OrderBuilder, restoredTax?: SaleTax) {
+  function resetSale(customer: CustomerSummary | null = defaulted(), restored?: OrderBuilder, restoredTax?: SaleTax,
+    kept?: { addresses: SaleAddresses; addressSource: SaleAddressSource }) {
     if (inFlight.current && !pending.current) return setError(SALE_SAVING);
     if (pending.current && confirmed.current !== pending.current) {
       if (inFlight.current) checkStored(pending.current);
@@ -501,9 +502,10 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     droppedReferences.current.clear();
     setSaving(false);
     madeWith.current = { taxContext, currency: settings.currency, taxContextFor: opts.taxContextFor };
-    const tax = restoredTax ?? contextFor(customer);
+    const tax = restoredTax ?? contextFor(taxInput(customer, kept?.addresses));
     const next = restored ?? createOrderBuilder({ currency: settings.currency, taxContext: tax.taxContext });
     if (customer !== null) next.setCustomer(customer);
+    if (!restored && kept) next.setAddresses(kept.addresses, kept.addressSource);
     builderNow.current = next;
     taxNow.current = tax;
     applied.current.clear();
@@ -571,7 +573,10 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     const due = liveIdle && (newDefault || madeWith.current.taxContext !== taxContext || madeWith.current.currency !== settings.currency
       || madeWith.current.taxContextFor !== opts.taxContextFor);
     if (due && holdsTakenPayment()) refuseIdleReset();
-    else { resetRefused.current = false; if (due) resetSale(newDefault ? undefined : live.customer ?? null); }
+    else { resetRefused.current = false;
+      if (due) resetSale(newDefault ? undefined : live.customer ?? null, undefined, undefined,
+        !newDefault && live.addresses ? { addresses: live.addresses, addressSource: live.addressSource ?? 'entered' } : undefined);
+    }
   });
   /**
    * #722: the cart rebuilt on `next`, its customer's context, as resume() restores a draft: the order id, lines, discounts,
