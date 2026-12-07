@@ -89,6 +89,8 @@ function renderRow(node: RowNode, widthChars: number): string {
 }
 
 function renderCol(node: ColNode, widthChars: number): string {
+  if (node.fit === 'content') return `<span style="flex: 0 0 auto; padding-left: 1ch; white-space: pre; text-align: ${safeAlign(node.align)}">` +
+    `${renderNodes(node.children, widthChars)}</span>`;
   const flex = node.width === '*' ? 'flex: 1' : `flex: 0 0 ${safeInteger(node.width, 12, 1, 120)}ch`;
   return `<span style="${flex}; text-align: ${safeAlign(node.align)}; overflow: hidden">` +
     `${renderNodes(node.children, widthChars)}</span>`;

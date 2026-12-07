@@ -6,11 +6,10 @@
  * truncate a long cell; here the left part wraps and the amount sits on its last line. Left out: the QR code,
  * barcodes, logos and images (they need a raster path).
  */
-import { formatMoney, moneyToMajor } from '@tallyui/core';
 import type { ReceiptData } from '../../receipt/types';
 import { receiptTemplateData, type ReceiptTemplateOptions } from '../../receipt-template/template-data';
 import type { DrawerConnector } from '../../receipt-template/types';
-import { foldText, resolveCodePage } from './code-page';
+import { escposMoney, foldText, resolveCodePage } from './code-page';
 import { escpos } from './commands';
 
 export interface EncodeEscPosOptions extends ReceiptTemplateOptions {
@@ -52,13 +51,7 @@ export function encodeEscPos(receipt: ReceiptData, options: EncodeEscPosOptions)
   const { columns, cut = true, openDrawer = false, drawerConnector = 'pin2' } = options;
   const page = resolveCodePage(options.codePage);
   const fold = (text: string) => foldText(text, page);
-  // v2 format-money.ts: a currency symbol the page cannot print becomes the ISO code.
-  const money = options.formatMoney ?? ((minor: number, currency: string) => {
-    const formatted = formatMoney({ amount: minor, currency }) ?? '';
-    if (!fold(formatted).includes('?')) return formatted;
-    return new Intl.NumberFormat(undefined, { style: 'currency', currency, currencyDisplay: 'code' })
-      .format(moneyToMajor({ amount: minor, currency }));
-  });
+  const money = options.formatMoney ?? escposMoney(page);
   const data = receiptTemplateData(receipt, { ...options, formatMoney: money });
 
   const out = escpos(page).init().codePage();

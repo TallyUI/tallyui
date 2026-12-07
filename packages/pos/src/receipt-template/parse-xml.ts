@@ -132,6 +132,7 @@ function parseRowChildren(row: Element): ColNode[] {
       const width: number | '*' = rawWidth === '*' ? '*' : intAttr(el, 'width', 12);
       cols.push({
         type: 'col', width,
+        ...(el.getAttribute('fit') === 'content' ? { fit: 'content' as const } : {}),
         align: (['left', 'right'] as const).includes(el.getAttribute('align') as 'left' | 'right')
           ? (el.getAttribute('align') as 'left' | 'right') : 'left',
         children: parseChildren(el),
