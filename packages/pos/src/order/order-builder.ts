@@ -227,6 +227,8 @@ export interface OrderBuilder {
   setPaymentIntent(paymentId: string, paymentIntentId: string): boolean;
   /** Permanently bar a pending server leg from being recorded captured after an uncertain or confirmed cancel. */
   barPaymentCapture(paymentId: string): boolean;
+  /** #1905: lift the bar from a reopened, captured server leg with an intent once its provider says the hold is already taken. False (nothing changes) for any other leg; a live leg's bar stays permanent. */
+  liftPaymentCaptureBar(paymentId: string): boolean;
   setPaymentPartial(id: string, partial: NonNullable<Payment['partial']>): boolean;
   resolvePaymentPartial(id: string, resolution: 'voided' | 'refunded', resolvedBy: string, resolvedAt: string): boolean;
   removePayment(paymentId: string): void;
@@ -999,6 +1001,17 @@ export function createOrderBuilder(options: OrderBuilderOptions): OrderBuilder {
         && !(payment.reopened && payment.paymentIntentId && legStatus(payment) !== 'voided'))) return false;
       if (payment.captureBarred) return true;
       payments = payments.map((leg) => leg.id === paymentId ? { ...leg, captureBarred: true } : leg);
+      emit();
+      return true;
+    },
+
+    liftPaymentCaptureBar(paymentId) {
+      const payment = payments.find((leg) => leg.id === paymentId);
+      if (!payment || payment.locked || payment.captureMode !== 'server' || !payment.reopened
+        || !payment.paymentIntentId || legStatus(payment) !== 'captured') return false;
+      if (!payment.captureBarred) return true;
+      const { captureBarred: _bar, ...unbarred } = payment;
+      payments = payments.map((leg) => leg.id === paymentId ? unbarred : leg);
       emit();
       return true;
     },

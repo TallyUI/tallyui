@@ -30,3 +30,42 @@ describe('barPaymentCapture', () => {
     subscription.unsubscribe();
   });
 });
+
+describe('liftPaymentCaptureBar', () => {
+  const captured = { ...serverLeg, status: 'captured', paymentIntentId: 'pi_hold' } as const;
+  const reopened = { ...captured, reopened: true } as const;
+
+  it.each([
+    { ...captured, status: 'pending' }, captured,
+    { ...reopened, locked: true, storePaymentId: 's1' }, { ...reopened, status: 'voided' },
+    { ...serverLeg, reopened: true, status: 'captured' }, { ...reopened, captureMode: 'manual' },
+  ] as const)('leaves an ineligible barred leg unchanged: %j', leg => {
+    const builder = createOrderBuilder(options);
+    const id = builder.addPayment({ ...leg, captureBarred: true });
+    const listener = vi.fn();
+    const subscription = builder.order$.subscribe(listener);
+    listener.mockClear();
+    expect(builder.liftPaymentCaptureBar(id)).toBe(false);
+    expect(builder.getSnapshot().payments).toStrictEqual([{ ...leg, id, captureBarred: true }]);
+    expect(listener).not.toHaveBeenCalled();
+    subscription.unsubscribe();
+  });
+
+  it('refuses an unknown id and emits only when removing the bar', () => {
+    const builder = createOrderBuilder(options);
+    const id = builder.addPayment(reopened);
+    expect(builder.barPaymentCapture(id)).toBe(true);
+    const listener = vi.fn();
+    const subscription = builder.order$.subscribe(listener);
+    listener.mockClear();
+    expect(builder.liftPaymentCaptureBar('missing')).toBe(false);
+    expect(builder.getSnapshot().payments).toStrictEqual([{ ...reopened, id, captureBarred: true }]);
+    expect(listener).not.toHaveBeenCalled();
+    expect(builder.liftPaymentCaptureBar(id)).toBe(true);
+    expect(builder.getSnapshot().payments).toStrictEqual([{ ...reopened, id }]);
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(builder.liftPaymentCaptureBar(id)).toBe(true);
+    expect(listener).toHaveBeenCalledTimes(1);
+    subscription.unsubscribe();
+  });
+});

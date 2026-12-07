@@ -1528,7 +1528,11 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         builder.barPaymentCapture(legId);
         try {
           const result = await driver.void!({ legId, providerRefs: { paymentIntentId }, amountMinor: leg.amountMinor, currency });
-          if (result?.ok !== true) return { outcome: 'provider', reason: typeof result?.reason === 'string' ? result.reason : 'void_failed' };
+          if (result?.ok !== true) {
+            const reason = typeof result?.reason === 'string' ? result.reason : 'void_failed';
+            if (reason === 'already_captured' || reason === 'payment_recorded') builder.liftPaymentCaptureBar(legId); // #1905: the customer paid; the hold is taken money
+            return { outcome: 'provider', reason };
+          }
         } catch (error) { return { outcome: 'provider', reason: error instanceof Error && error.message || 'void_failed' }; }
         await doc.incrementalModify(async (data) => {
           const stored = await check(data);

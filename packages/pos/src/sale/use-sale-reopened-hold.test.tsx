@@ -85,7 +85,7 @@ it.each(['already_captured', 'payment_recorded', 'reader_busy'])('H3: provider r
   reverse.mockResolvedValueOnce({ ok: false, reason });
   expect(await cancel()).toEqual({ outcome: 'provider', reason });
   expect(await original()).toStrictEqual(before);
-  expect(leg()).toStrictEqual({ ...draft, captureBarred: true });
+  expect(leg()).toStrictEqual(reason === 'reader_busy' ? { ...draft, captureBarred: true } : draft);
 });
 
 it('H4: an unreachable provider keeps the hold and original unchanged', async () => {
@@ -241,4 +241,44 @@ it('H18: a barred voided hold does not block completion', async () => {
   await act(async () => sale.current.complete());
   expect(sale.current.error).toBeNull();
   expect((await db.pos_orders.find().exec()).find(row => row.id !== doc.id)?.saleId).toBe(doc.id);
+});
+
+it.each(['already_captured', 'payment_recorded', 'reader_busy', 'payment_cancelled'])('H19: complete after provider refusal %s', async reason => {
+  const { sale, doc, leg, legId, reverse, cancel, original } = await reopened({ cash: 40 }), before = await original();
+  reverse.mockResolvedValueOnce({ ok: false, reason });
+  expect(await cancel()).toEqual({ outcome: 'provider', reason });
+  expect(await original()).toStrictEqual(before);
+  if (reason === 'reader_busy' || reason === 'payment_cancelled') {
+    expect(leg().captureBarred).toBe(true);
+    await act(async () => sale.current.complete());
+    expect(sale.current.error).toBe(HOLD_CANCEL_UNFINISHED);
+    expect(sale.current.saving).toBe(false);
+    expect((await db.pos_orders.find().exec()).map(row => row.id)).toEqual([doc.id]);
+    return;
+  }
+  expect(leg()).not.toHaveProperty('captureBarred');
+  await act(async () => sale.current.complete());
+  expect(sale.current.error).toBeNull();
+  const successor = (await db.pos_orders.find().exec()).find(row => row.id !== doc.id);
+  expect(successor?.payments).toMatchObject([{ method: 'cash', amountMinor: 40 }, { id: legId, captureMode: 'server', amountMinor: 60 }]);
+  expect(successor?.payments[1]).not.toHaveProperty('captureBarred');
+  const hold = (await original()).payments.find(payment => payment.id === legId);
+  expect(hold?.amountMinor).toBe(60);
+  expect(hold).not.toHaveProperty('holdCancelledMinor');
+});
+
+it('H20: retry after a throw carries the hold when the provider confirms capture', async () => {
+  const setup = await reopened({ cash: 40 }), { sale, doc, leg, legId, reverse, cancel, original } = setup;
+  await unfinishedCancel(setup, 'throws');
+  reverse.mockResolvedValueOnce({ ok: false, reason: 'already_captured' });
+  expect(await cancel()).toEqual({ outcome: 'provider', reason: 'already_captured' });
+  expect(leg()).not.toHaveProperty('captureBarred');
+  await act(async () => sale.current.complete());
+  expect(sale.current.error).toBeNull();
+  const successor = (await db.pos_orders.find().exec()).find(row => row.id !== doc.id);
+  expect(successor?.payments).toMatchObject([{ method: 'cash', amountMinor: 40 }, { id: legId, captureMode: 'server', amountMinor: 60 }]);
+  expect(successor?.payments[1]).not.toHaveProperty('captureBarred');
+  const hold = (await original()).payments.find(payment => payment.id === legId);
+  expect(hold?.amountMinor).toBe(60);
+  expect(hold).not.toHaveProperty('holdCancelledMinor');
 });
