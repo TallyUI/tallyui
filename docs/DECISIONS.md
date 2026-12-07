@@ -5644,8 +5644,11 @@ interface OrderCreatePayload {
      - **Amended 2026-12-07 (#1914): the store's own payment.** A refund that pays money back to a payment the store
        took itself, outside every till tender (a web order paid online, then refunded at the till), reports that part
        as `ownPaymentMinor`, a non-negative integer. Then `byMethod` plus `ownPaymentMinor` sum to `totalMinor`.
-       Register figures never count it: no tender's expected falls by it, and it is not in `refundsTotalMinor` or
+       Drawer figures never count it: no tender's expected falls by it, and it is not in `refundsTotalMinor` or
        `period_refunds_total_minor`. A result without it parses as before.
+       Known gap, TallyUI#1916: the closure still takes such a refund's whole tax off the Z's tax rates and counts it
+       in `refund_count`, so the Z identity in amendment 4 is off by `ownPaymentMinor` on that session's Z until #1916
+       lands. 6.18.0 is not cut without it (desk, 2026-12-07).
      - `parseCommandResult` accepts an applied result that has `serverRefs`, `register` or `refund`.
   5. **Refusal codes** (`OrderRefundRejectionCode`), each a per-command `rejected` result inside a 200:
 

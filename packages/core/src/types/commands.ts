@@ -50,7 +50,7 @@ export type OrderRefundEnvelope<P = OrderRefundPayload> =
 export interface OrderRefundResult {
   totalMinor: number;
   byMethod: Record<string, number>;
-  /** #1914: the part of totalMinor refunded to a payment the store took itself (e.g. a web order paid online), outside every till tender. Never a byMethod key and never in register figures; Σ byMethod + ownPaymentMinor = totalMinor. Absent when the store sends none. */
+  /** #1914: the part of totalMinor refunded to a payment the store took itself (e.g. a web order paid online), outside every till tender. Never a byMethod key and never in drawer figures (expected per tender, refund totals); Σ byMethod + ownPaymentMinor = totalMinor. Absent when the store sends none. */
   ownPaymentMinor?: number;
   /** The platform refunds created, summing to totalMinor. Empty only for a stock-only return: totalMinor 0 and byMethod {} (ADR-080, #1330). */
   refunds: Array<{ id: string; paymentId: string; totalMinor: number; state: string }>;
