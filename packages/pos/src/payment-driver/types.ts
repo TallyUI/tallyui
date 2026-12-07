@@ -86,6 +86,7 @@ export interface PaymentDriver {
   /**
    * Gives back money the reader took on a leg (#1662 S1b): void an authorization or reverse a capture.
    * Absent when the driver cannot; the cashier then refunds on the reader. Called only from a cashier's press.
+   * Voiding a hold the provider already cancelled answers `{ ok: true }`, also from a new driver instance (after a restart): a repeat Cancel payment after HOLD_CANCEL_NOT_SAVED relies on it (#1903).
    */
   void?(input: VoidInput): Promise<VoidResult>;
   /** One status read of a held leg (ruling B, H1): resolves the mapped result, or rejects with PaymentStateUnknownError while the outcome is still unknown. Sends no cancel. */
