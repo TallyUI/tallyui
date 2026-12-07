@@ -1,5 +1,29 @@
 # @tallyui/components
 
+## 6.18.0
+
+### Minor Changes
+
+- 1c688cb: Add `posProductColumns` and `usePosProductColumns` for WCPOS v2's till product columns, with configurable visibility and lines under the name. Catalogue's table view now accepts a `columns` prop and uses each column's sort value when available; omitting it keeps the existing trait columns.
+- b2fe9ed: Cashiers can cancel a card hold on a reopened refused sale. A provider-confirmed cancellation removes the leg from the refused sale’s Z and drawer figures and marks the draft payment as cancelled.
+
+### Patch Changes
+
+- 4e4b506: Filter pills (ProductFilterBar and OrderFilterBar) now draw their web focus ring on the rounded pill, inset, while the pill's trigger has focus. Before, the trigger drew its own square ring, and the bar's horizontal scroll clipped it to two bars, one on each side. A selected pill's Remove button keeps its own focus outline and no longer rings the pill, and the date pill no longer shows a square browser outline inside the ring.
+- Updated dependencies [a70de2e]
+- Updated dependencies [5a69072]
+- Updated dependencies [955a25a]
+- Updated dependencies [b2fe9ed]
+- Updated dependencies [95d3ce8]
+- Updated dependencies [8e1ae41]
+- Updated dependencies [1d801ac]
+- Updated dependencies [dd4358d]
+- Updated dependencies [18647be]
+  - @tallyui/pos@6.18.0
+  - @tallyui/core@6.18.0
+  - @tallyui/primitives@6.18.0
+  - @tallyui/theme@6.18.0
+
 ## 6.17.0
 
 ### Minor Changes
