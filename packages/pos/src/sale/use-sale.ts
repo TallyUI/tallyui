@@ -51,6 +51,8 @@ export const DISCOUNTS_UNSUPPORTED = 'finalize: discounts are not supported by t
 /** Every sale change refuses with this while a completion is pending (see `complete()`). */
 export const SALE_SAVING = 'This sale is being saved. Retry to finish it.';
 export const HOLD_CANCEL_NOT_SAVED = "The card payment was cancelled, but the till couldn't save that. Press Cancel payment again.";
+/** #1905: complete() refuses while a capture-barred leg still counts as captured; the cancel of that card payment has not finished. */
+export const HOLD_CANCEL_UNFINISHED = "This card payment's cancel didn't finish. Press Cancel payment again before completing the sale.";
 export type CancelReopenedHoldResult = { outcome: 'cancelled' } | { outcome: 'provider'; reason: string } | { outcome: 'refused'; error: string };
 
 function isReopenedHold(leg?: Payment): leg is Payment & { paymentIntentId: string } {
@@ -1610,6 +1612,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       if (snapshot.payments.some(isInMotion)) { setSaving(false); setError(PAYMENT_IN_MOTION); return; }
       if (couponsUnpriced()) { setSaving(false); setError(carriedCoupon() ? COUPON_CARRY_STALE : COUPONS_REPRICING); return; }
       if (snapshot.payments.some(legacyServerLeg)) { setSaving(false); setError(SERVER_LEG_BEFORE_UPDATE); return; }
+      if (snapshot.payments.some((leg) => leg.captureBarred === true && countsTowardPaid(leg))) { setSaving(false); setError(HOLD_CANCEL_UNFINISHED); return; }
       if (snapshot.reopenedFor === 'unknown_variant' && snapshot.lineItems.some((line) => line.unavailable)) {
         setSaving(false); setError({ remove: REOPEN_LINE_UNAVAILABLE, discard: REOPEN_LINE_UNAVAILABLE_DISCARD, cancel_payment: REOPEN_LINE_UNAVAILABLE_CANCEL }[goneLineWayOut(snapshot) ?? 'remove']); return;
       }

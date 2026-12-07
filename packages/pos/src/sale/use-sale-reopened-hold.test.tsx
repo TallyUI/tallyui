@@ -12,7 +12,8 @@ import { closingByRegister } from '../register/closing';
 import { registerSessionCreator } from '../register/schemas';
 import type { RegisterSessionCollection } from '../register/session-store';
 import { createTaxContext, TaxProvider } from '../tax';
-import { DISCARD_SERVER_LEG, HOLD_CANCEL_NOT_SAVED, REGISTER_CLOSING, REOPEN_SESSION_CLOSED, useSale } from './use-sale';
+import { legStatus } from '../tender/payment-legs';
+import { DISCARD_SERVER_LEG, HOLD_CANCEL_NOT_SAVED, HOLD_CANCEL_UNFINISHED, REGISTER_CLOSING, REOPEN_SESSION_CLOSED, useSale } from './use-sale';
 
 const currency = 'EUR', registerId = 'register-a', sessionId = 'session-a', capabilities = { orderCreate: 12 };
 const tax = { pricesIncludeTax: false, ratesPpm: { default: 0 } };
@@ -25,12 +26,13 @@ beforeEach(async () => {
 });
 afterEach(async () => { cleanup(); await db.remove(); });
 
-async function reopened({ cash = 0, gone = false, noIntent = false, afterClose = false, legSession = sessionId } = {}) {
+async function reopened({ cash = 0, card = 0, gone = false, noIntent = false, afterClose = false, legSession = sessionId } = {}) {
   const legId = uuidv7(), taxContext = createTaxContext(tax);
   const builder = createOrderBuilder({ currency, taxContext });
   builder.addLine({ productId: 'item', name: 'Item', unitPrice: { amount: 100, currency } });
   if (cash) builder.addPayment({ method: 'cash', amountMinor: cash });
-  builder.addPayment({ id: legId, method: 'external', captureMode: 'server', amountMinor: 100 - cash,
+  if (card > 0) builder.addPayment({ method: 'external', amountMinor: card, reference: 'Card' });
+  builder.addPayment({ id: legId, method: 'external', captureMode: 'server', amountMinor: 100 - cash - card,
     sessionId: legSession, ...(!noIntent && { paymentIntentId: 'pi_hold' }) });
   const doc = await db.pos_orders.insert({ ...finalizeOrder(builder.getSnapshot(), { capabilities, registerId }), sessionId,
     syncStatus: 'rejected', error: { code: 'unknown_variant', message: 'gone' } });
@@ -176,4 +178,66 @@ it('H14: cancelling a reopened hold refuses during a register close and succeeds
     closingByRegister.delete(registerId);
   }
   expect(await cancel()).toEqual({ outcome: 'cancelled' });
+});
+
+const failures = ['refused', 'throws', 'write refused', 'write lands'] as const;
+
+async function unfinishedCancel({ doc, leg, legId, reverse, cancel, original }: Awaited<ReturnType<typeof reopened>>, failure: typeof failures[number]) {
+  if (failure === 'refused' || failure === 'throws') {
+    if (failure === 'refused') reverse.mockResolvedValueOnce({ ok: false, reason: 'reader_busy' });
+    else reverse.mockRejectedValueOnce(new Error('offline'));
+    expect(await cancel()).toEqual({ outcome: 'provider', reason: failure === 'refused' ? 'reader_busy' : 'offline' });
+  } else if (failure === 'write refused') {
+    reverse.mockImplementationOnce(async () => { await doc.incrementalPatch({ syncStatus: 'pending' }); return { ok: true }; });
+    expect(await cancel()).toEqual({ outcome: 'refused', error: HOLD_CANCEL_NOT_SAVED });
+    await doc.incrementalPatch({ syncStatus: 'rejected' });
+  } else {
+    const latest = doc.getLatest(), modify = latest.incrementalModify.bind(latest), amount = leg().amountMinor;
+    const spy = vi.spyOn(latest, 'incrementalModify').mockImplementationOnce(async modifier => {
+      await modify(modifier);
+      throw new Error('save rejected after write');
+    });
+    try {
+      expect(await cancel()).toEqual({ outcome: 'refused', error: HOLD_CANCEL_NOT_SAVED });
+    } finally {
+      spy.mockRestore();
+    }
+    expect((await original()).payments.find(payment => payment.id === legId)).toMatchObject({ amountMinor: 0, holdCancelledMinor: amount });
+  }
+  expect(leg().captureBarred).toBe(true);
+  expect(legStatus(leg())).toBe('captured');
+}
+
+it.each(['hold', 'cash', 'card'].flatMap(mix => failures.map(failure => ({ mix, failure }))))('H15: $mix / $failure', async ({ mix, failure }) => {
+  const setup = await reopened({ cash: mix === 'cash' ? 40 : 0, card: mix === 'card' ? 30 : 0 });
+  const { sale, doc } = setup;
+  await unfinishedCancel(setup, failure);
+  const payments = sale.current.order.payments.map(payment => ({ ...payment }));
+  await act(async () => sale.current.complete());
+  expect(sale.current.error).toBe(HOLD_CANCEL_UNFINISHED);
+  expect((await db.pos_orders.find().exec()).map(row => row.id)).toEqual([doc.id]);
+  expect(sale.current.order.payments).toStrictEqual(payments);
+});
+
+it.each([{ test: 'H16', failure: 'write lands' }, { test: 'H17', failure: 'throws' }] as const)('$test: retry after $failure completes with cash only', async ({ failure }) => {
+  const setup = await reopened({ cash: 40 }), { sale, doc, legId, reverse, original } = setup;
+  await unfinishedCancel(setup, failure);
+  const again = vi.fn<NonNullable<PaymentDriver['void']>>().mockResolvedValue({ ok: true });
+  expect(await act(async () => sale.current.cancelReopenedHold({ legId, driver: { ...createSimulatedDriver(), void: again } }))).toEqual({ outcome: 'cancelled' });
+  expect(again.mock.calls).toEqual(reverse.mock.calls);
+  act(() => { sale.current.addTender({ method: 'cash', amountMinor: 60 }); });
+  await act(async () => sale.current.complete());
+  const successor = (await db.pos_orders.find().exec()).find(row => row.id !== doc.id);
+  expect(successor?.payments).toMatchObject([{ method: 'cash', amountMinor: 40 }, { method: 'cash', amountMinor: 60 }]);
+  expect((await original()).payments.find(payment => payment.id === legId)).toMatchObject({ amountMinor: 0, holdCancelledMinor: 60 });
+});
+
+it('H18: a barred voided hold does not block completion', async () => {
+  const { sale, doc, leg, cancel } = await reopened({ cash: 40 });
+  expect(await cancel()).toEqual({ outcome: 'cancelled' });
+  expect(leg()).toMatchObject({ captureBarred: true, status: 'voided' });
+  act(() => { sale.current.addTender({ method: 'cash', amountMinor: 60 }); });
+  await act(async () => sale.current.complete());
+  expect(sale.current.error).toBeNull();
+  expect((await db.pos_orders.find().exec()).find(row => row.id !== doc.id)?.saleId).toBe(doc.id);
 });
