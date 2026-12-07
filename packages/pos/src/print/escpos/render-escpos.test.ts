@@ -264,6 +264,12 @@ describe('renderEscpos: money and cut (vendurepos thermal bug)', () => {
     }
   });
 
+  it('T5b: a long tax ID label shares one line with its value on 58 mm', () => {
+    const customerTaxIds = [{ label: 'Codice Fiscale', value: 'RSSMRA85T10A562S' }];
+    const lines = strip(encodeThermalTemplate(template, { ...data, customerTaxIds }));
+    expect(lines).toContainEqual(expect.stringMatching(/^Codice Fiscale\s+RSSMRA85T10A562S$/));
+  });
+
   it.each([['58mm', 32], ['80mm', 48]] as const)('M1 right-aligns the cp437 total on %s', (paper, columns) => {
     const lines = strip(encodeThermalTemplate(DEFAULT_RECEIPT_TEMPLATES[paper], data));
     expect(lines.join('\n')).not.toContain('?');

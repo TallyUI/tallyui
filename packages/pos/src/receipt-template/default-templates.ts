@@ -31,7 +31,7 @@ function receiptTemplate(columns: number, labelWidth: number, amountWidth: numbe
   <row><col width="${labelWidth}">Customer</col><col width="*" align="right">{{customer}}</col></row>
   {{/customer}}
   {{#customerTaxIds}}
-  <row><col width="${labelWidth}">{{label}}</col><col width="*" align="right">{{value}}</col></row>
+  <row><col width="*">{{label}}</col><col width="${amountWidth}" fit="content" align="right">{{value}}</col></row>
   {{/customerTaxIds}}
   <line style="dashed" />
   {{#lines}}

@@ -283,6 +283,13 @@ describe('buildReceiptData', () => {
     });
   });
 
+  it('T1b: an own label beats the built-in label, and a prototype key is no type', () => {
+    const custom = { type: 'gb_vat', value: 'X1', label: 'Company reg' };
+    const prototypeKey = { type: 'constructor', value: 'Y1' };
+    const customer = { id: 'c1', name: 'Alice', taxIds: [custom, prototypeKey] };
+    expect(buildReceiptData({ ...baseOrder, customer }, config).header.customerTaxIds).toStrictEqual([custom, { ...prototypeKey, label: 'Tax ID' }]);
+  });
+
   it('T2: no tax IDs, no key; a blank own label uses the built-in label', () => {
     const alice = { id: 'c1', name: 'Alice' };
     for (const customer of [{ ...alice, taxIds: [] }, alice, null]) {

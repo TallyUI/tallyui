@@ -21,7 +21,7 @@ export interface ReceiptTemplateData {
   cashier: string;
   register: string;
   customer: string;
-  customerTaxIds: { label: string; value: string }[];
+  customerTaxIds?: { label: string; value: string }[];
   lines: ReceiptTemplateLine[];
   subtotal: string;
   lineDiscount: string;

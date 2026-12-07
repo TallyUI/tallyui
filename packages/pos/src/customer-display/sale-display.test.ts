@@ -137,6 +137,18 @@ function realLink() {
 }
 
 describe('createSaleDisplayPublisher', () => {
+  it("T9: the customer display is not sent the customer's tax IDs", () => {
+    const { link, calls } = recorder();
+    const sale = newSale();
+    sale.setCustomer({ id: 'c1', name: 'Alice', taxIds: [{ type: 'gb_vat', value: 'GB123456789' }] });
+    sale.addPayment({ method: 'cash', amountMinor: sale.getSnapshot().totalMinor });
+    const order = sale.getSnapshot();
+    createSaleDisplayPublisher(link).update({ order, stage: receiptStage(order) });
+    const header = calls[0][1]!.header;
+    expect(header.customer).toBe('Alice');
+    expect(header).not.toHaveProperty('customerTaxIds');
+  });
+
   it('1: shows a cart with one line', () => {
     const { link, calls } = recorder();
     createSaleDisplayPublisher(link, { receipt: { storeName: 'Corner Shop' } }).update({ order: newSale().getSnapshot(), stage: cart });

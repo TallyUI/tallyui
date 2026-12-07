@@ -94,6 +94,8 @@ export function createSaleDisplayPublisher(link: DisplayLink, options: SaleDispl
       const cuts = completed ? undefined : payBackCuts(shown, options.receipt?.paymentMethods ?? defaultPaymentMethods()); // finalize.ts's own fallback, so the display plans what finalize cuts
       const receipt = completed ? buildReceiptData(input, config, stage.posOrder) : cuts?.length
         ? buildReceiptData(input, config, { payments: markPayBackCuts(input.payments as PosOrder['payments'], cuts) }) : buildReceiptData(input, config);
+      // The display renders no tax IDs, so they are not sent to it.
+      delete receipt.header.customerTaxIds;
       // A switch to another sale is never a payment event.
       const event = sameOrder ? derivePaymentEvent(prior?.payments ?? [], shown.payments, prior?.completed ?? false,
         completed, shown.balanceDueMinor, options) : null;
