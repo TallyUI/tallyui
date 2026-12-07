@@ -497,3 +497,23 @@ it('Z26: after the cap rises, a pre-filled external leg in the cart cannot final
   tender(result, 'external');
   expect((await complete(result)).totalMinor).toBe(baseTotal);
 });
+
+it('Z26b: after the cap rises, a pre-filled external leg in the cart lets in no new money', async () => {
+  const { result, rerender } = await resumed(10, moved);
+  act(() => result.current.setTender({ method: 'external', amountMinor: result.current.order.totalMinor }));
+  expect(result.current.error).toBeNull();
+  rerender({ cap: 11 });
+  expect(result.current.order.paidMinor).toBe(result.current.order.totalMinor);
+
+  expect(result.current.stage.kind).toBe('cart');
+  const beforeAdd = amounts(result.current.order);
+  act(() => { expect(result.current.addTender({ method: 'cash', amountMinor: 100 })).toBeNull(); });
+  expect(result.current.error).toBe(ADDRESS_ZONE_UNKNOWN);
+  expect(amounts(result.current.order)).toStrictEqual(beforeAdd);
+
+  expect(result.current.stage.kind).toBe('cart');
+  const beforeSet = amounts(result.current.order);
+  act(() => result.current.setTender({ method: 'external', amountMinor: beforeSet.totalMinor }));
+  expect(result.current.error).toBe(ADDRESS_ZONE_UNKNOWN);
+  expect(amounts(result.current.order)).toStrictEqual(beforeSet);
+});
