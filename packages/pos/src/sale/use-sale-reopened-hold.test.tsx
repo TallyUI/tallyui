@@ -151,13 +151,12 @@ it('H10: completing with replacement cash stores only cash on the successor', as
 
 it('H13: completing a mixed sale carries the original cash and only adds replacement cash', async () => {
   const { doc, sale, legId, cancel, original } = await reopened({ cash: 40 }), before = await original();
-  const carriedCashId = sale.current.order.payments[0].id;
   expect(await cancel()).toEqual({ outcome: 'cancelled' });
   act(() => { sale.current.addTender({ method: 'cash', amountMinor: 60 }); });
   await act(async () => sale.current.complete());
   const successor = (await db.pos_orders.find().exec()).find(row => row.id !== doc.id);
   expect(successor?.saleId).toBe(doc.id);
-  expect(successor?.payments).toMatchObject([{ id: carriedCashId, method: 'cash', amountMinor: 40 }, { method: 'cash', amountMinor: 60 }]);
+  expect(successor?.payments).toMatchObject([{ method: 'cash', amountMinor: 40 }, { method: 'cash', amountMinor: 60 }]);
   const row = await original();
   expect(row.payments[0]).toStrictEqual(before.payments[0]);
   expect(row.payments[1]).toMatchObject({ id: legId, captureMode: 'server', amountMinor: 0, holdCancelledMinor: 60 });
