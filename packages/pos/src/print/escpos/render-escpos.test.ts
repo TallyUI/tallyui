@@ -1,10 +1,11 @@
 // @vitest-environment node
 import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { encodeThermalTemplate as entryEncode, renderEscpos as entryRender } from '../../index';
 import type { ReceiptData } from '../../receipt/types';
 import { DEFAULT_RECEIPT_TEMPLATES } from '../../receipt-template/default-templates';
 import { parseXml } from '../../receipt-template/parse-xml';
+import { renderHtml } from '../../receipt-template/render-html';
 import { receiptTemplateData } from '../../receipt-template/template-data';
 import { encodeEscPos } from './encode';
 import { encodeThermalTemplate, renderEscpos, type RenderEscposOptions } from '../index';
@@ -349,5 +350,110 @@ describe('encodeThermalTemplate', () => {
     expect(encodeThermalTemplate('<receipt paper-width="32"><text>{{name}}</text></receipt>', { name: 'Ada' }))
       .toEqual(renderEscpos(parseXml('<receipt paper-width="32"><text>Ada</text></receipt>')));
     expect([entryRender, entryEncode]).toEqual([renderEscpos, encodeThermalTemplate]);
+  });
+});
+
+describe('THERMAL-AMOUNT-COLUMN', () => {
+  const pair = (columns: number, cells: string) => `<receipt paper-width="${columns}"><row>${cells}</row></receipt>`;
+  const fit = 'width="12" fit="content" align="right"';
+  const wide = pair(32, `<col width="*">Total</col><col ${fit}>CZK 12,345.67</col>`);
+
+  it('A1 keeps a wide amount together', () => {
+    expect(strip(render(wide))).toEqual(['Total' + ' '.repeat(14) + 'CZK 12,345.67']);
+  });
+
+  it('A2 gives the tender label the remaining columns', () => {
+    const xml = pair(32, `<col width="*">Card terminal 1234567</col><col ${fit}>EUR 99.00</col>`);
+    expect(strip(render(xml))).toEqual(['Card terminal 1234567  EUR 99.00']);
+  });
+
+  it('A3 wraps the tax label with a space reserved before the amount', () => {
+    const xml = pair(32, `<col width="*">Standard rate value added tax 20%</col><col ${fit}>EUR 10,000.00</col>`);
+    expect(strip(render(xml))).toEqual(['Standard rate'.padEnd(32), 'value added tax'.padEnd(32), '20%'.padEnd(18) + ' EUR 10,000.00']);
+  });
+
+  it.each([['A4', fit], ['A4b', 'width="12" fit="content"']])('%s gives an empty fit cell zero columns', (_, attrs) => {
+    const label = 'x'.repeat(15) + ' ' + 'y'.repeat(16);
+    expect(strip(render(pair(32, `<col width="*">${label}</col><col ${attrs}></col>`)))).toEqual([label]);
+  });
+
+  it('A5 prints an oversized amount below its label', () => {
+    const xml = pair(10, '<col width="*">Total</col><col width="4" fit="content" align="right">EUR 12,345.67</col>');
+    expect(strip(render(xml))).toEqual(['Total     ', '       EUR', ' 12,345.67']);
+  });
+
+  it('A6 parses only the exact content fit attribute', () => {
+    const [row] = parseXml('<receipt><row><col width="12" fit="content">a</col><col width="12" fit="other">b</col></row></receipt>').children;
+    if (row.type !== 'row') throw new Error('Expected row');
+    expect(row.children[0].fit).toBe('content');
+    expect(row.children[1]).not.toHaveProperty('fit');
+  });
+
+  it('H1 sizes only fit spans by content in HTML', () => {
+    expect(renderHtml(parseXml(wide))).toContain('flex: 0 0 auto; padding-left: 1ch; white-space: pre; text-align: right');
+    expect(renderHtml(parseXml(pair(32, '<col width="*">a</col><col width="12" align="right">b</col>')))).toContain('flex: 0 0 12ch');
+  });
+
+  const big = (currency: string): ReceiptData => ({
+    schemaVersion: '1.4.0', currency,
+    software: { name: 'TallyUI', plugin_version: '', app_version: '3.12.0', app_build: '', platform: 'web' },
+    header: { storeName: 'Corner Cafe', orderNumber: '1001', date: '2026-11-10T09:30:00.000Z' },
+    register: { id: '', name: '' },
+    fiscal: { document_type: 'sale', is_reprint: false, reprint_count: 0, qr_payload: '' },
+    lineItems: [{
+      name: 'Tea', sku: 'TEA', quantity: 10, unitPriceMinor: 150000, lineTotalMinor: 1500000, displayAmountMinor: 1500000,
+      displayDiscounts: [],
+    }],
+    fees: [], shipping: [], discounts: [], orderDiscountMinor: 0,
+    totals: { taxInclusive: false, subtotalMinor: 1500000, discountMinor: 0, taxLines: [], taxMinor: 0, totalMinor: 1500000 },
+    payments: [{ method: 'external', reference: 'pi_1234', amountMinor: 1500000 }], changeDueMinor: 0, footer: {},
+  });
+  const formatDate = (iso: string) => iso.slice(0, 10);
+  const papers = [['58mm', 32], ['80mm', 48]] as const;
+  const amounts = [['EUR', 'EUR 15,000.00'], ['CZK', 'CZK 15,000.00']] as const;
+  it.each(papers.flatMap(([paper, columns]) => amounts.map(([currency, amount]) => [paper, columns, currency, amount] as const)))(
+    'T1 keeps wide amounts whole on %s (%i columns, %s)', (paper, columns, currency, amount) => {
+      const lines = strip(encodeThermalTemplate(DEFAULT_RECEIPT_TEMPLATES[paper], receiptTemplateData(big(currency), { formatDate })));
+      for (const line of lines) expect(line.length).toBeLessThanOrEqual(columns);
+      expect(lines.filter((line) => line.endsWith(' ' + amount))).toHaveLength(4);
+      expect(lines.find((line) => line.startsWith('Total'))).toBe('Total' + ' '.repeat(columns - 5 - amount.length) + amount);
+      expect(lines.join('\n')).not.toMatch(/\d(EUR|CZK)/);
+      const label = columns - amount.length - 1;
+      const tender = lines.findIndex((line) => line.startsWith('Card terminal'));
+      if ('Card terminal pi_1234'.length <= label) {
+        expect(lines[tender]).toBe('Card terminal pi_1234'.padEnd(label) + ' ' + amount);
+      } else {
+        expect(lines[tender]).toBe('Card terminal'.padEnd(columns));
+        expect(lines[tender + 1]).toBe('pi_1234'.padEnd(label) + ' ' + amount);
+      }
+    },
+  );
+
+  const polishLocale = () => {
+    const Real = Intl.NumberFormat;
+    vi.spyOn(Intl, 'NumberFormat').mockImplementation(function (locales?: Intl.LocalesArgument, options?: Intl.NumberFormatOptions) {
+      return new Real(locales ?? 'pl-PL', options);
+    } as unknown as typeof Intl.NumberFormat);
+  };
+  afterEach(() => { vi.restoreAllMocks(); });
+
+  it.each([['58mm', 32, 'cp437'], ['80mm', 48, 'cp858']] as const)('T2 prints the Polish ISO amount on %s (%i columns, %s)', (paper, columns, page) => {
+    polishLocale();
+    const data = receiptTemplateData(big('PLN'), { formatDate, escposCodePage: page });
+    const lines = strip(encodeThermalTemplate(DEFAULT_RECEIPT_TEMPLATES[paper], data, { codePage: page }), resolveCodePage(page));
+    const code = new Intl.NumberFormat('pl-PL', { style: 'currency', currency: 'PLN', currencyDisplay: 'code' }).format(15000).replace(/[\u00A0\u202F]/g, ' ');
+    expect(data.total.replace(/[\u00A0\u202F]/g, ' ')).toBe(code);
+    expect(lines.join('\n')).not.toContain('?');
+    expect(lines.find((line) => line.startsWith('Total'))).toBe('Total' + ' '.repeat(columns - 5 - code.length) + code);
+  });
+
+  it('T3 keeps the default symbol and respects a host formatter', () => {
+    polishLocale();
+    expect(receiptTemplateData(big('PLN'), { formatDate }).total).toMatch(/zł$/);
+    expect(receiptTemplateData(big('PLN'), { formatDate, escposCodePage: 'cp437', formatMoney: () => 'HOST' }).total).toBe('HOST');
+  });
+
+  it('T4 leaves template data unchanged for a foldable currency', () => {
+    expect(receiptTemplateData(big('EUR'), { formatDate, escposCodePage: 'cp437' })).toStrictEqual(receiptTemplateData(big('EUR'), { formatDate }));
   });
 });

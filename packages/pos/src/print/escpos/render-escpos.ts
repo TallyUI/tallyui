@@ -62,9 +62,27 @@ export function renderEscpos(ast: ReceiptNode, options: RenderEscposOptions = {}
       emit(' '.repeat(indent) + part, [...styles.slice(0, indent), ...partStyles], align, scale);
     }
   };
-  const row = (cols: ColNode[]) => {
-    const widths = rowWidths(cols, Math.floor(columns / style.width));
-    const texts = cols.map((col) => foldText(extractText(col.children).split(BREAK).join(' '), page));
+  const row = (children: ColNode[]): void => {
+    const scaled = Math.floor(columns / style.width);
+    const texts = children.map((col) => {
+      const text = foldText(extractText(col.children).split(BREAK).join(' '), page);
+      return col.fit === 'content' ? text.trim() : text;
+    });
+    const cols = children.map((col, index) => col.fit !== 'content' ? col
+      : { ...col, width: texts[index] ? texts[index].length + 1 : 0 });
+    if (cols.some((col) => col.fit === 'content') && cols.reduce((sum, col) => sum + (col.width === '*' ? 1 : col.width), 0) > scaled) {
+      row(cols.filter((col) => col.fit !== 'content'));
+      const width = Math.max(1, scaled);
+      cols.forEach((col, index) => {
+        if (col.fit !== 'content' || !texts[index]) return;
+        for (const part of wrapText(texts[index], width)) {
+          sync(style);
+          out.text((col.align === 'right' ? part.padStart(width) : part.padEnd(width)) + '\n');
+        }
+      });
+      return;
+    }
+    const widths = rowWidths(cols, scaled);
     texts.forEach((text, index) => {
       if (cols[index].width === '*') return;
       const longest = text.split(' ').reduce((max, word) => Math.max(max, word.length), 0);
@@ -79,6 +97,7 @@ export function renderEscpos(ast: ReceiptNode, options: RenderEscposOptions = {}
     });
     const cells = cols.map((col, i) => {
       const text = texts[i];
+      if (col.fit === 'content' && !text) return [''];
       const indent = col.align === 'left' ? Math.min(leading(text), widths[i] - 1) : 0;
       return wrapText(text.slice(leading(text)), widths[i] - indent).map((cell) =>
         col.align === 'left' ? (' '.repeat(indent) + cell).padEnd(widths[i]) : cell.padStart(widths[i]));

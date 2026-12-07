@@ -32,6 +32,8 @@ export interface RowNode { type: 'row'; children: ColNode[] }
 export interface ColNode {
   type: 'col';
   width: number | '*';
+  /** Size the column to its text plus one space before it; the text is never wrapped (renderEscpos, renderHtml). */
+  fit?: 'content';
   align: 'left' | 'right';
   children: ThermalNode[];
 }

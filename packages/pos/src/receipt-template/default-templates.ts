@@ -36,39 +36,39 @@ function receiptTemplate(columns: number, labelWidth: number, amountWidth: numbe
   {{#options}}
   <text>  {{text}}</text>
   {{/options}}
-  <row><col width="*">  {{detail}}</col><col width="${amountWidth}" align="right">{{amount}}</col></row>
+  <row><col width="*">  {{detail}}</col><col width="${amountWidth}" fit="content" align="right">{{amount}}</col></row>
   {{#discounts}}
-  <row><col width="*">  {{label}}</col><col width="${amountWidth}" align="right">{{amount}}</col></row>
+  <row><col width="*">  {{label}}</col><col width="${amountWidth}" fit="content" align="right">{{amount}}</col></row>
   {{/discounts}}
   {{/lines}}
   <line style="dashed" />
-  <row><col width="*">Subtotal</col><col width="${amountWidth}" align="right">{{subtotal}}</col></row>
+  <row><col width="*">Subtotal</col><col width="${amountWidth}" fit="content" align="right">{{subtotal}}</col></row>
   {{#lineDiscount}}
-  <row><col width="*">Line discounts</col><col width="${amountWidth}" align="right">{{lineDiscount}}</col></row>
+  <row><col width="*">Line discounts</col><col width="${amountWidth}" fit="content" align="right">{{lineDiscount}}</col></row>
   {{/lineDiscount}}
   {{#orderDiscount}}
-  <row><col width="*">Order discount</col><col width="${amountWidth}" align="right">{{orderDiscount}}</col></row>
+  <row><col width="*">Order discount</col><col width="${amountWidth}" fit="content" align="right">{{orderDiscount}}</col></row>
   {{/orderDiscount}}
   {{#charges}}
-  <row><col width="*">{{label}}</col><col width="${amountWidth}" align="right">{{amount}}</col></row>
+  <row><col width="*">{{label}}</col><col width="${amountWidth}" fit="content" align="right">{{amount}}</col></row>
   {{/charges}}
   {{#taxes}}
-  <row><col width="*">{{label}}</col><col width="${amountWidth}" align="right">{{amount}}</col></row>
+  <row><col width="*">{{label}}</col><col width="${amountWidth}" fit="content" align="right">{{amount}}</col></row>
   {{/taxes}}
-  <bold><row><col width="*">Total</col><col width="${amountWidth}" align="right">{{total}}</col></row></bold>
+  <bold><row><col width="*">Total</col><col width="${amountWidth}" fit="content" align="right">{{total}}</col></row></bold>
   <line />
   {{#payments}}
-  <row><col width="*">{{method}}{{#reference}} {{reference}}{{/reference}}</col><col width="${amountWidth}" align="right">{{amount}}</col></row>
+  <row><col width="*">{{method}}{{#reference}} {{reference}}{{/reference}}</col><col width="${amountWidth}" fit="content" align="right">{{amount}}</col></row>
   {{/payments}}
   {{#change}}
-  <row><col width="*">Change</col><col width="${amountWidth}" align="right">{{change}}</col></row>
+  <row><col width="*">Change</col><col width="${amountWidth}" fit="content" align="right">{{change}}</col></row>
   {{/change}}
   {{#paidBack}}
-  <row><col width="*">{{label}}</col><col width="${amountWidth}" align="right">{{amount}}</col></row>
+  <row><col width="*">{{label}}</col><col width="${amountWidth}" fit="content" align="right">{{amount}}</col></row>
   {{/paidBack}}
   {{^paidBack}}
   {{#refundDue}}
-  <row><col width="*">Refund due</col><col width="${amountWidth}" align="right">{{refundDue}}</col></row>
+  <row><col width="*">Refund due</col><col width="${amountWidth}" fit="content" align="right">{{refundDue}}</col></row>
   {{/refundDue}}
   {{/paidBack}}
   {{#note}}

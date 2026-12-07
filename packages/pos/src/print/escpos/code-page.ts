@@ -1,3 +1,5 @@
+import { formatMoney, moneyToMajor } from '@tallyui/core';
+
 /**
  * Character tables for ESC/POS text. WCPOS v2 (monorepo main) leaves the code page to
  * `@point-of-sale/receipt-printer-encoder`; here two fixed tables cover Latin receipts without a dependency.
@@ -58,4 +60,14 @@ export function foldText(text: string, page: EscPosCodePage): string {
     const base = char.normalize('NFD').replace(/[\u0300-\u036F]/g, '');
     return PRINTABLE_ASCII.test(base) ? base : '?';
   }).join('');
+}
+
+/** v2 format-money.ts: money for `page`; when the page cannot print the formatted currency symbol, the ISO code instead. */
+export function escposMoney(page: EscPosCodePage): (minor: number, currency: string) => string {
+  return (minor, currency) => {
+    const formatted = formatMoney({ amount: minor, currency }) ?? '';
+    if (!foldText(formatted, page).includes('?')) return formatted;
+    return new Intl.NumberFormat(undefined, { style: 'currency', currency, currencyDisplay: 'code' })
+      .format(moneyToMajor({ amount: minor, currency }));
+  };
 }
