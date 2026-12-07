@@ -116,16 +116,18 @@ it('H7: the original leg must belong to the open session', async () => {
   expect(sale.current.order).toStrictEqual(draft);
 });
 
-it('H8: a changed original refuses the write; another confirmed cancel can record it', async () => {
-  const { sale, doc, leg, reverse, cancel, original } = await reopened();
+it('H8: a changed original refuses the write; a confirmed cancel from a new driver records it', async () => {
+  const { sale, doc, leg, legId, reverse, cancel, original } = await reopened();
   reverse.mockImplementationOnce(async () => { await doc.incrementalPatch({ syncStatus: 'pending' }); return { ok: true }; });
   expect(await cancel()).toEqual({ outcome: 'refused', error: HOLD_CANCEL_NOT_SAVED });
   expect(sale.current.error).toBe(HOLD_CANCEL_NOT_SAVED);
   expect(leg().status).not.toBe('voided');
   expect((await original()).payments[0].amountMinor).toBe(100);
   await doc.incrementalPatch({ syncStatus: 'rejected' });
-  expect(await cancel()).toEqual({ outcome: 'cancelled' });
-  expect(reverse).toHaveBeenCalledTimes(2);
+  const again = vi.fn<NonNullable<PaymentDriver['void']>>().mockResolvedValue({ ok: true });
+  expect(await act(async () => sale.current.cancelReopenedHold({ legId, driver: { ...createSimulatedDriver(), void: again } }))).toEqual({ outcome: 'cancelled' });
+  expect(reverse).toHaveBeenCalledTimes(1);
+  expect(again.mock.calls).toEqual(reverse.mock.calls);
   expect((await original()).payments[0]).toMatchObject({ amountMinor: 0, holdCancelledMinor: 100 });
   expect(leg().status).toBe('voided');
   expect(sale.current.error).toBeNull();
