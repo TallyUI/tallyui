@@ -416,3 +416,48 @@ it.each(['in motion', 'captured', 'below 11'] as const)('Z22: tender still accep
   act(() => { expect(result.current.addTender({ method: 'cash', amountMinor: 100 })).toEqual(expect.any(String)); });
   expect(result.current.error).toBeNull();
 });
+
+it('Z23: a pre-filled external leg does not allow new money after the captured cash is voided', async () => {
+  const { result } = await resumed(11, moved, true);
+  tender(result, 'external');
+  const cash = result.current.order.payments.find((p) => p.method === 'cash');
+  expect(cash).toBeDefined();
+  act(() => { expect(result.current.voidTender(cash!.id)).toBe(true); });
+  expect(result.current.stage.kind).toBe('tender');
+  expect(result.current.order.payments.some((p) => p.method === 'external')).toBe(true);
+
+  const beforeAdd = amounts(result.current.order);
+  act(() => { expect(result.current.addTender({ method: 'cash', amountMinor: 500 })).toBeNull(); });
+  expect(result.current.error).toBe(ADDRESS_ZONE_UNKNOWN);
+  expect(amounts(result.current.order)).toStrictEqual(beforeAdd);
+
+  const beforeSet = amounts(result.current.order);
+  act(() => result.current.setTender({ method: 'external', amountMinor: beforeSet.totalMinor }));
+  expect(result.current.error).toBe(ADDRESS_ZONE_UNKNOWN);
+  expect(amounts(result.current.order)).toStrictEqual(beforeSet);
+});
+
+it('Z24: after the cap rises, a fully pre-filled external tender cannot finalize until Back and Clear', async () => {
+  const { result, rerender } = await resumed(10, moved);
+  tender(result, 'external');
+  rerender({ cap: 11 });
+  expect(result.current.stage.kind).toBe('tender');
+  expect(result.current.order.paidMinor).toBe(result.current.order.totalMinor);
+
+  const beforeSet = amounts(result.current.order);
+  act(() => result.current.setTender({ method: 'external', amountMinor: beforeSet.totalMinor }));
+  expect(result.current.error).toBe(ADDRESS_ZONE_UNKNOWN);
+  expect(amounts(result.current.order)).toStrictEqual(beforeSet);
+
+  const beforeComplete = amounts(result.current.order);
+  await act(async () => { await result.current.complete(); });
+  expect(result.current.stage.kind).toBe('tender');
+  expect(result.current.error).toBe(ADDRESS_ZONE_UNKNOWN);
+  expect(amounts(result.current.order)).toStrictEqual(beforeComplete);
+
+  act(() => result.current.cancelTender());
+  expect(result.current.stage.kind).toBe('cart');
+  clear(result);
+  tender(result, 'external');
+  expect((await complete(result)).totalMinor).toBe(baseTotal);
+});
