@@ -48,6 +48,16 @@ function rows(html: string): string[] {
 }
 
 describe('receipt templates', () => {
+  it("T4: the customer's tax IDs print right under the customer", () => {
+    const gb = { type: 'gb_vat', value: 'GB123456789' };
+    const z9 = { type: 'zz_unknown', value: 'Z9' };
+    const header = { ...fixture.header, customer: 'Alice', customerTaxIds: [{ ...gb, label: 'VAT No.' }, { ...z9, label: 'Tax ID' }] };
+    const rendered = rows(renderReceiptHtml({ ...fixture, header }, options));
+    const start = rendered.indexOf('Customer | Alice');
+    expect(rendered.slice(start, start + 3)).toStrictEqual(['Customer | Alice', 'VAT No. | GB123456789', 'Tax ID | Z9']);
+    expect(receiptTemplateData(fixture).customerTaxIds).toStrictEqual([]);
+  });
+
   it('renders the key lines of an 80 mm receipt', () => {
     const html = renderReceiptHtml(fixture, options);
     for (const text of ['width: 48ch', 'Corner Cafe', 'Receipt', 'Espresso', 'Size: Large', 'Muffin', 'Thank you']) {

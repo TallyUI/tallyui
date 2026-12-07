@@ -251,6 +251,19 @@ describe('renderEscpos: money and cut (vendurepos thermal bug)', () => {
   const data = receiptTemplateData(receipt, { formatDate });
   const template = DEFAULT_RECEIPT_TEMPLATES['58mm'];
 
+  it("T5: both ESC/POS paths print the customer's tax IDs after the customer", () => {
+    const gb = { type: 'gb_vat', value: 'GB123456789' };
+    const sale = { ...receipt, header: { ...receipt.header, customer: 'Alice', customerTaxIds: [{ ...gb, label: 'VAT No.' }] } };
+    for (const bytes of [encodeEscPos(sale, { columns: 48, formatDate }),
+      encodeThermalTemplate(DEFAULT_RECEIPT_TEMPLATES['80mm'], receiptTemplateData(sale, { formatDate }))]) {
+      const lines = strip(bytes);
+      const customer = lines.findIndex((line) => /^Customer\s+Alice$/.test(line));
+      expect(customer).toBeGreaterThanOrEqual(0);
+      expect(lines[customer + 1]).toMatch(/^VAT No\.\s+GB123456789$/);
+      expect(lines.indexOf('Tea')).toBeGreaterThan(customer + 1);
+    }
+  });
+
   it.each([['58mm', 32], ['80mm', 48]] as const)('M1 right-aligns the cp437 total on %s', (paper, columns) => {
     const lines = strip(encodeThermalTemplate(DEFAULT_RECEIPT_TEMPLATES[paper], data));
     expect(lines.join('\n')).not.toContain('?');

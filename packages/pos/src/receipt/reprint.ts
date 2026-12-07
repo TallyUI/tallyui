@@ -1,4 +1,4 @@
-import type { StoreOrder } from '@tallyui/core';
+import type { CustomerTaxId, StoreOrder } from '@tallyui/core';
 import { noteDelivery } from '../pos-order/note-delivery';
 import { refundDueOf } from '../pos-order/refund-due';
 import type { PosOrder } from '../pos-order/types';
@@ -6,6 +6,7 @@ import { roundMicrosToMinor, taxLinesByRate } from '../tax/exact';
 import { recordedTaxByRate, storedCharges, taxedLinesFor } from '../tax/taxed-lines';
 import { receiptPayBack, receiptRounding } from './build-receipt-data';
 import { carriedRows } from './carried-rows';
+import { receiptCustomerTaxIds } from './customer-tax-ids';
 import type { ReceiptConfig, ReceiptData, ReceiptLineItem } from './types';
 import { DEFAULT_SOFTWARE_NAME, RECEIPT_SCHEMA_VERSION } from './types';
 import { wooGrossMinor } from './woo-gross';
@@ -14,8 +15,9 @@ import { wooGrossMinor } from './woo-gross';
  * The blocks every reprint shares with `buildReceiptData`. `fiscal.reprint_count` is this reprint's ordinal, starting
  * at 1: the app passes `fiscal: { reprint_count: n }` for its n-th reprint.
  */
-function reprintBlocks(config: ReceiptConfig, customer: { name?: string; email?: string } | null) {
+function reprintBlocks(config: ReceiptConfig, customer: { name?: string; email?: string; taxIds?: readonly CustomerTaxId[] } | null) {
   const name = customer?.name || customer?.email;
+  const customerTaxIds = receiptCustomerTaxIds(customer?.taxIds);
   return {
     schemaVersion: RECEIPT_SCHEMA_VERSION,
     software: { name: DEFAULT_SOFTWARE_NAME, plugin_version: '', app_version: '', app_build: '', platform: '', ...config.software },
@@ -23,7 +25,7 @@ function reprintBlocks(config: ReceiptConfig, customer: { name?: string; email?:
     fiscal: { document_type: 'sale' as const, is_reprint: true, reprint_count: 1, qr_payload: '', ...config.fiscal },
     header: {
       storeName: config.storeName, storeAddress: config.storeAddress, cashier: config.cashier,
-      ...(name ? { customer: name } : {}), register: config.register,
+      ...(name ? { customer: name } : {}), ...(customerTaxIds ? { customerTaxIds } : {}), register: config.register,
     },
   };
 }

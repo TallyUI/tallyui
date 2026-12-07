@@ -517,7 +517,7 @@ const receipt = buildReceiptData(order, {
   taxLabels: { 100000: 'GST 10%', 50000: 'Reduced GST 5%' },
 });
 
-// receipt.header  — store name, address, order number, date, cashier, register
+// receipt.header  — store name, address, order number, date, cashier, customer, customer tax IDs (customerTaxIds), register
 // receipt.lineItems — name, sku, quantity, unitPriceMinor, lineTotalMinor
 // receipt.discounts — label, amountMinor
 // receipt.totals — taxInclusive, subtotalMinor (before discounts), discountMinor, taxLines[], taxMinor, totalMinor: the display figures (ADR-063); taxExempt (optional: an exempt order with zero tax, shown as one "Tax exempt" row)

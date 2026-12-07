@@ -265,6 +265,33 @@ describe('receipt schema 1.4 blocks', () => {
 });
 
 describe('buildReceiptData', () => {
+  const gb = { type: 'gb_vat', value: 'GB123456789' };
+  const z9 = { type: 'zz_unknown', value: 'Z9' };
+
+  it("T1: the header carries the customer's tax IDs with resolved labels", () => {
+    const guestHeader = {
+      storeName: 'Test Coffee Shop', storeAddress: '123 Main St', orderNumber: 'order-001',
+      date: '2026-02-26T10:00:00Z', cashier: 'Bob', register: 'POS-1',
+    };
+    const eu = { type: 'eu_vat', value: 'DE123456789', country: 'DE' };
+    const custom = { type: 'zz_custom', value: 'A1', label: 'Company reg' };
+    const customer = { id: 'c1', name: 'Alice', taxIds: [gb, eu, custom, z9] };
+    expect(buildReceiptData({ ...baseOrder, customer }, config).header).toStrictEqual({
+      ...guestHeader, customer: 'Alice', customerTaxIds: [
+        { ...gb, label: 'VAT No.' }, { ...eu, label: 'VAT ID' }, custom, { ...z9, label: 'Tax ID' },
+      ],
+    });
+  });
+
+  it('T2: no tax IDs, no key; a blank own label uses the built-in label', () => {
+    const alice = { id: 'c1', name: 'Alice' };
+    for (const customer of [{ ...alice, taxIds: [] }, alice, null]) {
+      expect(buildReceiptData({ ...baseOrder, customer }, config).header).not.toHaveProperty('customerTaxIds');
+    }
+    const customer = { ...alice, taxIds: [{ ...gb, label: '  ' }] };
+    expect(buildReceiptData({ ...baseOrder, customer }, config).header.customerTaxIds).toStrictEqual([{ ...gb, label: 'VAT No.' }]);
+  });
+
   it("passes a line's attributes through and leaves them out when it has none", () => {
     const attributes = { Size: 'M', Color: 'Black' };
     const order = { ...baseOrder, lineItems: [{ ...baseOrder.lineItems[0], attributes }, { ...baseOrder.lineItems[1], attributes: {} }] };

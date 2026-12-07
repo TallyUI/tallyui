@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import type { StoreOrder, TaxRounding } from '@tallyui/core';
 import { paymentMethodOf } from '@tallyui/core';
 import { createOrderBuilder } from '../order/order-builder';
+import { extrasNotSent } from '../pos-order/extras-delivery';
 import { finalizeOrder } from '../pos-order/finalize';
+import { encodeEscPos } from '../print/escpos/encode';
 import { buildReceiptData } from './build-receipt-data';
 import { buildReceiptDataFromPosOrder, buildReceiptDataFromStoreOrder } from './reprint';
 import type { ReceiptConfig, ReceiptData } from './types';
@@ -33,6 +35,35 @@ const withoutLabels = (receipt: ReceiptData) => receipt.totals.taxLines.map(({ l
 const total = (rows: Array<{ amountMinor: number }>) => rows.reduce((sum, row) => sum + row.amountMinor, 0);
 
 describe('reprint receipt data', () => {
+  it('T3: a sale whose tax IDs were never sent prints them the same on the first print and the reprint', () => {
+    const gb = { type: 'gb_vat', value: 'GB123456789' };
+    const builder = createOrderBuilder({ currency: 'USD', taxContext: { getTaxRatePpm: () => 0, pricesIncludeTax: false } });
+    builder.addLine({ productId: 'p1', name: 'Espresso', unitPrice: { amount: 450, currency: 'USD' } });
+    builder.setCustomer({ id: 'c1', name: 'Alice', taxIds: [gb] });
+    builder.addPayment({ method: 'cash', amountMinor: builder.getSnapshot().totalMinor });
+    const order = builder.getSnapshot();
+    const posOrder = finalizeOrder(order, { capabilities: { orderCreate: 6 }, now: new Date(order.createdAt), newId: () => order.id });
+    const stored = { ...posOrder, sentVersion: 11 as const };
+    expect(extrasNotSent(stored).taxIds).toBe(true);
+    const first = buildReceiptData(order, { ...config, fiscal: { is_reprint: true, reprint_count: 1 } });
+    const reprint = buildReceiptDataFromPosOrder(stored, config);
+    expect(reprint.header).toStrictEqual(first.header);
+    expect(first.header.customerTaxIds).toStrictEqual([{ ...gb, label: 'VAT No.' }]);
+    const customerBlock = (receipt: ReceiptData) => {
+      const bytes = encodeEscPos(receipt, { columns: 48, formatDate: () => 'D' });
+      const text = String.fromCharCode(...bytes);
+      const start = text.indexOf('Customer');
+      const end = text.indexOf('---', start);
+      expect(start).toBeGreaterThanOrEqual(0);
+      expect(end).toBeGreaterThan(start);
+      return bytes.slice(start, end);
+    };
+    const block = customerBlock(first);
+    expect(customerBlock(reprint)).toStrictEqual(block);
+    expect(String.fromCharCode(...block)).toContain('VAT No.');
+    expect(String.fromCharCode(...block)).toContain('GB123456789');
+  });
+
   it.each([true, false])('V3P/V3PN: the reprint names the owed method only with its descriptor (%s)', (named) => {
     const { posOrder } = finalizedSale(false);
     const receipt = buildReceiptDataFromPosOrder({ ...posOrder, refundDueMinor: 400,
