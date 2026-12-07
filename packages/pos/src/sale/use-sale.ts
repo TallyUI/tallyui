@@ -1574,10 +1574,10 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       if (snapshot.reopenedFor === 'unknown_variant' && snapshot.lineItems.some((line) => line.unavailable)) {
         setSaving(false); setError({ remove: REOPEN_LINE_UNAVAILABLE, discard: REOPEN_LINE_UNAVAILABLE_DISCARD, cancel_payment: REOPEN_LINE_UNAVAILABLE_CANCEL }[goneLineWayOut(snapshot) ?? 'remove']); return;
       }
-      // #1899 review: a reopened sale whose original was already paid back (a discard that failed after its write) never sells.
+      // #1899 review: refuse only while the cart still carries a reopened leg the original has paid back or released.
       if (snapshot.reopenedFor === 'unknown_variant' && opts.orders) {
         const original = (await opts.orders.findOne(snapshot.id).exec())?.toJSON();
-        if (original && discardedWithPayBack(original)) { setSaving(false); setError(DISCARD_PAY_BACK_DONE); return; }
+        if (original && discardedWithPayBack(original) && snapshot.payments.some((leg) => leg.reopened && legStatus(leg) !== 'voided')) { setSaving(false); setError(DISCARD_PAY_BACK_DONE); return; }
       }
       // Failed and voided legs stay on the screen's ledger but are never sent: only captured money is the sale's.
       // A leg with no takenAt yet (setTender's pre-filled one) was taken now; store, reopened and resumed pre-4.2 legs keep what they have.
