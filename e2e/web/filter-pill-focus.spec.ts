@@ -41,19 +41,6 @@ test('F1: a focused term pill rings the pill, inside the product filter bar', as
   await expect(page.getByTestId('catalogue-terms-screen')).toBeVisible();
   await expectFocusRing(page, testInfo, 'product-filter-bar', 'filter-chip-group-brand');
   await expect(page.getByTestId('filter-chip-group-brand-menu')).toHaveCount(0);
-
-  // Out of scope, measured only: a toggle pill (a Pressable, not a Chip) and its focus outline against the bar.
-  const toggle = page.getByTestId('filter-chip-inStock');
-  await toggle.focus();
-  const outline = await toggle.evaluate((el) => {
-    let clip: HTMLElement | null = el.parentElement;
-    while (clip && getComputedStyle(clip).overflowX === 'visible' && getComputedStyle(clip).overflowY === 'visible') clip = clip.parentElement;
-    const s = getComputedStyle(el); const r = el.getBoundingClientRect(); const c = clip!.getBoundingClientRect();
-    return { outline: `${s.outlineStyle} ${s.outlineWidth} ${s.outlineOffset}`, boxShadow: s.boxShadow,
-      pillTop: r.top, pillBottom: r.bottom, clipTop: c.top, clipBottom: c.bottom };
-  });
-  await testInfo.attach('filter-chip-inStock-focus.json', { body: JSON.stringify(outline, null, 2), contentType: 'application/json' });
-  await testInfo.attach('filter-chip-inStock-focus.png', { body: await page.getByTestId('product-filter-bar').screenshot(), contentType: 'image/png' });
 });
 
 test('F2: focused order select and combobox pills ring the pill, inside the order filter bar', async ({ page }, testInfo) => {
@@ -62,12 +49,9 @@ test('F2: focused order select and combobox pills ring the pill, inside the orde
   await expectFocusRing(page, testInfo, 'order-filter-bar', 'order-filter-status');
   await expectFocusRing(page, testInfo, 'order-filter-bar', 'order-filter-customer');
 
-  // The date pill (a PopoverTrigger in a Chip) gains the pill ring; measured for the report.
-  const date = page.getByTestId('order-filter-date');
-  await date.focus();
-  await testInfo.attach('order-filter-date-focus.json', { body: JSON.stringify({ ...(await measure(date)),
-    triggerOutline: await date.evaluate((el) => getComputedStyle(el).outlineStyle) }, null, 2), contentType: 'application/json' });
-  await testInfo.attach('order-filter-date-focus.png', { body: await page.getByTestId('order-filter-bar').screenshot(), contentType: 'image/png' });
+  // The date pill (a PopoverTrigger in a Chip) draws the pill ring only: no browser outline on its trigger inside it.
+  await expectFocusRing(page, testInfo, 'order-filter-bar', 'order-filter-date');
+  expect(await page.getByTestId('order-filter-date').evaluate((el) => getComputedStyle(el).outlineStyle)).toBe('none');
 });
 
 test('F3: an unfocused pill has no ring', async ({ page }) => {
@@ -79,4 +63,27 @@ test('F3: an unfocused pill has no ring', async ({ page }) => {
   const m = await measure(trigger);
   expect(m.focused).toBe(false);
   expect(m.pillShadow).toBe('none');
+});
+
+test('F4: a focused Remove button rings no pill and shows its own focus', async ({ page }, testInfo) => {
+  await page.goto('/pos/catalogue-terms');
+  await expect(page.getByTestId('catalogue-terms-screen')).toBeVisible();
+  await page.getByTestId('filter-chip-group-brand').click();
+  await page.getByTestId('filter-chip-group-brand-acme').click();
+  await expect(page.getByTestId('filter-chip-group-brand-menu')).toHaveCount(0);
+  // Tab from the trigger to Remove, as a cashier would: after the mouse pick, only keyboard focus is focus-visible.
+  await page.getByTestId('filter-chip-group-brand').focus();
+  await page.keyboard.press('Tab');
+  const remove = page.getByTestId('filter-chip-group-brand-remove');
+  await expect(remove).toBeFocused();
+  const m = await remove.evaluate((el) => {
+    const pill = el.parentElement!;
+    const s = getComputedStyle(el);
+    return { pillShadow: getComputedStyle(pill).boxShadow, removeOutline: s.outlineStyle,
+      removeOutlineFull: `${s.outlineStyle} ${s.outlineWidth} ${s.outlineColor}`, removeShadow: s.boxShadow };
+  });
+  await testInfo.attach('filter-chip-group-brand-remove-focus.json', { body: JSON.stringify(m, null, 2), contentType: 'application/json' });
+  await testInfo.attach('filter-chip-group-brand-remove-focus.png', { body: await page.getByTestId('product-filter-bar').screenshot(), contentType: 'image/png' });
+  expect(m.pillShadow).toBe('none');
+  expect(m.removeOutline).not.toBe('none');
 });
