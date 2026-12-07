@@ -240,7 +240,7 @@ it('V15: after the original records a pay-back, a failed discard keeps both mark
   expect((await db.pos_orders.find().exec()).map((doc) => doc.id)).toEqual([row.id]);
 });
 
-it('V16: a new live payment lets a partial clear proceed on an all-marked sale', async () => {
+it('V16: with a new live payment on an all-marked sale, a partial clear is still held', async () => {
   const row = await draft(allGone, 10, 'unknown_variant', { withoutCoupons: true });
   const { result: sale, rerender } = renderSale();
   await resume(sale, row.id);
@@ -248,6 +248,6 @@ it('V16: a new live payment lets a partial clear proceed on an all-marked sale',
   expect(sale.current.order.payments.map((leg) => leg.reopened)).toEqual([true, undefined]);
   expect(goneLine.goneLineWayOut(sale.current.order)).toBe('discard');
   rerender({ variantGone: onlyA });
-  expect(sale.current.order.lineItems.map((line) => line.unavailable)).toEqual([true, undefined]);
-  expect(goneLine.goneLineWayOut(sale.current.order)).toBe('cancel_payment');
+  expect(sale.current.order.lineItems.map((line) => line.unavailable)).toEqual([true, true]);
+  expect(goneLine.goneLineWayOut(sale.current.order)).toBe('discard');
 });

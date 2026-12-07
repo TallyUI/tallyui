@@ -227,7 +227,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
    * a marked line the lookup answers false for loses its mark; no line is ever marked by it. Answer false only if the loaded catalogue sells it;
    * answer true when unsure (e.g. missing while syncing), the opposite of reopenRefusedOrder. Only reuse a lookup that answers that way.
    * Pass undefined until loaded, then a new function when the catalogue changes: each (sale, lookup) pair is checked once.
-   * A paid sale waits if clearing would leave no exit (partial clear off discard, or old rounding without the capability). */
+   * A clear waits if clearing would leave no exit (partial clear off discard, or old rounding without the capability). */
   variantGone?: (productId: string, variantId?: string) => boolean;
   /**
    * The current unit price (integer minor units) of a variant in the till's catalogue, or undefined when unknown.
@@ -519,12 +519,16 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     if (goneChecked.current?.builder === builder && goneChecked.current.variantGone === variantGone) return;
     goneChecked.current = { builder, variantGone };
     const ids = goneMarksToClear(builder.getSnapshot(), variantGone);
-    if (!ids.length || (payBackDraft() && goneClearHeld(builder.getSnapshot(), ids, opts.capabilities?.cashRounding === true))) return;
+    if (!ids.length || goneClearHeld(builder.getSnapshot(), ids, opts.capabilities?.cashRounding === true)) return;
     builder.clearUnavailable(ids);
     if (!builder.getSnapshot().lineItems.some((line) => line.unavailable === true)) {
-      setError((current) => current === REOPEN_LINE_UNAVAILABLE || current === REOPEN_LINE_UNAVAILABLE_DISCARD || current === REOPEN_LINE_UNAVAILABLE_CANCEL ? null : current);
+      dropGoneLineError();
     }
   });
+  // Runs at most once per (builder, lookup); the updater returns the current value when nothing changes, so there's no update chain.
+  function dropGoneLineError() {
+    setError((current) => current === REOPEN_LINE_UNAVAILABLE || current === REOPEN_LINE_UNAVAILABLE_DISCARD || current === REOPEN_LINE_UNAVAILABLE_CANCEL ? null : current);
+  }
   function dropKept() { // kept coupons resumed with no discount codes: nothing can price them again
     builderNow.current.setCoupons([], { kind: 'store-priced', priced: new Map(), basis: '' });
     applied.current.clear();

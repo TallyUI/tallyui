@@ -7,7 +7,7 @@ export function goneMarksToClear(order: Order, variantGone: (productId: string, 
   return order.lineItems.filter((line) => line.unavailable === true && !line.custom && variantGone(line.productId, line.variantId) === false).map((line) => line.id);
 }
 
-/** #1899 review (desk ruling 2): true when a clear of `ids` on a paid sale must wait, as it would leave no working exit. */
+/** #1899 review (desk ruling 2): true when a clear of `ids` on a reopened sale must wait, as it would leave no working exit. */
 export function goneClearHeld(order: Order, ids: string[], cashRounding: boolean): boolean {
   const after = { ...order, lineItems: order.lineItems.map((line) => {
     if (!ids.includes(line.id)) return line;
