@@ -215,6 +215,7 @@ it.each(['hold', 'cash', 'card'].flatMap(mix => failures.map(failure => ({ mix, 
   const payments = sale.current.order.payments.map(payment => ({ ...payment }));
   await act(async () => sale.current.complete());
   expect(sale.current.error).toBe(HOLD_CANCEL_UNFINISHED);
+  expect(sale.current.saving).toBe(false);
   expect((await db.pos_orders.find().exec()).map(row => row.id)).toEqual([doc.id]);
   expect(sale.current.order.payments).toStrictEqual(payments);
 });
