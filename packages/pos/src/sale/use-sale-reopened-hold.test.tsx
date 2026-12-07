@@ -8,10 +8,11 @@ import { createOrderBuilder, orderDraftSchema, writeOrderDraft } from '../order'
 import { createSimulatedDriver, type PaymentDriver } from '../payment-driver';
 import { AFTER_CLOSE_PAYMENTS_CHANGED, finalizeOrder, posOrderCollection, reopenRefusedOrder, uuidv7, type PosOrder } from '../pos-order';
 import { countedTillPayments, countsAsZTransaction } from '../pos-order/till-payments';
+import { closingByRegister } from '../register/closing';
 import { registerSessionCreator } from '../register/schemas';
 import type { RegisterSessionCollection } from '../register/session-store';
 import { createTaxContext, TaxProvider } from '../tax';
-import { DISCARD_SERVER_LEG, HOLD_CANCEL_NOT_SAVED, REOPEN_SESSION_CLOSED, useSale } from './use-sale';
+import { DISCARD_SERVER_LEG, HOLD_CANCEL_NOT_SAVED, REGISTER_CLOSING, REOPEN_SESSION_CLOSED, useSale } from './use-sale';
 
 const currency = 'EUR', registerId = 'register-a', sessionId = 'session-a', capabilities = { orderCreate: 12 };
 const tax = { pricesIncludeTax: false, ratesPpm: { default: 0 } };
@@ -146,4 +147,32 @@ it('H10: completing with replacement cash stores only cash on the successor', as
   const successor = (await db.pos_orders.find().exec()).find(row => row.id !== doc.id);
   expect(successor?.saleId).toBe(doc.id);
   expect(successor?.payments).toMatchObject([{ method: 'cash', amountMinor: 100 }]);
+});
+
+it('H13: completing a mixed sale carries the original cash and only adds replacement cash', async () => {
+  const { doc, sale, legId, cancel, original } = await reopened({ cash: 40 }), before = await original();
+  const carriedCashId = sale.current.order.payments[0].id;
+  expect(await cancel()).toEqual({ outcome: 'cancelled' });
+  act(() => { sale.current.addTender({ method: 'cash', amountMinor: 60 }); });
+  await act(async () => sale.current.complete());
+  const successor = (await db.pos_orders.find().exec()).find(row => row.id !== doc.id);
+  expect(successor?.saleId).toBe(doc.id);
+  expect(successor?.payments).toMatchObject([{ id: carriedCashId, method: 'cash', amountMinor: 40 }, { method: 'cash', amountMinor: 60 }]);
+  const row = await original();
+  expect(row.payments[0]).toStrictEqual(before.payments[0]);
+  expect(row.payments[1]).toMatchObject({ id: legId, captureMode: 'server', amountMinor: 0, holdCancelledMinor: 60 });
+});
+
+it('H14: cancelling a reopened hold refuses during a register close and succeeds afterward', async () => {
+  const { sale, reverse, cancel, original } = await reopened(), before = await original();
+  try {
+    closingByRegister.set(registerId, new Promise(() => {}) as never);
+    expect(await cancel()).toEqual({ outcome: 'refused', error: REGISTER_CLOSING });
+    expect(reverse).not.toHaveBeenCalled();
+    expect(await original()).toStrictEqual(before);
+    expect(sale.current.error).toBe(REGISTER_CLOSING);
+  } finally {
+    closingByRegister.delete(registerId);
+  }
+  expect(await cancel()).toEqual({ outcome: 'cancelled' });
 });
