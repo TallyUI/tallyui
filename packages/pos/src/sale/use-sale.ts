@@ -681,10 +681,10 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       taxNow.current, opts.taxContextFor?.(taxInput(customer, customer ? {} : undefined)), capabilitiesNow.current?.orderCreate);
   }
 
-  /** #1911: at tender with no held money captured (Back drops setTender's pre-filled leg), Back makes Clear work, so the sale is judged as Back leaves it: in the cart with its held legs (RULED 3). */
+  /** #1911: with no held money captured (Back and removeTender drop setTender's pre-filled leg), Clear can be made to work, so the sale is judged as Back leaves it: in the cart with its held legs (RULED 3). */
   function tenderZoneRefusal() {
     const held = builderNow.current.getSnapshot().payments.filter(heldLeg);
-    return stageNow.current.kind === 'tender' && capturedMinor(held) === 0 ? zoneRefusal({ kind: 'cart' }, held) : zoneRefusal();
+    return capturedMinor(held) === 0 ? zoneRefusal({ kind: 'cart' }, held) : zoneRefusal();
   }
 
   function setTender(tender: { method: 'cash' | 'external'; methodId?: string; amountMinor: number; reference?: string } | null) {

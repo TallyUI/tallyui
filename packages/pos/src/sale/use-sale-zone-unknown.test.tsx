@@ -474,3 +474,26 @@ it('Z25 (RULED 3): complete() finalizes a sale at tender that holds captured cas
   const stored = await complete(result);
   expect(stored.totalMinor).toBe(baseTotal);
 });
+
+it('Z26: after the cap rises, a pre-filled external leg in the cart cannot finalize until it is removed and the address is cleared', async () => {
+  const { result, rerender } = await resumed(10, moved);
+  act(() => result.current.setTender({ method: 'external', amountMinor: result.current.order.totalMinor }));
+  expect(result.current.error).toBeNull();
+  rerender({ cap: 11 });
+  expect(result.current.stage.kind).toBe('cart');
+  expect(result.current.order.paidMinor).toBe(result.current.order.totalMinor);
+
+  const beforeComplete = amounts(result.current.order);
+  await act(async () => { await result.current.complete(); });
+  expect(result.current.stage.kind).toBe('cart');
+  expect(result.current.error).toBe(ADDRESS_ZONE_UNKNOWN);
+  expect(amounts(result.current.order)).toStrictEqual(beforeComplete);
+
+  const external = result.current.order.payments.find((p) => p.method === 'external');
+  expect(external).toBeDefined();
+  act(() => result.current.removeTender(external!.id));
+  expect(result.current.error).toBeNull();
+  clear(result);
+  tender(result, 'external');
+  expect((await complete(result)).totalMinor).toBe(baseTotal);
+});
