@@ -17,6 +17,23 @@ function setup() {
   return { builder, id };
 }
 
+it('B1: clearing named marks emits once, ignores missing and unmarked lines, and never re-prices', () => {
+  const builder = createOrderBuilder({ currency: 'USD', taxContext });
+  const first = builder.addLine({ ...shirt, unavailable: true });
+  builder.addLine({ ...shirt, productId: 'p2', unavailable: true });
+  const before = builder.getSnapshot();
+  const { unavailable: _unavailable, ...sold } = before.lineItems[0];
+  const emit = vi.fn(), subscription = builder.order$.subscribe(emit);
+  emit.mockClear();
+  builder.clearUnavailable([first, 'missing']);
+  expect(emit).toHaveBeenCalledTimes(1);
+  expect(builder.getSnapshot().lineItems).toStrictEqual([sold, before.lineItems[1]]);
+  expect(totals(builder.getSnapshot())).toEqual(totals(before));
+  builder.clearUnavailable([first, 'missing']);
+  expect(emit).toHaveBeenCalledTimes(1);
+  subscription.unsubscribe();
+});
+
 describe('OrderBuilder.updateLine (ADR-092 6b/6c)', () => {
   it('L1: a name edit is trimmed, leaves the totals, and stops a later scan merging', () => {
     const { builder, id } = setup();

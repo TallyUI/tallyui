@@ -199,6 +199,8 @@ export interface OrderBuilder {
    * A custom line refuses a regular price (ADR-077 d3). The whole patch is checked first, so a patch that throws changes nothing.
    */
   updateLine(lineId: string, patch: { name?: string; sku?: string; regularUnitPriceMinor?: number | null }): void;
+  /** Removes the unavailable mark from named lines without re-pricing. Skips missing ids and unmarked lines; emits once if anything changed, otherwise not at all. */
+  clearUnavailable(lineIds: readonly string[]): void;
   removeItem(lineId: string): void;
   /**
    * Puts a removed line, fee or shipping line back as it was (#1095), at `index` clamped to its list's end, and
@@ -855,6 +857,17 @@ export function createOrderBuilder(options: OrderBuilderOptions): OrderBuilder {
         ...(regular != null ? { regularUnitPriceMinor: regular } : {}) };
       lineItems = lineItems.map((line) => line.id === lineId ? recalculateLine({ ...(regular === null ? unpriced : li), ...changes }) : line);
       emit();
+    },
+
+    clearUnavailable(lineIds) {
+      let changed = false;
+      lineItems = lineItems.map((line) => {
+        if (line.unavailable !== true || !lineIds.includes(line.id)) return line;
+        const { unavailable: _unavailable, ...sold } = line;
+        changed = true;
+        return sold;
+      });
+      if (changed) emit();
     },
 
     removeItem(lineId) {

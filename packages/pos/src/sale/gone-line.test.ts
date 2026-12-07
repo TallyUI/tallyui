@@ -1,6 +1,6 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { createOrderBuilder, type Order } from '../order';
-import { goneLineWayOut } from './gone-line';
+import { goneClearHeld, goneLineWayOut, goneMarksToClear } from './gone-line';
 
 function order(marked: boolean[], reopened = true): Order {
   const currency = 'EUR';
@@ -12,6 +12,34 @@ function order(marked: boolean[], reopened = true): Order {
     lineItems: snapshot.lineItems.map((line, index) => marked[index] ? { ...line, unavailable: true } : line),
     payments: snapshot.payments.map((leg) => reopened ? { ...leg, reopened: true } : leg) };
 }
+
+it('GL1: only marked catalogue lines on an unknown_variant sale are checked and only sold lines clear', () => {
+  const sale = order([true, true, true, false]);
+  const [simple, variant, custom, unmarked] = sale.lineItems;
+  const lines = [simple, { ...variant, variantId: 'v1' }, { ...custom, custom: true as const }, unmarked];
+  const lookup = vi.fn((_productId: string, variantId?: string) => variantId === 'v1');
+  expect(goneMarksToClear({ ...sale, reopenedFor: undefined, lineItems: lines }, lookup)).toEqual([]);
+  expect(lookup).not.toHaveBeenCalled();
+  expect(goneMarksToClear({ ...sale, lineItems: lines }, lookup)).toEqual([simple.id]);
+  expect(lookup.mock.calls).toEqual([[simple.productId, undefined], [variant.productId, 'v1']]);
+});
+
+it.each([
+  { from: 'discard', to: 'remove', marked: [true, true], clear: [1], held: true },
+  { from: 'discard', to: null, marked: [true, true], clear: [0, 1], held: false },
+  { from: 'discard', to: null, marked: [true, true], clear: [0, 1], rounded: true, held: true },
+  { from: 'discard', to: 'discard', marked: [true, true], clear: [1], coupon: true, held: false },
+  { from: 'remove', to: 'remove', marked: [true, true, false], clear: [1], held: false },
+  { from: 'remove', to: null, marked: [true, false], clear: [0], rounded: true, held: true },
+  { from: 'remove', to: null, marked: [true, false], clear: [0], held: false },
+])('GL2: $from to $to, held=$held', ({ marked, clear, rounded, coupon, held }) => {
+  const sale = order(marked);
+  if (rounded) sale.cashRoundings = [{ paymentId: sale.payments[0].id, minor: 1 }];
+  if (coupon) sale.coupons = [{ code: 'save', couponId: 'save', discountMinor: 1, discountTaxMinor: 0 }];
+  const ids = clear.map((index) => sale.lineItems[index].id);
+  expect(goneClearHeld(sale, ids, false)).toBe(held);
+  if (rounded) expect(goneClearHeld(sale, ids, true)).toBe(false);
+});
 
 it('W1: a marked line outside a reopened sale gives no hint', () => {
   expect(goneLineWayOut(order([false, true], false))).toBeNull();

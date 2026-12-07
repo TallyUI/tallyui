@@ -20,7 +20,7 @@ import { finalizeOrder, uuidv7, type PosOrder } from '../pos-order';
 import { isUuid } from '../pos-order/uuidv7';
 import { AFTER_CLOSE_PAYMENTS_CHANGED, afterCloseChanged, MESSAGE_NAME_MAX, referenceError, referenceReason, withSentForm } from '../pos-order/finalize';
 import { CUSTOM_LINE_FACTS_ORDER_CREATE_VERSION, CUSTOMER_REFUSALS, customerRefusal, cutText, PAYLOAD_STRING_MAX, TAX_EXEMPT_REASON_ORDER_CREATE_VERSION } from '../pos-order/command';
-import { goneLineWayOut } from './gone-line';
+import { goneClearHeld, goneLineWayOut, goneMarksToClear } from './gone-line';
 import { discardedWithPayBack, payBackDescriptor, planPayBack, planDiscardPayBack, markPayBackCuts, type PayBackCut } from '../pos-order/pay-back';
 import { cashVoidRefusal, nearestPayableCash, remainderEntriesMinor, roundedPickTarget, roundedRemainder, roundToIncrement, settlesAtRoundedDue, writeOffLeg } from '../tender/cash-rounding';
 import { useTax, type SaleTaxContext, type SaleTaxLocation, type TaxContext } from '../tax';
@@ -229,6 +229,13 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   /** #1895: the till's pos_orders. discardAndPayBack() records the pay-back on the refused original here; without it, it refuses DISCARD_PAY_BACK_FAILED. */
   orders?: RxCollection<PosOrder>;
   /**
+   * #1899: the till's catalogue lookup, as reopenRefusedOrder's `variantGone`. While the live sale is a reopened unknown_variant sale,
+   * a marked line the lookup answers false for loses its mark; no line is ever marked by it. Answer false only if the loaded catalogue sells it;
+   * answer true when unsure (e.g. missing while syncing), the opposite of reopenRefusedOrder. Only reuse a lookup that answers that way.
+   * Pass undefined until loaded, then a new function when the catalogue changes: each (cart, lookup) pair is checked once, and again after a park and resume.
+   * A clear that would leave no exit is skipped until a new lookup or cart (partial clear off discard, or old rounding without the capability). */
+  variantGone?: (productId: string, variantId?: string) => boolean;
+  /**
    * The current unit price (integer minor units) of a variant in the till's catalogue, or undefined when unknown.
    * When set, `resume()` re-prices the restored lines from it unless asked to keep the parked prices.
    */
@@ -298,6 +305,8 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   // The live builder, which every mutator reads (#301): newSale() sets it before setBuilder(next) renders, so a
   // call from an older render never reaches a discarded builder. The state only moves the `order` subscription.
   const builderNow = useRef(rendered);
+  const paidBackOn = useRef<OrderBuilder | null>(null);
+  const goneChecked = useRef<{ builder: OrderBuilder; variantGone: (productId: string, variantId?: string) => boolean } | null>(null);
   const applied = useRef(new Map<string, unknown>());
   const appliedWith = useRef<SaleDiscountCodes<any> | null>(null);
   const categories = useRef(new Map<number, { id: number }[]>());
@@ -513,6 +522,24 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     if (order.couponPricesStale && applied.current.size > 0 && !repricing.current
       && stageNow.current.kind !== 'receipt' && !busy() && !liveLeg() && stopped.current?.order !== order) void (appliedWith.current ? reprice() : dropKept());
   });
+  useEffect(() => {
+    const variantGone = opts.variantGone;
+    if (!variantGone || stageNow.current.kind === 'receipt' || busy() || moving.current > 0) return;
+    const builder = builderNow.current;
+    if (paidBackOn.current === builder) return;
+    if (goneChecked.current?.builder === builder && goneChecked.current.variantGone === variantGone) return;
+    goneChecked.current = { builder, variantGone };
+    const ids = goneMarksToClear(builder.getSnapshot(), variantGone);
+    if (!ids.length || goneClearHeld(builder.getSnapshot(), ids, opts.capabilities?.cashRounding === true)) return;
+    builder.clearUnavailable(ids);
+    if (!builder.getSnapshot().lineItems.some((line) => line.unavailable === true)) {
+      dropGoneLineError();
+    }
+  });
+  // Runs at most once per (builder, lookup); the updater returns the current value when nothing changes, so there's no update chain.
+  function dropGoneLineError() {
+    setError((current) => current === REOPEN_LINE_UNAVAILABLE || current === REOPEN_LINE_UNAVAILABLE_DISCARD || current === REOPEN_LINE_UNAVAILABLE_CANCEL ? null : current);
+  }
   function dropKept() { // kept coupons resumed with no discount codes: nothing can price them again
     builderNow.current.setCoupons([], { kind: 'store-priced', priced: new Map(), basis: '' });
     applied.current.clear();
@@ -1547,6 +1574,19 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       if (snapshot.reopenedFor === 'unknown_variant' && snapshot.lineItems.some((line) => line.unavailable)) {
         setSaving(false); setError({ remove: REOPEN_LINE_UNAVAILABLE, discard: REOPEN_LINE_UNAVAILABLE_DISCARD, cancel_payment: REOPEN_LINE_UNAVAILABLE_CANCEL }[goneLineWayOut(snapshot) ?? 'remove']); return;
       }
+      // #1899 review: refuse only while the cart still carries a reopened leg the original has paid back or released.
+      if (snapshot.reopenedFor === 'unknown_variant' && opts.orders) {
+        const original = (await opts.orders.findOne(snapshot.id).exec())?.toJSON();
+        if (original && discardedWithPayBack(original) && snapshot.payments.some((leg) => leg.reopened && legStatus(leg) !== 'voided')) {
+          // As discardAndPayBack's stale branch: a sale whose original was already paid back leaves by discard; one carrying new money only refuses.
+          if (payBackDraft()) {
+            try { await (await opts.drafts?.findOne(snapshot.id).exec())?.remove(); } catch { /* The original already records the pay-back. */ }
+            inFlight.current = null;
+            resetSale();
+          }
+          setSaving(false); setError(DISCARD_PAY_BACK_DONE); return;
+        }
+      }
       // Failed and voided legs stay on the screen's ledger but are never sent: only captured money is the sale's.
       // A leg with no takenAt yet (setTender's pre-filled one) was taken now; store, reopened and resumed pre-4.2 legs keep what they have.
       // Only this copy is stamped, never the builder, so a retry (pending.current) keeps this attempt's instant.
@@ -1829,7 +1869,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         if ('refusal' in preview) return preview.refusal;
         const { orders, session } = opts;
         if (!orders) return DISCARD_PAY_BACK_FAILED;
-        const { id, payments, currency } = builderNow.current.getSnapshot();
+        const builder = builderNow.current, { id, payments, currency } = builder.getSnapshot();
         if (!session || (await readSession(session.sessions, session.id))?.status !== 'open') return REOPEN_SESSION_CLOSED;
         if ((await readFresh(orders, { selector: { saleId: id } })).some((row) => row.id !== id)) return DISCARD_PAY_BACK_DONE;
         const doc = await orders.findOne(id).exec();
@@ -1847,6 +1887,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         const stale = 'refusal' in first && first.refusal === DISCARD_PAY_BACK_DONE && discardedWithPayBack(original);
         if ('refusal' in first && !stale) return first.refusal;
         let refusal: string | null = null;
+        if (!stale) paidBackOn.current = builder;
         if (!stale) await doc.incrementalModify((data) => {
           const plan = check(data);
           refusal = 'refusal' in plan ? plan.refusal : null;
