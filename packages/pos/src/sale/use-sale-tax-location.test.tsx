@@ -13,7 +13,7 @@ import { catalogueEntries } from './catalogue';
 import { createStorePricedDiscountCodes, type StorePricedDiscountCodesOptions } from './store-priced-discount-codes';
 import { createDiscountCodes } from './woocommerce/discount-codes';
 import type { SaleCoupon } from './woocommerce/coupons';
-import { CUSTOMER_RETAX_REFUSED, useSale } from './use-sale';
+import { ADDRESS_CHANGE_REFUSED, CUSTOMER_RETAX_REFUSED, useSale } from './use-sale';
 
 const entries = catalogueEntries([
   { id: 10, name: 'Shirt', price: '10.00' },
@@ -166,15 +166,15 @@ describe('useSale taxContextFor (#722)', () => {
     expect(result.current.order.totalMinor).toBe(1100);
   });
 
-  it('sets a customer with the same rates in tender, and clears the refusal', () => {
+  it('refuses a customer with the same rates but other addresses in tender (ruling amendment 1)', () => {
     const { result } = renderSale();
     addLines(result);
     act(() => result.current.startTender('cash'));
     const before = result.current.order;
     act(() => result.current.setCustomer(nzCustomer));
     act(() => result.current.setCustomer(auCustomer));
-    expect(result.current.error).toBeNull();
-    expect(result.current.order.customer).toBe(auCustomer);
+    expect(result.current.error).toBe(ADDRESS_CHANGE_REFUSED);
+    expect(result.current.order.customer).toBeNull();
     expect(result.current.order.lineItems).toEqual(before.lineItems);
   });
 
@@ -437,10 +437,10 @@ describe('useSale taxContextFor (#722)', () => {
   const settle = () => act(async () => { for (let k = 0; k < 4; k++) await new Promise((resolve) => setTimeout(resolve, 0)); });
 
   it.each([
-    ['T2', 'setCustomer', nzCustomer, (result: Sale) => act(() => result.current.setCustomer(nzCustomer))],
-    ['T2b', 'setAddresses (the same customer)', { ...auCustomer, shipping: nzCustomer.shipping },
+    ['T2', 'setCustomer', nzCustomer, undefined, (result: Sale) => act(() => result.current.setCustomer(nzCustomer))],
+    ['T2b', 'setAddresses (the same customer)', auCustomer, { shipping: nzCustomer.shipping },
       (result: Sale) => act(() => { expect(result.current.setAddresses(undefined, nzCustomer.shipping)).toBe(true); })],
-  ] as const)('%s: a store-priced coupon survives a re-tax through %s, stale until the store prices it again (#742)', async (_id, _path, customer, retax) => {
+  ] as const)('%s: a store-priced coupon survives a re-tax through %s, stale until the store prices it again (#742)', async (_id, _path, customer, addresses, retax) => {
     const shop = store();
     const { result } = renderSale(true, { discountCodes: shop.codes });
     act(() => result.current.setCustomer(auCustomer));
@@ -451,6 +451,7 @@ describe('useSale taxContextFor (#722)', () => {
     retax(result);
     expect(result.current.error).toBeNull();
     expect(result.current.order.customer).toEqual(customer);
+    if (addresses) expect(result.current.addresses).toEqual(addresses);
     expect(rateCodes(result.current.order)).toEqual([['NZ-GST-1'], ['NZ-GST-1']]);
     expect(result.current.order.coupons?.map((entry) => entry.code)).toEqual(['a']);
     expect(result.current.order.couponPricesStale).toBe(true);

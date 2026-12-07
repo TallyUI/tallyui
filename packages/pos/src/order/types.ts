@@ -54,6 +54,10 @@ export interface Order {
   /** The same sale without exemption, used only to restore and turn exemption off; never stored by finalize. */
   exemptedFrom?: Order;
   customer: CustomerSummary | null;
+  /** Absent: the customer's own addresses, source `customer` (every pre-5.2 draft). Present, `{}` included: these, whatever the customer holds. */
+  addresses?: SaleAddresses;
+  /** Present exactly when `addresses` is. */
+  addressSource?: SaleAddressSource;
   note: string;
   /** The sale's order meta, WooCommerce's custom fields (ADR-092 6d). Set with `useSale().setMeta`, parked with the draft,
    *  stored on the order, and sent at order.create 12. Keys are unique; none starts with `_`. Absent when there is none. */
@@ -262,6 +266,13 @@ export interface Payment {
 export function hasUnresolvedPartial(payment: Pick<Payment, 'partial'>): boolean {
   return payment.partial !== undefined && payment.partial.resolution === undefined;
 }
+
+/** The sale's own addresses (VP-5.2 D1): what is taxed, stored and sent; never written to the customer. */
+export interface SaleAddresses { billing?: CustomerAddress; shipping?: CustomerAddress }
+/** Where the sale's addresses came from: the picked customer, or typed in at the till. */
+export type SaleAddressSource = 'customer' | 'entered';
+/** What `taxContextFor` is called with: the picked customer (as before), a guest's addresses, or null. */
+export type SaleTaxInput = { billing?: CustomerAddress; shipping?: CustomerAddress } | null;
 
 export interface CustomerSummary {
   id: string;

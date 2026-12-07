@@ -36,7 +36,7 @@ type Sale = { current: ReturnType<typeof useSale> };
 
 /** The order's money and shape, without the ids and times a second sale can't share. */
 function money(order: Order) {
-  return JSON.parse(JSON.stringify(order, (key, value) => ['id', 'lineId', 'discountId', 'createdAt', 'updatedAt'].includes(key) ? undefined : value));
+  return JSON.parse(JSON.stringify(order, (key, value) => ['id', 'lineId', 'discountId', 'createdAt', 'updatedAt', 'addresses', 'addressSource', 'customer'].includes(key) ? undefined : value));
 }
 const rateCodes = (order: Order) => order.lineItems.map((line) => line.taxLines.map((tax) => tax.code));
 
@@ -73,7 +73,8 @@ describe('useSale setAddresses (vendurepos gap 5.2)', () => {
     const result = saleOn(auCustomer);
     expect(rateCodes(result.current.order)).toEqual([['AU-GST-1']]);
     expect(readdress(result, undefined, nzAddress)).toBe(true);
-    expect(result.current.order.customer).toEqual({ id: '9', name: 'Matt', shipping: nzAddress });
+    expect(result.current.order.customer).toEqual(auCustomer);
+    expect(result.current.addresses).toEqual({ shipping: nzAddress });
     const fresh = saleOn({ id: '9', name: 'Matt', shipping: nzAddress });
     expect(money(result.current.order)).toEqual(money(fresh.current.order));
     expect(rateCodes(result.current.order)).toEqual([['NZ-GST-1']]);
@@ -86,18 +87,18 @@ describe('useSale setAddresses (vendurepos gap 5.2)', () => {
     expect(result.current.order.id).toBe(before.id);
     // A rebuild gives every line a new id; the same builder keeps them.
     expect(result.current.order.lineItems.map((line) => line.id)).toEqual(before.lineItems.map((line) => line.id));
-    expect(result.current.order.customer?.shipping).toEqual(qldAddress);
+    expect(result.current.addresses.shipping).toEqual(qldAddress);
     expect(result.current.taxLocation).toEqual({ taxBasedOn: 'shipping', addressUsed: 'shipping', hasCustomer: true,
       location: { country: 'AU', state: 'QLD', city: '', postcode: '' } });
   });
 
-  it('A3: does nothing for a guest sale', () => {
+  it('A3: sets addresses on a guest sale', () => {
     const result = saleOn(null);
-    const before = result.current.order;
-    expect(readdress(result, undefined, nzAddress)).toBe(false);
+    expect(readdress(result, undefined, nzAddress)).toBe(true);
     expect(result.current.order.customer).toBeNull();
     expect(result.current.error).toBeNull();
-    expect(result.current.order.lineItems.map((line) => line.taxLines)).toEqual(before.lineItems.map((line) => line.taxLines));
+    expect(result.current.addresses).toEqual({ shipping: nzAddress });
+    expect(rateCodes(result.current.order)).toEqual([['NZ-GST-1']]);
   });
 
   function refusedInTender() {
@@ -111,7 +112,7 @@ describe('useSale setAddresses (vendurepos gap 5.2)', () => {
     const { result, done } = refusedInTender();
     expect(done).toBe(false);
     expect(result.current.error).toBe(ADDRESS_CHANGE_REFUSED);
-    expect(result.current.order.customer?.shipping).toEqual({ country: 'AU', state: 'VIC' });
+    expect(result.current.addresses.shipping).toEqual({ country: 'AU', state: 'VIC' });
   });
 
   it('A4b: refuses an address set in the same tick as startTender (5.2 backlog F4)', () => {
@@ -121,7 +122,7 @@ describe('useSale setAddresses (vendurepos gap 5.2)', () => {
     expect(done).toBe(false);
     expect(result.current.error).toBe(ADDRESS_CHANGE_REFUSED);
     expect(result.current.stage.kind).toBe('tender');
-    expect(result.current.order.customer?.shipping).toEqual({ country: 'AU', state: 'VIC' });
+    expect(result.current.addresses.shipping).toEqual({ country: 'AU', state: 'VIC' });
   });
 
   it('A5: changes the address once the tender is cancelled, and clears the refusal', () => {
@@ -129,15 +130,16 @@ describe('useSale setAddresses (vendurepos gap 5.2)', () => {
     act(() => result.current.cancelTender());
     expect(readdress(result, undefined, qldAddress)).toBe(true);
     expect(result.current.error).toBeNull();
-    expect(result.current.order.customer?.shipping).toEqual(qldAddress);
+    expect(result.current.addresses.shipping).toEqual(qldAddress);
   });
 
-  it('A6: removes both addresses, leaving no key behind, and re-taxes to the shop base', () => {
+  it('A6: removes both addresses, keeps the customer, and re-taxes to the shop base', () => {
     const result = saleOn(nzCustomer);
     expect(rateCodes(result.current.order)).toEqual([['NZ-GST-1']]);
     expect(readdress(result, undefined, undefined)).toBe(true);
-    expect(result.current.order.customer).toStrictEqual({ id: '7', name: 'Kiri' });
-    expect('shipping' in result.current.order.customer!).toBe(false);
+    expect(result.current.order.customer).toBe(nzCustomer);
+    expect(result.current.addresses).toStrictEqual({});
+    expect(result.current.addressSource).toBe('entered');
     expect(rateCodes(result.current.order)).toEqual([['AU-GST-1']]);
   });
 
@@ -147,7 +149,7 @@ describe('useSale setAddresses (vendurepos gap 5.2)', () => {
     act(() => result.current.setCustomer({ id: '5', name: 'Long', email: `${'a'.repeat(250)}@example.com` }));
     expect(result.current.error).toBe(CUSTOMER_REFUSALS[0]);
     expect(readdress(result, undefined, qldAddress)).toBe(true);
-    expect(result.current.order.customer?.shipping).toEqual(qldAddress);
+    expect(result.current.addresses.shipping).toEqual(qldAddress);
     expect(result.current.error).toBe(CUSTOMER_REFUSALS[0]);
   });
 
@@ -161,7 +163,7 @@ describe('useSale setAddresses (vendurepos gap 5.2)', () => {
     expect(result.current.error).toBe(ADDRESS_CHANGE_REFUSED); // setTenderStatus clears no error
     expect(readdress(result, undefined, qldAddress)).toBe(true);
     expect(result.current.error).toBeNull();
-    expect(result.current.order.customer?.shipping).toEqual(qldAddress);
+    expect(result.current.addresses.shipping).toEqual(qldAddress);
   });
 
   it('A9: in an inclusive store, re-taxes to the new address exactly as a sale started on it, and keeps the total', () => {
@@ -169,6 +171,7 @@ describe('useSale setAddresses (vendurepos gap 5.2)', () => {
     const totalBefore = result.current.order.totalMinor;
     expect(readdress(result, undefined, nzAddress)).toBe(true);
     const fresh = saleOn({ id: '9', name: 'Matt', shipping: nzAddress }, inclusive);
+    expect(result.current.addresses).toEqual(fresh.current.addresses);
     expect(money(result.current.order)).toEqual(money(fresh.current.order));
     expect(rateCodes(result.current.order)).toEqual([['NZ-GST-1']]);
     expect(result.current.order.totalMinor).toBe(totalBefore);

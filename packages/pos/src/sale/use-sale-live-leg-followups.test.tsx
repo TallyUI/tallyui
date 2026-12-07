@@ -6,7 +6,7 @@ import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
 import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
 import { wooProductTraits as traits } from '@tallyui/connector-woocommerce';
 import { paymentMethodOf, type PaymentMethodDescriptor, type TaxRounding } from '@tallyui/core';
-import { createOrderBuilder, orderDraftSchema, writeOrderDraft, type Order } from '../order';
+import { createOrderBuilder, orderDraftSchema, writeOrderDraft, type Order, type SaleTaxInput } from '../order';
 import { PAYLOAD_STRING_MAX } from '../pos-order/command';
 import { isLiveLeg } from '../order/order-builder';
 import type { PaymentDriver } from '../payment-driver/types';
@@ -609,7 +609,7 @@ describe('useSale live-leg follow-ups (#1059 review)', () => {
     const base = createTaxContext({ ...taxProps, rounding: woo });
     const picked = createTaxContext({ pricesIncludeTax: false, ratesPpm: { default: 100000 }, rounding: woo,
       taxRates: { standard: [{ ...taxProps.taxRates.standard[0], rate: '10.0000' }] } });
-    const taxContextFor = (customer: { id: string } | null) => ({ taxContext: customer?.id === other.id ? picked : base, location });
+    const taxContextFor = (customer: SaleTaxInput) => ({ taxContext: (customer && 'id' in customer ? customer.id : undefined) === other.id ? picked : base, location });
     const { result } = await voidedOffline(undefined, { taxContextFor });
     const lines = result.current.order.lineItems.map(({ netMinor, taxLines, totalMinor }) => ({ netMinor, taxLines, totalMinor }));
     expect(() => act(() => { result.current.setCustomer(other); })).not.toThrow();

@@ -22,6 +22,7 @@ import type {
   CashRounding,
   CashRoundingPart,
   CustomerSummary,
+  SaleAddresses, SaleAddressSource,
   AddLineInput,
   ChargeInput, ChargeLine, FeeLine, ShippingLine, LineTaxLine,
 } from './types';
@@ -230,6 +231,8 @@ export interface OrderBuilder {
   resolvePaymentPartial(id: string, resolution: 'voided' | 'refunded', resolvedBy: string, resolvedAt: string): boolean;
   removePayment(paymentId: string): void;
   setCustomer(customer: CustomerSummary | null): void;
+  /** Sets the sale's own addresses with their source; `null` removes both keys (the sale then follows its customer). */
+  setAddresses(addresses: SaleAddresses | null, source: SaleAddressSource): void;
   setTaxExempt(on: boolean): void;
   /** Staff-only reason on a tax-exempt sale; throws when the sale is not exempt. Never on exemptedFrom, a receipt or the display. */
   setTaxExemptReason(reason: OrderCreateTaxExemptReason | null): void;
@@ -288,6 +291,7 @@ export function createOrderBuilder(options: OrderBuilderOptions): OrderBuilder {
     parts.push({ paymentId, minor, kind, dependsOn: [...dependsOn], ...(rule ? { rule: { ...rule } } : {}) });
   }
   let customer: CustomerSummary | null = null;
+  let saleAddressState: Pick<Order, 'addresses' | 'addressSource'> = {};
   let note = '';
   let meta: OrderCreateMeta[] = [];
   let couponCodes: string[] = [];
@@ -583,6 +587,7 @@ export function createOrderBuilder(options: OrderBuilderOptions): OrderBuilder {
       payments: [...payments],
       ...(live.length ? { cashRoundings: live.map((e) => ({ ...e })) } : {}),
       customer,
+      ...saleAddressState,
       note,
       ...(meta.length ? { meta: meta.map((m) => ({ ...m })) } : {}),
       subtotalMinor,
@@ -1009,6 +1014,11 @@ export function createOrderBuilder(options: OrderBuilderOptions): OrderBuilder {
       emit();
     },
 
+    setAddresses(addresses, addressSource) {
+      saleAddressState = addresses ? { addresses, addressSource } : {};
+      emit();
+    },
+
     setTaxExempt(on) {
       if (on && taxContext.pricesIncludeTax) throw new Error(unavailable);
       taxExempt = on;
@@ -1077,6 +1087,7 @@ export function createOrderBuilder(options: OrderBuilderOptions): OrderBuilder {
       payments = [];
       parts = [];
       customer = null;
+      saleAddressState = {};
       note = '';
       meta = [];
       couponCodes = [];

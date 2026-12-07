@@ -3,7 +3,7 @@ import type { RxCollection } from 'rxdb';
 import { couponPricingBasis, createOrderBuilder, type StorePricedCoupon } from '../order/order-builder';
 import { writeOrderDraft } from '../order/order-drafts';
 import { isTakenAt } from '../order/taken-at';
-import type { Order } from '../order/types';
+import type { Order, SaleTaxInput } from '../order/types';
 import { readSession, type ClosureCollection, type RegisterSessionCollection } from '../register/session-store';
 import { readFresh } from '../rxdb';
 import type { TaxContext } from '../tax/types';
@@ -41,6 +41,8 @@ export async function reopenRefusedOrder(orderId: string, deps: {
   drafts: RxCollection;
   sessions: RegisterSessionCollection;
   taxContext: TaxContext;
+  /** The sale's per-address tax context; pass the same function as useSale's `taxContextFor`. Absent: `taxContext` is used, as before. */
+  taxContextFor?: (input: SaleTaxInput) => { taxContext: TaxContext };
   /** The product's tax class from the catalogue (ProductTraits.getTaxClass); undefined falls back to 'standard'. */
   taxClassOf?: (productId: string, variantId?: string) => string | undefined;
   /** The stock pool (StockLevel.poolId) of the line's variant in the catalogue; carried on the reopened catalogue line so the
@@ -89,7 +91,14 @@ export async function reopenRefusedOrder(orderId: string, deps: {
     throw new ReopenRefusedOrderError(orderId, 'carried_draft_exists');
   }
   if (!existing) {
-    const builder = createOrderBuilder({ currency: order.currency, taxContext: deps.taxContext, id: order.id, ...(afterClose ? { afterClose } : {}),
+    const { billing, shipping } = order.customer ?? {};
+    const addresses = billing || shipping ? { ...(billing ? { billing } : {}), ...(shipping ? { shipping } : {}) } : null;
+    const customer = order.customer?.id && order.customer.name && customerRefusal(order.customer) === null
+      ? { id: order.customer.id, name: order.customer.name,
+        ...(order.customer.email !== undefined ? { email: order.customer.email } : {}), ...addresses,
+        ...(order.customer.taxIds?.length ? { taxIds: order.customer.taxIds.map((taxId) => ({ ...taxId })) } : {}) } : null;
+    const taxContext = deps.taxContextFor ? deps.taxContextFor(customer ?? addresses).taxContext : deps.taxContext;
+    const builder = createOrderBuilder({ currency: order.currency, taxContext, id: order.id, ...(afterClose ? { afterClose } : {}),
       ...(order.error?.code === 'unknown_variant' ? { reopenedFor: 'unknown_variant' } : {}) });
     const converted = order.lines.some((line) => line.taxInclusive !== undefined && line.taxInclusive !== order.pricesIncludeTax);
     const display = order.display && !converted ? order.display : undefined;
@@ -158,13 +167,8 @@ export async function reopenRefusedOrder(orderId: string, deps: {
       const paymentId = legIds.get(entry.paymentId);
       if (paymentId) builder.addCashRounding({ paymentId, minor: entry.minor });
     }
-    if (order.customer?.id && order.customer.name && customerRefusal(order.customer) === null) {
-      builder.setCustomer({ id: order.customer.id, name: order.customer.name,
-        ...(order.customer.email !== undefined ? { email: order.customer.email } : {}),
-        ...(order.customer.billing !== undefined ? { billing: order.customer.billing } : {}),
-        ...(order.customer.shipping !== undefined ? { shipping: order.customer.shipping } : {}),
-        ...(order.customer.taxIds?.length ? { taxIds: order.customer.taxIds.map((taxId) => ({ ...taxId })) } : {}) });
-    }
+    if (customer) builder.setCustomer(customer);
+    else if (addresses) builder.setAddresses(addresses, 'entered');
     // ADR-083 condition 1: the note holds only the cashier's own note, since order.create 7 sends it. The refusal stays
     // on this refused row (`error`), the till's record of it; the draft's id is this row's id.
     if (order.note) builder.setNote(order.note);
