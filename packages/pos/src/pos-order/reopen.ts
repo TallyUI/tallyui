@@ -63,7 +63,7 @@ export async function reopenRefusedOrder(orderId: string, deps: {
   if (order.storeOrderId !== undefined) throw new ReopenRefusedOrderError(orderId, 'store_order');
   if (order.syncStatus !== 'rejected') throw new ReopenRefusedOrderError(orderId, 'not_rejected');
   if (!REOPENABLE_CODES.includes(order.error?.code ?? '')) throw new ReopenRefusedOrderError(orderId, 'code_not_reopenable');
-  if (order.payments.some((p) => (p.paidBackMinor ?? 0) > 0)) throw new ReopenRefusedOrderError(orderId, 'paid_back');
+  if (order.payments.some((p) => (p.paidBackMinor ?? 0) > 0 || (p.holdCancelledMinor ?? 0) > 0)) throw new ReopenRefusedOrderError(orderId, 'paid_back');
   const successors = await readFresh(deps.orders, { selector: { saleId: orderId } });
   if (successors.some((successor) => successor.id !== orderId)) throw new ReopenRefusedOrderError(orderId, 'already_replaced');
   // A successor already counted in a frozen closure: a manager settles it in Needs attention (ADR-077).

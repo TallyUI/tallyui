@@ -977,7 +977,8 @@ export function createOrderBuilder(options: OrderBuilderOptions): OrderBuilder {
 
     barPaymentCapture(paymentId) {
       const payment = payments.find((leg) => leg.id === paymentId);
-      if (!payment || payment.locked || payment.captureMode !== 'server' || legStatus(payment) !== 'pending') return false;
+      if (!payment || payment.locked || payment.captureMode !== 'server' || (legStatus(payment) !== 'pending'
+        && !(payment.reopened && payment.paymentIntentId && legStatus(payment) !== 'voided'))) return false;
       if (payment.captureBarred) return true;
       payments = payments.map((leg) => leg.id === paymentId ? { ...leg, captureBarred: true } : leg);
       emit();

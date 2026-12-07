@@ -69,7 +69,7 @@ it('T12 migrates a version-22 order with a fee and shipping to version 29 byte f
   const db = await createRxDatabase({ name, storage, multiInstance: false });
   try {
     const orders = await addPosOrderCollection(db);
-    expect(orders.schema.version).toBe(29);
+    expect(orders.schema.version).toBe(30);
     const migrated = await orders.findOne(order.id).exec();
     expect(migrated?.toJSON()).toStrictEqual(order);
     expect(migrated?.toJSON(true)._meta).toEqual(original._meta);
@@ -170,7 +170,7 @@ describe('from version 6', () => {
     const after = await open(name, storage, posOrderCollection());
     try {
       const { pos_orders } = await after.added;
-      expect(pos_orders.schema.version).toBe(29);
+      expect(pos_orders.schema.version).toBe(30);
       expect((await pos_orders.findOne(order.id).exec())?.toJSON()).toStrictEqual(original);
     } finally {
       await after.db.remove();
@@ -190,7 +190,7 @@ it('keeps a pending version-7 order byte for byte through the identity migration
   const after = await open(name, storage, posOrderCollection());
   try {
     const { pos_orders } = await after.added;
-    expect(pos_orders.schema.version).toBe(29);
+    expect(pos_orders.schema.version).toBe(30);
     expect((await pos_orders.findOne(order.id).exec())?.toJSON()).toStrictEqual(original);
   } finally { await after.db.remove(); }
 });
@@ -215,7 +215,7 @@ it('keeps pending and applied version-8 orders with fees, shipping, a custom lin
   const db = await createRxDatabase({ name, storage, multiInstance: false });
   try {
     const pos_orders = await addPosOrderCollection(db);
-    expect(pos_orders.schema.version).toBe(29);
+    expect(pos_orders.schema.version).toBe(30);
     for (const [index, original] of [pending, applied].entries()) {
       const migrated = await pos_orders.findOne(original.id).exec();
       expect(migrated?.toJSON()).toStrictEqual(original);
@@ -252,7 +252,7 @@ it('keeps pending and applied version-9 orders with coupons, line attributes and
   const db = await createRxDatabase({ name, storage, multiInstance: false });
   try {
     const pos_orders = await addPosOrderCollection(db);
-    expect(pos_orders.schema.version).toBe(29);
+    expect(pos_orders.schema.version).toBe(30);
     for (const [index, original] of [pending, applied].entries()) {
       const migrated = await pos_orders.findOne(original.id).exec();
       expect(migrated?.toJSON()).toStrictEqual(original);
@@ -285,7 +285,7 @@ it('keeps pending and applied version-10 orders with a note byte for byte throug
   const db = await createRxDatabase({ name, storage, multiInstance: false });
   try {
     const pos_orders = await addPosOrderCollection(db);
-    expect(pos_orders.schema.version).toBe(29);
+    expect(pos_orders.schema.version).toBe(30);
     for (const [index, original] of [pending, applied].entries()) {
       const migrated = await pos_orders.findOne(original.id).exec();
       expect(migrated?.toJSON()).toStrictEqual(original);
@@ -319,7 +319,7 @@ it('keeps pending and applied version-11 orders with a note and a customer byte 
   const db = await createRxDatabase({ name, storage, multiInstance: false });
   try {
     const pos_orders = await addPosOrderCollection(db);
-    expect(pos_orders.schema.version).toBe(29);
+    expect(pos_orders.schema.version).toBe(30);
     for (const [index, original] of [pending, applied].entries()) {
       const migrated = await pos_orders.findOne(original.id).exec();
       expect(migrated?.toJSON()).toStrictEqual(original);
@@ -378,7 +378,7 @@ it('keeps pending and applied version-12 orders with store-priced coupons, a not
   const db = await createRxDatabase({ name, storage, multiInstance: false });
   try {
     const orders = await addPosOrderCollection(db);
-    expect(orders.schema.version).toBe(29);
+    expect(orders.schema.version).toBe(30);
     for (const [index, original] of [pending, applied].entries()) {
       const migrated = await orders.findOne(original.id).exec();
       expect(migrated?.toJSON()).toStrictEqual(original);
@@ -410,7 +410,7 @@ it('keeps pending and applied version-13 orders byte for byte through the identi
   const db = await createRxDatabase({ name, storage, multiInstance: false });
   try {
     const orders = await addPosOrderCollection(db);
-    expect(orders.schema.version).toBe(29);
+    expect(orders.schema.version).toBe(30);
     for (const [index, original] of [pending, applied].entries()) {
       const migrated = await orders.findOne(original.id).exec();
       expect(migrated?.toJSON()).toStrictEqual(original);
@@ -762,7 +762,7 @@ describe('from version 18', () => {
     const db = await createRxDatabase({ name, storage, multiInstance: false });
     try {
       const orders = await addPosOrderCollection(db);
-      expect(orders.schema.version).toBe(29);
+      expect(orders.schema.version).toBe(30);
       for (const [index, original] of [pending, applied].entries()) {
         const migrated = await orders.findOne(original.id).exec();
         expect(migrated?.toJSON()).toStrictEqual(original);
@@ -795,7 +795,7 @@ describe('from version 19', () => {
     const db = await createRxDatabase({ name, storage, multiInstance: false });
     try {
       const orders = await addPosOrderCollection(db);
-      expect(orders.schema.version).toBe(29);
+      expect(orders.schema.version).toBe(30);
       for (const [index, original] of [pending, applied].entries()) {
         const migrated = await orders.findOne(original.id).exec();
         expect(migrated?.toJSON()).toStrictEqual(original);
@@ -824,7 +824,7 @@ it("M1 keeps pending and applied version-17 orders byte for byte through the ide
   const db = await createRxDatabase({ name, storage, multiInstance: false });
   try {
     const orders = await addPosOrderCollection(db);
-    expect(orders.schema.version).toBe(29);
+    expect(orders.schema.version).toBe(30);
     for (const [index, original] of [pending, applied].entries()) {
       const migrated = await orders.findOne(original.id).exec();
       expect(migrated?.toJSON()).toStrictEqual(original);
@@ -854,7 +854,7 @@ it('M25a–c preserves v24 exempt and non-exempt orders, then stores a v25 reaso
   const db = await createRxDatabase({ name, storage, multiInstance: false });
   try {
     const orders = await addPosOrderCollection(db);
-    expect(orders.schema.version).toBe(29);
+    expect(orders.schema.version).toBe(30);
     for (const [index, original] of [pending, applied].entries()) {
       const migrated = (await orders.findOne(original.id).exec())!;
       expect(migrated.toJSON()).toStrictEqual(original);
@@ -887,7 +887,7 @@ it("M26a–c preserves v25 pending and applied orders with custom lines, then st
   const db = await createRxDatabase({ name, storage, multiInstance: false });
   try {
     const orders = await addPosOrderCollection(db);
-    expect(orders.schema.version).toBe(29);
+    expect(orders.schema.version).toBe(30);
     for (const [index, original] of [pending, applied].entries()) {
       const migrated = (await orders.findOne(original.id).exec())!;
       expect(migrated.toJSON()).toStrictEqual(original);
@@ -918,7 +918,7 @@ it('M27a–c preserves v26 pending and applied sales and validates stored server
   const db = await createRxDatabase({ name, storage, multiInstance: false });
   try {
     const orders = await addPosOrderCollection(db);
-    expect(orders.schema.version).toBe(29);
+    expect(orders.schema.version).toBe(30);
     for (const [index, original] of [pending, applied].entries()) {
       const migrated = (await orders.findOne(original.id).exec())!;
       expect(migrated.toJSON()).toStrictEqual(original);
@@ -948,7 +948,7 @@ it('M28 preserves v27 pending and applied sales and validates toCheckSessionId',
   const db = await createRxDatabase({ name, storage, multiInstance: false });
   try {
     const orders = await addPosOrderCollection(db);
-    expect(orders.schema.version).toBe(29);
+    expect(orders.schema.version).toBe(30);
     for (const [index, original] of [pending, applied].entries()) {
       const migrated = (await orders.findOne(original.id).exec())!;
       expect(migrated.toJSON()).toStrictEqual(original);
@@ -975,7 +975,7 @@ it('M29 preserves v28 pending and applied sales and validates pay-back fields', 
   const db = await createRxDatabase({ name, storage, multiInstance: false });
   try {
     const orders = await addPosOrderCollection(db);
-    expect(orders.schema.version).toBe(29);
+    expect(orders.schema.version).toBe(30);
     for (const [index, original] of [pending, applied].entries()) {
       const migrated = (await orders.findOne(original.id).exec())!;
       expect(migrated.toJSON()).toStrictEqual(original);
@@ -986,5 +986,25 @@ it('M29 preserves v28 pending and applied sales and validates pay-back fields', 
     await orders.insert(paidBack);
     expect((await orders.findOne(paidBack.id).exec())?.toJSON()).toStrictEqual(paidBack);
     await expect(orders.insert({ ...paidBack, id: uuidv7(), payments: [{ ...payment, paidBackMinor: 0 }] })).rejects.toMatchObject({ code: 'VD2' });
+  } finally { await db.remove(); }
+});
+it('M1: a version-29 row migrates to version 30 unchanged', async () => {
+  const storage = wrappedValidateAjvStorage({ storage: getRxStorageMemory() });
+  const schema = { ...structuredClone(posOrderSchema), version: 29 };
+  delete (schema.properties.payments.items as { properties: Record<string, unknown> }).properties.holdCancelledMinor;
+  const { 30: _current, ...migrationStrategies } = posOrderCollection().migrationStrategies;
+  const name = `posmigrate${uuidv7().replaceAll('-', '')}`, before = await open(name, storage, { schema, migrationStrategies });
+  const builder = createOrderBuilder({ currency: 'EUR', taxContext: { pricesIncludeTax: false, getTaxRatePpm: () => 0 } });
+  builder.addLine({ productId: 'item', name: 'Item', unitPrice: { amount: 100, currency: 'EUR' } });
+  builder.addPayment({ method: 'cash', amountMinor: 100 });
+  const row = finalizeOrder(builder.getSnapshot());
+  const original = (await (await before.added).pos_orders.insert(row)).toJSON(true);
+  await before.db.close();
+  const db = await createRxDatabase({ name, storage, multiInstance: false });
+  try {
+    const orders = await addPosOrderCollection(db), migrated = await orders.findOne(row.id).exec();
+    expect(orders.schema.version).toBe(30);
+    expect(migrated?.toJSON()).toStrictEqual(row);
+    expect(migrated?.toJSON(true)._meta).toEqual(original._meta);
   } finally { await db.remove(); }
 });
