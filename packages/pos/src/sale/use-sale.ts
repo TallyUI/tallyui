@@ -1441,6 +1441,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       if (!isReopenedHold(leg)) return { outcome: 'refused', error: 'leg_locked' };
       const refuse = (error: string) => { setError(error); return { outcome: 'refused' as const, error }; };
       if (moving.current > 0) return refuse(SALE_SAVING);
+      if (isRegisterClosing(opts.registerId)) return refuse(REGISTER_CLOSING);
       if (typeof driver.void !== 'function') return { outcome: 'refused', error: 'void_unsupported' };
       const { paymentIntentId } = leg, { orders, session } = opts;
       setSaving(true);
