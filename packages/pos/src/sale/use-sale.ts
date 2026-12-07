@@ -20,7 +20,7 @@ import { finalizeOrder, uuidv7, type PosOrder } from '../pos-order';
 import { isUuid } from '../pos-order/uuidv7';
 import { AFTER_CLOSE_PAYMENTS_CHANGED, afterCloseChanged, MESSAGE_NAME_MAX, referenceError, referenceReason, withSentForm } from '../pos-order/finalize';
 import { CUSTOM_LINE_FACTS_ORDER_CREATE_VERSION, CUSTOMER_REFUSALS, customerRefusal, cutText, PAYLOAD_STRING_MAX, TAX_EXEMPT_REASON_ORDER_CREATE_VERSION } from '../pos-order/command';
-import { goneLineWayOut, goneMarksToClear } from './gone-line';
+import { goneClearHeld, goneLineWayOut, goneMarksToClear } from './gone-line';
 import { discardedWithPayBack, payBackDescriptor, planPayBack, planDiscardPayBack, markPayBackCuts, type PayBackCut } from '../pos-order/pay-back';
 import { cashVoidRefusal, nearestPayableCash, remainderEntriesMinor, roundedPickTarget, roundedRemainder, roundToIncrement, settlesAtRoundedDue, writeOffLeg } from '../tender/cash-rounding';
 import { useTax, type SaleTaxContext, type SaleTaxLocation, type TaxContext } from '../tax';
@@ -224,9 +224,10 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   orders?: RxCollection<PosOrder>;
   /**
    * #1899: the till's catalogue lookup, as reopenRefusedOrder's `variantGone`. While the live sale is a reopened unknown_variant sale,
-   * a marked line the lookup answers false for loses its mark; no line is ever marked by it. Pass undefined until the catalogue is
-   * loaded: an undefined lookup changes nothing.
-   */
+   * a marked line the lookup answers false for loses its mark; no line is ever marked by it. Answer false only if the loaded catalogue sells it;
+   * answer true when unsure (e.g. missing while syncing), the opposite of reopenRefusedOrder. Only reuse a lookup that answers that way.
+   * Pass undefined until loaded, then a new function when the catalogue changes: each (sale, lookup) pair is checked once.
+   * A paid sale waits if clearing would leave no exit (partial clear off discard, or old rounding without the capability). */
   variantGone?: (productId: string, variantId?: string) => boolean;
   /**
    * The current unit price (integer minor units) of a variant in the till's catalogue, or undefined when unknown.
@@ -298,6 +299,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   // The live builder, which every mutator reads (#301): newSale() sets it before setBuilder(next) renders, so a
   // call from an older render never reaches a discarded builder. The state only moves the `order` subscription.
   const builderNow = useRef(rendered);
+  const paidBackOn = useRef<OrderBuilder | null>(null);
   const goneChecked = useRef<{ builder: OrderBuilder; variantGone: (productId: string, variantId?: string) => boolean } | null>(null);
   const applied = useRef(new Map<string, unknown>());
   const appliedWith = useRef<SaleDiscountCodes<any> | null>(null);
@@ -513,10 +515,15 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     const variantGone = opts.variantGone;
     if (!variantGone || stageNow.current.kind === 'receipt' || busy() || moving.current > 0) return;
     const builder = builderNow.current;
+    if (paidBackOn.current === builder) return;
     if (goneChecked.current?.builder === builder && goneChecked.current.variantGone === variantGone) return;
     goneChecked.current = { builder, variantGone };
     const ids = goneMarksToClear(builder.getSnapshot(), variantGone);
-    if (ids.length) builder.clearUnavailable(ids);
+    if (!ids.length || (payBackDraft() && goneClearHeld(builder.getSnapshot(), ids, opts.capabilities?.cashRounding === true))) return;
+    builder.clearUnavailable(ids);
+    if (!builder.getSnapshot().lineItems.some((line) => line.unavailable === true)) {
+      setError((current) => current === REOPEN_LINE_UNAVAILABLE || current === REOPEN_LINE_UNAVAILABLE_DISCARD || current === REOPEN_LINE_UNAVAILABLE_CANCEL ? null : current);
+    }
   });
   function dropKept() { // kept coupons resumed with no discount codes: nothing can price them again
     builderNow.current.setCoupons([], { kind: 'store-priced', priced: new Map(), basis: '' });
@@ -1786,7 +1793,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         if ('refusal' in preview) return preview.refusal;
         const { orders, session } = opts;
         if (!orders) return DISCARD_PAY_BACK_FAILED;
-        const { id, payments, currency } = builderNow.current.getSnapshot();
+        const builder = builderNow.current, { id, payments, currency } = builder.getSnapshot();
         if (!session || (await readSession(session.sessions, session.id))?.status !== 'open') return REOPEN_SESSION_CLOSED;
         if ((await readFresh(orders, { selector: { saleId: id } })).some((row) => row.id !== id)) return DISCARD_PAY_BACK_DONE;
         const doc = await orders.findOne(id).exec();
@@ -1804,6 +1811,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         const stale = 'refusal' in first && first.refusal === DISCARD_PAY_BACK_DONE && discardedWithPayBack(original);
         if ('refusal' in first && !stale) return first.refusal;
         let refusal: string | null = null;
+        if (!stale) paidBackOn.current = builder;
         if (!stale) await doc.incrementalModify((data) => {
           const plan = check(data);
           refusal = 'refusal' in plan ? plan.refusal : null;

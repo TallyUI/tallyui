@@ -14,7 +14,7 @@ import { registerSessionCreator } from '../register/schemas';
 import type { RegisterSessionCollection } from '../register/session-store';
 import { createTaxContext, TaxProvider } from '../tax';
 import * as goneLine from './gone-line';
-import { REOPEN_DISCARD_PAY_BACK_UNAVAILABLE, REOPEN_LINE_UNAVAILABLE, useSale } from './use-sale';
+import { DISCARD_PAY_BACK_FAILED, REOPEN_DISCARD_PAY_BACK_UNAVAILABLE, REOPEN_LINE_UNAVAILABLE, REOPEN_LINE_UNAVAILABLE_DISCARD, useSale } from './use-sale';
 
 const currency = 'EUR', registerId = 'register-a', sessionId = 'session-a', capabilities = { orderCreate: 12, cashRounding: true };
 const taxProps = { pricesIncludeTax: false, ratesPpm: { default: 0 } };
@@ -32,7 +32,7 @@ beforeEach(async () => {
 });
 afterEach(async () => { cleanup(); vi.restoreAllMocks(); await db.remove(); });
 
-async function draft(variantGone = onlyA, coupon = 0, code = 'unknown_variant') {
+async function draft(variantGone = onlyA, coupon = 0, code = 'unknown_variant', options?: { withoutCoupons: true }) {
   const builder = orderApi.createOrderBuilder({ currency, taxContext });
   const lines = ['A', 'B'].map((productId, index) => builder.addLine({ productId, variantId: `v-${productId}`, name: productId,
     unitPrice: { amount: [70, 30][index], currency } }));
@@ -41,7 +41,7 @@ async function draft(variantGone = onlyA, coupon = 0, code = 'unknown_variant') 
   builder.addPayment({ method: 'cash', amountMinor: builder.getSnapshot().totalMinor, sessionId });
   const row: PosOrder = { ...finalizeOrder(builder.getSnapshot(), { capabilities, registerId }), sessionId, syncStatus: 'rejected', error: { code, message: 'x' } };
   await db.pos_orders.insert(row);
-  await reopenRefusedOrder(row.id, { orders: db.pos_orders, drafts: db.order_drafts, sessions: db.register_sessions, capabilities, taxContext, variantGone });
+  await reopenRefusedOrder(row.id, { orders: db.pos_orders, drafts: db.order_drafts, sessions: db.register_sessions, capabilities, taxContext, variantGone }, options);
   return row;
 }
 function renderSale() {
@@ -138,17 +138,15 @@ it('V7: a check skipped while complete is in flight clears on the next idle rend
   expect(sale.current.order.lineItems[0]).not.toHaveProperty('unavailable');
 });
 
-it('V8: clearing B switches discard to remove and completes with B and a cash pay-back for A', async () => {
-  const { sale, rerender } = await reopened(allGone);
+it('V8: clearing B alone on a paid all-marked sale is held; discard pays back the full total', async () => {
+  const { sale, row, rerender } = await reopened(allGone);
   expect(goneLine.goneLineWayOut(sale.current.order)).toBe('discard');
   rerender({ variantGone: onlyA });
-  expect(goneLine.goneLineWayOut(sale.current.order)).toBe('remove');
-  act(() => { sale.current.remove(sale.current.order.lineItems[0].id); });
-  const successor = await complete(sale);
-  expect(successor.lines.map((line) => line.productId)).toEqual(['B']);
-  expect(successor.totalMinor).toBe(30);
-  expect(successor.refundDueMinor).toBe(70);
-  expect(successor.payments).toMatchObject([{ method: 'cash', amountMinor: 30, paidBackMinor: 70, paidBackKind: 'cash_returned' }]);
+  expect(sale.current.order.lineItems[1]).toMatchObject({ productId: 'B', unavailable: true });
+  expect(goneLine.goneLineWayOut(sale.current.order)).toBe('discard');
+  expect(sale.current.discardPayBack()).toMatchObject({ totalMinor: row.totalMinor });
+  await act(async () => { expect(await sale.current.discardAndPayBack()).toBeNull(); });
+  expect((await db.pos_orders.findOne(row.id).exec())!.toJSON().payments).toMatchObject([{ paidBackMinor: row.totalMinor, paidBackKind: 'cash_returned' }]);
 });
 
 it('V9: clearing every mark allows the full original sale with no pay-back', async () => {
@@ -179,7 +177,8 @@ it('V10: clearing a coupon sale leaves its carried coupon and full payment on th
 it('V11: a clear invalidates an open discard preview without changing the original or resetting the sale', async () => {
   const { sale, row, rerender } = await reopened(allGone);
   expect(sale.current.discardPayBack()).toStrictEqual({ cuts: [{ paymentId: sale.current.order.payments[0].id, minor: 100, kind: 'cash_returned' }], totalMinor: 100 });
-  rerender({ variantGone: onlyA });
+  rerender({ variantGone: allSold });
+  expect(sale.current.discardPayBack()).toBeNull();
   const live = sale.current.order, original = (await db.pos_orders.findOne(row.id).exec())!.toJSON();
   for (const leg of original.payments) expect(leg).not.toHaveProperty('paidBackMinor');
   await act(async () => { expect(await sale.current.discardAndPayBack()).toBe(REOPEN_DISCARD_PAY_BACK_UNAVAILABLE); });
@@ -202,13 +201,13 @@ it('V12: a check waits during park, then clears the resumed sale without rewriti
   subscription.unsubscribe();
 });
 
-it('V13: clearing preserves the existing error and publishes no paidBack event', async () => {
+it('V13: the last mark clearing drops the stale gone-line error and publishes no paidBack event', async () => {
   const { sale, rerender } = await reopened();
   await act(async () => { await sale.current.complete(); });
   expect(sale.current.error).toBe(REOPEN_LINE_UNAVAILABLE);
   rerender({ variantGone: allSold });
   expect(sale.current.order.lineItems[0]).not.toHaveProperty('unavailable');
-  expect(sale.current.error).toBe(REOPEN_LINE_UNAVAILABLE);
+  expect(sale.current.error).toBeNull();
   expect(sale.current.paidBack).toBeNull();
 });
 
@@ -222,4 +221,33 @@ it('V14: a new lookup giving the same answers does not clear twice or replace th
   rerender({ variantGone: () => false });
   expect(clear).toHaveBeenCalledTimes(1);
   expect(sale.current.order).toBe(cleared);
+});
+
+it('V15: after the original records a pay-back, a failed discard keeps both marks and cannot complete', async () => {
+  const { sale, row, rerender } = await reopened(allGone);
+  const original = (await db.pos_orders.findOne(row.id).exec())!;
+  const modify = original.incrementalModify;
+  Object.defineProperty(original, 'incrementalModify', { value: async (...args: Parameters<typeof modify>) => {
+    await modify(...args);
+    throw new Error('failed after the write');
+  } });
+  await act(async () => { expect(await sale.current.discardAndPayBack()).toBe(DISCARD_PAY_BACK_FAILED); });
+  expect((await db.pos_orders.findOne(row.id).exec())!.toJSON().payments[0].paidBackMinor).toBeGreaterThan(0);
+  rerender({ variantGone: allSold });
+  expect(sale.current.order.lineItems.map((line) => line.unavailable)).toEqual([true, true]);
+  await act(async () => { await sale.current.complete(); });
+  expect(sale.current.error).toBe(REOPEN_LINE_UNAVAILABLE_DISCARD);
+  expect((await db.pos_orders.find().exec()).map((doc) => doc.id)).toEqual([row.id]);
+});
+
+it('V16: a new live payment lets a partial clear proceed on an all-marked sale', async () => {
+  const row = await draft(allGone, 10, 'unknown_variant', { withoutCoupons: true });
+  const { result: sale, rerender } = renderSale();
+  await resume(sale, row.id);
+  act(() => { expect(sale.current.addTender({ method: 'cash', amountMinor: 10 })).not.toBeNull(); });
+  expect(sale.current.order.payments.map((leg) => leg.reopened)).toEqual([true, undefined]);
+  expect(goneLine.goneLineWayOut(sale.current.order)).toBe('discard');
+  rerender({ variantGone: onlyA });
+  expect(sale.current.order.lineItems.map((line) => line.unavailable)).toEqual([true, undefined]);
+  expect(goneLine.goneLineWayOut(sale.current.order)).toBe('cancel_payment');
 });
