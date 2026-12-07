@@ -21,7 +21,8 @@ import type { PaymentDriver } from '../payment-driver/types';
 import { finalizeOrder, uuidv7, type PosOrder } from '../pos-order';
 import { isUuid } from '../pos-order/uuidv7';
 import { AFTER_CLOSE_PAYMENTS_CHANGED, afterCloseChanged, MESSAGE_NAME_MAX, referenceError, referenceReason, withSentForm } from '../pos-order/finalize';
-import { CUSTOM_LINE_FACTS_ORDER_CREATE_VERSION, CUSTOMER_REFUSALS, customerRefusal, cutText, PAYLOAD_STRING_MAX, TAX_EXEMPT_REASON_ORDER_CREATE_VERSION } from '../pos-order/command';
+import { CUSTOM_LINE_FACTS_ORDER_CREATE_VERSION, CUSTOMER_REFUSALS, customerRefusal, cutText, PAYLOAD_STRING_MAX, TAX_EXEMPT_REASON_ORDER_CREATE_VERSION, UNTAXED_ADDRESS_ORDER_CREATE_VERSION } from '../pos-order/command';
+import { ADDRESS_ZONE_UNKNOWN, addressTenderRefusal } from './address-zone';
 import { goneClearHeld, goneLineWayOut, goneMarksToClear } from './gone-line';
 import { discardedWithPayBack, payBackDescriptor, planPayBack, planDiscardPayBack, markPayBackCuts, type PayBackCut } from '../pos-order/pay-back';
 import { cashVoidRefusal, nearestPayableCash, remainderEntriesMinor, roundedPickTarget, roundedRemainder, roundToIncrement, settlesAtRoundedDue, writeOffLeg } from '../tender/cash-rounding';
@@ -182,7 +183,7 @@ export const RESTORE_STALE = 'This item can no longer be put back. Add it again.
 export type SaleRemoval = { readonly kind: 'line' | 'fee' | 'shipping'; readonly id: string; readonly item: LineItem | ChargeLine;
   readonly index: number; readonly orderId: string; readonly taxContext: TaxContext; readonly epoch: number };
 /** The sale's tax context and, with `taxContextFor`, the address it matched (#722). */
-type SaleTax = { taxContext: TaxContext; location?: woocommerceTax.ResolvedTaxLocation };
+type SaleTax = { taxContext: TaxContext; location?: woocommerceTax.ResolvedTaxLocation; unknown?: true };
 
 function taxInput(customer: CustomerSummary | null, addresses?: SaleAddresses): SaleTaxInput {
   if (!addresses) return customer;
@@ -672,6 +673,12 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     return builderNow.current.getSnapshot().taxExempt && capabilitiesNow.current?.taxExempt !== true ? TAX_EXEMPT_UNAVAILABLE : null;
   }
 
+  function zoneRefusal() {
+    const snapshot = builderNow.current.getSnapshot(), { customer, payments } = snapshot, addresses = saleAddresses(snapshot);
+    return addressTenderRefusal({ stage: stageNow.current, payments, addresses, addressSource: snapshot.addressSource ?? (addresses.billing || addresses.shipping ? 'customer' : undefined) },
+      taxNow.current, opts.taxContextFor?.(taxInput(customer, customer ? {} : undefined)), capabilitiesNow.current?.orderCreate);
+  }
+
   function setTender(tender: { method: 'cash' | 'external'; methodId?: string; amountMinor: number; reference?: string } | null) {
     if (stageNow.current.kind === 'receipt') return setError(SALE_FINISHED); // a finished sale's tender stays
     if (locked()) return;
@@ -681,6 +688,8 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     if (reasonRefused) return setError(reasonRefused);
     const exemptRefused = tender && taxExemptUnavailableRefusal();
     if (exemptRefused) return setError(exemptRefused);
+    const addressRefused = tender && zoneRefusal();
+    if (addressRefused) return setError(addressRefused);
     // An after-close sale's money is what its closure counted, so the sale takes and gives none (ADR-077).
     if (tender && builderNow.current.getSnapshot().afterClose) return setError(AFTER_CLOSE_PAYMENTS_CHANGED);
     const builder = builderNow.current;
@@ -1174,11 +1183,17 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       if (locked()) return false;
       const { customer, payments } = builderNow.current.getSnapshot();
       // Q7.4: refused outside the cart or with money live, even for an address with the same rates.
-      if (stageNow.current.kind !== 'cart' || capturedMinor(payments) !== 0 || payments.some(isInMotion)) {
+      if (!(billing === undefined && shipping === undefined && zoneRefusal() !== null)
+        && (stageNow.current.kind !== 'cart' || capturedMinor(payments) !== 0 || payments.some(isInMotion))) {
         setError(ADDRESS_CHANGE_REFUSED);
         return false;
       }
       const entered = customer || billing || shipping ? { ...(billing ? { billing } : {}), ...(shipping ? { shipping } : {}) } : undefined;
+      const next = opts.taxContextFor?.(taxInput(customer, entered));
+      if (next?.unknown && (billing || shipping) && (capabilitiesNow.current?.orderCreate ?? 0) >= UNTAXED_ADDRESS_ORDER_CREATE_VERSION) {
+        setError(ADDRESS_ZONE_UNKNOWN);
+        return false;
+      }
       if (!retaxFor(customer, entered, 'entered')) {
         const same = opts.taxContextFor?.(taxInput(customer, entered));
         if (same && same.taxContext !== taxNow.current.taxContext) { setError(ADDRESS_CHANGE_REFUSED); return false; }
@@ -1186,7 +1201,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         builderNow.current.setAddresses(entered ?? null, 'entered');
       }
       removalEpoch.current++;
-      setError((current) => current === ADDRESS_CHANGE_REFUSED ? null : current); // any other error stays
+      setError((current) => current === ADDRESS_CHANGE_REFUSED || current === ADDRESS_ZONE_UNKNOWN ? null : current); // any other error stays
       return true;
     },
     /** Replaces the picked customer's tax ids on this sale (`[]` removes them). Returns false for a guest sale;
@@ -1288,6 +1303,8 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       if (reasonRefused) return setError(reasonRefused);
       const exemptRefused = taxExemptUnavailableRefusal();
       if (exemptRefused) return setError(exemptRefused);
+      const addressRefused = zoneRefusal();
+      if (addressRefused) return setError(addressRefused);
       if (!opts.tenderGate) return begin(method, options);
       if (locked()) return;
       const current = builderNow.current.getSnapshot();
@@ -1302,6 +1319,8 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         if (builderNow.current !== b) return setError(TENDER_SALE_CHANGED); // 5.2 backlog F5: a re-tax the gate did not judge
         const exemptRefused = taxExemptUnavailableRefusal(); // the capability can drop while the gate runs
         if (exemptRefused) return setError(exemptRefused);
+        const addressRefused = zoneRefusal();
+        if (addressRefused) return setError(addressRefused);
         if (refusal !== null) setError(refusal);
         else begin(method, options);
       });
@@ -1327,6 +1346,8 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       if (reasonRefused) { setError(reasonRefused); return null; }
       const exemptRefused = taxExemptUnavailableRefusal();
       if (exemptRefused) { setError(exemptRefused); return null; }
+      const addressRefused = zoneRefusal();
+      if (addressRefused) { setError(addressRefused); return null; }
       if (tender.method === 'cash' && tender.status !== undefined && tender.status !== 'captured') return null;
       if (tender.units) {
         const { lineItems, payments } = builderNow.current.getSnapshot();
@@ -1629,7 +1650,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
           ...(opts.paymentMethods ? { paymentMethods: opts.paymentMethods } : {}),
           ...(localWarnings.length ? { localWarnings } : {}),
           // #722: the address the sale's lines were taxed on, kept with their context (taxNow), never a newer function's.
-          ...(taxNow.current.location ? { taxLocation: taxNow.current.location } : {}) });
+          ...(taxNow.current.location && !taxNow.current.unknown ? { taxLocation: taxNow.current.location } : {}) });
       } catch (error) {
         setSaving(false);
         setError((error as Error).message);
