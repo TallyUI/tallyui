@@ -96,7 +96,7 @@ function DatePill({ value, onPick, onClear, timezone, now }: {
   return (
     <Popover open={open} onOpenChange={openChange}>
       <Chip id={id} on={!!value} label={label} onClear={onClear}
-        trigger={(text) => <PopoverTrigger testID={id} role="button" className="min-h-11 flex-row items-center">{text}</PopoverTrigger>} />
+        trigger={(text) => <PopoverTrigger testID={id} role="button" className="min-h-11 flex-row items-center web:focus:outline-none">{text}</PopoverTrigger>} />
       <PopoverContent testID={`${id}-popover`} align="start" className="w-auto p-2">
         <Calendar testID={`${id}-calendar`} mode="range" value={draft} onChange={setDraft} today={today.from} />
         <View className="flex-row justify-end pt-2">
