@@ -5,7 +5,7 @@ import type { TaxContext } from '../tax/types';
 import { capturedMinor, isInMotion } from '../tender/payment-legs';
 
 /** VP-5.2 D4: a hand-entered address the platform cannot place in a tax zone, at order.create 11 or above. */
-export const ADDRESS_ZONE_UNKNOWN = 'The till cannot tell which tax applies at this address. Clear the address to continue.';
+export const ADDRESS_ZONE_UNKNOWN = 'The till cannot tell which tax applies at this address. Remove any payment entered, then clear the address to continue.';
 
 /** VP-5.2 RULED 3: whether Clear works in the cart right now, with no leg in motion and no amount moving.
  * addressTenderRefusal and useSale's Clear path both use it, so they never disagree. */

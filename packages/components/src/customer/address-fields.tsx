@@ -100,6 +100,8 @@ export interface ShippingAddressFieldsProps {
   statesFor?: AddressFieldsProps['statesFor'];
   /** Default 'shipping-address'. */
   testID?: string;
+  /** The link buttons are disabled and the parts read-only (a locked form). Default false. */
+  disabled?: boolean;
 }
 
 /** v2 shipsToBilling (address-rows.tsx:41-48): no part set, or billing's copy; email is not compared, absent reads as ''. */
@@ -108,17 +110,17 @@ const sameAsBilling = (value: CustomerAddress | undefined, billing: CustomerAddr
 
 /** Shipping reads "Same as billing" until the cashier uses a different address. The link is read once, at mount, so a copy of
  * billing stays open: key the component by order to read it again, as v2 keys its form by the order's uuid (pos/cart/customer.tsx:59). */
-export function ShippingAddressFields({ billing, value, onChange, countries, statesFor, testID = 'shipping-address' }: ShippingAddressFieldsProps) {
+export function ShippingAddressFields({ billing, value, onChange, countries, statesFor, testID = 'shipping-address', disabled = false }: ShippingAddressFieldsProps) {
   const t = useT();
   const [linked, setLinked] = useState(() => sameAsBilling(value, billing));
   const { email: _email, ...own } = billing ?? {}; // v2 asShipping: shipping has no email.
   const link = (on: boolean) => { onChange(on ? undefined : own); setLinked(on); };
   const button = (id: string, copy: string, on: boolean) => <Button variant="link" size="sm" testID={`${testID}-${id}`}
-    onPress={() => link(on)} className="h-11 self-start px-0"><Text>{copy}</Text></Button>;
+    onPress={() => link(on)} disabled={disabled} className="h-11 self-start px-0"><Text>{copy}</Text></Button>;
   return <View className="gap-3">
     <Text className="text-sm font-medium text-foreground">{t('common.shipping_address')}</Text>
     {linked ? <Text testID={`${testID}-linked`} className="text-sm text-muted-foreground">{t('pos_cart.same_as_billing')}</Text>
-      : <AddressFields value={value ?? {}} onChange={onChange} countries={countries} statesFor={statesFor} testID={`${testID}-fields`} />}
+      : <AddressFields value={value ?? {}} onChange={onChange} countries={countries} statesFor={statesFor} testID={`${testID}-fields`} disabled={disabled} />}
     {linked ? button('different', t('pos_cart.use_different_address'), false) : button('same', t('pos_cart.same_as_billing'), true)}
   </View>;
 }
