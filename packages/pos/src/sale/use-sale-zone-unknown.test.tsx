@@ -48,12 +48,12 @@ beforeEach(async () => {
 });
 afterEach(async () => { cleanup(); await db.remove(); });
 
-function renderSale(cap: number, taxContextFor: typeof known | undefined) {
+function renderSale(cap: number, taxContextFor: typeof known | undefined, tenderGate?: (input: { method: 'cash' | 'external' }) => Promise<string | null>) {
   function Wrapper({ children }: { children: ReactNode }) {
     return <TaxProvider {...taxProviderProps(settings)}>{children}</TaxProvider>;
   }
   const { result, rerender } = renderHook((props: { cap: number }) => useSale(settings, { registerId: 'register-1', cashierRef: 'cashier@store.test',
-    capabilities: { orderCreate: props.cap }, taxContextFor, drafts: db.pos_drafts }), { initialProps: { cap }, wrapper: Wrapper });
+    capabilities: { orderCreate: props.cap }, taxContextFor, ...(tenderGate && { tenderGate }), drafts: db.pos_drafts }), { initialProps: { cap }, wrapper: Wrapper });
   return { result, rerender };
 }
 type Sale = ReturnType<typeof renderSale>['result'];
@@ -286,4 +286,66 @@ it('Z11: saleTaxContexts never marks a zone unknown, matched or not', () => {
   expect(known({ shipping: nzAddress })).not.toHaveProperty('unknown');
   expect(known({ shipping })).not.toHaveProperty('unknown');
   expect(saleTaxContexts(settings, { orderCreateVersion: 7 })({ shipping })).not.toHaveProperty('unknown');
+});
+
+it('Z16 (re-derive P1): addTender in the cart is refused with ADDRESS_ZONE_UNKNOWN where startTender is, and no money is taken', async () => {
+  const { result } = await resumed(11, moved);
+  refused(result);
+  act(() => { expect(result.current.addTender({ method: 'cash', amountMinor: 500 })).toBeNull(); });
+  expect(result.current.error).toBe(ADDRESS_ZONE_UNKNOWN);
+  expect(result.current.order.paidMinor).toBe(0);
+  expect(result.current.order.payments).toStrictEqual([]);
+  refused(result);
+});
+
+it('Z16b (re-derive P2): setTender in the cart takes no external payment for a refused sale, and complete leaves it in the cart', async () => {
+  const { result } = await resumed(11, same);
+  refused(result);
+  act(() => result.current.setTender({ method: 'external', amountMinor: result.current.order.totalMinor }));
+  expect(result.current.error).toBe(ADDRESS_ZONE_UNKNOWN);
+  expect(result.current.order.payments).toStrictEqual([]);
+  expect(result.current.order.paidMinor).toBe(0);
+  await act(async () => { await result.current.complete(); });
+  expect(result.current.stage.kind).toBe('cart');
+});
+
+it('Z16c: after Clear, addTender accepts cash in the cart without an error', async () => {
+  const { result } = await resumed(11, moved);
+  clear(result);
+  act(() => { expect(result.current.addTender({ method: 'cash', amountMinor: 500 })).not.toBeNull(); });
+  expect(result.current.error).toBeNull();
+});
+
+it('Z17 (re-derive P4): raising the cap to 11 while the tender gate is pending leaves the sale in the cart with ADDRESS_ZONE_UNKNOWN', async () => {
+  let release!: (refusal: string | null) => void;
+  const gate = () => new Promise<string | null>(resolve => { release = resolve; });
+  const { result, rerender } = renderSale(10, same, gate);
+  act(() => result.current.add(entries[0], traits));
+  act(() => { expect(result.current.setAddresses(undefined, shipping)).toBe(true); });
+  await act(async () => { result.current.startTender('cash'); });
+  rerender({ cap: 11 });
+  await act(async () => { release(null); await new Promise(resolve => setTimeout(resolve, 10)); });
+  expect(result.current.stage.kind).toBe('cart');
+  expect(result.current.error).toBe(ADDRESS_ZONE_UNKNOWN);
+});
+
+it('Z18 (re-derive P3): Clear on a refused customer sale holding captured cash preserves every amount and allows tender', async () => {
+  const { result } = await resumed(11, same, true, true);
+  const before = amounts(result.current.order);
+  refused(result);
+  clear(result);
+  expect(amounts(result.current.order)).toStrictEqual(before);
+  tender(result);
+});
+
+it.each([
+  ['billing', nzAddress, undefined],
+  ['shipping', undefined, nzAddress],
+] as const)('Z19: a one-sided %s edit on a sale holding captured cash is refused and preserves the address and every amount', async (_side, billing, delivery) => {
+  const { result } = await resumed(11, same, true);
+  const before = amounts(result.current.order);
+  act(() => { expect(result.current.setAddresses(billing, delivery)).toBe(false); });
+  expect(result.current.error).toBe(ADDRESS_CHANGE_REFUSED);
+  expect(result.current.addresses).toStrictEqual({ shipping });
+  expect(amounts(result.current.order)).toStrictEqual(before);
 });
