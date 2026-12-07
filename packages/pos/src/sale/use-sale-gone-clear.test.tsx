@@ -270,6 +270,9 @@ it('V17: after park and resume, a paid-back original prevents completion even af
   expect(sale.current.error).toBe(DISCARD_PAY_BACK_DONE);
   expect(sale.current.stage.kind).not.toBe('receipt');
   expect((await db.pos_orders.find().exec()).map((doc) => doc.id)).toEqual([row.id]);
+  expect(sale.current.order.id).not.toBe(row.id);
+  expect(sale.current.order.lineItems).toHaveLength(0);
+  expect(await db.order_drafts.findOne(row.id).exec()).toBeNull();
 });
 
 it('V18: without cash rounding, old rounding entries hold a full clear', async () => {
