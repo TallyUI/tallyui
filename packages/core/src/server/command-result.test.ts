@@ -106,6 +106,45 @@ it('parses an applied refund without serverRefs and drops undeclared refund fiel
   expect(parsed.refunds[0]).not.toBe(refundEntry)
 })
 
+it('P1: keeps own payment alongside the till tender', () => {
+  const value = { id: 'c', status: 'applied', refund: { ...refund, byMethod: { cash: 700 }, ownPaymentMinor: 500 } }
+  expect(parseCommandResult(value)).toStrictEqual(value)
+})
+
+it('P2: accepts an own-payment-only refund without a tender', () => {
+  const value = { id: 'c', status: 'applied', refund: {
+    totalMinor: 500, byMethod: {}, ownPaymentMinor: 500, refunds: [{ ...refundEntry, totalMinor: 500 }],
+  } }
+  expect(parseCommandResult(value)).toStrictEqual(value)
+})
+
+it('P3: preserves the absence of ownPaymentMinor on a tender-only refund', () => {
+  const value = { id: 'c', status: 'applied', refund }
+  const parsed = parseCommandResult(value)
+  expect(parsed).toStrictEqual(value)
+  expect(parsed.refund).not.toHaveProperty('ownPaymentMinor')
+})
+
+it('P4: keeps an explicit zero ownPaymentMinor', () => {
+  const value = { id: 'c', status: 'applied', refund: { ...refund, ownPaymentMinor: 0 } }
+  expect(parseCommandResult(value)).toStrictEqual(value)
+})
+
+it.each([
+  [{ cash: 700 }, 400], [{ cash: 700 }, 600], [refund.byMethod, 1],
+])('P5: rejects an unbalanced refund with tenders %j and own payment %i', (byMethod, ownPaymentMinor) => {
+  expect(thrown({ ...applied, refund: { ...refund, byMethod, ownPaymentMinor } })).toHaveProperty('message', 'Invalid refund.byMethod')
+})
+
+it.each([-1, 1.5, '500', null, Number.MAX_SAFE_INTEGER + 1])('P6: rejects invalid ownPaymentMinor %j', ownPaymentMinor => {
+  expect(thrown({ ...applied, refund: { ...refund, ownPaymentMinor } })).toHaveProperty('message', 'Invalid refund.ownPaymentMinor')
+})
+
+it('P7: requires a platform refund when only own payment moves', () => {
+  expect(thrown({ ...applied, refund: { totalMinor: 500, byMethod: {}, ownPaymentMinor: 500, refunds: [] } }))
+    .toHaveProperty('message', 'Invalid refund.refunds')
+})
+
 it('accepts a zero refund total and zero amounts', () => {
   const value = { id: 'c', status: 'applied', refund: {
     totalMinor: 0, byMethod: {}, refunds: [{ ...refundEntry, totalMinor: 0 }],

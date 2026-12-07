@@ -5641,6 +5641,11 @@ interface OrderCreatePayload {
      - `byMethod` maps each register tender the money left by (`cash`, or the sale's payment method) to its amount.
        Its values sum to `totalMinor`. It is what register figures use, so the store, not the till, attributes a
        refund to a tender: `cash` for a cash destination, else the original payment's method.
+     - **Amended 2026-12-07 (#1914): the store's own payment.** A refund that pays money back to a payment the store
+       took itself, outside every till tender (a web order paid online, then refunded at the till), reports that part
+       as `ownPaymentMinor`, a non-negative integer. Then `byMethod` plus `ownPaymentMinor` sum to `totalMinor`.
+       Register figures never count it: no tender's expected falls by it, and it is not in `refundsTotalMinor` or
+       `period_refunds_total_minor`. A result without it parses as before.
      - `parseCommandResult` accepts an applied result that has `serverRefs`, `register` or `refund`.
   5. **Refusal codes** (`OrderRefundRejectionCode`), each a per-command `rejected` result inside a 200:
 

@@ -53,7 +53,9 @@ export function parseCommandResult(value: unknown): CommandResult {
       if (!Number.isSafeInteger(amount) || (amount as number) < 0) throw new CommandResultError(`Invalid refund.byMethod.${key}`)
       return [key, amount as number]
     }))
-    if (Object.values(byMethod).reduce((sum, amount) => sum + amount, 0) !== refund.totalMinor) throw new CommandResultError('Invalid refund.byMethod')
+    const ownPaymentMinor = refund.ownPaymentMinor
+    if (ownPaymentMinor !== undefined && (!Number.isSafeInteger(ownPaymentMinor) || (ownPaymentMinor as number) < 0)) throw new CommandResultError('Invalid refund.ownPaymentMinor')
+    if (Object.values(byMethod).reduce((sum, amount) => sum + amount, 0) + ((ownPaymentMinor as number | undefined) ?? 0) !== refund.totalMinor) throw new CommandResultError('Invalid refund.byMethod')
     if (!Array.isArray(refund.refunds)) throw new CommandResultError('Invalid refund.refunds')
     // ADR-080, #1330: a stock-only return moves no money and creates no platform refund, so refunds is empty exactly then.
     if (refund.refunds.length === 0 && (refund.totalMinor !== 0 || Object.keys(byMethod).length > 0)) throw new CommandResultError('Invalid refund.refunds')
@@ -69,7 +71,8 @@ export function parseCommandResult(value: unknown): CommandResult {
       return { id: entry.id as string, paymentId: entry.paymentId as string, totalMinor: entry.totalMinor as number, state: entry.state }
     })
     if (refunds.reduce((sum, entry) => sum + entry.totalMinor, 0) !== refund.totalMinor) throw new CommandResultError('Invalid refund.refunds')
-    result.refund = { totalMinor: refund.totalMinor as number, byMethod, refunds }
+    result.refund = { totalMinor: refund.totalMinor as number, byMethod,
+      ...(ownPaymentMinor !== undefined ? { ownPaymentMinor: ownPaymentMinor as number } : {}), refunds }
   }
   if (input.reopen !== undefined) {
     if (!object(input.reopen)) throw new CommandResultError('Invalid reopen')

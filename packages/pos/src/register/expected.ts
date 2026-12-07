@@ -7,6 +7,7 @@
  * (ADR-080 amendment 1), by the server's rule, or in its `appliedSessionId` when the applied answer landed while
  * another session was open: that session's drawer handed the money over (ADR-080 amendment 5, #1537). WCPOS's `attributeRefunds` fallbacks (allocations,
  * `refunded_amount`) are not ported: the store attributes each refund to a tender in `byMethod`.
+ * A refund's ownPaymentMinor (#1914), the store's own payment refunded outside the till, is never a tender and never counted.
  */
 import { type CommandError, legMethodId } from '@tallyui/core';
 import { parkedTakenLegs } from '../order/order-drafts';

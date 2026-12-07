@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
+import { parseCommandResult } from './command-result'
 import { deriveSessionFigures, deriveVariance } from './register-figures'
 
 const workedExample: Parameters<typeof deriveSessionFigures>[0] = {
@@ -76,6 +77,23 @@ describe('session figures', () => {
     expect(figures).toEqual({ expected: { cash: 500, external: 1500 }, salesCount: 1 })
     expect(Object.keys(figures.expected)).toEqual(['cash', 'external'])
     expect(deriveVariance({ cash: 500, other: 100 }, figures.expected)).toEqual({ cash: 0, other: 100 })
+  })
+
+  it('F1: an own-payment-only refund leaves session figures unchanged', () => {
+    const { refund } = parseCommandResult({ id: 'c', status: 'applied', refund: {
+      byMethod: {}, ownPaymentMinor: 500, totalMinor: 500, refunds: [{ id: 'r', paymentId: 'p', totalMinor: 500, state: 'Settled' }],
+    } })
+    const figures = deriveSessionFigures({ ...workedExample, refunds: [refund!] })
+    expect(figures).toStrictEqual({ expected: { cash: 14756 }, salesCount: 1, refundsTotalMinor: 0 })
+    expect(figures.expected).toStrictEqual(deriveSessionFigures({ ...workedExample, refunds: [] }).expected)
+  })
+
+  it('F2: a mixed refund lowers session figures by its cash amount only', () => {
+    const { refund } = parseCommandResult({ id: 'c', status: 'applied', refund: {
+      byMethod: { cash: 300 }, ownPaymentMinor: 500, totalMinor: 800, refunds: [{ id: 'r', paymentId: 'p', totalMinor: 800, state: 'Settled' }],
+    } })
+    expect(deriveSessionFigures({ ...workedExample, refunds: [refund!] }))
+      .toStrictEqual({ expected: { cash: 14456 }, salesCount: 1, refundsTotalMinor: 300 })
   })
 
   it('lowers expected cash by refunds without changing salesCount', () => {
