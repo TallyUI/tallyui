@@ -341,6 +341,8 @@ it('Z18 (re-derive P3): Clear on a refused customer sale holding captured cash p
 it.each([
   ['billing', nzAddress, undefined],
   ['shipping', undefined, nzAddress],
+  ['unplaceable billing', shipping, undefined],
+  ['unplaceable shipping', undefined, shipping],
 ] as const)('Z19: a one-sided %s edit on a sale holding captured cash is refused and preserves the address and every amount', async (_side, billing, delivery) => {
   const { result } = await resumed(11, same, true);
   const before = amounts(result.current.order);
