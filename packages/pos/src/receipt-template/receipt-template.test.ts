@@ -58,6 +58,15 @@ describe('receipt templates', () => {
     expect(receiptTemplateData(fixture).customerTaxIds).toStrictEqual([]);
   });
 
+  it('T4b: a long tax ID value wraps in HTML instead of being cut off', () => {
+    const value = 'A'.repeat(64);
+    const customerTaxIds = [{ type: 'gb_vat', label: 'VAT No.', value }];
+    const header = { ...fixture.header, customer: 'Alice', customerTaxIds };
+    const html = renderReceiptHtml({ ...fixture, header }, options);
+    expect(html).toContain(`<span style="flex: 1; text-align: right; overflow: hidden">${value}</span>`);
+    expect(html).not.toMatch(/<span style="[^"]*white-space: pre;[^"]*">A{64}<\/span>/);
+  });
+
   it('renders the key lines of an 80 mm receipt', () => {
     const html = renderReceiptHtml(fixture, options);
     for (const text of ['width: 48ch', 'Corner Cafe', 'Receipt', 'Espresso', 'Size: Large', 'Muffin', 'Thank you']) {
