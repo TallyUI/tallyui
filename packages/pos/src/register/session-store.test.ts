@@ -1471,6 +1471,104 @@ describe('refund cash rounding on the Z (ADR-080 amendment 4)', () => {
       expect(closure.breakdowns.refund_ids).toStrictEqual([]);
     }
 
+    describe('own-payment refunds on the Z (#1916)', () => {
+      const webTax = { taxMinor: 100, rates: [{ ratePpm: 100_000, netMinor: 1000, taxMinor: 100 }] };
+
+      function webRefund(sessionId: string, byMethod: Record<string, number>, own: number, tax: PosRefund['tax'], cashRoundingMinor = 0): PosRefund {
+        const id = 'web-refund', commandId = 'web-command', orderId = 'web-order', registerId = input.registerId;
+        const createdAt = '2026-12-07T12:00:00.000Z';
+        const totalMinor = Object.values(byMethod).reduce((sum, amount) => sum + amount, own);
+        return { id, commandId, orderId, registerId, sessionId, createdAt, updatedAt: createdAt, status: 'applied', ...(tax ? { tax } : {}),
+          result: { totalMinor, byMethod, ...(own ? { ownPaymentMinor: own } : {}), refunds: [{ id, paymentId: 'web-payment', totalMinor, state: 'applied' }] },
+          envelope: { id: commandId, type: 'order.refund', version: cashRoundingMinor ? 2 : 1, createdAt, deviceId: 'till', attempt: 1,
+            payload: { clientRefundId: id, orderId, sessionId, registerId, createdAt, lines: [{ orderLineId: 'web-line', quantity: 1, restock: true }],
+              shippingMinor: 0, adjustmentMinor: 0, totalMinor, destination: 'original_method', reason: 'Return', ...(cashRoundingMinor ? { cashRoundingMinor } : {}) } } };
+      }
+
+      it('Z1: till-only counts the full refund and tax', async () => {
+        const session = await open(), order = sale(session.id, 2);
+        const closure = await close(session.id, [order], [webRefund(session.id, { cash: 1100 }, 0, webTax)], float + 1005 - 1100);
+        expectIdentity(closure, -88, -9);
+        expect(closure.period_refunds_total_minor).toBe(1100);
+        expect(closure.breakdowns).toMatchObject({ refunds_tax_minor: 100, refund_count: 1 });
+        expect(closure.breakdowns.refund_ids).toStrictEqual(['web-refund']);
+        expect(closure.variance.cash).toBe(0);
+      });
+
+      it('Z2: own-only is off the Z entirely', async () => {
+        const session = await open(), order = sale(session.id, 2);
+        const closure = await close(session.id, [order], [webRefund(session.id, {}, 1100, webTax)], float + 1005);
+        expectIdentity(closure, 912, 91);
+        expect(closure.period_refunds_total_minor).toBe(0);
+        expect(closure.breakdowns).not.toHaveProperty('refunds_tax_minor');
+        expect(closure.breakdowns).toMatchObject({ refund_count: 0, cash_rounding_minor: 2 });
+        expect(closure.breakdowns.refund_ids).toStrictEqual([]);
+        expect(closure.variance.cash).toBe(0);
+      });
+
+      it('Z3: mixed counts only till money and its share of tax', async () => {
+        const session = await open(), order = sale(session.id, 2);
+        const closure = await close(session.id, [order], [webRefund(session.id, { cash: 300 }, 800, webTax)], float + 1005 - 300);
+        expectIdentity(closure, 639, 64);
+        expect(closure.period_refunds_total_minor).toBe(300);
+        expect(closure.breakdowns).toMatchObject({ refunds_tax_minor: 27, refund_count: 1 });
+        expect(closure.variance.cash).toBe(0);
+      });
+
+      it('Z4: a mixed refund apportions two rates', async () => {
+        const session = await open(), order = sale(session.id, 2);
+        const tax = { taxMinor: 150, rates: [webTax.rates[0], { code: 'PST', ratePpm: 50_000, netMinor: 1000, taxMinor: 50 }] };
+        const closure = await close(session.id, [order], [webRefund(session.id, { cash: 1000 }, 1150, tax)], float + 1005 - 1000);
+        expectIdentity(closure, -18, 21);
+        expect(closure.breakdowns.tax_rates).toMatchObject({ '100000:': { net_minor: 447, tax_minor: 44 }, '50000:PST': { net_minor: -465, tax_minor: -23 } });
+        expect(closure.breakdowns.refunds_tax_minor).toBe(70);
+        expect(closure.variance.cash).toBe(0);
+      });
+
+      it('Z5: a mixed v2 refund excludes rounding from the till weight', async () => {
+        const session = await open(), order = sale(session.id, 2);
+        const tax = { taxMinor: 100, rates: [{ ...webTax.rates[0], netMinor: 1002 }] };
+        const closure = await close(session.id, [order], [webRefund(session.id, { cash: 300 }, 800, tax, -2)], float + 1005 - 300);
+        expectIdentity(closure, 637, 64);
+        expect(closure.period_refunds_total_minor).toBe(300);
+        expect(closure.breakdowns).toMatchObject({ cash_rounding_minor: 4, refunds_tax_minor: 27 });
+        expect(closure.variance.cash).toBe(0);
+      });
+
+      it('Z6: a late own-only refund does not appear on B', async () => {
+        const { closure } = await lateOnB(0, (_order, sessionId) => ({ ...webRefund(sessionId, {}, 1100, webTax), status: 'pending' }));
+        expectOwnFigures(closure);
+        expect(closure.breakdowns).not.toHaveProperty('late_refunds');
+        expect(closure.till_expected.cash).toBe(float + 1005);
+        expect(closure.variance.cash).toBe(0);
+      });
+
+      it('Z7: a late mixed refund lists only its till share on B', async () => {
+        const { a: sessionId, closure } = await lateOnB(0, (_order, earlier) => ({ ...webRefund(earlier, { cash: 300 }, 800, webTax), status: 'pending' }));
+        expectOwnFigures(closure);
+        expect(closure.breakdowns.late_refunds).toStrictEqual([{ refund_id: 'web-refund', order_id: 'web-order', session_id: sessionId,
+          by_method: { cash: 300 }, amount_minor: 300, tax_minor: 27, tax_rates: [{ rate_ppm: 100_000, net_minor: 273, tax_minor: 27 }] }]);
+        expect(closure.till_expected.cash).toBe(float + 1005 - 300);
+        expect(closure.variance.cash).toBe(0);
+      });
+
+      it('Z8: missing tax on an own-only refund does not mark the Z partial', async () => {
+        const session = await open(), order = sale(session.id, 2);
+        const closure = await close(session.id, [order], [webRefund(session.id, {}, 1100, undefined)], float + 1005);
+        expectIdentity(closure, 912, 91);
+        expect(closure.breakdowns.refund_count).toBe(0);
+        expect(closure.variance.cash).toBe(0);
+      });
+
+      it('Z9: fractional rate net keeps the full tax and marks it partial', async () => {
+        const session = await open(), order = sale(session.id, 2);
+        const tax = { taxMinor: 100, rates: [{ ...webTax.rates[0], netMinor: 1000.5 }] };
+        const closure = await close(session.id, [order], [webRefund(session.id, { cash: 300 }, 800, tax)], float + 1005 - 300);
+        expect(closure.breakdowns).toMatchObject({ refunds_tax_partial: true, refunds_tax_minor: 100 });
+        expect(closure.variance.cash).toBe(0);
+      });
+    });
+
     it('L1: a late cash refund (R = 0) lowers B\'s expected cash, keeps B\'s own figures and lists its tax by rate', async () => {
       const { a, b, atClose, closure, applied, order } = await lateOnB(0, (order, a) => {
         const made = withAmounts(refund(order, a, 2), { cash: 1000 });

@@ -5646,9 +5646,14 @@ interface OrderCreatePayload {
        as `ownPaymentMinor`, a non-negative integer. Then `byMethod` plus `ownPaymentMinor` sum to `totalMinor`.
        Drawer figures never count it: no tender's expected falls by it, and it is not in `refundsTotalMinor` or
        `period_refunds_total_minor`. A result without it parses as before.
-       Known gap, TallyUI#1916: the closure still takes such a refund's whole tax off the Z's tax rates and counts it
-       in `refund_count`, so the Z identity in amendment 4 is off by `ownPaymentMinor` on that session's Z until #1916
-       lands. 6.18.0 is not cut without it (desk, 2026-12-07).
+     - **Amended 2026-12-07 (#1916): the Z.** A refund whose money went only to the store's own payment (Σ `byMethod`
+       0, `ownPaymentMinor` above 0) is off the Z entirely: none of its tax comes off `tax_rates`, and it is not in
+       `refund_count`, `refund_ids` or `late_refunds`. A mixed refund counts only the till's share of its tax. The
+       till's weight is Σ `byMethod` minus its v2 cash rounding, the own payment's weight is `ownPaymentMinor`. Its
+       rates' gross splits between them by largest remainders, then the till's part splits over each rate's net and tax
+       by largest remainders (`apportionLargestRemainders`). Its unassigned tax splits between them the same way. When
+       the refund's tax is all by rate, the identity in amendment 4 holds. An amount that is not a safe integer ≥ 0
+       keeps the whole tax, as before, and marks it partial (desk, 2026-12-07).
      - `parseCommandResult` accepts an applied result that has `serverRefs`, `register` or `refund`.
   5. **Refusal codes** (`OrderRefundRejectionCode`), each a per-command `rejected` result inside a 200:
 
