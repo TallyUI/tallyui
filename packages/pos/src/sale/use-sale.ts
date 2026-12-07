@@ -47,6 +47,12 @@ export type SalePaidBack = { currency: string; totalMinor: number; refunds: { mi
 export const DISCOUNTS_UNSUPPORTED = 'finalize: discounts are not supported by the server yet (order.create v2)';
 /** Every sale change refuses with this while a completion is pending (see `complete()`). */
 export const SALE_SAVING = 'This sale is being saved. Retry to finish it.';
+export const HOLD_CANCEL_NOT_SAVED = "The card payment was cancelled, but the till couldn't save that. Press Cancel payment again.";
+export type CancelReopenedHoldResult = { outcome: 'cancelled' } | { outcome: 'provider'; reason: string } | { outcome: 'refused'; error: string };
+
+function isReopenedHold(leg?: Payment): leg is Payment & { paymentIntentId: string } {
+  return !!(leg?.reopened && leg.captureMode === 'server' && leg.paymentIntentId);
+}
 /** `complete`, `park` and `resume` refuse with this while a close for the sale's register is in flight (#1275). */
 export const REGISTER_CLOSING = 'The register is closing. Wait for the close to finish, then try again.';
 export const PAYMENT_IN_MOTION = 'Finish or void the payment in progress before completing the sale';
@@ -394,11 +400,16 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     const snapshot = builderNow.current.getSnapshot(), payment = snapshot.payments.find((p) => p.id === paymentId);
     if (payment && countedLeg(payment)) return 'after_close';
     if (payment?.locked) return 'leg_locked';
-    if (payment?.reopened) return 'leg_locked';
+    if (payment?.reopened && !isReopenedHold(payment)) return 'leg_locked';
     if (busy()) return 'saving';
     if (payment && hasUnresolvedPartial(payment)) return 'partial_unresolved';
-    if (!payment || (payment.method !== 'cash' && payment.method !== 'external') || (!tillCanVoidLeg(payment) && !legacyServerLeg(payment))) return 'not_voidable';
+    if (!payment || (payment.method !== 'cash' && payment.method !== 'external') || (!isReopenedHold(payment) && !tillCanVoidLeg(payment) && !legacyServerLeg(payment))) return 'not_voidable';
     return cashVoidRefusal(snapshot, paymentId, builderNow.current.getCashRoundingParts());
+  }
+  function showVoidRefusal(refusal: VoidRefusal) {
+    const message = { sale_finished: SALE_FINISHED, after_close: AFTER_CLOSE_PAYMENTS_CHANGED, saving: SALE_SAVING,
+      later_cash_rounding: VOID_LATER_CASH_FIRST, partial_unresolved: PARTIAL_UNRESOLVED, leg_locked: null, not_voidable: null }[refusal];
+    if (message) setError(message);
   }
   /** An unlocked leg on the live sale is captured or in motion: its total must not move. */
   function liveLeg() {
@@ -1438,17 +1449,65 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     voidTender(paymentId: string): boolean {
       const refusal = voidRefusalOf(paymentId);
       if (refusal) {
-        if (refusal === 'sale_finished') setError(SALE_FINISHED);
-        else if (refusal === 'after_close') setError(AFTER_CLOSE_PAYMENTS_CHANGED);
-        else if (refusal === 'saving') setError(SALE_SAVING);
-        else if (refusal === 'later_cash_rounding') setError(VOID_LATER_CASH_FIRST);
-        else if (refusal === 'partial_unresolved') setError(PARTIAL_UNRESOLVED);
+        showVoidRefusal(refusal);
         return false;
       }
+      if (isReopenedHold(builderNow.current.getSnapshot().payments.find((leg) => leg.id === paymentId))) return false;
       builderNow.current.setPaymentStatus(paymentId, 'voided');
       droppedReferences.current.delete(paymentId);
       clearStaleError();
       return true;
+    },
+    async cancelReopenedHold({ legId, driver }: { legId: string; driver: PaymentDriver }): Promise<CancelReopenedHoldResult> {
+      const refusal = voidRefusalOf(legId);
+      if (refusal) {
+        showVoidRefusal(refusal);
+        return { outcome: 'refused', error: refusal === 'saving' ? SALE_SAVING : refusal };
+      }
+      const builder = builderNow.current, { id, currency, payments } = builder.getSnapshot(), leg = payments.find((payment) => payment.id === legId);
+      if (!isReopenedHold(leg)) return { outcome: 'refused', error: 'leg_locked' };
+      const refuse = (error: string) => { setError(error); return { outcome: 'refused' as const, error }; };
+      if (moving.current > 0) return refuse(SALE_SAVING);
+      if (isRegisterClosing(opts.registerId)) return refuse(REGISTER_CLOSING);
+      if (typeof driver.void !== 'function') return { outcome: 'refused', error: 'void_unsupported' };
+      const { paymentIntentId } = leg, { orders, session } = opts;
+      setSaving(true);
+      const save = async (): Promise<CancelReopenedHoldResult> => {
+        if (!orders || !session) return refuse(HOLD_CANCEL_NOT_SAVED);
+        const check = async (data: PosOrder) => {
+          const stored = data.payments.find((payment) => payment.id === legId);
+          if (data.syncStatus !== 'rejected' || data.storeOrderId !== undefined || stored?.captureMode !== 'server'
+            || stored.paymentIntentId !== paymentIntentId || !(stored.amountMinor > 0 || (stored.holdCancelledMinor ?? 0) > 0)) return HOLD_CANCEL_NOT_SAVED;
+          if ((stored.sessionId ?? data.sessionId) !== session.id || (await readSession(session.sessions, session.id))?.status !== 'open') return REOPEN_SESSION_CLOSED;
+          return stored;
+        };
+        const [original] = await readFresh(orders, { selector: { id } }), doc = await orders.findOne(id).exec();
+        if (!original || !doc) return refuse(HOLD_CANCEL_NOT_SAVED);
+        const first = await check(original);
+        if (typeof first === 'string') return refuse(first);
+        builder.barPaymentCapture(legId);
+        try {
+          const result = await driver.void!({ legId, providerRefs: { paymentIntentId }, amountMinor: leg.amountMinor, currency });
+          if (result?.ok !== true) return { outcome: 'provider', reason: typeof result?.reason === 'string' ? result.reason : 'void_failed' };
+        } catch (error) { return { outcome: 'provider', reason: error instanceof Error && error.message || 'void_failed' }; }
+        await doc.incrementalModify(async (data) => {
+          const stored = await check(data);
+          if (typeof stored === 'string') throw new Error(HOLD_CANCEL_NOT_SAVED);
+          if (!stored.holdCancelledMinor) {
+            stored.holdCancelledMinor = stored.amountMinor;
+            stored.amountMinor = 0;
+            if (data.payments.every((payment) => payment.amountMinor === 0)) data.attentionHandledFor = data.commandId;
+            data.updatedAt = new Date().toISOString();
+          }
+          return data;
+        });
+        builder.setPaymentStatus(legId, 'voided');
+        clearStaleError();
+        return { outcome: 'cancelled' };
+      };
+      const attempt = save().catch(() => refuse(HOLD_CANCEL_NOT_SAVED));
+      inFlight.current = attempt.then(() => undefined);
+      try { return await attempt; } finally { inFlight.current = null; setSaving(false); }
     },
     /** ADR-072: remove one tender and its dropped-reference warning. An id not among the payments changes nothing. Refused on the receipt. */
     removeTender(paymentId: string): void {
