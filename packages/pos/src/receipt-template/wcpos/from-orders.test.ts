@@ -233,6 +233,16 @@ describe('till orders', () => {
     }
   });
 
+  it("T6: the WCPOS data carries the customer's tax IDs from the sent sale and its reprint", () => {
+    const gb = { type: 'gb_vat', value: 'GB123456789' };
+    const order = { ...twoRateSale(false), customer: { id: 'c1', name: 'Alice', taxIds: [gb] } };
+    const posOrder = finalizeOrder(order, { capabilities: { orderCreate: 6 }, now: new Date(order.createdAt), newId: () => order.id });
+    for (const source of [wcposSourceFromSentOrder(order, plain), wcposSourceFromPosOrder(posOrder, plain)]) {
+      expect(wcpos(source).customer.tax_ids).toStrictEqual([{ ...gb, label: 'VAT No.' }]);
+    }
+    expect(wcposSourceFromStoreOrder(oneRow, plain).customer).not.toHaveProperty('taxIds');
+  });
+
   it('the SentOrder and its PosOrder reprint give the same data, apart from print_count', () => {
     const order = twoRateSale(false);
     const posOrder = finalizeOrder(order, { capabilities: { orderCreate: 6 }, now: new Date(order.createdAt), newId: () => order.id });

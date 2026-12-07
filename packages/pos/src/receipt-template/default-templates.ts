@@ -30,6 +30,9 @@ function receiptTemplate(columns: number, labelWidth: number, amountWidth: numbe
   {{#customer}}
   <row><col width="${labelWidth}">Customer</col><col width="*" align="right">{{customer}}</col></row>
   {{/customer}}
+  {{#customerTaxIds}}
+  <row><col width="*">{{label}}</col><col width="*" align="right">{{value}}</col></row>
+  {{/customerTaxIds}}
   <line style="dashed" />
   {{#lines}}
   <text>{{name}}</text>

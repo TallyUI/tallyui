@@ -72,12 +72,15 @@ function storedCharge<C extends ChargeLine>(charge: C, pricesIncludeTax: boolean
       ? { entered: { amountMinor: charge.amountMinor, amountIncludesTax, ...(keep.chargeTaxMode === true ? { sent: true } : {}) } } : {}) } as C;
 }
 
-/** The receipt shows the order as it was stored and sent (Front desk, 2026-09-29). */
+/** The receipt shows the order as it was stored and sent (Front desk, 2026-09-29);
+ *  the tax IDs are the stored, cleaned copy, so the first print matches every reprint. */
 export function withSentForm(order: Order, posOrder: PosOrder): SentOrder {
   const customer: SentOrder['customer'] = order.customer && { ...order.customer };
   const keep = { granularity: order.taxRounding?.granularity };
   if (customer && posOrder.customer?.email === undefined) delete customer.email;
   if (customer && posOrder.customer?.id === undefined) delete customer.id;
+  if (customer && posOrder.customer?.taxIds) customer.taxIds = posOrder.customer.taxIds.map((taxId) => ({ ...taxId }));
+  else if (customer) delete customer.taxIds;
   const { exemptedFrom: _exemptedFrom, taxExemptReason: _taxExemptReason, ...sent } = order;
   const twin = order.taxExempt === true ? _exemptedFrom : undefined;
   return { ...sent, customer, note: posOrder.note ?? order.note,

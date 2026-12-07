@@ -5,6 +5,7 @@ import { lockedRefundDueMinor, terminalRefundOwedMinor } from '../pos-order/refu
 import { roundMicrosToMinor, taxLinesByRate } from '../tax/exact';
 import { storedCharges, taxedLinesFor } from '../tax/taxed-lines';
 import { carriedRows } from './carried-rows';
+import { receiptCustomerTaxIds } from './customer-tax-ids';
 import type { ReceiptConfig, ReceiptData } from './types';
 import { DEFAULT_SOFTWARE_NAME, RECEIPT_SCHEMA_VERSION } from './types';
 
@@ -65,6 +66,7 @@ export function buildReceiptData(order: SentOrder, config: ReceiptConfig, stored
   });
   const label = (d: Discount) => d.label ?? d.couponCode ?? `${d.type} discount`;
   const customer = order.customer?.name || order.customer?.email;
+  const customerTaxIds = receiptCustomerTaxIds(order.customer?.taxIds);
   const payBack = stored?.payments && receiptPayBack(stored, config);
   const refundDueMinor = payBack?.refundDueMinor ?? lockedRefundDueMinor(order);
   const exempt = order.taxExempt === true && order.display.taxMinor === 0;
@@ -85,6 +87,7 @@ export function buildReceiptData(order: SentOrder, config: ReceiptConfig, stored
       date: order.createdAt,
       cashier: config.cashier,
       ...(customer ? { customer } : {}),
+      ...(customerTaxIds ? { customerTaxIds } : {}),
       register: config.register,
     },
     lineItems: order.lineItems.map((li, index) => ({

@@ -45,6 +45,9 @@ export interface ReceiptData {
     date: string;
     cashier?: string;
     customer?: string;
+    /** The sale's customer Tax IDs, one per line under the customer; present only when the order holds at least one.
+     *  `label` is resolved: the ID's own non-blank label, else the built-in label for its type, else 'Tax ID'. */
+    customerTaxIds?: Array<{ type: string; value: string; country?: string; label: string }>;
     register?: string;
   };
   lineItems: ReceiptLineItem[];

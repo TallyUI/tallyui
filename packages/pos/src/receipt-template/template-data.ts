@@ -21,6 +21,7 @@ export interface ReceiptTemplateData {
   cashier: string;
   register: string;
   customer: string;
+  customerTaxIds?: { label: string; value: string }[];
   lines: ReceiptTemplateLine[];
   subtotal: string;
   lineDiscount: string;
@@ -77,6 +78,7 @@ export function receiptTemplateData(receipt: ReceiptData, options: ReceiptTempla
     cashier: header.cashier ?? '',
     register: receipt.register.name,
     customer: header.customer ?? '',
+    customerTaxIds: (header.customerTaxIds ?? []).map(({ label, value }) => ({ label, value })),
     lines: receipt.lineItems.map((line) => ({
       name: line.name,
       options: Object.entries(line.attributes ?? {}).map(([name, value]) => ({ text: `${name}: ${value}` })),

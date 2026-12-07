@@ -247,6 +247,21 @@ describe('Receipt', () => {
     expect(screen.queryByText('Print again')).toBeNull();
   });
 
+  it('T7: the Standard receipt shows each tax ID under the customer', () => {
+    const gb = { type: 'gb_vat', value: 'GB123456789' };
+    const z9 = { type: 'zz_unknown', value: 'Z9' };
+    const customer = { id: 'c1', name: 'Alice' };
+    render(<SaleHarness>{() => null}</SaleHarness>);
+    act(() => sale.setCustomer({ ...customer, taxIds: [gb, z9] }));
+    const props = { store, cashier: 'Alex', registerId: 'register-1', newSale: () => {} };
+    const { rerender } = render(<Receipt order={sale.order} {...props} />);
+    const vat = screen.getByText('VAT No.: GB123456789');
+    expect(screen.getByText('Customer: Alice').nextElementSibling).toBe(vat);
+    expect(vat.nextElementSibling).toBe(screen.getByText('Tax ID: Z9'));
+    rerender(<Receipt order={{ ...sale.order, customer }} {...props} />);
+    expect(screen.queryByTestId('receipt-customer-tax-id')).toBeNull();
+  });
+
   it('shows the customer under the cashier when there is one', () => {
     render(<SaleHarness>{() => null}</SaleHarness>);
     act(() => sale.setCustomer({ id: 'customer-1', name: 'Jane Smith' }));

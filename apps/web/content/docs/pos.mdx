@@ -502,7 +502,7 @@ The reactive queries (`findAll$`, `search$`, etc.) stay live -- they re-emit whe
 
 ## Receipt Builder
 
-`buildReceiptData` takes a completed order and a store config, and returns a structured receipt object ready for rendering or printing:
+`buildReceiptData` takes a completed order and a store config, and returns a structured receipt object ready for rendering or printing. Pass the receipt stage's `order` from `useSale`: it is the order as stored and sent, so the first print matches every reprint.
 
 ```ts
 import { buildReceiptData, type Order } from '@tallyui/pos';
@@ -517,7 +517,7 @@ const receipt = buildReceiptData(order, {
   taxLabels: { 100000: 'GST 10%', 50000: 'Reduced GST 5%' },
 });
 
-// receipt.header  — store name, address, order number, date, cashier, register
+// receipt.header  — store name, address, order number, date, cashier, customer, customer tax IDs (customerTaxIds), register
 // receipt.lineItems — name, sku, quantity, unitPriceMinor, lineTotalMinor
 // receipt.discounts — label, amountMinor
 // receipt.totals — taxInclusive, subtotalMinor (before discounts), discountMinor, taxLines[], taxMinor, totalMinor: the display figures (ADR-063); taxExempt (optional: an exempt order with zero tax, shown as one "Tax exempt" row)

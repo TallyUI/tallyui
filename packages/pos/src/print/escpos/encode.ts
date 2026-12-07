@@ -87,6 +87,7 @@ export function encodeEscPos(receipt: ReceiptData, options: EncodeEscPosOptions)
   for (const [label, value] of [['Cashier', data.cashier], ['Register', data.register], ['Customer', data.customer]]) {
     if (value) pair(label, value);
   }
+  for (const id of data.customerTaxIds ?? []) pair(id.label, id.value);
   rule('-');
   for (const line of data.lines) {
     print(block(line.name));

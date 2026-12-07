@@ -1,6 +1,6 @@
 // TallyUI's three printable orders as a WcposReceiptSource. The field-by-field mapping is the #698 part B mapping;
 // every figure stays in integer minor units, and nothing the order does not carry is invented.
-import { paymentMethodOf, type StoreOrder } from '@tallyui/core';
+import { type CustomerTaxId, paymentMethodOf, type StoreOrder } from '@tallyui/core';
 import type { ChargeLine, SentOrder } from '../../order/types';
 import type { PosOrder } from '../../pos-order/types';
 import { buildReceiptData, handedOverLegs } from '../../receipt/build-receipt-data';
@@ -95,7 +95,7 @@ function tillCharge(charge: ChargeLine, order: { pricesIncludeTax: boolean; woo:
 type TillOrder = Pick<SentOrder, 'currency' | 'pricesIncludeTax' | 'taxRounding' | 'totalMinor' | 'taxMinor'> & {
   fees?: ChargeLine[]; shipping?: Array<ChargeLine & { methodId?: string }>;
   coupons?: Array<{ code: string; discountMinor: number; discountTaxMinor: number }>;
-  customer: { id?: string; name?: string; email?: string } | null;
+  customer: { id?: string; name?: string; email?: string; taxIds?: CustomerTaxId[] } | null;
 };
 
 /** What SentOrder and PosOrder share. The status is `completed`: a till order is paid in full when it is sent. */
@@ -108,7 +108,8 @@ function tillSource(order: TillOrder, receipt: ReceiptData, lines: TillLine[]) {
   const context = { pricesIncludeTax: order.pricesIncludeTax, woo };
   return {
     status: 'completed', currency: order.currency, pricesIncludeTax: order.pricesIncludeTax,
-    customer: order.customer && { id: order.customer.id, firstName: order.customer.name, email: order.customer.email },
+    customer: order.customer && { id: order.customer.id, firstName: order.customer.name, email: order.customer.email,
+      ...(order.customer.taxIds?.length ? { taxIds: order.customer.taxIds.map((id) => ({ ...id })) } : {}) },
     lines: lines.map((line) => tillLine(line, key)),
     fees: [
       ...(order.fees ?? []).map((fee) => ({ name: fee.name, ...tillCharge(fee, context, key) })),
