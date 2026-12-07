@@ -7,7 +7,11 @@ import { createTaxContext } from './tax-context';
 import type { TaxContext } from './types';
 
 /** A sale's tax context for one customer (#722), and the address WooCommerce matched its rates against. */
-export interface SaleTaxContext { taxContext: TaxContext; location: woocommerceTax.ResolvedTaxLocation }
+export interface SaleTaxContext {
+  taxContext: TaxContext; location: woocommerceTax.ResolvedTaxLocation;
+  /** VP-5.2 D4: set by a platform's `taxContextFor` that cannot place the address in a tax zone. `saleTaxContexts` never sets it. */
+  unknown?: true;
+}
 
 const NO_ADDRESS: woocommerceTax.TaxAddress = { country: '', state: '', city: '', postcode: '' };
 
