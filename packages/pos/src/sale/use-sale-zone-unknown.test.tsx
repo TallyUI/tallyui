@@ -351,3 +351,68 @@ it.each([
   expect(result.current.addresses).toStrictEqual({ shipping });
   expect(amounts(result.current.order)).toStrictEqual(before);
 });
+
+it('Z20: voiding the cash at tender refuses new money until Back and Clear', async () => {
+  const { result } = await resumed(11, moved, true);
+  tender(result);
+  act(() => { expect(result.current.voidTender(result.current.order.payments[0].id)).toBe(true); });
+  expect(result.current.order.paidMinor).toBe(0);
+  expect(result.current.stage.kind).toBe('tender');
+  const beforeAdd = amounts(result.current.order);
+  act(() => { expect(result.current.addTender({ method: 'cash', amountMinor: beforeAdd.balanceDueMinor })).toBeNull(); });
+  expect(result.current.error).toBe(ADDRESS_ZONE_UNKNOWN);
+  expect(amounts(result.current.order)).toStrictEqual(beforeAdd);
+
+  const beforeSet = amounts(result.current.order), payments = result.current.order.payments;
+  act(() => result.current.setTender({ method: 'cash', amountMinor: beforeSet.balanceDueMinor }));
+  expect(result.current.error).toBe(ADDRESS_ZONE_UNKNOWN);
+  expect(result.current.order.payments).toStrictEqual(payments);
+  expect(amounts(result.current.order)).toStrictEqual(beforeSet);
+
+  act(() => result.current.cancelTender());
+  expect(result.current.stage.kind).toBe('cart');
+  clear(result);
+  tender(result);
+  act(() => { expect(result.current.addTender({ method: 'cash', amountMinor: result.current.order.balanceDueMinor })).not.toBeNull(); });
+  expect(result.current.error).toBeNull();
+  expect(result.current.order.totalMinor).toBe(baseTotal);
+  expect(result.current.order.balanceDueMinor).toBe(0);
+});
+
+it('Z21: after the cap rises and the pending payment fails, tender refuses new money', async () => {
+  const { result, rerender } = await resumed(10, moved);
+  tender(result);
+  let leg!: string | null;
+  act(() => { leg = result.current.addTender({ method: 'external', status: 'pending', amountMinor: result.current.order.balanceDueMinor }); });
+  expect(leg).toEqual(expect.any(String));
+  rerender({ cap: 11 });
+  act(() => { expect(result.current.setTenderStatus(leg!, 'failed')).toBe(true); });
+  expect(result.current.order.paidMinor).toBe(0);
+  expect(result.current.stage.kind).toBe('tender');
+  const beforeAdd = amounts(result.current.order);
+  act(() => { expect(result.current.addTender({ method: 'cash', amountMinor: beforeAdd.balanceDueMinor })).toBeNull(); });
+  expect(result.current.error).toBe(ADDRESS_ZONE_UNKNOWN);
+  expect(amounts(result.current.order)).toStrictEqual(beforeAdd);
+
+  const beforeSet = amounts(result.current.order), payments = result.current.order.payments;
+  act(() => result.current.setTender({ method: 'cash', amountMinor: beforeSet.balanceDueMinor }));
+  expect(result.current.error).toBe(ADDRESS_ZONE_UNKNOWN);
+  expect(result.current.order.payments).toStrictEqual(payments);
+  expect(amounts(result.current.order)).toStrictEqual(beforeSet);
+});
+
+it.each(['in motion', 'captured', 'below 11'] as const)('Z22: tender still accepts cash — %s', async which => {
+  const { result, rerender } = await resumed(10, which === 'captured' ? same : moved, which !== 'in motion');
+  tender(result);
+  if (which === 'in motion') {
+    act(() => { expect(result.current.addTender({ method: 'external', status: 'pending', amountMinor: result.current.order.balanceDueMinor - 100 })).toEqual(expect.any(String)); });
+  }
+  if (which === 'below 11') {
+    act(() => { expect(result.current.voidTender(result.current.order.payments[0].id)).toBe(true); });
+    expect(result.current.order.paidMinor).toBe(0);
+  } else {
+    rerender({ cap: 11 });
+  }
+  act(() => { expect(result.current.addTender({ method: 'cash', amountMinor: 100 })).toEqual(expect.any(String)); });
+  expect(result.current.error).toBeNull();
+});
