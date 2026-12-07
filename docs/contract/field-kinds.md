@@ -983,7 +983,7 @@ An `applied` result carries `refund: { totalMinor, byMethod, refunds:
 empty only for a stock-only return: `totalMinor` 0 and `byMethod` `{}`;
 any money needs at least one refund (`parseCommandResult`,
 `docs/DECISIONS.md:5540–5548`, #1330). A store may add `ownPaymentMinor`, the part refunded to a payment it took itself
-outside every till tender; `byMethod` plus `ownPaymentMinor` then sum to `totalMinor`, and drawer figures never count it (#1914).
+outside every till tender; `byMethod` plus `ownPaymentMinor` then sum to `totalMinor`, drawer figures never count it (#1914), and the Z counts only the till's share of its tax (#1916).
 
 ### Amounts
 

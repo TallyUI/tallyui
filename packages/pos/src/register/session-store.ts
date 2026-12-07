@@ -23,6 +23,7 @@ import { parkedCashRoundings, parkedTakenLegs } from '../order/order-drafts';
 import type { CashRounding, Payment } from '../order/types';
 import { deriveExpected, liveLedgerRows, parkedLedgerRows, paymentLedgerRows, refundAmounts, refundCountingSession, refundsOfStandingSales, terminalRefundsOwedRows, toCheckLedgerRows } from './expected';
 import { recordRegisterFact } from './facts';
+import { isOwnPaymentOnly, refundOwnPaymentMinor, tillShareOfRefundTax } from './refund-till-share';
 import { MAX_REASON_LENGTH } from './movement-input';
 import { countVariance } from './register-count.helpers';
 import { advancePerpetual, markClosuresSwept, mintClosureNumber, mintUuid as uuid, readRegister, type RegisterHost } from './register-document';
@@ -551,12 +552,12 @@ export async function writeClosure({
     .filter((row) => row.session_id === session.id);
   // Own refunds: made here and counted here. An own refund stamped as applied in a later session counts there instead.
   const countedRefunds = (standingRefunds ?? []).filter((refund) => refund.status === 'applied' && refund.sessionId === session.id
-    && refundCountingSession(refund) === session.id);
+    && refundCountingSession(refund) === session.id && !isOwnPaymentOnly(refund));
   // #1537, Front desk 30 Nov: "the cash leaves B's drawer, so B counts it." A late refund is in till_expected (deriveExpected
   // counts it) and in breakdowns.late_refunds with its own tax by rate and rounding, but out of this Z's tax_rates,
   // cash_rounding_minor, period_refunds_total_minor and the refund lists, which stay this session's own refunds.
   const lateRefunds = (standingRefunds ?? []).filter((refund) => refund.status === 'applied' && refund.appliedSessionId === session.id
-    && refund.sessionId !== session.id);
+    && refund.sessionId !== session.id && !isOwnPaymentOnly(refund));
   // S3: a leg counts in the session that took it, here or on another session's Z, never on both.
   const rows = [...paymentLedgerRows(bound), ...parkedLedgerRows(drafts ?? []), ...liveLedgerRows(liveLegs ?? [])]
     .filter((row) => row.session_id === session.id);
@@ -609,8 +610,12 @@ export async function writeClosure({
     }
   }
   let refundTaxMinor = 0, refundTaxUnassignedMinor = 0, refundTaxPartial = false;
-  for (const { tax, envelope } of countedRefunds) {
-    if (!tax || envelope.payload.adjustmentMinor !== 0) refundTaxPartial = true;
+  // #1916: an own-only refund is off the Z; a mixed one counts only the till's share of its tax (largest remainders).
+  for (const refund of countedRefunds) {
+    const { envelope } = refund;
+    const { tax, exact } = tillShareOfRefundTax(refund.tax, { tillMinor: sum(refundAmounts(refund).map(([, amount]) => amount)),
+      roundingMinor: envelope.version >= 2 ? envelope.payload.cashRoundingMinor ?? 0 : 0, ownMinor: refundOwnPaymentMinor(refund) });
+    if (!exact || !tax || envelope.payload.adjustmentMinor !== 0) refundTaxPartial = true;
     if (!tax) continue;
     refundTaxMinor += tax.taxMinor;
     let unassigned = tax.taxMinor;
@@ -646,22 +651,24 @@ export async function writeClosure({
     .map((entry) => entry.minor))) - refundedCashRoundingMinor;
   const late_refunds = lateRefunds.map((refund) => {
     const byMethod = refundAmounts(refund);
-    const { tax, envelope } = refund;
-    const rates = tax?.rates ?? [];
-    const unassigned = tax ? tax.taxMinor - sum(rates.map((rate) => rate.taxMinor)) : 0;
+    const { envelope } = refund;
     // As for an own refund: a v2 envelope's handed-back rounding, sign flipped (ADR-080 amendment 4).
     const rounding = envelope.version >= 2 ? envelope.payload.cashRoundingMinor ?? 0 : 0;
+    const tillMinor = sum(byMethod.map(([, amount]) => amount));
+    const { tax, exact } = tillShareOfRefundTax(refund.tax, { tillMinor, roundingMinor: rounding, ownMinor: refundOwnPaymentMinor(refund) });
+    const rates = tax?.rates ?? [];
+    const unassigned = tax ? tax.taxMinor - sum(rates.map((rate) => rate.taxMinor)) : 0;
     return {
       refund_id: refund.id, order_id: refund.orderId, session_id: refund.sessionId,
       by_method: Object.fromEntries(byMethod),
-      amount_minor: sum(byMethod.map(([, amount]) => amount)),
+      amount_minor: tillMinor,
       ...(tax ? { tax_minor: tax.taxMinor } : {}),
       ...(rates.length > 0 ? { tax_rates: rates.map(({ ratePpm, code, netMinor, taxMinor }) => ({
         rate_ppm: ratePpm, ...(code ? { code } : {}), net_minor: netMinor, tax_minor: taxMinor,
       })) } : {}),
       ...(unassigned !== 0 ? { tax_unassigned_minor: unassigned } : {}),
       ...(rounding !== 0 ? { cash_rounding_minor: -rounding } : {}),
-      ...(!tax || envelope.payload.adjustmentMinor !== 0 || unassigned !== 0 ? { tax_partial: true } : {}),
+      ...(!exact || !tax || envelope.payload.adjustmentMinor !== 0 || unassigned !== 0 ? { tax_partial: true } : {}),
     };
   });
   const draft: Closure = {
