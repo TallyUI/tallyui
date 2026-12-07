@@ -29,4 +29,5 @@ The chip names the sale's customer, or Guest. While the dropdown is open it read
 - `className` (`string`): classes for the row holding the label and the chip.
 - `testID` (`string`, default `'customer-dropdown-chip'`): testID of the chip.
 - `onEditAddress` (`() => void`): opens the app's editor for the sale's addresses (v2's split pin beside the chip). Absent: no pin.
-- `hasAddress` (`boolean`, default `false`): `false` greys the pin until the sale's billing has an address, as in v2.
+- `hasAddress` (`boolean`, default `false`): `false` greys the pin until the sale's billing has an address, as in v2. With `disabledReason`, pass `true` whenever the sale holds any address (billing or shipping): the pin then stays enabled so the cashier can reach Remove, and with no address it is disabled.
+- `disabledReason` (`string`): why the sale's address cannot be added or edited now, as on `AddressEditor`. The pin carries it as tooltip and accessibility hint (`aria-describedby` on the web).

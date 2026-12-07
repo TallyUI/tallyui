@@ -387,3 +387,43 @@ describe('CustomerDropdown', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 });
+
+describe('CustomerDropdown disabledReason', () => {
+  const REASON = 'The till cannot tell which tax applies at this address.';
+  const pin = () => screen.getByTestId('customer-dropdown-address');
+  const described = () => {
+    const id = pin().getAttribute('aria-describedby');
+    return id ? document.getElementById(id)?.textContent ?? null : null;
+  };
+
+  it('CD-R1 with an address the pin stays enabled, opens the editor and is described by the reason', () => {
+    const onEditAddress = vi.fn();
+    render(ui(props({ onEditAddress, hasAddress: true, disabledReason: REASON })));
+    expect(pin().getAttribute('aria-disabled')).not.toBe('true');
+    fireEvent.click(pin());
+    expect(onEditAddress).toHaveBeenCalledOnce();
+    expect(described()).toBe(REASON);
+  });
+
+  it('CD-R2 with no address the pin is disabled, does nothing, and is described by the reason', () => {
+    const onEditAddress = vi.fn();
+    render(ui(props({ onEditAddress, disabledReason: REASON })));
+    expect(pin().getAttribute('aria-disabled')).toBe('true');
+    fireEvent.click(pin());
+    expect(onEditAddress).not.toHaveBeenCalled();
+    expect(described()).toBe(REASON);
+  });
+
+  it('CD-R3 with no reason (absent or empty) the pin is as before: enabled, not described', () => {
+    for (const disabledReason of [undefined, '']) {
+      const onEditAddress = vi.fn();
+      render(ui(props({ onEditAddress, disabledReason })));
+      expect(pin().getAttribute('aria-disabled')).not.toBe('true');
+      expect(pin().hasAttribute('aria-describedby')).toBe(false);
+      fireEvent.click(pin());
+      expect(onEditAddress).toHaveBeenCalledOnce();
+      expect(document.body.textContent).not.toContain(REASON);
+      cleanup();
+    }
+  });
+});

@@ -113,3 +113,98 @@ describe('AddressEditor', { timeout: 20_000 }, () => {
     expect(screen.queryAllByTestId(/^address-editor-/)).toStrictEqual([]);
   });
 });
+
+const REASON = 'The till cannot tell which tax applies at this address.';
+const disabled = (testID: string) => screen.getByTestId(testID).getAttribute('aria-disabled') === 'true';
+/** The text a control's aria-describedby points at, or null without one. */
+const described = (testID: string) => {
+  const id = screen.getByTestId(testID).getAttribute('aria-describedby');
+  return id ? document.getElementById(id)?.textContent ?? null : null;
+};
+
+describe('AddressEditor disabledReason', { timeout: 20_000 }, () => {
+  it('AE-R1 billing Edit is disabled and does not open the parts; Remove stays enabled and removes', () => {
+    const onChange = mount({ billing: BILLING }, { disabledReason: REASON });
+    expect(disabled('address-editor-billing-edit')).toBe(true);
+    press('address-editor-billing-edit');
+    expect(screen.queryByTestId('address-editor-billing-address1')).toBeNull();
+    expect(disabled('address-editor-billing-remove')).toBe(false);
+    expect(screen.getByTestId('address-editor-billing-remove').hasAttribute('aria-describedby')).toBe(false);
+    press('address-editor-billing-remove');
+    expect(last(onChange)).toStrictEqual({ billing: undefined });
+  });
+
+  it('AE-R2 with no address, billing Add and shipping Add are disabled and call no onChange', () => {
+    const onChange = mount({}, { disabledReason: REASON, defaultCountry: 'GB' });
+    expect(disabled('address-editor-billing-add')).toBe(true);
+    expect(disabled('address-editor-shipping-add')).toBe(true);
+    press('address-editor-billing-add');
+    press('address-editor-shipping-add');
+    expect(onChange).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('address-editor-billing-address1')).toBeNull();
+  });
+
+  it('AE-R3 a shipping-only row: Edit is disabled, Remove stays enabled and clears shipping', () => {
+    const shipping = { address1: '9 Low Rd', city: 'York' };
+    const onChange = mount({ shipping }, { disabledReason: REASON });
+    expect(disabled('address-editor-shipping-edit')).toBe(true);
+    press('address-editor-shipping-edit');
+    expect(screen.queryByTestId('address-editor-shipping-address1')).toBeNull();
+    expect(disabled('address-editor-shipping-remove')).toBe(false);
+    press('address-editor-shipping-remove');
+    expect(last(onChange)).toStrictEqual({ shipping: undefined });
+  });
+
+  it("AE-R4 with billing and shipping linked, shipping's link buttons are disabled; billing Remove stays enabled", () => {
+    const onChange = mount({ billing: BILLING }, { disabledReason: REASON });
+    expect(disabled('address-editor-shipping-different')).toBe(true);
+    press('address-editor-shipping-different');
+    expect(onChange).not.toHaveBeenCalled();
+    expect(screen.getByTestId('address-editor-shipping-linked')).toBeTruthy();
+    cleanup();
+    const { email: _email, ...own } = BILLING;
+    const again = mount({ billing: BILLING, shipping: { ...own, city: 'York' } }, { disabledReason: REASON });
+    expect(disabled('address-editor-shipping-same')).toBe(true);
+    press('address-editor-shipping-same');
+    expect(again).not.toHaveBeenCalled();
+    expect(screen.getByTestId('address-editor-shipping-fields-city')).toHaveProperty('readOnly', true);
+    expect(disabled('address-editor-billing-remove')).toBe(false);
+  });
+
+  it('AE-R5 each disabled Add and Edit is described by one hidden text holding the reason', () => {
+    mount({ shipping: { city: 'York' } }, { disabledReason: REASON });
+    expect(described('address-editor-billing-add')).toBe(REASON);
+    expect(described('address-editor-shipping-edit')).toBe(REASON);
+    expect(screen.getByTestId('address-editor-billing-add').getAttribute('aria-describedby'))
+      .toBe(screen.getByTestId('address-editor-shipping-edit').getAttribute('aria-describedby'));
+    expect(screen.getAllByText(REASON).filter((node) => node.id)).toHaveLength(1);
+    cleanup();
+    mount({ billing: BILLING }, { disabledReason: REASON });
+    expect(described('address-editor-billing-edit')).toBe(REASON);
+  });
+
+  it('AE-R6 with no reason (absent or empty) nothing is disabled and nothing is described', () => {
+    for (const reason of [undefined, '']) {
+      mount({ billing: BILLING }, reason === undefined ? {} : { disabledReason: reason });
+      for (const id of ['address-editor-billing-edit', 'address-editor-billing-remove', 'address-editor-shipping-different']) {
+        expect(disabled(id)).toBe(false);
+        expect(screen.getByTestId(id).hasAttribute('aria-describedby')).toBe(false);
+      }
+      cleanup();
+      mount({});
+      expect(disabled('address-editor-billing-add')).toBe(false);
+      expect(screen.getByTestId('address-editor-billing-add').hasAttribute('aria-describedby')).toBe(false);
+      cleanup();
+    }
+  });
+
+  it('AE-R7 parts already open become read-only when a reason arrives', () => {
+    const onChange = vi.fn();
+    const { rerender } = render(<Harness initial={{ billing: BILLING }} onChange={onChange} />);
+    press('address-editor-billing-edit');
+    expect(screen.getByTestId('address-editor-billing-city')).toHaveProperty('readOnly', false);
+    rerender(<Harness initial={{ billing: BILLING }} onChange={onChange} disabledReason={REASON} />);
+    expect(screen.getByTestId('address-editor-billing-city')).toHaveProperty('readOnly', true);
+    expect(disabled('address-editor-billing-edit')).toBe(true);
+  });
+});

@@ -1,6 +1,6 @@
 // Port of WCPOS v2 (monorepo main) pos/cart/customer.tsx and components/customer-select.tsx (CustomerSearch, CustomerList,
 // CustomerSelectItem): the cart header's customer chip and its search dropdown; MIT, WCPOS.
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import type { Customer } from '@tallyui/core';
 import { Popover } from '@tallyui/primitives';
@@ -9,6 +9,7 @@ import { useT } from '../i18n';
 import { useShortcutBlock } from '../shell/shortcuts';
 import { Avatar, avatarInitials, Input, UserIcon } from '../ui';
 import { MapPinIcon } from '../ui/icon/map-pin-icon';
+import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip';
 import { customerErrorText } from './customer-picker';
 import { nearListEnd, useCustomerPages } from './use-customer-pages';
 
@@ -35,8 +36,12 @@ export interface CustomerDropdownProps {
   testID?: string;
   /** Opens the app's editor for the sale's addresses (v2's split pin beside the chip). Absent: no pin. */
   onEditAddress?: () => void;
-  /** Default `false`; false greys the pin until the sale's billing has an address, as in v2. */
+  /** Default `false`; false greys the pin until the sale's billing has an address, as in v2. With `disabledReason`, pass true
+   * whenever the sale holds any address (billing or shipping), so the pin still reaches Remove. */
   hasAddress?: boolean;
+  /** Why the sale's address cannot be added or edited now (as AddressEditor's). With an address present (`hasAddress`), the pin
+   * stays enabled so the cashier can reach Remove; it carries the reason as tooltip and hint. With no address it is disabled. */
+  disabledReason?: string;
 }
 
 /** v2's GuestAvatar: the Guest is not a person, so a neutral glyph on a muted circle, never initials. */
@@ -45,8 +50,10 @@ export function GuestGlyph() {
 }
 
 /** v2's cart-header customer chip (the sale's customer, or Guest); it opens a search panel anchored under it, Guest first. */
-export function CustomerDropdown({ search, browse, selected, onSelect, onError, online, debounceMs = 250, className, testID = 'customer-dropdown-chip', onEditAddress, hasAddress = false }: CustomerDropdownProps) {
+export function CustomerDropdown({ search, browse, selected, onSelect, onError, online, debounceMs = 250, className, testID = 'customer-dropdown-chip', onEditAddress, hasAddress = false, disabledReason }: CustomerDropdownProps) {
   const [open, setOpen] = useState(false);
+  const hintId = useId();
+  const reason = disabledReason || undefined;
   // #1545 ruling (a): a picker silences chords while open
   useShortcutBlock(open);
   const [query, setQuery] = useState('');
@@ -73,6 +80,14 @@ export function CustomerDropdown({ search, browse, selected, onSelect, onError, 
       : <>{selected ? <Avatar tone="primary" className="h-6 w-6" fallback={avatarInitials(selected.name)} aria-hidden /> : <GuestGlyph />}
         <Text numberOfLines={1} className="text-foreground">{name}</Text></>}
   </Popover.Trigger>;
+  // With a reason and no address there is nothing to edit or remove, so the pin is disabled; with an address it opens the
+  // editor, where Remove stays reachable.
+  const pinOff = !!reason && !hasAddress;
+  const pin = <Pressable role="button" accessibilityLabel="Edit Customer Address" testID="customer-dropdown-address" onPress={onEditAddress}
+    disabled={pinOff} accessibilityHint={reason} aria-describedby={reason ? hintId : undefined}
+    className={cn('min-w-11 items-center justify-center rounded-r-full border-l border-border web:hover:bg-accent', pinOff && 'opacity-50')}>
+    <View className={hasAddress ? 'text-foreground' : 'text-muted-foreground'}><MapPinIcon size={16} /></View>
+  </Pressable>;
 
   return <View className={cn('flex-row items-center gap-2', className)}>
     <Text className="text-muted-foreground">Customer</Text>
@@ -80,10 +95,9 @@ export function CustomerDropdown({ search, browse, selected, onSelect, onError, 
       {/* The wrapper stays while open (no frame, no pin) so the trigger is not remounted and focus can return to it on close. */}
       {onEditAddress ? <View className={cn('flex-row', split && 'min-h-11 items-stretch rounded-full border border-border bg-card')}>
         {trigger}
-        {split && <Pressable role="button" accessibilityLabel="Edit Customer Address" testID="customer-dropdown-address" onPress={onEditAddress}
-          className="min-w-11 items-center justify-center rounded-r-full border-l border-border web:hover:bg-accent">
-          <View className={hasAddress ? 'text-foreground' : 'text-muted-foreground'}><MapPinIcon size={16} /></View>
-        </Pressable>}
+        {split && (reason ? <Tooltip><TooltipTrigger asChild>{pin}</TooltipTrigger><TooltipContent><Text>{reason}</Text></TooltipContent></Tooltip> : pin)}
+        {/* RN-web drops accessibilityHint; aria-describedby carries it on web. */}
+        {split && reason ? <Text id={hintId} className="hidden">{reason}</Text> : null}
       </View> : trigger}
       <Popover.Portal>
         <Popover.Overlay style={StyleSheet.absoluteFill} />

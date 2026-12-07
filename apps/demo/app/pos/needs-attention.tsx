@@ -7,13 +7,15 @@ import { OrdersList, Text } from '@tallyui/components';
 import { formatMoney, type StoreSettings } from '@tallyui/core';
 import {
   TaxProvider, couponPricingBasis, createOrderBuilder, createTaxContext, finalizeOrder, openSession, reopenRefusedOrder,
-  taxProviderProps, useParkedSales, useSale, useTax, type PosOrder,
+  saleTaxContexts, taxProviderProps, useParkedSales, useSale, useTax, type PosOrder,
 } from '@tallyui/pos';
 import { useDemoRegister, type DemoRegisterDb } from '../../lib/use-demo-register';
 
 /** use-sale-reopened-legs.test.tsx's store: GBP, prices exclude tax, a 20% default rate. */
 const settings: StoreSettings = { currency: 'GBP', pricesIncludeTax: false, taxRatesPpm: { default: 200000 } };
 const currency = settings.currency;
+// No taxRateTable: every input gets the store's context; passed so reopen and the sale share one function (reopen.ts:44-45).
+const taxContextFor = saleTaxContexts(settings);
 
 /** reopen-carry's E7 shape (twoLines, exclusive), as use-sale-reopened-legs.test.tsx's refused(): a store-priced coupon,
  * paid in full in cash. Without coupons it is the same sale with none (orders-list-reopen.test.tsx's build(false)). */
@@ -53,10 +55,10 @@ function Attention({ db, orderCreate }: { db: DemoRegisterDb; orderCreate: numbe
     return () => subscription.unsubscribe();
   }, [db]);
   const { parked, discard } = useParkedSales(db.order_drafts);
-  const sale = useSale(settings, { registerId: 'demo-register', cashierRef: 'demo-cashier', drafts: db.order_drafts });
+  const sale = useSale(settings, { registerId: 'demo-register', cashierRef: 'demo-cashier', drafts: db.order_drafts, taxContextFor });
   const [resumed, setResumed] = useState(false);
   const onReopen = (order: PosOrder, options?: { withoutCoupons: true }) => reopenRefusedOrder(order.id, {
-    orders: db.pos_orders, drafts: db.order_drafts, sessions: db.register_sessions, taxContext,
+    orders: db.pos_orders, drafts: db.order_drafts, sessions: db.register_sessions, taxContext, taxContextFor,
     capabilities: { orderCreate }, now: () => new Date(),
   }, options).then(() => {});
   const onResume = async (order: PosOrder) => { if ((await sale.resume(order.id)) === null) setResumed(true); };
