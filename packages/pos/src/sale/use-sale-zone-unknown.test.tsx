@@ -461,3 +461,16 @@ it('Z24: after the cap rises, a fully pre-filled external tender cannot finalize
   tender(result, 'external');
   expect((await complete(result)).totalMinor).toBe(baseTotal);
 });
+
+it('Z25 (RULED 3): complete() finalizes a sale at tender that holds captured cash, even where Clear would move no tax', async () => {
+  const { result, rerender } = await resumed(10, same, true);
+  tender(result);
+  rerender({ cap: 11 });
+  expect(result.current.stage.kind).toBe('tender');
+  expect(result.current.order.paidMinor).toBe(500);
+
+  act(() => result.current.setTender({ method: 'cash', amountMinor: result.current.order.balanceDueMinor }));
+  expect(result.current.error).not.toBe(ADDRESS_ZONE_UNKNOWN);
+  const stored = await complete(result);
+  expect(stored.totalMinor).toBe(baseTotal);
+});
