@@ -6,7 +6,7 @@ import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
 import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
 import type { StoreSettings } from '@tallyui/core';
 import { medusaConnector } from '@tallyui/connector-medusa';
-import { orderDraftSchema, type CustomerSummary, type Order } from '../order';
+import { orderDraftSchema, type CustomerSummary, type Order, type SaleTaxInput } from '../order';
 import { TaxProvider, type SaleTaxContext, type TaxContext } from '../tax';
 import { taxProviderProps } from '../store-settings';
 import { catalogueEntries } from './catalogue';
@@ -182,7 +182,7 @@ describe('useSale removal and restore (#1095)', () => {
 
   it('T7: a removal is voided by a customer change that moves the rates (desk ruling, 22 Nov)', () => {
     const contexts = { A: rate(100000), B: rate(250000) };
-    const taxContextFor = (customer: CustomerSummary | null): SaleTaxContext => ({ taxContext: customer?.id === 'B' ? contexts.B : contexts.A, location });
+    const taxContextFor = (customer: SaleTaxInput): SaleTaxContext => ({ taxContext: (customer && 'id' in customer ? customer.id : undefined) === 'B' ? contexts.B : contexts.A, location });
     const test = renderSale({ taxContextFor }).result;
     act(() => { test.current.setCustomer(A); test.current.add(entries[0], traits); test.current.add(entries[1], traits); });
     expect(test.current.order.lineItems.every((line) => line.taxFromClass)).toBe(true);
@@ -215,6 +215,13 @@ describe('useSale removal and restore (#1095)', () => {
     voided(result, removal);
   });
 
+  it('T11b: setAddresses on a guest sale voids it', () => {
+    const { result } = renderSale();
+    const removal = removeLine(result, addThree(result)[1]);
+    act(() => { expect(result.current.setAddresses({ country: 'AU', state: 'VIC' }, undefined)).toBe(true); });
+    voided(result, removal);
+  });
+
   it('T12: setTaxIds voids it', () => {
     const { result } = renderSale();
     act(() => { result.current.setCustomer(A); });
@@ -228,7 +235,6 @@ describe('useSale removal and restore (#1095)', () => {
     const ids = addThree(result);
     const removal = removeLine(result, ids[1]);
     act(() => {
-      expect(result.current.setAddresses({ country: 'AU', state: 'VIC' }, undefined)).toBe(false);
       expect(result.current.setTaxIds([{ type: 'eu_vat', value: 'DE123', country: 'DE', label: 'VAT' }])).toBe(false);
     });
     act(() => { result.current.setCustomer({ id: 'A', name: 'Ana', email: 'a'.repeat(250) + '@store.test' }); });

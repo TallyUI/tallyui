@@ -240,7 +240,7 @@ manager.newOrder();
 | `session?` | `{ id: string; sessions: RegisterSessionCollection }` | Session pinned at tender start for completion; a refused stamp uses `lateSessionId` and records a `late-sale` fact without stopping the sale. |
 | `onSaleCompleted?` | `(posOrder: PosOrder) => Promise<void> \| void` | Receives the finalized order; must accept the same order again when completion is retried. |
 | `isStored?` | `(posOrder: PosOrder) => Promise<boolean>` | Confirms storage after a failed or hung save, including a refused mid-save `newSale()`; only `true` enables Continue, otherwise Retry is offered. |
-| `taxContextFor?` | `(customer: CustomerSummary \| null) => SaleTaxContext` | Memoized customer tax context, e.g. `saleTaxContexts(settings)`; customer changes re-tax the cart, while tender and receipt keep their rates. Defaults to `useTax()`. |
+| `taxContextFor?` | `(input: SaleTaxInput) => SaleTaxContext` | Memoized tax context for the sale's addresses, e.g. `saleTaxContexts(settings)`. It is called with the picked customer, a guest's `{ billing?, shipping? }`, or `null`; a callback that reads `customer.id` must narrow first. Customer and address changes re-tax the cart, while tender and receipt keep their rates. Defaults to `useTax()`. |
 
 | Group | Returned member | Description |
 |-------|-----------------|-------------|
@@ -249,6 +249,8 @@ manager.newOrder();
 | State | `error` | Current error or refusal message, or `null`. |
 | State | `idle` | In the cart stage with no product lines, fees or shipping. |
 | State | `taxLocation` | Customer's matched tax address; undefined without `taxContextFor`. |
+| State | `addresses` | `SaleAddresses`: the billing and shipping the sale is taxed, stored and sent with. A customer pick prefills them, `setAddresses` replaces them for a customer or a guest, and Guest or clearing the customer removes them. Never written to the customer record. |
+| State | `addressSource` | `'customer'` when the addresses came from the picked customer, `'entered'` after a hand edit, undefined when there are none. |
 | State | `capabilities` | Passed-through capabilities; components offer fees, shipping and custom lines at `orderCreate >= 5`, and tax controls as `lineTax` allows. |
 | State | `paymentMethods` | The payment methods line removal and completion plan a pay-back with: the `paymentMethods` option, else `defaultPaymentMethods()`. |
 | State | `saving` | Completion is pending; the sale is locked and the UI offers Retry. |

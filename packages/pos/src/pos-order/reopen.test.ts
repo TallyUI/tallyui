@@ -63,6 +63,28 @@ function totals(order: Order | PosOrder) {
   return { totalMinor: order.totalMinor, subtotalMinor: order.subtotalMinor, discountMinor: order.discountMinor, taxMinor: order.taxMinor };
 }
 
+it('R-G1 (D7): reopens a refused guest order with addresses as a guest draft whose addresses are entered', async () => {
+  const addresses = { billing: { country: 'AU' }, shipping: { country: 'NZ' } };
+  const order = { ...storedOrder(), customer: addresses };
+  await db.pos_orders.insert(order);
+  const reopened = await draft(await reopenRefusedOrder(order.id, deps()));
+  expect(reopened.customer).toBeNull();
+  expect(reopened.addresses).toStrictEqual(addresses);
+  expect(reopened.addressSource).toBe('entered');
+});
+
+it.each([
+  ['restored customer', { id: '42', name: 'Buyer', billing: { country: 'AU' } }],
+  ['guest with addresses', { shipping: { country: 'NZ' } }],
+  ['no addresses', null],
+] as const)('R-T3 (#1013): reopenRefusedOrder calls taxContextFor once with the %s input', async (_kind, customer) => {
+  const order = { ...storedOrder(), customer };
+  await db.pos_orders.insert(order);
+  const taxContextFor = vi.fn(() => ({ taxContext }));
+  await reopenRefusedOrder(order.id, { ...deps(), taxContextFor });
+  expect(taxContextFor.mock.calls).toStrictEqual([[customer]]);
+});
+
 async function refusedStockOrder() {
   const builder = createOrderBuilder({ currency: 'EUR', taxContext });
   const unitPrice = { amount: 1200, currency: 'EUR' };

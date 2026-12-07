@@ -1,5 +1,5 @@
 import { woocommerceTax, type StoreSettings } from '@tallyui/core';
-import type { CustomerSummary } from '../order/types';
+import type { SaleTaxInput } from '../order/types';
 import { TAX_ADDRESS_ORDER_CREATE_VERSION } from '../pos-order/command';
 import { taxProviderProps } from '../store-settings/map-store-settings';
 import { taxSettingsForLocation } from './location-rates';
@@ -20,7 +20,7 @@ const NO_ADDRESS: woocommerceTax.TaxAddress = { country: '', state: '', city: ''
  * included, every customer gets the store's own context.
  * Build it once per settings (an app memoizes it): a new function restarts an idle sale, as new settings do.
  */
-export function saleTaxContexts(settings: StoreSettings, options?: { orderCreateVersion?: number }): (customer: CustomerSummary | null) => SaleTaxContext {
+export function saleTaxContexts(settings: StoreSettings, options?: { orderCreateVersion?: number }): (input: SaleTaxInput) => SaleTaxContext {
   const store = createTaxContext(taxProviderProps(settings));
   const base = settings.baseTaxAddress, table = settings.taxRateTable;
   if (!table || !base || (options?.orderCreateVersion ?? 0) < TAX_ADDRESS_ORDER_CREATE_VERSION) {
@@ -28,9 +28,9 @@ export function saleTaxContexts(settings: StoreSettings, options?: { orderCreate
     return () => ({ taxContext: store, location });
   }
   const cache = new Map<string, TaxContext>();
-  return (customer) => {
+  return (input) => {
     const location = woocommerceTax.orderTaxLocation(base, settings.taxBasedOn,
-      customer ? { billing: customer.billing, shipping: customer.shipping } : undefined);
+      input ? { billing: input.billing, shipping: input.shipping } : undefined);
     const local = taxSettingsForLocation(settings, location.location);
     const key = JSON.stringify([local.taxRates, local.taxRatesPpm]);
     let taxContext = cache.get(key);

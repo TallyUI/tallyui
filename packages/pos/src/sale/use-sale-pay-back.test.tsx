@@ -5,7 +5,7 @@ import { createRxDatabase, type RxCollection, type RxDatabase } from 'rxdb';
 import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
 import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { createOrderBuilder, orderDraftSchema, writeOrderDraft, type Order } from '../order';
+import { createOrderBuilder, orderDraftSchema, writeOrderDraft, type Order, type SaleTaxInput } from '../order';
 import { couponPricingBasis } from '../order/order-builder';
 import type { Payment } from '../order/types';
 import { toOrderCreateEnvelope } from '../pos-order/command';
@@ -424,7 +424,7 @@ it.each([['U14', false, 10], ['U15', true, 0], ['U16', false, 0]] as const)('%s:
 it('U17: other edits keep their guards; only a same-rates customer is accepted', async () => {
   const same = deps({}).taxContext, other = deps({ rate: 200000 }).taxContext;
   const location = { taxBasedOn: 'base', addressUsed: 'base', location: { country: 'GB', state: '', postcode: '', city: '' } } as const;
-  const sale = await reopened({}, { taxContextFor: (customer) => ({ taxContext: customer?.id === '2' ? other : same, location }) });
+  const sale = await reopened({}, { taxContextFor: (customer: SaleTaxInput) => ({ taxContext: (customer && 'id' in customer ? customer.id : undefined) === '2' ? other : same, location }) });
   const before = sale.current.order, first = before.lineItems[0].id;
   for (const edit of [() => sale.current.addCustomLine({ name: 'New', priceMinor: 30 }), () => sale.current.setQuantity(first, 2),
     () => sale.current.setUnitPrice(first, 200), () => sale.current.applyDiscount(null, { type: 'fixed', value: 1 })]) {

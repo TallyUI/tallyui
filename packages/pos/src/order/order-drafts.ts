@@ -164,6 +164,7 @@ export function restoreOrderDraft(saved: Order & { cashRoundingParts?: unknown }
   if (saved.customer && !customerRefusal(saved.customer)) {
     builder.setCustomer(saved.customer);
   }
+  if (saved.addresses) builder.setAddresses(saved.addresses, saved.addressSource ?? 'entered');
   if (saved.note) {
     builder.setNote(saved.note);
   }

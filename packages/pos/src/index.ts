@@ -77,6 +77,7 @@ export type {
   Payment,
   CashRounding,
   CustomerSummary,
+  SaleAddresses, SaleAddressSource, SaleTaxInput,
   PaymentMethod,
 } from './order';
 

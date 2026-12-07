@@ -1,6 +1,7 @@
 import { minorUnitDigits, ORDER_LINE_SKU_MAX, ORDER_META_KEY_MAX, ORDER_NOTE_MAX, ORDER_TAX_ID_TYPE_MAX, ORDER_TAX_ID_VALUE_MAX, type CustomerAddress, type OrderAddress, type ServerCapabilities, type TaxRounding,
   ORDER_TAX_EXEMPT_REASON_MAX, ORDER_TAX_EXEMPT_CERTIFICATE_MAX, defaultPaymentMethods, type PaymentMethodDescriptor, type woocommerceTax } from '@tallyui/core';
 import { chargeOrderModeMinor } from '../order/order-builder';
+import { saleAddresses } from '../order/sale-addresses';
 import { cleanTaxIds, TAX_IDS_INVALID } from '../order/tax-ids';
 import { isTakenAt } from '../order/taken-at';
 import type { ChargeLine, Order, SentOrder } from '../order/types';
@@ -452,7 +453,8 @@ export function finalizeOrder(order: Order, options: FinalizeOptions = {}): PosO
     : { granularity: rounding.granularity, mode: rounding.mode };
   const used = options.taxLocation?.addressUsed;
   const taxAddress = used === 'billing' || used === 'shipping' ? used : undefined;
-  const addresses = { billing: orderAddress(order.customer?.billing), shipping: orderAddress(order.customer?.shipping) };
+  const sale = saleAddresses(order);
+  const addresses = { billing: orderAddress(sale.billing), shipping: orderAddress(sale.shipping) };
   if (taxAddress && !addresses[taxAddress]?.country) throw new Error(`finalize: the sale was taxed on the customer's ${taxAddress} address, which it does not have`);
   // #1064: the backstop for a list no setter checked; the stored list is always a clean copy.
   const taxIds = order.customer?.taxIds && cleanTaxIds(order.customer.taxIds);
@@ -484,8 +486,9 @@ export function finalizeOrder(order: Order, options: FinalizeOptions = {}): PosO
       }) } : {}),
     })) } : {}),
     ...(display && taxByRate ? { display, taxByRate } : {}),
-    customer: order.customer ? { id: order.customer.id, name: order.customer.name,
-      ...(order.customer.email !== undefined ? { email: order.customer.email } : {}),
+    customer: order.customer || addresses.billing || addresses.shipping ? {
+      ...(order.customer ? { id: order.customer.id, name: order.customer.name } : {}),
+      ...(order.customer?.email !== undefined ? { email: order.customer.email } : {}),
       ...(addresses.billing ? { billing: addresses.billing } : {}),
       ...(addresses.shipping ? { shipping: addresses.shipping } : {}),
       ...(taxIds?.length ? { taxIds } : {}) } : null,

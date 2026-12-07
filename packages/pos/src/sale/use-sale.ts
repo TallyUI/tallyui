@@ -5,6 +5,8 @@ import { defaultPaymentMethods, ORDER_META_KEY_MAX, ORDER_META_MAX, resolvePrice
 import { capturedMinor, countsTowardPaid, inMotionMinor, isInMotion, legCaptureMode, legStatus, takenLeg, tillCanVoidLeg } from '../tender/payment-legs';
 import { heldUnitsByLine, unpaidUnitsByLine } from '../tender/split-units';
 import { createOrderBuilder, writeOrderDraft, restoreOrderDraft, type ChargeInput, type ChargeLine, type LineItem, type OrderBuilder, type CustomerSummary, type Discount, type Order, type SentOrder } from '../order';
+import type { SaleAddresses, SaleAddressSource, SaleTaxInput } from '../order';
+import { saleAddresses, sameAddresses } from '../order/sale-addresses';
 import { STORE_ORDER_REBUILD_REFUSALS } from '../order/from-store-order';
 import { isLiveLeg } from '../order/order-builder';
 import { isValidQuantity } from '../order/quantity';
@@ -181,6 +183,13 @@ export type SaleRemoval = { readonly kind: 'line' | 'fee' | 'shipping'; readonly
   readonly index: number; readonly orderId: string; readonly taxContext: TaxContext; readonly epoch: number };
 /** The sale's tax context and, with `taxContextFor`, the address it matched (#722). */
 type SaleTax = { taxContext: TaxContext; location?: woocommerceTax.ResolvedTaxLocation };
+
+function taxInput(customer: CustomerSummary | null, addresses?: SaleAddresses): SaleTaxInput {
+  if (!addresses) return customer;
+  if (!customer) return addresses.billing || addresses.shipping ? addresses : null;
+  const { billing: _billing, shipping: _shipping, ...rest } = customer;
+  return { ...rest, ...addresses };
+}
 // The start of the message addOne sets when a terminal reference is dropped; a later tender change keeps it.
 const REFERENCE_DROPPED = "The terminal's payment reference couldn't be kept";
 // A paid draft's code in `applied`, kept as parked with no `find` at resume: never passed to codes.apply; a re-price replaces it.
@@ -274,12 +283,12 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
    * customer, and `setCustomer` re-taxes a cart whose new customer moves the matched rates; tender and receipt keep theirs.
    * Without it, every sale is taxed by `useTax()`.
    */
-  taxContextFor?: (customer: CustomerSummary | null) => SaleTaxContext;
+  taxContextFor?: (input: SaleTaxInput) => SaleTaxContext;
 }) {
   const taxContext = useTax();
   // The store's context and the settings the sale started with, for the idle reset; the sale's own context is `taxNow`.
   const madeWith = useRef({ taxContext, currency: settings.currency, taxContextFor: opts.taxContextFor });
-  function contextFor(customer: CustomerSummary | null): SaleTax {
+  function contextFor(customer: SaleTaxInput): SaleTax {
     return opts.taxContextFor ? opts.taxContextFor(customer) : { taxContext };
   }
   // The live builder's tax context, the store's or its customer's, and the address it matched (#722), from one
@@ -569,8 +578,8 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
    * fees, shipping and note are kept, line taxes re-derived from the new rates, and the applied codes put back (store-priced
    * ones go stale and price again, as the basis has the customer). `applied`, the error and the stage are kept.
    */
-  function retax(customer: CustomerSummary | null, next: SaleTax) {
-    const snapshot = patchSale(builderNow.current.getSnapshot(), { customer, ...(carriedCoupon() ? { couponPricesStale: true } : {}) });
+  function retax(customer: CustomerSummary | null, next: SaleTax, addresses?: SaleAddresses, addressSource?: SaleAddressSource) {
+    const snapshot = patchSale(builderNow.current.getSnapshot(), { customer, addresses, addressSource, ...(carriedCoupon() ? { couponPricesStale: true } : {}) });
     const rebuilt = restoreOrderDraft(snapshot, { currency: snapshot.currency, taxContext: next.taxContext });
     if (appliedWith.current && applied.current.size) appliedWith.current.apply(rebuilt, discountState(rebuilt.getSnapshot(), applied.current));
     builderNow.current = rebuilt;
@@ -582,17 +591,18 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
    * #722, v2's rule: a cart is re-taxed for `customer` when that customer moves its rates and no money is live (tender,
    * receipt, a paid or moving leg finish on their rates). setCustomer's and cancelTender's check; true when it re-taxed.
    */
-  function retaxFor(customer: CustomerSummary | null): boolean {
-    const next = opts.taxContextFor?.(customer);
+  function retaxFor(customer: CustomerSummary | null, addresses?: SaleAddresses, addressSource?: SaleAddressSource): boolean {
+    const next = opts.taxContextFor?.(taxInput(customer, addresses));
     const { payments } = builderNow.current.getSnapshot();
     if (!next || next.taxContext === taxNow.current.taxContext || stageNow.current.kind !== 'cart' || busy()
       || capturedMinor(payments) !== 0 || payments.some(isInMotion) || keptCodes()) return false;
-    retax(customer, next);
+    retax(customer, next, addresses, addressSource);
     return true;
   }
   const liveCustomer = order.customer, taxContextFor = opts.taxContextFor;
+  const liveAddresses = order.addresses, addresses = saleAddresses(order);
   const taxLocation = useMemo<SaleTaxLocation | undefined>(() => taxContextFor
-    ? { ...taxContextFor(liveCustomer).location, hasCustomer: liveCustomer !== null } : undefined, [liveCustomer, taxContextFor]);
+    ? { ...taxContextFor(taxInput(liveCustomer, liveAddresses)).location, hasCustomer: liveCustomer !== null } : undefined, [liveCustomer, liveAddresses, taxContextFor]);
   // A screen that unmounts (medusapos: Sign out) mid-save must still leave a trace of the loss.
   useEffect(() => () => {
     clearHungSaveTimer();
@@ -868,6 +878,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   }
   const result = {
     order, stage, error,
+    addresses, addressSource: order.addressSource ?? (addresses.billing || addresses.shipping ? 'customer' as const : undefined),
     /** Last backorder warning after an add or quantity raise past stock on a notify product with preventOverselling on. Never cleared; compare seq for the host-placed toast (A2). */
     warning,
     /** Last successful discardAndPayBack(), for the host-placed PaidBackToast; never cleared, compare seq */
@@ -1140,40 +1151,41 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       if (!retaxFor(customer)) {
         const same = opts.taxContextFor?.(customer);
         if (same && same.taxContext !== taxNow.current.taxContext) return setError(CUSTOMER_RETAX_REFUSED);
+        const current = builderNow.current.getSnapshot(), { payments } = current;
+        if ((stageNow.current.kind !== 'cart' || capturedMinor(payments) !== 0 || payments.some(isInMotion))
+          && !sameAddresses(saleAddresses(current), saleAddresses({ customer }))) return setError(ADDRESS_CHANGE_REFUSED);
         // Same rates: the address now matched is this customer's (a guest's is the base), so finalize never names one they lack.
         if (same) taxNow.current = same;
         builderNow.current.setCustomer(customer);
+        if (current.addresses) builderNow.current.setAddresses(null, 'customer');
       }
       removalEpoch.current++;
       setError((current) => current !== null && (CUSTOMER_REFUSALS.includes(current) || current === CUSTOMER_RETAX_REFUSED || current === TAX_IDS_INVALID) ? null : current); // any other error stays
     },
     /**
-     * Replaces both addresses on the picked customer (`undefined` removes one) and re-taxes like `setCustomer`. Does
-     * nothing and returns false for a guest sale (guests come later); refuses once the sale left the cart (desk Q7.4).
+     * Replaces the sale's addresses (`undefined` removes one) and re-taxes like `setCustomer`; refuses once money is live (Q7.4).
      */
     setAddresses(billing: CustomerAddress | undefined, shipping: CustomerAddress | undefined): boolean {
       if (locked()) return false;
       const { customer, payments } = builderNow.current.getSnapshot();
-      if (customer === null) return false;
       // Q7.4: refused outside the cart or with money live, even for an address with the same rates.
       if (stageNow.current.kind !== 'cart' || capturedMinor(payments) !== 0 || payments.some(isInMotion)) {
         setError(ADDRESS_CHANGE_REFUSED);
         return false;
       }
-      const { billing: _billing, shipping: _shipping, ...rest } = customer;
-      const next: CustomerSummary = { ...rest, ...(billing !== undefined ? { billing } : {}), ...(shipping !== undefined ? { shipping } : {}) };
-      if (!retaxFor(next)) {
-        const same = opts.taxContextFor?.(next);
+      const entered = customer || billing || shipping ? { ...(billing ? { billing } : {}), ...(shipping ? { shipping } : {}) } : undefined;
+      if (!retaxFor(customer, entered, 'entered')) {
+        const same = opts.taxContextFor?.(taxInput(customer, entered));
         if (same && same.taxContext !== taxNow.current.taxContext) { setError(ADDRESS_CHANGE_REFUSED); return false; }
         if (same) taxNow.current = same;
-        builderNow.current.setCustomer(next);
+        builderNow.current.setAddresses(entered ?? null, 'entered');
       }
       removalEpoch.current++;
       setError((current) => current === ADDRESS_CHANGE_REFUSED ? null : current); // any other error stays
       return true;
     },
-    /** Replaces the picked customer's tax ids on this sale (`[]` removes them). Returns false for a guest sale, as `setAddresses`
-     *  does; refuses once the sale left the cart, and refuses an invalid list (ADR-092 6a). It does not re-tax, and it does
+    /** Replaces the picked customer's tax ids on this sale (`[]` removes them). Returns false for a guest sale;
+     *  refuses once the sale left the cart, and refuses an invalid list (ADR-092 6a). It does not re-tax, and it does
      *  not save them to the customer (the customer editor does). */
     setTaxIds(taxIds: CustomerTaxId[]): boolean {
       if (locked()) return false;
@@ -1543,7 +1555,8 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       stageNow.current = { kind: 'cart' };
       setStage(stageNow.current);
       // #722: a customer set during tender is taxed for once the cart is back, unless money was taken.
-      retaxFor(builderNow.current.getSnapshot().customer ?? null);
+      const current = builderNow.current.getSnapshot();
+      retaxFor(current.customer, current.addresses, current.addressSource);
     },
     /**
      * Finalizes the tender, stamps the session (see `session`), hands the order to `onSaleCompleted`,
@@ -1731,7 +1744,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       if (stageNow.current.kind !== 'cart' || liveSnapshot.lineItems.length || liveSnapshot.fees?.length || liveSnapshot.shipping?.length) return 'Park or clear the current sale first';
       if (holdsTakenPayment()) return SALE_PARTLY_PAID;
       if (order.currency.toUpperCase() !== settings.currency.toUpperCase()) return 'That order is in another currency';
-      const restoredTax = contextFor(order.customer && !customerRefusal(order.customer) ? order.customer : null);
+      const restoredTax = contextFor(taxInput(order.customer && !customerRefusal(order.customer) ? order.customer : null, order.addresses));
       const builder = restoreOrderDraft(order, { currency: settings.currency, taxContext: restoredTax.taxContext });
       const snapshot = builder.getSnapshot();
       if (snapshot.totalMinor !== order.totalMinor || snapshot.taxMinor !== order.taxMinor) return STORE_ORDER_REBUILD_REFUSALS.totals;
@@ -1757,7 +1770,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         const saved: Order = JSON.parse(doc.toJSON().data);
         if (saved.currency.toUpperCase() !== settings.currency.toUpperCase()) return 'That parked sale is in another currency';
         // Taxed for the customer the draft restores (a refused one isn't).
-        const restoredTax = contextFor(saved.customer && !customerRefusal(saved.customer) ? saved.customer : null);
+        const restoredTax = contextFor(taxInput(saved.customer && !customerRefusal(saved.customer) ? saved.customer : null, saved.addresses));
         const removed = saved.taxExempt && (opts.capabilities?.taxExempt !== true || reasonBlocked || restoredTax.taxContext.pricesIncludeTax);
         const source = removed ? saved.exemptedFrom! : saved;
         // A draft whose legs took money keeps the tax rates it was paid against (u19); otherwise class-taxed lines re-derive.
