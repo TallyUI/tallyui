@@ -351,3 +351,169 @@ it.each([
   expect(result.current.addresses).toStrictEqual({ shipping });
   expect(amounts(result.current.order)).toStrictEqual(before);
 });
+
+it('Z20: voiding the cash at tender refuses new money until Back and Clear', async () => {
+  const { result } = await resumed(11, moved, true);
+  tender(result);
+  act(() => { expect(result.current.voidTender(result.current.order.payments[0].id)).toBe(true); });
+  expect(result.current.order.paidMinor).toBe(0);
+  expect(result.current.stage.kind).toBe('tender');
+  const beforeAdd = amounts(result.current.order);
+  act(() => { expect(result.current.addTender({ method: 'cash', amountMinor: beforeAdd.balanceDueMinor })).toBeNull(); });
+  expect(result.current.error).toBe(ADDRESS_ZONE_UNKNOWN);
+  expect(amounts(result.current.order)).toStrictEqual(beforeAdd);
+
+  const beforeSet = amounts(result.current.order), payments = result.current.order.payments;
+  act(() => result.current.setTender({ method: 'cash', amountMinor: beforeSet.balanceDueMinor }));
+  expect(result.current.error).toBe(ADDRESS_ZONE_UNKNOWN);
+  expect(result.current.order.payments).toStrictEqual(payments);
+  expect(amounts(result.current.order)).toStrictEqual(beforeSet);
+
+  act(() => result.current.cancelTender());
+  expect(result.current.stage.kind).toBe('cart');
+  clear(result);
+  tender(result);
+  act(() => { expect(result.current.addTender({ method: 'cash', amountMinor: result.current.order.balanceDueMinor })).not.toBeNull(); });
+  expect(result.current.error).toBeNull();
+  expect(result.current.order.totalMinor).toBe(baseTotal);
+  expect(result.current.order.balanceDueMinor).toBe(0);
+});
+
+it('Z21: after the cap rises and the pending payment fails, tender refuses new money', async () => {
+  const { result, rerender } = await resumed(10, moved);
+  tender(result);
+  let leg!: string | null;
+  act(() => { leg = result.current.addTender({ method: 'external', status: 'pending', amountMinor: result.current.order.balanceDueMinor }); });
+  expect(leg).toEqual(expect.any(String));
+  rerender({ cap: 11 });
+  act(() => { expect(result.current.setTenderStatus(leg!, 'failed')).toBe(true); });
+  expect(result.current.order.paidMinor).toBe(0);
+  expect(result.current.stage.kind).toBe('tender');
+  const beforeAdd = amounts(result.current.order);
+  act(() => { expect(result.current.addTender({ method: 'cash', amountMinor: beforeAdd.balanceDueMinor })).toBeNull(); });
+  expect(result.current.error).toBe(ADDRESS_ZONE_UNKNOWN);
+  expect(amounts(result.current.order)).toStrictEqual(beforeAdd);
+
+  const beforeSet = amounts(result.current.order), payments = result.current.order.payments;
+  act(() => result.current.setTender({ method: 'cash', amountMinor: beforeSet.balanceDueMinor }));
+  expect(result.current.error).toBe(ADDRESS_ZONE_UNKNOWN);
+  expect(result.current.order.payments).toStrictEqual(payments);
+  expect(amounts(result.current.order)).toStrictEqual(beforeSet);
+});
+
+it.each(['in motion', 'captured', 'below 11'] as const)('Z22: tender still accepts cash — %s', async which => {
+  const { result, rerender } = await resumed(10, which === 'captured' ? same : moved, which !== 'in motion');
+  tender(result);
+  if (which === 'in motion') {
+    act(() => { expect(result.current.addTender({ method: 'external', status: 'pending', amountMinor: result.current.order.balanceDueMinor - 100 })).toEqual(expect.any(String)); });
+  }
+  if (which === 'below 11') {
+    act(() => { expect(result.current.voidTender(result.current.order.payments[0].id)).toBe(true); });
+    expect(result.current.order.paidMinor).toBe(0);
+  } else {
+    rerender({ cap: 11 });
+  }
+  act(() => { expect(result.current.addTender({ method: 'cash', amountMinor: 100 })).toEqual(expect.any(String)); });
+  expect(result.current.error).toBeNull();
+});
+
+it('Z23: a pre-filled external leg does not allow new money after the captured cash is voided', async () => {
+  const { result } = await resumed(11, moved, true);
+  tender(result, 'external');
+  const cash = result.current.order.payments.find((p) => p.method === 'cash');
+  expect(cash).toBeDefined();
+  act(() => { expect(result.current.voidTender(cash!.id)).toBe(true); });
+  expect(result.current.stage.kind).toBe('tender');
+  expect(result.current.order.payments.some((p) => p.method === 'external')).toBe(true);
+
+  const beforeAdd = amounts(result.current.order);
+  act(() => { expect(result.current.addTender({ method: 'cash', amountMinor: 500 })).toBeNull(); });
+  expect(result.current.error).toBe(ADDRESS_ZONE_UNKNOWN);
+  expect(amounts(result.current.order)).toStrictEqual(beforeAdd);
+
+  const beforeSet = amounts(result.current.order);
+  act(() => result.current.setTender({ method: 'external', amountMinor: beforeSet.totalMinor }));
+  expect(result.current.error).toBe(ADDRESS_ZONE_UNKNOWN);
+  expect(amounts(result.current.order)).toStrictEqual(beforeSet);
+});
+
+it('Z24: after the cap rises, a fully pre-filled external tender cannot finalize until Back and Clear', async () => {
+  const { result, rerender } = await resumed(10, moved);
+  tender(result, 'external');
+  rerender({ cap: 11 });
+  expect(result.current.stage.kind).toBe('tender');
+  expect(result.current.order.paidMinor).toBe(result.current.order.totalMinor);
+
+  const beforeSet = amounts(result.current.order);
+  act(() => result.current.setTender({ method: 'external', amountMinor: beforeSet.totalMinor }));
+  expect(result.current.error).toBe(ADDRESS_ZONE_UNKNOWN);
+  expect(amounts(result.current.order)).toStrictEqual(beforeSet);
+
+  const beforeComplete = amounts(result.current.order);
+  await act(async () => { await result.current.complete(); });
+  expect(result.current.stage.kind).toBe('tender');
+  expect(result.current.error).toBe(ADDRESS_ZONE_UNKNOWN);
+  expect(amounts(result.current.order)).toStrictEqual(beforeComplete);
+
+  act(() => result.current.cancelTender());
+  expect(result.current.stage.kind).toBe('cart');
+  clear(result);
+  tender(result, 'external');
+  expect((await complete(result)).totalMinor).toBe(baseTotal);
+});
+
+it('Z25 (RULED 3): complete() finalizes a sale at tender that holds captured cash, even where Clear would move no tax', async () => {
+  const { result, rerender } = await resumed(10, same, true);
+  tender(result);
+  rerender({ cap: 11 });
+  expect(result.current.stage.kind).toBe('tender');
+  expect(result.current.order.paidMinor).toBe(500);
+
+  act(() => result.current.setTender({ method: 'cash', amountMinor: result.current.order.balanceDueMinor }));
+  expect(result.current.error).not.toBe(ADDRESS_ZONE_UNKNOWN);
+  const stored = await complete(result);
+  expect(stored.totalMinor).toBe(baseTotal);
+});
+
+it('Z26: after the cap rises, a pre-filled external leg in the cart cannot finalize until it is removed and the address is cleared', async () => {
+  const { result, rerender } = await resumed(10, moved);
+  act(() => result.current.setTender({ method: 'external', amountMinor: result.current.order.totalMinor }));
+  expect(result.current.error).toBeNull();
+  rerender({ cap: 11 });
+  expect(result.current.stage.kind).toBe('cart');
+  expect(result.current.order.paidMinor).toBe(result.current.order.totalMinor);
+
+  const beforeComplete = amounts(result.current.order);
+  await act(async () => { await result.current.complete(); });
+  expect(result.current.stage.kind).toBe('cart');
+  expect(result.current.error).toBe(ADDRESS_ZONE_UNKNOWN);
+  expect(amounts(result.current.order)).toStrictEqual(beforeComplete);
+
+  const external = result.current.order.payments.find((p) => p.method === 'external');
+  expect(external).toBeDefined();
+  act(() => result.current.removeTender(external!.id));
+  expect(result.current.error).toBeNull();
+  clear(result);
+  tender(result, 'external');
+  expect((await complete(result)).totalMinor).toBe(baseTotal);
+});
+
+it('Z26b: after the cap rises, a pre-filled external leg in the cart lets in no new money', async () => {
+  const { result, rerender } = await resumed(10, moved);
+  act(() => result.current.setTender({ method: 'external', amountMinor: result.current.order.totalMinor }));
+  expect(result.current.error).toBeNull();
+  rerender({ cap: 11 });
+  expect(result.current.order.paidMinor).toBe(result.current.order.totalMinor);
+
+  expect(result.current.stage.kind).toBe('cart');
+  const beforeAdd = amounts(result.current.order);
+  act(() => { expect(result.current.addTender({ method: 'cash', amountMinor: 100 })).toBeNull(); });
+  expect(result.current.error).toBe(ADDRESS_ZONE_UNKNOWN);
+  expect(amounts(result.current.order)).toStrictEqual(beforeAdd);
+
+  expect(result.current.stage.kind).toBe('cart');
+  const beforeSet = amounts(result.current.order);
+  act(() => result.current.setTender({ method: 'external', amountMinor: beforeSet.totalMinor }));
+  expect(result.current.error).toBe(ADDRESS_ZONE_UNKNOWN);
+  expect(amounts(result.current.order)).toStrictEqual(beforeSet);
+});

@@ -675,10 +675,16 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     return builderNow.current.getSnapshot().taxExempt && capabilitiesNow.current?.taxExempt !== true ? TAX_EXEMPT_UNAVAILABLE : null;
   }
 
-  function zoneRefusal() {
+  function zoneRefusal(stage: { kind: string } = stageNow.current, legs?: Order['payments']) {
     const snapshot = builderNow.current.getSnapshot(), { customer, payments } = snapshot, addresses = saleAddresses(snapshot);
-    return addressTenderRefusal({ stage: stageNow.current, payments, addresses, addressSource: snapshot.addressSource ?? (addresses.billing || addresses.shipping ? 'customer' : undefined) },
+    return addressTenderRefusal({ stage, payments: legs ?? payments, addresses, addressSource: snapshot.addressSource ?? (addresses.billing || addresses.shipping ? 'customer' : undefined) },
       taxNow.current, opts.taxContextFor?.(taxInput(customer, customer ? {} : undefined)), capabilitiesNow.current?.orderCreate);
+  }
+
+  /** #1911: with no held money captured (Back and removeTender drop setTender's pre-filled leg), Clear can be made to work, so the sale is judged as Back leaves it: in the cart with its held legs (RULED 3). */
+  function tenderZoneRefusal() {
+    const held = builderNow.current.getSnapshot().payments.filter(heldLeg);
+    return capturedMinor(held) === 0 ? zoneRefusal({ kind: 'cart' }, held) : zoneRefusal();
   }
 
   function setTender(tender: { method: 'cash' | 'external'; methodId?: string; amountMinor: number; reference?: string } | null) {
@@ -690,7 +696,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     if (reasonRefused) return setError(reasonRefused);
     const exemptRefused = tender && taxExemptUnavailableRefusal();
     if (exemptRefused) return setError(exemptRefused);
-    const addressRefused = tender && zoneRefusal();
+    const addressRefused = tender && tenderZoneRefusal();
     if (addressRefused) return setError(addressRefused);
     // An after-close sale's money is what its closure counted, so the sale takes and gives none (ADR-077).
     if (tender && builderNow.current.getSnapshot().afterClose) return setError(AFTER_CLOSE_PAYMENTS_CHANGED);
@@ -1348,7 +1354,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       if (reasonRefused) { setError(reasonRefused); return null; }
       const exemptRefused = taxExemptUnavailableRefusal();
       if (exemptRefused) { setError(exemptRefused); return null; }
-      const addressRefused = zoneRefusal();
+      const addressRefused = tenderZoneRefusal();
       if (addressRefused) { setError(addressRefused); return null; }
       if (tender.method === 'cash' && tender.status !== undefined && tender.status !== 'captured') return null;
       if (tender.units) {
@@ -1617,6 +1623,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       if (couponsUnpriced()) { setSaving(false); setError(carriedCoupon() ? COUPON_CARRY_STALE : COUPONS_REPRICING); return; }
       if (snapshot.payments.some(legacyServerLeg)) { setSaving(false); setError(SERVER_LEG_BEFORE_UPDATE); return; }
       if (snapshot.payments.some((leg) => leg.captureBarred === true && countsTowardPaid(leg))) { setSaving(false); setError(HOLD_CANCEL_UNFINISHED); return; }
+      const addressRefused = tenderZoneRefusal(); if (addressRefused) { setSaving(false); setError(addressRefused); return; } // #1911: finalizing takes the pre-filled leg
       if (snapshot.reopenedFor === 'unknown_variant' && snapshot.lineItems.some((line) => line.unavailable)) {
         setSaving(false); setError({ remove: REOPEN_LINE_UNAVAILABLE, discard: REOPEN_LINE_UNAVAILABLE_DISCARD, cancel_payment: REOPEN_LINE_UNAVAILABLE_CANCEL }[goneLineWayOut(snapshot) ?? 'remove']); return;
       }
