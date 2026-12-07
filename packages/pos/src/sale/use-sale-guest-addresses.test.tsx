@@ -384,3 +384,50 @@ it('R-T2 (#1013): with no taxContextFor, a reopened guest order with an address 
   const withAddress = await reopened(order);
   expect(withAddress).toStrictEqual(await reopened({ ...order, id: crypto.randomUUID(), customer: null }));
 });
+
+it.each(['with taxContextFor', 'without taxContextFor', 'mixed (reopen without, useSale with)'])(
+  'R-T4 (#1908 desk): a refused order whose customer fails customerRefusal reopens with its addresses as entered and its paid amounts unchanged, %s',
+  async wiring => {
+    const fresh = cart(customer);
+    const before = fresh.current.order;
+    expect(rateCodes(before)).toEqual([['NZ-GST-1']]);
+    const posOrder = await finish(fresh);
+
+    async function reopen(stored: PosOrder) {
+      await db.pos_orders.insert({ ...stored, syncStatus: 'rejected', error: { code: 'total_mismatch', message: 'Total mismatch' } });
+      return reopenRefusedOrder(stored.id, wiring === 'with taxContextFor'
+        ? { ...deps(), taxContextFor: saleTaxContexts(settings, { orderCreateVersion: 8 }) } : deps());
+    }
+    async function resume(id: string) {
+      const resumed = wiring === 'without taxContextFor' ? renderSale(settings, { taxContextFor: undefined }) : renderSale();
+      await act(async () => { expect(await resumed.current.resume(id)).toBeNull(); });
+      return resumed.current;
+    }
+
+    const id = await reopen({ ...posOrder, customer: { ...posOrder.customer, email: 'bad\u0000email' } });
+    if (wiring === 'mixed (reopen without, useSale with)') {
+      const draft: Order = JSON.parse((await db.pos_drafts.findOne(id).exec())!.toJSON().data);
+      const { order } = await resume(id);
+      expect(order.lineItems.map(line => line.taxLines)).toStrictEqual(draft.lineItems.map(line => line.taxLines));
+      expect(order.taxMinor).toBe(draft.taxMinor);
+      expect(order.paidMinor).toBe(draft.paidMinor);
+      return;
+    }
+
+    const { addresses, addressSource, order } = await resume(id);
+    expect(addresses).toStrictEqual({ shipping });
+    expect(addressSource).toBe('entered');
+    if (wiring === 'with taxContextFor') {
+      expect(order.customer).toBeNull();
+      expect(rateCodes(order)).toEqual(rateCodes(before));
+      expect(order.taxMinor).toBe(before.taxMinor);
+      expect(order.totalMinor).toBe(before.totalMinor);
+      expect(order.paidMinor).toBe(before.totalMinor);
+      expect(order.balanceDueMinor).toBe(0);
+    } else {
+      const baseline = await resume(await reopen({ ...posOrder, id: crypto.randomUUID(), customer: null }));
+      expect(order.lineItems.map(line => line.taxLines)).toStrictEqual(baseline.order.lineItems.map(line => line.taxLines));
+      expect(order.taxMinor).toBe(baseline.order.taxMinor);
+    }
+  },
+);
