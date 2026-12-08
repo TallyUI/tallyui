@@ -2,6 +2,7 @@ import * as React from 'react';
 import { View } from 'react-native';
 import { Select as SelectPrimitive } from '@tallyui/primitives';
 import { cn } from '@tallyui/theme';
+import { CheckIcon } from '../icon/check-icon';
 import { ChevronDownIcon } from '../icon/chevron-down-icon';
 import { useShortcutBlock } from '../../shell/shortcuts';
 
@@ -83,7 +84,7 @@ SelectLabel.displayName = 'SelectLabel';
 const SelectItem = React.forwardRef<
   React.ComponentRef<typeof SelectPrimitive.Item>,
   React.ComponentPropsWithoutRef<typeof SelectPrimitive.Item>
->(function SelectItem({ className, ...props }, ref) {
+>(function SelectItem({ className, children, ...props }, ref) {
   return (
     <SelectPrimitive.Item
       ref={ref}
@@ -92,7 +93,22 @@ const SelectItem = React.forwardRef<
         className,
       )}
       {...props}
-    />
+    >
+      {props.asChild ? (
+        children
+      ) : (
+        <>
+          {/* v2's leading check on the chosen row (monorepo menu-row/index.tsx:74-79), in the pl-8
+              slot; inset-y-0 keeps it centred on a taller row. Decorative: aria-checked says it. */}
+          <View className="absolute inset-y-0 left-2 w-4 items-center justify-center" pointerEvents="none">
+            <SelectPrimitive.ItemIndicator>
+              <CheckIcon size={16} />
+            </SelectPrimitive.ItemIndicator>
+          </View>
+          {children}
+        </>
+      )}
+    </SelectPrimitive.Item>
   );
 });
 SelectItem.displayName = 'SelectItem';
