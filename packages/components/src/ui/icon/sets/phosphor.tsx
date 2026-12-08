@@ -188,6 +188,14 @@ function PhosphorNote(props: SvgProps) {
   );
 }
 
+function PhosphorOpenExternal(props: SvgProps) {
+  return (
+    <Svg {...props} viewBox="0 0 256 256">
+      <Path fill="currentColor" d="M200 64v104a8 8 0 0 1-16 0V83.31L69.66 197.66a8 8 0 0 1-11.32-11.32L172.69 72H88a8 8 0 0 1 0-16h104a8 8 0 0 1 8 8" />
+    </Svg>
+  );
+}
+
 function PhosphorPlus(props: SvgProps) {
   return (
     <Svg {...props} viewBox="0 0 256 256">
@@ -309,6 +317,7 @@ export const phosphorIconSet: Required<IconSet> = {
   menu: PhosphorMenu,
   more: PhosphorMore,
   note: PhosphorNote,
+  openExternal: PhosphorOpenExternal,
   plus: PhosphorPlus,
   print: PhosphorPrint,
   receipt: PhosphorReceipt,
