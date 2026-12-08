@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
-import { ProductEditPricesChangedError, type Cashier, type ProductEdit, type ProductEditField, type ProductEditResult, type ProductEditSnapshot, type SyncContext } from '@tallyui/core';
+import { ProductEditPricesChangedError, type Cashier, type ProductEdit, type ProductEditChange, type ProductEditField, type ProductEditResult, type ProductEditSnapshot, type SyncContext } from '@tallyui/core';
 import { useProductEdit, type ProductEditValue, type UseProductEditOptions } from './use-product-edit';
 
 const context: SyncContext = { connectorId: 'fake', baseUrl: 'https://store.test', headers: {} };
@@ -11,6 +11,14 @@ const doc = { amount: 1800 };
 const original = { basePrice: { amount: 1800, currency: 'EUR', taxInclusive: false } };
 const fresh = { basePrice: { ...original.basePrice, amount: 2000 } };
 const idle = { phase: 'idle', snapshot: null, notice: null };
+const catalogue = {
+  ...original,
+  name: { value: 'Mug' },
+  sku: { value: 'MUG-1' },
+  status: { value: 'publish', options: [{ value: 'publish', label: 'Published', leavesTill: false }] },
+  categories: { ids: ['c1', 'c2'], options: [{ id: 'c1', name: 'Cups' }, { id: 'c2', name: 'Gifts' }, { id: 'c3', name: 'Sale' }], label: 'Categories' },
+  meta: { values: { origin: 'Italy' }, locked: ['gallery'], lockedPrefixes: ['_'] },
+};
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -311,5 +319,124 @@ describe('useProductEdit', () => {
     expect(edit.state()).toEqual(expired);
     const { notice } = edit.state();
     expect(notice?.kind === 'unconfirmed' && notice.error).toHaveProperty('message', 'The store did not answer within 15 seconds.');
+  });
+
+  it('P23 opens the whole snapshot, so any offered field commits after an open for another', async () => {
+    const edit = setup();
+    await edit.opened(catalogue, 'name');
+    edit.commit('categories', ['c1', 'c3']);
+    expect(edit.update).toHaveBeenCalledExactlyOnceWith(context, target, { field: 'categories', from: ['c1', 'c2'], to: ['c1', 'c3'] });
+  });
+
+  it('P24 sends the name exactly as given, and nothing for the same value, a number or a read-only name', async () => {
+    const edit = setup();
+    await edit.opened(catalogue, 'name');
+    edit.commit('name', 'Mug');
+    edit.commit('name', 3);
+    expect(edit.update).not.toHaveBeenCalled();
+    edit.commit('name', ' Mug ');
+    expect(edit.update).toHaveBeenCalledExactlyOnceWith(context, target, { field: 'name', from: 'Mug', to: ' Mug ' });
+    const readOnly = setup();
+    await readOnly.opened({ readOnly: { name: { reason: 'Set by the parent product.' } } }, 'name');
+    readOnly.commit('name', 'Cup');
+    expect(readOnly.update).not.toHaveBeenCalled();
+  });
+
+  it('P25 sends a new sku or null to clear it, and nothing for the same value or an array', async () => {
+    const edit = setup();
+    await edit.opened(catalogue, 'sku');
+    edit.commit('sku', 'MUG-1');
+    edit.commit('sku', ['MUG-2']);
+    expect(edit.update).not.toHaveBeenCalled();
+    edit.commit('sku', 'MUG-2');
+    expect(edit.update).toHaveBeenCalledExactlyOnceWith(context, target, { field: 'sku', from: 'MUG-1', to: 'MUG-2' });
+    await act(async () => edit.saving.resolve({ status: 'saved', snapshot: catalogue }));
+    edit.update.mockReturnValueOnce(deferred<ProductEditResult>().promise);
+    edit.commit('sku', null);
+    expect(edit.update).toHaveBeenNthCalledWith(2, context, target, { field: 'sku', from: 'MUG-1', to: null });
+  });
+
+  it('P26 sends a status that is not among the options for core to decide, and nothing for the same value', async () => {
+    const edit = setup();
+    await edit.opened(catalogue, 'status');
+    edit.commit('status', 'publish');
+    expect(edit.update).not.toHaveBeenCalled();
+    edit.commit('status', 'archived');
+    expect(edit.update).toHaveBeenCalledExactlyOnceWith(context, target, { field: 'status', from: 'publish', to: 'archived' });
+  });
+
+  it('P27 compares categories as sets and sends copies of both id lists', async () => {
+    const edit = setup();
+    await edit.opened(catalogue, 'categories');
+    edit.commit('categories', ['c2', 'c1']);
+    edit.commit('categories', ['c1', 2] as unknown as string[]);
+    edit.commit('categories', 'c1');
+    expect(edit.update).not.toHaveBeenCalled();
+    const ids = ['c3'];
+    edit.commit('categories', ids);
+    expect(edit.update).toHaveBeenCalledExactlyOnceWith(context, target, { field: 'categories', from: ['c1', 'c2'], to: ['c3'] });
+    const change = edit.update.mock.calls[0][2] as { from: string[]; to: string[] };
+    expect(change.from).not.toBe(catalogue.categories.ids);
+    expect(change.to).not.toBe(ids);
+  });
+
+  it('P28 creates a new meta key from null, changes one from its current value and deletes one to null', async () => {
+    const edit = setup();
+    await edit.opened(catalogue, 'meta');
+    const cases: [ProductEditValue, ProductEditChange][] = [
+      [{ key: 'colour', value: 'blue' }, { field: 'meta', key: 'colour', from: null, to: 'blue' }],
+      [{ key: 'origin', value: 'Spain' }, { field: 'meta', key: 'origin', from: 'Italy', to: 'Spain' }],
+      [{ key: 'origin', value: null }, { field: 'meta', key: 'origin', from: 'Italy', to: null }],
+    ];
+    for (const [to, change] of cases) {
+      edit.update.mockReturnValueOnce(Promise.resolve({ status: 'saved', snapshot: catalogue }));
+      await act(async () => { edit.commit('meta', to); });
+      expect(edit.update).toHaveBeenLastCalledWith(context, target, change);
+    }
+    expect(edit.update).toHaveBeenCalledTimes(3);
+  });
+
+  it('P29 sends no meta change for an unchanged, locked, internal or empty key, or a value of the wrong kind', async () => {
+    const edit = setup();
+    await edit.opened(catalogue, 'meta');
+    const values: ProductEditValue[] = [
+      { key: 'origin', value: 'Italy' },
+      { key: 'gallery', value: 'x' },
+      { key: '_sku', value: 'x' },
+      { key: '', value: 'x' },
+      'origin',
+      null,
+      ['origin'],
+    ];
+    for (const to of values) edit.commit('meta', to);
+    expect(edit.update).not.toHaveBeenCalled();
+  });
+
+  it('P30 notices from a meta commit carry its key; a later basePrice or read notice does not', async () => {
+    const edit = setup();
+    const error = new Error('offline');
+    await edit.opened(catalogue, 'meta');
+    const results: ProductEditResult[] = [
+      { status: 'already', snapshot: catalogue }, { status: 'conflict', snapshot: catalogue }, { status: 'refused', code: 'invalid' },
+    ];
+    for (const result of results) {
+      edit.update.mockReturnValueOnce(Promise.resolve(result));
+      await act(async () => { edit.commit('meta', { key: 'colour', value: 'red' }); });
+      expect(edit.state().notice).toMatchObject({ kind: result.status, field: 'meta', key: 'colour' });
+    }
+    edit.update.mockReturnValueOnce(Promise.reject(error));
+    await act(async () => { edit.commit('basePrice', 2000); });
+    expect(edit.state().notice).toEqual({ kind: 'unconfirmed', field: 'basePrice', error });
+    expect(edit.state().notice).not.toHaveProperty('key');
+
+    edit.read.mockReturnValueOnce(Promise.resolve(catalogue));
+    await act(async () => { edit.open('meta'); });
+    edit.update.mockReturnValueOnce(Promise.reject(error));
+    await act(async () => { edit.commit('meta', { key: 'colour', value: 'red' }); });
+    expect(edit.state().notice).toEqual({ kind: 'unconfirmed', field: 'meta', key: 'colour', error });
+    edit.read.mockReturnValueOnce(Promise.reject(error));
+    await act(async () => { edit.open('meta'); });
+    expect(edit.state().notice).toEqual({ kind: 'read_failed', field: 'meta', error });
+    expect(edit.state().notice).not.toHaveProperty('key');
   });
 });
