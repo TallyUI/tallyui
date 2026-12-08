@@ -7479,8 +7479,8 @@ interface OrderCreatePayload {
 
 ## ADR-095 Edit products in place: an optional, online `TallyConnector.productEdit?` that refuses conflicts (parity row 11)
 
-- **Date:** 2026-11-28 · **Status:** Accepted (front desk ruling, 2026-11-28) · **Relates to:** ADR-081 and ADR-093,
-  the optional online surface model.
+- **Date:** 2026-11-28 · **Status:** Accepted (front desk ruling, 2026-11-28); amended 2026-12-08 by d9 (catalogue
+  fields, front desk ruling, 2026-12-08) · **Relates to:** ADR-081 and ADR-093, the optional online surface model.
 - **Context:** Parity row 11 asks for a cashier to correct a price or a stock count from the products screen. The
   products collection is replicated pull-only from the store, so a local write would be lost on the next pull, and
   a store value can move between the till's pull and the cashier's edit. Each platform keeps prices and stock its own
@@ -7538,6 +7538,70 @@ interface OrderCreatePayload {
        record with `from`. If equal, retry the write once with the fresh revision; if different, return a conflict.
      - Vendure: later, fixtures only.
      - Shopify: none.
+  9. **Catalogue fields (amendment, 2026-12-08, parity VP-10.2n).** The product edit sheet adds five fields to the
+     same surface: `name`, `sku`, `status`, `categories` and `meta`. Each is optional in the snapshot and follows
+     d1 to d8 unchanged: no local write, one field per call, `from` and `to`, the d3 table, no overwrite, and the
+     `editProducts` permission. A connector puts a key in the snapshot only for a field it can write to exactly one
+     record of that target; an absent key means the field is read-only on that target. As in ADR-100 d2, the
+     snapshot's `readOnly` may name an absent field with a reason in the connector's words, shown beside the
+     read-only value. The desk ruled: "taxClass and JSON leave the change list. JSON stays the read-only tab." and
+     "name, sku, status, categories, meta are optional fields, absent means read-only, each connector declares only
+     what it honours."
+
+     | Field | Target | Snapshot key | Change | Invalid when |
+     |---|---|---|---|---|
+     | name | product | `name: { value: string }` | `{ field: 'name'; from: string; to: string }` | `to` is empty after trimming |
+     | sku | product or variant | `sku: { value: string \| null }` | `{ field: 'sku'; from: string \| null; to: string \| null }` | `to` is an empty string (clearing is `null`) |
+     | status | product | `status: { value: string; options: { value: string; label: string; leavesTill: boolean }[] }` | `{ field: 'status'; from: string; to: string }` | `to` is not one of the fresh `options` |
+     | categories | product | `categories: { ids: string[]; options: { id: string; name: string }[]; label: string }` | `{ field: 'categories'; from: string[]; to: string[] }` | `to` holds an empty or repeated id, or an id not in the fresh `options` |
+     | meta | product | `meta: { values: Record<string, string>; locked: string[]; lockedPrefixes: string[] }` | `{ field: 'meta'; key: string; from: string \| null; to: string \| null }` | `key` is empty, has leading or trailing space, is in the fresh `locked`, or starts with one of the fresh `lockedPrefixes` |
+
+     - **Check order.** The rows of d3 that need only the change run first. A check that needs the fresh snapshot
+       (status and categories options, meta `locked` and `lockedPrefixes`) runs just before the write, after `already` and the `from`
+       compare, as ADR-100's `decideOrderEdit` does with its status options. A resend after a saved change
+       therefore answers `already`. `options` always include the current value.
+     - **name** is sent as the sheet built it: the sheet trims it before building the change. A variant target has
+       no name and no categories, as in v2's variation form.
+     - **status** uses the platform's own values and labels, as the order status does. It is a product field
+       only: a variant's own status (WooCommerce variations carry one) is shown read-only. `leavesTill` marks a value
+       the till's next pull removes the product for (WooCommerce: any value other than `publish`,
+       `connectors/woocommerce/src/replication/products.ts:112`). The desk ruled: "a change that takes the product
+       off the till (Woo non-publish) asks for confirmation in the sheet and says so in plain words before saving;
+       conformance pins that the product then leaves the till on the next pull without an error." The core
+       conformance suite has no pull, so that pin belongs to the first connector slice that sets `leavesTill`: its
+       replication test saves such a status and shows that the next pull removes the product without an error.
+     - **sku** is a product field only where the platform keeps a sku on the product (WooCommerce, for every
+       product type). Where sku lives on the variant (Medusa, Vendure, WooCommerce variations) the key appears on
+       the variant target. The desk ruled: "the sheet edits it on the variant row, never as a product field that
+       silently writes nothing." A store that refuses the sku, such as a duplicate, answers
+       `refused` with code `invalid` and the store's `message`.
+     - **categories** compares `from`, `to` and the fresh ids as sets: order and the store's sort do not matter.
+       `options` are the categories the connector can assign, with names, and `label` is the connector's own word
+       for them. If a store fills an empty set itself (a default category), the saved snapshot shows what the
+       store kept; each connector slice proves its own behaviour.
+     - **meta** edits one key per call. `values` holds only keys that bind to exactly one string value. Every other
+       key the store holds for the target is listed in `locked`: repeated keys, non-string values, and keys the
+       platform treats as internal. `lockedPrefixes` names the platform's internal pattern, so a key the product
+       does not hold yet is refused too (WooCommerce: `['_']`, the convention the connector's order-meta push
+       already follows at `connectors/woocommerce/src/commands/transport.ts:251-252`). The sheet trims `key`
+       before building the change. A key in neither list and with no locked prefix compares as `null`, so
+       `from: null` creates it and `to: null` deletes it. A `locked` key is never written.
+     - **taxClass is not offered.** Medusa has no product tax class (tax is set by tax-rate rules), and a tax class
+       changes the tax on every later sale.
+     - **JSON** stays `RecordTabs`' read-only tab, last after the host's tabs, as v2's record dialog has it.
+     - **The sheet** follows v2's product edit modal for taste. The desk ruled: "v2 is the taste reference, not a
+       parity list, and nothing v2 offers is removed from what the sheet can show." So every field v2's modal shows
+       is shown: the writable ones from the snapshot, the rest read-only from the stored product (for example tax,
+       barcode and the variations count, and meta entries in `locked`, in the meta group as v2 shows them). Each
+       field saves on its own explicit action; v2's auto-save writes its local database, which d1 forbids.
+     - **Per platform.** Each connector adds these fields in its own slice, with its own fixtures, under d8. Medusa
+       never removes a product on pull (`connectors/medusa/src/replication/products.ts:97`), so its statuses carry
+       `leavesTill: false`. Vendure reads collections today (`connectors/vendure/src/traits/product.ts:209-212`);
+       writing them waits for its fixtures. Shopify: no write path, so every field is read-only and there is no
+       connector work (paused).
+     - **Slices.** S0 this amendment; S1 core types, `decideProductEdit` and the conformance suite; S2 the
+       `@tallyui/pos` edit controller; S3 the `ProductEditSheet` component and its docs page; S4 the demo and e2e.
+       Each slice adds only these fields and no other field type.
 
 ## ADR-096 Display token renewal: an optional `DisplaySignalling.renew?` with a short overlap (amends ADR-085 d4, d6)
 
