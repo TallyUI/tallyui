@@ -174,6 +174,71 @@ describe('OrderNoteSheet', () => {
     expect(onDismissError).toHaveBeenCalledTimes(1);
   });
 
+  const hidden = [{ key: 'gift', value: 'yes' }, { key: '_wcpos_till', value: 'T1' }, { key: '_pos_user', value: '7' }];
+  const text = (id: string) => screen.getByTestId(id).textContent;
+  const toggleHidden = () => fireEvent.click(screen.getByTestId('order-hidden-fields-toggle'));
+
+  it('H1 draws no Hidden fields row without a private key', { timeout: 20_000 }, () => {
+    render(sheet({ entries: [{ key: 'gift', value: 'yes' }], onSet: vi.fn() }));
+    expect(screen.queryByTestId('order-hidden-fields')).toBeNull();
+  });
+
+  it('H2 the Hidden fields row counts the private keys only', { timeout: 20_000 }, () => {
+    const { rerender } = render(sheet({ entries: hidden, onSet: vi.fn() }));
+    expect(text('order-hidden-fields')).toContain('Hidden fields');
+    expect(text('order-hidden-fields-count')).toBe('2 fields');
+    rerender(sheet({ entries: hidden.slice(0, 2), onSet: vi.fn() }));
+    expect(text('order-hidden-fields-count')).toBe('1 field');
+  });
+
+  it('H3 Show opens the private rows and Hide closes them', { timeout: 20_000 }, () => {
+    render(sheet({ entries: hidden, onSet: vi.fn() }));
+    const toggle = screen.getByTestId('order-hidden-fields-toggle');
+    expect(screen.queryByTestId('order-hidden-field-key-1')).toBeNull();
+    expect(toggle.textContent).toBe('Show');
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(screen.getByRole('button', { name: 'Show hidden fields' })).toBe(toggle);
+    toggleHidden();
+    expect([text('order-hidden-field-key-1'), text('order-hidden-field-value-1')]).toEqual(['_wcpos_till', 'T1']);
+    expect([text('order-hidden-field-key-2'), text('order-hidden-field-value-2')]).toEqual(['_pos_user', '7']);
+    expect(toggle.textContent).toBe('Hide');
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getByRole('button', { name: 'Hide hidden fields' })).toBe(toggle);
+    toggleHidden();
+    expect(screen.queryByTestId('order-hidden-field-key-1')).toBeNull();
+    expect(screen.queryByTestId('order-hidden-field-key-2')).toBeNull();
+  });
+
+  it('H4 opened private rows are read-only and Show never writes', { timeout: 20_000 }, () => {
+    const onSet = vi.fn();
+    render(sheet({ entries: hidden, onSet }));
+    toggleHidden();
+    expect(screen.getByTestId('order-hidden-field-value-1').tagName).not.toBe('INPUT');
+    expect(screen.queryByRole('textbox', { name: '_wcpos_till' })).toBeNull();
+    expect(screen.queryByRole('textbox', { name: '_pos_user' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Remove _wcpos_till' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Remove _pos_user' })).toBeNull();
+    expect(onSet).not.toHaveBeenCalled();
+  });
+
+  it('H5 a read-only sale still shows the Hidden fields row and opens it', { timeout: 20_000 }, () => {
+    render(sheet({ entries: hidden, onSet: vi.fn(), readOnly: true }));
+    expect(text('order-hidden-fields-count')).toBe('2 fields');
+    toggleHidden();
+    expect(text('order-hidden-field-key-1')).toBe('_wcpos_till');
+    expect(text('order-hidden-field-value-2')).toBe('7');
+  });
+
+  it('H6 the public row keeps its index and Remove beside the Hidden fields row', { timeout: 20_000 }, () => {
+    const onSet = vi.fn();
+    render(sheet({ entries: hidden, onSet }));
+    toggleHidden();
+    expect(text('order-custom-field-key-0')).toBe('gift');
+    expect(screen.queryByTestId('order-custom-field-key-1')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Remove gift' }));
+    expect(onSet).toHaveBeenCalledWith('gift', null);
+  });
+
   it('J1 draws no tabs without json', { timeout: 20_000 }, () => {
     render(<><OrderNoteSheet value="" onChangeText={vi.fn()} onOpenChange={vi.fn()} /><PortalHost /></>);
     expect(screen.queryByTestId('order-note-tabs-tab-form')).toBeNull();
