@@ -232,6 +232,14 @@ function HugeiconsNote(props: SvgProps) {
   );
 }
 
+function HugeiconsOpenExternal(props: SvgProps) {
+  return (
+    <Svg {...props} viewBox="0 0 24 24">
+      <Path fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" d="M9 6.65s6.938-.542 7.915.435S17.35 15 17.35 15m-.85-7.5l-10 10" />
+    </Svg>
+  );
+}
+
 function HugeiconsPlus(props: SvgProps) {
   return (
     <Svg {...props} viewBox="0 0 24 24">
@@ -379,6 +387,7 @@ export const hugeiconsIconSet: Required<IconSet> = {
   menu: HugeiconsMenu,
   more: HugeiconsMore,
   note: HugeiconsNote,
+  openExternal: HugeiconsOpenExternal,
   plus: HugeiconsPlus,
   print: HugeiconsPrint,
   receipt: HugeiconsReceipt,
