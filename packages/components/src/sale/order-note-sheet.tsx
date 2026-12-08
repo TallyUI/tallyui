@@ -31,7 +31,8 @@ export interface OrderNoteSheetProps {
     onChange: (next: { text: string; certificateId: string }) => void; notSent?: boolean; error?: string | null };
   /** v2's Order details custom fields (MetaDataForm): the order meta as key · value rows with Remove, and "Add custom field".
    * `onSet` is `useSale().setMeta`: a value sets the field, null removes it, false means refused. Keys starting with "_" are private:
-   * never drawn, still counted toward ORDER_META_MAX. Absent: no section. */
+   * drawn read-only behind a Hidden fields row (v2 lets them be edited; TallyUI refuses `_` writes), still counted toward
+   * ORDER_META_MAX. Absent: no section. */
   customFields?: {
     entries: ReadonlyArray<{ key: string; value: string }>;
     onSet: (key: string, value: string | null) => boolean;
@@ -63,6 +64,8 @@ function NoteSheetFrame({ json, onClose, children }: { json: unknown; onClose: (
 export function OrderNoteSheet({ value, onChangeText, onOpenChange, label = 'Customer note', taxExempt, taxExemptReason, customFields, json }: OrderNoteSheetProps): JSX.Element {
   const [draft, setDraft] = useState<{ key: string; value: string } | null>(null);
   const [draftError, setDraftError] = useState<string | null>(null);
+  const [hiddenOpen, setHiddenOpen] = useState(false);
+  const hiddenCount = customFields?.entries.filter((entry) => entry.key.startsWith('_')).length ?? 0;
   function add() {
     if (!draft || !customFields) return;
     const key = draft.key.trim();
@@ -112,6 +115,19 @@ export function OrderNoteSheet({ value, onChangeText, onOpenChange, label = 'Cus
               {customFields.readOnly ? null : <Button variant="ghost" testID={`order-custom-field-remove-${index}`} accessibilityLabel={`Remove ${entry.key}`}
                 onPress={() => customFields.onSet(entry.key, null)}><Text>Remove</Text></Button>}
             </View>)}
+          {/* v2's meta-data-form.tsx "Hidden fields" row; its rows open read-only here, as TallyUI refuses every "_" write. */}
+          {hiddenCount > 0 ? <View className="flex-row items-center gap-2" testID="order-hidden-fields">
+            <Text className="flex-1">Hidden fields <Text testID="order-hidden-fields-count" className="text-muted-foreground">
+              {hiddenCount === 1 ? '1 field' : `${hiddenCount} fields`}</Text></Text>
+            <Button variant="ghost" testID="order-hidden-fields-toggle" aria-expanded={hiddenOpen}
+              accessibilityLabel={hiddenOpen ? 'Hide hidden fields' : 'Show hidden fields'}
+              onPress={() => setHiddenOpen(!hiddenOpen)}><Text>{hiddenOpen ? 'Hide' : 'Show'}</Text></Button>
+          </View> : null}
+          {hiddenOpen ? customFields.entries.map((entry, index) => entry.key.startsWith('_') ?
+            <View key={entry.key} className="flex-row items-center gap-2 pl-4">
+              <Text className="flex-1" testID={`order-hidden-field-key-${index}`}>{entry.key}</Text>
+              <Text className="flex-1 text-muted-foreground" testID={`order-hidden-field-value-${index}`}>{entry.value}</Text>
+            </View> : null) : null}
           {customFields.readOnly ? <Text testID="order-custom-fields-read-only" className="text-sm text-muted-foreground">Custom fields can't change once payment has started.</Text>
           : draft !== null ? <View className="gap-2" testID="order-custom-field-new">
             <Input><Input.Field testID="order-custom-field-new-key" accessibilityLabel="New field key" placeholder="Key" maxLength={ORDER_META_KEY_MAX}

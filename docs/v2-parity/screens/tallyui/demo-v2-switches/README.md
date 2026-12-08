@@ -27,9 +27,12 @@ No page errors in the run.
 - `docs/v2-parity/screens/v2/note.jpg` is v2's Order details. Both have the Customer note, the Tax exempt switch with
   the same line, and custom fields (and, with `noteSheet.json`, the Form / JSON tabs). Differences: v2 puts each label
   on the left of its field, draws its tabs as underlined text where `RecordTabs` draws a segmented bar, has the
-  Hand over section (Status, Cashier, Store, Register, Send), a "Hidden fields" row, "+ Currency" and "+ Custom field"
+  Hand over section (Status, Cashier, Store, Register, Send), "+ Currency" and "+ Custom field"
   buttons, and a Void / Close / Print / Sync order foot; TallyUI lists the added fields inline with an "Add custom
   field" button and one Close.
+- Both end the custom fields with a "Hidden fields · N fields" row for the private (`_`) meta, with Show / Hide.
+  Difference: v2's opened rows are editable with Remove; TallyUI's are read-only text (key and value), since TallyUI
+  refuses every write to a `_` key. The shots above were taken before the row existed.
 - `docs/v2-parity/screens/v2/register.jpg` is v2's register panel with its Paid in / Paid out / No sale buttons; it
   does not show the Paid in sheet itself, so the keypad shot has no v2 capture of the same state to sit beside.
 - `docs/v2-parity/screens/v2/tender.jpg` is v2's checkout. Both still the cart's lines (no quantity box, no line
