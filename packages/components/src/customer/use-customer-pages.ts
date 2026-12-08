@@ -109,7 +109,7 @@ export function useCustomerPages(options: {
       if (ownError.current) { ownError.current = false; setError(null); }
       const held = new Set(customers.map((customer) => customer.id));
       const fresh = results.filter((customer) => !held.has(customer.id));
-      setCustomers((rows) => [...rows, ...fresh]);
+      if (fresh.length > 0) setCustomers((rows) => [...rows, ...fresh]);
       page.page = next;
       if (results.length < CUSTOMER_PAGE_SIZE) page.done = true;
       if (!fresh.length) page.done = true;

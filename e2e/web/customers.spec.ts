@@ -68,6 +68,8 @@ test('(u3) Add saves a new customer to the top of the list', async ({ page }) =>
 });
 
 test('(u4) Edit shows email, both addresses and the tax id, and saves a new last name', async ({ page }) => {
+  // At 640 the Edit dialog cuts off after the billing summary, so the shot is taken at 720 as before #1881.
+  await page.setViewportSize({ width: 1280, height: 720 });
   await page.getByTestId('customers-list-row-dan-bishop').click();
   const dialog = page.getByTestId('customers-editor-dialog');
   await expect(dialog).toContainText('Edit customer');
@@ -120,6 +122,8 @@ test.describe('dark', () => {
     await dark('tallyui-customer-add');
     await page.getByTestId('customer-editor-cancel').click();
     await expect(page.getByTestId('customers-editor-dialog')).toHaveCount(0);
+    // At 640 the Edit dialog cuts off after the billing summary, so the shot is taken at 720 as before #1881.
+    await page.setViewportSize({ width: 1280, height: 720 });
     await page.getByTestId('customers-list-row-dan-bishop').click();
     await expect(page.getByTestId('customer-editor-form-tax-ids-0-value')).toHaveValue('GB123456789');
     await settled();
