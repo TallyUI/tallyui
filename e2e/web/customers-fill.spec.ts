@@ -1,0 +1,24 @@
+import { mkdirSync } from 'node:fs';
+import { expect, test } from '@playwright/test';
+
+const DIR = 'docs/v2-parity/screens/tallyui/customers';
+const ROWS = '[data-testid^="customers-list-row-"]';
+
+// #1881: at 1280x800 the first ten rows (570 px) fit in the 616 px the list has, so nothing can scroll; the list asks for
+// the next page itself. Twenty rows overflow, so the third page waits for a scroll.
+test.use({ viewport: { width: 1280, height: 800 } });
+
+test('(f1) a first page that fits the list loads the second unasked, and the third only on scroll', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.goto('/pos/customers');
+  await expect(page.locator(ROWS)).toHaveCount(20);
+  mkdirSync(DIR, { recursive: true });
+  await page.screenshot({ path: `${DIR}/tallyui-customers-fill-800-light.jpg`, type: 'jpeg', quality: 70 });
+  await page.waitForTimeout(1000);
+  await expect(page.locator(ROWS)).toHaveCount(20);
+  await page.getByTestId('customers-list-scroll').hover();
+  await page.mouse.wheel(0, 5000);
+  await expect(page.locator(ROWS)).toHaveCount(25);
+  expect(errors).toEqual([]);
+});
