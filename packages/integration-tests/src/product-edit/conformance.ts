@@ -142,7 +142,9 @@ export function describeProductEditConformance(name: string, harness: ProductEdi
           const { lockedKey, prefixedKey } = change;
           it('refuses a locked key', async () => {
             const { edit, context, target, writes } = harness.setup(field, from);
-            expect((await edit.read(context, target))?.meta?.locked).toContain(lockedKey);
+            const meta = (await edit.read(context, target))?.meta;
+            expect(meta?.locked).toContain(lockedKey);
+            expect(meta?.lockedPrefixes.some((prefix) => lockedKey.startsWith(prefix))).toBe(false);
             expect(await edit.update(context, target, { ...change, key: lockedKey })).toMatchObject({ status: 'refused', code: 'invalid' });
             expect(writes()).toBe(0);
           });
