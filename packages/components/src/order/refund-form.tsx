@@ -40,8 +40,14 @@ export interface RefundFormProps {
   cashIncrementMinor?: number;
   /** The order.refund version the caller sends: 2 when ServerCapabilities.orderRefund >= 2 (ADR-080 amendment 4). With 2, the emptying refund hands the order's rounding back as cashRoundingMinor and adjustmentMinor stays goodwill; with 1 the rounding is folded into adjustmentMinor. */
   refundVersion?: 1 | 2;
-  /** The sale's payment method; omit for a cash sale, which always refunds in cash. */
-  originalMethod?: { title: string; available: boolean };
+  /**
+   * The sale's payment method; omit for a cash sale, which always refunds in cash.
+   * `only` (default false) means the order refunds to its own payment only, for example a store order refunded from the till.
+   * The form shows that one destination with no cash option, sends `destination: 'original_method'`, never carries cash rounding,
+   * and refuses to confirm when `available` is false.
+   * An order with non-zero cashRoundingMinor is refused in this mode. Render the form only once `only` is known: before that the cashier can pick cash.
+   */
+  originalMethod?: { title: string; available: boolean; only?: boolean };
   /** Each line's restock starting value; default true. */
   defaultRestock?: boolean;
   /** Refunds are online only (ADR-080); false disables confirming. Default true. */
@@ -96,14 +102,16 @@ export function RefundForm({
   });
   const priced = priceRefund(lines, refunds, request);
   const emptiesLines = priced.lines.length > 0 && available.every(({ orderLineId, refundableQuantity }) => (request.find((line) => line.orderLineId === orderLineId)?.quantity ?? 0) === refundableQuantity);
-  const roundingShareMinor = emptiesLines ? cashRoundingMinor : 0;
+  const ownPaymentOnly = originalMethod?.only === true;
+  const roundingShareMinor = emptiesLines && !ownPaymentOnly ? cashRoundingMinor : 0;
   const shippingMinor = refundableShippingMinor > 0 ? parseAmount(shippingText, currency, false, format) : 0;
   const adjustmentMinor = parseAmount(adjustmentText, currency, true, format);
   const totalMinor = typeof shippingMinor === 'number' && typeof adjustmentMinor === 'number'
     ? priced.totalMinor + shippingMinor + adjustmentMinor + roundingShareMinor : undefined;
-  const destination = originalMethod?.available ? (picked ?? 'original_method') : 'cash';
+  const destination = ownPaymentOnly ? 'original_method' : originalMethod?.available ? (picked ?? 'original_method') : 'cash';
   const cashStep = destination === 'cash' && Number.isInteger(cashIncrementMinor) && cashIncrementMinor! > 1 && typeof totalMinor === 'number' && totalMinor > 0 && totalMinor % cashIncrementMinor! !== 0;
-  const invalid = typeof shippingMinor === 'string' ? shippingMinor
+  const invalid = ownPaymentOnly && cashRoundingMinor !== 0 ? 'This order has cash rounding, so it cannot be refunded to its own payment only.'
+    : typeof shippingMinor === 'string' ? shippingMinor
     : typeof adjustmentMinor === 'string' ? adjustmentMinor
     : missingSoldFigures ? `Update the store's plugin to refund part of ${lines.find((line) => line.id === missingSoldFigures.orderLineId)!.name}.`
     : shippingMinor > refundableShippingMinor ? `Shipping can be at most ${fmt(refundableShippingMinor)}.`
@@ -111,9 +119,9 @@ export function RefundForm({
     : totalMinor! <= 0 ? 'The refund total must be more than 0.'
     : totalMinor! > orderTotalMinor - refundedMinor ? `You can refund at most ${fmt(orderTotalMinor - refundedMinor)}.`
     : reason.trim() === '' ? 'Enter a reason.' : null;
-  const disabled = !!invalid || online === false || busy;
+  const disabled = !!invalid || online === false || busy || (ownPaymentOnly && !originalMethod!.available);
   const confirm = async () => {
-    if (invalid || online === false || busyRef.current) return;
+    if (invalid || online === false || busyRef.current || (ownPaymentOnly && !originalMethod!.available)) return;
     busyRef.current = true;
     setBusy(true);
     setThrown('');
@@ -193,7 +201,8 @@ export function RefundForm({
         </View>
         {originalMethod && <View className="gap-2">
           <Text>Refund destination</Text>
-          <View className="flex-row flex-wrap gap-2">
+          {ownPaymentOnly ? originalMethod.available && <Text testID="refund-destination-only">{`Refund to ${originalMethod.title}`}</Text>
+          : <View className="flex-row flex-wrap gap-2">
             {(['original_method', 'cash'] as const).map((option) => <Pressable key={option}
               testID={`refund-destination-${option}`} accessibilityRole="button"
               accessibilityState={{ selected: destination === option }} aria-selected={destination === option}
@@ -203,7 +212,7 @@ export function RefundForm({
                 {option === 'original_method' ? `Refund to ${originalMethod.title}` : 'Refund via cash'}
               </Text>
             </Pressable>)}
-          </View>
+          </View>}
           {!originalMethod.available && <Text className="text-muted-foreground">
             Original payment method refunds are unavailable for this order.
           </Text>}
