@@ -82,6 +82,7 @@
 	"common.tile_fields": "Tile Fields",
 	"common.tile_size": "Tile Size",
 	"common.total": "Total",
+	"common.type": "Type",
 	"connectivity_toast.degraded": "Website is unreachable",
 	"connectivity_toast.description": "Nothing to do — keep selling. Changes send automatically when the connection returns.",
 	"connectivity_toast.offline": "Device went offline",
@@ -304,5 +305,9 @@
 	"tender.offline_tile": "Offline",
 	"tender.sale_changed": "The sale changed while the check ran. Take the payment again.",
 	"tender.stored_will_send": "This sale is stored and will be sent. Continue to the next sale.",
-	"tender.terminal_reference": "Terminal reference"
+	"tender.terminal_reference": "Terminal reference",
+	"ui_settings.barcode_under_the_name": "Barcode under the name",
+	"ui_settings.categories_under_the_name": "Categories under the name",
+	"ui_settings.sku_under_the_name": "SKU under the name",
+	"ui_settings.stock_under_the_name": "Stock under the name"
 }

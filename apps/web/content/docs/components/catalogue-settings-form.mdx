@@ -1,6 +1,6 @@
 ---
 title: CatalogueSettingsForm
-description: WCPOS v2's product settings, with Tile Size and a Tile Fields switch for each word a grid tile shows.
+description: WCPOS v2's product settings, with Tile Size, a Tile Fields switch for each word a grid tile shows, and the table view's Columns.
 ---
 
 ## Import
@@ -14,7 +14,7 @@ import { CatalogueSettingsForm } from '@tallyui/components';
 ```tsx
 import { useState } from 'react';
 import { DEFAULT_CATALOGUE_VIEW_STATE, useAppSettings, type CatalogueViewState } from '@tallyui/pos';
-import { Catalogue, CatalogueSettingsForm } from '@tallyui/components';
+import { Catalogue, CatalogueSettingsForm, usePosProductColumns } from '@tallyui/components';
 
 const [view, setView] = useState<CatalogueViewState>(DEFAULT_CATALOGUE_VIEW_STATE);
 const { settings, setSetting } = useAppSettings(collection);
@@ -25,14 +25,18 @@ const tileFields = settings['catalogue.tileFields'];
   onGridColumnsChange={(gridColumns) => setView({ ...view, gridColumns })}
   tileFields={tileFields}
   onTileFieldsChange={(next) => setSetting('catalogue.tileFields', next)}
+  tableColumns={settings['catalogue.tableColumns']}
+  onTableColumnsChange={(next) => setSetting('catalogue.tableColumns', next)}
   showReset
 />
-<Catalogue viewState={view} onStateChange={setView} tileFields={tileFields} />
+<Catalogue viewState={view} onStateChange={setView} tileFields={tileFields} columns={usePosProductColumns(settings['catalogue.tableColumns'])} />
 ```
 
 The form is WCPOS v2's product settings. Tile Size starts with an Auto switch: while it is on, the grid fits as many products per row as the width allows (`gridColumns: 'auto'`). Turning it off sets 4 per row, v2's default, and shows a slider from 2 to 8. Tile Fields has one switch per word a grid tile shows, in v2's order: Product Name, Price, On Sale, Categories, SKU, Barcode and Stock. View mode stays on the [Catalogue](/docs/components/catalogue)'s own toggle.
 
 The two settings live in different stores, so the form has two callbacks: `gridColumns` belongs to the app's catalogue view state, and `tileFields` is saved per device through `setSetting`. The form is controlled: each switch emits a fresh, full `TileFields` and the form stores nothing. With `showReset`, a Restore Default Settings button at the end emits `'auto'` and `DEFAULT_TILE_FIELDS`.
+
+The Columns section is drawn only when `onTableColumnsChange` is given, and sets the table view's columns, saved per device as `catalogue.tableColumns` and passed to `usePosProductColumns`. It has a switch each for the SKU, Barcode, Type and Stock columns, all off by default as in v2; Product Name and Price always show. Under Product Name, four switches choose the lines under the name: Stock and Categories are on by default, SKU and Barcode off. Each switch emits a fresh, full `CatalogueTableColumns`.
 
 ## Props
 
@@ -42,6 +46,8 @@ The two settings live in different stores, so the form has two callbacks: `gridC
 | `onGridColumnsChange` | `(next: CatalogueGridColumns) => void` | — | Called with `'auto'` or a number from 2 to 8 |
 | `tileFields` | `Partial<TileFields>` | `DEFAULT_TILE_FIELDS` | The saved tile fields, merged over the default (today's tile) |
 | `onTileFieldsChange` | `(next: TileFields) => void` | — | Called with a fresh, full `TileFields` on every switch |
-| `showReset` | `boolean` | `false` | Draws Restore Default Settings, which emits `'auto'` and `DEFAULT_TILE_FIELDS` |
+| `tableColumns` | `CatalogueTableColumns`, each part partial | `DEFAULT_CATALOGUE_TABLE_COLUMNS` | The saved table columns and lines under the name, merged over the default (v2's) |
+| `onTableColumnsChange` | `(next: CatalogueTableColumns) => void` | — | Draws the Columns section; called with a fresh, full `CatalogueTableColumns` on every switch |
+| `showReset` | `boolean` | `false` | Draws Restore Default Settings, which emits `'auto'` and `DEFAULT_TILE_FIELDS`, and also restores the columns to `DEFAULT_CATALOGUE_TABLE_COLUMNS` |
 | `className` | `string` | — | Override container styles |
 | `testID` | `string` | `catalogue-settings` | Prefix for the form's test IDs |

@@ -13,6 +13,7 @@ import {
   type AppSettingCollection, type AppSettings,
 } from './app-settings';
 import { DEFAULT_TILE_FIELDS } from '../product/tile-fields';
+import { DEFAULT_CATALOGUE_TABLE_COLUMNS } from '../product/table-columns';
 import { useAppSettings } from './use-app-settings';
 
 describe('app settings', () => {
@@ -225,5 +226,40 @@ describe('app settings', () => {
     await writeAppSetting(collection, 'print.templatePrinters', { 'html-receipt': 'p1', x: '' });
     expect(await rawValue('print.templatePrinters')).toBe('{"html-receipt":"p1"}');
     expect((await readAppSettings(collection))['print.templatePrinters']).toEqual({ 'html-receipt': 'p1' });
+  });
+
+  describe('catalogue.tableColumns', () => {
+    const read = async () => (await readAppSettings(collection))['catalogue.tableColumns'];
+
+    it("TC1: defaults to v2's table columns", async () => {
+      expect(DEFAULT_APP_SETTINGS['catalogue.tableColumns']).toBe(DEFAULT_CATALOGUE_TABLE_COLUMNS);
+      const v2 = {
+        show: { sku: false, barcode: false, type: false, stock: false },
+        underName: { stock: true, sku: false, barcode: false, categories: true },
+      };
+      expect(DEFAULT_CATALOGUE_TABLE_COLUMNS).toEqual(v2);
+      expect(await read()).toEqual(v2);
+    });
+
+    it('TC2: merges a partial stored value and drops unknown ids', async () => {
+      await collection.insert({ key: 'catalogue.tableColumns', value: JSON.stringify({
+        show: { sku: true, name: false, bogus: true }, underName: { categories: false, barcode: 'yes' }, extra: 1,
+      }) });
+      expect(await read()).toEqual({
+        show: { sku: true, barcode: false, type: false, stock: false },
+        underName: { stock: true, sku: false, barcode: false, categories: false },
+      });
+    });
+
+    it('TC3: falls back to the default for a non-object and refuses to write one', async () => {
+      for (const value of ['[]', '"x"']) {
+        const doc = await collection.insert({ key: 'catalogue.tableColumns', value });
+        expect(await read()).toEqual(DEFAULT_CATALOGUE_TABLE_COLUMNS);
+        await doc.remove();
+      }
+      await expect(writeAppSetting(collection, 'catalogue.tableColumns', [] as never))
+        .rejects.toThrow('writeAppSetting: invalid value for catalogue.tableColumns');
+      expect(await rawValue('catalogue.tableColumns')).toBeUndefined();
+    });
   });
 });
