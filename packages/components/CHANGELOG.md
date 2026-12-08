@@ -1,5 +1,22 @@
 # @tallyui/components
 
+## 6.20.0
+
+### Minor Changes
+
+- 21f0698: The till product columns show stock as the stock status badge, both under the name and in the Stock column, so Out of Stock and On Backorder show and untracked stock reads In Stock. A Categories column, off by default, joins the category names and sorts by them; `TABLE_COLUMN_CHOICES` gains `category` (a stored value without it reads `category: false`), and `CatalogueSettingsForm` gets its switch.
+- 9bb3ae4: `ProductEditSheet` edits one product or variant from the till: name, prices, SKU, stock, categories, status and custom fields, each saved on its own through `useProductEdit`, with a confirmation before a status that takes the product off the till and the stored document in a JSON tab.
+
+### Patch Changes
+
+- 21f0698: `usePosProductColumns(options?, traits?)` takes the product traits as an optional second argument, so the till columns read the same filtered traits an app gives `Catalogue` (for example with private categories left out) instead of the provider's unfiltered ones.
+- Updated dependencies [21f0698]
+- Updated dependencies [96fc0bb]
+  - @tallyui/pos@6.20.0
+  - @tallyui/core@6.20.0
+  - @tallyui/primitives@6.20.0
+  - @tallyui/theme@6.20.0
+
 ## 6.19.0
 
 ### Minor Changes
