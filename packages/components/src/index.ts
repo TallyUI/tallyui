@@ -198,6 +198,8 @@ export {
   useStoreOrderColumns,
   DEFAULT_STORE_ORDER_COLUMNS,
   type StoreOrderColumnsOptions,
+  useRowKeyboard,
+  type RowKeyboard,
 } from './order';
 
 export {

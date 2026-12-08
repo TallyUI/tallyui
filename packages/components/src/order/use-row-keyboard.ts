@@ -12,7 +12,26 @@ interface RowKeyEvent {
 // A control inside a row keeps its own keys (Enter on the "Open order" chevron or a host chip).
 const CONTROL = 'button,[role="button"],[role="checkbox"],[role="switch"],[role="combobox"],[role="radio"],[role="tab"],[role="menuitem"],[role="link"],input,textarea,select,a,[contenteditable]';
 
-/** Roving focus over a list's rows on the web: ↑/↓ move between `ids`, Enter opens the focused one. */
+/**
+ * Roving focus over a list's rows on the web: ↑/↓ move between `ids`, Enter opens the focused one.
+ * `open(id)` runs on Enter; `scroll(id)` runs after a keyboard move, to bring that row into view.
+ *
+ * Wiring, as `OrderTable` does it:
+ * - each row: `tabIndex={id === focusId ? 0 : -1}`, `onFocus={() => focusFrom(id)}`,
+ *   `ref={(node) => focusRow(id, node)}` and `dataSet={{ orderRow: id }}`. The key is `orderRow`
+ *   (`data-order-row`) whatever the list holds; a product list uses the same name. The dataSet is required
+ *   when the row is itself a Pressable (role button): `onKeyDown` ignores keys from inside a control
+ *   unless that control carries `data-order-row`, so without it the row's own keys are dropped;
+ * - the list container: `tabIndex={0}` and `{...{ onKeyDown }}`. Every row starts at `tabIndex={-1}`
+ *   while `focusId` is null, so without the container's Tab stop a keyboard user cannot reach the list.
+ *   The spread form is there because RN's View types lack `onKeyDown`; react-native-web passes it
+ *   through to the div. It is `undefined` off the web, where there is no key handling;
+ * - rows must re-render when `focusId` or `ring` changes, so tell a virtualised or memoised list:
+ *   for a FlatList, `extraData={{ focusId, ring }}`, as `OrderTable` does. Keep `ref` a fresh inline
+ *   callback, because `focusRow` moves DOM focus only when React calls the row's ref again;
+ * - `ring` says whether to draw the focus ring on the focused row: true after a keyboard move,
+ *   false after a click focused it.
+ */
 export function useRowKeyboard(ids: readonly string[], open: (id: string) => void, scroll: (id: string) => void) {
   // Rows can shift in a live list; v2 holds an index and can open the wrong order.
   const [focusId, setFocusId] = useState<string | null>(null);
@@ -57,3 +76,6 @@ export function useRowKeyboard(ids: readonly string[], open: (id: string) => voi
   };
   return { focusId, ring, focusFrom, focusRow, onKeyDown: Platform.OS === 'web' ? onKeyDown : undefined };
 }
+
+/** What `useRowKeyboard` returns: the focused row, whether to ring it, and the row and container handlers. */
+export type RowKeyboard = ReturnType<typeof useRowKeyboard>;
