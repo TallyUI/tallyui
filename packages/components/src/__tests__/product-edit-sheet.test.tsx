@@ -1,0 +1,262 @@
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ConnectorProvider, type ProductEditSnapshot, type ProductEditTarget } from '@tallyui/core';
+import { medusaConnector, medusaProductTraits } from '@tallyui/connector-medusa';
+import { PortalHost } from '@tallyui/primitives';
+import type { ProductEditCell, ProductEditController } from '@tallyui/pos';
+import { ProductEditSheet } from '../product/product-edit-sheet';
+
+const ID = 'product-edit-sheet';
+const doc = { id: 'mug', title: 'Mug', status: 'published', categories: [{ id: 'c1', name: 'Cups' }], variants: [{ id: 'grey', title: 'Grey',
+  sku: 'GREY', prices: [{ amount: 20, currency_code: 'eur' }], manage_inventory: true, inventory_quantity: 52 }] };
+const product: ProductEditTarget = { productId: 'mug' };
+const variant: ProductEditTarget = { productId: 'mug', variantId: 'grey' };
+const idle: ProductEditCell = { phase: 'idle', snapshot: null, notice: null };
+const statusOptions = [
+  { value: 'publish', label: 'Published', leavesTill: false },
+  { value: 'draft', label: 'Draft', leavesTill: true },
+  { value: 'pending', label: 'Pending review', leavesTill: false },
+];
+const meta = { values: { size: 'Large', origin: 'Kenya' }, locked: ['tags', '_stock_note'], lockedPrefixes: ['_'] };
+
+function fakeController(target: ProductEditTarget | null = product) {
+  const states = new Map<string, ProductEditCell>();
+  const edit = {
+    targetOf: vi.fn((): ProductEditTarget | null => target),
+    stateOf: vi.fn((key: ProductEditTarget) => states.get(key.productId) ?? idle),
+    open: vi.fn<ProductEditController['open']>(), commit: vi.fn<ProductEditController['commit']>(), dismiss: vi.fn(),
+  } satisfies ProductEditController;
+  return { edit, states };
+}
+const sheet = (edit: ProductEditController, open = true) => <ConnectorProvider connector={medusaConnector} traitContext={{ currency: 'EUR' }}>
+  <ProductEditSheet doc={doc} edit={edit} traits={medusaProductTraits} open={open} onOpenChange={vi.fn()} />
+  <PortalHost />
+</ConnectorProvider>;
+function renderSheet(snapshot?: ProductEditSnapshot, target: ProductEditTarget = product) {
+  const { edit, states } = fakeController(target);
+  if (snapshot) states.set(target.productId, { phase: 'open', snapshot, notice: null });
+  const { rerender } = render(sheet(edit));
+  return { edit, setCell(cell: ProductEditCell) { states.set(target.productId, cell); rerender(sheet(edit)); } };
+}
+const byId = (part: string) => screen.getByTestId(`${ID}-${part}`);
+const queryId = (part: string) => screen.queryByTestId(`${ID}-${part}`);
+const disabled = (part: string) => byId(part).getAttribute('aria-disabled') === 'true';
+const press = (part: string) => act(() => { fireEvent.click(byId(part)); });
+const type = (part: string, value: string) => fireEvent.change(byId(part), { target: { value } });
+const valueOf = (part: string) => (byId(part) as HTMLInputElement).value;
+const pick = (value: string) => { fireEvent.click(byId('status-select')); fireEvent.click(byId(`status-select-${value}`)); };
+
+afterEach(cleanup);
+
+describe('ProductEditSheet', () => {
+  it('ES1 opens once per opening and target, never on a re-render', () => {
+    const { edit } = fakeController();
+    const { rerender } = render(sheet(edit));
+    expect(edit.open).toHaveBeenCalledTimes(1);
+    expect(edit.open).toHaveBeenCalledWith(product, 'name');
+    rerender(sheet({ ...edit }));
+    rerender(sheet({ ...edit }));
+    expect(edit.open).toHaveBeenCalledTimes(1);
+    rerender(sheet(edit, false));
+    rerender(sheet(edit, true));
+    expect(edit.open).toHaveBeenCalledTimes(2);
+    cleanup();
+    const none = fakeController(null);
+    render(sheet(none.edit));
+    expect(none.edit.open).not.toHaveBeenCalled();
+  });
+
+  it('ES2 makes a row writable only for a snapshot key', () => {
+    const { setCell } = renderSheet({ name: { value: 'Mug' } });
+    expect(valueOf('input-name')).toBe('Mug');
+    expect(queryId('input-sku')).toBeNull();
+    expect(byId('readonly-sku').textContent).toContain('GREY');
+    expect(byId('readonly-sku').textContent).toContain('Not editable from the till.');
+    expect(byId('readonly-categories').textContent).toContain('Cups');
+    expect(queryId('category-c1')).toBeNull();
+    expect(queryId('row-status')).toBeNull();
+    setCell({ phase: 'open', snapshot: { name: { value: 'Mug' }, readOnly: { sku: { reason: 'SKU lives on each variant.' } } }, notice: null });
+    expect(byId('readonly-sku').textContent).toContain('SKU lives on each variant.');
+    expect(byId('readonly-sku').textContent).not.toContain('Not editable from the till.');
+  });
+
+  it('ES3 draws no Name or Categories for a variant target, and SKU from its snapshot', () => {
+    renderSheet({ name: { value: 'Mug' }, sku: { value: 'GREY' }, categories: { ids: [], options: [], label: 'Categories' } }, variant);
+    expect(queryId('row-name')).toBeNull();
+    expect(queryId('row-categories')).toBeNull();
+    expect(valueOf('input-sku')).toBe('GREY');
+  });
+
+  it('ES4 saves a trimmed name and refuses a blank one', async () => {
+    const { edit } = renderSheet({ name: { value: 'Cup' } });
+    expect(disabled('save-name')).toBe(true);
+    type('input-name', '  Mug ');
+    expect(disabled('save-name')).toBe(false);
+    await press('save-name');
+    expect(edit.commit).toHaveBeenCalledTimes(1);
+    expect(edit.commit).toHaveBeenCalledWith(product, 'name', 'Mug');
+    type('input-name', '   ');
+    await press('save-name');
+    expect(byId('name-error').textContent).toBe('Enter a name.');
+    expect(edit.commit).toHaveBeenCalledTimes(1);
+  });
+
+  it('ES5 clears the sku with null', async () => {
+    const { edit } = renderSheet({ sku: { value: 'GREY' } });
+    type('input-sku', '');
+    await press('save-sku');
+    expect(edit.commit).toHaveBeenCalledWith(product, 'sku', null);
+  });
+
+  it("ES6 sends the checked categories in the options' order under the connector's label", async () => {
+    const options = [{ id: 'c1', name: 'Cups' }, { id: 'c2', name: 'Plates' }, { id: 'c3', name: 'Bowls' }];
+    const { edit } = renderSheet({ categories: { ids: ['c2', 'c1'], options, label: 'Collections' } });
+    expect(byId('row-categories').textContent).toContain('Collections');
+    expect(screen.getAllByTestId(new RegExp(`^${ID}-category-`)).map((box) => box.getAttribute('data-testid')))
+      .toEqual([`${ID}-category-c1`, `${ID}-category-c2`, `${ID}-category-c3`]);
+    expect(disabled('save-categories')).toBe(true);
+    // c1 off and on again, so the click order (c3, c1) differs from the options' order.
+    for (const box of ['category-c2', 'category-c1', 'category-c3', 'category-c1']) fireEvent.click(byId(box));
+    expect(byId('category-c2').getAttribute('aria-checked')).toBe('false');
+    await press('save-categories');
+    expect(edit.commit).toHaveBeenCalledWith(product, 'categories', ['c1', 'c3']);
+  });
+
+  it('ES7 confirms in plain words before a status that takes the product off the till', async () => {
+    const { edit } = renderSheet({ status: { value: 'publish', options: statusOptions } });
+    pick('draft');
+    await press('save-status');
+    const dialog = byId('status-confirm');
+    expect(dialog.textContent).toContain('Take this product off the till?');
+    expect(dialog.textContent).toContain('Saving “Draft” removes Mug from the till\'s product list at the next sync. '
+      + 'Cashiers cannot sell it until its status changes back in the store.');
+    expect(byId('status-confirm-confirm').textContent).toBe('Save and remove from till');
+    expect(edit.commit).not.toHaveBeenCalled();
+    await press('status-confirm-cancel');
+    expect(queryId('status-confirm')).toBeNull();
+    expect(edit.commit).not.toHaveBeenCalled();
+    expect(byId('status-select').textContent).toContain('Draft');
+    await press('save-status');
+    await press('status-confirm-confirm');
+    expect(edit.commit).toHaveBeenCalledTimes(1);
+    expect(edit.commit).toHaveBeenCalledWith(product, 'status', 'draft');
+    pick('pending');
+    await press('save-status');
+    expect(queryId('status-confirm')).toBeNull();
+    expect(edit.commit).toHaveBeenLastCalledWith(product, 'status', 'pending');
+  }, 20_000);
+
+  it('ES8 saves, removes and adds custom fields, refusing a key it cannot write', async () => {
+    const { edit, setCell } = renderSheet({ meta });
+    // Keys are listed sorted; the add line's own value input comes last.
+    expect(screen.getAllByTestId(/^product-edit-sheet-meta-[a-z]+-value$/).map((input) => input.getAttribute('data-testid')))
+      .toEqual([`${ID}-meta-origin-value`, `${ID}-meta-size-value`, `${ID}-meta-add-value`]);
+    type('meta-origin-value', ' Peru ');
+    await press('meta-origin-save');
+    expect(edit.commit).toHaveBeenLastCalledWith(product, 'meta', { key: 'origin', value: ' Peru ' });
+    await press('meta-size-remove');
+    expect(edit.commit).toHaveBeenLastCalledWith(product, 'meta', { key: 'size', value: null });
+    edit.commit.mockClear();
+    for (const [key, message] of [['  ', 'Enter a key.'], ['origin', 'That field is already above.'],
+      ['tags', 'This key is managed by the store.'], ['_private', 'This key is managed by the store.']]) {
+      type('meta-add-key', key);
+      await press('meta-add');
+      expect(byId('meta-add-error').textContent).toBe(message);
+    }
+    expect(edit.commit).not.toHaveBeenCalled();
+    type('meta-add-key', '  colour ');
+    type('meta-add-value', 'Blue');
+    await press('meta-add');
+    expect(edit.commit).toHaveBeenCalledWith(product, 'meta', { key: 'colour', value: 'Blue' });
+    setCell({ phase: 'open', snapshot: { meta: { ...meta, values: { ...meta.values, colour: 'Blue' } } }, notice: null });
+    expect(valueOf('meta-add-key')).toBe('');
+    expect(valueOf('meta-add-value')).toBe('');
+    expect(byId('hidden-toggle').textContent).toBe('Hidden fields · 2');
+    expect(queryId('hidden-tags')).toBeNull();
+    await press('hidden-toggle');
+    expect(byId('hidden-tags').textContent).toBe('tags');
+    expect(byId('hidden-_stock_note').textContent).toBe('_stock_note');
+  }, 20_000);
+
+  it("ES9 shows a conflict's fresh value in the clean draft", async () => {
+    const { edit, setCell } = renderSheet({ name: { value: 'Mug' } });
+    const fresh = { name: { value: 'Cup' } };
+    setCell({ phase: 'open', snapshot: fresh, notice: { kind: 'conflict', field: 'name', snapshot: fresh } });
+    expect(byId('notice-name').textContent).toContain('The store has changed this to “Cup”. Nothing was saved.');
+    expect(valueOf('input-name')).toBe('Cup');
+    await press('notice-name-dismiss');
+    expect(edit.dismiss).toHaveBeenCalledWith(product);
+  });
+
+  it('ES10 keeps a dirty draft through a re-read', () => {
+    const { setCell } = renderSheet({ name: { value: 'Mug' }, sku: { value: 'GREY' } });
+    type('input-name', 'Mug, large');
+    setCell({ phase: 'open', snapshot: { name: { value: 'Mug' }, sku: { value: 'GREY-2' } }, notice: null });
+    expect(valueOf('input-name')).toBe('Mug, large');
+    expect(valueOf('input-sku')).toBe('GREY-2');
+    setCell({ phase: 'open', snapshot: { name: { value: 'Mug (store)' }, sku: { value: 'GREY-2' } }, notice: null });
+    expect(valueOf('input-name')).toBe('Mug, large');
+    expect(disabled('save-name')).toBe(false);
+  });
+
+  it('ES11 shows a meta notice on its own line only', () => {
+    const { setCell } = renderSheet({ meta });
+    const snapshot = { meta };
+    setCell({ phase: 'open', snapshot, notice: { kind: 'refused', field: 'meta', key: 'origin', code: 'invalid' } });
+    expect(screen.getAllByTestId(`${ID}-notice-meta`)).toHaveLength(1);
+    expect(within(byId('meta-origin')).getByTestId(`${ID}-notice-meta`).textContent).toContain('The store refused this value.');
+    expect(within(byId('meta-size')).queryByTestId(`${ID}-notice-meta`)).toBeNull();
+    expect(within(byId('meta-new')).queryByTestId(`${ID}-notice-meta`)).toBeNull();
+    setCell({ phase: 'open', snapshot, notice: { kind: 'refused', field: 'meta', key: 'colour', code: 'invalid' } });
+    expect(screen.getAllByTestId(`${ID}-notice-meta`)).toHaveLength(1);
+    expect(within(byId('meta-new')).getByTestId(`${ID}-notice-meta`)).toBeTruthy();
+  });
+
+  it('ES12 shows a read failure at the top with Read again', async () => {
+    const { edit, setCell } = renderSheet();
+    setCell({ phase: 'idle', snapshot: null, notice: { kind: 'read_failed', field: 'name', error: new Error('offline') } });
+    expect(byId('read-notice').textContent).toContain('Could not read this product from the store.');
+    expect(queryId('notice-name')).toBeNull();
+    expect(edit.open).toHaveBeenCalledTimes(1);
+    await press('read-again');
+    expect(edit.open).toHaveBeenCalledTimes(2);
+    expect(edit.open).toHaveBeenLastCalledWith(product, 'name');
+  });
+
+  it('ES15 shows an unconfirmed status or meta save at the top with Read again', async () => {
+    const { edit, setCell } = renderSheet({ status: { value: 'publish', options: statusOptions }, meta });
+    const unconfirmed = 'The store did not confirm the change. Check it in the store before trying again.';
+    for (const notice of [{ kind: 'unconfirmed', field: 'status', error: new Error('timeout') },
+      { kind: 'unconfirmed', field: 'meta', key: 'origin', error: new Error('timeout') }] as const) {
+      edit.open.mockClear();
+      setCell({ phase: 'idle', snapshot: null, notice });
+      expect(byId('read-notice').textContent).toContain(unconfirmed);
+      expect(queryId(`notice-${notice.field}`)).toBeNull();
+      await press('read-again');
+      expect(edit.open).toHaveBeenCalledTimes(1);
+      expect(edit.open).toHaveBeenCalledWith(product, 'name');
+    }
+  });
+
+  it('ES13 shows the doc in the JSON tab', async () => {
+    renderSheet({ name: { value: 'Mug' } });
+    expect(byId('tabs-tab-edit').textContent).toBe('Edit');
+    await press('tabs-tab-json');
+    expect(byId('tabs-panel-json').textContent).toContain('categories');
+  });
+
+  it('ES14 disables every Save while the cell is saving', () => {
+    const snapshot: ProductEditSnapshot = { name: { value: 'Mug' }, sku: { value: 'GREY' }, status: { value: 'publish', options: statusOptions },
+      categories: { ids: ['c1'], options: [{ id: 'c1', name: 'Cups' }, { id: 'c2', name: 'Plates' }], label: 'Categories' }, meta };
+    const { setCell } = renderSheet(snapshot);
+    type('input-name', 'Mugs');
+    type('input-sku', 'GREY-2');
+    fireEvent.click(byId('category-c2'));
+    type('meta-origin-value', 'Peru');
+    expect(disabled('save-name')).toBe(false);
+    setCell({ phase: 'saving', snapshot, notice: null });
+    expect(byId('busy')).toBeTruthy();
+    const saves = ['save-name', 'save-sku', 'save-status', 'save-categories', 'meta-origin-save', 'meta-size-save', 'meta-origin-remove', 'meta-add'];
+    for (const save of saves) expect(disabled(save), save).toBe(true);
+  }, 20_000);
+});
