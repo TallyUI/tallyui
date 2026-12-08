@@ -7557,7 +7557,7 @@ interface OrderCreatePayload {
      | meta | product | `meta: { values: Record<string, string>; locked: string[]; lockedPrefixes: string[] }` | `{ field: 'meta'; key: string; from: string \| null; to: string \| null }` | `key` is empty, has leading or trailing space, is in the fresh `locked`, or starts with one of the fresh `lockedPrefixes` |
 
      - **Check order.** The rows of d3 that need only the change run first. A check that needs the fresh snapshot
-       (status and categories options, meta `locked`) runs just before the write, after `already` and the `from`
+       (status and categories options, meta `locked` and `lockedPrefixes`) runs just before the write, after `already` and the `from`
        compare, as ADR-100's `decideOrderEdit` does with its status options. A resend after a saved change
        therefore answers `already`. `options` always include the current value.
      - **name** is sent as the sheet built it: the sheet trims it before building the change. A variant target has
