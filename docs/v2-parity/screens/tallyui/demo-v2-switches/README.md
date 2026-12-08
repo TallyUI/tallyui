@@ -1,7 +1,8 @@
 # Demo v2 switches: Order details Tax exempt and Custom fields, the movement keypad, the stilled tender cart (R8a, R8g)
 
 Shared components already draw these v2 rows; these demo pages now turn them on. Playwright Chromium, 1280x800,
-JPEG quality 70, light and dark (`colorScheme`), taken with a scratch script (not an always-on e2e spec).
+JPEG quality 70, light and dark (`colorScheme`), taken with a scratch script (not an always-on e2e spec), except
+the `tallyui-note-sheet-json-*` pair, which `e2e/web/demo-v2-switches.spec.ts` S5 writes at 1280x720 on every run.
 
 - `tallyui-note-sheet-light.jpg`, `tallyui-note-sheet-dark.jpg`: `/pos/sale-note` (the Cart's `noteSheet` with
   `customFields`, and `useSale` capabilities `taxExempt: true`). After Add Shirt, ⋮ › Order details: the Customer
