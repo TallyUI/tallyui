@@ -47,9 +47,12 @@ export function posProductColumns(
   }));
 }
 
-export function usePosProductColumns(options?: PosProductColumnsOptions): ProductTableColumn[] {
-  const traits = useProductTraits();
+/** `traits` replaces the ConnectorProvider's product traits when given: pass the same traits you give Catalogue
+ *  when they are filtered (e.g. private categories left out). Left out, the provider's traits are used. */
+export function usePosProductColumns(options?: PosProductColumnsOptions, traits?: ProductTraits): ProductTableColumn[] {
+  const fromProvider = useProductTraits();
+  const used = traits ?? fromProvider;
   const context = useTraitContext();
   const optionsKey = JSON.stringify(options ?? {});
-  return useMemo(() => posProductColumns(traits, context, JSON.parse(optionsKey)), [traits, context, optionsKey]);
+  return useMemo(() => posProductColumns(used, context, JSON.parse(optionsKey)), [used, context, optionsKey]);
 }

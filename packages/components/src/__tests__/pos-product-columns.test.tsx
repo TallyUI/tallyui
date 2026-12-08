@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { cleanup, fireEvent, render, renderHook, screen, within } from '@testing-library/react';
 import { afterEach, expect, it } from 'vitest';
-import { ConnectorProvider } from '@tallyui/core';
+import { ConnectorProvider, type ProductTraits } from '@tallyui/core';
 import { medusaConnector, medusaProductTraits } from '@tallyui/connector-medusa';
 import { DEFAULT_CATALOGUE_TABLE_COLUMNS } from '@tallyui/pos';
 import { ProductTable } from '../product/product-table';
@@ -66,6 +66,20 @@ it('PC-defaults: the pos default setting draws the same columns and lines as no 
   expect(plain).toEqual(['pos-product-under-stock', 'pos-product-under-categories']);
   rerender(<Table options={DEFAULT_CATALOGUE_TABLE_COLUMNS} />);
   expect(lines()).toEqual(plain);
+});
+
+it('PT1: uses the traits it is given instead of the provider\'s', () => {
+  const filtered: ProductTraits = { ...medusaProductTraits, getSku: () => 'HIDDEN-SKU-FILTERED',
+    getCategoryNames: (doc) => medusaProductTraits.getCategoryNames(doc).filter((name) => name !== 'Gifts') };
+  function Filtered({ traits }: { traits?: ProductTraits }) {
+    return <ProductTable items={[tracked]} columns={usePosProductColumns({ show: { sku: true } }, traits)} />;
+  }
+  const { rerender } = render(<Filtered traits={filtered} />, { wrapper });
+  expect(row('mug').getByTestId('pos-product-under-categories').textContent).toBe('Home');
+  expect(screen.getByTestId('product-row-mug').textContent).not.toContain('Gifts');
+  expect(row('mug').getAllByRole('cell')[1].textContent).toBe('HIDDEN-SKU-FILTERED');
+  rerender(<Filtered />);
+  expect(row('mug').getByTestId('pos-product-under-categories').textContent).toBe('Home, Gifts');
 });
 
 it('orders the rows by Type, then by SKU, when their headers are pressed', () => {
