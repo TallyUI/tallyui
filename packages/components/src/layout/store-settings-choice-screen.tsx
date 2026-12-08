@@ -14,7 +14,8 @@ export interface StoreSettingsChoiceScreenProps extends Omit<ViewProps, 'childre
   /** Display name for an ISO 3166-1 alpha-2 code. Default: `Intl.DisplayNames` in `locale`, falling back to the upper-cased code. */
   countryName?: (code: string) => string;
   locale?: string;
-  title?: string;
+  /** Heading text; `null` hides the heading (for a host that already shows it in its own header). */
+  title?: string | null;
   body?: string;
   regionLabel?: string;
   countryLabel?: string;
@@ -92,7 +93,7 @@ export function StoreSettingsChoiceScreen({
   return (
     <View className={cn('w-full max-w-[560px] flex-1 self-center gap-6 bg-background p-6', className)} {...viewProps}>
       <View className="gap-2">
-        <Text className="text-lg font-bold text-foreground">{title}</Text>
+        {title !== null && <Text className="text-lg font-bold text-foreground">{title}</Text>}
         <Text className="text-sm text-muted-foreground">{body}</Text>
       </View>
       {showRegions && <ChoiceSection label={regionLabel} options={regionOptions} selected={region} onSelect={setRegion} />}

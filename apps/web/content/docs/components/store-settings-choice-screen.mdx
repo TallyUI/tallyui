@@ -29,7 +29,7 @@ Show this screen when `storeSettings` rejects with `choice_required`. The app pe
 | `onSubmit` | `(choice: StoreSettingsChoice) => void` | required | Called with the full choice when the user confirms |
 | `countryName` | `(code: string) => string` | `Intl.DisplayNames` in `locale` | Display name for an ISO 3166-1 alpha-2 code; falls back to the upper-cased code |
 | `locale` | `string` | `'en'` | Locale of the default country names |
-| `title` | `string` | `'Set up this till'` | Screen title |
+| `title` | `string \| null` | `'Set up this till'` | Screen title; `null` hides the heading |
 | `body` | `string` | `'This store sells in more than one place. Choose where this till is.'` | Text under the title |
 | `regionLabel` | `string` | `'Region'` | Heading of the region section |
 | `countryLabel` | `string` | `'Country'` | Heading of the country section |
