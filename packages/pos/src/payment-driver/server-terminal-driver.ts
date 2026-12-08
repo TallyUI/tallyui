@@ -17,7 +17,6 @@ function settled(answer: ServerTerminalAnswer): Settlement | null {
     }
   } else {
     if (answer.code === 'payment_cancelled') return { outcome: 'cancelled', failureReason: answer.code };
-    if (answer.code === 'unknown_payment') return { outcome: 'declined', failureReason: answer.code };
   }
   return null;
 }
@@ -46,7 +45,6 @@ export function createServerTerminalDriver(options: ServerTerminalDriverOptions)
   const record = (legId: string, answer: ServerTerminalAnswer) => {
     if (answer.paymentIntentId !== undefined) intents.set(legId, answer.paymentIntentId);
     if (!answer.ok && ['unknown_payment', 'payment_cancelled', 'client_payment_id_reused'].includes(answer.code)) deadLegs.add(legId);
-    if (!answer.ok && answer.code === 'unknown_payment') intents.delete(legId);
     return answer;
   };
   const providerRefs = (legId: string) => intents.has(legId) ? { paymentIntentId: intents.get(legId) } : {};
@@ -116,9 +114,9 @@ export function createServerTerminalDriver(options: ServerTerminalDriverOptions)
         const previous = entry && await entry;
         const prior = previous && 'answer' in previous ? previous.answer : undefined;
         const outcome = prior && settled(prior)?.outcome;
-        const answer = prior && (outcome === 'cancelled' || outcome === 'declined') ? prior : await sendCancel(input.legId, paymentIntentId);
-        const cancelOutcome = settled(answer)?.outcome; // ruling B one mapping: an answer that settles cancelled or declined proves no hold, so the void succeeded (#1889 follow-up)
-        return cancelOutcome === 'cancelled' || cancelOutcome === 'declined' ? { ok: true } : { ok: false, reason: answer.ok ? answer.state : answer.code };
+        const answer = prior && outcome === 'cancelled' ? prior : await sendCancel(input.legId, paymentIntentId);
+        // #1944: the void is ok only on an explicit cancel; `declined` and `unknown_payment` keep the leg held for a provider check
+        return settled(answer)?.outcome === 'cancelled' ? { ok: true } : { ok: false, reason: answer.ok ? answer.state : answer.code };
       } catch (error) {
         return { ok: false, reason: error instanceof Error ? error.message : String(error) };
       }

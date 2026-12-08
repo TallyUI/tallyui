@@ -27,7 +27,6 @@ const unknownPayment = { ...paymentCancelled, code: 'unknown_payment' } as const
 const invalidPayload = { ok: false, code: 'invalid_payload' } as const;
 const cancelledResult = { ...base, outcome: 'cancelled', failureReason: null };
 const declinedResult = { ...base, outcome: 'declined', failureReason: 'declined' };
-const unknownPaymentResult = { ...declinedResult, providerRefs: {}, failureReason: 'unknown_payment' };
 const offline = new Error('offline');
 const collectCall = ['collect', request] as const;
 const statusCall = ['status', ref] as const;
@@ -95,15 +94,13 @@ describe('createServerTerminalDriver', () => {
     expect(client.collect).toHaveBeenNthCalledWith(2, withIntent);
   });
 
-  it('a dead leg cannot be collected again: unknown_payment', async () => {
+  it('C2 #1944: a dead leg cannot be collected again: unknown_payment after busy is unknown with the recorded intent', async () => {
     client.collect.mockResolvedValueOnce(busy).mockResolvedValueOnce({ ok: false, code: 'unknown_payment' });
-    expect(await driver.collect(input)).toEqual({ ...base, providerRefs: {}, outcome: 'declined', failureReason: 'unknown_payment' });
+    reply('cancel', unknownPayment);
+    reply('status', unknownPayment);
+    await expectUnknown(driver.collect(input), 'pi_1', false);
     await expect(driver.collect(input)).rejects.toThrow(deadLegError);
-    expect(client.collect).toHaveBeenNthCalledWith(1, request);
-    expect(client.collect).toHaveBeenNthCalledWith(2, withIntent);
-    expect(client.collect).toHaveBeenCalledTimes(2);
-    expect(client.status).not.toHaveBeenCalled();
-    expect(client.cancel).not.toHaveBeenCalled();
+    expectCalls(collectCall, ['collect', withIntent], cancelCall, statusCall);
   });
 
   it('a dead leg cannot be collected again: payment_cancelled resolves cancelled', async () => {
@@ -152,12 +149,34 @@ describe('createServerTerminalDriver', () => {
     ['ok cancelled without reason', cancelled, cancelledResult],
     ['ok declined', declined, declinedResult],
     ['payment_cancelled', paymentCancelled, { ...cancelledResult, failureReason: 'payment_cancelled' }],
-    ['unknown_payment', unknownPayment, unknownPaymentResult],
   ] as const)('C1: %s on the first collect', async (_title, answer, expected) => {
     client.collect.mockResolvedValueOnce(answer);
     expect(await driver.collect(input)).toEqual(expected);
     if (!answer.ok) await expect(driver.collect(input)).rejects.toThrow(deadLegError);
     expectCalls(collectCall);
+  });
+
+  it('C1 #1944: unknown_payment on the first collect is unknown, keeps pi_1 and kills the leg', async () => {
+    client.collect.mockResolvedValueOnce(unknownPayment);
+    reply('cancel', unknownPayment);
+    reply('status', unknownPayment);
+    await expectUnknown(driver.collect(input), 'pi_1', false);
+    await expect(driver.collect(input)).rejects.toThrow(deadLegError);
+    expectCalls(collectCall, cancelCall, statusCall);
+  });
+
+  it.each([
+    ['status throws', 'throws', null],
+    ['status cancelled', cancelled, cancelledResult],
+  ] as const)('R1 #1944: intent id still present after unknown_payment (%s)', async (_title, checked, expected) => {
+    client.collect.mockResolvedValueOnce(pending);
+    client.status.mockResolvedValueOnce({ ok: false, code: 'unknown_payment' });
+    reply('cancel', { ok: false, code: 'unknown_payment' });
+    reply('status', checked);
+    const collecting = driver.collect(input);
+    if (expected) expect(await collecting).toEqual(expected);
+    else await expectUnknown(collecting, 'pi_1', false);
+    expectCalls(collectCall, statusCall, cancelCall, statusCall);
   });
 
   it.each([
@@ -250,7 +269,7 @@ describe('createServerTerminalDriver', () => {
     ['throws / ok cancelled', 'throws', cancelled, cancelledResult],
     ['throws / ok declined', 'throws', declined, declinedResult],
     ['ok cancelled / payment_cancelled', cancelled, paymentCancelled, { ...cancelledResult, failureReason: 'payment_cancelled' }],
-    ['ok pending / unknown_payment', pending, unknownPayment, unknownPaymentResult],
+    ['ok pending / unknown_payment (#1944 C3)', pending, unknownPayment, null, false],
     ['ok authorized / ok cancelled', authorized, cancelled, cancelledResult],
   ] as const)('S1: %s', async (_title, cancel, checked, expected, captureBarred?: boolean) => {
     client.collect.mockResolvedValueOnce(pending);
@@ -381,7 +400,7 @@ describe('createServerTerminalDriver', () => {
   it.each([
     ['authorized', authorized, captured], ['cancelled', cancelled, cancelledResult], ['declined', declined, declinedResult],
     ['payment_cancelled', { ok: false, code: 'payment_cancelled' }, { ...cancelledResult, failureReason: 'payment_cancelled' }],
-    ['unknown_payment', unknownPayment, unknownPaymentResult], ['pending', pending, null], ['throws', 'throws', null],
+    ['unknown_payment (#1944 S1)', unknownPayment, null], ['pending', pending, null], ['throws', 'throws', null],
   ] as const)('settle: %s reads status once without a cancel', async (_title, answer, expected) => {
     reply('status', answer);
     const settling = driver.settle!(voidInput);
@@ -523,18 +542,26 @@ describe('createServerTerminalDriver', () => {
   });
 
   it.each([
-    [declined, { ok: true }],
+    [cancelled, { ok: true }],
     [paymentCancelled, { ok: true }],
-    [unknownPayment, { ok: true }],
+    [declined, { ok: false, reason: 'declined' }],
+    [unknownPayment, { ok: false, reason: 'unknown_payment' }],
     [pending, { ok: false, reason: 'pending' }],
-  ] as const)('V1: void succeeds only when the cancel answer proves no hold: %j', async (answer, expected) => {
+  ] as const)('V1 #1944: void succeeds only on an explicit cancel: %j', async (answer, expected) => {
     reply('cancel', answer);
     expect(await driver.void!(voidInput)).toEqual(expected);
     expectCalls(cancelCall);
   });
 
-  it('V2: a second void reuses a declined answer without sending another cancel', async () => {
-    client.cancel.mockResolvedValueOnce(declined);
+  it('V6 #1944: a second void after a declined cancel sends a new cancel, and its answer decides', async () => {
+    client.cancel.mockResolvedValueOnce(declined).mockResolvedValueOnce(cancelled);
+    expect(await driver.void!(voidInput)).toEqual({ ok: false, reason: 'declined' });
+    expect(await driver.void!(voidInput)).toEqual({ ok: true });
+    expectCalls(cancelCall, cancelCall);
+  });
+
+  it('V7 #1944: a second void reuses a cancelled answer without sending another cancel', async () => {
+    client.cancel.mockResolvedValueOnce(cancelled);
     expect(await driver.void!(voidInput)).toEqual({ ok: true });
     expect(await driver.void!(voidInput)).toEqual({ ok: true });
     expectCalls(cancelCall);
