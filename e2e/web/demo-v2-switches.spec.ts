@@ -1,6 +1,9 @@
 // Guard R8a/R8g parity: Order details shows Tax exempt and Custom fields,
 // both Paid in flows show a keypad, and wide tender keeps the cart lines read-only.
+import { mkdirSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
+
+const SHOTS = 'docs/v2-parity/screens/tallyui/demo-v2-switches';
 
 test.use({ viewport: { width: 1280, height: 800 } });
 
@@ -54,4 +57,31 @@ test('S4: wide tender keeps the Shirt line but removes editing controls', async 
   await expect(cart.getByRole('button', { name: 'Order discount', exact: true })).toHaveCount(0);
   await expect(cart.getByRole('button', { name: 'Add charge', exact: true })).toHaveCount(0);
   await expect(cart.getByText('Shirt', { exact: true })).toBeVisible();
+});
+
+test('S5: Order details has Form and JSON tabs; JSON shows the order, Form brings the note back', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  mkdirSync(SHOTS, { recursive: true });
+  for (const colorScheme of ['light', 'dark'] as const) {
+    // The scheme is set before a fresh load: switching a loaded page leaves parts of it light.
+    await page.emulateMedia({ colorScheme });
+    await page.goto('/pos/sale-note');
+    await page.getByRole('button', { name: 'Add Shirt', exact: true }).click();
+    await page.getByTestId('cart-foot-more').click();
+    await page.getByRole('menuitem', { name: 'Order details' }).click();
+    const form = page.getByTestId('order-note-tabs-panel-form');
+    await expect(page.getByTestId('order-note-tabs-tab-form')).toHaveAttribute('aria-selected', 'true');
+    await expect(form.getByTestId('order-note-input')).toBeVisible();
+    await page.getByTestId('order-note-tabs-tab-json').click();
+    await page.getByTestId('order-note-tabs-json-toggle-root.lineItems').click();
+    await page.getByTestId('order-note-tabs-json-toggle-root.lineItems.0').click();
+    await expect(page.getByTestId('order-note-tabs-panel-json').getByText('"Shirt"').first()).toBeVisible();
+    await expect(form.getByTestId('order-note-input')).toBeHidden();
+    await page.getByTestId('order-note-tabs-tab-form').click();
+    await expect(form.getByTestId('order-note-input')).toBeVisible();
+    await expect(page.getByTestId('order-note-close')).toBeVisible();
+    // The sheet's slide-in is not a Web Animation, so there is nothing to wait on.
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: `${SHOTS}/tallyui-note-sheet-json-${colorScheme}.jpg`, type: 'jpeg', quality: 70 });
+  }
 });

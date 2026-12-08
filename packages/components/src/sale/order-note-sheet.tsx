@@ -3,9 +3,11 @@
 // and buttons/edit-order-meta/form.tsx:431-444 (note), 599-625 (Tax exempt), relative to that cart directory.
 // buttons/edit-order-meta/form.tsx:637-655 (custom fields) and screens/main/components/meta-data-form.tsx
 // The exemption reason fields are TallyUI's own; v2 has none.
-import { useState, type JSX } from 'react';
-import { View } from 'react-native';
+import { useState, type JSX, type ReactNode } from 'react';
+import { ScrollView, View } from 'react-native';
 import { ORDER_META_KEY_MAX, ORDER_META_MAX, ORDER_NOTE_MAX } from '@tallyui/core';
+import { useT } from '../i18n';
+import { RecordTabs } from '../record/record-tabs';
 import { Dialog, DialogContent, DialogTitle } from '../ui/dialog';
 import { Textarea } from '../ui/textarea';
 import { Input } from '../ui/input';
@@ -39,9 +41,26 @@ export interface OrderNoteSheetProps {
     /** Called when the draft's Cancel is pressed, so the caller can drop the error it shows. */
     onDismissError?: () => void;
   };
+  /** v2's JSON tab: what it shows (the order as the host holds it). Present: the body sits under Form / JSON tabs; absent: no tabs. */
+  json?: unknown;
 }
 
-export function OrderNoteSheet({ value, onChangeText, onOpenChange, label = 'Customer note', taxExempt, taxExemptReason, customFields }: OrderNoteSheetProps): JSX.Element {
+/** The sheet's title, its fields (under v2's Form / JSON tabs when `json` is given), then Close, outside the tabs as in v2's note.jpg. */
+function NoteSheetFrame({ json, onClose, children }: { json: unknown; onClose: () => void; children: ReactNode }): JSX.Element {
+  const t = useT();
+  return (
+    <DialogContent side="left" testID="order-note-sheet">
+      <DialogTitle>Order details</DialogTitle>
+      {json === undefined ? children : <RecordTabs testID="order-note-tabs" json={json} tabs={[{ value: 'form', label: t('common.form'),
+        content: <ScrollView className="flex-1" contentContainerClassName="gap-4 pt-4">{children}</ScrollView> }]} />}
+      <Button testID="order-note-close" onPress={onClose}>
+        <Text>Close</Text>
+      </Button>
+    </DialogContent>
+  );
+}
+
+export function OrderNoteSheet({ value, onChangeText, onOpenChange, label = 'Customer note', taxExempt, taxExemptReason, customFields, json }: OrderNoteSheetProps): JSX.Element {
   const [draft, setDraft] = useState<{ key: string; value: string } | null>(null);
   const [draftError, setDraftError] = useState<string | null>(null);
   function add() {
@@ -57,8 +76,7 @@ export function OrderNoteSheet({ value, onChangeText, onOpenChange, label = 'Cus
   return (
     <Dialog open onOpenChange={onOpenChange}>
       {/* v2 opens the order sheet away from the cart so the cart's note row stays in view. */}
-      <DialogContent side="left" testID="order-note-sheet">
-        <DialogTitle>Order details</DialogTitle>
+      <NoteSheetFrame json={json} onClose={() => onOpenChange(false)}>
         <Label nativeID="order-note-label">{label}</Label>
         <Textarea testID="order-note-input" value={value} onChangeText={onChangeText}
           accessibilityLabel={label} accessibilityLabelledBy="order-note-label"
@@ -109,10 +127,7 @@ export function OrderNoteSheet({ value, onChangeText, onOpenChange, label = 'Cus
             <Button variant="outline" testID="order-custom-field-add" onPress={() => setDraft({ key: '', value: '' })}><Text>Add custom field</Text></Button> : null}
           {customFields.error ? <Text accessibilityRole="alert" testID="order-custom-fields-error" className="text-sm text-destructive">{customFields.error}</Text> : null}
         </View> : null}
-        <Button testID="order-note-close" onPress={() => onOpenChange(false)}>
-          <Text>Close</Text>
-        </Button>
-      </DialogContent>
+      </NoteSheetFrame>
     </Dialog>
   );
 }

@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ORDER_META_MAX } from '@tallyui/core';
 import { PortalHost } from '@tallyui/primitives';
@@ -172,5 +172,26 @@ describe('OrderNoteSheet', () => {
     render(sheet({ entries: [], onSet: vi.fn(), error: 'Refused', onDismissError }));
     press('add'); press('new-cancel');
     expect(onDismissError).toHaveBeenCalledTimes(1);
+  });
+
+  it('J1 draws no tabs without json', { timeout: 20_000 }, () => {
+    render(<><OrderNoteSheet value="" onChangeText={vi.fn()} onOpenChange={vi.fn()} /><PortalHost /></>);
+    expect(screen.queryByTestId('order-note-tabs-tab-form')).toBeNull();
+    expect(screen.getByTestId('order-note-input')).toBeTruthy();
+  });
+
+  it('J2 with json, the fields sit under Form and JSON shows the order; Close stays outside the tabs', { timeout: 20_000 }, () => {
+    const onOpenChange = vi.fn();
+    render(<><OrderNoteSheet value="" onChangeText={vi.fn()} onOpenChange={onOpenChange} json={{ note: 'hello' }} /><PortalHost /></>);
+    expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Form', 'JSON']);
+    const form = screen.getByTestId('order-note-tabs-panel-form');
+    expect(within(form).getByTestId('order-note-input')).toBeTruthy();
+    fireEvent.click(screen.getByTestId('order-note-tabs-tab-json'));
+    const json = screen.getByTestId('order-note-tabs-panel-json');
+    expect(json.getAttribute('aria-hidden')).not.toBe('true');
+    expect(json.textContent).toContain('hello');
+    expect(within(form).queryByTestId('order-note-close')).toBeNull();
+    fireEvent.click(screen.getByTestId('order-note-close'));
+    expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 });
