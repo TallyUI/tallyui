@@ -30,6 +30,9 @@ export interface SwitchConfirmProps {
   onCloseRegister?: () => void;
   /** Cashier switch: renders "Print hand-over slip", which calls this. */
   onPrintHandover?: () => void;
+  /** `'stack'` (default): full-width buttons. `'footer'`: WCPOS v2's `AlertDialogFooter`, a column on a phone
+   * (primary, alternative, Cancel) and from `sm` up a row aligned to the end (Cancel, alternative, primary). */
+  layout?: 'stack' | 'footer';
 }
 
 /**
@@ -41,6 +44,7 @@ export interface SwitchConfirmProps {
  */
 export function SwitchConfirm({
   kind, warnings, targetName = '', registerName, amount, onConfirm, onCancel, onCloseRegister, onPrintHandover,
+  layout = 'stack',
 }: SwitchConfirmProps) {
   const anyway = warnings.unsentSales > 0 ? ' anyway' : '';
   let title: string;
@@ -68,6 +72,27 @@ export function SwitchConfirm({
   const lines = warnings.warnings.flatMap((w) =>
     w.code === 'openSession' ? [] : [{ code: w.code, text: WARNING_LINES[w.code]('count' in w ? w.count : 0) }],
   );
+  const closeFirst = kind === 'signOut' && warnings.sessionOpen && !!onCloseRegister;
+  const confirmButton = (
+    <Button testID="switch-confirm-confirm" variant={closeFirst ? 'outline' : 'default'} className="min-h-14" onPress={onConfirm}>
+      <Text>{confirm}</Text>
+    </Button>
+  );
+  const closeButton = closeFirst && (
+    <Button testID="switch-confirm-close-register" className="min-h-14" onPress={onCloseRegister}>
+      <Text>Close register</Text>
+    </Button>
+  );
+  const handoverButton = kind === 'cashier' && !!onPrintHandover && (
+    <Button testID="switch-confirm-handover" variant="outline" className="min-h-14" onPress={onPrintHandover}>
+      <Text>Print hand-over slip</Text>
+    </Button>
+  );
+  const cancelButton = (
+    <Button testID="switch-confirm-cancel" variant={layout === 'footer' ? 'outline' : 'ghost'} className="min-h-14" onPress={onCancel}>
+      <Text>Cancel</Text>
+    </Button>
+  );
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onCancel(); }}>
       <DialogContent testID="switch-confirm">
@@ -80,22 +105,11 @@ export function SwitchConfirm({
             ))}
           </View>
         )}
-        <Button testID="switch-confirm-confirm" variant={kind === 'signOut' && warnings.sessionOpen && !!onCloseRegister ? 'outline' : 'default'} className="min-h-14" onPress={onConfirm}>
-          <Text>{confirm}</Text>
-        </Button>
-        {kind === 'signOut' && warnings.sessionOpen && !!onCloseRegister && (
-          <Button testID="switch-confirm-close-register" className="min-h-14" onPress={onCloseRegister}>
-            <Text>Close register</Text>
-          </Button>
-        )}
-        {kind === 'cashier' && !!onPrintHandover && (
-          <Button testID="switch-confirm-handover" variant="outline" className="min-h-14" onPress={onPrintHandover}>
-            <Text>Print hand-over slip</Text>
-          </Button>
-        )}
-        <Button testID="switch-confirm-cancel" variant="ghost" className="min-h-14" onPress={onCancel}>
-          <Text>Cancel</Text>
-        </Button>
+        {layout === 'footer' ? (
+          <View testID="switch-confirm-footer" className="flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            {cancelButton}{closeFirst ? confirmButton : handoverButton}{closeFirst ? closeButton : confirmButton}
+          </View>
+        ) : <>{confirmButton}{closeButton}{handoverButton}{cancelButton}</>}
       </DialogContent>
     </Dialog>
   );

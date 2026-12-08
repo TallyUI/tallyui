@@ -40,6 +40,7 @@ const warnings = switchWarnings({
 - **Warnings:** each warning from `switchWarnings` is listed: unsent sales, unsent till updates, parked sales and a partly paid sale.
 - **Unsent sales:** the confirm label gains "anyway", for example "Hand over to Sam anyway".
 - **Dismissing:** closing the dialog calls `onCancel`.
+- **Footer layout:** with `layout="footer"` the buttons sit in a footer, as in WCPOS v2. On a phone they form a column with the primary action on top, then the alternative, then Cancel; on wider screens they form a row aligned to the end: Cancel, the alternative, then the primary action. "Close register" is the primary action when it is shown; otherwise the confirm is.
 
 ## Props
 
@@ -54,3 +55,4 @@ const warnings = switchWarnings({
 | `onCancel` | `() => void` | required | Called on Cancel or when the dialog is dismissed |
 | `onCloseRegister` | `() => void` | --- | Sign-out with an open session: shows "Close register", which calls this |
 | `onPrintHandover` | `() => void` | --- | Cashier switch: shows "Print hand-over slip", which calls this |
+| `layout` | `'stack' \| 'footer'` | `'stack'` | `'stack'` stacks the buttons full-width; `'footer'` lays them out like WCPOS v2's dialog footer |
