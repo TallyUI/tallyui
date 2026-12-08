@@ -1,9 +1,50 @@
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { renderHook } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { CASH_NOT_PAYABLE, CASH_PICK_LIMIT, CASH_SETTLE_LIMIT, CASH_WAITS_FOR_PAYMENT, VOID_LATER_CASH_FIRST } from '@tallyui/pos';
+import * as pos from '@tallyui/pos';
+import { CASH_NOT_PAYABLE, CASH_PICK_LIMIT, CASH_SETTLE_LIMIT, CASH_WAITS_FOR_PAYMENT, VOID_LATER_CASH_FIRST, reopenLegNotRefundable } from '@tallyui/pos';
 import { saleErrorText } from '../sale/sale-error-text';
+import { useT } from '../i18n';
 import en from '../i18n/locales/en/components.json';
 
 const t = ((key: string) => `T:${key}`) as never;
+const catalogue = en as Record<string, string>;
+
+describe('every refusal use-sale.ts exports has a catalogue key (ADR-102 points 3, 6, 7)', () => {
+  const source = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../../../pos/src/sale/use-sale.ts'), 'utf8');
+  const exported = pos as unknown as Record<string, unknown>;
+  const refusals = [...source.matchAll(/^export const ([A-Z][A-Z0-9_]*) =/gm)]
+    .map((match) => match[1])
+    .filter((name) => typeof exported[name] === 'string');
+
+  it('finds every refusal, as a string exported from @tallyui/pos', () => {
+    expect(refusals.length).toBeGreaterThanOrEqual(65);
+  });
+
+  it('maps each refusal to a catalogue key whose English is the refusal', () => {
+    const failures = refusals.flatMap((name) => {
+      const refusal = exported[name] as string;
+      const shown = saleErrorText(t, refusal);
+      if (shown === refusal || !shown.startsWith('T:')) return [`${name}: no key`];
+      const key = shown.slice('T:'.length);
+      if (!(key in catalogue)) return [`${name}: ${key} is not in components.json`];
+      return catalogue[key] === refusal ? [] : [`${name}: ${key} English differs from the constant`];
+    });
+    expect(failures).toEqual([]);
+  });
+
+  it('maps the method-labelled leg refusal to its key with the method', () => {
+    const withOptions = ((key: string, options?: object) => ({ key, options })) as never;
+    expect(saleErrorText(withOptions, reopenLegNotRefundable('Visa'))).toEqual({
+      key: 'pos_sale.reopen_leg_not_refundable_method',
+      options: { method: 'Visa' },
+    });
+    const { result } = renderHook(() => useT());
+    expect(saleErrorText(result.current, reopenLegNotRefundable('Visa'))).toBe(reopenLegNotRefundable('Visa'));
+  });
+});
 
 describe('saleErrorText', () => {
   it('translates the cash waiting refusal through its matching English catalogue key', () => {
