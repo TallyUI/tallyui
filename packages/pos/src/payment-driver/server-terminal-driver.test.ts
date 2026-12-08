@@ -273,6 +273,7 @@ describe('createServerTerminalDriver', () => {
     ['ok authorized / ok cancelled', authorized, cancelled, cancelledResult],
     ['ok declined / throws (#1944 S1 fix1)', declined, 'throws', null, false],
     ['ok declined / ok pending (#1944 S1 fix1)', declined, pending, null, false],
+    ['ok authorized / ok pending (#1981 follow-up)', authorized, pending, captured],
   ] as const)('S1: %s', async (_title, cancel, checked, expected, captureBarred?: boolean) => {
     client.collect.mockResolvedValueOnce(pending);
     client.status.mockResolvedValueOnce(invalidPayload);
