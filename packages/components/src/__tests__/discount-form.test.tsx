@@ -2,7 +2,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { MoneyFormatProvider } from '@tallyui/core';
 import { PortalHost } from '@tallyui/primitives';
-import type { AppliedDiscount } from '@tallyui/pos';
+import { COUPONS_NEED_CONNECTION, DISCOUNTS_UNSUPPORTED, type AppliedDiscount } from '@tallyui/pos';
+import { I18nProvider } from '../i18n';
 import { DiscountChips, DiscountForm, discountLabel, parseDiscount, type DiscountCoupon } from '../sale/discount-form';
 
 // react-native-web 0.21 drops accessibilityHint from the DOM, so the real IconButton renders through a wrapper that
@@ -71,6 +72,18 @@ describe('DiscountForm', () => {
     fireEvent.change(screen.getByRole('textbox', { name: 'Discount value' }), { target: { value: '50' } });
     fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
     expect(screen.getByRole('alert').textContent).toBe('The discount is more than the line');
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('a mapped pos refusal from onApply shows through its catalogue key (French)', () => {
+    const fr = { fr: { 'pos_sale.discounts_unsupported': 'Ce magasin n’accepte pas les remises.' } };
+    const onClose = vi.fn();
+    render(<I18nProvider locale="fr" resources={fr}>
+      <DiscountForm title="Discount on Shirt" currency="EUR" onApply={() => DISCOUNTS_UNSUPPORTED} onClose={onClose} />
+    </I18nProvider>);
+    fireEvent.change(screen.getByRole('textbox', { name: 'Discount value' }), { target: { value: '10' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
+    expect(screen.getByRole('alert').textContent).toBe('Ce magasin n’accepte pas les remises.');
     expect(onClose).not.toHaveBeenCalled();
   });
 
@@ -170,6 +183,21 @@ describe('DiscountForm coupon tab', () => {
     expect(screen.getByRole('alert').textContent).toBe(refusal);
     expect(onClose).not.toHaveBeenCalled();
     expect(submit().getAttribute('aria-disabled')).toBeNull();
+  });
+
+  it('CT3b: a mapped pos refusal shows through its catalogue key (French)', async () => {
+    const fr = { fr: { 'pos_sale.coupons_need_connection': 'Les coupons ont besoin d’une connexion au magasin.' } };
+    const onClose = vi.fn();
+    render(<I18nProvider locale="fr" resources={fr}>
+      <DiscountForm layout="dialog" currency="EUR" onApply={vi.fn()} onClose={onClose}
+        onApplyCoupon={vi.fn().mockResolvedValue(COUPONS_NEED_CONNECTION)} coupons={COUPONS} /><PortalHost />
+    </I18nProvider>);
+    press('add-discount-kind-coupon');
+    press('add-coupon-combobox');
+    search('SAVE10');
+    await act(async () => { fireEvent.click(submit()); });
+    expect(screen.getByRole('alert').textContent).toBe('Les coupons ont besoin d’une connexion au magasin.');
+    expect(onClose).not.toHaveBeenCalled();
   });
 
   it('CT4: typing after a pick sends the typed code', async () => {

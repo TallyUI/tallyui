@@ -5,7 +5,7 @@ import { createElement, type ReactElement } from 'react';
 import { cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import * as pos from '@tallyui/pos';
-import { CASH_NOT_PAYABLE, CASH_PICK_LIMIT, CASH_SETTLE_LIMIT, CASH_WAITS_FOR_PAYMENT, VOID_LATER_CASH_FIRST, reopenLegNotRefundable } from '@tallyui/pos';
+import { CASH_NOT_PAYABLE, CASH_PICK_LIMIT, CASH_SETTLE_LIMIT, CASH_WAITS_FOR_PAYMENT, VOID_LATER_CASH_FIRST, discardLegNotRefundable, reopenLegNotRefundable } from '@tallyui/pos';
 import { ChargeForm } from '../sale/charge-form';
 import { saleErrorText } from '../sale/sale-error-text';
 import { I18nProvider, useT } from '../i18n';
@@ -85,6 +85,40 @@ describe('every sentence refusal the other pos files export has a catalogue key 
     const fr = { fr: { 'pos_sale.address_zone_unknown': 'Zone fiscale inconnue.' } };
     expect(show((form) => createElement(I18nProvider, { locale: 'fr', resources: fr, children: form }))).toBe('Zone fiscale inconnue.');
     cleanup();
+  });
+});
+
+describe('the discard pay-back leg refusal has catalogue keys (#1982 fix1)', () => {
+  const withOptions = ((key: string, options?: object) => ({ key, options })) as never;
+
+  it('(a) maps the no-label refusal to its key, whose English is the refusal', () => {
+    expect(saleErrorText(t, discardLegNotRefundable())).toBe('T:pos_sale.discard_leg_not_refundable');
+    expect(catalogue['pos_sale.discard_leg_not_refundable']).toBe(discardLegNotRefundable());
+  });
+
+  it('(b) renders the method-labelled refusal in the same English under the real catalogue', () => {
+    expect(saleErrorText(withOptions, discardLegNotRefundable('Visa'))).toEqual({
+      key: 'pos_sale.discard_leg_not_refundable_method',
+      options: { method: 'Visa' },
+    });
+    const { result } = renderHook(() => useT());
+    expect(saleErrorText(result.current, discardLegNotRefundable('Visa'))).toBe(discardLegNotRefundable('Visa'));
+  });
+
+  it('(c) renders the method-labelled refusal in French with the method in it', () => {
+    const fr = { fr: { 'pos_sale.discard_leg_not_refundable_method': '{method} ne peut pas être remboursé depuis la caisse.' } };
+    const { result } = renderHook(() => useT(), {
+      wrapper: ({ children }) => createElement(I18nProvider, { locale: 'fr', resources: fr, children }),
+    });
+    expect(saleErrorText(result.current, discardLegNotRefundable('Visa'))).toBe('Visa ne peut pas être remboursé depuis la caisse.');
+  });
+
+  it('(d) the reopen leg refusal still maps to the reopen keys, not the discard ones', () => {
+    expect(saleErrorText(withOptions, reopenLegNotRefundable('Visa'))).toEqual({
+      key: 'pos_sale.reopen_leg_not_refundable_method',
+      options: { method: 'Visa' },
+    });
+    expect(saleErrorText(t, reopenLegNotRefundable())).toBe('T:pos_sale.reopen_leg_not_refundable');
   });
 });
 

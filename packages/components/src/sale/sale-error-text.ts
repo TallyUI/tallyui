@@ -11,6 +11,7 @@ import {
   TENDER_GATE_FAILED, TENDER_SALE_CHANGED, VOID_LATER_CASH_FIRST,
   ACTIVE_SALE_HAS_PAYMENT, ADDRESS_ZONE_UNKNOWN, AFTER_CLOSE_PAYMENTS_CHANGED, COUPONS_NEED_CONNECTION, COUPONS_UNSUPPORTED, PARKED_PAYMENT_IN_MOTION,
   REOPENED_NOT_LOADED, SPLIT_FIXED_DISCOUNT, SPLIT_PART_QUANTITY, STORE_ORDER_OPEN_HERE, TAX_EXEMPT_REOPEN_REFUSED, TAX_IDS_INVALID, UPDATE_UNSENDABLE_MESSAGE,
+  discardLegNotRefundable,
 } from '@tallyui/pos';
 import type { useT } from '../i18n';
 
@@ -99,11 +100,17 @@ const KEYS = new Map<string, string>([
 
 /** The text after the no-label leg refusal's default label: `reopenLegNotRefundable(title)` ends with it. */
 const LEG_TAIL = REOPEN_LEG_NOT_REFUNDABLE.slice('This payment method'.length);
+/** The discard pay-back's no-label leg refusal (`discardLegNotRefundable()`), and the text after its default label. */
+const DISCARD_LEG_NOT_REFUNDABLE = discardLegNotRefundable();
+const DISCARD_TAIL = DISCARD_LEG_NOT_REFUNDABLE.slice('This payment method'.length);
 
 /** The sale's error as the cashier reads it: a core refusal with a catalogue key is translated; any other shows as given. */
 export function saleErrorText(t: ReturnType<typeof useT>, error: string): string {
+  // Each no-label leg refusal matches exactly before its labelled tail; the two tails differ, so no text matches both.
   const key = KEYS.get(error);
   if (key) return t(key);
+  if (error === DISCARD_LEG_NOT_REFUNDABLE) return t('pos_sale.discard_leg_not_refundable');
   if (error.endsWith(LEG_TAIL)) return t('pos_sale.reopen_leg_not_refundable_method', { method: error.slice(0, -LEG_TAIL.length) });
+  if (error.endsWith(DISCARD_TAIL)) return t('pos_sale.discard_leg_not_refundable_method', { method: error.slice(0, -DISCARD_TAIL.length) });
   return error;
 }

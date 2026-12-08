@@ -308,6 +308,8 @@
 	"pos_sale.reopen_server_leg": "The refund would come out of a card payment taken on the reader, which can't be part-refunded here. Ask a manager.",
 	"pos_sale.reopen_leg_not_refundable": "This payment method can't give a part refund, so this item can't be removed. Ask a manager.",
 	"pos_sale.reopen_leg_not_refundable_method": "{method} can't give a part refund, so this item can't be removed. Ask a manager.",
+	"pos_sale.discard_leg_not_refundable": "This payment method can't be refunded from the till. Ask a manager.",
+	"pos_sale.discard_leg_not_refundable_method": "{method} can't be refunded from the till. Ask a manager.",
 	"pos_sale.reopen_discard_pay_back": "This sale was paid. Pay the customer back to discard it.",
 	"pos_sale.reopen_discard_pay_back_unavailable": "This sale can only be discarded with a pay-back when every item on it can no longer be sold, or it carries a coupon.",
 	"pos_sale.discard_server_leg": "This sale was paid on the card reader, so it can't be paid back here. Ask a manager.",
