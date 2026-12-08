@@ -18,7 +18,9 @@ const LABELS: Record<TileField, string> = {
   sku: 'common.sku', barcode: 'common.barcode', stock: 'common.stock',
 };
 /** Each table column's catalogue key, v2's `use-ui-label.ts`. */
-const COLUMN_LABELS: Record<TableColumnChoice, string> = { sku: 'common.sku', barcode: 'common.barcode', type: 'common.type', stock: 'common.stock' };
+const COLUMN_LABELS: Record<TableColumnChoice, string> = {
+  sku: 'common.sku', barcode: 'common.barcode', type: 'common.type', stock: 'common.stock', category: 'common.categories',
+};
 /** Each line under the name, v2's `ui_settings.*_under_the_name`. */
 const UNDER_NAME_LABELS: Record<UnderNameLine, string> = {
   stock: 'ui_settings.stock_under_the_name', sku: 'ui_settings.sku_under_the_name',

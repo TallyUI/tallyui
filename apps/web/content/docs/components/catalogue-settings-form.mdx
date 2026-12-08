@@ -36,7 +36,7 @@ The form is WCPOS v2's product settings. Tile Size starts with an Auto switch: w
 
 The two settings live in different stores, so the form has two callbacks: `gridColumns` belongs to the app's catalogue view state, and `tileFields` is saved per device through `setSetting`. The form is controlled: each switch emits a fresh, full `TileFields` and the form stores nothing. With `showReset`, a Restore Default Settings button at the end emits `'auto'` and `DEFAULT_TILE_FIELDS`.
 
-The Columns section is drawn only when `onTableColumnsChange` is given, and sets the table view's columns, saved per device as `catalogue.tableColumns` and passed to `usePosProductColumns`. It has a switch each for the SKU, Barcode, Type and Stock columns, all off by default as in v2; Product Name and Price always show. Under Product Name, four switches choose the lines under the name: Stock and Categories are on by default, SKU and Barcode off. Each switch emits a fresh, full `CatalogueTableColumns`.
+The Columns section is drawn only when `onTableColumnsChange` is given, and sets the table view's columns, saved per device as `catalogue.tableColumns` and passed to `usePosProductColumns`. It has a switch each for the SKU, Barcode, Type, Stock and Categories columns. The first four are off by default as in v2; Categories is a TallyUI addition, also off; Product Name and Price always show. Under Product Name, four switches choose the lines under the name: Stock and Categories are on by default, SKU and Barcode off. Each switch emits a fresh, full `CatalogueTableColumns`.
 
 ## Props
 

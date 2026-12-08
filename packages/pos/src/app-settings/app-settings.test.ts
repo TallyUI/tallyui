@@ -234,7 +234,7 @@ describe('app settings', () => {
     it("TC1: defaults to v2's table columns", async () => {
       expect(DEFAULT_APP_SETTINGS['catalogue.tableColumns']).toBe(DEFAULT_CATALOGUE_TABLE_COLUMNS);
       const v2 = {
-        show: { sku: false, barcode: false, type: false, stock: false },
+        show: { sku: false, barcode: false, type: false, stock: false, category: false },
         underName: { stock: true, sku: false, barcode: false, categories: true },
       };
       expect(DEFAULT_CATALOGUE_TABLE_COLUMNS).toEqual(v2);
@@ -246,7 +246,7 @@ describe('app settings', () => {
         show: { sku: true, name: false, bogus: true }, underName: { categories: false, barcode: 'yes' }, extra: 1,
       }) });
       expect(await read()).toEqual({
-        show: { sku: true, barcode: false, type: false, stock: false },
+        show: { sku: true, barcode: false, type: false, stock: false, category: false },
         underName: { stock: true, sku: false, barcode: false, categories: false },
       });
     });
