@@ -7479,8 +7479,8 @@ interface OrderCreatePayload {
 
 ## ADR-095 Edit products in place: an optional, online `TallyConnector.productEdit?` that refuses conflicts (parity row 11)
 
-- **Date:** 2026-11-28 · **Status:** Accepted (front desk ruling, 2026-11-28) · **Relates to:** ADR-081 and ADR-093,
-  the optional online surface model.
+- **Date:** 2026-11-28 · **Status:** Accepted (front desk ruling, 2026-11-28); amended 2026-12-08 by d9 (catalogue
+  fields, front desk ruling, 2026-12-08) · **Relates to:** ADR-081 and ADR-093, the optional online surface model.
 - **Context:** Parity row 11 asks for a cashier to correct a price or a stock count from the products screen. The
   products collection is replicated pull-only from the store, so a local write would be lost on the next pull, and
   a store value can move between the till's pull and the cashier's edit. Each platform keeps prices and stock its own
@@ -7538,6 +7538,52 @@ interface OrderCreatePayload {
        record with `from`. If equal, retry the write once with the fresh revision; if different, return a conflict.
      - Vendure: later, fixtures only.
      - Shopify: none.
+  9. **Catalogue fields (amendment, 2026-12-08, parity VP-10.2n).** The product edit sheet adds five fields to the
+     same surface: `name`, `sku`, `status`, `categories` and `meta`. Each is optional in the snapshot and follows
+     d1 to d8 unchanged: no local write, one field per call, `from` and `to`, the d3 table, no overwrite, and the
+     `editProducts` permission. A connector puts a key in the snapshot only for a field it can write to exactly one
+     record of that target; an absent key means the field is read-only on that target. The desk ruled: "taxClass and
+     JSON leave the change list. JSON stays the read-only tab." and "name, sku, status, categories, meta are optional
+     fields, absent means read-only, each connector declares only what it honours."
+
+     | Field | Snapshot key | Change | Invalid when |
+     |---|---|---|---|
+     | name | `name: { value: string }` | `{ field: 'name'; from: string; to: string }` | `to` is empty or only whitespace |
+     | sku | `sku: { value: string \| null }` | `{ field: 'sku'; from: string \| null; to: string \| null }` | `to` is an empty string (clearing is `null`) |
+     | status | `status: { value: string; options: { value: string; label: string; leavesTill: boolean }[] }` | `{ field: 'status'; from: string; to: string }` | `to` is not one of the fresh snapshot's `options` |
+     | categories | `categories: { ids: string[] }` | `{ field: 'categories'; from: string[]; to: string[] }` | `to` holds an empty or repeated id |
+     | meta | `meta: { values: Record<string, string> }` | `{ field: 'meta'; key: string; from: string \| null; to: string \| null }` | `key` is empty |
+
+     - **status** uses the platform's own values and labels, as the order status does. `leavesTill` marks a value
+       that takes the product off the till on the next pull (WooCommerce: any value other than `publish`). The desk
+       ruled: "a change that takes the product off the till (Woo non-publish) asks for confirmation in the sheet and
+       says so in plain words before saving; conformance pins that the product then leaves the till on the next pull
+       without an error." The status check runs after the d3 `not_found` and absent rows, because it needs the
+       fresh snapshot.
+     - **sku** is a product field only where the platform keeps one sku on the product (WooCommerce simple
+       products). Where sku lives on the variant (Medusa, Vendure, WooCommerce variations) the key appears only on
+       the variant target. The desk ruled: "the sheet edits it on the variant row, never as a product field that
+       silently writes nothing." A store refusal, such as a duplicate sku, is the store's error, not a conflict.
+     - **categories** compares `from`, `to` and the fresh ids as sets: order and the store's sort do not matter.
+       The names shown come from the host's categories collection. On Vendure the field maps to collections, and
+       the sheet labels it with the connector's own word.
+     - **meta** edits one key per call. `values` holds only keys that bind to exactly one string value and that
+       the platform does not treat as internal (WooCommerce: a leading underscore). A missing key compares as
+       `null`, so `from: null` creates the key and `to: null` deletes it. A repeated or non-string key is left out of
+       `values` and stays visible only in the JSON tab.
+     - **taxClass is not offered.** Medusa has no product tax class (tax is set by tax-rate rules), and a tax class
+       changes the tax on every later sale. A later row may bring it back with its own amendment.
+     - **JSON** stays `RecordTabs`' read-only tab, last after the host's tabs, as v2's record dialog has it.
+     - **The sheet** follows v2's product edit modal for taste. The desk ruled: "v2 is the taste reference, not a
+       parity list, and nothing v2 offers is removed from what the sheet can show." A field the target cannot
+       write is shown read-only, never hidden because it cannot be saved. Each field saves on its own explicit
+       action; v2's auto-save writes its local database, which d1 forbids.
+     - **Per platform.** Each connector adds these fields in its own slice, with its own fixtures and, for Medusa,
+       the same per-release proof as C1. Shopify: no write path, so every field is read-only and there is no
+       connector work (paused).
+     - **Slices.** S0 this amendment; S1 core types, `decideProductEdit` and the conformance suite; S2 the
+       `@tallyui/pos` edit controller; S3 the `ProductEditSheet` component and its docs page; S4 the demo and e2e.
+       Each slice adds only these fields and no other field type.
 
 ## ADR-096 Display token renewal: an optional `DisplaySignalling.renew?` with a short overlap (amends ADR-085 d4, d6)
 
