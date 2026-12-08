@@ -7,7 +7,6 @@ import {
   denominationTotal,
   parseMinor,
   validAmount,
-  varianceText,
 } from '@tallyui/pos';
 
 import { useCurrencySymbol, useFormatMoney, useMoneyFormat, minorUnitDigits } from '@tallyui/core';
@@ -28,6 +27,13 @@ import { Text } from '../ui/text';
 import { DenominationGrid, TenderAmountField } from './count-fields';
 
 const AMOUNT_LABEL_ID = 'count-amount-label';
+
+/** The count's result band by variance sign, as v2's (words capitalised as v2's; no icon, TallyUI has no arrow glyphs). */
+const BAND = {
+  bad: { band: 'bg-bad-bg', text: 'text-destructive-text', word: 'Short' },
+  ok: { band: 'bg-ok-bg', text: 'text-ok', word: 'Over' },
+  muted: { band: 'bg-muted', text: 'text-muted-foreground', word: 'Exact' },
+} as const;
 
 /** The exact refusal shown when Close is over `varianceThreshold` and the host gives no `approve` (the Front desk, 2026-09-28). */
 export const APPROVAL_REQUIRED_TEXT = 'Manager approval needed. Ask a manager to approve, or count again.';
@@ -93,7 +99,7 @@ async function saving(call: () => Promise<unknown>) {
 /**
  * Counts the drawer at close, keypad first as v2: the cash amount typed by its keypad (which folds
  * away once a valid amount loses focus) or by notes and coins (a section closed by default), other
- * tenders kept as typed, a live variance line, and Close (gated by `approve` over threshold, then
+ * tenders kept as typed, a live Expected and Short / Over / Exact result box, and Close (gated by `approve` over threshold, then
  * `onPrint` when given), a header back button (Back to selling), and an optional Cancel. Keypad and fold: WCPOS v2 (monorepo main) `register-count.tsx`.
  * Port provenance (ADR-032 amendment 1): WCPOS `next` `3b5331b5c` `register-count.tsx` (LEDGER
  * 59, 60, 65, 67). Leaves out WCPOS's ApproveSheet and server-demanded `approval_required`
@@ -134,6 +140,7 @@ export function RegisterCount({ register, currency, approve, onPrint, failureTex
   const valid = usingTiles || (cashCanonical !== undefined && validAmount(cashCanonical, digits));
   const amountMinor = usingTiles ? tilesTotal : valid && cashCanonical !== undefined ? parseMinor(cashCanonical, digits) : NaN;
   const variance = countVariance(amountMinor, expected.cash ?? 0);
+  const tone = variance < 0 ? 'bad' : variance > 0 ? 'ok' : 'muted';
   const needsApproval = valid && closeNeedsApproval(amountMinor, expected.cash ?? 0, varianceThreshold);
 
   const otherMethods = Object.keys(expected).filter((method) => method !== 'cash');
@@ -301,15 +308,18 @@ export function RegisterCount({ register, currency, approve, onPrint, failureTex
           <Text testID="count-tap-to-change" className="text-muted-foreground">Tap the amount to edit it</Text>
         )}
         </View>
+        {/* v2's result box: Expected, then a tinted band with the word and the unsigned amount. */}
         {!blind && valid && (
-          <Text testID="count-variance" className="min-h-11 tabular-nums">
-            {`Expected ${formatMoney({ amount: expected.cash ?? 0, currency })} · ${varianceText(
-              variance,
-              digits,
-              (major) => formatMoney({ amount: Math.round(major * 10 ** digits), currency }) ?? '',
-              varianceWord,
-            )}`}
-          </Text>
+          <View testID="count-result" className="overflow-hidden rounded-lg border border-border">
+            <View className="min-h-11 flex-row items-center justify-between px-3">
+              <Text className="text-muted-foreground">Expected</Text>
+              <Text testID="count-expected" className="tabular-nums">{formatMoney({ amount: expected.cash ?? 0, currency })}</Text>
+            </View>
+            <View testID="count-band" className={cn('min-h-11 flex-row items-center justify-between px-3', BAND[tone].band)}>
+              <Text testID="count-result-word" className={cn('font-semibold', BAND[tone].text)}>{BAND[tone].word}</Text>
+              <Text testID="count-variance" className="font-semibold tabular-nums">{formatMoney({ amount: Math.abs(variance), currency })}</Text>
+            </View>
+          </View>
         )}
         {/* v2's count note, blind or not; the store keeps a blank one as null. */}
         <Label testID="count-note-label" nativeID="count-note-label">Note</Label>
