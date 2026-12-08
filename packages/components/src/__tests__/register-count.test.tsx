@@ -6,7 +6,7 @@
 //
 // Not ported (5), each for the reason given:
 // - 'shows short and exact with check': no `count-exact` checkmark icon in this design — only
-//   the variance line's wording (covered by 'labels the amount field...' below).
+//   the result band's word (covered by 'labels the amount field...' and 'result band' below).
 // - 'blind cashier sees neither expected nor local manager line': this design keeps the approval
 //   gate active while blind (dropping WCPOS's server-demanded `approval_required` would otherwise
 //   leave a blind count with no gate at all over threshold) — see 'blind mode hides the variance
@@ -18,12 +18,21 @@
 //   (`approval_required`) is registers job c2, out of scope here.
 // - the `it.each` unsynced-sales pluralization: `unsyncedCount` is an outbox field
 //   `useRegisterSession` itself never ported (no outbox yet); there is nothing to pluralize.
+import * as React from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MoneyFormatProvider } from '@tallyui/core';
 import type { PosOrderPayment } from '@tallyui/pos';
 import { APPROVAL_REQUIRED_TEXT, RegisterCount, type RegisterCountProps } from '../register/register-count';
 import { createRegisterDb, RegisterHarness, seedSession, type RegisterDb } from './register-harness';
+
+// react-native-web atomizes className into hashed classes, so copy it to a data attribute (the result band's tone).
+vi.mock('react-native', async (importOriginal) => {
+  const rn = await importOriginal<typeof import('react-native')>();
+  const withClass = (Base: React.ElementType) =>
+    React.forwardRef((props: { className?: string }, ref) => <Base ref={ref} {...props} dataSet={{ class: props.className }} />);
+  return { ...rn, View: withClass(rn.View) };
+});
 
 let db: RegisterDb;
 beforeEach(async () => {
@@ -129,14 +138,86 @@ it('disables Back to selling and Cancel while a close is in flight', async () =>
   );
 });
 
-it('labels the amount field, and shows a live variance line against the expected float', async () => {
+it('labels the amount field, and shows a live result band against the expected float', async () => {
   await renderCounting();
   expect(screen.getByTestId('count-amount-label').textContent).toBe('Cash counted, float included');
   expect(screen.getByTestId('count-amount').getAttribute('aria-label')).toBe('Cash counted, float included');
   enter('63.30');
-  expect(screen.getByTestId('count-variance').textContent).toBe('Expected €100.00 · €36.70 short');
+  expect(screen.getByTestId('count-result-word').textContent).toBe('Short');
+  expect(screen.getByTestId('count-variance').textContent).toBe('€36.70');
   enter('100.00');
-  expect(screen.getByTestId('count-variance').textContent).toContain('Exact');
+  expect(screen.getByTestId('count-result-word').textContent).toBe('Exact');
+});
+
+// v2's Expected / Short / Over box (monorepo main register-count.tsx:278-310); the harness expects €100.00 cash.
+describe('result band', () => {
+  const band = () => ({
+    expected: screen.getByTestId('count-expected').textContent,
+    word: screen.getByTestId('count-result-word').textContent,
+    amount: screen.getByTestId('count-variance').textContent,
+    classes: (screen.getByTestId('count-band').getAttribute('data-class') ?? '').split(' '),
+  });
+
+  it('B1: a short count reads Short with the unsigned amount on a bad band', async () => {
+    await renderCounting();
+    enter('63.30');
+    const shown = band();
+    expect(shown).toMatchObject({ expected: '€100.00', word: 'Short', amount: '€36.70' });
+    expect(shown.classes).toContain('bg-bad-bg');
+  });
+
+  it('B2: an over count reads Over on an ok band', async () => {
+    await renderCounting();
+    enter('105.00');
+    const shown = band();
+    expect(shown).toMatchObject({ expected: '€100.00', word: 'Over', amount: '€5.00' });
+    expect(shown.classes).toContain('bg-ok-bg');
+  });
+
+  it('B3: an exact count reads Exact with a zero amount on a muted band', async () => {
+    await renderCounting();
+    enter('100.00');
+    const shown = band();
+    expect(shown).toMatchObject({ expected: '€100.00', word: 'Exact', amount: '€0.00' });
+    expect(shown.classes).toContain('bg-muted');
+  });
+
+  it('B4: one minor unit over is Over, not Exact', async () => {
+    await renderCounting();
+    enter('100.01');
+    const shown = band();
+    expect(shown).toMatchObject({ word: 'Over', amount: '€0.01' });
+    expect(shown.classes).toContain('bg-ok-bg');
+  });
+
+  it('B5: a blind count shows no result box', async () => {
+    await renderCounting({ blind: true });
+    enter('50.00');
+    expect(screen.queryByTestId('count-result')).toBeNull();
+  });
+
+  it('B6: no result box until a valid amount is entered', async () => {
+    await renderCounting();
+    expect(screen.queryByTestId('count-result')).toBeNull();
+  });
+
+  it('B7: the band reads the denomination total', async () => {
+    await renderCounting();
+    openTiles();
+    fireEvent.click(screen.getByTestId('den-tile-5000'));
+    fireEvent.click(screen.getByTestId('den-tile-5000'));
+    expect(band()).toMatchObject({ word: 'Exact', amount: '€0.00' });
+  });
+
+  it('B8: a tender typed under Other tenders leaves the cash band unchanged', async () => {
+    const session = await renderCounting();
+    await sale('order-1', session.id, [{ method: 'external', amountMinor: 2200 }]);
+    enter('63.30');
+    await openTenders();
+    await waitFor(() => expect(screen.getByTestId('count-tender-external')).toBeTruthy());
+    fireEvent.change(screen.getByTestId('count-tender-external'), { target: { value: '10' } });
+    expect(band()).toMatchObject({ expected: '€100.00', word: 'Short', amount: '€36.70' });
+  });
 });
 
 it('frames the cash field as a large figure with the currency symbol', async () => {
@@ -243,7 +324,7 @@ it('no other tenders, no toggle', async () => {
   const session = await renderCounting();
   await sale('order-1', session.id, [{ method: 'cash', amountMinor: 500 }]);
   enter('1.00');
-  await waitFor(() => expect(screen.getByTestId('count-variance').textContent).toContain('€105.00'));
+  await waitFor(() => expect(screen.getByTestId('count-expected').textContent).toBe('€105.00'));
   expect(screen.queryByTestId('count-other-tenders')).toBeNull();
 });
 
