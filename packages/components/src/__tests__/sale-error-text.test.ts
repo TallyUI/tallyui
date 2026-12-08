@@ -15,17 +15,17 @@ const catalogue = en as Record<string, string>;
 describe('every refusal use-sale.ts exports has a catalogue key (ADR-102 points 3, 6, 7)', () => {
   const source = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../../../pos/src/sale/use-sale.ts'), 'utf8');
   const exported = pos as unknown as Record<string, unknown>;
-  const refusals = [...source.matchAll(/^export const ([A-Z][A-Z0-9_]*) =/gm)]
-    .map((match) => match[1])
-    .filter((name) => typeof exported[name] === 'string');
+  // A refusal is a constant whose source value is a string literal or the leg refusal; numbers and loggers are not.
+  const refusals = [...source.matchAll(/^export const ([A-Z][A-Z0-9_]*) = (?:['"]|reopenLegNotRefundable\()/gm)].map((match) => match[1]);
 
-  it('finds every refusal, as a string exported from @tallyui/pos', () => {
+  it('finds every refusal in the source', () => {
     expect(refusals.length).toBeGreaterThanOrEqual(65);
   });
 
   it('maps each refusal to a catalogue key whose English is the refusal', () => {
     const failures = refusals.flatMap((name) => {
-      const refusal = exported[name] as string;
+      const refusal = exported[name];
+      if (typeof refusal !== 'string') return [`${name}: not exported from @tallyui/pos`];
       const shown = saleErrorText(t, refusal);
       if (shown === refusal || !shown.startsWith('T:')) return [`${name}: no key`];
       const key = shown.slice('T:'.length);
