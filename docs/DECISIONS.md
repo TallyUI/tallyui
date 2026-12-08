@@ -8095,3 +8095,39 @@ interface OrderCreatePayload {
 - **Consequences.**
   - A reopened sale reuses its refused order's `clientPaymentId`s, so the store must accept a known `clientPaymentId` on a successor order (review Q5). That is store-side work, named in #1799.
   - The refund of a voided legacy leg happens outside the till, with the card provider. The till records only the void.
+
+## ADR-102 Translation: the i18next layer is ratified, the library ships English only, and refusals cross package seams as codes (VP-9.3)
+
+- **Date:** 2026-12-08 · **Status:** Accepted (front desk ruling, 2026-12-08). **Relates to:**
+  - VP-9.3 (`docs/v2-parity/PARITY.md`); WCPOS v2 `packages/core/src/contexts/translations/` (the reference);
+  - `apps/web/content/docs/components/i18n-provider.mdx`;
+  - the evidence, with file:line for every point below: `~/agent/handoff/tallyui-vets/2026-12-08-vp93-i18n-findings.md`.
+- **Ruling.** Front desk, 2026-12-08, verbatim: "(1) yes, ratify i18next as built with v2 key names, so WCPOS's existing translations can be reused by the WooCommerce app unchanged; say that reason in the ADR. (2) yes, English only in the library, no fetching, app passes locale and catalogues. (3) yes; couponRefusal's {code, params} is additive only: the existing English string stays in the same field so no consumer breaks, and the enforcing test fails on any pos refusal constant without a key. (4) yes. (5) yes, with money untouched on MoneyFormatProvider; add that a missing key falls back to English and never renders a raw key to a cashier. (6) yes: coverage and plural tests first, then the 8 slices, each two-way, 200 lines, no new dependency. Order the slices so the sale screen (268 strings) goes first."
+- **Context.**
+  - `@tallyui/components` already ships `I18nProvider` and `useT` (`packages/components/src/i18n/index.tsx`), a port of WCPOS v2's translations context. It uses i18next and react-i18next at the same versions as v2, an English catalogue of 338 keys (`i18n/locales/en/components.json`, 160 of them with v2's exact key names), `{name}` interpolation, `_one`/`_other` plurals and a `fr_CA` → `fr` → `en` fallback. 34 component files call `useT()`. No ADR covered it until this one.
+  - The port dropped what only WCPOS needs: the jsDelivr fetch from `wcpos/translations`, the catalogue cache in the WCPOS user database, and the WordPress and `expo-localization` locale lookup. The locale is a prop; without one, the device's.
+  - About 750 literal-string lines remain in `components/src` and about 290 in `pos/src`; the sale screen holds 268. pos exports 63 English refusal constants from `pos/src/sale/use-sale.ts`; `components/src/sale/sale-error-text.ts` maps 8 of them, and five call sites render the error as given. `couponRefusal` (`pos/src/sale/woocommerce/coupons.ts`) builds English from a code and params it already holds.
+  - Text, money and dates take their locale from three unjoined places, and three date sites hard-code `'en-GB'` (`ui/calendar/index.tsx`, `reports/date-range-menu.tsx`, `reports/hero.tsx`).
+- **Decision.**
+  1. **i18next as built, with v2's key names.** The catalogue stays i18next JSON, and a string that v2 has keeps v2's key, so WCPOS's existing translations can be reused by the WooCommerce app unchanged. No dependency-free translator in core and no props-only copy.
+  2. **The library ships English only and never fetches.** The app picks the locale and passes other languages' catalogues through `I18nProvider resources`, which merge over the bundled English. Where other languages come from is the app's business; a shared pipeline would be a later ADR.
+  3. **Refusals cross package seams as codes, additively.**
+     - pos keeps its exported refusal constants and their English values; hosts compare against them.
+     - components maps every exported pos refusal to a key (`saleErrorText` grows from 8 to all of them), and the sites that render an error as given go through it.
+     - `couponRefusal` gains `{ code, params }`. The existing English string stays in the same field, so no consumer breaks; components translates from the code.
+     - A test fails when pos exports a refusal constant that has no key.
+  4. **Store and connector data never goes through `t`:** product, line, payment-method, tax-line, status and tax-ID labels, the store's receipt i18n and the customer display's `config.i18n` stay as given. Connector-written UI copy (auth field labels, order-edit `reason` sentences) is not store data: it becomes keys under `connector.<id>.…`, shipped by the connector as an English fragment the app merges into `resources`.
+  5. **One UI locale for text and dates; money is untouched.** Dates and relative times read the `I18nProvider` locale (a `useLocale()` beside `useT()`), and the `'en-GB'` hard-codes go. Money stays on `MoneyFormatProvider`, unchanged.
+  6. **A cashier never sees a raw key.** A key missing from the chosen language falls back to English through the `fallbackLng: 'en'` chain. A key missing from English fails the build: the coverage test (next point) checks every literal `t('…')` key, and a key built at runtime is taken only from a typed list that the same test enumerates.
+  7. **Guard rails first, then the sale screen.**
+     - Slice 1: the key-coverage test, v2's plural-shape test (every plural base has `_other`; `_one` keeps `{count}`), and the stale line in `i18n-provider.mdx` that says only the tender pane is translated.
+     - Then the sale screen (268 strings), in this order: pos refusals mapped (point 3); cart and line editing; catalogue and search; sale tabs and parking; orders list and sync status; receipt sheet and customer-display pairing; one locale for dates (point 5).
+     - Settings, register and reports follow in the same pattern after the sale screen.
+     - Each slice is two-way, at most 200 lines, and adds no dependency.
+  - Tests keep rendering without a provider and asserting the English wording. Key-returning `t` mocks, which v2 uses in 317 files, are not adopted, because they leave the wording untested.
+- **Consequences.**
+  - No wire, storage or public API change in any slice; the refusal constants and `couponRefusal`'s English field keep their values.
+  - i18next and react-i18next stay `dependencies`, not peers. `useT` passes its own instance, so an app on another react-i18next major gets a working second copy at a bundle cost.
+  - A server render without `locale` takes the server's locale; an SSR app must always pass `locale`. The provider page says so.
+  - Plurals rely on `Intl.PluralRules`. Its support on the platform apps' Hermes versions is checked in slice 1.
+  - Not decided here: other languages' source and pipeline, and how medusapos and vendurepos choose their locale (their own repos).
