@@ -7557,9 +7557,13 @@ interface OrderCreatePayload {
      | meta | product | `meta: { values: Record<string, string>; locked: string[]; lockedPrefixes: string[] }` | `{ field: 'meta'; key: string; from: string \| null; to: string \| null }` | `key` is empty, has leading or trailing space, is in the fresh `locked`, or starts with one of the fresh `lockedPrefixes` |
 
      - **Check order.** The rows of d3 that need only the change run first. A check that needs the fresh snapshot
-       (status and categories options, meta `locked` and `lockedPrefixes`) runs just before the write, after `already` and the `from`
+       (status and categories options) runs just before the write, after `already` and the `from`
        compare, as ADR-100's `decideOrderEdit` does with its status options. A resend after a saved change
-       therefore answers `already`. `options` always include the current value.
+       therefore answers `already`. `options` always include the current value. The meta `locked` and
+       `lockedPrefixes` check is the exception: it runs on the fresh snapshot before the compare and before
+       `already`, because a locked key is not in `values`, so a change with `to: null` would otherwise answer
+       `already` for a key the store still holds. A locked or internal key is refused `invalid` whatever its
+       `from` and `to`.
      - **name** is sent as the sheet built it: the sheet trims it before building the change. A variant target has
        no name and no categories, as in v2's variation form.
      - **status** uses the platform's own values and labels, as the order status does. It is a product field

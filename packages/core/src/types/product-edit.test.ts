@@ -207,6 +207,8 @@ describe('decideProductEdit: catalogue fields', () => {
     });
     it.each(['tags', '_new'])('refuses the locked or internal key %s', (key) => {
       expect(decide({ field: 'meta', key, from: null, to: 'x' }, fresh)).toEqual(invalid);
+      // A locked key is not in `values`, so without the lock check first this would answer `already`.
+      expect(decide({ field: 'meta', key, from: null, to: null }, fresh)).toEqual(invalid);
     });
     it.each([' colour', ''])('refuses the key %o, even before a missing target', (key) => {
       expect(decide({ field: 'meta', key, from: 'red', to: 'blue' }, fresh)).toEqual(invalid);
