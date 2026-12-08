@@ -12,7 +12,20 @@ interface RowKeyEvent {
 // A control inside a row keeps its own keys (Enter on the "Open order" chevron or a host chip).
 const CONTROL = 'button,[role="button"],[role="checkbox"],[role="switch"],[role="combobox"],[role="radio"],[role="tab"],[role="menuitem"],[role="link"],input,textarea,select,a,[contenteditable]';
 
-/** Roving focus over a list's rows on the web: ↑/↓ move between `ids`, Enter opens the focused one. */
+/**
+ * Roving focus over a list's rows on the web: ↑/↓ move between `ids`, Enter opens the focused one.
+ * `open(id)` runs on Enter; `scroll(id)` runs after a keyboard move, to bring that row into view.
+ *
+ * Wiring, as `OrderTable` does it:
+ * - each row: `tabIndex={id === focusId ? 0 : -1}`, `onFocus={() => focusFrom(id)}`,
+ *   `ref={(node) => focusRow(id, node)}` and `dataSet={{ orderRow: id }}`. The dataSet is required
+ *   when the row is itself a Pressable (role button): `onKeyDown` ignores keys from inside a control
+ *   unless that control carries `data-order-row`, so without it the row's own keys are dropped;
+ * - the list container: `onKeyDown={onKeyDown}`. It is `undefined` off the web, where there is no
+ *   key handling;
+ * - `ring` says whether to draw the focus ring on the focused row: true after a keyboard move,
+ *   false after a click focused it.
+ */
 export function useRowKeyboard(ids: readonly string[], open: (id: string) => void, scroll: (id: string) => void) {
   // Rows can shift in a live list; v2 holds an index and can open the wrong order.
   const [focusId, setFocusId] = useState<string | null>(null);
@@ -57,3 +70,6 @@ export function useRowKeyboard(ids: readonly string[], open: (id: string) => voi
   };
   return { focusId, ring, focusFrom, focusRow, onKeyDown: Platform.OS === 'web' ? onKeyDown : undefined };
 }
+
+/** What `useRowKeyboard` returns: the focused row, whether to ring it, and the row and container handlers. */
+export type RowKeyboard = ReturnType<typeof useRowKeyboard>;
