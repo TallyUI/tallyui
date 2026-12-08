@@ -1,7 +1,8 @@
-// A fake in-memory ProductEdit, not a platform. Medusa supplies the display traits only.
+// A fake in-memory ProductEdit for the table and the edit sheet, not a platform. Medusa supplies the display traits only.
+import { useState } from 'react';
 import { View } from 'react-native';
 import { Stack } from 'expo-router';
-import { Button, ProductTable, Text, useProductsScreenColumns } from '@tallyui/components';
+import { Button, ProductEditSheet, ProductTable, Text, useProductsScreenColumns, type ProductTableColumn } from '@tallyui/components';
 import { medusaConnector } from '@tallyui/connector-medusa';
 import { ConnectorProvider, decideProductEdit, type Cashier, type ProductEdit, type ProductEditSnapshot } from '@tallyui/core';
 import { useProductEdit } from '@tallyui/pos';
@@ -18,29 +19,49 @@ const products = [
   { id: 'tee', title: 'Organic Tee', status: 'published',
     variants: ['XS', 'S', 'M', 'L', 'XL'].map((size, index) => ({ id: 'tee-' + size, title: size, sku: 'TEE-' + size, prices: price(25), ...tracked(index * 3) })) },
 ];
+type Product = typeof products[number];
 
 function targetOf(doc: unknown) {
-  const product = doc as typeof products[number];
+  const product = doc as Product;
   return product.variants.length === 1 ? { productId: product.id, variantId: product.variants[0].id } : null;
 }
+/** The sheet edits the product itself. */
+const productTargetOf = (doc: unknown) => ({ productId: (doc as Product).id });
 
 const basis = { currency: 'EUR', taxInclusive: false };
+// Product records carry the catalogue fields; a SKU is edited on the variant, as on Medusa, so they give its reason instead.
+const catalogue = (name: string, ids: string[]): ProductEditSnapshot => ({
+  name: { value: name },
+  status: { value: 'published', options: [{ value: 'published', label: 'Published', leavesTill: false }, { value: 'draft', label: 'Draft', leavesTill: true }] },
+  categories: { ids, options: [{ id: 'hats', name: 'Hats' }, { id: 'scarves', name: 'Scarves' }, { id: 'winter', name: 'Winter' }], label: 'Categories' },
+  meta: { values: { origin: 'Scotland' }, locked: ['_sync_hash'], lockedPrefixes: ['_'] },
+  readOnly: { sku: { reason: 'The SKU is edited on the variant.' } },
+});
+// One record map, keyed by variant id for a variant and by product id for a product.
 const store: Record<string, ProductEditSnapshot> = {
   'beanie-grey': { basePrice: { amount: 1800, ...basis }, stockOnHand: { quantity: 52, location: { id: 'shop', name: 'Shop' } } },
   'scarf-red': { basePrice: { amount: 6000, ...basis }, salePrice: { amount: null, ...basis } },
+  beanie: catalogue('Wool Beanie', ['hats', 'winter']),
+  scarf: catalogue('Cashmere Scarf', ['scarves']),
 };
 let storeEditsNext = false;
+let storeRenamesNext = false;
 const productEdit: ProductEdit = {
-  async read(_context, { variantId }) {
+  async read(_context, { productId, variantId }) {
     await new Promise((resolve) => setTimeout(resolve, 150));
-    return variantId && store[variantId] ? { ...store[variantId] } : null;
+    const record = store[variantId ?? productId];
+    return record ? { ...record } : null;
   },
-  async update(_context, { variantId }, change) {
+  async update(_context, { productId, variantId }, change) {
     await new Promise((resolve) => setTimeout(resolve, 150));
-    const fresh = (variantId && store[variantId]) || null;
+    const fresh = store[variantId ?? productId] || null;
     if (storeEditsNext) {
       if (fresh?.basePrice) fresh.basePrice = { ...fresh.basePrice, amount: fresh.basePrice.amount + 100 };
       storeEditsNext = false;
+    }
+    if (storeRenamesNext && fresh?.name) {
+      fresh.name = { value: fresh.name.value + ' Classic' };
+      storeRenamesNext = false;
     }
     const decision = decideProductEdit(change, fresh && { ...fresh });
     if (!('action' in decision)) return decision;
@@ -49,6 +70,17 @@ const productEdit: ProductEdit = {
       case 'salePrice': fresh!.salePrice = { ...change.basis, amount: change.to }; break;
       case 'stockOnHand': fresh!.stockOnHand = { ...fresh!.stockOnHand, quantity: change.to }; break;
       case 'manageStock': fresh!.manageStock = { value: change.to }; break;
+      case 'name': fresh!.name = { value: change.to }; break;
+      case 'sku': fresh!.sku = { value: change.to }; break;
+      case 'status': fresh!.status = { ...fresh!.status!, value: change.to }; break;
+      case 'categories': fresh!.categories = { ...fresh!.categories!, ids: change.to }; break;
+      case 'meta': {
+        const values = { ...fresh!.meta!.values };
+        if (change.to === null) delete values[change.key];
+        else values[change.key] = change.to;
+        fresh!.meta = { ...fresh!.meta!, values };
+        break;
+      }
     }
     return { status: 'saved', snapshot: { ...fresh } };
   },
@@ -58,14 +90,32 @@ const context = { connectorId: 'medusa', baseUrl: 'https://demo.invalid', header
 
 function Table() {
   const edit = useProductEdit({ productEdit, context, cashier, targetOf });
+  const sheetEdit = useProductEdit({ productEdit, context, cashier, targetOf: productTargetOf });
   const columns = useProductsScreenColumns({ edit: edit ?? undefined });
+  const [editing, setEditing] = useState<Product | null>(null);
+  // Not onSelect: the table drops the product-row testIDs when rows are pressable.
+  const editColumn: ProductTableColumn<Product> = {
+    id: 'edit', header: 'Edit', hideHeader: true,
+    render: (doc) => (
+      <Button variant="outline" size="sm" testID={'products-edit-open-' + doc.id} accessibilityLabel={'Edit ' + doc.title} onPress={() => setEditing(doc)}>
+        <Text>Edit</Text>
+      </Button>
+    ),
+  };
   return (
     <View className="flex-1 bg-background" testID="products-edit">
       <Stack.Screen options={{ title: 'Products edit' }} />
       <Button testID="products-edit-store-change" onPress={() => { storeEditsNext = true; }}>
         <Text>Change the store price before the next save</Text>
       </Button>
-      <ProductTable items={products} columns={columns} />
+      <Button testID="products-edit-store-rename" onPress={() => { storeRenamesNext = true; }}>
+        <Text>Change the store name before the next save</Text>
+      </Button>
+      <ProductTable items={products} columns={[...columns, editColumn]} />
+      {editing && sheetEdit ? (
+        <ProductEditSheet doc={editing} edit={sheetEdit} traits={medusaConnector.traits.product} open
+          onOpenChange={(open) => { if (!open) setEditing(null); }} currencySymbol="€" />
+      ) : null}
     </View>
   );
 }

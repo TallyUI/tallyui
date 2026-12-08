@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
 test.use({ viewport: { width: 1280, height: 800 } });
 test.beforeEach(async ({ page }) => {
@@ -78,4 +78,90 @@ test('leaves the multi-variant row read-only', async ({ page }) => {
   const row = page.getByTestId('product-row-tee');
   await expect(row).toBeVisible();
   await expect(row.getByTestId('product-edit-basePrice')).toHaveCount(0);
+});
+
+test.describe('the edit sheet', () => {
+  const sheet = (page: Page) => page.getByTestId('product-edit-sheet');
+  async function openSheet(page: Page, id: string) {
+    await page.getByTestId('products-edit-open-' + id).click();
+    await expect(sheet(page)).toBeVisible();
+    await expect(page.getByTestId('product-edit-sheet-busy')).toHaveCount(0);
+  }
+  async function closeSheet(page: Page) {
+    await page.keyboard.press('Escape');
+    await expect(sheet(page)).toHaveCount(0);
+  }
+
+  test('opens the sheet from a row and saves a name', async ({ page }) => {
+    await openSheet(page, 'beanie');
+    const name = page.getByTestId('product-edit-sheet-input-name');
+    await expect(name).toHaveValue('Wool Beanie');
+    await name.fill('Wool Hat');
+    await page.getByTestId('product-edit-sheet-save-name').click();
+    await expect(page.getByTestId('product-edit-sheet-save-name')).toBeDisabled();
+    await expect(page.getByTestId('product-edit-sheet-busy')).toHaveCount(0);
+    await expect(name).toHaveValue('Wool Hat');
+    await expect(page.getByTestId('product-edit-sheet-notice-name')).toHaveCount(0);
+    await expect(page.getByTestId('product-row-beanie')).toContainText('Wool Beanie');
+    await closeSheet(page);
+    await openSheet(page, 'beanie');
+    await expect(name).toHaveValue('Wool Hat');
+  });
+
+  test("shows the store's name on a conflict and saves nothing", async ({ page }) => {
+    await page.getByTestId('products-edit-store-rename').click();
+    await openSheet(page, 'beanie');
+    const name = page.getByTestId('product-edit-sheet-input-name');
+    await expect(name).toHaveValue('Wool Beanie');
+    await name.fill('Wool Hat');
+    await page.getByTestId('product-edit-sheet-save-name').click();
+    const notice = page.getByTestId('product-edit-sheet-notice-name');
+    await expect(notice).toContainText('The store has changed this to');
+    await expect(notice).toContainText('Nothing was saved.');
+    await expect(notice).toContainText('Wool Beanie Classic');
+    await expect(name).toHaveValue('Wool Hat');
+    await closeSheet(page);
+    await openSheet(page, 'beanie');
+    await expect(name).toHaveValue('Wool Beanie Classic');
+  });
+
+  test('asks before a status that takes the product off the till', async ({ page }) => {
+    await openSheet(page, 'scarf');
+    const select = page.getByTestId('product-edit-sheet-status-select');
+    await expect(select).toContainText('Published');
+    await select.click();
+    await page.getByTestId('product-edit-sheet-status-select-draft').click();
+    await expect(select).toContainText('Draft');
+    await page.getByTestId('product-edit-sheet-save-status').click();
+    const confirm = page.getByTestId('product-edit-sheet-status-confirm');
+    await expect(confirm).toBeVisible();
+    await expect(confirm).toContainText('Take this product off the till?');
+    await expect(confirm).toContainText("removes Cashmere Scarf from the till's product list");
+    await confirm.getByRole('button', { name: 'Cancel' }).click();
+    await expect(confirm).toHaveCount(0);
+    await closeSheet(page);
+    await openSheet(page, 'scarf');
+    await expect(select).toContainText('Published');
+  });
+
+  test("shows the SKU read-only with the store's reason", async ({ page }) => {
+    await openSheet(page, 'beanie');
+    await expect(page.getByTestId('product-edit-sheet-readonly-sku')).toContainText('The SKU is edited on the variant.');
+    await expect(page.getByTestId('product-edit-sheet-input-sku')).toHaveCount(0);
+  });
+
+  test("saves categories in the store's order", async ({ page }) => {
+    await openSheet(page, 'scarf');
+    const category = (id: string) => page.getByTestId('product-edit-sheet-category-' + id);
+    await expect(category('scarves')).toBeChecked();
+    await category('hats').click();
+    await page.getByTestId('product-edit-sheet-save-categories').click();
+    await expect(page.getByTestId('product-edit-sheet-save-categories')).toBeDisabled();
+    await expect(page.getByTestId('product-edit-sheet-busy')).toHaveCount(0);
+    await closeSheet(page);
+    await openSheet(page, 'scarf');
+    await expect(category('hats')).toBeChecked();
+    await expect(category('scarves')).toBeChecked();
+    await expect(category('winter')).not.toBeChecked();
+  });
 });
