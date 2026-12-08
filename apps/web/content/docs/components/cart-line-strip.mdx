@@ -1,0 +1,55 @@
+---
+title: CartLineStrip
+description: WCPOS v2's hidden strip under a cart row, with Remove and an optional Edit that the row slides onto
+---
+
+## Import
+
+```tsx
+import { CartLineStrip } from '@tallyui/components';
+```
+
+## Usage
+
+`children` is a render function. It receives `wrapTotal`, and the row wraps its Total cell's content with it, so the Total becomes the strip's press target. A [CartLine](/docs/components/cart-line) takes it as its `wrapTotal` prop, which is how the [Cart](/docs/components/cart) draws its product, fee and shipping rows.
+
+```tsx
+<CartLineStrip
+  name={line.name}
+  onEdit={() => openLineEditor(line.id)}
+  onRemove={() => removeLine(line.id)}
+>
+  {(wrapTotal) => (
+    <CartLine
+      name={line.name}
+      quantity={line.quantity}
+      unitPrice={line.unitPrice}
+      lineTotal={line.lineTotal}
+      wrapTotal={wrapTotal}
+    />
+  )}
+</CartLineStrip>
+```
+
+A row that draws its own cells calls `wrapTotal(content)` on its Total cell's content and renders what it returns.
+
+Pressing the Total slides the row left onto a solid Remove, with Edit beside it when `onEdit` is given; pressing the Total again slides it back. Edit closes the strip and calls `onEdit`. Remove slides the row off to the left, then calls `onRemove`.
+
+The row can also be dragged sideways. On release it follows WCPOS v2's rule: dragged past the remove point (60 % of the row, and never less than 56 px past the open strip) it is removed; flung left at 800 px/s or faster once past the open strip it is removed too; otherwise it opens when more than half the strip shows, and slides back when less does. On the web, the row holds the pointer while it drags, so the drag does not select text across the page.
+
+Hovering a closed Total with a pointer peeks the row 16 px to the left with a small bounce, and moving the pointer away springs it back.
+
+`onRemove` may refuse: a string returned from it is a refusal, and the row comes back.
+
+With reduced motion on, or not yet known, the row jumps to open or closed without the slide, Remove calls `onRemove` at once, and the Total does not peek.
+
+The Total is a button named "Edit total of" the line's name, with `aria-expanded` showing whether the strip is open. While the strip is closed its buttons are hidden from assistive technology and take no presses.
+
+## Props
+
+| Prop | Type | Default | Description |
+|------|------|---------|-------------|
+| `name` | `string` | required | The line's name, read in the Total, Edit and Remove buttons' accessible labels |
+| `onEdit` | `() => void` | --- | Shows Edit beside Remove; pressing it closes the strip and calls this |
+| `onRemove` | `() => string \| null \| void` | required | Called when the row is removed; a returned string is a refusal, and the row comes back |
+| `children` | `(wrapTotal: (content: ReactNode) => ReactNode) => ReactNode` | required | Renders the row; wrap the Total cell's content with `wrapTotal` to make it the strip's press target |
