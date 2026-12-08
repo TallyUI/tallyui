@@ -192,7 +192,9 @@ export function createServerTerminalDriver(options: ServerTerminalDriverOptions)
         // S1: read status after the leg's single cancel, even if it threw.
         const cancelled = await cancelOnce(legId, intent);
         const checked = await readSettlement(legId, intent);
-        const mapping = checked ?? ('answer' in cancelled ? settled(cancelled.answer) : null);
+        // #1944: only a cancelled or captured (money taken, the safe side) cancel answer may stand in for the status read; a declined one leaves the leg unknown.
+        const cancelMapping = 'answer' in cancelled ? settled(cancelled.answer) : null;
+        const mapping = checked ?? (cancelMapping?.outcome === 'cancelled' || cancelMapping?.outcome === 'captured' ? cancelMapping : null);
         if (!mapping || !capturable(legId, mapping)) throw new PaymentStateUnknownError(intent, barred.has(legId));
         if (pollLimit && mapping.outcome === 'cancelled') mapping.failureReason = 'timed_out';
         return result(input, mapping);

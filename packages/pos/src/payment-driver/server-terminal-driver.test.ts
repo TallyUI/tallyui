@@ -271,6 +271,8 @@ describe('createServerTerminalDriver', () => {
     ['ok cancelled / payment_cancelled', cancelled, paymentCancelled, { ...cancelledResult, failureReason: 'payment_cancelled' }],
     ['ok pending / unknown_payment (#1944 C3)', pending, unknownPayment, null, false],
     ['ok authorized / ok cancelled', authorized, cancelled, cancelledResult],
+    ['ok declined / throws (#1944 S1 fix1)', declined, 'throws', null, false],
+    ['ok declined / ok pending (#1944 S1 fix1)', declined, pending, null, false],
   ] as const)('S1: %s', async (_title, cancel, checked, expected, captureBarred?: boolean) => {
     client.collect.mockResolvedValueOnce(pending);
     client.status.mockResolvedValueOnce(invalidPayload);
@@ -321,6 +323,12 @@ describe('createServerTerminalDriver', () => {
     client.collect.mockRejectedValue(offline);
     await expectUnknown(driver.collect(input));
     expectCalls(collectCall, collectCall, collectCall);
+  });
+
+  it('S3 #1944: unknown_payment without an intent leaves the leg unknown', async () => {
+    client.collect.mockResolvedValueOnce({ ok: false, code: 'unknown_payment', retryable: false });
+    await expectUnknown(driver.collect(input));
+    expectCalls(collectCall);
   });
 
   it('U: an unknown leg cannot collect again', async () => {
