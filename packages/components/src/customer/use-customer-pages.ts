@@ -26,6 +26,8 @@ export function useFillView(onEndReached: (() => void) | undefined, ready: boole
   const check = useCallback(() => {
     const { view, content, asked } = sizes.current;
     const { onEndReached: ask } = latest.current;
+    // Content that overflows re-arms the check, so a later list of the same height (a new search) asks again.
+    if (view > 0 && content > 0 && !fillsView(content, view)) { sizes.current.asked = -1; return; }
     if (!ask || !latest.current.ready || !fillsView(content, view) || content === asked) return;
     sizes.current.asked = content;
     ask();

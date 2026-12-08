@@ -60,6 +60,18 @@ describe('useFillView (#1881)', () => {
     expect(onEndReached).toHaveBeenCalledTimes(2);
   });
 
+  it('F6: content that overflows re-arms, so the same fitting height asks again', () => {
+    const onEndReached = vi.fn();
+    const { result } = fill(onEndReached);
+    act(() => result.current.onLayout(layout(600)));
+    act(() => result.current.onContentSizeChange(300, 570));
+    expect(onEndReached).toHaveBeenCalledTimes(1);
+    act(() => result.current.onContentSizeChange(300, 1140));
+    expect(onEndReached).toHaveBeenCalledTimes(1);
+    act(() => result.current.onContentSizeChange(300, 570));
+    expect(onEndReached).toHaveBeenCalledTimes(2);
+  });
+
   it('F5: no onEndReached does not throw', () => {
     const { result } = fill(undefined);
     expect(() => act(() => {
