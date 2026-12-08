@@ -1,13 +1,93 @@
-import { CASH_NOT_PAYABLE, CASH_PICK_LIMIT, CASH_SETTLE_LIMIT, CASH_WAITS_FOR_PAYMENT, REOPEN_LINE_UNAVAILABLE, REOPEN_LINE_UNAVAILABLE_DISCARD, REOPEN_LINE_UNAVAILABLE_CANCEL, VOID_LATER_CASH_FIRST } from '@tallyui/pos';
+import {
+  ADDRESS_CHANGE_REFUSED, CARD_PAYMENT_ON_READER, CASH_NOT_PAYABLE, CASH_PICK_LIMIT, CASH_SETTLE_LIMIT, CASH_WAITS_FOR_PAYMENT, COUPON_CARRIED, COUPON_CARRY_STALE,
+  COUPONS_REPRICING, CUSTOM_FACT_REFUSED, CUSTOMER_RETAX_REFUSED, DISCARD_PAY_BACK_DONE, DISCARD_PAY_BACK_FAILED, DISCARD_SERVER_LEG, DISCOUNTS_UNSUPPORTED,
+  HOLD_CANCEL_NOT_SAVED, HOLD_CANCEL_UNFINISHED, INVALID_QUANTITY, LINE_EDIT_REFUSED, META_CHANGE_REFUSED, META_INVALID, NOTHING_DUE, NOTHING_TO_ROUND_AGAINST,
+  PARTIAL_UNRESOLVED, PAYMENT_IN_MOTION, PAYMENT_TAKEN, REGISTER_CLOSING, REOPEN_COUPON_LINES, REOPEN_DISCARD_PAY_BACK, REOPEN_DISCARD_PAY_BACK_UNAVAILABLE,
+  REOPEN_LAST_LINE, REOPEN_LEG_NOT_REFUNDABLE, REOPEN_LINE_STILL_SOLD, REOPEN_LINE_UNAVAILABLE, REOPEN_LINE_UNAVAILABLE_CANCEL, REOPEN_LINE_UNAVAILABLE_DISCARD,
+  REOPEN_ROUNDING_CHANGED, REOPEN_SERVER_LEG, REOPEN_SESSION_CLOSED, RESTORE_STALE, SALE_CARD_IN_PROGRESS, SALE_FINISHED, SALE_HAS_PAYMENT, SALE_IN_TENDER,
+  SALE_PARTLY_PAID, SALE_SAVING, SERVER_LEG_BEFORE_UPDATE, SERVER_LEG_UNKNOWN, TAX_EXEMPT_CONVERTED_LINE, TAX_EXEMPT_COUPONS, TAX_EXEMPT_LOCKED,
+  TAX_EXEMPT_PAYMENT_TAKEN, TAX_EXEMPT_REASON_LOCKED, TAX_EXEMPT_REASON_NEEDS_TEXT, TAX_EXEMPT_REASON_NOT_EXEMPT, TAX_EXEMPT_REASON_NOT_SENDABLE,
+  TAX_EXEMPT_REASON_REMOVED, TAX_EXEMPT_REASON_REQUIRED, TAX_EXEMPT_REASON_UNAVAILABLE, TAX_EXEMPT_REMOVED, TAX_EXEMPT_UNAVAILABLE, TAX_IDS_CHANGE_REFUSED,
+  TENDER_GATE_FAILED, TENDER_SALE_CHANGED, VOID_LATER_CASH_FIRST,
+} from '@tallyui/pos';
 import type { useT } from '../i18n';
+
+/** Every refusal `use-sale.ts` exports, by its English, → its catalogue key. The catalogue English equals the constant. */
+const KEYS = new Map<string, string>([
+  [VOID_LATER_CASH_FIRST, 'pos_checkout.void_later_cash_first'],
+  [REOPEN_LINE_UNAVAILABLE, 'pos_checkout.line_unavailable'],
+  [REOPEN_LINE_UNAVAILABLE_DISCARD, 'pos_checkout.line_unavailable_discard'],
+  [REOPEN_LINE_UNAVAILABLE_CANCEL, 'pos_checkout.line_unavailable_cancel'],
+  [CASH_NOT_PAYABLE, 'pos_checkout.cash_not_payable_typed'],
+  [CASH_WAITS_FOR_PAYMENT, 'pos_checkout.cash_waits_for_payment'],
+  [CASH_PICK_LIMIT, 'pos_checkout.cash_pick_limit'],
+  [CASH_SETTLE_LIMIT, 'pos_checkout.cash_settle_limit'],
+  [SERVER_LEG_UNKNOWN, 'pos_checkout.server_leg_unknown'],
+  [DISCOUNTS_UNSUPPORTED, 'pos_sale.discounts_unsupported'],
+  [SALE_SAVING, 'pos_sale.sale_saving'],
+  [HOLD_CANCEL_NOT_SAVED, 'pos_sale.hold_cancel_not_saved'],
+  [HOLD_CANCEL_UNFINISHED, 'pos_sale.hold_cancel_unfinished'],
+  [REGISTER_CLOSING, 'pos_sale.register_closing'],
+  [PAYMENT_IN_MOTION, 'pos_sale.payment_in_motion'],
+  [SERVER_LEG_BEFORE_UPDATE, 'pos_sale.server_leg_before_update'],
+  [PARTIAL_UNRESOLVED, 'pos_sale.partial_unresolved'],
+  [SALE_PARTLY_PAID, 'pos_sale.sale_partly_paid'],
+  [SALE_CARD_IN_PROGRESS, 'pos_sale.sale_card_in_progress'],
+  [SALE_IN_TENDER, 'pos_sale.sale_in_tender'],
+  [SALE_HAS_PAYMENT, 'pos_sale.sale_has_payment'],
+  [REOPEN_LAST_LINE, 'pos_sale.reopen_last_line'],
+  [REOPEN_COUPON_LINES, 'pos_sale.reopen_coupon_lines'],
+  [REOPEN_SERVER_LEG, 'pos_sale.reopen_server_leg'],
+  [REOPEN_LEG_NOT_REFUNDABLE, 'pos_sale.reopen_leg_not_refundable'],
+  [REOPEN_DISCARD_PAY_BACK, 'pos_sale.reopen_discard_pay_back'],
+  [REOPEN_DISCARD_PAY_BACK_UNAVAILABLE, 'pos_sale.reopen_discard_pay_back_unavailable'],
+  [DISCARD_SERVER_LEG, 'pos_sale.discard_server_leg'],
+  [DISCARD_PAY_BACK_DONE, 'pos_sale.discard_pay_back_done'],
+  [DISCARD_PAY_BACK_FAILED, 'pos_sale.discard_pay_back_failed'],
+  [REOPEN_SESSION_CLOSED, 'pos_sale.reopen_session_closed'],
+  [REOPEN_ROUNDING_CHANGED, 'pos_sale.reopen_rounding_changed'],
+  [REOPEN_LINE_STILL_SOLD, 'pos_sale.reopen_line_still_sold'],
+  [PAYMENT_TAKEN, 'pos_sale.payment_taken'],
+  [CARD_PAYMENT_ON_READER, 'pos_sale.card_payment_on_reader'],
+  [NOTHING_DUE, 'pos_sale.nothing_due'],
+  [NOTHING_TO_ROUND_AGAINST, 'pos_sale.nothing_to_round_against'],
+  [SALE_FINISHED, 'pos_sale.sale_finished'],
+  [COUPONS_REPRICING, 'pos_sale.coupons_repricing'],
+  [COUPON_CARRIED, 'pos_sale.coupon_carried'],
+  [COUPON_CARRY_STALE, 'pos_sale.coupon_carry_stale'],
+  [TENDER_GATE_FAILED, 'pos_sale.tender_gate_failed'],
+  [TENDER_SALE_CHANGED, 'pos_sale.tender_sale_changed'],
+  [CUSTOMER_RETAX_REFUSED, 'pos_sale.customer_retax_refused'],
+  [ADDRESS_CHANGE_REFUSED, 'pos_sale.address_change_refused'],
+  [TAX_IDS_CHANGE_REFUSED, 'pos_sale.tax_ids_change_refused'],
+  [TAX_EXEMPT_UNAVAILABLE, 'pos_sale.tax_exempt_unavailable'],
+  [TAX_EXEMPT_PAYMENT_TAKEN, 'pos_sale.tax_exempt_payment_taken'],
+  [TAX_EXEMPT_LOCKED, 'pos_sale.tax_exempt_locked'],
+  [TAX_EXEMPT_COUPONS, 'pos_sale.tax_exempt_coupons'],
+  [TAX_EXEMPT_CONVERTED_LINE, 'pos_sale.tax_exempt_converted_line'],
+  [TAX_EXEMPT_REMOVED, 'pos_sale.tax_exempt_removed'],
+  [TAX_EXEMPT_REASON_NEEDS_TEXT, 'pos_sale.tax_exempt_reason_needs_text'],
+  [TAX_EXEMPT_REASON_NOT_EXEMPT, 'pos_sale.tax_exempt_reason_not_exempt'],
+  [TAX_EXEMPT_REASON_UNAVAILABLE, 'pos_sale.tax_exempt_reason_unavailable'],
+  [TAX_EXEMPT_REASON_LOCKED, 'pos_sale.tax_exempt_reason_locked'],
+  [TAX_EXEMPT_REASON_REMOVED, 'pos_sale.tax_exempt_reason_removed'],
+  [TAX_EXEMPT_REASON_REQUIRED, 'pos_sale.tax_exempt_reason_required'],
+  [TAX_EXEMPT_REASON_NOT_SENDABLE, 'pos_sale.tax_exempt_reason_not_sendable'],
+  [META_CHANGE_REFUSED, 'pos_sale.meta_change_refused'],
+  [META_INVALID, 'pos_sale.meta_invalid'],
+  [CUSTOM_FACT_REFUSED, 'pos_sale.custom_fact_refused'],
+  [LINE_EDIT_REFUSED, 'pos_sale.line_edit_refused'],
+  [INVALID_QUANTITY, 'pos_sale.invalid_quantity'],
+  [RESTORE_STALE, 'pos_sale.restore_stale'],
+]);
+
+/** The text after the no-label leg refusal's default label: `reopenLegNotRefundable(title)` ends with it. */
+const LEG_TAIL = REOPEN_LEG_NOT_REFUNDABLE.slice('This payment method'.length);
+
 /** The sale's error as the cashier reads it: a core refusal with a catalogue key is translated; any other shows as given. */
 export function saleErrorText(t: ReturnType<typeof useT>, error: string): string {
-  return error === VOID_LATER_CASH_FIRST ? t('pos_checkout.void_later_cash_first')
-    : error === REOPEN_LINE_UNAVAILABLE ? t('pos_checkout.line_unavailable')
-    : error === REOPEN_LINE_UNAVAILABLE_DISCARD ? t('pos_checkout.line_unavailable_discard')
-    : error === REOPEN_LINE_UNAVAILABLE_CANCEL ? t('pos_checkout.line_unavailable_cancel')
-    : error === CASH_NOT_PAYABLE ? t('pos_checkout.cash_not_payable_typed')
-    : error === CASH_WAITS_FOR_PAYMENT ? t('pos_checkout.cash_waits_for_payment')
-    : error === CASH_PICK_LIMIT ? t('pos_checkout.cash_pick_limit')
-    : error === CASH_SETTLE_LIMIT ? t('pos_checkout.cash_settle_limit') : error;
+  const key = KEYS.get(error);
+  if (key) return t(key);
+  if (error.endsWith(LEG_TAIL)) return t('pos_sale.reopen_leg_not_refundable_method', { method: error.slice(0, -LEG_TAIL.length) });
+  return error;
 }
