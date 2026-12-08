@@ -30,7 +30,7 @@ const AMOUNT_LABEL_ID = 'count-amount-label';
 
 /** The count's result band by variance sign, as v2's (words capitalised as v2's; no icon, TallyUI has no arrow glyphs). */
 const BAND = {
-  bad: { band: 'bg-bad-bg', text: 'text-bad', word: 'Short' },
+  bad: { band: 'bg-bad-bg', text: 'text-destructive-text', word: 'Short' },
   ok: { band: 'bg-ok-bg', text: 'text-ok', word: 'Over' },
   muted: { band: 'bg-muted', text: 'text-muted-foreground', word: 'Exact' },
 } as const;

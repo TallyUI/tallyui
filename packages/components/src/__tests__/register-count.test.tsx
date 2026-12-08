@@ -26,12 +26,12 @@ import type { PosOrderPayment } from '@tallyui/pos';
 import { APPROVAL_REQUIRED_TEXT, RegisterCount, type RegisterCountProps } from '../register/register-count';
 import { createRegisterDb, RegisterHarness, seedSession, type RegisterDb } from './register-harness';
 
-// react-native-web atomizes className into hashed classes, so copy it to a data attribute (the result band's tone).
+// react-native-web atomizes className into hashed classes, so copy it to a data attribute (the result band's tone and word colour).
 vi.mock('react-native', async (importOriginal) => {
   const rn = await importOriginal<typeof import('react-native')>();
   const withClass = (Base: React.ElementType) =>
     React.forwardRef((props: { className?: string }, ref) => <Base ref={ref} {...props} dataSet={{ class: props.className }} />);
-  return { ...rn, View: withClass(rn.View) };
+  return { ...rn, View: withClass(rn.View), Text: withClass(rn.Text) };
 });
 
 let db: RegisterDb;
@@ -156,6 +156,7 @@ describe('result band', () => {
     word: screen.getByTestId('count-result-word').textContent,
     amount: screen.getByTestId('count-variance').textContent,
     classes: (screen.getByTestId('count-band').getAttribute('data-class') ?? '').split(' '),
+    wordClasses: (screen.getByTestId('count-result-word').getAttribute('data-class') ?? '').split(' '),
   });
 
   it('B1: a short count reads Short with the unsigned amount on a bad band', async () => {
@@ -164,6 +165,9 @@ describe('result band', () => {
     const shown = band();
     expect(shown).toMatchObject({ expected: '€100.00', word: 'Short', amount: '€36.70' });
     expect(shown.classes).toContain('bg-bad-bg');
+    // destructive-text, not bad: bad on bad-bg is under AA 4.5:1 (theme contrast.test.ts).
+    expect(shown.wordClasses).toContain('text-destructive-text');
+    expect(shown.wordClasses).not.toContain('text-bad');
   });
 
   it('B2: an over count reads Over on an ok band', async () => {
@@ -172,6 +176,7 @@ describe('result band', () => {
     const shown = band();
     expect(shown).toMatchObject({ expected: '€100.00', word: 'Over', amount: '€5.00' });
     expect(shown.classes).toContain('bg-ok-bg');
+    expect(shown.wordClasses).toContain('text-ok');
   });
 
   it('B3: an exact count reads Exact with a zero amount on a muted band', async () => {
@@ -180,6 +185,7 @@ describe('result band', () => {
     const shown = band();
     expect(shown).toMatchObject({ expected: '€100.00', word: 'Exact', amount: '€0.00' });
     expect(shown.classes).toContain('bg-muted');
+    expect(shown.wordClasses).toContain('text-muted-foreground');
   });
 
   it('B4: one minor unit over is Over, not Exact', async () => {
