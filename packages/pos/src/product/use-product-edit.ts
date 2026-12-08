@@ -4,11 +4,12 @@ import { can } from '../cashier/can';
 
 export type ProductEditPhase = 'idle' | 'reading' | 'open' | 'saving';
 
+/** `key` names the meta key on a notice that a meta commit ends in; every other notice leaves it off. */
 export type ProductEditNotice =
-  | { kind: 'conflict' | 'already'; field: ProductEditField; snapshot: ProductEditSnapshot }
-  | { kind: 'refused'; field: ProductEditField; code: 'invalid' | 'forbidden' | 'not_found' }
-  | { kind: 'read_failed'; field: ProductEditField; error: unknown }
-  | { kind: 'unconfirmed'; field: ProductEditField; error: unknown };
+  | { kind: 'conflict' | 'already'; field: ProductEditField; key?: string; snapshot: ProductEditSnapshot }
+  | { kind: 'refused'; field: ProductEditField; key?: string; code: 'invalid' | 'forbidden' | 'not_found' }
+  | { kind: 'read_failed'; field: ProductEditField; key?: string; error: unknown }
+  | { kind: 'unconfirmed'; field: ProductEditField; key?: string; error: unknown };
 
 export interface ProductEditCell {
   phase: ProductEditPhase;
@@ -16,8 +17,8 @@ export interface ProductEditCell {
   notice: ProductEditNotice | null;
 }
 
-/** The value a cell asks for: minor units (or null to clear a sale price) for prices, a count for stock, on/off for manage stock. */
-export type ProductEditValue = number | null | 'on' | 'off';
+/** The value a commit asks for. Prices: minor units (`null` clears a sale price). Stock: a count. Manage stock: `'on'` or `'off'`. Name and status: a string. Sku: a string, or `null` to clear it. Categories: the full id list. Meta: one key and its new value (`null` deletes it). */
+export type ProductEditValue = number | string | null | readonly string[] | { key: string; value: string | null };
 
 export interface ProductEditController {
   targetOf(doc: unknown): ProductEditTarget | null;
@@ -36,6 +37,7 @@ export interface UseProductEditOptions {
 
 interface Entry extends ProductEditCell {
   field: ProductEditField;
+  key?: string; // a meta commit's key; absent for any other field and after an open
 }
 
 /**
@@ -55,6 +57,18 @@ function withinWait<T>(run: () => Promise<T>): Promise<T> {
 
 function keyOf({ productId, variantId }: ProductEditTarget) {
   return JSON.stringify([productId, variantId]);
+}
+
+/** The ids of a categories commit, or null when `to` is not an array of strings. */
+function idsOf(to: ProductEditValue): readonly string[] | null {
+  return Array.isArray(to) && to.every((id) => typeof id === 'string') ? to : null;
+}
+
+/** The key and value of a meta commit, or null when `to` is not a `{ key: string; value: string | null }` object. */
+function metaOf(to: ProductEditValue): { key: string; value: string | null } | null {
+  if (typeof to !== 'object' || to === null || Array.isArray(to)) return null;
+  const { key, value } = to as { key?: unknown; value?: unknown };
+  return typeof key === 'string' && (value === null || typeof value === 'string') ? { key, value } : null;
 }
 
 function changeFrom(snapshot: ProductEditSnapshot, field: ProductEditField, to: ProductEditValue): ProductEditChange | null {
@@ -79,8 +93,41 @@ function changeFrom(snapshot: ProductEditSnapshot, field: ProductEditField, to: 
       const { value: from } = snapshot.manageStock;
       return from === to ? null : { field, from, to };
     }
-    // Catalogue fields (ADR-095 d9) are wired in VP-10.2n S2.
-    default: return null;
+    case 'name': {
+      if (!snapshot.name || typeof to !== 'string') return null;
+      const { value: from } = snapshot.name;
+      return from === to ? null : { field, from, to };
+    }
+    case 'sku': {
+      if (!snapshot.sku || (to !== null && typeof to !== 'string')) return null;
+      const { value: from } = snapshot.sku;
+      return from === to ? null : { field, from, to };
+    }
+    case 'status': {
+      if (!snapshot.status || typeof to !== 'string') return null;
+      const { value: from } = snapshot.status;
+      return from === to ? null : { field, from, to };
+    }
+    case 'categories': {
+      const ids = idsOf(to);
+      if (!snapshot.categories || !ids) return null;
+      // Categories compare as sets (ADR-095 d9): the same distinct ids in any order send nothing.
+      const current = new Set(snapshot.categories.ids);
+      const next = new Set(ids);
+      const same = current.size === next.size && Array.from(next).every((id) => current.has(id));
+      return same ? null : { field, from: Array.from(snapshot.categories.ids), to: Array.from(ids) };
+    }
+    case 'meta': {
+      const edit = metaOf(to);
+      if (!snapshot.meta || !edit) return null;
+      const { values, locked, lockedPrefixes } = snapshot.meta;
+      const { key, value } = edit;
+      // A locked key, or one with the platform's internal prefix, is never written (ADR-095 d9).
+      if (key === '' || locked.includes(key) || lockedPrefixes.some((prefix) => key.startsWith(prefix))) return null;
+      // A key missing from values compares as null: from null creates it, to null deletes it.
+      const from = Object.hasOwn(values, key) ? values[key] : null;
+      return from === value ? null : { field, key, from, to: value };
+    }
   }
 }
 
@@ -107,7 +154,8 @@ export function useProductEdit({ productEdit, context, cashier, targetOf }: UseP
       try {
         cell = await withinWait(run);
       } catch (error) {
-        cell = { phase: 'idle', snapshot: null, notice: { kind: failure, field: pending.field, error } };
+        const tag = pending.key === undefined ? {} : { key: pending.key };
+        cell = { phase: 'idle', snapshot: null, notice: { kind: failure, field: pending.field, ...tag, error } };
       }
       if (mounted.current) put(key, { ...pending, ...cell });
     }
@@ -140,13 +188,15 @@ export function useProductEdit({ productEdit, context, cashier, targetOf }: UseP
         const change = changeFrom(entry.snapshot, field, to);
         if (!change) return;
 
-        void settle(key, { ...entry, phase: 'saving', field, notice: null }, 'unconfirmed', async () => {
+        // Only a meta commit carries its key, so a key never outlives its own commit's notices.
+        const tag = change.field === 'meta' ? { key: change.key } : {};
+        void settle(key, { phase: 'saving', snapshot: entry.snapshot, notice: null, field, ...tag }, 'unconfirmed', async () => {
           const result = await productEdit.update(context, target, change);
           if (result.status === 'refused') {
-            return { phase: 'open', snapshot: entry.snapshot, notice: { kind: 'refused', field, code: result.code } };
+            return { phase: 'open', snapshot: entry.snapshot, notice: { kind: 'refused', field, ...tag, code: result.code } };
           }
           const { status, snapshot } = result;
-          return { phase: 'open', snapshot, notice: status === 'saved' ? null : { kind: status, field, snapshot } };
+          return { phase: 'open', snapshot, notice: status === 'saved' ? null : { kind: status, field, ...tag, snapshot } };
         });
       },
       dismiss(target) {

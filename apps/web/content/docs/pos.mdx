@@ -375,7 +375,7 @@ An under- or over-charge returns `unrecorded` with `failureReason: 'under_charge
 
 ## Product editing
 
-`useProductEdit({ productEdit, context, cashier, targetOf })` returns a `ProductEditController` for editing a product's price, sale price, stock on hand or manage-stock setting from the till, one field at a time. It returns `null`, and the products screen stays read-only, when any of these holds: `productEdit` is absent (pass `connector.productEdit`), `context` is `null`, or `cashier` lacks the opt-in `editProducts` permission. A `null` cashier lacks it too. `targetOf(doc)` maps a row to `{ productId, variantId? }`, or to `null` to keep that row read-only.
+`useProductEdit({ productEdit, context, cashier, targetOf })` returns a `ProductEditController` for editing a product's price, sale price, stock on hand, manage-stock setting, name, sku, status, categories or meta from the till, one field at a time. It returns `null`, and the products screen stays read-only, when any of these holds: `productEdit` is absent (pass `connector.productEdit`), `context` is `null`, or `cashier` lacks the opt-in `editProducts` permission. A `null` cashier lacks it too. `targetOf(doc)` maps a row to `{ productId, variantId? }`, or to `null` to keep that row read-only.
 
 ```tsx
 import { useCallback } from 'react';
@@ -404,8 +404,8 @@ The controller keeps one cell per product or variant:
 | Method | What it does |
 |--------|--------------|
 | `stateOf(target)` | The cell's `{ phase, snapshot, notice }`. A target never opened is `idle`, with no snapshot and no notice. |
-| `open(target, field)` | Reads the store's current values with `productEdit.read`. The cell is `reading`, then `open` with the fresh `snapshot`. It is ignored while the cell is `reading` or `saving`. The last notice stays until `dismiss` or a commit. |
-| `commit(target, field, to)` | Writes one field against the open snapshot with `productEdit.update`, so the cell must be `open`. `to` is minor units for a price (`null` clears a sale price), a count for stock, or `'on'` or `'off'` for manage stock. Nothing is sent when the value equals the snapshot's, when the snapshot does not offer the field, or when `to` is the wrong kind for it. The cell is `saving`, then `open` again. |
+| `open(target, field)` | Reads the store's current values with `productEdit.read`. The cell is `reading`, then `open` with the fresh `snapshot`. The whole snapshot is read: `field` only names the field on a read notice, and an open cell commits any field its snapshot offers. It is ignored while the cell is `reading` or `saving`. The last notice stays until `dismiss` or a commit. |
+| `commit(target, field, to)` | Writes one field against the open snapshot with `productEdit.update`, so the cell must be `open`. `to` is minor units for a price (`null` clears a sale price), a count for stock, `'on'` or `'off'` for manage stock, a string for name or status, a string or `null` (clears it) for sku, the full id list for categories, or `{ key, value }` for one meta key (`value: null` deletes it). Values are sent as given, never trimmed. Categories compare as sets, so the same ids in another order send nothing. A meta key that is empty, in `meta.locked` or starts with an entry of `meta.lockedPrefixes` is never sent, and a key missing from `meta.values` compares as `null`. Nothing is sent when the value equals the snapshot's, when the snapshot does not offer the field, or when `to` is the wrong kind for it. The cell is `saving`, then `open` again. |
 | `dismiss(target)` | Clears the cell's notice. |
 | `targetOf(doc)` | The `targetOf` you passed. |
 
@@ -419,7 +419,7 @@ The phases are `idle`, `reading`, `open` and `saving`. A commit ends in one of t
 | Refused | `open`, the snapshot it had | `{ kind: 'refused', field, code }`, where `code` is `invalid`, `forbidden` or `not_found` |
 | The write threw, or no answer within 15 seconds | `idle`, no snapshot | `{ kind: 'unconfirmed', field, error }` |
 
-A read that finds no product ends `idle` with `{ kind: 'refused', field, code: 'not_found' }`. A read that throws, or gets no answer within 15 seconds, ends `idle` with `{ kind: 'read_failed', field, error }`. An answer that arrives after the 15 seconds, or after the component unmounts, is ignored.
+A read that finds no product ends `idle` with `{ kind: 'refused', field, code: 'not_found' }`. A read that throws, or gets no answer within 15 seconds, ends `idle` with `{ kind: 'read_failed', field, error }`. An answer that arrives after the 15 seconds, or after the component unmounts, is ignored. Every notice a meta commit ends in also carries that commit's `key`; no other notice has one.
 
 `unconfirmed` does not mean that nothing was written: when its `error` is a `ProductEditPricesChangedError`, the write landed, so show its message and read again. `already` is never proof that an earlier send landed. The products screen's editable columns show each outcome as a notice under the cell; the wording is on [productsScreenColumns](/docs/components/products-screen-columns#editing).
 
