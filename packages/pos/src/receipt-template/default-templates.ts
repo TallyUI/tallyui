@@ -88,6 +88,63 @@ function receiptTemplate(columns: number, labelWidth: number, amountWidth: numbe
 </receipt>`;
 }
 
+/** The built-in Standard receipt: logicless HTML over `receiptTemplateData` (a ReceiptTemplate with engine 'html',
+ * dataModel 'tallyui'), for a print dialog. The same rows and labels as DEFAULT_RECEIPT_TEMPLATES' thermal bodies;
+ * no QR, since renderLogiclessTemplate resolves no <qrcode> (as the Standard Receipt component prints none).
+ * Paper, not UI: named colours; black rules print as rules. */
+export const DEFAULT_RECEIPT_HTML_TEMPLATE: string = `<article style="font-family: sans-serif; font-size: 14px; color: black; background: white; max-width: 28rem; margin: 0 auto; padding: 16px; print-color-adjust: exact; -webkit-print-color-adjust: exact;">
+  <header style="text-align: center;">
+    <h1 style="font-size: 18px; margin: 0;">{{store.name}}</h1>
+    {{#store.addressLines}}<div>{{line}}</div>{{/store.addressLines}}
+  </header>
+  <hr style="border: 0; border-top: 1px solid black;" />
+  <h2 style="font-size: 16px; text-align: center; margin: 8px 0 0;">{{document.title}}</h2>
+  {{#document.isReprint}}<p style="text-align: center; margin: 0;">Copy {{document.reprintCount}}</p>{{/document.isReprint}}
+  <table style="width: 100%; border-collapse: collapse;">
+    <tbody>
+      <tr><td>Order</td><td style="text-align: right; white-space: nowrap;">{{order.number}}</td></tr>
+      <tr><td>Date</td><td style="text-align: right; white-space: nowrap;">{{order.date}}</td></tr>
+      {{#cashier}}<tr><td>Cashier</td><td style="text-align: right; white-space: nowrap;">{{cashier}}</td></tr>{{/cashier}}
+      {{#register}}<tr><td>Register</td><td style="text-align: right; white-space: nowrap;">{{register}}</td></tr>{{/register}}
+      {{#customer}}<tr><td>Customer</td><td style="text-align: right; white-space: nowrap;">{{customer}}</td></tr>{{/customer}}
+      {{#customerTaxIds}}<tr><td>{{label}}</td><td style="text-align: right; white-space: nowrap;">{{value}}</td></tr>{{/customerTaxIds}}
+    </tbody>
+  </table>
+  <hr style="border: 0; border-top: 1px dashed black;" />
+  <table style="width: 100%; border-collapse: collapse;">
+    <tbody>
+      {{#lines}}
+      <tr><td colspan="2">{{name}}</td></tr>
+      {{#options}}<tr><td colspan="2" style="padding-left: 12px; color: dimgray;">{{text}}</td></tr>{{/options}}
+      <tr><td style="padding-left: 12px;">{{detail}}</td><td style="text-align: right; white-space: nowrap;">{{amount}}</td></tr>
+      {{#discounts}}<tr><td style="padding-left: 24px;">{{label}}</td><td style="text-align: right; white-space: nowrap;">{{amount}}</td></tr>{{/discounts}}
+      {{/lines}}
+    </tbody>
+  </table>
+  <hr style="border: 0; border-top: 1px dashed black;" />
+  <table style="width: 100%; border-collapse: collapse;">
+    <tbody>
+      <tr><td>Subtotal</td><td style="text-align: right; white-space: nowrap;">{{subtotal}}</td></tr>
+      {{#lineDiscount}}<tr><td>Line discounts</td><td style="text-align: right; white-space: nowrap;">{{lineDiscount}}</td></tr>{{/lineDiscount}}
+      {{#orderDiscount}}<tr><td>Order discount</td><td style="text-align: right; white-space: nowrap;">{{orderDiscount}}</td></tr>{{/orderDiscount}}
+      {{#charges}}<tr><td>{{label}}</td><td style="text-align: right; white-space: nowrap;">{{amount}}</td></tr>{{/charges}}
+      {{#taxes}}<tr><td>{{label}}</td><td style="text-align: right; white-space: nowrap;">{{amount}}</td></tr>{{/taxes}}
+      <tr style="font-weight: bold;"><td>Total</td><td style="text-align: right; white-space: nowrap;">{{total}}</td></tr>
+    </tbody>
+  </table>
+  <hr style="border: 0; border-top: 1px solid black;" />
+  <table style="width: 100%; border-collapse: collapse;">
+    <tbody>
+      {{#payments}}<tr><td>{{method}}{{#reference}} {{reference}}{{/reference}}</td><td style="text-align: right; white-space: nowrap;">{{amount}}</td></tr>{{/payments}}
+      {{#change}}<tr><td>Change</td><td style="text-align: right; white-space: nowrap;">{{change}}</td></tr>{{/change}}
+      {{#paidBack}}<tr><td>{{label}}</td><td style="text-align: right; white-space: nowrap;">{{amount}}</td></tr>{{/paidBack}}
+      {{^paidBack}}{{#refundDue}}<tr><td>Refund due</td><td style="text-align: right; white-space: nowrap;">{{refundDue}}</td></tr>{{/refundDue}}{{/paidBack}}
+    </tbody>
+  </table>
+  {{#note}}<p style="white-space: pre-line;">{{note}}</p>{{/note}}
+  <p style="text-align: center;">Thank you</p>
+</article>`;
+
 /** Logicless HTML for a `buildReportDocument` envelope when the store has no report template;
  * v2's FALLBACK_REPORT_TEMPLATE (use-template-renderer.ts:35-58), which mirrors the plugin's report-default.html.
  * Paper, not UI: named colours; black rules print as rules. */
