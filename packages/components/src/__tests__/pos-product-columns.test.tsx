@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, renderHook, screen, within } from '@testing
 import { afterEach, expect, it } from 'vitest';
 import { ConnectorProvider } from '@tallyui/core';
 import { medusaConnector, medusaProductTraits } from '@tallyui/connector-medusa';
+import { DEFAULT_CATALOGUE_TABLE_COLUMNS } from '@tallyui/pos';
 import { ProductTable } from '../product/product-table';
 import { posProductColumns, usePosProductColumns, type PosProductColumnsOptions } from '../product/pos-product-columns';
 
@@ -53,6 +54,18 @@ it('omits untracked stock under the name and shows a dash in the Stock column', 
   const card = row('card');
   expect(card.queryByTestId('pos-product-under-stock')).toBeNull();
   expect(card.getAllByRole('cell')[1].textContent).toBe('—');
+});
+
+it('PC-defaults: the pos default setting draws the same columns and lines as no options', () => {
+  const ids = (options?: PosProductColumnsOptions) =>
+    posProductColumns(medusaProductTraits, undefined, options).map((column) => column.id);
+  expect(ids(DEFAULT_CATALOGUE_TABLE_COLUMNS)).toEqual(ids());
+  const lines = () => row('mug').queryAllByTestId(/^pos-product-under-/).map((element) => element.getAttribute('data-testid'));
+  const { rerender } = render(<Table />, { wrapper });
+  const plain = lines();
+  expect(plain).toEqual(['pos-product-under-stock', 'pos-product-under-categories']);
+  rerender(<Table options={DEFAULT_CATALOGUE_TABLE_COLUMNS} />);
+  expect(lines()).toEqual(plain);
 });
 
 it('orders the rows by Type, then by SKU, when their headers are pressed', () => {

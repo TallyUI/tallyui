@@ -1,8 +1,8 @@
 import type { ReactElement } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { DEFAULT_TILE_FIELDS, type CatalogueGridColumns, type TileFields } from '@tallyui/pos';
-import { CatalogueSettingsForm } from '../sale/catalogue-settings-form';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { DEFAULT_CATALOGUE_TABLE_COLUMNS, DEFAULT_TILE_FIELDS, type CatalogueGridColumns, type TileFields } from '@tallyui/pos';
+import { CatalogueSettingsForm, type CatalogueSettingsFormProps } from '../sale/catalogue-settings-form';
 import { I18nProvider } from '../i18n';
 
 afterEach(cleanup);
@@ -17,6 +17,13 @@ const show = (options: Options = {}, wrap: (children: ReactElement) => ReactElem
   ));
   return { onGridColumnsChange, onTileFieldsChange };
 };
+const showColumns = (options: Options & Pick<CatalogueSettingsFormProps, 'tableColumns'> = {}) => {
+  const onTableColumnsChange = vi.fn();
+  render(<CatalogueSettingsForm {...options} onGridColumnsChange={vi.fn()} onTileFieldsChange={vi.fn()}
+    onTableColumnsChange={onTableColumnsChange} />);
+  return onTableColumnsChange;
+};
+const attrs = (elements: HTMLElement[], name: string) => elements.map((element) => element.getAttribute(name));
 const fieldSwitches = () => screen.getAllByTestId(/^catalogue-settings-field-/);
 const checked = (id: string) => screen.getByTestId(id).getAttribute('aria-checked');
 
@@ -90,5 +97,61 @@ describe('CatalogueSettingsForm', () => {
     const headings = screen.getAllByRole('heading');
     expect(headings.map((h) => h.textContent)).toEqual(['Tile Size', 'Tile Fields']);
     expect(headings.map((h) => h.getAttribute('aria-level'))).toEqual(['4', '4']);
+  });
+
+  it('CS8: draws no Columns section without onTableColumnsChange', () => {
+    const { onGridColumnsChange, onTileFieldsChange } = show({ showReset: true });
+    expect(screen.queryByTestId('catalogue-settings-columns')).toBeNull();
+    expect(screen.queryAllByTestId(/^catalogue-settings-(column|under-name)-/)).toHaveLength(0);
+    fireEvent.click(screen.getByTestId('catalogue-settings-reset'));
+    expect(onGridColumnsChange).toHaveBeenCalledTimes(1);
+    expect(onTileFieldsChange).toHaveBeenCalledTimes(1);
+  });
+
+  it('CS9: Columns: under-name lines then column switches, in v2 order and defaults', () => {
+    showColumns();
+    const section = within(screen.getByTestId('catalogue-settings-columns'));
+    const heading = section.getByRole('heading');
+    expect(heading.textContent).toBe('Columns');
+    expect(heading.getAttribute('aria-level')).toBe('4');
+    const lines = section.getAllByTestId(/^catalogue-settings-under-name-/);
+    expect(attrs(lines, 'data-testid')).toEqual(
+      ['stock', 'sku', 'barcode', 'categories'].map((line) => `catalogue-settings-under-name-${line}`));
+    expect(attrs(lines, 'aria-label')).toEqual(
+      ['Stock under the name', 'SKU under the name', 'Barcode under the name', 'Categories under the name']);
+    expect(attrs(lines, 'aria-checked')).toEqual(['true', 'false', 'false', 'true']);
+    const columns = section.getAllByTestId(/^catalogue-settings-column-/);
+    expect(attrs(columns, 'data-testid')).toEqual(
+      ['sku', 'barcode', 'type', 'stock'].map((id) => `catalogue-settings-column-${id}`));
+    expect(attrs(columns, 'aria-label')).toEqual(['SKU', 'Barcode', 'Type', 'Stock']);
+    expect(attrs(columns, 'aria-checked')).toEqual(['false', 'false', 'false', 'false']);
+  });
+
+  it('CS10: a column or line switch emits a fresh, full value once and leaves the prop unchanged', () => {
+    const tableColumns = { show: { type: true } };
+    const before = structuredClone(tableColumns);
+    const onTableColumnsChange = showColumns({ tableColumns });
+    fireEvent.click(screen.getByTestId('catalogue-settings-column-sku'));
+    expect(onTableColumnsChange).toHaveBeenCalledTimes(1);
+    expect(onTableColumnsChange).toHaveBeenCalledWith({
+      show: { sku: true, barcode: false, type: true, stock: false },
+      underName: { stock: true, sku: false, barcode: false, categories: true },
+    });
+    fireEvent.click(screen.getByTestId('catalogue-settings-under-name-categories'));
+    expect(onTableColumnsChange).toHaveBeenCalledTimes(2);
+    expect(onTableColumnsChange).toHaveBeenLastCalledWith({
+      show: { sku: false, barcode: false, type: true, stock: false },
+      underName: { stock: true, sku: false, barcode: false, categories: false },
+    });
+    expect(tableColumns).toEqual(before);
+  });
+
+  it('CS11: Restore Default Settings also restores the columns', () => {
+    const onTableColumnsChange = showColumns({ showReset: true, tableColumns: { show: { sku: true }, underName: { stock: false } } });
+    fireEvent.click(screen.getByTestId('catalogue-settings-reset'));
+    expect(onTableColumnsChange).toHaveBeenCalledTimes(1);
+    const value = onTableColumnsChange.mock.calls[0][0];
+    expect(value).toEqual(DEFAULT_CATALOGUE_TABLE_COLUMNS);
+    expect(value).not.toBe(DEFAULT_CATALOGUE_TABLE_COLUMNS);
   });
 });

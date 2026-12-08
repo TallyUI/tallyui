@@ -9,6 +9,7 @@
 import type { RxCollection, RxJsonSchema } from 'rxdb';
 import { map, type Observable } from 'rxjs';
 import { DEFAULT_TILE_FIELDS, normalizeTileFields, type TileFields } from '../product/tile-fields';
+import { DEFAULT_CATALOGUE_TABLE_COLUMNS, normalizeCatalogueTableColumns, type CatalogueTableColumns } from '../product/table-columns';
 
 export const UI_SCALES = ['auto', 'compact', 'regular', 'spacious'] as const;
 export type UiScale = (typeof UI_SCALES)[number];
@@ -58,6 +59,9 @@ export interface AppSettings {
    * Desk 19 Nov (Q6): per device, camelCase keys, and the default is today's tile.
    */
   'catalogue.tileFields': TileFields;
+  /** The catalogue table view's columns and lines under the name, for `usePosProductColumns`. v2 keeps them per
+   * screen as `pos-products.columns`; per device. */
+  'catalogue.tableColumns': CatalogueTableColumns;
   /** Print the receipt after checkout without asking (v2 `pos-cart.autoPrintReceipt`, default false).
    * The app runs the print; this store only records it. Per device (desk, 19 Nov). */
   'print.autoPrintReceipt': boolean;
@@ -120,6 +124,7 @@ export const APP_SETTING_DEFINITIONS: { [K in AppSettingKey]: AppSettingDefiniti
   'cart.columns': { default: {}, parse: parseCartColumns },
   'cart.openOrdersPosition': { default: 'bottom', parse: (value) => OPEN_ORDERS_POSITIONS.find((p) => p === value) },
   'catalogue.tileFields': { default: DEFAULT_TILE_FIELDS, parse: normalizeTileFields },
+  'catalogue.tableColumns': { default: DEFAULT_CATALOGUE_TABLE_COLUMNS, parse: normalizeCatalogueTableColumns },
   'print.autoPrintReceipt': { default: false, parse: (value) => typeof value === 'boolean' ? value : undefined },
   'print.templatePrinters': { default: {}, parse: parseTemplatePrinters },
 };
@@ -132,6 +137,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   'cart.columns': APP_SETTING_DEFINITIONS['cart.columns'].default,
   'cart.openOrdersPosition': APP_SETTING_DEFINITIONS['cart.openOrdersPosition'].default,
   'catalogue.tileFields': APP_SETTING_DEFINITIONS['catalogue.tileFields'].default,
+  'catalogue.tableColumns': APP_SETTING_DEFINITIONS['catalogue.tableColumns'].default,
   'print.autoPrintReceipt': APP_SETTING_DEFINITIONS['print.autoPrintReceipt'].default,
   'print.templatePrinters': APP_SETTING_DEFINITIONS['print.templatePrinters'].default,
 };

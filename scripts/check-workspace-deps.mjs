@@ -57,6 +57,8 @@ const COMPONENTS_POS_ALLOWLIST = new Set([
   // the catalogue (slice c): the pure category list and membership test Catalogue filters with, and the pure
   // per-product category list its browse tiles count with (G-CATEGORY), never a hook or the store.
   'listCategories', 'inCategory', 'productCategories',
+  // the catalogue's table columns (desk job, #1928): the pure column ids, under-name lines and default CatalogueSettingsForm draws its Columns section from, never a hook or the store.
+  'TABLE_COLUMN_CHOICES', 'UNDER_NAME_LINES', 'DEFAULT_CATALOGUE_TABLE_COLUMNS',
   // Needs attention for reopened sales (ADR-090 W4c): the pure row-aware Retry predicate and unsendable-update message, never a hook or the store.
   'isRequeueableOrder', 'UPDATE_UNSENDABLE', 'UPDATE_UNSENDABLE_MESSAGE',
   // Cancel order on store and give back and cancel (#1101): the pure store-order predicates and payment leg selectors, never a hook or the store.
