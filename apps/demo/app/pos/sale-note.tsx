@@ -25,7 +25,7 @@ function Sale() {
       </Pressable>)}
     </View>
     {/* Checkout is sale-charges' subject; this screen is the note's. */}
-    <Cart sale={sale} showTotal={false} checkout={{ onCheckout: () => {} }} noteSheet={{ customFields: true }} />
+    <Cart sale={sale} showTotal={false} checkout={{ onCheckout: () => {} }} noteSheet={{ customFields: true, json: true }} />
   </View>;
 }
 

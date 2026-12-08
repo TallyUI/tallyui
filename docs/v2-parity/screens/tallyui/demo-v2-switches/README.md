@@ -8,6 +8,7 @@ JPEG quality 70, light and dark (`colorScheme`), taken with a scratch script (no
   note, Tax exempt switched on (its `aria-checked` reads `true`) with "Removes all tax from this order, including
   fees and shipping.", and Custom fields with one field added (`Table` = `12`, its Remove) above "Add custom field"
   and Close. Behind the sheet the cart's tax row reads €0.00 and Checkout €12.50.
+- `tallyui-note-sheet-json-light.jpg`, `tallyui-note-sheet-json-dark.jpg`: `/pos/sale-note` with `noteSheet.json`, at 1280x720, taken by `e2e/web/demo-v2-switches.spec.ts` S5 after Add Shirt, ⋮ › Order details, JSON (the order with its Shirt line), then Form again: the Form and JSON tabs under the title, the note, Tax exempt and Custom fields in the Form tab, and Close below the tabs.
 - `tallyui-paid-in-keypad-light.jpg`, `tallyui-paid-in-keypad-dark.jpg`: `/pos/register/movement` (MovementSheet
   `keypad`). Paid in after pressing the keypad's 1, 2, ., 5, 0: the amount field reads `12.50` in the large keypad
   face, the 1-9 / . 0 ⌫ keypad under it, then the reason chips and field, and "Put €12.50 in" (disabled until a
@@ -23,7 +24,8 @@ No page errors in the run.
 ## v2
 
 - `docs/v2-parity/screens/v2/note.jpg` is v2's Order details. Both have the Customer note, the Tax exempt switch with
-  the same line, and custom fields. Differences: v2 puts each label on the left of its field, has Form / JSON tabs, the
+  the same line, and custom fields (and, with `noteSheet.json`, the Form / JSON tabs). Differences: v2 puts each label
+  on the left of its field, draws its tabs as underlined text where `RecordTabs` draws a segmented bar, has the
   Hand over section (Status, Cashier, Store, Register, Send), a "Hidden fields" row, "+ Currency" and "+ Custom field"
   buttons, and a Void / Close / Print / Sync order foot; TallyUI lists the added fields inline with an "Add custom
   field" button and one Close.
