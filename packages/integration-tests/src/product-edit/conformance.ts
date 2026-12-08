@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import type { ProductEdit, ProductEditChange, ProductEditField, ProductEditTarget, SyncContext } from '@tallyui/core';
+import type { ProductEdit, ProductEditChange, ProductEditField, ProductEditSnapshot, ProductEditTarget, SyncContext } from '@tallyui/core';
 
 export interface ProductEditHarness {
-  /** A fresh in-memory store whose target holds `value` for `field`. */
+  /** A fresh in-memory store whose target holds `value` for `field` (for `meta`, the value of the case's `key`; `null` = not held). */
   setup(field: ProductEditField, value: ProductEditChange['from']): {
     edit: ProductEdit; context: SyncContext; target: ProductEditTarget;
     /** What the store now holds for `field`. */
@@ -14,24 +14,39 @@ export interface ProductEditHarness {
   };
 }
 
-export function describeProductEditConformance(name: string, harness: ProductEditHarness,
-  cases: readonly (ProductEditChange & { other: ProductEditChange['from'] })[]): void {
+/** A meta case also names a key the harness holds in `locked`, and a key it does not hold that starts with one of its `lockedPrefixes`. */
+type ProductEditCase = (Exclude<ProductEditChange, { field: 'meta' }> | (Extract<ProductEditChange, { field: 'meta' }> & { lockedKey: string; prefixedKey: string }))
+  & { other: ProductEditChange['from'] };
+
+export function describeProductEditConformance(name: string, harness: ProductEditHarness, cases: readonly ProductEditCase[]): void {
   describe(`${name} product edits`, () => {
     for (const { other, ...change } of cases) {
       const { field, from, to } = change;
-      const key = field === 'manageStock' ? 'value' : field === 'stockOnHand' ? 'quantity' : 'amount';
-      const snapshot = (value: ProductEditChange['from']) => ({ [field]: { [key]: value } });
+      /** Asserts that `snapshot` holds `value` for this case's field (for `meta`, for its key). */
+      const holds = (snapshot: ProductEditSnapshot | null | undefined, value: unknown) => {
+        if (change.field === 'meta') {
+          const values = snapshot?.meta?.values;
+          expect(values).toBeDefined();
+          if (value === null) expect(Object.hasOwn(values ?? {}, change.key)).toBe(false);
+          else expect(values?.[change.key]).toBe(value);
+          return;
+        }
+        const key = field === 'basePrice' || field === 'salePrice' ? 'amount' : field === 'stockOnHand' ? 'quantity' : field === 'categories' ? 'ids' : 'value';
+        expect(snapshot).toMatchObject({ [field]: { [key]: value } });
+      };
 
       describe(field, () => {
         it('reads the value the edit opens on', async () => {
           const { edit, context, target } = harness.setup(field, from);
-          expect(await edit.read(context, target)).toMatchObject(snapshot(from));
+          holds(await edit.read(context, target), from);
         });
 
         it('saves one write and returns the stored value', async () => {
           const { edit, context, target, stored, writes } = harness.setup(field, from);
-          expect(await edit.update(context, target, change)).toMatchObject({ status: 'saved', snapshot: snapshot(to) });
-          expect(stored()).toBe(to);
+          const result = await edit.update(context, target, change);
+          expect(result.status).toBe('saved');
+          holds('snapshot' in result ? result.snapshot : undefined, to);
+          expect(stored()).toEqual(to);
           expect(writes()).toBe(1);
         });
 
@@ -39,7 +54,9 @@ export function describeProductEditConformance(name: string, harness: ProductEdi
           const { edit, context, target, writes } = harness.setup(field, from);
           await edit.update(context, target, change);
           expect(writes()).toBe(1);
-          expect(await edit.update(context, target, change)).toMatchObject({ status: 'already', snapshot: snapshot(to) });
+          const result = await edit.update(context, target, change);
+          expect(result.status).toBe('already');
+          holds('snapshot' in result ? result.snapshot : undefined, to);
           expect(writes()).toBe(1);
         });
 
@@ -48,14 +65,20 @@ export function describeProductEditConformance(name: string, harness: ProductEdi
           await edit.read(context, target);
           changeBehindTheTill(other);
           const before = writes();
-          expect(await edit.update(context, target, change)).toMatchObject({ status: 'conflict', snapshot: snapshot(other) });
-          expect(stored()).toBe(other);
+          const result = await edit.update(context, target, change);
+          expect(result.status).toBe('conflict');
+          const snapshot = 'snapshot' in result ? result.snapshot : undefined;
+          holds(snapshot, other);
+          expect(() => holds(snapshot, to)).toThrow();
+          expect(stored()).toEqual(other);
           expect(writes()).toBe(before);
         });
 
         it('does not claim a save for a value already in the store', async () => {
           const { edit, context, target, writes } = harness.setup(field, to);
-          expect(await edit.update(context, target, change)).toMatchObject({ status: 'already', snapshot: snapshot(to) });
+          const result = await edit.update(context, target, change);
+          expect(result.status).toBe('already');
+          holds('snapshot' in result ? result.snapshot : undefined, to);
           expect(writes()).toBe(0);
         });
 
@@ -82,8 +105,56 @@ export function describeProductEditConformance(name: string, harness: ProductEdi
         if (field !== 'manageStock') {
           it('refuses an invalid value without writing', async () => {
             const { edit, context, target, writes } = harness.setup(field, from);
-            const invalid = { ...change, to: field === 'stockOnHand' ? 1.5 : -1 };
+            const invalidTo: Record<string, unknown> = { basePrice: -1, salePrice: -1, stockOnHand: 1.5, name: '   ', sku: '', status: 'not-an-option' };
+            const invalid = change.field === 'meta' ? { ...change, key: '' }
+              : { ...change, to: change.field === 'categories' ? [change.to[0], change.to[0]] : invalidTo[field] };
+            expect(await edit.update(context, target, invalid as ProductEditChange)).toMatchObject({ status: 'refused', code: 'invalid' });
+            expect(writes()).toBe(0);
+          });
+        }
+
+        if (change.field === 'categories') {
+          it('compares ids as sets', async () => {
+            const { edit, context, target, stored, writes } = harness.setup(field, Array.from(change.from).reverse());
+            expect(await edit.update(context, target, change)).toMatchObject({ status: 'saved' });
+            expect(stored()).toEqual(to);
+            expect(writes()).toBe(1);
+          });
+
+          it('refuses an id it cannot assign', async () => {
+            const { edit, context, target, writes } = harness.setup(field, from);
+            const invalid = { ...change, to: change.to.concat('cat-not-an-option') };
             expect(await edit.update(context, target, invalid)).toMatchObject({ status: 'refused', code: 'invalid' });
+            expect(writes()).toBe(0);
+          });
+        }
+
+        if (change.field === 'status') {
+          it('offers the current value', async () => {
+            const { edit, context, target, stored, writes } = harness.setup(field, from);
+            const fresh = await edit.read(context, target);
+            expect(fresh?.status?.options.map((option) => option.value)).toContain(stored());
+            expect(writes()).toBe(0);
+          });
+        }
+
+        if (change.field === 'meta') {
+          const { lockedKey, prefixedKey } = change;
+          it('refuses a locked key', async () => {
+            const { edit, context, target, writes } = harness.setup(field, from);
+            const meta = (await edit.read(context, target))?.meta;
+            expect(meta?.locked).toContain(lockedKey);
+            expect(meta?.lockedPrefixes.some((prefix) => lockedKey.startsWith(prefix))).toBe(false);
+            expect(await edit.update(context, target, { ...change, key: lockedKey })).toMatchObject({ status: 'refused', code: 'invalid' });
+            expect(writes()).toBe(0);
+          });
+
+          it('refuses a new key with an internal prefix', async () => {
+            const { edit, context, target, writes } = harness.setup(field, from);
+            const meta = (await edit.read(context, target))?.meta;
+            expect(Object.hasOwn(meta?.values ?? {}, prefixedKey)).toBe(false);
+            expect(meta?.lockedPrefixes.some((prefix) => prefixedKey.startsWith(prefix))).toBe(true);
+            expect(await edit.update(context, target, { ...change, key: prefixedKey, from: null })).toMatchObject({ status: 'refused', code: 'invalid' });
             expect(writes()).toBe(0);
           });
         }
@@ -91,16 +162,20 @@ export function describeProductEditConformance(name: string, harness: ProductEdi
     }
 
     it('returns a conflict without writing a field missing from this target', async () => {
-      const absent = (['basePrice', 'salePrice', 'stockOnHand', 'manageStock'] as const)
-        .find(field => !cases.some(change => change.field === field));
+      const basis = { currency: 'USD', taxInclusive: false };
+      const changes: ProductEditChange[] = [
+        { field: 'basePrice', from: 1, to: 2, basis }, { field: 'salePrice', from: 1, to: 2, basis },
+        { field: 'stockOnHand', from: 1, to: 2, locationId: null }, { field: 'manageStock', from: 'off', to: 'on' },
+        { field: 'name', from: 'a', to: 'b' }, { field: 'sku', from: null, to: 'S' }, { field: 'status', from: 'publish', to: 'draft' },
+        { field: 'categories', from: [], to: ['c'] }, { field: 'meta', key: 'k', from: null, to: 'v' },
+      ];
+      const absent = changes.find(({ field }) => !cases.some(change => change.field === field));
       const first = cases[0];
-      const field = absent ?? cases[1].field;
-      const change: ProductEditChange = field === 'manageStock' ? { field, from: 'off', to: 'on' } : field === 'stockOnHand'
-        ? { field, from: 1, to: 2, locationId: null } : { field, from: 1, to: 2, basis: { currency: 'USD', taxInclusive: false } };
-      const { edit, context, target, writes } = absent ? harness.setup(absent, change.from) : harness.setup(first.field, first.from);
+      const change = absent ?? changes.find(({ field }) => field === cases[1].field) as ProductEditChange;
+      const { edit, context, target, writes } = absent ? harness.setup(absent.field, absent.from) : harness.setup(first.field, first.from);
       const fresh = await edit.read(context, target);
       expect(fresh).not.toBeNull();
-      expect(fresh).not.toHaveProperty(field);
+      expect(fresh).not.toHaveProperty(change.field);
       expect(await edit.update(context, target, change)).toEqual({ status: 'conflict', snapshot: fresh });
       expect(writes()).toBe(0);
     });

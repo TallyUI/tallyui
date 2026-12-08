@@ -7,6 +7,7 @@ describe('Product edit types', () => {
     type ValueKeys = 'field' | 'from' | 'to';
     expectTypeOf<KeysByField>().toEqualTypeOf<{
       basePrice: ValueKeys | 'basis'; salePrice: ValueKeys | 'basis'; stockOnHand: ValueKeys | 'locationId'; manageStock: ValueKeys;
+      name: ValueKeys; sku: ValueKeys; status: ValueKeys; categories: ValueKeys; meta: ValueKeys | 'key';
     }>();
     expectTypeOf<Extract<ProductEditChange, { field: 'basePrice' | 'salePrice' }>>().toExtend<{ basis: ProductEditBasis }>();
     expectTypeOf<keyof ProductEditBasis>().toEqualTypeOf<'currency' | 'taxInclusive'>();
