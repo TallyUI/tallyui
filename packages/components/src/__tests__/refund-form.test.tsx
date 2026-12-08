@@ -395,6 +395,20 @@ describe('versioned cash rounding', () => {
     plus('a');
     expect(explicit).toStrictEqual(await confirmed(legacy));
   });
+
+  it.each([1, 2] as const)('own-payment-only carries no cash rounding on the emptying refund (v%s)', async (v) => {
+    // orderTotalMinor is the unrounded 102: in own-payment-only mode the -2 rounding is dropped, not returned.
+    const form = renderForm({
+      ...base, lines: [{ ...mug, totalMinor: 102 }], orderTotalMinor: 102, cashRoundingMinor: -2, refundVersion: v,
+      originalMethod: { title: 'Card', available: true, only: true },
+    });
+    plus('a');
+    expect(screen.queryByTestId('refund-rounding')).toBeNull();
+    const payload = await confirmed(form);
+    expect(payload).toMatchObject({ destination: 'original_method', adjustmentMinor: 0, totalMinor: 102 });
+    expect('cashRoundingMinor' in payload).toBe(false);
+    if (v === 2) expect(refundPayloadErrors({ ...ids, ...payload }, 2)).toEqual([]);
+  });
 });
 
 it('a final partial refund that completes the order also carries the rounding', async () => {
@@ -528,5 +542,68 @@ describe('the refund tax (ADR-097)', () => {
       } else expect(extra).toStrictEqual({ tax: { taxMinor: 100 } });
       cleanup();
     }
+  });
+});
+
+describe('own-payment-only destination', () => {
+  const only = { title: 'Card', available: true, only: true };
+  const reason = () => fireEvent.change(screen.getByTestId('refund-reason'), { target: { value: 'Damaged' } });
+
+  it('own-payment-only refunds to the original method with no cash option', async () => {
+    const { onConfirm } = renderForm({ originalMethod: only });
+    plus('line-b');
+    reason();
+    expect(screen.getByTestId('refund-destination-only').textContent).toBe('Refund to Card');
+    expect(screen.queryByTestId('refund-destination-cash')).toBeNull();
+    expect(screen.queryByTestId('refund-destination-original_method')).toBeNull();
+    expect(screen.getByTestId('refund-submit').textContent).toBe(`Refund ${eur(600)} to the original method`);
+    fireEvent.click(screen.getByTestId('refund-submit'));
+    await act(async () => { fireEvent.click(screen.getByTestId('refund-confirm')); });
+    expect(onConfirm.mock.calls[0][0].destination).toBe('original_method');
+  });
+
+  it('own-payment-only shows no cash-step notice', () => {
+    const { rerender, props } = renderForm({ originalMethod: only, cashIncrementMinor: 5 });
+    plus('line-b');
+    fireEvent.change(screen.getByTestId('refund-adjustment'), { target: { value: '0.01' } });
+    expect(screen.getByTestId('refund-total').textContent).toBe(eur(601));
+    expect(screen.queryByTestId('refund-cash-step')).toBeNull();
+    rerender(<RefundForm {...props} originalMethod={{ title: 'Card', available: true }} />);
+    fireEvent.click(screen.getByTestId('refund-destination-cash'));
+    expect(screen.getByTestId('refund-cash-step')).toBeTruthy();
+  });
+
+  it('own-payment-only with the provider unable to refund offers nothing and cannot confirm', () => {
+    const { onConfirm } = renderForm({ originalMethod: { ...only, available: false } });
+    plus('line-b');
+    reason();
+    expect(screen.getAllByText('Original payment method refunds are unavailable for this order.')).toHaveLength(1);
+    expect(screen.queryByTestId('refund-destination-only')).toBeNull();
+    expect(screen.queryByTestId('refund-destination-cash')).toBeNull();
+    expect(screen.queryByTestId('refund-destination-original_method')).toBeNull();
+    expect((screen.getByTestId('refund-submit') as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByTestId('refund-submit'));
+    expect(screen.queryByTestId('refund-confirm')).toBeNull();
+    expect(onConfirm).not.toHaveBeenCalled();
+  });
+
+  it('two-destination mode still lets the cashier pick cash', async () => {
+    const { onConfirm } = renderForm({ originalMethod: { title: 'Card', available: true } });
+    plus('line-b');
+    expect(screen.getByTestId('refund-destination-original_method')).toBeTruthy();
+    fireEvent.click(screen.getByTestId('refund-destination-cash'));
+    reason();
+    fireEvent.click(screen.getByTestId('refund-submit'));
+    await act(async () => { fireEvent.click(screen.getByTestId('refund-confirm')); });
+    expect(onConfirm.mock.calls[0][0].destination).toBe('cash');
+  });
+
+  it('RefundModal passes own-payment-only through', () => {
+    render(<>
+      <RefundModal {...fixture} originalMethod={only} open onOpenChange={vi.fn()} onConfirm={vi.fn()} />
+      <PortalHost />
+    </>);
+    expect(screen.getByTestId('refund-destination-only').textContent).toBe('Refund to Card');
+    expect(screen.queryByTestId('refund-destination-cash')).toBeNull();
   });
 });
