@@ -89,3 +89,128 @@ describe.each(cases)('decideProductEdit: $change.field', ({ change, before, afte
     expect(decideProductEdit(change, other)).toEqual({ status: 'conflict', snapshot: other });
   });
 });
+
+describe('decideProductEdit: catalogue fields', () => {
+  const invalid = { status: 'refused', code: 'invalid' };
+  const decide = (change: unknown, fresh: ProductEditSnapshot | null) => decideProductEdit(change as ProductEditChange, fresh);
+
+  describe('name', () => {
+    const change: ProductEditChange = { field: 'name', from: 'Mug', to: 'Big mug' };
+    it('writes when the store holds from', () => {
+      expect(decide(change, { name: { value: 'Mug' } })).toEqual({ action: 'write' });
+    });
+    it('returns already when the store holds to', () => {
+      const fresh = { name: { value: 'Big mug' } };
+      expect(decide(change, fresh)).toEqual({ status: 'already', snapshot: fresh });
+    });
+    it('returns a conflict with the fresh snapshot when the store holds a third value', () => {
+      const fresh = { name: { value: 'Cup' } };
+      expect(decide(change, fresh)).toEqual({ status: 'conflict', snapshot: fresh });
+    });
+    it('returns a conflict when name is missing', () => {
+      expect(decide(change, {})).toEqual({ status: 'conflict', snapshot: {} });
+    });
+    it('returns a conflict when name is read-only with a reason', () => {
+      const fresh: ProductEditSnapshot = { readOnly: { name: { reason: 'x' } } };
+      expect(decide(change, fresh)).toEqual({ status: 'conflict', snapshot: fresh });
+    });
+    it('refuses a missing target', () => {
+      expect(decide(change, null)).toEqual({ status: 'refused', code: 'not_found' });
+    });
+    it.each(['   ', 7])('refuses invalid to (%s), even before a missing target', (to) => {
+      expect(decide({ ...change, to }, { name: { value: 'Mug' } })).toEqual(invalid);
+      expect(decide({ ...change, to }, null)).toEqual(invalid);
+    });
+  });
+
+  describe('sku', () => {
+    it('writes a clear when the store holds from', () => {
+      expect(decide({ field: 'sku', from: 'A-1', to: null }, { sku: { value: 'A-1' } })).toEqual({ action: 'write' });
+    });
+    it('refuses an empty sku, even before a missing target', () => {
+      expect(decide({ field: 'sku', from: 'A-1', to: '' }, { sku: { value: 'A-1' } })).toEqual(invalid);
+      expect(decide({ field: 'sku', from: 'A-1', to: '' }, null)).toEqual(invalid);
+    });
+    it('returns already when the store holds to', () => {
+      const fresh = { sku: { value: null } };
+      expect(decide({ field: 'sku', from: 'A-1', to: null }, fresh)).toEqual({ status: 'already', snapshot: fresh });
+    });
+    it('returns a conflict when the store holds a third value', () => {
+      const fresh = { sku: { value: 'A-2' } };
+      expect(decide({ field: 'sku', from: 'A-1', to: null }, fresh)).toEqual({ status: 'conflict', snapshot: fresh });
+    });
+  });
+
+  describe('status', () => {
+    const options = [
+      { value: 'publish', label: 'Published', leavesTill: false },
+      { value: 'draft', label: 'Draft', leavesTill: true },
+      { value: 'private', label: 'Private', leavesTill: true },
+    ];
+    it('writes an offered status when the store holds from', () => {
+      expect(decide({ field: 'status', from: 'publish', to: 'draft' }, { status: { value: 'publish', options } })).toEqual({ action: 'write' });
+    });
+    it('refuses a status the fresh read does not offer', () => {
+      expect(decide({ field: 'status', from: 'publish', to: 'pending' }, { status: { value: 'publish', options } })).toEqual(invalid);
+    });
+    it('returns a conflict, not invalid, for an unoffered status when the store holds a third value', () => {
+      const fresh = { status: { value: 'private', options } };
+      expect(decide({ field: 'status', from: 'publish', to: 'pending' }, fresh)).toEqual({ status: 'conflict', snapshot: fresh });
+    });
+    it('returns already on a resend after the save', () => {
+      const fresh = { status: { value: 'draft', options } };
+      expect(decide({ field: 'status', from: 'publish', to: 'draft' }, fresh)).toEqual({ status: 'already', snapshot: fresh });
+    });
+    it('refuses a non-string status, even before a missing target', () => {
+      expect(decide({ field: 'status', from: 'publish', to: 1 }, null)).toEqual(invalid);
+    });
+  });
+
+  describe('categories', () => {
+    const options = [{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }, { id: 'c', name: 'C' }];
+    const change: ProductEditChange = { field: 'categories', from: ['a', 'b'], to: ['b', 'c'] };
+    const fresh = (ids: string[]): ProductEditSnapshot => ({ categories: { ids, options, label: 'Categories' } });
+    it('writes when the store holds from in another order', () => {
+      expect(decide(change, fresh(['b', 'a']))).toEqual({ action: 'write' });
+    });
+    it('returns already when the store holds to in another order', () => {
+      const held = fresh(['c', 'b']);
+      expect(decide(change, held)).toEqual({ status: 'already', snapshot: held });
+    });
+    it('returns a conflict when the store holds other ids', () => {
+      const held = fresh(['a']);
+      expect(decide(change, held)).toEqual({ status: 'conflict', snapshot: held });
+    });
+    it.each([[['b', 'b']], [['']], ['b']])('refuses invalid to %o, even before a missing target', (to) => {
+      expect(decide({ ...change, to }, fresh(['a', 'b']))).toEqual(invalid);
+      expect(decide({ ...change, to }, null)).toEqual(invalid);
+    });
+    it('refuses an id the fresh read cannot assign', () => {
+      expect(decide({ ...change, to: ['b', 'z'] }, fresh(['a', 'b']))).toEqual(invalid);
+    });
+  });
+
+  describe('meta', () => {
+    const fresh: ProductEditSnapshot = { meta: { values: { colour: 'red' }, locked: ['_dup', 'tags'], lockedPrefixes: ['_'] } };
+    it.each([
+      { key: 'colour', from: 'red', to: 'blue' },
+      { key: 'size', from: null, to: 'L' },
+      { key: 'colour', from: 'red', to: null },
+    ])('writes %o', (change) => {
+      expect(decide({ field: 'meta', ...change }, fresh)).toEqual({ action: 'write' });
+    });
+    it('returns already when a missing key is cleared', () => {
+      expect(decide({ field: 'meta', key: 'size', from: null, to: null }, fresh)).toEqual({ status: 'already', snapshot: fresh });
+    });
+    it('returns a conflict when the key holds a third value', () => {
+      expect(decide({ field: 'meta', key: 'colour', from: 'green', to: 'blue' }, fresh)).toEqual({ status: 'conflict', snapshot: fresh });
+    });
+    it.each(['tags', '_new'])('refuses the locked or internal key %s', (key) => {
+      expect(decide({ field: 'meta', key, from: null, to: 'x' }, fresh)).toEqual(invalid);
+    });
+    it.each([' colour', ''])('refuses the key %o, even before a missing target', (key) => {
+      expect(decide({ field: 'meta', key, from: 'red', to: 'blue' }, fresh)).toEqual(invalid);
+      expect(decide({ field: 'meta', key, from: 'red', to: 'blue' }, null)).toEqual(invalid);
+    });
+  });
+});

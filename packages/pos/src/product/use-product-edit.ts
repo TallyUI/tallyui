@@ -79,6 +79,8 @@ function changeFrom(snapshot: ProductEditSnapshot, field: ProductEditField, to: 
       const { value: from } = snapshot.manageStock;
       return from === to ? null : { field, from, to };
     }
+    // Catalogue fields (ADR-095 d9) are wired in VP-10.2n S2.
+    default: return null;
   }
 }
 

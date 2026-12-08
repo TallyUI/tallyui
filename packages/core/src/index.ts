@@ -67,7 +67,8 @@ export { ORDER_SORT_KEYS, UnsupportedOrderSortError } from './order-filters';
 export type { RegisterInfo } from './types/registers';
 export type { ApproverCredentials, Correction, StoreClosure, ClosureReads } from './types/closures';
 export { decideProductEdit, ProductEditPricesChangedError, type ProductEdit, type ProductEditBasis, type ProductEditChange, type ProductEditField, type ProductEditPrice,
-  type ProductEditResult, type ProductEditSnapshot, type ProductEditTarget } from './types/product-edit';
+  type ProductEditResult, type ProductEditSnapshot, type ProductEditTarget, type ProductEditCatalogueField, type ProductEditCategoryOption,
+  type ProductEditStatusOption } from './types/product-edit';
 export { decideOrderEdit, isRefusedOrderEditStatus, ORDER_EDIT_REFUSED_STATUSES, sameOrderEditAddress, type OrderEdit, type OrderEditAddress, type OrderEditChange,
   type OrderEditCustomer, type OrderEditField, type OrderEditResult, type OrderEditSnapshot, type OrderEditStatus, type OrderEditStatusOption,
   type OrderEditStatusUnavailable, type OrderEditValues } from './types/order-edit';
