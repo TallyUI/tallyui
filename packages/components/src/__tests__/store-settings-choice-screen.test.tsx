@@ -111,6 +111,19 @@ describe('StoreSettingsChoiceScreen', () => {
     expect(screen.getByText('Save')).toBeDefined();
   });
 
+  it('shows the default title when no title prop is given', () => {
+    render(<StoreSettingsChoiceScreen choices={{ countries: ['de'] }} onSubmit={vi.fn()} />);
+    expect(screen.getByText('Set up this till')).toBeDefined();
+  });
+
+  it('hides the heading when title is null and still shows the body', () => {
+    render(<StoreSettingsChoiceScreen choices={{ countries: ['de'] }} onSubmit={vi.fn()} title={null} body="Choose where this till is." />);
+    expect(screen.queryByText('Set up this till')).toBeNull();
+    const body = screen.getByText('Choose where this till is.');
+    // The body is the only child of the heading block: no title element, empty or not.
+    expect(body.parentElement?.children).toHaveLength(1);
+  });
+
   it('renders a filled indicator on the selected row and an empty one on the rest', () => {
     render(<StoreSettingsChoiceScreen choices={{ countries: ['de', 'fr'] }} initial={{ country: 'de' }} onSubmit={vi.fn()} />);
     expect(screen.getByTestId('choice-option-de-dot')).toBeDefined();
