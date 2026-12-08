@@ -34,6 +34,11 @@ test('(f1) Refund opens the modal with both order lines', async ({ page }) => {
   await expect(modal.getByText('Refund Order #35895', { exact: true })).toBeVisible();
   await expect(page.getByTestId('refund-line-901')).toContainText('Dash Digital Watch');
   await expect(page.getByTestId('refund-line-902')).toContainText('Affirm Water Bottle');
+  // Unit prices with tax from the demo order: the watch (8280 + 994) / 1 = 9274, the bottle (1260 + 128) / 2 = 694.
+  await expect(page.getByTestId('refund-line-price-901')).toBeVisible();
+  await expect(page.getByTestId('refund-line-price-901')).toHaveText('$92.74');
+  await expect(page.getByTestId('refund-line-price-902')).toBeVisible();
+  await expect(page.getByTestId('refund-line-price-902')).toHaveText('$6.94');
 });
 
 test('(f2, f3) one watch prices the refund, and confirming closes the modal and shows the note', async ({ page }) => {

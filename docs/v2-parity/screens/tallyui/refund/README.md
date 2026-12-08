@@ -10,7 +10,8 @@ pnpm exec playwright test e2e/web/order-detail-refund.spec.ts --project=chromium
 ```
 
 - `tallyui-refund-light.jpg`, `tallyui-refund-dark.jpg`: the modal after stepping Dash Digital Watch to 1 with its
-  restock left ticked: the line reads $92.74, Refund Total $92.74, "Enter a reason." under the total and Process
+  restock left ticked: the Price column reads $92.74 for the watch and $6.94 for the bottle, the watch line's
+  Refund Amount reads $92.74, Refund Total $92.74, "Enter a reason." under the total and Process
   Refund disabled.
 
 The run also checked that entering a reason and confirming closes the modal and shows the note with the same amount,
@@ -26,7 +27,8 @@ visible beside it:
 - v2 opens with a "Total $103.22" row under the title. TallyUI's form has a Total row too, but it is not in view in
   this shot: the list starts at the Product header.
 - v2's columns are PRODUCT, PRICE, QTY, REFUND QTY, REFUND AMOUNT, upper case and muted over a ruled header. TallyUI's
-  are Product, Qty, Refund Qty, Refund Amount, Restock in normal case: no Price column, and a Restock checkbox per line.
+  are Product, Price, Qty, Refund Qty, Refund Amount, Restock in normal case, with a Restock checkbox per line. Price
+  is each line's unit price with tax ($92.74, $6.94); v2's shot reads 92.00 for its watch.
 - v2's refund quantity is a number box; TallyUI's is a − / + stepper.
 - v2's line and Custom Amount cells show amounts without a currency sign (92.00, 0.00); its Total and Refund
   Total rows show the sign ($103.22, $0.00). TallyUI shows the sign everywhere ($92.74, $0.00).

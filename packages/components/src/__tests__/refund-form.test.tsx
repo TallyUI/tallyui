@@ -641,3 +641,59 @@ describe('own-payment-only destination', () => {
     expect(screen.queryByTestId('refund-destination-cash')).toBeNull();
   });
 });
+
+describe('Price column', () => {
+  const price = (id: string) => screen.getByTestId(`refund-line-price-${id}`).textContent;
+  const one = (line: RefundFormProps['lines'][number]) => renderForm({ lines: [line], refunds: [], refundedMinor: 0 });
+
+  it('P1: line-a shows its unit price with tax, (1000 + 200) / 3', () => {
+    renderForm();
+    expect(price('line-a')).toBe(eur(400));
+  });
+
+  it('P2: line-b shows its unit price with tax, (500 + 100) / 1', () => {
+    renderForm();
+    expect(price('line-b')).toBe(eur(600));
+  });
+
+  it('P3: 1000 / 3 = 333.33 rounds down', () => {
+    one({ id: 'p3', name: 'Cap', quantity: 3, totalMinor: 1000, taxMinor: 0 });
+    expect(price('p3')).toBe(eur(333));
+  });
+
+  it('P4: 1001 / 2 = 500.5 rounds half up', () => {
+    one({ id: 'p4', name: 'Cap', quantity: 2, totalMinor: 1001, taxMinor: 0 });
+    expect(price('p4')).toBe(eur(501));
+  });
+
+  it('P5: sold figures win when the live total shrank, (1000 + 200) / 3', () => {
+    one({ id: 'p5', name: 'Cap', quantity: 3, totalMinor: 400, taxMinor: 80, soldTotalMinor: 1000, soldTaxMinor: 200 });
+    expect(price('p5')).toBe(eur(400));
+  });
+
+  it('P6: a zero-quantity line shows 0 and does not throw', () => {
+    one({ id: 'p6', name: 'Cap', quantity: 0, totalMinor: 0, taxMinor: 0 });
+    expect(price('p6')).toBe(eur(0));
+  });
+
+  it('P7: the column changes neither the payload nor the refund total', async () => {
+    const { onConfirm } = renderForm();
+    plus('line-a');
+    fireEvent.change(screen.getByTestId('refund-reason'), { target: { value: 'Damaged' } });
+    expect(screen.getByTestId('refund-total').textContent).toBe(eur(400));
+    fireEvent.click(screen.getByTestId('refund-submit'));
+    await act(async () => { fireEvent.click(screen.getByTestId('refund-confirm')); });
+    expect(onConfirm).toHaveBeenCalledTimes(1);
+    expect(onConfirm.mock.calls[0][0]).toStrictEqual({
+      lines: [{ orderLineId: 'line-a', quantity: 1, restock: true }],
+      shippingMinor: 0, adjustmentMinor: 0, totalMinor: 400, destination: 'cash', reason: 'Damaged',
+    });
+  });
+
+  it('P8: the header reads Product, Price, Qty, Refund Qty, Refund Amount, Restock', () => {
+    renderForm();
+    const header = screen.getByText('Product').parentElement!;
+    expect(Array.from(header.children, (cell) => cell.textContent))
+      .toStrictEqual(['Product', 'Price', 'Qty', 'Refund Qty', 'Refund Amount', 'Restock']);
+  });
+});
