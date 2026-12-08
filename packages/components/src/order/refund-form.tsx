@@ -45,6 +45,7 @@ export interface RefundFormProps {
    * `only` (default false) means the order refunds to its own payment only, for example a store order refunded from the till.
    * The form shows that one destination with no cash option, sends `destination: 'original_method'`, never carries cash rounding,
    * and refuses to confirm when `available` is false.
+   * An order with non-zero cashRoundingMinor is refused in this mode. Render the form only once `only` is known: before that the cashier can pick cash.
    */
   originalMethod?: { title: string; available: boolean; only?: boolean };
   /** Each line's restock starting value; default true. */
@@ -109,7 +110,8 @@ export function RefundForm({
     ? priced.totalMinor + shippingMinor + adjustmentMinor + roundingShareMinor : undefined;
   const destination = ownPaymentOnly ? 'original_method' : originalMethod?.available ? (picked ?? 'original_method') : 'cash';
   const cashStep = destination === 'cash' && Number.isInteger(cashIncrementMinor) && cashIncrementMinor! > 1 && typeof totalMinor === 'number' && totalMinor > 0 && totalMinor % cashIncrementMinor! !== 0;
-  const invalid = typeof shippingMinor === 'string' ? shippingMinor
+  const invalid = ownPaymentOnly && cashRoundingMinor !== 0 ? 'This order has cash rounding, so it cannot be refunded to its own payment only.'
+    : typeof shippingMinor === 'string' ? shippingMinor
     : typeof adjustmentMinor === 'string' ? adjustmentMinor
     : missingSoldFigures ? `Update the store's plugin to refund part of ${lines.find((line) => line.id === missingSoldFigures.orderLineId)!.name}.`
     : shippingMinor > refundableShippingMinor ? `Shipping can be at most ${fmt(refundableShippingMinor)}.`

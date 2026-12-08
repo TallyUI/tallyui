@@ -396,10 +396,9 @@ describe('versioned cash rounding', () => {
     expect(explicit).toStrictEqual(await confirmed(legacy));
   });
 
-  it.each([1, 2] as const)('own-payment-only carries no cash rounding on the emptying refund (v%s)', async (v) => {
-    // orderTotalMinor is the unrounded 102: in own-payment-only mode the -2 rounding is dropped, not returned.
+  it.each([1, 2] as const)('own-payment-only refunds an unrounded emptying order in full (v%s)', async (v) => {
     const form = renderForm({
-      ...base, lines: [{ ...mug, totalMinor: 102 }], orderTotalMinor: 102, cashRoundingMinor: -2, refundVersion: v,
+      ...base, lines: [{ ...mug, totalMinor: 102 }], orderTotalMinor: 102, cashRoundingMinor: 0, refundVersion: v,
       originalMethod: { title: 'Card', available: true, only: true },
     });
     plus('a');
@@ -408,6 +407,30 @@ describe('versioned cash rounding', () => {
     expect(payload).toMatchObject({ destination: 'original_method', adjustmentMinor: 0, totalMinor: 102 });
     expect('cashRoundingMinor' in payload).toBe(false);
     if (v === 2) expect(refundPayloadErrors({ ...ids, ...payload }, 2)).toEqual([]);
+  });
+
+  const roundingRefusal = 'This order has cash rounding, so it cannot be refunded to its own payment only.';
+  const onlyAvailable = { title: 'Card', available: true, only: true };
+
+  it.each([[102, 100, -2], [103, 105, 2]] as const)('own-payment-only refuses an order with cash rounding (%i)', (lineMinor, orderTotalMinor, cashRoundingMinor) => {
+    const { onConfirm } = renderForm({
+      ...base, lines: [{ ...mug, totalMinor: lineMinor }], orderTotalMinor, cashRoundingMinor, refundVersion: 2, originalMethod: onlyAvailable,
+    });
+    plus('a');
+    fireEvent.change(screen.getByTestId('refund-reason'), { target: { value: 'Damaged' } });
+    expect(screen.getByTestId('refund-invalid').textContent).toBe(roundingRefusal);
+    expect((screen.getByTestId('refund-submit') as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByTestId('refund-submit'));
+    expect(screen.queryByTestId('refund-confirm')).toBeNull();
+    expect(onConfirm).not.toHaveBeenCalled();
+  });
+
+  it('own-payment-only refuses cash rounding on a partial refund too', () => {
+    renderForm({ ...twoLines, originalMethod: onlyAvailable });
+    plus('a');
+    fireEvent.change(screen.getByTestId('refund-reason'), { target: { value: 'Damaged' } });
+    expect(screen.getByTestId('refund-invalid').textContent).toBe(roundingRefusal);
+    expect((screen.getByTestId('refund-submit') as HTMLButtonElement).disabled).toBe(true);
   });
 });
 
@@ -596,6 +619,17 @@ describe('own-payment-only destination', () => {
     fireEvent.click(screen.getByTestId('refund-submit'));
     await act(async () => { fireEvent.click(screen.getByTestId('refund-confirm')); });
     expect(onConfirm.mock.calls[0][0].destination).toBe('cash');
+  });
+
+  it('switching to own-payment-only after the cashier picked cash sends the original method', async () => {
+    const { onConfirm, rerender, props } = renderForm({ originalMethod: { title: 'Card', available: true } });
+    plus('line-b');
+    fireEvent.click(screen.getByTestId('refund-destination-cash'));
+    reason();
+    rerender(<RefundForm {...props} originalMethod={only} />);
+    fireEvent.click(screen.getByTestId('refund-submit'));
+    await act(async () => { fireEvent.click(screen.getByTestId('refund-confirm')); });
+    expect(onConfirm.mock.calls[0][0].destination).toBe('original_method');
   });
 
   it('RefundModal passes own-payment-only through', () => {
