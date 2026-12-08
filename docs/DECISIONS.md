@@ -7554,7 +7554,7 @@ interface OrderCreatePayload {
      | sku | product or variant | `sku: { value: string \| null }` | `{ field: 'sku'; from: string \| null; to: string \| null }` | `to` is an empty string (clearing is `null`) |
      | status | product | `status: { value: string; options: { value: string; label: string; leavesTill: boolean }[] }` | `{ field: 'status'; from: string; to: string }` | `to` is not one of the fresh `options` |
      | categories | product | `categories: { ids: string[]; options: { id: string; name: string }[]; label: string }` | `{ field: 'categories'; from: string[]; to: string[] }` | `to` holds an empty or repeated id, or an id not in the fresh `options` |
-     | meta | product | `meta: { values: Record<string, string>; locked: string[] }` | `{ field: 'meta'; key: string; from: string \| null; to: string \| null }` | `key` is empty or in the fresh `locked` |
+     | meta | product | `meta: { values: Record<string, string>; locked: string[]; lockedPrefixes: string[] }` | `{ field: 'meta'; key: string; from: string \| null; to: string \| null }` | `key` is empty, has leading or trailing space, is in the fresh `locked`, or starts with one of the fresh `lockedPrefixes` |
 
      - **Check order.** The rows of d3 that need only the change run first. A check that needs the fresh snapshot
        (status and categories options, meta `locked`) runs just before the write, after `already` and the `from`
@@ -7562,7 +7562,8 @@ interface OrderCreatePayload {
        therefore answers `already`. `options` always include the current value.
      - **name** is sent as the sheet built it: the sheet trims it before building the change. A variant target has
        no name and no categories, as in v2's variation form.
-     - **status** uses the platform's own values and labels, as the order status does. `leavesTill` marks a value
+     - **status** uses the platform's own values and labels, as the order status does. It is a product field
+       only: a variant's own status (WooCommerce variations carry one) is shown read-only. `leavesTill` marks a value
        the till's next pull removes the product for (WooCommerce: any value other than `publish`,
        `connectors/woocommerce/src/replication/products.ts:112`). The desk ruled: "a change that takes the product
        off the till (Woo non-publish) asks for confirmation in the sheet and says so in plain words before saving;
@@ -7580,8 +7581,10 @@ interface OrderCreatePayload {
        store kept; each connector slice proves its own behaviour.
      - **meta** edits one key per call. `values` holds only keys that bind to exactly one string value. Every other
        key the store holds for the target is listed in `locked`: repeated keys, non-string values, and keys the
-       platform treats as internal (WooCommerce: a leading underscore, as the push already skips at
-       `connectors/woocommerce/src/commands/transport.ts:252`). A key in neither list compares as `null`, so
+       platform treats as internal. `lockedPrefixes` names the platform's internal pattern, so a key the product
+       does not hold yet is refused too (WooCommerce: `['_']`, the convention the connector's order-meta push
+       already follows at `connectors/woocommerce/src/commands/transport.ts:251-252`). The sheet trims `key`
+       before building the change. A key in neither list and with no locked prefix compares as `null`, so
        `from: null` creates it and `to: null` deletes it. A `locked` key is never written.
      - **taxClass is not offered.** Medusa has no product tax class (tax is set by tax-rate rules), and a tax class
        changes the tax on every later sale.
