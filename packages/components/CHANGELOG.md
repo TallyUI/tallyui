@@ -1,5 +1,26 @@
 # @tallyui/components
 
+## 6.19.0
+
+### Minor Changes
+
+- 95b781e: `@tallyui/pos` adds the per-device app setting `catalogue.tableColumns` (`DEFAULT_CATALOGUE_TABLE_COLUMNS`, v2's table columns and lines under the name), which passes straight to `usePosProductColumns`.
+  `CatalogueSettingsForm` gains a Columns section, drawn with `onTableColumnsChange`: switches for the SKU, Barcode, Type and Stock columns and for the Stock, SKU, Barcode and Categories lines under the product name; Restore Default Settings also restores them.
+- eefc627: Receipts print the customer's Tax IDs under the customer. `ReceiptData.header.customerTaxIds` carries them with a resolved label (the ID's own label, else the built-in label for its type, else "Tax ID"), present only when the sale's customer has at least one; the Standard receipt, the thermal and HTML templates, ESC/POS and the WCPOS receipt data print them. A reprint of the till's stored order prints the same IDs, including when they were never sent to the store. The customer display is not sent the tax IDs.
+- 3eca945: `CustomerDropdown` and `AddressEditor` take `disabledReason`: it blocks adding and editing an address, with the reason as tooltip and accessibility hint, while Remove stays reachable so the address can always be cleared. `ShippingAddressFields` takes `disabled`. The `ADDRESS_ZONE_UNKNOWN` copy now tells the cashier to remove any payment entered before clearing the address, since Clear is refused while a payment is entered.
+
+### Patch Changes
+
+- Updated dependencies [95b781e]
+- Updated dependencies [eefc627]
+- Updated dependencies [e65402e]
+- Updated dependencies [1e9ae2f]
+- Updated dependencies [3eca945]
+  - @tallyui/pos@6.19.0
+  - @tallyui/core@6.19.0
+  - @tallyui/primitives@6.19.0
+  - @tallyui/theme@6.19.0
+
 ## 6.18.0
 
 ### Minor Changes
