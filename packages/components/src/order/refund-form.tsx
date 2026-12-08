@@ -1,6 +1,6 @@
 import { useRef, useState, type JSX } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
-import { useFormatMoney, useMoneyFormat, useOptionalConnector, type MoneyFormat, type OrderRefundPayload, type StoreOrderCharge, type StoreOrderLine } from '@tallyui/core';
+import { roundRatio, useFormatMoney, useMoneyFormat, useOptionalConnector, type MoneyFormat, type OrderRefundPayload, type StoreOrderCharge, type StoreOrderLine } from '@tallyui/core';
 import { priceRefund, refundableLines, refundTaxOf, type EarlierRefund, type PosRefundTax, type RefundableOrderLine } from '@tallyui/pos';
 import { QuantityStepper } from '../input/quantity-stepper';
 import { errorText } from '../lib/error-text';
@@ -162,13 +162,17 @@ export function RefundForm({
           <Text>Previously Refunded</Text><Text testID="refund-previously-refunded">{fmt(-refundedMinor)}</Text>
         </View>}
         <View className="flex-row flex-wrap items-center gap-2">
-          <Text className="flex-[3]">Product</Text><Text>Qty</Text><Text>Refund Qty</Text>
+          <Text className="flex-[3]">Product</Text><Text>Price</Text><Text>Qty</Text><Text>Refund Qty</Text>
           <Text>Refund Amount</Text><Text>Restock</Text>
         </View>
-        {lines.map(({ id, name }, index) => {
+        {lines.map(({ id, name, quantity, totalMinor, taxMinor, soldTotalMinor, soldTaxMinor }, index) => {
           const { refundableQuantity } = available[index];
+          // Unit price with tax, like v2's formatRefundUnitPrice; sold figures win because live totals can shrink on return.
+          const unitMinor = quantity > 0
+            ? Number(roundRatio(BigInt((soldTotalMinor ?? totalMinor) + (soldTaxMinor ?? taxMinor)), BigInt(quantity), 'half_up')) : 0;
           return <View key={id} testID={`refund-line-${id}`} className="flex-row flex-wrap items-center gap-2 border-b border-border py-2">
             <Text className="flex-[3]" numberOfLines={1}>{name}</Text>
+            <Text testID={`refund-line-price-${id}`}>{fmt(unitMinor)}</Text>
             <Text testID={`refund-remaining-${id}`}>{refundableQuantity}</Text>
             <QuantityStepper testID={`refund-qty-${id}`} min={0} max={refundableQuantity}
               quantity={Math.min(quantities[id] ?? 0, refundableQuantity)}
