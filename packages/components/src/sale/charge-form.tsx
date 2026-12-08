@@ -8,6 +8,7 @@ import { moneyInputText } from '../lib/money-input';
 import { Label } from '../ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
 import { parsePrice } from './price-form';
+import { saleErrorText } from './sale-error-text';
 
 export interface ChargeFormProps {
   currency: string;
@@ -201,7 +202,7 @@ export function ChargeForm({ currency, lineTax, taxClasses, shippingTaxFromStore
         className={`${button} bg-card self-start`}>
         <Text className="text-foreground">{`+ ${label}`}</Text></Pressable>;
     })}
-    {error ? <Text accessibilityRole="alert" className="text-destructive">{error}</Text> : null}
+    {error ? <Text accessibilityRole="alert" className="text-destructive">{saleErrorText(t, error)}</Text> : null}
     <View className="flex-row gap-2">
       <Pressable accessibilityRole="button" onPress={apply} className={`${button} bg-primary`}>
         <Text className="font-semibold text-primary-foreground">{t(initial ? 'common.save' : 'common.add_to_cart')}</Text></Pressable>

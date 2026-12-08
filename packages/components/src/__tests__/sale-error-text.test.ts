@@ -1,38 +1,44 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { renderHook } from '@testing-library/react';
+import { createElement, type ReactElement } from 'react';
+import { cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import * as pos from '@tallyui/pos';
-import { CASH_NOT_PAYABLE, CASH_PICK_LIMIT, CASH_SETTLE_LIMIT, CASH_WAITS_FOR_PAYMENT, VOID_LATER_CASH_FIRST, reopenLegNotRefundable } from '@tallyui/pos';
+import { CASH_NOT_PAYABLE, CASH_PICK_LIMIT, CASH_SETTLE_LIMIT, CASH_WAITS_FOR_PAYMENT, VOID_LATER_CASH_FIRST, discardLegNotRefundable, reopenLegNotRefundable } from '@tallyui/pos';
+import { ChargeForm } from '../sale/charge-form';
 import { saleErrorText } from '../sale/sale-error-text';
-import { useT } from '../i18n';
+import { I18nProvider, useT } from '../i18n';
 import en from '../i18n/locales/en/components.json';
 
 const t = ((key: string) => `T:${key}`) as never;
 const catalogue = en as Record<string, string>;
+const exported = pos as unknown as Record<string, unknown>;
+const posSource = (path: string) => readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../../../pos/src', path), 'utf8');
+// `export const NAME = '…'`, "…" or `…`, optionally `: string`, the value maybe on the next line; or the leg refusal (value undefined).
+const constants = (source: string) => [...source.matchAll(
+  /^export const ([A-Z][A-Z0-9_]*)(?:\s*:\s*string)?\s*=\s*(?:(['"`])((?:\\.|(?!\2)[^\\])*)\2|reopenLegNotRefundable\()/gm,
+)].map((match) => ({ name: match[1], value: match[3] }));
+const keyFailures = (name: string): string[] => {
+  const refusal = exported[name];
+  if (typeof refusal !== 'string') return [`${name}: not exported from @tallyui/pos`];
+  const shown = saleErrorText(t, refusal);
+  if (shown === refusal || !shown.startsWith('T:')) return [`${name}: no key`];
+  const key = shown.slice('T:'.length);
+  if (!(key in catalogue)) return [`${name}: ${key} is not in components.json`];
+  return catalogue[key] === refusal ? [] : [`${name}: ${key} English differs from the constant`];
+};
 
 describe('every refusal use-sale.ts exports has a catalogue key (ADR-102 points 3, 6, 7)', () => {
-  const source = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../../../pos/src/sale/use-sale.ts'), 'utf8');
-  const exported = pos as unknown as Record<string, unknown>;
   // A refusal is a constant whose source value is a string literal or the leg refusal; numbers and loggers are not.
-  const refusals = [...source.matchAll(/^export const ([A-Z][A-Z0-9_]*) = (?:['"]|reopenLegNotRefundable\()/gm)].map((match) => match[1]);
+  const refusals = constants(posSource('sale/use-sale.ts')).map(({ name }) => name);
 
   it('finds every refusal in the source', () => {
     expect(refusals.length).toBeGreaterThanOrEqual(65);
   });
 
   it('maps each refusal to a catalogue key whose English is the refusal', () => {
-    const failures = refusals.flatMap((name) => {
-      const refusal = exported[name];
-      if (typeof refusal !== 'string') return [`${name}: not exported from @tallyui/pos`];
-      const shown = saleErrorText(t, refusal);
-      if (shown === refusal || !shown.startsWith('T:')) return [`${name}: no key`];
-      const key = shown.slice('T:'.length);
-      if (!(key in catalogue)) return [`${name}: ${key} is not in components.json`];
-      return catalogue[key] === refusal ? [] : [`${name}: ${key} English differs from the constant`];
-    });
-    expect(failures).toEqual([]);
+    expect(refusals.flatMap(keyFailures)).toEqual([]);
   });
 
   it('maps the method-labelled leg refusal to its key with the method', () => {
@@ -43,6 +49,76 @@ describe('every refusal use-sale.ts exports has a catalogue key (ADR-102 points 
     });
     const { result } = renderHook(() => useT());
     expect(saleErrorText(result.current, reopenLegNotRefundable('Visa'))).toBe(reopenLegNotRefundable('Visa'));
+  });
+});
+
+describe('every sentence refusal the other pos files export has a catalogue key (ADR-102 point 3, slice 2b1)', () => {
+  const OTHER_REFUSAL_FILES = [
+    'order/order-builder.ts', 'order/order-drafts.ts', 'order/tax-ids.ts', 'pos-order/finalize.ts', 'pos-order/needs-attention.ts',
+    'reopen/reopen-entry.ts', 'reopen/reopen-store-order.ts', 'sale/address-zone.ts', 'sale/discount-codes.ts',
+  ];
+  // A sentence: starts with an upper-case letter and has a space (not a code such as `update_unsendable`).
+  const sentences = OTHER_REFUSAL_FILES.flatMap((path) => constants(posSource(path)))
+    .filter(({ value }) => value !== undefined && /^[A-Z]/.test(value) && value.includes(' '))
+    // LOCKED_PAYMENT is internal to the order builder: @tallyui/pos does not export it, so no screen shows it.
+    .filter(({ name }) => !(name === 'LOCKED_PAYMENT' && typeof exported[name] !== 'string'));
+
+  it('finds every sentence refusal in the source', () => {
+    expect(sentences.length).toBeGreaterThanOrEqual(13);
+  });
+
+  it('maps each to a catalogue key whose English is the refusal', () => {
+    expect(sentences.flatMap(({ name }) => keyFailures(name))).toEqual([]);
+  });
+
+  it('a form showing a mapped refusal renders it through its key, in the same English', () => {
+    const show = (wrap?: (node: ReactElement) => ReactElement) => {
+      cleanup();
+      const form = createElement(ChargeForm, { currency: 'EUR', onApply: () => pos.ADDRESS_ZONE_UNKNOWN, onClose: () => {} });
+      render(wrap ? wrap(form) : form);
+      fireEvent.change(screen.getByRole('textbox', { name: 'Name' }), { target: { value: 'Bag' } });
+      fireEvent.change(screen.getByRole('textbox', { name: 'Amount' }), { target: { value: '1' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Add to Cart' }));
+      return screen.getByRole('alert').textContent;
+    };
+    expect(show()).toBe(pos.ADDRESS_ZONE_UNKNOWN);
+    const fr = { fr: { 'pos_sale.address_zone_unknown': 'Zone fiscale inconnue.' } };
+    expect(show((form) => createElement(I18nProvider, { locale: 'fr', resources: fr, children: form }))).toBe('Zone fiscale inconnue.');
+    cleanup();
+  });
+});
+
+describe('the discard pay-back leg refusal has catalogue keys (#1982 fix1)', () => {
+  const withOptions = ((key: string, options?: object) => ({ key, options })) as never;
+
+  it('(a) maps the no-label refusal to its key, whose English is the refusal', () => {
+    expect(saleErrorText(t, discardLegNotRefundable())).toBe('T:pos_sale.discard_leg_not_refundable');
+    expect(catalogue['pos_sale.discard_leg_not_refundable']).toBe(discardLegNotRefundable());
+  });
+
+  it('(b) renders the method-labelled refusal in the same English under the real catalogue', () => {
+    expect(saleErrorText(withOptions, discardLegNotRefundable('Visa'))).toEqual({
+      key: 'pos_sale.discard_leg_not_refundable_method',
+      options: { method: 'Visa' },
+    });
+    const { result } = renderHook(() => useT());
+    expect(saleErrorText(result.current, discardLegNotRefundable('Visa'))).toBe(discardLegNotRefundable('Visa'));
+  });
+
+  it('(c) renders the method-labelled refusal in French with the method in it', () => {
+    const fr = { fr: { 'pos_sale.discard_leg_not_refundable_method': '{method} ne peut pas être remboursé depuis la caisse.' } };
+    const { result } = renderHook(() => useT(), {
+      wrapper: ({ children }) => createElement(I18nProvider, { locale: 'fr', resources: fr, children }),
+    });
+    expect(saleErrorText(result.current, discardLegNotRefundable('Visa'))).toBe('Visa ne peut pas être remboursé depuis la caisse.');
+  });
+
+  it('(d) the reopen leg refusal still maps to the reopen keys, not the discard ones', () => {
+    expect(saleErrorText(withOptions, reopenLegNotRefundable('Visa'))).toEqual({
+      key: 'pos_sale.reopen_leg_not_refundable_method',
+      options: { method: 'Visa' },
+    });
+    expect(saleErrorText(t, reopenLegNotRefundable())).toBe('T:pos_sale.reopen_leg_not_refundable');
   });
 });
 

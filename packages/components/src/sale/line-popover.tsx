@@ -6,11 +6,13 @@ import { Animated, Platform, Pressable, StyleSheet, Text, View } from 'react-nat
 import { useFormatMoney, minorUnitDigits } from '@tallyui/core';
 import { Popover } from '@tallyui/primitives';
 import { cn } from '@tallyui/theme';
+import { useT } from '../i18n';
 import { decimalRows, typeDecimal } from '../input/decimal-entry';
 import { Keypad } from '../input/keypad';
 import { useShortcutBlock } from '../shell/shortcuts';
 import { POPOVER_MOTION, useOverlayMotion } from '../ui/dialog/motion';
 import { lessPercent, parsePrice, QuickDiscountKeys, quickKeys } from './price-form';
+import { saleErrorText } from './sale-error-text';
 
 /** nav-drawer.tsx's focus targets. */
 const FOCUSABLE = 'button, [href], input, [tabindex]:not([tabindex="-1"])';
@@ -53,6 +55,7 @@ export interface LinePopoverProps {
 export function LinePopover({ kind, lineName, currency, value, onApply, quickDiscounts, textClassName, regularValue,
   actions, commit = 'apply', onRemove, onCloseRefused }: LinePopoverProps) {
   const formatMoney = useFormatMoney();
+  const t = useT();
   const [open, setOpen] = useState(false);
   useShortcutBlock(open);
   const { mounted, panel } = useOverlayMotion(open, true, POPOVER_MOTION);
@@ -152,7 +155,7 @@ export function LinePopover({ kind, lineName, currency, value, onApply, quickDis
           </View> : null}
           {keys.length ? <QuickDiscountKeys keys={keys} percent={percent} onPress={quick} /> : null}
           <Keypad testID={`${kind}-popover-keypad`} face="cell" rows={rows} onPress={press} />
-          {error ? <Text accessibilityRole="alert" className="text-destructive">{error}</Text> : null}
+          {error ? <Text accessibilityRole="alert" className="text-destructive">{saleErrorText(t, error)}</Text> : null}
           {actions?.length ? <View className="flex-row flex-wrap gap-2">
             {actions.map((action) => <Pressable key={action.id} testID={`${kind}-popover-action-${action.id}`}
               accessibilityRole="button" accessibilityLabel={`${action.label} ${lineName}`}

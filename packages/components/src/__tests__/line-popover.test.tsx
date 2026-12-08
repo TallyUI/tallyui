@@ -2,6 +2,8 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { afterEach, expect, it, vi, type Mock } from 'vitest';
 import { formatMoney, MoneyFormatProvider } from '@tallyui/core';
 import { PortalHost } from '@tallyui/primitives';
+import { SPLIT_PART_QUANTITY } from '@tallyui/pos';
+import { I18nProvider } from '../i18n';
 import { LinePopover, type LinePopoverProps } from '../sale/line-popover';
 
 afterEach(cleanup);
@@ -65,6 +67,19 @@ it('Apply with nothing typed writes nothing; a refusal shows and the popover sta
   keys('3', 'Apply');
   expect(refusing).toHaveBeenCalledExactlyOnceWith(3);
   expect(within(screen.getByRole('dialog')).getByRole('alert').textContent).toBe('No');
+});
+
+it('a mapped pos refusal shows in the dialog through its catalogue key (French)', () => {
+  const fr = { fr: { 'pos_sale.split_part_quantity': 'Cette ligne a une quantité partielle, elle ne peut donc pas être divisée par unités.' } };
+  const onApply = vi.fn(() => SPLIT_PART_QUANTITY);
+  render(<I18nProvider locale="fr" resources={fr}>
+    <LinePopover kind="quantity" lineName="Shirt" currency="EUR" value={1} onApply={onApply} /><PortalHost />
+  </I18nProvider>);
+  fireEvent.click(screen.getByRole('button', { name: 'Edit quantity of Shirt' }));
+  keys('3', 'Apply');
+  expect(onApply).toHaveBeenCalledExactlyOnceWith(3);
+  expect(within(screen.getByRole('dialog')).getByRole('alert').textContent)
+    .toBe('Cette ligne a une quantité partielle, elle ne peut donc pas être divisée par unités.');
 });
 
 it('a price above its regular price shows the regular one struck through; equal, or a quantity, shows none', () => {

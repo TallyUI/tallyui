@@ -217,9 +217,9 @@ export function Cart({ sale, taxLabel = (ratePpm: number) => `Tax ${ratePpm / 10
     </Strip>
     {line.unavailable ? <Text testID={`cart-line-${line.id}-unavailable`} className="px-3 text-sm text-destructive">{t(unavailableKey)}</Text> : null}
     {splitError?.lineId === line.id ? <Text accessibilityRole="alert" testID="cart-line-split-error"
-      className="px-3 text-sm text-destructive">{splitError.message}</Text> : null}
+      className="px-3 text-sm text-destructive">{saleErrorText(t, splitError.message)}</Text> : null}
     {priceError?.lineId === line.id ? <Text accessibilityRole="alert" testID="cart-line-price-error"
-      className="px-3 text-sm text-destructive">{priceError.message}</Text> : null}
+      className="px-3 text-sm text-destructive">{saleErrorText(t, priceError.message)}</Text> : null}
     {readOnly ? null : <DiscountChips discounts={line.discounts} amounts={display(line.id).discounts} currency={order.currency} onRemove={sale.removeDiscount} />}
     {lineEditor === 'inline' && !readOnly ? <CartLineActions actions={[
       { id: 'discount', label: 'Discount', color: 'text-primary', onPress: () => setForm({ type: 'discount', lineId: line.id }) },

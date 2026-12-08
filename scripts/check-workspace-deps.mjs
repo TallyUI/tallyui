@@ -144,6 +144,12 @@ const COMPONENTS_POS_ALLOWLIST = new Set([
   'TAX_EXEMPT_COUPONS', 'TAX_EXEMPT_LOCKED', 'TAX_EXEMPT_PAYMENT_TAKEN', 'TAX_EXEMPT_REASON_NOT_SENDABLE',
   'TAX_EXEMPT_REASON_REMOVED', 'TAX_EXEMPT_REASON_REQUIRED', 'TAX_EXEMPT_REMOVED', 'TAX_EXEMPT_UNAVAILABLE',
   'TAX_IDS_CHANGE_REFUSED', 'TENDER_GATE_FAILED', 'TENDER_SALE_CHANGED',
+  // ADR-102 slice 2b1: the other pos files' refusal strings sale-error-text maps to catalogue keys; pure string constants, never a hook or the store.
+  'ACTIVE_SALE_HAS_PAYMENT', 'ADDRESS_ZONE_UNKNOWN', 'AFTER_CLOSE_PAYMENTS_CHANGED', 'COUPONS_NEED_CONNECTION', 'COUPONS_UNSUPPORTED',
+  'PARKED_PAYMENT_IN_MOTION', 'REOPENED_NOT_LOADED', 'SPLIT_FIXED_DISCOUNT', 'SPLIT_PART_QUANTITY', 'STORE_ORDER_OPEN_HERE',
+  'TAX_EXEMPT_REOPEN_REFUSED', 'TAX_IDS_INVALID',
+  // #1982 fix1: the discard pay-back's leg refusal, a pure string builder (no hook, no store) sale-error-text maps to its keys.
+  'discardLegNotRefundable',
 ]);
 const POS_MSG = 'components may import only types and allow-listed pure functions from pos';
 const POS_NAMED_RE = /(?:import|export)\s+(type\s+)?\{([^}]*)\}\s*from\s*['"]@tallyui\/pos['"]/g;

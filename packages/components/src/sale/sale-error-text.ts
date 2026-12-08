@@ -9,10 +9,13 @@ import {
   TAX_EXEMPT_PAYMENT_TAKEN, TAX_EXEMPT_REASON_LOCKED, TAX_EXEMPT_REASON_NEEDS_TEXT, TAX_EXEMPT_REASON_NOT_EXEMPT, TAX_EXEMPT_REASON_NOT_SENDABLE,
   TAX_EXEMPT_REASON_REMOVED, TAX_EXEMPT_REASON_REQUIRED, TAX_EXEMPT_REASON_UNAVAILABLE, TAX_EXEMPT_REMOVED, TAX_EXEMPT_UNAVAILABLE, TAX_IDS_CHANGE_REFUSED,
   TENDER_GATE_FAILED, TENDER_SALE_CHANGED, VOID_LATER_CASH_FIRST,
+  ACTIVE_SALE_HAS_PAYMENT, ADDRESS_ZONE_UNKNOWN, AFTER_CLOSE_PAYMENTS_CHANGED, COUPONS_NEED_CONNECTION, COUPONS_UNSUPPORTED, PARKED_PAYMENT_IN_MOTION,
+  REOPENED_NOT_LOADED, SPLIT_FIXED_DISCOUNT, SPLIT_PART_QUANTITY, STORE_ORDER_OPEN_HERE, TAX_EXEMPT_REOPEN_REFUSED, TAX_IDS_INVALID, UPDATE_UNSENDABLE_MESSAGE,
+  discardLegNotRefundable,
 } from '@tallyui/pos';
 import type { useT } from '../i18n';
 
-/** Every refusal `use-sale.ts` exports, by its English, → its catalogue key. The catalogue English equals the constant. */
+/** Every refusal `@tallyui/pos` exports (`use-sale.ts` and the other pos files), by its English, → its catalogue key. The catalogue English equals the constant. */
 const KEYS = new Map<string, string>([
   [VOID_LATER_CASH_FIRST, 'pos_checkout.void_later_cash_first'],
   [REOPEN_LINE_UNAVAILABLE, 'pos_checkout.line_unavailable'],
@@ -79,15 +82,35 @@ const KEYS = new Map<string, string>([
   [LINE_EDIT_REFUSED, 'pos_sale.line_edit_refused'],
   [INVALID_QUANTITY, 'pos_sale.invalid_quantity'],
   [RESTORE_STALE, 'pos_sale.restore_stale'],
+  // ADR-102 slice 2b1: the refusals the other pos files export.
+  [SPLIT_FIXED_DISCOUNT, 'pos_sale.split_fixed_discount'],
+  [SPLIT_PART_QUANTITY, 'pos_sale.split_part_quantity'],
+  [PARKED_PAYMENT_IN_MOTION, 'pos_sale.parked_payment_in_motion'],
+  [ACTIVE_SALE_HAS_PAYMENT, 'pos_sale.active_sale_has_payment'],
+  [TAX_IDS_INVALID, 'pos_sale.tax_ids_invalid'],
+  [AFTER_CLOSE_PAYMENTS_CHANGED, 'pos_sale.after_close_payments_changed'],
+  [UPDATE_UNSENDABLE_MESSAGE, 'pos_sale.update_unsendable_message'],
+  [TAX_EXEMPT_REOPEN_REFUSED, 'pos_sale.tax_exempt_reopen_refused'],
+  [REOPENED_NOT_LOADED, 'pos_sale.reopened_not_loaded'],
+  [STORE_ORDER_OPEN_HERE, 'pos_sale.store_order_open_here'],
+  [ADDRESS_ZONE_UNKNOWN, 'pos_sale.address_zone_unknown'],
+  [COUPONS_UNSUPPORTED, 'pos_sale.coupons_unsupported'],
+  [COUPONS_NEED_CONNECTION, 'pos_sale.coupons_need_connection'],
 ]);
 
 /** The text after the no-label leg refusal's default label: `reopenLegNotRefundable(title)` ends with it. */
 const LEG_TAIL = REOPEN_LEG_NOT_REFUNDABLE.slice('This payment method'.length);
+/** The discard pay-back's no-label leg refusal (`discardLegNotRefundable()`), and the text after its default label. */
+const DISCARD_LEG_NOT_REFUNDABLE = discardLegNotRefundable();
+const DISCARD_TAIL = DISCARD_LEG_NOT_REFUNDABLE.slice('This payment method'.length);
 
 /** The sale's error as the cashier reads it: a core refusal with a catalogue key is translated; any other shows as given. */
 export function saleErrorText(t: ReturnType<typeof useT>, error: string): string {
+  // Each no-label leg refusal matches exactly before its labelled tail; the two tails differ, so no text matches both.
   const key = KEYS.get(error);
   if (key) return t(key);
+  if (error === DISCARD_LEG_NOT_REFUNDABLE) return t('pos_sale.discard_leg_not_refundable');
   if (error.endsWith(LEG_TAIL)) return t('pos_sale.reopen_leg_not_refundable_method', { method: error.slice(0, -LEG_TAIL.length) });
+  if (error.endsWith(DISCARD_TAIL)) return t('pos_sale.discard_leg_not_refundable_method', { method: error.slice(0, -DISCARD_TAIL.length) });
   return error;
 }

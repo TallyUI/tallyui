@@ -7,6 +7,7 @@ import { useShortcutBlock } from '../shell/shortcuts';
 import { moneyInputText } from '../lib/money-input';
 import { Label } from '../ui/label';
 import { parsePrice } from './price-form';
+import { saleErrorText } from './sale-error-text';
 
 const button = 'rounded-md border border-border px-3 py-2 min-h-11 items-center justify-center';
 const input = 'min-w-0 rounded-md border border-border bg-background px-3 py-2 text-foreground';
@@ -61,7 +62,7 @@ export function LineRecordEditor({ line, currency, canEditPrice, onApply, onClos
           inputMode="decimal" className="min-w-0 flex-1 px-3 py-2 text-foreground" />
       </View>
     </>}
-    {error ? <Text accessibilityRole="alert" className="text-destructive">{error}</Text> : null}
+    {error ? <Text accessibilityRole="alert" className="text-destructive">{saleErrorText(t, error)}</Text> : null}
     <View className="flex-row gap-2">
       <Pressable accessibilityRole="button" onPress={save} className={`${button} bg-primary`}>
         <Text className="font-semibold text-primary-foreground">{t('common.save')}</Text></Pressable>

@@ -4,6 +4,7 @@ import { FontTextInput } from '../ui/input/font-text-input';
 import { formatMoney, useFormatMoney, useMoneyFormat, minorUnitDigits, moneyFromDecimalString, normalizeMoneyText, type Money, type MoneyFormat } from '@tallyui/core';
 import type { AppliedDiscount, Discount } from '@tallyui/pos';
 import { DiscountBadge } from '../cart';
+import { useT } from '../i18n';
 import { useShortcutBlock } from '../shell/shortcuts';
 import { DialogFooter } from '../ui/dialog';
 import { IconButton } from '../ui/icon-button';
@@ -11,6 +12,7 @@ import { PlusIcon } from '../ui/icon/plus-icon';
 import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip';
 import { Combobox, ComboboxContent, ComboboxInput, ComboboxItem, ComboboxList, ComboboxTrigger } from '../ui/combobox';
 import { ToggleGroup, ToggleGroupItem } from '../ui/toggle-group';
+import { saleErrorText } from './sale-error-text';
 
 /** The cashier's entry as a TallyUI Discount (a percent, or integer minor units), or the inline error to show. */
 export function parseDiscount(type: Discount['type'], text: string, currency: string, format?: MoneyFormat): Discount | string {
@@ -46,6 +48,7 @@ function CouponTab({ coupons, onApplyCoupon, onClose, onNewCoupon, newCouponDisa
   coupons: readonly DiscountCoupon[]; onApplyCoupon: (code: string) => Promise<string | null>; onClose: () => void;
   onNewCoupon?: () => void; newCouponDisabledReason?: string;
 }) {
+  const t = useT();
   const hintId = useId();
   const [search, setSearch] = useState('');
   const [picked, setPicked] = useState<string | null>(null);
@@ -63,7 +66,7 @@ function CouponTab({ coupons, onApplyCoupon, onClose, onNewCoupon, newCouponDisa
     if (refused === null) onClose(); else setError(refused || FAILED_COUPON);
   }
   return <>
-    {error ? <Text accessibilityRole="alert" className="text-destructive">{error}</Text> : null}
+    {error ? <Text accessibilityRole="alert" className="text-destructive">{saleErrorText(t, error)}</Text> : null}
     <View className="flex-row items-center gap-2"><Text className="text-foreground">Coupon</Text>
       <View className="flex-1">
         {/* Always controlled: undefined would hand the primitive its own stale copy of the last pick (aria-selected). '' matches no row. */}
@@ -121,6 +124,7 @@ export function DiscountForm({ title, currency, onApply, onClose, layout = 'inli
   newCouponDisabledReason?: string;
 }) {
   useShortcutBlock(true); // #1545 ruling (a): an inline form silences chords while open (it is mounted only while open)
+  const t = useT();
   const dialog = layout === 'dialog';
   const [kind, setKind] = useState<'quick' | 'coupon'>('quick'); // v2 add-discount-sheet.tsx:14 opens on Quick discount.
   const [type, setType] = useState<Discount['type']>(dialog ? 'fixed' : 'percentage'); // v2 add-discount.tsx:44 opens at Amount.
@@ -158,7 +162,7 @@ export function DiscountForm({ title, currency, onApply, onClose, layout = 'inli
     <View className="flex-row gap-2">
       {dialog ? <>{field}<View testID="discount-percent-switch" className="flex-row gap-2">{toggle}</View></> : <>{toggle}{field}</>}
     </View>
-    {error ? <Text accessibilityRole="alert" className="text-destructive">{error}</Text> : null}
+    {error ? <Text accessibilityRole="alert" className="text-destructive">{saleErrorText(t, error)}</Text> : null}
     {dialog ? <DialogFooter>{cancel}<Pressable testID="add-discount-submit" accessibilityRole="button" onPress={apply}
       className={`${button} bg-primary`}><Text className="font-semibold text-primary-foreground">Add discount</Text></Pressable></DialogFooter>
       : <View className="flex-row gap-2">

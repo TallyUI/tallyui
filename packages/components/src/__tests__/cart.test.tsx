@@ -8,6 +8,7 @@ import { formatMoney } from '@tallyui/core';
 import { SALE_SAVING, SPLIT_FIXED_DISCOUNT } from '@tallyui/pos';
 import { PortalHost } from '@tallyui/primitives';
 import { Cart } from '../sale/cart';
+import { I18nProvider } from '../i18n';
 import { blue, click, discount, pricing, SaleHarness, sale, totals, traits } from './sale-harness';
 
 // jsdom has no window size; the Cart sees a tablet so its Price column shows, unless a test sets a phone.
@@ -972,6 +973,18 @@ describe('Cart columns (v2 Cart Settings › Columns)', () => {
     act(() => { sale.applyDiscount(sale.order.lineItems[0].id, { type: 'fixed', value: 50 }); });
     click('Split Shirt');
     expect(screen.getByTestId('cart-line-split-error').textContent).toBe(SPLIT_FIXED_DISCOUNT);
+    expect(sale.order.lineItems).toHaveLength(1);
+  });
+
+  it('shows a Split refusal under the line through its catalogue key (French)', () => {
+    const fr = { fr: { 'pos_sale.split_fixed_discount': 'Retirez la remise fixe de la ligne avant de la diviser' } };
+    render(<I18nProvider locale="fr" resources={fr}>
+      <SaleHarness capabilities={{ orderCreate: 2 }}>{(sale) => <Cart sale={sale} columns={{ quantity: { split: true } }} />}</SaleHarness>
+    </I18nProvider>);
+    act(() => { sale.add(blue, traits); sale.add(blue, traits); });
+    act(() => { sale.applyDiscount(sale.order.lineItems[0].id, { type: 'fixed', value: 50 }); });
+    click('Split Shirt');
+    expect(screen.getByTestId('cart-line-split-error').textContent).toBe('Retirez la remise fixe de la ligne avant de la diviser');
     expect(sale.order.lineItems).toHaveLength(1);
   });
 
