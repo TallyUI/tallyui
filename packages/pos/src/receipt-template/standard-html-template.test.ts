@@ -1,10 +1,19 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ReceiptTemplate } from '@tallyui/core';
 import { createOrderBuilder } from '../order/order-builder';
 import { DEFAULT_RECEIPT_HTML_TEMPLATE, renderLogiclessTemplate, renderStoreReceiptTemplate, type ReceiptTemplateData } from './index';
 
+afterEach(() => vi.unstubAllGlobals());
+
 function text(html: string): string {
   return (new DOMParser().parseFromString(html, 'text/html').body.textContent ?? '').replace(/\s+/g, ' ');
+}
+
+/** Each two-cell table row as [label, value], in document order. */
+function rows(html: string): string[][] {
+  return Array.from(new DOMParser().parseFromString(html, 'text/html').querySelectorAll('tr'))
+    .map((tr) => Array.from(tr.querySelectorAll('td')).map((td) => (td.textContent ?? '').trim()))
+    .filter((cells) => cells.length === 2);
 }
 
 function render(data: ReceiptTemplateData): string {
@@ -26,21 +35,29 @@ const full: ReceiptTemplateData = {
     },
     { name: 'Croissant', options: [], detail: '1 × €2.50', amount: '€2.50', discounts: [] },
   ],
-  subtotal: '€9.50',
-  lineDiscount: '−€0.70',
-  orderDiscount: '−€0.50',
-  charges: [{ label: 'Delivery', amount: '€1.20' }],
-  taxes: [{ label: 'incl. VAT 20%', amount: '€1.58' }],
-  total: '€9.50',
+  subtotal: '€9.51',
+  lineDiscount: '−€0.72',
+  orderDiscount: '−€0.53',
+  charges: [{ label: 'Delivery', amount: '€1.24' }],
+  taxes: [{ label: 'incl. VAT 20%', amount: '€1.55' }],
+  total: '€11.06',
   payments: [
     { method: 'Cash', amount: '€10.00', reference: '' },
-    { method: 'Card terminal', amount: '€1.00', reference: 'AUTH-77' },
+    { method: 'Card terminal', amount: '€1.17', reference: 'AUTH-77' },
   ],
-  change: '€0.50',
-  paidBack: [{ label: 'Cash returned', amount: '€1.00' }],
+  change: '€0.11',
+  paidBack: [{ label: 'Cash returned', amount: '€0.89' }],
   note: 'Leave at the door',
   qrPayload: 'QR-SECRET-PAYLOAD',
 };
+
+const FULL_ROWS: string[][] = [
+  ['Order', 'ord-1001'], ['Date', '10 Nov 2026, 09:30'], ['Cashier', 'Sam'], ['Register', 'Front till'],
+  ['Customer', 'Ada Lovelace'], ['VAT', 'GB123456789'], ['2 × €3.50', '€7.00'],
+  ['Staff 10% off', '−€0.70'], ['1 × €2.50', '€2.50'], ['Subtotal', '€9.51'], ['Line discounts', '−€0.72'],
+  ['Order discount', '−€0.53'], ['Delivery', '€1.24'], ['incl. VAT 20%', '€1.55'], ['Total', '€11.06'],
+  ['Cash', '€10.00'], ['Card terminal AUTH-77', '€1.17'], ['Change', '€0.11'], ['Cash returned', '€0.89'],
+];
 
 describe('DEFAULT_RECEIPT_HTML_TEMPLATE', () => {
   it('SH1 prints every string of the data except the QR payload', () => {
@@ -57,8 +74,8 @@ describe('DEFAULT_RECEIPT_HTML_TEMPLATE', () => {
   it("SH2 prints the thermal body's labels", () => {
     const printed = text(render(full));
     for (const label of [
-      'Order', 'Date', 'Cashier', 'Register', 'Customer', 'Copy 2', 'Subtotal', 'Line discounts',
-      'Order discount', 'Total', 'Change', 'Thank you', 'Card terminal AUTH-77',
+      'Cashier', 'Register', 'Customer', 'Copy 2', 'Line discounts',
+      'Order discount', 'Thank you', 'Card terminal AUTH-77',
     ]) expect(printed).toContain(label);
   });
 
@@ -78,11 +95,11 @@ describe('DEFAULT_RECEIPT_HTML_TEMPLATE', () => {
 
   it('SH4 prints Refund due only without paidBack', () => {
     const data = { ...full, refundDue: '€3.00' };
-    expect(text(render(data))).not.toContain('Refund due');
+    expect(rows(render(data)).map(([label]) => label)).not.toContain('Refund due');
     delete data.paidBack;
-    const printed = text(render(data));
-    expect(printed).toContain('Refund due');
-    expect(printed).toContain('€3.00');
+    const printed = rows(render(data));
+    expect(printed).toContainEqual(['Refund due', '€3.00']);
+    expect(printed.map(([label]) => label)).not.toContain('Cash returned');
   });
 
   it('SH5 escapes the data', () => {
@@ -98,17 +115,33 @@ describe('DEFAULT_RECEIPT_HTML_TEMPLATE', () => {
     };
     const builder = createOrderBuilder({ currency: 'USD', taxContext: { getTaxRatePpm: () => 100000, pricesIncludeTax: false } });
     builder.addLine({ productId: 'p1', name: 'Mug', sku: 'MUG', unitPrice: { amount: 1000, currency: 'USD' }, quantity: 2 });
-    builder.addPayment({ method: 'cash', amountMinor: 2200 });
-    const printed = text(renderStoreReceiptTemplate(template, { kind: 'sent', order: builder.getSnapshot() }, {
+    builder.addPayment({ method: 'cash', amountMinor: 2500 });
+    const html = renderStoreReceiptTemplate(template, { kind: 'sent', order: builder.getSnapshot() }, {
       config: { storeName: 'Corner Shop' }, pricesIncludeTax: false,
-    }));
-    for (const value of ['Corner Shop', 'Mug', 'Subtotal', '$20.00', 'Total', '$22.00', 'Cash']) {
-      expect(printed).toContain(value);
+    });
+    expect(text(html)).toContain('Corner Shop');
+    expect(text(html)).toContain('Mug');
+    const printed = rows(html);
+    for (const row of [['Subtotal', '$20.00'], ['Total', '$22.00'], ['Cash', '$25.00'], ['Change', '$3.00']]) {
+      expect(printed).toContainEqual(row);
     }
   });
 
   it('SH7 is a logicless HTML body', () => {
     expect(DEFAULT_RECEIPT_HTML_TEMPLATE.startsWith('<article')).toBe(true);
     for (const tag of ['<receipt', '<qrcode', '{{{']) expect(DEFAULT_RECEIPT_HTML_TEMPLATE).not.toContain(tag);
+  });
+
+  it("SH8 prints each label beside its own value, in the thermal body's order", () => {
+    expect(rows(render(full))).toEqual(FULL_ROWS);
+  });
+
+  it('SH9 survives the React Native (xmldom) sanitizer path', () => {
+    vi.stubGlobal('window', undefined);
+    vi.stubGlobal('DOMParser', undefined);
+    const html = render(full);
+    vi.unstubAllGlobals();
+    expect(rows(html)).toEqual(FULL_ROWS);
+    for (const fragment of ['colspan="2"', '<article', '<hr', 'white-space: nowrap']) expect(html).toContain(fragment);
   });
 });
