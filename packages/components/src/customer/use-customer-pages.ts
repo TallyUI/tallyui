@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
-import type { NativeScrollEvent, NativeSyntheticEvent } from 'react-native';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { LayoutChangeEvent, NativeScrollEvent, NativeSyntheticEvent } from 'react-native';
 import { CustomerServiceError, type Customer } from '@tallyui/core';
 
 /** v2's SEARCH_SELECT_PAGE_SIZE (monorepo packages/core/src/query/search-select.ts:28): customers per page in CustomerDropdown and CustomerPicker; a page shorter than this is the last one. */
@@ -8,6 +8,34 @@ export const CUSTOMER_PAGE_SIZE = 50;
 /** v2's onEndReachedThreshold={0.1}: the list is within a tenth of its visible height of the end. */
 export function nearListEnd({ nativeEvent: { contentOffset, contentSize, layoutMeasurement } }: NativeSyntheticEvent<NativeScrollEvent>): boolean {
   return contentSize.height - (contentOffset.y + layoutMeasurement.height) <= 0.1 * layoutMeasurement.height;
+}
+
+/** #1881: a list whose content is within a tenth of its view's height of filling it (nearListEnd's 0.1 rule at offset 0) can never scroll to its end. */
+export function fillsView(contentHeight: number, viewHeight: number): boolean {
+  return viewHeight > 0 && contentHeight > 0 && contentHeight - viewHeight <= 0.1 * viewHeight;
+}
+
+/** #1881, as FlatList does: the ScrollView handlers that call onEndReached once per content height while the content does not fill the view.
+ *  `ready` is false while there are no rows or a page is loading. */
+export function useFillView(onEndReached: (() => void) | undefined, ready: boolean): {
+  onLayout: (event: LayoutChangeEvent) => void; onContentSizeChange: (width: number, height: number) => void;
+} {
+  const latest = useRef({ onEndReached, ready });
+  latest.current = { onEndReached, ready };
+  const sizes = useRef({ view: 0, content: 0, asked: -1 });
+  const check = useCallback(() => {
+    const { view, content, asked } = sizes.current;
+    const { onEndReached: ask } = latest.current;
+    // Content that overflows re-arms the check, so a later list of the same height (a new search) asks again.
+    if (view > 0 && content > 0 && !fillsView(content, view)) { sizes.current.asked = -1; return; }
+    if (!ask || !latest.current.ready || !fillsView(content, view) || content === asked) return;
+    sizes.current.asked = content;
+    ask();
+  }, []);
+  useEffect(() => { if (ready) check(); }, [ready, check]);
+  const onLayout = useCallback((event: LayoutChangeEvent) => { sizes.current.view = event.nativeEvent.layout.height; check(); }, [check]);
+  const onContentSizeChange = useCallback((_width: number, height: number) => { sizes.current.content = height; check(); }, [check]);
+  return { onLayout, onContentSizeChange };
 }
 
 export function useCustomerPages(options: {
@@ -81,7 +109,7 @@ export function useCustomerPages(options: {
       if (ownError.current) { ownError.current = false; setError(null); }
       const held = new Set(customers.map((customer) => customer.id));
       const fresh = results.filter((customer) => !held.has(customer.id));
-      setCustomers((rows) => [...rows, ...fresh]);
+      if (fresh.length > 0) setCustomers((rows) => [...rows, ...fresh]);
       page.page = next;
       if (results.length < CUSTOMER_PAGE_SIZE) page.done = true;
       if (!fresh.length) page.done = true;

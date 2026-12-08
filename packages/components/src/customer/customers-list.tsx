@@ -12,6 +12,7 @@ import { ListRow } from '../ui/list-row';
 import { Loader } from '../ui/loader';
 import { Skeleton } from '../ui/skeleton';
 import { Text } from '../ui/text';
+import { useFillView } from './use-customer-pages';
 
 // v2's syncing row count (data-table/index.tsx:204).
 const SYNCING_SKELETON_ROWS = 5;
@@ -25,7 +26,7 @@ export interface CustomersListProps {
   onQueryChange: (query: string) => void;
   /** Absent: rows are not pressable and show no chevron (v2 without canEditCustomers). */
   onOpen?: (customer: Customer) => void;
-  /** Called when the list scrolls within a tenth of its visible height of the end, as CustomerDropdown does. */
+  /** Called when the list scrolls within a tenth of its visible height of the end, as CustomerDropdown does, and once when the rows do not fill the list (#1881). */
   onEndReached?: () => void;
   /** With no rows and a blank query, draws skeleton rows; otherwise a loading row under the rows. */
   loading?: boolean;
@@ -46,6 +47,7 @@ export function CustomersList({ customers, query, onQueryChange, onOpen, onEndRe
   const onScroll = ({ nativeEvent: { contentOffset, contentSize, layoutMeasurement } }: NativeSyntheticEvent<NativeScrollEvent>) => {
     if (contentSize.height - (contentOffset.y + layoutMeasurement.height) <= 0.1 * layoutMeasurement.height) onEndReached?.();
   };
+  const fill = useFillView(onEndReached, customers.length > 0 && !loading);
   const empty = !customers.length && !loading;
   const blank = query.trim() === '';
 
@@ -56,7 +58,8 @@ export function CustomersList({ customers, query, onQueryChange, onOpen, onEndRe
         testID={`${testID}-search`} value={query} onChangeText={onQueryChange} /></Input>
     </View>
     {error ? <Text role="alert" testID={`${testID}-error`} className="px-3 py-2 text-sm text-destructive">{error}</Text> : null}
-    <ScrollView testID={`${testID}-scroll`} onScroll={onScroll} scrollEventThrottle={16}>
+    <ScrollView testID={`${testID}-scroll`} onScroll={onScroll} scrollEventThrottle={16}
+      onLayout={fill.onLayout} onContentSizeChange={fill.onContentSizeChange}>
       {customers.map((customer) => {
         const location = [customer.billing?.city, customer.billing?.country].filter(Boolean).join(', ');
         return <ListRow key={customer.id} testID={`${testID}-row-${customer.id}`}

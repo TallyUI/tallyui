@@ -5,9 +5,11 @@ const DIR = 'docs/v2-parity/screens/tallyui/customers';
 const ROWS = '[data-testid^="customers-list-row-"]';
 let errors: string[] = [];
 
-// The list starts 184 px down and ten rows are 570 px tall: at 1280x800 they fit in the 616 px left, so nothing scrolls
-// and the next page could never load; at 720 they overflow the 536 px left.
-test.use({ viewport: { width: 1280, height: 720 } });
+// The list starts 184 px down and ten rows are 570 px tall. The list loads its next page at once while the rows come within
+// a tenth of its height of filling it (#1881): at 720 they overflow the 536 px list by 34 px, inside 53.6, so page 2 loads
+// at once. At 640 the list is 456 px and ten rows overflow it by 114 px, more than 45.6, so 10, 20, 25 come by scrolling.
+// customers-fill.spec.ts covers the rows-fit case at 800.
+test.use({ viewport: { width: 1280, height: 640 } });
 test.beforeEach(async ({ page }) => {
   errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
@@ -66,6 +68,8 @@ test('(u3) Add saves a new customer to the top of the list', async ({ page }) =>
 });
 
 test('(u4) Edit shows email, both addresses and the tax id, and saves a new last name', async ({ page }) => {
+  // At 640 the Edit dialog cuts off after the billing summary, so the shot is taken at 720 as before #1881.
+  await page.setViewportSize({ width: 1280, height: 720 });
   await page.getByTestId('customers-list-row-dan-bishop').click();
   const dialog = page.getByTestId('customers-editor-dialog');
   await expect(dialog).toContainText('Edit customer');
@@ -118,6 +122,8 @@ test.describe('dark', () => {
     await dark('tallyui-customer-add');
     await page.getByTestId('customer-editor-cancel').click();
     await expect(page.getByTestId('customers-editor-dialog')).toHaveCount(0);
+    // At 640 the Edit dialog cuts off after the billing summary, so the shot is taken at 720 as before #1881.
+    await page.setViewportSize({ width: 1280, height: 720 });
     await page.getByTestId('customers-list-row-dan-bishop').click();
     await expect(page.getByTestId('customer-editor-form-tax-ids-0-value')).toHaveValue('GB123456789');
     await settled();
