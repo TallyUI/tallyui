@@ -1,9 +1,18 @@
+import * as React from 'react';
 import { act, cleanup, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Cart } from '../sale/cart';
 import { CheckoutTitle } from '../sale/checkout-title';
 import { orderReference } from '../sale/order-reference';
 import { blue, sale, SaleHarness, traits } from './sale-harness';
+
+// react-native-web atomizes className into hashed classes, so copy it to a data attribute.
+vi.mock('react-native', async (importOriginal) => {
+  const rn = await importOriginal<typeof import('react-native')>();
+  const withClass = (Base: React.ElementType) =>
+    React.forwardRef((props: { className?: string }, ref) => <Base ref={ref} {...props} dataSet={{ class: props.className }} />);
+  return { ...rn, Text: withClass(rn.Text) };
+});
 
 afterEach(cleanup);
 
@@ -37,6 +46,16 @@ describe('CheckoutTitle', () => {
   ] as const)('formats the %s', (_label, fields, expected) => {
     render(<CheckoutTitle order={{ ...order, ...fields }} locale="en-GB" hour12={false} now={now} />);
     expect(screen.getByTestId('checkout-title').textContent).toBe(expected);
+  });
+
+  it('bolds only the order reference (#1954)', () => {
+    render(<CheckoutTitle order={order} locale="en-GB" hour12={false} now={now} />);
+    const title = screen.getByTestId('checkout-title');
+    expect(title.getAttribute('data-class')).not.toContain('font-semibold');
+    const bold = Array.from(title.querySelectorAll('[data-class]')).filter((node) => node.getAttribute('data-class')?.includes('font-semibold'));
+    expect(bold).toHaveLength(1);
+    expect(bold[0]?.textContent).toBe(orderReference(order));
+    expect(title.textContent).toBe('89abcdef · Guest · Today · 15:07');
   });
 });
 
