@@ -89,15 +89,6 @@ export function CustomerDisplaySettings({
     <View className={cn('gap-6', className)}>
       {statusLine && <Text testID="customer-display-status" className="px-4 text-sm text-muted-foreground">{statusLine}</Text>}
 
-      <SettingsGroup title="Paired displays">
-        {displays.displays.length === 0
-          ? <Text className="px-4 py-3 text-sm text-muted-foreground">No displays paired yet.</Text>
-          : displays.displays.map((entry) => <DisplayRow key={entry.display.displayId} entry={entry} onForget={onForget} />)}
-        {forgetError && (
-          <Text testID="forget-error" className="px-4 py-3 text-sm text-destructive">{PAIRING_ERRORS[forgetError]}</Text>
-        )}
-      </SettingsGroup>
-
       <SettingsGroup title="Pair a display">
         {shown ? (
           <View className="gap-4 p-4">
@@ -140,9 +131,18 @@ export function CustomerDisplaySettings({
             )}
             <Button testID="pairing-start" className="min-h-11" disabled={phase.phase !== 'idle'} onPress={onStartPairing}>
               {phase.phase === 'idle' ? null : <Loader size="sm" />}
-              <Text>Pair a display</Text>
+              <Text>Generate pairing code</Text>
             </Button>
           </View>
+        )}
+      </SettingsGroup>
+
+      <SettingsGroup title="Paired displays">
+        {displays.displays.length === 0
+          ? <Text className="px-4 py-3 text-sm text-muted-foreground">No displays paired yet.</Text>
+          : displays.displays.map((entry) => <DisplayRow key={entry.display.displayId} entry={entry} onForget={onForget} />)}
+        {forgetError && (
+          <Text testID="forget-error" className="px-4 py-3 text-sm text-destructive">{PAIRING_ERRORS[forgetError]}</Text>
         )}
       </SettingsGroup>
     </View>

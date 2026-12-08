@@ -129,7 +129,22 @@ describe('CustomerDisplaySettings', () => {
     expect(onDecline).not.toHaveBeenCalled();
     rerender({ phase: { phase: 'idle' } });
     expect(screen.queryByTestId('claim-k1')).toBeNull();
-    expect(text('pairing-start')).toBe('Pair a display');
+    expect(text('pairing-start')).toBe('Generate pairing code');
+  });
+
+  it('O1: "Pair a display" comes before "Paired displays", as in WCPOS v2', () => {
+    show({ displays: { status: 'online', displays: [entry('d1', 'Counter', 'open', true)] } });
+    const pair = screen.getByText('Pair a display');
+    const paired = screen.getByText('Paired displays');
+    expect(pair.compareDocumentPosition(paired) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('O2: the status line comes before both groups', () => {
+    show({ displays: { status: 'paused', displays: [], pauseReason: 'device_refused' } });
+    const status = screen.getByTestId('customer-display-status');
+    for (const title of ['Pair a display', 'Paired displays']) {
+      expect(status.compareDocumentPosition(screen.getByText(title)) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
   });
 
   it('forgetError shows its message under the list', () => {
