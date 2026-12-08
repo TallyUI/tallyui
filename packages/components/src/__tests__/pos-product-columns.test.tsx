@@ -7,15 +7,23 @@ import { DEFAULT_CATALOGUE_TABLE_COLUMNS } from '@tallyui/pos';
 import { ProductTable } from '../product/product-table';
 import { posProductColumns, usePosProductColumns, type PosProductColumnsOptions } from '../product/pos-product-columns';
 
-const all = { name: true, sku: true, barcode: true, type: true, stock: true, price: true };
+const all = { name: true, sku: true, barcode: true, type: true, category: true, stock: true, price: true };
 const tracked = { id: 'mug', title: 'Mug', categories: [{ name: 'Home' }, { name: 'Gifts' }],
   variants: [{ id: 'm', sku: 'A1', barcode: '123', manage_inventory: true, inventory_quantity: 5 }] };
 const untracked = { id: 'card', title: 'Gift card', is_giftcard: true,
   variants: [{ id: 'c', sku: 'B2', manage_inventory: false }] };
+const soldOut = { id: 'soldout', title: 'Sold out', categories: [{ name: 'Clearance' }],
+  variants: [{ id: 's', sku: 'C3', manage_inventory: true, inventory_quantity: 0 }] };
+const backorder = { id: 'back', title: 'Backorder', categories: [{ name: 'Apparel' }],
+  variants: [{ id: 'b', sku: 'D4', manage_inventory: true, inventory_quantity: 0, allow_backorder: true }] };
+const filtered: ProductTraits = { ...medusaProductTraits, getSku: () => 'HIDDEN-SKU-FILTERED',
+  getCategoryNames: (doc) => medusaProductTraits.getCategoryNames(doc).filter((name) => name !== 'Gifts') };
 const wrapper = ({ children }: { children: ReactNode }) => <ConnectorProvider connector={medusaConnector}>{children}</ConnectorProvider>;
-function Table({ options }: { options?: PosProductColumnsOptions }) {
-  return <ProductTable items={[tracked, untracked]} columns={usePosProductColumns(options)} />;
+function Table({ options, items = [tracked, untracked] }: { options?: PosProductColumnsOptions; items?: object[] }) {
+  return <ProductTable items={items} columns={usePosProductColumns(options)} />;
 }
+const stockFixtures = [tracked, untracked, soldOut, backorder];
+const stockTexts = { mug: 'In Stock (5)', card: 'In Stock', soldout: 'Out of Stock', back: 'On Backorder (0)' };
 const row = (id: string) => within(screen.getByTestId('product-row-' + id));
 afterEach(cleanup);
 
@@ -25,8 +33,8 @@ it('shows only Product Name and Price by default', () => {
 
 it('shows the enabled till columns in v2 order, without image, actions or cost of goods sold', () => {
   const columns = posProductColumns(medusaProductTraits, undefined, { show: all });
-  expect(columns.map((column) => column.header)).toEqual(['Product Name', 'SKU', 'Barcode', 'Type', 'Stock', 'Price']);
-  expect(columns.map((column) => column.id)).toEqual(['name', 'sku', 'barcode', 'type', 'stock', 'price']);
+  expect(columns.map((column) => column.header)).toEqual(['Product Name', 'SKU', 'Barcode', 'Type', 'Categories', 'Stock', 'Price']);
+  expect(columns.map((column) => column.id)).toEqual(['name', 'sku', 'barcode', 'type', 'category', 'stock', 'price']);
 });
 
 it('keeps the same columns for equivalent options literals', () => {
@@ -39,7 +47,7 @@ it('keeps the same columns for equivalent options literals', () => {
 it('merges the selected lines under the name over the stock and category defaults', () => {
   const { rerender } = render(<Table />, { wrapper });
   const mug = row('mug');
-  expect(mug.getByTestId('pos-product-under-stock').textContent).toBe('In stock: 5');
+  expect(mug.getByTestId('pos-product-under-stock').textContent).toBe('In Stock (5)');
   expect(mug.getByTestId('pos-product-under-categories').textContent).toBe('Home, Gifts');
   expect(mug.queryByTestId('pos-product-under-sku')).toBeNull();
   expect(mug.queryByTestId('pos-product-under-barcode')).toBeNull();
@@ -49,11 +57,36 @@ it('merges the selected lines under the name over the stock and category default
   expect(mug.getByTestId('pos-product-under-categories').textContent).toBe('Home, Gifts');
 });
 
-it('omits untracked stock under the name and shows a dash in the Stock column', () => {
-  render(<Table options={{ show: { stock: true } }} />, { wrapper });
-  const card = row('card');
-  expect(card.queryByTestId('pos-product-under-stock')).toBeNull();
-  expect(card.getAllByRole('cell')[1].textContent).toBe('—');
+it('SC1: the stock line under the name shows the status, also when stock is not tracked', () => {
+  render(<Table items={stockFixtures} />, { wrapper });
+  for (const [id, text] of Object.entries(stockTexts)) {
+    expect(row(id).getByTestId('pos-product-under-stock').textContent).toBe(text);
+  }
+});
+
+it('SC2: the Stock column shows the status badge', () => {
+  render(<Table items={stockFixtures} options={{ show: { stock: true } }} />, { wrapper });
+  for (const [id, text] of Object.entries(stockTexts)) {
+    expect(row(id).getAllByRole('cell')[1].textContent).toBe(text);
+  }
+});
+
+it('SC3: a Categories column, off by default, shows and sorts by the category names', () => {
+  expect(posProductColumns(medusaProductTraits).map((column) => column.id)).not.toContain('category');
+  render(<Table items={stockFixtures} options={{ show: { category: true } }} />, { wrapper });
+  expect(row('mug').getAllByRole('cell')[1].textContent).toBe('Home, Gifts');
+  expect(row('card').getAllByRole('cell')[1].textContent).toBe('—');
+  const rows = () => screen.getAllByTestId(/^product-row-/).map((element) => element.getAttribute('data-testid'));
+  fireEvent.click(screen.getByRole('button', { name: 'Sort by Categories' }));
+  expect(rows()).toEqual(['product-row-back', 'product-row-soldout', 'product-row-mug', 'product-row-card']);
+});
+
+it('SC4: the Categories column reads the traits it is given', () => {
+  function Filtered() {
+    return <ProductTable items={[tracked]} columns={usePosProductColumns({ show: { category: true } }, filtered)} />;
+  }
+  render(<Filtered />, { wrapper });
+  expect(row('mug').getAllByRole('cell')[1].textContent).toBe('Home');
 });
 
 it('PC-defaults: the pos default setting draws the same columns and lines as no options', () => {
@@ -69,8 +102,6 @@ it('PC-defaults: the pos default setting draws the same columns and lines as no 
 });
 
 it('PT1: uses the traits it is given instead of the provider\'s', () => {
-  const filtered: ProductTraits = { ...medusaProductTraits, getSku: () => 'HIDDEN-SKU-FILTERED',
-    getCategoryNames: (doc) => medusaProductTraits.getCategoryNames(doc).filter((name) => name !== 'Gifts') };
   function Filtered({ traits }: { traits?: ProductTraits }) {
     return <ProductTable items={[tracked]} columns={usePosProductColumns({ show: { sku: true } }, traits)} />;
   }

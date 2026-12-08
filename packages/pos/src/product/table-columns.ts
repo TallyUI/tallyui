@@ -4,11 +4,12 @@
  * `core/src/screens/main/contexts/ui-settings/initial-settings.json` (`pos-products.columns`) and
  * `core/src/screens/main/components/ui-settings/columns-form.tsx`. The default is v2's: the SKU, Barcode, Type and
  * Stock columns off; under the name, stock and categories on, sku and barcode off. Name and price always show.
+ * The Categories column is a TallyUI addition, not in v2, and is off by default.
  *
  * The ids are kept in step with `@tallyui/components` `PosProductColumnsOptions` (`product/pos-product-columns.tsx`);
  * pos cannot import components, so a stored value passes straight to `usePosProductColumns`.
  */
-export const TABLE_COLUMN_CHOICES = ['sku', 'barcode', 'type', 'stock'] as const;
+export const TABLE_COLUMN_CHOICES = ['sku', 'barcode', 'type', 'stock', 'category'] as const;
 export const UNDER_NAME_LINES = ['stock', 'sku', 'barcode', 'categories'] as const; // v2 order
 export type TableColumnChoice = (typeof TABLE_COLUMN_CHOICES)[number];
 export type UnderNameLine = (typeof UNDER_NAME_LINES)[number];
@@ -18,7 +19,7 @@ export interface CatalogueTableColumns {
 }
 
 export const DEFAULT_CATALOGUE_TABLE_COLUMNS: CatalogueTableColumns = Object.freeze({
-  show: Object.freeze({ sku: false, barcode: false, type: false, stock: false }),
+  show: Object.freeze({ sku: false, barcode: false, type: false, stock: false, category: false }),
   underName: Object.freeze({ stock: true, sku: false, barcode: false, categories: true }),
 });
 

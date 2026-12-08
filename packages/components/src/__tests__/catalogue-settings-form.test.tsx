@@ -122,9 +122,9 @@ describe('CatalogueSettingsForm', () => {
     expect(attrs(lines, 'aria-checked')).toEqual(['true', 'false', 'false', 'true']);
     const columns = section.getAllByTestId(/^catalogue-settings-column-/);
     expect(attrs(columns, 'data-testid')).toEqual(
-      ['sku', 'barcode', 'type', 'stock'].map((id) => `catalogue-settings-column-${id}`));
-    expect(attrs(columns, 'aria-label')).toEqual(['SKU', 'Barcode', 'Type', 'Stock']);
-    expect(attrs(columns, 'aria-checked')).toEqual(['false', 'false', 'false', 'false']);
+      ['sku', 'barcode', 'type', 'stock', 'category'].map((id) => `catalogue-settings-column-${id}`));
+    expect(attrs(columns, 'aria-label')).toEqual(['SKU', 'Barcode', 'Type', 'Stock', 'Categories']);
+    expect(attrs(columns, 'aria-checked')).toEqual(['false', 'false', 'false', 'false', 'false']);
   });
 
   it('CS10: a column or line switch emits a fresh, full value once and leaves the prop unchanged', () => {
@@ -134,14 +134,19 @@ describe('CatalogueSettingsForm', () => {
     fireEvent.click(screen.getByTestId('catalogue-settings-column-sku'));
     expect(onTableColumnsChange).toHaveBeenCalledTimes(1);
     expect(onTableColumnsChange).toHaveBeenCalledWith({
-      show: { sku: true, barcode: false, type: true, stock: false },
+      show: { sku: true, barcode: false, type: true, stock: false, category: false },
       underName: { stock: true, sku: false, barcode: false, categories: true },
     });
     fireEvent.click(screen.getByTestId('catalogue-settings-under-name-categories'));
     expect(onTableColumnsChange).toHaveBeenCalledTimes(2);
     expect(onTableColumnsChange).toHaveBeenLastCalledWith({
-      show: { sku: false, barcode: false, type: true, stock: false },
+      show: { sku: false, barcode: false, type: true, stock: false, category: false },
       underName: { stock: true, sku: false, barcode: false, categories: false },
+    });
+    fireEvent.click(screen.getByTestId('catalogue-settings-column-category'));
+    expect(onTableColumnsChange).toHaveBeenLastCalledWith({
+      show: { sku: false, barcode: false, type: true, stock: false, category: true },
+      underName: { stock: true, sku: false, barcode: false, categories: true },
     });
     expect(tableColumns).toEqual(before);
   });

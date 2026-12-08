@@ -3,10 +3,11 @@ import { useProductTraits, useTraitContext, type ProductTraits, type TraitContex
 import { productSortValue } from '@tallyui/pos';
 import { Text, VStack } from '../ui';
 import { ProductPrice } from './product-price';
+import { ProductStockBadge } from './product-stock-badge';
 import type { ProductTableColumn } from './product-table';
 import { ProductTitle } from './product-title';
 
-export type PosProductColumnId = 'name' | 'sku' | 'barcode' | 'type' | 'stock' | 'price';
+export type PosProductColumnId = 'name' | 'sku' | 'barcode' | 'type' | 'category' | 'stock' | 'price';
 export interface PosProductColumnsOptions {
   currencySymbol?: string;
   /** Which columns show, merged over v2's defaults: name and price on, the rest off. */
@@ -21,14 +22,13 @@ export function posProductColumns(
   const underName = { stock: true, categories: true, ...options?.underName };
   const columns: (ProductTableColumn & { id: PosProductColumnId })[] = [
     { id: 'name', header: 'Product Name', flex: 3, render: (doc) => {
-      const quantity = underName.stock ? traits.getStock(doc).quantity : undefined;
       const categories = underName.categories && traits.getCategoryNames(doc).join(', ');
       const sku = underName.sku && traits.getSku(doc);
       const barcode = underName.barcode && traits.getBarcode(doc);
       return (
         <VStack space="none">
           <ProductTitle doc={doc} numberOfLines={2} />
-          {quantity !== undefined ? <Text testID="pos-product-under-stock" className="text-xs text-muted-foreground">In stock: {quantity}</Text> : null}
+          {underName.stock ? <ProductStockBadge doc={doc} showQuantity showAsOf={false} testID="pos-product-under-stock" /> : null}
           {categories ? <Text testID="pos-product-under-categories" className="text-xs text-muted-foreground">{categories}</Text> : null}
           {sku ? <Text testID="pos-product-under-sku" className="text-xs text-muted-foreground">{sku}</Text> : null}
           {barcode ? <Text testID="pos-product-under-barcode" className="text-xs text-muted-foreground">{barcode}</Text> : null}
@@ -38,7 +38,8 @@ export function posProductColumns(
     { id: 'sku', header: 'SKU', render: (doc) => <Text>{traits.getSku(doc) || '—'}</Text> },
     { id: 'barcode', header: 'Barcode', render: (doc) => <Text>{traits.getBarcode(doc) || '—'}</Text> },
     { id: 'type', header: 'Type', render: (doc) => <Text>{traits.getType(doc) || '—'}</Text> },
-    { id: 'stock', header: 'Stock', align: 'center', render: (doc) => <Text>{traits.getStock(doc).quantity ?? '—'}</Text> },
+    { id: 'category', header: 'Categories', render: (doc) => <Text>{traits.getCategoryNames(doc).join(', ') || '—'}</Text> },
+    { id: 'stock', header: 'Stock', align: 'center', render: (doc) => <ProductStockBadge doc={doc} showQuantity className="self-center" /> },
     { id: 'price', header: 'Price', align: 'right', render: (doc) => <ProductPrice doc={doc} currencySymbol={options?.currencySymbol} /> },
   ];
   return columns.filter(({ id }) => options?.show?.[id] ?? (id === 'name' || id === 'price')).map((column) => ({

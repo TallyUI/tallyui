@@ -29,8 +29,11 @@ function TillCatalogue({ products, traits, currency, onSelect, lastSyncedAt }) {
 | `sku` | SKU | SKU, or “—” when empty | no | yes |
 | `barcode` | Barcode | Barcode, or “—” when empty | no | yes |
 | `type` | Type | Product type, or “—” when empty | no | yes |
-| `stock` | Stock | Quantity on hand, centred; “—” when not tracked | no | yes |
+| `category` | Categories | Category names joined with commas, or “—” when none | no | yes |
+| `stock` | Stock | The stock status badge (`ProductStockBadge`), centred, with the quantity when tracked | no | yes |
 | `price` | Price | `ProductPrice`, right-aligned | yes | yes |
+
+Stock cells read the `ConnectorProvider`'s stock, with its reconciled overlay, not the `traits` argument.
 
 ## Options
 
@@ -38,7 +41,7 @@ function TillCatalogue({ products, traits, currency, onSelect, lastSyncedAt }) {
 |--------|------|---------|-------------|
 | `currencySymbol` | `string` | — | Passed to `ProductPrice` |
 | `show` | `Partial<Record<PosProductColumnId, boolean>>` | Name and price on | Overrides visibility for individual columns |
-| `underName` | Object of booleans | Stock and categories on; SKU and barcode off | In order: `stock` (“In stock: N” if tracked), `categories` (joined with commas), `sku`, `barcode`. Empty values have no line. |
+| `underName` | Object of booleans | Stock and categories on; SKU and barcode off | In order: `stock` (the stock status badge, for every product), `categories` (joined with commas), `sku`, `barcode`. Empty values have no line. |
 
 ## Differences from WCPOS v2
 
