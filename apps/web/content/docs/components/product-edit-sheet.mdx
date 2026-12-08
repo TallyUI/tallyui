@@ -1,0 +1,73 @@
+---
+title: ProductEditSheet
+description: A side sheet that edits one product or variant from the till, one field at a time, with the stored document in a JSON tab.
+---
+
+## Import
+
+```tsx
+import { ProductEditSheet } from '@tallyui/components';
+```
+
+## Usage
+
+```tsx
+import { useState } from 'react';
+import { ProductEditSheet } from '@tallyui/components';
+import { useProductEdit } from '@tallyui/pos';
+import { useConnector, type Cashier, type ProductEditTarget, type SyncContext } from '@tallyui/core';
+
+declare const context: SyncContext, cashier: Cashier | null, product: { id: string };
+const targetOf = (doc: unknown): ProductEditTarget | null => ({ productId: (doc as { id: string }).id });
+
+function EditProduct() {
+  const connector = useConnector();
+  const [open, setOpen] = useState(false);
+  const edit = useProductEdit({ productEdit: connector.productEdit, context, cashier, targetOf });
+  if (!edit) return null; // no editing for this cashier or connector
+  return <ProductEditSheet doc={product} edit={edit} traits={connector.traits.product} open={open} onOpenChange={setOpen} />;
+}
+```
+
+Pass the controller from [useProductEdit](/docs/pos#product-editing). The sheet edits `edit.targetOf(doc)`. Each time it opens, it reads the store once; every row then shows the store's value, and each row has its own Save, which sends that one field with `edit.commit`. Nothing saves on its own, and nothing is written locally: the change reaches the till at the next sync. Unsaved changes in a row survive a re-read; a row you have not touched follows the store.
+
+The layout follows WCPOS v2's product edit dialog: the rows in v2's order, the custom fields below them, and a JSON tab after Edit. A field the store does not offer is shown read-only with the connector's reason, or "Not editable from the till." when it gives none. While a read or a save is in flight a spinner shows in the header and every Save is disabled. A failed read, or a save the store did not confirm, shows a notice at the top with Read again; every other outcome shows as a notice under its own row, worded as on [productsScreenColumns](/docs/components/products-screen-columns#editing).
+
+## Props
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `doc` | `unknown` | Required | The stored product or variant. Read-only rows read it through `traits`, and the JSON tab shows it. |
+| `edit` | `ProductEditController` | Required | From `useProductEdit`. When `edit.targetOf(doc)` is `null` every row is read-only. |
+| `traits` | `ProductTraits` | Required | The connector's product traits. |
+| `open` | `boolean` | Required | Whether the sheet is shown. |
+| `onOpenChange` | `(open: boolean) => void` | Required | Called when the sheet asks to close. |
+| `context` | `TraitContext` | - | Passed to the price rows. |
+| `currencySymbol` | `string` | - | Passed to the price rows. |
+| `testID` | `string` | `'product-edit-sheet'` | Prefix for the sheet's test ids. |
+
+## Rows
+
+A row is writable when the store's snapshot offers its field. A variant target (one with a `variantId`) has no Name or Categories row.
+
+| Row | Writable when |
+| --- | --- |
+| Name | The snapshot has `name`. A blank name is refused before it is sent; the name is sent trimmed. |
+| Regular Price | The snapshot has `basePrice`. Same cell as the products screen. |
+| Sale Price | The snapshot has `salePrice`. Not drawn when the connector has no sale prices. |
+| SKU | The snapshot has `sku`. An empty SKU clears it. |
+| Barcode | Never; read from the document. |
+| Stock | The snapshot has `stockOnHand` or `manageStock`. Same cell as the products screen. |
+| Tax | Never; shows the tax class, Standard, or Not taxable. |
+| Categories | The snapshot has `categories`. The row title is the connector's own word for them, and the checked ids are sent in the store's order. |
+| Status | The snapshot has `status`. Shows the store's own status labels. |
+| Variations | Never; shows the count. Variations are edited one by one from the product list. |
+| Custom fields | The snapshot has `meta`. |
+
+## Status that leaves the till
+
+A status option the connector marks with `leavesTill`, such as a draft, takes the product off the till's product list at the next sync. Saving such a status from one that stays on the till first asks "Take this product off the till?", names the status and the product, and says cashiers cannot sell it until its status changes back in the store. Only "Save and remove from till" sends it; Cancel keeps the chosen status in the row unsent.
+
+## Custom fields
+
+Each writable key is a line with its value, Save and Remove; Remove deletes the key in the store. Add field takes a new key and value. A key that is empty, already above, in `meta.locked` or starting with an entry of `meta.lockedPrefixes` is refused before anything is sent, with the reason under the line. Locked keys are the store's own and are never written; "Hidden fields" with their count lists them by name when opened, without values. A notice from a custom field save shows under that key's line.
