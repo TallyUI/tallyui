@@ -137,6 +137,14 @@ describe('dismiss on web', () => {
     expect(screen.queryByTestId('content')).toBeNull();
   });
 
+  it('PT1: a touch pointerdown outside leaves it open (it may be a scroll); the click then closes it', () => {
+    renderDismissable({ rootProps: { defaultOpen: true } });
+    fireEvent.pointerDown(screen.getByTestId('outside'), { pointerType: 'touch' });
+    expect(screen.getByTestId('content')).toBeTruthy();
+    fireEvent.click(screen.getByTestId('outside'));
+    expect(screen.queryByTestId('content')).toBeNull();
+  });
+
   it('a pointerdown inside the content keeps it open', () => {
     renderDismissable({ rootProps: { defaultOpen: true } });
     fireEvent.pointerDown(screen.getByTestId('inside'));

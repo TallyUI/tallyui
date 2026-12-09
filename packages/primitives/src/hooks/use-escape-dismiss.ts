@@ -1,12 +1,14 @@
 import * as React from 'react';
 import { Platform } from 'react-native';
 import { isTopLayer, pushLayer, removeLayer } from '../layer-stack';
+import { listenOutsidePress } from './outside-press';
 
 // Web only: while `active`, this content is a layer in layer-stack.ts, and Escape
 // in the capture phase (a focused input cannot swallow it) closes it when top, then is stopped (one Escape, one layer).
 // `onEscapeKeyDown` runs first and may call preventDefault() to keep it open.
-// With `outside`, a capture-phase pointerdown on a node `isInside` rejects also closes it when top
-// (popover.tsx's dismiss); the press is never stopped, so it still reaches its target. Without it, Escape only.
+// With `outside`, a press on a node `isInside` rejects also closes it when top (popover.tsx's dismiss):
+// mouse and pen at the capture-phase pointerdown, touch at the click that follows (outside-press.ts), so a
+// scroll that starts outside keeps it open. The press is never stopped, so it still reaches its target. Without it, Escape only.
 export function useEscapeDismiss(
   active: boolean,
   close: () => void,
@@ -39,10 +41,10 @@ export function useEscapeDismiss(
       closeRef.current();
     };
     document.addEventListener('keydown', onKeyDown, true);
-    if (withOutside) document.addEventListener('pointerdown', onPointerDown, true);
+    const stopOutside = withOutside ? listenOutsidePress(onPointerDown) : undefined;
     return () => {
       document.removeEventListener('keydown', onKeyDown, true);
-      if (withOutside) document.removeEventListener('pointerdown', onPointerDown, true);
+      stopOutside?.();
       removeLayer(id);
     };
   }, [active, id, withOutside]);
