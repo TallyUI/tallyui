@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ReceiptTemplate } from '@tallyui/core';
 import { createOrderBuilder } from '../order/order-builder';
-import { DEFAULT_RECEIPT_HTML_TEMPLATE, renderLogiclessTemplate, renderStoreReceiptTemplate, type ReceiptTemplateData } from './index';
+import { buildReceiptData } from '../receipt/build-receipt-data';
+import { DEFAULT_RECEIPT_HTML_TEMPLATE, receiptTemplateData, renderLogiclessTemplate, renderStoreReceiptTemplate, type ReceiptTemplateData } from './index';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -143,5 +144,46 @@ describe('DEFAULT_RECEIPT_HTML_TEMPLATE', () => {
     vi.unstubAllGlobals();
     expect(rows(html)).toEqual(FULL_ROWS);
     for (const fragment of ['colspan="2"', '<article', '<hr', 'white-space: nowrap']) expect(html).toContain(fragment);
+  });
+});
+
+describe('receipt paper gaps (#2051, #2052, #2053)', () => {
+  const twoRates = [{ label: 'VAT 10%', amount: '€2.40' }, { label: 'VAT 5%', amount: '€0.60' }];
+
+  it('SH-G3a prints the Tax total immediately above the rate rows', () => {
+    const printed = rows(render({ ...full, taxTotal: { label: 'Tax', amount: '€3.00' }, taxes: twoRates }));
+    const at = printed.findIndex(([label]) => label === 'Tax');
+    expect(printed[at]).toEqual(['Tax', '€3.00']);
+    expect(printed.slice(at + 1, at + 3)).toEqual([['VAT 10%', '€2.40'], ['VAT 5%', '€0.60']]);
+  });
+
+  it('SH-G3b prints the Tax total with no rate rows', () => {
+    expect(rows(render({ ...full, taxTotal: { label: 'Tax', amount: '€3.00' }, taxes: [] }))).toContainEqual(['Tax', '€3.00']);
+  });
+
+  it('SH-G3c without taxTotal, the render is byte-identical to the template without the section', () => {
+    const before = DEFAULT_RECEIPT_HTML_TEMPLATE.replace(/\{\{#taxTotal\}\}[\s\S]*?\{\{\/taxTotal\}\}/, '');
+    expect(before).not.toBe(DEFAULT_RECEIPT_HTML_TEMPLATE);
+    expect(before).toContain('{{/charges}}\n      {{#taxes}}'); // the section added no whitespace around itself
+    expect(render(full)).toBe(renderLogiclessTemplate(before, full));
+  });
+
+  it("SH-G1 prints the store's order code, not the local id", () => {
+    const builder = createOrderBuilder({ currency: 'USD', taxContext: { getTaxRatePpm: () => 0, pricesIncludeTax: false } });
+    builder.addLine({ productId: 'p1', name: 'Mug', unitPrice: { amount: 1000, currency: 'USD' } });
+    builder.addPayment({ method: 'cash', amountMinor: 1000 });
+    const order = builder.getSnapshot();
+    const html = render(receiptTemplateData(buildReceiptData(order, { storeName: 'Shop', orderNumber: 'DEMO-12' })));
+    expect(rows(html)).toContainEqual(['Order', 'DEMO-12']);
+    expect(html).not.toContain(order.id);
+  });
+
+  it('SH-G2 prints a stripe leg as Stripe', () => {
+    const builder = createOrderBuilder({ currency: 'USD', taxContext: { getTaxRatePpm: () => 0, pricesIncludeTax: false } });
+    builder.addLine({ productId: 'p1', name: 'Mug', unitPrice: { amount: 1000, currency: 'USD' } });
+    const receipt = buildReceiptData(builder.getSnapshot(), { storeName: 'Shop' });
+    const printed = rows(render(receiptTemplateData({ ...receipt, payments: [{ method: 'stripe', amountMinor: 1000 }] })));
+    expect(printed).toContainEqual(['Stripe', '$10.00']);
+    expect(printed.map(([label]) => label)).not.toContain('stripe');
   });
 });

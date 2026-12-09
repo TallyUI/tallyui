@@ -3,6 +3,7 @@
  * `packages/printer/src/transport/system-print-adapter.web.ts` (hidden iframe, `print()`, `afterprint`) and
  * `system-print-adapter.ts` (native, `expo-print`). On native the app injects `printHtml` (for example
  * `(html) => Print.printAsync({ html })`), so this package takes no native dependency.
+ * Both paths add `<!DOCTYPE html>` to a fragment: with no doctype it prints in quirks mode, where tables do not inherit font-size (#2054).
  */
 import { PrintError, type PrintJob, type PrintTransport } from './types';
 
@@ -31,6 +32,10 @@ function imagesSettled(doc: Document, timeoutMs: number): Promise<void> {
     }))).then(() => undefined),
     new Promise<void>((resolve) => { timer = setTimeout(resolve, timeoutMs); }),
   ]).finally(() => clearTimeout(timer));
+}
+
+function standardsHtml(html: string): string {
+  return /^\s*<!doctype/i.test(html) ? html : `<!DOCTYPE html>${html}`;
 }
 
 function printInFrame(doc: Document, html: string, timing: SystemPrintTiming): Promise<void> {
@@ -87,7 +92,7 @@ export function createSystemPrintTransport(options: SystemPrintTransportOptions 
       if (job.html === undefined) throw new PrintError('unsupported', `The system dialog prints HTML; job ${job.id} has none`);
       if (printHtml) {
         try {
-          await printHtml(job.html);
+          await printHtml(standardsHtml(job.html));
         } catch (error) {
           throw new PrintError('failed', error instanceof Error ? error.message : String(error), { cause: error });
         }
@@ -95,7 +100,7 @@ export function createSystemPrintTransport(options: SystemPrintTransportOptions 
       }
       const doc = options.document ?? globalThis.document;
       if (!doc?.body) throw new PrintError('unavailable', 'No document to print from');
-      await printInFrame(doc, job.html, timing);
+      await printInFrame(doc, standardsHtml(job.html), timing);
     },
   };
 }

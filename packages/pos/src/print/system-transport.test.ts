@@ -83,4 +83,29 @@ describe('createSystemPrintTransport', () => {
     await expect(createSystemPrintTransport({ timing: fast }).print(receipt))
       .rejects.toMatchObject({ code: 'failed', message: 'blocked' });
   });
+
+  it('ST-G4a: on web, a fragment with no doctype prints in standards mode', async () => {
+    let mode: string | undefined;
+    let doctype: string | undefined;
+    stubFramePrint((win) => {
+      mode = win.document.compatMode;
+      doctype = win.document.doctype?.name;
+      win.dispatchEvent(new Event('afterprint'));
+    });
+    await createSystemPrintTransport({ timing: fast })
+      .print({ id: 'f1', kind: 'receipt', html: '<article style="font-size:14px"><table><tbody><tr><td>x</td></tr></tbody></table></article>' });
+    expect(mode).toBe('CSS1Compat');
+    expect(doctype).toBe('html');
+  });
+
+  it('ST-G4b: on native, a fragment gains a doctype and a document that has one is passed as given', async () => {
+    const printHtml = vi.fn(async () => {});
+    const transport = createSystemPrintTransport({ printHtml });
+    await transport.print({ id: 'f1', kind: 'receipt', html: '<p>x</p>' });
+    expect(printHtml).toHaveBeenLastCalledWith('<!DOCTYPE html><p>x</p>');
+    for (const html of [receipt.html!, `  \n<!DOCTYPE HTML>${receipt.html!.slice('<!doctype html>'.length)}`]) {
+      await transport.print({ ...receipt, html });
+      expect(printHtml).toHaveBeenLastCalledWith(html);
+    }
+  });
 });

@@ -557,3 +557,15 @@ describe('tax exemption on reprints', () => {
     expect(totals.taxLines).toEqual(taxLines);
   });
 });
+
+it('RP-G2: the PosOrder reprint names a non-cash, non-external leg from config.paymentMethods', () => {
+  const { posOrder } = finalizedSale(false);
+  const gift = { ...paymentMethodOf('external'), id: 'gift', title: ' Gift card ' };
+  const order = { ...posOrder, payments: [
+    { id: 'a', method: 'card', amountMinor: 500 },
+    { id: 'b', method: 'voucher', methodId: 'gift', amountMinor: posOrder.totalMinor - 500 },
+  ] as unknown as typeof posOrder.payments }; // host data can carry methods other than the wire kinds
+  const receipt = buildReceiptDataFromPosOrder(order, { ...config, paymentMethods: [gift] });
+  expect(receipt.payments[1]).toMatchObject({ method: 'voucher', methodTitle: 'Gift card' });
+  expect('methodTitle' in receipt.payments[0]).toBe(false);
+});
