@@ -537,6 +537,76 @@ describe('versioned cash rounding', () => {
       expect(screen.getByTestId('refund-invalid').textContent).toBe('The remainder share must be a whole number of minor units.');
       expect((screen.getByTestId('refund-submit') as HTMLButtonElement).disabled).toBe(true);
     });
+
+    // #2029: priceRefund adds net and tax, so a 236 gross line is 200 net + 36 tax at 18%.
+    const taxed = { ...pair, lines: [{ id: 'a', name: 'Mug', quantity: 2, totalMinor: 200, taxMinor: 36,
+      taxLines: [{ code: 'VAT', ratePpm: 180_000, amountMinor: 36 }] }] };
+    const extraOf = ({ onConfirm }: ReturnType<typeof renderForm>) => onConfirm.mock.calls.at(-1)![1];
+
+    for (const [label, share, orderTotalMinor] of [['S1', -1, 235], ['S2', 1, 237]] as const) {
+      it.each([1, 2] as const)(`${label} an emptying refund with share ${share} passes no tax (v%s)`, async (version) => {
+        const form = renderForm({ ...taxed, orderTotalMinor, remainderShareMinor: share, refundVersion: version, originalMethod: onlyAvailable });
+        plus('a');
+        plus('a');
+        const payload = await confirmShare(form, orderTotalMinor);
+        expect(payload).toMatchObject({ totalMinor: orderTotalMinor, adjustmentMinor: 0, destination: 'original_method' });
+        expect(payload).not.toHaveProperty('tax');
+        expect(extraOf(form)).toStrictEqual({});
+      });
+    }
+
+    it.each([0, undefined])('S3 an emptying refund with share %s keeps the tax record', async (share) => {
+      const form = renderForm({ ...taxed, orderTotalMinor: 236, ...(share === undefined ? {} : { remainderShareMinor: share }),
+        refundVersion: 2, originalMethod: onlyAvailable });
+      plus('a');
+      plus('a');
+      const payload = await confirmShare(form, 236);
+      const extra = extraOf(form);
+      expect(extra).toStrictEqual({ tax: refundTaxOf({ lines: taxed.lines, refunds: [], request: payload.lines }) });
+      expect(extra.tax.taxMinor).toBe(36);
+    });
+
+    it('S4 a non-emptying refund keeps the tax record when a share is supplied', async () => {
+      const form = renderForm({ ...taxed, orderTotalMinor: 236, remainderShareMinor: -1, refundVersion: 2, originalMethod: onlyAvailable });
+      plus('a');
+      const payload = await confirmShare(form, 118);
+      const extra = extraOf(form);
+      expect(extra).toStrictEqual({ tax: refundTaxOf({ lines: taxed.lines, refunds: [], request: payload.lines }) });
+      expect(extra.tax.taxMinor).toBe(18);
+    });
+
+    it('S5 a choice-mode emptying refund keeps the tax record and ignores the share', async () => {
+      const form = renderForm({ ...taxed, orderTotalMinor: 236, remainderShareMinor: -1, refundVersion: 2,
+        originalMethod: { title: 'Card', available: true } });
+      plus('a');
+      plus('a');
+      const payload = await confirmShare(form, 236);
+      expect(payload.totalMinor).toBe(236);
+      expect(extraOf(form)).toStrictEqual({ tax: refundTaxOf({ lines: taxed.lines, refunds: [], request: payload.lines }) });
+    });
+
+    // #2037 F1: 424 net + 76 tax = 500 gross shipping, refunded in full with both lines.
+    const shipped = { ...taxed, refundVersion: 2 as const, originalMethod: onlyAvailable, refundableShippingMinor: 500,
+      shippingLines: [{ totalMinor: 424, taxMinor: 76, taxLines: [{ code: 'VAT', ratePpm: 180_000, amountMinor: 76 }] }] };
+    async function refundAllWithShipping(share: number, orderTotalMinor: number) {
+      const form = renderForm({ ...shipped, remainderShareMinor: share, orderTotalMinor });
+      plus('a');
+      plus('a');
+      fireEvent.change(screen.getByTestId('refund-shipping'), { target: { value: '5,00' } });
+      return { form, payload: await confirmShare(form, orderTotalMinor) };
+    }
+
+    it('S6 an emptying refund that also refunds shipping with share -1 passes no tax', async () => {
+      const { form, payload } = await refundAllWithShipping(-1, 735);
+      expect(payload).toMatchObject({ totalMinor: 735, shippingMinor: 500, adjustmentMinor: 0, destination: 'original_method' });
+      expect(payload).not.toHaveProperty('tax');
+      expect(extraOf(form)).toStrictEqual({});
+    });
+
+    it("S6c the same refund with share 0 records the lines' and shipping's tax", async () => {
+      const { form } = await refundAllWithShipping(0, 736);
+      expect(extraOf(form).tax.taxMinor).toBe(36 + 76);
+    });
   });
 
   it.each([[102, 100, -2], [103, 105, 2]] as const)('own-payment-only refuses an order with cash rounding (%i)', (lineMinor, orderTotalMinor, cashRoundingMinor) => {
