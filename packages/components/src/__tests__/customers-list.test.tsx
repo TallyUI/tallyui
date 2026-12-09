@@ -177,18 +177,39 @@ describe('CustomersList table', () => {
     expect(screen.getByTestId('customers-list-created-eve').textContent).toBe('');
   });
 
-  it('T4: without onOpen rows have no chevron or button; with it, pressing a row opens the customer', () => {
+  it('T4: without onOpen rows have no chevron or button; with it, the row keeps role="row", and the row and the chevron button open the customer', () => {
     render(<CustomersList {...props({ customers: [dan], layout: 'table' })} />);
     expect(screen.queryAllByRole('button')).toHaveLength(0);
+    expect(screen.queryByTestId('customers-list-open-dan')).toBeNull();
     expect(row('dan').querySelectorAll('[role="cell"]')).toHaveLength(6);
     expect(head()!.querySelectorAll('[role="columnheader"]')).toHaveLength(6);
     cleanup();
     const onOpen = vi.fn();
     render(<CustomersList {...props({ customers: [dan], layout: 'table', onOpen })} />);
+    expect(row('dan').getAttribute('role')).toBe('row');
     expect(row('dan').querySelectorAll('[role="cell"]')).toHaveLength(7);
+    // row > cell, never row > button > cell: the only button is the chevron's, inside its cell.
+    expect(Array.from(row('dan').children).map((node) => node.getAttribute('role'))).toEqual(Array(7).fill('cell'));
+    expect(within(row('dan')).getAllByRole('button')).toEqual([screen.getByTestId('customers-list-open-dan')]);
     expect(head()!.querySelectorAll('[role="columnheader"]')).toHaveLength(7);
-    fireEvent.click(within(row('dan')).getByRole('button', { name: 'Open customer: Dan Bishop' }));
+    fireEvent.click(row('dan'));
     expect(onOpen).toHaveBeenCalledExactlyOnceWith(dan);
+  });
+
+  it('T6: pressing the chevron button opens the customer once, not again through the row', () => {
+    const onOpen = vi.fn();
+    render(<CustomersList {...props({ customers: [dan], layout: 'table', onOpen })} />);
+    const open = screen.getByRole('button', { name: 'Open customer: Dan Bishop' });
+    expect(open).toBe(screen.getByTestId('customers-list-open-dan'));
+    fireEvent.click(open);
+    expect(onOpen).toHaveBeenCalledTimes(1);
+    expect(onOpen).toHaveBeenCalledWith(dan);
+  });
+
+  it('T7: an unparseable createdAt renders as is instead of throwing', () => {
+    const bad: Customer = { ...dan, id: 'bad', createdAt: 'not-a-date' };
+    expect(() => render(<CustomersList {...props({ customers: [bad], layout: 'table' })} />)).not.toThrow();
+    expect(screen.getByTestId('customers-list-created-bad').textContent).toBe('not-a-date');
   });
 
   it('T5: auto switches to the table at 800 wide and back to the list at 500', () => {

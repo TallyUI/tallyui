@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { addressLines } from '../customer/address-lines';
 
-// v2's own lines, read off docs/v2-parity/screens/v2/customers.jpg.
+// The ES, DE, US, AU and NL cases are v2's own lines, read off docs/v2-parity/screens/v2/customers.jpg; the other cases are made up to pin behaviour.
 describe('addressLines', () => {
   it('ES: company and both street lines, postcode before city and province', () => {
     expect(addressLines({ firstName: 'Robert', lastName: 'Abarca', company: 'Cobalt Works', address1: 'Calle Cervantes 40', address2: 'Unit 16',
@@ -37,6 +37,11 @@ describe('addressLines', () => {
   it('no country: v2 fallback lines, one field each, and no country line', () => {
     expect(addressLines({ firstName: 'Ada', lastName: 'Lovelace', company: 'Engines', address1: '1 Mill Lane', city: 'Leeds', state: 'WY', postcode: 'LS1' },
       { showName: true })).toEqual(['Ada Lovelace', 'Engines', '1 Mill Lane', 'Leeds', 'WY', 'LS1']);
+  });
+
+  it('GB with no postcode: its lines equal the default format, so v2 falls back to one field each, state included', () => {
+    expect(addressLines({ firstName: 'Ann', lastName: 'Lee', address1: '1 Mill Lane', city: 'Leeds', state: 'West Yorkshire', country: 'GB' },
+      { showName: true })).toEqual(['Ann Lee', '1 Mill Lane', 'Leeds', 'West Yorkshire', 'GB']);
   });
 
   it('showName false leaves the name out', () => {

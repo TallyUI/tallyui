@@ -25,7 +25,11 @@ const AVATAR_WIDTH = 64;
 const OPEN_WIDTH = 56;
 const COLUMNS = [['common.first_name', 1], ['common.last_name', 1], ['common.email', 2], ['common.billing_address', 2], ['common.date_created', 1]] as const;
 const DAY = new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
-const dayOf = (createdAt: string) => DAY.format(new Date(createdAt));
+/** Keeps an unparseable value as is, as OrdersList does, since `Intl` throws on an invalid date. */
+const dayOf = (createdAt: string) => {
+  const date = new Date(createdAt);
+  return Number.isNaN(date.getTime()) ? createdAt : DAY.format(date);
+};
 const CELL = 'justify-center px-3 py-2';
 
 export interface CustomersListProps {
@@ -86,15 +90,18 @@ export function CustomersList({ customers, query, onQueryChange, onOpen, onEndRe
         <Text testID={`${testID}-created-${customer.id}`}>{customer.createdAt ? formatCreated(customer.createdAt) : ''}</Text>
       </TableCell>
     </>;
-    return <TableRow key={customer.id} testID={`${testID}-row-${customer.id}`}>
-      {onOpen ? <Pressable accessibilityRole="button" accessibilityLabel={openLabel(customer)} onPress={() => onOpen(customer)}
-        className="flex-1 flex-row">
-        {cells}
-        <TableCell style={{ width: OPEN_WIDTH }} className="flex-none items-center justify-center px-0 py-2">
+    if (!onOpen) return <TableRow key={customer.id} testID={`${testID}-row-${customer.id}`}>{cells}</TableRow>;
+    // The row is the pointer target and keeps role="row" over its cells; the chevron Button is the keyboard and screen-reader way in.
+    return <Pressable key={customer.id} role="row" testID={`${testID}-row-${customer.id}`} focusable={false} onPress={() => onOpen(customer)}
+      className="flex flex-row border-b border-border web:transition-colors web:hover:bg-muted/50 active:bg-accent">
+      {cells}
+      <TableCell style={{ width: OPEN_WIDTH }} className="flex-none items-center justify-center px-0 py-2">
+        <Button variant="ghost" size="icon" accessibilityLabel={openLabel(customer)} testID={`${testID}-open-${customer.id}`}
+          onPress={() => onOpen(customer)}>
           <View className="text-muted-foreground"><ChevronRightIcon size={16} className="text-muted-foreground" /></View>
-        </TableCell>
-      </Pressable> : cells}
-    </TableRow>;
+        </Button>
+      </TableCell>
+    </Pressable>;
   };
 
   return <View className={cn('flex-1', className)} testID={testID}

@@ -2,9 +2,10 @@
 
 TallyUI demo `/pos/customers` (apps/demo: `CustomersList` over 25 made-up customers sorted by last name, searched on
 name or email and shown 10 at a time, with an Add customer button; a row or Add opens `CustomerEditor` in a `Dialog`
-over stub `create` and `update` calls that answer after 300 ms), Playwright Chromium, 1280x720, JPEG quality 70, light
-and dark (`colorScheme`). 720 rather than 800 high: at 800 the first ten rows fit without scrolling, so the next page
-could never load (see `e2e/web/customers.spec.ts`).
+over stub `create` and `update` calls that answer after 300 ms), Playwright Chromium, JPEG quality 70, light and dark
+(`colorScheme`). `e2e/web/customers.spec.ts` runs at 1280x640 (the Edit shots at 1280x720), where the first ten rows
+overflow the list, so rows 11 to 25 come by scrolling. `e2e/web/customers-fill.spec.ts` runs at 1280x1300, where they
+fit, and takes `tallyui-customers-fill-1300-light.jpg`.
 
 The dark shots come from a page loaded in dark (u7, `colorScheme: 'dark'`), not from switching the scheme on a page
 already loaded. The ⚡ square at the bottom left of `tallyui-customer-add-dark.jpg` is the `expo start --web` dev
@@ -27,9 +28,9 @@ leaves an edited row unchanged, so reopening it shows the old last name. No page
 
 ## Gaps
 
-`CustomersList` loads the next page only from `onEndReached`, which fires on scroll. In a window tall enough to show
-the first 10 rows without scrolling, rows 11 to 25 cannot be reached except by searching. That is why the e2e runs
-720 high.
+`CustomersList` loads the next page from `onEndReached`, which fires on scroll, and once by itself when the rows do not
+fill the list (#1881). Rows 11 to 25 are reached by scrolling; in a window tall enough to show the first 10 rows, page 2
+loads unasked and the third page waits for a scroll (`e2e/web/customers-fill.spec.ts`).
 
 ## v2
 
