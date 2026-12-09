@@ -159,3 +159,26 @@ it('F4: no layout prop stacks as before, with no footer', () => {
   expect(screen.queryByTestId('switch-confirm-footer')).toBeNull();
   expect(order(document.body)).toEqual(['confirm', 'close-register', 'cancel']);
 });
+
+// jsdom renders no NativeWind classes: walk the fiber from a DOM node to the first prop the test reads.
+type Fiber = { type?: unknown; memoizedProps?: Record<string, unknown>; return?: Fiber };
+function fiberProp(node: Element, prop: string, skipHost = false) {
+  const key = Object.keys(node).find((name) => name.startsWith('__reactFiber$'))!;
+  let fiber = (node as unknown as Record<string, Fiber>)[key];
+  while (fiber && ((skipHost && typeof fiber.type === 'string') || fiber.memoizedProps?.[prop] === undefined)) fiber = fiber.return!;
+  return fiber?.memoizedProps?.[prop];
+}
+
+it('F5: the footer is a reversed column on a phone, a right-aligned row from sm', () => {
+  show({ kind: 'register', layout: 'footer', warnings: warn('register') });
+  const className = fiberProp(screen.getByTestId('switch-confirm-footer'), 'className', true) as string;
+  for (const name of ['flex-col-reverse', 'sm:flex-row', 'sm:justify-end']) expect(className.split(' ')).toContain(name);
+});
+
+it('F6: Cancel is outline in the footer, ghost in the stack', () => {
+  show({ kind: 'register', layout: 'footer', warnings: warn('register') });
+  expect(fiberProp(screen.getByTestId('switch-confirm-cancel'), 'variant')).toBe('outline');
+  cleanup();
+  show({ kind: 'register', warnings: warn('register') });
+  expect(fiberProp(screen.getByTestId('switch-confirm-cancel'), 'variant')).toBe('ghost');
+});
