@@ -228,6 +228,13 @@ it('(H1) hides each copy button on web until its own row is hovered or the butto
     const button = screen.getByTestId(id);
     expect(classes(button)).toEqual(expect.arrayContaining(['web:opacity-0', 'web:group-hover:opacity-100', 'web:focus:opacity-100']));
     expect(classes(button.parentElement!)).toContain('group');
+    // group-hover matches any .group ancestor: exactly one, or hovering a row reveals buttons below it.
+    const root = screen.getByTestId('json-tree');
+    let groups = 0;
+    for (let node = button.parentElement; node; node = node === root ? null : node.parentElement) {
+      if (classes(node).includes('group')) groups++;
+    }
+    expect(groups).toBe(1);
   }
 });
 
