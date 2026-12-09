@@ -38,7 +38,7 @@ function ToastClose({ className, ...props }: React.ComponentPropsWithoutRef<type
   return (
     <Pressable
       className={cn(
-        'absolute right-2 top-2 rounded-md p-1 opacity-0 web:transition-opacity web:hover:opacity-100 web:focus:opacity-100 web:group-hover:opacity-100',
+        'absolute right-2 top-2 rounded-md p-1 web:can-hover:opacity-0 web:transition-opacity web:hover:opacity-100 web:focus:opacity-100 web:group-hover:opacity-100',
         className,
       )}
       {...props}
