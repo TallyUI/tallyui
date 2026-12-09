@@ -7,7 +7,7 @@ import { click, pricing, SaleHarness, sale } from './sale-harness';
 
 afterEach(cleanup);
 
-function seed(noteSheet: { customFields?: boolean }, tenderLedger = false) {
+function seed(noteSheet: { customFields?: boolean; onPrint?: () => void }, tenderLedger = false) {
   render(<><SaleHarness capabilities={{ orderCreate: 12 }}>
     {(sale) => <Cart sale={sale} checkout={{ onCheckout: vi.fn() }} noteSheet={noteSheet} tenderLedger={tenderLedger ? {} : undefined} />}
   </SaleHarness><PortalHost /></>);
@@ -107,4 +107,12 @@ it('CC8 custom fields are read-only in the cart once money is taken', { timeout:
   const sheet = openDetails();
   expect(sheet.queryByTestId('order-custom-field-add')).toBeNull();
   expect(sheet.getByTestId('order-custom-fields-read-only')).toBeTruthy();
+});
+
+it('P4 Print on Order details closes the sheet and calls the host onPrint', { timeout: 20_000 }, () => {
+  const onPrint = vi.fn();
+  seed({ onPrint });
+  fireEvent.click(openDetails().getByTestId('order-note-print'));
+  expect(onPrint).toHaveBeenCalledTimes(1);
+  expect(screen.queryByTestId('order-note-sheet')).toBeNull();
 });

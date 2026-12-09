@@ -44,24 +44,31 @@ export interface OrderNoteSheetProps {
   };
   /** v2's JSON tab: what it shows (the order as the host holds it). Present: the body sits under Form / JSON tabs; absent: no tabs. */
   json?: unknown;
+  /** v2's Order details Print: the footer draws Print beside Close; pressing it closes the sheet, then calls `onPrint`,
+   * where the host opens or prints this sale's receipt. Absent: Close only, as before. */
+  onPrint?: () => void;
 }
 
-/** The sheet's title, its fields (under v2's Form / JSON tabs when `json` is given), then Close, outside the tabs as in v2's note.jpg. */
-function NoteSheetFrame({ json, onClose, children }: { json: unknown; onClose: () => void; children: ReactNode }): JSX.Element {
+/** The sheet's title, its fields (under v2's Form / JSON tabs when `json` is given), then Close, outside the tabs as in v2's note.jpg.
+ * With `onPrint`, v2's footer row: Close, then Print (order-sheet.tsx); Print closes the sheet first. */
+function NoteSheetFrame({ json, onClose, onPrint, children }: { json: unknown; onClose: () => void; onPrint?: () => void; children: ReactNode }): JSX.Element {
   const t = useT();
   return (
     <DialogContent side="left" testID="order-note-sheet">
       <DialogTitle>Order details</DialogTitle>
       {json === undefined ? children : <RecordTabs testID="order-note-tabs" json={json} tabs={[{ value: 'form', label: t('common.form'),
         content: <ScrollView className="flex-1" contentContainerClassName="gap-4 pt-4">{children}</ScrollView> }]} />}
-      <Button testID="order-note-close" onPress={onClose}>
+      {onPrint ? <View testID="order-note-footer" className="flex-row flex-wrap justify-end gap-2">
+        <Button variant="outline" testID="order-note-close" onPress={onClose}><Text>Close</Text></Button>
+        <Button variant="outline" testID="order-note-print" onPress={() => { onClose(); onPrint(); }}><Text>{t('common.print')}</Text></Button>
+      </View> : <Button testID="order-note-close" onPress={onClose}>
         <Text>Close</Text>
-      </Button>
+      </Button>}
     </DialogContent>
   );
 }
 
-export function OrderNoteSheet({ value, onChangeText, onOpenChange, label = 'Customer note', taxExempt, taxExemptReason, customFields, json }: OrderNoteSheetProps): JSX.Element {
+export function OrderNoteSheet({ value, onChangeText, onOpenChange, label = 'Customer note', taxExempt, taxExemptReason, customFields, json, onPrint }: OrderNoteSheetProps): JSX.Element {
   const [draft, setDraft] = useState<{ key: string; value: string } | null>(null);
   const [draftError, setDraftError] = useState<string | null>(null);
   const [hiddenOpen, setHiddenOpen] = useState(false);
@@ -79,7 +86,7 @@ export function OrderNoteSheet({ value, onChangeText, onOpenChange, label = 'Cus
   return (
     <Dialog open onOpenChange={onOpenChange}>
       {/* v2 opens the order sheet away from the cart so the cart's note row stays in view. */}
-      <NoteSheetFrame json={json} onClose={() => onOpenChange(false)}>
+      <NoteSheetFrame json={json} onClose={() => onOpenChange(false)} onPrint={onPrint}>
         <Label nativeID="order-note-label">{label}</Label>
         <Textarea testID="order-note-input" value={value} onChangeText={onChangeText}
           accessibilityLabel={label} accessibilityLabelledBy="order-note-label"

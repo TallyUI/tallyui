@@ -259,4 +259,31 @@ describe('OrderNoteSheet', () => {
     fireEvent.click(screen.getByTestId('order-note-close'));
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
+
+  it('P1 without onPrint the footer is Close only, as before', { timeout: 20_000 }, () => {
+    render(<><OrderNoteSheet value="" onChangeText={vi.fn()} onOpenChange={vi.fn()} /><PortalHost /></>);
+    expect(screen.queryByTestId('order-note-print')).toBeNull();
+    expect(screen.queryByTestId('order-note-footer')).toBeNull();
+    expect(screen.getByTestId('order-note-close')).toBeTruthy();
+  });
+
+  it('P2 Print closes the sheet, then calls onPrint', { timeout: 20_000 }, () => {
+    const onOpenChange = vi.fn();
+    const onPrint = vi.fn();
+    render(<><OrderNoteSheet value="" onChangeText={vi.fn()} onOpenChange={onOpenChange} onPrint={onPrint} /><PortalHost /></>);
+    const print = screen.getByTestId('order-note-print');
+    expect(print.textContent).toBe('Print');
+    fireEvent.click(print);
+    expect(onOpenChange.mock.calls).toEqual([[false]]);
+    expect(onPrint).toHaveBeenCalledTimes(1);
+    expect(onOpenChange.mock.invocationCallOrder[0]).toBeLessThan(onPrint.mock.invocationCallOrder[0]!);
+  });
+
+  it('P3 the footer holds Close, then Print', { timeout: 20_000 }, () => {
+    render(<><OrderNoteSheet value="" onChangeText={vi.fn()} onOpenChange={vi.fn()} onPrint={vi.fn()} /><PortalHost /></>);
+    const footer = screen.getByTestId('order-note-footer');
+    const ids = Array.from(footer.querySelectorAll('[data-testid]')).map((node) => node.getAttribute('data-testid'))
+      .filter((id) => id === 'order-note-close' || id === 'order-note-print');
+    expect(ids).toEqual(['order-note-close', 'order-note-print']);
+  });
 });

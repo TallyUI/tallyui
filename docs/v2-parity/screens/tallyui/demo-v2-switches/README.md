@@ -20,6 +20,9 @@ the `tallyui-note-sheet-json-*` pair, which `e2e/web/demo-v2-switches.spec.ts` S
   charge (the run checked none of those buttons is in the cart), then the totals, the Payments ledger and Order
   details.
 
+The json and note shots above were taken before `/pos/sale-note` passed `noteSheet.onPrint`, so they show Close
+alone; S6 (no screenshot) checks that the page now draws Print beside Close and that Print closes the sheet.
+
 No page errors in the run.
 
 ## v2
@@ -29,7 +32,9 @@ No page errors in the run.
   on the left of its field, draws its tabs as underlined text where `RecordTabs` draws a segmented bar, has the
   Hand over section (Status, Cashier, Store, Register, Send), "+ Currency" and "+ Custom field"
   buttons, and a Void / Close / Print / Sync order foot; TallyUI lists the added fields inline with an "Add custom
-  field" button and one Close.
+  field" button, then Close, and Print beside it when the host passes `onPrint` (desk Q5: Close + Print only; v2's
+  Void and Sync order are not drawn). On a phone v2 stacks its foot full width, Print above Close; TallyUI keeps
+  the right-aligned row.
 - Both end the custom fields with a "Hidden fields · N fields" row for the private (`_`) meta, with Show / Hide.
   Difference: v2's opened rows are editable with Remove; TallyUI's are read-only text (key and value), since TallyUI
   refuses every write to a `_` key. The shots above were taken before the row existed.

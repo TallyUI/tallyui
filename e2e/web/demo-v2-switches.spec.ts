@@ -85,3 +85,16 @@ test('S5: Order details has Form and JSON tabs; JSON shows the order, Form bring
     await page.screenshot({ path: `${SHOTS}/tallyui-note-sheet-json-${colorScheme}.jpg`, type: 'jpeg', quality: 70 });
   }
 });
+
+test('S6: Order details has Print beside Close; Print closes the sheet and hands off to the host', async ({ page }) => {
+  await page.goto('/pos/sale-note');
+  await page.getByRole('button', { name: 'Add Shirt', exact: true }).click();
+  await page.getByTestId('cart-foot-more').click();
+  await page.getByRole('menuitem', { name: 'Order details' }).click();
+  const footer = page.getByTestId('order-note-footer');
+  await expect(footer.getByTestId('order-note-close')).toBeVisible();
+  await expect(footer.getByTestId('order-note-print')).toBeVisible();
+  await footer.getByTestId('order-note-print').click();
+  await expect(page.getByTestId('order-note-sheet')).toBeHidden();
+  await expect(page.getByTestId('sale-note-print-requested')).toBeVisible();
+});
