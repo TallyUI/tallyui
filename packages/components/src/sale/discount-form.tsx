@@ -55,7 +55,7 @@ function CouponTab({ coupons, currency, onApplyCoupon, onClose, onNewCoupon, new
   // WooCommerce sends two decimals even for zero-decimal currencies (#2001 review F2): extra zeros are cut, never rounded.
   const formatAmount = (amount: string | number) => {
     const text = String(amount).trim(), [whole, fraction] = text.split('.'), digits = minorUnitDigits(currency);
-    const exact = fraction !== undefined && fraction.length > digits && /^0+$/.test(fraction.slice(digits))
+    const exact = /^\d+\.\d+$/.test(text) && fraction !== undefined && fraction.length > digits && /^0+$/.test(fraction.slice(digits))
       ? (digits ? `${whole}.${fraction.slice(0, digits)}` : whole) : text;
     const money = moneyFromDecimalString(exact, currency);
     return (money && formatStoreMoney(money)) ?? String(amount);

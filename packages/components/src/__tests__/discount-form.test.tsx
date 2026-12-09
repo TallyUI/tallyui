@@ -573,6 +573,10 @@ describe('DiscountForm coupon tab coded refusals', () => {
     [9, 'USD', 20, () => minor(2000, 'USD')],
     [10, 'USD', undefined, () => ''],
     [11, 'KWD', '1.2500', () => minor(1250, 'KWD')],
+    [12, 'USD', '20.000.5', () => '20.000.5'],
+    [13, 'JPY', '500.00.5', () => '500.00.5'],
+    [14, 'KWD', '1.2550', () => minor(1255, 'KWD')],
+    [15, 'USD', '20.990', () => minor(2099, 'USD')],
   ])('C6 row %i: %s minimum spend %j', async (_row, currency, amount, expected) => {
     const onClose = vi.fn();
     const params = amount === undefined ? { code: 'x' } : { code: 'x', amount };
