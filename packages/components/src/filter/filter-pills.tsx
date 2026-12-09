@@ -41,8 +41,12 @@ export function Chip({ id, on, label, icon, onClear, trigger }: {
   );
 }
 
-export function ComboboxPill({ id, offLabel, placeholder, value, options, onSearch, onPick, onClear, icon }: {
+export type PillMenuEvent = { defaultPrevented: boolean; preventDefault: () => void }; // the web `contextmenu` event, as a chip menu reads it
+
+export function ComboboxPill({ id, offLabel, placeholder, value, options, onSearch, onPick, onClear, icon, onLongPress, onContextMenu }: {
   icon?: ReactNode;
+  /** Forwarded to the trigger: ProductFilterBar's chip menu (a long press; a right-click on web). */
+  onLongPress?: () => void; onContextMenu?: (event: PillMenuEvent) => void;
   id: string; offLabel: string; placeholder: string; value?: string; options: FilterOption[];
   onSearch?: (text: string) => void; onPick: (value: string) => void; onClear: () => void;
 }) {
@@ -54,7 +58,7 @@ export function ComboboxPill({ id, offLabel, placeholder, value, options, onSear
     <Combobox value={selected} onValueChange={(next) => { if (next) onPick(next.value); }} searchValue={search}
       onSearchValueChange={(text) => { setSearch(text); onSearch?.(text); }}>
       <Chip id={id} on={!!selected} label={selected?.label ?? offLabel} onClear={onClear} icon={icon}
-        trigger={(label) => <ComboboxTrigger testID={id} className={TRIGGER_RESET}>{label}</ComboboxTrigger>} />
+        trigger={(label) => <ComboboxTrigger testID={id} className={TRIGGER_RESET} onLongPress={onLongPress} {...{ onContextMenu }}>{label}</ComboboxTrigger>} />
       <ComboboxContent testID={`${id}-menu`}>
         <View className="border-b border-border px-2 py-1.5">
           <ComboboxInput testID={`${id}-search`} placeholder={placeholder} />

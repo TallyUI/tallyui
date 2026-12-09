@@ -1,0 +1,66 @@
+import { test, expect, type Page } from '@playwright/test';
+
+// v2's filter chip menu (search-filtering.mdx: Hide from bar, Customise filter bar), through Catalogue's
+// filterChipMenu / filterGroupMenu on /pos/catalogue-terms: a long press or a right-click opens the chip's menu,
+// a plain press still toggles the chip, and the demo host hides the chip or records the customise item.
+const openMenus = (page: Page) => page.locator('[data-testid^="chip-menu-"]:not([data-testid="chip-menu-last"])');
+
+async function longPress(page: Page, testID: string) {
+  // react-native-web's long press delay is 450 ms (PressResponder DEFAULT_LONG_PRESS_DELAY_MS); hold well past it, as overlay-anchor.spec.ts does.
+  const box = (await page.getByTestId(testID).boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.waitForTimeout(900);
+  await page.mouse.up();
+}
+
+for (const [width, height] of [[1280, 800], [390, 844]] as const) {
+  test.describe(`at ${width}x${height}`, () => {
+    test.beforeEach(async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await page.goto('/pos/catalogue-terms');
+      await expect(page.getByTestId('catalogue-terms-screen')).toBeVisible();
+    });
+
+    test('E1: a long press opens the chip menu without toggling, and Hide removes the chip', async ({ page }) => {
+      const chip = page.getByTestId('filter-chip-inStock');
+      const pressed = await chip.getAttribute('aria-pressed');
+      await longPress(page, 'filter-chip-inStock');
+      const menu = page.getByTestId('chip-menu-inStock');
+      await expect(menu).toBeVisible();
+      expect((await menu.boundingBox())!.y).toBeGreaterThanOrEqual((await chip.boundingBox())!.y);
+      await expect(chip).toHaveAttribute('aria-pressed', pressed!);
+      await page.getByTestId('chip-menu-inStock-hide').click();
+      await expect(page.getByTestId('filter-chip-inStock')).toHaveCount(0);
+    });
+
+    test('E2: a right-click opens a group pill menu, not its picker; Customise and Hide reach the host', async ({ page }) => {
+      await page.getByTestId('filter-chip-group-brand').click({ button: 'right' });
+      await expect(page.getByTestId('chip-menu-group-brand')).toBeVisible();
+      await expect(page.getByTestId('filter-chip-group-brand-menu')).toHaveCount(0);
+      await page.getByTestId('chip-menu-group-brand-customise').click();
+      await expect(page.getByTestId('chip-menu-last')).toHaveText('customise:brand');
+      await expect(page.getByTestId('chip-menu-group-brand')).toHaveCount(0);
+
+      await page.getByTestId('filter-chip-group-brand').click({ button: 'right' });
+      await page.getByTestId('chip-menu-group-brand-hide').click();
+      await expect(page.getByTestId('filter-chip-group-brand')).toHaveCount(0);
+      await expect(page.getByTestId('filter-chip-group-colour')).toBeVisible();
+    });
+
+    test('E4: a long press on a group pill opens its menu, not its picker', async ({ page }) => {
+      await longPress(page, 'filter-chip-group-brand');
+      await expect(page.getByTestId('chip-menu-group-brand')).toBeVisible();
+      await page.waitForTimeout(300);
+      await expect(page.getByTestId('filter-chip-group-brand-menu')).toHaveCount(0);
+    });
+
+    test('E3: a plain press still toggles the chip and opens no menu', async ({ page }) => {
+      const chip = page.getByTestId('filter-chip-inStock');
+      const before = await chip.getAttribute('aria-pressed');
+      await chip.click();
+      await expect(chip).toHaveAttribute('aria-pressed', before === 'true' ? 'false' : 'true');
+      await expect(openMenus(page)).toHaveCount(0);
+    });
+  });
+}

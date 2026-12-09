@@ -1,8 +1,11 @@
 // The term pills proof: a pill per term group (here Brand and Colour, demo-local terms), each a single-select search.
 // The Brand pill carries a folder glyph via filterGroupIcon, standing in for v2's folder.
+// A long press or right-click on In Stock or a term pill opens v2's chip menu (filterChipMenu / filterGroupMenu): Hide from
+// bar drops it from the bar (host state here), Customise filter bar writes `customise:<id>` to chip-menu-last.
+import { useState } from 'react';
 import { Text, View } from 'react-native';
 import { Stack } from 'expo-router';
-import { Catalogue } from '@tallyui/components';
+import { Catalogue, type FilterChipMenuItem, type ProductFilterChip } from '@tallyui/components';
 import { medusaConnector } from '@tallyui/connector-medusa';
 import { ConnectorProvider, type ProductTerm, type StoreSettings } from '@tallyui/core';
 import { TaxProvider, taxProviderProps } from '@tallyui/pos';
@@ -26,13 +29,25 @@ const TERMS: Record<string, ProductTerm[]> = {
 const traits = { ...medusaConnector.traits.product, getTerms: (doc: { id: string }) => TERMS[doc.id] ?? [] };
 
 export default function CatalogueTermsScreen() {
+  const [hiddenChips, setHiddenChips] = useState<ProductFilterChip[]>([]);
+  const [hiddenGroups, setHiddenGroups] = useState<string[]>([]);
+  const [last, setLast] = useState('');
+  const menu = (id: string, hide: () => void): FilterChipMenuItem[] => [
+    { key: 'hide', label: 'Hide from bar', onSelect: hide },
+    { key: 'customise', label: 'Customise filter bar', onSelect: () => setLast(`customise:${id}`) },
+  ];
   return (
     <ConnectorProvider connector={medusaConnector}>
       <TaxProvider {...taxProviderProps(settings)}>
         <View className="flex-1 bg-background" testID="catalogue-terms-screen">
           <Stack.Screen options={{ title: 'Catalogue terms' }} />
-          <Catalogue products={products} traits={traits} currency="EUR" lastSyncedAt={null} showFilterBar termPills
+          <Catalogue products={products} traits={traits} currency="EUR" lastSyncedAt={null} showFilterBar
+            filterChips={(['inStock'] as const).filter((c) => !hiddenChips.includes(c))}
+            termPills={hiddenGroups.length ? ['brand', 'colour'].filter((g) => !hiddenGroups.includes(g)) : true}
+            filterChipMenu={(chip) => menu(chip, () => setHiddenChips((h) => [...h, chip]))}
+            filterGroupMenu={(id) => menu(id, () => setHiddenGroups((h) => [...h, id]))}
             filterGroupIcon={(id) => (id === 'brand' ? <Text>📁</Text> : null)} onSelect={() => {}} />
+          <Text testID="chip-menu-last">{last}</Text>
         </View>
       </TaxProvider>
     </ConnectorProvider>

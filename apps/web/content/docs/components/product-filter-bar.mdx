@@ -35,6 +35,10 @@ A horizontal row of chips in WCPOS v2's order: In Stock, Featured, On Sale, Cate
 
 The Tag chip opens a searchable list of `tags` (`{ value, label }`). A picked tag shows its name and an x that clears it (`onChange(undefined)`). Pass `onSearch` to search the app's terms instead of filtering `options` by label.
 
+### Chip menu
+
+In WCPOS v2, a long press on a filter chip, or a right-click on a computer, opens a small menu with **Hide from bar** and **Customise filter bar**. Pass `chipMenu` (built-in chips) and `groupMenu` (`termGroups` pills) to give a chip that menu: each returns the chip's `FilterChipMenuItem[]`, and each item is `key`, `label`, `onSelect` and an optional `destructive` flag, drawn in red, after a separator when it follows a plain item. The app owns the items and what they do, for example removing the chip from `chips` or `termGroups`. A press still toggles the chip or opens its picker, and a chip whose function returns an empty array has no menu.
+
 ### Saved filter buttons
 
 The app stores each saved button's filters and term picks itself, applies them through `value`/`onChange` (or `Catalogue`'s `filters` and `termPicks`), and draws the buttons here.
@@ -57,6 +61,8 @@ The app stores each saved button's filters and term picks itself, applies them t
 | `wrap` | `boolean` | `false` | Draw the pills in a wrapping row instead of the horizontal scroll (v2 on a phone) |
 | `chipIcon` | `(chip: ProductFilterChip) => ReactElement \| null` | — | The app's glyph element (not bare text) before a built-in chip's label; TallyUI icons take the label's colour, other icon sets keep their own; null draws none |
 | `groupIcon` | `(groupId: string) => ReactElement \| null` | — | The app's glyph element (not bare text) before a `termGroups` pill's label, keyed by group id; drawn like `chipIcon`; null draws none |
+| `chipMenu` | `(chip: ProductFilterChip) => readonly FilterChipMenuItem[]` | — | The items of a built-in chip's menu, opened by a long press and, on web, a right-click; the press still toggles or opens the chip; absent or an empty array draws no menu |
+| `groupMenu` | `(groupId: string) => readonly FilterChipMenuItem[]` | — | The same menu for a `termGroups` pill, keyed by group id |
 | `className` | `string` | — | Override container styles |
 
 ### ProductFilters
