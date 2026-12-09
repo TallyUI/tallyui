@@ -126,6 +126,7 @@ test.describe('Split sale on a phone (390x844)', () => {
     await pane.getByTestId('tender-split-chip').click();
     const toggle = pane.getByTestId('tender-pick-items');
     await expect(toggle).toHaveText('Pick items');
+    await expect(toggle).not.toHaveAttribute('aria-pressed');
     await toggle.click();
     const list = pane.getByTestId('tender-pick-list');
     await expect(list).toBeVisible();
