@@ -53,6 +53,11 @@ The floating panel containing menu items. Default `sideOffset` is `4`.
 |---------|
 | `z-50 min-w-[8rem] overflow-hidden rounded-md border border-border bg-popover p-1 text-popover-foreground shadow-md` |
 
+| Prop | Type | Default | Description |
+|------|------|---------|-------------|
+| `overlay` | `boolean` | `true` | A transparent full-screen layer under the menu; a press on it closes the menu and reaches nothing underneath. Pass `false` to let presses through. |
+| `overlayTestID` | `string` | --- | testID for that layer. |
+
 ### DropdownMenuItem
 
 A single actionable item within the menu.

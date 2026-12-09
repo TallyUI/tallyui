@@ -11,20 +11,26 @@ const DropdownMenuPortal = DropdownMenuPrimitive.Portal;
 const DropdownMenuSub = DropdownMenuPrimitive.Sub;
 const DropdownMenuRadioGroup = DropdownMenuPrimitive.RadioGroup;
 
+// zIndex 50 matches the Content's z-50 and a Dialog's fixed z-50 layer: without it the overlay stacks under an open
+// Dialog, which then takes the press (#2038). It sits before the Content in the portal, so the menu stays on top.
+const overlayStyle = [StyleSheet.absoluteFill, { zIndex: 50 }];
+
 const DropdownMenuContent = React.forwardRef<
   React.ComponentRef<typeof DropdownMenuPrimitive.Content>,
   React.ComponentPropsWithoutRef<typeof DropdownMenuPrimitive.Content> & {
-    /** Renders a transparent overlay that fills the screen under the menu, in the same portal; a press on it closes the menu, as v2's MenuScrim does. The overlay's testID. Absent: no overlay. */
+    /** Renders a transparent overlay that fills the screen under the menu, in the same portal; a press on it closes the menu, as v2's MenuScrim does. Default true; pass false for a menu that must let presses through. */
+    overlay?: boolean;
+    /** The overlay's testID. */
     overlayTestID?: string;
   }
->(function DropdownMenuContent({ className, sideOffset = 4, overlayTestID, ...props }, ref) {
+>(function DropdownMenuContent({ className, sideOffset = 4, overlay = true, overlayTestID, ...props }, ref) {
   const { open } = DropdownMenuPrimitive.useRootContext();
   useShortcutBlock(open); // #1545 ruling (a): a picker silences chords while open
   return (
     <DropdownMenuPrimitive.Portal>
-      {overlayTestID ? (
+      {overlay ? (
         // focusable={false}: RN Pressable defaults it to true on Android, where accessible={false} alone leaves a TalkBack and hardware-keyboard stop (#2013, #2042)
-        <DropdownMenuPrimitive.Overlay testID={overlayTestID} style={StyleSheet.absoluteFill}
+        <DropdownMenuPrimitive.Overlay testID={overlayTestID} style={overlayStyle}
           tabIndex={-1} focusable={false} accessible={false} importantForAccessibility="no" accessibilityElementsHidden />
       ) : null}
       <DropdownMenuPrimitive.Content
