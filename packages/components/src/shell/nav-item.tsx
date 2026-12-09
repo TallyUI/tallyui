@@ -1,6 +1,7 @@
 // Port of WCPOS v2 `packages/components/src/nav-item/index.tsx` (the `drawer` size), MIT, WCPOS.
 import * as React from 'react';
 import { Pressable, View, type PressableProps } from 'react-native';
+import { TextClassContext } from '@tallyui/primitives';
 import { cn } from '@tallyui/theme';
 import { Text } from '../ui/text';
 
@@ -53,7 +54,8 @@ export const NavButton = React.forwardRef<View, NavButtonProps>(function NavButt
       {...props}
     >
       <View className={cn('h-6 w-6 items-center justify-center', tint)}>
-        {item.icon}
+        {/* The icon arrives as a slot: the context gives it the tint (on web the svg carries the class). */}
+        <TextClassContext.Provider value={tint}>{item.icon}</TextClassContext.Provider>
         {item.badge !== undefined && item.badge !== 0 && item.badge !== '' && (
           <View
             testID={`nav-item-${item.id}-badge`}

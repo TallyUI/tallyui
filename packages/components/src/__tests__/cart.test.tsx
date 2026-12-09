@@ -890,6 +890,8 @@ describe('Cart empty state (v2)', () => {
     const svg = empty.querySelector('svg');
     expect(svg?.getAttribute('width')).toBe('48');
     expect(svg?.closest('[aria-hidden="true"]')).toBeTruthy();
+    // #1882c: the icon arrives as a slot, so on web its svg takes the muted class from the context.
+    expect((svg?.getAttribute('class') ?? '').split(/\s+/)).toContain('text-muted-foreground');
     expect(heads()).toEqual([]);
     expect(screen.queryByTestId('cart-footer')).toBeNull();
     expect(screen.queryByText('Subtotal')).toBeNull();

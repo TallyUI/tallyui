@@ -6,6 +6,7 @@ import type { useRegisterSession } from '@tallyui/pos';
 import { AppShell, type ShellNavItem } from '../shell';
 import { ShortcutProvider, useShortcut } from '../shell/shortcuts';
 import { RegisterBar } from '../register/register-bar';
+import { PlusIcon } from '../ui';
 
 const dimensions = { width: 1280, height: 800, scale: 1, fontScale: 1 };
 // react-native-web atomizes className into hashed classes, so copy it to a data attribute.
@@ -193,6 +194,17 @@ it('lifts the active rail item onto the rail-selected square and paints the rail
   expect(idle).toContain('web:hover:bg-rail-accent');
   expect(idle).not.toContain('bg-rail-selected');
   expect(screen.getByTestId('nav-rail').getAttribute('data-class')).toContain('bg-sidebar');
+});
+
+// #1882c: the nav icon arrives as a slot, so on web its svg takes the tint from the context, not the wrapper View.
+it('draws the active icon in the rail-selected ink and an idle one in the sidebar ink', () => {
+  const svgIcons: ShellNavItem[] = [{ id: 'pos', label: 'POS', icon: <PlusIcon /> }, { id: 'orders', label: 'Orders', icon: <PlusIcon /> }];
+  render(<Shell navItems={svgIcons} />);
+  const classOf = (id: string) => (screen.getByTestId(`nav-item-${id}`).querySelector('svg')?.getAttribute('class') ?? '').split(/\s+/);
+  expect(classOf('pos')).toContain('text-rail-selected-foreground');
+  expect(classOf('pos')).not.toContain('text-sidebar-foreground');
+  expect(classOf('orders')).toContain('text-sidebar-foreground');
+  expect(classOf('orders')).not.toContain('text-rail-selected-foreground');
 });
 
 it('paints the drawer panel and its active row like the rail', () => {

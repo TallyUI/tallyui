@@ -53,7 +53,8 @@ test.describe('dark', () => {
     await page.emulateMedia({ colorScheme: 'dark' });
   });
 
-  test("(E2) the receipt's Print button (variant default) keeps its icon in the button's text colour", async ({ page }) => {
+  // PrinterIcon carries its own text-primary-foreground class, so this holds with or without the button's context.
+  test("(E2) the receipt's Print button icon keeps its own class over the button's context", async ({ page }) => {
     await page.goto('/pos/receipt-sheet?open=1');
     const print = page.getByTestId('receipt-print-button');
     await expect(print).toBeVisible();
@@ -84,4 +85,36 @@ test("(E3) in light, an active filter pill's remove X draws in the primary colou
   const primary = await themeColour(page, '--color-primary');
   expect(primary).not.toBe(await themeColour(page, '--color-foreground'));
   expect(await strokeOf(remove)).toBe(primary);
+});
+
+// #1882c: icons that arrive as a slot or a component variable take their colour from a context or their own class.
+test.describe('light, slot icons', () => {
+  test.beforeEach(async ({ page }) => {
+    await page.emulateMedia({ colorScheme: 'light' });
+  });
+
+  test("(E4) the active rail item's icon draws in the rail-selected ink and an idle one in the sidebar ink", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto('/pos/app-shell');
+    const active = page.getByTestId('nav-item-pos');
+    await expect(active).toHaveAttribute('aria-current', 'page');
+    const selected = await themeColour(page, '--color-rail-selected-foreground');
+    const sidebar = await themeColour(page, '--color-sidebar-foreground');
+    expect(selected).not.toBe(sidebar);
+    expect(sidebar).not.toBe(await themeColour(page, '--color-foreground'));
+    expect(await strokeOf(active)).toBe(selected);
+    expect(await strokeOf(page.getByTestId('nav-item-orders'))).toBe(sidebar);
+  });
+
+  test("(E5) a ToneDisc's glyph draws in its tone's colour, ok and bad", async ({ page }) => {
+    await page.goto('/ui/badge');
+    const discs = page.getByTestId('tone-disc-demo').locator('svg');
+    await expect(discs.first()).toBeVisible();
+    const foreground = await themeColour(page, '--color-foreground');
+    for (const [index, variable] of [[0, '--color-ok'], [2, '--color-bad']] as const) {
+      const tone = await themeColour(page, variable);
+      expect(tone).not.toBe(foreground);
+      expect(await discs.nth(index).evaluate((svg) => getComputedStyle(svg).stroke)).toBe(tone);
+    }
+  });
 });

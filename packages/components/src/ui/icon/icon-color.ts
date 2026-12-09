@@ -9,6 +9,7 @@ export type IconPaint = { color: string | undefined; className: string | undefin
 
 // #1882: on web no ancestor sets a CSS colour, so a colourless icon's currentColor was the page's default black.
 // Give the SVG the context's and its own text class, else text-foreground: native's order, and CSS follows a theme switch.
+// On web the svg carries the whole context class string, not only its colour.
 function useWebIconColor(color: string | undefined, className?: string): IconPaint {
   const textClass = useContext(TextClassContext);
   return { color, className: color === undefined ? cn('text-foreground', textClass, className) : className };

@@ -40,6 +40,14 @@ describe('ToneDisc', () => {
     expect([svg()?.getAttribute('width'), svg()?.getAttribute('height')]).toEqual([String(px), String(px)]);
   });
 
+  // #1882c: on web the glyph's svg carries the tone's text class, so CSS draws it in the tone, not text-foreground.
+  it.each([
+    ['ok', 'text-ok'], ['warning', 'text-warning-text'], ['bad', 'text-bad'], ['info', 'text-info'], ['muted', 'text-muted-foreground'],
+  ] as const)('%s draws its glyph in %s', (tone, ink) => {
+    render(<ToneDisc testID="disc" tone={tone} />);
+    expect((svg()?.getAttribute('class') ?? '').split(/\s+/)).toContain(ink);
+  });
+
   it('draws the glyph at stroke 1.5, hidden from assistive tech', () => {
     render(<ToneDisc testID="disc" tone="bad" />);
     expect(svg()?.getAttribute('stroke-width')).toBe('1.5');

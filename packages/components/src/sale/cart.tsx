@@ -18,6 +18,7 @@ import { OrderNoteSheet } from './order-note-sheet';
 import { TenderLedger } from './tender-ledger';
 import { CheckoutTitle } from './checkout-title';
 import { ShoppingCartIcon } from '../ui';
+import { TextClassContext } from '@tallyui/primitives';
 import { useT } from '../i18n';
 import { useShortcut } from '../shell/shortcuts';
 import { saleErrorText } from './sale-error-text';
@@ -248,7 +249,7 @@ export function Cart({ sale, taxLabel = (ratePpm: number) => `Tax ${ratePpm / 10
     footerClassName="px-2 py-2"
     emptyState={empty ? <View testID="cart-empty" className="flex-1 items-center justify-center gap-3 px-3 py-6">
       {emptyIcon === null ? null : <View aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
-        className="text-muted-foreground">{emptyIcon}</View>}
+        className="text-muted-foreground"><TextClassContext.Provider value="text-muted-foreground">{emptyIcon}</TextClassContext.Provider></View>}
       <Text testID="cart-empty-text" className="text-center text-muted-foreground">{emptyText}</Text>
       {/* The footer is gone, so a resume or coupon message on an empty cart shows here. */}
       {sale.error ? <Text accessibilityRole="alert" className="text-destructive">{saleErrorText(t, sale.error)}</Text> : null}
