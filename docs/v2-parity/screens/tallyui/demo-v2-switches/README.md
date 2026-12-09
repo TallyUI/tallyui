@@ -19,6 +19,7 @@ the `tallyui-note-sheet-json-*` pair, which `e2e/web/demo-v2-switches.spec.ts` S
   pane shows the checkout title and the Shirt line read-only, with no line editing, Discount, Order discount or Add
   charge (the run checked none of those buttons is in the cart), then the totals, the Payments ledger and Order
   details.
+- Order details: Print beside Close (desk Q5: Close + Print only; v2's Void and Save to store are not drawn).
 
 No page errors in the run.
 

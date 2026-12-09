@@ -66,7 +66,8 @@ export function Cart({ sale, taxLabel = (ratePpm: number) => `Tax ${ratePpm / 10
      * "Order note"). Needs `checkout`; when given, it replaces `checkout.note`. With `tenderLedger`, an "Order details"
      * button under the ledger opens the same sheet while the sale is in tender.
      * `customFields` adds v2's Custom fields to the sheet, editing `sale.order.meta` through `sale.setMeta`. */
-    noteSheet?: { label?: string; customFields?: boolean; /** v2's JSON tab on Order details, showing `sale.order`. */ json?: boolean };
+    noteSheet?: { label?: string; customFields?: boolean; /** v2's JSON tab on Order details, showing `sale.order`. */ json?: boolean;
+      /** v2's Print on Order details; see OrderNoteSheet `onPrint`. */ onPrint?: () => void };
     /** v2's checkout cart (stilled-cart.tsx): while `sale.stage` is tender, the payments ledger (each leg with its status and Cancel payment, then Total, Paid and Remaining) sits under the totals in place of the foot. `methods` names the legs, as on Tender. Pair it with `<Tender ledger={false} />`. `confirmVoid` asks v2's "Cancel this payment?" before a leg is voided (default `false`). `beforeVoid` runs before Cancel payment voids a leg, as on TenderLedger. `legNote` draws the host's muted line under a leg (e.g. Recorded offline). */
     tenderLedger?: { methods?: PaymentMethodDescriptor[]; confirmVoid?: boolean; beforeVoid?: ComponentProps<typeof TenderLedger>['beforeVoid']; afterVoid?: ComponentProps<typeof TenderLedger>['afterVoid']; partialDriver?: ComponentProps<typeof TenderLedger>['partialDriver']; drivers?: ComponentProps<typeof TenderLedger>['drivers']; legNote?: ComponentProps<typeof TenderLedger>['legNote'];
       /** Draws the lines read-only during tender, as with `picker`. Default `false`. */ readOnlyLines?: boolean };
@@ -340,7 +341,7 @@ export function Cart({ sale, taxLabel = (ratePpm: number) => `Tax ${ratePpm / 10
           <Text className="text-center font-semibold text-primary-foreground">Card terminal</Text>
         </Pressable>
       </View>}
-      {noteSheet && noteOpen ? <OrderNoteSheet value={order.note} onChangeText={sale.setNote} json={noteSheet.json ? order : undefined}
+      {noteSheet && noteOpen ? <OrderNoteSheet value={order.note} onChangeText={sale.setNote} json={noteSheet.json ? order : undefined} onPrint={noteSheet.onPrint}
         customFields={noteSheet.customFields ? {
           entries: order.meta ?? [],
           readOnly: sale.stage.kind !== 'cart' || capturedMinor(order.payments) !== 0 || order.payments.some(isInMotion),

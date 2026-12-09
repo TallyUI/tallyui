@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { Stack } from 'expo-router';
 import { Cart } from '@tallyui/components';
@@ -16,6 +17,7 @@ const entries = catalogueEntries([
 function Sale() {
   // v2 screens/v2/note.jpg: Order details carries the Tax exempt switch and Custom fields under the note.
   const sale = useSale(settings, { registerId: 'demo-register', cashierRef: 'demo-cashier', capabilities: { orderCreate: 7, taxExempt: true } });
+  const [printRequested, setPrintRequested] = useState(false);
   return <View className="flex-1">
     <View className="flex-row flex-wrap gap-2 p-3">
       {entries.map((entry) => <Pressable key={entry.variant.id} accessibilityRole="button"
@@ -24,8 +26,9 @@ function Sale() {
         <Text className="text-foreground">Add {traits.getName(entry.product)}</Text>
       </Pressable>)}
     </View>
+    {printRequested ? <Text testID="sale-note-print-requested" className="px-3 text-foreground">Print pressed: a host opens this sale's receipt here.</Text> : null}
     {/* Checkout is sale-charges' subject; this screen is the note's. */}
-    <Cart sale={sale} showTotal={false} checkout={{ onCheckout: () => {} }} noteSheet={{ customFields: true, json: true }} />
+    <Cart sale={sale} showTotal={false} checkout={{ onCheckout: () => {} }} noteSheet={{ customFields: true, json: true, onPrint: () => setPrintRequested(true) }} />
   </View>;
 }
 
