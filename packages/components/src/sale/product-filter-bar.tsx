@@ -89,7 +89,7 @@ function ChipMenu({ id, items = [], children }: { id: string; items?: readonly F
       <DropdownMenu>
         {children({ onLongPress: open, onContextMenu })}
         <DropdownMenuTrigger ref={triggerRef} tabIndex={-1} aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants" />
-        <DropdownMenuContent testID={`chip-menu-${id}`}>
+        <DropdownMenuContent testID={`chip-menu-${id}`} overlayTestID={`chip-scrim-${id}`}>
           {items.map((item, i) => (
             <Fragment key={item.key}>
               {item.destructive && i > 0 && !items[i - 1].destructive ? <DropdownMenuSeparator /> : null}

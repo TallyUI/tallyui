@@ -28,7 +28,10 @@ for (const [width, height] of [[1280, 800], [390, 844]] as const) {
       await longPress(page, 'filter-chip-inStock');
       const menu = page.getByTestId('chip-menu-inStock');
       await expect(menu).toBeVisible();
-      expect((await menu.boundingBox())!.y).toBeGreaterThanOrEqual((await chip.boundingBox())!.y);
+      // The hidden trigger sits at the chip's bottom-left: DropdownMenuContent's sideOffset 4, align start.
+      const [menuBox, chipBox] = [(await menu.boundingBox())!, (await chip.boundingBox())!];
+      expect(Math.abs(menuBox.y - (chipBox.y + chipBox.height + 4))).toBeLessThanOrEqual(1.5);
+      expect(Math.abs(menuBox.x - chipBox.x)).toBeLessThanOrEqual(1.5);
       await expect(chip).toHaveAttribute('aria-pressed', pressed!);
       await page.getByTestId('chip-menu-inStock-hide').click();
       await expect(page.getByTestId('filter-chip-inStock')).toHaveCount(0);
@@ -46,6 +49,14 @@ for (const [width, height] of [[1280, 800], [390, 844]] as const) {
       await page.getByTestId('chip-menu-group-brand-hide').click();
       await expect(page.getByTestId('filter-chip-group-brand')).toHaveCount(0);
       await expect(page.getByTestId('filter-chip-group-colour')).toBeVisible();
+    });
+
+    test('E5: a press outside the open menu closes it and opens no picker', async ({ page }) => {
+      await page.getByTestId('filter-chip-group-brand').click({ button: 'right' });
+      await expect(page.getByTestId('chip-menu-group-brand')).toBeVisible();
+      await page.mouse.click(width / 2, height - 20);
+      await expect(page.getByTestId('chip-menu-group-brand')).toHaveCount(0);
+      await expect(page.getByTestId('filter-chip-group-brand-menu')).toHaveCount(0);
     });
 
     test('E4: a long press on a group pill opens its menu, not its picker', async ({ page }) => {

@@ -370,4 +370,28 @@ describe('chip menu', () => {
     expect(separators[0].compareDocumentPosition(screen.getByTestId('chip-menu-featured-remove'))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     expect(screen.getByTestId('chip-menu-featured-customise').compareDocumentPosition(separators[0])).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
+
+  it('M10: a press on the scrim closes the menu without toggling the chip or calling an item', () => {
+    const inStock = items();
+    const onChange = bar({ chipMenu: (chip) => (chip === 'inStock' ? inStock : []) });
+    const pressed = screen.getByTestId('filter-chip-inStock').getAttribute('aria-pressed');
+    rightClick('filter-chip-inStock');
+    expect(screen.getByTestId('chip-menu-inStock')).toBeTruthy();
+    press('chip-scrim-inStock');
+    expect(screen.queryByTestId('chip-menu-inStock')).toBeNull();
+    expect(screen.getByTestId('filter-chip-inStock').getAttribute('aria-pressed')).toBe(pressed);
+    expect(inStock[0].onSelect).not.toHaveBeenCalled();
+    expect(inStock[1].onSelect).not.toHaveBeenCalled();
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('M11: a chip with no menu draws no scrim', () => {
+    bar({ chipMenu: () => [] });
+    expect(rightClick('filter-chip-inStock')).toBe(true);
+    expect(screen.queryAllByTestId(/^chip-scrim-/)).toEqual([]);
+    cleanup();
+    bar({ onTermPress: vi.fn() });
+    rightClick('filter-chip-inStock');
+    expect(screen.queryAllByTestId(/^chip-scrim-/)).toEqual([]);
+  });
 });

@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { DropdownMenu as DropdownMenuPrimitive, TextClassContext } from '@tallyui/primitives';
 import { cn } from '@tallyui/theme';
 import { useShortcutBlock } from '../../shell/shortcuts';
@@ -13,12 +13,16 @@ const DropdownMenuRadioGroup = DropdownMenuPrimitive.RadioGroup;
 
 const DropdownMenuContent = React.forwardRef<
   React.ComponentRef<typeof DropdownMenuPrimitive.Content>,
-  React.ComponentPropsWithoutRef<typeof DropdownMenuPrimitive.Content>
->(function DropdownMenuContent({ className, sideOffset = 4, ...props }, ref) {
+  React.ComponentPropsWithoutRef<typeof DropdownMenuPrimitive.Content> & {
+    /** Renders a transparent overlay that fills the screen under the menu, in the same portal; a press on it closes the menu, as v2's MenuScrim does. The overlay's testID. Absent: no overlay. */
+    overlayTestID?: string;
+  }
+>(function DropdownMenuContent({ className, sideOffset = 4, overlayTestID, ...props }, ref) {
   const { open } = DropdownMenuPrimitive.useRootContext();
   useShortcutBlock(open); // #1545 ruling (a): a picker silences chords while open
   return (
     <DropdownMenuPrimitive.Portal>
+      {overlayTestID ? <DropdownMenuPrimitive.Overlay testID={overlayTestID} style={StyleSheet.absoluteFill} /> : null}
       <DropdownMenuPrimitive.Content
         ref={ref}
         sideOffset={sideOffset}
