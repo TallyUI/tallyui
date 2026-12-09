@@ -19,7 +19,7 @@ export function CartNoteRow({ text, onPress }: { text: string; onPress: () => vo
         onHoverIn={() => setActive(true)} onHoverOut={() => setActive(false)}
         onFocus={() => setActive(true)} onBlur={() => setActive(false)}
         className={cn('min-h-9 flex-row items-center gap-2 rounded-md px-2', active && 'bg-accent')}>
-        <View className={active ? 'text-foreground' : 'text-muted-foreground'}><StickyNoteIcon size={16} /></View>
+        <View className={active ? 'text-foreground' : 'text-muted-foreground'}><StickyNoteIcon size={16} className={active ? 'text-foreground' : 'text-muted-foreground'} /></View>
         <Text numberOfLines={1} className={cn('flex-1 text-sm', active ? 'text-foreground' : 'text-muted-foreground')}>{text}</Text>
         <View testID="cart-note-edit" className={cn('text-foreground web:transition-opacity', active || coarse ? 'opacity-100' : 'opacity-0')}>
           <PencilIcon size={14} />

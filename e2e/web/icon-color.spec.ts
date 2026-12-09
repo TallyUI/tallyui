@@ -72,3 +72,16 @@ test.describe('dark', () => {
     expect(await strokeOf(back)).toBe(muted);
   });
 });
+
+test("(E3) in light, an active filter pill's remove X draws in the primary colour, not the foreground", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.goto('/pos/catalogue-terms');
+  await expect(page.getByTestId('catalogue-terms-screen')).toBeVisible();
+  await page.getByTestId('filter-chip-group-brand').click();
+  await page.getByTestId('filter-chip-group-brand-acme').click();
+  const remove = page.getByTestId('filter-chip-group-brand-remove');
+  await expect(remove).toBeVisible();
+  const primary = await themeColour(page, '--color-primary');
+  expect(primary).not.toBe(await themeColour(page, '--color-foreground'));
+  expect(await strokeOf(remove)).toBe(primary);
+});

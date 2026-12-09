@@ -87,7 +87,7 @@ export function CustomerDropdown({ search, browse, selected, onSelect, onError, 
   const pin = <Pressable role="button" accessibilityLabel="Edit Customer Address" testID="customer-dropdown-address" onPress={onEditAddress}
     disabled={pinOff} accessibilityHint={reason} aria-describedby={reason ? hintId : undefined}
     className={cn('min-w-11 items-center justify-center rounded-r-full border-l border-border web:hover:bg-accent', pinOff && 'opacity-50')}>
-    <View className={hasAddress ? 'text-foreground' : 'text-muted-foreground'}><MapPinIcon size={16} /></View>
+    <View className={hasAddress ? 'text-foreground' : 'text-muted-foreground'}><MapPinIcon size={16} className={hasAddress ? 'text-foreground' : 'text-muted-foreground'} /></View>
   </Pressable>;
 
   return <View className={cn('flex-row items-center gap-2', className)}>
