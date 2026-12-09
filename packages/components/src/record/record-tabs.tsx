@@ -19,7 +19,7 @@ export interface RecordTabsProps {
   json: unknown;
   /** Passed to the JSON tab's JsonTree */
   copyText?: JsonTreeProps['copyText'];
-  /** Passed to the JSON tab's JsonTree: on web, each copy button shows only while its line is hovered or the button is focused, as v2's JSON tab. Default true; no effect without `copyText`. */
+  /** Passed to the JSON tab's JsonTree: on web, on a device that can hover, each copy button shows only while its line is hovered or the button is focused, as v2's JSON tab; touch-only devices and native always show them. Default true; no effect without `copyText`. */
   copyOnHover?: boolean;
   /** The tab to open on; an unknown value falls back to the first tab. `'json'` opens the JSON tab. */
   initialTab?: string;

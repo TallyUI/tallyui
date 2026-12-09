@@ -24,7 +24,7 @@ const keyClass = `${font} text-[#002b36] dark:text-[#0988a9]`;
 const braceClass = `${font} text-[#236a7c] dark:text-[#1896b6]`;
 const intColor = 'text-[#268bd2] dark:text-[#268bd2]';
 const undefinedColor = 'text-[#586e75] dark:text-[#6e8187]';
-// ToastClose's pattern: web-only, so native keeps the button visible; it stays mounted and focusable.
+// Web only, and only where the device can hover (the theme's can-hover variant, #2002); native and touch-only web keep the button visible. It stays mounted and focusable.
 const hoverCopy = ' web:can-hover:opacity-0 web:transition-opacity web:group-hover:opacity-100 web:focus:opacity-100 web:hover:opacity-100';
 
 interface NodeProps extends Pick<JsonTreeProps, 'copyText' | 'copyOnHover'> {
