@@ -650,3 +650,37 @@ describe('tax exemption on the live receipt', () => {
     expect(totals.taxMinor).toBe(190); // 1000 × 19% = 190
   });
 });
+
+describe('receipt paper gaps (#2051, #2052)', () => {
+  it('BR-G1a: config.orderNumber, trimmed, is the Order row; the barcode keeps the local id', () => {
+    const receipt = buildReceiptData(baseOrder, { ...config, orderNumber: ' DEMO-12 ' });
+    expect(receipt.header.orderNumber).toBe('DEMO-12');
+    expect(receipt.footer.barcode).toBe(baseOrder.id);
+  });
+
+  it("BR-G1b: the stored order's displayId is next, then the local id", () => {
+    const serverRefs = { orderId: 's13', displayId: 'DEMO-13', totalMinor: baseOrder.totalMinor };
+    expect(buildReceiptData(baseOrder, config, { payments: [], serverRefs }).header.orderNumber).toBe('DEMO-13');
+    expect(buildReceiptData(baseOrder, config).header.orderNumber).toBe(baseOrder.id);
+  });
+
+  it("BR-G2a: a leg other than cash or external takes its descriptor's trimmed title", () => {
+    const gift = { ...paymentMethodOf('external'), id: 'gift', title: ' Gift card ' };
+    const receipt = buildReceiptData({ ...baseOrder, payments: [
+      { id: 'a', method: 'card', amountMinor: 500 },
+      { id: 'b', method: 'external', methodId: 'gift', amountMinor: 500 },
+      { id: 'c', method: 'voucher', methodId: 'gift', amountMinor: 500 },
+    ] }, { ...config, paymentMethods: [gift] });
+    expect(receipt.payments[2]).toMatchObject({ method: 'voucher', methodTitle: 'Gift card' });
+    expect('methodTitle' in receipt.payments[0]).toBe(false);
+    expect('methodTitle' in receipt.payments[1]).toBe(false);
+  });
+
+  it('BR-G2b: cash and external legs never take a title, even with matching descriptors', () => {
+    const receipt = buildReceiptData({ ...baseOrder, payments: [
+      { id: 'a', method: 'cash', amountMinor: 700 },
+      { id: 'b', method: 'external', amountMinor: 800 },
+    ] }, { ...config, paymentMethods: [{ ...paymentMethodOf('cash'), title: 'Notes' }, { ...paymentMethodOf('external'), title: 'Reader' }] });
+    for (const row of receipt.payments) expect('methodTitle' in row).toBe(false);
+  });
+});

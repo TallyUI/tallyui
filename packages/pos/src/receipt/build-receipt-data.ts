@@ -1,3 +1,4 @@
+import type { PaymentMethodDescriptor } from '@tallyui/core';
 import type { Discount, Order, SentOrder } from '../order/types';
 import type { PosOrder } from '../pos-order/types';
 import { payBackDescriptor, sentPayments } from '../pos-order/pay-back';
@@ -31,6 +32,12 @@ export function handedOverLegs(payments: readonly PosOrder['payments'][number][]
   });
 }
 
+/** #2052: the leg's method name from the till's descriptors, matched by id === (methodId ?? method); never for cash or external legs. */
+export function receiptMethodTitle(methods: readonly PaymentMethodDescriptor[] | undefined, leg: { method: string; methodId?: string }): string | undefined {
+  if (leg.method === 'cash' || leg.method === 'external' || !methods) return undefined;
+  return methods.find((m) => m.id === (leg.methodId ?? leg.method))?.title?.trim() || undefined;
+}
+
 export function receiptPayBack(stored: Pick<PosOrder, 'payments'>, config: ReceiptConfig) {
   const cuts = stored.payments.filter((leg) => (leg.paidBackMinor ?? 0) > 0);
   if (!cuts.length) return undefined;
@@ -44,7 +51,7 @@ export function receiptPayBack(stored: Pick<PosOrder, 'payments'>, config: Recei
 }
 
 /** @param stored the stored sale; when it paid money back (uvp), its legs replace the draft's */
-export function buildReceiptData(order: SentOrder, config: ReceiptConfig, stored?: Pick<PosOrder, 'payments'>): ReceiptData {
+export function buildReceiptData(order: SentOrder, config: ReceiptConfig, stored?: Pick<PosOrder, 'payments'> & Partial<Pick<PosOrder, 'serverRefs'>>): ReceiptData {
   // Drops the shared helper's `netMinor` (the Z report's own use): the receipt's tax summary
   // never showed it, and an exact-shape test elsewhere in this package pins that.
   const taxedLines = taxedLinesFor(order.lineItems, storedCharges([...(order.fees ?? []), ...(order.shipping ?? [])]), order.pricesIncludeTax, order.taxRounding);
@@ -83,7 +90,7 @@ export function buildReceiptData(order: SentOrder, config: ReceiptConfig, stored
     header: {
       storeName: config.storeName,
       storeAddress: config.storeAddress,
-      orderNumber: order.id,
+      orderNumber: config.orderNumber?.trim() || stored?.serverRefs?.displayId?.trim() || order.id,
       date: order.createdAt,
       cashier: config.cashier,
       ...(customer ? { customer } : {}),
@@ -121,12 +128,16 @@ export function buildReceiptData(order: SentOrder, config: ReceiptConfig, stored
       taxMinor: order.display.taxMinor,
       totalMinor: order.display.totalMinor,
     },
-    payments: (payBack?.payments ?? order.payments).map((p) => ({
-      method: p.method,
-      amountMinor: p.tenderedMinor ?? p.amountMinor,
-      ...(p.changeMinor !== undefined ? { changeMinor: p.changeMinor } : {}),
-      reference: p.reference,
-    })),
+    payments: (payBack?.payments ?? order.payments).map((p) => {
+      const title = receiptMethodTitle(config.paymentMethods, p);
+      return {
+        method: p.method,
+        amountMinor: p.tenderedMinor ?? p.amountMinor,
+        ...(p.changeMinor !== undefined ? { changeMinor: p.changeMinor } : {}),
+        reference: p.reference,
+        ...(title ? { methodTitle: title } : {}),
+      };
+    }),
     changeDueMinor: payBack?.changeDueMinor ?? order.changeDueMinor - refundDueMinor + order.payments.reduce((sum, p) => sum + (p.changeMinor ?? 0), 0),
     ...(payBack && { paidBack: payBack.paidBack }),
     ...(refundDueMinor > 0 ? { refundDueMinor } : {}),

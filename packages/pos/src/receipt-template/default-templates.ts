@@ -128,7 +128,7 @@ export const DEFAULT_RECEIPT_HTML_TEMPLATE: string = `<article style="font-famil
       {{#lineDiscount}}<tr><td>Line discounts</td><td style="text-align: right; white-space: nowrap;">{{lineDiscount}}</td></tr>{{/lineDiscount}}
       {{#orderDiscount}}<tr><td>Order discount</td><td style="text-align: right; white-space: nowrap;">{{orderDiscount}}</td></tr>{{/orderDiscount}}
       {{#charges}}<tr><td>{{label}}</td><td style="text-align: right; white-space: nowrap;">{{amount}}</td></tr>{{/charges}}
-      {{#taxes}}<tr><td>{{label}}</td><td style="text-align: right; white-space: nowrap;">{{amount}}</td></tr>{{/taxes}}
+      {{#taxTotal}}<tr><td>{{label}}</td><td style="text-align: right; white-space: nowrap;">{{amount}}</td></tr>{{#taxes}}<tr><td style="padding-left: 12px;">{{label}}</td><td style="text-align: right; white-space: nowrap;">{{amount}}</td></tr>{{/taxes}}{{/taxTotal}}{{^taxTotal}}{{#taxes}}<tr><td>{{label}}</td><td style="text-align: right; white-space: nowrap;">{{amount}}</td></tr>{{/taxes}}{{/taxTotal}}
       <tr style="font-weight: bold;"><td>Total</td><td style="text-align: right; white-space: nowrap;">{{total}}</td></tr>
     </tbody>
   </table>

@@ -4,7 +4,7 @@ import { refundDueOf } from '../pos-order/refund-due';
 import type { PosOrder } from '../pos-order/types';
 import { roundMicrosToMinor, taxLinesByRate } from '../tax/exact';
 import { recordedTaxByRate, storedCharges, taxedLinesFor } from '../tax/taxed-lines';
-import { receiptPayBack, receiptRounding } from './build-receipt-data';
+import { receiptMethodTitle, receiptPayBack, receiptRounding } from './build-receipt-data';
 import { carriedRows } from './carried-rows';
 import { receiptCustomerTaxIds } from './customer-tax-ids';
 import type { ReceiptConfig, ReceiptData, ReceiptLineItem } from './types';
@@ -104,7 +104,10 @@ export function buildReceiptDataFromPosOrder(order: PosOrder, config: ReceiptCon
         discountMinor: sum(order.lines.map((line) => line.discountMinor)),
         taxLines, taxMinor: order.taxMinor, totalMinor: order.totalMinor,
       },
-    payments: (payBack?.payments ?? order.payments).map((p) => ({ method: p.method, amountMinor: p.tenderedMinor ?? p.amountMinor, reference: p.reference })),
+    payments: (payBack?.payments ?? order.payments).map((p) => {
+      const title = receiptMethodTitle(config.paymentMethods, p);
+      return { method: p.method, amountMinor: p.tenderedMinor ?? p.amountMinor, reference: p.reference, ...(title ? { methodTitle: title } : {}) };
+    }),
     changeDueMinor: payBack?.changeDueMinor ?? sum(order.payments.map((p) => p.changeMinor ?? 0)),
     ...(payBack && { paidBack: payBack.paidBack }),
     ...(refundDueMinor > 0 ? { refundDueMinor } : {}),

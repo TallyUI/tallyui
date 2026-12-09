@@ -67,7 +67,9 @@ export interface ReceiptData {
     taxMinor: number;           // order.display.taxMinor
     totalMinor: number;         // order.display.totalMinor
   };
-  payments: { method: string; amountMinor: number; changeMinor?: number; reference?: string }[];
+  payments: { method: string; amountMinor: number; changeMinor?: number; reference?: string;
+    /** The method's name (`PaymentMethodDescriptor.title`, trimmed) from `ReceiptConfig.paymentMethods`, matched by descriptor id === (methodId ?? method); set only for a method other than 'cash' and 'external', only when non-empty. */
+    methodTitle?: string }[];
   changeDueMinor: number;
   /** What the store owes back on a reopened sale (ADR-090); present only when above 0. Never part of changeDueMinor. */
   refundDueMinor?: number;
@@ -93,6 +95,8 @@ export interface ReceiptConfig {
   software?: Partial<ReceiptSoftware>;
   fiscal?: Partial<ReceiptFiscal>;
   taxLabels?: Record<number, string>;
+  /** The store's order code (e.g. `CommandServerRefs.displayId`) when the host knows it at print time; the receipt's Order row prints it in place of the local id. Optional. */
+  orderNumber?: string;
   /** uvp: the till's payment methods, to name the method a refund is owed to (`paidBack[].methodTitle`). Optional; without it the receipt says "this payment method". */
   paymentMethods?: readonly PaymentMethodDescriptor[];
 }
