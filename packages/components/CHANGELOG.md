@@ -1,5 +1,19 @@
 # @tallyui/components
 
+## 6.23.0
+
+### Minor Changes
+
+- 403d316: Every `DropdownMenuContent` now closes on a press outside the menu, as anchored menus do in WCPOS v2. The transparent overlay from #2025 is now on by default, not only when `overlayTestID` is passed. This covers the printer row and barcode source menus in settings, which used to stay open. The first press outside only closes the menu: it does not reach the control underneath. A menu inside a Dialog closes and leaves the Dialog open. Pass `overlay={false}` to keep the old pass-through behaviour. `overlayTestID` now only names the overlay.
+
+### Patch Changes
+
+- 8e95ca9: `ProductTable` without the add column: Space on a focused row selects it again, as Enter does, and does not scroll the page or the table. This regressed in 6.21.0 (#2043) when the row became `role="row"`, because react-native-web treats Space as a press only on button-like elements. On iOS and Android these rows are now announced as buttons. With the add column nothing changes: the row is a pointer target only, and the + is the keyboard and screen-reader way in.
+  - @tallyui/core@6.23.0
+  - @tallyui/pos@6.23.0
+  - @tallyui/primitives@6.23.0
+  - @tallyui/theme@6.23.0
+
 ## 6.22.0
 
 ### Minor Changes
