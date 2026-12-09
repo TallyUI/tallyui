@@ -6,9 +6,9 @@ import { TenderPane, type TenderPaneProps } from './tender-pane';
 
 type Sale = ReturnType<typeof useSale>;
 
-function HostedPane({ sale, method, methods, ledger, back, backRequest, confirmVoid, beforeVoid, afterVoid, partialDriver, beforeTake, onTaken, offline, percentSplit, drivers, onOpenReaderSettings, tender }: TenderProps & { method: string }) {
+function HostedPane({ sale, method, methods, ledger, back, backRequest, confirmVoid, beforeVoid, afterVoid, partialDriver, beforeTake, onTaken, offline, percentSplit, drivers, onOpenReaderSettings, pickList, tender }: TenderProps & { method: string }) {
   const [state, dispatch] = useReducer(tenderReducer, { methodId: openingMethodId(method, methods), balanceMinor: sale.order.balanceDueMinor, payments: sale.order.payments }, initTenderState);
-  return <TenderPane sale={sale} state={tender ? tender.state : state} dispatch={tender ? tender.dispatch : dispatch} methods={methods} ledger={ledger} back={back} backRequest={backRequest} confirmVoid={confirmVoid} beforeVoid={beforeVoid} afterVoid={afterVoid} partialDriver={partialDriver} beforeTake={beforeTake} onTaken={onTaken} offline={offline} percentSplit={percentSplit} drivers={drivers} onOpenReaderSettings={onOpenReaderSettings} />;
+  return <TenderPane sale={sale} state={tender ? tender.state : state} dispatch={tender ? tender.dispatch : dispatch} methods={methods} ledger={ledger} back={back} backRequest={backRequest} confirmVoid={confirmVoid} beforeVoid={beforeVoid} afterVoid={afterVoid} partialDriver={partialDriver} beforeTake={beforeTake} onTaken={onTaken} offline={offline} percentSplit={percentSplit} drivers={drivers} onOpenReaderSettings={onOpenReaderSettings} pickList={pickList} />;
 }
 
 type TenderProps = { sale: Sale; methods?: PaymentMethodDescriptor[]; /** Passed to TenderPane: `false` leaves the ledger to Cart's `tenderLedger`. Default `true`. */ ledger?: boolean; /** Passed to TenderPane: `false` hides Back (v2's phone checkout). Default `true`. */ back?: boolean;
@@ -23,11 +23,12 @@ type TenderProps = { sale: Sale; methods?: PaymentMethodDescriptor[]; /** Passed
   percentSplit?: TenderPaneProps['percentSplit'];
   /** Passed to TenderPane: offers each device method whose provider has a driver here. */ drivers?: TenderPaneProps['drivers'];
   /** Passed to TenderPane: opens the host's card-reader settings from the reader line. */ onOpenReaderSettings?: TenderPaneProps['onOpenReaderSettings'];
+  /** Passed to TenderPane: v2's phone Pick items list. */ pickList?: TenderPaneProps['pickList'];
   /** One reducer shared with Cart's `picker` (useTender). Without it, Tender keeps its own reducer, as before. */ tender?: ReturnType<typeof useTender> };
 
 /** The tender pane with its own reducer, opened on the method `startTender` chose. Renders nothing outside the tender stage. */
-export function Tender({ sale, methods, ledger, back, backRequest, confirmVoid, beforeVoid, afterVoid, partialDriver, beforeTake, onTaken, offline, percentSplit, drivers, onOpenReaderSettings, tender }: TenderProps): JSX.Element | null {
-  return sale.stage.kind === 'tender' ? <HostedPane sale={sale} method={sale.stage.method} methods={methods} ledger={ledger} back={back} backRequest={backRequest} confirmVoid={confirmVoid} beforeVoid={beforeVoid} afterVoid={afterVoid} partialDriver={partialDriver} beforeTake={beforeTake} onTaken={onTaken} offline={offline} percentSplit={percentSplit} drivers={drivers} onOpenReaderSettings={onOpenReaderSettings} tender={tender} /> : null;
+export function Tender({ sale, methods, ledger, back, backRequest, confirmVoid, beforeVoid, afterVoid, partialDriver, beforeTake, onTaken, offline, percentSplit, drivers, onOpenReaderSettings, pickList, tender }: TenderProps): JSX.Element | null {
+  return sale.stage.kind === 'tender' ? <HostedPane sale={sale} method={sale.stage.method} methods={methods} ledger={ledger} back={back} backRequest={backRequest} confirmVoid={confirmVoid} beforeVoid={beforeVoid} afterVoid={afterVoid} partialDriver={partialDriver} beforeTake={beforeTake} onTaken={onTaken} offline={offline} percentSplit={percentSplit} drivers={drivers} onOpenReaderSettings={onOpenReaderSettings} pickList={pickList} tender={tender} /> : null;
 }
 
 /** @deprecated Use Tender: the pane now handles split payments. */

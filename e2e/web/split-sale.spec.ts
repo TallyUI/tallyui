@@ -108,3 +108,46 @@ test.describe('Split sale at 1280x800', () => {
     await page.screenshot({ path: 'docs/v2-parity/screens/tallyui/tender-split-picker/after-dark.png' });
   });
 });
+
+// v2's phone Pay by item (split-payments.mdx #by-item): the bill does not fit beside the keypad, so Pick items shows it in
+// the pane and Back to keypad returns. The figures are the 1280 test's: one of two Shirts is €15.62, leaving €25.63.
+test.describe('Split sale on a phone (390x844)', () => {
+  test('picks items in the pane and takes them', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/pos/split-sale');
+    await page.getByTestId('product-tile-Shirt').click();
+    await page.getByTestId('product-tile-Shirt').click();
+    await page.getByTestId('product-tile-Mug').click();
+    // The stacked layout's Browse / Cart switch (pos-layout.tsx) has no test id; Cart is its only exact 'Cart' text.
+    await page.getByText('Cart', { exact: true }).click();
+    await page.getByTestId('cart-checkout').click();
+
+    const pane = page.getByTestId('tender-pane');
+    await pane.getByTestId('tender-split-chip').click();
+    const toggle = pane.getByTestId('tender-pick-items');
+    await expect(toggle).toHaveText('Pick items');
+    await toggle.click();
+    const list = pane.getByTestId('tender-pick-list');
+    await expect(list).toBeVisible();
+    await expect(pane.getByTestId('tender-keypad')).toHaveCount(0);
+    await expect(toggle).toHaveText('Back to keypad');
+
+    await list.getByRole('button', { name: /^One more Shirt/ }).click();
+    await expect(list.locator('[data-testid^="cart-line-"][data-testid$="-pick-units"]')).toHaveText(['1 of 2', '0 of 1']);
+    await expect(pane.getByTestId('tender-entry-amount')).toHaveText('€15.62');
+    // No settled(page): the stacked layout draws no column fade (pos-layout.tsx checkout('stacked')).
+    await page.screenshot({ path: 'docs/v2-parity/screens/tallyui/tender-pick-items-phone.png' });
+
+    await toggle.click();
+    await expect(pane.getByTestId('tender-keypad')).toBeVisible();
+    await expect(list).toHaveCount(0);
+    await pane.getByTestId('tender-take').click();
+    const legs = pane.locator('[data-testid^="tender-leg-"][data-testid$="-status"]');
+    await expect(legs).toHaveText(['Captured']);
+    await expect(pane.getByTestId('tender-ledger')).toContainText('€15.62');
+    // The pane's own ledger has no Remaining row (tender-ledger.tsx draws it only in the cart column): the headline says it.
+    await expect(pane.getByTestId('tender-caption')).toHaveText('Remaining');
+    await expect(pane.getByTestId('tender-paid')).toHaveText('€15.62 of €41.25 paid');
+    await expect(pane.getByTestId('tender-entry-amount')).toHaveText('€25.63');
+  });
+});

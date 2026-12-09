@@ -15,7 +15,7 @@ return <>
 </>;
 ```
 
-The hook returns `state: TenderState`, `dispatch: (action: TenderAction) => void`, and `picker: TenderPicker | undefined`. The picker exposes `picked`, `paid` (including units held by pending payments), `unitMinor(lineId, units)`, and `onPick(lineId, units)`. It is available in tender after opening Split or picking units, unless a split plan is active. Back clears the picks.
+The hook returns `state: TenderState`, `dispatch: (action: TenderAction) => void`, and `picker: TenderPicker | undefined`. The picker exposes `picked`, `paid` (including units held by pending payments), `unitMinor(lineId, units)`, and `onPick(lineId, units)`. It is available in tender after opening Split or picking units, unless a split plan is active. Back clears the picks. On a phone, where the bill does not fit beside the keypad, the picker's Cart goes in Tender's `pickList` instead.
 
 Closing Split clears the picks.
 
