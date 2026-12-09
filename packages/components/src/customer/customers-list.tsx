@@ -4,10 +4,10 @@ import { Pressable, ScrollView, View, type NativeScrollEvent, type NativeSynthet
 import type { Customer } from '@tallyui/core';
 import { cn } from '@tallyui/theme';
 import { useT } from '../i18n';
+import { SearchInput } from '../input/search-input';
 import { Avatar, avatarInitials } from '../ui/avatar';
 import { Button } from '../ui/button';
 import { ChevronRightIcon } from '../ui/icon/chevron-right-icon';
-import { Input } from '../ui/input';
 import { ListRow } from '../ui/list-row';
 import { Loader } from '../ui/loader';
 import { Skeleton } from '../ui/skeleton';
@@ -49,7 +49,7 @@ export interface CustomersListProps {
   loading?: boolean;
   /** A sentence the app wants shown above the rows (a failed search). */
   error?: string;
-  /** Before the search field, e.g. an Add button the app gates. */
+  /** At the row's right end, after the search field, as v2's header icons (e.g. an Add button the app gates). */
   actions?: ReactNode;
   /** `'auto'` (default) draws v2's table when the list is at least 768 wide, else the rows; `'table'` and `'list'` force one. */
   layout?: 'auto' | 'table' | 'list';
@@ -113,9 +113,11 @@ export function CustomersList({ customers, query, onQueryChange, onOpen, onEndRe
   return <View className={cn('flex-1', className)} testID={testID}
     onLayout={layout === 'auto' ? (event) => setWidth(event.nativeEvent.layout.width) : undefined}>
     <View className="flex-row items-center gap-2 p-2">
-      {actions}
-      <Input className="flex-1"><Input.Field accessibilityLabel={t('common.search_customers')} placeholder={t('common.search_customers')}
-        testID={`${testID}-search`} value={query} onChangeText={onQueryChange} /></Input>
+      {/* v2's search field: the magnifier, at most 640 wide at the row's left; the actions at its right end. SearchInput's
+       * aria-labelledby names it after its icon, which has no text, so the label here is its name. */}
+      <SearchInput className="max-w-[640px] flex-1" accessibilityLabel={t('common.search_customers')} aria-labelledby={undefined}
+        placeholder={t('common.search_customers')} testID={`${testID}-search`} value={query} onChangeText={onQueryChange} />
+      {actions ? <View className="ml-auto flex-row items-center gap-2">{actions}</View> : null}
     </View>
     {error ? <Text role="alert" testID={`${testID}-error`} className="px-3 py-2 text-sm text-destructive">{error}</Text> : null}
     {/* v2's list card: bordered, rounded and filled, its edges in line with the search row's padding. */}

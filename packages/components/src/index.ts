@@ -296,7 +296,7 @@ export {
   ParkedSales, type ParkedSalesProps, OpenSaleTabs, type OpenSaleTabsProps, CustomerDisplayScreen,
   CustomerDisplayPairing, type CustomerDisplayPairingProps,
   ReaderConnection, type ReaderConnectionProps, TerminalLegView, type TerminalLegViewProps, type TerminalLegPhase, useDriverStatus,
-  ProductFilterBar, DEFAULT_PRODUCT_FILTERS, PRODUCT_FILTER_CHIPS, type ProductFilterBarProps, type ProductFilterChip, type ProductFilters, type ProductTermFilter, type FilterOption,
+  ProductFilterBar, DEFAULT_PRODUCT_FILTERS, PRODUCT_FILTER_CHIPS, type ProductFilterBarProps, type ProductFilterChip, type FilterChipMenuItem, type ProductFilters, type ProductTermFilter, type FilterOption,
 } from './sale';
 export type { DiscountCoupon } from './sale/discount-form';
 export { useTender, pickFigure, type TenderPicker } from './sale/use-tender';
@@ -314,6 +314,8 @@ export {
   type LiveTabScreenState,
   StoreSettingsChoiceScreen,
   type StoreSettingsChoiceScreenProps,
+  ResizableSplit,
+  type ResizableSplitProps,
 } from './layout';
 
 // App shell

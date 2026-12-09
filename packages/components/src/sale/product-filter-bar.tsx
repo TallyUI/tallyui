@@ -1,7 +1,9 @@
-import type { ReactElement, ReactNode } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Fragment, useRef, type ReactElement, type ReactNode } from 'react';
+import { Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { cn } from '@tallyui/theme';
-import { ComboboxPill, PillIcon, type FilterOption } from '../filter/filter-pills';
+import { ComboboxPill, PillIcon, type FilterOption, type PillMenuEvent } from '../filter/filter-pills';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '../ui/dropdown-menu';
+import { Text as MenuText } from '../ui/text';
 import { XIcon } from '../ui/icon/x-icon';
 
 export type { FilterOption };
@@ -11,6 +13,9 @@ export type { FilterOption };
 export type ProductFilterChip = 'inStock' | 'featured' | 'onSale' | 'category' | 'tag' | 'brand';
 type ToggleChip = 'inStock' | 'featured' | 'onSale';
 type TermChip = 'category' | 'tag' | 'brand';
+
+/** One item of a filter chip's long-press / right-click menu (v2's Hide from bar, Customise filter bar). The host owns the items and what they do. */
+export type FilterChipMenuItem = { key: string; label: string; onSelect: () => void; destructive?: boolean };
 
 export interface ProductFilters { inStock: boolean; featured: boolean; onSale: boolean }
 
@@ -57,7 +62,46 @@ export interface ProductFilterBarProps {
   chipIcon?: (chip: ProductFilterChip) => ReactElement | null;
   /** An app glyph element drawn before a term group pill's label (`termGroups`), keyed by the group's id. Same drawing as `chipIcon`. Null or absent draws none. */
   groupIcon?: (groupId: string) => ReactElement | null;
+  /** A menu for a built-in chip (v2's Hide from bar, Customise filter bar), opened by a long press and, on web, by a right-click.
+   *  A press still toggles the chip or opens its picker. Absent, or an empty array, draws no menu. */
+  chipMenu?: (chip: ProductFilterChip) => readonly FilterChipMenuItem[];
+  /** The same menu for a term group pill (`termGroups`), keyed by the group's id: a long press and, on web, a right-click open it;
+   *  a press still opens the pill's picker. Absent, or an empty array, draws no menu. */
+  groupMenu?: (groupId: string) => readonly FilterChipMenuItem[];
   className?: string;
+}
+
+type MenuHandlers = { onLongPress?: () => void; onContextMenu?: (event: PillMenuEvent) => void };
+
+/** Wraps a chip with v2's hidden, zero-size menu trigger (filter-bar.tsx `BarSlot`); a long press or a web right-click opens it. No items: the chip alone. */
+function ChipMenu({ id, items = [], children }: { id: string; items?: readonly FilterChipMenuItem[]; children: (open: MenuHandlers) => ReactElement }) {
+  const triggerRef = useRef<View & { open?: () => void }>(null);
+  if (items.length === 0) return children({});
+  const open = () => triggerRef.current?.open?.();
+  // v2 components/src/chip/index.tsx: a right-click nobody has handled yet opens the menu instead of the browser's.
+  const onContextMenu = Platform.OS === 'web' ? (event: PillMenuEvent) => {
+    if (event.defaultPrevented) return;
+    event.preventDefault();
+    open();
+  } : undefined;
+  return (
+    <View>
+      <DropdownMenu>
+        {children({ onLongPress: open, onContextMenu })}
+        <DropdownMenuTrigger ref={triggerRef} tabIndex={-1} aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants" />
+        <DropdownMenuContent testID={`chip-menu-${id}`} overlayTestID={`chip-scrim-${id}`}>
+          {items.map((item, i) => (
+            <Fragment key={item.key}>
+              {item.destructive && i > 0 && !items[i - 1].destructive ? <DropdownMenuSeparator /> : null}
+              <DropdownMenuItem testID={`chip-menu-${id}-${item.key}`} onPress={() => item.onSelect()}>
+                <MenuText className={item.destructive ? 'text-destructive' : undefined}>{item.label}</MenuText>
+              </DropdownMenuItem>
+            </Fragment>
+          ))}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </View>
+  );
 }
 
 function isToggle(chip: ProductFilterChip): chip is ToggleChip {
@@ -72,7 +116,7 @@ function isToggle(chip: ProductFilterChip): chip is ToggleChip {
  * `accessory` ends the row with the app's own controls (v2's quick filters and Save as button).
  * `wrap` lets the row wrap (v2 on a phone); `chipIcon` draws the app's glyph before a chip's label; `groupIcon` does the same for a term group pill.
  */
-export function ProductFilterBar({ value, onChange, chips = PRODUCT_FILTER_CHIPS, terms, termGroups, onTermPress, accessory, wrap, chipIcon, groupIcon, className }: ProductFilterBarProps) {
+export function ProductFilterBar({ value, onChange, chips = PRODUCT_FILTER_CHIPS, terms, termGroups, onTermPress, accessory, wrap, chipIcon, groupIcon, chipMenu, groupMenu, className }: ProductFilterBarProps) {
   const shown = chips.filter((chip) => isToggle(chip) || terms?.[chip] || onTermPress);
   const iconFor = (id: string, on: boolean, node: ReactElement | null | undefined) =>
     node ? <PillIcon testID={`chip-icon-${id}`} on={on}>{node}</PillIcon> : null;
@@ -82,14 +126,17 @@ export function ProductFilterBar({ value, onChange, chips = PRODUCT_FILTER_CHIPS
         const t = isToggle(chip) ? undefined : terms?.[chip];
         if (t) {
           return (
-            <ComboboxPill key={chip} id={`filter-chip-${chip}`} offLabel={LABELS[chip]} placeholder={SEARCH[chip as TermChip]}
+            <ChipMenu key={chip} id={chip} items={chipMenu?.(chip)}>{(menu) => (
+            <ComboboxPill id={`filter-chip-${chip}`} offLabel={LABELS[chip]} placeholder={SEARCH[chip as TermChip]} {...menu}
               icon={iconFor(chip, t.value !== undefined, chipIcon?.(chip))}
               value={t.value} options={[...t.options]} onSearch={t.onSearch} onPick={t.onChange} onClear={() => t.onChange(undefined)} />
+            )}</ChipMenu>
           );
         }
         const on = isToggle(chip) && value[chip];
         return (
-          <Pressable key={chip} testID={`filter-chip-${chip}`} role="button" aria-pressed={isToggle(chip) ? on : undefined}
+          <ChipMenu key={chip} id={chip} items={chipMenu?.(chip)}>{(menu) => (
+          <Pressable testID={`filter-chip-${chip}`} role="button" aria-pressed={isToggle(chip) ? on : undefined} {...menu}
             onPress={() => (isToggle(chip) ? onChange({ ...value, [chip]: !value[chip] }) : onTermPress?.(chip))}
             className={cn('min-h-11 flex-row items-center gap-1.5 rounded-full border px-3',
               on ? 'border-primary/30 bg-primary/10' : 'border-border bg-card')}>
@@ -97,13 +144,16 @@ export function ProductFilterBar({ value, onChange, chips = PRODUCT_FILTER_CHIPS
             <Text className={cn('text-sm', on ? 'text-primary' : 'text-foreground')}>{LABELS[chip]}</Text>
             {on && chip === 'inStock' ? <View className="text-primary"><XIcon size={14} className="text-primary" /></View> : null}
           </Pressable>
+          )}</ChipMenu>
         );
       })}
       {termGroups?.map((group) => (
-        <ComboboxPill key={`filter-chip-group-${group.id}`} id={`filter-chip-group-${group.id}`} offLabel={group.label}
+        <ChipMenu key={`filter-chip-group-${group.id}`} id={`group-${group.id}`} items={groupMenu?.(group.id)}>{(menu) => (
+        <ComboboxPill id={`filter-chip-group-${group.id}`} offLabel={group.label} {...menu}
           icon={iconFor(`group-${group.id}`, group.value !== undefined, groupIcon?.(group.id))}
           placeholder={group.searchPlaceholder ?? `Search ${group.label}`} value={group.value} options={[...group.options]}
           onSearch={group.onSearch} onPick={group.onChange} onClear={() => group.onChange(undefined)} />
+        )}</ChipMenu>
       ))}
       {accessory != null && typeof accessory !== 'boolean' && accessory !== '' ? accessory : null}
     </>

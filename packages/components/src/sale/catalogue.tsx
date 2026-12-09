@@ -16,7 +16,7 @@ import { VariantParentTile, VariantTile } from '../product/variant-tile';
 import { Popover } from '@tallyui/primitives';
 import { CameraScanButton } from '../product/camera-scan-button';
 import { CameraScannerPanel, type CameraScannerPanelProps } from '../product/camera-scanner-panel';
-import { ProductFilterBar, DEFAULT_PRODUCT_FILTERS, type ProductFilterChip, type ProductFilters } from './product-filter-bar';
+import { ProductFilterBar, DEFAULT_PRODUCT_FILTERS, type FilterChipMenuItem, type ProductFilterChip, type ProductFilters } from './product-filter-bar';
 import { CategoryBrowseGrid } from './category-browse';
 import { DealCell, DealStage } from './category-deal';
 import { Breadcrumb } from './breadcrumb';
@@ -103,6 +103,7 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
   viewState, defaultViewState, loadViewState, saveViewState, onViewStateError, onStateChange, showViewToggle = false, items, onQueryChange, onResultsChange, showCategoryNav = false, categoryBrowse = 'chips', categories, pickAnyOptions = false,
   cartLines, showFilterBar = false, filterChips = ['inStock'], inStockKeepsBackorder = false, termPills = false, termPicks: termPicksProp, onTermPicksChange,
   filterBarAccessory, filterBarWrap, filterChipIcon, filterGroupIcon, footer,
+  filterChipMenu, filterGroupMenu,
   filters: filtersProp, onFiltersChange, variationsStyle = 'list', cameraScan = false, cameraScanner, tableRow, columns, rowsSlot, tileFields, searchDebounceMs = 0, searchText }: {
   products: Doc[];
   traits: ProductTraits<Doc>;
@@ -128,15 +129,16 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
   /** Whether to show a 12- or 24-hour clock in the stock-as-of time; undefined keeps the locale default. A platform
    * reads this off its own device APIs (e.g. expo-localization's getCalendars()) and passes it in. */
   hour12?: boolean;
-  /** A till's scanner setting: below this length (after trimming and removing `codePrefix` / `codeSuffix`), Enter leaves the typed text as a plain
+  /** A till's scanner setting: below this length (after trimming and removing `codePrefix` / `codeSuffix`), Enter leaves the text as a plain
    * search instead of doing a code lookup. A scanner's timing threshold is the app's own concern,
-   * in its unfocused wedge listener — not this prop's job. */
+   * in its unfocused wedge listener — not this prop's job. When affixes came off, the search shows the text without them. */
   minCodeLength?: number;
-  /** A till's scanner setting, as v2's Barcode Scanner Prefix: removed from the start of the text before Enter's code lookup, when present there. The search box keeps the typed text. */
+  /** A till's scanner setting, as v2's Barcode Scanner Prefix: removed from the start of the text before Enter's code lookup, when present there. When Enter selects nothing, the search box shows the text without them.
+   * Typed text is treated like a scan: v2 strips only detected scanner bursts. */
   codePrefix?: string;
-  /** A till's scanner setting, as v2's Barcode Scanner Suffix: removed from the end of the text before Enter's code lookup, when present there. The search box keeps the typed text. */
+  /** A till's scanner setting, as v2's Barcode Scanner Suffix: removed from the end of the text before Enter's code lookup, when present there. When Enter selects nothing, the search box shows the text without them. */
   codeSuffix?: string;
-  /** Enter in the search box found no product by that barcode or SKU: called with the trimmed text less `codePrefix` / `codeSuffix`; the typed text stays as the search.
+  /** Enter in the search box found no product by that barcode or SKU: called with the trimmed text less `codePrefix` / `codeSuffix`; the search then shows that code when the affixes came off, and otherwise keeps the typed text.
    * Not called for empty text or text shorter than `minCodeLength`. Scans the app takes through useBarcodeScanner are its own. */
   onCodeMiss?: (code: string) => void;
   /** Controlled view state; changes are reported through onStateChange. */
@@ -192,6 +194,10 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
   filterChipIcon?: (chip: ProductFilterChip) => ReactElement | null;
   /** With showFilterBar and termPills, an app glyph before a term group pill's label (ProductFilterBar `groupIcon`), keyed by group id. */
   filterGroupIcon?: (groupId: string) => ReactElement | null;
+  /** With showFilterBar, a chip's long-press / right-click menu items (ProductFilterBar `chipMenu`); absent or empty draws no menu. */
+  filterChipMenu?: (chip: ProductFilterChip) => readonly FilterChipMenuItem[];
+  /** With showFilterBar and termPills, a term group pill's long-press / right-click menu items (ProductFilterBar `groupMenu`), keyed by group id. */
+  filterGroupMenu?: (groupId: string) => readonly FilterChipMenuItem[];
   /** With the In Stock pill on, keep 'backorder' products in the grid (only 'out_of_stock' is dropped). Default false: WCPOS v2's pill is stock_status 'instock' and drops backorders too. */
   inStockKeepsBackorder?: boolean;
   /** With showFilterBar, a term pill per term group (traits.getTerms) after the chips: `true` for every group the listed
@@ -601,10 +607,13 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
   }} placeholder="Search or scan barcode / SKU" autoFocus
     onSubmitEditing={() => {
       const code = stripCodeAffixes(draft.trim(), codePrefix, codeSuffix);
-      if (minCodeLength && code.length < minCodeLength) return;
+      // Affixes came off and nothing gets selected: search for the stripped code, as v2's guardedSetSearch(code).
+      const affixed = code !== draft.trim();
+      const showCode = () => { clearTimeout(pendingQuery.current); setDraft(code); setQuery(code); onQueryChange?.(code); };
+      if (minCodeLength && code.length < minCodeLength) { if (affixed) showCode(); return; }
       const entry = findEntryByCode(entries, code);
       if (entry) { clearTimeout(pendingQuery.current); select(entry); setDraft(''); setQuery(''); onQueryChange?.(''); }
-      else if (code) onCodeMiss?.(code);
+      else { if (affixed) showCode(); if (code) onCodeMiss?.(code); }
     }} />;
   const levelItems = level && results.length > 0 ? [LEVEL_PARENT, ...results] : results;
   // A level's slots are dealt out of the tapped tile (category-deal.tsx); any other grid renders as before.
@@ -625,6 +634,7 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
         {showFilterBar ? <ProductFilterBar value={filters} onChange={changeFilters}
           accessory={filterBarAccessory}
           wrap={filterBarWrap} chipIcon={filterChipIcon} groupIcon={filterGroupIcon}
+          chipMenu={filterChipMenu} groupMenu={filterGroupMenu}
           chips={filterChips.filter((chip) => (chip !== 'featured' || traits.getFeatured !== undefined)
             && (chip !== 'onSale' || traits.salePrices !== false))}
           termGroups={termGroups.length > 0 ? termGroups.map((group) => ({

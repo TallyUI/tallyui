@@ -52,17 +52,32 @@ test('(E3) the rows sit in a bordered, rounded card in line with the search row,
   const card = page.getByTestId('customers-list-card');
   const style = await card.evaluate((el) => { const css = getComputedStyle(el); return [css.borderTopWidth, css.borderTopLeftRadius]; });
   expect(style).toEqual(['1px', '8px']);
-  // The search row's padding is the card's gutter: its left edge meets the row's first control (the demo's Add
-  // button), its right edge the search field's bordered frame (the field's parent; the text input sits 12 px inside it).
+  // The search row's padding is the card's gutter: its left edge meets the search field's bordered frame (the field's
+  // parent; the text input sits inside it), its right edge the row's last control (the demo's Add button).
   const box = (await card.boundingBox())!;
   const add = (await page.getByTestId('customers-add').boundingBox())!;
   const search = (await page.getByTestId('customers-list-search').locator('..').boundingBox())!;
-  expect(Math.abs(box.x - add.x)).toBeLessThanOrEqual(1);
-  expect(Math.abs(box.x + box.width - (search.x + search.width))).toBeLessThanOrEqual(1);
+  expect(Math.abs(box.x - search.x)).toBeLessThanOrEqual(1);
+  expect(Math.abs(box.x + box.width - (add.x + add.width))).toBeLessThanOrEqual(1);
   const count = page.getByTestId('customers-list-count');
   await expect(count).toBeVisible();
   await expect(count).toHaveText(`Showing 10 of ${TOTAL}`);
   expect((await count.boundingBox())!.y).toBeGreaterThanOrEqual(box.y + box.height);
+});
+
+test('(E-S1) at 1280 the search field is a searchbox at most 640 wide, and Add sits at the row\'s right end', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  const searchbox = page.getByRole('searchbox', { name: 'Search customers' });
+  await expect(searchbox).toBeVisible();
+  // v2's field is about 640 wide at 1280; the bordered frame is the searchbox's parent, its 1 px border on each side.
+  const frame = (await searchbox.locator('..').boundingBox())!;
+  expect(frame.width).toBeLessThanOrEqual(640 + 2);
+  // The floor pins the field's flex-1: without it the field shrinks to its content, about 200 wide.
+  expect(frame.width).toBeGreaterThanOrEqual(640 - 2);
+  const add = (await page.getByTestId('customers-add').boundingBox())!;
+  const card = (await page.getByTestId('customers-list-card').boundingBox())!;
+  expect(add.x).toBeGreaterThanOrEqual(frame.x + frame.width);
+  expect(Math.abs(card.x + card.width - (add.x + add.width))).toBeLessThanOrEqual(16);
 });
 
 test('(E4) after scrolling loads the next page, the caption reads "Showing 20 of N"', async ({ page }) => {
