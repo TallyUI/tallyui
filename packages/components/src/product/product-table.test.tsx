@@ -133,7 +133,7 @@ describe('ProductTable', () => {
     const onSelect = vi.fn();
     render(table({ onSelect }));
     const row = screen.getByTestId('product-row-2');
-    expect(row.getAttribute('role')).toBe('button');
+    expect(row.getAttribute('role')).toBe('row');
     fireEvent.click(row);
     expect(onSelect).toHaveBeenCalledWith(items[1]);
   });

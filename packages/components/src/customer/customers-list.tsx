@@ -98,7 +98,8 @@ export function CustomersList({ customers, query, onQueryChange, onOpen, onEndRe
     </>;
     if (!onOpen) return <TableRow key={customer.id} testID={`${testID}-row-${customer.id}`}>{cells}</TableRow>;
     // The row is a pointer target only (no tab stop on web, no a11y group on native); the chevron Button is the keyboard and screen-reader way in.
-    return <Pressable key={customer.id} role="row" testID={`${testID}-row-${customer.id}`} tabIndex={-1} accessible={false} onPress={() => onOpen(customer)}
+    // focusable={false}: RN Pressable defaults it to true on Android, where accessible={false} alone leaves a TalkBack and hardware-keyboard stop (#2013)
+    return <Pressable key={customer.id} role="row" testID={`${testID}-row-${customer.id}`} tabIndex={-1} focusable={false} accessible={false} onPress={() => onOpen(customer)}
       className="flex flex-row border-b border-border web:transition-colors web:hover:bg-muted/50 active:bg-accent">
       {cells}
       <TableCell style={{ width: OPEN_WIDTH }} className="flex-none items-center justify-center px-0 py-2">
