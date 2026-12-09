@@ -93,6 +93,7 @@ export function buildReceiptData(order: SentOrder, config: ReceiptConfig, stored
       orderNumber: config.orderNumber?.trim() || stored?.serverRefs?.displayId?.trim() || order.id,
       date: order.createdAt,
       cashier: config.cashier,
+      ...(config.cashierKind === 'till' ? { cashierKind: 'till' as const } : {}),
       ...(customer ? { customer } : {}),
       ...(customerTaxIds ? { customerTaxIds } : {}),
       register: config.register,

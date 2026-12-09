@@ -22,7 +22,7 @@ function receiptTemplate(columns: number, labelWidth: number, amountWidth: numbe
   <row><col width="${labelWidth}">Order</col><col width="*" align="right">{{order.number}}</col></row>
   <row><col width="${labelWidth}">Date</col><col width="*" align="right">{{order.date}}</col></row>
   {{#cashier}}
-  <row><col width="${labelWidth}">Cashier</col><col width="*" align="right">{{cashier}}</col></row>
+  <row><col width="${labelWidth}">{{cashierLabel}}</col><col width="*" align="right">{{cashier}}</col></row>
   {{/cashier}}
   {{#register}}
   <row><col width="${labelWidth}">Register</col><col width="*" align="right">{{register}}</col></row>
@@ -104,7 +104,7 @@ export const DEFAULT_RECEIPT_HTML_TEMPLATE: string = `<article style="font-famil
     <tbody>
       <tr><td>Order</td><td style="text-align: right; white-space: nowrap;">{{order.number}}</td></tr>
       <tr><td>Date</td><td style="text-align: right; white-space: nowrap;">{{order.date}}</td></tr>
-      {{#cashier}}<tr><td>Cashier</td><td style="text-align: right; white-space: nowrap;">{{cashier}}</td></tr>{{/cashier}}
+      {{#cashier}}<tr><td>{{cashierLabel}}</td><td style="text-align: right; white-space: nowrap;">{{cashier}}</td></tr>{{/cashier}}
       {{#register}}<tr><td>Register</td><td style="text-align: right; white-space: nowrap;">{{register}}</td></tr>{{/register}}
       {{#customer}}<tr><td>Customer</td><td style="text-align: right; white-space: nowrap;">{{customer}}</td></tr>{{/customer}}
       {{#customerTaxIds}}<tr><td>{{label}}</td><td style="text-align: right; white-space: nowrap;">{{value}}</td></tr>{{/customerTaxIds}}

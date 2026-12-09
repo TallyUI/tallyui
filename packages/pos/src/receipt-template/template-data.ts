@@ -19,6 +19,8 @@ export interface ReceiptTemplateData {
   document: { title: string; isReprint: boolean; reprintCount: number };
   order: { number: string; date: string };
   cashier: string;
+  /** The label of the `cashier` row: 'Till' when `header.cashierKind` is 'till', else 'Cashier'. */
+  cashierLabel: string;
   register: string;
   customer: string;
   customerTaxIds?: { label: string; value: string }[];
@@ -85,6 +87,7 @@ export function receiptTemplateData(receipt: ReceiptData, options: ReceiptTempla
     document: { title: titles[fiscal.document_type], isReprint: fiscal.is_reprint, reprintCount: fiscal.reprint_count },
     order: { number: header.orderNumber, date: date(header.date) },
     cashier: header.cashier ?? '',
+    cashierLabel: header.cashierKind === 'till' ? 'Till' : 'Cashier',
     register: receipt.register.name,
     customer: header.customer ?? '',
     customerTaxIds: (header.customerTaxIds ?? []).map(({ label, value }) => ({ label, value })),

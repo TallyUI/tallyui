@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ReceiptData } from '../receipt/types';
 import {
-  parseXml, receiptTemplateData, renderLogiclessTemplate, renderReceiptHtml, renderThermalPreview, sanitizeHtml,
+  DEFAULT_RECEIPT_HTML_TEMPLATE, DEFAULT_RECEIPT_TEMPLATES, parseXml, receiptTemplateData, renderLogiclessTemplate, renderReceiptHtml,
+  renderReceiptTemplate, renderThermalPreview, sanitizeHtml,
 } from './index';
 
 afterEach(() => vi.unstubAllGlobals());
@@ -184,5 +185,38 @@ describe('receipt templates', () => {
     expect(receipt).toContain('width: 48ch');
     expect(receipt).toContain('Total');
     expect(receipt).not.toContain('<script');
+  });
+});
+
+describe('#2055: the cashier row on a till session', () => {
+  const till: ReceiptData = { ...fixture, header: { ...fixture.header, cashier: 'Front till', cashierKind: 'till' } };
+  const htmlRow = (label: string, value: string) =>
+    `<tr><td>${label}</td><td style="text-align: right; white-space: nowrap;">${value}</td></tr>`;
+  const thermalRow = (width: number, label: string, value: string) =>
+    `<row><col width="${width}">${label}</col><col width="*" align="right">${value}</col></row>`;
+  const widths = { '58mm': 10, '80mm': 12 } as const;
+
+  it('both default templates label the row Till on a till receipt, never Cashier', () => {
+    for (const paper of ['58mm', '80mm'] as const) {
+      const renderedRows = rows(renderReceiptHtml(till, { ...options, paper }));
+      expect(renderedRows).toContain('Till | Front till');
+      expect(renderedRows.some((row) => row.startsWith('Cashier'))).toBe(false);
+      const thermal = renderReceiptTemplate(DEFAULT_RECEIPT_TEMPLATES[paper], receiptTemplateData(till, options));
+      expect(thermal).toContain(thermalRow(widths[paper], 'Till', 'Front till'));
+      expect(thermal).not.toContain('Cashier');
+    }
+    const html = renderReceiptTemplate(DEFAULT_RECEIPT_HTML_TEMPLATE, receiptTemplateData(till, options));
+    expect(html).toContain(htmlRow('Till', 'Front till'));
+    expect(html).not.toContain('Cashier');
+    expect(renderLogiclessTemplate(DEFAULT_RECEIPT_HTML_TEMPLATE, receiptTemplateData(till, options))).not.toContain('Cashier');
+  });
+
+  it('a staff receipt prints the same Cashier row as before, in the HTML and both thermal templates', () => {
+    const data = receiptTemplateData(fixture, options);
+    expect(renderReceiptTemplate(DEFAULT_RECEIPT_HTML_TEMPLATE, data)).toContain(htmlRow('Cashier', 'Sam'));
+    for (const paper of ['58mm', '80mm'] as const) {
+      expect(renderReceiptTemplate(DEFAULT_RECEIPT_TEMPLATES[paper], data)).toContain(thermalRow(widths[paper], 'Cashier', 'Sam'));
+      expect(rows(renderReceiptHtml(fixture, { ...options, paper }))).toContain('Cashier | Sam');
+    }
   });
 });

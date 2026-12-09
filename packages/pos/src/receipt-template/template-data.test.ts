@@ -115,3 +115,9 @@ it('TD-G3g: only a 0.00 rate row with non-zero taxMinor prints a taxTotal', () =
   const data = receiptTemplateData(withTax({ taxLines: [rate('VAT 0%', 0)], taxMinor: 150 }));
   expect(data.taxTotal).toEqual({ label: 'Total tax', amount: eur(150) });
 });
+
+it('#2055: cashierLabel is Cashier without a cashierKind and Till on a till receipt', () => {
+  const receipt = sale();
+  expect(receiptTemplateData(receipt).cashierLabel).toBe('Cashier');
+  expect(receiptTemplateData({ ...receipt, header: { ...receipt.header, cashierKind: 'till' } }).cashierLabel).toBe('Till');
+});
