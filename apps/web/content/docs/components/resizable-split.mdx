@@ -1,0 +1,67 @@
+---
+title: ResizableSplit
+description: Two panes side by side with WCPOS v2's draggable divider; the host keeps the ratio
+---
+
+## Import
+
+```tsx
+import { ResizableSplit } from '@tallyui/components';
+```
+
+## Usage
+
+The component reports the split and takes it back: the host decides where it is kept. Here the host holds it in state and saves each change to its own storage:
+
+```tsx
+const [ratio, setRatio] = useState(() => loadSplit() ?? 0.6);
+
+<ResizableSplit
+  ratio={ratio}
+  onRatioChange={(next) => {
+    setRatio(next);
+    saveSplit(next);
+  }}
+  minStart={240}
+  minEnd={280}
+  start={<Catalogue {...catalogueProps} />}
+  end={<Cart sale={sale} />}
+/>
+```
+
+`ratio` is the start pane's share of the width left after the 12 px handle, from 0 to 1. While the cashier drags, the panes follow the pointer, and `onRatioChange` is called once, when the drag ends. Without `ratio`, the split keeps its own state from `defaultRatio`.
+
+The share is always clamped so each pane keeps its smallest width. When the container is too narrow for both, the panes split in proportion to `minStart` and `minEnd`.
+
+With `direction="row-reverse"`, `start` is drawn on the right; `ratio` is still its share.
+
+## Props
+
+| Prop | Type | Default | Description |
+|------|------|---------|-------------|
+| `start` | `ReactNode` | required | The first pane: left in `'row'`, right in `'row-reverse'` |
+| `end` | `ReactNode` | required | The second pane |
+| `direction` | `'row' \| 'row-reverse'` | `'row'` | Which side `start` is drawn on |
+| `ratio` | `number` | --- | Controlled: the start pane's share, 0 to 1 |
+| `defaultRatio` | `number` | `0.5` | Uncontrolled initial share; ignored when `ratio` is given |
+| `onRatioChange` | `(ratio: number) => void` | --- | Called with the new clamped share once per drag (on release), key step or accessibility action; never while a drag moves |
+| `minStart` | `number` | `0` | The start pane's smallest width in px |
+| `minEnd` | `number` | `0` | The end pane's smallest width in px |
+| `handleLabel` | `string` | `'Resize panes'` | The handle's accessible name (`common.resize_panes`) |
+| `className` | `string` | --- | Extra classes for the root, which is `flex-1` |
+| `testID` | `string` | `'resizable-split'` | The panes get `-start` and `-end`, the handle `-handle` and its bar `-bar` |
+
+## Keyboard and accessibility
+
+On the web the handle is focusable and is a vertical `separator`, with `aria-valuenow` set to the start pane's share in percent. ArrowRight and ArrowLeft move the handle by 5 % (in `'row-reverse'` ArrowRight shrinks the start pane), Home takes the start pane to its smallest width and End takes the end pane to its smallest width.
+
+On native the handle is `adjustable`: the screen reader's increment and decrement actions step the start pane's share by 5 %.
+
+The bar is drawn in the border colour at rest, darker on hover (web) and in the primary colour while dragging. On the web its three grip dots show only on hover or drag; on native they always show.
+
+## Differences from WCPOS v2
+
+- No double-tap to reset the split.
+- Side by side only; there is no vertical direction.
+- v2 shows the hover state for a fine pointer; TallyUI has no pointer-type hook, so the web stands in for it.
+- v2 saves the layout itself. Here the host owns persistence, through `ratio` and `onRatioChange`.

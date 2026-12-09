@@ -314,6 +314,8 @@ export {
   type LiveTabScreenState,
   StoreSettingsChoiceScreen,
   type StoreSettingsChoiceScreenProps,
+  ResizableSplit,
+  type ResizableSplitProps,
 } from './layout';
 
 // App shell
