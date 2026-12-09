@@ -27,7 +27,7 @@ export interface ReceiptTemplateData {
   lineDiscount: string;
   orderDiscount: string;
   charges: ReceiptTemplateRow[];
-  /** The tax total row ('Tax', or 'incl. Tax' on tax-inclusive prices); present when taxMinor is non-zero and the charged (non-zero) rate rows alone do not already show it (any count other than one charged rate equal to taxMinor). The default HTML template prints it above the rate rows. */
+  /** The tax total row ('Total tax', or 'incl. Tax' on tax-inclusive prices); present when taxMinor is non-zero and the charged (non-zero) rate rows alone do not already show it (any count other than one charged rate equal to taxMinor). The default HTML template prints it above the rate rows and indents them as its breakdown. */
   taxTotal?: ReceiptTemplateRow;
   taxes: ReceiptTemplateRow[];
   total: string;
@@ -103,7 +103,7 @@ export function receiptTemplateData(receipt: ReceiptData, options: ReceiptTempla
     charges: [...receipt.fees, ...receipt.shipping, ...(receipt.rounding ? [receipt.rounding] : [])].map((charge) => ({
       label: charge.name, amount: money(charge.amountMinor),
     })),
-    ...(totals.taxMinor !== 0 && !taxShown ? { taxTotal: { label: totals.taxInclusive ? 'incl. Tax' : 'Tax', amount: money(totals.taxMinor) } } : {}),
+    ...(totals.taxMinor !== 0 && !taxShown ? { taxTotal: { label: totals.taxInclusive ? 'incl. Tax' : 'Total tax', amount: money(totals.taxMinor) } } : {}),
     taxes: exempt ? [{ label: 'Tax exempt', amount: money(0) }] : totals.taxLines.map((tax) => ({
       label: (totals.taxInclusive ? 'incl. ' : '') + tax.label, amount: money(tax.amountMinor),
     })),

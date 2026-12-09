@@ -69,25 +69,25 @@ it("TD-G2c: a host paymentLabel is called with each leg's method and wins over m
 
 it('TD-G3a: one rate equal to taxMinor has no taxTotal; one rate that differs has one', () => {
   expect('taxTotal' in receiptTemplateData(withTax({ taxLines: [rate('VAT 10%', 150)], taxMinor: 150 }))).toBe(false);
-  expect(receiptTemplateData(withTax({ taxLines: [rate('VAT 10%', 100)], taxMinor: 150 })).taxTotal).toEqual({ label: 'Tax', amount: eur(150) });
+  expect(receiptTemplateData(withTax({ taxLines: [rate('VAT 10%', 100)], taxMinor: 150 })).taxTotal).toEqual({ label: 'Total tax', amount: eur(150) });
 });
 
 it('TD-G3b: two rates print a Tax total, incl. Tax on inclusive prices, refunds included', () => {
   const lines = [rate('VAT 10%', 120), rate('VAT 5%', 30)];
   const exclusive = receiptTemplateData(withTax({ taxLines: lines, taxMinor: 150, taxInclusive: false }));
   expect(lines.reduce((sum, line) => sum + line.amountMinor, 0)).toBe(150);
-  expect(exclusive.taxTotal).toEqual({ label: 'Tax', amount: eur(150) });
+  expect(exclusive.taxTotal).toEqual({ label: 'Total tax', amount: eur(150) });
   expect(exclusive.taxes.map((t) => t.label)).toEqual(['VAT 10%', 'VAT 5%']);
   const inclusive = receiptTemplateData(withTax({ taxLines: lines, taxMinor: 150, taxInclusive: true }));
   expect(inclusive.taxTotal).toEqual({ label: 'incl. Tax', amount: eur(150) });
   expect(inclusive.taxes.map((t) => t.label)).toEqual(['incl. VAT 10%', 'incl. VAT 5%']);
   const refund = receiptTemplateData(withTax({ taxLines: [rate('VAT 10%', -120), rate('VAT 5%', -30)], taxMinor: -150 }));
-  expect(refund.taxTotal).toEqual({ label: 'Tax', amount: eur(-150) });
+  expect(refund.taxTotal).toEqual({ label: 'Total tax', amount: eur(-150) });
 });
 
 it('TD-G3c: tax with no rate rows prints the total alone', () => {
   const data = receiptTemplateData(withTax({ taxLines: [], taxMinor: 250 }));
-  expect(data.taxTotal).toEqual({ label: 'Tax', amount: eur(250) });
+  expect(data.taxTotal).toEqual({ label: 'Total tax', amount: eur(250) });
   expect(data.taxes).toEqual([]);
 });
 
@@ -108,10 +108,10 @@ it('TD-G3e: one charged rate equal to taxMinor plus a 0.00 rate row has no taxTo
 
 it('TD-G3f: two charged rates and a 0.00 rate row print a taxTotal', () => {
   const data = receiptTemplateData(withTax({ taxLines: [rate('VAT 20%', 190), rate('VAT 10%', 0), rate('VAT 5%', 60)], taxMinor: 250 }));
-  expect(data.taxTotal).toEqual({ label: 'Tax', amount: eur(250) });
+  expect(data.taxTotal).toEqual({ label: 'Total tax', amount: eur(250) });
 });
 
 it('TD-G3g: only a 0.00 rate row with non-zero taxMinor prints a taxTotal', () => {
   const data = receiptTemplateData(withTax({ taxLines: [rate('VAT 0%', 0)], taxMinor: 150 }));
-  expect(data.taxTotal).toEqual({ label: 'Tax', amount: eur(150) });
+  expect(data.taxTotal).toEqual({ label: 'Total tax', amount: eur(150) });
 });

@@ -150,22 +150,47 @@ describe('DEFAULT_RECEIPT_HTML_TEMPLATE', () => {
 describe('receipt paper gaps (#2051, #2052, #2053)', () => {
   const twoRates = [{ label: 'VAT 10%', amount: '€2.40' }, { label: 'VAT 5%', amount: '€0.60' }];
 
-  it('SH-G3a prints the Tax total immediately above the rate rows', () => {
-    const printed = rows(render({ ...full, taxTotal: { label: 'Tax', amount: '€3.00' }, taxes: twoRates }));
-    const at = printed.findIndex(([label]) => label === 'Tax');
-    expect(printed[at]).toEqual(['Tax', '€3.00']);
+  it('SH-G3a prints Total tax immediately above the rate rows, which are indented as its breakdown', () => {
+    const html = render({ ...full, taxTotal: { label: 'Total tax', amount: '€3.00' }, taxes: twoRates });
+    const printed = rows(html);
+    const at = printed.findIndex(([label]) => label === 'Total tax');
+    expect(printed[at]).toEqual(['Total tax', '€3.00']);
     expect(printed.slice(at + 1, at + 3)).toEqual([['VAT 10%', '€2.40'], ['VAT 5%', '€0.60']]);
+    expect(html).toContain('<td>Total tax</td>');
+    for (const label of ['VAT 10%', 'VAT 5%']) expect(html).toContain(`<td style="padding-left: 12px;">${label}</td>`);
   });
 
-  it('SH-G3b prints the Tax total with no rate rows', () => {
-    expect(rows(render({ ...full, taxTotal: { label: 'Tax', amount: '€3.00' }, taxes: [] }))).toContainEqual(['Tax', '€3.00']);
+  it('SH-G3d inclusive paper prints incl. Tax, then both rates indented', () => {
+    const inclusive = [{ label: 'incl. VAT 10%', amount: '€2.40' }, { label: 'incl. VAT 5%', amount: '€0.60' }];
+    const html = render({ ...full, taxTotal: { label: 'incl. Tax', amount: '€3.00' }, taxes: inclusive });
+    const printed = rows(html);
+    const at = printed.findIndex(([label]) => label === 'incl. Tax');
+    expect(printed.slice(at, at + 3)).toEqual([['incl. Tax', '€3.00'], ['incl. VAT 10%', '€2.40'], ['incl. VAT 5%', '€0.60']]);
+    expect(html).toContain('<td>incl. Tax</td>');
+    for (const { label } of inclusive) expect(html).toContain(`<td style="padding-left: 12px;">${label}</td>`);
   });
 
-  it('SH-G3c without taxTotal, the render is byte-identical to the template without the section', () => {
-    const before = DEFAULT_RECEIPT_HTML_TEMPLATE.replace(/\{\{#taxTotal\}\}[\s\S]*?\{\{\/taxTotal\}\}/, '');
+  it('SH-G3b prints Total tax with no rate rows', () => {
+    const printed = rows(render({ ...full, taxTotal: { label: 'Total tax', amount: '€3.00' }, taxes: [] }));
+    const at = printed.findIndex(([label]) => label === 'Total tax');
+    expect(printed[at]).toEqual(['Total tax', '€3.00']);
+    expect(printed[at + 1]).toEqual(['Total', '€11.06']);
+  });
+
+  it('SH-G3c without taxTotal, the render is byte-identical to the pre-#2053 template', () => {
+    const original = '{{#taxes}}<tr><td>{{label}}</td><td style="text-align: right; white-space: nowrap;">{{amount}}</td></tr>{{/taxes}}';
+    const before = DEFAULT_RECEIPT_HTML_TEMPLATE.replace(/\{\{#taxTotal\}\}[\s\S]*\{\{\/taxTotal\}\}/, original);
     expect(before).not.toBe(DEFAULT_RECEIPT_HTML_TEMPLATE);
-    expect(before).toContain('{{/charges}}\n      {{#taxes}}'); // the section added no whitespace around itself
+    expect(before).toContain(`{{/charges}}\n      ${original}\n      <tr style="font-weight: bold;">`); // the sections added no whitespace around themselves
     expect(render(full)).toBe(renderLogiclessTemplate(before, full));
+    expect(render(full)).not.toContain('padding-left: 12px;">incl. VAT 20%');
+  });
+
+  it('SH-G3e an exempt receipt prints its one row without padding', () => {
+    const html = render({ ...full, taxes: [{ label: 'Tax exempt', amount: '€0.00' }] });
+    expect(rows(html)).toContainEqual(['Tax exempt', '€0.00']);
+    expect(html).toContain('<td>Tax exempt</td>');
+    expect(html).not.toContain('padding-left: 12px;">Tax exempt');
   });
 
   it("SH-G1 prints the store's order code, not the local id", () => {
