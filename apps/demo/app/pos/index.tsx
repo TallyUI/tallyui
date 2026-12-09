@@ -6,6 +6,7 @@ const screens = [
   // App shell
   { href: '/pos/app-shell', label: 'AppShell' },
   { href: '/pos/connectivity-toast', label: 'ConnectivityToast' },
+  { href: '/pos/resizable-split', label: 'ResizableSplit' },
   // Input
   { href: '/pos/quantity-stepper', label: 'QuantityStepper' },
   // Cart

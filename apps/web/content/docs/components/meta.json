@@ -155,6 +155,7 @@
     "shortcut-provider",
     "shortcut-help-sheet",
     "pos-layout",
+    "resizable-split",
     "checkout-layout",
     "settings-layout",
     "live-tab-screen",
