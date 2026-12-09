@@ -232,7 +232,7 @@ export function Cart({ sale, taxLabel = (ratePpm: number) => `Tax ${ratePpm / 10
           onPress={() => sale.setQuantity(line.id, line.quantity - 1)} className="rounded-md border border-border bg-card px-3 py-2 min-h-11 min-w-11 items-center justify-center"><Text className="text-center text-foreground">−</Text></Pressable>
         <Pressable accessibilityRole="button" accessibilityLabel={`Increase ${line.name}`}
           onPress={() => sale.setQuantity(line.id, line.quantity + 1)} className="rounded-md border border-border bg-card px-3 py-2 min-h-11 min-w-11 items-center justify-center"><Text className="text-center text-foreground">+</Text></Pressable>
-        <Pressable accessibilityRole="button" accessibilityLabel={`Remove ${line.name}`}
+        <Pressable accessibilityRole="button" accessibilityLabel={t('common.remove_2', { name: line.name })}
           onPress={() => sale.remove(line.id)} className="rounded-md border border-border bg-card px-3 py-2 min-h-11 min-w-11 items-center justify-center"><Text className="text-center text-foreground">{t('pos_cart.remove_line')}</Text></Pressable>
       </View>
     </CartLineActions> : null}
@@ -289,8 +289,8 @@ export function Cart({ sale, taxLabel = (ratePpm: number) => `Tax ${ratePpm / 10
       {showOrderDiscount || showCharge ? <View className="gap-3 px-3 py-2">
       {showOrderDiscount ? <>
       {orderDiscountChips ? <DiscountChips discounts={order.discounts} amounts={orderAmounts} currency={order.currency}
-        onRemove={sale.removeDiscount} prefix="Order discount" /> : null}
-      {!showOrderDiscountControl ? null : form?.type === 'discount' && form.lineId === null ? discountForm(null, 'Order discount') : <Pressable accessibilityRole="button"
+        onRemove={sale.removeDiscount} prefix={t('pos_cart.order_discount')} /> : null}
+      {!showOrderDiscountControl ? null : form?.type === 'discount' && form.lineId === null ? discountForm(null, t('pos_cart.order_discount')) : <Pressable accessibilityRole="button"
         onPress={() => setForm({ type: 'discount', lineId: null })} className="self-start rounded-md border border-border bg-card px-4 py-2 min-h-11 justify-center">
         <Text className="text-foreground">{t('pos_cart.order_discount')}</Text></Pressable>}
       </> : null}

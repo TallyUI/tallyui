@@ -24,7 +24,7 @@ export function LineRecordEditor({ line, currency, canEditPrice, onApply, onClos
   const t = useT();
   const format = useMoneyFormat();
   const currencySymbol = useCurrencySymbol();
-  const title = t('pos_cart.edit_line_named', { name: line.name });
+  const title = t('common.edit_2', { name: line.name });
   const [name, setName] = useState(line.name);
   const [sku, setSku] = useState(line.sku ?? '');
   const [price, setPrice] = useState(() => line.regularUnitPriceMinor === undefined ? '' : moneyInputText(line.regularUnitPriceMinor, currency, format));

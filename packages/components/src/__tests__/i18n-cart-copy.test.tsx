@@ -46,7 +46,8 @@ const TABLE: Record<string, string> = {
   'pos_cart.card_terminal': 'Card terminal',
   'pos_cart.price_for': 'Price for {name}',
   'pos_cart.quantity_for': 'Quantity for {name}',
-  'pos_cart.edit_line_named': 'Edit {name}',
+  'common.edit_2': 'Edit {name}',
+  'common.remove_2': 'Remove {name}',
 };
 
 const src = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -66,6 +67,7 @@ const LITERALS = [
   '"One fewer"', '"One more"', '"Remove"', 'label="Subtotal"', 'label="Discount"', 'label="Fees"',
   'label="Shipping"', "'Including tax'", "'Excluding tax'", "'Customer note'", '`Edit ${', "'Price' : 'Quantity'",
   "label: 'Discount'", "label: 'Price'", "label: 'Remove'", "label: 'Order details'",
+  '`Remove ${', "'Order discount'", '"Order discount"',
 ];
 // The popover trigger's label is not in this slice's table, so it stays English for now (spec: leave strings not in the table).
 const NOT_THIS_SLICE = '`Edit ${kind} of ${lineName}`';
@@ -80,7 +82,8 @@ const fr = {
     'pos_cart.open_cart': 'Ouvrir le panier, {items}, {total}',
     'pos_cart.cart_items': 'Panier · {items}',
     'pos_cart.edit_line': 'Modifier',
-    'pos_cart.edit_line_named': 'Modifier {name}',
+    'common.edit_2': 'Modifier {name}',
+    'common.remove_2': 'Retirer {name}',
     'pos_cart.remove_line': 'Retirer',
     'common.customer_note': 'Note client',
     'pos_cart.quantity_for': 'Quantité pour {name}',
@@ -139,6 +142,7 @@ describe('a French catalogue reaches each cart component', () => {
     expect(screen.getByText('Modifier')).toBeTruthy();
     expect(screen.getByText('Retirer')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Modifier Bag', hidden: true })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Retirer Bag', hidden: true })).toBeTruthy();
   });
 
   it('CartNoteInput without a label', () => {
