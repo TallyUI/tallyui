@@ -141,7 +141,7 @@ describe('dismiss on web', () => {
     renderDismissable({ rootProps: { defaultOpen: true } });
     fireEvent.pointerDown(screen.getByTestId('outside'), { pointerType: 'touch' });
     expect(screen.getByTestId('content')).toBeTruthy();
-    fireEvent.click(screen.getByTestId('outside'));
+    fireEvent.click(screen.getByTestId('outside'), { detail: 1 });
     expect(screen.queryByTestId('content')).toBeNull();
   });
 

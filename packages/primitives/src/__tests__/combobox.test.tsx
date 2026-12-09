@@ -453,7 +453,7 @@ describe('Combobox', () => {
       renderCombobox({ defaultOpen: true });
       fireEvent.pointerDown(document.body, { pointerType: 'touch' });
       expect(screen.getByTestId('content')).toBeTruthy();
-      fireEvent.click(document.body);
+      fireEvent.click(document.body, { detail: 1 });
       expect(screen.queryByTestId('content')).toBeNull();
     });
 

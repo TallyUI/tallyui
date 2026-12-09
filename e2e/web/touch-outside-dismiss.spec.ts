@@ -36,13 +36,20 @@ async function swipeKeepsOpenThenTapCloses(page: Page, content: Locator) {
   expect(box.x + box.width).toBeLessThan(X);
   const before = await scrollTop(page);
   expect(before).toBeGreaterThanOrEqual(0);
-  // The swipe's pointerdown must land outside the content, or the test proves nothing.
-  const downInside = content.evaluate(el => new Promise<boolean>(resolve =>
-    document.addEventListener('pointerdown', e => resolve(el.contains(e.target as Node)), { capture: true, once: true })
-  ));
-  await swipe(page, before === 0);
-  expect(await downInside).toBe(false);
-  await expect.poll(() => scrollTop(page)).not.toBe(before);
+  const up = before === 0;
+  // The swipe's pointerdown must land outside the content, or the test proves nothing. The listener is
+  // installed (awaited) before the swipe, and an unset value fails.
+  await content.evaluate(el => document.addEventListener('pointerdown', e => {
+    (window as Window & { __downInside?: boolean }).__downInside = el.contains(e.target as Node);
+  }, { capture: true, once: true }));
+  await swipe(page, up);
+  await expect.poll(() => page.evaluate(() => (window as Window & { __downInside?: boolean }).__downInside))
+    .toBe(false);
+  // It scrolled the swipe's way: down the page after an up-swipe, back up after a down-swipe. -1 (no scroller) fails.
+  await expect.poll(async () => {
+    const now = await scrollTop(page);
+    return now >= 0 && (up ? now > before : now < before);
+  }).toBe(true);
   await expect(content).toBeVisible();
   await page.touchscreen.tap(X, FROM_Y);
   await expect(content).toBeHidden();

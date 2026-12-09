@@ -287,7 +287,8 @@ const Content = React.forwardRef<View, ContentProps>(function Content(
     };
   }, [open, triggerRef, inputRef, setTriggerPosition, setContentLayout]);
 
-  // Web: a pointerdown outside the list, the Trigger and the Input also closes it (v2's non-modal popover).
+  // Web: a press outside the list, the Trigger and the Input also closes it (v2's non-modal popover).
+  // Touch closes at the click, not the pointerdown, so a scroll keeps it open (outside-press.ts).
   const contentRef = React.useRef<View | null>(null);
   const composedRef = React.useMemo(() => composeRefs(ref, contentRef), [ref]);
   const isInside = (target: Node) =>

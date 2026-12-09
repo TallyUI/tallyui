@@ -1,5 +1,5 @@
-// Web only. Calls `onOutsidePress(downEvent)` for a press outside, judged at the pointerdown.
-// Mouse and pen call it at the capture-phase pointerdown. Touch waits for the click that follows
+// Web only. Calls `onOutsidePress(downEvent)` for a press outside. Mouse and pen are judged at the
+// capture-phase pointerdown. Touch is judged at the click that follows, on the pointerdown's target
 // (v2 / Radix DismissableLayer): a scroll sends pointercancel and no click, so it never dismisses.
 // The press is never stopped or prevented, so it still reaches its target.
 export function listenOutsidePress(onOutsidePress: (event: PointerEvent) => void): () => void {
@@ -8,10 +8,12 @@ export function listenOutsidePress(onOutsidePress: (event: PointerEvent) => void
     pending = null;
     document.removeEventListener('click', onClick, true);
   }
-  function onClick() {
-    const event = pending;
+  function onClick(event: MouseEvent) {
+    // A click with detail 0 comes from the keyboard or from `el.click()`, not from the touch.
+    if (event.detail === 0) return;
+    const down = pending;
     clearPending();
-    if (event) onOutsidePress(event);
+    if (down) onOutsidePress(down);
   }
   function onPointerDown(event: PointerEvent) {
     clearPending();

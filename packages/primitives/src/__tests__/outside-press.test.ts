@@ -7,7 +7,7 @@ function pointer(type: string, pointerType: string): PointerEvent {
   Object.defineProperty(event, 'pointerType', { value: pointerType });
   return event as PointerEvent;
 }
-const click = () => document.body.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+const click = () => document.body.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
 
 describe('listenOutsidePress', () => {
   let stop: () => void = () => {};
@@ -49,5 +49,17 @@ describe('listenOutsidePress', () => {
     click();
     document.body.dispatchEvent(pointer('pointerdown', 'mouse'));
     expect(onOutsidePress).not.toHaveBeenCalled();
+  });
+
+  it('OP5: a click with detail 0 (keyboard, el.click()) is not a tap; the next real click calls it once', () => {
+    const onOutsidePress = vi.fn();
+    stop = listenOutsidePress(onOutsidePress);
+    const down = pointer('pointerdown', 'touch');
+    document.body.dispatchEvent(down);
+    document.body.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 0 }));
+    expect(onOutsidePress).not.toHaveBeenCalled();
+    click();
+    click();
+    expect(onOutsidePress.mock.calls).toEqual([[down]]);
   });
 });
