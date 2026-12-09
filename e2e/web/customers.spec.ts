@@ -5,10 +5,12 @@ const DIR = 'docs/v2-parity/screens/tallyui/customers';
 const ROWS = '[data-testid^="customers-list-row-"]';
 let errors: string[] = [];
 
-// The list starts 184 px down and ten rows are 570 px tall. The list loads its next page at once while the rows come within
-// a tenth of its height of filling it (#1881): at 720 they overflow the 536 px list by 34 px, inside 53.6, so page 2 loads
-// at once. At 640 the list is 456 px and ten rows overflow it by 114 px, more than 45.6, so 10, 20, 25 come by scrolling.
-// customers-fill.spec.ts covers the rows-fit case at 800.
+// At 1280 wide the list is v2's table. It starts 184 px down; its 38 px head and ten rows (93 px with a four-line address,
+// 112 px with five) are 1039 px tall. The list loads its next page at once while the rows come within a tenth of its height
+// of filling it (#1881): from 1129 high (a 945 px list) page 2 loads at once. Before its first layout the list draws
+// 57 px rows (570 px for ten), which already ask for page 2 from 702 high (a 518 px list). At 640 the list is 456 px: the
+// first-paint rows overflow it by 114 px and the table by 583 px, both more than 45.6, so 10, 20, 25 come by scrolling.
+// customers-fill.spec.ts covers the rows-fit case at 1300.
 test.use({ viewport: { width: 1280, height: 640 } });
 test.beforeEach(async ({ page }) => {
   errors = [];
@@ -40,6 +42,20 @@ test('(u1) the list shows 10 rows, then 20 and 25 as it scrolls to its end', asy
   await expect(page.locator(ROWS)).toHaveCount(20);
   await scrollToEnd(page);
   await expect(page.locator(ROWS)).toHaveCount(25);
+});
+
+test('(E1) at 1280 wide the list is a table: a head, and the whole billing address on several lines', async ({ page }) => {
+  await expect(page.getByTestId('customers-list-head')).toBeVisible();
+  const address = page.locator('[data-testid^="customers-list-address-"]').first();
+  expect(await address.evaluate((el) => el.children.length)).toBeGreaterThanOrEqual(3);
+});
+
+test.describe('narrow', () => {
+  test.use({ viewport: { width: 600, height: 640 } });
+  test('(E2) at 600 wide the list keeps its rows and draws no table head', async ({ page }) => {
+    await expect(page.getByTestId('customers-list-head')).toHaveCount(0);
+    await expect(page.locator(ROWS)).toHaveCount(10);
+  });
 });
 
 test('(u2) after paging to 20, part of an email leaves one row; clearing it goes back to the first page of 10', async ({ page }) => {
