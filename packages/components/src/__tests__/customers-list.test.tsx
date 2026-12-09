@@ -131,6 +131,24 @@ describe('CustomersList', () => {
     expect(screen.getByTestId('customers-list-empty')).toBeDefined();
     expect(screen.queryByTestId('customers-list-skeleton')).toBeNull();
   });
+
+  it('S1: the search field is v2\'s magnifier field, a searchbox named Search Customers', () => {
+    render(<CustomersList {...props()} />);
+    const searchbox = screen.getByRole('searchbox', { name: 'Search Customers' });
+    expect(searchbox).toBe(field());
+    // The magnifier sits in the field's bordered frame, before the input.
+    const icon = field().parentElement!.querySelector('svg');
+    expect(icon).not.toBeNull();
+    expect(icon!.compareDocumentPosition(field()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('S2: actions come after the search field, in the same row', () => {
+    render(<CustomersList {...props({ actions: <button data-testid="add">Add</button> })} />);
+    const add = screen.getByTestId('add');
+    const searchRow = field().parentElement!.parentElement!;
+    expect(searchRow.contains(add)).toBe(true);
+    expect(field().compareDocumentPosition(add) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
 });
 
 describe('CustomersList table', () => {
