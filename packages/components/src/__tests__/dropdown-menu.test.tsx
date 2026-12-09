@@ -8,11 +8,11 @@ import { Text } from '../ui/text';
 afterEach(cleanup);
 
 // PortalHost renders a bare fragment, so a View with its own testID gives the portal's children one parent to inspect.
-function menu(overlayTestID?: string) {
+function menu(overlayTestID?: string, overlay?: boolean) {
   return render(
     <>
       <DropdownMenu defaultOpen>
-        <DropdownMenuContent testID="plain-menu" overlayTestID={overlayTestID}>
+        <DropdownMenuContent testID="plain-menu" overlay={overlay} overlayTestID={overlayTestID}>
           <Text>Menu body</Text>
         </DropdownMenuContent>
       </DropdownMenu>
@@ -33,8 +33,8 @@ function contentNode(): Element {
 }
 
 describe('DropdownMenuContent overlay (#2025)', () => {
-  it('D1 renders no overlay beside the content without overlayTestID', () => {
-    menu();
+  it('D1 renders no overlay beside the content with overlay={false}', () => {
+    menu(undefined, false);
     const content = contentNode();
     expect(content.previousElementSibling).toBeNull();
     expect(content.nextElementSibling).toBeNull();
@@ -72,5 +72,13 @@ describe('DropdownMenuContent overlay (#2025)', () => {
     for (; fiber; fiber = fiber.return) if (fiber.memoizedProps?.testID === 'scrim') overlayProps = fiber.memoizedProps;
     expect(overlayProps?.accessible).toBe(false);
     expect(overlayProps?.focusable).toBe(false);
+  });
+
+  it('D6 renders the overlay by default, and a press on it closes the menu (#2038)', () => {
+    menu();
+    const overlay = contentNode().previousElementSibling;
+    expect(overlay).not.toBeNull();
+    fireEvent.click(overlay as Element);
+    expect(screen.queryByTestId('plain-menu')).toBeNull();
   });
 });

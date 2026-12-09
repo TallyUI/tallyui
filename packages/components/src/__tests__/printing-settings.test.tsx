@@ -168,6 +168,22 @@ describe('PrintingSettings report and help link', () => {
     expect(onCopySetupReport).toHaveBeenCalledWith(dialog);
   });
 
+  it('P3b: a press outside the open row menu closes it (#2038)', () => {
+    show({ onCopySetupReport: vi.fn() });
+    openMenu('bt');
+    // The PortalHost here is a bare fragment, so the menu content's host is the render container: walk up from an item
+    // to the container's direct child that also holds the printer rows; the overlay is the node just before it.
+    const row = screen.getByTestId('printer-row-bt');
+    let content: Element = screen.getByTestId('printer-row-bt-copy-report');
+    while (!content.parentElement?.contains(row)) content = content.parentElement as Element;
+    const overlay = content.previousElementSibling as Element;
+    expect(overlay.contains(row)).toBe(false); // not the settings tree itself
+    fireEvent.click(overlay);
+    expect(screen.queryByTestId('printer-row-bt-copy-report')).toBeNull();
+    expect(screen.queryByTestId('printer-row-bt-delete')).toBeNull();
+    expect(screen.getByTestId('printer-row-bt')).toBeTruthy();
+  });
+
   it('P4: the help link calls onOpenHelp', () => {
     const onOpenHelp = vi.fn();
     show({ onOpenHelp });
