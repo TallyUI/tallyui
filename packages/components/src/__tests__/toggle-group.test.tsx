@@ -72,7 +72,7 @@ it('adds dividers only after the first attached item', () => {
   expect(classes('c')).toContain('border-l');
 });
 
-it('marks the attached selection with the selected fill and semibold selected text, and moves the fill on press', () => {
+it('marks the attached selection with the selected fill and selected text in one weight, and moves the fill on press', () => {
   renderGroup(true);
   expect(classes('b')).toContain('bg-selected');
   expect(classes('b')).not.toContain('bg-accent');
@@ -82,9 +82,11 @@ it('marks the attached selection with the selected fill and semibold selected te
   expect(classes('b')).toContain('web:hover:bg-selected');
   expect(classes('a')).not.toContain('web:hover:bg-selected');
   const text = (id: string) => screen.getByTestId(id).getAttribute('data-text')?.split(' ');
-  expect(text('probe-b')).toEqual(expect.arrayContaining(['text-selected-foreground', 'font-semibold']));
+  // v2's SegmentedControl keeps one weight in both states: selection never changes weight.
+  expect(text('probe-b')).toEqual(expect.arrayContaining(['text-selected-foreground', 'font-medium']));
+  expect(text('probe-b')).not.toContain('font-semibold');
   expect(text('probe-b')).not.toContain('text-muted-foreground');
-  expect(text('probe-a')).toContain('text-muted-foreground');
+  expect(text('probe-a')).toEqual(expect.arrayContaining(['text-muted-foreground', 'font-medium']));
   expect(text('probe-a')).not.toContain('font-semibold');
   expect(text('probe-a')).not.toContain('text-selected-foreground');
   fireEvent.click(screen.getByTestId('a'));
@@ -103,6 +105,15 @@ it('(G2) keeps the non-attached pressed item on the accent look, not the selecte
   expect(classes('b')).not.toContain('bg-selected');
   expect(classes('a')).not.toContain('flex-1');
   expect(screen.getByTestId('probe-b').getAttribute('data-text')).not.toContain('text-selected-foreground');
+});
+
+it('(G3) draws the attached focus ring inset, where the clipped group cannot cut it off', () => {
+  renderGroup(true);
+  expect(classes('b')).toEqual(expect.arrayContaining(['web:focus-visible:ring-inset', 'web:focus-visible:ring-offset-0']));
+  cleanup();
+  renderGroup();
+  expect(classes('b')).not.toContain('web:focus-visible:ring-inset');
+  expect(classes('b')).toContain('web:focus-visible:ring-offset-2');
 });
 
 it('keeps the default selection accented without semibold text', () => {

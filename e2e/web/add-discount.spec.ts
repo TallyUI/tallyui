@@ -100,6 +100,8 @@ async function segments(page: Page) {
       quickWidth: quickNode.getBoundingClientRect().width,
       couponWidth: couponNode.getBoundingClientRect().width,
       groupWidth: quickNode.parentElement!.getBoundingClientRect().width,
+      // Inside the group's 1px border, the width the segments share.
+      groupInnerWidth: quickNode.parentElement!.clientWidth,
       contentWidth: dialogNode.clientWidth - parseFloat(dialog.paddingLeft) - parseFloat(dialog.paddingRight),
     };
   });
@@ -110,6 +112,8 @@ test('(E1) the segments fill the dialog in equal halves with v2\'s selected fill
   expect(s.fill).toBe('rgb(217, 234, 255)');
   expect(Math.abs(s.quickWidth - s.couponWidth)).toBeLessThanOrEqual(1);
   expect(s.groupWidth).toBeGreaterThanOrEqual(0.9 * s.contentWidth);
+  // The group was already full width before the segments were; the segments must fill it.
+  expect(Math.abs(s.quickWidth + s.couponWidth - s.groupInnerWidth)).toBeLessThanOrEqual(2);
 });
 
 test('(E2) the selected segment takes the dark selected fill on a page loaded dark', async ({ page }) => {
@@ -127,4 +131,16 @@ test('(E3) the selected segment keeps its fill under the mouse (light)', async (
   // colour lands, so wait out the transition and read once.
   await page.waitForTimeout(400);
   expect(await quick.evaluate((node) => getComputedStyle(node).backgroundColor)).toBe('rgb(217, 234, 255)');
+});
+
+test('(E4) the focused segment draws its ring inset, inside the clipped group (light)', async ({ page }) => {
+  await segments(page);
+  const quick = page.getByTestId('add-discount-kind-quick');
+  // Keyboard focus, so :focus-visible applies: Shift+Tab back from Coupon onto the selected segment.
+  await page.getByTestId('add-discount-kind-coupon').focus();
+  await page.keyboard.press('Shift+Tab');
+  await expect(quick).toBeFocused();
+  // Same read-once pattern as E3: let any transition settle, then read the computed ring.
+  await page.waitForTimeout(400);
+  expect(await quick.evaluate((node) => getComputedStyle(node).boxShadow)).toContain('inset');
 });
