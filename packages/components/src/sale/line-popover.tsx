@@ -122,8 +122,9 @@ export function LinePopover({ kind, lineName, currency, value, onApply, quickDis
   };
 
   return <Popover.Root open={open} onOpenChange={openChange}>
+    {/* Rests as v2's quiet price cell (a ghost Button): no border, a wash on hover and press. */}
     <Popover.Trigger testID={`${kind}-popover-trigger`} accessibilityLabel={`Edit ${kind} of ${lineName}`}
-      className="min-h-11 justify-center rounded-md px-1">
+      className="min-h-11 justify-center rounded-md px-1 web:transition-colors web:hover:bg-accent active:bg-accent">
       <Text className={cn('text-sm tabular-nums text-foreground', textClassName)}>{format(value)}</Text>
     </Popover.Trigger>
     {mounted ? <Popover.Portal forceMount>
