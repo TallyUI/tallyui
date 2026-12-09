@@ -8,6 +8,7 @@ import { useT } from '../i18n';
 import { useShortcutBlock } from '../shell/shortcuts';
 import { DialogFooter } from '../ui/dialog';
 import { IconButton } from '../ui/icon-button';
+import { ChevronDownIcon } from '../ui/icon/chevron-down-icon';
 import { PlusIcon } from '../ui/icon/plus-icon';
 import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip';
 import { Combobox, ComboboxContent, ComboboxInput, ComboboxItem, ComboboxList, ComboboxTrigger } from '../ui/combobox';
@@ -43,8 +44,6 @@ const button = 'rounded-md border border-border px-3 py-2 min-h-11 items-center 
 /** One of the store's coupons, already formatted by the app (v2 add-coupon.tsx:233-286). */
 export type DiscountCoupon = { code: string; detail?: string; amountLabel?: string };
 
-const FAILED_COUPON = 'Failed to apply coupon.'; // v2 core.json:1119, also v2's fallback for an empty refusal.
-
 /** v2 add-coupon.tsx: pick one of the app's coupons, or type a code in the search box; Apply goes through the app; a refusal stays inline and the dialog open. */
 function CouponTab({ coupons, currency, onApplyCoupon, onClose, onNewCoupon, newCouponDisabledReason }: {
   coupons: readonly DiscountCoupon[]; currency: string; onApplyCoupon: (code: string) => Promise<string | CouponRefusal | null>; onClose: () => void;
@@ -73,22 +72,25 @@ function CouponTab({ coupons, currency, onApplyCoupon, onClose, onNewCoupon, new
     if (code === null || applying) return;
     setApplying(true); setError(null);
     let refused: string | CouponRefusal | null;
-    try { refused = await onApplyCoupon(code); } catch { refused = FAILED_COUPON; }
+    const failed = t('pos_cart.failed_to_apply_coupon'); // also v2's fallback for an empty refusal
+    try { refused = await onApplyCoupon(code); } catch { refused = failed; }
     setApplying(false);
     if (refused === null) onClose();
-    else setError(typeof refused === 'string' ? refused || FAILED_COUPON : refused.refusal ? refused : FAILED_COUPON);
+    else setError(typeof refused === 'string' ? refused || failed : refused.refusal ? refused : failed);
   }
   return <>
     {error ? <Text accessibilityRole="alert" className="text-destructive">{couponRefusalText(t, error, formatAmount)}</Text> : null}
-    <View className="flex-row items-center gap-2"><Text className="text-foreground">Coupon</Text>
+    {/* v2's PropertyRow: a 128 px key column (w-32), the picker taking the rest. */}
+    <View className="flex-row items-center gap-2"><Text className="w-32 shrink-0 text-base text-foreground">{t('common.coupon')}</Text>
       <View className="flex-1">
         {/* Always controlled: undefined would hand the primitive its own stale copy of the last pick (aria-selected). '' matches no row. */}
         <Combobox value={{ value: picked ?? '', label: picked ?? '' }} searchValue={search}
           onValueChange={(next) => { setPicked(next?.value ?? null); setError(null); }}
           onSearchValueChange={(text) => { setSearch(text); if (text) setPicked(null); setError(null); }}>
-          <ComboboxTrigger testID="add-coupon-combobox"><Text className={code === null ? 'text-muted-foreground' : 'text-foreground'}>{code ?? 'Select coupon...'}</Text></ComboboxTrigger>
+          <ComboboxTrigger testID="add-coupon-combobox"><Text className={code === null ? 'text-muted-foreground' : 'text-foreground'}>{code ?? t('pos_cart.select_coupon')}</Text>
+            <ChevronDownIcon size={16} testID="add-coupon-chevron" className="text-muted-foreground" /></ComboboxTrigger>
           <ComboboxContent>
-            <View className="border-b border-border px-2 py-1.5"><ComboboxInput testID="add-coupon-search-input" placeholder="Search coupons..." /></View>
+            <View className="border-b border-border px-2 py-1.5"><ComboboxInput testID="add-coupon-search-input" placeholder={t('pos_cart.search_coupons')} /></View>
             <ComboboxList>
               {shown.map((coupon) => <ComboboxItem key={coupon.code} testID={`add-coupon-option-${coupon.code}`} value={coupon.code} label={coupon.code}>
                 <View className="flex-1 flex-row items-center justify-between gap-2">
@@ -100,26 +102,26 @@ function CouponTab({ coupons, currency, onApplyCoupon, onClose, onNewCoupon, new
                 </View>
               </ComboboxItem>)}
               {/* ui/combobox's ComboboxEmpty has fixed copy, so v2's "No coupons found" (core.json:1126) is drawn here. */}
-              {shown.length ? null : <View className="py-6"><Text className="text-center text-sm text-muted-foreground">No coupons found</Text></View>}
+              {shown.length ? null : <View className="py-6"><Text className="text-center text-sm text-muted-foreground">{t('pos_cart.no_coupons_found')}</Text></View>}
             </ComboboxList>
           </ComboboxContent>
         </Combobox>
       </View>
       {/* v2 add-coupon.tsx:110-143: "+" beside the picker; a disabled one gives its reason as tooltip and accessibilityHint. */}
       {onNewCoupon ? <Tooltip><TooltipTrigger asChild>
-        <IconButton variant="ghost" testID="add-coupon-new" accessibilityLabel="New coupon" disabled={!!newCouponDisabledReason}
+        <IconButton variant="ghost" testID="add-coupon-new" accessibilityLabel={t('pos_cart.new_coupon')} disabled={!!newCouponDisabledReason}
           accessibilityHint={newCouponDisabledReason || undefined} onPress={onNewCoupon}
           aria-describedby={newCouponDisabledReason ? hintId : undefined}>
           <View className="text-foreground"><PlusIcon size={20} className="text-foreground" /></View>
         </IconButton>
-      </TooltipTrigger><TooltipContent><Text>{newCouponDisabledReason || 'New coupon'}</Text></TooltipContent></Tooltip> : null}
+      </TooltipTrigger><TooltipContent><Text>{newCouponDisabledReason || t('pos_cart.new_coupon')}</Text></TooltipContent></Tooltip> : null}
       {/* RN-web drops accessibilityHint; aria-describedby carries it on web. */}
       {onNewCoupon && newCouponDisabledReason ? <Text id={hintId} className="hidden">{newCouponDisabledReason}</Text> : null}
     </View>
-    <DialogFooter>
-      <Pressable accessibilityRole="button" onPress={onClose} className={`${button} bg-card`}><Text className="text-foreground">Cancel</Text></Pressable>
+    <DialogFooter bordered className="mt-auto">
+      <Pressable accessibilityRole="button" onPress={onClose} className={`${button} bg-card`}><Text className="text-foreground">{t('common.cancel')}</Text></Pressable>
       <Pressable testID="add-coupon-submit" accessibilityRole="button" disabled={code === null || applying} onPress={() => void apply()} className={`${button} bg-primary ${code === null || applying ? 'opacity-50' : ''}`}>
-        <Text className="font-semibold text-primary-foreground">Apply</Text></Pressable>
+        <Text className="font-semibold text-primary-foreground">{t('common.apply')}</Text></Pressable>
     </DialogFooter>
   </>;
 }
@@ -142,6 +144,8 @@ export function DiscountForm({ title, currency, onApply, onClose, layout = 'inli
   useShortcutBlock(true); // #1545 ruling (a): an inline form silences chords while open (it is mounted only while open)
   const t = useT();
   const dialog = layout === 'dialog';
+  // The dialog body fills a sheet's height so its footer (mt-auto) sits at the bottom; no bottom padding past the sheet's own.
+  const root = dialog ? 'flex-1 gap-2 px-3 pt-2' : 'gap-2 px-3 py-2';
   const [kind, setKind] = useState<'quick' | 'coupon'>('quick'); // v2 add-discount-sheet.tsx:14 opens on Quick discount.
   const [type, setType] = useState<Discount['type']>(dialog ? 'fixed' : 'percentage'); // v2 add-discount.tsx:44 opens at Amount.
   const [text, setText] = useState('');
@@ -156,34 +160,34 @@ export function DiscountForm({ title, currency, onApply, onClose, layout = 'inli
   const toggle = (['percentage', 'fixed'] as const).map((option) => <Pressable key={option} accessibilityRole="button"
     accessibilityState={{ selected: type === option }} aria-selected={dialog ? type === option : undefined} onPress={() => setType(option)}
     className={`${button} ${type === option ? 'bg-primary' : 'bg-card'}`}>
-    <Text className={type === option ? 'text-primary-foreground' : 'text-foreground'}>{option === 'percentage' ? 'Percent' : 'Amount'}</Text>
+    <Text className={type === option ? 'text-primary-foreground' : 'text-foreground'}>{option === 'percentage' ? t('pos_checkout.percent_tile') : t('common.amount')}</Text>
   </Pressable>);
   const field = <FontTextInput accessibilityLabel="Discount value" value={text} onChangeText={setText} onSubmitEditing={apply}
     inputMode="decimal" placeholder={type === 'percentage' ? '%' : currency} testID={dialog ? 'discount-amount-input' : undefined}
     className="min-w-0 flex-1 rounded-md border border-border bg-background px-3 py-2 text-foreground" />;
   const cancel = <Pressable accessibilityRole="button" onPress={onClose} className={`${button} bg-card`}>
-    <Text className="text-foreground">Cancel</Text></Pressable>;
+    <Text className="text-foreground">{t('common.cancel')}</Text></Pressable>;
   // v2 add-discount-sheet.tsx:22-34: the Quick discount / Coupon segments, only when the app can apply a coupon.
   const tabs = dialog && onApplyCoupon ? <ToggleGroup type="single" attached value={kind} aria-label="Discount kind"
     onValueChange={(value) => { if (value) setKind(value as 'quick' | 'coupon'); }}>
     {(['quick', 'coupon'] as const).map((id) => <ToggleGroupItem key={id} value={id} testID={`add-discount-kind-${id}`}>
-      <UIText className="text-base">{id === 'quick' ? 'Quick discount' : 'Coupon'}</UIText></ToggleGroupItem>)}
+      <UIText className="text-base">{id === 'quick' ? t('pos_cart.quick_discount') : t('common.coupon')}</UIText></ToggleGroupItem>)}
   </ToggleGroup> : null;
-  if (tabs && onApplyCoupon && kind === 'coupon') return <View role="group" accessibilityLabel={title ?? 'Discount'} className="gap-2 px-3 py-2">
+  if (tabs && onApplyCoupon && kind === 'coupon') return <View role="group" accessibilityLabel={title ?? t('common.discount')} className={root}>
     {tabs}<CouponTab coupons={coupons} currency={currency} onApplyCoupon={onApplyCoupon} onClose={onClose}
       onNewCoupon={onNewCoupon} newCouponDisabledReason={newCouponDisabledReason} /></View>;
-  return <View role="group" accessibilityLabel={title ?? 'Discount'} className="gap-2 px-3 py-2">
+  return <View role="group" accessibilityLabel={title ?? t('common.discount')} className={root}>
     {tabs}
     {title === undefined || dialog ? null : <Text className="font-semibold text-foreground">{title}</Text>}
     <View className="flex-row gap-2">
       {dialog ? <>{field}<View testID="discount-percent-switch" className="flex-row gap-2">{toggle}</View></> : <>{toggle}{field}</>}
     </View>
     {error ? <Text accessibilityRole="alert" className="text-destructive">{saleErrorText(t, error)}</Text> : null}
-    {dialog ? <DialogFooter>{cancel}<Pressable testID="add-discount-submit" accessibilityRole="button" onPress={apply}
-      className={`${button} bg-primary`}><Text className="font-semibold text-primary-foreground">Add discount</Text></Pressable></DialogFooter>
+    {dialog ? <DialogFooter bordered className="mt-auto">{cancel}<Pressable testID="add-discount-submit" accessibilityRole="button" onPress={apply}
+      className={`${button} bg-primary`}><Text className="font-semibold text-primary-foreground">{t('pos_cart.add_discount')}</Text></Pressable></DialogFooter>
       : <View className="flex-row gap-2">
       <Pressable accessibilityRole="button" onPress={apply} className={`${button} bg-primary`}>
-        <Text className="font-semibold text-primary-foreground">Apply</Text></Pressable>
+        <Text className="font-semibold text-primary-foreground">{t('common.apply')}</Text></Pressable>
       {cancel}
     </View>}
   </View>;
