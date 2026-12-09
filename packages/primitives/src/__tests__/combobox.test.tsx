@@ -441,4 +441,59 @@ describe('Combobox', () => {
       expect(screen.queryByTestId('content')).toBeNull();
     });
   });
+
+  describe('outside press', () => {
+    it('P1: a pointerdown on the body closes the open list', () => {
+      renderCombobox({ defaultOpen: true });
+      fireEvent.pointerDown(document.body);
+      expect(screen.queryByTestId('content')).toBeNull();
+    });
+
+    it('P2: a pointerdown inside the content keeps it open', () => {
+      renderCombobox({ defaultOpen: true });
+      fireEvent.pointerDown(screen.getByTestId('item-apple'));
+      expect(screen.getByTestId('content')).toBeTruthy();
+    });
+
+    it('P3: a pointerdown on the Trigger keeps it open', () => {
+      const onOpenChange = vi.fn();
+      renderCombobox({ open: true, onOpenChange });
+      fireEvent.pointerDown(screen.getByTestId('trigger'));
+      expect(onOpenChange).not.toHaveBeenCalled();
+    });
+
+    // renderCombobox's Input sits outside both the Content and the Trigger, so only inputRef covers it.
+    it('P4: a pointerdown on the Input keeps it open', () => {
+      renderCombobox({ defaultOpen: true });
+      fireEvent.pointerDown(screen.getByTestId('input'));
+      expect(screen.getByTestId('content')).toBeTruthy();
+    });
+
+    it('P5: an outside pointerdown leaves the typed search in the input', () => {
+      renderCombobox();
+      const input = screen.getByTestId('input') as HTMLInputElement;
+      fireEvent.change(input, { target: { value: 'ban' } });
+      expect(screen.getByTestId('content')).toBeTruthy();
+      fireEvent.pointerDown(document.body);
+      expect(screen.queryByTestId('content')).toBeNull();
+      expect(input.value).toBe('ban');
+    });
+
+    it('P6: with two open lists, an outside pointerdown closes only the top one', () => {
+      const one = (key: string) => (
+        <Combobox.Root defaultOpen>
+          <Combobox.Trigger testID={`trigger-${key}`} />
+          <Combobox.Portal>
+            <Combobox.Content testID={`content-${key}`}>
+              <Combobox.Item value="apple" label="Apple"><Combobox.ItemText /></Combobox.Item>
+            </Combobox.Content>
+          </Combobox.Portal>
+        </Combobox.Root>
+      );
+      render(<div><PortalHost />{one('a')}{one('b')}</div>);
+      fireEvent.pointerDown(document.body);
+      expect(screen.queryByTestId('content-b')).toBeNull();
+      expect(screen.getByTestId('content-a')).toBeTruthy();
+    });
+  });
 });

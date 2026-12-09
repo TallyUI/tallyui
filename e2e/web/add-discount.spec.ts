@@ -30,12 +30,16 @@ test('(c1) a listed coupon applies and closes the dialog', async ({ page }) => {
   await expect(page.getByTestId('add-discount-applied')).toHaveText('Coupon SUMMER10');
 });
 
+// A neutral spot inside the dialog that the open list never covers: the dialog's title.
+const pressTitle = (page: Page) => page.getByTestId('add-discount-dialog').getByText('Add Discount', { exact: true }).click();
+
 async function refuseNope(page: Page) {
   await openCoupon(page);
   await page.getByTestId('add-coupon-search-input').fill('NOPE');
-  // The open list covers Apply; Escape closes only the list and keeps the typed code.
-  await page.keyboard.press('Escape');
+  // The open list covers Apply; a press outside it (v2's non-modal popover) closes only the list and keeps the typed code.
+  await pressTitle(page);
   const dialog = page.getByTestId('add-discount-dialog');
+  await expect(page.getByRole('listbox')).toHaveCount(0);
   await expect(page.getByTestId('add-coupon-combobox')).toHaveText('NOPE');
   await page.getByTestId('add-coupon-submit').click();
   await expect(dialog.getByRole('alert')).toHaveText('Coupon "NOPE" does not exist!');
@@ -73,12 +77,30 @@ test('(c3) Quick discount applies a percentage', async ({ page }) => {
 
 test('(c4) a listed code typed in lower case applies with its listed spelling', async ({ page }) => {
   await openCoupon(page);
+  // Enter in the search applies the typed code (#1836).
   await page.getByTestId('add-coupon-search-input').fill('summer10');
-  // The open list covers Apply; Escape closes only the list and keeps the typed code.
-  await page.keyboard.press('Escape');
-  await page.getByTestId('add-coupon-submit').click();
+  await page.getByTestId('add-coupon-search-input').press('Enter');
   await expect(page.getByTestId('add-discount-dialog')).toHaveCount(0);
   await expect(page.getByTestId('add-discount-applied')).toHaveText('Coupon SUMMER10');
+});
+
+test('(E-C5) Enter on an unknown code shows the refusal, closes the list and focuses the picker', async ({ page }) => {
+  await openCoupon(page);
+  await page.getByTestId('add-coupon-search-input').fill('NOPE');
+  await page.getByTestId('add-coupon-search-input').press('Enter');
+  const dialog = page.getByTestId('add-discount-dialog');
+  await expect(dialog.getByRole('alert')).toHaveText('Coupon "NOPE" does not exist!');
+  await expect(page.getByRole('listbox')).toHaveCount(0);
+  await expect(dialog).toBeVisible();
+  expect(await page.evaluate(() => document.activeElement?.getAttribute('data-testid'))).toBe('add-coupon-combobox');
+});
+
+test('(E-C6) a press inside the dialog but outside the list closes only the list', async ({ page }) => {
+  await openCoupon(page);
+  await expect(page.getByRole('listbox')).toBeVisible();
+  await pressTitle(page);
+  await expect(page.getByRole('listbox')).toHaveCount(0);
+  await expect(page.getByTestId('add-discount-dialog')).toBeVisible();
 });
 
 // Computed styles of the Quick discount / Coupon segmented control (WCPOS v2 SegmentedControl, #1876 point 2).
