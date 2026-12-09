@@ -50,7 +50,7 @@ const ToggleGroupItem = React.forwardRef<
       value={cn(toggleTextVariants({
         variant: variant || context.variant,
         size: size || context.size,
-      }), context.attached && pressed && 'font-semibold')}
+      }), context.attached && (pressed ? 'text-selected-foreground font-semibold' : 'text-muted-foreground'))}
     >
       <ToggleGroupPrimitive.Item
         ref={ref}
@@ -59,9 +59,9 @@ const ToggleGroupItem = React.forwardRef<
             variant: variant || context.variant,
             size: size || context.size,
           }),
-          context.attached && 'rounded-none border-0',
+          context.attached && 'flex-1 rounded-none border-0',
           context.attached && index > 0 && 'border-l border-input',
-          pressed && (context.attached ? 'bg-muted' : 'bg-accent text-accent-foreground'),
+          pressed && (context.attached ? 'bg-selected' : 'bg-accent text-accent-foreground'),
           className,
         )}
         {...props}

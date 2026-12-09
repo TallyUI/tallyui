@@ -84,6 +84,9 @@
   --color-rail-accent: #c2ddff;
   --color-rail-selected: #ffffff;
   --color-rail-selected-foreground: #5b5ef0;
+  /* Segmented control selection (WCPOS v2 apps/main/global.css:400-401) */
+  --color-selected: #d9eaff;
+  --color-selected-foreground: #1043a8;
 
   /* Scrim (modal backdrops) */
   --color-scrim: #14161b47;
@@ -181,6 +184,9 @@
     --color-rail-accent: #c2ddff;
     --color-rail-selected: #ffffff;
     --color-rail-selected-foreground: #5b5ef0;
+    /* Segmented control selection (WCPOS v2 apps/main/global.css:400-401) */
+    --color-selected: #d9eaff;
+    --color-selected-foreground: #1043a8;
 
     /* Scrim (modal backdrops) */
     --color-scrim: #14161b47;
@@ -277,6 +283,9 @@
     --color-rail-accent: #161b22;
     --color-rail-selected: #262a4b;
     --color-rail-selected-foreground: #818cf8;
+    /* Segmented control selection (WCPOS v2 apps/main/global.css:543-544) */
+    --color-selected: #0a3149;
+    --color-selected-foreground: #6dcfff;
 
     /* Scrim (modal backdrops) */
     --color-scrim: #00000280;

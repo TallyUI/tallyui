@@ -11,6 +11,7 @@ import { IconButton } from '../ui/icon-button';
 import { PlusIcon } from '../ui/icon/plus-icon';
 import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip';
 import { Combobox, ComboboxContent, ComboboxInput, ComboboxItem, ComboboxList, ComboboxTrigger } from '../ui/combobox';
+import { Text as UIText } from '../ui/text';
 import { ToggleGroup, ToggleGroupItem } from '../ui/toggle-group';
 import { saleErrorText } from './sale-error-text';
 import { couponRefusalText } from './coupon-refusal-text';
@@ -163,10 +164,10 @@ export function DiscountForm({ title, currency, onApply, onClose, layout = 'inli
   const cancel = <Pressable accessibilityRole="button" onPress={onClose} className={`${button} bg-card`}>
     <Text className="text-foreground">Cancel</Text></Pressable>;
   // v2 add-discount-sheet.tsx:22-34: the Quick discount / Coupon segments, only when the app can apply a coupon.
-  const tabs = dialog && onApplyCoupon ? <ToggleGroup type="single" variant="outline" value={kind} aria-label="Discount kind"
-    onValueChange={(value) => { if (value) setKind(value as 'quick' | 'coupon'); }} className="justify-start">
+  const tabs = dialog && onApplyCoupon ? <ToggleGroup type="single" attached value={kind} aria-label="Discount kind"
+    onValueChange={(value) => { if (value) setKind(value as 'quick' | 'coupon'); }}>
     {(['quick', 'coupon'] as const).map((id) => <ToggleGroupItem key={id} value={id} testID={`add-discount-kind-${id}`}>
-      <Text className="text-sm text-foreground">{id === 'quick' ? 'Quick discount' : 'Coupon'}</Text></ToggleGroupItem>)}
+      <UIText className="text-base">{id === 'quick' ? 'Quick discount' : 'Coupon'}</UIText></ToggleGroupItem>)}
   </ToggleGroup> : null;
   if (tabs && onApplyCoupon && kind === 'coupon') return <View role="group" accessibilityLabel={title ?? 'Discount'} className="gap-2 px-3 py-2">
     {tabs}<CouponTab coupons={coupons} currency={currency} onApplyCoupon={onApplyCoupon} onClose={onClose}

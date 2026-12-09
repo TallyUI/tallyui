@@ -19,6 +19,17 @@ vi.mock('../ui/icon-button', async (importOriginal) => {
   } };
 });
 
+// jsdom renders no NativeWind classes: read the className the nearest component above a host node was rendered with
+// (json-tree.test.tsx's helper, skipping wrappers that pass no className, such as the font wrapper around Text).
+function ownClassName(node: Element) {
+  const key = Object.keys(node).find(name => name.startsWith('__reactFiber$'))!;
+  type Fiber = { type: unknown; memoizedProps: { className?: string }; return?: Fiber };
+  let fiber: Fiber | undefined = (node as unknown as Record<string, Fiber>)[key];
+  while (fiber && (typeof fiber.type === 'string' || fiber.memoizedProps.className === undefined)) fiber = fiber.return;
+  return fiber?.memoizedProps.className ?? '';
+}
+const classes = (node: Element) => ownClassName(node).split(' ');
+
 describe('parseDiscount', () => {
   it.each([
     ['0.125', 'KWD', { type: 'fixed', value: 125 }],
@@ -313,6 +324,18 @@ describe('DiscountForm coupon tab', () => {
     press('add-coupon-combobox');
     expect(screen.getByTestId('add-coupon-search-input').getAttribute('placeholder')).toBe('Search coupons...');
     expect(screen.getByText('No coupons found')).toBeTruthy();
+  });
+
+  it('(D1) draws the Quick discount / Coupon tabs as an attached segmented control with the selected fill', () => {
+    render(<DiscountForm layout="dialog" currency="EUR" onApply={vi.fn()} onClose={vi.fn()} onApplyCoupon={vi.fn()} />);
+    const quick = screen.getByTestId('add-discount-kind-quick');
+    const coupon = screen.getByTestId('add-discount-kind-coupon');
+    expect(classes(quick.parentElement!)).toEqual(expect.arrayContaining(['rounded-md', 'border', 'border-input', 'overflow-hidden']));
+    expect(classes(quick)).toEqual(expect.arrayContaining(['flex-1', 'bg-selected']));
+    expect(classes(coupon)).toContain('flex-1');
+    expect(classes(coupon)).not.toContain('bg-selected');
+    expect(classes(screen.getByText('Quick discount'))).toContain('text-selected-foreground');
+    expect(classes(screen.getByText('Coupon'))).toContain('text-muted-foreground');
   });
 
   it('Apply is disabled until a coupon is picked', async () => {
