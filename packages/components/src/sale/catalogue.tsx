@@ -16,7 +16,7 @@ import { VariantParentTile, VariantTile } from '../product/variant-tile';
 import { Popover } from '@tallyui/primitives';
 import { CameraScanButton } from '../product/camera-scan-button';
 import { CameraScannerPanel, type CameraScannerPanelProps } from '../product/camera-scanner-panel';
-import { ProductFilterBar, DEFAULT_PRODUCT_FILTERS, type ProductFilterChip, type ProductFilters } from './product-filter-bar';
+import { ProductFilterBar, DEFAULT_PRODUCT_FILTERS, type FilterChipMenuItem, type ProductFilterChip, type ProductFilters } from './product-filter-bar';
 import { CategoryBrowseGrid } from './category-browse';
 import { DealCell, DealStage } from './category-deal';
 import { Breadcrumb } from './breadcrumb';
@@ -103,6 +103,7 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
   viewState, defaultViewState, loadViewState, saveViewState, onViewStateError, onStateChange, showViewToggle = false, items, onQueryChange, onResultsChange, showCategoryNav = false, categoryBrowse = 'chips', categories, pickAnyOptions = false,
   cartLines, showFilterBar = false, filterChips = ['inStock'], inStockKeepsBackorder = false, termPills = false, termPicks: termPicksProp, onTermPicksChange,
   filterBarAccessory, filterBarWrap, filterChipIcon, filterGroupIcon, footer,
+  filterChipMenu, filterGroupMenu,
   filters: filtersProp, onFiltersChange, variationsStyle = 'list', cameraScan = false, cameraScanner, tableRow, columns, rowsSlot, tileFields, searchDebounceMs = 0, searchText }: {
   products: Doc[];
   traits: ProductTraits<Doc>;
@@ -193,6 +194,10 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
   filterChipIcon?: (chip: ProductFilterChip) => ReactElement | null;
   /** With showFilterBar and termPills, an app glyph before a term group pill's label (ProductFilterBar `groupIcon`), keyed by group id. */
   filterGroupIcon?: (groupId: string) => ReactElement | null;
+  /** With showFilterBar, a chip's long-press / right-click menu items (ProductFilterBar `chipMenu`); absent or empty draws no menu. */
+  filterChipMenu?: (chip: ProductFilterChip) => readonly FilterChipMenuItem[];
+  /** With showFilterBar and termPills, a term group pill's long-press / right-click menu items (ProductFilterBar `groupMenu`), keyed by group id. */
+  filterGroupMenu?: (groupId: string) => readonly FilterChipMenuItem[];
   /** With the In Stock pill on, keep 'backorder' products in the grid (only 'out_of_stock' is dropped). Default false: WCPOS v2's pill is stock_status 'instock' and drops backorders too. */
   inStockKeepsBackorder?: boolean;
   /** With showFilterBar, a term pill per term group (traits.getTerms) after the chips: `true` for every group the listed
@@ -629,6 +634,7 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
         {showFilterBar ? <ProductFilterBar value={filters} onChange={changeFilters}
           accessory={filterBarAccessory}
           wrap={filterBarWrap} chipIcon={filterChipIcon} groupIcon={filterGroupIcon}
+          chipMenu={filterChipMenu} groupMenu={filterGroupMenu}
           chips={filterChips.filter((chip) => (chip !== 'featured' || traits.getFeatured !== undefined)
             && (chip !== 'onSale' || traits.salePrices !== false))}
           termGroups={termGroups.length > 0 ? termGroups.map((group) => ({

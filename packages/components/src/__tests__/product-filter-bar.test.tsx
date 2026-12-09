@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PortalHost } from '@tallyui/primitives';
 import { DEFAULT_PRODUCT_FILTERS, ProductFilterBar, type ProductTermFilter } from '../sale/product-filter-bar';
@@ -289,5 +289,109 @@ describe('filter pill remove X colour', () => {
     withTag({ value: 't2' });
     const svg = screen.getByTestId('filter-chip-tag-remove').querySelector('svg');
     expect((svg?.getAttribute('class') ?? '').split(/\s+/)).toContain('text-primary');
+  });
+});
+
+describe('chip menu', () => {
+  type Item = { key: string; label: string; onSelect: () => void; destructive?: boolean };
+  const items = (): Item[] => [{ key: 'hide', label: 'Hide from bar', onSelect: vi.fn() }, { key: 'customise', label: 'Customise filter bar', onSelect: vi.fn() }];
+  const rightClick = (testID: string) => fireEvent.contextMenu(screen.getByTestId(testID));
+  const menuIds = () => screen.queryAllByTestId(/^chip-menu-/);
+  function bar(props: Partial<Parameters<typeof ProductFilterBar>[0]> = {}) {
+    const onChange = vi.fn();
+    render(<><ProductFilterBar value={DEFAULT_PRODUCT_FILTERS} onChange={onChange} {...props} /><PortalHost /></>);
+    return onChange;
+  }
+
+  it('M1: a right-click opens the chip\'s menu; an item calls its own onSelect and not onChange', () => {
+    const featured = items();
+    const onChange = bar({ chipMenu: (chip) => (chip === 'featured' ? featured : []) });
+    rightClick('filter-chip-featured');
+    const menu = screen.getByTestId('chip-menu-featured');
+    expect(menu.textContent).toContain('Hide from bar');
+    expect(menu.textContent).toContain('Customise filter bar');
+    press('chip-menu-featured-hide');
+    expect(featured[0].onSelect).toHaveBeenCalledTimes(1);
+    expect(featured[1].onSelect).not.toHaveBeenCalled();
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('M2: the right-click is prevented (no browser menu)', () => {
+    bar({ chipMenu: items });
+    expect(rightClick('filter-chip-featured')).toBe(false);
+  });
+
+  it('M3: a plain press still toggles the chip and opens no menu', () => {
+    const onChange = bar({ chipMenu: items });
+    press('filter-chip-featured');
+    expect(onChange).toHaveBeenCalledExactlyOnceWith({ ...DEFAULT_PRODUCT_FILTERS, featured: true });
+    expect(screen.queryByTestId('chip-menu-featured')).toBeNull();
+  });
+
+  it('M4: a right-click on a term chip opens its menu, not its picker', () => {
+    bar({ chipMenu: items, terms: { tag: { options: TAGS, onChange: vi.fn() } } });
+    rightClick('filter-chip-tag');
+    expect(screen.getByTestId('chip-menu-tag')).toBeTruthy();
+    expect(screen.queryByTestId('filter-chip-tag-menu')).toBeNull();
+  });
+
+  it('M5: groupMenu gives a term group pill its menu, keyed by the group id', () => {
+    const groupMenu = vi.fn(items);
+    bar({ groupMenu, termGroups: [{ id: 'brand', label: 'Brand', options: [{ value: 'a', label: 'Acme' }], onChange: vi.fn() }] });
+    rightClick('filter-chip-group-brand');
+    expect(screen.getByTestId('chip-menu-group-brand')).toBeTruthy();
+    expect(screen.queryByTestId('filter-chip-group-brand-menu')).toBeNull();
+    expect(groupMenu).toHaveBeenCalledWith('brand');
+  });
+
+  it('M6: without chipMenu or groupMenu a right-click opens nothing and is not prevented', () => {
+    bar({ onTermPress: vi.fn() });
+    expect(rightClick('filter-chip-featured')).toBe(true);
+    expect(menuIds()).toEqual([]);
+    expect(chipIds()).toEqual(['filter-chip-inStock', 'filter-chip-featured', 'filter-chip-onSale',
+      'filter-chip-category', 'filter-chip-tag', 'filter-chip-brand']);
+  });
+
+  it('M7: an empty array gives that chip no menu; the others keep theirs', () => {
+    bar({ chipMenu: (chip) => (chip === 'featured' ? [] : items()) });
+    expect(rightClick('filter-chip-featured')).toBe(true);
+    expect(menuIds()).toEqual([]);
+    expect(rightClick('filter-chip-inStock')).toBe(false);
+    expect(screen.getByTestId('chip-menu-inStock')).toBeTruthy();
+  });
+
+  it('M8: a destructive item draws in text-destructive, after a separator when it follows a plain item', () => {
+    bar({ chipMenu: () => [...items(), { key: 'remove', label: 'Remove from bar', onSelect: vi.fn(), destructive: true }] });
+    rightClick('filter-chip-featured');
+    expect(renderedClassName(screen.getByText('Remove from bar'))?.split(' ')).toContain('text-destructive');
+    expect(renderedClassName(screen.getByText('Hide from bar'))?.split(' ')).not.toContain('text-destructive');
+    const separators = within(screen.getByTestId('chip-menu-featured')).getAllByRole('separator');
+    expect(separators).toHaveLength(1);
+    expect(separators[0].compareDocumentPosition(screen.getByTestId('chip-menu-featured-remove'))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(screen.getByTestId('chip-menu-featured-customise').compareDocumentPosition(separators[0])).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
+  it('M10: a press on the scrim closes the menu without toggling the chip or calling an item', () => {
+    const inStock = items();
+    const onChange = bar({ chipMenu: (chip) => (chip === 'inStock' ? inStock : []) });
+    const pressed = screen.getByTestId('filter-chip-inStock').getAttribute('aria-pressed');
+    rightClick('filter-chip-inStock');
+    expect(screen.getByTestId('chip-menu-inStock')).toBeTruthy();
+    press('chip-scrim-inStock');
+    expect(screen.queryByTestId('chip-menu-inStock')).toBeNull();
+    expect(screen.getByTestId('filter-chip-inStock').getAttribute('aria-pressed')).toBe(pressed);
+    expect(inStock[0].onSelect).not.toHaveBeenCalled();
+    expect(inStock[1].onSelect).not.toHaveBeenCalled();
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('M11: a chip with no menu draws no scrim', () => {
+    bar({ chipMenu: () => [] });
+    expect(rightClick('filter-chip-inStock')).toBe(true);
+    expect(screen.queryAllByTestId(/^chip-scrim-/)).toEqual([]);
+    cleanup();
+    bar({ onTermPress: vi.fn() });
+    rightClick('filter-chip-inStock');
+    expect(screen.queryAllByTestId(/^chip-scrim-/)).toEqual([]);
   });
 });

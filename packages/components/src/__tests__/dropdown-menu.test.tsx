@@ -1,0 +1,63 @@
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { View } from 'react-native';
+import { afterEach, describe, expect, it } from 'vitest';
+import { PortalHost } from '@tallyui/primitives';
+import { DropdownMenu, DropdownMenuContent } from '../ui/dropdown-menu';
+import { Text } from '../ui/text';
+
+afterEach(cleanup);
+
+// PortalHost renders a bare fragment, so a View with its own testID gives the portal's children one parent to inspect.
+function menu(overlayTestID?: string) {
+  return render(
+    <>
+      <DropdownMenu defaultOpen>
+        <DropdownMenuContent testID="plain-menu" overlayTestID={overlayTestID}>
+          <Text>Menu body</Text>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <View testID="host"><PortalHost /></View>
+    </>,
+  );
+}
+
+// The Content's node as a direct child of the portal host, walking up if its testID sits on an inner node.
+function contentNode(): Element {
+  const host = screen.getByTestId('host');
+  let node: Element = screen.getByTestId('plain-menu');
+  while (node.parentElement !== host) {
+    expect(node.parentElement).not.toBeNull();
+    node = node.parentElement as Element;
+  }
+  return node;
+}
+
+describe('DropdownMenuContent overlay (#2025)', () => {
+  it('D1 renders no overlay beside the content without overlayTestID', () => {
+    menu();
+    const content = contentNode();
+    expect(content.previousElementSibling).toBeNull();
+    expect(content.nextElementSibling).toBeNull();
+  });
+
+  it('D2 renders the overlay right before the content in the portal host', () => {
+    menu('scrim');
+    const content = contentNode();
+    const scrim = screen.getByTestId('scrim');
+    expect(scrim.parentElement).toBe(screen.getByTestId('host'));
+    expect(scrim.nextElementSibling).toBe(content);
+  });
+
+  it('D3 closes the menu on a press on the overlay', () => {
+    menu('scrim');
+    expect(screen.getByTestId('plain-menu')).toBeTruthy();
+    fireEvent.click(screen.getByTestId('scrim'));
+    expect(screen.queryByTestId('plain-menu')).toBeNull();
+  });
+
+  it('D4 the overlay is not a keyboard Tab stop', () => {
+    menu('scrim');
+    // Without tabIndex={-1}, react-native-web renders this Pressable with tabindex="0" even under accessible={false} (mutation s3).
+    expect(screen.getByTestId('scrim').getAttribute('tabindex')).toBe('-1');
+  });
+});

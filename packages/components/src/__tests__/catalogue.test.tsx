@@ -803,6 +803,15 @@ describe('Catalogue view state', () => {
       expect(screen.queryByTestId('chip-icon-group-f2')).toBeNull();
     });
 
+    it('M9: passes filterChipMenu and filterGroupMenu to the bar', () => {
+      const menu = (id: string) => [{ key: 'hide', label: `Hide ${id}`, onSelect: vi.fn() }];
+      render(<><Catalogue {...props} traits={termTraits} showFilterBar termPills filterChipMenu={menu} filterGroupMenu={menu} /><PortalHost /></>);
+      fireEvent.contextMenu(screen.getByTestId('filter-chip-inStock'));
+      expect(screen.getByTestId('chip-menu-inStock').textContent).toBe('Hide inStock');
+      fireEvent.contextMenu(screen.getByTestId('filter-chip-group-f2'));
+      expect(screen.getByTestId('chip-menu-group-f2').textContent).toBe('Hide f2');
+    });
+
     it.each([gridState, tableState])('C3: draws the footer after and outside the $view', (viewState) => {
       render(<Catalogue {...props} viewState={viewState} footer={<span>17 products</span>} />);
       const list = screen.getByTestId(viewState.view);
