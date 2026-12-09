@@ -177,7 +177,7 @@ describe('CustomersList table', () => {
     expect(screen.getByTestId('customers-list-created-eve').textContent).toBe('');
   });
 
-  it('T4: without onOpen rows have no chevron or button; with it, the row keeps role="row", and the row and the chevron button open the customer', () => {
+  it('T4: without onOpen rows have no chevron or button; with it, the row keeps role="row" and is no tab stop (tabindex never 0), and the row and the chevron button open the customer', () => {
     render(<CustomersList {...props({ customers: [dan], layout: 'table' })} />);
     expect(screen.queryAllByRole('button')).toHaveLength(0);
     expect(screen.queryByTestId('customers-list-open-dan')).toBeNull();
@@ -187,6 +187,7 @@ describe('CustomersList table', () => {
     const onOpen = vi.fn();
     render(<CustomersList {...props({ customers: [dan], layout: 'table', onOpen })} />);
     expect(row('dan').getAttribute('role')).toBe('row');
+    expect(row('dan').getAttribute('tabindex')).toBe('-1');
     expect(row('dan').querySelectorAll('[role="cell"]')).toHaveLength(7);
     // row > cell, never row > button > cell: the only button is the chevron's, inside its cell.
     expect(Array.from(row('dan').children).map((node) => node.getAttribute('role'))).toEqual(Array(7).fill('cell'));

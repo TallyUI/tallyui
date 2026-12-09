@@ -11,7 +11,7 @@ The dark shots come from a page loaded in dark (u7, `colorScheme: 'dark'`), not 
 already loaded. The ⚡ square at the bottom left of `tallyui-customer-add-dark.jpg` is the `expo start --web` dev
 server's own floating button, not part of the app.
 
-Retake: `pnpm exec playwright test e2e/web/customers.spec.ts --project=chromium --workers=1`
+Retake: `pnpm exec playwright test e2e/web/customers.spec.ts e2e/web/customers-fill.spec.ts --project=chromium --workers=1`
 
 - `tallyui-customers-light.jpg`, `tallyui-customers-dark.jpg`: the first page as v2's table at 1280x640, Abbott to
   Bishop, each with the whole billing address.
