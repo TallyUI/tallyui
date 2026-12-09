@@ -26,7 +26,7 @@ The component is controlled and has no Save button: as in v2, every change is re
 
 The two number fields take digits only and report a whole number of 0 or more; any other character is dropped as it is typed. While a number field is empty it reports nothing, and when it loses focus it shows the current value again. Prefix and suffix are reported exactly as typed, with no trimming, since a scanner's prefix may be a space.
 
-The test panel's key capture and troubleshooting link are not part of this component.
+The test panel's key capture is not part of this component.
 
 ## Sound
 
@@ -58,6 +58,8 @@ The app captures the keys, runs `analyzeScanTrace` from `@tallyui/pos` with the 
 
 Pass `keys` (each trace entry's `key`, in order) to draw the timing chart above the verdict. The dashed line marks the threshold; amber bars mark gaps over it. Bar heights are capped at 60 ms. Pass `history` (recent attempts' analyses, newest first) to show Recent attempts below the verdict, with a `scan`, `too short`, or `typing` badge and the average gap for each attempt.
 
+Pass `onOpenTroubleshooting` to show v2's Troubleshooting guide link at the foot of the test; the app opens its own scanner setup help.
+
 Exactly one headline appears, using the first matching condition in this order (`avg` is the rounded average gap and `threshold` is the current threshold):
 
 1. Scan: `Detected as a scan → {code}`.
@@ -74,4 +76,4 @@ Exactly one headline appears, using the first matching condition in this order (
 | `className` | `string` | --- | Override container styles |
 | `sound` | `BarcodeSoundProps` | --- | `{ values: BarcodeSoundValues; onChange: (patch: Partial<BarcodeSoundValues>) => void; onTest: (theme: BarcodeSoundTheme, kind: 'success' \| 'failure') => void }`; draws the Sound section |
 | `inputSources` | `{ profiles: readonly ScannerProfile[]; controls: DeviceScanControls; onRemove: (profile: ScannerProfile) => void; onOpenGuide?: () => void; onAddProfile?: (profile: ScannerProfile) => void \| Promise<void> }` | --- | Shows saved scanners and the Direct connection sheet when a control is available |
-| `test` | `{ analysis: TraceAnalysis \| null; capture?: ReactNode; keys?: readonly string[]; history?: readonly TraceAnalysis[] }` | --- | Draws v2's Barcode Scanning Test verdict and optional timing chart and Recent attempts; Apply calls `onChange` with the suggestion's settings |
+| `test` | `{ analysis: TraceAnalysis \| null; capture?: ReactNode; keys?: readonly string[]; history?: readonly TraceAnalysis[]; onOpenTroubleshooting?: () => void }` | --- | Draws v2's Barcode Scanning Test verdict and optional timing chart and Recent attempts; Apply calls `onChange` with the suggestion's settings; a Troubleshooting guide link when `onOpenTroubleshooting` is given |

@@ -7,13 +7,14 @@
  *
  * The optional `sound` prop draws v2's Sound section while the app plays the sounds and stores the values.
  * Left out, each a later row: Android registration, manual Bluetooth UUID entry, the Electron device chooser, Bluetooth LE connections,
- * toasts, and the test panel's key capture and troubleshooting link. The app captures
+ * toasts, and the test panel's key capture. The app captures
  * keys and runs `analyzeScanTrace`; the optional test prop draws its verdict and applies suggestions through onChange.
  */
 import { useState } from 'react';
 import { View } from 'react-native';
 import type { DeviceScanControls, ScannerProfile, TraceAnalysis } from '@tallyui/pos';
 import { CheckIcon } from '../ui/icon/check-icon';
+import { Button } from '../ui/button';
 import { Input } from '../ui/input';
 import { Notice } from '../ui/notice';
 import { Text } from '../ui/text';
@@ -84,6 +85,8 @@ export interface BarcodeScanningSettingsProps {
     keys?: readonly string[];
     /** Analyses of the recent attempts, newest first: draws "Recent attempts". Empty or absent: no list. */
     history?: readonly TraceAnalysis[];
+    /** v2's "Troubleshooting guide" link at the foot of the test; pressing it calls this. Absent: no link. */
+    onOpenTroubleshooting?: () => void;
   };
 }
 
@@ -211,6 +214,14 @@ export function BarcodeScanningSettings({ values, onChange, className, sound, in
           </View>
         )}
         {test.history && test.history.length > 0 && <BarcodeTestHistory history={test.history} />}
+        {test.onOpenTroubleshooting && (
+          <View className="px-4 pb-4">
+            <Button testID="barcode-test-troubleshooting-link" variant="link" size="sm" role="link" className="h-11 self-start px-0"
+              onPress={test.onOpenTroubleshooting}>
+              <Text className="text-xs">Troubleshooting guide</Text>
+            </Button>
+          </View>
+        )}
       </SettingsGroup>
     )}
   </>);

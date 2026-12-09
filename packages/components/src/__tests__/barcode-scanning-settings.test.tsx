@@ -525,6 +525,27 @@ describe('test verdict', () => {
     expect(screen.queryByTestId('barcode-test-shift')).toBeNull();
     expect(screen.queryByTestId('barcode-test-trailing-enter')).toBeNull();
   });
+
+  it('G1: draws the Troubleshooting guide link before any analysis and calls back once', () => {
+    const onOpenTroubleshooting = vi.fn();
+    render(<BarcodeScanningSettings values={VALUES} onChange={vi.fn()} test={{ analysis: null, onOpenTroubleshooting }} />);
+    fireEvent.click(screen.getByRole('link', { name: 'Troubleshooting guide' }));
+    expect(onOpenTroubleshooting).toHaveBeenCalledTimes(1);
+  });
+
+  it('G2: draws no Troubleshooting guide link without the callback', () => {
+    render(<BarcodeScanningSettings values={VALUES} onChange={vi.fn()} test={{ analysis: null }} />);
+    expect(screen.queryByTestId('barcode-test-troubleshooting-link')).toBeNull();
+  });
+
+  it('G3: draws the Troubleshooting guide link after the verdict', () => {
+    render(<BarcodeScanningSettings values={VALUES} onChange={vi.fn()} test={{
+      analysis: analysis({ detectedAsScan: true, code: '0123', avgGapMs: 9.4 }), onOpenTroubleshooting: vi.fn(),
+    }} />);
+    const link = screen.getByTestId('barcode-test-troubleshooting-link');
+    expect(screen.getByTestId('barcode-test-verdict').compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING)
+      .toBeTruthy();
+  });
 });
 
 describe('test chart and history', () => {
