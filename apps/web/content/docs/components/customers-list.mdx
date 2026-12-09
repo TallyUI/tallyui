@@ -15,6 +15,8 @@ const [query, setQuery] = useState('');
 ```
 
 The app owns the search call, the paging, the route and opening the editor; the list only draws what it is given.
+
+At 768 wide or more the list draws WCPOS v2's customers table: avatar, first name, last name, email, the whole billing address on several lines shaped by its country, and the date created; narrower, it keeps one row per customer.
 ## Props
 | Prop | Type | Default | Description |
 |------|------|---------|-------------|
@@ -25,5 +27,7 @@ The app owns the search call, the paging, the route and opening the editor; the 
 | `loading` | `boolean` | `false` | With no rows and a blank query, five skeleton rows; otherwise a loading row under the rows; hides the empty states |
 | `error` | `string` | --- | A sentence shown as an alert above the rows |
 | `actions` | `ReactNode` | --- | Before the search field, such as an Add button |
+| `layout` | `'auto' \| 'table' \| 'list'` | `'auto'` | `'auto'` measures the list and draws the table from 768 wide, the rows before that and before its first layout; `'table'` and `'list'` force one look |
+| `formatCreated` | `(createdAt: string) => string` | short weekday, day and month | The Date created cell; pass your own for the store's time zone or format. A customer without `createdAt` gets an empty cell |
 | `className` | `string` | --- | The outer view's classes |
 | `testID` | `string` | `'customers-list'` | Prefix for every testID; rows are `<testID>-row-<id>` |

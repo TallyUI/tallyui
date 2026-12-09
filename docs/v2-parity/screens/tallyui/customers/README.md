@@ -12,8 +12,8 @@ server's own floating button, not part of the app.
 
 Retake: `pnpm exec playwright test e2e/web/customers.spec.ts --project=chromium --workers=1`
 
-- `tallyui-customers-light.jpg`, `tallyui-customers-dark.jpg`: the first page, Abbott to Fletcher, with Foster cut
-  off at the bottom edge.
+- `tallyui-customers-light.jpg`, `tallyui-customers-dark.jpg`: the first page as v2's table at 1280x640, Abbott to
+  Bishop, each with the whole billing address.
 - `tallyui-customer-add-light.jpg`, `tallyui-customer-add-dark.jpg`: the Add customer dialog with first name, last
   name and email filled, before Save.
 - `tallyui-customer-edit-light.jpg`, `tallyui-customer-edit-dark.jpg`: Edit customer for Dan Bishop: his email, the
@@ -35,9 +35,14 @@ the first 10 rows without scrolling, rows 11 to 25 cannot be reached except by s
 
 `docs/v2-parity/screens/v2/customers.jpg` is v2's Customers screen. The differences visible beside it:
 
-- v2 is a table with First name, Last name (sorted, with an arrow), Email, Billing address and Date created columns;
-  TallyUI's is a list of rows with the name and email stacked and "city, country" at the right. No date is shown.
-- v2's billing column shows the whole address on several lines; TallyUI shows the city and country only.
+- Both are a table with avatar, First name, Last name, Email, Billing address and Date created columns and a chevron
+  (TallyUI's from 768 wide; narrower it keeps one row per customer, name and email stacked, "city, country" at the
+  right). v2's Last name head is sorted, with an arrow; TallyUI's heads do not sort, as the app owns the order. v2 says
+  "Mon 21 Aug"; TallyUI's default is the device's own short day ("Fri, Aug 21" in en-US), and the host can pass its own.
+- v2's table sits in a bordered, rounded card with a wider avatar column; TallyUI's runs edge to edge under the search
+  row with a 64 px avatar column.
+- Both billing columns show the whole address on several lines, shaped by its country with
+  `localized-address-format`, the country code last.
 - v2 has a "Showing 10 of 5,150" footer with a sync icon; TallyUI has no count or footer.
 - v2's Add customer is an icon button in the header bar beside the settings and notification icons; TallyUI's is a
   filled text button before the search field.

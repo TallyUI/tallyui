@@ -132,3 +132,73 @@ describe('CustomersList', () => {
     expect(screen.queryByTestId('customers-list-skeleton')).toBeNull();
   });
 });
+
+describe('CustomersList table', () => {
+  const dan: Customer = { id: 'dan', name: 'Dan Bishop', firstName: 'Dan', lastName: 'Bishop', email: 'dan@example.test', createdAt: '2026-08-21T12:00:00Z',
+    billing: { firstName: 'Dan', lastName: 'Bishop', address1: '770 Spring Court', city: 'Santa Fe', state: 'NM', postcode: '87595', country: 'US' } };
+  const eve: Customer = { id: 'eve', name: 'Eve', firstName: 'Eve' };
+  const head = () => screen.queryByTestId('customers-list-head');
+  const lines = (id: string) => Array.from(screen.getByTestId(`customers-list-address-${id}`).children).map((node) => node.textContent);
+  /** Fires the root View's RN layout event: react-native-web keeps onLayout on the node; jsdom has no ResizeObserver to call it. */
+  const layoutAt = (width: number) => {
+    const root = screen.getByTestId('customers-list') as HTMLElement & { __reactLayoutHandler: (event: unknown) => void };
+    act(() => root.__reactLayoutHandler({ nativeEvent: { layout: { x: 0, y: 0, width, height: 600 } } }));
+  };
+
+  it('T1: layout="table" draws the five header labels and a row of first, last, email, address lines and date', () => {
+    render(<CustomersList {...props({ customers: [dan], layout: 'table' })} />);
+    expect(Array.from(head()!.querySelectorAll('[role="columnheader"]')).map((node) => node.textContent))
+      .toEqual(['', 'First Name', 'Last Name', 'Email', 'Billing Address', 'Date Created']);
+    const cells = Array.from(row('dan').querySelectorAll('[role="cell"]')).map((node) => node.textContent);
+    expect(cells.slice(1, 4)).toEqual(['Dan', 'Bishop', 'dan@example.test']);
+    expect(lines('dan')).toEqual(['Dan Bishop', '770 Spring Court', 'Santa Fe, NM 87595', 'US']);
+    const created = screen.getByTestId('customers-list-created-dan').textContent;
+    expect(created).toBe(new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric', month: 'short' }).format(new Date(dan.createdAt!)));
+    expect(created).not.toBe('');
+  });
+
+  it('T2: layout="list", and auto before any layout, draw the rows with no head', () => {
+    render(<CustomersList {...props({ layout: 'list' })} />);
+    expect(head()).toBeNull();
+    expect(within(row('ada')).getByText('London, GB')).toBeDefined();
+    cleanup();
+    render(<CustomersList {...props()} />);
+    expect(head()).toBeNull();
+    expect(within(row('ada')).getByText('London, GB')).toBeDefined();
+    expect(screen.queryByTestId('customers-list-address-ada')).toBeNull();
+  });
+
+  it('T3: no createdAt gives an empty date cell; formatCreated gets the ISO string and its text is drawn', () => {
+    const formatCreated = vi.fn((iso: string) => `day of ${iso}`);
+    render(<CustomersList {...props({ customers: [dan, eve], layout: 'table', formatCreated })} />);
+    expect(formatCreated).toHaveBeenCalledWith('2026-08-21T12:00:00Z');
+    expect(formatCreated).not.toHaveBeenCalledWith(undefined);
+    expect(screen.getByTestId('customers-list-created-dan').textContent).toBe('day of 2026-08-21T12:00:00Z');
+    expect(screen.getByTestId('customers-list-created-eve').textContent).toBe('');
+  });
+
+  it('T4: without onOpen rows have no chevron or button; with it, pressing a row opens the customer', () => {
+    render(<CustomersList {...props({ customers: [dan], layout: 'table' })} />);
+    expect(screen.queryAllByRole('button')).toHaveLength(0);
+    expect(row('dan').querySelectorAll('[role="cell"]')).toHaveLength(6);
+    expect(head()!.querySelectorAll('[role="columnheader"]')).toHaveLength(6);
+    cleanup();
+    const onOpen = vi.fn();
+    render(<CustomersList {...props({ customers: [dan], layout: 'table', onOpen })} />);
+    expect(row('dan').querySelectorAll('[role="cell"]')).toHaveLength(7);
+    expect(head()!.querySelectorAll('[role="columnheader"]')).toHaveLength(7);
+    fireEvent.click(within(row('dan')).getByRole('button', { name: 'Open customer: Dan Bishop' }));
+    expect(onOpen).toHaveBeenCalledExactlyOnceWith(dan);
+  });
+
+  it('T5: auto switches to the table at 800 wide and back to the list at 500', () => {
+    render(<CustomersList {...props({ customers: [dan] })} />);
+    expect(head()).toBeNull();
+    layoutAt(800);
+    expect(head()).not.toBeNull();
+    expect(lines('dan')).toHaveLength(4);
+    layoutAt(500);
+    expect(head()).toBeNull();
+    expect(within(row('dan')).getByText('Santa Fe, US')).toBeDefined();
+  });
+});

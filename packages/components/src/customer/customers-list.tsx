@@ -1,6 +1,6 @@
 // Port of WCPOS v2 (monorepo main) screens/main/customers/index.tsx and row.tsx: the Customers screen's search and list; MIT, WCPOS.
-import type * as React from 'react';
-import { ScrollView, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { useState, type ReactNode } from 'react';
+import { Pressable, ScrollView, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import type { Customer } from '@tallyui/core';
 import { cn } from '@tallyui/theme';
 import { useT } from '../i18n';
@@ -11,11 +11,22 @@ import { Input } from '../ui/input';
 import { ListRow } from '../ui/list-row';
 import { Loader } from '../ui/loader';
 import { Skeleton } from '../ui/skeleton';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../ui/table';
 import { Text } from '../ui/text';
+import { addressLines } from './address-lines';
 import { useFillView } from './use-customer-pages';
 
 // v2's syncing row count (data-table/index.tsx:204).
 const SYNCING_SKELETON_ROWS = 5;
+// TallyUI's choice, not a v2 figure: Tailwind's `md` breakpoint, where 'auto' turns the rows into v2's table.
+const TABLE_MIN_WIDTH = 768;
+// v2's table: the avatar and actions columns are fixed; the rest share the width by these weights.
+const AVATAR_WIDTH = 64;
+const OPEN_WIDTH = 56;
+const COLUMNS = [['common.first_name', 1], ['common.last_name', 1], ['common.email', 2], ['common.billing_address', 2], ['common.date_created', 1]] as const;
+const DAY = new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
+const dayOf = (createdAt: string) => DAY.format(new Date(createdAt));
+const CELL = 'justify-center px-3 py-2';
 
 export interface CustomersListProps {
   /** The rows, in the order the app's search returned them. */
@@ -33,7 +44,12 @@ export interface CustomersListProps {
   /** A sentence the app wants shown above the rows (a failed search). */
   error?: string;
   /** Before the search field, e.g. an Add button the app gates. */
-  actions?: React.ReactNode;
+  actions?: ReactNode;
+  /** `'auto'` (default) draws v2's table when the list is at least 768 wide, else the rows; `'table'` and `'list'` force one. */
+  layout?: 'auto' | 'table' | 'list';
+  /** The Date created cell's text. Default: the device's short weekday, day and month in its time zone. The host passes its
+   * own to use the store's time zone or format, as OrderTable leaves the day to the host. */
+  formatCreated?: (createdAt: string) => string;
   className?: string;
   /** Default `customers-list`; rows are `${testID}-row-${id}`. */
   testID?: string;
@@ -41,8 +57,11 @@ export interface CustomersListProps {
 
 /** v2's Customers screen list: a search field, then one row per customer, drawn from props. The app owns the search,
  * paging, the route and the editor. */
-export function CustomersList({ customers, query, onQueryChange, onOpen, onEndReached, loading = false, error, actions, className, testID = 'customers-list' }: CustomersListProps) {
+export function CustomersList({ customers, query, onQueryChange, onOpen, onEndReached, loading = false, error, actions, layout = 'auto',
+  formatCreated = dayOf, className, testID = 'customers-list' }: CustomersListProps) {
   const t = useT();
+  const [width, setWidth] = useState<number>();
+  const table = layout === 'table' || (layout === 'auto' && width !== undefined && width >= TABLE_MIN_WIDTH);
   // v2's onEndReachedThreshold={0.1}, CustomerDropdown's own test (customer-dropdown.tsx:113-116).
   const onScroll = ({ nativeEvent: { contentOffset, contentSize, layoutMeasurement } }: NativeSyntheticEvent<NativeScrollEvent>) => {
     if (contentSize.height - (contentOffset.y + layoutMeasurement.height) <= 0.1 * layoutMeasurement.height) onEndReached?.();
@@ -51,7 +70,35 @@ export function CustomersList({ customers, query, onQueryChange, onOpen, onEndRe
   const empty = !customers.length && !loading;
   const blank = query.trim() === '';
 
-  return <View className={cn('flex-1', className)} testID={testID}>
+  const openLabel = (customer: Customer) => `${t('customers.open_customer')}: ${customer.name}`;
+  const tableRow = (customer: Customer) => {
+    const cells = <>
+      <TableCell style={{ width: AVATAR_WIDTH }} className="flex-none items-center justify-center px-0 py-2">
+        <Avatar tone="primary" fallback={avatarInitials(customer.name)} aria-hidden />
+      </TableCell>
+      <TableCell style={{ flex: 1 }} className={CELL}><Text numberOfLines={1}>{customer.firstName}</Text></TableCell>
+      <TableCell style={{ flex: 1 }} className={CELL}><Text numberOfLines={1}>{customer.lastName}</Text></TableCell>
+      <TableCell style={{ flex: 2 }} className={CELL}><Text numberOfLines={1}>{customer.email}</Text></TableCell>
+      <TableCell style={{ flex: 2 }} className={CELL}><View testID={`${testID}-address-${customer.id}`}>
+        {addressLines(customer.billing ?? {}, { showName: true }).map((line, index) => <Text key={index}>{line}</Text>)}
+      </View></TableCell>
+      <TableCell style={{ flex: 1 }} className={CELL}>
+        <Text testID={`${testID}-created-${customer.id}`}>{customer.createdAt ? formatCreated(customer.createdAt) : ''}</Text>
+      </TableCell>
+    </>;
+    return <TableRow key={customer.id} testID={`${testID}-row-${customer.id}`}>
+      {onOpen ? <Pressable accessibilityRole="button" accessibilityLabel={openLabel(customer)} onPress={() => onOpen(customer)}
+        className="flex-1 flex-row">
+        {cells}
+        <TableCell style={{ width: OPEN_WIDTH }} className="flex-none items-center justify-center px-0 py-2">
+          <View className="text-muted-foreground"><ChevronRightIcon size={16} className="text-muted-foreground" /></View>
+        </TableCell>
+      </Pressable> : cells}
+    </TableRow>;
+  };
+
+  return <View className={cn('flex-1', className)} testID={testID}
+    onLayout={layout === 'auto' ? (event) => setWidth(event.nativeEvent.layout.width) : undefined}>
     <View className="flex-row items-center gap-2 p-2">
       {actions}
       <Input className="flex-1"><Input.Field accessibilityLabel={t('common.search_customers')} placeholder={t('common.search_customers')}
@@ -60,11 +107,20 @@ export function CustomersList({ customers, query, onQueryChange, onOpen, onEndRe
     {error ? <Text role="alert" testID={`${testID}-error`} className="px-3 py-2 text-sm text-destructive">{error}</Text> : null}
     <ScrollView testID={`${testID}-scroll`} onScroll={onScroll} scrollEventThrottle={16}
       onLayout={fill.onLayout} onContentSizeChange={fill.onContentSizeChange}>
-      {customers.map((customer) => {
+      {table ? <Table>
+        <TableHeader testID={`${testID}-head`}><TableRow>
+          <TableHead style={{ width: AVATAR_WIDTH }} className="flex-none" />
+          {COLUMNS.map(([label, flex]) => <TableHead key={label} style={{ flex }} className="h-9 justify-center px-3 py-0">
+            <Text numberOfLines={1} className="text-xs uppercase tracking-wide text-muted-foreground">{t(label)}</Text>
+          </TableHead>)}
+          {onOpen ? <TableHead style={{ width: OPEN_WIDTH }} className="flex-none" /> : null}
+        </TableRow></TableHeader>
+        <TableBody>{customers.map(tableRow)}</TableBody>
+      </Table> : customers.map((customer) => {
         const location = [customer.billing?.city, customer.billing?.country].filter(Boolean).join(', ');
         return <ListRow key={customer.id} testID={`${testID}-row-${customer.id}`}
           onPress={onOpen ? () => onOpen(customer) : undefined}
-          accessibilityLabel={onOpen ? `${t('customers.open_customer')}: ${customer.name}` : undefined}
+          accessibilityLabel={onOpen ? openLabel(customer) : undefined}
           leading={<Avatar tone="primary" fallback={avatarInitials(customer.name)} aria-hidden />}
           trailing={<>
             <Text numberOfLines={1} className="max-w-1/3 text-sm text-muted-foreground">{location}</Text>

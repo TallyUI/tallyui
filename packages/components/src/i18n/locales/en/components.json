@@ -55,6 +55,7 @@
 	"common.company": "Company",
 	"common.copy_value": "Copy {label}",
 	"common.country": "Country",
+	"common.date_created": "Date Created",
 	"common.edit": "Edit",
 	"common.email": "Email",
 	"common.first_name": "First Name",
