@@ -73,7 +73,7 @@ export function LinePopover({ kind, lineName, currency, value, onApply, quickDis
   const typed = buffer === '0.' ? '' : buffer.replace(/\.$/, '');
   const draft = !price ? (Number.parseInt(typed, 10) > 0 ? Number.parseInt(typed, 10) : undefined)
     : percent !== undefined ? lessPercent(value, percent) : typed ? parsePrice(typed, currency) : undefined;
-  const title = `${price ? 'Price' : 'Quantity'} for ${lineName}`;
+  const title = price ? t('pos_cart.price_for', { name: lineName }) : t('pos_cart.quantity_for', { name: lineName });
   const rows = decimalRows(places);
   const close = commit === 'close';
   const shown = typeof draft === 'number' ? draft : value;
@@ -145,13 +145,13 @@ export function LinePopover({ kind, lineName, currency, value, onApply, quickDis
               {buffer || format(shown)}</Text>
           </View>
           {close && !price ? <View className="flex-row items-center gap-2">
-            {trash ? <Pressable testID="quantity-popover-remove" accessibilityRole="button" accessibilityLabel="Remove"
-              onPress={remove} className={`${button} bg-card`}><Text className="text-destructive">Remove</Text></Pressable>
-              : <Pressable testID="quantity-popover-step-down" accessibilityRole="button" accessibilityLabel="One fewer"
+            {trash ? <Pressable testID="quantity-popover-remove" accessibilityRole="button" accessibilityLabel={t('pos_cart.remove_line')}
+              onPress={remove} className={`${button} bg-card`}><Text className="text-destructive">{t('pos_cart.remove_line')}</Text></Pressable>
+              : <Pressable testID="quantity-popover-step-down" accessibilityRole="button" accessibilityLabel={t('pos_cart.quantity_decrease')}
                 disabled={shown <= 1} accessibilityState={{ disabled: shown <= 1 }} onPress={() => { if (shown > 1) step(shown - 1); }}
                 className={cn(button, 'bg-card', shown <= 1 && 'opacity-50')}><Text className="text-foreground">−</Text></Pressable>}
             <Text className="flex-1 text-center tabular-nums text-popover-foreground">{format(shown)}</Text>
-            <Pressable testID="quantity-popover-step-up" accessibilityRole="button" accessibilityLabel="One more"
+            <Pressable testID="quantity-popover-step-up" accessibilityRole="button" accessibilityLabel={t('pos_cart.quantity_increase')}
               onPress={() => step(shown + 1)} className={`${button} bg-card`}><Text className="text-foreground">+</Text></Pressable>
           </View> : null}
           {keys.length ? <QuickDiscountKeys keys={keys} percent={percent} onPress={quick} /> : null}
@@ -166,12 +166,12 @@ export function LinePopover({ kind, lineName, currency, value, onApply, quickDis
           </View> : null}
           {close ? <View className="flex-row">
             <Pressable testID={`${kind}-popover-done`} accessibilityRole="button" onPress={apply} className={`${button} bg-primary`}>
-              <Text className="font-semibold text-primary-foreground">Done</Text></Pressable>
+              <Text className="font-semibold text-primary-foreground">{t('common.done')}</Text></Pressable>
           </View> : <View className="flex-row gap-2">
             <Pressable testID={`${kind}-popover-apply`} accessibilityRole="button" onPress={apply} className={`${button} bg-primary`}>
-              <Text className="font-semibold text-primary-foreground">Apply</Text></Pressable>
+              <Text className="font-semibold text-primary-foreground">{t('common.apply')}</Text></Pressable>
             <Pressable testID={`${kind}-popover-cancel`} accessibilityRole="button" onPress={() => setOpen(false)} className={`${button} bg-card`}>
-              <Text className="text-foreground">Cancel</Text></Pressable>
+              <Text className="text-foreground">{t('common.cancel')}</Text></Pressable>
           </View>}
         </Panel>
         </Animated.View>

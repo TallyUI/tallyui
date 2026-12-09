@@ -138,8 +138,8 @@ export function Cart({ sale, taxLabel = (ratePpm: number) => `Tax ${ratePpm / 10
   const money = (amount: number) => ({ amount, currency: order.currency });
   // order.display's figures (TallyUI ADR-063), with its tax split by rate; never app arithmetic (medusapos ADR 0008).
   const { totals, fees, shipping } = buildReceiptData(order, { storeName: '' });
-  const taxRows = order.taxExempt === true ? [{ label: 'Tax exempt', amount: money(0) }] : taxDisplay === 'single'
-    ? totals.taxMinor !== 0 ? [{ label: 'Total Tax', amount: money(totals.taxMinor) }] : []
+  const taxRows = order.taxExempt === true ? [{ label: t('common.tax_exempt'), amount: money(0) }] : taxDisplay === 'single'
+    ? totals.taxMinor !== 0 ? [{ label: t('common.total_tax'), amount: money(totals.taxMinor) }] : []
     : totals.taxLines.map((line) => ({ label: taxLabel(line.ratePpm, { code: line.code, ratePpm: line.ratePpm }), amount: money(line.amountMinor) }));
   // Each line before its discounts, with its own discounts' amounts. The order discounts are one figure: a single
   // order discount's chip carries it; several keep their own labels, as no single one has a display amount.
@@ -208,12 +208,12 @@ export function Cart({ sale, taxLabel = (ratePpm: number) => `Tax ${ratePpm / 10
         // A refused outside press already shows in the cart's sale.error alert; no onCloseRefused is needed.
         value={line.quantity} onApply={(quantity) => sale.setQuantity(line.id, quantity)} commit={lineCommit}
         onRemove={lineCommit === 'close' ? () => sale.remove(line.id) : undefined} actions={[
-          ...(!pricePopover ? [{ id: 'discount', label: 'Discount', onPress: () => setForm({ type: 'discount', lineId: line.id }) }] : []),
-          ...(canEditPrice && !pricePopover ? [{ id: 'price', label: 'Price', onPress: () => setForm({ type: 'price', lineId: line.id }) }] : []),
-          ...(lineCommit === 'close' ? [] : [{ id: 'remove', label: 'Remove', destructive: true, onPress: () => sale.remove(line.id) }]),
+          ...(!pricePopover ? [{ id: 'discount', label: t('common.discount'), onPress: () => setForm({ type: 'discount', lineId: line.id }) }] : []),
+          ...(canEditPrice && !pricePopover ? [{ id: 'price', label: t('common.price'), onPress: () => setForm({ type: 'price', lineId: line.id }) }] : []),
+          ...(lineCommit === 'close' ? [] : [{ id: 'remove', label: t('pos_cart.remove_line'), destructive: true, onPress: () => sale.remove(line.id) }]),
         ]} /> : undefined}
       priceSlot={pricePopover && !readOnly ? <LinePopover kind="price" lineName={line.name} currency={order.currency} value={line.unitPriceMinor}
-        regularValue={line.regularUnitPriceMinor} actions={[{ id: 'discount', label: 'Discount', onPress: () => setForm({ type: 'discount', lineId: line.id }) }]}
+        regularValue={line.regularUnitPriceMinor} actions={[{ id: 'discount', label: t('common.discount'), onPress: () => setForm({ type: 'discount', lineId: line.id }) }]}
         quickDiscounts={quickDiscounts} textClassName="text-right text-muted-foreground" onApply={(amount) => applyPrice(line, amount)}
         commit={lineCommit} onCloseRefused={(message) => setPriceError({ lineId: line.id, message })} /> : undefined} wrapTotal={wrapTotal} />}
     </Strip>
@@ -224,8 +224,8 @@ export function Cart({ sale, taxLabel = (ratePpm: number) => `Tax ${ratePpm / 10
       className="px-3 text-sm text-destructive">{saleErrorText(t, priceError.message)}</Text> : null}
     {readOnly ? null : <DiscountChips discounts={line.discounts} amounts={display(line.id).discounts} currency={order.currency} onRemove={sale.removeDiscount} />}
     {lineEditor === 'inline' && !readOnly ? <CartLineActions actions={[
-      { id: 'discount', label: 'Discount', color: 'text-primary', onPress: () => setForm({ type: 'discount', lineId: line.id }) },
-      ...(canEditPrice && !pricePopover ? [{ id: 'price', label: 'Price', color: 'text-primary', onPress: () => setForm({ type: 'price', lineId: line.id }) }] : []),
+      { id: 'discount', label: t('common.discount'), color: 'text-primary', onPress: () => setForm({ type: 'discount', lineId: line.id }) },
+      ...(canEditPrice && !pricePopover ? [{ id: 'price', label: t('common.price'), color: 'text-primary', onPress: () => setForm({ type: 'price', lineId: line.id }) }] : []),
     ]}>
       <View className="flex-row gap-4 px-3 py-2">
         <Pressable accessibilityRole="button" accessibilityLabel={`Decrease ${line.name}`}
@@ -233,7 +233,7 @@ export function Cart({ sale, taxLabel = (ratePpm: number) => `Tax ${ratePpm / 10
         <Pressable accessibilityRole="button" accessibilityLabel={`Increase ${line.name}`}
           onPress={() => sale.setQuantity(line.id, line.quantity + 1)} className="rounded-md border border-border bg-card px-3 py-2 min-h-11 min-w-11 items-center justify-center"><Text className="text-center text-foreground">+</Text></Pressable>
         <Pressable accessibilityRole="button" accessibilityLabel={`Remove ${line.name}`}
-          onPress={() => sale.remove(line.id)} className="rounded-md border border-border bg-card px-3 py-2 min-h-11 min-w-11 items-center justify-center"><Text className="text-center text-foreground">Remove</Text></Pressable>
+          onPress={() => sale.remove(line.id)} className="rounded-md border border-border bg-card px-3 py-2 min-h-11 min-w-11 items-center justify-center"><Text className="text-center text-foreground">{t('pos_cart.remove_line')}</Text></Pressable>
       </View>
     </CartLineActions> : null}
     {discountForm(line.id, `Discount on ${line.name}`)}
@@ -292,7 +292,7 @@ export function Cart({ sale, taxLabel = (ratePpm: number) => `Tax ${ratePpm / 10
         onRemove={sale.removeDiscount} prefix="Order discount" /> : null}
       {!showOrderDiscountControl ? null : form?.type === 'discount' && form.lineId === null ? discountForm(null, 'Order discount') : <Pressable accessibilityRole="button"
         onPress={() => setForm({ type: 'discount', lineId: null })} className="self-start rounded-md border border-border bg-card px-4 py-2 min-h-11 justify-center">
-        <Text className="text-foreground">Order discount</Text></Pressable>}
+        <Text className="text-foreground">{t('pos_cart.order_discount')}</Text></Pressable>}
       </> : null}
       {showCharge ? form?.type === 'charge' ? <ChargeForm currency={order.currency} lineTax={sale.capabilities?.lineTax}
         allowPercent pricesIncludeTax={chargeTaxSwitch ? order.pricesIncludeTax : undefined}
@@ -307,7 +307,7 @@ export function Cart({ sale, taxLabel = (ratePpm: number) => `Tax ${ratePpm / 10
           return typeof result === 'string' ? result : null;
         }} /> : <Pressable accessibilityRole="button" onPress={() => setForm({ type: 'charge' })}
         className="self-start rounded-md border border-border bg-card px-4 py-2 min-h-11 justify-center">
-        <Text className="text-foreground">Add charge</Text></Pressable> : null}
+        <Text className="text-foreground">{t('pos_cart.add_charge')}</Text></Pressable> : null}
     </View> : null}</>}
     footer={empty ? undefined : <View testID="cart-footer" className="gap-2">
       {/* Exclusive: subtotal − discount + fees + shipping + tax = total. Inclusive: subtotal − discount + fees + shipping =
@@ -321,25 +321,25 @@ export function Cart({ sale, taxLabel = (ratePpm: number) => `Tax ${ratePpm / 10
       {sale.error ? <Text accessibilityRole="alert" className="text-destructive">{saleErrorText(t, sale.error)}</Text> : null}
       {reasonAlert && sale.taxExemptReasonMissing ? <>
         <Text accessibilityRole="alert" testID="cart-tax-exempt-reason-alert" className="text-destructive">
-          {noteSheet ? 'Add the exemption reason in Order details before payment.' : 'Add the exemption reason before payment.'}
+          {noteSheet ? t('pos_cart.exempt_reason_in_details') : t('pos_cart.exempt_reason_needed')}
         </Text>
         {noteSheet && !(tenderLedger && sale.stage.kind === 'tender') ? <Pressable accessibilityRole="button" onPress={() => onNoteOpenChange(true)} className="min-h-11 justify-center">
-          <Text className="text-primary">Order details</Text>
+          <Text className="text-primary">{t('pos_cart.order_details')}</Text>
         </Pressable> : null}
       </> : null}
       {tenderLedger && sale.stage.kind === 'tender' ? <>
         <TenderLedger sale={sale} methods={tenderLedger.methods} confirmVoid={tenderLedger.confirmVoid} beforeVoid={tenderLedger.beforeVoid} afterVoid={tenderLedger.afterVoid} partialDriver={tenderLedger.partialDriver} drivers={tenderLedger.drivers} legNote={tenderLedger.legNote} closing />
         {noteSheet ? <Pressable accessibilityRole="button" testID="cart-tender-order-details" onPress={() => onNoteOpenChange(true)} className="min-h-11 justify-center">
-          <Text className="text-primary">Order details</Text>
+          <Text className="text-primary">{t('pos_cart.order_details')}</Text>
         </Pressable> : null}
       </> : checkout ? <CartFoot total={money(totals.totalMinor)} onCheckout={() => payWithReason(checkout.onCheckout)}
-        actions={noteSheet ? [{ label: 'Order details', onPress: () => onNoteOpenChange(true) }, ...(checkout.actions ?? [])] : checkout.actions}
+        actions={noteSheet ? [{ label: t('pos_cart.order_details'), onPress: () => onNoteOpenChange(true) }, ...(checkout.actions ?? [])] : checkout.actions}
         note={noteSheet ? { text: order.note, onPress: () => onNoteOpenChange(true) } : checkout.note} disabled={!order.lineItems.length} /> : <View className="flex-row gap-3">
         <Pressable accessibilityRole="button" disabled={!order.lineItems.length} onPress={() => payWithReason(() => sale.startTender('cash'))} className={pay}>
-          <Text className="text-center font-semibold text-primary-foreground">Cash</Text>
+          <Text className="text-center font-semibold text-primary-foreground">{t('common.cash')}</Text>
         </Pressable>
         <Pressable accessibilityRole="button" disabled={!order.lineItems.length} onPress={() => payWithReason(() => sale.startTender('external'))} className={pay}>
-          <Text className="text-center font-semibold text-primary-foreground">Card terminal</Text>
+          <Text className="text-center font-semibold text-primary-foreground">{t('pos_cart.card_terminal')}</Text>
         </Pressable>
       </View>}
       {noteSheet && noteOpen ? <OrderNoteSheet value={order.note} onChangeText={sale.setNote} json={noteSheet.json ? order : undefined} onPrint={noteSheet.onPrint}
