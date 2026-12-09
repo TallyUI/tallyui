@@ -1,3 +1,4 @@
+import type { TextInputProps } from 'react-native';
 import type {
   ForceMountable,
   SlottablePressableProps,
@@ -46,6 +47,8 @@ interface RootProps {
 
 interface InputProps extends SlottableViewProps {
   placeholder?: string;
+  /** Called when the user submits the search (Enter on web), passed through to the TextInput. */
+  onSubmitEditing?: TextInputProps['onSubmitEditing'];
 }
 
 interface TriggerProps extends SlottablePressableProps {}

@@ -1,5 +1,5 @@
-import { useId, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { useId, useRef, useState } from 'react';
+import { Platform, Pressable, Text, View } from 'react-native';
 import { FontTextInput } from '../ui/input/font-text-input';
 import { formatMoney, useFormatMoney, useMoneyFormat, minorUnitDigits, moneyFromDecimalString, normalizeMoneyText, type Money, type MoneyFormat } from '@tallyui/core';
 import type { AppliedDiscount, CouponRefusal, Discount } from '@tallyui/pos';
@@ -65,6 +65,8 @@ function CouponTab({ coupons, currency, onApplyCoupon, onClose, onNewCoupon, new
   const [picked, setPicked] = useState<string | null>(null);
   const [error, setError] = useState<string | CouponRefusal | null>(null);
   const [applying, setApplying] = useState(false);
+  const [open, setOpen] = useState(false);
+  const triggerRef = useRef<View>(null);
   const typed = search.trim(); const code = typed ? (coupons.find((c) => c.code.toLowerCase() === typed.toLowerCase())?.code ?? typed) : picked;
   const needle = search.trim().toLowerCase();
   const shown = needle ? coupons.filter((c) => [c.code, c.detail ?? ''].some((s) => s.toLowerCase().includes(needle))) : coupons;
@@ -78,19 +80,26 @@ function CouponTab({ coupons, currency, onApplyCoupon, onClose, onNewCoupon, new
     if (refused === null) onClose();
     else setError(typeof refused === 'string' ? refused || failed : refused.refusal ? refused : failed);
   }
+  // Enter applies the typed code: TallyUI's extension (#1450), since v2 applies only picked rows. The search unmounts, so focus goes to the trigger.
+  function submit() {
+    if (code === null || applying) return;
+    setOpen(false);
+    if (Platform.OS === 'web') (triggerRef.current as { focus?: () => void } | null)?.focus?.();
+    void apply();
+  }
   return <>
     {error ? <Text accessibilityRole="alert" className="text-destructive">{couponRefusalText(t, error, formatAmount)}</Text> : null}
     {/* v2's PropertyRow: a 128 px key column (w-32), the picker taking the rest. */}
     <View className="flex-row items-center gap-2"><Text className="w-32 shrink-0 text-base text-foreground">{t('common.coupon')}</Text>
       <View className="flex-1">
         {/* Always controlled: undefined would hand the primitive its own stale copy of the last pick (aria-selected). '' matches no row. */}
-        <Combobox value={{ value: picked ?? '', label: picked ?? '' }} searchValue={search}
+        <Combobox open={open} onOpenChange={setOpen} value={{ value: picked ?? '', label: picked ?? '' }} searchValue={search}
           onValueChange={(next) => { setPicked(next?.value ?? null); setError(null); }}
           onSearchValueChange={(text) => { setSearch(text); if (text) setPicked(null); setError(null); }}>
-          <ComboboxTrigger testID="add-coupon-combobox"><Text className={code === null ? 'text-muted-foreground' : 'text-foreground'}>{code ?? t('pos_cart.select_coupon')}</Text>
+          <ComboboxTrigger ref={triggerRef} testID="add-coupon-combobox"><Text className={code === null ? 'text-muted-foreground' : 'text-foreground'}>{code ?? t('pos_cart.select_coupon')}</Text>
             <ChevronDownIcon size={16} testID="add-coupon-chevron" className="text-muted-foreground" /></ComboboxTrigger>
           <ComboboxContent>
-            <View className="border-b border-border px-2 py-1.5"><ComboboxInput testID="add-coupon-search-input" placeholder={t('pos_cart.search_coupons')} /></View>
+            <View className="border-b border-border px-2 py-1.5"><ComboboxInput testID="add-coupon-search-input" placeholder={t('pos_cart.search_coupons')} onSubmitEditing={submit} /></View>
             <ComboboxList>
               {shown.map((coupon) => <ComboboxItem key={coupon.code} testID={`add-coupon-option-${coupon.code}`} value={coupon.code} label={coupon.code}>
                 <View className="flex-1 flex-row items-center justify-between gap-2">

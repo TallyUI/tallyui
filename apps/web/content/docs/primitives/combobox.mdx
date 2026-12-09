@@ -103,6 +103,7 @@ Renders a React Native `TextInput`, or its child with `asChild`. Its value is th
 | Prop | Type | Default | Description |
 |------|------|---------|-------------|
 | `placeholder` | `string` | — | Input placeholder text |
+| `onSubmitEditing` | `TextInputProps['onSubmitEditing']` | — | Called when the search is submitted (Enter on web) |
 | `asChild` | `boolean` | `false` | Merge props onto child instead of rendering |
 
 Plus all React Native `ViewProps`.
@@ -176,3 +177,4 @@ Plus all React Native `ViewProps`.
 - ARIA: `aria-expanded` on Input and Trigger reflects the open state; `aria-autocomplete="list"` on Input; `aria-selected` on the selected Item.
 - No keyboard navigation between options is built in.
 - Escape closes the open list on web (topmost layer only, so a Combobox inside a Dialog closes first).
+- A pointerdown outside the list, the Trigger and the Input closes the open list on web (topmost layer only); the press still reaches what it landed on.

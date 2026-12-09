@@ -297,6 +297,26 @@ describe('DiscountForm coupon tab', () => {
     expect(onApplyCoupon).toHaveBeenCalledExactlyOnceWith('SUMMER10');
   });
 
+  // Enter in the search (RN-web's submitEditing) applies the typed code and closes the list (#1836).
+  it('CT12: Enter in the search applies the typed code and closes the list', async () => {
+    const onApplyCoupon = vi.fn().mockResolvedValue('refused');
+    renderTabs(onApplyCoupon);
+    press('add-coupon-combobox');
+    search('SAVE10');
+    await act(async () => { fireEvent.keyDown(screen.getByTestId('add-coupon-search-input'), { key: 'Enter' }); });
+    expect(onApplyCoupon).toHaveBeenCalledExactlyOnceWith('SAVE10');
+    expect(screen.queryByTestId('add-coupon-search-input')).toBeNull();
+  });
+
+  it('CT13: Enter with an empty search calls nothing', async () => {
+    const onApplyCoupon = vi.fn().mockResolvedValue(null);
+    renderTabs(onApplyCoupon);
+    press('add-coupon-combobox');
+    await act(async () => { fireEvent.keyDown(screen.getByTestId('add-coupon-search-input'), { key: 'Enter' }); });
+    expect(onApplyCoupon).not.toHaveBeenCalled();
+    expect(screen.getByTestId('add-coupon-search-input')).toBeTruthy();
+  });
+
   it('dialog without onApplyCoupon: no Quick discount / Coupon tabs, today\'s body', () => {
     render(<DiscountForm layout="dialog" currency="EUR" onApply={vi.fn()} onClose={vi.fn()} coupons={COUPONS} />);
     expect(screen.queryByTestId('add-discount-kind-quick')).toBeNull();

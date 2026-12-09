@@ -14,7 +14,7 @@ import { useAugmentedRef, useControllableState, useRelativePosition, type Layout
 import { measureTrigger } from '../hooks/measure-trigger';
 import { useEscapeDismiss } from '../hooks/use-escape-dismiss';
 import { Portal as RNPortal } from '../portal';
-import { Slot } from '../slot';
+import { Slot, composeRefs } from '../slot';
 import type {
   ContentProps,
   EmptyProps,
@@ -287,7 +287,13 @@ const Content = React.forwardRef<View, ContentProps>(function Content(
     };
   }, [open, triggerRef, inputRef, setTriggerPosition, setContentLayout]);
 
-  useEscapeDismiss(open, () => onOpenChange(false), onEscapeKeyDown);
+  // Web: a pointerdown outside the list, the Trigger and the Input also closes it (v2's non-modal popover).
+  const contentRef = React.useRef<View | null>(null);
+  const composedRef = React.useMemo(() => composeRefs(ref, contentRef), [ref]);
+  const isInside = (target: Node) =>
+    [contentRef.current, triggerRef.current, inputRef.current].some((node) =>
+      (node as { contains?: (n: Node) => boolean } | null)?.contains?.(target));
+  useEscapeDismiss(open, () => onOpenChange(false), onEscapeKeyDown, { isInside });
 
   // Content opens below its anchor, left edges aligned (Select's default), with
   // v2's 4 px gap (monorepo packages/components/src/popover/anchor.tsx:14), and
@@ -318,7 +324,7 @@ const Content = React.forwardRef<View, ContentProps>(function Content(
 
   return (
     <Component
-      ref={ref}
+      ref={composedRef}
       role="listbox"
       style={[positionStyle, triggerPosition ? { minWidth: triggerPosition.width } : null, style]}
       onLayout={onLayout}

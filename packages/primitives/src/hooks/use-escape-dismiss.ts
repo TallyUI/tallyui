@@ -5,16 +5,22 @@ import { isTopLayer, pushLayer, removeLayer } from '../layer-stack';
 // Web only: while `active`, this content is a layer in layer-stack.ts, and Escape
 // in the capture phase (a focused input cannot swallow it) closes it when top, then is stopped (one Escape, one layer).
 // `onEscapeKeyDown` runs first and may call preventDefault() to keep it open.
+// With `outside`, a capture-phase pointerdown on a node `isInside` rejects also closes it when top
+// (popover.tsx's dismiss); the press is never stopped, so it still reaches its target. Without it, Escape only.
 export function useEscapeDismiss(
   active: boolean,
   close: () => void,
-  onEscapeKeyDown?: (event: KeyboardEvent) => void
+  onEscapeKeyDown?: (event: KeyboardEvent) => void,
+  outside?: { isInside: (target: Node) => boolean }
 ): void {
   const id = React.useId();
   const closeRef = React.useRef(close);
   const onEscapeKeyDownRef = React.useRef(onEscapeKeyDown);
+  const outsideRef = React.useRef(outside);
   closeRef.current = close;
   onEscapeKeyDownRef.current = onEscapeKeyDown;
+  outsideRef.current = outside;
+  const withOutside = outside !== undefined;
 
   React.useEffect(() => {
     if (!active || Platform.OS !== 'web' || typeof document === 'undefined') return;
@@ -26,10 +32,18 @@ export function useEscapeDismiss(
       closeRef.current();
       event.stopPropagation();
     };
+    const onPointerDown = (event: PointerEvent) => {
+      if (!isTopLayer(id)) return;
+      const target = event.target;
+      if (target instanceof Node && outsideRef.current?.isInside(target)) return;
+      closeRef.current();
+    };
     document.addEventListener('keydown', onKeyDown, true);
+    if (withOutside) document.addEventListener('pointerdown', onPointerDown, true);
     return () => {
       document.removeEventListener('keydown', onKeyDown, true);
+      if (withOutside) document.removeEventListener('pointerdown', onPointerDown, true);
       removeLayer(id);
     };
-  }, [active, id]);
+  }, [active, id, withOutside]);
 }
