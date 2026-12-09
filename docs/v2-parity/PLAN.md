@@ -799,11 +799,10 @@ the same as adopted: several merged units have not reached a demo yet.
 - **Shared asks:**
   - decimal quantity: the order builder's `allowDecimalQuantity` is in
     (ADR-091 decision 3, #1784), off by default, and nothing sets it yet;
-  - not started: the stock guard and `MovementSheet`
-    chips;
   - partly done: `updateLine`;
-  - merged: tax by address (#731, #738, #739, #755, #761) and
-    `CustomerServiceError.status` (#607).
+  - merged: tax by address (#731, #738, #739, #755, #761),
+    `CustomerServiceError.status` (#607), the `MovementSheet` reason chips
+    (#966) and the stock guard (`preventOverselling`, #1575).
 
 ### Wave 1: unblocked foundations (start now)
 

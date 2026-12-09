@@ -282,3 +282,12 @@ describe('groupIcon', () => {
     expect(picked).not.toContain('text-foreground');
   });
 });
+
+// #1882b: on web an icon's own class beats the colour it would inherit from its parent, so the pill's X carries its colour.
+describe('filter pill remove X colour', () => {
+  it("the picked term's X draws in text-primary", () => {
+    withTag({ value: 't2' });
+    const svg = screen.getByTestId('filter-chip-tag-remove').querySelector('svg');
+    expect((svg?.getAttribute('class') ?? '').split(/\s+/)).toContain('text-primary');
+  });
+});

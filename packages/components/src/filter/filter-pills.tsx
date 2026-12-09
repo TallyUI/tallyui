@@ -34,7 +34,7 @@ export function Chip({ id, on, label, icon, onClear, trigger }: {
       {on ? (
         <Pressable testID={`${id}-remove`} role="button" accessibilityLabel="Remove" onPress={onClear}
           hitSlop={8} className="min-h-11 min-w-8 items-center justify-center text-primary">
-          <XIcon size={14} />
+          <XIcon size={14} className="text-primary" />
         </Pressable>
       ) : null}
     </View>

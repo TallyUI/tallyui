@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { medusaConnector } from '@tallyui/connector-medusa';
 import { Catalogue } from '../sale/catalogue';
+import { CameraScanButton } from '../product/camera-scan-button';
 import type { ViewfinderProps } from '../product/scanner-viewfinder';
 
 const traits = medusaConnector.traits.product;
@@ -72,5 +73,20 @@ describe('Catalogue camera scan', () => {
     renderCatalogue({ cameraScan: true, cameraScanner: { viewfinder: FakeViewfinder, onDetected: vi.fn() } });
     expect(searchRow().contains(screen.getByPlaceholderText('Search or scan barcode / SKU'))).toBe(true);
     expect(searchRow().style.minHeight).toBe('');
+  });
+});
+
+// #1882b: on web an icon's own class beats the colour it would inherit from its parent, so the scan icon carries its colour.
+describe('CameraScanButton icon colour', () => {
+  afterEach(cleanup);
+  const classOf = () => (screen.getByTestId('camera-scan-button').querySelector('svg')?.getAttribute('class') ?? '').split(/\s+/);
+
+  it('is the foreground when closed and text-secondary-foreground when open', () => {
+    render(<CameraScanButton open={false} onPress={vi.fn()} />);
+    expect(classOf()).toContain('text-foreground');
+    expect(classOf()).not.toContain('text-secondary-foreground');
+    cleanup();
+    render(<CameraScanButton open onPress={vi.fn()} />);
+    expect(classOf()).toContain('text-secondary-foreground');
   });
 });

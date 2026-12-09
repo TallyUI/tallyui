@@ -100,3 +100,17 @@ describe('CartFoot note row', () => {
     expect(row.compareDocumentPosition(checkout) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });
+
+// #1882b: on web an icon's own class beats the colour it would inherit from its parent, so the note icon carries its colour.
+describe('CartFoot note icon colour', () => {
+  it('is muted at rest and the foreground when focused', () => {
+    render(<CartFoot total={total} onCheckout={() => {}} note={{ text: 'Gift wrap', onPress: () => {} }} />);
+    const row = screen.getByTestId('cart-note-row');
+    const classOf = () => (row.querySelector('svg')?.getAttribute('class') ?? '').split(/\s+/);
+    expect(classOf()).toContain('text-muted-foreground');
+    expect(classOf()).not.toContain('text-foreground');
+    fireEvent.focus(row);
+    expect(classOf()).toContain('text-foreground');
+    expect(classOf()).not.toContain('text-muted-foreground');
+  });
+});
