@@ -338,4 +338,37 @@ describe('useSale coupons', () => {
     add(result);
     await act(async () => { expect(await result.current.applyCoupon('ten')).toBeNull(); });
   });
+
+  // ADR-102 slice 2b2: applyCouponDetailed carries the validator's code beside the same English applyCoupon gives.
+  it('P4: a Woo refusal resolves coded from applyCouponDetailed and as the same English from applyCoupon', async () => {
+    const { result } = renderSale(source([coupon(), coupon('x', { id: 102, minimum_amount: '20.00' })]));
+    add(result);
+    await act(async () => { expect(await result.current.applyCoupon('ten')).toBeNull(); });
+    const before = result.current.order;
+    await act(async () => {
+      expect(await result.current.applyCouponDetailed(' X ')).toStrictEqual({ refusal: 'Coupon x needs a spend of at least 20.00',
+        code: 'minimum_spend_not_met', params: { code: 'x', amount: '20.00' } });
+      expect(await result.current.applyCoupon(' X ')).toBe('Coupon x needs a spend of at least 20.00');
+    });
+    expect(result.current.order).toBe(before);
+  });
+
+  it('P5: applyCouponDetailed with no discount codes resolves COUPONS_UNSUPPORTED with no code', async () => {
+    const { result } = renderSale(undefined);
+    add(result);
+    await act(async () => { expect(await result.current.applyCouponDetailed('ten')).toStrictEqual({ refusal: COUPONS_UNSUPPORTED }); });
+  });
+
+  it('P7: resume puts a coded check refusal in the removal message as its English', async () => {
+    const coupons = source([coupon('x')]);
+    const { result } = renderSale(coupons);
+    add(result);
+    await act(async () => { expect(await result.current.applyCoupon('x')).toBeNull(); });
+    const id = result.current.order.id;
+    await act(async () => { expect(await result.current.park()).toBeNull(); });
+    coupons.data.set('x', coupon('x', { date_expires_gmt: '2000-01-01T00:00:00' }));
+    await act(async () => { expect(await result.current.resume(id)).toBeNull(); });
+    expect(result.current.error).toBe('Coupon x was removed: Coupon x has expired.');
+    expect(result.current.order.coupons ?? []).toEqual([]);
+  });
 });

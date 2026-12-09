@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createOrderBuilder } from '../../order';
 import type { woocommerceCoupons } from '@tallyui/core';
 import type { SaleDiscountState } from '../discount-codes';
-import { couponLineItems, couponRefusal, type SaleCoupon } from './coupons';
+import { couponLineItems, couponRefusal, couponRefusalDetailed, type SaleCoupon } from './coupons';
 import { createDiscountCodes } from './discount-codes';
 
 describe('couponRefusal', () => {
@@ -97,5 +97,12 @@ describe('createDiscountCodes coded refusals', () => {
     // individual_use names the coupon being applied; the conflict names the one already applied.
     if (rejection.code === 'individual_use') expect(coded.params?.code).toBe('ten');
     if (rejection.code === 'individual_use_conflict') expect(coded.params?.code).toBe('solo');
+  });
+
+  it("P2: the validator's own params.code wins over the input; without one, params.code is the input", () => {
+    expect(couponRefusalDetailed('vip', { code: 'individual_use', params: { code: 'VIP' } })).toEqual(
+      { refusal: couponRefusal('vip', { code: 'individual_use', params: { code: 'VIP' } }), code: 'individual_use', params: { code: 'VIP' } });
+    expect(couponRefusalDetailed('ten', { code: 'expired' })).toEqual(
+      { refusal: 'Coupon ten has expired', code: 'expired', params: { code: 'ten' } });
   });
 });

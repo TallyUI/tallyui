@@ -151,3 +151,13 @@ describe('saleErrorText', () => {
     expect((en as Record<string, string>)['pos_checkout.void_later_cash_first']).toBe(VOID_LATER_CASH_FIRST);
   });
 });
+
+describe('applyCoupon\'s own refusals (ADR-102 slice 2b2)', () => {
+  it.each([
+    [pos.COUPON_CODE_EMPTY, 'pos_sale.coupon_code_empty'],
+    [pos.COUPON_SALE_CHANGED, 'pos_sale.coupon_sale_changed'],
+  ])('C5: maps %j to %s, whose English is the constant', (refusal, key) => {
+    expect(saleErrorText(t, refusal)).toBe(`T:${key}`);
+    expect(catalogue[key]).toBe(refusal);
+  });
+});

@@ -40,7 +40,7 @@ export function couponRefusal(code: string, rejection: woocommerceCoupons.Coupon
 export function couponRefusalDetailed(code: string, rejection: woocommerceCoupons.CouponRejection): CouponRefusal {
   const params = rejection.code === 'individual_use_conflict'
     ? { ...rejection.params }
-    : { ...rejection.params, code };
+    : { code, ...rejection.params };
   return { refusal: couponRefusal(code, rejection), code: rejection.code, params };
 }
 /** The sale's product lines in the validator's shape (major units); custom lines count as product 0. */
