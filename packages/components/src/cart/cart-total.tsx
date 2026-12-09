@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { useFormatMoney, type Money } from '@tallyui/core';
 import { cn } from '@tallyui/theme';
 import { Text, HStack, VStack, type VStackProps } from '../ui';
+import { useT } from '../i18n';
 
 export interface CartTotalProps extends Omit<VStackProps, 'children'> {
   subtotal: Money;
@@ -45,22 +46,23 @@ export function CartTotal({
   ...props
 }: CartTotalProps) {
   const formatMoney = useFormatMoney();
+  const t = useT();
   return (
     <VStack space="none" className={cn('gap-1.5 px-3 py-3', className)} {...props}>
-      <Row label="Subtotal" amount={formatMoney(subtotal, locale) ?? '—'} />
+      <Row label={t('common.subtotal')} amount={formatMoney(subtotal, locale) ?? '—'} />
 
       {afterSubtotal}
 
       {discount && discount.amount > 0 && (
-        <Row label="Discount" amount={`−${formatMoney(discount, locale) ?? '—'}`} />
+        <Row label={t('common.discount')} amount={`−${formatMoney(discount, locale) ?? '—'}`} />
       )}
 
       {fees && fees.amount !== 0 && (
-        <Row testID="cart-total-fees" label="Fees" amount={formatMoney(fees, locale) ?? '—'} />
+        <Row testID="cart-total-fees" label={t('pos_cart.fees')} amount={formatMoney(fees, locale) ?? '—'} />
       )}
 
       {shipping && shipping.amount !== 0 && (
-        <Row testID="cart-total-shipping" label="Shipping" amount={formatMoney(shipping, locale) ?? '—'} />
+        <Row testID="cart-total-shipping" label={t('common.shipping')} amount={formatMoney(shipping, locale) ?? '—'} />
       )}
 
       {taxLines?.map((line, index) => (
@@ -68,13 +70,13 @@ export function CartTotal({
           key={index}
           testID={`cart-total-tax-${index}`}
           label={line.label}
-          beside={taxInclusive === undefined ? undefined : taxInclusive ? 'Including tax' : 'Excluding tax'}
+          beside={taxInclusive === undefined ? undefined : taxInclusive ? t('common.including_tax') : t('common.excluding_tax')}
           amount={formatMoney(line.amount, locale) ?? '—'}
         />
       ))}
 
       {showTotal && <HStack space="none" className="mt-1.5 justify-between border-t border-border pt-2">
-        <Text className="font-semibold">Total</Text>
+        <Text className="font-semibold">{t('common.total')}</Text>
         <Text className="font-semibold">{formatMoney(total, locale) ?? '—'}</Text>
       </HStack>}
     </VStack>

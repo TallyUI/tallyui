@@ -45,7 +45,7 @@ describe('Cart Total row', () => {
   it('uses semibold for both Total texts and no bold weight', () => {
     const here = dirname(fileURLToPath(import.meta.url));
     const source = readFileSync(join(here, '../cart/cart-total.tsx'), 'utf8');
-    expect(source).toContain('<Text className="font-semibold">Total</Text>');
+    expect(source).toContain('<Text className="font-semibold">{t(\'common.total\')}</Text>');
     expect(source).toContain('<Text className="font-semibold">{formatMoney(total, locale) ?? \'—\'}</Text>');
     expect(source).not.toContain('font-bold');
   });

@@ -5,6 +5,7 @@ import { Button, Text } from '../ui';
 import { ARM, EASE_EXIT, PANEL_SLIDE_OUT, PEEK, PEEK_SPRING } from '../lib/motion';
 import { useReducedMotion } from '../lib/use-reduced-motion';
 import { releaseOutcome } from './line-strip-geometry';
+import { useT } from '../i18n';
 // A release this long after the last move is not a flick: PanResponder's vx is the last move's speed and survives a pause (react-native-web PanResponder index.js:234-235).
 const STILL_MS = 50;
 
@@ -21,6 +22,7 @@ export type CartLineStripProps = {
 
 /** A cart row with v2's hidden strip under it: pressing the row's Total slides the row left onto a solid Remove, with Edit beside it when `onEdit` is given. */
 export function CartLineStrip({ name, onEdit, onRemove, children }: CartLineStripProps): JSX.Element {
+  const t = useT();
   const reduced = useReducedMotion() !== false;
   const offset = useRef(new Animated.Value(0)).current;
   // The row is flying off or its removal is committing: nothing else may move it.
@@ -132,10 +134,10 @@ export function CartLineStrip({ name, onEdit, onRemove, children }: CartLineStri
       style={rowWidth === undefined ? undefined : { width: rowWidth }} pointerEvents={open ? 'auto' : 'none'}
       accessibilityElementsHidden={!open} importantForAccessibility={open ? 'auto' : 'no-hide-descendants'} aria-hidden={!open}>
       <View testID="cart-line-strip-actions" className="flex-row items-stretch" onLayout={(event) => setStripWidth(event.nativeEvent.layout.width)}>
-        {onEdit ? <Button variant="default" testID="cart-line-edit" accessibilityLabel={`Edit ${name}`} className={block}
-          onPress={() => { if (leaving.current) return; settle(false); onEdit(); }}><Text>Edit</Text></Button> : null}
-        <Button variant="destructive" testID="cart-line-remove" accessibilityLabel={`Remove ${name}`} className={block}
-          onPress={leave}><Text>Remove</Text></Button>
+        {onEdit ? <Button variant="default" testID="cart-line-edit" accessibilityLabel={t('common.edit_2', { name })} className={block}
+          onPress={() => { if (leaving.current) return; settle(false); onEdit(); }}><Text>{t('pos_cart.edit_line')}</Text></Button> : null}
+        <Button variant="destructive" testID="cart-line-remove" accessibilityLabel={t('common.remove_2', { name })} className={block}
+          onPress={leave}><Text>{t('pos_cart.remove_line')}</Text></Button>
       </View>
     </View>
     <Animated.View ref={body} {...pan.panHandlers} className={dragging ? 'web:select-none bg-background' : 'bg-background'} style={{ transform: [{ translateX: shown }] }}>{children(wrapTotal)}</Animated.View>
