@@ -27,7 +27,7 @@ import { RefundForm } from '@tallyui/components';
 - Each line's restock checkbox starts at `defaultRestock`, which is `true` unless set.
 - The shipping field is shown only when `refundableShippingMinor` is greater than zero.
 - Shipping above `refundableShippingMinor` prevents confirmation.
-- The refund total is the amount returned by `priceRefund` plus shipping and the signed adjustment.
+- The refund total is the amount returned by `priceRefund` plus shipping and the signed adjustment, plus the emptying refund's cash rounding, and, with `originalMethod.only`, its `remainderShareMinor`.
 - Confirmation requires a positive total no greater than `orderTotalMinor - refundedMinor`.
 - The refund that takes every line's whole remaining quantity adds `cashRoundingMinor` to the total. With `refundVersion` 1 (the default) it is also folded into `adjustmentMinor`; with `refundVersion` 2 it is handed back as the value's own `cashRoundingMinor`, and `adjustmentMinor` is goodwill only.
 - A cash refund that is not a multiple of `cashIncrementMinor` shows a one-line notice; the refund itself is not rounded and the notice does not prevent confirmation.
@@ -54,7 +54,7 @@ import { RefundForm } from '@tallyui/components';
 | `shippingLines` | `ReadonlyArray<Pick<StoreOrderCharge, 'totalMinor' \| 'taxMinor' \| 'taxLines'>>` | --- | The order's shipping lines; with them a shipping refund records its tax by rate; without them a shipping refund records no tax |
 | `orderTaxLines` | `ReadonlyArray<{ code?: string; ratePpm: number }>` | --- | The order's own per-rate rows; a single-rate order gives a line with no rows that rate |
 | `cashRoundingMinor` | `number` | `0` | Signed cash rounding on the order; the emptying refund returns it through `adjustmentMinor` in v1 or as `cashRoundingMinor` in v2 |
-| `remainderShareMinor` | `number` | `0` | With `originalMethod.only`, the emptying refund's remainder share, signed: added to the shown and sent `totalMinor` only, never to `adjustmentMinor` or `cashRoundingMinor`; ignored otherwise; a value that is not a whole number refuses the form |
+| `remainderShareMinor` | `number` | `0` | With `originalMethod.only`, the emptying refund's remainder share, signed: added to the shown and sent `totalMinor` only, never to `adjustmentMinor` or `cashRoundingMinor`; ignored otherwise; in own-payment-only mode a value that is not a safe integer refuses the form |
 | `cashIncrementMinor` | `number` | --- | Cash method's rounding increment in minor units; cash refunds off the increment show a notice |
 | `refundVersion` | `1 \| 2` | `1` | The order.refund version the caller sends; 2 only when the server advertises it (`ServerCapabilities.orderRefund` of 2 or more) |
 | `originalMethod` | `{ title: string; available: boolean; only?: boolean }` | --- | Original payment method; omit for a cash sale; `only` refunds to it alone |
@@ -73,6 +73,6 @@ A `Pick` of `OrderRefundPayload` from `@tallyui/core` containing these fields.
 | `lines` | `OrderRefundLine[]` | Selected lines, each with `orderLineId`, `quantity`, and `restock` |
 | `shippingMinor` | `number` | Shipping refund in minor units |
 | `adjustmentMinor` | `number` | Signed adjustment in minor units |
-| `totalMinor` | `number` | Priced line total plus shipping and adjustment, in minor units |
+| `totalMinor` | `number` | Priced line total plus shipping, adjustment, the emptying refund's cash rounding and, in own-payment-only mode, its remainder share, in minor units |
 | `destination` | `'original_method' \| 'cash'` | Refund destination |
 | `reason` | `string` | Reason with leading and trailing whitespace removed |

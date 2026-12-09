@@ -506,6 +506,37 @@ describe('versioned cash rounding', () => {
       expect(screen.getByTestId('refund-invalid').textContent).toBe(`You can refund at most ${eur(236)}.`);
       expect((screen.getByTestId('refund-submit') as HTMLButtonElement).disabled).toBe(true);
     });
+
+    it('R9 a choice-mode form ignores a non-integer share', async () => {
+      const form = renderForm({ ...pair, orderTotalMinor: 236, remainderShareMinor: 0.5, refundVersion: 2,
+        originalMethod: { title: 'Card', available: true } });
+      plus('a');
+      plus('a');
+      const payload = await confirmShare(form, 236);
+      expect(screen.queryByTestId('refund-invalid')).toBeNull();
+      expect(payload.totalMinor).toBe(236);
+    });
+
+    it('R10 cash rounding is refused ahead of a non-integer share', () => {
+      const { onConfirm } = renderForm({ ...pair, orderTotalMinor: 234, cashRoundingMinor: -2, remainderShareMinor: 0.5,
+        refundVersion: 2, originalMethod: onlyAvailable });
+      plus('a');
+      plus('a');
+      fireEvent.change(screen.getByTestId('refund-reason'), { target: { value: 'Damaged' } });
+      expect(screen.getByTestId('refund-invalid').textContent).toBe(roundingRefusal);
+      expect((screen.getByTestId('refund-submit') as HTMLButtonElement).disabled).toBe(true);
+      fireEvent.click(screen.getByTestId('refund-submit'));
+      expect(onConfirm).not.toHaveBeenCalled();
+    });
+
+    it('R11 an unsafe share is refused even on a partial refund', () => {
+      renderForm({ ...pair, orderTotalMinor: 236, remainderShareMinor: Number.MAX_SAFE_INTEGER + 1,
+        refundVersion: 2, originalMethod: onlyAvailable });
+      plus('a');
+      fireEvent.change(screen.getByTestId('refund-reason'), { target: { value: 'Damaged' } });
+      expect(screen.getByTestId('refund-invalid').textContent).toBe('The remainder share must be a whole number of minor units.');
+      expect((screen.getByTestId('refund-submit') as HTMLButtonElement).disabled).toBe(true);
+    });
   });
 
   it.each([[102, 100, -2], [103, 105, 2]] as const)('own-payment-only refuses an order with cash rounding (%i)', (lineMinor, orderTotalMinor, cashRoundingMinor) => {
