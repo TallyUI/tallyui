@@ -19,6 +19,8 @@ export interface RecordTabsProps {
   json: unknown;
   /** Passed to the JSON tab's JsonTree */
   copyText?: JsonTreeProps['copyText'];
+  /** Passed to the JSON tab's JsonTree: on web, each copy button shows only while its line is hovered or the button is focused, as v2's JSON tab. Default true; no effect without `copyText`. */
+  copyOnHover?: boolean;
   /** The tab to open on; an unknown value falls back to the first tab. `'json'` opens the JSON tab. */
   initialTab?: string;
   /** Default 'record-tabs'. */
@@ -29,7 +31,7 @@ export interface RecordTabsProps {
 const JSON_TAB = 'json';
 
 /** v2's RecordDialog body without its dialog chrome: the record's tabs, then JSON. */
-export function RecordTabs({ tabs, json, copyText, initialTab, testID = 'record-tabs', className }: RecordTabsProps): JSX.Element {
+export function RecordTabs({ tabs, json, copyText, copyOnHover = true, initialTab, testID = 'record-tabs', className }: RecordTabsProps): JSX.Element {
   const t = useT();
   const [value, setValue] = useState(() =>
     initialTab === JSON_TAB || tabs.some(tab => tab.value === initialTab) ? (initialTab as string) : tabs[0]?.value ?? JSON_TAB);
@@ -59,7 +61,7 @@ export function RecordTabs({ tabs, json, copyText, initialTab, testID = 'record-
         ))}
         <TabsContent value={JSON_TAB} forceMount className={panel(JSON_TAB)} testID={`${testID}-panel-${JSON_TAB}`}>
           <ScrollView className="flex-1" contentContainerClassName="p-4">
-            <JsonTree value={json} copyText={copyText} testID={`${testID}-json`} />
+            <JsonTree value={json} copyText={copyText} copyOnHover={copyOnHover} testID={`${testID}-json`} />
           </ScrollView>
         </TabsContent>
       </View>
