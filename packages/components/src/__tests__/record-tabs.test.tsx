@@ -16,6 +16,15 @@ const isHidden = (el: HTMLElement) => {
   expect(panel).not.toBeNull();
   return panel?.getAttribute('aria-hidden') === 'true';
 };
+// jsdom renders no NativeWind classes: read the className the nearest component above a host node was rendered with
+// (copied from json-tree.test.tsx).
+function ownClassName(node: Element) {
+  const key = Object.keys(node).find(name => name.startsWith('__reactFiber$'))!;
+  type Fiber = { type: unknown; memoizedProps: { className?: string }; return?: Fiber };
+  let fiber: Fiber | undefined = (node as unknown as Record<string, Fiber>)[key];
+  while (fiber && typeof fiber.type === 'string') fiber = fiber.return;
+  return fiber?.memoizedProps.className ?? '';
+}
 
 describe('RecordTabs', () => {
   it('passes copyText to the JSON tab', () => {
@@ -24,6 +33,18 @@ describe('RecordTabs', () => {
     fireEvent.click(screen.getByTestId('record-tabs-tab-json'));
     fireEvent.click(screen.getByTestId('record-tabs-json-copy-root'));
     expect(copyText).toHaveBeenCalledWith(JSON.stringify(order, null, 2));
+  });
+
+  it('(R1) hides the JSON tab\'s copy buttons until hovered by default, as v2', () => {
+    render(<RecordTabs tabs={[{ value: 'view', label: 'View', content: <Text>V</Text> }]} json={order} copyText={vi.fn()} />);
+    const own = ownClassName(screen.getByTestId('record-tabs-json-copy-root'));
+    expect(own).toContain('web:opacity-0');
+    expect(own).toContain('web:group-hover:opacity-100');
+  });
+
+  it('(R2) shows the JSON tab\'s copy buttons with copyOnHover={false}', () => {
+    render(<RecordTabs tabs={[{ value: 'view', label: 'View', content: <Text>V</Text> }]} json={order} copyText={vi.fn()} copyOnHover={false} />);
+    expect(ownClassName(screen.getByTestId('record-tabs-json-copy-root'))).not.toContain('opacity-0');
   });
 
   it('(a) takes the labels from tabs, and JSON is always the last tab', () => {
