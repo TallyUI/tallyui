@@ -226,7 +226,7 @@ it('(H1) hides each copy button on web until its own row is hovered or the butto
   fireEvent.click(screen.getByTestId('json-tree-toggle-root.billing'));
   for (const id of ['json-tree-copy-root', 'json-tree-copy-root.billing', 'json-tree-copy-root.billing.city']) {
     const button = screen.getByTestId(id);
-    expect(classes(button)).toEqual(expect.arrayContaining(['web:opacity-0', 'web:group-hover:opacity-100', 'web:focus:opacity-100']));
+    expect(classes(button)).toEqual(expect.arrayContaining(['web:can-hover:opacity-0', 'web:group-hover:opacity-100', 'web:focus:opacity-100']));
     expect(classes(button.parentElement!)).toContain('group');
     // group-hover matches any .group ancestor: exactly one, or hovering a row reveals buttons below it.
     const root = screen.getByTestId('json-tree');
@@ -266,4 +266,11 @@ it("(H5) groups a container's header row, not the view that wraps its children",
   const header = screen.getByTestId('json-tree-toggle-root.billing').parentElement!;
   expect(classes(header)).toContain('group');
   expect(classes(header.parentElement!)).not.toContain('group');
+});
+
+it('(H6) hides a copy button only on devices that can hover, so touch-only web shows it (#2002)', () => {
+  render(<JsonTree value={order} copyText={vi.fn()} copyOnHover />);
+  const own = classes(screen.getByTestId('json-tree-copy-root'));
+  expect(own).toContain('web:can-hover:opacity-0');
+  expect(own).not.toContain('web:opacity-0');
 });

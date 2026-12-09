@@ -1,6 +1,6 @@
 // A fake in-memory store, not a platform: the screen edits it through useOrderEdit and reads the View tab back from it.
 import { useState, type ReactNode } from 'react';
-import { ScrollView, View } from 'react-native';
+import { Platform, ScrollView, View } from 'react-native';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import {
   Button, OrderDetail, OrderEditForm, RecordTabs, RefundModal, Text, type OrderEditCustomer, type OrderStatus,
@@ -122,6 +122,12 @@ export default function OrderDetailScreen() {
   const { edit } = result;
   const [refundOpen, setRefundOpen] = useState(false);
   const [refundNote, setRefundNote] = useState('');
+  const [copied, setCopied] = useState(false);
+  // v2's JSON tab copy: the web clipboard, a rejection ignored; native shows the note only.
+  const copyText = (text: string) => {
+    if (Platform.OS === 'web') globalThis.navigator?.clipboard?.writeText(text).catch(() => {});
+    setCopied(true);
+  };
   const editContent = edit.kind === 'open'
     ? (
       <ScrollView className="flex-1" contentContainerClassName="py-2">
@@ -134,7 +140,7 @@ export default function OrderDetailScreen() {
       <Stack.Screen options={{ title: 'OrderDetail' }} />
       <ScrollView testID="order-detail-page" className="flex-1 bg-background" contentContainerClassName="p-4">
         <View className="w-full max-w-[560px] self-end border-l border-border bg-background" style={{ height: 760 }}>
-          <RecordTabs json={shown} tabs={[{
+          <RecordTabs json={shown} copyText={copyText} tabs={[{
             value: 'view',
             label: 'View',
             content: (
@@ -165,6 +171,7 @@ export default function OrderDetailScreen() {
               />
             ),
           }, ...(edit.kind === 'none' ? [] : [{ value: 'edit', label: 'Edit', content: editContent }])]} />
+          {copied ? <Text testID="order-detail-copied" className="px-4 py-2 text-xs text-muted-foreground">Copied to clipboard</Text> : null}
         </View>
       </ScrollView>
       {/* A stub: the demo sends nothing and keeps no refund, so a second refund starts from the same lines. */}

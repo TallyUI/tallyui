@@ -38,7 +38,7 @@ describe('RecordTabs', () => {
   it('(R1) hides the JSON tab\'s copy buttons until hovered by default, as v2', () => {
     render(<RecordTabs tabs={[{ value: 'view', label: 'View', content: <Text>V</Text> }]} json={order} copyText={vi.fn()} />);
     const own = ownClassName(screen.getByTestId('record-tabs-json-copy-root'));
-    expect(own).toContain('web:opacity-0');
+    expect(own).toContain('web:can-hover:opacity-0');
     expect(own).toContain('web:group-hover:opacity-100');
   });
 

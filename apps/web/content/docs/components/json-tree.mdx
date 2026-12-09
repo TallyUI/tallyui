@@ -29,6 +29,6 @@ Strings longer than 30 characters show the first 30 followed by `...`. The strin
 | `collapsed` | `number` | `1` | Containers deeper than this level start closed. The root is level 1. |
 | `emptyText` | `string` | `'No data'` | Text shown when `value` is undefined. |
 | `copyText` | `(text: string) => void` | — | Given, every node gets a copy button named “Copy” and its key (“Copy all” at the root), and the host supplies the clipboard, as v2's `enableClipboard`. A leaf passes its shown text (a string unquoted and in full); a container passes its JSON with two-space indent, `undefined` and functions dropped, NaN and Infinity as null, cycles as `"[Circular]"`, and bigints as `"2n"`. |
-| `copyOnHover` | `boolean` | `false` | On web, hides each copy button until its line is hovered or the button has focus, as v2's `enableClipboard`; native always shows it, and it does nothing without `copyText`. |
+| `copyOnHover` | `boolean` | `false` | On web, hides each copy button until its line is hovered or the button has focus, as v2's `enableClipboard`; native always shows it, and on a device without hover the buttons always show; it does nothing without `copyText`. |
 | `className` | `string` | — | Classes for the root view. |
 | `testID` | `string` | `'json-tree'` | Identifies the root view and prefixes the IDs `-toggle-<path>` (containers), `-string-<path>` (long strings) and `-copy-<path>` (copy buttons). |

@@ -12,7 +12,7 @@ export interface JsonTreeProps {
   emptyText?: string;
   /** Copies a node's JSON. Given, every node gets a copy button (v2's enableClipboard); the host supplies its own clipboard and any "copied" feedback. */
   copyText?: (text: string) => void;
-  /** Hides each copy button on web until its line is hovered or the button is focused, as v2's enableClipboard. It stays visible on native and has no effect without `copyText`. Default false. */
+  /** Hides each copy button on web until its line is hovered or the button is focused, on devices that can hover, as v2's enableClipboard. It is always visible on touch-only devices and native and has no effect without `copyText`. Default false. */
   copyOnHover?: boolean;
   className?: string;
   testID?: string;
@@ -25,7 +25,7 @@ const braceClass = `${font} text-[#236a7c] dark:text-[#1896b6]`;
 const intColor = 'text-[#268bd2] dark:text-[#268bd2]';
 const undefinedColor = 'text-[#586e75] dark:text-[#6e8187]';
 // ToastClose's pattern: web-only, so native keeps the button visible; it stays mounted and focusable.
-const hoverCopy = ' web:opacity-0 web:transition-opacity web:group-hover:opacity-100 web:focus:opacity-100 web:hover:opacity-100';
+const hoverCopy = ' web:can-hover:opacity-0 web:transition-opacity web:group-hover:opacity-100 web:focus:opacity-100 web:hover:opacity-100';
 
 interface NodeProps extends Pick<JsonTreeProps, 'copyText' | 'copyOnHover'> {
   value: unknown;
