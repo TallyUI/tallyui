@@ -2,7 +2,7 @@ import { useId, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { FontTextInput } from '../ui/input/font-text-input';
 import { formatMoney, useFormatMoney, useMoneyFormat, minorUnitDigits, moneyFromDecimalString, normalizeMoneyText, type Money, type MoneyFormat } from '@tallyui/core';
-import type { AppliedDiscount, Discount } from '@tallyui/pos';
+import type { AppliedDiscount, CouponRefusal, Discount } from '@tallyui/pos';
 import { DiscountBadge } from '../cart';
 import { useT } from '../i18n';
 import { useShortcutBlock } from '../shell/shortcuts';
@@ -13,6 +13,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip';
 import { Combobox, ComboboxContent, ComboboxInput, ComboboxItem, ComboboxList, ComboboxTrigger } from '../ui/combobox';
 import { ToggleGroup, ToggleGroupItem } from '../ui/toggle-group';
 import { saleErrorText } from './sale-error-text';
+import { couponRefusalText } from './coupon-refusal-text';
 
 /** The cashier's entry as a TallyUI Discount (a percent, or integer minor units), or the inline error to show. */
 export function parseDiscount(type: Discount['type'], text: string, currency: string, format?: MoneyFormat): Discount | string {
@@ -44,15 +45,25 @@ export type DiscountCoupon = { code: string; detail?: string; amountLabel?: stri
 const FAILED_COUPON = 'Failed to apply coupon.'; // v2 core.json:1119, also v2's fallback for an empty refusal.
 
 /** v2 add-coupon.tsx: pick one of the app's coupons, or type a code in the search box; Apply goes through the app; a refusal stays inline and the dialog open. */
-function CouponTab({ coupons, onApplyCoupon, onClose, onNewCoupon, newCouponDisabledReason }: {
-  coupons: readonly DiscountCoupon[]; onApplyCoupon: (code: string) => Promise<string | null>; onClose: () => void;
+function CouponTab({ coupons, currency, onApplyCoupon, onClose, onNewCoupon, newCouponDisabledReason }: {
+  coupons: readonly DiscountCoupon[]; currency: string; onApplyCoupon: (code: string) => Promise<string | CouponRefusal | null>; onClose: () => void;
   onNewCoupon?: () => void; newCouponDisabledReason?: string;
 }) {
   const t = useT();
+  const formatStoreMoney = useFormatMoney();
+  // A spend limit's bare decimal in the dialog's currency (v2 formats it in the order's); one that does not parse shows as given.
+  // WooCommerce sends two decimals even for zero-decimal currencies (#2001 review F2): extra zeros are cut, never rounded.
+  const formatAmount = (amount: string | number) => {
+    const text = String(amount).trim(), [whole, fraction] = text.split('.'), digits = minorUnitDigits(currency);
+    const exact = /^\d+\.\d+$/.test(text) && fraction !== undefined && fraction.length > digits && /^0+$/.test(fraction.slice(digits))
+      ? (digits ? `${whole}.${fraction.slice(0, digits)}` : whole) : text;
+    const money = moneyFromDecimalString(exact, currency);
+    return (money && formatStoreMoney(money)) ?? String(amount);
+  };
   const hintId = useId();
   const [search, setSearch] = useState('');
   const [picked, setPicked] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | CouponRefusal | null>(null);
   const [applying, setApplying] = useState(false);
   const typed = search.trim(); const code = typed ? (coupons.find((c) => c.code.toLowerCase() === typed.toLowerCase())?.code ?? typed) : picked;
   const needle = search.trim().toLowerCase();
@@ -60,13 +71,14 @@ function CouponTab({ coupons, onApplyCoupon, onClose, onNewCoupon, newCouponDisa
   async function apply() {
     if (code === null || applying) return;
     setApplying(true); setError(null);
-    let refused: string | null;
+    let refused: string | CouponRefusal | null;
     try { refused = await onApplyCoupon(code); } catch { refused = FAILED_COUPON; }
     setApplying(false);
-    if (refused === null) onClose(); else setError(refused || FAILED_COUPON);
+    if (refused === null) onClose();
+    else setError(typeof refused === 'string' ? refused || FAILED_COUPON : refused.refusal ? refused : FAILED_COUPON);
   }
   return <>
-    {error ? <Text accessibilityRole="alert" className="text-destructive">{saleErrorText(t, error)}</Text> : null}
+    {error ? <Text accessibilityRole="alert" className="text-destructive">{couponRefusalText(t, error, formatAmount)}</Text> : null}
     <View className="flex-row items-center gap-2"><Text className="text-foreground">Coupon</Text>
       <View className="flex-1">
         {/* Always controlled: undefined would hand the primitive its own stale copy of the last pick (aria-selected). '' matches no row. */}
@@ -114,8 +126,11 @@ function CouponTab({ coupons, onApplyCoupon, onClose, onNewCoupon, newCouponDisa
 /** `onApply` returns a refusal to show inline (the capability gate), or null once applied. `layout="dialog"`: v2's Add Discount body. */
 export function DiscountForm({ title, currency, onApply, onClose, layout = 'inline', onApplyCoupon, coupons = [], onNewCoupon, newCouponDisabledReason }: {
   title?: string; currency: string; onApply: (discount: Discount) => string | null; onClose: () => void; layout?: 'inline' | 'dialog';
-  /** layout="dialog" only: with this, the dialog shows v2's Quick discount / Coupon tabs. Resolve a refusal to show, or null once applied (e.g. sale.applyCoupon). */
-  onApplyCoupon?: (code: string) => Promise<string | null>;
+  /**
+   * layout="dialog" only: with this, the dialog shows v2's Quick discount / Coupon tabs. Resolve a refusal to show, or null once
+   * applied (e.g. sale.applyCoupon). A coded refusal (`{ refusal, code, params }`, e.g. sale.applyCouponDetailed) shows in the locale's words.
+   */
+  onApplyCoupon?: (code: string) => Promise<string | CouponRefusal | null>;
   /** The coupons the Coupon tab lists (the app's data). Default []. A code typed in the tab's search box can be applied too. */
   coupons?: readonly DiscountCoupon[];
   /** With this, the Coupon tab shows v2's "New coupon" (+) button; creating the coupon is the app's job. */
@@ -154,7 +169,7 @@ export function DiscountForm({ title, currency, onApply, onClose, layout = 'inli
       <Text className="text-sm text-foreground">{id === 'quick' ? 'Quick discount' : 'Coupon'}</Text></ToggleGroupItem>)}
   </ToggleGroup> : null;
   if (tabs && onApplyCoupon && kind === 'coupon') return <View role="group" accessibilityLabel={title ?? 'Discount'} className="gap-2 px-3 py-2">
-    {tabs}<CouponTab coupons={coupons} onApplyCoupon={onApplyCoupon} onClose={onClose}
+    {tabs}<CouponTab coupons={coupons} currency={currency} onApplyCoupon={onApplyCoupon} onClose={onClose}
       onNewCoupon={onNewCoupon} newCouponDisabledReason={newCouponDisabledReason} /></View>;
   return <View role="group" accessibilityLabel={title ?? 'Discount'} className="gap-2 px-3 py-2">
     {tabs}

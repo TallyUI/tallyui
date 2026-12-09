@@ -264,6 +264,7 @@ manager.newOrder();
 | Cart | `applyDiscount(lineId, discount)` | Applies a line discount, or an order discount for `null`; returns a refusal (including `DISCOUNTS_UNSUPPORTED`) or `null`. Refuses with `SALE_HAS_PAYMENT` while a payment is taken or in motion and with `SALE_FINISHED` on the receipt. |
 | Cart | `removeDiscount(id)` | Removes a discount. Refuses with `SALE_HAS_PAYMENT` while a payment is taken or in motion and with `SALE_FINISHED` on the receipt. |
 | Cart | `applyCoupon(code)` | Looks up, checks and applies a platform discount code; resolves to a refusal or `null`. Refuses with `SALE_HAS_PAYMENT` while a payment is taken or in motion and with `SALE_FINISHED` on the receipt. |
+| Cart | `applyCouponDetailed(code)` | As `applyCoupon`, but resolves to `{ refusal, code?, params? }` or `null`; `refusal` is the same English `applyCoupon` gives, and `code` and `params` (when the platform's discount codes give them) let a UI translate it. |
 | Cart | `removeCoupon(code)` | Removes an applied coupon; returns a refusal or `null`. Refuses with `SALE_HAS_PAYMENT` while a payment is taken or in motion and with `SALE_FINISHED` on the receipt. |
 | Cart | `repriceCoupons()` | Retries coupon pricing; resolves to a refusal or error, or `null`. Refuses with `SALE_HAS_PAYMENT` while a payment is taken or in motion and with `SALE_FINISHED` on the receipt; stale coupons are not priced again automatically while a payment is live either. |
 | Cart | `setNote(note)` | Sets the note kept with parked carts and sent as the order note; a new sale clears it. |

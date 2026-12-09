@@ -1,8 +1,9 @@
+import type { ReactElement } from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen } from '@testing-library/react';
-import { MoneyFormatProvider } from '@tallyui/core';
+import { act, fireEvent, render, renderHook, screen } from '@testing-library/react';
+import { MoneyFormatProvider, moneyFromDecimalString, useFormatMoney } from '@tallyui/core';
 import { PortalHost } from '@tallyui/primitives';
-import { COUPONS_NEED_CONNECTION, DISCOUNTS_UNSUPPORTED, type AppliedDiscount } from '@tallyui/pos';
+import { COUPONS_NEED_CONNECTION, DISCOUNTS_UNSUPPORTED, type AppliedDiscount, type CouponRefusal } from '@tallyui/pos';
 import { I18nProvider } from '../i18n';
 import { DiscountChips, DiscountForm, discountLabel, parseDiscount, type DiscountCoupon } from '../sale/discount-form';
 
@@ -504,5 +505,87 @@ describe('parseDiscount refuses an ambiguous amount (#1073)', () => {
     fireEvent.change(screen.getByRole('textbox', { name: 'Discount value' }), { target: { value: '1.234,50' } });
     fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
     expect(onApply).toHaveBeenCalledWith({ type: 'fixed', value: 123450 });
+  });
+});
+
+// ADR-102 slice 2b2: a coded refusal shows in the locale's words (v2's keys and English); an unknown code shows its refusal.
+describe('DiscountForm coupon tab coded refusals', () => {
+  const press = (testID: string) => fireEvent.click(screen.getByTestId(testID));
+  const submit = () => screen.getByTestId('add-coupon-submit');
+  async function refuse(refusal: CouponRefusal, wrap: (node: ReactElement) => ReactElement = (node) => node) {
+    const onClose = vi.fn();
+    render(wrap(<><DiscountForm layout="dialog" currency="EUR" onApply={vi.fn()} onClose={onClose}
+      onApplyCoupon={vi.fn().mockResolvedValue(refusal)} coupons={[{ code: 'VIP' }]} /><PortalHost /></>));
+    press('add-discount-kind-coupon');
+    press('add-coupon-combobox'); press('add-coupon-option-VIP');
+    await act(async () => { fireEvent.click(submit()); });
+    expect(onClose).not.toHaveBeenCalled();
+    return screen.getByRole('alert').textContent;
+  }
+  const money = (amount: string) => {
+    const { result } = renderHook(() => useFormatMoney());
+    return result.current(moneyFromDecimalString(amount, 'EUR')!)!;
+  };
+
+  it.each<[string, CouponRefusal['params'], () => string]>([
+    ['not_found', { code: 'vip' }, () => 'Coupon not found'],
+    ['already_applied', { code: 'vip' }, () => 'This coupon is already on the order.'],
+    ['expired', { code: 'vip' }, () => 'This coupon has expired.'],
+    ['usage_limit_reached', { code: 'vip' }, () => 'This coupon has reached its usage limit.'],
+    ['usage_limit_reached_for_customer', { code: 'vip' }, () => 'This customer has already used this coupon the maximum number of times.'],
+    ['minimum_spend_not_met', { code: 'vip', amount: '20.00' }, () => `This coupon needs a minimum spend of ${money('20.00')}.`],
+    ['maximum_spend_exceeded', { code: 'vip', amount: '10.5' }, () => `This coupon only applies to orders of ${money('10.5')} or less.`],
+    ['individual_use', { code: 'VIP' }, () => "VIP can't be combined with other coupons. Remove the others to use it."],
+    ['individual_use_conflict', { code: 'SOLO' }, () => "SOLO is already on the order, and it can't be combined with other coupons."],
+    ['email_required', { code: 'vip' }, () => 'This coupon is restricted to certain customers. Add a customer with an email address to the order first.'],
+    ['email_not_allowed', { code: 'vip' }, () => "This coupon is restricted to certain customers, and this customer's email isn't one of them."],
+    ['not_applicable_to_cart', { code: 'vip' }, () => "This coupon can't be applied to this cart."],
+  ])('C1: %s shows v2\'s English for its key, not the refusal', async (code, params, expected) => {
+    const shown = await refuse({ refusal: 'Some other English', code, params });
+    expect(shown).toBe(expected());
+    expect(shown).not.toContain('Some other English');
+  });
+
+  it('C2: French shows the locale\'s words with the code in them', async () => {
+    const fr = { fr: { 'pos_cart.coupon_rejected_individual_use': '{code} ne peut pas être combiné.' } };
+    expect(await refuse({ refusal: 'x', code: 'individual_use', params: { code: 'VIP' } },
+      (node) => <I18nProvider locale="fr" resources={fr}>{node}</I18nProvider>)).toBe('VIP ne peut pas être combiné.');
+  });
+
+  it('C3: an unknown code shows its refusal as given', async () => {
+    expect(await refuse({ refusal: 'Store says no', code: 'mystery' })).toBe('Store says no');
+  });
+
+  // #2001 review F2: a spend limit in the dialog's currency; extra trailing zeros are cut, anything else shows as given.
+  const minor = (amount: number, currency: string) => {
+    const { result } = renderHook(() => useFormatMoney());
+    return result.current({ amount, currency })!;
+  };
+  it.each<[number, string, string | number | undefined, () => string]>([
+    [1, 'USD', '20.00', () => minor(2000, 'USD')],
+    [2, 'USD', '20.5', () => minor(2050, 'USD')],
+    [3, 'USD', '20.005', () => '20.005'],
+    [4, 'JPY', '500.00', () => minor(500, 'JPY')],
+    [5, 'JPY', '500', () => minor(500, 'JPY')],
+    [6, 'JPY', '500.50', () => '500.50'],
+    [7, 'KWD', '1.250', () => minor(1250, 'KWD')],
+    [8, 'KWD', '1.25', () => minor(1250, 'KWD')],
+    [9, 'USD', 20, () => minor(2000, 'USD')],
+    [10, 'USD', undefined, () => ''],
+    [11, 'KWD', '1.2500', () => minor(1250, 'KWD')],
+    [12, 'USD', '20.000.5', () => '20.000.5'],
+    [13, 'JPY', '500.00.5', () => '500.00.5'],
+    [14, 'KWD', '1.2550', () => minor(1255, 'KWD')],
+    [15, 'USD', '20.990', () => minor(2099, 'USD')],
+  ])('C6 row %i: %s minimum spend %j', async (_row, currency, amount, expected) => {
+    const onClose = vi.fn();
+    const params = amount === undefined ? { code: 'x' } : { code: 'x', amount };
+    render(<><DiscountForm layout="dialog" currency={currency} onApply={vi.fn()} onClose={onClose}
+      onApplyCoupon={vi.fn().mockResolvedValue({ refusal: 'x', code: 'minimum_spend_not_met', params })} coupons={[{ code: 'VIP' }]} /><PortalHost /></>);
+    press('add-discount-kind-coupon');
+    press('add-coupon-combobox'); press('add-coupon-option-VIP');
+    await act(async () => { fireEvent.click(submit()); });
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByRole('alert').textContent).toBe(`This coupon needs a minimum spend of ${expected()}.`);
   });
 });

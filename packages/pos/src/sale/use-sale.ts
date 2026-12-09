@@ -36,7 +36,7 @@ import type { CatalogueEntry } from './catalogue';
 import { addEntryToCart, CartError, entryLineName } from './cart';
 import { stockRefusal, stockWarning } from './stock-guard';
 import { productCategories } from '../product/categories';
-import { COUPONS_UNSUPPORTED, type SaleDiscountCodes, type SaleDiscountState } from './discount-codes';
+import { asCouponRefusal, COUPONS_UNSUPPORTED, type CouponRefusal, type SaleDiscountCodes, type SaleDiscountState } from './discount-codes';
 
 /** Logs a throw from onSaleCompleted for a confirmed pending completion newSale() has abandoned (Continue): nothing else would ever surface it. */
 export const saleLogger = createLogger('sale');
@@ -141,6 +141,10 @@ export type VoidRefusal = 'sale_finished' | 'after_close' | 'leg_locked' | 'savi
 export const SALE_FINISHED = 'This sale is finished. Start a new sale to change it.';
 /** startTender and complete() refuse with this while the order's store-priced coupons are stale or being priced again (TallyUI#710). */
 export const COUPONS_REPRICING = 'Coupon prices are being checked; try again in a moment';
+/** applyCoupon's refusal of an empty code (after trimming). */
+export const COUPON_CODE_EMPTY = 'Enter a coupon code';
+/** applyCoupon's refusal when the sale was swapped or finished while its code was being looked up. */
+export const COUPON_SALE_CHANGED = 'The sale changed while the coupon was being checked; apply it again';
 /** Coupon changes refuse with this while a store-priced coupon is carried. */
 export const COUPON_CARRIED = "The store refused this sale's coupon, so it is carried at the amount charged. Coupons can't be added or removed on this sale.";
 /** Tender and completion refuse with this after a carried coupon's pricing basis changes. */
@@ -468,7 +472,8 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
           asked = b.getSnapshot();
           const result = await codes.find(code, discountState(asked, kept));
           if ('refusal' in result && result.transient) return stop(result.refusal);
-          const reason = 'refusal' in result ? result.refusal : codes.check(code, result.found, discountState(b.getSnapshot(), kept));
+          const checked = 'refusal' in result ? result.refusal : codes.check(code, result.found, discountState(b.getSnapshot(), kept));
+          const reason = checked === null ? null : asCouponRefusal(checked).refusal;
           if (reason === null) kept.set(code, (result as { found: unknown }).found);
           else messages.push(`Coupon ${code} was removed: ${reason}.`);
         }
@@ -1108,24 +1113,31 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     removeDiscount(id: string) { if (!editRefusal()) builderNow.current.removeDiscount(id); },
     /** ADR-077: looks up, checks and applies a discount code through the platform's discount codes; resolves to the refusal to show, or null once applied. */
     async applyCoupon(code: string): Promise<string | null> {
-      const held = editRefusal(); if (held) return held;
-      if (builderNow.current.getSnapshot().taxExempt && opts.capabilities?.taxExemptCoupons !== true) return TAX_EXEMPT_COUPONS;
-      if (carriedCoupon()) return COUPON_CARRIED;
-      if (keptCodes()) return COUPONS_REPRICING;
+      return (await result.applyCouponDetailed(code))?.refusal ?? null;
+    },
+    /**
+     * ADR-102: applyCoupon, resolving to the refusal as a CouponRefusal (or null once applied): `refusal` is the same English
+     * applyCoupon gives; `code` and `params`, when the platform's discount codes give them, let a UI translate it.
+     */
+    async applyCouponDetailed(code: string): Promise<CouponRefusal | null> {
+      const held = editRefusal(); if (held) return { refusal: held };
+      if (builderNow.current.getSnapshot().taxExempt && opts.capabilities?.taxExemptCoupons !== true) return { refusal: TAX_EXEMPT_COUPONS };
+      if (carriedCoupon()) return { refusal: COUPON_CARRIED };
+      if (keptCodes()) return { refusal: COUPONS_REPRICING };
       const codes = codesFor();
-      if (!codes) return COUPONS_UNSUPPORTED;
+      if (!codes) return { refusal: COUPONS_UNSUPPORTED };
       const builder = builderNow.current, normalized = code.trim().toLowerCase();
-      if (!normalized) return 'Enter a coupon code';
+      if (!normalized) return { refusal: COUPON_CODE_EMPTY };
       const result = await codes.find(normalized, discountState(builder.getSnapshot(), applied.current));
-      if ('refusal' in result) return result.refusal;
-      const heldNow = editRefusal(); if (heldNow) return heldNow;
-      if (builderNow.current.getSnapshot().taxExempt && opts.capabilities?.taxExemptCoupons !== true) return TAX_EXEMPT_COUPONS;
-      if (builderNow.current !== builder || stageNow.current.kind === 'receipt') return 'The sale changed while the coupon was being checked; apply it again';
+      if ('refusal' in result) return result;
+      const heldNow = editRefusal(); if (heldNow) return { refusal: heldNow };
+      if (builderNow.current.getSnapshot().taxExempt && opts.capabilities?.taxExemptCoupons !== true) return { refusal: TAX_EXEMPT_COUPONS };
+      if (builderNow.current !== builder || stageNow.current.kind === 'receipt') return { refusal: COUPON_SALE_CHANGED };
       const refusal = codes.check(normalized, result.found, discountState(builder.getSnapshot(), applied.current));
-      if (refusal !== null) return refusal;
+      if (refusal !== null) return asCouponRefusal(refusal);
       const next = new Map([...applied.current, [normalized, result.found]]);
       const refused = refusalOf(() => { codes.apply(builder, discountState(builder.getSnapshot(), next)); return null; });
-      if (refused !== null) return refused;
+      if (refused !== null) return { refusal: refused };
       applied.current.set(normalized, result.found);
       appliedWith.current = codes;
       generation.current++;
@@ -1850,7 +1862,8 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
               const result = await codes.find(code, discountState(builder.getSnapshot(), kept));
               if ('refusal' in result) reason = result.refusal;
               else {
-                reason = codes.check(code, result.found, discountState(builder.getSnapshot(), kept));
+                const checked = codes.check(code, result.found, discountState(builder.getSnapshot(), kept));
+                reason = checked === null ? null : asCouponRefusal(checked).refusal;
                 if (reason === null) try { codes.apply(builder, discountState(builder.getSnapshot(), new Map([...kept, [code, result.found]]))); kept.set(code, result.found); }
                 catch (error) { if (error instanceof Error) reason = error.message; else throw error; }
               }

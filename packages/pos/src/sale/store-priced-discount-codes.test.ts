@@ -55,7 +55,7 @@ describe('createStorePricedDiscountCodes (#710)', () => {
     const { builder, line } = sale();
     const { accepted } = await applyAll(builder, line, { a: 100 });
     const price = vi.fn<Price>();
-    expect(await createStorePricedDiscountCodes({ price }).find('a', state(builder, accepted))).toEqual({ refusal: 'Coupon a is already applied' });
+    expect(await createStorePricedDiscountCodes({ price }).find('a', state(builder, accepted))).toEqual({ refusal: 'Coupon a is already applied', code: 'already_applied', params: { code: 'a' } });
     expect(price).not.toHaveBeenCalled();
   });
 

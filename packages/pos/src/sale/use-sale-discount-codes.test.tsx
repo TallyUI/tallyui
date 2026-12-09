@@ -149,4 +149,12 @@ describe('useSale discount codes', () => {
     });
     expect(codes.apply).not.toHaveBeenCalled();
   });
+
+  it('P6: a check that returns a plain string resolves uncoded from applyCouponDetailed', async () => {
+    const codes = fake();
+    codes.check.mockReturnValue('Needs two items');
+    const { result } = renderSale(codes);
+    await act(async () => { expect(await result.current.applyCouponDetailed('x')).toStrictEqual({ refusal: 'Needs two items' }); });
+    expect(codes.apply).not.toHaveBeenCalled();
+  });
 });

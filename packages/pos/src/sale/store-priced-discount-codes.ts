@@ -1,5 +1,5 @@
 import { couponPricingBasis, type StorePricedCoupon } from '../order';
-import { COUPONS_NEED_CONNECTION, type SaleDiscountCodes, type SaleDiscountState } from './discount-codes';
+import { COUPONS_NEED_CONNECTION, type CouponRefusal, type SaleDiscountCodes, type SaleDiscountState } from './discount-codes';
 
 /** What one `price` call gave (TallyUI#710): the codes priced, in order, their amounts, and the order's couponPricingBasis before the call. */
 export interface StorePricedCodePricing { codes: readonly string[]; priced: ReadonlyMap<string, StorePricedCoupon>; basis: string }
@@ -10,11 +10,12 @@ export interface StorePricedDiscountCodesOptions {
   supports?: SaleDiscountCodes['supports'];
   /**
    * Prices `codes` (the accepted codes in order, then the new one) against `sale.order`'s lines and discounts:
-   * the store's amount per line for every code, or the refusal to show. Rejects when the store cannot be reached.
+   * the store's amount per line for every code, or the refusal to show (a `code` lets a UI translate it, ADR-102).
+   * Rejects when the store cannot be reached.
    * The order's own coupon figures may be stale; price from the inputs couponPricingBasis lists, never from them.
    */
   price(codes: readonly string[], sale: SaleDiscountState<StorePricedAccepted>):
-    Promise<{ priced: ReadonlyMap<string, StorePricedCoupon> } | { refusal: string }>;
+    Promise<{ priced: ReadonlyMap<string, StorePricedCoupon> } | CouponRefusal>;
 }
 
 // A basis couponPricingBasis' JSON never equals: the order shows stale until its codes are priced again.
@@ -28,7 +29,7 @@ export function createStorePricedDiscountCodes(options: StorePricedDiscountCodes
   return {
     supports: options.supports ?? (() => true),
     async find(code, sale) {
-      if (sale.accepted.has(code)) return { refusal: `Coupon ${code} is already applied` };
+      if (sale.accepted.has(code)) return { refusal: `Coupon ${code} is already applied`, code: 'already_applied', params: { code } };
       const basis = couponPricingBasis(sale.order), codes = [...sale.accepted.keys(), code];
       let result: Awaited<ReturnType<StorePricedDiscountCodesOptions['price']>>;
       try { result = await options.price(codes, sale); }

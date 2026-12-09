@@ -9,7 +9,7 @@ import type { TaxRounding } from '@tallyui/core';
 import { orderDraftSchema } from '../order';
 import { TaxProvider } from '../tax';
 import { catalogueEntries } from './catalogue';
-import { COUPONS_NEED_CONNECTION } from './discount-codes';
+import { COUPONS_NEED_CONNECTION, type CouponRefusal } from './discount-codes';
 import { createStorePricedDiscountCodes, type StorePricedDiscountCodesOptions } from './store-priced-discount-codes';
 import { createDiscountCodes } from './woocommerce/discount-codes';
 import { COUPONS_REPRICING, useSale } from './use-sale';
@@ -230,5 +230,17 @@ describe('useSale store-priced coupon re-pricing (#710)', () => {
     expect(result.current.order).not.toHaveProperty('couponPricesStale');
     expect(result.current.order.coupons).toEqual([expect.objectContaining({ code: 'ten', discountMinor: 200 })]);
     expect(find).toHaveBeenCalledTimes(1);
+  });
+
+  // ADR-102 slice 2b2: a coded check refusal reaches the removal message as its English, byte for byte.
+  it('P7: re-price puts a coded check refusal in the removal message as its English', async () => {
+    const shop = store(), checked = new Map<string, CouponRefusal>();
+    const { result, line } = renderSale({ ...shop.codes, check: (code) => checked.get(code) ?? null });
+    await apply(result, 'a', 'b');
+    checked.set('a', { refusal: 'Promotion A has ended', code: 'expired', params: { code: 'a' } });
+    act(() => result.current.setQuantity(line, 2));
+    await settle();
+    expect(result.current.error).toBe('Coupon a was removed: Promotion A has ended.');
+    expect(amounts(result)).toEqual([['b', 100]]);
   });
 });
