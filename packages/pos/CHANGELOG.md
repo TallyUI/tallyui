@@ -1,5 +1,18 @@
 # @tallyui/pos
 
+## 6.20.0
+
+### Minor Changes
+
+- c7a970b: Coupon refusals now carry a code: `sale.applyCouponDetailed(code)` resolves to `{ refusal, code?, params? }` (the same English `applyCoupon` gives), and DiscountForm's `onApplyCoupon` may resolve that object, so the Coupon tab shows a coded refusal in the locale's words (ADR-102). The English Coupon-tab wording for coded refusals now follows WCPOS v2's.
+- 21f0698: The till product columns show stock as the stock status badge, both under the name and in the Stock column, so Out of Stock and On Backorder show and untracked stock reads In Stock. A Categories column, off by default, joins the category names and sorts by them; `TABLE_COLUMN_CHOICES` gains `category` (a stored value without it reads `category: false`), and `CatalogueSettingsForm` gets its switch.
+- 96fc0bb: `useProductEdit` commits the catalogue fields name, sku, status, categories and meta, and notices from a meta commit carry its `key`.
+
+### Patch Changes
+
+- 796da21: A server-terminal `unknown_payment` answer, and a `declined` answer to a cancel, no longer release a held leg (#1944). The leg stays held: the void reports `ok: false`, Check payment and collect report the payment state as unknown and keep the payment intent. After checking with the card provider, the cashier releases the leg by hand with Release payment, which asks for confirmation and names the payment intent.
+  - @tallyui/core@6.20.0
+
 ## 6.19.0
 
 ### Minor Changes

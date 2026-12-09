@@ -1,5 +1,15 @@
 # @tallyui/theme
 
+## 6.20.0
+
+### Minor Changes
+
+- 8dd0fbf: New `selected` and `selected-foreground` colour tokens (WCPOS v2's segmented-control selection). `ToggleGroup attached` now draws v2's SegmentedControl: equal `flex-1` halves, the pressed item filled `bg-selected` with `text-selected-foreground`, the others `text-muted-foreground`; Add Discount's Quick discount / Coupon tabs use it (#1876). Apps with their own theme variants add `--color-selected` and `--color-selected-foreground` to each variant.
+
+### Patch Changes
+
+- dc561e9: `JsonTree`'s `copyOnHover` hides its copy buttons only on devices that can hover (a new `can-hover` variant in the theme's tokens), so touch-only web browsers always show them.
+
 ## 6.19.0
 
 ## 6.18.0
