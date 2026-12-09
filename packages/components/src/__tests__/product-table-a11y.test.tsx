@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { Text } from 'react-native';
+import { Platform, Text } from 'react-native';
 import { ProductTable, type ProductTableColumn } from '../product/product-table';
 
 // #2011: a pressable row keeps role row, so no button wraps the row or its cells.
@@ -43,6 +43,44 @@ describe('ProductTable row a11y', () => {
     fireEvent.click(screen.getByText('Apple'));
     expect(onSelect).toHaveBeenCalledTimes(1);
     expect(onSelect).toHaveBeenCalledWith(items[0]);
+  });
+
+  // #2045: react-native-web presses only button-like targets on Space, so the row handles Space itself.
+  it('A5: Space on the row without add button calls onSelect once and prevents the default', () => {
+    const onSelect = vi.fn();
+    render(<ProductTable items={items} columns={columns} onSelect={onSelect} />);
+    expect(fireEvent.keyDown(screen.getByTestId('product-row-1'), { key: ' ' })).toBe(false);
+    expect(onSelect).toHaveBeenCalledTimes(1);
+    expect(onSelect).toHaveBeenCalledWith(items[0]);
+  });
+
+  it('A6: a repeated Space, or Space on an element inside the row, does not call onSelect', () => {
+    const onSelect = vi.fn();
+    render(<ProductTable items={items} columns={columns} onSelect={onSelect} />);
+    fireEvent.keyDown(screen.getByTestId('product-row-1'), { key: ' ', repeat: true });
+    fireEvent.keyDown(screen.getByText('Apple'), { key: ' ' });
+    expect(onSelect).not.toHaveBeenCalled();
+  });
+
+  it('A7: with showAddButton Space on the row does not call onSelect', () => {
+    const onSelect = vi.fn();
+    render(<ProductTable items={items} columns={columns} onSelect={onSelect} showAddButton />);
+    fireEvent.keyDown(screen.getByTestId('product-row-1'), { key: ' ' });
+    expect(onSelect).not.toHaveBeenCalled();
+  });
+
+  it('A8: on native the selectable row without add button is a button; with showAddButton it stays a row', () => {
+    const os = Platform.OS;
+    try {
+      (Platform as { OS: string }).OS = 'ios';
+      render(<ProductTable items={items} columns={columns} onSelect={() => {}} />);
+      expect(screen.getByTestId('product-row-1').getAttribute('role')).toBe('button');
+      cleanup();
+      render(<ProductTable items={items} columns={columns} onSelect={() => {}} showAddButton />);
+      expect(screen.getByTestId('product-row-1').getAttribute('role')).toBe('row');
+    } finally {
+      (Platform as { OS: string }).OS = os;
+    }
   });
 
   it('A4: without onSelect nothing is pressable and the row has role row', () => {
