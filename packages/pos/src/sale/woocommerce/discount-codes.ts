@@ -1,15 +1,15 @@
 import { minorUnitDigits, woocommerceCoupons } from '@tallyui/core';
 import type { SaleDiscountCodes } from '../discount-codes';
-import { couponLineItems, couponRefusal, wooCustomerId, type SaleCoupon, type SaleCouponSource } from './coupons';
+import { couponLineItems, couponRefusalDetailed, wooCustomerId, type SaleCoupon, type SaleCouponSource } from './coupons';
 
 /** WooCommerce coupons as the sale's discount codes (ADR-077): the source's coupons, checked by woocommerceCoupons.validateCoupon. */
 export function createDiscountCodes(source: SaleCouponSource): SaleDiscountCodes<SaleCoupon> {
   return {
     supports: ({ rounding }) => rounding?.granularity === 'woocommerce',
     async find(code, sale) {
-      if (sale.accepted.has(code)) return { refusal: couponRefusal(code, { code: 'already_applied' }) };
+      if (sale.accepted.has(code)) return couponRefusalDetailed(code, { code: 'already_applied' });
       const coupon = await source.find(code);
-      return coupon === null ? { refusal: `Coupon ${code} does not exist` } : { found: coupon };
+      return coupon === null ? { refusal: `Coupon ${code} does not exist`, code: 'not_found', params: { code } } : { found: coupon };
     },
     check(code, coupon, sale) {
       const snapshot = sale.order;
@@ -19,7 +19,7 @@ export function createDiscountCodes(source: SaleCouponSource): SaleDiscountCodes
         cartSubtotal: snapshot.display.subtotalMinor / 10 ** minorUnitDigits(snapshot.currency),
         customerEmail: snapshot.customer?.email ?? '', customerId: wooCustomerId(snapshot.customer), now: Date.now(),
       });
-      return validation.valid ? null : couponRefusal(code, validation.rejection);
+      return validation.valid ? null : couponRefusalDetailed(code, validation.rejection);
     },
     apply(builder, sale) {
       const context = { configs: woocommerceCoupons.toCouponConfigs([...sale.accepted.keys()], sale.accepted),

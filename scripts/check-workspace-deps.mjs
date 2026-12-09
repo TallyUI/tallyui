@@ -148,6 +148,8 @@ const COMPONENTS_POS_ALLOWLIST = new Set([
   'ACTIVE_SALE_HAS_PAYMENT', 'ADDRESS_ZONE_UNKNOWN', 'AFTER_CLOSE_PAYMENTS_CHANGED', 'COUPONS_NEED_CONNECTION', 'COUPONS_UNSUPPORTED',
   'PARKED_PAYMENT_IN_MOTION', 'REOPENED_NOT_LOADED', 'SPLIT_FIXED_DISCOUNT', 'SPLIT_PART_QUANTITY', 'STORE_ORDER_OPEN_HERE',
   'TAX_EXEMPT_REOPEN_REFUSED', 'TAX_IDS_INVALID',
+  // ADR-102 slice 2b2: coupon refusal constants; pure strings.
+  'COUPON_CODE_EMPTY', 'COUPON_SALE_CHANGED',
   // #1982 fix1: the discard pay-back's leg refusal, a pure string builder (no hook, no store) sale-error-text maps to its keys.
   'discardLegNotRefundable',
 ]);

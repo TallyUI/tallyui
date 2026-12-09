@@ -6,6 +6,17 @@ export const COUPONS_UNSUPPORTED = "This store's plugin does not support coupons
 /** A store-priced code's transient refusal (TallyUI#710): the store could not be asked, so the code was neither priced nor refused. */
 export const COUPONS_NEED_CONNECTION = 'Coupons need a connection to the store';
 
+/**
+ * A coupon refusal (ADR-102): `refusal` is the English sentence, unchanged; `code` and `params` let a UI translate it,
+ * and a UI that does not know the code shows `refusal`.
+ */
+export type CouponRefusal = { refusal: string; code?: string; params?: Readonly<Record<string, string | number>> };
+
+/** A refusal string as an uncoded CouponRefusal; a CouponRefusal as it is. */
+export function asCouponRefusal(refusal: string | CouponRefusal): CouponRefusal {
+  return typeof refusal === 'string' ? { refusal } : refusal;
+}
+
 /** What a platform's discount codes see of the sale (ADR-077 amendment 3). */
 export interface SaleDiscountState<Accepted> {
   /** The sale as it stands. */
@@ -29,9 +40,9 @@ export interface SaleDiscountCodes<Accepted = unknown> {
    * Looks up a trimmed, lower-case code: what was found, or the refusal to show. `transient: true` means the store
    * could not be asked (no connection, say), not that it refused the code; the WooCommerce codes never set it.
    */
-  find(code: string, sale: SaleDiscountState<Accepted>): Promise<{ found: Accepted } | { refusal: string; transient?: true }>;
-  /** Checks a found code against the sale; the refusal to show, or null when it may be applied. */
-  check(code: string, found: Accepted, sale: SaleDiscountState<Accepted>): string | null;
+  find(code: string, sale: SaleDiscountState<Accepted>): Promise<{ found: Accepted } | (CouponRefusal & { transient?: true })>;
+  /** Checks a found code against the sale; the refusal to show (a string, or a coded CouponRefusal), or null when it may be applied. */
+  check(code: string, found: Accepted, sale: SaleDiscountState<Accepted>): string | CouponRefusal | null;
   /** Puts `sale.accepted`'s codes, in order, on the builder; throws an Error whose message is the refusal. */
   apply(builder: OrderBuilder, sale: SaleDiscountState<Accepted>): void;
   /** Called once, before a parked sale's codes are looked up again by `resume()`. */

@@ -1,5 +1,6 @@
 import { minorUnitDigits, woocommerceCoupons } from '@tallyui/core';
 import type { LineItem } from '../../order';
+import type { CouponRefusal } from '../discount-codes';
 
 /** The WooCommerce customer id a coupon check compares: a safe integer above zero, else null (the email is used instead). */
 export function wooCustomerId(customer: { id?: string } | null | undefined): number | null {
@@ -31,6 +32,16 @@ export function couponRefusal(code: string, rejection: woocommerceCoupons.Coupon
     case 'email_not_allowed': return `This customer's email address cannot use coupon ${code}`;
     case 'not_applicable_to_cart': return `Coupon ${code} does not apply to anything in this sale`;
   }
+}
+/**
+ * couponRefusal's sentence with the validator's code and params (ADR-102), so a UI can translate it. `params.code` is the
+ * coupon being applied, except for `individual_use_conflict`, where it is the coupon already applied (as v2 reads it).
+ */
+export function couponRefusalDetailed(code: string, rejection: woocommerceCoupons.CouponRejection): CouponRefusal {
+  const params = rejection.code === 'individual_use_conflict'
+    ? { ...rejection.params }
+    : { ...rejection.params, code };
+  return { refusal: couponRefusal(code, rejection), code: rejection.code, params };
 }
 /** The sale's product lines in the validator's shape (major units); custom lines count as product 0. */
 export function couponLineItems(lines: readonly LineItem[], currency: string,

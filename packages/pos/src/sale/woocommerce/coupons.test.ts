@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { createOrderBuilder } from '../../order';
-import { couponLineItems, couponRefusal } from './coupons';
+import type { woocommerceCoupons } from '@tallyui/core';
+import type { SaleDiscountState } from '../discount-codes';
+import { couponLineItems, couponRefusal, type SaleCoupon } from './coupons';
+import { createDiscountCodes } from './discount-codes';
 
 describe('couponRefusal', () => {
   it.each([
@@ -45,5 +48,54 @@ describe('couponLineItems', () => {
 
   it.each(['custom:1', '-1', '1.5', '9007199254740992'])('maps unsafe product id %s to zero', (productId) => {
     expect(couponLineItems([{ ...line, productId }], 'GBP', new Map())[0]).toMatchObject({ product_id: 0, categories: [] });
+  });
+});
+
+// ADR-102 slice 2b2: the Woo discount codes' refusals carry the validator's code and params beside couponRefusal's English.
+describe('createDiscountCodes coded refusals', () => {
+  const wooCoupon = (code = 'ten', extra: Partial<SaleCoupon> = {}): SaleCoupon => ({ id: 101, code, discount_type: 'percent', amount: '10', ...extra });
+  function sale(accepted: [string, SaleCoupon][] = [], email?: string): SaleDiscountState<SaleCoupon> {
+    const builder = createOrderBuilder({ currency: 'GBP', taxContext: { pricesIncludeTax: false, getTaxRatePpm: () => 0 } });
+    builder.addLine({ productId: '10', name: 'Shirt', unitPrice: { amount: 1250, currency: 'GBP' }, quantity: 2 });
+    if (email !== undefined) builder.setCustomer({ id: '', name: 'Guest', email });
+    return { order: builder.getSnapshot(), accepted: new Map(accepted), categories: new Map(), settings: {} };
+  }
+
+  it('P1: find on an unknown code gives the coded not_found refusal, with the English unchanged', async () => {
+    const codes = createDiscountCodes({ find: async () => null, productCategories: async () => new Map() });
+    expect(await codes.find('x', sale())).toEqual({ refusal: 'Coupon x does not exist', code: 'not_found', params: { code: 'x' } });
+  });
+
+  it('find on an applied code gives the coded already_applied refusal', async () => {
+    const codes = createDiscountCodes({ find: async () => wooCoupon(), productCategories: async () => new Map() });
+    expect(await codes.find('ten', sale([['ten', wooCoupon()]]))).toEqual(
+      { refusal: 'Coupon ten is already applied', code: 'already_applied', params: { code: 'ten' } });
+  });
+
+  const solo = wooCoupon('solo', { id: 102, individual_use: true }), other = wooCoupon('other', { id: 103 });
+  it.each<[woocommerceCoupons.CouponRejection, Partial<SaleCoupon>, [string, SaleCoupon][], string | undefined]>([
+    [{ code: 'already_applied' }, {}, [['ten', wooCoupon()]], undefined],
+    [{ code: 'expired' }, { date_expires_gmt: '2000-01-01T00:00:00' }, [], undefined],
+    [{ code: 'usage_limit_reached' }, { usage_limit: 1, usage_count: 1 }, [], undefined],
+    [{ code: 'usage_limit_reached_for_customer' }, { usage_limit_per_user: 1, used_by: ['buyer@example.com'] }, [], 'buyer@example.com'],
+    [{ code: 'minimum_spend_not_met', params: { amount: '50.00' } }, { minimum_amount: '50.00' }, [], undefined],
+    [{ code: 'maximum_spend_exceeded', params: { amount: '10.00' } }, { maximum_amount: '10.00' }, [], undefined],
+    [{ code: 'individual_use', params: { code: 'ten' } }, { individual_use: true }, [['other', other]], undefined],
+    [{ code: 'individual_use_conflict', params: { code: 'solo' } }, {}, [['solo', solo]], undefined],
+    [{ code: 'email_required' }, { email_restrictions: ['vip@example.com'] }, [], undefined],
+    [{ code: 'email_not_allowed' }, { email_restrictions: ['vip@example.com'] }, [], 'buyer@example.com'],
+    [{ code: 'not_applicable_to_cart' }, { product_ids: [999] }, [], undefined],
+  ])('P2: check gives couponRefusal\'s English with code and params for %j', (rejection, extra, accepted, email) => {
+    const codes = createDiscountCodes({ find: async () => null, productCategories: async () => new Map() });
+    const refused = codes.check('ten', wooCoupon('ten', extra), sale(accepted, email));
+    expect(refused).not.toBeNull();
+    expect(typeof refused).toBe('object');
+    const coded = refused as Exclude<typeof refused, string | null>;
+    expect(coded.refusal).toBe(couponRefusal('ten', rejection));
+    expect(coded.code).toBe(rejection.code);
+    if (rejection.params?.amount !== undefined) expect(coded.params?.amount).toBe(rejection.params.amount);
+    // individual_use names the coupon being applied; the conflict names the one already applied.
+    if (rejection.code === 'individual_use') expect(coded.params?.code).toBe('ten');
+    if (rejection.code === 'individual_use_conflict') expect(coded.params?.code).toBe('solo');
   });
 });
