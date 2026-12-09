@@ -412,6 +412,102 @@ describe('versioned cash rounding', () => {
   const roundingRefusal = 'This order has cash rounding, so it cannot be refunded to its own payment only.';
   const onlyAvailable = { title: 'Card', available: true, only: true };
 
+  describe('own-payment-only remainder share (#2026)', () => {
+    const pair = { ...base, lines: [{ id: 'a', name: 'Mug', quantity: 2, totalMinor: 236, taxMinor: 0 }] };
+
+    async function confirmShare({ onConfirm }: ReturnType<typeof renderForm>, expectedMinor: number) {
+      fireEvent.change(screen.getByTestId('refund-reason'), { target: { value: 'Damaged' } });
+      expect(screen.getByTestId('refund-submit').textContent).toContain(eur(expectedMinor));
+      fireEvent.click(screen.getByTestId('refund-submit'));
+      expect(screen.getByTestId('refund-confirm-text').textContent).toContain(eur(expectedMinor));
+      const previous = onConfirm.mock.calls.length;
+      await act(async () => { fireEvent.click(screen.getByTestId('refund-confirm')); });
+      expect(onConfirm).toHaveBeenCalledTimes(previous + 1);
+      const payload: RefundFormValue = onConfirm.mock.calls[previous][0];
+      return payload;
+    }
+
+    for (const [label, lineMinor, share] of [['R1', 236, -1], ['R2', 234, 1]] as const) {
+      it.each([1, 2] as const)(`${label} shows and submits the emptying total with share ${share} (v%s)`, async (version) => {
+        const form = renderForm({ ...pair, lines: [{ ...pair.lines[0]!, totalMinor: lineMinor }], orderTotalMinor: 235,
+          remainderShareMinor: share, refundVersion: version, originalMethod: onlyAvailable });
+        plus('a');
+        plus('a');
+        expect(screen.getByTestId('refund-total').textContent).toBe(eur(235));
+        expect(screen.getByTestId('refund-remainder').textContent).toBe(eur(share));
+        const payload = await confirmShare(form, 235);
+        expect(payload).toMatchObject({ totalMinor: 235, adjustmentMinor: 0, destination: 'original_method' });
+        expect(screen.getByTestId('refund-total').textContent).toBe(eur(payload.totalMinor));
+        expect('cashRoundingMinor' in payload).toBe(false);
+        if (version === 2) expect(refundPayloadErrors({ ...ids, ...payload }, 2)).toEqual([]);
+      });
+    }
+
+    it('R3 submits the same payload for a zero or absent share', async () => {
+      const props = { ...pair, orderTotalMinor: 236, refundVersion: 2, originalMethod: onlyAvailable } as const;
+      const zero = renderForm({ ...props, remainderShareMinor: 0 });
+      plus('a');
+      plus('a');
+      expect(screen.queryByTestId('refund-remainder')).toBeNull();
+      const payload = await confirmed(zero);
+      cleanup();
+      const absent = renderForm(props);
+      plus('a');
+      plus('a');
+      expect(screen.queryByTestId('refund-remainder')).toBeNull();
+      expect(await confirmed(absent)).toStrictEqual(payload);
+    });
+
+    it('R4 ignores the share on a non-emptying refund', async () => {
+      const form = renderForm({ ...pair, orderTotalMinor: 236, remainderShareMinor: -1, refundVersion: 2, originalMethod: onlyAvailable });
+      plus('a');
+      expect(screen.getByTestId('refund-total').textContent).toBe(eur(118));
+      expect(screen.queryByTestId('refund-remainder')).toBeNull();
+      expect((await confirmShare(form, 118)).totalMinor).toBe(118);
+    });
+
+    it('R5 still refuses sale cash rounding when a share is supplied', () => {
+      const { onConfirm } = renderForm({ ...pair, orderTotalMinor: 234, cashRoundingMinor: -2, remainderShareMinor: -1,
+        refundVersion: 2, originalMethod: onlyAvailable });
+      plus('a');
+      plus('a');
+      fireEvent.change(screen.getByTestId('refund-reason'), { target: { value: 'Damaged' } });
+      expect(screen.getByTestId('refund-invalid').textContent).toBe(roundingRefusal);
+      expect((screen.getByTestId('refund-submit') as HTMLButtonElement).disabled).toBe(true);
+      fireEvent.click(screen.getByTestId('refund-submit'));
+      expect(onConfirm).not.toHaveBeenCalled();
+    });
+
+    it('R6 ignores the share when the cashier can choose a destination', async () => {
+      const form = renderForm({ ...pair, orderTotalMinor: 236, remainderShareMinor: -1, refundVersion: 2,
+        originalMethod: { title: 'Card', available: true } });
+      plus('a');
+      plus('a');
+      expect(screen.getByTestId('refund-total').textContent).toBe(eur(236));
+      expect(screen.queryByTestId('refund-remainder')).toBeNull();
+      expect((await confirmShare(form, 236)).totalMinor).toBe(236);
+    });
+
+    it('R7 refuses a non-integer share without displaying it', () => {
+      renderForm({ ...pair, orderTotalMinor: 236, remainderShareMinor: 0.5, refundVersion: 2, originalMethod: onlyAvailable });
+      plus('a');
+      plus('a');
+      fireEvent.change(screen.getByTestId('refund-reason'), { target: { value: 'Damaged' } });
+      expect(screen.getByTestId('refund-invalid').textContent).toBe('The remainder share must be a whole number of minor units.');
+      expect((screen.getByTestId('refund-submit') as HTMLButtonElement).disabled).toBe(true);
+      expect(screen.queryByTestId('refund-remainder')).toBeNull();
+    });
+
+    it('R8 refuses a share that exceeds the remaining refund amount', () => {
+      renderForm({ ...pair, orderTotalMinor: 236, remainderShareMinor: 1, refundVersion: 2, originalMethod: onlyAvailable });
+      plus('a');
+      plus('a');
+      fireEvent.change(screen.getByTestId('refund-reason'), { target: { value: 'Damaged' } });
+      expect(screen.getByTestId('refund-invalid').textContent).toBe(`You can refund at most ${eur(236)}.`);
+      expect((screen.getByTestId('refund-submit') as HTMLButtonElement).disabled).toBe(true);
+    });
+  });
+
   it.each([[102, 100, -2], [103, 105, 2]] as const)('own-payment-only refuses an order with cash rounding (%i)', (lineMinor, orderTotalMinor, cashRoundingMinor) => {
     const { onConfirm } = renderForm({
       ...base, lines: [{ ...mug, totalMinor: lineMinor }], orderTotalMinor, cashRoundingMinor, refundVersion: 2, originalMethod: onlyAvailable,

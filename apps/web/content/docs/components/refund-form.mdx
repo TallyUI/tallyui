@@ -33,7 +33,7 @@ import { RefundForm } from '@tallyui/components';
 - A cash refund that is not a multiple of `cashIncrementMinor` shows a one-line notice; the refund itself is not rounded and the notice does not prevent confirmation.
 - Confirmation requires a non-blank reason.
 - The destination defaults to `original_method` when `originalMethod.available` is true, and to `cash` otherwise.
-- With `originalMethod.only` the form shows only "Refund to" followed by the method's title, offers no cash, sends `original_method`, carries no cash rounding and shows no cash-step notice. When `available` is false it shows the unavailable sentence and cannot be confirmed. An order with a non-zero `cashRoundingMinor` is refused in this mode. Render the form only once `only` is known, because before that the cashier can pick cash.
+- With `originalMethod.only` the form shows only "Refund to" followed by the method's title, offers no cash, sends `original_method`, carries no cash rounding and shows no cash-step notice. When `available` is false it shows the unavailable sentence and cannot be confirmed. An order with a non-zero `cashRoundingMinor` is refused in this mode. When the store prices the last units at the money left, pass the difference as `remainderShareMinor`: the emptying refund shows it as a Remainder row and adds it to the total it shows and sends. Render the form only once `only` is known, because before that the cashier can pick cash.
 - Setting `online` to `false` disables confirmation.
 - The first submit action opens a confirmation step showing the amount and order reference.
 - The confirmation action calls `onConfirm` with the collected value and `extra.tax`, the refund's tax by rate from `refundTaxOf` (absent when a shipping refund has no `shippingLines`); the caller passes `extra.tax` to `submitOrderRefund`, and it never joins the payload.
@@ -54,6 +54,7 @@ import { RefundForm } from '@tallyui/components';
 | `shippingLines` | `ReadonlyArray<Pick<StoreOrderCharge, 'totalMinor' \| 'taxMinor' \| 'taxLines'>>` | --- | The order's shipping lines; with them a shipping refund records its tax by rate; without them a shipping refund records no tax |
 | `orderTaxLines` | `ReadonlyArray<{ code?: string; ratePpm: number }>` | --- | The order's own per-rate rows; a single-rate order gives a line with no rows that rate |
 | `cashRoundingMinor` | `number` | `0` | Signed cash rounding on the order; the emptying refund returns it through `adjustmentMinor` in v1 or as `cashRoundingMinor` in v2 |
+| `remainderShareMinor` | `number` | `0` | With `originalMethod.only`, the emptying refund's remainder share, signed: added to the shown and sent `totalMinor` only, never to `adjustmentMinor` or `cashRoundingMinor`; ignored otherwise; a value that is not a whole number refuses the form |
 | `cashIncrementMinor` | `number` | --- | Cash method's rounding increment in minor units; cash refunds off the increment show a notice |
 | `refundVersion` | `1 \| 2` | `1` | The order.refund version the caller sends; 2 only when the server advertises it (`ServerCapabilities.orderRefund` of 2 or more) |
 | `originalMethod` | `{ title: string; available: boolean; only?: boolean }` | --- | Original payment method; omit for a cash sale; `only` refunds to it alone |
