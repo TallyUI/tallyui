@@ -78,6 +78,9 @@ it('marks the attached selection with the selected fill and semibold selected te
   expect(classes('b')).not.toContain('bg-accent');
   expect(classes('b')).not.toContain('bg-muted');
   expect(classes('a')).not.toContain('bg-selected');
+  // The selected fill stays under the mouse on web; the unpressed item keeps its hover.
+  expect(classes('b')).toContain('web:hover:bg-selected');
+  expect(classes('a')).not.toContain('web:hover:bg-selected');
   const text = (id: string) => screen.getByTestId(id).getAttribute('data-text')?.split(' ');
   expect(text('probe-b')).toEqual(expect.arrayContaining(['text-selected-foreground', 'font-semibold']));
   expect(text('probe-b')).not.toContain('text-muted-foreground');

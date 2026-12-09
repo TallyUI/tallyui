@@ -118,3 +118,13 @@ test('(E2) the selected segment takes the dark selected fill on a page loaded da
   await page.goto('/pos/add-discount');
   expect((await segments(page)).fill).toBe('rgb(10, 49, 73)');
 });
+
+test('(E3) the selected segment keeps its fill under the mouse (light)', async ({ page }) => {
+  await segments(page);
+  const quick = page.getByTestId('add-discount-kind-quick');
+  await quick.hover();
+  // web:transition-colors runs 150ms, and a retrying toHaveCSS could read the fill before a hover
+  // colour lands, so wait out the transition and read once.
+  await page.waitForTimeout(400);
+  expect(await quick.evaluate((node) => getComputedStyle(node).backgroundColor)).toBe('rgb(217, 234, 255)');
+});
