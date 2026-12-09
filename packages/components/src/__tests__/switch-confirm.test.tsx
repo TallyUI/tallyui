@@ -127,3 +127,58 @@ it('HandoverSlip renders the slip, and no expected figures while blind', () => {
   render(<HandoverSlip slip={{ ...slip, expected: null }} currency="USD" />);
   expect(screen.queryByTestId('handover-slip-expected-cash')).toBeNull();
 });
+
+const order = (root: Element) => Array.from(root.querySelectorAll('[data-testid]'), (el) => el.getAttribute('data-testid') ?? '')
+  .flatMap((id) => /^switch-confirm-(confirm|close-register|handover|cancel)$/.exec(id)?.slice(1) ?? []);
+
+it('F1: footer, cashier with hand-over: cancel, hand-over, confirm', () => {
+  show({ kind: 'cashier', layout: 'footer', onPrintHandover: vi.fn(), warnings: warn('cashier') });
+  expect(order(screen.getByTestId('switch-confirm-footer'))).toEqual(['cancel', 'handover', 'confirm']);
+});
+
+it('F2: footer, sign-out with an open session: cancel, sign out anyway, close register', () => {
+  show({ kind: 'signOut', layout: 'footer', onCloseRegister: vi.fn(), warnings: warn('signOut', 0, { open: true }) });
+  expect(order(screen.getByTestId('switch-confirm-footer'))).toEqual(['cancel', 'confirm', 'close-register']);
+});
+
+it('F3: footer, register switch: cancel, confirm, and both call their handlers', () => {
+  const { onConfirm, onCancel } = show({ kind: 'register', layout: 'footer', warnings: warn('register') });
+  expect(order(screen.getByTestId('switch-confirm-footer'))).toEqual(['cancel', 'confirm']);
+  fireEvent.click(screen.getByTestId('switch-confirm-confirm'));
+  expect(onConfirm).toHaveBeenCalledOnce();
+  fireEvent.click(screen.getByTestId('switch-confirm-cancel'));
+  expect(onCancel).toHaveBeenCalledOnce();
+});
+
+it('F4: no layout prop stacks as before, with no footer', () => {
+  show({ kind: 'cashier', onPrintHandover: vi.fn(), warnings: warn('cashier') });
+  expect(screen.queryByTestId('switch-confirm-footer')).toBeNull();
+  expect(order(document.body)).toEqual(['confirm', 'handover', 'cancel']);
+  cleanup();
+  show({ kind: 'signOut', onCloseRegister: vi.fn(), warnings: warn('signOut', 0, { open: true }) });
+  expect(screen.queryByTestId('switch-confirm-footer')).toBeNull();
+  expect(order(document.body)).toEqual(['confirm', 'close-register', 'cancel']);
+});
+
+// jsdom renders no NativeWind classes: walk the fiber from a DOM node to the first prop the test reads.
+type Fiber = { type?: unknown; memoizedProps?: Record<string, unknown>; return?: Fiber };
+function fiberProp(node: Element, prop: string, skipHost = false) {
+  const key = Object.keys(node).find((name) => name.startsWith('__reactFiber$'))!;
+  let fiber = (node as unknown as Record<string, Fiber>)[key];
+  while (fiber && ((skipHost && typeof fiber.type === 'string') || fiber.memoizedProps?.[prop] === undefined)) fiber = fiber.return!;
+  return fiber?.memoizedProps?.[prop];
+}
+
+it('F5: the footer is a reversed column on a phone, a right-aligned row from sm, wrapping', () => {
+  show({ kind: 'register', layout: 'footer', warnings: warn('register') });
+  const className = fiberProp(screen.getByTestId('switch-confirm-footer'), 'className', true) as string;
+  for (const name of ['flex-col-reverse', 'sm:flex-row', 'sm:flex-wrap', 'sm:items-center', 'sm:justify-end']) expect(className.split(' ')).toContain(name);
+});
+
+it('F6: Cancel is outline in the footer, ghost in the stack', () => {
+  show({ kind: 'register', layout: 'footer', warnings: warn('register') });
+  expect(fiberProp(screen.getByTestId('switch-confirm-cancel'), 'variant')).toBe('outline');
+  cleanup();
+  show({ kind: 'register', warnings: warn('register') });
+  expect(fiberProp(screen.getByTestId('switch-confirm-cancel'), 'variant')).toBe('ghost');
+});
