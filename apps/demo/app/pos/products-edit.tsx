@@ -93,7 +93,7 @@ function Table() {
   const sheetEdit = useProductEdit({ productEdit, context, cashier, targetOf: productTargetOf });
   const columns = useProductsScreenColumns({ edit: edit ?? undefined });
   const [editing, setEditing] = useState<Product | null>(null);
-  // Not onSelect: the table drops the product-row testIDs when rows are pressable.
+  // The edit column is a button, so the row stays a plain table row (no onSelect).
   const editColumn: ProductTableColumn<Product> = {
     id: 'edit', header: 'Edit', hideHeader: true,
     render: (doc) => (

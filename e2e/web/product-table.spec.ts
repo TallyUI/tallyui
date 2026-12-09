@@ -42,4 +42,28 @@ test.describe('Product table row extras', () => {
     await page.keyboard.press('Tab');
     await expect(row.getByRole('button', { name: 'Add to cart' })).toBeFocused();
   });
+
+  // #2045: react-native-web presses only button-like targets on Space, so the row selects on Space itself, without scrolling.
+  test('E-A2: Space on a focused row adds once without the add column and scrolls nothing', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto('/pos/catalogue-search-row');
+    await page.getByTestId('view-toggle-table').click();
+    const shirt = page.getByTestId('product-row-shirt');
+    await page.getByRole('button', { name: /^Sort by / }).last().focus();
+    await page.keyboard.press('Tab');
+    await expect(shirt).toBeFocused();
+    // Two products do not fill the table, so cap its scroller (the row's nearest auto/scroll ancestor) at one row: Space then has something to scroll.
+    await shirt.evaluate((el) => { let node = el.parentElement;
+      while (node && !/auto|scroll/.test(getComputedStyle(node).overflowY)) node = node.parentElement;
+      node!.style.maxHeight = `${el.offsetHeight}px`; node!.dataset.e2eScroller = ''; });
+    // window.scrollY, the table's scrollTop, and how far the table can scroll.
+    const scrolls = () => page.locator('[data-e2e-scroller]').evaluate((node) => [window.scrollY, node.scrollTop, node.scrollHeight - node.clientHeight]);
+    const before = await scrolls();
+    expect(before[2]).toBeGreaterThan(0);
+    await page.keyboard.press('Space');
+    await expect(page.getByRole('button', { name: 'Decrease Shirt' })).toHaveCount(1);
+    // Chromium scrolls on Space smoothly, after the add shows: wait so a missed preventDefault has scrolled by now.
+    await page.waitForTimeout(500);
+    expect(await scrolls()).toEqual(before);
+  });
 });

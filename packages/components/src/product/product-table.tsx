@@ -1,5 +1,5 @@
 import { useMemo, useState, type JSX, type ReactNode } from 'react';
-import { FlatList, Pressable, View, type ViewProps } from 'react-native';
+import { FlatList, Platform, Pressable, View, type ViewProps } from 'react-native';
 import { useProductTraits, useTraitContext, useStockOverlaid, type ProductTraits, type TraitContext } from '@tallyui/core';
 import { productSortValue, sortProducts, type ProductSort, type ProductSortValue } from '@tallyui/pos';
 import { cn } from '@tallyui/theme';
@@ -52,6 +52,8 @@ export interface ProductTableColumn<Doc = any> {
   flex?: number;
 }
 
+// The web keydown fields the selectable row reads.
+type RowKeyEvent = { key: string; target: unknown; currentTarget: unknown; repeat: boolean; preventDefault: () => void };
 /** A row's doc: an item of `items` (the table is not generic, so this is that item's type). */
 type ProductTableRowDoc = ProductTableProps['items'][number];
 export interface ProductTableProps extends Omit<ViewProps, 'children'> {
@@ -237,9 +239,15 @@ export function ProductTable({
                   </>
                 );
                 // With onSelect the row itself is the Pressable and stays a row: with the add column it is a pointer target only (the + is the keyboard and screen-reader way in); without it the row takes focus and Enter selects.
+                // Without it, Space selects on web too (react-native-web presses only button-like targets on Space), and on native
+                // the row is a button, since role row means nothing to VoiceOver or TalkBack.
                 // focusable={false}: RN Pressable defaults it to true on Android, where accessible={false} alone leaves a TalkBack and hardware-keyboard stop (#2013)
-                const row = onSelect ? <Pressable role="row" testID={'product-row-' + key} onPress={() => onSelect(item)}
-                  {...(addButton ? { tabIndex: -1, accessible: false, focusable: false } as const : { tabIndex: 0 } as const)}
+                const row = onSelect ? <Pressable role={addButton || Platform.OS === 'web' ? 'row' : 'button'} testID={'product-row-' + key} onPress={() => onSelect(item)}
+                  {...(addButton ? { tabIndex: -1, accessible: false, focusable: false } as const : { tabIndex: 0, onKeyDown: Platform.OS === 'web' ? (event: RowKeyEvent) => {
+                    if (event.key !== ' ' || event.target !== event.currentTarget || event.repeat) return;
+                    event.preventDefault();
+                    onSelect(item);
+                  } : undefined } as const) /* RN's Pressable types lack onKeyDown; react-native-web passes it to the div. */}
                   className="flex flex-row border-b border-border web:transition-colors web:hover:bg-muted/50 active:bg-accent">{cells}</Pressable>
                   : <TableRow testID={'product-row-' + key}>{cells}</TableRow>;
                 return <>{row}
