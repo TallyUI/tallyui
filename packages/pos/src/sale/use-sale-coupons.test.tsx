@@ -359,6 +359,31 @@ describe('useSale coupons', () => {
     await act(async () => { expect(await result.current.applyCouponDetailed('ten')).toStrictEqual({ refusal: COUPONS_UNSUPPORTED }); });
   });
 
+  // #2001 review F1: find's coded refusal reaches the caller whole, so a UI shows v2's words, not Woo's English.
+  it('P1b: an unknown code resolves find\'s coded not_found refusal from applyCouponDetailed', async () => {
+    const { result } = renderSale(source());
+    add(result);
+    await act(async () => {
+      expect(await result.current.applyCouponDetailed('nope')).toStrictEqual({ refusal: 'Coupon nope does not exist',
+        code: 'not_found', params: { code: 'nope' } });
+    });
+    expect(result.current.order.coupons).toBeUndefined();
+  });
+
+  it('P1b: an applied code resolves find\'s coded already_applied refusal from applyCouponDetailed', async () => {
+    const coupons = source();
+    const { result } = renderSale(coupons);
+    add(result);
+    await act(async () => { expect(await result.current.applyCouponDetailed('ten')).toBeNull(); });
+    const before = result.current.order;
+    await act(async () => {
+      expect(await result.current.applyCouponDetailed(' TEN ')).toStrictEqual({ refusal: 'Coupon ten is already applied',
+        code: 'already_applied', params: { code: 'ten' } });
+    });
+    expect(coupons.find).toHaveBeenCalledTimes(1);
+    expect(result.current.order).toBe(before);
+  });
+
   it('P7: resume puts a coded check refusal in the removal message as its English', async () => {
     const coupons = source([coupon('x')]);
     const { result } = renderSale(coupons);

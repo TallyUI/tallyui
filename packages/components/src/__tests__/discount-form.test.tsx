@@ -555,4 +555,33 @@ describe('DiscountForm coupon tab coded refusals', () => {
   it('C3: an unknown code shows its refusal as given', async () => {
     expect(await refuse({ refusal: 'Store says no', code: 'mystery' })).toBe('Store says no');
   });
+
+  // #2001 review F2: a spend limit in the dialog's currency; extra trailing zeros are cut, anything else shows as given.
+  const minor = (amount: number, currency: string) => {
+    const { result } = renderHook(() => useFormatMoney());
+    return result.current({ amount, currency })!;
+  };
+  it.each<[number, string, string | number | undefined, () => string]>([
+    [1, 'USD', '20.00', () => minor(2000, 'USD')],
+    [2, 'USD', '20.5', () => minor(2050, 'USD')],
+    [3, 'USD', '20.005', () => '20.005'],
+    [4, 'JPY', '500.00', () => minor(500, 'JPY')],
+    [5, 'JPY', '500', () => minor(500, 'JPY')],
+    [6, 'JPY', '500.50', () => '500.50'],
+    [7, 'KWD', '1.250', () => minor(1250, 'KWD')],
+    [8, 'KWD', '1.25', () => minor(1250, 'KWD')],
+    [9, 'USD', 20, () => minor(2000, 'USD')],
+    [10, 'USD', undefined, () => ''],
+    [11, 'KWD', '1.2500', () => minor(1250, 'KWD')],
+  ])('C6 row %i: %s minimum spend %j', async (_row, currency, amount, expected) => {
+    const onClose = vi.fn();
+    const params = amount === undefined ? { code: 'x' } : { code: 'x', amount };
+    render(<><DiscountForm layout="dialog" currency={currency} onApply={vi.fn()} onClose={onClose}
+      onApplyCoupon={vi.fn().mockResolvedValue({ refusal: 'x', code: 'minimum_spend_not_met', params })} coupons={[{ code: 'VIP' }]} /><PortalHost /></>);
+    press('add-discount-kind-coupon');
+    press('add-coupon-combobox'); press('add-coupon-option-VIP');
+    await act(async () => { fireEvent.click(submit()); });
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByRole('alert').textContent).toBe(`This coupon needs a minimum spend of ${expected()}.`);
+  });
 });

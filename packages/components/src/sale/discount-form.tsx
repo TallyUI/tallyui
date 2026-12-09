@@ -52,8 +52,12 @@ function CouponTab({ coupons, currency, onApplyCoupon, onClose, onNewCoupon, new
   const t = useT();
   const formatStoreMoney = useFormatMoney();
   // A spend limit's bare decimal in the dialog's currency (v2 formats it in the order's); one that does not parse shows as given.
+  // WooCommerce sends two decimals even for zero-decimal currencies (#2001 review F2): extra zeros are cut, never rounded.
   const formatAmount = (amount: string | number) => {
-    const money = moneyFromDecimalString(String(amount), currency);
+    const text = String(amount).trim(), [whole, fraction] = text.split('.'), digits = minorUnitDigits(currency);
+    const exact = fraction !== undefined && fraction.length > digits && /^0+$/.test(fraction.slice(digits))
+      ? (digits ? `${whole}.${fraction.slice(0, digits)}` : whole) : text;
+    const money = moneyFromDecimalString(exact, currency);
     return (money && formatStoreMoney(money)) ?? String(amount);
   };
   const hintId = useId();
