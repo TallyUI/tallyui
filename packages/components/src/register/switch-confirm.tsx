@@ -106,7 +106,7 @@ export function SwitchConfirm({
           </View>
         )}
         {layout === 'footer' ? (
-          <View testID="switch-confirm-footer" className="flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          <View testID="switch-confirm-footer" className="flex-col-reverse gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-end">
             {cancelButton}{closeFirst ? confirmButton : handoverButton}{closeFirst ? closeButton : confirmButton}
           </View>
         ) : <>{confirmButton}{closeButton}{handoverButton}{cancelButton}</>}

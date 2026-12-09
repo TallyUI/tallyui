@@ -169,10 +169,10 @@ function fiberProp(node: Element, prop: string, skipHost = false) {
   return fiber?.memoizedProps?.[prop];
 }
 
-it('F5: the footer is a reversed column on a phone, a right-aligned row from sm', () => {
+it('F5: the footer is a reversed column on a phone, a right-aligned row from sm, wrapping', () => {
   show({ kind: 'register', layout: 'footer', warnings: warn('register') });
   const className = fiberProp(screen.getByTestId('switch-confirm-footer'), 'className', true) as string;
-  for (const name of ['flex-col-reverse', 'sm:flex-row', 'sm:justify-end']) expect(className.split(' ')).toContain(name);
+  for (const name of ['flex-col-reverse', 'sm:flex-row', 'sm:flex-wrap', 'sm:items-center', 'sm:justify-end']) expect(className.split(' ')).toContain(name);
 });
 
 it('F6: Cancel is outline in the footer, ghost in the stack', () => {
