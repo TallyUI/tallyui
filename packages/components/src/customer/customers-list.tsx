@@ -43,6 +43,8 @@ export interface CustomersListProps {
   onOpen?: (customer: Customer) => void;
   /** Called when the list scrolls within a tenth of its visible height of the end, as CustomerDropdown does, and once when the rows do not fill the list (#1881). */
   onEndReached?: () => void;
+  /** Every customer the query matches, e.g. the connector's `CustomerPage.total`. Omitted, the caption reads 'Showing N'. */
+  total?: number;
   /** With no rows and a blank query, draws skeleton rows; otherwise a loading row under the rows. */
   loading?: boolean;
   /** A sentence the app wants shown above the rows (a failed search). */
@@ -61,7 +63,7 @@ export interface CustomersListProps {
 
 /** v2's Customers screen list: a search field, then one row per customer, drawn from props. The app owns the search,
  * paging, the route and the editor. */
-export function CustomersList({ customers, query, onQueryChange, onOpen, onEndReached, loading = false, error, actions, layout = 'auto',
+export function CustomersList({ customers, query, onQueryChange, onOpen, onEndReached, total, loading = false, error, actions, layout = 'auto',
   formatCreated = dayOf, className, testID = 'customers-list' }: CustomersListProps) {
   const t = useT();
   const [width, setWidth] = useState<number>();
@@ -73,6 +75,10 @@ export function CustomersList({ customers, query, onQueryChange, onOpen, onEndRe
   const fill = useFillView(onEndReached, customers.length > 0 && !loading);
   const empty = !customers.length && !loading;
   const blank = query.trim() === '';
+  // v2's data-table footer: "Showing N of M", or "Showing N" when no total vouches for the rows drawn.
+  const shown = customers.length.toLocaleString();
+  const count = total !== undefined && Number.isFinite(total) && total >= customers.length
+    ? t('common.showing_of', { shown, total: total.toLocaleString() }) : t('common.showing_n', { shown });
 
   const openLabel = (customer: Customer) => `${t('customers.open_customer')}: ${customer.name}`;
   const tableRow = (customer: Customer) => {
@@ -112,6 +118,8 @@ export function CustomersList({ customers, query, onQueryChange, onOpen, onEndRe
         testID={`${testID}-search`} value={query} onChangeText={onQueryChange} /></Input>
     </View>
     {error ? <Text role="alert" testID={`${testID}-error`} className="px-3 py-2 text-sm text-destructive">{error}</Text> : null}
+    {/* v2's list card: bordered, rounded and filled, its edges in line with the search row's padding. */}
+    <View testID={`${testID}-card`} className="mx-2 flex-1 overflow-hidden rounded-lg border border-border bg-card">
     <ScrollView testID={`${testID}-scroll`} onScroll={onScroll} scrollEventThrottle={16}
       onLayout={fill.onLayout} onContentSizeChange={fill.onContentSizeChange}>
       {table ? <Table>
@@ -152,5 +160,8 @@ export function CustomersList({ customers, query, onQueryChange, onOpen, onEndRe
         </Button>
       </View> : null}
     </ScrollView>
+    </View>
+    {/* v2's caption under the card (Text variant="key"), its text in line with the cells' (the card's 8 + the cell's 12). */}
+    {customers.length > 0 ? <Text testID={`${testID}-count`} className="px-5 py-1 text-right text-sm text-muted-foreground">{count}</Text> : null}
   </View>;
 }

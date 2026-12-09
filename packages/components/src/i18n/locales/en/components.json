@@ -79,6 +79,8 @@
 	"common.search_customers": "Search Customers",
 	"common.select_shipping_method": "Select Shipping Method",
 	"common.shipping_address": "Shipping Address",
+	"common.showing_n": "Showing {shown}",
+	"common.showing_of": "Showing {shown} of {total}",
 	"common.sku": "SKU",
 	"common.state": "State",
 	"common.stock": "Stock",

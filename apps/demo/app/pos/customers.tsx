@@ -101,6 +101,7 @@ export default function CustomersScreen() {
     <View className="flex-1 bg-background">
       <Stack.Screen options={{ title: 'Customers' }} />
       <CustomersList customers={matches.slice(0, shown)} query={query} onQueryChange={changeQuery} onEndReached={more} onOpen={edit}
+        total={matches.length}
         actions={<Button testID="customers-add" onPress={() => edit()}><Text>Add customer</Text></Button>} />
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent showClose testID="customers-editor-dialog" className="flex-col overflow-hidden" style={{ maxHeight: Math.max(280, height - 64) }}>

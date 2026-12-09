@@ -17,6 +17,8 @@ const [query, setQuery] = useState('');
 The app owns the search call, the paging, the route and opening the editor; the list only draws what it is given.
 
 At 768 wide or more the list draws WCPOS v2's customers table: avatar, first name, last name, email, the whole billing address on several lines shaped by its country, and the date created; narrower, it keeps one row per customer.
+
+As in v2, the rows sit in a bordered, rounded card, and under it a muted caption reads `Showing N of M`, or `Showing N` when `total` is omitted or smaller than the rows drawn.
 ## Props
 | Prop | Type | Default | Description |
 |------|------|---------|-------------|
@@ -24,6 +26,7 @@ At 768 wide or more the list draws WCPOS v2's customers table: avatar, first nam
 | `query` / `onQueryChange` | `string` / `(query: string) => void` | required | The search field's text, and every edit of it (`''` from Clear search) |
 | `onOpen` | `(customer: Customer) => void` | --- | Pressing a row; absent, rows are not pressable and show no chevron |
 | `onEndReached` | `() => void` | --- | The list scrolled within a tenth of its visible height of the end |
+| `total` | `number` | --- | Every customer the query matches, such as the connector's `CustomerPage.total`; the caption reads `Showing N of M`, or `Showing N` without it |
 | `loading` | `boolean` | `false` | With no rows and a blank query, five skeleton rows; otherwise a loading row under the rows; hides the empty states |
 | `error` | `string` | --- | A sentence shown as an alert above the rows |
 | `actions` | `ReactNode` | --- | Before the search field, such as an Add button |

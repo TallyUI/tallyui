@@ -1,15 +1,18 @@
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 
 const DIR = 'docs/v2-parity/screens/tallyui/customers';
 const ROWS = '[data-testid^="customers-list-row-"]';
 let errors: string[] = [];
+/** The demo's customer total, counted from its ROWS table (one `['First', 'Last', …]` entry per customer). */
+const DEMO = readFileSync('apps/demo/app/pos/customers.tsx', 'utf8');
+const TOTAL = (DEMO.slice(DEMO.indexOf('const ROWS'), DEMO.indexOf('];', DEMO.indexOf('const ROWS'))).match(/\['/g) ?? []).length;
 
-// At 1280 wide the list is v2's table. It starts 184 px down; its 38 px head and ten rows (93 px with a four-line address,
-// 112 px with five) are 1039 px tall. The list loads its next page at once while the rows come within a tenth of its height
-// of filling it (#1881): from 1129 high (a 945 px list) page 2 loads at once. Before its first layout the list draws
-// 57 px rows (570 px for ten), which already ask for page 2 from 702 high (a 518 px list). At 640 the list is 456 px: the
-// first-paint rows overflow it by 114 px and the table by 583 px, both more than 45.6, so 10, 20, 25 come by scrolling.
+// At 1280 wide the list is v2's table. It starts 185 px down, inside the card; under the card is the 26 px count caption.
+// Its 38 px head and ten rows (93 px with a four-line address, 112 px with five) are 1039 px tall. The list loads its next
+// page at once while the rows come within a tenth of its height of filling it (#1881): from 1157 high (a 945 px list) page
+// 2 loads at once. Before its first layout the list draws 57 px rows (570 px for ten), which already ask for page 2 from 730 high (a 518 px list). At 640 the list is 428 px: the
+// first-paint rows overflow it by 142 px and the table by 611 px, both more than 42.8, so 10, 20, 25 come by scrolling.
 // customers-fill.spec.ts covers the rows-fit case at 1300.
 test.use({ viewport: { width: 1280, height: 640 } });
 test.beforeEach(async ({ page }) => {
@@ -42,6 +45,30 @@ test('(u1) the list shows 10 rows, then 20 and 25 as it scrolls to its end', asy
   await expect(page.locator(ROWS)).toHaveCount(20);
   await scrollToEnd(page);
   await expect(page.locator(ROWS)).toHaveCount(25);
+});
+
+test('(E3) the rows sit in a bordered, rounded card in line with the search row, and "Showing 10 of N" sits under it', async ({ page }) => {
+  expect(TOTAL).toBe(25);
+  const card = page.getByTestId('customers-list-card');
+  const style = await card.evaluate((el) => { const css = getComputedStyle(el); return [css.borderTopWidth, css.borderTopLeftRadius]; });
+  expect(style).toEqual(['1px', '8px']);
+  // The search row's padding is the card's gutter: its left edge meets the row's first control (the demo's Add
+  // button), its right edge the search field's bordered frame (the field's parent; the text input sits 12 px inside it).
+  const box = (await card.boundingBox())!;
+  const add = (await page.getByTestId('customers-add').boundingBox())!;
+  const search = (await page.getByTestId('customers-list-search').locator('..').boundingBox())!;
+  expect(Math.abs(box.x - add.x)).toBeLessThanOrEqual(1);
+  expect(Math.abs(box.x + box.width - (search.x + search.width))).toBeLessThanOrEqual(1);
+  const count = page.getByTestId('customers-list-count');
+  await expect(count).toBeVisible();
+  await expect(count).toHaveText(`Showing 10 of ${TOTAL}`);
+  expect((await count.boundingBox())!.y).toBeGreaterThanOrEqual(box.y + box.height);
+});
+
+test('(E4) after scrolling loads the next page, the caption reads "Showing 20 of N"', async ({ page }) => {
+  await scrollToEnd(page);
+  await expect(page.locator(ROWS)).toHaveCount(20);
+  await expect(page.getByTestId('customers-list-count')).toHaveText(`Showing 20 of ${TOTAL}`);
 });
 
 test('(E1) at 1280 wide the list is a table: a head, and the whole billing address on several lines', async ({ page }) => {
