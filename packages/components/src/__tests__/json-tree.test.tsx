@@ -221,12 +221,12 @@ function ownClassName(node: Element) {
 }
 const classes = (node: Element) => ownClassName(node).split(' ');
 
-it('(H1) hides each copy button on web until its own row is hovered', () => {
+it('(H1) hides each copy button on web until its own row is hovered or the button is focused', () => {
   render(<JsonTree value={order} copyText={vi.fn()} copyOnHover />);
   fireEvent.click(screen.getByTestId('json-tree-toggle-root.billing'));
   for (const id of ['json-tree-copy-root', 'json-tree-copy-root.billing', 'json-tree-copy-root.billing.city']) {
     const button = screen.getByTestId(id);
-    expect(classes(button)).toEqual(expect.arrayContaining(['web:opacity-0', 'web:group-hover:opacity-100']));
+    expect(classes(button)).toEqual(expect.arrayContaining(['web:opacity-0', 'web:group-hover:opacity-100', 'web:focus:opacity-100']));
     expect(classes(button.parentElement!)).toContain('group');
   }
 });
