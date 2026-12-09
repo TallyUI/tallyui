@@ -3,7 +3,7 @@ import { useRef, useState } from 'react';
 import { ScrollView, useWindowDimensions, View } from 'react-native';
 import { Stack } from 'expo-router';
 import {
-  Button, CustomerEditor, CustomersList, Dialog, DialogContent, DialogHeader, DialogTitle, Text,
+  Button, CustomerEditor, CustomersList, Dialog, DialogContent, DialogHeader, DialogTitle, PlusIcon,
 } from '@tallyui/components';
 import type { Customer, CustomerAddress, CustomerInput, CustomerPatch, CustomerTaxId } from '@tallyui/core';
 
@@ -102,7 +102,8 @@ export default function CustomersScreen() {
       <Stack.Screen options={{ title: 'Customers' }} />
       <CustomersList customers={matches.slice(0, shown)} query={query} onQueryChange={changeQuery} onEndReached={more} onOpen={edit}
         total={matches.length}
-        actions={<Button testID="customers-add" onPress={() => edit()}><Text>Add customer</Text></Button>} />
+        actions={<Button variant="ghost" size="icon" accessibilityLabel="Add customer" testID="customers-add" onPress={() => edit()}>
+          <View className="text-muted-foreground"><PlusIcon size={20} className="text-muted-foreground" /></View></Button>} />
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent showClose testID="customers-editor-dialog" className="flex-col overflow-hidden" style={{ maxHeight: Math.max(280, height - 64) }}>
           <DialogHeader><DialogTitle>{target ? 'Edit customer' : 'Add customer'}</DialogTitle></DialogHeader>
