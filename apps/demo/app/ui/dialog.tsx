@@ -27,9 +27,9 @@ export default function DialogScreen() {
           <Text className="text-lg font-bold">Basic Dialog</Text>
           <Dialog>
             <DialogTrigger asChild>
-              <Button><Text>Open Dialog</Text></Button>
+              <Button testID="open-basic-dialog"><Text>Open Dialog</Text></Button>
             </DialogTrigger>
-            <DialogContent>
+            <DialogContent testID="demo-basic-dialog">
               <DialogHeader>
                 <DialogTitle>Welcome</DialogTitle>
                 <DialogDescription>

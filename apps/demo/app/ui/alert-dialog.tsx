@@ -19,9 +19,9 @@ export default function AlertDialogScreen() {
           <Text className="text-lg font-bold">Destructive Confirmation</Text>
           <AlertDialog>
             <AlertDialogTrigger asChild>
-              <Button variant="destructive"><Text>Delete Account</Text></Button>
+              <Button variant="destructive" testID="open-destructive-alert"><Text>Delete Account</Text></Button>
             </AlertDialogTrigger>
-            <AlertDialogContent>
+            <AlertDialogContent testID="demo-destructive-alert">
               <AlertDialogHeader>
                 <AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>
                 <AlertDialogDescription>
