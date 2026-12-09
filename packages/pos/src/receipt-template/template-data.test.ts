@@ -48,7 +48,14 @@ it('TD-G2b: other legs print their title, Card, or the humanised method, never t
   expect(labels).toEqual(['Card', 'Stripe', 'Tally pos', 'Gift card']);
   for (const [index, label] of labels.entries()) expect(label).not.toBe(methods[index]);
   expect(receiptTemplateData(withPayments([{ method: ' my__store--pay ', amountMinor: 1 }, { method: '', amountMinor: 1 }])).payments.map((p) => p.method))
-    .toEqual(['My store pay', '']);
+    .toEqual([' my__store--pay ', '']);
+});
+
+it('TD-G2d: only an id-shaped method is humanised; a title-shaped method prints exactly as given', () => {
+  const asGiven = ['iDEAL', 'Pay-by-link', 'Klarna - Pay later', 'Cash on delivery', 'E-Gift Card'];
+  const ids = ['tally-pos', 'gift_card', 'card', 'stripe'];
+  const labels = receiptTemplateData(withPayments([...asGiven, ...ids].map((method) => ({ method, amountMinor: 1 })))).payments.map((p) => p.method);
+  expect(labels).toEqual([...asGiven, 'Tally pos', 'Gift card', 'Card', 'Stripe']);
 });
 
 it("TD-G2c: a host paymentLabel is called with each leg's method and wins over methodTitle", () => {
@@ -91,4 +98,20 @@ it('TD-G3d: exempt keeps its one row and no total; no tax at all prints neither'
   const none = receiptTemplateData(withTax({ taxLines: [], taxMinor: 0 }));
   expect('taxTotal' in none).toBe(false);
   expect(none.taxes).toEqual([]);
+});
+
+it('TD-G3e: one charged rate equal to taxMinor plus a 0.00 rate row has no taxTotal', () => {
+  const data = receiptTemplateData(withTax({ taxLines: [rate('VAT 20%', 190), rate('VAT 0%', 0)], taxMinor: 190 }));
+  expect('taxTotal' in data).toBe(false);
+  expect(data.taxes).toEqual([{ label: 'VAT 20%', amount: eur(190) }, { label: 'VAT 0%', amount: eur(0) }]);
+});
+
+it('TD-G3f: two charged rates and a 0.00 rate row print a taxTotal', () => {
+  const data = receiptTemplateData(withTax({ taxLines: [rate('VAT 20%', 190), rate('VAT 10%', 0), rate('VAT 5%', 60)], taxMinor: 250 }));
+  expect(data.taxTotal).toEqual({ label: 'Tax', amount: eur(250) });
+});
+
+it('TD-G3g: only a 0.00 rate row with non-zero taxMinor prints a taxTotal', () => {
+  const data = receiptTemplateData(withTax({ taxLines: [rate('VAT 0%', 0)], taxMinor: 150 }));
+  expect(data.taxTotal).toEqual({ label: 'Tax', amount: eur(150) });
 });

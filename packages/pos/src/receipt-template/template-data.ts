@@ -27,7 +27,7 @@ export interface ReceiptTemplateData {
   lineDiscount: string;
   orderDiscount: string;
   charges: ReceiptTemplateRow[];
-  /** The tax total row ('Tax', or 'incl. Tax' on tax-inclusive prices); present when taxMinor is non-zero and the rate rows alone do not already show it (any count other than one rate equal to taxMinor). The default HTML template prints it above the rate rows. */
+  /** The tax total row ('Tax', or 'incl. Tax' on tax-inclusive prices); present when taxMinor is non-zero and the charged (non-zero) rate rows alone do not already show it (any count other than one charged rate equal to taxMinor). The default HTML template prints it above the rate rows. */
   taxTotal?: ReceiptTemplateRow;
   taxes: ReceiptTemplateRow[];
   total: string;
@@ -51,7 +51,8 @@ export interface ReceiptTemplateOptions {
    * an unparseable date is returned as given. */
   formatDate?: (iso: string) => string;
   /** Called with each leg's `method`; its return is the label. Default: 'cash' → 'Cash', 'external' → 'Card terminal', then the leg's
-   * `methodTitle` when set, 'card' → 'Card', and any other method humanised ('-' and '_' to spaces, first letter upper-cased: 'tally-pos' → 'Tally pos'). */
+   * `methodTitle` when set, then an id-shaped method (lower-case letters and digits, single '-' or '_' separators) humanised ('-' and '_' to
+   * spaces, first letter upper-cased: 'tally-pos' → 'Tally pos', 'card' → 'Card'); any other method prints exactly as given ('iDEAL'). */
   paymentLabel?: (method: string) => string;
 }
 
@@ -63,17 +64,18 @@ export function receiptTemplateData(receipt: ReceiptData, options: ReceiptTempla
     return Number.isNaN(parsed.getTime()) ? iso
       : new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(parsed);
   });
-  const humanise = (method: string) => { const text = method.replace(/[-_]/g, ' ').replace(/ +/g, ' ').trim(); return text.charAt(0).toUpperCase() + text.slice(1); };
+  const humanise = (method: string) => { if (!/^[a-z0-9]+(?:[-_][a-z0-9]+)*$/.test(method)) return method; const text = method.replace(/[-_]/g, ' '); return text.charAt(0).toUpperCase() + text.slice(1); };
   const paymentLabel = (payment: ReceiptData['payments'][number]) => options.paymentLabel ? options.paymentLabel(payment.method)
     : payment.method === 'cash' ? 'Cash' : payment.method === 'external' ? 'Card terminal'
-      : payment.methodTitle || (payment.method === 'card' ? 'Card' : humanise(payment.method));
+      : payment.methodTitle || humanise(payment.method);
   const titles = {
     sale: 'Receipt', refund: 'Refund', void: 'Void', cancellation: 'Cancellation', closure: 'Z report', x_report: 'X report',
   };
   const { header, fiscal, totals } = receipt;
   const lineDiscountMinor = totals.discountMinor - receipt.orderDiscountMinor;
   const exempt = totals.taxExempt === true && totals.taxMinor === 0;
-  const taxShown = totals.taxLines.length === 1 && totals.taxLines[0]!.amountMinor === totals.taxMinor;
+  const charged = totals.taxLines.filter((tax) => tax.amountMinor !== 0);
+  const taxShown = charged.length === 1 && charged[0]!.amountMinor === totals.taxMinor;
   return {
     store: {
       name: header.storeName,
@@ -101,7 +103,7 @@ export function receiptTemplateData(receipt: ReceiptData, options: ReceiptTempla
     charges: [...receipt.fees, ...receipt.shipping, ...(receipt.rounding ? [receipt.rounding] : [])].map((charge) => ({
       label: charge.name, amount: money(charge.amountMinor),
     })),
-    ...(!exempt && totals.taxMinor !== 0 && !taxShown ? { taxTotal: { label: totals.taxInclusive ? 'incl. Tax' : 'Tax', amount: money(totals.taxMinor) } } : {}),
+    ...(totals.taxMinor !== 0 && !taxShown ? { taxTotal: { label: totals.taxInclusive ? 'incl. Tax' : 'Tax', amount: money(totals.taxMinor) } } : {}),
     taxes: exempt ? [{ label: 'Tax exempt', amount: money(0) }] : totals.taxLines.map((tax) => ({
       label: (totals.taxInclusive ? 'incl. ' : '') + tax.label, amount: money(tax.amountMinor),
     })),
