@@ -58,7 +58,7 @@ ToggleGroup inherits the same variant and size system from `Toggle`. Pass `varia
 | `onValueChange` | `(value: string \| string[]) => void` | — | Called when selection changes |
 | `variant` | `'default' \| 'outline'` | `'default'` | Visual style applied to all items |
 | `size` | `'default' \| 'sm' \| 'lg'` | `'default'` | Size applied to all items |
-| `attached` | `boolean` | `false` | Joins the items into one segmented control, as WCPOS v2's SegmentedControl: one outer border and rounded corners, dividers between items, and equal halves (each item is `flex-1`, so the items share the group's width). The pressed item takes the selected fill (`bg-selected`) with `text-selected-foreground`; the others use `text-muted-foreground`. The label keeps one weight in both states, and the focus ring is drawn inset |
+| `attached` | `boolean` | `false` | Joins the items into one segmented control, as WCPOS v2's SegmentedControl: a card-filled group (`bg-card`) with one outer `border-border` border, `rounded-lg` corners and `border-border` dividers between items, an accent hover on unselected items (web), and equal halves (each item is `flex-1`, so the items share the group's width). The pressed item takes the selected fill (`bg-selected`) with `text-selected-foreground`; the others use `text-muted-foreground`. The label keeps one weight in both states, and the focus ring is drawn inset |
 | `disabled` | `boolean` | `false` | Disables all items |
 | `className` | `string` | — | Additional NativeWind classes merged via `cn()` |
 

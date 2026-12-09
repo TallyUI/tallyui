@@ -35,6 +35,8 @@ empty-state shots show the same state. The differences that still hold beside it
 - v2 leaves more room between the segmented control and the Coupon row than TallyUI's 8 px row gap.
 - v2's footer rule runs the sheet's full width; TallyUI's stops at the sheet's padding on each side.
 - v2's disabled Apply is a pale blue; TallyUI's is its primary at half opacity, a violet blue.
+- v2 leaves 12 px between the Coupon key and the picker; TallyUI leaves 8 px (E5 pins the 128 px key column).
+- v2's New coupon "+" is muted grey; TallyUI's is in the foreground colour.
 - v2's close X sits level with the title; TallyUI's sits in the sheet's top-right corner. Dark: TallyUI's X is
   near-black on the near-black sheet and barely shows (#1882 / #2012).
 - From v2's source, not a capture: v2's Quick discount tab sets Amount in the same 128 px key column
