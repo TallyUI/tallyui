@@ -224,3 +224,57 @@ describe('CustomersList table', () => {
     expect(within(row('dan')).getByText('Santa Fe, US')).toBeDefined();
   });
 });
+
+// jsdom renders no NativeWind classes: read the className the nearest component above a host node was rendered with (as line-popover-trigger.test.tsx).
+function renderedClassName(node: Element) {
+  const key = Object.keys(node).find((name) => name.startsWith('__reactFiber$'))!;
+  type Fiber = { type?: unknown; memoizedProps?: { className?: string }; return?: Fiber };
+  let fiber = (node as unknown as Record<string, Fiber>)[key];
+  while (fiber && (typeof fiber.type === 'string' || fiber.memoizedProps?.className === undefined)) fiber = fiber.return!;
+  return fiber.memoizedProps?.className;
+}
+
+describe('CustomersList card and caption', () => {
+  const ten: Customer[] = Array.from({ length: 10 }, (_, index) => ({ id: `c${index}`, name: `Customer ${index}` }));
+  const count = () => screen.queryByTestId('customers-list-count');
+
+  it('C1 (a): with a total at least the rows drawn, the caption reads "Showing N of M", both numbers localised', () => {
+    // The suite runs in en-US, so 5150 prints as "5,150".
+    expect(new Intl.NumberFormat().resolvedOptions().locale).toBe('en-US');
+    render(<CustomersList {...props({ customers: ten, total: 25 })} />);
+    expect(count()!.textContent).toBe('Showing 10 of 25');
+    cleanup();
+    render(<CustomersList {...props({ customers: ten, total: 5150 })} />);
+    expect(count()!.textContent).toBe('Showing 10 of 5,150');
+  });
+
+  it('C2 (b): with no total, the caption reads "Showing N"', () => {
+    render(<CustomersList {...props({ customers: ten })} />);
+    expect(count()!.textContent).toBe('Showing 10');
+  });
+
+  it('C3 (c): a total smaller than the rows drawn is not printed', () => {
+    render(<CustomersList {...props({ customers: ten, total: 3 })} />);
+    expect(count()!.textContent).toBe('Showing 10');
+  });
+
+  it('C4 (d): with no customers there is no caption', () => {
+    render(<CustomersList {...props({ customers: [], total: 25 })} />);
+    expect(count()).toBeNull();
+  });
+
+  it('C5 (e): the caption reads the nearest I18nProvider\'s catalogue', () => {
+    render(<I18nProvider locale="en" resources={{ en: { 'common.showing_of': '«{shown}/{total}»' } }}>
+      <CustomersList {...props({ customers: ten, total: 25 })} />
+    </I18nProvider>);
+    expect(count()!.textContent).toBe('«10/25»');
+  });
+
+  it('C6 (f): the rows sit in a bordered, rounded, card-filled frame, with the caption after it', () => {
+    render(<CustomersList {...props({ customers: ten, total: 25 })} />);
+    const card = screen.getByTestId('customers-list-card');
+    expect((renderedClassName(card) ?? '').split(/\s+/)).toEqual(expect.arrayContaining(['rounded-lg', 'border', 'border-border', 'bg-card']));
+    expect(card.contains(screen.getByTestId('customers-list-scroll'))).toBe(true);
+    expect(card.compareDocumentPosition(count()!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+});
