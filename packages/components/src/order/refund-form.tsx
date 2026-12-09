@@ -36,6 +36,13 @@ export interface RefundFormProps {
   orderTaxLines?: ReadonlyArray<{ code?: string; ratePpm: number }>;
   /** The order's cash rounding, signed (ADR-094): the sum of its entries, or a WooCommerce order's Rounding fee. The emptying refund returns it through adjustmentMinor in v1 or cashRoundingMinor in v2; default 0. */
   cashRoundingMinor?: number;
+  /**
+   * Own-payment-only mode (`originalMethod.only`): the emptying refund's remainder share, signed, in minor units, when the store prices
+   * the last units at the money left (#2026). Added to the refund total the form shows and sends (`totalMinor`) on the refund that takes every
+   * line's whole remaining quantity; never folded into `adjustmentMinor` or sent as `cashRoundingMinor`. Ignored outside only-mode and on
+   * any other refund. A value that is not a safe integer refuses the form. Default 0.
+   */
+  remainderShareMinor?: number;
   /** The cash method's rounding increment (PaymentRounding.incrementMinor). A cash refund that is not a multiple of it shows a one-line notice; the refund itself is not rounded. */
   cashIncrementMinor?: number;
   /** The order.refund version the caller sends: 2 when ServerCapabilities.orderRefund >= 2 (ADR-080 amendment 4). With 2, the emptying refund hands the order's rounding back as cashRoundingMinor and adjustmentMinor stays goodwill; with 1 the rounding is folded into adjustmentMinor. */
@@ -45,7 +52,7 @@ export interface RefundFormProps {
    * `only` (default false) means the order refunds to its own payment only, for example a store order refunded from the till.
    * The form shows that one destination with no cash option, sends `destination: 'original_method'`, never carries cash rounding,
    * and refuses to confirm when `available` is false.
-   * An order with non-zero cashRoundingMinor is refused in this mode. Render the form only once `only` is known: before that the cashier can pick cash.
+   * An order with non-zero cashRoundingMinor is refused in this mode; a store's remainder share goes in remainderShareMinor instead. Render the form only once `only` is known: before that the cashier can pick cash.
    */
   originalMethod?: { title: string; available: boolean; only?: boolean };
   /** Each line's restock starting value; default true. */
@@ -70,7 +77,7 @@ function parseAmount(text: string, currency: string, signed = false, format?: Mo
 /** Ports WCPOS v2 form.tsx, monorepo main 5ac185b0e; the till never prices lines itself (priceRefund). */
 export function RefundForm({
   lines, refunds, currency, orderReference, orderTotalMinor, refundedMinor = 0,
-  refundableShippingMinor = 0, shippingLines, orderTaxLines, cashRoundingMinor = 0, cashIncrementMinor, originalMethod, defaultRestock = true, online = true,
+  refundableShippingMinor = 0, shippingLines, orderTaxLines, cashRoundingMinor = 0, remainderShareMinor = 0, cashIncrementMinor, originalMethod, defaultRestock = true, online = true,
   refundVersion = 1,
   error, onConfirm, onCancel,
 }: RefundFormProps): JSX.Element {
@@ -104,13 +111,15 @@ export function RefundForm({
   const emptiesLines = priced.lines.length > 0 && available.every(({ orderLineId, refundableQuantity }) => (request.find((line) => line.orderLineId === orderLineId)?.quantity ?? 0) === refundableQuantity);
   const ownPaymentOnly = originalMethod?.only === true;
   const roundingShareMinor = emptiesLines && !ownPaymentOnly ? cashRoundingMinor : 0;
+  const remainderMinor = emptiesLines && ownPaymentOnly && Number.isSafeInteger(remainderShareMinor) ? remainderShareMinor : 0;
   const shippingMinor = refundableShippingMinor > 0 ? parseAmount(shippingText, currency, false, format) : 0;
   const adjustmentMinor = parseAmount(adjustmentText, currency, true, format);
   const totalMinor = typeof shippingMinor === 'number' && typeof adjustmentMinor === 'number'
-    ? priced.totalMinor + shippingMinor + adjustmentMinor + roundingShareMinor : undefined;
+    ? priced.totalMinor + shippingMinor + adjustmentMinor + roundingShareMinor + remainderMinor : undefined;
   const destination = ownPaymentOnly ? 'original_method' : originalMethod?.available ? (picked ?? 'original_method') : 'cash';
   const cashStep = destination === 'cash' && Number.isInteger(cashIncrementMinor) && cashIncrementMinor! > 1 && typeof totalMinor === 'number' && totalMinor > 0 && totalMinor % cashIncrementMinor! !== 0;
   const invalid = ownPaymentOnly && cashRoundingMinor !== 0 ? 'This order has cash rounding, so it cannot be refunded to its own payment only.'
+    : ownPaymentOnly && !Number.isSafeInteger(remainderShareMinor) ? 'The remainder share must be a whole number of minor units.'
     : typeof shippingMinor === 'string' ? shippingMinor
     : typeof adjustmentMinor === 'string' ? adjustmentMinor
     : missingSoldFigures ? `Update the store's plugin to refund part of ${lines.find((line) => line.id === missingSoldFigures.orderLineId)!.name}.`
@@ -223,6 +232,9 @@ export function RefundForm({
         </View>}
         {roundingShareMinor !== 0 && <View className="flex-row justify-between gap-2">
           <Text>Rounding</Text><Text testID="refund-rounding">{fmt(roundingShareMinor)}</Text>
+        </View>}
+        {remainderMinor !== 0 && <View className="flex-row justify-between gap-2">
+          <Text>Remainder</Text><Text testID="refund-remainder">{fmt(remainderMinor)}</Text>
         </View>}
         <View className="flex-row justify-between gap-2">
           <Text className="font-semibold">Refund Total</Text>
