@@ -1,59 +1,5 @@
 # @tallyui/components
 
-## 6.20.0
-
-### Minor Changes
-
-- 86b0e53: `BarcodeScanningSettings` takes an optional `test.onOpenTroubleshooting`: when given, WCPOS v2's "Troubleshooting guide" link is drawn at the foot of the Barcode Scanning Test and pressing it calls the callback (#1974).
-- 5a7727b: `Catalogue` takes optional `codePrefix` and `codeSuffix` props, as WCPOS v2's Barcode Scanner Prefix and Suffix: Enter's barcode / SKU lookup (and `minCodeLength` and `onCodeMiss`) uses the text with them removed from its ends, while the search box keeps the typed text (#1946).
-- 86b0e53: `CustomersList` draws its rows in v2's bordered, rounded card, with a "Showing N of M" caption under it from the new `total` prop.
-- 86b0e53: `CustomersList` draws WCPOS v2's customers table (avatar, first and last name, email, the whole billing address and date created) when it is at least 768 wide; new `layout` and `formatCreated` props.
-- 86b0e53: `CartLineStrip`, WCPOS v2's Edit and Remove strip under a cart row, is exported with its `CartLineStripProps` type, so an app that builds its own cart rows can use it (#1950).
-- 86b0e53: `useRowKeyboard` and its `RowKeyboard` return type are exported, so a host's own list can give its rows ↑/↓ focus and Enter to open, as `OrderTable` does.
-- 86b0e53: Coupon refusals now carry a code: `sale.applyCouponDetailed(code)` resolves to `{ refusal, code?, params? }` (the same English `applyCoupon` gives), and DiscountForm's `onApplyCoupon` may resolve that object, so the Coupon tab shows a coded refusal in the locale's words (ADR-102). The English Coupon-tab wording for coded refusals now follows WCPOS v2's.
-- 86b0e53: `ChevronLeftIcon` is exported, and the new `ExternalLinkIcon` draws a box with an arrow out of its corner under the icon name `openExternal` (mapped in the tabler, hugeicons and phosphor sets as in WCPOS v2).
-- 86b0e53: `JsonTree` takes `copyOnHover`, which hides each copy button on web until its line is hovered or the button is focused, as WCPOS v2's JSON tab.
-- 86b0e53: `OrderNoteSheet` takes an optional `json`: when given, the sheet's fields sit under WCPOS v2's Form / JSON tabs (`RecordTabs`, testID `order-note-tabs`), with Close below the tabs; without it the sheet is unchanged. `Cart`'s `noteSheet` gains `json?: boolean`, which shows `sale.order` in that JSON tab.
-- 86b0e53: `OrderNoteSheet` takes an optional `onPrint`, and `Cart`'s `noteSheet` forwards it: WCPOS v2's Order details draws Print beside Close, and Print closes the sheet before calling `onPrint`.
-- 86b0e53: The till product columns show stock as the stock status badge, both under the name and in the Stock column, so Out of Stock and On Backorder show and untracked stock reads In Stock. A Categories column, off by default, joins the category names and sorts by them; `TABLE_COLUMN_CHOICES` gains `category` (a stored value without it reads `category: false`), and `CatalogueSettingsForm` gets its switch.
-- 86b0e53: `ProductEditSheet` edits one product or variant from the till: name, prices, SKU, stock, categories, status and custom fields, each saved on its own through `useProductEdit`, with a confirmation before a status that takes the product off the till and the stored document in a JSON tab.
-- 86b0e53: `RecordTabs` takes `copyOnHover`, default `true`, and passes it to the JSON tab's `JsonTree`, so its copy buttons show on web only while their line is hovered or focused, as WCPOS v2's JSON tab.
-- 5baed11: RefundForm's `remainderShareMinor`: in own-payment-only mode, the emptying refund adds the store's remainder share to the total it shows and sends (#2026).
-- 86b0e53: `RefundForm` and `RefundModal` take `originalMethod.only`: the refund goes to the order's own payment alone, with no cash option and no cash rounding, and it cannot be confirmed when that payment is unavailable; an order with cash rounding is refused in that mode.
-- 86b0e53: `SwitchConfirm` takes `layout="footer"`, which lays its buttons out like WCPOS v2's `AlertDialogFooter` (#1968).
-- 86b0e53: `OrderSyncNotices` takes an optional `retryLabel`, so its store-configuration and update-unsendable notices name the resend button the app really shows, or none (`null`); `OrdersList` passes `null` on rows that draw no Retry (#1962).
-
-### Patch Changes
-
-- 86b0e53: `CheckoutTitle` bolds only the order reference and draws the customer, date and time at normal weight, as in WCPOS v2.
-- 86b0e53: `CustomerDisplaySettings` shows the "Pair a display" group before "Paired displays", and its pairing button reads "Generate pairing code", as in WCPOS v2 (#1973).
-- 86b0e53: `CustomersList` and `CustomerSelect` call `onEndReached` once when their rows do not fill the list, so a first page that fits the view no longer stops the next page from loading (#1881).
-- 86b0e53: The centred `DialogContent` and `AlertDialogContent` now sit in a full-screen flex wrapper with an 8 px inset, as in WCPOS v2, instead of being placed with `fixed` and a translate, so a phone keeps a margin around the panel.
-- 86b0e53: DiscountForm's dialog Coupon tab now follows v2's Add Discount sheet. It has a 128 px Coupon key column and a chevron on the picker. The dialog body fills its host's height, which puts a bordered footer at the bottom of a full-height sheet. The dialog's submit button now reads "Add Discount", and the tab, picker, footer and coupon-error labels come from the catalogue ("Discount value", "Discount kind", "Remove discount" and parseDiscount's errors stay literal, #2014). ToggleGroup's `attached` look changes to a `rounded-lg` card-filled group with `border-border` dividers and an accent hover on unselected items.
-- 86b0e53: New `selected` and `selected-foreground` colour tokens (WCPOS v2's segmented-control selection). `ToggleGroup attached` now draws v2's SegmentedControl: equal `flex-1` halves, the pressed item filled `bg-selected` with `text-selected-foreground`, the others `text-muted-foreground`; Add Discount's Quick discount / Coupon tabs use it (#1876). Apps with their own theme variants add `--color-selected` and `--color-selected-foreground` to each variant.
-- 86b0e53: On web, an icon with no `color` now draws in its TextClassContext's or its own text class, else `text-foreground`, as on native, instead of the browser's default black. NavButton and the Cart's empty icon now pass their colour to the slot icon through the context, and ToneDisc gives its glyph the tone's class; on native too, where these three icons drew in the foreground before, they now take the rail tint, the muted grey and the tone colour. An icon in app code that relied on a parent element's CSS colour must now set its own `className`.
-- 86b0e53: `JsonTree`'s `copyOnHover` hides its copy buttons only on devices that can hover (a new `can-hover` variant in the theme's tokens), so touch-only web browsers always show them.
-- 86b0e53: `LinePopover`'s price and quantity triggers now rest as WCPOS v2's quiet price cell does, borderless with a wash on hover and press, so the cashier can see they are pressable (#1948).
-- 86b0e53: `OrderNoteSheet` ends its custom fields with WCPOS v2's "Hidden fields · N fields" row when the order has private (`_`) meta; Show opens those keys and values read-only beneath it.
-- 86b0e53: `Catalogue`'s drill-in parent tile now shows the tapped product tile's own words (price, SKU, barcode, categories and stock, as the Tile Fields have them), not only the title, as WCPOS v2's parent tile does (#1947).
-- 86b0e53: `usePosProductColumns(options?, traits?)` takes the product traits as an optional second argument, so the till columns read the same filtered traits an app gives `Catalogue` (for example with private categories left out) instead of the provider's unfiltered ones.
-- 86b0e53: `RefundForm` shows each line's unit price with tax in a Price column between Product and Qty, from the sold figures when the line carries them.
-- 86b0e53: `RegisterCount` shows the count's result as v2's box: an Expected row, then a tinted Short / Over / Exact band with the unsigned amount, in place of the one-line variance text.
-- 86b0e53: `SelectItem` draws a check in its leading slot on the chosen option, as WCPOS v2's choice lists do.
-- 86b0e53: `StoreSettingsChoiceScreen` accepts `title={null}` to hide its heading, for a host that already shows the same words in its own header.
-- 86b0e53: `ToastClose` hides its ✕ until hover only on web devices that can hover, so touch-only web and native always show it (#2004).
-- 86b0e53: A server-terminal `unknown_payment` answer, and a `declined` answer to a cancel, no longer release a held leg (#1944). The leg stays held: the void reports `ok: false`, Check payment and collect report the payment state as unknown and keep the payment intent. After checking with the card provider, the cashier releases the leg by hand with Release payment, which asks for confirmation and names the payment intent.
-- Updated dependencies [86b0e53]
-- Updated dependencies [86b0e53]
-- Updated dependencies [86b0e53]
-- Updated dependencies [86b0e53]
-- Updated dependencies [86b0e53]
-- Updated dependencies [86b0e53]
-  - @tallyui/theme@6.20.0
-  - @tallyui/pos@6.20.0
-  - @tallyui/core@6.20.0
-  - @tallyui/primitives@6.20.0
-
 ## 6.19.0
 
 ### Minor Changes
