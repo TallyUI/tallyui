@@ -1,5 +1,20 @@
 # @tallyui/components
 
+## 6.22.0
+
+### Minor Changes
+
+- 263a9de: Cart and line-editing copy reads through the i18n catalogue (ADR-102 point 7, slice 3): CartBar, Cart, CartTotal, CartLineStrip, CartNoteInput, LinePopover and LineRecordEditor take their labels, buttons and accessibility labels from `components.json`, reusing WCPOS v2's keys where v2 has the string (`common.edit_2`, `common.remove_2`, `common.subtotal`, …). English is unchanged. `CartNoteInput`'s `label` prop no longer has a string default; with no label it renders the catalogue's `common.customer_note`.
+
+### Patch Changes
+
+- 7c48cdd: Search fields now have an accessible name (#2040). `SearchInput` used to point `aria-labelledby` at its icon, which has no text, so a search field without a caller-side workaround was announced with no name. It is now named by `aria-label`, else `accessibilityLabel`, else its placeholder. The `DropdownMenu` overlay also sets `focusable={false}` explicitly, as other overlay rows do (#2042); its `tabIndex={-1}` already kept it out of Android focus on React Native 0.81.
+- Updated dependencies [03731a7]
+  - @tallyui/pos@6.22.0
+  - @tallyui/core@6.22.0
+  - @tallyui/primitives@6.22.0
+  - @tallyui/theme@6.22.0
+
 ## 6.21.0
 
 ### Minor Changes
