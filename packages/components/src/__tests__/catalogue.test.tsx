@@ -1171,6 +1171,27 @@ describe('Catalogue with app-filtered items', () => {
     expect(input.value).toBe(code);
   });
 
+  it('a scanner miss under a search debounce shows the stripped code and reports it', () => {
+    vi.useFakeTimers();
+    try {
+      const onCodeMiss = vi.fn();
+      const onQueryChange = vi.fn();
+      render(<Catalogue {...props} searchDebounceMs={250} codePrefix="#" codeSuffix="!" onCodeMiss={onCodeMiss}
+        onQueryChange={onQueryChange} />);
+      const input = screen.getByPlaceholderText('Search or scan barcode / SKU') as HTMLInputElement;
+      fireEvent.change(input, { target: { value: '#Red!' } });
+      fireEvent.keyDown(input, { key: 'Enter' });
+      act(() => { vi.advanceTimersByTime(300); });
+      expect(input.value).toBe('Red');
+      expect(onCodeMiss).toHaveBeenCalledOnce();
+      expect(onCodeMiss).toHaveBeenCalledWith('Red');
+      expect(onQueryChange).toHaveBeenLastCalledWith('Red');
+      expect(onQueryChange).not.toHaveBeenCalledWith('#Red!');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('names the picked filters when only items is empty', () => {
     render(<Catalogue {...props} items={[]} />);
     expect(screen.getByText('No products match the picked filters.')).toBeTruthy();

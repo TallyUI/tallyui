@@ -128,7 +128,7 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
   /** Whether to show a 12- or 24-hour clock in the stock-as-of time; undefined keeps the locale default. A platform
    * reads this off its own device APIs (e.g. expo-localization's getCalendars()) and passes it in. */
   hour12?: boolean;
-  /** A till's scanner setting: below this length (after trimming and removing `codePrefix` / `codeSuffix`), Enter leaves the typed text as a plain
+  /** A till's scanner setting: below this length (after trimming and removing `codePrefix` / `codeSuffix`), Enter leaves the text as a plain
    * search instead of doing a code lookup. A scanner's timing threshold is the app's own concern,
    * in its unfocused wedge listener — not this prop's job. When affixes came off, the search shows the text without them. */
   minCodeLength?: number;
