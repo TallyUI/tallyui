@@ -1,5 +1,23 @@
 # @tallyui/components
 
+## 6.21.0
+
+### Minor Changes
+
+- 703742b: TenderPane and Tender take `pickList`: v2's phone Pay by item. While Split is open, Pick items swaps the keypad for the host's pick list (Cart with useTender's picker) and Back to keypad returns; greyed out while the sale has a return line.
+
+### Patch Changes
+
+- 539014e: Combobox: a pointerdown outside the open list closes it on web, as v2's popover does (the press still lands). DiscountForm's Coupon tab: Enter in the search applies the typed code.
+- 780b43d: Pick items is a plain button (no aria-pressed against its flipping label); a false pickList is no list; the reader line stays in the pick view; on a sale with a return line useTender's picker is off, so the tablet bill shows no steppers, as in v2.
+- 3c4cb15: ProductTable: pressable rows keep role row (no button wrapping the cells); with the add column the row is a pointer target only and the add button is the way in. CustomersList and ProductTable pointer-only rows set focusable={false} for Android.
+- Updated dependencies [539014e]
+- Updated dependencies [aae1897]
+  - @tallyui/primitives@6.21.0
+  - @tallyui/pos@6.21.0
+  - @tallyui/core@6.21.0
+  - @tallyui/theme@6.21.0
+
 ## 6.20.0
 
 ### Minor Changes

@@ -1,5 +1,7 @@
 # @tallyui/theme
 
+## 6.21.0
+
 ## 6.20.0
 
 ### Minor Changes

@@ -1,5 +1,11 @@
 # @tallyui/primitives
 
+## 6.21.0
+
+### Patch Changes
+
+- 539014e: Combobox: a pointerdown outside the open list closes it on web, as v2's popover does (the press still lands). DiscountForm's Coupon tab: Enter in the search applies the typed code.
+
 ## 6.20.0
 
 ## 6.19.0
