@@ -30,7 +30,7 @@ If the selected tab is removed, the first tab is shown. v2's RecordDialog unmoun
 | `tabs` | `RecordTab[]` | Required | The record's own tabs, View first. The JSON tab always follows them. |
 | `json` | `unknown` | Required | What the JSON tab shows. Undefined still draws the tab, with JsonTree's "No data". |
 | `copyText` | `(text: string) => void` | — | Passed to the JSON tab's `JsonTree` to enable per-node copy. |
-| `copyOnHover` | `boolean` | `true` | On web, each copy button shows only while its line is hovered or the button has focus, as v2's JSON tab; pass `false` to keep them always visible, and it does nothing without `copyText`. |
+| `copyOnHover` | `boolean` | `true` | On web, each copy button shows only while its line is hovered or the button has focus, as v2's JSON tab; on a device without hover the buttons always show; pass `false` to keep them always visible, and it does nothing without `copyText`. |
 | `initialTab` | `string` | First tab | The tab to open on. `'json'` opens the JSON tab; an unknown value falls back to the first tab. |
 | `testID` | `string` | `'record-tabs'` | Identifies the root view and prefixes the tab and panel IDs, and the JSON tree's (`<testID>-json`). |
 | `className` | `string` | — | Classes for the root view. |

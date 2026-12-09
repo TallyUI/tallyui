@@ -2,6 +2,8 @@
    `@variant <theme>` block. Plain Tailwind 4 has no `light` variant, so
    declare it; it matches the one Uniwind declares. */
 @custom-variant light (&:where(.light, .light *));
+/* Devices that can hover, as Tailwind's own hover: is; JsonTree hides its copy buttons only there (#2002). */
+@custom-variant can-hover (@media (hover: hover));
 
 @theme {
   /* Base */
