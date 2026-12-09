@@ -98,7 +98,7 @@ function mount(items = products, lastSyncedAt: Date | null = null, lastStockChec
   return { input, onSelect };
 }
 
-// A dedicated product/variant pair per code length, used only by the minCodeLength tests below.
+// A dedicated product/variant pair per code length, used by the minCodeLength and scanner-affix tests below.
 const scanCodes = [
   { id: 'scan', title: 'Scan Test', status: 'published', variants: [
     { id: 'scan-short', title: 'Short', sku: 'SHORT', barcode: 'ABCDE',
@@ -304,23 +304,23 @@ describe('Catalogue', () => {
     });
     expect(input.value).toBe('');
   });
-  it('reports a miss without the affixes and keeps the typed text (A3)', () => {
+  it('reports a miss without the affixes and searches for the stripped code (A3)', () => {
     const onCodeMiss = vi.fn();
     const { input, onSelect } = mount(products, null, null, undefined, undefined, onCodeMiss, AFFIXES);
     fireEvent.change(input, { target: { value: ' #nope-123! ' } });
     fireEvent.keyDown(input, { key: 'Enter' });
     expect(onCodeMiss).toHaveBeenCalledExactlyOnceWith('nope-123');
     expect(onSelect).not.toHaveBeenCalled();
-    expect(input.value).toBe(' #nope-123! ');
+    expect(input.value).toBe('nope-123');
   });
-  it('measures minCodeLength after the affixes come off (A4)', () => {
+  it('measures minCodeLength after the affixes come off and searches for the stripped code below it (A4)', () => {
     const onCodeMiss = vi.fn();
     const { input, onSelect } = mount(scanCodes, null, null, undefined, 8, onCodeMiss, AFFIXES);
     fireEvent.change(input, { target: { value: '#ABCDEF!' } });
     fireEvent.keyDown(input, { key: 'Enter' });
     expect(onCodeMiss).not.toHaveBeenCalled();
     expect(onSelect).not.toHaveBeenCalled();
-    expect(input.value).toBe('#ABCDEF!');
+    expect(input.value).toBe('ABCDEF');
   });
   it('looks up the text as typed when no affixes are set (A5)', () => {
     const onCodeMiss = vi.fn();
@@ -336,6 +336,40 @@ describe('Catalogue', () => {
     fireEvent.change(input, { target: { value: 'AB#CDE!x' } });
     fireEvent.keyDown(input, { key: 'Enter' });
     expect(onCodeMiss).toHaveBeenCalledExactlyOnceWith('AB#CDE!x');
+  });
+  it('shows the stripped code\'s matches in the grid after a miss (A7)', () => {
+    const onCodeMiss = vi.fn();
+    const { input } = mount(products, null, null, undefined, undefined, onCodeMiss, AFFIXES);
+    fireEvent.change(input, { target: { value: '#Red!' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(onCodeMiss).toHaveBeenCalledExactlyOnceWith('Red');
+    expect(input.value).toBe('Red');
+    expect(screen.getByTestId('product-tile-Red Shirt')).toBeTruthy();
+    expect(screen.queryByTestId('product-tile-Blue Hat')).toBeNull();
+  });
+  it('trims the text left after the affixes come off (A8)', () => {
+    const onCodeMiss = vi.fn();
+    const { input } = mount(products, null, null, undefined, undefined, onCodeMiss, AFFIXES);
+    fireEvent.change(input, { target: { value: '# nope' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(onCodeMiss).toHaveBeenCalledExactlyOnceWith('nope');
+    expect(input.value).toBe('nope');
+  });
+  it('keeps the typed text, whitespace included, when it has no affixes (A9)', () => {
+    const onCodeMiss = vi.fn();
+    const { input } = mount(products, null, null, undefined, undefined, onCodeMiss, AFFIXES);
+    fireEvent.change(input, { target: { value: ' zzz-9 ' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(onCodeMiss).toHaveBeenCalledExactlyOnceWith('zzz-9');
+    expect(input.value).toBe(' zzz-9 ');
+  });
+  it('clears the search when the text was only the affixes (A10)', () => {
+    const onCodeMiss = vi.fn();
+    const { input } = mount(products, null, null, undefined, undefined, onCodeMiss, AFFIXES);
+    fireEvent.change(input, { target: { value: '#!' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(onCodeMiss).not.toHaveBeenCalled();
+    expect(input.value).toBe('');
   });
   it('leaves an unknown code and its results intact', () => {
     const { input, onSelect } = mount();
@@ -1135,6 +1169,27 @@ describe('Catalogue with app-filtered items', () => {
     fireEvent.keyDown(input, { key: 'Enter' });
     expect(onQueryChange).toHaveBeenLastCalledWith(code);
     expect(input.value).toBe(code);
+  });
+
+  it('a scanner miss under a search debounce shows the stripped code and reports it', () => {
+    vi.useFakeTimers();
+    try {
+      const onCodeMiss = vi.fn();
+      const onQueryChange = vi.fn();
+      render(<Catalogue {...props} searchDebounceMs={250} codePrefix="#" codeSuffix="!" onCodeMiss={onCodeMiss}
+        onQueryChange={onQueryChange} />);
+      const input = screen.getByPlaceholderText('Search or scan barcode / SKU') as HTMLInputElement;
+      fireEvent.change(input, { target: { value: '#Red!' } });
+      fireEvent.keyDown(input, { key: 'Enter' });
+      act(() => { vi.advanceTimersByTime(300); });
+      expect(input.value).toBe('Red');
+      expect(onCodeMiss).toHaveBeenCalledOnce();
+      expect(onCodeMiss).toHaveBeenCalledWith('Red');
+      expect(onQueryChange).toHaveBeenLastCalledWith('Red');
+      expect(onQueryChange).not.toHaveBeenCalledWith('#Red!');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('names the picked filters when only items is empty', () => {
