@@ -239,7 +239,10 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
   const money = (minor: number) => formatMoney({ amount: minor, currency: order.currency }) ?? '';
   // ADR-072: change comes only from cash, so a non-cash method's `change: true` gives none (take() records no change for it).
   const givesChange = method !== null && wireMethodOf(method) === 'cash' && method.capabilities.change === true;
-  const pick = state.plan || Object.keys(state.pickedUnits).length === 0 ? null : pickFigure(order, state.pickedUnits);
+  // v2 split-payments #by-item greys out Pick items while the sale has a returned item; TallyUI's return line is a negative-priced line (order-builder never holds a negative quantity).
+  const hasReturn = order.lineItems.some((line) => line.unitPriceMinor < 0);
+  // Picks are never charged on a return sale, whichever reducer drives the pane.
+  const pick = state.plan || hasReturn || Object.keys(state.pickedUnits).length === 0 ? null : pickFigure(order, state.pickedUnits);
   const target = pick ? Math.min(pick.minor, balance - inMotionMinor(order.payments)) : balance;
   const partPick = pick !== null && target < balance;
   // ADR-094: the pane rounds exactly when addTender does: only on a store whose connector declares cashRounding, and only while no leg is in motion.
@@ -292,8 +295,6 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
   const planned = plan ? planLegs(plan, rows, dueNow) : null;
   const counted = order.payments.filter(countsTowardPaid).length;
   const splitOn = state.splitView || plan !== null;
-  // v2 split-payments #by-item greys out Pick items while the sale has a returned item; TallyUI's return line is a negative-priced line (order-builder never holds a negative quantity).
-  const hasReturn = order.lineItems.some((line) => line.unitPriceMinor < 0);
   // The pane does no pick arithmetic: the list's picks reach it through the shared reducer, as on the tablet bill.
   // A boolean, 0 or '' is no list: the common `cond && <Cart/>` and `n && <Cart/>` idioms yield them.
   // `state.plan === null` matches useTender's picker: an exhausted plan stays in `state.plan` while `plan` above is null.

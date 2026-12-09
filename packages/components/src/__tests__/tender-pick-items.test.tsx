@@ -1,10 +1,11 @@
-import type { ReactNode } from 'react';
+import { useReducer, type ReactNode } from 'react';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, expect, it } from 'vitest';
 import { defaultPaymentMethods, formatMoney, paymentMethodOf, type PaymentMethodDescriptor } from '@tallyui/core';
-import { catalogueEntries, createPaymentDriverRegistry, createSimulatedDriver, SIMULATED_PROVIDER, type PaymentDriverRegistry } from '@tallyui/pos';
+import { catalogueEntries, createPaymentDriverRegistry, createSimulatedDriver, initTenderState, SIMULATED_PROVIDER, tenderReducer, type PaymentDriverRegistry, type TenderAction, type TenderState } from '@tallyui/pos';
 import { Cart } from '../sale/cart';
 import { Tender } from '../sale/tender';
+import { TenderPane } from '../sale/tender-pane';
 import { pickFigure, useTender } from '../sale/use-tender';
 import { blue, SaleHarness, sale, traits } from './sale-harness';
 
@@ -189,7 +190,7 @@ it('PI11: a return line added mid-split on the phone drops the picks and goes ba
   expect(screen.getByTestId('tender-entry-amount').textContent).not.toBe(figure);
 });
 
-it('PI12: a return line added after a tablet bill pick leaves no units on the next leg', () => {
+it('PI12: a return line added after a tablet bill pick clears it, so no units reach the next leg even once the line is removed', () => {
   const id = start({ withList: false, withBill: true });
   press('tender-split-chip');
   fireEvent.click(screen.getByTestId(`cart-line-${id}-pick-plus`));
@@ -197,11 +198,14 @@ it('PI12: a return line added after a tablet bill pick leaves no units on the ne
   let added: unknown;
   act(() => { added = sale.add(returned, traits); });
   expect(added).toEqual({ lineId: expect.any(String) });
-  enter(500);
-  expect(500).toBeLessThan(sale.order.balanceDueMinor);
+  // The pane hides picks on a return sale whatever its reducer (PI15); removing the line shows whether useTender cleared them.
+  act(() => sale.remove((added as { lineId: string }).lineId));
+  expect(sale.order.lineItems.some((line) => line.unitPriceMinor < 0)).toBe(false);
+  // Take on the default entry: a stale pick would make it the pick figure and put its units on the leg.
+  const balance = sale.order.balanceDueMinor;
   press('tender-take');
   expect(sale.order.payments).toHaveLength(1);
-  expect(sale.order.payments[0].amountMinor).toBe(500);
+  expect(sale.order.payments[0].amountMinor).toBe(balance);
   expect(Object.keys(sale.order.payments[0].units ?? {})).toEqual([]);
 });
 
@@ -226,4 +230,31 @@ it.each([true, 0])('PI14: a pickList of %s is no list: no toggle, and the keypad
   press('tender-split-chip');
   expect(query('tender-pick-items')).toBeNull();
   expect(query('tender-keypad')).not.toBeNull();
+});
+
+// A pane on the host's own reducer (tender-pane-plan-picks.test.tsx's harness): no useTender effect clears its picks.
+let direct: { state: TenderState; dispatch: (action: TenderAction) => void };
+function DirectPane() {
+  const [state, dispatch] = useReducer(tenderReducer, { methodId: 'cash', balanceMinor: sale.order.balanceDueMinor }, initTenderState);
+  direct = { state, dispatch };
+  return <TenderPane sale={sale} state={state} dispatch={dispatch} />;
+}
+
+it('PI15: a pane on its own reducer never charges picks on a return sale', { timeout: 20_000 }, () => {
+  render(<SaleHarness>{() => <DirectPane />}</SaleHarness>);
+  act(() => { sale.add(blue, traits); });
+  const id = sale.order.lineItems[0].id;
+  act(() => sale.setQuantity(id, 2));
+  act(() => { sale.add(returned, traits); });
+  act(() => sale.startTender('cash'));
+  act(() => direct.dispatch({ type: 'open-split' }));
+  act(() => direct.dispatch({ type: 'set-split-units', lineId: id, units: 1, unpaidUnits: 2 }));
+  expect(direct.state.pickedUnits).toEqual({ [id]: 1 });
+  const balance = sale.order.balanceDueMinor;
+  expect(pickFigure(sale.order, { [id]: 1 })!.minor).toBeLessThan(balance);
+  expect(screen.getByTestId('tender-entry-amount').textContent).toBe(money(balance));
+  press('tender-take');
+  expect(sale.order.payments).toHaveLength(1);
+  expect(sale.order.payments[0].amountMinor).toBe(balance);
+  expect(sale.order.payments[0].units).toBeUndefined();
 });
