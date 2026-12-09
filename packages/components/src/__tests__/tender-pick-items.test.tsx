@@ -1,7 +1,8 @@
+import type { ReactNode } from 'react';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, expect, it } from 'vitest';
-import { formatMoney } from '@tallyui/core';
-import { catalogueEntries } from '@tallyui/pos';
+import { defaultPaymentMethods, formatMoney, paymentMethodOf, type PaymentMethodDescriptor } from '@tallyui/core';
+import { catalogueEntries, createPaymentDriverRegistry, createSimulatedDriver, SIMULATED_PROVIDER, type PaymentDriverRegistry } from '@tallyui/pos';
 import { Cart } from '../sale/cart';
 import { Tender } from '../sale/tender';
 import { pickFigure, useTender } from '../sale/use-tender';
@@ -12,10 +13,16 @@ afterEach(() => cleanup());
 // TenderPane's `pickList`: v2's phone Pay by item (split-payments.mdx #by-item). The list is Cart with useTender's picker,
 // so its picks reach the pane through the one shared reducer, as on the tablet bill.
 let tender: ReturnType<typeof useTender>;
-function SharedTender({ withList }: { withList: boolean }) {
-  tender = useTender(sale);
-  return <Tender sale={sale} tender={tender}
-    pickList={withList && tender.picker ? <Cart sale={sale} showTotal={false} picker={tender.picker} /> : undefined} />;
+// As the demo's stacked layout: the list is passed whenever `withList`, even with no picker (a return line), so the toggle shows greyed.
+// `list` overrides it (PI8's `false`); `withBill` draws a tablet bill beside the pane (PI9).
+type Extra = { list?: ReactNode; withBill?: boolean; methods?: PaymentMethodDescriptor[]; drivers?: PaymentDriverRegistry };
+function SharedTender({ withList, list, withBill = false, methods, drivers }: { withList: boolean } & Extra) {
+  tender = useTender(sale, methods);
+  return <>
+    {withBill ? <Cart sale={sale} picker={tender.picker} /> : null}
+    <Tender sale={sale} tender={tender} methods={methods} drivers={drivers}
+      pickList={list !== undefined ? list : withList ? <Cart sale={sale} showTotal={false} picker={tender.picker} /> : undefined} />
+  </>;
 }
 const money = (amount: number) => formatMoney({ amount, currency: 'EUR' }) ?? '';
 const press = (id: string) => fireEvent.click(screen.getByTestId(id));
@@ -28,8 +35,8 @@ const [returned] = catalogueEntries(
     calculated_price: { currency_code: 'eur', original_amount: 0, calculated_amount: -3, calculated_price: { price_list_type: 'sale' } } }] }],
   traits,
 );
-function start({ withList = true, withReturn = false } = {}) {
-  render(<SaleHarness>{() => <SharedTender withList={withList} />}</SaleHarness>);
+function start({ withList = true, withReturn = false, ...extra }: { withList?: boolean; withReturn?: boolean } & Extra = {}) {
+  render(<SaleHarness>{() => <SharedTender withList={withList} {...extra} />}</SaleHarness>);
   act(() => { sale.add(blue, traits); });
   const id = sale.order.lineItems[0].id;
   act(() => sale.setQuantity(id, 2));
@@ -43,7 +50,7 @@ it('PI1: offers Pick items only while Split is open, starting on the keypad', ()
   expect(query('tender-pick-items')).toBeNull();
   press('tender-split-chip');
   expect(toggle().textContent).toBe('Pick items');
-  expect(toggle().getAttribute('aria-pressed')).toBe('false');
+  expect(toggle().getAttribute('aria-pressed')).toBeNull();
   expect(query('tender-keypad')).not.toBeNull();
 });
 
@@ -56,7 +63,7 @@ it('PI2: swaps the quick chips and keypad for the pick list, and Back to keypad 
   expect(query('tender-keypad')).toBeNull();
   expect(query('tender-quick')).toBeNull();
   expect(toggle().textContent).toBe('Back to keypad');
-  expect(toggle().getAttribute('aria-pressed')).toBe('true');
+  expect(toggle().getAttribute('aria-pressed')).toBeNull();
   press('tender-pick-items');
   expect(query('tender-keypad')).not.toBeNull();
   expect(query('tender-pick-list')).toBeNull();
@@ -116,4 +123,47 @@ it('PI7: closing Split in the pick view and reopening it starts on the keypad', 
   expect(toggle().textContent).toBe('Pick items');
   expect(query('tender-keypad')).not.toBeNull();
   expect(query('tender-pick-list')).toBeNull();
+});
+
+it('PI8: a false pickList (the `cond && <Cart/>` idiom) is no list: no toggle, and the keypad shows', () => {
+  start({ list: false });
+  press('tender-split-chip');
+  expect(query('tender-pick-items')).toBeNull();
+  expect(query('tender-keypad')).not.toBeNull();
+});
+
+it('PI9: a return line turns the picker off, so the tablet bill shows no steppers; without it the bill has them', () => {
+  const id = start({ withList: false, withBill: true, withReturn: true });
+  press('tender-split-chip');
+  expect(tender.picker).toBeUndefined();
+  expect(query(`cart-line-${id}-pick-plus`)).toBeNull();
+  cleanup();
+  const control = start({ withList: false, withBill: true });
+  press('tender-split-chip');
+  expect(tender.picker).toBeDefined();
+  expect(query(`cart-line-${control}-pick-plus`)).not.toBeNull();
+});
+
+// The driver fixture of tender-pane-terminal.test.tsx, cut to the minimum: a simulated reader, connected and picked.
+const reader: PaymentMethodDescriptor = {
+  ...paymentMethodOf('external'), id: 'reader', title: 'Simulated card reader',
+  capture: { mode: 'device', provider: SIMULATED_PROVIDER, hardware: { discovery: 'sdk', transports: [{ transport: 'bluetooth', offline: 'none', tips: 'none' }] } },
+};
+
+it('PI10: the reader line stays above the pick list in the pick view', async () => {
+  const driver = createSimulatedDriver({ timing: { connectMs: 0, decisionMs: 0, readWindowMs: 0 } });
+  const drivers = createPaymentDriverRegistry();
+  drivers.register(driver);
+  start({ methods: [...defaultPaymentMethods(), reader], drivers });
+  await act(async () => {
+    const [found] = await driver.discoverReaders!('bluetooth');
+    await driver.connect!(found, null);
+  });
+  press('tender-method-reader');
+  press('tender-split-chip');
+  expect(query('reader-connection')).not.toBeNull();
+  press('tender-pick-items');
+  expect(query('tender-pick-list')).not.toBeNull();
+  expect(query('reader-connection')).not.toBeNull();
+  expect(query('tender-keypad')).toBeNull();
 });

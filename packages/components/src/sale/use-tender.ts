@@ -50,7 +50,9 @@ export function useTender(sale: Sale, methods?: PaymentMethodDescriptor[]): { st
       if (n !== units) dispatch({ type: 'set-split-units', lineId, units, unpaidUnits: unpaid[lineId] ?? 0 });
     }
   });
-  const picker: TenderPicker | undefined = stage.kind === 'tender' && state.plan === null && (state.splitView || Object.keys(state.pickedUnits).length > 0) ? {
+  // v2 split-payments #by-item allows no pay by item on a sale with a returned item; TallyUI's return line is a negative-priced line.
+  const hasReturn = order.lineItems.some((line) => line.unitPriceMinor < 0);
+  const picker: TenderPicker | undefined = stage.kind === 'tender' && state.plan === null && !hasReturn && (state.splitView || Object.keys(state.pickedUnits).length > 0) ? {
     picked: state.pickedUnits, paid,
     unitMinor: (id, n) => {
       if (!Object.hasOwn(unpaid, id)) return 0;

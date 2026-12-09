@@ -75,7 +75,7 @@ export interface TenderPaneProps {
   drivers?: PaymentDriverRegistry;
   /** Opens the host's card-reader settings, from the reader line above the keypad (ReaderConnection's `onOpenSettings`). */
   onOpenReaderSettings?: () => void;
-  /** v2's phone Pay by item: the host's pick list (Cart with useTender's `picker`). While Split is open with no plan, a Pick items toggle swaps the quick chips, reader line and keypad for this list; Back to keypad returns. Absent: no toggle (default). */
+  /** v2's phone Pay by item: the host's pick list (Cart with useTender's `picker`). While Split is open with no plan, a Pick items toggle swaps the quick chips and keypad for this list, under the reader line; Back to keypad returns. Absent, `false` or `''`: no toggle (default). */
   pickList?: ReactNode;
 }
 
@@ -295,10 +295,14 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
   // v2 split-payments #by-item greys out Pick items while the sale has a returned item; TallyUI's return line is a negative-priced line (order-builder never holds a negative quantity).
   const hasReturn = order.lineItems.some((line) => line.unitPriceMinor < 0);
   // The pane does no pick arithmetic: the list's picks reach it through the shared reducer, as on the tablet bill.
-  const pickOffered = pickList != null && state.splitView && !plan && !percent && balance > 0;
+  // A false pickList is no list: the common `cond && <Cart/>` idiom yields `false`.
+  const pickOffered = pickList != null && pickList !== false && pickList !== '' && state.splitView && !plan && !percent && balance > 0;
   // Split closed, a plan set or percent entry: reopening starts on the keypad (state adjusted while rendering, as above).
   if (!pickOffered && picking) setPicking(false);
-  const pickView = pickOffered && picking && !hasReturn;
+  // No hasReturn here: use-sale refuses line edits outside cart, so a return line cannot appear in tender, and the disabled toggle keeps `picking` false.
+  const pickView = pickOffered && picking;
+  // The reader line stays above the keypad, and above the pick list in the pick view.
+  const readerLine = method && device && driver ? <ReaderConnection driver={driver} method={method} onOpenSettings={onOpenReaderSettings} disabled={pending || unavailableKey(driver) !== null} /> : null;
   // v2 tender-figures.ts: a typed part payment comes first, and the ways divide what is left after it.
   const typed = state.entryDirty && figures.appliedMinor > 0 && figures.appliedMinor < dueNow;
   const restMinor = dueNow - (typed ? (partPick ? target : figures.appliedMinor) : 0);
@@ -563,12 +567,13 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
             </Pressable>
           </View>)}
         </View>
-        {pickOffered ? <Pressable testID="tender-pick-items" accessibilityRole="button" aria-pressed={pickView} disabled={pending || hasReturn}
+        {/* A plain button whose label names the action (v2's Pick items / Back to keypad); no aria-pressed, which would contradict the label. */}
+        {pickOffered ? <Pressable testID="tender-pick-items" accessibilityRole="button" disabled={pending || hasReturn}
           onPress={() => setPicking(!pickView)} className={cn(button, hasReturn && 'opacity-50', pickView && 'border-primary bg-muted')}>
           <Text className="text-center font-semibold text-foreground">{t(pickView ? 'pos_checkout.back_to_keypad' : 'pos_checkout.pick_items')}</Text>
         </Pressable> : null}
       </> : null}
-      {pickView ? <View testID="tender-pick-list">{pickList}</View> : <>
+      {pickView ? <>{readerLine}<View testID="tender-pick-list">{pickList}</View></> : <>
       {chips.length || balanceChip !== null || cashNotPayable ? <View testID="tender-quick" className="flex-row flex-wrap justify-center gap-2">
         {cashNotPayable ? [cashNotPayable.belowMinor, cashNotPayable.aboveMinor].filter((minor) => minor !== 0).map((minor) => <Pressable key={minor}
           testID={minor === cashNotPayable.belowMinor ? 'tender-payable-below' : 'tender-payable-above'} accessibilityRole="button" onPress={() => {
@@ -587,7 +592,7 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
             : figures.entryMinor === balanceChip ? t('pos_checkout.full_balance_label') : t('pos_checkout.full_balance', { amount: money(balanceChip) })}</Text>
         </Pressable> : null}
       </View> : null}
-      {method && device && driver ? <ReaderConnection driver={driver} method={method} onOpenSettings={onOpenReaderSettings} disabled={pending || unavailableKey(driver) !== null} /> : null}
+      {readerLine}
       <Keypad testID="tender-keypad" rows={keypadRows(t)} onPress={(name) => send({ type: 'key', key: name as TenderKey })} />
       </>}
       {refusal ? <Text accessibilityRole="alert" className="text-destructive">{t('tender.not_taken')}</Text> : null}
