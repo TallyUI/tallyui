@@ -21,7 +21,7 @@ const ToggleGroup = React.forwardRef<
   return (
     <ToggleGroupPrimitive.Root
       ref={ref}
-      className={cn(attached ? 'flex flex-row items-stretch gap-0 rounded-md border border-input overflow-hidden' : 'flex flex-row items-center justify-center gap-1', className)}
+      className={cn(attached ? 'flex flex-row items-stretch gap-0 rounded-lg border border-border bg-card overflow-hidden' : 'flex flex-row items-center justify-center gap-1', className)}
       {...props}
     >
       <ToggleGroupContext.Provider value={{ variant, size, attached }}>
@@ -62,7 +62,8 @@ const ToggleGroupItem = React.forwardRef<
           context.attached && 'flex-1 rounded-none border-0',
           // The group's overflow-hidden clips an outset ring, so attached items draw it inset.
           context.attached && 'web:focus-visible:ring-inset web:focus-visible:ring-offset-0',
-          context.attached && index > 0 && 'border-l border-input',
+          context.attached && index > 0 && 'border-l border-border',
+          context.attached && !pressed && 'web:hover:bg-accent',
           pressed && (context.attached ? 'bg-selected web:hover:bg-selected' : 'bg-accent text-accent-foreground'),
           className,
         )}

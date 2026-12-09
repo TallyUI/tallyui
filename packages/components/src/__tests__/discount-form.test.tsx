@@ -330,12 +330,39 @@ describe('DiscountForm coupon tab', () => {
     render(<DiscountForm layout="dialog" currency="EUR" onApply={vi.fn()} onClose={vi.fn()} onApplyCoupon={vi.fn()} />);
     const quick = screen.getByTestId('add-discount-kind-quick');
     const coupon = screen.getByTestId('add-discount-kind-coupon');
-    expect(classes(quick.parentElement!)).toEqual(expect.arrayContaining(['rounded-md', 'border', 'border-input', 'overflow-hidden']));
+    expect(classes(quick.parentElement!)).toEqual(expect.arrayContaining(['rounded-lg', 'border', 'border-border', 'bg-card', 'overflow-hidden']));
     expect(classes(quick)).toEqual(expect.arrayContaining(['flex-1', 'bg-selected']));
     expect(classes(coupon)).toContain('flex-1');
     expect(classes(coupon)).not.toContain('bg-selected');
     expect(classes(screen.getByText('Quick discount'))).toContain('text-selected-foreground');
     expect(classes(screen.getByText('Coupon'))).toContain('text-muted-foreground');
+  });
+
+  it('(R8a) the coupon trigger ends with a chevron hidden from accessibility', () => {
+    renderTabs();
+    const chevron = screen.getByTestId('add-coupon-chevron');
+    expect(screen.getByTestId('add-coupon-combobox').contains(chevron)).toBe(true);
+    expect(chevron.getAttribute('aria-hidden')).toBe('true');
+  });
+
+  it('(R8b) the segment labels, the Coupon key and the picker placeholder come from the catalogue', () => {
+    const marked = { fr: { 'pos_cart.quick_discount': '«Quick»', 'common.coupon': '«Coupon»', 'pos_cart.select_coupon': '«Select»' } };
+    render(<I18nProvider locale="fr" resources={marked}>
+      <DiscountForm layout="dialog" currency="EUR" onApply={vi.fn()} onClose={vi.fn()} onApplyCoupon={vi.fn()} coupons={COUPONS} /><PortalHost />
+    </I18nProvider>);
+    expect(screen.getByTestId('add-discount-kind-quick').textContent).toBe('«Quick»');
+    expect(screen.getByTestId('add-discount-kind-coupon').textContent).toBe('«Coupon»');
+    press('add-discount-kind-coupon');
+    // The segment and the row's key column both say «Coupon».
+    expect(screen.getAllByText('«Coupon»')).toHaveLength(2);
+    expect(screen.getByTestId('add-coupon-combobox').textContent).toBe('«Select»');
+  });
+
+  it('(R8c) the footer is bordered on both tabs', () => {
+    render(<><DiscountForm layout="dialog" currency="EUR" onApply={vi.fn()} onClose={vi.fn()} onApplyCoupon={vi.fn()} coupons={COUPONS} /><PortalHost /></>);
+    expect(classes(screen.getByTestId('add-discount-submit').parentElement!)).toContain('border-t');
+    press('add-discount-kind-coupon');
+    expect(classes(submit().parentElement!)).toContain('border-t');
   });
 
   it('Apply is disabled until a coupon is picked', async () => {

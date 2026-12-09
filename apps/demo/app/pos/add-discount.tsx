@@ -42,7 +42,7 @@ export default function AddDiscountScreen() {
         <DialogContent testID="add-discount-dialog" side="left" showClose>
           <DialogHeader><DialogTitle>Add Discount</DialogTitle></DialogHeader>
           <DiscountForm layout="dialog" currency="EUR" onApply={quick} onClose={() => setOpen(false)}
-            coupons={COUPONS} onApplyCoupon={coupon} />
+            coupons={COUPONS} onApplyCoupon={coupon} onNewCoupon={() => setApplied('New coupon (demo)')} />
         </DialogContent>
       </Dialog>
     </ScrollView>

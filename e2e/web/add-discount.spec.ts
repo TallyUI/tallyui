@@ -144,3 +144,76 @@ test('(E4) the focused segment draws its ring inset, inside the clipped group (l
   await page.waitForTimeout(400);
   expect(await quick.evaluate((node) => getComputedStyle(node).boxShadow)).toContain('inset');
 });
+
+// v2's Add Discount sheet on its Coupon tab (docs/v2-parity/screens/v2/coupon.jpg), R8.
+async function couponTab(page: Page) {
+  await page.getByTestId('open-add-discount').click();
+  await expect(page.getByTestId('add-discount-dialog')).toBeVisible();
+  await page.getByTestId('add-discount-kind-coupon').click();
+  await expect(page.getByTestId('add-coupon-combobox')).toBeVisible();
+  await page.mouse.move(0, 0);
+}
+
+test('(E5) the Coupon key column is 128 px and the picker starts after it and the row gap', async ({ page }) => {
+  await couponTab(page);
+  const { label, picker } = await page.evaluate(() => {
+    const dialog = document.querySelector('[data-testid="add-discount-dialog"]')!;
+    const segment = dialog.querySelector('[data-testid="add-discount-kind-coupon"]')!;
+    // The row's key: the leaf whose text is "Coupon", outside the segmented control.
+    const key = [...dialog.querySelectorAll('*')].find((node) => node.childElementCount === 0
+      && node.textContent === 'Coupon' && !segment.contains(node))!;
+    const box = (node: Element) => { const r = node.getBoundingClientRect(); return { left: r.left, right: r.right, width: r.width }; };
+    return { label: box(key), picker: box(dialog.querySelector('[data-testid="add-coupon-combobox"]')!) };
+  });
+  expect(Math.abs(label.width - 128)).toBeLessThanOrEqual(1);
+  // The row is gap-2: 8 px between the key column and the picker.
+  expect(Math.abs(picker.left - (label.right + 8))).toBeLessThanOrEqual(1);
+});
+
+test('(E6) the coupon trigger ends with a chevron', async ({ page }) => {
+  await couponTab(page);
+  const trigger = page.getByTestId('add-coupon-combobox');
+  const chevron = trigger.getByTestId('add-coupon-chevron');
+  await expect(chevron).toBeVisible();
+  const triggerBox = (await trigger.boundingBox())!;
+  const chevronBox = (await chevron.boundingBox())!;
+  expect(triggerBox.x + triggerBox.width - (chevronBox.x + chevronBox.width)).toBeLessThanOrEqual(16);
+  expect(chevronBox.x + chevronBox.width).toBeLessThanOrEqual(triggerBox.x + triggerBox.width);
+});
+
+test('(E7) the footer sits at the bottom of the sheet under a rule, on both tabs', async ({ page }) => {
+  const footer = (submit: string) => page.evaluate((id) => {
+    const node = document.querySelector(`[data-testid="${id}"]`)!.parentElement!;
+    const panel = document.querySelector('[data-testid="add-discount-dialog"]')!.getBoundingClientRect();
+    return { gap: panel.bottom - node.getBoundingClientRect().bottom, rule: getComputedStyle(node).borderTopWidth };
+  }, submit);
+  await page.getByTestId('open-add-discount').click();
+  await expect(page.getByTestId('add-discount-submit')).toBeVisible();
+  for (const submit of ['add-discount-submit', 'add-coupon-submit']) {
+    if (submit === 'add-coupon-submit') await page.getByTestId('add-discount-kind-coupon').click();
+    await expect(page.getByTestId(submit)).toBeVisible();
+    const { gap, rule } = await footer(submit);
+    expect(gap).toBeGreaterThanOrEqual(0);
+    expect(gap).toBeLessThanOrEqual(24);
+    expect(rule).toBe('1px');
+  }
+});
+
+test('(E8) the Coupon tab shows v2\'s New coupon (+) button', async ({ page }) => {
+  await couponTab(page);
+  await expect(page.getByTestId('add-coupon-new')).toBeVisible();
+});
+
+test('(shots) the empty Coupon tab, light and dark', async ({ page }) => {
+  mkdirSync(DIR, { recursive: true });
+  for (const colorScheme of ['light', 'dark'] as const) {
+    // Dark is set before a fresh load: switching a loaded page leaves parts of it light.
+    await page.emulateMedia({ colorScheme });
+    await page.goto('/pos/add-discount');
+    await couponTab(page);
+    await expect(page.getByTestId('add-coupon-combobox')).toHaveText('Select coupon...');
+    // The dialog fade is not a Web Animation, so there is nothing to wait on.
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: `${DIR}/tallyui-coupon-empty-${colorScheme}.jpg`, type: 'jpeg', quality: 70 });
+  }
+});

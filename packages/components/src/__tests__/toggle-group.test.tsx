@@ -52,7 +52,8 @@ function classes(id: string) {
 it('joins attached items inside a rounded, clipped group border', () => {
   renderGroup(true);
   const group = classes('group');
-  expect(group).toEqual(expect.arrayContaining(['rounded-md', 'border', 'gap-0', 'overflow-hidden']));
+  expect(group).toEqual(expect.arrayContaining(['rounded-lg', 'border', 'border-border', 'bg-card', 'gap-0', 'overflow-hidden']));
+  expect(group).not.toContain('border-input');
   expect(group).not.toContain('gap-1');
 });
 
@@ -128,4 +129,13 @@ it('ignores false and null children when placing attached dividers', () => {
   </ToggleGroup>);
   expect(classes('a')).not.toContain('border-l');
   expect(classes('b')).toContain('border-l');
+});
+
+it('(G4) gives an unselected attached item the accent hover, never the selected one', () => {
+  renderGroup(true);
+  expect(classes('a')).toContain('web:hover:bg-accent');
+  expect(classes('c')).toContain('web:hover:bg-accent');
+  expect(classes('b')).not.toContain('web:hover:bg-accent');
+  expect(classes('b')).toContain('web:hover:bg-selected');
+  expect(classes('b')).toContain('border-border');
 });
