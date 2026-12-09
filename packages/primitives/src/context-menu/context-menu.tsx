@@ -10,7 +10,7 @@ import {
 import { useAugmentedRef, useControllableState, useRelativePosition, type LayoutPosition } from '../hooks';
 import { measureTrigger } from '../hooks/measure-trigger';
 import { Portal as RNPortal } from '../portal';
-import { spacePressProps } from '../hooks/space-press';
+import { spacePressProps, type KeyDownProps } from '../hooks/space-press';
 import { Slot } from '../slot';
 import type {
   CheckboxItemProps,
@@ -327,8 +327,8 @@ const Item = React.forwardRef<View, ItemProps>(function Item(
       aria-disabled={disabled || undefined}
       onPress={onPress}
       disabled={disabled || undefined}
-      {...spacePressProps(onPress, disabled)}
       {...props}
+      {...spacePressProps(onPress, disabled, (props as KeyDownProps).onKeyDown)}
     />
   );
 });
@@ -410,8 +410,8 @@ const CheckboxItem = React.forwardRef<View, CheckboxItemProps>(function Checkbox
         aria-disabled={disabled || undefined}
         onPress={onPress}
         disabled={disabled || undefined}
-        {...spacePressProps(onPress, disabled)}
         {...props}
+        {...spacePressProps(onPress, disabled, (props as KeyDownProps).onKeyDown)}
       />
     </FormItemContext.Provider>
   );
@@ -486,8 +486,8 @@ const RadioItem = React.forwardRef<View, RadioItemProps>(function RadioItem(
         aria-disabled={disabled || undefined}
         onPress={onPress}
         disabled={disabled || undefined}
-        {...spacePressProps(onPress, disabled)}
         {...props}
+        {...spacePressProps(onPress, disabled, (props as KeyDownProps).onKeyDown)}
       />
     </RadioItemContext.Provider>
   );
@@ -602,6 +602,7 @@ const SubTrigger = React.forwardRef<View, SubTriggerProps>(function SubTrigger(
       onPress={onPress}
       disabled={disabled || undefined}
       {...props}
+      {...spacePressProps(onPress, disabled, (props as KeyDownProps).onKeyDown)}
     />
   );
 });

@@ -89,4 +89,68 @@ test.describe('Space presses the primitives (#2073)', () => {
     await expect(banana).not.toBeVisible();
     await expect(page.getByText('Selected: Banana', { exact: true })).toBeVisible();
   });
+
+  test('K7: Space opens a select', async ({ page }) => {
+    await page.goto('/ui/select');
+    const trigger = page.getByRole('combobox').filter({ hasText: 'Pick a fruit' });
+    await trigger.focus();
+    await page.keyboard.press(' ');
+    await expect(page.getByRole('option', { name: 'Banana' })).toBeVisible();
+  });
+
+  test('K8: Space opens a dropdown-menu sub menu', async ({ page }) => {
+    await page.goto('/ui/dropdown-menu');
+    await page.getByText('Actions', { exact: true }).click();
+    const share = page.getByRole('menuitem', { name: 'Share via...' });
+    await expect(share).toBeVisible();
+    await expect(page.getByText('Email', { exact: true })).toHaveCount(0);
+    await share.focus();
+    await page.keyboard.press(' ');
+    await expect(share).toHaveAttribute('aria-expanded', 'true');
+    await expect(page.getByText('Email', { exact: true })).toBeVisible();
+  });
+});
+
+// #2073 part B: the components' own tab, radio, menuitem and option Pressables.
+test.describe('Space presses the components (#2073)', () => {
+  test('K9: Space chooses the phone cart tab', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 }); // phone-sale.spec.ts's viewport
+    await page.goto('/pos/phone-sale');
+    const cart = page.getByTestId('pos-tab-cart');
+    await expect(cart).toHaveAttribute('aria-selected', 'false');
+    await cart.focus();
+    await page.keyboard.press(' ');
+    await expect(cart).toHaveAttribute('aria-selected', 'true');
+  });
+
+  test('K10: Space chooses the table view', async ({ page }) => {
+    // /pos/catalogue-search-row draws the icon form, a role="button" react-native-web already presses; this page draws the radios.
+    await page.goto('/pos/tap-targets');
+    const table = page.getByTestId('view-toggle-table');
+    await expect(table).toHaveAttribute('aria-checked', 'false');
+    await table.focus();
+    await page.keyboard.press(' ');
+    await expect(table).toHaveAttribute('aria-checked', 'true');
+  });
+
+  test('K11: Space chooses a category chip', async ({ page }) => {
+    await page.goto('/pos/category-nav');
+    await expect(page.getByText('Selected: all', { exact: true })).toBeVisible();
+    // The horizontal row comes first; Tea is selected in neither row.
+    const tea = page.getByTestId('category-nav-tea').first();
+    await tea.focus();
+    await page.keyboard.press(' ');
+    await expect(page.getByText('Selected: tea', { exact: true })).toBeVisible();
+    await expect(tea).toHaveAttribute('aria-checked', 'true');
+  });
+
+  test('K12: Space runs a cart menu item', async ({ page }) => {
+    await page.goto('/pos/sale-note');
+    await page.getByRole('button', { name: 'Add Shirt', exact: true }).click();
+    await page.getByTestId('cart-foot-more').click();
+    const details = page.getByRole('menuitem', { name: 'Order details' });
+    await details.focus();
+    await page.keyboard.press(' ');
+    await expect(page.getByTestId('order-tax-exempt-switch')).toBeVisible();
+  });
 });

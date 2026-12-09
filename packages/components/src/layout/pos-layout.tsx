@@ -3,6 +3,7 @@ import { Animated, Platform, Pressable, StyleSheet, Text, View, useWindowDimensi
 
 import { cn } from '@tallyui/theme';
 import { CROSSFADE } from '../lib/motion';
+import { spacePressProps } from '../lib/space-press';
 import { useReducedMotion } from '../lib/use-reduced-motion';
 import { InCartBadge } from '../product/in-cart-badge';
 import { GiftIcon, ShoppingCartIcon } from '../ui';
@@ -131,9 +132,11 @@ export function POSLayout({
                 const active = activeTab === tab;
                 const Icon = tab === 'browse' ? GiftIcon : ShoppingCartIcon;
                 const tone = active ? 'text-primary' : 'text-muted-foreground';
+                const choose = () => setActiveTab(tab);
                 return (
-                  <Pressable key={tab} role="tab" aria-selected={active} onPress={() => setActiveTab(tab)}
-                    testID={tab === 'browse' ? 'pos-tab-products' : 'pos-tab-cart'} className="flex-1 items-center gap-1 py-2">
+                  <Pressable key={tab} role="tab" aria-selected={active} onPress={choose}
+                    testID={tab === 'browse' ? 'pos-tab-products' : 'pos-tab-cart'} className="flex-1 items-center gap-1 py-2"
+                    {...spacePressProps(choose)}>
                     <View className="relative">
                       <Icon size={20} className={tone} />
                       {tab === 'cart' && cartCount !== undefined && cartCount > 0 ? (

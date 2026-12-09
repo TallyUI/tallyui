@@ -1,6 +1,6 @@
 import { render, screen, fireEvent } from '@testing-library/react';
 import type * as React from 'react';
-import { Pressable, View } from 'react-native';
+import { Platform, Pressable, View } from 'react-native';
 import { describe, it, expect, vi } from 'vitest';
 import { spacePressProps } from '../hooks/space-press';
 import * as Checkbox from '../checkbox';
@@ -62,6 +62,40 @@ describe('spacePressProps', () => {
   it('SP6: with no press it returns {}', () => {
     expect(spacePressProps(undefined)).toEqual({});
   });
+
+  it('SP7: a consumer onKeyDown runs once and Space still presses', () => {
+    const onKeyDown = vi.fn();
+    render(<Checkbox.Root testID="t" defaultChecked={false} {...{ onKeyDown }} />);
+    fireEvent.keyDown(screen.getByTestId('t'), { key: ' ' });
+    expect(onKeyDown).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId('t').getAttribute('aria-checked')).toBe('true');
+  });
+
+  it('SP8: a consumer onKeyDown that prevents the default stops the press', () => {
+    const onKeyDown = (event: { preventDefault: () => void }) => event.preventDefault();
+    render(<Checkbox.Root testID="t" defaultChecked={false} {...{ onKeyDown }} />);
+    fireEvent.keyDown(screen.getByTestId('t'), { key: ' ' });
+    expect(screen.getByTestId('t').getAttribute('aria-checked')).toBe('false');
+  });
+
+  it('SP9: a Space an ancestor already prevented does not press', () => {
+    const { container } = render(<div><Checkbox.Root testID="t" defaultChecked={false} /></div>);
+    // A capturing listener on an ancestor runs before the element's own handler, as a document-level shortcut would.
+    container.firstElementChild!.addEventListener('keydown', (event) => event.preventDefault(), true);
+    fireEvent.keyDown(screen.getByTestId('t'), { key: ' ' });
+    expect(screen.getByTestId('t').getAttribute('aria-checked')).toBe('false');
+  });
+
+  it('SP10: on native it returns {}', () => {
+    const platform = Platform as { OS: string };
+    const os = platform.OS;
+    platform.OS = 'ios';
+    try {
+      expect(spacePressProps(vi.fn())).toEqual({});
+    } finally {
+      platform.OS = os;
+    }
+  });
 });
 
 // The DropdownMenu and ContextMenu item rows share one shape.
@@ -103,10 +137,34 @@ function menuRows(name: string, M: MenuModule): Row[] {
       expect(onValueChange).toHaveBeenCalledWith('b');
       closed();
     }],
+    [`${name} sub trigger`, () => menu(M, (
+      <M.Sub>
+        <M.SubTrigger testID="t">More</M.SubTrigger>
+        <M.SubContent><M.Item>Nested</M.Item></M.SubContent>
+      </M.Sub>
+    )), () => {
+      expect(screen.getByTestId('t').getAttribute('aria-expanded')).toBe('true');
+    }],
   ];
 }
 
 type Row = [name: string, ui: () => React.ReactElement, check: () => void];
+function selectTrigger(disabled?: boolean) {
+  return (
+    <div>
+      <PortalHost />
+      <Select.Root disabled={disabled}>
+        <Select.Trigger testID="t"><Select.Value placeholder="Pick" /></Select.Trigger>
+        <Select.Portal>
+          <Select.Content>
+            <Select.Item value="apple" label="Apple"><Select.ItemText /></Select.Item>
+          </Select.Content>
+        </Select.Portal>
+      </Select.Root>
+    </div>
+  );
+}
+
 const onComboboxChange = vi.fn();
 const rows: Row[] = [
   ['checkbox', () => <Checkbox.Root testID="t" defaultChecked={false} />, () => {
@@ -139,6 +197,10 @@ const rows: Row[] = [
   }],
   ...menuRows('dropdown-menu', DropdownMenu),
   ...menuRows('context-menu', ContextMenu),
+  ['select trigger', () => selectTrigger(), () => {
+    expect(screen.getByTestId('t').getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getByText('Apple')).toBeTruthy();
+  }],
   ['select option', () => (
     <div>
       <PortalHost />
@@ -186,5 +248,31 @@ describe('SPS: Space presses each primitive', () => {
     // The default is left alone too: a disabled checkbox does not swallow Space.
     expect(fireEvent.keyDown(screen.getByTestId('t'), { key: ' ' })).toBe(true);
     expect(screen.getByTestId('t').getAttribute('aria-checked')).toBe('false');
+  });
+
+  it('a disabled Select root does not open on Space', () => {
+    render(selectTrigger(true));
+    fireEvent.keyDown(screen.getByTestId('t'), { key: ' ' });
+    expect(screen.getByTestId('t').getAttribute('aria-expanded')).toBe('false');
+    expect(screen.queryByText('Apple')).toBeNull();
+  });
+
+  it('a disabled combobox option ignores Space', () => {
+    const onValueChange = vi.fn();
+    render(
+      <div>
+        <PortalHost />
+        <Combobox.Root defaultOpen onValueChange={onValueChange}>
+          <Combobox.Input placeholder="Search" />
+          <Combobox.Portal>
+            <Combobox.Content>
+              <Combobox.Item value="apple" label="Apple" testID="t" disabled><Combobox.ItemText /></Combobox.Item>
+            </Combobox.Content>
+          </Combobox.Portal>
+        </Combobox.Root>
+      </div>
+    );
+    fireEvent.keyDown(screen.getByTestId('t'), { key: ' ' });
+    expect(onValueChange).not.toHaveBeenCalled();
   });
 });

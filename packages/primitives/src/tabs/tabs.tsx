@@ -1,7 +1,7 @@
 import * as React from 'react';
 import { Pressable, View, type GestureResponderEvent } from 'react-native';
 import { useControllableState } from '../hooks';
-import { spacePressProps } from '../hooks/space-press';
+import { spacePressProps, type KeyDownProps } from '../hooks/space-press';
 import { Slot } from '../slot';
 import type {
   ContentProps,
@@ -98,8 +98,8 @@ const Trigger = React.forwardRef<View, TriggerProps>(function Trigger(
       role="tab"
       onPress={onPress}
       disabled={disabled || undefined}
-      {...spacePressProps(onPress, disabled)}
       {...props}
+      {...spacePressProps(onPress, disabled, (props as KeyDownProps).onKeyDown)}
     />
   );
 });

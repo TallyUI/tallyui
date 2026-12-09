@@ -1,6 +1,7 @@
 import { Pressable, ScrollView, Text, View, type ViewProps } from 'react-native';
 
 import { cn } from '@tallyui/theme';
+import { spacePressProps } from '../lib/space-press';
 import { MinTargetBand, useMinTarget } from '../scale/min-target';
 import { usePointer } from '../scale/use-pointer';
 
@@ -32,13 +33,15 @@ export function CategoryNav({
 
   const content = categories.map((cat) => {
     const active = cat.id === selectedId;
+    const choose = () => onSelect(cat.id);
     return (
       <Pressable
         key={cat.id}
         testID={`category-nav-${cat.id}`}
         role="radio"
         aria-checked={active}
-        onPress={() => onSelect(cat.id)}
+        onPress={choose}
+        {...spacePressProps(choose)}
         className={cn(
           'rounded-md px-3 py-1.5',
           active ? 'bg-primary' : 'bg-muted',
