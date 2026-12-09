@@ -88,10 +88,12 @@ const products = [
 
 afterEach(() => cleanup());
 
-function mount(items = products, lastSyncedAt: Date | null = null, lastStockCheckAt: Date | null = null, hour12?: boolean, minCodeLength?: number, onCodeMiss?: (code: string) => void) {
+function mount(items = products, lastSyncedAt: Date | null = null, lastStockCheckAt: Date | null = null, hour12?: boolean, minCodeLength?: number, onCodeMiss?: (code: string) => void,
+  affixes: { codePrefix?: string; codeSuffix?: string } = {}) {
   const onSelect = vi.fn();
   render(<Catalogue products={items} traits={traits} currency="EUR" onSelect={onSelect} statusText="Synced"
-    lastSyncedAt={lastSyncedAt} lastStockCheckAt={lastStockCheckAt} hour12={hour12} minCodeLength={minCodeLength} onCodeMiss={onCodeMiss} />);
+    lastSyncedAt={lastSyncedAt} lastStockCheckAt={lastStockCheckAt} hour12={hour12} minCodeLength={minCodeLength} onCodeMiss={onCodeMiss}
+    codePrefix={affixes.codePrefix} codeSuffix={affixes.codeSuffix} />);
   const input = screen.getByPlaceholderText('Search or scan barcode / SKU') as HTMLInputElement;
   return { input, onSelect };
 }
@@ -105,6 +107,8 @@ const scanCodes = [
       prices: [{ amount: 5, currency_code: 'eur' }], manage_inventory: false },
   ] },
 ];
+// A till's scanner prefix and suffix, as v2's Barcode Scanner settings.
+const AFFIXES = { codePrefix: '#', codeSuffix: '!' };
 
 describe('Catalogue', () => {
   it('follows a 24-hour device clock and drops AM/PM', () => {
@@ -281,6 +285,57 @@ describe('Catalogue', () => {
     fireEvent.change(input, { target: { value: 'ZZZZZZZZ' } });
     fireEvent.keyDown(input, { key: 'Enter' });
     expect(onCodeMiss).toHaveBeenCalledExactlyOnceWith('ZZZZZZZZ');
+  });
+  it('strips the scanner prefix and suffix before the code lookup (A1)', () => {
+    const { input, onSelect } = mount(scanCodes, null, null, undefined, undefined, undefined, AFFIXES);
+    fireEvent.change(input, { target: { value: '#ABCDE!' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(onSelect).toHaveBeenCalledExactlyOnceWith({
+      product: scanCodes[0], variant: traits.getVariants!(scanCodes[0])[0],
+    });
+    expect(input.value).toBe('');
+  });
+  it('still looks up a code typed without the affixes (A2)', () => {
+    const { input, onSelect } = mount(scanCodes, null, null, undefined, undefined, undefined, AFFIXES);
+    fireEvent.change(input, { target: { value: 'ABCDE' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(onSelect).toHaveBeenCalledExactlyOnceWith({
+      product: scanCodes[0], variant: traits.getVariants!(scanCodes[0])[0],
+    });
+    expect(input.value).toBe('');
+  });
+  it('reports a miss without the affixes and keeps the typed text (A3)', () => {
+    const onCodeMiss = vi.fn();
+    const { input, onSelect } = mount(products, null, null, undefined, undefined, onCodeMiss, AFFIXES);
+    fireEvent.change(input, { target: { value: ' #nope-123! ' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(onCodeMiss).toHaveBeenCalledExactlyOnceWith('nope-123');
+    expect(onSelect).not.toHaveBeenCalled();
+    expect(input.value).toBe(' #nope-123! ');
+  });
+  it('measures minCodeLength after the affixes come off (A4)', () => {
+    const onCodeMiss = vi.fn();
+    const { input, onSelect } = mount(scanCodes, null, null, undefined, 8, onCodeMiss, AFFIXES);
+    fireEvent.change(input, { target: { value: '#ABCDEF!' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(onCodeMiss).not.toHaveBeenCalled();
+    expect(onSelect).not.toHaveBeenCalled();
+    expect(input.value).toBe('#ABCDEF!');
+  });
+  it('looks up the text as typed when no affixes are set (A5)', () => {
+    const onCodeMiss = vi.fn();
+    const { input, onSelect } = mount(scanCodes, null, null, undefined, undefined, onCodeMiss);
+    fireEvent.change(input, { target: { value: '#ABCDE!' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(onCodeMiss).toHaveBeenCalledExactlyOnceWith('#ABCDE!');
+    expect(onSelect).not.toHaveBeenCalled();
+  });
+  it('removes the affixes only at the ends of the text (A6)', () => {
+    const onCodeMiss = vi.fn();
+    const { input } = mount(scanCodes, null, null, undefined, undefined, onCodeMiss, AFFIXES);
+    fireEvent.change(input, { target: { value: 'AB#CDE!x' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(onCodeMiss).toHaveBeenCalledExactlyOnceWith('AB#CDE!x');
   });
   it('leaves an unknown code and its results intact', () => {
     const { input, onSelect } = mount();

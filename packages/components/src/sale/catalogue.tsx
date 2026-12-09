@@ -84,6 +84,14 @@ function draws(node: ReactNode): boolean {
   return node != null && typeof node !== 'boolean' && node !== '';
 }
 
+// Enter's lookup text: the scanner's prefix / suffix come off only at the ends, as pos's stripBoundary.
+function stripCodeAffixes(text: string, prefix?: string, suffix?: string): string {
+  let code = text;
+  if (prefix && code.startsWith(prefix)) code = code.slice(prefix.length);
+  if (suffix && code.endsWith(suffix)) code = code.slice(0, -suffix.length);
+  return code.trim();
+}
+
 // #1545 ruling (a): the block lives inside the popover's root, so it ends when the root unmounts or closes.
 function VariationPopoverBlock() {
   const { open } = Popover.useRootContext();
@@ -91,7 +99,7 @@ function VariationPopoverBlock() {
   return null;
 }
 
-export function Catalogue<Doc>({ products, traits, currency, onSelect, statusText, statusAccessory, searchAccessory, lastSyncedAt, loading, pullError, lastStockCheckAt, hour12, minCodeLength, onCodeMiss,
+export function Catalogue<Doc>({ products, traits, currency, onSelect, statusText, statusAccessory, searchAccessory, lastSyncedAt, loading, pullError, lastStockCheckAt, hour12, minCodeLength, codePrefix, codeSuffix, onCodeMiss,
   viewState, defaultViewState, loadViewState, saveViewState, onViewStateError, onStateChange, showViewToggle = false, items, onQueryChange, onResultsChange, showCategoryNav = false, categoryBrowse = 'chips', categories, pickAnyOptions = false,
   cartLines, showFilterBar = false, filterChips = ['inStock'], inStockKeepsBackorder = false, termPills = false, termPicks: termPicksProp, onTermPicksChange,
   filterBarAccessory, filterBarWrap, filterChipIcon, filterGroupIcon, footer,
@@ -120,11 +128,15 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
   /** Whether to show a 12- or 24-hour clock in the stock-as-of time; undefined keeps the locale default. A platform
    * reads this off its own device APIs (e.g. expo-localization's getCalendars()) and passes it in. */
   hour12?: boolean;
-  /** A till's scanner setting: below this length (after trimming), Enter leaves the typed text as a plain
+  /** A till's scanner setting: below this length (after trimming and removing `codePrefix` / `codeSuffix`), Enter leaves the typed text as a plain
    * search instead of doing a code lookup. A scanner's timing threshold is the app's own concern,
    * in its unfocused wedge listener — not this prop's job. */
   minCodeLength?: number;
-  /** Enter in the search box found no product by that barcode or SKU: called with the trimmed text, which stays as the search.
+  /** A till's scanner setting, as v2's Barcode Scanner Prefix: removed from the start of the text before Enter's code lookup, when present there. The search box keeps the typed text. */
+  codePrefix?: string;
+  /** A till's scanner setting, as v2's Barcode Scanner Suffix: removed from the end of the text before Enter's code lookup, when present there. The search box keeps the typed text. */
+  codeSuffix?: string;
+  /** Enter in the search box found no product by that barcode or SKU: called with the trimmed text less `codePrefix` / `codeSuffix`; the typed text stays as the search.
    * Not called for empty text or text shorter than `minCodeLength`. Scans the app takes through useBarcodeScanner are its own. */
   onCodeMiss?: (code: string) => void;
   /** Controlled view state; changes are reported through onStateChange. */
@@ -588,10 +600,11 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
     else pendingQuery.current = setTimeout(() => { setQuery(text); latestOnQueryChange.current?.(text); }, searchDebounceMs);
   }} placeholder="Search or scan barcode / SKU" autoFocus
     onSubmitEditing={() => {
-      if (minCodeLength && draft.trim().length < minCodeLength) return;
-      const entry = findEntryByCode(entries, draft);
+      const code = stripCodeAffixes(draft.trim(), codePrefix, codeSuffix);
+      if (minCodeLength && code.length < minCodeLength) return;
+      const entry = findEntryByCode(entries, code);
       if (entry) { clearTimeout(pendingQuery.current); select(entry); setDraft(''); setQuery(''); onQueryChange?.(''); }
-      else if (draft.trim()) onCodeMiss?.(draft.trim());
+      else if (code) onCodeMiss?.(code);
     }} />;
   const levelItems = level && results.length > 0 ? [LEVEL_PARENT, ...results] : results;
   // A level's slots are dealt out of the tapped tile (category-deal.tsx); any other grid renders as before.
