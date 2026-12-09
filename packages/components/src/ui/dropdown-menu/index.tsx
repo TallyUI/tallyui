@@ -22,7 +22,10 @@ const DropdownMenuContent = React.forwardRef<
   useShortcutBlock(open); // #1545 ruling (a): a picker silences chords while open
   return (
     <DropdownMenuPrimitive.Portal>
-      {overlayTestID ? <DropdownMenuPrimitive.Overlay testID={overlayTestID} style={StyleSheet.absoluteFill} /> : null}
+      {overlayTestID ? (
+        <DropdownMenuPrimitive.Overlay testID={overlayTestID} style={StyleSheet.absoluteFill}
+          tabIndex={-1} accessible={false} importantForAccessibility="no" accessibilityElementsHidden />
+      ) : null}
       <DropdownMenuPrimitive.Content
         ref={ref}
         sideOffset={sideOffset}

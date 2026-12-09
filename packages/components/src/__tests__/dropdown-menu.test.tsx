@@ -54,4 +54,10 @@ describe('DropdownMenuContent overlay (#2025)', () => {
     fireEvent.click(screen.getByTestId('scrim'));
     expect(screen.queryByTestId('plain-menu')).toBeNull();
   });
+
+  it('D4 the overlay is not a keyboard Tab stop', () => {
+    menu('scrim');
+    // Without tabIndex={-1}, react-native-web renders this Pressable with tabindex="0" even under accessible={false} (mutation s3).
+    expect(screen.getByTestId('scrim').getAttribute('tabindex')).toBe('-1');
+  });
 });

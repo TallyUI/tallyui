@@ -51,11 +51,20 @@ for (const [width, height] of [[1280, 800], [390, 844]] as const) {
       await expect(page.getByTestId('filter-chip-group-colour')).toBeVisible();
     });
 
-    test('E5: a press outside the open menu closes it and opens no picker', async ({ page }) => {
+    test('E5: a press outside the open menu, even on another chip, closes it and reaches nothing underneath', async ({ page }) => {
+      const chip = page.getByTestId('filter-chip-inStock');
+      const pressed = await chip.getAttribute('aria-pressed');
       await page.getByTestId('filter-chip-group-brand').click({ button: 'right' });
-      await expect(page.getByTestId('chip-menu-group-brand')).toBeVisible();
-      await page.mouse.click(width / 2, height - 20);
-      await expect(page.getByTestId('chip-menu-group-brand')).toHaveCount(0);
+      const menu = page.getByTestId('chip-menu-group-brand');
+      await expect(menu).toBeVisible();
+      const [box, m] = [(await chip.boundingBox())!, (await menu.boundingBox())!];
+      const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+      // The chip's centre lies outside the menu, so the click lands on the overlay above the chip, not on a menu item.
+      expect(x < m.x || x > m.x + m.width || y < m.y || y > m.y + m.height).toBe(true);
+      await page.mouse.click(x, y);
+      await expect(menu).toHaveCount(0);
+      await expect(chip).toHaveAttribute('aria-pressed', pressed!);
+      await expect(openMenus(page)).toHaveCount(0);
       await expect(page.getByTestId('filter-chip-group-brand-menu')).toHaveCount(0);
     });
 
