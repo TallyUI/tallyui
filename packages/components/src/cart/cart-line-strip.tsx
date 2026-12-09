@@ -8,14 +8,19 @@ import { releaseOutcome } from './line-strip-geometry';
 // A release this long after the last move is not a flick: PanResponder's vx is the last move's speed and survives a pause (react-native-web PanResponder index.js:234-235).
 const STILL_MS = 50;
 
-/** A cart row with v2's hidden strip under it: pressing the row's Total slides the row left onto a solid Remove, with Edit beside it when `onEdit` is given. */
-export function CartLineStrip({ name, onEdit, onRemove, children }: {
+export type CartLineStripProps = {
+  /** The line's name, read in the Total, Edit and Remove buttons' accessible labels. */
   name: string;
+  /** Shows Edit beside Remove; pressing it closes the strip and calls this. */
   onEdit?: () => void;
-  // A returned string is a refusal, and the row comes back.
+  /** Called when the row is removed. A returned string is a refusal, and the row comes back. */
   onRemove: () => string | null | void;
+  /** Renders the row; wrap the Total cell's content with `wrapTotal` to make it the strip's press target. */
   children: (wrapTotal: (content: ReactNode) => ReactNode) => ReactNode;
-}): JSX.Element {
+};
+
+/** A cart row with v2's hidden strip under it: pressing the row's Total slides the row left onto a solid Remove, with Edit beside it when `onEdit` is given. */
+export function CartLineStrip({ name, onEdit, onRemove, children }: CartLineStripProps): JSX.Element {
   const reduced = useReducedMotion() !== false;
   const offset = useRef(new Animated.Value(0)).current;
   // The row is flying off or its removal is committing: nothing else may move it.

@@ -5,7 +5,7 @@ import type { useSale } from '@tallyui/pos';
 import { useFormatMoney, type PaymentMethodDescriptor } from '@tallyui/core';
 import { CartColumnHeads, CartFoot, CartLine, CartLineActions, CartPanel, CartTotal, type CartFootAction } from '../cart';
 import { CartChargeLine } from '../cart/cart-charge-line';
-import { CartLineStrip } from '../cart/cart-line-strip';
+import { CartLineStrip, type CartLineStripProps } from '../cart/cart-line-strip';
 import { MotionRows } from '../cart/cart-row-motion';
 import { cartShowsPrice } from '../cart/cart-columns';
 import type { CartColumnSettings } from '../cart/cart-columns';
@@ -368,7 +368,7 @@ export function Cart({ sale, taxLabel = (ratePpm: number) => `Tax ${ratePpm / 10
 }
 
 /** A product, fee or shipping row on the picker's read-only bill: the row alone, no Edit or Remove strip. */
-const ReadOnlyStrip = ({ children }: Parameters<typeof CartLineStrip>[0]) => <>{children((content) => content)}</>;
+const ReadOnlyStrip = ({ children }: CartLineStripProps) => <>{children((content) => content)}</>;
 
 /** WCPOS v2's `− n of unpaid +` stepper (tender/unit-stepper.tsx), the one Cart's `picker` draws in each pickable line's
  * quantity cell, with what the picked units add under it. An app cart built on CartPanel and CartLine passes it as

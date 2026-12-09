@@ -88,6 +88,8 @@ export {
   CartFoot,
   type CartFootProps,
   type CartFootAction,
+  CartLineStrip,
+  type CartLineStripProps,
 } from './cart';
 
 // Input components
