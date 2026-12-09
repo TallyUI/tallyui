@@ -1567,6 +1567,24 @@ describe('refund cash rounding on the Z (ADR-080 amendment 4)', () => {
         expect(closure.breakdowns).toMatchObject({ refunds_tax_partial: true, refunds_tax_minor: 100 });
         expect(closure.variance.cash).toBe(0);
       });
+
+      it('Z10 (#2029): a mixed refund with no tax record marks the Z partial and adds no refund tax', async () => {
+        const session = await open(), order = sale(session.id, 2);
+        const closure = await close(session.id, [order], [webRefund(session.id, { cash: 300 }, 800, undefined)], float + 1005 - 300);
+        expect(closure.breakdowns.refunds_tax_partial).toBe(true);
+        expect(closure.period_refunds_total_minor).toBe(300);
+        expect(closure.variance.cash).toBe(0);
+        expect(closure.breakdowns.refunds_tax_minor ?? 0).toBe(0);
+      });
+
+      it('Z11 (#2029): a late mixed refund with no tax record is listed partial, with no tax', async () => {
+        const { closure } = await lateOnB(0, (_order, earlier) => ({ ...webRefund(earlier, { cash: 300 }, 800, undefined), status: 'pending' }));
+        const entries = closure.breakdowns.late_refunds as Array<Record<string, unknown>>;
+        expect(entries).toHaveLength(1);
+        expect(entries[0]).toMatchObject({ by_method: { cash: 300 }, amount_minor: 300, tax_partial: true });
+        expect(entries[0]).not.toHaveProperty('tax_minor');
+        expect(entries[0]).not.toHaveProperty('tax_rates');
+      });
     });
 
     it('L1: a late cash refund (R = 0) lowers B\'s expected cash, keeps B\'s own figures and lists its tax by rate', async () => {

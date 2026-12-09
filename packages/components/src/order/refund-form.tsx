@@ -41,6 +41,7 @@ export interface RefundFormProps {
    * the last units at the money left (#2026). Added to the refund total the form shows and sends (`totalMinor`) on the refund that takes every
    * line's whole remaining quantity; never folded into `adjustmentMinor` or sent as `cashRoundingMinor`. Ignored outside only-mode and on
    * any other refund. A value that is not a safe integer refuses the form. Default 0.
+   * When the share applies, `extra.tax` is absent, so the Z flags the refund's tax as partial (#2029).
    */
   remainderShareMinor?: number;
   /** The cash method's rounding increment (PaymentRounding.incrementMinor). A cash refund that is not a multiple of it shows a one-line notice; the refund itself is not rounded. */
@@ -145,7 +146,8 @@ export function RefundForm({
       reason: reason.trim(),
     };
     // ADR-097: the refund's tax by rate, for the record only; the payload stays as the wire defines it.
-    try { const tax = refundTaxOf({
+    // #2029: the remainder share's split by rate is the platform's, so its refund carries no tax record and the Z flags that tax partial.
+    try { const tax = remainderMinor !== 0 ? undefined : refundTaxOf({
       lines, refunds, request,
       ...(orderTaxLines ? { orderTaxLines } : {}),
       ...((shippingMinor as number) > 0
