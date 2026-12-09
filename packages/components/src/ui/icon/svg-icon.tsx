@@ -18,11 +18,11 @@ export function createSvgIcon(
 ) {
   function SvgIcon({ size = 16, color, strokeWidth, accessibilityLabel, ...props }: SvgIconProps) {
     const set = useIconSet();
-    const drawn = useIconColor(color, (props as { className?: string }).className);
+    const { color: drawn, className } = useIconColor(color, (props as { className?: string }).className);
     const Glyph = glyph !== undefined && set !== null ? set[glyph] : undefined;
     if (Glyph !== undefined) {
       return (
-        <Glyph {...props} width={size} height={size} {...(drawn !== undefined ? { color: drawn } : {})} {...(strokeWidth !== undefined ? { strokeWidth } : {})}
+        <Glyph {...props} className={className} width={size} height={size} {...(drawn !== undefined ? { color: drawn } : {})} {...(strokeWidth !== undefined ? { strokeWidth } : {})}
           aria-hidden={accessibilityLabel === undefined} role={accessibilityLabel === undefined ? undefined : 'img'}
           aria-label={accessibilityLabel} />
       );
@@ -31,6 +31,7 @@ export function createSvgIcon(
     return (
       <Svg
         {...props}
+        className={className}
         viewBox="0 0 24 24"
         width={size}
         height={size}

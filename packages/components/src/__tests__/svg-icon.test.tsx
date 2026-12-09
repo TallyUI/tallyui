@@ -13,8 +13,12 @@ import {
   SettingsIcon,
   UsersIcon,
   createSvgIcon,
+  IconSetProvider,
+  type IconSet,
 } from '../ui';
 import { CopyIcon } from '../ui/icon/copy-icon';
+import { TextClassContext } from '@tallyui/primitives';
+import type { SvgProps } from 'react-native-svg';
 
 describe('SearchIcon', () => {
   it('renders with and without a label without console errors', () => {
@@ -128,4 +132,57 @@ it('CopyIcon draws the Lucide copy glyph with no icon set', () => {
     .toEqual(['14', '14', '8', '8', '2']);
   expect(Array.from(svg?.querySelectorAll('path') ?? []).map((path) => path.getAttribute('d')))
     .toEqual(['M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2']);
+});
+
+// #1882: on web a colourless icon carries a text class (context, then its own, else text-foreground), so CSS draws it in
+// the theme's text colour instead of the page's default black; a `color` prop keeps the exact colour.
+describe('web icon colour (#1882)', () => {
+  const classOf = (el: Element | null | undefined) => (el?.getAttribute('class') ?? '').split(/\s+/);
+
+  it('(U1) with no color and no context, the icon is drawn in currentColor with text-foreground', () => {
+    const { container } = render(<SearchIcon />);
+    const svg = container.querySelector('svg');
+    expect(svg?.getAttribute('stroke')).toBe('currentColor');
+    expect(classOf(svg)).toContain('text-foreground');
+  });
+
+  it("(U2) a context text class wins over the foreground, and the icon's own class over both", () => {
+    const { container, rerender } = render(
+      <TextClassContext.Provider value="text-sm font-medium text-primary-foreground"><SearchIcon /></TextClassContext.Provider>,
+    );
+    expect(classOf(container.querySelector('svg'))).toContain('text-primary-foreground');
+    expect(classOf(container.querySelector('svg'))).not.toContain('text-foreground');
+    rerender(
+      <TextClassContext.Provider value="text-primary-foreground"><SearchIcon className="text-muted-foreground" /></TextClassContext.Provider>,
+    );
+    expect(classOf(container.querySelector('svg'))).toEqual(['text-muted-foreground']);
+  });
+
+  it('(U3) a color prop wins over the context and the foreground', () => {
+    const { container } = render(
+      <TextClassContext.Provider value="text-primary-foreground"><SearchIcon color="#123456" /></TextClassContext.Provider>,
+    );
+    const svg = container.querySelector('svg');
+    expect(svg?.getAttribute('stroke')).toBe('#123456');
+    expect(svg?.getAttribute('color')).toBe('#123456');
+    expect(classOf(svg)).not.toContain('text-primary-foreground');
+    expect(classOf(svg)).not.toContain('text-foreground');
+  });
+
+  it("(U4) an IconSetProvider glyph gets the same class, and a color prop instead of it", () => {
+    const Glyph = (props: SvgProps) => <svg data-glyph="search" {...(props as object)} />;
+    const set: IconSet = { search: Glyph };
+    const { container, rerender } = render(<IconSetProvider set={set}><SearchIcon /></IconSetProvider>);
+    expect(classOf(container.querySelector('[data-glyph]'))).toContain('text-foreground');
+    rerender(
+      <IconSetProvider set={set}><TextClassContext.Provider value="text-primary-foreground"><SearchIcon /></TextClassContext.Provider></IconSetProvider>,
+    );
+    expect(classOf(container.querySelector('[data-glyph]'))).toContain('text-primary-foreground');
+    expect(classOf(container.querySelector('[data-glyph]'))).not.toContain('text-foreground');
+    rerender(
+      <IconSetProvider set={set}><TextClassContext.Provider value="text-primary-foreground"><SearchIcon color="red" /></TextClassContext.Provider></IconSetProvider>,
+    );
+    expect(container.querySelector('[data-glyph]')?.getAttribute('color')).toBe('red');
+    expect(classOf(container.querySelector('[data-glyph]'))).not.toContain('text-primary-foreground');
+  });
 });

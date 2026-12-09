@@ -33,7 +33,7 @@ export function ToneDisc({ tone: name, icon, size: sizeName = 'default', testID 
   const Glyph = icon ?? tone.glyph;
   return (
     <View testID={testID} className={cn('items-center justify-center rounded-full', size.disc, tone.disc, tone.text)}>
-      <Glyph size={size.glyph} strokeWidth={1.5} />
+      <Glyph size={size.glyph} strokeWidth={1.5} className={tone.text} />
     </View>
   );
 }

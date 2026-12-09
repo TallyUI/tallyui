@@ -441,3 +441,17 @@ describe('CustomerDropdown disabledReason', () => {
     expect(fiber?.memoizedProps?.className).toContain('text-popover-foreground');
   });
 });
+
+// #1882b: on web an icon's own class beats the colour it would inherit from its parent, so the pin carries its colour.
+describe('CustomerDropdown address pin colour', () => {
+  const classOf = () => (screen.getByTestId('customer-dropdown-address').querySelector('svg')?.getAttribute('class') ?? '').split(/\s+/);
+
+  it('is the foreground with an address and muted without one', () => {
+    render(ui(props({ onEditAddress: vi.fn(), hasAddress: true })));
+    expect(classOf()).toContain('text-foreground');
+    expect(classOf()).not.toContain('text-muted-foreground');
+    cleanup();
+    render(ui(props({ onEditAddress: vi.fn() })));
+    expect(classOf()).toContain('text-muted-foreground');
+  });
+});
