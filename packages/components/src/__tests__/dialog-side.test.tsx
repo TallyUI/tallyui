@@ -45,6 +45,10 @@ describe('DialogContent side', () => {
 
   it('with side omitted it is centred', () => {
     const classes = classesOf();
-    expect(classes).toEqual(expect.arrayContaining(['left-1/2', '-translate-x-1/2']));
+    // v2 centres the panel with a flex wrapper, not with fixed + translate on the panel.
+    for (const gone of ['left-1/2', 'top-1/2', '-translate-x-1/2', '-translate-y-1/2', 'fixed']) expect(classes).not.toContain(gone);
+    expect(classes).toContain('max-w-lg');
+    const wrapper = (screen.getByTestId('content').parentElement?.getAttribute('data-class') ?? '').split(/\s+/);
+    expect(wrapper).toEqual(expect.arrayContaining(['items-center', 'justify-center', 'p-2']));
   });
 });

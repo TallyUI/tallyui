@@ -26,9 +26,9 @@ const DialogOverlay = React.forwardRef<
 });
 DialogOverlay.displayName = 'DialogOverlay';
 
-/** Where the content sits: centred (the default), or a full-height sheet on the left or right edge, full width on a phone. */
+/** Where the content sits: centred (the default; a full-screen flex wrapper centres it, as in v2), or a full-height sheet on the left or right edge, full width on a phone. */
 const SIDE_CLASS = {
-  center: 'fixed left-1/2 top-1/2 z-50 w-full max-w-lg -translate-x-1/2 -translate-y-1/2 gap-4 rounded-lg border border-border bg-background p-6 shadow-lg',
+  center: 'z-50 w-full max-w-lg gap-4 rounded-lg border border-border bg-background p-6 shadow-lg',
   left: 'fixed left-0 top-0 bottom-0 z-50 h-full w-full max-w-lg gap-4 rounded-none border-r border-border bg-background p-6 shadow-lg',
   right: 'fixed right-0 top-0 bottom-0 z-50 h-full w-full max-w-lg gap-4 rounded-none border-l border-border bg-background p-6 shadow-lg',
 } as const;
@@ -86,15 +86,18 @@ const DialogContent = React.forwardRef<
       <Animated.View className="fixed inset-0 z-50" style={{ opacity: scrim }} pointerEvents={open ? 'auto' : 'none'}>
         <DialogOverlay forceMount className="absolute inset-0" />
       </Animated.View>
-      <DialogPrimitive.Content forceMount asChild ref={ref} className={cn(SIDE_CLASS.center, className)} {...propsWithoutStyle}>
-        <Animated.View
-          style={[style, { opacity: panel, transform: Platform.OS === 'web' ? [{ scale: panel.interpolate({ inputRange: [0, 1], outputRange: [0.95, 1] }) }] : undefined }]}
-          pointerEvents={open ? 'auto' : 'none'}
-        >
-          {children}
-          {close}
-        </Animated.View>
-      </DialogPrimitive.Content>
+      {/* v2's overlay: a full-screen flex wrapper centres the panel with an 8 px inset; box-none lets clicks reach the scrim. */}
+      <View className="fixed inset-0 z-50 flex items-center justify-center p-2" pointerEvents="box-none">
+        <DialogPrimitive.Content forceMount asChild ref={ref} className={cn(SIDE_CLASS.center, className)} {...propsWithoutStyle}>
+          <Animated.View
+            style={[style, { opacity: panel, transform: Platform.OS === 'web' ? [{ scale: panel.interpolate({ inputRange: [0, 1], outputRange: [0.95, 1] }) }] : undefined }]}
+            pointerEvents={open ? 'auto' : 'none'}
+          >
+            {children}
+            {close}
+          </Animated.View>
+        </DialogPrimitive.Content>
+      </View>
     </DialogPortal>
   );
 });

@@ -38,22 +38,22 @@ const AlertDialogContent = React.forwardRef<
       <Animated.View className="fixed inset-0 z-50" style={{ opacity: scrim }} pointerEvents={open ? 'auto' : 'none'}>
         <AlertDialogOverlay forceMount className="absolute inset-0" />
       </Animated.View>
-      <AlertDialogPrimitive.Content
-        forceMount asChild
-        ref={ref}
-        className={cn(
-          'fixed left-1/2 top-1/2 z-50 w-full max-w-lg -translate-x-1/2 -translate-y-1/2 gap-4 rounded-lg border border-border bg-background p-6 shadow-lg',
-          className,
-        )}
-        {...propsWithoutStyle}
-      >
-        <Animated.View
-          style={[style, { opacity: panel, transform: Platform.OS === 'web' ? [{ scale: panel.interpolate({ inputRange: [0, 1], outputRange: [0.95, 1] }) }] : undefined }]}
-          pointerEvents={open ? 'auto' : 'none'}
+      {/* v2's overlay: a full-screen flex wrapper centres the panel with an 8 px inset; box-none lets clicks reach the scrim. */}
+      <View className="fixed inset-0 z-50 flex items-center justify-center p-2" pointerEvents="box-none">
+        <AlertDialogPrimitive.Content
+          forceMount asChild
+          ref={ref}
+          className={cn('z-50 w-full max-w-lg gap-4 rounded-lg border border-border bg-background p-6 shadow-lg', className)}
+          {...propsWithoutStyle}
         >
-          {children}
-        </Animated.View>
-      </AlertDialogPrimitive.Content>
+          <Animated.View
+            style={[style, { opacity: panel, transform: Platform.OS === 'web' ? [{ scale: panel.interpolate({ inputRange: [0, 1], outputRange: [0.95, 1] }) }] : undefined }]}
+            pointerEvents={open ? 'auto' : 'none'}
+          >
+            {children}
+          </Animated.View>
+        </AlertDialogPrimitive.Content>
+      </View>
     </AlertDialogPortal>
   );
 });
