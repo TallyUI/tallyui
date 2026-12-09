@@ -23,8 +23,9 @@ const DropdownMenuContent = React.forwardRef<
   return (
     <DropdownMenuPrimitive.Portal>
       {overlayTestID ? (
+        // focusable={false}: RN Pressable defaults it to true on Android, where accessible={false} alone leaves a TalkBack and hardware-keyboard stop (#2013, #2042)
         <DropdownMenuPrimitive.Overlay testID={overlayTestID} style={StyleSheet.absoluteFill}
-          tabIndex={-1} accessible={false} importantForAccessibility="no" accessibilityElementsHidden />
+          tabIndex={-1} focusable={false} accessible={false} importantForAccessibility="no" accessibilityElementsHidden />
       ) : null}
       <DropdownMenuPrimitive.Content
         ref={ref}

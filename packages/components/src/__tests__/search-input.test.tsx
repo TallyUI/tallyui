@@ -9,13 +9,27 @@ describe('SearchInput', () => {
     expect(screen.queryByText('\u2315')).toBeNull();
   });
 
-  it('renders a searchbox without the old magnifier glyph', () => {
+  it('renders a searchbox without the old magnifier glyph, not labelled by its hidden icon (#2040)', () => {
     render(<SearchInput value="" onChangeText={() => {}} />);
     const input = screen.getByRole('searchbox');
-    expect(input.getAttribute('aria-labelledby')).toBeTruthy();
+    expect(input.hasAttribute('aria-labelledby')).toBe(false);
     expect(screen.queryByText('⌕')).toBeNull();
-    const icon = document.getElementById(input.getAttribute('aria-labelledby')!);
-    expect(icon?.getAttribute('aria-hidden')).toBe('true');
+    expect(input.parentElement?.querySelector('svg')?.closest('[aria-hidden="true"]')).not.toBeNull();
+  });
+
+  it('is named by its placeholder default with no props (#2040)', () => {
+    render(<SearchInput value="" onChangeText={() => {}} />);
+    expect(screen.getByRole('searchbox', { name: 'Search...' })).toBeDefined();
+  });
+
+  it('is named by accessibilityLabel (#2040)', () => {
+    render(<SearchInput value="" onChangeText={() => {}} accessibilityLabel="Search products" />);
+    expect(screen.getByRole('searchbox', { name: 'Search products' })).toBeDefined();
+  });
+
+  it('aria-label wins over accessibilityLabel and the placeholder (#2040)', () => {
+    render(<SearchInput value="" onChangeText={() => {}} aria-label="Find" accessibilityLabel="Search products" placeholder="Type here" />);
+    expect(screen.getByRole('searchbox', { name: 'Find' })).toBeDefined();
   });
 
   it('removes the inner outline while preserving caller styles', () => {
