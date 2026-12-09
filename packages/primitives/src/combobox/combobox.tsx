@@ -14,6 +14,7 @@ import { useAugmentedRef, useControllableState, useRelativePosition, type Layout
 import { measureTrigger } from '../hooks/measure-trigger';
 import { useEscapeDismiss } from '../hooks/use-escape-dismiss';
 import { Portal as RNPortal } from '../portal';
+import { spacePressProps } from '../hooks/space-press';
 import { Slot, composeRefs } from '../slot';
 import type {
   ContentProps,
@@ -367,6 +368,7 @@ const Item = React.forwardRef<View, ItemProps>(function Item(
         role="option"
         aria-selected={isSelected}
         onPress={onPress}
+        {...spacePressProps(onPress, props.disabled)}
         {...props}
       />
     </ItemContext.Provider>

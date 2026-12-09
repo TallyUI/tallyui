@@ -1,0 +1,92 @@
+import { test, expect, type Locator } from '@playwright/test';
+
+// #2073: react-native-web presses on Space only for a <button> or role="button", so each primitive with another role
+// carries its own Space handler. Each test focuses the control and presses Space, as a keyboard user would.
+
+// The nearest scrolling ancestor's scrollTop (the demo pages scroll inside a ScrollView, not the window).
+async function scrollState(el: Locator) {
+  return el.evaluate((node) => {
+    let n: HTMLElement | null = node.parentElement;
+    while (n && !(n.scrollHeight > n.clientHeight && /auto|scroll/.test(getComputedStyle(n).overflowY))) n = n.parentElement;
+    return { scrollable: n !== null, top: n?.scrollTop ?? 0 };
+  });
+}
+
+test.describe('Space presses the primitives (#2073)', () => {
+  test('K1: Space toggles a checkbox and does not scroll the page', async ({ page }) => {
+    // A short viewport so the page can scroll, which makes the scroll check real.
+    await page.setViewportSize({ width: 1280, height: 320 });
+    await page.goto('/ui/checkbox');
+    const checkbox = page.getByRole('checkbox').first();
+    await expect(page.getByText('State: unchecked', { exact: true })).toBeVisible();
+    await checkbox.focus();
+    const before = await scrollState(checkbox);
+    expect(before.scrollable).toBe(true);
+    await page.keyboard.press(' ');
+    await expect(checkbox).toHaveAttribute('aria-checked', 'true');
+    await expect(page.getByText('State: checked', { exact: true })).toBeVisible();
+    // Chrome animates a Space scroll, so read the scroller only once that animation would have ended.
+    await page.waitForTimeout(500);
+    expect((await scrollState(checkbox)).top).toBe(before.top);
+  });
+
+  test('K2: Space toggles a switch', async ({ page }) => {
+    await page.goto('/ui/switch');
+    const toggle = page.getByRole('switch').first();
+    await expect(page.getByText('State: off', { exact: true })).toBeVisible();
+    await toggle.focus();
+    await page.keyboard.press(' ');
+    await expect(toggle).toHaveAttribute('aria-checked', 'true');
+    await expect(page.getByText('State: on', { exact: true })).toBeVisible();
+  });
+
+  test('K3: Space chooses a radio', async ({ page }) => {
+    await page.goto('/ui/radio-group');
+    const small = page.getByRole('radio').first();
+    await expect(page.getByText('Selected: medium', { exact: true })).toBeVisible();
+    await small.focus();
+    await page.keyboard.press(' ');
+    await expect(small).toHaveAttribute('aria-checked', 'true');
+    await expect(page.getByText('Selected: small', { exact: true })).toBeVisible();
+  });
+
+  test('K4: Space chooses a tab and shows its panel', async ({ page }) => {
+    await page.goto('/ui/tabs');
+    const analytics = page.getByRole('tab', { name: 'Analytics' });
+    await expect(analytics).toHaveAttribute('aria-selected', 'false');
+    await analytics.focus();
+    await page.keyboard.press(' ');
+    await expect(analytics).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByText('Charts and graphs would appear here.', { exact: true })).toBeVisible();
+  });
+
+  test('K5: Space presses a dropdown-menu item and the menu closes', async ({ page }) => {
+    await page.goto('/ui/dropdown-menu');
+    // A plain item: its effect is that the menu closes.
+    await page.getByText('Open Menu', { exact: true }).click();
+    const profile = page.getByRole('menuitem', { name: 'Profile' });
+    await expect(profile).toBeVisible();
+    await profile.focus();
+    await page.keyboard.press(' ');
+    await expect(profile).not.toBeVisible();
+    // A radio item: the menu closes and the trigger shows the choice.
+    await page.getByText('Sort By: date', { exact: true }).click();
+    const byName = page.getByRole('radio', { name: 'Name' });
+    await expect(byName).toBeVisible();
+    await byName.focus();
+    await page.keyboard.press(' ');
+    await expect(byName).not.toBeVisible();
+    await expect(page.getByText('Sort By: name', { exact: true })).toBeVisible();
+  });
+
+  test('K6: Space chooses a select option and the list closes', async ({ page }) => {
+    await page.goto('/ui/select');
+    await page.getByText('Pick a fruit', { exact: true }).click();
+    const banana = page.getByRole('option', { name: 'Banana' });
+    await expect(banana).toBeVisible();
+    await banana.focus();
+    await page.keyboard.press(' ');
+    await expect(banana).not.toBeVisible();
+    await expect(page.getByText('Selected: Banana', { exact: true })).toBeVisible();
+  });
+});

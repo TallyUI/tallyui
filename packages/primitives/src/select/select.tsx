@@ -11,6 +11,7 @@ import { useAugmentedRef, useControllableState, useRelativePosition, type Layout
 import { measureTrigger } from '../hooks/measure-trigger';
 import { useEscapeDismiss } from '../hooks/use-escape-dismiss';
 import { Portal as RNPortal } from '../portal';
+import { spacePressProps } from '../hooks/space-press';
 import { Slot } from '../slot';
 import type {
   ContentProps,
@@ -352,6 +353,7 @@ const Item = React.forwardRef<View, ItemProps>(function Item(
         aria-disabled={disabled || undefined}
         onPress={onPress}
         disabled={disabled || undefined}
+        {...spacePressProps(onPress, disabled)}
         {...props}
       />
     </ItemContext.Provider>
