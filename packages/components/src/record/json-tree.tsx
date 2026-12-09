@@ -12,6 +12,8 @@ export interface JsonTreeProps {
   emptyText?: string;
   /** Copies a node's JSON. Given, every node gets a copy button (v2's enableClipboard); the host supplies its own clipboard and any "copied" feedback. */
   copyText?: (text: string) => void;
+  /** Hides each copy button on web until its line is hovered or the button is focused, as v2's enableClipboard. It stays visible on native and has no effect without `copyText`. Default false. */
+  copyOnHover?: boolean;
   className?: string;
   testID?: string;
 }
@@ -22,8 +24,10 @@ const keyClass = `${font} text-[#002b36] dark:text-[#0988a9]`;
 const braceClass = `${font} text-[#236a7c] dark:text-[#1896b6]`;
 const intColor = 'text-[#268bd2] dark:text-[#268bd2]';
 const undefinedColor = 'text-[#586e75] dark:text-[#6e8187]';
+// ToastClose's pattern: web-only, so native keeps the button visible; it stays mounted and focusable.
+const hoverCopy = ' web:opacity-0 web:transition-opacity web:group-hover:opacity-100 web:focus:opacity-100 web:hover:opacity-100';
 
-interface NodeProps extends Pick<JsonTreeProps, 'copyText'> {
+interface NodeProps extends Pick<JsonTreeProps, 'copyText' | 'copyOnHover'> {
   value: unknown;
   label?: string;
   /** The raw key, unquoted; the root has none. */
@@ -34,13 +38,14 @@ interface NodeProps extends Pick<JsonTreeProps, 'copyText'> {
   testID: string;
 }
 
-function JsonNode({ value, label, name, path, ancestors, collapsed, testID, copyText }: NodeProps): JSX.Element {
+function JsonNode({ value, label, name, path, ancestors, collapsed, testID, copyText, copyOnHover }: NodeProps): JSX.Element {
   const t = useT();
   const [expanded, setExpanded] = useState(ancestors.length + 1 <= collapsed);
   const [fullString, setFullString] = useState(false);
+  const group = copyOnHover ? ' group' : '';
   const prefix = label === undefined ? null : <Text className={keyClass}>{label}: </Text>;
   const copyButton = (read: () => string) => copyText && (
-    <Pressable accessibilityRole="button" className="px-2"
+    <Pressable accessibilityRole="button" className={`px-2${copyOnHover ? hoverCopy : ''}`}
       accessibilityLabel={name === undefined ? t('json_tree.copy_all') : t('common.copy_value', { label: name })}
       testID={`${testID}-copy-${path}`} onPress={() => copyText(read())}>
       <View className="h-4 justify-center text-muted-foreground"><CopyIcon size={12} className="text-muted-foreground" /></View>
@@ -65,7 +70,7 @@ function JsonNode({ value, label, name, path, ancestors, collapsed, testID, copy
       const countText = t('json_tree.items', { count });
       return (
         <View>
-          <View className="flex-row">
+          <View className={`flex-row${group}`}>
             <Pressable className="flex-row flex-wrap shrink" onPress={toggle} accessibilityRole="button"
               accessibilityLabel={[name, countText].filter(Boolean).join(', ')}
               accessibilityState={{ expanded }} aria-expanded={expanded} testID={`${testID}-toggle-${path}`}>
@@ -91,7 +96,8 @@ function JsonNode({ value, label, name, path, ancestors, collapsed, testID, copy
             <View style={{ paddingLeft: 15 }}>
               {keys.map(key => <JsonNode key={key} label={array ? key : JSON.stringify(key)} name={key}
                 value={(value as Record<string, unknown>)[key]} path={`${path}.${key}`}
-                ancestors={[...ancestors, value]} collapsed={collapsed} testID={testID} copyText={copyText} />)}
+                ancestors={[...ancestors, value]} collapsed={collapsed} testID={testID} copyText={copyText}
+                copyOnHover={copyOnHover} />)}
             </View>
             <Text className={braceClass} onPress={toggle}>{close}</Text>
           </>}
@@ -116,7 +122,7 @@ function JsonNode({ value, label, name, path, ancestors, collapsed, testID, copy
 
   const valueText = <Text selectable className={`${font} ${color} shrink`}>{text}</Text>;
   return (
-    <View className="flex-row flex-wrap">
+    <View className={`flex-row flex-wrap${group}`}>
       {prefix}
       {typeof value === 'string' && value.length > 30 ? (
         <Pressable className="shrink" accessibilityRole="button" accessibilityState={{ expanded: fullString }} aria-expanded={fullString}
@@ -127,12 +133,13 @@ function JsonNode({ value, label, name, path, ancestors, collapsed, testID, copy
   );
 }
 
-export function JsonTree({ value, collapsed = 1, emptyText, copyText, className, testID = 'json-tree' }: JsonTreeProps): JSX.Element {
+export function JsonTree({ value, collapsed = 1, emptyText, copyText, copyOnHover, className, testID = 'json-tree' }: JsonTreeProps): JSX.Element {
   const t = useT();
   return (
     <View className={className} testID={testID}>
       {value === undefined ? <Text className={keyClass}>{emptyText ?? t('json_tree.no_data')}</Text>
-        : <JsonNode value={value} path="root" ancestors={[]} collapsed={collapsed} testID={testID} copyText={copyText} />}
+        : <JsonNode value={value} path="root" ancestors={[]} collapsed={collapsed} testID={testID} copyText={copyText}
+          copyOnHover={copyOnHover} />}
     </View>
   );
 }
