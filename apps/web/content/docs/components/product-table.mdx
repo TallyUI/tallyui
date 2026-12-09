@@ -54,6 +54,8 @@ Press a sortable header to cycle through ascending, descending and no sort. The 
 | `variationsButton` | `boolean` | `false` | v2's “`count` variations” button, with a chevron and `aria-expanded`, under the first cell of a product with more than one variant; a press calls `onToggleExpand`, never `onSelect`, and the row expands without `showThumbnail`; needs `onToggleExpand` and `renderExpanded` |
 | `className` | `string` | — | Override container styles |
 
+Rows stay table rows for screen readers: with `showAddButton` the add control is the keyboard and screen-reader way in and the row is a pointer target only; without it the row itself takes focus and Enter selects.
+
 Other `ViewProps` are forwarded to the container.
 
 ## Columns

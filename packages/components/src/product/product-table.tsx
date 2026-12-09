@@ -205,8 +205,8 @@ export function ProductTable({
                 const variantCount = traits?.getVariantCount(item) ?? 0;
                 const expandable = (thumbnail || variationsButton) && onToggleExpand !== undefined && renderExpanded !== undefined && variantCount > 1;
                 const expanded = expandable && (isExpanded?.(item) ?? false);
-                const row = (
-                  <TableRow testID={onSelect ? undefined : 'product-row-' + key}>
+                const cells = (
+                  <>
                     {thumbnail ? <TableCell style={{ width: thumb + CELL_PAD_X }} className="flex-none px-3 py-1.5">
                       {expandable ? <Pressable accessibilityRole="button" accessibilityLabel="Show variations" aria-expanded={expanded}
                         testID={'product-row-expand-' + key} onPress={(event) => { event.stopPropagation?.(); onToggleExpand!(item); }}>
@@ -234,13 +234,15 @@ export function ProductTable({
                         </IconButton>
                       </TableCell>
                     ) : null}
-                  </TableRow>
+                  </>
                 );
-                return <>{onSelect ? (
-                  <Pressable accessibilityRole={addButton ? undefined : 'button'} testID={'product-row-' + key} onPress={() => onSelect(item)}>
-                    {row}
-                  </Pressable>
-                ) : row}
+                // With onSelect the row itself is the Pressable and stays a row: with the add column it is a pointer target only (the + is the keyboard and screen-reader way in); without it the row takes focus and Enter selects.
+                // focusable={false}: RN Pressable defaults it to true on Android, where accessible={false} alone leaves a TalkBack and hardware-keyboard stop (#2013)
+                const row = onSelect ? <Pressable role="row" testID={'product-row-' + key} onPress={() => onSelect(item)}
+                  {...(addButton ? { tabIndex: -1, accessible: false, focusable: false } as const : { tabIndex: 0 } as const)}
+                  className="flex flex-row border-b border-border web:transition-colors web:hover:bg-muted/50 active:bg-accent">{cells}</Pressable>
+                  : <TableRow testID={'product-row-' + key}>{cells}</TableRow>;
+                return <>{row}
                   {expanded ? <View testID={'product-row-expanded-' + key} style={{ paddingLeft: thumbnail ? thumb + CELL_PAD_X : 0 }}
                     className="border-b border-border">{renderExpanded!(item)}</View> : null}
                 </>;

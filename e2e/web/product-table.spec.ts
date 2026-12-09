@@ -21,4 +21,25 @@ test.describe('Product table row extras', () => {
     await expect(chooser.getByText('S', { exact: true })).toBeVisible();
     await expect(chooser.getByText('M', { exact: true })).toBeVisible();
   });
+
+  // #2011: a pressable row stays a row. Without the add column it is the keyboard way in; with it the + is.
+  test('E-A1: Enter on a focused row adds without the add column; with it Tab skips the row for the +', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto('/pos/catalogue-search-row');
+    await page.getByTestId('view-toggle-table').click();
+    const shirt = page.getByTestId('product-row-shirt');
+    await expect(shirt).toHaveAttribute('role', 'row');
+    await page.getByRole('button', { name: /^Sort by / }).last().focus();
+    await page.keyboard.press('Tab');
+    await expect(shirt).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('button', { name: 'Decrease Shirt' })).toHaveCount(1);
+
+    await page.goto('/pos/product-table');
+    const row = page.getByTestId('product-row-shirt');
+    await expect(row).toHaveAttribute('tabindex', '-1');
+    await page.getByRole('button', { name: /^Sort by / }).last().focus();
+    await page.keyboard.press('Tab');
+    await expect(row.getByRole('button', { name: 'Add to cart' })).toBeFocused();
+  });
 });
