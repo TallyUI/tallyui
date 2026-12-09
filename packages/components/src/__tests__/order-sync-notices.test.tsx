@@ -163,6 +163,27 @@ describe('OrderSyncNotices refusals', () => {
     render(<OrderSyncNotices order={order('p', { error: { code: UPDATE_UNSENDABLE, message: 'store message' } })} />);
     expect(screen.getByText(UPDATE_UNSENDABLE_MESSAGE)).toBeTruthy();
   });
+
+  // #1962 10.3l: the sentences name the resend button the app shows, or none.
+  const configuration = (retryLabel: string | null) => render(<OrderSyncNotices retryLabel={retryLabel}
+    order={order('r', { syncStatus: 'rejected', error: { code: 'store_configuration', message: 'store message' } })} />).container.textContent;
+  it('N1: store_configuration names the app\'s own button', () => {
+    expect(configuration('Sync')).toContain('The online store refused this sale: a setting on the store needs changing. Once the store owner fixes it, press Sync.');
+    expect(screen.queryByText(/press Retry/)).toBeNull();
+  });
+  it('N2: store_configuration names no button when none is shown', () => {
+    const text = configuration(null);
+    expect(screen.getByText('The online store refused this sale: a setting on the store needs changing. Ask the store owner to fix it.')).toBeTruthy();
+    expect(text).not.toContain('press');
+  });
+  it.each([
+    ['Sync', "The store can't accept this change yet. Ask the owner to update the POS plugin, then press Sync."],
+    [null, "The store can't accept this change yet. Ask the owner to update the POS plugin."],
+  ])('N3: update-unsendable with retryLabel %s', (retryLabel, sentence) => {
+    const { container } = render(<OrderSyncNotices retryLabel={retryLabel} order={order('p', { error: { code: UPDATE_UNSENDABLE, message: 'store message' } })} />);
+    expect(screen.getByText(sentence)).toBeTruthy();
+    expect(container.textContent).not.toContain('press Retry');
+  });
 });
 
 describe('OrderSyncNotices order left on the store (#1101)', () => {

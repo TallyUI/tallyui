@@ -39,6 +39,11 @@ const REFUSAL_SENTENCES = new Map([
 ]);
 // Any other code, or none: platform_error's sentence, as the generic fallback (approved by the Front desk, 2026-09-30).
 const refusalSentence = (code: string | undefined) => REFUSAL_SENTENCES.get(code ?? '') ?? REFUSAL_SENTENCES.get('platform_error')!;
+/** #1962 10.3l: the two sentences that send the cashier to a resend button name the one shown, or none when `null`. */
+const storeConfigurationSentence = (label: string | null) => label === 'Retry' ? refusalSentence('store_configuration')
+  : `The online store refused this sale: a setting on the store needs changing. ${label === null ? 'Ask the store owner to fix it.' : `Once the store owner fixes it, press ${label}.`}`;
+const updateUnsendableSentence = (label: string | null) => label === 'Retry' ? UPDATE_UNSENDABLE_MESSAGE
+  : `The store can't accept this change yet. Ask the owner to update the POS plugin${label === null ? '' : `, then press ${label}`}.`;
 /** Pay the rest on store's dialog (#1101 slice 3): the front desk's wording until slice 4 handles money given back. */
 const GIVE_BACK = "If the money was given back, do not record it; a manager must check the order in the store's admin.";
 const GIVE_BACK_INSTEAD = 'If the money was given back, use Give back and cancel instead.';
@@ -76,6 +81,12 @@ export type OrderSyncNoticesProps = {
   stuck?: OutboxState['stuck'];
   /** Rendered between the notes (note not sent) and the store's warnings: OrdersList's Retry goes here. */
   children?: ReactNode;
+  /**
+   * The resend button the store_configuration and update-unsendable sentences tell the cashier to press. Undefined (the
+   * default) keeps "Retry"; a string is the label of the button the app renders as `children`; `null` means no resend
+   * button is shown, so the sentences name none.
+   */
+  retryLabel?: string | null;
 };
 
 // #1280: only session_closed guarantees the store holds no order.
@@ -83,7 +94,7 @@ const NEEDS_ADMIN_SESSION_CLOSED = 'Not in the online store yet. A manager must 
 const NEEDS_ADMIN_SALE = 'Not finished in the online store. A manager must check this sale in the store admin.';
 
 /** The per-sale sync notices OrdersList shows under each order, for an app's own order screen. */
-export function OrderSyncNotices({ order, stuck, children }: OrderSyncNoticesProps) {
+export function OrderSyncNotices({ order, stuck, children, retryLabel = 'Retry' }: OrderSyncNoticesProps) {
   const formatMoney = useFormatMoney();
   // The order's own stuck entry: its clock and latest reason, not the earliest across all stuck orders.
   const stuckEntry = order.syncStatus === 'pending' ? stuck?.orders.find((entry) => entry.commandId === order.commandId) : undefined;
@@ -91,11 +102,12 @@ export function OrderSyncNotices({ order, stuck, children }: OrderSyncNoticesPro
   const left = storeOrderLeft(order);
   const leg = typeof order.error?.data?.clientPaymentId === 'string' ? order.payments.find((payment) => payment.id === order.error?.data?.clientPaymentId) : undefined;
   // #1101: the store created this order, so invalid_payload's "a form the store can't read" would be wrong.
+  const refusalCode = left && order.error?.code === 'invalid_payload' ? 'platform_error' : order.error?.code;
   const sentence = order.syncStatus === 'rejected'
     ? order.storeOrderId !== undefined && ['reopen_required', 'revision_conflict'].includes(order.error?.code ?? '')
       ? REOPEN_AGAIN_SENTENCE : order.error?.code === 'payment_unverified'
-      ? `The online store refused this sale: it could not confirm ${leg ? `the ${formatMoney({ amount: leg.amountMinor, currency: order.currency })} card payment` : 'a card payment'} with the card payment provider. Check that payment with the provider before taking payment again.` : refusalSentence(left && order.error?.code === 'invalid_payload' ? 'platform_error' : order.error?.code)
-    : order.syncStatus === 'pending' && order.error?.code === UPDATE_UNSENDABLE ? UPDATE_UNSENDABLE_MESSAGE : undefined;
+      ? `The online store refused this sale: it could not confirm ${leg ? `the ${formatMoney({ amount: leg.amountMinor, currency: order.currency })} card payment` : 'a card payment'} with the card payment provider. Check that payment with the provider before taking payment again.` : refusalCode === 'store_configuration' ? storeConfigurationSentence(retryLabel) : refusalSentence(refusalCode)
+    : order.syncStatus === 'pending' && order.error?.code === UPDATE_UNSENDABLE ? updateUnsendableSentence(retryLabel) : undefined;
   const extras = extrasNotSent(order);
   // #1101: where the till's cancel, or pay of the rest, of the order the refused sale left on the store stands. Done, gone
   // and changed say it in place of the "left" line; refused and sending add to it. The store's code and message never show (#269).
@@ -402,6 +414,8 @@ export function OrdersList({ orders, onRetry, formatDate = defaultFormatDate, fo
           const reverseState = reverses.get(order.id), finishingReverse = order.storeSettlement?.kind === 'reverse' && order.storeSettlement.state === 'sending';
           const retryLabel = (onPayRestOnStore || onReverseOnStore) && left && left.recordedMinor > 0 ? undefined : onCancelOnStore && left?.recordedMinor === 0
             ? order.error?.code === 'insufficient_stock' ? 'Try the payment again' : undefined : 'Retry';
+          // Retry is offered only for an order the outbox resends (isRequeueableOrder); the notices name it only when drawn.
+          const retryDrawn = attention && isRequeueableOrder(order) && !!retryLabel;
           return (
           <View key={order.id} className="gap-1 rounded-md border border-border bg-card p-3">
             {/* RN-web drops accessibilityHint; aria-describedby carries it on web. */}
@@ -430,9 +444,8 @@ export function OrdersList({ orders, onRetry, formatDate = defaultFormatDate, fo
                 {`${paidBack ? 'Refund owed' : 'Refund due'} ${formatMoney({ amount: refundDueMinor, currency: order.currency })}`}</Text> : null}
               {order.note ? <Text testID={`order-note-${order.id}`} className="text-foreground">{`Customer note: ${order.note}`}</Text> : null}
             </View> : null}
-            <OrderSyncNotices order={order} stuck={stuck}>
-            {/* Retry is offered only for an order the outbox resends (isRequeueableOrder). */}
-            {section.title === 'Needs attention' && isRequeueableOrder(order) && retryLabel
+            <OrderSyncNotices order={order} stuck={stuck} retryLabel={retryDrawn ? retryLabel : null}>
+            {retryDrawn
               ? <Pressable accessibilityRole="button" disabled={retryingIds.has(order.id)} onPress={async () => {
                 if (retrying.current.has(order.id)) return;
                 retrying.current.add(order.id);

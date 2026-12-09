@@ -203,6 +203,8 @@ const refusals = {
   unsupported_currency: "The online store refused this sale: the store doesn't take this currency.",
 };
 
+// #1962 10.3l: store_configuration's sentence where its row draws no Retry.
+const configurationNoRetry = 'The online store refused this sale: a setting on the store needs changing. Ask the store owner to fix it.';
 const reopenAgain = "This order was changed in the online store after it was reopened here, so your change wasn't sent. Reopen the order and make the change again.";
 
 describe('OrdersList reopened sale (ADR-090 W4c)', () => {
@@ -425,12 +427,24 @@ describe('OrdersList', () => {
     const { container } = render(<OrdersList orders={[order('r', { syncStatus: 'rejected', error: { code, message } })]}
       onRetry={async () => 0} formatDate={formatDate} />);
     expect(headers()).toEqual(['Needs attention', 'Recent']);
-    expect(screen.getAllByText(sentence)).toHaveLength(2);
+    // Recent draws no Retry, so its store_configuration copy names no button (#1962 10.3l); Needs attention keeps "press Retry." (L1).
+    const recent = within(screen.getByRole('heading', { name: 'Recent' }).parentElement!);
+    expect(within(screen.getByRole('heading', { name: 'Needs attention' }).parentElement!).getByText(sentence)).toBeTruthy();
+    expect(recent.getByText(code === 'store_configuration' ? configurationNoRetry : sentence)).toBeTruthy();
     expect(container.textContent).not.toContain(message);
     expect(container.textContent).not.toContain(code);
     for (const element of Array.from(container.querySelectorAll('*'))) expect(element.textContent).not.toMatch(/^\s*:|:\s*$|\w+_\w+:/);
     // idempotency_mismatch and unknown_variant aren't requeueable (unknown_variant reopens instead): no Retry. Every other code keeps it under Needs attention.
     expect(screen.queryAllByRole('button', { name: 'Retry' })).toHaveLength(code === 'idempotency_mismatch' || code === 'unknown_variant' ? 0 : 1);
+  });
+
+  it('L2: a store_configuration refusal on a store-created order with no Retry names no button', () => {
+    const { container } = render(<OrdersList orders={[order('r', { syncStatus: 'rejected',
+      error: { code: 'store_configuration', message: 'x', data: { orderId: '115', displayId: '1001' } } })]}
+      onRetry={async () => 0} onCancelOnStore={async () => ({ kind: 'done', status: 'cancelled' })} />);
+    expect(screen.getAllByText(configurationNoRetry)).toHaveLength(2);
+    expect(container.textContent).not.toContain('press');
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
   });
 
   it('AR4 shows the refusal but offers Retry only for the non-admin platform error', () => {
