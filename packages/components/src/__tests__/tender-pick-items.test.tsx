@@ -167,3 +167,63 @@ it('PI10: the reader line stays above the pick list in the pick view', async () 
   expect(query('reader-connection')).not.toBeNull();
   expect(query('tender-keypad')).toBeNull();
 });
+
+const enter = (minor: number) => { for (const digit of String(minor)) press(`tender-keypad-key-${digit}`); };
+
+it('PI11: a return line added mid-split on the phone drops the picks and goes back to the keypad', () => {
+  const id = start();
+  press('tender-split-chip');
+  press('tender-pick-items');
+  fireEvent.click(within(screen.getByTestId('tender-pick-list')).getByTestId(`cart-line-${id}-pick-plus`));
+  const figure = money(pickFigure(sale.order, { [id]: 1 })!.minor);
+  expect(screen.getByTestId('tender-entry-amount').textContent).toBe(figure);
+  let added: unknown;
+  act(() => { added = sale.add(returned, traits); });
+  expect(added).toEqual({ lineId: expect.any(String) });
+  expect(sale.stage.kind).toBe('tender');
+  expect(tender.state.pickedUnits).toEqual({});
+  expect(query('tender-keypad')).not.toBeNull();
+  expect(query('tender-pick-list')).toBeNull();
+  expect(toggle().textContent).toBe('Pick items');
+  expect(toggle().getAttribute('aria-disabled')).toBe('true');
+  expect(screen.getByTestId('tender-entry-amount').textContent).not.toBe(figure);
+});
+
+it('PI12: a return line added after a tablet bill pick leaves no units on the next leg', () => {
+  const id = start({ withList: false, withBill: true });
+  press('tender-split-chip');
+  fireEvent.click(screen.getByTestId(`cart-line-${id}-pick-plus`));
+  expect(tender.state.pickedUnits).toEqual({ [id]: 1 });
+  let added: unknown;
+  act(() => { added = sale.add(returned, traits); });
+  expect(added).toEqual({ lineId: expect.any(String) });
+  enter(500);
+  expect(500).toBeLessThan(sale.order.balanceDueMinor);
+  press('tender-take');
+  expect(sale.order.payments).toHaveLength(1);
+  expect(sale.order.payments[0].amountMinor).toBe(500);
+  expect(Object.keys(sale.order.payments[0].units ?? {})).toEqual([]);
+});
+
+it('PI13: an exhausted plan still held by the reducer hides Pick items, as the picker is off', () => {
+  start();
+  press('tender-split-chip');
+  press('tender-split-even-2');
+  for (let leg = 0; leg < 2; leg += 1) { enter(500); press('tender-take'); }
+  expect(sale.order.payments).toHaveLength(2);
+  expect(sale.order.balanceDueMinor).toBeGreaterThan(0);
+  expect(tender.state.splitView).toBe(false);
+  press('tender-split-chip');
+  expect(tender.state.splitView).toBe(true);
+  expect(tender.state.plan).not.toBeNull();
+  expect(tender.picker).toBeUndefined();
+  expect(query('tender-pick-items')).toBeNull();
+  expect(query('tender-keypad')).not.toBeNull();
+});
+
+it.each([true, 0])('PI14: a pickList of %s is no list: no toggle, and the keypad shows', (list) => {
+  start({ list });
+  press('tender-split-chip');
+  expect(query('tender-pick-items')).toBeNull();
+  expect(query('tender-keypad')).not.toBeNull();
+});

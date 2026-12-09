@@ -42,16 +42,17 @@ export function useTender(sale: Sale, methods?: PaymentMethodDescriptor[]): { st
   }, [stage, methods, order.balanceDueMinor, order.payments]);
   const lines = splitUnitLines(order), paid = heldUnitsByLine(order.payments);
   const unpaid = unpaidUnitsByLine(lines, paid);
+  // v2 split-payments #by-item allows no pay by item on a sale with a returned item; TallyUI's return line is a negative-priced line.
+  // A return line can arrive mid-split (sale.add works in tender), so it clears every pick, as a plan does.
+  const hasReturn = order.lineItems.some((line) => line.unitPriceMinor < 0);
   useEffect(() => {
     if (Object.keys(state.pickedUnits).length === 0) return;
-    const picks = state.plan ? undefined : pickFigure(order, state.pickedUnits)?.picks;
+    const picks = state.plan || hasReturn ? undefined : pickFigure(order, state.pickedUnits)?.picks;
     for (const [lineId, n] of Object.entries(state.pickedUnits)) {
       const units = picks?.[lineId] ?? 0;
       if (n !== units) dispatch({ type: 'set-split-units', lineId, units, unpaidUnits: unpaid[lineId] ?? 0 });
     }
   });
-  // v2 split-payments #by-item allows no pay by item on a sale with a returned item; TallyUI's return line is a negative-priced line.
-  const hasReturn = order.lineItems.some((line) => line.unitPriceMinor < 0);
   const picker: TenderPicker | undefined = stage.kind === 'tender' && state.plan === null && !hasReturn && (state.splitView || Object.keys(state.pickedUnits).length > 0) ? {
     picked: state.pickedUnits, paid,
     unitMinor: (id, n) => {

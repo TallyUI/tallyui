@@ -75,7 +75,7 @@ export interface TenderPaneProps {
   drivers?: PaymentDriverRegistry;
   /** Opens the host's card-reader settings, from the reader line above the keypad (ReaderConnection's `onOpenSettings`). */
   onOpenReaderSettings?: () => void;
-  /** v2's phone Pay by item: the host's pick list (Cart with useTender's `picker`). While Split is open with no plan, a Pick items toggle swaps the quick chips and keypad for this list, under the reader line; Back to keypad returns. Absent, `false` or `''`: no toggle (default). */
+  /** v2's phone Pay by item: the host's pick list (Cart with useTender's `picker`). While Split is open with no plan, a Pick items toggle swaps the quick chips and keypad for this list, under the reader line; Back to keypad returns. Absent, a boolean, `0` or `''`: no toggle (default). */
   pickList?: ReactNode;
 }
 
@@ -295,12 +295,13 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
   // v2 split-payments #by-item greys out Pick items while the sale has a returned item; TallyUI's return line is a negative-priced line (order-builder never holds a negative quantity).
   const hasReturn = order.lineItems.some((line) => line.unitPriceMinor < 0);
   // The pane does no pick arithmetic: the list's picks reach it through the shared reducer, as on the tablet bill.
-  // A false pickList is no list: the common `cond && <Cart/>` idiom yields `false`.
-  const pickOffered = pickList != null && pickList !== false && pickList !== '' && state.splitView && !plan && !percent && balance > 0;
+  // A boolean, 0 or '' is no list: the common `cond && <Cart/>` and `n && <Cart/>` idioms yield them.
+  // `state.plan === null` matches useTender's picker: an exhausted plan stays in `state.plan` while `plan` above is null.
+  const pickOffered = pickList != null && typeof pickList !== 'boolean' && pickList !== 0 && pickList !== '' && state.splitView && state.plan === null && !plan && !percent && balance > 0;
   // Split closed, a plan set or percent entry: reopening starts on the keypad (state adjusted while rendering, as above).
-  if (!pickOffered && picking) setPicking(false);
-  // No hasReturn here: use-sale refuses line edits outside cart, so a return line cannot appear in tender, and the disabled toggle keeps `picking` false.
-  const pickView = pickOffered && picking;
+  // sale.add works in tender, so a return line can arrive mid-split: the view goes back to the keypad and useTender drops the picks.
+  if ((!pickOffered || hasReturn) && picking) setPicking(false);
+  const pickView = pickOffered && picking && !hasReturn;
   // The reader line stays above the keypad, and above the pick list in the pick view.
   const readerLine = method && device && driver ? <ReaderConnection driver={driver} method={method} onOpenSettings={onOpenReaderSettings} disabled={pending || unavailableKey(driver) !== null} /> : null;
   // v2 tender-figures.ts: a typed part payment comes first, and the ways divide what is left after it.
