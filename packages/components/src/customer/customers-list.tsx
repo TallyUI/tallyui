@@ -114,9 +114,8 @@ export function CustomersList({ customers, query, onQueryChange, onOpen, onEndRe
   return <View className={cn('flex-1', className)} testID={testID}
     onLayout={layout === 'auto' ? (event) => setWidth(event.nativeEvent.layout.width) : undefined}>
     <View className="flex-row items-center gap-2 p-2">
-      {/* v2's search field: the magnifier, at most 640 wide at the row's left; the actions at its right end. SearchInput's
-       * aria-labelledby names it after its icon, which has no text, so the label here is its name. */}
-      <SearchInput className="max-w-[640px] flex-1" accessibilityLabel={t('common.search_customers')} aria-labelledby={undefined}
+      {/* v2's search field: the magnifier, at most 640 wide at the row's left; the actions at its right end. */}
+      <SearchInput className="max-w-[640px] flex-1" accessibilityLabel={t('common.search_customers')}
         placeholder={t('common.search_customers')} testID={`${testID}-search`} value={query} onChangeText={onQueryChange} />
       {actions ? <View className="ml-auto flex-row items-center gap-2">{actions}</View> : null}
     </View>

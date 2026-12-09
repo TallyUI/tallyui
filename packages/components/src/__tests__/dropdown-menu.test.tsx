@@ -60,4 +60,17 @@ describe('DropdownMenuContent overlay (#2025)', () => {
     // Without tabIndex={-1}, react-native-web renders this Pressable with tabindex="0" even under accessible={false} (mutation s3).
     expect(screen.getByTestId('scrim').getAttribute('tabindex')).toBe('-1');
   });
+
+  it('D5 the overlay Pressable gets focusable={false}, for Android TalkBack and hardware keyboards (#2042)', () => {
+    menu('scrim');
+    // react-native-web folds focusable into the tabindex D4 already pins, so the DOM cannot show it; read the props the
+    // Overlay element was given instead: the outermost fiber above the node that carries the overlay's testID.
+    const node = screen.getByTestId('scrim') as unknown as Record<string, unknown>;
+    type Fiber = { memoizedProps?: Record<string, unknown>; return: Fiber | null };
+    let fiber = node[Object.keys(node).find((key) => key.startsWith('__reactFiber$'))!] as Fiber | null;
+    let overlayProps: Record<string, unknown> | undefined;
+    for (; fiber; fiber = fiber.return) if (fiber.memoizedProps?.testID === 'scrim') overlayProps = fiber.memoizedProps;
+    expect(overlayProps?.accessible).toBe(false);
+    expect(overlayProps?.focusable).toBe(false);
+  });
 });

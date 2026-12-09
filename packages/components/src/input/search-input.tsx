@@ -1,18 +1,17 @@
-import { useId, useState } from 'react';
+import { useState } from 'react';
 import { View, type TextInputProps } from 'react-native';
 import { FontTextInput } from '../ui/input/font-text-input';
-import { Label } from '@tallyui/primitives';
 import { cn } from '@tallyui/theme';
 import { SearchIcon, HStack } from '../ui';
 
+/** The field's accessible name is `aria-label`, else `accessibilityLabel`, else the placeholder. */
 export interface SearchInputProps extends Omit<TextInputProps, 'value' | 'onChangeText'> {
   value: string;
   onChangeText: (text: string) => void;
   className?: string;
 }
 
-export function SearchInput({ value, onChangeText, className, placeholder = 'Search...', style, onFocus, onBlur, ...props }: SearchInputProps) {
-  const labelId = useId();
+export function SearchInput({ value, onChangeText, className, placeholder = 'Search...', style, onFocus, onBlur, accessibilityLabel, 'aria-label': ariaLabel, ...props }: SearchInputProps) {
   const [focused, setFocused] = useState(false);
 
   return (
@@ -21,14 +20,12 @@ export function SearchInput({ value, onChangeText, className, placeholder = 'Sea
       focused ? 'border-ring' : 'border-border',
       className,
     )}>
-      <Label.Root nativeID={labelId} asChild>
-        <View aria-hidden className="text-muted-foreground">
-          <SearchIcon size={16} className="text-muted-foreground" />
-        </View>
-      </Label.Root>
+      <View aria-hidden className="text-muted-foreground">
+        <SearchIcon size={16} className="text-muted-foreground" />
+      </View>
       <FontTextInput
         role="searchbox"
-        aria-labelledby={labelId}
+        aria-label={ariaLabel ?? accessibilityLabel ?? placeholder}
         value={value}
         onChangeText={onChangeText}
         placeholder={placeholder}

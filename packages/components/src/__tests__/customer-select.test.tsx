@@ -44,6 +44,8 @@ describe('CustomerSelect', () => {
       <CustomerSelect customers={[]} onSelect={() => {}} onSearch={() => {}} />
     </ConnectorProvider>);
     expect(screen.getByTestId('customer-select-search').getAttribute('aria-label')).toBe('Search customers');
+    // The attribute is its accessible name: nothing (an aria-labelledby) overrides it (#2040).
+    expect(screen.getByRole('searchbox', { name: 'Search customers' })).toBe(screen.getByTestId('customer-select-search'));
   });
 
   it('hides the search input when showSearch is false', () => {
