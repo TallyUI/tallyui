@@ -210,3 +210,60 @@ it('(n3a) draws the copy button with the copy icon, not the ⧉ character, and s
   fireEvent.click(button);
   expect(copyText).toHaveBeenCalledWith(JSON.stringify({ city: 'Paris' }, null, 2));
 });
+
+// jsdom renders no NativeWind classes: read the className the nearest component above a host node was rendered with.
+function ownClassName(node: Element) {
+  const key = Object.keys(node).find(name => name.startsWith('__reactFiber$'))!;
+  type Fiber = { type: unknown; memoizedProps: { className?: string }; return?: Fiber };
+  let fiber: Fiber | undefined = (node as unknown as Record<string, Fiber>)[key];
+  while (fiber && typeof fiber.type === 'string') fiber = fiber.return;
+  return fiber?.memoizedProps.className ?? '';
+}
+const classes = (node: Element) => ownClassName(node).split(' ');
+
+it('(H1) hides each copy button on web until its own row is hovered or the button is focused', () => {
+  render(<JsonTree value={order} copyText={vi.fn()} copyOnHover />);
+  fireEvent.click(screen.getByTestId('json-tree-toggle-root.billing'));
+  for (const id of ['json-tree-copy-root', 'json-tree-copy-root.billing', 'json-tree-copy-root.billing.city']) {
+    const button = screen.getByTestId(id);
+    expect(classes(button)).toEqual(expect.arrayContaining(['web:opacity-0', 'web:group-hover:opacity-100', 'web:focus:opacity-100']));
+    expect(classes(button.parentElement!)).toContain('group');
+    // group-hover matches any .group ancestor: exactly one, or hovering a row reveals buttons below it.
+    const root = screen.getByTestId('json-tree');
+    let groups = 0;
+    for (let node = button.parentElement; node; node = node === root ? null : node.parentElement) {
+      if (classes(node).includes('group')) groups++;
+    }
+    expect(groups).toBe(1);
+  }
+});
+
+it('(H2) keeps every copy button visible and no row grouped without copyOnHover', () => {
+  render(<JsonTree value={order} copyText={vi.fn()} collapsed={2} />);
+  const buttons = screen.getAllByTestId(/-copy-/);
+  expect(buttons.length).toBeGreaterThan(0);
+  for (const button of buttons) {
+    expect(ownClassName(button)).not.toContain('opacity-0');
+    expect(classes(button.parentElement!)).not.toContain('group');
+  }
+});
+
+it('(H3) still copies a container with copyOnHover', () => {
+  const copyText = vi.fn();
+  render(<JsonTree value={order} copyText={copyText} copyOnHover />);
+  fireEvent.click(screen.getByTestId('json-tree-copy-root.billing'));
+  expect(copyText).toHaveBeenCalledTimes(1);
+  expect(copyText).toHaveBeenCalledWith(JSON.stringify({ city: 'Paris' }, null, 2));
+});
+
+it('(H4) renders no copy buttons for copyOnHover without copyText', () => {
+  render(<JsonTree value={order} copyOnHover />);
+  expect(screen.queryAllByTestId(/-copy-/)).toHaveLength(0);
+});
+
+it("(H5) groups a container's header row, not the view that wraps its children", () => {
+  render(<JsonTree value={order} copyText={vi.fn()} copyOnHover />);
+  const header = screen.getByTestId('json-tree-toggle-root.billing').parentElement!;
+  expect(classes(header)).toContain('group');
+  expect(classes(header.parentElement!)).not.toContain('group');
+});
