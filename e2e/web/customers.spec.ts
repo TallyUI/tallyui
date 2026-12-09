@@ -72,6 +72,8 @@ test('(E-S1) at 1280 the search field is a searchbox at most 640 wide, and Add s
   // v2's field is about 640 wide at 1280; the bordered frame is the searchbox's parent, its 1 px border on each side.
   const frame = (await searchbox.locator('..').boundingBox())!;
   expect(frame.width).toBeLessThanOrEqual(640 + 2);
+  // The floor pins the field's flex-1: without it the field shrinks to its content, about 200 wide.
+  expect(frame.width).toBeGreaterThanOrEqual(640 - 2);
   const add = (await page.getByTestId('customers-add').boundingBox())!;
   const card = (await page.getByTestId('customers-list-card').boundingBox())!;
   expect(add.x).toBeGreaterThanOrEqual(frame.x + frame.width);
