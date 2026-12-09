@@ -569,3 +569,14 @@ it('RP-G2: the PosOrder reprint names a non-cash, non-external leg from config.p
   expect(receipt.payments[1]).toMatchObject({ method: 'voucher', methodTitle: 'Gift card' });
   expect('methodTitle' in receipt.payments[0]).toBe(false);
 });
+
+it('#2055: both reprint builders carry cashierKind till, and no cashierKind key for a staff cashier', () => {
+  const { posOrder } = finalizedSale(false);
+  const till = { ...config, cashier: 'Front till', cashierKind: 'till' as const };
+  expect(buildReceiptDataFromPosOrder(posOrder, till).header.cashierKind).toBe('till');
+  expect(buildReceiptDataFromStoreOrder(order136, till).header.cashierKind).toBe('till');
+  for (const staff of [config, { ...config, cashierKind: 'staff' as const }]) {
+    expect('cashierKind' in buildReceiptDataFromPosOrder(posOrder, staff).header).toBe(false);
+    expect('cashierKind' in buildReceiptDataFromStoreOrder(order136, staff).header).toBe(false);
+  }
+});

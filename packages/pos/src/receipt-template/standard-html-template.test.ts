@@ -26,6 +26,7 @@ const full: ReceiptTemplateData = {
   document: { title: 'Receipt', isReprint: true, reprintCount: 2 },
   order: { number: 'ord-1001', date: '10 Nov 2026, 09:30' },
   cashier: 'Sam',
+  cashierLabel: 'Cashier',
   register: 'Front till',
   customer: 'Ada Lovelace',
   customerTaxIds: [{ label: 'VAT', value: 'GB123456789' }],

@@ -684,3 +684,12 @@ describe('receipt paper gaps (#2051, #2052)', () => {
     for (const row of receipt.payments) expect('methodTitle' in row).toBe(false);
   });
 });
+
+it('#2055: cashierKind till reaches the header; staff and unset leave no cashierKind key', () => {
+  expect(buildReceiptData(baseOrder, { ...config, cashier: 'Front till', cashierKind: 'till' }).header.cashierKind).toBe('till');
+  for (const staff of [config, { ...config, cashierKind: 'staff' as const }]) {
+    const data = buildReceiptData(baseOrder, staff);
+    expect('cashierKind' in data.header).toBe(false);
+    expect(data.header.cashier).toBe('Bob');
+  }
+});

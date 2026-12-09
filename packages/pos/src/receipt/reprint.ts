@@ -25,6 +25,7 @@ function reprintBlocks(config: ReceiptConfig, customer: { name?: string; email?:
     fiscal: { document_type: 'sale' as const, is_reprint: true, reprint_count: 1, qr_payload: '', ...config.fiscal },
     header: {
       storeName: config.storeName, storeAddress: config.storeAddress, cashier: config.cashier,
+      ...(config.cashierKind === 'till' ? { cashierKind: 'till' as const } : {}),
       ...(name ? { customer: name } : {}), ...(customerTaxIds ? { customerTaxIds } : {}), register: config.register,
     },
   };

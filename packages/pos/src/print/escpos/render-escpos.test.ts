@@ -264,6 +264,19 @@ describe('renderEscpos: money and cut (vendurepos thermal bug)', () => {
     }
   });
 
+  it('#2055: both ESC/POS paths print Till and the till name on a till receipt, and Cashier for staff', () => {
+    const till = { ...receipt, header: { ...receipt.header, cashier: 'Front till', cashierKind: 'till' as const } };
+    const staff = { ...receipt, header: { ...receipt.header, cashier: 'Sam' } };
+    for (const [sale, row, absent] of [[till, /^Till\s+Front till$/, 'Cashier'], [staff, /^Cashier\s+Sam$/, 'Till']] as const) {
+      for (const bytes of [encodeEscPos(sale, { columns: 48, formatDate }),
+        encodeThermalTemplate(DEFAULT_RECEIPT_TEMPLATES['80mm'], receiptTemplateData(sale, { formatDate }))]) {
+        const lines = strip(bytes);
+        expect(lines).toContainEqual(expect.stringMatching(row));
+        expect(lines.some((line) => line.startsWith(absent))).toBe(false);
+      }
+    }
+  });
+
   it('T5b: a long tax ID label shares one line with its value on 58 mm', () => {
     const customerTaxIds = [{ label: 'Codice Fiscale', value: 'RSSMRA85T10A562S' }];
     const lines = strip(encodeThermalTemplate(template, { ...data, customerTaxIds }));

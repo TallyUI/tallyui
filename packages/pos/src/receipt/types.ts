@@ -44,6 +44,8 @@ export interface ReceiptData {
     orderNumber: string;
     date: string;
     cashier?: string;
+    /** Present only when `ReceiptConfig.cashierKind` is 'till' (absent for 'staff' and when unset). */
+    cashierKind?: 'till';
     customer?: string;
     /** The sale's customer Tax IDs, one per line under the customer; present only when the order holds at least one.
      *  `label` is resolved: the ID's own non-blank label, else the built-in label for its type, else 'Tax ID'. */
@@ -90,6 +92,8 @@ export interface ReceiptConfig {
   storeName: string;
   storeAddress?: string;
   cashier?: string;
+  /** What `cashier` names: a staff member (the default, also when absent) or the till itself on a till (API-key) session, where receipts label the row `Till`. */
+  cashierKind?: 'staff' | 'till';
   register?: string;
   registerName?: string;
   software?: Partial<ReceiptSoftware>;
