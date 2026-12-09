@@ -4,7 +4,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { ConnectorProvider } from '@tallyui/core';
 import { woocommerceConnector, wooProductTraits } from '@tallyui/connector-woocommerce';
 import { PortalHost } from '@tallyui/primitives';
-import { variantPriceLabel } from '@tallyui/pos';
+import { variantPriceLabel, type TileFields } from '@tallyui/pos';
 import { Catalogue } from '../sale/catalogue';
 
 afterEach(cleanup);
@@ -26,11 +26,13 @@ const tee = { id: 80, name: 'Tee', type: 'variable', status: 'publish', attribut
 
 type Style = 'list' | 'popover' | 'drill';
 type CartLine = { productId: string; variantId?: string; quantity: number; custom?: true };
-function mount(props: { variationsStyle?: Style; pickAnyOptions?: boolean; products?: object[]; cartLines?: CartLine[] } = {}) {
+function mount(props: { variationsStyle?: Style; pickAnyOptions?: boolean; products?: object[]; cartLines?: CartLine[];
+  tileFields?: Partial<TileFields> } = {}) {
   const onSelect = vi.fn();
   const products = props.products ?? [tee];
   const view = render(<Catalogue products={products} traits={wooProductTraits} currency="EUR" onSelect={onSelect}
-    lastSyncedAt={null} variationsStyle={props.variationsStyle} pickAnyOptions={props.pickAnyOptions} cartLines={props.cartLines} />, { wrapper });
+    lastSyncedAt={null} variationsStyle={props.variationsStyle} pickAnyOptions={props.pickAnyOptions} cartLines={props.cartLines}
+    tileFields={props.tileFields} />, { wrapper });
   return { onSelect, view };
 }
 const variants = (product: object) => wooProductTraits.getVariants!(product, { currency: 'EUR' });
@@ -227,4 +229,31 @@ it("S5: back in the grid, the product tile still shows the product's total", () 
   press('product-tile-Tee');
   press('variations-parent-tile');
   expect(screen.getByTestId('in-cart-80').textContent).toBe('3');
+}, 20_000);
+
+// T8 (#1947, 02c.2): the parent tile draws the tapped tile's own words (v2 ParentTile, useProductWords), so the price stays.
+const tilePrice = (testID: string) => within(screen.getByTestId(testID)).getByText(/\d\.\d\d/).textContent;
+
+it('P1: the parent tile shows the price the tapped tile showed', () => {
+  mount({ variationsStyle: 'drill' });
+  const before = tilePrice('product-tile-Tee');
+  expect(before).toBe('from $20.00');
+  press('product-tile-Tee');
+  expect(within(screen.getByTestId('variations-parent-tile')).getByText(before!)).toBeTruthy();
+}, 20_000);
+
+it('P2: the parent tile keeps the title and its Back label', () => {
+  mount({ variationsStyle: 'drill' });
+  press('product-tile-Tee');
+  const parent = screen.getByTestId('variations-parent-tile');
+  expect(within(parent).getByText('Tee')).toBeTruthy();
+  expect(parent.getAttribute('aria-label')).toBe('Back');
+}, 20_000);
+
+it('P3: with the Tile Fields price off, the parent tile shows no price', () => {
+  mount({ variationsStyle: 'drill', tileFields: { price: false } });
+  press('product-tile-Tee');
+  const parent = within(screen.getByTestId('variations-parent-tile'));
+  expect(parent.getByText('Tee')).toBeTruthy();
+  expect(parent.queryByText(/\d\.\d\d/)).toBeNull();
 }, 20_000);

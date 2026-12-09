@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import type { StockStatus } from '@tallyui/core';
 import { DEFAULT_TILE_FIELDS, type TileFields } from '@tallyui/pos';
@@ -5,7 +6,6 @@ import { VStack } from '../ui';
 import { InCartBadge } from './in-cart-badge';
 import { PressVeil } from './press-veil';
 import { ProductImage } from './product-image';
-import { ProductTitle } from './product-title';
 import { STOCK_STATUS_LABELS } from './product-stock-badge';
 
 // v2's variation tile (P/tiles/variation-tile.tsx:129-213): the product name small above one chip per option value
@@ -49,13 +49,14 @@ export function VariantTile({ name, chips, price, stockStatus, onPress, testID, 
 
 // v2's parent tile in slot 0 (P/tiles/variation-tile.tsx:223-255): the product's own tile acts as Back, with a
 // chevron-left badge in a circle top-right.
-export function VariantParentTile({ doc, onPress }: { doc: unknown; onPress: () => void }) {
+// Its words are the tapped tile's own (v2 ParentTile draws useProductWords), passed in as children.
+export function VariantParentTile({ doc, onPress, children }: { doc: unknown; onPress: () => void; children: ReactNode }) {
   return (
     <Pressable accessibilityRole="button" accessibilityLabel="Back" testID="variations-parent-tile" onPress={onPress}>
       {({ pressed }) => <>
         <VStack space="sm" className="items-center rounded-lg border border-border bg-card p-3">
           <ProductImage doc={doc} size={80} className="rounded-md" />
-          <ProductTitle doc={doc} className="text-sm" numberOfLines={2} />
+          {children}
         </VStack>
         <PressVeil pressed={pressed} className="rounded-lg" />
         <View aria-hidden pointerEvents="none"

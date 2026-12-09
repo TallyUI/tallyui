@@ -684,7 +684,9 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
             price={variantPriceLabel(entry.variant, currency)} stockStatus={entry.variant.stock.status} onPress={() => select(entry)}
             fields={fields} sku={entry.variant.sku} barcode={entry.variant.barcode}
             inCart={variantQuantities.get(entry.variant.id) ?? 0} />
-          : <VariantParentTile doc={drillEntries[0].product} onPress={() => setDrillId(null)} />} />
+          : <VariantParentTile doc={drillEntries[0].product} onPress={() => setDrillId(null)}>
+            <TileWords doc={drillEntries[0].product} traits={traits} fields={fields} />
+          </VariantParentTile>} />
       </LevelWrap>
       : <ProductGrid items={levelItems} numColumns={gridColumns}
         renderItem={dealt((product: Doc) => {
