@@ -9,6 +9,7 @@ import {
 } from 'react-native';
 import { useAugmentedRef, useControllableState, useRelativePosition, type LayoutPosition } from '../hooks';
 import { measureTrigger } from '../hooks/measure-trigger';
+import { listenOutsidePress } from '../hooks/outside-press';
 import { isTopLayer, pushLayer, removeLayer } from '../layer-stack';
 import { Portal as RNPortal } from '../portal';
 import { Slot, composeRefs } from '../slot';
@@ -261,8 +262,9 @@ const Content = React.forwardRef<View, ContentProps>(function Content(
     onOpenChange(false);
   };
 
-  // Web only: Escape and a pointerdown outside content and trigger dismiss the
-  // topmost open layer (see layer-stack.ts). Native is untouched.
+  // Web only: Escape and a press outside content and trigger dismiss the topmost open layer
+  // (see layer-stack.ts). Mouse and pen at pointerdown; touch waits for the click (outside-press.ts),
+  // so a scroll that starts outside keeps it open. Native is untouched.
   React.useEffect(() => {
     if (!open || Platform.OS !== 'web' || typeof document === 'undefined') return;
     pushLayer(nativeID);
@@ -288,10 +290,10 @@ const Content = React.forwardRef<View, ContentProps>(function Content(
       if (!outside.defaultPrevented) closeRef.current();
     };
     document.addEventListener('keydown', onKeyDown);
-    document.addEventListener('pointerdown', onPointerDown, { capture: true });
+    const stopOutside = listenOutsidePress(onPointerDown);
     return () => {
       document.removeEventListener('keydown', onKeyDown);
-      document.removeEventListener('pointerdown', onPointerDown, { capture: true });
+      stopOutside();
       removeLayer(nativeID);
     };
   }, [open, nativeID, triggerRef, overlayCount]);

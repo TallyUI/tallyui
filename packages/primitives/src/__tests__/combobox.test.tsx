@@ -449,6 +449,14 @@ describe('Combobox', () => {
       expect(screen.queryByTestId('content')).toBeNull();
     });
 
+    it('CT1: a touch pointerdown on the body leaves it open (it may be a scroll); the click then closes it', () => {
+      renderCombobox({ defaultOpen: true });
+      fireEvent.pointerDown(document.body, { pointerType: 'touch' });
+      expect(screen.getByTestId('content')).toBeTruthy();
+      fireEvent.click(document.body, { detail: 1 });
+      expect(screen.queryByTestId('content')).toBeNull();
+    });
+
     it('P2: a pointerdown inside the content keeps it open', () => {
       renderCombobox({ defaultOpen: true });
       fireEvent.pointerDown(screen.getByTestId('item-apple'));
