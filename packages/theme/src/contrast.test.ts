@@ -52,6 +52,7 @@ describe.each([['base', base], ['light', light]] as const)('%s theme contrast', 
     ['price', 'card', 4.5],
     ['sale', 'card', 4.5],
     ['success', 'muted', 3.0],
+    ['selected-foreground', 'selected', 4.5],
   ] as const)('%s on %s meets %s:1', (foreground, background, minimum) => {
     expect(contrast(colors[foreground], colors[background])).toBeGreaterThanOrEqual(minimum);
   });
@@ -85,6 +86,7 @@ describe('dark theme contrast', () => {
     ['input', 'background', 3.0],
     ['input', 'card', 3.0],
     ['input', 'muted', 3.0],
+    ['selected-foreground', 'selected', 4.5],
   ] as const)('%s on %s meets %s:1', (foreground, background, minimum) => {
     expect(contrast(dark[foreground], dark[background])).toBeGreaterThanOrEqual(minimum);
   });

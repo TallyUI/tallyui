@@ -50,7 +50,7 @@ const ToggleGroupItem = React.forwardRef<
       value={cn(toggleTextVariants({
         variant: variant || context.variant,
         size: size || context.size,
-      }), context.attached && pressed && 'font-semibold')}
+      }), context.attached && (pressed ? 'text-selected-foreground' : 'text-muted-foreground'))}
     >
       <ToggleGroupPrimitive.Item
         ref={ref}
@@ -59,9 +59,11 @@ const ToggleGroupItem = React.forwardRef<
             variant: variant || context.variant,
             size: size || context.size,
           }),
-          context.attached && 'rounded-none border-0',
+          context.attached && 'flex-1 rounded-none border-0',
+          // The group's overflow-hidden clips an outset ring, so attached items draw it inset.
+          context.attached && 'web:focus-visible:ring-inset web:focus-visible:ring-offset-0',
           context.attached && index > 0 && 'border-l border-input',
-          pressed && (context.attached ? 'bg-muted' : 'bg-accent text-accent-foreground'),
+          pressed && (context.attached ? 'bg-selected web:hover:bg-selected' : 'bg-accent text-accent-foreground'),
           className,
         )}
         {...props}

@@ -80,3 +80,67 @@ test('(c4) a listed code typed in lower case applies with its listed spelling', 
   await expect(page.getByTestId('add-discount-dialog')).toHaveCount(0);
   await expect(page.getByTestId('add-discount-applied')).toHaveText('Coupon SUMMER10');
 });
+
+// Computed styles of the Quick discount / Coupon segmented control (WCPOS v2 SegmentedControl, #1876 point 2).
+async function segments(page: Page) {
+  await page.getByTestId('open-add-discount').click();
+  await expect(page.getByTestId('add-discount-dialog')).toBeVisible();
+  // Keep the pointer off the segments so no hover fill hides the selected fill.
+  await page.mouse.move(0, 0);
+  const quick = page.getByTestId('add-discount-kind-quick');
+  await expect(quick).toHaveAttribute('aria-pressed', 'true');
+  return page.evaluate(() => {
+    const byId = (id: string) => document.querySelector(`[data-testid="${id}"]`) as HTMLElement;
+    const quickNode = byId('add-discount-kind-quick');
+    const couponNode = byId('add-discount-kind-coupon');
+    const dialog = getComputedStyle(byId('add-discount-dialog'));
+    const dialogNode = byId('add-discount-dialog');
+    return {
+      fill: getComputedStyle(quickNode).backgroundColor,
+      quickWidth: quickNode.getBoundingClientRect().width,
+      couponWidth: couponNode.getBoundingClientRect().width,
+      groupWidth: quickNode.parentElement!.getBoundingClientRect().width,
+      // Inside the group's 1px border, the width the segments share.
+      groupInnerWidth: quickNode.parentElement!.clientWidth,
+      contentWidth: dialogNode.clientWidth - parseFloat(dialog.paddingLeft) - parseFloat(dialog.paddingRight),
+    };
+  });
+}
+
+test('(E1) the segments fill the dialog in equal halves with v2\'s selected fill (light)', async ({ page }) => {
+  const s = await segments(page);
+  expect(s.fill).toBe('rgb(217, 234, 255)');
+  expect(Math.abs(s.quickWidth - s.couponWidth)).toBeLessThanOrEqual(1);
+  expect(s.groupWidth).toBeGreaterThanOrEqual(0.9 * s.contentWidth);
+  // The group was already full width before the segments were; the segments must fill it.
+  expect(Math.abs(s.quickWidth + s.couponWidth - s.groupInnerWidth)).toBeLessThanOrEqual(2);
+});
+
+test('(E2) the selected segment takes the dark selected fill on a page loaded dark', async ({ page }) => {
+  // Dark is set before a fresh load: switching a loaded page leaves parts of it light.
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.goto('/pos/add-discount');
+  expect((await segments(page)).fill).toBe('rgb(10, 49, 73)');
+});
+
+test('(E3) the selected segment keeps its fill under the mouse (light)', async ({ page }) => {
+  await segments(page);
+  const quick = page.getByTestId('add-discount-kind-quick');
+  await quick.hover();
+  // web:transition-colors runs 150ms, and a retrying toHaveCSS could read the fill before a hover
+  // colour lands, so wait out the transition and read once.
+  await page.waitForTimeout(400);
+  expect(await quick.evaluate((node) => getComputedStyle(node).backgroundColor)).toBe('rgb(217, 234, 255)');
+});
+
+test('(E4) the focused segment draws its ring inset, inside the clipped group (light)', async ({ page }) => {
+  await segments(page);
+  const quick = page.getByTestId('add-discount-kind-quick');
+  // Keyboard focus, so :focus-visible applies: Shift+Tab back from Coupon onto the selected segment.
+  await page.getByTestId('add-discount-kind-coupon').focus();
+  await page.keyboard.press('Shift+Tab');
+  await expect(quick).toBeFocused();
+  // Same read-once pattern as E3: let any transition settle, then read the computed ring.
+  await page.waitForTimeout(400);
+  expect(await quick.evaluate((node) => getComputedStyle(node).boxShadow)).toContain('inset');
+});
