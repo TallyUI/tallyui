@@ -10,6 +10,8 @@ import type { Customer, CustomerAddress, CustomerInput, CustomerPatch, CustomerT
 /** v2's "Showing 10 of …" page: the list shows this many more each time it reaches its end. */
 const PAGE_SIZE = 10;
 const CREATED_AT = '2026-12-06T09:00:00Z';
+/** Spread over a few days so the Date created column is not one repeated day. */
+const CREATED_DAYS = ['2026-08-21T10:00:00Z', '2026-09-14T15:30:00Z', '2026-10-03T08:15:00Z', '2026-11-19T12:45:00Z', CREATED_AT];
 const WAIT_MS = 300;
 
 /** A small country list for the editor: GB and AU take free-text states, US picks from three. */
@@ -43,11 +45,11 @@ const TAX_IDS: Record<string, CustomerTaxId[]> = {
   'gia-dawson': [{ type: 'gb_vat', value: 'GB987654321', country: 'GB' }],
 };
 /** Made-up customers, by last name as v2's list sorts them. */
-const CUSTOMERS: Customer[] = ROWS.map(([firstName, lastName, address1, city, state, postcode, country]) => {
+const CUSTOMERS: Customer[] = ROWS.map(([firstName, lastName, address1, city, state, postcode, country], index) => {
   const id = `${firstName}-${lastName}`.toLowerCase();
   const email = `${firstName}.${lastName}@example.com`.toLowerCase();
   return {
-    id, name: `${firstName} ${lastName}`, firstName, lastName, email, createdAt: CREATED_AT,
+    id, name: `${firstName} ${lastName}`, firstName, lastName, email, createdAt: CREATED_DAYS[index % CREATED_DAYS.length],
     billing: { firstName, lastName, address1, city, ...(state ? { state } : {}), postcode, country, email },
     ...(SHIPPING[id] ? { shipping: SHIPPING[id] } : {}), ...(TAX_IDS[id] ? { taxIds: TAX_IDS[id] } : {}),
   };
