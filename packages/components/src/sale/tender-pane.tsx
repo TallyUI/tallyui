@@ -5,7 +5,7 @@
  * comes from pos (useSale's captured-only totals, tenderRounding, quickTenderedAmounts, planLegs).
  * The caption row and the hero figure follow tender-pane.tsx's caption row and AmountFigure (v2 :390-459).
  */
-import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState, type ComponentProps, type JSX } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState, type ComponentProps, type JSX, type ReactNode } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { FontTextInput } from '../ui/input/font-text-input';
 import { useFormatMoney, minorUnitDigits, wireMethodOf, type PaymentMethodDescriptor } from '@tallyui/core';
@@ -75,6 +75,8 @@ export interface TenderPaneProps {
   drivers?: PaymentDriverRegistry;
   /** Opens the host's card-reader settings, from the reader line above the keypad (ReaderConnection's `onOpenSettings`). */
   onOpenReaderSettings?: () => void;
+  /** v2's phone Pay by item: the host's pick list (Cart with useTender's `picker`). While Split is open with no plan, a Pick items toggle swaps the quick chips, reader line and keypad for this list; Back to keypad returns. Absent: no toggle (default). */
+  pickList?: ReactNode;
 }
 
 /** order.create's bound on `payments[].reference`, in UTF-16 units. */
@@ -123,7 +125,7 @@ const rowsSince = (payments: readonly Leg[], plan: TenderPlan | null) => {
     .map((leg) => ({ title: leg.method, amountMinor: leg.amountMinor }));
 };
 
-export function TenderPane({ sale, state, dispatch, methods, ledger = true, back = true, backRequest, confirmVoid, beforeVoid, afterVoid, partialDriver, beforeTake, onTaken, offline, percentSplit, drivers, onOpenReaderSettings }: TenderPaneProps): JSX.Element | null {
+export function TenderPane({ sale, state, dispatch, methods, ledger = true, back = true, backRequest, confirmVoid, beforeVoid, afterVoid, partialDriver, beforeTake, onTaken, offline, percentSplit, drivers, onOpenReaderSettings, pickList }: TenderPaneProps): JSX.Element | null {
   const formatMoney = useFormatMoney();
   const { order, stage } = sale;
   useShortcutBlock(stage.kind === 'tender');
@@ -136,6 +138,7 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
   const [unrecorded, setUnrecorded] = useState(false);
   const [held, setHeld] = useState(false);
   const [unavailableOpen, setUnavailableOpen] = useState(false);
+  const [picking, setPicking] = useState(false);
   // A driver registered after the pane mounts (an SDK that starts late) gets its device tile on the registry's notice.
   const [, driversChanged] = useReducer((n: number) => n + 1, 0);
   useEffect(() => drivers?.subscribe(driversChanged), [drivers]);
@@ -289,6 +292,13 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
   const planned = plan ? planLegs(plan, rows, dueNow) : null;
   const counted = order.payments.filter(countsTowardPaid).length;
   const splitOn = state.splitView || plan !== null;
+  // v2 split-payments #by-item greys out Pick items while the sale has a returned item; TallyUI's return line is a negative-priced line (order-builder never holds a negative quantity).
+  const hasReturn = order.lineItems.some((line) => line.unitPriceMinor < 0);
+  // The pane does no pick arithmetic: the list's picks reach it through the shared reducer, as on the tablet bill.
+  const pickOffered = pickList != null && state.splitView && !plan && !percent && balance > 0;
+  // Split closed, a plan set or percent entry: reopening starts on the keypad (state adjusted while rendering, as above).
+  if (!pickOffered && picking) setPicking(false);
+  const pickView = pickOffered && picking && !hasReturn;
   // v2 tender-figures.ts: a typed part payment comes first, and the ways divide what is left after it.
   const typed = state.entryDirty && figures.appliedMinor > 0 && figures.appliedMinor < dueNow;
   const restMinor = dueNow - (typed ? (partPick ? target : figures.appliedMinor) : 0);
@@ -553,7 +563,12 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
             </Pressable>
           </View>)}
         </View>
+        {pickOffered ? <Pressable testID="tender-pick-items" accessibilityRole="button" aria-pressed={pickView} disabled={pending || hasReturn}
+          onPress={() => setPicking(!pickView)} className={cn(button, hasReturn && 'opacity-50', pickView && 'border-primary bg-muted')}>
+          <Text className="text-center font-semibold text-foreground">{t(pickView ? 'pos_checkout.back_to_keypad' : 'pos_checkout.pick_items')}</Text>
+        </Pressable> : null}
       </> : null}
+      {pickView ? <View testID="tender-pick-list">{pickList}</View> : <>
       {chips.length || balanceChip !== null || cashNotPayable ? <View testID="tender-quick" className="flex-row flex-wrap justify-center gap-2">
         {cashNotPayable ? [cashNotPayable.belowMinor, cashNotPayable.aboveMinor].filter((minor) => minor !== 0).map((minor) => <Pressable key={minor}
           testID={minor === cashNotPayable.belowMinor ? 'tender-payable-below' : 'tender-payable-above'} accessibilityRole="button" onPress={() => {
@@ -574,6 +589,7 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
       </View> : null}
       {method && device && driver ? <ReaderConnection driver={driver} method={method} onOpenSettings={onOpenReaderSettings} disabled={pending || unavailableKey(driver) !== null} /> : null}
       <Keypad testID="tender-keypad" rows={keypadRows(t)} onPress={(name) => send({ type: 'key', key: name as TenderKey })} />
+      </>}
       {refusal ? <Text accessibilityRole="alert" className="text-destructive">{t('tender.not_taken')}</Text> : null}
       {unrecorded ? <Text accessibilityRole="alert" testID="tender-terminal-unrecorded" className="text-destructive">{t('pos_checkout.terminal_unrecorded')}</Text> : null}
       {/* When the pane renders its own ledger, the ledger's line says it, so the pane says nothing more. */}

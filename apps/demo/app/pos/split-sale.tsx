@@ -1,7 +1,7 @@
 // The split sale screen (parity S3a): v2's checkout column (pos-columns.tsx:118-162). At tender the checkout pane takes
 // the products column's place and the cart stays beside it as the Payments ledger; on a phone the pane is the whole
 // body, with its own ledger. While Split is pressed the cart is v2's split-by-item bill: one useTender reducer drives
-// both columns, so the units picked on the cart are this payment's.
+// both columns, so the units picked on the cart are this payment's; on a phone, Pick items shows the same bill in the pane (v2 #by-item).
 import { ScrollView } from 'react-native';
 import { Stack } from 'expo-router';
 import { Cart, Catalogue, POSLayout, Receipt, Tender, useTender } from '@tallyui/components';
@@ -23,7 +23,8 @@ function Sale() {
   const { stage } = sale;
   const tender = useTender(sale);
   const renderCheckout = stage.kind === 'tender'
-    ? (layout: 'split' | 'stacked') => <ScrollView className="flex-1"><Tender sale={sale} tender={tender} ledger={layout === 'stacked'} /></ScrollView>
+    ? (layout: 'split' | 'stacked') => <ScrollView className="flex-1"><Tender sale={sale} tender={tender} ledger={layout === 'stacked'}
+      pickList={layout === 'stacked' && tender.picker ? <Cart sale={sale} showTotal={false} picker={tender.picker} /> : undefined} /></ScrollView>
     : stage.kind === 'receipt'
       ? () => <ScrollView testID="sale-receipt" className="flex-1">
         <Receipt order={stage.order} posOrder={stage.posOrder} store={{ name: 'Demo store' }} cashier="Demo cashier"

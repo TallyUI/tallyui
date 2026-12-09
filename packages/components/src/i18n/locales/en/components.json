@@ -232,6 +232,8 @@
 	"pos_checkout.return_cash": "Return {amount} cash to the customer",
 	"pos_checkout.rounded_from": "Rounded from {amount}",
 	"pos_checkout.rounding": "Rounding",
+	"pos_checkout.pick_items": "Pick items",
+	"pos_checkout.back_to_keypad": "Back to keypad",
 	"pos_checkout.split": "Split",
 	"pos_checkout.split_percent_value": "{percent} %",
 	"pos_checkout.split_the_rest": "Split the rest",
