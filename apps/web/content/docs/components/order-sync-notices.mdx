@@ -44,4 +44,4 @@ Two notices tell the cashier to press Retry. If your own button in `children` re
 | `order` | `PosOrder` | required | The sale whose notices to show |
 | `stuck` | `OutboxState['stuck']` | — | The outbox's `state.stuck`; without it, no "hasn't reached the online store" line is shown |
 | `children` | `ReactNode` | — | Rendered between the notes and the store's warnings, where OrdersList puts Retry |
-| `retryLabel` | `string \| null` | `'Retry'` | The resend button the store-configuration and update-unsendable sentences tell the cashier to press: the label of the button you render as `children`, or `null` when there is none |
+| `retryLabel` | `string \| null` | — | The resend button the store-configuration and update-unsendable sentences tell the cashier to press: the label of the button you render as `children`, or `null` when there is none. Left out, they name Retry in the till's own language |
