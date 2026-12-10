@@ -1,5 +1,47 @@
 # @tallyui/pos
 
+## 6.24.0
+
+### Minor Changes
+
+- efaf122: A paired customer display now reads the store's display advertisement (ADR-085 d7) with its token, so it uses the store's ICE (TURN) servers and snapshot setting instead of only what it was built with.
+
+  - `DisplaySignalling` gains an optional `readAdvertisement(dctx, token)`. Its refusals are the same as `readSnapshot`'s. A connector parses the server's `customerDisplay` with `parseDisplayAdvertisement` and throws `DisplaySignallingError('server')` when that gives `undefined`.
+  - `createMemoryDisplaySignalling` implements it, behind the same token check as `readSnapshot`. A new `advertisement` option sets what it returns; the default is `DEFAULT_ICE_SERVERS` with snapshots on.
+  - `createDisplayClient` reads it once per paired session, before it starts polling. On a network or server error it keeps `options.advertisement`, which is now the fallback. It waits up to 10 s for the read; after that the polls start with the fallback, and a late answer only gives links opened afterwards the store's ICE servers. A refused token forgets the display, as every other paired call does. A signalling without `readAdvertisement` behaves exactly as before.
+
+- 9bead19: Each sale `useSale` parks now records the cashier who parked it. The parked draft's saved order JSON gains a `parkedBy` key, set to the hook's `cashierRef`; the drafts schema is unchanged. `ParkedOrderSummary` and `OpenSale` gain an optional `parkedBy`. `writeOrderDraft` takes a new optional fourth argument, `{ parkedBy }`. Two new functions use the stamp for a hand-over between cashiers:
+
+  - `parkedFor(parked, cashierRef)` returns the sales that cashier parked, plus every sale parked without a stamp. This covers sales parked before this release, so none is hidden.
+  - `openCartCounts(parked)` returns each cashier's count, for `CashierSheet`'s `openCarts`.
+
+  Register figures still count every parked sale.
+
+- a0567b9: The Sales room's Refunds card now opens a panel, as the other cards do. `SalesCardPanel` takes `card="refunds"` and lists the period's refunds under Order, Time, Reason and Amount, with a Refunded total row. Export CSV names the file `sales-refunds-<from>-<to>.csv`. A new `refundTime` prop words each refund's time in the store's zone; without it the time reads Unknown.
+
+  To feed it, `salesFigures` now sets `figures.refunds.rows`, the period's dated refunds in the order given. `ReportRefund` gains an optional `reason`, and `useStoreRefundsInRange` carries a store refund's reason through when it is not blank. Figures a host builds itself without `rows` show no refund rows, but the Refunded total still reads `amountMinor`. Refunds made at the till now carry their reason too: `reportRefundFromPosRefund` copies the refund's reason when it is not blank.
+
+  Hosts choose which cards open a panel: add `'refunds'` to that list to show it. `SalesPanelId` now includes `'refunds'`, so a host with a `Record<SalesPanelId, …>` map (of panel titles, for example) needs a `refunds` entry to compile.
+
+- 0e372f7: Star printers now print receipts in their own language. A profile can set `language` to `'star-prnt'` or `'star-line'`. `createEscPosTransport` then encodes the receipt in that language; until now it refused the job. `encodeEscPos`, `renderEscpos` and `encodeThermalTemplate` take the same `language` option. A job that carries its own `bytes` is written exactly as given, so the app has to encode it in the profile's language. The new `starPrnt` and `starLine` builders and `printerCommands(language, page)` sit next to `escpos`, and the `PrinterLanguage` type names the three languages. `canOpenDrawer` still refuses a Star profile.
+- 9bbf49a: Thermal templates now print `<image>` (a store logo, say) on ESC/POS, StarPRNT and Star Line printers. Images are prepared before the encode: `thermalTemplateImages(template, data, { load })` calls your `load(src)` once per distinct image source and width, which fetches and decodes it to RGBA pixels (`RgbaPixels`; a canvas `ImageData` fits). It returns the bitmaps, which you pass to `encodeThermalTemplate` or `renderEscpos` as `images`.
+
+  - The `width` attribute is in printer dots (200 when absent). It is capped at 384 dots for 32 columns or fewer and 576 otherwise, and rounded down to a multiple of 8. Pass the same `columns` to `thermalTemplateImages` and to the encode, or leave both to the template's paper width.
+  - Transparent pixels print white, and the image is Atkinson-dithered.
+  - An image that fails, decodes to nothing (or to fewer bytes than width × height × 4) or takes longer than 10 seconds is skipped, and the receipt still prints. Without `images`, an `<image>` prints nothing, as before.
+
+  Also new: `prepareThermalImages` for a parsed template, `rasterizeImage`, `maxImageDots`, `thermalImageKey`, `THERMAL_IMAGE_DOTS`, the `ThermalBitmap` and `PrepareThermalImagesOptions` types, and an `image()` command on every printer command builder, which throws a RangeError for a bitmap whose width is not a positive multiple of 8 or whose data is short.
+
+- 52b19b4: `useSale()` returns `switching`, which is true while `park()`, `resume()` or `switchSale()` is in flight, including `ParkedSales`' default resume (#2036). Unlike `registerView().saving`, it re-renders the screen when it changes. Lock anything that unmounts the sale, such as Sign out or Hand over, on `saving || switching`: a sale unmounted mid-resume has already removed its draft, along with any payment the draft held. `saving` is unchanged.
+
+### Patch Changes
+
+- c5a102e: The tender reducer now clears an even or fixed split plan once it has no legs left: its last leg is taken (even while a balance is still due), or the balance reaches 0 first. Reopening Split then offers Pick items again instead of a plan with nothing left to pay (#2050). An items plan is kept as before. A void or declined leg after that no longer brings the plan back: the entry pre-types the balance, which equals the plan's last share when one leg is voided.
+- c74847a: A sale the store refused with `tender_mismatch`, `overpaid`, `underpaid` or `invalid_quantity` is no longer requeueable (#1925). The payload alone decides each of these on every server that sends one, so a resend would only be refused again, and the orders list no longer draws Retry for them. `isRequeueable` and `isRequeueableOrder` return false for these codes.
+- Updated dependencies [efaf122]
+- Updated dependencies [73afdd1]
+  - @tallyui/core@6.24.0
+
 ## 6.23.1
 
 ### Patch Changes

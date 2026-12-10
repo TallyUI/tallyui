@@ -1,5 +1,24 @@
 # @tallyui/primitives
 
+## 6.24.0
+
+### Minor Changes
+
+- 09523dc: On web, Escape now closes an open `AlertDialog`, and so every `ConfirmDialog`, by calling `onOpenChange(false)` as Cancel does (an `onPress` on `AlertDialog.Cancel` does not run). An open AlertDialog joins the shared layer stack, so one Escape closes only the top layer. Escape on a Select inside an AlertDialog still closes only the Select, and the next Escape now closes the AlertDialog. Escape on a ConfirmDialog opened over a Dialog closes the ConfirmDialog; before this change it closed the Dialog underneath. `AlertDialog.Content` takes `onEscapeKeyDown`, as `Dialog.Content` does: call `event.preventDefault()` to keep it open. A press outside still never dismisses an AlertDialog. Native is unchanged.
+
+### Patch Changes
+
+- 3e540ec: Two menu fixes (#2081).
+
+  - **One Escape, one sub menu.** In `ContextMenu` and `DropdownMenu`, a sub menu that is already open when the menu opens (`Sub` with `defaultOpen` or controlled `open`) now closes first on Escape, as one opened through its trigger always did. Layers on the web dismiss stack are ordered by the React tree, so a parent pushed after its child goes under it.
+  - **A touch long press keeps the ContextMenu open.** On the web, the click that ends the long press that opened a `ContextMenu` is swallowed, so it no longer closes the menu through its overlay or picks an item under the finger. A new press works as before.
+
+- 4f8d6af: `SelectContent` and `ContextMenuContent` now close on a press outside the list, as `DropdownMenuContent` does and as anchored menus do in WCPOS v2.
+
+  - **Overlay:** each one renders a transparent overlay under the list by default. The first press outside only closes the list; it does not reach the control underneath. A Select or ContextMenu inside a Dialog closes and leaves the Dialog open.
+  - **New props:** pass `overlay={false}` to let presses through, and `overlayTestID` to name the overlay.
+  - **Escape:** the `ContextMenu` primitive's `Content` and `SubContent` now close on Escape, one layer at a time. `Content` honours `onEscapeKeyDown`, so calling `preventDefault()` keeps it open.
+
 ## 6.23.1
 
 ### Patch Changes
