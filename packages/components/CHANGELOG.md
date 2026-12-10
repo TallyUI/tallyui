@@ -1,5 +1,67 @@
 # @tallyui/components
 
+## 6.24.0
+
+### Minor Changes
+
+- 350bae8: `Catalogue` takes a new `tileLayout` prop, `'card' | 'poster'`, default `'card'`. With `'poster'`, each grid product tile is drawn as v2's poster tile:
+
+  - a square picture as wide as the tile; a product with no image shows its initial on a tinted square, so every tile in a row is the same height;
+  - the words the `tileFields` prop picks, over the picture's foot;
+  - the price, bold in the foreground colour.
+
+  The loading skeleton draws square tiles to match. The drill's variant tiles, the table view and the default card are unchanged.
+
+- 21ac3c8: `ClosurePanel` takes an optional `onPrint`. With it, the footer shows **Print closure** between Close and Recount…, as WCPOS v2's closure panel does. The button stays enabled offline and reads "Printing…" while the print runs. A `false` result shows "Printing failed. Try again." above the footer; a throw shows the error's message. Without `onPrint` the panel is unchanged, so an app that kept `ClosureSheet` only for its reprint can now open `ClosurePanel` alone.
+- 81b6eae: `OrderFilterBar` takes a new `pillIcon` prop, `(pill: OrderFilterPill) => ReactElement | null`. The element it returns is drawn before that pill's label. A TallyUI icon takes the label's colour, primary when the pill is set; an icon from another set keeps its own colour. The icon is hidden from screen readers. Without `pillIcon`, the pills look as before. `OrderFilterPill` is a new exported type: `'status' | 'paymentMethod' | 'customer' | 'cashier' | 'store' | 'register' | 'date'`. This matches `ProductFilterBar`'s `chipIcon`.
+- 2806b5e: Add `PaidHeadline`, the large headline once nothing is due: the change, or Paid in full, with a line listing the tenders when more than one paid. Amounts arrive formatted from the caller. `TenderPane` now renders it, keeping the `tender-change` and `tender-paid-in-full` test IDs, and adds `tender-paid-tenders` for a split tender.
+- d6c4f6d: `PrinterForm` takes two new optional props.
+
+  - `connections` sets which connection kinds the form offers: Network, Print Dialog, Bluetooth or USB. They are always drawn in that order. The default is Network and Print Dialog, as before. When editing a printer, its own connection is always offered.
+  - `onDiscover` adds a Find Printers button under Address. The form calls it during the press, so a Web Bluetooth or WebUSB chooser can open from it. Choosing a found printer fills in Address, Port (network only), Vendor, and Name if Name is empty.
+
+  The new types `PrinterConnection` and `DiscoveredPrinter` are exported.
+
+- a0567b9: The Sales room's Refunds card now opens a panel, as the other cards do. `SalesCardPanel` takes `card="refunds"` and lists the period's refunds under Order, Time, Reason and Amount, with a Refunded total row. Export CSV names the file `sales-refunds-<from>-<to>.csv`. A new `refundTime` prop words each refund's time in the store's zone; without it the time reads Unknown.
+
+  To feed it, `salesFigures` now sets `figures.refunds.rows`, the period's dated refunds in the order given. `ReportRefund` gains an optional `reason`, and `useStoreRefundsInRange` carries a store refund's reason through when it is not blank. Figures a host builds itself without `rows` show no refund rows, but the Refunded total still reads `amountMinor`. Refunds made at the till now carry their reason too: `reportRefundFromPosRefund` copies the refund's reason when it is not blank.
+
+  Hosts choose which cards open a panel: add `'refunds'` to that list to show it. `SalesPanelId` now includes `'refunds'`, so a host with a `Record<SalesPanelId, …>` map (of panel titles, for example) needs a `refunds` entry to compile.
+
+- 4f8d6af: `SelectContent` and `ContextMenuContent` now close on a press outside the list, as `DropdownMenuContent` does and as anchored menus do in WCPOS v2.
+
+  - **Overlay:** each one renders a transparent overlay under the list by default. The first press outside only closes the list; it does not reach the control underneath. A Select or ContextMenu inside a Dialog closes and leaves the Dialog open.
+  - **New props:** pass `overlay={false}` to let presses through, and `overlayTestID` to name the overlay.
+  - **Escape:** the `ContextMenu` primitive's `Content` and `SubContent` now close on Escape, one layer at a time. `Content` honours `onEscapeKeyDown`, so calling `preventDefault()` keeps it open.
+
+- 17e8fd6: TenderPane: once nothing is due and before the sale completes, a large headline shows under the caption. It reads the change (testID `tender-change`, now `text-4xl` and placed above `tender-paid`), or Paid in full (new testID `tender-paid-in-full`) when there is no change. No "Change 0.00" is shown. Paid in full is left out while a pay-back or Refund due line shows. While a balance remains, the change line keeps its old size and place (#1955).
+- dc60e9c: `TenderPane` and `Tender` take `completeOnPaid` (default `false`), WCPOS v2's one-step checkout. When a leg the pane records leaves nothing due, the pane calls `sale.complete()` once. A refused or failed complete keeps every leg and shows Retry with the reason; Retry only calls `sale.complete()` again. Voiding or declining the leg that armed it cancels the automatic complete.
+- cd5c937: `TenderPane` and `Tender` take `legNote`, passed to the payments ledger, the same as Cart's `tenderLedger.legNote`. While `offline`, the pane now shows "Offline" beside Split. A new `settlesLater(method)` prop picks each method tile's offline line: `true` gives WCPOS v2's "Sent when back online" and "Store may refuse", `false` gives "Needs a connection". Without `settlesLater`, every tile keeps today's "Offline" line. All of it is advisory: no tile or Take is disabled.
+- 39e59ba: `CustomerDisplaySettings` no longer shows a pairing display's check code on the till, so the cashier can't confirm by glancing at two matching numbers. Each display asking to pair now has a **Check code** field, and the cashier types the code the display shows. Confirm stays disabled until the field has text. A matching code (spaces ignored) calls `onConfirm(claimId)`. A code that does not match calls `onDecline(claimId)` for that display, empties the field and says the display was refused. The refusal notice is marked as an alert (`accessibilityRole="alert"`). Each field is named for its display ("Check code for Counter"), and Enter in the field checks the code as Confirm does. The props are unchanged, so apps need no code change. Tests that drive pairing do need one: the till's `check-<claimId>` text is gone, a new `check-input-<claimId>` field takes its place, and Confirm is disabled until the code is typed there. A test that read the code from `check-<claimId>` should now read it on the display and type it into `check-input-<claimId>` before pressing Confirm. A selector on the `^check-` prefix now finds the field. `CustomerDisplayPairing`'s waiting screen now reads "The cashier types this code on the till to confirm."
+
+### Patch Changes
+
+- 09523dc: On web, Escape now closes an open `AlertDialog`, and so every `ConfirmDialog`, by calling `onOpenChange(false)` as Cancel does (an `onPress` on `AlertDialog.Cancel` does not run). An open AlertDialog joins the shared layer stack, so one Escape closes only the top layer. Escape on a Select inside an AlertDialog still closes only the Select, and the next Escape now closes the AlertDialog. Escape on a ConfirmDialog opened over a Dialog closes the ConfirmDialog; before this change it closed the Dialog underneath. `AlertDialog.Content` takes `onEscapeKeyDown`, as `Dialog.Content` does: call `event.preventDefault()` to keep it open. A press outside still never dismisses an AlertDialog. Native is unchanged.
+- c5a102e: The tender reducer now clears an even or fixed split plan once it has no legs left: its last leg is taken (even while a balance is still due), or the balance reaches 0 first. Reopening Split then offers Pick items again instead of a plan with nothing left to pay (#2050). An items plan is kept as before. A void or declined leg after that no longer brings the plan back: the entry pre-types the balance, which equals the plan's last share when one leg is voided.
+- 77cccf6: The product catalogue, category browse, product filter bar, view toggle, category nav, category tile and filter pills now read their text through `I18nProvider`, so a translation catalogue reaches them. The English is unchanged. The catalogue's loading skeleton shows under any language.
+- 32237d5: ResizableSplit and CartLineStrip build their drag responder once instead of on every render. On the web, dragging the ResizableSplit handle across pane text no longer selects that text. A host `style` can no longer override ResizableSplit's `direction`.
+- Updated dependencies [09523dc]
+- Updated dependencies [efaf122]
+- Updated dependencies [c5a102e]
+- Updated dependencies [3e540ec]
+- Updated dependencies [9bead19]
+- Updated dependencies [c74847a]
+- Updated dependencies [a0567b9]
+- Updated dependencies [4f8d6af]
+- Updated dependencies [0e372f7]
+- Updated dependencies [73afdd1]
+- Updated dependencies [9bbf49a]
+- Updated dependencies [52b19b4]
+  - @tallyui/primitives@6.24.0
+  - @tallyui/core@6.24.0
+  - @tallyui/pos@6.24.0
+  - @tallyui/theme@6.24.0
+
 ## 6.23.1
 
 ### Patch Changes

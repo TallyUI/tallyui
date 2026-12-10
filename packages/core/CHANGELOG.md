@@ -1,5 +1,19 @@
 # @tallyui/core
 
+## 6.24.0
+
+### Minor Changes
+
+- efaf122: A paired customer display now reads the store's display advertisement (ADR-085 d7) with its token, so it uses the store's ICE (TURN) servers and snapshot setting instead of only what it was built with.
+
+  - `DisplaySignalling` gains an optional `readAdvertisement(dctx, token)`. Its refusals are the same as `readSnapshot`'s. A connector parses the server's `customerDisplay` with `parseDisplayAdvertisement` and throws `DisplaySignallingError('server')` when that gives `undefined`.
+  - `createMemoryDisplaySignalling` implements it, behind the same token check as `readSnapshot`. A new `advertisement` option sets what it returns; the default is `DEFAULT_ICE_SERVERS` with snapshots on.
+  - `createDisplayClient` reads it once per paired session, before it starts polling. On a network or server error it keeps `options.advertisement`, which is now the fallback. It waits up to 10 s for the read; after that the polls start with the fallback, and a late answer only gives links opened afterwards the store's ICE servers. A refused token forgets the display, as every other paired call does. A signalling without `readAdvertisement` behaves exactly as before.
+
+- 73afdd1: `StoreOrder` gains optional `billingAddress` and `shippingAddress` fields (`CustomerAddress`), which hold the order's own addresses as the store records them. A field is absent when the store has no address or the connector does not read it; it is never an empty object. `StoreOrder.shipping`, the order's shipping charges, is unchanged.
+
+  `toMedusaStoreOrder` maps Medusa's `billing_address` and `shipping_address`, and the Medusa orders connector now asks for both whenever it lists or reads orders. The WooCommerce and Vendure connectors do not map addresses yet.
+
 ## 6.23.1
 
 ## 6.23.0
