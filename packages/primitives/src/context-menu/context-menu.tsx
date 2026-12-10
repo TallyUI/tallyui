@@ -9,7 +9,7 @@ import {
 } from 'react-native';
 import { useAugmentedRef, useControllableState, useRelativePosition, type LayoutPosition } from '../hooks';
 import { measureTrigger } from '../hooks/measure-trigger';
-import { useEscapeDismiss } from '../hooks/use-escape-dismiss';
+import { LayerParentContext, useEscapeDismiss } from '../hooks/use-escape-dismiss';
 import { Portal as RNPortal } from '../portal';
 import { spacePressProps } from '../hooks/space-press';
 import { Slot } from '../slot';
@@ -257,7 +257,7 @@ const Content = React.forwardRef<View, ContentProps>(function Content(
   const { open, onOpenChange, triggerPosition, contentLayout, setTriggerPosition, setContentLayout } =
     useRootContext();
 
-  useEscapeDismiss(
+  const layer = useEscapeDismiss(
     open,
     () => {
       setTriggerPosition(null);
@@ -294,14 +294,16 @@ const Content = React.forwardRef<View, ContentProps>(function Content(
   const Component = asChild ? Slot : View;
 
   return (
-    <Component
-      ref={ref}
-      role="menu"
-      aria-modal={true}
-      style={[positionStyle, style]}
-      onLayout={onLayout}
-      {...props}
-    />
+    <LayerParentContext.Provider value={layer}>
+      <Component
+        ref={ref}
+        role="menu"
+        aria-modal={true}
+        style={[positionStyle, style]}
+        onLayout={onLayout}
+        {...props}
+      />
+    </LayerParentContext.Provider>
   );
 });
 
@@ -632,7 +634,7 @@ const SubContent = React.forwardRef<View, SubContentProps>(function SubContent(
 ) {
   const { open, nativeID, onOpenChange } = useSubContext();
 
-  useEscapeDismiss(open, () => onOpenChange(false));
+  const layer = useEscapeDismiss(open, () => onOpenChange(false));
 
   if (!forceMount && !open) {
     return null;
@@ -640,7 +642,11 @@ const SubContent = React.forwardRef<View, SubContentProps>(function SubContent(
 
   const Component = asChild ? Slot : View;
 
-  return <Component ref={ref} role="menu" aria-labelledby={nativeID} {...props} />;
+  return (
+    <LayerParentContext.Provider value={layer}>
+      <Component ref={ref} role="menu" aria-labelledby={nativeID} {...props} />
+    </LayerParentContext.Provider>
+  );
 });
 
 SubContent.displayName = 'ContextMenuSubContent';

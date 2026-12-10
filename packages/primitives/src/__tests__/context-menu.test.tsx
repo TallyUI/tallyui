@@ -289,5 +289,32 @@ describe('ContextMenu', () => {
       fireEvent.keyDown(document, { key: 'Escape' });
       expect(screen.queryByTestId('content')).toBeNull();
     });
+
+    it('CE4: a sub menu open in the first render still closes first on Escape (#2081)', () => {
+      render(
+        <div>
+          <PortalHost />
+          <ContextMenu.Root defaultOpen>
+            <ContextMenu.Trigger>M</ContextMenu.Trigger>
+            <ContextMenu.Portal>
+              <ContextMenu.Content testID="content">
+                <ContextMenu.Sub defaultOpen>
+                  <ContextMenu.SubTrigger testID="sub-trigger">More</ContextMenu.SubTrigger>
+                  <ContextMenu.SubContent testID="sub-content">
+                    <ContextMenu.Item>Nested</ContextMenu.Item>
+                  </ContextMenu.SubContent>
+                </ContextMenu.Sub>
+              </ContextMenu.Content>
+            </ContextMenu.Portal>
+          </ContextMenu.Root>
+        </div>
+      );
+      expect(screen.getByTestId('sub-content')).toBeTruthy();
+      fireEvent.keyDown(document, { key: 'Escape' });
+      expect(screen.queryByTestId('sub-content')).toBeNull();
+      expect(screen.getByTestId('content')).toBeTruthy();
+      fireEvent.keyDown(document, { key: 'Escape' });
+      expect(screen.queryByTestId('content')).toBeNull();
+    });
   });
 });

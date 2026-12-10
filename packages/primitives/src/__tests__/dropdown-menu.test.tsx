@@ -171,5 +171,32 @@ describe('DropdownMenu', () => {
       expect(screen.getByTestId('content')).toBeTruthy();
       expect(onEscapeKeyDown).toHaveBeenCalledTimes(1);
     });
+
+    it('D4: a Sub open in the first render still closes first on Escape (#2081)', () => {
+      render(
+        <div>
+          <PortalHost />
+          <DropdownMenu.Root defaultOpen>
+            <DropdownMenu.Trigger>M</DropdownMenu.Trigger>
+            <DropdownMenu.Portal>
+              <DropdownMenu.Content testID="content">
+                <DropdownMenu.Sub defaultOpen>
+                  <DropdownMenu.SubTrigger testID="sub-trigger">More</DropdownMenu.SubTrigger>
+                  <DropdownMenu.SubContent testID="sub-content">
+                    <DropdownMenu.Item>Nested</DropdownMenu.Item>
+                  </DropdownMenu.SubContent>
+                </DropdownMenu.Sub>
+              </DropdownMenu.Content>
+            </DropdownMenu.Portal>
+          </DropdownMenu.Root>
+        </div>
+      );
+      expect(screen.getByTestId('sub-content')).toBeTruthy();
+      fireEvent.keyDown(document, { key: 'Escape' });
+      expect(screen.queryByTestId('sub-content')).toBeNull();
+      expect(screen.getByTestId('content')).toBeTruthy();
+      fireEvent.keyDown(document, { key: 'Escape' });
+      expect(screen.queryByTestId('content')).toBeNull();
+    });
   });
 });
