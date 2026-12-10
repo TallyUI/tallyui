@@ -51,6 +51,8 @@ Connects to Vendure backends via the GraphQL Admin API. Supports products with v
 
 **Auth:** Bearer Token
 
+**Product edit:** `productEdit` goes through the Vendure POS plugin's `/tally/v1/products/:id/edit` routes. A till can change a product's name and status, and a variant's SKU, base price, stock on hand and stock tracking; collections and custom fields stay read-only. A plugin without those routes fails the read.
+
 **Built on it:** [Vendure POS](https://vendurepos.com) · [live demo](https://demo.vendurepos.com/demo)
 
 ### Coming Soon
