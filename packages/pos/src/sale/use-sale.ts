@@ -382,6 +382,10 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   const inFlight = useRef<Promise<void> | null>(null);
   // park() and resume() calls in flight, which the register reads as `saving` (#1275).
   const moving = useRef(0);
+  // `moving` mirrored for rendering (#2036).
+  const [switching, setSwitching] = useState(false);
+  function startMove() { if (moving.current++ === 0) setSwitching(true); }
+  function endMove() { if (--moving.current === 0) setSwitching(false); }
   const stageNow = useRef(stage);
   stageNow.current = stage;
   // The latest capabilities, for a check that runs from an older render's closure (a tender gate's answer).
@@ -922,6 +926,8 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     saving,
     /** The failed save's order is confirmed stored (see `isStored`): the UI also offers Continue (`continueSale()`). */
     canContinue,
+    /** #2036: `park`, `resume` or `switchSale` is in flight (unlike `saving`, which is a completion). Lock anything that unmounts the sale (Sign out, Hand over) on `saving || switching`. */
+    switching,
     /** Adds the entry, as a new line or one more on its line; returns that line's id, or the refusal `error` now shows. On the receipt it starts the next sale first (v2 #2861). */
     add(entry: CatalogueEntry<any>, traits: ProductTraits<any>): { lineId: string } | string {
       if (stageNow.current.kind === 'receipt') {
@@ -1759,7 +1765,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     async park(): Promise<string | null> {
       if (locked()) return SALE_SAVING;
       if (isRegisterClosing(opts.registerId)) return REGISTER_CLOSING;
-      moving.current++;
+      startMove();
       try {
         if (!opts.drafts) throw new Error('useSale: park() needs the drafts option');
         if (stageNow.current.kind !== 'cart') return 'Finish or cancel the payment before parking the sale';
@@ -1770,7 +1776,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         if (builderNow.current !== builder || builder.getSnapshot() !== snapshot) return 'The sale changed while it was being parked; park it again';
         resetSale();
         return null;
-      } finally { moving.current--; }
+      } finally { endMove(); }
     },
     /**
      * Whether the live sale or a parked draft holds this store order; unreadable drafts do not count. `ignoreReceipt` is
@@ -1810,7 +1816,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     async resume(draftId: string, options?: { keepParkedPrices?: boolean }): Promise<string | null> {
       if (locked()) return SALE_SAVING;
       if (isRegisterClosing(opts.registerId)) return REGISTER_CLOSING;
-      moving.current++;
+      startMove();
       try {
         if (!opts.drafts) throw new Error('useSale: resume() needs the drafts option');
         const live = builderNow.current;
@@ -1888,7 +1894,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         }
         if (messages.length) setError(messages.join(' '));
         return null;
-      } finally { moving.current--; }
+      } finally { endMove(); }
     },
     /**
      * Opens the parked draft `draftId`, or an empty sale for null (New), as a tab switch (u19, v2 cart/tabs.tsx):
@@ -1900,7 +1906,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     async switchSale(draftId: string | null): Promise<string | null> {
       if (locked()) return SALE_SAVING;
       if (isRegisterClosing(opts.registerId)) return REGISTER_CLOSING;
-      moving.current++;
+      startMove();
       try {
         if (!opts.drafts) throw new Error('useSale: switchSale() needs the drafts option');
         const builder = builderNow.current;
@@ -1916,7 +1922,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         }
         resetSale();
         return draftId === null ? null : await result.resume(draftId);
-      } finally { moving.current--; }
+      } finally { endMove(); }
     },
     discardPayBack,
     /**
