@@ -159,7 +159,7 @@ export function LinePopover({ kind, lineName, currency, value, onApply, quickDis
           {error ? <Text accessibilityRole="alert" className="text-destructive">{saleErrorText(t, error)}</Text> : null}
           {actions?.length ? <View className="flex-row flex-wrap gap-2">
             {actions.map((action) => <Pressable key={action.id} testID={`${kind}-popover-action-${action.id}`}
-              accessibilityRole="button" accessibilityLabel={`${action.label} ${lineName}`}
+              accessibilityRole="button" accessibilityLabel={t('pos_cart.line_action', { action: action.label, name: lineName })}
               onPress={() => { setOpen(false); action.onPress(); }} className={`${button} bg-card`}>
               <Text className={action.destructive ? 'text-destructive' : 'text-foreground'}>{action.label}</Text>
             </Pressable>)}
