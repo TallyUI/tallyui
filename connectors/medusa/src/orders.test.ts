@@ -673,3 +673,56 @@ describe('refund lines (#1324)', () => {
     expect(page.orders[0]).toStrictEqual(tillOrder);
   });
 });
+
+describe('toMedusaStoreOrder addresses (#1350)', () => {
+  const medusaAddress = (overrides: Record<string, unknown>) => ({
+    id: 'addr_01', created_at: '2026-11-19T20:47:44.640Z', metadata: { note: 'internal' },
+    first_name: 'Anna', last_name: 'Becker', company: 'Becker GmbH', address_1: 'Hauptstraße 1', address_2: '2. OG',
+    city: 'Berlin', province: 'BE', postal_code: '10115', country_code: 'de', phone: '+49 30 1234567', ...overrides,
+  });
+  const billing = medusaAddress({});
+  const shipping = medusaAddress({ id: 'addr_02', first_name: 'Ben', address_1: 'Lagerweg 9', city: 'Hamburg', province: 'HH', postal_code: '20095' });
+  const withAddresses = { ...L[0], billing_address: billing, shipping_address: shipping };
+
+  it('A1: maps both addresses to CustomerAddress, country upper-cased, no id, created_at or metadata', () => {
+    const order = toMedusaStoreOrder(withAddresses);
+    expect(order.billingAddress).toStrictEqual({
+      firstName: 'Anna', lastName: 'Becker', company: 'Becker GmbH', address1: 'Hauptstraße 1', address2: '2. OG',
+      city: 'Berlin', state: 'BE', postcode: '10115', country: 'DE', phone: '+49 30 1234567',
+    });
+    expect(order.shippingAddress).toStrictEqual({
+      firstName: 'Ben', lastName: 'Becker', company: 'Becker GmbH', address1: 'Lagerweg 9', address2: '2. OG',
+      city: 'Hamburg', state: 'HH', postcode: '20095', country: 'DE', phone: '+49 30 1234567',
+    });
+  });
+
+  it('A2: a null billing address and no shipping address key add neither key', () => {
+    const order = toMedusaStoreOrder({ ...L[0], billing_address: null });
+    expect(order).not.toHaveProperty('billingAddress');
+    expect(order).not.toHaveProperty('shippingAddress');
+  });
+
+  it('A3: a billing address with only empty or null fields adds no billingAddress key', () => {
+    const empty = {
+      id: 'addr_03', first_name: '', last_name: null, company: '', address_1: null, address_2: '', city: '',
+      province: null, postal_code: '', country_code: '', phone: null,
+    };
+    const order = toMedusaStoreOrder({ ...L[0], billing_address: empty });
+    expect(order).not.toHaveProperty('billingAddress');
+    expect(order).not.toHaveProperty('shippingAddress');
+  });
+
+  it('A4: every other field is the same with and without the addresses', () => {
+    const { billingAddress, shippingAddress, ...rest } = toMedusaStoreOrder(withAddresses);
+    expect(billingAddress).toBeDefined();
+    expect(shippingAddress).toBeDefined();
+    expect(rest).toStrictEqual(toMedusaStoreOrder(L[0]));
+    expect(rest).toStrictEqual(tillOrder);
+  });
+
+  it('A5: ORDER_FIELDS asks for both address relations', () => {
+    const fields = ORDER_FIELDS.split(',');
+    expect(fields).toContain('*billing_address');
+    expect(fields).toContain('*shipping_address');
+  });
+});
