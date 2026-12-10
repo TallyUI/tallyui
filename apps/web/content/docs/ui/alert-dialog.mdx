@@ -39,7 +39,7 @@ import {
 </AlertDialog>
 ```
 
-AlertDialog is a styled wrapper around the [AlertDialog primitive](/docs/primitives/alert-dialog). Unlike Dialog, a click outside does not dismiss it: the user picks an explicit action. On web, Escape closes it the same way Cancel does. For full accessibility and behavior details, see the primitive docs.
+AlertDialog is a styled wrapper around the [AlertDialog primitive](/docs/primitives/alert-dialog). Unlike Dialog, a click outside does not dismiss it: the user picks an explicit action. On web, Escape closes it by calling `onOpenChange(false)`, as Cancel does; an `onPress` on Cancel does not run. For full accessibility and behavior details, see the primitive docs.
 
 ## Components
 
