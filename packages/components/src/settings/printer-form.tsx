@@ -1,5 +1,5 @@
-import { useState, type JSX } from 'react';
-import { View } from 'react-native';
+import { useRef, useState, type JSX } from 'react';
+import { Pressable, View } from 'react-native';
 import type { EscPosCodePageName, PrinterProfile } from '@tallyui/pos';
 import { cn } from '@tallyui/theme';
 import { Button } from '../ui/button';
@@ -15,6 +15,16 @@ export type PrinterFormDraft = Omit<PrinterProfile, 'id'>;
 /** Receipt Language choices, labelled by language as in WCPOS v2. A Record over the encoder's pages, so a new page fails typecheck until it has a label. */
 const CODE_PAGE_LABELS: Record<EscPosCodePageName, string> = { cp437: 'English', cp858: 'Western European' };
 
+/** A way the host can reach a printer. */
+export type PrinterConnection = PrinterProfile['connectionType'];
+/** A printer the host found for a connection; choosing it fills the form. */
+export interface DiscoveredPrinter { name: string; address: string; vendor?: PrinterProfile['vendor']; port?: number }
+
+/** Connection choices in the order they are drawn, whatever order the app passes; Network and Print Dialog stay first. */
+const CONNECTION_LABELS = [['network', 'Network'], ['system', 'Print Dialog'], ['bluetooth', 'Bluetooth'], ['usb', 'USB']] as const;
+const DEFAULT_CONNECTIONS: readonly PrinterConnection[] = ['network', 'system'];
+const DISCOVER_FAILED = 'Could not search for printers';
+
 export interface PrinterFormProps {
   /** Given, edits this printer; absent, adds a new one. */
   printer?: PrinterProfile;
@@ -23,12 +33,23 @@ export interface PrinterFormProps {
   onCancel: () => void;
   /** Given, a Test Print button passes the current draft. */
   onTest?: (draft: PrinterFormDraft) => void;
+  /** Connections offered, drawn as Network, Print Dialog, Bluetooth, USB; an edited printer's own kind is always offered. Default network and system. */
+  connections?: readonly PrinterConnection[];
+  /** Given, Find Printers searches the chosen connection; called synchronously in the press so Web Bluetooth and WebUSB see the gesture. */
+  onDiscover?: (connection: Exclude<PrinterConnection, 'system'>) => Promise<readonly DiscoveredPrinter[]>;
   className?: string;
 }
 
-export function PrinterForm({ printer, onSave, onCancel, onTest, className }: PrinterFormProps): JSX.Element {
+export function PrinterForm({
+  printer, onSave, onCancel, onTest, connections = DEFAULT_CONNECTIONS, onDiscover, className,
+}: PrinterFormProps): JSX.Element {
+  const offered = CONNECTION_LABELS.filter(([kind]) => connections.includes(kind) || printer?.connectionType === kind);
   const [name, setName] = useState(printer?.name ?? '');
-  const [connectionType, setConnectionType] = useState<PrinterProfile['connectionType']>(printer?.connectionType ?? 'network');
+  const [connectionType, setConnectionType] = useState<PrinterConnection>(printer?.connectionType ?? offered[0]?.[0] ?? 'network');
+  /** The kind on screen now, read when a search settles so a result for an earlier kind is dropped. */
+  const shownKind = useRef(connectionType);
+  const [found, setFound] = useState<readonly DiscoveredPrinter[] | null>(null);
+  const [searching, setSearching] = useState(false);
   const [vendor, setVendor] = useState(printer?.vendor ?? 'generic');
   const [address, setAddress] = useState(printer?.address ?? '');
   const [port, setPort] = useState(String(printer?.port ?? 9100));
@@ -70,8 +91,33 @@ export function PrinterForm({ printer, onSave, onCancel, onTest, className }: Pr
     } else setError(result);
   };
 
+  const changeConnection = (kind: PrinterConnection) => {
+    shownKind.current = kind;
+    setConnectionType(kind);
+    setFound(null);
+  };
+  const discover = () => {
+    const kind = connectionType;
+    if (!onDiscover || kind === 'system') return;
+    setSearching(true);
+    setFound(null);
+    setError((current) => (current === DISCOVER_FAILED ? null : current));
+    // The executor runs now, inside the press, and turns a synchronous throw into a rejection.
+    new Promise<readonly DiscoveredPrinter[]>((resolve) => { resolve(onDiscover(kind)); })
+      .then((results) => { if (shownKind.current === kind) setFound(results); },
+        () => { if (shownKind.current === kind) setError(DISCOVER_FAILED); })
+      .finally(() => setSearching(false));
+  };
+  const choose = (result: DiscoveredPrinter) => {
+    setAddress(result.address);
+    if (connectionType === 'network' && result.port !== undefined) setPort(String(result.port));
+    if (result.vendor) setVendor(result.vendor);
+    if (!name.trim()) setName(result.name);
+    setFound(null);
+  };
+
   return (
-    <View testID="printer-form" className={cn('gap-3', className)}>
+    <View testID="printer-form"className={cn('gap-3', className)}>
       <View className="gap-1">
         <Text>Name</Text>
         <Input><Input.Field testID="printer-form-name" accessibilityLabel="Name" value={name} onChangeText={setName} /></Input>
@@ -79,14 +125,10 @@ export function PrinterForm({ printer, onSave, onCancel, onTest, className }: Pr
       <View className="gap-1">
         <Text>Connection</Text>
         <ToggleGroup type="single" variant="outline" value={connectionType} aria-label="Connection" className="justify-start"
-          onValueChange={(value) => { if (value) setConnectionType(value as PrinterProfile['connectionType']); }}>
-          <ToggleGroupItem value="network" testID="printer-form-connection-network"><Text>Network</Text></ToggleGroupItem>
-          <ToggleGroupItem value="system" testID="printer-form-connection-system"><Text>Print Dialog</Text></ToggleGroupItem>
-          {(printer?.connectionType === 'bluetooth' || printer?.connectionType === 'usb') && (
-            <ToggleGroupItem value={printer.connectionType} testID={`printer-form-connection-${printer.connectionType}`}>
-              <Text>{printer.connectionType === 'bluetooth' ? 'Bluetooth' : 'USB'}</Text>
-            </ToggleGroupItem>
-          )}
+          onValueChange={(value) => { if (value) changeConnection(value as PrinterConnection); }}>
+          {offered.map(([value, label]) => (
+            <ToggleGroupItem key={value} value={value} testID={`printer-form-connection-${value}`}><Text>{label}</Text></ToggleGroupItem>
+          ))}
         </ToggleGroup>
       </View>
       <View className="gap-1">
@@ -102,6 +144,27 @@ export function PrinterForm({ printer, onSave, onCancel, onTest, className }: Pr
         <View className="gap-1">
           <Text>Address</Text>
           <Input><Input.Field testID="printer-form-address" accessibilityLabel="Address" value={address} onChangeText={setAddress} /></Input>
+          {onDiscover && (
+            <Button variant="outline" testID="printer-form-discover" className="self-start" onPress={discover} disabled={searching} aria-busy={searching}>
+              {searching && <Loader size="sm" />}
+              <Text>Find Printers</Text>
+            </Button>
+          )}
+          {found !== null && found.length === 0 && (
+            <Text testID="printer-form-found-empty" className="text-muted-foreground">No printers found</Text>
+          )}
+          {found !== null && found.length > 0 && (
+            <View testID="printer-form-found" className="gap-1">
+              {found.map((result, index) => (
+                <Pressable key={index} testID={`printer-form-found-${index}`} accessibilityRole="button"
+                  accessibilityLabel={`${result.name}, ${result.address}`} onPress={() => choose(result)}
+                  className="rounded-md border border-border px-3 py-2">
+                  <Text>{result.name}</Text>
+                  <Text className="text-sm text-muted-foreground">{result.address}</Text>
+                </Pressable>
+              ))}
+            </View>
+          )}
         </View>
       )}
       {connectionType === 'network' && (

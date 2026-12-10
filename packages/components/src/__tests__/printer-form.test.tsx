@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PortalHost } from '@tallyui/primitives';
 import type { PrinterProfile } from '@tallyui/pos';
-import { PrinterForm, type PrinterFormProps } from '../settings';
+import { PrinterForm, type DiscoveredPrinter, type PrinterFormProps } from '../settings';
 
 afterEach(cleanup);
 
@@ -350,5 +350,122 @@ describe('PrinterForm', () => {
     press('cancel');
     expect(onCancel).toHaveBeenCalledOnce();
     expect(onSave).not.toHaveBeenCalled();
+  });
+});
+
+describe('PrinterForm connections and discovery', () => {
+  const connectionIds = () => Array.from(screen.getByRole('group', { name: 'Connection' })
+    .querySelectorAll('[data-testid^="printer-form-connection-"]')).map((item) => item.getAttribute('data-testid'));
+  const pressed = (button: string) => screen.getByTestId(`printer-form-${button}`).getAttribute('aria-pressed');
+  const value = (field: string) => (screen.getByTestId(`printer-form-${field}`) as HTMLInputElement).value;
+  const found: DiscoveredPrinter[] = [
+    { name: 'Front', address: '10.0.0.7' },
+    { name: 'Kitchen', address: '10.0.0.9', vendor: 'star', port: 9101 },
+  ];
+
+  it('C1: offers only Network and Print Dialog without connections', () => {
+    setup();
+    expect(connectionIds()).toEqual(['printer-form-connection-network', 'printer-form-connection-system']);
+    expect(screen.queryByTestId('printer-form-connection-bluetooth')).toBeNull();
+    expect(screen.queryByTestId('printer-form-connection-usb')).toBeNull();
+  });
+
+  it.each(['bluetooth', 'usb'] as const)('C2: draws connections in fixed order and saves a new %s printer', (kind) => {
+    const { onSave } = setup({ connections: ['usb', 'network', 'bluetooth'] });
+    expect(connectionIds()).toEqual([
+      'printer-form-connection-network', 'printer-form-connection-bluetooth', 'printer-form-connection-usb',
+    ]);
+    expect(screen.getByTestId('printer-form-connection-network').textContent).toBe('Network');
+    expect(screen.getByTestId('printer-form-connection-bluetooth').textContent).toBe('Bluetooth');
+    expect(screen.getByTestId('printer-form-connection-usb').textContent).toBe('USB');
+    expect(pressed('connection-network')).toBe('true');
+    press(`connection-${kind}`);
+    type('name', 'Bar');
+    press('save');
+    expect(onSave).toHaveBeenCalledOnce();
+    const draft = vi.mocked(onSave).mock.calls[0][0];
+    expect(draft).toMatchObject({ connectionType: kind, address: '' });
+    expect(draft).not.toHaveProperty('port');
+  });
+
+  it('C3: starts a new printer on the first offered connection', () => {
+    setup({ connections: ['bluetooth'] });
+    expect(connectionIds()).toEqual(['printer-form-connection-bluetooth']);
+    expect(pressed('connection-bluetooth')).toBe('true');
+  });
+
+  it("C4: offers an edited printer's own connection when connections is absent", () => {
+    setup({ printer: { id: 'p1', name: 'Bar', connectionType: 'usb', address: 'device' } });
+    expect(connectionIds()).toEqual([
+      'printer-form-connection-network', 'printer-form-connection-system', 'printer-form-connection-usb',
+    ]);
+    expect(pressed('connection-usb')).toBe('true');
+  });
+
+  it('C5: shows Find Printers only with onDiscover and not for Print Dialog', () => {
+    setup();
+    expect(screen.queryByTestId('printer-form-discover')).toBeNull();
+    cleanup();
+    setup({ onDiscover: vi.fn(async () => found) });
+    expect(screen.getByTestId('printer-form-discover').textContent).toBe('Find Printers');
+    press('connection-system');
+    expect(screen.queryByTestId('printer-form-discover')).toBeNull();
+  });
+
+  it('C6: choosing a found printer fills Address, Port, Vendor and an empty Name, then hides the list', async () => {
+    const onDiscover = vi.fn(async () => found);
+    setup({ onDiscover });
+    press('discover');
+    expect(onDiscover).toHaveBeenCalledExactlyOnceWith('network');
+    expect(await screen.findByTestId('printer-form-found')).toBeTruthy();
+    expect(screen.getByTestId('printer-form-found-0').getAttribute('aria-label')).toBe('Front, 10.0.0.7');
+    expect(screen.getByRole('button', { name: 'Kitchen, 10.0.0.9' })).toBe(screen.getByTestId('printer-form-found-1'));
+    press('found-1');
+    expect(value('address')).toBe('10.0.0.9');
+    expect(value('port')).toBe('9101');
+    expect(pressed('vendor-star')).toBe('true');
+    expect(value('name')).toBe('Kitchen');
+    expect(screen.queryByTestId('printer-form-found')).toBeNull();
+    expect(onDiscover).toHaveBeenCalledOnce();
+  });
+
+  it('C6: choosing a found printer keeps a Name already typed', async () => {
+    setup({ onDiscover: vi.fn(async () => found) });
+    type('name', 'Bar');
+    press('discover');
+    await screen.findByTestId('printer-form-found');
+    press('found-1');
+    expect(value('name')).toBe('Bar');
+    expect(value('address')).toBe('10.0.0.9');
+  });
+
+  it('C7: says when no printers are found and when the search fails', async () => {
+    setup({ onDiscover: vi.fn(async () => []) });
+    press('discover');
+    expect((await screen.findByTestId('printer-form-found-empty')).textContent).toBe('No printers found');
+    expect(screen.queryByTestId('printer-form-found')).toBeNull();
+    cleanup();
+    setup({ onDiscover: vi.fn(async () => { throw new Error('denied'); }) });
+    press('discover');
+    expect((await screen.findByRole('alert')).textContent).toBe('Could not search for printers');
+    expect(error()).toBe('Could not search for printers');
+  });
+
+  it('C8: holds Find Printers while searching and drops a result for a connection no longer chosen', async () => {
+    let resolve!: (printers: readonly DiscoveredPrinter[]) => void;
+    const onDiscover = vi.fn(() => new Promise<readonly DiscoveredPrinter[]>((done) => { resolve = done; }));
+    setup({ connections: ['network', 'bluetooth'], onDiscover });
+    press('discover');
+    const discover = screen.getByTestId('printer-form-discover');
+    expect(discover.getAttribute('aria-disabled')).toBe('true');
+    expect(discover.getAttribute('aria-busy')).toBe('true');
+    expect(screen.getByRole('progressbar')).toBeTruthy();
+    press('discover');
+    expect(onDiscover).toHaveBeenCalledOnce();
+    press('connection-bluetooth');
+    await act(async () => { resolve(found); });
+    expect(screen.queryByTestId('printer-form-found')).toBeNull();
+    expect(screen.queryByTestId('printer-form-found-0')).toBeNull();
+    expect(screen.getByTestId('printer-form-discover').getAttribute('aria-disabled')).not.toBe('true');
   });
 });

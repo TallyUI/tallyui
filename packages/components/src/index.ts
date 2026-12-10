@@ -274,6 +274,8 @@ export {
   PrinterForm,
   type PrinterFormProps,
   type PrinterFormDraft,
+  type PrinterConnection,
+  type DiscoveredPrinter,
   BarcodeScanningSettings,
   type BarcodeScanningSettingsProps,
   type BarcodeScanningValues,
