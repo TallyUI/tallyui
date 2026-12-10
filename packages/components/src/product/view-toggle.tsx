@@ -9,6 +9,7 @@ import { ViewGridIcon } from '../ui/icon/view-grid-icon';
 import { ViewListIcon } from '../ui/icon/view-list-icon';
 import { Text as UiText } from '../ui/text';
 import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip';
+import { useT } from '../i18n';
 
 export interface ViewToggleProps extends Omit<ViewProps, 'children'> {
   value: CatalogueView;
@@ -23,9 +24,10 @@ export interface ViewToggleProps extends Omit<ViewProps, 'children'> {
 }
 
 export function ViewToggle({ value, onChange, labels, className, variant, ...viewProps }: ViewToggleProps): JSX.Element {
+  const t = useT();
   if (variant === 'icon') {
     const next = value === 'table' ? 'grid' : 'table';
-    const label = labels?.[next] ?? (next === 'grid' ? 'Switch to grid view' : 'Switch to table view');
+    const label = labels?.[next] ?? t(next === 'grid' ? 'pos_products.switch_to_grid_view' : 'pos_products.switch_to_table_view');
     return (
       <View {...viewProps} testID="view-toggle" className={cn('self-start', className)}>
         <Tooltip>
@@ -42,11 +44,11 @@ export function ViewToggle({ value, onChange, labels, className, variant, ...vie
   }
   // No overflow-hidden, which would clip each segment's band: the end segments round their own outer corners.
   return (
-    <View {...viewProps} role="radiogroup" accessibilityLabel="View" testID="view-toggle"
+    <View {...viewProps} role="radiogroup" accessibilityLabel={t('common.view')} testID="view-toggle"
       className={cn('flex-row self-start rounded-md border border-border', className)}>
       {(['grid', 'table'] as const).map((view) => {
         const selected = value === view;
-        const label = labels?.[view] ?? (view === 'grid' ? 'Grid' : 'Table');
+        const label = labels?.[view] ?? t(view === 'grid' ? 'common.grid' : 'common.table');
         const choose = () => { if (!selected) onChange(view); };
         return (
           <Pressable key={view} role="radio" aria-checked={selected} testID={`view-toggle-${view}`}
