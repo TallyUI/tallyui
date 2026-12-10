@@ -44,7 +44,7 @@ The popover renders through a portal, so the app renders a `PortalHost` from `@t
 | `quickDiscounts` | `readonly number[]` | --- | Price only: percentages off `value` drawn as keys; values outside 0 < n ≤ 100 are dropped and only the first three are drawn |
 | `textClassName` | `string` | --- | Classes for the trigger's text, e.g. the cell's alignment |
 | `regularValue` | `number` | --- | Price only: the regular unit price in minor units, shown struck through above the value when it is above `value` |
-| `actions` | `ReadonlyArray<{ id: string; label: string; onPress: () => void; destructive?: boolean }>` | --- | Buttons in the open panel above Apply and Cancel; pressing one closes the popover, then calls its `onPress`. `destructive` draws it in the destructive colour |
+| `actions` | `ReadonlyArray<{ id: string; label: string; onPress: () => void; destructive?: boolean }>` | --- | Buttons in the open panel above Apply and Cancel; pressing one closes the popover, then calls its `onPress`. `label` is shown as given, so pass it translated; the button's accessible name joins it with the line name through the catalogue key `pos_cart.line_action`. `destructive` draws it in the destructive colour |
 | `commit` | `'apply' \| 'close'` | `'apply'` | `apply`: Apply and Cancel. `close`: Done, steppers on a quantity, Escape discards and any other close writes what was typed |
 | `onRemove` | `() => void` | --- | Quantity with `commit="close"` only: − becomes Remove at a shown quantity of 1 or less, closes without writing and calls this |
 | `onCloseRefused` | `(message: string) => void` | --- | `commit="close"` only: called with the refusal when the write on a close other than Done is refused; the popover is already closing, so the host shows it |
