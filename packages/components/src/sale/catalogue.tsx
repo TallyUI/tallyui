@@ -104,7 +104,7 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
   cartLines, showFilterBar = false, filterChips = ['inStock'], inStockKeepsBackorder = false, termPills = false, termPicks: termPicksProp, onTermPicksChange,
   filterBarAccessory, filterBarWrap, filterChipIcon, filterGroupIcon, footer,
   filterChipMenu, filterGroupMenu,
-  filters: filtersProp, onFiltersChange, variationsStyle = 'list', cameraScan = false, cameraScanner, tableRow, columns, rowsSlot, tileFields, searchDebounceMs = 0, searchText }: {
+  filters: filtersProp, onFiltersChange, variationsStyle = 'list', cameraScan = false, cameraScanner, tableRow, columns, rowsSlot, tileFields, tileLayout = 'card', searchDebounceMs = 0, searchText }: {
   products: Doc[];
   traits: ProductTraits<Doc>;
   currency: string;
@@ -240,8 +240,13 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
   footer?: ReactNode;
   /** v2's Product settings › Tile Fields: which words a grid tile shows. Merged over DEFAULT_TILE_FIELDS (today's tile:
    * name, price with its on-sale strike, stock status). Apps feed it from the `catalogue.tileFields` app setting. The grid
-   * tiles, the drill's variant tiles and the loading skeleton follow it; the table does not. */
+   * tiles, the drill's variant tiles and, in the card layout, the loading skeleton follow it; the table does not. */
   tileFields?: Partial<TileFields>;
+  /** v2's poster tile: 'poster' draws each grid product tile as a square picture the tile's width, with its words over the
+   * picture's foot and the price in the foreground colour; a product with no image gets its initial on a tinted square, so
+   * every tile in a row is the same height. Default 'card' (the fixed 80 px image over centred words). The drill's
+   * variant tiles and the table keep their own look. */
+  tileLayout?: 'card' | 'poster';
 }) {
   const [initial] = useState<{
     state: CatalogueViewState; loaded?: CatalogueViewState; pending?: Promise<unknown>; failed?: boolean; error?: unknown;
@@ -578,17 +583,22 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
   // Where the text would say "Loading products…", v2 holds the screen in the shape of what is coming; the words stay
   // as the accessible label.
   const showLoading = emptyText === 'Loading products…';
+  const poster = tileLayout === 'poster';
+  // A poster row is a square the column's width, less the loading container's 8 px of horizontal padding (its p-1);
+  // before the first layout (width 0) the card's row stands in.
+  const loadingRow = poster && width > 0 ? Math.max(1, width - 8) / gridColumns : tileRow(fields);
   const emptyState = showLoading && state.view !== 'table' ? (
     <View accessibilityLabel="Loading products…" aria-busy testID="catalogue-loading" className="flex-1 overflow-hidden p-1"
       onLayout={(event) => setLoadingHeight(event.nativeEvent.layout.height)}>
-      {Array.from({ length: skeletonCount(loadingHeight, tileRow(fields)) }, (_, row) => (
+      {Array.from({ length: skeletonCount(loadingHeight, loadingRow) }, (_, row) => (
         <View key={row} className="flex-row">
           {Array.from({ length: gridColumns }, (_, column) => (
             <View key={column} style={{ width: `${100 / gridColumns}%` }} className="p-1">
+              {poster ? <View testID="catalogue-loading-tile" aria-busy className="aspect-square rounded-lg bg-muted" /> : (
               <View testID="catalogue-loading-tile" aria-busy className="items-center rounded-lg border border-transparent bg-muted p-3">
                 <View style={{ width: TILE_IMAGE, height: TILE_IMAGE }} />
                 <View testID="catalogue-loading-band" style={{ height: tileBand(fields) }} />
-              </View>
+              </View>)}
             </View>
           ))}
         </View>
@@ -731,10 +741,27 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
               onPress={groups.length > 0 ? () => { closePicker(); setChooserId(null); } : () => selectProduct(product)}>
               {({ pressed }) => <>
               {stacked ? <TileStack id={tileTestID} /> : null}
-              <VStack space="sm" className="items-center rounded-lg border border-border bg-card p-3">
+              {poster ? (
+                // v2's poster, as CategoryTile: the picture or the initial fills the square, the words over its foot.
+                <View testID={`${tileTestID}-face`} className="aspect-square overflow-hidden rounded-lg border border-border bg-card">
+                  {traits.getImageUrl(product) ? (
+                    <ProductImage doc={product} className="absolute inset-0 rounded-none border-0" style={{ width: '100%', height: '100%' }} />
+                  ) : (
+                    <View testID={`${tileTestID}-fallback`} aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants" className="absolute inset-0 items-center justify-center bg-primary/10">
+                      <Text className="text-3xl font-semibold text-primary">{traits.getName(product).trim().charAt(0).toUpperCase() || '?'}</Text>
+                    </View>
+                  )}
+                  {/* No words, no band: an empty band would cover the picture's foot. */}
+                  {fields.name || fields.price || fields.sku || fields.barcode || fields.categories || fields.stock ? (
+                    <View testID={`${tileTestID}-words`} className="absolute inset-x-0 bottom-0 max-h-full gap-0.5 overflow-hidden bg-card/80 px-2.5 py-2">
+                      <TileWords doc={product} traits={traits} fields={fields} poster />
+                    </View>
+                  ) : null}
+                </View>
+              ) : <VStack space="sm" className="items-center rounded-lg border border-border bg-card p-3">
                 <ProductImage doc={product} size={80} className="rounded-md" />
                 <TileWords doc={product} traits={traits} fields={fields} />
-              </VStack>
+              </VStack>}
               <PressVeil pressed={pressed} className="rounded-lg" />
               <InCartBadge count={quantities.get(id) ?? 0} className="absolute right-2 top-2" testID={`in-cart-${id}`} />
               </>}
@@ -768,7 +795,9 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
 
 // The words under a grid tile's image, as v2's tile-words.tsx: a field that is off is not drawn; the facts (SKU,
 // barcode, categories) come after the price, each one line, only when on and set (tile-words.tsx:110-162).
-function TileWords<Doc>({ doc, traits, fields }: { doc: Doc; traits: ProductTraits<Doc>; fields: TileFields }) {
+// With `poster`, the words sit left over the picture's foot and the price is bold in the foreground colour, as v2's
+// tile-words.tsx; the struck was-price stays.
+function TileWords<Doc>({ doc, traits, fields, poster = false }: { doc: Doc; traits: ProductTraits<Doc>; fields: TileFields; poster?: boolean }) {
   const sku = traits.getSku(doc);
   const facts = [
     ['sku', fields.sku && sku ? `SKU ${sku}` : ''],
@@ -776,18 +805,18 @@ function TileWords<Doc>({ doc, traits, fields }: { doc: Doc; traits: ProductTrai
     ['categories', fields.categories ? traits.getCategoryNames(doc).join(', ') : ''],
   ].filter(([, text]) => text);
   return <>
-    {fields.name ? <ProductTitle doc={doc} className="text-sm" numberOfLines={2} /> : null}
-    {fields.price ? <ProductPrice doc={doc} {...(fields.onSale ? {} : { showWas: false })} /> : null}
-    {facts.map(([key, text]) => <Text key={key} numberOfLines={1} className="text-center text-xs text-muted-foreground">{text}</Text>)}
-    {fields.stock ? <ProductStockBadge doc={doc} showAsOf={false} className="self-center" />
-      : fields.price ? <OutOfStockMark doc={doc} /> : null}
+    {fields.name ? <ProductTitle doc={doc} className={poster ? 'text-sm font-medium' : 'text-sm'} numberOfLines={2} /> : null}
+    {fields.price ? <ProductPrice doc={doc} {...(fields.onSale ? {} : { showWas: false })} {...(poster ? { className: 'font-bold text-foreground' } : {})} /> : null}
+    {facts.map(([key, text]) => <Text key={key} numberOfLines={1} className={cn(poster ? 'text-left' : 'text-center', 'text-xs text-muted-foreground')}>{text}</Text>)}
+    {fields.stock ? <ProductStockBadge doc={doc} showAsOf={false} className={poster ? 'self-start' : 'self-center'} />
+      : fields.price ? <OutOfStockMark doc={doc} poster={poster} /> : null}
   </>;
 }
 
 // With stock off, an out-of-stock product still says so while its price shows (v2 tile-words.tsx:66-71). Its own
 // component so useProductStock runs only on this path, never on the default tile.
-function OutOfStockMark({ doc }: { doc: unknown }) {
-  return useProductStock(doc).status === 'out_of_stock' ? <ProductStockBadge doc={doc} showAsOf={false} className="self-center" /> : null;
+function OutOfStockMark({ doc, poster }: { doc: unknown; poster: boolean }) {
+  return useProductStock(doc).status === 'out_of_stock' ? <ProductStockBadge doc={doc} showAsOf={false} className={poster ? 'self-start' : 'self-center'} /> : null;
 }
 
 // An open category is a level: on web, Escape inside it goes back (v2 packages/core/src/screens/main/pos/products/
