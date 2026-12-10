@@ -1,0 +1,39 @@
+---
+title: PaidHeadline
+description: PaidHeadline is the large headline once nothing is due, showing the change or Paid in full, with a line listing the tenders when more than one paid.
+---
+
+## Import
+
+```tsx
+import { PaidHeadline, type PaidHeadlineTender } from '@tallyui/components';
+```
+
+## Usage
+
+```tsx
+// Amounts arrive already formatted by the caller's money formatter.
+<PaidHeadline
+  change="€2.50"
+  tenders={[
+    { key: 'p1', title: 'Card', amount: '€10.00' },
+    { key: 'p2', title: 'Cash', amount: '€5.00' },
+  ]}
+/>
+```
+
+[TenderPane](/docs/components/tender-pane) shows `PaidHeadline` under its caption once the balance is zero. A host that lays out its own tender screen can use it too.
+
+The large figure is the change, as Change and the amount, when `change` is set. Without it, the large figure reads Paid in full. When two or more tenders are passed, a smaller line underneath lists them in order as title and amount, separated by a dot. A single tender gets no line, so a card-only sale or an exact cash sale reads as the large figure alone.
+
+`PaidHeadline` does no money logic. It shows the strings it is given as they are, so the caller formats every amount with its own money formatter and decides which legs count as paid. `TenderPane` passes the legs that count toward the amount paid, in ledger order, and leaves out voided, failed and pending ones.
+
+The test IDs are `paid-headline` on the root, `tender-change` or `tender-paid-in-full` on the large figure, and `tender-paid-tenders` on the tender line.
+
+## Props
+
+| Prop | Type | Default | Description |
+|------|------|---------|-------------|
+| `change` | `string` | — | The change due, already formatted. Leave it out when the sale gives no change |
+| `tenders` | `readonly PaidHeadlineTender[]` | — | The paid tenders as `{ key, title, amount }`, each `amount` already formatted. Listed only when there are two or more |
+| `className` | `string` | — | Override container styles |
