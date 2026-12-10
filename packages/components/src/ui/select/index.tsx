@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { Select as SelectPrimitive } from '@tallyui/primitives';
 import { cn } from '@tallyui/theme';
 import { CheckIcon } from '../icon/check-icon';
@@ -46,14 +46,28 @@ const SelectTrigger = React.forwardRef<
 });
 SelectTrigger.displayName = 'SelectTrigger';
 
+// zIndex 50 matches the Content's z-50 and a Dialog's fixed z-50 layer: without it the overlay stacks under an open
+// Dialog, which then takes the press (#2038). It sits before the Content in the portal, so the menu stays on top.
+const overlayStyle = [StyleSheet.absoluteFill, { zIndex: 50 }];
+
 const SelectContent = React.forwardRef<
   React.ComponentRef<typeof SelectPrimitive.Content>,
-  React.ComponentPropsWithoutRef<typeof SelectPrimitive.Content>
->(function SelectContent({ className, children, ...props }, ref) {
+  React.ComponentPropsWithoutRef<typeof SelectPrimitive.Content> & {
+    /** Renders a transparent overlay that fills the screen under the menu, in the same portal; a press on it closes the menu, as v2's MenuScrim does. Default true; pass false for a menu that must let presses through. */
+    overlay?: boolean;
+    /** The overlay's testID. */
+    overlayTestID?: string;
+  }
+>(function SelectContent({ className, children, overlay = true, overlayTestID, ...props }, ref) {
   const { open } = SelectPrimitive.useRootContext();
   useShortcutBlock(open); // #1545 ruling (a): a picker silences chords while open
   return (
     <SelectPrimitive.Portal>
+      {overlay ? (
+        // focusable={false}: RN Pressable defaults it to true on Android, where accessible={false} alone leaves a TalkBack and hardware-keyboard stop (#2013, #2042)
+        <SelectPrimitive.Overlay testID={overlayTestID} style={overlayStyle}
+          tabIndex={-1} focusable={false} accessible={false} importantForAccessibility="no" accessibilityElementsHidden />
+      ) : null}
       <SelectPrimitive.Content
         ref={ref}
         // v2's `min-w-32` floor (monorepo select/index.tsx:171-174); the primitive's

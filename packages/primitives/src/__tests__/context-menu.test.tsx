@@ -4,14 +4,14 @@ import * as ContextMenu from '../context-menu';
 import { PortalHost } from '../portal';
 
 describe('ContextMenu', () => {
-  const renderMenu = (props = {}) =>
+  const renderMenu = (props = {}, contentProps = {}) =>
     render(
       <div>
         <PortalHost />
         <ContextMenu.Root {...props}>
           <ContextMenu.Trigger testID="trigger">Menu</ContextMenu.Trigger>
           <ContextMenu.Portal>
-            <ContextMenu.Content testID="content">
+            <ContextMenu.Content testID="content" {...contentProps}>
               <ContextMenu.Item testID="item-1">Item 1</ContextMenu.Item>
               <ContextMenu.Separator testID="sep" />
               <ContextMenu.Item testID="item-2">Item 2</ContextMenu.Item>
@@ -244,5 +244,50 @@ describe('ContextMenu', () => {
       </div>
     );
     expect(screen.getByTestId('group').getAttribute('role')).toBe('group');
+  });
+
+  describe('Escape (#2071)', () => {
+    it('CE1: Escape on the document closes an open menu', () => {
+      renderMenu({ defaultOpen: true });
+      expect(screen.getByTestId('content')).toBeTruthy();
+      fireEvent.keyDown(document, { key: 'Escape' });
+      expect(screen.queryByTestId('content')).toBeNull();
+    });
+
+    it('CE2: an onEscapeKeyDown that calls preventDefault() keeps it open', () => {
+      const onEscapeKeyDown = vi.fn((event: KeyboardEvent) => event.preventDefault());
+      renderMenu({ defaultOpen: true }, { onEscapeKeyDown });
+      fireEvent.keyDown(document, { key: 'Escape' });
+      expect(screen.getByTestId('content')).toBeTruthy();
+      expect(onEscapeKeyDown).toHaveBeenCalledTimes(1);
+    });
+
+    it('CE3: with a sub menu open, one Escape closes the sub menu only, a second closes the menu', () => {
+      render(
+        <div>
+          <PortalHost />
+          <ContextMenu.Root defaultOpen>
+            <ContextMenu.Trigger>M</ContextMenu.Trigger>
+            <ContextMenu.Portal>
+              <ContextMenu.Content testID="content">
+                <ContextMenu.Sub>
+                  <ContextMenu.SubTrigger testID="sub-trigger">More</ContextMenu.SubTrigger>
+                  <ContextMenu.SubContent testID="sub-content">
+                    <ContextMenu.Item>Nested</ContextMenu.Item>
+                  </ContextMenu.SubContent>
+                </ContextMenu.Sub>
+              </ContextMenu.Content>
+            </ContextMenu.Portal>
+          </ContextMenu.Root>
+        </div>
+      );
+      fireEvent.click(screen.getByTestId('sub-trigger'));
+      expect(screen.getByTestId('sub-content')).toBeTruthy();
+      fireEvent.keyDown(document, { key: 'Escape' });
+      expect(screen.queryByTestId('sub-content')).toBeNull();
+      expect(screen.getByTestId('content')).toBeTruthy();
+      fireEvent.keyDown(document, { key: 'Escape' });
+      expect(screen.queryByTestId('content')).toBeNull();
+    });
   });
 });
