@@ -99,6 +99,8 @@ export function CustomerDisplaySettings({
     setTyped((all) => ({ ...all, [claimId]: '' }));
     setMismatchCode(shown?.code ?? null);
   };
+  // One rule for Confirm and the keyboard's submit, so the two cannot drift.
+  const canCheck = (claimId: string) => !busy && (typed[claimId] ?? '').trim() !== '';
   // Signing in again cannot fix a till the store does not recognise (#754).
   const statusLine = displays.status === 'paused' && displays.pauseReason === 'device_refused'
     ? PAIRING_ERRORS.device_refused : STATUS_LINES[displays.status];
@@ -130,8 +132,9 @@ export function CustomerDisplaySettings({
                       <Text nativeID={`check-label-${claimId}`} className="text-sm font-medium text-foreground">Check code</Text>
                       <Input disabled={busy} className="h-11">
                         <Input.Field
-                          testID={`check-input-${claimId}`} accessibilityLabelledBy={`check-label-${claimId}`} value={typed[claimId] ?? ''}
+                          testID={`check-input-${claimId}`} accessibilityLabel={`Check code for ${displayName}`} value={typed[claimId] ?? ''}
                           onChangeText={(value) => setTyped((all) => ({ ...all, [claimId]: value }))} keyboardType="number-pad" className="tabular-nums"
+                          returnKeyType="done" onSubmitEditing={() => { if (canCheck(claimId)) check(claimId, checkCode); }}
                         />
                       </Input>
                     </View>
@@ -140,7 +143,7 @@ export function CustomerDisplaySettings({
                         <Text>Decline</Text>
                       </Button>
                       <Button
-                        testID={`confirm-${claimId}`} className="min-h-11" disabled={busy || (typed[claimId] ?? '').trim() === ''}
+                        testID={`confirm-${claimId}`} className="min-h-11" disabled={!canCheck(claimId)}
                         onPress={() => check(claimId, checkCode)}
                       >
                         {phase.phase === 'confirming' && phase.claimId === claimId ?<Loader size="sm" /> : null}
@@ -151,7 +154,7 @@ export function CustomerDisplaySettings({
                 ))}
               </View>
             )}
-            {mismatchCode !== null && <Text testID="pairing-mismatch" className="text-sm text-destructive">{MISMATCH}</Text>}
+            {mismatchCode !== null && <Text accessibilityRole="alert" testID="pairing-mismatch" className="text-sm text-destructive">{MISMATCH}</Text>}
             <Button testID="pairing-cancel" variant="outline" className="min-h-11" onPress={onCancelPairing}><Text>Cancel</Text></Button>
           </View>
         ) : (

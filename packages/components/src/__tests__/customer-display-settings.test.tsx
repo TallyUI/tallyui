@@ -113,8 +113,7 @@ describe('CustomerDisplaySettings', () => {
     expect(screen.queryByText('Waiting for a display…')).toBeNull();
     expect(screen.getByText("Type the check code shown on your display. If a display you don't recognise asks to pair, decline it.")).toBeTruthy();
     expect(text('claim-k1')).toContain('Counter wants to pair. Type the check code it shows.');
-    const label = screen.getByTestId('check-input-k1').getAttribute('aria-labelledby');
-    expect(label && document.getElementById(label)?.textContent).toBe('Check code');
+    expect(screen.getByLabelText('Check code for Counter')).toBe(screen.getByTestId('check-input-k1'));
     type('check-input-k2', '9034');
     fireEvent.click(screen.getByTestId('confirm-k2'));
     expect(onConfirm).toHaveBeenCalledWith('k2');
@@ -196,6 +195,53 @@ describe('CustomerDisplaySettings', () => {
     rerender({ phase: { phase: 'idle' } });
     expect(screen.queryByTestId('claim-k1')).toBeNull();
     expect(text('pairing-start')).toBe('Generate pairing code');
+  });
+
+  it('K7: the mismatch notice is announced as an alert', () => {
+    show({ phase: twoClaims() });
+    type('check-input-k1', '0000');
+    fireEvent.click(screen.getByTestId('confirm-k1'));
+    expect(screen.getByRole('alert')).toBe(screen.getByTestId('pairing-mismatch'));
+  });
+
+  it('K8: each field is named for its display', () => {
+    show({ phase: codePhase([claim('k1', 'Counter', '4821'), claim('k2', 'Bar', '9034')]) });
+    expect(screen.getByLabelText('Check code for Counter')).toBe(screen.getByTestId('check-input-k1'));
+    expect(screen.getByLabelText('Check code for Bar')).toBe(screen.getByTestId('check-input-k2'));
+  });
+
+  it.each(['482', '48210'])('K9: %s, a prefix or an extension of the check code, declines and never confirms', (typedCode) => {
+    const { onConfirm, onDecline } = show({ phase: twoClaims() });
+    type('check-input-k1', typedCode);
+    fireEvent.click(screen.getByTestId('confirm-k1'));
+    expect(onDecline).toHaveBeenCalledExactlyOnceWith('k1');
+    expect(onConfirm).not.toHaveBeenCalled();
+  });
+
+  // Enter in the field is RN-web's submitEditing.
+  it('K10: Enter after the right code confirms that claim once', () => {
+    const { onConfirm, onDecline } = show({ phase: twoClaims() });
+    type('check-input-k2', '9034');
+    fireEvent.keyDown(screen.getByTestId('check-input-k2'), { key: 'Enter' });
+    expect(onConfirm).toHaveBeenCalledExactlyOnceWith('k2');
+    expect(onDecline).not.toHaveBeenCalled();
+  });
+
+  it('K11: Enter does nothing with an empty field, or while confirming', () => {
+    const { onConfirm, onDecline, rerender } = show({ phase: twoClaims() });
+    fireEvent.keyDown(screen.getByTestId('check-input-k1'), { key: 'Enter' });
+    type('check-input-k2', '   ');
+    fireEvent.keyDown(screen.getByTestId('check-input-k2'), { key: 'Enter' });
+    expect(onConfirm).not.toHaveBeenCalled();
+    expect(onDecline).not.toHaveBeenCalled();
+
+    type('check-input-k1', '4821');
+    type('check-input-k2', '0000');
+    rerender({ phase: { phase: 'confirming', claimId: 'k1' } });
+    fireEvent.keyDown(screen.getByTestId('check-input-k1'), { key: 'Enter' });
+    fireEvent.keyDown(screen.getByTestId('check-input-k2'), { key: 'Enter' });
+    expect(onConfirm).not.toHaveBeenCalled();
+    expect(onDecline).not.toHaveBeenCalled();
   });
 
   it('O1: "Pair a display" comes before "Paired displays", as in WCPOS v2', () => {
