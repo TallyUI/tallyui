@@ -240,7 +240,7 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
   footer?: ReactNode;
   /** v2's Product settings › Tile Fields: which words a grid tile shows. Merged over DEFAULT_TILE_FIELDS (today's tile:
    * name, price with its on-sale strike, stock status). Apps feed it from the `catalogue.tileFields` app setting. The grid
-   * tiles, the drill's variant tiles and the loading skeleton follow it; the table does not. */
+   * tiles, the drill's variant tiles and, in the card layout, the loading skeleton follow it; the table does not. */
   tileFields?: Partial<TileFields>;
   /** v2's poster tile: 'poster' draws each grid product tile as a square picture the tile's width, with its words over the
    * picture's foot and the price in the foreground colour; a product with no image gets its initial on a tinted square, so
