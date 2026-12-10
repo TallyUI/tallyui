@@ -157,4 +157,10 @@ describe('Catalogue tileLayout="poster"', () => {
     mountLoading();
     expect(screen.getAllByTestId('catalogue-loading-band')[0].style.height).toBe('83px');
   });
+
+  it('L9: the fallback initial is hidden from screen readers', () => {
+    mount('poster');
+    const fallback = screen.getByTestId('product-tile-Plain Mug-fallback');
+    expect(fallback.getAttribute('aria-hidden')).toBe('true');
+  });
 });

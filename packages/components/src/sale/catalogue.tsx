@@ -584,8 +584,9 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
   // as the accessible label.
   const showLoading = emptyText === 'Loading products…';
   const poster = tileLayout === 'poster';
-  // A poster row is a square the column's width; before the first layout (width 0) the card's row stands in.
-  const loadingRow = poster && width > 0 ? width / gridColumns : tileRow(fields);
+  // A poster row is a square the column's width, less the loading container's 8 px of horizontal padding (its p-1);
+  // before the first layout (width 0) the card's row stands in.
+  const loadingRow = poster && width > 0 ? Math.max(1, width - 8) / gridColumns : tileRow(fields);
   const emptyState = showLoading && state.view !== 'table' ? (
     <View accessibilityLabel="Loading products…" aria-busy testID="catalogue-loading" className="flex-1 overflow-hidden p-1"
       onLayout={(event) => setLoadingHeight(event.nativeEvent.layout.height)}>
@@ -746,7 +747,7 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
                   {traits.getImageUrl(product) ? (
                     <ProductImage doc={product} className="absolute inset-0 rounded-none border-0" style={{ width: '100%', height: '100%' }} />
                   ) : (
-                    <View testID={`${tileTestID}-fallback`} className="absolute inset-0 items-center justify-center bg-primary/10">
+                    <View testID={`${tileTestID}-fallback`} aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants" className="absolute inset-0 items-center justify-center bg-primary/10">
                       <Text className="text-3xl font-semibold text-primary">{traits.getName(product).trim().charAt(0).toUpperCase() || '?'}</Text>
                     </View>
                   )}
