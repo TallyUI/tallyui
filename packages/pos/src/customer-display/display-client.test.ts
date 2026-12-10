@@ -695,6 +695,32 @@ describe("createDisplayClient: the store's advertisement, read with the token (#
     s.client.close();
   });
 
+  it("drops the last session's store ICE servers when a later session's read fails with network", async () => {
+    const first = { iceServers: [{ urls: 'turn:first.example' }], snapshot: false };
+    const fake = new FakeDisplaySignalling();
+    fake.enableReadAdvertisement(first);
+    const s = setup({ fake, iceServers: fallback });
+    await advance(0);
+    expect((await displayPeer(s)).config.iceServers).toEqual(first.iceServers);
+    s.fake.token = null;
+    await advance(OPEN_SIGNAL_POLL_MS);
+    expect(s.client.phase).toEqual({ phase: 'enter-code', error: 'forgotten' });
+    await s.client.claim('123456', 'Counter');
+    s.fake.refuse('readAdvertisement', 'network');
+    s.fake.collects.push({ status: 'paired', displayId: 'd1', token: 'tok-2' });
+    await advance(COLLECT_POLL_MS);
+    expect(s.fake.calls.filter(({ method }) => method === 'readAdvertisement').map(({ args }) => args))
+      .toEqual([['tok-1'], ['tok-2']]);
+    expect(paired(s.client).online).toBe(true);
+    const peers = s.network.peers.length;
+    till(s);
+    await advance(DISPLAY_SIGNAL_POLL_MS);
+    expect(s.network.peers).toHaveLength(peers + 2);
+    expect(s.network.peers[peers + 1].config.iceServers).toEqual(fallback);
+    expect(s.errors).toEqual([]);
+    s.client.close();
+  });
+
   it('starts no poll when closed while the read is pending', async () => {
     const fake = withRead();
     const read = fake.hold('readAdvertisement');
