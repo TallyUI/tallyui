@@ -1,11 +1,13 @@
 // After WCPOS v2 `receipt-renderer/src/render-escpos.ts` (monorepo main dfed181d1). Text is wrapped and aligned with
-// spaces here, `ESC a` only wraps codes; row cells wrap (v2 truncates). Images are skipped; no `ESC 3` or `ESC !`.
+// spaces here, `ESC a` only wraps codes and images; row cells wrap (v2 truncates). Images print from `options.images`;
+// no `ESC 3` or `ESC !`.
 import { parseXml } from '../../receipt-template/parse-xml';
 import { renderReceiptTemplate } from '../../receipt-template/render-template';
 import type { BarcodeNode, ColNode, DrawerConnector, QrcodeNode, ReceiptNode, ThermalNode } from '../../receipt-template/types';
 import { foldText, resolveCodePage } from './code-page';
 import { printerCommands, type EscPosBuilder, type PrinterLanguage } from './commands';
 import { wrapText } from './encode';
+import { thermalImageKey, type ThermalBitmap } from './raster';
 
 export interface RenderEscposOptions {
   /** Characters per line at 1× width. Default: the template's `paperWidth`. */ columns?: number;
@@ -14,6 +16,8 @@ export interface RenderEscposOptions {
   /** Pulse the drawer when the template has no `<drawer>` node (v2 rule). Default false. */ openDrawer?: boolean;
   /** For `openDrawer` and for a `<drawer>` with no connector. Default 'pin2'. */ drawerConnector?: DrawerConnector;
   /** The printer's language; default `'esc-pos'`. */ language?: PrinterLanguage;
+  /** Bitmaps from prepareThermalImages, keyed by thermalImageKey; an image with none is skipped. */
+  images?: Readonly<Record<string, ThermalBitmap>>;
 }
 interface Style { bold: boolean; underline: boolean; invert: boolean; width: number; height: number }
 type Align = 'left' | 'center' | 'right';
@@ -139,7 +143,6 @@ export function renderEscpos(ast: ReceiptNode, options: RenderEscposOptions = {}
         if (part) line.push({ text: foldText(part, page), style });
       });
       case 'text': node.children.forEach(walk); return endLine(true);
-      case 'image': return;
       case 'receipt': case 'col': return node.children.forEach(walk);
       case 'size': return within(node.children, { ...style, width: node.width, height: node.height }, align);
       case 'bold': case 'underline': case 'invert': return within(node.children, { ...style, [node.type]: true }, align);
@@ -149,6 +152,11 @@ export function renderEscpos(ast: ReceiptNode, options: RenderEscposOptions = {}
     switch (node.type) {
       case 'row': return row(node.children);
       case 'barcode': case 'qrcode': return code(node);
+      case 'image': {
+        const bitmap = options.images?.[thermalImageKey(node.src, node.width)];
+        if (bitmap) out.align(align).image(bitmap).align('left');
+        return;
+      }
       case 'feed': out.text('\n'.repeat(node.lines)); return;
       case 'cut': if (options.cut !== false) out.cut(node.cutType); return;
       case 'drawer': out.pulse(node.connector ?? connector); return;

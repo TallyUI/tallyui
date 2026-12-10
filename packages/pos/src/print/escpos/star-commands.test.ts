@@ -147,6 +147,58 @@ describe('Star builders', () => {
     expect(list(starLine(cp858).text('Grüße €'))).toEqual(list(escpos(cp858).text('Grüße €')));
     expect(list(starLine(cp858).text('Grüße €')).at(-1)).toBe(0xd5);
   });
+
+  // `image()`, lines 1151-1212: ESC 0 (lineSpacing 'none', line 818); per 24-row band ESC X nL nH (n = width in dots),
+  // three bytes per column for rows +0..7, +8..15, +16..23 with the top pixel in the MSB, then 0A 0D; then ESC z 1
+  // (lineSpacing 'default', line 808). Rows past the bitmap read as white (`undefined` → 0, line 1154).
+  const band = (columns: number[][]) => [ESC, 0x58, 8, 0, ...columns.flat(), 0x0a, 0x0d];
+  const blank = (n: number) => Array.from({ length: n }, () => [0, 0, 0]);
+  it('B6 image: ESC 0, one ESC X band column-major with the top pixel in the MSB, ESC z 1; the same in both languages', () => {
+    const image = { width: 8, height: 1, data: Uint8Array.of(0x80) };
+    const expected = [ESC, 0x30, ...band([[0x80, 0, 0], ...blank(7)]), ESC, 0x7a, 0x01];
+    expect(list(starLine().image(image))).toEqual(expected);
+    expect(list(starPrnt().image(image))).toEqual([...expected, ...FLUSH]);
+  });
+
+  it('B7 image: 25 rows are two bands, row 24 in the second band\'s first column byte, MSB', () => {
+    const data = new Uint8Array(25);
+    data[24] = 0x80;
+    expect(list(starLine().image({ width: 8, height: 25, data })))
+      .toEqual([ESC, 0x30, ...band(blank(8)), ...band([[0x80, 0, 0], ...blank(7)]), ESC, 0x7a, 0x01]);
+  });
+
+  it('B8 an image is printed content for the StarPRNT flush', () => {
+    const image = { width: 8, height: 8, data: new Uint8Array(8) };
+    expect(list(starPrnt().cut().image(image)).slice(-FLUSH.length)).toEqual(FLUSH);
+    expect(list(starLine().cut().image(image)).slice(-3)).toEqual([ESC, 0x7a, 0x01]);
+    expect(list(starPrnt().image(image).cut()).slice(-3)).toEqual([ESC, 0x64, 1]);
+  });
+
+  it('B9 image at 576 dots: ESC X 40 02, pixel x = 9 in column 9\'s first byte, MSB', () => {
+    // Row 0, x = 9: byte 9 >> 3 = 1, bit 9 & 7 = 1 from the MSB, so 0x40. 576 = 0x0240, little-endian 40 02.
+    const data = new Uint8Array(72);
+    data[1] = 0x40;
+    const columns = Array.from({ length: 576 }, (_, x) => (x === 9 ? [0x80, 0, 0] : [0, 0, 0]));
+    const out = list(starLine().image({ width: 576, height: 1, data }));
+    expect(out.slice(0, 6)).toEqual([ESC, 0x30, ESC, 0x58, 0x40, 0x02]);
+    expect(out.slice(6, 6 + 576 * 3)).toEqual(columns.flat());
+    expect(out.slice(6 + 9 * 3, 6 + 9 * 3 + 3)).toEqual([0x80, 0, 0]);
+    expect(out.slice(6 + 576 * 3)).toEqual([0x0a, 0x0d, ESC, 0x7a, 0x01]);
+    expect(out.length).toBe(6 + 576 * 3 + 5);
+  });
+
+  // checkBitmap: a bad bitmap throws before any byte, so the printer never reads the next commands as image data.
+  it.each([
+    ['width 10', { width: 10, height: 2, data: new Uint8Array(4) }],
+    ['width 0', { width: 0, height: 2, data: new Uint8Array(4) }],
+    ['data one byte short', { width: 16, height: 2, data: new Uint8Array(3) }],
+  ])('B10 image refuses %s and writes nothing, in both languages', (_, bitmap) => {
+    for (const builder of [starPrnt, starLine]) {
+      const b = builder().init();
+      expect(() => b.image(bitmap)).toThrow(RangeError);
+      expect(b.bytes()).toEqual(builder().init().bytes());
+    }
+  });
 });
 
 describe('printerCommands', () => {

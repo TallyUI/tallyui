@@ -377,6 +377,43 @@ describe('renderEscpos: money and cut (vendurepos thermal bug)', () => {
   });
 });
 
+describe('renderEscpos: images', () => {
+  const bitmap = { width: 8, height: 8, data: Uint8Array.of(0x80, 0, 0, 0, 0, 0, 0, 0) };
+  const images = { 'image:8:a.png': bitmap };
+  const centred = '<receipt><align mode="center"><image src="a.png" width="8"/></align></receipt>';
+  // commands.ts `init` and `codePage` (cp437): ESC @, ESC M 0, ESC t 0.
+  const head = [ESC, 0x40, ESC, 0x4d, 0, ESC, 0x74, 0];
+  // GS v 0 0, 1 byte a row, 8 rows (receipt-printer-encoder 4.0.1 lines 575-598).
+  const raster = [GS, 0x76, 0x30, 0, 1, 0, 8, 0, 0x80, 0, 0, 0, 0, 0, 0, 0];
+
+  it('G1 prints the bitmap inside ESC a center … ESC a left', () => {
+    expect(Array.from(render(centred, { images }))).toEqual([...head, ESC, 0x61, 1, ...raster, ESC, 0x61, 0]);
+  });
+
+  it('G1 prints it in StarPRNT with ESC GS a and ESC X', () => {
+    // star-commands.ts: init ESC @ CAN, cp437 ESC GS t 1; ESC GS a n (line 844); image() lines 1151-1212; the flush.
+    const column0 = [0x80, 0, 0];
+    expect(Array.from(render(centred, { images, language: 'star-prnt' }))).toEqual([
+      ESC, 0x40, 0x18, ESC, GS, 0x74, 1, ESC, GS, 0x61, 1,
+      ESC, 0x30, ESC, 0x58, 8, 0, ...column0, ...Array(21).fill(0), 0x0a, 0x0d, ESC, 0x7a, 0x01,
+      ESC, GS, 0x61, 0, ESC, GS, 0x50, 0x30, ESC, GS, 0x50, 0x31,
+    ]);
+  });
+
+  it('G1 skips an image with no bitmap, or one keyed by another width', () => {
+    const without = render('<receipt><align mode="center"></align></receipt>');
+    expect(render(centred)).toEqual(without);
+    expect(render(centred, { images: { 'image:200:a.png': bitmap } })).toEqual(without);
+    expect(render(fixture, { images })).toEqual(render(fixture));
+  });
+
+  it('G2 ends the pending line before the image', () => {
+    const bytes = render('<receipt><text>Tea<image src="a.png" width="8"/></text></receipt>', { images });
+    expect(find(bytes, seq('Tea', LF))).toBeGreaterThan(0);
+    expect(find(bytes, seq('Tea', LF, ESC, 0x61, 0, ...raster))).toBeGreaterThan(0);
+  });
+});
+
 describe('encodeThermalTemplate', () => {
   it('E1 is Mustache, then parseXml, then renderEscpos', () => {
     expect(encodeThermalTemplate('<receipt paper-width="32"><text>{{name}}</text></receipt>', { name: 'Ada' }))
