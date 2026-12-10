@@ -45,29 +45,25 @@ const storeConfigurationSentence = (label: string | null) => label === 'Retry' ?
   : `The online store refused this sale: a setting on the store needs changing. ${label === null ? 'Ask the store owner to fix it.' : `Once the store owner fixes it, press ${label}.`}`;
 const updateUnsendableSentence = (label: string | null) => label === 'Retry' ? UPDATE_UNSENDABLE_MESSAGE
   : `The store can't accept this change yet. Ask the owner to update the POS plugin${label === null ? '' : `, then press ${label}`}.`;
-/** Pay the rest on store's dialog (#1101 slice 3): the front desk's wording until slice 4 handles money given back. */
-const GIVE_BACK = "If the money was given back, do not record it; a manager must check the order in the store's admin.";
-const GIVE_BACK_INSTEAD = 'If the money was given back, use Give back and cancel instead.';
 const GIVE = 'Give back any of this you have not already given back.';
 const CLOSED_SESSION_NOTICE = "Taken in a session that has closed: a manager must settle this sale in the store's admin.";
 const legLabel = (method: string) => (method === 'cash' ? 'Cash' : 'Card');
 const legWording = (method: string, amount: string | undefined) => `${legLabel(method)} ${amount}: ${method === 'cash' ? 'hand it back from the drawer' : 'give it back on the card terminal'}`;
 const REOPEN_AGAIN_SENTENCE = "This order was changed in the online store after it was reopened here, so your change wasn't sent. Reopen the order and make the change again.";
 /** reopenRefusedOrder's refusal reasons as the cashier reads them. A Record, so a new pos ReopenRefusal fails typecheck until it has a sentence. */
-const REOPEN_REFUSAL_TEXT: Record<ReopenRefusal, string> = {
-  not_found: 'This sale is no longer on this device.',
-  store_order: "The online store already has this order, so it can't be reopened here.",
-  not_rejected: 'The online store no longer refuses this sale, so there is nothing to reopen.',
-  code_not_reopenable: "Reopening can't fix what the online store refused here.",
-  paid_back: "Money was already paid back on this sale, so it can't be reopened. Ask a manager to settle it.",
-  already_replaced: 'This sale was already reopened as another sale.',
-  session_closed: "This sale's register session is no longer open, so a manager settles it in Needs attention.",
-  carried_draft_exists: "A parked sale already carries this sale's coupons. Resume it, or discard it and reopen without the coupon.",
-  coupon_carry_inexact: "This sale's coupons can't be carried exactly, so it can't be reopened here.",
+const REOPEN_REFUSAL_KEY_BY_REASON: Record<ReopenRefusal, string> = {
+  not_found: 'orders.reopen_refused_not_found',
+  store_order: 'orders.reopen_refused_store_order',
+  not_rejected: 'orders.reopen_refused_not_rejected',
+  code_not_reopenable: 'orders.reopen_refused_code_not_reopenable',
+  paid_back: 'orders.reopen_refused_paid_back',
+  already_replaced: 'orders.reopen_refused_already_replaced',
+  session_closed: 'orders.reopen_refused_session_closed',
+  carried_draft_exists: 'orders.reopen_refused_carried_draft_exists',
+  coupon_carry_inexact: 'orders.reopen_refused_coupon_carry_inexact',
 };
 /** Looked up through a Map, so a stray code such as 'toString' never reaches Object.prototype; any other reason shows the generic line, never the code. */
-const REOPEN_REFUSAL_SENTENCES = new Map<string, string>(Object.entries(REOPEN_REFUSAL_TEXT));
-const REOPEN_REFUSED_SENTENCE = "This sale can't be reopened here.";
+const REOPEN_REFUSAL_KEYS = new Map<string, string>(Object.entries(REOPEN_REFUSAL_KEY_BY_REASON));
 
 /** Keeps an unparseable value as is, like medusapos's date util, since `Intl` throws on an invalid date. */
 function defaultFormatDate(iso: string) {
@@ -457,7 +453,7 @@ export function OrdersList({ orders, onRetry, formatDate = defaultFormatDate, fo
               }} className="rounded-md bg-primary px-4 py-2">
                 <Text className="text-center font-semibold text-primary-foreground">{t(retryKind === 'retry' ? 'common.retry' : 'orders.try_payment_again')}</Text>
               </Pressable> : null}
-            {closedSession ? <Text className="text-muted-foreground">{CLOSED_SESSION_NOTICE}</Text> : null}
+            {closedSession ? <Text className="text-muted-foreground">{t('orders.closed_session_notice')}</Text> : null}
             {cancellable ? <Pressable accessibilityRole="button" testID={`order-${order.id}-cancel-on-store`} disabled={cancelState === 'busy'}
               onPress={() => {
                 if (cancelling.current.has(order.id)) return;
@@ -494,7 +490,7 @@ export function OrdersList({ orders, onRetry, formatDate = defaultFormatDate, fo
               </Pressable> : null}
             </> : null}
             {reopenable && reopenState?.failed !== undefined ? <Text testID={`order-${order.id}-reopen-error`} className="text-muted-foreground">
-              {(reopenState.failed && REOPEN_REFUSAL_SENTENCES.get(reopenState.failed)) || REOPEN_REFUSED_SENTENCE}
+              {t((reopenState.failed && REOPEN_REFUSAL_KEYS.get(reopenState.failed)) || 'orders.reopen_refused')}
             </Text> : reopenable ? <>
               <Pressable accessibilityRole="button" accessibilityLabel={t('orders.reopen_order_label', { reference: orderReference(order) })} testID={`order-${order.id}-reopen`}
                 disabled={reopenState?.busy} onPress={() => reopen(order)} className="rounded-md bg-primary px-4 py-2">
@@ -523,14 +519,15 @@ export function OrdersList({ orders, onRetry, formatDate = defaultFormatDate, fo
       onOpenChange={(open) => { if (!open) setAskingPay(null); }} title={t('orders.pay_dialog_title', { reference })}
       description={[...legs.filter((_leg, index) => !(stored?.kind === 'pay' && stored.payments?.length === legs.length && stored.payments[index].done))
         .map((leg) => t('orders.pay_dialog_leg_taken', { method: t(leg.method === 'cash' ? 'common.cash' : 'pos_cart.card_terminal'), amount: formatMoney({ amount: leg.amountMinor, currency: askingPay.currency }) })),
-        t('orders.no_money_taken'), onReverseOnStore && canReverseOnStore(askingPay) && inOpenSession(askingPay) ? GIVE_BACK_INSTEAD : GIVE_BACK].join('\n')}
+        t('orders.no_money_taken'), onReverseOnStore && canReverseOnStore(askingPay) && inOpenSession(askingPay) ? t('orders.give_back_instead') : t('orders.give_back_not_recorded')].join('\n')}
       cancelLabel={t('orders.keep_as_is')} confirmLabel={t('orders.record_on_store')}
       onConfirm={() => { setAskingPay(null); void payRestOnStore(askingPay); }} />)(storeOrderLeft(askingPay)?.reference ?? orderReference(askingPay),
       // Only the legs still to record: the stored pay is index-aligned with them when the lengths match, as the outbox reuses it.
       unrecordedLegs(askingPay), askingPay.storeSettlement) : null}
     {askingReverse && inOpenSession(askingReverse) ? <ConfirmDialog testID={`order-${askingReverse.id}-reverse-on-store-dialog`} tone="destructive" open
       onOpenChange={(open) => { if (!open) setAskingReverse(null); }} title={t('orders.reverse_dialog_title', { reference: storeOrderLeft(askingReverse)?.reference ?? orderReference(askingReverse) })}
-      description={[...askingReverse.payments.map((leg) => `${legWording(leg.method, formatMoney({ amount: leg.amountMinor, currency: askingReverse.currency }))}.`),
+      description={[...askingReverse.payments.map((leg) => `${t(leg.method === 'cash' ? 'orders.leg_hand_back_cash' : 'orders.leg_hand_back_card',
+        { amount: formatMoney({ amount: leg.amountMinor, currency: askingReverse.currency }) })}.`),
         t('orders.reverse_dialog_stops'), t('orders.reverse_dialog_hand_back')].join('\n')}
       cancelLabel={t('orders.keep_order')} confirmLabel={t('orders.give_back_and_cancel')} onConfirm={() => { setAskingReverse(null); void reverseOnStore(askingReverse); }} /> : null}
     {footer}
