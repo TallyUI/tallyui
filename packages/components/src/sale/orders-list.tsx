@@ -40,10 +40,6 @@ const REFUSAL_KEYS = new Map([
 ]);
 // Any other code, or none: platform_error's sentence, as the generic fallback (approved by the Front desk, 2026-09-30).
 const refusalKey = (code: string | undefined) => REFUSAL_KEYS.get(code ?? '') ?? 'orders.refusal_platform_error';
-const GIVE = 'Give back any of this you have not already given back.';
-const CLOSED_SESSION_NOTICE = "Taken in a session that has closed: a manager must settle this sale in the store's admin.";
-const legLabel = (method: string) => (method === 'cash' ? 'Cash' : 'Card');
-const legWording = (method: string, amount: string | undefined) => `${legLabel(method)} ${amount}: ${method === 'cash' ? 'hand it back from the drawer' : 'give it back on the card terminal'}`;
 /** reopenRefusedOrder's refusal reasons as the cashier reads them. A Record, so a new pos ReopenRefusal fails typecheck until it has a key. */
 const REOPEN_REFUSAL_KEY_BY_REASON: Record<ReopenRefusal, string> = {
   not_found: 'orders.reopen_refused_not_found',
@@ -108,47 +104,49 @@ export function OrderSyncNotices({ order, stuck, children, retryLabel }: OrderSy
   const reference = left?.reference ?? orderReference(order);
   const money = (amount: number) => formatMoney({ amount, currency: order.currency });
   const sum = (legs: { amountMinor: number }[]) => legs.reduce((total, leg) => total + leg.amountMinor, 0);
-  const paidThere = settlement?.capturedMinor ? `: ${money(settlement.capturedMinor)} is paid there` : '';
+  const handBack = (method: string, amount: string | undefined) => t(method === 'cash' ? 'orders.leg_hand_back_cash' : 'orders.leg_hand_back_card', { amount });
+  const legAmount = (method: string, amount: string | undefined) => t(method === 'cash' ? 'orders.leg_cash_amount' : 'orders.leg_card_amount', { amount });
+  const parts = (...sentences: string[]) => sentences.filter(Boolean).join(' ');
+  const changed = settlement?.capturedMinor ? t('orders.settlement_changed_paid', { reference, paid: money(settlement.capturedMinor) }) : t('orders.settlement_changed', { reference });
   // A pay's R: what the store had recorded at the refusal, plus each leg this till has recorded since.
   const recorded = money((left?.recordedMinor ?? 0) + sum(settlement?.payments?.filter((payment) => payment.done) ?? []));
   // What this till has recorded on the stored pay, on this press or an earlier one: true in every state.
   const doneMinor = sum(settlement?.payments?.filter((payment) => payment.done) ?? []);
-  const nothing = doneMinor > 0 ? `${money(doneMinor)} was recorded from this till.` : 'Nothing was recorded from this till.';
+  const nothing = doneMinor > 0 ? t('orders.recorded_from_till', { amount: money(doneMinor) }) : t('orders.nothing_recorded_from_till');
   let settledText = settlement?.kind === 'pay'
-    ? settlement.state === 'done' ? `Order #${reference} is paid on the store.`
-      : settlement.state === 'gone' ? `Order #${reference} is not on the store any more; ${recorded} was recorded on it.`
+    ? settlement.state === 'done' ? t('orders.settlement_paid', { reference })
+      : settlement.state === 'gone' ? t('orders.settlement_pay_gone', { reference, recorded })
         : settlement.state !== 'changed' ? undefined
-          : settlement.storeStatus === 'completed' ? `Order #${reference} is already paid on the store. ${nothing}`
-            : `Order #${reference} changed on the store${paidThere}. ${nothing} Check it in the store's admin.`
-    : settlement?.state === 'done' ? `Order #${reference} was cancelled on the store.${order.payments.length || kind === 'reverse'
-      ? ` The till took: ${order.payments.map((leg) => legWording(leg.method, money(leg.amountMinor))).join('; ')}. ${GIVE}` : ''}`
-      : settlement?.state === 'gone' ? `Order #${reference} was removed on the store.`
-        : settlement?.state === 'changed' ? `Order #${reference} changed on the store${paidThere}. Nothing was cancelled from this till. Check it in the store's admin.`
+          : settlement.storeStatus === 'completed' ? parts(t('orders.settlement_already_paid', { reference }), nothing)
+            : parts(changed, nothing, t('orders.check_store_admin'))
+    : settlement?.state === 'done' ? parts(t('orders.settlement_cancelled', { reference }), order.payments.length || kind === 'reverse'
+      ? parts(t('orders.till_took', { legs: order.payments.map((leg) => handBack(leg.method, money(leg.amountMinor))).join('; ') }), t('orders.give_back_any')) : '')
+      : settlement?.state === 'gone' ? t('orders.settlement_removed', { reference })
+        : settlement?.state === 'changed' ? parts(changed, t('orders.nothing_cancelled_check'))
           : undefined;
   const pay = settlement?.kind === 'pay';
   let addedText = settlement?.state === 'refused' ? pay
-    ? `The store did not record the rest of order #${reference}: ${recorded} of ${money(order.totalMinor)} is recorded there. Check it in the store's admin.`
-    : `The store did not cancel order #${reference}. Check it in the store's admin.`
-    : settlement?.state === 'sending' ? pay ? `Recording the rest of order #${reference} on the store is not finished.`
-      : `Cancelling order #${reference} on the store is not finished.` : undefined;
+    ? t('orders.rest_not_recorded', { reference, recorded, total: money(order.totalMinor) })
+    : t('orders.not_cancelled_check', { reference })
+    : settlement?.state === 'sending' ? pay ? t('orders.recording_rest_unfinished', { reference })
+      : t('orders.cancelling_unfinished', { reference }) : undefined;
   if (settlement?.kind === 'reverse' && settlement.state !== 'done' && settlement.legs) {
     const legs = settlement.legs.flatMap((leg) => {
       const payment = order.payments.find(({ id }) => id === leg.paymentId);
       return payment ? [{ ...payment, done: leg.done }] : [];
     });
-    const taken = legs.filter((leg) => leg.done).map((leg) => legWording(leg.method, money(leg.amountMinor))).join('; ');
-    const still = legs.filter((leg) => !leg.done).map((leg) => `${legLabel(leg.method)} ${money(leg.amountMinor)}`).join('; ');
+    const taken = legs.filter((leg) => leg.done).map((leg) => handBack(leg.method, money(leg.amountMinor))).join('; ');
+    const still = legs.filter((leg) => !leg.done).map((leg) => legAmount(leg.method, money(leg.amountMinor))).join('; ');
     const hasDone = settlement.legs.some((leg) => leg.done);
-    const subject = `Order #${reference}`;
     settledText = undefined;
     addedText = undefined;
-    if (settlement.state === 'gone') settledText = `${subject} is not on the store any more.${taken ? ` The store had taken off: ${taken}. ${GIVE}` : ''} Check it in the store's admin.`;
-    else if (settlement.state === 'sending') addedText = `Cancelling order #${reference} on the store is not finished.${taken ? ` The store has taken off: ${taken}. ${GIVE}` : ''}${still ? ` Not confirmed taken off yet: ${still}. Keep that until this till shows the order cancelled.` : ''}`;
-    else if (hasDone) addedText = `${subject} was not cancelled on the store.${taken ? ` The store has taken off: ${taken}. ${GIVE}` : ''}${still ? ` Still paid there: ${still}. Keep that; a manager must check it in the store's admin.` : ''}`;
-    else if (settlement.state === 'refused') addedText = `The store did not cancel order #${reference}. Check it in the store's admin.`;
-    else settledText = `${subject} changed on the store${paidThere}. Nothing was taken off it or cancelled from this till. Check it in the store's admin.`;
+    if (settlement.state === 'gone') settledText = parts(t('orders.settlement_gone', { reference }), taken && t('orders.had_taken_off', { legs: taken }), taken && t('orders.give_back_any'), t('orders.check_store_admin'));
+    else if (settlement.state === 'sending') addedText = parts(t('orders.cancelling_unfinished', { reference }), taken && t('orders.has_taken_off', { legs: taken }), taken && t('orders.give_back_any'), still && t('orders.not_confirmed_taken_off', { legs: still }));
+    else if (hasDone) addedText = parts(t('orders.settlement_not_cancelled', { reference }), taken && t('orders.has_taken_off', { legs: taken }), taken && t('orders.give_back_any'), still && t('orders.still_paid_there', { legs: still }));
+    else if (settlement.state === 'refused') addedText = t('orders.not_cancelled_check', { reference });
+    else settledText = parts(changed, t('orders.nothing_taken_off_check'));
   }
-  if ((kind === 'cancel' || kind === 'reverse') && order.storeSettlement?.code === TILL_SESSION_CLOSED) { settledText = undefined; addedText = CLOSED_SESSION_NOTICE; }
+  if ((kind === 'cancel' || kind === 'reverse') && order.storeSettlement?.code === TILL_SESSION_CLOSED) { settledText = undefined; addedText = t('orders.closed_session_notice'); }
   // A pay gone with money recorded on the store is not settled (`settledOnStore`): it stays a destructive line.
   const settled = !!settlement && settledOnStore(order);
   return <>
