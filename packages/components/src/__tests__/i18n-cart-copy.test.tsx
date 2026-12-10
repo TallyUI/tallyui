@@ -20,6 +20,7 @@ import { LinePopover } from '../sale/line-popover';
 import { OrderNoteSheet, type OrderNoteSheetProps } from '../sale/order-note-sheet';
 import { parsePrice, PriceForm } from '../sale/price-form';
 import { saleErrorText } from '../sale/sale-error-text';
+import { ChargeForm } from '../sale/charge-form';
 import { blue, pricing, SaleHarness, sale, traits } from './sale-harness';
 
 // ADR-102 point 7, slice 3: the cart and line-editing copy is read through `t`, in the same English as before.
@@ -89,6 +90,14 @@ const TABLE: Record<string, string> = {
   'pos_cart.percentage_max': 'A percentage can be at most 100.', 'pos_cart.price_value': 'Price value',
   'pos_cart.reason_optional': 'Reason (optional)', 'pos_cart.discount_value': 'Discount value', 'pos_cart.discount_kind': 'Discount kind',
   'pos_cart.remove_discount': 'Remove discount {label}', 'pos_cart.line_action': '{action} {name}',
+  // Slice 5f, the charge form: edit_2, add_charge, shipping and cancel are above; v2's keys and English, then the new keys.
+  'pos_cart.fee': 'Fee', 'common.product': 'Product', 'pos_cart.add_miscellaneous_product': 'Add custom item',
+  'pos_cart.fee_amount_negative': 'A fee cannot be negative. Use Add Discount instead.',
+  'pos_cart.discount_amount_invalid': 'Enter an amount greater than zero',
+  'pos_cart.add_fee_lower': 'Add fee', 'pos_cart.add_shipping_lower': 'Add shipping', 'pos_cart.custom_item': 'Custom item',
+  'pos_cart.amount_unit': 'Amount unit', 'pos_cart.no_tax': 'No tax',
+  'pos_cart.shipping_tax_note': "Shipping is taxed at the store's shipping tax class.", 'pos_cart.tax_class': 'Tax class',
+  'pos_cart.no_class': 'No class',
 };
 
 const src = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -129,9 +138,12 @@ const NOTE_PATTERNS = [
   '"New field key"', '"New field value"', '`This sale already',
 ];
 // Slice 5e: the price and discount forms, on their own: parsePrice and parseDiscount still return their English, so only the JSX and a11y sites.
-const FORM_FILES = ['sale/price-form.tsx', 'sale/discount-form.tsx'];
+const FORM_FILES = ['sale/price-form.tsx', 'sale/discount-form.tsx', 'sale/charge-form.tsx'];
 const FORM_PATTERNS = ['"Price value"', '"Reason (optional)"', '"Discount value"', '"Discount kind"', '`Discount (${', '`Price for ${',
-  '`Remove discount ${', '>Apply<', '>Cancel<'];
+  '`Remove discount ${', '>Apply<', '>Cancel<',
+  // Slice 5f: the charge form.
+  '`Edit ${', ...quoted(['Add charge', 'Add fee', 'Add shipping', 'Add custom item', 'Fee', 'Shipping', 'Product', 'Custom item',
+    'Amount unit', 'No tax', 'Tax class', 'No class']), 'A fee cannot be negative', 'Enter an amount greater than zero', '>Shipping is taxed at'];
 
 /** The patterns left in `source` once its block comments (JSX `{/* … *\/}` too) and line comments are gone. A line comment
  * counts only at line start or after whitespace, so `https://` and `'a//b'` stay; a `/*` inside a string is still stripped
@@ -498,6 +510,15 @@ const formsFr = { fr: {
   'pos_cart.discount_kind': 'Type de remise', 'pos_cart.remove_discount': 'Retirer la remise {label}',
   'pos_cart.line_action': '{name} : {action}', 'pos_cart.edit_price_of': 'Modifier le prix de {name}',
   'common.apply': 'Appliquer', 'common.cancel': 'Annuler',
+  // Slice 5f, the charge form.
+  'common.edit_2': '{name} : modifier', 'pos_cart.add_charge': 'Ajouter une charge', 'pos_cart.add_fee_lower': 'Ajouter des frais',
+  'pos_cart.add_shipping_lower': 'Ajouter la livraison', 'pos_cart.add_miscellaneous_product': 'Ajouter un article libre',
+  'pos_cart.fee': 'Frais', 'common.shipping': 'Livraison', 'common.product': 'Produit', 'pos_cart.custom_item': 'Article libre',
+  'pos_cart.amount_unit': 'Unité du montant', 'pos_cart.no_tax': 'Sans taxe',
+  'pos_cart.shipping_tax_note': 'La livraison est taxée selon la classe de taxe de livraison de la boutique.',
+  'pos_cart.tax_class': 'Classe de taxe', 'pos_cart.no_class': 'Sans classe',
+  'pos_cart.fee_amount_negative': 'Des frais ne peuvent pas être négatifs. Ajoutez plutôt une remise.',
+  'pos_cart.discount_amount_invalid': 'Saisissez un montant supérieur à zéro',
 } };
 const inFrench = (node: ReactNode) => <I18nProvider locale="fr" resources={formsFr}>{node}</I18nProvider>;
 const ErrorProbe = ({ error }: { error: string }) => <Text testID="error-probe">{saleErrorText(useT(), error)}</Text>;
@@ -572,5 +593,90 @@ describe.each(FORM_LOCALES)('price and discount forms %s', (_, wrap, c) => {
     fireEvent.click(screen.getByRole('button', { name: c.trigger }));
     expect(ariaLabel('price-popover-action-split')).toBe(c.action);
     expect(screen.getByTestId('price-popover-action-split').textContent).toBe('Split');
+  });
+});
+
+// Slice 5f: the charge form, each site in French, then in English byte for byte. ADR-102 D3: a blank name is translated when
+// applied, in the current locale; a typed or stored name is sent as it is.
+const CHARGE_FR = { charge: 'Ajouter une charge', fee: 'Ajouter des frais', shipping: 'Ajouter la livraison', custom: 'Ajouter un article libre',
+  edit: 'Bag : modifier', kinds: ['Frais', 'Livraison', 'Article libre'], unit: 'Unité du montant', noTax: 'Sans taxe',
+  note: 'La livraison est taxée selon la classe de taxe de livraison de la boutique.', taxClass: 'Classe de taxe', noClass: 'Sans classe',
+  cancel: 'Annuler', negative: 'Des frais ne peuvent pas être négatifs. Ajoutez plutôt une remise.', zero: 'Saisissez un montant supérieur à zéro',
+  names: { fee: 'Frais', shipping: 'Livraison', custom: 'Produit' } };
+const CHARGE_EN: typeof CHARGE_FR = { charge: 'Add charge', fee: 'Add fee', shipping: 'Add shipping', custom: 'Add custom item',
+  edit: 'Edit Bag', kinds: ['Fee', 'Shipping', 'Custom item'], unit: 'Amount unit', noTax: 'No tax',
+  note: "Shipping is taxed at the store's shipping tax class.", taxClass: 'Tax class', noClass: 'No class', cancel: 'Cancel',
+  negative: 'A fee cannot be negative. Use Add Discount instead.', zero: 'Enter an amount greater than zero',
+  names: { fee: 'Fee', shipping: 'Shipping', custom: 'Product' } };
+const CHARGE_LOCALES: Array<[string, (node: ReactNode) => ReactNode, typeof CHARGE_FR]> = [
+  ['in French', inFrench, CHARGE_FR],
+  ['in English without a provider', (node) => node, CHARGE_EN],
+];
+const KINDS = ['fee', 'shipping', 'custom'] as const;
+const typeIn = (name: string, value: string) => fireEvent.change(screen.getByRole('textbox', { name }), { target: { value } });
+
+describe.each(CHARGE_LOCALES)('charge form %s', (_, wrap, c) => {
+  const onApply = vi.fn((_charge: { name: string }) => null);
+  const sentName = () => onApply.mock.lastCall?.[0].name;
+  afterEach(() => onApply.mockClear());
+
+  it.each([[undefined, 'charge'], ['fee', 'fee'], ['shipping', 'shipping'], ['custom', 'custom']] as const)('the title, kind %s', (kind, title) => {
+    render(wrap(<ChargeForm currency="EUR" kind={kind} onApply={onApply} onClose={vi.fn()} />));
+    expect(screen.getByTestId('charge-form').getAttribute('aria-label')).toBe(c[title]);
+    expect(screen.getByText(c[title])).toBeTruthy();
+  });
+
+  it('the edit title, the kind toggles, Cancel and the Amount unit group', () => {
+    const { unmount } = render(wrap(<ChargeForm currency="EUR" initial={{ name: 'Bag', amountMinor: 100 }} onApply={onApply} onClose={vi.fn()} />));
+    expect(screen.getByTestId('charge-form').getAttribute('aria-label')).toBe(c.edit);
+    expect(screen.getByText(c.edit)).toBeTruthy();
+    expect(screen.getAllByRole('button').slice(0, 3).map((button) => button.textContent)).toEqual(c.kinds);
+    expect(screen.getByRole('button', { name: c.cancel }).textContent).toBe(c.cancel);
+    unmount();
+    render(wrap(<ChargeForm currency="EUR" kind="fee" allowPercent onApply={onApply} onClose={vi.fn()} />));
+    expect(screen.getByTestId('charge-form-unit-percent').parentElement?.getAttribute('aria-label')).toBe(c.unit);
+  });
+
+  it('the No tax switch, the shipping-tax note, and the Tax class group with No class (store class labels stay data)', () => {
+    const first = render(wrap(<ChargeForm currency="EUR" lineTax={{ none: true, classes: false }} onApply={onApply} onClose={vi.fn()} />));
+    expect(screen.getByRole('switch').getAttribute('aria-label')).toBe(c.noTax);
+    expect(screen.getByRole('switch').textContent).toBe(c.noTax);
+    first.unmount();
+    const second = render(wrap(<ChargeForm currency="EUR" kind="shipping" shippingTaxFromStore onApply={onApply} onClose={vi.fn()} />));
+    expect(screen.getByText(c.note)).toBeTruthy();
+    second.unmount();
+    render(wrap(<ChargeForm currency="EUR" lineTax={{ none: false, classes: true }} taxClasses={[{ id: 'reduced', label: 'Reduced' }]}
+      onApply={onApply} onClose={vi.fn()} />));
+    const noClass = screen.getByRole('button', { name: c.noClass });
+    expect(noClass.textContent).toBe(c.noClass);
+    expect(noClass.parentElement?.getAttribute('aria-label')).toBe(c.taxClass);
+    expect(screen.getByRole('button', { name: 'Reduced' })).toBeTruthy();
+  });
+
+  it.each([['-1', 'negative'], ['0', 'zero']] as const)('the fee refusal for %s', (amount, refusal) => {
+    render(wrap(<ChargeForm currency="EUR" kind="fee" onApply={onApply} onClose={vi.fn()} />));
+    typeIn('Amount', amount);
+    fireEvent.click(screen.getByRole('button', { name: 'Add to Cart' }));
+    expect(screen.getByRole('alert').textContent).toBe(c[refusal]);
+    expect(onApply).not.toHaveBeenCalled();
+  });
+
+  it.each(KINDS)('D3: a blank %s name sends the default in the current locale', (kind) => {
+    render(wrap(<ChargeForm currency="EUR" kind={kind} onApply={onApply} onClose={vi.fn()} />));
+    typeIn('Amount', '1');
+    fireEvent.click(screen.getByRole('button', { name: 'Add to Cart' }));
+    expect(sentName()).toBe(c.names[kind]);
+  });
+
+  it('D3: a typed name is sent as typed, and a stored name is sent back untranslated', () => {
+    const { unmount } = render(wrap(<ChargeForm currency="EUR" kind="fee" onApply={onApply} onClose={vi.fn()} />));
+    typeIn('Name', 'Sac');
+    typeIn('Amount', '1');
+    fireEvent.click(screen.getByRole('button', { name: 'Add to Cart' }));
+    expect(sentName()).toBe('Sac');
+    unmount();
+    render(wrap(<ChargeForm currency="EUR" kind="fee" initial={{ name: 'Fee', amountMinor: 100 }} onApply={onApply} onClose={vi.fn()} />));
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(sentName()).toBe('Fee');
   });
 });
