@@ -50,7 +50,7 @@ The form has no scroll of its own: inside a dialog, wrap it in a `ScrollView` an
 
 | Prop | Type | Description |
 | --- | --- | --- |
-| `printer` | `PrinterProfile` | Optional profile to edit; absent starts a new printer on the first offered connection. |
+| `printer` | `PrinterProfile` | Optional profile to edit; absent starts a new printer on the first connection drawn. |
 | `onSave` | `(draft: PrinterFormDraft) => string \| null \| Promise<string \| null>` | Saves the validated draft; a string is shown inline as a refusal. |
 | `onCancel` | `() => void` | Closes the form without saving. |
 | `onTest` | `(draft: PrinterFormDraft) => void` | Optional; shows Test Print and receives the validated current draft. |
@@ -64,7 +64,7 @@ Receipt Language shows for ESC/POS printers only and sets the profile's `codePag
 
 ## Connections and discovery
 
-Pass `connections` with the kinds the host can drive. A new printer starts on the first one offered. With `onDiscover`, Find Printers calls it with the chosen connection inside the press, so the Web Bluetooth and WebUSB choosers get the user gesture they need. Choosing a found printer fills Address, Port (network only) and Vendor, and Name when it is empty. An empty result shows `No printers found`; a rejection shows `Could not search for printers`. The app keeps the device it found under the address it returns.
+Pass `connections` with the kinds the host can drive. The form draws them in the order Network, Print Dialog, Bluetooth, USB, whatever order you pass, and a new printer starts on the first one drawn. With `onDiscover`, Find Printers calls it with the chosen connection inside the press, so the Web Bluetooth and WebUSB choosers get the user gesture they need. Choosing a found printer fills Address, Port (network only) and Vendor, and Name when it is empty. An empty result shows `No printers found`; a rejection shows `Could not search for printers`. The browser choosers also reject when the user closes them without picking a device, so to treat a cancel as no result, catch it in `onDiscover` and return `[]`. The app keeps the device it found under the address it returns.
 
 ```tsx
 import { PrinterForm } from '@tallyui/components';
