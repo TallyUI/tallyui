@@ -1,5 +1,6 @@
 import * as React from 'react';
 import {
+  Platform,
   Pressable,
   Text,
   View,
@@ -132,6 +133,31 @@ Root.displayName = 'ContextMenuRoot';
 // Trigger
 // ---------------------------------------------------------------------------
 
+const noop = () => {};
+
+// Web only. In Chromium touch emulation (#2081) the menu opens while the finger is still down, and when the finger
+// lifts Chromium sends a click at the finger's point. That point now lies under the menu's overlay, or under an item,
+// so the click would close the menu or pick the item. This swallows the next click wherever it lands. A pointerdown
+// first means a new press has begun, so it disarms without stopping anything. Returns the disarm, which is idempotent.
+function swallowReleaseClick(): () => void {
+  if (Platform.OS !== 'web' || typeof document === 'undefined') return noop;
+  let armed = true;
+  const onClick = (event: MouseEvent) => {
+    event.preventDefault();
+    event.stopPropagation();
+    disarm();
+  };
+  const disarm = () => {
+    if (!armed) return;
+    armed = false;
+    document.removeEventListener('click', onClick, true);
+    document.removeEventListener('pointerdown', disarm, true);
+  };
+  document.addEventListener('click', onClick, true);
+  document.addEventListener('pointerdown', disarm, true);
+  return disarm;
+}
+
 const Trigger = React.forwardRef<View, TriggerProps>(function Trigger(
   { asChild, onLongPress: onLongPressProp, disabled, ...props },
   ref
@@ -152,10 +178,22 @@ const Trigger = React.forwardRef<View, TriggerProps>(function Trigger(
     },
   });
 
+  const disarmReleaseClick = React.useRef<() => void>(noop);
+
+  React.useEffect(() => {
+    if (!open) disarmReleaseClick.current();
+  }, [open]);
+
+  React.useEffect(() => () => disarmReleaseClick.current(), []);
+
   const onLongPress = React.useCallback(
     (ev: GestureResponderEvent) => {
       if (disabled) return;
       measureTrigger(augmentedRef.current, setTriggerPosition);
+      if (!open && Platform.OS === 'web') {
+        disarmReleaseClick.current();
+        disarmReleaseClick.current = swallowReleaseClick();
+      }
       onOpenChange(!open);
       onLongPressProp?.(ev);
     },

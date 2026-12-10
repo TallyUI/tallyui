@@ -44,4 +44,11 @@ test.describe('ContextMenu touch long press (#2081)', () => {
     await page.touchscreen.tap(tap.x, tap.y);
     await expect(item).not.toBeVisible();
   });
+
+  test('T3: after the long press, a touch tap on an item still picks it and closes the menu', async ({ page }) => {
+    const item = await openByTouch(page);
+    const box = (await item.boundingBox())!;
+    await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+    await expect(item).not.toBeVisible();
+  });
 });
