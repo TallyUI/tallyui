@@ -290,7 +290,7 @@ export { TaxBasedOn, type TaxBasedOnProps } from './tax';
 
 // Sale components
 export {
-  Cart, PickStepper, CartBar, Tender, SplitTender, TenderPane, type TenderPaneProps, DiscountForm, DiscountChips, parseDiscount, discountLabel,
+  Cart, PickStepper, CartBar, Tender, SplitTender, TenderPane, type TenderPaneProps, PaidHeadline, type PaidHeadlineTender, DiscountForm, DiscountChips, parseDiscount, discountLabel,
   CheckoutTitle, type CheckoutTitleProps,
   PriceForm, parsePrice, LinePopover, type LinePopoverProps,
   ChargeForm, type ChargeFormProps,

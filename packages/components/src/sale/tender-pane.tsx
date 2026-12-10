@@ -25,6 +25,7 @@ import { offeredMethods, tenderOf } from './offered-methods';
 import { heldTillLeg } from './held-leg';
 import { CancelPaymentView, cancelLegs, legDescriptor, voidableLeg } from './cancel-payment-view';
 import { cancelLine, legTitle, TenderLedger } from './tender-ledger';
+import { PaidHeadline } from './paid-headline';
 import { payBackCuts, payBackLine, refundDueMinor, tillChangeMinor } from './till-change';
 import { claimTake, releaseTake, useTakeInFlight } from './take-in-flight';
 import { ReaderConnection } from './reader-connection';
@@ -502,11 +503,12 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
         </Pressable> : null}
         {offline ? <Text testID="tender-offline" className="text-xs text-warning-text">{t('tender.offline_tile')}</Text> : null}
       </View>
-      {/* #1955 Q2: paid, not yet completed: the change (or Paid in full) is the hero, as v2's paid screen headline;
-          never Paid in full while a pay-back or refund-due line shows: money is still owed back. */}
-      {balance === 0 && tillChange > 0 ? <Text testID="tender-change" className="text-4xl font-bold text-success">{t('pos_checkout.change_due', { amount: money(tillChange) })}</Text> : null}
-      {balance === 0 && tillChange === 0 && !cuts?.length && refundDue === 0
-        ? <Text testID="tender-paid-in-full" className="text-4xl font-bold text-foreground">{t('pos_checkout.paid_in_full')}</Text> : null}
+      {/* #1955 Q2/Q3: paid, not yet completed: PaidHeadline makes the change (or Paid in full) the hero, as v2's paid screen
+          headline, and lists a split's counted legs under it; never Paid in full while a pay-back or refund-due line shows:
+          money is still owed back. */}
+      {balance === 0 && (tillChange > 0 || (!cuts?.length && refundDue === 0))
+        ? <PaidHeadline change={tillChange > 0 ? money(tillChange) : undefined}
+          tenders={order.payments.filter(countsTowardPaid).map((leg) => ({ key: leg.id, title: legTitle(methods, leg) ?? leg.methodId ?? leg.method, amount: money(leg.amountMinor) }))} /> : null}
       {order.paidMinor > 0 ? <Text testID="tender-paid" className="text-sm text-muted-foreground">{t('pos_checkout.paid_of_total', { paid: money(order.paidMinor), total: money(order.totalMinor) })}</Text> : null}
       {balance > 0 && tillChange > 0 ? <Text testID="tender-change" className="text-lg font-semibold text-success">{t('pos_checkout.change_due', { amount: money(tillChange) })}</Text> : null}
       {cuts?.map((cut, index) => <Text key={cut.paymentId} testID={`tender-pay-back-${index}`} className="text-lg font-semibold text-foreground">{payBackLine(t, money, cut, order, planMethods)}</Text>)}

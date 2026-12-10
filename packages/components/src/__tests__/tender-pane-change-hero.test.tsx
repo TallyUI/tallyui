@@ -137,3 +137,36 @@ it('H8: a refund due leads and no Paid in full hero renders', () => {
   expect(screen.queryByTestId('tender-paid-in-full')).toBeNull();
   expect(screen.queryByTestId('tender-change')).toBeNull();
 });
+
+it('H2b: exact cash puts Paid in full after the caption and before the paid line, in the foreground colour', () => {
+  start();
+  takeCash(1250);
+  const hero = screen.getByTestId('tender-paid-in-full');
+  expect(screen.getByTestId('tender-caption').compareDocumentPosition(hero) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(hero.compareDocumentPosition(screen.getByTestId('tender-paid')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(classes('tender-paid-in-full')).toContain('text-foreground');
+});
+
+// #1955 Q3: a split lists its counted legs under the hero, titled and priced as the ledger rows are.
+it('H9: card 10.00 then cash 5.00 on 12.50 lists both legs in ledger order', () => {
+  start();
+  act(() => { sale.addTender({ method: 'external', amountMinor: 1000 }); });
+  takeCash(500);
+  const [card, cash] = sale.order.payments;
+  for (const leg of [card, cash]) expect(screen.getByTestId(`tender-leg-${leg.id}`).textContent).toContain(`${leg.method === 'cash' ? 'Cash' : 'Card terminal'}${money(leg.amountMinor)}`);
+  expect(text('tender-paid-tenders')).toBe(`Card terminal ${money(1000)} · Cash ${money(250)}`);
+});
+
+it('H10: a voided and a failed leg stay out of the sub-line; one counted leg gives none', () => {
+  start();
+  let voided = '', failed = '';
+  act(() => { voided = sale.addTender({ method: 'cash', amountMinor: 500 }) ?? ''; });
+  act(() => { expect(sale.voidTender(voided)).toBe(true); });
+  act(() => { failed = sale.addTender({ method: 'external', amountMinor: 300, status: 'pending' }) ?? ''; });
+  act(() => { expect(sale.setTenderStatus(failed, 'failed')).toBe(true); });
+  act(() => { sale.addTender({ method: 'external', amountMinor: 1250 }); });
+  expect(sale.order.payments.map((leg) => leg.status ?? 'captured')).toEqual(['voided', 'failed', 'captured']);
+  expect(sale.order.balanceDueMinor).toBe(0);
+  expect(text('tender-paid-in-full')).toBe('Paid in full');
+  expect(screen.queryByTestId('tender-paid-tenders')).toBeNull();
+});

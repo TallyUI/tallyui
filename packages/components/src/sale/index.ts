@@ -4,6 +4,7 @@ export { OrderNoteSheet, type OrderNoteSheetProps } from './order-note-sheet';
 export { CartBar } from './cart-bar';
 export { Tender, SplitTender } from './tender';
 export { TenderPane, type TenderPaneProps } from './tender-pane';
+export { PaidHeadline, type PaidHeadlineTender } from './paid-headline';
 export { DiscountForm, DiscountChips, parseDiscount, discountLabel } from './discount-form';
 export { PriceForm, parsePrice } from './price-form';
 export { LinePopover, type LinePopoverProps } from './line-popover';
