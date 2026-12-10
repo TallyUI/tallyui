@@ -300,4 +300,21 @@ describe('escpos builder codes', () => {
     expect(entryEscpos().qrcode('A', qrOptions).bytes()[16]).toBe(4);
     expect(typeof entryEscpos().qrcode).toBe('function');
   });
+
+  // receipt-printer-encoder 4.0.1 `LanguageEscPos.image`, raster mode (lines 575-598): GS v 0 m (1D 76 30 00, m 0 normal
+  // density), xL xH = the row width in bytes, yL yH = the row count, then the rows, leftmost pixel in the MSB.
+  it('B10 image: one GS v 0 with the width in bytes and the rows, then the data as given', () => {
+    const image = { width: 16, height: 2, data: Uint8Array.of(0xa5, 0x0f, 0x01, 0x80) };
+    expect(Array.from(escpos().image(image).bytes()))
+      .toEqual([GS, 0x76, 0x30, 0x00, 0x02, 0x00, 0x02, 0x00, 0xa5, 0x0f, 0x01, 0x80]);
+  });
+
+  // `RASTER_CHUNK_HEIGHT = 255` (line 12): one command per 255 rows (lines 579-580).
+  it('B11 image: 256 rows go as 255 rows, then 1', () => {
+    const data = Uint8Array.from({ length: 256 }, (_, i) => i);
+    const out = Array.from(escpos().image({ width: 8, height: 256, data }).bytes());
+    expect(out.slice(0, 8)).toEqual([GS, 0x76, 0x30, 0x00, 0x01, 0x00, 0xff, 0x00]);
+    expect(out.slice(8, 263)).toEqual(Array.from(data.slice(0, 255)));
+    expect(out.slice(263)).toEqual([GS, 0x76, 0x30, 0x00, 0x01, 0x00, 0x01, 0x00, 0xff]);
+  });
 });

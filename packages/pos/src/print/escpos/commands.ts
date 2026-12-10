@@ -9,12 +9,15 @@
  */
 import type { DrawerConnector } from '../../receipt-template/types';
 import { foldText, resolveCodePage, type EscPosCodePage } from './code-page';
+import type { ThermalBitmap } from './raster';
 import { starLine, starPrnt } from './star-commands';
 
 const ESC = 0x1b;
 const GS = 0x1d;
 const HRI = { none: 0, above: 1, below: 2, both: 3 } as const;
 const QR_LEVEL = { l: 0x30, m: 0x31, q: 0x32, h: 0x33 } as const;
+/** receipt-printer-encoder 4.0.1 `RASTER_CHUNK_HEIGHT` (line 12): rows per `GS v 0`, for firmware that reads only yL. */
+const RASTER_CHUNK_ROWS = 255;
 /** QR's numeric-mode capacity, the longest value any QR symbol can hold. */
 const QR_MAX_LENGTH = 7089;
 
@@ -59,6 +62,8 @@ export interface EscPosBuilder {
   barcode(value: string, symbology: 'code128' | 'ean13', options?: EscPosBarcodeOptions): EscPosBuilder;
   /** `GS ( k` model, size, error level, store (`31 50 30 data`) and print (`31 51 30`); RangeError first. */
   qrcode(value: string, options?: EscPosQrOptions): EscPosBuilder;
+  /** A raster image (`rasterizeImage`): ESC/POS `GS v 0` per 255 rows; Star `ESC X` per 24-row band. No newline after. */
+  image(bitmap: ThermalBitmap): EscPosBuilder;
   bytes(): Uint8Array;
 }
 
@@ -127,6 +132,17 @@ export function escpos(page: EscPosCodePage = resolveCodePage()): EscPosBuilder 
         GS, 0x28, 0x6b, stored & 0xff, stored >> 8, 0x31, 0x50, 0x30, ...data,
         GS, 0x28, 0x6b, 3, 0, 0x31, 0x51, 0x30,
       );
+    },
+    // receipt-printer-encoder 4.0.1 `LanguageEscPos.image`, raster mode (lines 575-598): `GS v 0 0`, the row width in
+    // bytes and the row count, both little-endian, then the rows; one command per 255 rows.
+    image: ({ width, height, data }) => {
+      const rowBytes = width >> 3;
+      for (let y = 0; y < height; y += RASTER_CHUNK_ROWS) {
+        const rows = Math.min(RASTER_CHUNK_ROWS, height - y);
+        push(GS, 0x76, 0x30, 0, rowBytes & 0xff, rowBytes >> 8, rows & 0xff, rows >> 8,
+          ...data.subarray(y * rowBytes, (y + rows) * rowBytes));
+      }
+      return builder;
     },
     bytes: () => Uint8Array.from(out),
   };

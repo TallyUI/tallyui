@@ -147,6 +147,32 @@ describe('Star builders', () => {
     expect(list(starLine(cp858).text('Grüße €'))).toEqual(list(escpos(cp858).text('Grüße €')));
     expect(list(starLine(cp858).text('Grüße €')).at(-1)).toBe(0xd5);
   });
+
+  // `image()`, lines 1151-1212: ESC 0 (lineSpacing 'none', line 818); per 24-row band ESC X nL nH (n = width in dots),
+  // three bytes per column for rows +0..7, +8..15, +16..23 with the top pixel in the MSB, then 0A 0D; then ESC z 1
+  // (lineSpacing 'default', line 808). Rows past the bitmap read as white (`undefined` → 0, line 1154).
+  const band = (columns: number[][]) => [ESC, 0x58, 8, 0, ...columns.flat(), 0x0a, 0x0d];
+  const blank = (n: number) => Array.from({ length: n }, () => [0, 0, 0]);
+  it('B6 image: ESC 0, one ESC X band column-major with the top pixel in the MSB, ESC z 1; the same in both languages', () => {
+    const image = { width: 8, height: 1, data: Uint8Array.of(0x80) };
+    const expected = [ESC, 0x30, ...band([[0x80, 0, 0], ...blank(7)]), ESC, 0x7a, 0x01];
+    expect(list(starLine().image(image))).toEqual(expected);
+    expect(list(starPrnt().image(image))).toEqual([...expected, ...FLUSH]);
+  });
+
+  it('B7 image: 25 rows are two bands, row 24 in the second band\'s first column byte, MSB', () => {
+    const data = new Uint8Array(25);
+    data[24] = 0x80;
+    expect(list(starLine().image({ width: 8, height: 25, data })))
+      .toEqual([ESC, 0x30, ...band(blank(8)), ...band([[0x80, 0, 0], ...blank(7)]), ESC, 0x7a, 0x01]);
+  });
+
+  it('B8 an image is printed content for the StarPRNT flush', () => {
+    const image = { width: 8, height: 8, data: new Uint8Array(8) };
+    expect(list(starPrnt().cut().image(image)).slice(-FLUSH.length)).toEqual(FLUSH);
+    expect(list(starLine().cut().image(image)).slice(-3)).toEqual([ESC, 0x7a, 0x01]);
+    expect(list(starPrnt().image(image).cut()).slice(-3)).toEqual([ESC, 0x64, 1]);
+  });
 });
 
 describe('printerCommands', () => {

@@ -148,12 +148,14 @@ export {
   escpos, starPrnt, starLine, printerCommands, encodeEscPos, createEscPosTransport, createEpsonEposSink, createStarWebPrntSink, networkSinkFor, createWebUsbSink, createWebBluetoothSink,
   BLUETOOTH_PRINT_SERVICES, canOpenDrawer,
   openDrawerJob, ESCPOS_CODE_PAGES, resolvePrinter, templateColumns, renderEscpos, encodeThermalTemplate,
+  rasterizeImage, maxImageDots, thermalImageKey, THERMAL_IMAGE_DOTS, prepareThermalImages, thermalTemplateImages,
 } from './print';
 export type {
   PrintJob, PrintJobKind, PrintErrorCode, PrintTransport, PrintQueue, PrintQueueOptions, PrintQueueState,
   PrinterProfile, PrinterProfileCollection, SystemPrintTransportOptions,
   EscPosCodePageName, EscPosBuilder, PrinterLanguage, EscPosBarcodeOptions, EscPosQrOptions, EncodeEscPosOptions, EscPosSink, EscPosTransportOptions, NetworkSinkOptions, WebUsbDevice, WebUsbSinkOptions,
   WebBluetoothDevice, WebBluetoothSinkOptions, ResolvePrinterOptions, RenderEscposOptions,
+  RgbaPixels, ThermalBitmap, PrepareThermalImagesOptions,
 } from './print';
 
 // Sale

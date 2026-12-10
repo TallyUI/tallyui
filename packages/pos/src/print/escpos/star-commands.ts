@@ -84,6 +84,25 @@ function star(page: EscPosCodePage, autoFlush: boolean): EscPosBuilder {
         ESC, GS, 0x79, 0x50,
       ], true);
     },
+    // `image()`, lines 1151-1212: line spacing none (ESC 0, line 818), then per 24-row band ESC X with the width in
+    // dots and three bytes per column (rows +0..7, +8..15, +16..23, top pixel in the MSB; rows past the end white),
+    // ended by the newline; then the default line spacing (ESC z 1, line 808).
+    image: ({ width, height, data }) => {
+      const black = (x: number, y: number) => y < height && (data[y * (width >> 3) + (x >> 3)] >> (7 - (x & 7))) & 1;
+      const bytes = [ESC, 0x30];
+      for (let y = 0; y < height; y += 24) {
+        bytes.push(ESC, 0x58, width & 0xff, (width >> 8) & 0xff);
+        for (let x = 0; x < width; x++) {
+          for (let row = 0; row < 24; row += 8) {
+            let byte = 0;
+            for (let bit = 0; bit < 8; bit++) byte |= (black(x, y + row + bit) ? 1 : 0) << (7 - bit);
+            bytes.push(byte);
+          }
+        }
+        bytes.push(...NEWLINE);
+      }
+      return push([...bytes, ESC, 0x7a, 0x01], true);
+    },
     bytes: () => Uint8Array.from(autoFlush && flushAtEnd ? [...out, ...STAR_PRNT_FLUSH] : out),
   };
   /** `flush` true after a printed command, false after a cut or pulse; a state change leaves it as it is. */

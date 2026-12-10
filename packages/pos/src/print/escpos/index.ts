@@ -16,3 +16,7 @@ export type { WebBluetoothDevice, WebBluetoothSinkOptions } from './bluetooth-si
 export { canOpenDrawer, openDrawerJob } from './drawer';
 export { renderEscpos, encodeThermalTemplate } from './render-escpos';
 export type { RenderEscposOptions } from './render-escpos';
+export { maxImageDots, rasterizeImage, THERMAL_IMAGE_DOTS, thermalImageKey } from './raster';
+export type { RgbaPixels, ThermalBitmap } from './raster';
+export { prepareThermalImages, thermalTemplateImages } from './prepare-images';
+export type { PrepareThermalImagesOptions } from './prepare-images';
