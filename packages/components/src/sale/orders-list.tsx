@@ -2,9 +2,9 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { terminalRefundOwedMinor } from '@tallyui/pos';
 import { useFormatMoney, useOptionalConnector, knownWarnings, type SettleOutcome } from '@tallyui/core';
-import { canCancelOnStore, canPayRestOnStore, canReverseOnStore, captureNotPaid, extrasNotSent, isRequeueableOrder, needsAdminReasonOf, needsAttention, noteDelivery, refundDueOf, REOPENABLE_CODES, settledOnStore, storeOrderLeft, TILL_SESSION_CLOSED, tillPayments, unrecordedLegs, UPDATE_UNSENDABLE, UPDATE_UNSENDABLE_MESSAGE, type OutboxState, type PosOrder, type ReopenRefusal } from '@tallyui/pos';
+import { canCancelOnStore, canPayRestOnStore, canReverseOnStore, captureNotPaid, extrasNotSent, isRequeueableOrder, needsAdminReasonOf, needsAttention, noteDelivery, refundDueOf, REOPENABLE_CODES, settledOnStore, storeOrderLeft, TILL_SESSION_CLOSED, tillPayments, unrecordedLegs, UPDATE_UNSENDABLE, type OutboxState, type PosOrder, type ReopenRefusal } from '@tallyui/pos';
 import { downloadableNotSent, META_NOT_SENT, NOTE_NOT_SENT, orderReference, TAX_IDS_NOT_SENT, virtualNotSent } from './order-reference';
-import { sinceText } from './since-text';
+import { shortTime } from './since-text';
 import { ConfirmDialog } from '../ui/confirm-dialog';
 import { useT } from '../i18n';
 import { Skeleton } from '../ui/skeleton';
@@ -22,35 +22,29 @@ const STATUS_KEYS = { pending: 'orders.status_pending', applied: 'orders.status_
 const FIGURE_LABELS = new Map([['subtotalMinor', 'Subtotal'], ['taxMinor', 'Tax'], ['discountMinor', 'Discount']]);
 /** A rejected sale's line in the cashier's words, by the store's error code (#269). The store's own message goes to the
  * sync log (the outbox logs it), never here. */
-const REFUSAL_SENTENCES = new Map([
-  ['invalid_payload', "The online store refused this sale: this till sent it in a form the store can't read. Ask the store owner to look at the till's sync log."],
-  ['unsupported_version', "The online store refused this sale: the store's software is older than this till's. Ask the store owner to update the POS plugin."],
-  ['idempotency_mismatch', "The online store has a different sale under this sale's number. Don't send it again; ask the store owner to compare the two."],
-  ['store_configuration', 'The online store refused this sale: a setting on the store needs changing. Once the store owner fixes it, press Retry.'],
-  ['platform_error', "The online store refused this sale. Ask the store owner to look at the till's sync log."],
-  ['internal_error', "The online store hit a fault in its POS plugin and refused this sale. Ask the store owner to look at the till's sync log."],
-  ['insufficient_stock', "The online store refused this sale: it doesn't have enough stock of one of the items."],
-  ['unsupported_tax_mode', "The online store refused this sale: its tax settings can't take a sale like this one. Ask the store owner to check them."],
-  ['unknown_variant', 'The online store refused this sale: an item on it no longer exists in the store. Reopen it to take that item off and sell it again.'],
-  ['invalid_quantity', "The online store refused this sale: a quantity or a discount on it isn't allowed."],
-  ['underpaid', 'The online store refused this sale: the payments add up to less than the total.'],
-  ['unsupported_currency', "The online store refused this sale: the store doesn't take this currency."],
-  ['coupon_invalid', "The online store refused this sale: a coupon on it isn't valid now. Reopen it to sell it again."],
-  ['total_mismatch', "The online store refused this sale: its total didn't match the store's. Reopen it to sell it again."],
+const REFUSAL_KEYS = new Map([
+  ['invalid_payload', 'orders.refusal_invalid_payload'],
+  ['unsupported_version', 'orders.refusal_unsupported_version'],
+  ['idempotency_mismatch', 'orders.refusal_idempotency_mismatch'],
+  ['store_configuration', 'orders.refusal_store_configuration'],
+  ['platform_error', 'orders.refusal_platform_error'],
+  ['internal_error', 'orders.refusal_internal_error'],
+  ['insufficient_stock', 'orders.refusal_insufficient_stock'],
+  ['unsupported_tax_mode', 'orders.refusal_unsupported_tax_mode'],
+  ['unknown_variant', 'orders.refusal_unknown_variant'],
+  ['invalid_quantity', 'orders.refusal_invalid_quantity'],
+  ['underpaid', 'orders.refusal_underpaid'],
+  ['unsupported_currency', 'orders.refusal_unsupported_currency'],
+  ['coupon_invalid', 'orders.refusal_coupon_invalid'],
+  ['total_mismatch', 'orders.refusal_total_mismatch'],
 ]);
 // Any other code, or none: platform_error's sentence, as the generic fallback (approved by the Front desk, 2026-09-30).
-const refusalSentence = (code: string | undefined) => REFUSAL_SENTENCES.get(code ?? '') ?? REFUSAL_SENTENCES.get('platform_error')!;
-/** #1962 10.3l: the two sentences that send the cashier to a resend button name the one shown, or none when `null`. */
-const storeConfigurationSentence = (label: string | null) => label === 'Retry' ? refusalSentence('store_configuration')
-  : `The online store refused this sale: a setting on the store needs changing. ${label === null ? 'Ask the store owner to fix it.' : `Once the store owner fixes it, press ${label}.`}`;
-const updateUnsendableSentence = (label: string | null) => label === 'Retry' ? UPDATE_UNSENDABLE_MESSAGE
-  : `The store can't accept this change yet. Ask the owner to update the POS plugin${label === null ? '' : `, then press ${label}`}.`;
+const refusalKey = (code: string | undefined) => REFUSAL_KEYS.get(code ?? '') ?? 'orders.refusal_platform_error';
 const GIVE = 'Give back any of this you have not already given back.';
 const CLOSED_SESSION_NOTICE = "Taken in a session that has closed: a manager must settle this sale in the store's admin.";
 const legLabel = (method: string) => (method === 'cash' ? 'Cash' : 'Card');
 const legWording = (method: string, amount: string | undefined) => `${legLabel(method)} ${amount}: ${method === 'cash' ? 'hand it back from the drawer' : 'give it back on the card terminal'}`;
-const REOPEN_AGAIN_SENTENCE = "This order was changed in the online store after it was reopened here, so your change wasn't sent. Reopen the order and make the change again.";
-/** reopenRefusedOrder's refusal reasons as the cashier reads them. A Record, so a new pos ReopenRefusal fails typecheck until it has a sentence. */
+/** reopenRefusedOrder's refusal reasons as the cashier reads them. A Record, so a new pos ReopenRefusal fails typecheck until it has a key. */
 const REOPEN_REFUSAL_KEY_BY_REASON: Record<ReopenRefusal, string> = {
   not_found: 'orders.reopen_refused_not_found',
   store_order: 'orders.reopen_refused_store_order',
@@ -79,18 +73,15 @@ export type OrderSyncNoticesProps = {
   children?: ReactNode;
   /**
    * The resend button the store_configuration and update-unsendable sentences tell the cashier to press. Undefined (the
-   * default) keeps "Retry"; a string is the label of the button the app renders as `children`; `null` means no resend
-   * button is shown, so the sentences name none.
+   * default) gives the catalogue's own sentence, which names Retry; a string is the label of the button the app renders
+   * as `children`; `null` means no resend button is shown, so the sentences name none.
    */
   retryLabel?: string | null;
 };
 
-// #1280: only session_closed guarantees the store holds no order.
-const NEEDS_ADMIN_SESSION_CLOSED = 'Not in the online store yet. A manager must finish this sale in the store admin.';
-const NEEDS_ADMIN_SALE = 'Not finished in the online store. A manager must check this sale in the store admin.';
-
 /** The per-sale sync notices OrdersList shows under each order, for an app's own order screen. */
-export function OrderSyncNotices({ order, stuck, children, retryLabel = 'Retry' }: OrderSyncNoticesProps) {
+export function OrderSyncNotices({ order, stuck, children, retryLabel }: OrderSyncNoticesProps) {
+  const t = useT();
   const formatMoney = useFormatMoney();
   // The order's own stuck entry: its clock and latest reason, not the earliest across all stuck orders.
   const stuckEntry = order.syncStatus === 'pending' ? stuck?.orders.find((entry) => entry.commandId === order.commandId) : undefined;
@@ -101,9 +92,14 @@ export function OrderSyncNotices({ order, stuck, children, retryLabel = 'Retry' 
   const refusalCode = left && order.error?.code === 'invalid_payload' ? 'platform_error' : order.error?.code;
   const sentence = order.syncStatus === 'rejected'
     ? order.storeOrderId !== undefined && ['reopen_required', 'revision_conflict'].includes(order.error?.code ?? '')
-      ? REOPEN_AGAIN_SENTENCE : order.error?.code === 'payment_unverified'
-      ? `The online store refused this sale: it could not confirm ${leg ? `the ${formatMoney({ amount: leg.amountMinor, currency: order.currency })} card payment` : 'a card payment'} with the card payment provider. Check that payment with the provider before taking payment again.` : refusalCode === 'store_configuration' ? storeConfigurationSentence(retryLabel) : refusalSentence(refusalCode)
-    : order.syncStatus === 'pending' && order.error?.code === UPDATE_UNSENDABLE ? updateUnsendableSentence(retryLabel) : undefined;
+      ? t('orders.reopen_again') : order.error?.code === 'payment_unverified'
+      ? leg ? t('orders.refusal_payment_unverified_amount', { amount: formatMoney({ amount: leg.amountMinor, currency: order.currency }) }) : t('orders.refusal_payment_unverified')
+      : refusalCode === 'store_configuration'
+      ? retryLabel === undefined ? t('orders.refusal_store_configuration') : retryLabel === null ? t('orders.refusal_store_configuration_no_button') : t('orders.refusal_store_configuration_press', { label: retryLabel })
+      : t(refusalKey(refusalCode))
+    : order.syncStatus === 'pending' && order.error?.code === UPDATE_UNSENDABLE
+    ? retryLabel === undefined ? t('pos_sale.update_unsendable_message') : retryLabel === null ? t('orders.update_unsendable_no_button') : t('orders.update_unsendable_press', { label: retryLabel })
+    : undefined;
   const extras = extrasNotSent(order);
   // #1101: where the till's cancel, or pay of the rest, of the order the refused sale left on the store stands. Done, gone
   // and changed say it in place of the "left" line; refused and sending add to it. The store's code and message never show (#269).
@@ -158,9 +154,10 @@ export function OrderSyncNotices({ order, stuck, children, retryLabel = 'Retry' 
   return <>
     {stuckEntry ? <Text className="text-destructive">
       {/* A parked sale needs a manager; other retries keep the hour as the status line has it (numeric, #245), with no reason code. */}
+      {/* #1280: only session_closed guarantees the store holds no order. */}
       {needsAdminReason !== undefined
-        ? needsAdminReason === 'session_closed' ? NEEDS_ADMIN_SESSION_CLOSED : NEEDS_ADMIN_SALE
-        : `Hasn't reached the online store since ${sinceText(stuckEntry)}.`}
+        ? needsAdminReason === 'session_closed' ? t('orders.needs_admin_session_closed') : t('orders.needs_admin_sale')
+        : stuckEntry.firstFailedAt === undefined ? t('orders.not_reached_since_about', { time: shortTime(stuckEntry.since) }) : t('orders.not_reached_since', { time: shortTime(stuckEntry.firstFailedAt) })}
     </Text> : null}
     {/* The code's sentence alone: the cashier sees no error code and never the store's message. */}
     {sentence && !settled ? <Text className="text-destructive">{sentence}</Text> : null}
