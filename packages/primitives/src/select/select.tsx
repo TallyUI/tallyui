@@ -161,6 +161,7 @@ const Trigger = React.forwardRef<View, TriggerProps>(function Trigger(
       onPress={onPress}
       disabled={(disabled || disabledRoot) || undefined}
       {...props}
+      {...spacePressProps(onPress, disabled || disabledRoot, props.onKeyDown)}
     />
   );
 });
@@ -353,8 +354,8 @@ const Item = React.forwardRef<View, ItemProps>(function Item(
         aria-disabled={disabled || undefined}
         onPress={onPress}
         disabled={disabled || undefined}
-        {...spacePressProps(onPress, disabled)}
         {...props}
+        {...spacePressProps(onPress, disabled, props.onKeyDown)}
       />
     </ItemContext.Provider>
   );

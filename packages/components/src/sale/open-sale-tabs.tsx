@@ -4,6 +4,7 @@ import { useFormatMoney } from '@tallyui/core';
 import { isPartlyPaid, type OpenSale } from '@tallyui/pos';
 import { cn } from '@tallyui/theme';
 import { CROSSFADE, EASE, NEW_TAB_WIDTH, PLUS_WIDTH } from '../lib/motion';
+import { spacePressProps } from '../lib/space-press';
 import { useReducedMotion } from '../lib/use-reduced-motion';
 import { useShortcut } from '../shell/shortcuts';
 import { Text } from '../ui/text';
@@ -94,6 +95,8 @@ export function OpenSaleTabs({ sales, currency, onSelect, onNew, className }: Op
       step(key === 'ArrowLeft' ? -1 : 1);
     }
   } : undefined;
+  // Already on the blank cart: + is a place, not an action (v2).
+  const pressNew = () => { if (!blank) onNew(); };
   return (
     <View testID="open-sale-tabs" className={cn('h-14 flex-row items-stretch border-t border-border bg-card', className)}
       {...{ onKeyDown } /* RN's View types lack onKeyDown; react-native-web passes it to the div. */}>
@@ -102,10 +105,12 @@ export function OpenSaleTabs({ sales, currency, onSelect, onNew, className }: Op
           const partly = isPartlyPaid(sale);
           const age = staleAge(sale.parkedAt, now);
           const status = `Partly paid · ${formatMoney({ amount: sale.balanceDueMinor, currency })} due`;
+          const select = () => onSelect(sale.id);
           return (
             <Pressable key={sale.id} testID={`open-sale-tab-${sale.id}`} ref={follow(sale.current)} accessibilityRole="tab"
-              accessibilityState={{ selected: sale.current }} aria-selected={sale.current} onPress={() => onSelect(sale.id)}
-              className={`h-full justify-center border-b-2 px-3 ${sale.current ? 'border-primary' : 'border-transparent'}`}>
+              accessibilityState={{ selected: sale.current }} aria-selected={sale.current} onPress={select}
+              className={`h-full justify-center border-b-2 px-3 ${sale.current ? 'border-primary' : 'border-transparent'}`}
+              {...spacePressProps(select)}>
               <Text testID={`open-sale-tab-${sale.id}-who`} numberOfLines={1}
                 className={sale.current ? 'font-semibold text-foreground' : 'font-medium text-muted-foreground'}>{who(sale)}</Text>
               {partly && !sale.current ? (
@@ -128,8 +133,7 @@ export function OpenSaleTabs({ sales, currency, onSelect, onNew, className }: Op
       </ScrollView>
       <Animated.View className="h-full overflow-hidden" style={{ width }}>
       <Pressable testID="new-sale-tab" ref={follow(blank)} accessibilityRole="tab" accessibilityLabel="New order" accessibilityState={{ selected: blank }} aria-selected={blank}
-        // Already on the blank cart: + is a place, not an action (v2).
-        onPress={() => { if (!blank) onNew(); }}
+        onPress={pressNew} {...spacePressProps(pressNew)}
         className={`h-full w-full flex-row items-center justify-center gap-1.5 px-3 ${blank ? 'border-b-2 border-primary' : ''}`}>
         <Text className={blank ? 'text-primary' : 'text-foreground'}>+</Text>
         {(blank || (!reduced && label)) && <Animated.View style={{ opacity: fade, flexShrink: 0 }}><Text testID="new-sale-tab-label" className="font-semibold">New</Text></Animated.View>}

@@ -368,8 +368,8 @@ const Item = React.forwardRef<View, ItemProps>(function Item(
         role="option"
         aria-selected={isSelected}
         onPress={onPress}
-        {...spacePressProps(onPress, props.disabled)}
         {...props}
+        {...spacePressProps(onPress, props.disabled, props.onKeyDown)}
       />
     </ItemContext.Provider>
   );

@@ -9,6 +9,7 @@ import { Pressable, Text, View } from 'react-native';
 import { useFormatMoney } from '@tallyui/core';
 import { daysOf, type SalesFigures } from '@tallyui/pos';
 import { cn } from '@tallyui/theme';
+import { spacePressProps } from '../lib/space-press';
 import { Card } from '../ui/card';
 import { dayLabel, type SalesFilters } from './filters-bar';
 
@@ -74,14 +75,15 @@ export function SalesHero({ figures, filters, onFiltersChange, currency }: Sales
       </View>
       {oneDay ? (
         <View className="flex-row gap-2">
-          {(['previous', 'week'] as const).map((compare) => (
-            <Pressable key={compare} testID={`hero-compare-${compare}`} accessibilityRole="radio"
+          {(['previous', 'week'] as const).map((compare) => {
+            const choose = () => onFiltersChange({ ...filters, compare });
+            return <Pressable key={compare} testID={`hero-compare-${compare}`} accessibilityRole="radio"
               accessibilityState={{ checked: filters.compare === compare }}
-              onPress={() => onFiltersChange({ ...filters, compare })}
+              onPress={choose} {...spacePressProps(choose)}
               className={cn('rounded-md border border-border px-3 py-1', filters.compare === compare && 'bg-muted')}>
               <Text className="text-sm text-foreground">{compareLabel({ ...filters, compare })}</Text>
-            </Pressable>
-          ))}
+            </Pressable>;
+          })}
         </View>
       ) : (
         <Text testID="hero-compare" className="text-sm text-muted-foreground">{label}</Text>

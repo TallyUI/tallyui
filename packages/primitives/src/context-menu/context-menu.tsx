@@ -327,8 +327,8 @@ const Item = React.forwardRef<View, ItemProps>(function Item(
       aria-disabled={disabled || undefined}
       onPress={onPress}
       disabled={disabled || undefined}
-      {...spacePressProps(onPress, disabled)}
       {...props}
+      {...spacePressProps(onPress, disabled, props.onKeyDown)}
     />
   );
 });
@@ -410,8 +410,8 @@ const CheckboxItem = React.forwardRef<View, CheckboxItemProps>(function Checkbox
         aria-disabled={disabled || undefined}
         onPress={onPress}
         disabled={disabled || undefined}
-        {...spacePressProps(onPress, disabled)}
         {...props}
+        {...spacePressProps(onPress, disabled, props.onKeyDown)}
       />
     </FormItemContext.Provider>
   );
@@ -486,8 +486,8 @@ const RadioItem = React.forwardRef<View, RadioItemProps>(function RadioItem(
         aria-disabled={disabled || undefined}
         onPress={onPress}
         disabled={disabled || undefined}
-        {...spacePressProps(onPress, disabled)}
         {...props}
+        {...spacePressProps(onPress, disabled, props.onKeyDown)}
       />
     </RadioItemContext.Provider>
   );
@@ -602,6 +602,7 @@ const SubTrigger = React.forwardRef<View, SubTriggerProps>(function SubTrigger(
       onPress={onPress}
       disabled={disabled || undefined}
       {...props}
+      {...spacePressProps(onPress, disabled, props.onKeyDown)}
     />
   );
 });

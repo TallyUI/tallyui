@@ -2,6 +2,7 @@ import type { JSX } from 'react';
 import { Pressable, Text, View, type ViewProps } from 'react-native';
 import { cn } from '@tallyui/theme';
 import type { CatalogueView } from '@tallyui/pos';
+import { spacePressProps } from '../lib/space-press';
 import { MinTargetBand } from '../scale/min-target';
 import { IconButton } from '../ui/icon-button';
 import { ViewGridIcon } from '../ui/icon/view-grid-icon';
@@ -46,9 +47,10 @@ export function ViewToggle({ value, onChange, labels, className, variant, ...vie
       {(['grid', 'table'] as const).map((view) => {
         const selected = value === view;
         const label = labels?.[view] ?? (view === 'grid' ? 'Grid' : 'Table');
+        const choose = () => { if (!selected) onChange(view); };
         return (
           <Pressable key={view} role="radio" aria-checked={selected} testID={`view-toggle-${view}`}
-            accessibilityLabel={label} onPress={() => { if (!selected) onChange(view); }}
+            accessibilityLabel={label} onPress={choose} {...spacePressProps(choose)}
             className={cn('px-3 py-2', view === 'grid' ? 'rounded-l-md' : 'rounded-r-md', selected ? 'bg-primary' : 'bg-card')}>
             <Text className={cn('text-sm font-medium', selected ? 'text-primary-foreground' : 'text-foreground')}>{label}</Text>
             <MinTargetBand />

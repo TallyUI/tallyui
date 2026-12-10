@@ -4,6 +4,7 @@ import * as React from 'react';
 import { Platform, Pressable, Text, View } from 'react-native';
 import { useFormatMoney, type Money } from '@tallyui/core';
 import { cn } from '@tallyui/theme';
+import { spacePressProps } from '../lib/space-press';
 import { useShortcut, type ShortcutId } from '../shell/shortcuts';
 import { CartNoteRow } from './cart-note-row';
 
@@ -72,12 +73,13 @@ export function CartFoot({ total, onCheckout, actions = [], note, disabled = fal
       {open && actions.length > 0 ? (
         <View ref={menu} role="menu" aria-label={MENU_LABEL} testID="cart-foot-menu"
           className="rounded-md border border-border bg-card p-1">
-          {actions.map((action, index) => (
-            <Pressable key={index} role="menuitem" className="min-h-11 justify-center rounded-sm px-3 py-2"
-              onPress={() => { setOpen(false); action.onPress(); }}>
+          {actions.map((action, index) => {
+            const run = () => { setOpen(false); action.onPress(); };
+            return <Pressable key={index} role="menuitem" className="min-h-11 justify-center rounded-sm px-3 py-2"
+              onPress={run} {...spacePressProps(run)}>
               <Text className={action.destructive ? 'text-destructive' : 'text-foreground'}>{action.label}</Text>
-            </Pressable>
-          ))}
+            </Pressable>;
+          })}
         </View>
       ) : null}
       <View className="flex-row gap-3">

@@ -63,8 +63,8 @@ const Root = React.forwardRef<View, RootProps>(function Root(
         aria-disabled={disabled || undefined}
         onPress={onPress}
         disabled={disabled || undefined}
-        {...spacePressProps(onPress, disabled)}
         {...props}
+        {...spacePressProps(onPress, disabled, props.onKeyDown)}
       />
     </RootContext.Provider>
   );

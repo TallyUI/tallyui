@@ -98,8 +98,8 @@ const Trigger = React.forwardRef<View, TriggerProps>(function Trigger(
       role="tab"
       onPress={onPress}
       disabled={disabled || undefined}
-      {...spacePressProps(onPress, disabled)}
       {...props}
+      {...spacePressProps(onPress, disabled, props.onKeyDown)}
     />
   );
 });

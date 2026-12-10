@@ -117,8 +117,8 @@ const Item = React.forwardRef<View, ItemProps>(function Item(
         aria-disabled={isDisabled || undefined}
         onPress={onPress}
         disabled={isDisabled || undefined}
-        {...spacePressProps(onPress, isDisabled)}
         {...props}
+        {...spacePressProps(onPress, isDisabled, props.onKeyDown)}
       />
     </ItemContext.Provider>
   );

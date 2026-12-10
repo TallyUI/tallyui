@@ -8,6 +8,7 @@ import { CustomerSelect } from './customer-select';
 import { useCustomerPages } from './use-customer-pages';
 import { GuestGlyph } from './customer-dropdown';
 import { CustomerForm, type CustomerFormValues } from './customer-form';
+import { spacePressProps } from '../lib/space-press';
 import type { TFunction } from 'i18next';
 import { useT } from '../i18n';
 
@@ -98,6 +99,7 @@ export function CustomerPicker({ search, browse, create, selected, onSelect, onE
     }
   }
 
+  const chooseGuest = () => { onSelect(null); setQuery(''); };
   return <View className={cn('gap-3', className)}>
     {selected && <View>
       <CustomerCard doc={selected} traits={customerTraits} />
@@ -111,7 +113,7 @@ export function CustomerPicker({ search, browse, create, selected, onSelect, onE
     {noResults && <Text className="text-sm text-muted-foreground">No customers found.</Text>}
     {error && <Text accessibilityRole="alert" className="text-sm text-destructive">{error}</Text>}
     {withGuest && <Pressable role="option" aria-selected={selected === null} testID="customer-picker-option-guest" accessibilityLabel="Guest"
-      onPress={() => { onSelect(null); setQuery(''); }} className="min-h-11 flex-row items-center gap-2 rounded-md px-2">
+      onPress={chooseGuest} {...spacePressProps(chooseGuest)} className="min-h-11 flex-row items-center gap-2 rounded-md px-2">
       <GuestGlyph />
       <Text className="text-foreground">Guest</Text>
     </Pressable>}
