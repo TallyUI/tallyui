@@ -43,7 +43,7 @@ export function CartNoteInput({
         {...viewProps}
       >
         <Text className="text-xs text-primary">
-          {addLabel ?? (label === undefined ? t('pos_cart.add_customer_note') : t('pos_cart.add_label', { label: label.toLowerCase() }))}
+          {addLabel ?? (label == null ? t('pos_cart.add_customer_note') : t('pos_cart.add_label', { label: label.toLowerCase() }))}
         </Text>
       </Pressable>
     );
