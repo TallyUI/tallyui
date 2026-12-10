@@ -52,7 +52,6 @@ const GIVE = 'Give back any of this you have not already given back.';
 const CLOSED_SESSION_NOTICE = "Taken in a session that has closed: a manager must settle this sale in the store's admin.";
 const legLabel = (method: string) => (method === 'cash' ? 'Cash' : 'Card');
 const legWording = (method: string, amount: string | undefined) => `${legLabel(method)} ${amount}: ${method === 'cash' ? 'hand it back from the drawer' : 'give it back on the card terminal'}`;
-const methodLabel = (method: string) => (method === 'cash' ? 'Cash' : 'Card terminal');
 const REOPEN_AGAIN_SENTENCE = "This order was changed in the online store after it was reopened here, so your change wasn't sent. Reopen the order and make the change again.";
 /** reopenRefusedOrder's refusal reasons as the cashier reads them. A Record, so a new pos ReopenRefusal fails typecheck until it has a sentence. */
 const REOPEN_REFUSAL_TEXT: Record<ReopenRefusal, string> = {
@@ -465,27 +464,27 @@ export function OrdersList({ orders, onRetry, formatDate = defaultFormatDate, fo
                 if (finishing) void cancelOnStore(order); else setAskingCancel(order);
               }} className="rounded-md border border-border px-4 py-2">
               <Text className="text-center font-semibold text-foreground">
-                {cancelState === 'busy' ? 'Cancelling on store…' : finishing ? 'Finish cancelling on store' : 'Cancel order on store'}
+                {t(cancelState === 'busy' ? 'orders.cancelling_on_store' : finishing ? 'orders.finish_cancelling' : 'orders.cancel_on_store')}
               </Text>
             </Pressable> : null}
             {cancellable && cancelState === 'failed' ? <Text testID={`order-${order.id}-cancel-on-store-error`} className="text-muted-foreground">
-              Could not reach the store. Try again.</Text> : null}
+              {t('orders.store_unreachable')}</Text> : null}
             {payable ? <Pressable accessibilityRole="button" testID={`order-${order.id}-pay-rest-on-store`} disabled={payState === 'busy'}
               onPress={() => {
                 if (paying.current.has(order.id)) return;
                 if (finishingPay) void payRestOnStore(order); else setAskingPay(order);
               }} className="rounded-md bg-primary px-4 py-2">
               <Text className="text-center font-semibold text-primary-foreground">
-                {payState === 'busy' ? 'Recording on store…' : finishingPay ? 'Finish recording on store' : 'Pay the rest on store'}
+                {t(payState === 'busy' ? 'orders.recording_on_store' : finishingPay ? 'orders.finish_recording' : 'orders.pay_rest_on_store')}
               </Text>
             </Pressable> : null}
             {payable && (payState === 'failed' || payState === 'unfinished') ? <Text testID={`order-${order.id}-pay-rest-on-store-error`} className="text-muted-foreground">
-              {payState === 'unfinished' ? "The store has not finished this order yet. Try again, or check it in the store's admin." : 'Could not reach the store. Try again.'}</Text> : null}
+              {t(payState === 'unfinished' ? 'orders.store_unfinished' : 'orders.store_unreachable')}</Text> : null}
             {reversible ? <Pressable accessibilityRole="button" testID={`order-${order.id}-reverse-on-store`} disabled={reverseState === 'busy'}
               onPress={() => { if (finishingReverse) void reverseOnStore(order); else setAskingReverse(order); }} className="rounded-md border border-border px-4 py-2">
-              <Text className="text-center font-semibold text-foreground">{reverseState === 'busy' ? 'Cancelling on store…' : finishingReverse ? 'Finish cancelling on store' : 'Give back and cancel'}</Text>
+              <Text className="text-center font-semibold text-foreground">{t(reverseState === 'busy' ? 'orders.cancelling_on_store' : finishingReverse ? 'orders.finish_cancelling' : 'orders.give_back_and_cancel')}</Text>
             </Pressable> : null}
-            {reversible && reverseState === 'failed' ? <Text testID={`order-${order.id}-reverse-on-store-error`} className="text-muted-foreground">Could not reach the store. Try again.</Text> : null}
+            {reversible && reverseState === 'failed' ? <Text testID={`order-${order.id}-reverse-on-store-error`} className="text-muted-foreground">{t('orders.store_unreachable')}</Text> : null}
             {/* Reopen needs a reopenable code, which Retry never resends (NOT_REQUEUEABLE), so the two never show together. */}
             {attention && order.reopenedAt !== undefined ? <>
               <Text testID={`order-${order.id}-reopened`} className="text-muted-foreground">{t('orders.reopened_parked')}</Text>
@@ -516,24 +515,24 @@ export function OrdersList({ orders, onRetry, formatDate = defaultFormatDate, fo
       </View>
     ))}
     {askingCancel && inOpenSession(askingCancel) ? ((reference) => <ConfirmDialog testID={`order-${askingCancel.id}-cancel-on-store-dialog`} tone="destructive" open
-      onOpenChange={(open) => { if (!open) setAskingCancel(null); }} title={`Cancel order #${reference} on the store?`}
-      description={`Order #${reference} is waiting on the online store with nothing paid. This cancels it there. The payments taken on this till stay as they are.`}
-      cancelLabel="Keep order" confirmLabel="Cancel order on store"
+      onOpenChange={(open) => { if (!open) setAskingCancel(null); }} title={t('orders.cancel_dialog_title', { reference })}
+      description={t('orders.cancel_dialog_description', { reference })}
+      cancelLabel={t('orders.keep_order')} confirmLabel={t('orders.cancel_on_store')}
       onConfirm={() => { setAskingCancel(null); void cancelOnStore(askingCancel); }} />)(storeOrderLeft(askingCancel)?.reference ?? orderReference(askingCancel)) : null}
     {askingPay ? ((reference, legs, stored) => <ConfirmDialog testID={`order-${askingPay.id}-pay-rest-on-store-dialog`} tone="default" open
-      onOpenChange={(open) => { if (!open) setAskingPay(null); }} title={`Record the rest of order #${reference} on the store?`}
+      onOpenChange={(open) => { if (!open) setAskingPay(null); }} title={t('orders.pay_dialog_title', { reference })}
       description={[...legs.filter((_leg, index) => !(stored?.kind === 'pay' && stored.payments?.length === legs.length && stored.payments[index].done))
-        .map((leg) => `${methodLabel(leg.method)} ${formatMoney({ amount: leg.amountMinor, currency: askingPay.currency })}, already taken on this till.`),
-        'No money is taken now.', onReverseOnStore && canReverseOnStore(askingPay) && inOpenSession(askingPay) ? GIVE_BACK_INSTEAD : GIVE_BACK].join('\n')}
-      cancelLabel="Keep as is" confirmLabel="Record on store"
+        .map((leg) => t('orders.pay_dialog_leg_taken', { method: t(leg.method === 'cash' ? 'common.cash' : 'pos_cart.card_terminal'), amount: formatMoney({ amount: leg.amountMinor, currency: askingPay.currency }) })),
+        t('orders.no_money_taken'), onReverseOnStore && canReverseOnStore(askingPay) && inOpenSession(askingPay) ? GIVE_BACK_INSTEAD : GIVE_BACK].join('\n')}
+      cancelLabel={t('orders.keep_as_is')} confirmLabel={t('orders.record_on_store')}
       onConfirm={() => { setAskingPay(null); void payRestOnStore(askingPay); }} />)(storeOrderLeft(askingPay)?.reference ?? orderReference(askingPay),
       // Only the legs still to record: the stored pay is index-aligned with them when the lengths match, as the outbox reuses it.
       unrecordedLegs(askingPay), askingPay.storeSettlement) : null}
     {askingReverse && inOpenSession(askingReverse) ? <ConfirmDialog testID={`order-${askingReverse.id}-reverse-on-store-dialog`} tone="destructive" open
-      onOpenChange={(open) => { if (!open) setAskingReverse(null); }} title={`Give the money back and cancel order #${storeOrderLeft(askingReverse)?.reference ?? orderReference(askingReverse)}?`}
+      onOpenChange={(open) => { if (!open) setAskingReverse(null); }} title={t('orders.reverse_dialog_title', { reference: storeOrderLeft(askingReverse)?.reference ?? orderReference(askingReverse) })}
       description={[...askingReverse.payments.map((leg) => `${legWording(leg.method, formatMoney({ amount: leg.amountMinor, currency: askingReverse.currency }))}.`),
-        'The store stops counting the payments it recorded and cancels the order.', 'Hand the money back once this till shows the order cancelled. If you already gave it back, go ahead.'].join('\n')}
-      cancelLabel="Keep order" confirmLabel="Give back and cancel" onConfirm={() => { setAskingReverse(null); void reverseOnStore(askingReverse); }} /> : null}
+        t('orders.reverse_dialog_stops'), t('orders.reverse_dialog_hand_back')].join('\n')}
+      cancelLabel={t('orders.keep_order')} confirmLabel={t('orders.give_back_and_cancel')} onConfirm={() => { setAskingReverse(null); void reverseOnStore(askingReverse); }} /> : null}
     {footer}
   </ScrollView>;
 }
