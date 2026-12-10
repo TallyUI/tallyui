@@ -23,7 +23,7 @@ const TABLE: Record<string, string> = {
   'parked_sales.title': 'Parked sales', 'parked_sales.close_panel': 'Close panel', 'parked_sales.park': 'Park this sale',
   'parked_sales.empty': 'No parked sales.', 'parked_sales.discard_confirm': 'Discard this parked sale?', 'parked_sales.discard': 'Discard',
   'parked_sales.resume_label': 'Resume parked sale', 'parked_sales.resume': 'Resume', 'parked_sales.discard_label': 'Discard parked sale',
-  'pos_cart.stale_hours': '{hours} h', 'pos_cart.guest_items': 'Guest · {items}', 'pos_cart.partly_paid_due': 'Partly paid · {amount} due',
+  'pos_cart.stale_hours': '{hours} h', 'pos_cart.guest_with': 'Guest · {what}', 'pos_checkout.chip_partly_paid': 'Partly paid · {due} due',
 };
 
 const src = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -47,7 +47,7 @@ const fr = { fr: {
   'parked_sales.title': 'Ventes en attente', 'parked_sales.close_panel': 'Fermer le panneau', 'parked_sales.park': 'Mettre la vente en attente',
   'parked_sales.empty': 'Aucune vente en attente.', 'parked_sales.discard_confirm': 'Supprimer cette vente en attente ?', 'parked_sales.discard': 'Supprimer',
   'parked_sales.resume_label': 'Reprendre la vente en attente', 'parked_sales.resume': 'Reprendre', 'parked_sales.discard_label': 'Supprimer la vente en attente',
-  'pos_cart.stale_hours': 'il y a {hours} h', 'pos_cart.guest_items': 'Client invité · {items}', 'pos_cart.partly_paid_due': 'Payé en partie, reste {amount}',
+  'pos_cart.stale_hours': 'il y a {hours} h', 'pos_cart.guest_with': 'Client invité · {what}', 'pos_checkout.chip_partly_paid': 'Partiellement payé · {due} restant',
 } };
 const eur = (amount: number) => formatMoney({ amount, currency: 'EUR' });
 
@@ -56,14 +56,14 @@ const LOCALES = [{
   title: 'Ventes en attente', close: 'Fermer le panneau', park: 'Mettre la vente en attente', empty: 'Aucune vente en attente.',
   confirm: 'Supprimer cette vente en attente ?', discard: 'Supprimer', cancel: 'Annuler', one: '1 article', three: '3 articles',
   resume: 'Reprendre', resumeLabel: 'Reprendre la vente en attente', discardLabel: 'Supprimer la vente en attente',
-  guest: 'Invité', guestOne: 'Client invité · Shirt', guestThree: 'Client invité · 3 articles',
-  due: (amount: number) => `Payé en partie, reste ${eur(amount)}`, age: 'il y a 5 h', newOrder: 'Nouvelle commande', newTab: 'Nouveau',
+  guest: 'Invité', guestOne: 'Client invité · Shirt', guestThree: 'Client invité · 3 articles', guestOneCount: 'Client invité · 1 article',
+  due: (amount: number) => `Partiellement payé · ${eur(amount)} restant`, age: 'il y a 5 h', newOrder: 'Nouvelle commande', newTab: 'Nouveau',
 }, {
   name: 'English is unchanged without a provider', wrap: (children: ReactNode) => <>{children}</>,
   title: 'Parked sales', close: 'Close panel', park: 'Park this sale', empty: 'No parked sales.',
   confirm: 'Discard this parked sale?', discard: 'Discard', cancel: 'Cancel', one: '1 item', three: '3 items',
   resume: 'Resume', resumeLabel: 'Resume parked sale', discardLabel: 'Discard parked sale',
-  guest: 'Guest', guestOne: 'Guest · Shirt', guestThree: 'Guest · 3 items',
+  guest: 'Guest', guestOne: 'Guest · Shirt', guestThree: 'Guest · 3 items', guestOneCount: 'Guest · 1 item',
   due: (amount: number) => `Partly paid · ${eur(amount)} due`, age: '5 h', newOrder: 'New order', newTab: 'New',
 }];
 
@@ -125,11 +125,12 @@ describe.each(LOCALES)('$name', (copy) => {
   it('OpenSaleTabs: guest, guest with one named item, guest with 3 items, a customer, and Partly paid on the chip and the open tab', () => {
     render(copy.wrap(<OpenSaleTabs currency="EUR" onSelect={vi.fn()} onNew={vi.fn()} sales={[
       sale('a', { itemCount: 0 }), sale('b', { firstItem: 'Shirt' }), sale('c', { itemCount: 3, firstItem: 'Shirt' }), sale('d', { customerName: 'Alice', itemCount: 2 }),
-      sale('e', { paidMinor: 1000, balanceDueMinor: 1250 }), sale('f', { paidMinor: 500, balanceDueMinor: 750, current: true }),
+      sale('e', { paidMinor: 1000, balanceDueMinor: 1250 }), sale('f', { paidMinor: 500, balanceDueMinor: 750, current: true }), sale('g', { itemCount: 1 }),
     ]} />));
     expect(screen.getByTestId('open-sale-tab-a-who').textContent).toBe(copy.guest);
     expect(screen.getByTestId('open-sale-tab-b-who').textContent).toBe(copy.guestOne);
     expect(screen.getByTestId('open-sale-tab-c-who').textContent).toBe(copy.guestThree);
+    expect(screen.getByTestId('open-sale-tab-g-who').textContent).toBe(copy.guestOneCount);
     expect(screen.getByTestId('open-sale-tab-d-who').textContent).toBe('Alice');
     expect(screen.getByTestId('open-sale-chip-e').textContent).toBe(copy.due(1250));
     expect(screen.getByTestId('open-sale-status-f').textContent).toBe(copy.due(750));

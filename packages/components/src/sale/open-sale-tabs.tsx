@@ -44,7 +44,7 @@ function who(sale: OpenSale, t: ReturnType<typeof useT>): string {
   if (sale.customerName) return sale.customerName;
   if (sale.itemCount === 0) return t('common.guest');
   const items = sale.itemCount === 1 && sale.firstItem ? sale.firstItem : t('pos_cart.items_count', { count: sale.itemCount });
-  return t('pos_cart.guest_items', { items });
+  return t('pos_cart.guest_with', { what: items });
 }
 
 /**
@@ -107,7 +107,7 @@ export function OpenSaleTabs({ sales, currency, onSelect, onNew, className }: Op
         {sales.map((sale) => {
           const partly = isPartlyPaid(sale);
           const age = staleAge(sale.parkedAt, now, t);
-          const status = t('pos_cart.partly_paid_due', { amount: formatMoney({ amount: sale.balanceDueMinor, currency }) });
+          const status = t('pos_checkout.chip_partly_paid', { due: formatMoney({ amount: sale.balanceDueMinor, currency }) });
           const select = () => onSelect(sale.id);
           return (
             <Pressable key={sale.id} testID={`open-sale-tab-${sale.id}`} ref={follow(sale.current)} accessibilityRole="tab"
