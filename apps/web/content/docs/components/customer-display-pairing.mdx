@@ -31,5 +31,5 @@ While the client starts, the screen shows a loader. Enter-code asks for the till
 | `client` | `{ phase: DisplayClientPhase; state: DisplayState }` | required | The client's view, from `useDisplayClient(client)` |
 | `onClaim` | `(code: string, displayName: string) => void` | required | Called by Pair with the trimmed code and name |
 | `onCancel` | `() => void` | required | Called by Cancel while waiting for the cashier's confirm |
-| `defaultName` | `string` | the catalogue's `customer_display.default_name` (`Customer display` in English) | The name field's starting value, e.g. the last name used. The default is translated when the screen starts; Pair sends the name as shown, and a stored name is never translated again (ADR-102 point 8) |
+| `defaultName` | `string` | the catalogue's `customer_display.default_name` (`Customer display` in English) | The name field's starting value, e.g. the last name used. The default is translated each time the code form appears; Pair sends the name as shown, and a stored name is never translated again (ADR-102 point 8) |
 | `className` | `string` | — | Extra classes for the screen's root |

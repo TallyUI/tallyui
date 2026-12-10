@@ -131,12 +131,11 @@ describe.each(LOCALES)('$name', ({ wrap, copy }) => {
     fireEvent.click(screen.getByTestId('display-pair'));
     expect(onClaim).toHaveBeenCalledWith('482913', 'Till 2 screen');
   });
-});
 
-it('D3: English with no provider and no defaultName sends "Customer display"', () => {
-  const onClaim = vi.fn();
-  render(<CustomerDisplayPairing client={{ phase: { phase: 'enter-code' }, state: initialDisplayState }} onClaim={onClaim} onCancel={vi.fn()} />);
-  type('display-code', '482913');
-  fireEvent.click(screen.getByTestId('display-pair'));
-  expect(onClaim).toHaveBeenCalledWith('482913', 'Customer display');
+  it("D3: a caller's empty defaultName wins too, so Pair waits for a name", () => {
+    show({ phase: 'enter-code' }, '');
+    type('display-code', '482913');
+    expect(value('display-name')).toBe('');
+    expect(screen.getByTestId('display-pair').getAttribute('aria-disabled')).toBe('true');
+  });
 });
