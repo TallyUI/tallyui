@@ -410,3 +410,18 @@ it('H30: a release whose write throws refuses, keeps the original, and stays arm
   expect(await release()).toEqual({ outcome: 'cancelled' });
   expect((await original()).payments.find(payment => payment.id === legId)).toMatchObject({ amountMinor: 0, holdCancelledMinor: 100 });
 });
+
+it('H31: park and resume forget an armed release', async () => {
+  const { sale, legId, cancelUnknown, release, original } = await reopened();
+  await cancelUnknown();
+  const id = sale.current.order.id;
+  await act(async () => { expect(await sale.current.park()).toBeNull(); });
+  await act(async () => { expect(await sale.current.resume(id)).toBeNull(); });
+  expect(await release()).toEqual({ outcome: 'refused', error: HOLD_RELEASE_UNCONFIRMED });
+  const hold = (await original()).payments.find(payment => payment.id === legId);
+  expect(hold).toMatchObject({ amountMinor: 100 });
+  expect(hold).not.toHaveProperty('holdCancelledMinor');
+  await cancelUnknown();
+  expect(await release()).toEqual({ outcome: 'cancelled' });
+  expect((await original()).payments.find(payment => payment.id === legId)).toMatchObject({ amountMinor: 0, holdCancelledMinor: 100 });
+});
