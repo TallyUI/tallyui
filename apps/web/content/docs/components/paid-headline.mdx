@@ -12,12 +12,13 @@ import { PaidHeadline, type PaidHeadlineTender } from '@tallyui/components';
 ## Usage
 
 ```tsx
+// A €12.50 sale paid €10.00 by card, then a €5.00 note for the rest.
 // Amounts arrive already formatted by the caller's money formatter.
 <PaidHeadline
   change="€2.50"
   tenders={[
     { key: 'p1', title: 'Card', amount: '€10.00' },
-    { key: 'p2', title: 'Cash', amount: '€5.00' },
+    { key: 'p2', title: 'Cash', amount: '€2.50' },
   ]}
 />
 ```
@@ -26,7 +27,7 @@ import { PaidHeadline, type PaidHeadlineTender } from '@tallyui/components';
 
 The large figure is the change, as Change and the amount, when `change` is set. Without it, the large figure reads Paid in full. When two or more tenders are passed, a smaller line underneath lists them in order as title and amount, separated by a dot. A single tender gets no line, so a card-only sale or an exact cash sale reads as the large figure alone.
 
-`PaidHeadline` does no money logic. It shows the strings it is given as they are, so the caller formats every amount with its own money formatter and decides which legs count as paid. `TenderPane` passes the legs that count toward the amount paid, in ledger order, and leaves out voided, failed and pending ones.
+`PaidHeadline` does no money logic. It shows the strings it is given as they are, so the caller formats every amount with its own money formatter and decides which legs count as paid. `TenderPane` passes the legs that count toward the amount paid, in ledger order, and leaves out every leg that is not captured (pending, authorized, failed or voided). Each amount is what that leg paid toward the sale, as its row in the payment list shows it, so a cash leg that gave change lists the part it covered, not the note handed over, and the listed amounts add up to the sale total.
 
 The test IDs are `paid-headline` on the root, `tender-change` or `tender-paid-in-full` on the large figure, and `tender-paid-tenders` on the tender line.
 
