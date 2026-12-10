@@ -73,6 +73,8 @@ export interface ReportOrder {
 export interface ReportRefund {
   id: string;
   orderId: string;
+  /** The parent order's store number (`StoreOrder.reference`), set by `useStoreRefundsInRange` when it fetched the parent; absent otherwise. */
+  orderReference?: string;
   /** ISO 8601 UTC instant the refund was made. */
   at: string;
   /** Zero or more. Gross, tax included. */

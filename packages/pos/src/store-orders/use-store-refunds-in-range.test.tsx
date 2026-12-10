@@ -134,14 +134,41 @@ describe('useStoreRefundsInRange', () => {
     expect(ids(result.current.refunds)).toEqual(['r1', 'r2', 'r3']);
   });
 
-  it('H6 fetches no order without a set scope field', async () => {
+  it('H6 without a set scope field fetches parent orders only for their numbers', async () => {
     for (const scope of [undefined, {}, { registerId: undefined }]) {
-      const { getOrders, connector } = fakeConnector([Promise.resolve(page([refund('r1', 'A'), refund('r2', 'B')]))], []);
+      const { getOrders, connector } = fakeConnector(
+        [Promise.resolve(page([refund('r1', 'A'), refund('r2', 'B'), refund('r3', 'C')]))],
+        [{ ...storeOrder('A'), reference: '1042' }, { ...storeOrder('B'), reference: '' }],
+      );
       const { result } = render(connector, { ...query, scope });
       await waitFor(() => expect(result.current.complete).toBe(true));
-      expect(ids(result.current.refunds)).toEqual(['r1', 'r2']);
-      expect(getOrders).not.toHaveBeenCalled();
+      expect(getOrders.mock.calls).toEqual([[context, ['A', 'B', 'C']]]);
+      const rows = result.current.refunds!;
+      expect(ids(rows)).toEqual(['r1', 'r2', 'r3']);
+      expect(result.current.unscoped).toEqual([]);
+      expect(rows[0].orderReference).toBe('1042');
+      for (const row of rows.slice(1)) expect('orderReference' in row).toBe(false);
     }
+  });
+
+  it('H6b counts every refund after a failed unscoped parent lookup and asks only for new ids on the next page', async () => {
+    const { getOrders, connector } = fakeConnector([
+      Promise.resolve(page([refund('r1', 'A')], { hasMore: true })),
+      Promise.resolve(page([refund('r2', 'A'), refund('r3', 'B')])),
+    ], [() => Promise.reject(new Error('order read failed')), () => Promise.resolve([])]);
+    const { result } = render(connector);
+    await waitFor(() => expect(result.current.complete).toBe(true));
+    expect(result.current.error).toBeNull();
+    expect(getOrders.mock.calls).toEqual([[context, ['A']], [context, ['B']]]);
+    expect(ids(result.current.refunds)).toEqual(['r1', 'r2', 'r3']);
+    for (const row of result.current.refunds!) expect('orderReference' in row).toBe(false);
+  });
+
+  it('H6c includes the store number of a parent that matches the scope', async () => {
+    const { connector } = fakeConnector([Promise.resolve(page([refund('r1', 'A')]))], [{ ...storeOrder('A', '5'), reference: '7' }]);
+    const { result } = render(connector, { ...query, scope: { registerId: '5' } });
+    await waitFor(() => expect(result.current.complete).toBe(true));
+    expect(result.current.refunds).toMatchObject([{ id: 'r1', orderReference: '7' }]);
   });
 
   it('H7 makes every scoped refund unscoped when the connector has no getOrders', async () => {

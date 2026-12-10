@@ -80,13 +80,14 @@ async function readPages(
  * - One id set covers refunds and orphans; the first copy stays. `unreadable` sums page 1's and each later page's
  *   that adds a new id. A `hasMore: true` page that adds no new id stops the read with an `Error`.
  * - Each fresh refund is sorted into exactly one place, so none is in two of `refunds`, `unscoped`, `otherCurrency`
- *   and `orphans`. With a set `scope` field, each page's not-yet-asked orders are fetched with one `getOrders` call:
+ *   and `orphans`. When `getOrders` exists, each page fetches its not-yet-asked parent orders for their numbers.
+ *   Without a set `scope` field, a failed fetch only leaves the numbers out. With a set field,
  *   an order not returned (or no `getOrders`) makes the refund `unscoped`; an order with a different value in any set
  *   field puts it outside the report, in no list; else an order missing a set field makes it `unscoped`. Then a
  *   refund in `query.currency` is counted in `refunds`, in the store's order; any other goes to `otherCurrency`, one
  *   row per currency, sorted by code. `orphans` are kept as they come. Only `refunds` is ever summed.
  * - A page with `hasMore: false`, its orders resolved, finishes: `complete: true`, `progress: null`. Any other
- *   rejection, from `listRefunds` or `getOrders`, stops the read: `error` is it, `progress` is `null`, what was
+ *   rejection, from `listRefunds` or a scoped `getOrders`, stops the read: `error` is it, `progress` is `null`, what was
  *   counted stays.
  * - Pass `refunds` to `salesFigures` only once `complete` is `true`. While `progress` is set the list is partial.
  *   After an `error` it is partial and `complete` stays `false`: the report shows the error and gives no refund
@@ -122,10 +123,13 @@ export function useStoreRefundsInRange(
       const fresh = page.refunds.filter(take);
       const orphans = page.orphans.filter(take);
       if (page.hasMore && fresh.length + orphans.length === 0) throw new Error(STALLED);
-      if (scope.length && connector.getOrders) {
+      if (connector.getOrders) {
         const ids = [...new Set(fresh.map((refund) => refund.orderId))].filter((id) => !asked.has(id));
         ids.forEach((id) => asked.add(id));
-        if (ids.length) for (const order of await connector.getOrders(context, ids)) orders.set(order.id, order);
+        if (ids.length) {
+          const parents = connector.getOrders(context, ids);
+          for (const order of await (scope.length ? parents : parents.catch(() => []))) orders.set(order.id, order);
+        }
         if (!live) return;
       }
       const refunds = [...current.refunds];
@@ -139,6 +143,7 @@ export function useStoreRefundsInRange(
         }
         if (refund.currency === q.currency) {
           refunds.push({ id: refund.id, orderId: refund.orderId, at: refund.refundedAt, amountMinor: refund.amountMinor,
+            ...(typeof order?.reference === 'string' && order.reference !== '' ? { orderReference: order.reference } : {}),
             ...(typeof refund.reason === 'string' && refund.reason.trim() ? { reason: refund.reason } : {}) });
           continue;
         }
