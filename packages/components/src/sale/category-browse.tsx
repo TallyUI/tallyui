@@ -4,11 +4,13 @@ import type { ProductCategory } from '@tallyui/core';
 import { CategoryTile } from '../product/category-tile';
 import { CROSSFADE, EASE } from '../lib/motion';
 import { useCategoryDeal } from './category-deal';
+import { useT } from '../i18n';
 
 export function CategoryBrowseGrid({ categories, counts, total, columns, onOpen }: {
   categories: ProductCategory[]; counts: ReadonlyMap<string, number>; total: number; columns: number;
   onOpen: (id: string | null, node: View | undefined) => void;
 }) {
+  const t = useT();
   // v2 term-tree.ts hides a term with no products; the All tile always shows.
   const shown = categories.filter((category) => (counts.get(category.id) ?? 0) > 0);
   // After a gather, every tile but the one the level went home to fades in; that one shows at once.
@@ -28,7 +30,7 @@ export function CategoryBrowseGrid({ categories, counts, total, columns, onOpen 
     <ScrollView testID="category-browse" className="flex-1" contentContainerClassName="flex-row flex-wrap p-2">
       <View className="p-1" style={{ width: `${100 / columns}%` }}>
         <Animated.View {...box(null)}>
-          <CategoryTile testID="category-tile-all" name="All products" count={total} filled stacked mark="all" onPress={() => open(null)} />
+          <CategoryTile testID="category-tile-all" name={t('pos_products.browse_all_products')} count={total} filled stacked mark="all" onPress={() => open(null)} />
         </Animated.View>
       </View>
       {shown.map((category) => (
@@ -40,7 +42,7 @@ export function CategoryBrowseGrid({ categories, counts, total, columns, onOpen 
         </View>
       ))}
       <Text testID="category-browse-footer" className="w-full px-2 py-3 text-center text-sm text-muted-foreground">
-        {`${shown.length === 1 ? '1 category' : `${shown.length} categories`} · ${total === 1 ? '1 product' : `${total} products`}`}
+        {t('pos_products.root_tally', { terms: t('pos_products.n_categories', { count: shown.length }), products: t('pos_products.n_products', { count: total }) })}
       </Text>
     </ScrollView>
   );

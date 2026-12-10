@@ -8,6 +8,7 @@ import { TextClassContext } from '@tallyui/primitives';
 import { cn } from '@tallyui/theme';
 import { Combobox, ComboboxContent, ComboboxEmpty, ComboboxInput, ComboboxItem, ComboboxList, ComboboxTrigger } from '../ui/combobox';
 import { XIcon } from '../ui/icon/x-icon';
+import { useT } from '../i18n';
 
 export interface FilterOption { value: string; label: string }
 
@@ -27,12 +28,13 @@ export function Chip({ id, on, label, icon, onClear, trigger }: {
   icon?: ReactNode;
   id: string; on: boolean; label: string; onClear: () => void; trigger: (children: ReactNode) => ReactNode;
 }) {
+  const t = useT();
   const labelText = <Text className={cn('text-sm', on ? 'text-primary' : 'text-foreground')}>{label}</Text>;
   return (
     <View className={chipClass(on)}>
       {trigger(icon ? <View className="flex-row items-center gap-1.5">{icon}{labelText}</View> : labelText)}
       {on ? (
-        <Pressable testID={`${id}-remove`} role="button" accessibilityLabel="Remove" onPress={onClear}
+        <Pressable testID={`${id}-remove`} role="button" accessibilityLabel={t('common.remove')} onPress={onClear}
           hitSlop={8} className="min-h-11 min-w-8 items-center justify-center text-primary">
           <XIcon size={14} className="text-primary" />
         </Pressable>

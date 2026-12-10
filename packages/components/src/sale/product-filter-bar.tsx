@@ -5,6 +5,7 @@ import { ComboboxPill, PillIcon, type FilterOption, type PillMenuEvent } from '.
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '../ui/dropdown-menu';
 import { Text as MenuText } from '../ui/text';
 import { XIcon } from '../ui/icon/x-icon';
+import { useT } from '../i18n';
 
 export type { FilterOption };
 
@@ -23,10 +24,11 @@ export interface ProductFilters { inStock: boolean; featured: boolean; onSale: b
 export const DEFAULT_PRODUCT_FILTERS: ProductFilters = { inStock: true, featured: false, onSale: false };
 export const PRODUCT_FILTER_CHIPS: readonly ProductFilterChip[] = ['inStock', 'featured', 'onSale', 'category', 'tag', 'brand'];
 
-const LABELS: Record<ProductFilterChip, string> = {
-  inStock: 'In Stock', featured: 'Featured', onSale: 'On Sale', category: 'Category', tag: 'Tag', brand: 'Brand',
-};
-const SEARCH: Record<TermChip, string> = { category: 'Search categories', tag: 'Search tags', brand: 'Search brands' };
+// Catalogue keys, read through `t` at render.
+const LABELS = {
+  inStock: 'common.in_stock', featured: 'common.featured', onSale: 'common.on_sale', category: 'common.category', tag: 'common.tag', brand: 'common.brand',
+} as const satisfies Record<ProductFilterChip, string>;
+const SEARCH = { category: 'pos_products.search_categories', tag: 'pos_products.search_tags', brand: 'pos_products.search_brands' } as const satisfies Record<TermChip, string>;
 
 export interface ProductTermFilter {
   /** The app's terms for this taxonomy. */
@@ -117,19 +119,20 @@ function isToggle(chip: ProductFilterChip): chip is ToggleChip {
  * `wrap` lets the row wrap (v2 on a phone); `chipIcon` draws the app's glyph before a chip's label; `groupIcon` does the same for a term group pill.
  */
 export function ProductFilterBar({ value, onChange, chips = PRODUCT_FILTER_CHIPS, terms, termGroups, onTermPress, accessory, wrap, chipIcon, groupIcon, chipMenu, groupMenu, className }: ProductFilterBarProps) {
+  const t = useT();
   const shown = chips.filter((chip) => isToggle(chip) || terms?.[chip] || onTermPress);
   const iconFor = (id: string, on: boolean, node: ReactElement | null | undefined) =>
     node ? <PillIcon testID={`chip-icon-${id}`} on={on}>{node}</PillIcon> : null;
   const children = (
     <>
       {shown.map((chip) => {
-        const t = isToggle(chip) ? undefined : terms?.[chip];
-        if (t) {
+        const term = isToggle(chip) ? undefined : terms?.[chip];
+        if (term) {
           return (
             <ChipMenu key={chip} id={chip} items={chipMenu?.(chip)}>{(menu) => (
-            <ComboboxPill id={`filter-chip-${chip}`} offLabel={LABELS[chip]} placeholder={SEARCH[chip as TermChip]} {...menu}
-              icon={iconFor(chip, t.value !== undefined, chipIcon?.(chip))}
-              value={t.value} options={[...t.options]} onSearch={t.onSearch} onPick={t.onChange} onClear={() => t.onChange(undefined)} />
+            <ComboboxPill id={`filter-chip-${chip}`} offLabel={t(LABELS[chip])} placeholder={t(SEARCH[chip as TermChip])} {...menu}
+              icon={iconFor(chip, term.value !== undefined, chipIcon?.(chip))}
+              value={term.value} options={[...term.options]} onSearch={term.onSearch} onPick={term.onChange} onClear={() => term.onChange(undefined)} />
             )}</ChipMenu>
           );
         }
@@ -141,7 +144,7 @@ export function ProductFilterBar({ value, onChange, chips = PRODUCT_FILTER_CHIPS
             className={cn('min-h-11 flex-row items-center gap-1.5 rounded-full border px-3',
               on ? 'border-primary/30 bg-primary/10' : 'border-border bg-card')}>
             {iconFor(chip, on, chipIcon?.(chip))}
-            <Text className={cn('text-sm', on ? 'text-primary' : 'text-foreground')}>{LABELS[chip]}</Text>
+            <Text className={cn('text-sm', on ? 'text-primary' : 'text-foreground')}>{t(LABELS[chip])}</Text>
             {on && chip === 'inStock' ? <View className="text-primary"><XIcon size={14} className="text-primary" /></View> : null}
           </Pressable>
           )}</ChipMenu>
@@ -151,7 +154,7 @@ export function ProductFilterBar({ value, onChange, chips = PRODUCT_FILTER_CHIPS
         <ChipMenu key={`filter-chip-group-${group.id}`} id={`group-${group.id}`} items={groupMenu?.(group.id)}>{(menu) => (
         <ComboboxPill id={`filter-chip-group-${group.id}`} offLabel={group.label} {...menu}
           icon={iconFor(`group-${group.id}`, group.value !== undefined, groupIcon?.(group.id))}
-          placeholder={group.searchPlaceholder ?? `Search ${group.label}`} value={group.value} options={[...group.options]}
+          placeholder={group.searchPlaceholder ?? t('pos_products.search_group', { group: group.label })} value={group.value} options={[...group.options]}
           onSearch={group.onSearch} onPick={group.onChange} onClear={() => group.onChange(undefined)} />
         )}</ChipMenu>
       ))}

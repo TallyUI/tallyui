@@ -490,7 +490,7 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
   function variantRows(product: Doc) {
     const id = traits.getId(product);
     const variants = entries.filter((entry) => traits.getId(entry.product) === id);
-    if (variants.length === 0) return <Text className="px-3 py-1.5 text-sm text-muted-foreground">No variants to show.</Text>;
+    if (variants.length === 0) return <Text className="px-3 py-1.5 text-sm text-muted-foreground">{t('pos_products.no_variants_to_show')}</Text>;
     const picked = variantFilters[id] ?? {};
     const groups = (traits.getVariantOptions?.(product) ?? []).filter(({ values }) => values.length > 1);
     // A variant leaving a group unset fits any value of it; a picked group that draws no select no longer filters.
@@ -514,19 +514,19 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
               <SelectContent>
                 {['', ...values].map((value) => (
                   <SelectItem key={value} value={value} label={value || name}>
-                    <Text className="text-sm text-popover-foreground">{value || 'All'}</Text>
+                    <Text className="text-sm text-popover-foreground">{value || t('pos_products.variation_filter_all')}</Text>
                   </SelectItem>
                 ))}
               </SelectContent>
             </Select>
           ))}
         </View>
-        <IconButton size="sm" testID={`variation-filters-${id}-collapse`} accessibilityLabel="Collapse" onPress={() => toggleExpanded(id)}>
+        <IconButton size="sm" testID={`variation-filters-${id}-collapse`} accessibilityLabel={t('common.collapse')} onPress={() => toggleExpanded(id)}>
           <View className="text-muted-foreground" style={{ transform: [{ rotate: '180deg' }] }}><ChevronDownIcon size={18} className="text-muted-foreground" /></View>
         </IconButton>
       </View>
     );
-    if (matching.length === 0) return [bar, <Text key="none" className="px-3 py-1.5 text-sm text-muted-foreground">No variants match.</Text>];
+    if (matching.length === 0) return [bar, <Text key="none" className="px-3 py-1.5 text-sm text-muted-foreground">{t('pos_products.no_variants_match')}</Text>];
     return [bar, ...matching.map((entry) => (
       <View key={entry.variant.id} testID={`variation-row-${entry.variant.id}`} className="flex-row items-center gap-3 border-t border-border px-3 py-1.5">
         <View testID={`variation-row-${entry.variant.id}-chips`} className="min-w-0 flex-1 flex-row flex-wrap gap-1">
@@ -535,7 +535,7 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
         <Text className="text-sm text-foreground">{variantPriceLabel(entry.variant, currency) ?? '—'}</Text>
         <Text className="text-xs text-muted-foreground">{STOCK_STATUS_LABELS[entry.variant.stock.status] ?? STOCK_STATUS_LABELS.unknown}</Text>
         <View style={{ width: VARIANT_ADD_WIDTH }} className="flex-none items-center">
-          <IconButton testID={`variation-row-add-${entry.variant.id}`} accessibilityLabel="Add to cart" onPress={() => select(entry)}>
+          <IconButton testID={`variation-row-add-${entry.variant.id}`} accessibilityLabel={t('pos_products.add_to_cart')} onPress={() => select(entry)}>
             <View className="text-muted-foreground"><PlusIcon size={18} className="text-muted-foreground" /></View>
           </IconButton>
         </View>
@@ -576,19 +576,20 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
     setPopoverId(null);
   }
 
-  const emptyText = query.trim() ? `No products match "${query.trim()}".` : activeCategory ? `No products in ${activeCategory.name}.`
-    : (activeTerms.length > 0 || ((saleFiltered || featuredFiltered) && shown.length > 0)) && items === undefined ? 'No products match the picked filters.'
-    : stockFiltered && items === undefined && shown.length > 0 ? 'No products in stock.'
-    : isLoading ? 'Loading products…' : items !== undefined && shown.length > 0 ? 'No products match the picked filters.' : 'No products yet.';
+  const loadingText = t('pos_products.loading_products');
+  const emptyText = query.trim() ? t('pos_products.no_products_match_query', { query: query.trim() }) : activeCategory ? t('pos_products.no_products_in_category', { category: activeCategory.name })
+    : (activeTerms.length > 0 || ((saleFiltered || featuredFiltered) && shown.length > 0)) && items === undefined ? t('pos_products.no_products_match_filters')
+    : stockFiltered && items === undefined && shown.length > 0 ? t('pos_products.no_products_in_stock')
+    : isLoading ? loadingText : items !== undefined && shown.length > 0 ? t('pos_products.no_products_match_filters') : t('pos_products.catalogue_empty');
   // Where the text would say "Loading products…", v2 holds the screen in the shape of what is coming; the words stay
   // as the accessible label.
-  const showLoading = emptyText === 'Loading products…';
+  const showLoading = emptyText === loadingText;
   const poster = tileLayout === 'poster';
   // A poster row is a square the column's width, less the loading container's 8 px of horizontal padding (its p-1);
   // before the first layout (width 0) the card's row stands in.
   const loadingRow = poster && width > 0 ? Math.max(1, width - 8) / gridColumns : tileRow(fields);
   const emptyState = showLoading && state.view !== 'table' ? (
-    <View accessibilityLabel="Loading products…" aria-busy testID="catalogue-loading" className="flex-1 overflow-hidden p-1"
+    <View accessibilityLabel={loadingText} aria-busy testID="catalogue-loading" className="flex-1 overflow-hidden p-1"
       onLayout={(event) => setLoadingHeight(event.nativeEvent.layout.height)}>
       {Array.from({ length: skeletonCount(loadingHeight, loadingRow) }, (_, row) => (
         <View key={row} className="flex-row">
@@ -614,7 +615,7 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
     // A cleared box never waits.
     if (!searchDebounceMs || text === '') { setQuery(text); onQueryChange?.(text); }
     else pendingQuery.current = setTimeout(() => { setQuery(text); latestOnQueryChange.current?.(text); }, searchDebounceMs);
-  }} placeholder="Search or scan barcode / SKU" autoFocus
+  }} placeholder={t('pos_products.search_or_scan')} autoFocus
     onSubmitEditing={() => {
       const code = stripCodeAffixes(draft.trim(), codePrefix, codeSuffix);
       // Affixes came off and nothing gets selected: search for the stripped code, as v2's guardedSetSearch(code).
@@ -655,28 +656,28 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
         {(statusText || statusAccessory) ? (
           <View testID="catalogue-status-row" className="flex-row items-center gap-2">
             {statusText ? <Text className="flex-1 text-xs text-muted-foreground" numberOfLines={statusAccessory ? 1 : undefined}>
-              {statusText}{query.trim() ? ` · ${results.length.toLocaleString()} matching` : ''}
+              {statusText}{query.trim() ? ` · ${t('pos_products.matching_count', { matching: results.length.toLocaleString() })}` : ''}
             </Text> : null}
             {statusAccessory}
           </View>
         ) : null}
-        {showCategoryNav && !browsing ? <CategoryNav categories={[{ id: '', name: 'All products' }, ...categoryList]}
+        {showCategoryNav && !browsing ? <CategoryNav categories={[{ id: '', name: t('pos_products.browse_all_products') }, ...categoryList]}
           selectedId={activeCategory?.id ?? ''}
           onSelect={(id) => changeState({ type: 'setCategory', categoryId: id === '' ? null : id })} /> : null}
         {pickEntry ? (
-          <View accessibilityLabel="Choose options" className="gap-2">
+          <View accessibilityLabel={t('pos_products.choose_options')} className="gap-2">
             <Text className="font-semibold text-foreground">{pickEntry.variant.title ?? traits.getName(pickEntry.product)}</Text>
             <ProductVariantPicker options={anyGroups.map(({ name, values }) => ({ name, values }))} selected={picks} onSelect={setPicks} />
             <Pressable accessibilityRole="button" disabled={!allPicked} onPress={() => { onSelect({ ...pickEntry, picks }); closePicker(); }}
               className={`rounded-md border border-border bg-card px-4 py-3 ${allPicked ? '' : 'opacity-50'}`}>
-              <Text className="text-center text-foreground">Add to cart</Text>
+              <Text className="text-center text-foreground">{t('pos_products.add_to_cart')}</Text>
             </Pressable>
             <Pressable accessibilityRole="button" onPress={closePicker} className="rounded-md border border-border bg-card px-4 py-3">
-              <Text className="text-center text-foreground">Cancel</Text>
+              <Text className="text-center text-foreground">{t('common.cancel')}</Text>
             </Pressable>
           </View>
         ) : choices.length > 0 ? (
-          <View accessibilityLabel="Choose variant" className="gap-2">
+          <View accessibilityLabel={t('pos_products.choose_variant')} className="gap-2">
             {choices.map((entry) => (
               <Pressable key={entry.variant.id} accessibilityRole="button" onPress={() => select(entry)}
                 className="gap-1 rounded-md border border-border p-3">
@@ -687,7 +688,7 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
               </Pressable>
             ))}
             <Pressable accessibilityRole="button" onPress={() => setChooserId(null)} className="rounded-md border border-border bg-card px-4 py-3">
-              <Text className="text-center text-foreground">Cancel</Text>
+              <Text className="text-center text-foreground">{t('common.cancel')}</Text>
             </Pressable>
           </View>
         ) : null}
@@ -696,7 +697,7 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
       <DealStage>{(deal) => atRoot ? <CategoryBrowseGrid categories={categoryList} counts={counts} total={shown.length} columns={gridColumns}
         onOpen={(id, node) => deal.open(node, () => { setCrumbFocus(true); if (id === null) setAllOpen(true); else changeState({ type: 'setCategory', categoryId: id }); }, id)} /> : <LevelWrap level={!!level} onBack={() => deal.back(() => latestBack.current())}>
       {level && drillEntries.length === 0 ? <Breadcrumb testID="category-crumb" phone={phone} autoFocus={crumbFocus}
-        parents={[{ label: 'Categories', testID: 'category-crumb-root', onPress: () => deal.back(() => latestBack.current()) }]} here={activeCategory?.name ?? 'All products'} /> : null}
+        parents={[{ label: t('common.categories'), testID: 'category-crumb-root', onPress: () => deal.back(() => latestBack.current()) }]} here={activeCategory?.name ?? t('pos_products.browse_all_products')} /> : null}
       {state.view === 'table' ? (
         <ProductTable items={results} traits={traits} columns={columns} sort={state.sort} onSortChange={(sort) => changeState({ type: 'setSort', sort })}
           sortItems={false} onSelect={selectProduct} emptyState={emptyState} loading={showLoading}
@@ -708,7 +709,7 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
       ) : drillEntries.length > 0 ? <LevelWrap level onBack={() => setDrillId(null)}>
         {/* v2 drill-in.tsx:44-68: "Products › name" above the variant tiles; at phone width the Breadcrumb drops the separator. */}
         <Breadcrumb testID="products-breadcrumb" phone={phone} autoFocus
-          parents={[{ label: 'Products', testID: 'products-breadcrumb-back', onPress: () => setDrillId(null) }]}
+          parents={[{ label: t('pos_products.products_crumb'), testID: 'products-breadcrumb-back', onPress: () => setDrillId(null) }]}
           here={traits.getName(drillEntries[0].product)} />
         <ProductGrid numColumns={gridColumns} showUnsellable
         items={[{ id: 'parent' }, ...drillEntries.map((entry) => ({ id: `variant-${entry.variant.id}`, entry }))]}
@@ -725,7 +726,7 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
         renderItem={dealt((product: Doc) => {
           if (product === LEVEL_PARENT) return <CategoryTile testID="category-level-parent" back stacked accessibilityLabel={t('common.back')}
             {...(activeCategory ? { tintKey: activeCategory.id } : { filled: true })}
-            name={activeCategory?.name ?? 'All products'} imageUrl={activeCategory?.imageUrl}
+            name={activeCategory?.name ?? t('pos_products.browse_all_products')} imageUrl={activeCategory?.imageUrl}
             mark={activeCategory ? 'folder' : 'all'} count={results.length} onPress={() => deal.back(() => latestBack.current())} />;
           const id = traits.getId(product);
           const groups = variationsStyle === 'popover' ? popoverGroupsOf(product) : [];
@@ -798,9 +799,10 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
 // With `poster`, the words sit left over the picture's foot and the price is bold in the foreground colour, as v2's
 // tile-words.tsx; the struck was-price stays.
 function TileWords<Doc>({ doc, traits, fields, poster = false }: { doc: Doc; traits: ProductTraits<Doc>; fields: TileFields; poster?: boolean }) {
+  const t = useT();
   const sku = traits.getSku(doc);
   const facts = [
-    ['sku', fields.sku && sku ? `SKU ${sku}` : ''],
+    ['sku', fields.sku && sku ? t('pos_products.sku_value', { sku }) : ''],
     ['barcode', fields.barcode ? traits.getBarcode(doc) ?? '' : ''],
     ['categories', fields.categories ? traits.getCategoryNames(doc).join(', ') : ''],
   ].filter(([, text]) => text);

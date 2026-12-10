@@ -6,6 +6,7 @@ import { Icon } from '../ui/icon';
 import { CategoryIcon } from '../ui/icon/category-icon';
 import { ChevronLeftIcon } from '../ui/icon/chevron-left-icon';
 import { ViewGridIcon } from '../ui/icon/view-grid-icon';
+import { useT } from '../i18n';
 
 // Literal classes, so the stylesheet keeps them (v2 poster-tile/style.ts TINTS).
 const TINTS = ['bg-tile-tint-0', 'bg-tile-tint-1', 'bg-tile-tint-2', 'bg-tile-tint-3', 'bg-tile-tint-4', 'bg-tile-tint-5'] as const;
@@ -67,6 +68,7 @@ export interface CategoryTileProps {
  * lines with the count under it. The stack and the mark follow v2's `PosterTile` (poster-tile/index.tsx).
  */
 export function CategoryTile({ name, imageUrl, tintKey, filled = false, count, stacked = false, mark, back = false, accessibilityLabel, onPress, testID, className }: CategoryTileProps) {
+  const t = useT();
   const id = testID ?? 'category-tile';
   // Keyed by the URL, as v2's useTermPicture: a failed photo falls back to the initial, a new URL is tried.
   const [failed, setFailed] = useState<string | null>(null);
@@ -86,7 +88,7 @@ export function CategoryTile({ name, imageUrl, tintKey, filled = false, count, s
         )}
         <View className={cn('absolute inset-x-0 bottom-0 px-2.5 py-2', photo && 'bg-card/80')}>
           <Text className={cn('font-bold', filled ? 'text-primary-foreground' : 'text-foreground')} numberOfLines={2}>{name}</Text>
-          {count !== undefined && count > 0 ? <Text className={cn('text-xs', filled ? 'text-primary-foreground' : tinted ? 'text-foreground' : 'text-muted-foreground')}>{count === 1 ? '1 product' : `${count} products`}</Text> : null}
+          {count !== undefined && count > 0 ? <Text className={cn('text-xs', filled ? 'text-primary-foreground' : tinted ? 'text-foreground' : 'text-muted-foreground')}>{t('pos_products.n_products', { count })}</Text> : null}
         </View>
         {mark ? (
           <View testID={`${id}-mark`} aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants"

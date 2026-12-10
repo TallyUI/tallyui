@@ -4,6 +4,7 @@ import { cn } from '@tallyui/theme';
 import { spacePressProps } from '../lib/space-press';
 import { MinTargetBand, useMinTarget } from '../scale/min-target';
 import { usePointer } from '../scale/use-pointer';
+import { useT } from '../i18n';
 
 export interface CategoryItem {
   id: string;
@@ -26,6 +27,7 @@ export function CategoryNav({
   className,
   ...viewProps
 }: CategoryNavProps) {
+  const t = useT();
   const isHorizontal = orientation === 'horizontal';
   // A horizontal ScrollView clips its content: under a coarse pointer the row is the band's height, so no band is cut.
   const band = useMinTarget();
@@ -70,7 +72,7 @@ export function CategoryNav({
         contentContainerStyle={coarse ? { alignItems: 'center', minHeight: band } : undefined}
         className={className}
         role="radiogroup"
-        accessibilityLabel="Categories"
+        accessibilityLabel={t('common.categories')}
         {...viewProps}
       >
         {content}
@@ -79,7 +81,7 @@ export function CategoryNav({
   }
 
   return (
-    <View className={cn('gap-1 p-2', className)} role="radiogroup" accessibilityLabel="Categories" {...viewProps}>
+    <View className={cn('gap-1 p-2', className)} role="radiogroup" accessibilityLabel={t('common.categories')} {...viewProps}>
       {content}
     </View>
   );
