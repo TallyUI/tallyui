@@ -71,7 +71,7 @@ const page = await connector.listOrders?.(context, orderFiltersQuery(filters, 'A
 
 **A set pill.** It is highlighted, shows the picked option's label (or the raw value when it is not in the options), and has a Remove button that clears its field. Remove on the store pill clears both `storeId` and `createdVia`.
 
-**Pill icons.** `pillIcon` is called with each pill's key (`'status'`, `'paymentMethod'`, `'customer'`, `'cashier'`, `'store'`, `'register'` or `'date'`). An element it returns is drawn before that pill's label, coloured like the label: primary when the pill is set. Return `null` for a pill with no icon. The icon is hidden from screen readers, so the label alone names the pill. Without `pillIcon` no pill has an icon.
+**Pill icons.** `pillIcon` is called with each pill's key (`'status'`, `'paymentMethod'`, `'customer'`, `'cashier'`, `'store'`, `'register'` or `'date'`). An element it returns is drawn before that pill's label. A TallyUI icon takes the label's colour, primary when the pill is set; an icon from another set keeps its own colour. Return `null` for a pill with no icon. The icon is hidden from screen readers, so it never adds to what they read for the pill. Without `pillIcon` no pill has an icon.
 
 **Clear all.** A Clear all link shows when at least two pills differ from `initial`; the store pill counts once. It calls `onChange` with a copy of `initial`.
 

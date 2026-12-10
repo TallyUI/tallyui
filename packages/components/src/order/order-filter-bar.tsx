@@ -42,7 +42,7 @@ export interface OrderFilterBarProps {
   /** The customer and cashier pills search through these when given; otherwise they filter their options locally. */
   onCustomerSearch?(text: string): void;
   onCashierSearch?(text: string): void;
-  /** An app glyph element drawn before a pill's label, coloured like the label (primary when set). Null or absent draws none. */
+  /** An app glyph element drawn before a pill's label, TallyUI icons take the label's colour (primary when set), other icon sets keep their own. Null or absent draws none. */
   pillIcon?: (pill: OrderFilterPill) => ReactElement | null;
   /** IANA zone of the store, or 'device'. */
   timezone: string;
