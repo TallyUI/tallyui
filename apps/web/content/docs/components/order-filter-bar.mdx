@@ -71,6 +71,8 @@ const page = await connector.listOrders?.(context, orderFiltersQuery(filters, 'A
 
 **A set pill.** It is highlighted, shows the picked option's label (or the raw value when it is not in the options), and has a Remove button that clears its field. Remove on the store pill clears both `storeId` and `createdVia`.
 
+**Pill icons.** `pillIcon` is called with each pill's key (`'status'`, `'paymentMethod'`, `'customer'`, `'cashier'`, `'store'`, `'register'` or `'date'`). An element it returns is drawn before that pill's label. A TallyUI icon takes the label's colour, primary when the pill is set; an icon from another set keeps its own colour. Return `null` for a pill with no icon. The icon is hidden from screen readers, so it never adds to what they read for the pill. Without `pillIcon` no pill has an icon.
+
 **Clear all.** A Clear all link shows when at least two pills differ from `initial`; the store pill counts once. It calls `onChange` with a copy of `initial`.
 
 **What `onChange` gets.** Every pick or Remove calls `onChange` with the whole value: the current `value` with that one field set, or set to `undefined` when cleared. The bar never filters orders itself.
@@ -86,6 +88,7 @@ const page = await connector.listOrders?.(context, orderFiltersQuery(filters, 'A
 | `options` | `object`, see below | `{}` | The option list for each pill |
 | `onCustomerSearch` | `(text: string) => void` | — | Search customers on the host instead of filtering `options.customer` locally |
 | `onCashierSearch` | `(text: string) => void` | — | Search cashiers on the host instead of filtering `options.cashier` locally |
+| `pillIcon` | `(pill: OrderFilterPill) => ReactElement \| null` | — | An app glyph drawn before a pill's label. See Pill icons |
 | `timezone` | `string` | required | IANA zone of the store, or `'device'`. Used for the Today and Yesterday labels and the calendar's today |
 | `now` | `() => Date` | `() => new Date()` | The clock for the date pill |
 | `testID` | `string` | `'order-filter-bar'` | testID of the bar's container |
@@ -128,6 +131,13 @@ interface OrderFilterValue {
 
 ```ts
 type OrderFilterOption = { value: string; label: string };
+```
+
+### OrderFilterPill
+
+```ts
+/** The bar's pills, keyed for `pillIcon`. `store` is the Store / Created via pill. */
+export type OrderFilterPill = 'status' | 'paymentMethod' | 'customer' | 'cashier' | 'store' | 'register' | 'date';
 ```
 
 ### PaymentMethodKind

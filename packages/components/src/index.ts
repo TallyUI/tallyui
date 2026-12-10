@@ -192,6 +192,7 @@ export {
   OrderFilterBar,
   type OrderFilterBarProps,
   type OrderFilterOption,
+  type OrderFilterPill,
   type PaymentMethodKind,
   OrderTable,
   type OrderTableColumn,

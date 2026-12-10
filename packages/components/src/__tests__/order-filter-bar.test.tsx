@@ -1,9 +1,10 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import type { ReactElement } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { OrderFilterField } from '@tallyui/core';
 import type { OrderFilterValue } from '@tallyui/pos';
 import { PortalHost } from '@tallyui/primitives';
-import { OrderFilterBar, type OrderFilterBarProps } from '../order/order-filter-bar';
+import { OrderFilterBar, type OrderFilterBarProps, type OrderFilterPill } from '../order/order-filter-bar';
 import { rangeLabel } from '../reports/date-range-menu';
 
 afterEach(cleanup);
@@ -191,5 +192,88 @@ describe('OrderFilterBar', () => {
     const onChange = setup({ initial, value: { ...initial, status: 'completed', registerId: 'reg-1' } });
     press('orders-filter-clear-all');
     expect(onChange).toHaveBeenCalledExactlyOnceWith(initial);
+  });
+});
+
+// The className a component was given (react-native-web renders its own classes), read from the nearest composite fiber.
+function renderedClassName(node: Element) {
+  const key = Object.keys(node).find((name) => name.startsWith('__reactFiber$'))!;
+  type Fiber = { type?: unknown; memoizedProps?: { className?: string }; return?: Fiber };
+  let fiber = (node as unknown as Record<string, Fiber>)[key];
+  while (fiber && (typeof fiber.type === 'string' || fiber.memoizedProps?.className === undefined)) fiber = fiber.return!;
+  return fiber.memoizedProps?.className;
+}
+
+describe('OrderFilterBar pill icons', () => {
+  const IDS = ['order-filter-status', 'order-filter-payment-method', 'order-filter-customer', 'order-filter-cashier',
+    'order-filter-store', 'order-filter-register', 'order-filter-date'];
+  const LABELS = ['Status', 'Payment Method', 'Select Customer', 'Select Cashier', 'Created via', 'Select register', 'Date range'];
+  const PILLS: [OrderFilterPill, string][] = [['status', 'order-filter-status'], ['paymentMethod', 'order-filter-payment-method'],
+    ['customer', 'order-filter-customer'], ['cashier', 'order-filter-cashier'], ['store', 'order-filter-store'],
+    ['register', 'order-filter-register'], ['date', 'order-filter-date']];
+  const only = (key: OrderFilterPill, glyph: ReactElement = <span />) => (pill: OrderFilterPill) => (pill === key ? glyph : null);
+
+  it('P1: draws only the supplied status glyph, inside its chip and before the label', () => {
+    setup({ pillIcon: only('status', <span data-testid="glyph-status" />) });
+    const icon = screen.getByTestId('pill-icon-status');
+    expect(screen.getByTestId('order-filter-status').contains(icon)).toBe(true);
+    expect(icon.contains(screen.getByTestId('glyph-status'))).toBe(true);
+    expect(icon.compareDocumentPosition(screen.getByText('Status'))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(screen.getAllByTestId(/^pill-icon-/)).toEqual([icon]);
+  });
+
+  it.each([
+    ['no pillIcon', undefined],
+    ['a pillIcon returning null', () => null],
+  ])('P2: draws no icon with %s, and the chips are unchanged', (_name, pillIcon) => {
+    setup({ pillIcon });
+    expect(screen.queryAllByTestId(/^pill-icon-/)).toHaveLength(0);
+    expect(chipIds()).toEqual(IDS);
+    expect(chipIds().map((id) => screen.getByTestId(id!).textContent)).toEqual(LABELS);
+  });
+
+  it.each(PILLS)('P3: draws the %s icon inside %s', (key, chipId) => {
+    const pillIcon = vi.fn((_pill: OrderFilterPill) => <span />);
+    setup({ pillIcon });
+    expect(screen.getByTestId(chipId).contains(screen.getByTestId(`pill-icon-${key}`))).toBe(true);
+    expect(new Set(pillIcon.mock.calls.map(([pill]) => pill))).toEqual(new Set(PILLS.map(([pill]) => pill)));
+  });
+
+  it('P4: icons leave the chip ids and labels unchanged', () => {
+    setup({ pillIcon: () => <span /> });
+    expect(chipIds()).toEqual(IDS);
+    expect(chipIds().map((id) => screen.getByTestId(id!).textContent)).toEqual(LABELS);
+  });
+
+  it('P5: colours a set pill\'s icon primary and an unset one as the label', () => {
+    setup({ value: { status: 'completed' }, pillIcon: () => <span /> });
+    const on = renderedClassName(screen.getByTestId('pill-icon-status'))?.split(' ');
+    const off = renderedClassName(screen.getByTestId('pill-icon-paymentMethod'))?.split(' ');
+    expect(on).toContain('text-primary');
+    expect(off).not.toContain('text-primary');
+    expect(off).toContain('text-foreground');
+  });
+
+  it('P5b: colours the store icon primary when only createdVia is set, and the date icon when a range is set', () => {
+    setup({ value: { createdVia: 'checkout', dateRange: { from: '2026-11-09', to: '2026-11-09' } }, pillIcon: () => <span /> });
+    expect(renderedClassName(screen.getByTestId('pill-icon-store'))?.split(' ')).toContain('text-primary');
+    expect(renderedClassName(screen.getByTestId('pill-icon-date'))?.split(' ')).toContain('text-primary');
+  });
+
+  it('P6: keeps the glyph out of the accessible name', () => {
+    // The store trigger is a combobox, which ARIA never names from its content (jsdom gives it ""), so its icon is
+    // checked as hidden; the date trigger is a button, named from its content, so its name is checked.
+    const labelled = (pill: OrderFilterPill) => <span aria-label={pill === 'store' ? 'Store' : 'Calendar'} />;
+    setup({ pillIcon: (pill) => (pill === 'store' || pill === 'date' ? labelled(pill) : null) });
+    expect(screen.getByTestId('pill-icon-store').getAttribute('aria-hidden')).toBe('true');
+    expect(screen.getByTestId('order-filter-store').textContent).toBe('Created via');
+    expect(screen.getByRole('button', { name: 'Date range' })).toBe(screen.getByTestId('order-filter-date'));
+  });
+
+  it('P7: picks a status with an icon present', () => {
+    const onChange = setup({ pillIcon: only('status') });
+    press('order-filter-status');
+    press('order-filter-status-completed');
+    expect(onChange).toHaveBeenCalledExactlyOnceWith({ status: 'completed' });
   });
 });
