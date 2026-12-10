@@ -76,7 +76,7 @@ describe('Vendure product edit', () => {
   const signedIn = () => Response.json({ data: { activeAdministrator: { id: '1' } } });
   it.each(operations.flatMap(({ op, run }) => [
     { op, run, status: 401, probe: signedOut, error: ConnectorUnauthorizedError, expected: { status: 401 } },
-    { op, run, status: 403, probe: signedIn, error: ConnectorUnauthorizedError, expected: { status: 403, message: expect.stringContaining('CreateOrder') } },
+    { op, run, status: 403, probe: signedIn, error: ConnectorUnauthorizedError, expected: { status: 403, message: expect.stringContaining('(TallyPosSell, CreateOrder, UpdateCatalog, UpdateProduct)') } },
     { op, run, status: 403, probe: () => text('boom', 500), error: CustomerServiceError, expected: { code: 'server', status: 403 } },
   ]))('$op asks who is signed in on a $status (probe → $error.name)', async ({ run, status, probe, error, expected }) => {
     const { context, calls } = fixture(Response.json({}, { status }), probe());

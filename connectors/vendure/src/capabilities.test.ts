@@ -260,12 +260,12 @@ describe('readVendureCapabilities', () => {
     expect(spy.mock.calls[1]![1]!.headers).toMatchObject({ Authorization: 'Bearer tok' });
   });
 
-  it('throws forbidden naming CreateOrder on a 403 when the session is signed in (#279)', async () => {
+  it('throws forbidden naming every permission the route accepts on a 403 when the session is signed in (#279, #2085)', async () => {
     stubFetch(() => json({}, 403), () => json({ data: { activeAdministrator: { id: '1' } } }));
     const result = read();
     await expect(result).rejects.toBeInstanceOf(ConnectorUnauthorizedError);
     await expect(result).rejects.toMatchObject({ status: 403, code: 'forbidden' });
-    await expect(result).rejects.toThrow('the CreateOrder permission is missing');
+    await expect(result).rejects.toThrow('it has none of the permissions this route accepts (TallyPosSell, CreateOrder)');
   });
 
   it('gives undefined on a 403 when the session check itself fails', async () => {

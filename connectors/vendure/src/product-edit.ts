@@ -4,6 +4,9 @@ import { routeRefusal } from './session-probe';
 // The Vendure POS plugin's GET and POST /tally/v1/products/:id/edit (#2031). The plugin runs the compare-and-set in one
 // locked transaction, so this passes ADR-095's contract through and never reads before it writes.
 
+// The permissions the plugin's GET and POST /tally/v1/products/:id/edit accept (their @Allow, product-edit.controller.ts);
+// a signed-in 403 lacks all of them.
+const PRODUCT_EDIT_ACCEPTS = ['TallyPosSell', 'CreateOrder', 'UpdateCatalog', 'UpdateProduct'] as const;
 const NOT_FOUND = Symbol('not_found');
 const plain = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 
@@ -23,7 +26,7 @@ async function request(context: SyncContext, target: ProductEditTarget, change?:
     throw new CustomerServiceError('network', message);
   }
   if (response.status === 401 || response.status === 403) {
-    throw await routeRefusal(context, path, response.status)
+    throw await routeRefusal(context, path, response.status, PRODUCT_EDIT_ACCEPTS)
       ?? new CustomerServiceError('server', `Vendure refused ${path} and the session check failed (HTTP ${response.status})`, { status: response.status });
   }
   return response;

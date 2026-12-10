@@ -40,12 +40,13 @@ export async function forbiddenError(context: SyncContext, forbidden: Array<{ me
 }
 
 /**
- * A plugin route's 401/403 (#279): the route answers a dead session and a missing `CreateOrder` alike, so the probe decides.
- * A signed-out session is 401, a signed-in one lacks the permission (403), and a failed probe gives `undefined`.
+ * A plugin route's 401/403 (#279): the route answers a dead session and a missing permission alike, so the probe decides.
+ * A signed-out session is 401; a signed-in one has none of `accepts`, the permission names the route accepts (403, #2085);
+ * a failed probe gives `undefined`.
  */
-export async function routeRefusal(context: SyncContext, path: string, status: number): Promise<ConnectorUnauthorizedError | undefined> {
+export async function routeRefusal(context: SyncContext, path: string, status: number, accepts: readonly string[]): Promise<ConnectorUnauthorizedError | undefined> {
   const out = await signedOut(context);
   if (out === true) return new ConnectorUnauthorizedError(`Vendure refused ${path}: the session is signed out`, 401);
-  if (out === false) return new ConnectorUnauthorizedError(`Vendure refused ${path} although the session is signed in: the CreateOrder permission is missing (HTTP ${status})`, 403);
+  if (out === false) return new ConnectorUnauthorizedError(`Vendure refused ${path} although the session is signed in: it has none of the permissions this route accepts (${accepts.join(', ')}) (HTTP ${status})`, 403);
   return undefined;
 }

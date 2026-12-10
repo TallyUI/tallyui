@@ -450,8 +450,8 @@ export interface TallyConnector {
    * see `resolveCapabilities`.
    * It may throw when the store refuses the read. Medusa throws `SignInError` (`invalid_credentials`) for a 401; its
    * 403 gives `undefined`. Vendure throws `ConnectorUnauthorizedError` only once its sign-in probe settles the
-   * cause: `status: 401` when the session is signed out, `status: 403` when a signed-in administrator lacks the
-   * CreateOrder permission; a probe that fails gives `undefined`. Branch on the error's `code` (only
+   * cause: `status: 401` when the session is signed out, `status: 403` when a signed-in administrator has none of
+   * the permissions the capability route accepts (`TallyPosSell` or `CreateOrder`); a probe that fails gives `undefined`. Branch on the error's `code` (only
    * `unauthorized` or `invalid_credentials` means sign in again), never on its class.
    */
   capabilities?: (context: SyncContext) => Promise<ServerCapabilities | undefined>;
