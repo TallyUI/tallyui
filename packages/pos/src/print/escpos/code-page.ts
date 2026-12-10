@@ -3,24 +3,27 @@ import { formatMoney, moneyToMajor } from '@tallyui/core';
 /**
  * Character tables for ESC/POS text. WCPOS v2 (monorepo main) leaves the code page to
  * `@point-of-sale/receipt-printer-encoder`; here two fixed tables cover Latin receipts without a dependency.
- * `high` holds the characters for bytes 0x80-0xFF; `id` is the `ESC t n` table number.
+ * `high` holds the characters for bytes 0x80-0xFF; `id` is the `ESC t n` table number. `starId` is the Star
+ * `ESC GS t n` table number, from `codepageMappings['star-prnt'].star` in receipt-printer-encoder 4.0.1 (line 3501).
  */
 export const ESCPOS_CODE_PAGES = {
   cp437: {
     id: 0,
+    starId: 1,
     high: 'ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜ¢£¥₧ƒáíóúñÑªº¿⌐¬½¼¡«»░▒▓│┤╡╢╖╕╣║╗╝╜╛┐└┴┬├─┼╞╟╚╔╩╦╠═╬╧╨╤╥╙╘╒╓╫╪┘┌█▄▌▐▀'
       + 'αßΓπΣσµτΦΘΩδ∞φε∩≡±≥≤⌠⌡÷≈°∙·√ⁿ²■\u00A0',
   },
   // PC850 with the euro sign at 0xD5.
   cp858: {
     id: 19,
+    starId: 4,
     high: 'ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜø£Ø×ƒáíóúñÑªº¿®¬½¼¡«»░▒▓│┤ÁÂÀ©╣║╗╝¢¥┐└┴┬├─┼ãÃ╚╔╩╦╠═╬¤'
       + 'ðÐÊËÈ€ÍÎÏ┘┌█▄¦Ì▀ÓßÔÒõÕµþÞÚÛÙýÝ¯´\u00AD±‗¾¶§÷¸°¨·¹³²■\u00A0',
   },
 } as const;
 
 export type EscPosCodePageName = keyof typeof ESCPOS_CODE_PAGES;
-export interface EscPosCodePage { id: number; high: string }
+export interface EscPosCodePage { id: number; high: string; starId?: number }
 
 /** The named page; cp437 (ESC/POS table 0, the usual default) when the name is absent or unknown. */
 export function resolveCodePage(name?: string): EscPosCodePage {

@@ -4,7 +4,7 @@ import { parseXml } from '../../receipt-template/parse-xml';
 import { renderReceiptTemplate } from '../../receipt-template/render-template';
 import type { BarcodeNode, ColNode, DrawerConnector, QrcodeNode, ReceiptNode, ThermalNode } from '../../receipt-template/types';
 import { foldText, resolveCodePage } from './code-page';
-import { escpos, type EscPosBuilder } from './commands';
+import { printerCommands, type EscPosBuilder, type PrinterLanguage } from './commands';
 import { wrapText } from './encode';
 
 export interface RenderEscposOptions {
@@ -13,6 +13,7 @@ export interface RenderEscposOptions {
   /** Default true. `false` prints no `<cut>` node, wherever it sits (a printer profile's `autoCut: false`). */ cut?: boolean;
   /** Pulse the drawer when the template has no `<drawer>` node (v2 rule). Default false. */ openDrawer?: boolean;
   /** For `openDrawer` and for a `<drawer>` with no connector. Default 'pin2'. */ drawerConnector?: DrawerConnector;
+  /** The printer's language; default `'esc-pos'`. */ language?: PrinterLanguage;
 }
 interface Style { bold: boolean; underline: boolean; invert: boolean; width: number; height: number }
 type Align = 'left' | 'center' | 'right';
@@ -27,7 +28,7 @@ export function renderEscpos(ast: ReceiptNode, options: RenderEscposOptions = {}
   const page = resolveCodePage(options.codePage);
   const columns = options.columns ?? ast.paperWidth;
   const connector = options.drawerConnector ?? 'pin2';
-  const out = escpos(page).init().codePage();
+  const out = printerCommands(options.language, page).init().codePage();
   let [style, printed] = [PLAIN, PLAIN];
   let align: Align = 'left';
   let line: { text: string; style: Style }[] = [];
@@ -115,7 +116,7 @@ export function renderEscpos(ast: ReceiptNode, options: RenderEscposOptions = {}
     const print = (to: EscPosBuilder) => node.type === 'qrcode' ? to.qrcode(node.value, { size: node.size })
       : to.barcode(node.value, sym as 'code128' | 'ean13', { height: node.height, hri: 'below' });
     let native = sym === 'qrcode' || sym === 'code128' || sym === 'ean13';
-    try { if (native) print(escpos(page)); } catch (error) {
+    try { if (native) print(printerCommands(options.language, page)); } catch (error) {
       if (!(error instanceof RangeError)) throw error;
       native = false;
     }

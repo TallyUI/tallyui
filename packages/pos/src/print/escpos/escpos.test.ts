@@ -210,11 +210,20 @@ describe('createEscPosTransport', () => {
     expect((caught as PrintError).cause).toBe(cause);
   });
 
-  it('refuses a Star printer and a job with nothing to print', async () => {
-    const write = async () => undefined;
-    const star = createEscPosTransport({ sink: { write }, profile: { ...profile, language: 'star-line' } });
-    await expect(star.print({ id: 'a', kind: 'test', bytes: Uint8Array.from([1]) })).rejects.toMatchObject({ code: 'unsupported' });
-    const empty = createEscPosTransport({ sink: { write }, profile });
+  it('T3 prints a receipt to a Star printer in its language, and writes a bytes job as given', async () => {
+    const writes: Uint8Array[] = [];
+    const sink = { write: async (b: Uint8Array) => { writes.push(b); } };
+    const star = createEscPosTransport({ sink, profile: { ...profile, language: 'star-line' }, format });
+    const raw = Uint8Array.from([ESC, 0x40]);
+    await star.print({ id: 'a', kind: 'receipt', receipt: receipt() });
+    await star.print({ id: 'b', kind: 'test', bytes: raw });
+    expect(writes).toEqual([encodeEscPos(receipt(), { columns: 32, cut: false, ...format, language: 'star-line' }), raw]);
+    // Star's initialize (ESC @ CAN), not ESC/POS's ESC @ ESC M 0.
+    expect(Array.from(writes[0]!.slice(0, 3))).toEqual([ESC, 0x40, 0x18]);
+  });
+
+  it('refuses a job with nothing to print', async () => {
+    const empty = createEscPosTransport({ sink: { write: async () => undefined }, profile });
     await expect(empty.print({ id: 'b', kind: 'test', html: '<p/>' })).rejects.toBeInstanceOf(PrintError);
   });
 });
