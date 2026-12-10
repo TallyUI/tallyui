@@ -3,12 +3,13 @@
  * via, Register and Date range, with Clear all. Port of v2 `screens/main/orders/filter-bar.tsx` and its
  * `filter-bar/*-pill.tsx` (MIT, WCPOS); copy is v2's English (`core.json`). Presentational: the app passes the value,
  * the connector's `orderFilters` and every option list, so no platform's words live here.
+ * `pillIcon` draws the app's glyph before a pill's label, as `ProductFilterBar`'s `chipIcon` does.
  */
-import { Fragment, useState, type JSX, type ReactNode } from 'react';
+import { Fragment, useState, type JSX, type ReactElement, type ReactNode } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import type { OrderFilterField, PaymentKind } from '@tallyui/core';
 import { presetRange, type DayRange, type OrderFilterValue } from '@tallyui/pos';
-import { Chip, ComboboxPill, labelOf, TRIGGER_RESET, type FilterOption } from '../filter/filter-pills';
+import { Chip, ComboboxPill, labelOf, PillIcon, TRIGGER_RESET, type FilterOption } from '../filter/filter-pills';
 import { rangeLabel } from '../reports/date-range-menu';
 import { Button } from '../ui/button';
 import { Calendar } from '../ui/calendar';
@@ -17,6 +18,8 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectSepa
 import { Text as UIText } from '../ui/text';
 
 export type OrderFilterOption = FilterOption;
+/** The bar's pills, keyed for `pillIcon`. `store` is the Store / Created via pill. */
+export type OrderFilterPill = 'status' | 'paymentMethod' | 'customer' | 'cashier' | 'store' | 'register' | 'date';
 /** @deprecated Use `PaymentKind` from `@tallyui/core`; in core, `PaymentMethodKind` is the order's wire method. */
 export type PaymentMethodKind = PaymentKind;
 export interface OrderFilterBarProps {
@@ -39,6 +42,8 @@ export interface OrderFilterBarProps {
   /** The customer and cashier pills search through these when given; otherwise they filter their options locally. */
   onCustomerSearch?(text: string): void;
   onCashierSearch?(text: string): void;
+  /** An app glyph element drawn before a pill's label, coloured like the label (primary when set). Null or absent draws none. */
+  pillIcon?: (pill: OrderFilterPill) => ReactElement | null;
   /** IANA zone of the store, or 'device'. */
   timezone: string;
   now?: () => Date;
@@ -54,12 +59,12 @@ const changedCount = (value: OrderFilterValue, initial: OrderFilterValue) =>
   + (value.storeId !== initial.storeId || value.createdVia !== initial.createdVia ? 1 : 0)
   + (sameRange(value.dateRange, initial.dateRange) ? 0 : 1);
 
-function SelectPill({ id, offLabel, selected, onClear, children }: {
-  id: string; offLabel: string; selected?: OrderFilterOption; onClear: () => void; children: ReactNode;
+function SelectPill({ id, offLabel, selected, onClear, icon, children }: {
+  id: string; offLabel: string; selected?: OrderFilterOption; onClear: () => void; icon?: ReactNode; children: ReactNode;
 }) {
   return (
     <Select value={selected}>
-      <Chip id={id} on={!!selected} label={selected?.label ?? offLabel} onClear={onClear}
+      <Chip id={id} on={!!selected} label={selected?.label ?? offLabel} onClear={onClear} icon={icon}
         trigger={(label) => <SelectTrigger testID={id} className={TRIGGER_RESET}>{label}</SelectTrigger>} />
       <SelectContent testID={`${id}-menu`}>{children}</SelectContent>
     </Select>
@@ -74,8 +79,8 @@ function Item({ id, option, onPress }: { id: string; option: OrderFilterOption; 
   );
 }
 
-function DatePill({ value, onPick, onClear, timezone, now }: {
-  value?: DayRange; onPick: (range: DayRange) => void; onClear: () => void; timezone: string; now?: () => Date;
+function DatePill({ value, onPick, onClear, timezone, now, icon }: {
+  value?: DayRange; onPick: (range: DayRange) => void; onClear: () => void; timezone: string; now?: () => Date; icon?: ReactNode;
 }) {
   const id = 'order-filter-date';
   const [open, setOpen] = useState(false);
@@ -95,7 +100,7 @@ function DatePill({ value, onPick, onClear, timezone, now }: {
   };
   return (
     <Popover open={open} onOpenChange={openChange}>
-      <Chip id={id} on={!!value} label={label} onClear={onClear}
+      <Chip id={id} on={!!value} label={label} onClear={onClear} icon={icon}
         trigger={(text) => <PopoverTrigger testID={id} role="button" className="min-h-11 flex-row items-center web:focus:outline-none">{text}</PopoverTrigger>} />
       <PopoverContent testID={`${id}-popover`} align="start" className="w-auto p-2">
         <Calendar testID={`${id}-calendar`} mode="range" value={draft} onChange={setDraft} today={today.from} />
@@ -111,10 +116,14 @@ function DatePill({ value, onPick, onClear, timezone, now }: {
 }
 
 export function OrderFilterBar({
-  value, onChange, fields, initial = {}, options = {}, onCustomerSearch, onCashierSearch, timezone, now,
+  value, onChange, fields, initial = {}, options = {}, onCustomerSearch, onCashierSearch, pillIcon, timezone, now,
   testID = 'order-filter-bar',
 }: OrderFilterBarProps): JSX.Element {
   const has = (field: OrderFilterField) => fields.includes(field);
+  const iconFor = (pill: OrderFilterPill, on: boolean) => {
+    const node = pillIcon?.(pill);
+    return node ? <PillIcon testID={`pill-icon-${pill}`} on={on}>{node}</PillIcon> : null;
+  };
   const set = (patch: OrderFilterValue) => onChange({ ...value, ...patch });
   const option = (list: OrderFilterOption[] | undefined, v: string | undefined) => (v === undefined ? undefined : { value: v, label: labelOf(list, v) });
   const changed = changedCount(value, initial);
@@ -131,13 +140,13 @@ export function OrderFilterBar({
       <ScrollView horizontal showsHorizontalScrollIndicator={false} className="flex-1" contentContainerClassName="flex-row items-center gap-2">
         {has('status') && options.status?.length ? (
           <SelectPill id="order-filter-status" offLabel="Status" selected={option(options.status, value.status)}
-            onClear={() => set({ status: undefined })}>
+            icon={iconFor('status', value.status !== undefined)} onClear={() => set({ status: undefined })}>
             {options.status.map((o) => <Item key={o.value} id="order-filter-status" option={o} onPress={() => set({ status: o.value })} />)}
           </SelectPill>
         ) : null}
         {has('paymentMethod') ? (
           <SelectPill id="order-filter-payment-method" offLabel="Payment Method" selected={option(payment, value.paymentMethod)}
-            onClear={() => set({ paymentMethod: undefined })}>
+            icon={iconFor('paymentMethod', value.paymentMethod !== undefined)} onClear={() => set({ paymentMethod: undefined })}>
             {paymentGroups.length === 0 ? (
               <Text className="px-2 py-1.5 text-sm text-muted-foreground">No payment methods found</Text>
             ) : paymentGroups.map((group, i) => (
@@ -152,15 +161,17 @@ export function OrderFilterBar({
         ) : null}
         {has('customerId') && (customers.length > 0 || onCustomerSearch) ? (
           <ComboboxPill id="order-filter-customer" offLabel="Select Customer" placeholder="Search Customers" value={value.customerId}
-            options={customers} onSearch={onCustomerSearch} onPick={(v) => set({ customerId: v })} onClear={() => set({ customerId: undefined })} />
+            options={customers} onSearch={onCustomerSearch} onPick={(v) => set({ customerId: v })} onClear={() => set({ customerId: undefined })}
+            icon={iconFor('customer', value.customerId !== undefined)} />
         ) : null}
         {has('cashierId') && (cashiers.length > 0 || onCashierSearch) ? (
           <ComboboxPill id="order-filter-cashier" offLabel="Select Cashier" placeholder="Search Cashiers" value={value.cashierId}
-            options={cashiers} onSearch={onCashierSearch} onPick={(v) => set({ cashierId: v })} onClear={() => set({ cashierId: undefined })} />
+            options={cashiers} onSearch={onCashierSearch} onPick={(v) => set({ cashierId: v })} onClear={() => set({ cashierId: undefined })}
+            icon={iconFor('cashier', value.cashierId !== undefined)} />
         ) : null}
         {viaGroup.length > 0 || storeGroup.length > 0 ? (
           <SelectPill id="order-filter-store" offLabel="Created via" selected={storeSelected}
-            onClear={() => set({ storeId: undefined, createdVia: undefined })}>
+            icon={iconFor('store', !!storeSelected)} onClear={() => set({ storeId: undefined, createdVia: undefined })}>
             {viaGroup.length > 0 ? (
               <SelectGroup testID="order-filter-store-created-via">
                 <SelectLabel className="pl-2">Created via</SelectLabel>
@@ -178,13 +189,13 @@ export function OrderFilterBar({
         ) : null}
         {has('registerId') && options.register?.length ? (
           <SelectPill id="order-filter-register" offLabel="Select register" selected={option(options.register, value.registerId)}
-            onClear={() => set({ registerId: undefined })}>
+            icon={iconFor('register', value.registerId !== undefined)} onClear={() => set({ registerId: undefined })}>
             {options.register.map((o) => <Item key={o.value} id="order-filter-register" option={o} onPress={() => set({ registerId: o.value })} />)}
           </SelectPill>
         ) : null}
         {has('dateRange') ? (
           <DatePill value={value.dateRange} onPick={(range) => set({ dateRange: range })} onClear={() => set({ dateRange: undefined })}
-            timezone={timezone} now={now} />
+            timezone={timezone} now={now} icon={iconFor('date', !!value.dateRange)} />
         ) : null}
       </ScrollView>
       {changed >= 2 ? (

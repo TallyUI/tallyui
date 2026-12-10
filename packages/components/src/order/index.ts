@@ -9,7 +9,7 @@ export {
 export { RefundForm, type RefundFormProps, type RefundFormValue } from './refund-form';
 export { RefundModal, type RefundModalProps } from './refund-modal';
 export { RefundNeedsAdminNotice, type RefundNeedsAdminNoticeProps } from './refund-needs-admin-notice';
-export { OrderFilterBar, type OrderFilterBarProps, type OrderFilterOption, type PaymentMethodKind } from './order-filter-bar';
+export { OrderFilterBar, type OrderFilterBarProps, type OrderFilterOption, type OrderFilterPill, type PaymentMethodKind } from './order-filter-bar';
 export { OrderTable, type OrderTableColumn, type OrderTableProps, type OrderTableSort } from './order-table';
 export { useStoreOrderColumns, DEFAULT_STORE_ORDER_COLUMNS, type StoreOrderColumnsOptions } from './store-order-columns';
 export { useRowKeyboard, type RowKeyboard } from './use-row-keyboard';
