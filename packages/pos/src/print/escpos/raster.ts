@@ -26,10 +26,11 @@ export function thermalImageKey(src: string, width: number): string {
   return `image:${width}:${src}`;
 }
 
-/** The image at `width` dots (default its own, at most `maxDots`), dithered to 1 bit; undefined when it has no pixels. */
+/** The image at `width` dots (default its own, at most `maxDots`), dithered to 1 bit; undefined when it has no pixels, or fewer data bytes than width × height × 4. */
 export function rasterizeImage(pixels: RgbaPixels, options: { width?: number; maxDots: number }): ThermalBitmap | undefined {
   const { width: naturalWidth, height: naturalHeight, data } = pixels;
   if (!naturalWidth || !naturalHeight) return undefined;
+  if (data.length < naturalWidth * naturalHeight * 4) return undefined;
   // v2 thermal-raster.native.ts sizing, then thermal-raster-shared.ts `normalizeThermalImageSize`.
   let w = Math.min(options.width || naturalWidth, options.maxDots);
   let h = (naturalHeight * w) / naturalWidth;

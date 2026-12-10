@@ -7,7 +7,7 @@
  * `escpos()`'s, from the helpers in `commands.ts`.
  */
 import { resolveCodePage, type EscPosCodePage } from './code-page';
-import { barcodeData, codes, fit, pageBytes, qrData, type EscPosBuilder } from './commands';
+import { barcodeData, checkBitmap, codes, fit, pageBytes, qrData, type EscPosBuilder } from './commands';
 
 const ESC = 0x1b;
 const GS = 0x1d;
@@ -87,7 +87,9 @@ function star(page: EscPosCodePage, autoFlush: boolean): EscPosBuilder {
     // `image()`, lines 1151-1212: line spacing none (ESC 0, line 818), then per 24-row band ESC X with the width in
     // dots and three bytes per column (rows +0..7, +8..15, +16..23, top pixel in the MSB; rows past the end white),
     // ended by the newline; then the default line spacing (ESC z 1, line 808).
-    image: ({ width, height, data }) => {
+    image: (bitmap) => {
+      checkBitmap(bitmap);
+      const { width, height, data } = bitmap;
       const black = (x: number, y: number) => y < height && (data[y * (width >> 3) + (x >> 3)] >> (7 - (x & 7))) & 1;
       const bytes = [ESC, 0x30];
       for (let y = 0; y < height; y += 24) {

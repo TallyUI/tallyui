@@ -8,6 +8,7 @@ import {
 } from '../../index';
 import { prepareThermalImages, thermalTemplateImages } from './prepare-images';
 import { maxImageDots, rasterizeImage, thermalImageKey } from './raster';
+import { renderEscpos } from './render-escpos';
 
 const black = (width: number, height: number): RgbaPixels => ({
   width, height, data: Uint8ClampedArray.from({ length: width * height * 4 }, (_, i) => (i % 4 === 3 ? 255 : 0)),
@@ -46,6 +47,15 @@ describe('prepareThermalImages', () => {
     await vi.advanceTimersByTimeAsync(1);
     expect(Object.keys(await pending)).toEqual(['image:8:ok.png']);
     expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('P1 skips a load whose data is shorter than width × height × 4, so the render prints nothing for it', async () => {
+    const short = black(16, 16);
+    const load = async () => ({ ...short, data: short.data.subarray(0, 16 * 16 * 3) });
+    const template = '<receipt><image src="short.png" width="16"/></receipt>';
+    const images = await prepareThermalImages(parseXml(template), { load });
+    expect(images).toEqual({});
+    expect(renderEscpos(parseXml(template), { images })).toEqual(renderEscpos(parseXml('<receipt></receipt>')));
   });
 
   it('P1 caps the width by columns: 32 columns is 384 dots', async () => {

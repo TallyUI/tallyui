@@ -173,6 +173,32 @@ describe('Star builders', () => {
     expect(list(starLine().cut().image(image)).slice(-3)).toEqual([ESC, 0x7a, 0x01]);
     expect(list(starPrnt().image(image).cut()).slice(-3)).toEqual([ESC, 0x64, 1]);
   });
+
+  it('B9 image at 576 dots: ESC X 40 02, pixel x = 9 in column 9\'s first byte, MSB', () => {
+    // Row 0, x = 9: byte 9 >> 3 = 1, bit 9 & 7 = 1 from the MSB, so 0x40. 576 = 0x0240, little-endian 40 02.
+    const data = new Uint8Array(72);
+    data[1] = 0x40;
+    const columns = Array.from({ length: 576 }, (_, x) => (x === 9 ? [0x80, 0, 0] : [0, 0, 0]));
+    const out = list(starLine().image({ width: 576, height: 1, data }));
+    expect(out.slice(0, 6)).toEqual([ESC, 0x30, ESC, 0x58, 0x40, 0x02]);
+    expect(out.slice(6, 6 + 576 * 3)).toEqual(columns.flat());
+    expect(out.slice(6 + 9 * 3, 6 + 9 * 3 + 3)).toEqual([0x80, 0, 0]);
+    expect(out.slice(6 + 576 * 3)).toEqual([0x0a, 0x0d, ESC, 0x7a, 0x01]);
+    expect(out.length).toBe(6 + 576 * 3 + 5);
+  });
+
+  // checkBitmap: a bad bitmap throws before any byte, so the printer never reads the next commands as image data.
+  it.each([
+    ['width 10', { width: 10, height: 2, data: new Uint8Array(4) }],
+    ['width 0', { width: 0, height: 2, data: new Uint8Array(4) }],
+    ['data one byte short', { width: 16, height: 2, data: new Uint8Array(3) }],
+  ])('B10 image refuses %s and writes nothing, in both languages', (_, bitmap) => {
+    for (const builder of [starPrnt, starLine]) {
+      const b = builder().init();
+      expect(() => b.image(bitmap)).toThrow(RangeError);
+      expect(b.bytes()).toEqual(builder().init().bytes());
+    }
+  });
 });
 
 describe('printerCommands', () => {

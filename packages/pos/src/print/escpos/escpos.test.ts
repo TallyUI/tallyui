@@ -317,4 +317,11 @@ describe('escpos builder codes', () => {
     expect(out.slice(8, 263)).toEqual(Array.from(data.slice(0, 255)));
     expect(out.slice(263)).toEqual([GS, 0x76, 0x30, 0x00, 0x01, 0x00, 0x01, 0x00, 0xff]);
   });
+
+  // checkBitmap: a bad bitmap throws before any byte, so the printer never reads the next commands as image data.
+  it.each([
+    ['width 10', { width: 10, height: 2, data: new Uint8Array(4) }],
+    ['width 0', { width: 0, height: 2, data: new Uint8Array(4) }],
+    ['data one byte short', { width: 16, height: 2, data: new Uint8Array(3) }],
+  ])('B12 image refuses %s and writes nothing', (_, bitmap) => refuses((b) => b.image(bitmap)));
 });

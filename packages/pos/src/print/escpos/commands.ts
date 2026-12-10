@@ -102,6 +102,15 @@ export function qrData(value: string): number[] {
   return data;
 }
 
+/** Throws a RangeError unless the bitmap's width is a positive multiple of 8 and its data holds width / 8 × height bytes. */
+export function checkBitmap({ width, height, data }: ThermalBitmap): void {
+  if (!Number.isInteger(width) || width <= 0 || width % 8 !== 0) {
+    throw new RangeError('image: width must be a positive multiple of 8');
+  }
+  if (!Number.isInteger(height) || height <= 0) throw new RangeError('image: height must be a positive integer');
+  if (data.length < (width / 8) * height) throw new RangeError('image: data shorter than width / 8 × height bytes');
+}
+
 export function escpos(page: EscPosCodePage = resolveCodePage()): EscPosBuilder {
   const out: number[] = [];
   const clamp = (n: number) => Math.min(8, Math.max(1, Math.round(n))) - 1;
@@ -135,12 +144,15 @@ export function escpos(page: EscPosCodePage = resolveCodePage()): EscPosBuilder 
     },
     // receipt-printer-encoder 4.0.1 `LanguageEscPos.image`, raster mode (lines 575-598): `GS v 0 0`, the row width in
     // bytes and the row count, both little-endian, then the rows; one command per 255 rows.
-    image: ({ width, height, data }) => {
+    image: (bitmap) => {
+      checkBitmap(bitmap);
+      const { width, height, data } = bitmap;
       const rowBytes = width >> 3;
       for (let y = 0; y < height; y += RASTER_CHUNK_ROWS) {
         const rows = Math.min(RASTER_CHUNK_ROWS, height - y);
-        push(GS, 0x76, 0x30, 0, rowBytes & 0xff, rowBytes >> 8, rows & 0xff, rows >> 8,
-          ...data.subarray(y * rowBytes, (y + rows) * rowBytes));
+        push(GS, 0x76, 0x30, 0, rowBytes & 0xff, rowBytes >> 8, rows & 0xff, rows >> 8);
+        // A loop, not a spread: a 576-dot chunk is up to 18,360 bytes, too many for one call's arguments.
+        for (let i = y * rowBytes; i < (y + rows) * rowBytes; i++) out.push(data[i]);
       }
       return builder;
     },

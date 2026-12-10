@@ -28,6 +28,11 @@ describe('rasterizeImage', () => {
     expect(size(13, 384)?.[0]).toBe(8);
     expect(rasterizeImage({ width: 0, height: 10, data: new Uint8Array() }, { maxDots: 384 })).toBeUndefined();
     expect(rasterizeImage({ width: 10, height: 0, data: new Uint8Array() }, { maxDots: 384 })).toBeUndefined();
+    // Fewer data bytes than width × height × 4: RGB pixels, and half the RGBA bytes. Black data, so a read past the
+    // end could not pass as a white image.
+    expect(rasterizeImage({ width: 16, height: 16, data: new Uint8Array(16 * 16 * 3) }, { maxDots: 384 })).toBeUndefined();
+    const half = solid(16, 16, [0, 0, 0, 255]);
+    expect(rasterizeImage({ ...half, data: half.data.subarray(0, 16 * 16 * 2) }, { maxDots: 384 })).toBeUndefined();
   });
 
   it('R3 Atkinson: error diffusion decides the bits, not a plain threshold', () => {
