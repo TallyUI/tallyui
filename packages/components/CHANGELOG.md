@@ -1,5 +1,24 @@
 # @tallyui/components
 
+## 6.23.1
+
+### Patch Changes
+
+- f190690: On web, Space now presses more focused controls (#2073, #2070):
+
+  - **Primitives:** the Select trigger opens, and the DropdownMenu and ContextMenu sub-menu triggers open their sub menu.
+  - **Components:** the PosLayout tabs, the ViewToggle segments, the CategoryNav chips, the CartFoot ⋮ menu items, the CustomerPicker Guest row, the OpenSaleTabs tabs and New order tab, the ChargeForm switches, the StoreSettingsChoiceScreen options, and the SalesHero and SalesFiltersBar options.
+
+  A consumer's own `onKeyDown` on a primitive now runs before the built-in Space handler, and stops it by calling `preventDefault()`. Before this, the consumer's handler replaced the built-in one. A Space keypress that something else already default-prevented no longer presses.
+
+- Updated dependencies [f190690]
+- Updated dependencies [66d0dc4]
+- Updated dependencies [3eb2d9e]
+  - @tallyui/primitives@6.23.1
+  - @tallyui/core@6.23.1
+  - @tallyui/pos@6.23.1
+  - @tallyui/theme@6.23.1
+
 ## 6.23.0
 
 ### Minor Changes
