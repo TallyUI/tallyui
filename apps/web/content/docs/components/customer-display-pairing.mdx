@@ -21,7 +21,7 @@ const view = useDisplayClient(client);
 <CustomerDisplayPairing client={view} onClaim={(code, name) => client.claim(code, name)} onCancel={() => client.cancel()} />
 ```
 
-While the client starts, the screen shows a loader. Enter-code asks for the till's code and the display's name, and Pair stays disabled until both have text. A refused claim, a declined or expired code, a display forgotten by its till, or a network or server failure each shows its own message above Pair. Claiming keeps the form with its fields and Pair disabled. Waiting shows the check code large, for the cashier to match on the till before confirming, with Cancel to go back. Paired shows the sale through `CustomerDisplayScreen`, with a small `Offline` notice in a corner while the store can't be reached.
+While the client starts, the screen shows a loader. Enter-code asks for the till's code and the display's name, and Pair stays disabled until both have text. A refused claim, a declined or expired code, a display forgotten by its till, or a network or server failure each shows its own message above Pair. Claiming keeps the form with its fields and Pair disabled. Waiting shows the check code large, for the cashier to type on the till, with Cancel to go back. Paired shows the sale through `CustomerDisplayScreen`, with a small `Offline` notice in a corner while the store can't be reached.
 
 ## Props
 

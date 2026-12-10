@@ -25,7 +25,7 @@ import { CustomerDisplaySettings } from '@tallyui/components';
 
 Props only: the app passes `useTillPairing` and `useTillDisplays` from `@tallyui/pos`, and wires every callback to the same `TillPairing`.
 
-**Pair a display** comes first, as in WCPOS v2. Its Generate pairing code button calls `onStartPairing`. While a code is live, it shows the code and when it expires, then "Waiting for a display…" until a display enters it. Each display that enters the code shows its name and a check code, with Decline and Confirm; confirm only if the display shows the same check code. Cancel calls `onCancelPairing`.
+**Pair a display** comes first, as in WCPOS v2. Its Generate pairing code button calls `onStartPairing`. While a code is live, it shows the code and when it expires, then "Waiting for a display…" until a display enters it. Each display that enters the code shows its name and a Check code field, with Decline and Confirm. The till never shows the check code: the cashier types the code the display shows, and Confirm stays disabled until the field has text. Each field is named for its display, such as "Check code for Counter", and Enter in the field checks the code as Confirm does. A matching code (spaces ignored) calls `onConfirm`. A code that does not match calls `onDecline` for that display instead, empties the field and says the display was refused, in a notice marked as an alert. Cancel calls `onCancelPairing`.
 
 **Paired displays** follows, listing each display by name with its state: Connected, Connecting…, Waiting for the display, or Offline. Forget asks first and calls `onForget` only on confirm. With no displays, it says "No displays paired yet."
 
@@ -38,8 +38,8 @@ Errors show as text: a pairing error above the button, a forget error under the 
 | `pairing` | `{ phase: PairingPhase; forgetError: PairingError \| null }` | required | From `useTillPairing(pairing)` |
 | `displays` | `{ status: TillDisplayStatus; displays: readonly TillDisplayEntry[]; pauseReason?: TillDisplayPauseReason \| null }` | required | From `useTillDisplays(service)`; while paused with `pauseReason: 'device_refused'`, the line says the store does not recognise this till |
 | `onStartPairing` | `() => void` | required | Generate pairing code pressed |
-| `onConfirm` | `(claimId: string) => void` | required | Confirm pressed for a display |
-| `onDecline` | `(claimId: string) => void` | required | Decline pressed for a display |
+| `onConfirm` | `(claimId: string) => void` | required | Confirm pressed, or Enter in the field, with the display's check code typed |
+| `onDecline` | `(claimId: string) => void` | required | Decline pressed for a display, or Confirm or Enter with a check code that does not match |
 | `onCancelPairing` | `() => void` | required | Cancel pressed |
 | `onForget` | `(displayId: string) => void` | required | Forget confirmed |
 | `formatTime` | `(iso: string) => string` | the device's locale, hours and minutes | Formats the code's expiry |

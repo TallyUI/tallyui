@@ -1,14 +1,16 @@
 /**
  * Settings › Customer display (ADR-085 U5, d4, d5, d11, d13): the till's paired displays, pairing one with a code and
- * its "wants to pair" check (#705), and forgetting one. Props only; the app passes `useTillPairing(pairing)` and
- * `useTillDisplays(service)` and wires the callbacks to the same `TillPairing`.
+ * its "wants to pair" check (#705), and forgetting one. The till never shows a claim's check code: the cashier types the
+ * code the display shows, and a code that does not match declines that claim (#1445). Props only; the app passes
+ * `useTillPairing(pairing)` and `useTillDisplays(service)` and wires the callbacks to the same `TillPairing`.
  */
-import { useRef, type JSX } from 'react';
+import { useRef, useState, type JSX } from 'react';
 import { View } from 'react-native';
 import type { PairingError, PairingPhase, TillDisplayEntry, TillDisplayStatus } from '@tallyui/pos';
 import { cn } from '@tallyui/theme';
 import { Button } from '../ui/button';
 import { ConfirmDialog } from '../ui/confirm-dialog';
+import { Input } from '../ui/input';
 import { Loader } from '../ui/loader';
 import { Text } from '../ui/text';
 import { SettingsGroup } from './settings-group';
@@ -44,6 +46,9 @@ const STATUS_LINES: Partial<Record<TillDisplayStatus, string>> = {
 };
 
 type CodePhase = Extract<PairingPhase, { phase: 'code' }>;
+
+const MISMATCH = "That check code didn't match, so that display was refused. To pair your display, cancel and generate a new code.";
+const bare = (code: string) => code.replace(/\s/g, '');
 
 const defaultFormatTime = (iso: string) => new Date(iso).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
 
@@ -81,6 +86,21 @@ export function CustomerDisplaySettings({
   else if (phase.phase !== 'confirming') lastCode.current = null;
   const shown = phase.phase === 'code' ? phase : phase.phase === 'confirming' ? lastCode.current : null;
   const busy = phase.phase === 'confirming';
+  const [typed, setTyped] = useState<Record<string, string>>({});
+  // The pairing code a typed check code failed against; the notice shows only while that code is on screen (#1445).
+  const [mismatchCode, setMismatchCode] = useState<string | null>(null);
+  if (mismatchCode !== null && shown?.code !== mismatchCode) setMismatchCode(null);
+  const check = (claimId: string, checkCode: string) => {
+    if (bare(typed[claimId] ?? '') === bare(checkCode)) {
+      onConfirm(claimId);
+      return;
+    }
+    onDecline(claimId);
+    setTyped((all) => ({ ...all, [claimId]: '' }));
+    setMismatchCode(shown?.code ?? null);
+  };
+  // One rule for Confirm and the keyboard's submit, so the two cannot drift.
+  const canCheck = (claimId: string) => !busy && (typed[claimId] ?? '').trim() !== '';
   // Signing in again cannot fix a till the store does not recognise (#754).
   const statusLine = displays.status === 'paused' && displays.pauseReason === 'device_refused'
     ? PAIRING_ERRORS.device_refused : STATUS_LINES[displays.status];
@@ -102,18 +122,30 @@ export function CustomerDisplaySettings({
               <Text className="text-center text-sm text-muted-foreground">Waiting for a display…</Text>
             ) : (
               <View className="gap-2">
-                <Text className="text-sm text-muted-foreground">Confirm only if the display shows the same check code.</Text>
+                <Text className="text-sm text-muted-foreground">
+                  Type the check code shown on your display. If a display you don't recognise asks to pair, decline it.
+                </Text>
                 {shown.claims.map(({ claimId, displayName, checkCode }) => (
                   <View key={claimId} testID={`claim-${claimId}`} className="gap-3 rounded-md border border-border p-3 sm:flex-row sm:items-center">
                     <View className="flex-1 gap-1">
-                      <Text className="text-sm text-foreground">{`${displayName} wants to pair. Check code`}</Text>
-                      <Text testID={`check-${claimId}`} className="text-3xl font-bold tabular-nums text-foreground">{checkCode}</Text>
+                      <Text className="text-sm text-foreground">{`${displayName} wants to pair. Type the check code it shows.`}</Text>
+                      <Text nativeID={`check-label-${claimId}`} className="text-sm font-medium text-foreground">Check code</Text>
+                      <Input disabled={busy} className="h-11">
+                        <Input.Field
+                          testID={`check-input-${claimId}`} accessibilityLabel={`Check code for ${displayName}`} value={typed[claimId] ?? ''}
+                          onChangeText={(value) => setTyped((all) => ({ ...all, [claimId]: value }))} keyboardType="number-pad" className="tabular-nums"
+                          returnKeyType="done" onSubmitEditing={() => { if (canCheck(claimId)) check(claimId, checkCode); }}
+                        />
+                      </Input>
                     </View>
                     <View className="flex-row gap-2">
                       <Button testID={`decline-${claimId}`} variant="outline" className="min-h-11" disabled={busy} onPress={() => onDecline(claimId)}>
                         <Text>Decline</Text>
                       </Button>
-                      <Button testID={`confirm-${claimId}`} className="min-h-11" disabled={busy} onPress={() => onConfirm(claimId)}>
+                      <Button
+                        testID={`confirm-${claimId}`} className="min-h-11" disabled={!canCheck(claimId)}
+                        onPress={() => check(claimId, checkCode)}
+                      >
                         {phase.phase === 'confirming' && phase.claimId === claimId ?<Loader size="sm" /> : null}
                         <Text>Confirm</Text>
                       </Button>
@@ -122,6 +154,7 @@ export function CustomerDisplaySettings({
                 ))}
               </View>
             )}
+            {mismatchCode !== null && <Text accessibilityRole="alert" testID="pairing-mismatch" className="text-sm text-destructive">{MISMATCH}</Text>}
             <Button testID="pairing-cancel" variant="outline" className="min-h-11" onPress={onCancelPairing}><Text>Cancel</Text></Button>
           </View>
         ) : (
