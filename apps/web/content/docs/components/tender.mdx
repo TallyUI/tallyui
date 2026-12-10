@@ -40,7 +40,9 @@ Renders only during the sale's tender stage. The headline shows the total, or wh
 | `partialDriver` | `(leg: Payment) => PaymentDriver \| undefined` | --- | A terminal leg the reader charged a different amount shows what the reader took, Void on the reader when the leg's driver has `void`, and I've refunded it, which asks for a second confirm naming the amount and the reader's ref. The resolved leg reads 'voided on the reader' or 'marked refunded by cashier'. |
 | `beforeTake` | `(take: { methodId: string; amountMinor: number }) => boolean \| Promise<boolean>` | --- | Checks the selected method and the amount shown on Take before recording a leg. |
 | `onTaken` | `(paymentId: string) => void` | --- | Reports the new leg's payment ID. |
-| `offline` | `boolean` | `false` | Marks each method tile “Offline” without disabling it. |
+| `offline` | `boolean` | `false` | Shows “Offline” beside Split and an offline line on every method tile, without disabling anything. |
+| `settlesLater` | `(method: PaymentMethodDescriptor) => boolean` | --- | While `offline`, picks each tile’s line: `true` gives WCPOS v2’s “Sent when back online” and “Store may refuse”, `false` gives “Needs a connection”. Without it, every tile reads “Offline”. Advisory: nothing is disabled. Called while rendering each tile, so keep it pure and cheap. |
+| `legNote` | `(leg: Payment) => string \| null` | --- | Passed to the ledger: the host’s own muted line under a leg, such as “Recorded offline”. The same prop as Cart’s `tenderLedger.legNote`. |
 | `percentSplit` | `boolean` | `false` | Passed to the TenderPane. |
 | `drivers` | `PaymentDriverRegistry` | --- | Passed to the [TenderPane](/docs/components/tender-pane): offers each device-capture method whose provider has a driver here, with Send in place of Take for it. |
 | `onOpenReaderSettings` | `() => void` | --- | Passed to the [TenderPane](/docs/components/tender-pane): called by the reader line's settings link. |

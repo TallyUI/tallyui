@@ -67,8 +67,12 @@ export interface TenderPaneProps {
   beforeTake?: (take: { methodId: string; amountMinor: number }) => boolean | Promise<boolean>;
   /** After the pane records a new leg, with addTender's id. */
   onTaken?: (paymentId: string) => void;
-  /** Marks every method tile "Offline". Advisory: nothing is disabled. */
+  /** Shows "Offline" beside Split and an offline line on every method tile (see `settlesLater`). Advisory: nothing is disabled. */
   offline?: boolean;
+  /** While `offline`: true gives a tile v2's "Sent when back online" and "Store may refuse" lines; false gives "Needs a connection". Absent, every tile reads "Offline". Advisory: nothing is disabled. Called while rendering each tile, so keep it pure and cheap. */
+  settlesLater?: (method: PaymentMethodDescriptor) => boolean;
+  /** Passed to the ledger: a host's own muted line under a leg (e.g. "Recorded offline"). */
+  legNote?: ComponentProps<typeof TenderLedger>['legNote'];
   /** Adds WCPOS v2's Percent tile to the split strip: the cashier pays a whole percent of the rest. Default false. */
   percentSplit?: boolean;
   /** Offers a method when its provider's driver takes its capture mode: Send collects on its reader (collectTerminalLeg). Absent, only manual methods are offered. */
@@ -117,6 +121,22 @@ function DeviceTileStatus({ id, driver, selected }: { id: string; driver: Paymen
   </View>;
 }
 
+/** The host's `settlesLater` for one tile; a throw reads as "needs a connection". */
+function settlesLaterSafe(settlesLater: (method: PaymentMethodDescriptor) => boolean, method: PaymentMethodDescriptor): boolean {
+  try { return settlesLater(method) === true; } catch { return false; }
+}
+
+/** An offline tile's line (v2 tender-pane.tsx MethodStatus): "Offline" when the host gave no `settlesLater` (`later` null), else v2's settles-later pair or "Needs a connection". */
+function OfflineTileLine({ id, later }: { id: string; later: boolean | null }) {
+  const t = useT();
+  if (later === null) return <Text testID={`tender-method-${id}-offline`} className="text-sm text-muted-foreground">{t('tender.offline_tile')}</Text>;
+  if (later) return <View testID={`tender-method-${id}-sent-later`} className="items-center">
+    <Text className="text-center text-xs text-warning-text">{t('tender.sent_when_back_online')}</Text>
+    <Text className="text-center text-xs text-warning-text">{t('tender.store_may_refuse')}</Text>
+  </View>;
+  return <Text testID={`tender-method-${id}-needs-connection`} className="text-sm text-muted-foreground">{t('tender.needs_a_connection')}</Text>;
+}
+
 /** Captured legs and legs in motion in ledger order excluding `plan.before`, or sliced from `plan.from` when `before` is absent. */
 const rowsSince = (payments: readonly Leg[], plan: TenderPlan | null) => {
   const counted = payments.filter((leg) => countsTowardPaid(leg) || isInMotion(leg));
@@ -125,7 +145,7 @@ const rowsSince = (payments: readonly Leg[], plan: TenderPlan | null) => {
     .map((leg) => ({ title: leg.method, amountMinor: leg.amountMinor }));
 };
 
-export function TenderPane({ sale, state, dispatch, methods, ledger = true, back = true, backRequest, confirmVoid, beforeVoid, afterVoid, partialDriver, beforeTake, onTaken, offline, percentSplit, drivers, onOpenReaderSettings, pickList }: TenderPaneProps): JSX.Element | null {
+export function TenderPane({ sale, state, dispatch, methods, ledger = true, back = true, backRequest, confirmVoid, beforeVoid, afterVoid, partialDriver, beforeTake, onTaken, offline, settlesLater, legNote, percentSplit, drivers, onOpenReaderSettings, pickList }: TenderPaneProps): JSX.Element | null {
   const formatMoney = useFormatMoney();
   const { order, stage } = sale;
   useShortcutBlock(stage.kind === 'tender');
@@ -460,6 +480,7 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
           }}>
           <Text className="font-semibold text-foreground">{t('pos_checkout.split')}</Text>
         </Pressable> : null}
+        {offline ? <Text testID="tender-offline" className="text-xs text-warning-text">{t('tender.offline_tile')}</Text> : null}
       </View>
       {order.paidMinor > 0 ? <Text testID="tender-paid" className="text-sm text-muted-foreground">{t('pos_checkout.paid_of_total', { paid: money(order.paidMinor), total: money(order.totalMinor) })}</Text> : null}
       {tillChange > 0 ? <Text testID="tender-change" className="text-lg font-semibold text-success">{t('pos_checkout.change_due', { amount: money(tillChange) })}</Text> : null}
@@ -479,7 +500,7 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
       </>}
     </View> : null}
 
-    {ledger ? <TenderLedger sale={sale} methods={methods} confirmVoid={confirmVoid} beforeVoid={beforeVoid} afterVoid={afterVoid} partialDriver={partialDriver} drivers={drivers} /> : null}
+    {ledger ? <TenderLedger sale={sale} methods={methods} confirmVoid={confirmVoid} beforeVoid={beforeVoid} afterVoid={afterVoid} partialDriver={partialDriver} drivers={drivers} legNote={legNote} /> : null}
 
     {/* cardReference holds only for an external leg; the edit keeps that leg's method and its own methodId. */}
     {cardReference && !device ? <FontTextInput accessibilityLabel={t('tender.terminal_reference')} placeholder={t('tender.terminal_reference')} maxLength={REFERENCE_MAX}
@@ -505,7 +526,7 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
                   <Icon size={20} testID={`tender-method-${tile.id}-icon`} />
                   <Text numberOfLines={2} className="text-center font-semibold text-foreground">{tile.title}</Text>
                   {tileDevice ? <DeviceTileStatus id={tile.id} driver={tileDevice} selected={selected} /> : null}
-                  {offline ? <Text testID={`tender-method-${tile.id}-offline`} className="text-sm text-muted-foreground">{t('tender.offline_tile')}</Text> : null}
+                  {offline ? <OfflineTileLine id={tile.id} later={settlesLater ? settlesLaterSafe(settlesLater, tile) : null} /> : null}
                 </Pressable>
               </View>;
             })}
