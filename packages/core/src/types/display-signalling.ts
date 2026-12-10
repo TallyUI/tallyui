@@ -152,7 +152,9 @@ export interface DisplaySignalling {
    * The store's display advertisement (ADR-085 d7) for a paired display, read with its token; optional, so a server
    * without the route leaves the client on its own `advertisement`. Refusals as `readSnapshot`: `token_refused`,
    * `network`, `server`. A connector parses the server's `customerDisplay` with `parseDisplayAdvertisement` and throws
-   * `DisplaySignallingError('server')` when that gives `undefined`.
+   * `DisplaySignallingError('server')` when that gives `undefined`. The display client waits up to 10 s for it, then
+   * starts with its own `advertisement`. A late answer still gives the session the store's ICE servers for links it
+   * opens afterwards.
    */
   readAdvertisement?(dctx: DisplaySignallingContext, token: string): Promise<DisplayAdvertisement>;
 }

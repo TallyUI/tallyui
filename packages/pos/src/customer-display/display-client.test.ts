@@ -624,6 +624,22 @@ describe("createDisplayClient: the store's advertisement, read with the token (#
     expect(s.network.peers).toHaveLength(2);
     return s.network.peers[1];
   };
+  // Mirrors the source's (unexported) ADVERTISEMENT_READ_TIMEOUT_MS in display-client.ts.
+  const ADVERTISEMENT_READ_TIMEOUT_MS = 10_000;
+  const late = { iceServers: [{ urls: 'turn:late.example' }], snapshot: false };
+  /** A paired client whose held read has just timed out: the polls run on the fallback. */
+  const timedOut = async () => {
+    const fake = withRead();
+    const read = fake.hold('readAdvertisement');
+    const s = setup({ fake, snapshot: true, iceServers: fallback });
+    await advance(ADVERTISEMENT_READ_TIMEOUT_MS - 1);
+    expect(s.fake.count('displayReceiveSignals')).toBe(0);
+    expect(s.fake.count('readSnapshot')).toBe(0);
+    await advance(1);
+    expect(s.fake.count('displayReceiveSignals')).toBe(1);
+    expect(s.fake.count('readSnapshot')).toBe(1);
+    return { ...s, read };
+  };
 
   it("opens the peer with the store's ICE servers and follows its snapshot flag", async () => {
     const s = setup({ fake: withRead(), snapshot: true, iceServers: fallback });
@@ -727,8 +743,61 @@ describe("createDisplayClient: the store's advertisement, read with the token (#
     const s = setup({ fake, snapshot: true });
     await advance(0);
     s.client.close();
+    expect(vi.getTimerCount()).toBe(0);
+    await advance(ADVERTISEMENT_READ_TIMEOUT_MS);
     read.resolve(store);
     await advance(60_000);
     expect(s.fake.calls.map(({ method }) => method)).toEqual(['readAdvertisement']);
+  });
+
+  it('starts the polls on its own advertisement when the read does not settle in time (A8)', async () => {
+    const s = await timedOut();
+    expect((await displayPeer(s)).config.iceServers).toEqual(fallback);
+    s.client.close();
+  });
+
+  it("keeps one poll loop when the read answers after the timeout, and opens later links with the store's ICE servers (A9)", async () => {
+    const s = await timedOut();
+    const inbox = s.fake.count('displayReceiveSignals');
+    const snapshots = s.fake.count('readSnapshot');
+    s.read.resolve(late);
+    await advance(DISPLAY_SIGNAL_POLL_MS);
+    expect(s.fake.count('displayReceiveSignals')).toBe(inbox + 1);
+    expect(s.fake.count('readSnapshot')).toBe(snapshots);
+    expect((await displayPeer(s)).config.iceServers).toEqual(late.iceServers);
+    s.client.close();
+  });
+
+  it('keeps one poll loop when the read answers in time and the timeout passes (A10)', async () => {
+    const s = setup({ fake: withRead(), iceServers: fallback });
+    await advance(0);
+    expect(s.fake.count('displayReceiveSignals')).toBe(1);
+    await advance(ADVERTISEMENT_READ_TIMEOUT_MS);
+    const inbox = s.fake.count('displayReceiveSignals');
+    await advance(DISPLAY_SIGNAL_POLL_MS);
+    expect(s.fake.count('displayReceiveSignals')).toBe(inbox + 1);
+    expect((await displayPeer(s)).config.iceServers).toEqual(store.iceServers);
+    s.client.close();
+  });
+
+  it("ignores session 1's pending read once session 2 has started (A11)", async () => {
+    const fake = withRead();
+    const first = fake.hold('readAdvertisement');
+    const s = setup({ fake, iceServers: fallback });
+    await advance(0);
+    expect(s.fake.count('readAdvertisement')).toBe(1);
+    await s.client.claim('123456', 'Counter');
+    s.fake.token = 'tok-2';
+    s.fake.collects.push({ status: 'paired', displayId: 'd1', token: 'tok-2' });
+    await advance(COLLECT_POLL_MS);
+    expect(s.fake.calls.filter(({ method }) => method === 'readAdvertisement').map(({ args }) => args))
+      .toEqual([['tok-1'], ['tok-2']]);
+    expect(s.fake.count('displayReceiveSignals')).toBe(1);
+    first.resolve(late);
+    await advance(DISPLAY_SIGNAL_POLL_MS);
+    expect(s.fake.count('displayReceiveSignals')).toBe(2);
+    expect(s.fake.count('readSnapshot')).toBe(0);
+    expect((await displayPeer(s)).config.iceServers).toEqual(store.iceServers);
+    s.client.close();
   });
 });
