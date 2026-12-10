@@ -2,13 +2,15 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { formatMoney } from '@tallyui/core';
 import { PortalHost } from '@tallyui/primitives';
-import { csvFromCells, salesFigures, type ReportOrder, type ReportTable, type SalesFigures } from '@tallyui/pos';
+import { csvFromCells, salesFigures, type ReportOrder, type ReportRefund, type ReportTable, type SalesFigures } from '@tallyui/pos';
 import { SalesCardPanel, SalesCards, type SalesCardPanelProps, type SalesPanelId } from '../reports';
 
 vi.mock('react-native', async (importOriginal) => {
   const rn = await importOriginal<typeof import('react-native')>();
   return { ...rn, View: (props: React.ComponentProps<typeof rn.View>) => <rn.View {...props}
-    {...(props.testID?.startsWith('orders-panel-row-') && { dataSet: { class: props.className ?? '' } })} /> };
+    {...(props.testID?.startsWith('orders-panel-row-') && { dataSet: { class: props.className ?? '' } })} />,
+  // react-native-web atomizes className, so copy a Text's className to data-class for the alignment checks.
+  Text: (props: React.ComponentProps<typeof rn.Text>) => <rn.Text {...props} {...{ dataSet: { class: props.className ?? '' } }} /> };
 });
 
 const day = { from: '2026-11-11', to: '2026-11-11' };
@@ -36,6 +38,10 @@ const money = (minor: number) => formatMoney({ amount: minor, currency: 'EUR' })
 const text = (testID: string) => screen.getByTestId(testID).textContent;
 const cells = (testID: string) => Array.from(screen.getByTestId(testID).children, (cell) => cell.textContent);
 const head = () => Array.from(screen.getByTestId('detail-panel-table').querySelectorAll('[role="columnheader"]'), (cell) => cell.textContent);
+/** Whether each cell's text carries text-right: the head's cells, or a row's by testID. */
+const rightAligned = (testID?: string) => Array.from(testID ? screen.getByTestId(testID).children
+  : screen.getByTestId('detail-panel-table').querySelectorAll('[role="columnheader"]'),
+(cell) => (cell.querySelector('[data-class]')?.getAttribute('data-class') ?? '').split(/\s+/).includes('text-right'));
 
 function setup(card: SalesPanelId | null, figures: SalesFigures, props: Partial<SalesCardPanelProps> = {}) {
   const onClose = vi.fn();
@@ -558,5 +564,70 @@ describe('orders panel', () => {
     setup('orders', figuresOf(orders.slice(1)), { orders, leftOut: new Set(['a']) });
     expect(screen.getByTestId('orders-panel-row-a').getAttribute('data-class')?.split(/\s+/)).toContain('opacity-50');
     expect(screen.getByTestId('orders-panel-row-b').getAttribute('data-class')?.split(/\s+/)).not.toContain('opacity-50');
+  });
+});
+
+describe('refunds panel', () => {
+  const at = '2026-11-11T10:00:00Z';
+  const refundOrders = [order('o1', 3000, { reference: '1042' }), order('o2', 2000)];
+  const refunds: ReportRefund[] = [
+    { id: 'r1', orderId: 'o1', at, amountMinor: 450, reason: 'Damaged' },
+    { id: 'r2', orderId: 'gone', at, amountMinor: -900 },
+    { id: 'r3', orderId: 'o2', at, amountMinor: 100 },
+  ];
+  const figures = salesFigures({ orders: refundOrders, refunds, range: day, timezone: 'UTC' });
+
+  it('C1: Refunds title and head; Order is the order\'s #reference, its local number, else #orderId', () => {
+    setup('refunds', figures, { orders: refundOrders, orderReference: (o) => (o.id === 'o2' ? '#L7' : '') });
+    expect(screen.getByText('Refunds')).toBeTruthy();
+    expect(head()).toEqual(['Order', 'Time', 'Reason', 'Amount']);
+    expect(cells('detail-panel-row-0')[0]).toBe('#1042');
+    expect(cells('detail-panel-row-1')[0]).toBe('#gone');
+    expect(cells('detail-panel-row-2')[0]).toBe('#L7');
+  });
+
+  it('C2: Time comes from refundTime, else Unknown; a missing reason reads —; Amount is the absolute money', () => {
+    setup('refunds', figures, { orders: refundOrders, refundTime: (refund) => (refund.id === 'r1' ? '10:00' : '') });
+    expect(cells('detail-panel-row-0')).toEqual(['#1042', '10:00', 'Damaged', money(450)]);
+    expect(cells('detail-panel-row-1')).toEqual(['#gone', 'Unknown', '—', money(900)]);
+    cleanup();
+    setup('refunds', figures, { orders: refundOrders });
+    expect(cells('detail-panel-row-0')[1]).toBe('Unknown');
+  });
+
+  it('C3: total row is Refunded with the period\'s refunded amount; CSV is sales-refunds with v2\'s head', async () => {
+    const onPrint = vi.fn<(table: ReportTable) => void>();
+    const { onExportCsv } = setup('refunds', figures, { orders: refundOrders, onPrint });
+    expect(cells('detail-panel-total')).toEqual(['Refunded', '', '', money(figures.refunds.amountMinor)]);
+    expect(figures.refunds.amountMinor).toBe(1450);
+    fireEvent.click(screen.getByTestId('detail-panel-export'));
+    const [csv, filename] = onExportCsv.mock.calls[0];
+    expect(filename).toBe('sales-refunds-2026-11-11-2026-11-11.csv');
+    expect(csv.split(/\r?\n/)[0]).toBe(csvFromCells([['Order', 'Time', 'Reason', 'Amount']]));
+    await act(async () => { fireEvent.click(screen.getByTestId('detail-panel-print')); });
+    const [table] = onPrint.mock.calls[0];
+    expect(table.keys).toEqual(['order', 'time', 'reason', 'amount']);
+    expect(table.types).toEqual(['text', 'text', 'text', 'money']);
+    expect(table.align).toEqual(['left', 'left', 'left', 'right']);
+    expect(table.rows.map((row) => row.key)).toEqual(['r1', 'r2', 'r3']);
+    expect(table.rows[1].raw).toEqual(['#gone', 'Unknown', '', 9]);
+    expect(table.totalRaw).toEqual(['Refunded', '', '', 14.5]);
+  });
+
+  it('S1: on screen Time and Reason are left-aligned and Amount right, as the table\'s align; Payments keeps its money column right', () => {
+    setup('refunds', figures, { orders: refundOrders });
+    expect(rightAligned()).toEqual([false, false, false, true]);
+    expect(rightAligned('detail-panel-row-0')).toEqual([false, false, false, true]);
+    cleanup();
+    setup('payments', payments);
+    expect(rightAligned()).toEqual([false, true, true, true]);
+    expect(rightAligned('detail-panel-row-0')).toEqual([false, true, true, true]);
+  });
+
+  it('C4: figures a host built with no rows key render no rows and do not throw', () => {
+    const { count, amountMinor, orders } = figures.refunds;
+    setup('refunds', { ...figures, refunds: { count, amountMinor, orders } });
+    expect(screen.queryByTestId('detail-panel-row-0')).toBeNull();
+    expect(cells('detail-panel-total')[0]).toBe('Refunded');
   });
 });

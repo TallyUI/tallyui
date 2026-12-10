@@ -367,7 +367,7 @@ it('maps only an applied PosRefund, dated when it was made', () => {
     },
     result: { totalMinor: 450, byMethod: { cash: 450 }, refunds: [] },
   };
-  expect(reportRefundFromPosRefund(refund)).toEqual({ id: 'r1', orderId: 'o1', at: refund.envelope.payload.createdAt, amountMinor: 450 });
+  expect(reportRefundFromPosRefund(refund)).toEqual({ id: 'r1', orderId: 'o1', at: refund.envelope.payload.createdAt, amountMinor: 450, reason: 'Return' });
   for (const status of ['pending', 'rejected', 'unsent'] as const) expect(reportRefundFromPosRefund({ ...refund, status })).toBeUndefined();
   const { result: _result, ...withoutResult } = refund;
   expect(reportRefundFromPosRefund({ ...withoutResult, status: 'pending', error: {
@@ -379,6 +379,11 @@ it('maps only an applied PosRefund, dated when it was made', () => {
   }
   expect(reportRefundFromPosRefund({ ...refund, envelope: { ...refund.envelope, payload: { ...refund.envelope.payload, createdAt: '' } } })?.at)
     .toBe(refund.createdAt);
+  // A1: the till refund's reason is kept untrimmed; a blank one leaves no reason key (as useStoreRefundsInRange).
+  const withReason = (reason: string) => reportRefundFromPosRefund({ ...refund, envelope: { ...refund.envelope, payload: { ...refund.envelope.payload, reason } } });
+  expect(withReason('Damaged')?.reason).toBe('Damaged');
+  expect(withReason(' Wrong size ')?.reason).toBe(' Wrong size ');
+  for (const reason of ['', '   ']) expect(withReason(reason)).not.toHaveProperty('reason');
 });
 
 describe('payment method ids (condition 4)', () => {

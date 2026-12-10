@@ -287,3 +287,18 @@ describe('useStoreRefundsInRange', () => {
     expect(listRefunds).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('useStoreRefundsInRange reason', () => {
+  it("P3 carries a store refund's reason as given, and sets no reason key for '', '   ' or none", async () => {
+    const { connector } = fakeConnector([Promise.resolve(page([
+      { ...refund('r1'), reason: 'Damaged' }, { ...refund('r2'), reason: '' }, { ...refund('r3'), reason: '   ' }, refund('r4'),
+      { ...refund('r5'), reason: ' Wrong size ' },
+    ]))]);
+    const { result } = render(connector);
+    await waitFor(() => expect(result.current.complete).toBe(true));
+    const rows = result.current.refunds!;
+    expect(rows[0].reason).toBe('Damaged');
+    expect(rows[4].reason).toBe(' Wrong size ');
+    for (const row of rows.slice(1, 4)) expect(row).not.toHaveProperty('reason');
+  });
+});

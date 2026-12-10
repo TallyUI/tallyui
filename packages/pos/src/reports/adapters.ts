@@ -86,9 +86,12 @@ export function reportOrderFromStoreOrder(order: StoreOrder, join?: LineJoin, op
 
 export function reportRefundFromPosRefund(refund: PosRefund): ReportRefund | undefined {
   if (refund.status !== 'applied') return undefined;
+  const { reason } = refund.envelope.payload;
   return {
     id: refund.id, orderId: refund.orderId, at: refund.envelope.payload.createdAt || refund.createdAt,
     amountMinor: refund.result && Number.isSafeInteger(refund.result.totalMinor)
       ? refund.result.totalMinor : refund.envelope.payload.totalMinor,
+    // Kept untrimmed; a blank reason leaves the key out (as useStoreRefundsInRange).
+    ...(typeof reason === 'string' && reason.trim() ? { reason } : {}),
   };
 }

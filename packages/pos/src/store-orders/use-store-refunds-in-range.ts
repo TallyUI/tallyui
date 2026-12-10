@@ -138,7 +138,8 @@ export function useStoreRefundsInRange(
           if (!order || scope.some((field) => order[field] === undefined)) { unscoped.push(refund); continue; }
         }
         if (refund.currency === q.currency) {
-          refunds.push({ id: refund.id, orderId: refund.orderId, at: refund.refundedAt, amountMinor: refund.amountMinor });
+          refunds.push({ id: refund.id, orderId: refund.orderId, at: refund.refundedAt, amountMinor: refund.amountMinor,
+            ...(typeof refund.reason === 'string' && refund.reason.trim() ? { reason: refund.reason } : {}) });
           continue;
         }
         const row = other.get(refund.currency) ?? { currency: refund.currency, count: 0, amountMinor: 0 };

@@ -79,7 +79,11 @@ export interface SalesFigures {
   /** Lines grouped by their first brand, like `categories` (net excl. tax, refunds not subtracted). A line without a brand is left out: there is no "No brand" row. */
   brands: GroupRow[];
   taxes: TaxRow[];
-  refunds: { count: number; amountMinor: number; orders: number };
+  refunds: {
+    count: number; amountMinor: number; orders: number;
+    /** The period's dated refunds, in the order given. Always set by salesFigures; optional so hosts that build figures themselves keep compiling. */
+    rows?: readonly ReportRefund[];
+  };
   series: DayPoint[];
   hourly?: HourPoint[];
   comparison?: { range: DayRange; totals: SalesTotals; series: DayPoint[]; hourly?: HourPoint[] };
@@ -279,7 +283,7 @@ export function salesFigures(input: SalesFiguresInput): SalesFigures {
     cashiers: [...cashiers]
       .map(([key, row]) => ({ key, ...row, share: totals.grossMinor !== 0 ? row.amountMinor / totals.grossMinor : 0 }))
       .sort((first, second) => second.amountMinor - first.amountMinor || (first.key < second.key ? -1 : first.key > second.key ? 1 : 0)),
-    refunds: { count: refunds.length, amountMinor: totals.refundsMinor, orders: new Set(refunds.map((refund) => refund.orderId)).size },
+    refunds: { count: refunds.length, amountMinor: totals.refundsMinor, orders: new Set(refunds.map((refund) => refund.orderId)).size, rows: refunds },
     series,
   };
   if (hourly) result.hourly = hourly;
