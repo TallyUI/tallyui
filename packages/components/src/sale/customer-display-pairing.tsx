@@ -101,7 +101,7 @@ export function CustomerDisplayPairing({
           <Text className="text-lg font-medium text-foreground">Check code</Text>
           <Text testID="display-check-code" className="text-6xl font-bold tabular-nums text-foreground">{phase.checkCode}</Text>
           <Text className="text-center text-sm text-muted-foreground">
-            Make sure the till shows the same code, then the cashier confirms.
+            The cashier types this code on the till to confirm.
           </Text>
           <Button testID="display-cancel" variant="outline" size="lg" onPress={onCancel}><Text>Cancel</Text></Button>
         </View>

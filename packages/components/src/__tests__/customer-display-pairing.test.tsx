@@ -83,7 +83,7 @@ describe('CustomerDisplayPairing', () => {
     const { onCancel } = show({ phase: 'waiting', checkCode: '4821' });
     expect(screen.getByText('Check code')).toBeTruthy();
     expect(screen.getByTestId('display-check-code').textContent).toBe('4821');
-    expect(screen.getByText('Make sure the till shows the same code, then the cashier confirms.')).toBeTruthy();
+    expect(screen.getByText('The cashier types this code on the till to confirm.')).toBeTruthy();
     expect(screen.queryByTestId('display-code')).toBeNull();
     fireEvent.click(screen.getByTestId('display-cancel'));
     expect(onCancel).toHaveBeenCalledTimes(1);
