@@ -254,6 +254,12 @@ describe('OrderFilterBar pill icons', () => {
     expect(off).toContain('text-foreground');
   });
 
+  it('P5b: colours the store icon primary when only createdVia is set, and the date icon when a range is set', () => {
+    setup({ value: { createdVia: 'checkout', dateRange: { from: '2026-11-09', to: '2026-11-09' } }, pillIcon: () => <span /> });
+    expect(renderedClassName(screen.getByTestId('pill-icon-store'))?.split(' ')).toContain('text-primary');
+    expect(renderedClassName(screen.getByTestId('pill-icon-date'))?.split(' ')).toContain('text-primary');
+  });
+
   it('P6: keeps the glyph out of the accessible name', () => {
     // The store trigger is a combobox, which ARIA never names from its content (jsdom gives it ""), so its icon is
     // checked as hidden; the date trigger is a button, named from its content, so its name is checked.
