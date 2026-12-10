@@ -170,3 +170,24 @@ it('H10: a voided and a failed leg stay out of the sub-line; one counted leg giv
   expect(text('tender-paid-in-full')).toBe('Paid in full');
   expect(screen.queryByTestId('tender-paid-tenders')).toBeNull();
 });
+
+it('H11: a voided leg between two captured ones stays out of the sub-line, which names both captured legs', () => {
+  start();
+  let voided = '';
+  act(() => { sale.addTender({ method: 'external', amountMinor: 600 }); });
+  act(() => { voided = sale.addTender({ method: 'cash', amountMinor: 300 }) ?? ''; });
+  act(() => { expect(sale.voidTender(voided)).toBe(true); });
+  takeCash(650);
+  expect(sale.order.payments.map((leg) => leg.status ?? 'captured')).toEqual(['captured', 'voided', 'captured']);
+  expect(text('tender-paid-tenders')).toBe(`Card terminal ${money(600)} · Cash ${money(650)}`);
+  expect(text('tender-paid-in-full')).toBe('Paid in full');
+});
+
+it('H12: an exact split, card 6.00 then cash 6.50, shows Paid in full with both legs and no change', () => {
+  start();
+  act(() => { sale.addTender({ method: 'external', amountMinor: 600 }); });
+  takeCash(650);
+  expect(text('tender-paid-in-full')).toBe('Paid in full');
+  expect(text('tender-paid-tenders')).toBe(`Card terminal ${money(600)} · Cash ${money(650)}`);
+  expect(screen.queryByTestId('tender-change')).toBeNull();
+});

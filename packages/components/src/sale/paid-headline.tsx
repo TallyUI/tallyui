@@ -12,12 +12,12 @@ export type PaidHeadlineTender = { key: string; title: string; amount: string };
  */
 export function PaidHeadline({ change, tenders, className }: { change?: string; tenders?: readonly PaidHeadlineTender[]; className?: string }): JSX.Element {
   const t = useT();
-  return <View testID="paid-headline" className={cn('gap-1', className)}>
+  return <View testID="paid-headline" className={cn('items-center gap-1', className)}>
     {change !== undefined
       ? <Text testID="tender-change" className="text-4xl font-bold text-success">{t('pos_checkout.change_due', { amount: change })}</Text>
       : <Text testID="tender-paid-in-full" className="text-4xl font-bold text-foreground">{t('pos_checkout.paid_in_full')}</Text>}
     {tenders && tenders.length >= 2
-      ? <Text testID="tender-paid-tenders" className="text-sm text-muted-foreground">{tenders.map(({ title, amount }) => t('pos_checkout.paid_leg', { title, amount })).join(' · ')}</Text>
+      ? <Text testID="tender-paid-tenders" className="text-center text-sm text-muted-foreground">{tenders.map(({ title, amount }) => t('pos_checkout.paid_leg', { title, amount })).join(' · ')}</Text>
       : null}
   </View>;
 }
