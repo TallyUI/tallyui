@@ -1,0 +1,160 @@
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import type { ComponentProps, ReactNode } from 'react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ConnectorProvider, type TallyConnector } from '@tallyui/core';
+import { medusaConnector } from '@tallyui/connector-medusa';
+import type { TileFields } from '@tallyui/pos';
+import { Catalogue } from '../sale/catalogue';
+import type { ProductGrid } from '../product';
+
+// #1222. The harness of catalogue-tile-fields.test.tsx (its mocks, products and mount, copied), but ProductImage draws
+// a marker so a drawn picture is visible, and the cap has a thumbnail.
+vi.mock('../product', async () => ({
+  ...await vi.importActual<typeof import('../product')>('../product'),
+  ProductGrid: ({ items, renderItem, emptyState }: ComponentProps<typeof ProductGrid>) => (
+    <div data-testid="grid">
+      {items.length ? items.map((item: { id: string }, index: number) => <div key={item.id}>{renderItem(item, index)}</div>) : emptyState}
+    </div>
+  ),
+  ProductImage: ({ doc }: { doc: { id: string } }) => <div data-testid={`image-${doc.id}`} />,
+}));
+vi.mock('../input', () => ({
+  SearchInput: ({ value, onChangeText, placeholder }: { value: string; onChangeText: (text: string) => void; placeholder?: string }) => (
+    <input value={value} placeholder={placeholder} onChange={(event) => onChangeText(event.target.value)} />
+  ),
+}));
+vi.mock('../ui', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../ui')>(),
+  VStack: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
+}));
+
+const traits = medusaConnector.traits.product;
+const products = [
+  // On sale, with a SKU, a barcode, two categories and a picture.
+  { id: 'cap', title: 'Sale Cap', status: 'published', thumbnail: 'https://example.test/cap.jpg', categories: [{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }], variants: [
+    { id: 'cap-one', title: 'One size', sku: 'CAP-1', barcode: '9990001', prices: [{ amount: 20, currency_code: 'eur' }],
+      calculated_price: { currency_code: 'eur', calculated_amount: 16, original_amount: 20, calculated_price: { price_list_type: 'sale' } },
+      manage_inventory: false },
+  ] },
+  // No picture, no SKU, no barcode, no categories.
+  { id: 'mug', title: 'Plain Mug', status: 'published', variants: [
+    { id: 'mug-one', title: 'One size', prices: [{ amount: 5, currency_code: 'eur' }], manage_inventory: false },
+  ] },
+  // Out of stock, no picture.
+  { id: 'scarf', title: 'Gone Scarf', status: 'published', variants: [
+    { id: 'scarf-one', title: 'One size', sku: 'SCARF-1', prices: [{ amount: 8, currency_code: 'eur' }], manage_inventory: true, inventory_quantity: 0 },
+  ] },
+];
+
+afterEach(() => cleanup());
+
+function mount(tileLayout?: 'card' | 'poster', tileFields?: Partial<TileFields>, onSelect = vi.fn()) {
+  render(
+    <ConnectorProvider connector={medusaConnector as TallyConnector}>
+      <Catalogue products={products} traits={traits} currency="EUR" onSelect={onSelect} lastSyncedAt={new Date()}
+        tileFields={tileFields} tileLayout={tileLayout} />
+    </ConnectorProvider>,
+  );
+}
+const tile = (name: string) => screen.getByTestId(`product-tile-${name}`);
+const face = (name: string) => screen.getByTestId(`product-tile-${name}-face`);
+// jsdom renders no NativeWind classes: read the className the nearest component above a host node was rendered with
+// (as line-popover-trigger.test.tsx does).
+function classOf(node: Element) {
+  const key = Object.keys(node).find((name) => name.startsWith('__reactFiber$'))!;
+  type Fiber = { type?: unknown; memoizedProps?: { className?: string }; return?: Fiber };
+  let fiber = (node as unknown as Record<string, Fiber>)[key];
+  while (fiber && (typeof fiber.type === 'string' || fiber.memoizedProps?.className === undefined)) fiber = fiber.return!;
+  return (fiber?.memoizedProps?.className ?? '').split(/\s+/);
+}
+const ALL_OFF: TileFields = { name: false, price: false, onSale: false, sku: false, barcode: false, categories: false, stock: false };
+
+describe('Catalogue tileLayout="poster"', () => {
+  it('L1: without tileLayout, or with "card", the tile is the card: no face, the image inside the tile, the price coloured', () => {
+    for (const layout of [undefined, 'card'] as const) {
+      mount(layout);
+      expect(screen.queryAllByTestId(/^product-tile-.*-face$/)).toHaveLength(0);
+      expect(tile('Sale Cap').contains(screen.getByTestId('image-cap'))).toBe(true);
+      expect(classOf(within(tile('Sale Cap')).getByText(/16\.00/))).toContain('text-sale');
+      expect(classOf(within(tile('Plain Mug')).getByText(/5\.00/))).toContain('text-price');
+      cleanup();
+    }
+  });
+
+  it('L2: a product with an image draws a square face holding the picture, with no fallback', () => {
+    mount('poster');
+    expect(tile('Sale Cap').contains(face('Sale Cap'))).toBe(true);
+    expect(classOf(face('Sale Cap'))).toContain('aspect-square');
+    expect(face('Sale Cap').contains(screen.getByTestId('image-cap'))).toBe(true);
+    expect(screen.queryByTestId('product-tile-Sale Cap-fallback')).toBeNull();
+  });
+
+  it('L3: a product without an image draws its initial on the face and no picture', () => {
+    mount('poster');
+    const fallback = screen.getByTestId('product-tile-Plain Mug-fallback');
+    expect(face('Plain Mug').contains(fallback)).toBe(true);
+    expect(fallback.textContent).toBe('P');
+    expect(screen.queryByTestId('image-mug')).toBeNull();
+  });
+
+  it('L4: the words sit over the picture\'s foot, after the fallback', () => {
+    mount('poster');
+    const words = screen.getByTestId('product-tile-Plain Mug-words');
+    const fallback = screen.getByTestId('product-tile-Plain Mug-fallback');
+    expect(face('Plain Mug').contains(words)).toBe(true);
+    expect(fallback.compareDocumentPosition(words) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(classOf(words)).toEqual(expect.arrayContaining(['absolute', 'bottom-0']));
+    expect(words.textContent).toContain('Plain Mug');
+  });
+
+  it('L5: the price is bold in the foreground colour, with the struck was-price kept', () => {
+    mount('poster');
+    const mugPrice = classOf(within(tile('Plain Mug')).getByText(/5\.00/));
+    expect(mugPrice).toEqual(expect.arrayContaining(['text-foreground', 'font-bold']));
+    expect(mugPrice).not.toContain('text-price');
+    const capPrice = classOf(within(tile('Sale Cap')).getByText(/16\.00/));
+    expect(capPrice).not.toContain('text-sale');
+    expect(capPrice).not.toContain('text-price');
+    expect(tile('Sale Cap').textContent).toMatch(/\(was .*20\.00\)/);
+  });
+
+  it('L6: tileFields still chooses the words; with every field off there is no band', () => {
+    mount('poster', { name: false, sku: true });
+    expect(screen.getByTestId('product-tile-Sale Cap-words').textContent).not.toContain('Sale Cap');
+    expect(tile('Sale Cap').getAttribute('aria-label')).toBe('Sale Cap');
+    expect(screen.getByTestId('product-tile-Sale Cap-words').textContent).toContain('SKU CAP-1');
+    cleanup();
+    mount('poster');
+    expect(screen.getByTestId('product-tile-Gone Scarf-words').textContent).toContain('Out of Stock');
+    cleanup();
+    mount('poster', ALL_OFF);
+    expect(screen.queryAllByTestId(/^product-tile-.*-words$/)).toHaveLength(0);
+  });
+
+  it('L7: the in-cart badge and the press still work in a poster', () => {
+    const onSelect = vi.fn();
+    render(
+      <ConnectorProvider connector={medusaConnector as TallyConnector}>
+        <Catalogue products={products} traits={traits} currency="EUR" onSelect={onSelect} lastSyncedAt={new Date()}
+          tileLayout="poster" cartLines={[{ productId: 'mug', quantity: 2 }]} />
+      </ConnectorProvider>,
+    );
+    expect(tile('Plain Mug').contains(screen.getByTestId('in-cart-mug'))).toBe(true);
+    expect(screen.getByTestId('in-cart-mug').textContent).toBe('2');
+    fireEvent.click(tile('Plain Mug'));
+    expect(onSelect).toHaveBeenCalledTimes(1);
+  });
+
+  it('L8: the loading skeleton draws square tiles with no band; the card keeps its 83 px band', () => {
+    const mountLoading = (tileLayout?: 'poster') =>
+      render(<Catalogue products={[]} traits={traits} currency="EUR" onSelect={vi.fn()} lastSyncedAt={null} tileLayout={tileLayout} />);
+    mountLoading('poster');
+    const tiles = screen.getAllByTestId('catalogue-loading-tile');
+    expect(tiles.length).toBeGreaterThan(0);
+    for (const loadingTile of tiles) expect(classOf(loadingTile)).toContain('aspect-square');
+    expect(screen.queryByTestId('catalogue-loading-band')).toBeNull();
+    cleanup();
+    mountLoading();
+    expect(screen.getAllByTestId('catalogue-loading-band')[0].style.height).toBe('83px');
+  });
+});
