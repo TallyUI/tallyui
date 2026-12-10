@@ -3,10 +3,16 @@ import { Pressable, Text, View } from 'react-native';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CartFoot } from '../cart';
 import { CustomerPicker } from '../customer/customer-picker';
+import { salesFigures } from '@tallyui/pos';
 import { POSLayout } from '../layout/pos-layout';
+import { StoreSettingsChoiceScreen } from '../layout/store-settings-choice-screen';
 import { spacePressProps } from '../lib/space-press';
 import { CategoryNav } from '../product/category-nav';
 import { ViewToggle } from '../product/view-toggle';
+import { SalesFiltersBar, type SalesFilters } from '../reports/filters-bar';
+import { SalesHero } from '../reports/hero';
+import { ChargeForm } from '../sale/charge-form';
+import { OpenSaleTabs } from '../sale/open-sale-tabs';
 
 // #2073: react-native-web presses on Space only for a <button> or role="button", so the components' own tab, radio,
 // menuitem and option Pressables carry a Space handler.
@@ -93,5 +99,71 @@ describe('Space presses each component site', () => {
     render(<CustomerPicker search={vi.fn()} selected={{ id: 'alice', name: 'Alice', email: 'alice@test.com' }} onSelect={onSelect} online={false} withGuest />);
     space('customer-picker-option-guest');
     expect(onSelect).toHaveBeenCalledExactlyOnceWith(null);
+  });
+});
+
+// #2077 review S1: these set the role through accessibilityRole, which react-native-web also renders as a div.
+describe('Space presses each accessibilityRole site', () => {
+  const openSale = (id: string, current: boolean) => ({ id, itemCount: 1, totalMinor: 100, paidMinor: 0, balanceDueMinor: 100, current });
+
+  it('OpenSaleTabs: Space selects an open-sale tab', () => {
+    const onSelect = vi.fn();
+    render(<OpenSaleTabs sales={[openSale('a', false), openSale('b', true)]} currency="EUR" onSelect={onSelect} onNew={vi.fn()} />);
+    space('open-sale-tab-a');
+    expect(onSelect).toHaveBeenCalledExactlyOnceWith('a');
+  });
+
+  it('OpenSaleTabs: Space on the New order tab starts a new sale', () => {
+    const onNew = vi.fn();
+    render(<OpenSaleTabs sales={[openSale('a', true)]} currency="EUR" onSelect={vi.fn()} onNew={onNew} />);
+    space('new-sale-tab');
+    expect(onNew).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['Amount Includes Tax', { pricesIncludeTax: false }],
+    ['No tax', { lineTax: { none: true, classes: false } }],
+  ] as const)('ChargeForm: Space flips the %s switch', (name, props) => {
+    render(<ChargeForm currency="EUR" kind="fee" {...props} onApply={() => null} onClose={() => {}} />);
+    const toggle = () => screen.getByRole('switch', { name });
+    expect(toggle().getAttribute('aria-checked')).toBe('false');
+    fireEvent.keyDown(toggle(), { key: ' ' });
+    expect(toggle().getAttribute('aria-checked')).toBe('true');
+  });
+
+  it('ChargeForm: Space flips the Virtual switch', () => {
+    render(<ChargeForm currency="EUR" kind="custom" virtual onApply={() => null} onClose={() => {}} />);
+    fireEvent.click(screen.getByTestId('charge-form-add-virtual'));
+    expect(screen.getByTestId('charge-form-virtual').getAttribute('aria-checked')).toBe('true');
+    space('charge-form-virtual');
+    expect(screen.getByTestId('charge-form-virtual').getAttribute('aria-checked')).toBe('false');
+  });
+
+  it('StoreSettingsChoiceScreen: Space checks a choice option', () => {
+    render(<StoreSettingsChoiceScreen choices={{ countries: ['de', 'fr'] }} onSubmit={vi.fn()} />);
+    expect(screen.getByRole('radio', { name: 'Germany' }).getAttribute('aria-checked')).toBe('false');
+    fireEvent.keyDown(screen.getByRole('radio', { name: 'Germany' }), { key: ' ' });
+    expect(screen.getByRole('radio', { name: 'Germany' }).getAttribute('aria-checked')).toBe('true');
+  });
+
+  const filters: SalesFilters = { preset: 'today', range: { from: '2026-11-11', to: '2026-11-11' }, compare: 'previous',
+    status: 'done', cashierId: null, registerId: null };
+
+  it('SalesHero: Space chooses a compare option', () => {
+    const onFiltersChange = vi.fn();
+    const figures = salesFigures({ orders: [], range: filters.range, timezone: 'UTC' });
+    render(<SalesHero figures={figures} filters={filters} onFiltersChange={onFiltersChange} currency="EUR" />);
+    space('hero-compare-week');
+    expect(onFiltersChange).toHaveBeenCalledExactlyOnceWith({ ...filters, compare: 'week' });
+  });
+
+  it('SalesFiltersBar: Space chooses a filter option and closes the list', () => {
+    const onFiltersChange = vi.fn();
+    render(<SalesFiltersBar filters={filters} onFiltersChange={onFiltersChange} timezone="UTC" now={() => new Date('2026-11-11T12:00:00Z')}
+      statusOptions={[{ value: 'done', label: 'Completed' }, { value: 'all', label: 'Every status' }]} cashierOptions={[]} registerOptions={[]} />);
+    fireEvent.click(screen.getByTestId('sales-filter-status'));
+    space('sales-filter-status-option-all');
+    expect(onFiltersChange).toHaveBeenCalledExactlyOnceWith({ ...filters, status: 'all' });
+    expect(screen.queryByTestId('sales-filter-status-option-all')).toBeNull();
   });
 });

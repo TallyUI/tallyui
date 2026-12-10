@@ -1,7 +1,7 @@
 import * as React from 'react';
 import { Pressable, View, type GestureResponderEvent } from 'react-native';
 import { useControllableState } from '../hooks';
-import { spacePressProps, type KeyDownProps } from '../hooks/space-press';
+import { spacePressProps } from '../hooks/space-press';
 import { Slot } from '../slot';
 import type { RootContext as RootContextType, RootProps, ThumbProps } from './types';
 
@@ -64,7 +64,7 @@ const Root = React.forwardRef<View, RootProps>(function Root(
         onPress={onPress}
         disabled={disabled || undefined}
         {...props}
-        {...spacePressProps(onPress, disabled, (props as KeyDownProps).onKeyDown)}
+        {...spacePressProps(onPress, disabled, props.onKeyDown)}
       />
     </RootContext.Provider>
   );

@@ -7,6 +7,7 @@ import { useState, type JSX } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import type { DatePreset, DayRange, StoreDay } from '@tallyui/pos';
 import { cn } from '@tallyui/theme';
+import { spacePressProps } from '../lib/space-press';
 import { DateRangeMenu } from './date-range-menu';
 
 export { dayLabel } from './date-range-menu';
@@ -50,14 +51,15 @@ function ChoiceSelect({ id, value, options, onChange }: {
       </Pressable>
       {open && (
         <View className="rounded-md border border-border bg-card py-1">
-          {options.map((option) => (
-            <Pressable key={option.value} testID={`${id}-option-${option.value}`} accessibilityRole="radio"
+          {options.map((option) => {
+            const choose = () => { setOpen(false); onChange(option.value); };
+            return <Pressable key={option.value} testID={`${id}-option-${option.value}`} accessibilityRole="radio"
               accessibilityState={{ checked: option.value === value }}
-              onPress={() => { setOpen(false); onChange(option.value); }}
+              onPress={choose} {...spacePressProps(choose)}
               className={cn('px-3 py-2', option.value === value && 'bg-muted')}>
               <Text className="text-sm text-foreground">{option.label}</Text>
-            </Pressable>
-          ))}
+            </Pressable>;
+          })}
         </View>
       )}
     </View>

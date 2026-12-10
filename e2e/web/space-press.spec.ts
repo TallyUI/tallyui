@@ -93,6 +93,8 @@ test.describe('Space presses the primitives (#2073)', () => {
   test('K7: Space opens a select', async ({ page }) => {
     await page.goto('/ui/select');
     const trigger = page.getByRole('combobox').filter({ hasText: 'Pick a fruit' });
+    await expect(trigger).toBeVisible();
+    await expect(page.getByRole('option', { name: 'Banana' })).toHaveCount(0);
     await trigger.focus();
     await page.keyboard.press(' ');
     await expect(page.getByRole('option', { name: 'Banana' })).toBeVisible();
@@ -149,8 +151,23 @@ test.describe('Space presses the components (#2073)', () => {
     await page.getByRole('button', { name: 'Add Shirt', exact: true }).click();
     await page.getByTestId('cart-foot-more').click();
     const details = page.getByRole('menuitem', { name: 'Order details' });
+    await expect(details).toBeVisible();
+    await expect(page.getByTestId('order-tax-exempt-switch')).toHaveCount(0);
     await details.focus();
     await page.keyboard.press(' ');
     await expect(page.getByTestId('order-tax-exempt-switch')).toBeVisible();
+  });
+
+  test('K13: Space selects an open-sale tab', async ({ page }) => {
+    await page.goto('/pos/open-sale-tabs');
+    // The first strip; its sale 3 is the open one.
+    const parked = page.getByTestId('open-sale-tab-1').first();
+    const open = page.getByTestId('open-sale-tab-3').first();
+    await expect(open).toHaveAttribute('aria-selected', 'true');
+    await expect(parked).toHaveAttribute('aria-selected', 'false');
+    await parked.focus();
+    await page.keyboard.press(' ');
+    await expect(parked).toHaveAttribute('aria-selected', 'true');
+    await expect(open).toHaveAttribute('aria-selected', 'false');
   });
 });

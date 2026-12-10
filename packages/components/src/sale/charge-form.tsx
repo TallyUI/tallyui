@@ -5,6 +5,7 @@ import { normalizeMoneyText, useCurrencySymbol, useMoneyFormat } from '@tallyui/
 import { useT } from '../i18n';
 import { useShortcutBlock } from '../shell/shortcuts';
 import { moneyInputText } from '../lib/money-input';
+import { spacePressProps } from '../lib/space-press';
 import { Label } from '../ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
 import { parsePrice } from './price-form';
@@ -119,6 +120,8 @@ export function ChargeForm({ currency, lineTax, taxClasses, shippingTaxFromStore
     setError(refused);
     if (refused === null) onClose();
   }
+  const toggleIncludesTax = () => setIncludesTax(!includesTax);
+  const toggleNoTax = () => setNoTax(!noTax);
   return <View testID="charge-form" role="group" accessibilityLabel={title} className="gap-2 px-3 py-2">
     <Text className="font-semibold text-foreground">{title}</Text>
     {fixedKind === undefined ? <View className="flex-row gap-2">
@@ -161,11 +164,12 @@ export function ChargeForm({ currency, lineTax, taxClasses, shippingTaxFromStore
     </View> : null}
     {/* v2's "Amount Includes Tax" switch on Add Fee and Add Shipping (add-fee.tsx, add-shipping.tsx). */}
     {showIncludesTax ? <Pressable accessibilityRole="switch" accessibilityLabel={t('pos_cart.amount_includes_tax')}
-      accessibilityState={{ checked: includesTax }} aria-checked={includesTax} onPress={() => setIncludesTax(!includesTax)}
-      className={`${button} ${includesTax ? 'bg-primary' : 'bg-card'}`}>
+      accessibilityState={{ checked: includesTax }} aria-checked={includesTax} onPress={toggleIncludesTax}
+      className={`${button} ${includesTax ? 'bg-primary' : 'bg-card'}`} {...spacePressProps(toggleIncludesTax)}>
       <Text className={includesTax ? 'text-primary-foreground' : 'text-foreground'}>{t('pos_cart.amount_includes_tax')}</Text></Pressable> : null}
     {showNoTax ? <Pressable accessibilityRole="switch" accessibilityLabel="No tax"
-      accessibilityState={{ checked: noTax }} aria-checked={noTax} onPress={() => setNoTax(!noTax)} className={`${button} ${noTax ? 'bg-primary' : 'bg-card'}`}>
+      accessibilityState={{ checked: noTax }} aria-checked={noTax} onPress={toggleNoTax} className={`${button} ${noTax ? 'bg-primary' : 'bg-card'}`}
+      {...spacePressProps(toggleNoTax)}>
       <Text className={noTax ? 'text-primary-foreground' : 'text-foreground'}>No tax</Text></Pressable> : null}
     {storeShipping ? shippingNoTax && noTax ? null
       : <Text className="text-muted-foreground">Shipping is taxed at the store's shipping tax class.</Text> : <>
@@ -191,9 +195,11 @@ export function ChargeForm({ currency, lineTax, taxClasses, shippingTaxFromStore
       const label = key === 'virtual' ? t('products.virtual') : t('products.downloadable');
       const checked = rows[key].value === true;
       const setRow = (open: boolean, value: boolean) => setRows(current => ({ ...current, [key]: { open, value } }));
+      const toggle = () => setRow(true, !checked);
       return rows[key].open ? <View key={key} className="flex-row gap-2">
         <Pressable testID={`charge-form-${key}`} accessibilityRole="switch" accessibilityLabel={label}
-          accessibilityState={{ checked }} aria-checked={checked} onPress={() => setRow(true, !checked)} className={`${button} ${checked ? 'bg-primary' : 'bg-card'}`}>
+          accessibilityState={{ checked }} aria-checked={checked} onPress={toggle} className={`${button} ${checked ? 'bg-primary' : 'bg-card'}`}
+          {...spacePressProps(toggle)}>
           <Text className={checked ? 'text-primary-foreground' : 'text-foreground'}>{label}</Text></Pressable>
         <Pressable testID={`charge-form-remove-${key}`} accessibilityRole="button" accessibilityLabel={`${t('common.remove')} ${label}`}
           onPress={() => setRow(false, false)} className={`${button} bg-card`}>

@@ -252,9 +252,22 @@ describe('SPS: Space presses each primitive', () => {
 
   it('a disabled Select root does not open on Space', () => {
     render(selectTrigger(true));
-    fireEvent.keyDown(screen.getByTestId('t'), { key: ' ' });
+    // Trigger's onPress has its own disabled guard, so only the default pins the helper's: a disabled Select leaves Space alone.
+    expect(fireEvent.keyDown(screen.getByTestId('t'), { key: ' ' })).toBe(true);
     expect(screen.getByTestId('t').getAttribute('aria-expanded')).toBe('false');
     expect(screen.queryByText('Apple')).toBeNull();
+  });
+
+  it('a disabled DropdownMenu SubTrigger does not open on Space and leaves its default alone', () => {
+    render(menu(DropdownMenu, (
+      <DropdownMenu.Sub>
+        <DropdownMenu.SubTrigger testID="t" disabled>More</DropdownMenu.SubTrigger>
+        <DropdownMenu.SubContent><DropdownMenu.Item>Nested</DropdownMenu.Item></DropdownMenu.SubContent>
+      </DropdownMenu.Sub>
+    )));
+    expect(fireEvent.keyDown(screen.getByTestId('t'), { key: ' ' })).toBe(true);
+    expect(screen.getByTestId('t').getAttribute('aria-expanded')).toBe('false');
+    expect(screen.queryByText('Nested')).toBeNull();
   });
 
   it('a disabled combobox option ignores Space', () => {

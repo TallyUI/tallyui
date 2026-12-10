@@ -3,6 +3,7 @@ import { Pressable, Text, View, type ViewProps } from 'react-native';
 
 import { cn } from '@tallyui/theme';
 import type { StoreSettingsChoice, StoreSettingsChoices } from '@tallyui/core';
+import { spacePressProps } from '../lib/space-press';
 
 export interface StoreSettingsChoiceScreenProps extends Omit<ViewProps, 'children'> {
   /** From `StoreSettingsError.choices`. Only the sections present are shown. */
@@ -120,10 +121,12 @@ function ChoiceSection({ label, options, selected, onSelect }: ChoiceSectionProp
       <View className="rounded-lg border border-border">
         {options.map((option, index) => {
           const checked = option.value === selected;
+          const choose = () => onSelect(option.value);
           return (
             <Pressable
               key={option.value}
-              onPress={() => onSelect(option.value)}
+              onPress={choose}
+              {...spacePressProps(choose)}
               accessibilityRole="radio"
               aria-checked={checked}
               testID={`choice-option-${option.value}`}
