@@ -41,7 +41,7 @@ Pressing a product line's Total opens its strip onto Edit and Remove, as WCPOS v
 | Prop | Type | Default | Description |
 |------|------|---------|-------------|
 | `sale` | `ReturnType<typeof useSale>` | required | The sale from [useSale](/docs/pos) |
-| `taxLabel` | `(ratePpm: number, rate: { code?: string; ratePpm: number }) => string` | ``(ratePpm: number) => `Tax ${ratePpm / 10000}%` `` | Formats each tax row's label from its rate in parts per million; `rate` carries the row's own tax `code` (absent when it has none), so two rates with the same percentage can be named apart |
+| `taxLabel` | `(ratePpm: number, rate: { code?: string; ratePpm: number }) => string` | the catalogue's `pos_cart.tax_rate_label`, `Tax {rate}%` in English, with `rate` = `ratePpm / 10000` | Formats each tax row's label from its rate in parts per million; `rate` carries the row's own tax `code` (absent when it has none), so two rates with the same percentage can be named apart |
 | `taxDisplay` | `'itemized' \| 'single'` | `'itemized'` | `itemized` draws one row per rate under `taxLabel`; `single` draws one Total Tax row with the order's total tax, only when that is not 0 |
 | `taxClasses` | `ReadonlyArray<{ id: string; label: string }>` | --- | Tax class choices passed to the charge form |
 | `canEditPrice` | `boolean` | `false` | Shows a Price action on each line and Regular Price in a line's Edit form; pass the till's price-edit permission |

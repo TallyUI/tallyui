@@ -123,7 +123,7 @@ export function LinePopover({ kind, lineName, currency, value, onApply, quickDis
 
   return <Popover.Root open={open} onOpenChange={openChange}>
     {/* Rests as v2's quiet price cell (a ghost Button): no border, a wash on hover and press. */}
-    <Popover.Trigger testID={`${kind}-popover-trigger`} accessibilityLabel={`Edit ${kind} of ${lineName}`}
+    <Popover.Trigger testID={`${kind}-popover-trigger`} accessibilityLabel={kind === 'price' ? t('pos_cart.edit_price_of', { name: lineName }) : t('pos_cart.edit_quantity_of', { name: lineName })}
       className="min-h-11 justify-center rounded-md px-1 web:transition-colors web:hover:bg-accent active:bg-accent">
       <Text className={cn('text-sm tabular-nums text-foreground', textClassName)}>{format(value)}</Text>
     </Popover.Trigger>
@@ -138,7 +138,7 @@ export function LinePopover({ kind, lineName, currency, value, onApply, quickDis
         <Panel onKey={onKey} active={open}>
           <Text nativeID={titleId} className="font-semibold text-popover-foreground">{title}</Text>
           <View className="items-end">
-            {regular ? <Text accessibilityLabel={`Regular price ${regular}`} style={{ textDecorationLine: 'line-through' }}
+            {regular ? <Text accessibilityLabel={t('pos_cart.regular_price_amount', { amount: regular })} style={{ textDecorationLine: 'line-through' }}
               className="text-sm tabular-nums text-muted-foreground line-through">{regular}</Text> : null}
             {percent !== undefined ? <Text className="text-sm text-muted-foreground">{`${format(value)} −${percent}%`}</Text> : null}
             <Text testID={`${kind}-popover-value`} numberOfLines={1} className="text-2xl font-semibold tabular-nums text-popover-foreground">
