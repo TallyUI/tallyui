@@ -15,7 +15,8 @@ import { CustomerDisplayPairing } from '@tallyui/components';
 import { createDisplayClient, useDisplayClient } from '@tallyui/pos';
 import { CustomerDisplayPairing } from '@tallyui/components';
 
-// On the display device. The connector supplies the signalling; the store's info supplies the advertisement.
+// On the display device. The connector supplies the signalling. Once paired, the client reads the store's advertisement
+// with its token (signalling.readAdvertisement); `advertisement` is the fallback when that is absent or fails.
 const client = createDisplayClient({ signalling, context, tokens, advertisement });
 const view = useDisplayClient(client);
 <CustomerDisplayPairing client={view} onClaim={(code, name) => client.claim(code, name)} onCancel={() => client.cancel()} />
