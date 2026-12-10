@@ -211,12 +211,12 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
     const { sale: current, state: entry, legsKey: legs, input } = latest.current;
     return JSON.stringify([current.order.id, current.stage.kind, legs, current.order.balanceDueMinor, entry.methodId, entry.entryMinor, entry.entryMode, entry.entryDirty, entry.pickedUnits, entry.plan, input]);
   };
-  const autoComplete = useRef(false);
+  const autoComplete = useRef<string | null>(null);
   const [autoTried, setAutoTried] = useState(false);
-  useEffect(() => { autoComplete.current = false; setAutoTried(false); }, [order.id]);
+  useEffect(() => { autoComplete.current = null; setAutoTried(false); }, [order.id]);
   const taken = useCallback((id: string | null, units: TenderState['pickedUnits'], zeroDue = false) => {
     if (id === null) { setRefusal(true); return; }
-    if (completeOnPaid) autoComplete.current = true;
+    if (completeOnPaid) autoComplete.current = id;
     setAutoTried(false);
     setRefusal(false);
     setReference('');
@@ -262,11 +262,13 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
   const refused = tillLegsTheStoreRefuses(order);
   const goneLine = order.lineItems.some((line) => line.unavailable === true);
   const canComplete = !pending && balance === 0 && !order.payments.some(isInMotion) && refused.length === 0 && !goneLine;
-  // #1955 Q1 (desk 2026-12-10): opt-in one-step checkout; once per recorded leg, never on mount; a failed complete only offers Retry, which never takes again.
+  // #1955 Q1 (desk 2026-12-10): opt-in one-step checkout; once per recorded leg, never on mount; a failed complete only offers Retry, which never takes again; a void or decline of the leg that armed it disarms it.
   useEffect(() => {
     const current = latest.current.sale;
-    if (!autoComplete.current || !canComplete || current.stage.kind !== 'tender') return;
-    autoComplete.current = false;
+    const armed = autoComplete.current;
+    if (armed !== null && !current.order.payments.some((leg) => leg.id === armed && (countsTowardPaid(leg) || isInMotion(leg)))) autoComplete.current = null;
+    if (autoComplete.current === null || !canComplete || current.stage.kind !== 'tender') return;
+    autoComplete.current = null;
     setAutoTried(true);
     void current.complete();
   }, [canComplete, legsKey]);
@@ -413,7 +415,7 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
     const shownMinor = externalMinor(deviceMethod);
     const frozen = beforeTake ? snapshot() : '';
     if (!claimTake(orderId)) return;
-    autoComplete.current = false;
+    autoComplete.current = null;
     try {
       setUnrecorded(false);
       setHeld(false);
@@ -450,7 +452,7 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
   function take() {
     if (method && device) { void collect(method); return; }
     if (!method || pickRefused || pending || voiding) return;
-    autoComplete.current = false;
+    autoComplete.current = null;
     if (saleChanged) setSaleChanged(false);
     const input = latest.current.input ?? takeInput(method);
     if (!beforeTake || zeroDue) return taken(sale.addTender(input), pick === null || zeroDue ? {} : pick.picks, zeroDue);

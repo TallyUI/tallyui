@@ -294,3 +294,32 @@ it('C6b: a refused Take (addTender gives no leg) never arms the automatic comple
   expect(sale.stage.kind).toBe('tender');
   expect(label()).toBe('Complete sale');
 });
+
+it('C14: a voided arming leg disarms: a host-recorded leg that clears the balance leaves Complete sale to the cashier', { timeout: 20_000 }, async () => {
+  start({ completeOnPaid: true });
+  enter(400);
+  await take();
+  const first = sale.order.payments[0].id;
+  await act(async () => { press(`tender-leg-${first}-void`); });
+  expect(sale.order.balanceDueMinor).toBe(1000);
+  await act(async () => { sale.addTender({ method: 'cash', amountMinor: 1000 }); });
+  expect(sale.order.balanceDueMinor).toBe(0);
+  expect(complete).not.toHaveBeenCalled();
+  expect(sale.stage.kind).toBe('tender');
+  expect(label()).toBe('Complete sale');
+  await act(async () => { press('tender-complete'); });
+  expect(sale.stage.kind).toBe('receipt');
+  expect(complete).toHaveBeenCalledTimes(1);
+});
+
+it('C15: an arming leg that still stands lets a host-recorded leg finish the sale, once, with no press', { timeout: 20_000 }, async () => {
+  start({ completeOnPaid: true });
+  enter(400);
+  await take();
+  expect(sale.order.balanceDueMinor).toBe(600);
+  expect(complete).not.toHaveBeenCalled();
+  await act(async () => { sale.addTender({ method: 'cash', amountMinor: 600 }); });
+  expect(complete).toHaveBeenCalledTimes(1);
+  expect(sale.stage.kind).toBe('receipt');
+  expect(legs().map((leg) => leg.amountMinor)).toEqual([400, 600]);
+});
