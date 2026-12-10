@@ -8133,7 +8133,7 @@ interface OrderCreatePayload {
      - **Ruling.** Amended 2026-12-10 (Front desk, D3 of the slice 5 inventory), verbatim: "Translate at the moment of apply with the cashier's current locale, store the resulting string as given, a caller-supplied value always wins, and never re-translate a stored name on read (a receipt must show what was saved). Same for the pairing default 'Customer display'."
      - **Which names.**
        - `ChargeForm` sends a blank name as `t('pos_cart.fee')`, `t('common.shipping')` or `t('common.product')`. This is what WCPOS v2's `add-fee.tsx:71`, `add-shipping.tsx:73` and `add-misc-product.tsx:91` do.
-       - `CustomerDisplayPairing`'s `defaultName` falls back to `t('customer_display.default_name')` once slice 5g lands (#2139).
+       - `CustomerDisplayPairing`'s `defaultName` falls back to `t('customer_display.default_name')` (slice 5g, #2139).
      - **What follows.**
        - A stored name is in the language of whoever applied it, as in v2.
        - Nothing may compare a stored name against a default to detect "unnamed".
