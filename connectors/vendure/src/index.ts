@@ -15,6 +15,7 @@ import { vendureGlobalStockSettings } from './global-settings';
 import { searchVendureCustomers, createVendureCustomer, getVendureCustomer, updateVendureCustomer } from './customers';
 import { createVendureOrders } from './store-orders';
 import { vendureOrderEdit } from './order-edit';
+import { vendureProductEdit } from './product-edit';
 
 /** Ids per fetchByIds request: it sends the reconcile feed's whole chunk (at most 1,000 ids, ADR-060) in one query. */
 const VENDURE_IDS_PER_REQUEST = 1000;
@@ -102,6 +103,8 @@ export const createVendureConnector = (options: {
     updateCustomer: updateVendureCustomer,
     // Needs ReadOrder and UpdateOrder.
     orderEdit: vendureOrderEdit,
+    // Through the Vendure POS plugin's /tally/v1/products/:id/edit; a till role without UpdateCatalog or UpdateProduct reads null and is refused forbidden.
+    productEdit: vendureProductEdit,
 
     // Order history (ADR-081): needs the administrator's ReadOrder permission.
     ...createVendureOrders({ pricesIncludeTax: options.pricesIncludeTax, tallyFields: options.tallyFields }),

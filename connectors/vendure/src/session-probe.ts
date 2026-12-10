@@ -38,3 +38,14 @@ export async function forbiddenError(context: SyncContext, forbidden: Array<{ me
   if (out === false) return new ConnectorUnauthorizedError(`Vendure GraphQL error: FORBIDDEN: the store refused this request although the session is signed in (a permission is missing): ${what}`, 403);
   return new Error(`Vendure GraphQL error: FORBIDDEN: ${what} (the session check failed, so this may be transient)`);
 }
+
+/**
+ * A plugin route's 401/403 (#279): the route answers a dead session and a missing `CreateOrder` alike, so the probe decides.
+ * A signed-out session is 401, a signed-in one lacks the permission (403), and a failed probe gives `undefined`.
+ */
+export async function routeRefusal(context: SyncContext, path: string, status: number): Promise<ConnectorUnauthorizedError | undefined> {
+  const out = await signedOut(context);
+  if (out === true) return new ConnectorUnauthorizedError(`Vendure refused ${path}: the session is signed out`, 401);
+  if (out === false) return new ConnectorUnauthorizedError(`Vendure refused ${path} although the session is signed in: the CreateOrder permission is missing (HTTP ${status})`, 403);
+  return undefined;
+}
