@@ -1,17 +1,20 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { act, cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { Text } from 'react-native';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { PortalHost } from '@tallyui/primitives';
 import { formatMoney, type StoreOrder } from '@tallyui/core';
 import { buildReceiptDataFromStoreOrder, type PosOrder, type ReceiptData } from '@tallyui/pos';
 import { I18nProvider } from '../i18n';
 import catalogue from '../i18n/locales/en/components.json';
 import { Receipt } from '../sale/receipt';
+import { ReceiptEmailForm, ReceiptSheet, type ReceiptSheetEmail, type ReceiptSheetProps } from '../sale/receipt-sheet';
 import { blue, SaleHarness, sale, traits } from './sale-harness';
 
-// ADR-102 point 7, slice 5a: the on-screen receipt's copy is read through `t`, in the same English as before.
+// ADR-102 point 7, slices 5a and 5b: the on-screen receipt's and the receipt sheet's copy is read through `t`, in the same English as before.
 afterEach(() => cleanup());
 
 const TABLE: Record<string, string> = {
@@ -40,19 +43,35 @@ const TABLE: Record<string, string> = {
   'receipt.discount_off': '{discount} off',
   'receipt.line_discounts': 'Line discounts',
   'receipt.cash_tendered': 'Cash tendered',
+  // Slice 5b, the receipt sheet: reused keys, then v2's keys and English, then the new keys.
+  'common.auto': 'Auto', 'common.close': 'Close',
+  'common.receipt': 'Receipt', 'print_sheet.template': 'Template', 'print_sheet.printer': 'Printer',
+  'print_sheet.browser_dialog': 'Browser print dialog', 'receipt.select_template': 'Select template', 'receipt.select_printer': 'Select printer',
+  'receipt.email_address': 'Email Address', 'receipt.save_email_to_billing_address': 'Save email to the customer',
+  'receipt.email_offline_notice': 'This device can’t reach your store right now. The receipt will be emailed automatically when the connection returns.',
+  'receipt.send_when_online': 'Send when online', 'receipt.send': 'Send', 'receipt.email_receipt': 'Email Receipt', 'receipt.download_pdf': 'Download PDF',
+  'receipt.auto_printer': 'Auto — {name}', 'receipt.send_failed': 'Could not send the receipt.', 'receipt.enter_email': 'Enter an email address.',
 };
 
-const FILE = join(dirname(fileURLToPath(import.meta.url)), '..', 'sale/receipt.tsx');
+const FILES = ['sale/receipt.tsx', 'sale/receipt-sheet.tsx'];
+const read = (file: string) => readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', file), 'utf8');
 
 // Bare words, caught in any quoting: `>W<` as JSX text, `{'W'}`, `{"W"}` and `{`W`}`.
 const WORDS = ['Tax exempt', 'Subtotal', 'Line discounts', 'Order discount', 'Total', 'Cash tendered', 'Card terminal', 'Change',
-  'Cash returned', 'Refund due', 'New sale', 'Print again', 'Print receipt'];
-const LITERALS = ['`Tax ${', '`Order ${', '`Reprint ${', '`Refund owed to ${', "'incl. '", '>Cashier: ', '>Register: ', '>Customer: ', '} off`'];
+  'Cash returned', 'Refund due', 'New sale', 'Print again', 'Print receipt',
+  // Slice 5b. No form collides with code: AUTO is '__auto__' and testIDs such as receipt-printer-auto are lower case.
+  'Receipt', 'Template', 'Printer', 'Browser print dialog', 'Select template', 'Select printer', 'Auto', 'Email Address',
+  'Save email to the customer', 'Send when online', 'Send', 'Close', 'Email Receipt', 'Download PDF', 'Could not send the receipt.',
+  'Enter an email address.'];
+const LITERALS = ['`Tax ${', '`Order ${', '`Reprint ${', '`Refund owed to ${', "'incl. '", '>Cashier: ', '>Register: ', '>Customer: ', '} off`',
+  '`incl. ${', '`Cashier: ${', '`Register: ${', '`Customer: ${', "'Refund owed to '", "'this payment method'",
+  // The offline notice was JSX text, so its bare start is guarded too.
+  '`Auto — ${', "'This device can", 'This device can’t'];
 const PATTERNS = [...WORDS.flatMap((word) => [`>${word}<`, `'${word}'`, `"${word}"`, `\`${word}\``]), ...LITERALS];
 
 /** The patterns left in `source` once its block comments (JSX `{/* … *\/}` too) and line comments are gone. */
 function literalsIn(source: string): string[] {
-  const code = source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
+  const code = source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/.*$/gm, '$1');
   return PATTERNS.filter((pattern) => code.includes(pattern));
 }
 
@@ -82,6 +101,13 @@ const fr = {
     'receipt.discount_off': '{discount} de remise',
     'receipt.line_discounts': 'Remises sur les lignes',
     'receipt.cash_tendered': 'Espèces remises',
+    'common.auto': 'Automatique', 'common.close': 'Fermer', 'common.receipt': 'Ticket', 'print_sheet.template': 'Modèle',
+    'print_sheet.printer': 'Imprimante', 'print_sheet.browser_dialog': 'Dialogue d’impression du navigateur',
+    'receipt.select_template': 'Choisir un modèle', 'receipt.select_printer': 'Choisir une imprimante', 'receipt.email_address': 'Adresse e-mail',
+    'receipt.save_email_to_billing_address': 'Enregistrer l’e-mail sur le client', 'receipt.email_offline_notice': 'Hors ligne : envoi au retour du réseau.',
+    'receipt.send_when_online': 'Envoyer une fois en ligne', 'receipt.send': 'Envoyer', 'receipt.email_receipt': 'Envoyer le reçu',
+    'receipt.download_pdf': 'Télécharger le PDF', 'receipt.auto_printer': 'Auto — {name} (par défaut)',
+    'receipt.send_failed': 'Échec de l’envoi du reçu.', 'receipt.enter_email': 'Saisissez une adresse e-mail.',
   },
 };
 const french = (children: ReactNode) => <I18nProvider locale="fr" resources={fr}>{children}</I18nProvider>;
@@ -125,8 +151,8 @@ describe('receipt copy catalogue', () => {
     expect((catalogue as Record<string, string>)[key]).toBe(english);
   });
 
-  it('sale/receipt.tsx keeps no hard-coded literal', () => {
-    expect(literalsIn(readFileSync(FILE, 'utf8'))).toEqual([]);
+  it.each(FILES)('%s keeps no hard-coded literal', (file) => {
+    expect(literalsIn(read(file))).toEqual([]);
   });
 
   it('the guard catches a word in any quoting and each template start, and skips comments', () => {
@@ -138,6 +164,9 @@ describe('receipt copy catalogue', () => {
     expect(literalsIn('`${label} off`')).toEqual(['} off`']);
     expect(literalsIn("const a = 1; // the {'Total'} row\n{/* >Change< */}\n/* `New sale` */")).toEqual([]);
     expect(literalsIn("/* a */ <Text>{'Total'}</Text> /* b */")).toEqual(["'Total'"]);
+    expect(literalsIn('<Text>{`Cashier: ${name}`}</Text>')).toEqual(['`Cashier: ${']);
+    // `//` inside code (a template, a URL) is not a comment start, so what follows on the line is still scanned.
+    expect(literalsIn("const u = `${a}//${b}`; <Text>{'Total'}</Text>")).toEqual(["'Total'"]);
   });
 });
 
@@ -248,4 +277,84 @@ describe('receipt English is unchanged without a provider', () => {
     render(<Receipt receipt={{ ...base, refundDueMinor: 800 }} actions={false} />);
     expect(screen.getByLabelText(`Refund due: ${usd(800)}`)).toBeTruthy();
   });
+});
+
+describe.each([
+  ['French', french, fr.fr as Record<string, string>],
+  ['English, without a provider,', (node: ReactNode) => node, TABLE],
+] as const)('the receipt sheet in %s', (_, wrap, words) => {
+  const w = (key: string, name = '') => words[key].replace('{name}', name);
+  const sheet = (props: Partial<ReceiptSheetProps> = {}) => render(wrap(<>
+    <ReceiptSheet open onOpenChange={none} templates={[{ id: 'a', title: 'Till slip' }, { id: 'b', title: 'Gift slip' }]} onPrint={none}
+      email={{ onSend: vi.fn() }} onDownloadPdf={none} {...props}><Text>Preview</Text></ReceiptSheet>
+    <PortalHost />
+  </>));
+  const form = (email: Partial<ReceiptSheetEmail>) => render(wrap(<ReceiptEmailForm email={{ defaultAddress: 'a@b.co', onSend: vi.fn(() => null), ...email }} />));
+  const text = (testID: string) => screen.getByTestId(testID).textContent;
+  const alert = () => screen.getByRole('alert').textContent;
+
+  it('the title, the Template and Printer rows, and the footer buttons, then Print again', () => {
+    const { unmount } = sheet();
+    expect(screen.getByText(w('common.receipt'))).toBeTruthy();
+    expect(text('print-sheet-template')).toBe(w('print_sheet.template') + w('receipt.select_template'));
+    expect(screen.getByTestId('receipt-template-select').getAttribute('aria-label')).toBe(w('print_sheet.template'));
+    expect(text('print-sheet-printer')).toBe(w('print_sheet.printer') + w('print_sheet.browser_dialog'));
+    expect(text('receipt-close-button')).toBe(w('common.close'));
+    expect(text('receipt-email-button')).toBe(w('receipt.email_receipt'));
+    expect(text('receipt-download-pdf-button')).toBe(w('receipt.download_pdf'));
+    expect(text('receipt-print-button')).toBe(w('receipt.print_receipt'));
+    unmount();
+    sheet({ printed: true });
+    expect(text('receipt-print-button')).toBe(w('receipt.print_again'));
+  });
+
+  it('the printer switcher: its row, trigger, Auto with and without a name, and the Auto item', () => {
+    const { unmount } = sheet({ printers: [{ id: 'front', name: 'Front counter' }], autoPrinterName: 'Front counter' });
+    expect(text('print-sheet-printer')?.startsWith(w('print_sheet.printer'))).toBe(true);
+    expect(text('receipt-printer-select')).toBe(w('receipt.auto_printer', 'Front counter'));
+    expect(screen.getByTestId('receipt-printer-select').getAttribute('aria-label')).toBe(w('print_sheet.printer'));
+    unmount();
+    sheet({ printers: [{ id: 'front', name: 'Front counter' }] });
+    expect(text('receipt-printer-select')).toBe(w('common.auto'));
+    fireEvent.click(screen.getByTestId('receipt-printer-select'));
+    expect(text('receipt-printer-auto')).toBe(w('common.auto'));
+  });
+
+  it('the email form: address, save row and switch, offline notice, Send when online, then Send', () => {
+    const { unmount } = form({ offline: true, saveToCustomer: true });
+    expect(screen.getByText(w('receipt.email_address'))).toBeTruthy();
+    expect(screen.getByTestId('receipt-email-address').getAttribute('aria-label')).toBe(w('receipt.email_address'));
+    expect(text('receipt-email-save-row')).toBe(w('receipt.save_email_to_billing_address'));
+    expect(screen.getByTestId('receipt-email-save').getAttribute('aria-label')).toBe(w('receipt.save_email_to_billing_address'));
+    expect(text('receipt-email-offline')?.trim()).toBe(w('receipt.email_offline_notice'));
+    expect(text('receipt-email-send')).toBe(w('receipt.send_when_online'));
+    unmount();
+    form({});
+    expect(text('receipt-email-send')).toBe(w('receipt.send'));
+  });
+
+  it('the invalid-address error', () => {
+    form({ defaultAddress: 'ab.co' });
+    fireEvent.click(screen.getByTestId('receipt-email-send'));
+    expect(alert()).toBe(w('receipt.enter_email'));
+  });
+
+  it.each([
+    ['a thrown non-Error', () => Promise.reject('nope'), 'receipt.send_failed'],
+    ['an empty refusal', () => '', 'receipt.send_failed'],
+    ["the app's refusal, verbatim", () => 'Store email is off', null],
+  ] as [string, ReceiptSheetEmail['onSend'], string | null][])('the send error from %s', async (_case, onSend, key) => {
+    form({ onSend });
+    fireEvent.click(screen.getByTestId('receipt-email-send'));
+    await waitFor(() => expect(alert()).toBe(key ? w(key) : 'Store email is off'));
+  });
+});
+
+it("in French, a caller's title, printerLabel and printLabel still win", () => {
+  render(french(<><ReceiptSheet open onOpenChange={none} templates={[]} onPrint={none} title="Reçu de remboursement"
+    printerLabel="Comptoir" printLabel="Imprimer le rapport"><Text>Preview</Text></ReceiptSheet><PortalHost /></>));
+  expect(screen.getByText('Reçu de remboursement')).toBeTruthy();
+  expect(screen.getByTestId('print-sheet-printer').textContent).toBe('ImprimanteComptoir');
+  expect(screen.getByTestId('receipt-print-button').textContent).toBe('Imprimer le rapport');
+  expect(screen.queryByText('Ticket')).toBeNull();
 });
