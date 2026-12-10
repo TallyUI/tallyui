@@ -151,7 +151,7 @@ export function escpos(page: EscPosCodePage = resolveCodePage()): EscPosBuilder 
       for (let y = 0; y < height; y += RASTER_CHUNK_ROWS) {
         const rows = Math.min(RASTER_CHUNK_ROWS, height - y);
         push(GS, 0x76, 0x30, 0, rowBytes & 0xff, rowBytes >> 8, rows & 0xff, rows >> 8);
-        // A loop, not a spread: a 576-dot chunk is up to 18,360 bytes, too many for one call's arguments.
+        // A loop, not a spread: a 576-dot chunk is up to 18,360 bytes, which would all be arguments to one call.
         for (let i = y * rowBytes; i < (y + rows) * rowBytes; i++) out.push(data[i]);
       }
       return builder;
