@@ -482,8 +482,13 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
         </Pressable> : null}
         {offline ? <Text testID="tender-offline" className="text-xs text-warning-text">{t('tender.offline_tile')}</Text> : null}
       </View>
+      {/* #1955 Q2: paid, not yet completed: the change (or Paid in full) is the hero, as v2's paid screen headline;
+          never Paid in full while a pay-back or refund-due line shows: money is still owed back. */}
+      {balance === 0 && tillChange > 0 ? <Text testID="tender-change" className="text-4xl font-bold text-success">{t('pos_checkout.change_due', { amount: money(tillChange) })}</Text> : null}
+      {balance === 0 && tillChange === 0 && !cuts?.length && refundDue === 0
+        ? <Text testID="tender-paid-in-full" className="text-4xl font-bold text-foreground">{t('pos_checkout.paid_in_full')}</Text> : null}
       {order.paidMinor > 0 ? <Text testID="tender-paid" className="text-sm text-muted-foreground">{t('pos_checkout.paid_of_total', { paid: money(order.paidMinor), total: money(order.totalMinor) })}</Text> : null}
-      {tillChange > 0 ? <Text testID="tender-change" className="text-lg font-semibold text-success">{t('pos_checkout.change_due', { amount: money(tillChange) })}</Text> : null}
+      {balance > 0 && tillChange > 0 ? <Text testID="tender-change" className="text-lg font-semibold text-success">{t('pos_checkout.change_due', { amount: money(tillChange) })}</Text> : null}
       {cuts?.map((cut, index) => <Text key={cut.paymentId} testID={`tender-pay-back-${index}`} className="text-lg font-semibold text-foreground">{payBackLine(t, money, cut, order, planMethods)}</Text>)}
       {refundDue > 0 ? <Text testID="tender-refund-due" className="text-lg font-semibold text-foreground">{t('pos_checkout.refund_due', { amount: money(refundDue) })}</Text> : null}
     </View>
