@@ -7,6 +7,7 @@ import type { PosOrder } from '@tallyui/pos';
 import { injectPrintStyle } from './print-style';
 import { discountLabel } from './discount-form';
 import { NOTE_NOT_SENT, orderReference } from './order-reference';
+import { useT } from '../i18n';
 
 const defaultFormatDate = (iso: string) => new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso));
 
@@ -14,13 +15,13 @@ type ReceiptProps = {
   taxLabel?: (ratePpm: number) => string; topInset?: number; formatDate?: (iso: string) => string;
   /** Prints after the Change row and above the on-screen buttons (e.g. an app's register/software block). */
   footerSlot?: ReactNode;
-  /** The second button's text; default `New sale`. */
+  /** The second button's text; default the catalogue's `pos_checkout.new_sale` (`New sale` in English). */
   doneLabel?: string;
   /** The app's own record that this receipt was printed; Print reads 'Print again' (as `ReceiptSheet`, v2's `printedTo`). Ignored when `actions` replaces the buttons. */
   printed?: boolean;
 } & ({
   order: SentOrder; store: { name: string; address?: string }; cashier: string; registerId: string;
-  /** The register's name, printed as `Register: <name>`; the id is never printed. */
+  /** The register's name, printed as the catalogue's `receipt.register_line` (`Register: <name>` in English); the id is never printed. */
   registerName?: string;
   /** The finalized order (useSale's receipt stage has it). With it the receipt prints its reference and time, the
    * same as Orders; without it (a preview before finalize) the sale id is marked as a draft. */
@@ -43,9 +44,11 @@ type ReceiptProps = {
 /** `store`/`taxLabel`/`topInset`/`formatDate` replace the app's Medusa settings, hard-coded VAT (default matches
  * TV6a's `Cart`), outbox strip and date util, so `Receipt` stays platform-neutral (ADR-052). */
 export function Receipt(props: ReceiptProps) {
+  const t = useT();
   const formatMoney = useFormatMoney();
-  const { posOrder, newSale, taxLabel = (ratePpm: number) => `Tax ${ratePpm / 10000}%`,
-    topInset = 0, formatDate = defaultFormatDate, footerSlot, doneLabel = 'New sale', actions, printed = false } = props;
+  const { posOrder, newSale, topInset = 0, formatDate = defaultFormatDate, footerSlot, actions, printed = false } = props;
+  const taxLabel = props.taxLabel ?? ((ratePpm: number) => t('pos_cart.tax_rate_label', { rate: ratePpm / 10000 }));
+  const doneLabel = props.doneLabel ?? t('pos_checkout.new_sale');
   useEffect(injectPrintStyle, []);
   const order = props.receipt === undefined ? props.order : undefined;
   const receipt = props.receipt === undefined ? buildReceiptData(props.order, {
@@ -60,20 +63,20 @@ export function Receipt(props: ReceiptProps) {
   </View>;
   const { totals } = receipt;
   const lineDiscountMinor = totals.discountMinor - receipt.orderDiscountMinor;
-  const taxRows = totals.taxExempt === true && totals.taxMinor === 0 ? row('Tax exempt', money(0)) : totals.taxLines.map((line, index) =>
-    row(`${totals.taxInclusive ? 'incl. ' : ''}${taxLabel(line.ratePpm)}`, money(line.amountMinor), false, index));
+  const taxRows = totals.taxExempt === true && totals.taxMinor === 0 ? row(t('common.tax_exempt'), money(0)) : totals.taxLines.map((line, index) =>
+    row(totals.taxInclusive ? t('receipt.tax_inclusive', { label: taxLabel(line.ratePpm) }) : taxLabel(line.ratePpm), money(line.amountMinor), false, index));
   return <>
     {topInset > 0 ? <View dataSet={{ print: 'hide' }} style={{ height: topInset, flexShrink: 0 }} /> : null}
     <View className="w-full max-w-md self-center gap-3 p-4 bg-card">
     <Text className="text-lg font-semibold text-foreground">{receipt.header.storeName}</Text>
     {receipt.header.storeAddress ? <Text className="text-muted-foreground">{receipt.header.storeAddress}</Text> : null}
-    <Text testID="receipt-order" className="text-foreground">{posOrder ? `Order ${orderReference(posOrder)}`
-      : order ? `Order ${receipt.header.orderNumber.slice(-8)} (draft)` : `Order ${receipt.header.orderNumber}`}</Text>
-    {receipt.fiscal.is_reprint ? <Text testID="receipt-reprint" className="text-foreground">{`Reprint ${receipt.fiscal.reprint_count}`}</Text> : null}
+    <Text testID="receipt-order" className="text-foreground">{posOrder ? t('receipt.order_ref', { reference: orderReference(posOrder) })
+      : order ? t('receipt.order_ref_draft', { reference: receipt.header.orderNumber.slice(-8) }) : t('receipt.order_ref', { reference: receipt.header.orderNumber })}</Text>
+    {receipt.fiscal.is_reprint ? <Text testID="receipt-reprint" className="text-foreground">{t('receipt.reprint_number', { number: receipt.fiscal.reprint_count })}</Text> : null}
     <Text className="text-muted-foreground">{formatDate(order ? posOrder?.createdAt ?? receipt.header.date : receipt.header.date)}</Text>
-    {order || receipt.header.cashier ? <Text className="text-muted-foreground">Cashier: {receipt.header.cashier}</Text> : null}
-    {receipt.register.name ? <Text testID="receipt-register" className="text-muted-foreground">Register: {receipt.register.name}</Text> : null}
-    {receipt.header.customer && <Text className="text-muted-foreground">Customer: {receipt.header.customer}</Text>}
+    {order || receipt.header.cashier ? <Text className="text-muted-foreground">{t('receipt.cashier_line', { name: receipt.header.cashier })}</Text> : null}
+    {receipt.register.name ? <Text testID="receipt-register" className="text-muted-foreground">{t('receipt.register_line', { name: receipt.register.name })}</Text> : null}
+    {receipt.header.customer && <Text className="text-muted-foreground">{t('receipt.customer_line', { name: receipt.header.customer })}</Text>}
     {receipt.header.customerTaxIds?.map((id, index) => <Text key={index} testID="receipt-customer-tax-id" className="text-muted-foreground">{`${id.label}: ${id.value}`}</Text>)}
     {receipt.lineItems.map((line, index) => <View key={index}>
       <Text className="text-foreground">{line.name}</Text>
@@ -82,25 +85,26 @@ export function Receipt(props: ReceiptProps) {
       {row(`${line.quantity} × ${money(line.unitPriceMinor)}`, money(line.displayAmountMinor))}
       {/* A row with no cart discount behind it (a carried coupon) prints under its own label. */}
       {line.displayDiscounts.map((discount, i) => <View key={i} className="pl-4">{row((order && !order.lineItems[index].discounts[i]) || (!order && isCarriedCouponLabel(discount.label)) ? discount.label
-        : `${order ? discountLabel(order.lineItems[index].discounts[i], receipt.currency, formatMoney) : discount.label} off`, `−${money(discount.amountMinor)}`)}</View>)}
+        : t('receipt.discount_off', { discount: order ? discountLabel(order.lineItems[index].discounts[i], receipt.currency, formatMoney) : discount.label }), `−${money(discount.amountMinor)}`)}</View>)}
     </View>)}
     {/* Each discount appears once in the totals: line discounts are itemised under their lines and summed once here;
         the order discount appears once. order.display's figures (ADR-063; medusapos ADR 0008). */}
-    {row('Subtotal', money(totals.subtotalMinor))}
-    {lineDiscountMinor > 0 ? row('Line discounts', `−${money(lineDiscountMinor)}`) : null}
-    {receipt.orderDiscountMinor > 0 ? row('Order discount', `−${money(receipt.orderDiscountMinor)}`) : null}
+    {row(t('common.subtotal'), money(totals.subtotalMinor))}
+    {lineDiscountMinor > 0 ? row(t('receipt.line_discounts'), `−${money(lineDiscountMinor)}`) : null}
+    {receipt.orderDiscountMinor > 0 ? row(t('pos_cart.order_discount'), `−${money(receipt.orderDiscountMinor)}`) : null}
     {/* Charges are not in the subtotal (order.display): they follow it and its discounts, before tax. */}
     {receipt.fees.map((charge, index) => row(charge.name, money(charge.amountMinor), false, index))}
     {receipt.shipping.map((charge, index) => row(charge.name, money(charge.amountMinor), false, index))}
     {receipt.rounding ? row(receipt.rounding.name, money(receipt.rounding.amountMinor)) : null}
     {taxRows}
-    {row('Total', money(totals.totalMinor), true)}
-    {receipt.payments.map((payment, index) => row(payment.method === 'cash' ? 'Cash tendered'
-      : order || payment.method === 'external' ? 'Card terminal' : payment.method,
+    {row(t('common.total'), money(totals.totalMinor), true)}
+    {receipt.payments.map((payment, index) => row(payment.method === 'cash' ? t('receipt.cash_tendered')
+      : order || payment.method === 'external' ? t('pos_cart.card_terminal') : payment.method,
       money(payment.amountMinor) + (payment.reference ? ` · ${payment.reference}` : ''), false, index))}
-    {(order && !receipt.paidBack) || receipt.changeDueMinor > 0 ? row('Change', money(receipt.changeDueMinor)) : null}
-    {receipt.paidBack ? receipt.paidBack.map((entry, index) => row(entry.kind === 'cash_returned' ? 'Cash returned' : `Refund owed to ${entry.methodTitle ?? 'this payment method'}`,
-      money(entry.amountMinor), false, index, `receipt-paid-back-${index}`)) : receipt.refundDueMinor ? row('Refund due', money(receipt.refundDueMinor)) : null}
+    {(order && !receipt.paidBack) || receipt.changeDueMinor > 0 ? row(t('pos_checkout.change'), money(receipt.changeDueMinor)) : null}
+    {receipt.paidBack ? receipt.paidBack.map((entry, index) => row(entry.kind === 'cash_returned' ? t('customer_display.cash_returned')
+      : t('customer_display.refund_owed', { method: entry.methodTitle ?? t('customer_display.refund_owed_method_fallback') }),
+      money(entry.amountMinor), false, index, `receipt-paid-back-${index}`)) : receipt.refundDueMinor ? row(t('customer_display.refund_due'), money(receipt.refundDueMinor)) : null}
     {receipt.footer.note ? <View testID="receipt-note" className="gap-1">
       <Text className="text-foreground">{receipt.footer.note}</Text>
       {/* ADR-083 condition 2: for the cashier, so it is not printed. */}
@@ -111,7 +115,7 @@ export function Receipt(props: ReceiptProps) {
     {actions === false ? null : <View dataSet={{ print: 'hide' }} className="flex-row gap-4">
       {actions !== undefined ? actions : <>
       <Pressable accessibilityRole="button" onPress={() => { if (typeof window !== 'undefined' && typeof window.print === 'function') window.print(); }} className="rounded-md border border-border bg-card px-4 py-3">
-        <Text className="text-center text-foreground">{printed ? 'Print again' : 'Print receipt'}</Text>
+        <Text className="text-center text-foreground">{printed ? t('receipt.print_again') : t('receipt.print_receipt')}</Text>
       </Pressable>
       <Pressable accessibilityRole="button" onPress={newSale} className="rounded-md bg-primary px-4 py-3"><Text className="text-center font-semibold text-primary-foreground">{doneLabel}</Text></Pressable>
       </>}
