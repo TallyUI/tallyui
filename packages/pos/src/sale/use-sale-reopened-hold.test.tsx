@@ -398,8 +398,8 @@ it('H29: release cannot cancel a different intent on the original', async () => 
 it('H30: a release whose write throws refuses, keeps the original, and stays armed', async () => {
   const { doc, sale, leg, legId, cancelUnknown, release, original } = await reopened();
   await cancelUnknown();
-  const spy = vi.spyOn(doc.getLatest(), 'incrementalModify').mockImplementationOnce(async () => { throw new Error('write failed'); });
-  try {
+  const latest = doc.getLatest(), modify = latest.incrementalModify.bind(latest);
+  vi.spyOn(latest, 'incrementalModify').mockImplementation(modify).mockImplementationOnce(async () => { throw new Error('write failed'); });
     expect(await release()).toEqual({ outcome: 'refused', error: HOLD_RELEASE_NOT_SAVED });
     expect(sale.current.error).toBe(HOLD_RELEASE_NOT_SAVED);
     expect(sale.current.saving).toBe(false);
@@ -407,7 +407,6 @@ it('H30: a release whose write throws refuses, keeps the original, and stays arm
     expect(hold).toMatchObject({ amountMinor: 100 });
     expect(hold).not.toHaveProperty('holdCancelledMinor');
     expect(leg().status).not.toBe('voided');
-  } finally { spy.mockRestore(); }
   expect(await release()).toEqual({ outcome: 'cancelled' });
   expect((await original()).payments.find(payment => payment.id === legId)).toMatchObject({ amountMinor: 0, holdCancelledMinor: 100 });
 });
