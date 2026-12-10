@@ -1,9 +1,10 @@
 import { useRef, useState, type JSX } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import type { EscPosCodePageName, PrinterProfile } from '@tallyui/pos';
 import { cn } from '@tallyui/theme';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
+import { ListRow } from '../ui/list-row';
 import { Loader } from '../ui/loader';
 import { Switch } from '../ui/switch';
 import { Text } from '../ui/text';
@@ -49,7 +50,8 @@ export function PrinterForm({
   /** The kind on screen now, read when a search settles so a result for an earlier kind is dropped. */
   const shownKind = useRef(connectionType);
   const [found, setFound] = useState<readonly DiscoveredPrinter[] | null>(null);
-  const [searching, setSearching] = useState(false);
+  /** The kind whose search is pending; Find Printers is busy only while that kind is shown. */
+  const [searchingKind, setSearchingKind] = useState<PrinterConnection | null>(null);
   const [vendor, setVendor] = useState(printer?.vendor ?? 'generic');
   const [address, setAddress] = useState(printer?.address ?? '');
   const [port, setPort] = useState(String(printer?.port ?? 9100));
@@ -99,14 +101,14 @@ export function PrinterForm({
   const discover = () => {
     const kind = connectionType;
     if (!onDiscover || kind === 'system') return;
-    setSearching(true);
+    setSearchingKind(kind);
     setFound(null);
     setError((current) => (current === DISCOVER_FAILED ? null : current));
     // The executor runs now, inside the press, and turns a synchronous throw into a rejection.
     new Promise<readonly DiscoveredPrinter[]>((resolve) => { resolve(onDiscover(kind)); })
       .then((results) => { if (shownKind.current === kind) setFound(results); },
         () => { if (shownKind.current === kind) setError(DISCOVER_FAILED); })
-      .finally(() => setSearching(false));
+      .finally(() => setSearchingKind((current) => (current === kind ? null : current)));
   };
   const choose = (result: DiscoveredPrinter) => {
     setAddress(result.address);
@@ -117,7 +119,7 @@ export function PrinterForm({
   };
 
   return (
-    <View testID="printer-form"className={cn('gap-3', className)}>
+    <View testID="printer-form" className={cn('gap-3', className)}>
       <View className="gap-1">
         <Text>Name</Text>
         <Input><Input.Field testID="printer-form-name" accessibilityLabel="Name" value={name} onChangeText={setName} /></Input>
@@ -145,23 +147,23 @@ export function PrinterForm({
           <Text>Address</Text>
           <Input><Input.Field testID="printer-form-address" accessibilityLabel="Address" value={address} onChangeText={setAddress} /></Input>
           {onDiscover && (
-            <Button variant="outline" testID="printer-form-discover" className="self-start" onPress={discover} disabled={searching} aria-busy={searching}>
-              {searching && <Loader size="sm" />}
+            <Button variant="outline" testID="printer-form-discover" className="self-start" onPress={discover}
+              disabled={searchingKind === connectionType} aria-busy={searchingKind === connectionType}>
+              {searchingKind === connectionType && <Loader size="sm" />}
               <Text>Find Printers</Text>
             </Button>
           )}
           {found !== null && found.length === 0 && (
-            <Text testID="printer-form-found-empty" className="text-muted-foreground">No printers found</Text>
+            <Text testID="printer-form-found-empty" accessibilityLiveRegion="polite" className="text-muted-foreground">No printers found</Text>
           )}
           {found !== null && found.length > 0 && (
             <View testID="printer-form-found" className="gap-1">
               {found.map((result, index) => (
-                <Pressable key={index} testID={`printer-form-found-${index}`} accessibilityRole="button"
-                  accessibilityLabel={`${result.name}, ${result.address}`} onPress={() => choose(result)}
-                  className="rounded-md border border-border px-3 py-2">
+                <ListRow key={index} size="sm" testID={`printer-form-found-${index}`}
+                  accessibilityLabel={`${result.name}, ${result.address}`} onPress={() => choose(result)}>
                   <Text>{result.name}</Text>
                   <Text className="text-sm text-muted-foreground">{result.address}</Text>
-                </Pressable>
+                </ListRow>
               ))}
             </View>
           )}
