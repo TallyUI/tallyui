@@ -25,6 +25,8 @@ export const SNAPSHOT_POLL_MS = 2000;
 const RENEW_SAVE_RETRY_MS = 10_000;
 // A renewed token's save that has not settled by then counts as failed: the token is used from memory (review of #1503).
 const RENEW_SAVE_TIMEOUT_MS = 30_000;
+// TallyUI's choice: a store advertisement read that has not settled by then is not waited for; the display starts with `advertisement` (review of #2116).
+const ADVERTISEMENT_READ_TIMEOUT_MS = 10_000;
 
 /** Where the display keeps its token; U8 binds it to a local collection that is never replicated (ADR-085 d5). */
 export interface DisplayTokenStore {
@@ -44,7 +46,10 @@ export interface DisplayClientOptions {
   signalling: DisplaySignalling;
   context: DisplaySignallingContext;
   tokens: DisplayTokenStore;
-  /** The store's advertisement: its ICE servers for the peer, and whether to read snapshots. */
+  /**
+   * The fallback advertisement: its ICE servers for the peer, and whether to read snapshots. Used when the signalling
+   * has no `readAdvertisement`, or when reading the store's advertisement with the token fails.
+   */
   advertisement: DisplayAdvertisement;
   createPeer?: PeerFactory;
   clock?: DisplayClock;
@@ -100,6 +105,8 @@ export function createDisplayClient(options: DisplayClientOptions): DisplayClien
   let inboxTimer: unknown = null;
   let lastSeq = -Infinity;
   let lastSnapshot = '';
+  // The paired session's advertisement: the store's when `readAdvertisement` answered, `advertisement` otherwise.
+  let effective = advertisement;
 
   const notify = () => listeners.forEach((listener) => listener());
   const setPhase = (next: DisplayClientPhase) => {
@@ -169,7 +176,7 @@ export function createDisplayClient(options: DisplayClientOptions): DisplayClien
     previous?.peer.close();
     let portListener: ((message: SignalMessage) => void) | null = null;
     const peer = createDisplayPeerLink({
-      iceServers: advertisement.iceServers,
+      iceServers: effective.iceServers,
       createPeer,
       signal: {
         send: (message) => void pairedCall(session, token, (paired) => signalling.displaySendSignal(context, paired, message)),
@@ -254,12 +261,46 @@ export function createDisplayClient(options: DisplayClientOptions): DisplayClien
     after(SNAPSHOT_POLL_MS, () => void pollSnapshot(session));
   }
 
+  const startPolls = (session: number) => {
+    void pollInbox(session);
+    if (effective.snapshot) void pollSnapshot(session);
+  };
+
+  /**
+   * Reads the store's advertisement with the token, then starts the polls; a refused token has forgotten the display.
+   * A read that has not settled after `ADVERTISEMENT_READ_TIMEOUT_MS` is not waited for: the polls start with
+   * `advertisement`. The polls start once per session, on whichever comes first, and only while the session is live.
+   * A late answer for a live session only gives `effective` the store's ICE servers, for links opened afterwards; the
+   * snapshot choice made when the polls started stands.
+   */
+  async function readAdvertisementThenPoll(session: number, read: NonNullable<DisplaySignalling['readAdvertisement']>) {
+    let started = false;
+    const start = () => {
+      if (started || !live(session)) return;
+      started = true;
+      startPolls(session);
+    };
+    const timer = after(ADVERTISEMENT_READ_TIMEOUT_MS, start);
+    const result = await pairedCall(session, token, (paired) => read(context, paired));
+    if (!live(session)) return;
+    if (started) {
+      if (result) effective = { ...effective, iceServers: result.value.iceServers };
+      return;
+    }
+    clock.clearTimeout(timer);
+    timers.delete(timer);
+    if (result) effective = result.value;
+    start();
+  }
+
   const startPaired = (paired: string, collected = false) => {
     token = paired;
     const session = epoch;
+    effective = advertisement;
     setPhase({ phase: 'paired', link: 'none', source: 'none', online: true });
-    void pollInbox(session);
-    if (advertisement.snapshot) void pollSnapshot(session);
+    const read = signalling.readAdvertisement?.bind(signalling);
+    if (read) void readAdvertisementThenPoll(session, read);
+    else startPolls(session);
     if (!('renew' in signalling) || !signalling.renew || !live(session)) return;
     const renew = signalling.renew.bind(signalling);
     let latest = 0;

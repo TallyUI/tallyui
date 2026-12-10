@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createMemoryDisplaySignalling, sha256Hex } from './memory-server';
 import { displaySignallingContract } from './contract';
+import { DEFAULT_ICE_SERVERS } from '../../customer-display/advertisement';
+import type { DisplayAdvertisement } from '../../types/display-signalling';
 
 describe('the in-memory display signalling server meets the ADR-085 contract', () => {
   const make = async () => {
@@ -168,5 +170,37 @@ describe('the in-memory server revokes on a remembered superseded token (ADR-096
     await expect(s.readSnapshot(display, unseen.token)).rejects.toMatchObject({ code: 'token_refused' });
     expect(await s.list(till, device)).toEqual([]);
     await expect(s.readSnapshot(display, fresh.token)).rejects.toMatchObject({ code: 'token_refused' });
+  });
+});
+
+describe("the in-memory server gives a paired display the store's advertisement (#1579)", () => {
+  const paired = async (advertisement?: DisplayAdvertisement) => {
+    const { signalling: s, harness: h } = createMemoryDisplaySignalling(advertisement ? { advertisement } : {});
+    const till = await h.till({ cashierId: 'cashier-a', canPair: true });
+    const device = { deviceId: 'till-a', deviceKey: (await s.registerDevice(till, 'till-a')).deviceKey };
+    const display = h.display('192.0.2.1');
+    const { code } = await s.mint(till, device);
+    const claim = await s.claim(display, { code, displayName: 'Counter' });
+    const [entry] = await s.pending(till, device);
+    await s.confirm(till, device, entry!.claimId);
+    const result = await s.collect(display, claim.claimSecret);
+    if (result.status !== 'paired') throw new Error('not paired');
+    return { s, till, device, display, ...result };
+  };
+
+  it('returns the configured advertisement for a valid token, the defaults with none, and marks the display seen', async () => {
+    const store = { iceServers: [{ urls: 'turn:t.example', username: 'u', credential: 'c' }], snapshot: false };
+    const configured = await paired(store);
+    expect(await configured.s.readAdvertisement!(configured.display, configured.token)).toEqual(store);
+    expect((await configured.s.list(configured.till, configured.device))[0]?.lastSeenAt).not.toBeNull();
+    const plain = await paired();
+    expect(await plain.s.readAdvertisement!(plain.display, plain.token)).toEqual({ iceServers: [...DEFAULT_ICE_SERVERS], snapshot: true });
+  });
+
+  it("refuses an unknown token and a forgotten display's token", async () => {
+    const { s, till, device, display, displayId, token } = await paired();
+    await expect(s.readAdvertisement!(display, 'not-a-token')).rejects.toMatchObject({ code: 'token_refused' });
+    await s.forget(till, device, displayId);
+    await expect(s.readAdvertisement!(display, token)).rejects.toMatchObject({ code: 'token_refused' });
   });
 });
