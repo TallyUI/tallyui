@@ -186,7 +186,6 @@ export function TenderLedger({ sale, methods, closing = false, confirmVoid = fal
       if (result.outcome === 'cancelled' || (result.outcome === 'refused' && result.error === HOLD_RELEASE_UNCONFIRMED)) {
         setHeldErrors((errors) => ({ ...errors, [leg.id]: undefined }));
       }
-      if (result.outcome !== 'cancelled') setReleasing(null);
       try { afterVoid?.(leg, result.outcome === 'cancelled'); } catch { /* the host reports its own error */ }
     } finally { setHeldBusy((ids) => { const next = new Set(ids); next.delete(leg.id); return next; }); }
   };
