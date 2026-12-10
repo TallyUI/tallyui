@@ -303,6 +303,33 @@ describe('useSale park and resume', () => {
       await act(async () => { expect(await result.current.park()).toBeNull(); });
       expect(await parkedBy(id)).toBe('b');
     });
+
+    it("S4: another cashier's interrupted resume leaves the stamp unchanged", async () => {
+      const a = renderSale({ cashierRef: 'a@store.test' });
+      act(() => a.result.current.add(entries[0], traits));
+      const id = a.result.current.order.id;
+      await act(async () => { expect(await a.result.current.park()).toBeNull(); });
+      a.unmount();
+      const { result } = renderSale({ cashierRef: 'b@store.test' });
+      let release!: () => void;
+      const gate = new Promise<void>((resolve) => { release = resolve; });
+      const findOne = db.pos_drafts.findOne.bind(db.pos_drafts);
+      vi.spyOn(db.pos_drafts, 'findOne').mockImplementation(((draftId: string) => {
+        const query = findOne(draftId);
+        const exec = query.exec.bind(query);
+        query.exec = (async () => { await gate; return exec(); }) as typeof query.exec;
+        return query;
+      }) as typeof findOne);
+      let resuming!: Promise<string | null>;
+      act(() => { resuming = result.current.resume(id); });
+      act(() => result.current.add(entries[1], traits));
+      await act(async () => {
+        release();
+        expect(await resuming).toBe('The sale changed while it was being resumed; resume it again');
+      });
+      const draft = await db.pos_drafts.findOne(id).exec();
+      expect(JSON.parse(draft!.toJSON().data).parkedBy).toBe('a@store.test');
+    });
   });
 });
 
