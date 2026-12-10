@@ -69,7 +69,7 @@ export interface TenderPaneProps {
   onTaken?: (paymentId: string) => void;
   /** Shows "Offline" beside Split and an offline line on every method tile (see `settlesLater`). Advisory: nothing is disabled. */
   offline?: boolean;
-  /** While `offline`: true gives a tile v2's "Sent when back online" and "Store may refuse" lines; false gives "Needs a connection". Absent, every tile reads "Offline". Advisory: nothing is disabled. */
+  /** While `offline`: true gives a tile v2's "Sent when back online" and "Store may refuse" lines; false gives "Needs a connection". Absent, every tile reads "Offline". Advisory: nothing is disabled. Called while rendering each tile, so keep it pure and cheap. */
   settlesLater?: (method: PaymentMethodDescriptor) => boolean;
   /** Passed to the ledger: a host's own muted line under a leg (e.g. "Recorded offline"). */
   legNote?: ComponentProps<typeof TenderLedger>['legNote'];
