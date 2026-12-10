@@ -5,6 +5,9 @@ import { routeRefusal } from './session-probe';
 /** The plugin's capability endpoint on Vendure's REST server (ADR-062), relative to the base URL. */
 export const CAPABILITIES_PATH = '/tally/v1/info';
 
+// The permissions the plugin's GET /tally/v1/info accepts (its @Allow, info.controller.ts); a signed-in 403 lacks all of them.
+const CAPABILITIES_ACCEPTS = ['TallyPosSell', 'CreateOrder'] as const;
+
 // order.create 13 carries taxExemptReason (core versions.ts)
 const TAX_EXEMPT_REASON_ORDER_CREATE = 13;
 
@@ -13,10 +16,10 @@ const TAX_EXEMPT_REASON_ORDER_CREATE = 13;
  * `taxExemptCoupons` and `taxExemptReason` with the connector's own headers, ignoring tax exemption when a reason is required below order.create 13.
  * A 404 means an old plugin and gives the default; a network failure,
  * non-2xx other than 404/401/403, non-JSON 2xx or malformed `taxRounding` is unknown and gives
- * `undefined`. The route answers a dead session and a missing
- * `CreateOrder` permission alike with 403, so a 401/403 asks who is signed in (#279): nobody
+ * `undefined`. The route answers a dead session and a session
+ * holding none of `TallyPosSell` and `CreateOrder` alike with 403, so a 401/403 asks who is signed in (#279): nobody
  * throws `ConnectorUnauthorizedError` 401, an administrator throws `ConnectorUnauthorizedError`
- * 403 naming the permission, and a failed check is unknown.
+ * 403 naming both permissions (#2085), and a failed check is unknown.
  */
 export async function readVendureCapabilities(
   baseUrl: string,
@@ -31,7 +34,7 @@ export async function readVendureCapabilities(
     return undefined;
   }
   if (res.status === 401 || res.status === 403) {
-    const refusal = await routeRefusal({ connectorId: 'vendure', baseUrl, headers, signal: init.signal, fetch: init.fetch }, CAPABILITIES_PATH, res.status);
+    const refusal = await routeRefusal({ connectorId: 'vendure', baseUrl, headers, signal: init.signal, fetch: init.fetch }, CAPABILITIES_PATH, res.status, CAPABILITIES_ACCEPTS);
     if (refusal) throw refusal;
     return undefined;
   }
