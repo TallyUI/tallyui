@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Animated, Easing, Platform, Text } from 'react-native';
 import { cn } from '@tallyui/theme';
+import { useT } from '../i18n';
 import { COUNT_FADE, COUNT_SWELL, EASE } from '../lib/motion';
 import { useReducedMotion } from '../lib/use-reduced-motion';
 
@@ -20,6 +21,7 @@ export interface InCartBadgeProps {
  * (MIT, WCPOS), with v2's count beat from packages/components/src/badge/count-beat.tsx.
  */
 export function InCartBadge({ count, className, testID, identity = '' }: InCartBadgeProps) {
+  const t = useT();
   const text = count > 0 ? String(count) : null;
   const [seen, setSeen] = useState({ identity, text, value: count, wasText: text, added: false, beat: 0 });
   if (seen.identity !== identity) {
@@ -58,7 +60,7 @@ export function InCartBadge({ count, className, testID, identity = '' }: InCartB
   const scaleX = pop.interpolate({ inputRange: [1, 2], outputRange: [1, 1.55], extrapolate: 'extend' });
   if (count <= 0) return null;
   return (
-    <Animated.View testID={testID} accessibilityLabel={`${count} in cart`} style={{ transform: [{ scaleX }, { scaleY: pop }] }}
+    <Animated.View testID={testID} accessibilityLabel={t('pos_products.n_in_cart', { count })} style={{ transform: [{ scaleX }, { scaleY: pop }] }}
       className={cn('h-6 min-w-6 items-center justify-center rounded-full bg-primary px-1.5', className)}>
       {reduced === false && wasText !== null && wasText !== text ? (
         <Animated.View testID={testID ? `${testID}-was` : undefined} aria-hidden className="absolute inset-0 items-center justify-center"

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ComponentType } from 'react';
 import { Platform, View, type AccessibilityActionEvent } from 'react-native';
 import type { CameraDecoder, ViewfinderStatus } from '@tallyui/pos';
+import { useT } from '../i18n';
 import { Button } from '../ui/button';
 import { IconButton } from '../ui/icon-button';
 import { GripIcon } from '../ui/icon/grip-icon';
@@ -18,13 +19,14 @@ const STEP = 16;
 const RESIZE_HANDLE_HEIGHT = 20;
 const HANDLE_SLOP = (44 - RESIZE_HANDLE_HEIGHT) / 2;
 
-const STATUS_TEXT: Record<ViewfinderStatus, string | undefined> = {
-  initializing: 'Starting camera…',
+// Catalogue keys of the status line, read through `t` at render; scanning shows none.
+const STATUS_TEXT = {
+  initializing: 'pos_products.camera_starting',
   scanning: undefined,
-  'camera-denied': 'Camera access was denied — allow it in the browser settings and reopen the scanner.',
-  'camera-unavailable': 'Camera unavailable — check that no other app is using it.',
-  'decoder-error': 'Barcode decoding is failing — close the scanner and try again.',
-};
+  'camera-denied': 'pos_products.camera_denied',
+  'camera-unavailable': 'pos_products.camera_unavailable',
+  'decoder-error': 'pos_products.camera_decoder_error',
+} as const satisfies Record<ViewfinderStatus, string | undefined>;
 
 const clampHeight = (height: number) => Math.min(SCANNER_MAX_HEIGHT, Math.max(SCANNER_MIN_HEIGHT, Math.round(height)));
 
@@ -53,6 +55,7 @@ export interface CameraScannerPanelProps {
  * so accepted decodes reach the app's useBarcodeScanner like any device scan. */
 export function CameraScannerPanel({ onClose, height: heightProp = SCANNER_DEFAULT_HEIGHT, onHeightChange, permission,
   viewfinder: Viewfinder = ScannerViewfinder, decoder, readiness, onDetected, onOpen, scanCount }: CameraScannerPanelProps) {
+  const t = useT();
   const [status, setStatus] = useState<ViewfinderStatus>('initializing');
   const [height, setHeight] = useState(() => clampHeight(heightProp));
   useEffect(() => { setHeight(clampHeight(heightProp)); }, [heightProp]);
@@ -118,13 +121,14 @@ export function CameraScannerPanel({ onClose, height: heightProp = SCANNER_DEFAU
   if (permission && !permission.granted) {
     return (
       <VStack space="md" className="border-border items-center rounded-md border p-4" testID="camera-permission-request">
-        <Text className="text-center text-sm">Camera access is needed to scan barcodes.</Text>
-        <Button onPress={permission.request}><Text>Allow camera</Text></Button>
+        <Text className="text-center text-sm">{t('pos_products.camera_permission_needed')}</Text>
+        <Button onPress={permission.request}><Text>{t('pos_products.camera_permission_grant')}</Text></Button>
       </VStack>
     );
   }
 
-  const statusText = STATUS_TEXT[status];
+  const statusKey = STATUS_TEXT[status];
+  const statusText = statusKey ? t(statusKey) : undefined;
   return (
     <View>
       <View className="relative w-full overflow-hidden rounded-md bg-black" style={{ height }} testID="camera-scanner-panel">
@@ -132,7 +136,7 @@ export function CameraScannerPanel({ onClose, height: heightProp = SCANNER_DEFAU
         {flashing ? <View className="border-success pointer-events-none absolute inset-0 rounded-md border-4"
           testID="camera-scanner-flash" /> : null}
         <View className="absolute top-1 right-1">
-          <IconButton size="sm" onPress={onClose} accessibilityLabel="Close barcode scanner" testID="camera-scanner-close">
+          <IconButton size="sm" onPress={onClose} accessibilityLabel={t('pos_products.camera_scan_close')} testID="camera-scanner-close">
             <View className="text-white"><XIcon size={16} className="text-white" /></View>
           </IconButton>
         </View>
@@ -145,7 +149,7 @@ export function CameraScannerPanel({ onClose, height: heightProp = SCANNER_DEFAU
       </View>
       <View className="web:cursor-ns-resize web:hover:opacity-100 items-center justify-center opacity-40"
         style={{ height: RESIZE_HANDLE_HEIGHT }} hitSlop={{ top: HANDLE_SLOP, bottom: HANDLE_SLOP }}
-        accessible accessibilityRole="adjustable" accessibilityLabel="Drag to resize the camera view"
+        accessible accessibilityRole="adjustable" accessibilityLabel={t('pos_products.camera_resize_handle')}
         accessibilityValue={{ min: SCANNER_MIN_HEIGHT, max: SCANNER_MAX_HEIGHT, now: height }}
         accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]} onAccessibilityAction={onAccessibilityAction}
         onPointerDown={(event) => startDrag(event.nativeEvent.clientY)} testID="camera-scanner-resize-handle">

@@ -1,4 +1,5 @@
 import { View } from 'react-native';
+import { useT } from '../i18n';
 import { MinTargetBand } from '../scale/min-target';
 import { IconButton } from '../ui/icon-button';
 import { ScanIcon } from '../ui/icon/scan-icon';
@@ -14,7 +15,8 @@ export interface CameraScanButtonProps {
 
 /** Opens and closes the camera scanner panel (v2 pos/products/camera-scan-button.tsx). */
 export function CameraScanButton({ open, onPress, testID = 'camera-scan-button' }: CameraScanButtonProps) {
-  const label = open ? 'Close barcode scanner' : 'Scan barcode with camera';
+  const t = useT();
+  const label = open ? t('pos_products.camera_scan_close') : t('pos_products.camera_scan_open');
   return (
     <Tooltip>
       <TooltipTrigger asChild>

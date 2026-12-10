@@ -2,13 +2,15 @@
 // buttons.tsx, select.tsx, stock-status.tsx): one option per attribute group, the match's stock, and Add; MIT, WCPOS.
 import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
+import type { TFunction } from 'i18next';
 import type { StockLevel, VariantOptionGroup, VariantSummary } from '@tallyui/core';
 import { disabledOptions, matchVariant, variantPriceLabel } from '@tallyui/pos';
 import { cn } from '@tallyui/theme';
+import { useT } from '../i18n';
 import { Button } from '../ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
 import { Text } from '../ui/text';
-import { STOCK_STATUS_LABELS } from './product-stock-badge';
+import { STOCK_STATUS_KEYS } from './product-stock-badge';
 
 export interface VariationPickerProps {
   /** The product name. */
@@ -27,9 +29,9 @@ export interface VariationPickerProps {
 const CHIP_CHARACTERS = 15;
 
 // ProductStockBadge's label vocabulary; v2 shows nothing for stock it does not track.
-function stockLabel({ status, quantity }: StockLevel): string | null {
-  if (status === 'out_of_stock' || status === 'backorder') return STOCK_STATUS_LABELS[status];
-  if (status === 'in_stock' && quantity != null) return `${STOCK_STATUS_LABELS.in_stock} (${quantity})`;
+function stockLabel({ status, quantity }: StockLevel, t: TFunction): string | null {
+  if (status === 'out_of_stock' || status === 'backorder') return t(STOCK_STATUS_KEYS[status]);
+  if (status === 'in_stock' && quantity != null) return t('pos_products.in_stock_with_quantity', { quantity });
   return null;
 }
 
@@ -39,12 +41,13 @@ function stockLabel({ status, quantity }: StockLevel): string | null {
  */
 export function VariationPicker({ title, groups, variants, currency, onAdd, preventOverselling = false,
   testID = 'variation-popover' }: VariationPickerProps) {
+  const t = useT();
   const [picks, setPicks] = useState<Record<string, string>>({});
   const [adding, setAdding] = useState(false);
   const disabled = useMemo(() => disabledOptions(variants, groups, picks), [variants, groups, picks]);
   const complete = groups.every(({ name }) => picks[name] !== undefined);
   const variant = complete ? matchVariant(variants, groups, picks) : undefined;
-  const stock = variant ? stockLabel(variant.stock) : null;
+  const stock = variant ? stockLabel(variant.stock, t) : null;
   const price = variant ? variantPriceLabel(variant, currency) : undefined;
   const refused = preventOverselling && variant?.stock.status === 'out_of_stock';
 
@@ -97,7 +100,7 @@ export function VariationPicker({ title, groups, variants, currency, onAdd, prev
               <Select value={picks[name] ? { value: picks[name], label: picks[name] } : undefined}
                 onValueChange={(option) => { if (option) pick(name, option.value, false); }}>
                 <SelectTrigger testID={`variation-select-${name}`} accessibilityLabel={name}>
-                  <SelectValue placeholder="Select an option" className="text-sm text-foreground" />
+                  <SelectValue placeholder={t('pos_products.select_an_option')} className="text-sm text-foreground" />
                 </SelectTrigger>
                 <SelectContent>
                   {values.map((value) => (
@@ -113,13 +116,13 @@ export function VariationPicker({ title, groups, variants, currency, onAdd, prev
         ))}
       </ScrollView>
       {complete && !variant ? (
-        <Text testID="variation-popover-unavailable" className="text-sm text-muted-foreground">Variant not available</Text>
+        <Text testID="variation-popover-unavailable" className="text-sm text-muted-foreground">{t('pos_products.combination_unavailable')}</Text>
       ) : null}
       {variant ? (
         <View className="gap-2">
           {stock ? <Text testID="variation-popover-stock-badge" className="self-start text-xs font-semibold">{stock}</Text> : null}
           <Button testID="variation-popover-add-to-cart" disabled={adding || refused} onPress={() => { void add(); }}>
-            <Text>{price ? `Add to Cart: ${price}` : 'Add to Cart'}</Text>
+            <Text>{price ? t('pos_products.add_to_cart_price', { price }) : t('common.add_to_cart')}</Text>
           </Button>
         </View>
       ) : null}

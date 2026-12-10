@@ -19,7 +19,7 @@ function TillCatalogue({ products, traits, currency, onSelect, lastSyncedAt }) {
 }
 ```
 
-`usePosProductColumns(options?)` reads traits and context from the `ConnectorProvider` and memoises the columns. `usePosProductColumns(options?, traits?)` takes the product traits as a second argument: an app that passes filtered traits to `Catalogue` (for example with private categories left out) must pass the same traits here, or the columns read the provider's unfiltered ones. Use `posProductColumns(traits, context?, options?)` to build the same columns directly. Both work with `ProductTable` as well as `Catalogue`.
+`usePosProductColumns(options?)` reads traits and context from the `ConnectorProvider` and memoises the columns. `usePosProductColumns(options?, traits?)` takes the product traits as a second argument: an app that passes filtered traits to `Catalogue` (for example with private categories left out) must pass the same traits here, or the columns read the provider's unfiltered ones. Use `posProductColumns(traits, context?, options?)` to build the same columns directly. Both work with `ProductTable` as well as `Catalogue`. Pass `t` (from `useT()`) in the options to translate the headers; without it they are English. The hook passes it for you.
 
 ## Columns
 
