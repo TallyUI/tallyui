@@ -17,9 +17,12 @@ import type { CommandTransport, OutboxState } from './types';
 const AUTH_FAILURES_BEFORE_PROMPT = 3;
 
 // Rejections that may hide an order the server already created: resending under a new command id could duplicate it,
-// so requeue() leaves these for manual reconciliation. Every REOPENABLE_CODES code is here too: a reopenable sale is
-// sold again only as its reopened successor, never resent as it was.
-const NOT_REQUEUEABLE = new Set(['idempotency_mismatch', 'coupon_invalid', 'total_mismatch', 'unknown_variant']);
+// so requeue() leaves these for manual reconciliation. Refusals the payload alone decides on every server that sends
+// them (#1925: tender_mismatch, overpaid, underpaid, invalid_quantity) fail the same way on every resend, so they stay
+// too. Every REOPENABLE_CODES code is here too: a reopenable sale is sold again only as its reopened successor, never
+// resent as it was.
+const NOT_REQUEUEABLE = new Set(['idempotency_mismatch', 'coupon_invalid', 'total_mismatch', 'unknown_variant',
+  'tender_mismatch', 'overpaid', 'underpaid', 'invalid_quantity']);
 
 // The server does not store these refusals, so the same command applies once the store is fixed (ADR-038, #1741).
 const SAME_COMMAND_CODES = new Set(['store_configuration', 'unsupported_currency', 'unsupported_tax_mode']);

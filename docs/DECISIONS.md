@@ -1145,6 +1145,10 @@ interface OrderCreatePayload {
 
           Nothing of the sale exists yet, so a stored rejection is safe,
           because the till's Retry mints a new command id and re-evaluates.
+          (2026-12-10, #1925: `unknown_variant` reopens instead, and
+          `invalid_quantity` and `underpaid` are decided by the payload alone,
+          so the till offers no Retry for them; the cashier marks the sale
+          handled and rings it again.)
           A deterministic rejection stored under a stable per-sale code is
           replay-equivalent and harmless: a replay gets the same answer
           either way.
@@ -5226,7 +5230,8 @@ interface OrderCreatePayload {
       - `useRegisterSession`'s expected figures, `salesCount` and close-approval check.
 
       `isReopened` only tells that a reopen was started; it has no accounting meaning.
-      `requeue` never resends `coupon_invalid` or `total_mismatch`.
+      `requeue` never resends `coupon_invalid` or `total_mismatch`, nor (#1925, 2026-12-10) the payload-final
+      `tender_mismatch`, `overpaid`, `underpaid` and `invalid_quantity`.
     - **Retry.** Needs attention offers no Retry for a code `requeue` does not resend (`isRequeueable`, exported from
       `@tallyui/pos`).
     - **`reopenRefusedOrder(orderId, deps)`.** It refuses with `ReopenRefusedOrderError`, whose `reason` is one of:

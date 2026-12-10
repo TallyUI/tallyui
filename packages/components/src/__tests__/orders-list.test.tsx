@@ -317,12 +317,12 @@ describe('OrdersList', () => {
   });
 
   it('lists rejected and warned orders under Needs attention as well as Recent', () => {
-    const rejected = order('r', { syncStatus: 'rejected', error: { code: 'invalid_quantity', message: 'Variant was removed' } });
+    const rejected = order('r', { syncStatus: 'rejected', error: { code: 'platform_error', message: 'Variant was removed' } });
     const warned = order('w', { syncStatus: 'applied', warnings: [{ code: 'insufficient_stock', variantId: 'blue', quantity: 1 }] });
     render(<OrdersList orders={[rejected, warned, order('p')]} onRetry={async () => 0} formatDate={formatDate} />);
     expect(headers()).toEqual(['Needs attention', 'Recent']);
     expect(screen.getAllByText(/· Not accepted$/)).toHaveLength(2);
-    expect(screen.getAllByText(refusals.invalid_quantity)).toHaveLength(2);
+    expect(screen.getAllByText(refusals.platform_error)).toHaveLength(2);
     expect(screen.getAllByText('1 sold without stock: Blue shirt')).toHaveLength(2);
     expect(screen.getAllByRole('button', { name: 'Retry' })).toHaveLength(1);
   });
@@ -434,8 +434,16 @@ describe('OrdersList', () => {
     expect(container.textContent).not.toContain(message);
     expect(container.textContent).not.toContain(code);
     for (const element of Array.from(container.querySelectorAll('*'))) expect(element.textContent).not.toMatch(/^\s*:|:\s*$|\w+_\w+:/);
-    // idempotency_mismatch and unknown_variant aren't requeueable (unknown_variant reopens instead): no Retry. Every other code keeps it under Needs attention.
-    expect(screen.queryAllByRole('button', { name: 'Retry' })).toHaveLength(code === 'idempotency_mismatch' || code === 'unknown_variant' ? 0 : 1);
+    // idempotency_mismatch and unknown_variant aren't requeueable (unknown_variant reopens instead), nor are the payload-final
+    // invalid_quantity and underpaid (#1925): no Retry. Every other code keeps it under Needs attention.
+    expect(screen.queryAllByRole('button', { name: 'Retry' }))
+      .toHaveLength(['idempotency_mismatch', 'unknown_variant', 'invalid_quantity', 'underpaid'].includes(code) ? 0 : 1);
+  });
+
+  it('#1925: draws no Retry for a sale refused overpaid, which the payload alone decides', () => {
+    render(<OrdersList orders={[order('r', { syncStatus: 'rejected', error: { code: 'overpaid', message: 'x' } })]} onRetry={async () => 0} />);
+    expect(screen.getAllByText(refusals.platform_error)).toHaveLength(2);
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
   });
 
   it('L2: a store_configuration refusal on a store-created order with no Retry names no button', () => {
@@ -504,7 +512,7 @@ describe('OrdersList', () => {
   });
 
   it('calls onRetry with the order id and stays retrying until the order leaves rejected', async () => {
-    const rejected = order('r', { syncStatus: 'rejected', error: { code: 'invalid_quantity', message: 'gone' } });
+    const rejected = order('r', { syncStatus: 'rejected', error: { code: 'platform_error', message: 'gone' } });
     let settle!: (count: number) => void;
     const onRetry = vi.fn(() => new Promise<number>((resolve) => { settle = resolve; }));
     const view = render(<OrdersList orders={[rejected]} onRetry={onRetry} />);
@@ -837,7 +845,7 @@ describe('OrdersList history rows (ADR-052 amendment 1)', () => {
   });
 
   it('never lists a history row under Needs attention, and gives it no Retry', () => {
-    render(<OrdersList orders={[order('r', { syncStatus: 'rejected', error: { code: 'invalid_quantity', message: 'x' } })]}
+    render(<OrdersList orders={[order('r', { syncStatus: 'rejected', error: { code: 'platform_error', message: 'x' } })]}
       history={[historyRow('h1')]} onRetry={async () => 0} />);
     expect(headers()).toEqual(['Needs attention', 'Recent']);
     expect(screen.getAllByTestId('history-row-h1')).toHaveLength(1);
