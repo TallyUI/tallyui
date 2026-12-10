@@ -41,6 +41,7 @@ Stock cells read the `ConnectorProvider`'s stock, with its reconciled overlay, n
 |--------|------|---------|-------------|
 | `currencySymbol` | `string` | — | Passed to `ProductPrice` |
 | `show` | `Partial<Record<PosProductColumnId, boolean>>` | Name and price on | Overrides visibility for individual columns |
+| `t` | `TFunction` | — | `t` from `useT()`; translates the headers, which are English without it. `usePosProductColumns` passes it for you |
 | `underName` | Object of booleans | Stock and categories on; SKU and barcode off | In order: `stock` (the stock status badge, for every product), `categories` (joined with commas), `sku`, `barcode`. Empty values have no line. |
 
 ## Differences from WCPOS v2

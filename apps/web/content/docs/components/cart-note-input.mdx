@@ -25,6 +25,7 @@ Starts as a compact "Add customer note" link. Tapping it expands into a multilin
 | `value` | `string` | required | Current note text |
 | `onChangeText` | `(text: string) => void` | required | Callback when text changes |
 | `label` | `string` | `'Customer note'` | The note's name: the link reads "Add" plus the label in lower case, and the input uses it as its placeholder and accessibility label |
+| `addLabel` | `string` | "Add customer note", or "Add" plus `label` in lower case | The collapsed link's text; pass it when your language should not lower-case the label |
 | `placeholder` | `string` | the `label` | Placeholder text for the input |
 | `className` | `string` | — | Override container styles |
 
