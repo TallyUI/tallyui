@@ -196,13 +196,14 @@ function panelCells(...args: Parameters<typeof panelValues>) {
 // 9 px per character covers text-sm digits and currency letters, plus the px-2 padding (16 px).
 const columnWidth = (longestCellLength: number) => longestCellLength * 9 + 16;
 
-function Cells({ cells, widths, head }: { cells: string[]; widths: number[]; head?: boolean }): JSX.Element {
+/** On screen a column is right-aligned only where the table's `align` (as Print and CSV) says right. */
+function Cells({ cells, widths, align, head }: { cells: string[]; widths: number[]; align: ReportTable['align']; head?: boolean }): JSX.Element {
   const Cell = head ? TableHead : TableCell;
   return (
     <>
       {cells.map((cell, i) => (
         <Cell key={i} style={i === 0 ? { flex: 1, minWidth: 0 } : { width: widths[i] }} className="px-2 py-2">
-          <Text numberOfLines={i === 0 ? 1 : undefined} className={cn(!head && 'text-sm', i > 0 && 'text-right tabular-nums')}>{cell}</Text>
+          <Text numberOfLines={i === 0 ? 1 : undefined} className={cn(!head && 'text-sm', align[i] === 'right' && 'text-right tabular-nums')}>{cell}</Text>
         </Cell>
       ))}
     </>
@@ -236,7 +237,7 @@ export function SalesCardPanel(props: SalesCardPanelProps): JSX.Element {
           {loadingOrders ? <Text testID="orders-panel-loading">Loading...</Text> : card === 'orders' ? (
             <OrdersChecklist rows={cells.rows} leftOut={leftOut} excluded={excluded} onLeftOutChange={onLeftOutChange} />
           ) : <Table testID="detail-panel-table" className="flex-1">
-            <TableHeader><TableRow><Cells cells={cells.head} widths={widths} head /></TableRow></TableHeader>
+            <TableHeader><TableRow><Cells cells={cells.head} widths={widths} align={cells.align} head /></TableRow></TableHeader>
             <ScrollView className="flex-1">
               <TableBody>
                 {card === 'brands' && figures.brands.length === 0 && (
@@ -246,10 +247,10 @@ export function SalesCardPanel(props: SalesCardPanelProps): JSX.Element {
                     </TableCell>
                   </TableRow>
                 )}
-                {cells.rows.map((row, i) => <TableRow key={i} testID={`detail-panel-row-${i}`}><Cells cells={row.cells} widths={widths} /></TableRow>)}
+                {cells.rows.map((row, i) => <TableRow key={i} testID={`detail-panel-row-${i}`}><Cells cells={row.cells} widths={widths} align={cells.align} /></TableRow>)}
               </TableBody>
             </ScrollView>
-            <TableFooter><TableRow testID="detail-panel-total" className="border-0"><Cells cells={cells.total} widths={widths} /></TableRow></TableFooter>
+            <TableFooter><TableRow testID="detail-panel-total" className="border-0"><Cells cells={cells.total} widths={widths} align={cells.align} /></TableRow></TableFooter>
           </Table>}
           {onPrint && printState.status === 'error' && <Text testID="detail-panel-error" className="text-destructive text-sm">Could not print. Try again.</Text>}
           <DialogFooter testID="detail-panel-footer" className="flex-row items-center gap-2">

@@ -8,7 +8,9 @@ import { SalesCardPanel, SalesCards, type SalesCardPanelProps, type SalesPanelId
 vi.mock('react-native', async (importOriginal) => {
   const rn = await importOriginal<typeof import('react-native')>();
   return { ...rn, View: (props: React.ComponentProps<typeof rn.View>) => <rn.View {...props}
-    {...(props.testID?.startsWith('orders-panel-row-') && { dataSet: { class: props.className ?? '' } })} /> };
+    {...(props.testID?.startsWith('orders-panel-row-') && { dataSet: { class: props.className ?? '' } })} />,
+  // react-native-web atomizes className, so copy a Text's className to data-class for the alignment checks.
+  Text: (props: React.ComponentProps<typeof rn.Text>) => <rn.Text {...props} {...{ dataSet: { class: props.className ?? '' } }} /> };
 });
 
 const day = { from: '2026-11-11', to: '2026-11-11' };
@@ -36,6 +38,10 @@ const money = (minor: number) => formatMoney({ amount: minor, currency: 'EUR' })
 const text = (testID: string) => screen.getByTestId(testID).textContent;
 const cells = (testID: string) => Array.from(screen.getByTestId(testID).children, (cell) => cell.textContent);
 const head = () => Array.from(screen.getByTestId('detail-panel-table').querySelectorAll('[role="columnheader"]'), (cell) => cell.textContent);
+/** Whether each cell's text carries text-right: the head's cells, or a row's by testID. */
+const rightAligned = (testID?: string) => Array.from(testID ? screen.getByTestId(testID).children
+  : screen.getByTestId('detail-panel-table').querySelectorAll('[role="columnheader"]'),
+(cell) => (cell.querySelector('[data-class]')?.getAttribute('data-class') ?? '').split(/\s+/).includes('text-right'));
 
 function setup(card: SalesPanelId | null, figures: SalesFigures, props: Partial<SalesCardPanelProps> = {}) {
   const onClose = vi.fn();
@@ -606,6 +612,16 @@ describe('refunds panel', () => {
     expect(table.rows.map((row) => row.key)).toEqual(['r1', 'r2', 'r3']);
     expect(table.rows[1].raw).toEqual(['#gone', 'Unknown', '', 9]);
     expect(table.totalRaw).toEqual(['Refunded', '', '', 14.5]);
+  });
+
+  it('S1: on screen Time and Reason are left-aligned and Amount right, as the table\'s align; Payments keeps its money column right', () => {
+    setup('refunds', figures, { orders: refundOrders });
+    expect(rightAligned()).toEqual([false, false, false, true]);
+    expect(rightAligned('detail-panel-row-0')).toEqual([false, false, false, true]);
+    cleanup();
+    setup('payments', payments);
+    expect(rightAligned()).toEqual([false, true, true, true]);
+    expect(rightAligned('detail-panel-row-0')).toEqual([false, true, true, true]);
   });
 
   it('C4: figures a host built with no rows key render no rows and do not throw', () => {
