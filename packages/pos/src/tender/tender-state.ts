@@ -222,8 +222,12 @@ export function tenderReducer(state: TenderState, action: TenderAction): TenderS
       const entryMinor = plan
         ? planLegs(plan, rows, action.balanceMinor).thisPaymentMinor
         : action.balanceMinor;
+      // An even or fixed plan with no legs left is cleared, so reopening Split offers picks again (#2050).
+      // Items plans are kept: at a balance of 0 their picks are moot. Only `plan` changes; the rest is computed from the pre-clear plan.
+      const cleared = state.plan !== null && state.plan.kind !== 'items' && plan === null;
       return {
         ...state,
+        ...(cleared ? { plan: null } : {}),
         view: state.methodId ? 'amount' : 'select',
         entryMinor,
         entryDirty: false,

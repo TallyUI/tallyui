@@ -209,20 +209,79 @@ it('PI12: a return line added after a tablet bill pick clears it, so no units re
   expect(Object.keys(sale.order.payments[0].units ?? {})).toEqual([]);
 });
 
-it('PI13: an exhausted plan still held by the reducer hides Pick items, as the picker is off', () => {
-  start();
+// Even 2 with both legs typed below the balance: the plan has no legs left while a balance is still due (#2050).
+function exhaustEven2() {
+  const id = start();
   press('tender-split-chip');
   press('tender-split-even-2');
   for (let leg = 0; leg < 2; leg += 1) { enter(500); press('tender-take'); }
   expect(sale.order.payments).toHaveLength(2);
   expect(sale.order.balanceDueMinor).toBeGreaterThan(0);
   expect(tender.state.splitView).toBe(false);
+  return id;
+}
+
+it('PI13: a plan with no legs left is cleared, and reopening Split shows Pick items', () => {
+  exhaustEven2();
   press('tender-split-chip');
   expect(tender.state.splitView).toBe(true);
+  expect(tender.state.plan).toBeNull();
+  expect(tender.picker).toBeDefined();
+  expect(query('tender-pick-items')).not.toBeNull();
+});
+
+it('PI13b: a pick after the plan with no legs left is cleared takes exactly its figure, with its unit', () => {
+  const id = exhaustEven2();
+  press('tender-split-chip');
+  press('tender-pick-items');
+  fireEvent.click(within(screen.getByTestId('tender-pick-list')).getByTestId(`cart-line-${id}-pick-plus`));
+  expect(tender.state.pickedUnits).toEqual({ [id]: 1 });
+  const figure = pickFigure(sale.order, { [id]: 1 })!.minor;
+  const before = sale.order.balanceDueMinor;
+  expect(figure).toBeGreaterThan(0);
+  expect(figure).toBeLessThan(before);
+  press('tender-pick-items');
+  press('tender-take');
+  expect(sale.order.payments).toHaveLength(3);
+  expect(sale.order.payments[2]).toMatchObject({ amountMinor: figure, units: { [id]: 1 } });
+  expect(sale.order.balanceDueMinor).toBe(before - figure);
+});
+
+it('PI13c: a live plan closed with the Split chip and reopened offers Pick items', () => {
+  start();
+  press('tender-split-chip');
+  press('tender-split-even-2');
+  enter(500);
+  press('tender-take');
+  expect(sale.order.payments).toHaveLength(1);
   expect(tender.state.plan).not.toBeNull();
-  expect(tender.picker).toBeUndefined();
-  expect(query('tender-pick-items')).toBeNull();
-  expect(query('tender-keypad')).not.toBeNull();
+  press('tender-split-chip');
+  expect(tender.state.plan).toBeNull();
+  expect(tender.state.splitView).toBe(false);
+  press('tender-split-chip');
+  expect(tender.state.splitView).toBe(true);
+  expect(tender.picker).toBeDefined();
+  expect(query('tender-pick-items')).not.toBeNull();
+});
+
+// Behaviour change (#2050): the last leg clears the plan, so a void after it no longer revives the plan; the entry pre-types the balance.
+it('V1: even 2 on an odd total, both legs taken then the second voided in the ledger: no plan, and the entry is the voided share', () => {
+  start();
+  expect(sale.order.balanceDueMinor % 2).toBe(1);
+  press('tender-split-chip');
+  press('tender-split-even-2');
+  press('tender-take');
+  press('tender-take');
+  expect(sale.order.payments).toHaveLength(2);
+  const [first, second] = sale.order.payments;
+  expect(first.amountMinor - second.amountMinor).toBe(1);
+  expect(sale.order.balanceDueMinor).toBe(0);
+  expect(tender.state.plan).toBeNull();
+  press(`tender-leg-${second.id}-void`);
+  expect(sale.order.balanceDueMinor).toBe(second.amountMinor);
+  expect(tender.state.plan).toBeNull();
+  expect(tender.state.entryMinor).toBe(second.amountMinor);
+  expect(screen.getByTestId('tender-entry-amount').textContent).toBe(money(second.amountMinor));
 });
 
 it.each([true, 0])('PI14: a pickList of %s is no list: no toggle, and the keypad shows', (list) => {

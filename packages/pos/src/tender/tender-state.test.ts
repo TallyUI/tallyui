@@ -538,3 +538,78 @@ describe('split by units', () => {
     expect(moneyOnly.pickedUnits).toEqual({});
   });
 });
+
+describe('tender-recorded clears a plan with no legs left (#2050)', () => {
+  const even = { kind: 'even' as const, ways: 2, from: 0 };
+  const fixedThen2 = { kind: 'fixed' as const, firstMinor: 300, title: null, thenWays: 2, from: 0 };
+  const items = { kind: 'items' as const, lineIds: [1, 2], firstMinor: 500, ways: 1, from: 0 };
+  const legs = (...minors: number[]) => minors.map((amountMinor) => ({ title: 'Cash', amountMinor }));
+  const record = (state: typeof initialTenderState, rowsSinceFrom: { title: string; amountMinor: number }[], balanceMinor: number) =>
+    tenderReducer(state, { type: 'tender-recorded', rowsSinceFrom, balanceMinor });
+  const pickOne = (state: typeof initialTenderState) =>
+    tenderReducer(state, { type: 'set-split-units', lineId: 'a', units: 1, unpaidUnits: 2 });
+
+  it('X1: an even 2 plan with both legs taken and a balance due is cleared; the entry is the balance and a pick is accepted', () => {
+    const next = record({ ...initialTenderState, plan: even }, legs(500, 500), 400);
+    expect(next.plan).toBeNull();
+    expect(next.entryMinor).toBe(400);
+    expect(pickOne(next).pickedUnits).toEqual({ a: 1 });
+  });
+
+  it('X2: an even 2 plan with one leg taken is kept; the entry is the plan share and a pick is refused', () => {
+    const next = record({ ...initialTenderState, plan: even }, legs(500), 500);
+    expect(next.plan).toBe(even);
+    expect(next.entryMinor).toBe(planLegs(even, [{ minor: 500, title: 'Cash' }], 500).thisPaymentMinor);
+    expect(next.entryMinor).toBe(500);
+    expect(pickOne(next).pickedUnits).toEqual({});
+  });
+
+  it('X3: a fixed plan then 2 ways with three legs taken is cleared, and a pick is accepted', () => {
+    const next = record({ ...initialTenderState, plan: fixedThen2 }, legs(300, 200, 200), 400);
+    expect(next.plan).toBeNull();
+    expect(pickOne(next).pickedUnits).toEqual({ a: 1 });
+  });
+
+  it('X4: a fixed plan then 2 ways with two legs taken is kept, and a pick is refused', () => {
+    const next = record({ ...initialTenderState, plan: fixedThen2 }, legs(300, 200), 400);
+    expect(next.plan).toBe(fixedThen2);
+    expect(pickOne(next).pickedUnits).toEqual({});
+  });
+
+  it('X5: an items plan short of its first payment is kept, and linesPaidBy is as today', () => {
+    const state = { ...initialTenderState, plan: items, linesPaidBy: { 1: ['Card'], 3: ['Cash'] } };
+    const next = record(state, legs(200), 800);
+    expect(next.plan).toBe(items);
+    expect(next.linesPaidBy).toEqual({ 3: ['Cash'] });
+  });
+
+  it('X5b: an items plan is never cleared here, even at a balance of 0 where activePlan is null', () => {
+    const next = record({ ...initialTenderState, plan: items }, legs(500), 0);
+    expect(next.plan).toBe(items);
+    expect(next.linesPaidBy).toEqual({ 1: ['Cash'], 2: ['Cash'] });
+  });
+
+  it('X6: at a balance of 0 the even plan is cleared, and the effect re-dispatching the same action changes nothing', () => {
+    const action: TenderAction = { type: 'tender-recorded', rowsSinceFrom: legs(500, 500), balanceMinor: 0 };
+    const first = tenderReducer({ ...initialTenderState, view: 'amount', methodId: 'cash', plan: even }, action);
+    expect(first.plan).toBeNull();
+    expect(first.entryMinor).toBe(0);
+    expect(tenderReducer(first, action)).toEqual(first);
+  });
+
+  it('X7: clearing touches only plan; linesPaidBy and unitAllocations stay, pickedUnits and splitView follow today\'s rule', () => {
+    const linesPaidBy = { 1: ['Cash'], 2: ['Card'] };
+    const unitAllocations = { p1: { a: 1 }, p2: { b: 2 } };
+    const state = { ...initialTenderState, plan: even, splitView: true, linesPaidBy, unitAllocations, pickedUnits: { c: 1 } };
+    const next = record(state, legs(500, 500), 400);
+    expect(next.plan).toBeNull();
+    expect(next.linesPaidBy).toEqual({ 1: ['Cash'], 2: ['Card'] });
+    expect(next.unitAllocations).toEqual({ p1: { a: 1 }, p2: { b: 2 } });
+    expect(next.pickedUnits).toEqual({ c: 1 });
+    expect(next.splitView).toBe(true);
+    const unpicked = record({ ...state, pickedUnits: {} }, legs(500, 500), 400);
+    expect(unpicked.plan).toBeNull();
+    expect(unpicked.pickedUnits).toEqual({});
+    expect(unpicked.splitView).toBe(false);
+  });
+});
