@@ -289,5 +289,115 @@ describe('ContextMenu', () => {
       fireEvent.keyDown(document, { key: 'Escape' });
       expect(screen.queryByTestId('content')).toBeNull();
     });
+
+    it('CE4: a sub menu open in the first render still closes first on Escape (#2081)', () => {
+      render(
+        <div>
+          <PortalHost />
+          <ContextMenu.Root defaultOpen>
+            <ContextMenu.Trigger>M</ContextMenu.Trigger>
+            <ContextMenu.Portal>
+              <ContextMenu.Content testID="content">
+                <ContextMenu.Sub defaultOpen>
+                  <ContextMenu.SubTrigger testID="sub-trigger">More</ContextMenu.SubTrigger>
+                  <ContextMenu.SubContent testID="sub-content">
+                    <ContextMenu.Item>Nested</ContextMenu.Item>
+                  </ContextMenu.SubContent>
+                </ContextMenu.Sub>
+              </ContextMenu.Content>
+            </ContextMenu.Portal>
+          </ContextMenu.Root>
+        </div>
+      );
+      expect(screen.getByTestId('sub-content')).toBeTruthy();
+      fireEvent.keyDown(document, { key: 'Escape' });
+      expect(screen.queryByTestId('sub-content')).toBeNull();
+      expect(screen.getByTestId('content')).toBeTruthy();
+      fireEvent.keyDown(document, { key: 'Escape' });
+      expect(screen.queryByTestId('content')).toBeNull();
+    });
+  });
+
+  describe('release click (#2081)', () => {
+    const renderLongPressMenu = (onItemPress = vi.fn(), outsidePress = vi.fn()) =>
+      render(
+        <div>
+          <PortalHost />
+          <button type="button" data-testid="outside" onClick={outsidePress}>
+            Outside
+          </button>
+          <ContextMenu.Root>
+            <ContextMenu.Trigger testID="trigger">Menu</ContextMenu.Trigger>
+            <ContextMenu.Portal>
+              <ContextMenu.Overlay testID="overlay" />
+              <ContextMenu.Content testID="content">
+                <ContextMenu.Item testID="item" onPress={onItemPress}>
+                  Item
+                </ContextMenu.Item>
+              </ContextMenu.Content>
+            </ContextMenu.Portal>
+          </ContextMenu.Root>
+        </div>
+      );
+
+    // The same long press as the measureInWindow test above: react-native-web fires onLongPress after 450 ms.
+    const longPressTrigger = () => {
+      vi.useFakeTimers();
+      try {
+        const trigger = screen.getByTestId('trigger');
+        fireEvent.mouseDown(trigger, { button: 0, buttons: 1 });
+        act(() => {
+          vi.advanceTimersByTime(500);
+        });
+        fireEvent.mouseUp(trigger, { button: 0 });
+      } finally {
+        vi.useRealTimers();
+      }
+      expect(screen.getByTestId('content')).toBeTruthy();
+    };
+
+    it('R1: the click that ends the long press does not close the menu through the overlay', () => {
+      renderLongPressMenu();
+      longPressTrigger();
+      fireEvent.click(screen.getByTestId('overlay'));
+      expect(screen.getByTestId('content')).toBeTruthy();
+    });
+
+    it('R2: after the swallowed click, a new press on the overlay closes the menu', () => {
+      renderLongPressMenu();
+      longPressTrigger();
+      fireEvent.click(screen.getByTestId('overlay'));
+      expect(screen.getByTestId('content')).toBeTruthy();
+      fireEvent.pointerDown(screen.getByTestId('overlay'));
+      fireEvent.click(screen.getByTestId('overlay'));
+      expect(screen.queryByTestId('content')).toBeNull();
+    });
+
+    it('R2b: a new press before any click disarms the swallow, so its click closes the menu', () => {
+      renderLongPressMenu();
+      longPressTrigger();
+      fireEvent.pointerDown(screen.getByTestId('overlay'));
+      fireEvent.click(screen.getByTestId('overlay'));
+      expect(screen.queryByTestId('content')).toBeNull();
+    });
+
+    it('R3: the click that ends the long press does not pick an item under the finger', () => {
+      const onItemPress = vi.fn();
+      renderLongPressMenu(onItemPress);
+      longPressTrigger();
+      fireEvent.click(screen.getByTestId('item'));
+      expect(onItemPress).not.toHaveBeenCalled();
+      expect(screen.getByTestId('content')).toBeTruthy();
+    });
+
+    it('R4: closing the menu disarms the swallow, so a later click elsewhere goes through', () => {
+      const outsidePress = vi.fn();
+      renderLongPressMenu(vi.fn(), outsidePress);
+      longPressTrigger();
+      fireEvent.keyDown(document, { key: 'Escape' });
+      expect(screen.queryByTestId('content')).toBeNull();
+      fireEvent.click(screen.getByTestId('outside'));
+      expect(outsidePress).toHaveBeenCalledTimes(1);
+    });
   });
 });

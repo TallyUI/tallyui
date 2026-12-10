@@ -3,6 +3,9 @@ import { Platform } from 'react-native';
 import { isTopLayer, pushLayer, removeLayer } from '../layer-stack';
 import { listenOutsidePress } from './outside-press';
 
+// Id of the nearest enclosing dismissable layer that provides it (menu Content and SubContent), so layer-stack.ts orders by the tree.
+export const LayerParentContext = React.createContext<string | undefined>(undefined);
+
 // Web only: while `active`, this content is a layer in layer-stack.ts, and Escape
 // in the capture phase (a focused input cannot swallow it) closes it when top, then is stopped (one Escape, one layer).
 // `onEscapeKeyDown` runs first and may call preventDefault() to keep it open.
@@ -14,8 +17,9 @@ export function useEscapeDismiss(
   close: () => void,
   onEscapeKeyDown?: (event: KeyboardEvent) => void,
   outside?: { isInside: (target: Node) => boolean }
-): void {
+): string {
   const id = React.useId();
+  const parent = React.useContext(LayerParentContext);
   const closeRef = React.useRef(close);
   const onEscapeKeyDownRef = React.useRef(onEscapeKeyDown);
   const outsideRef = React.useRef(outside);
@@ -26,7 +30,7 @@ export function useEscapeDismiss(
 
   React.useEffect(() => {
     if (!active || Platform.OS !== 'web' || typeof document === 'undefined') return;
-    pushLayer(id);
+    pushLayer(id, parent);
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || !isTopLayer(id)) return;
       onEscapeKeyDownRef.current?.(event);
@@ -47,5 +51,6 @@ export function useEscapeDismiss(
       stopOutside?.();
       removeLayer(id);
     };
-  }, [active, id, withOutside]);
+  }, [active, id, parent, withOutside]);
+  return id;
 }
