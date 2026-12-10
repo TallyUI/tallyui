@@ -1,10 +1,12 @@
 import { render, screen, fireEvent } from '@testing-library/react';
 import { describe, it, expect, vi } from 'vitest';
 import * as AlertDialog from '../alert-dialog';
+import * as Dialog from '../dialog';
+import * as Select from '../select';
 import { PortalHost } from '../portal';
 
 describe('AlertDialog', () => {
-  const renderAlertDialog = (props = {}) =>
+  const renderAlertDialog = (props = {}, contentProps = {}) =>
     render(
       <div>
         <PortalHost />
@@ -12,7 +14,7 @@ describe('AlertDialog', () => {
           <AlertDialog.Trigger testID="trigger">Open</AlertDialog.Trigger>
           <AlertDialog.Portal>
             <AlertDialog.Overlay testID="overlay" />
-            <AlertDialog.Content testID="content">
+            <AlertDialog.Content testID="content" {...contentProps}>
               <AlertDialog.Title testID="title">Are you sure?</AlertDialog.Title>
               <AlertDialog.Description testID="description">
                 This action cannot be undone.
@@ -123,5 +125,122 @@ describe('AlertDialog', () => {
     // asChild renders the child element with the slot's role prop merged in
     expect(trigger.getAttribute('role')).toBe('button');
     expect(trigger.tagName).toBe('BUTTON');
+  });
+
+  describe('Escape', () => {
+    it('A1: Escape closes an open AlertDialog', () => {
+      renderAlertDialog({ defaultOpen: true });
+      expect(screen.getByTestId('content')).toBeTruthy();
+      fireEvent.keyDown(document, { key: 'Escape' });
+      expect(screen.queryByTestId('content')).toBeNull();
+    });
+
+    it('A2: Escape calls onOpenChange(false) once when controlled', () => {
+      const onOpenChange = vi.fn();
+      renderAlertDialog({ open: true, onOpenChange });
+      fireEvent.keyDown(document, { key: 'Escape' });
+      expect(onOpenChange).toHaveBeenCalledOnce();
+      expect(onOpenChange).toHaveBeenCalledWith(false);
+    });
+
+    it('A3: onEscapeKeyDown can keep it open', () => {
+      const onEscapeKeyDown = vi.fn((event: KeyboardEvent) => event.preventDefault());
+      renderAlertDialog({ defaultOpen: true }, { onEscapeKeyDown });
+      fireEvent.keyDown(document, { key: 'Escape' });
+      expect(onEscapeKeyDown).toHaveBeenCalledOnce();
+      expect(screen.getByTestId('content')).toBeTruthy();
+    });
+
+    it('A4: an overlay press or an outside pointerdown leaves it open', () => {
+      renderAlertDialog({ defaultOpen: true });
+      fireEvent.click(screen.getByTestId('overlay'));
+      expect(screen.getByTestId('content')).toBeTruthy();
+      fireEvent.pointerDown(document.body);
+      fireEvent.click(document.body);
+      expect(screen.getByTestId('content')).toBeTruthy();
+    });
+
+    it('A5: an AlertDialog inside a Dialog closes first, then the Dialog', () => {
+      render(
+        <div>
+          <PortalHost />
+          <Dialog.Root defaultOpen>
+            <Dialog.Portal>
+              <Dialog.Content testID="dialog-content">
+                <AlertDialog.Root defaultOpen>
+                  <AlertDialog.Portal>
+                    <AlertDialog.Overlay />
+                    <AlertDialog.Content testID="alert-content" />
+                  </AlertDialog.Portal>
+                </AlertDialog.Root>
+              </Dialog.Content>
+            </Dialog.Portal>
+          </Dialog.Root>
+        </div>
+      );
+      expect(screen.getByTestId('alert-content')).toBeTruthy();
+      fireEvent.keyDown(document, { key: 'Escape' });
+      expect(screen.queryByTestId('alert-content')).toBeNull();
+      expect(screen.getByTestId('dialog-content')).toBeTruthy();
+      fireEvent.keyDown(document, { key: 'Escape' });
+      expect(screen.queryByTestId('dialog-content')).toBeNull();
+    });
+
+    it('A6: a Select inside an AlertDialog closes first, then the AlertDialog', () => {
+      render(
+        <div>
+          <PortalHost />
+          <AlertDialog.Root defaultOpen>
+            <AlertDialog.Portal>
+              <AlertDialog.Content testID="alert-content">
+                <Select.Root>
+                  <Select.Trigger testID="select-trigger">
+                    <Select.Value placeholder="Pick a fruit" />
+                  </Select.Trigger>
+                  <Select.Portal>
+                    <Select.Content testID="select-content">
+                      <Select.Item value="apple" label="Apple">
+                        <Select.ItemText />
+                      </Select.Item>
+                    </Select.Content>
+                  </Select.Portal>
+                </Select.Root>
+              </AlertDialog.Content>
+            </AlertDialog.Portal>
+          </AlertDialog.Root>
+        </div>
+      );
+      fireEvent.click(screen.getByTestId('select-trigger'));
+      expect(screen.getByTestId('select-content')).toBeTruthy();
+      fireEvent.keyDown(document, { key: 'Escape' });
+      expect(screen.queryByTestId('select-content')).toBeNull();
+      expect(screen.getByTestId('alert-content')).toBeTruthy();
+      fireEvent.keyDown(document, { key: 'Escape' });
+      expect(screen.queryByTestId('alert-content')).toBeNull();
+    });
+
+    it('A7: a closed force-mounted AlertDialog does not take Escape from an open Dialog', () => {
+      const onOpenChange = vi.fn();
+      render(
+        <div>
+          <PortalHost />
+          <Dialog.Root defaultOpen>
+            <Dialog.Portal>
+              <Dialog.Content testID="dialog-content" />
+            </Dialog.Portal>
+          </Dialog.Root>
+          <AlertDialog.Root open={false} onOpenChange={onOpenChange}>
+            <AlertDialog.Portal forceMount>
+              <AlertDialog.Content testID="alert-content" forceMount />
+            </AlertDialog.Portal>
+          </AlertDialog.Root>
+        </div>
+      );
+      expect(screen.getByTestId('alert-content')).toBeTruthy();
+      expect(screen.getByTestId('dialog-content')).toBeTruthy();
+      fireEvent.keyDown(document, { key: 'Escape' });
+      expect(onOpenChange).not.toHaveBeenCalled();
+      expect(screen.queryByTestId('dialog-content')).toBeNull();
+    });
   });
 });

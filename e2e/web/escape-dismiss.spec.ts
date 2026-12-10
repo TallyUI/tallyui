@@ -50,6 +50,14 @@ test.describe('Escape dismiss', () => {
     await expect(page.getByText('Qwik', { exact: true })).not.toBeVisible();
   });
 
+  test('E8: Escape closes an open AlertDialog', async ({ page }) => {
+    await page.goto('/ui/alert-dialog');
+    await page.getByTestId('open-destructive-alert').click();
+    await expect(page.getByTestId('demo-destructive-alert')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('demo-destructive-alert')).not.toBeVisible();
+  });
+
   test.describe('Overlays in a Dialog', () => {
     test.beforeEach(async ({ page }) => {
       await page.goto('/ui/dialog');
