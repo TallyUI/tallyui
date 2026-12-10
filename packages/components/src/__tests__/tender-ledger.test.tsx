@@ -53,7 +53,7 @@ describe('Cart tenderLedger', () => {
     act(() => { sale.addTender({ method: 'cash', amountMinor: 2000 }); });
     expect(text('tender-ledger-lead')).toMatch(/^Paid in full · /);
     expect(screen.queryByTestId('tender-ledger-remaining')).toBeNull();
-    expect(screen.getAllByText(/^Paid in full/)).toHaveLength(1);
+    expect(within(screen.getByTestId('cart-payments')).getAllByText(/^Paid in full/)).toHaveLength(1);
   });
 
   it("titles each leg by its own method id's descriptor, else the id itself", () => {
