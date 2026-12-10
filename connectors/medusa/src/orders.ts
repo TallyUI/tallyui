@@ -3,6 +3,7 @@ import {
   type OrderFilterField, type ServerCapabilities, type StoreOrder, type StoreOrderLine, type StoreOrderPage, type StoreOrderRefundLine, type SyncContext,
   type TallyConnector,
 } from '@tallyui/core';
+import { toAddress } from './customers';
 import { medusaMinor, medusaNetMinor, medusaSumMinor } from './money';
 
 type Row = Record<string, unknown>;
@@ -15,7 +16,7 @@ const MAX_PER_PAGE = 100;
  */
 export const ORDER_FIELDS = 'id,display_id,status,created_at,currency_code,email,customer_id,metadata,total,subtotal,tax_total,'
   + 'discount_total,discount_tax_total,credit_line_total,*customer,*items,*items.tax_lines,*shipping_methods,*shipping_methods.tax_lines,'
-  + '*payment_collections,*payment_collections.payments,*payment_collections.payments.refunds';
+  + '*payment_collections,*payment_collections.payments,*payment_collections.payments.refunds,*billing_address,*shipping_address';
 
 const unexpected = () => new CustomerServiceError('server', 'unexpected response');
 const isRow = (value: unknown): value is Row => typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -48,6 +49,13 @@ export function toMedusaStoreOrder(raw: unknown): StoreOrder {
   const customerId = nonEmpty(person.id) ?? nonEmpty(raw.customer_id);
   const name = [person.first_name, person.last_name].filter((part) => typeof part === 'string').join(' ').trim();
   const email = nonEmpty(person.email) ?? nonEmpty(raw.email);
+  // The order's own addresses: a row mapped like a customer's, kept only when it has a field.
+  const address = (value: unknown) => {
+    const mapped = isRow(value) ? toAddress(value as Parameters<typeof toAddress>[0]) : {};
+    return Object.keys(mapped).length > 0 ? mapped : undefined;
+  };
+  const billingAddress = address(raw.billing_address);
+  const shippingAddress = address(raw.shipping_address);
 
   const taxGroups = new Map<string, { label: string; code?: string; rate: number; totals: unknown[] }>();
   for (const taxLine of [...items, ...shippingMethods].flatMap((owner) => rows(owner.tax_lines))) {
@@ -78,6 +86,8 @@ export function toMedusaStoreOrder(raw: unknown): StoreOrder {
     customer: customerId || name || email
       ? { ...(customerId ? { id: customerId } : {}), ...(name ? { name } : {}), ...(email ? { email } : {}) }
       : null,
+    ...(billingAddress ? { billingAddress } : {}),
+    ...(shippingAddress ? { shippingAddress } : {}),
     lines: items.map((item): StoreOrderLine => {
       const lineMetadata = isRow(item.metadata) ? item.metadata : {};
       const clientLineId = nonEmpty(lineMetadata.tally_line_uuid);

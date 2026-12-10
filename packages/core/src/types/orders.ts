@@ -1,4 +1,5 @@
 import type { PaymentMethodKind } from './commands';
+import type { CustomerAddress } from './customers';
 
 /** A line of an order the store holds (ADR-081). Money in integer minor units of the order's currency, as the store
  * records it: every amount excludes tax, and the tax is beside it.
@@ -100,6 +101,10 @@ export interface StoreOrder {
   /** True when the store records the order as tax exempt (WooCommerce: `is_vat_exempt` = `yes`). The till does not reopen such an order. Absent otherwise. */
   taxExempt?: true;
   customer: { id?: string; name?: string; email?: string } | null;
+  /** The order's own billing address as the store holds it; absent when the store has none or the connector does not read it. Never an empty object. */
+  billingAddress?: CustomerAddress;
+  /** The order's own shipping address, as `billingAddress`. */
+  shippingAddress?: CustomerAddress;
   lines: StoreOrderLine[];
   fees: StoreOrderCharge[];
   shipping: StoreOrderCharge[];
