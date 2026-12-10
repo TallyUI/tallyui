@@ -1,6 +1,6 @@
 ---
 title: ClosurePanel
-description: ClosurePanel shows one store Z closure’s settled figures and corrections in a right-hand panel with an optional Recount… button.
+description: ClosurePanel shows one store Z closure’s settled figures and corrections in a right-hand panel with optional Print closure and Recount… buttons.
 ---
 
 ## Import
@@ -20,11 +20,12 @@ const state = useStoreClosure(connector, context, { last: registerId });
   currency="NZD"
   online={online}
   onRecount={connector.closures ? openRecount : undefined}
+  onPrint={printClosure}
   onClose={() => setPanelOpen(false)}
 />
 ```
 
-The panel shows the settled cash variance, counted and expected amounts by tender, and a recorded-vs-settled notice when a correction changed a figure. When the store withholds figures, both the figures and the notice stay hidden; the list of corrections remains visible. Pass `onRecount` to show Recount…, including for a blind count. Offline, the button is disabled and the footer says “Connect to recount”. Unmount the panel to close it.
+The panel shows the settled cash variance, counted and expected amounts by tender, and a recorded-vs-settled notice when a correction changed a figure. When the store withholds figures, both the figures and the notice stay hidden; the list of corrections remains visible. Pass `onRecount` to show Recount…, including for a blind count. Offline, the button is disabled and the footer says “Connect to recount”. Pass `onPrint` to show Print closure between Close and Recount…; it stays enabled offline, reads “Printing…” while the print runs, and a `false` result or a throw shows a red line above the footer (“Printing failed. Try again.” or the error’s message). Unmount the panel to close it.
 
 ## Props
 
@@ -34,5 +35,6 @@ The panel shows the settled cash variance, counted and expected amounts by tende
 | `currency` | `string` | required | Currency used to format the closure’s minor units |
 | `online` | `boolean` | required | When false, disables Recount… and shows the connection hint |
 | `onRecount` | `() => void` | --- | Shows Recount… and is called when it is pressed; omit when the connector has no `closures` |
+| `onPrint` | `() => boolean \| void \| Promise<boolean \| void>` | --- | Shows Print closure in the footer and is called when it is pressed; `false` or a throw shows the failure line |
 | `onClose` | `() => void` | required | Called by Close and when the panel is dismissed |
 | `scope` | `string` | --- | Optional line under the title, such as the register and closing time |
