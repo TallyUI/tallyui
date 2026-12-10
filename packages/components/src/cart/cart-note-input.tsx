@@ -14,6 +14,11 @@ export interface CartNoteInputProps extends Omit<ViewProps, 'children'> {
    * the customer sees it.
    */
   label?: string;
+  /**
+   * The collapsed link's text. Default: "Add customer note", or "Add" and `label` in lower case when `label` is
+   * given; pass it when your language should not lower-case the label.
+   */
+  addLabel?: string;
   placeholder?: string;
   className?: string;
 }
@@ -22,6 +27,7 @@ export function CartNoteInput({
   value,
   onChangeText,
   label,
+  addLabel,
   placeholder = label,
   className,
   ...viewProps
@@ -36,7 +42,9 @@ export function CartNoteInput({
         className={cn('flex-row items-center gap-1.5 px-3 py-2', className)}
         {...viewProps}
       >
-        <Text className="text-xs text-primary">{`Add ${(label ?? t('common.customer_note')).toLowerCase()}`}</Text>
+        <Text className="text-xs text-primary">
+          {addLabel ?? (label === undefined ? t('pos_cart.add_customer_note') : t('pos_cart.add_label', { label: label.toLowerCase() }))}
+        </Text>
       </Pressable>
     );
   }

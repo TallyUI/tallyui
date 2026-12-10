@@ -81,7 +81,7 @@ export function CartLine({ name, attributes, quantity, unitPrice, regularUnitPri
       {sku ? <Text className="text-sm text-muted-foreground" numberOfLines={1}>{sku}</Text> : null}
     </View>,
     price: <View key="price" className={CART_COLUMNS.price.cell}>
-      {regular ? <Text accessibilityLabel={`Regular price ${regular}`} style={{ textDecorationLine: 'line-through' }}
+      {regular ? <Text accessibilityLabel={t('pos_cart.regular_price_amount', { amount: regular })} style={{ textDecorationLine: 'line-through' }}
         className="text-right text-sm tabular-nums text-muted-foreground line-through">{regular}</Text> : null}
       {priceSlot ?? <Text className="text-right text-sm tabular-nums text-muted-foreground">{formatMoney(unitPrice, locale) ?? '—'}</Text>}
     </View>,

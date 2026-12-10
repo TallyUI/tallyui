@@ -25,9 +25,9 @@ import { saleErrorText } from './sale-error-text';
 import { DiscardPayBack } from './discard-pay-back';
 
 /** `taxLabel` names each tax row; VAT isn't universal, so a platform passes its own (medusapos passes `VAT ${rate}%`). */
-export function Cart({ sale, taxLabel = (ratePpm: number) => `Tax ${ratePpm / 10000}%`, taxDisplay = 'itemized', canEditPrice = false, onPriceChange, quickDiscounts, taxClasses, afterSubtotal, showTotal = true, couponDiscountMinor, orderActions = true, orderDiscountChips = true, checkout, noteSheet, tenderLedger, picker, lineEditor = 'inline',
+export function Cart({ sale, taxLabel, taxDisplay = 'itemized', canEditPrice = false, onPriceChange, quickDiscounts, taxClasses, afterSubtotal, showTotal = true, couponDiscountMinor, orderActions = true, orderDiscountChips = true, checkout, noteSheet, tenderLedger, picker, lineEditor = 'inline',
   lineCommit = 'apply', columns, chargeTaxSwitch = true, shippingMethods, checkoutTitle = false,
-  emptyIcon = <ShoppingCartIcon size={48} />, emptyText = 'Tap a product to start a sale' }:
+  emptyIcon = <ShoppingCartIcon size={48} />, emptyText }:
   { sale: ReturnType<typeof useSale>;
     /** Names each tax row from its rate. The second argument carries the row's own tax `code` (when it has one) and `ratePpm`, so two rates with the same percentage can be told apart. */
     taxLabel?: (ratePpm: number, rate: { code?: string; ratePpm: number }) => string;
@@ -105,6 +105,7 @@ export function Cart({ sale, taxLabel = (ratePpm: number) => `Tax ${ratePpm / 10
     emptyText?: string;
   }) {
   const t = useT();
+  const rowLabel = taxLabel ?? ((ratePpm: number) => t('pos_cart.tax_rate_label', { rate: ratePpm / 10000 }));
   const { order } = sale;
   const unavailableKey = { remove: 'pos_cart.line_unavailable', discard: 'pos_cart.line_unavailable_discard', cancel_payment: 'pos_cart.line_unavailable_cancel' }[goneLineWayOut(order) ?? 'remove'];
   const [noteOpen, setNoteOpen] = useState(false);
@@ -140,7 +141,7 @@ export function Cart({ sale, taxLabel = (ratePpm: number) => `Tax ${ratePpm / 10
   const { totals, fees, shipping } = buildReceiptData(order, { storeName: '' });
   const taxRows = order.taxExempt === true ? [{ label: t('common.tax_exempt'), amount: money(0) }] : taxDisplay === 'single'
     ? totals.taxMinor !== 0 ? [{ label: t('common.total_tax'), amount: money(totals.taxMinor) }] : []
-    : totals.taxLines.map((line) => ({ label: taxLabel(line.ratePpm, { code: line.code, ratePpm: line.ratePpm }), amount: money(line.amountMinor) }));
+    : totals.taxLines.map((line) => ({ label: rowLabel(line.ratePpm, { code: line.code, ratePpm: line.ratePpm }), amount: money(line.amountMinor) }));
   // Each line before its discounts, with its own discounts' amounts. The order discounts are one figure: a single
   // order discount's chip carries it; several keep their own labels, as no single one has a display amount.
   const display = (lineId: string) => order.display.lines.find((line) => line.lineId === lineId)!;
@@ -228,15 +229,15 @@ export function Cart({ sale, taxLabel = (ratePpm: number) => `Tax ${ratePpm / 10
       ...(canEditPrice && !pricePopover ? [{ id: 'price', label: t('common.price'), color: 'text-primary', onPress: () => setForm({ type: 'price', lineId: line.id }) }] : []),
     ]}>
       <View className="flex-row gap-4 px-3 py-2">
-        <Pressable accessibilityRole="button" accessibilityLabel={`Decrease ${line.name}`}
+        <Pressable accessibilityRole="button" accessibilityLabel={t('pos_cart.decrease_line', { name: line.name })}
           onPress={() => sale.setQuantity(line.id, line.quantity - 1)} className="rounded-md border border-border bg-card px-3 py-2 min-h-11 min-w-11 items-center justify-center"><Text className="text-center text-foreground">−</Text></Pressable>
-        <Pressable accessibilityRole="button" accessibilityLabel={`Increase ${line.name}`}
+        <Pressable accessibilityRole="button" accessibilityLabel={t('pos_cart.increase_line', { name: line.name })}
           onPress={() => sale.setQuantity(line.id, line.quantity + 1)} className="rounded-md border border-border bg-card px-3 py-2 min-h-11 min-w-11 items-center justify-center"><Text className="text-center text-foreground">+</Text></Pressable>
         <Pressable accessibilityRole="button" accessibilityLabel={t('common.remove_2', { name: line.name })}
           onPress={() => sale.remove(line.id)} className="rounded-md border border-border bg-card px-3 py-2 min-h-11 min-w-11 items-center justify-center"><Text className="text-center text-foreground">{t('pos_cart.remove_line')}</Text></Pressable>
       </View>
     </CartLineActions> : null}
-    {discountForm(line.id, `Discount on ${line.name}`)}
+    {discountForm(line.id, t('pos_cart.discount_on', { name: line.name }))}
     {canEditPrice && !pricePopover && form?.type === 'price' && form.lineId === line.id ? <PriceForm key={line.id} lineName={line.name}
       currency={order.currency} currentMinor={line.unitPriceMinor} quickDiscounts={quickDiscounts} onClose={() => setForm(null)}
       onApply={(amount, reason) => applyPrice(line, amount, reason)} /> : null}
@@ -251,7 +252,7 @@ export function Cart({ sale, taxLabel = (ratePpm: number) => `Tax ${ratePpm / 10
     emptyState={empty ? <View testID="cart-empty" className="flex-1 items-center justify-center gap-3 px-3 py-6">
       {emptyIcon === null ? null : <View aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
         className="text-muted-foreground"><TextClassContext.Provider value="text-muted-foreground">{emptyIcon}</TextClassContext.Provider></View>}
-      <Text testID="cart-empty-text" className="text-center text-muted-foreground">{emptyText}</Text>
+      <Text testID="cart-empty-text" className="text-center text-muted-foreground">{emptyText ?? t('pos_cart.empty_cart_hint')}</Text>
       {/* The footer is gone, so a resume or coupon message on an empty cart shows here. */}
       {sale.error ? <Text accessibilityRole="alert" className="text-destructive">{saleErrorText(t, sale.error)}</Text> : null}
     </View> : undefined}
