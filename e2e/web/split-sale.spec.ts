@@ -96,6 +96,16 @@ test.describe('Split sale at 1280x800', () => {
     await expect(page.getByTestId('tender-entry-hint')).toHaveText('Change €4.37');
     await page.getByTestId('tender-take').click();
     await expect(page.getByTestId('tender-change')).toHaveText('Change €4.37');
+    // #1955 Q3: the split's sub-line lists the two ledger rows (title, applied amount) in ledger order, centred under the caption.
+    const rows = await legs.evaluateAll((els) => els.map((el) => [...el.parentElement!.children].slice(0, 2).map((c) => c.textContent)));
+    expect(rows.map(([, amount]) => amount)).toEqual([SHIRT_PICK, REMAINING]);
+    await expect(page.getByTestId('tender-paid-tenders')).toHaveText(rows.map(([title, amount]) => `${title} ${amount}`).join(' · '));
+    // The text's own extent (a Range over it), not the element box: a stretched Text's box is centred wherever its text sits.
+    const centre = (id: string) => page.getByTestId(id).evaluate((el) => {
+      const range = document.createRange(); range.selectNodeContents(el); const box = range.getBoundingClientRect(); return [box.x + box.width / 2, box.width];
+    });
+    const [caption] = await centre('tender-caption');
+    for (const id of ['tender-change', 'tender-paid-tenders']) expect(Math.abs((await centre(id))[0] - caption), `${id} ${await centre(id)}`).toBeLessThanOrEqual(1);
     await expect(ledger.getByTestId('tender-ledger-lead')).toContainText('Paid in full');
     await page.getByTestId('tender-complete').click();
     await expect(page.getByTestId('sale-receipt')).toBeVisible();
