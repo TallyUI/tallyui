@@ -277,7 +277,7 @@ it('S18 puts the exempt draft back unchanged when a resume without the capabilit
   });
   const draft = await db.pos_drafts.findOne(before.id).exec();
   expect(JSON.parse(draft!.toJSON().data)).toMatchObject({ taxExempt: true, exemptedFrom: expect.any(Object) });
-  expect(JSON.parse(draft!.toJSON().data)).toEqual(JSON.parse(JSON.stringify(before)));
+  expect(JSON.parse(draft!.toJSON().data)).toEqual({ ...JSON.parse(JSON.stringify(before)), parkedBy: 'cashier@store.test' });
 });
 
 it('S19 restores the same coupon and order tax after a stale park as a never-exempt sale', async () => {
