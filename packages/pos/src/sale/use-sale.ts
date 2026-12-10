@@ -55,6 +55,8 @@ export const HOLD_CANCEL_NOT_SAVED = "The card payment was cancelled, but the ti
 export const HOLD_CANCEL_UNFINISHED = "This card payment's cancel didn't finish. Press Cancel payment again before completing the sale.";
 /** #1980: local release requires this hold's last provider cancel to have answered unknown_payment. */
 export const HOLD_RELEASE_UNCONFIRMED = 'Press Cancel payment again before you release this card payment.';
+/** #1980: the till could not save the local release of a reopened hold. */
+export const HOLD_RELEASE_NOT_SAVED = "The till couldn't save the release of this card payment. Nothing was cancelled with the card provider. Press Release payment again.";
 export type CancelReopenedHoldResult = { outcome: 'cancelled' } | { outcome: 'provider'; reason: string } | { outcome: 'refused'; error: string };
 
 function isReopenedHold(leg?: Payment): leg is Payment & { paymentIntentId: string } {
@@ -515,6 +517,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     inFlight.current = null;
     tenderSession.current = null;
     droppedReferences.current.clear();
+    unknownVoids.current.clear();
     setSaving(false);
     madeWith.current = { taxContext, currency: settings.currency, taxContextFor: opts.taxContextFor };
     const tax = restoredTax ?? contextFor(taxInput(customer, kept?.addresses));
@@ -1598,22 +1601,22 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       const { paymentIntentId } = leg, { orders, session } = opts;
       setSaving(true);
       const save = async (): Promise<CancelReopenedHoldResult> => {
-        if (!orders || !session) return refuse(HOLD_CANCEL_NOT_SAVED);
+        if (!orders || !session) return refuse(HOLD_RELEASE_NOT_SAVED);
         const check = async (data: PosOrder) => {
           const stored = data.payments.find((payment) => payment.id === legId);
           if (data.syncStatus !== 'rejected' || data.storeOrderId !== undefined || stored?.captureMode !== 'server'
-            || stored.paymentIntentId !== paymentIntentId || !(stored.amountMinor > 0 || (stored.holdCancelledMinor ?? 0) > 0)) return HOLD_CANCEL_NOT_SAVED;
+            || stored.paymentIntentId !== paymentIntentId || !(stored.amountMinor > 0 || (stored.holdCancelledMinor ?? 0) > 0)) return HOLD_RELEASE_NOT_SAVED;
           if ((stored.sessionId ?? data.sessionId) !== session.id || (await readSession(session.sessions, session.id))?.status !== 'open') return REOPEN_SESSION_CLOSED;
           return stored;
         };
         const [original] = await readFresh(orders, { selector: { id } }), doc = await orders.findOne(id).exec();
-        if (!original || !doc) return refuse(HOLD_CANCEL_NOT_SAVED);
+        if (!original || !doc) return refuse(HOLD_RELEASE_NOT_SAVED);
         const first = await check(original);
         if (typeof first === 'string') return refuse(first);
         builder.barPaymentCapture(legId);
         await doc.incrementalModify(async (data) => {
           const stored = await check(data);
-          if (typeof stored === 'string') throw new Error(HOLD_CANCEL_NOT_SAVED);
+          if (typeof stored === 'string') throw new Error(HOLD_RELEASE_NOT_SAVED);
           if (!stored.holdCancelledMinor) {
             stored.holdCancelledMinor = stored.amountMinor;
             stored.amountMinor = 0;
@@ -1627,7 +1630,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         unknownVoids.current.delete(legId);
         return { outcome: 'cancelled' };
       };
-      const attempt = save().catch(() => refuse(HOLD_CANCEL_NOT_SAVED));
+      const attempt = save().catch(() => refuse(HOLD_RELEASE_NOT_SAVED));
       inFlight.current = attempt.then(() => undefined);
       try { return await attempt; } finally { inFlight.current = null; setSaving(false); }
     },

@@ -13,7 +13,7 @@ import { registerSessionCreator } from '../register/schemas';
 import type { RegisterSessionCollection } from '../register/session-store';
 import { createTaxContext, TaxProvider } from '../tax';
 import { legStatus } from '../tender/payment-legs';
-import { DISCARD_SERVER_LEG, HOLD_CANCEL_NOT_SAVED, HOLD_CANCEL_UNFINISHED, HOLD_RELEASE_UNCONFIRMED, REGISTER_CLOSING, REOPEN_SESSION_CLOSED, useSale } from './use-sale';
+import { DISCARD_SERVER_LEG, HOLD_CANCEL_NOT_SAVED, HOLD_CANCEL_UNFINISHED, HOLD_RELEASE_UNCONFIRMED, HOLD_RELEASE_NOT_SAVED, REGISTER_CLOSING, REOPEN_SESSION_CLOSED, useSale } from './use-sale';
 
 const currency = 'EUR', registerId = 'register-a', sessionId = 'session-a', capabilities = { orderCreate: 12 };
 const tax = { pricesIncludeTax: false, ratesPpm: { default: 0 } };
@@ -389,8 +389,25 @@ it('H29: release cannot cancel a different intent on the original', async () => 
     data.payments.find(payment => payment.id === legId)!.paymentIntentId = 'pi_other';
     return data;
   });
-  expect(await release()).toEqual({ outcome: 'refused', error: HOLD_CANCEL_NOT_SAVED });
+  expect(await release()).toEqual({ outcome: 'refused', error: HOLD_RELEASE_NOT_SAVED });
   const hold = (await original()).payments.find(payment => payment.id === legId);
   expect(hold).toMatchObject({ paymentIntentId: 'pi_other', amountMinor: 100 });
   expect(hold).not.toHaveProperty('holdCancelledMinor');
+});
+
+it('H30: a release whose write throws refuses, keeps the original, and stays armed', async () => {
+  const { doc, sale, leg, legId, cancelUnknown, release, original } = await reopened();
+  await cancelUnknown();
+  const spy = vi.spyOn(doc.getLatest(), 'incrementalModify').mockImplementationOnce(async () => { throw new Error('write failed'); });
+  try {
+    expect(await release()).toEqual({ outcome: 'refused', error: HOLD_RELEASE_NOT_SAVED });
+    expect(sale.current.error).toBe(HOLD_RELEASE_NOT_SAVED);
+    expect(sale.current.saving).toBe(false);
+    const hold = (await original()).payments.find(payment => payment.id === legId);
+    expect(hold).toMatchObject({ amountMinor: 100 });
+    expect(hold).not.toHaveProperty('holdCancelledMinor');
+    expect(leg().status).not.toBe('voided');
+  } finally { spy.mockRestore(); }
+  expect(await release()).toEqual({ outcome: 'cancelled' });
+  expect((await original()).payments.find(payment => payment.id === legId)).toMatchObject({ amountMinor: 0, holdCancelledMinor: 100 });
 });
