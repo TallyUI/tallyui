@@ -2,11 +2,12 @@ import type { ReactNode } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import type { StockStatus } from '@tallyui/core';
 import { DEFAULT_TILE_FIELDS, type TileFields } from '@tallyui/pos';
+import { useT } from '../i18n';
 import { VStack } from '../ui';
 import { InCartBadge } from './in-cart-badge';
 import { PressVeil } from './press-veil';
 import { ProductImage } from './product-image';
-import { STOCK_STATUS_LABELS } from './product-stock-badge';
+import { STOCK_STATUS_KEYS } from './product-stock-badge';
 
 // v2's variation tile (P/tiles/variation-tile.tsx:129-213): the product name small above one chip per option value
 // (P/option-chips.tsx:7-23), then price and stock. The chips are labels; a tap on the tile adds the variant.
@@ -18,8 +19,9 @@ export function VariantTile({ name, chips, price, stockStatus, onPress, testID, 
   /** How many of this variant the cart holds, top-right as v2's per-variation InCartCount (variation-tile.tsx:176-177). */
   inCart?: number;
 }) {
+  const t = useT();
   const fields: TileFields = { ...DEFAULT_TILE_FIELDS, ...tileFields };
-  const facts = [fields.sku && sku ? `SKU ${sku}` : '', fields.barcode ? barcode ?? '' : ''].filter(Boolean);
+  const facts = [fields.sku && sku ? t('pos_products.sku_value', { sku }) : '', fields.barcode ? barcode ?? '' : ''].filter(Boolean);
   const showStock = fields.stock || (stockStatus === 'out_of_stock' && fields.price);
   return (
     <Pressable accessibilityRole="button" testID={testID} onPress={onPress}
@@ -37,7 +39,7 @@ export function VariantTile({ name, chips, price, stockStatus, onPress, testID, 
           {price && fields.price ? <Text className="text-sm font-semibold text-foreground">{price}</Text> : null}
           {facts.map((fact, index) => <Text key={index} className="text-xs text-muted-foreground" numberOfLines={1}>{fact}</Text>)}
           {showStock
-            ? <Text className="text-xs text-muted-foreground">{STOCK_STATUS_LABELS[stockStatus] ?? STOCK_STATUS_LABELS.unknown}</Text>
+            ? <Text className="text-xs text-muted-foreground">{t(STOCK_STATUS_KEYS[stockStatus] ?? STOCK_STATUS_KEYS.unknown)}</Text>
             : null}
         </VStack>
         <PressVeil pressed={pressed} className="rounded-lg" />
@@ -51,8 +53,9 @@ export function VariantTile({ name, chips, price, stockStatus, onPress, testID, 
 // chevron-left badge in a circle top-right.
 // Its words are the tapped tile's own (v2 ParentTile draws useProductWords), passed in as children.
 export function VariantParentTile({ doc, onPress, children }: { doc: unknown; onPress: () => void; children: ReactNode }) {
+  const t = useT();
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel="Back" testID="variations-parent-tile" onPress={onPress}>
+    <Pressable accessibilityRole="button" accessibilityLabel={t('common.back')} testID="variations-parent-tile" onPress={onPress}>
       {({ pressed }) => <>
         <VStack space="sm" className="items-center rounded-lg border border-border bg-card p-3">
           <ProductImage doc={doc} size={80} className="rounded-md" />

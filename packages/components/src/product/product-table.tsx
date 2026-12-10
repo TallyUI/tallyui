@@ -1,8 +1,11 @@
 import { useMemo, useState, type JSX, type ReactNode } from 'react';
+import type { TFunction } from 'i18next';
 import { FlatList, Platform, Pressable, View, type ViewProps } from 'react-native';
 import { useProductTraits, useTraitContext, useStockOverlaid, type ProductTraits, type TraitContext } from '@tallyui/core';
 import { productSortValue, sortProducts, type ProductSort, type ProductSortValue } from '@tallyui/pos';
 import { cn } from '@tallyui/theme';
+import { useT } from '../i18n';
+import en from '../i18n/locales/en/components.json';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell, Text, VStack, IconButton, PlusIcon, ChevronRightIcon,
   ChevronDownIcon, Skeleton, skeletonCount } from '../ui';
 import { MinTargetBand } from '../scale/min-target';
@@ -105,16 +108,18 @@ export interface ProductTableProps extends Omit<ViewProps, 'children'> {
   className?: string;
 }
 
+/** `t` (from `useT()`) translates the headers; without it they read the bundled English catalogue. */
 export function defaultProductColumns(
-  traits: ProductTraits, context?: TraitContext, options?: { currencySymbol?: string },
+  traits: ProductTraits, context?: TraitContext, options?: { currencySymbol?: string; t?: TFunction },
 ): ProductTableColumn[] {
+  const t = options?.t ?? ((key: keyof typeof en) => en[key]);
   const columns: ProductTableColumn[] = [
-    { id: 'name', header: 'Name', flex: 3, render: (doc) => <ProductTitle doc={doc} numberOfLines={2} /> },
-    { id: 'sku', header: 'SKU', flex: 1, render: (doc) => <ProductSku doc={doc} /> },
-    { id: 'barcode', header: 'Barcode', flex: 1, render: (doc) => <Text>{traits.getBarcode(doc) ?? '—'}</Text> },
-    { id: 'price', header: 'Price', flex: 1, align: 'right', render: (doc) => <ProductPrice doc={doc} currencySymbol={options?.currencySymbol} /> },
-    { id: 'stock', header: 'Stock', flex: 1, render: (doc) => <ProductStockBadge doc={doc} showQuantity showAsOf={false} /> },
-    { id: 'category', header: 'Category', flex: 2, render: (doc) => <Text>{traits.getCategoryNames(doc).join(', ') || '—'}</Text> },
+    { id: 'name', header: t('common.name'), flex: 3, render: (doc) => <ProductTitle doc={doc} numberOfLines={2} /> },
+    { id: 'sku', header: t('common.sku'), flex: 1, render: (doc) => <ProductSku doc={doc} /> },
+    { id: 'barcode', header: t('common.barcode'), flex: 1, render: (doc) => <Text>{traits.getBarcode(doc) ?? '—'}</Text> },
+    { id: 'price', header: t('common.price'), flex: 1, align: 'right', render: (doc) => <ProductPrice doc={doc} currencySymbol={options?.currencySymbol} /> },
+    { id: 'stock', header: t('common.stock'), flex: 1, render: (doc) => <ProductStockBadge doc={doc} showQuantity showAsOf={false} /> },
+    { id: 'category', header: t('common.category'), flex: 2, render: (doc) => <Text>{traits.getCategoryNames(doc).join(', ') || '—'}</Text> },
   ];
   return columns.map((column) => ({
     ...column, sortValue: (doc) => productSortValue(doc, column.id, traits, context),
@@ -122,10 +127,11 @@ export function defaultProductColumns(
 }
 
 export function useDefaultProductColumns(options?: { currencySymbol?: string }): ProductTableColumn[] {
+  const t = useT();
   const traits = useProductTraits();
   const context = useTraitContext();
   const currencySymbol = options?.currencySymbol;
-  return useMemo(() => defaultProductColumns(traits, context, { currencySymbol }), [traits, context, currencySymbol]);
+  return useMemo(() => defaultProductColumns(traits, context, { currencySymbol, t }), [traits, context, currencySymbol, t]);
 }
 
 export function ProductTable({
@@ -134,6 +140,7 @@ export function ProductTable({
   filterPlacement = 'top',
   showAddButton = false, cartQuantity, isExpanded, onToggleExpand, renderExpanded, variationsButton = false, loading = false, className, ...viewProps
 }: ProductTableProps): JSX.Element {
+  const t = useT();
   // Without a ConnectorProvider, custom columns can render without traits.
   let providerTraits: ReturnType<typeof useProductTraits> | undefined;
   try {
@@ -148,7 +155,7 @@ export function ProductTable({
   const skeletonRow = Math.max(SKELETON_ROW_HEIGHT, thumbnail ? thumb + SKELETON_THUMB_PAD : 0);
   const addButton = showAddButton && onSelect !== undefined;
   const resolvedColumns = useMemo(() => columns ?? (traits
-    ? defaultProductColumns(traits, context, { currencySymbol }) : []), [columns, traits, context, currencySymbol]);
+    ? defaultProductColumns(traits, context, { currencySymbol, t }) : []), [columns, traits, context, currencySymbol, t]);
   const [internalSort, setInternalSort] = useState(defaultSort);
   const [skeletonHeight, setSkeletonHeight] = useState(0);
   const activeSort = sort === undefined ? internalSort : sort;
@@ -173,7 +180,7 @@ export function ProductTable({
         <Table className="flex-1">
           <TableHeader>
             <TableRow>
-              {thumbnail ? <TableHead aria-label="Image" style={{ width: thumb + CELL_PAD_X }} className="h-9 flex-none px-3 py-0" /> : null}
+              {thumbnail ? <TableHead aria-label={t('common.image')} style={{ width: thumb + CELL_PAD_X }} className="h-9 flex-none px-3 py-0" /> : null}
               {resolvedColumns.map((column) => (
                 <TableHead key={column.id} style={{ flex: column.flex ?? 1 }}
                   className={cn('h-9 justify-center px-3 py-0', column.align && ALIGN[column.align])}
@@ -181,14 +188,14 @@ export function ProductTable({
                   {...(column.sortValue ? { 'aria-sort': activeSort?.field === column.id
                     ? (activeSort.dir === 'asc' ? 'ascending' : 'descending') : 'none' } : {})}>
                   {column.sortValue ? (
-                    <Pressable accessibilityRole="button" accessibilityLabel={'Sort by ' + column.header}
+                    <Pressable accessibilityRole="button" accessibilityLabel={t('pos_products.sort_by_column', { column: column.header })}
                       testID={'product-table-sort-' + column.id} onPress={() => changeSort(column.id)}>
                       <Text numberOfLines={1}>{column.hideHeader ? '' : column.header}{activeSort?.field === column.id ? (activeSort.dir === 'asc' ? ' ▲' : ' ▼') : ''}</Text>
                     </Pressable>
                   ) : <Text numberOfLines={1}>{column.hideHeader ? '' : column.header}</Text>}
                 </TableHead>
               ))}
-              {addButton ? <TableHead aria-label="Actions" style={{ width: ACTION_WIDTH }} className="h-9 flex-none px-3 py-0" /> : null}
+              {addButton ? <TableHead aria-label={t('common.actions')} style={{ width: ACTION_WIDTH }} className="h-9 flex-none px-3 py-0" /> : null}
             </TableRow>
           </TableHeader>
           {filterPlacement === 'belowHeader' && filterSlot && <View role="rowgroup" className="px-3 pb-2"><View role="row"><View role="cell">{filterSlot}</View></View></View>}
@@ -210,7 +217,7 @@ export function ProductTable({
                 const cells = (
                   <>
                     {thumbnail ? <TableCell style={{ width: thumb + CELL_PAD_X }} className="flex-none px-3 py-1.5">
-                      {expandable ? <Pressable accessibilityRole="button" accessibilityLabel="Show variations" aria-expanded={expanded}
+                      {expandable ? <Pressable accessibilityRole="button" accessibilityLabel={t('pos_products.show_variations')} aria-expanded={expanded}
                         testID={'product-row-expand-' + key} onPress={(event) => { event.stopPropagation?.(); onToggleExpand!(item); }}>
                         <ProductImage doc={item} size={thumb} showPlaceholder className="rounded-md" /></Pressable> :
                       <ProductImage doc={item} size={thumb} showPlaceholder className="rounded-md" />}</TableCell> : null}
@@ -221,13 +228,13 @@ export function ProductTable({
                           testID={'product-row-variations-' + key} className="mt-0.5 self-start flex-row items-center gap-1"
                           onPress={(event) => { event.stopPropagation?.(); onToggleExpand!(item); }}>
                           <View className="text-muted-foreground">{expanded ? <ChevronDownIcon size={14} className="text-muted-foreground" /> : <ChevronRightIcon size={14} className="text-muted-foreground" />}</View>
-                          <Text className="text-xs text-muted-foreground">{`${variantCount} variations`}</Text>
+                          <Text className="text-xs text-muted-foreground">{t('products.n_variations', { count: variantCount })}</Text>
                         </Pressable> : null}</TableCell>
                     ))}
                     {addButton ? (
                       <TableCell style={{ width: ACTION_WIDTH }} className="flex-none items-center justify-center px-0 py-1.5">
                         <IconButton testID={'product-row-add-' + key}
-                          accessibilityLabel={variations ? 'Variations' : count > 0 ? `In cart: ${count}` : 'Add to cart'}
+                          accessibilityLabel={variations ? t('common.variations') : count > 0 ? t('pos_products.in_cart_count', { count }) : t('pos_products.add_to_cart')}
                           onPress={(event) => { event.stopPropagation?.(); onSelect!(item); }}>
                           {variations || count <= 0 ? <View className="text-muted-foreground">
                             {variations ? <ChevronRightIcon size={18} className="text-muted-foreground" /> : <PlusIcon size={18} className="text-muted-foreground" />}</View> : null}
@@ -258,7 +265,7 @@ export function ProductTable({
             />
           </TableBody> : (
             // v2's DataTableSkeleton: one placeholder per cell, in the real cells' widths, so the rows that replace them line up.
-            <TableBody className="flex-1 overflow-hidden" accessibilityLabel="Loading" aria-busy
+            <TableBody className="flex-1 overflow-hidden" accessibilityLabel={t('pos_products.table_loading')} aria-busy
               onLayout={(event) => setSkeletonHeight(event.nativeEvent.layout.height)}>
               {Array.from({ length: skeletonCount(skeletonHeight, skeletonRow) }, (_, row) => (
                 <TableRow key={row} testID="product-table-skeleton-row" className="border-b border-border" style={{ minHeight: skeletonRow }}>

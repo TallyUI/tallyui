@@ -131,7 +131,7 @@ const fr = {
     'pos_products.loading_products': 'Chargement des produits…',
     'pos_products.no_products_match_query': 'Aucun produit ne correspond à « {query} ».',
     'pos_products.search_or_scan': 'Rechercher ou scanner un code-barres / UGS',
-    'pos_products.root_tally': '{terms} · {products}',
+    'pos_products.root_tally': '{products} dans {terms}',
     'pos_products.n_categories_one': '{count} catégorie',
     'pos_products.n_categories_other': '{count} catégories',
     'pos_products.n_products_one': '{count} produit',
@@ -189,11 +189,10 @@ describe('catalogue copy catalogue', () => {
     expect(literal('Featured').test('a(`x`);\nconst getFeatured = 1;\nb(`y`);')).toBe(false);
   });
 
-  it("slice 4b's stock lines in catalogue.tsx hold none of this slice's phrases", () => {
-    const lines = readFileSync(join(src, 'sale/catalogue.tsx'), 'utf8').split('\n')
-      .filter((line) => line.includes('STOCK_STATUS_LABELS[') || line.includes('not yet synced'));
-    expect(lines.length).toBeGreaterThanOrEqual(2);
-    expect(lines.flatMap((line) => PHRASES.filter((phrase) => line.includes(phrase)))).toEqual([]);
+  it('no in-scope file keeps a capitalised accessibilityLabel string literal', () => {
+    const left = FILES.flatMap((file) => [...stripComments(readFileSync(join(src, file), 'utf8'))
+      .matchAll(/accessibilityLabel=(?:"[A-Z]|\{\s*['"`][A-Z])/g)].map((match) => `${file}: ${match[0]}`));
+    expect(left).toEqual([]);
   });
 });
 
@@ -256,7 +255,7 @@ describe('a French catalogue reaches each catalogue component', () => {
   it("the category browse footer uses both French plurals", () => {
     render(french(<Catalogue {...props} products={products} lastSyncedAt={synced} showCategoryNav categoryBrowse="tiles"
       categories={[categories[0]]} />));
-    expect(screen.getByTestId('category-browse-footer').textContent).toBe('1 catégorie · 3 produits');
+    expect(screen.getByTestId('category-browse-footer').textContent).toBe('3 produits dans 1 catégorie');
     expect(screen.getByTestId('category-tile-all').getAttribute('aria-label')).toBe('Tous les produits');
   });
 });

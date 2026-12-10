@@ -8,7 +8,7 @@ import { catalogueEntries, findEntryByCode, searchProducts, variantPriceLabel, s
   type TileFields, type CatalogueEntry, type CatalogueViewState, type CatalogueViewAction, type CartQuantityLine } from '@tallyui/pos';
 import { ProductGrid, ProductImage, ProductPrice, ProductStockBadge, ProductTitle, ProductTable, type ProductTableColumn, ViewToggle, CategoryNav } from '../product';
 import { ProductVariantPicker } from '../product/product-variant-picker';
-import { STOCK_STATUS_LABELS } from '../product/product-stock-badge';
+import { STOCK_STATUS_KEYS } from '../product/product-stock-badge';
 import { VariationPicker } from '../product/variation-picker';
 import { InCartBadge } from '../product/in-cart-badge';
 import { PressVeil } from '../product/press-veil';
@@ -533,7 +533,7 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
           {chipsOf(entry).map((chip, index) => <Text key={index} className="rounded bg-foreground/12 px-1.5 text-xs font-bold text-foreground">{chip}</Text>)}
         </View>
         <Text className="text-sm text-foreground">{variantPriceLabel(entry.variant, currency) ?? '—'}</Text>
-        <Text className="text-xs text-muted-foreground">{STOCK_STATUS_LABELS[entry.variant.stock.status] ?? STOCK_STATUS_LABELS.unknown}</Text>
+        <Text className="text-xs text-muted-foreground">{t(STOCK_STATUS_KEYS[entry.variant.stock.status] ?? STOCK_STATUS_KEYS.unknown)}</Text>
         <View style={{ width: VARIANT_ADD_WIDTH }} className="flex-none items-center">
           <IconButton testID={`variation-row-add-${entry.variant.id}`} accessibilityLabel={t('pos_products.add_to_cart')} onPress={() => select(entry)}>
             <View className="text-muted-foreground"><PlusIcon size={18} className="text-muted-foreground" /></View>
@@ -684,7 +684,7 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
                 <Text className="font-semibold text-foreground">{entry.variant.title}</Text>
                 <Text className="text-muted-foreground">{entry.variant.sku}</Text>
                 <Text className="text-foreground">{variantPriceLabel(entry.variant, currency)}</Text>
-                <Text className="text-muted-foreground">{STOCK_STATUS_LABELS[entry.variant.stock.status]} · {stockAsOf ? `as of ${formatStockSyncTime(stockAsOf, undefined, hour12)}` : 'not yet synced'}</Text>
+                <Text className="text-muted-foreground">{t(STOCK_STATUS_KEYS[entry.variant.stock.status] ?? STOCK_STATUS_KEYS.unknown)} · {stockAsOf ? t('pos_products.stock_as_of', { time: formatStockSyncTime(stockAsOf, undefined, hour12) }) : t('pos_products.stock_not_yet_synced')}</Text>
               </Pressable>
             ))}
             <Pressable accessibilityRole="button" onPress={() => setChooserId(null)} className="rounded-md border border-border bg-card px-4 py-3">

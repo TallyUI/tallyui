@@ -1,6 +1,7 @@
 import { useFormatMoney, minorUnitDigits, moneyToMajor, resolvePrice, resolvePriceRange, useProductTraits, useTraitContext } from '@tallyui/core';
 import type { Money } from '@tallyui/core';
 import { cn } from '@tallyui/theme';
+import { useT } from '../i18n';
 import { Text, type TextProps } from '../ui';
 
 export interface ProductPriceProps extends Omit<TextProps, 'children'> {
@@ -49,6 +50,7 @@ export interface ProductPriceProps extends Omit<TextProps, 'children'> {
  * ```
  */
 export function ProductPrice({ doc, currency, locale, currencySymbol = '$', className, showFromPrice = true, fromLabel, formatFrom, showWas = true, ...textProps }: ProductPriceProps) {
+  const t = useT();
   const formatMoney = useFormatMoney();
   const { getPrices, getVariants } = useProductTraits();
   const traitContext = useTraitContext();
@@ -62,7 +64,7 @@ export function ProductPrice({ doc, currency, locale, currencySymbol = '$', clas
   const variants = showFromPrice ? getVariants?.(doc, traitContext) : undefined;
   const range = variants && variants.length >= 2 ? resolvePriceRange(variants, effectiveCurrency) : undefined;
 
-  const applyFormatFrom = formatFrom ?? (fromLabel !== undefined ? (price: string) => `${fromLabel} ${price}` : (price: string) => `from ${price}`);
+  const applyFormatFrom = formatFrom ?? (fromLabel !== undefined ? (price: string) => `${fromLabel} ${price}` : (price: string) => t('pos_products.from_price', { price }));
 
   if (range && range.min.amount !== range.max.amount) {
     return (
@@ -94,7 +96,7 @@ export function ProductPrice({ doc, currency, locale, currencySymbol = '$', clas
         style={[{ fontVariant: ['tabular-nums'] }, textProps.style]}
       >
         {format(resolved.current)}{' '}
-        <Text className="text-muted-foreground line-through" style={{ textDecorationLine: 'line-through' }}>(was {format(resolved.was)})</Text>
+        <Text className="text-muted-foreground line-through" style={{ textDecorationLine: 'line-through' }}>{t('pos_products.was_price', { price: format(resolved.was) })}</Text>
       </Text>
     );
   }

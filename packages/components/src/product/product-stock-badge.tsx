@@ -3,6 +3,7 @@ import { View } from 'react-native';
 import { useProductStock } from '@tallyui/core';
 import type { StockStatus } from '@tallyui/core';
 import { cn } from '@tallyui/theme';
+import { useT } from '../i18n';
 import { Text, HStack, type HStackProps } from '../ui';
 
 export interface ProductStockBadgeProps extends Omit<HStackProps, 'children'> {
@@ -15,13 +16,13 @@ export interface ProductStockBadgeProps extends Omit<HStackProps, 'children'> {
   className?: string;
 }
 
-/** The stock-status words every stock display uses (catalogue rows, the badge, the variations popover). */
-export const STOCK_STATUS_LABELS: Record<StockStatus, string> = {
-  in_stock: 'In Stock',
-  out_of_stock: 'Out of Stock',
-  backorder: 'On Backorder',
-  unknown: 'Unknown',
-};
+/** The catalogue keys of the stock-status words every stock display uses (catalogue rows, the badge, the variations popover). */
+export const STOCK_STATUS_KEYS = {
+  in_stock: 'common.in_stock',
+  out_of_stock: 'common.out_of_stock',
+  backorder: 'common.on_backorder',
+  unknown: 'common.unknown',
+} as const satisfies Record<StockStatus, string>;
 
 const STATUS_STYLES: Record<StockStatus, { badge: string; dot: string; text: string }> = {
   in_stock: {
@@ -66,8 +67,9 @@ function formatAsOf(iso: string): string {
  * ```
  */
 export function ProductStockBadge({ doc, showQuantity = false, showAsOf = true, className, ...props }: ProductStockBadgeProps) {
+  const t = useT();
   const { status, quantity, asOf } = useProductStock(doc);
-  const label = STOCK_STATUS_LABELS[status] ?? STOCK_STATUS_LABELS.unknown;
+  const label = t(STOCK_STATUS_KEYS[status] ?? STOCK_STATUS_KEYS.unknown);
   const styles = STATUS_STYLES[status] ?? STATUS_STYLES.unknown;
 
   return (
@@ -80,7 +82,7 @@ export function ProductStockBadge({ doc, showQuantity = false, showAsOf = true, 
       <Text className={cn('text-xs font-semibold', styles.text)}>
         {label}
         {status !== 'out_of_stock' && showQuantity && quantity != null ? ` (${quantity})` : ''}
-        {asOf && showAsOf ? <Text className="text-xs font-normal text-muted-foreground">{` · as of ${formatAsOf(asOf)}`}</Text> : null}
+        {asOf && showAsOf ? <Text className="text-xs font-normal text-muted-foreground">{` · ${t('pos_products.stock_as_of', { time: formatAsOf(asOf) })}`}</Text> : null}
       </Text>
     </HStack>
   );

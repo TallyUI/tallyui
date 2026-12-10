@@ -66,7 +66,7 @@ Each column has a stable `id`, a `header` label and a `render(doc)` function. Op
 
 Heads are one line and 36 px tall; cells are padded `px-3 py-1.5`, WCPOS v2's table.
 
-`defaultProductColumns(traits, context?, { currencySymbol }?)` builds the six default columns. `useDefaultProductColumns({ currencySymbol }?)` memoises them from the provider and requires a `ConnectorProvider`.
+`defaultProductColumns(traits, context?, { currencySymbol }?)` builds the six default columns. `useDefaultProductColumns({ currencySymbol }?)` memoises them from the provider and requires a `ConnectorProvider`. Pass `t` (from `useT()`) in the options to translate the headers; without it they are English. The hook passes it for you.
 
 Custom columns can render without a provider:
 
