@@ -53,7 +53,8 @@ const METHOD_LABEL_ID = 'charge-form-method-label';
 const button = 'rounded-md border border-border px-3 py-2 min-h-11 items-center justify-center';
 /** A blank name takes v2's default for the kind: add-fee.tsx:71 (`pos_cart.fee`), add-shipping.tsx:73
  * (`common.shipping`) and add-misc-product.tsx:91 (`common.product`), WCPOS monorepo packages/core/src/screens/main/pos/cart. */
-const DEFAULT_NAME: Record<'fee' | 'shipping' | 'custom', string> = { fee: 'Fee', shipping: 'Shipping', custom: 'Product' };
+/** The name is translated when applied and stored as given; a stored name is never translated again (ADR-102 D3). */
+const DEFAULT_NAME_KEY: Record<'fee' | 'shipping' | 'custom', string> = { fee: 'pos_cart.fee', shipping: 'common.shipping', custom: 'common.product' };
 
 /** `onApply` returns a refusal to show inline, or null once applied. */
 export function ChargeForm({ currency, lineTax, taxClasses, shippingTaxFromStore, shippingNoTax, kind: fixedKind, initial, sku, allowPercent,
@@ -65,8 +66,9 @@ export function ChargeForm({ currency, lineTax, taxClasses, shippingTaxFromStore
   const t = useT();
   const [stateKind, setKind] = useState<'fee' | 'shipping' | 'custom'>('fee');
   const kind = fixedKind ?? stateKind;
-  const title = initial ? `Edit ${initial.name}` : fixedKind === undefined ? 'Add charge'
-    : fixedKind === 'fee' ? 'Add fee' : fixedKind === 'shipping' ? 'Add shipping' : 'Add custom item';
+  const title = initial ? t('common.edit_2', { name: initial.name }) : fixedKind === undefined ? t('pos_cart.add_charge')
+    : fixedKind === 'fee' ? t('pos_cart.add_fee_lower') : fixedKind === 'shipping' ? t('pos_cart.add_shipping_lower')
+    : t('pos_cart.add_miscellaneous_product');
   const [name, setName] = useState(initial?.name ?? '');
   const [unitPercent, setUnitPercent] = useState(Boolean(allowPercent) && initial?.percent !== undefined);
   const [text, setText] = useState(allowPercent && initial?.percent !== undefined ? String(initial.percent)
@@ -99,14 +101,14 @@ export function ChargeForm({ currency, lineTax, taxClasses, shippingTaxFromStore
     // The money amount is read in the store format first, so a COMMA '-1.234,50' is a negative fee too.
     const negative = (percentMode ? number : Number(normalizeMoneyText(text, format).trim().replace(',', '.'))) < 0;
     const price = percentMode ? (Number.isNaN(number) ? 0 : number) : parsePrice(text, currency, format);
-    const parsed = kind === 'fee' && negative ? 'A fee cannot be negative. Use Add Discount instead.'
-      : kind === 'fee' && price === 0 ? 'Enter an amount greater than zero' : price;
+    const parsed = kind === 'fee' && negative ? t('pos_cart.fee_amount_negative')
+      : kind === 'fee' && price === 0 ? t('pos_cart.discount_amount_invalid') : price;
     // A control that is not shown keeps the edited charge's own value. The new keys go only when they carry a value,
     // so a form without allowPercent or pricesIncludeTax sends the same object as before.
     const virtualValue = kind === 'custom' && virtual ? rows.virtual.value : initial?.virtual;
     const downloadableValue = kind === 'custom' && downloadable ? rows.downloadable.value : initial?.downloadable;
     const refused = typeof parsed === 'string' ? parsed : onApply({
-      kind, name: name.trim() || DEFAULT_NAME[kind], amountMinor: percentMode ? 0 : parsed,
+      kind, name: name.trim() || t(DEFAULT_NAME_KEY[kind]), amountMinor: percentMode ? 0 : parsed,
       taxStatus: showNoTax ? (noTax ? 'none' : undefined) : initial?.taxStatus === 'none' ? 'none' : undefined,
       taxClass: !storeShipping && lineTax?.classes && taxClasses?.length ? taxClass || undefined : initial?.taxClass,
       ...(percentMode ? { percent: parsed } : !showUnit && initial?.percent !== undefined ? { percent: initial.percent } : {}),
@@ -129,7 +131,7 @@ export function ChargeForm({ currency, lineTax, taxClasses, shippingTaxFromStore
         accessibilityState={{ selected: kind === option }} aria-selected={kind === option} onPress={() => setKind(option)}
         className={`${button} ${kind === option ? 'bg-primary' : 'bg-card'}`}>
         <Text className={kind === option ? 'text-primary-foreground' : 'text-foreground'}>
-          {option === 'fee' ? 'Fee' : option === 'shipping' ? 'Shipping' : 'Custom item'}</Text>
+          {option === 'fee' ? t('pos_cart.fee') : option === 'shipping' ? t('common.shipping') : t('pos_cart.custom_item')}</Text>
       </Pressable>)}
     </View> : null}
     <Label nativeID={NAME_LABEL_ID}>{t('common.name')}</Label>
@@ -155,7 +157,7 @@ export function ChargeForm({ currency, lineTax, taxClasses, shippingTaxFromStore
         inputMode="decimal" className="min-w-0 flex-1 px-3 py-2 text-foreground" />
     </View>
     {/* v2's AmountUnitToggle (amount-unit-toggle.tsx): the currency symbol or %, on Add Fee only. */}
-    {showUnit ? <View role="group" accessibilityLabel="Amount unit" className="flex-row gap-2">
+    {showUnit ? <View role="group" accessibilityLabel={t('pos_cart.amount_unit')} className="flex-row gap-2">
       {([false, true] as const).map((option) => <Pressable key={String(option)} testID={option ? 'charge-form-unit-percent' : 'charge-form-unit-amount'}
         accessibilityRole="button" accessibilityState={{ selected: unitPercent === option }} aria-selected={unitPercent === option}
         onPress={() => setUnitPercent(option)} className={`${button} ${unitPercent === option ? 'bg-primary' : 'bg-card'}`}>
@@ -167,14 +169,14 @@ export function ChargeForm({ currency, lineTax, taxClasses, shippingTaxFromStore
       accessibilityState={{ checked: includesTax }} aria-checked={includesTax} onPress={toggleIncludesTax}
       className={`${button} ${includesTax ? 'bg-primary' : 'bg-card'}`} {...spacePressProps(toggleIncludesTax)}>
       <Text className={includesTax ? 'text-primary-foreground' : 'text-foreground'}>{t('pos_cart.amount_includes_tax')}</Text></Pressable> : null}
-    {showNoTax ? <Pressable accessibilityRole="switch" accessibilityLabel="No tax"
+    {showNoTax ? <Pressable accessibilityRole="switch" accessibilityLabel={t('pos_cart.no_tax')}
       accessibilityState={{ checked: noTax }} aria-checked={noTax} onPress={toggleNoTax} className={`${button} ${noTax ? 'bg-primary' : 'bg-card'}`}
       {...spacePressProps(toggleNoTax)}>
-      <Text className={noTax ? 'text-primary-foreground' : 'text-foreground'}>No tax</Text></Pressable> : null}
+      <Text className={noTax ? 'text-primary-foreground' : 'text-foreground'}>{t('pos_cart.no_tax')}</Text></Pressable> : null}
     {storeShipping ? shippingNoTax && noTax ? null
-      : <Text className="text-muted-foreground">Shipping is taxed at the store's shipping tax class.</Text> : <>
-      {lineTax?.classes && taxClasses?.length ? <View role="group" accessibilityLabel="Tax class" className="flex-row flex-wrap gap-2">
-        {[{ id: '', label: 'No class' }, ...taxClasses].map((option) => <Pressable key={option.id} accessibilityRole="button"
+      : <Text className="text-muted-foreground">{t('pos_cart.shipping_tax_note')}</Text> : <>
+      {lineTax?.classes && taxClasses?.length ? <View role="group" accessibilityLabel={t('pos_cart.tax_class')} className="flex-row flex-wrap gap-2">
+        {[{ id: '', label: t('pos_cart.no_class') }, ...taxClasses].map((option) => <Pressable key={option.id} accessibilityRole="button"
           accessibilityState={{ selected: taxClass === option.id }} aria-selected={taxClass === option.id} onPress={() => setTaxClass(option.id)}
           className={`${button} ${taxClass === option.id ? 'bg-primary' : 'bg-card'}`}>
           <Text className={taxClass === option.id ? 'text-primary-foreground' : 'text-foreground'}>{option.label}</Text>
@@ -213,7 +215,7 @@ export function ChargeForm({ currency, lineTax, taxClasses, shippingTaxFromStore
       <Pressable accessibilityRole="button" onPress={apply} className={`${button} bg-primary`}>
         <Text className="font-semibold text-primary-foreground">{t(initial ? 'common.save' : 'common.add_to_cart')}</Text></Pressable>
       <Pressable accessibilityRole="button" onPress={onClose} className={`${button} bg-card`}>
-        <Text className="text-foreground">Cancel</Text></Pressable>
+        <Text className="text-foreground">{t('common.cancel')}</Text></Pressable>
     </View>
   </View>;
 }

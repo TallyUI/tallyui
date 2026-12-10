@@ -74,11 +74,11 @@ Send refuses an address that is not `name@domain` (one `@`, no spaces) inline ("
 |------|------|---------|-------------|
 | `open` | `boolean` | required | Whether the sheet is open |
 | `onOpenChange` | `(open: boolean) => void` | required | Called when the sheet asks to open or close; Close calls it with `false` |
-| `title` | `string` | `'Receipt'` | The sheet's title |
+| `title` | `string` | the catalogue's `common.receipt` (`Receipt` in English) | The sheet's title |
 | `templates` | `readonly ReceiptSheetTemplate[]` | required | The templates to choose from |
 | `templateId` | `string` | — | The chosen template's id; without one the picker reads "Select template" |
 | `onTemplateChange` | `(id: string) => void` | — | Called with the id of a newly chosen template |
-| `printerLabel` | `string` | `'Browser print dialog'` | The Printer row's text |
+| `printerLabel` | `string` | the catalogue's `print_sheet.browser_dialog` (`Browser print dialog` in English) | The Printer row's text |
 | `printers` | `readonly { id: string; name?: string }[]` | — | The device's printers; when given and not empty, the Printer row is a picker |
 | `printerId` | `string \| null` | — | The pick for this print; `null` or none is Auto, as is an id not in `printers` |
 | `autoPrinterName` | `string` | — | The name Auto resolves to, shown after "Auto —" |
@@ -86,7 +86,7 @@ Send refuses an address that is not `name@domain` (one `@`, no spaces) inline ("
 | `onPrint` | `() => void` | required | Called when Print is pressed |
 | `printing` | `boolean` | `false` | Print shows a spinner and cannot be pressed |
 | `printed` | `boolean` | `false` | Print reads "Print again" instead of "Print receipt" |
-| `printLabel` | `string` | `'Print receipt'` | Print's text until printed; a report preview passes "Print report" |
+| `printLabel` | `string` | the catalogue's `receipt.print_receipt` (`Print receipt` in English) | Print's text until printed; a report preview passes "Print report" |
 | `onEmail` | `() => void` | — | Draws Email Receipt, which calls it |
 | `email` | `ReceiptSheetEmail` | — | Draws Email Receipt, which opens the sheet's email form; takes the place of `onEmail` |
 | `onDownloadPdf` | `() => void` | — | Draws Download PDF, which calls it |
