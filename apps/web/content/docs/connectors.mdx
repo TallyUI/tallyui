@@ -53,6 +53,8 @@ Connects to Vendure backends via the GraphQL Admin API. Supports products with v
 
 **Product edit:** `productEdit` goes through the Vendure POS plugin's `/tally/v1/products/:id/edit` routes. A till can change a product's name and status, and a variant's SKU, base price, stock on hand and stock tracking; collections and custom fields stay read-only. A plugin without those routes fails the read.
 
+**Custom fields:** `createVendureConnector` reads the product and variant custom fields you name in its `customFields` option, as `product` and `variant` lists of field names. Name scalar fields only; each name goes into the GraphQL selection as given. A product document keeps the values in `customFields`, and each variant in `variants` keeps its own. To find products by these values, return them from `Catalogue`'s `searchText`; for example, return the product's `customFields` values followed by each variant's. Without the option, the queries are unchanged.
+
 **Built on it:** [Vendure POS](https://vendurepos.com) · [live demo](https://demo.vendurepos.com/demo)
 
 ### Coming Soon
