@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { StyleSheet } from 'react-native';
 import { ContextMenu as ContextMenuPrimitive, TextClassContext } from '@tallyui/primitives';
 import { cn } from '@tallyui/theme';
 import { useShortcutBlock } from '../../shell/shortcuts';
@@ -10,14 +11,28 @@ const ContextMenuPortal = ContextMenuPrimitive.Portal;
 const ContextMenuSub = ContextMenuPrimitive.Sub;
 const ContextMenuRadioGroup = ContextMenuPrimitive.RadioGroup;
 
+// zIndex 50 matches the Content's z-50 and a Dialog's fixed z-50 layer: without it the overlay stacks under an open
+// Dialog, which then takes the press (#2038). It sits before the Content in the portal, so the menu stays on top.
+const overlayStyle = [StyleSheet.absoluteFill, { zIndex: 50 }];
+
 const ContextMenuContent = React.forwardRef<
   React.ComponentRef<typeof ContextMenuPrimitive.Content>,
-  React.ComponentPropsWithoutRef<typeof ContextMenuPrimitive.Content>
->(function ContextMenuContent({ className, ...props }, ref) {
+  React.ComponentPropsWithoutRef<typeof ContextMenuPrimitive.Content> & {
+    /** Renders a transparent overlay that fills the screen under the menu, in the same portal; a press on it closes the menu, as v2's MenuScrim does. Default true; pass false for a menu that must let presses through. */
+    overlay?: boolean;
+    /** The overlay's testID. */
+    overlayTestID?: string;
+  }
+>(function ContextMenuContent({ className, overlay = true, overlayTestID, ...props }, ref) {
   const { open } = ContextMenuPrimitive.useRootContext();
   useShortcutBlock(open); // #1545 ruling (a): a picker silences chords while open
   return (
     <ContextMenuPrimitive.Portal>
+      {overlay ? (
+        // focusable={false}: RN Pressable defaults it to true on Android, where accessible={false} alone leaves a TalkBack and hardware-keyboard stop (#2013, #2042)
+        <ContextMenuPrimitive.Overlay testID={overlayTestID} style={overlayStyle}
+          tabIndex={-1} focusable={false} accessible={false} importantForAccessibility="no" accessibilityElementsHidden />
+      ) : null}
       <ContextMenuPrimitive.Content
         ref={ref}
         className={cn(
