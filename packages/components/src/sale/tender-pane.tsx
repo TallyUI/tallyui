@@ -262,16 +262,17 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
   const refused = tillLegsTheStoreRefuses(order);
   const goneLine = order.lineItems.some((line) => line.unavailable === true);
   const canComplete = !pending && balance === 0 && !order.payments.some(isInMotion) && refused.length === 0 && !goneLine;
-  // #1955 Q1 (desk 2026-12-10): opt-in one-step checkout; once per recorded leg, never on mount; a failed complete only offers Retry, which never takes again; a void or decline of the leg that armed it disarms it.
+  // #1955 Q1 (desk 2026-12-10): opt-in one-step checkout; once per recorded leg, never on mount; a failed complete only offers Retry, which never takes again; a void or decline of the leg that armed it disarms it; turning completeOnPaid off disarms it.
   useEffect(() => {
     const current = latest.current.sale;
     const armed = autoComplete.current;
     if (armed !== null && !current.order.payments.some((leg) => leg.id === armed && (countsTowardPaid(leg) || isInMotion(leg)))) autoComplete.current = null;
+    if (!completeOnPaid) autoComplete.current = null;
     if (autoComplete.current === null || !canComplete || current.stage.kind !== 'tender') return;
     autoComplete.current = null;
     setAutoTried(true);
     void current.complete();
-  }, [canComplete, legsKey]);
+  }, [canComplete, legsKey, completeOnPaid]);
   if (stage.kind !== 'tender') return null;
 
   const percent = percentHeld && !percentStale;
