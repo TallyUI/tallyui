@@ -77,6 +77,8 @@ export interface ReportRefund {
   at: string;
   /** Zero or more. Gross, tax included. */
   amountMinor: number;
+  /** The store's reason for the refund, when it gave one. */
+  reason?: string;
 }
 
 /** The caller's product directory: a line's unit cost, first category and first brand. */

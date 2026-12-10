@@ -6,7 +6,7 @@
 import { useState, type JSX } from 'react';
 import { ScrollView } from 'react-native';
 import { minorUnitDigits, useFormatMoney } from '@tallyui/core';
-import type { ReportOrder, ReportTable } from '@tallyui/pos';
+import type { ReportOrder, ReportRefund, ReportTable } from '@tallyui/pos';
 import { csvFromCells, type GroupRow, type Margin, type SalesFigures } from '@tallyui/pos';
 import { cn } from '@tallyui/theme';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../ui/dialog';
@@ -16,7 +16,7 @@ import { Text } from '../ui/text';
 import { OrdersChecklist } from './orders-checklist';
 import { UNKNOWN, categoryLabel, channelLabel, ordersNote, paymentLabel, percent as formatPercent, productLabel, taxLabel } from './cards';
 
-export type SalesPanelId = 'orders' | 'payments' | 'where-sold' | 'products' | 'categories' | 'brands' | 'taxes' | 'cashiers';
+export type SalesPanelId = 'orders' | 'payments' | 'where-sold' | 'products' | 'categories' | 'brands' | 'taxes' | 'cashiers' | 'refunds';
 export interface SalesCardPanelProps {
   /** The open card; null = closed. */
   card: SalesPanelId | null;
@@ -34,6 +34,8 @@ export interface SalesCardPanelProps {
   orderTime?: (order: ReportOrder) => string;
   /** Supplies the local number when the order has no reference. */
   orderReference?: (order: ReportOrder) => string;
+  /** Formats the refund's local time in the store zone, e.g. 14:05. */
+  refundTime?: (refund: ReportRefund) => string;
   /** The orders are still loading. */
   loading?: boolean;
   /** The scope line under the title, e.g. "Today · Front counter"; the app words it. */
@@ -50,7 +52,7 @@ export interface SalesCardPanelProps {
 const UNKNOWN_CASHIER = 'Unknown';
 const TITLES: Record<SalesPanelId, string> = {
   payments: 'Sales by payment method', products: 'Top products', categories: 'Sales by category', taxes: 'Taxes collected',
-  orders: 'Orders', brands: 'Sales by brand', cashiers: 'Sales by cashier', 'where-sold': 'Channels',
+  orders: 'Orders', brands: 'Sales by brand', cashiers: 'Sales by cashier', 'where-sold': 'Channels', refunds: 'Refunds',
 };
 const CSV_NAMES: Partial<Record<SalesPanelId, string>> = { 'where-sold': 'channels' };
 
@@ -69,7 +71,7 @@ function sumMargins(rows: readonly GroupRow[]): Margin {
 }
 
 /** The panel's cells as shown (and exported): head, one line per row, the total row. */
-function panelValues(card: SalesPanelId, { figures, currency, cashierName, orders, leftOut, orderTime, orderReference }: SalesCardPanelProps, formatMoney: (minor: number) => string) {
+function panelValues(card: SalesPanelId, { figures, currency, cashierName, orders, leftOut, orderTime, orderReference, refundTime }: SalesCardPanelProps, formatMoney: (minor: number) => string) {
   const { totals } = figures;
   const divisor = 10 ** minorUnitDigits(currency);
   const money = (minor: number) => ({ cell: formatMoney(minor), raw: minor / divisor });
@@ -158,6 +160,19 @@ function panelValues(card: SalesPanelId, { figures, currency, cashierName, order
         ...(totals.roundingMinor !== 0 ? [['Rounding', '', '', money(totals.roundingMinor)]] : [])],
       total: ['Total', money(totals.netMinor), money(totals.taxMinor), money(totals.grossMinor)],
     };
+    case 'refunds': {
+      const refunds = figures.refunds.rows ?? [];
+      return {
+        head: ['Order', 'Time', 'Reason', 'Amount'],
+        keys: ['order', 'time', 'reason', 'amount'], source: refunds,
+        rows: refunds.map((refund) => {
+          const order = orders?.find(({ id }) => id === refund.orderId);
+          return [(order && (order.reference ? `#${order.reference}` : orderReference?.(order))) || `#${refund.orderId}`,
+            refundTime?.(refund) || 'Unknown', refund.reason || UNKNOWN, money(Math.abs(refund.amountMinor))];
+        }),
+        total: ['Refunded', '', '', money(figures.refunds.amountMinor)],
+      };
+    }
   }
 }
 

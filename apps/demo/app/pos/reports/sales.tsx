@@ -37,14 +37,14 @@ const ORDERS = FIXTURES.map(([hoursAgo, status, cashierId, registerId, totalMino
   return { order, status, cashierId, registerId };
 });
 const REFUNDS: ReportRefund[] = [
-  { id: 'r1', orderId: 'o1', at: new Date(Date.now() - 3 * HOUR).toISOString(), amountMinor: 450 },
+  { id: 'r1', orderId: 'o1', at: new Date(Date.now() - 3 * HOUR).toISOString(), amountMinor: 450, reason: 'Damaged' },
   { id: 'r2', orderId: 'o6', at: new Date(Date.now() - 150 * HOUR).toISOString(), amountMinor: 900 },
 ];
-// The cards with a detail panel; Refunds has no panel yet.
-const PANELS: SalesPanelId[] = ['orders', 'payments', 'where-sold', 'products', 'categories', 'brands', 'taxes', 'cashiers'];
+// The cards with a detail panel.
+const PANELS: SalesPanelId[] = ['orders', 'payments', 'where-sold', 'products', 'categories', 'brands', 'taxes', 'cashiers', 'refunds'];
 const PANEL_TITLES: Record<SalesPanelId, string> = {
   orders: 'Orders', payments: 'Payments', 'where-sold': 'Where sold', products: 'Products',
-  categories: 'Categories', brands: 'Brands', taxes: 'Taxes', cashiers: 'Cashiers',
+  categories: 'Categories', brands: 'Brands', taxes: 'Taxes', cashiers: 'Cashiers', refunds: 'Refunds',
 };
 // v2 falls back to its built-in report template when the store has none.
 const REPORT_TEMPLATES: ReceiptSheetTemplate[] = [{ id: 'report', title: 'Report' }];
@@ -106,6 +106,7 @@ export default function SalesRoomScreen() {
       {panel && (
         <SalesCardPanel card={panel} figures={figures} currency="NZD" scope={`${figures.range.from} – ${figures.range.to}`}
           orders={periodOrders} leftOut={leftOut} onLeftOutChange={setLeftOut} orderTime={(order) => ORDER_TIME.format(new Date(order.at))}
+          refundTime={(refund) => ORDER_TIME.format(new Date(refund.at))}
           cashierName={cashierName} onClose={() => setOpened(undefined)} onExportCsv={(csv, filename) => setExported(filename)}
           onPrint={(table) => {
             // The demo has no store-zone day boundaries, so the range days are printed as UTC days.

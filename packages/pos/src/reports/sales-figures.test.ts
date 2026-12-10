@@ -306,7 +306,7 @@ it('counts a refund on the day it was made, not on its order\'s day', () => {
   expect(saleDay.totals).toMatchObject({ grossMinor: 1000, refundsMinor: 0 });
   const refundDay = salesFigures({ ...input, range: { from: '2026-11-04', to: '2026-11-04' } });
   expect(refundDay.totals).toMatchObject({ grossMinor: 0, orderCount: 0, refundsMinor: 250 });
-  expect(refundDay.refunds).toEqual({ count: 1, amountMinor: 250, orders: 1 });
+  expect(refundDay.refunds).toEqual({ count: 1, amountMinor: 250, orders: 1, rows: refunds });
   expect(salesFigures({ ...input, range: { from: '2026-11-02', to: '2026-11-04' } }).series).toEqual([
     { day: '2026-11-02', grossMinor: 1000, orderCount: 1, refundsMinor: 0 },
     { day: '2026-11-03', grossMinor: 0, orderCount: 0, refundsMinor: 0 },
@@ -478,7 +478,10 @@ it('keeps gross separate from dated and embedded refunds', () => {
     orderCount: 2, averageMinor: 751, medianMinor: 751, largestMinor: 1000, items: 1, refundBasis: 'dated', grossAfterRefundsMinor: 1251,
     margin: { costedNetMinor: 900, costMinor: 600, profitMinor: 300, marginPct: 1 / 3, missingLines: 0, missingQuantity: 0 },
   });
-  expect(result.refunds).toEqual({ count: 2, amountMinor: 250, orders: 1 });
+  expect(result.refunds).toEqual({ count: 2, amountMinor: 250, orders: 1, rows: [
+    { id: 'r1', orderId: 'o1', at: '2026-11-10T10:00:00.000Z', amountMinor: -100 },
+    { id: 'r2', orderId: 'o1', at: '2026-11-10T11:00:00.000Z', amountMinor: 150 },
+  ] });
 });
 
 it('keeps the first non-empty payment label and sorts ties by method', () => {
@@ -589,5 +592,22 @@ describe('one refund figure per report (ADR-081 decision 7)', () => {
       orders: [order({ at: '2026-11-09T10:00:00.000Z' })],
       refunds: [{ ...dated[0], at: '2026-11-09T11:00:00.000Z', amountMinor: 200 }] });
     expect(comparison?.totals).toMatchObject({ refundBasis: 'dated', grossMinor: 1000, refundsMinor: 200, grossAfterRefundsMinor: 800 });
+  });
+});
+
+describe('refunds.rows (the Refunds panel)', () => {
+  it('P1 holds exactly the in-range refunds, in input order', () => {
+    const input: ReportRefund[] = [
+      { id: 'later', orderId: 'o1', at: '2026-11-10T15:00:00.000Z', amountMinor: 300, reason: 'Damaged' },
+      { id: 'outside', orderId: 'o1', at: '2026-11-09T12:00:00.000Z', amountMinor: 500 },
+      { id: 'earlier', orderId: 'o2', at: '2026-11-10T09:00:00.000Z', amountMinor: -100 },
+    ];
+    const { refunds } = salesFigures({ range, timezone: 'UTC', orders: [order()], refunds: input });
+    expect(refunds.rows).toEqual([input[0], input[2]]);
+  });
+
+  it('P2 is [] on the embedded basis (refunds undefined)', () => {
+    const { refunds } = salesFigures({ range, timezone: 'UTC', orders: [order({ refunds: [{ id: 'e', amountMinor: 200 }] })] });
+    expect(refunds.rows).toEqual([]);
   });
 });
