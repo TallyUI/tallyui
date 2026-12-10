@@ -6,6 +6,7 @@ import { canCancelOnStore, canPayRestOnStore, canReverseOnStore, captureNotPaid,
 import { downloadableNotSent, META_NOT_SENT, NOTE_NOT_SENT, orderReference, TAX_IDS_NOT_SENT, virtualNotSent } from './order-reference';
 import { sinceText } from './since-text';
 import { ConfirmDialog } from '../ui/confirm-dialog';
+import { useT } from '../i18n';
 import { Skeleton } from '../ui/skeleton';
 
 /** One order from the store's own history (ADR-052 amendment 1), mapped by the app from its platform. */
@@ -16,7 +17,7 @@ export type OrderHistoryRow = {
 
 // v2's syncing row count (data-table/index.tsx:204).
 const SYNCING_SKELETON_ROWS = 5;
-const STATUS_LABEL = { pending: 'Waiting to sync', applied: 'Synced', rejected: 'Not accepted' };
+const STATUS_KEYS = { pending: 'orders.status_pending', applied: 'orders.status_applied', rejected: 'orders.status_rejected' };
 /** `figures_mismatch`'s labels; a field a newer store sends that isn't here is shown by its raw name. */
 const FIGURE_LABELS = new Map([['subtotalMinor', 'Subtotal'], ['taxMinor', 'Tax'], ['discountMinor', 'Discount']]);
 /** A rejected sale's line in the cashier's words, by the store's error code (#269). The store's own message goes to the
@@ -257,6 +258,7 @@ export function OrdersList({ orders, onRetry, formatDate = defaultFormatDate, fo
   onPayRestOnStore?: (order: PosOrder) => Promise<SettleOutcome | { kind: 'not_offered' }>;
   onReverseOnStore?: (order: PosOrder) => Promise<SettleOutcome | { kind: 'not_offered' }>;
 }) {
+  const t = useT();
   const formatMoney = useFormatMoney();
   const discountsAreTaxedRows = useOptionalConnector()?.discountsAreTaxedRows === true;
   const hintId = useId();
@@ -367,35 +369,35 @@ export function OrdersList({ orders, onRetry, formatDate = defaultFormatDate, fo
     return bTime - aTime;
   });
   return <ScrollView className="flex-1 bg-background p-4">
-    {[{ title: 'Needs attention', orders: needsAttention(orders, { stuckCommandIds: stuck?.commandIds, discountsAreTaxedRows }) }, { title: 'Recent', orders: recent }].filter((section) => section.title === 'Recent' || section.orders.length > 0).map((section, sectionIndex) => (
-      <View key={section.title} className="mb-6 gap-3">
-        <Text accessibilityRole="header" className="text-xl font-semibold text-foreground">{section.title}</Text>
-        {section.title === 'Recent' && orders.length === 0 && shown.length === 0 ? (historyLoading ?
-          <View testID="orders-loading" accessibilityLabel="Loading orders…" aria-busy className="gap-3">
+    {[{ id: 'attention', label: t('orders.needs_attention'), orders: needsAttention(orders, { stuckCommandIds: stuck?.commandIds, discountsAreTaxedRows }) }, { id: 'recent', label: t('orders.recent'), orders: recent }].filter((section) => section.id === 'recent' || section.orders.length > 0).map((section, sectionIndex) => (
+      <View key={section.id} className="mb-6 gap-3">
+        <Text accessibilityRole="header" className="text-xl font-semibold text-foreground">{section.label}</Text>
+        {section.id === 'recent' && orders.length === 0 && shown.length === 0 ? (historyLoading ?
+          <View testID="orders-loading" accessibilityLabel={t('orders.loading')} aria-busy className="gap-3">
             {Array.from({ length: SYNCING_SKELETON_ROWS }, (_, index) => <View key={index} testID="orders-loading-row" className="gap-1 rounded-md border border-border bg-card p-3">
               <Skeleton shape="line" className="w-1/2" />
               <Skeleton shape="line" className="w-3/4" />
             </View>)}
-          </View> : <Text testID="orders-empty" className="text-muted-foreground">No sales yet. Completed sales appear here.</Text>) : null}
+          </View> : <Text testID="orders-empty" className="text-muted-foreground">{t('orders.empty')}</Text>) : null}
         {section.orders.map((order) => {
           if ('placedAt' in order) {
             const row = order;
             return <View key={`history:${row.id}`} testID={`history-row-${row.id}`} className="gap-1 rounded-md border border-border bg-card p-3">
-              <Text className="text-foreground">{`Order ${row.reference} · ${row.itemCount} ${row.itemCount === 1 ? 'item' : 'items'}`}</Text>
+              <Text className="text-foreground">{t('orders.row_title', { reference: row.reference, items: t('pos_cart.items_count', { count: row.itemCount }) })}</Text>
               <Text className="text-muted-foreground">{formatDate(row.placedAt)} · {formatMoney({ amount: row.totalMinor, currency: row.currency })} · {row.stateLabel}</Text>
-              {onOpen ? <Pressable accessibilityRole="button" accessibilityLabel={`Open order ${row.reference}`}
+              {onOpen ? <Pressable accessibilityRole="button" accessibilityLabel={t('orders.open_order_label', { reference: row.reference })}
                 testID={`history-open-${row.id}`} onPress={() => onOpen(row)}
                 className="rounded-md border border-border px-4 py-2">
-                <Text className="text-center font-semibold text-foreground">Open</Text>
+                <Text className="text-center font-semibold text-foreground">{t('common.open')}</Text>
               </Pressable> : null}
             </View>;
           }
           const count = order.lines.reduce((sum, line) => sum + line.quantity, 0);
           const paidBack = order.payments.some((leg) => (leg.paidBackMinor ?? 0) > 0);
           const refundDueMinor = paidBack ? terminalRefundOwedMinor(order) : refundDueOf(order);
-          const key = `${section.title}:${order.id}`;
+          const key = `${section.id}:${order.id}`;
           const isExpanded = expanded.has(key);
-          const attention = section.title === 'Needs attention';
+          const attention = section.id === 'attention';
           const reopenable = attention && !!onReopen && order.syncStatus === 'rejected' && REOPENABLE_CODES.includes(order.error?.code ?? '')
             && order.storeOrderId === undefined && order.reopenedAt === undefined;
           const reopenState = reopens.get(order.id);
@@ -412,39 +414,38 @@ export function OrdersList({ orders, onRetry, formatDate = defaultFormatDate, fo
           const closedSession = (cancelOffered || reverseOffered) && !inOpenSession(order);
           const cancellable = cancelOffered && !closedSession, reversible = reverseOffered && !closedSession;
           const reverseState = reverses.get(order.id), finishingReverse = order.storeSettlement?.kind === 'reverse' && order.storeSettlement.state === 'sending';
-          const retryLabel = (onPayRestOnStore || onReverseOnStore) && left && left.recordedMinor > 0 ? undefined : onCancelOnStore && left?.recordedMinor === 0
-            ? order.error?.code === 'insufficient_stock' ? 'Try the payment again' : undefined : 'Retry';
+          const retryKind: 'retry' | 'try_payment_again' | undefined = (onPayRestOnStore || onReverseOnStore) && left && left.recordedMinor > 0 ? undefined : onCancelOnStore && left?.recordedMinor === 0 ? order.error?.code === 'insufficient_stock' ? 'try_payment_again' : undefined : 'retry';
           // Retry is offered only for an order the outbox resends (isRequeueableOrder); the notices name it only when drawn.
-          const retryDrawn = attention && isRequeueableOrder(order) && !!retryLabel;
+          const retryDrawn = attention && isRequeueableOrder(order) && !!retryKind;
           return (
           <View key={order.id} className="gap-1 rounded-md border border-border bg-card p-3">
             {/* RN-web drops accessibilityHint; aria-describedby carries it on web. */}
-            <Text id={`${hintId}-${sectionIndex}-${order.id}`} className="hidden">Shows the items and payments of this sale</Text>
+            <Text id={`${hintId}-${sectionIndex}-${order.id}`} className="hidden">{t('orders.row_hint')}</Text>
             <Pressable accessibilityRole="button" aria-expanded={isExpanded} aria-describedby={`${hintId}-${sectionIndex}-${order.id}`}
-              accessibilityHint="Shows the items and payments of this sale" testID={`order-row-${order.id}`} className="gap-1"
+              accessibilityHint={t('orders.row_hint')} testID={`order-row-${order.id}`} className="gap-1"
               onPress={() => setExpanded((current) => {
                 const next = new Set(current);
                 if (next.has(key)) next.delete(key); else next.add(key);
                 return next;
               })}>
-              <Text className="text-foreground">{`Order ${orderReference(order)} · ${count} ${count === 1 ? 'item' : 'items'}`}</Text>
-              <Text className="text-muted-foreground">{formatDate(order.createdAt)} · {formatMoney({ amount: order.totalMinor, currency: order.currency })} · {captureNotPaid(order) ? 'Synced, not paid' : STATUS_LABEL[order.syncStatus]}</Text>
+              <Text className="text-foreground">{t('orders.row_title', { reference: orderReference(order), items: t('pos_cart.items_count', { count }) })}</Text>
+              <Text className="text-muted-foreground">{formatDate(order.createdAt)} · {formatMoney({ amount: order.totalMinor, currency: order.currency })} · {captureNotPaid(order) ? t('orders.synced_not_paid') : t(STATUS_KEYS[order.syncStatus])}</Text>
             </Pressable>
-            {onOpen ? <Pressable accessibilityRole="button" accessibilityLabel={`Open order ${orderReference(order)}`}
+            {onOpen ? <Pressable accessibilityRole="button" accessibilityLabel={t('orders.open_order_label', { reference: orderReference(order) })}
               testID={`order-open-${order.id}`} onPress={() => onOpen(order)}
               className="rounded-md border border-border px-4 py-2">
-              <Text className="text-center font-semibold text-foreground">Open</Text>
+              <Text className="text-center font-semibold text-foreground">{t('common.open')}</Text>
             </Pressable> : null}
             {isExpanded ? <View testID={`order-detail-${order.id}`} className="mt-1 gap-1 border-t border-border pt-2">
               {order.lines.map((line) => <Text key={line.id} className="text-foreground">{`${line.quantity} × ${line.name}`}</Text>)}
               {order.payments.map((payment) => <Text key={payment.id} className="text-muted-foreground">
-                {`${methodLabel(payment.method)} ${formatMoney({ amount: payment.amountMinor, currency: order.currency })}${payment.reference ? ` · ${payment.reference}` : ''}`}
+                {`${t(payment.method === 'cash' ? 'common.cash' : 'pos_cart.card_terminal')} ${formatMoney({ amount: payment.amountMinor, currency: order.currency })}${payment.reference ? ` · ${payment.reference}` : ''}`}
               </Text>)}
               {refundDueMinor > 0 ? <Text testID={`order-refund-${paidBack ? 'owed' : 'due'}-${order.id}`} className="text-foreground">
-                {`${paidBack ? 'Refund owed' : 'Refund due'} ${formatMoney({ amount: refundDueMinor, currency: order.currency })}`}</Text> : null}
-              {order.note ? <Text testID={`order-note-${order.id}`} className="text-foreground">{`Customer note: ${order.note}`}</Text> : null}
+                {t(paidBack ? 'orders.refund_owed_amount' : 'orders.refund_due_amount', { amount: formatMoney({ amount: refundDueMinor, currency: order.currency }) })}</Text> : null}
+              {order.note ? <Text testID={`order-note-${order.id}`} className="text-foreground">{t('orders.customer_note_line', { note: order.note })}</Text> : null}
             </View> : null}
-            <OrderSyncNotices order={order} stuck={stuck} retryLabel={retryDrawn ? retryLabel : null}>
+            <OrderSyncNotices order={order} stuck={stuck} retryLabel={!retryDrawn ? null : retryKind === 'retry' ? undefined : t('orders.try_payment_again')}>
             {retryDrawn
               ? <Pressable accessibilityRole="button" disabled={retryingIds.has(order.id)} onPress={async () => {
                 if (retrying.current.has(order.id)) return;
@@ -455,7 +456,7 @@ export function OrdersList({ orders, onRetry, formatDate = defaultFormatDate, fo
                   setRetryingIds(new Set(retrying.current));
                 }
               }} className="rounded-md bg-primary px-4 py-2">
-                <Text className="text-center font-semibold text-primary-foreground">{retryLabel}</Text>
+                <Text className="text-center font-semibold text-primary-foreground">{t(retryKind === 'retry' ? 'common.retry' : 'orders.try_payment_again')}</Text>
               </Pressable> : null}
             {closedSession ? <Text className="text-muted-foreground">{CLOSED_SESSION_NOTICE}</Text> : null}
             {cancellable ? <Pressable accessibilityRole="button" testID={`order-${order.id}-cancel-on-store`} disabled={cancelState === 'busy'}
@@ -487,24 +488,24 @@ export function OrdersList({ orders, onRetry, formatDate = defaultFormatDate, fo
             {reversible && reverseState === 'failed' ? <Text testID={`order-${order.id}-reverse-on-store-error`} className="text-muted-foreground">Could not reach the store. Try again.</Text> : null}
             {/* Reopen needs a reopenable code, which Retry never resends (NOT_REQUEUEABLE), so the two never show together. */}
             {attention && order.reopenedAt !== undefined ? <>
-              <Text testID={`order-${order.id}-reopened`} className="text-muted-foreground">Reopened as a parked sale.</Text>
-              {onResume ? <Pressable accessibilityRole="button" accessibilityLabel={`Resume order ${orderReference(order)}`}
+              <Text testID={`order-${order.id}-reopened`} className="text-muted-foreground">{t('orders.reopened_parked')}</Text>
+              {onResume ? <Pressable accessibilityRole="button" accessibilityLabel={t('orders.resume_order_label', { reference: orderReference(order) })}
                 testID={`order-${order.id}-resume`} onPress={() => onResume(order)} className="rounded-md bg-primary px-4 py-2">
-                <Text className="text-center font-semibold text-primary-foreground">Resume</Text>
+                <Text className="text-center font-semibold text-primary-foreground">{t('parked_sales.resume')}</Text>
               </Pressable> : null}
             </> : null}
             {reopenable && reopenState?.failed !== undefined ? <Text testID={`order-${order.id}-reopen-error`} className="text-muted-foreground">
               {(reopenState.failed && REOPEN_REFUSAL_SENTENCES.get(reopenState.failed)) || REOPEN_REFUSED_SENTENCE}
             </Text> : reopenable ? <>
-              <Pressable accessibilityRole="button" accessibilityLabel={`Reopen order ${orderReference(order)}`} testID={`order-${order.id}-reopen`}
+              <Pressable accessibilityRole="button" accessibilityLabel={t('orders.reopen_order_label', { reference: orderReference(order) })} testID={`order-${order.id}-reopen`}
                 disabled={reopenState?.busy} onPress={() => reopen(order)} className="rounded-md bg-primary px-4 py-2">
-                <Text className="text-center font-semibold text-primary-foreground">Reopen</Text>
+                <Text className="text-center font-semibold text-primary-foreground">{t('orders.reopen')}</Text>
               </Pressable>
               {/* The inexact carry's choice is offered, never taken (desk 2026-11-21): its amount is the refusal's toCollectMinor. */}
               {reopenState?.toCollectMinor !== undefined ? <Pressable accessibilityRole="button" testID={`order-${order.id}-reopen-without-coupon`}
                 disabled={reopenState.busy} onPress={() => reopen(order, { withoutCoupons: true })} className="rounded-md border border-border px-4 py-2">
                 <Text className="text-center font-semibold text-foreground">
-                  {`Reopen without the coupon: ${formatMoney({ amount: reopenState.toCollectMinor, currency: order.currency })} to collect`}
+                  {t('orders.reopen_without_coupon', { amount: formatMoney({ amount: reopenState.toCollectMinor, currency: order.currency }) })}
                 </Text>
               </Pressable> : null}
             </> : null}
