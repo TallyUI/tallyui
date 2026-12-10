@@ -38,6 +38,8 @@ export interface SalesCardPanelProps {
   refundTime?: (refund: ReportRefund) => string;
   /** The orders are still loading. */
   loading?: boolean;
+  /** The period's refunds are still being read: the Refunds panel waits (v2 "Still loading refunds for this range"). */
+  refundsLoading?: boolean;
   /** The scope line under the title, e.g. "Today · Front counter"; the app words it. */
   scope?: string;
   onClose: () => void;
@@ -167,7 +169,8 @@ function panelValues(card: SalesPanelId, { figures, currency, cashierName, order
         keys: ['order', 'time', 'reason', 'amount'], source: refunds,
         rows: refunds.map((refund) => {
           const order = orders?.find(({ id }) => id === refund.orderId);
-          return [(order && (order.reference ? `#${order.reference}` : orderReference?.(order))) || `#${refund.orderId}`,
+          return [(order && (order.reference ? `#${order.reference}` : orderReference?.(order)))
+            || `#${typeof refund.orderReference === 'string' && refund.orderReference !== '' ? refund.orderReference : refund.orderId}`,
             refundTime?.(refund) || 'Unknown', refund.reason || UNKNOWN, money(Math.abs(refund.amountMinor))];
         }),
         total: ['Refunded', '', '', money(figures.refunds.amountMinor)],
@@ -219,7 +222,7 @@ export function SalesCardPanel(props: SalesCardPanelProps): JSX.Element {
   const { totals } = figures;
   const panel = card === null ? null : panelCells(card, props, money);
   const cells = panel?.table;
-  const loadingOrders = card === 'orders' && props.loading;
+  const waiting = (card === 'orders' && props.loading) || (card === 'refunds' && props.refundsLoading);
   const excluded = card === 'orders' ? cells?.rows.filter(({ key }) => leftOut?.has(String(key))).length ?? 0 : 0;
   const lines = cells ? [cells.head, ...cells.rows.map((row) => row.cells), cells.total] : [];
   const widths = card === 'orders' ? [] : (cells?.head ?? []).map((_, i) => columnWidth(Math.max(...lines.map((line) => line[i]?.length ?? 0))));
@@ -234,7 +237,8 @@ export function SalesCardPanel(props: SalesCardPanelProps): JSX.Element {
             <DialogTitle>{TITLES[card]}</DialogTitle>
             {scope && <DialogDescription testID="detail-panel-scope">{scope}</DialogDescription>}
           </DialogHeader>
-          {loadingOrders ? <Text testID="orders-panel-loading">Loading...</Text> : card === 'orders' ? (
+          {waiting ? (card === 'orders' ? <Text testID="orders-panel-loading">Loading...</Text>
+            : <Text testID="refunds-panel-loading">Still loading refunds for this range</Text>) : card === 'orders' ? (
             <OrdersChecklist rows={cells.rows} leftOut={leftOut} excluded={excluded} onLeftOutChange={onLeftOutChange} />
           ) : <Table testID="detail-panel-table" className="flex-1">
             <TableHeader><TableRow><Cells cells={cells.head} widths={widths} align={cells.align} head /></TableRow></TableHeader>
@@ -259,14 +263,14 @@ export function SalesCardPanel(props: SalesCardPanelProps): JSX.Element {
                 : `${ordersNote(totals.orderCount)} · ${money(totals.grossMinor)}${panel?.costMissing ?? costMissing}`}
             </Text>
             <Button testID="detail-panel-close" variant="outline" className="min-h-11" onPress={onClose}><Text>Close</Text></Button>
-            {onExportCsv && !loadingOrders && (
+            {onExportCsv && !waiting && (
               <Button testID="detail-panel-export" variant="outline" className="min-h-11"
                 onPress={() => onExportCsv(csvFromCells(lines), `sales-${CSV_NAMES[card] ?? card}-${figures.range.from}-${figures.range.to}.csv`)}>
                 <Text>Export CSV</Text>
               </Button>
             )}
             {onPrint && (
-              <Button testID="detail-panel-print" className="min-h-11" disabled={loadingOrders || printing || printState.status === 'printing'} onPress={async () => {
+              <Button testID="detail-panel-print" className="min-h-11" disabled={waiting || printing || printState.status === 'printing'} onPress={async () => {
                 const pending = { card, status: 'printing' } as const;
                 setPrintState(pending);
                 let status: 'idle' | 'error';

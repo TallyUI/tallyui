@@ -630,4 +630,33 @@ describe('refunds panel', () => {
     expect(screen.queryByTestId('detail-panel-row-0')).toBeNull();
     expect(cells('detail-panel-total')[0]).toBe('Refunded');
   });
+
+  it('C5: the panel and CSV use the period order number, then the refund’s parent number, then the order id', () => {
+    const withNumbers = salesFigures({ orders: refundOrders, range: day, timezone: 'UTC', refunds: [
+      { ...refunds[0], orderReference: '999' }, { ...refunds[1], orderReference: '1077' }, { ...refunds[2], orderId: 'gone2' },
+    ] });
+    const { onExportCsv } = setup('refunds', withNumbers, { orders: refundOrders });
+    const expected = ['#1042', '#1077', '#gone2'];
+    expect([0, 1, 2].map((index) => cells(`detail-panel-row-${index}`)[0])).toEqual(expected);
+    fireEvent.click(screen.getByTestId('detail-panel-export'));
+    const lines = onExportCsv.mock.calls[0][0].split('\r\n') as string[];
+    expect(lines.slice(1, -1).map((line) => line.split(',')[0])).toEqual(expected.map((number) => `"${number}"`));
+  });
+
+  it('C6: only the Refunds card waits for refunds and it does not wait for orders', () => {
+    const onPrint = vi.fn();
+    setup('refunds', figures, { refundsLoading: true, onPrint });
+    expect(text('refunds-panel-loading')).toBe('Still loading refunds for this range');
+    expect(screen.queryByTestId('detail-panel-table')).toBeNull();
+    expect(screen.queryByTestId('detail-panel-export')).toBeNull();
+    expect(screen.getByTestId('detail-panel-print').getAttribute('aria-disabled')).toBe('true');
+    cleanup();
+    setup('payments', payments, { refundsLoading: true });
+    expect(screen.getByTestId('detail-panel-table')).toBeTruthy();
+    expect(screen.getByTestId('detail-panel-export')).toBeTruthy();
+    cleanup();
+    setup('refunds', figures, { loading: true });
+    expect(screen.getByTestId('detail-panel-table')).toBeTruthy();
+    expect(screen.getByTestId('detail-panel-export')).toBeTruthy();
+  });
 });
