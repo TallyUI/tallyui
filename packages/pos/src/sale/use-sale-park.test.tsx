@@ -6,7 +6,8 @@ import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
 import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
 import type { StoreOrder, StoreSettings } from '@tallyui/core';
 import { medusaConnector } from '@tallyui/connector-medusa';
-import { createOrderBuilder, orderDraftSchema, writeOrderDraft, type Order } from '../order';
+import { firstValueFrom } from 'rxjs';
+import { createOrderBuilder, orderDraftSchema, parkedOrderSummaries$, writeOrderDraft, type Order } from '../order';
 import { orderBuilderFromStoreOrder } from '../order/from-store-order';
 import { TaxProvider } from '../tax';
 import { taxProviderProps } from '../store-settings';
@@ -68,7 +69,7 @@ describe('useSale park and resume', () => {
     expect(drafts[0].toJSON()).toMatchObject({
       id: before.id, customerName: 'Alice', itemCount: before.lineItems.length, total: before.totalMinor,
     });
-    expect(JSON.parse(drafts[0].toJSON().data)).toEqual(JSON.parse(JSON.stringify(before)));
+    expect(JSON.parse(drafts[0].toJSON().data)).toEqual({ ...JSON.parse(JSON.stringify(before)), parkedBy: 'cashier@store.test' });
     expect(result.current.order.lineItems).toEqual([]);
     expect(result.current.order.customer).toBeNull();
     expect(result.current.order.id).not.toBe(before.id);
@@ -97,7 +98,7 @@ describe('useSale park and resume', () => {
     expect(result.current.order.lineItems.map((line) => line.variantId)).toEqual(['blue', 'red']);
     const drafts = await db.pos_drafts.find().exec();
     expect(drafts).toHaveLength(1);
-    expect(JSON.parse(drafts[0].toJSON().data)).toEqual(JSON.parse(JSON.stringify(before)));
+    expect(JSON.parse(drafts[0].toJSON().data)).toEqual({ ...JSON.parse(JSON.stringify(before)), parkedBy: 'cashier@store.test' });
   });
 
   it('refuses to replace a cart that changed while resuming', async () => {
@@ -128,7 +129,8 @@ describe('useSale park and resume', () => {
     const draft = await db.pos_drafts.findOne(before.id).exec();
     expect(draft).not.toBeNull();
     expect(draft!.toJSON().id).toBe(before.id);
-    expect(JSON.parse(draft!.toJSON().data)).toEqual(JSON.parse(JSON.stringify(before)));
+    // T10: the resume race write-back re-writes the parsed saved JSON, so the stamp survives it.
+    expect(JSON.parse(draft!.toJSON().data)).toEqual({ ...JSON.parse(JSON.stringify(before)), parkedBy: 'cashier@store.test' });
   });
 
   it('restores the order id, lines, quantities, prices and discounts, and removes the draft', async () => {
@@ -264,6 +266,43 @@ describe('useSale park and resume', () => {
     await act(async () => { await result.current.complete(); });
     expect(completed.mock.calls[1][0]).toBe(completed.mock.calls[0][0]);
     expect(result.current.stage.kind).toBe('receipt');
+  });
+
+  describe('T10: a parked sale records who parked it', () => {
+    const parkedBy = async (id: string) => (await firstValueFrom(parkedOrderSummaries$(db.pos_drafts))).find((row) => row.id === id)?.parkedBy;
+
+    it("S1: park() stamps the hook's cashierRef", async () => {
+      const { result } = renderSale();
+      addSaleLines(result);
+      const id = result.current.order.id;
+      await act(async () => { expect(await result.current.park()).toBeNull(); });
+      expect(await parkedBy(id)).toBe('cashier@store.test');
+    });
+
+    it('S2: switchSale(otherId) stamps the outgoing sale it parks', async () => {
+      const { result } = renderSale();
+      act(() => result.current.add(entries[0], traits));
+      const other = result.current.order.id;
+      await act(async () => { expect(await result.current.park()).toBeNull(); });
+      act(() => result.current.add(entries[1], traits));
+      const outgoing = result.current.order.id;
+      await act(async () => { expect(await result.current.switchSale(other)).toBeNull(); });
+      expect(result.current.order.id).toBe(other);
+      expect(await parkedBy(outgoing)).toBe('cashier@store.test');
+    });
+
+    it('S3: whoever parks it last owns it', async () => {
+      const first = renderSale({ cashierRef: 'a' });
+      addSaleLines(first.result);
+      const id = first.result.current.order.id;
+      await act(async () => { expect(await first.result.current.park()).toBeNull(); });
+      expect(await parkedBy(id)).toBe('a');
+      first.unmount();
+      const { result } = renderSale({ cashierRef: 'b' });
+      await act(async () => { expect(await result.current.resume(id)).toBeNull(); });
+      await act(async () => { expect(await result.current.park()).toBeNull(); });
+      expect(await parkedBy(id)).toBe('b');
+    });
   });
 });
 

@@ -50,6 +50,7 @@ export type { Repository } from './repository';
 export { createOrderBuilder, createOrderManager, allocateOrderDiscount, taxFiguresForBasket, normalizeTaxExemptReason } from './order';
 export { orderDraftSchema, writeOrderDraft, restoreOrderDraft, parkedOrderSummaries$ } from './order';
 export { useParkedSales, PARKED_PAYMENT_IN_MOTION, ACTIVE_SALE_HAS_PAYMENT, draftHoldsPaymentInMotion } from './order';
+export { parkedFor, openCartCounts } from './order';
 export { salesRangeQuery, useOrderEdit, useStoreOrdersInRange, useStoreRefundsInRange } from './store-orders';
 export type { OrderDownloadProgress, OrderEditFormRows, OrderEditRowProps, OrderEditSaveOutcome, OrderEditView, OtherCurrencyRefunds, StoreOrdersInRange, StoreOrdersRangeQuery, StoreRefundsInRange, StoreRefundsRangeQuery, UseOrderEditOptions, UseOrderEditResult } from './store-orders';
 export type { BasketLine } from './order';
