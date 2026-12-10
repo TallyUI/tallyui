@@ -21,7 +21,10 @@ interface PortalProps extends ForceMountable {
 
 interface OverlayProps extends SlottableViewProps, ForceMountable {}
 
-interface ContentProps extends SlottableViewProps, ForceMountable {}
+interface ContentProps extends SlottableViewProps, ForceMountable {
+  /** Platform: WEB ONLY. Called on Escape before the dialog closes; call event.preventDefault() to keep it open. */
+  onEscapeKeyDown?: (event: KeyboardEvent) => void;
+}
 
 interface TitleProps extends SlottableTextProps {}
 

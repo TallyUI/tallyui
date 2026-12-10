@@ -1,6 +1,7 @@
 import * as React from 'react';
 import { Pressable, Text, View, type GestureResponderEvent } from 'react-native';
 import { useControllableState } from '../hooks';
+import { useEscapeDismiss } from '../hooks/use-escape-dismiss';
 import { Portal as RNPortal } from '../portal';
 import { Slot } from '../slot';
 import type {
@@ -150,11 +151,13 @@ Overlay.displayName = 'AlertDialogOverlay';
 // ---------------------------------------------------------------------------
 
 const Content = React.forwardRef<View, ContentProps>(function Content(
-  { asChild, forceMount, ...props },
+  { asChild, forceMount, onEscapeKeyDown, ...props },
   ref
 ) {
-  const { open } = useRootContext();
+  const { open, onOpenChange } = useRootContext();
   const { nativeID } = useInternalContext();
+  // Web: an open AlertDialog is a layer, so Escape closes it before any Dialog beneath. No outside press.
+  useEscapeDismiss(open, () => onOpenChange(false), onEscapeKeyDown);
 
   if (!forceMount && !open) {
     return null;
