@@ -410,6 +410,7 @@
 	"pos_checkout.release_payment": "Release payment",
 	"pos_checkout.release_payment_question": "Release this card payment?",
 	"pos_checkout.release_payment_note": "The store has no record of card payment {intent}. Look it up with the card provider first, and cancel it there if it is still held. Release it here only when the provider shows no charge.",
+	"pos_checkout.held_void_declined": "The card provider declined the cancel, so this card payment may still be held. Check it with the card provider before you take payment again.",
 	"pos_checkout.partial_void_unrecorded": "The reader gave back {taken}, but the sale didn't record it. Confirm the refund to close it.",
 	"pos_checkout.partial_refused": "This payment couldn't be updated. Check the message above and try again.",
 	"pos_checkout.partial_refund_question": "Confirm the refund",

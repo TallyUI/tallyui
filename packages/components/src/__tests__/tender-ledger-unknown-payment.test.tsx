@@ -51,6 +51,7 @@ it('#1944 L1+S1+L3: re-keyed leg with intent → void refused → Check payment 
   const { id, settle, reverse, beforeVoid, afterVoid, cancelPayment } = await held();
   expect(open()).toBe(0);
   await cancelPayment();
+  expect(screen.queryByTestId(id('unknown'))).toBeNull();
   expect(sale.order.payments[0]).toMatchObject({ status: 'pending', captureBarred: true, paymentIntentId: 'pi_1' });
   expect(screen.getByTestId(id('held-error')).textContent).toBe(SERVER_LEG_UNKNOWN);
   expect(screen.getByTestId(id('release')).textContent).toBe('Release payment');
@@ -84,10 +85,10 @@ it.each([false, true])('#1944 L2+L5: Release is impossible without the confirm (
   expect(open()).toBe(0);
 });
 
-it('#1944 L4: a declined answer to the void keeps the leg held with the generic error and no Release', timing, async () => {
+it('#1944 L4: a declined answer to the void explains the risk and keeps the leg held with no Release', timing, async () => {
   const { id, cancelPayment } = await held({ voidReason: 'declined' });
   await cancelPayment();
   expect(sale.order.payments[0].status).toBe('pending');
-  expect(screen.getByTestId(id('held-error')).textContent).toBe("The reader couldn't void it: declined");
+  expect(screen.getByTestId(id('held-error')).textContent).toBe('The card provider declined the cancel, so this card payment may still be held. Check it with the card provider before you take payment again.');
   expect(screen.queryByTestId(id('release'))).toBeNull();
 });
