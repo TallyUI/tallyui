@@ -1,7 +1,8 @@
 // Ported from WCPOS v2 packages/components/src/panels/index.tsx (the resize handle and its bar) and
 // packages/core/src/screens/main/pos/columns/pos-columns.tsx (products beside cart); MIT, WCPOS.
 import { useRef, useState, type JSX, type ReactNode } from 'react';
-import { PanResponder, Platform, View, type AccessibilityActionEvent, type LayoutChangeEvent, type ViewProps } from 'react-native';
+import { PanResponder, Platform, View, type AccessibilityActionEvent, type LayoutChangeEvent, type PanResponderInstance,
+  type ViewProps } from 'react-native';
 import { cn } from '@tallyui/theme';
 import { useT } from '../i18n';
 
@@ -28,6 +29,8 @@ export interface ResizableSplitProps extends Omit<ViewProps, 'children'> {
   minEnd?: number;
   /** The handle's accessible name. Default t('common.resize_panes'). */
   handleLabel?: string;
+  /** Put no padding or gap on the root: the drag measures the root's width, so padding there skews the ratio and the
+   *  min clamps. Pad inside the panes instead. */
   className?: string;
   /** Default 'resizable-split'. The panes are `${testID}-start` and `${testID}-end`, the handle is
    *  `${testID}-handle` and its bar is `${testID}-bar`. */
@@ -88,7 +91,9 @@ export function ResizableSplit({
     if (value !== base) drag.current.report(value);
     setLive({ value: 0, dragging: false });
   };
-  const pan = useRef(PanResponder.create({
+  // Created once; its handlers read drag.current, so they never hold a stale render's width or limits.
+  const pan = useRef<PanResponderInstance | null>(null);
+  pan.current ??= PanResponder.create({
     onStartShouldSetPanResponder: () => drag.current.avail > 0,
     onMoveShouldSetPanResponder: () => drag.current.avail > 0,
     onPanResponderGrant: () => {
@@ -107,7 +112,7 @@ export function ResizableSplit({
     // Once the handle has the drag, a text selection, a scroll parent or a neighbour cannot take it.
     onPanResponderTerminationRequest: () => false,
     onPanResponderTerminate: finish,
-  })).current;
+  });
   // The arrow keys move the handle, so in 'row-reverse' ArrowRight shrinks `start`; Home and End go to the limits.
   const onKeyDown = web ? (event: KeyEvent) => {
     const { key } = event.nativeEvent;
@@ -128,10 +133,11 @@ export function ResizableSplit({
   const dots = dragging ? 'bg-primary-foreground opacity-100' : hovered ? 'bg-background opacity-100'
     : web ? 'bg-muted-foreground opacity-0' : 'bg-muted-foreground opacity-60';
   return (
-    <View testID={testID} {...viewProps} className={cn('flex-1', className)} style={[{ flexDirection: direction }, style]}
+    // A host style cannot override the direction. While a drag runs the root is select-none, so a web drag selects no pane text (#2033, e2e E-sel).
+    <View testID={testID} {...viewProps} className={cn('flex-1', dragging && 'web:select-none', className)} style={[style, { flexDirection: direction }]}
       onLayout={(event: LayoutChangeEvent) => { setWidth(event.nativeEvent.layout.width); onLayout?.(event); }}>
       <View testID={`${testID}-start`} style={pane(r)}>{start}</View>
-      <View testID={`${testID}-handle`} {...pan.panHandlers} focusable tabIndex={0}
+      <View testID={`${testID}-handle`} {...pan.current.panHandlers} focusable tabIndex={0}
         role={web ? 'separator' : undefined} aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={now}
         accessibilityRole="adjustable" accessibilityLabel={label} accessibilityValue={{ min: 0, max: 100, now }}
         accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]} onAccessibilityAction={onAccessibilityAction}

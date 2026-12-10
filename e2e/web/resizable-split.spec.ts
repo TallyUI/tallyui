@@ -75,4 +75,31 @@ test.describe('ResizableSplit (#2023)', () => {
     await page.getByTestId('resizable-split-handle').hover();
     await expect.poll(colour).not.toBe(rest);
   });
+
+  test('E-sel: a handle drag across both panes\' text selects none of it (#2033)', async ({ page }) => {
+    const selection = () => page.evaluate(() => window.getSelection()?.toString() ?? '');
+    const handle = await box(page, 'resizable-split-handle');
+    const texts = [await box(page, 'split-text-start'), await box(page, 'split-text-end')];
+    // The pointer sweeps the band both paragraphs fill while it drags 150 px right and back.
+    const top = Math.min(...texts.map((text) => text.y)) + 2;
+    const bottom = Math.max(...texts.map((text) => text.y + text.height)) - 2;
+    const x = handle.x + handle.width / 2;
+    await page.evaluate(() => window.getSelection()?.removeAllRanges());
+    await page.mouse.move(x, handle.y + handle.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(x + 75, top, { steps: 5 });
+    await page.mouse.move(x + 150, bottom, { steps: 5 });
+    expect(await selection()).toBe('');
+    await page.mouse.move(x + 75, top, { steps: 5 });
+    await page.mouse.move(x, bottom, { steps: 5 });
+    await page.mouse.up();
+    expect(await selection()).toBe('');
+    // The same sweep pressed on the text itself does select, so the empty selection above is the handle's doing.
+    const text = texts[0];
+    await page.mouse.move(text.x + 4, text.y + 4);
+    await page.mouse.down();
+    await page.mouse.move(text.x + text.width - 4, text.y + text.height - 4, { steps: 5 });
+    await page.mouse.up();
+    expect(await selection()).not.toBe('');
+  });
 });
