@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import type { IceServer } from '@tallyui/core';
 import type { SignalPort } from './webrtc';
 import {
   COLLECT_POLL_MS, OPEN_SIGNAL_POLL_MS, DISPLAY_SIGNAL_POLL_MS, SNAPSHOT_POLL_MS, createDisplayClient, type DisplayClient,
@@ -37,15 +38,15 @@ function memoryTokens(initial: string | null) {
   };
 }
 
-function setup({ token = 'tok-1', snapshot = false, onError, fake = new FakeDisplaySignalling() }: {
-  token?: string | null; snapshot?: boolean; onError?: (error: unknown) => void; fake?: FakeDisplaySignalling;
+function setup({ token = 'tok-1', snapshot = false, iceServers = [], onError, fake = new FakeDisplaySignalling() }: {
+  token?: string | null; snapshot?: boolean; iceServers?: IceServer[]; onError?: (error: unknown) => void; fake?: FakeDisplaySignalling;
 } = {}) {
   const network = new FakeNetwork();
   const tokens = memoryTokens(token);
   const errors: unknown[] = [];
   const phases: DisplayClientPhase[] = [];
   const client = createDisplayClient({
-    signalling: fake, context, tokens, advertisement: { iceServers: [], snapshot }, createPeer: network.createPeer,
+    signalling: fake, context, tokens, advertisement: { iceServers, snapshot }, createPeer: network.createPeer,
     onError: onError ?? ((error) => errors.push(error)),
   });
   client.onChange(() => phases.push(client.phase));
@@ -605,5 +606,103 @@ describe('createDisplayClient: forgotten and closed', () => {
     await advance(COLLECT_POLL_MS * 3);
     expect(pending.fake.count('collect')).toBe(0);
     expect(pending.client.phase).toEqual({ phase: 'claiming' });
+  });
+});
+
+describe("createDisplayClient: the store's advertisement, read with the token (#1579)", () => {
+  const store = { iceServers: [{ urls: 'turn:t.example' }], snapshot: false };
+  const fallback = [{ urls: 'stun:fallback.example' }];
+  const withRead = () => {
+    const fake = new FakeDisplaySignalling();
+    fake.enableReadAdvertisement(store);
+    return fake;
+  };
+  /** The till offers, and the display's peer (the network's second) answers it on the next inbox poll. */
+  const displayPeer = async (s: Setup) => {
+    till(s);
+    await advance(DISPLAY_SIGNAL_POLL_MS);
+    expect(s.network.peers).toHaveLength(2);
+    return s.network.peers[1];
+  };
+
+  it("opens the peer with the store's ICE servers and follows its snapshot flag", async () => {
+    const s = setup({ fake: withRead(), snapshot: true, iceServers: fallback });
+    await advance(0);
+    expect(s.fake.calls[0]).toEqual({ method: 'readAdvertisement', args: ['tok-1'] });
+    expect((await displayPeer(s)).config.iceServers).toEqual(store.iceServers);
+    await advance(SNAPSHOT_POLL_MS * 3);
+    expect(s.fake.count('readSnapshot')).toBe(0);
+    s.client.close();
+  });
+
+  it('falls back to its own advertisement when the read fails with network, and still pairs', async () => {
+    const fake = withRead();
+    fake.refuse('readAdvertisement', 'network');
+    const s = setup({ fake, snapshot: true, iceServers: fallback });
+    await advance(0);
+    expect(paired(s.client).online).toBe(true);
+    expect(s.fake.count('readSnapshot')).toBe(1);
+    expect((await displayPeer(s)).config.iceServers).toEqual(fallback);
+    expect(s.errors).toEqual([]);
+    s.client.close();
+  });
+
+  it('reports an uncoded read error and falls back', async () => {
+    const fake = new FakeDisplaySignalling();
+    const error = new Error('boom');
+    fake.readAdvertisement = async () => { throw error; };
+    const s = setup({ fake, iceServers: fallback });
+    await advance(0);
+    expect(s.errors).toEqual([error]);
+    expect((await displayPeer(s)).config.iceServers).toEqual(fallback);
+    s.client.close();
+  });
+
+  it('forgets the display on a refused token and starts no poll', async () => {
+    const fake = withRead();
+    fake.refuse('readAdvertisement', 'token_refused');
+    const s = setup({ fake, snapshot: true });
+    await advance(60_000);
+    expect(s.client.phase).toEqual({ phase: 'enter-code', error: 'forgotten' });
+    expect(s.tokens.clear).toHaveBeenCalledTimes(1);
+    expect(await s.tokens.load()).toBeNull();
+    expect(s.fake.count('displayReceiveSignals')).toBe(0);
+    expect(s.fake.count('readSnapshot')).toBe(0);
+  });
+
+  it('without readAdvertisement, opens the peer with its own ICE servers', async () => {
+    const s = setup({ iceServers: fallback });
+    expect('readAdvertisement' in s.fake).toBe(false);
+    await advance(0);
+    expect((await displayPeer(s)).config.iceServers).toEqual(fallback);
+    s.client.close();
+  });
+
+  it('reads with the collected token before the first inbox poll', async () => {
+    const s = setup({ fake: withRead(), token: null });
+    await advance(0);
+    await s.client.claim('123456', 'Counter');
+    const read = s.fake.hold('readAdvertisement');
+    s.fake.collects.push({ status: 'paired', displayId: 'd1', token: 'tok-9' });
+    await advance(COLLECT_POLL_MS);
+    expect(paired(s.client).link).toBe('none');
+    expect(s.fake.calls.filter(({ method }) => method === 'readAdvertisement')).toEqual([{ method: 'readAdvertisement', args: ['tok-9'] }]);
+    await advance(DISPLAY_SIGNAL_POLL_MS * 3);
+    expect(s.fake.count('displayReceiveSignals')).toBe(0);
+    read.resolve(store);
+    await advance(0);
+    expect(s.fake.calls.at(-1)).toEqual({ method: 'displayReceiveSignals', args: ['tok-9'] });
+    s.client.close();
+  });
+
+  it('starts no poll when closed while the read is pending', async () => {
+    const fake = withRead();
+    const read = fake.hold('readAdvertisement');
+    const s = setup({ fake, snapshot: true });
+    await advance(0);
+    s.client.close();
+    read.resolve(store);
+    await advance(60_000);
+    expect(s.fake.calls.map(({ method }) => method)).toEqual(['readAdvertisement']);
   });
 });

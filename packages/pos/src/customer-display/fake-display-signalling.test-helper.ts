@@ -1,10 +1,10 @@
 import {
-  DisplaySignallingError, type DisplaySignalling, type DisplaySignallingContext, type DisplaySignallingErrorCode,
-  type SignalMessage,
+  DisplaySignallingError, type DisplayAdvertisement, type DisplaySignalling, type DisplaySignallingContext,
+  type DisplaySignallingErrorCode, type SignalMessage,
 } from '@tallyui/core';
 import type { SignalPort } from './webrtc';
 
-type DisplayMethod = 'claim' | 'collect' | 'displaySendSignal' | 'displayReceiveSignals' | 'readSnapshot' | 'renew';
+type DisplayMethod = 'claim' | 'collect' | 'displaySendSignal' | 'displayReceiveSignals' | 'readSnapshot' | 'renew' | 'readAdvertisement';
 type CollectResult = Awaited<ReturnType<DisplaySignalling['collect']>>;
 
 const tillOnly = () => Promise.reject(new Error('fake display signalling: this till-side call is not faked'));
@@ -18,6 +18,7 @@ export class FakeDisplaySignalling implements DisplaySignalling {
   token: string | null = 'tok-1';
   previous: string | null = null;
   declare renew?: DisplaySignalling['renew'];
+  declare readAdvertisement?: DisplaySignalling['readAdvertisement'];
   readonly renews: Array<{ token: string; expiresAt: string } | DisplaySignallingErrorCode> = [];
   private nextToken = 2;
   private readonly holds = new Map<DisplayMethod, Promise<unknown>>();
@@ -80,6 +81,11 @@ export class FakeDisplaySignalling implements DisplaySignalling {
       this.token = next.token;
       return next;
     };
+  }
+
+  /** Gives the fake a `readAdvertisement` answering `advertisement`; `refuse` or `hold` it like any other call. */
+  enableReadAdvertisement(advertisement: DisplayAdvertisement) {
+    this.readAdvertisement = async (_dctx, token) => await this.enter('readAdvertisement', [token], token) ?? advertisement;
   }
 
   async claim(_dctx: DisplaySignallingContext, request: { code: string; displayName: string; token?: string }) {

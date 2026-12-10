@@ -3,8 +3,10 @@
 import type { SyncContext } from '../../types/connector';
 import {
   DISPLAY_PAIR_CAPABILITY, DisplaySignallingError,
-  type DisplaySignalling, type DisplaySignallingContext, type DisplaySignallingErrorCode, type SignalMessage, type TillDevice,
+  type DisplayAdvertisement, type DisplaySignalling, type DisplaySignallingContext, type DisplaySignallingErrorCode, type SignalMessage,
+  type TillDevice,
 } from '../../types/display-signalling';
+import { DEFAULT_ICE_SERVERS } from '../../customer-display/advertisement';
 import { rateLimitSource } from '../../customer-display/rate-limit-source';
 
 /** What the contract suite drives; each plugin's U7 implements it for its own routes. */
@@ -84,8 +86,13 @@ interface Window { openedAt: number; failures: number }
 interface Device { keyHash: string | null; adopted: boolean; lastCallAt: number }
 
 /** The ADR-085 U2 reference server: every rule of the seam, in memory, with lazy pruning on every call. */
-export function createMemoryDisplaySignalling(options: { now?: () => number } = {}): { signalling: DisplaySignalling; harness: DisplaySignallingHarness } {
+export function createMemoryDisplaySignalling(options: {
+  now?: () => number;
+  /** What `readAdvertisement` gives a paired display; `DEFAULT_ICE_SERVERS` with snapshots when absent. */
+  advertisement?: DisplayAdvertisement;
+} = {}): { signalling: DisplaySignalling; harness: DisplaySignallingHarness } {
   let offset = 0;
+  const advertisement = options.advertisement ?? { iceServers: [...DEFAULT_ICE_SERVERS], snapshot: true };
   const clock = (): number => (options.now ?? Date.now)() + offset;
   const sessions = new Map<string, { cashierId: string; capabilities: string[] }>();
   const sourceOf = new WeakMap<DisplaySignallingContext, string>();
@@ -292,6 +299,10 @@ export function createMemoryDisplaySignalling(options: { now?: () => number } = 
       const { displayId } = byToken(await sha256Hex(token));
       const held = snapshots.get(displayId);
       return held ? (JSON.parse(held.text) as unknown) : null;
+    },
+    async readAdvertisement(_dctx, token) {
+      byToken(await sha256Hex(token));
+      return { iceServers: advertisement.iceServers.map((server) => ({ ...server })), snapshot: advertisement.snapshot };
     },
   };
 

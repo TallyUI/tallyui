@@ -44,7 +44,10 @@ export interface DisplayClientOptions {
   signalling: DisplaySignalling;
   context: DisplaySignallingContext;
   tokens: DisplayTokenStore;
-  /** The store's advertisement: its ICE servers for the peer, and whether to read snapshots. */
+  /**
+   * The fallback advertisement: its ICE servers for the peer, and whether to read snapshots. Used when the signalling
+   * has no `readAdvertisement`, or when reading the store's advertisement with the token fails.
+   */
   advertisement: DisplayAdvertisement;
   createPeer?: PeerFactory;
   clock?: DisplayClock;
@@ -100,6 +103,8 @@ export function createDisplayClient(options: DisplayClientOptions): DisplayClien
   let inboxTimer: unknown = null;
   let lastSeq = -Infinity;
   let lastSnapshot = '';
+  // The paired session's advertisement: the store's when `readAdvertisement` answered, `advertisement` otherwise.
+  let effective = advertisement;
 
   const notify = () => listeners.forEach((listener) => listener());
   const setPhase = (next: DisplayClientPhase) => {
@@ -169,7 +174,7 @@ export function createDisplayClient(options: DisplayClientOptions): DisplayClien
     previous?.peer.close();
     let portListener: ((message: SignalMessage) => void) | null = null;
     const peer = createDisplayPeerLink({
-      iceServers: advertisement.iceServers,
+      iceServers: effective.iceServers,
       createPeer,
       signal: {
         send: (message) => void pairedCall(session, token, (paired) => signalling.displaySendSignal(context, paired, message)),
@@ -254,12 +259,27 @@ export function createDisplayClient(options: DisplayClientOptions): DisplayClien
     after(SNAPSHOT_POLL_MS, () => void pollSnapshot(session));
   }
 
+  const startPolls = (session: number) => {
+    void pollInbox(session);
+    if (effective.snapshot) void pollSnapshot(session);
+  };
+
+  /** Reads the store's advertisement with the token, then starts the polls; a refused token has forgotten the display. */
+  async function readAdvertisementThenPoll(session: number, read: NonNullable<DisplaySignalling['readAdvertisement']>) {
+    const result = await pairedCall(session, token, (paired) => read(context, paired));
+    if (!live(session)) return;
+    if (result) effective = result.value;
+    startPolls(session);
+  }
+
   const startPaired = (paired: string, collected = false) => {
     token = paired;
     const session = epoch;
+    effective = advertisement;
     setPhase({ phase: 'paired', link: 'none', source: 'none', online: true });
-    void pollInbox(session);
-    if (advertisement.snapshot) void pollSnapshot(session);
+    const read = signalling.readAdvertisement?.bind(signalling);
+    if (read) void readAdvertisementThenPoll(session, read);
+    else startPolls(session);
     if (!('renew' in signalling) || !signalling.renew || !live(session)) return;
     const renew = signalling.renew.bind(signalling);
     let latest = 0;
