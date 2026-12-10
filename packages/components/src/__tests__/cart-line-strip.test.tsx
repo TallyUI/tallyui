@@ -35,11 +35,16 @@ async function strip(onEdit = vi.fn(), onRemove = vi.fn(), rowWidth?: number) {
   return { onEdit, onRemove };
 }
 
-// The config CartLineStrip handed PanResponder.create, so a test can drive the row's drag directly.
+// The first config CartLineStrip handed PanResponder.create since the test started (each test mounts one row), so a test drives
+// the handlers the row holds.
 let pan: PanResponderCallbacks;
+let captured = false;
 const capturePan = () => {
   const real = PanResponder.create.bind(PanResponder);
-  vi.spyOn(PanResponder, 'create').mockImplementation((config) => { pan = config; return real(config); });
+  vi.spyOn(PanResponder, 'create').mockImplementation((config) => {
+    if (!captured) { pan = config; captured = true; }
+    return real(config);
+  });
 };
 const gesture = (dx: number, dy = 0, vx = 0, accountsFor = 0) => ({ dx, dy, vx, vy: 0, stateID: 0, moveX: 0, moveY: 0, x0: 0, y0: 0,
   numberActiveTouches: 1, _accountsForMovesUpTo: accountsFor }) as PanResponderGestureState;
@@ -77,6 +82,7 @@ describe('releaseOutcome', () => {
 describe('CartLineStrip', () => {
   beforeEach(() => {
     start = fake;
+    captured = false;
     held = [];
     vi.spyOn(Animated, 'spring').mockImplementation(animation);
     vi.spyOn(Animated, 'timing').mockImplementation(animation);
@@ -364,6 +370,19 @@ describe('CartLineStrip', () => {
     await strip(undefined, undefined, 400);
     act(() => pan.onPanResponderGrant!(event, gesture(0)));
     expect(pan.onPanResponderTerminationRequest!(event, gesture(-100))).toBe(false);
+  });
+
+  it('S-stale: after the row is measured again, a drag stops at its new width', async () => {
+    capturePan();
+    await strip(undefined, undefined, 400);
+    const row = screen.getByTestId('cart-line-row') as HTMLElement & { __reactLayoutHandler: (event: unknown) => void };
+    act(() => row.__reactLayoutHandler({ nativeEvent: { layout: { x: 0, y: 0, width: 300, height: 44 } } }));
+    act(() => {
+      pan.onPanResponderGrant!(event, gesture(0));
+      pan.onPanResponderMove!(event, gesture(-500));
+    });
+    expect(translate()).toBe('translateX(-300px)');
+    act(() => pan.onPanResponderTerminate!(event, gesture(-500)));
   });
 
   it('S1: the claimed distance takes a 90 px swipe past halfway', async () => {

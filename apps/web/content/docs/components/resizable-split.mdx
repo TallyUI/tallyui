@@ -48,7 +48,7 @@ With `direction="row-reverse"`, `start` is drawn on the right; `ratio` is still 
 | `minStart` | `number` | `0` | The start pane's smallest width in px |
 | `minEnd` | `number` | `0` | The end pane's smallest width in px |
 | `handleLabel` | `string` | `'Resize panes'` | The handle's accessible name (`common.resize_panes`) |
-| `className` | `string` | --- | Extra classes for the root, which is `flex-1` |
+| `className` | `string` | --- | Extra classes for the root, which is `flex-1`. Put no padding or gap on the root: the drag measures its width, so padding skews the share and the smallest widths. Pad inside the panes |
 | `testID` | `string` | `'resizable-split'` | The panes get `-start` and `-end`, the handle `-handle` and its bar `-bar` |
 
 ## Keyboard and accessibility
@@ -56,6 +56,8 @@ With `direction="row-reverse"`, `start` is drawn on the right; `ratio` is still 
 On the web the handle is focusable and is a vertical `separator`, with `aria-valuenow` set to the start pane's share in percent. ArrowRight and ArrowLeft move the handle by 5 % (in `'row-reverse'` ArrowRight shrinks the start pane), Home takes the start pane to its smallest width and End takes the end pane to its smallest width.
 
 On native the handle is `adjustable`: the screen reader's increment and decrement actions step the start pane's share by 5 %.
+
+While a drag runs on the web, the split is `select-none`, so dragging the handle across pane text selects none of it.
 
 The bar is drawn in the border colour at rest, darker on hover (web) and in the primary colour while dragging. On the web its three grip dots show only on hover or drag; on native they always show.
 

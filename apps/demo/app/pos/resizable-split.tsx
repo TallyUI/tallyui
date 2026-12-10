@@ -3,9 +3,11 @@ import { Pressable, View } from 'react-native';
 import { Stack } from 'expo-router';
 import { ResizableSplit, Text } from '@tallyui/components';
 
-const pane = (label: string) => (
-  <View className="flex-1 items-center justify-center rounded-md border border-border bg-card">
+// Selectable text in each pane, so the e2e can check a handle drag selects none of it (#2033).
+const pane = (label: string, testID: string, body: string) => (
+  <View className="flex-1 items-center justify-center gap-2 rounded-md border border-border bg-card p-4">
     <Text>{label}</Text>
+    <Text testID={testID} selectable className="self-stretch text-muted-foreground">{body}</Text>
   </View>
 );
 
@@ -31,8 +33,10 @@ export default function ResizableSplitScreen() {
         direction={direction}
         minStart={240}
         minEnd={280}
-        start={pane('Products')}
-        end={pane('Cart')}
+        start={pane('Products', 'split-text-start',
+          'The catalogue sits in this pane. Drag the handle to give it more room. Its text stays selectable when no drag runs.')}
+        end={pane('Cart', 'split-text-end',
+          'The cart sits in this pane. Dragging the handle across it should leave no text selected. Press and drag the text itself to select it.')}
       />
     </View>
   );

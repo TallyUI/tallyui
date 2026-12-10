@@ -4,8 +4,9 @@ import { PanResponder, Text, type AccessibilityActionEvent, type GestureResponde
   type PanResponderCallbacks, type PanResponderGestureState } from 'react-native';
 import { ResizableSplit, type ResizableSplitProps } from '../layout/resizable-split';
 
-// The config ResizableSplit handed PanResponder.create, so a test can drive the handle's drag directly.
+// The first config ResizableSplit handed PanResponder.create in this mount, so a test drives the handlers the handle holds.
 let pan: PanResponderCallbacks;
+let captured = false;
 const gesture = (dx: number) => ({ dx, dy: 0, vx: 0, vy: 0, stateID: 0, moveX: 0, moveY: 0, x0: 0, y0: 0,
   numberActiveTouches: 1, _accountsForMovesUpTo: 0 }) as PanResponderGestureState;
 const event = {} as GestureResponderEvent;
@@ -14,6 +15,8 @@ function split(props: Partial<ResizableSplitProps> = {}, width: number | null = 
   const onRatioChange = vi.fn<(ratio: number) => void>(props.onRatioChange);
   const view = (next: Partial<ResizableSplitProps>) =>
     <ResizableSplit start={<Text>Products</Text>} end={<Text>Cart</Text>} {...next} onRatioChange={onRatioChange} />;
+  // A new mount captures afresh; its rerenders keep the first capture (U4 and U8 mount twice).
+  captured = false;
   const { rerender } = render(view(props));
   if (width !== null) {
     // react-native-web keeps a View's onLayout on its node (useElementLayout); jsdom has no ResizeObserver to call it.
@@ -44,8 +47,12 @@ function accessibilityAction(node: HTMLElement) {
 
 describe('ResizableSplit', () => {
   beforeEach(() => {
+    captured = false;
     const real = PanResponder.create.bind(PanResponder);
-    vi.spyOn(PanResponder, 'create').mockImplementation((config) => { pan = config; return real(config); });
+    vi.spyOn(PanResponder, 'create').mockImplementation((config) => {
+      if (!captured) { pan = config; captured = true; }
+      return real(config);
+    });
   });
   afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
@@ -148,5 +155,19 @@ describe('ResizableSplit', () => {
     const { onRatioChange } = split();
     act(() => accessibilityAction(handle())({ nativeEvent: { actionName: 'increment' } } as AccessibilityActionEvent));
     expect(reported(onRatioChange)[0]).toBeCloseTo(0.55);
+  });
+
+  it('U-stale: after a rerender, a drag uses the latest width and smallest widths', () => {
+    const { onRatioChange, rerender } = split();
+    rerender({ minStart: 200 });
+    drag(-400);
+    expect(reported(onRatioChange)).toHaveLength(1);
+    expect(reported(onRatioChange)[0]).toBeCloseTo(0.2);
+    expect(share('start')).toBeCloseTo(0.2);
+  });
+
+  it('U-dir: a host style cannot override the direction', () => {
+    split({ direction: 'row-reverse', style: { flexDirection: 'column' } });
+    expect(screen.getByTestId('resizable-split').style.flexDirection).toBe('row-reverse');
   });
 });
