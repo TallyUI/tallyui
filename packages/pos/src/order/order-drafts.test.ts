@@ -5,7 +5,8 @@ import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
 import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
 import { uuidv7 } from '../pos-order/uuidv7';
 import { createOrderBuilder } from './order-builder';
-import { orderDraftSchema, restoreOrderDraft, writeOrderDraft } from './order-drafts';
+import { firstValueFrom } from 'rxjs';
+import { orderDraftSchema, parkedOrderSummaries$, restoreOrderDraft, writeOrderDraft } from './order-drafts';
 import type { TaxContext } from '../tax';
 import { hasUnresolvedPartial, type Order } from './types';
 
@@ -175,5 +176,45 @@ describe('parked rounding parts (ADR-094 item 8)', () => {
       { paymentId: 'p', minor: 2, kind: 'unknown', dependsOn: [] },
       { paymentId: 'x', minor: -2, kind: 'unknown', dependsOn: [] },
     ]);
+  });
+});
+
+describe('T10 parkedBy stamp in the draft data', () => {
+  const stored = async (id: string) => (await db.order_drafts.findOne(id).exec())!.data;
+  const summary = async (id: string) => (await firstValueFrom(parkedOrderSummaries$(db.order_drafts))).find((row) => row.id === id)!;
+
+  it('D1: writes parkedBy into the data JSON and lists it', async () => {
+    const id = await writeOrderDraft(db.order_drafts, sale(), undefined, { parkedBy: 'cashier-7' });
+    expect(JSON.parse(await stored(id)).parkedBy).toBe('cashier-7');
+    expect((await summary(id)).parkedBy).toBe('cashier-7');
+  });
+
+  it.each([['no options', undefined], ['{}', {}], ["{ parkedBy: '' }", { parkedBy: '' }]])('D2: with %s the data is the order as before, unstamped', async (_case, options) => {
+    const order = sale();
+    const id = await writeOrderDraft(db.order_drafts, order, undefined, options);
+    expect(await stored(id)).toBe(JSON.stringify(order));
+    expect(await summary(id)).not.toHaveProperty('parkedBy');
+  });
+
+  it('D3: a non-string stamp lists unstamped; data that is not JSON still lists', async () => {
+    const order = sale();
+    await db.order_drafts.insert({ id: 'n', data: JSON.stringify({ ...order, parkedBy: 42 }) });
+    await db.order_drafts.insert({ id: 'bad', data: 'not json' });
+    expect(await summary('n')).not.toHaveProperty('parkedBy');
+    expect(await summary('bad')).toMatchObject({ id: 'bad', source: 'local' });
+    expect(await summary('bad')).not.toHaveProperty('parkedBy');
+  });
+
+  it('D4: a stamped draft restores as an unstamped one', async () => {
+    const order = sale();
+    const restore = async (options?: { parkedBy?: string }) => {
+      const id = await writeOrderDraft(db.order_drafts, order, undefined, options);
+      const { id: _, updatedAt: __, ...snapshot } = restoreOrderDraft(JSON.parse(await stored(id)), { currency: 'EUR', taxContext }).getSnapshot();
+      await db.order_drafts.findOne(id).remove();
+      return snapshot;
+    };
+    const stamped = await restore({ parkedBy: 'cashier-7' });
+    expect(stamped).not.toHaveProperty('parkedBy');
+    expect(stamped).toEqual(await restore());
   });
 });

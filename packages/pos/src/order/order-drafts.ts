@@ -37,6 +37,8 @@ export interface ParkedOrderSummary {
   paidMinor?: number;
   balanceDueMinor?: number;
   firstItem?: string;
+  /** T10: the `cashierRef` of the cashier who last parked it, read from the draft's data; absent on a draft written without one (before T10, OrderManager, a reopened order), which every cashier sees. */
+  parkedBy?: string;
 }
 
 /** A draft's saved order; throws on data that is not JSON. */
@@ -72,10 +74,12 @@ function restorePartial({ method, status: legStatus, partial }: Payment): Pick<P
   return {};
 }
 
-function draftExtras(data: unknown): Pick<ParkedOrderSummary, 'paidMinor' | 'balanceDueMinor' | 'firstItem'> {
+function draftExtras(data: unknown): Pick<ParkedOrderSummary, 'paidMinor' | 'balanceDueMinor' | 'firstItem' | 'parkedBy'> {
   try {
     const saved = savedDraft(data);
-    return { paidMinor: capturedMinor(saved.payments ?? []), balanceDueMinor: saved.balanceDueMinor, firstItem: saved.lineItems?.[0]?.name };
+    const { parkedBy } = saved as { parkedBy?: unknown };
+    return { paidMinor: capturedMinor(saved.payments ?? []), balanceDueMinor: saved.balanceDueMinor, firstItem: saved.lineItems?.[0]?.name,
+      ...(typeof parkedBy === 'string' && parkedBy ? { parkedBy } : {}) };
   } catch {
     return {}; // an unreadable draft still lists, without these figures
   }
@@ -112,10 +116,12 @@ export function parkedCashRoundings(data: unknown): CashRounding[] {
   }
 }
 
-export async function writeOrderDraft(drafts: RxCollection, snapshot: Order, parts?: readonly CashRoundingPart[]): Promise<string> {
+/** T10: `options.parkedBy` (a non-empty `cashierRef`) is stamped as a top-level key of the `data` JSON, never a schema property. */
+export async function writeOrderDraft(drafts: RxCollection, snapshot: Order, parts?: readonly CashRoundingPart[], options?: { parkedBy?: string }): Promise<string> {
+  const saved = parts?.length ? { ...snapshot, cashRoundingParts: parts } : snapshot;
   await drafts.upsert({
     id: snapshot.id,
-    data: JSON.stringify(parts?.length ? { ...snapshot, cashRoundingParts: parts } : snapshot),
+    data: JSON.stringify(options?.parkedBy ? { ...saved, parkedBy: options.parkedBy } : saved),
     customerName: snapshot.customer?.name ?? '',
     itemCount: snapshot.lineItems.length,
     total: snapshot.totalMinor,

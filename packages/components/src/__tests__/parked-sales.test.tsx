@@ -78,7 +78,7 @@ it('disables Park for an empty cart, then stores the lines and shows their count
   const id = await parkCurrentSale();
   const drafts = await db.pos_drafts.find().exec();
   expect(drafts).toHaveLength(1);
-  expect(JSON.parse(drafts[0].toJSON().data)).toEqual(JSON.parse(JSON.stringify(before)));
+  expect(JSON.parse(drafts[0].toJSON().data)).toEqual({ ...JSON.parse(JSON.stringify(before)), parkedBy: 'cashier@store.test' });
   const row = within(screen.getByTestId(`parked-row-${id}`));
   expect(row.getByText('2 items')).toBeTruthy();
   const total = formatMoney({ amount: before.totalMinor, currency: 'EUR' });

@@ -147,7 +147,7 @@ describe('useSale ADR-075 charges', () => {
     const before = result.current.order;
     await act(async () => { expect(await result.current.park()).toBeNull(); });
     const doc = await db.pos_drafts.findOne(before.id).exec();
-    expect(JSON.parse(doc!.toJSON().data)).toEqual(JSON.parse(JSON.stringify(before)));
+    expect(JSON.parse(doc!.toJSON().data)).toEqual({ ...JSON.parse(JSON.stringify(before)), parkedBy: 'cashier@store.test' });
     expect(result.current.order.lineItems).toEqual([]);
     expect(result.current.order).not.toHaveProperty('fees');
     expect(result.current.order).not.toHaveProperty('shipping');

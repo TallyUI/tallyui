@@ -18,4 +18,17 @@ describe('openSales', () => {
     expect(sales[1].parkedAt).toBeUndefined();
     expect(sales[2].parkedAt).toBeUndefined();
   });
+
+  it("T10: carries a draft's parkedBy; an unstamped draft and the current sale have none", () => {
+    const order = { id: '3', lineItems: [{ name: 'Beanie' }], totalMinor: 1800, paidMinor: 0, balanceDueMinor: 1800, customer: null } as unknown as Order;
+    const parked: ParkedOrderSummary[] = [
+      { id: '1', itemCount: 1, totalMinor: 2250, parkedAt: '', source: 'local', parkedBy: 'cashier-7' },
+      { id: '2', itemCount: 1, totalMinor: 1800, parkedAt: '', source: 'local' },
+    ];
+    const [stamped, unstamped, current] = openSales(order, parked);
+    expect(stamped.parkedBy).toBe('cashier-7');
+    expect(unstamped).not.toHaveProperty('parkedBy');
+    expect(current).toMatchObject({ id: '3', current: true });
+    expect(current).not.toHaveProperty('parkedBy');
+  });
 });
