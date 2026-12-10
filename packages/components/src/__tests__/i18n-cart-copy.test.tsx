@@ -16,6 +16,7 @@ import catalogue from '../i18n/locales/en/components.json';
 import { Cart } from '../sale/cart';
 import { CartBar } from '../sale/cart-bar';
 import { LinePopover } from '../sale/line-popover';
+import { OrderNoteSheet, type OrderNoteSheetProps } from '../sale/order-note-sheet';
 import { blue, pricing, SaleHarness, sale, traits } from './sale-harness';
 
 // ADR-102 point 7, slice 3: the cart and line-editing copy is read through `t`, in the same English as before.
@@ -63,6 +64,20 @@ const TABLE: Record<string, string> = {
   'pos_cart.edit_total_of': 'Edit total of {name}',
   'pos_cart.add_customer_note': 'Add customer note',
   'pos_cart.add_label': 'Add {label}',
+  // Slice 5c, the Order details sheet: reused keys, v2's keys and English, then the new keys.
+  'common.close': 'Close', 'common.remove': 'Remove', 'common.cancel': 'Cancel',
+  'pos_cart.tax_exempt_hint': 'Removes all tax from this order, including fees and shipping.',
+  'common.custom_fields': 'Custom fields', 'common.hidden_fields': 'Hidden fields', 'common.hide': 'Hide', 'common.show': 'Show',
+  'common.key': 'Key', 'common.value': 'Value',
+  'pos_cart.custom_field_exists': 'This sale already has a custom field named "{key}".',
+  'pos_cart.exemption_reason_required': 'Exemption reason (required)', 'pos_cart.exemption_reason': 'Exemption reason',
+  'pos_cart.certificate_number_optional': 'Certificate number (optional)',
+  'pos_cart.exemption_reason_not_sent': 'This store cannot receive the reason yet. It stays on this till only.',
+  'pos_cart.fields_count_one': '{count} field', 'pos_cart.fields_count_other': '{count} fields',
+  'pos_cart.hide_hidden_fields': 'Hide hidden fields', 'pos_cart.show_hidden_fields': 'Show hidden fields',
+  'pos_cart.custom_fields_read_only': "Custom fields can't change once payment has started.",
+  'pos_cart.new_field_key': 'New field key', 'pos_cart.new_field_value': 'New field value',
+  'common.add': 'Add', 'pos_cart.add_custom_field': 'Add custom field',
 };
 
 const src = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -89,12 +104,24 @@ const LITERALS = [
   "'Tap a product to start a sale'", '`Tax ${', '`Decrease ${', '`Increase ${', '`Discount on ${', '`Edit ${kind}',
   '`Regular price ${', '`Edit total of ${', '`Add ${',
 ];
-const PATTERNS = [...WORDS.flatMap((word) => [`>${word}<`, `'${word}'`, `"${word}"`, `\`${word}\``]), ...LITERALS];
+const quoted = (words: string[]) => words.flatMap((word) => [`>${word}<`, `'${word}'`, `"${word}"`, `\`${word}\``]);
+const PATTERNS = [...quoted(WORDS), ...LITERALS];
+// Slice 5c: checked against the Order details sheet only, so these words never scan the cart files above.
+const NOTE_FILE = 'sale/order-note-sheet.tsx';
+const NOTE_PATTERNS = [
+  ...quoted(['Order details', 'Close', 'Tax exempt', 'Custom fields', 'Remove', 'Hidden fields', 'Hide', 'Show', 'Key', 'Value',
+    'Cancel', 'Add', 'Add custom field']),
+  "'Customer note'", '`Add ${', '`Remove ${', "'Exemption reason", '>Certificate number', '"Certificate number', '>Removes all tax',
+  '>This store cannot', '>Custom fields can', "'1 field'", 'fields`', "'Hide hidden fields'", "'Show hidden fields'",
+  '"New field key"', '"New field value"', '`This sale already',
+];
 
-/** The patterns left in `source` once its block comments (JSX `{/* … *\/}` too) and line comments are gone. */
-function literalsIn(source: string): string[] {
-  const code = source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
-  return PATTERNS.filter((pattern) => code.includes(pattern));
+/** The patterns left in `source` once its block comments (JSX `{/* … *\/}` too) and line comments are gone. A line comment
+ * counts only at line start or after whitespace, so `https://` and `'a//b'` stay; a `/*` inside a string is still stripped
+ * lexically, up to the next `*\/`, and none of the scanned files has one. */
+function literalsIn(source: string, patterns: string[] = PATTERNS): string[] {
+  const code = source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/.*$/gm, '$1');
+  return patterns.filter((pattern) => code.includes(pattern));
 }
 
 const fr = {
@@ -142,12 +169,18 @@ describe('cart copy catalogue', () => {
     expect(left).toEqual([]);
   });
 
+  it('the Order details sheet keeps no hard-coded literal', () => {
+    expect(literalsIn(readFileSync(join(src, NOTE_FILE), 'utf8'), NOTE_PATTERNS)).toEqual([]);
+  });
+
   it('the guard catches a word in any quoting, and skips comments', () => {
     expect(literalsIn("<Text>{'Cash'}</Text>")).toEqual(["'Cash'"]);
     expect(literalsIn('<Text>{"Done"}</Text>')).toEqual(['"Done"']);
     expect(literalsIn('<Text>{`Total`}</Text>')).toEqual(['`Total`']);
     expect(literalsIn('<Text>Cancel</Text>')).toEqual(['>Cancel<']);
-    expect(literalsIn('// Cash\n')).toEqual([]);
+    expect(literalsIn("// {'Cash'}\n")).toEqual([]);
+    expect(literalsIn("/* a */ <Text>{'Cash'}</Text> /* b */")).toEqual(["'Cash'"]);
+    expect(literalsIn("const u = 'a//b'; <Text>{'Cash'}</Text>")).toEqual(["'Cash'"]);
     expect(literalsIn("const a = 1; // the {'Cash'} button\n{/* >Cash< */}\n/* `Apply` */")).toEqual([]);
   });
 });
@@ -314,6 +347,11 @@ describe('cart English is unchanged without a provider', () => {
     render(<CartNoteInput value="" onChangeText={() => {}} addLabel="Notiz hinzufügen" />);
     expect(screen.getByText('Notiz hinzufügen')).toBeTruthy();
   });
+
+  it('CartNoteInput: an off-type label={null} reads Add customer note', () => {
+    render(<CartNoteInput value="" onChangeText={() => {}} label={null as unknown as string} />);
+    expect(screen.getByText('Add customer note')).toBeTruthy();
+  });
 });
 
 describe('CartBar English is unchanged without a provider', () => {
@@ -325,5 +363,92 @@ describe('CartBar English is unchanged without a provider', () => {
     act(() => sale.add(blue, traits));
     expect(screen.getByText('Cart · 2 items')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Open cart, 2 items, €31.25' })).toBeTruthy();
+  });
+});
+
+// Slice 5c: the Order details sheet, each site in French, then the same sites in English byte for byte.
+const noteFr = { fr: {
+  'pos_cart.order_details': 'Détails de la commande', 'common.close': 'Fermer', 'common.customer_note': 'Note client',
+  'pos_cart.add_customer_note': 'Ajouter une note client', 'pos_cart.add_label': 'Ajouter : {label}',
+  'common.tax_exempt': 'Exonération de taxe', 'pos_cart.tax_exempt_hint': 'Retire toutes les taxes de la commande.',
+  'pos_cart.exemption_reason_required': 'Motif (obligatoire)', 'pos_cart.exemption_reason': 'Motif',
+  'pos_cart.certificate_number_optional': 'N° de certificat (facultatif)', 'pos_cart.exemption_reason_not_sent': 'Reste sur cette caisse.',
+  'common.custom_fields': 'Champs personnalisés', 'common.remove': 'Supprimer', 'common.remove_2': 'Supprimer le champ {name}',
+  'common.hidden_fields': 'Champs masqués', 'pos_cart.fields_count_one': '{count} champ', 'pos_cart.fields_count_other': '{count} champs',
+  'common.show': 'Afficher', 'common.hide': 'Masquer', 'pos_cart.show_hidden_fields': 'Afficher les champs masqués',
+  'pos_cart.hide_hidden_fields': 'Masquer les champs masqués', 'pos_cart.custom_fields_read_only': 'Lecture seule après le paiement.',
+  'pos_cart.add_custom_field': 'Ajouter un champ', 'pos_cart.new_field_key': 'Clé du nouveau champ',
+  'pos_cart.new_field_value': 'Valeur du nouveau champ', 'common.key': 'Clé', 'common.value': 'Valeur', 'common.cancel': 'Annuler',
+  'common.add': 'Ajouter', 'pos_cart.custom_field_exists': 'Ce champ « {key} » existe déjà.',
+} };
+const FR = { title: 'Détails de la commande', close: 'Fermer', note: 'Note client', addNote: 'Ajouter une note client',
+  addGift: 'Ajouter : gift message', exempt: 'Exonération de taxe', hint: 'Retire toutes les taxes de la commande.',
+  reasonRequired: 'Motif (obligatoire)', reason: 'Motif', certificate: 'N° de certificat (facultatif)', notSent: 'Reste sur cette caisse.',
+  customFields: 'Champs personnalisés', remove: 'Supprimer', removeGift: 'Supprimer le champ Gift', hidden: 'Champs masqués',
+  one: '1 champ', two: '2 champs', show: 'Afficher', hide: 'Masquer', showName: 'Afficher les champs masqués',
+  hideName: 'Masquer les champs masqués', readOnly: 'Lecture seule après le paiement.', addField: 'Ajouter un champ',
+  newKey: 'Clé du nouveau champ', newValue: 'Valeur du nouveau champ', key: 'Clé', value: 'Valeur', cancel: 'Annuler', add: 'Ajouter',
+  exists: 'Ce champ « Gift » existe déjà.' };
+const EN: typeof FR = { title: 'Order details', close: 'Close', note: 'Customer note', addNote: 'Add customer note',
+  addGift: 'Add gift message', exempt: 'Tax exempt', hint: 'Removes all tax from this order, including fees and shipping.',
+  reasonRequired: 'Exemption reason (required)', reason: 'Exemption reason', certificate: 'Certificate number (optional)',
+  notSent: 'This store cannot receive the reason yet. It stays on this till only.', customFields: 'Custom fields', remove: 'Remove',
+  removeGift: 'Remove Gift', hidden: 'Hidden fields', one: '1 field', two: '2 fields', show: 'Show', hide: 'Hide',
+  showName: 'Show hidden fields', hideName: 'Hide hidden fields', readOnly: "Custom fields can't change once payment has started.",
+  addField: 'Add custom field', newKey: 'New field key', newValue: 'New field value', key: 'Key', value: 'Value', cancel: 'Cancel',
+  add: 'Add', exists: 'This sale already has a custom field named "Gift".' };
+const LOCALES: Array<[string, (node: ReactNode) => ReactNode, typeof FR]> = [
+  ['in French', (node) => <I18nProvider locale="fr" resources={noteFr}>{node}</I18nProvider>, FR],
+  ['in English without a provider', (node) => node, EN],
+];
+const reason = (required: boolean) => ({ required, text: '', certificateId: '', onChange: vi.fn(), notSent: true });
+const fields = [{ key: 'Gift', value: 'Yes' }, { key: '_a', value: '1' }, { key: '_b', value: '2' }];
+
+describe.each(LOCALES)('OrderNoteSheet %s', (_, wrap, c) => {
+  const sheet = (props: Partial<OrderNoteSheetProps>) =>
+    wrap(<><OrderNoteSheet value="" onChangeText={vi.fn()} onOpenChange={vi.fn()} {...props} /><PortalHost /></>);
+  const taxExempt = { checked: true, onCheckedChange: vi.fn() };
+
+  it('the title, Close, the note, Tax exempt and the reason fields', { timeout: 20_000 }, () => {
+    const { rerender } = render(sheet({ taxExempt, taxExemptReason: reason(true) }));
+    expect(screen.getByText(c.title)).toBeTruthy();
+    expect(screen.getByTestId('order-note-close').textContent).toBe(c.close);
+    expect(screen.getByText(c.note)).toBeTruthy();
+    expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: c.note }).placeholder).toBe(c.addNote);
+    expect(screen.getByText(c.exempt)).toBeTruthy();
+    expect(screen.getByRole('switch', { name: c.exempt })).toBeTruthy();
+    expect(screen.getByText(c.hint)).toBeTruthy();
+    expect(screen.getByText(c.reasonRequired)).toBeTruthy();
+    expect(screen.getByRole('textbox', { name: c.reasonRequired })).toBeTruthy();
+    expect(screen.getByText(c.certificate)).toBeTruthy();
+    expect(screen.getByRole('textbox', { name: c.certificate })).toBeTruthy();
+    expect(screen.getByTestId('order-tax-exempt-reason-not-sent').textContent).toBe(c.notSent);
+    rerender(sheet({ taxExempt, taxExemptReason: reason(false), label: 'Gift message', onPrint: vi.fn() }));
+    expect(screen.getByText(c.reason)).toBeTruthy();
+    expect(screen.getByRole('textbox', { name: c.reason })).toBeTruthy();
+    expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Gift message' }).placeholder).toBe(c.addGift);
+    expect(within(screen.getByTestId('order-note-footer')).getByTestId('order-note-close').textContent).toBe(c.close);
+  });
+
+  it('custom fields: Remove, Hidden fields, Show and Hide, the draft, the duplicate key and read-only', { timeout: 20_000 }, () => {
+    const { rerender } = render(sheet({ customFields: { entries: fields.slice(0, 2), onSet: vi.fn(() => true) } }));
+    expect(screen.getByText(c.customFields)).toBeTruthy();
+    expect(screen.getByRole('button', { name: c.removeGift }).textContent).toBe(c.remove);
+    expect(screen.getByTestId('order-hidden-fields-count').parentElement!.textContent).toBe(`${c.hidden} ${c.one}`);
+    expect(screen.getByRole('button', { name: c.showName }).textContent).toBe(c.show);
+    fireEvent.click(screen.getByTestId('order-hidden-fields-toggle'));
+    expect(screen.getByRole('button', { name: c.hideName }).textContent).toBe(c.hide);
+    expect(screen.getByTestId('order-custom-field-add').textContent).toBe(c.addField);
+    fireEvent.click(screen.getByTestId('order-custom-field-add'));
+    expect(screen.getByRole<HTMLInputElement>('textbox', { name: c.newKey }).placeholder).toBe(c.key);
+    expect(screen.getByRole<HTMLInputElement>('textbox', { name: c.newValue }).placeholder).toBe(c.value);
+    expect(screen.getByTestId('order-custom-field-new-cancel').textContent).toBe(c.cancel);
+    expect(screen.getByTestId('order-custom-field-new-save').textContent).toBe(c.add);
+    fireEvent.change(screen.getByRole('textbox', { name: c.newKey }), { target: { value: ' Gift ' } });
+    fireEvent.click(screen.getByTestId('order-custom-field-new-save'));
+    expect(screen.getByTestId('order-custom-field-new-error').textContent).toBe(c.exists);
+    rerender(sheet({ customFields: { entries: fields, onSet: vi.fn(() => true), readOnly: true } }));
+    expect(screen.getByTestId('order-hidden-fields-count').textContent).toBe(c.two);
+    expect(screen.getByTestId('order-custom-fields-read-only').textContent).toBe(c.readOnly);
   });
 });

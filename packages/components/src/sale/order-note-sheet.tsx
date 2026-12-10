@@ -21,8 +21,9 @@ export interface OrderNoteSheetProps {
   value: string;
   onChangeText: (text: string) => void;
   onOpenChange: (open: boolean) => void;
-  /** The note's name: the field's label and accessible name, and "Add <label lower-cased>" as its placeholder.
-   * Default "Customer note" (WooCommerce's customer_note, which the customer sees). */
+  /** The note's name: the field's label and accessible name, and `pos_cart.add_label` with it lower-cased as its placeholder.
+   * Default the catalogue's `common.customer_note` ("Customer note" in English; WooCommerce's customer_note, which the
+   * customer sees), and then the placeholder is `pos_cart.add_customer_note`. */
   label?: string;
   /** v2's Order details "Tax exempt" switch (edit-order-meta/form.tsx). Absent: no row. */
   taxExempt?: { checked: boolean; onCheckedChange: (on: boolean) => void; error?: string | null };
@@ -55,20 +56,22 @@ function NoteSheetFrame({ json, onClose, onPrint, children }: { json: unknown; o
   const t = useT();
   return (
     <DialogContent side="left" testID="order-note-sheet">
-      <DialogTitle>Order details</DialogTitle>
+      <DialogTitle>{t('pos_cart.order_details')}</DialogTitle>
       {json === undefined ? children : <RecordTabs testID="order-note-tabs" json={json} tabs={[{ value: 'form', label: t('common.form'),
         content: <ScrollView className="flex-1" contentContainerClassName="gap-4 pt-4">{children}</ScrollView> }]} />}
       {onPrint ? <View testID="order-note-footer" className="flex-row flex-wrap justify-end gap-2">
-        <Button variant="outline" testID="order-note-close" onPress={onClose}><Text>Close</Text></Button>
+        <Button variant="outline" testID="order-note-close" onPress={onClose}><Text>{t('common.close')}</Text></Button>
         <Button variant="outline" testID="order-note-print" onPress={() => { onClose(); onPrint(); }}><Text>{t('common.print')}</Text></Button>
       </View> : <Button testID="order-note-close" onPress={onClose}>
-        <Text>Close</Text>
+        <Text>{t('common.close')}</Text>
       </Button>}
     </DialogContent>
   );
 }
 
-export function OrderNoteSheet({ value, onChangeText, onOpenChange, label = 'Customer note', taxExempt, taxExemptReason, customFields, json, onPrint }: OrderNoteSheetProps): JSX.Element {
+export function OrderNoteSheet({ value, onChangeText, onOpenChange, label, taxExempt, taxExemptReason, customFields, json, onPrint }: OrderNoteSheetProps): JSX.Element {
+  const t = useT();
+  const name = label ?? t('common.customer_note');
   const [draft, setDraft] = useState<{ key: string; value: string } | null>(null);
   const [draftError, setDraftError] = useState<string | null>(null);
   const [hiddenOpen, setHiddenOpen] = useState(false);
@@ -77,77 +80,77 @@ export function OrderNoteSheet({ value, onChangeText, onOpenChange, label = 'Cus
     if (!draft || !customFields) return;
     const key = draft.key.trim();
     if (customFields.entries.some((entry) => !entry.key.startsWith('_') && entry.key === key)) {
-      setDraftError(`This sale already has a custom field named "${key}".`);
+      setDraftError(t('pos_cart.custom_field_exists', { key }));
       return;
     }
     if (customFields.onSet(draft.key, draft.value)) setDraft(null);
   }
-  const reasonLabel = taxExemptReason?.required ? 'Exemption reason (required)' : 'Exemption reason';
+  const reasonLabel = taxExemptReason?.required ? t('pos_cart.exemption_reason_required') : t('pos_cart.exemption_reason');
   return (
     <Dialog open onOpenChange={onOpenChange}>
       {/* v2 opens the order sheet away from the cart so the cart's note row stays in view. */}
       <NoteSheetFrame json={json} onClose={() => onOpenChange(false)} onPrint={onPrint}>
-        <Label nativeID="order-note-label">{label}</Label>
+        <Label nativeID="order-note-label">{name}</Label>
         <Textarea testID="order-note-input" value={value} onChangeText={onChangeText}
-          accessibilityLabel={label} accessibilityLabelledBy="order-note-label"
-          placeholder={`Add ${label.toLowerCase()}`} />
+          accessibilityLabel={name} accessibilityLabelledBy="order-note-label"
+          placeholder={label == null ? t('pos_cart.add_customer_note') : t('pos_cart.add_label', { label: label.toLowerCase() })} />
         {taxExempt ? <View className="gap-1">
           <View className="flex-row items-center justify-between">
-            <Label nativeID="order-tax-exempt-label">Tax exempt</Label>
-            <Switch testID="order-tax-exempt-switch" accessibilityLabel="Tax exempt" accessibilityLabelledBy="order-tax-exempt-label"
+            <Label nativeID="order-tax-exempt-label">{t('common.tax_exempt')}</Label>
+            <Switch testID="order-tax-exempt-switch" accessibilityLabel={t('common.tax_exempt')} accessibilityLabelledBy="order-tax-exempt-label"
               checked={taxExempt.checked} onCheckedChange={taxExempt.onCheckedChange} />
           </View>
-          <Text className="text-sm text-muted-foreground">Removes all tax from this order, including fees and shipping.</Text>
+          <Text className="text-sm text-muted-foreground">{t('pos_cart.tax_exempt_hint')}</Text>
           {taxExempt.checked && taxExemptReason ? <>
             <Label nativeID="order-tax-exempt-reason-label">{reasonLabel}</Label>
             <Textarea testID="order-tax-exempt-reason-input" maxLength={200} value={taxExemptReason.text}
               accessibilityLabel={reasonLabel} accessibilityLabelledBy="order-tax-exempt-reason-label"
               onChangeText={(text) => taxExemptReason.onChange({ text, certificateId: taxExemptReason.certificateId })} />
-            <Label nativeID="order-tax-exempt-certificate-label">Certificate number (optional)</Label>
+            <Label nativeID="order-tax-exempt-certificate-label">{t('pos_cart.certificate_number_optional')}</Label>
             <Input><Input.Field testID="order-tax-exempt-certificate-input" maxLength={64} value={taxExemptReason.certificateId}
-              accessibilityLabel="Certificate number (optional)" accessibilityLabelledBy="order-tax-exempt-certificate-label"
+              accessibilityLabel={t('pos_cart.certificate_number_optional')} accessibilityLabelledBy="order-tax-exempt-certificate-label"
               onChangeText={(certificateId) => taxExemptReason.onChange({ text: taxExemptReason.text, certificateId })} /></Input>
-            {taxExemptReason.notSent ? <Text testID="order-tax-exempt-reason-not-sent" className="text-sm text-muted-foreground">This store cannot receive the reason yet. It stays on this till only.</Text> : null}
+            {taxExemptReason.notSent ? <Text testID="order-tax-exempt-reason-not-sent" className="text-sm text-muted-foreground">{t('pos_cart.exemption_reason_not_sent')}</Text> : null}
             {taxExemptReason.error ? <Text accessibilityRole="alert" testID="order-tax-exempt-reason-error" className="text-sm text-destructive">{taxExemptReason.error}</Text> : null}
           </> : null}
           {taxExempt.error ? <Text accessibilityRole="alert" testID="order-tax-exempt-error" className="text-sm text-destructive">{taxExempt.error}</Text> : null}
         </View> : null}
         {customFields ? <View className="gap-2" testID="order-custom-fields">
-          <Label nativeID="order-custom-fields-label">Custom fields</Label>
+          <Label nativeID="order-custom-fields-label">{t('common.custom_fields')}</Label>
           {customFields.entries.map((entry, index) => entry.key.startsWith('_') ? null :
             <View key={entry.key} className="flex-row items-center gap-2">
               <Text className="flex-1" testID={`order-custom-field-key-${index}`}>{entry.key}</Text>
               <Input className="flex-1" disabled={customFields.readOnly}><Input.Field testID={`order-custom-field-value-${index}`} accessibilityLabel={entry.key} aria-disabled={customFields.readOnly}
                 value={entry.value} maxLength={ORDER_NOTE_MAX} onChangeText={(text) => customFields.onSet(entry.key, text)} /></Input>
-              {customFields.readOnly ? null : <Button variant="ghost" testID={`order-custom-field-remove-${index}`} accessibilityLabel={`Remove ${entry.key}`}
-                onPress={() => customFields.onSet(entry.key, null)}><Text>Remove</Text></Button>}
+              {customFields.readOnly ? null : <Button variant="ghost" testID={`order-custom-field-remove-${index}`} accessibilityLabel={t('common.remove_2', { name: entry.key })}
+                onPress={() => customFields.onSet(entry.key, null)}><Text>{t('common.remove')}</Text></Button>}
             </View>)}
           {/* v2's meta-data-form.tsx "Hidden fields" row; its rows open read-only here, as TallyUI refuses every "_" write. */}
           {hiddenCount > 0 ? <View className="flex-row items-center gap-2" testID="order-hidden-fields">
-            <Text className="flex-1">Hidden fields <Text testID="order-hidden-fields-count" className="text-muted-foreground">
-              {hiddenCount === 1 ? '1 field' : `${hiddenCount} fields`}</Text></Text>
+            <Text className="flex-1">{t('common.hidden_fields')} <Text testID="order-hidden-fields-count" className="text-muted-foreground">
+              {t('pos_cart.fields_count', { count: hiddenCount })}</Text></Text>
             <Button variant="ghost" testID="order-hidden-fields-toggle" aria-expanded={hiddenOpen}
-              accessibilityLabel={hiddenOpen ? 'Hide hidden fields' : 'Show hidden fields'}
-              onPress={() => setHiddenOpen(!hiddenOpen)}><Text>{hiddenOpen ? 'Hide' : 'Show'}</Text></Button>
+              accessibilityLabel={hiddenOpen ? t('pos_cart.hide_hidden_fields') : t('pos_cart.show_hidden_fields')}
+              onPress={() => setHiddenOpen(!hiddenOpen)}><Text>{hiddenOpen ? t('common.hide') : t('common.show')}</Text></Button>
           </View> : null}
           {hiddenOpen ? customFields.entries.map((entry, index) => entry.key.startsWith('_') ?
             <View key={entry.key} className="flex-row items-center gap-2 pl-4">
               <Text className="flex-1" testID={`order-hidden-field-key-${index}`}>{entry.key}</Text>
               <Text className="flex-1 text-muted-foreground" testID={`order-hidden-field-value-${index}`}>{entry.value}</Text>
             </View> : null) : null}
-          {customFields.readOnly ? <Text testID="order-custom-fields-read-only" className="text-sm text-muted-foreground">Custom fields can't change once payment has started.</Text>
+          {customFields.readOnly ? <Text testID="order-custom-fields-read-only" className="text-sm text-muted-foreground">{t('pos_cart.custom_fields_read_only')}</Text>
           : draft !== null ? <View className="gap-2" testID="order-custom-field-new">
-            <Input><Input.Field testID="order-custom-field-new-key" accessibilityLabel="New field key" placeholder="Key" maxLength={ORDER_META_KEY_MAX}
+            <Input><Input.Field testID="order-custom-field-new-key" accessibilityLabel={t('pos_cart.new_field_key')} placeholder={t('common.key')} maxLength={ORDER_META_KEY_MAX}
               value={draft.key} onChangeText={(key) => { setDraft({ ...draft, key }); setDraftError(null); }} /></Input>
-            <Input><Input.Field testID="order-custom-field-new-value" accessibilityLabel="New field value" placeholder="Value" maxLength={ORDER_NOTE_MAX}
+            <Input><Input.Field testID="order-custom-field-new-value" accessibilityLabel={t('pos_cart.new_field_value')} placeholder={t('common.value')} maxLength={ORDER_NOTE_MAX}
               value={draft.value} onChangeText={(value) => setDraft({ ...draft, value })} /></Input>
             {draftError !== null ? <Text accessibilityRole="alert" testID="order-custom-field-new-error" className="text-sm text-destructive">{draftError}</Text> : null}
             <View className="flex-row gap-2">
-              <Button variant="outline" testID="order-custom-field-new-cancel" onPress={() => { setDraft(null); setDraftError(null); customFields.onDismissError?.(); }}><Text>Cancel</Text></Button>
-              <Button testID="order-custom-field-new-save" disabled={draft.key.trim() === ''} onPress={add}><Text>Add</Text></Button>
+              <Button variant="outline" testID="order-custom-field-new-cancel" onPress={() => { setDraft(null); setDraftError(null); customFields.onDismissError?.(); }}><Text>{t('common.cancel')}</Text></Button>
+              <Button testID="order-custom-field-new-save" disabled={draft.key.trim() === ''} onPress={add}><Text>{t('common.add')}</Text></Button>
             </View>
           </View> : customFields.entries.length < ORDER_META_MAX ?
-            <Button variant="outline" testID="order-custom-field-add" onPress={() => setDraft({ key: '', value: '' })}><Text>Add custom field</Text></Button> : null}
+            <Button variant="outline" testID="order-custom-field-add" onPress={() => setDraft({ key: '', value: '' })}><Text>{t('pos_cart.add_custom_field')}</Text></Button> : null}
           {customFields.error ? <Text accessibilityRole="alert" testID="order-custom-fields-error" className="text-sm text-destructive">{customFields.error}</Text> : null}
         </View> : null}
       </NoteSheetFrame>
