@@ -21,7 +21,7 @@ import { ChargeForm } from '@tallyui/components';
 />
 ```
 
-Renders a fee, shipping, or custom item selector with name and amount inputs, available tax choices, and submit and Cancel buttons. The submit button reads "Add to Cart" when adding, as WCPOS v2's add dialogs do, and "Save" when `initial` is given. An invalid amount or a refusal from `onApply` is shown inline; successful application calls `onClose`. As in WCPOS v2, a blank name takes the kind's default (Fee, Shipping, or Product), and a fee must be above zero.
+Renders a fee, shipping, or custom item selector with name and amount inputs, available tax choices, and submit and Cancel buttons. The submit button reads "Add to Cart" when adding, as WCPOS v2's add dialogs do, and "Save" when `initial` is given. An invalid amount or a refusal from `onApply` is shown inline; successful application calls `onClose`. As in WCPOS v2, a blank name takes the kind's default, and a fee must be above zero. The default is the catalogue's `pos_cart.fee`, `common.shipping` or `common.product` (Fee, Shipping or Product in English), translated when the charge is applied and sent to `onApply` as that text. A stored name is not translated again, so a sale keeps the name it was given in whichever language the cashier used (ADR-102 point 8).
 
 Pass `kind` to open the form on one kind without the selector, as WCPOS v2's cart "+" menu does with its separate Add Fee, Add Shipping, and Add Miscellaneous Product entries.
 
@@ -40,8 +40,8 @@ As in WCPOS v2's Misc product dialog, `virtual` and `downloadable` add "+ Virtua
 | `taxClasses` | `ReadonlyArray<{ id: string; label: string }>` | --- | Tax class choices shown when `lineTax.classes` is enabled and the list is nonempty |
 | `shippingTaxFromStore` | `boolean` | --- | For shipping, replaces tax controls with a store tax class notice and omits tax overrides from the submitted charge, unless `shippingNoTax` is set |
 | `shippingNoTax` | `boolean` | --- | With `shippingTaxFromStore`, the shipping kind also shows the No tax switch and sends `taxStatus: 'none'` when it is on; the tax class stays the store's |
-| `kind` | `'fee' \| 'shipping' \| 'custom'` | --- | Fixes the form to one kind, hides the kind selector, and names the form Add fee, Add shipping, or Add custom item; without it the form opens on Fee with the selector |
-| `initial` | `{ name: string; amountMinor: number; taxStatus?: 'taxable' \| 'none'; taxClass?: string; percent?: number; amountIncludesTax?: boolean; sku?: string; methodId?: string; virtual?: boolean; downloadable?: boolean }` | --- | Edits that charge: the form is prefilled and titled `Edit <name>`; a `methodId` shows in the Shipping Method select (by its id when `shippingMethods` lacks it) and is kept when the select is not shown |
+| `kind` | `'fee' \| 'shipping' \| 'custom'` | --- | Fixes the form to one kind, hides the kind selector, and names the form with the catalogue's `pos_cart.add_fee_lower`, `pos_cart.add_shipping_lower` or `pos_cart.add_miscellaneous_product` (Add fee, Add shipping or Add custom item in English); without it the form opens on Fee with the selector |
+| `initial` | `{ name: string; amountMinor: number; taxStatus?: 'taxable' \| 'none'; taxClass?: string; percent?: number; amountIncludesTax?: boolean; sku?: string; methodId?: string; virtual?: boolean; downloadable?: boolean }` | --- | Edits that charge: the form is prefilled and titled with the catalogue's `common.edit_2` (`Edit <name>` in English); a `methodId` shows in the Shipping Method select (by its id when `shippingMethods` lacks it) and is kept when the select is not shown |
 | `sku` | `boolean` | --- | On the custom kind, shows the "+ SKU" row after the tax rows; pressing it shows the SKU field, and a SKU entered is sent in `onApply` as `sku` |
 | `virtual` | `boolean` | --- | Offers the "+ Virtual" row on the custom kind |
 | `downloadable` | `boolean` | --- | Offers the "+ Downloadable" row on the custom kind |
