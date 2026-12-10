@@ -254,7 +254,7 @@ manager.newOrder();
 | State | `capabilities` | Passed-through capabilities; components offer fees, shipping and custom lines at `orderCreate >= 5`, and tax controls as `lineTax` allows. |
 | State | `paymentMethods` | The payment methods line removal and completion plan a pay-back with: the `paymentMethods` option, else `defaultPaymentMethods()`. |
 | State | `saving` | Completion is pending; the sale is locked and the UI offers Retry. |
-| State | `switching` | `park`, `resume` or `switchSale` is in flight, including a resume a parked-sales list makes. Lock anything that unmounts the sale, such as Sign out or Hand over, on `saving` or `switching`; `registerView().saving` covers both but does not re-render. |
+| State | `switching` | `park`, `resume` or `switchSale` is in flight, including `ParkedSales`' default resume (a host `onResume` that skips `sale.resume` is not covered). Lock anything that unmounts the sale, such as Sign out or Hand over, on `saving` or `switching`; `registerView().saving` covers both but does not re-render. |
 | State | `canContinue` | The pending order is confirmed stored, so the UI can offer Continue. |
 | State | `couponsRepricing` | Coupons are being priced again; tender refuses with `COUPONS_REPRICING`. |
 | Cart | `add(entry, traits)` | Adds a line or increments its quantity; returns `{ lineId }` or a refusal also shown in `error`. Refuses with `SALE_HAS_PAYMENT` while a payment is taken or in motion; on the receipt it starts the next sale first. |
