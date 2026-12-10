@@ -5,7 +5,7 @@ import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
 import { afterEach, expect, it, vi } from 'vitest';
 import { defaultPaymentMethods, paymentMethodOf, type PaymentMethodDescriptor } from '@tallyui/core';
 import { addRegisterSessionCollection, createOrderBuilder, createPaymentDriverRegistry, createSimulatedDriver, finalizeOrder, orderDraftSchema,
-  posOrderCollection, reopenRefusedOrder, SIMULATED_PROVIDER, TaxProvider, taxProviderProps, useSale, uuidv7, type PaymentDriver, type PosOrder } from '@tallyui/pos';
+  posOrderCollection, reopenRefusedOrder, SERVER_LEG_UNKNOWN, SIMULATED_PROVIDER, TaxProvider, taxProviderProps, useSale, uuidv7, type PaymentDriver, type PosOrder } from '@tallyui/pos';
 import { PortalHost } from '@tallyui/primitives';
 import { TenderLedger } from '../sale/tender-ledger';
 import { pricing } from './sale-harness';
@@ -16,7 +16,9 @@ const press = async (id: string) => { await act(async () => { fireEvent.click(sc
 let db: RxDatabase;
 afterEach(async () => { cleanup(); await db.remove(); });
 
-async function setup({ ordinary = false, confirmVoid = false, unsupported = false } = {}) {
+async function setup({ ordinary = false, confirmVoid = false, unsupported = false, beforeVoid, afterVoid }: {
+  ordinary?: boolean; confirmVoid?: boolean; unsupported?: boolean;
+} & Pick<Parameters<typeof TenderLedger>[0], 'beforeVoid' | 'afterVoid'> = {}) {
   db = await createRxDatabase({ name: `ledgerhold${uuidv7().replaceAll('-', '')}`, multiInstance: false,
     storage: wrappedValidateAjvStorage({ storage: getRxStorageMemory() }) });
   const { drafts, orders } = await db.addCollections<{ drafts: RxCollection; orders: RxCollection<PosOrder> }>({ drafts: { schema: orderDraftSchema }, orders: posOrderCollection() });
@@ -31,7 +33,7 @@ async function setup({ ordinary = false, confirmVoid = false, unsupported = fals
   let sale!: ReturnType<typeof useSale>;
   function Ledger() {
     sale = useSale(settings, { registerId, cashierRef: 'cashier', capabilities, orders, drafts, session: { id: sessionId, sessions } });
-    return <TenderLedger sale={sale} methods={methods} drivers={drivers} confirmVoid={confirmVoid} />;
+    return <TenderLedger sale={sale} methods={methods} drivers={drivers} confirmVoid={confirmVoid} beforeVoid={beforeVoid} afterVoid={afterVoid} />;
   }
   render(<TaxProvider {...taxProviderProps(settings)}><Ledger /><PortalHost /></TaxProvider>);
   const payment = { method: 'external' as const, methodId: method.id, amountMinor: 1000, captureMode: 'server' };
@@ -48,7 +50,7 @@ async function setup({ ordinary = false, confirmVoid = false, unsupported = fals
     act(() => { sale.startTender('cash'); });
   }
   const legId = sale.order.payments[0].id, id = (suffix: string) => `tender-leg-${legId}-${suffix}`;
-  return { sale, reverse, legId, id };
+  return { get sale() { return sale; }, reverse, legId, id };
 }
 
 it('L-R1: a reopened hold offers only Cancel payment and confirms at the provider', async () => {
@@ -91,4 +93,61 @@ it('L-R5: a driver without void reports unsupported without calling the sale', a
   await press(id('held-void'));
   expect(screen.getByTestId(id('held-error')).textContent).toBe("The reader couldn't void it: void_unsupported");
   expect(cancel).not.toHaveBeenCalled();
+  expect(screen.queryByTestId(id('release'))).toBeNull();
+});
+
+it('L-R6: an unknown hold releases through the confirm naming the intent', async () => {
+  const beforeVoid = vi.fn().mockReturnValue(true), afterVoid = vi.fn();
+  const ledger = await setup({ beforeVoid, afterVoid }), { reverse, id } = ledger;
+  const leg = ledger.sale.order.payments[0];
+  reverse.mockResolvedValueOnce({ ok: false, reason: 'unknown_payment' });
+  await press(id('held-void'));
+  expect(screen.getByTestId(id('held-error')).textContent).toBe(SERVER_LEG_UNKNOWN);
+  expect(screen.getByTestId(id('release')).textContent).toBe('Release payment');
+  const barred = ledger.sale.order.payments[0];
+  await press(id('release'));
+  expect(screen.getByTestId('tender-leg-release-dialog').textContent).toContain('The store has no record of card payment pi_hold.');
+  await press('tender-leg-release-dialog-confirm');
+  expect(screen.getByTestId(id('status')).textContent).toBe('Cancelled');
+  expect(reverse).toHaveBeenCalledOnce();
+  expect(afterVoid.mock.calls).toEqual([[leg, false], [barred, true]]);
+});
+
+it('L-R7: dismissing the release confirm keeps the hold', async () => {
+  const ledger = await setup(), { reverse, id } = ledger;
+  reverse.mockResolvedValueOnce({ ok: false, reason: 'unknown_payment' });
+  await press(id('held-void'));
+  await press(id('release'));
+  const release = vi.spyOn(ledger.sale, 'releaseReopenedHold');
+  await press('tender-leg-release-dialog-cancel');
+  expect(release).not.toHaveBeenCalled();
+  expect(screen.getByTestId(id('status')).textContent).not.toBe('Cancelled');
+});
+
+it.each([false, true])('L-R8: declined explains the risk and offers no release (ordinary: %s)', async ordinary => {
+  const { reverse, id } = await setup({ ordinary });
+  reverse.mockResolvedValueOnce({ ok: false, reason: 'declined' });
+  await press(id('held-void'));
+  expect(screen.getByTestId(id('held-error')).textContent).toBe('The card provider declined the cancel, so this card payment may still be held. Check it with the card provider before you take payment again.');
+  expect(screen.queryByTestId(id('release'))).toBeNull();
+});
+
+it('L-R9: a busy reader does not offer release', async () => {
+  const { reverse, id } = await setup();
+  reverse.mockResolvedValueOnce({ ok: false, reason: 'reader_busy' });
+  await press(id('held-void'));
+  expect(screen.queryByTestId(id('release'))).toBeNull();
+});
+
+it('L-R10: a host veto on release keeps the hold', async () => {
+  const beforeVoid = vi.fn().mockReturnValueOnce(true).mockReturnValueOnce(false);
+  const ledger = await setup({ beforeVoid, afterVoid: vi.fn() }), { reverse, id } = ledger;
+  reverse.mockResolvedValueOnce({ ok: false, reason: 'unknown_payment' });
+  await press(id('held-void'));
+  await press(id('release'));
+  const release = vi.spyOn(ledger.sale, 'releaseReopenedHold');
+  await press('tender-leg-release-dialog-confirm');
+  expect(beforeVoid).toHaveBeenCalledTimes(2);
+  expect(release).not.toHaveBeenCalled();
+  expect(screen.getByTestId(id('status')).textContent).not.toBe('Cancelled');
 });

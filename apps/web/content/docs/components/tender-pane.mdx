@@ -40,6 +40,8 @@ With `completeOnPaid`, Complete sale becomes one step, as in WCPOS v2. When a le
 
 A held leg, one taken before the sale was reopened or one the store or a closed register's closure already holds, shows no Cancel payment and no terminal reference input. On a reopened sale the store already covers, each payment taken here shows Cancel payment when its method can void it, or a Refund line when it cannot, and then the sale can only be parked.
 
+A held card payment, taken in this sale or carried by a reopened sale, shows Cancel payment, which asks the card provider to cancel it. When the provider answers that it has no record of the payment (`unknown_payment`), the leg reads "Check this card payment before you void it or take payment again." and offers Release payment. That opens a confirm naming the payment intent, and only Confirm releases the leg from the sale. When the provider declines the cancel, the leg says the payment may still be held and offers no Release.
+
 ## Props
 
 | Prop | Type | Default | Description |

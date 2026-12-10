@@ -53,6 +53,10 @@ export const SALE_SAVING = 'This sale is being saved. Retry to finish it.';
 export const HOLD_CANCEL_NOT_SAVED = "The card payment was cancelled, but the till couldn't save that. Press Cancel payment again.";
 /** #1905: complete() refuses while a capture-barred leg still counts as captured; the cancel of that card payment has not finished. */
 export const HOLD_CANCEL_UNFINISHED = "This card payment's cancel didn't finish. Press Cancel payment again before completing the sale.";
+/** #1980: local release requires this hold's last provider cancel to have answered unknown_payment. */
+export const HOLD_RELEASE_UNCONFIRMED = 'Press Cancel payment again before you release this card payment.';
+/** #1980: the till could not save the local release of a reopened hold. */
+export const HOLD_RELEASE_NOT_SAVED = "The till couldn't save the release of this card payment. Nothing was cancelled with the card provider. Press Release payment again.";
 export type CancelReopenedHoldResult = { outcome: 'cancelled' } | { outcome: 'provider'; reason: string } | { outcome: 'refused'; error: string };
 
 function isReopenedHold(leg?: Payment): leg is Payment & { paymentIntentId: string } {
@@ -380,6 +384,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   }
   // The complete() call in flight, and the stage as of the last render or receipt, both read synchronously.
   const inFlight = useRef<Promise<void> | null>(null);
+  const unknownVoids = useRef(new Map<string, string>());
   // park() and resume() calls in flight, which the register reads as `saving` (#1275).
   const moving = useRef(0);
   // `moving` mirrored for rendering (#2036).
@@ -512,6 +517,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     inFlight.current = null;
     tenderSession.current = null;
     droppedReferences.current.clear();
+    unknownVoids.current.clear();
     setSaving(false);
     madeWith.current = { taxContext, currency: settings.currency, taxContextFor: opts.taxContextFor };
     const tax = restoredTax ?? contextFor(taxInput(customer, kept?.addresses));
@@ -1549,11 +1555,13 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         if (!original || !doc) return refuse(HOLD_CANCEL_NOT_SAVED);
         const first = await check(original);
         if (typeof first === 'string') return refuse(first);
+        unknownVoids.current.delete(legId);
         builder.barPaymentCapture(legId);
         try {
           const result = await driver.void!({ legId, providerRefs: { paymentIntentId }, amountMinor: leg.amountMinor, currency });
           if (result?.ok !== true) {
             const reason = typeof result?.reason === 'string' ? result.reason : 'void_failed';
+            if (result?.ok === false && reason === 'unknown_payment') unknownVoids.current.set(legId, paymentIntentId);
             if (reason === 'already_captured' || reason === 'payment_recorded') builder.liftPaymentCaptureBar(legId); // #1905: the customer paid; the hold is taken money
             return { outcome: 'provider', reason };
           }
@@ -1574,6 +1582,55 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         return { outcome: 'cancelled' };
       };
       const attempt = save().catch(() => refuse(HOLD_CANCEL_NOT_SAVED));
+      inFlight.current = attempt.then(() => undefined);
+      try { return await attempt; } finally { inFlight.current = null; setSaving(false); }
+    },
+    /** #1980: release a reopened hold locally only after the provider could not find this intent. */
+    async releaseReopenedHold({ legId }: { legId: string }): Promise<CancelReopenedHoldResult> {
+      const refusal = voidRefusalOf(legId);
+      if (refusal) {
+        showVoidRefusal(refusal);
+        return { outcome: 'refused', error: refusal === 'saving' ? SALE_SAVING : refusal };
+      }
+      const builder = builderNow.current, { id, payments } = builder.getSnapshot(), leg = payments.find((payment) => payment.id === legId);
+      if (!isReopenedHold(leg)) return { outcome: 'refused', error: 'leg_locked' };
+      const refuse = (error: string) => { setError(error); return { outcome: 'refused' as const, error }; };
+      if (moving.current > 0) return refuse(SALE_SAVING);
+      if (isRegisterClosing(opts.registerId)) return refuse(REGISTER_CLOSING);
+      if (unknownVoids.current.get(legId) !== leg.paymentIntentId) return refuse(HOLD_RELEASE_UNCONFIRMED);
+      const { paymentIntentId } = leg, { orders, session } = opts;
+      setSaving(true);
+      const save = async (): Promise<CancelReopenedHoldResult> => {
+        if (!orders || !session) return refuse(HOLD_RELEASE_NOT_SAVED);
+        const check = async (data: PosOrder) => {
+          const stored = data.payments.find((payment) => payment.id === legId);
+          if (data.syncStatus !== 'rejected' || data.storeOrderId !== undefined || stored?.captureMode !== 'server'
+            || stored.paymentIntentId !== paymentIntentId || !(stored.amountMinor > 0 || (stored.holdCancelledMinor ?? 0) > 0)) return HOLD_RELEASE_NOT_SAVED;
+          if ((stored.sessionId ?? data.sessionId) !== session.id || (await readSession(session.sessions, session.id))?.status !== 'open') return REOPEN_SESSION_CLOSED;
+          return stored;
+        };
+        const [original] = await readFresh(orders, { selector: { id } }), doc = await orders.findOne(id).exec();
+        if (!original || !doc) return refuse(HOLD_RELEASE_NOT_SAVED);
+        const first = await check(original);
+        if (typeof first === 'string') return refuse(first);
+        builder.barPaymentCapture(legId);
+        await doc.incrementalModify(async (data) => {
+          const stored = await check(data);
+          if (typeof stored === 'string') throw new Error(HOLD_RELEASE_NOT_SAVED);
+          if (!stored.holdCancelledMinor) {
+            stored.holdCancelledMinor = stored.amountMinor;
+            stored.amountMinor = 0;
+            if (data.payments.every((payment) => payment.amountMinor === 0)) data.attentionHandledFor = data.commandId;
+            data.updatedAt = new Date().toISOString();
+          }
+          return data;
+        });
+        builder.setPaymentStatus(legId, 'voided');
+        clearStaleError();
+        unknownVoids.current.delete(legId);
+        return { outcome: 'cancelled' };
+      };
+      const attempt = save().catch(() => refuse(HOLD_RELEASE_NOT_SAVED));
       inFlight.current = attempt.then(() => undefined);
       try { return await attempt; } finally { inFlight.current = null; setSaving(false); }
     },
