@@ -1,4 +1,4 @@
-import type { JSX } from 'react';
+import { useState, type JSX } from 'react';
 import { ScrollView, View } from 'react-native';
 import { minorUnitDigits, useFormatMoney, type Correction } from '@tallyui/core';
 import { countVariance, settledOf, varianceText, type StoreClosureState } from '@tallyui/pos';
@@ -18,6 +18,8 @@ export interface ClosurePanelProps {
   online: boolean;
   /** Shows Recount… in the footer; omit when the connector has no `closures` (ADR-093 hides recount there). */
   onRecount?: () => void;
+  /** Shows Print closure in the footer; omit to hide it. A false result or a throw shows a red line above the footer. */
+  onPrint?: () => boolean | void | Promise<boolean | void>;
   /** Called by Close and when the panel is dismissed. */
   onClose: () => void;
   /** The line under the title, such as the register and closing time; the app words it. */
@@ -33,8 +35,10 @@ function defaultFormatDate(iso: string) {
   return Number.isNaN(date.getTime()) ? iso : new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(date);
 }
 
-export function ClosurePanel({ state, currency, online, onRecount, onClose, scope }: ClosurePanelProps): JSX.Element {
+export function ClosurePanel({ state, currency, online, onRecount, onPrint, onClose, scope }: ClosurePanelProps): JSX.Element {
   const { closure } = state;
+  const [busy, setBusy] = useState(false);
+  const [printError, setPrintError] = useState('');
   const settled = closure ? settledOf(closure) : null;
   const corrections = closure?.corrections ?? [];
   const tenders = settled ? [...new Set([...Object.keys(settled.counted), ...Object.keys(settled.expected)])] : [];
@@ -52,6 +56,20 @@ export function ClosurePanel({ state, currency, online, onRecount, onClose, scop
     const after = recounts > 0 ? `${recounts} ${recounts === 1 ? 'recount' : 'recounts'}` : 'a late sale, refund or movement';
     notice = `Recorded ${money(recorded)} · ${result}. Settled at ${money(settled.counted.cash ?? 0)} after ${after}.`;
   }
+
+  const failed = 'Printing failed. Try again.';
+  const print = async () => {
+    if (!onPrint) return;
+    setBusy(true);
+    setPrintError('');
+    try {
+      if ((await onPrint()) === false) setPrintError(failed);
+    } catch (e) {
+      setPrintError(errorText(e) || failed);
+    } finally {
+      setBusy(false);
+    }
+  };
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
@@ -129,9 +147,15 @@ export function ClosurePanel({ state, currency, online, onRecount, onClose, scop
             </>
           )}
         </ScrollView>
+        {!!printError && <Text testID="closure-panel-print-error" className="text-destructive">{printError}</Text>}
         <DialogFooter testID="closure-panel-footer" className="flex-row items-center gap-2">
           {onRecount && !online && <Text testID="closure-panel-recount-offline" className="flex-1 text-sm text-muted-foreground">Connect to recount</Text>}
           <Button testID="closure-panel-close" variant="outline" className="min-h-11" onPress={onClose}><Text>Close</Text></Button>
+          {onPrint && (
+            <Button testID="closure-panel-print" variant="outline" className="min-h-11" disabled={busy || !closure} onPress={() => void print()}>
+              <Text>{busy ? 'Printing…' : 'Print closure'}</Text>
+            </Button>
+          )}
           {onRecount && (
             <Button testID="closure-panel-recount" className="min-h-11" disabled={!online || !closure || state.loading || state.error !== undefined} onPress={onRecount}>
               <Text>Recount…</Text>

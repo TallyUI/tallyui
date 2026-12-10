@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { formatMoney, type Correction, type StoreClosure } from '@tallyui/core';
 import type { StoreClosureState } from '@tallyui/pos';
@@ -150,5 +150,61 @@ describe('ClosurePanel', () => {
     const onClose = setup(state(closure));
     fireEvent.click(screen.getByTestId('closure-panel-close'));
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('offers Print closure only with onPrint, in the footer, and prints once per press', async () => {
+    setup(state(closure));
+    expect(screen.queryByTestId('closure-panel-print')).toBeNull();
+    cleanup();
+    const onPrint = vi.fn();
+    setup(state(closure), { onPrint });
+    expect(text('print')).toBe('Print closure');
+    expect(screen.getByTestId('closure-panel-footer').contains(screen.getByTestId('closure-panel-print'))).toBe(true);
+    fireEvent.click(screen.getByTestId('closure-panel-print'));
+    expect(onPrint).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(text('print')).toBe('Print closure'));
+  });
+
+  it('shows Printing… and disables Print while a print is pending', async () => {
+    let finish: (value: boolean | void) => void = () => {};
+    const onPrint = vi.fn(() => new Promise<boolean | void>((resolve) => { finish = resolve; }));
+    setup(state(closure), { onPrint });
+    fireEvent.click(screen.getByTestId('closure-panel-print'));
+    expect(text('print')).toBe('Printing…');
+    expect(screen.getByTestId('closure-panel-print').getAttribute('aria-disabled')).toBe('true');
+    fireEvent.click(screen.getByTestId('closure-panel-print'));
+    expect(onPrint).toHaveBeenCalledTimes(1);
+    await act(async () => finish());
+    expect(text('print')).toBe('Print closure');
+    expect(screen.queryByTestId('closure-panel-print-error')).toBeNull();
+  });
+
+  it('shows the failure line when onPrint resolves false', async () => {
+    setup(state(closure), { onPrint: vi.fn(async () => false) });
+    expect(screen.queryByTestId('closure-panel-print-error')).toBeNull();
+    fireEvent.click(screen.getByTestId('closure-panel-print'));
+    await waitFor(() => expect(text('print-error')).toBe('Printing failed. Try again.'));
+  });
+
+  it('shows the thrown message when onPrint rejects', async () => {
+    setup(state(closure), { onPrint: vi.fn(async () => { throw new Error('Printer offline'); }) });
+    fireEvent.click(screen.getByTestId('closure-panel-print'));
+    await waitFor(() => expect(text('print-error')).toBe('Printer offline'));
+  });
+
+  it('keeps Print enabled offline and disables it with no closure', () => {
+    setup(state(closure), { onPrint: vi.fn(), online: false });
+    expect(screen.getByTestId('closure-panel-print').getAttribute('aria-disabled')).not.toBe('true');
+    cleanup();
+    setup(state(null, { loading: true }), { onPrint: vi.fn() });
+    expect(screen.getByTestId('closure-panel-print').getAttribute('aria-disabled')).toBe('true');
+  });
+
+  it('orders the footer Close, Print closure, Recount…', () => {
+    setup(state(closure), { onPrint: vi.fn(), onRecount: vi.fn() });
+    const ids = Array.from(screen.getByTestId('closure-panel-footer').querySelectorAll('[data-testid]'))
+      .map((node) => node.getAttribute('data-testid'))
+      .filter((id) => ['closure-panel-close', 'closure-panel-print', 'closure-panel-recount'].includes(id ?? ''));
+    expect(ids).toEqual(['closure-panel-close', 'closure-panel-print', 'closure-panel-recount']);
   });
 });
