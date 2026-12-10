@@ -171,13 +171,13 @@ export function DiscountForm({ title, currency, onApply, onClose, layout = 'inli
     className={`${button} ${type === option ? 'bg-primary' : 'bg-card'}`}>
     <Text className={type === option ? 'text-primary-foreground' : 'text-foreground'}>{option === 'percentage' ? t('pos_checkout.percent_tile') : t('common.amount')}</Text>
   </Pressable>);
-  const field = <FontTextInput accessibilityLabel="Discount value" value={text} onChangeText={setText} onSubmitEditing={apply}
+  const field = <FontTextInput accessibilityLabel={t('pos_cart.discount_value')} value={text} onChangeText={setText} onSubmitEditing={apply}
     inputMode="decimal" placeholder={type === 'percentage' ? '%' : currency} testID={dialog ? 'discount-amount-input' : undefined}
     className="min-w-0 flex-1 rounded-md border border-border bg-background px-3 py-2 text-foreground" />;
   const cancel = <Pressable accessibilityRole="button" onPress={onClose} className={`${button} bg-card`}>
     <Text className="text-foreground">{t('common.cancel')}</Text></Pressable>;
   // v2 add-discount-sheet.tsx:22-34: the Quick discount / Coupon segments, only when the app can apply a coupon.
-  const tabs = dialog && onApplyCoupon ? <ToggleGroup type="single" attached value={kind} aria-label="Discount kind"
+  const tabs = dialog && onApplyCoupon ? <ToggleGroup type="single" attached value={kind} aria-label={t('pos_cart.discount_kind')}
     onValueChange={(value) => { if (value) setKind(value as 'quick' | 'coupon'); }}>
     {(['quick', 'coupon'] as const).map((id) => <ToggleGroupItem key={id} value={id} testID={`add-discount-kind-${id}`}>
       <UIText className="text-base">{id === 'quick' ? t('pos_cart.quick_discount') : t('common.coupon')}</UIText></ToggleGroupItem>)}
@@ -209,6 +209,7 @@ export function DiscountChips({ discounts, currency, onRemove, prefix, amounts =
   discounts: AppliedDiscount[]; currency: string; onRemove: (id: string) => void; prefix?: string;
   amounts?: { discountId: string; amountMinor: number }[];
 }) {
+  const t = useT();
   const formatStoreMoney = useFormatMoney();
   if (!discounts.length) return null;
   return <View className="flex-row flex-wrap gap-2 px-3">
@@ -217,7 +218,7 @@ export function DiscountChips({ discounts, currency, onRemove, prefix, amounts =
       const own = discountLabel(discount, currency, formatStoreMoney);
       const label = [prefix, amount === undefined ? (prefix ? `−${own}` : own) : discount.type === 'percentage' ? own : null,
         amount === undefined ? null : `−${formatStoreMoney({ amount, currency })}`].filter(Boolean).join(' ');
-      return <Pressable key={discount.id} accessibilityRole="button" accessibilityLabel={`Remove discount ${label}`}
+      return <Pressable key={discount.id} accessibilityRole="button" accessibilityLabel={t('pos_cart.remove_discount', { label })}
         onPress={() => onRemove(discount.id)} className="min-h-11 flex-row items-center gap-1">
         <DiscountBadge label={label} className="self-center" /><Text className="text-muted-foreground">✕</Text>
       </Pressable>;

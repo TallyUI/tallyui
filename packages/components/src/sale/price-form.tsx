@@ -2,7 +2,9 @@ import { useState, type JSX } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { FontTextInput } from '../ui/input/font-text-input';
 import { useFormatMoney, useMoneyFormat, minorUnitDigits, moneyFromDecimalString, normalizeMoneyText, type MoneyFormat } from '@tallyui/core';
+import { useT } from '../i18n';
 import { useShortcutBlock } from '../shell/shortcuts';
+import { saleErrorText } from './sale-error-text';
 
 /** The cashier's entry as integer minor units of `currency` (0 allowed), or the inline error to show. */
 export function parsePrice(text: string, currency: string, format?: MoneyFormat): number | string {
@@ -29,9 +31,10 @@ export const quickKeys = (list: readonly number[] = []) => list.filter((n) => Nu
 
 /** v2's quick-discount key row; `percent` is the lit key. Shared by PriceForm and LinePopover. */
 export function QuickDiscountKeys({ keys, percent, onPress }: { keys: readonly number[]; percent?: number; onPress: (key: number) => void }) {
+  const t = useT();
   return <View testID="price-quick-discounts" className="flex-row gap-2">
     {keys.map((key) => <Pressable key={key} testID={`price-discount-${key}`} accessibilityRole="button"
-      accessibilityLabel={`Discount (${key}%)`} accessibilityState={{ selected: key === percent }}
+      accessibilityLabel={t('pos_cart.discount_percent', { percent: key })} accessibilityState={{ selected: key === percent }}
       aria-selected={key === percent} onPress={() => onPress(key)}
       className={`${button} flex-1 ${key === percent ? 'bg-primary' : 'bg-card'}`}>
       <Text className={key === percent ? 'text-primary-foreground' : 'text-foreground'}>{`−${key}%`}</Text>
@@ -46,6 +49,7 @@ export function PriceForm({ lineName, currency, currentMinor, onApply, onClose, 
   /** Percentages off the current price, as v2's price-keypad keys; the first three valid ones (0 < n ≤ 100) are drawn. */
   quickDiscounts?: readonly number[];
 }): JSX.Element {
+  const t = useT();
   useShortcutBlock(true); // #1545 ruling (a): an inline form silences chords while open (it is mounted only while open)
   const formatMoney = useFormatMoney();
   const format = useMoneyFormat();
@@ -55,7 +59,7 @@ export function PriceForm({ lineName, currency, currentMinor, onApply, onClose, 
   // The lit key (v2's reducer): pressing it again puts the current price back; typing starts over.
   const [percent, setPercent] = useState<number | undefined>();
   const keys = quickKeys(quickDiscounts);
-  const title = `Price for ${lineName}`;
+  const title = t('pos_cart.price_for', { name: lineName });
   const current = formatMoney({ amount: currentMinor, currency });
   const draft = percent === undefined ? undefined : lessPercent(currentMinor, percent);
   function apply() {
@@ -71,19 +75,19 @@ export function PriceForm({ lineName, currency, currentMinor, onApply, onClose, 
         {`${current} −${percent}% → ${formatMoney({ amount: draft, currency })}`}</Text>}
     {keys.length ? <QuickDiscountKeys keys={keys} percent={percent}
       onPress={(key) => { setPercent(key === percent ? undefined : key); setText(''); setError(null); }} /> : null}
-    <FontTextInput testID="price-input" accessibilityLabel="Price value" value={text}
+    <FontTextInput testID="price-input" accessibilityLabel={t('pos_cart.price_value')} value={text}
       onChangeText={(next) => { setText(next); setPercent(undefined); }}
       onSubmitEditing={apply} inputMode="decimal" placeholder={currency}
       className="min-w-0 rounded-md border border-border bg-background px-3 py-2 text-foreground" />
-    <FontTextInput testID="price-reason" accessibilityLabel="Reason (optional)" placeholder="Reason (optional)"
+    <FontTextInput testID="price-reason" accessibilityLabel={t('pos_cart.reason_optional')} placeholder={t('pos_cart.reason_optional')}
       value={reason} onChangeText={setReason}
       className="min-w-0 rounded-md border border-border bg-background px-3 py-2 text-foreground" />
-    {error ? <Text testID="price-error" accessibilityRole="alert" className="text-destructive">{error}</Text> : null}
+    {error ? <Text testID="price-error" accessibilityRole="alert" className="text-destructive">{saleErrorText(t, error)}</Text> : null}
     <View className="flex-row gap-2">
       <Pressable testID="price-apply" accessibilityRole="button" onPress={apply} className={`${button} bg-primary`}>
-        <Text className="font-semibold text-primary-foreground">Apply</Text></Pressable>
+        <Text className="font-semibold text-primary-foreground">{t('common.apply')}</Text></Pressable>
       <Pressable testID="price-cancel" accessibilityRole="button" onPress={onClose} className={`${button} bg-card`}>
-        <Text className="text-foreground">Cancel</Text></Pressable>
+        <Text className="text-foreground">{t('common.cancel')}</Text></Pressable>
     </View>
   </View>;
 }

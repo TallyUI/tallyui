@@ -99,6 +99,14 @@ const KEYS = new Map<string, string>([
   // ADR-102 slice 2b2: applyCoupon's own refusals.
   [COUPON_CODE_EMPTY, 'pos_sale.coupon_code_empty'],
   [COUPON_SALE_CHANGED, 'pos_sale.coupon_sale_changed'],
+  // ADR-102 slice 5e: parsePrice and parseDiscount (sale/price-form.tsx, sale/discount-form.tsx).
+  ['Enter a price.', 'pos_cart.enter_price'],
+  ['Enter a number.', 'pos_cart.enter_number'],
+  ['Enter a price of 0 or more.', 'pos_cart.enter_price_min'],
+  ['Use a whole amount.', 'pos_cart.whole_amount'],
+  ['Enter a discount.', 'pos_cart.enter_discount'],
+  ['Enter a discount above 0.', 'pos_cart.enter_discount_min'],
+  ['A percentage can be at most 100.', 'pos_cart.percentage_max'],
 ]);
 
 /** The text after the no-label leg refusal's default label: `reopenLegNotRefundable(title)` ends with it. */
@@ -112,6 +120,8 @@ export function saleErrorText(t: ReturnType<typeof useT>, error: string): string
   // Each no-label leg refusal matches exactly before its labelled tail; the two tails differ, so no text matches both.
   const key = KEYS.get(error);
   if (key) return t(key);
+  const decimals = /^Use at most (\d+) decimal places\.$/.exec(error);
+  if (decimals) return t('pos_cart.max_decimals', { digits: Number(decimals[1]) });
   if (error === DISCARD_LEG_NOT_REFUNDABLE) return t('pos_sale.discard_leg_not_refundable');
   if (error.endsWith(LEG_TAIL)) return t('pos_sale.reopen_leg_not_refundable_method', { method: error.slice(0, -LEG_TAIL.length) });
   if (error.endsWith(DISCARD_TAIL)) return t('pos_sale.discard_leg_not_refundable_method', { method: error.slice(0, -DISCARD_TAIL.length) });

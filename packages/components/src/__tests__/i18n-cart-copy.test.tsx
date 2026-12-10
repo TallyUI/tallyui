@@ -11,12 +11,15 @@ import { CartLine } from '../cart/cart-line';
 import { CartLineStrip } from '../cart/cart-line-strip';
 import { CartNoteInput } from '../cart/cart-note-input';
 import { CartTotal } from '../cart/cart-total';
-import { I18nProvider } from '../i18n';
+import { I18nProvider, useT } from '../i18n';
 import catalogue from '../i18n/locales/en/components.json';
 import { Cart } from '../sale/cart';
 import { CartBar } from '../sale/cart-bar';
+import { DiscountChips, DiscountForm, parseDiscount } from '../sale/discount-form';
 import { LinePopover } from '../sale/line-popover';
 import { OrderNoteSheet, type OrderNoteSheetProps } from '../sale/order-note-sheet';
+import { parsePrice, PriceForm } from '../sale/price-form';
+import { saleErrorText } from '../sale/sale-error-text';
 import { blue, pricing, SaleHarness, sale, traits } from './sale-harness';
 
 // ADR-102 point 7, slice 3: the cart and line-editing copy is read through `t`, in the same English as before.
@@ -78,6 +81,14 @@ const TABLE: Record<string, string> = {
   'pos_cart.custom_fields_read_only': "Custom fields can't change once payment has started.",
   'pos_cart.new_field_key': 'New field key', 'pos_cart.new_field_value': 'New field value',
   'common.add': 'Add', 'pos_cart.add_custom_field': 'Add custom field',
+  // Slice 5e, the price and discount forms: reused keys (price_for and cancel are above), v2's key and English, then the new keys.
+  'common.apply': 'Apply', 'pos_cart.discount_percent': 'Discount ({percent}%)',
+  'pos_cart.enter_price': 'Enter a price.', 'pos_cart.enter_number': 'Enter a number.', 'pos_cart.enter_price_min': 'Enter a price of 0 or more.',
+  'pos_cart.max_decimals': 'Use at most {digits} decimal places.', 'pos_cart.whole_amount': 'Use a whole amount.',
+  'pos_cart.enter_discount': 'Enter a discount.', 'pos_cart.enter_discount_min': 'Enter a discount above 0.',
+  'pos_cart.percentage_max': 'A percentage can be at most 100.', 'pos_cart.price_value': 'Price value',
+  'pos_cart.reason_optional': 'Reason (optional)', 'pos_cart.discount_value': 'Discount value', 'pos_cart.discount_kind': 'Discount kind',
+  'pos_cart.remove_discount': 'Remove discount {label}', 'pos_cart.line_action': '{action} {name}',
 };
 
 const src = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -103,6 +114,8 @@ const LITERALS = [
   // Slice 3b.
   "'Tap a product to start a sale'", '`Tax ${', '`Decrease ${', '`Increase ${', '`Discount on ${', '`Edit ${kind}',
   '`Regular price ${', '`Edit total of ${', '`Add ${',
+  // Slice 5e: #2131 item 4, the popover action label.
+  '`${action.label} ${',
 ];
 const quoted = (words: string[]) => words.flatMap((word) => [`>${word}<`, `'${word}'`, `"${word}"`, `\`${word}\``]);
 const PATTERNS = [...quoted(WORDS), ...LITERALS];
@@ -111,10 +124,14 @@ const NOTE_FILE = 'sale/order-note-sheet.tsx';
 const NOTE_PATTERNS = [
   ...quoted(['Order details', 'Close', 'Tax exempt', 'Custom fields', 'Remove', 'Hidden fields', 'Hide', 'Show', 'Key', 'Value',
     'Cancel', 'Add', 'Add custom field']),
-  "'Customer note'", '`Add ${', '`Remove ${', "'Exemption reason", '>Certificate number', '"Certificate number', '>Removes all tax',
+  ...quoted(['Customer note']), '>Hidden fields ', '`Add ${', '`Remove ${', "'Exemption reason", '>Certificate number', '"Certificate number', '>Removes all tax',
   '>This store cannot', '>Custom fields can', "'1 field'", 'fields`', "'Hide hidden fields'", "'Show hidden fields'",
   '"New field key"', '"New field value"', '`This sale already',
 ];
+// Slice 5e: the price and discount forms, on their own: parsePrice and parseDiscount still return their English, so only the JSX and a11y sites.
+const FORM_FILES = ['sale/price-form.tsx', 'sale/discount-form.tsx'];
+const FORM_PATTERNS = ['"Price value"', '"Reason (optional)"', '"Discount value"', '"Discount kind"', '`Discount (${', '`Price for ${',
+  '`Remove discount ${', '>Apply<', '>Cancel<'];
 
 /** The patterns left in `source` once its block comments (JSX `{/* … *\/}` too) and line comments are gone. A line comment
  * counts only at line start or after whitespace, so `https://` and `'a//b'` stay; a `/*` inside a string is still stripped
@@ -171,6 +188,15 @@ describe('cart copy catalogue', () => {
 
   it('the Order details sheet keeps no hard-coded literal', () => {
     expect(literalsIn(readFileSync(join(src, NOTE_FILE), 'utf8'), NOTE_PATTERNS)).toEqual([]);
+  });
+
+  it('the price and discount forms keep no hard-coded literal', () => {
+    const left = FORM_FILES.flatMap((file) => literalsIn(readFileSync(join(src, file), 'utf8'), FORM_PATTERNS).map((literal) => `${file}: ${literal}`));
+    expect(left).toEqual([]);
+  });
+
+  it('the Order details guard catches the Hidden fields row before its nested count (#2131 item 7)', () => {
+    expect(literalsIn('<Text>Hidden fields <Text>', NOTE_PATTERNS)).toEqual(['>Hidden fields ']);
   });
 
   it('the guard catches a word in any quoting, and skips comments', () => {
@@ -423,9 +449,17 @@ describe.each(LOCALES)('OrderNoteSheet %s', (_, wrap, c) => {
     expect(screen.getByText(c.certificate)).toBeTruthy();
     expect(screen.getByRole('textbox', { name: c.certificate })).toBeTruthy();
     expect(screen.getByTestId('order-tax-exempt-reason-not-sent').textContent).toBe(c.notSent);
+    // #2131 item 6: the accessible name comes from aria-labelledby, so read the accessibilityLabel prop (what VoiceOver reads) directly.
+    const ariaLabel = (testID: string) => screen.getByTestId(testID).getAttribute('aria-label');
+    expect(ariaLabel('order-note-input')).toBe(c.note);
+    expect(ariaLabel('order-tax-exempt-switch')).toBe(c.exempt);
+    expect(ariaLabel('order-tax-exempt-reason-input')).toBe(c.reasonRequired);
+    expect(ariaLabel('order-tax-exempt-certificate-input')).toBe(c.certificate);
     rerender(sheet({ taxExempt, taxExemptReason: reason(false), label: 'Gift message', onPrint: vi.fn() }));
     expect(screen.getByText(c.reason)).toBeTruthy();
     expect(screen.getByRole('textbox', { name: c.reason })).toBeTruthy();
+    expect(ariaLabel('order-tax-exempt-reason-input')).toBe(c.reason);
+    expect(ariaLabel('order-note-input')).toBe('Gift message');
     expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Gift message' }).placeholder).toBe(c.addGift);
     expect(within(screen.getByTestId('order-note-footer')).getByTestId('order-note-close').textContent).toBe(c.close);
   });
@@ -450,5 +484,93 @@ describe.each(LOCALES)('OrderNoteSheet %s', (_, wrap, c) => {
     rerender(sheet({ customFields: { entries: fields, onSet: vi.fn(() => true), readOnly: true } }));
     expect(screen.getByTestId('order-hidden-fields-count').textContent).toBe(c.two);
     expect(screen.getByTestId('order-custom-fields-read-only').textContent).toBe(c.readOnly);
+  });
+});
+
+// Slice 5e: the price and discount forms and their parse errors, each site in French, then in English byte for byte.
+const formsFr = { fr: {
+  'pos_cart.enter_price': 'Saisissez un prix.', 'pos_cart.enter_number': 'Saisissez un nombre.',
+  'pos_cart.enter_price_min': 'Saisissez un prix de 0 ou plus.', 'pos_cart.max_decimals': 'Au plus {digits} décimales.',
+  'pos_cart.whole_amount': 'Saisissez un montant entier.', 'pos_cart.enter_discount': 'Saisissez une remise.',
+  'pos_cart.enter_discount_min': 'Saisissez une remise supérieure à 0.', 'pos_cart.percentage_max': 'Un pourcentage vaut au plus 100.',
+  'pos_cart.price_for': 'Prix de {name}', 'pos_cart.price_value': 'Valeur du prix', 'pos_cart.reason_optional': 'Motif (facultatif)',
+  'pos_cart.discount_percent': 'Remise ({percent} %)', 'pos_cart.discount_value': 'Valeur de la remise',
+  'pos_cart.discount_kind': 'Type de remise', 'pos_cart.remove_discount': 'Retirer la remise {label}',
+  'pos_cart.line_action': '{name} : {action}', 'pos_cart.edit_price_of': 'Modifier le prix de {name}',
+  'common.apply': 'Appliquer', 'common.cancel': 'Annuler',
+} };
+const inFrench = (node: ReactNode) => <I18nProvider locale="fr" resources={formsFr}>{node}</I18nProvider>;
+const ErrorProbe = ({ error }: { error: string }) => <Text testID="error-probe">{saleErrorText(useT(), error)}</Text>;
+
+// [English, what the parser returned for a real input, French]: pins that KEYS matches what parsePrice and parseDiscount return.
+const PARSE_ERRORS: Array<[string, unknown, string]> = [
+  ['Enter a price.', parsePrice('', 'USD'), 'Saisissez un prix.'],
+  ['Enter a number.', parsePrice('abc', 'USD'), 'Saisissez un nombre.'],
+  ['Enter a price of 0 or more.', parsePrice('-1', 'USD'), 'Saisissez un prix de 0 ou plus.'],
+  ['Use at most 2 decimal places.', parsePrice('1.234', 'USD'), 'Au plus 2 décimales.'],
+  ['Use a whole amount.', parsePrice('1.5', 'JPY'), 'Saisissez un montant entier.'],
+  ['Enter a discount.', parseDiscount('percentage', '', 'USD'), 'Saisissez une remise.'],
+  ['Enter a discount above 0.', parseDiscount('percentage', '0', 'USD'), 'Saisissez une remise supérieure à 0.'],
+  ['A percentage can be at most 100.', parseDiscount('percentage', '101', 'USD'), 'Un pourcentage vaut au plus 100.'],
+];
+
+describe('parse errors read through the catalogue', () => {
+  it.each(PARSE_ERRORS)('%s', (english, parsed, french) => {
+    expect(parsed).toBe(english);
+    const { unmount } = render(inFrench(<ErrorProbe error={english} />));
+    expect(screen.getByTestId('error-probe').textContent).toBe(french);
+    unmount();
+    render(<ErrorProbe error={english} />);
+    expect(screen.getByTestId('error-probe').textContent).toBe(english);
+  });
+});
+
+const FORMS_FR = { title: 'Prix de Shirt', price: 'Valeur du prix', reason: 'Motif (facultatif)', apply: 'Appliquer', cancel: 'Annuler',
+  quick: 'Remise (10 %)', enterPrice: 'Saisissez un prix.', discountValue: 'Valeur de la remise', discountKind: 'Type de remise',
+  enterDiscount: 'Saisissez une remise.', remove: 'Retirer la remise 10%', trigger: 'Modifier le prix de Shirt', action: 'Shirt : Split' };
+const FORMS_EN: typeof FORMS_FR = { title: 'Price for Shirt', price: 'Price value', reason: 'Reason (optional)', apply: 'Apply',
+  cancel: 'Cancel', quick: 'Discount (10%)', enterPrice: 'Enter a price.', discountValue: 'Discount value', discountKind: 'Discount kind',
+  enterDiscount: 'Enter a discount.', remove: 'Remove discount 10%', trigger: 'Edit price of Shirt', action: 'Split Shirt' };
+const FORM_LOCALES: Array<[string, (node: ReactNode) => ReactNode, typeof FORMS_FR]> = [
+  ['in French', inFrench, FORMS_FR],
+  ['in English without a provider', (node) => node, FORMS_EN],
+];
+
+describe.each(FORM_LOCALES)('price and discount forms %s', (_, wrap, c) => {
+  const ariaLabel = (testID: string) => screen.getByTestId(testID).getAttribute('aria-label');
+
+  it('PriceForm: the title, the labels, the placeholder, a quick key, Apply, Cancel and the shown error', () => {
+    render(wrap(<PriceForm lineName="Shirt" currency="EUR" currentMinor={1000} onApply={vi.fn(() => null)} onClose={vi.fn()} quickDiscounts={[10]} />));
+    expect(screen.getByRole('group', { name: c.title })).toBeTruthy();
+    expect(screen.getByText(c.title)).toBeTruthy();
+    expect(ariaLabel('price-input')).toBe(c.price);
+    expect(ariaLabel('price-reason')).toBe(c.reason);
+    expect(screen.getByTestId<HTMLInputElement>('price-reason').placeholder).toBe(c.reason);
+    expect(ariaLabel('price-discount-10')).toBe(c.quick);
+    expect(screen.getByTestId('price-apply').textContent).toBe(c.apply);
+    expect(screen.getByTestId('price-cancel').textContent).toBe(c.cancel);
+    fireEvent.click(screen.getByTestId('price-apply'));
+    expect(screen.getByTestId('price-error').textContent).toBe(c.enterPrice);
+  });
+
+  it('DiscountForm: Discount value, Discount kind and the shown error', () => {
+    render(wrap(<><DiscountForm layout="dialog" currency="EUR" onApply={vi.fn(() => null)} onClose={vi.fn()} onApplyCoupon={vi.fn()} /><PortalHost /></>));
+    expect(ariaLabel('discount-amount-input')).toBe(c.discountValue);
+    expect(screen.getByLabelText(c.discountKind)).toBeTruthy();
+    fireEvent.click(screen.getByTestId('add-discount-submit'));
+    expect(screen.getByRole('alert').textContent).toBe(c.enterDiscount);
+  });
+
+  it('DiscountChips: the remove label', () => {
+    render(wrap(<DiscountChips discounts={[{ id: 'd1', type: 'percentage', value: 10, amountMinor: 100 }]} currency="EUR" onRemove={vi.fn()} />));
+    expect(screen.getByRole('button', { name: c.remove })).toBeTruthy();
+  });
+
+  it("LinePopover: an action's accessibility label (#2131 item 4)", () => {
+    render(wrap(<><LinePopover kind="price" lineName="Shirt" currency="EUR" value={1000} onApply={vi.fn(() => null)}
+      actions={[{ id: 'split', label: 'Split', onPress: vi.fn() }]} /><PortalHost /></>));
+    fireEvent.click(screen.getByRole('button', { name: c.trigger }));
+    expect(ariaLabel('price-popover-action-split')).toBe(c.action);
+    expect(screen.getByTestId('price-popover-action-split').textContent).toBe('Split');
   });
 });
