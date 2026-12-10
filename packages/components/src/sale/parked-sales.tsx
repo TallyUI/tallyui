@@ -2,6 +2,7 @@ import { useState, type JSX } from 'react';
 import { ScrollView, useWindowDimensions, View } from 'react-native';
 import { useFormatMoney } from '@tallyui/core';
 import type { ParkedOrderSummary, useSale } from '@tallyui/pos';
+import { useT } from '../i18n';
 import { errorText } from '../lib/error-text';
 import { Button } from '../ui/button';
 import { Dialog, DialogClose, DialogContent, DialogTitle } from '../ui/dialog';
@@ -24,6 +25,7 @@ export interface ParkedSalesProps {
 }
 
 export function ParkedSales({ sale, parked, onDiscard, onPark, onResume, currency, open, onOpenChange, hour12 }: ParkedSalesProps): JSX.Element {
+  const t = useT();
   const formatMoney = useFormatMoney();
   const { height: windowHeight } = useWindowDimensions();
   const maxHeight = Math.max(280, windowHeight - 64);
@@ -43,57 +45,57 @@ export function ParkedSales({ sale, parked, onDiscard, onPark, onResume, currenc
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent testID="parked-sales" className="flex-col overflow-hidden" style={{ maxHeight }}>
         <View className="flex-row items-center justify-between gap-2">
-          <DialogTitle>Parked sales</DialogTitle>
+          <DialogTitle>{t('parked_sales.title')}</DialogTitle>
           <DialogClose asChild>
-            <IconButton variant="ghost" size="sm" testID="parked-sales-dismiss" accessibilityLabel="Close panel">
+            <IconButton variant="ghost" size="sm" testID="parked-sales-dismiss" accessibilityLabel={t('parked_sales.close_panel')}>
               <XIcon size={16} />
             </IconButton>
           </DialogClose>
         </View>
         <ScrollView className="flex-1" contentContainerClassName="gap-3">
-          <Button testID="parked-sales-park" accessibilityLabel="Park this sale"
+          <Button testID="parked-sales-park" accessibilityLabel={t('parked_sales.park')}
             disabled={sale.order.lineItems.length === 0}
             onPress={() => attempt(async () => setError((await (onPark ?? sale.park)()) ?? ''))}>
-            <Text>Park this sale</Text>
+            <Text>{t('parked_sales.park')}</Text>
           </Button>
           {!!error && <Text testID="parked-sales-error" className="text-destructive">{error}</Text>}
-          {parked.length === 0 && <Text testID="parked-sales-empty">No parked sales.</Text>}
+          {parked.length === 0 && <Text testID="parked-sales-empty">{t('parked_sales.empty')}</Text>}
           {parked.map((row) => (
             <View key={row.id} testID={`parked-row-${row.id}`} className="gap-2 rounded-md border border-border p-3">
               {confirming === row.id ? (
                 <>
-                  <Text>Discard this parked sale?</Text>
+                  <Text>{t('parked_sales.discard_confirm')}</Text>
                   <View className="flex-row gap-2">
                     <Button testID={`parked-discard-confirm-${row.id}`} variant="destructive"
                       onPress={() => attempt(async () => {
                         await onDiscard(row.id);
                         setConfirming(null);
                       })}>
-                      <Text>Discard</Text>
+                      <Text>{t('parked_sales.discard')}</Text>
                     </Button>
                     <Button testID={`parked-discard-cancel-${row.id}`} variant="outline" onPress={() => setConfirming(null)}>
-                      <Text>Cancel</Text>
+                      <Text>{t('common.cancel')}</Text>
                     </Button>
                   </View>
                 </>
               ) : (
                 <>
                   <Text>{formatStockSyncTime(new Date(row.parkedAt), undefined, hour12)}</Text>
-                  <Text>{row.itemCount} {row.itemCount === 1 ? 'item' : 'items'}</Text>
+                  <Text>{t('pos_cart.items_count', { count: row.itemCount })}</Text>
                   <Text>{formatMoney({ amount: row.totalMinor, currency })}</Text>
                   {!!row.customerName && <Text>{row.customerName}</Text>}
                   <View className="flex-row gap-2">
-                    <Button testID={`parked-resume-${row.id}`} accessibilityLabel="Resume parked sale"
+                    <Button testID={`parked-resume-${row.id}`} accessibilityLabel={t('parked_sales.resume_label')}
                       onPress={() => attempt(async () => {
                         const refusal = await (onResume ?? ((id) => sale.resume(id)))(row.id);
                         if (refusal === null) onOpenChange(false);
                         else setError(refusal);
                       })}>
-                      <Text>Resume</Text>
+                      <Text>{t('parked_sales.resume')}</Text>
                     </Button>
-                    <Button testID={`parked-discard-${row.id}`} accessibilityLabel="Discard parked sale"
+                    <Button testID={`parked-discard-${row.id}`} accessibilityLabel={t('parked_sales.discard_label')}
                       variant="outline" onPress={() => setConfirming(row.id)}>
-                      <Text>Discard</Text>
+                      <Text>{t('parked_sales.discard')}</Text>
                     </Button>
                   </View>
                 </>

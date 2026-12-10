@@ -3,6 +3,7 @@ import { Animated, Platform, Pressable, ScrollView, View } from 'react-native';
 import { useFormatMoney } from '@tallyui/core';
 import { isPartlyPaid, type OpenSale } from '@tallyui/pos';
 import { cn } from '@tallyui/theme';
+import { useT } from '../i18n';
 import { CROSSFADE, EASE, NEW_TAB_WIDTH, PLUS_WIDTH } from '../lib/motion';
 import { spacePressProps } from '../lib/space-press';
 import { useReducedMotion } from '../lib/use-reduced-motion';
@@ -21,11 +22,11 @@ function useNowMs(intervalMs: number): number {
   return now;
 }
 
-function staleAge(parkedAt: string | undefined, nowMs: number): string | null {
+function staleAge(parkedAt: string | undefined, nowMs: number, t: ReturnType<typeof useT>): string | null {
   if (!parkedAt) return null;
   const parsed = Date.parse(parkedAt);
   if (Number.isNaN(parsed) || nowMs - parsed < STALE_AFTER_MS) return null;
-  return `${Math.round((nowMs - parsed) / 3_600_000)} h`;
+  return t('pos_cart.stale_hours', { hours: Math.round((nowMs - parsed) / 3_600_000) });
 }
 
 /** Pass `openSales(sale.order, useParkedSales(drafts).parked)`; `onSelect` and `onNew` call `sale.switchSale(id)` and `sale.switchSale(null)`. */
@@ -39,10 +40,11 @@ export interface OpenSaleTabsProps {
 }
 
 /** v2 cart/tab-who.ts: the customer, or what is in the cart when the customer is a guest. */
-function who(sale: OpenSale): string {
+function who(sale: OpenSale, t: ReturnType<typeof useT>): string {
   if (sale.customerName) return sale.customerName;
-  if (sale.itemCount === 0) return 'Guest';
-  return `Guest · ${sale.itemCount === 1 && sale.firstItem ? sale.firstItem : `${sale.itemCount} ${sale.itemCount === 1 ? 'item' : 'items'}`}`;
+  if (sale.itemCount === 0) return t('common.guest');
+  const items = sale.itemCount === 1 && sale.firstItem ? sale.firstItem : t('pos_cart.items_count', { count: sale.itemCount });
+  return t('pos_cart.guest_with', { what: items });
 }
 
 /**
@@ -50,6 +52,7 @@ function who(sale: OpenSale): string {
  * tab is underlined even when it is the only one; a blank cart has no tab, the + cell is its tab and reads "New".
  */
 export function OpenSaleTabs({ sales, currency, onSelect, onNew, className }: OpenSaleTabsProps): JSX.Element {
+  const t = useT();
   const formatMoney = useFormatMoney();
   const now = useNowMs(AGE_TICK_MS);
   const blank = !sales.some((sale) => sale.current);
@@ -103,8 +106,8 @@ export function OpenSaleTabs({ sales, currency, onSelect, onNew, className }: Op
       <ScrollView horizontal accessibilityRole="tablist" showsHorizontalScrollIndicator={false} className="min-w-0 flex-1">
         {sales.map((sale) => {
           const partly = isPartlyPaid(sale);
-          const age = staleAge(sale.parkedAt, now);
-          const status = `Partly paid · ${formatMoney({ amount: sale.balanceDueMinor, currency })} due`;
+          const age = staleAge(sale.parkedAt, now, t);
+          const status = t('pos_checkout.chip_partly_paid', { due: formatMoney({ amount: sale.balanceDueMinor, currency }) });
           const select = () => onSelect(sale.id);
           return (
             <Pressable key={sale.id} testID={`open-sale-tab-${sale.id}`} ref={follow(sale.current)} accessibilityRole="tab"
@@ -112,7 +115,7 @@ export function OpenSaleTabs({ sales, currency, onSelect, onNew, className }: Op
               className={`h-full justify-center border-b-2 px-3 ${sale.current ? 'border-primary' : 'border-transparent'}`}
               {...spacePressProps(select)}>
               <Text testID={`open-sale-tab-${sale.id}-who`} numberOfLines={1}
-                className={sale.current ? 'font-semibold text-foreground' : 'font-medium text-muted-foreground'}>{who(sale)}</Text>
+                className={sale.current ? 'font-semibold text-foreground' : 'font-medium text-muted-foreground'}>{who(sale, t)}</Text>
               {partly && !sale.current ? (
                 // Inactive tabs carry the chip; the open tab keeps only the muted words (v2 TabChip).
                 <View testID={`open-sale-chip-${sale.id}`} className="flex-row items-center gap-1 self-start rounded-sm bg-info/15 px-1.5 py-0.5">
@@ -132,11 +135,11 @@ export function OpenSaleTabs({ sales, currency, onSelect, onNew, className }: Op
         })}
       </ScrollView>
       <Animated.View className="h-full overflow-hidden" style={{ width }}>
-      <Pressable testID="new-sale-tab" ref={follow(blank)} accessibilityRole="tab" accessibilityLabel="New order" accessibilityState={{ selected: blank }} aria-selected={blank}
+      <Pressable testID="new-sale-tab" ref={follow(blank)} accessibilityRole="tab" accessibilityLabel={t('pos_cart.new_order')} accessibilityState={{ selected: blank }} aria-selected={blank}
         onPress={pressNew} {...spacePressProps(pressNew)}
         className={`h-full w-full flex-row items-center justify-center gap-1.5 px-3 ${blank ? 'border-b-2 border-primary' : ''}`}>
         <Text className={blank ? 'text-primary' : 'text-foreground'}>+</Text>
-        {(blank || (!reduced && label)) && <Animated.View style={{ opacity: fade, flexShrink: 0 }}><Text testID="new-sale-tab-label" className="font-semibold">New</Text></Animated.View>}
+        {(blank || (!reduced && label)) && <Animated.View style={{ opacity: fade, flexShrink: 0 }}><Text testID="new-sale-tab-label" className="font-semibold">{t('pos_cart.new_cart_tab')}</Text></Animated.View>}
       </Pressable>
       </Animated.View>
     </View>
