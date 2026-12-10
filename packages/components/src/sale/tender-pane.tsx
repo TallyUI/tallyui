@@ -317,7 +317,7 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
   const splitOn = state.splitView || plan !== null;
   // The pane does no pick arithmetic: the list's picks reach it through the shared reducer, as on the tablet bill.
   // A boolean, 0 or '' is no list: the common `cond && <Cart/>` and `n && <Cart/>` idioms yield them.
-  // `state.plan === null` matches useTender's picker: an exhausted plan stays in `state.plan` while `plan` above is null.
+  // `state.plan === null` matches useTender's picker: the last leg of an even or fixed plan clears it (`tender-recorded`), so `state.plan === null` is true again once its legs are all taken.
   const pickOffered = pickList != null && typeof pickList !== 'boolean' && pickList !== 0 && pickList !== '' && state.splitView && state.plan === null && !plan && !percent && balance > 0;
   // Split closed, a plan set or percent entry: reopening starts on the keypad (state adjusted while rendering, as above).
   // sale.add works in tender, so a return line can arrive mid-split: the view goes back to the keypad and useTender drops the picks.
