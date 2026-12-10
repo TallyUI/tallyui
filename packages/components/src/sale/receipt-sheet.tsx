@@ -39,12 +39,12 @@ export interface ReceiptSheetEmail {
 export interface ReceiptSheetProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** Default "Receipt". */
+  /** Default the catalogue's `common.receipt` (`Receipt` in English). */
   title?: string;
   templates: readonly ReceiptSheetTemplate[];
   templateId?: string;
   onTemplateChange?: (id: string) => void;
-  /** The Printer row's text. Default "Browser print dialog". */
+  /** The Printer row's text. Default the catalogue's `print_sheet.browser_dialog` (`Browser print dialog` in English). */
   printerLabel?: string;
   /** v2's printer switcher. The app keeps the pick, for this print only, and resets it when the template changes, as v2 does. */
   printers?: readonly { id: string; name?: string }[];
@@ -59,7 +59,7 @@ export interface ReceiptSheetProps {
   printing?: boolean;
   /** Print reads "Print again". */
   printed?: boolean;
-  /** The Print button's text when not yet printed; a host previewing a report passes 'Print report'. */
+  /** The Print button's text when not yet printed; default the catalogue's `receipt.print_receipt` (`Print receipt` in English). A host previewing a report passes 'Print report'. */
   printLabel?: string;
   /** "Email Receipt" is drawn only when given. */
   onEmail?: () => void;
@@ -85,13 +85,14 @@ function SheetRow({ testID, label, children }: { testID: string; label: string; 
 
 function TemplateValue({ templates, templateId, onTemplateChange }:
   Pick<ReceiptSheetProps, 'templates' | 'templateId' | 'onTemplateChange'>) {
+  const t = useT();
   if (templates.length === 1) return <Text className="text-sm text-foreground">{templates[0].title}</Text>;
   const current = templates.find((template) => template.id === templateId);
   return (
     <Select value={current ? { value: current.id, label: current.title } : undefined}
       onValueChange={(option) => { if (option && option.value !== templateId) onTemplateChange?.(option.value); }}>
-      <SelectTrigger testID="receipt-template-select" accessibilityLabel="Template" className="h-11 w-56 gap-2">
-        <SelectValue placeholder="Select template" className="shrink text-sm text-foreground" numberOfLines={1} />
+      <SelectTrigger testID="receipt-template-select" accessibilityLabel={t('print_sheet.template')} className="h-11 w-56 gap-2">
+        <SelectValue placeholder={t('receipt.select_template')} className="shrink text-sm text-foreground" numberOfLines={1} />
       </SelectTrigger>
       <SelectContent className="w-56">
         {templates.map((template) => (
@@ -110,21 +111,22 @@ const AUTO = '__auto__';
 /** v2's printer-switcher.tsx: Auto first, then every printer by name, falling back to its id. */
 function PrinterValue({ printers, printerId, autoPrinterName, onPrinterChange }:
   Required<Pick<ReceiptSheetProps, 'printers'>> & Pick<ReceiptSheetProps, 'printerId' | 'autoPrinterName' | 'onPrinterChange'>) {
+  const t = useT();
   const labelOf = (printer: { id: string; name?: string }) => printer.name?.trim() || printer.id;
   const current = printers.find((printer) => printer.id === printerId);
   const value = current
     ? { value: current.id, label: labelOf(current) }
-    : { value: AUTO, label: autoPrinterName ? `Auto — ${autoPrinterName}` : 'Auto' };
+    : { value: AUTO, label: autoPrinterName ? t('receipt.auto_printer', { name: autoPrinterName }) : t('common.auto') };
   return (
     <Select value={value} onValueChange={(option) => {
       if (option && option.value !== value.value) onPrinterChange?.(option.value === AUTO ? null : option.value);
     }}>
-      <SelectTrigger testID="receipt-printer-select" accessibilityLabel="Printer" className="h-11 w-56 gap-2">
-        <SelectValue placeholder="Select printer" className="shrink text-sm text-foreground" numberOfLines={1} />
+      <SelectTrigger testID="receipt-printer-select" accessibilityLabel={t('print_sheet.printer')} className="h-11 w-56 gap-2">
+        <SelectValue placeholder={t('receipt.select_printer')} className="shrink text-sm text-foreground" numberOfLines={1} />
       </SelectTrigger>
       <SelectContent className="w-56">
-        <SelectItem value={AUTO} label="Auto" testID="receipt-printer-auto" className="min-h-11">
-          <Text className="text-sm">Auto</Text>
+        <SelectItem value={AUTO} label={t('common.auto')} testID="receipt-printer-auto" className="min-h-11">
+          <Text className="text-sm">{t('common.auto')}</Text>
         </SelectItem>
         {printers.map((printer) => (
           <SelectItem key={printer.id} value={printer.id} label={labelOf(printer)} testID={`receipt-printer-${printer.id}`} className="min-h-11">
@@ -137,7 +139,6 @@ function PrinterValue({ printers, printerId, autoPrinterName, onPrinterChange }:
 }
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+$/;
-const SEND_FAILED = 'Could not send the receipt.';
 
 /** The sent/queued line, drawn by ReceiptEmailForm after a send and by ReceiptSheet in the form's place. */
 function EmailSentLine({ queued }: { queued: boolean }) {
@@ -157,6 +158,7 @@ export interface ReceiptEmailFormProps {
  * "Receipt email queued" in its own place and calls `onDone`. Remount it (for example with a new `key`) to send again.
  */
 export function ReceiptEmailForm({ email, onDone }: ReceiptEmailFormProps): JSX.Element {
+  const t = useT();
   const [text, setText] = useState(email.defaultAddress ?? '');
   const [save, setSave] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -165,7 +167,7 @@ export function ReceiptEmailForm({ email, onDone }: ReceiptEmailFormProps): JSX.
   const send = async () => {
     if (sending) return;
     const address = text.trim();
-    if (!EMAIL_PATTERN.test(address)) return setError('Enter an email address.');
+    if (!EMAIL_PATTERN.test(address)) return setError(t('receipt.enter_email'));
     setError(null);
     let refusal: string | null;
     try {
@@ -173,42 +175,43 @@ export function ReceiptEmailForm({ email, onDone }: ReceiptEmailFormProps): JSX.
       if (typeof result === 'string' || result === null) refusal = result;
       else { setSending(true); refusal = await result; }
     } catch (cause) {
-      refusal = cause instanceof Error ? cause.message : SEND_FAILED;
+      refusal = cause instanceof Error ? cause.message : t('receipt.send_failed');
     }
     setSending(false);
-    if (refusal !== null) return setError(refusal || SEND_FAILED);
+    if (refusal !== null) return setError(refusal || t('receipt.send_failed'));
     setSent(email.offline ? 'queued' : 'sent');
     onDone?.(Boolean(email.offline));
   };
   if (sent) return <EmailSentLine queued={sent === 'queued'} />;
   return (
     <View testID="receipt-email-form" className="gap-2 py-2">
-      <Text className="text-sm font-medium text-foreground">Email Address</Text>
-      <Input><Input.Field testID="receipt-email-address" accessibilityLabel="Email Address" value={text} onChangeText={setText}
+      <Text className="text-sm font-medium text-foreground">{t('receipt.email_address')}</Text>
+      <Input><Input.Field testID="receipt-email-address" accessibilityLabel={t('receipt.email_address')} value={text} onChangeText={setText}
         keyboardType="email-address" autoCapitalize="none" autoCorrect={false} /></Input>
       {email.saveToCustomer ? (
-        <SheetRow testID="receipt-email-save-row" label="Save email to the customer">
-          <Switch testID="receipt-email-save" accessibilityLabel="Save email to the customer" checked={save} onCheckedChange={setSave} />
+        <SheetRow testID="receipt-email-save-row" label={t('receipt.save_email_to_billing_address')}>
+          <Switch testID="receipt-email-save" accessibilityLabel={t('receipt.save_email_to_billing_address')} checked={save} onCheckedChange={setSave} />
         </SheetRow>
       ) : null}
       {email.offline ? (
         <Text testID="receipt-email-offline" className="text-sm text-muted-foreground">
-          This device can’t reach your store right now. The receipt will be emailed automatically when the connection returns.
+          {t('receipt.email_offline_notice')}
         </Text>
       ) : null}
       {error ? <Text testID="receipt-email-error" accessibilityRole="alert" className="text-sm text-destructive">{error}</Text> : null}
       <Button testID="receipt-email-send" className="self-end" onPress={() => void send()} disabled={sending}
         accessibilityState={{ disabled: sending, busy: sending }}>
         {sending ? <Loader size="sm" /> : null}
-        <Text>{email.offline ? 'Send when online' : 'Send'}</Text>
+        <Text>{t(email.offline ? 'receipt.send_when_online' : 'receipt.send')}</Text>
       </Button>
     </View>
   );
 }
 
-export function ReceiptSheet({ open, onOpenChange, title = 'Receipt', templates, templateId, onTemplateChange,
-  printerLabel = 'Browser print dialog', printers, printerId, autoPrinterName, onPrinterChange,
-  onPrint, printing = false, printed = false, printLabel = 'Print receipt', onEmail, email, onDownloadPdf, downloadingPdf = false, children }: ReceiptSheetProps): JSX.Element {
+export function ReceiptSheet({ open, onOpenChange, title, templates, templateId, onTemplateChange,
+  printerLabel, printers, printerId, autoPrinterName, onPrinterChange,
+  onPrint, printing = false, printed = false, printLabel, onEmail, email, onDownloadPdf, downloadingPdf = false, children }: ReceiptSheetProps): JSX.Element {
+  const t = useT();
   const [sent, setSent] = useState<'sent' | 'queued' | null>(null);
   const [emailOpen, setEmailOpen] = useState(false);
   // Closing the sheet closes the form too, so it opens fresh next time.
@@ -216,22 +219,22 @@ export function ReceiptSheet({ open, onOpenChange, title = 'Receipt', templates,
   const onEmailPress = email ? () => { setSent(null); setEmailOpen((was) => !was); } : onEmail;
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent side="right" testID="receipt-dialog" className="flex-col" showClose>
+      <DialogContent side="right" testID="receipt-dialog" className="flex-col" showClose closeLabel={t('common.close')}>
         <DialogHeader>
           {/* v2 titles a refund document "Refund receipt"; TallyUI's app passes `title` for that. */}
-          <DialogTitle>{title}</DialogTitle>
+          <DialogTitle>{title ?? t('common.receipt')}</DialogTitle>
         </DialogHeader>
         <View>
           {templates.length === 0 ? null : (
-            <SheetRow testID="print-sheet-template" label="Template">
+            <SheetRow testID="print-sheet-template" label={t('print_sheet.template')}>
               <TemplateValue templates={templates} templateId={templateId} onTemplateChange={onTemplateChange} />
             </SheetRow>
           )}
           {/* v2's printer-switcher.tsx when the app passes printers; otherwise the app's one label. */}
-          <SheetRow testID="print-sheet-printer" label="Printer">
+          <SheetRow testID="print-sheet-printer" label={t('print_sheet.printer')}>
             {printers && printers.length > 0 ? (
               <PrinterValue printers={printers} printerId={printerId} autoPrinterName={autoPrinterName} onPrinterChange={onPrinterChange} />
-            ) : <Text className="text-sm text-foreground">{printerLabel}</Text>}
+            ) : <Text className="text-sm text-foreground">{printerLabel ?? t('print_sheet.browser_dialog')}</Text>}
           </SheetRow>
         </View>
         {/* v2 draws its own WebView preview with zoom and loading states; here the app's preview is the child. */}
@@ -241,22 +244,22 @@ export function ReceiptSheet({ open, onOpenChange, title = 'Receipt', templates,
         {/* v2's footer also has Sync order, which TallyUI does not have. `email` draws v2's form above, and the app sends. Download PDF is drawn when `onDownloadPdf` is given. */}
         <DialogFooter bordered className="gap-2" testID="receipt-footer">
           <DialogClose asChild>
-            <Button variant="outline" testID="receipt-close-button"><Text>Close</Text></Button>
+            <Button variant="outline" testID="receipt-close-button"><Text>{t('common.close')}</Text></Button>
           </DialogClose>
           {onEmailPress ? (
-            <Button variant="outline" testID="receipt-email-button" onPress={onEmailPress}><Text>Email Receipt</Text></Button>
+            <Button variant="outline" testID="receipt-email-button" onPress={onEmailPress}><Text>{t('receipt.email_receipt')}</Text></Button>
           ) : null}
           {onDownloadPdf ? (
             <Button variant="outline" testID="receipt-download-pdf-button" onPress={onDownloadPdf} disabled={downloadingPdf}
               accessibilityState={{ disabled: downloadingPdf, busy: downloadingPdf }}>
               {downloadingPdf ? <Loader size="sm" /> : null}
-              <Text>Download PDF</Text>
+              <Text>{t('receipt.download_pdf')}</Text>
             </Button>
           ) : null}
           <Button testID="receipt-print-button" onPress={onPrint} disabled={printing}
             accessibilityState={{ disabled: printing, busy: printing }}>
             {printing ? <Loader size="sm" /> : <PrinterIcon size={16} className="text-primary-foreground" />}
-            <Text>{printed ? 'Print again' : printLabel}</Text>
+            <Text>{printed ? t('receipt.print_again') : printLabel ?? t('receipt.print_receipt')}</Text>
           </Button>
         </DialogFooter>
       </DialogContent>
