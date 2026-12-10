@@ -145,14 +145,14 @@ export type {
 export {
   PrintError, toPrintError, createPrintQueue, SYSTEM_PRINTER_ID, PRINTER_PROFILES_COLLECTION, printerProfileSchema,
   printerProfileCollection, addPrinterProfileCollection, createSystemPrintTransport, SYSTEM_PRINT_TIMING,
-  escpos, encodeEscPos, createEscPosTransport, createEpsonEposSink, createStarWebPrntSink, networkSinkFor, createWebUsbSink, createWebBluetoothSink,
+  escpos, starPrnt, starLine, printerCommands, encodeEscPos, createEscPosTransport, createEpsonEposSink, createStarWebPrntSink, networkSinkFor, createWebUsbSink, createWebBluetoothSink,
   BLUETOOTH_PRINT_SERVICES, canOpenDrawer,
   openDrawerJob, ESCPOS_CODE_PAGES, resolvePrinter, templateColumns, renderEscpos, encodeThermalTemplate,
 } from './print';
 export type {
   PrintJob, PrintJobKind, PrintErrorCode, PrintTransport, PrintQueue, PrintQueueOptions, PrintQueueState,
   PrinterProfile, PrinterProfileCollection, SystemPrintTransportOptions,
-  EscPosCodePageName, EscPosBuilder, EscPosBarcodeOptions, EscPosQrOptions, EncodeEscPosOptions, EscPosSink, EscPosTransportOptions, NetworkSinkOptions, WebUsbDevice, WebUsbSinkOptions,
+  EscPosCodePageName, EscPosBuilder, PrinterLanguage, EscPosBarcodeOptions, EscPosQrOptions, EncodeEscPosOptions, EscPosSink, EscPosTransportOptions, NetworkSinkOptions, WebUsbDevice, WebUsbSinkOptions,
   WebBluetoothDevice, WebBluetoothSinkOptions, ResolvePrinterOptions, RenderEscposOptions,
 } from './print';
 

@@ -9,6 +9,7 @@
  */
 import type { DrawerConnector } from '../../receipt-template/types';
 import { foldText, resolveCodePage, type EscPosCodePage } from './code-page';
+import { starLine, starPrnt } from './star-commands';
 
 const ESC = 0x1b;
 const GS = 0x1d;
@@ -61,29 +62,34 @@ export interface EscPosBuilder {
   bytes(): Uint8Array;
 }
 
-const fit = (n: number, max: number) => Math.min(max, Math.max(1, Math.round(n)));
-const codes = (value: string) => Array.from(value, (char) => char.charCodeAt(0));
+export type PrinterLanguage = 'esc-pos' | 'star-prnt' | 'star-line';
 
-/** The `GS k` bytes for a barcode value. Throws a RangeError when it cannot be encoded. */
-function barcodeSymbol(value: string, symbology: 'code128' | 'ean13'): number[] {
+export const fit = (n: number, max: number) => Math.min(max, Math.max(1, Math.round(n)));
+export const codes = (value: string) => Array.from(value, (char) => char.charCodeAt(0));
+/** `foldText`, then one byte per character; its no-break separator is for wrapping only and prints as a space (v2). */
+export const pageBytes = (value: string, page: EscPosCodePage) => Array.from(foldText(value, page).replace(/\u00a0/g, ' '),
+  (char) => char.charCodeAt(0) < 0x80 ? char.charCodeAt(0) : 0x80 + page.high.indexOf(char));
+
+/** The barcode data: an EAN-13 with its check digit; code128 with `{B` unless it selects a code set. RangeError when it cannot be encoded. */
+export function barcodeData(value: string, symbology: 'code128' | 'ean13'): string {
   if (symbology === 'ean13') {
     if (!/^\d{12,13}$/.test(value)) throw new RangeError('ean13: value must be 12 or 13 digits');
     let sum = 0;
     for (let i = 0; i < 12; i++) sum += Number(value[i]) * (i % 2 === 0 ? 1 : 3);
     const check = (10 - (sum % 10)) % 10;
     if (value.length === 13 && Number(value[12]) !== check) throw new RangeError('ean13: wrong check digit');
-    return [GS, 0x6b, 0x02, ...codes(value.slice(0, 12) + check), 0];
+    return value.slice(0, 12) + check;
   }
   if (!/^[\x20-\x7e]+$/.test(value)) throw new RangeError('code128: value must be non-empty printable ASCII');
   const selected = /^\{[ABC]/.test(value);
   if ((selected ? value.slice(2) : value).includes('{')) throw new RangeError('code128: { only in a leading {A, {B or {C');
   const data = selected ? value : '{B' + value;
   if (data.length > 255) throw new RangeError('code128: data longer than 255 bytes');
-  return [GS, 0x6b, 0x49, data.length, ...codes(data)];
+  return data;
 }
 
 /** One byte per character (ISO-8859-1). Throws a RangeError when the value cannot be encoded. */
-function qrData(value: string): number[] {
+export function qrData(value: string): number[] {
   if (value === '') throw new RangeError('qrcode: value is empty');
   const data = codes(value);
   if (data.some((code) => code > 0xff)) throw new RangeError('qrcode: character above 0xFF');
@@ -100,16 +106,15 @@ export function escpos(page: EscPosCodePage = resolveCodePage()): EscPosBuilder 
     align: (mode) => push(ESC, 0x61, mode === 'left' ? 0 : mode === 'center' ? 1 : 2),
     bold: (on) => push(ESC, 0x45, on ? 1 : 0),
     size: (width, height) => push(GS, 0x21, (clamp(width) << 4) | clamp(height)),
-    // foldText's no-break separator is for wrapping only; the printer gets a space, as in v2's normalisation.
-    text: (value) => push(...Array.from(foldText(value, page).replace(/\u00a0/g, ' '), (char) =>
-      char.charCodeAt(0) < 0x80 ? char.charCodeAt(0) : 0x80 + page.high.indexOf(char))),
+    text: (value) => push(...pageBytes(value, page)),
     feed: (lines) => push(ESC, 0x64, Math.min(255, Math.max(0, lines))),
     cut: (type = 'partial') => push(GS, 0x56, type === 'full' ? 0x41 : 0x42, 0),
     pulse: (connector = 'pin2') => push(ESC, 0x70, connector === 'pin5' ? 1 : 0, 25, 250),
     underline: (on) => push(ESC, 0x2d, on ? 1 : 0),
     invert: (on) => push(GS, 0x42, on ? 1 : 0),
     barcode: (value, symbology, { height = 60, width = 2, hri = 'none' } = {}) => {
-      const symbol = barcodeSymbol(value, symbology);
+      const data = codes(barcodeData(value, symbology));
+      const symbol = symbology === 'ean13' ? [GS, 0x6b, 0x02, ...data, 0] : [GS, 0x6b, 0x49, data.length, ...data];
       return push(GS, 0x68, fit(height, 255), GS, 0x77, fit(width, 3) + 1, GS, 0x48, HRI[hri], ...symbol);
     },
     qrcode: (value, { model = 2, size = 6, errorLevel = 'm' } = {}) => {
@@ -130,4 +135,9 @@ export function escpos(page: EscPosCodePage = resolveCodePage()): EscPosBuilder 
     return builder;
   }
   return builder;
+}
+
+/** The command builder for a printer profile's `language`: ESC/POS (the default), StarPRNT or Star Line Mode. */
+export function printerCommands(language: PrinterLanguage = 'esc-pos', page?: EscPosCodePage): EscPosBuilder {
+  return language === 'star-prnt' ? starPrnt(page) : language === 'star-line' ? starLine(page) : escpos(page);
 }

@@ -10,7 +10,7 @@ import type { ReceiptData } from '../../receipt/types';
 import { receiptTemplateData, type ReceiptTemplateOptions } from '../../receipt-template/template-data';
 import type { DrawerConnector } from '../../receipt-template/types';
 import { escposMoney, foldText, resolveCodePage } from './code-page';
-import { escpos } from './commands';
+import { printerCommands, type PrinterLanguage } from './commands';
 
 export interface EncodeEscPosOptions extends ReceiptTemplateOptions {
   /** Characters per line: 32 for 58 mm, 42 or 48 for 80 mm. */
@@ -23,6 +23,8 @@ export interface EncodeEscPosOptions extends ReceiptTemplateOptions {
   openDrawer?: boolean;
   /** Default `pin2`. */
   drawerConnector?: DrawerConnector;
+  /** The printer's language; default `'esc-pos'`. */
+  language?: PrinterLanguage;
 }
 
 /** Breaks at spaces; a word wider than `width` is split. Always at least one line. */
@@ -54,7 +56,7 @@ export function encodeEscPos(receipt: ReceiptData, options: EncodeEscPosOptions)
   const money = options.formatMoney ?? escposMoney(page);
   const data = receiptTemplateData(receipt, { ...options, formatMoney: money });
 
-  const out = escpos(page).init().codePage();
+  const out = printerCommands(options.language, page).init().codePage();
   const print = (lines: string[]) => { for (const line of lines) out.text(`${line}\n`); };
   const block = (text: string, indent = '') => fold(text).split('\n')
     .flatMap((part) => wrapText(part, columns - indent.length).map((line) => indent + line));

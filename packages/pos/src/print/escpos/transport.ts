@@ -1,8 +1,9 @@
 /**
- * A `PrintTransport` that writes ESC/POS bytes to a sink the app supplies (WebUSB, WebSerial, a TCP socket,
- * Bluetooth); the pos package ships the Epson ePOS and Star WebPRNT web sinks (`networkSinkFor`). It holds no
+ * A `PrintTransport` that writes bytes in the profile's `language` (ESC/POS, StarPRNT or Star Line Mode) to a sink
+ * the app supplies (WebUSB, WebSerial, a TCP socket, Bluetooth); the pos package ships the Epson ePOS and Star WebPRNT web sinks (`networkSinkFor`). It holds no
  * device code; ADR-084 decision 2 keeps vendor SDKs out of the MIT packages. Run it
- * through `createPrintQueue`, like the system transport, so one printer prints one job at a time.
+ * through `createPrintQueue`, like the system transport, so one printer prints one job at a time. A `job.bytes` job is
+ * written as is, so the app encodes it in the profile's language (`encodeThermalTemplate(…, { language })`).
  */
 import type { ReceiptTemplateOptions } from '../../receipt-template/template-data';
 import type { PrinterProfile } from '../printer-profiles';
@@ -24,9 +25,6 @@ export function createEscPosTransport({ sink, profile, format }: EscPosTransport
   return {
     name: 'escpos',
     async print(job: PrintJob) {
-      if (profile.language !== undefined && profile.language !== 'esc-pos') {
-        throw new PrintError('unsupported', `Printer ${profile.name} speaks ${profile.language}, not ESC/POS`);
-      }
       // The profile's documented defaults: 42 columns, cut on, drawer off, pin 2.
       const bytes = job.bytes ?? (job.receipt && encodeEscPos(job.receipt, {
         ...format,
@@ -35,6 +33,7 @@ export function createEscPosTransport({ sink, profile, format }: EscPosTransport
         cut: profile.autoCut ?? true,
         openDrawer: profile.autoOpenDrawer ?? false,
         drawerConnector: profile.drawerConnector ?? 'pin2',
+        language: profile.language,
       }));
       if (!bytes) throw new PrintError('unsupported', `ESC/POS prints bytes or a receipt; job ${job.id} has neither`);
       try {

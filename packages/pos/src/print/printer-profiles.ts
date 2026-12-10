@@ -7,6 +7,7 @@
  * v2's schema defaults are kept as comments, not schema `default`s; a reader treats a missing field as its default.
  */
 import type { RxCollection, RxDatabase, RxJsonSchema } from 'rxdb';
+import type { PrinterLanguage } from './escpos/commands';
 
 export const PRINTER_PROFILES_COLLECTION = 'printer_profiles';
 
@@ -22,7 +23,7 @@ export interface PrinterProfile {
   /** Default 9100. */
   port?: number;
   /** Default `esc-pos`. */
-  language?: 'esc-pos' | 'star-prnt' | 'star-line';
+  language?: PrinterLanguage;
   /** Characters per line: 32 for 58 mm, 42 or 48 for 80 mm. Default 42. */
   columns?: number;
   /** The encoder's code page name, e.g. `cp437`; absent lets the encoder choose. */
