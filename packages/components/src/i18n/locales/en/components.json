@@ -463,6 +463,7 @@
 	"register.take_cash_out": "Take cash out",
 	"register.take_out": "Take {amount} out",
 	"tender.complete_sale": "Complete sale",
+	"tender.retry_complete": "Retry",
 	"tender.continue": "Continue",
 	"tender.not_taken": "That payment wasn't taken: nothing is due, or the amount isn't valid.",
 	"tender.offline_tile": "Offline",

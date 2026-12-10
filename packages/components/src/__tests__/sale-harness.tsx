@@ -18,20 +18,22 @@ const [blue] = catalogueEntries(
 export { blue };
 
 export let sale: ReturnType<typeof useSale>;
-function Inner({ settings, capabilities, drafts, stockFor, paymentMethods, children }: {
+function Inner({ settings, capabilities, drafts, stockFor, paymentMethods, onSaleCompleted, children }: {
   paymentMethods?: readonly PaymentMethodDescriptor[];
+  onSaleCompleted?: NonNullable<Parameters<typeof useSale>[1]>['onSaleCompleted'];
   stockFor?: (variantId: string) => StockLevel | undefined;
   settings: PricingSettings; capabilities?: ServerCapabilities; drafts?: RxCollection; children: (sale: ReturnType<typeof useSale>) => ReactNode;
 }) {
-  sale = useSale(settings, { registerId: 'register-1', cashierRef: 'cashier', capabilities, drafts, stockFor, ...(paymentMethods ? { paymentMethods } : {}) });
+  sale = useSale(settings, { registerId: 'register-1', cashierRef: 'cashier', capabilities, drafts, stockFor, ...(paymentMethods ? { paymentMethods } : {}), ...(onSaleCompleted ? { onSaleCompleted } : {}) });
   return <>{children(sale)}</>;
 }
-export function SaleHarness({ settings = pricing, capabilities, drafts, stockFor, paymentMethods, children }: {
+export function SaleHarness({ settings = pricing, capabilities, drafts, stockFor, paymentMethods, onSaleCompleted, children }: {
   paymentMethods?: readonly PaymentMethodDescriptor[];
+  onSaleCompleted?: NonNullable<Parameters<typeof useSale>[1]>['onSaleCompleted'];
   stockFor?: (variantId: string) => StockLevel | undefined;
   settings?: PricingSettings; capabilities?: ServerCapabilities; drafts?: RxCollection; children: (sale: ReturnType<typeof useSale>) => ReactNode;
 }) {
-  return <TaxProvider {...taxProviderProps(settings)}><Inner settings={settings} capabilities={capabilities} drafts={drafts} stockFor={stockFor} paymentMethods={paymentMethods}>{children}</Inner></TaxProvider>;
+  return <TaxProvider {...taxProviderProps(settings)}><Inner settings={settings} capabilities={capabilities} drafts={drafts} stockFor={stockFor} paymentMethods={paymentMethods} onSaleCompleted={onSaleCompleted}>{children}</Inner></TaxProvider>;
 }
 
 export const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
