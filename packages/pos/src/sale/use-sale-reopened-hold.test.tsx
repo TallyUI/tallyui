@@ -13,7 +13,7 @@ import { registerSessionCreator } from '../register/schemas';
 import type { RegisterSessionCollection } from '../register/session-store';
 import { createTaxContext, TaxProvider } from '../tax';
 import { legStatus } from '../tender/payment-legs';
-import { DISCARD_SERVER_LEG, HOLD_CANCEL_NOT_SAVED, HOLD_CANCEL_UNFINISHED, REGISTER_CLOSING, REOPEN_SESSION_CLOSED, useSale } from './use-sale';
+import { DISCARD_SERVER_LEG, HOLD_CANCEL_NOT_SAVED, HOLD_CANCEL_UNFINISHED, HOLD_RELEASE_UNCONFIRMED, HOLD_RELEASE_NOT_SAVED, REGISTER_CLOSING, REOPEN_SESSION_CLOSED, useSale } from './use-sale';
 
 const currency = 'EUR', registerId = 'register-a', sessionId = 'session-a', capabilities = { orderCreate: 12 };
 const tax = { pricesIncludeTax: false, ratesPpm: { default: 0 } };
@@ -50,7 +50,12 @@ async function reopened({ cash = 0, card = 0, gone = false, noIntent = false, af
   const cancel = async () => await act(async () => sale.current.cancelReopenedHold({ legId, driver }));
   const original = async () => (await db.pos_orders.findOne(id).exec())!.toMutableJSON();
   const leg = () => sale.current.order.payments.find(payment => payment.id === legId)!;
-  return { doc, sale, leg, legId, reverse, cancel, original };
+  const release = async () => await act(async () => sale.current.releaseReopenedHold({ legId }));
+  const cancelUnknown = async () => {
+    reverse.mockResolvedValueOnce({ ok: false, reason: 'unknown_payment' });
+    expect(await cancel()).toEqual({ outcome: 'provider', reason: 'unknown_payment' });
+  };
+  return { doc, sale, leg, legId, reverse, cancel, original, release, cancelUnknown };
 }
 
 it('H1: a confirmed single hold leaves the Z and the draft can close', async () => {
@@ -281,4 +286,142 @@ it('H20: retry after a throw carries the hold when the provider confirms capture
   const hold = (await original()).payments.find(payment => payment.id === legId);
   expect(hold?.amountMinor).toBe(60);
   expect(hold).not.toHaveProperty('holdCancelledMinor');
+});
+
+it('H21: releasing an unknown single hold removes it from the till and Z and allows close', async () => {
+  const { doc, sale, leg, legId, reverse, cancelUnknown, release, original } = await reopened();
+  await cancelUnknown();
+  expect(await release()).toEqual({ outcome: 'cancelled' });
+  const row = await original();
+  expect(row.payments).toMatchObject([{ id: legId, amountMinor: 0, holdCancelledMinor: 100 }]);
+  expect(row.attentionHandledFor).toBe(doc.commandId);
+  expect(countedTillPayments(row)).toEqual([]);
+  expect(countsAsZTransaction(row)).toBe(false);
+  expect(leg()).toMatchObject({ status: 'voided', captureBarred: true });
+  expect(reverse).toHaveBeenCalledOnce();
+  act(() => { expect(sale.current.closeSale()).toBeNull(); });
+});
+
+it('H22: a mixed sale completes with just the carried and replacement cash', async () => {
+  const { doc, sale, legId, cancelUnknown, release, original } = await reopened({ cash: 40 });
+  await cancelUnknown();
+  expect(await release()).toEqual({ outcome: 'cancelled' });
+  expect((await original()).payments.find(payment => payment.id === legId)).toMatchObject({ amountMinor: 0, holdCancelledMinor: 60 });
+  act(() => { sale.current.addTender({ method: 'cash', amountMinor: 60 }); });
+  await act(async () => sale.current.complete());
+  expect(sale.current.error).toBeNull();
+  const successor = (await db.pos_orders.find().exec()).find(row => row.id !== doc.id);
+  expect(successor?.payments).toMatchObject([{ method: 'cash', amountMinor: 40 }, { method: 'cash', amountMinor: 60 }]);
+});
+
+it('H22b: discarding after release pays back only the carried cash', async () => {
+  const { sale, cancelUnknown, release } = await reopened({ cash: 40, gone: true });
+  await cancelUnknown();
+  expect(await release()).toEqual({ outcome: 'cancelled' });
+  expect(sale.current.discardPayBack()).toHaveProperty('totalMinor', 40);
+  await act(async () => { expect(await sale.current.discardAndPayBack()).toBeNull(); });
+});
+
+it('H23: release without a provider cancel leaves both legs untouched', async () => {
+  const { sale, leg, reverse, release, original } = await reopened(), before = await original(), draft = leg();
+  expect(await release()).toEqual({ outcome: 'refused', error: HOLD_RELEASE_UNCONFIRMED });
+  expect(sale.current.error).toBe(HOLD_RELEASE_UNCONFIRMED);
+  expect(await original()).toStrictEqual(before);
+  expect(leg()).toStrictEqual(draft);
+  expect(reverse).not.toHaveBeenCalled();
+});
+
+it.each(['reader_busy', 'declined', 'offline'])('H24: a later cancel answering %s disarms release', async reason => {
+  const { reverse, cancel, cancelUnknown, release, original } = await reopened();
+  await cancelUnknown();
+  if (reason === 'offline') reverse.mockRejectedValueOnce(new Error(reason));
+  else reverse.mockResolvedValueOnce({ ok: false, reason });
+  expect(await cancel()).toEqual({ outcome: 'provider', reason });
+  const before = await original();
+  expect(await release()).toEqual({ outcome: 'refused', error: HOLD_RELEASE_UNCONFIRMED });
+  expect(await original()).toStrictEqual(before);
+});
+
+it('H25: a successful second cancel writes the cancelled amount only once', async () => {
+  const { cancel, cancelUnknown, release, original } = await reopened();
+  await cancelUnknown();
+  expect(await cancel()).toEqual({ outcome: 'cancelled' });
+  const before = await original();
+  expect(before.payments).toMatchObject([{ amountMinor: 0, holdCancelledMinor: 100 }]);
+  expect((await release()).outcome).toBe('refused');
+  expect(await original()).toStrictEqual(before);
+});
+
+it('H26: a successful release cannot be repeated', async () => {
+  const { cancelUnknown, release, original } = await reopened();
+  await cancelUnknown();
+  expect(await release()).toEqual({ outcome: 'cancelled' });
+  const before = await original();
+  expect((await release()).outcome).toBe('refused');
+  expect(await original()).toStrictEqual(before);
+});
+
+it('H27: a register close refuses release without disarming it', async () => {
+  const { cancelUnknown, release, original } = await reopened();
+  await cancelUnknown();
+  const before = await original();
+  closingByRegister.set(registerId, new Promise(() => {}) as never);
+  try {
+    expect(await release()).toEqual({ outcome: 'refused', error: REGISTER_CLOSING });
+    expect(await original()).toStrictEqual(before);
+  } finally { closingByRegister.delete(registerId); }
+  expect(await release()).toEqual({ outcome: 'cancelled' });
+});
+
+it('H28: a closed session refuses release and keeps the original', async () => {
+  const { cancelUnknown, release, original } = await reopened();
+  await cancelUnknown();
+  await (await db.sessions.findOne(sessionId).exec())!.incrementalPatch({ status: 'closed' });
+  const before = await original();
+  expect(await release()).toEqual({ outcome: 'refused', error: REOPEN_SESSION_CLOSED });
+  expect(await original()).toStrictEqual(before);
+});
+
+it('H29: release cannot cancel a different intent on the original', async () => {
+  const { doc, legId, cancelUnknown, release, original } = await reopened();
+  await cancelUnknown();
+  await doc.incrementalModify(data => {
+    data.payments.find(payment => payment.id === legId)!.paymentIntentId = 'pi_other';
+    return data;
+  });
+  expect(await release()).toEqual({ outcome: 'refused', error: HOLD_RELEASE_NOT_SAVED });
+  const hold = (await original()).payments.find(payment => payment.id === legId);
+  expect(hold).toMatchObject({ paymentIntentId: 'pi_other', amountMinor: 100 });
+  expect(hold).not.toHaveProperty('holdCancelledMinor');
+});
+
+it('H30: a release whose write throws refuses, keeps the original, and stays armed', async () => {
+  const { doc, sale, leg, legId, cancelUnknown, release, original } = await reopened();
+  await cancelUnknown();
+  const latest = doc.getLatest(), modify = latest.incrementalModify.bind(latest);
+  vi.spyOn(latest, 'incrementalModify').mockImplementation(modify).mockImplementationOnce(async () => { throw new Error('write failed'); });
+    expect(await release()).toEqual({ outcome: 'refused', error: HOLD_RELEASE_NOT_SAVED });
+    expect(sale.current.error).toBe(HOLD_RELEASE_NOT_SAVED);
+    expect(sale.current.saving).toBe(false);
+    const hold = (await original()).payments.find(payment => payment.id === legId);
+    expect(hold).toMatchObject({ amountMinor: 100 });
+    expect(hold).not.toHaveProperty('holdCancelledMinor');
+    expect(leg().status).not.toBe('voided');
+  expect(await release()).toEqual({ outcome: 'cancelled' });
+  expect((await original()).payments.find(payment => payment.id === legId)).toMatchObject({ amountMinor: 0, holdCancelledMinor: 100 });
+});
+
+it('H31: park and resume forget an armed release', async () => {
+  const { sale, legId, cancelUnknown, release, original } = await reopened();
+  await cancelUnknown();
+  const id = sale.current.order.id;
+  await act(async () => { expect(await sale.current.park()).toBeNull(); });
+  await act(async () => { expect(await sale.current.resume(id)).toBeNull(); });
+  expect(await release()).toEqual({ outcome: 'refused', error: HOLD_RELEASE_UNCONFIRMED });
+  const hold = (await original()).payments.find(payment => payment.id === legId);
+  expect(hold).toMatchObject({ amountMinor: 100 });
+  expect(hold).not.toHaveProperty('holdCancelledMinor');
+  await cancelUnknown();
+  expect(await release()).toEqual({ outcome: 'cancelled' });
+  expect((await original()).payments.find(payment => payment.id === legId)).toMatchObject({ amountMinor: 0, holdCancelledMinor: 100 });
 });

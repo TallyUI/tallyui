@@ -96,8 +96,8 @@ export function TenderLedger({ sale, methods, closing = false, confirmVoid = fal
   const askedLeg = order.payments.find((leg) => leg.id === asking);
   const refund = order.payments.find((leg) => leg.id === askingRefund)?.partial;
   const asked = askedLeg && descriptorOf(askedLeg);
-  /** #1944: only a held leg whose void answered `unknown_payment` may be released locally, and only through the confirm. */
-  const releasable = (leg: Payment) => isHeld(leg) && !!leg.paymentIntentId && heldErrors[leg.id] === 'unknown_payment';
+  /** #1944, #1980: release an in-sale or reopened hold only through the confirm after an unknown_payment answer. */
+  const releasable = (leg: Payment) => (isHeld(leg) || isReopenedHold(leg)) && !!leg.paymentIntentId && heldErrors[leg.id] === 'unknown_payment';
   const releaseLeg = order.payments.find((leg) => leg.id === releasing);
   const question = askedLeg && (asked || isReopenedHold(askedLeg)) ? cancelLine(t, money, askedLeg, asked, true, askedLeg.amountMinor, legTitle(methods, askedLeg)) : undefined;
 
@@ -170,6 +170,23 @@ export function TenderLedger({ sale, methods, closing = false, confirmVoid = fal
     } finally { setHeldBusy((ids) => { const next = new Set(ids); next.delete(leg.id); return next; }); }
   };
 
+  const releaseReopened = async (leg: Payment) => {
+    setHeldBusy((ids) => new Set(ids).add(leg.id));
+    try {
+      if (beforeVoid) {
+        if (!claimVoid(order.id, leg.id)) return;
+        setVoiding((ids) => new Set(ids).add(leg.id));
+        try { if (await beforeVoid(leg) === false) return; } catch { return; } finally {
+          releaseVoid(order.id, leg.id);
+          setVoiding((ids) => { const next = new Set(ids); next.delete(leg.id); return next; });
+        }
+      }
+      const result = await sale.releaseReopenedHold({ legId: leg.id });
+      setHeldErrors((errors) => ({ ...errors, [leg.id]: undefined }));
+      try { afterVoid?.(leg, result.outcome === 'cancelled'); } catch { /* the host reports its own error */ }
+    } finally { setHeldBusy((ids) => { const next = new Set(ids); next.delete(leg.id); return next; }); }
+  };
+
   const legs = <View testID="tender-ledger" className="gap-1">
     {order.payments.length === 0 ? <Text className="text-muted-foreground">{t('pos_checkout.no_payments_yet')}</Text> : order.payments.map((leg) => {
       const status = legStatus(leg);
@@ -221,7 +238,7 @@ export function TenderLedger({ sale, methods, closing = false, confirmVoid = fal
           </> : null}
         </> : null}
         {held ? <>
-          <Text testID={`tender-leg-${leg.id}-unknown`}>{t('pos_checkout.server_leg_unknown')}</Text>
+          {!releasable(leg) ? <Text testID={`tender-leg-${leg.id}-unknown`}>{t('pos_checkout.server_leg_unknown')}</Text> : null}
           {leg.paymentIntentId && typeof provider?.driver.settle === 'function' ? <Pressable testID={`tender-leg-${leg.id}-check`} accessibilityRole="button" accessibilityLabel={t('pos_checkout.check_payment')}
             disabled={heldDisabled} accessibilityState={{ disabled: heldDisabled }} className="self-start min-h-11 justify-center px-2" onPress={async () => {
               setHeldErrors((errors) => ({ ...errors, [leg.id]: undefined }));
@@ -238,7 +255,8 @@ export function TenderLedger({ sale, methods, closing = false, confirmVoid = fal
             <Text className="text-destructive">{t('pos_checkout.cancel_payment')}</Text>
           </Pressable>
           {heldErrors[leg.id] !== undefined ? <Text testID={`tender-leg-${leg.id}-held-error`} className="text-sm text-destructive">{releasable(leg) ? t('pos_checkout.server_leg_unknown')
-            : heldErrors[leg.id] === 'already_captured' || heldErrors[leg.id] === 'payment_recorded' ? t('pos_checkout.held_void_already_taken') : t('pos_checkout.partial_void_failed', { reason: heldErrors[leg.id] })}</Text> : null}
+            : heldErrors[leg.id] === 'already_captured' || heldErrors[leg.id] === 'payment_recorded' ? t('pos_checkout.held_void_already_taken')
+            : heldErrors[leg.id] === 'declined' ? t('pos_checkout.held_void_declined') : t('pos_checkout.partial_void_failed', { reason: heldErrors[leg.id] })}</Text> : null}
           {releasable(leg) ? <Pressable testID={`tender-leg-${leg.id}-release`} accessibilityRole="button" accessibilityLabel={t('pos_checkout.release_payment')}
             disabled={heldDisabled} accessibilityState={{ disabled: heldDisabled }} className="self-start min-h-11 justify-center px-2" onPress={() => setReleasing(leg.id)}>
             <Text className="text-destructive">{t('pos_checkout.release_payment')}</Text>
@@ -263,7 +281,7 @@ export function TenderLedger({ sale, methods, closing = false, confirmVoid = fal
     {releaseLeg ? <ConfirmDialog testID="tender-leg-release-dialog" tone="destructive" title={t('pos_checkout.release_payment_question')}
       description={t('pos_checkout.release_payment_note', { intent: releaseLeg.paymentIntentId })} confirmLabel={t('pos_checkout.release_payment')}
       open={!taking && releasable(releaseLeg)} onOpenChange={(open) => { if (!open) setReleasing(null); }}
-      onConfirm={() => { if (releasable(releaseLeg)) void cancel(releaseLeg); }} /> : null}
+      onConfirm={() => { if (releasable(releaseLeg)) void (isReopenedHold(releaseLeg) ? releaseReopened(releaseLeg) : cancel(releaseLeg)); }} /> : null}
     {refund && askingRefund !== null ? <ConfirmDialog testID="tender-leg-partial-refund-dialog" tone="default" title={t('pos_checkout.partial_refund_question')}
       description={t('pos_checkout.partial_refund_note')} open={!taking} onOpenChange={(open) => { if (!open) setAskingRefund(null); }}
       confirmLabel={refund.reference ? t('pos_checkout.partial_refund_confirm', { taken: money(refund.chargedMinor), reference: refund.reference }) : t('pos_checkout.partial_refund_confirm_noref', { taken: money(refund.chargedMinor) })}
