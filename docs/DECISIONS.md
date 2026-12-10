@@ -8133,13 +8133,13 @@ interface OrderCreatePayload {
      - **Ruling.** Amended 2026-12-10 (Front desk, D3 of the slice 5 inventory), verbatim: "Translate at the moment of apply with the cashier's current locale, store the resulting string as given, a caller-supplied value always wins, and never re-translate a stored name on read (a receipt must show what was saved). Same for the pairing default 'Customer display'."
      - **Which names.**
        - `ChargeForm` sends a blank name as `t('pos_cart.fee')`, `t('common.shipping')` or `t('common.product')`. This is what WCPOS v2's `add-fee.tsx:71`, `add-shipping.tsx:73` and `add-misc-product.tsx:91` do.
-       - `CustomerDisplayPairing`'s `defaultName` falls back to `t('customer_display.default_name')` (slice 5g).
+       - `CustomerDisplayPairing`'s `defaultName` falls back to `t('customer_display.default_name')` once slice 5g lands (#2139).
      - **What follows.**
        - A stored name is in the language of whoever applied it, as in v2.
        - Nothing may compare a stored name against a default to detect "unnamed".
   - Tests keep rendering without a provider and asserting the English wording. Key-returning `t` mocks, which v2 uses in 317 files, are not adopted, because they leave the wording untested.
 - **Consequences.**
-  - No wire, storage or public API change in any slice; the refusal constants and `couponRefusal`'s English field keep their values.
+  - No wire, storage or public API change in any slice (point 8 changes only the language a default name is stored in, not any field or shape); the refusal constants and `couponRefusal`'s English field keep their values.
   - i18next and react-i18next stay `dependencies`, not peers. `useT` passes its own instance, so an app on another react-i18next major gets a working second copy at a bundle cost.
   - A server render without `locale` takes the server's locale; an SSR app must always pass `locale`. The provider page says so.
   - Plurals rely on `Intl.PluralRules`. Its support on the platform apps' Hermes versions is checked in slice 1.
