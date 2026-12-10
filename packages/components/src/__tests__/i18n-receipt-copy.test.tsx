@@ -71,7 +71,9 @@ const PATTERNS = [...WORDS.flatMap((word) => [`>${word}<`, `'${word}'`, `"${word
 
 /** The patterns left in `source` once its block comments (JSX `{/* … *\/}` too) and line comments are gone. */
 function literalsIn(source: string): string[] {
-  const code = source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/.*$/gm, '$1');
+  const code = source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/.*$/gm, '$1')
+    // Multi-line or padded JSX text (`<Text>\n  Close\n</Text>`) is matched as `>Close<`.
+    .replace(/>\s+/g, '>').replace(/\s+</g, '<');
   return PATTERNS.filter((pattern) => code.includes(pattern));
 }
 
@@ -167,6 +169,9 @@ describe('receipt copy catalogue', () => {
     expect(literalsIn('<Text>{`Cashier: ${name}`}</Text>')).toEqual(['`Cashier: ${']);
     // `//` inside code (a template, a URL) is not a comment start, so what follows on the line is still scanned.
     expect(literalsIn("const u = `${a}//${b}`; <Text>{'Total'}</Text>")).toEqual(["'Total'"]);
+    // JSX text on its own lines, or padded with spaces, is still caught.
+    expect(literalsIn('<Text>\n  Close\n</Text>')).toEqual(['>Close<']);
+    expect(literalsIn('<Text> Download PDF </Text>')).toEqual(['>Download PDF<']);
   });
 });
 
@@ -300,6 +305,7 @@ describe.each([
     expect(screen.getByTestId('receipt-template-select').getAttribute('aria-label')).toBe(w('print_sheet.template'));
     expect(text('print-sheet-printer')).toBe(w('print_sheet.printer') + w('print_sheet.browser_dialog'));
     expect(text('receipt-close-button')).toBe(w('common.close'));
+    expect(screen.getByTestId('receipt-dialog-close').getAttribute('aria-label')).toBe(w('common.close'));
     expect(text('receipt-email-button')).toBe(w('receipt.email_receipt'));
     expect(text('receipt-download-pdf-button')).toBe(w('receipt.download_pdf'));
     expect(text('receipt-print-button')).toBe(w('receipt.print_receipt'));

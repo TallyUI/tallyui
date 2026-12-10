@@ -219,7 +219,7 @@ export function ReceiptSheet({ open, onOpenChange, title, templates, templateId,
   const onEmailPress = email ? () => { setSent(null); setEmailOpen((was) => !was); } : onEmail;
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent side="right" testID="receipt-dialog" className="flex-col" showClose>
+      <DialogContent side="right" testID="receipt-dialog" className="flex-col" showClose closeLabel={t('common.close')}>
         <DialogHeader>
           {/* v2 titles a refund document "Refund receipt"; TallyUI's app passes `title` for that. */}
           <DialogTitle>{title ?? t('common.receipt')}</DialogTitle>
