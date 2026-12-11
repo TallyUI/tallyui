@@ -185,7 +185,7 @@ export function MovementSheet({ register, type, currency, registerName, onDone, 
               />
             </Input>
             {keypad && (
-              <Keypad testID="movement-keypad" rows={decimalRows(digits, separator)}
+              <Keypad testID="movement-keypad" rows={decimalRows(t, digits, separator)}
                 onPress={(key) => editAmount((a) => typeDecimal(a, key, digits, separator, format))} />
             )}
           </>
