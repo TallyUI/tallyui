@@ -142,7 +142,7 @@ export function CustomerForm({
   values,
   onChangeField,
   onSubmit,
-  submitLabel = 'Save Customer',
+  submitLabel,
   showAddress = true,
   addresses,
   onChangeAddresses,
@@ -161,27 +161,27 @@ export function CustomerForm({
     <View className={cn('gap-3 p-4', className)} {...viewProps}>
       <View className="flex-row gap-3">
         <View className="flex-1">
-          <FormField label={t('common.first_name')} value={values.firstName} onChangeText={(v) => onChangeField('firstName', v)} placeholder="First name" />
+          <FormField label={t('common.first_name')} value={values.firstName} onChangeText={(v) => onChangeField('firstName', v)} placeholder={t('customer_form.first_name_placeholder')} />
         </View>
         <View className="flex-1">
-          <FormField label={t('common.last_name')} value={values.lastName} onChangeText={(v) => onChangeField('lastName', v)} placeholder="Last name" />
+          <FormField label={t('common.last_name')} value={values.lastName} onChangeText={(v) => onChangeField('lastName', v)} placeholder={t('customer_form.last_name_placeholder')} />
         </View>
       </View>
-      <FormField label={t('common.email')} value={values.email} onChangeText={(v) => onChangeField('email', v)} placeholder="email@example.com" keyboardType="email-address" />
+      <FormField label={t('common.email')} value={values.email} onChangeText={(v) => onChangeField('email', v)} placeholder={t('customer_form.email_placeholder')} keyboardType="email-address" />
       {emailError ? <Text role="alert" testID={`${id}-email-error`} className="text-xs text-destructive">{emailError}</Text> : null}
-      <FormField label={t('common.phone')} value={values.phone} onChangeText={(v) => onChangeField('phone', v)} placeholder="Phone number" keyboardType="phone-pad" />
+      <FormField label={t('common.phone')} value={values.phone} onChangeText={(v) => onChangeField('phone', v)} placeholder={t('customer_form.phone_placeholder')} keyboardType="phone-pad" />
       {showCompany && <FormField label={t('common.company')} value={values.company ?? ''} onChangeText={(v) => onChangeField('company', v)} />}
       {taxIds && <TaxIdSection id={id} {...taxIds} />}
       {addresses && onChangeAddresses ? (
         <AddressEditor value={addresses} onChange={onChangeAddresses} countries={countries} statesFor={statesFor}
           defaultCountry={defaultCountry} testID={`${id}-addresses`} />
       ) : (
-        showAddress && <FormField label="Address" value={values.address} onChangeText={(v) => onChangeField('address', v)} placeholder="Street address" multiline />
+        showAddress && <FormField label={t('customer_form.address')} value={values.address} onChangeText={(v) => onChangeField('address', v)} placeholder={t('customer_form.address_placeholder')} multiline />
       )}
 
       {onSubmit && (
         <Pressable onPress={onSubmit} className="items-center rounded-lg bg-primary px-4 py-3">
-          <Text className="text-sm font-semibold text-primary-foreground">{submitLabel}</Text>
+          <Text className="text-sm font-semibold text-primary-foreground">{submitLabel ?? t('customer_form.save_customer')}</Text>
         </Pressable>
       )}
     </View>
