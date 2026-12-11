@@ -30,7 +30,7 @@ The non-cash tender inputs sit under an "Other tenders" toggle, which is closed 
 
 `notices` takes what only the host knows, as WCPOS v2's count pane shows it under those rows: typically a `Notice` for records not yet on the server (the closure carries them) and one for carts still open. RegisterCount does not compute either.
 
-`approve` receives the count Close would use. For a store-verified approval (ADR-082), return the store's opaque `approval` and the `approvedVariance` your approval route was given (read it with `register.actions.closureVariance(counted)`); both go to `closeSession`, whose gate refuses a close whose variance has moved since. If the count is edited while `approve` is pending, or the gate refuses, Close shows `APPROVAL_REQUIRED_TEXT` and asks again on the next press. A zero-argument `approve` still works.
+`approve` receives the count Close would use. For a store-verified approval (ADR-082), return the store's opaque `approval` and the `approvedVariance` your approval route was given (read it with `register.actions.closureVariance(counted)`); both go to `closeSession`, whose gate refuses a close whose variance has moved since. If the count is edited while `approve` is pending, or the gate refuses, Close shows the `register_count.approval_required` refusal (in English, `APPROVAL_REQUIRED_TEXT`) and asks again on the next press. A zero-argument `approve` still works.
 
 ## Props
 
@@ -38,7 +38,7 @@ The non-cash tender inputs sit under an "Other tenders" toggle, which is closed 
 |------|------|---------|-------------|
 | `register` | `ReturnType<typeof useRegisterSession>` | required | Session, expected amounts, blind state, variance threshold, and back-to-selling and close actions |
 | `currency` | `string` | required | ISO 4217 code used for denomination faces, parsing, and display |
-| `approve` | `(input: { counted: Record<string, number> }) => Promise<{ approvedBy: string; approvedByName?: string; approval?: string; approvedVariance?: Record<string, number> } \| null>` | --- | Requested above `register.varianceThreshold` with the count; `null` refuses without changing the count, omission refuses with `APPROVAL_REQUIRED_TEXT`, and the approval fields are passed to `closeSession` |
+| `approve` | `(input: { counted: Record<string, number> }) => Promise<{ approvedBy: string; approvedByName?: string; approval?: string; approvedVariance?: Record<string, number> } \| null>` | --- | Requested above `register.varianceThreshold` with the count; `null` refuses without changing the count, omission refuses with `register_count.approval_required` (in English, `APPROVAL_REQUIRED_TEXT`), and the approval fields are passed to `closeSession` |
 | `onPrint` | `() => void \| Promise<void>` | --- | The host's Z-report print, as `ClosureSheet`'s; awaited after a successful close; a print failure is the host's to show |
 | `failureText` | `string` | --- | Shown instead of the store's message when closing the register or going back to selling fails; `approve` and `onPrint` failures, and the approval-required and sale-in-progress refusals, keep their own text |
 | `registerName` | `string` | --- | Names the register in the title; without it the title stays "Count the drawer" |
