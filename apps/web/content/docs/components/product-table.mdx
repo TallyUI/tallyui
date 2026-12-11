@@ -24,7 +24,7 @@ import type { ProductSort } from '@tallyui/pos';
 
 Under a `ConnectorProvider`, the default columns are Name, SKU, Barcode, Price, Stock and Category. Prices use the resolved sale price or the lowest variant price. Stock uses the provider's reconciled overlay. Unsellable products are hidden by default.
 
-Press a sortable header to cycle through ascending, descending and no sort. The header stays above the virtualised rows. Supply `sort` and `onSortChange` to control sorting; `sort={null}` means no sort. With `sortItems={false}`, the header reports sort changes while rows retain the supplied order.
+Press a sortable header to cycle through ascending, descending and no sort. The sorted column shows an up chevron when ascending and a down chevron when descending. The header stays above the virtualised rows. Supply `sort` and `onSortChange` to control sorting; `sort={null}` means no sort. With `sortItems={false}`, the header reports sort changes while rows retain the supplied order.
 
 ## Props
 
