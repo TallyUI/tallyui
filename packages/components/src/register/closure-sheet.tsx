@@ -103,7 +103,7 @@ export function ClosureSheet({ register, currency, onPrint, onDone }: ClosureShe
           style={{ opacity, transform: [{ scale }] }}
           className="bg-success/10 h-10 w-10 items-center justify-center rounded-full"
         >
-          <Text className="text-success text-lg font-bold" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+          <Text className="text-success text-lg font-bold" aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
             {'✓'}
           </Text>
         </Animated.View>

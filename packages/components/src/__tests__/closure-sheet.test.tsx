@@ -318,6 +318,7 @@ it('renders nothing before any session has closed', async () => {
 it('the completion checkmark appears at once under reduced motion', async () => {
   await closeWithCount(10000);
   await renderClosure();
+  expect(screen.getByText('✓').getAttribute('aria-hidden')).toBe('true');
   await waitFor(() => expect(screen.getByTestId('closure-check').style.opacity).toBe('1'));
 });
 

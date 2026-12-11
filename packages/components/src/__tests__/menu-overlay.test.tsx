@@ -57,6 +57,7 @@ describe.each([
     expect(scrim.parentElement).toBe(screen.getByTestId('host'));
     expect(scrim.nextElementSibling).toBe(contentNode());
     expect(scrim.getAttribute('tabindex')).toBe('-1');
+    expect(scrim.getAttribute('aria-hidden')).toBe('true');
   });
 
   it('(b) a press on the overlay closes the menu', () => {

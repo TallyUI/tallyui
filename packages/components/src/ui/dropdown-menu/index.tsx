@@ -29,9 +29,9 @@ const DropdownMenuContent = React.forwardRef<
   return (
     <DropdownMenuPrimitive.Portal>
       {overlay ? (
-        // focusable={false}: RN Pressable defaults it to true on Android, where accessible={false} alone leaves a TalkBack and hardware-keyboard stop (#2013, #2042)
+        // focusable={false}: RN Pressable defaults it to true on Android, where accessible={false} alone leaves a TalkBack and hardware-keyboard stop (#2013, #2042). aria-hidden: react-native-web drops accessibilityElementsHidden, so the web needs it to hide the overlay from screen readers.
         <DropdownMenuPrimitive.Overlay testID={overlayTestID} style={overlayStyle}
-          tabIndex={-1} focusable={false} accessible={false} importantForAccessibility="no" accessibilityElementsHidden />
+          tabIndex={-1} focusable={false} accessible={false} importantForAccessibility="no" aria-hidden accessibilityElementsHidden />
       ) : null}
       <DropdownMenuPrimitive.Content
         ref={ref}
