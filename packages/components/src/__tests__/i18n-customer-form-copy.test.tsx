@@ -42,6 +42,15 @@ describe('CustomerForm copy', () => {
     expect(screen.queryByText('Enregistrer le client')).toBeNull();
   });
 
+  it('F3 keeps an explicitly empty submit label instead of the translation', () => {
+    const { container } = render(<I18nProvider locale="fr" resources={fr}>
+      <CustomerForm values={values} onChangeField={() => {}} onSubmit={() => {}} submitLabel="" />
+    </I18nProvider>);
+
+    expect(screen.queryByText('Enregistrer le client')).toBeNull();
+    expect(container.querySelector('div[tabindex="0"]')?.textContent).toBe('');
+  });
+
   it('E1 keeps the English copy without a provider', () => {
     render(<CustomerForm values={values} onChangeField={() => {}} onSubmit={() => {}} />);
 
