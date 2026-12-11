@@ -28,6 +28,8 @@ A Note field, shown blind or not, sends the cashier's explanation of any differe
 
 The non-cash tender inputs sit under an "Other tenders" toggle, which is closed by default and shown only when the session expects a non-cash tender.
 
+`notices` takes what only the host knows, as WCPOS v2's count pane shows it under those rows: typically a `Notice` for records not yet on the server (the closure carries them) and one for carts still open. RegisterCount does not compute either.
+
 `approve` receives the count Close would use. For a store-verified approval (ADR-082), return the store's opaque `approval` and the `approvedVariance` your approval route was given (read it with `register.actions.closureVariance(counted)`); both go to `closeSession`, whose gate refuses a close whose variance has moved since. If the count is edited while `approve` is pending, or the gate refuses, Close shows `APPROVAL_REQUIRED_TEXT` and asks again on the next press. A zero-argument `approve` still works.
 
 ## Props
@@ -42,4 +44,5 @@ The non-cash tender inputs sit under an "Other tenders" toggle, which is closed 
 | `registerName` | `string` | --- | Names the register in the title; without it the title stays "Count the drawer" |
 | `description` | `string` | --- | Muted line under the title; hidden when absent |
 | `onCancel` | `() => void` | --- | Shows Cancel to the left of Close; the host closes the sheet without changing the session |
+| `notices` | `ReactNode` | --- | The host's notices, rendered after the notes-and-coins and Other tenders rows and before Close, blind or not; nothing is rendered when absent |
 | `className` | `string` | --- | Override container styles |
