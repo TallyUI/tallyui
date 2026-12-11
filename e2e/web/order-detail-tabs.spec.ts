@@ -3,7 +3,7 @@ import { test, expect, type Page } from '@playwright/test';
 // Desktop Chrome's default size, and the phone size address-editor.spec.ts uses.
 const SIZES = [{ width: 1280, height: 720 }, { width: 360, height: 640 }];
 
-/** The View tab's order total and its actions row (the demo passes onReceipt, onSync and onClose). */
+/** The View tab's order total and the actions row pinned under the tabs by RecordTabs' `footer`. */
 async function expectView(page: Page, total = '$113.62') {
   await expect(page.getByRole('tab', { name: 'View' })).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByText(total, { exact: true })).toBeVisible();
@@ -35,7 +35,8 @@ for (const size of SIZES) {
       const customer = json.getByTestId('record-tabs-json-toggle-root.customer');
       await expect(customer).toHaveAttribute('aria-expanded', 'false');
       await expect(json.getByText('"email":', { exact: true })).toHaveCount(0);
-      await expect(page.getByTestId('order-detail-actions')).toBeHidden();
+      await expect(page.getByTestId('order-detail-actions')).toBeVisible();
+      await expect(page.getByTestId('order-detail-close')).toBeVisible();
 
       await customer.click();
       await expect(customer).toHaveAttribute('aria-expanded', 'true');
@@ -71,6 +72,7 @@ for (const size of SIZES) {
       await page.goto('/pos/order-detail');
       await page.getByRole('tab', { name: 'Edit' }).click();
       const panel = page.getByTestId('record-tabs-panel-edit');
+      await expect(page.getByTestId('order-detail-close')).toBeVisible();
       const status = panel.getByTestId('order-edit-form-status');
       await expect(status.getByTestId('order-edit-form-status-value')).toHaveText('Pending');
 

@@ -15,6 +15,7 @@ import { OrderList } from '../order/order-list';
 import { ProductGrid } from '../product/product-grid';
 import { ProductList } from '../product/product-list';
 import { ProductTable } from '../product/product-table';
+import { RecordTabs } from '../record/record-tabs';
 import { RegisterOpenClose } from '../register/register-open-close';
 import { Catalogue } from '../sale/catalogue';
 import { NavDrawer } from '../shell/nav-drawer';
@@ -48,6 +49,7 @@ const components: [string, string[], (props: Record<string, ReactNode>) => React
     <Catalogue products={[]} traits={wooProductTraits} currency="EUR" onSelect={vi.fn()} lastSyncedAt={null} loading={false} showViewToggle {...props} />
   )],
   ['RegisterOpenClose', ['cashCountSlot', 'notesSlot'], props => <RegisterOpenClose isOpen {...props} />],
+  ['RecordTabs', ['footer'], props => <RecordTabs json={null} tabs={[]} {...props} />],
   ['ConfirmDialog', ['description'], props => (
     <><ConfirmDialog testID="del" title="Delete it?" confirmLabel="Delete" open onConfirm={vi.fn()} {...props} /><PortalHost /></>
   )],

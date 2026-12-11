@@ -27,6 +27,25 @@ function ownClassName(node: Element) {
 }
 
 describe('RecordTabs', () => {
+  it('draws the footer under every tab, outside the panels', () => {
+    render(<RecordTabs json={order} tabs={[{ value: 'view', label: 'View', content: <Text>view body</Text> }]} footer={<Text>pinned</Text>} />);
+    const footer = screen.getByTestId('record-tabs-footer');
+    expect(footer.textContent).toContain('pinned');
+    expect(footer.closest('[role="tabpanel"]')).toBeNull();
+    fireEvent.click(screen.getByTestId('record-tabs-tab-json'));
+    expect(isHidden(screen.getByText('view body'))).toBe(true);
+    expect(document.body.contains(screen.getByText('pinned'))).toBe(true);
+    expect(screen.getByText('pinned').closest('[role="tabpanel"]')).toBeNull();
+    fireEvent.click(screen.getByTestId('record-tabs-tab-view'));
+    expect(isHidden(screen.getByText('view body'))).toBe(false);
+    expect(document.body.contains(screen.getByText('pinned'))).toBe(true);
+  });
+
+  it('draws no footer without one', () => {
+    render(<RecordTabs json={order} tabs={[]} />);
+    expect(screen.queryByTestId('record-tabs-footer')).toBeNull();
+  });
+
   it('passes copyText to the JSON tab', () => {
     const copyText = vi.fn();
     render(<RecordTabs tabs={[{ value: 'view', label: 'View', content: <Text>V</Text> }]} json={order} copyText={copyText} />);

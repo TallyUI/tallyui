@@ -174,6 +174,8 @@ export {
   type OrderDetailLineItem,
   type OrderDetailTaxLine,
   type OrderDetailMetaPart,
+  OrderDetailActions,
+  type OrderDetailActionsProps,
   OrderEditForm,
   type OrderEditFormProps,
   type OrderEditRow,
