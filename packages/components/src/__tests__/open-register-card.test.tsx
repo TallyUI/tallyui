@@ -42,7 +42,7 @@ it('prefills the configured float, offers the last count, shows variance only wh
   );
   await waitFor(() => expect(screen.getByTestId('open-register-chip-last')).toBeTruthy());
   // The Front desk review (2026-09-28): the amount field had no visible label. Followup (2026-09-28,
-  // medusapos): the label names the currency too, matching MovementSheet's "Amount (€)".
+  // medusapos): the label names the currency too, as MovementSheet's amount field shows the currency symbol.
   expect(screen.getByTestId('open-register-amount-label').textContent).toBe('Cash in the drawer (€)');
   expect(screen.getByTestId('open-register-amount').getAttribute('aria-label')).toBe(
     'Cash in the drawer (€)',
