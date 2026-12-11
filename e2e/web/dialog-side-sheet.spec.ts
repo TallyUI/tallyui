@@ -45,7 +45,6 @@ for (const size of SIZES) {
       await page.goto('/pos/sale-note');
       await page.getByRole('button', { name: 'Add Shirt', exact: true }).click();
       await page.getByTestId('cart-foot-more').click();
-      await page.getByRole('menuitem', { name: 'Order details' }).click();
       const sheet = page.getByTestId('order-note-sheet');
       await expect(sheet).toBeVisible();
       await expect.poll(async () => Math.abs((await sheet.boundingBox())!.x), { message: 'left edge' }).toBeLessThanOrEqual(1);

@@ -3,7 +3,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { formatMoney, type ServerCapabilities, type StoreSettings } from '@tallyui/core';
 import { PortalHost } from '@tallyui/primitives';
 import { Cart } from '../sale/cart';
-import { click, SaleHarness, sale } from './sale-harness';
+import { SaleHarness, sale } from './sale-harness';
 
 const settings: StoreSettings = { currency: 'EUR', pricesIncludeTax: false,
   taxRatesPpm: { default: 190000, standard: 190000 }, taxRateCodes: { standard: 'standard' },
@@ -24,8 +24,7 @@ function seed(caps: ServerCapabilities = capabilities, store = settings, taxDisp
 }
 
 function openDetails() {
-  click('More actions');
-  fireEvent.click(screen.getByRole('menuitem', { name: 'Order details' }));
+  fireEvent.click(screen.getByTestId('cart-foot-more'));
   return within(screen.getByTestId('order-note-sheet'));
 }
 

@@ -20,7 +20,9 @@ export interface CartFootAction {
 export interface CartFootProps {
   total: Money;
   onCheckout: () => void;
-  /** The ⋮ menu's items; the ⋮ is left out when there are none. */
+  /** v2's ⋮ target, e.g. an 'Order details' that opens the app's sheet. With no `actions`, the ⋮ calls it directly: no menu, the ⋮ is named by its label and has `aria-haspopup="dialog"`. With `actions`, it is the menu's first item. */
+  more?: CartFootAction;
+  /** The ⋮ menu's other items; the ⋮ is left out when neither more nor actions are supplied. */
   actions?: readonly CartFootAction[];
   /** v2's note row above the buttons: hidden when the text is empty; pressing it calls onPress (the app opens its note editor). */
   note?: { text: string; onPress: () => void };
@@ -39,22 +41,27 @@ function ActionShortcut({ shortcut, run }: { shortcut: ShortcutId; run: () => vo
 
 /**
  * The cart's foot: a ⋮ menu of the host's actions beside one "Checkout {total}" button, as in WCPOS v2.
- * v2's ⋮ opens its Order details sheet; here the host passes the items, so it can pass one that opens its own sheet.
+ * The ⋮ opens `more` directly when it is alone, or lists it first in the menu with the host's actions.
  *
  * ```tsx
  * <CartFoot total={total} onCheckout={startCheckout} actions={[{ label: 'Void', onPress: voidSale, destructive: true }]} />
  * ```
  */
-export function CartFoot({ total, onCheckout, actions = [], note, disabled = false, locale, className }: CartFootProps) {
+export function CartFoot({ total, onCheckout, more, actions = [], note, disabled = false, locale, className }: CartFootProps) {
+  const items = more ? [more, ...actions] : actions;
+  const direct = more !== undefined && actions.length === 0;
   const formatMoney = useFormatMoney();
   const [open, setOpen] = React.useState(false);
+  const menuOpen = open && !direct;
   const trigger = React.useRef<View>(null);
   const menu = React.useRef<View>(null);
   useShortcut('sale.checkout', onCheckout, { enabled: !disabled });
 
+  React.useEffect(() => { if (direct) setOpen(false); }, [direct]);
+
   // Web keyboard: focus moves to the first item on open; Escape closes and hands focus back to the ⋮.
   React.useEffect(() => {
-    if (!open || Platform.OS !== 'web' || typeof document === 'undefined') return;
+    if (!menuOpen || Platform.OS !== 'web' || typeof document === 'undefined') return;
     (menu.current as unknown as HTMLElement | null)?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
@@ -63,17 +70,17 @@ export function CartFoot({ total, onCheckout, actions = [], note, disabled = fal
     };
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
-  }, [open]);
+  }, [menuOpen]);
 
   return (
     <View className={cn('gap-2', className)}>
-      {actions.map((action, index) => action.shortcut ? <ActionShortcut key={index} shortcut={action.shortcut}
+      {items.map((action, index) => action.shortcut ? <ActionShortcut key={index} shortcut={action.shortcut}
         run={() => { setOpen(false); action.onPress(); }} /> : null)}
       {note ? <CartNoteRow text={note.text} onPress={note.onPress} /> : null}
-      {open && actions.length > 0 ? (
+      {menuOpen && items.length > 0 ? (
         <View ref={menu} role="menu" aria-label={MENU_LABEL} testID="cart-foot-menu"
           className="rounded-md border border-border bg-card p-1">
-          {actions.map((action, index) => {
+          {items.map((action, index) => {
             const run = () => { setOpen(false); action.onPress(); };
             return <Pressable key={index} role="menuitem" className="min-h-11 justify-center rounded-sm px-3 py-2"
               onPress={run} {...spacePressProps(run)}>
@@ -83,9 +90,10 @@ export function CartFoot({ total, onCheckout, actions = [], note, disabled = fal
         </View>
       ) : null}
       <View className="flex-row gap-3">
-        {actions.length > 0 ? (
-          <Pressable ref={trigger} accessibilityRole="button" accessibilityLabel={MENU_LABEL} aria-haspopup="menu"
-            aria-expanded={open} testID="cart-foot-more" onPress={() => setOpen((value) => !value)}
+        {items.length > 0 ? (
+          <Pressable ref={trigger} accessibilityRole="button" accessibilityLabel={direct ? more.label : MENU_LABEL}
+            aria-haspopup={direct ? 'dialog' : 'menu'} aria-expanded={direct ? undefined : menuOpen} testID="cart-foot-more"
+            onPress={() => direct ? more.onPress() : setOpen((value) => !value)}
             className="h-11 w-11 self-center items-center justify-center rounded-md border border-border bg-card">
             <Text className="text-lg text-foreground">⋮</Text>
           </Pressable>

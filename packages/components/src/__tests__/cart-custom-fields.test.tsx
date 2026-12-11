@@ -15,8 +15,7 @@ function seed(noteSheet: { customFields?: boolean; onPrint?: () => void }, tende
 }
 
 function openDetails() {
-  click('More actions');
-  fireEvent.click(screen.getByRole('menuitem', { name: 'Order details' }));
+  fireEvent.click(screen.getByTestId('cart-foot-more'));
   return within(screen.getByTestId('order-note-sheet'));
 }
 

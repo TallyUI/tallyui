@@ -18,8 +18,7 @@ function seed(mode?: 'optional' | 'required', orderCreate = 13, checkout = true,
 }
 
 function openDetails() {
-  click('More actions');
-  fireEvent.click(screen.getByRole('menuitem', { name: 'Order details' }));
+  fireEvent.click(screen.getByTestId('cart-foot-more'));
   return within(screen.getByTestId('order-note-sheet'));
 }
 
@@ -78,7 +77,7 @@ it('R6 Pay directs staff to Order details until the required reason is entered',
   click('Close'); pay();
   expect(onCheckout).not.toHaveBeenCalled();
   expect(screen.getByTestId(alertId).textContent).toBe('Add the exemption reason in Order details before payment.');
-  click('Order details');
+  fireEvent.click(screen.getByTestId('cart-tax-exempt-reason-details'));
   change(reasonId, 'Charity'); click('Close');
   expect(screen.queryByTestId(alertId)).toBeNull();
   pay(); expect(onCheckout).toHaveBeenCalledTimes(1);
@@ -167,7 +166,7 @@ it('R11 opens Order details with the saved reason and certificate', { timeout: 2
 it('R12 clearing a previously supplied reason waits for Pay to show the alert again', { timeout: 20_000 }, () => {
   seed('required'); openDetails(); toggle(); click('Close'); pay();
   expect(screen.getByTestId(alertId)).toBeTruthy();
-  click('Order details'); change(reasonId, 'Charity'); click('Close');
+  fireEvent.click(screen.getByTestId('cart-tax-exempt-reason-details')); change(reasonId, 'Charity'); click('Close');
   expect(screen.queryByTestId(alertId)).toBeNull();
   openDetails(); change(reasonId, ''); click('Close');
   expect(screen.queryByTestId(alertId)).toBeNull();

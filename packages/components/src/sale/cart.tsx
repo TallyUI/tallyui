@@ -57,12 +57,14 @@ export function Cart({ sale, taxLabel, taxDisplay = 'itemized', canEditPrice = f
      * `couponDiscountMinor` so the Discount row does not count them twice. Default `true`. */
     orderDiscountChips?: boolean;
     /** Swaps the Cash and Card terminal row for v2's foot, `CartFoot`: "Checkout {total}" calls `onCheckout`, and the
-     * ⋮ menu lists `actions`, with `note` above the buttons. Absent: the Cash and Card terminal row. */
+     * ⋮ lists `actions` in a menu (with `noteSheet`'s Order details first; with Order details alone the ⋮ opens it directly),
+     * with `note` above the buttons. Absent: the Cash and Card terminal row. */
     checkout?: { onCheckout: () => void; actions?: readonly CartFootAction[]; note?: { text: string; onPress: () => void } };
     /** WCPOS v2's checkout title: while `sale.stage` is tender, the order reference, customer (or Guest), day and time sit above the lines. Set `hour12` to override the locale's clock. Default `false`. */
     checkoutTitle?: boolean | { hour12?: boolean };
-    /** v2's note editing, owned by the Cart: the ⋮ menu gains "Order details" (first), which opens `OrderNoteSheet`
-     * on `sale.order.note`, and the note row above the buttons shows that note and opens the sheet too. `label`
+    /** v2's note editing, owned by the Cart: the ⋮ gains "Order details", which opens `OrderNoteSheet`
+     * on `sale.order.note` (the ⋮ opens it at once when there are no `checkout.actions`, else it is the menu's first
+     * item), and the note row above the buttons shows that note and opens the sheet too. `label`
      * names the note (default "Customer note"; a platform whose note the customer never sees passes its own, e.g.
      * "Order note"). Needs `checkout`; when given, it replaces `checkout.note`. With `tenderLedger`, an "Order details"
      * button under the ledger opens the same sheet while the sale is in tender.
@@ -325,7 +327,7 @@ export function Cart({ sale, taxLabel, taxDisplay = 'itemized', canEditPrice = f
         <Text accessibilityRole="alert" testID="cart-tax-exempt-reason-alert" className="text-destructive">
           {noteSheet ? t('pos_cart.exempt_reason_in_details') : t('pos_cart.exempt_reason_needed')}
         </Text>
-        {noteSheet && !(tenderLedger && sale.stage.kind === 'tender') ? <Pressable accessibilityRole="button" onPress={() => onNoteOpenChange(true)} className="min-h-11 justify-center">
+        {noteSheet && !(tenderLedger && sale.stage.kind === 'tender') ? <Pressable accessibilityRole="button" testID="cart-tax-exempt-reason-details" onPress={() => onNoteOpenChange(true)} className="min-h-11 justify-center">
           <Text className="text-primary">{t('pos_cart.order_details')}</Text>
         </Pressable> : null}
       </> : null}
@@ -335,7 +337,7 @@ export function Cart({ sale, taxLabel, taxDisplay = 'itemized', canEditPrice = f
           <Text className="text-primary">{t('pos_cart.order_details')}</Text>
         </Pressable> : null}
       </> : checkout ? <CartFoot total={money(totals.totalMinor)} onCheckout={() => payWithReason(checkout.onCheckout)}
-        actions={noteSheet ? [{ label: t('pos_cart.order_details'), onPress: () => onNoteOpenChange(true) }, ...(checkout.actions ?? [])] : checkout.actions}
+        more={noteSheet ? { label: t('pos_cart.order_details'), onPress: () => onNoteOpenChange(true) } : undefined} actions={checkout.actions}
         note={noteSheet ? { text: order.note, onPress: () => onNoteOpenChange(true) } : checkout.note} disabled={!order.lineItems.length} /> : <View className="flex-row gap-3">
         <Pressable accessibilityRole="button" disabled={!order.lineItems.length} onPress={() => payWithReason(() => sale.startTender('cash'))} className={pay}>
           <Text className="text-center font-semibold text-primary-foreground">{t('common.cash')}</Text>

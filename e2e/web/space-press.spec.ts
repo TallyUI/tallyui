@@ -146,16 +146,31 @@ test.describe('Space presses the components (#2073)', () => {
     await expect(tea).toHaveAttribute('aria-checked', 'true');
   });
 
-  test('K12: Space runs a cart menu item', async ({ page }) => {
+  test('K12: Space on the cart ⋮ opens Order details', async ({ page }) => {
     await page.goto('/pos/sale-note');
     await page.getByRole('button', { name: 'Add Shirt', exact: true }).click();
-    await page.getByTestId('cart-foot-more').click();
-    const details = page.getByRole('menuitem', { name: 'Order details' });
-    await expect(details).toBeVisible();
+    await page.getByTestId('cart-foot-more').focus();
     await expect(page.getByTestId('order-tax-exempt-switch')).toHaveCount(0);
-    await details.focus();
     await page.keyboard.press(' ');
     await expect(page.getByTestId('order-tax-exempt-switch')).toBeVisible();
+  });
+
+  test('K12b: with checkout actions the cart ⋮ is a menu; Space runs an item, Escape hands focus back', async ({ page }) => {
+    await page.goto('/pos/sale-note?void=1');
+    await page.getByRole('button', { name: 'Add Shirt', exact: true }).click();
+    const trigger = page.getByTestId('cart-foot-more');
+    await expect(trigger).toHaveAttribute('aria-haspopup', 'menu');
+    await trigger.click();
+    await expect(page.getByRole('menuitem', { name: 'Order details' })).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('menu')).toHaveCount(0);
+    await expect(trigger).toBeFocused();
+    await trigger.click();
+    const voidItem = page.getByRole('menuitem', { name: 'Void' });
+    await voidItem.focus();
+    await page.keyboard.press(' ');
+    await expect(page.getByTestId('sale-note-void-requested')).toBeVisible();
+    await expect(page.getByRole('menu')).toHaveCount(0);
   });
 
   test('K13: Space selects an open-sale tab', async ({ page }) => {

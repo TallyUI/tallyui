@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
-import { Stack } from 'expo-router';
+import { Stack, useLocalSearchParams } from 'expo-router';
 import { Cart } from '@tallyui/components';
 import { medusaConnector } from '@tallyui/connector-medusa';
 import { TaxProvider, catalogueEntries, taxProviderProps, useSale } from '@tallyui/pos';
@@ -15,9 +15,12 @@ const entries = catalogueEntries([
 ], traits);
 
 function Sale() {
+  // ?void=1 gives the cart a checkout action, so the ⋮ is a menu (Order details, Void).
+  const { void: voidParam } = useLocalSearchParams<{ void?: string }>();
   // v2 screens/v2/note.jpg: Order details carries the Tax exempt switch and Custom fields under the note.
   const sale = useSale(settings, { registerId: 'demo-register', cashierRef: 'demo-cashier', capabilities: { orderCreate: 7, taxExempt: true } });
   const [printRequested, setPrintRequested] = useState(false);
+  const [voidRequested, setVoidRequested] = useState(false);
   return <View className="flex-1">
     <View className="flex-row flex-wrap gap-2 p-3">
       {entries.map((entry) => <Pressable key={entry.variant.id} accessibilityRole="button"
@@ -27,8 +30,11 @@ function Sale() {
       </Pressable>)}
     </View>
     {printRequested ? <Text testID="sale-note-print-requested" className="px-3 text-foreground">Print pressed: a host opens this sale's receipt here.</Text> : null}
+    {voidRequested ? <Text testID="sale-note-void-requested" className="px-3 text-foreground">Void pressed: a host voids this sale here.</Text> : null}
     {/* Checkout is sale-charges' subject; this screen is the note's. */}
-    <Cart sale={sale} showTotal={false} checkout={{ onCheckout: () => {} }} noteSheet={{ customFields: true, json: true, onPrint: () => setPrintRequested(true) }} />
+    <Cart sale={sale} showTotal={false} checkout={voidParam === '1'
+      ? { onCheckout: () => {}, actions: [{ label: 'Void', destructive: true, onPress: () => setVoidRequested(true) }] }
+      : { onCheckout: () => {} }} noteSheet={{ customFields: true, json: true, onPrint: () => setPrintRequested(true) }} />
   </View>;
 }
 
