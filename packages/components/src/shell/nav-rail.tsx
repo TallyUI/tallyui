@@ -4,7 +4,7 @@ import * as React from 'react';
 import { View } from 'react-native';
 import { cn } from '@tallyui/theme';
 import { Text } from '../ui/text';
-import { NavButton, splitGroups, type ShellNavItem } from './nav-item';
+import { NavButton, navItemLabel, splitGroups, type ShellNavItem } from './nav-item';
 
 export interface NavRailProps {
   items: ShellNavItem[];
@@ -40,7 +40,7 @@ export function NavRail({ items, activeId, onNavigate, footer, className, testID
           pointerEvents="none"
           className="absolute left-full top-2 z-50 ml-3 rounded-md border border-border bg-popover px-3 py-1.5 shadow-md"
         >
-          <Text className="text-sm text-popover-foreground" numberOfLines={1}>{item.label}</Text>
+          <Text className="text-sm text-popover-foreground" numberOfLines={1}>{navItemLabel(item)}</Text>
         </View>
       )}
     </View>
