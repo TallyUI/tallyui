@@ -6,7 +6,7 @@
  * The caption row and the hero figure follow tender-pane.tsx's caption row and AmountFigure (v2 :390-459).
  */
 import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState, type ComponentProps, type JSX, type ReactNode } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, Text, useWindowDimensions, View } from 'react-native';
 import { FontTextInput } from '../ui/input/font-text-input';
 import { useFormatMoney, minorUnitDigits, wireMethodOf, type PaymentMethodDescriptor } from '@tallyui/core';
 import {
@@ -88,8 +88,11 @@ export interface TenderPaneProps {
 
 /** order.create's bound on `payments[].reference`, in UTF-16 units. */
 const REFERENCE_MAX = 255;
-/** v2 tender-pane.tsx: five method tiles a row on a wide pane (TileGrid columns). */
+/** v2 tender-pane.tsx: five method tiles a row (TileGrid columns), three on a phone (WCPOS wiki register-screen.md: "five per row, three on the phone"). */
 const TILE_COLUMNS = 5;
+const PHONE_TILE_COLUMNS = 3;
+/** v2's one layout boundary: a window narrower than this is a phone (POSLayout's default breakpoint). */
+const PHONE_WIDTH = 768;
 /** v2 tender-pane.tsx keypadRows: 123 / 456 / 789, then C, 0, backspace. No decimal key: digits shift in from the right. */
 const keypadRows = (t: ReturnType<typeof useT>) => [...DIGIT_ROWS,
   [{ name: 'clear', label: t('pos_checkout.clear_amount'), text: 'C' }, { name: '0', label: '0' }, { name: 'backspace', label: t('common.backspace'), text: '⌫' }]];
@@ -150,6 +153,8 @@ const rowsSince = (payments: readonly Leg[], plan: TenderPlan | null) => {
 
 export function TenderPane({ sale, state, dispatch, methods, ledger = true, back = true, backRequest, confirmVoid, beforeVoid, afterVoid, partialDriver, beforeTake, onTaken, completeOnPaid, offline, settlesLater, legNote, percentSplit, drivers, onOpenReaderSettings, pickList }: TenderPaneProps): JSX.Element | null {
   const formatMoney = useFormatMoney();
+  const { width: windowWidth } = useWindowDimensions();
+  const tileColumns = windowWidth < PHONE_WIDTH ? PHONE_TILE_COLUMNS : TILE_COLUMNS;
   const { order, stage } = sale;
   useShortcutBlock(stage.kind === 'tender');
   const t = useT();
@@ -536,10 +541,10 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
 
     {balance > 0 ? <View testID="tender-entry" className="gap-3">
       <View testID="tender-methods" className="w-full gap-2">
-        {Array.from({ length: Math.ceil(choosable.length / TILE_COLUMNS) }, (_, row) => (
+        {Array.from({ length: Math.ceil(choosable.length / tileColumns) }, (_, row) => (
           <View key={row} className="flex-row gap-2">
-            {Array.from({ length: TILE_COLUMNS }, (_, column) => {
-              const tile = choosable[row * TILE_COLUMNS + column];
+            {Array.from({ length: tileColumns }, (_, column) => {
+              const tile = choosable[row * tileColumns + column];
               if (!tile) return <View key={column} className="min-w-0 flex-1" />;
               const selected = tile.id === state.methodId;
               const Icon = tile.kind === 'cash' ? BanknoteIcon : CreditCardIcon;
