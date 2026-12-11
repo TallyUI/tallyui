@@ -880,6 +880,7 @@
 	"pos_products.sort_by_column": "Sort by {column}",
 	"pos_products.stock_as_of": "as of {time}",
 	"pos_products.stock_not_yet_synced": "not yet synced",
+	"pos_products.sold_out": "Sold out",
 	"pos_products.switch_to_grid_view": "Switch to grid view",
 	"pos_products.switch_to_table_view": "Switch to table view",
 	"pos_products.table_loading": "Loading",

@@ -815,8 +815,10 @@ function TileWords<Doc>({ doc, traits, fields, poster = false }: { doc: Doc; tra
 
 // With stock off, an out-of-stock product still says so while its price shows (v2 tile-words.tsx:66-71). Its own
 // component so useProductStock runs only on this path, never on the default tile.
+// The mark reads "Sold out", as in v2.
 function OutOfStockMark({ doc, poster }: { doc: unknown; poster: boolean }) {
-  return useProductStock(doc).status === 'out_of_stock' ? <ProductStockBadge doc={doc} showAsOf={false} className={poster ? 'self-start' : 'self-center'} /> : null;
+  const t = useT();
+  return useProductStock(doc).status === 'out_of_stock' ? <ProductStockBadge doc={doc} label={t('pos_products.sold_out')} showAsOf={false} className={poster ? 'self-start' : 'self-center'} /> : null;
 }
 
 // An open category is a level: on web, Escape inside it goes back (v2 packages/core/src/screens/main/pos/products/

@@ -106,11 +106,18 @@ describe('Catalogue tileFields', () => {
   it('T6: with stock off, an in-stock product shows no stock but an out-of-stock one still does, unless price is off too', () => {
     mount({ stock: false });
     expect(text('Sale Cap')).not.toContain('In Stock');
-    expect(text('Gone Scarf')).toContain('Out of Stock');
+    expect(text('Gone Scarf')).toContain('Sold out');
+    expect(text('Gone Scarf')).not.toContain('Out of Stock');
     cleanup();
     mount({ stock: false, price: false });
-    expect(text('Gone Scarf')).not.toContain('Out of Stock');
+    expect(text('Gone Scarf')).not.toContain('Sold out');
     expect(text('Sale Cap')).not.toContain('In Stock');
+  });
+
+  it('T6b: with stock on, an out-of-stock product keeps the status word', () => {
+    mount({ stock: true });
+    expect(text('Gone Scarf')).toContain('Out of Stock');
+    expect(text('Gone Scarf')).not.toContain('Sold out');
   });
 
   it('T7: one switch is merged over the defaults, keeping the name, price and stock', () => {

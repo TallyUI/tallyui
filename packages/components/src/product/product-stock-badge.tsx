@@ -13,6 +13,8 @@ export interface ProductStockBadgeProps extends Omit<HStackProps, 'children'> {
   showQuantity?: boolean;
   /** Append when reconciled stock was last confirmed, if the provider gives it (default true) */
   showAsOf?: boolean;
+  /** Replaces the status word; the dot and colours still follow the status. The catalogue tile's out-of-stock mark passes "Sold out", as v2's tile words do. */
+  label?: string;
   className?: string;
 }
 
@@ -66,10 +68,10 @@ function formatAsOf(iso: string): string {
  * <ProductStockBadge doc={productDocument} showQuantity />
  * ```
  */
-export function ProductStockBadge({ doc, showQuantity = false, showAsOf = true, className, ...props }: ProductStockBadgeProps) {
+export function ProductStockBadge({ doc, showQuantity = false, showAsOf = true, label, className, ...props }: ProductStockBadgeProps) {
   const t = useT();
   const { status, quantity, asOf } = useProductStock(doc);
-  const label = t(STOCK_STATUS_KEYS[status] ?? STOCK_STATUS_KEYS.unknown);
+  const word = label ?? t(STOCK_STATUS_KEYS[status] ?? STOCK_STATUS_KEYS.unknown);
   const styles = STATUS_STYLES[status] ?? STATUS_STYLES.unknown;
 
   return (
@@ -80,7 +82,7 @@ export function ProductStockBadge({ doc, showQuantity = false, showAsOf = true, 
     >
       <View className={cn('h-1.5 w-1.5 rounded-full', styles.dot)} />
       <Text className={cn('text-xs font-semibold', styles.text)}>
-        {label}
+        {word}
         {status !== 'out_of_stock' && showQuantity && quantity != null ? ` (${quantity})` : ''}
         {asOf && showAsOf ? <Text className="text-xs font-normal text-muted-foreground">{` · ${t('pos_products.stock_as_of', { time: formatAsOf(asOf) })}`}</Text> : null}
       </Text>
