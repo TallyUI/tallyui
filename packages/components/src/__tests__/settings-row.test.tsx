@@ -64,4 +64,11 @@ describe('SettingsRow', () => {
     render(<SettingsRow label="Language" testID="row" />);
     expect(screen.getByTestId('row').getAttribute('data-class')).toContain('px-4');
   });
+
+  it('(SR6) a host side padding wins over the default', () => {
+    render(<SettingsRow label="Language" testID="row" className="px-2" />);
+    const tokens = screen.getByTestId('row').getAttribute('data-class')?.split(' ');
+    expect(tokens).toContain('px-2');
+    expect(tokens).not.toContain('px-4');
+  });
 });
