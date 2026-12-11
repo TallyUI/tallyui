@@ -185,9 +185,16 @@ describe('medusaDisplaySignalling requests (#1219)', () => {
     const display = await displayRun(d);
     const urls = [...t.requests, ...d.requests].map((r) => r.url);
     expect(urls.length).toBeGreaterThan(20);
+    // A six-digit code can occur inside a random hex id by chance, so only long secrets are also checked as substrings.
+    const components = urls.flatMap((url) => {
+      const parsed = new URL(url, 'http://medusa.test');
+      return [...parsed.pathname.split('/').filter(Boolean).map(decodeURIComponent), ...[...parsed.searchParams].flat()];
+    });
+    expect(components.length).toBeGreaterThan(urls.length);
     for (const secret of [...till.secrets, ...display.secrets]) {
       expect(secret.length).toBeGreaterThanOrEqual(6);
-      for (const url of urls) expect(url).not.toContain(secret);
+      expect(components).not.toContain(secret);
+      if (secret.length >= 16) for (const url of urls) expect(url).not.toContain(secret);
     }
   });
 
