@@ -2,6 +2,7 @@ import { useEffect, useState, type ComponentProps, type ReactNode } from 'react'
 import { Pressable, Text, View, useWindowDimensions } from 'react-native';
 import { buildReceiptData, capturedMinor, goneLineWayOut, isInMotion, META_CHANGE_REFUSED, META_INVALID, TAX_EXEMPT_REASON_LOCKED, TAX_EXEMPT_REASON_NEEDS_TEXT, TAX_EXEMPT_REASON_NOT_EXEMPT, TAX_EXEMPT_REASON_UNAVAILABLE } from '@tallyui/pos';
 import type { useSale } from '@tallyui/pos';
+import type { SaleRemoval } from '@tallyui/pos';
 import { useFormatMoney, type PaymentMethodDescriptor } from '@tallyui/core';
 import { CartColumnHeads, CartFoot, CartLine, CartLineActions, CartPanel, CartTotal, type CartFootAction } from '../cart';
 import { CartChargeLine } from '../cart/cart-charge-line';
@@ -26,9 +27,11 @@ import { DiscardPayBack } from './discard-pay-back';
 
 /** `taxLabel` names each tax row; VAT isn't universal, so a platform passes its own (medusapos passes `VAT ${rate}%`). */
 export function Cart({ sale, taxLabel, taxDisplay = 'itemized', canEditPrice = false, onPriceChange, quickDiscounts, taxClasses, afterSubtotal, showTotal = true, couponDiscountMinor, orderActions = true, orderDiscountChips = true, checkout, noteSheet, tenderLedger, picker, lineEditor = 'inline',
-  lineCommit = 'apply', columns, chargeTaxSwitch = true, shippingMethods, checkoutTitle = false,
+  lineCommit = 'apply', onRemoved, columns, chargeTaxSwitch = true, shippingMethods, checkoutTitle = false,
   emptyIcon = <ShoppingCartIcon size={48} />, emptyText }:
   { sale: ReturnType<typeof useSale>;
+    /** v2's Undo toast: called after one of the Cart's own controls removed a line, fee or shipping row (Remove, the strip's swipe, the popover's Remove or trash, − or a quantity of 0), with the row as it was just before. Pass it to `sale.restore()` to put the row back. Not called when the sale refused the remove, nor for removes the host makes itself. */
+    onRemoved?: (removal: SaleRemoval) => void;
     /** Names each tax row from its rate. The second argument carries the row's own tax `code` (when it has one) and `ratePpm`, so two rates with the same percentage can be told apart. */
     taxLabel?: (ratePpm: number, rate: { code?: string; ratePpm: number }) => string;
     /** `itemized` (default): one row per rate, under `taxLabel`. `single`: one "Total Tax" row with the order's total tax, drawn only when that is not 0. */
@@ -198,8 +201,24 @@ export function Cart({ sale, taxLabel, taxDisplay = 'itemized', canEditPrice = f
   };
   // sale.remove returns nothing, so a refused remove (editRefusal, which sets sale.error) is read back from the builder, and the strip brings the row back.
   const removeLine = (id: string) => {
+    const before = sale.removal('line', id);
     sale.remove(id);
-    return sale.removal('line', id) ? 'refused' : null;
+    if (sale.removal('line', id)) return 'refused';
+    if (before) onRemoved?.(before);
+    return null;
+  };
+  const setQuantity = (id: string, quantity: number) => {
+    const before = quantity <= 0 ? sale.removal('line', id) : null;
+    const refused = sale.setQuantity(id, quantity);
+    if (before && !sale.removal('line', id)) onRemoved?.(before);
+    return refused;
+  };
+  const removeCharge = (kind: 'fees' | 'shipping', id: string) => {
+    const removalKind = kind === 'fees' ? 'fee' : 'shipping';
+    const before = sale.removal(removalKind, id);
+    const refused = kind === 'fees' ? sale.removeFee(id) : sale.removeShipping(id);
+    if (before && !sale.removal(removalKind, id)) onRemoved?.(before);
+    return refused;
   };
   const unpaid = (line: typeof order.lineItems[number]) => line.quantity - (picker?.paid[line.id] ?? 0);
   const pickable = (line: typeof order.lineItems[number]) => Number.isInteger(line.quantity) && line.quantity > 0
@@ -212,11 +231,11 @@ export function Cart({ sale, taxLabel, taxDisplay = 'itemized', canEditPrice = f
       quantitySlot={picker ? pickable(line) ? <PickStepper picker={picker} id={line.id} name={line.name} unpaid={unpaid(line)}
         currency={order.currency} /> : undefined : !stilled && lineEditor === 'popover' ? <LinePopover kind="quantity" lineName={line.name} currency={order.currency}
         // A refused outside press already shows in the cart's sale.error alert; no onCloseRefused is needed.
-        value={line.quantity} onApply={(quantity) => sale.setQuantity(line.id, quantity)} commit={lineCommit}
-        onRemove={lineCommit === 'close' ? () => sale.remove(line.id) : undefined} actions={[
+        value={line.quantity} onApply={(quantity) => setQuantity(line.id, quantity)} commit={lineCommit}
+        onRemove={lineCommit === 'close' ? () => removeLine(line.id) : undefined} actions={[
           ...(!pricePopover ? [{ id: 'discount', label: t('common.discount'), onPress: () => setForm({ type: 'discount', lineId: line.id }) }] : []),
           ...(canEditPrice && !pricePopover ? [{ id: 'price', label: t('common.price'), onPress: () => setForm({ type: 'price', lineId: line.id }) }] : []),
-          ...(lineCommit === 'close' ? [] : [{ id: 'remove', label: t('pos_cart.remove_line'), destructive: true, onPress: () => sale.remove(line.id) }]),
+          ...(lineCommit === 'close' ? [] : [{ id: 'remove', label: t('pos_cart.remove_line'), destructive: true, onPress: () => removeLine(line.id) }]),
         ]} /> : undefined}
       priceSlot={pricePopover && !readOnly ? <LinePopover kind="price" lineName={line.name} currency={order.currency} value={line.unitPriceMinor}
         regularValue={line.regularUnitPriceMinor} actions={[{ id: 'discount', label: t('common.discount'), onPress: () => setForm({ type: 'discount', lineId: line.id }) }]}
@@ -235,11 +254,11 @@ export function Cart({ sale, taxLabel, taxDisplay = 'itemized', canEditPrice = f
     ]}>
       <View className="flex-row gap-4 px-3 py-2">
         <Pressable accessibilityRole="button" accessibilityLabel={t('pos_cart.decrease_line', { name: line.name })}
-          onPress={() => sale.setQuantity(line.id, line.quantity - 1)} className="rounded-md border border-border bg-card px-3 py-2 min-h-11 min-w-11 items-center justify-center"><Text className="text-center text-foreground">−</Text></Pressable>
+          onPress={() => setQuantity(line.id, line.quantity - 1)} className="rounded-md border border-border bg-card px-3 py-2 min-h-11 min-w-11 items-center justify-center"><Text className="text-center text-foreground">−</Text></Pressable>
         <Pressable accessibilityRole="button" accessibilityLabel={t('pos_cart.increase_line', { name: line.name })}
           onPress={() => sale.setQuantity(line.id, line.quantity + 1)} className="rounded-md border border-border bg-card px-3 py-2 min-h-11 min-w-11 items-center justify-center"><Text className="text-center text-foreground">+</Text></Pressable>
         <Pressable accessibilityRole="button" accessibilityLabel={t('common.remove_2', { name: line.name })}
-          onPress={() => sale.remove(line.id)} className="rounded-md border border-border bg-card px-3 py-2 min-h-11 min-w-11 items-center justify-center"><Text className="text-center text-foreground">{t('pos_cart.remove_line')}</Text></Pressable>
+          onPress={() => removeLine(line.id)} className="rounded-md border border-border bg-card px-3 py-2 min-h-11 min-w-11 items-center justify-center"><Text className="text-center text-foreground">{t('pos_cart.remove_line')}</Text></Pressable>
       </View>
     </CartLineActions> : null}
     {discountForm(line.id, t('pos_cart.discount_on', { name: line.name }))}
@@ -266,7 +285,7 @@ export function Cart({ sale, taxLabel, taxDisplay = 'itemized', canEditPrice = f
         pulseKey={() => 0} identity={order.id} renderItem={(charge, index) =>
         <View testID={`cart-${kind === 'fees' ? 'fee' : 'shipping'}-${index}`}>
           <Strip name={charge.name} onEdit={() => setForm({ type: 'edit-charge', kind, id: charge.id })}
-            onRemove={() => kind === 'fees' ? sale.removeFee(charge.id) : sale.removeShipping(charge.id)}>
+            onRemove={() => removeCharge(kind, charge.id)}>
             {(wrapTotal) => <CartChargeLine name={charge.name} price={money(charge.amountMinor)} percent={charge.percent}
               total={money(order.display[kind]!.find((row) => row.id === charge.id)!.amountMinor)}
               showPrice={showPrice} columns={columns} picking={picker !== undefined} testID="cart-charge-line" wrapTotal={wrapTotal} />}
