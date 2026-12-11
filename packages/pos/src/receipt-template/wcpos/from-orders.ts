@@ -204,7 +204,8 @@ export function wcposSourceFromStoreOrder(order: StoreOrder, _config: ReceiptCon
   return {
     id: order.id, number: order.reference, currency: order.currency, status: order.status, createdAt: order.placedAt,
     customerNote: '', pricesIncludeTax: order.pricesIncludeTax,
-    customer: order.customer && { id: order.customer.id, firstName: order.customer.name, email: order.customer.email },
+    customer: order.customer && { id: order.customer.id, firstName: order.customer.name, email: order.customer.email,
+      ...(order.customer.taxIds?.length ? { taxIds: order.customer.taxIds.map((id) => ({ ...id })) } : {}) },
     lines: order.lines.map((li) => ({
       name: li.name, sku: li.sku, quantity: li.quantity, subtotalMinor: li.subtotalMinor,
       subtotalTaxMinor: li.subtotalTaxMinor, totalMinor: li.totalMinor, totalTaxMinor: li.taxMinor,
