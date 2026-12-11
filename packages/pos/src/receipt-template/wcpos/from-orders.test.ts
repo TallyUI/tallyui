@@ -243,6 +243,24 @@ describe('till orders', () => {
     expect(wcposSourceFromStoreOrder(oneRow, plain).customer).not.toHaveProperty('taxIds');
   });
 
+  it('copies a store customer’s tax IDs into the source and labels them on the reprint', () => {
+    const gb = { type: 'gb_vat', value: 'GB123456789' };
+    const order = { ...oneRow, customer: { id: 'c1', name: 'Alice', taxIds: [gb] } } satisfies StoreOrder;
+    const source = wcposSourceFromStoreOrder(order, plain);
+    expect(wcpos(source).customer.tax_ids).toStrictEqual([{ ...gb, label: 'VAT No.' }]);
+    expect(source.customer?.taxIds?.[0]).not.toBe(order.customer.taxIds[0]);
+  });
+
+  it('omits empty store customer tax IDs from the source', () => {
+    const order: StoreOrder = { ...oneRow, customer: { id: 'c1', taxIds: [] } };
+    expect(wcposSourceFromStoreOrder(order, plain).customer).not.toHaveProperty('taxIds');
+  });
+
+  it('keeps the store customer phone out of the source', () => {
+    const order: StoreOrder = { ...oneRow, customer: { id: 'c1', phone: '+44 20 7946 0000' } };
+    expect(wcposSourceFromStoreOrder(order, plain).customer).not.toHaveProperty('phone');
+  });
+
   it('the SentOrder and its PosOrder reprint give the same data, apart from print_count', () => {
     const order = twoRateSale(false);
     const posOrder = finalizeOrder(order, { capabilities: { orderCreate: 6 }, now: new Date(order.createdAt), newId: () => order.id });

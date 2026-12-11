@@ -384,6 +384,14 @@ const order136: StoreOrder = {
 };
 
 describe('reprint receipt data from a StoreOrder', () => {
+  it('includes labelled customer tax IDs in the header only when recorded', () => {
+    const gb = { type: 'gb_vat', value: 'GB123456789', country: 'GB' };
+    const customer = { id: 'c1', name: 'Alice' };
+    const order: StoreOrder = { ...order136, customer: { ...customer, taxIds: [gb] } };
+    expect(buildReceiptDataFromStoreOrder(order, config).header.customerTaxIds).toStrictEqual([{ ...gb, label: 'VAT No.' }]);
+    expect(buildReceiptDataFromStoreOrder({ ...order136, customer }, config).header).not.toHaveProperty('customerTaxIds');
+  });
+
   it('marks a store-order reprint as awaiting the store only when requested', () => {
     expect(buildReceiptDataFromStoreOrder(order136, { ...config, awaitingStore: true }).awaitingStore).toBe(true);
     expect('awaitingStore' in buildReceiptDataFromStoreOrder(order136, { ...config, awaitingStore: false })).toBe(false);

@@ -1,5 +1,5 @@
 import type { PaymentMethodKind } from './commands';
-import type { CustomerAddress } from './customers';
+import type { CustomerAddress, CustomerTaxId } from './customers';
 
 /** A line of an order the store holds (ADR-081). Money in integer minor units of the order's currency, as the store
  * records it: every amount excludes tax, and the tax is beside it.
@@ -100,7 +100,13 @@ export interface StoreOrder {
   pricesIncludeTax: boolean;
   /** True when the store records the order as tax exempt (WooCommerce: `is_vat_exempt` = `yes`). The till does not reopen such an order. Absent otherwise. */
   taxExempt?: true;
-  customer: { id?: string; name?: string; email?: string } | null;
+  customer: {
+    id?: string; name?: string; email?: string;
+    /** The phone the store records for the order's customer (Medusa: the billing address's phone); absent when it records none or the connector does not read it. */
+    phone?: string;
+    /** The customer's tax IDs as the store records them on the order (Medusa: `metadata.tally_customer_tax_ids`); absent when none. Never an empty array. */
+    taxIds?: CustomerTaxId[];
+  } | null;
   /** The order's own billing address as the store holds it; absent when the store has none or the connector does not read it. Never an empty object. */
   billingAddress?: CustomerAddress;
   /** The order's own shipping address, as `billingAddress`. */
