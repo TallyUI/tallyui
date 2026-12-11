@@ -56,6 +56,7 @@ Each field is a row with its label in a 128 px column on the left and the contro
 | `onSave` | `(draft: PrinterFormDraft) => string \| null \| Promise<string \| null>` | Saves the validated draft; a string is shown inline as a refusal. |
 | `onCancel` | `() => void` | Closes the form without saving. |
 | `onTest` | `(draft: PrinterFormDraft) => void` | Optional; shows Test Print and receives the validated current draft. |
+| `onOpenDrawer` | `(draft: PrinterFormDraft) => void` | Optional; shows Open drawer before Test Print and receives the validated current draft, so the host can open the cash drawer once without printing. Shown whether or not Open Cash Drawer is on. |
 | `connections` | `readonly PrinterConnection[]` | Optional connections to offer, drawn as Network, Print Dialog, Bluetooth, USB; default `['network', 'system']`. An edited printer's own connection is always offered. |
 | `onDiscover` | `(connection: Exclude<PrinterConnection, 'system'>) => Promise<readonly DiscoveredPrinter[]>` | Optional; shows Find Printers under Address and lists what it resolves. |
 | `className` | `string` | Additional root styles. |
