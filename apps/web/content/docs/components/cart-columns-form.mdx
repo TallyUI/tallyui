@@ -22,7 +22,7 @@ const columns = settings['cart.columns'];
 <Cart sale={sale} columns={columns} />
 ```
 
-The form is WCPOS v2's Cart Settings › Columns. It lists every cart column in the saved order, each with a Show switch. Split sits under Qty, SKU under Name and On Sale under Price, and each shows only while its column is on. Move up and Move down buttons change the order; they replace v2's drag handle. `setSetting` saves through `writeAppSetting`, per device, and the same value goes to the [Cart](/docs/components/cart)'s `columns`.
+The form is WCPOS v2's Cart Settings › Columns. It lists every cart column in the saved order, each with a Show switch. A column the saved order doesn't name, such as Subtotal in an order saved before that column existed, sits just before its default neighbour (Subtotal before Total), else at the end. Split sits under Qty, SKU under Name and On Sale under Price, and each shows only while its column is on. Move up and Move down buttons change the order; they replace v2's drag handle. `setSetting` saves through `writeAppSetting`, per device, and the same value goes to the [Cart](/docs/components/cart)'s `columns`.
 
 The form is controlled: each change emits a fresh `CartColumnSettings` and the form stores nothing. With `showReset`, a Restore Default Settings button at the end emits an empty value. Leave it off when a dialog footer holds the app's own reset, as in v2.
 
