@@ -44,6 +44,8 @@ const [editing, setEditing] = useState<PrinterProfile | 'new' | null>(null);
 
 The form has no scroll of its own: inside a dialog, wrap it in a `ScrollView` and cap the dialog's height, as above.
 
+Each field is a row with its label in a 128 px column on the left and the control filling the rest, the same geometry as WCPOS v2's Edit Printer property rows (the label keeps the form's own text style). Choice groups wrap onto a second line when the dialog is narrow, and their label stays level with the first line, as does Address's. The switches (Auto Cut, Open Cash Drawer, Set as Default) keep the switch at the row's end.
+
 `savePrinter` above is the app's callback: it returns a refusal string or `null` on success. Save is disabled and shows a loader while a promise is pending. Use a new key when opening a different printer so the form starts from its values.
 
 ## Props

@@ -120,31 +120,28 @@ export function PrinterForm({
 
   return (
     <View testID="printer-form" className={cn('gap-3', className)}>
-      <View className="gap-1">
-        <Text>Name</Text>
-        <Input><Input.Field testID="printer-form-name" accessibilityLabel="Name" value={name} onChangeText={setName} /></Input>
+      <View testID="printer-form-row-name" className="flex-row items-center gap-2"><Text className="w-32 shrink-0 text-base text-foreground">Name</Text>
+        <View className="min-w-0 flex-1 gap-1"><Input><Input.Field testID="printer-form-name" accessibilityLabel="Name" value={name} onChangeText={setName} /></Input></View>
       </View>
-      <View className="gap-1">
-        <Text>Connection</Text>
-        <ToggleGroup type="single" variant="outline" value={connectionType} aria-label="Connection" className="justify-start"
+      <View testID="printer-form-row-connection" className="flex-row items-start gap-2"><Text className="w-32 shrink-0 pt-2 text-base text-foreground">Connection</Text>
+        <View className="min-w-0 flex-1 gap-1"><ToggleGroup type="single" variant="outline" value={connectionType} aria-label="Connection" className="flex-wrap justify-start"
           onValueChange={(value) => { if (value) changeConnection(value as PrinterConnection); }}>
           {offered.map(([value, label]) => (
             <ToggleGroupItem key={value} value={value} testID={`printer-form-connection-${value}`}><Text>{label}</Text></ToggleGroupItem>
           ))}
-        </ToggleGroup>
+        </ToggleGroup></View>
       </View>
-      <View className="gap-1">
-        <Text>Vendor</Text>
-        <ToggleGroup type="single" variant="outline" value={vendor} aria-label="Vendor" className="justify-start"
+      <View testID="printer-form-row-vendor" className="flex-row items-start gap-2"><Text className="w-32 shrink-0 pt-2 text-base text-foreground">Vendor</Text>
+        <View className="min-w-0 flex-1 gap-1"><ToggleGroup type="single" variant="outline" value={vendor} aria-label="Vendor" className="flex-wrap justify-start"
           onValueChange={(value) => { if (value) setVendor(value as typeof vendor); }}>
           {([['epson', 'Epson'], ['star', 'Star'], ['generic', 'Generic']] as const).map(([value, label]) => (
             <ToggleGroupItem key={value} value={value} testID={`printer-form-vendor-${value}`}><Text>{label}</Text></ToggleGroupItem>
           ))}
-        </ToggleGroup>
+        </ToggleGroup></View>
       </View>
-      {connectionType !== 'system' && (
-        <View className="gap-1">
-          <Text>Address</Text>
+      {connectionType !== 'system' && <View testID="printer-form-row-address" className="flex-row items-start gap-2">
+        <Text className="w-32 shrink-0 pt-2 text-base text-foreground">Address</Text>
+        <View className="min-w-0 flex-1 gap-1">
           <Input><Input.Field testID="printer-form-address" accessibilityLabel="Address" value={address} onChangeText={setAddress} /></Input>
           {onDiscover && (
             <Button variant="outline" testID="printer-form-discover" className="self-start" onPress={discover}
@@ -168,49 +165,44 @@ export function PrinterForm({
             </View>
           )}
         </View>
-      )}
+      </View>}
       {connectionType === 'network' && (
-        <View className="gap-1">
-          <Text>Port</Text>
-          <Input><Input.Field testID="printer-form-port" accessibilityLabel="Port" keyboardType="number-pad"
-            value={port} onChangeText={(text) => setPort(text.replace(/\D/g, ''))} /></Input>
+        <View testID="printer-form-row-port" className="flex-row items-center gap-2"><Text className="w-32 shrink-0 text-base text-foreground">Port</Text>
+          <View className="min-w-0 flex-1 gap-1"><Input><Input.Field testID="printer-form-port" accessibilityLabel="Port" keyboardType="number-pad"
+            value={port} onChangeText={(text) => setPort(text.replace(/\D/g, ''))} /></Input></View>
         </View>
       )}
-      <View className="gap-1">
-        <Text>Printer Language</Text>
-        <ToggleGroup type="single" variant="outline" value={language} aria-label="Printer Language" className="justify-start"
+      <View testID="printer-form-row-language" className="flex-row items-start gap-2"><Text className="w-32 shrink-0 pt-2 text-base text-foreground">Printer Language</Text>
+        <View className="min-w-0 flex-1 gap-1"><ToggleGroup type="single" variant="outline" value={language} aria-label="Printer Language" className="flex-wrap justify-start"
           onValueChange={(value) => { if (value) setLanguage(value as typeof language); }}>
           {([['esc-pos', 'ESC/POS'], ['star-prnt', 'StarPRNT'], ['star-line', 'Star Line']] as const).map(([value, label]) => (
             <ToggleGroupItem key={value} value={value} testID={`printer-form-language-${value}`}><Text>{label}</Text></ToggleGroupItem>
           ))}
-        </ToggleGroup>
+        </ToggleGroup></View>
       </View>
       {language === 'esc-pos' && (
-        <View className="gap-1">
-          <Text>Receipt Language</Text>
-          <ToggleGroup type="single" variant="outline" value={codePage ?? 'auto'} aria-label="Receipt Language" className="justify-start"
+        <View testID="printer-form-row-code-page" className="flex-row items-start gap-2"><Text className="w-32 shrink-0 pt-2 text-base text-foreground">Receipt Language</Text>
+          <View className="min-w-0 flex-1 gap-1"><ToggleGroup type="single" variant="outline" value={codePage ?? 'auto'} aria-label="Receipt Language" className="flex-wrap justify-start"
             onValueChange={(value) => { if (value) setCodePage(value === 'auto' ? undefined : value); }}>
             <ToggleGroupItem value="auto" testID="printer-form-code-page-auto"><Text>Automatic</Text></ToggleGroupItem>
             {Object.entries(CODE_PAGE_LABELS).map(([value, label]) => (
               <ToggleGroupItem key={value} value={value} testID={`printer-form-code-page-${value}`}><Text>{label}</Text></ToggleGroupItem>
             ))}
-          </ToggleGroup>
+          </ToggleGroup></View>
         </View>
       )}
-      <View className="gap-1">
-        <Text>Paper Width</Text>
+      <View testID="printer-form-row-paper" className="flex-row items-start gap-2"><Text className="w-32 shrink-0 pt-2 text-base text-foreground">Paper Width</Text><View className="min-w-0 flex-1 gap-1">
         {/* Match the 32 / 42 / 48 values in resolve-printer.ts's templateColumns. */}
-        <ToggleGroup type="single" variant="outline" value={columns === '32' ? '58' : columns === '42' || columns === '48' ? '80' : ''} aria-label="Paper Width" className="justify-start"
+        <ToggleGroup type="single" variant="outline" value={columns === '32' ? '58' : columns === '42' || columns === '48' ? '80' : ''} aria-label="Paper Width" className="flex-wrap justify-start"
           onValueChange={(value) => { if (value) setColumns(value === '58' ? '32' : '42'); }}>
           {['58', '80'].map((value) => (
             <ToggleGroupItem key={value} value={value} testID={`printer-form-paper-${value}`}><Text>{value} mm</Text></ToggleGroupItem>
           ))}
         </ToggleGroup>
-      </View>
-      <View className="gap-1">
-        <Text>Characters per Line</Text>
-        <Input><Input.Field testID="printer-form-columns" accessibilityLabel="Characters per Line" keyboardType="number-pad"
-          value={columns} onChangeText={(text) => setColumns(text.replace(/\D/g, ''))} /></Input>
+      </View></View>
+      <View testID="printer-form-row-columns" className="flex-row items-center gap-2"><Text className="w-32 shrink-0 text-base text-foreground">Characters per Line</Text>
+        <View className="min-w-0 flex-1 gap-1"><Input><Input.Field testID="printer-form-columns" accessibilityLabel="Characters per Line" keyboardType="number-pad"
+          value={columns} onChangeText={(text) => setColumns(text.replace(/\D/g, ''))} /></Input></View>
       </View>
       <View className="flex-row items-center justify-between">
         <Text>Auto Cut</Text>
@@ -221,13 +213,12 @@ export function PrinterForm({
         <Switch testID="printer-form-open-drawer" accessibilityLabel="Open Cash Drawer" checked={autoOpenDrawer} onCheckedChange={setAutoOpenDrawer} />
       </View>
       {autoOpenDrawer && (
-        <View className="gap-1">
-          <Text>Drawer Connector</Text>
-          <ToggleGroup type="single" variant="outline" value={drawerConnector} aria-label="Drawer Connector" className="justify-start"
+        <View testID="printer-form-row-drawer-connector" className="flex-row items-start gap-2"><Text className="w-32 shrink-0 pt-2 text-base text-foreground">Drawer Connector</Text>
+          <View className="min-w-0 flex-1 gap-1"><ToggleGroup type="single" variant="outline" value={drawerConnector} aria-label="Drawer Connector" className="flex-wrap justify-start"
             onValueChange={(value) => { if (value) setDrawerConnector(value as typeof drawerConnector); }}>
             <ToggleGroupItem value="pin2" testID="printer-form-drawer-pin2"><Text>Pin 2</Text></ToggleGroupItem>
             <ToggleGroupItem value="pin5" testID="printer-form-drawer-pin5"><Text>Pin 5</Text></ToggleGroupItem>
-          </ToggleGroup>
+          </ToggleGroup></View>
         </View>
       )}
       <View className="flex-row items-center justify-between">

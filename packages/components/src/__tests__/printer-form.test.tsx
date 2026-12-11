@@ -1,8 +1,16 @@
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import * as React from 'react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PortalHost } from '@tallyui/primitives';
 import type { PrinterProfile } from '@tallyui/pos';
 import { PrinterForm, type DiscoveredPrinter, type PrinterFormProps } from '../settings';
+
+vi.mock('react-native', async (importOriginal) => {
+  const rn = await importOriginal<typeof import('react-native')>();
+  const withClass = (Base: React.ElementType) =>
+    React.forwardRef((props: { className?: string }, ref) => <Base ref={ref} {...props} dataSet={{ class: props.className }} />);
+  return { ...rn, View: withClass(rn.View), Text: withClass(rn.Text) };
+});
 
 afterEach(cleanup);
 
@@ -557,5 +565,61 @@ describe('PrinterForm connections and discovery', () => {
     setup({ onDiscover: vi.fn(async () => []) });
     press('discover');
     expect((await screen.findByTestId('printer-form-found-empty')).getAttribute('aria-live')).toBe('polite');
+  });
+});
+
+describe('PrinterForm rows', () => {
+  const row = (id: string) => screen.getByTestId(`printer-form-row-${id}`);
+  const classes = (el: Element | null) => el?.getAttribute('data-class') ?? '';
+  const hasClass = (el: Element | null | undefined, name: string) => classes(el ?? null).split(/\s+/).includes(name);
+  it.each([['name', 'Name'], ['connection', 'Connection'], ['vendor', 'Vendor'], ['address', 'Address'], ['port', 'Port'],
+    ['language', 'Printer Language'], ['code-page', 'Receipt Language'], ['paper', 'Paper Width'], ['columns', 'Characters per Line'],
+    ['drawer-connector', 'Drawer Connector']])('R1: %s has a fixed label beside a flexible value', (id, label) => {
+    setup();
+    if (id === 'drawer-connector') press('open-drawer');
+    const field = row(id);
+    expect(hasClass(field, 'flex-row')).toBe(true);
+    expect(field.firstElementChild?.textContent).toBe(label);
+    expect(hasClass(field.firstElementChild, 'w-32')).toBe(true);
+    expect(hasClass(field.firstElementChild, 'shrink-0')).toBe(true);
+    expect(hasClass(field.lastElementChild, 'flex-1')).toBe(true);
+  });
+  it('R2: each control lives in its row', () => {
+    setup();
+    for (const [id, control] of [['name', 'name'], ['address', 'address'], ['port', 'port'], ['columns', 'columns'], ['paper', 'paper-58'], ['code-page', 'code-page-auto']]) {
+      expect(within(row(id)).getByTestId(`printer-form-${control}`)).toBeTruthy();
+    }
+  });
+  it('R3: Find Printers lives in the address value column', () => {
+    setup({ onDiscover: vi.fn(async () => []) });
+    expect(within(row('address').lastElementChild as HTMLElement).getByTestId('printer-form-discover')).toBeTruthy();
+  });
+  it('R4: enabling Open Cash Drawer shows the Drawer Connector row', () => {
+    setup();
+    expect(screen.queryByTestId('printer-form-row-drawer-connector')).toBeNull();
+    press('open-drawer');
+    expect(row('drawer-connector').firstElementChild?.textContent).toBe('Drawer Connector');
+    expect(within(row('drawer-connector')).getByTestId('printer-form-drawer-pin2')).toBeTruthy();
+  });
+  it('R5: each toggle group wraps', () => {
+    setup();
+    press('open-drawer');
+    for (const label of ['Connection', 'Vendor', 'Printer Language', 'Receipt Language', 'Paper Width', 'Drawer Connector']) {
+      expect(hasClass(screen.getByLabelText(label, { selector: '[role="group"]' }), 'flex-wrap')).toBe(true);
+    }
+  });
+  it.each(['connection', 'vendor', 'language', 'code-page', 'paper', 'drawer-connector'])('R6: %s top-aligns its label', (id) => {
+    setup();
+    if (id === 'drawer-connector') press('open-drawer');
+    const field = row(id);
+    expect(hasClass(field, 'items-start')).toBe(true);
+    expect(hasClass(field, 'items-center')).toBe(false);
+    expect(hasClass(field.firstElementChild, 'pt-2')).toBe(true);
+  });
+  it.each(['name', 'port', 'columns'])('R6: %s keeps its label centered', (id) => {
+    setup();
+    const field = row(id);
+    expect(hasClass(field, 'items-center')).toBe(true);
+    expect(hasClass(field, 'items-start')).toBe(false);
   });
 });
