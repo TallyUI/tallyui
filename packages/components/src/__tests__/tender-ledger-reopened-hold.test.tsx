@@ -5,7 +5,7 @@ import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
 import { afterEach, expect, it, vi } from 'vitest';
 import { defaultPaymentMethods, paymentMethodOf, type PaymentMethodDescriptor } from '@tallyui/core';
 import { addRegisterSessionCollection, createOrderBuilder, createPaymentDriverRegistry, createSimulatedDriver, finalizeOrder, orderDraftSchema,
-  posOrderCollection, reopenRefusedOrder, SERVER_LEG_UNKNOWN, SIMULATED_PROVIDER, TaxProvider, taxProviderProps, useSale, uuidv7, type PaymentDriver, type PosOrder } from '@tallyui/pos';
+  HOLD_RELEASE_NOT_SAVED, HOLD_RELEASE_UNCONFIRMED, posOrderCollection, REGISTER_CLOSING, REOPEN_SESSION_CLOSED, reopenRefusedOrder, SALE_SAVING, SERVER_LEG_UNKNOWN, SIMULATED_PROVIDER, TaxProvider, taxProviderProps, useSale, uuidv7, type PaymentDriver, type PosOrder } from '@tallyui/pos';
 import { PortalHost } from '@tallyui/primitives';
 import { TenderLedger } from '../sale/tender-ledger';
 import { pricing } from './sale-harness';
@@ -149,5 +149,38 @@ it('L-R10: a host veto on release keeps the hold', async () => {
   await press('tender-leg-release-dialog-confirm');
   expect(beforeVoid).toHaveBeenCalledTimes(2);
   expect(release).not.toHaveBeenCalled();
+  expect(screen.getByTestId(id('status')).textContent).not.toBe('Cancelled');
+});
+
+it.each([HOLD_RELEASE_NOT_SAVED, REGISTER_CLOSING, SALE_SAVING])('L-R11: a refused release (%s) keeps Release payment for another press', async error => {
+  const afterVoid = vi.fn();
+  const ledger = await setup({ afterVoid }), { reverse, id } = ledger;
+  reverse.mockResolvedValueOnce({ ok: false, reason: 'unknown_payment' });
+  await press(id('held-void'));
+  await press(id('release'));
+  const release = vi.spyOn(ledger.sale, 'releaseReopenedHold').mockResolvedValueOnce({ outcome: 'refused', error });
+  await press('tender-leg-release-dialog-confirm');
+  expect(release).toHaveBeenCalledOnce();
+  expect(screen.getByTestId(id('release')).textContent).toBe('Release payment');
+  expect(screen.getByTestId(id('held-error')).textContent).toBe(SERVER_LEG_UNKNOWN);
+  expect(screen.queryByTestId('tender-leg-release-dialog-confirm')).toBeNull();
+  expect(screen.getByTestId(id('status')).textContent).not.toBe('Cancelled');
+  expect(afterVoid.mock.lastCall?.[1]).toBe(false);
+  await press(id('release'));
+  await press('tender-leg-release-dialog-confirm');
+  expect(screen.getByTestId(id('status')).textContent).toBe('Cancelled');
+  expect(release).toHaveBeenCalledTimes(2);
+});
+
+it.each([HOLD_RELEASE_UNCONFIRMED, REOPEN_SESSION_CLOSED, 'leg_locked'])('L-R12: a refusal that cannot succeed on another press (%s) sends the cashier back to Cancel payment', async error => {
+  const afterVoid = vi.fn();
+  const ledger = await setup({ afterVoid }), { reverse, id } = ledger;
+  reverse.mockResolvedValueOnce({ ok: false, reason: 'unknown_payment' });
+  await press(id('held-void'));
+  await press(id('release'));
+  vi.spyOn(ledger.sale, 'releaseReopenedHold').mockResolvedValueOnce({ outcome: 'refused', error });
+  await press('tender-leg-release-dialog-confirm');
+  expect(screen.queryByTestId(id('release'))).toBeNull();
+  expect(screen.getByTestId(id('held-void')).textContent).toBe('Cancel payment');
   expect(screen.getByTestId(id('status')).textContent).not.toBe('Cancelled');
 });

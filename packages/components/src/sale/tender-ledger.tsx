@@ -6,7 +6,7 @@
 import { useEffect, useState, type JSX } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { defaultPaymentMethods, useFormatMoney, wireMethodOf, type PaymentMethodDescriptor } from '@tallyui/core';
-import { canVoidLeg, countsTowardPaid, driverForMethod, legStatus, type Payment, type PaymentDriver, type PaymentDriverRegistry, type PaymentLegStatus, type ResolvePartialLegResult, type useSale } from '@tallyui/pos';
+import { canVoidLeg, countsTowardPaid, driverForMethod, HOLD_RELEASE_NOT_SAVED, legStatus, REGISTER_CLOSING, SALE_SAVING, type Payment, type PaymentDriver, type PaymentDriverRegistry, type PaymentLegStatus, type ResolvePartialLegResult, type useSale } from '@tallyui/pos';
 import { cn } from '@tallyui/theme';
 import { useT } from '../i18n';
 import { ConfirmDialog } from '../ui/confirm-dialog';
@@ -17,6 +17,8 @@ import { payBackCuts, payBackLine, refundDueMinor, tillChangeMinor } from './til
 import { claimVoid, releaseVoid, warnUnpairedBeforeVoid } from './void-in-flight';
 import { useTakeInFlight } from './take-in-flight';
 
+/** #1980: release refusals whose message asks the cashier to press Release payment again; every other refusal clears the offer. */
+const RETRYABLE_RELEASE = new Set<string>([HOLD_RELEASE_NOT_SAVED, REGISTER_CLOSING, SALE_SAVING]);
 /** v2 labels.ts statusLabel, as catalogue keys. */
 const STATUS_LABEL: Record<PaymentLegStatus, string> = {
   pending: 'pos_checkout.status_pending', authorized: 'pos_checkout.status_authorized', captured: 'pos_checkout.status_captured',
@@ -182,7 +184,7 @@ export function TenderLedger({ sale, methods, closing = false, confirmVoid = fal
         }
       }
       const result = await sale.releaseReopenedHold({ legId: leg.id });
-      setHeldErrors((errors) => ({ ...errors, [leg.id]: undefined }));
+      if (!(result.outcome === 'refused' && RETRYABLE_RELEASE.has(result.error))) setHeldErrors((errors) => ({ ...errors, [leg.id]: undefined }));
       try { afterVoid?.(leg, result.outcome === 'cancelled'); } catch { /* the host reports its own error */ }
     } finally { setHeldBusy((ids) => { const next = new Set(ids); next.delete(leg.id); return next; }); }
   };
