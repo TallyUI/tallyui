@@ -1,3 +1,4 @@
+import { noResponse } from '@tallyui/core';
 import type { CollectionSync, SyncContext } from '@tallyui/core';
 import { normalizeId, parseLinkNext } from '../replication/products';
 
@@ -16,7 +17,7 @@ export const shopifyProductSync: CollectionSync = {
       const res = await (context.fetch ?? globalThis.fetch)(url, {
         headers: context.headers,
         signal: context.signal,
-      });
+      }).catch(noResponse);
 
       if (!res.ok) throw new Error(`Shopify API error: ${res.status}`);
 
@@ -44,7 +45,7 @@ export const shopifyProductSync: CollectionSync = {
         headers: context.headers,
         signal: context.signal,
       },
-    );
+    ).catch(noResponse);
 
     if (!res.ok) throw new Error(`Shopify API error: ${res.status}`);
 
@@ -60,7 +61,7 @@ export const shopifyProductSync: CollectionSync = {
       const res = await (context.fetch ?? globalThis.fetch)(url, {
         headers: context.headers,
         signal: context.signal,
-      });
+      }).catch(noResponse);
 
       if (!res.ok) throw new Error(`Shopify API error: ${res.status}`);
 

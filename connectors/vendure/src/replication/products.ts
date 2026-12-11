@@ -1,4 +1,4 @@
-import { compareIds, ConnectorUnauthorizedError } from '@tallyui/core';
+import { compareIds, ConnectorUnauthorizedError, noResponse } from '@tallyui/core';
 import type { ReplicationAdapter, SyncContext } from '@tallyui/core';
 import { vendureProductSchema } from '../schemas/products';
 import { forbiddenError } from '../session-probe';
@@ -93,7 +93,7 @@ export async function gql(
     },
     body: JSON.stringify({ query, variables }),
     signal: context.signal,
-  });
+  }).catch(noResponse);
 
   if (!res.ok) {
     const body = await res.json().catch(() => undefined) as GqlBody | undefined;

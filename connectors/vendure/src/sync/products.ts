@@ -1,4 +1,4 @@
-import { ConnectorUnauthorizedError } from '@tallyui/core';
+import { ConnectorUnauthorizedError, noResponse } from '@tallyui/core';
 import type { CollectionSync, SyncContext } from '@tallyui/core';
 import { customFieldsSelection, type VendureCustomFieldNames } from '../replication/products';
 import { forbiddenError } from '../session-probe';
@@ -155,7 +155,7 @@ async function gql(
     },
     body: JSON.stringify({ query, variables }),
     signal: context.signal,
-  });
+  }).catch(noResponse);
 
   // Vendure answers FORBIDDEN with HTTP 200; an HTTP 401/403 comes from a proxy or firewall and is taken at face value.
   if (res.status === 401 || res.status === 403) throw new ConnectorUnauthorizedError(`Vendure API error: ${res.status}`, res.status as 401 | 403);
