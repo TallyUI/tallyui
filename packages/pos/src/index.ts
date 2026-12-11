@@ -227,4 +227,4 @@ export type { SwitchKind, SwitchWarning, SwitchWarningInput, SwitchWarnings, Han
 // Reports
 export { salesFigures, marginOf, medianMinor, comparisonRange, daysOf, inRange, presetRange, DATE_PRESETS, reportOrderFromPosOrder, reportOrderFromStoreOrder, reportRefundFromPosRefund, buildReportDocument } from './reports';
 export type { StoreDay, DayRange, ReportCategory, ReportLine, ReportPayment, ReportTax, ReportOrder, ReportRefund, LineJoin, Margin, SalesTotals, PaymentRow, GroupRow, WhereSoldView, WhereSoldRow, CashierRow, TaxRow, DayPoint, HourPoint, SalesFiguresInput, SalesFigures, DatePreset, ReportTable, ReportDocumentMeta, ReportDocument } from './reports';
-export { HOLD_CANCEL_NOT_SAVED, HOLD_CANCEL_UNFINISHED, type CancelReopenedHoldResult } from './sale/use-sale';
+export { HOLD_CANCEL_NOT_SAVED, HOLD_CANCEL_UNFINISHED, HOLD_RELEASE_UNCONFIRMED, HOLD_RELEASE_NOT_SAVED, type CancelReopenedHoldResult } from './sale/use-sale';
