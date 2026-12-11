@@ -2,6 +2,7 @@ import { useRef, useState, type JSX } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { roundRatio, useFormatMoney, useMoneyFormat, useOptionalConnector, type MoneyFormat, type OrderRefundPayload, type StoreOrderCharge, type StoreOrderLine } from '@tallyui/core';
 import { priceRefund, refundableLines, refundTaxOf, type EarlierRefund, type PosRefundTax, type RefundableOrderLine } from '@tallyui/pos';
+import { useT } from '../i18n';
 import { QuantityStepper } from '../input/quantity-stepper';
 import { errorText } from '../lib/error-text';
 import { parsePrice } from '../sale/price-form';
@@ -82,6 +83,7 @@ export function RefundForm({
   refundVersion = 1,
   error, onConfirm, onCancel,
 }: RefundFormProps): JSX.Element {
+  const t = useT();
   const formatMoney = useFormatMoney();
   const format = useMoneyFormat();
   const lineTotalsShrinkOnReturn = useOptionalConnector()?.lineTotalsShrinkOnReturn === true;
@@ -119,16 +121,16 @@ export function RefundForm({
     ? priced.totalMinor + shippingMinor + adjustmentMinor + roundingShareMinor + remainderMinor : undefined;
   const destination = ownPaymentOnly ? 'original_method' : originalMethod?.available ? (picked ?? 'original_method') : 'cash';
   const cashStep = destination === 'cash' && Number.isInteger(cashIncrementMinor) && cashIncrementMinor! > 1 && typeof totalMinor === 'number' && totalMinor > 0 && totalMinor % cashIncrementMinor! !== 0;
-  const invalid = ownPaymentOnly && cashRoundingMinor !== 0 ? 'This order has cash rounding, so it cannot be refunded to its own payment only.'
-    : ownPaymentOnly && !Number.isSafeInteger(remainderShareMinor) ? 'The remainder share must be a whole number of minor units.'
+  const invalid = ownPaymentOnly && cashRoundingMinor !== 0 ? t('refund_form.invalid_cash_rounding')
+    : ownPaymentOnly && !Number.isSafeInteger(remainderShareMinor) ? t('refund_form.invalid_remainder')
     : typeof shippingMinor === 'string' ? shippingMinor
     : typeof adjustmentMinor === 'string' ? adjustmentMinor
-    : missingSoldFigures ? `Update the store's plugin to refund part of ${lines.find((line) => line.id === missingSoldFigures.orderLineId)!.name}.`
-    : shippingMinor > refundableShippingMinor ? `Shipping can be at most ${fmt(refundableShippingMinor)}.`
-    : priced.lines.length === 0 && shippingMinor === 0 && adjustmentMinor === 0 ? 'Choose something to refund.'
-    : totalMinor! <= 0 ? 'The refund total must be more than 0.'
-    : totalMinor! > orderTotalMinor - refundedMinor ? `You can refund at most ${fmt(orderTotalMinor - refundedMinor)}.`
-    : reason.trim() === '' ? 'Enter a reason.' : null;
+    : missingSoldFigures ? t('refund_form.invalid_update_plugin', { name: lines.find((line) => line.id === missingSoldFigures.orderLineId)!.name })
+    : shippingMinor > refundableShippingMinor ? t('refund_form.invalid_shipping_max', { amount: fmt(refundableShippingMinor) })
+    : priced.lines.length === 0 && shippingMinor === 0 && adjustmentMinor === 0 ? t('refund_form.invalid_nothing')
+    : totalMinor! <= 0 ? t('refund_form.invalid_not_positive')
+    : totalMinor! > orderTotalMinor - refundedMinor ? t('refund_form.invalid_too_much', { amount: fmt(orderTotalMinor - refundedMinor) })
+    : reason.trim() === '' ? t('refund_form.invalid_reason') : null;
   const disabled = !!invalid || online === false || busy || (ownPaymentOnly && !originalMethod!.available);
   const confirm = async () => {
     if (invalid || online === false || busyRef.current || (ownPaymentOnly && !originalMethod!.available)) return;
@@ -167,14 +169,14 @@ export function RefundForm({
     <View testID="refund-form" className="flex-1 flex-col gap-4">
       <ScrollView className="flex-1" contentContainerClassName="gap-4">
         <View className="flex-row justify-between gap-2">
-          <Text>Total</Text><Text testID="refund-order-total">{fmt(orderTotalMinor)}</Text>
+          <Text>{t('common.total')}</Text><Text testID="refund-order-total">{fmt(orderTotalMinor)}</Text>
         </View>
         {refundedMinor > 0 && <View className="flex-row justify-between gap-2">
-          <Text>Previously Refunded</Text><Text testID="refund-previously-refunded">{fmt(-refundedMinor)}</Text>
+          <Text>{t('refund_form.previously_refunded')}</Text><Text testID="refund-previously-refunded">{fmt(-refundedMinor)}</Text>
         </View>}
         <View className="flex-row flex-wrap items-center gap-2">
-          <Text className="flex-[3]">Product</Text><Text>Price</Text><Text>Qty</Text><Text>Refund Qty</Text>
-          <Text>Refund Amount</Text><Text>Restock</Text>
+          <Text className="flex-[3]">{t('common.product')}</Text><Text>{t('common.price')}</Text><Text>{t('refund_form.qty')}</Text><Text>{t('refund_form.refund_qty')}</Text>
+          <Text>{t('refund_form.refund_amount')}</Text><Text>{t('refund_form.restock')}</Text>
         </View>
         {lines.map(({ id, name, quantity, totalMinor, taxMinor, soldTotalMinor, soldTaxMinor }, index) => {
           const { refundableQuantity } = available[index];
@@ -189,34 +191,34 @@ export function RefundForm({
               quantity={Math.min(quantities[id] ?? 0, refundableQuantity)}
               onChangeQuantity={(quantity) => setQuantities((current) => ({ ...current, [id]: quantity }))} />
             <Text testID={`refund-line-amount-${id}`}>{fmt(priced.priced.find((line) => line.orderLineId === id)?.totalMinor ?? 0)}</Text>
-            <Checkbox testID={`refund-restock-${id}`} accessibilityLabel={`Restock ${name}`}
+            <Checkbox testID={`refund-restock-${id}`} accessibilityLabel={t('refund_form.restock_line', { name })}
               checked={restock[id] ?? defaultRestock}
               onCheckedChange={(checked) => setRestock((current) => ({ ...current, [id]: checked }))} />
           </View>;
         })}
         {refundableShippingMinor > 0 && <View className="gap-2">
-          <Label nativeID="refund-shipping-label">Shipping</Label>
-          <Input><Input.Field testID="refund-shipping" accessibilityLabel="Shipping"
+          <Label nativeID="refund-shipping-label">{t('common.shipping')}</Label>
+          <Input><Input.Field testID="refund-shipping" accessibilityLabel={t('common.shipping')}
             accessibilityLabelledBy="refund-shipping-label" keyboardType="decimal-pad" placeholder={fmt(0)}
             value={shippingText} onChangeText={setShippingText} /></Input>
-          <Text className="text-muted-foreground">{`Up to ${fmt(refundableShippingMinor)}`}</Text>
+          <Text className="text-muted-foreground">{t('refund_form.shipping_up_to', { amount: fmt(refundableShippingMinor) })}</Text>
         </View>}
         <View className="gap-2">
-          <Label nativeID="refund-adjustment-label">Adjustment</Label>
-          <Input><Input.Field testID="refund-adjustment" accessibilityLabel="Adjustment"
+          <Label nativeID="refund-adjustment-label">{t('refund_form.adjustment')}</Label>
+          <Input><Input.Field testID="refund-adjustment" accessibilityLabel={t('refund_form.adjustment')}
             accessibilityLabelledBy="refund-adjustment-label" placeholder={fmt(0)}
             value={adjustmentText} onChangeText={setAdjustmentText} /></Input>
-          <Text className="text-muted-foreground">A minus sign takes the amount off the refund.</Text>
+          <Text className="text-muted-foreground">{t('refund_form.adjustment_hint')}</Text>
         </View>
         <View className="gap-2">
-          <Label nativeID="refund-reason-label">Reason</Label>
-          <Input><Input.Field testID="refund-reason" accessibilityLabel="Reason"
-            accessibilityLabelledBy="refund-reason-label" placeholder="Reason for refund" maxLength={500}
+          <Label nativeID="refund-reason-label">{t('refund_form.reason')}</Label>
+          <Input><Input.Field testID="refund-reason" accessibilityLabel={t('refund_form.reason')}
+            accessibilityLabelledBy="refund-reason-label" placeholder={t('refund_form.reason_placeholder')} maxLength={500}
             value={reason} onChangeText={setReason} /></Input>
         </View>
         {originalMethod && <View className="gap-2">
-          <Text>Refund destination</Text>
-          {ownPaymentOnly ? originalMethod.available && <Text testID="refund-destination-only">{`Refund to ${originalMethod.title}`}</Text>
+          <Text>{t('refund_form.destination')}</Text>
+          {ownPaymentOnly ? originalMethod.available && <Text testID="refund-destination-only">{t('refund_form.to_method', { method: originalMethod.title })}</Text>
           : <View className="flex-row flex-wrap gap-2">
             {(['original_method', 'cash'] as const).map((option) => <Pressable key={option}
               testID={`refund-destination-${option}`} accessibilityRole="button"
@@ -224,45 +226,45 @@ export function RefundForm({
               disabled={option === 'original_method' && !originalMethod.available} onPress={() => setPicked(option)}
               className={`rounded-md border border-border px-3 py-2 min-h-11 ${destination === option ? 'bg-primary' : 'bg-card'}`}>
               <Text className={destination === option ? 'text-primary-foreground' : 'text-foreground'}>
-                {option === 'original_method' ? `Refund to ${originalMethod.title}` : 'Refund via cash'}
+                {option === 'original_method' ? t('refund_form.to_method', { method: originalMethod.title }) : t('refund_form.via_cash')}
               </Text>
             </Pressable>)}
           </View>}
           {!originalMethod.available && <Text className="text-muted-foreground">
-            Original payment method refunds are unavailable for this order.
+            {t('refund_form.method_unavailable')}
           </Text>}
         </View>}
         {roundingShareMinor !== 0 && <View className="flex-row justify-between gap-2">
-          <Text>Rounding</Text><Text testID="refund-rounding">{fmt(roundingShareMinor)}</Text>
+          <Text>{t('refund_form.rounding')}</Text><Text testID="refund-rounding">{fmt(roundingShareMinor)}</Text>
         </View>}
         {remainderMinor !== 0 && <View className="flex-row justify-between gap-2">
-          <Text>Remainder</Text><Text testID="refund-remainder">{fmt(remainderMinor)}</Text>
+          <Text>{t('refund_form.remainder')}</Text><Text testID="refund-remainder">{fmt(remainderMinor)}</Text>
         </View>}
         <View className="flex-row justify-between gap-2">
-          <Text className="font-semibold">Refund Total</Text>
+          <Text className="font-semibold">{t('refund_form.refund_total')}</Text>
           <Text testID="refund-total" className="font-semibold">{fmt(totalMinor ?? 0)}</Text>
         </View>
         {cashStep && <Text testID="refund-cash-step" className="text-muted-foreground">
-          {`Cash cannot pay ${fmt(totalMinor)} exactly. The smallest cash step is ${fmt(cashIncrementMinor!)}.`}
+          {t('refund_form.cash_step', { amount: fmt(totalMinor), step: fmt(cashIncrementMinor!) })}
         </Text>}
       </ScrollView>
-      {online === false && <Text testID="refund-offline-reason" className="text-muted-foreground">Refunds need a connection</Text>}
+      {online === false && <Text testID="refund-offline-reason" className="text-muted-foreground">{t('refund_form.offline')}</Text>}
       {invalid && online !== false && <Text testID="refund-invalid" className="text-muted-foreground">{invalid}</Text>}
       {!!(error ?? thrown) && <Text testID="refund-error" className="text-destructive">{error ?? thrown}</Text>}
       {!confirming ? <View className="flex-row gap-2">
-        <Button testID="refund-cancel" variant="outline" onPress={onCancel}><Text>Cancel</Text></Button>
+        <Button testID="refund-cancel" variant="outline" onPress={onCancel}><Text>{t('common.cancel')}</Text></Button>
         <Button testID="refund-submit" disabled={disabled} onPress={() => setConfirming(true)}>
-          <Text>{disabled ? 'Process Refund'
-            : `Refund ${fmt(totalMinor ?? 0)} ${destination === 'cash' ? 'in cash' : 'to the original method'}`}</Text>
+          <Text>{disabled ? t('refund_form.process')
+            : t(destination === 'cash' ? 'refund_form.submit_cash' : 'refund_form.submit_method', { amount: fmt(totalMinor ?? 0) })}</Text>
         </Button>
       </View> : <>
-        <Text className="font-semibold">Confirm Refund</Text>
-        <Text testID="refund-confirm-text">{`Refund ${fmt(totalMinor ?? 0)} for Order #${orderReference}?`}</Text>
+        <Text className="font-semibold">{t('refund_form.confirm_title')}</Text>
+        <Text testID="refund-confirm-text">{t('refund_form.confirm_text', { amount: fmt(totalMinor ?? 0), reference: orderReference })}</Text>
         <View className="flex-row gap-2">
           <Button testID="refund-confirm" variant="destructive" disabled={disabled} onPress={confirm}>
-            <Text>{busy ? 'Refunding…' : 'Process Refund'}</Text>
+            <Text>{busy ? t('refund_form.refunding') : t('refund_form.process')}</Text>
           </Button>
-          <Button testID="refund-confirm-cancel" variant="outline" onPress={() => setConfirming(false)}><Text>Cancel</Text></Button>
+          <Button testID="refund-confirm-cancel" variant="outline" onPress={() => setConfirming(false)}><Text>{t('common.cancel')}</Text></Button>
         </View>
       </>}
     </View>
