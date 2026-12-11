@@ -2,10 +2,12 @@
 // display-current-tax-rates.tsx) and packages/components/src/derivation/; MIT, WCPOS. The copy is v2's core.json English.
 import { useState, type ReactNode } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
+import type { TFunction } from 'i18next';
 import type { woocommerceTax } from '@tallyui/core';
 import type { TaxDerivation, TaxRateWhy } from '@tallyui/pos';
 import { Popover } from '@tallyui/primitives';
 import { cn } from '@tallyui/theme';
+import { useT } from '../i18n';
 import { useShortcutBlock } from '../shell/shortcuts';
 import { Button } from '../ui/button';
 import { XIcon } from '../ui/icon/x-icon';
@@ -25,21 +27,21 @@ export interface TaxBasedOnProps {
   className?: string;
 }
 
-const SETTING_LABEL: Record<TaxBasedOn, string> = {
-  shipping: 'Customer shipping address', billing: 'Customer billing address', base: 'Shop base address',
+const SETTING_KEY: Record<TaxBasedOn, string> = {
+  shipping: 'tax_settings.option_shipping', billing: 'tax_settings.option_billing', base: 'tax_settings.option_base',
 };
-const VALUE_LABEL: Record<TaxBasedOn, string> = { ...SETTING_LABEL, base: 'Shop base' };
-const FALLBACK_NOTE: Record<NonNullable<TaxDerivation['fallback']>, string> = {
-  'shipping-to-billing': 'This order has no shipping address, so tax uses the billing address',
-  'shipping-to-shop': 'This order has no shipping or billing address, so tax uses the shop address',
-  'billing-to-shop': 'This order has no billing address, so tax uses the shop address',
+const VALUE_KEY: Record<TaxBasedOn, string> = { ...SETTING_KEY, base: 'tax_based_on.value_base' };
+const FALLBACK_KEY: Record<NonNullable<TaxDerivation['fallback']>, string> = {
+  'shipping-to-billing': 'tax_based_on.fallback_shipping_to_billing',
+  'shipping-to-shop': 'tax_based_on.fallback_shipping_to_shop',
+  'billing-to-shop': 'tax_based_on.fallback_billing_to_shop',
 };
 const BEAD: Record<StepState, string> = {
   fact: 'bg-muted-foreground', result: 'bg-foreground', failed: 'bg-destructive', quiet: 'border-2 border-border',
 };
 /** v2's TABLE_HEAD_TEXT, as cart-columns' heads draw it. */
 const CAPTION = 'text-xs font-medium uppercase tracking-wide text-muted-foreground';
-const FIELDS = [['country', 'Country'], ['state', 'State'], ['city', 'City'], ['postcode', 'Postcode']] as const;
+const FIELDS = [['country', 'common.country'], ['state', 'common.state'], ['city', 'common.city'], ['postcode', 'common.postcode']] as const;
 
 function intlCountryName(code: string): string {
   try {
@@ -50,11 +52,11 @@ function intlCountryName(code: string): string {
   }
 }
 
-function whyText(why: TaxRateWhy, countryName: (code: string) => string): string {
+function whyText(why: TaxRateWhy, countryName: (code: string) => string, t: TFunction): string {
   switch (why.field) {
-    case 'postcode': return `postcode ${why.pattern}`;
-    case 'country': return `anywhere in ${countryName(why.country)}`;
-    case 'anywhere': return 'anywhere';
+    case 'postcode': return t('tax_based_on.why_postcode', { pattern: why.pattern });
+    case 'country': return t('tax_based_on.why_country', { country: countryName(why.country) });
+    case 'anywhere': return t('tax_based_on.why_anywhere');
     default: return why.field;
   }
 }
@@ -102,25 +104,26 @@ function RateLine({ testID, name, why, percent, strong }: { testID: string; name
  */
 export function TaxBasedOn({ derivation, onChangeSetting, onViewAllRates, countryName = intlCountryName, className }: TaxBasedOnProps) {
   const [open, setOpen] = useState(false);
+  const t = useT();
   // #1545 ruling (a): a picker silences chords while open
   useShortcutBlock(open);
   const { taxBasedOn, failure, classes, location } = derivation;
-  const setting = SETTING_LABEL[taxBasedOn];
+  const setting = t(SETTING_KEY[taxBasedOn]);
   const none = classes.length === 0;
   const country = () => countryName(location.country);
-  const ratesTitle = derivation.noRateCause === 'not-covered' ? `The store's rates for ${country()} don't cover this address`
-    : derivation.noRateCause === 'no-rate-for-country' ? `The store has no tax rate for ${country()}`
-    : 'The store has no tax rate for this address';
+  const ratesTitle = derivation.noRateCause === 'not-covered' ? t('tax_based_on.rates_not_covered', { country: country() })
+    : derivation.noRateCause === 'no-rate-for-country' ? t('tax_based_on.no_rate_for_country', { country: country() })
+    : t('tax_based_on.no_rate');
 
   return (
     <Popover.Root open={open} onOpenChange={setOpen}>
-      <Popover.Trigger testID="tax-based-on-trigger" dataSet={{ tone: none ? 'bad' : 'normal' }} accessibilityLabel={`Tax based on: ${setting}`}
+      <Popover.Trigger testID="tax-based-on-trigger" dataSet={{ tone: none ? 'bad' : 'normal' }} accessibilityLabel={t('tax_based_on.trigger_label', { setting })}
         className={cn('min-h-11 min-w-0 shrink flex-row items-center gap-1 rounded-md px-1', className)}>
         {none
           ? <Text testID="tax-based-on-warning" className="text-sm font-bold text-destructive">!</Text>
           : <Text testID="tax-based-on-percent" className="text-sm text-muted-foreground">%</Text>}
         <Text testID="tax-based-on-value" numberOfLines={1} className={cn('shrink text-sm', none ? 'text-destructive' : 'text-foreground')}>
-          {VALUE_LABEL[taxBasedOn]}
+          {t(VALUE_KEY[taxBasedOn])}
         </Text>
         <Text className="text-xs text-muted-foreground">▼</Text>
       </Popover.Trigger>
@@ -129,41 +132,41 @@ export function TaxBasedOn({ derivation, onChangeSetting, onViewAllRates, countr
         <Popover.Overlay testID="tax-based-on-overlay" style={StyleSheet.absoluteFill}
           tabIndex={-1} focusable={false} accessible={false} importantForAccessibility="no" aria-hidden accessibilityElementsHidden />
         <Popover.Content testID="tax-based-on-content" side="top" align="start" sideOffset={4}
-          aria-label="Tax based on" aria-labelledby={undefined} aria-describedby={undefined}
+          aria-label={t('tax_based_on.title')} aria-labelledby={undefined} aria-describedby={undefined}
           className="max-h-full w-96 max-w-full rounded-md border border-border bg-popover p-2 shadow-md">
           <ScrollView className="min-h-0 shrink" contentContainerClassName="p-2">
-            <Step n={1} state="fact" label="Calculated from" title={setting}>
+            <Step n={1} state="fact" label={t('tax_based_on.calculated_from')} title={setting}>
               {onChangeSetting ? (
                 <Button variant="link" size="sm" role="link" testID="tax-based-on-change-setting" onPress={onChangeSetting}
                   className="h-11 self-start px-0">
-                  <Text>Change in Settings › Tax</Text>
+                  <Text>{t('tax_based_on.change_setting')}</Text>
                 </Button>
               ) : null}
             </Step>
             {failure === 'address' ? (
-              <Step n={2} state="failed" label="No address on the order"
-                title={`This order has no ${taxBasedOn === 'billing' ? 'billing' : 'shipping'} address, so no rate can match`}
-                detail="Add a customer with an address, or change the setting">
+              <Step n={2} state="failed" label={t('tax_based_on.no_address')}
+                title={t(taxBasedOn === 'billing' ? 'tax_based_on.no_billing_address' : 'tax_based_on.no_shipping_address')}
+                detail={t('tax_based_on.add_address_hint')}>
                 <AddressFields location={location} />
               </Step>
             ) : (
-              <Step n={2} state="fact" label={derivation.fromOrder ? 'Address on the order' : 'Shop address'}
-                title={postalLine(location, countryName)} detail={derivation.fallback ? FALLBACK_NOTE[derivation.fallback] : undefined}>
+              <Step n={2} state="fact" label={t(derivation.fromOrder ? 'tax_based_on.order_address' : 'tax_based_on.shop_address')}
+                title={postalLine(location, countryName)} detail={derivation.fallback ? t(FALLBACK_KEY[derivation.fallback]) : undefined}>
                 <AddressFields location={location} />
               </Step>
             )}
-            {failure === 'address' ? <Step n={3} last state="quiet" label="Rates that match it" detail="None" />
-              : failure === 'rates' ? <Step n={3} last state="failed" label="No rate matches it" title={ratesTitle}
-                detail="Add one in WooCommerce › Tax, or change the setting" />
+            {failure === 'address' ? <Step n={3} last state="quiet" label={t('tax_based_on.matching_rates')} detail={t('tax_based_on.none')} />
+              : failure === 'rates' ? <Step n={3} last state="failed" label={t('tax_based_on.no_matching_rate')} title={ratesTitle}
+                detail={t('tax_based_on.add_rate_hint')} />
               : (
-                <Step n={3} last state="result" label="Rates that match it">
+                <Step n={3} last state="result" label={t('tax_based_on.matching_rates')}>
                   <View className="mt-2">
                     {classes.map((group, index) => (
                       <View key={group.slug} className={index > 0 ? 'mt-1' : undefined}>
                         <RateLine strong testID={`tax-based-on-class-${group.slug}`} name={group.name} percent={group.percent} />
                         {group.rates.map((rate) => (
                           <RateLine key={rate.id} testID={`tax-based-on-rate-${rate.id}`} name={rate.name}
-                            why={whyText(rate.why, countryName)} percent={rate.percent} />
+                            why={whyText(rate.why, countryName, t)} percent={rate.percent} />
                         ))}
                       </View>
                     ))}
@@ -175,7 +178,7 @@ export function TaxBasedOn({ derivation, onChangeSetting, onViewAllRates, countr
             <View className="mt-1 border-t border-border pt-1">
               <Button variant="ghost" testID="tax-based-on-view-all" className="h-11 w-full justify-between px-2"
                 onPress={() => { setOpen(false); onViewAllRates(); }}>
-                <Text>View all tax rates</Text>
+                <Text>{t('tax_based_on.view_all_rates')}</Text>
                 <Text className="text-muted-foreground">›</Text>
               </Button>
             </View>
@@ -187,11 +190,12 @@ export function TaxBasedOn({ derivation, onChangeSetting, onViewAllRates, countr
 }
 
 function AddressFields({ location }: { location: woocommerceTax.TaxAddress }) {
+  const t = useT();
   return (
     <View className="mt-2 flex-row gap-3">
-      {FIELDS.map(([field, label]) => (
+      {FIELDS.map(([field, key]) => (
         <View key={field} className="min-w-0 flex-1">
-          <Text className={CAPTION} numberOfLines={1}>{label}</Text>
+          <Text className={CAPTION} numberOfLines={1}>{t(key)}</Text>
           <Text testID={`tax-based-on-field-${field}`} numberOfLines={1}
             className={cn('text-base', location[field] ? 'text-foreground' : 'text-muted-foreground')}>{location[field] || '—'}</Text>
         </View>
