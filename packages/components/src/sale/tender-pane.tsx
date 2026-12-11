@@ -91,8 +91,9 @@ const REFERENCE_MAX = 255;
 /** v2 tender-pane.tsx: five method tiles a row (TileGrid columns), three on a phone (WCPOS wiki register-screen.md: "five per row, three on the phone"). */
 const TILE_COLUMNS = 5;
 const PHONE_TILE_COLUMNS = 3;
-/** v2's one layout boundary: a window narrower than this is a phone (POSLayout's default breakpoint). */
-const PHONE_WIDTH = 768;
+/** v2's one layout boundary, as AppShell: a window under 768 wide or under 480 tall is a phone, one on its side (844 x 390) included. */
+const WIDE_MIN_WIDTH = 768;
+const WIDE_MIN_HEIGHT = 480;
 /** v2 tender-pane.tsx keypadRows: 123 / 456 / 789, then C, 0, backspace. No decimal key: digits shift in from the right. */
 const keypadRows = (t: ReturnType<typeof useT>) => [...DIGIT_ROWS,
   [{ name: 'clear', label: t('pos_checkout.clear_amount'), text: 'C' }, { name: '0', label: '0' }, { name: 'backspace', label: t('common.backspace'), text: '⌫' }]];
@@ -153,8 +154,8 @@ const rowsSince = (payments: readonly Leg[], plan: TenderPlan | null) => {
 
 export function TenderPane({ sale, state, dispatch, methods, ledger = true, back = true, backRequest, confirmVoid, beforeVoid, afterVoid, partialDriver, beforeTake, onTaken, completeOnPaid, offline, settlesLater, legNote, percentSplit, drivers, onOpenReaderSettings, pickList }: TenderPaneProps): JSX.Element | null {
   const formatMoney = useFormatMoney();
-  const { width: windowWidth } = useWindowDimensions();
-  const tileColumns = windowWidth < PHONE_WIDTH ? PHONE_TILE_COLUMNS : TILE_COLUMNS;
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+  const tileColumns = windowWidth < WIDE_MIN_WIDTH || windowHeight < WIDE_MIN_HEIGHT ? PHONE_TILE_COLUMNS : TILE_COLUMNS;
   const { order, stage } = sale;
   useShortcutBlock(stage.kind === 'tender');
   const t = useT();

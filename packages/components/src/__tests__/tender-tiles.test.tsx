@@ -71,6 +71,22 @@ describe('Tender method tiles', () => {
     expect(grid.children[0].children).toHaveLength(5);
   });
 
+  it('uses three columns on a phone on its side (844 x 390), as v2', () => {
+    dimensions = { ...tablet, width: 844, height: 390 };
+    start(2500);
+    const grid = screen.getByTestId('tender-methods');
+    expect(grid.children).toHaveLength(1);
+    expect(grid.children[0].children).toHaveLength(3);
+  });
+
+  it('uses five columns at 768 x 480', () => {
+    dimensions = { ...tablet, width: 768, height: 480 };
+    start(2500);
+    const grid = screen.getByTestId('tender-methods');
+    expect(grid.children).toHaveLength(1);
+    expect(grid.children[0].children).toHaveLength(5);
+  });
+
   it('marks the picked tile with a border, not a filled button, and a tap still picks the method', () => {
     start(2500);
     const cash = screen.getByTestId('tender-method-cash');
