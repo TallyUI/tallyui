@@ -753,7 +753,8 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
             fields={fields} sku={entry.variant.sku} barcode={entry.variant.barcode}
             inCart={variantQuantities.get(entry.variant.id) ?? 0} />
           : <VariantParentTile doc={drillEntries[0].product} onPress={() => setDrillId(null)}>
-            <TileWords doc={drillEntries[0].product} traits={traits} fields={fields} />
+            <TileWords doc={drillEntries[0].product} traits={traits} fields={fields}
+              options={variationsStyle === 'drill' ? entryCounts.get(traits.getId(drillEntries[0].product)) : undefined} />
           </VariantParentTile>} />
       </LevelWrap>
       : <ProductGrid items={levelItems} numColumns={gridColumns}
@@ -765,7 +766,8 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
           const id = traits.getId(product);
           const groups = variationsStyle === 'popover' ? popoverGroupsOf(product) : [];
           const tileTestID = `product-tile-${traits.getName(product)}`;
-          const stacked = variationsStyle === 'drill' && (entryCounts.get(id) ?? 0) > 1;
+          const options = variationsStyle === 'drill' ? entryCounts.get(id) : undefined;
+          const stacked = (options ?? 0) > 1;
           // TallyUI's ProductCard has no children slot, so the tile is composed directly here
           // (same structure/classes as ProductCard) to add the stock badge as a fourth child,
           // inside the card and centred with the rest, rather than adding a slot to ProductCard (out of scope for TV6b).
@@ -787,15 +789,15 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
                     </View>
                   )}
                   {/* No words, no band: an empty band would cover the picture's foot. */}
-                  {fields.name || fields.price || fields.sku || fields.barcode || fields.categories || fields.stock ? (
+                  {fields.name || fields.price || fields.sku || fields.barcode || fields.categories || fields.stock || stacked ? (
                     <View testID={`${tileTestID}-words`} className="absolute inset-x-0 bottom-0 max-h-full gap-0.5 overflow-hidden bg-card/80 px-2.5 py-2">
-                      <TileWords doc={product} traits={traits} fields={fields} poster />
+                      <TileWords doc={product} traits={traits} fields={fields} options={options} poster />
                     </View>
                   ) : null}
                 </View>
               ) : <VStack space="sm" className="items-center rounded-lg border border-border bg-card p-3">
                 <ProductImage doc={product} size={80} className="rounded-md" />
-                <TileWords doc={product} traits={traits} fields={fields} />
+                <TileWords doc={product} traits={traits} fields={fields} options={options} />
               </VStack>}
               <PressVeil pressed={pressed} className="rounded-lg" />
               <InCartBadge count={quantities.get(id) ?? 0} className="absolute right-2 top-2" testID={`in-cart-${id}`} />
@@ -834,7 +836,7 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
 // barcode, categories) come after the price, each one line, only when on and set (tile-words.tsx:110-162).
 // With `poster`, the words sit left over the picture's foot and the price is bold in the foreground colour, as v2's
 // tile-words.tsx; the struck was-price stays.
-function TileWords<Doc>({ doc, traits, fields, poster = false }: { doc: Doc; traits: ProductTraits<Doc>; fields: TileFields; poster?: boolean }) {
+function TileWords<Doc>({ doc, traits, fields, options, poster = false }: { doc: Doc; traits: ProductTraits<Doc>; fields: TileFields; options?: number; poster?: boolean }) {
   const t = useT();
   const sku = traits.getSku(doc);
   const facts = [
@@ -845,6 +847,8 @@ function TileWords<Doc>({ doc, traits, fields, poster = false }: { doc: Doc; tra
   return <>
     {fields.name ? <ProductTitle doc={doc} className={poster ? 'text-sm font-medium' : 'text-sm'} numberOfLines={2} /> : null}
     {fields.price ? <ProductPrice doc={doc} {...(fields.onSale ? {} : { showWas: false })} {...(poster ? { className: 'font-bold text-foreground' } : {})} /> : null}
+    {/* v2 pos/product-panel/variations.mdx: "from $60.00 and 15 options"; the count has no Tile Field. */}
+    {options !== undefined && options > 1 ? <Text numberOfLines={1} className={cn(poster ? 'text-left' : 'text-center', 'text-xs text-muted-foreground')}>{t('pos_products.n_options', { count: options })}</Text> : null}
     {facts.map(([key, text]) => <Text key={key} numberOfLines={1} className={cn(poster ? 'text-left' : 'text-center', 'text-xs text-muted-foreground')}>{text}</Text>)}
     {fields.stock ? <ProductStockBadge doc={doc} showAsOf={false} className={poster ? 'self-start' : 'self-center'} />
       : fields.price ? <OutOfStockMark doc={doc} poster={poster} /> : null}
