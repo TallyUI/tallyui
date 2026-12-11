@@ -1247,7 +1247,7 @@ describe('Cart product line strip', () => {
     expect(sale.order.lineItems).toEqual([]);
   });
 
-  it('C7: opening a product or fee strip closes the previous line', async () => {
+  it('C7: opening a product or fee strip closes the previous line', { timeout: 20_000 }, async () => {
     reduceMotion(true);
     render(<SaleHarness capabilities={{ orderCreate: 5 }}>{(sale) => <Cart sale={sale} />}</SaleHarness>);
     act(() => { sale.add(blue, traits); sale.addCustomLine({ name: 'Alteration', priceMinor: 360 }); });

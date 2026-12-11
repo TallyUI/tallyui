@@ -3,6 +3,7 @@ import { Pressable, Text, View, type ViewProps } from 'react-native';
 
 import { cn } from '@tallyui/theme';
 import type { StoreSettingsChoice, StoreSettingsChoices } from '@tallyui/core';
+import { useT } from '../i18n';
 import { spacePressProps } from '../lib/space-press';
 
 export interface StoreSettingsChoiceScreenProps extends Omit<ViewProps, 'children'> {
@@ -53,15 +54,17 @@ export function StoreSettingsChoiceScreen({
   onSubmit,
   countryName,
   locale,
-  title = 'Set up this till',
-  body = 'This store sells in more than one place. Choose where this till is.',
-  regionLabel = 'Region',
-  countryLabel = 'Country',
-  channelLabel = 'Sales channel',
-  submitLabel = 'Continue',
+  title,
+  body,
+  regionLabel,
+  countryLabel,
+  channelLabel,
+  submitLabel,
   className,
   ...viewProps
 }: StoreSettingsChoiceScreenProps) {
+  const t = useT();
+  const heading = title === undefined ? t('store_settings_choice.title') : title;
   const regionOptions: Option[] = (choices.regions ?? []).map((r) => ({ value: r.id, label: r.name }));
   const channelOptions: Option[] = (choices.channels ?? []).map((c) => ({ value: c.id, label: c.name }));
   const nameForCountry = countryName ?? ((code: string) => defaultCountryName(code, locale));
@@ -94,19 +97,19 @@ export function StoreSettingsChoiceScreen({
   return (
     <View className={cn('w-full max-w-[560px] flex-1 self-center gap-6 bg-background p-6', className)} {...viewProps}>
       <View className="gap-2">
-        {title !== null && <Text className="text-lg font-bold text-foreground">{title}</Text>}
-        <Text className="text-sm text-muted-foreground">{body}</Text>
+        {heading !== null && <Text className="text-lg font-bold text-foreground">{heading}</Text>}
+        <Text className="text-sm text-muted-foreground">{body ?? t('store_settings_choice.body')}</Text>
       </View>
-      {showRegions && <ChoiceSection label={regionLabel} options={regionOptions} selected={region} onSelect={setRegion} />}
-      {showCountries && <ChoiceSection label={countryLabel} options={countryOptions} selected={country} onSelect={setCountry} />}
-      {showChannels && <ChoiceSection label={channelLabel} options={channelOptions} selected={channel} onSelect={setChannel} />}
+      {showRegions && <ChoiceSection label={regionLabel ?? t('store_settings_choice.region')} options={regionOptions} selected={region} onSelect={setRegion} />}
+      {showCountries && <ChoiceSection label={countryLabel ?? t('common.country')} options={countryOptions} selected={country} onSelect={setCountry} />}
+      {showChannels && <ChoiceSection label={channelLabel ?? t('store_settings_choice.channel')} options={channelOptions} selected={channel} onSelect={setChannel} />}
       <Pressable
         onPress={handleSubmit}
         disabled={!complete}
         // Dim the whole button when disabled, so the label keeps its contrast in both themes.
         className={cn('items-center rounded-lg bg-primary px-4 py-3', !complete && 'opacity-50')}
       >
-        <Text className="text-sm font-semibold text-primary-foreground">{submitLabel}</Text>
+        <Text className="text-sm font-semibold text-primary-foreground">{submitLabel ?? t('store_settings_choice.continue')}</Text>
       </Pressable>
     </View>
   );

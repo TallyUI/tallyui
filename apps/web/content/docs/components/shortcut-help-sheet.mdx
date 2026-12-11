@@ -27,7 +27,7 @@ Mount `<ShortcutHelpSheet />` inside the screen's `ShortcutProvider`, beside the
 |------|------|-------------|
 | `open` | `boolean` | Controls whether the sheet is open; omit for internal state. |
 | `onOpenChange` | `(open: boolean) => void` | Called when the sheet requests a change in visibility. |
-| `title` | `string` | Dialog heading. Defaults to `Keyboard shortcuts`. |
+| `title` | `string` | Dialog heading. Defaults to the catalogue's `shortcut_help.title`, "Keyboard shortcuts" in English. |
 | `mac` | `boolean` | Use Mac modifier symbols. Defaults to platform detection. |
 | `testID` | `string` | Dialog test ID and row ID prefix. Defaults to `shortcut-help-sheet`. |
 
@@ -37,6 +37,7 @@ Mount `<ShortcutHelpSheet />` inside the screen's `ShortcutProvider`, beside the
 - Mount the sheet closed. A sheet mounted already open captures the listing before other components register, so every row shows as unavailable.
 - The rows show the actions that were available when it opened, because the open sheet blocks every chord.
 - Unbound actions are left out.
+- The eight built-in rows read their labels from the components catalogue (`shortcut_help.label_*`), so they follow the `I18nProvider` locale. A consumer action's row shows its `label` exactly as you gave it.
 - Unavailable rows, and the help row itself, are disabled.
 - Pressing a row closes the sheet, then runs that action.
 - When `open` is controlled, the parent must close the sheet in the same update as the row press; otherwise the row's action is dropped.

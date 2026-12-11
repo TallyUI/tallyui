@@ -1,6 +1,7 @@
 import { Pressable } from 'react-native';
 import { cn } from '@tallyui/theme';
 import { useProductTraits } from '@tallyui/core';
+import { useT } from '../i18n';
 import { VStack, Text, type VStackProps } from '../ui';
 import { ProductImage } from './product-image';
 import { ProductTitle } from './product-title';
@@ -17,7 +18,8 @@ export interface ProductCardProps extends Omit<VStackProps, 'children'> {
   className?: string;
 }
 
-export function ProductCard({ doc, onPress, imageSize = 80, currencySymbol, notSoldLabel = 'Not sold here', className, ...props }: ProductCardProps) {
+export function ProductCard({ doc, onPress, imageSize = 80, currencySymbol, notSoldLabel, className, ...props }: ProductCardProps) {
+  const t = useT();
   // No <ConnectorProvider> above: traits are unavailable, so the card
   // renders as an ordinary, sellable product.
   let traits: ReturnType<typeof useProductTraits> | undefined;
@@ -41,7 +43,7 @@ export function ProductCard({ doc, onPress, imageSize = 80, currencySymbol, notS
       {sellable ? (
         <ProductPrice doc={doc} currencySymbol={currencySymbol} />
       ) : (
-        <Text className="text-sm text-muted-foreground">{notSoldLabel}</Text>
+        <Text className="text-sm text-muted-foreground">{notSoldLabel ?? t('products.not_sold_here')}</Text>
       )}
     </VStack>
   );

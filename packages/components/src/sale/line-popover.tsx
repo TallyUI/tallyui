@@ -76,7 +76,7 @@ export function LinePopover({ kind, lineName, currency, value, onApply, quickDis
   const draft = !price ? (Number.parseInt(typed, 10) > 0 ? Number.parseInt(typed, 10) : undefined)
     : percent !== undefined ? lessPercent(value, percent) : typed ? parsePrice(typed, currency) : undefined;
   const title = price ? t('pos_cart.price_for', { name: lineName }) : t('pos_cart.quantity_for', { name: lineName });
-  const rows = decimalRows(places);
+  const rows = decimalRows(t, places);
   const close = commit === 'close';
   const shown = typeof draft === 'number' ? draft : value;
   // v2's trash: at 1 or less, − removes the line when the host can; without onRemove it stops at 1.

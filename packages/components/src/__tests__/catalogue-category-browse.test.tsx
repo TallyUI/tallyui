@@ -210,6 +210,39 @@ describe('Catalogue category browse', () => {
     expect(screen.getByTestId('category-browse-footer').textContent).toBe('2 categories · 3 products');
   });
 
+  it('F1: the tally sits in the catalogue footer, outside the scrolling tiles', () => {
+    render(<Catalogue {...props} categoryBrowse="tiles" />);
+    expect(screen.getByTestId('catalogue-footer').contains(screen.getByTestId('category-browse-footer'))).toBe(true);
+    expect(within(screen.getByTestId('category-browse')).queryByTestId('category-browse-footer')).toBeNull();
+  });
+
+  it('F2: the category count precedes the host footer at the root', () => {
+    render(<Catalogue {...props} categoryBrowse="tiles" footer={<span data-testid="host-foot">Showing 3 of 3</span>} />);
+    const footer = screen.getByTestId('catalogue-footer');
+    expect(screen.getByTestId('category-browse-footer').textContent).toBe('2 categories');
+    expect(footer.textContent).toBe('2 categories · Showing 3 of 3');
+    expect(within(footer).getByTestId('host-foot')).toBeTruthy();
+  });
+
+  it('F3: opening a category leaves only the host footer', () => {
+    render(<Catalogue {...props} categoryBrowse="tiles" footer={<span data-testid="host-foot">Showing 3 of 3</span>} />);
+    fireEvent.click(screen.getByTestId('category-tile-pcat_hats'));
+    expect(screen.queryByTestId('category-browse-footer')).toBeNull();
+    expect(screen.getByTestId('catalogue-footer').textContent).toBe('Showing 3 of 3');
+  });
+
+  it('F4: chips without a host footer draw neither the row nor the tally', () => {
+    render(<Catalogue {...props} />);
+    expect(screen.queryByTestId('catalogue-footer')).toBeNull();
+    expect(screen.queryByTestId('category-browse-footer')).toBeNull();
+  });
+
+  it('F5: searching from the tiles hides the tally', () => {
+    render(<Catalogue {...props} categoryBrowse="tiles" />);
+    search('Hat');
+    expect(screen.queryByTestId('category-browse-footer')).toBeNull();
+  });
+
   it('P6: when every supplied category is empty the root is the product grid', () => {
     render(<Catalogue {...props} categoryBrowse="tiles" categories={[{ id: 'pcat_empty', name: 'Empty' }]} />);
     expect(screen.queryByTestId('category-browse')).toBeNull();

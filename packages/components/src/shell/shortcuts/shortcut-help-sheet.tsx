@@ -1,11 +1,23 @@
 import { useEffect, useState } from 'react';
 import { Platform, Pressable, View } from 'react-native';
 import { useControllableState } from '@tallyui/primitives';
+import { useT } from '../../i18n';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../../ui/dialog';
 import { Text } from '../../ui/text';
-import type { ShortcutId } from './chords';
+import type { BuiltInShortcutId, ShortcutId } from './chords';
 import { chordKeycaps, isMacPlatform } from './format-chord';
 import { useRunShortcut, useShortcut, useShortcuts } from './shortcut-provider';
+
+const LABEL_KEY: Record<BuiltInShortcutId, string> = {
+  'sale.search': 'shortcut_help.label_sale_search',
+  'sale.checkout': 'shortcut_help.label_sale_checkout',
+  'cart.new': 'shortcut_help.label_cart_new',
+  'cart.prev': 'shortcut_help.label_cart_prev',
+  'cart.next': 'shortcut_help.label_cart_next',
+  'cart.discount': 'shortcut_help.label_cart_discount',
+  'cart.void': 'shortcut_help.label_cart_void',
+  'shortcuts.help': 'shortcut_help.label_shortcuts_help',
+};
 
 export interface ShortcutHelpSheetProps {
   /** Controls whether the sheet is open; omit for internal state. */
@@ -25,7 +37,8 @@ export function ShortcutHelpSheet(props: ShortcutHelpSheetProps) {
   return Platform.OS === 'web' ? <WebShortcutHelpSheet {...props} /> : null;
 }
 
-function WebShortcutHelpSheet({ open: prop, onOpenChange, title = 'Keyboard shortcuts', mac = isMacPlatform(), testID = 'shortcut-help-sheet' }: ShortcutHelpSheetProps) {
+function WebShortcutHelpSheet({ open: prop, onOpenChange, title, mac = isMacPlatform(), testID = 'shortcut-help-sheet' }: ShortcutHelpSheetProps) {
+  const t = useT();
   const [open = false, setOpen] = useControllableState({ prop, defaultProp: false, onChange: onOpenChange });
   useShortcut('shortcuts.help', () => setOpen(true));
   const live = useShortcuts();
@@ -53,7 +66,7 @@ function WebShortcutHelpSheet({ open: prop, onOpenChange, title = 'Keyboard shor
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogContent testID={testID}>
-        <DialogHeader><DialogTitle>{title}</DialogTitle></DialogHeader>
+        <DialogHeader><DialogTitle>{title ?? t('shortcut_help.title')}</DialogTitle></DialogHeader>
         {rows.map(({ id, label, chord, available }) => {
           if (chord === null) return null;
           const disabled = !available || id === 'shortcuts.help';
@@ -61,7 +74,7 @@ function WebShortcutHelpSheet({ open: prop, onOpenChange, title = 'Keyboard shor
           return (
             <Pressable key={id} role="button" testID={`${testID}-${id}`} disabled={disabled} aria-disabled={disabled}
               className="flex-row items-center justify-between gap-4 py-1" onPress={() => { setPending({ id, closed: false }); setOpen(false); }}>
-              <Text className={tone}>{label}</Text>
+              <Text className={tone}>{Object.hasOwn(LABEL_KEY, id) ? t(LABEL_KEY[id as BuiltInShortcutId]) : label}</Text>
               <View className="flex-row gap-1">{chordKeycaps(chord, mac).map((key, index) => (
                 <Text key={index} className={`rounded border border-border px-1.5 text-xs ${tone}`}>{key}</Text>
               ))}</View>

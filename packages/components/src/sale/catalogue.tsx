@@ -385,8 +385,11 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
     setQuery(queryProp);
     if (latestLevel.current && queryProp.trim() !== '') latestBack.current();
   }, [queryProp]);
-  const atRoot = browsing && !activeCategory && !allOpen && !query.trim()
-    && categoryList.some((category) => (counts.get(category.id) ?? 0) > 0);
+  const rootCategoryCount = browsing && !activeCategory && !allOpen && !query.trim()
+    ? categoryList.filter((category) => (counts.get(category.id) ?? 0) > 0).length : 0;
+  const atRoot = rootCategoryCount > 0;
+  const terms = atRoot ? t('pos_products.n_categories', { count: rootCategoryCount }) : '';
+  const hasFooter = draws(footer);
   const [scannerOpen, setScannerOpen] = useState(false);
   // The search row is shorter than a control's band at Compact: under a coarse pointer it is the band's height.
   const band = useMinTarget();
@@ -839,7 +842,17 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
         })}
         emptyState={emptyState} />}
       </LevelWrap>}</DealStage>
-      {draws(footer) ? <View testID="catalogue-footer" className="border-t border-border bg-card px-4 py-2">{footer}</View> : null}
+      {atRoot ? (
+        <View testID="catalogue-footer" className="border-t border-border bg-card px-4 py-2 flex-row items-center gap-1">
+          <Text testID="category-browse-footer" className="text-sm text-muted-foreground">
+            {hasFooter ? terms : t('pos_products.root_tally', { terms, products: t('pos_products.n_products', { count: shown.length }) })}
+          </Text>
+          {hasFooter ? <>
+            <Text aria-hidden className="text-sm text-muted-foreground">{' · '}</Text>
+            <View className="min-w-0 flex-1">{footer}</View>
+          </> : null}
+        </View>
+      ) : hasFooter ? <View testID="catalogue-footer" className="border-t border-border bg-card px-4 py-2">{footer}</View> : null}
     </View>
   );
 }
