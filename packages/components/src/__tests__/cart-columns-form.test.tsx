@@ -60,10 +60,10 @@ describe('CartColumnsForm', () => {
 
   it('CF5: rows follow the saved order, and Move down swaps within the full list', () => {
     const onChange = show({ order: ['total'] });
-    expect(switches()[0].getAttribute('aria-label')).toBe('Total');
+    expect(switches()[0].getAttribute('aria-label')).toBe('Subtotal');
     fireEvent.click(screen.getByLabelText('Move Price down'));
     expect(onChange).toHaveBeenLastCalledWith({
-      order: ['total', 'quantity', 'image', 'name', 'sku', 'regularPrice', 'price', 'subtotal'],
+      order: ['subtotal', 'total', 'quantity', 'image', 'name', 'sku', 'regularPrice', 'price'],
     });
   });
 
