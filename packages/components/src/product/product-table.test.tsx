@@ -25,6 +25,14 @@ const glyph = (Icon: typeof ChevronUpIcon) => {
   unmount();
   return html;
 };
+// jsdom renders no NativeWind classes: read the className the nearest component above a host node was rendered with.
+function renderedClassName(node: Element) {
+  const key = Object.keys(node).find((name) => name.startsWith('__reactFiber$'))!;
+  type Fiber = { type?: unknown; memoizedProps?: { className?: string }; return?: Fiber };
+  let fiber = (node as unknown as Record<string, Fiber>)[key];
+  while (fiber && (typeof fiber.type === 'string' || fiber.memoizedProps?.className === undefined)) fiber = fiber.return!;
+  return fiber.memoizedProps?.className;
+}
 
 afterEach(() => cleanup());
 
@@ -52,6 +60,13 @@ describe('ProductTable', () => {
   it("without a traits prop, the provider's traits are used", () => {
     render(table({ items: [{ ...items[0], categories: [{ name: 'Alpha' }, { name: 'Zeta' }] }] }));
     expect(screen.getAllByRole('cell')[5].textContent).toBe('Alpha, Zeta');
+  });
+
+  it('the sorted header text shrinks so the chevron stays in the cell', () => {
+    render(table());
+    fireEvent.click(screen.getByTestId('product-table-sort-name'));
+    const header = within(screen.getByTestId('product-table-sort-name')).getByText('Name');
+    expect(renderedClassName(header)?.split(' ')).toContain('shrink');
   });
 
   it('cycles Name through ascending, descending and original order', () => {

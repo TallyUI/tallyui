@@ -192,7 +192,7 @@ export function ProductTable({
                     <Pressable accessibilityRole="button" accessibilityLabel={t('pos_products.sort_by_column', { column: column.header })}
                       testID={'product-table-sort-' + column.id} onPress={() => changeSort(column.id)}>
                       <View className="flex-row items-center gap-1">
-                        <Text numberOfLines={1}>{column.hideHeader ? '' : column.header}</Text>
+                        <Text className="shrink" numberOfLines={1}>{column.hideHeader ? '' : column.header}</Text>
                         {activeSort?.field === column.id ? (
                           <View testID={'product-table-sort-' + column.id + '-' + activeSort.dir}>
                             {activeSort.dir === 'asc'
