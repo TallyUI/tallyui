@@ -12,6 +12,7 @@ const REGISTERS: RegisterPickerRegister[] = [
   { id: 'front', name: 'Front counter', status: 'open', actor: 'Amy Okafor', openedAt: today.getTime() },
   { id: 'back', name: 'Back office', status: 'closed', lastClosure: { number: 41, closedAt: yesterday.getTime() } },
   { id: 'patio', name: 'Patio', status: 'counting', actor: 'Sam Lee' },
+  { id: 'side', name: 'Side window', status: 'open', actor: 'Alexandria Montgomery-Smithson', openedAt: today.getTime() },
 ];
 
 export default function RegisterPickerScreen() {

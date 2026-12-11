@@ -7,7 +7,7 @@ vi.mock('react-native', async (importOriginal) => {
   const rn = await importOriginal<typeof import('react-native')>();
   const withClass = (Base: React.ElementType) => React.forwardRef((props: { className?: string }, ref) =>
     <Base {...props} ref={ref} dataSet={{ class: props.className }} />);
-  return { ...rn, View: withClass(rn.View) };
+  return { ...rn, View: withClass(rn.View), Pressable: withClass(rn.Pressable) };
 });
 
 afterEach(() => cleanup());
@@ -30,6 +30,24 @@ it('lists every register and picks on tap', () => {
   }
   fireEvent.click(screen.getByTestId('register-picker-row-back'));
   expect(onPick).toHaveBeenCalledWith('back');
+});
+
+it('draws each register as a flush list row', () => {
+  const registers: RegisterPickerRegister[] = [
+    { id: 'front', name: 'Front', status: 'open' },
+    { id: 'back', name: 'Back office' },
+  ];
+  render(<RegisterPicker registers={registers} onPick={vi.fn()} />);
+  for (const { id, name } of registers) {
+    const row = screen.getByTestId(`register-picker-row-${id}`);
+    const classes = row.getAttribute('data-class')?.split(' ');
+    expect(row.getAttribute('role')).toBe('button');
+    expect(classes).toEqual(expect.arrayContaining(['border-b', 'min-h-14']));
+    expect(classes).not.toContain('rounded-md');
+    expect(row.lastElementChild?.querySelector('svg polyline')).toBeTruthy();
+    expect(row.firstElementChild?.contains(screen.getByText(name))).toBe(true);
+    expect(row.firstElementChild?.contains(screen.getByTestId(`register-picker-row-${id}-status`))).toBe(true);
+  }
 });
 
 it('says so when there are no registers to choose', () => {
