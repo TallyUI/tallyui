@@ -23,7 +23,7 @@ const [open, setOpen] = useState(false);
 />
 ```
 
-`AppShell` renders it on phones and opens it from the `RegisterBar` menu, so most apps never use it directly. The 200 px panel slides in from the left over a dimmed backdrop. It is a modal dialog holding a `navigation` landmark. On the web, focus moves into the panel, Tab and Shift+Tab stay inside it, and focus returns to where it was when the drawer closes. Escape, a backdrop press or an item press closes it, and pressing the current item only closes it. While it is open, a `ShortcutProvider` around it runs no chord (it calls `useShortcutBlock(open)`), and chords run again as soon as it starts to close.
+`AppShell` renders it on phones and opens it from the `RegisterBar` menu, so most apps never use it directly. The 200 px panel slides in from the left over a dimmed backdrop. It is a modal dialog named "Menu" holding a `navigation` landmark named "Main", and the backdrop is named "Close menu"; all three names come from the components catalogue (`shell_nav.*`). On the web, focus moves into the panel, Tab and Shift+Tab stay inside it, and focus returns to where it was when the drawer closes. Escape, a backdrop press or an item press closes it, and pressing the current item only closes it. While it is open, a `ShortcutProvider` around it runs no chord (it calls `useShortcutBlock(open)`), and chords run again as soon as it starts to close.
 
 ## Props
 
