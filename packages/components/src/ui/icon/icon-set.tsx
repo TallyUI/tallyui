@@ -9,7 +9,7 @@ export const ICON_NAMES = [
   'alert', 'address', 'card', 'cart', 'cash', 'category', 'check', 'chevronDown', 'chevronLeft', 'chevronRight',
   'close', 'copy', 'customer', 'customers', 'discount', 'dragHandle', 'edit', 'gift', 'health', 'info', 'menu', 'more',
   'note', 'openExternal', 'plus', 'print', 'receipt', 'register', 'reports', 'scan', 'search', 'settings', 'support',
-  'viewGrid', 'viewList', 'warning',
+  'trash', 'viewGrid', 'viewList', 'warning',
 ] as const;
 export type IconName = (typeof ICON_NAMES)[number];
 /** One full SVG component per name, as v2's `IconSet`. It is drawn with the caller's width, height and color, and with

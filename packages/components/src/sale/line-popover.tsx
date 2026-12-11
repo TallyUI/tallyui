@@ -11,6 +11,8 @@ import { decimalRows, typeDecimal } from '../input/decimal-entry';
 import { Keypad } from '../input/keypad';
 import { useShortcutBlock } from '../shell/shortcuts';
 import { POPOVER_MOTION, useOverlayMotion } from '../ui/dialog/motion';
+import { CheckIcon } from '../ui/icon/check-icon';
+import { TrashIcon } from '../ui/icon/trash-icon';
 import { lessPercent, parsePrice, QuickDiscountKeys, quickKeys } from './price-form';
 import { saleErrorText } from './sale-error-text';
 
@@ -146,7 +148,7 @@ export function LinePopover({ kind, lineName, currency, value, onApply, quickDis
           </View>
           {close && !price ? <View className="flex-row items-center gap-2">
             {trash ? <Pressable testID="quantity-popover-remove" accessibilityRole="button" accessibilityLabel={t('pos_cart.remove_line')}
-              onPress={remove} className={`${button} bg-card`}><Text className="text-destructive">{t('pos_cart.remove_line')}</Text></Pressable>
+              onPress={remove} className={`${button} bg-card`}><TrashIcon size={20} className="text-destructive" /></Pressable>
               : <Pressable testID="quantity-popover-step-down" accessibilityRole="button" accessibilityLabel={t('pos_cart.quantity_decrease')}
                 disabled={shown <= 1} accessibilityState={{ disabled: shown <= 1 }} onPress={() => { if (shown > 1) step(shown - 1); }}
                 className={cn(button, 'bg-card', shown <= 1 && 'opacity-50')}><Text className="text-foreground">−</Text></Pressable>}
@@ -165,8 +167,8 @@ export function LinePopover({ kind, lineName, currency, value, onApply, quickDis
             </Pressable>)}
           </View> : null}
           {close ? <View className="flex-row">
-            <Pressable testID={`${kind}-popover-done`} accessibilityRole="button" onPress={apply} className={`${button} bg-primary`}>
-              <Text className="font-semibold text-primary-foreground">{t('common.done')}</Text></Pressable>
+            <Pressable testID={`${kind}-popover-done`} accessibilityRole="button" accessibilityLabel={t('common.done')}
+              onPress={apply} className={`${button} bg-primary`}><CheckIcon size={20} className="text-primary-foreground" /></Pressable>
           </View> : <View className="flex-row gap-2">
             <Pressable testID={`${kind}-popover-apply`} accessibilityRole="button" onPress={apply} className={`${button} bg-primary`}>
               <Text className="font-semibold text-primary-foreground">{t('common.apply')}</Text></Pressable>

@@ -129,6 +129,8 @@ it('commit="close": − at quantity 1 reads Remove, calls onRemove and writes no
   expect(screen.queryByTestId('quantity-popover-step-down')).toBeNull();
   const remove = screen.getByTestId('quantity-popover-remove');
   expect(remove.getAttribute('aria-label')).toBe('Remove');
+  expect(remove.textContent).toBe('');
+  expect(remove.querySelector('svg')).not.toBeNull();
   fireEvent.click(remove);
   expect(onRemove).toHaveBeenCalledOnce();
   expect(onApply).not.toHaveBeenCalled();
@@ -147,7 +149,11 @@ it('commit="close": Done writes the typed quantity; Escape closes and writes not
   const onApply = open({ kind: 'quantity', commit: 'close' });
   const reopen = () => fireEvent.click(screen.getByRole('button', { name: 'Edit quantity of Shirt' }));
   keys('5');
-  fireEvent.click(screen.getByTestId('quantity-popover-done'));
+  const done = screen.getByTestId('quantity-popover-done');
+  expect(done.getAttribute('aria-label')).toBe('Done');
+  expect(done.textContent).toBe('');
+  expect(done.querySelector('svg')).not.toBeNull();
+  fireEvent.click(done);
   expect(onApply.mock.calls).toEqual([[5]]);
   expect(screen.queryByRole('dialog')).toBeNull();
   reopen();
