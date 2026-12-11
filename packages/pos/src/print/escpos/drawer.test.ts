@@ -29,6 +29,18 @@ describe('openDrawerJob bytes', () => {
   it('D4 sends a generic printer ESC p on pin 5', () => {
     expect(bytesOf(profile({ vendor: 'generic', drawerConnector: 'pin5' }))).toEqual([0x1b, 0x70, 0x01, 25, 250]);
   });
+
+  it('D5 sends a star-prnt printer the Star pulse on pin 2, with no flush', () => {
+    expect(bytesOf(profile({ vendor: 'star', language: 'star-prnt' }))).toEqual([0x1b, 0x07, 20, 20, 0x07]);
+  });
+
+  it('D6 sends a star-line printer the Star pulse on pin 5', () => {
+    expect(bytesOf(profile({ language: 'star-line', drawerConnector: 'pin5' }))).toEqual([0x1b, 0x07, 20, 20, 0x1a]);
+  });
+
+  it('D7 follows the language, not the vendor', () => {
+    expect(bytesOf(profile({ vendor: 'epson', language: 'star-prnt' }))).toEqual([0x1b, 0x07, 20, 20, 0x07]);
+  });
 });
 
 describe('openDrawerJob', () => {
@@ -43,19 +55,21 @@ describe('openDrawerJob', () => {
     unsupported(() => openDrawerJob(profile({ connectionType: 'system' }), 'k'));
   });
 
-  it('J3 refuses a star-prnt printer', () => {
-    unsupported(() => openDrawerJob(profile({ vendor: 'star', language: 'star-prnt' }), 'k'));
+  it('J3 builds a star-prnt kick instead of refusing it', () => {
+    const job = openDrawerJob(profile({ vendor: 'star', language: 'star-prnt' }), 'k');
+    expect(job).toEqual({ id: 'k', kind: 'drawer', bytes: Uint8Array.from([0x1b, 0x07, 20, 20, 0x07]) });
   });
 });
 
 describe('canOpenDrawer', () => {
-  it('C1 is true only for an ESC/POS printer that is not the system dialog', () => {
+  it('C1 is false only without a profile or for the system dialog', () => {
     expect(canOpenDrawer(undefined)).toBe(false);
     expect(canOpenDrawer(profile({ connectionType: 'system' }))).toBe(false);
-    expect(canOpenDrawer(profile({ language: 'star-prnt' }))).toBe(false);
+    expect(canOpenDrawer(profile({ connectionType: 'system', language: 'star-prnt' }))).toBe(false);
     for (const connectionType of ['network', 'bluetooth', 'usb'] as const) {
-      expect(canOpenDrawer(profile({ connectionType, language: 'esc-pos' }))).toBe(true);
-      expect(canOpenDrawer(profile({ connectionType }))).toBe(true);
+      for (const language of [undefined, 'esc-pos', 'star-prnt', 'star-line'] as const) {
+        expect(canOpenDrawer(profile({ connectionType, language }))).toBe(true);
+      }
     }
   });
 });
@@ -67,5 +81,13 @@ describe('a drawer job through createEscPosTransport', () => {
     const transport = createEscPosTransport({ sink: { write: async (bytes) => { writes.push(Array.from(bytes)); } }, profile: epson });
     await transport.print(openDrawerJob(epson, 'k'));
     expect(writes).toEqual([[0x10, 0x14, 0x01, 0x00, 0x03]]);
+  });
+
+  it('T2 writes the Star kick to the sink once', async () => {
+    const writes: number[][] = [];
+    const star = profile({ vendor: 'star', language: 'star-line' });
+    const transport = createEscPosTransport({ sink: { write: async (bytes) => { writes.push(Array.from(bytes)); } }, profile: star });
+    await transport.print(openDrawerJob(star, 'k'));
+    expect(writes).toEqual([[0x1b, 0x07, 20, 20, 0x07]]);
   });
 });
