@@ -1,4 +1,4 @@
-import { createReconcileFeed, type ReconcileFeed, type ReconcileFetchEntry, type SyncContext } from '@tallyui/core';
+import { createReconcileFeed, noResponse, type ReconcileFeed, type ReconcileFetchEntry, type SyncContext } from '@tallyui/core';
 import { checkResponse, toProductDocument } from '../replication/products';
 
 /** WordPress caps per_page at 100, so at most this many ids per include= request. */
@@ -18,7 +18,7 @@ export async function wooFetchByIds(entries: Array<ReconcileFetchEntry<any>>, co
     const response = await (context.fetch ?? globalThis.fetch)(`${context.baseUrl}/products?${params}`, {
       headers: { ...context.headers, 'Content-Type': 'application/json' },
       signal: context.signal,
-    });
+    }).catch(noResponse);
     await checkResponse(response);
     documents.push(...(await response.json()).map(toProductDocument));
   }

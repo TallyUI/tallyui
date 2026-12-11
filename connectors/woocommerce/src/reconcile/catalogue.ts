@@ -1,4 +1,4 @@
-import { errorKind, type CatalogueReconcileAdapter, type CatalogueReconcileEntry, type ReconcileFeed, type SyncContext } from '@tallyui/core';
+import { errorKind, noResponse, type CatalogueReconcileAdapter, type CatalogueReconcileEntry, type ReconcileFeed, type SyncContext } from '@tallyui/core';
 import { checkResponse, wooProductUuid } from '../replication/products';
 
 /** The listing's page size, WordPress's per_page maximum. */
@@ -22,7 +22,7 @@ async function get(path: string, context: SyncContext): Promise<any> {
   const response = await (context.fetch ?? globalThis.fetch)(`${context.baseUrl}${path}`, {
     headers: { ...context.headers, 'Content-Type': 'application/json' },
     signal: context.signal,
-  });
+  }).catch(noResponse);
   await checkResponse(response);
   return response.json();
 }

@@ -1,5 +1,5 @@
 // Woo 24: the store's Z closures against WCPOS 2.0.4 (API/V2/Closures_Controller.php, Services/Closure_Store.php), ADR-093.
-import { ConnectorUnauthorizedError, minorUnitDigits, type ClosureReads, type Correction, type StoreClosure, type SyncContext } from '@tallyui/core';
+import { ConnectorUnauthorizedError, minorUnitDigits, noResponse, type ClosureReads, type Correction, type StoreClosure, type SyncContext } from '@tallyui/core';
 import { wooDecimal, wooSignedMinor } from './commands/register-transport';
 import { wooStoreCurrency } from './registers';
 import { throwIfUnauthorized } from './unauthorized';
@@ -18,7 +18,7 @@ function request(context: SyncContext, path: string, body?: Record<string, unkno
   const init: RequestInit = body
     ? { method: 'POST', headers: { 'Content-Type': 'application/json', ...context.headers }, body: JSON.stringify(body), signal: context.signal }
     : { method: 'GET', headers: context.headers, signal: context.signal };
-  return (context.fetch ?? globalThis.fetch)(`${context.baseUrl}/${path}`, init);
+  return (context.fetch ?? globalThis.fetch)(`${context.baseUrl}/${path}`, init).catch(noResponse);
 }
 
 const errorCode = (response: Response): Promise<string | undefined> =>
