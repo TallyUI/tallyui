@@ -1,7 +1,9 @@
-import type { ReactNode } from 'react';
+import { useContext, type ReactNode } from 'react';
 import { Text, View, type ViewProps } from 'react-native';
 
 import { cn } from '@tallyui/theme';
+
+import { SettingsFlatContext } from './flat-context';
 
 export interface SettingsRowProps extends Omit<ViewProps, 'children'> {
   label: string;
@@ -15,8 +17,9 @@ export interface SettingsRowProps extends Omit<ViewProps, 'children'> {
 }
 
 export function SettingsRow({ label, description, action, className, labelClassName, descriptionClassName, ...viewProps }: SettingsRowProps) {
+  const flat = useContext(SettingsFlatContext);
   return (
-    <View className={cn('flex-row items-center gap-3 px-4 py-3', className)} {...viewProps}>
+    <View className={cn('flex-row items-center gap-3 py-3', flat ? undefined : 'px-4', className)} {...viewProps}>
       <View className="flex-1 gap-0.5">
         <Text className={cn('text-sm font-medium text-foreground', labelClassName)}>{label}</Text>
         {description ? <Text className={cn('text-xs text-muted-foreground', descriptionClassName)}>{description}</Text> : null}

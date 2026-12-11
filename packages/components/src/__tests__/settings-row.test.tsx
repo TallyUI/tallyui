@@ -45,8 +45,23 @@ describe('SettingsRow', () => {
     expect(screen.getByText('Select language').getAttribute('data-class')).toBe('text-xs text-muted-foreground');
   });
 
-  it('(SR3) a falsy action or empty description draws nothing', () => {
-    const { container } = render(<SettingsRow label="Language" description="" action={0} />);
+  it('(SR3) a falsy action draws nothing', () => {
+    const { container } = render(<SettingsRow label="Language" action={0} />);
     expect(container.textContent).toBe('Language');
+  });
+
+  it('(SR4) an empty description logs no text-node error', () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      render(<SettingsRow label="Language" description="" />);
+      expect(error).not.toHaveBeenCalled();
+    } finally {
+      error.mockRestore();
+    }
+  });
+
+  it('(SR5) outside a flat group the row keeps its side padding', () => {
+    render(<SettingsRow label="Language" testID="row" />);
+    expect(screen.getByTestId('row').getAttribute('data-class')).toContain('px-4');
   });
 });
