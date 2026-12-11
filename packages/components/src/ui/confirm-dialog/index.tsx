@@ -1,4 +1,5 @@
 import type * as React from 'react';
+import { useT } from '../../i18n';
 import { draws } from '../../lib/draws';
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter,
@@ -10,7 +11,7 @@ import { Text } from '../text';
 export interface ConfirmDialogProps {
   title: string;
   description?: string;
-  /** Default "Cancel". */
+  /** Default the catalogue's `common.cancel` (English "Cancel"). */
   cancelLabel?: string;
   confirmLabel: string;
   /** Default 'destructive'. */
@@ -32,6 +33,7 @@ export function ConfirmDialog({
   title, description, cancelLabel, confirmLabel, tone, onConfirm, testID, cancelTestID, confirmTestID,
   trigger, open, onOpenChange,
 }: ConfirmDialogProps): React.JSX.Element {
+  const t = useT();
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
       {trigger && <AlertDialogTrigger asChild>{trigger}</AlertDialogTrigger>}
@@ -42,7 +44,7 @@ export function ConfirmDialog({
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel asChild>
-            <Button testID={cancelTestID ?? `${testID}-cancel`} variant="outline" className="min-h-11"><Text>{cancelLabel ?? 'Cancel'}</Text></Button>
+            <Button testID={cancelTestID ?? `${testID}-cancel`} variant="outline" className="min-h-11"><Text>{cancelLabel ?? t('common.cancel')}</Text></Button>
           </AlertDialogCancel>
           <AlertDialogAction asChild>
             <Button testID={confirmTestID ?? `${testID}-confirm`} variant={tone === 'default' ? 'default' : 'destructive'} className="min-h-11" onPress={onConfirm}><Text>{confirmLabel}</Text></Button>
