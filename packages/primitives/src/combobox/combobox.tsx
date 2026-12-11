@@ -298,8 +298,8 @@ const Content = React.forwardRef<View, ContentProps>(function Content(
   useEscapeDismiss(open, () => onOpenChange(false), onEscapeKeyDown, { isInside });
 
   // Content opens below its anchor, left edges aligned (Select's default), with
-  // v2's 4 px gap (monorepo packages/components/src/popover/anchor.tsx:14), and
-  // is clamped into the window exactly as Select is.
+  // v2's 4 px gap (monorepo packages/components/src/popover/anchor.tsx:14); like
+  // Select, it opens above when it fits only there, and is otherwise clamped into the window.
   const positionStyle = useRelativePosition({
     align: 'start',
     avoidCollisions: true,
