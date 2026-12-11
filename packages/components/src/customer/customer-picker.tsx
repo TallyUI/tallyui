@@ -108,26 +108,26 @@ export function CustomerPicker({ search, browse, create, selected, onSelect, onE
         <Avatar tone="primary" className="h-6 w-6 shrink-0" fallback={avatarInitials(selected.name)} aria-hidden />
         <Text numberOfLines={1} className="min-w-0 shrink text-foreground">{selected.name}</Text>
       </View>
-      <Pressable accessibilityRole="button" className="items-center rounded-lg border border-border px-4 py-3" onPress={() => onSelect(null)}><Text className="text-sm font-semibold text-foreground">Remove customer</Text></Pressable>
+      <Pressable accessibilityRole="button" className="items-center rounded-lg border border-border px-4 py-3" onPress={() => onSelect(null)}><Text className="text-sm font-semibold text-foreground">{t('customer_picker.remove_customer')}</Text></Pressable>
     </View>}
-    <Text className="text-xs font-medium text-muted-foreground">Search customers</Text>
-    <FontTextInput accessibilityLabel="Search customers" testID={testID} value={query} onChangeText={setQuery} editable={online}
+    <Text className="text-xs font-medium text-muted-foreground">{t('common.search_customers_label')}</Text>
+    <FontTextInput accessibilityLabel={t('common.search_customers_label')} testID={testID} value={query} onChangeText={setQuery} editable={online}
       className="rounded-lg border border-border bg-card px-3 py-2 text-sm text-foreground"
-      placeholderTextColorClassName="accent-muted-foreground" placeholder="Name or email" />
-    {!online && <Text className="text-sm text-muted-foreground">Connect to search or add customers.</Text>}
-    {noResults && <Text className="text-sm text-muted-foreground">No customers found.</Text>}
+      placeholderTextColorClassName="accent-muted-foreground" placeholder={t('customer_picker.name_or_email')} />
+    {!online && <Text className="text-sm text-muted-foreground">{t('customer_picker.offline')}</Text>}
+    {noResults && <Text className="text-sm text-muted-foreground">{t('customer_picker.no_results')}</Text>}
     {error && <Text accessibilityRole="alert" className="text-sm text-destructive">{error}</Text>}
-    {withGuest && <Pressable role="option" aria-selected={selected === null} testID="customer-picker-option-guest" accessibilityLabel="Guest"
+    {withGuest && <Pressable role="option" aria-selected={selected === null} testID="customer-picker-option-guest" accessibilityLabel={t('common.guest')}
       onPress={chooseGuest} {...spacePressProps(chooseGuest)} className="min-h-11 flex-row items-center gap-2 rounded-md px-2">
       <GuestGlyph />
-      <Text className="text-foreground">Guest</Text>
+      <Text className="text-foreground">{t('common.guest')}</Text>
     </Pressable>}
     <CustomerSelect customers={customers} traits={customerTraits} onSearch={setQuery} showSearch={false} showAvatar={showAvatar}
       onEndReached={() => void pages.more()}
       onSelect={(customer) => { onSelect(customer); setQuery(''); }} />
     {create && <Pressable accessibilityRole="button" disabled={!online || creating} onPress={() => setShowForm(true)}
       className={cn('items-center rounded-lg border border-border px-4 py-3', (!online || creating) && 'opacity-50')}>
-      <Text className="text-sm font-semibold text-foreground">New customer</Text>
+      <Text className="text-sm font-semibold text-foreground">{t('customer_picker.new_customer')}</Text>
     </Pressable>}
     {showForm && <View>
       <CustomerForm values={values} showAddress={false}
@@ -135,11 +135,11 @@ export function CustomerPicker({ search, browse, create, selected, onSelect, onE
       <View className="flex-row gap-3">
         <Pressable accessibilityRole="button" disabled={!online || creating || !values.email.trim()} onPress={submit}
           className={cn('items-center rounded-lg bg-primary px-4 py-3', (!online || creating || !values.email.trim()) && 'opacity-50')}>
-          <Text className="text-sm font-semibold text-primary-foreground">Save Customer</Text>
+          <Text className="text-sm font-semibold text-primary-foreground">{t('customer_picker.save_customer')}</Text>
         </Pressable>
         <Pressable accessibilityRole="button" className="items-center rounded-lg border border-border px-4 py-3"
           onPress={() => { setShowForm(false); setValues({ firstName: '', lastName: '', email: '', phone: '', address: '' }); }}>
-          <Text className="text-sm font-semibold text-foreground">Cancel</Text>
+          <Text className="text-sm font-semibold text-foreground">{t('common.cancel')}</Text>
         </Pressable>
       </View>
     </View>}
