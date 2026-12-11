@@ -13,7 +13,7 @@ import { HStack } from '../ui/hstack';
 import { IconButton } from '../ui/icon-button';
 import { MenuIcon } from '../ui/icon/menu-icon';
 import { Text } from '../ui/text';
-import { describeRegisterBarPill } from './register-bar.helpers';
+import { describeRegisterBarPill, registerBarPillText } from './register-bar.helpers';
 
 export interface RegisterBarProps {
   /** `useRegisterSession`'s return value: the session's status, `overdue`, `enabled` and so on. */
@@ -94,6 +94,7 @@ export function RegisterBar({
     sessionsOn: enabled,
     closing,
   });
+  const pillText = pill ? registerBarPillText(t, pill, awaitingStore ?? 0) : null;
   const named = multiRegister && registerId !== null && registerName ? registerName : '';
   // Store · Register: the larger container first, as every v2 line that names both reads.
   const place = storeName ? (named ? `${storeName} · ${named}` : storeName) : named;
@@ -115,12 +116,12 @@ export function RegisterBar({
           </Text>
         ) : null}
       </View>
-      {pill && (onPressPill ? (
-        <Pressable testID="register-bar-pill" accessibilityRole="button" accessibilityLabel={pill} onPress={onPressPill}>
-          <PillDot label={pill} />
+      {pillText && (onPressPill ? (
+        <Pressable testID="register-bar-pill" accessibilityRole="button" accessibilityLabel={pillText} onPress={onPressPill}>
+          <PillDot label={pillText} />
         </Pressable>
       ) : (
-        <PillDot testID="register-bar-pill" label={pill} />
+        <PillDot testID="register-bar-pill" label={pillText} />
       ))}
       {syncStatus}
       {(session || lastClosure) && (
