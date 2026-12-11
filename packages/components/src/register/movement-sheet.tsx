@@ -17,18 +17,31 @@ import { Label } from '../ui/label';
 import { Notice } from '../ui/notice';
 import { Text } from '../ui/text';
 
-const LABELS: Record<MovementType, string> = {
-  paid_in: 'Paid in',
-  paid_out: 'Paid out',
-  no_sale: 'No sale',
+const LABEL_KEYS: Record<MovementType, string> = {
+  paid_in: 'register.paid_in',
+  paid_out: 'register.paid_out',
+  no_sale: 'register.no_sale',
 };
 
 // v2's `REASONS` (`movement-sheet.tsx:39`): the store's common reasons per type, v2's keys and order.
-const REASONS: Record<MovementType, readonly { key: string; label: string }[]> = {
-  paid_out: [{ key: 'supplier', label: 'Supplier' }, { key: 'petty_cash', label: 'Petty cash' }, { key: 'bank', label: 'Bank' },
-    { key: 'tips', label: 'Tips' }, { key: 'change', label: 'Change' }],
-  paid_in: [{ key: 'float', label: 'Float' }, { key: 'change', label: 'Change' }, { key: 'bank', label: 'Bank' }],
-  no_sale: [{ key: 'change', label: 'Change' }, { key: 'mistake', label: 'Mistake' }, { key: 'drawer_check', label: 'Drawer check' }],
+const REASON_KEYS: Record<MovementType, readonly { key: string; labelKey: string }[]> = {
+  paid_out: [
+    { key: 'supplier', labelKey: 'movement_sheet.reason_supplier' },
+    { key: 'petty_cash', labelKey: 'movement_sheet.reason_petty_cash' },
+    { key: 'bank', labelKey: 'movement_sheet.reason_bank' },
+    { key: 'tips', labelKey: 'movement_sheet.reason_tips' },
+    { key: 'change', labelKey: 'movement_sheet.reason_change' },
+  ],
+  paid_in: [
+    { key: 'float', labelKey: 'movement_sheet.reason_float' },
+    { key: 'change', labelKey: 'movement_sheet.reason_change' },
+    { key: 'bank', labelKey: 'movement_sheet.reason_bank' },
+  ],
+  no_sale: [
+    { key: 'change', labelKey: 'movement_sheet.reason_change' },
+    { key: 'mistake', labelKey: 'movement_sheet.reason_mistake' },
+    { key: 'drawer_check', labelKey: 'movement_sheet.reason_drawer_check' },
+  ],
 };
 
 const AMOUNT_LABEL_ID = 'movement-amount-label';
@@ -84,7 +97,7 @@ export function MovementSheet({ register, type, currency, registerName, onDone, 
   const reasonRef = useRef<TextInput>(null);
   const chips = reasons
     ? reasons.map((label) => ({ key: label.toLowerCase().replace(/[^a-z0-9]+/g, '-'), label }))
-    : REASONS[type];
+    : REASON_KEYS[type].map(({ key, labelKey }) => ({ key, label: t(labelKey) }));
   const canonical = readMoneyText(amount, format);
   const refused = !!format && type !== 'no_sale' && amount !== '' && canonical === undefined;
   const fieldError = refused ? 'amount' : movementFieldError({ type, amount: canonical ?? amount, reason });
@@ -117,7 +130,7 @@ export function MovementSheet({ register, type, currency, registerName, onDone, 
   ].filter(Boolean).flatMap((part, index) => index ? [' · ', part] : [part]);
   const verb = type === 'paid_in' ? (figure ? t('register.put_in', { amount: figure }) : t('register.put_cash_in'))
     : type === 'paid_out' ? (figure ? t('register.take_out', { amount: figure }) : t('register.take_cash_out'))
-    : 'Record';
+    : t('movement_sheet.record');
   const editAmount = (next: string | ((amount: string) => string)) => {
     setArmedFor(undefined);
     setAmount(next);
@@ -147,7 +160,7 @@ export function MovementSheet({ register, type, currency, registerName, onDone, 
   return (
     <Dialog open onOpenChange={onOpenChange}>
       <DialogContent testID="movement-sheet">
-        <DialogTitle>{LABELS[type]}</DialogTitle>
+        <DialogTitle>{t(LABEL_KEYS[type])}</DialogTitle>
         {!!drawerLine.length && <DialogDescription testID="movement-drawer-line">{drawerLine}</DialogDescription>}
         {type !== 'no_sale' && (
           <>
@@ -178,10 +191,10 @@ export function MovementSheet({ register, type, currency, registerName, onDone, 
           </>
         )}
         <Label testID="movement-reason-label" nativeID={REASON_LABEL_ID}>
-          Reason
+          {t('movement_sheet.reason')}
         </Label>
         <View testID="movement-reason-chips" className="flex-row flex-wrap gap-2">
-          {[...chips, { key: 'other', label: 'Other…' }].map(({ key, label }) => {
+          {[...chips, { key: 'other', label: t('movement_sheet.other') }].map(({ key, label }) => {
             const other = key === 'other';
             const on = !other && reason === label;
             return (
@@ -203,18 +216,18 @@ export function MovementSheet({ register, type, currency, registerName, onDone, 
           <Input.Field
             ref={reasonRef}
             testID="movement-reason"
-            placeholder="Reason"
+            placeholder={t('movement_sheet.reason')}
             value={reason}
             onChangeText={setReason}
-            accessibilityLabel="Reason"
+            accessibilityLabel={t('movement_sheet.reason')}
             accessibilityLabelledBy={REASON_LABEL_ID}
           />
         </Input>
         {!!error && <Text className="text-destructive">{error}</Text>}
         {!!invalid && (
           <Text testID="movement-invalid" className="text-muted-foreground">
-            {invalid === 'amount' ? 'Enter a valid amount.' : invalid !== 'places' ? 'Enter a reason.'
-              : digits === 0 ? 'Enter a whole amount.' : `Enter an amount with at most ${digits} decimal places.`}
+            {invalid === 'amount' ? t('movement_sheet.invalid_amount') : invalid !== 'places' ? t('movement_sheet.invalid_reason')
+              : digits === 0 ? t('movement_sheet.invalid_whole') : t('movement_sheet.invalid_places', { digits })}
           </Text>
         )}
         {overdraw && !invalid && (
@@ -223,7 +236,7 @@ export function MovementSheet({ register, type, currency, registerName, onDone, 
           </Notice>
         )}
         <Button testID="movement-confirm" disabled={!!invalid || busy} onPress={confirm}>
-          <Text>{busy ? 'Recording…' : verb}</Text>
+          <Text>{busy ? t('movement_sheet.recording') : verb}</Text>
         </Button>
       </DialogContent>
     </Dialog>
