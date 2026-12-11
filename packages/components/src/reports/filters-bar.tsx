@@ -7,6 +7,7 @@ import { useState, type JSX, type ReactNode } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import type { DatePreset, DayRange, StoreDay } from '@tallyui/pos';
 import { cn } from '@tallyui/theme';
+import { useT } from '../i18n';
 import { spacePressProps } from '../lib/space-press';
 import { DateRangeMenu } from './date-range-menu';
 
@@ -78,6 +79,7 @@ export function SalesFiltersBar({
   filters, onFiltersChange, timezone, now, earliestDay, statusOptions, cashierOptions, registerOptions,
   actions, accessory, hideStatus = false, testIDPrefix = 'sales',
 }: SalesFiltersBarProps): JSX.Element {
+  const t = useT();
   return (
     <View testID={`${testIDPrefix}-filters`} className="flex-row flex-wrap items-start gap-2">
       <DateRangeMenu testID={`${testIDPrefix}-filter-period`} value={{ preset: filters.preset, range: filters.range }}
@@ -89,10 +91,10 @@ export function SalesFiltersBar({
       )}
       {accessory}
       <ChoiceSelect id={`${testIDPrefix}-filter-cashier`} value={filters.cashierId ?? ALL}
-        options={[{ value: ALL, label: 'Everyone' }, ...cashierOptions]}
+        options={[{ value: ALL, label: t('filters_bar.everyone') }, ...cashierOptions]}
         onChange={(value) => onFiltersChange({ ...filters, cashierId: value === ALL ? null : value })} />
       <ChoiceSelect id={`${testIDPrefix}-filter-register`} value={filters.registerId ?? ALL}
-        options={[{ value: ALL, label: 'All registers' }, ...registerOptions]}
+        options={[{ value: ALL, label: t('filters_bar.all_registers') }, ...registerOptions]}
         onChange={(value) => onFiltersChange({ ...filters, registerId: value === ALL ? null : value })} />
       {actions != null && actions !== false && (
         <View testID={`${testIDPrefix}-filters-actions`} className="ml-auto shrink-0 items-end">{actions}</View>
