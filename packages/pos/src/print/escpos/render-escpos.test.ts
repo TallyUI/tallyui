@@ -183,6 +183,28 @@ describe('renderEscpos: the every-node fixture (design Q8)', () => {
   });
 });
 
+describe('renderEscpos: awaitingStore', () => {
+  const xml = '<receipt><text>Hi</text></receipt>';
+
+  it.each([32, 48])('prepends the notice and a rule at %i columns', (columns) => {
+    const bytes = render(xml, { columns, awaitingStore: true });
+    const notice = columns === 32 ? 'Awaiting store · not yet\nconfirmed\n' : 'Awaiting store · not yet confirmed\n';
+    const prefix = seq(ESC, 0x40, ESC, 0x4d, 0, ESC, 0x74, 0,
+      ...Array.from(notice, (char) => char === '·' ? 0xfa : char.charCodeAt(0)), '-'.repeat(columns), LF);
+    expect(Array.from(bytes.slice(0, prefix.length))).toEqual(prefix);
+  });
+
+  it('prints identical bytes with awaitingStore false or omitted', () => {
+    expect(render(xml, { columns: 32, awaitingStore: false })).toEqual(render(xml, { columns: 32 }));
+  });
+
+  it('passes awaitingStore through encodeThermalTemplate', () => {
+    const bytes = encodeThermalTemplate('<receipt><text>{{name}}</text></receipt>', { name: 'Hi' }, { columns: 32, awaitingStore: true });
+    expect(find(bytes, [0xfa])).toBeGreaterThanOrEqual(0);
+    expect(find(bytes, seq('Awaiting store'))).toBeGreaterThanOrEqual(0);
+  });
+});
+
 describe('renderEscpos: drawer', () => {
   it('D1 openDrawer pulses once, before the trailing feed and cut, when the template has no drawer', () => {
     const noDrawer = fixture.replace('<drawer />', '');

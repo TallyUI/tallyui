@@ -22,6 +22,8 @@ describe('renderStoreReceiptTemplate', () => {
       const selected = template({ body, engine, dataModel });
       const html = renderStoreReceiptTemplate(selected, order, context);
       expect(html).not.toContain('data-receipt-awaiting-store');
+      expect(renderStoreReceiptTemplate(selected, order, { ...context, config: { ...context.config, awaitingStore: false } }))
+        .toBe(html);
       expect(renderStoreReceiptTemplate(selected, order, { ...context, config: { ...context.config, awaitingStore: true } }))
         .toBe(`<div data-receipt-awaiting-store="">Awaiting store · not yet confirmed</div>${html}`);
     }

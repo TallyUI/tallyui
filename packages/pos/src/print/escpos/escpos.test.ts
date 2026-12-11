@@ -17,6 +17,7 @@ const LF = '\n';
 const seq = (...parts: (number | string)[]): number[] => parts.flatMap((part) => typeof part === 'number' ? [part]
   : Array.from(part, (char) => {
     if (char === '£') return 0x9c;
+    if (char === '·') return 0xfa;
     if (char.charCodeAt(0) > 0x7e) throw new Error(`not ASCII: ${char}`);
     return char.charCodeAt(0);
   }));
@@ -48,12 +49,11 @@ const bytes = (data: ReceiptData, columns: number, extra = {}) => Array.from(enc
 const textLines = (encoded: number[]) => String.fromCharCode(...encoded).split(LF);
 
 describe('encodeEscPos', () => {
-  it('prints the awaiting-store line before the store name', () => {
-    const data = receipt({ awaitingStore: true });
-    const text = textLines(bytes(data, 48)).join(LF);
-    const notice = text.indexOf('Awaiting store');
-    expect(notice).toBeGreaterThanOrEqual(0);
-    expect(text.indexOf(data.header.storeName)).toBeGreaterThan(notice);
+  it.each([32, 48])('prints the awaiting-store line and a rule before the store name at %i columns', (columns) => {
+    const lines = columns === 32 ? ['Awaiting store · not yet' + LF, 'confirmed' + LF] : ['Awaiting store · not yet confirmed' + LF];
+    const prefix = seq(ESC, '@', ESC, 'M', 0, ESC, 't', 0, ESC, 'a', 0, ...lines, '-'.repeat(columns) + LF,
+      ESC, 'a', 1, ESC, 'E', 1, 'Corner Cafe' + LF);
+    expect(bytes(receipt({ awaitingStore: true }), columns).slice(0, prefix.length)).toEqual(prefix);
   });
 
   it('prints the same bytes when the awaiting-store key is absent or deleted', () => {
