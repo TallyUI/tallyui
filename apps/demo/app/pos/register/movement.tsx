@@ -34,6 +34,7 @@ export default function MovementSheetScreen() {
             register={register}
             type={type}
             currency="EUR"
+            registerName="Front counter"
             onOpenChange={(open) => {
               if (!open) setType(null);
             }}
