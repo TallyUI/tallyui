@@ -1,0 +1,137 @@
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { PortalHost } from '@tallyui/primitives';
+import { I18nProvider } from '../i18n';
+import { PrinterForm, type PrinterFormProps } from '../settings';
+
+afterEach(cleanup);
+
+const fr = { fr: {
+  'common.name': 'Nom', 'common.cancel': 'Annuler', 'common.save': 'Enregistrer',
+  'printer_form.connection': 'Connexion',
+  'printer_form.connection_network': 'Réseau',
+  'printer_form.connection_system': 'Boîte de dialogue d’impression',
+  'printer_form.connection_bluetooth': 'Bluetooth (fr)',
+  'printer_form.connection_usb': 'USB (fr)',
+  'printer_form.vendor': 'Fournisseur',
+  'printer_form.vendor_generic': 'Générique',
+  'printer_form.address': 'Adresse',
+  'printer_form.find_printers': 'Rechercher des imprimantes',
+  'printer_form.no_printers_found': 'Aucune imprimante trouvée',
+  'printer_form.port': 'Port (fr)',
+  'printer_form.printer_language': 'Langage de l’imprimante',
+  'printer_form.receipt_language': 'Langue du reçu',
+  'printer_form.automatic': 'Automatique',
+  'printer_form.code_page_cp437': 'Anglais',
+  'printer_form.code_page_cp858': 'Europe occidentale',
+  'printer_form.paper_width': 'Largeur du papier',
+  'printer_form.characters_per_line': 'Caractères par ligne',
+  'printer_form.auto_cut': 'Coupe automatique',
+  'printer_form.open_cash_drawer': 'Ouvrir le tiroir-caisse',
+  'printer_form.drawer_connector': 'Connecteur du tiroir',
+  'printer_form.drawer_pin': 'Pin {pin} (fr)',
+  'printer_form.set_as_default': 'Définir par défaut',
+  'printer_form.test_print': 'Impression test',
+  'printer_form.name_required': 'Le nom est requis',
+  'printer_form.address_required': 'L’adresse est requise',
+  'printer_form.port_range': 'Le port doit être entre 1 et 65535',
+  'printer_form.columns_min': 'Au moins 1 caractère par ligne',
+  'printer_form.discover_failed': 'Impossible de rechercher des imprimantes',
+} };
+
+const setup = (props: Partial<PrinterFormProps> = {}) => {
+  const onSave = props.onSave ?? vi.fn(() => null);
+  const onCancel = props.onCancel ?? vi.fn();
+  const form = <><PrinterForm onSave={onSave} onCancel={onCancel} {...props} /><PortalHost /></>;
+  const { rerender } = render(<I18nProvider locale="fr" resources={fr}>{form}</I18nProvider>);
+  return { onSave, onCancel, setLocale: (locale: string) => rerender(<I18nProvider locale={locale} resources={fr}>{form}</I18nProvider>) };
+};
+const type = (field: string, value: string) => fireEvent.change(screen.getByTestId(`printer-form-${field}`), { target: { value } });
+const press = (button: string) => fireEvent.click(screen.getByTestId(`printer-form-${button}`));
+const validFields = () => { type('name', '  Bar  '); type('address', ' 10.0.0.5 '); };
+const error = () => screen.getByTestId('printer-form-error').textContent;
+
+describe('PrinterForm catalogue copy', () => {
+  it('translates row text, accessible names, choices and buttons', () => {
+    setup({ connections: ['network', 'system', 'bluetooth', 'usb'], onTest: vi.fn(), onDiscover: vi.fn() });
+    for (const [field, name] of Object.entries({ name: 'Nom', address: 'Adresse', port: 'Port (fr)', columns: 'Caractères par ligne' })) {
+      expect(screen.getByText(name)).toBeTruthy();
+      expect(screen.getByTestId(`printer-form-${field}`).getAttribute('aria-label')).toBe(name);
+    }
+    for (const name of ['Coupe automatique', 'Ouvrir le tiroir-caisse', 'Définir par défaut']) {
+      expect(screen.getByText(name)).toBeTruthy();
+      expect(screen.getByRole('switch', { name })).toBeTruthy();
+    }
+    press('open-drawer');
+    for (const [name, items] of Object.entries({
+      'Connexion': ['Réseau', 'Boîte de dialogue d’impression', 'Bluetooth (fr)', 'USB (fr)'],
+      'Fournisseur': ['Epson', 'Star', 'Générique'],
+      'Langage de l’imprimante': ['ESC/POS', 'StarPRNT', 'Star Line'],
+      'Langue du reçu': ['Automatique', 'Anglais', 'Europe occidentale'],
+      'Largeur du papier': ['58 mm', '80 mm'],
+      'Connecteur du tiroir': ['Pin 2 (fr)', 'Pin 5 (fr)'],
+    })) {
+      expect(screen.getByText(name)).toBeTruthy();
+      const group = screen.getByRole('group', { name });
+      expect(within(group).getAllByRole('button').map((item) => item.textContent)).toEqual(items);
+    }
+    for (const name of ['Annuler', 'Enregistrer', 'Impression test', 'Rechercher des imprimantes']) {
+      expect(screen.getByRole('button', { name }).textContent).toBe(name);
+    }
+  });
+
+  it('translates each validation error', () => {
+    const { onSave } = setup();
+    type('address', '10.0.0.5');
+    type('name', '   ');
+    press('save');
+    expect(error()).toBe('Le nom est requis');
+    type('name', 'Bar');
+    type('address', '');
+    press('save');
+    expect(error()).toBe('L’adresse est requise');
+    validFields();
+    type('port', '0');
+    press('save');
+    expect(error()).toBe('Le port doit être entre 1 et 65535');
+    type('port', '9100');
+    type('columns', '0');
+    press('save');
+    expect(error()).toBe('Au moins 1 caractère par ligne');
+    expect(onSave).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['Printer name taken', vi.fn(() => 'Printer name taken')],
+    ['Async refusal', vi.fn(async () => 'Async refusal')],
+  ] as const)('shows the host refusal %s verbatim', async (text, onSave) => {
+    setup({ onSave });
+    validFields();
+    press('save');
+    await waitFor(() => expect(error()).toBe(text));
+  });
+
+  it('translates discovery failures and clears them on a new search', async () => {
+    const onDiscover = vi.fn().mockRejectedValueOnce(new Error('denied')).mockResolvedValue([]);
+    const { setLocale } = setup({ onDiscover });
+    press('discover');
+    await waitFor(() => expect(error()).toBe('Impossible de rechercher des imprimantes'));
+    setLocale('en');
+    expect(error()).toBe('Could not search for printers');
+    setLocale('fr');
+    press('discover');
+    expect(await screen.findByText('Aucune imprimante trouvée')).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('keeps the validation error through discovery and renders it in the current locale', async () => {
+    const { setLocale } = setup({ onDiscover: vi.fn().mockResolvedValue([]) });
+    press('save');
+    expect(error()).toBe('Le nom est requis');
+    press('discover');
+    expect(await screen.findByText('Aucune imprimante trouvée')).toBeTruthy();
+    expect(error()).toBe('Le nom est requis');
+    setLocale('en');
+    expect(error()).toBe('Name is required');
+  });
+});
