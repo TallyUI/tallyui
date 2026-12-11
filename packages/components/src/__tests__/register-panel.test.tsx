@@ -696,3 +696,35 @@ it('K12: Paid in has no keypad by default', async () => {
   expect(screen.getByTestId('movement-amount')).toBeTruthy();
   expect(screen.queryByTestId('movement-keypad')).toBeNull();
 });
+
+it('K13: a recorded no sale calls onOpenDrawer once', async () => {
+  const onOpenDrawer = vi.fn();
+  render(
+    <RegisterHarness db={db}>
+      {(register) => <RegisterPanel register={register} currency="EUR" open onOpenChange={vi.fn()} onOpenDrawer={onOpenDrawer} />}
+    </RegisterHarness>,
+  );
+  await screen.findByTestId('register-panel-paid-in');
+  fireEvent.click(screen.getByTestId('register-panel-no-sale'));
+  fireEvent.change(screen.getByTestId('movement-reason'), { target: { value: 'Wrong change' } });
+  fireEvent.click(confirmButton());
+  await waitFor(() => expect(onOpenDrawer).toHaveBeenCalledTimes(1));
+});
+
+it('K14: a paid in does not call onOpenDrawer', async () => {
+  const onOpenDrawer = vi.fn();
+  render(
+    <RegisterHarness db={db}>
+      {(register) => <RegisterPanel register={register} currency="EUR" open onOpenChange={vi.fn()} onOpenDrawer={onOpenDrawer} />}
+    </RegisterHarness>,
+  );
+  fireEvent.click(await screen.findByTestId('register-panel-paid-in'));
+  fireEvent.change(screen.getByTestId('movement-amount'), { target: { value: '20' } });
+  fireEvent.change(screen.getByTestId('movement-reason'), { target: { value: 'Till top-up' } });
+  fireEvent.click(confirmButton());
+  await waitFor(async () => {
+    const rows = await db.cash_movements.find({ selector: { type: 'paid_in' } }).exec();
+    expect(rows).toHaveLength(1);
+  });
+  expect(onOpenDrawer).not.toHaveBeenCalled();
+});
