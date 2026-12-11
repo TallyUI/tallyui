@@ -644,4 +644,81 @@ describe('CartLineStrip', () => {
     expect(dom.setPointerCapture).not.toHaveBeenCalled();
     expect(dom.releasePointerCapture).not.toHaveBeenCalled();
   });
+
+  describe('keyboard', () => {
+    const total = () => screen.getByTestId('cart-line-total');
+    const enter = () => {
+      act(() => total().focus());
+      fireEvent.keyDown(total(), { key: 'Enter' });
+      fireEvent.keyUp(total(), { key: 'Enter' });
+    };
+
+    it('K1: actions stay out of the tab order only while closed', async () => {
+      await strip();
+      const actions = ['cart-line-edit', 'cart-line-remove', 'cart-line-close'].map(id => screen.getByTestId(id));
+      for (const action of actions) expect(action.getAttribute('tabindex')).toBe('-1');
+      fireEvent.click(total());
+      for (const action of actions) expect(action.getAttribute('tabindex')).not.toBe('-1');
+    });
+
+    it('K2: Enter opens on Edit and stays open after keyup', async () => {
+      await strip();
+      enter();
+      expect(expanded('Bag')).toBe('true');
+      expect(document.activeElement).toBe(screen.getByTestId('cart-line-edit'));
+    });
+
+    it('K3: Enter opens on Remove when there is no Edit', async () => {
+      render(<CartLineStrip name="Bag" onRemove={vi.fn()}>{(wrapTotal) => <View>{wrapTotal(<Text>€1.20</Text>)}</View>}</CartLineStrip>);
+      await act(async () => {});
+      enter();
+      expect(expanded('Bag')).toBe('true');
+      expect(document.activeElement).toBe(screen.getByTestId('cart-line-remove'));
+    });
+
+    it('K4: clicking the Total opens without focusing an action', async () => {
+      await strip();
+      fireEvent.click(total());
+      expect(expanded('Bag')).toBe('true');
+      expect(document.activeElement).not.toBe(screen.getByTestId('cart-line-edit'));
+      expect(document.activeElement).not.toBe(screen.getByTestId('cart-line-remove'));
+    });
+
+    it('K5: Enter on the open Total closes and keeps focus there', async () => {
+      await strip();
+      enter();
+      expect(expanded('Bag')).toBe('true');
+      enter();
+      expect(expanded('Bag')).toBe('false');
+      expect(document.activeElement).toBe(total());
+    });
+
+    it('K6: Close returns focus to the Total', async () => {
+      await strip();
+      fireEvent.click(total());
+      const close = screen.getByTestId('cart-line-close');
+      act(() => close.focus());
+      fireEvent.click(close);
+      expect(expanded('Bag')).toBe('false');
+      expect(document.activeElement).toBe(total());
+    });
+
+    it('K7: Escape from Edit returns focus to the Total', async () => {
+      await strip();
+      enter();
+      expect(document.activeElement).toBe(screen.getByTestId('cart-line-edit'));
+      fireEvent.keyDown(document, { key: 'Escape' });
+      expect(expanded('Bag')).toBe('false');
+      expect(document.activeElement).toBe(total());
+    });
+
+    it('K8: Escape from outside the actions does not focus the Total', async () => {
+      await strip();
+      fireEvent.click(total());
+      (document.activeElement as HTMLElement | null)?.blur();
+      fireEvent.keyDown(document, { key: 'Escape' });
+      expect(expanded('Bag')).toBe('false');
+      expect(document.activeElement).not.toBe(total());
+    });
+  });
 });
