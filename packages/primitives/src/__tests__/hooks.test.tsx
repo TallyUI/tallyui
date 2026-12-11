@@ -91,8 +91,8 @@ describe('useRelativePosition', () => {
         triggerPosition: { pageX: 1000, pageY: 600, width: 80, height: 40 },
       })
     );
-    // 720 - 300; with the monitor's 1440 it would be 644.
-    expect(result.current).toMatchObject({ position: 'absolute', top: 420 });
+    // Below would end at 944, past the window's 720, so it opens above: 600 - 4 - 300. In the monitor's 1440 it would fit below, at 644.
+    expect(result.current).toMatchObject({ position: 'absolute', top: 296 });
   });
 
   it("one content's position does not change another's", () => {
@@ -113,8 +113,48 @@ describe('useRelativePosition', () => {
       top: 144,
       left: 824,
     });
-    expect(second.result.current).toMatchObject({ top: 420 });
+    expect(second.result.current).toMatchObject({ top: 296 });
     expect(first.result.current).not.toBe(second.result.current);
+  });
+
+  it.each([
+    { name: 'opens above when it does not fit below and fits above', pageY: 400, top: 96 },
+    { name: 'stays below when it fits exactly', pageY: 376, top: 420 },
+    { name: 'opens above when the space above fits exactly', pageY: 400, top: 0,
+      overrides: { contentLayout: { ...args.contentLayout, height: 396 } } },
+    { name: 'keeps the asked-for side, clamped, when neither side fits', pageY: 200, top: 120,
+      overrides: { contentLayout: { ...args.contentLayout, height: 600 } } },
+    { name: 'a top overlay opens below when it does not fit above and fits below', pageY: 50, top: 94,
+      overrides: { side: 'top' as const } },
+    { name: 'a top overlay stays above when it fits', pageY: 400, top: 96, overrides: { side: 'top' as const } },
+    { name: 'never flips with avoidCollisions off', pageY: 600, top: 644, overrides: { avoidCollisions: false } },
+  ])('$name', ({ pageY, overrides, top }) => {
+    const { result } = renderHook(() => useRelativePosition({
+      ...args,
+      ...overrides,
+      triggerPosition: { pageX: 1000, pageY, width: 80, height: 40 },
+    }));
+    expect(result.current).toMatchObject({ top });
+  });
+
+  it('counts the bottom inset as space it cannot use', () => {
+    const triggerPosition = { pageX: 1000, pageY: 340, width: 80, height: 40 };
+    const withInsets = renderHook(() => useRelativePosition({
+      ...args, triggerPosition, insets: { top: 0, bottom: 100, left: 0, right: 0 },
+    }));
+    const withoutInsets = renderHook(() => useRelativePosition({ ...args, triggerPosition }));
+    expect(withInsets.result.current).toMatchObject({ top: 36 });
+    expect(withoutInsets.result.current).toMatchObject({ top: 384 });
+  });
+
+  it('counts the top inset as space it cannot use', () => {
+    const triggerPosition = { pageX: 1000, pageY: 350, width: 80, height: 40 };
+    const withInsets = renderHook(() => useRelativePosition({
+      ...args, side: 'top', triggerPosition, insets: { top: 120, bottom: 0, left: 0, right: 0 },
+    }));
+    const withoutInsets = renderHook(() => useRelativePosition({ ...args, side: 'top', triggerPosition }));
+    expect(withInsets.result.current).toMatchObject({ top: 394 });
+    expect(withoutInsets.result.current).toMatchObject({ top: 46 });
   });
 
   it('is hidden until the trigger and content are measured', () => {
