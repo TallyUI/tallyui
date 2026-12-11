@@ -26,7 +26,7 @@ export default function OpenRegisterCardScreen() {
         {!ready ? (
           <Text>Loading…</Text>
         ) : (
-          <OpenRegisterCard register={register} currency="EUR" configuredFloatMinor={20000} keypad onLastClosure={() => {}} className="flex-1" />
+          <OpenRegisterCard register={register} currency="EUR" configuredFloatMinor={20000} keypad className="flex-1" />
         )}
       </View>
     </>

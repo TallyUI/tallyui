@@ -75,6 +75,16 @@ export function OpenRegisterCard({ register, currency, configuredFloatMinor, key
     }
   };
   const amountLabel = t('register.cash_in_drawer', { symbol: currencySymbol(currency) });
+  const closureTexts = lastClosure && (
+    <>
+      <Text className="text-muted-foreground">{t('register.last_closure')}</Text>
+      <Text className="text-muted-foreground">
+        {t('register.closure_n', { n: lastClosure.number })}
+        {!register.blind && lastCountedMinor != null && ` · ${formatMoney({ amount: lastCountedMinor, currency })}`}
+      </Text>
+    </>
+  );
+  const closureRowProps = { testID: 'open-register-last-closure', className: 'flex-row items-center gap-2 border-t border-border pt-3' };
   return (
     <View testID="open-register-card" className={cn('bg-card gap-3 rounded-md p-4', className)}>
       <Text className="text-lg font-semibold">{t('register.open_register')}</Text>
@@ -103,7 +113,7 @@ export function OpenRegisterCard({ register, currency, configuredFloatMinor, key
         if (value == null) return null;
         const selected = countedMinor === value;
         return (
-          <Pressable key={testID} testID={testID} accessibilityRole="button" accessibilityState={{ selected }} aria-selected={selected}
+          <Pressable key={testID} testID={testID} accessibilityRole="button" aria-pressed={selected}
             className={cn('min-h-11 items-center justify-center rounded-full px-3', selected ? 'bg-primary' : 'bg-accent')}
             onPress={() => {
               setEnteredAmount(moneyInputText(value, currency, format));
@@ -133,17 +143,12 @@ export function OpenRegisterCard({ register, currency, configuredFloatMinor, key
       <Button testID="open-register-button" className="min-h-14" disabled={busy || !valid} onPress={open}>
         <Text>{busy ? t('register.opening') : t('register.open_register')}</Text>
       </Button>
-      {lastClosure && (
-        <Pressable testID="open-register-last-closure" disabled={!onLastClosure} onPress={onLastClosure}
-          className="flex-row items-center gap-2 border-t border-border pt-3">
-          {onLastClosure && <ChevronRightIcon size={16} className="text-muted-foreground" />}
-          <Text className="text-muted-foreground">{t('register.last_closure')}</Text>
-          <Text className="text-muted-foreground">
-            {t('register.closure_n', { n: lastClosure.number })}
-            {!register.blind && lastCountedMinor != null && ` · ${formatMoney({ amount: lastCountedMinor, currency })}`}
-          </Text>
+      {lastClosure && (onLastClosure ? (
+        <Pressable {...closureRowProps} accessibilityRole="button" onPress={onLastClosure}>
+          <ChevronRightIcon size={16} className="text-muted-foreground" />
+          {closureTexts}
         </Pressable>
-      )}
+      ) : <View {...closureRowProps}>{closureTexts}</View>)}
     </View>
   );
 }

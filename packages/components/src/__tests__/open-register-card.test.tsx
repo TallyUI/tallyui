@@ -12,7 +12,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MoneyFormatProvider } from '@tallyui/core';
 import { closeSession, writeClosure } from '@tallyui/pos';
-import { OpenRegisterCard } from '../register/open-register-card';
+import { OpenRegisterCard, type OpenRegisterCardProps } from '../register/open-register-card';
 import { createRegisterDb, RegisterHarness, seedSession, type RegisterDb } from './register-harness';
 
 let db: RegisterDb;
@@ -77,7 +77,8 @@ it('uses a last count that arrives after the local query, without replacing type
   expect((screen.getByTestId('open-register-amount') as HTMLInputElement).value).toBe('600');
 });
 
-it('shows a thrown error by its message alone, without its class name', async () => {
+it('shows a thrown error by its message alone, without its class name or calling onOpened', async () => {
+  const onOpened = vi.fn();
   class FooError extends Error {
     name = 'FooError';
   }
@@ -86,6 +87,7 @@ it('shows a thrown error by its message alone, without its class name', async ()
       {(register) => (
         <OpenRegisterCard
           register={{ ...register, actions: { ...register.actions, openSession: () => Promise.reject(new FooError('Finish first')) } }}
+          onOpened={onOpened}
           currency="EUR"
           configuredFloatMinor={20000}
         />
@@ -99,6 +101,7 @@ it('shows a thrown error by its message alone, without its class name', async ()
     expect(screen.getByText('Finish first')).toBeTruthy();
   });
   expect(screen.queryByText(/FooError/)).toBeNull();
+  expect(onOpened).not.toHaveBeenCalled();
 });
 
 // #1086: the amount is read in the store's money format, and the prefill and chips write its decimal separator.
@@ -107,7 +110,7 @@ describe('the amount in the store money format', () => {
   const COMMA = { decimalSeparator: ',', thousandSeparator: '.' };
   const field = () => screen.getByTestId('open-register-amount') as HTMLInputElement;
   const openButton = () => screen.getByTestId('open-register-button') as HTMLButtonElement;
-  const mount = (format: typeof COMMA, currency = 'EUR', configuredFloatMinor?: number) => {
+  const mount = (format: typeof COMMA, currency = 'EUR', configuredFloatMinor?: number, extra?: Partial<OpenRegisterCardProps>) => {
     const openSession = vi.fn();
     render(
       <MoneyFormatProvider format={format}>
@@ -120,6 +123,7 @@ describe('the amount in the store money format', () => {
               } } }}
               currency={currency}
               configuredFloatMinor={configuredFloatMinor}
+              {...extra}
             />
           )}
         </RegisterHarness>
@@ -160,6 +164,27 @@ describe('the amount in the store money format', () => {
     const openSession = mount(COMMA, 'KWD', 1500);
     expect(field().value).toBe('1,500');
     await opened(openSession, 1500);
+  });
+
+  it('opens with both keypad digits entered after choosing the configured chip', async () => {
+    const openSession = mount(DOT, 'EUR', 20000, { keypad: true });
+    fireEvent.click(screen.getByTestId('open-register-chip-configured'));
+    fireEvent.click(screen.getByTestId('open-register-keypad-key-9'));
+    fireEvent.click(screen.getByTestId('open-register-keypad-key-5'));
+    expect(field().value).toBe('95');
+    await opened(openSession, 9500);
+    await waitFor(async () => {
+      const row = await db.register_sessions.findOne({ selector: { register_id: 'register', status: 'open' } }).exec();
+      expect(row?.counted_float_minor).toBe(9500);
+    });
+  });
+
+  it('opens with fifty cents when decimal then five are pressed on a comma keypad', async () => {
+    const openSession = mount(COMMA, 'EUR', undefined, { keypad: true });
+    fireEvent.click(screen.getByTestId('open-register-keypad-key-decimal'));
+    fireEvent.click(screen.getByTestId('open-register-keypad-key-5'));
+    expect(field().value).toBe('0,5');
+    await opened(openSession, 50);
   });
 });
 
@@ -218,11 +243,11 @@ it('marks the matching chip as selected and names the opening variance', async (
   );
   const configured = screen.getByTestId('open-register-chip-configured');
   const last = await screen.findByTestId('open-register-chip-last');
-  expect(configured.getAttribute('aria-selected')).toBe('true');
-  expect(last.getAttribute('aria-selected')).toBe('false');
+  expect(configured.getAttribute('aria-pressed')).toBe('true');
+  expect(last.getAttribute('aria-pressed')).toBe('false');
   fireEvent.click(last);
-  expect(configured.getAttribute('aria-selected')).toBe('false');
-  expect(last.getAttribute('aria-selected')).toBe('true');
+  expect(configured.getAttribute('aria-pressed')).toBe('false');
+  expect(last.getAttribute('aria-pressed')).toBe('true');
   expect(screen.getByTestId('opening-variance').textContent).toBe('Opening variance €370.10');
 });
 
@@ -250,7 +275,9 @@ it.each([true, false])('shows the last closure with cash and enables pressing on
   const row = await screen.findByTestId('open-register-last-closure');
   expect(row.textContent).toContain('Last closure');
   expect(row.textContent).toContain('Closure 1 · €570.10');
-  if (!enabled) expect(row.getAttribute('aria-disabled')).toBe('true');
+  expect(row.getAttribute('role')).toBe(enabled ? 'button' : null);
+  if (enabled) expect(row.querySelector('svg')).not.toBeNull();
+  else expect(row.querySelector('svg')).toBeNull();
   fireEvent.click(row);
   expect(onLastClosure).toHaveBeenCalledTimes(enabled ? 1 : 0);
 });
