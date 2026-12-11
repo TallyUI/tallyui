@@ -57,11 +57,13 @@ export function Cart({ sale, taxLabel, taxDisplay = 'itemized', canEditPrice = f
      * `couponDiscountMinor` so the Discount row does not count them twice. Default `true`. */
     orderDiscountChips?: boolean;
     /** Swaps the Cash and Card terminal row for v2's foot, `CartFoot`: "Checkout {total}" calls `onCheckout`, and the
-     * ⋮ menu lists `actions`, with `note` above the buttons. Absent: the Cash and Card terminal row. */
+     * ⋮ lists `actions` in a menu (with `noteSheet`'s Order details first; with Order details alone the ⋮ opens it directly),
+     * with `note` above the buttons. Absent: the Cash and Card terminal row. */
     checkout?: { onCheckout: () => void; actions?: readonly CartFootAction[]; note?: { text: string; onPress: () => void } };
     /** WCPOS v2's checkout title: while `sale.stage` is tender, the order reference, customer (or Guest), day and time sit above the lines. Set `hour12` to override the locale's clock. Default `false`. */
     checkoutTitle?: boolean | { hour12?: boolean };
-    /** v2's note editing, owned by the Cart: the ⋮ menu gains "Order details" (first), which opens `OrderNoteSheet`
+    /** v2's note editing, owned by the Cart: the ⋮ gains "Order details", which opens `OrderNoteSheet`
+     * (the ⋮ opens it at once when there are no `checkout.actions`, else it is the menu's first item)
      * on `sale.order.note`, and the note row above the buttons shows that note and opens the sheet too. `label`
      * names the note (default "Customer note"; a platform whose note the customer never sees passes its own, e.g.
      * "Order note"). Needs `checkout`; when given, it replaces `checkout.note`. With `tenderLedger`, an "Order details"

@@ -52,13 +52,16 @@ export function CartFoot({ total, onCheckout, more, actions = [], note, disabled
   const direct = more !== undefined && actions.length === 0;
   const formatMoney = useFormatMoney();
   const [open, setOpen] = React.useState(false);
+  const menuOpen = open && !direct;
   const trigger = React.useRef<View>(null);
   const menu = React.useRef<View>(null);
   useShortcut('sale.checkout', onCheckout, { enabled: !disabled });
 
+  React.useEffect(() => { if (direct) setOpen(false); }, [direct]);
+
   // Web keyboard: focus moves to the first item on open; Escape closes and hands focus back to the ⋮.
   React.useEffect(() => {
-    if (!open || Platform.OS !== 'web' || typeof document === 'undefined') return;
+    if (!menuOpen || Platform.OS !== 'web' || typeof document === 'undefined') return;
     (menu.current as unknown as HTMLElement | null)?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
@@ -67,14 +70,14 @@ export function CartFoot({ total, onCheckout, more, actions = [], note, disabled
     };
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
-  }, [open]);
+  }, [menuOpen]);
 
   return (
     <View className={cn('gap-2', className)}>
       {items.map((action, index) => action.shortcut ? <ActionShortcut key={index} shortcut={action.shortcut}
         run={() => { setOpen(false); action.onPress(); }} /> : null)}
       {note ? <CartNoteRow text={note.text} onPress={note.onPress} /> : null}
-      {open && !direct && items.length > 0 ? (
+      {menuOpen && items.length > 0 ? (
         <View ref={menu} role="menu" aria-label={MENU_LABEL} testID="cart-foot-menu"
           className="rounded-md border border-border bg-card p-1">
           {items.map((action, index) => {
@@ -89,7 +92,7 @@ export function CartFoot({ total, onCheckout, more, actions = [], note, disabled
       <View className="flex-row gap-3">
         {items.length > 0 ? (
           <Pressable ref={trigger} accessibilityRole="button" accessibilityLabel={direct ? more.label : MENU_LABEL}
-            aria-haspopup={direct ? 'dialog' : 'menu'} aria-expanded={direct ? undefined : open} testID="cart-foot-more"
+            aria-haspopup={direct ? 'dialog' : 'menu'} aria-expanded={direct ? undefined : menuOpen} testID="cart-foot-more"
             onPress={() => direct ? more.onPress() : setOpen((value) => !value)}
             className="h-11 w-11 self-center items-center justify-center rounded-md border border-border bg-card">
             <Text className="text-lg text-foreground">⋮</Text>

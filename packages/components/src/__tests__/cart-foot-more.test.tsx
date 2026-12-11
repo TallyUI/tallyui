@@ -40,9 +40,9 @@ it('(M3) neither more nor actions: no ⋮', () => {
   expect(screen.queryByTestId('cart-foot-more')).toBeNull();
 });
 
-it('(M4) a shortcut on more runs in direct mode', () => {
+it('(M4) a shortcut on more is bound in direct mode', () => {
   const onPress = vi.fn();
-  render(<CartFoot total={total} onCheckout={vi.fn()} more={{ label: 'Order details', onPress, shortcut: 'cart.void' }} />,
+  render(<CartFoot total={total} onCheckout={vi.fn()} more={{ label: 'Void order', onPress, shortcut: 'cart.void' }} />,
     { wrapper: ShortcutProvider });
   alt('KeyV', 'v');
   expect(onPress).toHaveBeenCalledTimes(1);
@@ -62,4 +62,22 @@ it('(M6) Cart with noteSheet and a Void action keeps the menu', () => {
   act(() => sale.add(blue, traits));
   fireEvent.click(screen.getByTestId('cart-foot-more'));
   expect(within(screen.getByRole('menu')).getAllByRole('menuitem').map(item => item.textContent)).toEqual(['Order details', 'Void']);
+});
+
+it('(M7) switching to direct mode closes the menu for good', () => {
+  const props = { total, onCheckout: vi.fn(), more: { label: 'Order details', onPress: vi.fn() } };
+  const actions = [{ label: 'Void', onPress: vi.fn() }];
+  const { rerender } = render(<CartFoot {...props} actions={actions} />);
+  fireEvent.click(screen.getByTestId('cart-foot-more'));
+  expect(screen.getByRole('menu')).toBeTruthy();
+
+  rerender(<CartFoot {...props} actions={[]} />);
+  expect(screen.queryByRole('menu')).toBeNull();
+  const trigger = screen.getByTestId('cart-foot-more');
+  expect(trigger.getAttribute('aria-haspopup')).toBe('dialog');
+  expect(trigger.hasAttribute('aria-expanded')).toBe(false);
+
+  rerender(<CartFoot {...props} actions={actions} />);
+  expect(screen.queryByRole('menu')).toBeNull();
+  expect(screen.getByTestId('cart-foot-more').getAttribute('aria-expanded')).toBe('false');
 });
