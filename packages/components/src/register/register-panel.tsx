@@ -56,6 +56,8 @@ export interface RegisterPanelProps {
   movementReasons?: Partial<Record<MovementType, readonly string[]>>;
   /** Passed to MovementSheet's `keypad`: Paid in / Paid out take the amount on a keypad, as v2 does. Default false. */
   movementKeypad?: boolean;
+  /** Passed to MovementSheet's `onOpenDrawer`: a recorded no-sale calls it to open the cash drawer. Without it, a no-sale only records the row. */
+  onOpenDrawer?: () => void;
 }
 
 /**
@@ -70,6 +72,7 @@ export interface RegisterPanelProps {
 export function RegisterPanel({
   register, currency, registerName, open, onOpenChange, reapprove, className, presentation = 'dialog', storeName, onPrintXReport, now, openedBy, movementReasons,
   movementKeypad,
+  onOpenDrawer,
 }: RegisterPanelProps) {
   const t = useT();
   const formatMoney = useFormatMoney();
@@ -252,6 +255,7 @@ export function RegisterPanel({
             registerName={registerName}
             reasons={movementReasons?.[movementType]}
             keypad={movementKeypad}
+            onOpenDrawer={onOpenDrawer}
             onOpenChange={(value) => {
               if (!value) setMovementType(null);
             }}
