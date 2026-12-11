@@ -1,6 +1,7 @@
 import { Pressable, View } from 'react-native';
 import { useFormatMoney } from '@tallyui/core';
 
+import { useT } from '../i18n';
 import { PressVeil } from '../product/press-veil';
 import { Avatar, avatarInitials } from '../ui/avatar';
 import { Button } from '../ui/button';
@@ -12,7 +13,6 @@ import { XIcon } from '../ui/icon/x-icon';
 import { Text } from '../ui/text';
 import { ToneDisc } from '../ui/tone-disc';
 import { RegisterIcon } from './register-side-sheet';
-import { countLine } from './switch-confirm';
 
 export type CashierSheetDrawer = {
   /** The door was pressed: the app opens its register panel. */ onOpen: () => void;
@@ -78,10 +78,11 @@ export interface CashierSheetProps {
  * mounts it while open, as `SwitchConfirm` and `MovementSheet` are mounted. Port provenance: WCPOS v2 monorepo
  * `main` ec022c989 `packages/core/src/screens/main/pos/cart/user-sheet.tsx` (:632 the container, :654-676 the
  * header, :680-687 the sales row, :688-691 the drawer door from :120-165 and :180-229, :693-723 the notices and "Hand the
- * till to" from :231-289, :724-753 the Store and Register rows with `StoreRow` from :436-475, :800-821 Sign out), with its English copy (`core.json` `register.*`). Literal
- * English, as the other register components carry it. Not here: v2's in-sheet store and register panes (the app opens its own picker). The app's foot slot replaces the Woo footer.
+ * till to" from :231-289, :724-753 the Store and Register rows with `StoreRow` from :436-475, :800-821 Sign out), with its English copy (`core.json` `register.*`).
+ * Words come from the components catalogue (`cashier_sheet.*`). Not here: v2's in-sheet store and register panes (the app opens its own picker). The app's foot slot replaces the Woo footer.
  */
 export function CashierSheet({ cashier, description, salesToday, onSignOut, signOutDisabled = false, onOpenChange, drawer, handTo, paying = false, awaitingStore = 0, store, register, foot, showClose = false, showHeaderClose = false }: CashierSheetProps) {
+  const t = useT();
   const formatMoney = useFormatMoney();
   return (
     <Dialog open onOpenChange={onOpenChange}>
@@ -92,14 +93,14 @@ export function CashierSheet({ cashier, description, salesToday, onSignOut, sign
             <DialogTitle numberOfLines={1}>{cashier.name}</DialogTitle>
             {!!description && <DialogDescription testID="cashier-sheet-description">{description}</DialogDescription>}
           </View>
-          {showHeaderClose && <DialogClose asChild><IconButton variant="ghost" size="sm" testID="cashier-sheet-x" accessibilityLabel="Close"><XIcon size={18} /></IconButton></DialogClose>}
+          {showHeaderClose && <DialogClose asChild><IconButton variant="ghost" size="sm" testID="cashier-sheet-x" accessibilityLabel={t('common.close')}><XIcon size={18} /></IconButton></DialogClose>}
         </DialogHeader>
         <View className="flex-1">
           {salesToday && (
             <View testID="cashier-sheet-sales-today" className="flex-row items-center justify-between px-3 py-2.5">
               <View>
-                <Text className="font-medium">Your sales today</Text>
-                {typeof salesToday.salesCount === 'number' && <Text testID="cashier-sheet-sales-count" className="text-sm text-muted-foreground">{countLine(salesToday.salesCount, 'sale', 'sales')}</Text>}
+                <Text className="font-medium">{t('cashier_sheet.your_sales_today')}</Text>
+                {typeof salesToday.salesCount === 'number' && <Text testID="cashier-sheet-sales-count" className="text-sm text-muted-foreground">{t('cashier_sheet.sales', { count: salesToday.salesCount })}</Text>}
               </View>
               <Text className="text-xl font-semibold tabular-nums">
                 {formatMoney({ amount: salesToday.amountMinor, currency: salesToday.currency })}
@@ -108,22 +109,22 @@ export function CashierSheet({ cashier, description, salesToday, onSignOut, sign
           )}
           {drawer && <DrawerDoor drawer={drawer} />}
           {awaitingStore > 0 && <View testID="cashier-sheet-awaiting-store" className="bg-warning/10 mx-3 mt-2 gap-1 rounded-md p-3">
-            <Text className="font-semibold">{`Awaiting store · ${countLine(awaitingStore, 'sale', 'sales')}`}</Text>
-            <Text className="text-sm text-muted-foreground">Sent when you are signed in online.</Text>
+            <Text className="font-semibold">{t('cashier_sheet.awaiting_store', { count: awaitingStore })}</Text>
+            <Text className="text-sm text-muted-foreground">{t('cashier_sheet.sent_when_online')}</Text>
           </View>}
-          {paying && <View testID="cashier-sheet-hold" className="bg-info/10 mx-3 mt-2 rounded-md p-3"><Text className="font-semibold">Finish the payment first</Text></View>}
+          {paying && <View testID="cashier-sheet-hold" className="bg-info/10 mx-3 mt-2 rounded-md p-3"><Text className="font-semibold">{t('cashier_sheet.finish_payment_first')}</Text></View>}
           {handTo && (handTo.cashiers.length > 0 || handTo.onAnotherAccount) && <HandTo handTo={handTo} paying={paying} />}
           {(store || register) && <View testID="cashier-sheet-places" className="mt-2">
-            {store && <PlaceRow id="store" label="Store" place={store} paying={paying} />}
-            {register && <PlaceRow id="register" label="Register" place={register} paying={paying} />}
+            {store && <PlaceRow id="store" label={t('cashier_sheet.store')} place={store} paying={paying} />}
+            {register && <PlaceRow id="register" label={t('cashier_sheet.register')} place={register} paying={paying} />}
           </View>}
         </View>
         {foot != null && foot !== false && <View testID="cashier-sheet-foot" className="flex-row flex-wrap items-center gap-4 border-t border-border px-3 py-2">{foot}</View>}
         <DialogFooter bordered className="gap-2">
           <Button variant="outline" className="border-destructive sm:mr-auto" testID="cashier-sheet-sign-out" disabled={signOutDisabled} onPress={onSignOut}>
-            <Text className="text-destructive">Sign out</Text>
+            <Text className="text-destructive">{t('cashier_sheet.sign_out')}</Text>
           </Button>
-          {showClose && <Button variant="outline" testID="cashier-sheet-close" onPress={() => onOpenChange(false)}><Text>Close</Text></Button>}
+          {showClose && <Button variant="outline" testID="cashier-sheet-close" onPress={() => onOpenChange(false)}><Text>{t('common.close')}</Text></Button>}
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -132,13 +133,14 @@ export function CashierSheet({ cashier, description, salesToday, onSignOut, sign
 
 /** v2's `PropertyRow` key · value · verb line (property-row/index.tsx) for the Store and Register rows (user-sheet.tsx:436-475, :724-753). */
 function PlaceRow({ id, label, place, paying }: { id: 'store' | 'register'; label: string; place: CashierSheetPlace; paying: boolean }) {
+  const t = useT();
   return (
     <View testID={`cashier-sheet-${id}`} className="px-3 py-2">
       <View className="min-h-11 flex-row items-center gap-3">
         <Text className="w-32 shrink-0 text-sm text-muted-foreground">{label}</Text>
         <Text className="min-w-0 flex-1" numberOfLines={1}>{place.name}</Text>
         {place.onSwitch && <Button variant="link" size="sm" testID={`cashier-sheet-${id}-switch`} disabled={!!place.disabled || paying || !!place.heldReason} onPress={place.onSwitch}>
-          <Text>Switch</Text>
+          <Text>{t('cashier_sheet.switch')}</Text>
         </Button>}
       </View>
       {!!place.heldReason && !paying && <Text testID={`cashier-sheet-${id}-held`} className="text-sm text-muted-foreground">{place.heldReason}</Text>}
@@ -148,12 +150,13 @@ function PlaceRow({ id, label, place, paying }: { id: 'store' | 'register'; labe
 
 /** v2's "Hand the till to" (user-sheet.tsx:701-723) with `UserRows` and `CashierRow` (:246-322), from the app's list. */
 function HandTo({ handTo, paying }: { handTo: CashierSheetHandTo; paying: boolean }) {
+  const t = useT();
   const disabled = !!handTo.disabled || paying || !!handTo.counting;
   return (
     <View testID="cashier-sheet-hand-to">
       <View className="mt-2 flex-row items-center justify-between border-b border-border px-3 py-2">
-        <Text className="text-sm text-muted-foreground">Hand the till to</Text>
-        {handTo.counting && !paying && <Text testID="cashier-sheet-count-hold" className="text-sm font-medium">Finish or abandon the count first</Text>}
+        <Text className="text-sm text-muted-foreground">{t('cashier_sheet.hand_till_to')}</Text>
+        {handTo.counting && !paying && <Text testID="cashier-sheet-count-hold" className="text-sm font-medium">{t('cashier_sheet.finish_count_first')}</Text>}
       </View>
       {handTo.cashiers.map(({ id, name, avatar, openCarts = 0 }) => (
         <Pressable key={id} testID={`cashier-sheet-hand-to-${id}`} accessibilityRole="button" disabled={disabled} onPress={() => handTo.onHandTo(id)} className="flex-row items-center gap-3 px-3 py-2.5">
@@ -161,14 +164,14 @@ function HandTo({ handTo, paying }: { handTo: CashierSheetHandTo; paying: boolea
             <Avatar size="md" src={avatar} alt={name} fallback={avatarInitials(name)} />
             <View className="min-w-0 flex-1">
               <Text className="font-medium" numberOfLines={1}>{name}</Text>
-              {openCarts > 0 && <Text testID={`cashier-sheet-open-carts-${id}`} className="text-sm text-muted-foreground">{countLine(openCarts, 'open cart', 'open carts')}</Text>}
+              {openCarts > 0 && <Text testID={`cashier-sheet-open-carts-${id}`} className="text-sm text-muted-foreground">{t('cashier_sheet.open_carts', { count: openCarts })}</Text>}
             </View>
             <PressVeil pressed={pressed} />
           </>}
         </Pressable>
       ))}
       {handTo.onAnotherAccount && <Pressable testID="cashier-sheet-another-account" accessibilityRole="button" disabled={disabled} onPress={() => handTo.onAnotherAccount?.()} className="flex-row items-center gap-3 px-3 py-2.5">
-        {({ pressed }) => <><PlusIcon size={20} /><Text className="font-medium">Another account…</Text><PressVeil pressed={pressed} /></>}
+        {({ pressed }) => <><PlusIcon size={20} /><Text className="font-medium">{t('cashier_sheet.another_account')}</Text><PressVeil pressed={pressed} /></>}
       </Pressable>}
     </View>
   );
@@ -176,25 +179,26 @@ function HandTo({ handTo, paying }: { handTo: CashierSheetHandTo; paying: boolea
 
 /** v2 `DrawerDoor` (user-sheet.tsx:180-229) with `useDrawerFigure`'s lines (:120-165), from the app's figures. */
 function DrawerDoor({ drawer }: { drawer: CashierSheetDrawer }) {
+  const t = useT();
   const formatMoney = useFormatMoney();
   const open = drawer.state !== 'closed';
   const f = open ? drawer.figure : undefined;
-  const amount = drawer.state === 'closed' ? `Register closed · last closure ${drawer.lastClosure ?? '—'}`
+  const amount = drawer.state === 'closed' ? t('cashier_sheet.register_closed', { closure: drawer.lastClosure ?? '—' })
     : !f || f.kind === 'pending' ? '—'
-    : f.kind === 'blind' ? `${f.salesCount} ${f.salesCount === 1 ? 'sale' : 'sales'}`
+    : f.kind === 'blind' ? t('cashier_sheet.sales', { count: f.salesCount })
     : formatMoney({ amount: f.amountMinor, currency: f.currency });
-  const verbs = drawer.state === 'counting' ? `Counting since ${drawer.countingSince ?? '—'} · back to the count`
-    : open ? 'Pay in · Pay out · Close register' : 'Last closure · Open register';
+  const verbs = drawer.state === 'counting' ? t('cashier_sheet.counting_since', { time: drawer.countingSince ?? '—' })
+    : open ? t('cashier_sheet.verbs_open') : t('cashier_sheet.verbs_closed');
   return (
     <Pressable testID="cashier-sheet-drawer" accessibilityRole="button" disabled={drawer.disabled} onPress={drawer.onOpen} className="mx-3 rounded-lg border border-border">
       {({ pressed }) => <>
         <View className="flex-row items-center gap-3 px-3 py-2.5">
           <ToneDisc tone="muted" icon={RegisterIcon} size="sm" />
           <View className="min-w-0 flex-1">
-            <Text className="font-medium">In the drawer</Text>
+            <Text className="font-medium">{t('cashier_sheet.in_the_drawer')}</Text>
             {open && <View className="flex-row items-center gap-1">
-              <Text testID="cashier-sheet-drawer-opener" className="text-sm text-muted-foreground">{f?.kind === 'pending' ? 'Figures arrive with the next sync.'
-                : `${drawer.registerName ? `${drawer.registerName} · ` : ''}opened ${drawer.openedAt}${drawer.opener ? ' by' : ''}`}</Text>
+              <Text testID="cashier-sheet-drawer-opener" className="text-sm text-muted-foreground">{f?.kind === 'pending' ? t('cashier_sheet.figures_pending')
+                : `${drawer.registerName ? `${drawer.registerName} · ` : ''}${drawer.opener ? t('cashier_sheet.opened_at_by', { time: drawer.openedAt }) : t('cashier_sheet.opened_at', { time: drawer.openedAt })}`}</Text>
               {f?.kind !== 'pending' && drawer.opener && <Avatar size="sm" src={drawer.opener.avatar} alt={drawer.opener.name} fallback={avatarInitials(drawer.opener.name)} />}
             </View>}
           </View>
