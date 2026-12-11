@@ -16,6 +16,8 @@ export default function OpenSaleTabsScreen() {
         paidMinor: 0, balanceDueMinor: 1683, current: true },
       { id: '4', customerName: 'Sam Lee', itemCount: 3, totalMinor: 4500, paidMinor: 2000,
         balanceDueMinor: 2500, parkedAt: new Date(now - 2 * 3_600_000).toISOString(), current: false },
+      { id: '5', customerName: 'Noor Haddad', itemCount: 2, totalMinor: 3200, paidMinor: 3200, balanceDueMinor: 0,
+        parkedAt: new Date(now - 10 * 60_000).toISOString(), current: false, awaitingStore: true },
     ];
   });
   const [blankSales, setBlankSales] = useState<OpenSale[]>(() => sales.slice(0, 2));

@@ -24,6 +24,7 @@ const TABLE: Record<string, string> = {
   'parked_sales.empty': 'No parked sales.', 'parked_sales.discard_confirm': 'Discard this parked sale?', 'parked_sales.discard': 'Discard',
   'parked_sales.resume_label': 'Resume parked sale', 'parked_sales.resume': 'Resume', 'parked_sales.discard_label': 'Discard parked sale',
   'pos_cart.stale_hours': '{hours} h', 'pos_cart.guest_with': 'Guest · {what}', 'pos_checkout.chip_partly_paid': 'Partly paid · {due} due',
+  'pos_checkout.chip_paid_awaiting_store': 'Paid · awaiting store', 'pos_checkout.chip_awaiting_store_due': 'Awaiting store · {due} due',
 };
 
 const src = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -32,6 +33,7 @@ const FILES = ['sale/parked-sales.tsx', 'sale/open-sale-tabs.tsx'];
 // Bare words, caught in any quoting: `>W<` as JSX text, `{'W'}`, `{"W"}` and `{`W`}`.
 const WORDS = ['Parked sales', 'Park this sale', 'Discard', 'Cancel', 'Resume', 'Guest', 'New'];
 const LITERALS = ['"Close panel"', '>No parked sales.<', '>Discard this parked sale?<', '"Resume parked sale"', '"Discard parked sale"',
+  '`Awaiting store · ${', "'Paid · awaiting store'",
   "'item' : 'items'", '`Guest · ${', '`Partly paid · ${', '"New order"', '} h`'];
 const PATTERNS = [...WORDS.flatMap((word) => [`>${word}<`, `'${word}'`, `"${word}"`, `\`${word}\``]), ...LITERALS];
 
@@ -48,6 +50,7 @@ const fr = { fr: {
   'parked_sales.empty': 'Aucune vente en attente.', 'parked_sales.discard_confirm': 'Supprimer cette vente en attente ?', 'parked_sales.discard': 'Supprimer',
   'parked_sales.resume_label': 'Reprendre la vente en attente', 'parked_sales.resume': 'Reprendre', 'parked_sales.discard_label': 'Supprimer la vente en attente',
   'pos_cart.stale_hours': 'il y a {hours} h', 'pos_cart.guest_with': 'Client invité · {what}', 'pos_checkout.chip_partly_paid': 'Partiellement payé · {due} restant',
+  'pos_checkout.chip_paid_awaiting_store': 'Payé · en attente du magasin', 'pos_checkout.chip_awaiting_store_due': 'En attente du magasin · {due} restant',
 } };
 const eur = (amount: number) => formatMoney({ amount, currency: 'EUR' });
 
@@ -58,6 +61,7 @@ const LOCALES = [{
   resume: 'Reprendre', resumeLabel: 'Reprendre la vente en attente', discardLabel: 'Supprimer la vente en attente',
   guest: 'Invité', guestOne: 'Client invité · Shirt', guestThree: 'Client invité · 3 articles', guestOneCount: 'Client invité · 1 article',
   due: (amount: number) => `Partiellement payé · ${eur(amount)} restant`, age: 'il y a 5 h', newOrder: 'Nouvelle commande', newTab: 'Nouveau',
+  paidAwaiting: 'Payé · en attente du magasin', awaitingDue: (amount: number) => `En attente du magasin · ${eur(amount)} restant`,
 }, {
   name: 'English is unchanged without a provider', wrap: (children: ReactNode) => <>{children}</>,
   title: 'Parked sales', close: 'Close panel', park: 'Park this sale', empty: 'No parked sales.',
@@ -65,6 +69,7 @@ const LOCALES = [{
   resume: 'Resume', resumeLabel: 'Resume parked sale', discardLabel: 'Discard parked sale',
   guest: 'Guest', guestOne: 'Guest · Shirt', guestThree: 'Guest · 3 items', guestOneCount: 'Guest · 1 item',
   due: (amount: number) => `Partly paid · ${eur(amount)} due`, age: '5 h', newOrder: 'New order', newTab: 'New',
+  paidAwaiting: 'Paid · awaiting store', awaitingDue: (amount: number) => `Awaiting store · ${eur(amount)} due`,
 }];
 
 const rows: ParkedOrderSummary[] = [
@@ -134,6 +139,16 @@ describe.each(LOCALES)('$name', (copy) => {
     expect(screen.getByTestId('open-sale-tab-d-who').textContent).toBe('Alice');
     expect(screen.getByTestId('open-sale-chip-e').textContent).toBe(copy.due(1250));
     expect(screen.getByTestId('open-sale-status-f').textContent).toBe(copy.due(750));
+  });
+
+  it('OpenSaleTabs: paid awaiting store on the chip and the open tab, and awaiting store with a balance', () => {
+    render(copy.wrap(<OpenSaleTabs currency="EUR" onSelect={vi.fn()} onNew={vi.fn()} sales={[
+      sale('a', { awaitingStore: true, balanceDueMinor: 0 }), sale('b', { awaitingStore: true, balanceDueMinor: 0, current: true }),
+      sale('c', { awaitingStore: true, paidMinor: 1000, balanceDueMinor: 1250 }),
+    ]} />));
+    expect(screen.getByTestId('open-sale-chip-a').textContent).toBe(copy.paidAwaiting);
+    expect(screen.getByTestId('open-sale-status-b').textContent).toBe(copy.paidAwaiting);
+    expect(screen.getByTestId('open-sale-chip-c').textContent).toBe(copy.awaitingDue(1250));
   });
 
   it('OpenSaleTabs: the stale age, and the new tab on a blank cart', () => {

@@ -11,6 +11,14 @@ const sale = (id: string, extra: Partial<OpenSale> = {}): OpenSale => ({
 });
 const eur = (amount: number) => formatMoney({ amount, currency: 'EUR' });
 
+function renderedClassName(node: Element) {
+  const key = Object.keys(node).find((name) => name.startsWith('__reactFiber$'))!;
+  type Fiber = { type?: unknown; memoizedProps?: { className?: string }; return?: Fiber };
+  let fiber = (node as unknown as Record<string, Fiber>)[key];
+  while (fiber && (typeof fiber.type === 'string' || fiber.memoizedProps?.className === undefined)) fiber = fiber.return!;
+  return fiber.memoizedProps?.className;
+}
+
 function renderTabs(sales: OpenSale[]) {
   const onSelect = vi.fn();
   const onNew = vi.fn();
@@ -50,6 +58,45 @@ describe('OpenSaleTabs', () => {
     expect(screen.getByTestId('open-sale-status-b').textContent).toBe(`Partly paid · ${eur(750)} due`);
     expect(screen.queryByTestId('open-sale-chip-c')).toBeNull();
     expect(screen.getByTestId('open-sale-tab-c-amount').textContent).toBe(eur(2250));
+  });
+
+  it('an awaiting-store tab reads Paid · awaiting store with nothing due, on a warning chip when inactive', () => {
+    renderTabs([
+      sale('a', { awaitingStore: true, paidMinor: 2250, balanceDueMinor: 0 }),
+      sale('b', { awaitingStore: true, paidMinor: 2250, balanceDueMinor: 0, current: true }),
+    ]);
+    const chip = screen.getByTestId('open-sale-chip-a');
+    expect(chip.textContent).toBe('Paid · awaiting store');
+    expect(renderedClassName(chip)).toContain('bg-warning/15');
+    expect(renderedClassName(chip)).not.toContain('bg-info');
+    expect(screen.queryByTestId('open-sale-tab-a-amount')).toBeNull();
+    expect(screen.queryByTestId('open-sale-tab-a-age')).toBeNull();
+    expect(screen.queryByTestId('open-sale-chip-b')).toBeNull();
+    expect(screen.getByTestId('open-sale-status-b').textContent).toBe('Paid · awaiting store');
+  });
+
+  it('an awaiting-store tab with a balance reads Awaiting store · due, ahead of Partly paid', () => {
+    renderTabs([sale('a', { awaitingStore: true, paidMinor: 1000, balanceDueMinor: 1250 })]);
+    expect(screen.getByTestId('open-sale-chip-a').textContent).toBe(`Awaiting store · ${eur(1250)} due`);
+  });
+
+  it('awaitingStore false or unset changes nothing', () => {
+    renderTabs([sale('a', { awaitingStore: false }), sale('b', { paidMinor: 1000, balanceDueMinor: 1250 })]);
+    expect(screen.getByTestId('open-sale-tab-a-amount').textContent).toBe(eur(2250));
+    expect(screen.queryByTestId('open-sale-chip-a')).toBeNull();
+    const chip = screen.getByTestId('open-sale-chip-b');
+    expect(chip.textContent).toBe(`Partly paid · ${eur(1250)} due`);
+    expect(renderedClassName(chip)).toContain('bg-info/15');
+  });
+
+  it('a parked awaiting-store tab shows no age', () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
+    try {
+      vi.setSystemTime(new Date('2026-11-17T12:00:00.000Z'));
+      renderTabs([sale('a', { awaitingStore: true, balanceDueMinor: 0, parkedAt: '2026-11-17T07:00:00Z' })]);
+      expect(screen.queryByTestId('open-sale-tab-a-age')).toBeNull();
+      expect(screen.getByTestId('open-sale-chip-a').textContent).toBe('Paid · awaiting store');
+    } finally { vi.useRealTimers(); }
   });
 
   it('selects the pressed tab, and + starts a new sale unless the cart is already blank', () => {

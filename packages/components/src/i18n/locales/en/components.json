@@ -639,6 +639,8 @@
 	"pos_cart.stale_hours": "{hours} h",
 	"pos_cart.guest_with": "Guest · {what}",
 	"pos_checkout.chip_partly_paid": "Partly paid · {due} due",
+	"pos_checkout.chip_paid_awaiting_store": "Paid · awaiting store",
+	"pos_checkout.chip_awaiting_store_due": "Awaiting store · {due} due",
 	"pos_cart.open_cart": "Open cart, {items}, {total}",
 	"pos_cart.cart_items": "Cart · {items}",
 	"pos_cart.order_discount": "Order discount",
