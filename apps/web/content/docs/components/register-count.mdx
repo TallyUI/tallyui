@@ -44,5 +44,5 @@ The non-cash tender inputs sit under an "Other tenders" toggle, which is closed 
 | `registerName` | `string` | --- | Names the register in the title; without it the title stays "Count the drawer" |
 | `description` | `string` | --- | Muted line under the title; hidden when absent |
 | `onCancel` | `() => void` | --- | Shows Cancel to the left of Close; the host closes the sheet without changing the session |
-| `notices` | `ReactNode` | --- | The host's notices, rendered after the notes-and-coins and Other tenders rows and before Close, blind or not; nothing is rendered when absent |
+| `notices` | `ReactNode` | --- | The host's notices, rendered after the notes-and-coins and Other tenders rows and before Close, blind or not; nothing is rendered when it is absent, `null`, `false`, `0` or `''` |
 | `className` | `string` | --- | Override container styles |
