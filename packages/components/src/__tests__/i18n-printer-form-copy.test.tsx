@@ -104,6 +104,8 @@ describe('PrinterForm catalogue copy', () => {
   it.each([
     ['Printer name taken', vi.fn(() => 'Printer name taken')],
     ['Async refusal', vi.fn(async () => 'Async refusal')],
+    ['common.save', vi.fn(() => 'common.save')],
+    ['common.cancel', vi.fn(async () => 'common.cancel')],
   ] as const)('shows the host refusal %s verbatim', async (text, onSave) => {
     setup({ onSave });
     validFields();
