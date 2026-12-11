@@ -141,7 +141,7 @@ const Overlay = React.forwardRef<View, OverlayProps>(function Overlay(
 
   const Component = asChild ? Slot : View;
 
-  return <Component ref={ref} aria-modal={true} {...props} />;
+  return <Component ref={ref} {...props} />;
 });
 
 Overlay.displayName = 'AlertDialogOverlay';
@@ -172,6 +172,7 @@ const Content = React.forwardRef<View, ContentProps>(function Content(
       nativeID={nativeID}
       aria-labelledby={`${nativeID}_title`}
       aria-describedby={`${nativeID}_description`}
+      aria-modal={true}
       {...props}
     />
   );

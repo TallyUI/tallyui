@@ -150,7 +150,7 @@ const Overlay = React.forwardRef<View, OverlayProps>(function Overlay(
 
   const Component = asChild ? Slot : Pressable;
 
-  return <Component ref={ref} aria-modal={true} onPress={onPress} {...props} />;
+  return <Component ref={ref} onPress={onPress} {...props} />;
 });
 
 Overlay.displayName = 'DialogOverlay';
@@ -198,6 +198,7 @@ const Content = React.forwardRef<View, ContentProps>(function Content(
       nativeID={nativeID}
       aria-labelledby={`${nativeID}_title`}
       aria-describedby={`${nativeID}_description`}
+      aria-modal={true}
       {...props}
     />
   );
