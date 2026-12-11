@@ -1018,6 +1018,7 @@
 	"pos_products.was_price": "(was {price})",
 	"products.n_variations_one": "{count} variation",
 	"products.n_variations_other": "{count} variations",
+	"products.not_sold_here": "Not sold here",
 	"printer_form.connection": "Connection",
 	"printer_form.connection_network": "Network",
 	"printer_form.connection_system": "Print Dialog",
@@ -1539,5 +1540,15 @@
 	"ui_settings.barcode_under_the_name": "Barcode under the name",
 	"ui_settings.categories_under_the_name": "Categories under the name",
 	"ui_settings.sku_under_the_name": "SKU under the name",
-	"ui_settings.stock_under_the_name": "Stock under the name"
+	"ui_settings.stock_under_the_name": "Stock under the name",
+	"live_tab.parked_title": "POS is open in another tab",
+	"live_tab.parked_body": "This tab stopped so the other one can work. Use it here instead?",
+	"live_tab.use_here": "Use here",
+	"live_tab.blocked_body": "The POS is open in another tab. Close that tab to use it here, or reload this one.",
+	"live_tab.reload": "Reload",
+	"store_settings_choice.title": "Set up this till",
+	"store_settings_choice.body": "This store sells in more than one place. Choose where this till is.",
+	"store_settings_choice.region": "Region",
+	"store_settings_choice.channel": "Sales channel",
+	"store_settings_choice.continue": "Continue"
 }
