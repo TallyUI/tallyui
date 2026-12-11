@@ -1,4 +1,4 @@
-import { ConnectorUnauthorizedError, StoreSettingsError } from '@tallyui/core';
+import { ConnectorUnauthorizedError, noResponse, StoreSettingsError } from '@tallyui/core';
 import type { StoreSettings, StoreSettingsChoice, StoreTaxRate, SyncContext } from '@tallyui/core';
 
 type Store = { id: string; default_region_id: string | null };
@@ -26,7 +26,7 @@ async function get(context: SyncContext, path: string): Promise<any> {
   const response = await (context.fetch ?? globalThis.fetch)(`${context.baseUrl}${path}`, {
     headers: { ...context.headers, 'Content-Type': 'application/json' },
     signal: context.signal,
-  });
+  }).catch(noResponse);
   if (!response.ok) {
     const body = await response.json().catch(() => ({}));
     if (response.status === 401 || response.status === 403) throw new ConnectorUnauthorizedError(`Medusa store settings request failed (HTTP ${response.status})${body?.message ? `: ${body.message}` : ''}`, response.status as 401 | 403);

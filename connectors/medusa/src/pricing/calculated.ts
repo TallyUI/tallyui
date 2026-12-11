@@ -1,3 +1,4 @@
+import { noResponse } from '@tallyui/core';
 import type { SyncContext } from '@tallyui/core';
 import type { MedusaCalculatedPrice, MedusaProductDocument } from '../schemas/products';
 
@@ -23,7 +24,7 @@ export async function storeGet(path: string, context: SyncContext): Promise<{ pr
   const response = await (context.fetch ?? globalThis.fetch)(`${context.baseUrl}${path}`, {
     headers: { 'x-publishable-api-key': key, 'Content-Type': 'application/json' },
     signal: context.signal,
-  });
+  }).catch(noResponse);
   if (!response.ok) {
     const error = await response.json().catch(() => ({}));
     const message = typeof error?.message === 'string' && key ? error.message.split(key).join('[key]') : error?.message;
