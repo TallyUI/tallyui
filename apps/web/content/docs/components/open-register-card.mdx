@@ -22,11 +22,11 @@ import { OpenRegisterCard } from '@tallyui/components';
 />
 ```
 
-The card shows the cash in the drawer as a large figure. It starts from the configured float, or from the last counted cash when no float is configured. Below the figure sit two chips: the default float and the last count. The chip that matches the amount is selected. Next comes an Open register button, which calls `register.actions.openSession`, and an "Opening variance" line when the amount differs from the expected float.
+The card shows the cash in the drawer as a large figure. It starts from the configured float, or from the last counted cash when no float is configured. Below the figure sit two chips: the default float and the last count. The chip that matches the amount shows as pressed. When the amount differs from the expected float, an "Opening variance" line sits above the Open register button, which calls `register.actions.openSession`.
 
 With `keypad`, a keypad sits under the chips and the device keyboard stays down. The first key replaces the suggested amount or the chip's value; after that, keys continue the typed amount.
 
-When the register has a closure, a Last closure row at the bottom names its number and counted cash. With `onLastClosure`, the row gets a chevron and opens it.
+When the register has a closure, a Last closure row at the bottom names its number and counted cash. With `onLastClosure`, the row is a button with a chevron that opens it; without it, the row is plain text. For a blind cashier the row leaves out the counted cash.
 
 A blind cashier sees no last-count chip and no cash on the closure row.
 
