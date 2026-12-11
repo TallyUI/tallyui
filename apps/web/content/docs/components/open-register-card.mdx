@@ -1,6 +1,6 @@
 ---
 title: OpenRegisterCard
-description: OpenRegisterCard accepts a starting cash amount, offers configured float or last counted cash, shows variance, and opens the register.
+description: OpenRegisterCard takes the opening float as a large figure, offers the default float and the last count as chips, shows the opening variance and the last closure, and opens the register.
 ---
 
 ## Import
@@ -16,16 +16,28 @@ import { OpenRegisterCard } from '@tallyui/components';
   register={register}
   currency="EUR"
   configuredFloatMinor={10000}
+  keypad
+  onLastClosure={() => openClosure(register.lastClosure)}
+  onOpened={(floatMinor) => toast(`Register open · float ${format(floatMinor)}`)}
 />
 ```
 
-Renders a starting cash input, available configured-float and last-counted-cash choices, any opening variance, and an Open register button. The initial amount uses the configured float before the last counted cash; opening calls `register.actions.openSession`.
+The card shows the cash in the drawer as a large figure. It starts from the configured float, or from the last counted cash when no float is configured. Below the figure sit two chips: the default float and the last count. The chip that matches the amount is selected. Next comes an Open register button, which calls `register.actions.openSession`, and an "Opening variance" line when the amount differs from the expected float.
+
+With `keypad`, a keypad sits under the chips and the device keyboard stays down. The first key replaces the suggested amount or the chip's value; after that, keys continue the typed amount.
+
+When the register has a closure, a Last closure row at the bottom names its number and counted cash. With `onLastClosure`, the row gets a chevron and opens it.
+
+A blind cashier sees no last-count chip and no cash on the closure row.
 
 ## Props
 
 | Prop | Type | Default | Description |
 |------|------|---------|-------------|
-| `register` | `ReturnType<typeof useRegisterSession>` | required | Register session state and actions; reads the last closure and opens through `register.actions.openSession` |
+| `register` | `ReturnType<typeof useRegisterSession>` | required | Register session state and actions; reads the last closure and `blind`, and opens through `register.actions.openSession` |
 | `currency` | `string` | required | ISO 4217 code used to parse and format the entered amount |
 | `configuredFloatMinor` | `number \| null` | --- | Configured opening float in minor units, preferred over the last counted cash |
+| `keypad` | `boolean` | `false` | Shows the keypad under the chips; its first key replaces the suggested amount |
+| `onLastClosure` | `() => void` | --- | Makes the Last closure row pressable, with a chevron |
+| `onOpened` | `(countedFloatMinor: number) => void` | --- | Called once the session is open, with the counted float in minor units, for a host's "Register open" toast |
 | `className` | `string` | --- | Override container styles |

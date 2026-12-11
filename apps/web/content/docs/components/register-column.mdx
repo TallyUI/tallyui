@@ -37,6 +37,7 @@ Renders the register picker, opening card, count content, or cart children accor
 | `onPick` | `(id: string) => void` | required | Handler passed to the picker for binding the selected register |
 | `currency` | `string` | required | ISO 4217 code forwarded to `OpenRegisterCard` |
 | `configuredFloatMinor` | `number \| null` | --- | Opening float in minor units forwarded to `OpenRegisterCard` |
+| `openCard` | `Pick<OpenRegisterCardProps, 'keypad' \| 'onLastClosure' \| 'onOpened'>` | --- | Spread onto the `OpenRegisterCard` it renders |
 | `countSlot` | `ReactNode` | --- | Replaces the cart while counting or while a closed session's close is in flight; an unfinished close otherwise shows the Finish closing card |
 | `cartEmpty` | `boolean` | --- | Whether the cart has no lines; enables the overdue Close register offer |
 | `children` | `ReactNode` | required | Cart content shown when a register is bound, open, and not counting |
