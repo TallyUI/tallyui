@@ -19,7 +19,7 @@ The app passes the connector's `searchCustomers` and `createCustomer`, bound to 
 
 With `browse`, an empty query lists the browsed customers, at mount and each time a typed search is cleared, including by picking a search result. At the end of the list the picker asks for the next page with `page` (1-based), in pages of `CUSTOMER_PAGE_SIZE` (50, exported from `@tallyui/components`), and appends it, as [CustomerDropdown](/docs/components/customer-dropdown) does. A shorter page, or one with no new customers, is the last.
 
-With a selected customer, their card shows at the top with a Remove customer button, which calls `onSelect(null)`. With `withGuest`, a Guest row above the results also calls `onSelect(null)`.
+With a selected customer, a chip at the top shows their initials and name (no email or address), the same chip as [CustomerDropdown](/docs/components/customer-dropdown)'s, with a Remove customer button below it that calls `onSelect(null)`. With `withGuest`, a Guest row above the results also calls `onSelect(null)`.
 
 "New customer" shows only when `create` is given. It opens a short form; Save Customer needs an email, checks its shape and length (up to 254 characters), then calls `create` and selects the new customer.
 
