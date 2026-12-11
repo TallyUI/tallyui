@@ -1,6 +1,7 @@
 import { useState, type JSX, type ReactNode } from 'react';
 import { ScrollView, View } from 'react-native';
 import { presetRange } from '@tallyui/pos';
+import { useT } from '../i18n';
 import { Button } from '../ui/button';
 import { ListRow } from '../ui/list-row';
 import { Text } from '../ui/text';
@@ -39,12 +40,13 @@ export interface ClosuresRoomProps {
   onPrintXReport?: (session: OpenSessionRow) => void | Promise<void>;
 }
 
-const statusText = {
-  loading: 'Loading...', unavailable: 'Unavailable offline', denied: 'Report access is not permitted', error: 'Could not load closures',
-};
+const statusKey = {
+  loading: 'closures.status_loading', unavailable: 'closures.status_unavailable', denied: 'closures.status_denied', error: 'closures.status_error',
+} as const;
 
 export function ClosuresRoom({ rows, sessions = [], currency, timezone, now, scopeFrom, scopeTo, status,
   hasMore, onLoadMore, onRetry, blind, cashierId, storeName, onSelect, panel, onExportCsv, onPrintXReport }: ClosuresRoomProps): JSX.Element {
+  const t = useT();
   const [filter, setFilter] = useState<ClosureFilter>('all');
   const [exportFailed, setExportFailed] = useState(false);
   const shown = sessions.filter(session => !cashierId || session.openedBy === cashierId);
@@ -64,9 +66,9 @@ export function ClosuresRoom({ rows, sessions = [], currency, timezone, now, sco
   return (
     <View testID="reports-closures" className="min-h-0 flex-1">
       {onExportCsv && <Button testID="closures-export" variant="outline" className="min-h-11"
-        disabled={filter === 'open'} onPress={exportRows}><Text>Export CSV</Text></Button>}
+        disabled={filter === 'open'} onPress={exportRows}><Text>{t('closures.export_csv')}</Text></Button>}
       <ScrollView className="flex-1">
-        {exportFailed && <Text testID="closures-export-error">Export failed. Try again.</Text>}
+        {exportFailed && <Text testID="closures-export-error">{t('closures.export_failed')}</Text>}
         <ClosureStats rows={rows} sessions={inPeriod ? shown : []} currency={currency} blind={blind} partial={hasMore} unknown={unknown} />
         <ClosureList rows={rows} currency={currency} timezone={timezone} now={now} scopeFrom={scopeFrom} scopeTo={scopeTo}
           scopeDay={scopeFrom === scopeTo ? scopeFrom : undefined} unknown={unknown} showEmpty={status === 'ready'}
@@ -74,11 +76,11 @@ export function ClosuresRoom({ rows, sessions = [], currency, timezone, now, sco
           sessionRows={shown.map(session => <SessionCard key={session.id} session={session} currency={currency} timezone={timezone}
             blind={blind} cashierId={cashierId} onPrintXReport={onPrintXReport && (() => onPrintXReport(session))} />)}
           status={status !== 'ready' && <ListRow size="sm">
-            <Text testID={`closures-${status}`} className="text-muted-foreground">{statusText[status]}</Text>
+            <Text testID={`closures-${status}`} className="text-muted-foreground">{t(statusKey[status])}</Text>
           </ListRow>}
           footer={(status === 'error' || hasMore) && <Button variant="outline" className="w-full"
             testID={status === 'error' ? 'closures-retry' : 'closures-load-more'} onPress={status === 'error' ? onRetry : onLoadMore}>
-            <Text>{status === 'error' ? 'Retry' : 'Load more'}</Text>
+            <Text>{status === 'error' ? t('common.retry') : t('closures.load_more')}</Text>
           </Button>} />
       </ScrollView>
       {panel}
