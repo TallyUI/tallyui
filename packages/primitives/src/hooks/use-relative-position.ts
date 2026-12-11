@@ -118,7 +118,8 @@ function getSidePosition({
   }
 
   // Open on the other side when the asked-for side does not fit and the other does
-  // (floating-ui's flip); when neither fits, the clamp below keeps the asked-for side.
+  // (floating-ui's flip with fallbackStrategy 'initialPlacement'); when neither fits, the clamp
+  // below keeps the asked-for side.
   const fitsBelow = positionBottom + contentLayout.height <= dimensions.height - insetBottom;
   const fitsAbove = positionTop >= insetTop;
   if (side === 'bottom' && !fitsBelow && fitsAbove) {
