@@ -146,6 +146,44 @@ describe('DiscountForm', () => {
   });
 });
 
+describe('DiscountForm autoFocus', () => {
+  const props = { currency: 'EUR', onApply: vi.fn(), onClose: vi.fn() };
+
+  it('(AF1) dialog layout with autoFocus: the amount field has focus after mount', () => {
+    render(<DiscountForm {...props} layout="dialog" autoFocus />);
+    expect(document.activeElement).toBe(screen.getByTestId('discount-amount-input'));
+  });
+
+  it.each(['dialog', 'inline'] as const)('(AF2) without autoFocus the amount field does not take focus (%s)', (layout) => {
+    render(<DiscountForm {...props} layout={layout} />);
+    const field = layout === 'dialog' ? screen.getByTestId('discount-amount-input') : screen.getByRole('textbox', { name: 'Discount value' });
+    expect(document.activeElement).not.toBe(field);
+  });
+
+  it('(AF3) inline layout with autoFocus focuses its field', () => {
+    render(<DiscountForm {...props} layout="inline" autoFocus />);
+    expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Discount value' }));
+  });
+
+  it('(AF4) with coupon tabs, returning to Quick discount focuses the field again', () => {
+    render(<><DiscountForm {...props} layout="dialog" onApplyCoupon={vi.fn()} autoFocus /><PortalHost /></>);
+    fireEvent.click(screen.getByTestId('add-discount-kind-coupon'));
+    expect(screen.queryByTestId('discount-amount-input')).toBeNull();
+    expect(document.activeElement?.getAttribute('data-testid')).not.toBe('discount-amount-input');
+    fireEvent.click(screen.getByTestId('add-discount-kind-quick'));
+    expect(document.activeElement).toBe(screen.getByTestId('discount-amount-input'));
+  });
+
+  it('(AF5) autoFocus does not steal focus on rerender', () => {
+    const tree = () => <><DiscountForm {...props} layout="dialog" autoFocus /><input data-testid="other" /></>;
+    const { rerender } = render(tree());
+    const other = screen.getByTestId('other');
+    other.focus();
+    rerender(tree());
+    expect(document.activeElement).toBe(other);
+  });
+});
+
 describe('DiscountForm coupon tab', () => {
   const COUPONS: DiscountCoupon[] = [
     { code: 'SUMMER10', detail: 'Summer sale', amountLabel: '10%' },
