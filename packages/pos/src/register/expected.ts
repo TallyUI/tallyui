@@ -158,6 +158,8 @@ export interface DrawerTerms {
   paidIn: DrawerTerm;
   paidOut: DrawerTerm;
   noSales: number;
+  /** The session's standing voids (WCPOS v2 till strip "N voids"): its `void` movements that are not themselves voided. Set by deriveDrawerTerms. */
+  voids?: number;
   /** Non-cash methods: captured rows minus applied refunds, keyed by method_id. */
   otherTenders: Record<string, DrawerTerm>;
   /**
@@ -195,6 +197,7 @@ export function deriveDrawerTerms(input: Parameters<typeof deriveExpected>[0] & 
   const others = new Map<string, DrawerTerm>();
   const other = (method: string) => others.get(method) ?? others.set(method, term()).get(method)!;
   let noSales = 0;
+  let standingVoids = 0;
   // A late refund's non-cash amounts: in otherTenders (and expected), but added back to sessionSalesMinor (#1537).
   let lateOtherMinor = 0;
   for (const row of ledgerRowsBySession) {
@@ -208,6 +211,7 @@ export function deriveDrawerTerms(input: Parameters<typeof deriveExpected>[0] & 
     if (row.type === 'paid_in') add(paidIn, row.amountMinor);
     if (row.type === 'paid_out') add(paidOut, row.amountMinor);
     if (row.type === 'no_sale') noSales += 1;
+    if (row.type === 'void') standingVoids += 1;
   }
   for (const refund of refunds ?? []) {
     if (refund.status !== 'applied' || refundCountingSession(refund) !== session.id) continue;
@@ -225,6 +229,7 @@ export function deriveDrawerTerms(input: Parameters<typeof deriveExpected>[0] & 
   return {
     cardsToCheck,
     terminalRefundsOwed,
+    voids: standingVoids,
     floatMinor: session.countedFloatMinor, cashSales, cashRefunds, lateCashRefunds, paidIn, paidOut, noSales, otherTenders,
     sessionSalesMinor: cashSales.amountMinor - cashRefunds.amountMinor + otherMinor + lateOtherMinor,
     expected: deriveExpected(input),
