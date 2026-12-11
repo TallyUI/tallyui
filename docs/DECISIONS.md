@@ -3146,6 +3146,30 @@ interface OrderCreatePayload {
     tax as "incl." when `taxInclusive`.
   - This completes the receipt half of backlog 48; one renderer is still
     open.
+- **Cart line Total (amendment, 2026-12-11; Front desk ruling, 2026-12-11):**
+  the Cart's line **Total** column shows the line after its own discounts,
+  its order share and its coupons, in the display mode, as WCPOS v2's
+  `item.total` does. The **Subtotal** column keeps `display.lines[i].amountMinor`,
+  before any discount: "as in v2 and as a cashier reads those two words". This
+  supersedes the pre-discount amount above for the Cart's line Total column
+  only. The receipt, the totals footer and the invariants are unchanged.
+  - The figure is `displayLineTotalMinor(order, lineId)` in `@tallyui/pos`, a
+    pure function of the settled line. Generic stores: `convert(netMinor)`,
+    the same remaining the display figures start from. WooCommerce: Woo's own
+    line figure (`totalMinor` when prices include tax, else `netMinor`, ADR-076).
+    A return line follows the same rules. It is not stored and is not on
+    `order.display`, because order.create v3 checks each `display.lines` entry
+    against a fixed key list.
+  - The residue cent stays on `amountMinor`. So on the line that takes it
+    (a converted line, or Woo's last shipping, fee or product row), Subtotal
+    minus its rows and share can differ from Total by that cent, even with no
+    discount at all. On WooCommerce, Total is the figure the store settles; on
+    a generic converted line it is the settled net in the display mode. Σ line Totals = `display.subtotalMinor −
+    display.discountMinor − residue`.
+  - Column order: a column missing from a saved `columns.order` goes just
+    before its default-order successor when the saved order lists it, else at
+    the end. So an order saved before the Subtotal column existed shows
+    Subtotal before Total.
 
 ## ADR-064 `@tallyui/components` may depend on `@tallyui/pos` for types and pure functions only
 
@@ -3160,7 +3184,7 @@ interface OrderCreatePayload {
   ReturnType<typeof useSale>`), or a pure function on
   `COMPONENTS_POS_ALLOWLIST` (`buildReceiptData`, `searchProducts`,
   `catalogueEntries`, `findEntryByCode`, `variantPriceLabel`,
-  `needsAttention`) — never a
+  `needsAttention`, `displayLineTotalMinor`, among others) — never a
   hook, store or the order builder. `useState` in `Cart`/`DiscountForm` is
   component-local React state, not a pos import.
 - **Enforcement:** `scripts/check-workspace-deps.mjs`'s

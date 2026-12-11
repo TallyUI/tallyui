@@ -57,8 +57,7 @@ export interface CartColumnSettings {
   /** Quantity × unit price before discounts and coupons, read-only (v2's Subtotal column); off by default. */
   subtotal?: { show?: boolean };
   total?: { show?: boolean };
-  /** The column order (v2's drag order). Listed ids come first, in this order; ids not listed follow in the default
-   * order; unknown and repeated ids are ignored. */
+  /** Known ids keep their saved order without repeats; missing ids go before their listed default successor or at the end in default order. */
   order?: readonly CartColumnId[];
 }
 
@@ -67,10 +66,17 @@ export const CART_COLUMN_DEFAULT_SHOWN: Record<CartColumnId, boolean> = {
   quantity: true, image: false, name: true, sku: false, price: true, regularPrice: false, subtotal: false, total: true,
 };
 
-/** Every column in `columns.order`, then the default order. */
+/** Place each missing column before its immediate default successor if listed, otherwise append it in default order. */
 export function cartColumnOrder(columns: CartColumnSettings = {}): CartColumnId[] {
   const all = Object.keys(CART_COLUMN_DEFAULT_SHOWN) as CartColumnId[];
-  return [...new Set([...(columns.order ?? []).filter((id) => all.includes(id)), ...all])];
+  const ordered = [...new Set((columns.order ?? []).filter((id) => all.includes(id)))];
+  for (const [index, id] of all.entries()) {
+    if (ordered.includes(id)) continue;
+    const before = ordered.indexOf(all[index + 1]);
+    if (before < 0) ordered.push(id);
+    else ordered.splice(before, 0, id);
+  }
+  return ordered;
 }
 
 const shown = (columns: CartColumnSettings, showPrice: boolean) => (id: CartColumnId) =>

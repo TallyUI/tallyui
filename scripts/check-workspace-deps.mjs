@@ -27,6 +27,8 @@ const COMPONENTS_POS_ALLOWLIST = new Set([
   // the scanner UUID field (#1619): v2's pure UUID check and device key BarcodeInputSources builds a stub profile with, never a hook or the store.
   'normalizeUuid', 'isCanonicalUuid', 'scannerDeviceKey',
   'buildReceiptData', 'searchProducts', 'catalogueEntries', 'findEntryByCode', 'variantPriceLabel', 'needsAttention', 'storeOrderLeft',
+  // the cart line Total after discounts (ADR-063 amendment, 2026-12-11)
+  'displayLineTotalMinor',
   // register screens (ADR-032 amendment 1, register-screens-a): the pure movement/amount grammar
   // the register screens validate against before a money action, never a hook or the store.
   'parseMinor', 'validAmount', 'movementFieldError', 'normalizeAmount',

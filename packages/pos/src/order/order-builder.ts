@@ -84,6 +84,20 @@ function toDisplayMode(line: LineItem, amountMinor: number, displayInclusive: bo
 }
 
 /**
+ * A cart line after its own discounts, its share of the order discounts and its coupons, in the store's display mode:
+ * WCPOS v2's cart Total (item.total). Computed from the settled line, never stored or sent (ADR-063 amendment, 2026-12-11).
+ * WooCommerce: Woo's own line figure (gross when prices include tax, else net), so the display residue stays on Subtotal.
+ * A return line follows the same rules; with no discount its Total is its display amount.
+ */
+export function displayLineTotalMinor(order: Order, lineId: string): number {
+  const index = order.lineItems.findIndex((li) => li.id === lineId);
+  if (index === -1) throw new Error(`No line ${lineId} in the order`);
+  const li = order.lineItems[index];
+  if (order.taxRounding?.granularity === 'woocommerce') return order.pricesIncludeTax ? li.totalMinor! : li.netMinor;
+  return toDisplayMode(li, li.netMinor, order.pricesIncludeTax);
+}
+
+/**
  * The display residue's guard (ADR-063); throws when the arithmetic is wrong rather than rounded. With no converted
  * line it's exactly 0 (Σ gross = Σ net + Σ discounts). Otherwise each of the n non-zero rounded conversions is off by
  * at most half a cent, and the order-level tax rounding by at most one more, so |residue| ≤ ⌊n/2⌋ + 1.
