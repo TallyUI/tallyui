@@ -10,7 +10,7 @@ const fr = { fr: {
   'barcode_scanning.chart_empty': 'Scannez sur cette page pour voir le rythme des touches',
   'barcode_scanning.chart_legend': 'Ligne pointillée = votre seuil de {threshold} ms ; les barres orange le dépassent',
   'barcode_scanning.recent_attempts': 'Tentatives récentes',
-  'barcode_scanning.result_scan': 'scan',
+  'barcode_scanning.result_scan': 'lecture',
   'barcode_scanning.result_typing': 'saisie',
   'barcode_scanning.result_too_short': 'trop court',
   'barcode_scanning.avg_ms': '{avg} ms',
@@ -47,7 +47,7 @@ describe('barcode test chart and history copy', () => {
     render(<I18nProvider locale="fr" resources={fr}><BarcodeTestHistory history={history} /></I18nProvider>);
     expect(screen.getByText('Tentatives récentes')).toBeTruthy();
     expect(screen.getAllByTestId(/^barcode-test-history-\d+-result$/).map((badge) => badge.textContent))
-      .toEqual(['scan', 'trop court', 'saisie']);
+      .toEqual(['lecture', 'trop court', 'saisie']);
     expect(screen.getByTestId('barcode-test-history-0-avg').textContent).toBe('10 ms');
   });
 
