@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { ScrollView, useWindowDimensions, View } from 'react-native';
 import type { ApprovalNeeded, MovementType, useRegisterSession } from '@tallyui/pos';
+import { countVariance } from '@tallyui/pos';
 
 import { useFormatMoney } from '@tallyui/core';
 import { useT } from '../i18n';
@@ -67,7 +68,7 @@ export interface RegisterPanelProps {
  *
  * Leaves out (registers job c2 or a later job, per `useRegisterSession`'s own "Not ported"
  * note): refused-movement Retry and "Unsynced" (no outbox here to refuse a movement), the
- * Z, reprint and the print sheet, the last-closure badge, and the Reports deep link.
+ * Z, reprint and the print sheet, and the Reports deep link.
  */
 export function RegisterPanel({
   register, currency, registerName, open, onOpenChange, reapprove, className, presentation = 'dialog', storeName, onPrintXReport, now, openedBy, movementReasons,
@@ -95,6 +96,18 @@ export function RegisterPanel({
   // Refused cash keeps a panel open on its own in WCPOS; there is no outbox here to refuse a
   // movement, so a session or a written closure is always what keeps this panel worth showing.
   if (!session && !lastClosure) return null;
+  const closureParts: (string | undefined)[] = [];
+  if (lastClosure) {
+    closureParts.push(t('register.closure_n', { n: lastClosure.number }));
+    const date = new Date(lastClosure.closed_at);
+    if (!Number.isNaN(date.getTime())) closureParts.push(date.toLocaleDateString(undefined, { day: 'numeric', month: 'short' }));
+    const cash = lastClosure.counted.cash;
+    if (!blind && typeof cash === 'number') {
+      const varianceMinor = lastClosure.variance.cash ?? countVariance(cash, lastClosure.expected.cash ?? 0);
+      closureParts.push(formatMoney({ amount: cash, currency }),
+        t(varianceMinor === 0 ? 'register_count.exact' : varianceMinor < 0 ? 'register_count.short' : 'register_count.over'));
+    }
+  }
   // Voided and reversal rows are hidden from the active list (LEDGER 58): the audit trail keeps
   // them, but the cashier sees only what's still standing.
   const activeMovements = movements.filter(
@@ -238,6 +251,12 @@ export function RegisterPanel({
               </View>
             ))}
           {!!error && <Text className="text-destructive">{error}</Text>}
+          {lastClosure && (
+            <View testID="register-panel-last-closure" className="min-h-11 flex-row items-center justify-between gap-2 border-t border-border pt-3">
+              <Text className="text-muted-foreground">{t('register.last_closure')}</Text>
+              <Text testID="register-panel-last-closure-detail" className="tabular-nums">{closureParts.join(' · ')}</Text>
+            </View>
+          )}
           {!side && (
             <Button testID="register-panel-close" disabled={!session} variant="outline" className="min-h-14" onPress={closeRegister}>
               <Text>{t('common.close_register')}</Text>

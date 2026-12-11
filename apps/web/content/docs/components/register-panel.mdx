@@ -23,6 +23,8 @@ import { RegisterPanel } from '@tallyui/components';
 
 Renders a register dialog with session sales count, movement actions, an expandable movement list with Undo, and Close register. Expected amounts and movement details are hidden during blind counting; nothing renders without a session or last closure.
 
+With a written closure (`register.lastClosure`), a **Last closure** row sits above Close register, as in WCPOS v2: the closure's number, its date, the cash counted and how the count ended, Exact, Short or Over. Blind cashiers see only the number and the date.
+
 When the store refused a closure's manager approval (`register.approvalNeeded`), the panel shows an "Approval needed" card. With `reapprove`, its Approve button asks the host for a new approval and sends it with `register.actions.reapproveClosure`; without it, the card explains and has no button.
 
 ## Props
