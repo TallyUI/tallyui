@@ -105,6 +105,17 @@ describe('notices', () => {
     expect(notices.compareDocumentPosition(closeButton()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
+  it('renders notices after the open Other tenders fields', async () => {
+    const session = await renderCounting(undefined, undefined, { notices: <Text>1 cart still open</Text> });
+    await sale('order-1', session.id, [{ method: 'external', amountMinor: 2200 }]);
+    await openTenders();
+    await waitFor(() => expect(screen.getByTestId('count-tender-external')).toBeTruthy());
+
+    const notices = screen.getByTestId('count-notices');
+    expect(screen.getByTestId('count-other-tenders').compareDocumentPosition(notices) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByTestId('count-tender-external').compareDocumentPosition(notices) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it('renders notices during a blind count', async () => {
     await renderCounting({ blind: true }, undefined, { notices: <Text>1 cart still open</Text> });
     expect(screen.getByTestId('count-notices').textContent).toBe('1 cart still open');
