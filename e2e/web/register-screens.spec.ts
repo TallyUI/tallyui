@@ -93,6 +93,21 @@ for (const size of sizes) {
       expect(statusBox!.y + statusBox!.height).toBeLessThanOrEqual(rowBox!.y + rowBox!.height + 0.5);
     });
 
+    test('RegisterPicker keeps a long status line inside its row', async ({ page }) => {
+      await page.goto('/pos/register/picker');
+      const row = page.getByTestId('register-picker-row-side');
+      const status = page.getByTestId('register-picker-row-side-status');
+      const rowBox = await row.boundingBox();
+      const statusBox = await status.boundingBox();
+      expect(rowBox).not.toBeNull();
+      expect(statusBox).not.toBeNull();
+      expect(statusBox!.x).toBeGreaterThanOrEqual(rowBox!.x - 0.5);
+      expect(statusBox!.x + statusBox!.width).toBeLessThanOrEqual(rowBox!.x + rowBox!.width + 0.5);
+      expect(statusBox!.y).toBeGreaterThanOrEqual(rowBox!.y - 0.5);
+      expect(statusBox!.y + statusBox!.height).toBeLessThanOrEqual(rowBox!.y + rowBox!.height + 0.5);
+      expect(await status.evaluate((el) => el.scrollWidth <= el.clientWidth + 1), 'the status line overflows its own box').toBe(true);
+    });
+
     test('OpenRegisterCard prefills the last count and opens', async ({ page }) => {
       await page.goto('/pos/register/open');
       await expect(page.getByTestId('open-register-card')).toBeVisible();

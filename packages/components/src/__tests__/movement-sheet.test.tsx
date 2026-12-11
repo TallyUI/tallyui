@@ -36,8 +36,8 @@ it('will not record a movement the server would refuse for a blank reason', () =
     </RegisterHarness>,
   );
   // The Front desk review (2026-09-28): two bare boxes had no visible labels.
-  expect(screen.getByTestId('movement-amount-label').textContent).toBe('Amount (€)');
-  expect(screen.getByTestId('movement-amount').getAttribute('aria-label')).toBe('Amount (€)');
+  expect(screen.getByTestId('movement-amount-label').textContent).toBe('How much is going into the drawer?');
+  expect(screen.getByTestId('movement-amount').getAttribute('aria-label')).toBe('How much is going into the drawer?');
   expect(screen.getByTestId('movement-reason-label').textContent).toBe('Reason');
   expect(screen.getByTestId('movement-reason').getAttribute('aria-label')).toBe('Reason');
   fireEvent.change(screen.getByTestId('movement-amount'), { target: { value: '20' } });
@@ -45,6 +45,18 @@ it('will not record a movement the server would refuse for a blank reason', () =
   expect(screen.getByTestId('movement-invalid').textContent).toContain('reason');
   fireEvent.change(screen.getByTestId('movement-reason'), { target: { value: 'Change' } });
   expect(confirmButton().disabled).toBe(false);
+});
+
+it('labels the paid-out amount with the question about cash leaving the drawer', () => {
+  render(
+    <RegisterHarness db={db}>
+      {(register) => <MovementSheet register={register} type="paid_out" currency="EUR" onOpenChange={vi.fn()} />}
+    </RegisterHarness>,
+  );
+  const amount = screen.getByTestId('movement-amount');
+  expect(screen.getByTestId('movement-amount-label').textContent).toBe('How much is leaving the drawer?');
+  expect(amount.getAttribute('aria-label')).toBe('How much is leaving the drawer?');
+  expect(screen.getByLabelText('How much is leaving the drawer?')).toBe(amount);
 });
 
 it('no sale hides the amount, records zero with its reason, and opens the drawer', async () => {

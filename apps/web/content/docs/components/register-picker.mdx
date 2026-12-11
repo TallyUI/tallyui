@@ -22,7 +22,7 @@ import { RegisterPicker } from '@tallyui/components';
 />
 ```
 
-Renders a Choose a register card with one row per register: its name, a status line and a chevron. Selecting a row calls `onPick` so the app can bind the till. An empty list shows a message that no registers are set up.
+Renders a Choose a register card with one row per register: its name, a status line and a chevron. Each row is a [`ListRow`](/docs/ui/list-row), WCPOS v2's flush 56 pt list row with a hairline under it; a long status line wraps inside the row, clear of the chevron. Selecting a row calls `onPick` so the app can bind the till. An empty list shows a message that no registers are set up.
 
 The status line shows the register's live state when the app passes `status`, as WCPOS v2's picker does. The dot is green for open, amber for counting and grey for closed:
 

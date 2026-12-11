@@ -1,6 +1,14 @@
+import * as React from 'react';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SessionCard, type OpenSessionRow, type SessionCardProps } from '../reports';
+
+vi.mock('react-native', async (importOriginal) => {
+  const rn = await importOriginal<typeof import('react-native')>();
+  const withClass = (Base: React.ElementType) => React.forwardRef((props: { className?: string }, ref) =>
+    <Base {...props} ref={ref} dataSet={{ class: props.className }} />);
+  return { ...rn, View: withClass(rn.View), Text: withClass(rn.Text) };
+});
 
 afterEach(cleanup);
 
@@ -26,10 +34,23 @@ describe('SessionCard', () => {
 
   it("shows expected cash and the opener's time in the store zone", () => {
     setup({ session: { ...session, status: 'counting', sales: 1 } });
-    expect(screen.getByTestId('reports-session-card').textContent).toContain('● Open · Front');
+    const status = screen.getByTestId('session-status');
+    expect(status.textContent).toBe('Counting · Front');
+    expect(status.querySelector('[aria-hidden]')?.getAttribute('data-class')).toContain('bg-warning');
     expect(screen.getByText('since 09:30 · Ana · 1 sale')).toBeTruthy();
     expect(screen.getByTestId('session-expected').textContent).toBe('£125.50');
     expect(screen.getByText('Expected')).toBeTruthy();
+  });
+
+  it('names an open session Open with the ok dot', () => {
+    setup();
+    const status = screen.getByTestId('session-status');
+    expect(status.textContent).toBe('Open · Front');
+    const title = Array.from(status.querySelectorAll('[data-class]')).find((el) => el.textContent === 'Open · Front');
+    expect(title?.getAttribute('data-class')).toContain('text-base');
+    expect(title?.getAttribute('data-class')).not.toContain('text-sm');
+    expect(status.querySelector('[aria-hidden]')?.getAttribute('data-class')).toContain('bg-success');
+    expect(screen.getByTestId('reports-session-card').textContent).not.toContain('●');
   });
 
   it('draws the open session only for the cashier who opened it', () => {

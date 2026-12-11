@@ -1,8 +1,10 @@
 import { useState, type JSX } from 'react';
 import { View } from 'react-native';
 import { useFormatMoney } from '@tallyui/core';
+import { useT } from '../i18n';
 import { Button } from '../ui/button';
 import { ListRow } from '../ui/list-row';
+import { statusDotVariants } from '../ui/status-badge';
 import { Text } from '../ui/text';
 import type { OpenSessionRow } from './closure-rows';
 
@@ -21,7 +23,13 @@ export interface SessionCardProps {
   onPrintXReport?: () => void | Promise<void>;
 }
 
+/**
+ * One open or counting till as a reports row (WCPOS v2's closures-room session row): its status as a
+ * status dot and word (green Open, amber Counting) at the title's size and the register name, since when and by whom, the sales
+ * count, the expected drawer for a cashier who may see it, and Print X-report.
+ */
 export function SessionCard({ session, currency, timezone, blind, cashierId, onPrintXReport }: SessionCardProps): JSX.Element | null {
+  const t = useT();
   const formatMoney = useFormatMoney();
   const [printing, setPrinting] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -58,7 +66,10 @@ export function SessionCard({ session, currency, timezone, blind, cashierId, onP
           </Button>
         )}
       </>}>
-        <Text><Text className="text-success">●</Text> Open · {session.registerName}</Text>
+        <View testID="session-status" className="flex-row items-center gap-1.5">
+          <View aria-hidden className={statusDotVariants({ variant: session.status === 'counting' ? 'warning' : 'ok' })} />
+          <Text className="shrink">{`${session.status === 'counting' ? t('register.status_counting') : t('register.status_open')} · ${session.registerName}`}</Text>
+        </View>
         <Text className="text-sm text-muted-foreground">
           {`since ${time.format(new Date(session.openedAt))} · ${session.openedByName ?? 'Cashier'}`}
           {session.sales !== undefined && ` · ${session.sales} ${session.sales === 1 ? 'sale' : 'sales'}`}

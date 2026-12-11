@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { formatMoney, paymentMethodOf } from '@tallyui/core';
 import { Tender } from '../sale/tender';
+import { tenderTileColumns } from '../sale/tender-pane';
 import { blue, pricing, SaleHarness, sale, traits } from './sale-harness';
 
 const tablet = { width: 1024, height: 768, scale: 1, fontScale: 1 };
@@ -99,5 +100,25 @@ describe('Tender method tiles', () => {
     expect(external.getAttribute('aria-selected')).toBe('true');
     expect(cash.getAttribute('aria-selected')).toBe('false');
     expect(screen.getByTestId('tender-take').textContent).toBe(`Take ${money(2500)} in Card terminal`);
+  });
+});
+
+describe('tenderTileColumns', () => {
+  it('gives a phone window three columns, whatever the grid width', () => {
+    for (const window of [{ width: 390, height: 844 }, { width: 844, height: 390 }]) {
+      expect(tenderTileColumns(window)).toBe(3);
+      expect(tenderTileColumns(window, 0)).toBe(3);
+      expect(tenderTileColumns(window, 1000)).toBe(3);
+    }
+  });
+
+  it('gives a wide window five columns before the grid is measured', () => {
+    expect(tenderTileColumns({ width: 1024, height: 768 })).toBe(5);
+    expect(tenderTileColumns({ width: 1024, height: 768 }, 0)).toBe(5);
+  });
+
+  it('narrows a wide window to three when a tile would be under 96 px (#2180)', () => {
+    expect(tenderTileColumns({ width: 1024, height: 768 }, 511)).toBe(3);
+    expect(tenderTileColumns({ width: 1024, height: 768 }, 512)).toBe(5);
   });
 });

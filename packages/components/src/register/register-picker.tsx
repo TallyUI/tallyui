@@ -1,14 +1,12 @@
-import { ScrollView, View } from 'react-native';
+import { ScrollView } from 'react-native';
 
 import { useT } from '../i18n';
 import { shortTime } from '../sale/since-text';
-import { Button } from '../ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/card';
-import { HStack } from '../ui/hstack';
 import { ChevronRightIcon } from '../ui/icon/chevron-right-icon';
+import { ListRow } from '../ui/list-row';
 import { StatusBadge } from '../ui/status-badge';
 import { Text } from '../ui/text';
-import { VStack } from '../ui/vstack';
 
 export interface RegisterPickerRegister {
   id: string;
@@ -50,6 +48,7 @@ function validNumber(value: number | string | undefined | null): number | string
  *
  * Neutral change: the app supplies `registers` and binds on `onPick` itself — TallyUI has no
  * `useRegisterBinding` concept; binding is entirely the app's own (ADR-032 amendment 1).
+ * Each register is a `ListRow`: v2's flush 56 pt row with a hairline.
  * Each row shows the register's live state when the app passes `status` (v2's picker badge: open
  * since, counting, closed with the last closure), and 'Not opened' when it does not.
  */
@@ -91,25 +90,19 @@ export function RegisterPicker({ registers, onPick, className }: RegisterPickerP
             }
             const line = detail ? `${label} · ${detail}` : label;
             return (
-              <Button
+              <ListRow
                 key={register.id}
                 testID={`register-picker-row-${register.id}`}
-                variant="ghost"
-                className="h-auto min-h-14 items-center justify-start py-2"
                 onPress={() => onPick(register.id)}
+                trailing={<ChevronRightIcon size={16} className="text-muted-foreground" />}
               >
-                <HStack className="w-full items-center">
-                  <VStack space="none" className="flex-1">
-                    <Text numberOfLines={1}>{register.name}</Text>
-                    {variant ? (
-                      <StatusBadge testID={`register-picker-row-${register.id}-status`} size="caption" variant={variant} label={line} />
-                    ) : (
-                      <Text testID={`register-picker-row-${register.id}-status`} className="text-muted-foreground text-xs shrink">{line}</Text>
-                    )}
-                  </VStack>
-                  <View className="text-muted-foreground"><ChevronRightIcon size={16} className="text-muted-foreground" /></View>
-                </HStack>
-              </Button>
+                <Text numberOfLines={1}>{register.name}</Text>
+                {variant ? (
+                  <StatusBadge testID={`register-picker-row-${register.id}-status`} size="caption" variant={variant} label={line} />
+                ) : (
+                  <Text testID={`register-picker-row-${register.id}-status`} className="text-muted-foreground text-xs shrink">{line}</Text>
+                )}
+              </ListRow>
             );
           })}
           {registers.length === 0 && (

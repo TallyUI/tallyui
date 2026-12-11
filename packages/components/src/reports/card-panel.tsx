@@ -9,6 +9,7 @@ import { minorUnitDigits, useFormatMoney } from '@tallyui/core';
 import type { ReportOrder, ReportRefund, ReportTable } from '@tallyui/pos';
 import { csvFromCells, type GroupRow, type Margin, type SalesFigures } from '@tallyui/pos';
 import { cn } from '@tallyui/theme';
+import { useT } from '../i18n';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../ui/dialog';
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from '../ui/table';
 import { Button } from '../ui/button';
@@ -73,7 +74,7 @@ function sumMargins(rows: readonly GroupRow[]): Margin {
 }
 
 /** The panel's cells as shown (and exported): head, one line per row, the total row. */
-function panelValues(card: SalesPanelId, { figures, currency, cashierName, orders, leftOut, orderTime, orderReference, refundTime }: SalesCardPanelProps, formatMoney: (minor: number) => string) {
+function panelValues(card: SalesPanelId, { figures, currency, cashierName, orders, leftOut, orderTime, orderReference, refundTime }: SalesCardPanelProps, formatMoney: (minor: number) => string, t: ReturnType<typeof useT>) {
   const { totals } = figures;
   const divisor = 10 ** minorUnitDigits(currency);
   const money = (minor: number) => ({ cell: formatMoney(minor), raw: minor / divisor });
@@ -112,7 +113,7 @@ function panelValues(card: SalesPanelId, { figures, currency, cashierName, order
     case 'payments': return {
       head: ['Method', 'Orders', 'Amount', 'Share'],
       keys: ['method', 'orders', 'amount', 'share'], source: figures.payments.rows,
-      rows: figures.payments.rows.map((row) => [paymentLabel(row), row.orders, money(row.amountMinor), share(row.amountMinor)]),
+      rows: figures.payments.rows.map((row) => [paymentLabel(row, t), row.orders, money(row.amountMinor), share(row.amountMinor)]),
       total: ['Total', totals.orderCount, money(totals.grossMinor), ''],
     };
     case 'where-sold': {
@@ -120,7 +121,7 @@ function panelValues(card: SalesPanelId, { figures, currency, cashierName, order
       return {
         head: ['Channel', 'Orders', 'Amount', 'Share'],
         keys: ['channel', 'orders', 'amount', 'share'], source: channel,
-        rows: channel.map((row) => [channelLabel(row), row.orders, money(row.amountMinor), percent(row.share)]),
+        rows: channel.map((row) => [channelLabel(row, t), row.orders, money(row.amountMinor), percent(row.share)]),
         total: ['Total', channel.reduce((sum, row) => sum + row.orders, 0),
           money(channel.reduce((sum, row) => sum + row.amountMinor, 0)),
           totals.grossMinor === 0 ? '' : percent(channel.reduce((sum, row) => sum + row.share, 0))],
@@ -129,7 +130,7 @@ function panelValues(card: SalesPanelId, { figures, currency, cashierName, order
     case 'products': return {
       head: ['Product', 'Qty', 'Amount', 'Cost', 'Profit', 'Margin %'],
       keys: ['product', 'qty', 'amount', 'cost', 'profit', 'margin'], source: figures.products,
-      rows: figures.products.map((row) => groupRow(row, productLabel(row))),
+      rows: figures.products.map((row) => groupRow(row, productLabel(row, t))),
       total: groupTotal(figures.products, 'All products'),
     };
     case 'categories': {
@@ -137,7 +138,7 @@ function panelValues(card: SalesPanelId, { figures, currency, cashierName, order
       return {
         head: ['Category', 'Qty', 'Amount', 'Cost', 'Profit', 'Margin %', 'Share'],
         keys: ['category', 'qty', 'amount', 'cost', 'profit', 'margin', 'share'], source: figures.categories,
-        rows: figures.categories.map((row) => [...groupRow(row, categoryLabel(row)), categoryNet === 0 ? '' : percent(row.netMinor / categoryNet)]),
+        rows: figures.categories.map((row) => [...groupRow(row, categoryLabel(row, t)), categoryNet === 0 ? '' : percent(row.netMinor / categoryNet)]),
         total: [...groupTotal(figures.categories, 'Total'), ''],
       };
     }
@@ -148,7 +149,7 @@ function panelValues(card: SalesPanelId, { figures, currency, cashierName, order
       return {
         head: ['Brand', 'Qty', 'Amount', 'Cost', 'Profit', 'Margin %', 'Share'],
         keys: ['brand', 'qty', 'amount', 'cost', 'profit', 'margin', 'share'], source: figures.brands,
-        rows: figures.brands.map((row) => [...groupRow(row, productLabel(row)), brandNet === 0 ? '' : percent(row.netMinor / brandNet)]),
+        rows: figures.brands.map((row) => [...groupRow(row, productLabel(row, t)), brandNet === 0 ? '' : percent(row.netMinor / brandNet)]),
         total: ['Total', quantity, money(brandNet), ...margins(sum, quantity), ''],
         costMissing: sum.missingLines > 0 ? ` · cost missing on ${sum.missingQuantity} of ${quantity} items` : '',
       };
@@ -156,7 +157,7 @@ function panelValues(card: SalesPanelId, { figures, currency, cashierName, order
     case 'taxes': return {
       head: ['Rate', 'Net', 'Tax', 'Gross'],
       keys: ['rate', 'net', 'tax', 'gross'], source: figures.taxes,
-      rows: [...figures.taxes.map((row) => [taxLabel(row), row.netMinor === null ? UNKNOWN : money(row.netMinor), money(row.taxMinor),
+      rows: [...figures.taxes.map((row) => [taxLabel(row, t), row.netMinor === null ? UNKNOWN : money(row.netMinor), money(row.taxMinor),
         row.netMinor === null ? UNKNOWN : money(row.netMinor + row.taxMinor)]),
         // Rounding is in gross, in no rate's net or tax: each column sums to its total.
         ...(totals.roundingMinor !== 0 ? [['Rounding', '', '', money(totals.roundingMinor)]] : [])],
@@ -214,13 +215,14 @@ function Cells({ cells, widths, align, head }: { cells: string[]; widths: number
 }
 
 export function SalesCardPanel(props: SalesCardPanelProps): JSX.Element {
+  const t = useT();
   const { card, figures, currency, scope, onClose, onExportCsv, onPrint, printing, leftOut, onLeftOutChange } = props;
   const [printState, setPrintState] = useState<{ card: SalesPanelId | null; status: 'idle' | 'printing' | 'error' }>({ card, status: 'idle' });
   if (printState.card !== card) setPrintState({ card, status: 'idle' });
   const formatMoney = useFormatMoney();
   const money = (minor: number) => formatMoney({ amount: minor, currency }) ?? '';
   const { totals } = figures;
-  const panel = card === null ? null : panelCells(card, props, money);
+  const panel = card === null ? null : panelCells(card, props, money, t);
   const cells = panel?.table;
   const waiting = (card === 'orders' && props.loading) || (card === 'refunds' && props.refundsLoading);
   const excluded = card === 'orders' ? cells?.rows.filter(({ key }) => leftOut?.has(String(key))).length ?? 0 : 0;
@@ -260,7 +262,7 @@ export function SalesCardPanel(props: SalesCardPanelProps): JSX.Element {
           <DialogFooter testID="detail-panel-footer" className="flex-row items-center gap-2">
             <Text testID="detail-panel-status" className="flex-1 text-sm text-muted-foreground">
               {card === 'orders' ? `${cells.rows.length - excluded} of ${cells.rows.length} counted${excluded ? ' · the numbers follow' : ''}`
-                : `${ordersNote(totals.orderCount)} · ${money(totals.grossMinor)}${panel?.costMissing ?? costMissing}`}
+                : `${ordersNote(totals.orderCount, t)} · ${money(totals.grossMinor)}${panel?.costMissing ?? costMissing}`}
             </Text>
             <Button testID="detail-panel-close" variant="outline" className="min-h-11" onPress={onClose}><Text>Close</Text></Button>
             {onExportCsv && !waiting && (

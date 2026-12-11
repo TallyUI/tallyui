@@ -94,6 +94,14 @@ const PHONE_TILE_COLUMNS = 3;
 /** v2's one layout boundary, as AppShell: a window under 768 wide or under 480 tall is a phone, one on its side (844 x 390) included. */
 const WIDE_MIN_WIDTH = 768;
 const WIDE_MIN_HEIGHT = 480;
+/** A conservative floor for a tile: at 79 px "Sent when back online" wraps to three lines (#2180); a 320 px phone's 91 px tiles keep it to two. */
+const TILE_MIN_WIDTH = 96;
+/** Tile columns: three on a phone window (v2); on a wide window, five unless the measured grid would make a tile under TILE_MIN_WIDTH, then three (not v2, which is window-only; #2180). */
+export function tenderTileColumns(window: { width: number; height: number }, gridWidth?: number): number {
+  if (window.width < WIDE_MIN_WIDTH || window.height < WIDE_MIN_HEIGHT) return PHONE_TILE_COLUMNS;
+  if (gridWidth !== undefined && gridWidth > 0) return gridWidth >= TILE_COLUMNS * TILE_MIN_WIDTH + (TILE_COLUMNS - 1) * 8 ? TILE_COLUMNS : PHONE_TILE_COLUMNS;
+  return TILE_COLUMNS;
+}
 /** v2 tender-pane.tsx keypadRows: 123 / 456 / 789, then C, 0, backspace. No decimal key: digits shift in from the right. */
 const keypadRows = (t: ReturnType<typeof useT>) => [...DIGIT_ROWS,
   [{ name: 'clear', label: t('pos_checkout.clear_amount'), text: 'C' }, { name: '0', label: '0' }, { name: 'backspace', label: t('common.backspace'), text: '⌫' }]];
@@ -155,7 +163,8 @@ const rowsSince = (payments: readonly Leg[], plan: TenderPlan | null) => {
 export function TenderPane({ sale, state, dispatch, methods, ledger = true, back = true, backRequest, confirmVoid, beforeVoid, afterVoid, partialDriver, beforeTake, onTaken, completeOnPaid, offline, settlesLater, legNote, percentSplit, drivers, onOpenReaderSettings, pickList }: TenderPaneProps): JSX.Element | null {
   const formatMoney = useFormatMoney();
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
-  const tileColumns = windowWidth < WIDE_MIN_WIDTH || windowHeight < WIDE_MIN_HEIGHT ? PHONE_TILE_COLUMNS : TILE_COLUMNS;
+  const [gridWidth, setGridWidth] = useState<number | undefined>();
+  const tileColumns = tenderTileColumns({ width: windowWidth, height: windowHeight }, gridWidth);
   const { order, stage } = sale;
   useShortcutBlock(stage.kind === 'tender');
   const t = useT();
@@ -541,7 +550,7 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
       className="rounded-md border border-border px-3 py-2 text-foreground" /> : null}
 
     {balance > 0 ? <View testID="tender-entry" className="gap-3">
-      <View testID="tender-methods" className="w-full gap-2">
+      <View testID="tender-methods" className="w-full gap-2" onLayout={(e) => { const next = Math.round(e.nativeEvent.layout.width); setGridWidth((prev) => (prev === next ? prev : next)); }}>
         {Array.from({ length: Math.ceil(choosable.length / tileColumns) }, (_, row) => (
           <View key={row} className="flex-row gap-2">
             {Array.from({ length: tileColumns }, (_, column) => {
