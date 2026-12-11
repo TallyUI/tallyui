@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { Pressable, Text, View, type ViewProps } from 'react-native';
 
 import { cn } from '@tallyui/theme';
+import { draws } from '../lib/draws';
 
 export interface RegisterOpenCloseProps extends Omit<ViewProps, 'children'> {
   isOpen: boolean;
@@ -36,8 +37,8 @@ export function RegisterOpenClose({
         </View>
       )}
 
-      {cashCountSlot && <View>{cashCountSlot}</View>}
-      {notesSlot && <View>{notesSlot}</View>}
+      {draws(cashCountSlot) ? <View>{cashCountSlot}</View> : null}
+      {draws(notesSlot) ? <View>{notesSlot}</View> : null}
 
       <Pressable
         onPress={isOpen ? onClose : onOpen}

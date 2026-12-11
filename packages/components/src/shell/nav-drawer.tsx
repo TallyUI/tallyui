@@ -2,6 +2,7 @@
 // presentation) and the drawer options of `apps/main/app/(app)/(drawer)/_layout.tsx`, MIT, WCPOS.
 import * as React from 'react';
 import { Animated, Platform, Pressable, View } from 'react-native';
+import { draws } from '../lib/draws';
 import { NavButton, splitGroups, type ShellNavItem } from './nav-item';
 import { useShortcutBlock } from './shortcuts';
 
@@ -129,7 +130,7 @@ export function NavDrawer({ open, onOpenChange, items, activeId, onNavigate, hea
           <View>{top.map(renderItem)}</View>
           {bottom.length > 0 && <View className="mt-auto">{bottom.map(renderItem)}</View>}
         </View>
-        {footer != null && <View testID={`${testID}-footer`}>{footer}</View>}
+        {draws(footer) ? <View testID={`${testID}-footer`}>{footer}</View> : null}
       </Animated.View>
     </View>
   );

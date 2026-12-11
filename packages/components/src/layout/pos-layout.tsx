@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Animated, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions, type ViewProps } from 'react-native';
 
 import { cn } from '@tallyui/theme';
+import { draws } from '../lib/draws';
 import { CROSSFADE } from '../lib/motion';
 import { spacePressProps } from '../lib/space-press';
 import { useReducedMotion } from '../lib/use-reduced-motion';
@@ -99,7 +100,7 @@ export function POSLayout({
 
   return (
     <View className={cn('flex-1 bg-background', className)} {...viewProps}>
-      {headerSlot && <View className="border-b border-border">{headerSlot}</View>}
+      {draws(headerSlot) ? <View className="border-b border-border">{headerSlot}</View> : null}
 
       {layout === 'split' ? (
         <View className="flex-1 flex-row">

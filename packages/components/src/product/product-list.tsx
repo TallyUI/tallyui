@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { ScrollView, View, type ViewProps } from 'react-native';
 
 import { cn } from '@tallyui/theme';
+import { draws } from '../lib/draws';
 
 export interface ProductListProps extends Omit<ViewProps, 'children'> {
   items: any[];
@@ -25,8 +26,8 @@ export function ProductList({
 
   return (
     <View className={cn('flex-1', className)} {...viewProps}>
-      {searchSlot && <View className="px-3 py-2">{searchSlot}</View>}
-      {filterSlot && <View className="px-3 pb-2">{filterSlot}</View>}
+      {draws(searchSlot) ? <View className="px-3 py-2">{searchSlot}</View> : null}
+      {draws(filterSlot) ? <View className="px-3 pb-2">{filterSlot}</View> : null}
 
       {hasItems ? (
         <ScrollView className="flex-1">
@@ -37,7 +38,7 @@ export function ProductList({
           ))}
         </ScrollView>
       ) : (
-        emptyState ?? null
+        draws(emptyState) ? emptyState : null
       )}
     </View>
   );
