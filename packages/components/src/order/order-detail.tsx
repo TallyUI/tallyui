@@ -64,6 +64,8 @@ export interface OrderDetailProps extends Omit<ViewProps, 'children'> {
   onDelete?: () => void;
   /** Close the view; draws Close (outline) first in the actions row's right-hand group, as v2's dialog footer does. Absent: no Close. */
   onClose?: () => void;
+  /** Host buttons drawn in the actions row's right-hand group after Receipt and before Re-open, e.g. a platform's Invoice. Passing it alone draws the row. `null`, `undefined` or `false`: none, and the row is as before. */
+  actions?: ReactNode;
   /** Disables Re-open, e.g. while it runs or while storage is degraded. Default `false`. */
   reopenDisabled?: boolean;
   /** Disables Sync, e.g. while it runs, offline, or for an order the server has not got yet. Default `false`. */
@@ -96,12 +98,14 @@ export function OrderDetail({
   onRefund,
   onDelete,
   onClose,
+  actions,
   reopenDisabled = false,
   syncDisabled = false,
   className,
   ...viewProps
 }: OrderDetailProps) {
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const hostActions = actions != null && actions !== false;
   const parts = meta?.filter(part => typeof part === 'string' ? part : part.text);
   const metaLine = parts?.length ? (
     <Text testID="order-detail-meta" className="text-xs text-muted-foreground">
@@ -204,7 +208,7 @@ export function OrderDetail({
     <View className="flex-1">
       {scroll}
       {/* v2's pinned order footer (orders/edit/view.tsx): Delete, Refund and Sync on the left; Close, Receipt and Re-open on the right. */}
-      {(onDelete || onRefund || onSync || onReceipt || onReopen || onClose) && <View testID="order-detail-actions" className="flex-row flex-wrap items-center justify-between gap-2 border-t border-border p-4">
+      {(onDelete || onRefund || onSync || onReceipt || onReopen || onClose || hostActions) && <View testID="order-detail-actions" className="flex-row flex-wrap items-center justify-between gap-2 border-t border-border p-4">
         <View className="min-w-0 shrink flex-row flex-wrap gap-2">
           {onDelete && <Button variant="outline" className="border-destructive" testID="order-detail-delete" onPress={() => setDeleteOpen(true)}>
             <UIText className="text-destructive">Delete</UIText></Button>}
@@ -216,6 +220,7 @@ export function OrderDetail({
         <View className="ml-auto flex-row flex-wrap gap-2">
           {onClose && <Button variant="outline" testID="order-detail-close" onPress={onClose}><UIText>Close</UIText></Button>}
           {onReceipt && <Button variant="outline" testID="order-detail-receipt" onPress={onReceipt}><UIText>Receipt</UIText></Button>}
+          {hostActions ? actions : null}
           {onReopen && <Button testID="order-detail-reopen" onPress={onReopen} disabled={reopenDisabled}
             accessibilityState={{ disabled: reopenDisabled }}><UIText>Re-open</UIText></Button>}
         </View>
