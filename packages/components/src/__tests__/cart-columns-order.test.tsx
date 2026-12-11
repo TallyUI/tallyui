@@ -10,6 +10,11 @@ const heads = () => screen.getAllByRole('columnheader').map((head) => head.textC
 const line = { name: 'Coffee', quantity: 1, unitPrice: eur(1000), lineTotal: eur(1000), locale: 'en' };
 
 describe('cartColumnIds order', () => {
+  it('S1: shows Subtotal before Total only when enabled', () => {
+    expect(cartColumnIds({ subtotal: { show: true } })).toEqual(['quantity', 'name', 'price', 'subtotal', 'total']);
+    expect(cartColumnIds({})).not.toContain('subtotal');
+  });
+
   it('C1: puts the listed ids first, then the rest in the default order', () => {
     expect(cartColumnIds({ order: ['total', 'quantity'] })).toEqual(['total', 'quantity', 'name', 'price']);
   });
@@ -26,7 +31,7 @@ describe('cartColumnIds order', () => {
 describe('cartColumnOrder', () => {
   it('CO1: lists every column once, the saved ones first, then the default order', () => {
     expect(cartColumnOrder({ order: ['total', 'bogus' as never, 'total'] }))
-      .toEqual(['total', 'quantity', 'image', 'name', 'sku', 'price', 'regularPrice']);
+      .toEqual(['total', 'quantity', 'image', 'name', 'sku', 'price', 'regularPrice', 'subtotal']);
   });
 });
 
@@ -39,6 +44,11 @@ describe('cartColumnSlots order', () => {
 
 describe('CartColumnHeads order and catalogue', () => {
   const columns = { sku: { show: true }, regularPrice: { show: true }, order: ['total'] as const };
+
+  it('S2: renders the enabled Subtotal head before Total', () => {
+    render(<CartColumnHeads columns={{ subtotal: { show: true } }} />);
+    expect(heads()).toEqual(['Qty', 'Item', 'Price', 'Subtotal', 'Total']);
+  });
 
   it('C5: heads the columns in the given order, with SKU and Regular Price', () => {
     render(<CartColumnHeads columns={columns} />);
@@ -56,6 +66,14 @@ describe('CartColumnHeads order and catalogue', () => {
 });
 
 describe('CartLine price columns', () => {
+  it('S3: formats the supplied subtotal and shows a dash without it', () => {
+    const props = { ...line, quantity: 2, unitPrice: eur(500), lineTotal: eur(900), columns: { subtotal: { show: true } } };
+    const { rerender } = render(<CartLine {...props} lineSubtotal={eur(1000)} />);
+    expect(screen.getByTestId('cart-line-subtotal').textContent).toBe('€10.00');
+    rerender(<CartLine {...props} />);
+    expect(screen.getByTestId('cart-line-subtotal').textContent).toBe('—');
+  });
+
   it('C6: price.onSale false hides the struck regular price', () => {
     const { rerender } = render(<CartLine {...line} regularUnitPrice={eur(1250)} columns={{ price: { onSale: false } }} />);
     expect(screen.queryByLabelText(/^Regular price/)).toBeNull();
@@ -84,13 +102,13 @@ describe('CartLine Split catalogue', () => {
 });
 
 describe('charge line columns', () => {
-  it('C9: a charge line has as many cells as a cart line, Regular Price included', () => {
-    const columns = { regularPrice: { show: true }, order: ['total'] as const };
+  it('C9: a charge line has as many cells as a cart line, Regular Price and Subtotal included', () => {
+    const columns = { regularPrice: { show: true }, subtotal: { show: true }, order: ['total'] as const };
     render(<>
       <CartLine {...line} columns={columns} testID="row-line" />
       <CartChargeLine name="Delivery" price={eur(500)} total={eur(500)} locale="en" columns={columns} testID="row-charge" />
     </>);
-    expect(screen.getByTestId('row-line').children).toHaveLength(5);
-    expect(screen.getByTestId('row-charge').children).toHaveLength(5);
+    expect(screen.getByTestId('row-line').children).toHaveLength(6);
+    expect(screen.getByTestId('row-charge').children).toHaveLength(6);
   });
 });

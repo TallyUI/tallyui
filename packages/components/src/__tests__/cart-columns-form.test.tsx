@@ -18,9 +18,9 @@ describe('CartColumnsForm', () => {
     show({});
     expect(screen.getByRole('heading').textContent).toBe('Columns');
     expect(switches().map((s) => s.getAttribute('aria-label'))).toEqual(
-      ['Qty', 'Image', 'Name', 'SKU', 'Price', 'Regular Price', 'Total']);
+      ['Qty', 'Image', 'Name', 'SKU', 'Price', 'Regular Price', 'Subtotal', 'Total']);
     expect(switches().map((s) => s.getAttribute('aria-checked'))).toEqual(
-      ['true', 'false', 'true', 'false', 'true', 'false', 'true']);
+      ['true', 'false', 'true', 'false', 'true', 'false', 'false', 'true']);
     expect(checked('cart-columns-price-onSale')).toBe('true');
   });
 
@@ -32,6 +32,12 @@ describe('CartColumnsForm', () => {
     const onPrice = show({ price: { onSale: false } });
     fireEvent.click(screen.getByTestId('cart-columns-price-show'));
     expect(onPrice).toHaveBeenLastCalledWith({ price: { onSale: false, show: false } });
+  });
+
+  it('S5: enabling Subtotal emits its Show setting', () => {
+    const onChange = show({});
+    fireEvent.click(screen.getByTestId('cart-columns-subtotal-show'));
+    expect(onChange).toHaveBeenLastCalledWith({ subtotal: { show: true } });
   });
 
   it('CF3: Split is drawn only while Qty shows, and emits split', () => {
@@ -48,7 +54,7 @@ describe('CartColumnsForm', () => {
     const onChange = show({ total: { show: false } });
     fireEvent.click(screen.getByLabelText('Move Name up'));
     expect(onChange).toHaveBeenLastCalledWith({
-      total: { show: false }, order: ['quantity', 'name', 'image', 'sku', 'price', 'regularPrice', 'total'],
+      total: { show: false }, order: ['quantity', 'name', 'image', 'sku', 'price', 'regularPrice', 'subtotal', 'total'],
     });
   });
 
@@ -57,7 +63,7 @@ describe('CartColumnsForm', () => {
     expect(switches()[0].getAttribute('aria-label')).toBe('Total');
     fireEvent.click(screen.getByLabelText('Move Price down'));
     expect(onChange).toHaveBeenLastCalledWith({
-      order: ['total', 'quantity', 'image', 'name', 'sku', 'regularPrice', 'price'],
+      order: ['total', 'quantity', 'image', 'name', 'sku', 'regularPrice', 'price', 'subtotal'],
     });
   });
 
