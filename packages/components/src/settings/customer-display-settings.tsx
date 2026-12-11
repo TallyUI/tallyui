@@ -27,7 +27,7 @@ export interface CustomerDisplaySettingsProps {
   onCancelPairing: () => void;
   onForget: (displayId: string) => void;
   /** Where the display page lives (its address, a Copy or Open action): the host's own block, drawn above "Pair a display". Nothing is drawn when absent or falsy. */
-  displayPage?: ReactNode;
+  displayPageSlot?: ReactNode;
   /** Formats the code's expiry; default: the device's locale, hours and minutes. */
   formatTime?: (iso: string) => string;
   className?: string;
@@ -80,7 +80,7 @@ function DisplayRow({ entry, onForget }: { entry: TillDisplayEntry; onForget: (d
 }
 
 export function CustomerDisplaySettings({
-  pairing, displays, onStartPairing, onConfirm, onDecline, onCancelPairing, onForget, displayPage, formatTime = defaultFormatTime, className,
+  pairing, displays, onStartPairing, onConfirm, onDecline, onCancelPairing, onForget, displayPageSlot, formatTime = defaultFormatTime, className,
 }: CustomerDisplaySettingsProps): JSX.Element {
   const { phase, forgetError } = pairing;
   // `confirming` carries only the claim id, so the code and its claims stay on screen from the last `code` phase.
@@ -111,7 +111,7 @@ export function CustomerDisplaySettings({
   return (
     <View className={cn('gap-6', className)}>
       {statusLine && <Text testID="customer-display-status" className="px-4 text-sm text-muted-foreground">{statusLine}</Text>}
-      {draws(displayPage) && <View testID="customer-display-page">{displayPage}</View>}
+      {draws(displayPageSlot) && <View testID="customer-display-page">{displayPageSlot}</View>}
 
       <SettingsGroup title="Pair a display">
         {shown ? (

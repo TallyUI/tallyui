@@ -39,16 +39,17 @@ const value = (id: string) => (screen.getByTestId(id) as HTMLInputElement).value
 const twoClaims = () => codePhase([claim('k1', 'Counter', '4821'), claim('k2', 'Window', '9034')]);
 
 describe('CustomerDisplaySettings', () => {
-  it('draws no display-page block without displayPage', () => {
+  it('draws no display-page block without displayPageSlot', () => {
     show();
     expect(screen.queryByTestId('customer-display-page')).toBeNull();
   });
 
-  it('draws the host displayPage above Pair a display', () => {
-    show({ displayPage: <Text>Open pos.example.com/display on the display</Text> });
+  it('draws the host displayPageSlot above Pair a display', () => {
+    show({ displayPageSlot: <Text>Open pos.example.com/display on the display</Text> });
     const page = screen.getByTestId('customer-display-page');
     expect(page.textContent).toContain('Open pos.example.com/display on the display');
-    expect(page.compareDocumentPosition(screen.getByTestId('pairing-start')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(page.compareDocumentPosition(screen.getByText('Pair a display')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(page.contains(screen.getByText('Pair a display'))).toBe(false);
   });
 
   it('lists the displays with their states; Forget asks first, and only the dialog Forget forgets', () => {

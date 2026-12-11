@@ -49,7 +49,7 @@ const components: [string, string[], (props: Record<string, ReactNode>) => React
     <Catalogue products={[]} traits={wooProductTraits} currency="EUR" onSelect={vi.fn()} lastSyncedAt={null} loading={false} showViewToggle {...props} />
   )],
   ['RegisterOpenClose', ['cashCountSlot', 'notesSlot'], props => <RegisterOpenClose isOpen {...props} />],
-  ['CustomerDisplaySettings', ['displayPage'], props => (
+  ['CustomerDisplaySettings', ['displayPageSlot'], props => (
     <CustomerDisplaySettings pairing={{ phase: { phase: 'idle' }, forgetError: null }} displays={{ status: 'online', displays: [] }}
       onStartPairing={vi.fn()} onConfirm={vi.fn()} onDecline={vi.fn()} onCancelPairing={vi.fn()} onForget={vi.fn()} formatTime={() => '10:05'} {...props} />
   )],
