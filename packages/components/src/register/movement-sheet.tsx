@@ -137,7 +137,7 @@ export function MovementSheet({ register, type, currency, registerName, onDone, 
             </Label>
             <Input>
               <Input.Left>
-                <Text testID="movement-amount-symbol" className={cn('text-muted-foreground tabular-nums', keypad && 'text-2xl')}>
+                <Text testID="movement-amount-symbol" className={cn('text-muted-foreground tabular-nums', keypad ? 'text-2xl' : 'text-sm')}>
                   {currencySymbol(currency)}
                 </Text>
               </Input.Left>

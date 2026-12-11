@@ -244,15 +244,26 @@ describe('movement drawer line and amount symbol', () => {
     expect(screen.queryByTestId('movement-drawer-line')).toBeNull();
   });
 
-  it('D7: an invalid amount has no after segment', async () => {
+  it.each([
+    ['D7a', 'abc'],
+    ['D7b', '20.505'],
+    ['D7c', '0'],
+  ])('%s: an invalid amount has no after segment', async (_id, amount) => {
     await mount('paid_out');
-    typeAmount('abc');
+    typeAmount(amount);
     expect(line()).toBe('€100.00 in the drawer');
   });
 
   it('D8: the amount field carries the currency symbol', async () => {
     await mount('paid_out');
     expect(screen.getByTestId('movement-amount-symbol').textContent).toBe('€');
+  });
+
+  it('D9: an empty register name adds no separator', async () => {
+    await mount('paid_out', '');
+    expect(line()).toBe('€100.00 in the drawer');
+    typeAmount('20');
+    expect(line()).toBe('€100.00 in the drawer · €80.00 after');
   });
 });
 
