@@ -23,6 +23,8 @@ This is the body of WCPOS v2's record dialog without the dialog itself, so the h
 Every tab stays mounted and an inactive tab is only hidden. Switching tabs, passing `json` after load, or adding and removing a tab never remounts what a tab shows, so an unsaved draft in an Edit tab survives a look at JSON.
 If the selected tab is removed, the first tab is shown. v2's RecordDialog unmounts inactive tabs; TallyUI keeps them mounted for the reason above.
 
+A `footer` is drawn under the panels and stays in place whichever tab is shown, as v2's dialog footer does; its test ID is `<testID>-footer`.
+
 ## Props
 
 | Prop | Type | Default | Description |
@@ -32,6 +34,7 @@ If the selected tab is removed, the first tab is shown. v2's RecordDialog unmoun
 | `copyText` | `(text: string) => void` | — | Passed to the JSON tab's `JsonTree` to enable per-node copy. |
 | `copyOnHover` | `boolean` | `true` | On web, each copy button shows only while its line is hovered or the button has focus, as v2's JSON tab; on a device without hover the buttons always show; pass `false` to keep them always visible, and it does nothing without `copyText`. |
 | `initialTab` | `string` | First tab | The tab to open on. `'json'` opens the JSON tab; an unknown value falls back to the first tab. |
+| `footer` | `ReactNode` | — | Drawn under the panels on every tab, as v2's record dialog footer, e.g. [OrderDetailActions](/docs/components/order-detail-actions). Nothing is drawn when it is absent, `null`, a boolean, `0`, `NaN` or `''`. |
 | `testID` | `string` | `'record-tabs'` | Identifies the root view and prefixes the tab and panel IDs, and the JSON tree's (`<testID>-json`). |
 | `className` | `string` | — | Classes for the root view. |
 

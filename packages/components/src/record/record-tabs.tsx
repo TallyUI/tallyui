@@ -2,6 +2,7 @@ import { useState, type JSX, type ReactNode } from 'react';
 import { ScrollView, View } from 'react-native';
 import { cn } from '@tallyui/theme';
 import { useT } from '../i18n';
+import { draws } from '../lib/draws';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../ui/tabs';
 import { Text } from '../ui/text';
 import { JsonTree, type JsonTreeProps } from './json-tree';
@@ -23,6 +24,8 @@ export interface RecordTabsProps {
   copyOnHover?: boolean;
   /** The tab to open on; an unknown value falls back to the first tab. `'json'` opens the JSON tab. */
   initialTab?: string;
+  /** Drawn under the panels on every tab, as v2's RecordDialog footer, e.g. `<OrderDetailActions />`. Nothing is drawn when it is absent, `null`, a boolean, `0`, `NaN` or `''`. */
+  footer?: ReactNode;
   /** Default 'record-tabs'. */
   testID?: string;
   className?: string;
@@ -31,7 +34,7 @@ export interface RecordTabsProps {
 const JSON_TAB = 'json';
 
 /** v2's RecordDialog body without its dialog chrome: the record's tabs, then JSON. */
-export function RecordTabs({ tabs, json, copyText, copyOnHover = true, initialTab, testID = 'record-tabs', className }: RecordTabsProps): JSX.Element {
+export function RecordTabs({ tabs, json, copyText, copyOnHover = true, initialTab, footer, testID = 'record-tabs', className }: RecordTabsProps): JSX.Element {
   const t = useT();
   const [value, setValue] = useState(() =>
     initialTab === JSON_TAB || tabs.some(tab => tab.value === initialTab) ? (initialTab as string) : tabs[0]?.value ?? JSON_TAB);
@@ -64,6 +67,7 @@ export function RecordTabs({ tabs, json, copyText, copyOnHover = true, initialTa
             <JsonTree value={json} copyText={copyText} copyOnHover={copyOnHover} testID={`${testID}-json`} />
           </ScrollView>
         </TabsContent>
+        {draws(footer) ? <View testID={`${testID}-footer`}>{footer}</View> : null}
       </View>
     </Tabs>
   );

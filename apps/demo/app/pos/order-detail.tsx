@@ -3,7 +3,7 @@ import { useState, type ReactNode } from 'react';
 import { Platform, ScrollView, View } from 'react-native';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import {
-  Button, OrderDetail, OrderEditForm, RecordTabs, RefundModal, Text, type OrderEditCustomer, type OrderStatus,
+  Button, OrderDetail, OrderDetailActions, OrderEditForm, RecordTabs, RefundModal, Text, type OrderEditCustomer, type OrderStatus,
 } from '@tallyui/components';
 import {
   decideOrderEdit, formatMoney, type OrderEdit, type OrderEditAddress, type OrderEditField, type OrderEditSnapshot, type StoreOrder,
@@ -140,7 +140,15 @@ export default function OrderDetailScreen() {
       <Stack.Screen options={{ title: 'OrderDetail' }} />
       <ScrollView testID="order-detail-page" className="flex-1 bg-background" contentContainerClassName="p-4">
         <View className="w-full max-w-[560px] self-end border-l border-border bg-background" style={{ height: 760 }}>
-          <RecordTabs json={shown} copyText={copyText} tabs={[{
+          <RecordTabs json={shown} copyText={copyText} footer={
+            <OrderDetailActions orderNumber="Order #35895"
+              onRefund={() => setRefundOpen(true)}
+              onReceipt={() => {}}
+              onSync={() => {}}
+              syncDisabled={editParam === 'off'}
+              onClose={() => (router.canGoBack() ? router.back() : router.replace('/pos'))}
+            />
+          } tabs={[{
             value: 'view',
             label: 'View',
             content: (
@@ -163,11 +171,6 @@ export default function OrderDetailScreen() {
                 total={money(shown.totalMinor)}
                 footerSlot={refundNote
                   ? <Text testID="order-detail-refund-note" className="text-sm text-foreground">{refundNote}</Text> : undefined}
-                onRefund={() => setRefundOpen(true)}
-                onReceipt={() => {}}
-                onSync={() => {}}
-                syncDisabled={editParam === 'off'}
-                onClose={() => (router.canGoBack() ? router.back() : router.replace('/pos'))}
               />
             ),
           }, ...(edit.kind === 'none' ? [] : [{ value: 'edit', label: 'Edit', content: editContent }])]} />

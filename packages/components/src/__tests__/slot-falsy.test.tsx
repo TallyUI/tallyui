@@ -15,6 +15,7 @@ import { OrderList } from '../order/order-list';
 import { ProductGrid } from '../product/product-grid';
 import { ProductList } from '../product/product-list';
 import { ProductTable } from '../product/product-table';
+import { RecordTabs } from '../record/record-tabs';
 import { RegisterOpenClose } from '../register/register-open-close';
 import { Catalogue } from '../sale/catalogue';
 import { CustomerDisplaySettings } from '../settings/customer-display-settings';
@@ -49,6 +50,7 @@ const components: [string, string[], (props: Record<string, ReactNode>) => React
     <Catalogue products={[]} traits={wooProductTraits} currency="EUR" onSelect={vi.fn()} lastSyncedAt={null} loading={false} showViewToggle {...props} />
   )],
   ['RegisterOpenClose', ['cashCountSlot', 'notesSlot'], props => <RegisterOpenClose isOpen {...props} />],
+  ['RecordTabs', ['footer'], props => <RecordTabs json={null} tabs={[]} {...props} />],
   ['CustomerDisplaySettings', ['displayPageSlot'], props => (
     <CustomerDisplaySettings pairing={{ phase: { phase: 'idle' }, forgetError: null }} displays={{ status: 'online', displays: [] }}
       onStartPairing={vi.fn()} onConfirm={vi.fn()} onDecline={vi.fn()} onCancelPairing={vi.fn()} onForget={vi.fn()} formatTime={() => '10:05'} {...props} />
@@ -71,7 +73,9 @@ afterEach(() => {
 
 it.each(cases)('%s', (_name, { component, draw, value }) => {
   const snapshot = (container: HTMLElement) => component === 'ConfirmDialog'
-    ? [container.textContent, container.querySelectorAll('*').length] : container.innerHTML;
+    ? [container.textContent, container.querySelectorAll('*').length]
+    // React useId ids (Tabs' tab and panel ids) count up from one render to the next, so they are left out.
+    : container.innerHTML.replace(/_r_[0-9a-z]+_/g, '_r_');
   const expected = snapshot(draw(null).container);
   cleanup();
   const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
