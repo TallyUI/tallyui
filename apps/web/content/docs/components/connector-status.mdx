@@ -32,7 +32,7 @@ A compact status card showing a connector name, a color-coded status indicator d
 | `className` | `string` | --- | Override container styles |
 | `unsoldCount` | `number` | --- | Products the sales channel doesn't sell; the line is hidden when undefined or 0 |
 | `unsoldStale` | `boolean` | --- | True when that count is from an older pass than the last failure |
-| `formatUnsold` | `(count: number, stale: boolean) => string` | `${n} product(s) not sold in this channel` | The line's text; the default adds ` (last check failed)` when stale |
+| `formatUnsold` | `(count: number, stale: boolean) => string` | catalogue text | The line's text. Without it the line reads `connector_status.unsold_one`/`_other` ("54 products not sold in this channel"), or `connector_status.unsold_stale_one`/`_other` when stale, which adds " (last check failed)" |
 
 ### ConnectionStatus
 

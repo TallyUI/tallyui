@@ -16,7 +16,7 @@ export interface ConnectorStatusProps extends Omit<ViewProps, 'children'> {
   unsoldCount?: number;
   /** True when that count is from an older pass than the last failure (`!isFingerprintResultCurrent(state)`). */
   unsoldStale?: boolean;
-  /** Overrides the line's catalogue text: `connector_status.unsold` or `connector_status.unsold_stale`. */
+  /** Overrides the line's catalogue text: `connector_status.unsold_one`/`_other`, or `connector_status.unsold_stale_one`/`_other` when stale. */
   formatUnsold?: (count: number, stale: boolean) => string;
 }
 
