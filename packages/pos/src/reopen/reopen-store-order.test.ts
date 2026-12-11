@@ -3,7 +3,7 @@ import type { OrderReopenEnvelope, StoreOrder, StoreOrderLine } from '@tallyui/c
 import { STORE_ORDER_REBUILD_REFUSALS } from '../order/from-store-order';
 import type { CommandTransport } from '../outbox/types';
 import { TAX_EXEMPT_REOPEN_REFUSED } from './reopen-entry';
-import { reopenStoreOrder, REOPENED_NOT_LOADED, STORE_ORDER_OPEN_HERE } from './reopen-store-order';
+import { reopenStoreOrder, REOPENED_NOT_LOADED, STORE_ORDER_OPEN_HERE, REOPEN_TAX_IDS_DROPPED } from './reopen-store-order';
 
 const taxContext = { getTaxRatePpm: () => 100000, pricesIncludeTax: false };
 
@@ -38,6 +38,29 @@ function fixture(status: 'applied' | 'duplicate' = 'applied') {
 }
 
 describe('reopenStoreOrder', () => {
+  it('R1 reopens with the customer and reports unusable tax IDs', async () => {
+    const { read, reread, send, deps } = fixture();
+    read.customer = { id: 'c1', name: 'Ada', taxIds: [{ type: '', value: 'X' }] };
+    reread.customer = read.customer;
+    const outcome = await reopenStoreOrder(read, deps);
+    expect(outcome.kind).toBe('reopened');
+    if (outcome.kind !== 'reopened') throw new Error('Expected reopened');
+    expect(outcome.taxIdsDropped).toBe(REOPEN_TAX_IDS_DROPPED);
+    expect(outcome.order.customer).toEqual({ id: 'c1', name: 'Ada' });
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it('R2 reopens with cleaned tax IDs and no drop notice', async () => {
+    const { read, reread, deps } = fixture();
+    read.customer = { id: 'c1', name: 'Ada', taxIds: [{ type: 'eu_vat', value: ' DE1 ' }] };
+    reread.customer = read.customer;
+    const outcome = await reopenStoreOrder(read, deps);
+    expect(outcome.kind).toBe('reopened');
+    if (outcome.kind !== 'reopened') throw new Error('Expected reopened');
+    expect('taxIdsDropped' in outcome).toBe(false);
+    expect(outcome.order.customer?.taxIds).toEqual([{ type: 'eu_vat', value: 'DE1' }]);
+  });
+
   it('A4 refuses an exempt order without sending or rereading', async () => {
     const { read, send, getOrders, deps } = fixture();
     expect(await reopenStoreOrder({ ...read, taxExempt: true }, deps)).toEqual({ kind: 'refused', reason: 'tax_exempt', message: TAX_EXEMPT_REOPEN_REFUSED });

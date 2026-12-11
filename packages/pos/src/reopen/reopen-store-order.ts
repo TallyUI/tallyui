@@ -1,6 +1,6 @@
 import type { OrderReopenEnvelope, StoreOrder, StoreOrderLine } from '@tallyui/core';
 import type { CustomerSummary, Order } from '../order/types';
-import { storeOrderCustomer } from '../order/from-store-order';
+import { storeOrderCustomer, storeOrderTaxIdsDropped } from '../order/from-store-order';
 import type { CommandTransport } from '../outbox/types';
 import { uuidv7 } from '../pos-order/uuidv7';
 import type { TaxContext } from '../tax/types';
@@ -9,11 +9,13 @@ import { sendOrderReopen, type OrderReopenOutcome } from './send-order-reopen';
 
 export const REOPENED_NOT_LOADED = 'The store has reopened this order, but the till could not load it. Check the order in the store before trying again.';
 export const STORE_ORDER_OPEN_HERE = 'This order is already open on this till. Find it in the current sale or the parked sales.';
+export const REOPEN_TAX_IDS_DROPPED = "The customer's tax IDs on this order can't go on a sale, so the reopened sale has none.";
 const TAX_EXEMPT_ON_REREAD = 'The order is now tax exempt in the store, so finish it there.';
 
 export type ReopenStoreOrderOutcome =
-  /** The store reopened the order and the till rebuilt it from the read taken after the reopen. */
-  | { kind: 'reopened'; order: Order; duplicate: boolean }
+  /** The store reopened the order and the till rebuilt it from the read taken after the reopen.
+   * `taxIdsDropped` (REOPEN_TAX_IDS_DROPPED) is set only when the customer's tax IDs could not go on the sale and were left off; show it to the cashier. */
+  | { kind: 'reopened'; order: Order; duplicate: boolean; taxIdsDropped?: string }
   /** The pre-check refused the detail read; nothing was sent. */
   | { kind: 'refused'; reason: ReopenEntryReason | 'open_here'; message: string }
   /** The store did not reopen the order, or its answer is unknown (sendOrderReopen's outcome, unchanged).
@@ -71,7 +73,10 @@ export async function reopenStoreOrder(read: StoreOrder, deps: {
     return { kind: 'reopened_unloadable', reason: 'reread', message: `${REOPENED_NOT_LOADED} The order read back does not match the reopen.` };
   try {
     const builder = storeOrderForReopen(reread, { ...options, taxContext: deps.taxContextFor ? deps.taxContextFor(storeOrderCustomer(reread)).taxContext : deps.taxContext });
-    return { kind: 'reopened', order: builder.getSnapshot(), duplicate: outcome.duplicate };
+    return {
+      kind: 'reopened', order: builder.getSnapshot(), duplicate: outcome.duplicate,
+      ...(storeOrderTaxIdsDropped(reread) ? { taxIdsDropped: REOPEN_TAX_IDS_DROPPED } : {}),
+    };
   } catch (error) {
     if (error instanceof ReopenEntryError) {
       const detail = error.reason === 'tax_exempt' ? TAX_EXEMPT_ON_REREAD : error.message;
