@@ -31,7 +31,17 @@ describe('cartColumnIds order', () => {
 describe('cartColumnOrder', () => {
   it('CO1: lists every column once, the saved ones first, then the default order', () => {
     expect(cartColumnOrder({ order: ['total', 'bogus' as never, 'total'] }))
-      .toEqual(['total', 'quantity', 'image', 'name', 'sku', 'price', 'regularPrice', 'subtotal']);
+      .toEqual(['subtotal', 'total', 'quantity', 'image', 'name', 'sku', 'price', 'regularPrice']);
+  });
+
+  it('CO2: a column missing from a saved order goes before its default successor', () => {
+    expect(cartColumnOrder({ order: ['quantity', 'image', 'name', 'sku', 'price', 'regularPrice', 'total'] }))
+      .toEqual(['quantity', 'image', 'name', 'sku', 'price', 'regularPrice', 'subtotal', 'total']);
+  });
+
+  it('CO3: Subtotal follows Total wherever Total was moved', () => {
+    expect(cartColumnOrder({ order: ['total', 'quantity', 'name', 'price'] }))
+      .toEqual(['subtotal', 'total', 'quantity', 'image', 'name', 'sku', 'price', 'regularPrice']);
   });
 });
 

@@ -459,17 +459,36 @@ describe('Cart', () => {
     expect(screen.getByTestId('cart-line-subtotal').textContent).toBe(money(2500));
   });
 
-  it('renders lines with their display amount, each discount chip with its own display amount, and the order chip with orderDiscountMinor', () => {
+  it('S5: the Total cell shows the line after its discounts, Subtotal before them', () => {
+    render(<SaleHarness capabilities={{ orderCreate: 2 }}>{(sale) => <Cart sale={sale} columns={{ subtotal: { show: true } }} />}</SaleHarness>);
+    act(() => { sale.add(blue, traits); sale.add(blue, traits); });
+    discount('Order discount', 'Amount', '0.50');
+    const cells = within(screen.getByTestId(`cart-row-${sale.order.lineItems[0].id}`));
+    const subtotal = cells.getByTestId('cart-line-subtotal').textContent;
+    const total = cells.getByTestId('cart-line-total').textContent;
+    expect(total).toBe(money(sale.order.display.subtotalMinor - sale.order.display.discountMinor));
+    expect(subtotal).toBe(money(2500));
+    expect(total).not.toBe(subtotal);
+  });
+
+  it('S6: with no discount the Total and Subtotal cells agree', () => {
+    render(<SaleHarness>{(sale) => <Cart sale={sale} columns={{ subtotal: { show: true } }} />}</SaleHarness>);
+    act(() => { sale.add(blue, traits); sale.add(blue, traits); });
+    const cells = within(screen.getByTestId(`cart-row-${sale.order.lineItems[0].id}`));
+    expect(cells.getByTestId('cart-line-subtotal').textContent).toBe(money(2500));
+    expect(cells.getByTestId('cart-line-total').textContent).toBe(money(2500));
+  });
+
+  it('renders the discounted line total, each discount chip with its own display amount, and the order chip with orderDiscountMinor', () => {
     render(<SaleHarness capabilities={{ orderCreate: 2 }}>{(sale) => <Cart sale={sale} />}</SaleHarness>);
     act(() => { sale.add(blue, traits); sale.add(blue, traits); });
     discount('Discount', 'Percent', '10');
     discount('Order discount', 'Amount', '0.50');
-    // The line before its discounts (2 × €12.50 = €25.00): CartLine shows the display amount, not the net-after-discount.
     expect(screen.getByText('Shirt')).toBeTruthy();
     expect(within(row('Shirt')).getByText(money(1250))).toBeTruthy();
     expect(screen.queryByLabelText(/^Regular price/)).toBeNull();
-    // The line's display amount (before its own discount) and the footer's Subtotal both read €25.00.
-    expect(screen.getAllByText(money(2500))).toHaveLength(2);
+    expect(within(row('Shirt')).getByTestId('cart-line-total').textContent).toBe(money(2200));
+    expect(within(screen.getByTestId('cart-footer')).getByText(money(2500))).toBeTruthy();
     // The line's own 10% discount, shown by its own display amount (10% of €25.00).
     expect(screen.getByText(`10% −${money(250)}`)).toBeTruthy();
     // A single order discount's chip carries order.display.orderDiscountMinor.
