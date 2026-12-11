@@ -84,6 +84,14 @@ function PhosphorChevronRight(props: SvgProps) {
   );
 }
 
+function PhosphorChevronUp(props: SvgProps) {
+  return (
+    <Svg {...props} viewBox="0 0 256 256">
+      <Path fill="currentColor" d="M213.66 165.66a8 8 0 0 1-11.32 0L128 91.31l-74.34 74.35a8 8 0 0 1-11.32-11.32l80-80a8 8 0 0 1 11.32 0l80 80a8 8 0 0 1 0 11.32" />
+    </Svg>
+  );
+}
+
 function PhosphorClose(props: SvgProps) {
   return (
     <Svg {...props} viewBox="0 0 256 256">
@@ -312,6 +320,7 @@ export const phosphorIconSet: Required<IconSet> = {
   chevronDown: PhosphorChevronDown,
   chevronLeft: PhosphorChevronLeft,
   chevronRight: PhosphorChevronRight,
+  chevronUp: PhosphorChevronUp,
   close: PhosphorClose,
   copy: PhosphorCopy,
   customer: PhosphorCustomer,

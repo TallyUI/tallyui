@@ -56,15 +56,21 @@ describe('ProductTable', () => {
     fireEvent.click(button);
     expect(rowIds()).toEqual(['product-row-3', 'product-row-2', 'product-row-1']);
     expect(head.getAttribute('aria-sort')).toBe('ascending');
-    expect(button.textContent).toBe('Name ▲');
+    expect(button.textContent).toBe('Name');
+    expect(screen.getByTestId('product-table-sort-name-asc').querySelector('svg')).toBeTruthy();
+    expect(screen.queryByTestId('product-table-sort-name-desc')).toBeNull();
     fireEvent.click(button);
     expect(rowIds()).toEqual(['product-row-1', 'product-row-2', 'product-row-3']);
     expect(head.getAttribute('aria-sort')).toBe('descending');
-    expect(button.textContent).toBe('Name ▼');
+    expect(button.textContent).toBe('Name');
+    expect(screen.getByTestId('product-table-sort-name-desc').querySelector('svg')).toBeTruthy();
+    expect(screen.queryByTestId('product-table-sort-name-asc')).toBeNull();
     fireEvent.click(button);
     expect(rowIds()).toEqual(['product-row-2', 'product-row-1', 'product-row-3']);
     expect(head.getAttribute('aria-sort')).toBe('none');
     expect(button.textContent).toBe('Name');
+    expect(screen.queryByTestId('product-table-sort-name-asc')).toBeNull();
+    expect(screen.queryByTestId('product-table-sort-name-desc')).toBeNull();
     expect(onSortChange.mock.calls).toEqual([
       [{ field: 'name', dir: 'asc' }], [{ field: 'name', dir: 'desc' }], [null],
     ]);
@@ -116,7 +122,7 @@ describe('ProductTable', () => {
     render(table({ sort: { field: 'name', dir: 'asc' }, sortItems: false }));
     expect(rowIds()).toEqual(['product-row-1', 'product-row-2', 'product-row-3']);
     expect(screen.getAllByRole('columnheader')[0].getAttribute('aria-sort')).toBe('ascending');
-    expect(screen.getByText('Name ▲')).toBeDefined();
+    expect(screen.getByTestId('product-table-sort-name-asc')).toBeTruthy();
   });
 
   it('supports custom columns without a provider and leaves unsortable headers plain', () => {

@@ -7,6 +7,7 @@ import type { SvgProps } from 'react-native-svg';
  * `copy` is TallyUI's own, since v2 has no copy glyph. */
 export const ICON_NAMES = [
   'alert', 'address', 'card', 'cart', 'cash', 'category', 'check', 'chevronDown', 'chevronLeft', 'chevronRight',
+  'chevronUp',
   'close', 'copy', 'customer', 'customers', 'discount', 'dragHandle', 'edit', 'gift', 'health', 'info', 'menu', 'more',
   'note', 'openExternal', 'plus', 'print', 'receipt', 'register', 'reports', 'scan', 'search', 'settings', 'support',
   'trash', 'viewGrid', 'viewList', 'warning',

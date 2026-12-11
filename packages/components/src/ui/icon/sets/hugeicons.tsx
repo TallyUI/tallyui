@@ -98,6 +98,14 @@ function HugeiconsChevronRight(props: SvgProps) {
   );
 }
 
+function HugeiconsChevronUp(props: SvgProps) {
+  return (
+    <Svg {...props} viewBox="0 0 24 24">
+      <Path fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" d="M18 15s-4.419-6-6-6s-6 6-6 6" />
+    </Svg>
+  );
+}
+
 function HugeiconsClose(props: SvgProps) {
   return (
     <Svg {...props} viewBox="0 0 24 24">
@@ -382,6 +390,7 @@ export const hugeiconsIconSet: Required<IconSet> = {
   chevronDown: HugeiconsChevronDown,
   chevronLeft: HugeiconsChevronLeft,
   chevronRight: HugeiconsChevronRight,
+  chevronUp: HugeiconsChevronUp,
   close: HugeiconsClose,
   copy: HugeiconsCopy,
   customer: HugeiconsCustomer,
