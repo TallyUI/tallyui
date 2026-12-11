@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { PortalHost } from '@tallyui/primitives';
+import { I18nProvider } from '../i18n';
 import { Button } from '../ui/button';
 import { ConfirmDialog } from '../ui/confirm-dialog';
 import { Text } from '../ui/text';
@@ -52,4 +53,24 @@ it('labels and test ids', () => {
   expect(screen.getByTestId('go').textContent).toBe(props.confirmLabel);
   expect(screen.queryByTestId('del-cancel')).toBeNull();
   expect(screen.queryByTestId('del-confirm')).toBeNull();
+});
+
+it('uses the French cancel label when cancelLabel is omitted', () => {
+  render(
+    <I18nProvider locale="fr" resources={{ fr: { 'common.cancel': 'Annuler' } }}>
+      <ConfirmDialog {...props} open onConfirm={vi.fn()} />
+      <PortalHost />
+    </I18nProvider>,
+  );
+  expect(screen.getByTestId('del-cancel').textContent).toBe('Annuler');
+});
+
+it('keeps an explicit cancelLabel under the French provider', () => {
+  render(
+    <I18nProvider locale="fr" resources={{ fr: { 'common.cancel': 'Annuler' } }}>
+      <ConfirmDialog {...props} open onConfirm={vi.fn()} cancelLabel="Keep" />
+      <PortalHost />
+    </I18nProvider>,
+  );
+  expect(screen.getByTestId('del-cancel').textContent).toBe('Keep');
 });
