@@ -11,6 +11,7 @@ import {
 import { BanknoteIcon } from '../ui/icon/banknote-icon';
 import { CategoryIcon } from '../ui/icon/category-icon';
 import { ChevronLeftIcon } from '../ui/icon/chevron-left-icon';
+import { ChevronUpIcon } from '../ui/icon/chevron-up-icon';
 import { CopyIcon } from '../ui/icon/copy-icon';
 import { CreditCardIcon } from '../ui/icon/credit-card-icon';
 import { MapPinIcon } from '../ui/icon/map-pin-icon';
@@ -36,7 +37,7 @@ it("under a provider each built-in glyph draws its set's component for its name"
     [ActivityHeartbeatIcon, 'health'], [AlertCircleIcon, 'alert'], [AlertTriangleIcon, 'warning'],
     [BanknoteIcon, 'cash'], [CashRegisterIcon, 'register'], [CategoryIcon, 'category'], [ChartLineIcon, 'reports'],
     [CheckIcon, 'check'], [ChevronDownIcon, 'chevronDown'], [ChevronLeftIcon, 'chevronLeft'],
-    [ChevronRightIcon, 'chevronRight'], [CopyIcon, 'copy'], [CreditCardIcon, 'card'], [DiscountIcon, 'discount'], [GiftIcon, 'gift'],
+    [ChevronRightIcon, 'chevronRight'], [ChevronUpIcon, 'chevronUp'], [CopyIcon, 'copy'], [CreditCardIcon, 'card'], [DiscountIcon, 'discount'], [GiftIcon, 'gift'],
     [GripIcon, 'dragHandle'], [InfoCircleIcon, 'info'], [MapPinIcon, 'address'], [MenuIcon, 'menu'],
     [MessageQuestionIcon, 'support'], [PencilIcon, 'edit'], [PlusIcon, 'plus'], [PrinterIcon, 'print'],
     [ReceiptIcon, 'receipt'], [ScanIcon, 'scan'], [SearchIcon, 'search'], [SettingsIcon, 'settings'],

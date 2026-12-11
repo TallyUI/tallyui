@@ -95,6 +95,14 @@ function TablerChevronRight(props: SvgProps) {
   );
 }
 
+function TablerChevronUp(props: SvgProps) {
+  return (
+    <Svg {...props} viewBox="0 0 24 24">
+      <Path fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" d="m6 15l6-6l6 6" />
+    </Svg>
+  );
+}
+
 function TablerClose(props: SvgProps) {
   return (
     <Svg {...props} viewBox="0 0 24 24">
@@ -348,6 +356,7 @@ export const tablerIconSet: Required<IconSet> = {
   chevronDown: TablerChevronDown,
   chevronLeft: TablerChevronLeft,
   chevronRight: TablerChevronRight,
+  chevronUp: TablerChevronUp,
   close: TablerClose,
   copy: TablerCopy,
   customer: TablerCustomer,

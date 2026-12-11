@@ -20,6 +20,7 @@ export { GripIcon } from './icon/grip-icon';
 export { ChevronDownIcon } from './icon/chevron-down-icon';
 export { ChevronLeftIcon } from './icon/chevron-left-icon';
 export { ChevronRightIcon } from './icon/chevron-right-icon';
+export { ChevronUpIcon } from './icon/chevron-up-icon';
 export { ExternalLinkIcon } from './icon/external-link-icon';
 export { PlusIcon } from './icon/plus-icon';
 export { CashRegisterIcon } from './icon/cash-register-icon';

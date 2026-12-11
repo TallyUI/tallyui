@@ -8,7 +8,7 @@ import { draws } from '../lib/draws';
 import { useT } from '../i18n';
 import en from '../i18n/locales/en/components.json';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell, Text, VStack, IconButton, PlusIcon, ChevronRightIcon,
-  ChevronDownIcon, Skeleton, skeletonCount } from '../ui';
+  ChevronDownIcon, ChevronUpIcon, Skeleton, skeletonCount } from '../ui';
 import { MinTargetBand } from '../scale/min-target';
 import { usePointer } from '../scale/use-pointer';
 import { ProductImage } from './product-image';
@@ -191,7 +191,16 @@ export function ProductTable({
                   {column.sortValue ? (
                     <Pressable accessibilityRole="button" accessibilityLabel={t('pos_products.sort_by_column', { column: column.header })}
                       testID={'product-table-sort-' + column.id} onPress={() => changeSort(column.id)}>
-                      <Text numberOfLines={1}>{column.hideHeader ? '' : column.header}{activeSort?.field === column.id ? (activeSort.dir === 'asc' ? ' ▲' : ' ▼') : ''}</Text>
+                      <View className="flex-row items-center gap-1">
+                        <Text className="shrink" numberOfLines={1}>{column.hideHeader ? '' : column.header}</Text>
+                        {activeSort?.field === column.id ? (
+                          <View testID={'product-table-sort-' + column.id + '-' + activeSort.dir}>
+                            {activeSort.dir === 'asc'
+                              ? <ChevronUpIcon size={14} className="text-muted-foreground" />
+                              : <ChevronDownIcon size={14} className="text-muted-foreground" />}
+                          </View>
+                        ) : null}
+                      </View>
                     </Pressable>
                   ) : <Text numberOfLines={1}>{column.hideHeader ? '' : column.header}</Text>}
                 </TableHead>

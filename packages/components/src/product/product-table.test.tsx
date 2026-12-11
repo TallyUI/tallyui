@@ -5,6 +5,7 @@ import { ConnectorProvider } from '@tallyui/core';
 import { medusaConnector } from '@tallyui/connector-medusa';
 import { ProductTable, type ProductTableProps } from './product-table';
 import { createTestConnector, wooDoc } from '../__tests__/helpers';
+import { ChevronUpIcon, ChevronDownIcon } from '../ui';
 
 const connector = createTestConnector('woo');
 const items = [
@@ -18,6 +19,20 @@ const table = (props: Partial<ProductTableProps> = {}) => (
   </ConnectorProvider>
 );
 const rowIds = () => screen.getAllByTestId(/^product-row-/).map((row) => row.getAttribute('data-testid'));
+const glyph = (Icon: typeof ChevronUpIcon) => {
+  const { container, unmount } = render(<Icon size={14} />);
+  const html = container.querySelector('svg')?.innerHTML;
+  unmount();
+  return html;
+};
+// jsdom renders no NativeWind classes: read the className the nearest component above a host node was rendered with.
+function renderedClassName(node: Element) {
+  const key = Object.keys(node).find((name) => name.startsWith('__reactFiber$'))!;
+  type Fiber = { type?: unknown; memoizedProps?: { className?: string }; return?: Fiber };
+  let fiber = (node as unknown as Record<string, Fiber>)[key];
+  while (fiber && (typeof fiber.type === 'string' || fiber.memoizedProps?.className === undefined)) fiber = fiber.return!;
+  return fiber.memoizedProps?.className;
+}
 
 afterEach(() => cleanup());
 
@@ -47,7 +62,15 @@ describe('ProductTable', () => {
     expect(screen.getAllByRole('cell')[5].textContent).toBe('Alpha, Zeta');
   });
 
+  it('the sorted header text shrinks so the chevron stays in the cell', () => {
+    render(table());
+    fireEvent.click(screen.getByTestId('product-table-sort-name'));
+    const header = within(screen.getByTestId('product-table-sort-name')).getByText('Name');
+    expect(renderedClassName(header)?.split(' ')).toContain('shrink');
+  });
+
   it('cycles Name through ascending, descending and original order', () => {
+    expect(glyph(ChevronUpIcon)).not.toBe(glyph(ChevronDownIcon));
     const onSortChange = vi.fn();
     render(table({ items: [items[1], items[0], items[2]], onSortChange }));
     const button = screen.getByTestId('product-table-sort-name');
@@ -56,15 +79,23 @@ describe('ProductTable', () => {
     fireEvent.click(button);
     expect(rowIds()).toEqual(['product-row-3', 'product-row-2', 'product-row-1']);
     expect(head.getAttribute('aria-sort')).toBe('ascending');
-    expect(button.textContent).toBe('Name ▲');
+    expect(button.textContent).toBe('Name');
+    expect(screen.getByTestId('product-table-sort-name-asc').querySelector('svg')).toBeTruthy();
+    expect(screen.getByTestId('product-table-sort-name-asc').querySelector('svg')?.innerHTML).toBe(glyph(ChevronUpIcon));
+    expect(screen.queryByTestId('product-table-sort-name-desc')).toBeNull();
     fireEvent.click(button);
     expect(rowIds()).toEqual(['product-row-1', 'product-row-2', 'product-row-3']);
     expect(head.getAttribute('aria-sort')).toBe('descending');
-    expect(button.textContent).toBe('Name ▼');
+    expect(button.textContent).toBe('Name');
+    expect(screen.getByTestId('product-table-sort-name-desc').querySelector('svg')).toBeTruthy();
+    expect(screen.getByTestId('product-table-sort-name-desc').querySelector('svg')?.innerHTML).toBe(glyph(ChevronDownIcon));
+    expect(screen.queryByTestId('product-table-sort-name-asc')).toBeNull();
     fireEvent.click(button);
     expect(rowIds()).toEqual(['product-row-2', 'product-row-1', 'product-row-3']);
     expect(head.getAttribute('aria-sort')).toBe('none');
     expect(button.textContent).toBe('Name');
+    expect(screen.queryByTestId('product-table-sort-name-asc')).toBeNull();
+    expect(screen.queryByTestId('product-table-sort-name-desc')).toBeNull();
     expect(onSortChange.mock.calls).toEqual([
       [{ field: 'name', dir: 'asc' }], [{ field: 'name', dir: 'desc' }], [null],
     ]);
@@ -116,7 +147,7 @@ describe('ProductTable', () => {
     render(table({ sort: { field: 'name', dir: 'asc' }, sortItems: false }));
     expect(rowIds()).toEqual(['product-row-1', 'product-row-2', 'product-row-3']);
     expect(screen.getAllByRole('columnheader')[0].getAttribute('aria-sort')).toBe('ascending');
-    expect(screen.getByText('Name ▲')).toBeDefined();
+    expect(screen.getByTestId('product-table-sort-name-asc')).toBeTruthy();
   });
 
   it('supports custom columns without a provider and leaves unsortable headers plain', () => {
