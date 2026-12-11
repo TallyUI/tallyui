@@ -34,6 +34,14 @@ Under the title, the sheet shows WCPOS v2's consequence line, for example "Front
 
 A no-sale has no "after" part. A blind cashier (`useRegisterSession({ blind: true })`) sees only the register name, and no line when there is none. The amount field shows the currency symbol at its left.
 
+A paid out that would take the drawer below zero gets a second look, as in WCPOS v2. Under these conditions:
+- the drawer is known (the cashier is not blind and `register.expected.cash` is a number), and
+- the amount and reason are valid,
+
+the after-figure turns the bad tone and a "More than the drawer holds" warning (testID `movement-overdraw`) shows above the confirm button. The first press only arms it ("Press again to take it out."). The second press records the movement as typed. Any edit to the amount, typed or on the keypad, disarms it. So does a change in the drawer cash under the open sheet: the arm holds only for the after-figure the cashier saw. Below zero, the after part takes the bad tone; otherwise it keeps the line's own muted style.
+
+There is no warning for a paid in, a no sale, a blind cashier or an after-figure of exactly zero.
+
 ## Props
 
 | Prop | Type | Default | Description |
