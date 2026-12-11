@@ -47,6 +47,22 @@ it('renders the open card when bound with no session', async () => {
   expect(await screen.findByTestId('open-register-card')).toBeTruthy();
 });
 
+it.each([true, false])('renders the open card keypad only when requested (keypad: %s)', async (enabled) => {
+  render(
+    <RegisterHarness db={db}>
+      {(register) => (
+        <RegisterColumn register={register} registerId="register" registers={registers} onPick={vi.fn()} currency="EUR"
+          {...(enabled && { openCard: { keypad: true } })}>
+          <div>Cart</div>
+        </RegisterColumn>
+      )}
+    </RegisterHarness>,
+  );
+  await screen.findByTestId('open-register-card');
+  if (enabled) expect(screen.getByTestId('open-register-keypad')).toBeTruthy();
+  else expect(screen.queryByTestId('open-register-keypad')).toBeNull();
+});
+
 it.each([true, false])('shows three skeletons instead of the open card while loading (open session: %s)', async (open) => {
   if (open) await seedSession(db);
   render(

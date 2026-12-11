@@ -1,13 +1,17 @@
 import { useState } from 'react';
-import { View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import type { useRegisterSession } from '@tallyui/pos';
 import { parseMinor, validAmount } from '@tallyui/pos';
 
 import { useCurrencySymbol, useFormatMoney, useMoneyFormat, minorUnitDigits } from '@tallyui/core';
 import { cn } from '@tallyui/theme';
+import { useT } from '../i18n';
+import { decimalRows, typeDecimal } from '../input/decimal-entry';
+import { Keypad } from '../input/keypad';
 import { errorText } from '../lib/error-text';
 import { moneyInputText, readMoneyText } from '../lib/money-input';
 import { Button } from '../ui/button';
+import { ChevronRightIcon } from '../ui/icon/chevron-right-icon';
 import { Input } from '../ui/input';
 import { Label } from '../ui/label';
 import { Text } from '../ui/text';
@@ -21,6 +25,12 @@ export interface OpenRegisterCardProps {
   currency: string;
   /** The store's configured opening float, minor units; preferred over the last counted cash. */
   configuredFloatMinor?: number | null;
+  /** v2's keypad under the figure; its first key replaces the suggested amount. Default false. */
+  keypad?: boolean;
+  /** Called when the Last closure row is pressed; without it the row is plain text. */
+  onLastClosure?: () => void;
+  /** Called after `openSession` resolves, with the counted float in minor units (for a host's "Register open" toast). */
+  onOpened?: (countedFloatMinor: number) => void;
   className?: string;
 }
 
@@ -33,14 +43,18 @@ export interface OpenRegisterCardProps {
  * `configuredFloatMinor` or `register.lastClosure` never overwrites what the cashier already
  * typed, because `enteredAmount` only ever starts from it, never re-derives from it.
  */
-export function OpenRegisterCard({ register, currency, configuredFloatMinor, className }: OpenRegisterCardProps) {
+export function OpenRegisterCard({ register, currency, configuredFloatMinor, keypad, onLastClosure, onOpened, className }: OpenRegisterCardProps) {
+  const t = useT();
   const formatMoney = useFormatMoney();
   const currencySymbol = useCurrencySymbol();
   const format = useMoneyFormat();
   const digits = minorUnitDigits(currency);
-  const lastCountedMinor = register.lastClosure?.counted?.cash ?? null;
+  const separator = format?.decimalSeparator || '.';
+  const { lastClosure } = register;
+  const lastCountedMinor = lastClosure?.counted?.cash ?? null;
   const expectedFloatMinor = configuredFloatMinor ?? lastCountedMinor ?? null;
   const [enteredAmount, setEnteredAmount] = useState<string | null>(null);
+  const [fromChip, setFromChip] = useState(false);
   const amount = enteredAmount ?? (expectedFloatMinor != null ? moneyInputText(expectedFloatMinor, currency, format) : '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -53,16 +67,27 @@ export function OpenRegisterCard({ register, currency, configuredFloatMinor, cla
     setError('');
     try {
       await register.actions.openSession({ expectedFloatMinor, countedFloatMinor: countedMinor });
+      onOpened?.(countedMinor);
     } catch (e) {
       setError(errorText(e));
     } finally {
       setBusy(false);
     }
   };
-  const amountLabel = `Cash in the drawer to start (${currencySymbol(currency)})`;
+  const amountLabel = t('register.cash_in_drawer', { symbol: currencySymbol(currency) });
+  const closureTexts = lastClosure && (
+    <>
+      <Text className="text-muted-foreground">{t('register.last_closure')}</Text>
+      <Text className="text-muted-foreground">
+        {t('register.closure_n', { n: lastClosure.number })}
+        {!register.blind && lastCountedMinor != null && ` · ${formatMoney({ amount: lastCountedMinor, currency })}`}
+      </Text>
+    </>
+  );
+  const closureRowProps = { testID: 'open-register-last-closure', className: 'flex-row items-center gap-2 border-t border-border pt-3' };
   return (
     <View testID="open-register-card" className={cn('bg-card gap-3 rounded-md p-4', className)}>
-      <Text className="text-lg font-semibold">Open register</Text>
+      <Text className="text-lg font-semibold">{t('register.open_register')}</Text>
       <Label testID="open-register-amount-label" nativeID={AMOUNT_LABEL_ID}>
         {amountLabel}
       </Label>
@@ -70,41 +95,60 @@ export function OpenRegisterCard({ register, currency, configuredFloatMinor, cla
         <Input.Field
           testID="open-register-amount"
           value={amount}
-          onChangeText={setEnteredAmount}
+          onChangeText={(text) => {
+            setEnteredAmount(text);
+            setFromChip(false);
+          }}
+          className="text-4xl font-semibold tabular-nums"
+          {...(keypad && { showSoftInputOnFocus: false })}
           keyboardType="decimal-pad"
           accessibilityLabel={amountLabel}
           accessibilityLabelledBy={AMOUNT_LABEL_ID}
         />
       </Input>
-      {configuredFloatMinor != null && (
-        <Button
-          testID="open-register-chip-configured"
-          variant="outline"
-          className="min-h-11"
-          onPress={() => setEnteredAmount(moneyInputText(configuredFloatMinor, currency, format))}
-        >
-          <Text>Use the configured float ({formatMoney({ amount: configuredFloatMinor, currency })})</Text>
-        </Button>
-      )}
-      {lastCountedMinor != null && (
-        <Button
-          testID="open-register-chip-last"
-          variant="outline"
-          className="min-h-11"
-          onPress={() => setEnteredAmount(moneyInputText(lastCountedMinor, currency, format))}
-        >
-          <Text>Use the last counted cash ({formatMoney({ amount: lastCountedMinor, currency })})</Text>
-        </Button>
+      {([
+        ['open-register-chip-configured', 'register.float_default_chip', configuredFloatMinor],
+        ['open-register-chip-last', 'register.float_last_chip', register.blind ? null : lastCountedMinor],
+      ] as const).map(([testID, label, value]) => {
+        if (value == null) return null;
+        const selected = countedMinor === value;
+        return (
+          <Pressable key={testID} testID={testID} accessibilityRole="button" aria-pressed={selected}
+            className={cn('min-h-11 items-center justify-center rounded-full px-3', selected ? 'bg-primary' : 'bg-accent')}
+            onPress={() => {
+              setEnteredAmount(moneyInputText(value, currency, format));
+              setFromChip(true);
+            }}
+          >
+            <Text className={selected ? 'text-primary-foreground' : 'text-foreground'}>
+              {t(label, { amount: formatMoney({ amount: value, currency }) })}
+            </Text>
+          </Pressable>
+        );
+      })}
+      {keypad && (
+        <Keypad testID="open-register-keypad" rows={decimalRows(digits, separator)}
+          onPress={(key) => {
+            setEnteredAmount(typeDecimal(fromChip ? '' : enteredAmount ?? '', key, digits, separator, format));
+            setFromChip(false);
+          }}
+        />
       )}
       {expectedFloatMinor !== null && valid && countedMinor !== expectedFloatMinor && (
-        <Text testID="opening-variance">
-          {formatMoney({ amount: countedMinor - expectedFloatMinor, currency })} vs the expected float
+        <Text testID="opening-variance" className="text-muted-foreground">
+          {t('register.opening_variance', { amount: formatMoney({ amount: countedMinor - expectedFloatMinor, currency }) })}
         </Text>
       )}
       {!!error && <Text className="text-destructive">{error}</Text>}
       <Button testID="open-register-button" className="min-h-14" disabled={busy || !valid} onPress={open}>
-        <Text>{busy ? 'Opening…' : 'Open register'}</Text>
+        <Text>{busy ? t('register.opening') : t('register.open_register')}</Text>
       </Button>
+      {lastClosure && (onLastClosure ? (
+        <Pressable {...closureRowProps} accessibilityRole="button" onPress={onLastClosure}>
+          <ChevronRightIcon size={16} className="text-muted-foreground" />
+          {closureTexts}
+        </Pressable>
+      ) : <View {...closureRowProps}>{closureTexts}</View>)}
     </View>
   );
 }
