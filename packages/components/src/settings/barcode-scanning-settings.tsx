@@ -13,6 +13,7 @@
 import { useState } from 'react';
 import { View } from 'react-native';
 import type { DeviceScanControls, ScannerProfile, TraceAnalysis } from '@tallyui/pos';
+import { useT } from '../i18n';
 import { CheckIcon } from '../ui/icon/check-icon';
 import { ExternalLinkIcon } from '../ui/icon/external-link-icon';
 import { Button } from '../ui/button';
@@ -136,37 +137,38 @@ function TextField({ testID, label, value, onValue }: {
   );
 }
 
-const THRESHOLD = 'Barcode Average Time Input Threshold (ms)';
-const MIN_CHARS = 'Barcode Minimum Length';
-const PREFIX = 'Barcode Scanner Prefix';
-const SUFFIX = 'Barcode Scanner Suffix';
+const THRESHOLD = 'barcode_scanning.threshold';
+const MIN_CHARS = 'barcode_scanning.min_chars';
+const PREFIX = 'barcode_scanning.prefix';
+const SUFFIX = 'barcode_scanning.suffix';
 
 export function BarcodeScanningSettings({ values, onChange, className, sound, inputSources, test }: BarcodeScanningSettingsProps) {
+  const t = useT();
   const analysis = test?.analysis;
   const avg = analysis ? Math.round(analysis.avgGapMs) : 0;
   return (<>
-    <SettingsGroup title="Scanning" className={className}>
-      <SettingsRow label={THRESHOLD} action={(
-        <CountField testID="settings-barcode-threshold" label={THRESHOLD} value={values.threshold}
+    <SettingsGroup title={t('barcode_scanning.scanning')} className={className}>
+      <SettingsRow label={t(THRESHOLD)} action={(
+        <CountField testID="settings-barcode-threshold" label={t(THRESHOLD)} value={values.threshold}
           onValue={(threshold) => onChange({ threshold })} />
       )} />
-      <SettingsRow label={MIN_CHARS} action={(
-        <CountField testID="settings-barcode-min-chars" label={MIN_CHARS} value={values.minChars}
+      <SettingsRow label={t(MIN_CHARS)} action={(
+        <CountField testID="settings-barcode-min-chars" label={t(MIN_CHARS)} value={values.minChars}
           onValue={(minChars) => onChange({ minChars })} />
       )} />
-      <SettingsRow label={PREFIX} action={(
-        <TextField testID="settings-barcode-prefix" label={PREFIX} value={values.prefix}
+      <SettingsRow label={t(PREFIX)} action={(
+        <TextField testID="settings-barcode-prefix" label={t(PREFIX)} value={values.prefix}
           onValue={(prefix) => onChange({ prefix })} />
       )} />
-      <SettingsRow label={SUFFIX} action={(
-        <TextField testID="settings-barcode-suffix" label={SUFFIX} value={values.suffix}
+      <SettingsRow label={t(SUFFIX)} action={(
+        <TextField testID="settings-barcode-suffix" label={t(SUFFIX)} value={values.suffix}
           onValue={(suffix) => onChange({ suffix })} />
       )} />
     </SettingsGroup>
     {sound && <BarcodeSoundSection {...sound} />}
     {inputSources && <BarcodeInputSources {...inputSources} />}
     {test && (
-      <SettingsGroup title="Barcode Scanning Test">
+      <SettingsGroup title={t('barcode_scanning.test_title')}>
         {test.capture}
         {analysis && test.keys && <BarcodeTimingChart analysis={analysis} keys={test.keys} threshold={values.threshold} />}
         {analysis && (
@@ -175,41 +177,41 @@ export function BarcodeScanningSettings({ values, onChange, className, sound, in
               <>
                 <View className="flex-row items-center gap-2">
                   <CheckIcon className="text-success" />
-                  <Text testID="barcode-test-headline">{`Detected as a scan → ${analysis.code}`}</Text>
+                  <Text testID="barcode-test-headline">{t('barcode_scanning.detected', { code: analysis.code })}</Text>
                 </View>
                 <Text testID="barcode-test-detail" className="text-sm text-muted-foreground">
-                  {`Average keystroke gap ${avg}ms, under the ${values.threshold}ms threshold`}
+                  {t('barcode_scanning.detected_detail', { avg, threshold: values.threshold })}
                 </Text>
               </>
             ) : analysis.nearMiss ? (
               <Notice tone="warning" testID="barcode-test-headline"
-                title={`Treated as typing — average gap ${avg}ms is above your ${values.threshold}ms threshold`} />
+                title={t('barcode_scanning.near_miss', { avg, threshold: values.threshold })} />
             ) : !Number.isFinite(analysis.avgGapMs) ? (
               <Text testID="barcode-test-headline">
-                Treated as typing — only one key pressed, so there are no gaps to measure
+                {t('barcode_scanning.single_key')}
               </Text>
             ) : (
               <Text testID="barcode-test-headline">
-                {`Treated as typing (average gap ${avg}ms) — correctly ignored`}
+                {t('barcode_scanning.ignored', { avg })}
               </Text>
             )}
             {analysis.suggestions.map((s) => (
               <Notice key={s.kind} tone="info" testID={`barcode-test-suggestion-${s.kind}`}
                 title={s.kind === 'raise-threshold'
-                  ? `Raise threshold to ${s.value}ms — your scanner averages ${avg}ms`
+                  ? t('barcode_scanning.raise_threshold', { value: s.value, avg })
                   : s.kind === 'lower-min-chars'
-                    ? `Lower minimum length to ${s.value} — this code is ${s.value} characters`
-                    : `Strip leading "${s.value}" — set it as your prefix`}
-                actions={[{ label: 'Apply', onPress: () => onChange(s.settings), testID: `barcode-test-apply-${s.kind}` }]} />
+                    ? t('barcode_scanning.lower_min_chars', { value: s.value })
+                    : t('barcode_scanning.set_prefix', { value: s.value })}
+                actions={[{ label: t('common.apply'), onPress: () => onChange(s.settings), testID: `barcode-test-apply-${s.kind}` }]} />
             ))}
             {analysis.shiftMangled && (
-              <Notice tone="warning" testID="barcode-test-shift" title="Scanner is sending Shift as separate keys">
-                <Text>Reconfigure it to a US-keyboard / no-modifier mode.</Text>
+              <Notice tone="warning" testID="barcode-test-shift" title={t('barcode_scanning.shift_title')}>
+                <Text>{t('barcode_scanning.shift_body')}</Text>
               </Notice>
             )}
             {analysis.trailingEnter && (
               <Text testID="barcode-test-trailing-enter" className="text-sm text-muted-foreground">
-                Trailing Enter detected and ignored — no suffix needed
+                {t('barcode_scanning.trailing_enter')}
               </Text>
             )}
           </View>
@@ -219,7 +221,7 @@ export function BarcodeScanningSettings({ values, onChange, className, sound, in
           <View className="px-4 pb-4">
             <Button testID="barcode-test-troubleshooting-link" variant="link" size="sm" role="link" className="h-11 self-start gap-1 px-0"
               onPress={test.onOpenTroubleshooting}>
-              <Text className="text-xs">Troubleshooting guide</Text>
+              <Text className="text-xs">{t('barcode_scanning.troubleshooting')}</Text>
               <View aria-hidden className="text-primary"><ExternalLinkIcon size={12} className="text-primary" /></View>
             </Button>
           </View>
