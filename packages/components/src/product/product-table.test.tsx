@@ -5,6 +5,7 @@ import { ConnectorProvider } from '@tallyui/core';
 import { medusaConnector } from '@tallyui/connector-medusa';
 import { ProductTable, type ProductTableProps } from './product-table';
 import { createTestConnector, wooDoc } from '../__tests__/helpers';
+import { ChevronUpIcon, ChevronDownIcon } from '../ui';
 
 const connector = createTestConnector('woo');
 const items = [
@@ -18,6 +19,12 @@ const table = (props: Partial<ProductTableProps> = {}) => (
   </ConnectorProvider>
 );
 const rowIds = () => screen.getAllByTestId(/^product-row-/).map((row) => row.getAttribute('data-testid'));
+const glyph = (Icon: typeof ChevronUpIcon) => {
+  const { container, unmount } = render(<Icon size={14} />);
+  const html = container.querySelector('svg')?.innerHTML;
+  unmount();
+  return html;
+};
 
 afterEach(() => cleanup());
 
@@ -48,6 +55,7 @@ describe('ProductTable', () => {
   });
 
   it('cycles Name through ascending, descending and original order', () => {
+    expect(glyph(ChevronUpIcon)).not.toBe(glyph(ChevronDownIcon));
     const onSortChange = vi.fn();
     render(table({ items: [items[1], items[0], items[2]], onSortChange }));
     const button = screen.getByTestId('product-table-sort-name');
@@ -58,12 +66,14 @@ describe('ProductTable', () => {
     expect(head.getAttribute('aria-sort')).toBe('ascending');
     expect(button.textContent).toBe('Name');
     expect(screen.getByTestId('product-table-sort-name-asc').querySelector('svg')).toBeTruthy();
+    expect(screen.getByTestId('product-table-sort-name-asc').querySelector('svg')?.innerHTML).toBe(glyph(ChevronUpIcon));
     expect(screen.queryByTestId('product-table-sort-name-desc')).toBeNull();
     fireEvent.click(button);
     expect(rowIds()).toEqual(['product-row-1', 'product-row-2', 'product-row-3']);
     expect(head.getAttribute('aria-sort')).toBe('descending');
     expect(button.textContent).toBe('Name');
     expect(screen.getByTestId('product-table-sort-name-desc').querySelector('svg')).toBeTruthy();
+    expect(screen.getByTestId('product-table-sort-name-desc').querySelector('svg')?.innerHTML).toBe(glyph(ChevronDownIcon));
     expect(screen.queryByTestId('product-table-sort-name-asc')).toBeNull();
     fireEvent.click(button);
     expect(rowIds()).toEqual(['product-row-2', 'product-row-1', 'product-row-3']);
