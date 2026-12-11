@@ -143,7 +143,7 @@ export function ProductEditSheet({ doc, edit, traits, open, onOpenChange, contex
   const rowNotice = (field: ProductEditField, show = true) => {
     if (!target || !notice || notice === readNotice || notice.field !== field || !show) return null;
     const tone = notice.kind === 'already' ? 'info' : notice.kind === 'conflict' ? 'warning' : 'bad';
-    return <Notice tone={tone} testID={id(`notice-${field}`)} title={productEditNoticeText(notice, describe)}
+    return <Notice tone={tone} testID={id(`notice-${field}`)} title={productEditNoticeText(t, notice, describe)}
       actions={[{ label: t('product_edit.dismiss'), testID: id(`notice-${field}-dismiss`), onPress: () => edit.dismiss(target) }]} />;
   };
   /** A read-only catalogue row: the stored value (when the doc has one), then why it cannot be edited here. */
@@ -320,7 +320,7 @@ export function ProductEditSheet({ doc, edit, traits, open, onOpenChange, contex
         <DialogTitle className="flex-1">{t('product_edit.title', { name })}</DialogTitle>
         {phase === 'reading' || phase === 'saving' ? <ActivityIndicator size="small" testID={id('busy')} /> : null}
       </DialogHeader>
-      {readNotice && target ? <Notice tone="bad" testID={id('read-notice')} className="mx-4" title={productEditNoticeText(readNotice, describe)}
+      {readNotice && target ? <Notice tone="bad" testID={id('read-notice')} className="mx-4" title={productEditNoticeText(t, readNotice, describe)}
         actions={[{ label: t('product_edit.read_again'), testID: id('read-again'), primary: true, onPress: () => edit.open(target, 'name') }]} /> : null}
       <RecordTabs testID={id('tabs')} json={doc} tabs={[{
         value: 'edit', label: t('common.edit'),

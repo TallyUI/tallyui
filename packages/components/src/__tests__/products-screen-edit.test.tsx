@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, renderHook, screen, within } from '@testing-library/react';
 import { ConnectorProvider, formatMoney, ProductEditPricesChangedError, type ProductEditSnapshot, type ProductEditTarget } from '@tallyui/core';
 import { medusaConnector, medusaProductTraits } from '@tallyui/connector-medusa';
 import type { ProductEditCell, ProductEditController } from '@tallyui/pos';
+import { useT } from '../i18n';
 import { ProductTable } from '../product/product-table';
 import { productsScreenColumns, useProductsScreenColumns } from '../product/products-screen-columns';
 import { productEditNoticeText } from '../product/products-screen-edit-cells';
@@ -41,6 +42,7 @@ const row = () => within(screen.getByTestId('product-row-tracked'));
 const input = (name: string) => row().getByRole<HTMLInputElement>('textbox', { name });
 const cellOf = (element: HTMLElement) => within(element.closest<HTMLElement>('[role="cell"]')!);
 const change = (element: HTMLElement, value: string) => fireEvent.change(element, { target: { value } });
+const englishT = () => renderHook(() => useT()).result.current;
 
 afterEach(cleanup);
 
@@ -163,17 +165,17 @@ describe('Products screen inline editing', () => {
     const snapshot = { basePrice };
     const describe = () => '€17.50';
     const absent = () => undefined;
-    expect(productEditNoticeText({ kind: 'conflict', field, snapshot }, describe)).toBe('The store has changed this to €17.50. Nothing was saved.');
-    expect(productEditNoticeText({ kind: 'conflict', field, snapshot }, absent)).toBe('The store no longer offers this field. Nothing was saved.');
-    expect(productEditNoticeText({ kind: 'already', field, snapshot }, describe)).toBe('The store already has €17.50.');
-    expect(productEditNoticeText({ kind: 'already', field, snapshot }, absent)).toBe('The store already has this value.');
-    expect(productEditNoticeText({ kind: 'refused', code: 'forbidden', field }, describe)).toBe('This store does not let you edit products.');
-    expect(productEditNoticeText({ kind: 'refused', code: 'not_found', field }, describe)).toBe('This product is no longer in the store.');
-    expect(productEditNoticeText({ kind: 'refused', code: 'invalid', field }, describe)).toBe('The store refused this value. Nothing was saved.');
-    expect(productEditNoticeText({ kind: 'read_failed', field, error: new Error() }, describe)).toBe('Could not read this product from the store.');
+    expect(productEditNoticeText(englishT(), { kind: 'conflict', field, snapshot }, describe)).toBe('The store has changed this to €17.50. Nothing was saved.');
+    expect(productEditNoticeText(englishT(), { kind: 'conflict', field, snapshot }, absent)).toBe('The store no longer offers this field. Nothing was saved.');
+    expect(productEditNoticeText(englishT(), { kind: 'already', field, snapshot }, describe)).toBe('The store already has €17.50.');
+    expect(productEditNoticeText(englishT(), { kind: 'already', field, snapshot }, absent)).toBe('The store already has this value.');
+    expect(productEditNoticeText(englishT(), { kind: 'refused', code: 'forbidden', field }, describe)).toBe('This store does not let you edit products.');
+    expect(productEditNoticeText(englishT(), { kind: 'refused', code: 'not_found', field }, describe)).toBe('This product is no longer in the store.');
+    expect(productEditNoticeText(englishT(), { kind: 'refused', code: 'invalid', field }, describe)).toBe('The store refused this value. Nothing was saved.');
+    expect(productEditNoticeText(englishT(), { kind: 'read_failed', field, error: new Error() }, describe)).toBe('Could not read this product from the store.');
     const error = new ProductEditPricesChangedError(['regular']);
-    expect(productEditNoticeText({ kind: 'unconfirmed', field, error }, describe)).toBe(error.message);
-    expect(productEditNoticeText({ kind: 'unconfirmed', field, error: new Error() }, describe))
+    expect(productEditNoticeText(englishT(), { kind: 'unconfirmed', field, error }, describe)).toBe(error.message);
+    expect(productEditNoticeText(englishT(), { kind: 'unconfirmed', field, error: new Error() }, describe))
       .toBe('The store did not confirm the change. Check it in the store before trying again.');
   });
 
