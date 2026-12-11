@@ -779,9 +779,9 @@ which of these the medusapos and vendurepos demos already show. Merged is not
 the same as adopted: several merged units have not reached a demo yet.
 
 - **Merged:** 1–17, 19–23, 25, 29–31, 33–38, and the line split (#726).
+  34a (#636 deviation) is done: every connector tags its bare fetch sites with `noResponse`: Medusa (#2152, seven sites), WooCommerce (#2153, fifteen), Vendure (two) and Shopify (four) (fix/vendure-shopify-no-response). Sites that turn a rejection into their own error or result stay untagged.
 - **Partly done:**
-  - 28: #609 has no refund, Z or report defaults;
-  - 34a: #636; connector-medusa tags its seven untagged fetch sites (fix/medusa-no-response); Woo, Vendure and Shopify do not yet.
+  - 28: #609 has no refund, Z or report defaults.
 - **Tax exempt:** slices 1–3 merged (#1420, #1422, #1425, #1430). Slice 4,
   the Order details switch and the receipt line, is done.
 - **Not started:** 24 and 40+ (18, 26, 27, 32, 34b, 34c and 39 have merged or are partly merged; see PARITY.md).

@@ -1,3 +1,4 @@
+import { noResponse } from '@tallyui/core';
 import type { ReplicationAdapter } from '@tallyui/core';
 
 export type ShopifyProductCheckpoint = {
@@ -49,7 +50,7 @@ export const shopifyProductReplication: ReplicationAdapter<any, ShopifyProductCh
             'Content-Type': 'application/json',
           },
           signal: context.signal,
-        });
+        }).catch(noResponse);
 
         if (!response.ok) {
           throw new Error(`Shopify API error: ${response.status}`);
