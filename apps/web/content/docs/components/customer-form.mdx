@@ -28,7 +28,7 @@ A structured form with labeled inputs for first name, last name, email, phone, a
 | `values` | `CustomerFormValues` | required | Current form field values |
 | `onChangeField` | `(field: keyof CustomerFormValues, value: string) => void` | required | Called when any field changes |
 | `onSubmit` | `() => void` | --- | Called on submit button press; hides button if omitted |
-| `submitLabel` | `string` | `'Save Customer'` (from the catalogue) | Custom label for the submit button |
+| `submitLabel` | `string` | `customer_form.save_customer` ("Save Customer") | Custom label for the submit button |
 | `showAddress` | `boolean` | `true` | Shows the Address field |
 | `showCompany` | `boolean` | `false` | Shows a Company field after Email and Phone |
 | `taxIds` | `{ value, onChange, types?, saveToCustomer? }` | --- | An opt-in Tax ID section, as WCPOS v2 draws it: Type, ID and Country per row, Remove, and + Tax ID. Rows commit to `onChange` when a Type is picked, a field loses focus or a row is removed; only rows with a type and an ID are sent, and `onChange` returning `false` shows a refusal. `types` makes Type a picker; `saveToCustomer` adds an "Also save to the customer" checkbox. Absent: no section |
