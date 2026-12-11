@@ -6,7 +6,7 @@ import { buildReceiptData, isCarriedCouponLabel, noteDelivery, type ReceiptData,
 import type { PosOrder } from '@tallyui/pos';
 import { injectPrintStyle } from './print-style';
 import { discountLabel } from './discount-form';
-import { NOTE_NOT_SENT, orderReference } from './order-reference';
+import { orderReference } from './order-reference';
 import { useT } from '../i18n';
 
 const defaultFormatDate = (iso: string) => new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso));
@@ -109,7 +109,7 @@ export function Receipt(props: ReceiptProps) {
       <Text className="text-foreground">{receipt.footer.note}</Text>
       {/* ADR-083 condition 2: for the cashier, so it is not printed. */}
       {receipt.footer.noteNotSent || (posOrder !== undefined && noteDelivery(posOrder) === 'not_sent')
-        ? <View dataSet={{ print: 'hide' }}><Text testID="receipt-note-not-sent" className="text-destructive">{NOTE_NOT_SENT}</Text></View> : null}
+        ? <View dataSet={{ print: 'hide' }}><Text testID="receipt-note-not-sent" className="text-destructive">{t('common.note_not_sent')}</Text></View> : null}
     </View> : null}
     {footerSlot ? <View testID="receipt-footer" className="mt-3 items-center border-t border-dashed border-border pt-3">{footerSlot}</View> : null}
     {actions === false ? null : <View dataSet={{ print: 'hide' }} className="flex-row gap-4">

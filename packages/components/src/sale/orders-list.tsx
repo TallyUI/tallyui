@@ -3,7 +3,7 @@ import { Pressable, ScrollView, Text, View } from 'react-native';
 import { terminalRefundOwedMinor } from '@tallyui/pos';
 import { useFormatMoney, useOptionalConnector, knownWarnings, type SettleOutcome } from '@tallyui/core';
 import { canCancelOnStore, canPayRestOnStore, canReverseOnStore, captureNotPaid, extrasNotSent, isRequeueableOrder, needsAdminReasonOf, needsAttention, noteDelivery, refundDueOf, REOPENABLE_CODES, settledOnStore, storeOrderLeft, TILL_SESSION_CLOSED, tillPayments, unrecordedLegs, UPDATE_UNSENDABLE, type OutboxState, type PosOrder, type ReopenRefusal } from '@tallyui/pos';
-import { downloadableNotSent, META_NOT_SENT, NOTE_NOT_SENT, orderReference, TAX_IDS_NOT_SENT, virtualNotSent } from './order-reference';
+import { orderReference } from './order-reference';
 import { shortTime } from './since-text';
 import { ConfirmDialog } from '../ui/confirm-dialog';
 import { useT } from '../i18n';
@@ -163,29 +163,34 @@ export function OrderSyncNotices({ order, stuck, children, retryLabel }: OrderSy
     {/* What the store had recorded at the refusal, not the order's state now. */}
     {left && !settledText ? <Text testID={`order-left-on-store-${order.id}`} className="text-destructive">
       {left.recordedMinor === 0
-        ? `Order #${left.reference} was left pending on the online store. Nothing was paid there.`
-        : `Order #${left.reference} was left part paid on the online store: ${formatMoney({ amount: left.recordedMinor, currency: order.currency })} of ${formatMoney({ amount: order.totalMinor, currency: order.currency })}.`}
+        ? t('orders.left_pending', { reference: left.reference })
+        : t('orders.left_part_paid', { reference: left.reference, recorded: formatMoney({ amount: left.recordedMinor, currency: order.currency }), total: formatMoney({ amount: order.totalMinor, currency: order.currency }) })}
     </Text> : null}
     {addedText ? <Text testID={`order-settlement-${order.id}`} className="text-destructive">{addedText}</Text> : null}
     {/* A late sale (ADR-032) needs no Retry of its own; a rejected one still gets its Retry below. */}
-    {order.lateSessionId !== undefined ? <Text className="text-foreground">Taken after the register closed. It is not in that register's closure.</Text> : null}
-    {order.countedInClosureOf !== undefined ? <Text className="text-foreground">Recorded after the register closed. Its payment is in that register's closure.</Text> : null}
+    {order.lateSessionId !== undefined ? <Text className="text-foreground">{t('orders.late_not_in_closure')}</Text> : null}
+    {order.countedInClosureOf !== undefined ? <Text className="text-foreground">{t('orders.counted_in_closure')}</Text> : null}
     {order.localWarnings?.map((warning, index) => <Text key={index} className="text-foreground">
       {warning.code === 'customer_omitted'
-        ? `The customer's ${warning.field} couldn't be sent to the store, so the order isn't linked to them.`
-        : "The terminal's payment reference couldn't be kept; the payment is recorded without it."}
+        ? t('orders.customer_field_not_sent', { field: warning.field })
+        : t('orders.payment_reference_not_kept')}
     </Text>)}
-    {noteDelivery(order) === 'not_sent' ? <Text testID={`order-note-not-sent-${order.id}`} className="text-foreground">{NOTE_NOT_SENT}</Text> : null}
-    {extras.taxIds ? <Text testID={`order-tax-ids-not-sent-${order.id}`} className="text-foreground">{TAX_IDS_NOT_SENT}</Text> : null}
-    {extras.meta ? <Text testID={`order-meta-not-sent-${order.id}`} className="text-foreground">{META_NOT_SENT}</Text> : null}
+    {/* A note that went below order.create 7 (ADR-083 condition 2); the receipt says the same sentence. */}
+    {noteDelivery(order) === 'not_sent' ? <Text testID={`order-note-not-sent-${order.id}`} className="text-foreground">{t('common.note_not_sent')}</Text> : null}
+    {/* A sale's tax ids or custom fields that went below order.create 12 (ADR-092 condition 1). */}
+    {extras.taxIds ? <Text testID={`order-tax-ids-not-sent-${order.id}`} className="text-foreground">{t('orders.tax_ids_not_sent')}</Text> : null}
+    {extras.meta ? <Text testID={`order-meta-not-sent-${order.id}`} className="text-foreground">{t('orders.meta_not_sent')}</Text> : null}
     {extras.skuLineIds.length ? <Text testID={`order-sku-not-sent-${order.id}`} className="text-foreground">
-      {((ids) => `The edited ${ids.length === 1 ? 'SKU' : 'SKUs'} of ${order.lines.filter((line) => ids.includes(line.id)).map((line) => line.name).join(', ')} couldn't be sent to the store.`)(extras.skuLineIds)}
+      {((ids) => t(ids.length === 1 ? 'orders.sku_not_sent_single' : 'orders.sku_not_sent_several', {
+        names: order.lines.filter((line) => ids.includes(line.id)).map((line) => line.name).join(', '),
+      }))(extras.skuLineIds)}
     </Text> : null}
+    {/* A custom line's virtual or downloadable fact that went below order.create 14 (ADR-099). */}
     {extras.virtualLineIds.length ? <Text testID={`order-virtual-not-sent-${order.id}`} className="text-foreground">
-      {virtualNotSent(order.lines.filter((line) => extras.virtualLineIds.includes(line.id)).map((line) => line.name))}
+      {t('orders.virtual_not_sent', { names: order.lines.filter((line) => extras.virtualLineIds.includes(line.id)).map((line) => line.name).join(', ') })}
     </Text> : null}
     {extras.downloadableLineIds.length ? <Text testID={`order-downloadable-not-sent-${order.id}`} className="text-foreground">
-      {downloadableNotSent(order.lines.filter((line) => extras.downloadableLineIds.includes(line.id)).map((line) => line.name))}
+      {t('orders.downloadable_not_sent', { names: order.lines.filter((line) => extras.downloadableLineIds.includes(line.id)).map((line) => line.name).join(', ') })}
     </Text> : null}
     {children}
     {knownWarnings(order.warnings).filter((warning) => warning.code !== 'register_session_unknown').map((warning, index) => <View key={index} className="border-l-4 border-warning pl-2"><Text className="text-foreground">
