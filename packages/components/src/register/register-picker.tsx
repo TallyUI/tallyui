@@ -17,9 +17,9 @@ export interface RegisterPickerRegister {
   status?: 'open' | 'counting' | 'closed';
   /** Who holds that state: the cashier who opened the open session, or who is counting it. */
   actor?: string;
-  /** When the open session started: an ISO 8601 string or epoch milliseconds. */
+  /** When the open session started: an ISO 8601 string with an offset (`Z` or `±hh:mm`; one without is read as device-local time) or epoch milliseconds. Empty or unparseable reads as absent. */
   openedAt?: string | number;
-  /** The register's last closure, shown on a closed row. `closedAt` is ISO 8601 or epoch milliseconds. */
+  /** The register's last closure, shown on a closed row; `closedAt` takes the same forms as `openedAt`. No `number`: the row reads just "Closed". */
   lastClosure?: { number: number | string; closedAt?: string | number };
 }
 

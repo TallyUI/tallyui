@@ -31,7 +31,7 @@ The status line shows the register's live state when the app passes `status`, as
 | `'open'` | Open since 9:02 AM · Amy Okafor (the time is `openedAt` in the device's own format; just Open without `openedAt`) |
 | `'counting'` | Counting · Sam Lee |
 | `'closed'` | Closed · last closure #41, Dec 10 (the date is `lastClosure.closedAt`; Closed alone without `lastClosure`). `actor` is not shown |
-| not set | Not opened, with no dot |
+| not set, or any other value | Not opened, with no dot |
 
 Each part after the state is shown only when the app passes it.
 
@@ -53,9 +53,9 @@ interface RegisterPickerRegister {
   status?: 'open' | 'counting' | 'closed';
   /** Who holds that state: the cashier who opened the open session, or who is counting it. */
   actor?: string;
-  /** When the open session started: an ISO 8601 string or epoch milliseconds. */
+  /** When the open session started: an ISO 8601 string with an offset (`Z` or `±hh:mm`; one without is read as device-local time) or epoch milliseconds. Empty or unparseable reads as absent. */
   openedAt?: string | number;
-  /** The register's last closure, shown on a closed row. */
+  /** The register's last closure, shown on a closed row; `closedAt` takes the same forms as `openedAt`. No `number`: the row reads just "Closed". */
   lastClosure?: { number: number | string; closedAt?: string | number };
 }
 ```
