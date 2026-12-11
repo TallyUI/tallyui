@@ -2,6 +2,7 @@ import { useState, type JSX } from 'react';
 import { ScrollView, View } from 'react-native';
 import { minorUnitDigits, useFormatMoney, type Correction } from '@tallyui/core';
 import { countVariance, settledOf, varianceText, type StoreClosureState } from '@tallyui/pos';
+import { useT } from '../i18n';
 import { errorText } from '../lib/error-text';
 import { tenderLabel, varianceWord } from '../register/register-count';
 import { Button } from '../ui/button';
@@ -27,7 +28,8 @@ export interface ClosurePanelProps {
 }
 
 const correctionLabels: Record<Correction['type'], string> = {
-  recount: 'Recount', late_sale: 'Late sale', late_refund: 'Late refund', late_movement: 'Late movement',
+  recount: 'closure_panel.correction_recount', late_sale: 'closure_panel.correction_late_sale',
+  late_refund: 'closure_panel.correction_late_refund', late_movement: 'closure_panel.correction_late_movement',
 };
 
 function defaultFormatDate(iso: string) {
@@ -36,6 +38,7 @@ function defaultFormatDate(iso: string) {
 }
 
 export function ClosurePanel({ state, currency, online, onRecount, onPrint, onClose, scope }: ClosurePanelProps): JSX.Element {
+  const t = useT();
   const { closure } = state;
   const [busy, setBusy] = useState(false);
   const [printError, setPrintError] = useState('');
@@ -53,11 +56,12 @@ export function ClosurePanel({ state, currency, online, onRecount, onPrint, onCl
     const recordedVariance = closure.variance?.cash ?? countVariance(recorded, closure.expected?.cash ?? 0);
     const result = varianceText(recordedVariance, digits, formatMajor, varianceWord);
     const recounts = corrections.filter((correction) => correction.type === 'recount').length;
-    const after = recounts > 0 ? `${recounts} ${recounts === 1 ? 'recount' : 'recounts'}` : 'a late sale, refund or movement';
-    notice = `Recorded ${money(recorded)} · ${result}. Settled at ${money(settled.counted.cash ?? 0)} after ${after}.`;
+    notice = recounts > 0
+      ? t('closure_panel.settled_recounts', { count: recounts, recorded: money(recorded), result, settled: money(settled.counted.cash ?? 0) })
+      : t('closure_panel.settled_late', { recorded: money(recorded), result, settled: money(settled.counted.cash ?? 0) });
   }
 
-  const failed = 'Printing failed. Try again.';
+  const failed = t('closure_panel.print_failed');
   const print = async () => {
     if (!onPrint) return;
     setBusy(true);
@@ -75,18 +79,18 @@ export function ClosurePanel({ state, currency, online, onRecount, onPrint, onCl
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent side="right" testID="closure-panel" className="max-w-2xl">
         <DialogHeader>
-          <DialogTitle testID="closure-panel-title">{closure ? `Closure #${closure.number}` : 'Closure'}</DialogTitle>
+          <DialogTitle testID="closure-panel-title">{closure ? t('closure_panel.title', { number: closure.number }) : t('closure_panel.title_empty')}</DialogTitle>
           {scope && <DialogDescription testID="closure-panel-scope">{scope}</DialogDescription>}
         </DialogHeader>
         <ScrollView testID="closure-panel-body" className="flex-1">
-          {state.loading && !closure && <Text testID="closure-panel-loading">Loading…</Text>}
+          {state.loading && !closure && <Text testID="closure-panel-loading">{t('closure_panel.loading')}</Text>}
           {state.error !== undefined && (
             <>
               <Text testID="closure-panel-error" className="text-destructive">{errorText(state.error)}</Text>
-              <Button testID="closure-panel-retry" variant="outline" className="min-h-11" onPress={() => void state.refetch()}><Text>Retry</Text></Button>
+              <Button testID="closure-panel-retry" variant="outline" className="min-h-11" onPress={() => void state.refetch()}><Text>{t('common.retry')}</Text></Button>
             </>
           )}
-          {!state.loading && state.error === undefined && !closure && <Text testID="closure-panel-empty">No closure to show</Text>}
+          {!state.loading && state.error === undefined && !closure && <Text testID="closure-panel-empty">{t('closure_panel.empty')}</Text>}
           {settled && (
             <View testID="closure-panel-figures" className="gap-3">
               {tenders.includes('cash') && (() => {
@@ -99,14 +103,14 @@ export function ClosurePanel({ state, currency, online, onRecount, onPrint, onCl
                 return (
                   <View key="cash" className="gap-3">
                     <View className="items-center gap-1">
-                      <Text testID="closure-panel-variance-eyebrow" className="text-muted-foreground text-xs font-semibold uppercase">{`Variance · ${word}`}</Text>
+                      <Text testID="closure-panel-variance-eyebrow" className="text-muted-foreground text-xs font-semibold uppercase">{t('closure_panel.variance_eyebrow', { word })}</Text>
                       <Text testID="closure-panel-variance-cash" className={`text-4xl font-bold tabular-nums text-center ${tone}`}>{signed}</Text>
                     </View>
                     <View className="flex-row gap-2">
-                      {([['Counted', 'closure-panel-counted-cash', countedMinor], ['Expected', 'closure-panel-expected-cash', expectedMinor]] as const).map(
-                        ([label, testID, minor]) => (
+                      {([['closure_panel.counted', 'closure-panel-counted-cash', countedMinor], ['closure_panel.expected', 'closure-panel-expected-cash', expectedMinor]] as const).map(
+                        ([labelKey, testID, minor]) => (
                           <View key={testID} className="border-border flex-1 rounded-lg border px-3 py-2.5">
-                            <Text className="text-muted-foreground text-sm">{label}</Text>
+                            <Text className="text-muted-foreground text-sm">{t(labelKey)}</Text>
                             <Text testID={testID} className="text-xl font-bold tabular-nums">{money(minor)}</Text>
                           </View>
                         ),
@@ -122,8 +126,8 @@ export function ClosurePanel({ state, currency, online, onRecount, onPrint, onCl
                 return (
                   <View key={tender} className="gap-1">
                     <Text className="text-muted-foreground text-xs font-semibold">{tenderLabel(tender)}</Text>
-                    <Text testID={`closure-panel-counted-${tender}`} className="min-h-11 tabular-nums">{`Counted ${money(countedMinor)}`}</Text>
-                    <Text testID={`closure-panel-expected-${tender}`} className="min-h-11 tabular-nums">{`Expected ${money(expectedMinor)}`}</Text>
+                    <Text testID={`closure-panel-counted-${tender}`} className="min-h-11 tabular-nums">{t('closure_panel.counted_amount', { amount: money(countedMinor) })}</Text>
+                    <Text testID={`closure-panel-expected-${tender}`} className="min-h-11 tabular-nums">{t('closure_panel.expected_amount', { amount: money(expectedMinor) })}</Text>
                     <Text testID={`closure-panel-variance-${tender}`} className="min-h-11 tabular-nums">{varianceText(varianceMinor, digits, formatMajor, varianceWord)}</Text>
                   </View>
                 );
@@ -135,11 +139,11 @@ export function ClosurePanel({ state, currency, online, onRecount, onPrint, onCl
           {notice && <Notice testID="closure-panel-settled" tone="warning" title={notice} />}
           {corrections.length > 0 && (
             <>
-              <Text testID="closure-panel-corrections" className="text-muted-foreground text-xs font-semibold uppercase">Corrections</Text>
+              <Text testID="closure-panel-corrections" className="text-muted-foreground text-xs font-semibold uppercase">{t('closure_panel.corrections')}</Text>
               {corrections.map((correction) => (
                 <View key={correction.id} testID={`closure-panel-correction-${correction.id}`}>
-                  <Text className="font-semibold">{correctionLabels[correction.type]}</Text>
-                  <Text>{correction.actor.name}{correction.approver && ` · Approved by ${correction.approver.name}`}</Text>
+                  <Text className="font-semibold">{t(correctionLabels[correction.type])}</Text>
+                  <Text>{correction.actor.name}{correction.approver && ` · ${t('closure_panel.approved_by', { name: correction.approver.name })}`}</Text>
                   {!!correction.reason.trim() && <Text>{correction.reason}</Text>}
                   <Text className="text-muted-foreground">{defaultFormatDate(correction.created_at)}</Text>
                 </View>
@@ -149,16 +153,16 @@ export function ClosurePanel({ state, currency, online, onRecount, onPrint, onCl
         </ScrollView>
         {!!printError && <Text testID="closure-panel-print-error" className="text-destructive">{printError}</Text>}
         <DialogFooter testID="closure-panel-footer" className="flex-row items-center gap-2">
-          {onRecount && !online && <Text testID="closure-panel-recount-offline" className="flex-1 text-sm text-muted-foreground">Connect to recount</Text>}
-          <Button testID="closure-panel-close" variant="outline" className="min-h-11" onPress={onClose}><Text>Close</Text></Button>
+          {onRecount && !online && <Text testID="closure-panel-recount-offline" className="flex-1 text-sm text-muted-foreground">{t('closure_panel.recount_offline')}</Text>}
+          <Button testID="closure-panel-close" variant="outline" className="min-h-11" onPress={onClose}><Text>{t('common.close')}</Text></Button>
           {onPrint && (
             <Button testID="closure-panel-print" variant="outline" className="min-h-11" disabled={busy || !closure} onPress={() => void print()}>
-              <Text>{busy ? 'Printing…' : 'Print closure'}</Text>
+              <Text>{busy ? t('closure_panel.printing') : t('closure_panel.print')}</Text>
             </Button>
           )}
           {onRecount && (
             <Button testID="closure-panel-recount" className="min-h-11" disabled={!online || !closure || state.loading || state.error !== undefined} onPress={onRecount}>
-              <Text>Recount…</Text>
+              <Text>{t('closure_panel.recount')}</Text>
             </Button>
           )}
         </DialogFooter>
