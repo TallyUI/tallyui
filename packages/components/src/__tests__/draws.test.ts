@@ -1,7 +1,7 @@
 import { createElement, type ReactNode } from 'react';
 import { Text } from 'react-native';
 import { expect, it } from 'vitest';
-import { hasNode } from '../lib/has-node';
+import { draws } from '../lib/draws';
 
 it.each<[ReactNode, boolean]>([
   [null, false],
@@ -17,6 +17,6 @@ it.each<[ReactNode, boolean]>([
   [createElement(Text, null, 'x'), true],
   [[], true],
   [['a'], true],
-])('hasNode(%j) returns %s', (value, expected) => {
-  expect(hasNode(value)).toBe(expected);
+])('draws(%j) returns %s', (value, expected) => {
+  expect(draws(value)).toBe(expected);
 });

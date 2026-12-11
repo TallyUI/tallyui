@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { View } from 'react-native';
 import { cn } from '@tallyui/theme';
-import { hasNode } from '../lib/has-node';
+import { draws } from '../lib/draws';
 import { VStack, type VStackProps } from '../ui';
 import { OrderSummaryLine } from './order-summary-line';
 
@@ -59,7 +59,7 @@ export function OrderSummary({
 }: OrderSummaryProps) {
   return (
     <VStack space="none" className={cn('gap-1.5 px-3 py-3', className)} {...props}>
-      {hasNode(header) ? <View className="mb-2">{header}</View> : null}
+      {draws(header) ? <View className="mb-2">{header}</View> : null}
 
       <OrderSummaryLine label="Subtotal" amount={subtotal} />
       {tax && <OrderSummaryLine label={taxLabel} amount={tax} />}
@@ -73,7 +73,7 @@ export function OrderSummary({
         </VStack>
       )}
 
-      {hasNode(footer) ? <View className="mt-2">{footer}</View> : null}
+      {draws(footer) ? <View className="mt-2">{footer}</View> : null}
     </VStack>
   );
 }

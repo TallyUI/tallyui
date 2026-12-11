@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { ScrollView, Text, View, type ViewProps } from 'react-native';
 
 import { cn } from '@tallyui/theme';
-import { hasNode } from '../lib/has-node';
+import { draws } from '../lib/draws';
 
 import { Button } from '../ui/button';
 import { ConfirmDialog } from '../ui/confirm-dialog';
@@ -106,7 +106,7 @@ export function OrderDetail({
   ...viewProps
 }: OrderDetailProps) {
   const [deleteOpen, setDeleteOpen] = useState(false);
-  const hostActions = hasNode(actions);
+  const hostActions = draws(actions);
   const parts = meta?.filter(part => typeof part === 'string' ? part : part.text);
   const metaLine = parts?.length ? (
     <Text testID="order-detail-meta" className="text-xs text-muted-foreground">
@@ -125,7 +125,7 @@ export function OrderDetail({
           <View testID="order-detail-meta-row" className="flex-row items-center gap-2">{metaLine}{metaAccessory}</View>
         ) : metaLine}
 
-        {hasNode(customerSlot) ? <View className="border-b border-border pb-3">{customerSlot}</View> : null}
+        {draws(customerSlot) ? <View className="border-b border-border pb-3">{customerSlot}</View> : null}
 
         <View className="gap-1">
           <Text className="text-xs font-semibold text-muted-foreground">Items</Text>
@@ -199,8 +199,8 @@ export function OrderDetail({
           </View>
         </View>
 
-        {hasNode(paymentSlot) ? <View className="border-t border-border pt-3">{paymentSlot}</View> : null}
-        {hasNode(footerSlot) ? <View className="border-t border-border pt-3">{footerSlot}</View> : null}
+        {draws(paymentSlot) ? <View className="border-t border-border pt-3">{paymentSlot}</View> : null}
+        {draws(footerSlot) ? <View className="border-t border-border pt-3">{footerSlot}</View> : null}
       </View>
     </ScrollView>
   );

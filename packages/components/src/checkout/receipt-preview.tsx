@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { Text, View, type ViewProps } from 'react-native';
 
 import { cn } from '@tallyui/theme';
-import { hasNode } from '../lib/has-node';
+import { draws } from '../lib/draws';
 
 export interface ReceiptItem {
   name: string;
@@ -34,7 +34,7 @@ export function ReceiptPreview({
 }: ReceiptPreviewProps) {
   return (
     <View className={cn('rounded-lg border border-border bg-card p-4', className)} {...viewProps}>
-      {hasNode(headerSlot) ? <View className="mb-3 items-center border-b border-dashed border-border pb-3">{headerSlot}</View> : null}
+      {draws(headerSlot) ? <View className="mb-3 items-center border-b border-dashed border-border pb-3">{headerSlot}</View> : null}
 
       <View className="gap-1">
         {items.map((item, i) => (
@@ -73,7 +73,7 @@ export function ReceiptPreview({
         </View>
       )}
 
-      {hasNode(footerSlot) ? <View className="mt-3 items-center border-t border-dashed border-border pt-3">{footerSlot}</View> : null}
+      {draws(footerSlot) ? <View className="mt-3 items-center border-t border-dashed border-border pt-3">{footerSlot}</View> : null}
     </View>
   );
 }

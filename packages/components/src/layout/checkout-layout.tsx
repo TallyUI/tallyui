@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { ScrollView, View, useWindowDimensions, type ViewProps } from 'react-native';
 
 import { cn } from '@tallyui/theme';
-import { hasNode } from '../lib/has-node';
+import { draws } from '../lib/draws';
 
 export interface CheckoutLayoutProps extends Omit<ViewProps, 'children'> {
   summarySlot: ReactNode;
@@ -27,7 +27,7 @@ export function CheckoutLayout({
 
   return (
     <View className={cn('flex-1 bg-background', className)} {...viewProps}>
-      {hasNode(headerSlot) ? <View className="border-b border-border">{headerSlot}</View> : null}
+      {draws(headerSlot) ? <View className="border-b border-border">{headerSlot}</View> : null}
 
       {layout === 'split' ? (
         <View className="flex-1 flex-row">
