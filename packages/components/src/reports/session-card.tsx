@@ -56,13 +56,13 @@ export function SessionCard({ session, currency, timezone, blind, cashierId, onP
         {!blind && session.expectedMinor !== undefined && (
           <View className="items-end">
             <Text testID="session-expected" className="tabular-nums">{formatMoney({ amount: session.expectedMinor, currency })}</Text>
-            <Text className="text-xs text-muted-foreground">Expected</Text>
+            <Text className="text-xs text-muted-foreground">{t('session_card.expected')}</Text>
           </View>
         )}
         {onPrintXReport && (
           <Button testID="reports-session-print" variant="outline" size="sm" className="min-h-11"
             disabled={blind || printing} onPress={() => void print()}>
-            <Text>Print X-report</Text>
+            <Text>{t('session_card.print_x_report')}</Text>
           </Button>
         )}
       </>}>
@@ -71,11 +71,11 @@ export function SessionCard({ session, currency, timezone, blind, cashierId, onP
           <Text className="shrink">{`${session.status === 'counting' ? t('register.status_counting') : t('register.status_open')} · ${session.registerName}`}</Text>
         </View>
         <Text className="text-sm text-muted-foreground">
-          {`since ${time.format(new Date(session.openedAt))} · ${session.openedByName ?? 'Cashier'}`}
-          {session.sales !== undefined && ` · ${session.sales} ${session.sales === 1 ? 'sale' : 'sales'}`}
+          {t('session_card.since', { time: time.format(new Date(session.openedAt)), cashier: session.openedByName ?? t('session_card.cashier_fallback') })}
+          {session.sales !== undefined && ` · ${t('session_card.sales_count', { count: session.sales })}`}
         </Text>
       </ListRow>
-      {failed && <Text testID="session-print-error" className="text-destructive text-sm">Printing failed. Try again.</Text>}
+      {failed && <Text testID="session-print-error" className="text-destructive text-sm">{t('session_card.print_failed')}</Text>}
     </>
   );
 }
