@@ -32,6 +32,7 @@
   "search": "search-01",
   "settings": "settings-01",
   "support": "message-question",
+  "trash": "delete-02",
   "viewGrid": "grid-view",
   "viewList": "left-to-right-list-bullet",
   "warning": "triangle-alert"
