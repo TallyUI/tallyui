@@ -940,6 +940,7 @@
 	"printer_form.drawer_connector": "Drawer Connector",
 	"printer_form.drawer_pin": "Pin {pin}",
 	"printer_form.set_as_default": "Set as Default",
+	"printer_form.open_drawer_now": "Open drawer",
 	"printer_form.test_print": "Test Print",
 	"printer_form.name_required": "Name is required",
 	"printer_form.address_required": "Address is required",

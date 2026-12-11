@@ -36,6 +36,8 @@ export interface PrinterFormProps {
   onCancel: () => void;
   /** Given, a Test Print button passes the current draft. */
   onTest?: (draft: PrinterFormDraft) => void;
+  /** Given, an Open drawer button passes the current draft, for a drawer kick without printing (v2's Open drawer). */
+  onOpenDrawer?: (draft: PrinterFormDraft) => void;
   /** Connections offered, drawn as Network, Print Dialog, Bluetooth, USB; an edited printer's own kind is always offered. Default network and system. */
   connections?: readonly PrinterConnection[];
   /** Given, Find Printers searches the chosen connection; called synchronously in the press so Web Bluetooth and WebUSB see the gesture. */
@@ -44,7 +46,7 @@ export interface PrinterFormProps {
 }
 
 export function PrinterForm({
-  printer, onSave, onCancel, onTest, connections = DEFAULT_CONNECTIONS, onDiscover, className,
+  printer, onSave, onCancel, onTest, onOpenDrawer, connections = DEFAULT_CONNECTIONS, onDiscover, className,
 }: PrinterFormProps): JSX.Element {
   const t = useT();
   const offered = CONNECTION_LABELS.filter(([kind]) => connections.includes(kind) || printer?.connectionType === kind);
@@ -234,6 +236,12 @@ export function PrinterForm({
       {error !== null && <Text role="alert" testID="printer-form-error" className="text-destructive">{'key' in error ? t(error.key) : error.text}</Text>}
       <View className="flex-row justify-end gap-2">
         <Button variant="outline" testID="printer-form-cancel" onPress={onCancel}><Text>{t('common.cancel')}</Text></Button>
+        {/* As @tallyui/pos canOpenDrawer: the system print dialog cannot fire a drawer. */}
+        {onOpenDrawer && connectionType !== 'system' && (
+          <Button variant="outline" testID="printer-form-drawer-kick" onPress={() => { const value = draft(); if (value) onOpenDrawer(value); }}>
+            <Text>{t('printer_form.open_drawer_now')}</Text>
+          </Button>
+        )}
         {onTest && (
           <Button variant="outline" testID="printer-form-test" onPress={() => { const value = draft(); if (value) onTest(value); }}>
             <Text>{t('printer_form.test_print')}</Text>
