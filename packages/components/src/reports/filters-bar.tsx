@@ -3,7 +3,7 @@
  * status, cashier and register. Port of WCPOS v2 `screens/main/reports/date-button.tsx` and the
  * filter choices in its `LEDGER.md`; copy is v2's English (`core.json`).
  */
-import { useState, type JSX } from 'react';
+import { useState, type JSX, type ReactNode } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import type { DatePreset, DayRange, StoreDay } from '@tallyui/pos';
 import { cn } from '@tallyui/theme';
@@ -34,6 +34,14 @@ export interface SalesFiltersBarProps {
   statusOptions: SalesOption[];
   cashierOptions: SalesOption[];
   registerOptions: SalesOption[];
+  /** The row's right end, as v2's ScopeRow: Print summary or Export CSV. */
+  actions?: ReactNode;
+  /** Rendered straight after the Status choice (after the period when Status is hidden): a host's own chip. */
+  accessory?: ReactNode;
+  /** Leaves the Status choice out, for a screen whose rows have no status (closures). Default false. */
+  hideStatus?: boolean;
+  /** Prefix of every testid in the bar. Default 'sales': `sales-filters`, `sales-filter-period`, `sales-filter-status`, … */
+  testIDPrefix?: string;
 }
 
 const ALL = 'all';
@@ -68,20 +76,27 @@ function ChoiceSelect({ id, value, options, onChange }: {
 
 export function SalesFiltersBar({
   filters, onFiltersChange, timezone, now, earliestDay, statusOptions, cashierOptions, registerOptions,
+  actions, accessory, hideStatus = false, testIDPrefix = 'sales',
 }: SalesFiltersBarProps): JSX.Element {
   return (
-    <View testID="sales-filters" className="flex-row flex-wrap items-start gap-2">
-      <DateRangeMenu testID="sales-filter-period" value={{ preset: filters.preset, range: filters.range }}
+    <View testID={`${testIDPrefix}-filters`} className="flex-row flex-wrap items-start gap-2">
+      <DateRangeMenu testID={`${testIDPrefix}-filter-period`} value={{ preset: filters.preset, range: filters.range }}
         timezone={timezone} now={now} earliestDay={earliestDay}
         onChange={({ preset, range }) => onFiltersChange({ ...filters, preset, range })} />
-      <ChoiceSelect id="sales-filter-status" value={filters.status} options={statusOptions}
-        onChange={(status) => onFiltersChange({ ...filters, status })} />
-      <ChoiceSelect id="sales-filter-cashier" value={filters.cashierId ?? ALL}
+      {!hideStatus && (
+        <ChoiceSelect id={`${testIDPrefix}-filter-status`} value={filters.status} options={statusOptions}
+          onChange={(status) => onFiltersChange({ ...filters, status })} />
+      )}
+      {accessory}
+      <ChoiceSelect id={`${testIDPrefix}-filter-cashier`} value={filters.cashierId ?? ALL}
         options={[{ value: ALL, label: 'Everyone' }, ...cashierOptions]}
         onChange={(value) => onFiltersChange({ ...filters, cashierId: value === ALL ? null : value })} />
-      <ChoiceSelect id="sales-filter-register" value={filters.registerId ?? ALL}
+      <ChoiceSelect id={`${testIDPrefix}-filter-register`} value={filters.registerId ?? ALL}
         options={[{ value: ALL, label: 'All registers' }, ...registerOptions]}
         onChange={(value) => onFiltersChange({ ...filters, registerId: value === ALL ? null : value })} />
+      {actions != null && actions !== false && (
+        <View testID={`${testIDPrefix}-filters-actions`} className="ml-auto shrink-0 items-end">{actions}</View>
+      )}
     </View>
   );
 }

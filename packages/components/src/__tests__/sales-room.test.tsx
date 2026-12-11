@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { Text } from 'react-native';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { formatMoney } from '@tallyui/core';
 import { PortalHost } from '@tallyui/primitives';
@@ -346,5 +347,78 @@ describe('SalesRoom filters', () => {
     choose('sales-filter-cashier', 'u1');
     expect(second.onFiltersChange).toHaveBeenLastCalledWith(expect.objectContaining({ cashierId: 'u1' }));
     expect(screen.getByTestId('sales-filter-cashier').textContent).toBe('Everyone');
+  });
+});
+
+describe('SalesFiltersBar slots', () => {
+  const figures = salesFigures({ orders, range: day, timezone: 'UTC' });
+
+  it('renders actions passed through SalesRoom at the end of the row', () => {
+    setup(figures, { actions: <Text testID="print-summary">Print</Text> });
+    const actions = screen.getByTestId('sales-filters-actions');
+    expect(actions.contains(screen.getByTestId('print-summary'))).toBe(true);
+    expect(screen.getByTestId('sales-filters').lastElementChild).toBe(actions);
+  });
+
+  it('omits the actions wrapper when actions is false', () => {
+    setup(figures, { actions: false });
+    expect(screen.queryByTestId('sales-filters-actions')).toBeNull();
+  });
+
+  it('places the accessory after Status and before the cashier', () => {
+    setup(figures, { accessory: <Text testID="kind-chip">Kind</Text> });
+    const elements = Array.from(screen.getByTestId('sales-filters').querySelectorAll('[data-testid]'));
+    const period = elements.indexOf(screen.getByTestId('sales-filter-period'));
+    const status = elements.indexOf(screen.getByTestId('sales-filter-status'));
+    const accessory = elements.indexOf(screen.getByTestId('kind-chip'));
+    expect(period).toBeGreaterThanOrEqual(0);
+    expect(status).toBeGreaterThan(period);
+    expect(accessory).toBeGreaterThan(status);
+    expect(elements.indexOf(screen.getByTestId('sales-filter-cashier'))).toBeGreaterThan(accessory);
+  });
+
+  it('omits only Status when hidden and still selects a cashier', () => {
+    const { onFiltersChange } = setup(figures, { hideStatus: true, statusOptions: [] });
+    expect(screen.queryByTestId('sales-filter-status')).toBeNull();
+    expect(screen.getByTestId('sales-filter-period')).toBeTruthy();
+    expect(screen.getByTestId('sales-filter-register')).toBeTruthy();
+    fireEvent.click(screen.getByTestId('sales-filter-cashier'));
+    fireEvent.click(screen.getByTestId('sales-filter-cashier-option-u1'));
+    expect(onFiltersChange).toHaveBeenCalledWith({ ...filters, cashierId: 'u1' });
+  });
+
+  it('places the accessory between period and cashier when Status is hidden', () => {
+    setup(figures, { hideStatus: true, accessory: <Text testID="kind-chip">Kind</Text> });
+    const elements = Array.from(screen.getByTestId('sales-filters').querySelectorAll('[data-testid]'));
+    const period = elements.indexOf(screen.getByTestId('sales-filter-period'));
+    const accessory = elements.indexOf(screen.getByTestId('kind-chip'));
+    expect(period).toBeGreaterThanOrEqual(0);
+    expect(accessory).toBeGreaterThan(period);
+    expect(elements.indexOf(screen.getByTestId('sales-filter-cashier'))).toBeGreaterThan(accessory);
+  });
+
+  it('uses the host prefix for the row, filters and cashier options', () => {
+    const { onFiltersChange } = setup(figures, { testIDPrefix: 'closures', actions: <Text>Export</Text> });
+    expect(screen.getByTestId('closures-filters')).toBeTruthy();
+    expect(screen.getByTestId('closures-filter-period')).toBeTruthy();
+    expect(screen.getByTestId('closures-filter-status')).toBeTruthy();
+    expect(screen.getByTestId('closures-filter-register')).toBeTruthy();
+    expect(screen.getByTestId('closures-filters-actions')).toBeTruthy();
+    expect(screen.queryByTestId('sales-filters')).toBeNull();
+    expect(screen.queryByTestId('sales-filter-cashier')).toBeNull();
+    expect(screen.queryByTestId('sales-filter-status')).toBeNull();
+    expect(screen.queryByTestId('sales-filter-register')).toBeNull();
+    expect(screen.queryByTestId('sales-filters-actions')).toBeNull();
+    fireEvent.click(screen.getByTestId('closures-filter-cashier'));
+    fireEvent.click(screen.getByTestId('closures-filter-cashier-option-u1'));
+    expect(onFiltersChange).toHaveBeenCalledWith({ ...filters, cashierId: 'u1' });
+  });
+
+  it('keeps the existing filter testids and omits the actions wrapper by default', () => {
+    setup(figures);
+    expect(screen.queryByTestId('sales-filters-actions')).toBeNull();
+    for (const id of ['sales-filters', 'sales-filter-period', 'sales-filter-status', 'sales-filter-cashier', 'sales-filter-register']) {
+      expect(screen.getByTestId(id)).toBeTruthy();
+    }
   });
 });
