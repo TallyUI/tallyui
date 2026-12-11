@@ -2,4 +2,4 @@
 '@tallyui/components': minor
 ---
 
-`OpenSaleTabs` takes `onOverflowChange(overflowing)`: it is called when the tabs stop fitting the strip and start to scroll, and again when they fit, so a host can change its layout around a crowded strip.
+`OpenSaleTabs` takes `onOverflowChange(overflowing)`: it reports once both the strip and its tabs are measured (`false` when they fit), then on every change, so a host can add a sales-list button beside a crowded strip.
