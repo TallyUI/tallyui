@@ -181,6 +181,7 @@ describe('the amount in the store money format', () => {
 
   it('opens with fifty cents when decimal then five are pressed on a comma keypad', async () => {
     const openSession = mount(COMMA, 'EUR', undefined, { keypad: true });
+    expect(screen.getByTestId('open-register-keypad-key-decimal').textContent).toBe(',');
     fireEvent.click(screen.getByTestId('open-register-keypad-key-decimal'));
     fireEvent.click(screen.getByTestId('open-register-keypad-key-5'));
     expect(field().value).toBe('0,5');
