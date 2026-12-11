@@ -68,6 +68,10 @@ export function SyncStatus({ state, registerState, pluginName, pullNotice }:
   const needsAdmin = stuck?.orders.filter((entry) => needsAdminReasonOf(entry.reason) !== undefined).length ?? 0;
   const backendMissing = state.backendMissing ?? registerState?.backendMissing;
   const tillStuck = registerState?.stuck;
+  // The line the cashier reads while the store keeps answering 404 (OutboxState.backendMissing) and no order is stuck.
+  // The same line once an order is stuck, with the store missing or not; {time} is the real first failure or about the virtual since.
+  // After a restart firstFailedAt is gone (see OutboxState.stuck), so the "about" key names the virtual since.
+  // The line instead when no sale waits but till updates do, and its "since" variant once registerState.stuck is set.
   const backendMissingText = state.pending === 0 && updates > 0
     ? !tillStuck ? t('sync_status.till_updates_missing') : tillStuck.firstFailedAt === undefined
       ? t('sync_status.till_updates_missing_since_about', { time: shortTime(tillStuck.since) })
@@ -80,13 +84,20 @@ export function SyncStatus({ state, registerState, pluginName, pullNotice }:
   // its "since" variant, unless a parked sale needs a manager; no reason code is shown.
   // A refused batch from the outbox shown (the sales', whenever a sale waits) replaces that sentence: it is the store's latest
   // answer, and sending waits for that outbox's next command or start.
+  // The sentence after the waiting count once the store refused a whole batch (OutboxState.refused) from the outbox shown, when
+  // no command carries a code. Neither outbox sets a timer then: a new pending command flushes its outbox. For sales,
+  // useOrderOutbox calls start() when its store opens and useRegisterOutbox when its collection opens, so both flush
+  // on reopen and both sentences name a reopen.
   const sentence = outbox.refused ? t(outbox === state ? 'sync_status.sales_refused' : 'sync_status.till_updates_refused')
+    // #1280: parked sales keep retrying while a manager finishes them in the store admin.
     : outbox === state && needsAdmin > 0 ? t('sync_status.needs_admin', { count: needsAdmin })
     : backendMissing || (state.pending === 0 && updates > 0 ? tillStuck : stuck) ? backendMissingText : '';
   // The live region holds only the substance (counts and the sentence), so it is announced when that changes and never as sending
   // or retrying flips or the countdown ticks: those are a short line of their own below it, outside any live region.
   // Refused sales are never up to date, and their line outranks the sentences and sending or retrying. It keeps what else waits:
   // "5 waiting to sync" for sales alone, else the label, which names the till updates (and the sales, if any).
+  // The whole status line while the store has refused sales (OutboxState.rejected), in place of every other outbox line (#269).
+  // `waiting` names what else waits, so the line never hides waiting sales.
   const refused = !state.rejected ? '' : upToDate ? t('sync_status.refused', { count: state.rejected })
     : t('sync_status.refused_waiting', { count: state.rejected, waiting: updates ? label : t('sync_status.count_waiting', { n: state.pending }) });
   const spoken = refused || (upToDate ? t('sync_status.up_to_date') : sentence ? t('sync_status.line_with_sentence', { label, sentence }) : label);
@@ -112,9 +123,12 @@ export function SyncStatus({ state, registerState, pluginName, pullNotice }:
     {oneDetail ? null : <Text className="px-4 pb-2 text-xs text-muted-foreground">{notice.detail}</Text>}
   </> : null}<Text accessibilityLabel={spoken} accessibilityLiveRegion="polite" className="px-4 py-2 text-xs text-muted-foreground">{spoken}</Text>
   {doing ? <Text className="px-4 pb-2 text-xs text-muted-foreground">{doing}</Text> : null}
+  {/* The line below the sending or retrying line while the shown outbox's lastRetryReason is store_version_unknown. */}
   {doing && outbox.lastRetryReason === 'store_version_unknown'
     ? <Text className="px-4 pb-2 text-xs text-muted-foreground">{t('sync_status.store_version_unknown', { pluginName: plugin })}</Text> : null}
+  {/* The first detail below it, in the Front desk's ruling (#269). Not every refusal can be retried (idempotency_mismatch can't). */}
   {refused ? <Text className="px-4 pb-2 text-xs text-muted-foreground">{t('sync_status.refused_detail')}</Text> : null}
+  {/* The detail below it names the pluginName prop (or the catalogue's default). With nothing waiting (store missing or not) the line is only "Sales are up to date.", and the detail adds "the last time it checked". */}
   {oneDetail && notice ? <Text className="px-4 pb-2 text-xs text-muted-foreground">{notice.detail}</Text>
     : backendMissing ? <Text className="px-4 pb-2 text-xs text-muted-foreground">
     {t(upToDate ? 'sync_status.backend_missing_detail_last_checked' : 'sync_status.backend_missing_detail', { pluginName: plugin })}</Text> : null}</View>;
