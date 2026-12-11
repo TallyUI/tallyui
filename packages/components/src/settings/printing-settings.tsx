@@ -11,6 +11,7 @@ import { Circle } from 'react-native-svg';
 import type { ReceiptTemplate } from '@tallyui/core';
 import { resolvePrinter, type PrinterProfile } from '@tallyui/pos';
 import { cn } from '@tallyui/theme';
+import { useT } from '../i18n';
 import { Button } from '../ui/button';
 import { ConfirmDialog } from '../ui/confirm-dialog';
 import {
@@ -66,8 +67,8 @@ const NO_TESTS: ReadonlySet<string> = new Set();
 // so every `system` printer is the Print Dialog.
 const isPrintDialog = (printer: PrinterProfile) => printer.connectionType === 'system';
 
-function connectionLabel(printer: PrinterProfile): string {
-  if (isPrintDialog(printer)) return 'Print Dialog · built-in';
+function connectionLabel(printer: PrinterProfile, t: ReturnType<typeof useT>): string {
+  if (isPrintDialog(printer)) return t('printing_settings.print_dialog_builtin');
   const host = printer.address || '?';
   const base = printer.port ? `${host}:${printer.port}` : host;
   if (printer.vendor === 'epson') return `${base} · Epson`;
@@ -82,6 +83,7 @@ interface PrinterRowProps extends Pick<PrintingSettingsProps, 'onTest' | 'onEdit
 }
 
 function PrinterRow({ printer, testing, onTest, onEdit, onSetDefault, onDelete, onCopySetupReport }: PrinterRowProps): JSX.Element {
+  const t = useT();
   const { id, name, isDefault, isBuiltIn } = printer;
   const canSetDefault = !isDefault && !isBuiltIn;
   const canDelete = !isBuiltIn;
@@ -92,45 +94,45 @@ function PrinterRow({ printer, testing, onTest, onEdit, onSetDefault, onDelete, 
           <Text className="text-sm font-medium text-foreground">{name}</Text>
           {isDefault && (
             <Text testID={`printer-row-${id}-default`} className="rounded border border-border px-1.5 text-xs text-muted-foreground">
-              Default
+              {t('printing_settings.default')}
             </Text>
           )}
         </View>
-        <Text testID={`printer-row-${id}-connection`} className="text-xs text-muted-foreground">{connectionLabel(printer)}</Text>
+        <Text testID={`printer-row-${id}-connection`} className="text-xs text-muted-foreground">{connectionLabel(printer, t)}</Text>
       </View>
       <View className="flex-row items-center gap-2">
         <Button testID={`printer-row-${id}-test`} variant="outline" size="sm" disabled={testing} aria-busy={testing} onPress={() => onTest(printer)}>
           {testing ? <Loader size="sm" /> : null}
-          <Text>Test Print</Text>
+          <Text>{t('printing_settings.test_print')}</Text>
         </Button>
         {!isBuiltIn && (
           <Button testID={`printer-row-${id}-edit`} variant="outline" size="sm" onPress={() => onEdit(printer)}>
-            <Text>Edit</Text>
+            <Text>{t('common.edit')}</Text>
           </Button>
         )}
         {/* Without onCopySetupReport a built-in printer's menu would be empty, so the menu shows only with an item. */}
         {(canSetDefault || canDelete || onCopySetupReport) && (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <IconButton testID={`printer-row-${id}-menu`} size="sm" accessibilityLabel="More actions">
+              <IconButton testID={`printer-row-${id}-menu`} size="sm" accessibilityLabel={t('printing_settings.more_actions')}>
                 <View className="text-foreground"><MoreIcon className="text-foreground" /></View>
               </IconButton>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
               {onCopySetupReport && (
                 <DropdownMenuItem testID={`printer-row-${id}-copy-report`} onPress={() => onCopySetupReport(printer)}>
-                  <Text>Copy setup report</Text>
+                  <Text>{t('printing_settings.copy_setup_report')}</Text>
                 </DropdownMenuItem>
               )}
               {canSetDefault && (
                 <DropdownMenuItem testID={`printer-row-${id}-set-default`} onPress={() => onSetDefault(id)}>
-                  <Text>Set Default</Text>
+                  <Text>{t('printing_settings.set_default')}</Text>
                 </DropdownMenuItem>
               )}
               {canDelete && (canSetDefault || onCopySetupReport) && <DropdownMenuSeparator />}
               {canDelete && (
                 <DropdownMenuItem testID={`printer-row-${id}-delete`} onPress={() => onDelete(printer)}>
-                  <Text className="text-destructive">Delete</Text>
+                  <Text className="text-destructive">{t('printing_settings.delete')}</Text>
                 </DropdownMenuItem>
               )}
             </DropdownMenuContent>
@@ -145,9 +147,9 @@ function PrinterRow({ printer, testing, onTest, onEdit, onSetDefault, onDelete, 
 const AUTO = '__auto__';
 const NO_ROUTING: Readonly<Record<string, string>> = {};
 const SECTIONS = [
-  { kind: 'receipt', title: 'Receipt Templates' },
-  { kind: 'report', title: 'Report templates' },
-  { kind: 'closure', title: 'Closure templates' },
+  { kind: 'receipt', titleKey: 'printing_settings.receipt_templates' },
+  { kind: 'report', titleKey: 'printing_settings.report_templates' },
+  { kind: 'closure', titleKey: 'printing_settings.closure_templates' },
 ] as const;
 
 interface TemplateRowProps extends Pick<PrintingSettingsProps, 'printers' | 'onRoutingChange'> {
@@ -156,15 +158,18 @@ interface TemplateRowProps extends Pick<PrintingSettingsProps, 'printers' | 'onR
 }
 
 function TemplateRow({ template, printers, overrideId, onRoutingChange }: TemplateRowProps): JSX.Element {
+  const t = useT();
   const { id, title, engine, paper } = template;
-  const autoLabel = `Auto — ${resolvePrinter({ template, profiles: printers })?.name ?? 'Print Dialog'}`;
+  const autoLabel = t('printing_settings.auto_printer', {
+    printer: resolvePrinter({ template, profiles: printers })?.name ?? t('printing_settings.print_dialog'),
+  });
   const override = overrideId ? printers.find((printer) => printer.id === overrideId) : undefined;
   const missing = overrideId !== undefined && !override;
   const selected = override
     ? { value: override.id, label: override.name }
-    : missing ? { value: overrideId, label: 'Unavailable printer' } : { value: AUTO, label: autoLabel };
+    : missing ? { value: overrideId, label: t('printing_settings.unavailable_printer') } : { value: AUTO, label: autoLabel };
   // v2 shows a bare "Thermal"; an unset paper is 80mm because resolvePrinter/templateColumns and renderReceiptHtml treat it so.
-  const typeLabel = engine === 'thermal' ? `Thermal ${paper ?? '80mm'}` : 'HTML';
+  const typeLabel = engine === 'thermal' ? t('printing_settings.thermal', { paper: paper ?? '80mm' }) : 'HTML';
   return (
     <View testID={`template-row-${id}`} className="gap-3 px-4 py-3 sm:flex-row sm:items-center">
       <View className="flex-1 flex-row items-center gap-2">
@@ -175,13 +180,15 @@ function TemplateRow({ template, printers, overrideId, onRoutingChange }: Templa
       </View>
       <Select value={selected}
         onValueChange={(option) => { if (option) onRoutingChange?.(id, option.value === AUTO ? null : option.value); }}>
-        <SelectTrigger testID={`template-row-${id}-printer-select`} accessibilityLabel={`Printer for ${title}`} className="h-9 w-64">
+        <SelectTrigger testID={`template-row-${id}-printer-select`} accessibilityLabel={t('printing_settings.printer_for', { title })} className="h-9 w-64">
           <SelectValue placeholder={autoLabel} className="shrink text-sm text-foreground" numberOfLines={1} />
         </SelectTrigger>
         <SelectContent className="w-64">
           <SelectItem value={AUTO} label={autoLabel}><Text className="text-sm">{autoLabel}</Text></SelectItem>
           {missing && (
-            <SelectItem value={overrideId} label="Unavailable printer"><Text className="text-sm">Unavailable printer</Text></SelectItem>
+            <SelectItem value={overrideId} label={t('printing_settings.unavailable_printer')}>
+              <Text className="text-sm">{t('printing_settings.unavailable_printer')}</Text>
+            </SelectItem>
           )}
           {printers.map((printer) => (
             <SelectItem key={printer.id} value={printer.id} label={printer.name}><Text className="text-sm">{printer.name}</Text></SelectItem>
@@ -196,6 +203,7 @@ export function PrintingSettings({
   printers, loading = false, testingIds = NO_TESTS, onTest, onEdit, onSetDefault, onDelete, onAdd,
   templates, routing = NO_ROUTING, onRoutingChange, onCopySetupReport, onOpenHelp, className,
 }: PrintingSettingsProps): JSX.Element {
+  const t = useT();
   // The dialog is open while `pending` is set; `target` outlives it so the title keeps the name while it closes.
   const [pending, setPending] = useState<PrinterProfile>();
   const [target, setTarget] = useState<PrinterProfile>();
@@ -207,7 +215,7 @@ export function PrintingSettings({
 
   return (
     <View className={cn('gap-6', className)}>
-      <SettingsGroup title="Printers" description="Devices receipts can be sent to.">
+      <SettingsGroup title={t('printing_settings.printers')} description={t('printing_settings.printers_description')}>
         {loading ? null : (
           <>
             {hasHardware ? printers.map((printer) => (
@@ -218,38 +226,38 @@ export function PrintingSettings({
               />
             )) : (
               <View testID="printers-empty-state" className="gap-1 px-4 py-6">
-                <Text className="text-center text-sm font-medium text-foreground">No printers configured</Text>
+                <Text className="text-center text-sm font-medium text-foreground">{t('printing_settings.no_printers')}</Text>
                 <Text className="text-center text-sm text-muted-foreground">
-                  Add a printer to send receipts straight to your hardware. You can always use the Print Dialog without one.
+                  {t('printing_settings.no_printers_hint')}
                 </Text>
               </View>
             )}
             <View className="p-4">
               {/* Primary until a hardware printer exists, as in v2. */}
               <Button testID="printing-add-printer-button" variant={hasHardware ? 'outline' : 'default'} size="sm" className="self-start" onPress={onAdd}>
-                <Text>Add Printer</Text>
+                <Text>{t('printing_settings.add_printer')}</Text>
               </Button>
             </View>
             {onOpenHelp ? (
               <View className="px-4 pb-4">
                 <Button testID="printing-having-trouble" variant="link" size="sm" role="link" className="h-11 self-start px-0"
                   onPress={onOpenHelp}>
-                  <Text className="text-xs">Having trouble?</Text>
+                  <Text className="text-xs">{t('printing_settings.having_trouble')}</Text>
                 </Button>
               </View>
             ) : null}
           </>
         )}
       </SettingsGroup>
-      {templates && !loading && SECTIONS.map(({ kind, title }) => {
+      {templates && !loading && SECTIONS.map(({ kind, titleKey }) => {
         const rows = templates.filter((template) => template.kind === kind);
         return (
-          <SettingsGroup key={kind} title={title} description="Choose which printer each template prints to.">
+          <SettingsGroup key={kind} title={t(titleKey)} description={t('printing_settings.templates_description')}>
             {rows.length > 0 ? rows.map((template) => (
               <TemplateRow key={template.id} template={template} printers={printers}
                 overrideId={routing[template.id]} onRoutingChange={onRoutingChange} />
             )) : (
-              <Text testID={`templates-empty-${kind}`} className="px-4 py-3 text-sm text-muted-foreground">No active templates found.</Text>
+              <Text testID={`templates-empty-${kind}`} className="px-4 py-3 text-sm text-muted-foreground">{t('printing_settings.no_templates')}</Text>
             )}
           </SettingsGroup>
         );
@@ -258,8 +266,9 @@ export function PrintingSettings({
       <ConfirmDialog
         testID={`printer-row-${target?.id}-delete-dialog`}
         cancelTestID={`printer-row-${target?.id}-delete-cancel`} confirmTestID={`printer-row-${target?.id}-delete-confirm`}
-        title={`Delete ${target?.name ?? ''}?`} confirmLabel="Delete"
-        description={templates ? 'Receipts routed to it print with Auto instead.' : undefined}
+        title={t('printing_settings.delete_title', { name: target?.name ?? '' })} confirmLabel={t('printing_settings.delete')}
+        cancelLabel={t('common.cancel')}
+        description={templates ? t('printing_settings.delete_routed') : undefined}
         open={pending !== undefined} onOpenChange={(open) => { if (!open) setPending(undefined); }}
         onConfirm={() => { if (pending) onDelete(pending.id); }}
       />
