@@ -35,15 +35,20 @@ async function dragLeft(page: Page, distance: number, row = page.getByTestId('ca
   await page.mouse.up();
 }
 
+async function openingDistance(row: Locator) {
+  const width = (await row.getByTestId('cart-line-strip-actions').boundingBox())!.width;
+  return Math.ceil(width / 2) + 30;
+}
+
 test.describe('Cart line strip swipe (PARITY row 3)', () => {
-  test('E1: a 100 px drag left opens the strip onto Edit and Remove', async ({ page }) => {
+  test('E1: a drag past half the strip opens the strip onto Edit and Remove', async ({ page }) => {
     await addBag(page);
     const row = page.getByTestId('cart-fee-0').getByTestId('cart-line-row');
     // The row's second child is the body that slides; the first is the strip under it.
     const body = row.locator(':scope > *').nth(1);
     const strip = (await row.getByTestId('cart-line-strip-actions').boundingBox())!.width;
 
-    await dragLeft(page, 100);
+    await dragLeft(page, await openingDistance(row));
     await expect(page.getByRole('button', { name: 'Remove Bag' })).toBeVisible();
     await expect.poll(async () => Math.abs((await translateX(body)) + strip), { timeout: 2000 }).toBeLessThanOrEqual(2);
   });
@@ -75,11 +80,11 @@ test.describe('Cart line strip swipe (PARITY row 3)', () => {
     await expect(page.getByTestId('cart-fee-0')).toHaveCount(1);
   });
 
-  test('E3: a 100 px drag left on a product line opens the strip onto Edit and Remove', async ({ page }) => {
+  test('E3: a drag past half the strip on a product line opens the strip onto Edit and Remove', async ({ page }) => {
     await addShirt(page);
     const row = page.getByTestId('cart-line-row').filter({ hasText: 'Shirt' });
 
-    await dragLeft(page, 100, row, 'Shirt');
+    await dragLeft(page, await openingDistance(row), row, 'Shirt');
     await expect(row.getByTestId('cart-line-strip').getByRole('button', { name: 'Remove Shirt' })).toBeVisible();
     await expect(row.getByTestId('cart-line-strip').getByRole('button', { name: 'Edit Shirt' })).toBeVisible();
   });
@@ -125,7 +130,7 @@ test.describe('Cart line strip swipe (PARITY row 3)', () => {
     await expect(row.getByRole('button', { name: 'Remove Shirt' })).toBeHidden();
     expect(await translateX(body)).toBe(0);
     // A completed drag, open and then closed by the Total, leaves the text selectable again.
-    await dragLeft(page, 100, row, 'Shirt');
+    await dragLeft(page, await openingDistance(row), row, 'Shirt');
     await expect(row.getByRole('button', { name: 'Remove Shirt' })).toBeVisible();
     await row.getByTestId('cart-line-total').click();
     await expect.poll(() => translateX(body), { timeout: 2000 }).toBe(0);

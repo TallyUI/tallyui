@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 import { Animated, PanResponder, Platform, Pressable, View, type PanResponderInstance } from 'react-native';
 import { Button, Text } from '../ui';
+import { XIcon } from '../ui/icon/x-icon';
 import { ARM, EASE_EXIT, PANEL_SLIDE_OUT, PEEK, PEEK_SPRING } from '../lib/motion';
 import { useReducedMotion } from '../lib/use-reduced-motion';
 import { releaseOutcome } from './line-strip-geometry';
@@ -20,7 +21,7 @@ export type CartLineStripProps = {
   children: (wrapTotal: (content: ReactNode) => ReactNode) => ReactNode;
 };
 
-/** A cart row with v2's hidden strip under it: pressing the row's Total slides the row left onto a solid Remove, with Edit beside it when `onEdit` is given. */
+/** A cart row with v2's hidden strip under it: pressing the row's Total slides the row left onto a solid Remove, with Edit beside it when `onEdit` is given and, on web, Close (Escape too). */
 export function CartLineStrip({ name, onEdit, onRemove, children }: CartLineStripProps): JSX.Element {
   const t = useT();
   const reduced = useReducedMotion() !== false;
@@ -55,6 +56,14 @@ export function CartLineStrip({ name, onEdit, onRemove, children }: CartLineStri
   // The pan handlers are created once: they read the widths, the drag's base and the latest settle and leave through this ref.
   const drag = useRef({ row: 0, strip: 0, base: 0, claimed: 0, settle, leave });
   Object.assign(drag.current, { row: rowWidth ?? 0, strip: stripWidth, settle, leave });
+  useEffect(() => {
+    if (!open || Platform.OS !== 'web' || typeof document === 'undefined') return;
+    const keyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !event.defaultPrevented && !leaving.current) drag.current.settle(false);
+    };
+    document.addEventListener('keydown', keyDown);
+    return () => document.removeEventListener('keydown', keyDown);
+  }, [open]);
   const clamp = (x: number) => Math.min(0, Math.max(-drag.current.row, x));
   // Web only, after v2's strip (line-strip.tsx:150-187, 500-512): while it drags, the body holds the pointer's capture, which keeps Chromium from
   // stretching the mouse-down's selection over the catalogue (#1650, e2e E6), and is select-none (a Text sets select-text itself and stays selectable).
@@ -140,6 +149,8 @@ export function CartLineStrip({ name, onEdit, onRemove, children }: CartLineStri
           onPress={() => { if (leaving.current) return; settle(false); onEdit(); }}><Text>{t('pos_cart.edit_line')}</Text></Button> : null}
         <Button variant="destructive" testID="cart-line-remove" accessibilityLabel={t('common.remove_2', { name })} className={block}
           onPress={leave}><Text>{t('pos_cart.remove_line')}</Text></Button>
+        {Platform.OS === 'web' ? <Button variant="secondary" testID="cart-line-close" accessibilityLabel={t('pos_cart.close_actions_of', { name })} className="h-auto min-w-11 rounded-none px-3"
+          onPress={() => { if (leaving.current) return; settle(false); }}><XIcon size={16} /></Button> : null}
       </View>
     </View>
     <Animated.View ref={body} {...pan.current.panHandlers} className={dragging ? 'web:select-none bg-background' : 'bg-background'} style={{ transform: [{ translateX: shown }] }}>{children(wrapTotal)}</Animated.View>
