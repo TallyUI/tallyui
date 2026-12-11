@@ -3,7 +3,7 @@
 // and buttons/edit-order-meta/form.tsx:431-444 (note), 599-625 (Tax exempt), relative to that cart directory.
 // buttons/edit-order-meta/form.tsx:637-655 (custom fields) and screens/main/components/meta-data-form.tsx
 // The exemption reason fields are TallyUI's own; v2 has none.
-import { useState, type ComponentProps, type JSX, type ReactNode } from 'react';
+import { useState, type JSX, type ReactNode } from 'react';
 import { ScrollView, View } from 'react-native';
 import { ORDER_META_KEY_MAX, ORDER_META_MAX, ORDER_NOTE_MAX } from '@tallyui/core';
 import { useT } from '../i18n';
@@ -48,8 +48,9 @@ export interface OrderNoteSheetProps {
   /** v2's Order details Print: the footer draws Print beside Close; pressing it closes the sheet, then calls `onPrint`,
    * where the host opens or prints this sale's receipt. Absent: Close only, as before. */
   onPrint?: () => void;
-  /** Which edge the sheet opens from. Default `'left'`, as v2 opens Order details away from the cart. */
-  side?: ComponentProps<typeof DialogContent>['side'];
+  /** Which edge the sheet opens from. Default `'left'`, as v2 opens Order details away from the cart.
+   * An edge only: the body has no height cap for a centred dialog. */
+  side?: 'left' | 'right';
   /** The host's own footer buttons (v2's Void), drawn at the footer's left before Close and Print. The host owns
    * their press, including closing the sheet. Absent: the footer is as before. */
   actions?: ReactNode;
@@ -58,7 +59,7 @@ export interface OrderNoteSheetProps {
 /** The sheet's title, its fields (under v2's Form / JSON tabs when `json` is given), then Close, outside the tabs as in v2's note.jpg.
  * With `onPrint` or `actions`, v2's footer row: the host's actions on the left, then Close, then Print (order-sheet.tsx); Print closes the sheet first. */
 function NoteSheetFrame({ json, onClose, onPrint, side, actions, children }: { json: unknown; onClose: () => void; onPrint?: () => void;
-  side: ComponentProps<typeof DialogContent>['side']; actions?: ReactNode; children: ReactNode }): JSX.Element {
+  side: 'left' | 'right'; actions?: ReactNode; children: ReactNode }): JSX.Element {
   const t = useT();
   return (
     <DialogContent side={side} testID="order-note-sheet">
