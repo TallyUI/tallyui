@@ -174,6 +174,53 @@ it('draws no badge for a count of 0 in the rail or the drawer', () => {
   expect(screen.queryByTestId('nav-item-orders-badge')).toBeNull();
 });
 
+it('(NB1) a count badge defaults to the destructive tone', () => {
+  render(<Shell />);
+  const badge = screen.getByTestId('nav-item-orders-badge');
+  expect(badge.getAttribute('data-class')).toContain('bg-destructive');
+  expect(badge.getAttribute('data-class')).not.toContain('bg-warning');
+  expect(badge.firstElementChild?.getAttribute('data-class')).toContain('text-destructive-foreground');
+  expect(badge.textContent).toBe('3');
+});
+
+it('(NB2) badgeTone warning draws an amber count pill in the rail and the drawer', () => {
+  const warning = items.map<ShellNavItem>((item) => (item.id === 'orders' ? { ...item, badgeTone: 'warning' } : item));
+  const { rerender } = render(<Shell navItems={warning} />);
+  for (const layout of ['rail', 'drawer']) {
+    if (layout === 'drawer') {
+      Object.assign(dimensions, { width: 360, height: 640 });
+      rerender(<Shell navItems={warning} />);
+      fireEvent.click(screen.getByTestId('register-bar-menu'));
+    }
+    const badge = screen.getByTestId('nav-item-orders-badge');
+    expect(badge.getAttribute('data-class')).toContain('bg-warning');
+    expect(badge.getAttribute('data-class')).not.toContain('bg-destructive');
+    expect(badge.firstElementChild?.getAttribute('data-class')).toContain('text-warning-foreground');
+    expect(badge.textContent).toBe('3');
+  }
+});
+
+it('(NB3) badge true draws a dot with no text in the given tone', () => {
+  const dots = items.map<ShellNavItem>((item) => (item.id === 'orders' ? { ...item, badge: true } : item));
+  const warning = dots.map<ShellNavItem>((item) => (item.id === 'orders' ? { ...item, badgeTone: 'warning' } : item));
+  const { rerender } = render(<Shell navItems={warning} />);
+  const badge = screen.getByTestId('nav-item-orders-badge');
+  expect(badge.textContent).toBe('');
+  expect(badge.firstElementChild).toBeNull();
+  const classes = badge.getAttribute('data-class')?.split(' ');
+  expect(classes).toEqual(expect.arrayContaining(['h-2', 'w-2', 'bg-warning']));
+  expect(classes).not.toContain('h-4');
+  expect(classes).not.toContain('min-w-4');
+  rerender(<Shell navItems={dots} />);
+  expect(screen.getByTestId('nav-item-orders-badge').getAttribute('data-class')).toContain('bg-destructive');
+});
+
+it('(NB4) a warning tone with no badge draws nothing', () => {
+  const noBadge = items.map<ShellNavItem>((item) => (item.id === 'orders' ? { ...item, badge: undefined, badgeTone: 'warning' } : item));
+  render(<Shell navItems={noBadge} />);
+  expect(screen.queryByTestId('nav-item-orders-badge')).toBeNull();
+});
+
 it('keeps Tab inside the open drawer', () => {
   Object.assign(dimensions, { width: 360, height: 640 });
   render(<Shell />);
