@@ -68,7 +68,9 @@ afterEach(() => {
 
 it.each(cases)('%s', (_name, { component, draw, value }) => {
   const snapshot = (container: HTMLElement) => component === 'ConfirmDialog'
-    ? [container.textContent, container.querySelectorAll('*').length] : container.innerHTML;
+    ? [container.textContent, container.querySelectorAll('*').length]
+    // React useId ids (Tabs' tab and panel ids) count up from one render to the next, so they are left out.
+    : container.innerHTML.replace(/_r_[0-9a-z]+_/g, '_r_');
   const expected = snapshot(draw(null).container);
   cleanup();
   const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
