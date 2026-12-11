@@ -332,14 +332,17 @@ describe('OrderDetail', () => {
     ]);
     expect(screen.getByTestId('order-detail-sync').getAttribute('aria-disabled')).not.toBe('true');
   });
-  const onInvoice = vi.fn();
-  const invoice = <Button testID="host-invoice" onPress={onInvoice}><UIText>Invoice</UIText></Button>;
+
+  const invoice = <Button testID="host-invoice" onPress={vi.fn()}><UIText>Invoice</UIText></Button>;
+
   it("(OD5) actions alone draws the actions row with the host's button, which calls its own handler", () => {
-    render(<OrderDetail {...base} actions={invoice} />);
+    const onInvoice = vi.fn();
+    render(<OrderDetail {...base} actions={<Button testID="host-invoice" onPress={onInvoice}><UIText>Invoice</UIText></Button>} />);
     const row = screen.getByTestId('order-detail-actions');
     fireEvent.click(within(row).getByTestId('host-invoice'));
     expect(onInvoice).toHaveBeenCalledTimes(1);
   });
+
   it('(OD6) actions sit in the right-hand group after Receipt and before Re-open', () => {
     render(<OrderDetail {...base} onSync={vi.fn()} onClose={vi.fn()} onReceipt={vi.fn()} onReopen={vi.fn()} actions={invoice} />);
     const close = screen.getByTestId('order-detail-close');
@@ -352,10 +355,12 @@ describe('OrderDetail', () => {
     expect(receipt.compareDocumentPosition(host) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(host.compareDocumentPosition(reopen) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
-  it.each([false, null])('(OD7) a false or null actions draws no row', (value) => {
+
+  it.each([false, null, undefined, 0, '', true])('(OD7) a falsy or true actions draws no row: %s', (value) => {
     render(<OrderDetail {...base} actions={value} />);
     expect(screen.queryByTestId('order-detail-actions')).toBeNull();
   });
+
   it('(OD8) keeps the footer and payment slots mounted while actions comes and goes', () => {
     let footerMounts = 0;
     let paymentMounts = 0;
@@ -388,6 +393,7 @@ describe('OrderDetail', () => {
     expect(paymentMounts).toBe(1);
     expect(screen.queryByTestId('order-detail-actions')).toBeNull();
   });
+
   it('(OD9) with actions and every built-in action, the row keeps the built-in order', () => {
     render(<OrderDetail {...base} onDelete={vi.fn()} onRefund={vi.fn()} onSync={vi.fn()}
       onClose={vi.fn()} onReceipt={vi.fn()} onReopen={vi.fn()} actions={invoice} />);

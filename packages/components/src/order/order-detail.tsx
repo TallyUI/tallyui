@@ -64,7 +64,7 @@ export interface OrderDetailProps extends Omit<ViewProps, 'children'> {
   onDelete?: () => void;
   /** Close the view; draws Close (outline) first in the actions row's right-hand group, as v2's dialog footer does. Absent: no Close. */
   onClose?: () => void;
-  /** Host buttons drawn in the actions row's right-hand group after Receipt and before Re-open, e.g. a platform's Invoice. Passing it alone draws the row. `null`, `undefined` or `false`: none, and the row is as before. */
+  /** Host buttons drawn in the actions row's right-hand group after Receipt and before Re-open, e.g. a platform's Invoice. Passing it alone draws the row. A falsy value (`null`, `undefined`, `false`, `0`, `''`) or `true`: none, and the row is as before. */
   actions?: ReactNode;
   /** Disables Re-open, e.g. while it runs or while storage is degraded. Default `false`. */
   reopenDisabled?: boolean;
@@ -105,7 +105,7 @@ export function OrderDetail({
   ...viewProps
 }: OrderDetailProps) {
   const [deleteOpen, setDeleteOpen] = useState(false);
-  const hostActions = actions != null && actions !== false;
+  const hostActions = Boolean(actions) && actions !== true;
   const parts = meta?.filter(part => typeof part === 'string' ? part : part.text);
   const metaLine = parts?.length ? (
     <Text testID="order-detail-meta" className="text-xs text-muted-foreground">
