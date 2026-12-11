@@ -10,6 +10,7 @@ import { Pressable, Text, View } from 'react-native';
 import { useFormatMoney } from '@tallyui/core';
 import type { GroupRow, PaymentRow, SalesFigures, TaxRow, WhereSoldRow } from '@tallyui/pos';
 import { cn } from '@tallyui/theme';
+import { useT } from '../i18n';
 import { Card } from '../ui/card';
 import { ChevronRightIcon } from '../ui/icon/chevron-right-icon';
 
@@ -33,15 +34,16 @@ const LEGEND_ROWS = 5;
 const TOP_PRODUCTS = 4;
 export const UNKNOWN = '—';
 export const percent = (fraction: number) => `${(fraction * 100).toFixed(1)}%`;
+type T = ReturnType<typeof useT>;
 // The row names the cards and the detail panel (card-panel.tsx) share.
-export const paymentLabel = (row: PaymentRow) =>
-  row.label || (row.method === 'unpaid' ? 'Unpaid' : row.method === 'unknown' ? 'Unknown' : row.method);
-export const productLabel = (row: GroupRow) => row.name || 'Unknown';
-export const categoryLabel = (row: GroupRow) => (row.key === '' ? 'Uncategorised' : row.name);
-export const channelLabel = (row: WhereSoldRow) => (row.key === 'store' ? 'In store' : 'Online');
-export const taxLabel = (row: TaxRow) => row.label || 'Tax';
+export const paymentLabel = (row: PaymentRow, t: T) =>
+  row.label || (row.method === 'unpaid' ? t('sales_cards.unpaid') : row.method === 'unknown' ? t('sales_cards.unknown') : row.method);
+export const productLabel = (row: GroupRow, t: T) => row.name || t('sales_cards.unknown');
+export const categoryLabel = (row: GroupRow, t: T) => (row.key === '' ? t('sales_cards.uncategorised') : row.name);
+export const channelLabel = (row: WhereSoldRow, t: T) => (row.key === 'store' ? t('sales_cards.in_store') : t('sales_cards.online'));
+export const taxLabel = (row: TaxRow, t: T) => row.label || t('sales_cards.tax_fallback');
 /** "1 order" / "N orders" for legend notes and panel status lines (v2 reports.n_orders_note_one / _other). */
-export const ordersNote = (count: number) => `${count} ${count === 1 ? 'order' : 'orders'}`;
+export const ordersNote = (count: number, t: T) => t('sales_cards.orders_count', { count });
 
 interface Share { label: string; value: number; text: string; note?: string; swatch: string }
 
@@ -114,15 +116,16 @@ function Legend({ shares, testID }: { shares: Share[]; testID?: string }): JSX.E
 }
 
 /** The first rows with their own swatch, the rest folded into Other. */
-function shares<T>(rows: T[], toShare: (row: T) => Omit<Share, 'swatch'>, otherText: (total: number) => string): Share[] {
+function shares<T>(rows: T[], toShare: (row: T) => Omit<Share, 'swatch'>, otherText: (total: number) => string, otherLabel: string): Share[] {
   const head = rows.slice(0, LEGEND_ROWS).map((row, i) => ({ ...toShare(row), swatch: SWATCHES[i % SWATCHES.length] }));
   const rest = rows.slice(LEGEND_ROWS);
   if (!rest.length) return head;
   const total = rest.reduce((sum, row) => sum + toShare(row).value, 0);
-  return [...head, { label: 'Other', value: total, text: otherText(total), swatch: OTHER_SWATCH }];
+  return [...head, { label: otherLabel, value: total, text: otherText(total), swatch: OTHER_SWATCH }];
 }
 
 export function SalesCards({ figures, currency, onOpenCard, cashierName, hide, allLeftOut }: SalesCardsProps): JSX.Element {
+  const t = useT();
   const formatMoney = useFormatMoney();
   const money = (minor: number) => formatMoney({ amount: minor, currency }) ?? '';
   const { totals, payments, whereSold, products, categories, brands, cashiers, taxes, refunds } = figures;
@@ -130,25 +133,26 @@ export function SalesCards({ figures, currency, onOpenCard, cashierName, hide, a
   const productNet = products.reduce((sum, row) => sum + row.netMinor, 0);
   const categoryNet = categories.reduce((sum, row) => sum + row.netMinor, 0);
   const brandNet = brands.reduce((sum, row) => sum + row.netMinor, 0);
+  const otherLabel = t('sales_cards.other');
   const paymentShares = shares(payments.rows, (row) => ({
-    label: paymentLabel(row), value: row.amountMinor, text: money(row.amountMinor), note: ordersNote(row.orders),
-  }), money);
+    label: paymentLabel(row, t), value: row.amountMinor, text: money(row.amountMinor), note: ordersNote(row.orders, t),
+  }), money, otherLabel);
   const whereSoldShares = shares(whereSold.channel, (row) => ({
-    label: channelLabel(row), value: row.amountMinor, text: money(row.amountMinor), note: ordersNote(row.orders),
-  }), money);
+    label: channelLabel(row, t), value: row.amountMinor, text: money(row.amountMinor), note: ordersNote(row.orders, t),
+  }), money, otherLabel);
   const categoryShares = shares(categories, (row) => ({
-    label: categoryLabel(row), value: row.netMinor, text: money(row.netMinor), note: `${row.quantity} sold`,
-  }), money);
+    label: categoryLabel(row, t), value: row.netMinor, text: money(row.netMinor), note: t('sales_cards.sold', { count: row.quantity }),
+  }), money, otherLabel);
   const brandShares = shares(brands, (row) => ({
-    label: row.name || 'Unknown', value: row.netMinor, text: money(row.netMinor), note: `${row.quantity} sold`,
-  }), money);
+    label: row.name || t('sales_cards.unknown'), value: row.netMinor, text: money(row.netMinor), note: t('sales_cards.sold', { count: row.quantity }),
+  }), money, otherLabel);
   const cashierShares = shares(cashiers, (row) => ({
-    label: (row.key && cashierName?.(row.key)) || 'Unknown', value: row.amountMinor, text: money(row.amountMinor), note: ordersNote(row.orders),
-  }), money);
+    label: (row.key && cashierName?.(row.key)) || t('sales_cards.unknown'), value: row.amountMinor, text: money(row.amountMinor), note: ordersNote(row.orders, t),
+  }), money, otherLabel);
   const taxShares = shares(taxes, (row) => ({
-    label: taxLabel(row), value: row.taxMinor, text: money(row.taxMinor),
-    note: row.netMinor === null ? undefined : `on ${money(row.netMinor)}`,
-  }), money);
+    label: taxLabel(row, t), value: row.taxMinor, text: money(row.taxMinor),
+    note: row.netMinor === null ? undefined : t('sales_cards.on_net', { amount: money(row.netMinor) }),
+  }), money, otherLabel);
   const card = { onOpen: onOpenCard };
   const shows = (id: SalesCardId) => !hide?.includes(id);
   // Some line carries a cost (marginOf adds only costed lines to these). A store that labels products by brand, or enters costs, expects the Brands card; a store with neither sees no empty card (v2 cards/index.tsx; front desk Q-D, 1 Dec).
@@ -157,91 +161,91 @@ export function SalesCards({ figures, currency, onOpenCard, cashierName, hide, a
 
   return (
     <View testID="sales-cards" className="flex-row flex-wrap gap-4">
-      {shows('orders') && (<ReportCard id="orders" name="Orders" figure={String(totals.orderCount)} {...card}>
-        {totals.orderCount === 0 ? <Empty testID="card-orders-empty">{allLeftOut ? 'Every order is left out' : 'No orders in this period'}</Empty> : (
+      {shows('orders') && (<ReportCard id="orders" name={t('sales_cards.card_orders')} figure={String(totals.orderCount)} {...card}>
+        {totals.orderCount === 0 ? <Empty testID="card-orders-empty">{allLeftOut ? t('sales_cards.every_order_left_out') : t('sales_cards.no_orders')}</Empty> : (
           <View className="gap-2">
             <StatGrid stats={[
-              { label: 'Average order', value: money(totals.averageMinor) },
-              { label: 'Median', value: totals.medianMinor === undefined ? UNKNOWN : money(totals.medianMinor), testID: 'card-orders-median' },
-              { label: 'Largest', value: totals.largestMinor == null ? UNKNOWN : money(totals.largestMinor), testID: 'card-orders-largest' },
-              { label: 'Items Sold', value: String(totals.items) },
-              { label: 'Items per order', value: (totals.items / totals.orderCount).toFixed(1) },
-              { label: 'Discounts', value: money(totals.discountMinor) },
-              { label: 'Margin %', value: margin.marginPct === null ? UNKNOWN : percent(margin.marginPct), testID: 'card-orders-margin' },
+              { label: t('sales_cards.average_order'), value: money(totals.averageMinor) },
+              { label: t('sales_cards.median'), value: totals.medianMinor === undefined ? UNKNOWN : money(totals.medianMinor), testID: 'card-orders-median' },
+              { label: t('sales_cards.largest'), value: totals.largestMinor == null ? UNKNOWN : money(totals.largestMinor), testID: 'card-orders-largest' },
+              { label: t('sales_cards.items_sold'), value: String(totals.items) },
+              { label: t('sales_cards.items_per_order'), value: (totals.items / totals.orderCount).toFixed(1) },
+              { label: t('sales_cards.discounts'), value: money(totals.discountMinor) },
+              { label: t('sales_cards.margin_pct'), value: margin.marginPct === null ? UNKNOWN : percent(margin.marginPct), testID: 'card-orders-margin' },
             ]} />
             {margin.missingLines > 0 && (
               <Text testID="card-orders-cost-missing" className="text-xs text-muted-foreground">
-                {`Cost missing on ${margin.missingQuantity} of ${totals.items} items`}
+                {t('sales_cards.cost_missing', { missing: margin.missingQuantity, count: totals.items })}
               </Text>
             )}
           </View>
         )}
       </ReportCard>)}
-      {shows('payments') && (<ReportCard id="payments" name="Payments" figure={money(totals.grossMinor)} {...card}>
-        {payments.rows.length === 0 ? <Empty testID="card-payments-empty">No payments in this period</Empty> : (
+      {shows('payments') && (<ReportCard id="payments" name={t('sales_cards.card_payments')} figure={money(totals.grossMinor)} {...card}>
+        {payments.rows.length === 0 ? <Empty testID="card-payments-empty">{t('sales_cards.no_payments')}</Empty> : (
           <><ProportionalBar shares={paymentShares} /><Legend testID="card-payments-legend" shares={paymentShares} /></>
         )}
       </ReportCard>)}
-      {shows('where-sold') && (<ReportCard id="where-sold" name="Where sold" figure={money(totals.grossMinor)} {...card}>
-        {whereSold.channel.length === 0 ? <Empty testID="card-where-sold-empty">No sales in this period</Empty> : (
+      {shows('where-sold') && (<ReportCard id="where-sold" name={t('sales_cards.card_where_sold')} figure={money(totals.grossMinor)} {...card}>
+        {whereSold.channel.length === 0 ? <Empty testID="card-where-sold-empty">{t('sales_cards.no_sales')}</Empty> : (
           <><ProportionalBar shares={whereSoldShares} /><Legend testID="card-where-sold-legend" shares={whereSoldShares} /></>
         )}
       </ReportCard>)}
-      {shows('products') && (<ReportCard id="products" name="Top products" figure={String(totals.items)} {...card}>
-        {products.length === 0 ? <Empty testID="card-products-empty">No sales in this period</Empty> : (
+      {shows('products') && (<ReportCard id="products" name={t('sales_cards.card_products')} figure={String(totals.items)} {...card}>
+        {products.length === 0 ? <Empty testID="card-products-empty">{t('sales_cards.no_sales')}</Empty> : (
           <View className="gap-2">
             {products.slice(0, TOP_PRODUCTS).map((row) => {
               const share = productNet > 0 ? Math.min(1, Math.max(0, row.netMinor / productNet)) : 0;
               return (
                 <View key={row.key} className="gap-1">
                   <View className="flex-row justify-between gap-2">
-                    <Text className="flex-1 text-sm text-foreground" numberOfLines={1}>{productLabel(row)}</Text>
+                    <Text className="flex-1 text-sm text-foreground" numberOfLines={1}>{productLabel(row, t)}</Text>
                     <Text className="text-sm font-medium text-foreground">{money(row.netMinor)}</Text>
                   </View>
                   <View className="h-1.5 overflow-hidden rounded-md bg-muted">
                     <View className="h-full bg-primary" style={{ width: `${share * 100}%` }} />
                   </View>
-                  <Text className="text-xs text-muted-foreground">{`${percent(share)} · ${row.quantity} sold`}</Text>
+                  <Text className="text-xs text-muted-foreground">{`${percent(share)} · ${t('sales_cards.sold', { count: row.quantity })}`}</Text>
                 </View>
               );
             })}
           </View>
         )}
       </ReportCard>)}
-      {shows('categories') && (<ReportCard id="categories" name="Categories" figure={money(categoryNet)} {...card}>
-        {categories.length === 0 ? <Empty testID="card-categories-empty">No sales in this period</Empty> : (
+      {shows('categories') && (<ReportCard id="categories" name={t('sales_cards.card_categories')} figure={money(categoryNet)} {...card}>
+        {categories.length === 0 ? <Empty testID="card-categories-empty">{t('sales_cards.no_sales')}</Empty> : (
           <><ProportionalBar shares={categoryShares} /><Legend shares={categoryShares} /></>
         )}
       </ReportCard>)}
-      {showsBrands && (<ReportCard id="brands" name="Brands" figure={money(brandNet)} {...card}>
-        {brands.length === 0 ? <Empty testID="card-brands-empty">No brands on these products</Empty> : (
+      {showsBrands && (<ReportCard id="brands" name={t('sales_cards.card_brands')} figure={money(brandNet)} {...card}>
+        {brands.length === 0 ? <Empty testID="card-brands-empty">{t('sales_cards.no_brands')}</Empty> : (
           <><ProportionalBar shares={brandShares} /><Legend testID="card-brands-legend" shares={brandShares} /></>
         )}
       </ReportCard>)}
-      {shows('cashiers') && (<ReportCard id="cashiers" name="Cashiers" figure={String(cashiers.length)} {...card}>
-        {cashiers.length === 0 ? <Empty testID="card-cashiers-empty">No sales in this period</Empty> : (
+      {shows('cashiers') && (<ReportCard id="cashiers" name={t('sales_cards.card_cashiers')} figure={String(cashiers.length)} {...card}>
+        {cashiers.length === 0 ? <Empty testID="card-cashiers-empty">{t('sales_cards.no_sales')}</Empty> : (
           <><ProportionalBar shares={cashierShares} /><Legend testID="card-cashiers-legend" shares={cashierShares} /></>
         )}
       </ReportCard>)}
-      {shows('taxes') && (<ReportCard id="taxes" name="Taxes" figure={money(totals.taxMinor)} {...card}>
-        {taxes.length === 0 ? <Empty testID="card-taxes-empty">None in this period</Empty> : (
+      {shows('taxes') && (<ReportCard id="taxes" name={t('sales_cards.card_taxes')} figure={money(totals.taxMinor)} {...card}>
+        {taxes.length === 0 ? <Empty testID="card-taxes-empty">{t('sales_cards.none_in_period')}</Empty> : (
           <>
             <ProportionalBar shares={taxShares} /><Legend shares={taxShares} />
             <StatGrid stats={[
-              { label: 'Net', value: money(totals.netMinor) },
-              { label: 'Tax', value: money(totals.taxMinor) },
-              ...(totals.roundingMinor !== 0 ? [{ label: 'Rounding', value: money(totals.roundingMinor) }] : []),
-              { label: 'Gross', value: money(totals.grossMinor) },
+              { label: t('sales_cards.net'), value: money(totals.netMinor) },
+              { label: t('sales_cards.tax'), value: money(totals.taxMinor) },
+              ...(totals.roundingMinor !== 0 ? [{ label: t('sales_cards.rounding'), value: money(totals.roundingMinor) }] : []),
+              { label: t('sales_cards.gross'), value: money(totals.grossMinor) },
             ]} />
           </>
         )}
       </ReportCard>)}
-      {shows('refunds') && (<ReportCard id="refunds" name="Refunds" figure={money(refunds.amountMinor)} {...card}>
-        {refunds.count === 0 ? <Empty testID="card-refunds-none">None in this period</Empty> : (
+      {shows('refunds') && (<ReportCard id="refunds" name={t('sales_cards.card_refunds')} figure={money(refunds.amountMinor)} {...card}>
+        {refunds.count === 0 ? <Empty testID="card-refunds-none">{t('sales_cards.none_in_period')}</Empty> : (
           <StatGrid stats={[
-            { label: 'Refunded', value: money(refunds.amountMinor) },
-            { label: 'Orders', value: `${refunds.orders} of ${totals.orderCount}` },
-            { label: 'Kept', testID: 'card-refunds-kept',
+            { label: t('sales_cards.refunded'), value: money(refunds.amountMinor) },
+            { label: t('sales_cards.card_orders'), value: t('sales_cards.refund_orders', { orders: refunds.orders, total: totals.orderCount }) },
+            { label: t('sales_cards.kept'), testID: 'card-refunds-kept',
               value: totals.grossMinor === 0 ? UNKNOWN : percent((totals.grossMinor - refunds.amountMinor) / totals.grossMinor) },
           ]} />
         )}
