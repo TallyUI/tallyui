@@ -23,7 +23,7 @@ const Slider = React.forwardRef<
         <SliderPrimitive.Range className="absolute h-full bg-primary" />
       </SliderPrimitive.Track>
       {/* The label names the thumb, which carries role=slider; the root is only a group. */}
-      <SliderPrimitive.Thumb aria-label={ariaLabel ?? accessibilityLabel} className="absolute top-0 -ml-2.5 block h-5 w-5 rounded-full border-2 border-primary bg-card web:ring-offset-background web:transition-colors web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2" />
+      <SliderPrimitive.Thumb className="absolute top-0 -ml-2.5 block h-5 w-5 rounded-full border-2 border-primary bg-card web:ring-offset-background web:transition-colors web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-ring web:focus-visible:ring-offset-2" aria-label={ariaLabel ?? accessibilityLabel} />
     </SliderPrimitive.Root>
   );
 });
