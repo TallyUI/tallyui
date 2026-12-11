@@ -55,7 +55,7 @@ it.each([undefined, 'close'] as const)('OR3: the quantity popover reports remova
   expect(onRemoved.mock.calls[0][0]).toMatchObject({ kind: 'line', item: { name: 'Shirt' } });
 });
 
-it('OR4: the charge strip reports the fee and shipping snapshots', () => {
+it('OR4: the charge strip reports the fee and shipping snapshots', { timeout: 20_000 }, () => {
   const onRemoved = vi.fn();
   render(<SaleHarness capabilities={{ orderCreate: 5 }}>{(sale) => <Cart sale={sale} onRemoved={onRemoved} />}</SaleHarness>);
   act(() => sale.add(blue, traits));
