@@ -34,7 +34,7 @@ Uses OrderSummaryLine internally for each row.
 |------|------|---------|-------------|
 | `subtotal` | `string` | required | Formatted subtotal (e.g. "$1,199.98") |
 | `tax` | `string` | --- | Formatted tax amount (omits tax line if not set) |
-| `taxLabel` | `string` | `'Tax'` | Label for the tax line |
+| `taxLabel` | `string` | `common.tax` ("Tax") | Label for the tax line; the catalogue's `common.tax` when not given |
 | `total` | `string` | required | Formatted total |
 | `payments` | `OrderSummaryPayment[]` | --- | Payment breakdown lines |
 | `header` | `ReactNode` | --- | Header slot (e.g. customer info) |

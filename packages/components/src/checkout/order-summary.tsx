@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { View } from 'react-native';
 import { cn } from '@tallyui/theme';
+import { useT } from '../i18n';
 import { draws } from '../lib/draws';
 import { VStack, type VStackProps } from '../ui';
 import { OrderSummaryLine } from './order-summary-line';
@@ -15,7 +16,7 @@ export interface OrderSummaryProps extends Omit<VStackProps, 'children'> {
   subtotal: string;
   /** Formatted tax amount (optional) */
   tax?: string;
-  /** Label for the tax line (defaults to "Tax") */
+  /** Label for the tax line (defaults to the catalogue's common.tax, "Tax") */
   taxLabel?: string;
   /** Formatted total string */
   total: string;
@@ -49,7 +50,7 @@ export interface OrderSummaryProps extends Omit<VStackProps, 'children'> {
 export function OrderSummary({
   subtotal,
   tax,
-  taxLabel = 'Tax',
+  taxLabel,
   total,
   payments,
   header,
@@ -57,13 +58,14 @@ export function OrderSummary({
   className,
   ...props
 }: OrderSummaryProps) {
+  const t = useT();
   return (
     <VStack space="none" className={cn('gap-1.5 px-3 py-3', className)} {...props}>
       {draws(header) ? <View className="mb-2">{header}</View> : null}
 
-      <OrderSummaryLine label="Subtotal" amount={subtotal} />
-      {tax && <OrderSummaryLine label={taxLabel} amount={tax} />}
-      <OrderSummaryLine label="Total" amount={total} bold />
+      <OrderSummaryLine label={t('common.subtotal')} amount={subtotal} />
+      {tax && <OrderSummaryLine label={taxLabel ?? t('common.tax')} amount={tax} />}
+      <OrderSummaryLine label={t('common.total')} amount={total} bold />
 
       {payments && payments.length > 0 && (
         <VStack space="none" className="mt-2 gap-1.5 border-t border-border pt-2">
