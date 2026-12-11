@@ -36,7 +36,17 @@ const AlertDialogContent = React.forwardRef<
   return (
     <AlertDialogPortal forceMount>
       <Animated.View className="fixed inset-0 z-50" style={{ opacity: scrim }} pointerEvents={open ? 'auto' : 'none'}>
-        <AlertDialogOverlay forceMount className="absolute inset-0" />
+        {/* The scrim is no Tab stop and is hidden from screen readers; aria-modal is on the content. */}
+        <AlertDialogOverlay
+          forceMount
+          className="absolute inset-0"
+          tabIndex={-1}
+          focusable={false}
+          accessible={false}
+          importantForAccessibility="no"
+          aria-hidden
+          accessibilityElementsHidden
+        />
       </Animated.View>
       {/* v2's overlay: a full-screen flex wrapper centres the panel with an 8 px inset; box-none lets clicks reach the scrim. */}
       <View className="fixed inset-0 z-50 flex items-center justify-center p-2" pointerEvents="box-none">

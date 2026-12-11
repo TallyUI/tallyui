@@ -25,7 +25,9 @@ import { CustomerDisplaySettings } from '@tallyui/components';
 
 Props only: the app passes `useTillPairing` and `useTillDisplays` from `@tallyui/pos`, and wires every callback to the same `TillPairing`.
 
-**Pair a display** comes first, as in WCPOS v2. Its Generate pairing code button calls `onStartPairing`. While a code is live, it shows the code and when it expires, then "Waiting for a display…" until a display enters it. Each display that enters the code shows its name and a Check code field, with Decline and Confirm. The till never shows the check code: the cashier types the code the display shows, and Confirm stays disabled until the field has text. Each field is named for its display, such as "Check code for Counter", and Enter in the field checks the code as Confirm does. A matching code (spaces ignored) calls `onConfirm`. A code that does not match calls `onDecline` for that display instead, empties the field and says the display was refused, in a notice marked as an alert. Cancel calls `onCancelPairing`.
+A display is paired by opening the display page on the display device and entering the code the till shows. Where that page lives differs per store, so the host says so in `displayPageSlot`, a block of its own (an element, not a bare URL string) drawn above the groups.
+
+**Pair a display** comes first of the groups, as in WCPOS v2. Its Generate pairing code button calls `onStartPairing`. While a code is live, it shows the code and when it expires, then "Waiting for a display…" until a display enters it. Each display that enters the code shows its name and a Check code field, with Decline and Confirm. The till never shows the check code: the cashier types the code the display shows, and Confirm stays disabled until the field has text. Each field is named for its display, such as "Check code for Counter", and Enter in the field checks the code as Confirm does. A matching code (spaces ignored) calls `onConfirm`. A code that does not match calls `onDecline` for that display instead, empties the field and says the display was refused, in a notice marked as an alert. Cancel calls `onCancelPairing`.
 
 **Paired displays** follows, listing each display by name with its state: Connected, Connecting…, Waiting for the display, or Offline. Forget asks first and calls `onForget` only on confirm. With no displays, it says "No displays paired yet."
 
@@ -42,5 +44,6 @@ Errors show as text: a pairing error above the button, a forget error under the 
 | `onDecline` | `(claimId: string) => void` | required | Decline pressed for a display, or Confirm or Enter with a check code that does not match |
 | `onCancelPairing` | `() => void` | required | Cancel pressed |
 | `onForget` | `(displayId: string) => void` | required | Forget confirmed |
+| `displayPageSlot` | `ReactNode` | --- | The host's block saying where the display page lives (its address, a Copy or Open action), drawn above Pair a display; nothing is drawn when it is absent, `null`, a boolean, `0`, `NaN` or `''` |
 | `formatTime` | `(iso: string) => string` | the device's locale, hours and minutes | Formats the code's expiry |
 | `className` | `string` | --- | Override container styles |

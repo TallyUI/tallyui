@@ -129,6 +129,7 @@ Plus all React Native `PressableProps`.
 ## Accessibility
 
 - Role: `alertdialog`
-- ARIA: `aria-modal`, `aria-labelledby` (linked to Title), `aria-describedby` (linked to Description)
+- ARIA on Content: `aria-modal` (read on the web; a native View has no modal flag), `aria-labelledby` (linked to Title), `aria-describedby` (linked to Description). The Overlay carries no ARIA of its own
+- Focus is not moved into the alert dialog or trapped there on the web yet (#1548)
 - Unlike Dialog, clicking the overlay does not close an AlertDialog -- the user must pick an explicit action
 - On web, Escape closes an open AlertDialog by calling `onOpenChange(false)`, as Cancel does (WAI-ARIA's alertdialog pattern). An `onPress` passed to `AlertDialog.Cancel` does not run on Escape. It closes only the top layer: Escape on a Select inside an AlertDialog closes the Select, and Escape on an AlertDialog over a Dialog closes the AlertDialog. `onEscapeKeyDown` on Content can call `preventDefault()` to keep it open

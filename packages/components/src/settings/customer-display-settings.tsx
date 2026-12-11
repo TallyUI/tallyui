@@ -4,10 +4,11 @@
  * code the display shows, and a code that does not match declines that claim (#1445). Props only; the app passes
  * `useTillPairing(pairing)` and `useTillDisplays(service)` and wires the callbacks to the same `TillPairing`.
  */
-import { useRef, useState, type JSX } from 'react';
+import { useRef, useState, type JSX, type ReactNode } from 'react';
 import { View } from 'react-native';
 import type { PairingError, PairingPhase, TillDisplayEntry, TillDisplayStatus } from '@tallyui/pos';
 import { cn } from '@tallyui/theme';
+import { draws } from '../lib/draws';
 import { Button } from '../ui/button';
 import { ConfirmDialog } from '../ui/confirm-dialog';
 import { Input } from '../ui/input';
@@ -25,6 +26,8 @@ export interface CustomerDisplaySettingsProps {
   onDecline: (claimId: string) => void;
   onCancelPairing: () => void;
   onForget: (displayId: string) => void;
+  /** Where the display page lives (its address, a Copy or Open action): the host's own block, drawn above "Pair a display". Nothing is drawn when it is absent, `null`, a boolean, `0`, `NaN` or `''`. */
+  displayPageSlot?: ReactNode;
   /** Formats the code's expiry; default: the device's locale, hours and minutes. */
   formatTime?: (iso: string) => string;
   className?: string;
@@ -77,7 +80,7 @@ function DisplayRow({ entry, onForget }: { entry: TillDisplayEntry; onForget: (d
 }
 
 export function CustomerDisplaySettings({
-  pairing, displays, onStartPairing, onConfirm, onDecline, onCancelPairing, onForget, formatTime = defaultFormatTime, className,
+  pairing, displays, onStartPairing, onConfirm, onDecline, onCancelPairing, onForget, displayPageSlot, formatTime = defaultFormatTime, className,
 }: CustomerDisplaySettingsProps): JSX.Element {
   const { phase, forgetError } = pairing;
   // `confirming` carries only the claim id, so the code and its claims stay on screen from the last `code` phase.
@@ -108,6 +111,7 @@ export function CustomerDisplaySettings({
   return (
     <View className={cn('gap-6', className)}>
       {statusLine && <Text testID="customer-display-status" className="px-4 text-sm text-muted-foreground">{statusLine}</Text>}
+      {draws(displayPageSlot) && <View testID="customer-display-page">{displayPageSlot}</View>}
 
       <SettingsGroup title="Pair a display">
         {shown ? (

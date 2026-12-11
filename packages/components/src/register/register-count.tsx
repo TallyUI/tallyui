@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { Platform, ScrollView, View } from 'react-native';
 import type { useRegisterSession } from '@tallyui/pos';
 import {
@@ -13,6 +13,7 @@ import { useCurrencySymbol, useFormatMoney, useMoneyFormat, minorUnitDigits } fr
 import { cn } from '@tallyui/theme';
 import { decimalRows, typeDecimal } from '../input/decimal-entry';
 import { Keypad } from '../input/keypad';
+import { draws } from '../lib/draws';
 import { errorText } from '../lib/error-text';
 import { keypadBuffer, moneyInputText, readMoneyText } from '../lib/money-input';
 import { Button } from '../ui/button';
@@ -81,6 +82,8 @@ export interface RegisterCountProps {
   description?: string;
   /** v2's footer Cancel: shown left of Close when given; it only calls this (the host closes the sheet). Back to selling stays the header's back button. */
   onCancel?: () => void;
+  /** v2's count-pane notices (records not yet on the server, carts still open), rendered after the notes-and-coins and Other tenders rows, blind or not; the host builds them, usually as `Notice`s. */
+  notices?: ReactNode;
   className?: string;
 }
 
@@ -106,7 +109,7 @@ async function saving(call: () => Promise<unknown>) {
  * (registers c2) — `approve` is the host's own gate, and it runs regardless of `blind`: dropping
  * the server flag would otherwise leave a blind count with no gate at all over threshold.
  */
-export function RegisterCount({ register, currency, approve, onPrint, failureText, registerName, description, onCancel, className }: RegisterCountProps) {
+export function RegisterCount({ register, currency, approve, onPrint, failureText, registerName, description, onCancel, notices, className }: RegisterCountProps) {
   const formatMoney = useFormatMoney();
   const currencySymbol = useCurrencySymbol();
   const { session, expected, blind, varianceThreshold, actions } = register;
@@ -383,6 +386,8 @@ export function RegisterCount({ register, currency, approve, onPrint, failureTex
             />
           );
         })}
+        {/* v2's notices after the fold rows (#1959): the host's pending-records and open-carts Notices. */}
+        {draws(notices) && <View testID="count-notices" className="gap-2">{notices}</View>}
         {!!refusal && (
           <Text testID="count-manager-line" className="text-warning-text min-h-11">
             {refusal}
