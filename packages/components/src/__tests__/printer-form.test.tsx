@@ -571,15 +571,18 @@ describe('PrinterForm connections and discovery', () => {
 describe('PrinterForm rows', () => {
   const row = (id: string) => screen.getByTestId(`printer-form-row-${id}`);
   const classes = (el: Element | null) => el?.getAttribute('data-class') ?? '';
+  const hasClass = (el: Element | null | undefined, name: string) => classes(el ?? null).split(/\s+/).includes(name);
   it.each([['name', 'Name'], ['connection', 'Connection'], ['vendor', 'Vendor'], ['address', 'Address'], ['port', 'Port'],
-    ['language', 'Printer Language'], ['code-page', 'Receipt Language'], ['paper', 'Paper Width'], ['columns', 'Characters per Line']])('R1: %s has a fixed label beside a flexible value', (id, label) => {
+    ['language', 'Printer Language'], ['code-page', 'Receipt Language'], ['paper', 'Paper Width'], ['columns', 'Characters per Line'],
+    ['drawer-connector', 'Drawer Connector']])('R1: %s has a fixed label beside a flexible value', (id, label) => {
     setup();
+    if (id === 'drawer-connector') press('open-drawer');
     const field = row(id);
-    expect(classes(field)).toContain('flex-row');
+    expect(hasClass(field, 'flex-row')).toBe(true);
     expect(field.firstElementChild?.textContent).toBe(label);
-    expect(classes(field.firstElementChild)).toContain('w-32');
-    expect(classes(field.firstElementChild)).toContain('shrink-0');
-    expect(classes(field.lastElementChild)).toContain('flex-1');
+    expect(hasClass(field.firstElementChild, 'w-32')).toBe(true);
+    expect(hasClass(field.firstElementChild, 'shrink-0')).toBe(true);
+    expect(hasClass(field.lastElementChild, 'flex-1')).toBe(true);
   });
   it('R2: each control lives in its row', () => {
     setup();
@@ -600,8 +603,23 @@ describe('PrinterForm rows', () => {
   });
   it('R5: each toggle group wraps', () => {
     setup();
-    for (const label of ['Connection', 'Vendor', 'Printer Language', 'Receipt Language', 'Paper Width']) {
-      expect(classes(screen.getByLabelText(label, { selector: '[role="group"]' }))).toContain('flex-wrap');
+    press('open-drawer');
+    for (const label of ['Connection', 'Vendor', 'Printer Language', 'Receipt Language', 'Paper Width', 'Drawer Connector']) {
+      expect(hasClass(screen.getByLabelText(label, { selector: '[role="group"]' }), 'flex-wrap')).toBe(true);
     }
+  });
+  it.each(['connection', 'vendor', 'language', 'code-page', 'paper', 'drawer-connector'])('R6: %s top-aligns its label', (id) => {
+    setup();
+    if (id === 'drawer-connector') press('open-drawer');
+    const field = row(id);
+    expect(hasClass(field, 'items-start')).toBe(true);
+    expect(hasClass(field, 'items-center')).toBe(false);
+    expect(hasClass(field.firstElementChild, 'pt-2')).toBe(true);
+  });
+  it.each(['name', 'port', 'columns'])('R6: %s keeps its label centered', (id) => {
+    setup();
+    const field = row(id);
+    expect(hasClass(field, 'items-center')).toBe(true);
+    expect(hasClass(field, 'items-start')).toBe(false);
   });
 });
