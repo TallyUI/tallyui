@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import { Animated, Platform, ScrollView, Text, View } from 'react-native';
+import { Animated, Platform, ScrollView, View } from 'react-native';
 import type { ProductCategory } from '@tallyui/core';
 import { CategoryTile } from '../product/category-tile';
 import { CROSSFADE, EASE } from '../lib/motion';
@@ -41,9 +41,6 @@ export function CategoryBrowseGrid({ categories, counts, total, columns, onOpen 
           </Animated.View>
         </View>
       ))}
-      <Text testID="category-browse-footer" className="w-full px-2 py-3 text-center text-sm text-muted-foreground">
-        {t('pos_products.root_tally', { terms: t('pos_products.n_categories', { count: shown.length }), products: t('pos_products.n_products', { count: total }) })}
-      </Text>
     </ScrollView>
   );
 }
