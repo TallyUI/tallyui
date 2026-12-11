@@ -26,9 +26,10 @@
 //   out"): 'opens the last closure in Reports Closures and dismisses the register panel',
 //   'explains the closure restriction only while blind counting is enabled', 'keeps unknown
 //   report capabilities navigable, but hides blind amounts (%j)'.
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { ApprovalNeeded, DrawerTerms, RegisterSession } from '@tallyui/pos';
+import { useT } from '../i18n';
 import { RegisterPanel, type RegisterPanelProps } from '../register/register-panel';
 import { describeSession, RegisterSideLedger } from '../register/register-side-sheet';
 import { createRegisterDb, RegisterHarness, seedMovement, seedSession, type RegisterDb } from './register-harness';
@@ -612,24 +613,25 @@ it('side: without openedBy there is no opened-by line', async () => {
 // `describeSession` alone: the age at the hour boundary, and a closed session's age to its close.
 // Times are local wall-clock values, as the header shows them.
 const at = (hours: number, minutes: number) => new Date(2026, 9, 20, hours, minutes);
+const englishT = () => renderHook(() => useT()).result.current;
 const headerSession = (fields: Partial<RegisterSession>) =>
   ({ status: 'open', opened_at_gmt: at(9, 0).toISOString(), ...fields }) as RegisterSession;
 
 it('side: an open session exactly 60 minutes old reads 1 h 0 m', () => {
-  expect(describeSession(headerSession({}), undefined, at(10, 0))).toBe('open since 09:00 · 1 h 0 m · Cashier');
+  expect(describeSession(englishT(), headerSession({}), undefined, at(10, 0))).toBe('open since 09:00 · 1 h 0 m · Cashier');
 });
 
 it('side: an open session 59 minutes old reads 59 m', () => {
-  expect(describeSession(headerSession({}), undefined, at(9, 59))).toBe('open since 09:00 · 59 m · Cashier');
+  expect(describeSession(englishT(), headerSession({}), undefined, at(9, 59))).toBe('open since 09:00 · 59 m · Cashier');
 });
 
 it('side: a closed session reads its close time and its age to the close, not to now', () => {
   const closed = headerSession({ status: 'closed', closed_at_gmt: at(10, 30).toISOString() });
-  expect(describeSession(closed, undefined, at(15, 0))).toBe('closed 10:30 · 1 h 30 m · Cashier');
+  expect(describeSession(englishT(), closed, undefined, at(15, 0))).toBe('closed 10:30 · 1 h 30 m · Cashier');
 });
 
 it('side: describeSession names the opener when given one', () => {
-  expect(describeSession(headerSession({}), undefined, at(10, 0), 'Ada')).toBe('open since 09:00 · 1 h 0 m · Ada');
+  expect(describeSession(englishT(), headerSession({}), undefined, at(10, 0), 'Ada')).toBe('open since 09:00 · 1 h 0 m · Ada');
 });
 
 it('side: renders a right-hand sheet, its footer outside the scrolling body', async () => {

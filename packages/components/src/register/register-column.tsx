@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { View } from 'react-native';
 import type { useRegisterSession } from '@tallyui/pos';
 
+import { useT } from '../i18n';
 import { errorText } from '../lib/error-text';
 import { Button } from '../ui/button';
 import { Skeleton } from '../ui/skeleton';
@@ -51,6 +52,7 @@ export function RegisterColumn({
   cartEmpty,
   children,
 }: RegisterColumnProps) {
+  const t = useT();
   const [finishing, setFinishing] = useState(false); // Lifted, so the card stays up through its own close.
   if (registerId === null) {
     return <RegisterPicker registers={registers} onPick={onPick} className="flex-1" />;
@@ -76,14 +78,14 @@ export function RegisterColumn({
     <View testID="register-column" className="flex-1">
       {register.overdue && cartEmpty && (
         <View testID="register-column-overdue" className="bg-warning/10 flex-row items-center justify-between gap-2 px-3 py-2">
-          <Text className="flex-1">This register is overdue for closing.</Text>
+          <Text className="flex-1">{t('register_column.overdue')}</Text>
           <Button
             testID="register-column-close-overdue"
             variant="outline"
             className="min-h-11"
             onPress={() => register.actions.startCounting()}
           >
-            <Text>Close register</Text>
+            <Text>{t('common.close_register')}</Text>
           </Button>
         </View>
       )}
@@ -99,6 +101,7 @@ export function RegisterColumn({
  * behind the cart unless this offers a way to resume the close.
  */
 function FinishClose({ register, busy, setBusy }: { register: ReturnType<typeof useRegisterSession>; busy: boolean; setBusy: (busy: boolean) => void }) {
+  const t = useT();
   const [error, setError] = useState('');
   const finish = async () => {
     setBusy(true);
@@ -115,9 +118,9 @@ function FinishClose({ register, busy, setBusy }: { register: ReturnType<typeof 
   };
   return (
     <View testID="register-column-finish-close" className="flex-1 gap-3 p-4">
-      <Text>The last close didn&apos;t finish.</Text>
+      <Text>{t('register_column.unfinished_close')}</Text>
       <Button testID="register-column-finish-close-button" nativeID="register-column-finish-close-button" disabled={busy} onPress={finish}>
-        <Text>Finish closing</Text>
+        <Text>{t('register_column.finish_closing')}</Text>
       </Button>
       {!!error && (
         <Text testID="register-column-finish-close-error" className="text-destructive">

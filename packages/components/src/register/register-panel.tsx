@@ -3,6 +3,7 @@ import { ScrollView, useWindowDimensions, View } from 'react-native';
 import type { ApprovalNeeded, MovementType, useRegisterSession } from '@tallyui/pos';
 
 import { useFormatMoney } from '@tallyui/core';
+import { useT } from '../i18n';
 import { errorText } from '../lib/error-text';
 import { Button } from '../ui/button';
 import { Dialog, DialogClose, DialogContent, DialogTitle } from '../ui/dialog';
@@ -70,6 +71,7 @@ export function RegisterPanel({
   register, currency, registerName, open, onOpenChange, reapprove, className, presentation = 'dialog', storeName, onPrintXReport, now, openedBy, movementReasons,
   movementKeypad,
 }: RegisterPanelProps) {
+  const t = useT();
   const formatMoney = useFormatMoney();
   const { session, expected, salesCount, blind, movements, lastClosure, approvalNeeded, actions, terms } = register;
   const side = presentation === 'side';
@@ -115,23 +117,23 @@ export function RegisterPanel({
           {side ? (
             <RegisterSideHeader session={session} registerName={registerName} storeName={storeName} now={now} openedBy={openedBy} />
           ) : (
-            <DialogTitle testID="register-panel-amount">{registerName ?? 'Register'}</DialogTitle>
+            <DialogTitle testID="register-panel-amount">{registerName ?? t('register_panel.register')}</DialogTitle>
           )}
           <DialogClose asChild>
-            <IconButton variant="ghost" size="sm" testID="register-panel-dismiss" accessibilityLabel="Close panel">
+            <IconButton variant="ghost" size="sm" testID="register-panel-dismiss" accessibilityLabel={t('register_panel.close_panel')}>
               <XIcon size={16} />
             </IconButton>
           </DialogClose>
         </View>
-        <Text testID="register-panel-sales-count">{salesCount} sale{salesCount === 1 ? '' : 's'} this session</Text>
+        <Text testID="register-panel-sales-count">{t('register_panel.sales_this_session', { count: salesCount })}</Text>
         <ScrollView testID="register-panel-body" className="flex-1" contentContainerClassName={side ? 'gap-4' : 'gap-3'}>
           {/* Here, not in RegisterCount: a refused closure's session is already closed, and the
               panel is what still shows once a closure exists. Title and button: WCPOS v2's
               `register.approval_needed` and `register.approve` (monorepo core.json:2974-2976). */}
           {approvalNeeded && (
             <View testID="register-panel-reapproval" className="bg-warning/10 gap-2 rounded-md p-3">
-              <Text className="font-semibold">Approval needed</Text>
-              <Text>The store refused this closure&apos;s manager approval. A manager must approve it again.</Text>
+              <Text className="font-semibold">{t('register_panel.approval_needed')}</Text>
+              <Text>{t('register_panel.approval_refused')}</Text>
               {reapprove && (
                 <Button
                   testID="register-panel-reapprove"
@@ -153,7 +155,7 @@ export function RegisterPanel({
                     })
                   }
                 >
-                  <Text>Approve</Text>
+                  <Text>{t('register_panel.approve')}</Text>
                 </Button>
               )}
             </View>
@@ -170,14 +172,14 @@ export function RegisterPanel({
                 disabled={session?.status !== 'open'}
                 onPress={() => setMovementType(type)}
               >
-                <Text>{type === 'paid_in' ? 'Paid in' : type === 'paid_out' ? 'Paid out' : 'No sale'}</Text>
+                <Text>{type === 'paid_in' ? t('register.paid_in') : type === 'paid_out' ? t('register.paid_out') : t('register.no_sale')}</Text>
               </Button>
             ))}
           </View>
           {side && <RegisterSideLedger terms={terms} blind={blind} currency={currency} />}
           {!side && !blind && (
             <View testID="register-panel-expected" className="gap-1">
-              <Text className="text-muted-foreground text-sm font-semibold">Expected in the drawer</Text>
+              <Text className="text-muted-foreground text-sm font-semibold">{t('register_panel.expected_in_drawer')}</Text>
               {Object.entries(expected).filter(([method]) => method === 'cash').map(([method, amount]) => (
                 <View key={method} className="min-h-11 flex-row items-center justify-between">
                   <Text>{tenderLabel('cash')}</Text>
@@ -188,7 +190,7 @@ export function RegisterPanel({
           )}
           {!side && !blind && otherTenders.length > 0 && (
             <View testID="register-panel-other-tenders" className="gap-1">
-              <Text className="text-muted-foreground text-sm font-semibold">Other tenders</Text>
+              <Text className="text-muted-foreground text-sm font-semibold">{t('register_panel.other_tenders')}</Text>
               {otherTenders.map(([method, amount]) => (
                 <View key={method} className="min-h-11 flex-row items-center justify-between">
                   <Text>{tenderLabel(method)}</Text>
@@ -199,12 +201,12 @@ export function RegisterPanel({
           )}
           {!side && !blind && terms?.cardsToCheck && terms.cardsToCheck.count > 0 && (
             <View testID="register-panel-cards-to-check" className="min-h-11 flex-row items-center justify-between">
-              <Text>{`Card payments to check · ${terms.cardsToCheck.count}`}</Text>
+              <Text>{`${t('register_panel.cards_to_check')} · ${terms.cardsToCheck.count}`}</Text>
               <Text className="tabular-nums">{formatMoney({ amount: terms.cardsToCheck.amountMinor, currency })}</Text>
             </View>
           )}
           {!side && !blind && terms?.terminalRefundsOwed && terms.terminalRefundsOwed.count > 0 && <View testID="register-panel-terminal-refunds-owed" className="min-h-11 flex-row items-center justify-between">
-            <Text>{`Refunds owed · ${terms.terminalRefundsOwed.count}`}</Text>
+            <Text>{`${t('register_panel.refunds_owed')} · ${terms.terminalRefundsOwed.count}`}</Text>
             <Text className="tabular-nums">{formatMoney({ amount: terms.terminalRefundsOwed.amountMinor, currency })}</Text></View>}
           <Button
             testID="register-panel-movements"
@@ -212,13 +214,13 @@ export function RegisterPanel({
             className="min-h-11"
             onPress={() => setExpanded(!expanded)}
           >
-            <Text>Paid in / out</Text>
+            <Text>{t('register_panel.paid_in_out')}</Text>
           </Button>
           {expanded &&
             activeMovements.map((row) => (
               <View key={row.id} className="min-h-11 flex-row items-center gap-2">
                 <Text testID={`movement-row-${row.id}`} className="flex-1">
-                  {row.type === 'paid_in' ? 'Paid in' : row.type === 'paid_out' ? 'Paid out' : 'No sale'}
+                  {row.type === 'paid_in' ? t('register.paid_in') : row.type === 'paid_out' ? t('register.paid_out') : t('register.no_sale')}
                   {!blind ? ` · ${formatMoney({ amount: row.amountMinor, currency })} · ${row.reason}` : ''}
                 </Text>
                 <Button
@@ -228,14 +230,14 @@ export function RegisterPanel({
                   disabled={session?.status !== 'open'}
                   onPress={() => attempt(() => actions.voidMovement(row.id))}
                 >
-                  <Text>Undo</Text>
+                  <Text>{t('register_panel.undo')}</Text>
                 </Button>
               </View>
             ))}
           {!!error && <Text className="text-destructive">{error}</Text>}
           {!side && (
             <Button testID="register-panel-close" disabled={!session} variant="outline" className="min-h-14" onPress={closeRegister}>
-              <Text>Close register</Text>
+              <Text>{t('common.close_register')}</Text>
             </Button>
           )}
         </ScrollView>
