@@ -185,7 +185,7 @@ describe('OrderFilterBar', () => {
     setup();
     press('order-filter-date');
     expect(screen.getByTestId('order-filter-date-calendar-day-2026-11-12').getAttribute('aria-disabled')).toBe('true');
-    expect(screen.getByTestId('order-filter-date-calendar-day-2026-11-11').getAttribute('aria-disabled')).toBe('false');
+    expect(screen.getByTestId('order-filter-date-calendar-day-2026-11-11').getAttribute('aria-disabled')).toBeNull();
   });
 
   it('reports a picked date range only on Done', () => {
