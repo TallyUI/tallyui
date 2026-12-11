@@ -786,6 +786,8 @@
 	"receipt.send_failed": "Could not send the receipt.",
 	"receipt.enter_email": "Enter an email address.",
 	"register.after_amount": "{amount} after",
+	"register.amount_question_paid_in": "How much is going into the drawer?",
+	"register.amount_question_paid_out": "How much is leaving the drawer?",
 	"register.cash_in_drawer": "Cash in the drawer ({symbol})",
 	"register.choose_register": "Choose a register",
 	"register.closure_n": "Closure {n}",
