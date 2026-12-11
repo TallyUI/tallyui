@@ -173,7 +173,9 @@ describe('ProductEditSheet', () => {
     expect(valueOf('meta-add-value')).toBe('');
     expect(byId('hidden-toggle').textContent).toBe('Hidden fields · 2');
     expect(queryId('hidden-tags')).toBeNull();
+    expect(byId('hidden-toggle').getAttribute('aria-expanded')).toBe('false');
     await press('hidden-toggle');
+    expect(byId('hidden-toggle').getAttribute('aria-expanded')).toBe('true');
     expect(byId('hidden-tags').textContent).toBe('tags');
     expect(byId('hidden-_stock_note').textContent).toBe('_stock_note');
   }, 20_000);

@@ -151,7 +151,7 @@ export function CartLineStrip({ name, onEdit, onRemove, children }: CartLineStri
   // A peek retargeted mid-close keeps the spring's velocity (SpringAnimation.start), so the bounce could swing past 0 and bare the strip's red at the left: never right of rest.
   const shown = useRef(offset.interpolate({ inputRange: [-1, 0], outputRange: [-1, 0], extrapolateRight: 'clamp' })).current;
   const wrapTotal = (content: ReactNode) => <Pressable testID="cart-line-total" accessibilityRole="button"
-    accessibilityLabel={t('pos_cart.edit_total_of', { name })} accessibilityState={{ expanded: open }} className="justify-center"
+    accessibilityLabel={t('pos_cart.edit_total_of', { name })} accessibilityState={{ expanded: open }} aria-expanded={open} className="justify-center"
     onPress={() => settle(!open)} onHoverIn={() => peek(true)} onHoverOut={() => peek(false)}>{content}
     {/* v2's HOVER_REACH: past the bounce, so the Total never slides out from under a resting pointer; closed only, or it would take Edit's presses. */}
     {open ? null : <View className="absolute inset-y-0 left-0" style={{ right: -PEEK * 2 }} />}</Pressable>;
