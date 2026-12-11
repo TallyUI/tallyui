@@ -1,8 +1,8 @@
 import { expect, it } from 'vitest';
 import { roundMicrosToMinor, taxMicros } from '../tax/exact';
 import type { TaxContext } from '../tax/types';
-import { couponPricingBasis, createOrderBuilder, displayLineTotalMinor, type OrderBuilder } from './order-builder';
-import type { DisplayLine } from './types';
+import { couponPricingBasis, createOrderBuilder, displayLineTotalMinor, isLiveLeg, type KeptCouponContext, type OrderBuilder } from './order-builder';
+import type { DisplayLine, Order } from './types';
 
 const store = (pricesIncludeTax: boolean, ratePpm = 200000): TaxContext => ({ getTaxRatePpm: () => ratePpm, pricesIncludeTax });
 const woo = (pricesIncludeTax: boolean, roundAtSubtotal = false): TaxContext => ({
@@ -121,4 +121,31 @@ it('R10 tax-exempt order: Total is the untaxed net', () => {
 it('R11 unknown line id throws', () => {
   const order = make(store(false)).getSnapshot();
   expect(() => displayLineTotalMinor(order, 'missing-line')).toThrow(new Error('No line missing-line in the order'));
+});
+
+function paidSale(amountMinor = 100) {
+  const taxContext: TaxContext = { ...store(false), rounding: { granularity: 'per_order', mode: 'half_away_from_zero' } };
+  const builder = createOrderBuilder({ currency: 'GBP', taxContext });
+  const line = builder.addLine({ id: 'line-1', productId: '10', name: 'Shirt', unitPrice: { amount: 1000, currency: 'GBP' } });
+  builder.setCoupons(['a'], { kind: 'store-priced', basis: couponPricingBasis(builder.getSnapshot()),
+    priced: new Map([['a', { couponId: 'id-a', lines: [{ lineId: line, amountMinor }] }]]) });
+  const leg = builder.addPayment({ method: 'cash', amountMinor: 500 });
+  return { builder, line, leg, parked: builder.getSnapshot() };
+}
+
+function kept(parked: Order, overrides: Partial<KeptCouponContext> = {}): KeptCouponContext {
+  return { kind: 'kept', coupons: parked.coupons!, displayRows: parked.display.coupons!.map(({ amountMinor }) => amountMinor),
+    lines: new Map(parked.lineItems.map((li) => [li.id, li])),
+    basis: couponPricingBasis(parked), linesBasis: couponPricingBasis({ ...parked, customer: null }),
+    legIds: parked.payments.filter(isLiveLeg).map(({ id }) => id), ...overrides };
+}
+
+it("R12 kept coupon figures: Total is the kept settled line, not the builder's own pricing", () => {
+  const { builder, line, leg } = paidSale(100);
+  const other = paidSale(250).parked;
+  builder.setCoupons(['a'], kept(other, { legIds: [leg] }));
+  const order = builder.getSnapshot();
+  expect(displayLineTotalMinor(order, line)).toBe(750);
+  expect(displayLineTotalMinor(order, line)).toBe(displayLineTotalMinor(other, line));
+  expect(order.display.lines[0].amountMinor).toBe(1000);
 });

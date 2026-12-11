@@ -87,13 +87,12 @@ function toDisplayMode(line: LineItem, amountMinor: number, displayInclusive: bo
  * A cart line after its own discounts, its share of the order discounts and its coupons, in the store's display mode:
  * WCPOS v2's cart Total (item.total). Computed from the settled line, never stored or sent (ADR-063 amendment, 2026-12-11).
  * WooCommerce: Woo's own line figure (gross when prices include tax, else net), so the display residue stays on Subtotal.
- * A return line (negative unit price) shows its display amount.
+ * A return line follows the same rules; with no discount its Total is its display amount.
  */
 export function displayLineTotalMinor(order: Order, lineId: string): number {
   const index = order.lineItems.findIndex((li) => li.id === lineId);
   if (index === -1) throw new Error(`No line ${lineId} in the order`);
   const li = order.lineItems[index];
-  if (li.unitPriceMinor < 0) return order.display.lines.find((line) => line.lineId === lineId)!.amountMinor;
   if (order.taxRounding?.granularity === 'woocommerce') return order.pricesIncludeTax ? li.totalMinor! : li.netMinor;
   return toDisplayMode(li, li.netMinor, order.pricesIncludeTax);
 }
