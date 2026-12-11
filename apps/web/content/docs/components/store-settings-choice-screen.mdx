@@ -36,3 +36,5 @@ Show this screen when `storeSettings` rejects with `choice_required`. The app pe
 | `channelLabel` | `string` | `'Sales channel'` | Heading of the channel section |
 | `submitLabel` | `string` | `'Continue'` | Label of the submit button |
 | `className` | `string` | — | Extra classes for the outer view |
+
+The text defaults are the English entries of the components catalogue, so an [`I18nProvider`](/docs/components/i18n-provider) translates them. A text prop you pass is shown as given, and `title={null}` still hides the heading. Country names follow `locale` (or `countryName`), not the provider.

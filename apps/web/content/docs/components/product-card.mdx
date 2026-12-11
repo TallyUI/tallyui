@@ -25,7 +25,7 @@ Combines ProductImage, ProductTitle, and ProductPrice into a single tappable car
 | `onPress` | `() => void` | — | Tap handler (wraps card in Pressable) |
 | `imageSize` | `number` | `80` | Image width/height in pixels |
 | `currencySymbol` | `string` | — | Currency symbol for price |
-| `notSoldLabel` | `string` | `'Not sold here'` | Shown in place of the price when the channel doesn't sell this product. |
+| `notSoldLabel` | `string` | `'Not sold here'` | Shown in place of the price when the channel doesn't sell this product. The default is the catalogue's `products.not_sold_here`, so an `I18nProvider` translates it. |
 | `className` | `string` | — | Override card container styles |
 
 **Default classes:** `items-center rounded-lg border border-border bg-card p-3`
