@@ -51,7 +51,7 @@ function who(sale: OpenSale, t: ReturnType<typeof useT>): string {
 }
 
 /**
- * The open sales as cart tabs (v2 cart/tabs.tsx): who, then the Partly paid chip or else the total. The open sale's
+ * The open sales as cart tabs (v2 cart/tabs.tsx): who, then the awaiting store or Partly paid status, or else the total. The open sale's
  * tab is underlined even when it is the only one; a blank cart has no tab, the + cell is its tab and reads "New".
  */
 export function OpenSaleTabs({ sales, currency, onSelect, onNew, onOverflowChange, className }: OpenSaleTabsProps): JSX.Element {
@@ -122,9 +122,11 @@ export function OpenSaleTabs({ sales, currency, onSelect, onNew, onOverflowChang
         onLayout={(event) => { widths.current.viewport = event.nativeEvent.layout.width; report(); }}
         onContentSizeChange={(contentWidth) => { widths.current.content = contentWidth; report(); }}>
         {sales.map((sale) => {
+          const awaiting = sale.awaitingStore === true;
           const partly = isPartlyPaid(sale);
           const age = staleAge(sale.parkedAt, now, t);
-          const status = t('pos_checkout.chip_partly_paid', { due: formatMoney({ amount: sale.balanceDueMinor, currency }) });
+          const status = awaiting && sale.balanceDueMinor <= 0 ? t('pos_checkout.chip_paid_awaiting_store')
+            : t(awaiting ? 'pos_checkout.chip_awaiting_store_due' : 'pos_checkout.chip_partly_paid', { due: formatMoney({ amount: sale.balanceDueMinor, currency }) });
           const select = () => onSelect(sale.id);
           return (
             <Pressable key={sale.id} testID={`open-sale-tab-${sale.id}`} ref={follow(sale.current)} accessibilityRole="tab"
@@ -133,13 +135,13 @@ export function OpenSaleTabs({ sales, currency, onSelect, onNew, onOverflowChang
               {...spacePressProps(select)}>
               <Text testID={`open-sale-tab-${sale.id}-who`} numberOfLines={1}
                 className={sale.current ? 'font-semibold text-foreground' : 'font-medium text-muted-foreground'}>{who(sale, t)}</Text>
-              {partly && !sale.current ? (
-                // Inactive tabs carry the chip; the open tab keeps only the muted words (v2 TabChip).
-                <View testID={`open-sale-chip-${sale.id}`} className="flex-row items-center gap-1 self-start rounded-sm bg-info/15 px-1.5 py-0.5">
-                  <View className="h-1.5 w-1.5 rounded-full bg-info" />
+              {(awaiting || partly) && !sale.current ? (
+                // v2 cart/tab-chip.tsx uses a warning tone while awaiting the store; the open tab keeps only the muted words.
+                <View testID={`open-sale-chip-${sale.id}`} className={cn('flex-row items-center gap-1 self-start rounded-sm px-1.5 py-0.5', awaiting ? 'bg-warning/15' : 'bg-info/15')}>
+                  <View className={cn('h-1.5 w-1.5 rounded-full', awaiting ? 'bg-warning' : 'bg-info')} />
                   <Text className="text-xs font-semibold text-foreground">{status}</Text>
                 </View>
-              ) : partly ? (
+              ) : awaiting || partly ? (
                 <Text testID={`open-sale-status-${sale.id}`} className="text-xs text-muted-foreground">{status}</Text>
               ) : (
                 <Text testID={`open-sale-tab-${sale.id}-amount`} className="text-xs text-muted-foreground tabular-nums">

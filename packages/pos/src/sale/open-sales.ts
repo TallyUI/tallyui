@@ -13,6 +13,9 @@ export interface OpenSale {
   parkedAt?: string;
   /** T10: who parked it (ParkedOrderSummary.parkedBy); absent on the current sale and on an unstamped draft. */
   parkedBy?: string;
+  /** The sale is paid or sent and waits for the store to confirm it (v2 useAwaitsStore). The app sets it from its upload
+   * queue; `openSales` leaves it unset. The tab then reads "Paid · awaiting store", or "Awaiting store · {due} due". */
+  awaitingStore?: boolean;
   /** The sale on the till now. */
   current: boolean;
 }
