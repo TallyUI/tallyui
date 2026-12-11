@@ -26,7 +26,7 @@ export interface CustomerDisplaySettingsProps {
   onDecline: (claimId: string) => void;
   onCancelPairing: () => void;
   onForget: (displayId: string) => void;
-  /** Where the display page lives (its address, a Copy or Open action): the host's own block, drawn above "Pair a display". Nothing is drawn when absent or falsy. */
+  /** Where the display page lives (its address, a Copy or Open action): the host's own block, drawn above "Pair a display". Nothing is drawn when it is absent, `null`, a boolean, `0`, `NaN` or `''`. */
   displayPageSlot?: ReactNode;
   /** Formats the code's expiry; default: the device's locale, hours and minutes. */
   formatTime?: (iso: string) => string;
