@@ -4,14 +4,27 @@ import { useFormatMoney } from '@tallyui/core';
 import type { DisplayPayment, DisplayState, ReceiptData } from '@tallyui/pos';
 import { useT } from '../i18n';
 
-// English copy from WCPOS v2's display (Pro packages/display/src/sample-snapshot.json); config.i18n overrides it.
-const COPY = {
-  welcome: 'Welcome', your_items: 'Your items', items_appear_here: 'Your items will appear here', subtotal: 'Subtotal',
-  discount: 'Discount', total_tax: 'Tax', included_tax: 'Tax included', total: 'Total', paid_so_far: 'Paid so far',
-  present_card: 'Please present your card', approved: 'Approved', declined: 'Declined',
-  try_another_card: 'Please try another card or ask staff', paid_in_full: 'Paid in full', change: 'Change',
-  thank_you: 'Thank you', tendered: 'Tendered', rounding: 'Rounding',
-};
+// English copy is in the components catalogue (from WCPOS v2's display, Pro packages/display/src/sample-snapshot.json); config.i18n overrides it.
+const COPY_KEYS = {
+  welcome: 'customer_display.welcome',
+  your_items: 'customer_display.your_items',
+  items_appear_here: 'customer_display.items_appear_here',
+  subtotal: 'customer_display.subtotal',
+  discount: 'customer_display.discount',
+  total_tax: 'customer_display.total_tax',
+  included_tax: 'customer_display.included_tax',
+  total: 'customer_display.total',
+  paid_so_far: 'customer_display.paid_so_far',
+  present_card: 'customer_display.present_card',
+  approved: 'customer_display.approved',
+  declined: 'customer_display.declined',
+  try_another_card: 'customer_display.try_another_card',
+  paid_in_full: 'customer_display.paid_in_full',
+  change: 'customer_display.change',
+  thank_you: 'customer_display.thank_you',
+  tendered: 'customer_display.tendered',
+  rounding: 'customer_display.rounding',
+} as const;
 
 const CARD = { started: 'bg-primary', approved: 'bg-success', complete: 'bg-success', declined: 'bg-destructive' };
 const CARD_TEXT = { started: 'text-primary-foreground', approved: 'text-success-foreground',
@@ -26,7 +39,7 @@ export function CustomerDisplayScreen({ state }: { state: DisplayState }) {
   const formatMoney = useFormatMoney();
   const tr = useT();
   const { config, view } = state;
-  const t = (key: keyof typeof COPY) => config?.i18n[key] ?? COPY[key];
+  const t = (key: keyof typeof COPY_KEYS) => config?.i18n[key] ?? tr(COPY_KEYS[key]);
   // What the store owes back on a reopened sale (ADR-090): its own label, never shown as change.
   const refundDueLabel = config?.i18n.refund_due ?? tr('customer_display.refund_due');
   if (view.screen === 'idle') {
@@ -88,7 +101,7 @@ export function CustomerDisplayScreen({ state }: { state: DisplayState }) {
 }
 
 function PaymentCard({ receipt, payment, money, t, refundDueLabel, children }: {
-  receipt: ReceiptData; payment: DisplayPayment; money: (amount: number) => string; t: (key: keyof typeof COPY) => string;
+  receipt: ReceiptData; payment: DisplayPayment; money: (amount: number) => string; t: (key: keyof typeof COPY_KEYS) => string;
   refundDueLabel: string; children: ReactNode;
 }) {
   const paid = receipt.payments.reduce((sum, { amountMinor, changeMinor }) => sum + amountMinor - (changeMinor ?? 0), 0);
