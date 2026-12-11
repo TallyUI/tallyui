@@ -46,6 +46,7 @@ With `onApplyCoupon`, the dialog opens on a "Quick discount" tab (the body above
 |------|------|---------|-------------|
 | `title` | `string` | `'Discount'` (group label) | Heading (inline layout only) and accessible group label; omitted, no heading renders |
 | `layout` | `'inline' \| 'dialog'` | `'inline'` | `'dialog'`: v2 Add Discount body for a host dialog (no heading, field first, starts at Amount, a bordered `DialogFooter` with Cancel and "Add Discount"); the body fills its host's height (`flex-1`) so the footer sits at the bottom of a full-height sheet, and in an auto-height host it sizes to its content |
+| `autoFocus` | `boolean` | `false` | Focus the amount field when the form mounts, and again when the Quick discount tab is shown, as v2's Alt+D. Off by default so a touch device opening the form from a menu keeps its keyboard down; pass it from a keyboard shortcut |
 | `currency` | `string` | required | Currency used to parse fixed amounts into minor units and label the amount input |
 | `onApply` | `(discount: Discount) => string \| null` | required | Receives the parsed discount; return a refusal to show inline or `null` once applied |
 | `onClose` | `() => void` | required | Called on Cancel or after `onApply` returns `null` |
