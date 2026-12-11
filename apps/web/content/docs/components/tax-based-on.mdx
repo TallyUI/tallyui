@@ -18,6 +18,8 @@ const derivation = taxDerivation(storeSettings, taxLocation);
 
 The trigger shows the setting, such as Customer shipping address or Shop base, with a `%` mark, or a red `!` when no tax class matched. The popover walks three steps: the setting the tax is calculated from, the address used (or a missing address), and the rates that match it, grouped by tax class. It is a popover rather than a hover card because a touch screen has no hover, and keyboard shortcuts are blocked while it is open. Rate names show as the store gives them.
 
+Its copy reads the components catalogue, so an `I18nProvider` locale translates it. The trigger, step labels, titles, hints and rate reasons use `tax_based_on.*` keys, the setting names reuse `tax_settings.option_*`, and the Country, State, City and Postcode captions reuse `common.*`. Country names come from `countryName`, whose default is English; pass your own to name countries in another language.
+
 ## Props
 
 | Prop | Type | Default | Description |
