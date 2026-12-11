@@ -22,6 +22,7 @@ import { ConfirmDialog } from '../ui/confirm-dialog';
 
 const components: [string, string[], (props: Record<string, ReactNode>) => ReactElement][] = [
   ['CartPanel', ['header', 'footer', 'afterItems', 'emptyState'], props => <CartPanel items={[]} renderItem={() => null} {...props} />],
+  ['CartPanel pulseKey', ['emptyState'], props => <CartPanel items={[]} renderItem={() => null} pulseKey={() => 0} {...props} />],
   ['OrderSummary', ['header', 'footer'], props => <OrderSummary subtotal="$1" total="$1" {...props} />],
   ['PaymentMethodCard', ['icon'], props => <PaymentMethodCard label="Cash" selected={false} onPress={vi.fn()} {...props} />],
   ['ReceiptPreview', ['headerSlot', 'footerSlot'], props => <ReceiptPreview items={[]} subtotal="1" tax="0" total="1" {...props} />],
@@ -42,6 +43,9 @@ const components: [string, string[], (props: Record<string, ReactNode>) => React
   ['NavDrawer', ['footer'], props => <NavDrawer open onOpenChange={vi.fn()} items={[]} onNavigate={vi.fn()} {...props} />],
   ['Catalogue', ['footer', 'rowsSlot', 'searchAccessory'], props => (
     <Catalogue products={[]} traits={wooProductTraits} currency="EUR" onSelect={vi.fn()} lastSyncedAt={null} loading={false} {...props} />
+  )],
+  ['Catalogue view toggle', ['searchAccessory'], props => (
+    <Catalogue products={[]} traits={wooProductTraits} currency="EUR" onSelect={vi.fn()} lastSyncedAt={null} loading={false} showViewToggle {...props} />
   )],
   ['RegisterOpenClose', ['cashCountSlot', 'notesSlot'], props => <RegisterOpenClose isOpen {...props} />],
   ['ConfirmDialog', ['description'], props => (
