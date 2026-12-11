@@ -146,14 +146,11 @@ test.describe('Space presses the components (#2073)', () => {
     await expect(tea).toHaveAttribute('aria-checked', 'true');
   });
 
-  test('K12: Space runs a cart menu item', async ({ page }) => {
+  test('K12: Space on the cart ⋮ opens Order details', async ({ page }) => {
     await page.goto('/pos/sale-note');
     await page.getByRole('button', { name: 'Add Shirt', exact: true }).click();
-    await page.getByTestId('cart-foot-more').click();
-    const details = page.getByRole('menuitem', { name: 'Order details' });
-    await expect(details).toBeVisible();
+    await page.getByTestId('cart-foot-more').focus();
     await expect(page.getByTestId('order-tax-exempt-switch')).toHaveCount(0);
-    await details.focus();
     await page.keyboard.press(' ');
     await expect(page.getByTestId('order-tax-exempt-switch')).toBeVisible();
   });

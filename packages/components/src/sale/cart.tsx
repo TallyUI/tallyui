@@ -324,7 +324,7 @@ export function Cart({ sale, taxLabel, taxDisplay = 'itemized', canEditPrice = f
         <Text accessibilityRole="alert" testID="cart-tax-exempt-reason-alert" className="text-destructive">
           {noteSheet ? t('pos_cart.exempt_reason_in_details') : t('pos_cart.exempt_reason_needed')}
         </Text>
-        {noteSheet && !(tenderLedger && sale.stage.kind === 'tender') ? <Pressable accessibilityRole="button" onPress={() => onNoteOpenChange(true)} className="min-h-11 justify-center">
+        {noteSheet && !(tenderLedger && sale.stage.kind === 'tender') ? <Pressable accessibilityRole="button" testID="cart-tax-exempt-reason-details" onPress={() => onNoteOpenChange(true)} className="min-h-11 justify-center">
           <Text className="text-primary">{t('pos_cart.order_details')}</Text>
         </Pressable> : null}
       </> : null}
@@ -334,7 +334,7 @@ export function Cart({ sale, taxLabel, taxDisplay = 'itemized', canEditPrice = f
           <Text className="text-primary">{t('pos_cart.order_details')}</Text>
         </Pressable> : null}
       </> : checkout ? <CartFoot total={money(totals.totalMinor)} onCheckout={() => payWithReason(checkout.onCheckout)}
-        actions={noteSheet ? [{ label: t('pos_cart.order_details'), onPress: () => onNoteOpenChange(true) }, ...(checkout.actions ?? [])] : checkout.actions}
+        more={noteSheet ? { label: t('pos_cart.order_details'), onPress: () => onNoteOpenChange(true) } : undefined} actions={checkout.actions}
         note={noteSheet ? { text: order.note, onPress: () => onNoteOpenChange(true) } : checkout.note} disabled={!order.lineItems.length} /> : <View className="flex-row gap-3">
         <Pressable accessibilityRole="button" disabled={!order.lineItems.length} onPress={() => payWithReason(() => sale.startTender('cash'))} className={pay}>
           <Text className="text-center font-semibold text-primary-foreground">{t('common.cash')}</Text>
