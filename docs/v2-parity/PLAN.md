@@ -781,7 +781,7 @@ the same as adopted: several merged units have not reached a demo yet.
 - **Merged:** 1–17, 19–23, 25, 29–31, 33–38, and the line split (#726).
 - **Partly done:**
   - 28: #609 has no refund, Z or report defaults;
-  - 34a: #636.
+  - 34a: #636; connector-medusa tags its seven untagged fetch sites (fix/medusa-no-response); Woo, Vendure and Shopify do not yet.
 - **Tax exempt:** slices 1–3 merged (#1420, #1422, #1425, #1430). Slice 4,
   the Order details switch and the receipt line, is done.
 - **Not started:** 24 and 40+ (18, 26, 27, 32, 34b, 34c and 39 have merged or are partly merged; see PARITY.md).

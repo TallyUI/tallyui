@@ -1,4 +1,4 @@
-import { ConnectorUnauthorizedError } from '@tallyui/core';
+import { ConnectorUnauthorizedError, noResponse } from '@tallyui/core';
 import type { SyncContext } from '@tallyui/core';
 
 /**
@@ -10,7 +10,7 @@ export async function adminGet(path: string, context: SyncContext) {
   const response = await (context.fetch ?? globalThis.fetch)(`${context.baseUrl}${path}`, {
     headers: { ...context.headers, 'Content-Type': 'application/json' },
     signal: context.signal,
-  });
+  }).catch(noResponse);
   if (!response.ok) {
     const error = await response.json().catch(() => ({}));
     const message = `Medusa API error: ${response.status}${error?.message ? `: ${error.message}` : ''}`;

@@ -1,4 +1,4 @@
-import { ConnectorUnauthorizedError, decideOrderEdit, type OrderEdit, type OrderEditField, type OrderEditSnapshot, type SyncContext } from '@tallyui/core';
+import { ConnectorUnauthorizedError, decideOrderEdit, noResponse, type OrderEdit, type OrderEditField, type OrderEditSnapshot, type SyncContext } from '@tallyui/core';
 import { ADDRESS_FIELDS, toAddress } from './customers';
 
 export const MEDUSA_ORDER_EDIT_FIELDS: readonly OrderEditField[] = ['billingAddress', 'shippingAddress', 'status'];
@@ -16,7 +16,7 @@ async function request(context: SyncContext, orderId: string, body?: object) {
     ...(body ? { method: 'POST', headers: { ...context.headers, 'Content-Type': 'application/json' }, body: JSON.stringify(body) }
       : { method: 'GET', headers: context.headers }),
     signal: context.signal,
-  });
+  }).catch(noResponse);
   if (response.status === 401 || (!body && response.status === 403)) {
     throw new ConnectorUnauthorizedError(`Medusa rejected the credentials (HTTP ${response.status})`, response.status);
   }

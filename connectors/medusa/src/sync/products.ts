@@ -1,3 +1,4 @@
+import { noResponse } from '@tallyui/core';
 import type { CollectionSync, SyncContext, RemoteIdEntry } from '@tallyui/core';
 
 /**
@@ -23,7 +24,7 @@ export const medusaProductSync: CollectionSync = {
           },
           signal: context.signal,
         }
-      );
+      ).catch(noResponse);
 
       if (!response.ok) {
         throw new Error(`Medusa API error: ${response.status}`);
@@ -59,7 +60,7 @@ export const medusaProductSync: CollectionSync = {
           },
           signal: context.signal,
         }
-      );
+      ).catch(noResponse);
 
       if (!response.ok) {
         throw new Error(`Medusa API error: ${response.status} for product ${id}`);
@@ -83,7 +84,7 @@ export const medusaProductSync: CollectionSync = {
         },
         signal: context.signal,
       }
-    );
+    ).catch(noResponse);
 
     if (!response.ok) {
       throw new Error(`Medusa API error: ${response.status}`);
