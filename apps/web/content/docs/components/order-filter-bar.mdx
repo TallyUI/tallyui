@@ -67,7 +67,7 @@ const page = await connector.listOrders?.(context, orderFiltersQuery(filters, 'A
 
 **Customer and Cashier search.** Each is a searchable combobox. With `onCustomerSearch` (or `onCashierSearch`) the pill calls it with the typed text and shows its options as given, so the host does the searching. Without it, the pill filters its options locally by label, ignoring case.
 
-**Date range.** The pill opens a range calendar; Done sets the range, and closing without Done changes nothing. A set range reads Today or Yesterday when it is that store day in `timezone`, and otherwise the range itself.
+**Date range.** The pill opens WCPOS v2's presets (Today, Yesterday, This Week, Last Week, This Month and Last Month, worked out in `timezone` with weeks starting Monday) beside a range calendar that stops at today. Choosing a preset sets its range at once and closes the pill, and the preset matching the set range is marked. In the calendar, Done sets the range, and closing without Done changes nothing. On screens narrower than 768 px the presets stack above the calendar. A set range reads Today or Yesterday when it is that store day in `timezone`, and otherwise the range itself.
 
 **A set pill.** It is highlighted, shows the picked option's label (or the raw value when it is not in the options), and has a Remove button that clears its field. Remove on the store pill clears both `storeId` and `createdVia`.
 
