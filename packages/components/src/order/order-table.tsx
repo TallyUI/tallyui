@@ -2,6 +2,7 @@ import { useRef, useState, type JSX, type ReactNode } from 'react';
 import { FlatList, Pressable, View } from 'react-native';
 import { sortProducts } from '@tallyui/pos';
 import { cn } from '@tallyui/theme';
+import { useT } from '../i18n';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell, Text, Button, ChevronDownIcon, ChevronRightIcon, Skeleton,
   skeletonCount } from '../ui';
 import { useRowKeyboard } from './use-row-keyboard';
@@ -77,6 +78,7 @@ export function OrderTable<Row>({
   items, columns, getRowId, sort, defaultSort = DEFAULT_SORT, onSortChange, sortItems = true, onOpen,
   onEndReached, footer, emptyState, dayOf, dayColumn = 'date_created', loading, testID = 'order-table',
 }: OrderTableProps<Row>): JSX.Element {
+  const t = useT();
   const [internalSort, setInternalSort] = useState(defaultSort);
   const [skeletonHeight, setSkeletonHeight] = useState(0);
   const activeSort = sort ?? internalSort;
@@ -128,7 +130,7 @@ export function OrderTable<Row>({
                 {...(column.sortValue ? { 'aria-sort': active
                   ? (activeSort.dir === 'asc' ? 'ascending' : 'descending') : 'none' } : {})}>
                 {column.sortValue ? (
-                  <Pressable accessibilityRole="button" accessibilityLabel={'Sort by ' + column.header}
+                  <Pressable accessibilityRole="button" accessibilityLabel={t('order_table.sort_by', { column: column.header })}
                     testID={`${testID}-sort-${column.id}`} onPress={() => changeSort(column.id)}
                     className="flex-row items-center gap-1">
                     <Text numberOfLines={1}>{column.header}</Text>
@@ -143,11 +145,11 @@ export function OrderTable<Row>({
               </TableHead>
             );
           })}
-          {onOpen ? <TableHead aria-label="Actions" style={{ width: OPEN_WIDTH }} className="h-9 flex-none px-3 py-0" /> : null}
+          {onOpen ? <TableHead aria-label={t('common.actions')} style={{ width: OPEN_WIDTH }} className="h-9 flex-none px-3 py-0" /> : null}
         </TableRow>
       </TableHeader>
       {loading && items.length === 0 ? (
-        <TableBody className="flex-1 overflow-hidden" accessibilityLabel="Loading" aria-busy
+        <TableBody className="flex-1 overflow-hidden" accessibilityLabel={t('order_table.loading')} aria-busy
           onLayout={(event) => setSkeletonHeight(event.nativeEvent.layout.height)}>
           {Array.from({ length: skeletonCount(skeletonHeight, SKELETON_ROW_HEIGHT) }, (_, row) => (
             <TableRow key={row} testID={`${testID}-skeleton-row`} style={{ minHeight: SKELETON_ROW_HEIGHT }}>
@@ -199,7 +201,7 @@ export function OrderTable<Row>({
                 ))}
                 {onOpen ? (
                   <TableCell style={{ width: OPEN_WIDTH }} className="flex-none items-center justify-center px-0 py-1.5">
-                    <Button variant="ghost" size="icon" accessibilityLabel="Open order" testID={`${testID}-open-${id}`}
+                    <Button variant="ghost" size="icon" accessibilityLabel={t('order_table.open_order')} testID={`${testID}-open-${id}`}
                       onPress={() => onOpen(item)}>
                       <View className="text-muted-foreground"><ChevronRightIcon size={18} className="text-muted-foreground" /></View>
                     </Button>

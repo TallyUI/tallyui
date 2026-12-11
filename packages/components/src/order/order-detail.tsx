@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { ScrollView, Text, View, type ViewProps } from 'react-native';
 
 import { cn } from '@tallyui/theme';
+import { useT } from '../i18n';
 import { draws } from '../lib/draws';
 
 import { OrderDetailActions, type OrderDetailActionsProps } from './order-detail-actions';
@@ -85,6 +86,7 @@ export function OrderDetail({
   className,
   ...viewProps
 }: OrderDetailProps) {
+  const t = useT();
   const parts = meta?.filter(part => typeof part === 'string' ? part : part.text);
   const metaLine = parts?.length ? (
     <Text testID="order-detail-meta" className="text-xs text-muted-foreground">
@@ -106,7 +108,7 @@ export function OrderDetail({
         {draws(customerSlot) ? <View className="border-b border-border pb-3">{customerSlot}</View> : null}
 
         <View className="gap-1">
-          <Text className="text-xs font-semibold text-muted-foreground">Items</Text>
+          <Text className="text-xs font-semibold text-muted-foreground">{t('order_detail.items')}</Text>
           {lineItems.map((item, i) => (
             <View key={i} className="flex-row items-center justify-between py-1">
               <Text className="flex-1 text-sm text-foreground">
@@ -119,13 +121,13 @@ export function OrderDetail({
 
         <View className="gap-1 border-t border-border pt-3">
           <View className="flex-row items-center justify-between">
-            <Text className="text-sm text-muted-foreground">Subtotal</Text>
+            <Text className="text-sm text-muted-foreground">{t('common.subtotal')}</Text>
             <Text className="text-sm text-foreground">{subtotal}</Text>
           </View>
           {discount ? (
             <View testID="order-detail-discount" className="flex-row items-center justify-between">
               <View className="flex-row items-center gap-2">
-                <Text className="text-sm text-muted-foreground">Discount</Text>
+                <Text className="text-sm text-muted-foreground">{t('common.discount')}</Text>
                 {couponCodes ? (
                   <View className="rounded bg-primary/10 px-1.5 py-0.5">
                     <Text className="text-xs font-medium text-primary">{couponCodes}</Text>
@@ -138,7 +140,7 @@ export function OrderDetail({
           {shipping ? (
             <View testID="order-detail-shipping" className="flex-row items-center justify-between">
               <View className="flex-row items-center gap-2">
-                <Text className="text-sm text-muted-foreground">Shipping</Text>
+                <Text className="text-sm text-muted-foreground">{t('common.shipping')}</Text>
                 {shippingMethod ? <Text className="text-xs text-muted-foreground">· {shippingMethod}</Text> : null}
               </View>
               <Text className="text-sm text-foreground">{shipping}</Text>
@@ -146,12 +148,12 @@ export function OrderDetail({
           ) : null}
           {fees ? (
             <View testID="order-detail-fees" className="flex-row items-center justify-between">
-              <Text className="text-sm text-muted-foreground">Fees</Text>
+              <Text className="text-sm text-muted-foreground">{t('order_detail.fees')}</Text>
               <Text className="text-sm text-foreground">{fees}</Text>
             </View>
           ) : null}
           <View className="flex-row items-center justify-between">
-            <Text className="text-sm text-muted-foreground">Tax</Text>
+            <Text className="text-sm text-muted-foreground">{t('common.tax')}</Text>
             <Text className="text-sm text-foreground">{tax}</Text>
           </View>
           {taxLines?.map((line, i) => (
@@ -162,17 +164,17 @@ export function OrderDetail({
           ))}
           {taxExemptReason ? <View testID="order-detail-tax-exempt-reason" className="pl-3">
             <View className="flex-row items-center justify-between">
-              <Text className="text-xs text-muted-foreground">Exemption reason</Text>
+              <Text className="text-xs text-muted-foreground">{t('order_detail.exemption_reason')}</Text>
               <Text className="shrink text-xs text-muted-foreground">{taxExemptReason.text}</Text>
             </View>
             {taxExemptReason.certificateId ? <View className="flex-row items-center justify-between">
-              <Text className="text-xs text-muted-foreground">Certificate</Text>
+              <Text className="text-xs text-muted-foreground">{t('order_detail.certificate')}</Text>
               <Text className="shrink text-xs text-muted-foreground">{taxExemptReason.certificateId}</Text>
             </View> : null}
-            {taxExemptReason.notSent ? <Text className="text-xs text-muted-foreground">Kept on this till; not sent to the store.</Text> : null}
+            {taxExemptReason.notSent ? <Text className="text-xs text-muted-foreground">{t('order_detail.not_sent')}</Text> : null}
           </View> : null}
           <View className="flex-row items-center justify-between border-t border-border pt-2 mt-1">
-            <Text className="text-sm font-bold text-foreground">Total</Text>
+            <Text className="text-sm font-bold text-foreground">{t('common.total')}</Text>
             <Text className="text-sm font-bold text-foreground">{total}</Text>
           </View>
         </View>
