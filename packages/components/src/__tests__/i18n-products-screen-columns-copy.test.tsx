@@ -9,12 +9,12 @@ import { ProductTable } from '../product/product-table';
 import { productsScreenColumns, useProductsScreenColumns } from '../product/products-screen-columns';
 
 const fr = { fr: {
-  'common.image': 'Image', 'common.product': 'Produit', 'common.stock': 'Stock',
+  'common.image': 'Photo', 'common.product': 'Produit', 'common.stock': 'Inventaire',
   'products_screen.stock_status': 'État du stock', 'common.categories': 'Catégories', 'common.price': 'Prix',
   'products_screen.regular_price': 'Prix normal', 'products_screen.sale_price': 'Prix soldé', 'products_screen.manage': 'Gérer',
   'products.n_variations_one': '{count} déclinaison', 'products.n_variations_other': '{count} déclinaisons',
 } };
-const frenchHeaders = ['Image', 'Produit', 'Stock', 'État du stock', 'Catégories', 'Prix'];
+const frenchHeaders = ['Photo', 'Produit', 'Inventaire', 'État du stock', 'Catégories', 'Prix'];
 const French = ({ children }: PropsWithChildren) => <I18nProvider locale="fr" resources={fr}>{children}</I18nProvider>;
 const wrapper = ({ children }: PropsWithChildren) => (
   <French><ConnectorProvider connector={medusaConnector} traitContext={{ currency: 'EUR' }}>{children}</ConnectorProvider></French>
