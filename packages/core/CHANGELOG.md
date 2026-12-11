@@ -1,5 +1,7 @@
 # @tallyui/core
 
+## 6.25.0
+
 ## 6.24.0
 
 ### Minor Changes

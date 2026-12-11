@@ -1,5 +1,24 @@
 # @tallyui/pos
 
+## 6.25.0
+
+### Minor Changes
+
+- 1820788: A receipt can now be marked as still waiting for the store to confirm it.
+
+  - `ReceiptConfig.awaitingStore` (`@tallyui/pos`) puts `awaitingStore: true` on the receipt. Every print path then starts with "Awaiting store · not yet confirmed": the HTML templates, store templates and ESC/POS. `encodeThermalTemplate` and `renderEscpos` take an `awaitingStore` option for printing a template straight to bytes.
+  - `Receipt` (`@tallyui/components`) takes the same flag as an `awaitingStore` prop.
+
+- e4c2205: The Refunds panel shows a refund's order by its store number even when the order was placed outside the report period, where it used to show the internal order id (#2102). `ReportRefund` gains an optional `orderReference`. `useStoreRefundsInRange` now fetches each page's parent orders whenever the connector has `getOrders`, with or without a scope, and sets `orderReference` from the order's `reference`. Without a scope, a failed lookup only leaves the number out and the read carries on. With a scope, a failed lookup still stops the read, as before.
+
+  `SalesCardPanel` gains `refundsLoading` (#2103). While it is true, the Refunds panel reads "Still loading refunds for this range", hides Export CSV and disables Print report, as WCPOS v2 does. A host reading refunds with `useStoreRefundsInRange` passes `refundsLoading={progress !== null}`, which is true only while the read runs (`complete` stays false after a failed read).
+
+- 722b1cb: A reopened sale's held card payment can now be released when the card provider answers its cancel with `unknown_payment` (#1980). Before, the sale was stuck with the raw reason and no way out. `useSale` gains `releaseReopenedHold({ legId })`, which records the hold as cancelled on the refused original without calling the provider. It works only when this sale's own last `cancelReopenedHold` for the leg answered `unknown_payment` for the same payment intent; otherwise it refuses with the new `HOLD_RELEASE_UNCONFIRMED`. A release the till cannot save refuses with the new `HOLD_RELEASE_NOT_SAVED`, which says nothing was cancelled with the provider, and stays armed. Parking or resetting the sale disarms it. The tender ledger offers Release payment for such a leg behind the same confirm that names the intent. A `declined` cancel now reads as a sentence and offers no Release. An in-sale held leg answered `unknown_payment` shows its warning once instead of twice.
+
+### Patch Changes
+
+- @tallyui/core@6.25.0
+
 ## 6.24.0
 
 ### Minor Changes

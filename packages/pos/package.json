@@ -1,6 +1,6 @@
 {
   "name": "@tallyui/pos",
-  "version": "6.24.0",
+  "version": "6.25.0",
   "type": "module",
   "description": "Shared POS business logic for Tally UI — tax, orders, payments, discounts, receipts",
   "main": "./dist/index.js",

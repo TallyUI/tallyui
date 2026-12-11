@@ -1,5 +1,303 @@
 # @tallyui/components
 
+## 6.25.0
+
+### Minor Changes
+
+- 578fabe: `CartFoot` takes `more`, v2's ⋮ target. With no `actions`, the ⋮ calls it in one press, with no menu: the ⋮ is then named by `more.label` and has `aria-haspopup="dialog"`. With `actions`, `more` is the first menu item. `Cart` with `noteSheet` passes "Order details" as `more`, so a cart with no checkout actions opens Order details from the ⋮ in one press, as WCPOS v2 does. With actions, Order details is still listed first in the menu.
+
+  A host that passes `noteSheet` and no `checkout.actions` no longer gets a "More actions" button, a `menu` or a `menuitem`: the ⋮ is now a button named "Order details". Tests that open the menu and click its Order details item should click the ⋮ (`cart-foot-more`) instead.
+
+- 64e2d94: CustomerDisplaySettings takes an optional `displayPageSlot`, drawn above Pair a display, where the host says where the display page lives. Nothing is drawn when it is absent, `null`, a boolean, `0`, `NaN` or `''`.
+- 1e57d6c: New `ChevronUpIcon` (icon-set name `chevronUp`, mapped in the Tabler, Hugeicons and Phosphor sets). `ProductTable`'s sorted header now draws an up or down chevron beside the column name, instead of appending the text "▲" or "▼".
+- 0532176: `DiscountForm` takes `autoFocus`: the amount field takes focus when the form mounts, and again when the Quick discount tab is shown, as v2's Alt+D does. Off by default, so a tablet's keyboard stays down when the form is opened by touch. `Cart` now passes it only when the `cart.discount` shortcut (Alt+D) opens the order discount form; its Discount buttons open the form without focusing it.
+- 0848718: The cart and line-editing strings that i18n slice 3 left in English now read through the catalogue: the empty-cart hint, the default tax row label, the inline Decrease and Increase labels, the line discount title, the price and quantity popover trigger labels, the regular price label, the strip's Edit total label and `CartNoteInput`'s link. English text is unchanged, and a `taxLabel` or `emptyText` you pass still wins. `CartNoteInput` gains an optional `addLabel` for the collapsed link's text, for languages that should not lower-case the label.
+- 0add53c: `ChargeForm` now reads its text through the catalogue (i18n slice 5f): its titles, the Fee, Shipping and Custom item toggles, the Amount unit group, No tax, the shipping-tax note, the Tax class group with No class, Cancel, and the two fee refusals. The strings WCPOS v2 has use v2's keys, so WCPOS translations carry over. The English text is unchanged.
+
+  A blank name is now sent to `onApply` translated into the cashier's language when the charge is applied: Fee, Shipping or Product in English, as before. A typed name, or the name of a charge being edited, is sent as it is, and a stored name is never translated again (ADR-102 point 8). Store tax class labels are not translated.
+
+- 0d65d20: `CustomerDisplayPairing` now reads its text through the catalogue (i18n slice 5g): the title, the Code and Display name labels, Pair and its hint, the five pairing errors, Check code with its hint, Cancel, and the Offline notice. Code and Offline use WCPOS v2's keys. The English text is unchanged.
+
+  `defaultName` now defaults to the catalogue's `customer_display.default_name`, translated when the code form appears ("Customer display" in English, as before). A name the app passes still wins, and Pair sends the name as shown, so a stored display name is in the language it was paired in (ADR-102 point 8).
+
+- a3dced5: `OrderNoteSheet` (the Order details sheet) now reads all of its text through the catalogue (i18n slice 5c). That covers:
+
+  - the title, Close, and the note label and placeholder;
+  - the Tax exempt switch, its hint and the exemption reason fields;
+  - the custom-fields section, including its hidden-field count.
+
+  The English text is unchanged, and a `label` you pass still wins. With no `label`, the placeholder reads the whole catalogue sentence "Add customer note" instead of lower-casing a word. `CartNoteInput` now treats `label={null}` the same as no label rather than throwing.
+
+- 11cc08a: The orders list's store-side actions now read their text through the catalogue. This covers:
+
+  - Cancel order on store, Pay the rest on store and Give back and cancel, in their busy and finish states;
+  - their could-not-reach and not-finished lines;
+  - the three confirm dialogs: titles, descriptions, each taken payment's line and the buttons.
+
+  English text is unchanged, except that a payment whose currency cannot be formatted no longer shows the word "undefined" in the pay-the-rest dialog. The sync notices and the sentences the dialogs share with them (giving money back, a closed session) still show English and move over in later slices.
+
+- 718c48d: The orders list now reads more of its sync notices from the `components` catalogue (ADR-102, #2014): the left-on-store lines, the late and counted-in-closure lines, the local warnings, and the note, tax-id, custom-field, SKU, virtual and downloadable "couldn't be sent" lines. The receipt's note-not-sent line shares `common.note_not_sent` with the orders list. A till in another language shows these lines in that language. Line names are joined in code and passed as `{names}`; each key is one whole sentence. The internal `NOTE_NOT_SENT`, `TAX_IDS_NOT_SENT`, `META_NOT_SENT`, `virtualNotSent` and `downloadableNotSent` helpers are gone. With no `I18nProvider`, the English is unchanged.
+- d92d213: `OrderSyncNotices` now reads its refusal sentence (one per store error code, with the platform_error fallback), the reopen-again and card-unconfirmed sentences, the needs-admin lines and the "Hasn't reached the online store since …" line from the `components` catalogue, so a till in another language shows them in that language (ADR-102, #2014). With no `I18nProvider` the English is unchanged. `retryLabel` no longer defaults to `'Retry'`: leaving it out gives the catalogue's own sentence, which names Retry, and a string or `null` work as before. Passing the string `'Retry'` now goes through the `{label}` keys, but the English reads the same. An app whose own resend button reads something other than the catalogue's Retry word passes its label as `retryLabel`, so a translated till names the button the cashier sees.
+- d8382d2: The orders list's sections, rows and row buttons read their text through the catalogue: the Needs attention and Recent headings, the loading and empty states, each row's title, status and hint, Open, Retry and Try the payment again, the expanded row's payments, refund amounts and customer note, and Reopen, Resume and Reopen without the coupon. English text is unchanged. The sync notices, the store-side cancel and reverse buttons and the pay-the-rest dialog still show English and move over in later slices.
+- e9ec91d: The orders list now reads its remaining sentences through the catalogue:
+
+  - the closed-session notice;
+  - the pay-the-rest dialog's line about money already given back;
+  - the give-back-and-cancel dialog's per-payment hand-back lines;
+  - the reopen refusal line for each reason, and the generic one.
+
+  English text is unchanged, except that a payment whose currency cannot be formatted no longer shows the word "undefined" in the give-back-and-cancel dialog. The sync notices still show English and move over in the next slice.
+
+- 20055c6: `OrderSyncNotices` now reads its settlement lines from the `components` catalogue, so a till in another language shows them in that language (ADR-102, #2014). These are the lines about the till's cancel, pay of the rest and give-back of an order the store kept (paid, removed, changed, not recorded, not finished, the legs to hand back or still paid there), plus the closed-session notice. Each key is one sentence, or a pair of sentences that always show together. A line made of several keys joins them with a space. With no `I18nProvider` the English is unchanged.
+- 7ca8862: The orders list reads the store's warnings on a sale from the `components` catalogue (ADR-102, #2014). These are the sold-without-stock, tax-rate, guest-sale, figures and line-figures lines, the card-payment capture lines, and the rounding-bridge and total lines. With this, every sync notice the orders list shows is in the catalogue. The figure labels reuse `common.subtotal` and `common.discount`, plus a new `common.tax`; a field id the till does not know is still shown raw. Amounts, rates and counts are formatted in code and passed as named values; each key is one whole sentence. With no `I18nProvider` the English is unchanged, except that an undefined value (a stock line whose variant is not on the sale) now renders empty, not as `undefined`.
+- 6ad7d14: `ParkedSales` and `OpenSaleTabs` now read their text through the catalogue (i18n slice 5d). For `ParkedSales` this covers the title, the close, park, resume, discard and cancel buttons and their labels, the item count, the empty state and the discard prompt. For `OpenSaleTabs` it covers the guest name, the partly-paid status, the parked-age badge and the New tab; the guest and partly-paid strings use v2's keys, `pos_cart.guest_with` and `pos_checkout.chip_partly_paid`, so WCPOS translations carry over. The English text is unchanged. Customer and item names are not translated.
+- fd65c8f: `PriceForm`, `DiscountForm`, `DiscountChips` and the `LinePopover` action buttons now read their text through the catalogue (i18n slice 5e).
+
+  - **PriceForm:** the title, the price and reason labels, the placeholder, the quick-discount keys' labels, Apply and Cancel.
+  - **DiscountForm:** the value and kind labels.
+  - **DiscountChips:** the remove label.
+  - **LinePopover:** each action button's accessible name, which is now `pos_cart.line_action`, so a locale can change the word order.
+
+  `parsePrice` and `parseDiscount` still return the same English. The forms translate that text when they show it, so the parse errors appear in the cashier's language. The English text is unchanged. Line names, discount labels and amounts are not translated.
+
+- e218bb5: The product parts now read their cashier-facing text through the i18n catalogue: stock labels, variant tiles, the variation picker, the in-cart badge, `ProductPrice`'s "was" and "from" text, the camera scan button and panel, and `ProductTable`. `defaultProductColumns` and `posProductColumns` accept an optional `t` (from `useT()`) in their options to translate the column headers; without it the headers stay English, and `useDefaultProductColumns` and `usePosProductColumns` pass it for you. English text is unchanged. The internal `STOCK_STATUS_LABELS` map is replaced by `STOCK_STATUS_KEYS`; the package index never exported either one.
+- 6deb99a: `Receipt`'s on-screen text now reads through the catalogue (i18n slice 5a). This covers:
+
+  - the tax, subtotal, discount, total, payment, change and refund rows;
+  - the order, reprint, cashier, register and customer lines;
+  - the Print receipt / Print again button;
+  - the New sale button.
+
+  English text is unchanged, and a `taxLabel` or `doneLabel` you pass still wins. Store data such as names, discount labels and charge names is never translated. The printed receipt templates in `@tallyui/pos` are not part of this change.
+
+- 6cd8039: `ReceiptSheet` and `ReceiptEmailForm` now read their text through the catalogue (i18n slice 5b).
+
+  - **The sheet:** the title, the Template and Printer rows and their pickers (Auto, with or without the auto printer's name), Close, Email Receipt, Download PDF, Print receipt and Print again.
+  - **The email form:** the address field, the save-to-customer switch, the offline notice, Send and Send when online, and its own two errors.
+
+  `title`, `printerLabel` and `printLabel` now default to catalogue keys, and a value the caller passes still wins. Most of the strings use WCPOS v2's keys, so WCPOS translations carry over. The English text is unchanged. A refusal the app returns from `onSend` is still shown as given, and template and printer names are not translated.
+
+- 60e0d76: `SyncStatus` now reads every line it shows or speaks from the `components` catalogue (`sync_status.*`), so a till in another language shows the waiting counts, the sending and retrying lines, the refused and missing-store sentences, and the product pull notices in that language (ADR-102, #2014). Counts use the catalogue's plural forms. The default `pluginName` is now the catalogue's `sync_status.default_plugin_name`, and a passed `pluginName` still wins. The internal `sinceText` helper is gone: the "since about" wording now lives in its own keys. With no `I18nProvider`, the English is unchanged.
+- 4b650ef: `TrashIcon` and the `trash` icon name are new. With `commit="close"`, LinePopover's Remove key draws a trash can and its Done key draws a ✓, as on WCPOS v2's grow keypad; both keep their accessible names Remove and Done.
+- f5c1f88: `MovementSheet` shows WCPOS v2's line under its title: the register name (new optional `registerName` prop), the cash expected in the drawer, and the cash after this movement once the amount is valid. A blind cashier sees only the register name. The amount field now shows the currency symbol. `RegisterPanel` passes its `registerName` through.
+- 5a57c6b: `MovementSheet`: a paid out that would take a known drawer below zero now shows a "More than the drawer holds" warning, tones the after-figure bad, and needs a second press to record. Editing the amount disarms it (WCPOS v2 monorepo#3617). Paid ins, no sales, blind cashiers and an after-figure of exactly zero are unchanged.
+- 376f978: `ShellNavItem` gains `badgeTone` (`'destructive'` by default, or `'warning'` for an amber status badge) and a dot form, `badge: true`, which draws a small dot with no text in that tone (`badge` now takes a boolean; `false` draws nothing). `badgeLabel` gives the badge's meaning in words: while the badge is shown it joins the item's accessible name and the rail's hint. `NavRail` and `NavDrawer` draw all of it. Count badges look as they did before.
+- fd32013: `OpenRegisterCard` opens a register the way WCPOS v2 does. The amount is a large figure, and the configured float and the last count are now chips ("€200.00 default float", "€570.10 last count"). The chip matching the amount shows as pressed. Above the button, the variance reads "Opening variance €370.10" instead of "€370.10 vs the expected float".
+
+  New opt-in props:
+
+  - `keypad`: shows a keypad whose first key replaces the suggested amount.
+  - `onLastClosure`: makes the new Last closure row (Last closure, then "Closure 1 · €570.10") a button with a chevron; without it the row is plain text.
+  - `onOpened(countedFloatMinor)`: lets a host show its own "Register open" toast.
+
+  A blind cashier sees no last-count chip and no closure cash. `RegisterColumn` forwards the three through a new `openCard` prop.
+
+  All of the card's copy now goes through the components catalogue (`register.*` keys). The field label is now "Cash in the drawer (€)", where it used to read "Cash in the drawer to start (€)".
+
+- b40a312: `OpenSaleTabs` takes `onOverflowChange(overflowing)`: it reports once both the strip and its tabs are measured (`false` when they fit), then on every change, so a host can add a sales-list button beside a crowded strip.
+- bd08a3b: The order's actions row is now its own component, `OrderDetailActions`, and `RecordTabs` takes a `footer` drawn under the panels on every tab. A host that shows `OrderDetail` in `RecordTabs` can pin Close and the order's actions under View, Edit and JSON, as v2's order dialog does. `OrderDetail` still draws the same row when its action callbacks are passed.
+- 292c300: `OrderDetail` takes `actions`, the host's own buttons (for example a platform's Invoice) for the pinned actions row. They are drawn in the right-hand group after Receipt and before Re-open, so Re-open stays last. Passed alone, `actions` draws the row; `false` or `null` draws nothing, and the row is as before.
+- 8075090: `OrderNoteSheet` takes `side` (default `'left'`, as before) and `actions`: the host's own footer buttons, such as WCPOS v2's Void, drawn at the footer's left before Close and Print. `Cart`'s `noteSheet` forwards both. Without them the sheet is unchanged.
+- 1820788: A receipt can now be marked as still waiting for the store to confirm it.
+
+  - `ReceiptConfig.awaitingStore` (`@tallyui/pos`) puts `awaitingStore: true` on the receipt. Every print path then starts with "Awaiting store · not yet confirmed": the HTML templates, store templates and ESC/POS. `encodeThermalTemplate` and `renderEscpos` take an `awaitingStore` option for printing a template straight to bytes.
+  - `Receipt` (`@tallyui/components`) takes the same flag as an `awaitingStore` prop.
+
+- e4c2205: The Refunds panel shows a refund's order by its store number even when the order was placed outside the report period, where it used to show the internal order id (#2102). `ReportRefund` gains an optional `orderReference`. `useStoreRefundsInRange` now fetches each page's parent orders whenever the connector has `getOrders`, with or without a scope, and sets `orderReference` from the order's `reference`. Without a scope, a failed lookup only leaves the number out and the read carries on. With a scope, a failed lookup still stops the read, as before.
+
+  `SalesCardPanel` gains `refundsLoading` (#2103). While it is true, the Refunds panel reads "Still loading refunds for this range", hides Export CSV and disables Print report, as WCPOS v2 does. A host reading refunds with `useStoreRefundsInRange` passes `refundsLoading={progress !== null}`, which is true only while the read runs (`complete` stays false after a failed read).
+
+- 82cab2e: RegisterCount takes an optional `notices` slot. It renders after the notes-and-coins and Other tenders rows and before Close, in blind counts too, where WCPOS v2's count pane shows its pending-records and open-carts notices.
+- fc8e625: `RegisterPanel` takes `onOpenDrawer` and passes it to its `MovementSheet`, so a host using the panel can open the cash drawer when a no sale is recorded. Without it, a no sale only records the row, as before.
+- 34debd1: `RegisterPicker` can show each register's live state, as WCPOS v2's picker does. `RegisterPickerRegister` takes optional `status` (`'open' | 'counting' | 'closed'`), `actor`, `openedAt` and `lastClosure`. A row reads "Open since 9:02 AM · Amy Okafor", "Counting · Sam Lee" or "Closed · last closure #41, Dec 10", with a green, amber or grey dot. A register without `status` still reads "Not opened". Every row now ends in a chevron and is at least 56 px tall, and the picker's copy goes through the components catalogue.
+- 722b1cb: A reopened sale's held card payment can now be released when the card provider answers its cancel with `unknown_payment` (#1980). Before, the sale was stuck with the raw reason and no way out. `useSale` gains `releaseReopenedHold({ legId })`, which records the hold as cancelled on the refused original without calling the provider. It works only when this sale's own last `cancelReopenedHold` for the leg answered `unknown_payment` for the same payment intent; otherwise it refuses with the new `HOLD_RELEASE_UNCONFIRMED`. A release the till cannot save refuses with the new `HOLD_RELEASE_NOT_SAVED`, which says nothing was cancelled with the provider, and stays armed. Parking or resetting the sale disarms it. The tender ledger offers Release payment for such a leg behind the same confirm that names the intent. A `declined` cancel now reads as a sentence and offers no Release. An in-sale held leg answered `unknown_payment` shows its warning once instead of twice.
+- dcfec54: `SalesFiltersBar`, and `SalesRoom` through it, take four optional props, so a host can build v2's report rows without copying the bar:
+  - `actions`: the row's right end, as v2's Print summary or Export CSV;
+  - `accessory`: a chip after Status;
+  - `hideStatus`: leaves out the Status choice, for a closures screen;
+  - `testIDPrefix`: defaults to `sales`, so existing testids are unchanged.
+- b74e90f: `SettingsGroup` gains `variant="flat"`, which draws no card: the header and the `SettingsRow`s inside drop their side padding, so title and rows line up as on WCPOS v2's settings page. The host draws the page card and the dividers between sections. The default `card` look is unchanged. `SettingsGroup` also gains `titleClassName` and `descriptionClassName`. `SettingsRow` gains `labelClassName` and `descriptionClassName`, merged after the default text classes. Neither component now renders an empty description, and `SettingsRow` no longer renders a falsy `action` such as `0`.
+- ef74547: With the stock field off, a catalogue tile's out-of-stock mark now reads "Sold out", as WCPOS v2's tile words do, in the grid and in the variant drill. `ProductStockBadge` takes an optional `label` that replaces the status word while the dot and colours still follow the status. With the stock field on, tiles keep the usual status words.
+- 83f1ad1: `TenderPane` lays its method tiles out three a row while the window is narrower than 768 px or shorter than 480 px, as WCPOS v2 does on a phone, and five a row otherwise. At five a row on a 390 px phone each tile was about 65 px wide, so an offline tile's "Sent when back online" wrapped one word per line. Hosts change nothing.
+
+### Patch Changes
+
+- 1733079: The barcode settings' three guide links (scanner setup, service UUID, troubleshooting) draw `ExternalLinkIcon` after their text, as WCPOS v2 marks a link that leaves the app. The glyph is hidden from screen readers, so the links' names are unchanged.
+- 18fcb41: `CashierSheet` and `HandoverSlip` now read their words from the components catalogue (`cashier_sheet.*`, `handover_slip.*`, plus the shared `common.close` and `switch_confirm.unsent_*` plurals), so a host's `I18nProvider` translates them. The English is unchanged. The internal `countLine` helper, which nothing else used, is removed. Tender names and the host's own values (names, times, closure labels) stay as the host passes them.
+- 0f98fb1: `ClosureList` reads its words from the catalogue: the day headings, filter tabs, session count, column headers, result words, badges, row title, times line and empty lines are `closures.*` keys, so a translated catalogue reaches the closures list. The English is unchanged; the session count and its "1 session" now come from a plural pair.
+- 12d89ef: `ClosurePanel` reads its words from the catalogue as `closure_panel.*` keys, with `common.retry` and `common.close` reused. The keys cover:
+
+  - the title, loading and empty lines;
+  - the variance eyebrow, the Counted and Expected labels, and the non-cash tenders' "Counted …" and "Expected …" lines;
+  - the settled notice, a whole sentence per case with a plural pair for the recount count;
+  - the corrections list and the print error;
+  - the offline "Connect to recount" hint and the footer buttons.
+
+  The English is unchanged. Three things still come from shared English helpers until a later change: the variance word and result text (`varianceWord` / `varianceText`), and the non-cash tender headings (`tenderLabel`).
+
+- dbd94ed: ClosuresRoom and ClosureStats now read their text from the components catalogue (`closures.*` keys, plus `common.retry`), so a translation reaches the closures report. The English wording is unchanged. This is the first slice of the reports components; the rest follow.
+- 588968e: `ConfirmDialog` with no `cancelLabel` now shows the catalogue's `common.cancel` instead of a hard-coded English `Cancel`. Under a host's `I18nProvider`, the Cancel button of the tender ledger's void, release and partial-refund dialogs, the order detail delete dialog and the discard pay-back dialog now follows the cashier's language. English is unchanged, and an explicit `cancelLabel` still wins.
+- cc3b01b: `CustomerDisplaySettings` now reads its copy from the components catalogue through `useT`: 24 new `customer_display_settings.*` keys, plus the reused `common.cancel`, `common.status_offline`, `customer_display.check_code`, `customer_display.pair_error_network` and `customer_display.pair_error_server`. Under a host's `I18nProvider` the pairing flow, status lines, display states, the forget dialog and every pairing error follow the cashier's language. English is unchanged.
+- c166862: A long customer name in the `CustomerDropdown` chip now truncates to one line when space is short: in a narrow cart column, or in a row beside other controls, such as v2's cart head with its add-customer +. The "Customer" label, the avatar and the address pin keep their size. Before, the name pushed the pin past the column's edge and under the controls beside it. The component's root now shrinks in a row host, so the host needs no extra class.
+- 0857513: `aria-modal` now sits on Dialog and AlertDialog Content instead of their Overlay. The scrim `DialogContent` draws is no longer a Tab stop on the web, and the scrims `DialogContent` and `AlertDialogContent` draw are hidden from screen readers. Clicking the scrim still closes a Dialog.
+- c2c3c80: The full-screen overlay under `DropdownMenuContent`, `SelectContent` and `ContextMenuContent` is now hidden from screen readers on the web as well as on native: it carries `aria-hidden`. react-native-web drops `accessibilityElementsHidden`, so before, a web screen reader could reach the overlay. The register closure sheet's decorative ✓ is hidden the same way.
+- 06a1700: `MovementSheet` heads the amount with a question instead of "Amount (€)": "How much is leaving the drawer?" for a paid-out, WCPOS v2's wording, and its mirror "How much is going into the drawer?" for a paid-in. The field's currency adornment already shows the symbol. The question is also the field's accessible name, matching what `accessibilityLabelledBy` gave web screen readers. New catalogue keys: `register.amount_question_paid_in` and `register.amount_question_paid_out`.
+- 74bbe9d: `MovementSheet` now reads the rest of its words from the components catalogue (`movement_sheet.*`, plus the shared `register.paid_in`, `paid_out` and `no_sale` titles): the title, the default reason chips, "Other…", the reason field, the four validation lines, and Record / Recording…. A host's `I18nProvider` translates them. A default reason chip records the label it shows, as a typed reason does, so a French till records "Fournisseur". Reasons passed in the `reasons` prop stay exactly as the host passes them. The English is unchanged, and the record-failure message (`errorText`) stays English for now.
+- c8b0507: `OrderDetail`, `OrderDetailActions` and `OrderTable` read their words from the catalogue:
+
+  - the detail's Items, Fees and tax-exemption labels and the not-sent line (`order_detail.*`), with Subtotal, Discount, Shipping, Tax and Total reusing `common.*`;
+  - the action buttons and the delete confirmation (`order_detail_actions.*`, with Close and Receipt from `common.*`);
+  - the table's sort-button, open-button and loading names (`order_table.*`, with the actions column from `common.actions`).
+
+  The English is unchanged.
+
+- e29dd9c: `OrderFilterBar` and `Calendar` read their words from the catalogue:
+
+  - the filter pills' names, the search placeholders, the empty payment menu, the store menu's group labels, the Today, Yesterday and Date range pill labels, Done and Clear all (`order_filter_bar.*`, reusing `common.done` and `common.search_customers`);
+  - the calendar's Previous month and Next month arrow names (`calendar.*`).
+
+  The English is unchanged. Date text still formats in en-GB.
+
+- 744df1c: `OrderStatusBadge` and `useStoreOrderColumns` read their words from the catalogue:
+
+  - the status labels, such as Completed and On hold (`order_status.*`; Medusa's `canceled` shares `order_status.cancelled`, and an unknown status still shows its raw word);
+  - the column headers, the "Filter orders by {name}" button names and the `ID: {id}` customer fallback (`store_order_columns.*`), with Date Created, Total and Guest reusing `common.*`.
+
+  The English is unchanged.
+
+- 4af4bbd: The overlays behind LinePopover, the catalogue's variation popover, TaxBasedOn and CustomerDropdown are hidden from screen readers and are no longer a Tab stop on the web, as the DropdownMenu, Select and ContextMenu overlays already are. A press outside still closes each popover.
+- d9d25e6: `PrinterForm` now reads its words from the components catalogue: the row labels and their accessible names, the Network/Print Dialog/Bluetooth/USB connection choices, the Generic vendor, Automatic and the two receipt languages, the drawer pins, Find Printers, No printers found, Test Print, and the validation and printer-search errors (new `printer_form.*` keys, plus `common.name`, `common.cancel` and `common.save`). Under a host's `I18nProvider` these follow the cashier's language, and an error already on screen changes language with it. A refusal string returned by `onSave` is still shown exactly as given. Brand and protocol names (Epson, Star, ESC/POS, StarPRNT, Star Line) and the paper widths stay as they are. The English text is unchanged.
+- d764845: `PrinterForm` lays each field out as a row: the label in a 128 px column with the control beside it, as WCPOS v2's Edit Printer dialog does. Its choice groups wrap when the dialog is narrow. Behaviour, labels and testIDs are unchanged; each row has a new `printer-form-row-<field>` testID.
+- 473b761: `PrintingSettings` now reads its words from the components catalogue (new `printing_settings.*` keys, plus `common.edit` and `common.cancel`). This covers:
+
+  - the Printers group;
+  - the Print Dialog connection line;
+  - the Default chip, Test Print and Edit;
+  - the row menu and its accessible name;
+  - the empty state, Add Printer and Having trouble?;
+  - the template sections and their empty text;
+  - the Auto and Unavailable printer labels;
+  - the Thermal chip;
+  - the routing selector's accessible name;
+  - the delete dialog, whose Cancel is now translated too.
+
+  Under a host's `I18nProvider` these follow the cashier's language. Printer names, template titles, addresses, Epson, Star and HTML stay as given. The English text is unchanged.
+
+- 99731ec: `RecountSheet` and `ClosureSheet` now read their words from the components catalogue (`recount_sheet.*`, `closure_sheet.*`, plus shared `register_count`, `closure_panel`, `register_panel` and `common` keys), so a host's `I18nProvider` translates them. A recount's error message, including each store refusal, now follows a language change while it is showing. The English is unchanged. Tender names, variance words, the store's tax and refund notes, and the closure's own values (approver, note, number) stay as they were.
+- f1a7848: `RefundForm`, `RefundModal` and `RefundNeedsAdminNotice` read their words from the catalogue:
+
+  - the form's headings, field labels and hints, its validation messages, the destination choices, and the submit, confirm and cash-step lines (`refund_form.*`), with Total, Product, Price, Shipping and Cancel reusing `common.*`;
+  - the modal's title and its close button's name (`refund_modal.*`);
+  - the notice's Check again button (`refund_needs_admin.check_again`).
+
+  The English and every amount are unchanged. Price-parsing messages from the price form and the needs-admin lead line from `@tallyui/pos` stay English for now.
+
+- 62f5465: `RegisterCount`, `SwitchConfirm`, `RegisterOpenClose` and `RegisterSummary` now read their words from the catalogue (`register_count.*`, `switch_confirm.*`, `register_open_close.*`, `register_summary.*`, `common.close_register`), so a locale catalogue translates the count, close and switch screens. English is unchanged except `RegisterSummary`'s count line, which is now a proper plural: one row reads "1 transaction", not "1 transactions". `APPROVAL_REQUIRED_TEXT`, `varianceWord`, `tenderLabel` and `countLine` stay English for now.
+- 3bfc504: The register's shared words now come from the components catalogue:
+
+  - the tender names Cash and Card, through `common.cash` and the new `register_count.tender_card`;
+  - the variance words exact, short and over, through `register_count.exact` and the new `register_count.variance_short` and `register_count.variance_over`;
+  - the manager-approval refusal, through the new `register_count.approval_required`.
+
+  Under a host's `I18nProvider` these words follow the cashier's language in `RegisterCount`, `RegisterPanel`, the side sheet's other-tenders lines, `RecountSheet`, `ClosureSheet`, `HandoverSlip`, `ClosurePanel` and `ClosureList`. Tender methods other than cash and card still show their key, title-cased.
+
+  The exported `tenderLabel` and `APPROVAL_REQUIRED_TEXT` are unchanged and stay English for hosts. The English text is unchanged.
+
+- 3a8763f: `RegisterPanel`, the register side sheet, `RegisterColumn` and `RegisterBar` now read their words from the components catalogue (`register_panel.*`, `register_side.*`, `register_column.*`, `register_bar.*`, and the shared `register.paid_in`, `register.paid_out`, `register.no_sale` and `common.close_register`), so a host's `I18nProvider` translates them. The English is unchanged. The internal `describeSession` helper now takes the translate function as its first argument. Tender names, the register bar pill, error text, the movement sheet's labels and reasons, and the clock format stay English for now.
+- 3f855db: `RegisterPicker`: each register is now a `ListRow`, WCPOS v2's flush 56 pt row with a hairline, instead of a ghost button inside the card. Testids, `onPick`, the status line and the chevron are unchanged.
+- e7cbf42: A reopened card hold keeps its Release payment button when the till refuses the release for a reason that a second press can get past:
+
+  - the till couldn't save the release;
+  - the register is closing;
+  - the sale is still saving.
+
+  Before, the button disappeared while the message said "Press Release payment again". Every other refusal still hides the button and leaves Cancel payment, because another press could not succeed: an unconfirmed release, a closed session, or a locked leg.
+
+- 06f7dd1: `SalesCardPanel` now reads its words from the components catalogue: titles, column heads, total labels, the "Unknown", "Cash", "Unpaid" and Yes/No cells, the loading lines, the print error, the counted status and the Close, Export CSV and Print report buttons. Most keys are new `card_panel.*` keys; the rest reuse `sales_cards.*` and `common.*` keys. Under a host's `I18nProvider`, the panel's table follows the cashier's language on screen, in the printout and in the exported CSV. Column keys, raw values (`yes`/`no`, numbers) and the CSV file name stay the same. `orders_checklist.left_out` and `orders_checklist.more` are now plural pairs. The English text is unchanged.
+- 8b0b6b6: `SalesCards` reads its words from the catalogue as `sales_cards.*` keys:
+
+  - the nine card names, which are also each card's open-button name;
+  - the empty lines and the Orders, Taxes and Refunds stat labels;
+  - the cost-missing line;
+  - the "N order(s)" and "N sold" notes, as plural pairs;
+  - the tax "on …" note and the "Other" legend row;
+  - the Unpaid, Unknown, Uncategorised, In store, Online and Tax fallbacks.
+
+  `SalesCardPanel` passes its translator to the shared row labels, so the panel's rows show the same translated fallbacks; the panel's own headings are a later change. The English is unchanged.
+
+- a76c2a9: `SalesHero`, `SalesFiltersBar` and `DateRangeMenu` read their words from the catalogue:
+
+  - `hero.*`: the companions, the comparison lines (`vs last {weekday}`) and the "No comparison" label;
+  - `filters_bar.*`: Everyone and All registers;
+  - `date_range.*`: the presets, Custom range, the heading and the hint;
+  - `common.done` for the period menu's Done button.
+
+  The English is unchanged. Day, month and weekday names are still formatted in `en-GB`; following the app's locale is a later change.
+
+- 824d9cf: `SessionCard` names a counting session **Counting** with an amber dot instead of always reading "● Open". The title line draws the shared status dot (`statusDotVariants`: green Open, amber Counting) beside a base-size word from the catalogue keys `register.status_open` and `register.status_counting`.
+- 7651da7: `SessionCard` and the Sales panel's orders tick list read their words from the catalogue:
+
+  - `session_card.*`: Expected, Print X-report, the print error, the "since …" line with its Cashier fallback, and the sale count as a plural pair;
+  - `orders_checklist.*`: the tick names, All orders, "N left out", the empty line and "and N more".
+
+  The English is unchanged.
+
+- 6d242df: The barcode scanning settings' Sound section (`BarcodeSoundSection`, shown through `BarcodeScanningSettings`'s `sound` prop) now reads its words from the components catalogue through the new `barcode_sound.*` keys. This covers:
+
+  - the Sound heading and the "Play a sound on scan" switch;
+  - the theme list, with the Classic, Checkout and Soft names and descriptions;
+  - the preview buttons;
+  - the volume label;
+  - the success, failure and vibration switches.
+
+  Under a host's `I18nProvider` these follow the cashier's language, both as visible text and as accessible names. The English text is unchanged.
+
+- 803457d: `TaxCalculationSettings` now reads its words from the components catalogue through the new `tax_settings.*` keys. This covers:
+
+  - the Calculation heading;
+  - the "Calculate tax based on" row and its three address options;
+  - the "Select tax based on" placeholder;
+  - the three read-only rows, with their Yes/No values, "Based on cart items" and the Standard class;
+  - "Set in WooCommerce".
+
+  Under a host's `I18nProvider` these follow the cashier's language. Shipping tax class names other than Standard come from the store and are shown as before. The English text is unchanged.
+
+- a7f5a38: A slot given `0`, `''` or `false` (for example from a host's `count && <X />`) now draws nothing, exactly like `null`.
+
+  Before this change:
+
+  - a bare `0` was rendered inside the slot's View, so the web showed a stray "0" and native threw ("Text strings must be rendered within a <Text>");
+  - `''` only made react-native-web log a warning;
+  - `false` drew an empty wrapper in `NavDrawer`'s footer.
+
+  Slots covered:
+
+  - `CartPanel`: `header`, `footer`, `afterItems`, `emptyState`
+  - `OrderSummary`: `header`, `footer`
+  - `PaymentMethodCard`: `icon`
+  - `ReceiptPreview`: `headerSlot`, `footerSlot`
+  - `CheckoutLayout`, `POSLayout` and `SettingsLayout`: `headerSlot`
+  - `OrderDetail`: `customerSlot`, `paymentSlot`, `footerSlot`, `metaAccessory`
+  - `OrderList`: `headerSlot`, `emptyState`
+  - `ProductGrid`: `searchSlot`, `filterSlot`, `footerSlot`, `emptyState`
+  - `ProductList`: `searchSlot`, `filterSlot`, `emptyState`
+  - `ProductTable`: `searchSlot`, `filterSlot` (both placements), `emptyState`
+  - `RegisterOpenClose`: `cashCountSlot`, `notesSlot`
+  - `Catalogue`: `searchAccessory`, `rowsSlot`, `footer` (`0` is now refused as well)
+  - `NavDrawer`: `footer`
+  - `ConfirmDialog`: `description`
+
+- 259d09d: TenderPane's method tiles drop to three a row when the measured tile grid is too narrow for five tiles of at least 96 px, as in the checkout column of a 768 px tablet. The window rule (three on a phone) still applies and decides the first render. #2180.
+- Updated dependencies [0857513]
+- Updated dependencies [d70cad4]
+- Updated dependencies [1820788]
+- Updated dependencies [e4c2205]
+- Updated dependencies [722b1cb]
+  - @tallyui/primitives@6.25.0
+  - @tallyui/pos@6.25.0
+  - @tallyui/core@6.25.0
+  - @tallyui/theme@6.25.0
+
 ## 6.24.0
 
 ### Minor Changes

@@ -1,5 +1,12 @@
 # @tallyui/primitives
 
+## 6.25.0
+
+### Patch Changes
+
+- 0857513: `aria-modal` now sits on Dialog and AlertDialog Content instead of their Overlay. The scrim `DialogContent` draws is no longer a Tab stop on the web, and the scrims `DialogContent` and `AlertDialogContent` draw are hidden from screen readers. Clicking the scrim still closes a Dialog.
+- d70cad4: Positioned overlays (Select, Combobox, Popover, DropdownMenu, ContextMenu, HoverCard and Tooltip) now open on the other side of their trigger when the asked-for side does not fit in the window and the other side does. Before, a Select or Combobox near the window bottom was clamped up over its own trigger. When neither side fits, the content keeps its side and is clamped as before. With `avoidCollisions={false}` nothing changes.
+
 ## 6.24.0
 
 ### Minor Changes
