@@ -47,9 +47,9 @@ In the [Cart](/docs/components/cart), only one row shows its strip at a time, as
 
 With reduced motion on, or not yet known, the row jumps to open or closed without the slide, Remove calls `onRemove` at once, and the Total does not peek.
 
-The Total is a button named "Edit total of" the line's name, with `aria-expanded` showing whether the strip is open. While the strip is closed its buttons are hidden from assistive technology, take no presses and are left out of the Tab order.
+The Total is a button named "Edit total of" the line's name, with `aria-expanded` showing whether the strip is open. While the strip is closed its buttons are hidden from assistive technology, ignore pointer presses and are left out of the Tab order.
 
-On the web, as in WCPOS v2, Enter on a closed Total opens the strip with focus on Edit, or on Remove when there is no Edit; pressing the Total with a mouse or a finger opens it without moving focus. Enter on an open Total closes it. When Close, or Escape pressed while focus is on one of the strip's buttons, closes the strip, focus goes back to the Total.
+On the web, as in WCPOS v2, Enter on a closed Total opens the strip with focus on Edit, or on Remove when there is no Edit; pressing the Total with a mouse or a finger opens it without moving focus. Enter on an open Total closes it. When Edit or Close, or Escape pressed while focus is on one of the strip's buttons, closes the strip, focus goes back to the Total; an editor that `onEdit` opens can then take focus itself.
 
 ## Props
 
