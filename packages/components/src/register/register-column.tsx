@@ -111,7 +111,7 @@ function FinishClose({ register, busy, setBusy }: { register: ReturnType<typeof 
       // ignored for a session already closed), and the approval gate doesn't run again.
       await register.actions.closeSession({ counted: register.session?.counted ?? {} });
     } catch (e) {
-      setError(errorText(e));
+      setError(errorText(t, e));
     } finally {
       setBusy(false);
     }

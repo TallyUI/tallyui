@@ -69,7 +69,7 @@ export function OpenRegisterCard({ register, currency, configuredFloatMinor, key
       await register.actions.openSession({ expectedFloatMinor, countedFloatMinor: countedMinor });
       onOpened?.(countedMinor);
     } catch (e) {
-      setError(errorText(e));
+      setError(errorText(t, e));
     } finally {
       setBusy(false);
     }

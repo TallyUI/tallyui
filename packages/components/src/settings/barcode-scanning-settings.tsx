@@ -200,7 +200,7 @@ export function BarcodeScanningSettings({ values, onChange, className, sound, in
                 title={s.kind === 'raise-threshold'
                   ? t('barcode_scanning.raise_threshold', { value: s.value, avg })
                   : s.kind === 'lower-min-chars'
-                    ? t('barcode_scanning.lower_min_chars', { value: s.value })
+                    ? t('barcode_scanning.lower_min_chars', { count: s.value })
                     : t('barcode_scanning.set_prefix', { value: s.value })}
                 actions={[{ label: t('common.apply'), onPress: () => onChange(s.settings), testID: `barcode-test-apply-${s.kind}` }]} />
             ))}

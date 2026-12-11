@@ -157,7 +157,7 @@ export function RefundForm({
     });
       await onConfirm(value, tax ? { tax } : {});
     } catch (e) {
-      setThrown(errorText(e));
+      setThrown(errorText(t, e));
     } finally {
       busyRef.current = false;
       setBusy(false);

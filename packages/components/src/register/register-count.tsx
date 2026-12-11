@@ -217,8 +217,8 @@ export function RegisterCount({ register, currency, approve, onPrint, failureTex
     } catch (e) {
       // The hook's own gate (by name: components import no class from pos, ADR-064).
       if (e instanceof Error && e.name === 'RegisterApprovalRequiredError') setRefusal(t('register_count.approval_required'));
-      else if (e instanceof StoreCallFailed) setError(failureText ?? errorText(e.cause));
-      else setError(errorText(e));
+      else if (e instanceof StoreCallFailed) setError(failureText ?? errorText(t, e.cause));
+      else setError(errorText(t, e));
     } finally {
       setBusy(false);
     }
