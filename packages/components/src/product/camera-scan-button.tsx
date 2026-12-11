@@ -21,7 +21,7 @@ export function CameraScanButton({ open, onPress, testID = 'camera-scan-button' 
     <Tooltip>
       <TooltipTrigger asChild>
         <IconButton variant={open ? 'secondary' : 'ghost'} testID={testID} accessibilityLabel={label}
-          accessibilityState={{ expanded: open }} onPress={onPress}>
+          accessibilityState={{ expanded: open }} aria-expanded={open} onPress={onPress}>
           <View className={open ? 'text-secondary-foreground' : 'text-foreground'}><ScanIcon size={20} className={open ? 'text-secondary-foreground' : 'text-foreground'} /></View>
           <MinTargetBand square />
         </IconButton>

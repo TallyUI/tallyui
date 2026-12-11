@@ -41,6 +41,8 @@ The row can also be dragged sideways. On release it follows WCPOS v2's rule: dra
 
 Hovering a closed Total with a pointer peeks the row 16 px to the left with a small bounce, and moving the pointer away springs it back.
 
+In the [Cart](/docs/components/cart), only one row shows its strip at a time, as in WCPOS v2: opening a product, fee or shipping row's strip closes any other that is open. Strips drawn outside the Cart open on their own.
+
 `onRemove` may refuse: a string returned from it is a refusal, and the row comes back.
 
 With reduced motion on, or not yet known, the row jumps to open or closed without the slide, Remove calls `onRemove` at once, and the Total does not peek.

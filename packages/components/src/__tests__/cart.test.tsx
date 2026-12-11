@@ -1246,4 +1246,20 @@ describe('Cart product line strip', () => {
     act(() => finish!({ finished: true }));
     expect(sale.order.lineItems).toEqual([]);
   });
+
+  it('C7: opening a product or fee strip closes the previous line', async () => {
+    reduceMotion(true);
+    render(<SaleHarness capabilities={{ orderCreate: 5 }}>{(sale) => <Cart sale={sale} />}</SaleHarness>);
+    act(() => { sale.add(blue, traits); sale.addCustomLine({ name: 'Alteration', priceMinor: 360 }); });
+    act(() => { sale.addFee({ name: 'Bag', amountMinor: 400, taxStatus: 'taxable' }); });
+    await act(async () => {});
+    const expanded = (name: string) => screen.getByRole('button', { name: `Edit total of ${name}` }).getAttribute('aria-expanded');
+    click('Edit total of Shirt');
+    click('Edit total of Alteration');
+    expect(expanded('Shirt')).toBe('false');
+    expect(expanded('Alteration')).toBe('true');
+    click('Edit total of Bag');
+    expect(expanded('Alteration')).toBe('false');
+    expect(expanded('Bag')).toBe('true');
+  });
 });
