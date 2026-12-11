@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { StoreOrder } from '@tallyui/core';
 import {
-  orderBuilderFromStoreOrder, StoreOrderRebuildError, STORE_ORDER_REBUILD_REFUSALS, type StoreOrderRebuildReason,
+  orderBuilderFromStoreOrder, storeOrderCustomer, storeOrderTaxIdsDropped, StoreOrderRebuildError, STORE_ORDER_REBUILD_REFUSALS, type StoreOrderRebuildReason,
 } from './from-store-order';
 
 const taxContext = { getTaxRatePpm: () => 100000, pricesIncludeTax: false };
@@ -43,8 +43,51 @@ describe('orderBuilderFromStoreOrder', () => {
     expect(snapshot.fees).toMatchObject([{ storeLineId: 'f1' }]);
     expect(snapshot.shipping).toMatchObject([{ storeLineId: 's1', methodId: 'flat_rate' }]);
     expect(snapshot.customer).toEqual({ id: '5', name: 'Jane', email: 'jane@example.test' });
+    expect('taxIds' in snapshot.customer!).toBe(false);
     expect(snapshot.totalMinor).toBe(read.totalMinor);
     expect(snapshot.taxMinor).toBe(read.taxMinor);
+  });
+
+  it("carries a cleaned copy of the customer's tax IDs", () => {
+    const read = storeOrder();
+    read.customer!.taxIds = [{ type: 'eu_vat', value: ' DE123 ', country: 'de', label: 'VAT' }];
+    const snapshot = orderBuilderFromStoreOrder(read, options).getSnapshot();
+    expect(snapshot.customer).toEqual({
+      id: '5', name: 'Jane', email: 'jane@example.test',
+      taxIds: [{ type: 'eu_vat', value: 'DE123', country: 'DE', label: 'VAT' }],
+    });
+    read.customer!.taxIds[0].value = 'changed';
+    expect(snapshot.customer?.taxIds?.[0].value).toBe('DE123');
+  });
+
+  it.each([
+    { taxIds: [{ type: '', value: 'X' }] },
+    { taxIds: [{ type: 'eu_vat', value: 'A' }, { type: 'eu_vat', value: 'A' }] },
+  ])('D1 rebuilds the customer without unusable tax IDs: $taxIds', ({ taxIds }) => {
+    const read = storeOrder();
+    read.customer!.taxIds = taxIds;
+    const customer = orderBuilderFromStoreOrder(read, options).getSnapshot().customer;
+    expect(customer).toEqual({ id: '5', name: 'Jane', email: 'jane@example.test' });
+    expect('taxIds' in customer!).toBe(false);
+    expect(storeOrderTaxIdsDropped(read)).toBe(true);
+  });
+
+  it('D2 reports no drop for absent or valid IDs, guests, or refused customers', () => {
+    const read = storeOrder();
+    expect(storeOrderTaxIdsDropped(read)).toBe(false);
+    read.customer!.taxIds = [{ type: 'eu_vat', value: 'DE1' }];
+    expect(storeOrderTaxIdsDropped(read)).toBe(false);
+    read.customer = { name: 'Walk in', taxIds: [{ type: '', value: 'X' }] };
+    expect(storeOrderTaxIdsDropped(read)).toBe(false);
+    read.customer = { id: '5', name: 'Jane', email: 'x'.repeat(255), taxIds: [{ type: '', value: 'X' }] };
+    expect(storeOrderTaxIdsDropped(read)).toBe(false);
+  });
+
+  it('rebuilds a guest order with tax IDs without attaching a customer', () => {
+    const read = storeOrder();
+    read.customer = { name: 'Walk in', taxIds: [{ type: 'eu_vat', value: 'A' }] };
+    expect(storeOrderCustomer(read)).toBeNull();
+    expect(orderBuilderFromStoreOrder(read, options).getSnapshot().customer).toBeNull();
   });
 
   it("every store payment is a locked external leg with the store's method in its reference, ignoring its title", () => {

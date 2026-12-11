@@ -1,6 +1,7 @@
 import type { StoreOrder, StoreOrderLine } from '@tallyui/core';
 import type { CustomerSummary } from './types';
 import { createOrderBuilder, type OrderBuilder } from './order-builder';
+import { cleanTaxIds } from './tax-ids';
 import type { TaxContext } from '../tax/types';
 import { sendable, PAYLOAD_STRING_MAX, REVISION_MAX, customerRefusal } from '../pos-order/command';
 
@@ -35,10 +36,24 @@ export class StoreOrderRebuildError extends Error {
   }
 }
 
+function storeOrderCustomerTaxIds(read: StoreOrder) {
+  const taxIds = read.customer?.taxIds;
+  return taxIds?.length ? cleanTaxIds(taxIds) : undefined;
+}
+
 /** The customer a rebuilt cart carries for this read, or null (none, or one the rebuild refuses). */
 export function storeOrderCustomer(read: StoreOrder): CustomerSummary | null {
   if (!read.customer?.id || customerRefusal(read.customer) !== null) return null;
-  return { id: read.customer.id, name: read.customer.name ?? '', ...(read.customer.email ? { email: read.customer.email } : {}) };
+  const taxIds = storeOrderCustomerTaxIds(read);
+  return {
+    id: read.customer.id, name: read.customer.name ?? '', ...(read.customer.email ? { email: read.customer.email } : {}),
+    ...(taxIds ? { taxIds } : {}),
+  };
+}
+
+/** True when the read has a cart customer whose tax IDs `cleanTaxIds` refuses, so the rebuilt cart carries the customer without them. */
+export function storeOrderTaxIdsDropped(read: StoreOrder): boolean {
+  return storeOrderCustomer(read) !== null && storeOrderCustomerTaxIds(read) === null;
 }
 
 export function orderBuilderFromStoreOrder(read: StoreOrder, options: {
