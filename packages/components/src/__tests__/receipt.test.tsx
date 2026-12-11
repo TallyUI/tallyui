@@ -84,6 +84,21 @@ describe('receipt pay-back rows', () => {
 });
 
 describe('Receipt', () => {
+  it('A12: shows the awaiting-store notice when the order is unconfirmed', () => {
+    render(<SaleHarness>{() => null}</SaleHarness>);
+    render(<Receipt order={sale.order} store={store} cashier="Alex" registerId="register-1" actions={false} awaitingStore />);
+    expect(screen.getByTestId('receipt-awaiting-store').textContent).toBe('Awaiting store · not yet confirmed');
+  });
+
+  it('A13: omits the awaiting-store notice when the flag is false or omitted', () => {
+    render(<SaleHarness>{() => null}</SaleHarness>);
+    const props = { order: sale.order, store, cashier: 'Alex', registerId: 'register-1', actions: false };
+    const { rerender } = render(<Receipt {...props} awaitingStore={false} />);
+    expect(screen.queryByTestId('receipt-awaiting-store')).toBeNull();
+    rerender(<Receipt {...props} />);
+    expect(screen.queryByTestId('receipt-awaiting-store')).toBeNull();
+  });
+
   it('prints the register name when given, after the cashier', () => {
     render(<SaleHarness>{() => null}</SaleHarness>);
     render(<Receipt order={sale.order} store={store} cashier="Alex" registerId="register-1"
