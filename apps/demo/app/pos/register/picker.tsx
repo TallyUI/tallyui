@@ -1,11 +1,17 @@
 import { useState } from 'react';
 import { View } from 'react-native';
 import { Stack } from 'expo-router';
-import { RegisterPicker, Text } from '@tallyui/components';
+import { RegisterPicker, type RegisterPickerRegister, Text } from '@tallyui/components';
 
-const REGISTERS = [
-  { id: 'front', name: 'Front counter' },
-  { id: 'back', name: 'Back office' },
+const today = new Date();
+today.setHours(9, 2, 0, 0);
+const yesterday = new Date();
+yesterday.setDate(yesterday.getDate() - 1);
+yesterday.setHours(21, 40, 0, 0);
+const REGISTERS: RegisterPickerRegister[] = [
+  { id: 'front', name: 'Front counter', status: 'open', actor: 'Amy Okafor', openedAt: today.getTime() },
+  { id: 'back', name: 'Back office', status: 'closed', lastClosure: { number: 41, closedAt: yesterday.getTime() } },
+  { id: 'patio', name: 'Patio', status: 'counting', actor: 'Sam Lee' },
 ];
 
 export default function RegisterPickerScreen() {

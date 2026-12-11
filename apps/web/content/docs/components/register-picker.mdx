@@ -1,6 +1,6 @@
 ---
 title: RegisterPicker
-description: RegisterPicker lists store registers in a scrollable selection card, calls onPick with a chosen ID, and shows a message for an empty list.
+description: RegisterPicker lists store registers with each one's live state (open since, counting, closed), calls onPick with a chosen ID, and shows a message for an empty list.
 ---
 
 ## Import
@@ -14,14 +14,26 @@ import { RegisterPicker } from '@tallyui/components';
 ```tsx
 <RegisterPicker
   registers={[
-    { id: 'front', name: 'Front counter' },
-    { id: 'back', name: 'Back counter' },
+    { id: 'front', name: 'Front counter', status: 'open', actor: 'Amy Okafor', openedAt: '2026-12-11T09:02:00Z' },
+    { id: 'back', name: 'Back counter', status: 'closed', lastClosure: { number: 41, closedAt: '2026-12-10T21:40:00Z' } },
+    { id: 'patio', name: 'Patio', status: 'counting', actor: 'Sam Lee' },
   ]}
   onPick={(id) => bindRegister(id)}
 />
 ```
 
-Renders a Choose a register card with a scrollable list of register buttons, each labeled “Not opened”. Selecting one calls `onPick` so the app can bind the till; an empty list shows a message that no registers are set up.
+Renders a Choose a register card with one row per register: its name, a status line and a chevron. Selecting a row calls `onPick` so the app can bind the till. An empty list shows a message that no registers are set up.
+
+The status line shows the register's live state when the app passes `status`, as WCPOS v2's picker does. The dot is green for open, amber for counting and grey for closed:
+
+| `status` | Status line |
+|----------|-------------|
+| `'open'` | Open since 9:02 AM · Amy Okafor (the time is `openedAt` in the device's own format; just Open without `openedAt`) |
+| `'counting'` | Counting · Sam Lee |
+| `'closed'` | Closed · last closure #41, Dec 10 (the date is `lastClosure.closedAt`; Closed alone without `lastClosure`). `actor` is not shown |
+| not set, or any other value | Not opened, with no dot |
+
+Each part after the state is shown only when the app passes it.
 
 ## Props
 
@@ -37,5 +49,13 @@ Renders a Choose a register card with a scrollable list of register buttons, eac
 interface RegisterPickerRegister {
   id: string;
   name: string;
+  /** The register's live state, from the store's registers list. Absent: the row reads "Not opened". */
+  status?: 'open' | 'counting' | 'closed';
+  /** Who holds that state: the cashier who opened the open session, or who is counting it. */
+  actor?: string;
+  /** When the open session started: an ISO 8601 string with an offset (`Z` or `±hh:mm`; one without is read as device-local time) or epoch milliseconds. Empty or unparseable reads as absent. */
+  openedAt?: string | number;
+  /** The register's last closure, shown on a closed row; `closedAt` takes the same forms as `openedAt`. No `number`: the row reads just "Closed". */
+  lastClosure?: { number: number | string; closedAt?: string | number };
 }
 ```
