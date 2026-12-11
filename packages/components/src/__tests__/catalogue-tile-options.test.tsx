@@ -104,10 +104,10 @@ it('IS3: with In Stock off, the drill shows and counts every option', () => {
   expect(screen.getByTestId('variation-tile-81')).toBeTruthy();
   expect(screen.getByTestId('variation-tile-82')).toBeTruthy();
   expect(screen.getByTestId('variation-tile-83')).toBeTruthy();
-  expect(screen.getByTestId('variation-tile-82').textContent).toContain('Sold out');
+  expect(screen.getByTestId('variation-tile-82').textContent).toContain('Out of Stock');
 }, 20_000);
 
-it('IS4: a product whose every option is hidden still opens its drill, its options Sold out', () => {
+it('IS4: a product whose every option is hidden still opens its drill, its options marked Out of Stock', () => {
   const allOut = { ...tee, stock_status: 'instock',
     variation_docs: tee.variation_docs.map((variation) => ({ ...variation, stock_status: 'outofstock' })) };
   render(<Catalogue products={[allOut]} traits={wooProductTraits} currency="EUR" onSelect={vi.fn()} lastSyncedAt={null}
@@ -117,7 +117,7 @@ it('IS4: a product whose every option is hidden still opens its drill, its optio
   expect(screen.getByTestId('variation-tile-81')).toBeTruthy();
   expect(screen.getByTestId('variation-tile-82')).toBeTruthy();
   expect(screen.getByTestId('variation-tile-83')).toBeTruthy();
-  expect(screen.getByTestId('variation-tile-81').textContent).toContain('Sold out');
+  expect(screen.getByTestId('variation-tile-81').textContent).toContain('Out of Stock');
 }, 20_000);
 
 it('IS5: turning In Stock off while the drill is open brings the hidden options back', () => {
