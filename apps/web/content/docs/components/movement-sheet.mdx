@@ -26,6 +26,14 @@ Renders an open dialog for the chosen paid-in, paid-out, or no-sale movement wit
 
 The sheet offers v2's common reasons as chips that fill the reason field, and "Other…" clears the field and focuses it.
 
+Under the title, the sheet shows WCPOS v2's consequence line, for example "Front counter · €100.00 in the drawer · €80.00 after". The parts are:
+
+- `registerName`, when given;
+- the cash expected in the drawer, read from `register.expected.cash`;
+- once the amount is valid, the cash after this movement.
+
+A no-sale has no "after" part. A blind cashier (`useRegisterSession({ blind: true })`) sees only the register name, and no line when there is none. The amount field shows the currency symbol at its left.
+
 ## Props
 
 | Prop | Type | Default | Description |
@@ -33,6 +41,7 @@ The sheet offers v2's common reasons as chips that fill the reason field, and "O
 | `register` | `ReturnType<typeof useRegisterSession>` | required | Register session state and actions; records through `register.actions.recordMovement` |
 | `type` | `MovementType` | required | Movement type chosen before mounting the sheet |
 | `currency` | `string` | required | ISO 4217 code used to parse the entered amount into minor units |
+| `registerName` | `string` | --- | Leads the line under the title. `RegisterPanel` passes its own `registerName` |
 | `onDone` | `(id: string, type: MovementType, amountMinor: number) => void` | --- | Called with the recorded movement's ID, type, and amount |
 | `onOpenChange` | `(open: boolean) => void` | required | Receives dialog visibility changes; called with `false` after recording |
 | `onOpenDrawer` | `() => void` | --- | Called after recording a no-sale movement to open the drawer |
