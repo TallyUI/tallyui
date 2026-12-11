@@ -798,6 +798,8 @@
 	"register.open_register": "Open register",
 	"register.opening": "Opening…",
 	"register.opening_variance": "Opening variance {amount}",
+	"register.overdraw_armed": "Press again to take it out.",
+	"register.overdraw_title": "More than the drawer holds",
 	"register.put_cash_in": "Put cash in",
 	"register.put_in": "Put {amount} in",
 	"register.status_closed": "Closed",

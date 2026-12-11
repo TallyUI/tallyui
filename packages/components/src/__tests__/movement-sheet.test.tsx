@@ -4,10 +4,18 @@
 // register-harness.tsx.
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { forwardRef, type ElementType } from 'react';
 import { MoneyFormatProvider } from '@tallyui/core';
 import { I18nProvider } from '../i18n';
 import { MovementSheet } from '../register/movement-sheet';
 import { createRegisterDb, RegisterHarness, seedSession, type RegisterDb } from './register-harness';
+
+vi.mock('react-native', async (importOriginal) => {
+  const rn = await importOriginal<typeof import('react-native')>();
+  const withClass = (Base: ElementType) => forwardRef((props: { className?: string; dataSet?: object }, ref) =>
+    <Base ref={ref} {...props} dataSet={{ ...props.dataSet, class: props.className }} />);
+  return { ...rn, Text: withClass(rn.Text) };
+});
 
 let db: RegisterDb;
 beforeEach(async () => {
@@ -342,6 +350,103 @@ const renderSheet = (type: 'paid_in' | 'paid_out', currency: string, onDone = vi
   );
 const typeReason = (value: string) => fireEvent.change(screen.getByTestId('movement-reason'), { target: { value } });
 const hint = () => screen.getByTestId('movement-invalid').textContent;
+
+describe('paid out over the drawer', () => {
+  const mount = async (type: 'paid_in' | 'paid_out', amount: string, { blind = false, keypad = false, reason = 'Bank' } = {}) => {
+    const onDone = vi.fn();
+    render(
+      <RegisterHarness db={db} overrides={{ blind }}>
+        {(register) => register.session && <MovementSheet register={register} type={type} currency="EUR"
+          registerName="Front counter" onOpenChange={vi.fn()} onDone={onDone} keypad={keypad} />}
+      </RegisterHarness>,
+    );
+    await screen.findByTestId('movement-sheet');
+    typeAmount(amount);
+    if (reason) typeReason(reason);
+    return onDone;
+  };
+  const press = () => fireEvent.click(confirmButton());
+  const warning = () => screen.queryByTestId('movement-overdraw');
+  const armed = () => screen.queryByTestId('movement-overdraw-armed');
+  const expectRecorded = async (onDone: Awaited<ReturnType<typeof mount>>, type: 'paid_in' | 'paid_out', amountMinor: number) => {
+    await waitFor(() => expect(onDone).toHaveBeenCalledWith(expect.any(String), type, amountMinor));
+    expect(onDone).toHaveBeenCalledTimes(1);
+    const rows = await db.cash_movements.find().exec();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.toJSON()).toMatchObject({ type, amountMinor, reason: 'Bank' });
+  };
+
+  it('O1: warns and records the full paid out only on the second press', async () => {
+    const onDone = await mount('paid_out', '120');
+    expect(warning()?.textContent).toBe('More than the drawer holds');
+    const after = screen.getByTestId('movement-after');
+    expect(after.textContent).toBe('-€20.00 after');
+    expect(after.getAttribute('data-class')).toContain('text-destructive-text');
+    press();
+    expect(armed()?.textContent).toBe('Press again to take it out.');
+    expect(onDone).not.toHaveBeenCalled();
+    expect(await db.cash_movements.find().exec()).toHaveLength(0);
+    press();
+    await expectRecorded(onDone, 'paid_out', 12000);
+  });
+
+  it('O2: typing another overdraw amount requires arming again', async () => {
+    const onDone = await mount('paid_out', '120');
+    press();
+    expect(armed()).not.toBeNull();
+    typeAmount('130');
+    expect(armed()).toBeNull();
+    press();
+    expect(armed()).not.toBeNull();
+    expect(onDone).not.toHaveBeenCalled();
+    expect(await db.cash_movements.find().exec()).toHaveLength(0);
+  });
+
+  it('O3: paying out exactly the drawer cash needs one press and no bad tone', async () => {
+    const onDone = await mount('paid_out', '100');
+    expect(warning()).toBeNull();
+    expect(screen.getByTestId('movement-after').getAttribute('data-class')).not.toContain('text-destructive-text');
+    press();
+    await expectRecorded(onDone, 'paid_out', 10000);
+  });
+
+  it('O4: paying out less than the drawer cash needs one press', async () => {
+    const onDone = await mount('paid_out', '20');
+    expect(warning()).toBeNull();
+    press();
+    await expectRecorded(onDone, 'paid_out', 2000);
+  });
+
+  it('O5: paying in more than the drawer holds needs one press', async () => {
+    const onDone = await mount('paid_in', '120');
+    expect(warning()).toBeNull();
+    press();
+    await expectRecorded(onDone, 'paid_in', 12000);
+  });
+
+  it('O6: a blind cashier sees neither warning nor after-figure and confirms once', async () => {
+    const onDone = await mount('paid_out', '120', { blind: true });
+    expect(warning()).toBeNull();
+    expect(screen.queryByTestId('movement-after')).toBeNull();
+    press();
+    await expectRecorded(onDone, 'paid_out', 12000);
+  });
+
+  it('O7: a missing reason shows validation instead of the warning', async () => {
+    await mount('paid_out', '120', { reason: '' });
+    expect(hint()).toBe('Enter a reason.');
+    expect(warning()).toBeNull();
+  });
+
+  it('O8: a keypad digit disarms the second press', async () => {
+    await mount('paid_out', '120', { keypad: true });
+    press();
+    expect(armed()).not.toBeNull();
+    fireEvent.click(screen.getByTestId('movement-keypad-key-1'));
+    expect(warning()).not.toBeNull();
+    expect(armed()).toBeNull();
+  });
+});
 
 it('refuses more decimal places than the currency has, before the tap', async () => {
   const onDone = vi.fn();
