@@ -219,6 +219,21 @@ describe('Catalogue outside query', () => {
     rerender({ query: 'a39', searchDebounceMs: 0 });
     expect(input().value).toBe('a0');
   });
+
+  it('Q15: the echo of an Enter selection keeps a keystroke typed after it', () => {
+    const onSelect = vi.fn();
+    render(<EchoHost searchDebounceMs={250} echoMs={50} onSelect={onSelect} />);
+    type(input(), 'SHIRT');
+    advance(250);
+    fireEvent.keyDown(input(), { key: 'Enter' });
+    expect(onSelect).toHaveBeenCalledTimes(1);
+    expect(input().value).toBe('');
+    type(input(), 'M');
+    advance(100);
+    expect(input().value).toBe('M');
+    advance(250);
+    expect(input().value).toBe('M');
+  });
 });
 
 describe('Catalogue outside query in a category level', () => {
