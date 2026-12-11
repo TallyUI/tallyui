@@ -35,7 +35,7 @@ A row that draws its own cells calls `wrapTotal(content)` on its Total cell's co
 
 Pressing the Total slides the row left onto a solid Remove, with Edit beside it when `onEdit` is given; pressing the Total again slides it back. Edit closes the strip and calls `onEdit`. Remove slides the row off to the left, then calls `onRemove`.
 
-On the web the strip ends in Close, after Remove: it slides the row back without editing or removing. Escape does the same while the strip is open. Native apps have no Close; pressing the Total again closes the strip there.
+On the web the strip ends in Close, an X button after Remove named "Close actions for" the line's name: it slides the row back without editing or removing. It shows in every web browser, touch screens included. Escape does the same while the strip is open, unless something else already handled that Escape. Native apps have no Close; pressing the Total again closes the strip there.
 
 The row can also be dragged sideways. On release it follows WCPOS v2's rule: dragged past the remove point (60 % of the row, and never less than 56 px past the open strip) it is removed; flung left at 800 px/s or faster once past the open strip it is removed too; otherwise it opens when more than half the strip shows, and slides back when less does. On the web, the row holds the pointer while it drags, so the drag does not select text across the page.
 

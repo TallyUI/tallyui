@@ -2,7 +2,7 @@
 
 /**
  * The remove point as a share of the row. Material and Wear commit at a half; our strip
- * already covers 42–47 % of a register column, so a half would leave almost no band between
+ * already covers 42–47 % of a register column (more on the web, where Close follows Remove), so a half would leave almost no band between
  * "open" and "remove".
  */
 export const REMOVE_SHARE = 0.6;
