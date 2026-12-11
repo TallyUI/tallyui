@@ -43,9 +43,9 @@ it('prefills the configured float, offers the last count, shows variance only wh
   await waitFor(() => expect(screen.getByTestId('open-register-chip-last')).toBeTruthy());
   // The Front desk review (2026-09-28): the amount field had no visible label. Followup (2026-09-28,
   // medusapos): the label names the currency too, matching MovementSheet's "Amount (€)".
-  expect(screen.getByTestId('open-register-amount-label').textContent).toBe('Cash in the drawer to start (€)');
+  expect(screen.getByTestId('open-register-amount-label').textContent).toBe('Cash in the drawer (€)');
   expect(screen.getByTestId('open-register-amount').getAttribute('aria-label')).toBe(
-    'Cash in the drawer to start (€)',
+    'Cash in the drawer (€)',
   );
   expect((screen.getByTestId('open-register-amount') as HTMLInputElement).value).toBe('200.00');
   expect(screen.queryByTestId('opening-variance')).toBeNull();
@@ -161,4 +161,105 @@ describe('the amount in the store money format', () => {
     expect(field().value).toBe('1,500');
     await opened(openSession, 1500);
   });
+});
+
+it('replaces the prefill on the first key and reports the counted minor units once after opening', async () => {
+  const onOpened = vi.fn();
+  render(
+    <RegisterHarness db={db}>
+      {(register) => <OpenRegisterCard register={register} currency="EUR" configuredFloatMinor={20000} keypad onOpened={onOpened} />}
+    </RegisterHarness>,
+  );
+  const field = screen.getByTestId('open-register-amount') as HTMLInputElement;
+  expect(field.value).toBe('200.00');
+  for (const key of ['5', '0', 'backspace', '7']) fireEvent.click(screen.getByTestId(`open-register-keypad-key-${key}`));
+  expect(field.value).toBe('57');
+  fireEvent.click(screen.getByTestId('open-register-button'));
+  expect(onOpened).not.toHaveBeenCalled();
+  await waitFor(() => expect(onOpened).toHaveBeenCalledTimes(1));
+  expect(onOpened).toHaveBeenCalledWith(5700);
+  const row = await db.register_sessions.findOne({ selector: { register_id: 'register', status: 'open' } }).exec();
+  expect(row?.counted_float_minor).toBe(5700);
+});
+
+it('replaces the last-count chip value on the first key', async () => {
+  await closeWithCount(57010);
+  render(
+    <RegisterHarness db={db}>
+      {(register) => <OpenRegisterCard register={register} currency="EUR" configuredFloatMinor={20000} keypad />}
+    </RegisterHarness>,
+  );
+  const field = screen.getByTestId('open-register-amount') as HTMLInputElement;
+  fireEvent.click(await screen.findByTestId('open-register-chip-last'));
+  expect(field.value).toBe('570.10');
+  fireEvent.click(screen.getByTestId('open-register-keypad-key-9'));
+  expect(field.value).toBe('9');
+});
+
+it('continues field input with the keypad even after a chip was chosen', () => {
+  render(
+    <RegisterHarness db={db}>
+      {(register) => <OpenRegisterCard register={register} currency="EUR" configuredFloatMinor={20000} keypad />}
+    </RegisterHarness>,
+  );
+  const field = screen.getByTestId('open-register-amount') as HTMLInputElement;
+  fireEvent.click(screen.getByTestId('open-register-chip-configured'));
+  fireEvent.change(field, { target: { value: '12' } });
+  fireEvent.click(screen.getByTestId('open-register-keypad-key-3'));
+  expect(field.value).toBe('123');
+});
+
+it('marks the matching chip as selected and names the opening variance', async () => {
+  await closeWithCount(57010);
+  render(
+    <RegisterHarness db={db}>
+      {(register) => <OpenRegisterCard register={register} currency="EUR" configuredFloatMinor={20000} />}
+    </RegisterHarness>,
+  );
+  const configured = screen.getByTestId('open-register-chip-configured');
+  const last = await screen.findByTestId('open-register-chip-last');
+  expect(configured.getAttribute('aria-selected')).toBe('true');
+  expect(last.getAttribute('aria-selected')).toBe('false');
+  fireEvent.click(last);
+  expect(configured.getAttribute('aria-selected')).toBe('false');
+  expect(last.getAttribute('aria-selected')).toBe('true');
+  expect(screen.getByTestId('opening-variance').textContent).toBe('Opening variance €370.10');
+});
+
+it('hides the last-count chip and closure cash for a blind cashier', async () => {
+  await closeWithCount(57010);
+  render(
+    <RegisterHarness db={db} overrides={{ blind: true }}>
+      {(register) => <OpenRegisterCard register={register} currency="EUR" />}
+    </RegisterHarness>,
+  );
+  const row = await screen.findByTestId('open-register-last-closure');
+  expect(row.textContent).toContain('Closure 1');
+  expect(row.textContent).not.toContain('570.10');
+  expect(screen.queryByTestId('open-register-chip-last')).toBeNull();
+});
+
+it.each([true, false])('shows the last closure with cash and enables pressing only with a callback (callback: %s)', async (enabled) => {
+  await closeWithCount(57010);
+  const onLastClosure = vi.fn();
+  render(
+    <RegisterHarness db={db}>
+      {(register) => <OpenRegisterCard register={register} currency="EUR" onLastClosure={enabled ? onLastClosure : undefined} />}
+    </RegisterHarness>,
+  );
+  const row = await screen.findByTestId('open-register-last-closure');
+  expect(row.textContent).toContain('Last closure');
+  expect(row.textContent).toContain('Closure 1 · €570.10');
+  if (!enabled) expect(row.getAttribute('aria-disabled')).toBe('true');
+  fireEvent.click(row);
+  expect(onLastClosure).toHaveBeenCalledTimes(enabled ? 1 : 0);
+});
+
+it('omits the keypad by default', () => {
+  render(
+    <RegisterHarness db={db}>
+      {(register) => <OpenRegisterCard register={register} currency="EUR" />}
+    </RegisterHarness>,
+  );
+  expect(screen.queryByTestId('open-register-keypad')).toBeNull();
 });

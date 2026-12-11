@@ -6,7 +6,7 @@ import { errorText } from '../lib/error-text';
 import { Button } from '../ui/button';
 import { Skeleton } from '../ui/skeleton';
 import { Text } from '../ui/text';
-import { OpenRegisterCard } from './open-register-card';
+import { OpenRegisterCard, type OpenRegisterCardProps } from './open-register-card';
 import { RegisterPicker, type RegisterPickerRegister } from './register-picker';
 
 export interface RegisterColumnProps {
@@ -21,6 +21,7 @@ export interface RegisterColumnProps {
   /** ISO 4217 code, forwarded to `OpenRegisterCard`. */
   currency: string;
   configuredFloatMinor?: number | null;
+  openCard?: Pick<OpenRegisterCardProps, 'keypad' | 'onLastClosure' | 'onOpened'>;
   /** Rendered instead of `children` while a session is counting (Job B fills this), and while its close is in flight
    * (`register.closing`). A closed session that isn't closing shows the Finish-closing card instead, whose button has
    * `nativeID="register-column-finish-close-button"`, so an app's `onPressPill` can focus it on the web. */
@@ -45,6 +46,7 @@ export function RegisterColumn({
   onPick,
   currency,
   configuredFloatMinor,
+  openCard,
   countSlot,
   cartEmpty,
   children,
@@ -65,7 +67,7 @@ export function RegisterColumn({
     return register.closing && !finishing ? <>{countSlot}</> : <FinishClose register={register} busy={finishing} setBusy={setFinishing} />;
   }
   if (!register.session) {
-    return <OpenRegisterCard register={register} currency={currency} configuredFloatMinor={configuredFloatMinor} className="flex-1" />;
+    return <OpenRegisterCard register={register} currency={currency} configuredFloatMinor={configuredFloatMinor} className="flex-1" {...openCard} />;
   }
   if (register.session.status === 'counting') {
     return <>{countSlot}</>;
