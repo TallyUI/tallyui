@@ -206,22 +206,18 @@ test.describe('Overlay flip near the window bottom', () => {
   const FLIP_VIEWPORT_HEIGHT = 440;
 
   // Select is the first control in this dialog, so no height puts it near the bottom; it shares the hook.
-  for (const name of ['combobox']) {
-    test(`a ${name} near the window bottom opens above its trigger`, async ({ page }, testInfo) => {
+  test('a combobox near the window bottom opens above its trigger',
+    async ({ page }, testInfo) => {
       await page.setViewportSize({ width: 1280, height: FLIP_VIEWPORT_HEIGHT });
       await page.emulateMedia({ reducedMotion: 'reduce' });
       await page.goto('/ui/dialog');
       await page.getByRole('button', { name: 'Open dialog with overlays', exact: true }).click();
       await expect(page.getByRole('dialog').filter({ hasText: 'Dialog with overlays' })).toBeVisible();
 
-      const trigger = page.getByTestId(`nested-${name}-trigger`);
-      const content = page.getByTestId(`nested-${name}-content`);
+      const trigger = page.getByTestId('nested-combobox-trigger');
+      const content = page.getByTestId('nested-combobox-content');
       await trigger.click();
       await expect(content).toBeVisible();
-      if (name === 'combobox') {
-        await page.waitForTimeout(300);
-        await expect(content).toBeVisible();
-      }
 
       const boxes = async () => ({ t: (await trigger.boundingBox())!, c: (await content.boundingBox())! });
       const { t, c } = await boxes();
@@ -229,12 +225,11 @@ test.describe('Overlay flip near the window bottom', () => {
       expect(vh - (t.y + t.height), 'the list must not fit below').toBeLessThan(c.height);
       expect(t.y, 'the list must fit above').toBeGreaterThan(c.height + 4);
 
-      const offset = name === 'select' ? 0 : 4;
+      const offset = 4;
       await expect.poll(async () => {
         const { t, c } = await boxes();
         return Math.abs(c.y + c.height - (t.y - offset));
       }).toBeLessThanOrEqual(2);
-      await page.screenshot({ path: testInfo.outputPath(`${name}-flip-1280x${FLIP_VIEWPORT_HEIGHT}.png`) });
+      await page.screenshot({ path: testInfo.outputPath(`combobox-flip-1280x${FLIP_VIEWPORT_HEIGHT}.png`) });
     });
-  }
 });

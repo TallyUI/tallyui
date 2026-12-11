@@ -127,6 +127,8 @@ describe('useRelativePosition', () => {
     { name: 'a top overlay opens below when it does not fit above and fits below', pageY: 50, top: 94,
       overrides: { side: 'top' as const } },
     { name: 'a top overlay stays above when it fits', pageY: 400, top: 96, overrides: { side: 'top' as const } },
+    { name: 'a top overlay keeps its side, clamped, when neither side fits', pageY: 500, top: 0,
+      overrides: { side: 'top' as const, contentLayout: { ...args.contentLayout, height: 600 } } },
     { name: 'never flips with avoidCollisions off', pageY: 600, top: 644, overrides: { avoidCollisions: false } },
   ])('$name', ({ pageY, overrides, top }) => {
     const { result } = renderHook(() => useRelativePosition({
