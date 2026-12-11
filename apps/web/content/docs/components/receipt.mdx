@@ -36,6 +36,7 @@ Renders store and cashier details, the customer and their tax IDs, line items, d
 | `newSale` | `() => void` | required unless `actions` is given | Called when New sale is pressed |
 | `registerName` | `string` | --- | Register name printed as “Register: name” |
 | `posOrder` | `PosOrder` | --- | Finalized order supplying the reference and creation time; omission marks the sale ID as a draft |
+| `awaitingStore` | `boolean` | `false` | The store has not confirmed this sale yet. When true, the receipt starts with "Awaiting store · not yet confirmed", on screen and in print. A prebuilt `receipt` brings its own flag instead |
 | `taxLabel` | `(ratePpm: number) => string` | the catalogue's `pos_cart.tax_rate_label` (`Tax 7.5%` in English for 75000) | Formats each tax row's label from its rate in parts per million |
 | `doneLabel` | `string` | the catalogue's `pos_checkout.new_sale` (`New sale` in English) | The second button's text |
 | `topInset` | `number` | `0` | Height of the space above the receipt, hidden when printing |
