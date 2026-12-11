@@ -2,6 +2,7 @@ import type { JSX } from 'react';
 import { View } from 'react-native';
 import { NEEDS_ADMIN_MESSAGE_MAX } from '@tallyui/core';
 import { refundNeedsAdminLine } from '@tallyui/pos';
+import { useT } from '../i18n';
 import { Button } from '../ui/button';
 import { Text } from '../ui/text';
 
@@ -15,6 +16,7 @@ export type RefundNeedsAdminNoticeProps = {
 };
 
 export function RefundNeedsAdminNotice({ reason, message, onCheckAgain }: RefundNeedsAdminNoticeProps): JSX.Element {
+  const t = useT();
   return <View>
     <Text testID="refund-needs-admin-line" accessibilityLiveRegion="polite" className="text-destructive">
       {refundNeedsAdminLine(reason)}
@@ -23,7 +25,7 @@ export function RefundNeedsAdminNotice({ reason, message, onCheckAgain }: Refund
       {message.slice(0, NEEDS_ADMIN_MESSAGE_MAX)}
     </Text> : null}
     {onCheckAgain ? <Button testID="refund-needs-admin-check-again" onPress={onCheckAgain}>
-      <Text>Check again</Text>
+      <Text>{t('refund_needs_admin.check_again')}</Text>
     </Button> : null}
   </View>;
 }
