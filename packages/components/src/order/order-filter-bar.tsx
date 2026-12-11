@@ -6,12 +6,13 @@
  * `pillIcon` draws the app's glyph before a pill's label, as `ProductFilterBar`'s `chipIcon` does.
  */
 import { Fragment, useState, type JSX, type ReactElement, type ReactNode } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native';
 import type { OrderFilterField, PaymentKind } from '@tallyui/core';
-import { presetRange, type DayRange, type OrderFilterValue } from '@tallyui/pos';
+import { DATE_PRESETS, presetRange, type DayRange, type OrderFilterValue } from '@tallyui/pos';
+import { cn } from '@tallyui/theme';
 import { Chip, ComboboxPill, labelOf, PillIcon, TRIGGER_RESET, type FilterOption } from '../filter/filter-pills';
 import { useT } from '../i18n';
-import { rangeLabel } from '../reports/date-range-menu';
+import { DatePresetList, rangeLabel, WIDE_MIN_WIDTH } from '../reports/date-range-menu';
 import { Button } from '../ui/button';
 import { Calendar } from '../ui/calendar';
 import { Popover, PopoverContent, PopoverTrigger } from '../ui/popover';
@@ -89,6 +90,8 @@ function DatePill({ value, onPick, onClear, timezone, now, icon }: {
   const [draft, setDraft] = useState<DayRange | null>(value ?? null);
   const at = (now ?? (() => new Date()))();
   const today = presetRange('today', at, timezone);
+  const wide = useWindowDimensions().width >= WIDE_MIN_WIDTH;
+  const selected = value && DATE_PRESETS.find((preset) => sameRange(value, presetRange(preset, at, timezone)));
   const label = !value ? t('order_filter_bar.date_range')
     : sameRange(value, today) ? t('order_filter_bar.today')
       : sameRange(value, presetRange('yesterday', at, timezone)) ? t('order_filter_bar.yesterday') : rangeLabel(value);
@@ -105,7 +108,16 @@ function DatePill({ value, onPick, onClear, timezone, now, icon }: {
       <Chip id={id} on={!!value} label={label} onClear={onClear} icon={icon}
         trigger={(text) => <PopoverTrigger testID={id} role="button" className="min-h-11 flex-row items-center web:focus:outline-none">{text}</PopoverTrigger>} />
       <PopoverContent testID={`${id}-popover`} align="start" className="w-auto p-2">
-        <Calendar testID={`${id}-calendar`} mode="range" value={draft} onChange={setDraft} today={today.from} />
+        <View className={cn(wide && 'flex-row')}>
+          <DatePresetList testID={id} selected={selected} className={cn('p-1', wide && 'w-40 shrink-0')}
+            onChoose={(preset) => {
+              setOpen(false);
+              onPick(presetRange(preset, at, timezone));
+            }} />
+          <View className={cn(wide && 'pl-2')}>
+            <Calendar testID={`${id}-calendar`} mode="range" value={draft} onChange={setDraft} today={today.from} max={today.from} />
+          </View>
+        </View>
         <View className="flex-row justify-end pt-2">
           <Pressable testID={`${id}-done`} accessibilityRole="button" onPress={done}
             className="h-10 justify-center rounded-md bg-primary px-4 active:opacity-90">
