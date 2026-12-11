@@ -46,6 +46,11 @@ const WIDE_MIN_HEIGHT = 480;
 // rows are text-sm's 20 px line, and the badge's 19 is what is left of the measured 75. A fact row (SKU, barcode,
 // categories) is text-xs's 16 px line, from the type scale, not measured.
 const TILE_IMAGE = 80;
+// The stock statuses the In Stock filter drops; v2's pill keeps backorders only when asked. Module constants, so the
+// memos that depend on them do not rerun on every render.
+const IN_STOCK_HIDES: readonly string[] = ['out_of_stock', 'backorder'];
+const IN_STOCK_KEEPS_BACKORDER_HIDES: readonly string[] = ['out_of_stock'];
+const HIDES_NONE: readonly string[] = [];
 const TILE_GAP = 8;
 const TILE_ROW_HEIGHTS: [keyof TileFields, number][] = [['name', 20], ['price', 20], ['sku', 16], ['barcode', 16], ['categories', 16], ['stock', 19]];
 function tileBand(fields: TileFields): number {
@@ -410,7 +415,7 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
   const entries = useMemo(() => catalogueEntries(shown, traits, { currency }), [shown, traits, currency]);
   // v2's In Stock pill drops backorders unless inStockKeepsBackorder is set; a stock the backend did not report stays.
   const stockFiltered = showFilterBar && filters.inStock;
-  const hiddenStock: readonly string[] = stockFiltered ? (inStockKeepsBackorder ? ['out_of_stock'] : ['out_of_stock', 'backorder']) : [];
+  const hiddenStock = stockFiltered ? (inStockKeepsBackorder ? IN_STOCK_KEEPS_BACKORDER_HIDES : IN_STOCK_HIDES) : HIDES_NONE;
   // v2 variations.mdx:46: In Stock hides the options that are out of stock inside the drill; with it off they show Sold out.
   const drillable = useMemo(() => hiddenStock.length ? entries.filter((entry) => !hiddenStock.includes(entry.variant.stock.status)) : entries, [entries, hiddenStock]);
   // Entries per product id: the drill stacks a tile that selectProduct would drill into (v2 product-tile.tsx:54,76).
