@@ -1,5 +1,6 @@
 import { ScrollView, View } from 'react-native';
 import type { TraceAnalysis } from '@tallyui/pos';
+import { useT } from '../i18n';
 import { Badge } from '../ui/badge';
 import { Text } from '../ui/text';
 
@@ -22,6 +23,7 @@ export function historyResult(entry: TraceAnalysis): 'scan' | 'typing' | 'too sh
 export function BarcodeTimingChart({ analysis, keys, threshold }: {
   analysis: TraceAnalysis; keys: readonly string[]; threshold: number;
 }) {
+  const t = useT();
   return (
     <View testID="barcode-test-chart" className="gap-1 px-4">
       <ScrollView horizontal showsHorizontalScrollIndicator={false}>
@@ -32,7 +34,9 @@ export function BarcodeTimingChart({ analysis, keys, threshold }: {
             const key = keys[index] ?? '';
             const glyph = keyGlyph(key);
             const overThreshold = index > 0 && gap > threshold;
-            const label = index === 0 ? key : `${key}, ${Math.round(gap)} ms${overThreshold ? ', over threshold' : ''}`;
+            const label = index === 0 ? key : overThreshold
+              ? t('barcode_scanning.chart_bar_over', { key, gap: Math.round(gap) })
+              : t('barcode_scanning.chart_bar', { key, gap: Math.round(gap) });
             const testID = `barcode-test-bar-${index}`;
             return (
               <View key={index} testID={testID} className="w-6 items-center gap-0.5"
@@ -48,22 +52,23 @@ export function BarcodeTimingChart({ analysis, keys, threshold }: {
           })}
           {analysis.gaps.length === 0 && (
             <Text testID="barcode-test-chart-empty" className="text-xs text-muted-foreground">
-              Scan into this page to see keystroke timing
+              {t('barcode_scanning.chart_empty')}
             </Text>
           )}
         </View>
       </ScrollView>
       <Text testID="barcode-test-chart-legend" className="text-xs text-muted-foreground">
-        {`Dashed line = your ${threshold}ms threshold — amber bars exceed it`}
+        {t('barcode_scanning.chart_legend', { threshold })}
       </Text>
     </View>
   );
 }
 
 export function BarcodeTestHistory({ history }: { history: readonly TraceAnalysis[] }) {
+  const t = useT();
   return (
     <View testID="barcode-test-history" className="gap-2 px-4 pb-4">
-      <Text className="text-sm font-medium text-foreground">Recent attempts</Text>
+      <Text className="text-sm font-medium text-foreground">{t('barcode_scanning.recent_attempts')}</Text>
       {history.map((entry, index) => {
         const testID = `barcode-test-history-${index}`;
         const result = historyResult(entry);
@@ -72,10 +77,11 @@ export function BarcodeTestHistory({ history }: { history: readonly TraceAnalysi
             <Text testID={`${testID}-code`} className="flex-1 font-mono text-sm text-foreground" numberOfLines={1}>
               {entry.code || entry.raw || '—'}
             </Text>
-            <Badge testID={`${testID}-result`} label={result}
+            <Badge testID={`${testID}-result`} label={result === 'scan' ? t('barcode_scanning.result_scan')
+              : result === 'too short' ? t('barcode_scanning.result_too_short') : t('barcode_scanning.result_typing')}
               variant={result === 'scan' ? 'success' : result === 'too short' ? 'warning' : 'secondary'} />
             <Text testID={`${testID}-avg`} className="w-16 text-right text-xs text-muted-foreground">
-              {Number.isFinite(entry.avgGapMs) ? `${Math.round(entry.avgGapMs)}ms` : '—'}
+              {Number.isFinite(entry.avgGapMs) ? t('barcode_scanning.avg_ms', { avg: Math.round(entry.avgGapMs) }) : '—'}
             </Text>
           </View>
         );
