@@ -206,6 +206,22 @@ describe('ProductTable', () => {
     expect(row?.parentElement?.parentElement).toBe(screen.getByRole('table'));
   });
 
+  it('FP5: the belowHeader band is tinted muted, the top placement is not', () => {
+    render(table({ filterPlacement: 'belowHeader', filterSlot: <Text testID="filters">Filters</Text> }));
+    const band = screen.getByTestId('filters').closest('[role="rowgroup"]');
+    expect(band).not.toBeNull();
+    const classes = renderedClassName(band!)?.split(' ');
+    expect(classes).toContain('bg-muted');
+    expect(classes).toContain('py-1.5');
+
+    cleanup();
+    render(table({ filterSlot: <Text testID="filters">Filters</Text> }));
+    let wrapper = screen.getByTestId('filters').parentElement;
+    while (wrapper && !renderedClassName(wrapper)?.split(' ').includes('pb-2')) wrapper = wrapper.parentElement;
+    expect(wrapper).not.toBeNull();
+    expect(renderedClassName(wrapper!)?.split(' ')).not.toContain('bg-muted');
+  });
+
   it('FP3: keeps belowHeader filters visible in the empty state', () => {
     render(table({ items: [], emptyState: <Text testID="empty">No products</Text>, filterPlacement: 'belowHeader',
       filterSlot: <Text testID="filters">Filters</Text> }));

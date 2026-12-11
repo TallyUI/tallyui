@@ -208,7 +208,7 @@ export function ProductTable({
               {addButton ? <TableHead aria-label={t('common.actions')} style={{ width: ACTION_WIDTH }} className="h-9 flex-none px-3 py-0" /> : null}
             </TableRow>
           </TableHeader>
-          {filterPlacement === 'belowHeader' && draws(filterSlot) ? <View role="rowgroup" className="px-3 pb-2"><View role="row"><View role="cell">{filterSlot}</View></View></View> : null}
+          {filterPlacement === 'belowHeader' && draws(filterSlot) ? <View role="rowgroup" className="bg-muted px-3 py-1.5"><View role="row"><View role="cell">{filterSlot}</View></View></View> : null}
           {rows.length ? <TableBody className="flex-1">
             <FlatList
               data={rows}
