@@ -8,6 +8,7 @@ import { useRef, useState, type JSX, type ReactNode } from 'react';
 import { View } from 'react-native';
 import type { PairingError, PairingPhase, TillDisplayEntry, TillDisplayStatus } from '@tallyui/pos';
 import { cn } from '@tallyui/theme';
+import { useT } from '../i18n';
 import { draws } from '../lib/draws';
 import { Button } from '../ui/button';
 import { ConfirmDialog } from '../ui/confirm-dialog';
@@ -34,46 +35,48 @@ export interface CustomerDisplaySettingsProps {
 }
 
 const PAIRING_ERRORS: Record<PairingError, string> = {
-  forbidden: 'Sign in as a cashier who can pair customer displays.',
-  limit: 'Too many pairing attempts. Try again in a few minutes.',
-  expired: 'The code expired. Start again for a new code.',
-  not_found: 'That display is no longer waiting. Ask it to enter the code again.',
-  device_refused: 'This till is not recognised by the store. Ask an admin to reset it.',
-  network: "Can't reach the store. Check the connection and try again.",
-  server: "The store couldn't finish that. Try again.",
+  forbidden: 'customer_display_settings.error_forbidden',
+  limit: 'customer_display_settings.error_limit',
+  expired: 'customer_display_settings.error_expired',
+  not_found: 'customer_display_settings.error_not_found',
+  device_refused: 'customer_display_settings.error_device_refused',
+  network: 'customer_display.pair_error_network',
+  server: 'customer_display.pair_error_server',
 };
 
 const STATUS_LINES: Partial<Record<TillDisplayStatus, string>> = {
-  offline: "Can't reach the store. Open displays keep showing the sale; new connections wait.",
-  paused: 'Sign in as a cashier who can pair customer displays.',
+  offline: 'customer_display_settings.status_offline',
+  paused: 'customer_display_settings.error_forbidden',
 };
 
 type CodePhase = Extract<PairingPhase, { phase: 'code' }>;
 
-const MISMATCH = "That check code didn't match, so that display was refused. To pair your display, cancel and generate a new code.";
+const MISMATCH = 'customer_display_settings.mismatch';
 const bare = (code: string) => code.replace(/\s/g, '');
 
 const defaultFormatTime = (iso: string) => new Date(iso).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
 
 function stateOf({ display, link }: TillDisplayEntry): string {
-  if (link === 'open') return 'Connected';
-  if (link === 'connecting') return 'Connecting…';
-  return display.connected ? 'Waiting for the display' : 'Offline';
+  if (link === 'open') return 'customer_display_settings.state_connected';
+  if (link === 'connecting') return 'customer_display_settings.state_connecting';
+  return display.connected ? 'customer_display_settings.state_waiting' : 'common.status_offline';
 }
 
 function DisplayRow({ entry, onForget }: { entry: TillDisplayEntry; onForget: (displayId: string) => void }): JSX.Element {
+  const t = useT();
   const { displayId, name } = entry.display;
   return (
     <View testID={`display-${displayId}`} className="flex-row items-center gap-3 px-4 py-3">
       <View className="flex-1 gap-0.5">
         <Text className="text-sm font-medium text-foreground">{name}</Text>
-        <Text testID={`display-state-${displayId}`} className="text-xs text-muted-foreground">{stateOf(entry)}</Text>
+        <Text testID={`display-state-${displayId}`} className="text-xs text-muted-foreground">{t(stateOf(entry))}</Text>
       </View>
       <ConfirmDialog
         testID={`forget-dialog-${displayId}`} cancelTestID={`forget-cancel-${displayId}`} confirmTestID={`forget-confirm-${displayId}`}
-        title={`Forget ${name}?`} description="It will need a new code to pair again." confirmLabel="Forget"
+        title={t('customer_display_settings.forget_title', { name })} description={t('customer_display_settings.forget_description')}
+        confirmLabel={t('customer_display_settings.forget')} cancelLabel={t('common.cancel')}
         onConfirm={() => onForget(displayId)}
-        trigger={<Button testID={`forget-${displayId}`} variant="outline" className="min-h-11"><Text>Forget</Text></Button>}
+        trigger={<Button testID={`forget-${displayId}`} variant="outline" className="min-h-11"><Text>{t('customer_display_settings.forget')}</Text></Button>}
       />
     </View>
   );
@@ -82,6 +85,7 @@ function DisplayRow({ entry, onForget }: { entry: TillDisplayEntry; onForget: (d
 export function CustomerDisplaySettings({
   pairing, displays, onStartPairing, onConfirm, onDecline, onCancelPairing, onForget, displayPageSlot, formatTime = defaultFormatTime, className,
 }: CustomerDisplaySettingsProps): JSX.Element {
+  const t = useT();
   const { phase, forgetError } = pairing;
   // `confirming` carries only the claim id, so the code and its claims stay on screen from the last `code` phase.
   const lastCode = useRef<CodePhase | null>(null);
@@ -110,33 +114,33 @@ export function CustomerDisplaySettings({
 
   return (
     <View className={cn('gap-6', className)}>
-      {statusLine && <Text testID="customer-display-status" className="px-4 text-sm text-muted-foreground">{statusLine}</Text>}
+      {statusLine && <Text testID="customer-display-status" className="px-4 text-sm text-muted-foreground">{t(statusLine)}</Text>}
       {draws(displayPageSlot) && <View testID="customer-display-page">{displayPageSlot}</View>}
 
-      <SettingsGroup title="Pair a display">
+      <SettingsGroup title={t('customer_display_settings.pair_a_display')}>
         {shown ? (
           <View className="gap-4 p-4">
             <View className="items-center gap-1">
               <Text testID="pairing-code" className="text-4xl font-bold tabular-nums text-foreground">{shown.code}</Text>
               <Text className="text-center text-sm text-muted-foreground">
-                {`Enter this code on the display. Expires at ${formatTime(shown.expiresAt)}.`}
+                {t('customer_display_settings.enter_code', { time: formatTime(shown.expiresAt) })}
               </Text>
             </View>
             {shown.claims.length === 0 ? (
-              <Text className="text-center text-sm text-muted-foreground">Waiting for a display…</Text>
+              <Text className="text-center text-sm text-muted-foreground">{t('customer_display_settings.waiting_for_display')}</Text>
             ) : (
               <View className="gap-2">
                 <Text className="text-sm text-muted-foreground">
-                  Type the check code shown on your display. If a display you don't recognise asks to pair, decline it.
+                  {t('customer_display_settings.claims_hint')}
                 </Text>
                 {shown.claims.map(({ claimId, displayName, checkCode }) => (
                   <View key={claimId} testID={`claim-${claimId}`} className="gap-3 rounded-md border border-border p-3 sm:flex-row sm:items-center">
                     <View className="flex-1 gap-1">
-                      <Text className="text-sm text-foreground">{`${displayName} wants to pair. Type the check code it shows.`}</Text>
-                      <Text nativeID={`check-label-${claimId}`} className="text-sm font-medium text-foreground">Check code</Text>
+                      <Text className="text-sm text-foreground">{t('customer_display_settings.wants_to_pair', { name: displayName })}</Text>
+                      <Text nativeID={`check-label-${claimId}`} className="text-sm font-medium text-foreground">{t('customer_display.check_code')}</Text>
                       <Input disabled={busy} className="h-11">
                         <Input.Field
-                          testID={`check-input-${claimId}`} accessibilityLabel={`Check code for ${displayName}`} value={typed[claimId] ?? ''}
+                          testID={`check-input-${claimId}`} accessibilityLabel={t('customer_display_settings.check_code_for', { name: displayName })} value={typed[claimId] ?? ''}
                           onChangeText={(value) => setTyped((all) => ({ ...all, [claimId]: value }))} keyboardType="number-pad" className="tabular-nums"
                           returnKeyType="done" onSubmitEditing={() => { if (canCheck(claimId)) check(claimId, checkCode); }}
                         />
@@ -144,42 +148,42 @@ export function CustomerDisplaySettings({
                     </View>
                     <View className="flex-row gap-2">
                       <Button testID={`decline-${claimId}`} variant="outline" className="min-h-11" disabled={busy} onPress={() => onDecline(claimId)}>
-                        <Text>Decline</Text>
+                        <Text>{t('customer_display_settings.decline')}</Text>
                       </Button>
                       <Button
                         testID={`confirm-${claimId}`} className="min-h-11" disabled={!canCheck(claimId)}
                         onPress={() => check(claimId, checkCode)}
                       >
                         {phase.phase === 'confirming' && phase.claimId === claimId ?<Loader size="sm" /> : null}
-                        <Text>Confirm</Text>
+                        <Text>{t('customer_display_settings.confirm')}</Text>
                       </Button>
                     </View>
                   </View>
                 ))}
               </View>
             )}
-            {mismatchCode !== null && <Text accessibilityRole="alert" testID="pairing-mismatch" className="text-sm text-destructive">{MISMATCH}</Text>}
-            <Button testID="pairing-cancel" variant="outline" className="min-h-11" onPress={onCancelPairing}><Text>Cancel</Text></Button>
+            {mismatchCode !== null && <Text accessibilityRole="alert" testID="pairing-mismatch" className="text-sm text-destructive">{t(MISMATCH)}</Text>}
+            <Button testID="pairing-cancel" variant="outline" className="min-h-11" onPress={onCancelPairing}><Text>{t('common.cancel')}</Text></Button>
           </View>
         ) : (
           <View className="gap-3 p-4">
             {phase.phase === 'idle' && phase.error && (
-              <Text testID="pairing-error" className="text-sm text-destructive">{PAIRING_ERRORS[phase.error]}</Text>
+              <Text testID="pairing-error" className="text-sm text-destructive">{t(PAIRING_ERRORS[phase.error])}</Text>
             )}
             <Button testID="pairing-start" className="min-h-11" disabled={phase.phase !== 'idle'} onPress={onStartPairing}>
               {phase.phase === 'idle' ? null : <Loader size="sm" />}
-              <Text>Generate pairing code</Text>
+              <Text>{t('customer_display_settings.generate_code')}</Text>
             </Button>
           </View>
         )}
       </SettingsGroup>
 
-      <SettingsGroup title="Paired displays">
+      <SettingsGroup title={t('customer_display_settings.paired_displays')}>
         {displays.displays.length === 0
-          ? <Text className="px-4 py-3 text-sm text-muted-foreground">No displays paired yet.</Text>
+          ? <Text className="px-4 py-3 text-sm text-muted-foreground">{t('customer_display_settings.no_displays')}</Text>
           : displays.displays.map((entry) => <DisplayRow key={entry.display.displayId} entry={entry} onForget={onForget} />)}
         {forgetError && (
-          <Text testID="forget-error" className="px-4 py-3 text-sm text-destructive">{PAIRING_ERRORS[forgetError]}</Text>
+          <Text testID="forget-error" className="px-4 py-3 text-sm text-destructive">{t(PAIRING_ERRORS[forgetError])}</Text>
         )}
       </SettingsGroup>
     </View>
