@@ -1,6 +1,7 @@
 import { View } from 'react-native';
-import type { SwitchKind, SwitchWarning, SwitchWarnings } from '@tallyui/pos';
+import type { SwitchKind, SwitchWarnings } from '@tallyui/pos';
 
+import { useT } from '../i18n';
 import { Button } from '../ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../ui/dialog';
 import { Text } from '../ui/text';
@@ -8,12 +9,11 @@ import { Text } from '../ui/text';
 /** `{n} {one}` or `{n} {other}`; shared with `HandoverSlip`, not exported from the package. */
 export const countLine = (n: number, one: string, other: string) => `${n} ${n === 1 ? one : other}`;
 
-const WARNING_LINES: Record<Exclude<SwitchWarning['code'], 'openSession'>, (n: number) => string> = {
-  unsentSales: (n) => countLine(n, 'unsent sale', 'unsent sales'),
-  unsentTillUpdates: (n) => countLine(n, 'unsent till update', 'unsent till updates'),
-  parkedSales: (n) => countLine(n, 'parked sale', 'parked sales'),
-  partlyPaidSale: () => 'A sale is partly paid',
-};
+const WARNING_KEYS = {
+  unsentSales: 'switch_confirm.unsent_sales',
+  unsentTillUpdates: 'switch_confirm.unsent_till_updates',
+  parkedSales: 'switch_confirm.parked_sales',
+} as const;
 
 export interface SwitchConfirmProps {
   kind: SwitchKind;
@@ -46,31 +46,34 @@ export function SwitchConfirm({
   kind, warnings, targetName = '', registerName, amount, onConfirm, onCancel, onCloseRegister, onPrintHandover,
   layout = 'stack',
 }: SwitchConfirmProps) {
-  const anyway = warnings.unsentSales > 0 ? ' anyway' : '';
+  const t = useT();
+  const anyway = warnings.unsentSales > 0;
   let title: string;
   let description = '';
   let confirm: string;
   if (kind === 'cashier') {
-    title = `Hand the till to ${targetName}?`;
-    if (registerName) description = `The drawer stays open on ${registerName}.`;
-    confirm = `Hand over to ${targetName}${anyway}`;
+    title = t('switch_confirm.handover_title', { name: targetName });
+    if (registerName) description = t('switch_confirm.handover_description', { register: registerName });
+    confirm = t(anyway ? 'switch_confirm.handover_confirm_anyway' : 'switch_confirm.handover_confirm', { name: targetName });
   } else if (kind === 'register') {
-    title = `Switch to ${targetName}?`;
+    title = t('switch_confirm.switch_title', { name: targetName });
     description = warnings.sessionOpen && registerName
-      ? `This device moves to ${targetName}. ${registerName}'s drawer stays open for whoever is there.`
-      : `This device moves to ${targetName}.`;
-    confirm = `Switch to ${targetName}${anyway}`;
+      ? t('switch_confirm.switch_description_open', { name: targetName, register: registerName })
+      : t('switch_confirm.switch_description', { name: targetName });
+    confirm = t(anyway ? 'switch_confirm.switch_confirm_anyway' : 'switch_confirm.switch_confirm', { name: targetName });
   } else if (warnings.sessionOpen) {
-    const name = registerName ?? 'The register';
-    title = amount ? `${name} is still open at ${amount}. Close it first?` : `${name} is still open. Close it first?`;
-    description = 'A till left open stays open for the next cashier. The closure records who closed it.';
-    confirm = 'Sign out anyway';
+    title = registerName != null
+      ? (amount ? t('switch_confirm.open_title_amount', { register: registerName, amount }) : t('switch_confirm.open_title', { register: registerName }))
+      : (amount ? t('switch_confirm.open_title_unnamed_amount', { amount }) : t('switch_confirm.open_title_unnamed'));
+    description = t('switch_confirm.open_description');
+    confirm = t('switch_confirm.sign_out_anyway');
   } else {
-    title = 'Sign out?';
-    confirm = `Sign out${anyway}`;
+    title = t('switch_confirm.sign_out_title');
+    confirm = t(anyway ? 'switch_confirm.sign_out_anyway' : 'switch_confirm.sign_out');
   }
   const lines = warnings.warnings.flatMap((w) =>
-    w.code === 'openSession' ? [] : [{ code: w.code, text: WARNING_LINES[w.code]('count' in w ? w.count : 0) }],
+    w.code === 'openSession' ? [] : [{ code: w.code, text: w.code === 'partlyPaidSale'
+      ? t('switch_confirm.partly_paid') : t(WARNING_KEYS[w.code], { count: 'count' in w ? w.count : 0 }) }],
   );
   const closeFirst = kind === 'signOut' && warnings.sessionOpen && !!onCloseRegister;
   const confirmButton = (
@@ -80,17 +83,17 @@ export function SwitchConfirm({
   );
   const closeButton = closeFirst && (
     <Button testID="switch-confirm-close-register" className="min-h-14" onPress={onCloseRegister}>
-      <Text>Close register</Text>
+      <Text>{t('common.close_register')}</Text>
     </Button>
   );
   const handoverButton = kind === 'cashier' && !!onPrintHandover && (
     <Button testID="switch-confirm-handover" variant="outline" className="min-h-14" onPress={onPrintHandover}>
-      <Text>Print hand-over slip</Text>
+      <Text>{t('switch_confirm.print_handover')}</Text>
     </Button>
   );
   const cancelButton = (
     <Button testID="switch-confirm-cancel" variant={layout === 'footer' ? 'outline' : 'ghost'} className="min-h-14" onPress={onCancel}>
-      <Text>Cancel</Text>
+      <Text>{t('common.cancel')}</Text>
     </Button>
   );
   return (
