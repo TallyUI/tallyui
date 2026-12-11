@@ -32,7 +32,7 @@ Under the title, the sheet shows WCPOS v2's consequence line, for example "Front
 - the cash expected in the drawer, read from `register.expected.cash`;
 - once the amount is valid, the cash after this movement.
 
-A no-sale has no "after" part. A blind cashier (`useRegisterSession({ blind: true })`) sees only the register name, and no line when there is none. The amount field shows the currency symbol at its left.
+A no-sale has no "after" part. A blind cashier (`useRegisterSession({ blind: true })`) sees only the register name, and no line when there is none. The amount field shows the currency symbol at its left, under a question that is also its accessible name: "How much is going into the drawer?" for a paid-in, "How much is leaving the drawer?" for a paid-out (WCPOS v2's movement sheet).
 
 A paid out that would take the drawer below zero gets a second look, as in WCPOS v2. Under these conditions:
 - the drawer is known (the cashier is not blind and `register.expected.cash` is a number), and
