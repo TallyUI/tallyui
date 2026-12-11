@@ -30,7 +30,7 @@ Rows follow WCPOS v2's order view: Subtotal, Discount, Shipping, Fees, Tax and i
 
 Renders a scrollable detail view for a single order, including a status badge, itemised line items, and totals breakdown. Use the slot props to inject customer info, payment details, or action buttons.
 
-The actions row is pinned below the scroll and is drawn only when at least one of `onSync`, `onReceipt`, `onReopen`, `onRefund`, `onDelete`, `onClose` or `actions` is passed. As in WCPOS v2, Delete and Refund come first on the left, then Sync, with Close, Receipt and Re-open on the right. A host button of its own, such as an Invoice, goes in `actions`: it is drawn after Receipt and before Re-open, so Re-open stays last.
+The actions row is pinned below the scroll and is drawn only when at least one of `onSync`, `onReceipt`, `onReopen`, `onRefund`, `onDelete`, `onClose` or `actions` is passed. As in WCPOS v2, Delete and Refund come first on the left, then Sync, with Close, Receipt and Re-open on the right. A host button of its own, such as an Invoice, goes in `actions`: it is drawn after Receipt and before Re-open, so Re-open stays last. Give host buttons `variant="outline"` so Re-open stays the one primary button; they are placed straight into the group with no wrapper, so they share its spacing and wrap one by one, and an array of them needs keys.
 
 ## View and JSON tabs
 
@@ -73,7 +73,7 @@ A host that does not want the JSON tab keeps `OrderDetail` alone.
 | `onRefund` | `() => void` | — | Draws Refund in the actions row and calls this on press |
 | `onDelete` | `() => void` | — | Draws Delete; the press asks "Delete order …?" and this is called only on confirm |
 | `onClose` | `() => void` | — | Draws Close first in the actions row's right-hand group and calls this on press |
-| `actions` | `ReactNode` | — | The host's own buttons, drawn in the right-hand group after Receipt and before Re-open; passed alone, it draws the row. `false` or `null` draws nothing |
+| `actions` | `ReactNode` | — | The host's own buttons, drawn in the right-hand group after Receipt and before Re-open; passed alone, it draws the row. A falsy value (`false`, `null`, `0`, `''`) or `true` draws nothing |
 | `reopenDisabled` | `boolean` | `false` | Disables Re-open, e.g. while it runs or while storage is degraded |
 | `syncDisabled` | `boolean` | `false` | Disables Sync, e.g. while it runs or offline |
 | `className` | `string` | — | Override container styles |
