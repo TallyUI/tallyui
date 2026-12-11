@@ -95,6 +95,8 @@ describe('CartLineStrip', () => {
     click('Edit total of Bag');
     const buttons = within(screen.getByTestId('cart-line-strip-actions')).getAllByRole('button');
     expect(buttons.map((button) => button.getAttribute('aria-label'))).toEqual(['Edit Bag', 'Remove Bag', 'Close actions for Bag']);
+    expect(buttons[2]!.textContent).toBe('');
+    expect(buttons[2]!.querySelector('svg')).not.toBeNull();
     click('Close actions for Bag');
     expect(screen.queryByRole('button', { name: 'Remove Bag' })).toBeNull();
     expect(onEdit).not.toHaveBeenCalled();
@@ -127,6 +129,24 @@ describe('CartLineStrip', () => {
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(screen.queryByRole('button', { name: 'Remove Bag' })).toBeNull();
     expect(Animated.spring).not.toHaveBeenCalled();
+  });
+
+  it('C5: Escape after unmounting an open strip does not start a spring', async () => {
+    await strip();
+    click('Edit total of Bag');
+    cleanup();
+    vi.mocked(Animated.spring).mockClear();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(Animated.spring).not.toHaveBeenCalled();
+  });
+
+  it('C6: an already-handled Escape leaves the strip open', async () => {
+    await strip();
+    click('Edit total of Bag');
+    const escape = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true });
+    escape.preventDefault();
+    act(() => { document.dispatchEvent(escape); });
+    expect(screen.getByRole('button', { name: 'Remove Bag' })).toBeTruthy();
   });
 
   it('the Total opens the strip onto Edit and Remove, Remove removes, and the removed row takes no more presses', async () => {
