@@ -42,6 +42,7 @@ export function CartChargeLine({ name, price, total, showPrice = true, columns, 
     </View>,
     sku: <View key="sku" className={CART_COLUMNS.sku.cell}>{wrap('sku', null)}</View>,
     regularPrice: <View key="regularPrice" className={CART_COLUMNS.regularPrice.cell}>{wrap('regularPrice', null)}</View>,
+    subtotal: <View key="subtotal" className={CART_COLUMNS.subtotal.cell}>{wrap('subtotal', null)}</View>,
     price: <View key="price" className={CART_COLUMNS.price.cell}>
       {wrap('price', <Text testID="cart-charge-price" className="text-right text-sm tabular-nums text-muted-foreground">
         {percent !== undefined ? `${new Intl.NumberFormat(locale, { maximumFractionDigits: 4 }).format(percent)}%` : formatMoney(price, locale) ?? '—'}</Text>)}

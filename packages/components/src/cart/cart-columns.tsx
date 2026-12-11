@@ -18,6 +18,7 @@ export const CART_COLUMNS = {
   sku: { head: 'w-24 flex-none px-2', cell: 'w-24 flex-none px-2' },
   price: { head: 'w-18 flex-none items-end px-2', cell: 'w-18 flex-none items-end px-2' },
   regularPrice: { head: 'w-18 flex-none items-end px-2', cell: 'w-18 flex-none items-end px-2' },
+  subtotal: { head: 'w-20 flex-none items-end px-2', cell: 'w-20 flex-none items-end px-2' },
   total: { head: 'w-20 flex-none items-end pr-3 pl-2', cell: 'min-w-20 flex-none items-end pr-3 pl-2' },
 };
 /** The quantity column while Cart's `picker` is on: w-48 (192px) fits v2's `− 99 of 99 +` stepper (two 44px buttons, two gaps and the count, about 175px) and its "This payment" head. */
@@ -38,7 +39,7 @@ export function cartShowsPrice({ cartWidth, windowWidth, windowHeight }:
 /**
  * v2's Cart Settings › Columns: each column's `show` switch, display options and order. Every field is optional; the
  * defaults are today's look and v2's: Qty, Item, Price and Total show, in v2's order (Qty, Image, Item, SKU, Price,
- * Regular Price, Total), with `price.onSale` on; Image, SKU, Regular Price, `quantity.split` and `name.sku` are off.
+ * Regular Price, Subtotal, Total), with `price.onSale` on; Image, SKU, Regular Price, Subtotal, `quantity.split` and `name.sku` are off.
  */
 export interface CartColumnSettings {
   /** `split`: a Split link under a quantity above 1. */
@@ -53,15 +54,17 @@ export interface CartColumnSettings {
   price?: { show?: boolean; onSale?: boolean };
   /** The regular unit price, read-only (v2's Regular Price column); off by default. */
   regularPrice?: { show?: boolean };
+  /** Quantity × unit price before discounts and coupons, read-only (v2's Subtotal column); off by default. */
+  subtotal?: { show?: boolean };
   total?: { show?: boolean };
   /** The column order (v2's drag order). Listed ids come first, in this order; ids not listed follow in the default
    * order; unknown and repeated ids are ignored. */
   order?: readonly CartColumnId[];
 }
 
-export type CartColumnId = 'quantity' | 'image' | 'name' | 'sku' | 'price' | 'regularPrice' | 'total';
+export type CartColumnId = 'quantity' | 'image' | 'name' | 'sku' | 'price' | 'regularPrice' | 'subtotal' | 'total';
 export const CART_COLUMN_DEFAULT_SHOWN: Record<CartColumnId, boolean> = {
-  quantity: true, image: false, name: true, sku: false, price: true, regularPrice: false, total: true,
+  quantity: true, image: false, name: true, sku: false, price: true, regularPrice: false, subtotal: false, total: true,
 };
 
 /** Every column in `columns.order`, then the default order. */
@@ -91,7 +94,7 @@ export function cartColumnSlots(columns: CartColumnSettings = {}, { showPrice = 
 /** Each head's catalogue key, v2's `pos_cart.col_*` and `common.*`; Image has no label. */
 const HEADS: Partial<Record<CartColumnId, string>> = {
   quantity: 'pos_cart.col_qty', name: 'pos_cart.col_item', sku: 'common.sku', price: 'pos_cart.col_price',
-  regularPrice: 'common.regular_price', total: 'pos_cart.col_total',
+  regularPrice: 'common.regular_price', subtotal: 'common.subtotal', total: 'pos_cart.col_total',
 };
 
 export interface CartColumnHeadsProps extends Omit<ViewProps, 'children'> {

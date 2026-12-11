@@ -155,6 +155,13 @@ describe('app settings', () => {
     expect((await readAppSettings(collection))['cart.columns']).toEqual({ name: { show: false }, order: ['price', 'quantity'] });
   });
 
+  it('S6: keeps Subtotal visibility and order but drops its tax field', async () => {
+    await collection.insert({ key: 'cart.columns', value: JSON.stringify({
+      subtotal: { show: true, tax: true }, order: ['subtotal', 'total'],
+    }) });
+    expect((await readAppSettings(collection))['cart.columns']).toEqual({ subtotal: { show: true }, order: ['subtotal', 'total'] });
+  });
+
   it('CS4: reads a non-object cart.columns as {}', async () => {
     for (const value of ['"x"', '[]', 'null', '42']) {
       const doc = await collection.insert({ key: 'cart.columns', value });
@@ -182,7 +189,7 @@ describe('app settings', () => {
   });
 
   it('CS7: exports the cart column ids and open-orders positions from the package entry', () => {
-    expect(CART_COLUMN_IDS).toEqual(['quantity', 'image', 'name', 'sku', 'price', 'regularPrice', 'total']);
+    expect(CART_COLUMN_IDS).toEqual(['quantity', 'image', 'name', 'sku', 'price', 'regularPrice', 'subtotal', 'total']);
     expect(OPEN_ORDERS_POSITIONS).toEqual(['top', 'bottom']);
   });
 

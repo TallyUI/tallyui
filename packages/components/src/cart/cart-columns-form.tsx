@@ -15,7 +15,7 @@ import { CART_COLUMN_DEFAULT_SHOWN, cartColumnOrder, type CartColumnId, type Car
 /** Each column's catalogue key, v2's `use-ui-label.ts`. */
 const LABELS: Record<CartColumnId, string> = {
   quantity: 'pos_cart.qty_abbrev', image: 'common.image', name: 'common.name', sku: 'common.sku',
-  price: 'common.price', regularPrice: 'common.regular_price', total: 'common.total',
+  price: 'common.price', regularPrice: 'common.regular_price', subtotal: 'common.subtotal', total: 'common.total',
 };
 
 /** The display switch nested under a column, drawn only while the column shows; `on` is its default. */

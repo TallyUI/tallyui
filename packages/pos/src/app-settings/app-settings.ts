@@ -18,7 +18,7 @@ export const UI_THEMES = ['system', 'light', 'dark'] as const;
 export type UiTheme = (typeof UI_THEMES)[number];
 /** The same ids, in the same default order, as `@tallyui/components` `CartColumnSettings` (`cart/cart-columns.tsx`);
  * pos cannot import components, so keep the two in step. */
-export const CART_COLUMN_IDS = ['quantity', 'image', 'name', 'sku', 'price', 'regularPrice', 'total'] as const;
+export const CART_COLUMN_IDS = ['quantity', 'image', 'name', 'sku', 'price', 'regularPrice', 'subtotal', 'total'] as const;
 export type CartColumnId = (typeof CART_COLUMN_IDS)[number];
 /** v2 `openOrdersPosition`, default bottom (`initial-settings.json:153`). */
 export const OPEN_ORDERS_POSITIONS = ['top', 'bottom'] as const;
@@ -32,6 +32,7 @@ export interface CartColumnsSetting {
   sku?: { show?: boolean };
   price?: { show?: boolean; onSale?: boolean };
   regularPrice?: { show?: boolean };
+  subtotal?: { show?: boolean };
   total?: { show?: boolean };
   order?: readonly CartColumnId[];
 }
@@ -79,7 +80,7 @@ export interface AppSettingDefinition<T> {
 /** Each column's known fields; parseCartColumns keeps only these, and only when boolean. */
 const CART_COLUMN_FIELDS: Record<CartColumnId, readonly string[]> = {
   quantity: ['show', 'split'], image: ['show'], name: ['show', 'sku'], sku: ['show'],
-  price: ['show', 'onSale'], regularPrice: ['show'], total: ['show'],
+  price: ['show', 'onSale'], regularPrice: ['show'], subtotal: ['show'], total: ['show'],
 };
 const isPlainObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
