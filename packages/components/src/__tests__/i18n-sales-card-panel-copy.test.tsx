@@ -132,11 +132,37 @@ describe('SalesCardPanel in French', () => {
     expect(text('detail-panel-status')).toBe('1 comptée sur 1');
   });
 
+  it('uses French fallbacks for the order reference, time, cashier and paid-by cells', () => {
+    setup('orders');
+    const row = within(screen.getByTestId('orders-panel-row-c'));
+    expect(row.getByText('Inconnu · Inconnu')).toBeTruthy();
+    expect(row.getAllByText('Inconnu')).toHaveLength(2);
+  });
+
   it('uses plural exclusions and singular overflow for 61 orders', () => {
     const many = Array.from({ length: 61 }, (_, index) => order(String(index + 1), 100, { reference: String(index + 1) }));
     setup('orders', figuresOf(many.slice(2)), { orders: many, leftOut: new Set(['1', '2']) });
     expect(screen.getByText('2 exclues')).toBeTruthy();
     expect(text('orders-panel-more')).toBe('et 1 commande de plus');
+  });
+
+  it('uses plural overflow for 62 orders', () => {
+    const many = Array.from({ length: 62 }, (_, index) => order(String(index + 1), 100, { reference: String(index + 1) }));
+    setup('orders', figuresOf(many.slice(2)), { orders: many, leftOut: new Set(['1', '2']) });
+    expect(text('orders-panel-more')).toBe('et 2 commandes de plus');
+  });
+
+  it('labels an unnamed cashier in French', () => {
+    setup('cashiers', figuresOf([order('a', 450, { cashierId: 'u1' })]));
+    expect(screen.getByTestId('detail-panel-row-0').firstElementChild?.textContent).toBe('Inconnu');
+  });
+
+  it('labels a missing refund time in French', () => {
+    const figures = salesFigures({ orders, range: day, timezone: 'UTC', refunds: [
+      { id: 'r1', orderId: 'a', at: '2026-11-11T10:00:00Z', amountMinor: 450 },
+    ] });
+    setup('refunds', figures);
+    expect(screen.getByTestId('detail-panel-row-0').children[1].textContent).toBe('Inconnu');
   });
 
   it('labels the rounding row', () => {
@@ -152,6 +178,24 @@ describe('SalesCardPanel in French', () => {
       { key: 'scone', name: 'Scone', quantity: 1, netMinor: 1000, taxMinor: 0, costMinor: null },
     ] })]));
     expect(text('detail-panel-status')).toContain(' · coût manquant pour 1 sur 2 articles');
+  });
+
+  it('includes missing and total quantities in the plural brand cost note', () => {
+    const brand = { id: 'b1', name: 'Acme' };
+    setup('brands', figuresOf([order('a', 2500, { lines: [
+      { key: 'coffee', name: 'Coffee', brand, quantity: 1, netMinor: 1500, taxMinor: 0, costMinor: 500 },
+      { key: 'scone', name: 'Scone', brand, quantity: 2, netMinor: 1000, taxMinor: 0, costMinor: null },
+    ] })]));
+    expect(text('detail-panel-status')).toContain(' · coût manquant pour 2 sur 3 articles');
+  });
+
+  it('uses the singular brand cost note for one item', () => {
+    setup('brands', figuresOf([order('a', 2500, { lines: [
+      { key: 'coffee', name: 'Coffee', brand: { id: 'b1', name: 'Acme' }, quantity: 1, netMinor: 2500, taxMinor: 0, costMinor: null },
+    ] })]));
+    const status = text('detail-panel-status');
+    expect(status).toContain(' · coût manquant pour 1 sur 1 article');
+    expect(status).not.toContain('articles');
   });
 
   it('shows the loading messages and the brands empty state', () => {
