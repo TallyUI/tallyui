@@ -136,8 +136,11 @@ function CouponTab({ coupons, currency, onApplyCoupon, onClose, onNewCoupon, new
 }
 
 /** `onApply` returns a refusal to show inline (the capability gate), or null once applied. `layout="dialog"`: v2's Add Discount body. */
-export function DiscountForm({ title, currency, onApply, onClose, layout = 'inline', onApplyCoupon, coupons = [], onNewCoupon, newCouponDisabledReason }: {
+export function DiscountForm({ title, currency, onApply, onClose, layout = 'inline', autoFocus, onApplyCoupon, coupons = [], onNewCoupon, newCouponDisabledReason }: {
   title?: string; currency: string; onApply: (discount: Discount) => string | null; onClose: () => void; layout?: 'inline' | 'dialog';
+  /** Focus the amount field when the form mounts, and again when the Quick discount tab is shown (v2's Alt+D lands in the amount).
+   * Off by default, so a touch device opening the form from a menu keeps its keyboard down. */
+  autoFocus?: boolean;
   /**
    * layout="dialog" only: with this, the dialog shows v2's Quick discount / Coupon tabs. Resolve a refusal to show, or null once
    * applied (e.g. sale.applyCoupon). A coded refusal (`{ refusal, code, params }`, e.g. sale.applyCouponDetailed) shows in the locale's words.
@@ -172,6 +175,7 @@ export function DiscountForm({ title, currency, onApply, onClose, layout = 'inli
     <Text className={type === option ? 'text-primary-foreground' : 'text-foreground'}>{option === 'percentage' ? t('pos_checkout.percent_tile') : t('common.amount')}</Text>
   </Pressable>);
   const field = <FontTextInput accessibilityLabel={t('pos_cart.discount_value')} value={text} onChangeText={setText} onSubmitEditing={apply}
+    autoFocus={autoFocus}
     inputMode="decimal" placeholder={type === 'percentage' ? '%' : currency} testID={dialog ? 'discount-amount-input' : undefined}
     className="min-w-0 flex-1 rounded-md border border-border bg-background px-3 py-2 text-foreground" />;
   const cancel = <Pressable accessibilityRole="button" onPress={onClose} className={`${button} bg-card`}>
