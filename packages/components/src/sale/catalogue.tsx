@@ -22,6 +22,7 @@ import { DealCell, DealStage } from './category-deal';
 import { Breadcrumb } from './breadcrumb';
 import { CategoryTile, TileStack } from '../product/category-tile';
 import { useT } from '../i18n';
+import { draws } from '../lib/draws';
 import { SearchInput } from '../input';
 import { useShortcut, useShortcutBlock } from '../shell/shortcuts';
 import { VStack, IconButton, PlusIcon, ChevronDownIcon, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui';
@@ -77,11 +78,6 @@ function laterOf(a: Date | null | undefined, b: Date | null | undefined): Date |
 function isOnSale<Doc>(doc: Doc, traits: ProductTraits<Doc>, currency: string): boolean {
   if (resolvePrice(traits.getPrices(doc, { currency }), currency)?.was) return true;
   return traits.getVariants?.(doc, { currency }).some((variant) => !!resolvePrice(variant.prices, currency)?.was) ?? false;
-}
-
-// Only when React would draw it: `!open && <Notice />` passes false, which must not leave a blank band.
-function draws(node: ReactNode): boolean {
-  return node != null && typeof node !== 'boolean' && node !== '';
 }
 
 // Enter's lookup text: the scanner's prefix / suffix come off only at the ends, as pos's stripBoundary.

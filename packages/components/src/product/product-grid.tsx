@@ -95,10 +95,10 @@ export function ProductGrid({
               {renderItem(item, index)}
             </View>
           )}
-          ListFooterComponent={footerSlot == null ? null : <>{footerSlot}</>}
+          ListFooterComponent={draws(footerSlot) ? <>{footerSlot}</> : null}
         />
       ) : (
-        emptyState ?? null
+        draws(emptyState) ? emptyState : null
       )}
     </VStack>
   );

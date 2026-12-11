@@ -121,7 +121,7 @@ export function OrderDetail({
           <Text className="text-lg font-bold text-foreground">{orderNumber}</Text>
           <OrderStatusBadge status={status} />
         </View>
-        {metaAccessory != null && metaAccessory !== false ? (
+        {draws(metaAccessory) ? (
           <View testID="order-detail-meta-row" className="flex-row items-center gap-2">{metaLine}{metaAccessory}</View>
         ) : metaLine}
 

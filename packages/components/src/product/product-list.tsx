@@ -38,7 +38,7 @@ export function ProductList({
           ))}
         </ScrollView>
       ) : (
-        emptyState ?? null
+        draws(emptyState) ? emptyState : null
       )}
     </View>
   );

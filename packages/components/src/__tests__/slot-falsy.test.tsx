@@ -1,4 +1,5 @@
 import { cleanup, render } from '@testing-library/react';
+import { wooProductTraits } from '@tallyui/connector-woocommerce';
 import { PortalHost } from '@tallyui/primitives';
 import type { ReactElement, ReactNode } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -15,23 +16,33 @@ import { ProductGrid } from '../product/product-grid';
 import { ProductList } from '../product/product-list';
 import { ProductTable } from '../product/product-table';
 import { RegisterOpenClose } from '../register/register-open-close';
+import { Catalogue } from '../sale/catalogue';
+import { NavDrawer } from '../shell/nav-drawer';
 import { ConfirmDialog } from '../ui/confirm-dialog';
 
 const components: [string, string[], (props: Record<string, ReactNode>) => ReactElement][] = [
-  ['CartPanel', ['header', 'footer'], props => <CartPanel items={[]} renderItem={() => null} {...props} />],
+  ['CartPanel', ['header', 'footer', 'afterItems', 'emptyState'], props => <CartPanel items={[]} renderItem={() => null} {...props} />],
   ['OrderSummary', ['header', 'footer'], props => <OrderSummary subtotal="$1" total="$1" {...props} />],
   ['PaymentMethodCard', ['icon'], props => <PaymentMethodCard label="Cash" selected={false} onPress={vi.fn()} {...props} />],
   ['ReceiptPreview', ['headerSlot', 'footerSlot'], props => <ReceiptPreview items={[]} subtotal="1" tax="0" total="1" {...props} />],
   ['CheckoutLayout', ['headerSlot'], props => <CheckoutLayout layout="split" summarySlot={null} paymentSlot={null} {...props} />],
   ['POSLayout', ['headerSlot'], props => <POSLayout layout="split" browseSlot={null} cartSlot={null} {...props} />],
   ['SettingsLayout', ['headerSlot'], props => <SettingsLayout layout="split" navSlot={null} contentSlot={null} {...props} />],
-  ['OrderDetail', ['customerSlot', 'paymentSlot', 'footerSlot', 'actions'], props => (
-    <OrderDetail orderNumber="#1042" status="completed" lineItems={[]} subtotal="1" tax="0" total="1" {...props} />
+  ['OrderDetail', ['customerSlot', 'paymentSlot', 'footerSlot', 'actions', 'metaAccessory'], props => (
+    <OrderDetail orderNumber="#1042" status="completed" meta={['Today']} lineItems={[]} subtotal="1" tax="0" total="1" {...props} />
   )],
-  ['OrderList', ['headerSlot'], props => <OrderList items={[]} renderItem={() => null} {...props} />],
-  ['ProductGrid', ['searchSlot', 'filterSlot'], props => <ProductGrid items={[]} renderItem={() => null} {...props} />],
-  ['ProductList', ['searchSlot', 'filterSlot'], props => <ProductList items={[]} renderItem={() => null} {...props} />],
-  ['ProductTable', ['searchSlot'], props => <ProductTable items={[]} columns={[]} {...props} />],
+  ['OrderList', ['headerSlot', 'emptyState'], props => <OrderList items={[]} renderItem={() => null} {...props} />],
+  ['ProductGrid', ['searchSlot', 'filterSlot', 'emptyState'], props => <ProductGrid items={[]} renderItem={() => null} {...props} />],
+  ['ProductGrid', ['footerSlot'], props => <ProductGrid items={[{ id: 1 }]} renderItem={() => null} {...props} />],
+  ['ProductList', ['searchSlot', 'filterSlot', 'emptyState'], props => <ProductList items={[]} renderItem={() => null} {...props} />],
+  ['ProductTable', ['searchSlot', 'emptyState', 'filterSlot'], props => <ProductTable items={[]} columns={[]} filterPlacement="top" {...props} />],
+  ['ProductTable belowHeader', ['filterSlot'], props => (
+    <ProductTable items={[{ id: 1 }]} columns={[{ id: 'name', header: 'Name', render: () => null }]} filterPlacement="belowHeader" {...props} />
+  )],
+  ['NavDrawer', ['footer'], props => <NavDrawer open onOpenChange={vi.fn()} items={[]} onNavigate={vi.fn()} {...props} />],
+  ['Catalogue', ['footer', 'rowsSlot', 'searchAccessory'], props => (
+    <Catalogue products={[]} traits={wooProductTraits} currency="EUR" onSelect={vi.fn()} lastSyncedAt={null} loading={false} {...props} />
+  )],
   ['RegisterOpenClose', ['cashCountSlot', 'notesSlot'], props => <RegisterOpenClose isOpen {...props} />],
   ['ConfirmDialog', ['description'], props => (
     <><ConfirmDialog testID="del" title="Delete it?" confirmLabel="Delete" open onConfirm={vi.fn()} {...props} /><PortalHost /></>
@@ -39,7 +50,7 @@ const components: [string, string[], (props: Record<string, ReactNode>) => React
 ];
 
 const cases = components.flatMap(([component, slots, factory]) => slots.flatMap(slot =>
-  (slot === 'actions' ? [0, '', true] : [0, '']).map(value => [
+  (slot === 'actions' ? [0, '', false, true] : [0, '', false]).map(value => [
     `${component} ${slot} = ${JSON.stringify(value)} draws nothing`,
     { component, value, draw: (node: ReactNode) => render(factory({ [slot]: node })) },
   ] as const)));

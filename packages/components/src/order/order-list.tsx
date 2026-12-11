@@ -33,7 +33,7 @@ export function OrderList({
           ))}
         </ScrollView>
       ) : (
-        emptyState ?? null
+        draws(emptyState) ? emptyState : null
       )}
     </View>
   );

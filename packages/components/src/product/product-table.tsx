@@ -176,7 +176,7 @@ export function ProductTable({
   return (
     <VStack space="none" className={cn('flex-1', className)} {...viewProps}>
       {draws(searchSlot) ? <View className="px-3 py-2">{searchSlot}</View> : null}
-      {(filterPlacement === 'top' || !showTable) && filterSlot && <View className="px-3 pb-2">{filterSlot}</View>}
+      {(filterPlacement === 'top' || !showTable) && draws(filterSlot) ? <View className="px-3 pb-2">{filterSlot}</View> : null}
       {showTable ? (
         <Table className="flex-1">
           <TableHeader>
@@ -199,7 +199,7 @@ export function ProductTable({
               {addButton ? <TableHead aria-label={t('common.actions')} style={{ width: ACTION_WIDTH }} className="h-9 flex-none px-3 py-0" /> : null}
             </TableRow>
           </TableHeader>
-          {filterPlacement === 'belowHeader' && filterSlot && <View role="rowgroup" className="px-3 pb-2"><View role="row"><View role="cell">{filterSlot}</View></View></View>}
+          {filterPlacement === 'belowHeader' && draws(filterSlot) ? <View role="rowgroup" className="px-3 pb-2"><View role="row"><View role="cell">{filterSlot}</View></View></View> : null}
           {rows.length ? <TableBody className="flex-1">
             <FlatList
               data={rows}
@@ -282,7 +282,7 @@ export function ProductTable({
             </TableBody>
           )}
         </Table>
-      ) : emptyState ?? null}
+      ) : (draws(emptyState) ? emptyState : null)}
     </VStack>
   );
 }

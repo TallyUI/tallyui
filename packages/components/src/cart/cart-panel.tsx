@@ -74,14 +74,14 @@ export function CartPanel<T>({
 
       <ScrollView className="flex-1 min-h-0" contentContainerClassName="flex-grow">
         {pulseKey ? <MotionRows items={items} keyOf={keyExtractor ?? defaultKey} pulseKey={pulseKey} identity={identity}
-          renderItem={renderItem} empty={emptyState ?? null} /> : hasItems
+          renderItem={renderItem} empty={draws(emptyState) ? emptyState : null} /> : hasItems
           ? items.map((item, index) => (
               <View key={keyExtractor ? keyExtractor(item, index) : defaultKey(item, index)}>
                 {renderItem(item, index)}
               </View>
             ))
-          : (emptyState ?? null)}
-        {afterItems}
+          : (draws(emptyState) ? emptyState : null)}
+        {draws(afterItems) ? afterItems : null}
       </ScrollView>
 
       {draws(footer) ? <View className={cn('border-t border-border px-3 py-2', footerClassName)}>{footer}</View> : null}
