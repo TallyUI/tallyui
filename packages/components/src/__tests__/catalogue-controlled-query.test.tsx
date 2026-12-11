@@ -181,9 +181,11 @@ describe('Catalogue outside query', () => {
     render(<EchoHost searchDebounceMs={0} echoMs={50} onSelect={onSelect} />);
     type(input(), 'SHIRT');
     fireEvent.keyDown(input(), { key: 'Enter' });
-    advance(200);
+    for (let step = 0; step < 20; step++) {
+      advance(10);
+      expect(input().value).toBe('');
+    }
     expect(onSelect).toHaveBeenCalledTimes(1);
-    expect(input().value).toBe('');
   });
 
   it('Q12: echoes of an unmatched code preserve a pending keystroke', () => {
@@ -233,6 +235,75 @@ describe('Catalogue outside query', () => {
     expect(input().value).toBe('M');
     advance(250);
     expect(input().value).toBe('M');
+  });
+
+  function PillHost({ debounce }: { debounce: number }) {
+    const [query, setQuery] = useState('');
+    return <ConnectorProvider connector={medusaConnector}>
+      <button data-testid="pill-on" onClick={() => setQuery('shirt')}>On</button>
+      <button data-testid="pill-off" onClick={() => setQuery('')}>Off</button>
+      <Catalogue products={products} traits={traits} currency="EUR" onSelect={vi.fn()} lastSyncedAt={null}
+        searchDebounceMs={debounce} query={query} onQueryChange={setQuery} />
+    </ConnectorProvider>;
+  }
+
+  it('Q16: after a fast scan and Enter, an outside clear still clears', () => {
+    render(<PillHost debounce={250} />);
+    type(input(), 'SHIRT');
+    fireEvent.keyDown(input(), { key: 'Enter' });
+    expect(input().value).toBe('');
+    act(() => { fireEvent.click(screen.getByTestId('pill-on')); });
+    advance(0);
+    expect(input().value).toBe('shirt');
+    act(() => { fireEvent.click(screen.getByTestId('pill-off')); });
+    advance(0);
+    expect(input().value).toBe('');
+    expect(listed()).toEqual(['Shirt', 'Mug']);
+  });
+
+  it('Q17: typing a letter and deleting it within the debounce leaves outside sets working', () => {
+    render(<PillHost debounce={250} />);
+    type(input(), 'x');
+    type(input(), '');
+    advance(300);
+    act(() => { fireEvent.click(screen.getByTestId('pill-on')); });
+    advance(0);
+    expect(input().value).toBe('shirt');
+    act(() => { fireEvent.click(screen.getByTestId('pill-off')); });
+    advance(0);
+    expect(input().value).toBe('');
+  });
+
+  it('Q18: in-order echoes with a repeated value never show the middle value', () => {
+    render(<EchoHost searchDebounceMs={0} echoMs={50} />);
+    type(input(), 'm');
+    advance(10);
+    type(input(), 'mu');
+    advance(10);
+    type(input(), 'm');
+    for (let step = 0; step < 10; step++) {
+      advance(10);
+      expect(input().value).toBe('m');
+    }
+  });
+
+  it('Q19: an echo that skips a report settles the skipped one too', () => {
+    const { rerender } = mount({ query: '', searchDebounceMs: 0 });
+    type(input(), 'm');
+    type(input(), 'mu');
+    rerender({ query: 'mu', searchDebounceMs: 0 });
+    expect(input().value).toBe('mu');
+    rerender({ query: 'm', searchDebounceMs: 0 });
+    expect(input().value).toBe('m');
+  });
+
+  it('Q20: without onQueryChange every query change is an outside set', () => {
+    const { rerender } = mount({ query: '', searchDebounceMs: 0, onQueryChange: undefined });
+    type(input(), 'shirt');
+    type(input(), '');
+    rerender({ query: 'shirt', searchDebounceMs: 0, onQueryChange: undefined });
+    expect(input().value).toBe('shirt');
+    expect(listed()).toEqual(['Shirt']);
   });
 });
 

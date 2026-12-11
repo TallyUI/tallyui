@@ -167,9 +167,12 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
   /** Sets the search from outside, e.g. a saved filter button that carries a search, or a scanned code the app caught outside the box.
    * When it changes to a value that is not an echo of `onQueryChange`, the box shows it and the search filters by it at once (no
    * debounce, a pending keystroke dropped, no `onQueryChange` call); a non-empty value leaves an open category level, as typing does.
-   * An echo is any value Catalogue reported and the prop has not yet passed back, so a late or batched echo never undoes newer typing.
-   * Store every `onQueryChange` value in it verbatim: a host that trims or maps the text fights the cashier, and one that never
-   * stores it cannot set the same search twice, because an unchanged prop is not a change. Undefined: Catalogue keeps its own search. */
+   * An echo is a value Catalogue reported and the prop has not yet passed back. Echoes must arrive in report order, as a React state
+   * setter delivers them: a host that reorders them, or skips some (useDeferredValue, startTransition), can have an outside set taken
+   * for an echo. A report equal to the prop while nothing is in flight expects no echo, and without `onQueryChange` nothing is
+   * reported, so every change of `query` is an outside set. Store every `onQueryChange` value in it verbatim: a host that trims or
+   * maps the text fights the cashier, and one that never stores it cannot set the same search twice in a row, because an unchanged
+   * prop is not a change. Undefined: Catalogue keeps its own search. */
   query?: string;
   /** Search text on every input change, and `''` when Enter selects a matching code, for apps that filter items themselves.
    * With `searchDebounceMs`, after the debounce; a cleared box and an Enter selection report at once. */
@@ -343,7 +346,13 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
   const [query, setQuery] = useState(queryProp ?? '');
   // Search text reported through onQueryChange that the query prop has not echoed yet, oldest first.
   const unechoed = useRef<string[]>([]);
-  const reportQuery = (text: string) => { unechoed.current = [...unechoed.current, text].slice(-MAX_UNECHOED_QUERIES); };
+  const reportQuery = (text: string) => {
+    // Without a callback nothing is reported, so no echo will come.
+    if (latestOnQueryChange.current === undefined) return;
+    // With no report in flight, storing the current prop value won't change it.
+    if (unechoed.current.length === 0 && text === seenQueryProp.current) return;
+    unechoed.current = [...unechoed.current, text].slice(-MAX_UNECHOED_QUERIES);
+  };
   // The query prop as last seen, so the effect below acts only on a change.
   const seenQueryProp = useRef(queryProp);
   const pendingQuery = useRef<ReturnType<typeof setTimeout>>(undefined);
