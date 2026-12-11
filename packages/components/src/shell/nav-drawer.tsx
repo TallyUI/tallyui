@@ -2,6 +2,7 @@
 // presentation) and the drawer options of `apps/main/app/(app)/(drawer)/_layout.tsx`, MIT, WCPOS.
 import * as React from 'react';
 import { Animated, Platform, Pressable, View } from 'react-native';
+import { useT } from '../i18n';
 import { draws } from '../lib/draws';
 import { NavButton, splitGroups, type ShellNavItem } from './nav-item';
 import { useShortcutBlock } from './shortcuts';
@@ -69,6 +70,7 @@ export function NavDrawer({ open, onOpenChange, items, activeId, onNavigate, hea
   const [mounted, setMounted] = React.useState(open);
   const offset = React.useRef(new Animated.Value(open ? 0 : -DRAWER_WIDTH)).current;
   const panel = React.useRef<View>(null);
+  const t = useT();
   if (open && !mounted) setMounted(true);
 
   React.useEffect(() => {
@@ -111,7 +113,7 @@ export function NavDrawer({ open, onOpenChange, items, activeId, onNavigate, hea
       >
         <Pressable
           testID={`${testID}-backdrop`}
-          accessibilityLabel="Close menu"
+          accessibilityLabel={t('shell_nav.close_menu')}
           className="flex-1 bg-scrim"
           onPress={close}
         />
@@ -120,13 +122,13 @@ export function NavDrawer({ open, onOpenChange, items, activeId, onNavigate, hea
         ref={panel}
         role="dialog"
         aria-modal
-        aria-label="Menu"
+        aria-label={t('shell_nav.menu')}
         testID={`${testID}-panel`}
         className="absolute bottom-0 left-0 top-0 border-r border-sidebar-border bg-sidebar shadow-lg"
         style={{ width: DRAWER_WIDTH, transform: [{ translateX: offset }] }}
       >
         {header}
-        <View role="navigation" aria-label="Main" className="flex-1 p-2">
+        <View role="navigation" aria-label={t('shell_nav.main')} className="flex-1 p-2">
           <View>{top.map(renderItem)}</View>
           {bottom.length > 0 && <View className="mt-auto">{bottom.map(renderItem)}</View>}
         </View>

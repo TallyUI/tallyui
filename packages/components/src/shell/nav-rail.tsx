@@ -3,6 +3,7 @@
 import * as React from 'react';
 import { View } from 'react-native';
 import { cn } from '@tallyui/theme';
+import { useT } from '../i18n';
 import { Text } from '../ui/text';
 import { NavButton, navItemLabel, splitGroups, type ShellNavItem } from './nav-item';
 
@@ -23,6 +24,7 @@ export interface NavRailProps {
  */
 export function NavRail({ items, activeId, onNavigate, footer, className, testID = 'nav-rail' }: NavRailProps) {
   const [hinted, setHinted] = React.useState<string | null>(null);
+  const t = useT();
   const renderItem = (item: ShellNavItem) => (
     <View key={item.id} className="relative z-10">
       <NavButton
@@ -49,7 +51,7 @@ export function NavRail({ items, activeId, onNavigate, footer, className, testID
   return (
     <View
       role="navigation"
-      aria-label="Main"
+      aria-label={t('shell_nav.main')}
       testID={testID}
       className={cn('z-10 w-16 items-center border-r border-sidebar-border bg-sidebar py-2', className)}
     >
