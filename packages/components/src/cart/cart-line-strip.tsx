@@ -1,5 +1,5 @@
 // Ported from WCPOS v2 packages/core/src/screens/main/pos/cart/cells/line-strip.tsx (press to open, Remove flies the row off; the Total peeks on hover; drag to open or fling off by v2's release rule (line-strip.geometry.ts); no remove-point haptic or Edit swallow) and cells/edit-cart-item-button.tsx; MIT, WCPOS.
-import { useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 import { Animated, PanResponder, Platform, Pressable, View, type PanResponderInstance } from 'react-native';
 import { Button, Text } from '../ui';
 import { XIcon } from '../ui/icon/x-icon';
@@ -9,6 +9,15 @@ import { releaseOutcome } from './line-strip-geometry';
 import { useT } from '../i18n';
 // A release this long after the last move is not a flick: PanResponder's vx is the last move's speed and survives a pause (react-native-web PanResponder index.js:234-235).
 const STILL_MS = 50;
+
+// The strip open in a group, as the function that closes it: v2's cart shows one line's buttons at a time (line-items.mdx:134).
+const OpenStrip = createContext<{ current: (() => void) | null } | null>(null);
+
+/** Groups CartLineStrips so that opening one closes the others, as v2's cart shows one line's buttons at a time. The Cart puts its rows in one. */
+export function CartLineStripGroup({ children }: { children: ReactNode }): JSX.Element {
+  const open = useRef<(() => void) | null>(null);
+  return <OpenStrip.Provider value={open}>{children}</OpenStrip.Provider>;
+}
 
 export type CartLineStripProps = {
   /** The line's name, read in the Total, Edit and Remove buttons' accessible labels. */
@@ -23,6 +32,7 @@ export type CartLineStripProps = {
 
 /** A cart row with v2's hidden strip under it: pressing the row's Total slides the row left onto a solid Remove, with Edit beside it when `onEdit` is given and, on web, Close (Escape too). */
 export function CartLineStrip({ name, onEdit, onRemove, children }: CartLineStripProps): JSX.Element {
+  const group = useContext(OpenStrip);
   const t = useT();
   const reduced = useReducedMotion() !== false;
   const offset = useRef(new Animated.Value(0)).current;
@@ -35,6 +45,10 @@ export function CartLineStrip({ name, onEdit, onRemove, children }: CartLineStri
   const [stripWidth, setStripWidth] = useState(0);
   const settle = (next: boolean) => {
     if (leaving.current) return;
+    if (next && group) {
+      if (group.current && group.current !== closeSelf) group.current();
+      group.current = closeSelf;
+    } else if (group?.current === closeSelf) group.current = null;
     setOpen(next);
     opened.current = next;
     const target = next ? -stripWidth : 0;
@@ -56,6 +70,8 @@ export function CartLineStrip({ name, onEdit, onRemove, children }: CartLineStri
   // The pan handlers are created once: they read the widths, the drag's base and the latest settle and leave through this ref.
   const drag = useRef({ row: 0, strip: 0, base: 0, claimed: 0, settle, leave });
   Object.assign(drag.current, { row: rowWidth ?? 0, strip: stripWidth, settle, leave });
+  const closeSelf = useRef(() => drag.current.settle(false)).current;
+  useEffect(() => () => { if (group?.current === closeSelf) group.current = null; }, [group, closeSelf]);
   useEffect(() => {
     if (!open || Platform.OS !== 'web' || typeof document === 'undefined') return;
     const keyDown = (event: KeyboardEvent) => {

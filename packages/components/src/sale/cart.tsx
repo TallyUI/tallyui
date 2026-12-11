@@ -6,7 +6,7 @@ import type { SaleRemoval } from '@tallyui/pos';
 import { useFormatMoney, type PaymentMethodDescriptor } from '@tallyui/core';
 import { CartColumnHeads, CartFoot, CartLine, CartLineActions, CartPanel, CartTotal, type CartFootAction } from '../cart';
 import { CartChargeLine } from '../cart/cart-charge-line';
-import { CartLineStrip, type CartLineStripProps } from '../cart/cart-line-strip';
+import { CartLineStrip, CartLineStripGroup, type CartLineStripProps } from '../cart/cart-line-strip';
 import { MotionRows } from '../cart/cart-row-motion';
 import { cartShowsPrice } from '../cart/cart-columns';
 import type { CartColumnSettings } from '../cart/cart-columns';
@@ -271,6 +271,7 @@ export function Cart({ sale, taxLabel, taxDisplay = 'itemized', canEditPrice = f
   return <View dataSet={{ print: 'hide' }} className="flex-1 min-h-0" onLayout={(event) => setCartWidth(event.nativeEvent.layout.width)}>
     {checkoutTitle && sale.stage.kind === 'tender' ? <CheckoutTitle order={order} hour12={typeof checkoutTitle === 'object' ? checkoutTitle.hour12 : undefined} testID="cart-checkout-title" /> : null}
     {empty ? null : <CartColumnHeads showPrice={showPrice} columns={columns} picking={picker !== undefined} />}
+    <CartLineStripGroup>
     <CartPanel items={order.lineItems} renderItem={renderItem} pulseKey={(line) => line.quantity} identity={order.id}
     footerClassName="px-2 py-2"
     emptyState={empty ? <View testID="cart-empty" className="flex-1 items-center justify-center gap-3 px-3 py-6">
@@ -392,6 +393,7 @@ export function Cart({ sale, taxLabel, taxDisplay = 'itemized', canEditPrice = f
           },
         } : undefined} /> : null}
     </View>} />
+    </CartLineStripGroup>
   </View>;
 }
 

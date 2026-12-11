@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { AccessibilityInfo, Animated, PanResponder, Platform, Text, View, type GestureResponderEvent,
   type PanResponderCallbacks, type PanResponderGestureState } from 'react-native';
-import { CartLineStrip } from '../cart/cart-line-strip';
+import { CartLineStrip, CartLineStripGroup } from '../cart/cart-line-strip';
 import { releaseOutcome } from '../cart/line-strip-geometry';
 import { ARM, EASE_EXIT, PANEL_SLIDE_OUT, PEEK } from '../lib/motion';
 
@@ -89,6 +89,60 @@ describe('CartLineStrip', () => {
     vi.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(false);
   });
   afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+
+  const expanded = (name: string) => screen.getByRole('button', { name: `Edit total of ${name}` }).getAttribute('aria-expanded');
+  async function twoStrips(grouped: boolean) {
+    const rows = (names: string[]) => names.map((name) => <CartLineStrip key={name} name={name} onRemove={vi.fn()}>
+      {(wrapTotal) => <View>{wrapTotal(<Text>€1</Text>)}</View>}</CartLineStrip>);
+    const both = rows(['A', 'B']);
+    const { rerender } = render(grouped ? <CartLineStripGroup>{both}</CartLineStripGroup> : <>{both}</>);
+    await act(async () => {});
+    const actions = screen.getAllByTestId('cart-line-strip-actions');
+    for (const index of [0, 1]) {
+      const node = actions[index] as HTMLElement & { __reactLayoutHandler: (event: unknown) => void };
+      act(() => node.__reactLayoutHandler({ nativeEvent: { layout: { x: 0, y: 0, width: 160, height: 44 } } }));
+    }
+    return () => rerender(<CartLineStripGroup>{rows(['B'])}</CartLineStripGroup>);
+  }
+
+  it('O1: opening either grouped strip closes the other', async () => {
+    await twoStrips(true);
+    click('Edit total of A');
+    click('Edit total of B');
+    expect(expanded('A')).toBe('false');
+    expect(expanded('B')).toBe('true');
+    click('Edit total of A');
+    expect(expanded('A')).toBe('true');
+    expect(expanded('B')).toBe('false');
+  });
+
+  it('O2: ungrouped strips can both stay open', async () => {
+    await twoStrips(false);
+    click('Edit total of A');
+    click('Edit total of B');
+    expect(expanded('A')).toBe('true');
+    expect(expanded('B')).toBe('true');
+  });
+
+  it('O3: opening B does not close an already closed A again', async () => {
+    await twoStrips(true);
+    click('Edit total of A');
+    click('Edit total of A');
+    vi.mocked(Animated.spring).mockClear();
+    click('Edit total of B');
+    expect(expanded('A')).toBe('false');
+    expect(expanded('B')).toBe('true');
+    expect(Animated.spring).not.toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ toValue: 0 }));
+  });
+
+  it('O4: opening B does not close an unmounted A', async () => {
+    const unmountA = await twoStrips(true);
+    click('Edit total of A');
+    unmountA();
+    vi.mocked(Animated.spring).mockClear();
+    click('Edit total of B');
+    expect(Animated.spring).not.toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ toValue: 0 }));
+  });
 
   it('C1: Close follows Edit and Remove on web and closes without editing or removing', async () => {
     const { onEdit, onRemove } = await strip();
