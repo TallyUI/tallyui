@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createRxDatabase, type RxCollection, type RxDatabase } from 'rxdb';
 import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
 import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
@@ -555,8 +555,75 @@ it('reopens an unknown_variant refusal in an open session with every stored line
   expect(document.getLatest().reopenedAt).toBe(now.toISOString());
 });
 
-it('exports the three reopenable refusal codes', () => {
-  expect(REOPENABLE_CODES).toEqual(['coupon_invalid', 'total_mismatch', 'unknown_variant']);
+it('exports the four reopenable refusal codes', () => {
+  expect(REOPENABLE_CODES).toEqual(['coupon_invalid', 'total_mismatch', 'unknown_variant', 'underpaid']);
+});
+
+describe('underpaid reopen (vendurepos#828)', () => {
+  const error = { code: 'underpaid', message: 'short' };
+
+  it('U1 carries cash and completes the refused sale with only the shortfall', async () => {
+    const base = storedOrder();
+    const [cash] = base.payments;
+    const shortfall = base.totalMinor - cash.amountMinor;
+    expect(shortfall).toBeGreaterThan(0);
+    await db.pos_orders.insert({ ...base, error, payments: [cash] });
+    await expect(reopenRefusedOrder(base.id, deps())).resolves.toBe(base.id);
+    const saved = await draft(base.id);
+    expect(saved.payments).toMatchObject([{ method: 'cash', amountMinor: cash.amountMinor, reopened: true }]);
+    expect(saved.totalMinor).toBe(base.totalMinor);
+    const restored = restoreOrderDraft(saved, { currency: base.currency, taxContext });
+    const snapshot = restored.getSnapshot();
+    expect(snapshot.totalMinor - snapshot.paidMinor).toBe(shortfall);
+    expect(() => finalizeOrder(snapshot, { capabilities: { orderCreate: 6 } })).toThrow(/finalize: underpaid/);
+    restored.addPayment({ method: 'cash', amountMinor: shortfall });
+    const paid = restored.getSnapshot();
+    expect(paid.payments[0].reopened).toBe(true);
+    expect(paid.payments[1]).not.toHaveProperty('reopened');
+    const order = finalizeOrder(paid, { capabilities: { orderCreate: 6 } });
+    expect(order.payments.reduce((sum, leg) => sum + leg.amountMinor, 0)).toBe(base.totalMinor);
+    expect(order.saleId).toBe(base.id);
+  });
+
+  it('U2 carries the server collection through completion with its original clientPaymentId', async () => {
+    const base = storedOrder();
+    const [, external] = base.payments;
+    const server = { ...external, id: uuidv7(), captureMode: 'server', paymentIntentId: 'pi_u' };
+    const shortfall = base.totalMinor - server.amountMinor;
+    expect(shortfall).toBeGreaterThan(0);
+    await db.pos_orders.insert({ ...base, error, payments: [server] });
+    const saved = await draft(await reopenRefusedOrder(base.id, deps()));
+    expect(saved.payments).toMatchObject([{ id: server.id, captureMode: 'server', paymentIntentId: 'pi_u', reopened: true, amountMinor: server.amountMinor }]);
+    const restored = restoreOrderDraft(saved, { currency: base.currency, taxContext });
+    const snapshot = restored.getSnapshot();
+    expect(snapshot.balanceDueMinor).toBe(shortfall);
+    expect(() => finalizeOrder(snapshot, { capabilities: { orderCreate: 6 } })).toThrow(/finalize: underpaid/);
+    restored.addPayment({ method: 'cash', amountMinor: shortfall });
+    const order = finalizeOrder(restored.getSnapshot(), { capabilities: { orderCreate: 6 } });
+    const { payments } = toOrderCreateEnvelope(order, 'device-1').payload;
+    expect(payments[0].clientPaymentId).toBe(server.id);
+    expect(payments.reduce((sum, leg) => sum + leg.amountMinor, 0)).toBe(base.totalMinor);
+  });
+
+  it('U3 refuses a paid-back cash leg without writing a draft', async () => {
+    const base = storedOrder();
+    const [cash] = base.payments;
+    const shortfall = base.totalMinor - cash.amountMinor;
+    expect(shortfall).toBeGreaterThan(0);
+    await db.pos_orders.insert({ ...base, error, payments: [{ ...cash, paidBackMinor: 1 }] });
+    await expect(reopenRefusedOrder(base.id, deps())).rejects.toMatchObject({ reason: 'paid_back' });
+    expect(await db.order_drafts.count().exec()).toBe(0);
+  });
+
+  it('U4 refuses a store order without writing a draft', async () => {
+    const base = storedOrder();
+    const [cash] = base.payments;
+    const shortfall = base.totalMinor - cash.amountMinor;
+    expect(shortfall).toBeGreaterThan(0);
+    await db.pos_orders.insert({ ...base, error, payments: [cash], storeOrderId: '99' });
+    await expect(reopenRefusedOrder(base.id, deps())).rejects.toMatchObject({ reason: 'store_order' });
+    expect(await db.order_drafts.count().exec()).toBe(0);
+  });
 });
 
 async function reopenedTakenAt(takenAt = '2026-10-06T11:58:00.000Z') {
