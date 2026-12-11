@@ -28,10 +28,11 @@ Slider is a compound primitive composed of `Root`, `Track`, `Range`, and `Thumb`
 | `max` | `number` | `100` | Maximum value |
 | `step` | `number` | `1` | Step increment |
 | `disabled` | `boolean` | `false` | Disables the slider |
+| `aria-label` / `accessibilityLabel` | `string` | — | Names the slider: it lands on the thumb, which carries `role="slider"`, not on the root group |
 | `asChild` | `boolean` | `false` | Renders as a `Slot`, merging props onto the child element |
 | `className` | `string` | — | Additional NativeWind classes merged via `cn()` |
 
-Plus all React Native `ViewProps` on the root.
+Plus all other React Native `ViewProps` on the root.
 
 ## Anatomy
 
