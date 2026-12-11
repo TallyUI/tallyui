@@ -96,7 +96,7 @@ function VariationPopoverBlock() {
 }
 
 export function Catalogue<Doc>({ products, traits, currency, onSelect, statusText, statusAccessory, searchAccessory, lastSyncedAt, loading, pullError, lastStockCheckAt, hour12, minCodeLength, codePrefix, codeSuffix, onCodeMiss,
-  viewState, defaultViewState, loadViewState, saveViewState, onViewStateError, onStateChange, showViewToggle = false, items, onQueryChange, onResultsChange, showCategoryNav = false, categoryBrowse = 'chips', categories, pickAnyOptions = false,
+  viewState, defaultViewState, loadViewState, saveViewState, onViewStateError, onStateChange, showViewToggle = false, items, query: queryProp, onQueryChange, onResultsChange, showCategoryNav = false, categoryBrowse = 'chips', categories, pickAnyOptions = false,
   cartLines, showFilterBar = false, filterChips = ['inStock'], inStockKeepsBackorder = false, termPills = false, termPicks: termPicksProp, onTermPicksChange,
   filterBarAccessory, filterBarWrap, filterChipIcon, filterGroupIcon, footer,
   filterChipMenu, filterGroupMenu,
@@ -161,6 +161,11 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
   categories?: ProductCategory[];
   /** App-filtered, sorted list shown as given; products still drives scanning and variant choices. */
   items?: Doc[];
+  /** Sets the search from outside, e.g. a saved filter button that carries a search, or a scanned code the app caught outside the box.
+   * Whenever it changes to a value other than the one Catalogue last reported through `onQueryChange`, the box shows it and the
+   * search filters by it at once (no debounce, a pending keystroke dropped, no `onQueryChange` call); a non-empty value leaves an
+   * open category level, as typing does. Feeding `onQueryChange` back into it is safe. Undefined: Catalogue keeps its own search. */
+  query?: string;
   /** Search text on every input change, and `''` when Enter selects a matching code, for apps that filter items themselves.
    * With `searchDebounceMs`, after the debounce; a cleared box and an Enter selection report at once. */
   onQueryChange?: (query: string) => void;
@@ -329,8 +334,9 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
     (header.current as unknown as HTMLElement | null)?.querySelector<HTMLElement>('[role="searchbox"]')?.focus();
   });
   // draft is the input's text; query is the committed search, searchDebounceMs after the last keystroke.
-  const [draft, setDraft] = useState('');
-  const [query, setQuery] = useState('');
+  const [draft, setDraft] = useState(queryProp ?? '');
+  const [query, setQuery] = useState(queryProp ?? '');
+  const reported = useRef(queryProp);
   const pendingQuery = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(pendingQuery.current), []);
   const [allOpen, setAllOpen] = useState(false);
@@ -342,6 +348,16 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
   // The deal runs a back after its gather: the latest one, so a change made in the gather (the view) is kept.
   const latestBack = useRef(back);
   latestBack.current = back;
+  const latestLevel = useRef(level);
+  latestLevel.current = level;
+  useEffect(() => {
+    if (queryProp === undefined || queryProp === reported.current) return;
+    reported.current = queryProp;
+    clearTimeout(pendingQuery.current);
+    setDraft(queryProp);
+    setQuery(queryProp);
+    if (latestLevel.current && queryProp.trim() !== '') latestBack.current();
+  }, [queryProp]);
   const atRoot = browsing && !activeCategory && !allOpen && !query.trim()
     && categoryList.some((category) => (counts.get(category.id) ?? 0) > 0);
   const [scannerOpen, setScannerOpen] = useState(false);
@@ -609,17 +625,17 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
     setDraft(text);
     clearTimeout(pendingQuery.current);
     // A cleared box never waits.
-    if (!searchDebounceMs || text === '') { setQuery(text); onQueryChange?.(text); }
-    else pendingQuery.current = setTimeout(() => { setQuery(text); latestOnQueryChange.current?.(text); }, searchDebounceMs);
+    if (!searchDebounceMs || text === '') { setQuery(text); reported.current = text; onQueryChange?.(text); }
+    else pendingQuery.current = setTimeout(() => { setQuery(text); reported.current = text; latestOnQueryChange.current?.(text); }, searchDebounceMs);
   }} placeholder={t('pos_products.search_or_scan')} autoFocus
     onSubmitEditing={() => {
       const code = stripCodeAffixes(draft.trim(), codePrefix, codeSuffix);
       // Affixes came off and nothing gets selected: search for the stripped code, as v2's guardedSetSearch(code).
       const affixed = code !== draft.trim();
-      const showCode = () => { clearTimeout(pendingQuery.current); setDraft(code); setQuery(code); onQueryChange?.(code); };
+      const showCode = () => { clearTimeout(pendingQuery.current); setDraft(code); setQuery(code); reported.current = code; onQueryChange?.(code); };
       if (minCodeLength && code.length < minCodeLength) { if (affixed) showCode(); return; }
       const entry = findEntryByCode(entries, code);
-      if (entry) { clearTimeout(pendingQuery.current); select(entry); setDraft(''); setQuery(''); onQueryChange?.(''); }
+      if (entry) { clearTimeout(pendingQuery.current); select(entry); setDraft(''); setQuery(''); reported.current = ''; onQueryChange?.(''); }
       else { if (affixed) showCode(); if (code) onCodeMiss?.(code); }
     }} />;
   const levelItems = level && results.length > 0 ? [LEVEL_PARENT, ...results] : results;
