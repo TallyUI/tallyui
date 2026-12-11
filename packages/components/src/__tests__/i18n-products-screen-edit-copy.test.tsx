@@ -151,3 +151,25 @@ it('T8 describes inherited and disabled stock management in the toast', () => {
     expect(within(notice).getByText(expected).textContent).toBe(expected);
   }
 });
+
+it('T9 translates the locked stock cell when the snapshot has no stock field', () => {
+  renderEditable({ basePrice, salePrice: { ...basePrice, amount: 900 } });
+  const stock = cellOf(row().getByTestId('product-stock-quantity'));
+  expect(stock.getByTestId('product-edit-locked').textContent).toBe('Non modifiable depuis la caisse.');
+});
+
+it('T10 translates a conflict with no sale price in the sale price cell', () => {
+  const { setCell } = renderEditable();
+  const salePrice = { amount: null, currency: 'EUR', taxInclusive: false };
+  setCell({ phase: 'open', snapshot: { basePrice, salePrice }, notice: { kind: 'conflict', field: 'salePrice', snapshot: { salePrice } } });
+  const notice = cellOf(input('Prix soldé')).getByTestId('product-edit-notice');
+  expect(notice.textContent).toContain("Le magasin l'a changé en aucun prix soldé. Rien n'a été enregistré.");
+});
+
+it('T11 translates a conflict with no count in the stock cell', () => {
+  const { setCell } = renderEditable();
+  const snapshot = { stockOnHand: { ...stockOnHand, quantity: null } };
+  setCell({ phase: 'open', snapshot, notice: { kind: 'conflict', field: 'stockOnHand', snapshot } });
+  const notice = cellOf(input('Stock disponible')).getByTestId('product-edit-notice');
+  expect(notice.textContent).toContain("Le magasin l'a changé en aucun compte. Rien n'a été enregistré.");
+});
