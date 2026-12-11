@@ -416,14 +416,12 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
   // v2's In Stock pill drops backorders unless inStockKeepsBackorder is set; a stock the backend did not report stays.
   const stockFiltered = showFilterBar && filters.inStock;
   const hiddenStock = stockFiltered ? (inStockKeepsBackorder ? IN_STOCK_KEEPS_BACKORDER_HIDES : IN_STOCK_HIDES) : HIDES_NONE;
-  // v2 variations.mdx:46: In Stock hides the options that are out of stock inside the drill; with it off they show Sold out.
-  const drillable = useMemo(() => hiddenStock.length ? entries.filter((entry) => !hiddenStock.includes(entry.variant.stock.status)) : entries, [entries, hiddenStock]);
   // Entries per product id: the drill stacks a tile that selectProduct would drill into (v2 product-tile.tsx:54,76).
   const entryCounts = useMemo(() => {
     const counts = new Map<string, number>();
-    for (const entry of drillable) counts.set(traits.getId(entry.product), (counts.get(traits.getId(entry.product)) ?? 0) + 1);
+    for (const entry of entries) counts.set(traits.getId(entry.product), (counts.get(traits.getId(entry.product)) ?? 0) + 1);
     return counts;
-  }, [drillable, traits]);
+  }, [entries, traits]);
   const saleFiltered = showFilterBar && filters.onSale && traits.salePrices !== false;
   const featuredFiltered = showFilterBar && filters.featured && traits.getFeatured !== undefined;
   // Term picks are local unless controlled and reported through onTermPicksChange. A pick is kept but not applied
@@ -477,8 +475,14 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
   useEffect(() => { if (chooserId !== null && choices.length === 0) setChooserId(null); }, [chooserId, choices]);
   // The drill ('drill' style, grid view) is live like the chooser: the product's id, its tiles from the current entries.
   const [drillId, setDrillId] = useState<string | null>(null);
-  const drillEntries = useMemo(() => (drillId === null ? []
-    : drillable.filter((entry) => traits.getId(entry.product) === drillId)), [drillable, drillId, traits]);
+  // v2 variations.mdx:46: In Stock hides the options that are out of stock inside the drill; with it off they show Sold out.
+  // A product with every option hidden still opens, its options all Sold out, so a tap on its tile is never lost.
+  const drillEntries = useMemo(() => {
+    if (drillId === null) return [];
+    const all = entries.filter((entry) => traits.getId(entry.product) === drillId);
+    const kept = all.filter((entry) => !hiddenStock.includes(entry.variant.stock.status));
+    return kept.length ? kept : all;
+  }, [entries, hiddenStock, drillId, traits]);
   // A product that leaves the catalogue leaves its drill; so do a new search, a category change and the table view.
   useEffect(() => { if (drillId !== null && drillEntries.length === 0) setDrillId(null); }, [drillId, drillEntries]);
   useEffect(() => { setDrillId(null); }, [query, activeCategory?.id, state.view]);
