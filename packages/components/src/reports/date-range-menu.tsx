@@ -29,7 +29,7 @@ const PRESET_KEYS: Record<DatePreset, string> = {
   lastWeek: 'date_range.preset_last_week', thisMonth: 'date_range.preset_this_month', lastMonth: 'date_range.preset_last_month',
 };
 // v2's phone boundary (app-shell.tsx); below it the presets stack above the calendar.
-const WIDE_MIN_WIDTH = 768;
+export const WIDE_MIN_WIDTH = 768;
 
 const format = (day: string, options: Intl.DateTimeFormatOptions) =>
   new Intl.DateTimeFormat('en-GB', { ...options, timeZone: 'UTC' }).format(new Date(`${day}T00:00:00Z`));
@@ -40,6 +40,26 @@ export function rangeLabel({ from, to }: DayRange): string {
   if (from === to) return dayLabel(from);
   if (from.slice(0, 7) === to.slice(0, 7)) return `${format(from, { day: 'numeric' })}–${dayLabel(to)}`;
   return `${dayLabel(from)} – ${dayLabel(to)}`;
+}
+
+export function DatePresetList({ testID, selected, onChoose, className }: {
+  testID: string; selected?: DatePreset; onChoose: (preset: DatePreset) => void; className?: string;
+}): JSX.Element {
+  const t = useT();
+  return (
+    <View className={cn('gap-0.5', className)}>
+      {DATE_PRESETS.map((preset) => {
+        const active = selected === preset;
+        return (
+          <Pressable key={preset} testID={`${testID}-${preset}`} accessibilityRole="button"
+            accessibilityState={{ selected: active }} aria-selected={active} onPress={() => onChoose(preset)}
+            className={cn('rounded-md px-2 py-2 active:bg-accent', active && 'bg-muted')}>
+            <Text className={cn('text-sm text-foreground', active && 'font-medium')}>{t(PRESET_KEYS[preset])}</Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
 }
 
 export function DateRangeMenu({
@@ -82,16 +102,7 @@ export function DateRangeMenu({
         <View className={cn(wide && 'flex-row')}>
           <View className={cn('gap-0.5 p-2', wide && 'w-48 shrink-0')}>
             <Text className="px-2 py-1 text-xs font-medium text-muted-foreground">{t('date_range.heading')}</Text>
-            {DATE_PRESETS.map((preset) => {
-              const selected = value.preset === preset;
-              return (
-                <Pressable key={preset} testID={`${testID}-${preset}`} accessibilityRole="button"
-                  accessibilityState={{ selected }} aria-selected={selected} onPress={() => choose(preset)}
-                  className={cn('rounded-md px-2 py-2 active:bg-accent', selected && 'bg-muted')}>
-                  <Text className={cn('text-sm text-foreground', selected && 'font-medium')}>{t(PRESET_KEYS[preset])}</Text>
-                </Pressable>
-              );
-            })}
+            <DatePresetList testID={testID} selected={value.preset === 'custom' ? undefined : value.preset} onChoose={choose} />
           </View>
           <View className="flex-1 p-2">
             <Calendar testID={`${testID}-calendar`} mode="range" value={draft} onChange={setDraft}
