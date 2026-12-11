@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { ScrollView, View, type ViewProps } from 'react-native';
 
 import { cn } from '@tallyui/theme';
+import { hasNode } from '../lib/has-node';
 
 export interface OrderListProps extends Omit<ViewProps, 'children'> {
   items: any[];
@@ -23,7 +24,7 @@ export function OrderList({
 
   return (
     <View className={cn('flex-1', className)} {...viewProps}>
-      {headerSlot && <View className="px-3 py-2">{headerSlot}</View>}
+      {hasNode(headerSlot) ? <View className="px-3 py-2">{headerSlot}</View> : null}
 
       {hasItems ? (
         <ScrollView contentContainerClassName="gap-2 p-3">

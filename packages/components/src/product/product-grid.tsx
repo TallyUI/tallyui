@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { FlatList, View } from 'react-native';
 import { cn } from '@tallyui/theme';
+import { hasNode } from '../lib/has-node';
 import { useProductTraits } from '@tallyui/core';
 import { VStack, type VStackProps } from '../ui';
 
@@ -75,8 +76,8 @@ export function ProductGrid({
 
   return (
     <VStack space="none" className={cn('flex-1', className)} {...viewProps}>
-      {searchSlot && <View className="px-3 py-2">{searchSlot}</View>}
-      {filterSlot && <View className="px-3 pb-2">{filterSlot}</View>}
+      {hasNode(searchSlot) ? <View className="px-3 py-2">{searchSlot}</View> : null}
+      {hasNode(filterSlot) ? <View className="px-3 pb-2">{filterSlot}</View> : null}
 
       {hasItems ? (
         <FlatList

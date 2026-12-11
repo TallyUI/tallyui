@@ -4,6 +4,7 @@ import { FlatList, Platform, Pressable, View, type ViewProps } from 'react-nativ
 import { useProductTraits, useTraitContext, useStockOverlaid, type ProductTraits, type TraitContext } from '@tallyui/core';
 import { productSortValue, sortProducts, type ProductSort, type ProductSortValue } from '@tallyui/pos';
 import { cn } from '@tallyui/theme';
+import { hasNode } from '../lib/has-node';
 import { useT } from '../i18n';
 import en from '../i18n/locales/en/components.json';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell, Text, VStack, IconButton, PlusIcon, ChevronRightIcon,
@@ -174,7 +175,7 @@ export function ProductTable({
 
   return (
     <VStack space="none" className={cn('flex-1', className)} {...viewProps}>
-      {searchSlot && <View className="px-3 py-2">{searchSlot}</View>}
+      {hasNode(searchSlot) ? <View className="px-3 py-2">{searchSlot}</View> : null}
       {(filterPlacement === 'top' || !showTable) && filterSlot && <View className="px-3 pb-2">{filterSlot}</View>}
       {showTable ? (
         <Table className="flex-1">

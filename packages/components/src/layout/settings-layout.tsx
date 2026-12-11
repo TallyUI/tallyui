@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { Pressable, Text, View, useWindowDimensions, type ViewProps } from 'react-native';
 
 import { cn } from '@tallyui/theme';
+import { hasNode } from '../lib/has-node';
 
 export interface SettingsLayoutProps extends Omit<ViewProps, 'children'> {
   /** A function receives closeNav; call it from an item's onPress so a pick shows that section's content on a narrow screen. */
@@ -39,7 +40,7 @@ export function SettingsLayout({
 
   return (
     <View className={cn('flex-1 bg-background', className)} {...viewProps}>
-      {headerSlot && <View className="border-b border-border">{headerSlot}</View>}
+      {hasNode(headerSlot) ? <View className="border-b border-border">{headerSlot}</View> : null}
 
       {layout === 'split' ? (
         <View className="flex-1 flex-row">

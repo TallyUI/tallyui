@@ -2,6 +2,7 @@ import { Pressable, View, type PressableProps } from 'react-native';
 import type { ReactNode } from 'react';
 
 import { cn } from '@tallyui/theme';
+import { hasNode } from '../lib/has-node';
 import { Text, HStack } from '../ui';
 
 export interface PaymentMethodCardProps extends Omit<PressableProps, 'children'> {
@@ -22,7 +23,7 @@ export function PaymentMethodCard({ label, selected, onPress, icon, className, .
           className,
         )}
       >
-        {icon && <View>{icon}</View>}
+        {hasNode(icon) ? <View>{icon}</View> : null}
         <Text className={cn('flex-1 text-sm font-medium', selected ? 'text-primary' : '')}>
           {label}
         </Text>
