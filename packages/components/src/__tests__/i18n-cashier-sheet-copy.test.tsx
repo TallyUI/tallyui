@@ -7,6 +7,7 @@ import { CashierSheet, type CashierSheetDrawer, type CashierSheetProps } from '.
 import { HandoverSlip, type HandoverSlipProps } from '../register/handover-slip';
 
 const fr = { fr: {
+  'common.cash': 'Espèces',
   'common.close': 'Fermer',
   'cashier_sheet.your_sales_today': 'Vos ventes du jour',
   'cashier_sheet.sales_one': '{count} vente',
@@ -140,7 +141,7 @@ describe('HandoverSlip in French', () => {
     expect(text('handover-slip-register')).toBe('Till 1 · ouverte depuis 08:00 · Alex');
     expect(text('handover-slip-cashier')).toBe('Caisse remise par Sam');
     expect(text('handover-slip-sales')).toBe(sales);
-    expect(text('handover-slip-expected-cash')).toBe(`Montant attendu : ${formatMoney({ amount: 15000, currency: 'USD' })} (Cash)`);
+    expect(text('handover-slip-expected-cash')).toBe(`Montant attendu : ${formatMoney({ amount: 15000, currency: 'USD' })} (Espèces)`);
     expect(text('handover-slip-unsent-sales')).toBe(unsentSales);
     expect(text('handover-slip-unsent-till-updates')).toBe(unsentUpdates);
   });

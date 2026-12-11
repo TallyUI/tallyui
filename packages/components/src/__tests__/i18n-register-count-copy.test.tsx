@@ -28,6 +28,8 @@ const fr = { fr: {
   'register_count.clear': 'Effacer',
   'register_count.other_tenders': 'Autres moyens de paiement',
   'register_count.tender_counted': 'Montant compté pour {tender} ({symbol})',
+  'register_count.tender_card': 'Carte',
+  'register_count.approval_required': 'Accord d’un responsable requis. Demandez son accord ou recomptez.',
   'register_count.approval_not_granted': 'Approbation refusée. Le comptage reste inchangé.',
   'register_count.closing': 'Fermeture en cours…',
   'register_count.close_and_print': 'Fermer et imprimer',
@@ -126,7 +128,15 @@ describe('RegisterCount in French', () => {
       payments: [{ id: 'order-1-payment-0', method: 'external', amountMinor: 2200 }],
     });
     fireEvent.click(await screen.findByRole('button', { name: 'Autres moyens de paiement' }));
-    expect(text('count-tender-external-label')).toBe('Montant compté pour Card (€)');
+    expect(text('count-tender-external-label')).toBe('Montant compté pour Carte (€)');
+  });
+
+  it('explains a count over the threshold when no approver is provided', async () => {
+    await renderCounting({});
+    const field = screen.getByRole('textbox', { name: 'Espèces comptées, fonds de caisse inclus' });
+    fireEvent.change(field, { target: { value: '1.00' } });
+    fireEvent.click(screen.getByTestId('count-close'));
+    expect(text('count-manager-line')).toBe('Accord d’un responsable requis. Demandez son accord ou recomptez.');
   });
 
   it('labels exact and excess counts, and a pending close', async () => {

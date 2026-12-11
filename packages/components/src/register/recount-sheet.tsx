@@ -15,7 +15,7 @@ import { Input } from '../ui/input';
 import { Label } from '../ui/label';
 import { Text } from '../ui/text';
 import { DenominationGrid, TenderAmountField } from './count-fields';
-import { tenderLabel } from './register-count';
+import { tenderText } from './register-count';
 
 type Refusal = Extract<RecountResult, { refused: string }>['refused'];
 
@@ -132,7 +132,7 @@ export function RecountSheet({ closure, currency, online, cashier, onRecount, on
     <TenderAmountField
       key={method}
       testID={`recount-tender-${method}`}
-      label={t('register_count.tender_counted', { tender: tenderLabel(method), symbol: currencySymbol(currency) })}
+      label={t('register_count.tender_counted', { tender: tenderText(method, t), symbol: currencySymbol(currency) })}
       value={textOf(method)}
       onChangeText={(value) => {
         // Typing cash clears the tiles, as RegisterCount (LEDGER 65).

@@ -24,6 +24,8 @@ const row = (id: string, day = today, closure: Partial<StoreClosure> = {}): Clos
   expected: { cash: 1000 }, counted: { cash: 975 }, ...closure,
 } });
 const fr = { fr: {
+  'register_count.variance_short': 'en moins',
+  'register_count.variance_over': 'en trop',
   'closures.badge_carried': 'Reportée',
   'closures.badge_corrected': 'Corrigée',
   'closures.badge_unsynced': 'Non synchronisée',
@@ -64,6 +66,7 @@ describe('ClosureList translations', () => {
     expect(within(get(`closure-day-${today}`)).getByText('Aujourd’hui')).toBeTruthy();
     expect(within(get(`closure-day-${yesterday}`)).getByText('Hier')).toBeTruthy();
     expect(text(`closure-day-${today}`)).toContain(`Montant compté : ${money(975)} · `);
+    expect(text(`closure-day-${today}`)).toContain(`${money(25)} en moins`);
     expect(text('closures-filter-all')).toBe('Toutes');
     expect(text('closures-filter-open')).toBe('Ouvertes');
     expect(text('closures-filter-closed')).toBe('Fermées');

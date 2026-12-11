@@ -10,6 +10,8 @@ import { describeSession, RegisterSideLedger } from '../register/register-side-s
 import { createRegisterDb, RegisterHarness, seedMovement, seedSession } from './register-harness';
 
 const fr = { fr: {
+  'common.cash': 'Espèces',
+  'register_count.tender_card': 'Carte',
   'register.paid_in': 'Entrée d’espèces',
   'register.paid_out': 'Sortie d’espèces',
   'register.no_sale': 'Sans vente',
@@ -96,6 +98,7 @@ describe('register views in French', () => {
     expect(await screen.findByText('1 vente cette session')).toBe(screen.getByTestId('register-panel-sales-count'));
     expect(screen.getByTestId('register-panel-amount').textContent).toBe('Caisse');
     expect(button('Fermer le panneau')).toBe(screen.getByTestId('register-panel-dismiss'));
+    expect(screen.getByText('Espèces')).toBeTruthy();
     for (const name of ['Entrée d’espèces', 'Sortie d’espèces', 'Sans vente', 'Fermer la caisse', 'Approuver']) {
       expect(button(name)).toBeTruthy();
     }
@@ -165,6 +168,7 @@ it('describes a closed session with its age and named opener', () => {
 
 it('labels every visible ledger row and its count', () => {
   render(<RegisterSideLedger terms={terms} blind={false} currency="EUR" />, { wrapper });
+  expect(screen.getByText('Carte · 1')).toBeTruthy();
   for (const label of ['Fonds de caisse', 'Ventes en espèces · 1', 'Remboursements en espèces · 2', 'Remboursements tardifs · 3',
     'Entrée d’espèces · 4', 'Sortie d’espèces · 5', 'Sans vente · 6', 'Montant attendu dans le tiroir', 'Autres moyens de paiement',
     'Paiements par carte à vérifier · 7', 'Remboursements dus · 8']) {

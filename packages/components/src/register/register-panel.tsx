@@ -11,7 +11,7 @@ import { IconButton } from '../ui/icon-button';
 import { XIcon } from '../ui/icon/x-icon';
 import { Text } from '../ui/text';
 import { MovementSheet } from './movement-sheet';
-import { tenderLabel } from './register-count';
+import { tenderText } from './register-count';
 import { RegisterSideFooter, RegisterSideHeader, RegisterSideHero, RegisterSideLedger, RegisterSideOpener } from './register-side-sheet';
 
 /** Margin kept clear above and below the dialog (LEDGER-free layout fix, 2026-09-28 review):
@@ -182,7 +182,7 @@ export function RegisterPanel({
               <Text className="text-muted-foreground text-sm font-semibold">{t('register_panel.expected_in_drawer')}</Text>
               {Object.entries(expected).filter(([method]) => method === 'cash').map(([method, amount]) => (
                 <View key={method} className="min-h-11 flex-row items-center justify-between">
-                  <Text>{tenderLabel('cash')}</Text>
+                  <Text>{tenderText('cash', t)}</Text>
                   <Text className="tabular-nums">{formatMoney({ amount, currency })}</Text>
                 </View>
               ))}
@@ -193,7 +193,7 @@ export function RegisterPanel({
               <Text className="text-muted-foreground text-sm font-semibold">{t('register_panel.other_tenders')}</Text>
               {otherTenders.map(([method, amount]) => (
                 <View key={method} className="min-h-11 flex-row items-center justify-between">
-                  <Text>{tenderLabel(method)}</Text>
+                  <Text>{tenderText(method, t)}</Text>
                   <Text className="tabular-nums">{formatMoney({ amount, currency })}</Text>
                 </View>
               ))}
