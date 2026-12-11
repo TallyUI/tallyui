@@ -54,9 +54,16 @@ describe('VariantTile fields', () => {
     expect(text()).not.toContain('In Stock');
     cleanup();
     mount({ fields: { stock: false }, stockStatus: 'out_of_stock' });
-    expect(text()).toContain('Out of Stock');
+    expect(text()).toContain('Sold out');
+    expect(text()).not.toContain('Out of Stock');
     cleanup();
     mount({ fields: { stock: false, price: false }, stockStatus: 'out_of_stock' });
-    expect(text()).not.toContain('Out of Stock');
+    expect(text()).not.toContain('Sold out');
+  });
+
+  it('V5b: with stock on, an out-of-stock variant keeps the status word', () => {
+    mount({ fields: { stock: true }, stockStatus: 'out_of_stock' });
+    expect(text()).toContain('Out of Stock');
+    expect(text()).not.toContain('Sold out');
   });
 });

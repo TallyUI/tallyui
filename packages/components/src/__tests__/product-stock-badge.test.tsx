@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
+import { View } from 'react-native';
 import { ConnectorProvider } from '@tallyui/core';
 import { ProductStockBadge } from '../product/product-stock-badge';
 import { createTestConnector, wooDoc, medusaDoc } from './helpers';
@@ -35,6 +36,23 @@ describe('ProductStockBadge', () => {
       </ConnectorProvider>
     );
     expect(screen.getByText('Out of Stock')).toBeDefined();
+  });
+
+  it('label replaces the status word but keeps the out-of-stock colours', () => {
+    const connector = createTestConnector('woo');
+    const outOfStockDoc = { ...wooDoc, stock_status: 'outofstock', stock_quantity: 0 };
+    render(
+      <ConnectorProvider connector={connector}>
+        <ProductStockBadge doc={outOfStockDoc} label="Sold out" />
+      </ConnectorProvider>
+    );
+    const text = screen.getByText('Sold out');
+    expect(screen.queryByText('Out of Stock')).toBeNull();
+    const key = Object.keys(text).find((name) => name.startsWith('__reactFiber$'))!;
+    type Fiber = { type: unknown; memoizedProps?: { className?: string }; return: Fiber | null };
+    let badge: Fiber | null = (text as unknown as Record<string, Fiber>)[key];
+    while (badge && !(badge.type === View && badge.memoizedProps?.className?.split(' ').includes('bg-destructive/15'))) badge = badge.return;
+    expect(badge).toBeTruthy();
   });
 
   it('omits the quantity for out-of-stock products even when showQuantity is true', () => {

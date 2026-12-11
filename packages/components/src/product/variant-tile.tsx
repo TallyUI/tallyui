@@ -39,7 +39,7 @@ export function VariantTile({ name, chips, price, stockStatus, onPress, testID, 
           {price && fields.price ? <Text className="text-sm font-semibold text-foreground">{price}</Text> : null}
           {facts.map((fact, index) => <Text key={index} className="text-xs text-muted-foreground" numberOfLines={1}>{fact}</Text>)}
           {showStock
-            ? <Text className="text-xs text-muted-foreground">{t(STOCK_STATUS_KEYS[stockStatus] ?? STOCK_STATUS_KEYS.unknown)}</Text>
+            ? <Text className="text-xs text-muted-foreground">{fields.stock ? t(STOCK_STATUS_KEYS[stockStatus] ?? STOCK_STATUS_KEYS.unknown) : t('pos_products.sold_out')}</Text>
             : null}
         </VStack>
         <PressVeil pressed={pressed} className="rounded-lg" />
