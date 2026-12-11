@@ -38,7 +38,7 @@ When the store refused a closure's manager approval (`register.approvalNeeded`),
 | `onOpenChange` | `(open: boolean) => void` | required | Receives dialog visibility changes, including `false` after starting the closing count |
 | `reapprove` | `(needed: ApprovalNeeded) => Promise<{ approvedBy: string; approval: string } \| null>` | --- | The host's approval for a refused closure; gets `register.approvalNeeded`, and its result goes to `reapproveClosure`. `null` leaves the closure as it is |
 | `className` | `string` | --- | Additional styles for the dialog content |
-| `presentation` | `'dialog' \| 'side'` | `'dialog'` | `'dialog'` is the centred panel; `'side'` is WCPOS v2's right-hand sheet with the cash expected, session sales, drawer ledger, Other tenders and a Print X-report / Close register footer |
+| `presentation` | `'dialog' \| 'side'` | `'dialog'` | `'dialog'` is the centred panel; `'side'` is WCPOS v2's right-hand sheet with the cash expected, session sales, drawer ledger, Other tenders and a Print X-report / Close register footer. The ledger opens on Expected in the drawer, a toggle that is closed at first and shows the lines that make it up (Float, cash terms, No sale) |
 | `storeName` | `string` | --- | `'side'`: the store's name, first in the header line |
 | `onPrintXReport` | `() => void \| Promise<void>` | --- | `'side'`: builds and prints the X-report; a rejection shows “Printing failed. Try again.”; without it there is no button |
 | `now` | `() => Date` | `new Date()` | `'side'`: the clock for the session's age |
