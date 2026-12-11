@@ -1,0 +1,69 @@
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import type { ReactNode } from 'react';
+import { afterEach, expect, it, vi } from 'vitest';
+import { ConnectorProvider } from '@tallyui/core';
+import { woocommerceConnector, wooProductTraits } from '@tallyui/connector-woocommerce';
+import { PortalHost } from '@tallyui/primitives';
+import type { TileFields } from '@tallyui/pos';
+import { Catalogue } from '../sale/catalogue';
+
+afterEach(cleanup);
+const wrapper = ({ children }: { children: ReactNode }) =>
+  <ConnectorProvider connector={woocommerceConnector}>{children}<PortalHost /></ConnectorProvider>;
+
+const tee = { id: 80, name: 'Tee', type: 'variable', status: 'publish', attributes: [
+  { name: 'Size', variation: true, position: 0, options: ['S', 'M', 'L'] },
+  { name: 'Colour', variation: true, position: 1, options: ['Red', 'Blue'] },
+], variation_docs: [
+  { id: 81, status: 'publish', sku: 'TEE-M-RED', regular_price: '20', stock_status: 'instock',
+    attributes: [{ name: 'Size', option: 'M' }, { name: 'Colour', option: 'Red' }] },
+  { id: 82, status: 'publish', sku: 'TEE-S-BLUE', regular_price: '20', stock_status: 'instock',
+    attributes: [{ name: 'Size', option: 'S' }, { name: 'Colour', option: 'Blue' }] },
+  { id: 83, status: 'publish', sku: 'TEE-L', regular_price: '22', stock_status: 'instock',
+    attributes: [{ name: 'Size', option: 'L' }] },
+] };
+const solo = { ...tee, id: 100, name: 'Solo', variation_docs: [{ ...tee.variation_docs[0], id: 101 }] };
+
+type Style = 'list' | 'popover' | 'drill';
+function mount(props: { variationsStyle?: Style; products?: object[]; tileFields?: Partial<TileFields>; tileLayout?: 'card' | 'poster' } = {}) {
+  const onSelect = vi.fn();
+  render(<Catalogue products={props.products ?? [tee]} traits={wooProductTraits} currency="EUR" onSelect={onSelect}
+    lastSyncedAt={null} variationsStyle={props.variationsStyle} tileFields={props.tileFields} tileLayout={props.tileLayout} />, { wrapper });
+}
+const press = (testID: string) => fireEvent.click(screen.getByTestId(testID));
+
+it('O1: drill tiles show an option count only for multiple options', () => {
+  mount({ variationsStyle: 'drill', products: [tee, solo] });
+  expect(within(screen.getByTestId('product-tile-Tee')).getByText('3 options')).toBeTruthy();
+  expect(within(screen.getByTestId('product-tile-Solo')).queryByText(/option/)).toBeNull();
+}, 20_000);
+
+it('O2: the drill parent tile keeps the option count', () => {
+  mount({ variationsStyle: 'drill' });
+  press('product-tile-Tee');
+  expect(within(screen.getByTestId('variations-parent-tile')).getByText('3 options')).toBeTruthy();
+}, 20_000);
+
+it.each(['list', 'popover'] as const)('O3: %s tiles omit the option count', (style) => {
+  mount({ variationsStyle: style });
+  expect(within(screen.getByTestId('product-tile-Tee')).queryByText(/\d+ options?/)).toBeNull();
+}, 20_000);
+
+it('O4: hiding price and name leaves the option count visible', () => {
+  mount({ variationsStyle: 'drill', tileFields: { price: false, name: false } });
+  expect(within(screen.getByTestId('product-tile-Tee')).getByText('3 options')).toBeTruthy();
+}, 20_000);
+
+it('O5: the option count follows the starting price', () => {
+  mount({ variationsStyle: 'drill' });
+  const text = screen.getByTestId('product-tile-Tee').textContent!;
+  expect(text).toMatch(/from [€$]20\.00/);
+  expect(text.indexOf('3 options')).toBeGreaterThan(text.indexOf('20.00'));
+}, 20_000);
+
+it('O6: with every field off, a drill poster shows a words band only for multiple options', () => {
+  mount({ variationsStyle: 'drill', tileLayout: 'poster', products: [tee, solo],
+    tileFields: { name: false, price: false, onSale: false, categories: false, sku: false, barcode: false, stock: false } });
+  expect(screen.getByTestId('product-tile-Tee-words').textContent).toContain('3 options');
+  expect(screen.queryByTestId('product-tile-Solo-words')).toBeNull();
+}, 20_000);

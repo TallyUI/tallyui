@@ -885,6 +885,8 @@
 	"pos_products.n_categories_other": "{count} categories",
 	"pos_products.n_in_cart_one": "{count} in cart",
 	"pos_products.n_in_cart_other": "{count} in cart",
+	"pos_products.n_options_one": "{count} option",
+	"pos_products.n_options_other": "{count} options",
 	"pos_products.n_products_one": "{count} product",
 	"pos_products.n_products_other": "{count} products",
 	"pos_products.no_products_in_category": "No products in {category}.",
