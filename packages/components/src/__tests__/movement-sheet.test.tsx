@@ -143,6 +143,33 @@ it('shows a thrown error by its message alone, without its class name', async ()
   expect(screen.queryByText(/FooError/)).toBeNull();
 });
 
+it('a no sale whose record fails opens no drawer and keeps the sheet open', async () => {
+  const onDone = vi.fn();
+  const onOpenDrawer = vi.fn();
+  const onOpenChange = vi.fn();
+  render(
+    <RegisterHarness db={db}>
+      {(register) => (
+        <MovementSheet
+          register={{ ...register, actions: { ...register.actions, recordMovement: () => Promise.reject(new Error('Offline')) } }}
+          type="no_sale"
+          currency="EUR"
+          onDone={onDone}
+          onOpenDrawer={onOpenDrawer}
+          onOpenChange={onOpenChange}
+        />
+      )}
+    </RegisterHarness>,
+  );
+  fireEvent.change(screen.getByTestId('movement-reason'), { target: { value: 'Wrong change' } });
+  fireEvent.click(confirmButton());
+  await waitFor(() => expect(screen.getByText('Offline')).toBeTruthy());
+  expect(onOpenDrawer).not.toHaveBeenCalled();
+  expect(onDone).not.toHaveBeenCalled();
+  expect(onOpenChange).not.toHaveBeenCalledWith(false);
+  expect(screen.getByTestId('movement-sheet')).toBeTruthy();
+});
+
 const chipIds = () =>
   Array.from(screen.getByTestId('movement-reason-chips').querySelectorAll('[data-testid^="movement-reason-"]')).map((el) =>
     el.getAttribute('data-testid'),
