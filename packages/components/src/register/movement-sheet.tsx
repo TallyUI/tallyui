@@ -67,6 +67,7 @@ export interface MovementSheetProps {
  */
 export function MovementSheet({ register, type, currency, registerName, onDone, onOpenChange, onOpenDrawer, reasons, keypad }: MovementSheetProps) {
   const t = useT();
+  const amountQuestion = type === 'paid_out' ? t('register.amount_question_paid_out') : t('register.amount_question_paid_in');
   const currencySymbol = useCurrencySymbol();
   const formatMoney = useFormatMoney();
   const format = useMoneyFormat();
@@ -151,7 +152,7 @@ export function MovementSheet({ register, type, currency, registerName, onDone, 
         {type !== 'no_sale' && (
           <>
             <Label testID="movement-amount-label" nativeID={AMOUNT_LABEL_ID}>
-              {`Amount (${currencySymbol(currency)})`}
+              {amountQuestion}
             </Label>
             <Input>
               <Input.Left>
@@ -166,7 +167,7 @@ export function MovementSheet({ register, type, currency, registerName, onDone, 
                 keyboardType="decimal-pad"
                 className={cn(keypad && 'text-2xl font-semibold tabular-nums', 'pl-1.5')}
                 {...(keypad && { showSoftInputOnFocus: false })}
-                accessibilityLabel={`Amount (${currencySymbol(currency)})`}
+                accessibilityLabel={amountQuestion}
                 accessibilityLabelledBy={AMOUNT_LABEL_ID}
               />
             </Input>
