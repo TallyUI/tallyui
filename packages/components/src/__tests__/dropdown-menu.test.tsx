@@ -74,6 +74,11 @@ describe('DropdownMenuContent overlay (#2025)', () => {
     expect(overlayProps?.focusable).toBe(false);
   });
 
+  it('D7 the overlay is hidden from screen readers on web', () => {
+    menu('scrim');
+    expect(screen.getByTestId('scrim').getAttribute('aria-hidden')).toBe('true');
+  });
+
   it('D6 renders the overlay by default, and a press on it closes the menu (#2038)', () => {
     menu();
     const overlay = contentNode().previousElementSibling;
