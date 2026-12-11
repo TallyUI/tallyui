@@ -81,3 +81,12 @@ it('(OV5) no callback, no crash', () => {
   content(500);
   expect(screen.getByTestId('open-sale-tab-a').getAttribute('role')).toBe('tab');
 });
+
+it('(OV6) content measured before the layout waits for the layout', () => {
+  const changed = vi.fn();
+  render(<OpenSaleTabs {...props} onOverflowChange={changed} />);
+  content(500);
+  expect(changed).not.toHaveBeenCalled();
+  layout(300);
+  expect(changed.mock.calls).toEqual([[true]]);
+});
