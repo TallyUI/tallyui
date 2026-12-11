@@ -1,4 +1,4 @@
-import type { CollectionSync, SyncContext, RemoteIdEntry } from '@tallyui/core';
+import { noResponse, type CollectionSync, type SyncContext, type RemoteIdEntry } from '@tallyui/core';
 
 /**
  * WooCommerce product sync implementation.
@@ -15,7 +15,7 @@ export const wooProductSync: CollectionSync = {
         'Content-Type': 'application/json',
       },
       signal: context.signal,
-    });
+    }).catch(noResponse);
 
     if (!response.ok) {
       throw new Error(`WooCommerce API error: ${response.status}`);
@@ -40,7 +40,7 @@ export const wooProductSync: CollectionSync = {
         },
         signal: context.signal,
       }
-    );
+    ).catch(noResponse);
 
     if (!response.ok) {
       throw new Error(`WooCommerce API error: ${response.status}`);
@@ -64,7 +64,7 @@ export const wooProductSync: CollectionSync = {
         },
         signal: context.signal,
       }
-    );
+    ).catch(noResponse);
 
     if (!response.ok) {
       throw new Error(`WooCommerce API error: ${response.status}`);

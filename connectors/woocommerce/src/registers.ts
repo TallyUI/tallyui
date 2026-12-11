@@ -1,11 +1,11 @@
-import type { RegisterInfo, SyncContext } from '@tallyui/core';
+import { noResponse, type RegisterInfo, type SyncContext } from '@tallyui/core';
 import { wooMinorFromDecimal } from './commands/transport';
 import { throwIfUnauthorized } from './unauthorized';
 
 /** The first store from `GET stores` and its currency, upper-cased. */
 async function wooFirstStore(context: SyncContext): Promise<{ currency: string; store: Record<string, unknown> }> {
   const init = { method: 'GET', headers: context.headers, signal: context.signal };
-  const storesResponse = await (context.fetch ?? globalThis.fetch)(`${context.baseUrl}/stores`, init);
+  const storesResponse = await (context.fetch ?? globalThis.fetch)(`${context.baseUrl}/stores`, init).catch(noResponse);
   throwIfUnauthorized(storesResponse, 'stores');
   if (!storesResponse.ok) throw new Error(`WooCommerce stores: HTTP ${storesResponse.status}`);
   const stores = await storesResponse.json();
@@ -24,7 +24,7 @@ export async function wooStoreCurrency(context: SyncContext): Promise<string> {
 /** WCPOS 2.0's registers (`GET registers`), with the float in the store currency's minor units; `[]` below 2.0 (no route). */
 export async function wooListRegisters(context: SyncContext): Promise<RegisterInfo[]> {
   const init = { method: 'GET', headers: context.headers, signal: context.signal };
-  const response = await (context.fetch ?? globalThis.fetch)(`${context.baseUrl}/registers`, init);
+  const response = await (context.fetch ?? globalThis.fetch)(`${context.baseUrl}/registers`, init).catch(noResponse);
   throwIfUnauthorized(response, 'registers');
   if (response.status === 404) return [];
   if (!response.ok) throw new Error(`WooCommerce registers: HTTP ${response.status}`);

@@ -1,4 +1,4 @@
-import { defaultPaymentMethods } from '@tallyui/core';
+import { defaultPaymentMethods, noResponse } from '@tallyui/core';
 import type { CaptureModeEntry, PaymentHardware, PaymentMethodDescriptor, PaymentRounding, SyncContext } from '@tallyui/core';
 
 import { wooMinorFromDecimal } from './commands/transport';
@@ -99,7 +99,7 @@ function toDescriptor(row: WireRow, currency: string): PaymentMethodDescriptor |
 
 /** WCPOS wcpos/v2/payment-methods (woocommerce-pos >= 2.0.0, contract 1.3) mapped to the till's payment methods; read-only. */
 export async function wooPaymentMethods(context: SyncContext): Promise<PaymentMethodDescriptor[]> {
-  const response = await (context.fetch ?? globalThis.fetch)(`${context.baseUrl}/payment-methods`, { method: 'GET', headers: context.headers, signal: context.signal });
+  const response = await (context.fetch ?? globalThis.fetch)(`${context.baseUrl}/payment-methods`, { method: 'GET', headers: context.headers, signal: context.signal }).catch(noResponse);
   // The route shipped in woocommerce-pos 2.0.0; an older plugin keeps today's two methods.
   if (response.status === 404) return defaultPaymentMethods();
   throwIfUnauthorized(response, 'payment methods');

@@ -1,5 +1,5 @@
 // Woo 23: register commands against WCPOS 2.0.4's routes (API/V2/Sessions_Controller.php:38-56, Closures_Controller.php:215-241).
-import { minorUnitDigits, type ApproverCredentials, type CommandResult, type RegisterClosureSubmitPayload, type RegisterCommandEnvelope, type RegisterCommandResult,
+import { minorUnitDigits, noResponse, type ApproverCredentials, type CommandResult, type RegisterClosureSubmitPayload, type RegisterCommandEnvelope, type RegisterCommandResult,
   type RegisterMovementRecordPayload, type RegisterMovementVoidPayload, type RegisterSessionOpenPayload,
   type RegisterSessionTransitionPayload, type SyncContext } from '@tallyui/core';
 import { wooThresholdMinor } from '../store-settings';
@@ -197,7 +197,7 @@ export async function wooApproveSession(context: SyncContext, input: {
   const post = async (path: string, body: Record<string, unknown>) => {
     const response = await (context.fetch ?? globalThis.fetch)(`${context.baseUrl}/${path}`, {
       method: 'POST', headers: { 'Content-Type': 'application/json', ...context.headers }, body: JSON.stringify(body), signal: context.signal,
-    });
+    }).catch(noResponse);
     let json;
     try { json = await response.json(); } catch { /* not JSON: body stays undefined */ }
     return { response, body: json };

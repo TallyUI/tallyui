@@ -1,4 +1,4 @@
-import type { ReceiptTemplate, ReceiptTemplateKind, SyncContext } from '@tallyui/core';
+import { noResponse, type ReceiptTemplate, type ReceiptTemplateKind, type SyncContext } from '@tallyui/core';
 import { checkResponse } from './replication/products';
 
 type WooTemplateRow = {
@@ -23,7 +23,7 @@ const WOO_ENGINES = { logicless: 'html', thermal: 'thermal' } as const;
 export async function wooReceiptTemplates(context: SyncContext, kind: ReceiptTemplateKind = 'receipt'): Promise<ReceiptTemplate[]> {
   const response = await (context.fetch ?? globalThis.fetch)(`${context.baseUrl}/templates${kind === 'receipt' ? '' : `?type=${kind}`}`, {
     method: 'GET', headers: context.headers, signal: context.signal,
-  });
+  }).catch(noResponse);
   if (response.status === 404) return [];
   if (!response.ok) {
     await checkResponse(response);

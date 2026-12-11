@@ -1,4 +1,4 @@
-import { createReconcileFeed, type CatalogueReconcileAdapter, type CatalogueReconcileEntry, type ReconcileFeed, type ReconcileFetchEntry, type SyncContext } from '@tallyui/core';
+import { createReconcileFeed, noResponse, type CatalogueReconcileAdapter, type CatalogueReconcileEntry, type ReconcileFeed, type ReconcileFetchEntry, type SyncContext } from '@tallyui/core';
 import { toCouponDocument } from '../replication/coupons';
 import { checkResponse, wooProductUuid } from '../replication/products';
 import { MAX_IDS_PER_REQUEST } from './feed';
@@ -16,7 +16,7 @@ async function get(path: string, context: SyncContext): Promise<any> {
   const response = await (context.fetch ?? globalThis.fetch)(`${context.baseUrl}${path}`, {
     headers: { ...context.headers, 'Content-Type': 'application/json' },
     signal: context.signal,
-  });
+  }).catch(noResponse);
   await checkResponse(response);
   return response.json();
 }

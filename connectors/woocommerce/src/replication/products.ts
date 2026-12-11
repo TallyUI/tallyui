@@ -1,4 +1,4 @@
-import { ConnectorUnauthorizedError, type ReplicationAdapter } from '@tallyui/core';
+import { ConnectorUnauthorizedError, noResponse, type ReplicationAdapter } from '@tallyui/core';
 import { wooProductSchema } from '../schemas/products';
 
 export type WooProductCheckpoint = {
@@ -171,7 +171,7 @@ export const wooProductReplication: ReplicationAdapter<any, WooProductCheckpoint
         const markResponse = await (context.fetch ?? globalThis.fetch)(
           `${context.baseUrl}/products?${mark}`,
           { headers: { ...context.headers, 'Content-Type': 'application/json' }, signal: context.signal },
-        );
+        ).catch(noResponse);
         await checkResponse(markResponse);
         const [newest] = await markResponse.json();
         // Nothing modified after L (or no product at all): every window is empty.
@@ -200,7 +200,7 @@ export const wooProductReplication: ReplicationAdapter<any, WooProductCheckpoint
           'Content-Type': 'application/json',
         },
         signal: context.signal,
-      });
+      }).catch(noResponse);
 
       await checkResponse(response);
 
@@ -229,7 +229,7 @@ export const wooProductReplication: ReplicationAdapter<any, WooProductCheckpoint
         const variationParams = new URLSearchParams({ include: chunk.join(','), per_page: String(chunk.length), orderby: 'id', order: 'asc' });
         const response = await (context.fetch ?? globalThis.fetch)(`${context.baseUrl}/variations?${variationParams}`, {
           headers: { ...context.headers, 'Content-Type': 'application/json' }, signal: context.signal,
-        });
+        }).catch(noResponse);
         await checkResponse(response);
         const body = await response.json();
         // WCPOS 2.0.x answers a bare array of variations; 1.10.x wraps each in a sync envelope under `documents`.
