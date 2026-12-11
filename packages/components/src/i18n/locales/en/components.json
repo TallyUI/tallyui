@@ -1014,6 +1014,7 @@
 	"pos_sale.tax_exempt_reopen_refused": "This order was sold tax exempt, so it cannot be reopened here.",
 	"pos_sale.reopened_not_loaded": "The store has reopened this order, but the till could not load it. Check the order in the store before trying again.",
 	"pos_sale.store_order_open_here": "This order is already open on this till. Find it in the current sale or the parked sales.",
+	"pos_sale.reopen_tax_ids_dropped": "The customer's tax IDs on this order can't go on a sale, so the reopened sale has none.",
 	"pos_sale.address_zone_unknown": "The till cannot tell which tax applies at this address. Remove any payment entered, then clear the address to continue.",
 	"pos_sale.coupons_unsupported": "This store's plugin does not support coupons yet",
 	"pos_sale.coupons_need_connection": "Coupons need a connection to the store",
