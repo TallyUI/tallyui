@@ -35,6 +35,9 @@ export interface OpenSaleTabsProps {
   currency: string;
   onSelect: (id: string) => void;
   onNew: () => void;
+  /** Called with `true` when the tabs no longer fit the strip and must scroll, and with `false` when they fit again;
+   * once both widths are measured, and then only on a change. v2 lets the host change its layout when the strip overflows. */
+  onOverflowChange?: (overflowing: boolean) => void;
   /** Merged onto the bar's root, after its own classes, so an app can restyle it (for example `border-t-0 border-b` at the top). */
   className?: string;
 }
@@ -51,10 +54,22 @@ function who(sale: OpenSale, t: ReturnType<typeof useT>): string {
  * The open sales as cart tabs (v2 cart/tabs.tsx): who, then the Partly paid chip or else the total. The open sale's
  * tab is underlined even when it is the only one; a blank cart has no tab, the + cell is its tab and reads "New".
  */
-export function OpenSaleTabs({ sales, currency, onSelect, onNew, className }: OpenSaleTabsProps): JSX.Element {
+export function OpenSaleTabs({ sales, currency, onSelect, onNew, onOverflowChange, className }: OpenSaleTabsProps): JSX.Element {
   const t = useT();
   const formatMoney = useFormatMoney();
   const now = useNowMs(AGE_TICK_MS);
+  const widths = useRef<{ viewport?: number; content?: number; last?: boolean }>({});
+  const overflowCallback = useRef(onOverflowChange);
+  overflowCallback.current = onOverflowChange;
+  function report() {
+    const { viewport, content, last } = widths.current;
+    if (!overflowCallback.current || viewport === undefined || content === undefined) return;
+    const overflowing = content > viewport + 1;
+    if (overflowing !== last) {
+      overflowCallback.current(overflowing);
+      widths.current.last = overflowing;
+    }
+  }
   const blank = !sales.some((sale) => sale.current);
   // v2 cart/tabs.tsx: on a blank cart the active position is the + cell, just past the last sale; no wrap.
   const activeIndex = blank ? sales.length : sales.findIndex((sale) => sale.current);
@@ -103,7 +118,9 @@ export function OpenSaleTabs({ sales, currency, onSelect, onNew, className }: Op
   return (
     <View testID="open-sale-tabs" className={cn('h-14 flex-row items-stretch border-t border-border bg-card', className)}
       {...{ onKeyDown } /* RN's View types lack onKeyDown; react-native-web passes it to the div. */}>
-      <ScrollView horizontal accessibilityRole="tablist" showsHorizontalScrollIndicator={false} className="min-w-0 flex-1">
+      <ScrollView horizontal accessibilityRole="tablist" showsHorizontalScrollIndicator={false} className="min-w-0 flex-1"
+        onLayout={(event) => { widths.current.viewport = event.nativeEvent.layout.width; report(); }}
+        onContentSizeChange={(contentWidth) => { widths.current.content = contentWidth; report(); }}>
         {sales.map((sale) => {
           const partly = isPartlyPaid(sale);
           const age = staleAge(sale.parkedAt, now, t);
