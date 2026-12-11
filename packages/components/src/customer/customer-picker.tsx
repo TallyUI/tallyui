@@ -103,7 +103,7 @@ export function CustomerPicker({ search, browse, create, selected, onSelect, onE
   return <View className={cn('gap-3', className)}>
     {/* v2's chosen-customer chip (the cart's Chip with a CustomerAvatar): initials and name, no email or address; the same chip as CustomerDropdown's closed trigger. */}
     {selected && <View className="gap-2">
-      <View testID="customer-picker-chosen" accessibilityLabel={`Customer: ${selected.name}`}
+      <View testID="customer-picker-chosen"
         className="min-h-11 min-w-0 shrink flex-row items-center gap-1.5 self-start rounded-full border border-border bg-card px-3">
         <Avatar tone="primary" className="h-6 w-6 shrink-0" fallback={avatarInitials(selected.name)} aria-hidden />
         <Text numberOfLines={1} className="min-w-0 shrink text-foreground">{selected.name}</Text>

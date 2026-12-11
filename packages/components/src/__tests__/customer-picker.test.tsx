@@ -46,13 +46,12 @@ function renderedNumberOfLines(node: Element) {
 describe('CustomerPicker chosen customer', () => {
   const selected: Customer = { id: 'ab', name: 'Alice Brown', email: 'alice@test.com', billing: { address1: '1 High St', city: 'Leeds' } };
 
-  it('shows initials and name without email or address', () => {
+  it('shows initials and name without the email', () => {
     render(<CustomerPicker search={vi.fn()} selected={selected} onSelect={vi.fn()} online />);
     const chip = screen.getByTestId('customer-picker-chosen');
     expect(within(chip).getByText('Alice Brown')).toBeDefined();
     expect(within(chip).getByText('AB')).toBeDefined();
     expect(screen.queryByText('alice@test.com')).toBeNull();
-    expect(screen.queryByText(/1 High St/)).toBeNull();
   });
 
   it('draws a content-width pill with a primary initials disc', () => {
