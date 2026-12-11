@@ -95,3 +95,15 @@ it('OR6: inline Remove works without onRemoved', () => {
   click('Remove Shirt');
   expect(sale.order.lineItems).toEqual([]);
 });
+
+it('OR7: the product line strip reports the removed line once', () => {
+  const onRemoved = vi.fn();
+  render(<SaleHarness>{(sale) => <Cart sale={sale} onRemoved={onRemoved} />}</SaleHarness>);
+  act(() => sale.add(blue, traits));
+  click('Edit total of Shirt');
+  const strip = within(screen.getByTestId('cart-line-strip-actions'));
+  fireEvent.click(strip.getByRole('button', { name: 'Remove Shirt' }));
+  expect(sale.order.lineItems).toEqual([]);
+  expect(onRemoved).toHaveBeenCalledTimes(1);
+  expect(onRemoved.mock.calls[0][0]).toMatchObject({ kind: 'line', item: { name: 'Shirt' } });
+});
