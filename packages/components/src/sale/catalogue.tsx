@@ -476,7 +476,7 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
   // The drill ('drill' style, grid view) is live like the chooser: the product's id, its tiles from the current entries.
   const [drillId, setDrillId] = useState<string | null>(null);
   // v2 variations.mdx:46: In Stock hides the options that are out of stock inside the drill; with it off they show Sold out.
-  // A product with every option hidden still opens, its options all Sold out, so a tap on its tile is never lost.
+  // A product with every option hidden still opens with all of them, marked out of stock, so a tap on its tile is never lost.
   const drillEntries = useMemo(() => {
     if (drillId === null) return [];
     const all = entries.filter((entry) => traits.getId(entry.product) === drillId);
