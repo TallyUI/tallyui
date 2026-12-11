@@ -62,7 +62,7 @@ export function CustomerDropdown({ search, browse, selected, onSelect, onError, 
   const pages = useCustomerPages({ search, browse, query, online, debounceMs, active: open, describe: (error) => customerErrorText(error, t), onError });
   const { customers, error } = pages;
   const chip = useRef<View>(null);
-  const name = selected?.name ?? 'Guest';
+  const name = selected?.name ?? t('common.guest');
   const onScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
     if (nearListEnd(event)) void pages.more();
   };
@@ -74,17 +74,17 @@ export function CustomerDropdown({ search, browse, selected, onSelect, onError, 
 
   // The products column's filter pill, as in v2; lit while open like a pill that is on. With onEditAddress and closed it is
   // the left cell of v2's split chip, the pill frame on the wrapper below.
-  const trigger = <Popover.Trigger ref={chip} testID={testID} accessibilityLabel={`Customer: ${name}`}
+  const trigger = <Popover.Trigger ref={chip} testID={testID} accessibilityLabel={t('customer_dropdown.chip_label', { name })}
     className={split ? 'min-w-0 shrink flex-row items-center gap-1.5 rounded-l-full px-3 web:hover:bg-accent'
       : cn('min-h-11 min-w-0 shrink flex-row items-center gap-1.5 rounded-full border border-border px-3', open ? 'border-primary/30 bg-primary/10' : 'bg-card')}>
-    {open ? <><View className="text-muted-foreground"><UserIcon size={16} className="text-muted-foreground" /></View><Text className="text-foreground">Select Customer</Text></>
+    {open ? <><View className="text-muted-foreground"><UserIcon size={16} className="text-muted-foreground" /></View><Text className="text-foreground">{t('customer_dropdown.select_customer')}</Text></>
       : <>{selected ? <Avatar tone="primary" className="h-6 w-6 shrink-0" fallback={avatarInitials(selected.name)} aria-hidden /> : <GuestGlyph />}
         <Text numberOfLines={1} className="min-w-0 shrink text-foreground">{name}</Text></>}
   </Popover.Trigger>;
   // With a reason and no address there is nothing to edit or remove, so the pin is disabled; with an address it opens the
   // editor, where Remove stays reachable.
   const pinOff = !!reason && !hasAddress;
-  const pin = <Pressable role="button" accessibilityLabel="Edit Customer Address" testID="customer-dropdown-address" onPress={onEditAddress}
+  const pin = <Pressable role="button" accessibilityLabel={t('pos_cart.edit_customer_address')} testID="customer-dropdown-address" onPress={onEditAddress}
     disabled={pinOff} accessibilityHint={reason} aria-describedby={reason ? hintId : undefined}
     className={cn('min-w-11 shrink-0 items-center justify-center rounded-r-full border-l border-border web:hover:bg-accent', pinOff && 'opacity-50')}>
     <View className={hasAddress ? 'text-foreground' : 'text-muted-foreground'}><MapPinIcon size={16} className={hasAddress ? 'text-foreground' : 'text-muted-foreground'} /></View>
@@ -92,7 +92,7 @@ export function CustomerDropdown({ search, browse, selected, onSelect, onError, 
 
   // The root shrinks in a row so the name truncates instead of running under adjacent controls.
   return <View className={cn('min-w-0 shrink flex-row items-center gap-2', className)}>
-    <Text className="shrink-0 text-muted-foreground">Customer</Text>
+    <Text className="shrink-0 text-muted-foreground">{t('customer_dropdown.customer')}</Text>
     <Popover.Root open={open} onOpenChange={openChange}>
       {/* The wrapper stays while open (no frame, no pin) so the trigger is not remounted and focus can return to it on close. */}
       {onEditAddress ? <View className={cn('min-w-0 shrink flex-row', split && 'min-h-11 items-stretch rounded-full border border-border bg-card')}>
@@ -107,15 +107,15 @@ export function CustomerDropdown({ search, browse, selected, onSelect, onError, 
           tabIndex={-1} focusable={false} accessible={false} importantForAccessibility="no" aria-hidden accessibilityElementsHidden />
         <Popover.Content testID="customer-dropdown" align="start" sideOffset={4} className="z-50 w-80 rounded-md border border-border bg-popover p-2 shadow-md outline-none">
           <Panel chip={chip} onClose={() => openChange(false)}>
-            <Input className="mb-2"><Input.Field accessibilityLabel="Search customers" placeholder="Search Customers" testID="customer-dropdown-search"
+            <Input className="mb-2"><Input.Field accessibilityLabel={t('common.search_customers_label')} placeholder={t('common.search_customers')} testID="customer-dropdown-search"
               value={query} onChangeText={setQuery} editable={online} /></Input>
-            {!online && <Text className="text-sm text-muted-foreground">Connect to search customers.</Text>}
+            {!online && <Text className="text-sm text-muted-foreground">{t('customer_dropdown.offline')}</Text>}
             {error && <Text accessibilityRole="alert" className="text-sm text-destructive">{error}</Text>}
             {/* Guest first, always: v2's cart dropdown prepends it, so a search with no matches shows Guest alone. */}
             <ScrollView className="max-h-60" testID="customer-dropdown-list" onScroll={onScroll} scrollEventThrottle={16}>
-              <Pressable role="option" aria-selected={selected === null} testID="customer-dropdown-option-guest" accessibilityLabel="Guest" onPress={() => pick(null)} className={row}>
+              <Pressable role="option" aria-selected={selected === null} testID="customer-dropdown-option-guest" accessibilityLabel={t('common.guest')} onPress={() => pick(null)} className={row}>
                 <GuestGlyph />
-                <Text className="text-foreground">Guest</Text>
+                <Text className="text-foreground">{t('common.guest')}</Text>
               </Pressable>
               {customers.map((customer) => <Pressable key={customer.id} role="option" aria-selected={selected?.id === customer.id} testID={`customer-dropdown-option-${customer.id}`}
                 accessibilityLabel={customer.email ? `${customer.name}, ${customer.email}` : customer.name} onPress={() => pick(customer)} className={row}>

@@ -3,6 +3,7 @@ import { Pressable, ScrollView, View } from 'react-native';
 import { Select } from '@tallyui/primitives';
 import { useCustomerTraits, type CustomerTraits } from '@tallyui/core';
 import { cn } from '@tallyui/theme';
+import { useT } from '../i18n';
 import { Avatar, avatarInitials, HStack, VStack, type VStackProps } from '../ui';
 import { SearchInput } from '../input/search-input';
 import { CustomerCard } from './customer-card';
@@ -18,7 +19,7 @@ export interface CustomerSelectProps<Doc = any> extends Omit<VStackProps, 'child
   traits?: CustomerTraits<Doc>;
   /** Called when the search text changes */
   onSearch: (query: string) => void;
-  /** Placeholder text for the search input */
+  /** Placeholder text for the search input; defaults to `customer_select.placeholder` from the catalogue. */
   placeholder?: string;
   /** Renders the search input; pass false when the parent renders its own (as CustomerPicker does) */
   showSearch?: boolean;
@@ -64,7 +65,7 @@ function CustomerSelectView<Doc>({
   selected,
   onSelect,
   onSearch,
-  placeholder = 'Search customers...',
+  placeholder,
   showSearch = true,
   showAvatar = false,
   avatarTone = 'primary',
@@ -73,6 +74,7 @@ function CustomerSelectView<Doc>({
   traits,
   ...props
 }: CustomerSelectProps<Doc>) {
+  const t = useT();
   const [search, setSearch] = useState('');
   const fill = useFillView(onEndReached, customers.length > 0);
 
@@ -119,9 +121,9 @@ function CustomerSelectView<Doc>({
             setSearch(text);
             onSearch(text);
           }}
-          placeholder={placeholder}
+          placeholder={placeholder ?? t('customer_select.placeholder')}
           testID="customer-select-search"
-          accessibilityLabel="Search customers"
+          accessibilityLabel={t('common.search_customers_label')}
         />}
         {selected && traits && (
           <Select.Trigger asChild>
