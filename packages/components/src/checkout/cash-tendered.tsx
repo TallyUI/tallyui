@@ -5,6 +5,7 @@ import { FontTextInput } from '../ui/input/font-text-input';
 import { useFormatMoney, useMoneyFormat, minorUnitDigits, moneyFromDecimalString, normalizeMoneyText, type Money } from '@tallyui/core';
 import { quickTenderedAmounts } from '@tallyui/pos';
 import { cn } from '@tallyui/theme';
+import { useT } from '../i18n';
 import { moneyInputText } from '../lib/money-input';
 
 export interface CashTenderedProps extends Omit<ViewProps, 'children'> {
@@ -35,6 +36,7 @@ export function CashTendered({
   className,
   ...viewProps
 }: CashTenderedProps) {
+  const t = useT();
   const formatMoney = useFormatMoney();
   const format = useMoneyFormat();
   const [internalAmount, setInternalAmount] = useState(defaultAmount ?? total);
@@ -59,7 +61,7 @@ export function CashTendered({
 
   return (
     <View className={cn('gap-3', className)} {...viewProps}>
-      <Text className="text-sm font-semibold text-foreground">Cash Tendered</Text>
+      <Text className="text-sm font-semibold text-foreground">{t('cash_tendered.label')}</Text>
       <View className="flex-row flex-wrap gap-2">
         {buttons.map((val) => (
           <Pressable
@@ -82,6 +84,7 @@ export function CashTendered({
         ))}
       </View>
       <FontTextInput
+        accessibilityLabel={t('cash_tendered.label')}
         value={text}
         onChangeText={(text) => {
           const parsed = moneyFromDecimalString(normalizeMoneyText(text, format), total.currency);
