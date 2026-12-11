@@ -8,10 +8,11 @@
  * note), so this takes the plain `registerId` the app already passes to `useRegisterSession`
  * (`null` means unbound) instead, and drops the store name — RegisterBar here shows only the
  * register name (`multiRegister` decides whether that's shown at all) and the status pill.
- * Copy is plain English (no i18n keys, ADR-064's neutral-copy rule).
+ * The pill values stay plain English (a stable union); RegisterBar shows them through registerBarPillText, which reads the components catalogue.
  */
 
 import type { RegisterSession } from '@tallyui/pos';
+import type { TFunction } from 'i18next';
 
 export type RegisterBarPill =
   | 'Choose a register'
@@ -25,6 +26,22 @@ export type RegisterBarPill =
   | 'Counting'
   | 'Overdue'
   | 'Register closed';
+
+/** The pill's display text from the components catalogue; English reads exactly as the pill. `awaitingStore` is the count the pill was built from. */
+export function registerBarPillText(t: TFunction, pill: RegisterBarPill, awaitingStore: number): string {
+  switch (pill) {
+    case 'Choose a register': return t('register.choose_register');
+    case 'Close not finished': return t('register_bar.close_not_finished');
+    case 'Offline': return t('common.status_offline');
+    case 'Approval needed': return t('register_panel.approval_needed');
+    case 'Counting': return t('register.status_counting');
+    case 'Overdue': return t('register_bar.overdue');
+    case 'Register closed': return t('register_bar.register_closed');
+  }
+  return pill.startsWith('Offline · ')
+    ? t('register_bar.offline_to_send', { count: awaitingStore })
+    : t('register_bar.awaiting_store', { count: awaitingStore });
+}
 
 /**
  * Priority, matching WCPOS's ordering: choosing a register outranks everything (LEDGER 48);
