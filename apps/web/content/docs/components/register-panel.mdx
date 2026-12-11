@@ -43,3 +43,4 @@ When the store refused a closure's manager approval (`register.approvalNeeded`),
 | `openedBy` | `{ name: string; avatar?: string }` | --- | `'side'`: the session's opener. Its name ends the header line in place of “Cashier”, and an “opened HH:MM by” line with its avatar (or initials) sits under the drawer figure |
 | `movementReasons` | `Partial<Record<MovementType, readonly string[]>>` | --- | Replaces MovementSheet's reason chips per movement type; a type left out keeps v2's defaults |
 | `movementKeypad` | `boolean` | `false` | Passes `keypad` to MovementSheet for Paid in / Paid out amount entry |
+| `onOpenDrawer` | `() => void` | --- | Passed to MovementSheet: a recorded no sale calls it to open the cash drawer; without it, a no sale only records the row |
