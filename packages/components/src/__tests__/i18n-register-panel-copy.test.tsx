@@ -169,6 +169,7 @@ it('describes a closed session with its age and named opener', () => {
 it('labels every visible ledger row and its count', () => {
   render(<RegisterSideLedger terms={terms} blind={false} currency="EUR" />, { wrapper });
   expect(screen.getByText('Carte · 1')).toBeTruthy();
+  fireEvent.click(screen.getByTestId('register-panel-expected'));
   for (const label of ['Fonds de caisse', 'Ventes en espèces · 1', 'Remboursements en espèces · 2', 'Remboursements tardifs · 3',
     'Entrée d’espèces · 4', 'Sortie d’espèces · 5', 'Sans vente · 6', 'Montant attendu dans le tiroir', 'Autres moyens de paiement',
     'Paiements par carte à vérifier · 7', 'Remboursements dus · 8']) {
