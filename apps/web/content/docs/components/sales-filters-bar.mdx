@@ -21,7 +21,7 @@ const [filters, setFilters] = React.useState<SalesFilters>({
   cashierOptions={cashierOptions} registerOptions={registerOptions} />
 ```
 
-The bar shows a [DateRangeMenu](./date-range-menu) for the period, then a status, a cashier and a register choice. The cashier choice starts with Everyone and the register choice with All registers; choosing Everyone or All registers sets that filter to `null`. Every change calls `onFiltersChange` with the whole filter object. [SalesRoom](./sales-room) renders this bar above its hero.
+The bar shows a [DateRangeMenu](./date-range-menu) for the period, then a status choice (unless `hideStatus`), the `accessory`, and a cashier and a register choice. `actions` sit at the right end of the row; when the row wraps, they end the last line. The cashier choice starts with Everyone and the register choice with All registers; choosing Everyone or All registers sets that filter to `null`. Every change calls `onFiltersChange` with the whole filter object. [SalesRoom](./sales-room) renders this bar above its hero.
 
 ## Props
 
