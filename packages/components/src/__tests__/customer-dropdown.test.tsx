@@ -58,6 +58,14 @@ describe('CustomerDropdown', () => {
     expect(classOf(screen.getByText(alice.name))).toContain('shrink');
   });
 
+  it('keeps the customer overlay out of the tab order and hidden from screen readers', () => {
+    render(ui(props()));
+    fireEvent.click(chip());
+    const overlay = screen.getByTestId('customer-dropdown-overlay');
+    expect(overlay.getAttribute('tabindex')).toBe('-1');
+    expect(overlay.getAttribute('aria-hidden')).toBe('true');
+  });
+
   it('K6 blocks checkout while the customer picker is open, from its search field too', () => {
     const run = vi.fn();
     function Checkout() {

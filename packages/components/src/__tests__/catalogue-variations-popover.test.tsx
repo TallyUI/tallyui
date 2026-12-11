@@ -37,6 +37,14 @@ function mount(props: { variationsStyle?: 'list' | 'popover'; pickAnyOptions?: b
 const variants = (product: object) => wooProductTraits.getVariants!(product, { currency: 'EUR' });
 const press = (testID: string) => fireEvent.click(screen.getByTestId(testID));
 
+it('keeps the variation overlay out of the tab order and hidden from screen readers', () => {
+  mount({ variationsStyle: 'popover' });
+  press('product-tile-Tee');
+  const overlay = screen.getByTestId('variation-popover-overlay');
+  expect(overlay.getAttribute('tabindex')).toBe('-1');
+  expect(overlay.getAttribute('aria-hidden')).toBe('true');
+});
+
 it('K8 blocks checkout while a variation popover is open', () => {
   const run = vi.fn();
   function Checkout() {

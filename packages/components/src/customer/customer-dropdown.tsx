@@ -102,7 +102,9 @@ export function CustomerDropdown({ search, browse, selected, onSelect, onError, 
         {split && reason ? <Text id={hintId} className="hidden">{reason}</Text> : null}
       </View> : trigger}
       <Popover.Portal>
-        <Popover.Overlay style={StyleSheet.absoluteFill} />
+        {/* Hidden from keyboard and screen readers as the menu overlays (#2178): RN-web drops accessibilityElementsHidden, so aria-hidden; focusable={false} for Android. */}
+        <Popover.Overlay testID="customer-dropdown-overlay" style={StyleSheet.absoluteFill}
+          tabIndex={-1} focusable={false} accessible={false} importantForAccessibility="no" aria-hidden accessibilityElementsHidden />
         <Popover.Content testID="customer-dropdown" align="start" sideOffset={4} className="z-50 w-80 rounded-md border border-border bg-popover p-2 shadow-md outline-none">
           <Panel chip={chip} onClose={() => openChange(false)}>
             <Input className="mb-2"><Input.Field accessibilityLabel="Search customers" placeholder="Search Customers" testID="customer-dropdown-search"
