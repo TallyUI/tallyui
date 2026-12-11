@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { AccessibilityInfo, Animated, PanResponder, Platform, Text, View, type GestureResponderEvent,
   type PanResponderCallbacks, type PanResponderGestureState } from 'react-native';
 import { CartLineStrip } from '../cart/cart-line-strip';
@@ -89,6 +89,44 @@ describe('CartLineStrip', () => {
     vi.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(false);
   });
   afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+
+  it('C1: Close follows Edit and Remove on web and closes without editing or removing', async () => {
+    const { onEdit, onRemove } = await strip();
+    click('Edit total of Bag');
+    const buttons = within(screen.getByTestId('cart-line-strip-actions')).getAllByRole('button');
+    expect(buttons.map((button) => button.getAttribute('aria-label'))).toEqual(['Edit Bag', 'Remove Bag', 'Close actions for Bag']);
+    click('Close actions for Bag');
+    expect(screen.getByRole('button', { name: 'Edit total of Bag' }).getAttribute('aria-expanded')).toBe('false');
+    expect(onEdit).not.toHaveBeenCalled();
+    expect(onRemove).not.toHaveBeenCalled();
+  });
+
+  it('C2: Escape closes an open web strip, but another key leaves it open', async () => {
+    await strip();
+    const total = screen.getByRole('button', { name: 'Edit total of Bag' });
+    fireEvent.click(total);
+    fireEvent.keyDown(document, { key: 'a' });
+    expect(total.getAttribute('aria-expanded')).toBe('true');
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(total.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('C3: the iOS strip does not render Close', async () => {
+    const os = Platform.OS;
+    (Platform as { OS: string }).OS = 'ios';
+    try {
+      await strip();
+      click('Edit total of Bag');
+      expect(screen.queryByTestId('cart-line-close')).toBeNull();
+    } finally { (Platform as { OS: string }).OS = os; }
+  });
+
+  it('C4: Escape on a closed strip leaves it closed without starting a spring', async () => {
+    await strip();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.getByRole('button', { name: 'Edit total of Bag' }).getAttribute('aria-expanded')).toBe('false');
+    expect(Animated.spring).not.toHaveBeenCalled();
+  });
 
   it('the Total opens the strip onto Edit and Remove, Remove removes, and the removed row takes no more presses', async () => {
     const { onRemove } = await strip();
