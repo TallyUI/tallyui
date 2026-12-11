@@ -57,20 +57,24 @@ it('labels and test ids', () => {
 
 it('uses the French cancel label when cancelLabel is omitted', () => {
   render(
-    <I18nProvider locale="fr" resources={{ fr: { 'common.cancel': 'Annuler' } }}>
-      <ConfirmDialog {...props} open onConfirm={vi.fn()} />
+    <>
+      <I18nProvider locale="fr" resources={{ fr: { 'common.cancel': 'Annuler' } }}>
+        <ConfirmDialog {...props} open onConfirm={vi.fn()} />
+      </I18nProvider>
       <PortalHost />
-    </I18nProvider>,
+    </>,
   );
   expect(screen.getByTestId('del-cancel').textContent).toBe('Annuler');
 });
 
 it('keeps an explicit cancelLabel under the French provider', () => {
   render(
-    <I18nProvider locale="fr" resources={{ fr: { 'common.cancel': 'Annuler' } }}>
-      <ConfirmDialog {...props} open onConfirm={vi.fn()} cancelLabel="Keep" />
+    <>
+      <I18nProvider locale="fr" resources={{ fr: { 'common.cancel': 'Annuler' } }}>
+        <ConfirmDialog {...props} open onConfirm={vi.fn()} cancelLabel="Keep" />
+      </I18nProvider>
       <PortalHost />
-    </I18nProvider>,
+    </>,
   );
   expect(screen.getByTestId('del-cancel').textContent).toBe('Keep');
 });
