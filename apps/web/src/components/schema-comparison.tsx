@@ -137,7 +137,8 @@ export function SchemaComparison() {
         tabIndex={0}
         role="region"
         aria-label={`${schema.label} ${view === 'schema' ? 'raw API shape' : 'trait mapping'}`}
-        style={{ padding: '12px', maxHeight: '400px', overflow: 'auto' }}
+        // Inset ring: the outer wrapper's overflow: hidden clips an outside focus outline.
+        style={{ padding: '12px', maxHeight: '400px', overflow: 'auto', outlineOffset: '-2px' }}
       >
         {view === 'schema' ? (
           <pre style={{ margin: 0, fontSize: '13px', lineHeight: 1.5 }}>
