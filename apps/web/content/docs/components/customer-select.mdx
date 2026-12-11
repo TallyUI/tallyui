@@ -33,7 +33,7 @@ Requires a `ConnectorProvider` ancestor in the component tree.
 | `onSelect` | `(customer) => void` | required | Called when a customer is tapped |
 | `traits` | `CustomerTraits<Doc>` | from `ConnectorProvider` | Customer traits used to read ids, names and emails; read from the connector context when omitted |
 | `onSearch` | `(query: string) => void` | required | Called when search text changes |
-| `placeholder` | `string` | `'Search customers...'` | Search input placeholder |
+| `placeholder` | `string` | `customer_select.placeholder` ("Search customers...") | Search input placeholder; the default comes from the catalogue |
 | `showSearch` | `boolean` | `true` | Renders the search input; pass `false` when the parent renders its own, as CustomerPicker does |
 | `showAvatar` | `boolean` | `false` | Draws an initials avatar before each row and the selected summary, as v2's cart dropdown |
 | `avatarTone` | `'muted' \| 'primary'` | `'primary'` | The avatar's tone; `'primary'` is v2's look (light initials on a solid primary circle) |
