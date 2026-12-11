@@ -11,6 +11,7 @@ import {
 
 import { useCurrencySymbol, useFormatMoney, useMoneyFormat, minorUnitDigits } from '@tallyui/core';
 import { cn } from '@tallyui/theme';
+import { useT } from '../i18n';
 import { decimalRows, typeDecimal } from '../input/decimal-entry';
 import { Keypad } from '../input/keypad';
 import { draws } from '../lib/draws';
@@ -31,9 +32,9 @@ const AMOUNT_LABEL_ID = 'count-amount-label';
 
 /** The count's result band by variance sign, as v2's (words capitalised as v2's; no icon, TallyUI has no arrow glyphs). */
 const BAND = {
-  bad: { band: 'bg-bad-bg', text: 'text-destructive-text', word: 'Short' },
-  ok: { band: 'bg-ok-bg', text: 'text-ok', word: 'Over' },
-  muted: { band: 'bg-muted', text: 'text-muted-foreground', word: 'Exact' },
+  bad: { band: 'bg-bad-bg', text: 'text-destructive-text', wordKey: 'register_count.short' },
+  ok: { band: 'bg-ok-bg', text: 'text-ok', wordKey: 'register_count.over' },
+  muted: { band: 'bg-muted', text: 'text-muted-foreground', wordKey: 'register_count.exact' },
 } as const;
 
 /** The exact refusal shown when Close is over `varianceThreshold` and the host gives no `approve` (the Front desk, 2026-09-28). */
@@ -110,6 +111,7 @@ async function saving(call: () => Promise<unknown>) {
  * the server flag would otherwise leave a blind count with no gate at all over threshold.
  */
 export function RegisterCount({ register, currency, approve, onPrint, failureText, registerName, description, onCancel, notices, className }: RegisterCountProps) {
+  const t = useT();
   const formatMoney = useFormatMoney();
   const currencySymbol = useCurrencySymbol();
   const { session, expected, blind, varianceThreshold, actions } = register;
@@ -230,7 +232,7 @@ export function RegisterCount({ register, currency, approve, onPrint, failureTex
       void attempt(async () => {
         const result = await approve!({ counted });
         if (!result) {
-          setRefusal('Approval was not granted. The count is unchanged.');
+          setRefusal(t('register_count.approval_not_granted'));
           return;
         }
         // The approval is for the count it was asked with; one edited meanwhile asks again.
@@ -260,7 +262,7 @@ export function RegisterCount({ register, currency, approve, onPrint, failureTex
     <View testID="register-count" className={cn('bg-card flex-1 rounded-md', className)}>
       {/* Pinned above the scroll, as the footer is below it: the way back stays in view while the tiles scroll (v2's dialog header). */}
       <View testID="count-header" className="min-h-11 flex-row items-center gap-3 border-b border-border px-4 py-3">
-        <IconButton testID="count-back" variant="ghost" size="lg" accessibilityLabel="Back to selling" disabled={busy}
+        <IconButton testID="count-back" variant="ghost" size="lg" accessibilityLabel={t('register_count.back_to_selling')} disabled={busy}
           onPress={() => attempt(() => saving(actions.backToSelling))}>
           <ChevronLeftIcon size={18} />
         </IconButton>
@@ -268,13 +270,13 @@ export function RegisterCount({ register, currency, approve, onPrint, failureTex
           <CashRegisterIcon size={18} />
         </View>
         <View className="min-w-0 flex-1">
-          <Text testID="count-title" role="heading" aria-level={2} className="text-lg font-semibold" numberOfLines={1}>{registerName ? `Close ${registerName}` : 'Count the drawer'}</Text>
+          <Text testID="count-title" role="heading" aria-level={2} className="text-lg font-semibold" numberOfLines={1}>{registerName ? t('register_count.title_close', { name: registerName }) : t('register_count.title')}</Text>
           {!!description && <Text testID="count-description" className="text-sm text-muted-foreground" numberOfLines={1}>{description}</Text>}
         </View>
       </View>
       <ScrollView testID="count-scroll" className="flex-1" contentContainerClassName="gap-3 p-4">
         <Label testID="count-amount-label" nativeID={AMOUNT_LABEL_ID}>
-          Cash counted, float included
+          {t('register_count.cash_counted')}
         </Label>
         {/* The region: a blur leaving the field or a key for a target outside it collapses the keypad. */}
         <View ref={regionRef} testID="count-entry" className="gap-3" onBlur={leaveRegion}>
@@ -296,7 +298,7 @@ export function RegisterCount({ register, currency, approve, onPrint, failureTex
               setCashText(value);
             }}
             keyboardType="decimal-pad"
-            accessibilityLabel="Cash counted, float included"
+            accessibilityLabel={t('register_count.cash_counted')}
             accessibilityLabelledBy={AMOUNT_LABEL_ID}
             onBlur={leaveRegion}
             onFocus={() => setKeypadOpen(true)}
@@ -308,28 +310,28 @@ export function RegisterCount({ register, currency, approve, onPrint, failureTex
             <Keypad testID="count" rows={decimalRows(digits, separator)} onPress={pressKey} />
           </View>
         ) : (
-          <Text testID="count-tap-to-change" className="text-muted-foreground">Tap the amount to edit it</Text>
+          <Text testID="count-tap-to-change" className="text-muted-foreground">{t('register_count.tap_to_edit')}</Text>
         )}
         </View>
         {/* v2's result box: Expected, then a tinted band with the word and the unsigned amount. */}
         {!blind && valid && (
           <View testID="count-result" className="overflow-hidden rounded-lg border border-border">
             <View className="min-h-11 flex-row items-center justify-between px-3">
-              <Text className="text-muted-foreground">Expected</Text>
+              <Text className="text-muted-foreground">{t('register_count.expected')}</Text>
               <Text testID="count-expected" className="tabular-nums">{formatMoney({ amount: expected.cash ?? 0, currency })}</Text>
             </View>
             <View testID="count-band" className={cn('min-h-11 flex-row items-center justify-between px-3', BAND[tone].band)}>
-              <Text testID="count-result-word" className={cn('font-semibold', BAND[tone].text)}>{BAND[tone].word}</Text>
+              <Text testID="count-result-word" className={cn('font-semibold', BAND[tone].text)}>{t(BAND[tone].wordKey)}</Text>
               <Text testID="count-variance" className="font-semibold tabular-nums">{formatMoney({ amount: Math.abs(variance), currency })}</Text>
             </View>
           </View>
         )}
         {/* v2's count note, blind or not; the store keeps a blank one as null. */}
-        <Label testID="count-note-label" nativeID="count-note-label">Note</Label>
+        <Label testID="count-note-label" nativeID="count-note-label">{t('register_count.note')}</Label>
         <Input>
           <Input.Field
             testID="count-note"
-            placeholder="Explain any difference"
+            placeholder={t('register_count.note_placeholder')}
             value={note}
             onChangeText={setNote}
             accessibilityLabelledBy="count-note-label"
@@ -343,7 +345,7 @@ export function RegisterCount({ register, currency, approve, onPrint, failureTex
           onPress={() => setNotesOpen(!notesOpen)}
         >
           <View className="text-muted-foreground">{notesOpen ? <ChevronDownIcon size={18} className="text-muted-foreground" /> : <ChevronRightIcon size={18} className="text-muted-foreground" />}</View>
-          <Text>Count by notes and coins</Text>
+          <Text>{t('register_count.by_notes_and_coins')}</Text>
         </Button>
         {notesOpen && (
         <View testID="count-denomination-tiles" className="gap-2">
@@ -357,7 +359,7 @@ export function RegisterCount({ register, currency, approve, onPrint, failureTex
               setCashText(moneyInputText(0, currency, format));
             }}
           >
-            <Text>Clear</Text>
+            <Text>{t('register_count.clear')}</Text>
           </Button>
         </View>
         )}
@@ -371,11 +373,11 @@ export function RegisterCount({ register, currency, approve, onPrint, failureTex
           onPress={() => setTendersOpen(!tendersOpen)}
         >
           <View className="text-muted-foreground">{tendersOpen ? <ChevronDownIcon size={18} className="text-muted-foreground" /> : <ChevronRightIcon size={18} className="text-muted-foreground" />}</View>
-          <Text>Other tenders</Text>
+          <Text>{t('register_count.other_tenders')}</Text>
         </Button>
         )}
         {tendersOpen && otherMethods.map((method) => {
-          const label = `${tenderLabel(method)} counted (${currencySymbol(currency)})`;
+          const label = t('register_count.tender_counted', { tender: tenderLabel(method), symbol: currencySymbol(currency) });
           return (
             <TenderAmountField
               key={method}
@@ -402,14 +404,14 @@ export function RegisterCount({ register, currency, approve, onPrint, failureTex
       {/* Pinned below the scroll, not inside it: at phone height the tiles alone can push these
           past the fold, and the Front desk asked for Close to stay reachable without hunting. */}
       <View className="flex-row justify-end gap-2 border-t border-border p-4">
-        {onCancel && <Button testID="count-cancel" variant="outline" className="min-h-14" disabled={busy} onPress={onCancel}><Text>Cancel</Text></Button>}
+        {onCancel && <Button testID="count-cancel" variant="outline" className="min-h-14" disabled={busy} onPress={onCancel}><Text>{t('common.cancel')}</Text></Button>}
         <Button
           testID="count-close"
           className="min-h-14"
           disabled={!valid || otherTendersInvalid || busy}
           onPress={onClose}
         >
-          <Text>{busy ? 'Closing…' : onPrint ? 'Close & print' : 'Close register'}</Text>
+          <Text>{busy ? t('register_count.closing') : onPrint ? t('register_count.close_and_print') : t('common.close_register')}</Text>
         </Button>
       </View>
     </View>
