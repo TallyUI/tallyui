@@ -156,7 +156,7 @@ export function Cart({ sale, taxLabel, taxDisplay = 'itemized', canEditPrice = f
   // A line's price refused on a popover close (lineCommit="close"), shown under it until that line's next price write.
   const [priceError, setPriceError] = useState<{ lineId: string; message: string } | null>(null);
   // One open form: a line's discount or price, the order's discount (lineId null), a new charge, or a charge's edit.
-  const [openForm, setForm] = useState<{ type: 'discount'; lineId: string | null } | { type: 'price'; lineId: string } | { type: 'charge' }
+  const [openForm, setForm] = useState<{ type: 'discount'; lineId: string | null; focus?: boolean } | { type: 'price'; lineId: string } | { type: 'charge' }
     | { type: 'edit-line'; lineId: string }
     | { type: 'edit-charge'; kind: 'fees' | 'shipping'; id: string } | null>(null);
   // The picker's bill and the stilled tender cart are read-only: no form shows, nor any control that opens one.
@@ -171,10 +171,11 @@ export function Cart({ sale, taxLabel, taxDisplay = 'itemized', canEditPrice = f
   const facts = (sale.capabilities?.orderCreate ?? 1) >= 14 ? sale.capabilities?.customLineFacts : undefined;
   const showOrderDiscount = !readOnly && order.lineItems.length > 0 && (orderActions || (orderDiscountChips && order.discounts.length > 0));
   const showOrderDiscountControl = showOrderDiscount && orderActions;
-  useShortcut('cart.discount', () => setForm({ type: 'discount', lineId: null }), { enabled: showOrderDiscountControl });
+  useShortcut('cart.discount', () => setForm({ type: 'discount', lineId: null, focus: true }), { enabled: showOrderDiscountControl });
   const showCharge = !readOnly && orderActions && chargesOffered;
   const discountForm = (lineId: string | null, title: string) => form?.type === 'discount' && form.lineId === lineId
     ? <DiscountForm key={lineId ?? 'order'} title={title} currency={order.currency} onClose={() => setForm(null)}
+      autoFocus={form.focus === true}
       onApply={(discount) => sale.applyDiscount(lineId, discount)} /> : null;
   const pay = `min-h-12 flex-1 justify-center rounded-md bg-primary px-4 py-3 ${!order.lineItems.length ? 'opacity-50' : ''}`;
   // The Price column folds on a narrow cart or a phone window (v2's rule), in the heads and every line alike.

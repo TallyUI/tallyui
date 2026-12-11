@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { formatMoney } from '@tallyui/core';
 import { CartFoot } from '../cart/cart-foot';
@@ -86,6 +86,22 @@ it('C4b leaves Alt+D alone with orderActions false and an order discount chip', 
   expect(screen.getByRole('button', { name: chip })).toBeTruthy();
   expect(alt('KeyD', 'd')).toBe(true);
   expect(screen.queryByRole('group', { name: 'Order discount' })).toBeNull();
+});
+
+it('(C4c) Alt+D puts the cursor in the order discount amount', () => {
+  render(<SaleHarness>{current => <Cart sale={current} orderActions />}</SaleHarness>, { wrapper: ShortcutProvider });
+  act(() => sale.add(blue, traits));
+  alt('KeyD', 'd');
+  const form = within(screen.getByRole('group', { name: 'Order discount' }));
+  expect(document.activeElement).toBe(form.getByRole('textbox', { name: 'Discount value' }));
+});
+
+it('(C4d) the Order discount button opens the form without focusing it', () => {
+  render(<SaleHarness>{current => <Cart sale={current} orderActions />}</SaleHarness>, { wrapper: ShortcutProvider });
+  act(() => sale.add(blue, traits));
+  fireEvent.click(screen.getByRole('button', { name: 'Order discount' }));
+  const form = within(screen.getByRole('group', { name: 'Order discount' }));
+  expect(document.activeElement).not.toBe(form.getByRole('textbox', { name: 'Discount value' }));
 });
 
 it('C5 leaves Alt+Arrow to a focused field, keeps its focus, and starts a new cart from a sale', () => {

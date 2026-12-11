@@ -182,6 +182,15 @@ describe('DiscountForm autoFocus', () => {
     rerender(tree());
     expect(document.activeElement).toBe(other);
   });
+
+  it('(AF6) autoFocus does not take focus back on an internal state change', () => {
+    render(<><DiscountForm {...props} autoFocus /><input data-testid="other" /></>);
+    const other = screen.getByTestId('other');
+    other.focus();
+    fireEvent.click(screen.getByRole('button', { name: 'Amount' }));
+    expect(screen.getByRole('textbox', { name: 'Discount value' }).getAttribute('placeholder')).toBe('EUR');
+    expect(document.activeElement).toBe(other);
+  });
 });
 
 describe('DiscountForm coupon tab', () => {
