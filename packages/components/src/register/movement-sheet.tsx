@@ -60,7 +60,7 @@ export interface MovementSheetProps {
  * after: a refusal afterwards would mean cash already moved with no record of it. A no-sale
  * hides the amount field, always records zero, and opens the drawer once the row is written.
  * Under the title it shows v2's consequence line (`registerName` · the cash expected in the drawer · the cash after this movement),
- * hidden from a blind cashier, and the amount field carries the currency symbol.
+ * where a blind cashier sees only the register name, and the amount field carries the currency symbol.
  */
 export function MovementSheet({ register, type, currency, registerName, onDone, onOpenChange, onOpenDrawer, reasons, keypad }: MovementSheetProps) {
   const t = useT();
