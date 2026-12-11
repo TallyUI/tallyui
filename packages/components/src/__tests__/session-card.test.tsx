@@ -7,7 +7,7 @@ vi.mock('react-native', async (importOriginal) => {
   const rn = await importOriginal<typeof import('react-native')>();
   const withClass = (Base: React.ElementType) => React.forwardRef((props: { className?: string }, ref) =>
     <Base {...props} ref={ref} dataSet={{ class: props.className }} />);
-  return { ...rn, View: withClass(rn.View) };
+  return { ...rn, View: withClass(rn.View), Text: withClass(rn.Text) };
 });
 
 afterEach(cleanup);
@@ -46,6 +46,9 @@ describe('SessionCard', () => {
     setup();
     const status = screen.getByTestId('session-status');
     expect(status.textContent).toBe('Open · Front');
+    const title = Array.from(status.querySelectorAll('[data-class]')).find((el) => el.textContent === 'Open · Front');
+    expect(title?.getAttribute('data-class')).toContain('text-base');
+    expect(title?.getAttribute('data-class')).not.toContain('text-sm');
     expect(status.querySelector('[aria-hidden]')?.getAttribute('data-class')).toContain('bg-success');
     expect(screen.getByTestId('reports-session-card').textContent).not.toContain('●');
   });

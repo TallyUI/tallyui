@@ -4,7 +4,7 @@ import { useFormatMoney } from '@tallyui/core';
 import { useT } from '../i18n';
 import { Button } from '../ui/button';
 import { ListRow } from '../ui/list-row';
-import { StatusBadge } from '../ui/status-badge';
+import { statusDotVariants } from '../ui/status-badge';
 import { Text } from '../ui/text';
 import type { OpenSessionRow } from './closure-rows';
 
@@ -25,7 +25,7 @@ export interface SessionCardProps {
 
 /**
  * One open or counting till as a reports row (WCPOS v2's closures-room session row): its status as a
- * `StatusBadge` (green Open, amber Counting) and the register name, since when and by whom, the sales
+ * status dot and word (green Open, amber Counting) at the title's size and the register name, since when and by whom, the sales
  * count, the expected drawer for a cashier who may see it, and Print X-report.
  */
 export function SessionCard({ session, currency, timezone, blind, cashierId, onPrintXReport }: SessionCardProps): JSX.Element | null {
@@ -66,8 +66,10 @@ export function SessionCard({ session, currency, timezone, blind, cashierId, onP
           </Button>
         )}
       </>}>
-        <StatusBadge testID="session-status" variant={session.status === 'counting' ? 'warning' : 'ok'}
-          label={`${session.status === 'counting' ? t('register.status_counting') : t('register.status_open')} · ${session.registerName}`} />
+        <View testID="session-status" className="flex-row items-center gap-1.5">
+          <View aria-hidden className={statusDotVariants({ variant: session.status === 'counting' ? 'warning' : 'ok' })} />
+          <Text className="shrink">{`${session.status === 'counting' ? t('register.status_counting') : t('register.status_open')} · ${session.registerName}`}</Text>
+        </View>
         <Text className="text-sm text-muted-foreground">
           {`since ${time.format(new Date(session.openedAt))} · ${session.openedByName ?? 'Cashier'}`}
           {session.sales !== undefined && ` · ${session.sales} ${session.sales === 1 ? 'sale' : 'sales'}`}
