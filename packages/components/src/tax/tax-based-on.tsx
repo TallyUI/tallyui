@@ -125,7 +125,9 @@ export function TaxBasedOn({ derivation, onChangeSetting, onViewAllRates, countr
         <Text className="text-xs text-muted-foreground">▼</Text>
       </Popover.Trigger>
       <Popover.Portal>
-        <Popover.Overlay style={StyleSheet.absoluteFill} />
+        {/* Hidden from keyboard and screen readers as the menu overlays (#2178): RN-web drops accessibilityElementsHidden, so aria-hidden; focusable={false} for Android. */}
+        <Popover.Overlay testID="tax-based-on-overlay" style={StyleSheet.absoluteFill}
+          tabIndex={-1} focusable={false} accessible={false} importantForAccessibility="no" aria-hidden accessibilityElementsHidden />
         <Popover.Content testID="tax-based-on-content" side="top" align="start" sideOffset={4}
           aria-label="Tax based on" aria-labelledby={undefined} aria-describedby={undefined}
           className="max-h-full w-96 max-w-full rounded-md border border-border bg-popover p-2 shadow-md">

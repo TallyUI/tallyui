@@ -772,7 +772,9 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
               <VariationPopoverBlock />
               <Popover.Trigger asChild>{tile}</Popover.Trigger>
               <Popover.Portal>
-                <Popover.Overlay testID="variation-popover-overlay" style={StyleSheet.absoluteFill} />
+                {/* Hidden from keyboard and screen readers as the menu overlays (#2178): RN-web drops accessibilityElementsHidden, so aria-hidden; focusable={false} for Android. */}
+                <Popover.Overlay testID="variation-popover-overlay" style={StyleSheet.absoluteFill}
+                  tabIndex={-1} focusable={false} accessible={false} importantForAccessibility="no" aria-hidden accessibilityElementsHidden />
                 <Popover.Content align="center" sideOffset={4}
                   className="z-50 w-auto max-w-80 rounded-md border border-border bg-popover p-2 shadow-md outline-none">
                   <VariationPicker key={id} title={traits.getName(product)} groups={groups} currency={currency}

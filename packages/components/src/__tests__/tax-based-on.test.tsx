@@ -27,6 +27,13 @@ const state = (n: number) => screen.getByTestId(`tax-based-on-step-${n}`).getAtt
 const step = (n: number) => screen.getByTestId(`tax-based-on-step-${n}`).textContent;
 
 describe('TaxBasedOn', () => {
+  it('keeps the tax overlay out of the tab order and hidden from screen readers', () => {
+    open(base);
+    const overlay = screen.getByTestId('tax-based-on-overlay');
+    expect(overlay.getAttribute('tabindex')).toBe('-1');
+    expect(overlay.getAttribute('aria-hidden')).toBe('true');
+  });
+
   it('K7 blocks checkout while TaxBasedOn is open', () => {
     const run = vi.fn();
     function Checkout() {

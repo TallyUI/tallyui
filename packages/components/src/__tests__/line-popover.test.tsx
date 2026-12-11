@@ -18,6 +18,13 @@ const keys = (...names: string[]) => names.forEach((name) =>
   fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name })));
 const physical = (...names: string[]) => names.forEach((key) => act(() => { fireEvent.keyDown(document, { key }); }));
 
+it('keeps the quantity overlay out of the tab order and hidden from screen readers', () => {
+  open({ kind: 'quantity' });
+  const overlay = screen.getByTestId('quantity-popover-overlay');
+  expect(overlay.getAttribute('tabindex')).toBe('-1');
+  expect(overlay.getAttribute('aria-hidden')).toBe('true');
+});
+
 it('types a whole quantity on the keypad and Apply writes it, from a named dialog that takes focus', () => {
   const onApply = open({ kind: 'quantity' });
   const dialog = screen.getByRole('dialog', { name: 'Quantity for Shirt' });

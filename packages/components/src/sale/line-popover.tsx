@@ -130,7 +130,9 @@ export function LinePopover({ kind, lineName, currency, value, onApply, quickDis
       <Text className={cn('text-sm tabular-nums text-foreground', textClassName)}>{format(value)}</Text>
     </Popover.Trigger>
     {mounted ? <Popover.Portal forceMount>
-      <Popover.Overlay testID={`${kind}-popover-overlay`} style={StyleSheet.absoluteFill} />
+      {/* Hidden from keyboard and screen readers as the menu overlays (#2178): RN-web drops accessibilityElementsHidden, so aria-hidden; focusable={false} for Android. */}
+      <Popover.Overlay testID={`${kind}-popover-overlay`} style={StyleSheet.absoluteFill}
+        tabIndex={-1} focusable={false} accessible={false} importantForAccessibility="no" aria-hidden accessibilityElementsHidden />
       <Popover.Content forceMount testID={`${kind}-popover`} align={price ? 'end' : 'start'} sideOffset={4}
         aria-labelledby={titleId} aria-describedby={undefined} onEscapeKeyDown={() => { discard.current = true; }}
         pointerEvents={open ? 'auto' : 'none'}>
