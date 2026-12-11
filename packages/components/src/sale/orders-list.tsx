@@ -175,7 +175,9 @@ export function OrderSyncNotices({ order, stuck, children, retryLabel }: OrderSy
         ? t('orders.customer_field_not_sent', { field: warning.field })
         : t('orders.payment_reference_not_kept')}
     </Text>)}
+    {/* A note that went below order.create 7 (ADR-083 condition 2); the receipt says the same sentence. */}
     {noteDelivery(order) === 'not_sent' ? <Text testID={`order-note-not-sent-${order.id}`} className="text-foreground">{t('common.note_not_sent')}</Text> : null}
+    {/* A sale's tax ids or custom fields that went below order.create 12 (ADR-092 condition 1). */}
     {extras.taxIds ? <Text testID={`order-tax-ids-not-sent-${order.id}`} className="text-foreground">{t('orders.tax_ids_not_sent')}</Text> : null}
     {extras.meta ? <Text testID={`order-meta-not-sent-${order.id}`} className="text-foreground">{t('orders.meta_not_sent')}</Text> : null}
     {extras.skuLineIds.length ? <Text testID={`order-sku-not-sent-${order.id}`} className="text-foreground">
@@ -183,6 +185,7 @@ export function OrderSyncNotices({ order, stuck, children, retryLabel }: OrderSy
         names: order.lines.filter((line) => ids.includes(line.id)).map((line) => line.name).join(', '),
       }))(extras.skuLineIds)}
     </Text> : null}
+    {/* A custom line's virtual or downloadable fact that went below order.create 14 (ADR-099). */}
     {extras.virtualLineIds.length ? <Text testID={`order-virtual-not-sent-${order.id}`} className="text-foreground">
       {t('orders.virtual_not_sent', { names: order.lines.filter((line) => extras.virtualLineIds.includes(line.id)).map((line) => line.name).join(', ') })}
     </Text> : null}
