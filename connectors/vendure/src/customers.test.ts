@@ -296,7 +296,7 @@ describe('Vendure customers', () => {
       vi.spyOn(globalThis, 'fetch').mockRejectedValueOnce(new TypeError('Failed to fetch'));
       const result = call();
       await expect(result).rejects.toBeInstanceOf(CustomerServiceError);
-      await expect(result).rejects.toMatchObject({ code: 'network', message: 'Failed to fetch' });
+      await expect(result).rejects.toMatchObject({ code: 'network', message: 'No response from the store' });
     });
 
     it('preserves FORBIDDEN as status 403 when the administrator probe succeeds', async () => {
