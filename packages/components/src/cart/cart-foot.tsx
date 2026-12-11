@@ -4,6 +4,7 @@ import * as React from 'react';
 import { Platform, Pressable, Text, View } from 'react-native';
 import { useFormatMoney, type Money } from '@tallyui/core';
 import { cn } from '@tallyui/theme';
+import { useT } from '../i18n';
 import { spacePressProps } from '../lib/space-press';
 import { useShortcut, type ShortcutId } from '../shell/shortcuts';
 import { CartNoteRow } from './cart-note-row';
@@ -32,8 +33,6 @@ export interface CartFootProps {
   className?: string;
 }
 
-const MENU_LABEL = 'More actions';
-
 function ActionShortcut({ shortcut, run }: { shortcut: ShortcutId; run: () => void }) {
   useShortcut(shortcut, run);
   return null;
@@ -48,6 +47,7 @@ function ActionShortcut({ shortcut, run }: { shortcut: ShortcutId; run: () => vo
  * ```
  */
 export function CartFoot({ total, onCheckout, more, actions = [], note, disabled = false, locale, className }: CartFootProps) {
+  const t = useT();
   const items = more ? [more, ...actions] : actions;
   const direct = more !== undefined && actions.length === 0;
   const formatMoney = useFormatMoney();
@@ -78,7 +78,7 @@ export function CartFoot({ total, onCheckout, more, actions = [], note, disabled
         run={() => { setOpen(false); action.onPress(); }} /> : null)}
       {note ? <CartNoteRow text={note.text} onPress={note.onPress} /> : null}
       {menuOpen && items.length > 0 ? (
-        <View ref={menu} role="menu" aria-label={MENU_LABEL} testID="cart-foot-menu"
+        <View ref={menu} role="menu" aria-label={t('pos_cart.more_actions')} testID="cart-foot-menu"
           className="rounded-md border border-border bg-card p-1">
           {items.map((action, index) => {
             const run = () => { setOpen(false); action.onPress(); };
@@ -91,7 +91,7 @@ export function CartFoot({ total, onCheckout, more, actions = [], note, disabled
       ) : null}
       <View className="flex-row gap-3">
         {items.length > 0 ? (
-          <Pressable ref={trigger} accessibilityRole="button" accessibilityLabel={direct ? more.label : MENU_LABEL}
+          <Pressable ref={trigger} accessibilityRole="button" accessibilityLabel={direct ? more.label : t('pos_cart.more_actions')}
             aria-haspopup={direct ? 'dialog' : 'menu'} aria-expanded={direct ? undefined : menuOpen} testID="cart-foot-more"
             onPress={() => direct ? more.onPress() : setOpen((value) => !value)}
             className="h-11 w-11 self-center items-center justify-center rounded-md border border-border bg-card">

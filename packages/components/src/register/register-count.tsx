@@ -315,7 +315,7 @@ export function RegisterCount({ register, currency, approve, onPrint, failureTex
         </Input>
         {keypadOpen ? (
           <View testID="count-keypad">
-            <Keypad testID="count" rows={decimalRows(digits, separator)} onPress={pressKey} />
+            <Keypad testID="count" rows={decimalRows(t, digits, separator)} onPress={pressKey} />
           </View>
         ) : (
           <Text testID="count-tap-to-change" className="text-muted-foreground">{t('register_count.tap_to_edit')}</Text>
