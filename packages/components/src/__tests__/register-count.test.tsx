@@ -24,6 +24,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MoneyFormatProvider } from '@tallyui/core';
 import type { PosOrderPayment } from '@tallyui/pos';
 import { APPROVAL_REQUIRED_TEXT, RegisterCount, type RegisterCountProps } from '../register/register-count';
+import { Text } from '../ui/text';
 import { createRegisterDb, RegisterHarness, seedSession, type RegisterDb } from './register-harness';
 
 // react-native-web atomizes className into hashed classes, so copy it to a data attribute (the result band's tone and word colour).
@@ -78,6 +79,29 @@ const openTiles = () => fireEvent.click(screen.getByTestId('count-denominations'
 const openTenders = async () => fireEvent.click(await screen.findByTestId('count-other-tenders'));
 const amount = () => (screen.getByTestId('count-amount') as HTMLInputElement).value;
 const key = (name: string) => fireEvent.click(screen.getByTestId(`count-key-${name}`));
+
+describe('notices', () => {
+  it('omits the wrapper without notices', async () => {
+    await renderCounting();
+    expect(screen.queryByTestId('count-notices')).toBeNull();
+  });
+
+  it('renders both notices after denominations and before Close', async () => {
+    await renderCounting(undefined, undefined, {
+      notices: <><Text testID="n1">2 records not yet on the server</Text><Text testID="n2">1 cart still open</Text></>,
+    });
+    const notices = screen.getByTestId('count-notices');
+    expect(notices.contains(screen.getByText('2 records not yet on the server'))).toBe(true);
+    expect(notices.contains(screen.getByText('1 cart still open'))).toBe(true);
+    expect(screen.getByTestId('count-denominations').compareDocumentPosition(notices) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(notices.compareDocumentPosition(closeButton()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('renders notices during a blind count', async () => {
+    await renderCounting({ blind: true }, undefined, { notices: <Text>1 cart still open</Text> });
+    expect(screen.getByTestId('count-notices').textContent).toBe('1 cart still open');
+  });
+});
 
 it('titles the count "Count the drawer" without a register name, and shows no description', async () => {
   await renderCounting();
