@@ -10,6 +10,10 @@ import { RecountSheet, type RecountSheetProps } from '../register/recount-sheet'
 import { createRegisterDb, RegisterHarness, seedSession, type RegisterDb } from './register-harness';
 
 const fr = { fr: {
+  'common.cash': 'Espèces',
+  'register_count.tender_card': 'Carte',
+  'register_count.variance_short': 'en moins',
+  'register_count.variance_over': 'en trop',
   'closure_sheet.title': 'Caisse fermée',
   'closure_sheet.approval_unverified': 'Approbation pas encore vérifiée par le magasin',
   'closure_sheet.note': 'Remarque · {note}',
@@ -75,7 +79,7 @@ describe('RecountSheet in French', () => {
   it('labels the count fields, reason, offline message and idle action', () => {
     showRecount({ online: false });
     expect(screen.getByText('Recomptage')).toBeTruthy();
-    expect(screen.getByTestId('recount-tender-cash-label').textContent).toBe('Montant compté pour Cash (€)');
+    expect(screen.getByTestId('recount-tender-cash-label').textContent).toBe('Montant compté pour Espèces (€)');
     expect(screen.getByTestId('recount-denominations').textContent).toBe('Compter par billets et pièces');
     expect(screen.getByText('Motif du recomptage')).toBeTruthy();
     const reason = screen.getByRole('textbox', { name: 'Motif du recomptage' });
@@ -164,7 +168,9 @@ describe('ClosureSheet in French', () => {
     </I18nProvider>);
     expect((await screen.findByTestId('closure-title')).textContent).toBe('Caisse fermée');
     expect(screen.getByTestId('closure-number').textContent).toBe('Clôture n° 1');
-    expect(screen.getByTestId('closure-variance-eyebrow').textContent).toBe('Écart · short');
+    expect(screen.getByTestId('closure-variance-eyebrow').textContent).toBe('Écart · en moins');
+    expect(screen.getByText('Carte')).toBeTruthy();
+    expect(screen.getByTestId('closure-variance-external').textContent).toBe('€22.00 en trop');
     expect(screen.getByText('Compté')).toBeTruthy();
     expect(screen.getByText('Attendu')).toBeTruthy();
     expect(screen.getByTestId('closure-counted-external').textContent).toBe('Compté : €22.00');

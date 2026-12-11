@@ -11,7 +11,7 @@ import { Button } from '../ui/button';
 import { DialogDescription, DialogTitle } from '../ui/dialog';
 import { createSvgIcon } from '../ui/icon/svg-icon';
 import { Text } from '../ui/text';
-import { tenderLabel } from './register-count';
+import { tenderText } from './register-count';
 
 /** The panel header's register mark (v2 `ToneDisc icon="register"`). */
 export const RegisterIcon = createSvgIcon('RegisterIcon', () => (
@@ -200,7 +200,7 @@ export function RegisterSideLedger({ terms, blind, currency }: FiguresProps) {
         <View testID="register-panel-other-tenders">
           <Text className="text-muted-foreground text-sm font-semibold">{t('register_panel.other_tenders')}</Text>
           {others.map(([method, term]) => (
-            <Line key={method} label={`${tenderLabel(method)} · ${term.count}`} amount={money(term.amountMinor)} />
+            <Line key={method} label={`${tenderText(method, t)} · ${term.count}`} amount={money(term.amountMinor)} />
           ))}
         </View>
       )}

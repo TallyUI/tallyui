@@ -4,7 +4,7 @@ import { minorUnitDigits, useFormatMoney, type Correction } from '@tallyui/core'
 import { countVariance, settledOf, varianceText, type StoreClosureState } from '@tallyui/pos';
 import { useT } from '../i18n';
 import { errorText } from '../lib/error-text';
-import { tenderLabel, varianceWord } from '../register/register-count';
+import { tenderText, varianceWord } from '../register/register-count';
 import { Button } from '../ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../ui/dialog';
 import { Notice } from '../ui/notice';
@@ -54,7 +54,7 @@ export function ClosurePanel({ state, currency, online, onRecount, onPrint, onCl
   if (closure && settled && settled.touched.size > 0) {
     const recorded = closure.counted?.cash ?? 0;
     const recordedVariance = closure.variance?.cash ?? countVariance(recorded, closure.expected?.cash ?? 0);
-    const result = varianceText(recordedVariance, digits, formatMajor, varianceWord);
+    const result = varianceText(recordedVariance, digits, formatMajor, (key) => varianceWord(key, t));
     const recounts = corrections.filter((correction) => correction.type === 'recount').length;
     notice = recounts > 0
       ? t('closure_panel.settled_recounts', { count: recounts, recorded: money(recorded), result, settled: money(settled.counted.cash ?? 0) })
@@ -97,7 +97,7 @@ export function ClosurePanel({ state, currency, online, onRecount, onPrint, onCl
                 const countedMinor = settled.counted.cash ?? 0;
                 const expectedMinor = settled.expected.cash ?? 0;
                 const varianceMinor = settled.variance.cash ?? countVariance(countedMinor, expectedMinor);
-                const word = varianceWord(varianceMinor === 0 ? 'register.exact' : varianceMinor < 0 ? 'register.short' : 'register.over');
+                const word = varianceWord(varianceMinor === 0 ? 'register.exact' : varianceMinor < 0 ? 'register.short' : 'register.over', t);
                 const signed = varianceMinor < 0 ? `−${money(Math.abs(varianceMinor))}` : varianceMinor > 0 ? `+${money(varianceMinor)}` : money(0);
                 const tone = varianceMinor < 0 ? 'text-destructive' : varianceMinor > 0 ? 'text-success' : 'text-foreground';
                 return (
@@ -125,10 +125,10 @@ export function ClosurePanel({ state, currency, online, onRecount, onPrint, onCl
                 const varianceMinor = settled.variance[tender] ?? countVariance(countedMinor, expectedMinor);
                 return (
                   <View key={tender} className="gap-1">
-                    <Text className="text-muted-foreground text-xs font-semibold">{tenderLabel(tender)}</Text>
+                    <Text className="text-muted-foreground text-xs font-semibold">{tenderText(tender, t)}</Text>
                     <Text testID={`closure-panel-counted-${tender}`} className="min-h-11 tabular-nums">{t('closure_panel.counted_amount', { amount: money(countedMinor) })}</Text>
                     <Text testID={`closure-panel-expected-${tender}`} className="min-h-11 tabular-nums">{t('closure_panel.expected_amount', { amount: money(expectedMinor) })}</Text>
-                    <Text testID={`closure-panel-variance-${tender}`} className="min-h-11 tabular-nums">{varianceText(varianceMinor, digits, formatMajor, varianceWord)}</Text>
+                    <Text testID={`closure-panel-variance-${tender}`} className="min-h-11 tabular-nums">{varianceText(varianceMinor, digits, formatMajor, (key) => varianceWord(key, t))}</Text>
                   </View>
                 );
               })}

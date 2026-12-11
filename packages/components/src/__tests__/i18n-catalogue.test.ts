@@ -21,9 +21,9 @@ const NOT_KEYS = new Set([
   'sale.checkout', // keyboard shortcut id
   'sale.search', // keyboard shortcut id
   'shortcuts.help', // keyboard shortcut id
-  'register.exact', // variance id, mapped to English by varianceWord (register/register-count.tsx)
-  'register.over', // variance id, mapped to English by varianceWord
-  'register.short', // variance id, mapped to English by varianceWord
+  'register.exact', // variance id, mapped through t by varianceWord (register/register-count.tsx)
+  'register.over', // variance id, mapped through t by varianceWord
+  'register.short', // variance id, mapped through t by varianceWord
   'ui.font', // display-setting id (settings/display-settings.tsx)
   'ui.icons', // display-setting id
   'ui.scale', // display-setting id

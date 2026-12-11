@@ -25,6 +25,9 @@ const lateSale = (id: number, cash: number): Correction => ({
 const money = (minor: number) => formatMoney({ amount: minor, currency: 'EUR' });
 const text = (part: string) => screen.getByTestId(`closure-panel-${part}`).textContent;
 const fr = { fr: {
+  'register_count.tender_card': 'Carte',
+  'register_count.exact': 'Juste',
+  'register_count.variance_short': 'en moins',
   'closure_panel.approved_by': 'Approuvé par {name}',
   'closure_panel.correction_late_movement': 'Mouvement tardif',
   'closure_panel.correction_late_refund': 'Remboursement tardif',
@@ -63,9 +66,11 @@ afterEach(cleanup);
 
 describe('ClosurePanel translations', () => {
   it('renders the title, variance eyebrow and tender labels', () => {
-    setup(state(closure));
+    setup(state({ ...closure, expected: { ...closure.expected, external: 500 } }));
     expect(text('title')).toBe('Clôture n°7');
-    expect(text('variance-eyebrow')).toBe('Écart · short');
+    expect(text('variance-eyebrow')).toBe('Écart · en moins');
+    expect(screen.getByText('Carte')).toBeTruthy();
+    expect(text('variance-card')).toBe('Juste');
     expect(screen.getByText('Compté')).toBeTruthy();
     expect(screen.getByText('Attendu')).toBeTruthy();
     expect(text('counted-card')).toBe(`Montant compté : ${money(5000)}`);
@@ -85,7 +90,7 @@ describe('ClosurePanel translations', () => {
   });
 
   it('interpolates the recorded and settled amounts for one recount, two recounts and a late sale', () => {
-    const recorded = `Enregistré : ${money(9500)} · ${money(500)} short.`;
+    const recorded = `Enregistré : ${money(9500)} · ${money(500)} en moins.`;
     setup(state({ ...closure, corrections: [recount(1, { cash: 10000 })] }));
     expect(text('settled')).toBe(`${recorded} Ajusté à ${money(10000)} après 1 recomptage.`);
     cleanup();

@@ -75,7 +75,7 @@ export function ClosureList({ rows, currency, timezone, now = () => new Date(), 
         counted += figures.counted.cash ?? 0;
         diff += cashDifference(figures);
       }
-      summary = varianceText(diff, digits, formatMajor, varianceWord);
+      summary = varianceText(diff, digits, formatMajor, (key) => varianceWord(key, t));
     }
     return (
       <View testID={`closure-day-${day}`} className="flex-row items-center justify-between bg-muted px-3 py-2">

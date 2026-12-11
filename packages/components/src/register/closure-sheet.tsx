@@ -9,7 +9,7 @@ import { errorText } from '../lib/error-text';
 import { Button } from '../ui/button';
 import { Dialog, DialogContent, DialogTitle } from '../ui/dialog';
 import { Text } from '../ui/text';
-import { tenderLabel, varianceWord } from './register-count';
+import { tenderText, varianceWord } from './register-count';
 
 /**
  * The completion checkmark's entrance: fades and scales in over 180ms unless the platform
@@ -122,6 +122,7 @@ export function ClosureSheet({ register, currency, onPrint, onDone }: ClosureShe
               const varianceMinor = closure.variance.cash ?? countVariance(countedMinor, expectedMinor);
               const word = varianceWord(
                 varianceMinor === 0 ? 'register.exact' : varianceMinor < 0 ? 'register.short' : 'register.over',
+                t,
               );
               const signed =
                 varianceMinor < 0
@@ -160,7 +161,7 @@ export function ClosureSheet({ register, currency, onPrint, onDone }: ClosureShe
               const varianceMinor = closure.variance[method] ?? countVariance(countedMinor, expectedMinor);
               return (
                 <View key={method} className="gap-1">
-                  <Text className="text-muted-foreground text-xs font-semibold">{tenderLabel(method)}</Text>
+                  <Text className="text-muted-foreground text-xs font-semibold">{tenderText(method, t)}</Text>
                   <Text testID={`closure-counted-${method}`} className="min-h-11 tabular-nums">
                     {t('closure_panel.counted_amount', { amount: formatMoney({ amount: countedMinor, currency }) })}
                   </Text>
@@ -172,7 +173,7 @@ export function ClosureSheet({ register, currency, onPrint, onDone }: ClosureShe
                       varianceMinor,
                       digits,
                       (major) => formatMoney({ amount: Math.round(major * 10 ** digits), currency }) ?? '',
-                      varianceWord,
+                      (key) => varianceWord(key, t),
                     )}
                   </Text>
                 </View>

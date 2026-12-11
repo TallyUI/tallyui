@@ -4,7 +4,7 @@ import type { HandoverSlipData } from '@tallyui/pos';
 import { useFormatMoney } from '@tallyui/core';
 import { useT } from '../i18n';
 import { Text } from '../ui/text';
-import { tenderLabel } from './register-count';
+import { tenderText } from './register-count';
 
 export interface HandoverSlipProps {
   /** `handoverSlip(...)`'s result; `document` is not read here (it is what prints). */
@@ -32,7 +32,7 @@ export function HandoverSlip({ slip, currency }: HandoverSlipProps) {
       <Text testID="handover-slip-sales">{t('handover_slip.sales', { count: slip.salesCount })}</Text>
       {Object.entries(slip.expected ?? {}).map(([method, amount]) => (
         <Text key={method} testID={`handover-slip-expected-${method}`} className="tabular-nums">
-          {t('handover_slip.expected_tender', { tender: tenderLabel(method), amount: formatMoney({ amount, currency }) })}
+          {t('handover_slip.expected_tender', { tender: tenderText(method, t), amount: formatMoney({ amount, currency }) })}
         </Text>
       ))}
       {slip.unsentSales > 0 && (

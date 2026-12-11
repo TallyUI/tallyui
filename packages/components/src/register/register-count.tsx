@@ -37,21 +37,29 @@ const BAND = {
   muted: { band: 'bg-muted', text: 'text-muted-foreground', wordKey: 'register_count.exact' },
 } as const;
 
-/** The exact refusal shown when Close is over `varianceThreshold` and the host gives no `approve` (the Front desk, 2026-09-28). */
+/** The exact refusal shown when Close is over `varianceThreshold` and the host gives no `approve` (the Front desk, 2026-09-28).
+ * The English of `register_count.approval_required`, which `RegisterCount` shows. */
 export const APPROVAL_REQUIRED_TEXT = 'Manager approval needed. Ask a manager to approve, or count again.';
 
-/** `varianceText`'s `t`: TallyUI has no i18n system, so this maps its three keys to plain English directly. Shared with `ClosureSheet`. */
-export function varianceWord(key: string): string {
-  if (key === 'register.exact') return 'Exact';
-  if (key === 'register.short') return 'short';
-  return 'over';
+/** `varianceText`'s `t`: maps the three variance ids to catalogue words. */
+export function varianceWord(key: string, t: ReturnType<typeof useT>): string {
+  if (key === 'register.exact') return t('register_count.exact');
+  if (key === 'register.short') return t('register_count.variance_short');
+  return t('register_count.variance_over');
 }
 
 /** Plain-English label for a tender method key: `external` is the till's card tender ('Card');
- * other keys are title-cased. Shared with `ClosureSheet` and `RegisterPanel`. */
+ * other keys are title-cased. Shared with `ClosureSheet` and `RegisterPanel`.
+ * On screen the package uses `tenderText`, which reads the catalogue. */
 export const tenderLabel = (method: string) =>
   new Map([['cash', 'Cash'], ['external', 'Card']]).get(method) ??
   method.charAt(0).toUpperCase() + method.slice(1);
+
+export function tenderText(method: string, t: ReturnType<typeof useT>): string {
+  if (method === 'cash') return t('common.cash');
+  if (method === 'external') return t('register_count.tender_card');
+  return tenderLabel(method);
+}
 
 export interface RegisterCountProps {
   /** `useRegisterSession`'s return value: `expected`, `blind`, `varianceThreshold`, and `backToSelling`/`closeSession`. */
@@ -208,7 +216,7 @@ export function RegisterCount({ register, currency, approve, onPrint, failureTex
       await action();
     } catch (e) {
       // The hook's own gate (by name: components import no class from pos, ADR-064).
-      if (e instanceof Error && e.name === 'RegisterApprovalRequiredError') setRefusal(APPROVAL_REQUIRED_TEXT);
+      if (e instanceof Error && e.name === 'RegisterApprovalRequiredError') setRefusal(t('register_count.approval_required'));
       else if (e instanceof StoreCallFailed) setError(failureText ?? errorText(e.cause));
       else setError(errorText(e));
     } finally {
@@ -224,7 +232,7 @@ export function RegisterCount({ register, currency, approve, onPrint, failureTex
   const onClose = () => {
     setRefusal('');
     if (needsApproval && !approve) {
-      setRefusal(APPROVAL_REQUIRED_TEXT);
+      setRefusal(t('register_count.approval_required'));
       return;
     }
     if (needsApproval) {
@@ -237,7 +245,7 @@ export function RegisterCount({ register, currency, approve, onPrint, failureTex
         }
         // The approval is for the count it was asked with; one edited meanwhile asks again.
         if (shownCount.current !== asked) {
-          setRefusal(APPROVAL_REQUIRED_TEXT);
+          setRefusal(t('register_count.approval_required'));
           return;
         }
         const { approvedBy, approvedByName, approval, approvedVariance } = result;
@@ -377,7 +385,7 @@ export function RegisterCount({ register, currency, approve, onPrint, failureTex
         </Button>
         )}
         {tendersOpen && otherMethods.map((method) => {
-          const label = t('register_count.tender_counted', { tender: tenderLabel(method), symbol: currencySymbol(currency) });
+          const label = t('register_count.tender_counted', { tender: tenderText(method, t), symbol: currencySymbol(currency) });
           return (
             <TenderAmountField
               key={method}
