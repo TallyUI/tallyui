@@ -6,9 +6,6 @@ import { Button } from '../ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../ui/dialog';
 import { Text } from '../ui/text';
 
-/** `{n} {one}` or `{n} {other}`; shared with `HandoverSlip`, not exported from the package. */
-export const countLine = (n: number, one: string, other: string) => `${n} ${n === 1 ? one : other}`;
-
 const WARNING_KEYS = {
   unsentSales: 'switch_confirm.unsent_sales',
   unsentTillUpdates: 'switch_confirm.unsent_till_updates',
