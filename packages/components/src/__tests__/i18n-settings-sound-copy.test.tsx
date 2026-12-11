@@ -53,6 +53,6 @@ it('renders French text and accessible names for barcode sound settings', () => 
     expect(screen.getByTestId(`barcode-sound-preview-failure-${theme}`).getAttribute('aria-label')).toBe('Écouter le son d’échec');
   }
   expect(screen.getByTestId('barcode-sound-preview-volume').getAttribute('aria-label')).toBe('Écouter le son de réussite');
-  expect(screen.getByTestId('barcode-sound-volume').getAttribute('aria-label')).toBe('Volume (fr)');
+  expect(screen.getByRole('slider', { name: 'Volume (fr)' })).toBeTruthy();
   expect(screen.getByText('Volume (fr)')).toBeTruthy();
 });

@@ -58,7 +58,7 @@ describe('CatalogueSettingsForm', () => {
     expect(auto.onGridColumnsChange).toHaveBeenLastCalledWith(4);
     cleanup();
     const four = show({ gridColumns: 4 });
-    const slider = screen.getByRole('slider');
+    const slider = screen.getByRole('slider', { name: 'Tile Size' });
     expect(slider.getAttribute('aria-valuenow')).toBe('4');
     expect(slider.getAttribute('aria-valuemin')).toBe('2');
     expect(slider.getAttribute('aria-valuemax')).toBe('8');
