@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { cn } from '@tallyui/theme';
 import { resolvePrice, useProductStock, useStockOverlaid, useStockOverlayAsOf, type ProductTraits, type ProductCategory, type VariantSummary } from '@tallyui/core';
@@ -32,6 +32,9 @@ import { usePointer } from '../scale/use-pointer';
 
 // ProductTable's add column (product-table.tsx ACTION_WIDTH), so a variant row's + sits under its parent row's +.
 const VARIANT_ADD_WIDTH = 56;
+
+// Reports kept for the query prop's echo check; a host that never echoes cannot grow the list past this.
+const MAX_UNECHOED_QUERIES = 32;
 
 // Below either number the window is a phone (v2 packages/components/src/lib/device.ts:15-24), and the search
 // field is not capped: v2 caps it only at wide widths (packages/components/src/page-bar/index.tsx:138-139).
@@ -96,7 +99,7 @@ function VariationPopoverBlock() {
 }
 
 export function Catalogue<Doc>({ products, traits, currency, onSelect, statusText, statusAccessory, searchAccessory, lastSyncedAt, loading, pullError, lastStockCheckAt, hour12, minCodeLength, codePrefix, codeSuffix, onCodeMiss,
-  viewState, defaultViewState, loadViewState, saveViewState, onViewStateError, onStateChange, showViewToggle = false, items, onQueryChange, onResultsChange, showCategoryNav = false, categoryBrowse = 'chips', categories, pickAnyOptions = false,
+  viewState, defaultViewState, loadViewState, saveViewState, onViewStateError, onStateChange, showViewToggle = false, items, query: queryProp, onQueryChange, onResultsChange, showCategoryNav = false, categoryBrowse = 'chips', categories, pickAnyOptions = false,
   cartLines, showFilterBar = false, filterChips = ['inStock'], inStockKeepsBackorder = false, termPills = false, termPicks: termPicksProp, onTermPicksChange,
   filterBarAccessory, filterBarWrap, filterChipIcon, filterGroupIcon, footer,
   filterChipMenu, filterGroupMenu,
@@ -161,6 +164,16 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
   categories?: ProductCategory[];
   /** App-filtered, sorted list shown as given; products still drives scanning and variant choices. */
   items?: Doc[];
+  /** Sets the search from outside, e.g. a saved filter button that carries a search, or a scanned code the app caught outside the box.
+   * When it changes to a value that is not an echo of `onQueryChange`, the box shows it and the search filters by it at once (no
+   * debounce, a pending keystroke dropped, no `onQueryChange` call); a non-empty value leaves an open category level, as typing does.
+   * An echo is a value Catalogue reported and the prop has not yet passed back. Echoes must arrive in report order, as a React state
+   * setter delivers them: a host that reorders them, or skips some (useDeferredValue, startTransition), can have an outside set taken
+   * for an echo. A report equal to the prop while nothing is in flight expects no echo, and without `onQueryChange` nothing is
+   * reported, so every change of `query` is an outside set. Store every `onQueryChange` value in it verbatim: a host that trims or
+   * maps the text fights the cashier, and one that never stores it cannot set the same search twice in a row, because an unchanged
+   * prop is not a change. Undefined: Catalogue keeps its own search. */
+  query?: string;
   /** Search text on every input change, and `''` when Enter selects a matching code, for apps that filter items themselves.
    * With `searchDebounceMs`, after the debounce; a cleared box and an Enter selection report at once. */
   onQueryChange?: (query: string) => void;
@@ -329,8 +342,19 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
     (header.current as unknown as HTMLElement | null)?.querySelector<HTMLElement>('[role="searchbox"]')?.focus();
   });
   // draft is the input's text; query is the committed search, searchDebounceMs after the last keystroke.
-  const [draft, setDraft] = useState('');
-  const [query, setQuery] = useState('');
+  const [draft, setDraft] = useState(queryProp ?? '');
+  const [query, setQuery] = useState(queryProp ?? '');
+  // Search text reported through onQueryChange that the query prop has not echoed yet, oldest first.
+  const unechoed = useRef<string[]>([]);
+  const reportQuery = (text: string) => {
+    // Without a callback nothing is reported, so no echo will come.
+    if (latestOnQueryChange.current === undefined) return;
+    // With no report in flight, storing the current prop value won't change it.
+    if (unechoed.current.length === 0 && text === seenQueryProp.current) return;
+    unechoed.current = [...unechoed.current, text].slice(-MAX_UNECHOED_QUERIES);
+  };
+  // The query prop as last seen, so the effect below acts only on a change.
+  const seenQueryProp = useRef(queryProp);
   const pendingQuery = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(pendingQuery.current), []);
   const [allOpen, setAllOpen] = useState(false);
@@ -342,6 +366,20 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
   // The deal runs a back after its gather: the latest one, so a change made in the gather (the view) is kept.
   const latestBack = useRef(back);
   latestBack.current = back;
+  const latestLevel = useRef(level);
+  latestLevel.current = level;
+  useLayoutEffect(() => {
+    if (queryProp === seenQueryProp.current) return;
+    seenQueryProp.current = queryProp;
+    if (queryProp === undefined) return;
+    // Echoes arrive in report order: this one settles every older report too.
+    const echoed = unechoed.current.indexOf(queryProp);
+    if (echoed !== -1) { unechoed.current = unechoed.current.slice(echoed + 1); return; }
+    clearTimeout(pendingQuery.current);
+    setDraft(queryProp);
+    setQuery(queryProp);
+    if (latestLevel.current && queryProp.trim() !== '') latestBack.current();
+  }, [queryProp]);
   const atRoot = browsing && !activeCategory && !allOpen && !query.trim()
     && categoryList.some((category) => (counts.get(category.id) ?? 0) > 0);
   const [scannerOpen, setScannerOpen] = useState(false);
@@ -609,17 +647,17 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
     setDraft(text);
     clearTimeout(pendingQuery.current);
     // A cleared box never waits.
-    if (!searchDebounceMs || text === '') { setQuery(text); onQueryChange?.(text); }
-    else pendingQuery.current = setTimeout(() => { setQuery(text); latestOnQueryChange.current?.(text); }, searchDebounceMs);
+    if (!searchDebounceMs || text === '') { setQuery(text); reportQuery(text); onQueryChange?.(text); }
+    else pendingQuery.current = setTimeout(() => { setQuery(text); reportQuery(text); latestOnQueryChange.current?.(text); }, searchDebounceMs);
   }} placeholder={t('pos_products.search_or_scan')} autoFocus
     onSubmitEditing={() => {
       const code = stripCodeAffixes(draft.trim(), codePrefix, codeSuffix);
       // Affixes came off and nothing gets selected: search for the stripped code, as v2's guardedSetSearch(code).
       const affixed = code !== draft.trim();
-      const showCode = () => { clearTimeout(pendingQuery.current); setDraft(code); setQuery(code); onQueryChange?.(code); };
+      const showCode = () => { clearTimeout(pendingQuery.current); setDraft(code); setQuery(code); reportQuery(code); onQueryChange?.(code); };
       if (minCodeLength && code.length < minCodeLength) { if (affixed) showCode(); return; }
       const entry = findEntryByCode(entries, code);
-      if (entry) { clearTimeout(pendingQuery.current); select(entry); setDraft(''); setQuery(''); onQueryChange?.(''); }
+      if (entry) { clearTimeout(pendingQuery.current); select(entry); setDraft(''); setQuery(''); reportQuery(''); onQueryChange?.(''); }
       else { if (affixed) showCode(); if (code) onCodeMiss?.(code); }
     }} />;
   const levelItems = level && results.length > 0 ? [LEVEL_PARENT, ...results] : results;

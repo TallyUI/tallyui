@@ -452,6 +452,13 @@ describe('Cart', () => {
     expect(screen.queryByTestId('price-popover-done')).toBeNull();
   });
 
+  it('S4: the Subtotal cell shows quantity times unit price before discounts', () => {
+    render(<SaleHarness capabilities={{ orderCreate: 2 }}>{(sale) => <Cart sale={sale} columns={{ subtotal: { show: true } }} />}</SaleHarness>);
+    act(() => { sale.add(blue, traits); sale.add(blue, traits); });
+    discount('Order discount', 'Amount', '0.50');
+    expect(screen.getByTestId('cart-line-subtotal').textContent).toBe(money(2500));
+  });
+
   it('renders lines with their display amount, each discount chip with its own display amount, and the order chip with orderDiscountMinor', () => {
     render(<SaleHarness capabilities={{ orderCreate: 2 }}>{(sale) => <Cart sale={sale} />}</SaleHarness>);
     act(() => { sale.add(blue, traits); sale.add(blue, traits); });

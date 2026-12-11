@@ -17,6 +17,9 @@ export interface CartLineProps extends Omit<HStackProps, 'children'> {
    * `columns.price.onSale` is not false), and in the Regular Price column. */
   regularUnitPrice?: Money;
   lineTotal: Money;
+  /** The Subtotal column's figure: quantity × unit price before discounts (Cart passes the line's display amount).
+   * Without it the Subtotal cell shows "—". */
+  lineSubtotal?: Money;
   /** Show the Price column (default true); the Cart passes false on a narrow cart or a phone, as CartColumnHeads does. */
   showPrice?: boolean;
   /** Replaces the quantity's text, e.g. a LinePopover that edits it (Cart's `lineEditor="popover"`). */
@@ -50,7 +53,7 @@ export interface CartLineProps extends Omit<HStackProps, 'children'> {
  * <CartLine name="Coffee" quantity={2} unitPrice={unitPrice} lineTotal={lineTotal} />
  * ```
  */
-export function CartLine({ name, attributes, quantity, unitPrice, regularUnitPrice, lineTotal, showPrice = true, quantitySlot, priceSlot,
+export function CartLine({ name, attributes, quantity, unitPrice, regularUnitPrice, lineTotal, lineSubtotal, showPrice = true, quantitySlot, priceSlot,
   columns, sku, imageUrl, onSplit, picking = false, locale, className, wrapTotal, ...props }: CartLineProps) {
   const formatMoney = useFormatMoney();
   const t = useT();
@@ -88,6 +91,9 @@ export function CartLine({ name, attributes, quantity, unitPrice, regularUnitPri
     regularPrice: <View key="regularPrice" className={CART_COLUMNS.regularPrice.cell}>
       <Text testID="cart-line-regular-price" className="text-right text-sm tabular-nums text-muted-foreground">
         {formatMoney(regularUnitPrice && sameCurrency ? regularUnitPrice : unitPrice, locale) ?? '—'}</Text>
+    </View>,
+    subtotal: <View key="subtotal" className={CART_COLUMNS.subtotal.cell}>
+      <Text testID="cart-line-subtotal" className="text-right text-sm tabular-nums">{(lineSubtotal && formatMoney(lineSubtotal, locale)) ?? '—'}</Text>
     </View>,
     total: <View key="total" className={CART_COLUMNS.total.cell}>
       <Text className="text-right text-sm font-semibold tabular-nums">{formatMoney(lineTotal, locale) ?? '—'}</Text>

@@ -29,6 +29,7 @@
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { ApprovalNeeded, DrawerTerms, RegisterSession } from '@tallyui/pos';
+import { closeSession, writeClosure } from '@tallyui/pos';
 import { useT } from '../i18n';
 import { RegisterPanel, type RegisterPanelProps } from '../register/register-panel';
 import { describeSession, RegisterSideLedger } from '../register/register-side-sheet';
@@ -727,4 +728,68 @@ it('K14: a paid in does not call onOpenDrawer', async () => {
     expect(rows).toHaveLength(1);
   });
   expect(onOpenDrawer).not.toHaveBeenCalled();
+});
+
+async function writeLastClosure(cash: number) {
+  const closed = await closeSession(db.register_sessions, sessionId, { counted: { cash } });
+  await writeClosure({
+    closures: db.closures, register: db.register_sessions, storeKey: 'store', session: closed, counted: cash,
+    otherTenders: {}, movements: [], orders: [], softwareVersion: '1.0.0',
+  });
+  return (await db.closures.find().exec())[0]!.toJSON();
+}
+
+it("LC1 shows the last closure's number, date, count and Exact", async () => {
+  const c = await writeLastClosure(10000);
+  expect(c.variance.cash, JSON.stringify({ expected: c.expected, variance: c.variance })).toBe(0);
+  await renderPanel();
+  const detail = (await screen.findByTestId('register-panel-last-closure-detail')).textContent;
+  expect(detail).toContain(`Closure ${c.number}`);
+  expect(detail).toContain(new Date(c.closed_at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }));
+  expect(detail).toContain('100.00');
+  expect(detail).toContain('Exact');
+  expect(detail).not.toMatch(/Short|Over/);
+  expect(screen.getByTestId('register-panel-last-closure').textContent).toContain('Last closure');
+});
+
+it('LC2 says Short when the count was under', async () => {
+  const c = await writeLastClosure(9500);
+  expect(c.variance.cash).toBeLessThan(0);
+  await renderPanel();
+  const detail = (await screen.findByTestId('register-panel-last-closure-detail')).textContent;
+  expect(detail).toContain('95.00');
+  expect(detail).toContain('Short');
+});
+
+it('LC3 says Over when the count was over', async () => {
+  const c = await writeLastClosure(10500);
+  expect(c.variance.cash).toBeGreaterThan(0);
+  await renderPanel();
+  const detail = (await screen.findByTestId('register-panel-last-closure-detail')).textContent;
+  expect(detail).toContain('105.00');
+  expect(detail).toContain('Over');
+});
+
+it('LC4 blind shows the number and date but no count or word', async () => {
+  const c = await writeLastClosure(9500);
+  await renderPanel({ blind: true });
+  const detail = (await screen.findByTestId('register-panel-last-closure-detail')).textContent;
+  expect(detail).toContain(`Closure ${c.number}`);
+  expect(detail).toContain(new Date(c.closed_at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }));
+  expect(detail).not.toContain('95.00');
+  expect(detail).not.toMatch(/Short|Over|Exact/);
+});
+
+it('LC5 keeps the previous closure while a new session is open', async () => {
+  const c = await writeLastClosure(10000);
+  await seedSession(db);
+  await renderPanel();
+  await waitFor(() => expect(screen.getByTestId('register-panel-close').getAttribute('aria-disabled')).not.toBe('true'));
+  expect((await screen.findByTestId('register-panel-last-closure-detail')).textContent).toContain(`Closure ${c.number}`);
+});
+
+it('LC6 shows no last-closure row before any closure', async () => {
+  await renderPanel();
+  await screen.findByTestId('register-panel-body');
+  expect(screen.queryByTestId('register-panel-last-closure')).toBeNull();
 });
