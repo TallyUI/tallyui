@@ -123,6 +123,7 @@ describe('register views in French', () => {
     const view = render(side(), { wrapper });
     expect((await screen.findByTestId('register-panel-description')).textContent).toBe(`ouverte depuis ${time} · 15 min · Caissier`);
     expect(await screen.findByText('€10.00 · 1 vente')).toBeTruthy();
+    expect(screen.getByTestId('register-panel-amount').textContent).toBe('Caisse');
     expect(screen.getByText('dans le tiroir')).toBeTruthy();
     expect(screen.getByText('Ventes de la session')).toBeTruthy();
     expect(button('Fermer la caisse')).toBe(screen.getByTestId('register-panel-close'));
@@ -130,6 +131,8 @@ describe('register views in French', () => {
     expect((await screen.findByTestId('register-panel-print-error')).textContent).toBe('Échec de l’impression. Réessayez.');
     view.rerender(side({ name: 'Ada Lovelace' }));
     expect(screen.getByTestId('register-panel-opened-by').textContent).toBe(`ouverte à ${time} parAL`);
+    await seedSale('sale-2');
+    expect(await screen.findByText('€20.00 · 2 ventes')).toBeTruthy();
   });
 
   it.each([false, true])('labels the close action when interrupted is %s', async (interrupted) => {

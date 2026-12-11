@@ -5,6 +5,7 @@ import { denominationTotal, RECOUNT_REASON_LIMIT, recountApproval, recountCounte
 
 import type { ApproverCredentials, Cashier, StoreClosure } from '@tallyui/core';
 import { minorUnitDigits, useCurrencySymbol, useMoneyFormat } from '@tallyui/core';
+import { useT } from '../i18n';
 import { moneyInputText, readMoneyText } from '../lib/money-input';
 import { Button } from '../ui/button';
 import { Dialog, DialogContent, DialogTitle } from '../ui/dialog';
@@ -18,15 +19,15 @@ import { tenderLabel } from './register-count';
 
 type Refusal = Extract<RecountResult, { refused: string }>['refused'];
 
-const REFUSAL_TEXT: Record<Refusal, string> = {
-  approval_required: "This recount needs a manager's approval. Enter a manager's username and password.",
-  approval_invalid: 'That username or password is not right.',
-  approval_forbidden: "That account can't approve recounts.",
-  approval_locked: 'Too many wrong passwords. Approval for this account is locked for now; try again later.',
-  invalid: 'The store refused these amounts. Check each one and try again.',
-  not_found: 'This closure is no longer on the store.',
+const REFUSAL_KEYS: Record<Refusal, string> = {
+  approval_required: 'recount_sheet.refusal_approval_required',
+  approval_invalid: 'recount_sheet.refusal_approval_invalid',
+  approval_forbidden: 'recount_sheet.refusal_approval_forbidden',
+  approval_locked: 'recount_sheet.refusal_approval_locked',
+  invalid: 'recount_sheet.refusal_invalid',
+  not_found: 'recount_sheet.refusal_not_found',
 };
-const refusalMessages = new Map(Object.entries(REFUSAL_TEXT));
+const refusalMessages = new Map(Object.entries(REFUSAL_KEYS));
 
 /** The dialog's top and bottom margin at phone height, as `RefundModal`'s. */
 const DIALOG_VERTICAL_MARGIN = 64;
@@ -55,6 +56,7 @@ export interface RecountSheetProps {
  * manage closures, and required otherwise or once the store asks for it (desk Q2).
  */
 export function RecountSheet({ closure, currency, online, cashier, onRecount, onSaved, onOpenChange }: RecountSheetProps) {
+  const t = useT();
   const currencySymbol = useCurrencySymbol();
   const format = useMoneyFormat();
   const digits = minorUnitDigits(currency);
@@ -104,12 +106,12 @@ export function RecountSheet({ closure, currency, online, cashier, onRecount, on
     try {
       result = await onRecount({ counted: amounts.counted, reason: sentReason, ...approval });
     } catch {
-      setError('Recount failed. Try again.');
+      setError('recount_sheet.failed');
       return release();
     }
     if ('refused' in result) {
       if (result.refused === 'approval_required') setApprovalRequired(true);
-      setError(refusalMessages.get(result.refused) ?? 'The store refused this recount. Try again.');
+      setError(refusalMessages.get(result.refused) ?? 'recount_sheet.refused');
       return release();
     }
     recordedRef.current = true;
@@ -118,7 +120,7 @@ export function RecountSheet({ closure, currency, online, cashier, onRecount, on
     try {
       await onSaved(result.closure);
     } catch {
-      setError('Recount recorded. Refreshing the closure failed.');
+      setError('recount_sheet.refresh_failed');
       return release();
     }
     release();
@@ -130,7 +132,7 @@ export function RecountSheet({ closure, currency, online, cashier, onRecount, on
     <TenderAmountField
       key={method}
       testID={`recount-tender-${method}`}
-      label={`${tenderLabel(method)} counted (${currencySymbol(currency)})`}
+      label={t('register_count.tender_counted', { tender: tenderLabel(method), symbol: currencySymbol(currency) })}
       value={textOf(method)}
       onChangeText={(value) => {
         // Typing cash clears the tiles, as RegisterCount (LEDGER 65).
@@ -167,7 +169,7 @@ export function RecountSheet({ closure, currency, online, cashier, onRecount, on
       }}
     >
       <DialogContent testID="recount-sheet" className="flex-col overflow-hidden" style={{ maxHeight }}>
-        <DialogTitle>Recount</DialogTitle>
+        <DialogTitle>{t('recount_sheet.title')}</DialogTitle>
         <ScrollView testID="recount-scroll" className="flex-1" contentContainerClassName="gap-3">
           {tenders.filter((method) => method === 'cash').map(field)}
           <Button
@@ -178,7 +180,7 @@ export function RecountSheet({ closure, currency, online, cashier, onRecount, on
             onPress={() => setNotesOpen(!notesOpen)}
           >
             <View className="text-muted-foreground">{notesOpen ? <ChevronDownIcon size={18} className="text-muted-foreground" /> : <ChevronRightIcon size={18} className="text-muted-foreground" />}</View>
-            <Text>Count by notes and coins</Text>
+            <Text>{t('register_count.by_notes_and_coins')}</Text>
           </Button>
           {notesOpen && (
             <View testID="recount-denomination-tiles" className="gap-2">
@@ -186,34 +188,34 @@ export function RecountSheet({ closure, currency, online, cashier, onRecount, on
             </View>
           )}
           {tenders.filter((method) => method !== 'cash').map(field)}
-          <Label nativeID="recount-reason-label">Reason for recount</Label>
+          <Label nativeID="recount-reason-label">{t('recount_sheet.reason')}</Label>
           <Input>
             <Input.Field
               testID="recount-reason"
               value={reason}
               onChangeText={setReason}
-              accessibilityLabel="Reason for recount"
+              accessibilityLabel={t('recount_sheet.reason')}
               accessibilityLabelledBy="recount-reason-label"
             />
           </Input>
           {reasonTooLong && (
-            <Text testID="recount-reason-error" className="text-destructive">Keep the reason to 500 characters</Text>
+            <Text testID="recount-reason-error" className="text-destructive">{t('recount_sheet.reason_too_long')}</Text>
           )}
           {mode !== 'hidden' && (
             <View testID="recount-approval" className="gap-3">
               <Text testID="recount-approval-heading" role="heading" aria-level={3} className="font-semibold">
-                {mode === 'required' ? 'Manager approval' : 'Manager approval (optional)'}
+                {mode === 'required' ? t('recount_sheet.approval') : t('recount_sheet.approval_optional')}
               </Text>
-              {credential('username', 'Username', username, setUsername)}
-              {credential('password', 'Password', password, setPassword)}
+              {credential('username', t('recount_sheet.username'), username, setUsername)}
+              {credential('password', t('recount_sheet.password'), password, setPassword)}
             </View>
           )}
-          {!online && <Text testID="recount-offline" className="text-muted-foreground">Connect to recount</Text>}
-          {!!error && <Text testID="recount-error" role="alert" className="text-destructive">{error}</Text>}
+          {!online && <Text testID="recount-offline" className="text-muted-foreground">{t('recount_sheet.offline')}</Text>}
+          {!!error && <Text testID="recount-error" role="alert" className="text-destructive">{t(error)}</Text>}
         </ScrollView>
         {/* Pinned below the scroll, as RegisterCount's footer: the tiles must never push it past the fold. */}
         <Button testID="recount-save" className="min-h-14" disabled={disabled} onPress={save}>
-          <Text>{busy ? 'Recording…' : 'Record count'}</Text>
+          <Text>{busy ? t('recount_sheet.recording') : t('recount_sheet.record')}</Text>
         </Button>
       </DialogContent>
     </Dialog>
