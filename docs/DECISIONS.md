@@ -3157,13 +3157,14 @@ interface OrderCreatePayload {
     pure function of the settled line. Generic stores: `convert(netMinor)`,
     the same remaining the display figures start from. WooCommerce: Woo's own
     line figure (`totalMinor` when prices include tax, else `netMinor`, ADR-076).
-    A return line shows its display amount. It is not stored and is not on
+    A return line follows the same rules. It is not stored and is not on
     `order.display`, because order.create v3 checks each `display.lines` entry
     against a fixed key list.
   - The residue cent stays on `amountMinor`. So on the line that takes it
     (a converted line, or Woo's last shipping, fee or product row), Subtotal
-    minus its rows and share can differ from Total by that cent. Total is the
-    figure the store settles. Σ line Totals = `display.subtotalMinor −
+    minus its rows and share can differ from Total by that cent, even with no
+    discount at all. On WooCommerce, Total is the figure the store settles; on
+    a generic converted line it is the settled net in the display mode. Σ line Totals = `display.subtotalMinor −
     display.discountMinor − residue`.
   - Column order: a column missing from a saved `columns.order` goes just
     before its default-order successor when the saved order lists it, else at
