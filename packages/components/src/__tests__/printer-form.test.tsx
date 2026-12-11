@@ -238,6 +238,24 @@ describe('PrinterForm', () => {
     expect(onSave).toHaveBeenCalledExactlyOnceWith(expectedDraft);
   });
 
+  it('F9b: offers Open drawer only with onOpenDrawer and passes the validated draft without saving or printing', () => {
+    setup();
+    expect(screen.queryByTestId('printer-form-drawer-kick')).toBeNull();
+    cleanup();
+    const onOpenDrawer = vi.fn();
+    const onTest = vi.fn();
+    const { onSave } = setup({ onOpenDrawer, onTest });
+    expect(screen.getByTestId('printer-form-drawer-kick').nextElementSibling).toBe(screen.getByTestId('printer-form-test'));
+    press('drawer-kick');
+    expect(error()).toBe('Name is required');
+    expect(onOpenDrawer).not.toHaveBeenCalled();
+    validFields();
+    press('drawer-kick');
+    expect(onOpenDrawer).toHaveBeenCalledExactlyOnceWith(expectedDraft);
+    expect(onSave).not.toHaveBeenCalled();
+    expect(onTest).not.toHaveBeenCalled();
+  });
+
   it('F10: shows Drawer Connector only with Open Cash Drawer on', () => {
     setup();
     expect(screen.queryByTestId('printer-form-drawer-pin2')).toBeNull();
