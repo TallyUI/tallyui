@@ -35,6 +35,13 @@ const withoutLabels = (receipt: ReceiptData) => receipt.totals.taxLines.map(({ l
 const total = (rows: Array<{ amountMinor: number }>) => rows.reduce((sum, row) => sum + row.amountMinor, 0);
 
 describe('reprint receipt data', () => {
+  it('marks a till reprint as awaiting the store only when requested', () => {
+    const { posOrder } = finalizedSale(false);
+    expect(buildReceiptDataFromPosOrder(posOrder, { ...config, awaitingStore: true }).awaitingStore).toBe(true);
+    expect('awaitingStore' in buildReceiptDataFromPosOrder(posOrder, { ...config, awaitingStore: false })).toBe(false);
+    expect('awaitingStore' in buildReceiptDataFromPosOrder(posOrder, config)).toBe(false);
+  });
+
   it('T3: a sale whose tax IDs were never sent prints them the same on the first print and the reprint', () => {
     const gb = { type: 'gb_vat', value: 'GB123456789' };
     const builder = createOrderBuilder({ currency: 'USD', taxContext: { getTaxRatePpm: () => 0, pricesIncludeTax: false } });
@@ -377,6 +384,12 @@ const order136: StoreOrder = {
 };
 
 describe('reprint receipt data from a StoreOrder', () => {
+  it('marks a store-order reprint as awaiting the store only when requested', () => {
+    expect(buildReceiptDataFromStoreOrder(order136, { ...config, awaitingStore: true }).awaitingStore).toBe(true);
+    expect('awaitingStore' in buildReceiptDataFromStoreOrder(order136, { ...config, awaitingStore: false })).toBe(false);
+    expect('awaitingStore' in buildReceiptDataFromStoreOrder(order136, config)).toBe(false);
+  });
+
   it('builds from a StoreOrder, exclusive', () => {
     const receipt = buildReceiptDataFromStoreOrder(order136, config);
     expect(receipt.header).toStrictEqual({

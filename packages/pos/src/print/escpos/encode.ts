@@ -6,7 +6,7 @@
  * truncate a long cell; here the left part wraps and the amount sits on its last line. Left out: the QR code,
  * barcodes, logos and images (they need a raster path).
  */
-import type { ReceiptData } from '../../receipt/types';
+import { AWAITING_STORE_LINE, type ReceiptData } from '../../receipt/types';
 import { receiptTemplateData, type ReceiptTemplateOptions } from '../../receipt-template/template-data';
 import type { DrawerConnector } from '../../receipt-template/types';
 import { escposMoney, foldText, resolveCodePage } from './code-page';
@@ -73,6 +73,11 @@ export function encodeEscPos(receipt: ReceiptData, options: EncodeEscPosOptions)
   };
   const rule = (char: string) => print([char.repeat(columns)]);
 
+  if (receipt.awaitingStore === true) {
+    out.align('left');
+    print(block(AWAITING_STORE_LINE));
+    rule('-');
+  }
   out.align('center').bold(true);
   print(block(data.store.name));
   out.bold(false);

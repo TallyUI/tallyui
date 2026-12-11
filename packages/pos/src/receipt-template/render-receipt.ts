@@ -1,4 +1,4 @@
-import type { ReceiptData } from '../receipt/types';
+import { AWAITING_STORE_LINE, type ReceiptData } from '../receipt/types';
 import { DEFAULT_RECEIPT_TEMPLATES } from './default-templates';
 import type { ReceiptPaper } from './default-templates';
 import { renderThermalPreview } from './render-template';
@@ -15,5 +15,6 @@ export interface RenderReceiptOptions extends ReceiptTemplateOptions {
 /** receiptTemplateData, then renderThermalPreview (sanitized). Needs a global DOMParser (browsers, jsdom). */
 export function renderReceiptHtml(receipt: ReceiptData, options: RenderReceiptOptions = {}): string {
   const template = options.template ?? DEFAULT_RECEIPT_TEMPLATES[options.paper ?? '80mm'];
-  return renderThermalPreview(template, receiptTemplateData(receipt, options));
+  const html = renderThermalPreview(template, receiptTemplateData(receipt, options));
+  return receipt.awaitingStore === true ? `<div data-receipt-awaiting-store="">${AWAITING_STORE_LINE}</div>${html}` : html;
 }

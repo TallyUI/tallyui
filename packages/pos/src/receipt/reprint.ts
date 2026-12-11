@@ -20,6 +20,7 @@ function reprintBlocks(config: ReceiptConfig, customer: { name?: string; email?:
   const customerTaxIds = receiptCustomerTaxIds(customer?.taxIds);
   return {
     schemaVersion: RECEIPT_SCHEMA_VERSION,
+    ...(config.awaitingStore === true ? { awaitingStore: true as const } : {}),
     software: { name: DEFAULT_SOFTWARE_NAME, plugin_version: '', app_version: '', app_build: '', platform: '', ...config.software },
     register: { id: config.register ?? '', name: config.registerName ?? '' },
     fiscal: { document_type: 'sale' as const, is_reprint: true, reprint_count: 1, qr_payload: '', ...config.fiscal },

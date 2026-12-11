@@ -782,6 +782,7 @@
 	"receipt.email_receipt": "Email Receipt",
 	"receipt.download_pdf": "Download PDF",
 	"receipt.auto_printer": "Auto — {name}",
+	"receipt.awaiting_store": "Awaiting store · not yet confirmed",
 	"receipt.send_failed": "Could not send the receipt.",
 	"receipt.enter_email": "Enter an email address.",
 	"register.cash_in_drawer": "Cash in the drawer ({symbol})",

@@ -424,6 +424,15 @@ describe('Receipt with a prebuilt receipt', () => {
     expect(screen.queryByText('Refund due')).toBeNull();
   });
 
+  it('shows the awaiting-store line before the store name only on unconfirmed receipts', () => {
+    const { rerender } = render(<Receipt receipt={{ ...receipt, awaitingStore: true }} newSale={() => {}} />);
+    const notice = screen.getByTestId('receipt-awaiting-store');
+    expect(notice.textContent).toBe('Awaiting store · not yet confirmed');
+    expect(notice.compareDocumentPosition(screen.getByText(receipt.header.storeName)) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    rerender(<Receipt receipt={receipt} newSale={() => {}} />);
+    expect(screen.queryByTestId('receipt-awaiting-store')).toBeNull();
+  });
+
   it('renders a prebuilt reprint receipt', () => {
     const newSale = vi.fn();
     render(<Receipt receipt={receipt} newSale={newSale} doneLabel="Done" formatDate={(iso) => `date:${iso}`} />);

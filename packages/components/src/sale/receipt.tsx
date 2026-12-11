@@ -68,6 +68,7 @@ export function Receipt(props: ReceiptProps) {
   return <>
     {topInset > 0 ? <View dataSet={{ print: 'hide' }} style={{ height: topInset, flexShrink: 0 }} /> : null}
     <View className="w-full max-w-md self-center gap-3 p-4 bg-card">
+    {receipt.awaitingStore === true ? <Text testID="receipt-awaiting-store" className="font-semibold text-foreground">{t('receipt.awaiting_store')}</Text> : null}
     <Text className="text-lg font-semibold text-foreground">{receipt.header.storeName}</Text>
     {receipt.header.storeAddress ? <Text className="text-muted-foreground">{receipt.header.storeAddress}</Text> : null}
     <Text testID="receipt-order" className="text-foreground">{posOrder ? t('receipt.order_ref', { reference: orderReference(posOrder) })

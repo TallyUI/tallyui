@@ -3,7 +3,7 @@ import type { SentOrder } from '../order/types';
 import type { PosOrder } from '../pos-order/types';
 import { buildReceiptData } from '../receipt/build-receipt-data';
 import { buildReceiptDataFromPosOrder, buildReceiptDataFromStoreOrder } from '../receipt/reprint';
-import type { ReceiptConfig } from '../receipt/types';
+import { AWAITING_STORE_LINE, type ReceiptConfig } from '../receipt/types';
 import { renderLogiclessTemplate, renderThermalPreview } from './render-template';
 import type { RenderSanitizeOptions } from './render-template';
 import { receiptTemplateData } from './template-data';
@@ -49,5 +49,6 @@ export function renderStoreReceiptTemplate(template: ReceiptTemplate, sale: Prin
   if (template.kind !== 'receipt') throw new Error('Only receipt templates print from a sale');
   const data = templateData(template, sale, context);
   const render = template.engine === 'thermal' ? renderThermalPreview : renderLogiclessTemplate;
-  return render(template.body, data, context.sanitize);
+  const html = render(template.body, data, context.sanitize);
+  return context.config.awaitingStore === true ? `<div data-receipt-awaiting-store="">${AWAITING_STORE_LINE}</div>${html}` : html;
 }

@@ -4,6 +4,9 @@ import type { PayBackKind } from '../pos-order';
 /** WCPOS receipt data schema version these blocks follow (wiki: fiscal groundwork, receipt identity and QR §2). */
 export const RECEIPT_SCHEMA_VERSION = '1.4.0';
 
+/** v2's till-side first line on a receipt the store has not confirmed yet (wiki receipt-screen/printing, monorepo#2870). */
+export const AWAITING_STORE_LINE = 'Awaiting store · not yet confirmed';
+
 /** The `software.name` a document carries when the host names none; a WooCommerce host passes 'WCPOS' (desk ruling 2026-12-02). */
 export const DEFAULT_SOFTWARE_NAME = 'TallyUI';
 
@@ -86,10 +89,14 @@ export interface ReceiptData {
     barcode?: string;
   };
   currency: string;
+  /** Set only when `ReceiptConfig.awaitingStore` is true: the store has not confirmed this sale yet, so every print path leads with `AWAITING_STORE_LINE`. */
+  awaitingStore?: true;
 }
 
 export interface ReceiptConfig {
   storeName: string;
+  /** The app's word that the store has not confirmed this sale yet (an offline tender still to send). True puts `awaitingStore` on the receipt. */
+  awaitingStore?: boolean;
   storeAddress?: string;
   cashier?: string;
   /** What `cashier` names: a staff member (the default, also when absent) or the till itself on a till (API-key) session, where receipts label the row `Till`. */

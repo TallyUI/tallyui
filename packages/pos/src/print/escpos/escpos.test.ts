@@ -48,6 +48,20 @@ const bytes = (data: ReceiptData, columns: number, extra = {}) => Array.from(enc
 const textLines = (encoded: number[]) => String.fromCharCode(...encoded).split(LF);
 
 describe('encodeEscPos', () => {
+  it('prints the awaiting-store line before the store name', () => {
+    const data = receipt({ awaitingStore: true });
+    const text = textLines(bytes(data, 48)).join(LF);
+    const notice = text.indexOf('Awaiting store');
+    expect(notice).toBeGreaterThanOrEqual(0);
+    expect(text.indexOf(data.header.storeName)).toBeGreaterThan(notice);
+  });
+
+  it('prints the same bytes when the awaiting-store key is absent or deleted', () => {
+    const data = receipt({ awaitingStore: true });
+    delete data.awaitingStore;
+    expect(bytes(data, 48)).toEqual(bytes(receipt(), 48));
+  });
+
   it.each([32, 48])('lays out a small receipt at %i columns', (columns) => {
     expect(bytes(receipt(), columns)).toEqual(seq(
       ESC, '@', ESC, 'M', 0, ESC, 't', 0,

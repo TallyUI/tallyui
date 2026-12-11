@@ -15,6 +15,18 @@ const template = (over: Partial<ReceiptTemplate>): ReceiptTemplate => ({
 });
 
 describe('renderStoreReceiptTemplate', () => {
+  it.each(['html', 'thermal'] as const)('prepends the awaiting-store line only on unconfirmed %s receipts', (engine) => {
+    const order = sale();
+    const body = engine === 'thermal' ? '<receipt><text>{{store.name}}</text></receipt>' : '<p>{{store.name}}</p>';
+    for (const dataModel of ['wcpos', 'tallyui'] as const) {
+      const selected = template({ body, engine, dataModel });
+      const html = renderStoreReceiptTemplate(selected, order, context);
+      expect(html).not.toContain('data-receipt-awaiting-store');
+      expect(renderStoreReceiptTemplate(selected, order, { ...context, config: { ...context.config, awaitingStore: true } }))
+        .toBe(`<div data-receipt-awaiting-store="">Awaiting store · not yet confirmed</div>${html}`);
+    }
+  });
+
   it('prints a wcpos html template in WCPOS\'s vocabulary', () => {
     const body = '<p>{{store.name}}: {{totals.total_incl_display}}</p><p>[{{total}}]</p>';
     const html = renderStoreReceiptTemplate(template({ body }), sale(), context);
