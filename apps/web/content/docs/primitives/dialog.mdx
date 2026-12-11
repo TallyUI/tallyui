@@ -115,8 +115,8 @@ Plus all React Native `PressableProps`.
 ## Accessibility
 
 - Role: `dialog`
-- ARIA: `aria-modal`, `aria-labelledby` (linked to Title), `aria-describedby` (linked to Description)
-- Focus is trapped inside the dialog on web
+- ARIA on Content: `aria-modal`, `aria-labelledby` (linked to Title), `aria-describedby` (linked to Description). The Overlay carries no ARIA of its own
+- Focus is not moved into the dialog or trapped there on the web yet (#1548)
 - Escape key closes the dialog on web
 
 ## Examples

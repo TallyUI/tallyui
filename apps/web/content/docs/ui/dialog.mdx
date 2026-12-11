@@ -40,7 +40,7 @@ Dialog is a styled wrapper around the [Dialog primitive](/docs/primitives/dialog
 
 ### DialogOverlay
 
-Covers the screen behind the dialog with a semi-transparent backdrop.
+Covers the screen behind the dialog with a semi-transparent backdrop. The overlay `DialogContent` draws is no Tab stop and is hidden from screen readers; `aria-modal` is on the content. A `DialogOverlay` you place yourself gets neither, so pass those props if you need them.
 
 Default classes: `fixed inset-0 z-50 bg-scrim`
 

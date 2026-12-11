@@ -47,7 +47,7 @@ AlertDialog is a styled wrapper around the [AlertDialog primitive](/docs/primiti
 
 ### AlertDialogOverlay
 
-Covers the screen behind the alert dialog.
+Covers the screen behind the alert dialog. The overlay `AlertDialogContent` draws is no Tab stop and is hidden from screen readers; `aria-modal` is on the content. An `AlertDialogOverlay` you place yourself gets neither, so pass those props if you need them.
 
 Default classes: `fixed inset-0 z-50 bg-scrim`
 
