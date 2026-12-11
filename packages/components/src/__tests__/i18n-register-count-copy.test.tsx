@@ -128,6 +128,21 @@ describe('RegisterCount in French', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Autres moyens de paiement' }));
     expect(text('count-tender-external-label')).toBe('Montant compté pour Card (€)');
   });
+
+  it('labels exact and excess counts, and a pending close', async () => {
+    let release!: (value: null) => void;
+    const approve = () => new Promise<null>((resolve) => { release = resolve; });
+    await renderCounting({ approve });
+    const field = screen.getByRole('textbox', { name: 'Espèces comptées, fonds de caisse inclus' });
+    fireEvent.change(field, { target: { value: '100.00' } });
+    expect(text('count-result-word')).toBe('Compte juste');
+    fireEvent.change(field, { target: { value: '110.00' } });
+    expect(text('count-result-word')).toBe('Excédent');
+    fireEvent.click(screen.getByTestId('count-close'));
+    expect(text('count-close')).toBe('Fermeture en cours…');
+    release(null);
+    await screen.findByText('Approbation refusée. Le comptage reste inchangé.');
+  });
 });
 
 const counts = (pending: number) => ({ pending, rejected: 0, stuck: 0 });
@@ -187,6 +202,12 @@ it('lists the counted and partly paid warnings in French', () => {
   expect(text('switch-warning-parkedSales')).toBe('1 vente en attente');
   expect(text('switch-warning-partlyPaidSale')).toBe('Une vente est partiellement réglée');
   expect(text('switch-confirm-confirm')).toBe('Se déconnecter quand même');
+});
+
+it('labels one unsent till update and two parked sales', () => {
+  show({ kind: 'signOut', warnings: warn('signOut', 0, { tillUpdates: 1, parkedSales: 2 }) });
+  expect(text('switch-warning-unsentTillUpdates')).toBe('1 mise à jour de caisse non envoyée');
+  expect(text('switch-warning-parkedSales')).toBe('2 ventes en attente');
 });
 
 it.each([[false, 'Ouvrir la caisse'], [true, 'Clôturer la caisse']] as const)(

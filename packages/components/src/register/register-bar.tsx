@@ -3,6 +3,7 @@ import { Pressable, View } from 'react-native';
 import type { useRegisterSession } from '@tallyui/pos';
 
 import { cn } from '@tallyui/theme';
+import { useT } from '../i18n';
 import { MinTargetBand, useMinTarget } from '../scale/min-target';
 import { usePointer } from '../scale/use-pointer';
 import { useShell } from '../shell/shell-context';
@@ -76,6 +77,7 @@ export function RegisterBar({
   onOpenMenu,
   className,
 }: RegisterBarProps) {
+  const t = useT();
   const { session, overdue, enabled, lastClosure, closing } = register;
   const shell = useShell();
   const openMenu = onOpenMenu ?? shell?.openMenu;
@@ -99,7 +101,7 @@ export function RegisterBar({
     <HStack testID="register-bar" className={cn('bg-card border-border h-12 gap-2 border-b px-2', className)}
       style={coarse ? { minHeight: band } : undefined}>
       {openMenu && (
-        <IconButton testID="register-bar-menu" accessibilityLabel="Open menu" onPress={openMenu}>
+        <IconButton testID="register-bar-menu" accessibilityLabel={t('register_bar.open_menu')} onPress={openMenu}>
           <View className="text-foreground">
             <MenuIcon size={24} className="text-foreground" />
           </View>
@@ -126,17 +128,17 @@ export function RegisterBar({
           variant="ghost"
           size="sm"
           testID="register-bar-open-panel"
-          accessibilityLabel="Open register panel"
+          accessibilityLabel={t('register_bar.open_panel')}
           onPress={onOpenPanel}
         >
-          <Text className={overdue ? 'text-warning-text' : undefined}>Register ›</Text>
+          <Text className={overdue ? 'text-warning-text' : undefined}>{t('register_bar.register_link')}</Text>
         </Button>
       )}
       {cashier && (
         <Pressable
           testID="register-bar-cashier"
           accessibilityRole={cashier.onPress ? 'button' : undefined}
-          accessibilityLabel={`Cashier: ${cashier.name}`}
+          accessibilityLabel={t('register_bar.cashier', { name: cashier.name })}
           disabled={!cashier.onPress}
           onPress={cashier.onPress}
         >

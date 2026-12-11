@@ -1,9 +1,11 @@
 import { useState } from 'react';
 import { View } from 'react-native';
 import { Path, Rect } from 'react-native-svg';
+import type { TFunction } from 'i18next';
 import type { DrawerTerms, RegisterSession } from '@tallyui/pos';
 
 import { useFormatMoney } from '@tallyui/core';
+import { useT } from '../i18n';
 import { Avatar, avatarInitials } from '../ui/avatar';
 import { Button } from '../ui/button';
 import { DialogDescription, DialogTitle } from '../ui/dialog';
@@ -28,14 +30,15 @@ const clock = (date: Date) => `${String(date.getHours()).padStart(2, '0')}:${Str
  * · age · opener. The session row holds only the opener's id, never a name, so the host may name
  * the opener (`openerName`); otherwise it is v2's own fallback, "Cashier" (`register.unknown_cashier`).
  */
-export function describeSession(session: RegisterSession | null, storeName: string | undefined, now: Date, openerName?: string) {
+export function describeSession(t: TFunction, session: RegisterSession | null, storeName: string | undefined, now: Date, openerName?: string) {
   const parts = [storeName];
   if (session) {
     const opened = new Date(session.opened_at_gmt);
     const closed = session.status === 'closed' && session.closed_at_gmt ? new Date(session.closed_at_gmt) : null;
     const minutes = Math.max(0, Math.floor(((closed ?? now).getTime() - opened.getTime()) / 60_000));
-    parts.push(closed ? `closed ${clock(closed)}` : `open since ${clock(opened)}`,
-      minutes >= 60 ? `${Math.floor(minutes / 60)} h ${minutes % 60} m` : `${minutes} m`, openerName || 'Cashier');
+    parts.push(closed ? t('register_side.closed_at', { time: clock(closed) }) : t('register_side.open_since', { time: clock(opened) }),
+      minutes >= 60 ? t('register_side.age_hours', { hours: Math.floor(minutes / 60), minutes: minutes % 60 }) : t('register_side.age_minutes', { minutes }),
+      openerName || t('register_side.cashier_fallback'));
   }
   return parts.filter(Boolean).join(' · ');
 }
@@ -45,6 +48,7 @@ export function RegisterSideHeader({ session, registerName, storeName, now, open
   session: RegisterSession | null; registerName?: string; storeName?: string; now?: () => Date;
   openedBy?: { name: string; avatar?: string };
 }) {
+  const t = useT();
   return (
     <View className="flex-1 flex-row items-center gap-3">
       <View className="h-9 w-9 items-center justify-center rounded-md bg-muted">
@@ -52,10 +56,10 @@ export function RegisterSideHeader({ session, registerName, storeName, now, open
       </View>
       <View className="flex-1 gap-1">
         <DialogTitle testID="register-panel-title">
-          <Text testID="register-panel-amount">{registerName ?? 'Register'}</Text>
+          <Text testID="register-panel-amount">{registerName ?? t('register_panel.register')}</Text>
         </DialogTitle>
         <DialogDescription testID="register-panel-description">
-          {describeSession(session, storeName, now ? now() : new Date(), openedBy?.name)}
+          {describeSession(t, session, storeName, now ? now() : new Date(), openedBy?.name)}
         </DialogDescription>
       </View>
     </View>
@@ -64,9 +68,10 @@ export function RegisterSideHeader({ session, registerName, storeName, now, open
 
 /** v2's opener line (`user-sheet.tsx:141-159`): "opened HH:MM by" and the opener's avatar or initials. */
 export function RegisterSideOpener({ session, openedBy }: { session: RegisterSession; openedBy: { name: string; avatar?: string } }) {
+  const t = useT();
   return (
     <View testID="register-panel-opened-by" className="flex-row items-center gap-1">
-      <Text className="text-muted-foreground text-sm">{`opened ${clock(new Date(session.opened_at_gmt))} by`}</Text>
+      <Text className="text-muted-foreground text-sm">{t('register_side.opened_by', { time: clock(new Date(session.opened_at_gmt)) })}</Text>
       <Avatar
         size="sm"
         tone="primary"
@@ -88,6 +93,7 @@ export function RegisterSideOpener({ session, openedBy }: { session: RegisterSes
 export function RegisterSideFooter({ canPrint, onPrintXReport, canClose, onClose }: {
   canPrint: boolean; onPrintXReport?: () => void | Promise<void>; canClose: boolean; onClose: () => void;
 }) {
+  const t = useT();
   const [printing, setPrinting] = useState(false);
   const [failed, setFailed] = useState(false);
   const print = async (run: () => void | Promise<void>) => {
@@ -103,7 +109,7 @@ export function RegisterSideFooter({ canPrint, onPrintXReport, canClose, onClose
   };
   return (
     <View testID="register-panel-footer" className="gap-2 border-t border-border pt-4">
-      {failed && <Text testID="register-panel-print-error" className="text-destructive">Printing failed. Try again.</Text>}
+      {failed && <Text testID="register-panel-print-error" className="text-destructive">{t('register_side.print_failed')}</Text>}
       <View className="flex-row gap-2">
         {onPrintXReport && (
           <Button
@@ -113,11 +119,11 @@ export function RegisterSideFooter({ canPrint, onPrintXReport, canClose, onClose
             disabled={!canPrint || printing}
             onPress={() => void print(onPrintXReport)}
           >
-            <Text>Print X-report</Text>
+            <Text>{t('register_side.print_x_report')}</Text>
           </Button>
         )}
         <Button testID="register-panel-close" className="min-h-11 flex-1" disabled={!canClose} onPress={onClose}>
-          <Text>Close register</Text>
+          <Text>{t('common.close_register')}</Text>
         </Button>
       </View>
     </View>
@@ -142,6 +148,7 @@ interface FiguresProps {
 
 /** The hero (cash expected, "in the drawer") and the session sales line; `—` and no sales while blind. */
 export function RegisterSideHero({ terms, blind, currency, salesCount }: FiguresProps & { salesCount: number }) {
+  const t = useT();
   const formatMoney = useFormatMoney();
   const shown = !blind && terms ? terms : null;
   return (
@@ -150,13 +157,13 @@ export function RegisterSideHero({ terms, blind, currency, salesCount }: Figures
         <Text className="text-4xl font-semibold tabular-nums">
           {shown ? formatMoney({ amount: shown.expected.cash ?? 0, currency }) : '—'}
         </Text>
-        <Text className="text-muted-foreground">in the drawer</Text>
+        <Text className="text-muted-foreground">{t('register_side.in_the_drawer')}</Text>
       </View>
       {shown && (
         <View testID="register-panel-session-sales" className="flex-row flex-wrap gap-2">
-          <Text className="text-muted-foreground">Session sales</Text>
+          <Text className="text-muted-foreground">{t('register_side.session_sales')}</Text>
           <Text className="font-semibold tabular-nums">
-            {`${formatMoney({ amount: shown.sessionSalesMinor, currency })} · ${salesCount} sale${salesCount === 1 ? '' : 's'}`}
+            {t('register_side.sales_line', { amount: formatMoney({ amount: shown.sessionSalesMinor, currency }), count: salesCount })}
           </Text>
         </View>
       )}
@@ -166,41 +173,42 @@ export function RegisterSideHero({ terms, blind, currency, salesCount }: Figures
 
 /** The drawer ledger (v2 `register-panel.tsx:450-536`) and Other tenders; nothing while blind. */
 export function RegisterSideLedger({ terms, blind, currency }: FiguresProps) {
+  const t = useT();
   const formatMoney = useFormatMoney();
   if (blind || !terms) return null;
   const money = (amount: number) => formatMoney({ amount, currency }) ?? '';
   const rows = [
-    { label: 'Cash sales', term: terms.cashSales, sign: '' },
-    { label: 'Cash refunds', term: terms.cashRefunds, sign: '−' },
+    { labelKey: 'register_side.cash_sales', term: terms.cashSales, sign: '' },
+    { labelKey: 'register_side.cash_refunds', term: terms.cashRefunds, sign: '−' },
     // #1537: refunds of an earlier session paid out from this drawer.
-    { label: 'Late refunds', term: terms.lateCashRefunds, sign: '−' },
-    { label: 'Paid in', term: terms.paidIn, sign: '' },
-    { label: 'Paid out', term: terms.paidOut, sign: '−' },
+    { labelKey: 'register_side.late_refunds', term: terms.lateCashRefunds, sign: '−' },
+    { labelKey: 'register.paid_in', term: terms.paidIn, sign: '' },
+    { labelKey: 'register.paid_out', term: terms.paidOut, sign: '−' },
   ].filter((row) => row.term.count > 0);
   const others = Object.entries(terms.otherTenders);
   return (
     <>
       <View testID="register-panel-ledger">
-        <Line label="Float" amount={money(terms.floatMinor)} />
-        {rows.map(({ label, term, sign }) => (
-          <Line key={label} label={`${label} · ${term.count}`} amount={`${sign}${money(term.amountMinor)}`} />
+        <Line label={t('register_side.float')} amount={money(terms.floatMinor)} />
+        {rows.map(({ labelKey, term, sign }) => (
+          <Line key={labelKey} label={`${t(labelKey)} · ${term.count}`} amount={`${sign}${money(term.amountMinor)}`} />
         ))}
-        {terms.noSales > 0 && <Line label={`No sale · ${terms.noSales}`} />}
-        <Line testID="register-panel-expected" label="Expected in the drawer" amount={money(terms.expected.cash ?? 0)} strong />
+        {terms.noSales > 0 && <Line label={`${t('register.no_sale')} · ${terms.noSales}`} />}
+        <Line testID="register-panel-expected" label={t('register_panel.expected_in_drawer')} amount={money(terms.expected.cash ?? 0)} strong />
       </View>
       {others.length > 0 && (
         <View testID="register-panel-other-tenders">
-          <Text className="text-muted-foreground text-sm font-semibold">Other tenders</Text>
+          <Text className="text-muted-foreground text-sm font-semibold">{t('register_panel.other_tenders')}</Text>
           {others.map(([method, term]) => (
             <Line key={method} label={`${tenderLabel(method)} · ${term.count}`} amount={money(term.amountMinor)} />
           ))}
         </View>
       )}
       {terms.cardsToCheck && terms.cardsToCheck.count > 0 && <View testID="register-panel-cards-to-check">
-        <Line label={`Card payments to check · ${terms.cardsToCheck.count}`} amount={money(terms.cardsToCheck.amountMinor)} />
+        <Line label={`${t('register_panel.cards_to_check')} · ${terms.cardsToCheck.count}`} amount={money(terms.cardsToCheck.amountMinor)} />
       </View>}
       {terms.terminalRefundsOwed && terms.terminalRefundsOwed.count > 0 && <View testID="register-panel-terminal-refunds-owed">
-        <Line label={`Refunds owed · ${terms.terminalRefundsOwed.count}`} amount={money(terms.terminalRefundsOwed.amountMinor)} />
+        <Line label={`${t('register_panel.refunds_owed')} · ${terms.terminalRefundsOwed.count}`} amount={money(terms.terminalRefundsOwed.amountMinor)} />
       </View>}
     </>
   );
