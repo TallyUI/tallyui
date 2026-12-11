@@ -25,6 +25,12 @@ describe('Dialog', () => {
       </div>
     );
 
+  it('content carries aria-modal and the overlay does not', () => {
+    renderDialog({ defaultOpen: true });
+    expect(screen.getByTestId('content').getAttribute('aria-modal')).toBe('true');
+    expect(screen.getByTestId('overlay').hasAttribute('aria-modal')).toBe(false);
+  });
+
   it('is closed by default', () => {
     renderDialog();
     expect(screen.queryByTestId('content')).toBeNull();

@@ -27,6 +27,12 @@ describe('AlertDialog', () => {
       </div>
     );
 
+  it('content carries aria-modal and the overlay does not', () => {
+    renderAlertDialog({ defaultOpen: true });
+    expect(screen.getByTestId('content').getAttribute('aria-modal')).toBe('true');
+    expect(screen.getByTestId('overlay').hasAttribute('aria-modal')).toBe(false);
+  });
+
   it('is closed by default', () => {
     renderAlertDialog();
     expect(screen.queryByTestId('content')).toBeNull();
