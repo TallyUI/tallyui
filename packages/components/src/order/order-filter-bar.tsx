@@ -10,6 +10,7 @@ import { Pressable, ScrollView, Text, View } from 'react-native';
 import type { OrderFilterField, PaymentKind } from '@tallyui/core';
 import { presetRange, type DayRange, type OrderFilterValue } from '@tallyui/pos';
 import { Chip, ComboboxPill, labelOf, PillIcon, TRIGGER_RESET, type FilterOption } from '../filter/filter-pills';
+import { useT } from '../i18n';
 import { rangeLabel } from '../reports/date-range-menu';
 import { Button } from '../ui/button';
 import { Calendar } from '../ui/calendar';
@@ -82,14 +83,15 @@ function Item({ id, option, onPress }: { id: string; option: OrderFilterOption; 
 function DatePill({ value, onPick, onClear, timezone, now, icon }: {
   value?: DayRange; onPick: (range: DayRange) => void; onClear: () => void; timezone: string; now?: () => Date; icon?: ReactNode;
 }) {
+  const t = useT();
   const id = 'order-filter-date';
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<DayRange | null>(value ?? null);
   const at = (now ?? (() => new Date()))();
   const today = presetRange('today', at, timezone);
-  const label = !value ? 'Date range'
-    : sameRange(value, today) ? 'Today'
-      : sameRange(value, presetRange('yesterday', at, timezone)) ? 'Yesterday' : rangeLabel(value);
+  const label = !value ? t('order_filter_bar.date_range')
+    : sameRange(value, today) ? t('order_filter_bar.today')
+      : sameRange(value, presetRange('yesterday', at, timezone)) ? t('order_filter_bar.yesterday') : rangeLabel(value);
   const openChange = (next: boolean) => {
     if (next) setDraft(value ?? null);
     setOpen(next);
@@ -107,7 +109,7 @@ function DatePill({ value, onPick, onClear, timezone, now, icon }: {
         <View className="flex-row justify-end pt-2">
           <Pressable testID={`${id}-done`} accessibilityRole="button" onPress={done}
             className="h-10 justify-center rounded-md bg-primary px-4 active:opacity-90">
-            <Text className="text-sm font-medium text-primary-foreground">Done</Text>
+            <Text className="text-sm font-medium text-primary-foreground">{t('common.done')}</Text>
           </Pressable>
         </View>
       </PopoverContent>
@@ -119,6 +121,7 @@ export function OrderFilterBar({
   value, onChange, fields, initial = {}, options = {}, onCustomerSearch, onCashierSearch, pillIcon, timezone, now,
   testID = 'order-filter-bar',
 }: OrderFilterBarProps): JSX.Element {
+  const t = useT();
   const has = (field: OrderFilterField) => fields.includes(field);
   const iconFor = (pill: OrderFilterPill, on: boolean) => {
     const node = pillIcon?.(pill);
@@ -139,16 +142,16 @@ export function OrderFilterBar({
     <View testID={testID} className="flex-row items-center gap-2">
       <ScrollView horizontal showsHorizontalScrollIndicator={false} className="flex-1" contentContainerClassName="flex-row items-center gap-2">
         {has('status') && options.status?.length ? (
-          <SelectPill id="order-filter-status" offLabel="Status" selected={option(options.status, value.status)}
+          <SelectPill id="order-filter-status" offLabel={t('order_filter_bar.status')} selected={option(options.status, value.status)}
             icon={iconFor('status', value.status !== undefined)} onClear={() => set({ status: undefined })}>
             {options.status.map((o) => <Item key={o.value} id="order-filter-status" option={o} onPress={() => set({ status: o.value })} />)}
           </SelectPill>
         ) : null}
         {has('paymentMethod') ? (
-          <SelectPill id="order-filter-payment-method" offLabel="Payment Method" selected={option(payment, value.paymentMethod)}
+          <SelectPill id="order-filter-payment-method" offLabel={t('order_filter_bar.payment_method')} selected={option(payment, value.paymentMethod)}
             icon={iconFor('paymentMethod', value.paymentMethod !== undefined)} onClear={() => set({ paymentMethod: undefined })}>
             {paymentGroups.length === 0 ? (
-              <Text className="px-2 py-1.5 text-sm text-muted-foreground">No payment methods found</Text>
+              <Text className="px-2 py-1.5 text-sm text-muted-foreground">{t('order_filter_bar.no_payment_methods')}</Text>
             ) : paymentGroups.map((group, i) => (
               <Fragment key={group[0].kind ?? 'other'}>
                 {i > 0 ? <SelectSeparator testID="order-filter-payment-method-separator" /> : null}
@@ -160,35 +163,35 @@ export function OrderFilterBar({
           </SelectPill>
         ) : null}
         {has('customerId') && (customers.length > 0 || onCustomerSearch) ? (
-          <ComboboxPill id="order-filter-customer" offLabel="Select Customer" placeholder="Search Customers" value={value.customerId}
+          <ComboboxPill id="order-filter-customer" offLabel={t('order_filter_bar.select_customer')} placeholder={t('common.search_customers')} value={value.customerId}
             options={customers} onSearch={onCustomerSearch} onPick={(v) => set({ customerId: v })} onClear={() => set({ customerId: undefined })}
             icon={iconFor('customer', value.customerId !== undefined)} />
         ) : null}
         {has('cashierId') && (cashiers.length > 0 || onCashierSearch) ? (
-          <ComboboxPill id="order-filter-cashier" offLabel="Select Cashier" placeholder="Search Cashiers" value={value.cashierId}
+          <ComboboxPill id="order-filter-cashier" offLabel={t('order_filter_bar.select_cashier')} placeholder={t('order_filter_bar.search_cashiers')} value={value.cashierId}
             options={cashiers} onSearch={onCashierSearch} onPick={(v) => set({ cashierId: v })} onClear={() => set({ cashierId: undefined })}
             icon={iconFor('cashier', value.cashierId !== undefined)} />
         ) : null}
         {viaGroup.length > 0 || storeGroup.length > 0 ? (
-          <SelectPill id="order-filter-store" offLabel="Created via" selected={storeSelected}
+          <SelectPill id="order-filter-store" offLabel={t('order_filter_bar.created_via')} selected={storeSelected}
             icon={iconFor('store', !!storeSelected)} onClear={() => set({ storeId: undefined, createdVia: undefined })}>
             {viaGroup.length > 0 ? (
               <SelectGroup testID="order-filter-store-created-via">
-                <SelectLabel className="pl-2">Created via</SelectLabel>
+                <SelectLabel className="pl-2">{t('order_filter_bar.created_via')}</SelectLabel>
                 {viaGroup.map((o) => <Item key={o.value} id="order-filter-store" option={o} onPress={() => set({ createdVia: o.value, storeId: undefined })} />)}
               </SelectGroup>
             ) : null}
             {viaGroup.length > 0 && storeGroup.length > 0 ? <SelectSeparator /> : null}
             {storeGroup.length > 0 ? (
               <SelectGroup testID="order-filter-store-stores">
-                <SelectLabel className="pl-2">Store</SelectLabel>
+                <SelectLabel className="pl-2">{t('order_filter_bar.store')}</SelectLabel>
                 {storeGroup.map((o) => <Item key={o.value} id="order-filter-store" option={o} onPress={() => set({ storeId: o.value, createdVia: undefined })} />)}
               </SelectGroup>
             ) : null}
           </SelectPill>
         ) : null}
         {has('registerId') && options.register?.length ? (
-          <SelectPill id="order-filter-register" offLabel="Select register" selected={option(options.register, value.registerId)}
+          <SelectPill id="order-filter-register" offLabel={t('order_filter_bar.select_register')} selected={option(options.register, value.registerId)}
             icon={iconFor('register', value.registerId !== undefined)} onClear={() => set({ registerId: undefined })}>
             {options.register.map((o) => <Item key={o.value} id="order-filter-register" option={o} onPress={() => set({ registerId: o.value })} />)}
           </SelectPill>
@@ -200,7 +203,7 @@ export function OrderFilterBar({
       </ScrollView>
       {changed >= 2 ? (
         <Button variant="link" size="sm" testID="orders-filter-clear-all" onPress={() => onChange({ ...initial })}>
-          <UIText>Clear all</UIText>
+          <UIText>{t('order_filter_bar.clear_all')}</UIText>
         </Button>
       ) : null}
     </View>
