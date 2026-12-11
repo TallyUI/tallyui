@@ -9,6 +9,8 @@ import { useT } from '../i18n';
 import { Avatar, avatarInitials } from '../ui/avatar';
 import { Button } from '../ui/button';
 import { DialogDescription, DialogTitle } from '../ui/dialog';
+import { ChevronDownIcon } from '../ui/icon/chevron-down-icon';
+import { ChevronUpIcon } from '../ui/icon/chevron-up-icon';
 import { createSvgIcon } from '../ui/icon/svg-icon';
 import { Text } from '../ui/text';
 import { tenderText } from './register-count';
@@ -171,10 +173,11 @@ export function RegisterSideHero({ terms, blind, currency, salesCount }: Figures
   );
 }
 
-/** The drawer ledger (v2 `register-panel.tsx:450-536`) and Other tenders; nothing while blind. */
+/** Expected in the drawer toggles the lines that make it up (v2 `reconciliation.mdx:56`), closed at first. */
 export function RegisterSideLedger({ terms, blind, currency }: FiguresProps) {
   const t = useT();
   const formatMoney = useFormatMoney();
+  const [open, setOpen] = useState(false);
   if (blind || !terms) return null;
   const money = (amount: number) => formatMoney({ amount, currency }) ?? '';
   const rows = [
@@ -189,12 +192,22 @@ export function RegisterSideLedger({ terms, blind, currency }: FiguresProps) {
   return (
     <>
       <View testID="register-panel-ledger">
-        <Line label={t('register_side.float')} amount={money(terms.floatMinor)} />
-        {rows.map(({ labelKey, term, sign }) => (
-          <Line key={labelKey} label={`${t(labelKey)} · ${term.count}`} amount={`${sign}${money(term.amountMinor)}`} />
-        ))}
-        {terms.noSales > 0 && <Line label={`${t('register.no_sale')} · ${terms.noSales}`} />}
-        <Line testID="register-panel-expected" label={t('register_panel.expected_in_drawer')} amount={money(terms.expected.cash ?? 0)} strong />
+        <Button variant="ghost" testID="register-panel-expected" aria-expanded={open} onPress={() => setOpen(!open)}
+          accessibilityLabel={t('register_panel.expected_in_drawer')}
+          className="h-auto min-h-11 w-full flex-row items-center justify-between gap-2 rounded-none border-b border-border px-0">
+          <Text className="font-semibold">{t('register_panel.expected_in_drawer')}</Text>
+          <View className="flex-row items-center gap-2">
+            <Text className="tabular-nums font-semibold">{money(terms.expected.cash ?? 0)}</Text>
+            {open ? <ChevronUpIcon size={16} /> : <ChevronDownIcon size={16} />}
+          </View>
+        </Button>
+        {open && <View testID="register-panel-ledger-lines">
+          <Line label={t('register_side.float')} amount={money(terms.floatMinor)} />
+          {rows.map(({ labelKey, term, sign }) => (
+            <Line key={labelKey} label={`${t(labelKey)} · ${term.count}`} amount={`${sign}${money(term.amountMinor)}`} />
+          ))}
+          {terms.noSales > 0 && <Line label={`${t('register.no_sale')} · ${terms.noSales}`} />}
+        </View>}
       </View>
       {others.length > 0 && (
         <View testID="register-panel-other-tenders">

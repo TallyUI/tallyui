@@ -453,9 +453,10 @@ it('side: the hero shows the cash expected in the drawer, and session sales thei
   expect(screen.getByTestId('register-panel-session-sales').textContent).toBe('Session sales€20.00 · 2 sales');
 });
 
-it('side: the ledger lists each term with its count, leaves out zero-count rows, and ends on Expected in the drawer', async () => {
+it('side: Expected in the drawer opens the lines that make it up, omitting zero-count rows', async () => {
   await seedSideFixture();
   await renderSide();
+  fireEvent.click(await screen.findByTestId('register-panel-expected'));
   await waitFor(() => expect(screen.getByTestId('register-panel-ledger').textContent).toContain('Cash sales · 2€20.00'));
   const ledger = screen.getByTestId('register-panel-ledger').textContent;
   expect(ledger).toContain('Float€100.00');
@@ -475,6 +476,7 @@ it.each([1, 0])('side #1537: the ledger shows Late refunds with its amount only 
     expected: { cash: 12000 - late.amountMinor },
   };
   render(<RegisterSideLedger terms={terms} blind={false} currency="EUR" />);
+  fireEvent.click(screen.getByTestId('register-panel-expected'));
   const ledger = screen.getByTestId('register-panel-ledger').textContent;
   if (count > 0) expect(ledger).toContain('Late refunds · 1−€10.00');
   else expect(ledger).not.toContain('Late refunds');
@@ -487,6 +489,30 @@ const emptyLedger: DrawerTerms = {
   floatMinor: 10000, cashSales: emptyTerm, cashRefunds: emptyTerm, lateCashRefunds: emptyTerm,
   paidIn: emptyTerm, paidOut: emptyTerm, noSales: 0, otherTenders: {}, sessionSalesMinor: 0, expected: { cash: 10000 },
 };
+
+it('RL1: Expected toggles the drawer lines without hiding Other tenders or cards to check', () => {
+  const sale = { amountMinor: 1000, count: 1 };
+  const terms = { ...emptyLedger, cashSales: sale, otherTenders: { external: sale }, cardsToCheck: sale,
+    sessionSalesMinor: 2000, expected: { cash: 11000 } };
+  render(<RegisterSideLedger terms={terms} blind={false} currency="EUR" />);
+  const expected = screen.getByTestId('register-panel-expected');
+  expect(expected.textContent).toBe('Expected in the drawer€110.00');
+  expect(screen.queryByTestId('register-panel-ledger-lines')).toBeNull();
+  expect(screen.queryByText('Float')).toBeNull();
+  expect(screen.getByTestId('register-panel-other-tenders')).toBeTruthy();
+  expect(screen.getByTestId('register-panel-cards-to-check')).toBeTruthy();
+
+  fireEvent.click(expected);
+  const lines = screen.getByTestId('register-panel-ledger-lines');
+  expect(expected.compareDocumentPosition(lines) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(lines.contains(screen.getByText('Float'))).toBe(true);
+  expect(screen.getByTestId('register-panel-other-tenders')).toBeTruthy();
+  expect(screen.getByTestId('register-panel-cards-to-check')).toBeTruthy();
+
+  fireEvent.click(expected);
+  expect(screen.queryByTestId('register-panel-ledger-lines')).toBeNull();
+  expect(screen.queryByText('Float')).toBeNull();
+});
 
 it('shows card payments to check', () => {
   const terms = { ...emptyLedger, cardsToCheck: { amountMinor: 1250, count: 2 } };
