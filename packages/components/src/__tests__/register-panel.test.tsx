@@ -502,7 +502,9 @@ it('RL1: Expected toggles the drawer lines without hiding Other tenders or cards
   expect(screen.getByTestId('register-panel-other-tenders')).toBeTruthy();
   expect(screen.getByTestId('register-panel-cards-to-check')).toBeTruthy();
 
+  expect(expected.getAttribute('aria-expanded')).toBe('false');
   fireEvent.click(expected);
+  expect(expected.getAttribute('aria-expanded')).toBe('true');
   const lines = screen.getByTestId('register-panel-ledger-lines');
   expect(expected.compareDocumentPosition(lines) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(lines.contains(screen.getByText('Float'))).toBe(true);
@@ -510,8 +512,18 @@ it('RL1: Expected toggles the drawer lines without hiding Other tenders or cards
   expect(screen.getByTestId('register-panel-cards-to-check')).toBeTruthy();
 
   fireEvent.click(expected);
+  expect(expected.getAttribute('aria-expanded')).toBe('false');
   expect(screen.queryByTestId('register-panel-ledger-lines')).toBeNull();
   expect(screen.queryByText('Float')).toBeNull();
+});
+
+it('RL2: the Expected toggle has no label of its own, so its name carries the amount', () => {
+  const sale = { amountMinor: 1000, count: 1 };
+  const terms = { ...emptyLedger, cashSales: sale, otherTenders: { external: sale }, cardsToCheck: sale,
+    sessionSalesMinor: 2000, expected: { cash: 11000 } };
+  render(<RegisterSideLedger terms={terms} blind={false} currency="EUR" />);
+  expect(screen.getByTestId('register-panel-expected').getAttribute('aria-label')).toBeNull();
+  expect(screen.getByTestId('register-panel-expected').textContent).toBe('Expected in the drawer€110.00');
 });
 
 it('shows card payments to check', () => {

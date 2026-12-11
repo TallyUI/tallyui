@@ -132,12 +132,11 @@ export function RegisterSideFooter({ canPrint, onPrintXReport, canClose, onClose
   );
 }
 
-function Line({ label, amount, testID, strong }: { label: string; amount?: string; testID?: string; strong?: boolean }) {
-  const weight = strong ? 'font-semibold' : '';
+function Line({ label, amount }: { label: string; amount?: string }) {
   return (
-    <View testID={testID} className="min-h-11 flex-row items-center justify-between gap-2 border-b border-border">
-      <Text className={weight}>{label}</Text>
-      {amount !== undefined && <Text className={`tabular-nums ${weight}`}>{amount}</Text>}
+    <View className="min-h-11 flex-row items-center justify-between gap-2 border-b border-border">
+      <Text>{label}</Text>
+      {amount !== undefined && <Text className="tabular-nums">{amount}</Text>}
     </View>
   );
 }
@@ -196,11 +195,10 @@ export function RegisterSideLedger({ terms, blind, currency }: FiguresProps) {
     <>
       <View testID="register-panel-ledger">
         <Button variant="ghost" testID="register-panel-expected" aria-expanded={open} onPress={() => setOpen(!open)}
-          accessibilityLabel={t('register_panel.expected_in_drawer')}
           className="h-auto min-h-11 w-full flex-row items-center justify-between gap-2 rounded-none border-b border-border px-0">
-          <Text className="font-semibold">{t('register_panel.expected_in_drawer')}</Text>
+          <Text className="flex-1 text-base font-semibold web:whitespace-normal">{t('register_panel.expected_in_drawer')}</Text>
           <View className="flex-row items-center gap-2">
-            <Text className="tabular-nums font-semibold">{money(terms.expected.cash ?? 0)}</Text>
+            <Text className="tabular-nums text-base font-semibold web:whitespace-normal">{money(terms.expected.cash ?? 0)}</Text>
             {open ? <ChevronUpIcon size={16} /> : <ChevronDownIcon size={16} />}
           </View>
         </Button>
