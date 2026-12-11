@@ -25,10 +25,10 @@ const tee = { id: 80, name: 'Tee', type: 'variable', status: 'publish', attribut
 const solo = { ...tee, id: 100, name: 'Solo', variation_docs: [{ ...tee.variation_docs[0], id: 101 }] };
 
 type Style = 'list' | 'popover' | 'drill';
-function mount(props: { variationsStyle?: Style; products?: object[]; tileFields?: Partial<TileFields> } = {}) {
+function mount(props: { variationsStyle?: Style; products?: object[]; tileFields?: Partial<TileFields>; tileLayout?: 'card' | 'poster' } = {}) {
   const onSelect = vi.fn();
   render(<Catalogue products={props.products ?? [tee]} traits={wooProductTraits} currency="EUR" onSelect={onSelect}
-    lastSyncedAt={null} variationsStyle={props.variationsStyle} tileFields={props.tileFields} />, { wrapper });
+    lastSyncedAt={null} variationsStyle={props.variationsStyle} tileFields={props.tileFields} tileLayout={props.tileLayout} />, { wrapper });
 }
 const press = (testID: string) => fireEvent.click(screen.getByTestId(testID));
 
@@ -59,4 +59,11 @@ it('O5: the option count follows the starting price', () => {
   const text = screen.getByTestId('product-tile-Tee').textContent!;
   expect(text).toMatch(/from [€$]20\.00/);
   expect(text.indexOf('3 options')).toBeGreaterThan(text.indexOf('20.00'));
+}, 20_000);
+
+it('O6: with every field off, a drill poster shows a words band only for multiple options', () => {
+  mount({ variationsStyle: 'drill', tileLayout: 'poster', products: [tee, solo],
+    tileFields: { name: false, price: false, onSale: false, categories: false, sku: false, barcode: false, stock: false } });
+  expect(screen.getByTestId('product-tile-Tee-words').textContent).toContain('3 options');
+  expect(screen.queryByTestId('product-tile-Solo-words')).toBeNull();
 }, 20_000);
