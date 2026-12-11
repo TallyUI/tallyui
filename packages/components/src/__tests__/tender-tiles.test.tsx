@@ -1,20 +1,22 @@
 import * as React from 'react';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { formatMoney } from '@tallyui/core';
+import { formatMoney, paymentMethodOf } from '@tallyui/core';
 import { Tender } from '../sale/tender';
 import { blue, pricing, SaleHarness, sale, traits } from './sale-harness';
 
+const tablet = { width: 1024, height: 768, scale: 1, fontScale: 1 };
+let dimensions = tablet;
 // Record the className prop before react-native-web filters it; keep the real Pressable.
 vi.mock('react-native', async (importOriginal) => {
   const rn = await importOriginal<typeof import('react-native')>();
   const Pressable: React.ElementType = rn.Pressable;
-  return { ...rn, Pressable: React.forwardRef((props: { className?: string }, ref) => (
+  return { ...rn, useWindowDimensions: () => dimensions, Pressable: React.forwardRef((props: { className?: string }, ref) => (
     <Pressable ref={ref} {...props} dataSet={{ class: props.className }} />
   )) };
 });
 
-afterEach(() => cleanup());
+afterEach(() => { cleanup(); dimensions = tablet; });
 
 const settings = { ...pricing, taxRatesPpm: { default: 0 } };
 const money = (amount: number) => formatMoney({ amount, currency: 'EUR' }) ?? '';
@@ -37,6 +39,48 @@ describe('Tender method tiles', () => {
   });
 
   it('lays the tiles out in rows of five equal cells', () => {
+    start(2500);
+    const grid = screen.getByTestId('tender-methods');
+    expect(grid.children).toHaveLength(1);
+    expect(grid.children[0].children).toHaveLength(5);
+  });
+
+  it('lays the tiles out in rows of three on a phone (v2)', () => {
+    dimensions = { ...tablet, width: 390, height: 844 };
+    start(2500);
+    const grid = screen.getByTestId('tender-methods');
+    expect(grid.children).toHaveLength(1);
+    expect(grid.children[0].children).toHaveLength(3);
+  });
+
+  it('wraps a fourth method onto a second row on a phone', () => {
+    dimensions = { ...tablet, width: 390, height: 844 };
+    const card = paymentMethodOf('external');
+    start(2500, 'cash', [paymentMethodOf('cash'), card, { ...card, id: 'voucher' }, { ...card, id: 'transfer' }]);
+    const grid = screen.getByTestId('tender-methods');
+    expect(grid.children).toHaveLength(2);
+    expect(grid.children[0].children).toHaveLength(3);
+    expect(grid.children[1].children).toHaveLength(3);
+  });
+
+  it('uses five columns from 768 px', () => {
+    dimensions = { ...tablet, width: 768 };
+    start(2500);
+    const grid = screen.getByTestId('tender-methods');
+    expect(grid.children).toHaveLength(1);
+    expect(grid.children[0].children).toHaveLength(5);
+  });
+
+  it('uses three columns on a phone on its side (844 x 390), as v2', () => {
+    dimensions = { ...tablet, width: 844, height: 390 };
+    start(2500);
+    const grid = screen.getByTestId('tender-methods');
+    expect(grid.children).toHaveLength(1);
+    expect(grid.children[0].children).toHaveLength(3);
+  });
+
+  it('uses five columns at 768 x 480', () => {
+    dimensions = { ...tablet, width: 768, height: 480 };
     start(2500);
     const grid = screen.getByTestId('tender-methods');
     expect(grid.children).toHaveLength(1);

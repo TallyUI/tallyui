@@ -2,8 +2,9 @@
 // the products column's place and the cart stays beside it as the Payments ledger; on a phone the pane is the whole
 // body, with its own ledger. While Split is pressed the cart is v2's split-by-item bill: one useTender reducer drives
 // both columns, so the units picked on the cart are this payment's; on a phone, Pick items shows the same bill in the pane (v2 #by-item).
+// ?offline=1 draws the tender offline, cash settling later (v2's phone tile captions).
 import { ScrollView } from 'react-native';
-import { Stack } from 'expo-router';
+import { Stack, useLocalSearchParams } from 'expo-router';
 import { Cart, Catalogue, POSLayout, Receipt, Tender, useTender } from '@tallyui/components';
 import { medusaConnector } from '@tallyui/connector-medusa';
 import { ConnectorProvider, type StoreSettings } from '@tallyui/core';
@@ -19,11 +20,13 @@ const products = [
 ];
 
 function Sale() {
+  const { offline } = useLocalSearchParams<{ offline?: string }>();
   const sale = useSale(settings, { registerId: 'demo-register', cashierRef: 'demo-cashier', capabilities: { orderCreate: 5, lineTax: { none: true, classes: true } } });
   const { stage } = sale;
   const tender = useTender(sale);
   const renderCheckout = stage.kind === 'tender'
     ? (layout: 'split' | 'stacked') => <ScrollView className="flex-1"><Tender sale={sale} tender={tender} ledger={layout === 'stacked'}
+      offline={offline === '1'} settlesLater={offline === '1' ? (method) => method.kind === 'cash' : undefined}
       pickList={layout === 'stacked' ? <Cart sale={sale} showTotal={false} picker={tender.picker} /> : undefined} /></ScrollView>
     : stage.kind === 'receipt'
       ? () => <ScrollView testID="sale-receipt" className="flex-1">
