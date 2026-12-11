@@ -48,20 +48,28 @@ export interface OrderNoteSheetProps {
   /** v2's Order details Print: the footer draws Print beside Close; pressing it closes the sheet, then calls `onPrint`,
    * where the host opens or prints this sale's receipt. Absent: Close only, as before. */
   onPrint?: () => void;
+  /** Which edge the sheet opens from. Default `'left'`, as v2 opens Order details away from the cart.
+   * An edge only: the body has no height cap for a centred dialog. */
+  side?: 'left' | 'right';
+  /** The host's own footer buttons (v2's Void), drawn at the footer's left before Close and Print. The host owns
+   * their press, including closing the sheet. Absent: the footer is as before. */
+  actions?: ReactNode;
 }
 
 /** The sheet's title, its fields (under v2's Form / JSON tabs when `json` is given), then Close, outside the tabs as in v2's note.jpg.
- * With `onPrint`, v2's footer row: Close, then Print (order-sheet.tsx); Print closes the sheet first. */
-function NoteSheetFrame({ json, onClose, onPrint, children }: { json: unknown; onClose: () => void; onPrint?: () => void; children: ReactNode }): JSX.Element {
+ * With `onPrint` or `actions`, v2's footer row: the host's actions on the left, then Close, then Print (order-sheet.tsx); Print closes the sheet first. */
+function NoteSheetFrame({ json, onClose, onPrint, side, actions, children }: { json: unknown; onClose: () => void; onPrint?: () => void;
+  side: 'left' | 'right'; actions?: ReactNode; children: ReactNode }): JSX.Element {
   const t = useT();
   return (
-    <DialogContent side="left" testID="order-note-sheet">
+    <DialogContent side={side} testID="order-note-sheet">
       <DialogTitle>{t('pos_cart.order_details')}</DialogTitle>
       {json === undefined ? children : <RecordTabs testID="order-note-tabs" json={json} tabs={[{ value: 'form', label: t('common.form'),
         content: <ScrollView className="flex-1" contentContainerClassName="gap-4 pt-4">{children}</ScrollView> }]} />}
-      {onPrint ? <View testID="order-note-footer" className="flex-row flex-wrap justify-end gap-2">
+      {onPrint || actions ? <View testID="order-note-footer" className="flex-row flex-wrap justify-end gap-2">
+        {actions ? <View testID="order-note-actions" className="mr-auto flex-row flex-wrap gap-2">{actions}</View> : null}
         <Button variant="outline" testID="order-note-close" onPress={onClose}><Text>{t('common.close')}</Text></Button>
-        <Button variant="outline" testID="order-note-print" onPress={() => { onClose(); onPrint(); }}><Text>{t('common.print')}</Text></Button>
+        {onPrint ? <Button variant="outline" testID="order-note-print" onPress={() => { onClose(); onPrint(); }}><Text>{t('common.print')}</Text></Button> : null}
       </View> : <Button testID="order-note-close" onPress={onClose}>
         <Text>{t('common.close')}</Text>
       </Button>}
@@ -69,7 +77,7 @@ function NoteSheetFrame({ json, onClose, onPrint, children }: { json: unknown; o
   );
 }
 
-export function OrderNoteSheet({ value, onChangeText, onOpenChange, label, taxExempt, taxExemptReason, customFields, json, onPrint }: OrderNoteSheetProps): JSX.Element {
+export function OrderNoteSheet({ value, onChangeText, onOpenChange, label, taxExempt, taxExemptReason, customFields, json, onPrint, side = 'left', actions }: OrderNoteSheetProps): JSX.Element {
   const t = useT();
   const name = label ?? t('common.customer_note');
   const [draft, setDraft] = useState<{ key: string; value: string } | null>(null);
@@ -89,7 +97,7 @@ export function OrderNoteSheet({ value, onChangeText, onOpenChange, label, taxEx
   return (
     <Dialog open onOpenChange={onOpenChange}>
       {/* v2 opens the order sheet away from the cart so the cart's note row stays in view. */}
-      <NoteSheetFrame json={json} onClose={() => onOpenChange(false)} onPrint={onPrint}>
+      <NoteSheetFrame json={json} onClose={() => onOpenChange(false)} onPrint={onPrint} side={side} actions={actions}>
         <Label nativeID="order-note-label">{name}</Label>
         <Textarea testID="order-note-input" value={value} onChangeText={onChangeText}
           accessibilityLabel={name} accessibilityLabelledBy="order-note-label"
