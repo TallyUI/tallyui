@@ -20,7 +20,7 @@ import { SyncStatus } from '@tallyui/components';
 />
 ```
 
-Renders waiting sale and till update counts, sync status, refusal details, and sending or retry text. When the store's last answer didn't say which plugin version it runs, a line under the sending or retry text says so, names `pluginName`, and asks the store owner to check it is up to date. A product pull notice appears above the outbox status with its own explanation.
+Renders waiting sale and till update counts, sync status, refusal details, and sending or retry text. When the store's last answer didn't say which plugin version it runs, a line under the sending or retry text says so, names `pluginName`, and asks the store owner to check it is up to date. A product pull notice appears above the outbox status with its own explanation. Every line reads through the `components` catalogue (`sync_status.*`), so under an `I18nProvider` the till shows it in its own language. `pluginName` and a notice's `software`, `minVersion` and `fix` are shown as given.
 
 ## Props
 
@@ -28,5 +28,5 @@ Renders waiting sale and till update counts, sync status, refusal details, and s
 |------|------|---------|-------------|
 | `state` | `OutboxState` | required | Sale outbox state used for pending counts, refusals, sending, retries, and backend status |
 | `registerState` | `OutboxState` | --- | Register outbox state used for till update counts and status when only till updates are waiting |
-| `pluginName` | `string` | `'the POS plugin'` | Name of the store's plugin used in notices and details |
+| `pluginName` | `string` | the catalogue's `sync_status.default_plugin_name` ("the POS plugin" in English) | Name of the store's plugin used in notices and details |
 | `pullNotice` | `SyncNotice` | --- | Stopped product pull notice shown above the outbox line with explanatory detail |
