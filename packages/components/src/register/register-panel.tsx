@@ -247,6 +247,7 @@ export function RegisterPanel({
             register={register}
             type={movementType}
             currency={currency}
+            registerName={registerName}
             reasons={movementReasons?.[movementType]}
             keypad={movementKeypad}
             onOpenChange={(value) => {

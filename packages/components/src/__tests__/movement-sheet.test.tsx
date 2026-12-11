@@ -203,6 +203,70 @@ it("paid in offers Float, Change, Bank and Other…", () => {
 
 const typeAmount = (value: string) => fireEvent.change(screen.getByTestId('movement-amount'), { target: { value } });
 
+describe('movement drawer line and amount symbol', () => {
+  const mount = async (type: 'paid_in' | 'paid_out' | 'no_sale', registerName?: string, blind = false) => {
+    render(
+      <RegisterHarness db={db} overrides={{ blind }}>
+        {(register) => register.session && <MovementSheet register={register} type={type} currency="EUR"
+          registerName={registerName} onOpenChange={vi.fn()} />}
+      </RegisterHarness>,
+    );
+    await screen.findByTestId('movement-sheet');
+  };
+  const line = () => screen.getByTestId('movement-drawer-line').textContent;
+
+  it.each([['D1', 'paid_out'], ['D4', 'no_sale']] as const)('%s: %s starts with just the register and drawer cash', async (_id, type) => {
+    await mount(type, 'Front counter');
+    expect(line()).toBe('Front counter · €100.00 in the drawer');
+  });
+
+  it('D2: paying out subtracts from drawer cash', async () => {
+    await mount('paid_out', 'Front counter');
+    typeAmount('20');
+    expect(line()).toBe('Front counter · €100.00 in the drawer · €80.00 after');
+  });
+
+  it('D3: paying in adds to drawer cash without a register name', async () => {
+    await mount('paid_in');
+    typeAmount('20');
+    expect(line()).toBe('€100.00 in the drawer · €120.00 after');
+  });
+
+  it('D5: blind cashiers see only the register name, even after typing', async () => {
+    await mount('paid_out', 'Front counter', true);
+    expect(line()).toBe('Front counter');
+    typeAmount('20');
+    expect(line()).toBe('Front counter');
+  });
+
+  it('D6: blind cashiers see no line without a register name', async () => {
+    await mount('paid_out', undefined, true);
+    expect(screen.queryByTestId('movement-drawer-line')).toBeNull();
+  });
+
+  it.each([
+    ['D7a', 'abc'],
+    ['D7b', '20.505'],
+    ['D7c', '0'],
+  ])('%s: an invalid amount has no after segment', async (_id, amount) => {
+    await mount('paid_out');
+    typeAmount(amount);
+    expect(line()).toBe('€100.00 in the drawer');
+  });
+
+  it('D8: the amount field carries the currency symbol', async () => {
+    await mount('paid_out');
+    expect(screen.getByTestId('movement-amount-symbol').textContent).toBe('€');
+  });
+
+  it('D9: an empty register name adds no separator', async () => {
+    await mount('paid_out', '');
+    expect(line()).toBe('€100.00 in the drawer');
+    typeAmount('20');
+    expect(line()).toBe('€100.00 in the drawer · €80.00 after');
+  });
+});
+
 it('the confirm button names the amount to put in, and the bare verb without a valid amount', () => {
   const { unmount } = render(
     <RegisterHarness db={db}>

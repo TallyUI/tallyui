@@ -11,7 +11,7 @@ import { Keypad } from '../input/keypad';
 import { errorText } from '../lib/error-text';
 import { readMoneyText } from '../lib/money-input';
 import { Button } from '../ui/button';
-import { Dialog, DialogContent, DialogTitle } from '../ui/dialog';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../ui/dialog';
 import { Input } from '../ui/input';
 import { Label } from '../ui/label';
 import { Text } from '../ui/text';
@@ -40,6 +40,8 @@ export interface MovementSheetProps {
   type: MovementType;
   /** ISO 4217 code, for parsing the typed amount into minor units. */
   currency: string;
+  /** Leads the description line ("Front counter · €100.00 in the drawer · €80.00 after"), as v2's sheet does. */
+  registerName?: string;
   onDone?: (id: string, type: MovementType, amountMinor: number) => void;
   onOpenChange: (open: boolean) => void;
   /** A no-sale opens the drawer once recorded (LEDGER 66); there is nothing to open otherwise. */
@@ -57,8 +59,10 @@ export interface MovementSheetProps {
  * The cash moves the moment the cashier confirms, so validation happens before the tap, never
  * after: a refusal afterwards would mean cash already moved with no record of it. A no-sale
  * hides the amount field, always records zero, and opens the drawer once the row is written.
+ * Under the title it shows v2's consequence line (`registerName` · the cash expected in the drawer · the cash after this movement),
+ * where a blind cashier sees only the register name, and the amount field carries the currency symbol.
  */
-export function MovementSheet({ register, type, currency, onDone, onOpenChange, onOpenDrawer, reasons, keypad }: MovementSheetProps) {
+export function MovementSheet({ register, type, currency, registerName, onDone, onOpenChange, onOpenDrawer, reasons, keypad }: MovementSheetProps) {
   const t = useT();
   const currencySymbol = useCurrencySymbol();
   const formatMoney = useFormatMoney();
@@ -92,6 +96,14 @@ export function MovementSheet({ register, type, currency, onDone, onOpenChange, 
   // an amount the gate refuses (blank, zero, invalid, too many places, too large) reads the bare verb. A no sale keeps "Record".
   const figure = type !== 'no_sale' && fieldError !== 'amount' && Number.isSafeInteger(amountMinor)
     ? formatMoney({ amount: amountMinor, currency }) : undefined;
+  const drawerMinor = !register.blind && typeof register.expected.cash === 'number' ? register.expected.cash : undefined;
+  const afterMinor = drawerMinor !== undefined && type !== 'no_sale' && figure !== undefined
+    ? drawerMinor + (type === 'paid_in' ? amountMinor : -amountMinor) : undefined;
+  const drawerLine = [
+    registerName,
+    drawerMinor !== undefined && t('register.in_the_drawer', { amount: formatMoney({ amount: drawerMinor, currency }) }),
+    afterMinor !== undefined && t('register.after_amount', { amount: formatMoney({ amount: afterMinor, currency }) }),
+  ].filter(Boolean).join(' · ');
   const verb = type === 'paid_in' ? (figure ? t('register.put_in', { amount: figure }) : t('register.put_cash_in'))
     : type === 'paid_out' ? (figure ? t('register.take_out', { amount: figure }) : t('register.take_cash_out'))
     : 'Record';
@@ -117,18 +129,25 @@ export function MovementSheet({ register, type, currency, onDone, onOpenChange, 
     <Dialog open onOpenChange={onOpenChange}>
       <DialogContent testID="movement-sheet">
         <DialogTitle>{LABELS[type]}</DialogTitle>
+        {!!drawerLine && <DialogDescription testID="movement-drawer-line">{drawerLine}</DialogDescription>}
         {type !== 'no_sale' && (
           <>
             <Label testID="movement-amount-label" nativeID={AMOUNT_LABEL_ID}>
               {`Amount (${currencySymbol(currency)})`}
             </Label>
             <Input>
+              <Input.Left>
+                <Text testID="movement-amount-symbol" className={cn('text-muted-foreground tabular-nums', keypad ? 'text-2xl' : 'text-sm')}>
+                  {currencySymbol(currency)}
+                </Text>
+              </Input.Left>
               <Input.Field
                 testID="movement-amount"
                 value={amount}
                 onChangeText={setAmount}
                 keyboardType="decimal-pad"
-                {...(keypad && { showSoftInputOnFocus: false, className: 'text-2xl font-semibold tabular-nums' })}
+                className={cn(keypad && 'text-2xl font-semibold tabular-nums', 'pl-1.5')}
+                {...(keypad && { showSoftInputOnFocus: false })}
                 accessibilityLabel={`Amount (${currencySymbol(currency)})`}
                 accessibilityLabelledBy={AMOUNT_LABEL_ID}
               />
