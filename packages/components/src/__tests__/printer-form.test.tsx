@@ -1,8 +1,16 @@
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import * as React from 'react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PortalHost } from '@tallyui/primitives';
 import type { PrinterProfile } from '@tallyui/pos';
 import { PrinterForm, type DiscoveredPrinter, type PrinterFormProps } from '../settings';
+
+vi.mock('react-native', async (importOriginal) => {
+  const rn = await importOriginal<typeof import('react-native')>();
+  const withClass = (Base: React.ElementType) =>
+    React.forwardRef((props: { className?: string }, ref) => <Base ref={ref} {...props} dataSet={{ class: props.className }} />);
+  return { ...rn, View: withClass(rn.View), Text: withClass(rn.Text) };
+});
 
 afterEach(cleanup);
 
@@ -557,5 +565,43 @@ describe('PrinterForm connections and discovery', () => {
     setup({ onDiscover: vi.fn(async () => []) });
     press('discover');
     expect((await screen.findByTestId('printer-form-found-empty')).getAttribute('aria-live')).toBe('polite');
+  });
+});
+
+describe('PrinterForm rows', () => {
+  const row = (id: string) => screen.getByTestId(`printer-form-row-${id}`);
+  const classes = (el: Element | null) => el?.getAttribute('data-class') ?? '';
+  it.each([['name', 'Name'], ['connection', 'Connection'], ['vendor', 'Vendor'], ['address', 'Address'], ['port', 'Port'],
+    ['language', 'Printer Language'], ['code-page', 'Receipt Language'], ['paper', 'Paper Width'], ['columns', 'Characters per Line']])('R1: %s has a fixed label beside a flexible value', (id, label) => {
+    setup();
+    const field = row(id);
+    expect(classes(field)).toContain('flex-row');
+    expect(field.firstElementChild?.textContent).toBe(label);
+    expect(classes(field.firstElementChild)).toContain('w-32');
+    expect(classes(field.firstElementChild)).toContain('shrink-0');
+    expect(classes(field.lastElementChild)).toContain('flex-1');
+  });
+  it('R2: each control lives in its row', () => {
+    setup();
+    for (const [id, control] of [['name', 'name'], ['address', 'address'], ['port', 'port'], ['columns', 'columns'], ['paper', 'paper-58'], ['code-page', 'code-page-auto']]) {
+      expect(within(row(id)).getByTestId(`printer-form-${control}`)).toBeTruthy();
+    }
+  });
+  it('R3: Find Printers lives in the address value column', () => {
+    setup({ onDiscover: vi.fn(async () => []) });
+    expect(within(row('address').lastElementChild as HTMLElement).getByTestId('printer-form-discover')).toBeTruthy();
+  });
+  it('R4: enabling Open Cash Drawer shows the Drawer Connector row', () => {
+    setup();
+    expect(screen.queryByTestId('printer-form-row-drawer-connector')).toBeNull();
+    press('open-drawer');
+    expect(row('drawer-connector').firstElementChild?.textContent).toBe('Drawer Connector');
+    expect(within(row('drawer-connector')).getByTestId('printer-form-drawer-pin2')).toBeTruthy();
+  });
+  it('R5: each toggle group wraps', () => {
+    setup();
+    for (const label of ['Connection', 'Vendor', 'Printer Language', 'Receipt Language', 'Paper Width']) {
+      expect(classes(screen.getByLabelText(label, { selector: '[role="group"]' }))).toContain('flex-wrap');
+    }
   });
 });
