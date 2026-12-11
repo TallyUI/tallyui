@@ -1,12 +1,12 @@
 import { ScrollView, View } from 'react-native';
 
-import { cn } from '@tallyui/theme';
 import { useT } from '../i18n';
 import { shortTime } from '../sale/since-text';
 import { Button } from '../ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/card';
 import { HStack } from '../ui/hstack';
 import { ChevronRightIcon } from '../ui/icon/chevron-right-icon';
+import { StatusBadge } from '../ui/status-badge';
 import { Text } from '../ui/text';
 import { VStack } from '../ui/vstack';
 
@@ -28,6 +28,20 @@ export interface RegisterPickerProps {
   registers: RegisterPickerRegister[];
   onPick: (id: string) => void;
   className?: string;
+}
+
+/** An ISO string or epoch ms that names a real moment; '', 0, negatives and unparseable strings are absent. */
+function validWhen(value: string | number | undefined | null): string | number | undefined {
+  if (typeof value === 'number') return Number.isFinite(value) && value > 0 ? value : undefined;
+  if (typeof value === 'string' && value.trim() !== '' && !Number.isNaN(new Date(value).getTime())) return value;
+  return undefined;
+}
+
+/** A closure number worth printing: any finite number (0 included) or a non-empty string. */
+function validNumber(value: number | string | undefined | null): number | string | undefined {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : undefined;
+  if (typeof value === 'string' && value.trim() !== '') return value;
+  return undefined;
 }
 
 /**
@@ -52,32 +66,30 @@ export function RegisterPicker({ registers, onPick, className }: RegisterPickerP
             const { status, actor, openedAt, lastClosure } = register;
             let label: string;
             let detail: string | undefined;
-            let tone: string | undefined;
+            let variant: 'ok' | 'warning' | 'muted' | undefined;
             if (status === 'open') {
-              label = openedAt === undefined ? t('register.status_open') : t('register.status_open_since', { time: shortTime(openedAt) });
+              const when = validWhen(openedAt);
+              label = when === undefined ? t('register.status_open') : t('register.status_open_since', { time: shortTime(when) });
               detail = actor;
-              tone = 'bg-success';
+              variant = 'ok';
             } else if (status === 'counting') {
               label = t('register.status_counting');
               detail = actor;
-              tone = 'bg-warning';
+              variant = 'warning';
             } else if (status === 'closed') {
               label = t('register.status_closed');
-              tone = 'bg-muted-foreground';
-              if (lastClosure) {
-                const { number: n, closedAt } = lastClosure;
-                detail = closedAt === undefined ? t('register.status_last_closure', { n }) : t('register.status_last_closure_on', {
-                  n, date: new Date(closedAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }),
+              variant = 'muted';
+              const n = validNumber(lastClosure?.number);
+              const when = validWhen(lastClosure?.closedAt);
+              if (n !== undefined) {
+                detail = when === undefined ? t('register.status_last_closure', { n }) : t('register.status_last_closure_on', {
+                  n, date: new Date(when).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }),
                 });
               }
             } else {
               label = t('register.not_opened');
             }
-            const statusText = (
-              <Text testID={`register-picker-row-${register.id}-status`} className="text-muted-foreground text-sm">
-                {detail ? `${label} · ${detail}` : label}
-              </Text>
-            );
+            const line = detail ? `${label} · ${detail}` : label;
             return (
               <Button
                 key={register.id}
@@ -89,12 +101,11 @@ export function RegisterPicker({ registers, onPick, className }: RegisterPickerP
                 <HStack className="w-full items-center">
                   <VStack space="none" className="flex-1">
                     <Text numberOfLines={1}>{register.name}</Text>
-                    {status ? (
-                      <HStack space="sm" className="items-center">
-                        <View testID={`register-picker-row-${register.id}-dot`} className={cn('h-2 w-2 rounded-full', tone)} />
-                        {statusText}
-                      </HStack>
-                    ) : statusText}
+                    {variant ? (
+                      <StatusBadge testID={`register-picker-row-${register.id}-status`} size="caption" variant={variant} label={line} />
+                    ) : (
+                      <Text testID={`register-picker-row-${register.id}-status`} className="text-muted-foreground text-xs shrink">{line}</Text>
+                    )}
                   </VStack>
                   <View className="text-muted-foreground"><ChevronRightIcon size={16} className="text-muted-foreground" /></View>
                 </HStack>

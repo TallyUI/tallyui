@@ -35,6 +35,7 @@ it('lists every register and picks on tap', () => {
 it('says so when there are no registers to choose', () => {
   render(<RegisterPicker registers={[]} onPick={vi.fn()} />);
   expect(screen.getByTestId('register-picker-empty')).toBeTruthy();
+  expect(screen.getByTestId('register-picker-empty').textContent).toBe('No registers are set up for this store yet.');
 });
 
 const openedAt = '2026-12-11T15:12:00Z';
@@ -46,14 +47,25 @@ it.each<[Partial<RegisterPickerRegister>, string, string?]>([
   [{ status: 'open', openedAt, actor: 'Brenda' }, `Open since ${time} · Brenda`, 'bg-success'],
   [{ status: 'open', openedAt: Date.parse(openedAt) }, `Open since ${time}`],
   [{ status: 'open', actor: 'Brenda' }, 'Open · Brenda'],
+  [{ status: 'open', openedAt: '', actor: 'Brenda' }, 'Open · Brenda', 'bg-success'],
+  [{ status: 'open', openedAt: 'not a date' }, 'Open'],
+  [{ status: 'open', openedAt: 0 }, 'Open'],
+  [{ status: 'open', actor: '' }, 'Open'],
   [{ status: 'counting', actor: 'Sam' }, 'Counting · Sam', 'bg-warning'],
+  [{ status: 'counting' }, 'Counting'],
   [{ status: 'closed', actor: 'Sam', lastClosure: { number: 41, closedAt } }, `Closed · last closure #41, ${date}`, 'bg-muted-foreground'],
   [{ status: 'closed', lastClosure: { number: 41 } }, 'Closed · last closure #41'],
+  [{ status: 'closed', lastClosure: { number: 41, closedAt: '' } }, 'Closed · last closure #41'],
+  [{ status: 'closed', lastClosure: { number: '' } }, 'Closed'],
+  [{ status: 'closed', lastClosure: { number: 0 } }, 'Closed · last closure #0'],
   [{ status: 'closed' }, 'Closed'],
   [{}, 'Not opened'],
+  [{ status: 'superseded' as RegisterPickerRegister['status'] }, 'Not opened'],
 ])('renders %j as %s', (state, expected, tone) => {
   render(<RegisterPicker registers={[{ id: 'front', name: 'Front', ...state }]} onPick={vi.fn()} />);
   expect(screen.getByTestId('register-picker-row-front-status').textContent).toBe(expected);
-  if (tone) expect(screen.getByTestId('register-picker-row-front-dot').getAttribute('data-class')).toContain(tone);
-  if (!state.status) expect(screen.queryByTestId('register-picker-row-front-dot')).toBeNull();
+  if (tone) expect(screen.getByTestId('register-picker-row-front-status').querySelector('[aria-hidden]')?.getAttribute('data-class')).toContain(tone);
+  if (!state.status || !['open', 'counting', 'closed'].includes(state.status)) {
+    expect(screen.getByTestId('register-picker-row-front').querySelector('[data-class*="rounded-full"]')).toBeNull();
+  }
 });
