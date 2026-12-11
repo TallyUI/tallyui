@@ -34,6 +34,23 @@ beforeEach(() => vi.useFakeTimers());
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 
 describe('CustomerDropdown', () => {
+  it('(SH1) the chip and its name can shrink; the label and pin cannot', () => {
+    render(ui(props({ selected: alice, onEditAddress: vi.fn() })));
+    const classOf = (node: Element) => {
+      const key = Object.keys(node).find((name) => name.startsWith('__reactFiber$'))!;
+      type Fiber = { type?: unknown; memoizedProps?: { className?: string }; return?: Fiber };
+      let fiber: Fiber | undefined = (node as unknown as Record<string, Fiber>)[key];
+      while (fiber && (typeof fiber.type === 'string' || fiber.memoizedProps?.className === undefined)) fiber = fiber.return;
+      return fiber?.memoizedProps?.className?.split(/\s+/);
+    };
+    for (const element of [chip(), chip().parentElement!]) {
+      expect(classOf(element)).toEqual(expect.arrayContaining(['min-w-0', 'shrink']));
+    }
+    expect(classOf(screen.getByText(alice.name))).toContain('shrink');
+    expect(classOf(screen.getByTestId('customer-dropdown-address'))).toContain('shrink-0');
+    expect(classOf(screen.getByText('Customer'))).toContain('shrink-0');
+  });
+
   it('K6 blocks checkout while the customer picker is open, from its search field too', () => {
     const run = vi.fn();
     function Checkout() {

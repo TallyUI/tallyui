@@ -13,7 +13,7 @@ const first = ['Ava', 'Ben', 'Cleo', 'Dan', 'Eve', 'Finn', 'Gia', 'Hugo', 'Iris'
 const last = ['Baker', 'Clark', 'Diaz', 'Evans', 'Fox', 'Grant', 'Hill', 'Irwin', 'Jones', 'King', 'Lopez', 'Moore'];
 /** Six named customers and 120 more (10 first names x 12 last names), so the browse ends after three pages: 50, 50, 26. */
 const customers: Customer[] = [
-  ['alice', 'Alice Martin'], ['andy', 'Andy Abbott'], ['joel', 'Joel Abbe'], ['kevin', 'Kevin Ablett'], ['priya', 'Priya Shah'], ['sam', 'Sam Lee'],
+  ['alice', 'Alice Martin'], ['andy', 'Andy Abbott'], ['joel', 'Joel Abbe'], ['kevin', 'Kevin Ablett'], ['priya', 'Priya Shah-Ramaswamy Venkataraman-Krishnamurthy'], ['sam', 'Sam Lee'],
   ...last.flatMap((surname) => first.map((given) => [`${given}-${surname}`.toLowerCase(), `${given} ${surname}`])),
 ].map(([id, name]) => ({ id, name, email: `${id}@example.com` }));
 const lastName = (customer: Customer) => customer.name.split(' ').at(-1) ?? '';

@@ -47,7 +47,7 @@ export interface CustomerDropdownProps {
 
 /** v2's GuestAvatar: the Guest is not a person, so a neutral glyph on a muted circle, never initials. */
 export function GuestGlyph() {
-  return <View className="h-6 w-6 items-center justify-center rounded-full bg-muted text-muted-foreground"><UserIcon size={14} className="text-muted-foreground" /></View>;
+  return <View className="h-6 w-6 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground"><UserIcon size={14} className="text-muted-foreground" /></View>;
 }
 
 /** v2's cart-header customer chip (the sale's customer, or Guest); it opens a search panel anchored under it, Guest first. */
@@ -75,26 +75,26 @@ export function CustomerDropdown({ search, browse, selected, onSelect, onError, 
   // The products column's filter pill, as in v2; lit while open like a pill that is on. With onEditAddress and closed it is
   // the left cell of v2's split chip, the pill frame on the wrapper below.
   const trigger = <Popover.Trigger ref={chip} testID={testID} accessibilityLabel={`Customer: ${name}`}
-    className={split ? 'flex-row items-center gap-1.5 rounded-l-full px-3 web:hover:bg-accent'
-      : cn('min-h-11 flex-row items-center gap-1.5 rounded-full border border-border px-3', open ? 'border-primary/30 bg-primary/10' : 'bg-card')}>
+    className={split ? 'min-w-0 shrink flex-row items-center gap-1.5 rounded-l-full px-3 web:hover:bg-accent'
+      : cn('min-h-11 min-w-0 shrink flex-row items-center gap-1.5 rounded-full border border-border px-3', open ? 'border-primary/30 bg-primary/10' : 'bg-card')}>
     {open ? <><View className="text-muted-foreground"><UserIcon size={16} className="text-muted-foreground" /></View><Text className="text-foreground">Select Customer</Text></>
-      : <>{selected ? <Avatar tone="primary" className="h-6 w-6" fallback={avatarInitials(selected.name)} aria-hidden /> : <GuestGlyph />}
-        <Text numberOfLines={1} className="text-foreground">{name}</Text></>}
+      : <>{selected ? <Avatar tone="primary" className="h-6 w-6 shrink-0" fallback={avatarInitials(selected.name)} aria-hidden /> : <GuestGlyph />}
+        <Text numberOfLines={1} className="min-w-0 shrink text-foreground">{name}</Text></>}
   </Popover.Trigger>;
   // With a reason and no address there is nothing to edit or remove, so the pin is disabled; with an address it opens the
   // editor, where Remove stays reachable.
   const pinOff = !!reason && !hasAddress;
   const pin = <Pressable role="button" accessibilityLabel="Edit Customer Address" testID="customer-dropdown-address" onPress={onEditAddress}
     disabled={pinOff} accessibilityHint={reason} aria-describedby={reason ? hintId : undefined}
-    className={cn('min-w-11 items-center justify-center rounded-r-full border-l border-border web:hover:bg-accent', pinOff && 'opacity-50')}>
+    className={cn('min-w-11 shrink-0 items-center justify-center rounded-r-full border-l border-border web:hover:bg-accent', pinOff && 'opacity-50')}>
     <View className={hasAddress ? 'text-foreground' : 'text-muted-foreground'}><MapPinIcon size={16} className={hasAddress ? 'text-foreground' : 'text-muted-foreground'} /></View>
   </Pressable>;
 
   return <View className={cn('flex-row items-center gap-2', className)}>
-    <Text className="text-muted-foreground">Customer</Text>
+    <Text className="shrink-0 text-muted-foreground">Customer</Text>
     <Popover.Root open={open} onOpenChange={openChange}>
       {/* The wrapper stays while open (no frame, no pin) so the trigger is not remounted and focus can return to it on close. */}
-      {onEditAddress ? <View className={cn('flex-row', split && 'min-h-11 items-stretch rounded-full border border-border bg-card')}>
+      {onEditAddress ? <View className={cn('min-w-0 shrink flex-row', split && 'min-h-11 items-stretch rounded-full border border-border bg-card')}>
         {trigger}
         {split && (reason ? <Tooltip><TooltipTrigger asChild>{pin}</TooltipTrigger><TooltipContent><UiText>{reason}</UiText></TooltipContent></Tooltip> : pin)}
         {/* RN-web drops accessibilityHint; aria-describedby carries it on web. */}
