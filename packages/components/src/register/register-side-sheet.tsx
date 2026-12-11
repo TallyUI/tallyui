@@ -173,7 +173,10 @@ export function RegisterSideHero({ terms, blind, currency, salesCount }: Figures
   );
 }
 
-/** Expected in the drawer toggles the lines that make it up (v2 `reconciliation.mdx:56`), closed at first. */
+/**
+ * The drawer ledger (v2 `register-panel.tsx:450-536`) and Other tenders; nothing while blind. Expected in the drawer
+ * toggles the lines that make it up (v2 docs `pos/reconciliation.mdx:56`), closed at first.
+ */
 export function RegisterSideLedger({ terms, blind, currency }: FiguresProps) {
   const t = useT();
   const formatMoney = useFormatMoney();
