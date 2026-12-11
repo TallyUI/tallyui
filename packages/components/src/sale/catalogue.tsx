@@ -46,6 +46,11 @@ const WIDE_MIN_HEIGHT = 480;
 // rows are text-sm's 20 px line, and the badge's 19 is what is left of the measured 75. A fact row (SKU, barcode,
 // categories) is text-xs's 16 px line, from the type scale, not measured.
 const TILE_IMAGE = 80;
+// The stock statuses the In Stock filter drops; v2's pill keeps backorders only when asked. Module constants, so the
+// memos that depend on them do not rerun on every render.
+const IN_STOCK_HIDES: readonly string[] = ['out_of_stock', 'backorder'];
+const IN_STOCK_KEEPS_BACKORDER_HIDES: readonly string[] = ['out_of_stock'];
+const HIDES_NONE: readonly string[] = [];
 const TILE_GAP = 8;
 const TILE_ROW_HEIGHTS: [keyof TileFields, number][] = [['name', 20], ['price', 20], ['sku', 16], ['barcode', 16], ['categories', 16], ['stock', 19]];
 function tileBand(fields: TileFields): number {
@@ -408,14 +413,15 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
   const [loadingHeight, setLoadingHeight] = useState(0);
   const gridColumns = resolveGridColumns(state.gridColumns, width);
   const entries = useMemo(() => catalogueEntries(shown, traits, { currency }), [shown, traits, currency]);
+  // v2's In Stock pill drops backorders unless inStockKeepsBackorder is set; a stock the backend did not report stays.
+  const stockFiltered = showFilterBar && filters.inStock;
+  const hiddenStock = stockFiltered ? (inStockKeepsBackorder ? IN_STOCK_KEEPS_BACKORDER_HIDES : IN_STOCK_HIDES) : HIDES_NONE;
   // Entries per product id: the drill stacks a tile that selectProduct would drill into (v2 product-tile.tsx:54,76).
   const entryCounts = useMemo(() => {
     const counts = new Map<string, number>();
     for (const entry of entries) counts.set(traits.getId(entry.product), (counts.get(traits.getId(entry.product)) ?? 0) + 1);
     return counts;
   }, [entries, traits]);
-  // v2's In Stock pill drops backorders unless inStockKeepsBackorder is set; a stock the backend did not report stays.
-  const stockFiltered = showFilterBar && filters.inStock;
   const saleFiltered = showFilterBar && filters.onSale && traits.salePrices !== false;
   const featuredFiltered = showFilterBar && filters.featured && traits.getFeatured !== undefined;
   // Term picks are local unless controlled and reported through onTermPicksChange. A pick is kept but not applied
@@ -441,7 +447,7 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
     const matched = searchProducts(activeCategory
       ? shown.filter((doc) => inCategory(doc, activeCategory.id, traits)) : shown, query, traits, searchText);
     const stocked = stockFiltered
-      ? matched.filter((doc) => !(inStockKeepsBackorder ? ['out_of_stock'] : ['out_of_stock', 'backorder']).includes(traits.getStock(doc).status)) : matched;
+      ? matched.filter((doc) => !hiddenStock.includes(traits.getStock(doc).status)) : matched;
     const priced = saleFiltered ? stocked.filter((doc) => isOnSale(doc, traits, currency)) : stocked;
     const getFeatured = traits.getFeatured;
     const featured = featuredFiltered && getFeatured ? priced.filter((doc) => getFeatured(doc)) : priced;
@@ -452,7 +458,7 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
     const sortValue = state.view === 'table' && !(PRODUCT_SORT_FIELDS as readonly string[]).includes(field)
       ? columns?.find((column) => column.id === field)?.sortValue : undefined;
     return sortProducts(filtered, state.sort, sortValue ?? ((doc, field) => productSortValue(doc, field, traits, { currency })));
-  }, [items, suppliedItems, shown, query, traits, searchText, state.sort, state.view, columns, currency, showCategoryNav, activeCategory, stockFiltered, inStockKeepsBackorder, saleFiltered, featuredFiltered, activeTerms]);
+  }, [items, suppliedItems, shown, query, traits, searchText, state.sort, state.view, columns, currency, showCategoryNav, activeCategory, stockFiltered, hiddenStock, saleFiltered, featuredFiltered, activeTerms]);
   const latestOnQueryChange = useRef(onQueryChange);
   useEffect(() => { latestOnQueryChange.current = onQueryChange; }, [onQueryChange]);
   const latestOnResultsChange = useRef(onResultsChange);
@@ -469,8 +475,14 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
   useEffect(() => { if (chooserId !== null && choices.length === 0) setChooserId(null); }, [chooserId, choices]);
   // The drill ('drill' style, grid view) is live like the chooser: the product's id, its tiles from the current entries.
   const [drillId, setDrillId] = useState<string | null>(null);
-  const drillEntries = useMemo(() => (drillId === null ? []
-    : entries.filter((entry) => traits.getId(entry.product) === drillId)), [entries, drillId, traits]);
+  // v2 variations.mdx:46: In Stock hides the options that are out of stock inside the drill; with it off they show Sold out.
+  // A product with every option hidden still opens with all of them, marked out of stock, so a tap on its tile is never lost.
+  const drillEntries = useMemo(() => {
+    if (drillId === null) return [];
+    const all = entries.filter((entry) => traits.getId(entry.product) === drillId);
+    const kept = all.filter((entry) => !hiddenStock.includes(entry.variant.stock.status));
+    return kept.length ? kept : all;
+  }, [entries, hiddenStock, drillId, traits]);
   // A product that leaves the catalogue leaves its drill; so do a new search, a category change and the table view.
   useEffect(() => { if (drillId !== null && drillEntries.length === 0) setDrillId(null); }, [drillId, drillEntries]);
   useEffect(() => { setDrillId(null); }, [query, activeCategory?.id, state.view]);

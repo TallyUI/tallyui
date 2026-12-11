@@ -304,6 +304,7 @@ export function ProductEditSheet({ doc, edit, traits, open, onOpenChange, contex
         </View>
         {meta.locked.length ? <>
           <Button testID={id('hidden-toggle')} variant="ghost" size="sm" className="self-start px-0" accessibilityState={{ expanded: hiddenOpen }}
+            aria-expanded={hiddenOpen}
             onPress={() => setHiddenOpen((was) => !was)}>
             <Text className="text-sm text-muted-foreground">{t('product_edit.hidden_fields', { count: meta.locked.length })}</Text>
           </Button>

@@ -45,11 +45,13 @@ describe('Catalogue camera scan', () => {
     expect(onOpen).not.toHaveBeenCalled();
     const button = screen.getByTestId('camera-scan-button');
     expect(button.getAttribute('aria-label')).toBe('Scan barcode with camera');
+    expect(button.getAttribute('aria-expanded')).toBe('false');
     expect(screen.queryByTestId('camera-scanner-panel')).toBeNull();
     fireEvent.click(button);
     expect(screen.getByTestId('camera-scanner-panel').style.height).toBe('200px');
     expect(onOpen).toHaveBeenCalledTimes(1);
     expect(screen.getByTestId('camera-scan-button').getAttribute('aria-label')).toBe('Close barcode scanner');
+    expect(screen.getByTestId('camera-scan-button').getAttribute('aria-expanded')).toBe('true');
     fireEvent.click(screen.getByTestId('camera-scanner-close'));
     expect(screen.queryByTestId('camera-scanner-panel')).toBeNull();
     expect(screen.getByTestId('camera-scan-button').getAttribute('aria-label')).toBe('Scan barcode with camera');
