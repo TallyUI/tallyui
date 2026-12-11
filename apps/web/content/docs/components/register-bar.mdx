@@ -22,7 +22,7 @@ import { RegisterBar } from '@tallyui/components';
 />
 ```
 
-Renders the place (the store, and the register for stores with more than one), a status pill when applicable (a warning dot and its word, as WCPOS v2), the app's sync state, a Register button when a session or last closure exists, and the cashier. Supplying `onPressPill` makes the pill a button. Inside a phone `AppShell` the bar starts with a menu button that opens the drawer.
+Renders the place (the store, and the register for stores with more than one), a status pill when applicable (a warning dot and its word, as WCPOS v2), the app's sync state, a Register button when a session or last closure exists, and the cashier. Supplying `onPressPill` makes the pill a button. The pill's word comes from the components catalogue (`register_bar.*` and a few shared keys), so an [`I18nProvider`](/docs/components/i18n-provider) translates it; `describeRegisterBarPill` still returns the English value, which the bar maps for display. Inside a phone `AppShell` the bar starts with a menu button that opens the drawer.
 
 ## Props
 
