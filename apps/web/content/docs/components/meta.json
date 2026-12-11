@@ -109,6 +109,7 @@
     "order-card",
     "order-list",
     "order-detail",
+    "order-detail-actions",
     "order-edit-form",
     "order-table",
     "order-filter-bar",

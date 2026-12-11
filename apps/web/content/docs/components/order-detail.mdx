@@ -39,9 +39,12 @@ To show the order's record beside the view, as WCPOS v2's order dialog does, wra
 ```tsx
 <RecordTabs
   json={order}
-  tabs={[{ value: 'view', label: 'View', content: <OrderDetail {...detailProps} onReceipt={printReceipt} /> }]}
+  footer={<OrderDetailActions orderNumber={orderNumber} onReceipt={printReceipt} onClose={close} />}
+  tabs={[{ value: 'view', label: 'View', content: <OrderDetail {...detailProps} /> }]}
 />
 ```
+
+v2's order dialog keeps its footer outside the tabs, so Close and the order's actions stay in place on every tab. To do the same, pass the action callbacks to [OrderDetailActions](/docs/components/order-detail-actions) as RecordTabs' `footer`, and not to `OrderDetail`. Action callbacks passed to `OrderDetail` itself draw the row inside the View tab only.
 
 A host that does not want the JSON tab keeps `OrderDetail` alone.
 
