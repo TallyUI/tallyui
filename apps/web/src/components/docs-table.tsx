@@ -14,7 +14,8 @@ function childElements(children: ReactNode, tag: string) {
   );
 }
 
-// Regions are landmarks; header text keeps multiple tables from repeating one landmark name (axe landmark-unique).
+// Regions are landmarks, so each gets a name; header text tells most tables apart, but tables with the
+// same header row on one page still share a name (axe landmark-unique, best-practice; heading-based names are a follow-up).
 function tableLabel(children: ReactNode): string {
   const [head] = childElements(children, 'thead');
   const [row] = childElements(head?.props.children, 'tr');
