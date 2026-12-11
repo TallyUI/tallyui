@@ -1177,6 +1177,7 @@
 	"products_screen.regular_price": "Regular price",
 	"products_screen.sale_price": "Sale price",
 	"products_screen.stock_on_hand": "Stock on hand",
+	"products_screen.stock_status": "Stock Status",
 	"products.downloadable": "Downloadable",
 	"products.virtual": "Virtual",
 	"printing_settings.printers": "Printers",
