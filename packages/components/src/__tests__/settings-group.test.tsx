@@ -40,4 +40,22 @@ describe('SettingsGroup', () => {
     render(<SettingsGroup title="Printers"><Text>row</Text></SettingsGroup>);
     expect(card()).not.toBeNull();
   });
+
+  it('(SG1) flat draws the children with no card', () => {
+    render(<SettingsGroup title="General" variant="flat"><Text>row</Text></SettingsGroup>);
+    expect(card()).toBeNull();
+    expect(screen.getByText('row')).toBeDefined();
+  });
+
+  it('(SG2) flat header has no side padding', () => {
+    const { rerender } = render(<SettingsGroup title="General" variant="flat">{null}</SettingsGroup>);
+    expect(screen.getByText('General').parentElement?.getAttribute('data-class')).not.toContain('px-4');
+    rerender(<SettingsGroup title="General" variant="card">{null}</SettingsGroup>);
+    expect(screen.getByText('General').parentElement?.getAttribute('data-class')).toContain('px-4');
+  });
+
+  it('(SG3) an empty description draws nothing', () => {
+    render(<SettingsGroup title="General" description="">{null}</SettingsGroup>);
+    expect(screen.getByText('General').parentElement?.childElementCount).toBe(1);
+  });
 });

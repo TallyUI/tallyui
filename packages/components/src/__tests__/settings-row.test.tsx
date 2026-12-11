@@ -1,7 +1,15 @@
-import { describe, it, expect } from 'vitest';
+import * as React from 'react';
+import { describe, it, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { Text } from 'react-native';
 import { SettingsRow } from '../settings/settings-row';
+
+vi.mock('react-native', async (importOriginal) => {
+  const rn = await importOriginal<typeof import('react-native')>();
+  const withClass = (Base: React.ElementType) =>
+    React.forwardRef((props: { className?: string }, ref) => <Base ref={ref} {...props} dataSet={{ class: props.className }} />);
+  return { ...rn, View: withClass(rn.View), Text: withClass(rn.Text) };
+});
 
 describe('SettingsRow', () => {
   it('renders label', () => {
@@ -17,5 +25,28 @@ describe('SettingsRow', () => {
   it('renders action slot', () => {
     render(<SettingsRow label="Dark Mode" action={<Text>Toggle</Text>} />);
     expect(screen.getByText('Toggle')).toBeDefined();
+  });
+
+  it('(SR1) labelClassName and descriptionClassName win over the defaults', () => {
+    render(<SettingsRow label="Language" description="Select language" labelClassName="text-base font-semibold" descriptionClassName="text-sm" />);
+    const label = screen.getByText('Language').getAttribute('data-class')?.split(' ');
+    const description = screen.getByText('Select language').getAttribute('data-class')?.split(' ');
+    expect(label).toContain('text-base');
+    expect(label).toContain('font-semibold');
+    expect(label).not.toContain('text-sm');
+    expect(label).not.toContain('font-medium');
+    expect(description).toContain('text-sm');
+    expect(description).not.toContain('text-xs');
+  });
+
+  it('(SR2) without them, the default classes stand', () => {
+    render(<SettingsRow label="Language" description="Select language" />);
+    expect(screen.getByText('Language').getAttribute('data-class')).toBe('text-sm font-medium text-foreground');
+    expect(screen.getByText('Select language').getAttribute('data-class')).toBe('text-xs text-muted-foreground');
+  });
+
+  it('(SR3) a falsy action or empty description draws nothing', () => {
+    const { container } = render(<SettingsRow label="Language" description="" action={0} />);
+    expect(container.textContent).toBe('Language');
   });
 });
