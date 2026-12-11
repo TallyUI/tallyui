@@ -20,6 +20,8 @@ const session: OpenSessionRow = {
   blind={blind} cashierId={selectedCashierId} onPrintXReport={printXReport} />
 ```
 
+The row's title leads with the session's status, a dot and a word as in [`StatusBadge`](/docs/ui/status-badge) but at the title's size: a green **Open**, or an amber **Counting** while the till is being counted. The register name follows.
+
 Blind cashiers can still see who opened the till, when it opened and how many sales it has. Expected cash is hidden and **Print X-report** is disabled because the report includes expected cash.
 
 ## Props
