@@ -352,12 +352,16 @@ const typeReason = (value: string) => fireEvent.change(screen.getByTestId('movem
 const hint = () => screen.getByTestId('movement-invalid').textContent;
 
 describe('paid out over the drawer', () => {
+  let current: Parameters<typeof MovementSheet>[0]['register'];
   const mount = async (type: 'paid_in' | 'paid_out', amount: string, { blind = false, keypad = false, reason = 'Bank' } = {}) => {
     const onDone = vi.fn();
     render(
       <RegisterHarness db={db} overrides={{ blind }}>
-        {(register) => register.session && <MovementSheet register={register} type={type} currency="EUR"
-          registerName="Front counter" onOpenChange={vi.fn()} onDone={onDone} keypad={keypad} />}
+        {(register) => {
+          current = register;
+          return register.session && <MovementSheet register={register} type={type} currency="EUR"
+            registerName="Front counter" onOpenChange={vi.fn()} onDone={onDone} keypad={keypad} />;
+        }}
       </RegisterHarness>,
     );
     await screen.findByTestId('movement-sheet');
@@ -381,7 +385,10 @@ describe('paid out over the drawer', () => {
     expect(warning()?.textContent).toBe('More than the drawer holds');
     const after = screen.getByTestId('movement-after');
     expect(after.textContent).toBe('-€20.00 after');
-    expect(after.getAttribute('data-class')).toContain('text-destructive-text');
+    const tokens = after.getAttribute('data-class')?.split(' ');
+    expect(tokens).toEqual(expect.arrayContaining(['text-sm', 'text-destructive-text']));
+    expect(tokens).not.toContain('text-muted-foreground');
+    expect(tokens).not.toContain('text-base');
     press();
     expect(armed()?.textContent).toBe('Press again to take it out.');
     expect(onDone).not.toHaveBeenCalled();
@@ -445,6 +452,36 @@ describe('paid out over the drawer', () => {
     fireEvent.click(screen.getByTestId('movement-keypad-key-1'));
     expect(warning()).not.toBeNull();
     expect(armed()).toBeNull();
+  });
+
+  it('O9: a paid out within the drawer keeps the after part in the line style', async () => {
+    await mount('paid_out', '20');
+    const after = screen.getByTestId('movement-after');
+    const tokens = after.getAttribute('data-class')?.split(' ');
+    expect(tokens).toEqual(expect.arrayContaining(['text-sm', 'text-muted-foreground']));
+    expect(tokens).not.toContain('text-base');
+    expect(tokens).not.toContain('text-foreground');
+    expect(tokens).not.toContain('text-destructive-text');
+    expect(after.textContent).toBe('€80.00 after');
+  });
+
+  it('O10: the drawer dropping after the first press needs another press', async () => {
+    const onDone = await mount('paid_out', '120');
+    press();
+    expect(armed()?.textContent).toBe('Press again to take it out.');
+    await act(async () => {
+      await current.actions.recordMovement({ type: 'paid_out', amountMinor: 1000, reason: 'Float' });
+    });
+    await waitFor(() => expect(screen.getByTestId('movement-after').textContent).toBe('-€30.00 after'));
+    expect(warning()).not.toBeNull();
+    expect(armed()).toBeNull();
+    press();
+    expect(armed()?.textContent).toBe('Press again to take it out.');
+    expect(onDone).not.toHaveBeenCalled();
+    press();
+    await waitFor(() => expect(onDone).toHaveBeenCalledWith(expect.any(String), 'paid_out', 12000));
+    const rows = await db.cash_movements.find().exec();
+    expect(rows.map((row) => row.amountMinor).sort((left, right) => left - right)).toEqual([1000, 12000]);
   });
 });
 

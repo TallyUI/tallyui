@@ -63,6 +63,7 @@ export interface MovementSheetProps {
  * Under the title it shows v2's consequence line (`registerName` · the cash expected in the drawer · the cash after this movement),
  * where a blind cashier sees only the register name, and the amount field carries the currency symbol.
  * A paid out that takes a known drawer below zero warns, tones the after-figure bad, and needs a second press; editing the amount disarms it (v2 monorepo#3617).
+ * The second press is armed only for the after-figure the cashier saw; a drawer change requires arming again.
  */
 export function MovementSheet({ register, type, currency, registerName, onDone, onOpenChange, onOpenDrawer, reasons, keypad }: MovementSheetProps) {
   const t = useT();
@@ -72,7 +73,7 @@ export function MovementSheet({ register, type, currency, registerName, onDone, 
   const separator = format?.decimalSeparator || '.';
   const digits = minorUnitDigits(currency);
   const [amount, setAmount] = useState('');
-  const [armed, setArmed] = useState(false);
+  const [armedFor, setArmedFor] = useState<number | undefined>(undefined);
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   // Two taps before a render must not mint two rows (LEDGER 56): a synchronous ref, not only
@@ -103,11 +104,12 @@ export function MovementSheet({ register, type, currency, registerName, onDone, 
   const afterMinor = drawerMinor !== undefined && type !== 'no_sale' && figure !== undefined
     ? drawerMinor + (type === 'paid_in' ? amountMinor : -amountMinor) : undefined;
   const overdraw = type === 'paid_out' && afterMinor !== undefined && afterMinor < 0;
+  const armed = overdraw && armedFor === afterMinor;
   const drawerLine = [
     registerName,
     drawerMinor !== undefined && t('register.in_the_drawer', { amount: formatMoney({ amount: drawerMinor, currency }) }),
     afterMinor !== undefined && (
-      <Text key="after" testID="movement-after" className={overdraw ? 'text-destructive-text' : undefined}>
+      <Text key="after" testID="movement-after" className={cn('text-sm text-muted-foreground', overdraw && 'text-destructive-text')}>
         {t('register.after_amount', { amount: formatMoney({ amount: afterMinor, currency }) })}
       </Text>
     ),
@@ -116,13 +118,13 @@ export function MovementSheet({ register, type, currency, registerName, onDone, 
     : type === 'paid_out' ? (figure ? t('register.take_out', { amount: figure }) : t('register.take_cash_out'))
     : 'Record';
   const editAmount = (next: string | ((amount: string) => string)) => {
-    setArmed(false);
+    setArmedFor(undefined);
     setAmount(next);
   };
   const confirm = async () => {
     if (invalid || busyRef.current) return;
     if (overdraw && !armed) {
-      setArmed(true);
+      setArmedFor(afterMinor);
       return;
     }
     busyRef.current = true;
