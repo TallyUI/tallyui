@@ -94,7 +94,7 @@ export function SalesFiltersBar({
       <ChoiceSelect id={`${testIDPrefix}-filter-register`} value={filters.registerId ?? ALL}
         options={[{ value: ALL, label: 'All registers' }, ...registerOptions]}
         onChange={(value) => onFiltersChange({ ...filters, registerId: value === ALL ? null : value })} />
-      {actions != null && (
+      {actions != null && actions !== false && (
         <View testID={`${testIDPrefix}-filters-actions`} className="ml-auto shrink-0 items-end">{actions}</View>
       )}
     </View>

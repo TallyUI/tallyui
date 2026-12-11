@@ -360,6 +360,11 @@ describe('SalesFiltersBar slots', () => {
     expect(screen.getByTestId('sales-filters').lastElementChild).toBe(actions);
   });
 
+  it('omits the actions wrapper when actions is false', () => {
+    setup(figures, { actions: false });
+    expect(screen.queryByTestId('sales-filters-actions')).toBeNull();
+  });
+
   it('places the accessory after Status and before the cashier', () => {
     setup(figures, { accessory: <Text testID="kind-chip">Kind</Text> });
     const elements = Array.from(screen.getByTestId('sales-filters').querySelectorAll('[data-testid]'));
@@ -393,11 +398,17 @@ describe('SalesFiltersBar slots', () => {
   });
 
   it('uses the host prefix for the row, filters and cashier options', () => {
-    const { onFiltersChange } = setup(figures, { testIDPrefix: 'closures' });
+    const { onFiltersChange } = setup(figures, { testIDPrefix: 'closures', actions: <Text>Export</Text> });
     expect(screen.getByTestId('closures-filters')).toBeTruthy();
     expect(screen.getByTestId('closures-filter-period')).toBeTruthy();
+    expect(screen.getByTestId('closures-filter-status')).toBeTruthy();
+    expect(screen.getByTestId('closures-filter-register')).toBeTruthy();
+    expect(screen.getByTestId('closures-filters-actions')).toBeTruthy();
     expect(screen.queryByTestId('sales-filters')).toBeNull();
     expect(screen.queryByTestId('sales-filter-cashier')).toBeNull();
+    expect(screen.queryByTestId('sales-filter-status')).toBeNull();
+    expect(screen.queryByTestId('sales-filter-register')).toBeNull();
+    expect(screen.queryByTestId('sales-filters-actions')).toBeNull();
     fireEvent.click(screen.getByTestId('closures-filter-cashier'));
     fireEvent.click(screen.getByTestId('closures-filter-cashier-option-u1'));
     expect(onFiltersChange).toHaveBeenCalledWith({ ...filters, cashierId: 'u1' });
