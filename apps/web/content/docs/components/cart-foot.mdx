@@ -11,24 +11,22 @@ import { CartFoot } from '@tallyui/components';
 
 ## Usage
 
-Inside a `ShortcutProvider`, `Alt+P` presses Checkout when enabled, and `Alt+V` runs a foot action if the app gives it `shortcut: 'cart.void'`.
+Inside a `ShortcutProvider`, `Alt+P` presses Checkout when enabled, and `Alt+V` runs `more` or a foot action if the app gives it `shortcut: 'cart.void'`.
 
 ```tsx
 <CartFoot
   total={{ amount: 3125, currency: 'EUR' }}
   onCheckout={startCheckout}
-  actions={[
-    { label: 'Order details', onPress: openOrderSheet },
-    { label: 'Void', onPress: voidSale, destructive: true },
-  ]}
+  more={{ label: 'Order details', onPress: openOrderSheet }}
+  actions={[{ label: 'Void', onPress: voidSale, destructive: true }]}
 />
 ```
 
-Renders one "Checkout" button that reads the formatted total, with a ⋮ button on its left. The ⋮ opens a menu of the actions the host passes; pressing an item closes the menu and calls its `onPress`. The menu holds no logic of its own, so each app wires its own void, park or note.
+Renders one "Checkout" button that reads the formatted total, with a ⋮ button on its left. The ⋮ opens a menu of `more` followed by the actions the host passes; pressing an item closes the menu and calls its `onPress`. The menu holds no logic of its own, so each app wires its own void, park or note.
 
-WCPOS v2's ⋮ opens its Order details sheet, with Void, Print and Sync order in the sheet's footer. To keep that shape, pass one "Order details" item that opens the app's own sheet.
+WCPOS v2's ⋮ opens its Order details sheet in one press, with Void, Print and Sync order in the sheet's footer. To keep that shape, pass `more` that opens the app's own sheet and no `actions`: the ⋮ then calls `more` directly, with no menu. With `actions` as well, `more` is the menu's first item.
 
-The ⋮ is a button named "More actions" with `aria-haspopup="menu"` and `aria-expanded`. The open menu has the `menu` role and each item the `menuitem` role. On the web, focus moves to the first item when the menu opens, and Escape closes it and returns focus to the ⋮. The ⋮ is left out when `actions` is empty.
+With a menu, the ⋮ is a button named "More actions" with `aria-haspopup="menu"` and `aria-expanded`. Calling `more` directly, it is named by `more.label`, with `aria-haspopup="dialog"` and no `aria-expanded`. The open menu has the `menu` role and each item the `menuitem` role. On the web, focus moves to the first item when the menu opens, and Escape closes it and returns focus to the ⋮. The ⋮ is left out when there is neither `more` nor any action.
 
 [Cart](/docs/components/cart) renders this foot in place of its Cash and Card terminal buttons when given its `checkout` prop.
 
@@ -40,7 +38,8 @@ Checkout is at least 56 px tall and the ⋮ is 44 × 44 px, WCPOS v2's sizes.
 |------|------|---------|-------------|
 | `total` | `Money` | required | The order total shown in the Checkout label |
 | `onCheckout` | `() => void` | required | Called when Checkout is pressed |
-| `actions` | `readonly { label: string; onPress: () => void; destructive?: boolean }[]` | `[]` | The ⋮ menu's items; `destructive` shows the label in the destructive colour |
+| `more` | `{ label: string; onPress: () => void; destructive?: boolean }` | --- | v2's ⋮ target, such as an "Order details" that opens the app's sheet: called by the ⋮ directly when there are no `actions`, else the menu's first item |
+| `actions` | `readonly { label: string; onPress: () => void; destructive?: boolean }[]` | `[]` | The ⋮ menu's other items; `destructive` shows the label in the destructive colour |
 | `note` | `{ text: string; onPress: () => void }` | --- | v2's note row above the buttons: hidden when the text is empty; pressing it calls `onPress` |
 | `disabled` | `boolean` | `false` | Disables Checkout only; the menu stays usable |
 | `locale` | `string` | --- | Locale passed to `formatMoney` |
