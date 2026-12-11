@@ -67,3 +67,42 @@ it('O6: with every field off, a drill poster shows a words band only for multipl
   expect(screen.getByTestId('product-tile-Tee-words').textContent).toContain('3 options');
   expect(screen.queryByTestId('product-tile-Solo-words')).toBeNull();
 }, 20_000);
+
+const mixed = { ...tee, variation_docs: [
+  tee.variation_docs[0],
+  { ...tee.variation_docs[1], stock_status: 'outofstock' },
+  { ...tee.variation_docs[2], stock_status: 'onbackorder' },
+] };
+
+it('IS1: In Stock hides sold-out and backordered options by default', () => {
+  render(<Catalogue products={[mixed]} traits={wooProductTraits} currency="EUR" onSelect={vi.fn()} lastSyncedAt={null}
+    variationsStyle="drill" showFilterBar filters={{ inStock: true, featured: false, onSale: false }} />, { wrapper });
+  const tile = within(screen.getByTestId('product-tile-Tee'));
+  expect(tile.queryByText('3 options')).toBeNull();
+  expect(tile.queryByText('2 options')).toBeNull();
+  press('product-tile-Tee');
+  expect(screen.getByTestId('variation-tile-81')).toBeTruthy();
+  expect(screen.queryByTestId('variation-tile-82')).toBeNull();
+  expect(screen.queryByTestId('variation-tile-83')).toBeNull();
+}, 20_000);
+
+it('IS2: In Stock keeps backorders in the drill and both counts when requested', () => {
+  render(<Catalogue products={[mixed]} traits={wooProductTraits} currency="EUR" onSelect={vi.fn()} lastSyncedAt={null}
+    variationsStyle="drill" showFilterBar filters={{ inStock: true, featured: false, onSale: false }} inStockKeepsBackorder />, { wrapper });
+  expect(within(screen.getByTestId('product-tile-Tee')).getByText('2 options')).toBeTruthy();
+  press('product-tile-Tee');
+  expect(screen.getByTestId('variation-tile-81')).toBeTruthy();
+  expect(screen.queryByTestId('variation-tile-82')).toBeNull();
+  expect(screen.getByTestId('variation-tile-83')).toBeTruthy();
+  expect(within(screen.getByTestId('variations-parent-tile')).getByText('2 options')).toBeTruthy();
+}, 20_000);
+
+it('IS3: with In Stock off, the drill shows and counts every option', () => {
+  render(<Catalogue products={[mixed]} traits={wooProductTraits} currency="EUR" onSelect={vi.fn()} lastSyncedAt={null}
+    variationsStyle="drill" showFilterBar filters={{ inStock: false, featured: false, onSale: false }} inStockKeepsBackorder={false} />, { wrapper });
+  expect(within(screen.getByTestId('product-tile-Tee')).getByText('3 options')).toBeTruthy();
+  press('product-tile-Tee');
+  expect(screen.getByTestId('variation-tile-81')).toBeTruthy();
+  expect(screen.getByTestId('variation-tile-82')).toBeTruthy();
+  expect(screen.getByTestId('variation-tile-83')).toBeTruthy();
+}, 20_000);
