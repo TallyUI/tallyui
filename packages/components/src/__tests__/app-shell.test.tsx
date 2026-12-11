@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { Text } from 'react-native';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { useRegisterSession } from '@tallyui/pos';
@@ -192,7 +192,9 @@ it('(NB2) badgeTone warning draws an amber count pill in the rail and the drawer
       rerender(<Shell navItems={warning} />);
       fireEvent.click(screen.getByTestId('register-bar-menu'));
     }
-    const badge = screen.getByTestId('nav-item-orders-badge');
+    const badge = layout === 'drawer'
+      ? within(screen.getByTestId('nav-drawer')).getByTestId('nav-item-orders-badge')
+      : screen.getByTestId('nav-item-orders-badge');
     expect(badge.getAttribute('data-class')).toContain('bg-warning');
     expect(badge.getAttribute('data-class')).not.toContain('bg-destructive');
     expect(badge.firstElementChild?.getAttribute('data-class')).toContain('text-warning-foreground');
@@ -219,6 +221,25 @@ it('(NB4) a warning tone with no badge draws nothing', () => {
   const noBadge = items.map<ShellNavItem>((item) => (item.id === 'orders' ? { ...item, badge: undefined, badgeTone: 'warning' } : item));
   render(<Shell navItems={noBadge} />);
   expect(screen.queryByTestId('nav-item-orders-badge')).toBeNull();
+});
+
+it('(NB5) badgeLabel joins the accessible name and the rail hint while the badge is shown', () => {
+  const warning = items.map<ShellNavItem>((item) => item.id === 'orders'
+    ? { ...item, badge: true, badgeTone: 'warning', badgeLabel: 'Not ready to sell' }
+    : item);
+  const { rerender } = render(<Shell navItems={warning} />);
+  expect(screen.getByTestId('nav-item-orders').getAttribute('aria-label')).toBe('Orders, Not ready to sell');
+  fireEvent.focus(screen.getByTestId('nav-item-orders'));
+  expect(screen.getByTestId('nav-rail-label-orders').textContent).toBe('Orders, Not ready to sell');
+  const hidden = warning.map((item) => (item.id === 'orders' ? { ...item, badge: false } : item));
+  rerender(<Shell navItems={hidden} />);
+  expect(screen.getByTestId('nav-item-orders').getAttribute('aria-label')).toBe('Orders');
+  expect(screen.queryByTestId('nav-item-orders-badge')).toBeNull();
+});
+
+it('(NB6) a badge without badgeLabel keeps the plain label', () => {
+  render(<Shell />);
+  expect(screen.getByTestId('nav-item-orders').getAttribute('aria-label')).toBe('Orders');
 });
 
 it('keeps Tab inside the open drawer', () => {

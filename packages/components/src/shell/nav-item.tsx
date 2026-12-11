@@ -10,10 +10,12 @@ export interface ShellNavItem {
   label: string;
   /** An icon element drawn in currentColor (`createSvgIcon`), 24 px. */
   icon: React.ReactNode;
-  /** A count or short text on the icon's shoulder, or `true` for a dot with no text; nothing when undefined, 0 or ''. */
-  badge?: number | string | true;
+  /** A count or short text on the icon's shoulder, or `true` for a dot with no text; nothing when undefined, false, 0 or ''. */
+  badge?: number | string | boolean;
   /** The badge's colour: `destructive` (default, red) for counts that need action, `warning` (amber) for a status such as a till not ready to sell. */
   badgeTone?: 'destructive' | 'warning';
+  /** What the badge means in words, e.g. 'Not ready to sell' or '3 unsynced': read with the label by screen readers and shown in the rail's hint while the badge is shown, so a status never reads by colour alone. */
+  badgeLabel?: string;
   /** `bottom` items sit in the group pinned to the end of the rail or drawer (v2's `marginTop: 'auto'`). */
   group?: 'top' | 'bottom';
 }
@@ -21,6 +23,17 @@ export interface ShellNavItem {
 /** The items in their two groups, in the order given: v2's top group and its bottom group. */
 export function splitGroups(items: ShellNavItem[]): [ShellNavItem[], ShellNavItem[]] {
   return [items.filter((item) => item.group !== 'bottom'), items.filter((item) => item.group === 'bottom')];
+}
+
+/** Whether the item shows a dot or a count or text pill. */
+export function badgeShown(item: ShellNavItem): boolean {
+  const { badge } = item;
+  return badge === true || (typeof badge === 'number' && badge !== 0) || (typeof badge === 'string' && badge !== '');
+}
+
+/** The accessible name and rail hint, including the meaning of a visible badge. */
+export function navItemLabel(item: ShellNavItem): string {
+  return badgeShown(item) && item.badgeLabel ? `${item.label}, ${item.badgeLabel}` : item.label;
 }
 
 type NavButtonProps = Omit<PressableProps, 'children'> & {
@@ -46,7 +59,7 @@ export const NavButton = React.forwardRef<View, NavButtonProps>(function NavButt
       ref={ref}
       role="button"
       aria-current={active ? 'page' : undefined}
-      accessibilityLabel={item.label}
+      accessibilityLabel={navItemLabel(item)}
       testID={`nav-item-${item.id}`}
       className={cn(
         'h-12 flex-row items-center rounded-lg web:transition-colors',
@@ -62,7 +75,7 @@ export const NavButton = React.forwardRef<View, NavButtonProps>(function NavButt
         <TextClassContext.Provider value={tint}>{item.icon}</TextClassContext.Provider>
         {item.badge === true ? (
           <View testID={`nav-item-${item.id}-badge`} className={cn('absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full', toneBg)} />
-        ) : item.badge !== undefined && item.badge !== 0 && item.badge !== '' && (
+        ) : badgeShown(item) && (
           <View
             testID={`nav-item-${item.id}-badge`}
             className={cn('absolute -right-2 -top-1 h-4 min-w-4 items-center justify-center rounded-full', toneBg, 'px-1')}
