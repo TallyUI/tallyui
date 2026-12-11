@@ -30,7 +30,7 @@ Confirm calls `onConfirm` and closes the dialog. Cancel closes without calling `
 |------|------|---------|-------------|
 | `title` | `string` | Required | Dialog heading |
 | `description` | `string` | — | Explanatory text below the heading |
-| `cancelLabel` | `string` | `'Cancel'` | Cancel button text |
+| `cancelLabel` | `string` | The catalogue's `common.cancel` (English `Cancel`) | Cancel button text; the default follows the host's `I18nProvider` locale |
 | `confirmLabel` | `string` | Required | Confirm button text |
 | `tone` | `'destructive' \| 'default'` | `'destructive'` | Styles the confirm button |
 | `onConfirm` | `() => void` | Required | Runs when the user confirms |
