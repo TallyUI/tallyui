@@ -63,8 +63,8 @@ export function Cart({ sale, taxLabel, taxDisplay = 'itemized', canEditPrice = f
     /** WCPOS v2's checkout title: while `sale.stage` is tender, the order reference, customer (or Guest), day and time sit above the lines. Set `hour12` to override the locale's clock. Default `false`. */
     checkoutTitle?: boolean | { hour12?: boolean };
     /** v2's note editing, owned by the Cart: the ⋮ gains "Order details", which opens `OrderNoteSheet`
-     * (the ⋮ opens it at once when there are no `checkout.actions`, else it is the menu's first item)
-     * on `sale.order.note`, and the note row above the buttons shows that note and opens the sheet too. `label`
+     * on `sale.order.note` (the ⋮ opens it at once when there are no `checkout.actions`, else it is the menu's first
+     * item), and the note row above the buttons shows that note and opens the sheet too. `label`
      * names the note (default "Customer note"; a platform whose note the customer never sees passes its own, e.g.
      * "Order note"). Needs `checkout`; when given, it replaces `checkout.note`. With `tenderLedger`, an "Order details"
      * button under the ledger opens the same sheet while the sale is in tender.
