@@ -94,7 +94,7 @@ const PHONE_TILE_COLUMNS = 3;
 /** v2's one layout boundary, as AppShell: a window under 768 wide or under 480 tall is a phone, one on its side (844 x 390) included. */
 const WIDE_MIN_WIDTH = 768;
 const WIDE_MIN_HEIGHT = 480;
-/** The narrowest tile that keeps "Sent when back online" to two lines, the width #2177 measured on a phone. */
+/** A conservative floor for a tile: at 79 px "Sent when back online" wraps to three lines (#2180); a 320 px phone's 91 px tiles keep it to two. */
 const TILE_MIN_WIDTH = 96;
 /** Tile columns: three on a phone window (v2); on a wide window, five unless the measured grid would make a tile under TILE_MIN_WIDTH, then three (not v2, which is window-only; #2180). */
 export function tenderTileColumns(window: { width: number; height: number }, gridWidth?: number): number {
