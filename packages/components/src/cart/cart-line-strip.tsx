@@ -39,6 +39,11 @@ export function CartLineStrip({ name, onEdit, onRemove, children }: CartLineStri
   // The row is flying off or its removal is committing: nothing else may move it.
   const leaving = useRef(false);
   const [open, setOpen] = useState(false);
+  const total = useRef<View>(null);
+  const edit = useRef<View>(null);
+  const remove = useRef<View>(null);
+  const actions = useRef<View>(null);
+  const focusOnOpen = useRef(false);
   // `open` at event time: react-native-web binds a Pressable's hover-out listener at hover-in and keeps that closure (modules/useHover).
   const opened = useRef(false);
   const [rowWidth, setRowWidth] = useState<number>();
@@ -74,8 +79,15 @@ export function CartLineStrip({ name, onEdit, onRemove, children }: CartLineStri
   useEffect(() => () => { if (group?.current === closeSelf) group.current = null; }, [group, closeSelf]);
   useEffect(() => {
     if (!open || Platform.OS !== 'web' || typeof document === 'undefined') return;
+    if (focusOnOpen.current) {
+      focusOnOpen.current = false;
+      if (!leaving.current) (edit.current ?? remove.current)?.focus();
+    }
     const keyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !event.defaultPrevented && !leaving.current) drag.current.settle(false);
+      if (event.key === 'Escape' && !event.defaultPrevented && !leaving.current) {
+        if ((actions.current as unknown as HTMLElement | null)?.contains(document.activeElement)) total.current?.focus();
+        drag.current.settle(false);
+      }
     };
     document.addEventListener('keydown', keyDown);
     return () => document.removeEventListener('keydown', keyDown);
@@ -150,23 +162,30 @@ export function CartLineStrip({ name, onEdit, onRemove, children }: CartLineStri
   };
   // A peek retargeted mid-close keeps the spring's velocity (SpringAnimation.start), so the bounce could swing past 0 and bare the strip's red at the left: never right of rest.
   const shown = useRef(offset.interpolate({ inputRange: [-1, 0], outputRange: [-1, 0], extrapolateRight: 'clamp' })).current;
-  const wrapTotal = (content: ReactNode) => <Pressable testID="cart-line-total" accessibilityRole="button"
+  const wrapTotal = (content: ReactNode) => <Pressable ref={total} testID="cart-line-total" accessibilityRole="button"
     accessibilityLabel={t('pos_cart.edit_total_of', { name })} accessibilityState={{ expanded: open }} aria-expanded={open} className="justify-center"
+    {...(Platform.OS === 'web' && { onKeyDown: (event: KeyboardEvent) => {
+      if (event.key !== 'Enter' || event.target !== event.currentTarget || event.repeat || leaving.current) return;
+      event.preventDefault();
+      focusOnOpen.current = !open;
+      settle(!open);
+    } }) /* RN's Pressable types lack onKeyDown; react-native-web passes it to the host button. */}
     onPress={() => settle(!open)} onHoverIn={() => peek(true)} onHoverOut={() => peek(false)}>{content}
     {/* v2's HOVER_REACH: past the bounce, so the Total never slides out from under a resting pointer; closed only, or it would take Edit's presses. */}
     {open ? null : <View className="absolute inset-y-0 left-0" style={{ right: -PEEK * 2 }} />}</Pressable>;
   const block = 'h-auto min-w-16 rounded-none px-5';
+  const closedProps = open ? {} : { tabIndex: -1, focusable: false } as const;
   return <View testID="cart-line-row" className="relative overflow-hidden" onLayout={(event) => setRowWidth(event.nativeEvent.layout.width)}>
     <View testID="cart-line-strip" className="absolute inset-y-0 right-0 flex-row items-stretch justify-end bg-destructive"
       style={rowWidth === undefined ? undefined : { width: rowWidth }} pointerEvents={open ? 'auto' : 'none'}
       accessibilityElementsHidden={!open} importantForAccessibility={open ? 'auto' : 'no-hide-descendants'} aria-hidden={!open}>
-      <View testID="cart-line-strip-actions" className="flex-row items-stretch" onLayout={(event) => setStripWidth(event.nativeEvent.layout.width)}>
-        {onEdit ? <Button variant="default" testID="cart-line-edit" accessibilityLabel={t('common.edit_2', { name })} className={block}
-          onPress={() => { if (leaving.current) return; settle(false); onEdit(); }}><Text>{t('pos_cart.edit_line')}</Text></Button> : null}
-        <Button variant="destructive" testID="cart-line-remove" accessibilityLabel={t('common.remove_2', { name })} className={block}
+      <View ref={actions} testID="cart-line-strip-actions" className="flex-row items-stretch" onLayout={(event) => setStripWidth(event.nativeEvent.layout.width)}>
+        {onEdit ? <Button ref={edit} {...closedProps} variant="default" testID="cart-line-edit" accessibilityLabel={t('common.edit_2', { name })} className={block}
+          onPress={() => { if (leaving.current) return; total.current?.focus(); settle(false); onEdit(); }}><Text>{t('pos_cart.edit_line')}</Text></Button> : null}
+        <Button ref={remove} {...closedProps} variant="destructive" testID="cart-line-remove" accessibilityLabel={t('common.remove_2', { name })} className={block}
           onPress={leave}><Text>{t('pos_cart.remove_line')}</Text></Button>
-        {Platform.OS === 'web' ? <Button variant="secondary" testID="cart-line-close" accessibilityLabel={t('pos_cart.close_actions_of', { name })} className="h-auto min-w-11 rounded-none px-3"
-          onPress={() => { if (leaving.current) return; settle(false); }}><XIcon size={16} /></Button> : null}
+        {Platform.OS === 'web' ? <Button {...closedProps} variant="secondary" testID="cart-line-close" accessibilityLabel={t('pos_cart.close_actions_of', { name })} className="h-auto min-w-11 rounded-none px-3"
+          onPress={() => { if (leaving.current) return; total.current?.focus(); settle(false); }}><XIcon size={16} /></Button> : null}
       </View>
     </View>
     <Animated.View ref={body} {...pan.current.panHandlers} className={dragging ? 'web:select-none bg-background' : 'bg-background'} style={{ transform: [{ translateX: shown }] }}>{children(wrapTotal)}</Animated.View>
