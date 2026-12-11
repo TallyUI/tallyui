@@ -236,7 +236,8 @@ export function PrinterForm({
       {error !== null && <Text role="alert" testID="printer-form-error" className="text-destructive">{'key' in error ? t(error.key) : error.text}</Text>}
       <View className="flex-row justify-end gap-2">
         <Button variant="outline" testID="printer-form-cancel" onPress={onCancel}><Text>{t('common.cancel')}</Text></Button>
-        {onOpenDrawer && (
+        {/* As @tallyui/pos canOpenDrawer: the system print dialog cannot fire a drawer. */}
+        {onOpenDrawer && connectionType !== 'system' && (
           <Button variant="outline" testID="printer-form-drawer-kick" onPress={() => { const value = draft(); if (value) onOpenDrawer(value); }}>
             <Text>{t('printer_form.open_drawer_now')}</Text>
           </Button>

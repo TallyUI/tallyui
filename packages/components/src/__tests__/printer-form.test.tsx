@@ -254,6 +254,12 @@ describe('PrinterForm', () => {
     expect(onOpenDrawer).toHaveBeenCalledExactlyOnceWith(expectedDraft);
     expect(onSave).not.toHaveBeenCalled();
     expect(onTest).not.toHaveBeenCalled();
+    expect(screen.getByTestId('printer-form-drawer-kick').textContent).toBe('Open drawer');
+    press('connection-system');
+    expect(screen.queryByTestId('printer-form-drawer-kick')).toBeNull();
+    expect(screen.getByTestId('printer-form-test')).toBeTruthy();
+    press('connection-network');
+    expect(screen.getByTestId('printer-form-drawer-kick').textContent).toBe('Open drawer');
   });
 
   it('F10: shows Drawer Connector only with Open Cash Drawer on', () => {
