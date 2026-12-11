@@ -24,7 +24,7 @@ import { MovementSheet } from '@tallyui/components';
 
 Renders an open dialog for the chosen paid-in, paid-out, or no-sale movement with a reason input and a confirm button that names the amount, 'Put €5.00 in' or 'Take €5.00 out' ('Put cash in' / 'Take cash out' until an amount is valid; 'Record' for a no sale). No-sale movements hide the amount input, record zero, and call `onOpenDrawer` after recording when supplied.
 
-The sheet offers v2's common reasons as chips that fill the reason field, and "Other…" clears the field and focuses it.
+The sheet offers v2's common reasons as chips that fill the reason field, and "Other…" clears the field and focuses it. The default chips read their labels from the components catalogue, so under a host's `I18nProvider` they show in the cashier's language, and a chip records the label it shows as the reason. Reasons passed in `reasons` are shown and recorded as given.
 
 Under the title, the sheet shows WCPOS v2's consequence line, for example "Front counter · €100.00 in the drawer · €80.00 after". The parts are:
 
@@ -53,5 +53,5 @@ There is no warning for a paid in, a no sale, a blind cashier or an after-figure
 | `onDone` | `(id: string, type: MovementType, amountMinor: number) => void` | --- | Called with the recorded movement's ID, type, and amount |
 | `onOpenChange` | `(open: boolean) => void` | required | Receives dialog visibility changes; called with `false` after recording |
 | `onOpenDrawer` | `() => void` | --- | Called after recording a no-sale movement to open the drawer |
-| `reasons` | `readonly string[]` | v2's reasons for the type | Replaces the default reason chips for this type; `[]` shows only "Other…" |
+| `reasons` | `readonly string[]` | v2's reasons for the type | Replaces the default reason chips for this type, shown as given (not translated); `[]` shows only "Other…" |
 | `keypad` | `boolean` | `false` | Shows a keypad below the Paid in / Paid out amount field. The field still accepts typing. Ignored for a no-sale |
