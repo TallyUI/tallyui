@@ -29,6 +29,7 @@ const fr = { fr: {
   'order_filter_bar.date_range': 'Plage de dates',
   'order_filter_bar.today': "Aujourd'hui",
   'order_filter_bar.yesterday': 'Hier',
+  'date_range.preset_this_week': 'Cette semaine',
   'order_filter_bar.status': 'Statut',
   'order_filter_bar.payment_method': 'Moyen de paiement',
   'order_filter_bar.no_payment_methods': 'Aucun moyen de paiement',
@@ -93,6 +94,7 @@ describe('OrderFilterBar with a French catalogue', () => {
     setup();
     press('order-filter-date');
     expect(screen.getByTestId('order-filter-date-done').textContent).toBe('Terminé');
+    expect(screen.getByTestId('order-filter-date-thisWeek').textContent).toBe('Cette semaine');
     expect(screen.getByTestId('order-filter-date-calendar-prev').getAttribute('aria-label')).toBe('Mois précédent');
     expect(screen.getByTestId('order-filter-date-calendar-next').getAttribute('aria-label')).toBe('Mois suivant');
   });

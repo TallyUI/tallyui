@@ -148,6 +148,46 @@ describe('OrderFilterBar', () => {
     expect(screen.getByTestId('order-filter-cashier-search').getAttribute('placeholder')).toBe('Search Cashiers');
   });
 
+  const presetKeys = ['today', 'yesterday', 'thisWeek', 'lastWeek', 'thisMonth', 'lastMonth'];
+
+  it('shows the six date preset buttons in order', () => {
+    setup();
+    press('order-filter-date');
+    const buttons = screen.getAllByRole('button').filter((button) => button.hasAttribute('aria-selected')
+      && !button.getAttribute('data-testid')?.startsWith('order-filter-date-calendar-'));
+    expect(buttons.map((button) => button.getAttribute('data-testid'))).toEqual(presetKeys.map((key) => `order-filter-date-${key}`));
+    expect(buttons.map((button) => button.textContent)).toEqual(['Today', 'Yesterday', 'This Week', 'Last Week', 'This Month', 'Last Month']);
+  });
+
+  it.each([
+    ['lastWeek', '2026-11-02', '2026-11-08'],
+    ['thisMonth', '2026-11-01', '2026-11-11'],
+    ['today', '2026-11-11', '2026-11-11'],
+  ])('immediately applies %s and closes the date popover', (key, from, to) => {
+    const onChange = setup();
+    press('order-filter-date');
+    press(`order-filter-date-${key}`);
+    expect(onChange).toHaveBeenCalledExactlyOnceWith({ dateRange: { from, to } });
+    expect(screen.queryByTestId('order-filter-date-popover')).toBeNull();
+  });
+
+  it.each([
+    ['2026-11-10', '2026-11-10', 'yesterday'], ['2026-11-03', '2026-11-06', undefined],
+  ] as const)('marks only the matching preset for %s to %s', (from, to, selected) => {
+    setup({ value: { dateRange: { from, to } } });
+    press('order-filter-date');
+    for (const key of presetKeys) {
+      expect(screen.getByTestId(`order-filter-date-${key}`).getAttribute('aria-selected')).toBe(String(key === selected));
+    }
+  });
+
+  it('allows today but disables tomorrow in the calendar', () => {
+    setup();
+    press('order-filter-date');
+    expect(screen.getByTestId('order-filter-date-calendar-day-2026-11-12').getAttribute('aria-disabled')).toBe('true');
+    expect(screen.getByTestId('order-filter-date-calendar-day-2026-11-11').getAttribute('aria-disabled')).toBeNull();
+  });
+
   it('reports a picked date range only on Done', () => {
     const onChange = setup({ value: { status: 'completed' } });
     press('order-filter-date');

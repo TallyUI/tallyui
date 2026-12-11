@@ -76,8 +76,28 @@ it('gives each term and its count from the session own captured, standing rows',
     paidIn: { amountMinor: 2000, count: 1 },
     paidOut: { amountMinor: 500, count: 1 },
     noSales: 2,
+    voids: 1,
   });
   expect(terms.otherTenders).toStrictEqual({ card: { amountMinor: 3000, count: 1 } });
+});
+
+it('counts only the standing void when a void reverses another void', () => {
+  const payIn = { id: 'p', session_id: session.id, type: 'paid_in', amountMinor: 100 };
+  const firstVoid = { id: 'v1', session_id: session.id, type: 'void', amountMinor: 100, voids: 'p' };
+  const secondVoid = { ...firstVoid, id: 'v2', voids: 'v1' };
+  expect(deriveDrawerTerms({ ...input, movements: [payIn] }).voids).toBe(0);
+  expect(deriveDrawerTerms({ ...input, movements: [payIn, firstVoid] }).voids).toBe(1);
+  expect(deriveDrawerTerms({ ...input, movements: [payIn, firstVoid, secondVoid] }).voids).toBe(1);
+});
+
+it('does not count a void marked as voided', () => {
+  const reversedVoid = { id: 'v1', session_id: session.id, type: 'void', amountMinor: 100, voids: 'p', voided_by: 'v2' };
+  expect(deriveDrawerTerms({ ...input, movements: [reversedVoid] }).voids).toBe(0);
+});
+
+it('leaves every drawer term unchanged when another session voids a movement', () => {
+  const otherVoid = { id: 'v-other', session_id: 'other', type: 'void', amountMinor: 0, voids: 'in' };
+  expect(deriveDrawerTerms({ ...input, movements: [...input.movements, otherVoid] })).toStrictEqual(deriveDrawerTerms(input));
 });
 
 it('holds the invariant, with expected exactly deriveExpected on the same input', () => {
