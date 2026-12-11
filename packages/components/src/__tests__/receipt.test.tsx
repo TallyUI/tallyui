@@ -84,6 +84,21 @@ describe('receipt pay-back rows', () => {
 });
 
 describe('Receipt', () => {
+  it('A12: shows the awaiting-store notice when the order is unconfirmed', () => {
+    render(<SaleHarness>{() => null}</SaleHarness>);
+    render(<Receipt order={sale.order} store={store} cashier="Alex" registerId="register-1" actions={false} awaitingStore />);
+    expect(screen.getByTestId('receipt-awaiting-store').textContent).toBe('Awaiting store · not yet confirmed');
+  });
+
+  it('A13: omits the awaiting-store notice when the flag is false or omitted', () => {
+    render(<SaleHarness>{() => null}</SaleHarness>);
+    const props = { order: sale.order, store, cashier: 'Alex', registerId: 'register-1', actions: false };
+    const { rerender } = render(<Receipt {...props} awaitingStore={false} />);
+    expect(screen.queryByTestId('receipt-awaiting-store')).toBeNull();
+    rerender(<Receipt {...props} />);
+    expect(screen.queryByTestId('receipt-awaiting-store')).toBeNull();
+  });
+
   it('prints the register name when given, after the cashier', () => {
     render(<SaleHarness>{() => null}</SaleHarness>);
     render(<Receipt order={sale.order} store={store} cashier="Alex" registerId="register-1"
@@ -422,6 +437,15 @@ describe('Receipt with a prebuilt receipt', () => {
   it('shows no Refund due row without refund-due', () => {
     render(<Receipt receipt={receipt} newSale={() => {}} />);
     expect(screen.queryByText('Refund due')).toBeNull();
+  });
+
+  it('shows the awaiting-store line before the store name only on unconfirmed receipts', () => {
+    const { rerender } = render(<Receipt receipt={{ ...receipt, awaitingStore: true }} newSale={() => {}} />);
+    const notice = screen.getByTestId('receipt-awaiting-store');
+    expect(notice.textContent).toBe('Awaiting store · not yet confirmed');
+    expect(notice.compareDocumentPosition(screen.getByText(receipt.header.storeName)) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    rerender(<Receipt receipt={receipt} newSale={() => {}} />);
+    expect(screen.queryByTestId('receipt-awaiting-store')).toBeNull();
   });
 
   it('renders a prebuilt reprint receipt', () => {

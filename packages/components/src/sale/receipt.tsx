@@ -28,6 +28,8 @@ type ReceiptProps = {
   posOrder?: PosOrder;
   /** uvp: the till's payment methods, so a refund owed names its method. */
   paymentMethods?: readonly PaymentMethodDescriptor[];
+  /** The store has not confirmed this sale yet (an offline tender still to send): the receipt leads with v2's "Awaiting store · not yet confirmed" on screen and on paper. */
+  awaitingStore?: boolean;
   receipt?: never;
 } | {
   /** A prebuilt receipt, e.g. a reprint from `buildReceiptDataFromPosOrder`/`buildReceiptDataFromStoreOrder` (ADR-081). */
@@ -35,6 +37,7 @@ type ReceiptProps = {
   /** With it the receipt prints its reference, the same as Orders; without it, the receipt's own order number. */
   posOrder?: PosOrder;
   order?: never; store?: never; cashier?: never; registerId?: never; registerName?: never;
+  awaitingStore?: never;
 }) & ({ newSale: () => void; actions?: undefined } | {
   newSale?: () => void;
   /** Replaces Print receipt and New sale (never printed), e.g. a host footer as in v2's receipt stage; `false` draws no buttons. */
@@ -55,6 +58,7 @@ export function Receipt(props: ReceiptProps) {
     storeName: props.store.name, storeAddress: props.store.address, cashier: props.cashier, register: props.registerId,
     registerName: props.registerName,
     ...(props.paymentMethods ? { paymentMethods: props.paymentMethods } : {}),
+    ...(props.awaitingStore === true ? { awaitingStore: true } : {}),
   }, posOrder) : props.receipt;
   const money = (amount: number) => formatMoney({ amount, currency: receipt.currency }) ?? '';
   const row = (label: string, amount: string, bold = false, key?: number, testID?: string) => <View key={key} testID={testID} accessibilityLabel={`${label}: ${amount}`} className="flex-row justify-between gap-4">
@@ -68,6 +72,7 @@ export function Receipt(props: ReceiptProps) {
   return <>
     {topInset > 0 ? <View dataSet={{ print: 'hide' }} style={{ height: topInset, flexShrink: 0 }} /> : null}
     <View className="w-full max-w-md self-center gap-3 p-4 bg-card">
+    {receipt.awaitingStore === true ? <Text testID="receipt-awaiting-store" className="font-semibold text-foreground">{t('receipt.awaiting_store')}</Text> : null}
     <Text className="text-lg font-semibold text-foreground">{receipt.header.storeName}</Text>
     {receipt.header.storeAddress ? <Text className="text-muted-foreground">{receipt.header.storeAddress}</Text> : null}
     <Text testID="receipt-order" className="text-foreground">{posOrder ? t('receipt.order_ref', { reference: orderReference(posOrder) })

@@ -532,6 +532,8 @@ const receipt = buildReceiptData(order, {
 
 The `taxLabels` config maps tax rates in ppm (100000 = 10%) to human-readable labels. If a rate doesn't have a label, it falls back to "Tax X%" formatting.
 
+Set `awaitingStore: true` when the store has not confirmed the sale yet, for example an offline tender still waiting to send. The receipt then carries `awaitingStore: true`, and every print path starts with "Awaiting store · not yet confirmed", as v2 does: `renderReceiptHtml` and `renderStoreReceiptTemplate` put it above the template, and `encodeEscPos` prints it above the store name, followed by a rule. `encodeThermalTemplate` and `renderEscpos` print a template's own bytes and never see the receipt, so pass the receipt's flag as their `awaitingStore` option to print the same line and rule before the template. On these print paths the line is always in English, like `encodeEscPos`'s other labels. The on-screen `Receipt` translates it (`receipt.awaiting_store`). `buildReceiptDataFromPosOrder` and `buildReceiptDataFromStoreOrder` take the same flag for a reprint. The app decides when a sale counts as unconfirmed. Leave the flag out, or set it to `false`, and nothing is printed.
+
 ## Receipt printers
 
 `createWebUsbSink` and `createWebBluetoothSink` are ESC/POS sinks for `createEscPosTransport`, for a printer attached to the browser.

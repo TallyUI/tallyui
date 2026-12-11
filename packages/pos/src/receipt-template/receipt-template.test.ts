@@ -49,6 +49,13 @@ function rows(html: string): string[] {
 }
 
 describe('receipt templates', () => {
+  it('prepends the awaiting-store line only on an unconfirmed receipt', () => {
+    const html = renderReceiptHtml(fixture, options);
+    expect(html).not.toContain('data-receipt-awaiting-store');
+    expect(renderReceiptHtml({ ...fixture, awaitingStore: true }, options))
+      .toBe(`<div data-receipt-awaiting-store="">Awaiting store · not yet confirmed</div>${html}`);
+  });
+
   it("T4: the customer's tax IDs print right under the customer", () => {
     const gb = { type: 'gb_vat', value: 'GB123456789' };
     const z9 = { type: 'zz_unknown', value: 'Z9' };

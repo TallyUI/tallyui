@@ -442,6 +442,12 @@ describe('buildReceiptData', () => {
     expect(receipt.currency).toBe('USD');
   });
 
+  it('marks a sale as awaiting the store only when requested', () => {
+    expect(buildReceiptData(baseOrder, { ...config, awaitingStore: true }).awaitingStore).toBe(true);
+    expect('awaitingStore' in buildReceiptData(baseOrder, { ...config, awaitingStore: false })).toBe(false);
+    expect('awaitingStore' in buildReceiptData(baseOrder, config)).toBe(false);
+  });
+
   it('handles empty order with no line items', () => {
     const emptyOrder: Order = {
       ...baseOrder,

@@ -147,5 +147,6 @@ export function buildReceiptData(order: SentOrder, config: ReceiptConfig, stored
       barcode: order.id,
     },
     currency: order.currency,
+    ...(config.awaitingStore === true ? { awaitingStore: true as const } : {}),
   };
 }

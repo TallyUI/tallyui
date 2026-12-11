@@ -1,6 +1,7 @@
 // After WCPOS v2 `receipt-renderer/src/render-escpos.ts` (monorepo main dfed181d1). Text is wrapped and aligned with
 // spaces here, `ESC a` only wraps codes and images; row cells wrap (v2 truncates). Images print from `options.images`;
 // no `ESC 3` or `ESC !`.
+import { AWAITING_STORE_LINE } from '../../receipt/types';
 import { parseXml } from '../../receipt-template/parse-xml';
 import { renderReceiptTemplate } from '../../receipt-template/render-template';
 import type { BarcodeNode, ColNode, DrawerConnector, QrcodeNode, ReceiptNode, ThermalNode } from '../../receipt-template/types';
@@ -18,6 +19,8 @@ export interface RenderEscposOptions {
   /** The printer's language; default `'esc-pos'`. */ language?: PrinterLanguage;
   /** Bitmaps from prepareThermalImages, keyed by thermalImageKey; an image with none is skipped. */
   images?: Readonly<Record<string, ThermalBitmap>>;
+  /** The store has not confirmed this sale yet: print `AWAITING_STORE_LINE` and a rule before the template's body, as `encodeEscPos` does. Default false. */
+  awaitingStore?: boolean;
 }
 interface Style { bold: boolean; underline: boolean; invert: boolean; width: number; height: number }
 type Align = 'left' | 'center' | 'right';
@@ -33,6 +36,10 @@ export function renderEscpos(ast: ReceiptNode, options: RenderEscposOptions = {}
   const columns = options.columns ?? ast.paperWidth;
   const connector = options.drawerConnector ?? 'pin2';
   const out = printerCommands(options.language, page).init().codePage();
+  if (options.awaitingStore === true) {
+    for (const part of wrapText(foldText(AWAITING_STORE_LINE, page), columns)) out.text(`${part}\n`);
+    out.text(`${'-'.repeat(columns)}\n`);
+  }
   let [style, printed] = [PLAIN, PLAIN];
   let align: Align = 'left';
   let line: { text: string; style: Style }[] = [];
