@@ -181,7 +181,7 @@ export function CartLineStrip({ name, onEdit, onRemove, children }: CartLineStri
       accessibilityElementsHidden={!open} importantForAccessibility={open ? 'auto' : 'no-hide-descendants'} aria-hidden={!open}>
       <View ref={actions} testID="cart-line-strip-actions" className="flex-row items-stretch" onLayout={(event) => setStripWidth(event.nativeEvent.layout.width)}>
         {onEdit ? <Button ref={edit} {...closedProps} variant="default" testID="cart-line-edit" accessibilityLabel={t('common.edit_2', { name })} className={block}
-          onPress={() => { if (leaving.current) return; settle(false); onEdit(); }}><Text>{t('pos_cart.edit_line')}</Text></Button> : null}
+          onPress={() => { if (leaving.current) return; total.current?.focus(); settle(false); onEdit(); }}><Text>{t('pos_cart.edit_line')}</Text></Button> : null}
         <Button ref={remove} {...closedProps} variant="destructive" testID="cart-line-remove" accessibilityLabel={t('common.remove_2', { name })} className={block}
           onPress={leave}><Text>{t('pos_cart.remove_line')}</Text></Button>
         {Platform.OS === 'web' ? <Button {...closedProps} variant="secondary" testID="cart-line-close" accessibilityLabel={t('pos_cart.close_actions_of', { name })} className="h-auto min-w-11 rounded-none px-3"

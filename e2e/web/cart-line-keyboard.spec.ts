@@ -38,12 +38,36 @@ test.describe('Cart line strip keyboard focus', () => {
     await expect(total).toHaveAttribute('aria-expanded', 'false');
   });
 
-  test('Tab from a closed Total skips its actions', async ({ page }) => {
+  test('Shift+Tab from a closed Total skips its own actions', async ({ page }) => {
     const row = page.getByTestId('cart-fee-0');
     await row.getByRole('button', { name: 'Edit total of Bag', exact: true }).focus();
-    await page.keyboard.press('Tab');
+    await page.keyboard.press('Shift+Tab');
     for (const id of ['cart-line-edit', 'cart-line-remove', 'cart-line-close']) {
       await expect(row.getByTestId(id)).not.toBeFocused();
     }
+  });
+
+  test('Enter on an open Total closes it and keeps focus there', async ({ page }) => {
+    const row = page.getByTestId('cart-fee-0');
+    const total = row.getByRole('button', { name: 'Edit total of Bag', exact: true });
+    await total.focus();
+    await page.keyboard.press('Enter');
+    await expect(row.getByRole('button', { name: 'Edit Bag', exact: true })).toBeFocused();
+    await total.focus();
+    await page.keyboard.press('Enter');
+    await expect(total).toBeFocused();
+    await expect(total).toHaveAttribute('aria-expanded', 'false');
+    await expect(page.getByTestId('charge-form')).toHaveCount(0);
+  });
+
+  test('Enter on Edit closes the strip onto the Total', async ({ page }) => {
+    const row = page.getByTestId('cart-fee-0');
+    const total = row.getByRole('button', { name: 'Edit total of Bag', exact: true });
+    await total.focus();
+    await page.keyboard.press('Enter');
+    await expect(row.getByRole('button', { name: 'Edit Bag', exact: true })).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(page.getByTestId('charge-form')).toBeVisible();
+    await expect(total).toHaveAttribute('aria-expanded', 'false');
   });
 });

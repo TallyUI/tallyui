@@ -720,5 +720,26 @@ describe('CartLineStrip', () => {
       expect(expanded('Bag')).toBe('false');
       expect(document.activeElement).not.toBe(total());
     });
+
+    it('K9: Close during the remove flight leaves focus on Close', async () => {
+      await strip(undefined, undefined, 300);
+      start = (cb) => { if (cb) held.push(cb); };
+      click('Edit total of Bag');
+      click('Remove Bag');
+      const close = screen.getByTestId('cart-line-close');
+      act(() => close.focus());
+      fireEvent.click(close);
+      expect(document.activeElement).toBe(close);
+    });
+
+    it('K10: Edit after a keyboard open focuses the Total and calls onEdit once', async () => {
+      const { onEdit } = await strip();
+      enter();
+      expect(document.activeElement).toBe(screen.getByTestId('cart-line-edit'));
+      fireEvent.click(screen.getByTestId('cart-line-edit'));
+      expect(document.activeElement).toBe(total());
+      expect(onEdit).toHaveBeenCalledTimes(1);
+      expect(expanded('Bag')).toBe('false');
+    });
   });
 });
