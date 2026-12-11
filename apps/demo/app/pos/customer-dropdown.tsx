@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ScrollView, useWindowDimensions, View } from 'react-native';
+import { Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
 import { Stack } from 'expo-router';
 import {
   AddressEditor, Button, CustomerDropdown, Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, Text, useT,
@@ -13,7 +13,7 @@ const first = ['Ava', 'Ben', 'Cleo', 'Dan', 'Eve', 'Finn', 'Gia', 'Hugo', 'Iris'
 const last = ['Baker', 'Clark', 'Diaz', 'Evans', 'Fox', 'Grant', 'Hill', 'Irwin', 'Jones', 'King', 'Lopez', 'Moore'];
 /** Six named customers and 120 more (10 first names x 12 last names), so the browse ends after three pages: 50, 50, 26. */
 const customers: Customer[] = [
-  ['alice', 'Alice Martin'], ['andy', 'Andy Abbott'], ['joel', 'Joel Abbe'], ['kevin', 'Kevin Ablett'], ['priya', 'Priya Shah'], ['sam', 'Sam Lee'],
+  ['alice', 'Alice Martin'], ['andy', 'Andy Abbott'], ['joel', 'Joel Abbe'], ['kevin', 'Kevin Ablett'], ['priya', 'Priya Shah-Ramaswamy Venkataraman-Krishnamurthy'], ['sam', 'Sam Lee'],
   ...last.flatMap((surname) => first.map((given) => [`${given}-${surname}`.toLowerCase(), `${given} ${surname}`])),
 ].map(([id, name]) => ({ id, name, email: `${id}@example.com` }));
 const lastName = (customer: Customer) => customer.name.split(' ').at(-1) ?? '';
@@ -37,6 +37,7 @@ export default function CustomerDropdownScreen() {
   const [selected, setSelected] = useState<Customer | null>(null);
   const [addresses, setAddresses] = useState<AddressEditorValue>({});
   const [editing, setEditing] = useState(false);
+  const [addRequested, setAddRequested] = useState(false);
   // v2 customer.tsx:52: the pin is lit once billing has an address.
   const hasAddress = !!(addresses.billing?.address1 || addresses.billing?.city || addresses.billing?.postcode);
   // v2 use-add-customer.ts:56-67: picking a customer replaces the sale's addresses with theirs (the demo's have none).
@@ -49,11 +50,16 @@ export default function CustomerDropdownScreen() {
       <Stack.Screen options={{ title: 'CustomerDropdown' }} />
       {/* v2's cart head row. */}
       <View className="max-w-md rounded-lg border border-border bg-card">
-        <View className="border-b border-border px-2 py-2">
+        <View className="flex-row items-center gap-2 border-b border-border px-2 py-2">
           <CustomerDropdown search={search} browse={browse} selected={selected} onSelect={pick} online
             onEditAddress={() => setEditing(true)} hasAddress={hasAddress} />
+          <Pressable testID="customer-dropdown-demo-add" accessibilityRole="button" accessibilityLabel="Add customer"
+            className="h-11 w-11 shrink-0 items-center justify-center rounded-full border border-border bg-card" onPress={() => setAddRequested(true)}>
+            <Text className="text-lg text-foreground">+</Text>
+          </Pressable>
         </View>
       </View>
+      {addRequested ? <Text testID="customer-dropdown-demo-add-requested" className="text-foreground">Add customer pressed: a host opens its new-customer form here.</Text> : null}
       {/* v2's edit-cart-customer dialog: the editor scrolls, the footer stays. */}
       <Dialog open={editing} onOpenChange={setEditing}>
         <DialogContent testID="address-editor-dialog" className="flex-col overflow-hidden" style={{ maxHeight: Math.max(280, height - 64) }}>
