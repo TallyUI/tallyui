@@ -58,6 +58,8 @@ The app captures the keys, runs `analyzeScanTrace` from `@tallyui/pos` with the 
 
 Pass `keys` (each trace entry's `key`, in order) to draw the timing chart above the verdict. The dashed line marks the threshold; amber bars mark gaps over it. Bar heights are capped at 60 ms. Pass `history` (recent attempts' analyses, newest first) to show Recent attempts below the verdict, with a `scan`, `too short`, or `typing` badge and the average gap for each attempt.
 
+The chart's empty prompt, legend and bar accessible names, the Recent attempts heading, its badges and the average gap come from the components catalogue, so a locale can translate them. The key glyphs and gap numbers are shown as they are.
+
 Pass `onOpenTroubleshooting` to show v2's Troubleshooting guide link at the foot of the test; the app opens its own scanner setup help.
 
 Exactly one headline appears, using the first matching condition in this order (`avg` is the rounded average gap and `threshold` is the current threshold):
