@@ -90,7 +90,8 @@ export function CustomerDropdown({ search, browse, selected, onSelect, onError, 
     <View className={hasAddress ? 'text-foreground' : 'text-muted-foreground'}><MapPinIcon size={16} className={hasAddress ? 'text-foreground' : 'text-muted-foreground'} /></View>
   </Pressable>;
 
-  return <View className={cn('flex-row items-center gap-2', className)}>
+  // The root shrinks in a row so the name truncates instead of running under adjacent controls.
+  return <View className={cn('min-w-0 shrink flex-row items-center gap-2', className)}>
     <Text className="shrink-0 text-muted-foreground">Customer</Text>
     <Popover.Root open={open} onOpenChange={openChange}>
       {/* The wrapper stays while open (no frame, no pin) so the trigger is not remounted and focus can return to it on close. */}
