@@ -4,36 +4,41 @@ import { FontTextInput } from '../ui/input/font-text-input';
 import { ProductEditPricesChangedError, resolvePrice, useFormatMoney, useMoneyFormat,
   type Money, type ProductEditField, type ProductEditSnapshot, type ProductTraits, type TraitContext } from '@tallyui/core';
 import type { ProductEditController, ProductEditNotice } from '@tallyui/pos';
+import { useT } from '../i18n';
 import { moneyInputText } from '../lib/money-input';
 import { parsePrice } from '../sale/price-form';
+import { saleErrorText } from '../sale/sale-error-text';
 import { HStack, Switch, Text, Toast, ToastClose, ToastDescription, VStack } from '../ui';
 
 type Describe = (field: ProductEditField, snapshot: ProductEditSnapshot) => string | undefined;
 
-export function productEditNoticeText(notice: ProductEditNotice, describe: Describe): string {
+export function productEditNoticeText(t: ReturnType<typeof useT>, notice: ProductEditNotice, describe: Describe): string {
   switch (notice.kind) {
     case 'conflict': {
       const value = describe(notice.field, notice.snapshot);
-      return value === undefined ? 'The store no longer offers this field. Nothing was saved.'
-        : `The store has changed this to ${value}. Nothing was saved.`;
+      return value === undefined ? t('product_edit.notice_conflict_gone') : t('product_edit.notice_conflict', { value });
     }
-    case 'already': return `The store already has ${describe(notice.field, notice.snapshot) ?? 'this value'}.`;
+    case 'already': {
+      const value = describe(notice.field, notice.snapshot);
+      return value === undefined ? t('product_edit.notice_already_unknown') : t('product_edit.notice_already', { value });
+    }
     case 'refused':
-      if (notice.code === 'forbidden') return 'This store does not let you edit products.';
-      if (notice.code === 'not_found') return 'This product is no longer in the store.';
-      return 'The store refused this value. Nothing was saved.';
-    case 'read_failed': return 'Could not read this product from the store.';
+      if (notice.code === 'forbidden') return t('product_edit.notice_forbidden');
+      if (notice.code === 'not_found') return t('product_edit.notice_not_found');
+      return t('product_edit.notice_refused');
+    case 'read_failed': return t('product_edit.notice_read_failed');
     case 'unconfirmed': return notice.error instanceof ProductEditPricesChangedError ? notice.error.message
-      : 'The store did not confirm the change. Check it in the store before trying again.';
+      : t('product_edit.notice_unconfirmed');
   }
 }
 
 function ProductEditNoticeToast({ notice, describe, dismiss }: {
   notice: ProductEditNotice; describe: Describe; dismiss: () => void;
 }) {
+  const t = useT();
   return <Toast testID="product-edit-notice" variant={notice.kind === 'already' ? 'default' : 'destructive'}>
-    <ToastDescription>{productEditNoticeText(notice, describe)}</ToastDescription>
-    <ToastClose accessibilityRole="button" accessibilityLabel="Dismiss" onPress={dismiss} />
+    <ToastDescription>{productEditNoticeText(t, notice, describe)}</ToastDescription>
+    <ToastClose accessibilityRole="button" accessibilityLabel={t('product_edit.dismiss')} onPress={dismiss} />
   </Toast>;
 }
 
@@ -41,18 +46,21 @@ interface CellProps { doc: unknown; edit: ProductEditController; traits: Product
 
 /** The snapshot's basis as a short line, when it differs from the price the table shows; undefined when they agree. A shown price without its own tax flag
  * (the store-level setting applies) never differs on tax. */
-function basisHint(price: { currency: string; taxInclusive: boolean }, shown: { currency: string; taxInclusive?: boolean }): string | undefined {
+function basisHint(t: ReturnType<typeof useT>, price: { currency: string; taxInclusive: boolean }, shown: { currency: string; taxInclusive?: boolean }): string | undefined {
   const currency = price.currency.toUpperCase();
   const currencyDiffers = currency !== shown.currency.toUpperCase();
   const taxDiffers = shown.taxInclusive !== undefined && shown.taxInclusive !== price.taxInclusive;
-  const phrase = price.taxInclusive ? 'including tax' : 'before tax';
-  if (currencyDiffers) return taxDiffers ? `Price in ${currency}, ${phrase}` : `Price in ${currency}`;
-  return taxDiffers ? `Price ${phrase}` : undefined;
+  if (currencyDiffers) {
+    if (!taxDiffers) return t('product_edit.basis_currency', { currency });
+    return t(price.taxInclusive ? 'product_edit.basis_currency_inclusive' : 'product_edit.basis_currency_exclusive', { currency });
+  }
+  return taxDiffers ? t(price.taxInclusive ? 'product_edit.basis_inclusive' : 'product_edit.basis_exclusive') : undefined;
 }
 
 export function EditablePriceCell({ doc, field, edit, traits, context, currencySymbol = '$' }: CellProps & {
   field: 'basePrice' | 'salePrice'; context?: TraitContext; currencySymbol?: string;
 }) {
+  const t = useT();
   const formatMoney = useFormatMoney();
   const format = useMoneyFormat();
   const display = (money: Money) => formatMoney(money) ?? `${currencySymbol}${moneyInputText(money.amount, money.currency, format)}`;
@@ -72,7 +80,7 @@ export function EditablePriceCell({ doc, field, edit, traits, context, currencyS
   }, [snapshot, field, format]);
 
   if (!target || !cell) return <Text>{pulled ? display(pulled) : '—'}</Text>;
-  const hint = (cell.phase === 'open' || cell.phase === 'saving') && price && shown ? basisHint(price, shown) : undefined;
+  const hint = (cell.phase === 'open' || cell.phase === 'saving') && price && shown ? basisHint(t, price, shown) : undefined;
   function commit() {
     if (!target || cell?.phase !== 'open' || !price) return;
     const amount = field === 'salePrice' && !text.trim() ? null : parsePrice(text, price.currency, format);
@@ -83,13 +91,13 @@ export function EditablePriceCell({ doc, field, edit, traits, context, currencyS
     if (changed !== field) return undefined;
     const value = fresh[field];
     if (!value) return undefined;
-    return value.amount === null ? 'no sale price' : display({ amount: value.amount, currency: value.currency });
+    return value.amount === null ? t('product_edit.no_sale_price') : display({ amount: value.amount, currency: value.currency });
   };
   return <VStack space="none" className="gap-1">
     {cell.phase === 'open' && !price ? <>
       <Text>{pulled ? display(pulled) : '—'}</Text>
-      <Text testID="product-edit-locked">Not editable from the till.</Text>
-    </> : <><FontTextInput testID={`product-edit-${field}`} accessibilityLabel={field === 'basePrice' ? 'Regular price' : 'Sale price'}
+      <Text testID="product-edit-locked">{t('product_edit.not_editable')}</Text>
+    </> : <><FontTextInput testID={`product-edit-${field}`} accessibilityLabel={t(field === 'basePrice' ? 'products_screen.regular_price' : 'products_screen.sale_price')}
       inputMode="decimal" className="min-w-0 rounded-md border border-border bg-background px-3 py-2 text-right text-foreground"
       value={cell.phase === 'open' || cell.phase === 'saving' ? text : pulled ? moneyInputText(pulled.amount, pulled.currency, format) : ''}
       onFocus={() => edit.open(target, field)} onBlur={commit} onSubmitEditing={commit}
@@ -97,12 +105,13 @@ export function EditablePriceCell({ doc, field, edit, traits, context, currencyS
       {hint ? <Text testID="product-edit-basis" className="text-right text-xs text-muted-foreground">{hint}</Text> : null}
     </>}
     {cell.phase === 'reading' || cell.phase === 'saving' ? <ActivityIndicator size="small" testID="product-edit-busy" /> : null}
-    {error ? <Text testID="product-edit-error">{error}</Text> : null}
+    {error ? <Text testID="product-edit-error">{saleErrorText(t, error)}</Text> : null}
     {cell.notice?.field === field ? <ProductEditNoticeToast notice={cell.notice} describe={describe} dismiss={() => edit.dismiss(target)} /> : null}
   </VStack>;
 }
 
 export function EditableStockCell({ doc, edit, traits }: CellProps) {
+  const t = useT();
   const quantity = traits.getStock(doc).quantity;
   const target = edit.targetOf(doc);
   const cell = target ? edit.stateOf(target) : null;
@@ -119,13 +128,13 @@ export function EditableStockCell({ doc, edit, traits }: CellProps) {
   function commit() {
     if (!target || cell?.phase !== 'open' || !stock) return;
     if (text.trim() === '' && stock.quantity === null) return;
-    if (!/^-?\d+$/.test(text.trim())) setError('Enter a whole number.');
+    if (!/^-?\d+$/.test(text.trim())) setError(t('product_edit.whole_number'));
     else edit.commit(target, 'stockOnHand', Number(text.trim()));
   }
   const describe: Describe = (field, fresh) => {
-    if (field === 'stockOnHand' && fresh.stockOnHand) return String(fresh.stockOnHand.quantity ?? 'no count');
+    if (field === 'stockOnHand' && fresh.stockOnHand) return String(fresh.stockOnHand.quantity ?? t('product_edit.no_count'));
     if (field === 'manageStock' && fresh.manageStock) return fresh.manageStock.value === 'inherit'
-      ? "the parent's setting" : `stock management ${fresh.manageStock.value}`;
+      ? t('product_edit.parent_setting') : t(fresh.manageStock.value === 'on' ? 'product_edit.stock_management_on' : 'product_edit.stock_management_off');
     return undefined;
   };
   const locked = cell?.phase === 'open' && !stock;
@@ -137,23 +146,23 @@ export function EditableStockCell({ doc, edit, traits }: CellProps) {
   }
   return <VStack space="none" className="gap-1">
     {!target || locked ? <Text testID="product-stock-quantity">{quantity === undefined ? '—' : String(quantity)}</Text>
-      : <FontTextInput testID="product-edit-stockOnHand" accessibilityLabel="Stock on hand" inputMode="numeric"
+      : <FontTextInput testID="product-edit-stockOnHand" accessibilityLabel={t('products_screen.stock_on_hand')} inputMode="numeric"
         className="min-w-0 rounded-md border border-border bg-background px-3 py-2 text-foreground"
         value={showSnapshot ? text : String(quantity ?? '')} onFocus={() => edit.open(target, 'stockOnHand')}
         onBlur={commit} onSubmitEditing={commit}
         onChangeText={(next) => { if (cell?.phase === 'open') { setText(next); setError(undefined); } }} />}
-    {locked ? <Text testID="product-edit-locked">Not editable from the till.</Text> : null}
+    {locked ? <Text testID="product-edit-locked">{t('product_edit.not_editable')}</Text> : null}
     {cell?.phase === 'reading' || cell?.phase === 'saving' ? <ActivityIndicator size="small" testID="product-edit-busy" /> : null}
     {target && error ? <Text testID="product-edit-error">{error}</Text> : null}
-    {showSnapshot && stock?.location ? <Text testID="product-edit-location">At {stock.location.name}</Text> : null}
+    {showSnapshot && stock?.location ? <Text testID="product-edit-location">{t('product_edit.at_location', { location: stock.location.name })}</Text> : null}
     <HStack space="none" className="items-center gap-1.5">
       <Switch size="sm" disabled={!toggles && !reads} checked={manage === 'on' || ((!manage || manage === 'inherit') && quantity !== undefined)}
         onCheckedChange={(checked) => {
           if (target && toggles) edit.commit(target, 'manageStock', checked ? 'on' : 'off');
           else readManage();
         }}
-        testID="product-manage-stock" accessibilityLabel="Manage" />
-      <Text className="text-xs text-muted-foreground">Manage</Text>
+        testID="product-manage-stock" accessibilityLabel={t('products_screen.manage')} />
+      <Text className="text-xs text-muted-foreground">{t('products_screen.manage')}</Text>
     </HStack>
     {target && (cell?.notice?.field === 'stockOnHand' || cell?.notice?.field === 'manageStock')
       ? <ProductEditNoticeToast notice={cell.notice} describe={describe} dismiss={() => edit.dismiss(target)} /> : null}
