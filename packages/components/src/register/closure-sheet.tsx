@@ -4,6 +4,7 @@ import type { useRegisterSession } from '@tallyui/pos';
 import { closureFigures, countVariance, TAX_ROUNDING_MIXED_NOTE, TAX_STORE_PAID_NOTE, REFUND_TAX_NOTE, LATE_REFUND_NOTE, varianceText } from '@tallyui/pos';
 
 import { useFormatMoney, minorUnitDigits } from '@tallyui/core';
+import { useT } from '../i18n';
 import { errorText } from '../lib/error-text';
 import { Button } from '../ui/button';
 import { Dialog, DialogContent, DialogTitle } from '../ui/dialog';
@@ -60,6 +61,7 @@ export interface ClosureSheetProps {
  * while blind, per the register-screens-b design, since TallyUI's closure lists every tender.
  */
 export function ClosureSheet({ register, currency, onPrint, onDone }: ClosureSheetProps) {
+  const t = useT();
   const formatMoney = useFormatMoney();
   const { lastClosure: closure, blind } = register;
   const digits = minorUnitDigits(currency);
@@ -107,9 +109,9 @@ export function ClosureSheet({ register, currency, onPrint, onDone }: ClosureShe
             {'✓'}
           </Text>
         </Animated.View>
-        <DialogTitle testID="closure-title">Register closed</DialogTitle>
+        <DialogTitle testID="closure-title">{t('closure_sheet.title')}</DialogTitle>
         {/* The number stays visible, blind or not: the Z report references it (the Front desk, 2026-09-28). */}
-        <Text testID="closure-number" className="text-muted-foreground min-h-11">{`Closure #${closure.number}`}</Text>
+        <Text testID="closure-number" className="text-muted-foreground min-h-11">{t('closure_panel.title', { number: closure.number })}</Text>
         {!blind && (
           <View testID="closure-figures" className="gap-3">
             {methods.includes('cash') && (() => {
@@ -133,17 +135,17 @@ export function ClosureSheet({ register, currency, onPrint, onDone }: ClosureShe
                 <View key="cash" className="gap-3">
                   <View className="items-center gap-1">
                     <Text testID="closure-variance-eyebrow" className="text-muted-foreground text-xs font-semibold uppercase">
-                      {`Variance · ${word}`}
+                      {t('closure_panel.variance_eyebrow', { word })}
                     </Text>
                     <Text testID="closure-variance-cash" className={`text-4xl font-bold tabular-nums text-center ${tone}`}>
                       {signed}
                     </Text>
                   </View>
                   <View className="flex-row gap-2">
-                    {([['Counted', 'closure-counted-cash', countedMinor], ['Expected', 'closure-expected-cash', expectedMinor]] as const).map(
-                      ([label, testID, minor]) => (
+                    {([['closure_panel.counted', 'closure-counted-cash', countedMinor], ['closure_panel.expected', 'closure-expected-cash', expectedMinor]] as const).map(
+                      ([labelKey, testID, minor]) => (
                         <View key={testID} className="border-border flex-1 rounded-lg border px-3 py-2.5">
-                          <Text className="text-muted-foreground text-sm">{label}</Text>
+                          <Text className="text-muted-foreground text-sm">{t(labelKey)}</Text>
                           <Text testID={testID} className="text-xl font-bold tabular-nums">{money(minor)}</Text>
                         </View>
                       ),
@@ -160,10 +162,10 @@ export function ClosureSheet({ register, currency, onPrint, onDone }: ClosureShe
                 <View key={method} className="gap-1">
                   <Text className="text-muted-foreground text-xs font-semibold">{tenderLabel(method)}</Text>
                   <Text testID={`closure-counted-${method}`} className="min-h-11 tabular-nums">
-                    {`Counted ${formatMoney({ amount: countedMinor, currency })}`}
+                    {t('closure_panel.counted_amount', { amount: formatMoney({ amount: countedMinor, currency }) })}
                   </Text>
                   <Text testID={`closure-expected-${method}`} className="min-h-11 tabular-nums">
-                    {`Expected ${formatMoney({ amount: expectedMinor, currency })}`}
+                    {t('closure_panel.expected_amount', { amount: formatMoney({ amount: expectedMinor, currency }) })}
                   </Text>
                   <Text testID={`closure-variance-${method}`} className="min-h-11 tabular-nums">
                     {varianceText(
@@ -178,30 +180,30 @@ export function ClosureSheet({ register, currency, onPrint, onDone }: ClosureShe
             })}
             {cardsToCheck && cardsToCheck.count > 0 && (
               <View testID="closure-cards-to-check" className="flex-row justify-between">
-                <Text>{`Card payments to check · ${cardsToCheck.count}`}</Text>
+                <Text>{`${t('register_panel.cards_to_check')} · ${cardsToCheck.count}`}</Text>
                 <Text>{formatMoney({ amount: cardsToCheck.amountMinor, currency })}</Text>
               </View>
             )}
             {terminalRefundsOwed && terminalRefundsOwed.count > 0 && <View testID="closure-terminal-refunds-owed" className="flex-row justify-between">
-              <Text>{`Refunds owed · ${terminalRefundsOwed.count}`}</Text>
+              <Text>{`${t('register_panel.refunds_owed')} · ${terminalRefundsOwed.count}`}</Text>
               <Text>{formatMoney({ amount: terminalRefundsOwed.amountMinor, currency })}</Text></View>}
           </View>
         )}
         {/* Not a figure: shows who approved the close even while blind. */}
         {!!approvedBy && (
           <View className="flex-row flex-wrap gap-x-2">
-            <Text testID="closure-approved-by">Approved by {approvedBy}</Text>
+            <Text testID="closure-approved-by">{t('closure_panel.approved_by', { name: approvedBy })}</Text>
             {/* ADR-082 d9: the store has not yet applied this closure with its proof. */}
             {register.closureApprovalStatus[closure.id] === 'unverified' && (
               <Text testID="closure-approval-unverified" className="text-muted-foreground">
-                Approval not yet verified by the store
+                {t('closure_sheet.approval_unverified')}
               </Text>
             )}
           </View>
         )}
         {/* v2's note line: words, not money, so it shows blind too. */}
         {typeof note === 'string' && !!note.trim() && (
-          <Text testID="closure-variance-note" className="text-muted-foreground">{`Note · ${note}`}</Text>
+          <Text testID="closure-variance-note" className="text-muted-foreground">{t('closure_sheet.note', { note })}</Text>
         )}
         {/* Not a figure either (#287). The wording is approved by the Front desk, 2026-09-30. */}
         {closure.breakdowns.tax_rounding_mixed === true && (
@@ -233,11 +235,11 @@ export function ClosureSheet({ register, currency, onPrint, onDone }: ClosureShe
         )}
         {!blind && !!onPrint && (
           <Button testID="closure-print" className="min-h-14" disabled={busy} onPress={print}>
-            <Text>{busy ? 'Printing…' : 'Print the Z report'}</Text>
+            <Text>{busy ? t('closure_panel.printing') : t('closure_sheet.print_z')}</Text>
           </Button>
         )}
         <Button testID="closure-done" variant="outline" className="min-h-14" onPress={onDone}>
-          <Text>Done</Text>
+          <Text>{t('common.done')}</Text>
         </Button>
       </DialogContent>
     </Dialog>
