@@ -52,10 +52,9 @@ export interface SalesCardPanelProps {
   printing?: boolean;
 }
 
-const UNKNOWN_CASHIER = 'Unknown';
-const TITLES: Record<SalesPanelId, string> = {
-  payments: 'Sales by payment method', products: 'Top products', categories: 'Sales by category', taxes: 'Taxes collected',
-  orders: 'Orders', brands: 'Sales by brand', cashiers: 'Sales by cashier', 'where-sold': 'Channels', refunds: 'Refunds',
+const TITLE_KEYS: Record<SalesPanelId, string> = {
+  payments: 'card_panel.title_payments', products: 'sales_cards.card_products', categories: 'card_panel.title_categories', taxes: 'card_panel.title_taxes',
+  orders: 'sales_cards.card_orders', brands: 'card_panel.title_brands', cashiers: 'card_panel.title_cashiers', 'where-sold': 'card_panel.title_where_sold', refunds: 'sales_cards.card_refunds',
 };
 const CSV_NAMES: Partial<Record<SalesPanelId, string>> = { 'where-sold': 'channels' };
 
@@ -91,55 +90,55 @@ function panelValues(card: SalesPanelId, { figures, currency, cashierName, order
     money(rows.reduce((sum, row) => sum + row.netMinor, 0)), ...margins(totals.margin, totals.items)];
   switch (card) {
     case 'orders': return {
-      head: ['Order', 'Time', 'Cashier', 'Paid by', 'Total', 'Counted'],
+      head: [t('card_panel.col_order'), t('card_panel.col_time'), t('card_panel.col_cashier'), t('card_panel.col_paid_by'), t('common.total'), t('card_panel.col_counted')],
       keys: ['order', 'time', 'cashier', 'paid_by', 'total', 'counted'], source: orders ?? [],
       rows: (orders ?? []).map((order) => {
-        const labels = order.payments.map(({ label, method }) => label || (method === 'cash' ? 'Cash' : 'Unknown'));
+        const labels = order.payments.map(({ label, method }) => label || (method === 'cash' ? t('common.cash') : t('sales_cards.unknown')));
         const excluded = leftOut?.has(order.id);
-        return [order.reference ? `#${order.reference}` : orderReference?.(order) || 'Unknown',
-          orderTime?.(order) || 'Unknown', (order.cashierId && cashierName?.(order.cashierId)) || 'Unknown',
-          labels.length ? [...new Set(labels)].join(', ') : order.needsPayment ? 'Unpaid' : 'Unknown',
-          money(order.totalMinor), { cell: excluded ? 'No' : 'Yes', raw: excluded ? 'no' : 'yes' }];
+        return [order.reference ? `#${order.reference}` : orderReference?.(order) || t('sales_cards.unknown'),
+          orderTime?.(order) || t('sales_cards.unknown'), (order.cashierId && cashierName?.(order.cashierId)) || t('sales_cards.unknown'),
+          labels.length ? [...new Set(labels)].join(', ') : order.needsPayment ? t('sales_cards.unpaid') : t('sales_cards.unknown'),
+          money(order.totalMinor), { cell: excluded ? t('card_panel.no') : t('card_panel.yes'), raw: excluded ? 'no' : 'yes' }];
       }),
-      total: ['Counted', '', '', '', money(totals.grossMinor), ''],
+      total: [t('card_panel.total_counted'), '', '', '', money(totals.grossMinor), ''],
     };
     case 'cashiers': return {
-      head: ['Cashier', 'Orders', 'Avg order', 'Amount'],
+      head: [t('card_panel.col_cashier'), t('card_panel.col_orders'), t('card_panel.col_avg_order'), t('common.amount')],
       keys: ['cashier', 'orders', 'avg_order', 'amount'], source: figures.cashiers,
-      rows: figures.cashiers.map((row) => [(row.key && cashierName?.(row.key)) || UNKNOWN_CASHIER, row.orders,
+      rows: figures.cashiers.map((row) => [(row.key && cashierName?.(row.key)) || t('sales_cards.unknown'), row.orders,
         money(Math.round(row.amountMinor / row.orders)), money(row.amountMinor)]),
-      total: ['Total', totals.orderCount, money(totals.averageMinor), money(totals.grossMinor)],
+      total: [t('common.total'), totals.orderCount, money(totals.averageMinor), money(totals.grossMinor)],
     };
     case 'payments': return {
-      head: ['Method', 'Orders', 'Amount', 'Share'],
+      head: [t('card_panel.col_method'), t('card_panel.col_orders'), t('common.amount'), t('card_panel.col_share')],
       keys: ['method', 'orders', 'amount', 'share'], source: figures.payments.rows,
       rows: figures.payments.rows.map((row) => [paymentLabel(row, t), row.orders, money(row.amountMinor), share(row.amountMinor)]),
-      total: ['Total', totals.orderCount, money(totals.grossMinor), ''],
+      total: [t('common.total'), totals.orderCount, money(totals.grossMinor), ''],
     };
     case 'where-sold': {
       const { channel } = figures.whereSold;
       return {
-        head: ['Channel', 'Orders', 'Amount', 'Share'],
+        head: [t('card_panel.col_channel'), t('card_panel.col_orders'), t('common.amount'), t('card_panel.col_share')],
         keys: ['channel', 'orders', 'amount', 'share'], source: channel,
         rows: channel.map((row) => [channelLabel(row, t), row.orders, money(row.amountMinor), percent(row.share)]),
-        total: ['Total', channel.reduce((sum, row) => sum + row.orders, 0),
+        total: [t('common.total'), channel.reduce((sum, row) => sum + row.orders, 0),
           money(channel.reduce((sum, row) => sum + row.amountMinor, 0)),
           totals.grossMinor === 0 ? '' : percent(channel.reduce((sum, row) => sum + row.share, 0))],
       };
     }
     case 'products': return {
-      head: ['Product', 'Qty', 'Amount', 'Cost', 'Profit', 'Margin %'],
+      head: [t('card_panel.col_product'), t('card_panel.col_qty'), t('common.amount'), t('card_panel.col_cost'), t('card_panel.col_profit'), t('sales_cards.margin_pct')],
       keys: ['product', 'qty', 'amount', 'cost', 'profit', 'margin'], source: figures.products,
       rows: figures.products.map((row) => groupRow(row, productLabel(row, t))),
-      total: groupTotal(figures.products, 'All products'),
+      total: groupTotal(figures.products, t('card_panel.total_all_products')),
     };
     case 'categories': {
       const categoryNet = figures.categories.reduce((sum, row) => sum + row.netMinor, 0);
       return {
-        head: ['Category', 'Qty', 'Amount', 'Cost', 'Profit', 'Margin %', 'Share'],
+        head: [t('common.category'), t('card_panel.col_qty'), t('common.amount'), t('card_panel.col_cost'), t('card_panel.col_profit'), t('sales_cards.margin_pct'), t('card_panel.col_share')],
         keys: ['category', 'qty', 'amount', 'cost', 'profit', 'margin', 'share'], source: figures.categories,
         rows: figures.categories.map((row) => [...groupRow(row, categoryLabel(row, t)), categoryNet === 0 ? '' : percent(row.netMinor / categoryNet)]),
-        total: [...groupTotal(figures.categories, 'Total'), ''],
+        total: [...groupTotal(figures.categories, t('common.total')), ''],
       };
     }
     case 'brands': {
@@ -147,34 +146,34 @@ function panelValues(card: SalesPanelId, { figures, currency, cashierName, order
       const quantity = figures.brands.reduce((sum, row) => sum + row.quantity, 0);
       const sum = sumMargins(figures.brands);
       return {
-        head: ['Brand', 'Qty', 'Amount', 'Cost', 'Profit', 'Margin %', 'Share'],
+        head: [t('common.brand'), t('card_panel.col_qty'), t('common.amount'), t('card_panel.col_cost'), t('card_panel.col_profit'), t('sales_cards.margin_pct'), t('card_panel.col_share')],
         keys: ['brand', 'qty', 'amount', 'cost', 'profit', 'margin', 'share'], source: figures.brands,
         rows: figures.brands.map((row) => [...groupRow(row, productLabel(row, t)), brandNet === 0 ? '' : percent(row.netMinor / brandNet)]),
-        total: ['Total', quantity, money(brandNet), ...margins(sum, quantity), ''],
-        costMissing: sum.missingLines > 0 ? ` · cost missing on ${sum.missingQuantity} of ${quantity} items` : '',
+        total: [t('common.total'), quantity, money(brandNet), ...margins(sum, quantity), ''],
+        costMissing: sum.missingLines > 0 ? ` · ${t('card_panel.cost_missing', { missing: sum.missingQuantity, count: quantity })}` : '',
       };
     }
     case 'taxes': return {
-      head: ['Rate', 'Net', 'Tax', 'Gross'],
+      head: [t('card_panel.col_rate'), t('sales_cards.net'), t('sales_cards.tax'), t('sales_cards.gross')],
       keys: ['rate', 'net', 'tax', 'gross'], source: figures.taxes,
       rows: [...figures.taxes.map((row) => [taxLabel(row, t), row.netMinor === null ? UNKNOWN : money(row.netMinor), money(row.taxMinor),
         row.netMinor === null ? UNKNOWN : money(row.netMinor + row.taxMinor)]),
         // Rounding is in gross, in no rate's net or tax: each column sums to its total.
-        ...(totals.roundingMinor !== 0 ? [['Rounding', '', '', money(totals.roundingMinor)]] : [])],
-      total: ['Total', money(totals.netMinor), money(totals.taxMinor), money(totals.grossMinor)],
+        ...(totals.roundingMinor !== 0 ? [[t('sales_cards.rounding'), '', '', money(totals.roundingMinor)]] : [])],
+      total: [t('common.total'), money(totals.netMinor), money(totals.taxMinor), money(totals.grossMinor)],
     };
     case 'refunds': {
       const refunds = figures.refunds.rows ?? [];
       return {
-        head: ['Order', 'Time', 'Reason', 'Amount'],
+        head: [t('card_panel.col_order'), t('card_panel.col_time'), t('card_panel.col_reason'), t('common.amount')],
         keys: ['order', 'time', 'reason', 'amount'], source: refunds,
         rows: refunds.map((refund) => {
           const order = orders?.find(({ id }) => id === refund.orderId);
           return [(order && (order.reference ? `#${order.reference}` : orderReference?.(order)))
             || `#${typeof refund.orderReference === 'string' && refund.orderReference !== '' ? refund.orderReference : refund.orderId}`,
-            refundTime?.(refund) || 'Unknown', refund.reason || UNKNOWN, money(Math.abs(refund.amountMinor))];
+            refundTime?.(refund) || t('sales_cards.unknown'), refund.reason || UNKNOWN, money(Math.abs(refund.amountMinor))];
         }),
-        total: ['Refunded', '', '', money(figures.refunds.amountMinor)],
+        total: [t('sales_cards.refunded'), '', '', money(figures.refunds.amountMinor)],
       };
     }
   }
@@ -229,18 +228,18 @@ export function SalesCardPanel(props: SalesCardPanelProps): JSX.Element {
   const lines = cells ? [cells.head, ...cells.rows.map((row) => row.cells), cells.total] : [];
   const widths = card === 'orders' ? [] : (cells?.head ?? []).map((_, i) => columnWidth(Math.max(...lines.map((line) => line[i]?.length ?? 0))));
   const costMissing = (card === 'products' || card === 'categories') && totals.margin.missingLines > 0
-    ? ` · cost missing on ${totals.margin.missingQuantity} of ${totals.items} items` : '';
+    ? ` · ${t('card_panel.cost_missing', { missing: totals.margin.missingQuantity, count: totals.items })}` : '';
 
   return (
     <Dialog open={card !== null} onOpenChange={(open) => !open && onClose()}>
       {card !== null && cells && (
         <DialogContent side="right" testID="detail-panel" className="max-w-2xl">
           <DialogHeader>
-            <DialogTitle>{TITLES[card]}</DialogTitle>
+            <DialogTitle>{t(TITLE_KEYS[card])}</DialogTitle>
             {scope && <DialogDescription testID="detail-panel-scope">{scope}</DialogDescription>}
           </DialogHeader>
-          {waiting ? (card === 'orders' ? <Text testID="orders-panel-loading">Loading...</Text>
-            : <Text testID="refunds-panel-loading">Still loading refunds for this range</Text>) : card === 'orders' ? (
+          {waiting ? (card === 'orders' ? <Text testID="orders-panel-loading">{t('card_panel.loading')}</Text>
+            : <Text testID="refunds-panel-loading">{t('card_panel.refunds_loading')}</Text>) : card === 'orders' ? (
             <OrdersChecklist rows={cells.rows} leftOut={leftOut} excluded={excluded} onLeftOutChange={onLeftOutChange} />
           ) : <Table testID="detail-panel-table" className="flex-1">
             <TableHeader><TableRow><Cells cells={cells.head} widths={widths} align={cells.align} head /></TableRow></TableHeader>
@@ -249,7 +248,7 @@ export function SalesCardPanel(props: SalesCardPanelProps): JSX.Element {
                 {card === 'brands' && figures.brands.length === 0 && (
                   <TableRow testID="detail-panel-empty-row">
                     <TableCell className="flex-1 px-2 py-2">
-                      <Text testID="detail-panel-empty" className="text-sm text-muted-foreground">No brands on these products</Text>
+                      <Text testID="detail-panel-empty" className="text-sm text-muted-foreground">{t('sales_cards.no_brands')}</Text>
                     </TableCell>
                   </TableRow>
                 )}
@@ -258,17 +257,17 @@ export function SalesCardPanel(props: SalesCardPanelProps): JSX.Element {
             </ScrollView>
             <TableFooter><TableRow testID="detail-panel-total" className="border-0"><Cells cells={cells.total} widths={widths} align={cells.align} /></TableRow></TableFooter>
           </Table>}
-          {onPrint && printState.status === 'error' && <Text testID="detail-panel-error" className="text-destructive text-sm">Could not print. Try again.</Text>}
+          {onPrint && printState.status === 'error' && <Text testID="detail-panel-error" className="text-destructive text-sm">{t('card_panel.print_failed')}</Text>}
           <DialogFooter testID="detail-panel-footer" className="flex-row items-center gap-2">
             <Text testID="detail-panel-status" className="flex-1 text-sm text-muted-foreground">
-              {card === 'orders' ? `${cells.rows.length - excluded} of ${cells.rows.length} counted${excluded ? ' · the numbers follow' : ''}`
+              {card === 'orders' ? `${t('card_panel.counted', { count: cells.rows.length - excluded, total: cells.rows.length })}${excluded ? ` · ${t('card_panel.numbers_follow')}` : ''}`
                 : `${ordersNote(totals.orderCount, t)} · ${money(totals.grossMinor)}${panel?.costMissing ?? costMissing}`}
             </Text>
-            <Button testID="detail-panel-close" variant="outline" className="min-h-11" onPress={onClose}><Text>Close</Text></Button>
+            <Button testID="detail-panel-close" variant="outline" className="min-h-11" onPress={onClose}><Text>{t('common.close')}</Text></Button>
             {onExportCsv && !waiting && (
               <Button testID="detail-panel-export" variant="outline" className="min-h-11"
                 onPress={() => onExportCsv(csvFromCells(lines), `sales-${CSV_NAMES[card] ?? card}-${figures.range.from}-${figures.range.to}.csv`)}>
-                <Text>Export CSV</Text>
+                <Text>{t('card_panel.export_csv')}</Text>
               </Button>
             )}
             {onPrint && (
@@ -279,7 +278,7 @@ export function SalesCardPanel(props: SalesCardPanelProps): JSX.Element {
                 try { status = await onPrint(cells) === false ? 'error' : 'idle'; }
                 catch { status = 'error'; }
                 setPrintState((current) => current === pending ? { card, status } : current);
-              }}><Text>Print report</Text></Button>
+              }}><Text>{t('card_panel.print_report')}</Text></Button>
             )}
           </DialogFooter>
         </DialogContent>
