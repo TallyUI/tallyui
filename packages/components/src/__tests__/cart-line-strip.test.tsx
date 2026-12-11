@@ -96,7 +96,7 @@ describe('CartLineStrip', () => {
     const buttons = within(screen.getByTestId('cart-line-strip-actions')).getAllByRole('button');
     expect(buttons.map((button) => button.getAttribute('aria-label'))).toEqual(['Edit Bag', 'Remove Bag', 'Close actions for Bag']);
     click('Close actions for Bag');
-    expect(screen.getByRole('button', { name: 'Edit total of Bag' }).getAttribute('aria-expanded')).toBe('false');
+    expect(screen.queryByRole('button', { name: 'Remove Bag' })).toBeNull();
     expect(onEdit).not.toHaveBeenCalled();
     expect(onRemove).not.toHaveBeenCalled();
   });
@@ -105,10 +105,11 @@ describe('CartLineStrip', () => {
     await strip();
     const total = screen.getByRole('button', { name: 'Edit total of Bag' });
     fireEvent.click(total);
+    expect(screen.queryByRole('button', { name: 'Remove Bag' })).not.toBeNull();
     fireEvent.keyDown(document, { key: 'a' });
-    expect(total.getAttribute('aria-expanded')).toBe('true');
+    expect(screen.queryByRole('button', { name: 'Remove Bag' })).not.toBeNull();
     fireEvent.keyDown(document, { key: 'Escape' });
-    expect(total.getAttribute('aria-expanded')).toBe('false');
+    expect(screen.queryByRole('button', { name: 'Remove Bag' })).toBeNull();
   });
 
   it('C3: the iOS strip does not render Close', async () => {
@@ -124,7 +125,7 @@ describe('CartLineStrip', () => {
   it('C4: Escape on a closed strip leaves it closed without starting a spring', async () => {
     await strip();
     fireEvent.keyDown(document, { key: 'Escape' });
-    expect(screen.getByRole('button', { name: 'Edit total of Bag' }).getAttribute('aria-expanded')).toBe('false');
+    expect(screen.queryByRole('button', { name: 'Remove Bag' })).toBeNull();
     expect(Animated.spring).not.toHaveBeenCalled();
   });
 
