@@ -34,7 +34,7 @@ A window at least 768 wide and 480 tall gets the `NavRail`. Anything smaller, a 
 
 | Prop | Type | Default | Description |
 |------|------|---------|-------------|
-| `navItems` | `ShellNavItem[]` | required | Navigation entries: `id`, `label`, `icon`, optional `badge` (a count or short text, or `true` for a dot with no text), optional `badgeTone` (`'destructive'`, the default, for counts that need action; `'warning'` for a status such as a till not ready to sell), and `group` (`'top'` or `'bottom'`) |
+| `navItems` | `ShellNavItem[]` | required | Navigation entries: `id`, `label`, `icon`, optional `badge` (a count or short text, or `true` for a dot with no text; `false`, `0` and `''` draw nothing), optional `badgeTone` (`'destructive'`, the default, for counts that need action; `'warning'` for a status such as a till not ready to sell), optional `badgeLabel` (the badge's meaning in words, read with the label by screen readers and shown in the rail's hint while the badge is shown, so a status never reads by colour alone), and `group` (`'top'` or `'bottom'`) |
 | `activeId` | `string` | --- | The `id` of the current page's item |
 | `onNavigate` | `(id: string) => void` | required | Called with the pressed item's `id` |
 | `registerBar` | `ReactNode` | --- | Drawn above the page, usually a `RegisterBar` |
