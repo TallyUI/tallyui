@@ -9,6 +9,7 @@ import { Pressable, Text, View } from 'react-native';
 import { useFormatMoney } from '@tallyui/core';
 import { daysOf, type SalesFigures } from '@tallyui/pos';
 import { cn } from '@tallyui/theme';
+import { useT } from '../i18n';
 import { spacePressProps } from '../lib/space-press';
 import { Card } from '../ui/card';
 import { dayLabel, type SalesFilters } from './filters-bar';
@@ -26,9 +27,10 @@ const signed = (diff: number, format: (n: number) => string) =>
 
 /** A change against the comparison, or `—` when there is nothing to compare with. */
 function Difference({ testID, text, diff, suffix }: { testID: string; text?: string; diff: number; suffix?: string }): JSX.Element {
+  const t = useT();
   const tone = text === undefined || diff === 0 ? 'text-muted-foreground' : diff > 0 ? 'text-success' : 'text-destructive';
   return (
-    <Text testID={testID} className={cn('text-sm', tone)} accessibilityLabel={text === undefined ? 'No comparison' : undefined}>
+    <Text testID={testID} className={cn('text-sm', tone)} accessibilityLabel={text === undefined ? t('hero.no_comparison') : undefined}>
       {text === undefined ? NO_COMPARISON : suffix ? `${text} ${suffix}` : text}
     </Text>
   );
@@ -37,28 +39,29 @@ function Difference({ testID, text, diff, suffix }: { testID: string; text?: str
 /** A custom range compares as pos `comparisonRange` does by day count: a day, a week (up to 7) or a month. */
 const customDays = (filters: SalesFilters) => (filters.preset === 'custom' ? daysOf(filters.range).length : 0);
 
-function compareLabel(filters: SalesFilters): string {
+function compareLabel(filters: SalesFilters, t: ReturnType<typeof useT>): string {
   const days = customDays(filters);
-  if (filters.preset === 'thisWeek' || filters.preset === 'lastWeek' || (days > 1 && days <= 7)) return 'vs the week before';
-  if (filters.preset === 'thisMonth' || filters.preset === 'lastMonth' || days > 7) return 'vs the month before';
-  if (filters.compare === 'previous') return 'vs yesterday';
+  if (filters.preset === 'thisWeek' || filters.preset === 'lastWeek' || (days > 1 && days <= 7)) return t('hero.vs_week_before');
+  if (filters.preset === 'thisMonth' || filters.preset === 'lastMonth' || days > 7) return t('hero.vs_month_before');
+  if (filters.compare === 'previous') return t('hero.vs_yesterday');
   const weekday = new Intl.DateTimeFormat('en-GB', { weekday: 'long', timeZone: 'UTC' }).format(new Date(`${filters.range.from}T00:00:00Z`));
-  return `vs last ${weekday}`;
+  return t('hero.vs_last_weekday', { weekday });
 }
 
 export function SalesHero({ figures, filters, onFiltersChange, currency }: SalesHeroProps): JSX.Element {
+  const t = useT();
   const formatMoney = useFormatMoney();
   const money = (minor: number) => formatMoney({ amount: minor, currency }) ?? '';
   const { totals, hourly } = figures;
   const series = hourly ?? figures.series;
   const before = figures.comparison && figures.comparison.totals.orderCount > 0 ? figures.comparison.totals : undefined;
-  const label = compareLabel(filters);
+  const label = compareLabel(filters, t);
   const grossDiff = before ? totals.grossMinor - before.grossMinor : 0;
   const pct = before && before.grossMinor !== 0 ? Math.round((grossDiff / before.grossMinor) * 1000) / 10 : undefined;
   const companions = [
-    { id: 'orders', name: 'Orders', value: totals.orderCount, prev: before?.orderCount, format: String },
-    { id: 'average', name: 'Average order', value: totals.averageMinor, prev: before?.averageMinor, format: money },
-    { id: 'items', name: 'Items', value: totals.items, prev: before?.items, format: String },
+    { id: 'orders', name: t('hero.orders'), value: totals.orderCount, prev: before?.orderCount, format: String },
+    { id: 'average', name: t('hero.average_order'), value: totals.averageMinor, prev: before?.averageMinor, format: money },
+    { id: 'items', name: t('hero.items'), value: totals.items, prev: before?.items, format: String },
   ];
   const compareSeries = (hourly ? figures.comparison?.hourly : figures.comparison?.series) ?? [];
   const axisLabel = (point: (typeof series)[number]) => 'hour' in point ? `${String(point.hour).padStart(2, '0')}:00` : dayLabel(point.day);
@@ -81,7 +84,7 @@ export function SalesHero({ figures, filters, onFiltersChange, currency }: Sales
               accessibilityState={{ checked: filters.compare === compare }}
               onPress={choose} {...spacePressProps(choose)}
               className={cn('rounded-md border border-border px-3 py-1', filters.compare === compare && 'bg-muted')}>
-              <Text className="text-sm text-foreground">{compareLabel({ ...filters, compare })}</Text>
+              <Text className="text-sm text-foreground">{compareLabel({ ...filters, compare }, t)}</Text>
             </Pressable>;
           })}
         </View>
