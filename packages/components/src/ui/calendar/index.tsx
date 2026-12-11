@@ -7,6 +7,7 @@ import { useMemo, useState, type JSX } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import type { DayRange, StoreDay } from '@tallyui/pos';
 import { cn } from '@tallyui/theme';
+import { useT } from '../../i18n';
 import { addMonths, monthGrid, monthOf, pressRangeDay, type Month, type WeekDay } from './month-grid';
 
 interface CalendarBaseProps {
@@ -33,6 +34,7 @@ const weekdayDate = (weekday: number) => new Date(Date.UTC(2023, 0, 1 + weekday)
 const rangeKey = (range: DayRange | null) => (range ? `${range.from}/${range.to}` : '');
 
 export function Calendar(props: CalendarProps): JSX.Element {
+  const t = useT();
   const { min, max, weekStartsOn = 1, today, locale = 'en-GB', testID = 'calendar', className } = props;
   const start = props.mode === 'single' ? props.value : props.value?.from ?? null;
   const [month, setMonth] = useState<Month>(props.initialMonth ?? monthOf(start ?? today));
@@ -79,9 +81,9 @@ export function Calendar(props: CalendarProps): JSX.Element {
   return (
     <View testID={testID} className={cn('gap-1', className)}>
       <View className="flex-row items-center justify-between">
-        {arrow('prev', prevDisabled, '‹', 'Previous month')}
+        {arrow('prev', prevDisabled, '‹', t('calendar.previous_month'))}
         <Text testID={`${testID}-title`} className="text-base font-medium text-foreground">{format.title.format(utc(`${month}-01`))}</Text>
-        {arrow('next', nextDisabled, '›', 'Next month')}
+        {arrow('next', nextDisabled, '›', t('calendar.next_month'))}
       </View>
       <View testID={`${testID}-weekdays`} className="flex-row">
         {Array.from({ length: 7 }, (_, i) => (

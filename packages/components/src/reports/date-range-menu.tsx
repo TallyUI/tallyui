@@ -7,6 +7,7 @@ import { useState, type JSX } from 'react';
 import { Pressable, Text, useWindowDimensions, View } from 'react-native';
 import { DATE_PRESETS, presetRange, type DatePreset, type DayRange, type StoreDay } from '@tallyui/pos';
 import { cn } from '@tallyui/theme';
+import { useT } from '../i18n';
 import { Calendar } from '../ui/calendar';
 import { Popover, PopoverContent, PopoverTrigger } from '../ui/popover';
 
@@ -23,9 +24,9 @@ export interface DateRangeMenuProps {
   testID?: string;
 }
 
-export const PRESET_LABELS: Record<DatePreset, string> = {
-  today: 'Today', yesterday: 'Yesterday', thisWeek: 'This Week',
-  lastWeek: 'Last Week', thisMonth: 'This Month', lastMonth: 'Last Month',
+const PRESET_KEYS: Record<DatePreset, string> = {
+  today: 'date_range.preset_today', yesterday: 'date_range.preset_yesterday', thisWeek: 'date_range.preset_this_week',
+  lastWeek: 'date_range.preset_last_week', thisMonth: 'date_range.preset_this_month', lastMonth: 'date_range.preset_last_month',
 };
 // v2's phone boundary (app-shell.tsx); below it the presets stack above the calendar.
 const WIDE_MIN_WIDTH = 768;
@@ -44,6 +45,7 @@ export function rangeLabel({ from, to }: DayRange): string {
 export function DateRangeMenu({
   value, onChange, timezone, now, earliestDay, testID = 'reports-period',
 }: DateRangeMenuProps): JSX.Element {
+  const t = useT();
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<DayRange>(value.range);
   const { width } = useWindowDimensions();
@@ -67,7 +69,7 @@ export function DateRangeMenu({
     setOpen(false);
     onChange({ preset: preset ?? 'custom', range: draft });
   };
-  const label = value.preset === 'custom' ? 'Custom range' : PRESET_LABELS[value.preset];
+  const label = value.preset === 'custom' ? t('date_range.custom') : t(PRESET_KEYS[value.preset]);
 
   return (
     <Popover open={open} onOpenChange={openChange}>
@@ -79,14 +81,14 @@ export function DateRangeMenu({
         style={{ width: wide ? Math.min(556, width) : Math.min(360, width) }}>
         <View className={cn(wide && 'flex-row')}>
           <View className={cn('gap-0.5 p-2', wide && 'w-48 shrink-0')}>
-            <Text className="px-2 py-1 text-xs font-medium text-muted-foreground">Date Range</Text>
+            <Text className="px-2 py-1 text-xs font-medium text-muted-foreground">{t('date_range.heading')}</Text>
             {DATE_PRESETS.map((preset) => {
               const selected = value.preset === preset;
               return (
                 <Pressable key={preset} testID={`${testID}-${preset}`} accessibilityRole="button"
                   accessibilityState={{ selected }} aria-selected={selected} onPress={() => choose(preset)}
                   className={cn('rounded-md px-2 py-2 active:bg-accent', selected && 'bg-muted')}>
-                  <Text className={cn('text-sm text-foreground', selected && 'font-medium')}>{PRESET_LABELS[preset]}</Text>
+                  <Text className={cn('text-sm text-foreground', selected && 'font-medium')}>{t(PRESET_KEYS[preset])}</Text>
                 </Pressable>
               );
             })}
@@ -97,10 +99,10 @@ export function DateRangeMenu({
           </View>
         </View>
         <View className="flex-row items-center gap-2 border-t border-border p-2">
-          <Text className="flex-1 text-sm text-muted-foreground">Tap a day, or two days for a range.</Text>
+          <Text className="flex-1 text-sm text-muted-foreground">{t('date_range.hint')}</Text>
           <Pressable testID={`${testID}-apply`} accessibilityRole="button" onPress={done}
             className="h-10 justify-center rounded-md bg-primary px-4 active:opacity-90">
-            <Text className="text-sm font-medium text-primary-foreground">Done</Text>
+            <Text className="text-sm font-medium text-primary-foreground">{t('common.done')}</Text>
           </Pressable>
         </View>
       </PopoverContent>
