@@ -18,7 +18,7 @@ function ProductsScreen({ products }) {
 }
 ```
 
-`useProductsScreenColumns(options?)` memoises the columns from the `ConnectorProvider` and requires one. `productsScreenColumns(traits, context?, options?)` builds the same columns from traits you pass, the same shape as `defaultProductColumns`.
+`useProductsScreenColumns(options?)` memoises the columns from the `ConnectorProvider` and requires one. `productsScreenColumns(traits, context?, options?)` builds the same columns from traits you pass, the same shape as `defaultProductColumns`. Its `options.t` (from `useT()`) translates the headers; without it they read the bundled English catalogue. The hook passes the provider's `t` for you. The variation count and the read-only Manage label always follow the provider.
 
 ## Columns
 
@@ -72,7 +72,7 @@ Blur or press Enter to commit. An absent field shows “Not editable from the ti
 
 A read or save that the store has not answered within 15 seconds ends with the `read_failed` or `unconfirmed` notice. An answer that arrives later is ignored.
 
-The editable cells read their text from the components catalogue: the fields' and Manage switch's names, the basis line, “Not editable from the till.”, the validation errors and every notice above except `error.message`. The English shown here is the catalogue's English. The column headers, the variation count and the read-only Manage label still show English.
+The editable cells read their text from the components catalogue: the fields' and Manage switch's names, the basis line, “Not editable from the till.”, the validation errors and every notice above except `error.message`. The English shown here is the catalogue's English. The column headers, the variation count and the read-only Manage label read the catalogue too.
 
 ## Differences from WCPOS v2
 
