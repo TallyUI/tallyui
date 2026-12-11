@@ -25,6 +25,8 @@ With a selected customer, a chip at the top shows their initials and name (no em
 
 While `online` is `false`, search and create are disabled and the picker says "Connect to search or add customers."
 
+All of the picker's own copy comes from the components catalogue: its search label and placeholder, Remove customer, Guest, the offline and no-results lines, and the New customer, Save Customer and Cancel buttons. The customer names and emails it shows stay as the store sends them.
+
 Errors show as text in the picker. Store errors (`CustomerServiceError`) are explained to the cashier; any other error is also passed to `onError`, including `ConnectorUnauthorizedError`: ask the cashier to sign in again only when its `code` is `'unauthorized'`. `'forbidden'` means signed in but not allowed, so never sign out for it.
 
 ## Props
