@@ -41,6 +41,10 @@ describe('openDrawerJob bytes', () => {
   it('D7 follows the language, not the vendor', () => {
     expect(bytesOf(profile({ vendor: 'epson', language: 'star-prnt' }))).toEqual([0x1b, 0x07, 20, 20, 0x07]);
   });
+
+  it('D8 sends a star-prnt printer the Star pulse on pin 5, with no flush', () => {
+    expect(bytesOf(profile({ vendor: 'star', language: 'star-prnt', drawerConnector: 'pin5' }))).toEqual([0x1b, 0x07, 20, 20, 0x1a]);
+  });
 });
 
 describe('openDrawerJob', () => {
