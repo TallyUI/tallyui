@@ -14,6 +14,7 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import type { DeviceScanControls, ScannerProfile, TraceAnalysis } from '@tallyui/pos';
 import { CheckIcon } from '../ui/icon/check-icon';
+import { ExternalLinkIcon } from '../ui/icon/external-link-icon';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
 import { Notice } from '../ui/notice';
@@ -216,9 +217,10 @@ export function BarcodeScanningSettings({ values, onChange, className, sound, in
         {test.history && test.history.length > 0 && <BarcodeTestHistory history={test.history} />}
         {test.onOpenTroubleshooting && (
           <View className="px-4 pb-4">
-            <Button testID="barcode-test-troubleshooting-link" variant="link" size="sm" role="link" className="h-11 self-start px-0"
+            <Button testID="barcode-test-troubleshooting-link" variant="link" size="sm" role="link" className="h-11 self-start gap-1 px-0"
               onPress={test.onOpenTroubleshooting}>
               <Text className="text-xs">Troubleshooting guide</Text>
+              <View aria-hidden className="text-primary"><ExternalLinkIcon size={12} className="text-primary" /></View>
             </Button>
           </View>
         )}

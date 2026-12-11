@@ -441,6 +441,25 @@ describe('input sources', () => {
     fireEvent.click(link);
     expect(onOpenGuide).toHaveBeenCalledTimes(1);
   });
+
+  it('(EL1) each guide link draws the external-link glyph, hidden, after its text', () => {
+    const inputSources = { ...sources(), controls: { hid: control(false), serial: control(true) }, onAddProfile: vi.fn(), onOpenGuide: vi.fn() };
+    render(<><BarcodeScanningSettings values={VALUES} onChange={vi.fn()} inputSources={inputSources}
+      test={{ analysis: null, onOpenTroubleshooting: vi.fn() }} /><PortalHost /></>);
+    click('scanner-advanced-trigger');
+    for (const [id, name] of [
+      ['scanner-setup-guide-link', 'Scanner setup guide'],
+      ['barcode-test-troubleshooting-link', 'Troubleshooting guide'],
+      ['bluetooth-service-class-id-docs-link', 'Find your scanner’s service UUID'],
+    ]) {
+      const link = screen.getByTestId(id);
+      expect(screen.getByRole('link', { name })).toBe(link);
+      const svg = link.querySelector('svg');
+      expect(svg).not.toBeNull();
+      expect(link.contains(svg?.parentElement?.closest('[aria-hidden="true"]') ?? null)).toBe(true);
+      expect(svg?.compareDocumentPosition(within(link).getByText(name))).toBe(Node.DOCUMENT_POSITION_PRECEDING);
+    }
+  });
 });
 
 describe('test verdict', () => {
