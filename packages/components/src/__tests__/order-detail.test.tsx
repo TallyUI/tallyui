@@ -4,6 +4,8 @@ import { forwardRef, useEffect, type ElementType } from 'react';
 import { Text } from 'react-native';
 import { PortalHost } from '@tallyui/primitives';
 import { OrderDetail } from '../order/order-detail';
+import { Button } from '../ui/button';
+import { Text as UIText } from '../ui/text';
 
 vi.mock('react-native', async (importOriginal) => {
   const rn = await importOriginal<typeof import('react-native')>();
@@ -329,5 +331,76 @@ describe('OrderDetail', () => {
       'order-detail-delete', 'order-detail-refund', 'order-detail-sync', 'order-detail-receipt', 'order-detail-reopen',
     ]);
     expect(screen.getByTestId('order-detail-sync').getAttribute('aria-disabled')).not.toBe('true');
+  });
+
+  const invoice = <Button testID="host-invoice" onPress={vi.fn()}><UIText>Invoice</UIText></Button>;
+
+  it("(OD5) actions alone draws the actions row with the host's button, which calls its own handler", () => {
+    const onInvoice = vi.fn();
+    render(<OrderDetail {...base} actions={<Button testID="host-invoice" onPress={onInvoice}><UIText>Invoice</UIText></Button>} />);
+    const row = screen.getByTestId('order-detail-actions');
+    fireEvent.click(within(row).getByTestId('host-invoice'));
+    expect(onInvoice).toHaveBeenCalledTimes(1);
+  });
+
+  it('(OD6) actions sit in the right-hand group after Receipt and before Re-open', () => {
+    render(<OrderDetail {...base} onSync={vi.fn()} onClose={vi.fn()} onReceipt={vi.fn()} onReopen={vi.fn()} actions={invoice} />);
+    const close = screen.getByTestId('order-detail-close');
+    const receipt = screen.getByTestId('order-detail-receipt');
+    const host = screen.getByTestId('host-invoice');
+    const reopen = screen.getByTestId('order-detail-reopen');
+    expect(host.parentElement).toBe(receipt.parentElement);
+    expect(host.parentElement).not.toBe(screen.getByTestId('order-detail-sync').parentElement);
+    expect(close.compareDocumentPosition(receipt) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(receipt.compareDocumentPosition(host) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(host.compareDocumentPosition(reopen) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it.each([false, null, undefined, 0, '', true])('(OD7) a falsy or true actions draws no row: %s', (value) => {
+    render(<OrderDetail {...base} actions={value} />);
+    expect(screen.queryByTestId('order-detail-actions')).toBeNull();
+  });
+
+  it('(OD8) keeps the footer and payment slots mounted while actions comes and goes', () => {
+    let footerMounts = 0;
+    let paymentMounts = 0;
+    function FooterProbe() {
+      useEffect(() => { footerMounts += 1; }, []);
+      return <Text testID="footer-probe">Footer</Text>;
+    }
+    function PaymentProbe() {
+      useEffect(() => { paymentMounts += 1; }, []);
+      return <Text testID="payment-probe">Payment</Text>;
+    }
+    const slots = { footerSlot: <FooterProbe />, paymentSlot: <PaymentProbe /> };
+    const { rerender } = render(<OrderDetail {...base} {...slots} />);
+    const footer = screen.getByTestId('footer-probe');
+    const payment = screen.getByTestId('payment-probe');
+    expect(screen.queryByTestId('order-detail-actions')).toBeNull();
+
+    rerender(<OrderDetail {...base} {...slots} actions={invoice} />);
+    expect(screen.getByTestId('footer-probe')).toBe(footer);
+    expect(screen.getByTestId('payment-probe')).toBe(payment);
+    expect(footerMounts).toBe(1);
+    expect(paymentMounts).toBe(1);
+    expect(screen.getByTestId('order-detail-actions')).toBeDefined();
+    expect(screen.getByTestId('host-invoice')).toBeDefined();
+
+    rerender(<OrderDetail {...base} {...slots} />);
+    expect(screen.getByTestId('footer-probe')).toBe(footer);
+    expect(screen.getByTestId('payment-probe')).toBe(payment);
+    expect(footerMounts).toBe(1);
+    expect(paymentMounts).toBe(1);
+    expect(screen.queryByTestId('order-detail-actions')).toBeNull();
+  });
+
+  it('(OD9) with actions and every built-in action, the row keeps the built-in order', () => {
+    render(<OrderDetail {...base} onDelete={vi.fn()} onRefund={vi.fn()} onSync={vi.fn()}
+      onClose={vi.fn()} onReceipt={vi.fn()} onReopen={vi.fn()} actions={invoice} />);
+    const actions = screen.getByTestId('order-detail-actions').querySelectorAll('[data-testid]');
+    expect(Array.from(actions, (action) => action.getAttribute('data-testid'))).toEqual([
+      'order-detail-delete', 'order-detail-refund', 'order-detail-sync', 'order-detail-close',
+      'order-detail-receipt', 'host-invoice', 'order-detail-reopen',
+    ]);
   });
 });
