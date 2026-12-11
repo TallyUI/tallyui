@@ -1,6 +1,7 @@
 import type { StoreOrder, StoreOrderLine } from '@tallyui/core';
 import type { CustomerSummary } from './types';
 import { createOrderBuilder, type OrderBuilder } from './order-builder';
+import { cleanTaxIds } from './tax-ids';
 import type { TaxContext } from '../tax/types';
 import { sendable, PAYLOAD_STRING_MAX, REVISION_MAX, customerRefusal } from '../pos-order/command';
 
@@ -35,10 +36,20 @@ export class StoreOrderRebuildError extends Error {
   }
 }
 
+function storeOrderCustomerTaxIds(read: StoreOrder) {
+  const taxIds = read.customer?.taxIds;
+  return taxIds?.length ? cleanTaxIds(taxIds) : undefined;
+}
+
 /** The customer a rebuilt cart carries for this read, or null (none, or one the rebuild refuses). */
 export function storeOrderCustomer(read: StoreOrder): CustomerSummary | null {
   if (!read.customer?.id || customerRefusal(read.customer) !== null) return null;
-  return { id: read.customer.id, name: read.customer.name ?? '', ...(read.customer.email ? { email: read.customer.email } : {}) };
+  const taxIds = storeOrderCustomerTaxIds(read);
+  if (taxIds === null) return null;
+  return {
+    id: read.customer.id, name: read.customer.name ?? '', ...(read.customer.email ? { email: read.customer.email } : {}),
+    ...(taxIds ? { taxIds } : {}),
+  };
 }
 
 export function orderBuilderFromStoreOrder(read: StoreOrder, options: {
@@ -70,7 +81,7 @@ export function orderBuilderFromStoreOrder(read: StoreOrder, options: {
     const amount = charge.totalMinor + (read.pricesIncludeTax ? charge.taxMinor : 0);
     return charge.taxStatus === undefined || !charge.name.trim() || amount < 0 || !Number.isInteger(amount);
   })) throw new StoreOrderRebuildError('charge');
-  if (read.customer?.id && customerRefusal(read.customer) !== null) throw new StoreOrderRebuildError('customer');
+  if (read.customer?.id && (customerRefusal(read.customer) !== null || storeOrderCustomerTaxIds(read) === null)) throw new StoreOrderRebuildError('customer');
   if (read.payments.some((payment) => !Number.isInteger(payment.amountMinor) || payment.amountMinor <= 0
     || !sendable(payment.method, PAYLOAD_STRING_MAX))) throw new StoreOrderRebuildError('payment');
 
