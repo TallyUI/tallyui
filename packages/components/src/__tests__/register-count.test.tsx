@@ -86,6 +86,14 @@ describe('notices', () => {
     expect(screen.queryByTestId('count-notices')).toBeNull();
   });
 
+  it('draws nothing for a 0 or empty-string notices', async () => {
+    await renderCounting(undefined, undefined, { notices: 0 });
+    expect(screen.queryByTestId('count-notices')).toBeNull();
+    cleanup();
+    await renderCounting(undefined, undefined, { notices: '' });
+    expect(screen.queryByTestId('count-notices')).toBeNull();
+  });
+
   it('renders both notices after denominations and before Close', async () => {
     await renderCounting(undefined, undefined, {
       notices: <><Text testID="n1">2 records not yet on the server</Text><Text testID="n2">1 cart still open</Text></>,

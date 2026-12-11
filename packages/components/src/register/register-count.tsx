@@ -13,6 +13,7 @@ import { useCurrencySymbol, useFormatMoney, useMoneyFormat, minorUnitDigits } fr
 import { cn } from '@tallyui/theme';
 import { decimalRows, typeDecimal } from '../input/decimal-entry';
 import { Keypad } from '../input/keypad';
+import { draws } from '../lib/draws';
 import { errorText } from '../lib/error-text';
 import { keypadBuffer, moneyInputText, readMoneyText } from '../lib/money-input';
 import { Button } from '../ui/button';
@@ -386,7 +387,7 @@ export function RegisterCount({ register, currency, approve, onPrint, failureTex
           );
         })}
         {/* v2's notices after the fold rows (#1959): the host's pending-records and open-carts Notices. */}
-        {notices != null && notices !== false && <View testID="count-notices" className="gap-2">{notices}</View>}
+        {draws(notices) && <View testID="count-notices" className="gap-2">{notices}</View>}
         {!!refusal && (
           <Text testID="count-manager-line" className="text-warning-text min-h-11">
             {refusal}
