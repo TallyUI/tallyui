@@ -20,7 +20,7 @@ const state = useCustomerDisplay(transport);
 <CustomerDisplayScreen state={state} />
 ```
 
-Idle shows the store logo or name and `Welcome`. The cart lists the items on the left (quantity, name, attributes, line total) with a panel on the right for the subtotal, fees, shipping, discount, tax and total. During a payment the panel shows the total, `Paid so far` once something is paid, and a card for the payment state: the amount to present, approved, declined, or `Paid in full` with any change. Copy comes from `config.i18n` first, English otherwise.
+Idle shows the store logo or name and `Welcome`. The cart lists the items on the left (quantity, name, attributes, line total) with a panel on the right for the subtotal, fees, shipping, discount, tax and total. During a payment the panel shows the total, `Paid so far` once something is paid, and a card for the payment state: the amount to present, approved, declined, or `Paid in full` with any change. Copy comes from `config.i18n` first, then the components catalogue (`customer_display.*`), so an [`I18nProvider`](/docs/components/i18n-provider) translates whatever the store has not overridden.
 
 - On a reopened sale that pays money back, the panel shows one line per cut (`Cash returned` or `Refund owed to {method}`) instead of counting it as change, just as the receipt does. Refund due is hidden while these lines show. The `i18n` keys `cash_returned`, `refund_owed` and `refund_owed_method_fallback` override their wording.
 
