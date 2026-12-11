@@ -7,6 +7,7 @@ import en from '../i18n/locales/en/components.json';
 import { Button } from '../ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from '../ui/dialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../ui/dropdown-menu';
+import { ExternalLinkIcon } from '../ui/icon/external-link-icon';
 import { createSvgIcon } from '../ui/icon/svg-icon';
 import { IconButton } from '../ui/icon-button';
 import { Input } from '../ui/input';
@@ -116,8 +117,9 @@ export function BarcodeInputSources({ profiles, controls: { hid, serial }, onRem
       </Text>}
       {onOpenGuide && (
         <View className="px-4 pb-4">
-          <Button testID="scanner-setup-guide-link" variant="link" size="sm" role="link" className="h-11 self-start px-0" onPress={onOpenGuide}>
+          <Button testID="scanner-setup-guide-link" variant="link" size="sm" role="link" className="h-11 self-start gap-1 px-0" onPress={onOpenGuide}>
             <Text className="text-xs">{t('barcode_sources.guide')}</Text>
+            <View aria-hidden className="text-primary"><ExternalLinkIcon size={12} className="text-primary" /></View>
           </Button>
         </View>
       )}
@@ -162,8 +164,9 @@ export function BarcodeInputSources({ profiles, controls: { hid, serial }, onRem
               {error !== '' && <Text testID="bluetooth-service-class-id-error" className="text-sm text-destructive">{t(error)}</Text>}
               {status !== '' && <Text testID="bluetooth-service-class-id-status" className="text-sm text-muted-foreground">{t(status)}</Text>}
               {onOpenGuide && (
-                <Button testID="bluetooth-service-class-id-docs-link" variant="link" size="sm" role="link" className="self-start px-0" onPress={onOpenGuide}>
+                <Button testID="bluetooth-service-class-id-docs-link" variant="link" size="sm" role="link" className="self-start gap-1 px-0" onPress={onOpenGuide}>
                   <Text className="text-xs">{t('barcode_sources.uuid_guide')}</Text>
+                  <View aria-hidden className="text-primary"><ExternalLinkIcon size={12} className="text-primary" /></View>
                 </Button>
               )}
             </View>
