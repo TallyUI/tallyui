@@ -19,7 +19,7 @@ export type OrderHistoryRow = {
 const SYNCING_SKELETON_ROWS = 5;
 const STATUS_KEYS = { pending: 'orders.status_pending', applied: 'orders.status_applied', rejected: 'orders.status_rejected' };
 /** `figures_mismatch`'s labels; a field a newer store sends that isn't here is shown by its raw name. */
-const FIGURE_LABELS = new Map([['subtotalMinor', 'Subtotal'], ['taxMinor', 'Tax'], ['discountMinor', 'Discount']]);
+const FIGURE_LABELS = new Map([['subtotalMinor', 'common.subtotal'], ['taxMinor', 'common.tax'], ['discountMinor', 'common.discount']]);
 /** A rejected sale's line in the cashier's words, by the store's error code (#269). The store's own message goes to the
  * sync log (the outbox logs it), never here. */
 const REFUSAL_KEYS = new Map([
@@ -195,27 +195,33 @@ export function OrderSyncNotices({ order, stuck, children, retryLabel }: OrderSy
     {children}
     {knownWarnings(order.warnings).filter((warning) => warning.code !== 'register_session_unknown').map((warning, index) => <View key={index} className="border-l-4 border-warning pl-2"><Text className="text-foreground">
       {warning.code === 'insufficient_stock'
-        ? `${warning.quantity} sold without stock: ${order.lines.find((line) => line.variantId === warning.variantId)?.name}`
+        ? t('orders.warning_sold_without_stock', { quantity: warning.quantity, name: order.lines.find((line) => line.variantId === warning.variantId)?.name })
         : warning.code === 'tax_rate_mismatch'
-        ? `Tax at ${(warning.ratePpm / 10000).toLocaleString(undefined, { maximumFractionDigits: 4 })}%: store ${formatMoney({ amount: warning.serverMinor, currency: order.currency })} vs POS ${formatMoney({ amount: warning.expectedMinor, currency: order.currency })}`
+        ? t('orders.warning_tax_rate_mismatch', { rate: (warning.ratePpm / 10000).toLocaleString(undefined, { maximumFractionDigits: 4 }),
+          store: formatMoney({ amount: warning.serverMinor, currency: order.currency }), pos: formatMoney({ amount: warning.expectedMinor, currency: order.currency }) })
         : warning.code === 'customer_ignored'
-        ? `The online store didn't recognise the customer on this sale, so it was saved as a guest sale. Customer id: ${warning.customerId}.`
+        ? t('orders.warning_customer_ignored', { customerId: warning.customerId })
         : warning.code === 'figures_mismatch'
-        ? `The online store worked out different figures for this sale. ${warning.fields.map(({ field, tillMinor, serverMinor }) => `${FIGURE_LABELS.get(field) ?? field}: till ${formatMoney({ amount: tillMinor, currency: order.currency })}, store ${formatMoney({ amount: serverMinor, currency: order.currency })}.`).join(' ')}`
+        ? t('orders.warning_figures_mismatch') + ' ' + warning.fields.map(({ field, tillMinor, serverMinor }) => {
+          const key = FIGURE_LABELS.get(field);
+          return t('orders.warning_figure_till_store', { label: key ? t(key) : field, till: formatMoney({ amount: tillMinor, currency: order.currency }),
+            store: formatMoney({ amount: serverMinor, currency: order.currency }) });
+        }).join(' ')
         : warning.code === 'line_figures_mismatch'
-        ? ((n) => `The online store worked out different figures for ${n === 1 ? 'one line' : `${n} lines`} of this sale.`)(new Set(warning.lines.map((line) => line.lineId)).size)
+        ? ((n) => n === 1 ? t('orders.warning_line_figures_single') : t('orders.warning_line_figures_several', { n }))(new Set(warning.lines.map((line) => line.lineId)).size)
         : warning.code === 'payment_capture_failed' || warning.code === 'payment_capture_uncertain'
         ? (() => {
           const leg = order.payments.find((payment) => payment.id === warning.clientPaymentId);
-          const what = leg ? `The ${formatMoney({ amount: leg.amountMinor, currency: order.currency })} card payment` : 'A card payment';
-          if (warning.code === 'payment_capture_uncertain') return `${what} may or may not have gone through. Check it with the card payment provider before taking payment again; the store has not recorded this sale as paid.`;
+          const amount = leg ? formatMoney({ amount: leg.amountMinor, currency: order.currency }) : undefined;
+          if (warning.code === 'payment_capture_uncertain') return leg ? t('orders.capture_uncertain_amount', { amount }) : t('orders.capture_uncertain');
           return warning.holdReleased
-            ? `${what} did not go through. The customer was not charged. This sale is not paid.`
-            : `${what} did not go through. The customer was not charged, but a hold may show on their card for a few days. This sale is not paid.`;
+            ? leg ? t('orders.capture_failed_released_amount', { amount }) : t('orders.capture_failed_released')
+            : leg ? t('orders.capture_failed_hold_amount', { amount }) : t('orders.capture_failed_hold');
         })()
         : warning.bridgeMinor !== undefined
-        ? `Store calculated ${formatMoney({ amount: warning.serverMinor, currency: order.currency })}; a rounding line of ${warning.bridgeMinor > 0 ? '+' : ''}${formatMoney({ amount: warning.bridgeMinor, currency: order.currency })} brought it to ${formatMoney({ amount: warning.expectedMinor, currency: order.currency })}`
-        : `Store total ${formatMoney({ amount: warning.serverMinor, currency: order.currency })} vs POS ${formatMoney({ amount: warning.expectedMinor, currency: order.currency })}`}
+        ? t('orders.warning_rounding_bridge', { store: formatMoney({ amount: warning.serverMinor, currency: order.currency }),
+          bridge: (warning.bridgeMinor > 0 ? '+' : '') + formatMoney({ amount: warning.bridgeMinor, currency: order.currency }), pos: formatMoney({ amount: warning.expectedMinor, currency: order.currency }) })
+        : t('orders.warning_total_mismatch', { store: formatMoney({ amount: warning.serverMinor, currency: order.currency }), pos: formatMoney({ amount: warning.expectedMinor, currency: order.currency }) })}
     </Text></View>)}
   </>;
 }

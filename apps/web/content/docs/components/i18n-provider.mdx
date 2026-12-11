@@ -25,7 +25,7 @@ const resources: Catalogues = { fr };
 
 `I18nProvider` is built on [i18next](https://www.i18next.com), as WCPOS v2's translations are. Wrap the app once, above every Tally UI component. A component with no provider above it shows English, so the provider is optional for an English-only app.
 
-Many components read their strings this way, among them the tender pane, the cart, checkout, order editing, the product catalogue (its search, filters, category browsing, stock labels, variation picker, camera scanner and product table), the on-screen receipt, the receipt sheet, the Order details sheet, parked sales with the open-sale tabs, the price and discount forms, the charge form, the customer display's pairing screen, the sync status line and the orders list apart from its sync notices. The others still show English text and move over one area at a time, the sale screen first. A test fails when a component uses a key that the English catalogue lacks, so a cashier never sees a raw key.
+Many components read their strings this way, among them the tender pane, the cart, checkout, order editing, the product catalogue (its search, filters, category browsing, stock labels, variation picker, camera scanner and product table), the on-screen receipt, the receipt sheet, the Order details sheet, parked sales with the open-sale tabs, the price and discount forms, the charge form, the customer display's pairing screen, the sync status line and the orders list with its sync notices. The others still show English text and move over one area at a time, the sale screen first. A test fails when a component uses a key that the English catalogue lacks, so a cashier never sees a raw key.
 
 ## Choosing the language
 
