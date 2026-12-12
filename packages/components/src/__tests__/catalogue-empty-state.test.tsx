@@ -18,7 +18,6 @@ describe('Catalogue empty state', () => {
     expect(title()).toBe('No products yet.');
     expect(screen.getByTestId('catalogue-empty-description').textContent).toBe('Products you add to the store will appear here.');
     expect(screen.getByTestId('catalogue-empty').getAttribute('role')).toBe('group');
-    expect(screen.queryByTestId('catalogue-empty-action')).toBeNull();
     expect(within(screen.getByTestId('catalogue-empty')).queryByRole('button')).toBeNull();
   });
 
@@ -40,21 +39,21 @@ describe('Catalogue empty state', () => {
     expect(onQueryChange).toHaveBeenLastCalledWith('');
   });
 
-  it('CE4: Clear filters turns off the filter chips and restores the product', () => {
+  it('CE4: Clear filters turns off On Sale, keeps In Stock and restores the product', () => {
     const onFiltersChange = vi.fn();
     render(<ConnectorProvider connector={medusaConnector}><Catalogue {...props} showFilterBar filterChips={['inStock', 'onSale']}
       onFiltersChange={onFiltersChange} /></ConnectorProvider>);
     press('filter-chip-onSale');
     expect(title()).toBe('No products match the picked filters.');
     press('catalogue-clear-filters');
-    expect(onFiltersChange).toHaveBeenLastCalledWith({ inStock: false, onSale: false, featured: false });
+    expect(onFiltersChange).toHaveBeenLastCalledWith({ inStock: true, onSale: false, featured: false });
     expect(screen.getByText('Blue Hat')).toBeTruthy();
   });
 
   it('CE6: supplied empty items offer no filter action', () => {
     render(<Catalogue {...props} items={[]} />);
     expect(title()).toBe('No products match the picked filters.');
-    expect(screen.queryByTestId('catalogue-empty-action')).toBeNull();
+    expect(within(screen.getByTestId('catalogue-empty')).queryByRole('button')).toBeNull();
     expect(screen.queryByTestId('catalogue-clear-filters')).toBeNull();
   });
 
@@ -72,5 +71,32 @@ describe('Catalogue empty state', () => {
     expect(title()).toBe('No products in stock.');
     press('catalogue-clear-filters');
     expect(onFiltersChange).toHaveBeenLastCalledWith(expect.objectContaining({ inStock: false }));
+    expect(screen.getByText('Blue Hat')).toBeTruthy();
+  });
+
+  it('CE9: Clear filters turns off Featured, keeps In Stock and restores the product', () => {
+    const onFiltersChange = vi.fn();
+    render(<ConnectorProvider connector={medusaConnector}><Catalogue {...props} traits={{ ...medusaConnector.traits.product, getFeatured: () => false }}
+      showFilterBar filterChips={['inStock', 'featured']} onFiltersChange={onFiltersChange} /></ConnectorProvider>);
+    press('filter-chip-featured');
+    expect(title()).toBe('No products match the picked filters.');
+    press('catalogue-clear-filters');
+    expect(onFiltersChange).toHaveBeenLastCalledWith({ inStock: true, onSale: false, featured: false });
+    expect(screen.getByText('Blue Hat')).toBeTruthy();
+  });
+
+  it('CE10: clearing a pick over a sold-out store takes two steps', () => {
+    const onFiltersChange = vi.fn();
+    const soldOut = { ...product, variants: [{ ...variant, manage_inventory: true, inventory_quantity: 0 }] };
+    render(<ConnectorProvider connector={medusaConnector}><Catalogue {...props} products={[soldOut]} showFilterBar
+      filterChips={['inStock', 'onSale']} onFiltersChange={onFiltersChange} /></ConnectorProvider>);
+    press('filter-chip-onSale');
+    expect(title()).toBe('No products match the picked filters.');
+    press('catalogue-clear-filters');
+    expect(onFiltersChange).toHaveBeenLastCalledWith({ inStock: true, onSale: false, featured: false });
+    expect(title()).toBe('No products in stock.');
+    press('catalogue-clear-filters');
+    expect(onFiltersChange).toHaveBeenLastCalledWith({ inStock: false, onSale: false, featured: false });
+    expect(screen.getByText('Blue Hat')).toBeTruthy();
   });
 });

@@ -667,11 +667,13 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
     setDraft(''); setQuery(''); reportQuery(''); onQueryChange?.('');
   }
   function clearFilters() {
-    if (filters.inStock || filters.onSale || filters.featured) changeFilters({ ...filters, inStock: false, onSale: false, featured: false });
-    if (activeTerms.length > 0) {
-      if (termPicksProp === undefined) setInternalTermPicks({});
-      onTermPicksChange?.({});
-    }
+    if (pickedFilters) {
+      if (filters.onSale || filters.featured) changeFilters({ ...filters, onSale: false, featured: false });
+      if (activeTerms.length > 0) {
+        if (termPicksProp === undefined) setInternalTermPicks({});
+        onTermPicksChange?.({});
+      }
+    } else changeFilters({ ...filters, inStock: false });
   }
 
   const searchInput = <SearchInput value={draft} onChangeText={(text) => {
