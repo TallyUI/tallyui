@@ -205,7 +205,7 @@ export function SalesCards({ figures, currency, onOpenCard, cashierName, hide, a
                   <View className="h-1.5 overflow-hidden rounded-md bg-muted">
                     <View className="h-full bg-primary" style={{ width: `${share * 100}%` }} />
                   </View>
-                  <Text className="text-xs text-muted-foreground">{`${percent(share)} · ${t('sales_cards.sold', { count: row.quantity })}`}</Text>
+                  <Text className="text-xs text-muted-foreground">{t('sales_cards.share_sold', { share: percent(share), sold: t('sales_cards.sold', { count: row.quantity }) })}</Text>
                 </View>
               );
             })}

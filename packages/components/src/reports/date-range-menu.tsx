@@ -95,7 +95,7 @@ export function DateRangeMenu({
     <Popover open={open} onOpenChange={openChange}>
       <PopoverTrigger testID={testID} accessibilityRole="button"
         className="rounded-md border border-border bg-card px-3 py-2">
-        <Text className="text-sm text-foreground">{`${label} · ${rangeLabel(value.range)}`}</Text>
+        <Text className="text-sm text-foreground">{t('date_range.trigger', { preset: label, range: rangeLabel(value.range) })}</Text>
       </PopoverTrigger>
       <PopoverContent testID={`${testID}-menu`} align="start" className="p-0"
         style={{ width: wide ? Math.min(556, width) : Math.min(360, width) }}>

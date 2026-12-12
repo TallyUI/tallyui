@@ -46,6 +46,7 @@ const fr = { fr: {
   'sales_cards.rounding': 'Arrondi',
   'sales_cards.sold_one': '{count} vendu',
   'sales_cards.sold_other': '{count} vendus',
+  'sales_cards.share_sold': '{sold} ({share})',
   'sales_cards.tax': 'Taxe',
   'sales_cards.tax_fallback': 'Taxe sans nom',
   'sales_cards.uncategorised': 'Sans catégorie',
@@ -99,8 +100,8 @@ describe('Sales cards with a French catalogue', () => {
     expect(card('where-sold').getByText('En ligne')).toBeTruthy();
     expect(card('categories').getByText('Sans catégorie')).toBeTruthy();
     expect(card('categories').getByText('3 vendus')).toBeTruthy();
-    expect(card('products').getByText('52.6% · 1 vendu')).toBeTruthy();
-    expect(card('products').getByText('47.4% · 2 vendus')).toBeTruthy();
+    expect(card('products').getByText('1 vendu (52.6%)')).toBeTruthy();
+    expect(card('products').getByText('2 vendus (47.4%)')).toBeTruthy();
     expect(card('brands').getByText('2 vendus')).toBeTruthy();
     for (const id of ['brands', 'products', 'cashiers']) expect(card(id).getByText('Inconnu')).toBeTruthy();
     for (const text of ['Taxe sans nom', `sur ${money(900)}`, 'Montant net', 'Taxe', 'Arrondi', 'Montant brut']) {

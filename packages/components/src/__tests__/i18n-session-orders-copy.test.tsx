@@ -20,6 +20,7 @@ const fr = { fr: {
   'orders_checklist.left_out_one': '{count} exclue',
   'orders_checklist.left_out_other': '{count} exclues',
   'orders_checklist.include_order': 'Inclure la commande {number}',
+  'orders_checklist.time_cashier': '{cashier}, {time}',
   'orders_checklist.none': 'Aucune commande sur cette période',
   'orders_checklist.more_one': 'et {count} de plus',
   'orders_checklist.more_other': 'et {count} de plus',
@@ -67,6 +68,7 @@ describe('OrdersChecklist translations', () => {
     expect(screen.getByText('Toutes les commandes')).toBeTruthy();
     expect(screen.getByText('2 exclues')).toBeTruthy();
     expect(screen.getByRole('checkbox', { name: 'Inclure la commande 1001' })).toBeTruthy();
+    expect(screen.getAllByText('Ana, 09:30')).toHaveLength(60);
     expect(screen.getByText('et 1 de plus')).toBeTruthy();
   });
 
