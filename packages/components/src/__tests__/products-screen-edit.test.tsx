@@ -139,7 +139,7 @@ describe('Products screen inline editing', () => {
     setCell({ phase: 'open', snapshot: { basePrice }, notice: null });
     expect(regular.value).toBe('17.50');
     fireEvent.blur(regular);
-    expect(edit.commit).not.toHaveBeenCalled();
+    expect(edit.commit).toHaveBeenCalledExactlyOnceWith(target, 'basePrice', 1750);
   });
 
   it('E4g a re-read that keeps the old snapshot still keeps text typed during it', () => {
