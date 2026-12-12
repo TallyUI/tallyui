@@ -6,7 +6,7 @@
  * The caption row and the hero figure follow tender-pane.tsx's caption row and AmountFigure (v2 :390-459).
  */
 import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState, type ComponentProps, type JSX, type ReactNode } from 'react';
-import { Pressable, Text, useWindowDimensions, View } from 'react-native';
+import { Platform, Pressable, Text, useWindowDimensions, View } from 'react-native';
 import { FontTextInput } from '../ui/input/font-text-input';
 import { useFormatMoney, minorUnitDigits, wireMethodOf, type PaymentMethodDescriptor } from '@tallyui/core';
 import {
@@ -84,6 +84,8 @@ export interface TenderPaneProps {
   onOpenReaderSettings?: () => void;
   /** v2's phone Pay by item: the host's pick list (Cart with useTender's `picker`). While Split is open with no plan, a Pick items toggle swaps the quick chips and keypad for this list, under the reader line; Back to keypad returns. Absent, a boolean, `0` or `''`: no toggle (default). */
   pickList?: ReactNode;
+  /** On the web, a physical keyboard works the keypad while focus is inside the pane (default true). Pass false when the host takes keys itself, e.g. a barcode scanner whose first digit would otherwise reach the entry. */
+  physicalKeys?: boolean;
 }
 
 /** order.create's bound on `payments[].reference`, in UTF-16 units. */
@@ -160,7 +162,7 @@ const rowsSince = (payments: readonly Leg[], plan: TenderPlan | null) => {
     .map((leg) => ({ title: leg.method, amountMinor: leg.amountMinor }));
 };
 
-export function TenderPane({ sale, state, dispatch, methods, ledger = true, back = true, backRequest, confirmVoid, beforeVoid, afterVoid, partialDriver, beforeTake, onTaken, completeOnPaid, offline, settlesLater, legNote, percentSplit, drivers, onOpenReaderSettings, pickList }: TenderPaneProps): JSX.Element | null {
+export function TenderPane({ sale, state, dispatch, methods, ledger = true, back = true, backRequest, confirmVoid, beforeVoid, afterVoid, partialDriver, beforeTake, onTaken, completeOnPaid, offline, settlesLater, legNote, percentSplit, drivers, onOpenReaderSettings, pickList, physicalKeys = true }: TenderPaneProps): JSX.Element | null {
   const formatMoney = useFormatMoney();
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const [gridWidth, setGridWidth] = useState<number | undefined>();
@@ -216,6 +218,36 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
   const pressBack = () => cancelLegs(order).length ? setCancelling(true) : sale.cancelTender();
   const latest = useRef({ sale, state, legsKey, pressBack, pending, cancelling, input: null as Parameters<Sale['addTender']>[0] | null });
   latest.current = { sale, state, legsKey, pressBack, pending, cancelling, input: null };
+  // The on-screen keypad's send while it shows (set just before the main return), else null: physical keys go nowhere.
+  const keypadKeys = useRef<{ send: (key: TenderKey) => void; root: { current: unknown } } | null>(null);
+  keypadKeys.current = null;
+  const paneRoot = useRef<View>(null);
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof document === 'undefined') return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      const live = keypadKeys.current;
+      if (!live) return;
+      if (event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
+      const target = event.target;
+      if (target instanceof HTMLElement && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT'
+        || (target.hasAttribute('contenteditable') && target.getAttribute('contenteditable') !== 'false'))) return;
+      const root = live.root.current as Node | null;
+      if (!root) return;
+      if (!(target instanceof Node) || !root.contains(target)) return;
+      for (const overlay of Array.from(document.querySelectorAll('[role="dialog"],[role="alertdialog"]'))) if (!overlay.contains(root)) return;
+      const hosted = root.parentElement?.closest('[role="dialog"],[role="alertdialog"]') != null;
+      let key: TenderKey;
+      if (/^[0-9]$/.test(event.key)) key = event.key as TenderKey;
+      else if (event.key === 'Backspace') key = 'backspace';
+      else if (event.key === 'Delete' || (event.key === 'Escape' && !hosted)) key = 'clear';
+      else return;
+      event.preventDefault();
+      live.send(key);
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, []);
   const previousRequest = useRef(backRequest);
   useEffect(() => {
     if (Object.is(previousRequest.current, backRequest)) return;
@@ -500,7 +532,8 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
     <CancelPaymentView sale={sale} methods={methods} beforeVoid={beforeVoid} afterVoid={afterVoid} onClose={() => setCancelling(false)} />
   </View>;
 
-  return <View dataSet={{ print: 'hide' }} testID="tender-pane" className="gap-4 bg-card p-4">
+  if (physicalKeys && balance > 0 && !pickView) keypadKeys.current = { send: (key) => send({ type: 'key', key }), root: paneRoot };
+  return <View ref={paneRoot} dataSet={{ print: 'hide' }} testID="tender-pane" className="gap-4 bg-card p-4">
     <View testID="tender-headline" className="items-center gap-1">
       <View className="flex-row flex-wrap items-center justify-center gap-2">
         <Text testID="tender-caption" className="text-xs uppercase tracking-wide text-muted-foreground">
