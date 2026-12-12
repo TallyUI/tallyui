@@ -1,5 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { formatMoney } from '@tallyui/core';
 import { salesFigures, type ReportOrder, type ReportTable } from '@tallyui/pos';
 import { PortalHost } from '@tallyui/primitives';
 import { I18nProvider } from '../i18n';
@@ -65,6 +66,8 @@ const fr = { fr: {
   'orders_checklist.left_out_other': '{count} exclues',
   'orders_checklist.more_one': 'et {count} commande de plus',
   'orders_checklist.more_other': 'et {count} commandes de plus',
+  'sales_cards.orders_count_one': '{count} commande',
+  'sales_cards.orders_count_other': '{count} commandes',
 } };
 
 const day = { from: '2026-11-11', to: '2026-11-11' };
@@ -180,6 +183,20 @@ describe('SalesCardPanel in French', () => {
     ] })]));
     expect(text('detail-panel-status')).toContain(' – coût manquant pour 1 sur 2 articles');
     expect(text('detail-panel-status')).not.toContain(' · ');
+  });
+
+  it('pins the whole French status of a non-orders card, both separators included', () => {
+    setup('payments', figuresOf([orders[0]!, orders[2]!]));
+    expect(text('detail-panel-status')).toBe(`2 commandes – ${formatMoney({ amount: 1200, currency: 'EUR' })}`);
+  });
+
+  it('pins the whole French categories status with its cost note', () => {
+    const category = { id: 'c1', name: 'Drinks' };
+    setup('categories', figuresOf([order('a', 2500, { lines: [
+      { key: 'coffee', name: 'Coffee', category, quantity: 1, netMinor: 1500, taxMinor: 0, costMinor: 500 },
+      { key: 'scone', name: 'Scone', category, quantity: 1, netMinor: 1000, taxMinor: 0, costMinor: null },
+    ] })]));
+    expect(text('detail-panel-status')).toBe(`1 commande – ${formatMoney({ amount: 2500, currency: 'EUR' })} – coût manquant pour 1 sur 2 articles`);
   });
 
   it('includes missing and total quantities in the plural brand cost note', () => {

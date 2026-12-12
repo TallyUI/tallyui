@@ -107,6 +107,14 @@ describe('CashierSheet in French', () => {
     expect(text('cashier-sheet-drawer-verbs')).toBe('Déposer · Retirer · Fermer la caisse');
   });
 
+  it.each([
+    [{ name: 'Ada' }, 'ouverte à 09:05 par'],
+    [undefined, 'ouverte à 09:05'],
+  ] as const)('labels an open drawer with no register name, opener %j, with no separator', (opener, line) => {
+    show({ drawer: { ...drawer, registerName: undefined, opener } });
+    expect(text('cashier-sheet-drawer-opener')).toBe(line);
+  });
+
   it('explains pending figures', () => {
     show({ drawer: { ...drawer, figure: { kind: 'pending' } } });
     expect(text('cashier-sheet-drawer-opener')).toBe('Les chiffres seront disponibles à la prochaine synchronisation.');
@@ -146,5 +154,14 @@ describe('HandoverSlip in French', () => {
     expect(text('handover-slip-expected-cash')).toBe(`Montant attendu : ${formatMoney({ amount: 15000, currency: 'USD' })} (Espèces)`);
     expect(text('handover-slip-unsent-sales')).toBe(unsentSales);
     expect(text('handover-slip-unsent-till-updates')).toBe(unsentUpdates);
+  });
+
+  it('joins a hand-over slip with no register name', () => {
+    const slip: HandoverSlipProps['slip'] = {
+      cashierName: 'Sam', openedByName: 'Alex', openedAtTime: '08:00',
+      expected: { cash: 15000 }, salesCount: 1, unsentSales: 1, unsentTillUpdates: 1,
+    };
+    render(<I18nProvider locale="fr" resources={fr}><HandoverSlip slip={slip} currency="USD" /></I18nProvider>);
+    expect(text('handover-slip-register')).toBe('ouverte depuis 08:00 – Alex');
   });
 });
