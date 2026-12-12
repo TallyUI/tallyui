@@ -8,6 +8,14 @@ const width = async (head: Locator) => (await head.boundingBox())!.width;
 const near = async (head: Locator, expected: number) =>
   expect.poll(async () => Math.abs(await width(head) - expected)).toBeLessThanOrEqual(3);
 
+async function cellUnder(page: Page, head: Locator): Promise<Locator> {
+  const testId = await head.getAttribute('data-testid');
+  const index = await page.getByRole('columnheader').evaluateAll((heads, id) =>
+    heads.findIndex((column) => column.getAttribute('data-testid') === id), testId);
+  expect(index).toBeGreaterThanOrEqual(0);
+  return page.getByTestId(/^order-table-row-/).first().getByRole('cell').nth(index);
+}
+
 async function drag(page: Page, distance: number) {
   const box = (await handle(page).boundingBox())!;
   const x = box.x + box.width / 2;
@@ -35,6 +43,7 @@ test('E1: only the last flexible column gives up width, without sorting', async 
   const start = await width(status), end = await width(last), between = await width(middle);
   await drag(page, 80);
   await near(status, start + 80);
+  await near(await cellUnder(page, status), start + 80);
   await near(last, end - 80);
   await near(middle, between);
   await expect(page.getByTestId('order-table-sort-date_created-desc')).toBeVisible();

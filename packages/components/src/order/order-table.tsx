@@ -122,8 +122,10 @@ export function OrderTable<Row>({
   });
   // Without onOpen there is nothing to open, so no keyboard: no tabIndex, no key handler, no ring.
   const keys = onOpen && keyboard.onKeyDown ? keyboard : undefined;
+  const hasKeys = keys !== undefined;
+  const focusId = keys?.focusId, ring = keys?.ring;
   // The rows redraw on a keyboard move and on a resize.
-  const rowData = [keys ? { focusId: keys.focusId, ring: keys.ring } : undefined, resizableColumns ? columnWidths.widths : null];
+  const rowData = useMemo(() => [hasKeys ? { focusId, ring } : undefined, resizableColumns ? columnWidths.widths : null], [hasKeys, focusId, ring, resizableColumns, columnWidths.widths]);
 
   // v2 data-table/header.tsx:47-52: the active column flips, another column starts ascending, and nothing clears.
   const changeSort = (id: string) => {
