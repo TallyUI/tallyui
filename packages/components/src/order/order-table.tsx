@@ -163,7 +163,7 @@ export function OrderTable<Row>({
                 ) : <Text numberOfLines={1}>{column.header}</Text>}
                 {resizableColumns && column.resizable !== false && column.width === undefined
                   && column.id !== flexIds[flexIds.length - 1] ? <ColumnResizeHandle
-                    testID={`${testID}-resize-${column.id}`} label={t('pos_products.resize_column', { column: column.header })}
+                    testID={`${testID}-resize-${column.id}`} label={t('common.resize_column', { column: column.header })}
                     range={columnWidths.range(column.id)} onResize={(width) => columnWidths.resize(column.id, width)}
                     onDragChange={setResizing} /> : null}
               </TableHead>

@@ -217,7 +217,7 @@ export function ProductTable({
                     </Pressable>
                   ) : <Text numberOfLines={1}>{column.hideHeader ? '' : column.header}</Text>}
                   {resizableColumns && column.resizable !== false && column.id !== ids[ids.length - 1] ? <ColumnResizeHandle
-                    testID={'product-table-resize-' + column.id} label={t('pos_products.resize_column', { column: column.header })}
+                    testID={'product-table-resize-' + column.id} label={t('common.resize_column', { column: column.header })}
                     range={columnWidths.range(column.id)} onResize={(width) => columnWidths.resize(column.id, width)}
                     onDragChange={setResizing} /> : null}
                 </TableHead>
