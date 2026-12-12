@@ -108,7 +108,7 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
   cartLines, showFilterBar = false, filterChips = ['inStock'], inStockKeepsBackorder = false, termPills = false, termPicks: termPicksProp, onTermPicksChange,
   filterBarAccessory, filterBarWrap, filterChipIcon, filterGroupIcon, footer,
   filterChipMenu, filterGroupMenu,
-  filters: filtersProp, onFiltersChange, variationsStyle = 'list', cameraScan = false, cameraScanner, tableRow, columns, rowsSlot, tileFields, tileLayout = 'card', searchDebounceMs = 0, searchText }: {
+  filters: filtersProp, onFiltersChange, variationsStyle = 'list', cameraScan = false, cameraScanner, tableRow, columns, resizableColumns = false, rowsSlot, tileFields, tileLayout = 'card', searchDebounceMs = 0, searchText }: {
   products: Doc[];
   traits: ProductTraits<Doc>;
   currency: string;
@@ -247,6 +247,9 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
   tableRow?: { thumbnail?: boolean; addButton?: boolean; expand?: boolean; variationsButton?: boolean };
   /** Table view only: usePosProductColumns provides v2's POS table columns. Defaults to ProductTable's trait columns. */
   columns?: ProductTableColumn[];
+  /** Table view only: passed to ProductTable, so a header's right edge drags (or arrow keys move) to resize its column, as in v2.
+   * The thumbnail and add columns stay fixed; widths reset when the table unmounts, including on a switch to grid view and back. Default false. */
+  resizableColumns?: boolean;
   /** v2's rows between the chips and the products (its ListColumn `rows`): notices such as "Price check only until
    * the register is open.", rendered under the header and above the grid, table or category tiles. Default none. */
   rowsSlot?: ReactNode;
@@ -769,7 +772,7 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
         parents={[{ label: t('common.categories'), testID: 'category-crumb-root', onPress: () => deal.back(() => latestBack.current()) }]} here={activeCategory?.name ?? t('pos_products.browse_all_products')} /> : null}
       {state.view === 'table' ? (
         <ProductTable items={results} traits={traits} columns={columns} sort={state.sort} onSortChange={(sort) => changeState({ type: 'setSort', sort })}
-          sortItems={false} onSelect={selectProduct} emptyState={emptyState} loading={showLoading}
+          resizableColumns={resizableColumns} sortItems={false} onSelect={selectProduct} emptyState={emptyState} loading={showLoading}
           showThumbnail={tableRow?.thumbnail} showAddButton={tableRow?.addButton}
           isExpanded={tableRow?.expand ? (doc) => expandedIds.has(traits.getId(doc)) : undefined}
           onToggleExpand={tableRow?.expand ? (doc) => toggleExpanded(traits.getId(doc)) : undefined}
