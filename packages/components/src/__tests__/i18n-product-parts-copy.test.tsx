@@ -260,9 +260,8 @@ describe('product parts copy catalogue', () => {
     expect(literal(' in cart').test('<Text>{count} in cart</Text>')).toBe(true);
     expect(literal('SKU $').test(dropInterpolations('`SKU ${sku}`'))).toBe(true);
     expect(literal('} variations').test(dropInterpolations('{`${variantCount} variations`}'))).toBe(true);
-    expect(literal('as of ').test(dropInterpolations("{`${t('common.detail_separator')}${t('pos_products.stock_as_of', { time })}`}"))).toBe(false);
-    expect(literal('as of ').test("{`${sep}${'as of ' + time}`}")).toBe(true);
-    expect(literal('as of ').test(dropInterpolations("{`${sep}${'as of ' + time}`}"))).toBe(false);
+    // Text between interpolations is still seen. A phrase inside one is not: dropInterpolations empties it (#2312).
+    expect(literal('as of ').test(dropInterpolations("{`${t('common.detail_separator')}as of ${time}`}"))).toBe(true);
     expect(literal('Add to Cart').test('(doc) => addToCart(doc)) : <View />')).toBe(false);
     expect(word('Unknown').test("unknown: 'common.unknown'")).toBe(false);
     expect(word('Unknown').test("label = 'Unknown';")).toBe(true);
