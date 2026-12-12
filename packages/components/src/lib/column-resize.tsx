@@ -14,8 +14,9 @@ export function useColumnWidths(ids: readonly string[]) {
   const [widths, setWidths] = useState<Record<string, number>>({});
   const last = ids[ids.length - 1];
   // TableHead and TableCell carry flex-1 (a 0% web basis); an explicit basis makes the browser use the width.
+  // When the table narrows, frozen columns may shrink to the minimum, and the last column keeps that minimum.
   const style = (id: string, flex: number) => id !== last && typeof widths[id] === 'number'
-    ? { width: widths[id], flexGrow: 0, flexShrink: 0, flexBasis: widths[id] } : { flex };
+    ? { width: widths[id], flexGrow: 0, flexShrink: 1, flexBasis: widths[id], minWidth: MIN_COLUMN_WIDTH } : id === last ? { flex, minWidth: MIN_COLUMN_WIDTH } : { flex };
   const onHeadLayout = (id: string) => (event: LayoutChangeEvent) => {
     const { width } = event.nativeEvent.layout;
     setMeasured((prev) => prev[id] === width ? prev : { ...prev, [id]: width });

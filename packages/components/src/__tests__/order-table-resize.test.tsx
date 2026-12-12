@@ -162,3 +162,12 @@ it('O11: the keyboard ring still moves after a resize', () => {
   expect(row.getAttribute('data-class') ?? '').toContain('web:outline-primary');
   expect(cellsOf('r2')[0].style.width).toBe('240px');
 });
+
+it('O12: frozen heads and cells can shrink to the minimum and the last flexible head keeps it', () => {
+  table(); layout(); drag(40);
+  for (const node of [head('a'), cellsOf('r1')[0], cellsOf('r2')[0]]) {
+    expect(node.style.flexShrink).toBe('1');
+    expect(node.style.minWidth).toBe('64px');
+  }
+  expect(head('c').style.minWidth).toBe('64px');
+});
