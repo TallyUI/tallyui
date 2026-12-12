@@ -87,10 +87,11 @@ function Step({ n, state, label, title, detail, last, children }: { n: number; s
 }
 
 function RateLine({ testID, name, why, percent, strong }: { testID: string; name: string; why?: string; percent: string; strong?: boolean }) {
+  const t = useT();
   return (
     <View testID={testID} className={cn('flex-row items-baseline gap-3', strong ? 'min-h-8' : 'min-h-6')}>
       <Text className={cn('min-w-0 flex-1 text-base', strong ? 'font-semibold text-foreground' : 'pl-3 text-muted-foreground')}>
-        {name}{why ? <Text className="text-muted-foreground">{` · ${why}`}</Text> : null}
+        {name}{why ? <Text className="text-muted-foreground">{`${t('common.detail_separator')}${why}`}</Text> : null}
       </Text>
       <Text className={cn('w-16 text-right text-base tabular-nums', strong ? 'font-semibold text-foreground' : 'text-muted-foreground')}>{percent}</Text>
     </View>

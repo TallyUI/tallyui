@@ -80,7 +80,7 @@ export function ClosureList({ rows, currency, timezone, now = () => new Date(), 
     return (
       <View testID={`closure-day-${day}`} className="flex-row items-center justify-between bg-muted px-3 py-2">
         <Text>{day === today ? t('closures.today') : day === yesterday ? t('closures.yesterday') : longDate}</Text>
-        {summary && <Text className="text-muted-foreground tabular-nums">{`${t('closures.day_counted', { amount: money(counted) })} · `}<Text className={dayTone(diff)}>{summary}</Text></Text>}
+        {summary && <Text className="text-muted-foreground tabular-nums">{`${t('closures.day_counted', { amount: money(counted) })}${t('common.detail_separator')}`}<Text className={dayTone(diff)}>{summary}</Text></Text>}
       </View>
     );
   };

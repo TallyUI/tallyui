@@ -156,6 +156,7 @@ const scan = (text: string) => [...PHRASES.filter((phrase) => literal(phrase).te
 
 const fr = {
   fr: {
+    'common.detail_separator': ' – ',
     'common.in_stock': 'En stock',
     'common.out_of_stock': 'Rupture de stock',
     'common.back': 'Retour',
@@ -281,7 +282,7 @@ describe('a French catalogue reaches each product part', () => {
     const time = new Date(today).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
     const { container } = render(french(<ConnectorProvider connector={createVendureConnector()} stockOverlay={new Map([['v1', [level(10)]]])}
       stockOverlayAsOf={today}><ProductStockBadge doc={vendureDoc} showQuantity /></ConnectorProvider>));
-    expect(container.textContent).toBe(`En stock (12) · à ${time}`);
+    expect(container.textContent).toBe(`En stock (12) – à ${time}`);
   });
 
   it("VariantTile's SKU and stock, and VariantParentTile's Back", () => {
