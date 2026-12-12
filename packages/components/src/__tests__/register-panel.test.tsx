@@ -30,7 +30,7 @@ import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from '@t
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { ApprovalNeeded, DrawerTerms, RegisterSession } from '@tallyui/pos';
 import { closeSession, writeClosure } from '@tallyui/pos';
-import { useT } from '../i18n';
+import { I18nProvider, useT } from '../i18n';
 import { RegisterPanel, type RegisterPanelProps } from '../register/register-panel';
 import { describeSession, RegisterSideLedger } from '../register/register-side-sheet';
 import { createRegisterDb, RegisterHarness, seedMovement, seedSession, type RegisterDb } from './register-harness';
@@ -788,6 +788,21 @@ it("LC1 shows the last closure's number, date, count and Exact", async () => {
   expect(detail).toContain('Exact');
   expect(detail).not.toMatch(/Short|Over/);
   expect(screen.getByTestId('register-panel-last-closure').textContent).toContain('Last closure');
+});
+
+it("LC1b the last closure detail takes the locale's separator", async () => {
+  const c = await writeLastClosure(10000);
+  render(
+    <I18nProvider locale="en" resources={{ en: { 'common.detail_separator': ' / ' } }}>
+      <RegisterHarness db={db}>
+        {(register) => <RegisterPanel register={register} currency="EUR" registerName="Front" open onOpenChange={() => {}} />}
+      </RegisterHarness>
+    </I18nProvider>,
+  );
+  const detail = (await screen.findByTestId('register-panel-last-closure-detail')).textContent;
+  expect(detail).toBe([
+    `Closure ${c.number}`, new Date(c.closed_at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }), '€100.00', 'Exact',
+  ].join(' / '));
 });
 
 it('LC2 says Short when the count was under', async () => {

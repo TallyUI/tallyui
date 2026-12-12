@@ -42,7 +42,7 @@ export function describeSession(t: TFunction, session: RegisterSession | null, s
       minutes >= 60 ? t('register_side.age_hours', { hours: Math.floor(minutes / 60), minutes: minutes % 60 }) : t('register_side.age_minutes', { minutes }),
       openerName || t('register_side.cashier_fallback'));
   }
-  return parts.filter(Boolean).join(' · ');
+  return parts.filter(Boolean).join(t('common.detail_separator'));
 }
 
 /** The sheet's title block: the register mark, the register's name and the header line. */

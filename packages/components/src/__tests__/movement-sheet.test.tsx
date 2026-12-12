@@ -273,6 +273,20 @@ describe('movement drawer line and amount symbol', () => {
     expect(line()).toBe('Front counter · €100.00 in the drawer · €80.00 after');
   });
 
+  it('D2b: the drawer line takes the locale separator', async () => {
+    render(
+      <I18nProvider locale="en" resources={{ en: { 'common.detail_separator': ' / ' } }}>
+        <RegisterHarness db={db}>
+          {(register) => register.session && <MovementSheet register={register} type="paid_out" currency="EUR"
+            registerName="Front counter" onOpenChange={vi.fn()} />}
+        </RegisterHarness>
+      </I18nProvider>,
+    );
+    await screen.findByTestId('movement-sheet');
+    typeAmount('20');
+    expect(line()).toBe('Front counter / €100.00 in the drawer / €80.00 after');
+  });
+
   it('D3: paying in adds to drawer cash without a register name', async () => {
     await mount('paid_in');
     typeAmount('20');

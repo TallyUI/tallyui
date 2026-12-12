@@ -11,6 +11,7 @@ import { createRegisterDb, RegisterHarness, seedMovement, seedSession } from './
 
 const fr = { fr: {
   'common.cash': 'Espèces',
+  'common.detail_separator': ' – ',
   'register_count.tender_card': 'Carte',
   'register.paid_in': 'Entrée d’espèces',
   'register.paid_out': 'Sortie d’espèces',
@@ -126,7 +127,7 @@ describe('register views in French', () => {
         now={now} openedBy={openedBy} onPrintXReport={onPrintXReport} />
     )}</RegisterHarness>;
     const view = render(side(), { wrapper });
-    expect((await screen.findByTestId('register-panel-description')).textContent).toBe(`ouverte depuis ${time} · 15 min · Caissier`);
+    expect((await screen.findByTestId('register-panel-description')).textContent).toBe(`ouverte depuis ${time} – 15 min – Caissier`);
     expect(await screen.findByText('€10.00 · 1 vente')).toBeTruthy();
     expect(screen.getByTestId('register-panel-amount').textContent).toBe('Caisse');
     expect(screen.getByText('dans le tiroir')).toBeTruthy();
@@ -165,7 +166,7 @@ it('describes a closed session with its age and named opener', () => {
   const at = (hours: number, minutes: number) => new Date(2026, 9, 20, hours, minutes);
   const closed = { status: 'closed', opened_at_gmt: at(9, 0).toISOString(), closed_at_gmt: at(10, 30).toISOString() } as RegisterSession;
   const { result } = renderHook(() => useT(), { wrapper });
-  expect(describeSession(result.current, closed, undefined, at(15, 0), 'Ada')).toBe('fermée à 10:30 · 1 h 30 min · Ada');
+  expect(describeSession(result.current, closed, undefined, at(15, 0), 'Ada')).toBe('fermée à 10:30 – 1 h 30 min – Ada');
 });
 
 it('labels every visible ledger row and its count', () => {
