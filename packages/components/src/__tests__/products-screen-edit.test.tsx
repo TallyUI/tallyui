@@ -174,6 +174,20 @@ describe('Products screen inline editing', () => {
     expect(edit.commit).toHaveBeenCalledExactlyOnceWith(target, 'basePrice', 9900);
   });
 
+  it('E4j a failed stock read drops the typed count so a later read shows the fresh value', () => {
+    const { edit, setCell } = renderEditable();
+    const stock = input('Stock on hand');
+    fireEvent.focus(stock); setCell({ ...idle, phase: 'reading' });
+    change(stock, '7');
+    setCell({ phase: 'idle', snapshot: null, notice: { kind: 'read_failed', field: 'stockOnHand', error: new Error('x') } });
+    fireEvent.focus(stock); setCell({ ...idle, phase: 'reading' });
+    expect(stock.value).not.toBe('7');
+    setCell({ phase: 'open', snapshot: { stockOnHand }, notice: null });
+    expect(stock.value).toBe('52');
+    fireEvent.blur(stock);
+    expect(edit.commit).not.toHaveBeenCalledWith(target, 'stockOnHand', 7);
+  });
+
   it('E5 commits minor units on blur and rejects invalid prices', () => {
     const { edit } = renderEditable({ basePrice });
     const regular = input('Regular price');
