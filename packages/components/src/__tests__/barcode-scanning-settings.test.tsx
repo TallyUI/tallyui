@@ -243,6 +243,12 @@ describe('input sources', () => {
     expect(screen.queryByTestId('scanner-no-setup-needed')).toBeNull();
   });
 
+  it('IS3b: joins the device detail with the locale separator', () => {
+    render(<I18nProvider locale="en" resources={{ en: { 'common.detail_separator': ' / ' } }}>{settings(sources())}</I18nProvider>);
+    expect(text(`scanner-profile-${hidProfile.deviceKey}-detail`)).toBe('HID POS / 1504:4608');
+    expect(text(`scanner-profile-${serialProfile.deviceKey}-detail`)).toBe('Bluetooth serial / abc');
+  });
+
   it.each([
     ['keyboard', 'Registered', 'Registered'], ['usb-serial', 'Connected', 'Not plugged in'],
     ['bluetooth-spp', 'Connected', 'Not in range'], ['bluetooth-le', 'Connected', 'Not in range'],
