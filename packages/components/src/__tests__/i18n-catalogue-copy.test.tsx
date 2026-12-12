@@ -129,6 +129,8 @@ const fr = {
     'pos_products.browse_all_products': 'Tous les produits',
     'pos_products.catalogue_empty': 'Aucun produit pour le moment.',
     'pos_products.loading_products': 'Chargement des produits…',
+    'pos_products.matching_count': '{matching} correspondant(s)',
+    'pos_products.status_matching': '{matching} – {status}',
     'pos_products.no_products_match_query': 'Aucun produit ne correspond à « {query} ».',
     'pos_products.search_or_scan': 'Rechercher ou scanner un code-barres / UGS',
     'pos_products.root_tally': '{products} dans {terms}',
@@ -250,6 +252,12 @@ describe('a French catalogue reaches each catalogue component', () => {
   it('CategoryNav labels its group Catégories', () => {
     render(french(<CategoryNav categories={categories} selectedId="pcat_hats" onSelect={vi.fn()} />));
     expect(screen.getByRole('radiogroup', { name: 'Catégories' })).toBeTruthy();
+  });
+
+  it('the status row puts the French match count first', () => {
+    render(french(connected(<Catalogue {...props} products={products} lastSyncedAt={synced} statusText="Synchronisé" />)));
+    fireEvent.change(searchbox(), { target: { value: 'hat' } });
+    expect(screen.getByText('2 correspondant(s) – Synchronisé')).toBeTruthy();
   });
 
   it("the category browse footer uses both French plurals", () => {

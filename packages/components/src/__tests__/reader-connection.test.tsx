@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { PaymentMethodDescriptor } from '@tallyui/core';
 import type { DriverStatus, PaymentDriver, ReaderInfo } from '@tallyui/pos';
+import { I18nProvider } from '../i18n';
 import { ReaderConnection } from '../sale/reader-connection';
 
 afterEach(() => cleanup());
@@ -60,6 +61,23 @@ describe('ReaderConnection', () => {
   it('(rc1) names the connected reader with its battery', () => {
     render(<ReaderConnection driver={fakeDriver({ connection: 'connected', reader: wisePad })} method={method} />);
     expect(line()).toBe('WisePad 3 · Connected · 80%');
+  });
+
+  it('(rc-fr) the connected line follows the locale', () => {
+    const resources = { fr: {
+      'pos_checkout.reader_state_line': '{state} : {reader}',
+      'pos_checkout.reader_connected': 'Connecté',
+      'pos_checkout.reader_connected_battery': 'Connecté, {battery} %',
+    } };
+    render(<I18nProvider locale="fr" resources={resources}>
+      <ReaderConnection driver={fakeDriver({ connection: 'connected', reader: wisePad })} method={method} />
+    </I18nProvider>);
+    expect(line()).toBe('Connecté, 80 % : WisePad 3');
+    cleanup();
+    render(<I18nProvider locale="fr" resources={resources}>
+      <ReaderConnection driver={fakeDriver({ connection: 'connected', reader: { id: 'r2', label: 'WisePad 3', transport: 'bluetooth' } })} method={method} />
+    </I18nProvider>);
+    expect(line()).toBe('Connecté : WisePad 3');
   });
 
   it('(rc2) disconnected shows the settings link only with onOpenSettings', () => {

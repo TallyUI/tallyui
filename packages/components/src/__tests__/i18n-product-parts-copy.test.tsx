@@ -192,6 +192,7 @@ const fr = {
     'pos_products.sort_by_column': 'Trier par {column}',
     'pos_products.stock_as_of': 'à {time}',
     'pos_products.stock_not_yet_synced': 'pas encore synchronisé',
+    'pos_products.variant_stock_line': '{stock}, {synced}',
     'pos_products.table_loading': 'Chargement',
     'pos_products.was_price': '(au lieu de {price})',
     'products.n_variations_one': '{count} déclinaison',
@@ -411,13 +412,13 @@ describe('a French catalogue reaches each product part', () => {
     render(french(medusa(<Catalogue {...props} lastSyncedAt={null} />)));
     fireEvent.click(screen.getByTestId('product-tile-Red Shirt'));
     const chooser = within(screen.getByLabelText('Choose variant'));
-    expect(chooser.getByText('Rupture de stock · pas encore synchronisé')).toBeTruthy();
-    expect(chooser.getByText('En stock · pas encore synchronisé')).toBeTruthy();
+    expect(chooser.getByText('Rupture de stock, pas encore synchronisé')).toBeTruthy();
+    expect(chooser.getByText('En stock, pas encore synchronisé')).toBeTruthy();
     cleanup();
     const synced = new Date('2026-10-06T10:00:00Z');
     render(french(medusa(<Catalogue {...props} lastSyncedAt={synced} />)));
     fireEvent.click(screen.getByTestId('product-tile-Red Shirt'));
-    expect(within(screen.getByLabelText('Choose variant')).getByText(`En stock · à ${formatStockSyncTime(synced)}`)).toBeTruthy();
+    expect(within(screen.getByLabelText('Choose variant')).getByText(`En stock, à ${formatStockSyncTime(synced)}`)).toBeTruthy();
   }, 20_000);
 });
 
