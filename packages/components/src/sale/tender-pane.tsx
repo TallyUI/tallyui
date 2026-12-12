@@ -84,6 +84,8 @@ export interface TenderPaneProps {
   onOpenReaderSettings?: () => void;
   /** v2's phone Pay by item: the host's pick list (Cart with useTender's `picker`). While Split is open with no plan, a Pick items toggle swaps the quick chips and keypad for this list, under the reader line; Back to keypad returns. Absent, a boolean, `0` or `''`: no toggle (default). */
   pickList?: ReactNode;
+  /** On the web, a physical keyboard works the keypad while focus is inside the pane (default true). Pass false when the host takes keys itself, e.g. a barcode scanner whose first digit would otherwise reach the entry. */
+  physicalKeys?: boolean;
 }
 
 /** order.create's bound on `payments[].reference`, in UTF-16 units. */
@@ -160,7 +162,7 @@ const rowsSince = (payments: readonly Leg[], plan: TenderPlan | null) => {
     .map((leg) => ({ title: leg.method, amountMinor: leg.amountMinor }));
 };
 
-export function TenderPane({ sale, state, dispatch, methods, ledger = true, back = true, backRequest, confirmVoid, beforeVoid, afterVoid, partialDriver, beforeTake, onTaken, completeOnPaid, offline, settlesLater, legNote, percentSplit, drivers, onOpenReaderSettings, pickList }: TenderPaneProps): JSX.Element | null {
+export function TenderPane({ sale, state, dispatch, methods, ledger = true, back = true, backRequest, confirmVoid, beforeVoid, afterVoid, partialDriver, beforeTake, onTaken, completeOnPaid, offline, settlesLater, legNote, percentSplit, drivers, onOpenReaderSettings, pickList, physicalKeys = true }: TenderPaneProps): JSX.Element | null {
   const formatMoney = useFormatMoney();
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const [gridWidth, setGridWidth] = useState<number | undefined>();
@@ -232,14 +234,13 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
         || (target.hasAttribute('contenteditable') && target.getAttribute('contenteditable') !== 'false'))) return;
       const root = live.root.current as Node | null;
       if (!root) return;
-      if (target instanceof Element) {
-        const dialog = target.closest('[role="dialog"],[role="alertdialog"]');
-        if (dialog && !dialog.contains(root)) return;
-      }
+      if (!(target instanceof Node) || !root.contains(target)) return;
+      for (const overlay of Array.from(document.querySelectorAll('[role="dialog"],[role="alertdialog"]'))) if (!overlay.contains(root)) return;
+      const hosted = root.parentElement?.closest('[role="dialog"],[role="alertdialog"]') != null;
       let key: TenderKey;
       if (/^[0-9]$/.test(event.key)) key = event.key as TenderKey;
       else if (event.key === 'Backspace') key = 'backspace';
-      else if (event.key === 'Delete' || event.key === 'Escape') key = 'clear';
+      else if (event.key === 'Delete' || (event.key === 'Escape' && !hosted)) key = 'clear';
       else return;
       event.preventDefault();
       live.send(key);
@@ -531,7 +532,7 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
     <CancelPaymentView sale={sale} methods={methods} beforeVoid={beforeVoid} afterVoid={afterVoid} onClose={() => setCancelling(false)} />
   </View>;
 
-  if (balance > 0 && !pickView) keypadKeys.current = { send: (key) => send({ type: 'key', key }), root: paneRoot };
+  if (physicalKeys && balance > 0 && !pickView) keypadKeys.current = { send: (key) => send({ type: 'key', key }), root: paneRoot };
   return <View ref={paneRoot} dataSet={{ print: 'hide' }} testID="tender-pane" className="gap-4 bg-card p-4">
     <View testID="tender-headline" className="items-center gap-1">
       <View className="flex-row flex-wrap items-center justify-center gap-2">

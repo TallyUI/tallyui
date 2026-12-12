@@ -2,4 +2,4 @@
 '@tallyui/components': minor
 ---
 
-TenderPane takes the tender amount from a physical keyboard on the web, as WCPOS v2 does: digits, Backspace, and Delete or Escape for Clear work the keypad while it shows. Keys in a field, with Ctrl, Cmd or Alt, or inside another dialog are ignored, as they are during a take, on the pick list and once nothing is due.
+On the web, a physical keyboard works the TenderPane keypad while focus is inside the pane: digits shift in, Backspace deletes the last digit, and Delete or Escape clears. There is no decimal key. The pane leaves keys alone in fields, with Ctrl, Cmd or Alt, while an outside dialog or popover is open, during a payment, on the pick list, and once nothing is due. Escape stays with a hosting dialog. Hosts that handle their own keys can pass `physicalKeys={false}`.

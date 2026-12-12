@@ -1,5 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { formatMoney } from '@tallyui/core';
 import { PortalHost } from '@tallyui/primitives';
 import { Cart } from '../sale/cart';
@@ -13,10 +13,11 @@ afterEach(() => cleanup());
 const settings = { ...pricing, taxRatesPpm: { default: 0 } };
 const money = (amount: number) => formatMoney({ amount, currency: 'EUR' }) ?? '';
 const press = (label: string) => fireEvent.click(within(screen.getByTestId('tender-keypad')).getByLabelText(label));
-const key = (init: KeyboardEventInit, target: Element = document.body) => fireEvent.keyDown(target, init);
+const pane = () => screen.queryByTestId('tender-pane') ?? document.body;
+const key = (init: KeyboardEventInit, target: Element = pane()) => fireEvent.keyDown(target, init);
 const entry = () => screen.getByTestId('tender-entry-amount').textContent;
-function start(priceMinor: number, inDialog = false) {
-  const harness = <><SaleHarness settings={settings}>{(sale) => <Tender sale={sale} confirmVoid />}</SaleHarness><PortalHost /></>;
+function start(priceMinor: number, inDialog = false, physicalKeys?: boolean) {
+  const harness = <><SaleHarness settings={settings}>{(sale) => <Tender sale={sale} confirmVoid physicalKeys={physicalKeys} />}</SaleHarness><PortalHost /></>;
   render(inDialog ? <div role="dialog">{harness}</div> : harness);
   act(() => sale.add(blue, traits));
   act(() => sale.setUnitPrice(sale.order.lineItems[0].id, priceMinor));
@@ -61,16 +62,23 @@ describe('Tender physical keys on the web', () => {
 
   it('K5: editable targets keep their keys', () => {
     start(1500);
-    render(<><input data-testid="outside-input" /><div data-testid="outside-editable" contentEditable suppressContentEditableWarning /></>);
+    const editable = document.createElement('div');
+    editable.setAttribute('contenteditable', 'true');
+    const fields = [document.createElement('input'), document.createElement('textarea'), document.createElement('select'), editable];
+    screen.getByTestId('tender-pane').append(...fields);
     const before = entry();
-    for (const id of ['outside-input', 'outside-editable']) expect(key({ key: '5' }, screen.getByTestId(id))).toBe(true);
+    for (const el of fields) expect(key({ key: '5' }, el)).toBe(true);
+    for (const el of fields) el.remove();
     expect(entry()).toBe(before);
   });
 
-  it('K6: a dialog outside the pane keeps its keys', () => {
+  it('K6: keys from outside the pane are left alone', () => {
     start(1500);
-    render(<div role="dialog"><button data-testid="dlg-btn" /></div>);
-    expect(key({ key: '5' }, screen.getByTestId('dlg-btn'))).toBe(true);
+    render(<button data-testid="outside-btn" />);
+    const before = entry();
+    expect(key({ key: '5' }, document.body)).toBe(true);
+    expect(key({ key: '5' }, screen.getByTestId('outside-btn'))).toBe(true);
+    expect(entry()).toBe(before);
   });
 
   it('K7: a pane inside a dialog accepts keys', () => {
@@ -98,8 +106,11 @@ describe('Tender physical keys on the web', () => {
 
   it('K10: keys are left alone after unmount', () => {
     start(1500);
+    const removed = vi.spyOn(document, 'removeEventListener');
     cleanup();
-    expect(key({ key: '5' })).toBe(true);
+    expect(removed).toHaveBeenCalledWith('keydown', expect.any(Function));
+    removed.mockRestore();
+    expect(key({ key: '5' }, document.body)).toBe(true);
   });
 
   it('K11: keys are left alone while the pick list shows', () => {
@@ -131,5 +142,33 @@ describe('Tender physical keys on the web', () => {
       document.removeEventListener('keydown', stop, true);
     }
     expect(entry()).toBe(money(1));
+  });
+
+  it('K13: an open dialog outside the pane holds the keys', () => {
+    start(1500);
+    const { container } = render(<div role="dialog" data-testid="open-dlg" />);
+    const before = entry();
+    expect(key({ key: '5' })).toBe(true);
+    expect(entry()).toBe(before);
+    const dialog = screen.getByTestId('open-dlg');
+    dialog.remove();
+    expect(key({ key: '5' })).toBe(false);
+    expect(entry()).toBe(money(5));
+    container.append(dialog);
+  });
+
+  it('K14: a pane inside a dialog leaves Escape to the dialog', () => {
+    start(1500, true);
+    key({ key: '5' });
+    expect(key({ key: 'Escape' })).toBe(true);
+    expect(entry()).toBe(money(5));
+    expect(key({ key: 'Delete' })).toBe(false);
+  });
+
+  it('K15: physicalKeys false leaves keys alone', () => {
+    start(1500, false, false);
+    const before = entry();
+    expect(key({ key: '5' })).toBe(true);
+    expect(entry()).toBe(before);
   });
 });
