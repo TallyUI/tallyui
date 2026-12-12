@@ -1,6 +1,7 @@
 import * as React from 'react';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
+import { I18nProvider } from '../i18n';
 import { RegisterPicker, type RegisterPickerRegister } from '../register/register-picker';
 
 vi.mock('react-native', async (importOriginal) => {
@@ -86,4 +87,13 @@ it.each<[Partial<RegisterPickerRegister>, string, string?]>([
   if (!state.status || !['open', 'counting', 'closed'].includes(state.status)) {
     expect(screen.getByTestId('register-picker-row-front').querySelector('[data-class*="rounded-full"]')).toBeNull();
   }
+});
+
+it('the status line follows the locale', () => {
+  render(
+    <I18nProvider locale="fr" resources={{ fr: { 'register.status_counting': 'Comptage', 'register.status_line': '{detail} – {status}' } }}>
+      <RegisterPicker registers={[{ id: 'front', name: 'Front', status: 'counting', actor: 'Sam' }]} onPick={vi.fn()} />
+    </I18nProvider>,
+  );
+  expect(screen.getByTestId('register-picker-row-front-status').textContent).toBe('Sam – Comptage');
 });

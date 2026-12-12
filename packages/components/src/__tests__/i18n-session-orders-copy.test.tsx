@@ -12,6 +12,8 @@ const fr = { fr: {
   'session_card.print_x_report': 'Imprimer le rapport X',
   'session_card.print_failed': "Échec de l'impression. Réessayez.",
   'session_card.since': 'depuis {time} · {cashier}',
+  'session_card.since_sales': '{since} – {sales}',
+  'session_card.status_register': '{register} – {status}',
   'session_card.cashier_fallback': 'Caissier',
   'session_card.sales_count_one': '{count} vente',
   'session_card.sales_count_other': '{count} ventes',
@@ -40,14 +42,21 @@ describe('SessionCard translations', () => {
   it('shows the expected label, unescaped opener, singular sale and print feedback in French', async () => {
     renderSession({ session: { ...session, openedByName: 'Ana & Bo', sales: 1 }, onPrintXReport: vi.fn().mockRejectedValue(new Error('offline')) });
     expect(screen.getByText('Attendu')).toBeTruthy();
-    expect(screen.getByText('depuis 09:30 · Ana & Bo · 1 vente')).toBeTruthy();
+    expect(screen.getByTestId('session-status').textContent).toBe('Front – Ouvert');
+    expect(screen.getByText('depuis 09:30 · Ana & Bo – 1 vente')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Imprimer le rapport X' }));
     expect((await screen.findByTestId('session-print-error')).textContent).toBe("Échec de l'impression. Réessayez.");
   });
 
   it('uses the French cashier fallback and plural sales', () => {
     renderSession({ session: { ...session, openedByName: undefined, sales: 2 } });
-    expect(screen.getByText('depuis 09:30 · Caissier · 2 ventes')).toBeTruthy();
+    expect(screen.getByText('depuis 09:30 · Caissier – 2 ventes')).toBeTruthy();
+  });
+
+  it('shows the French counting status and leaves out sales when unknown', () => {
+    renderSession({ session: { ...session, status: 'counting', sales: undefined } });
+    expect(screen.getByTestId('session-status').textContent).toBe('Front – Comptage en cours');
+    expect(screen.getByText('depuis 09:30 · Ana')).toBeTruthy();
   });
 });
 

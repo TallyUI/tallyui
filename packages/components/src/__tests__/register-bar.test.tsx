@@ -10,6 +10,7 @@ import * as React from 'react';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { useRegisterSession } from '@tallyui/pos';
+import { I18nProvider } from '../i18n';
 import { RegisterBar } from '../register/register-bar';
 
 // react-native-web atomizes className into hashed classes, so copy it to a data attribute.
@@ -143,6 +144,15 @@ it('reads "Store · Register" for multi-register stores and the store alone othe
     <RegisterBar register={stub()} registerId="r" online multiRegister={false} registerName="Front" storeName="Main St" onOpenPanel={vi.fn()} />,
   );
   expect(screen.getByTestId('register-bar-name').textContent).toBe('Main St');
+});
+
+it('the store and register line follows the locale', () => {
+  render(
+    <I18nProvider locale="fr" resources={{ fr: { 'register_bar.store_register': '{register} – {store}' } }}>
+      <RegisterBar register={stub()} registerId="r" online multiRegister registerName="Avant" storeName="Rue Principale" onOpenPanel={vi.fn()} />
+    </I18nProvider>,
+  );
+  expect(screen.getByTestId('register-bar-name').textContent).toBe('Avant – Rue Principale');
 });
 
 it('renders the cashier and the sync slot it is given', () => {
