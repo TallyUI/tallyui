@@ -55,7 +55,7 @@ function Table() {
           terms={{ category: { options: categories, value: category, onChange: setCategory } }} />
       </View>
       <View className="flex-1">
-        <ProductTable items={shown} columns={columns} />
+        <ProductTable items={shown} columns={columns} resizableColumns />
       </View>
       <Text testID="products-showing" className="self-end p-3 text-sm text-muted-foreground">
         Showing {shown.length} of {products.length}

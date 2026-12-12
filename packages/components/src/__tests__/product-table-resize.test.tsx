@@ -1,0 +1,131 @@
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { PanResponder, Text, type AccessibilityActionEvent, type GestureResponderEvent,
+  type PanResponderCallbacks, type PanResponderGestureState } from 'react-native';
+import { ProductTable, type ProductTableProps } from '../product/product-table';
+
+const items = [{ id: 'p1' }, { id: 'p2' }];
+const renderDoc = (doc: { id: string }) => <Text>{doc.id}</Text>;
+const columns = [
+  { id: 'a', header: 'Alpha', flex: 2, sortValue: (doc: { id: string }) => doc.id, render: renderDoc },
+  { id: 'b', header: 'Beta', render: renderDoc }, { id: 'c', header: 'Gamma', render: renderDoc },
+];
+const table = (props: Partial<ProductTableProps> = {}) => render(<ProductTable items={items} columns={columns} resizableColumns {...props} />);
+const head = (id: string) => screen.getByTestId('product-table-head-' + id);
+const handle = () => screen.getByTestId('product-table-resize-a');
+const press = (key: string) => !fireEvent.keyDown(handle(), { key });
+function layout() {
+  act(() => {
+    for (const [id, width] of Object.entries({ a: 200, b: 100, c: 300 })) {
+      const node = head(id) as HTMLElement & { __reactLayoutHandler: (event: unknown) => void };
+      node.__reactLayoutHandler({ nativeEvent: { layout: { width } } });
+    }
+  });
+}
+const configs: PanResponderCallbacks[] = [];
+const event = {} as GestureResponderEvent;
+const gesture = (dx: number) => ({ dx }) as PanResponderGestureState;
+const grant = () => act(() => configs[0].onPanResponderGrant!(event, gesture(0)));
+const move = (dx: number) => act(() => configs[0].onPanResponderMove!(event, gesture(dx)));
+const release = (dx: number) => act(() => configs[0].onPanResponderRelease!(event, gesture(dx)));
+const drag = (dx: number) => { grant(); move(dx); release(dx); };
+
+function accessibilityAction(node: HTMLElement) {
+  const key = Object.keys(node).find((name) => name.startsWith('__reactFiber$'))!;
+  type Fiber = { memoizedProps: { onAccessibilityAction?: (event: AccessibilityActionEvent) => void };
+    return?: Fiber; alternate?: Fiber; stateNode: { current: Fiber } };
+  let fiber = (node as unknown as Record<string, Fiber>)[key];
+  let root = fiber;
+  while (root.return) root = root.return;
+  if (root !== root.stateNode.current) fiber = fiber.alternate!;
+  while (!fiber.memoizedProps.onAccessibilityAction) fiber = fiber.return!;
+  return fiber.memoizedProps.onAccessibilityAction;
+}
+
+beforeEach(() => {
+  configs.length = 0;
+  const real = PanResponder.create.bind(PanResponder);
+  vi.spyOn(PanResponder, 'create').mockImplementation((config) => { configs.push(config); return real(config); });
+});
+afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+
+it('C1: handles and pixel widths are opt-in', () => {
+  render(<ProductTable columns={columns} items={items} />);
+  expect(screen.queryAllByTestId(/^product-table-resize-/)).toHaveLength(0);
+  for (const node of [...screen.getAllByRole('columnheader'), ...screen.getAllByRole('cell')]) expect(node.style.width).toBe('');
+});
+
+it('C2: every head except the last has a named separator', () => {
+  table();
+  expect(screen.getAllByRole('separator')).toEqual([handle(), screen.getByTestId('product-table-resize-b')]);
+  expect(screen.getByRole('separator', { name: 'Resize Alpha column' })).toBe(handle());
+  expect(screen.queryByTestId('product-table-resize-c')).toBeNull();
+});
+
+it('C3: the handle waits for layout before exposing its range or consuming keys', () => {
+  table();
+  expect(handle().getAttribute('aria-valuenow')).toBeNull();
+  expect(press('ArrowRight')).toBe(false);
+  expect(head('a').style.width).toBe('');
+  layout();
+  expect(handle().getAttribute('aria-valuenow')).toBe('200');
+  expect(handle().getAttribute('aria-valuemin')).toBe('64');
+  expect(handle().getAttribute('aria-valuemax')).toBe('436');
+});
+
+it('C4: dragging fixes the head and both row cells; only the last column stays flexible', () => {
+  table(); layout(); drag(40);
+  const cells = items.map(({ id }) => screen.getAllByText(id)[0].closest<HTMLElement>('[role="cell"]')!);
+  for (const node of [head('a'), ...cells]) {
+    expect(node.style.width).toBe('240px');
+    expect(node.style.flexGrow).toBe('0');
+    expect(node.style.flexBasis).toBe('240px');
+  }
+  expect(head('b').style.width).toBe('100px');
+  expect(head('c').style.width).toBe('');
+  expect(head('c').style.flexGrow).toBe('1');
+});
+
+it('C5: both drag limits stay fixed at grant', () => {
+  table(); layout(); grant(); move(-1000);
+  expect(head('a').style.width).toBe('64px');
+  move(1000); release(1000);
+  expect(head('a').style.width).toBe('436px');
+});
+
+it('C6: arrow keys resize by 16 px and leave other keys alone', () => {
+  table(); layout();
+  expect(press('ArrowRight')).toBe(true);
+  expect(head('a').style.width).toBe('216px');
+  expect(press('ArrowLeft')).toBe(true);
+  expect(head('a').style.width).toBe('200px');
+  expect(press('Enter')).toBe(false);
+});
+
+it('C7: the increment accessibility action widens the column', () => {
+  table(); layout();
+  act(() => accessibilityAction(handle())({ nativeEvent: { actionName: 'increment' } } as AccessibilityActionEvent));
+  expect(head('a').style.width).toBe('216px');
+});
+
+it('C8: clicking the handle does not sort', () => {
+  table(); layout();
+  expect(head('a').getAttribute('aria-sort')).toBe('none');
+  fireEvent.click(handle());
+  expect(head('a').getAttribute('aria-sort')).toBe('none');
+});
+
+it('C9: a new table does not retain resized widths', () => {
+  const first = table(); layout(); drag(40);
+  expect(head('a').style.width).toBe('240px');
+  first.unmount(); table(); layout();
+  expect(head('a').style.width).toBe('');
+});
+
+it('C10: skeleton cells follow the same widths as the heads', () => {
+  table({ loading: true, items: [] }); layout(); drag(40);
+  for (const row of screen.getAllByTestId('product-table-skeleton-row')) {
+    const cells = within(row).getAllByRole('cell');
+    expect(cells.map((cell) => cell.style.width)).toEqual(['240px', '100px', '']);
+  }
+});
