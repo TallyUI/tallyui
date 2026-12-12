@@ -114,7 +114,7 @@ export function TerminalLegView({
       <View className="w-full max-w-md gap-3">
         <View className="flex-row items-center justify-between gap-2 pt-4">
           <Text testID={`${testID}-reader`} className="shrink text-sm text-muted-foreground" numberOfLines={1}>
-            {reader ? `${method.title} · ${readerName(reader, t)}` : method.title}
+            {reader ? t('pos_checkout.reader_method_line', { method: method.title, reader: readerName(reader, t) }) : method.title}
           </Text>
           {connection === 'connected' ? (
             <StatusBadge testID={`${testID}-reader-connected`} variant="ok"
