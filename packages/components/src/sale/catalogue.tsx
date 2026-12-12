@@ -555,9 +555,9 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
       <View key="filters" testID={`variation-filters-${id}`} className="flex-row items-center gap-2 border-t border-border px-3 py-1">
         <View className="min-w-0 flex-1 flex-row flex-wrap gap-2">
           {groups.map(({ name, values }) => (
-            <Select key={name} value={{ value: picked[name] ?? '', label: picked[name] ? `${name}: ${picked[name]}` : name }}
+            <Select key={name} value={{ value: picked[name] ?? '', label: picked[name] ? t('pos_products.variation_filter_label', { name, value: picked[name] }) : name }}
               onValueChange={(option) => { if (option) pick(name, option.value); }}>
-              <SelectTrigger testID={`variation-filter-${id}-${name}`} accessibilityLabel={picked[name] ? `${name}: ${picked[name]}` : name} className="h-9 w-auto">
+              <SelectTrigger testID={`variation-filter-${id}-${name}`} accessibilityLabel={picked[name] ? t('pos_products.variation_filter_label', { name, value: picked[name] }) : name} className="h-9 w-auto">
                 <SelectValue className="text-sm text-foreground" />
               </SelectTrigger>
               <SelectContent>

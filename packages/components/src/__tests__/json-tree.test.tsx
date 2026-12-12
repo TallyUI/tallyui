@@ -200,6 +200,14 @@ it('(j8) names each toggle by its raw key and count, without the arrow', () => {
   expect(screen.getByTestId('json-tree-toggle-root').getAttribute('aria-label')).toBe('3 items');
 });
 
+it('(j9) reads the toggle join from the catalogue', () => {
+  render(<I18nProvider locale="fr" resources={{ fr: { 'json_tree.toggle_label': '{name} – {items}' } }}>
+    <JsonTree value={{ billing: { a: 1 }, id: 7, note: 'x' }} />
+  </I18nProvider>);
+  expect(screen.getByTestId('json-tree-toggle-root.billing').getAttribute('aria-label')).toBe('billing – 1 item');
+  expect(screen.getByTestId('json-tree-toggle-root').getAttribute('aria-label')).toBe('3 items');
+});
+
 it('(n3a) draws the copy button with the copy icon, not the ⧉ character, and still copies', () => {
   const copyText = vi.fn();
   const set = { copy: () => <svg data-glyph="copy" /> };

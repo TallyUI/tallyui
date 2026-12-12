@@ -5,6 +5,7 @@ import { ConnectorProvider } from '@tallyui/core';
 import { woocommerceConnector, wooProductTraits } from '@tallyui/connector-woocommerce';
 import { PortalHost } from '@tallyui/primitives';
 import { variantPriceLabel } from '@tallyui/pos';
+import { I18nProvider } from '../i18n';
 import { Catalogue } from '../sale/catalogue';
 
 afterEach(cleanup);
@@ -121,6 +122,27 @@ it('F1: one select per group narrows the rows, and All clears that filter', () =
   expect(rowIds()).toEqual(['94']);
   choose('variation-filter-90-Size', 'All');
   expect(rowIds()).toEqual(['92', '94']);
+});
+
+it('F1b: the filter displays and announces the English label', () => {
+  mountProducts([shirt]);
+  press('product-row-expand-90');
+  choose('variation-filter-90-Size', 'M');
+  const filter = screen.getByTestId('variation-filter-90-Size');
+  expect(filter.getAttribute('aria-label')).toBe('Size: M');
+  expect(filter.textContent).toContain('Size: M');
+});
+
+it('F1c: the filter displays and announces the translated label', () => {
+  render(<Catalogue products={[shirt]} traits={wooProductTraits} currency="EUR" onSelect={vi.fn()} lastSyncedAt={null}
+    defaultViewState={{ view: 'table' }} tableRow={{ thumbnail: true, addButton: true, expand: true }} />, {
+    wrapper: ({ children }: { children: ReactNode }) => <I18nProvider locale="fr" resources={{ fr: { 'pos_products.variation_filter_label': '{name} – {value}' } }}>{wrapper({ children })}</I18nProvider>,
+  });
+  press('product-row-expand-90');
+  choose('variation-filter-90-Size', 'M');
+  const filter = screen.getByTestId('variation-filter-90-Size');
+  expect(filter.getAttribute('aria-label')).toBe('Size – M');
+  expect(filter.textContent).toContain('Size – M');
 });
 
 it('F2: a group with one value draws no select, only the chevron', () => {
