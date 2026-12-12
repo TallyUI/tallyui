@@ -44,6 +44,7 @@ export { Badge, badgeVariants, badgeTextVariants, type BadgeProps } from './badg
 export { StatusBadge, statusDotVariants, type StatusBadgeProps } from './status-badge';
 export { ToneDisc, type ToneDiscProps, type ToneDiscTone } from './tone-disc';
 export { Notice, type NoticeProps, type NoticeAction } from './notice';
+export { EmptyState, type EmptyStateProps, type EmptyStateAction } from './empty-state';
 export { Avatar, avatarVariants, avatarInitials, type AvatarProps } from './avatar';
 
 // Interactive

@@ -16,6 +16,7 @@ const names = [...source.matchAll(/export\s*\{([^}]+)\}\s*from\s/g)].flatMap((ma
 );
 const dedicatedPages = new Map([
   ['StatusBadge', 'status-badge'], ['ToneDisc', 'tone-disc'], ['Notice', 'notice'],
+  ['EmptyState', 'empty-state'],
   ['ConfirmDialog', 'confirm-dialog'], ['Calendar', 'calendar'],
 ]);
 
