@@ -6,6 +6,7 @@ import { useT } from '../i18n';
 import { QuantityStepper } from '../input/quantity-stepper';
 import { errorText } from '../lib/error-text';
 import { parsePrice } from '../sale/price-form';
+import { saleErrorText } from '../sale/sale-error-text';
 import { Button } from '../ui/button';
 import { Checkbox } from '../ui/checkbox';
 import { Input } from '../ui/input';
@@ -123,8 +124,8 @@ export function RefundForm({
   const cashStep = destination === 'cash' && Number.isInteger(cashIncrementMinor) && cashIncrementMinor! > 1 && typeof totalMinor === 'number' && totalMinor > 0 && totalMinor % cashIncrementMinor! !== 0;
   const invalid = ownPaymentOnly && cashRoundingMinor !== 0 ? t('refund_form.invalid_cash_rounding')
     : ownPaymentOnly && !Number.isSafeInteger(remainderShareMinor) ? t('refund_form.invalid_remainder')
-    : typeof shippingMinor === 'string' ? shippingMinor
-    : typeof adjustmentMinor === 'string' ? adjustmentMinor
+    : typeof shippingMinor === 'string' ? saleErrorText(t, shippingMinor)
+    : typeof adjustmentMinor === 'string' ? saleErrorText(t, adjustmentMinor)
     : missingSoldFigures ? t('refund_form.invalid_update_plugin', { name: lines.find((line) => line.id === missingSoldFigures.orderLineId)!.name })
     : shippingMinor > refundableShippingMinor ? t('refund_form.invalid_shipping_max', { amount: fmt(refundableShippingMinor) })
     : priced.lines.length === 0 && shippingMinor === 0 && adjustmentMinor === 0 ? t('refund_form.invalid_nothing')

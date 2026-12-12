@@ -13,6 +13,8 @@ const fr = { fr: {
   'common.price': 'Prix',
   'common.shipping': 'Livraison',
   'common.cancel': 'Annuler',
+  'pos_cart.enter_number': 'Saisissez un nombre.',
+  'pos_cart.max_decimals': 'Utilisez au plus {digits} décimales.',
   'refund_form.invalid_cash_rounding': 'L’arrondi en espèces empêche de rembourser cette commande uniquement sur son moyen de paiement initial.',
   'refund_form.invalid_remainder': 'La part du reliquat doit être un nombre entier d’unités mineures.',
   'refund_form.invalid_update_plugin': 'Mettez à jour l’extension de la boutique pour rembourser une partie de {name}.',
@@ -88,6 +90,18 @@ it('translates the initial prompt and the refundable limit', () => {
   expect(screen.getByTestId('refund-submit').textContent).toBe('Effectuer le remboursement');
   fireEvent.change(screen.getByTestId('refund-adjustment'), { target: { value: '15.00' } });
   expect(screen.getByTestId('refund-invalid').textContent).toBe(`Vous pouvez rembourser au maximum ${eur(1400)}.`);
+});
+
+it('translates the error for a nonnumeric adjustment', () => {
+  renderForm();
+  fireEvent.change(screen.getByTestId('refund-adjustment'), { target: { value: 'abc' } });
+  expect(screen.getByTestId('refund-invalid').textContent).toBe('Saisissez un nombre.');
+});
+
+it('translates the decimal place limit for shipping', () => {
+  renderForm({ refundableShippingMinor: 500 });
+  fireEvent.change(screen.getByTestId('refund-shipping'), { target: { value: '1.234' } });
+  expect(screen.getByTestId('refund-invalid').textContent).toBe('Utilisez au plus 2 décimales.');
 });
 
 it('translates destination choices, submit and confirmation', () => {
