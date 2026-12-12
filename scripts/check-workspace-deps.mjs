@@ -51,6 +51,8 @@ const COMPONENTS_POS_ALLOWLIST = new Set([
   'LATE_REFUND_NOTE',
   // the Z report's card payments to check (#1741 ruling 2): the pure reader of a closure's stored breakdowns ClosureSheet shares with buildClosureDocument, never a hook or the store.
   'closureFigures',
+  // the closure side sheet's Drawer ledger (item 31, v2 eod-3): the pure reader of a closure's cash terms ClosureSheet draws, never a hook or the store.
+  'closureDrawerLedger',
   // the catalogue (Catalogue 3.5.0 slice a, placement ruling 2026-10-06): the pure product
   // sort ProductTable orders rows with, never a hook or the store.
   'sortProducts', 'productSortValue', 'PRODUCT_SORT_FIELDS',
