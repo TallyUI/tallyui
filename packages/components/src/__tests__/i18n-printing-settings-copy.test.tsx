@@ -6,6 +6,7 @@ import { I18nProvider } from '../i18n';
 import { PrintingSettings, type PrintingSettingsProps } from '../settings';
 
 const fr = { fr: {
+  'common.detail_separator': ' – ',
   'printing_settings.printers': 'Imprimantes',
   'printing_settings.printers_description': 'Périphériques pouvant recevoir les reçus.',
   'printing_settings.print_dialog': 'Boîte de dialogue d’impression',
@@ -39,6 +40,7 @@ const dialog: PrinterProfile = { id: 'dialog', name: 'Print Dialog', connectionT
 const epson: PrinterProfile = { id: 'epson', name: 'Front counter', connectionType: 'network', address: '192.168.1.40', port: 9100, vendor: 'epson' };
 const bluetooth: PrinterProfile = { id: 'bt', name: 'Kitchen', connectionType: 'bluetooth', address: 'AA:BB' };
 const usb: PrinterProfile = { id: 'usb', name: 'Back office', connectionType: 'usb' };
+const star: PrinterProfile = { id: 'star', name: 'Bar', connectionType: 'network', address: '10.0.0.7', port: 9100, vendor: 'star' };
 
 type TemplateProp = NonNullable<PrintingSettingsProps['templates']>[number];
 const thermal80: TemplateProp = { id: 't80', kind: 'receipt', title: 'Thermal receipt', engine: 'thermal' };
@@ -67,11 +69,16 @@ describe('PrintingSettings in French', () => {
     expect(screen.getByText('Imprimantes')).toBeTruthy();
     expect(screen.getByText('Périphériques pouvant recevoir les reçus.')).toBeTruthy();
     expect(text('printer-row-dialog-connection')).toBe('Boîte de dialogue d’impression · intégrée');
-    expect(text('printer-row-epson-connection')).toBe('192.168.1.40:9100 · Epson');
+    expect(text('printer-row-epson-connection')).toBe('192.168.1.40:9100 – Epson');
     expect(text('printer-row-dialog-default')).toBe('Par défaut');
     expect(text('printer-row-epson-test')).toBe('Impression test');
     expect(text('printer-row-epson-edit')).toBe('Modifier');
     expect(screen.getByTestId('printer-row-epson-menu').getAttribute('aria-label')).toBe('Plus d’actions');
+  });
+
+  it('joins a Star printer address and vendor with the catalogue separator', () => {
+    show({ printers: [star] });
+    expect(text('printer-row-star-connection')).toBe('10.0.0.7:9100 – Star');
   });
 
   it('translates the menu of a non-default printer', () => {

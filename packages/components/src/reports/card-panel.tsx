@@ -150,7 +150,7 @@ function panelValues(card: SalesPanelId, { figures, currency, cashierName, order
         keys: ['brand', 'qty', 'amount', 'cost', 'profit', 'margin', 'share'], source: figures.brands,
         rows: figures.brands.map((row) => [...groupRow(row, productLabel(row, t)), brandNet === 0 ? '' : percent(row.netMinor / brandNet)]),
         total: [t('common.total'), quantity, money(brandNet), ...margins(sum, quantity), ''],
-        costMissing: sum.missingLines > 0 ? ` · ${t('card_panel.cost_missing', { missing: sum.missingQuantity, count: quantity })}` : '',
+        costMissing: sum.missingLines > 0 ? `${t('common.detail_separator')}${t('card_panel.cost_missing', { missing: sum.missingQuantity, count: quantity })}` : '',
       };
     }
     case 'taxes': return {
@@ -228,7 +228,7 @@ export function SalesCardPanel(props: SalesCardPanelProps): JSX.Element {
   const lines = cells ? [cells.head, ...cells.rows.map((row) => row.cells), cells.total] : [];
   const widths = card === 'orders' ? [] : (cells?.head ?? []).map((_, i) => columnWidth(Math.max(...lines.map((line) => line[i]?.length ?? 0))));
   const costMissing = (card === 'products' || card === 'categories') && totals.margin.missingLines > 0
-    ? ` · ${t('card_panel.cost_missing', { missing: totals.margin.missingQuantity, count: totals.items })}` : '';
+    ? `${t('common.detail_separator')}${t('card_panel.cost_missing', { missing: totals.margin.missingQuantity, count: totals.items })}` : '';
 
   return (
     <Dialog open={card !== null} onOpenChange={(open) => !open && onClose()}>
@@ -260,8 +260,8 @@ export function SalesCardPanel(props: SalesCardPanelProps): JSX.Element {
           {onPrint && printState.status === 'error' && <Text testID="detail-panel-error" className="text-destructive text-sm">{t('card_panel.print_failed')}</Text>}
           <DialogFooter testID="detail-panel-footer" className="flex-row items-center gap-2">
             <Text testID="detail-panel-status" className="flex-1 text-sm text-muted-foreground">
-              {card === 'orders' ? `${t('card_panel.counted', { count: cells.rows.length - excluded, total: cells.rows.length })}${excluded ? ` · ${t('card_panel.numbers_follow')}` : ''}`
-                : `${ordersNote(totals.orderCount, t)} · ${money(totals.grossMinor)}${panel?.costMissing ?? costMissing}`}
+              {card === 'orders' ? `${t('card_panel.counted', { count: cells.rows.length - excluded, total: cells.rows.length })}${excluded ? `${t('common.detail_separator')}${t('card_panel.numbers_follow')}` : ''}`
+                : `${ordersNote(totals.orderCount, t)}${t('common.detail_separator')}${money(totals.grossMinor)}${panel?.costMissing ?? costMissing}`}
             </Text>
             <Button testID="detail-panel-close" variant="outline" className="min-h-11" onPress={onClose}><Text>{t('common.close')}</Text></Button>
             {onExportCsv && !waiting && (

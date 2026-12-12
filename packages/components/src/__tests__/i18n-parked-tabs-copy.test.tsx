@@ -44,6 +44,7 @@ function literalsIn(source: string): string[] {
 }
 
 const fr = { fr: {
+  'common.detail_separator': ' – ',
   'common.cancel': 'Annuler', 'common.guest': 'Invité', 'pos_cart.items_count_one': '{count} article', 'pos_cart.items_count_other': '{count} articles',
   'pos_cart.new_order': 'Nouvelle commande', 'pos_cart.new_cart_tab': 'Nouveau',
   'parked_sales.title': 'Ventes en attente', 'parked_sales.close_panel': 'Fermer le panneau', 'parked_sales.park': 'Mettre la vente en attente',
@@ -60,7 +61,7 @@ const LOCALES = [{
   confirm: 'Supprimer cette vente en attente ?', discard: 'Supprimer', cancel: 'Annuler', one: '1 article', three: '3 articles',
   resume: 'Reprendre', resumeLabel: 'Reprendre la vente en attente', discardLabel: 'Supprimer la vente en attente',
   guest: 'Invité', guestOne: 'Client invité · Shirt', guestThree: 'Client invité · 3 articles', guestOneCount: 'Client invité · 1 article',
-  due: (amount: number) => `Partiellement payé · ${eur(amount)} restant`, age: 'il y a 5 h', newOrder: 'Nouvelle commande', newTab: 'Nouveau',
+  due: (amount: number) => `Partiellement payé · ${eur(amount)} restant`, sep: ' – ', age: 'il y a 5 h', newOrder: 'Nouvelle commande', newTab: 'Nouveau',
   paidAwaiting: 'Payé · en attente du magasin', awaitingDue: (amount: number) => `En attente du magasin · ${eur(amount)} restant`,
 }, {
   name: 'English is unchanged without a provider', wrap: (children: ReactNode) => <>{children}</>,
@@ -68,7 +69,7 @@ const LOCALES = [{
   confirm: 'Discard this parked sale?', discard: 'Discard', cancel: 'Cancel', one: '1 item', three: '3 items',
   resume: 'Resume', resumeLabel: 'Resume parked sale', discardLabel: 'Discard parked sale',
   guest: 'Guest', guestOne: 'Guest · Shirt', guestThree: 'Guest · 3 items', guestOneCount: 'Guest · 1 item',
-  due: (amount: number) => `Partly paid · ${eur(amount)} due`, age: '5 h', newOrder: 'New order', newTab: 'New',
+  due: (amount: number) => `Partly paid · ${eur(amount)} due`, sep: ' · ', age: '5 h', newOrder: 'New order', newTab: 'New',
   paidAwaiting: 'Paid · awaiting store', awaitingDue: (amount: number) => `Awaiting store · ${eur(amount)} due`,
 }];
 
@@ -156,7 +157,7 @@ describe.each(LOCALES)('$name', (copy) => {
     vi.setSystemTime(new Date('2026-11-17T12:00:00.000Z'));
     render(copy.wrap(<OpenSaleTabs currency="EUR" onSelect={vi.fn()} onNew={vi.fn()} sales={[sale('a', { parkedAt: '2026-11-17T07:00:00Z' })]} />));
     expect(screen.getByTestId('open-sale-tab-a-age').textContent).toBe(copy.age);
-    expect(screen.getByTestId('open-sale-tab-a-amount').textContent).toBe(`${eur(2250)} · ${copy.age}`);
+    expect(screen.getByTestId('open-sale-tab-a-amount').textContent).toBe(`${eur(2250)}${copy.sep}${copy.age}`);
     expect(screen.getByRole('tab', { name: copy.newOrder })).toBe(screen.getByTestId('new-sale-tab'));
     expect(screen.getByTestId('new-sale-tab-label').textContent).toBe(copy.newTab);
   });

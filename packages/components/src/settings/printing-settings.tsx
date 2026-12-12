@@ -71,8 +71,8 @@ function connectionLabel(printer: PrinterProfile, t: ReturnType<typeof useT>): s
   if (isPrintDialog(printer)) return t('printing_settings.print_dialog_builtin');
   const host = printer.address || '?';
   const base = printer.port ? `${host}:${printer.port}` : host;
-  if (printer.vendor === 'epson') return `${base} · Epson`;
-  if (printer.vendor === 'star') return `${base} · Star`;
+  if (printer.vendor === 'epson') return `${base}${t('common.detail_separator')}Epson`;
+  if (printer.vendor === 'star') return `${base}${t('common.detail_separator')}Star`;
   return base;
 }
 

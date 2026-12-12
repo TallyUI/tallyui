@@ -6,6 +6,7 @@ import { I18nProvider } from '../i18n';
 import { SalesCardPanel, type SalesCardPanelProps, type SalesPanelId } from '../reports';
 
 const fr = { fr: {
+  'common.detail_separator': ' – ',
   'card_panel.title_payments': 'Ventes par mode de paiement',
   'card_panel.title_categories': 'Ventes par catégorie',
   'card_panel.title_taxes': 'Taxes perçues',
@@ -111,7 +112,7 @@ describe('SalesCardPanel in French', () => {
     expect(paid.getByText('Espèces')).toBeTruthy();
     expect(within(screen.getByTestId('orders-panel-row-b')).getByText('Impayée')).toBeTruthy();
     expect(screen.getByText('1 exclue')).toBeTruthy();
-    expect(text('detail-panel-status')).toBe('2 comptées sur 3 · les chiffres suivent');
+    expect(text('detail-panel-status')).toBe('2 comptées sur 3 – les chiffres suivent');
 
     expect(screen.getByRole('button', { name: 'Fermer' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Exporter en CSV' }));
@@ -177,7 +178,8 @@ describe('SalesCardPanel in French', () => {
       { key: 'coffee', name: 'Coffee', quantity: 1, netMinor: 1500, taxMinor: 0, costMinor: 500 },
       { key: 'scone', name: 'Scone', quantity: 1, netMinor: 1000, taxMinor: 0, costMinor: null },
     ] })]));
-    expect(text('detail-panel-status')).toContain(' · coût manquant pour 1 sur 2 articles');
+    expect(text('detail-panel-status')).toContain(' – coût manquant pour 1 sur 2 articles');
+    expect(text('detail-panel-status')).not.toContain(' · ');
   });
 
   it('includes missing and total quantities in the plural brand cost note', () => {
@@ -186,7 +188,7 @@ describe('SalesCardPanel in French', () => {
       { key: 'coffee', name: 'Coffee', brand, quantity: 1, netMinor: 1500, taxMinor: 0, costMinor: 500 },
       { key: 'scone', name: 'Scone', brand, quantity: 2, netMinor: 1000, taxMinor: 0, costMinor: null },
     ] })]));
-    expect(text('detail-panel-status')).toContain(' · coût manquant pour 2 sur 3 articles');
+    expect(text('detail-panel-status')).toContain(' – coût manquant pour 2 sur 3 articles');
   });
 
   it('uses the singular brand cost note for one item', () => {
@@ -194,7 +196,7 @@ describe('SalesCardPanel in French', () => {
       { key: 'coffee', name: 'Coffee', brand: { id: 'b1', name: 'Acme' }, quantity: 1, netMinor: 2500, taxMinor: 0, costMinor: null },
     ] })]));
     const status = text('detail-panel-status');
-    expect(status).toContain(' · coût manquant pour 1 sur 1 article');
+    expect(status).toContain(' – coût manquant pour 1 sur 1 article');
     expect(status).not.toContain('articles');
   });
 
