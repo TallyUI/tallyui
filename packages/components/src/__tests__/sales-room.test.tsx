@@ -6,6 +6,12 @@ import { PortalHost } from '@tallyui/primitives';
 import { salesFigures, type ReportOrder, type SalesFigures } from '@tallyui/pos';
 import { SalesCards, SalesRoom, type SalesFilters, type SalesRoomProps } from '../reports';
 
+// jsdom's window is 0 wide, and these tests pin the wide bar.
+vi.mock('react-native', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('react-native')>()),
+  useWindowDimensions: () => ({ width: 1024, height: 768, scale: 1, fontScale: 1 }),
+}));
+
 const day = { from: '2026-11-11', to: '2026-11-11' };
 const yesterday = { from: '2026-11-10', to: '2026-11-10' };
 const order = (id: string, at: string, totalMinor: number, overrides: Partial<ReportOrder> = {}): ReportOrder => ({
