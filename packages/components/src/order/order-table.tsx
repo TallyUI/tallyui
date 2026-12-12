@@ -1,7 +1,8 @@
-import { useRef, useState, type JSX, type ReactNode } from 'react';
+import { useMemo, useRef, useState, type JSX, type ReactNode } from 'react';
 import { FlatList, Pressable, View } from 'react-native';
 import { sortProducts } from '@tallyui/pos';
 import { cn } from '@tallyui/theme';
+import { ColumnResizeHandle, useColumnWidths } from '../lib/column-resize';
 import { useT } from '../i18n';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell, Text, Button, ChevronDownIcon, ChevronRightIcon, Skeleton,
   skeletonCount } from '../ui';
@@ -35,6 +36,8 @@ export interface OrderTableColumn<Row> {
   flex?: number;
   /** A fixed width in px. */
   width?: number;
+  /** With `resizableColumns`, false draws no resize handle on this column. Default true; a fixed `width` never resizes. */
+  resizable?: boolean;
   render(row: Row): ReactNode;
   /** Omit to make the column unsortable (v2 disableSort). */
   sortValue?(row: Row): string | number | undefined;
@@ -66,6 +69,10 @@ export interface OrderTableProps<Row> {
   dayColumn?: string;
   /** With no items, draw skeleton rows instead of the list and emptyState. */
   loading?: boolean;
+  /** v2's column resize: drag a header's right edge, or focus it and press the arrow keys, to set that column's width.
+   * The last flexible column takes what is left and has no handle; fixed-width columns and the Open column stay fixed.
+   * Widths live in the table and reset when it unmounts, as v2's do. Default false. */
+  resizableColumns?: boolean;
   testID?: string;
 }
 
@@ -76,9 +83,15 @@ const columnStyle = (column: { flex?: number; width?: number }) =>
  * optional trailing "Open order" chevron. Presentational: rows are any host type and every cell comes from `columns`. */
 export function OrderTable<Row>({
   items, columns, getRowId, sort, defaultSort = DEFAULT_SORT, onSortChange, sortItems = true, onOpen,
-  onEndReached, footer, emptyState, dayOf, dayColumn = 'date_created', loading, testID = 'order-table',
+  onEndReached, footer, emptyState, dayOf, dayColumn = 'date_created', loading, resizableColumns = false, testID = 'order-table',
 }: OrderTableProps<Row>): JSX.Element {
   const t = useT();
+  // Only flexible columns resize; the last of them takes what is left.
+  const flexIds = useMemo(() => columns.filter((column) => column.width === undefined).map((column) => column.id), [columns]);
+  const columnWidths = useColumnWidths(flexIds);
+  const [resizing, setResizing] = useState(false);
+  const styleOf = (column: OrderTableColumn<Row>) => resizableColumns && column.width === undefined
+    ? columnWidths.style(column.id, column.flex ?? 1) : columnStyle(column);
   const [internalSort, setInternalSort] = useState(defaultSort);
   const [skeletonHeight, setSkeletonHeight] = useState(0);
   const activeSort = sort ?? internalSort;
@@ -109,6 +122,8 @@ export function OrderTable<Row>({
   });
   // Without onOpen there is nothing to open, so no keyboard: no tabIndex, no key handler, no ring.
   const keys = onOpen && keyboard.onKeyDown ? keyboard : undefined;
+  // The rows redraw on a keyboard move and on a resize.
+  const rowData = [keys ? { focusId: keys.focusId, ring: keys.ring } : undefined, resizableColumns ? columnWidths.widths : null];
 
   // v2 data-table/header.tsx:47-52: the active column flips, another column starts ascending, and nothing clears.
   const changeSort = (id: string) => {
@@ -119,13 +134,15 @@ export function OrderTable<Row>({
   };
 
   return (
-    <Table className="flex-1" testID={testID}>
+    <Table className={cn('flex-1', resizing && 'web:select-none')} testID={testID}>
       <TableHeader>
         <TableRow>
           {columns.map((column) => {
             const active = column.sortValue !== undefined && activeSort.field === column.id;
             return (
-              <TableHead key={column.id} style={columnStyle(column)}
+              <TableHead key={column.id} style={styleOf(column)} testID={`${testID}-head-${column.id}`}
+                onLayout={resizableColumns ? columnWidths.onHeadLayout(column.id) : undefined}
+                aria-label={resizableColumns ? column.header : undefined}
                 className={cn('h-9 justify-center px-3 py-0', column.width !== undefined && 'flex-none', column.align && ALIGN[column.align])}
                 {...(column.sortValue ? { 'aria-sort': active
                   ? (activeSort.dir === 'asc' ? 'ascending' : 'descending') : 'none' } : {})}>
@@ -142,6 +159,11 @@ export function OrderTable<Row>({
                     ) : null}
                   </Pressable>
                 ) : <Text numberOfLines={1}>{column.header}</Text>}
+                {resizableColumns && column.resizable !== false && column.width === undefined
+                  && column.id !== flexIds[flexIds.length - 1] ? <ColumnResizeHandle
+                    testID={`${testID}-resize-${column.id}`} label={t('pos_products.resize_column', { column: column.header })}
+                    range={columnWidths.range(column.id)} onResize={(width) => columnWidths.resize(column.id, width)}
+                    onDragChange={setResizing} /> : null}
               </TableHead>
             );
           })}
@@ -154,7 +176,7 @@ export function OrderTable<Row>({
           {Array.from({ length: skeletonCount(skeletonHeight, SKELETON_ROW_HEIGHT) }, (_, row) => (
             <TableRow key={row} testID={`${testID}-skeleton-row`} style={{ minHeight: SKELETON_ROW_HEIGHT }}>
               {columns.map((column) => (
-                <TableCell key={column.id} style={columnStyle(column)}
+                <TableCell key={column.id} style={styleOf(column)}
                   className={cn('justify-center px-3 py-1.5', column.width !== undefined && 'flex-none', column.align && ALIGN[column.align])}>
                   <Skeleton shape="line" className="w-3/4" />
                 </TableCell>
@@ -168,7 +190,7 @@ export function OrderTable<Row>({
         <FlatList
           ref={listRef}
           data={data}
-          extraData={keys ? { focusId: keys.focusId, ring: keys.ring } : undefined}
+          extraData={rowData}
           // A row not yet measured cannot be scrolled to; it takes focus when it mounts.
           onScrollToIndexFailed={() => {}}
           keyExtractor={(item) => (item instanceof DayItem ? `day-${item.key}-${item.rowId}` : getRowId(item))}
@@ -193,7 +215,7 @@ export function OrderTable<Row>({
                 className: cn(focused && keys.ring && 'web:outline-2 web:outline-primary web:-outline-offset-2'),
               } : {})}>
                 {columns.map((column) => (
-                  <TableCell key={column.id} style={columnStyle(column)}
+                  <TableCell key={column.id} style={styleOf(column)}
                     className={cn('justify-center px-3 py-1.5', column.width !== undefined && 'flex-none', column.align && ALIGN[column.align],
                       column.align === 'right' && 'tabular-nums')}>
                     {column.render(item)}
