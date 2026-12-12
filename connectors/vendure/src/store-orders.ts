@@ -39,6 +39,7 @@ export function toVendureStoreOrder(order: VendureOrder, pricesIncludeTax: boole
     customer: order.customer === null ? null : {
       id: order.customer.id, ...(name ? { name } : {}), ...(email ? { email } : {}),
     },
+    // Each tax is the rounded gross less the rounded net, so totalMinor + taxMinor is the gross rounded once (core StoreOrderCharge contract).
     lines: order.lines.map((line): StoreOrderLine => {
       const clientLineId = nonEmpty(line.customFields?.tallyClientLineId);
       const sku = nonEmpty(line.customFields?.tallyCustomSku) ?? nonEmpty(line.productVariant.sku);
@@ -51,22 +52,23 @@ export function toVendureStoreOrder(order: VendureOrder, pricesIncludeTax: boole
         ...(sku ? { sku } : {}),
         quantity: line.quantity,
         subtotalMinor: rescale(line.linePrice),
-        subtotalTaxMinor: rescale(line.linePriceWithTax - line.linePrice),
+        subtotalTaxMinor: rescale(line.linePriceWithTax) - rescale(line.linePrice),
         totalMinor: rescale(line.proratedLinePrice),
-        taxMinor: rescale(line.proratedLinePriceWithTax - line.proratedLinePrice),
+        taxMinor: rescale(line.proratedLinePriceWithTax) - rescale(line.proratedLinePrice),
       };
     }),
-    fees: order.surcharges.map((s) => ({ name: s.description, totalMinor: rescale(s.price), taxMinor: rescale(s.priceWithTax - s.price) })),
+    fees: order.surcharges.map((s) => ({ name: s.description, totalMinor: rescale(s.price), taxMinor: rescale(s.priceWithTax) - rescale(s.price) })),
     shipping: order.shippingLines.map((l) => ({
-      name: l.shippingMethod.name, totalMinor: rescale(l.discountedPrice), taxMinor: rescale(l.discountedPriceWithTax - l.discountedPrice),
+      name: l.shippingMethod.name, totalMinor: rescale(l.discountedPrice), taxMinor: rescale(l.discountedPriceWithTax) - rescale(l.discountedPrice),
     })),
     // Vendure's couponCodes carry no amount and its discounts name no coupon, so no coupon line can be built; the discount is in the line totals and discountMinor.
     coupons: [],
     taxLines: order.taxSummary.map((t) => ({ label: t.description, ratePpm: Math.round(t.taxRate * 10000), amountMinor: rescale(t.taxTotal) })),
     // Vendure records a discount as a negative amount.
     discountMinor: rescale(order.discounts.reduce((sum, d) => sum - d.amount, 0)),
-    discountTaxMinor: rescale(order.discounts.reduce((sum, d) => sum - (d.amountWithTax - d.amount), 0)),
-    taxMinor: rescale(order.totalWithTax - order.total),
+    discountTaxMinor: rescale(order.discounts.reduce((sum, d) => sum - d.amountWithTax, 0))
+      - rescale(order.discounts.reduce((sum, d) => sum - d.amount, 0)),
+    taxMinor: rescale(order.totalWithTax) - rescale(order.total),
     totalMinor: rescale(order.totalWithTax),
     // No title or kind: a Vendure payment names only its method code.
     payments: (order.payments ?? []).filter((p) => !UNPAID_PAYMENT_STATES.includes(p.state)).map((p) => ({ method: p.method, amountMinor: rescale(p.amount) })),
