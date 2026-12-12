@@ -14,6 +14,7 @@ const fr = { fr: {
   'common.shipping': 'Livraison',
   'common.cancel': 'Annuler',
   'pos_cart.enter_number': 'Saisissez un nombre.',
+  'pos_cart.enter_price_min': 'Saisissez un prix de 0 ou plus.',
   'pos_cart.max_decimals': 'Utilisez au plus {digits} décimales.',
   'refund_form.invalid_cash_rounding': 'L’arrondi en espèces empêche de rembourser cette commande uniquement sur son moyen de paiement initial.',
   'refund_form.invalid_remainder': 'La part du reliquat doit être un nombre entier d’unités mineures.',
@@ -146,4 +147,75 @@ it('translates the admin notice action', () => {
     <RefundNeedsAdminNotice reason="session_closed" onCheckAgain={vi.fn()} />
   </I18nProvider>);
   expect(screen.getByTestId('refund-needs-admin-check-again').textContent).toBe('Vérifier à nouveau');
+});
+
+it('translates the refund total, cancel action and missing reason', () => {
+  renderForm();
+  expect(screen.getByText('Total du remboursement')).toBeTruthy();
+  expect(screen.getByTestId('refund-cancel').textContent).toBe('Annuler');
+  plus('line-b');
+  expect(screen.getByTestId('refund-invalid').textContent).toBe('Indiquez un motif.');
+});
+
+it('translates the action on the confirmation screen', () => {
+  renderForm();
+  plus('line-b');
+  fireEvent.change(screen.getByTestId('refund-reason'), { target: { value: 'Abîmé' } });
+  fireEvent.click(screen.getByTestId('refund-submit'));
+  expect(screen.getByTestId('refund-confirm').textContent).toBe('Effectuer le remboursement');
+});
+
+it('translates the destination when only the original method is allowed', () => {
+  renderForm({ originalMethod: { title: 'Card', available: true, only: true } });
+  expect(screen.getByTestId('refund-destination-only').textContent).toBe('Rembourser sur Card');
+});
+
+it('translates the unavailable original method notice', () => {
+  renderForm({ originalMethod: { title: 'Card', available: false } });
+  expect(screen.getByText(fr.fr['refund_form.method_unavailable'])).toBeTruthy();
+});
+
+it('translates the cash rounding error for original-method-only refunds', () => {
+  renderForm({ originalMethod: { title: 'Card', available: true, only: true }, cashRoundingMinor: 2 });
+  expect(screen.getByTestId('refund-invalid').textContent).toBe(fr.fr['refund_form.invalid_cash_rounding']);
+});
+
+it('translates the fractional remainder error for original-method-only refunds', () => {
+  renderForm({ originalMethod: { title: 'Card', available: true, only: true }, remainderShareMinor: 0.5 });
+  expect(screen.getByTestId('refund-invalid').textContent).toBe(fr.fr['refund_form.invalid_remainder']);
+});
+
+it('translates the rounding row when all refundable units are selected', () => {
+  renderForm({ cashRoundingMinor: 2 });
+  plus('line-a');
+  plus('line-a');
+  plus('line-b');
+  expect(screen.getByText('Arrondi')).toBeTruthy();
+});
+
+it('translates the remainder row when all refundable units are selected', () => {
+  renderForm({ originalMethod: { title: 'Card', available: true, only: true }, remainderShareMinor: 3 });
+  plus('line-a');
+  plus('line-a');
+  plus('line-b');
+  expect(screen.getByText('Reliquat')).toBeTruthy();
+});
+
+it('translates the adjustment, reason and shipping input labels', () => {
+  renderForm({ refundableShippingMinor: 500 });
+  expect(screen.getByLabelText('Ajustement')).toBe(screen.getByTestId('refund-adjustment'));
+  expect(screen.getByLabelText('Motif')).toBe(screen.getByTestId('refund-reason'));
+  expect(screen.getByLabelText('Livraison')).toBe(screen.getByTestId('refund-shipping'));
+});
+
+it('translates parse errors for signed adjustments and unsigned shipping', () => {
+  renderForm({ refundableShippingMinor: 500 });
+  const adjustment = screen.getByTestId('refund-adjustment');
+  fireEvent.change(adjustment, { target: { value: '-abc' } });
+  expect(screen.getByTestId('refund-invalid').textContent).toBe('Saisissez un nombre.');
+  fireEvent.change(adjustment, { target: { value: '-1.234' } });
+  expect(screen.getByTestId('refund-invalid').textContent).toBe('Utilisez au plus 2 décimales.');
+  fireEvent.change(adjustment, { target: { value: '' } });
+  fireEvent.change(screen.getByTestId('refund-shipping'), { target: { value: '-5' } });
+  expect(screen.getByTestId('refund-invalid').textContent).toBe('Saisissez un prix de 0 ou plus.');
 });
