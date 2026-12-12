@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { checkVendureMoneyPrecision, createVendureConnector, toIsoMinor, VendureMoneyPrecisionError, vendureMoneyPrecision } from './index';
+import { checkVendureMoneyPrecision, createVendureConnector, toIsoMinor, toVendureStoreOrder, VendureMoneyPrecisionError, vendureMoneyPrecision } from './index';
 
 describe('toIsoMinor', () => {
   it.each([
@@ -48,6 +48,20 @@ describe('Vendure store money precision', () => {
 
   it.each([2.5, -1])('rejects invalid connector precision %s', (moneyPrecision) => {
     expect(() => createVendureConnector({ moneyPrecision })).toThrow(RangeError);
+  });
+
+  it('leaves an XXX amount unchanged', () => {
+    const doc = { variants: [{ id: '1', price: 12345, currencyCode: 'XXX' }] };
+    expect(createVendureConnector({ moneyPrecision: 3 }).traits.product.getPrices(doc)).toEqual([{ amount: 12345, currency: 'XXX', kind: 'base' }]);
+
+    const order = {
+      id: '20', code: 'ORDER-20', state: 'PaymentSettled', active: false,
+      orderPlacedAt: '2026-01-03T10:00:00.000Z', updatedAt: '2026-01-03T10:01:00.000Z',
+      currencyCode: 'XXX', totalQuantity: 0, total: 12345, totalWithTax: 12345, customer: null,
+      lines: [], shippingLines: [], surcharges: [], subTotal: 12345, subTotalWithTax: 12345, shipping: 0, shippingWithTax: 0,
+      taxSummary: [], discounts: [], couponCodes: [],
+    };
+    expect(toVendureStoreOrder(order, false, 3).totalMinor).toBe(12345);
   });
 
   it('keeps the reconcile fingerprint in raw Vendure units', () => {
