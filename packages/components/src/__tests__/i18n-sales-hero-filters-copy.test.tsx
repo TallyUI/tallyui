@@ -13,6 +13,7 @@ afterEach(cleanup);
 const fr = { fr: {
   'common.done': 'Terminé',
   'date_range.custom': 'Plage personnalisée',
+  'date_range.trigger': '{preset} – {range}',
   'date_range.heading': 'Période',
   'date_range.hint': 'Touchez un jour, ou deux jours pour une plage.',
   'date_range.preset_last_month': 'Mois dernier',
@@ -82,7 +83,7 @@ describe('SalesFiltersBar translations', () => {
 describe('DateRangeMenu translations', () => {
   it('translates the trigger, preset rows, heading, hint and apply button', () => {
     setup(<DateRangeMenu value={filters} onChange={vi.fn()} timezone="Pacific/Auckland" now={now} />);
-    expect(text('reports-period')).toBe("Aujourd'hui · 11 Nov");
+    expect(text('reports-period')).toBe("Aujourd'hui – 11 Nov");
     press('reports-period');
     for (const [preset, expected] of Object.entries({
       today: "Aujourd'hui", yesterday: 'Hier', thisWeek: 'Cette semaine', lastWeek: 'Semaine dernière',
@@ -96,6 +97,6 @@ describe('DateRangeMenu translations', () => {
   it('translates the custom trigger and keeps the English date format', () => {
     setup(<DateRangeMenu value={{ preset: 'custom', range: { from: '2026-10-28', to: '2026-11-03' } }}
       onChange={vi.fn()} timezone="Pacific/Auckland" now={now} />);
-    expect(text('reports-period')).toBe('Plage personnalisée · 28 Oct – 3 Nov');
+    expect(text('reports-period')).toBe('Plage personnalisée – 28 Oct – 3 Nov');
   });
 });
