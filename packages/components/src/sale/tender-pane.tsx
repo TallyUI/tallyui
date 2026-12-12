@@ -6,7 +6,7 @@
  * The caption row and the hero figure follow tender-pane.tsx's caption row and AmountFigure (v2 :390-459).
  */
 import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState, type ComponentProps, type JSX, type ReactNode } from 'react';
-import { Pressable, Text, useWindowDimensions, View } from 'react-native';
+import { Platform, Pressable, Text, useWindowDimensions, View } from 'react-native';
 import { FontTextInput } from '../ui/input/font-text-input';
 import { useFormatMoney, minorUnitDigits, wireMethodOf, type PaymentMethodDescriptor } from '@tallyui/core';
 import {
@@ -216,6 +216,37 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
   const pressBack = () => cancelLegs(order).length ? setCancelling(true) : sale.cancelTender();
   const latest = useRef({ sale, state, legsKey, pressBack, pending, cancelling, input: null as Parameters<Sale['addTender']>[0] | null });
   latest.current = { sale, state, legsKey, pressBack, pending, cancelling, input: null };
+  // The on-screen keypad's send while it shows (set just before the main return), else null: physical keys go nowhere.
+  const keypadKeys = useRef<{ send: (key: TenderKey) => void; root: { current: unknown } } | null>(null);
+  keypadKeys.current = null;
+  const paneRoot = useRef<View>(null);
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof document === 'undefined') return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      const live = keypadKeys.current;
+      if (!live) return;
+      if (event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
+      const target = event.target;
+      if (target instanceof HTMLElement && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT'
+        || (target.hasAttribute('contenteditable') && target.getAttribute('contenteditable') !== 'false'))) return;
+      const root = live.root.current as Node | null;
+      if (!root) return;
+      if (target instanceof Element) {
+        const dialog = target.closest('[role="dialog"],[role="alertdialog"]');
+        if (dialog && !dialog.contains(root)) return;
+      }
+      let key: TenderKey;
+      if (/^[0-9]$/.test(event.key)) key = event.key as TenderKey;
+      else if (event.key === 'Backspace') key = 'backspace';
+      else if (event.key === 'Delete' || event.key === 'Escape') key = 'clear';
+      else return;
+      event.preventDefault();
+      live.send(key);
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, []);
   const previousRequest = useRef(backRequest);
   useEffect(() => {
     if (Object.is(previousRequest.current, backRequest)) return;
@@ -500,7 +531,8 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
     <CancelPaymentView sale={sale} methods={methods} beforeVoid={beforeVoid} afterVoid={afterVoid} onClose={() => setCancelling(false)} />
   </View>;
 
-  return <View dataSet={{ print: 'hide' }} testID="tender-pane" className="gap-4 bg-card p-4">
+  if (balance > 0 && !pickView) keypadKeys.current = { send: (key) => send({ type: 'key', key }), root: paneRoot };
+  return <View ref={paneRoot} dataSet={{ print: 'hide' }} testID="tender-pane" className="gap-4 bg-card p-4">
     <View testID="tender-headline" className="items-center gap-1">
       <View className="flex-row flex-wrap items-center justify-center gap-2">
         <Text testID="tender-caption" className="text-xs uppercase tracking-wide text-muted-foreground">
