@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { Text } from 'react-native';
 import { afterEach, expect, it, vi } from 'vitest';
 import { I18nProvider } from '../i18n';
@@ -18,10 +18,13 @@ const items: ShellNavItem[] = [
   { id: 'orders', label: 'Orders', icon: <Text>o</Text>, badge: 3 },
 ];
 
+const badgedItems = items.map((item) => item.id === 'orders' ? { ...item, badge: true, badgeLabel: 'Pas prêt' } : item);
+
 const fr = { fr: {
   'shell_nav.close_menu': 'Fermer le menu',
   'shell_nav.menu': 'Menu principal',
   'shell_nav.main': 'Navigation principale',
+  'shell_nav.label_with_badge': '{label} – {badge}',
 } };
 
 afterEach(() => cleanup());
@@ -49,6 +52,13 @@ it('(F2) translates the rail’s navigation name', () => {
   expect(screen.getByRole('navigation', { name: 'Navigation principale' })).toBeDefined();
 });
 
+it("(F3) translates the badge join in the rail's accessible name and hint", () => {
+  render(<I18nProvider locale="fr" resources={fr}><NavRail items={badgedItems} onNavigate={vi.fn()} /></I18nProvider>);
+  expect(screen.getByTestId('nav-item-orders').getAttribute('aria-label')).toBe('Orders – Pas prêt');
+  fireEvent.focus(screen.getByTestId('nav-item-orders'));
+  expect(screen.getByTestId('nav-rail-label-orders').textContent).toBe('Orders – Pas prêt');
+});
+
 it('(E1) keeps the English drawer and rail names without a provider', () => {
   const { rerender } = render(<NavDrawer open onOpenChange={vi.fn()} items={items} onNavigate={vi.fn()} />);
   expect(screen.getByRole('dialog', { name: 'Menu' })).toBeDefined();
@@ -57,4 +67,9 @@ it('(E1) keeps the English drawer and rail names without a provider', () => {
 
   rerender(<NavRail items={items} onNavigate={vi.fn()} />);
   expect(screen.getByRole('navigation', { name: 'Main' })).toBeDefined();
+});
+
+it('(E2) keeps the English comma join without a provider', () => {
+  render(<NavRail items={badgedItems} onNavigate={vi.fn()} />);
+  expect(screen.getByTestId('nav-item-orders').getAttribute('aria-label')).toBe('Orders, Pas prêt');
 });

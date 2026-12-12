@@ -43,7 +43,7 @@ Mount `<ShortcutHelpSheet />` inside the screen's `ShortcutProvider`, beside the
 - When `open` is controlled, the parent must close the sheet in the same update as the row press; otherwise the row's action is dropped.
 - A row's action does not run while another overlay holds a `useShortcutBlock`.
 - A row's action does not run while the provider's `enabled` is false.
-- The keycaps show `⌥` on a Mac and `Alt` elsewhere.
+- The keycaps show `⌥` on a Mac and `Alt` elsewhere. The non-Mac modifier names come from the catalogue (`shortcut_help.key_alt`, `key_ctrl`, `key_shift` and `key_meta`), so a German catalogue can show Strg and Umschalt. The Mac glyphs, arrows and `/` are the same in every locale.
 
 ## Web and native
 

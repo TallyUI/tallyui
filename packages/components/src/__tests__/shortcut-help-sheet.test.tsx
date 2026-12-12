@@ -60,6 +60,11 @@ it('H3 formats Ctrl+Shift+Slash both ways', () => {
   expect(chordKeycaps('Ctrl+Shift+Slash', false)).toEqual(['Ctrl', 'Shift', '/']);
 });
 
+it('H3b uses given non-Mac names', () => {
+  expect(chordKeycaps('Ctrl+Alt+Shift+Meta+Slash', false, { Alt: 'Wahl', Ctrl: 'Strg', Shift: 'Umschalt', Meta: 'Win' }))
+    .toEqual(['Strg', 'Wahl', 'Umschalt', 'Win', '/']);
+});
+
 it('H4 runs Checkout exactly once after the title leaves the document', () => {
   const checkout = vi.fn(() => expect(title()).toBeNull());
   render(<Harness><Checkout run={checkout} /><ShortcutHelpSheet /></Harness>);

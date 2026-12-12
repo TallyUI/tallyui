@@ -3,6 +3,7 @@ import * as React from 'react';
 import { Pressable, View, type PressableProps } from 'react-native';
 import { TextClassContext } from '@tallyui/primitives';
 import { cn } from '@tallyui/theme';
+import { useT } from '../i18n';
 import { Text } from '../ui/text';
 
 export interface ShellNavItem {
@@ -31,9 +32,9 @@ export function badgeShown(item: ShellNavItem): boolean {
   return badge === true || (typeof badge === 'number' && badge !== 0) || (typeof badge === 'string' && badge !== '');
 }
 
-/** The accessible name and rail hint, including the meaning of a visible badge. */
-export function navItemLabel(item: ShellNavItem): string {
-  return badgeShown(item) && item.badgeLabel ? `${item.label}, ${item.badgeLabel}` : item.label;
+/** The accessible name and rail hint use the catalogue to join the label and visible badge meaning. */
+export function navItemLabel(item: ShellNavItem, t: ReturnType<typeof useT>): string {
+  return badgeShown(item) && item.badgeLabel ? t('shell_nav.label_with_badge', { label: item.label, badge: item.badgeLabel }) : item.label;
 }
 
 type NavButtonProps = Omit<PressableProps, 'children'> & {
@@ -51,6 +52,7 @@ export const NavButton = React.forwardRef<View, NavButtonProps>(function NavButt
   { item, active, labelled = false, className, ...props },
   ref,
 ) {
+  const t = useT();
   const tint = active ? 'text-rail-selected-foreground' : 'text-sidebar-foreground';
   const toneBg = item.badgeTone === 'warning' ? 'bg-warning' : 'bg-destructive';
   const toneInk = item.badgeTone === 'warning' ? 'text-warning-foreground' : 'text-destructive-foreground';
@@ -59,7 +61,7 @@ export const NavButton = React.forwardRef<View, NavButtonProps>(function NavButt
       ref={ref}
       role="button"
       aria-current={active ? 'page' : undefined}
-      accessibilityLabel={navItemLabel(item)}
+      accessibilityLabel={navItemLabel(item, t)}
       testID={`nav-item-${item.id}`}
       className={cn(
         'h-12 flex-row items-center rounded-lg web:transition-colors',

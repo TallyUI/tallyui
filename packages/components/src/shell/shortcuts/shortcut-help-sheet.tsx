@@ -63,6 +63,10 @@ function WebShortcutHelpSheet({ open: prop, onOpenChange, title, mac = isMacPlat
   }, [open, pending, run]);
 
   if (!open) return null;
+  const keyNames = {
+    Alt: t('shortcut_help.key_alt'), Ctrl: t('shortcut_help.key_ctrl'),
+    Shift: t('shortcut_help.key_shift'), Meta: t('shortcut_help.key_meta'),
+  };
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogContent testID={testID}>
@@ -75,7 +79,7 @@ function WebShortcutHelpSheet({ open: prop, onOpenChange, title, mac = isMacPlat
             <Pressable key={id} role="button" testID={`${testID}-${id}`} disabled={disabled} aria-disabled={disabled}
               className="flex-row items-center justify-between gap-4 py-1" onPress={() => { setPending({ id, closed: false }); setOpen(false); }}>
               <Text className={tone}>{Object.hasOwn(LABEL_KEY, id) ? t(LABEL_KEY[id as BuiltInShortcutId]) : label}</Text>
-              <View className="flex-row gap-1">{chordKeycaps(chord, mac).map((key, index) => (
+              <View className="flex-row gap-1">{chordKeycaps(chord, mac, keyNames).map((key, index) => (
                 <Text key={index} className={`rounded border border-border px-1.5 text-xs ${tone}`}>{key}</Text>
               ))}</View>
             </Pressable>
