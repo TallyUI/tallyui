@@ -23,7 +23,7 @@ type EmptyStateProps = {
 const KINDS = {
   empty: { glyph: InfoCircleIcon, glyphClass: 'text-muted-foreground' },
   'no-results': { glyph: SearchIcon, glyphClass: 'text-muted-foreground' },
-  failed: { glyph: AlertTriangleIcon, glyphClass: 'text-warning' },
+  failed: { glyph: AlertTriangleIcon, glyphClass: 'text-warning-text' },
 } as const;
 
 export function EmptyState({ kind = 'empty', title, description, action, icon, testID, className }: EmptyStateProps): React.JSX.Element {

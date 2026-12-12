@@ -30,7 +30,7 @@ describe('EmptyState', () => {
   it.each([
     ['empty', 'group', 'text-muted-foreground', InfoCircleIcon],
     ['no-results', 'group', 'text-muted-foreground', SearchIcon],
-    ['failed', 'alert', 'text-warning', AlertTriangleIcon],
+    ['failed', 'alert', 'text-warning-text', AlertTriangleIcon],
   ] as const)('E2: %s has role %s and one %s glyph', (kind, role, glyphClass, Glyph) => {
     render(<EmptyState testID="e" kind={kind} title="Products" />);
     const root = screen.getByTestId('e');
@@ -77,7 +77,7 @@ describe('EmptyState', () => {
     expect(container.querySelectorAll('svg')).toHaveLength(0);
     rerender(<EmptyState kind="failed" title="Products" icon={CheckIcon} />);
     expect(container.querySelectorAll('svg')).toHaveLength(1);
-    expect(container.querySelector('svg')?.classList).toContain('text-warning');
+    expect(container.querySelector('svg')?.classList).toContain('text-warning-text');
     expect(container.querySelector('svg path')?.getAttribute('d')).toBe('m5 12 5 5L20 7');
     expect(container.querySelector('svg circle')).toBeNull();
   });
