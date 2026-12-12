@@ -249,9 +249,10 @@ describe('input sources', () => {
     expect(text(`scanner-profile-${serialProfile.deviceKey}-detail`)).toBe('Bluetooth serial / abc');
   });
 
-  it('IS3c: a device with no identity shows its type alone, with no separator', () => {
+  it('IS3c: a device with no identity, or half of one, shows its type alone, with no separator', () => {
     render(<I18nProvider locale="en" resources={{ en: { 'common.detail_separator': ' / ' } }}>{settings({ ...sources(), profiles: [
       { connectionType: 'keyboard', deviceKey: 'kb', deviceName: '' },
+      // No writer saves a vendor id without a product id; the schema allows it (a legacy or imported profile), so it must not print "1504:undefined".
       { connectionType: 'hid-pos', deviceKey: 'half', deviceName: '', vendorId: 1504 },
     ] })}</I18nProvider>);
     expect(text('scanner-profile-kb-detail')).toBe('Keyboard mode');
