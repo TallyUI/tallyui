@@ -2,8 +2,10 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { afterEach, describe, expect, it } from 'vitest';
 import { formatMoney } from '@tallyui/core';
 import { PortalHost } from '@tallyui/primitives';
+import { Cart } from '../sale/cart';
 import { claimTake, releaseTake } from '../sale/take-in-flight';
 import { Tender } from '../sale/tender';
+import { useTender } from '../sale/use-tender';
 import { blue, click, pricing, SaleHarness, sale, traits } from './sale-harness';
 
 afterEach(() => cleanup());
@@ -98,5 +100,36 @@ describe('Tender physical keys on the web', () => {
     start(1500);
     cleanup();
     expect(key({ key: '5' })).toBe(true);
+  });
+
+  it('K11: keys are left alone while the pick list shows', () => {
+    function SharedTender() {
+      const tender = useTender(sale);
+      return <Tender sale={sale} tender={tender} pickList={<Cart sale={sale} showTotal={false} picker={tender.picker} />} />;
+    }
+    render(<SaleHarness>{() => <SharedTender />}</SaleHarness>);
+    act(() => { sale.add(blue, traits); });
+    act(() => sale.setQuantity(sale.order.lineItems[0].id, 2));
+    act(() => sale.startTender('cash'));
+
+    fireEvent.click(screen.getByTestId('tender-split-chip'));
+    fireEvent.click(screen.getByTestId('tender-pick-items'));
+    expect(screen.queryByTestId('tender-keypad')).toBeNull();
+    expect(key({ key: '5' })).toBe(true);
+    fireEvent.click(screen.getByTestId('tender-pick-items'));
+    expect(key({ key: '5' })).toBe(false);
+  });
+
+  it('K12: a key another handler already handled is left alone', () => {
+    start(1500);
+    key({ key: '1' });
+    const stop = (event: KeyboardEvent) => event.preventDefault();
+    document.addEventListener('keydown', stop, true);
+    try {
+      key({ key: '5' });
+    } finally {
+      document.removeEventListener('keydown', stop, true);
+    }
+    expect(entry()).toBe(money(1));
   });
 });
