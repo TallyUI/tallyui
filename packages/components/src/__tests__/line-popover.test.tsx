@@ -266,7 +266,9 @@ it('commit="close": the quantity sits in its own bordered box between − and +'
   type Fiber = { type?: unknown; memoizedProps?: { testID?: string; className?: string }; return?: Fiber };
   let fiber: Fiber | undefined = (box as unknown as Record<string, Fiber>)[fiberKey];
   while (fiber && (typeof fiber.type === 'string' || fiber.memoizedProps?.testID !== 'quantity-popover-qty')) fiber = fiber.return;
-  expect(fiber?.memoizedProps?.className?.split(/\s+/)).toEqual(expect.arrayContaining(['border', 'border-input', 'rounded-md']));
+  const classes = fiber?.memoizedProps?.className?.split(/\s+/);
+  expect(classes).toEqual(expect.arrayContaining(['border', 'border-input', 'rounded-md', 'bg-card', 'min-h-11', 'flex-1']));
+  expect(classes).not.toContain('bg-background');
   const row = box.parentElement!;
   const ids = Array.from(row.children).map((el) => el.getAttribute('data-testid'));
   expect(ids).toEqual(['quantity-popover-step-down', 'quantity-popover-qty', 'quantity-popover-step-up']);
