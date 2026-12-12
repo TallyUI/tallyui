@@ -1,5 +1,19 @@
 # @tallyui/components
 
+## 6.27.0
+
+### Minor Changes
+
+- aba33bc: Show an empty state in the Catalogue grid and table with actions to clear an unmatched search or Catalogue-applied filters.
+- aab706b: Cart's line record editor and ChargeForm's custom SKU row can now refuse SKUs that exceed the store's configured length after trimming.
+
+### Patch Changes
+
+- @tallyui/core@6.27.0
+- @tallyui/pos@6.27.0
+- @tallyui/primitives@6.27.0
+- @tallyui/theme@6.27.0
+
 ## 6.26.0
 
 ### Minor Changes
