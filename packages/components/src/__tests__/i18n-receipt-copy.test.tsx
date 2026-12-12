@@ -168,6 +168,20 @@ describe('receipt label-value separator', () => {
     expect(screen.getByText('Size = L')).toBeTruthy();
     expect(screen.getByLabelText(`Subtotal = ${usd(900)}`)).toBeTruthy();
   });
+
+  it('the quantity row reads its order from the catalogue', () => {
+    const line = pairs.lineItems[0];
+    render(<I18nProvider locale="fr" resources={{ fr: { 'receipt.quantity_price': '{price} x {quantity}' } }}>
+      <Receipt receipt={pairs} newSale={none} />
+    </I18nProvider>);
+    expect(screen.getByText(`${usd(line.unitPriceMinor)} x ${line.quantity}`)).toBeTruthy();
+  });
+
+  it('the quantity row uses the English order without a provider', () => {
+    const line = pairs.lineItems[0];
+    render(<Receipt receipt={pairs} newSale={none} />);
+    expect(screen.getByText(`${line.quantity} × ${usd(line.unitPriceMinor)}`)).toBeTruthy();
+  });
 });
 
 describe('receipt copy catalogue', () => {

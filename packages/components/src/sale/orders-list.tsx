@@ -438,10 +438,14 @@ export function OrdersList({ orders, onRetry, formatDate = defaultFormatDate, fo
               <Text className="text-center font-semibold text-foreground">{t('common.open')}</Text>
             </Pressable> : null}
             {isExpanded ? <View testID={`order-detail-${order.id}`} className="mt-1 gap-1 border-t border-border pt-2">
-              {order.lines.map((line) => <Text key={line.id} className="text-foreground">{`${line.quantity} × ${line.name}`}</Text>)}
-              {order.payments.map((payment) => <Text key={payment.id} className="text-muted-foreground">
-                {`${t(payment.method === 'cash' ? 'common.cash' : 'pos_cart.card_terminal')} ${formatMoney({ amount: payment.amountMinor, currency: order.currency })}${payment.reference ? ` · ${payment.reference}` : ''}`}
-              </Text>)}
+              {order.lines.map((line) => <Text key={line.id} className="text-foreground">{t('orders.detail_line', { quantity: line.quantity, name: line.name })}</Text>)}
+              {order.payments.map((payment) => {
+                const method = t(payment.method === 'cash' ? 'common.cash' : 'pos_cart.card_terminal');
+                const amount = formatMoney({ amount: payment.amountMinor, currency: order.currency });
+                return <Text key={payment.id} className="text-muted-foreground">
+                  {payment.reference ? t('orders.payment_line_reference', { method, amount, reference: payment.reference }) : t('orders.payment_line', { method, amount })}
+                </Text>;
+              })}
               {refundDueMinor > 0 ? <Text testID={`order-refund-${paidBack ? 'owed' : 'due'}-${order.id}`} className="text-foreground">
                 {t(paidBack ? 'orders.refund_owed_amount' : 'orders.refund_due_amount', { amount: formatMoney({ amount: refundDueMinor, currency: order.currency }) })}</Text> : null}
               {order.note ? <Text testID={`order-note-${order.id}`} className="text-foreground">{t('orders.customer_note_line', { note: order.note })}</Text> : null}

@@ -87,7 +87,7 @@ export function Receipt(props: ReceiptProps) {
       <Text className="text-foreground">{line.name}</Text>
       {Object.entries(line.attributes ?? {}).map(([name, value]) => <Text key={name} className="text-muted-foreground">{t('receipt.label_value', { label: name, value })}</Text>)}
       {/* Before any discount, then the line's own discounts as sub-rows (TallyUI ADR-063); they add up to the subtotal. */}
-      {row(`${line.quantity} × ${money(line.unitPriceMinor)}`, money(line.displayAmountMinor))}
+      {row(t('receipt.quantity_price', { quantity: line.quantity, price: money(line.unitPriceMinor) }), money(line.displayAmountMinor))}
       {/* A row with no cart discount behind it (a carried coupon) prints under its own label. */}
       {line.displayDiscounts.map((discount, i) => <View key={i} className="pl-4">{row((order && !order.lineItems[index].discounts[i]) || (!order && isCarriedCouponLabel(discount.label)) ? discount.label
         : t('receipt.discount_off', { discount: order ? discountLabel(order.lineItems[index].discounts[i], receipt.currency, formatMoney) : discount.label }), `−${money(discount.amountMinor)}`)}</View>)}
