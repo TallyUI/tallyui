@@ -72,3 +72,18 @@ test('E5: the last head has no resize handle', async ({ page }) => {
   const id = (await lastHead(page).getAttribute('data-testid'))!.slice('product-table-head-'.length);
   await expect(page.getByTestId('product-table-resize-' + id)).toHaveCount(0);
 });
+
+test('E6: the last head keeps its minimum and fits when the viewport narrows', async ({ page }) => {
+  await drag(page, 600);
+  const name = nameHead(page);
+  const before = await width(name);
+  await page.setViewportSize({ width: 1000, height: 800 });
+  const last = lastHead(page);
+  await expect.poll(() => width(last)).toBeGreaterThanOrEqual(61);
+  const box = (await last.boundingBox())!;
+  expect(box.x + box.width).toBeLessThanOrEqual(1001);
+  const cell = await cellUnder(page, name);
+  await expect.poll(async () => Math.abs(await width(name) - await width(cell))).toBeLessThanOrEqual(3);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await near(name, before);
+});

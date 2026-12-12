@@ -171,3 +171,19 @@ it('C14: removing the active handle restores table text selection', () => {
   rerender(<ProductTable items={items} columns={[columns[1], columns[2]]} resizableColumns />);
   expect(container.querySelector(selector)).toBeNull();
 });
+
+it('C15: frozen heads and cells can shrink to the minimum and the last head keeps it', () => {
+  table(); layout(); drag(40);
+  const cells = items.map(({ id }) => screen.getAllByText(id)[0].closest<HTMLElement>('[role="cell"]')!);
+  for (const node of [head('a'), ...cells]) {
+    expect(node.style.flexShrink).toBe('1');
+    expect(node.style.minWidth).toBe('64px');
+  }
+  expect(head('c').style.minWidth).toBe('64px');
+});
+
+it('C16: before a drag only the last head has a minimum width', () => {
+  table(); layout();
+  expect(head('a').style.minWidth).toBe('');
+  expect(head('c').style.minWidth).toBe('64px');
+});

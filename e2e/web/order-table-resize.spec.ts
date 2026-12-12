@@ -78,3 +78,18 @@ test('E5: the last flexible head and the Actions head have no resize handle', as
   await expect(actions.getByRole('separator')).toHaveCount(0);
   await expect(page.getByRole('separator')).toHaveCount(5);
 });
+
+test('E6: the last flexible head keeps its minimum and fits when the viewport narrows', async ({ page }) => {
+  await drag(page, 600);
+  const status = statusHead(page);
+  const before = await width(status);
+  await page.setViewportSize({ width: 1000, height: 800 });
+  const last = lastHead(page);
+  await expect.poll(() => width(last)).toBeGreaterThanOrEqual(61);
+  const box = (await last.boundingBox())!;
+  expect(box.x + box.width).toBeLessThanOrEqual(1001);
+  const cell = await cellUnder(page, status);
+  await expect.poll(async () => Math.abs(await width(status) - await width(cell))).toBeLessThanOrEqual(3);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await near(status, before);
+});
