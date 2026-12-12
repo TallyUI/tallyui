@@ -24,6 +24,7 @@ const TABLE: Record<string, string> = {
   'orders.row_hint': 'Shows the items and payments of this sale', 'orders.synced_not_paid': 'Synced, not paid', 'orders.status_pending': 'Waiting to sync',
   'orders.status_applied': 'Synced', 'orders.status_rejected': 'Not accepted', 'orders.refund_owed_amount': 'Refund owed {amount}', 'orders.refund_due_amount': 'Refund due {amount}',
   'orders.customer_note_line': 'Customer note: {note}', 'orders.reopened_parked': 'Reopened as a parked sale.', 'orders.resume_order_label': 'Resume order {reference}',
+  'orders.detail_line': '{quantity} × {name}', 'orders.payment_line': '{method} {amount}', 'orders.payment_line_reference': '{method} {amount} · {reference}',
   'orders.reopen_order_label': 'Reopen order {reference}', 'orders.reopen': 'Reopen', 'orders.reopen_without_coupon': 'Reopen without the coupon: {amount} to collect',
 };
 
@@ -49,6 +50,7 @@ const fr = { fr: {
   'orders.open_order_label': 'Ouvrir la commande {reference}', 'orders.try_payment_again': 'Retenter le paiement', 'orders.row_hint': 'Affiche les articles et paiements',
   'orders.synced_not_paid': 'Synchronisée, non payée', 'orders.status_pending': 'En attente de synchro', 'orders.status_applied': 'Synchronisée', 'orders.status_rejected': 'Refusée',
   'orders.refund_owed_amount': 'Remboursement dû {amount}', 'orders.refund_due_amount': 'À rembourser {amount}', 'orders.customer_note_line': 'Note du client : {note}',
+  'orders.detail_line': '{name} (x{quantity})', 'orders.payment_line': '{method} : {amount}', 'orders.payment_line_reference': '{method} : {amount} (réf. {reference})',
   'orders.reopened_parked': 'Rouverte en vente en attente.', 'orders.resume_order_label': 'Reprendre la commande {reference}',
   'orders.reopen_order_label': 'Rouvrir la commande {reference}', 'orders.reopen': 'Rouvrir', 'orders.reopen_without_coupon': 'Rouvrir sans le coupon : {amount} à encaisser',
 } };
@@ -122,11 +124,18 @@ describe.each(LOCALES)('$name', ({ wrap, copy }) => {
     const owed = order('o', { payments: [{ id: 'card', method: 'external', amountMinor: 1200, paidBackMinor: 400, paidBackKind: 'terminal_refund_owed' }], refundDueMinor: 400 });
     show({ orders: [order('d', { refundDueMinor: 800, note: 'Ring the bell' }), owed] });
     for (const id of ['d', 'o']) fireEvent.click(screen.getByTestId(`order-row-${id}`));
-    expect(screen.getByText(`${copy['common.cash']} ${eur(1200)}`)).toBeTruthy();
-    expect(screen.getByText(`${copy['pos_cart.card_terminal']} ${eur(1200)}`)).toBeTruthy();
+    expect(screen.getByText(fill('orders.payment_line', { method: copy['common.cash'], amount: eur(1200) }))).toBeTruthy();
+    expect(screen.getByText(fill('orders.payment_line', { method: copy['pos_cart.card_terminal'], amount: eur(1200) }))).toBeTruthy();
+    expect(screen.getAllByText(fill('orders.detail_line', { quantity: 2, name: 'Blue shirt' })).length).toBeGreaterThan(0);
     expect(screen.getByTestId('order-refund-due-d').textContent).toBe(fill('orders.refund_due_amount', { amount: eur(800) }));
     expect(screen.getByTestId('order-refund-owed-o').textContent).toBe(fill('orders.refund_owed_amount', { amount: eur(400) }));
     expect(screen.getByTestId('order-note-d').textContent).toBe(fill('orders.customer_note_line', { note: 'Ring the bell' }));
+  });
+
+  it('an expanded row: a payment reference', () => {
+    show({ orders: [order('f', { payments: [{ id: 'ref', method: 'external', amountMinor: 1200, reference: 'TX-9' }] })] });
+    fireEvent.click(screen.getByTestId('order-row-f'));
+    expect(screen.getByText(fill('orders.payment_line_reference', { method: copy['pos_cart.card_terminal'], amount: eur(1200), reference: 'TX-9' }))).toBeTruthy();
   });
 
   it('D4: Needs attention, by id, carries Retry, Try the payment again and the default store_configuration sentence', () => {
