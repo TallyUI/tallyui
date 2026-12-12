@@ -189,6 +189,8 @@ function DrawerDoor({ drawer }: { drawer: CashierSheetDrawer }) {
     : formatMoney({ amount: f.amountMinor, currency: f.currency });
   const verbs = drawer.state === 'counting' ? t('cashier_sheet.counting_since', { time: drawer.countingSince ?? '—' })
     : open ? t('cashier_sheet.verbs_open') : t('cashier_sheet.verbs_closed');
+  const opened = drawer.state === 'closed' ? '' : drawer.opener ? t('cashier_sheet.opened_at_by', { time: drawer.openedAt }) : t('cashier_sheet.opened_at', { time: drawer.openedAt });
+  const openerLine = drawer.state !== 'closed' && drawer.registerName ? t('cashier_sheet.register_opened', { register: drawer.registerName, opened }) : opened;
   return (
     <Pressable testID="cashier-sheet-drawer" accessibilityRole="button" disabled={drawer.disabled} onPress={drawer.onOpen} className="mx-3 rounded-lg border border-border">
       {({ pressed }) => <>
@@ -198,7 +200,7 @@ function DrawerDoor({ drawer }: { drawer: CashierSheetDrawer }) {
             <Text className="font-medium">{t('cashier_sheet.in_the_drawer')}</Text>
             {open && <View className="flex-row items-center gap-1">
               <Text testID="cashier-sheet-drawer-opener" className="text-sm text-muted-foreground">{f?.kind === 'pending' ? t('cashier_sheet.figures_pending')
-                : `${drawer.registerName ? `${drawer.registerName} · ` : ''}${drawer.opener ? t('cashier_sheet.opened_at_by', { time: drawer.openedAt }) : t('cashier_sheet.opened_at', { time: drawer.openedAt })}`}</Text>
+                : openerLine}</Text>
               {f?.kind !== 'pending' && drawer.opener && <Avatar size="sm" src={drawer.opener.avatar} alt={drawer.opener.name} fallback={avatarInitials(drawer.opener.name)} />}
             </View>}
           </View>

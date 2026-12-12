@@ -9,6 +9,7 @@ import { HandoverSlip, type HandoverSlipProps } from '../register/handover-slip'
 const fr = { fr: {
   'common.cash': 'Espèces',
   'common.close': 'Fermer',
+  'common.detail_separator': ' – ',
   'cashier_sheet.your_sales_today': 'Vos ventes du jour',
   'cashier_sheet.sales_one': '{count} vente',
   'cashier_sheet.sales_other': '{count} ventes',
@@ -33,6 +34,7 @@ const fr = { fr: {
   'cashier_sheet.figures_pending': 'Les chiffres seront disponibles à la prochaine synchronisation.',
   'cashier_sheet.opened_at': 'ouverte à {time}',
   'cashier_sheet.opened_at_by': 'ouverte à {time} par',
+  'cashier_sheet.register_opened': '{register} – {opened}',
   'handover_slip.title': 'Bordereau de passation',
   'handover_slip.open_since': 'ouverte depuis {time}',
   'handover_slip.handed_over_by': 'Caisse remise par {name}',
@@ -96,8 +98,8 @@ describe('CashierSheet in French', () => {
   };
 
   it.each([
-    [{ name: 'Ada' }, 'Front · ouverte à 09:05 par'],
-    [undefined, 'Front · ouverte à 09:05'],
+    [{ name: 'Ada' }, 'Front – ouverte à 09:05 par'],
+    [undefined, 'Front – ouverte à 09:05'],
   ] as const)('labels an open cash drawer with opener %j', (opener, line) => {
     show({ drawer: { ...drawer, opener } });
     expect(screen.getByText('Dans le tiroir')).toBeTruthy();
@@ -138,7 +140,7 @@ describe('HandoverSlip in French', () => {
     };
     render(<I18nProvider locale="fr" resources={fr}><HandoverSlip slip={slip} currency="USD" /></I18nProvider>);
     expect(text('handover-slip-title')).toBe('Bordereau de passation');
-    expect(text('handover-slip-register')).toBe('Till 1 · ouverte depuis 08:00 · Alex');
+    expect(text('handover-slip-register')).toBe('Till 1 – ouverte depuis 08:00 – Alex');
     expect(text('handover-slip-cashier')).toBe('Caisse remise par Sam');
     expect(text('handover-slip-sales')).toBe(sales);
     expect(text('handover-slip-expected-cash')).toBe(`Montant attendu : ${formatMoney({ amount: 15000, currency: 'USD' })} (Espèces)`);

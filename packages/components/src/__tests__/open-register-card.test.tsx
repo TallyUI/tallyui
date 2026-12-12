@@ -12,6 +12,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MoneyFormatProvider } from '@tallyui/core';
 import { closeSession, writeClosure } from '@tallyui/pos';
+import { I18nProvider } from '../i18n';
 import { OpenRegisterCard, type OpenRegisterCardProps } from '../register/open-register-card';
 import { createRegisterDb, RegisterHarness, seedSession, type RegisterDb } from './register-harness';
 
@@ -281,6 +282,20 @@ it.each([true, false])('shows the last closure with cash and enables pressing on
   else expect(row.querySelector('svg')).toBeNull();
   fireEvent.click(row);
   expect(onLastClosure).toHaveBeenCalledTimes(enabled ? 1 : 0);
+});
+
+it('the last closure row follows the locale', async () => {
+  await closeWithCount(57010);
+  render(
+    <I18nProvider locale="fr" resources={{ fr: { 'register.closure_n': 'Clôture {n}', 'register.closure_amount': '{amount} ({closure})' } }}>
+      <RegisterHarness db={db}>
+        {(register) => <OpenRegisterCard register={register} currency="EUR" />}
+      </RegisterHarness>
+    </I18nProvider>,
+  );
+  const row = await screen.findByTestId('open-register-last-closure');
+  expect(row.textContent).toContain(' (Clôture 1)');
+  expect(row.textContent).not.toContain('Clôture 1 ·');
 });
 
 it('omits the keypad by default', () => {
