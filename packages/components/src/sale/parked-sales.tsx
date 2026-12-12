@@ -37,7 +37,7 @@ export function ParkedSales({ sale, parked, onDiscard, onPark, onResume, currenc
     try {
       await action();
     } catch (e) {
-      setError(errorText(e));
+      setError(errorText(t, e));
     }
   };
 

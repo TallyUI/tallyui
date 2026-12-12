@@ -87,7 +87,7 @@ export function ClosureSheet({ register, currency, onPrint, onDone }: ClosureShe
     try {
       await onPrint();
     } catch (e) {
-      setError(errorText(e));
+      setError(errorText(t, e));
     } finally {
       setBusy(false);
     }

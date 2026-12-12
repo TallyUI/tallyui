@@ -18,7 +18,8 @@ const fr = { fr: {
   'barcode_scanning.single_key': 'Une seule touche pressée : aucun écart à mesurer',
   'barcode_scanning.ignored': 'Saisie au clavier ignorée (écart moyen : {avg} ms)',
   'barcode_scanning.raise_threshold': 'Relever le seuil à {value} ms : la moyenne du lecteur est de {avg} ms',
-  'barcode_scanning.lower_min_chars': 'Abaisser la longueur minimale à {value} : ce code compte {value} caractères',
+  'barcode_scanning.lower_min_chars_one': 'Abaisser la longueur minimale à {count} : ce code contient {count} caractère',
+  'barcode_scanning.lower_min_chars_other': 'Abaisser la longueur minimale à {count} : ce code contient {count} caractères',
   'barcode_scanning.set_prefix': 'Retirer « {value} » en début de code en le définissant comme préfixe',
   'barcode_scanning.shift_title': 'Le lecteur envoie des frappes Maj séparées',
   'barcode_scanning.shift_body': 'Configurez-le en mode clavier américain sans touche de modification.',
@@ -94,13 +95,25 @@ describe('barcode scanning settings copy', () => {
     expect(screen.getByTestId('barcode-test-suggestion-raise-threshold').textContent)
       .toContain('Relever le seuil à 40 ms : la moyenne du lecteur est de 31 ms');
     expect(screen.getByTestId('barcode-test-suggestion-lower-min-chars').textContent)
-      .toContain('Abaisser la longueur minimale à 5 : ce code compte 5 caractères');
+      .toContain('Abaisser la longueur minimale à 5 : ce code contient 5 caractères');
     expect(screen.getByTestId('barcode-test-suggestion-set-prefix').textContent)
       .toContain('Retirer « # » en début de code en le définissant comme préfixe');
     const apply = screen.getByTestId('barcode-test-apply-raise-threshold');
     expect(apply.textContent).toBe('Appliquer');
     fireEvent.click(apply);
     expect(onChange).toHaveBeenCalledExactlyOnceWith({ threshold: 40 });
+  });
+
+  it('uses the French singular suggestion for one character', () => {
+    show({ analysis: analysis({ suggestions: [{ kind: 'lower-min-chars', value: 1, settings: { minChars: 1 } }] }) });
+    expect(screen.getByText('Abaisser la longueur minimale à 1 : ce code contient 1 caractère')).toBeTruthy();
+  });
+
+  it('uses the English singular suggestion without a provider', () => {
+    render(<BarcodeScanningSettings values={VALUES} onChange={vi.fn()} test={{
+      analysis: analysis({ suggestions: [{ kind: 'lower-min-chars', value: 1, settings: { minChars: 1 } }] }),
+    }} />);
+    expect(screen.getByText('Lower minimum length to 1 — this code is 1 character')).toBeTruthy();
   });
 
   it('translates the Shift and trailing Enter notices', () => {

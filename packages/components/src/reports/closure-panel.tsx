@@ -69,7 +69,7 @@ export function ClosurePanel({ state, currency, online, onRecount, onPrint, onCl
     try {
       if ((await onPrint()) === false) setPrintError(failed);
     } catch (e) {
-      setPrintError(errorText(e) || failed);
+      setPrintError(errorText(t, e) || failed);
     } finally {
       setBusy(false);
     }
@@ -86,7 +86,7 @@ export function ClosurePanel({ state, currency, online, onRecount, onPrint, onCl
           {state.loading && !closure && <Text testID="closure-panel-loading">{t('closure_panel.loading')}</Text>}
           {state.error !== undefined && (
             <>
-              <Text testID="closure-panel-error" className="text-destructive">{errorText(state.error)}</Text>
+              <Text testID="closure-panel-error" className="text-destructive">{errorText(t, state.error)}</Text>
               <Button testID="closure-panel-retry" variant="outline" className="min-h-11" onPress={() => void state.refetch()}><Text>{t('common.retry')}</Text></Button>
             </>
           )}

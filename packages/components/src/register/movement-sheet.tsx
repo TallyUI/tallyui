@@ -151,7 +151,7 @@ export function MovementSheet({ register, type, currency, registerName, onDone, 
       if (type === 'no_sale') onOpenDrawer?.();
       onOpenChange(false);
     } catch (e) {
-      setError(errorText(e));
+      setError(errorText(t, e));
     } finally {
       busyRef.current = false;
       setBusy(false);

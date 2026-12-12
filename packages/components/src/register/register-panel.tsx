@@ -90,7 +90,7 @@ export function RegisterPanel({
     try {
       await action();
     } catch (e) {
-      setError(errorText(e));
+      setError(errorText(t, e));
     }
   };
   // Refused cash keeps a panel open on its own in WCPOS; there is no outbox here to refuse a
