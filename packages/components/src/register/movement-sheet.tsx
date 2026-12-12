@@ -119,6 +119,7 @@ export function MovementSheet({ register, type, currency, registerName, onDone, 
     ? drawerMinor + (type === 'paid_in' ? amountMinor : -amountMinor) : undefined;
   const overdraw = type === 'paid_out' && afterMinor !== undefined && afterMinor < 0;
   const armed = overdraw && armedFor === afterMinor;
+  const separator = t('common.detail_separator');
   const drawerLine = [
     registerName,
     drawerMinor !== undefined && t('register.in_the_drawer', { amount: formatMoney({ amount: drawerMinor, currency }) }),
@@ -127,7 +128,7 @@ export function MovementSheet({ register, type, currency, registerName, onDone, 
         {t('register.after_amount', { amount: formatMoney({ amount: afterMinor, currency }) })}
       </Text>
     ),
-  ].filter(Boolean).flatMap((part, index) => index ? [' · ', part] : [part]);
+  ].filter(Boolean).flatMap((part, index) => index ? [separator, part] : [part]);
   const verb = type === 'paid_in' ? (figure ? t('register.put_in', { amount: figure }) : t('register.put_cash_in'))
     : type === 'paid_out' ? (figure ? t('register.take_out', { amount: figure }) : t('register.take_cash_out'))
     : t('movement_sheet.record');

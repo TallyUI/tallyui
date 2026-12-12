@@ -254,7 +254,7 @@ export function RegisterPanel({
           {lastClosure && (
             <View testID="register-panel-last-closure" className="min-h-11 flex-row items-center justify-between gap-2 border-t border-border pt-3">
               <Text className="text-muted-foreground">{t('register.last_closure')}</Text>
-              <Text testID="register-panel-last-closure-detail" className="tabular-nums">{closureParts.join(' · ')}</Text>
+              <Text testID="register-panel-last-closure-detail" className="tabular-nums">{closureParts.join(t('common.detail_separator'))}</Text>
             </View>
           )}
           {!side && (
