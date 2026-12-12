@@ -484,6 +484,33 @@ describe('ChargeForm reads the store money format (#1086)', () => {
     const addRow = () => screen.queryByTestId('charge-form-add-sku');
     const field = () => screen.queryByTestId('charge-form-sku-input');
 
+    it('K-CAP1: a SKU over the cap is refused without applying', () => {
+      const onApply = sku({ sku: true, skuMaxLength: 4 });
+      fireEvent.click(addRow()!);
+      input('SKU', 'ABCDE');
+      input('Name', 'Gift');
+      input('Amount', '2');
+      click('Add to Cart');
+      expect(onApply).not.toHaveBeenCalled();
+      expect(screen.getByText('Use at most 4 characters for the SKU.')).toBeTruthy();
+    });
+
+    it('K-CAP2: a trimmed SKU at the cap is applied', () => {
+      const onApply = sku({ sku: true, skuMaxLength: 4 });
+      fireEvent.click(addRow()!);
+      input('SKU', ' ABCD ');
+      input('Name', 'Gift');
+      input('Amount', '2');
+      click('Add to Cart');
+      expect(onApply).toHaveBeenCalledWith(expect.objectContaining({ sku: 'ABCD' }));
+    });
+
+    it('K-CAP3: a hidden initial SKU is kept even when longer than the cap', () => {
+      const onApply = sku({ skuMaxLength: 2, initial: { name: 'Bag', amountMinor: 100, sku: 'LONGSKU' } });
+      click('Save');
+      expect(onApply).toHaveBeenCalledWith(expect.objectContaining({ sku: 'LONGSKU' }));
+    });
+
     it('K1: the add-row opens the field and the trimmed SKU is sent', () => {
       const onApply = sku({ sku: true });
       expect(addRow()).toBeTruthy();
