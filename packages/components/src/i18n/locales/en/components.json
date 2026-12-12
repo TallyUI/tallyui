@@ -1447,6 +1447,7 @@
 	"register_panel.paid_in_out": "Paid in / out",
 	"register_panel.movement_line": "{type} · {amount} · {reason}",
 	"register_panel.undo": "Undo",
+	"register_panel.movement_refused": "Refused",
 	"register_side.closed_at": "closed {time}",
 	"register_side.open_since": "open since {time}",
 	"register_side.age_hours": "{hours} h {minutes} m",

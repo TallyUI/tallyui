@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import { ScrollView, useWindowDimensions, View } from 'react-native';
 import type { ApprovalNeeded, MovementType, useRegisterSession } from '@tallyui/pos';
 import { countVariance } from '@tallyui/pos';
@@ -61,6 +61,10 @@ export interface RegisterPanelProps {
   movementInline?: boolean;
   /** Passed to MovementSheet's `onOpenDrawer`: a recorded no-sale calls it to open the cash drawer. Without it, a no-sale only records the row. */
   onOpenDrawer?: () => void;
+  /** The host's notices, drawn at the top of the panel body, above the approval card and the figures, in both presentations; hidden while an inline movement step shows. WCPOS v2 keeps its refused-update notice here. The panel draws no frame around it. While notices are given, the panel shows even with no session and no closure. */
+  notices?: ReactNode;
+  /** Ids of movements the host's outbox refused. Each such row in the Paid in / Paid out list gets a 'Refused' mark beside its text. The row itself is unchanged. */
+  refusedMovementIds?: ReadonlySet<string>;
 }
 
 /**
@@ -70,7 +74,8 @@ export interface RegisterPanelProps {
  * `movementInline` shows Pay in / Pay out / No sale as a step inside the panel, as WCPOS v2 does (TallyUI#1958).
  *
  * Leaves out (registers job c2 or a later job, per `useRegisterSession`'s own "Not ported"
- * note): refused-movement Retry and "Unsynced" (no outbox here to refuse a movement), the
+ * note): refused-movement Retry and "Unsynced" (the host owns the outbox: it passes its notice
+ * as `notices` and marks refused rows with `refusedMovementIds`), the
  * Z, reprint and the print sheet, and the Reports deep link.
  */
 export function RegisterPanel({
@@ -78,6 +83,8 @@ export function RegisterPanel({
   movementKeypad,
   movementInline,
   onOpenDrawer,
+  notices,
+  refusedMovementIds,
 }: RegisterPanelProps) {
   const t = useT();
   const formatMoney = useFormatMoney();
@@ -101,9 +108,9 @@ export function RegisterPanel({
       setError(errorText(t, e));
     }
   };
-  // Refused cash keeps a panel open on its own in WCPOS; there is no outbox here to refuse a
-  // movement, so a session or a written closure is always what keeps this panel worth showing.
-  if (!session && !lastClosure) return null;
+  const hasNotices = notices !== undefined && notices !== null && notices !== false;
+  // Besides a session or a written closure, a host notice (for example a refused movement in the host's outbox) also keeps it worth showing.
+  if (!session && !lastClosure && !hasNotices) return null;
   const closureParts: (string | undefined)[] = [];
   if (lastClosure) {
     closureParts.push(t('register.closure_n', { n: lastClosure.number }));
@@ -167,6 +174,7 @@ export function RegisterPanel({
               onDone={() => setMovementType(null)}
             />
           ) : <>
+          {hasNotices && <View testID="register-panel-notices" className="gap-2">{notices}</View>}
           {/* Here, not in RegisterCount: a refused closure's session is already closed, and the
               panel is what still shows once a closure exists. Title and button: WCPOS v2's
               `register.approval_needed` and `register.approve` (monorepo core.json:2974-2976). */}
@@ -263,6 +271,7 @@ export function RegisterPanel({
                 <Text testID={`movement-row-${row.id}`} className="flex-1">
                   {blind ? type : t('register_panel.movement_line', { type, amount: formatMoney({ amount: row.amountMinor, currency }), reason: row.reason })}
                 </Text>
+                {refusedMovementIds?.has(row.id) && <Text testID={`movement-refused-${row.id}`} className="text-destructive text-sm font-semibold">{t('register_panel.movement_refused')}</Text>}
                 <Button
                   variant="ghost"
                   className="min-h-11"
