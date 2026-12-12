@@ -55,3 +55,4 @@ There is no warning for a paid in, a no sale, a blind cashier or an after-figure
 | `onOpenDrawer` | `() => void` | --- | Called after recording a no-sale movement to open the drawer |
 | `reasons` | `readonly string[]` | v2's reasons for the type | Replaces the default reason chips for this type, shown as given (not translated); `[]` shows only "Other…" |
 | `keypad` | `boolean` | `false` | Shows a keypad below the Paid in / Paid out amount field. The field still accepts typing. Ignored for a no-sale |
+| `inline` | `boolean` | `false` | Draws the form in place, with no Dialog of its own, under a Back button (testID `movement-back`) that calls `onOpenChange(false)` and a heading (testID `movement-title`). For a host that shows the movement as a step, as `RegisterPanel`'s `movementInline` does. Back is disabled while a movement is recording. |

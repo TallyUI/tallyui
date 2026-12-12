@@ -726,3 +726,87 @@ describe('movement keypad', () => {
     expect(await db.cash_movements.find().exec()).toHaveLength(0);
   });
 });
+
+it('MI1: inline draws the form under a Back button and a heading, with the drawer line', () => {
+  render(
+    <RegisterHarness db={db}>
+      {(register) => <MovementSheet inline register={register} type="paid_in" currency="EUR" registerName="Front" onOpenChange={vi.fn()} />}
+    </RegisterHarness>,
+  );
+  expect(screen.getByTestId('movement-title').textContent).toBe('Paid in');
+  expect(screen.getByTestId('movement-back').textContent).toBe('Back');
+  expect(screen.getByTestId('movement-drawer-line').textContent).toMatch(/^Front/);
+  expect(screen.getByTestId('movement-amount')).toBeTruthy();
+  expect(confirmButton()).toBeTruthy();
+});
+
+it('MI2: Back calls onOpenChange(false) and records nothing', async () => {
+  const onOpenChange = vi.fn();
+  render(
+    <RegisterHarness db={db}>
+      {(register) => <MovementSheet inline register={register} type="paid_in" currency="EUR" onOpenChange={onOpenChange} />}
+    </RegisterHarness>,
+  );
+  fireEvent.change(screen.getByTestId('movement-amount'), { target: { value: '20' } });
+  fireEvent.click(screen.getByTestId('movement-back'));
+  expect(onOpenChange).toHaveBeenCalledTimes(1);
+  expect(onOpenChange).toHaveBeenCalledWith(false);
+  expect(await db.cash_movements.find({ selector: { type: 'paid_in' } }).exec()).toHaveLength(0);
+});
+
+it('MI3: inline records a paid in exactly as the dialog does', async () => {
+  const onOpenChange = vi.fn();
+  const onDone = vi.fn();
+  render(
+    <RegisterHarness db={db}>
+      {(register) => <MovementSheet inline register={register} type="paid_in" currency="EUR" onOpenChange={onOpenChange} onDone={onDone} />}
+    </RegisterHarness>,
+  );
+  fireEvent.change(screen.getByTestId('movement-amount'), { target: { value: '20' } });
+  fireEvent.change(screen.getByTestId('movement-reason'), { target: { value: 'Till top-up' } });
+  fireEvent.click(confirmButton());
+  await waitFor(async () => {
+    const rows = await db.cash_movements.find({ selector: { type: 'paid_in' } }).exec();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.toJSON()).toMatchObject({ amountMinor: 2000, reason: 'Till top-up' });
+  });
+  expect(onDone).toHaveBeenCalledWith(expect.any(String), 'paid_in', 2000);
+  expect(onOpenChange).toHaveBeenCalledWith(false);
+});
+
+it('MI4: without inline there is no Back button or inline heading', () => {
+  render(
+    <RegisterHarness db={db}>
+      {(register) => <MovementSheet register={register} type="paid_in" currency="EUR" onOpenChange={vi.fn()} />}
+    </RegisterHarness>,
+  );
+  expect(screen.queryByTestId('movement-back')).toBeNull();
+  expect(screen.queryByTestId('movement-title')).toBeNull();
+  expect(screen.getByTestId('movement-sheet')).toBeTruthy();
+});
+
+it('MI8: inline Back is disabled while the movement is recording', async () => {
+  const onOpenChange = vi.fn();
+  render(
+    <RegisterHarness db={db}>
+      {(register) => (
+        <MovementSheet
+          inline
+          register={{ ...register, actions: { ...register.actions, recordMovement: () => new Promise<never>(() => {}) } }}
+          type="paid_in"
+          currency="EUR"
+          onOpenChange={onOpenChange}
+        />
+      )}
+    </RegisterHarness>,
+  );
+  const back = () => screen.getByTestId('movement-back') as HTMLButtonElement;
+  expect(back().disabled).toBe(false);
+  fireEvent.change(screen.getByTestId('movement-amount'), { target: { value: '20' } });
+  fireEvent.change(screen.getByTestId('movement-reason'), { target: { value: 'Till top-up' } });
+  fireEvent.click(confirmButton());
+  await waitFor(() => expect(confirmButton().textContent).toBe('Recording…'));
+  expect(back().disabled).toBe(true);
+  fireEvent.click(back());
+  expect(onOpenChange).not.toHaveBeenCalled();
+});

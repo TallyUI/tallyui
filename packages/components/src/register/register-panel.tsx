@@ -57,6 +57,8 @@ export interface RegisterPanelProps {
   movementReasons?: Partial<Record<MovementType, readonly string[]>>;
   /** Passed to MovementSheet's `keypad`: Paid in / Paid out take the amount on a keypad, as v2 does. Default false. */
   movementKeypad?: boolean;
+  /** v2's Pay in / Pay out as a step inside the panel: the chosen movement's form (MovementSheet `inline`) replaces the panel body and its Back returns to the panel; the header and dismiss stay. Default false: the movement opens in its own Dialog over the panel. */
+  movementInline?: boolean;
   /** Passed to MovementSheet's `onOpenDrawer`: a recorded no-sale calls it to open the cash drawer. Without it, a no-sale only records the row. */
   onOpenDrawer?: () => void;
 }
@@ -65,6 +67,7 @@ export interface RegisterPanelProps {
  * The register's drawer panel: expected figures, cash movements with Undo, and Close register.
  * Port provenance (ADR-032 amendment 1): WCPOS `next` `3b5331b5c` `register-panel.tsx` (LEDGER
  * 54, 56, 58); `presentation="side"` follows WCPOS v2's side sheet (TallyUI#716).
+ * `movementInline` shows Pay in / Pay out / No sale as a step inside the panel, as WCPOS v2 does (TallyUI#1958).
  *
  * Leaves out (registers job c2 or a later job, per `useRegisterSession`'s own "Not ported"
  * note): refused-movement Retry and "Unsynced" (no outbox here to refuse a movement), the
@@ -73,6 +76,7 @@ export interface RegisterPanelProps {
 export function RegisterPanel({
   register, currency, registerName, open, onOpenChange, reapprove, className, presentation = 'dialog', storeName, onPrintXReport, now, openedBy, movementReasons,
   movementKeypad,
+  movementInline,
   onOpenDrawer,
 }: RegisterPanelProps) {
   const t = useT();
@@ -84,6 +88,10 @@ export function RegisterPanel({
   const { height: windowHeight } = useWindowDimensions();
   const maxHeight = Math.max(280, windowHeight - DIALOG_VERTICAL_MARGIN);
   const [movementType, setMovementType] = useState<MovementType | null>(null);
+  const step = !!movementInline && movementType !== null;
+  // A closed panel forgets its inline step, so reopening shows the overview (#2306 review). React's
+  // "adjust state when a prop changes" pattern: set during render, guarded so it settles in one pass.
+  if (movementInline && !open && movementType !== null) setMovementType(null);
   const [expanded, setExpanded] = useState(false);
   const [error, setError] = useState('');
   const attempt = async (action: () => Promise<unknown>) => {
@@ -141,8 +149,24 @@ export function RegisterPanel({
             </IconButton>
           </DialogClose>
         </View>
-        <Text testID="register-panel-sales-count">{t('register_panel.sales_this_session', { count: salesCount })}</Text>
+        {!step && <Text testID="register-panel-sales-count">{t('register_panel.sales_this_session', { count: salesCount })}</Text>}
         <ScrollView testID="register-panel-body" className="flex-1" contentContainerClassName={side ? 'gap-4' : 'gap-3'}>
+          {step && movementType ? (
+            <MovementSheet
+              inline
+              register={register}
+              type={movementType}
+              currency={currency}
+              registerName={registerName}
+              reasons={movementReasons?.[movementType]}
+              keypad={movementKeypad}
+              onOpenDrawer={onOpenDrawer}
+              onOpenChange={(value) => {
+                if (!value) setMovementType(null);
+              }}
+              onDone={() => setMovementType(null)}
+            />
+          ) : <>
           {/* Here, not in RegisterCount: a refused closure's session is already closed, and the
               panel is what still shows once a closure exists. Title and button: WCPOS v2's
               `register.approval_needed` and `register.approve` (monorepo core.json:2974-2976). */}
@@ -262,11 +286,12 @@ export function RegisterPanel({
               <Text>{t('common.close_register')}</Text>
             </Button>
           )}
+          </>}
         </ScrollView>
-        {side && (
+        {!step && side && (
           <RegisterSideFooter canPrint={!blind && !!session} onPrintXReport={onPrintXReport} canClose={!!session} onClose={closeRegister} />
         )}
-        {movementType && (
+        {!movementInline && movementType && (
           <MovementSheet
             register={register}
             type={movementType}

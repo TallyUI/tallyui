@@ -26,7 +26,7 @@
 //   out"): 'opens the last closure in Reports Closures and dismisses the register panel',
 //   'explains the closure restriction only while blind counting is enabled', 'keeps unknown
 //   report capabilities navigable, but hides blind amounts (%j)'.
-import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { ApprovalNeeded, DrawerTerms, RegisterSession } from '@tallyui/pos';
 import { closeSession, writeClosure } from '@tallyui/pos';
@@ -845,4 +845,87 @@ it('LC6 shows no last-closure row before any closure', async () => {
   await renderPanel();
   await screen.findByTestId('register-panel-body');
   expect(screen.queryByTestId('register-panel-last-closure')).toBeNull();
+});
+
+it('MI5: movementInline shows Paid in as a step inside the panel body, and Back returns', async () => {
+  render(
+    <RegisterHarness db={db}>
+      {(register) => <RegisterPanel register={register} currency="EUR" registerName="Front" open onOpenChange={vi.fn()} movementInline />}
+    </RegisterHarness>,
+  );
+  fireEvent.click(await screen.findByTestId('register-panel-paid-in'));
+  expect(within(screen.getByTestId('register-panel-body')).getByTestId('movement-sheet')).toBeTruthy();
+  expect(screen.queryByTestId('register-panel-paid-out')).toBeNull();
+  expect(screen.queryByTestId('register-panel-sales-count')).toBeNull();
+  expect(screen.getByTestId('register-panel-dismiss')).toBeTruthy();
+  fireEvent.click(screen.getByTestId('movement-back'));
+  expect(screen.queryByTestId('movement-sheet')).toBeNull();
+  expect(screen.getByTestId('register-panel-paid-out')).toBeTruthy();
+  expect(screen.getByTestId('register-panel-sales-count')).toBeTruthy();
+});
+
+it('MI6: side presentation hides the footer during the step and records the movement', async () => {
+  await renderSide({ movementInline: true });
+  expect(screen.getByTestId('register-panel-footer')).toBeTruthy();
+  fireEvent.click(screen.getByTestId('register-panel-paid-in'));
+  expect(screen.queryByTestId('register-panel-footer')).toBeNull();
+  expect(within(screen.getByTestId('register-panel-body')).getByTestId('movement-sheet')).toBeTruthy();
+  fireEvent.change(screen.getByTestId('movement-amount'), { target: { value: '5' } });
+  fireEvent.change(screen.getByTestId('movement-reason'), { target: { value: 'Change' } });
+  fireEvent.click(confirmButton());
+  await waitFor(() => expect(screen.queryByTestId('movement-sheet')).toBeNull());
+  expect(screen.getByTestId('register-panel-footer')).toBeTruthy();
+  expect(screen.getByTestId('register-panel-paid-in')).toBeTruthy();
+  expect(await db.cash_movements.find({ selector: { type: 'paid_in', reason: 'Change', amountMinor: 500 } }).exec()).toHaveLength(1);
+});
+
+it('MI7: without movementInline the movement opens over the panel body, which stays drawn', async () => {
+  await renderPanel();
+  fireEvent.click(screen.getByTestId('register-panel-paid-in'));
+  expect(screen.getByTestId('movement-sheet')).toBeTruthy();
+  expect(screen.queryByTestId('movement-back')).toBeNull();
+  expect(screen.getByTestId('register-panel-paid-out')).toBeTruthy();
+  expect(screen.getByTestId('register-panel-sales-count')).toBeTruthy();
+});
+
+it('MI9: closing the panel mid-step and reopening it shows the overview, not the step', async () => {
+  const ui = (open: boolean) => (
+    <RegisterHarness db={db}>
+      {(register) => <RegisterPanel register={register} currency="EUR" registerName="Front" open={open} onOpenChange={vi.fn()} movementInline />}
+    </RegisterHarness>
+  );
+  const { rerender } = render(ui(true));
+  fireEvent.click(await screen.findByTestId('register-panel-paid-out'));
+  expect(screen.getByTestId('movement-sheet')).toBeTruthy();
+  rerender(ui(false));
+  rerender(ui(true));
+  expect(await screen.findByTestId('register-panel-paid-in')).toBeTruthy();
+  expect(screen.queryByTestId('movement-sheet')).toBeNull();
+});
+
+it('MI10: an inline no sale calls onOpenDrawer once and returns to the panel', async () => {
+  const onOpenDrawer = vi.fn();
+  render(
+    <RegisterHarness db={db}>
+      {(register) => <RegisterPanel register={register} currency="EUR" registerName="Front" open onOpenChange={vi.fn()} movementInline onOpenDrawer={onOpenDrawer} />}
+    </RegisterHarness>,
+  );
+  fireEvent.click(await screen.findByTestId('register-panel-no-sale'));
+  fireEvent.change(screen.getByTestId('movement-reason'), { target: { value: 'Wrong change' } });
+  fireEvent.click(confirmButton());
+  await waitFor(() => expect(onOpenDrawer).toHaveBeenCalledTimes(1));
+  await waitFor(() => expect(screen.queryByTestId('movement-sheet')).toBeNull());
+  expect(screen.getByTestId('register-panel-paid-in')).toBeTruthy();
+});
+
+it('MI11: the inline step uses movementReasons and movementKeypad', async () => {
+  render(
+    <RegisterHarness db={db}>
+      {(register) => <RegisterPanel register={register} currency="EUR" registerName="Front" open onOpenChange={vi.fn()} movementInline movementKeypad movementReasons={{ paid_in: ['Till top-up'] }} />}
+    </RegisterHarness>,
+  );
+  fireEvent.click(await screen.findByTestId('register-panel-paid-in'));
+  const body = within(screen.getByTestId('register-panel-body'));
+  expect(body.getByTestId('movement-keypad')).toBeTruthy();
+  expect(body.getByTestId('movement-reason-till-top-up')).toBeTruthy();
 });

@@ -64,6 +64,8 @@ export interface MovementSheetProps {
   reasons?: readonly string[];
   /** v2's Pay in / Pay out: a keypad under the amount field edits the same amount (the field still takes typing). Ignored for a no-sale. Default false. */
   keypad?: boolean;
+  /** v2's Pay in / Pay out step: the form is drawn in place inside its host (RegisterPanel's `movementInline`), not in its own Dialog, with a Back button that calls `onOpenChange(false)`. Default false. */
+  inline?: boolean;
 }
 
 /**
@@ -77,8 +79,9 @@ export interface MovementSheetProps {
  * where a blind cashier sees only the register name, and the amount field carries the currency symbol.
  * A paid out that takes a known drawer below zero warns, tones the after-figure bad, and needs a second press; editing the amount disarms it (v2 monorepo#3617).
  * The second press is armed only for the after-figure the cashier saw; a drawer change requires arming again.
+ * With `inline`, the same form is drawn in place (no Dialog) under a Back button, for a host that shows it as a step, as v2's register panel does.
  */
-export function MovementSheet({ register, type, currency, registerName, onDone, onOpenChange, onOpenDrawer, reasons, keypad }: MovementSheetProps) {
+export function MovementSheet({ register, type, currency, registerName, onDone, onOpenChange, onOpenDrawer, reasons, keypad, inline }: MovementSheetProps) {
   const t = useT();
   const amountQuestion = type === 'paid_out' ? t('register.amount_question_paid_out') : t('register.amount_question_paid_in');
   const currencySymbol = useCurrencySymbol();
@@ -158,11 +161,8 @@ export function MovementSheet({ register, type, currency, registerName, onDone, 
       setBusy(false);
     }
   };
-  return (
-    <Dialog open onOpenChange={onOpenChange}>
-      <DialogContent testID="movement-sheet">
-        <DialogTitle>{t(LABEL_KEYS[type])}</DialogTitle>
-        {!!drawerLine.length && <DialogDescription testID="movement-drawer-line">{drawerLine}</DialogDescription>}
+  const body = (
+    <>
         {type !== 'no_sale' && (
           <>
             <Label testID="movement-amount-label" nativeID={AMOUNT_LABEL_ID}>
@@ -239,6 +239,26 @@ export function MovementSheet({ register, type, currency, registerName, onDone, 
         <Button testID="movement-confirm" disabled={!!invalid || busy} onPress={confirm}>
           <Text>{busy ? t('movement_sheet.recording') : verb}</Text>
         </Button>
+    </>
+  );
+  if (inline) return (
+    <View testID="movement-sheet" className="gap-3">
+      <View className="flex-row items-center gap-2">
+        <Button testID="movement-back" variant="ghost" className="min-h-11" disabled={busy} onPress={() => onOpenChange(false)}>
+          <Text>{t('common.back')}</Text>
+        </Button>
+        <Text testID="movement-title" role="heading" aria-level={3} className="text-lg font-semibold text-foreground">{t(LABEL_KEYS[type])}</Text>
+      </View>
+      {!!drawerLine.length && <Text testID="movement-drawer-line" className="text-sm text-muted-foreground">{drawerLine}</Text>}
+      {body}
+    </View>
+  );
+  return (
+    <Dialog open onOpenChange={onOpenChange}>
+      <DialogContent testID="movement-sheet">
+        <DialogTitle>{t(LABEL_KEYS[type])}</DialogTitle>
+        {!!drawerLine.length && <DialogDescription testID="movement-drawer-line">{drawerLine}</DialogDescription>}
+        {body}
       </DialogContent>
     </Dialog>
   );
