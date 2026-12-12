@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { PanResponder, Platform, View, type AccessibilityActionEvent, type LayoutChangeEvent, type PanResponderInstance } from 'react-native';
 import { cn } from '@tallyui/theme';
 
@@ -23,7 +23,8 @@ export function useColumnWidths(ids: readonly string[]) {
   const range = (id: string) => {
     if (id === last || !measured[id] || !measured[last]) return null;
     const now = widths[id] ?? measured[id];
-    return { now, min: MIN_COLUMN_WIDTH, max: Math.max(MIN_COLUMN_WIDTH, now + measured[last] - MIN_COLUMN_WIDTH) };
+    // When the last column is below its minimum, widening must not shrink this column.
+    return { now, min: MIN_COLUMN_WIDTH, max: Math.max(MIN_COLUMN_WIDTH, now, now + measured[last] - MIN_COLUMN_WIDTH) };
   };
   const resize = (id: string, width: number) => setWidths((prev) => {
     const next: Record<string, number> = {};
@@ -44,16 +45,19 @@ export function ColumnResizeHandle({ label, range, onResize, onDragChange, testI
 }) {
   const web = Platform.OS === 'web';
   const [dragging, setDragging] = useState(false);
-  const drag = useRef({ range, onResize, onDragChange, base: 0, min: 0, max: 0 });
+  const drag = useRef({ range, onResize, onDragChange, active: false, base: 0, min: 0, max: 0 });
   Object.assign(drag.current, { range, onResize, onDragChange });
-  const finish = () => { setDragging(false); drag.current.onDragChange?.(false); };
+  useEffect(() => () => {
+    if (drag.current.active) drag.current.onDragChange?.(false);
+  }, []);
+  const finish = () => { drag.current.active = false; setDragging(false); drag.current.onDragChange?.(false); };
   const pan = useRef<PanResponderInstance | null>(null);
   pan.current ??= PanResponder.create({
     onStartShouldSetPanResponder: () => drag.current.range !== null,
     onMoveShouldSetPanResponder: () => drag.current.range !== null,
     onPanResponderGrant: () => {
       const current = drag.current.range!;
-      Object.assign(drag.current, { base: current.now, min: current.min, max: current.max });
+      Object.assign(drag.current, { active: true, base: current.now, min: current.min, max: current.max });
       setDragging(true);
       drag.current.onDragChange?.(true);
     },

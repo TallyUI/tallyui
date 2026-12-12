@@ -67,7 +67,7 @@ Each column has a stable `id`, a `header` label and a `render(doc)` function. Op
 
 Heads are one line and 36 px tall; cells are padded `px-3 py-1.5`, WCPOS v2's table.
 
-With `resizableColumns`, drag the handle on each header's right edge, or focus it and press the left or right arrow key to move it 16 px per step. The minimum width is 64 px. The last column has no handle and takes the space left over. As in WCPOS v2, widths are not saved.
+With `resizableColumns`, drag a header's right-edge handle, or focus it and press the left or right arrow key to move it 16 px per step. The minimum width is 64 px. A column with `resizable: false` gets no handle; the Products screen sets this on its image column. The last column has no handle and takes the space left over. As in WCPOS v2, widths are not saved.
 
 `defaultProductColumns(traits, context?, { currencySymbol, t }?)` builds the six default columns. `useDefaultProductColumns({ currencySymbol }?)` memoises them from the provider and requires a `ConnectorProvider`. Pass `t` (from `useT()`) in the options to translate the headers; without it they are English. The hook passes it for you, and a `ProductTable` with no `columns` translates its own default headers.
 

@@ -52,7 +52,7 @@ export function productsScreenColumns(
   const t = options?.t ?? ((key: keyof typeof en) => en[key]);
   const edit = options?.edit;
   const columns: ProductTableColumn[] = [
-    { id: 'image', header: t('common.image'), hideHeader: true, flex: 0.6,
+    { id: 'image', header: t('common.image'), hideHeader: true, flex: 0.6, resizable: false,
       render: (doc) => <ProductImage doc={doc} size={IMAGE_SIZE} showPlaceholder className="rounded-md" /> },
     { id: 'name', header: t('common.product'), flex: 3, render: (doc) => {
       const count = traits.getVariantCount(doc);

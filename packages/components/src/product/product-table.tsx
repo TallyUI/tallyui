@@ -55,6 +55,8 @@ export interface ProductTableColumn<Doc = any> {
   sortValue?: (doc: Doc) => ProductSortValue;
   /** Flex weight of the column; default 1. */
   flex?: number;
+  /** With `resizableColumns`, false draws no resize handle on this column (a thumbnail with a fixed size). Default true. */
+  resizable?: boolean;
 }
 
 // The web keydown fields the selectable row reads.
@@ -196,7 +198,7 @@ export function ProductTable({
                 <TableHead key={column.id} style={columnStyle(column)} testID={'product-table-head-' + column.id}
                   onLayout={resizableColumns ? columnWidths.onHeadLayout(column.id) : undefined}
                   className={cn('h-9 justify-center px-3 py-0', column.align && ALIGN[column.align])}
-                  aria-label={column.hideHeader ? column.header : undefined}
+                  aria-label={column.hideHeader || resizableColumns ? column.header : undefined}
                   {...(column.sortValue ? { 'aria-sort': activeSort?.field === column.id
                     ? (activeSort.dir === 'asc' ? 'ascending' : 'descending') : 'none' } : {})}>
                   {column.sortValue ? (
@@ -214,7 +216,7 @@ export function ProductTable({
                       </View>
                     </Pressable>
                   ) : <Text numberOfLines={1}>{column.hideHeader ? '' : column.header}</Text>}
-                  {resizableColumns && column.id !== ids[ids.length - 1] ? <ColumnResizeHandle
+                  {resizableColumns && column.resizable !== false && column.id !== ids[ids.length - 1] ? <ColumnResizeHandle
                     testID={'product-table-resize-' + column.id} label={t('pos_products.resize_column', { column: column.header })}
                     range={columnWidths.range(column.id)} onResize={(width) => columnWidths.resize(column.id, width)}
                     onDragChange={setResizing} /> : null}

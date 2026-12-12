@@ -1,8 +1,15 @@
+import type { ComponentProps } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { PanResponder, Text, type AccessibilityActionEvent, type GestureResponderEvent,
   type PanResponderCallbacks, type PanResponderGestureState } from 'react-native';
 import { ProductTable, type ProductTableProps } from '../product/product-table';
+
+vi.mock('react-native', async (importOriginal) => {
+  const rn = await importOriginal<typeof import('react-native')>();
+  return { ...rn, View: (props: ComponentProps<typeof rn.View>) =>
+    <rn.View {...props} dataSet={{ ...props.dataSet, class: props.className ?? '' }} /> };
+});
 
 const items = [{ id: 'p1' }, { id: 'p2' }];
 const renderDoc = (doc: { id: string }) => <Text>{doc.id}</Text>;
@@ -128,4 +135,39 @@ it('C10: skeleton cells follow the same widths as the heads', () => {
     const cells = within(row).getAllByRole('cell');
     expect(cells.map((cell) => cell.style.width)).toEqual(['240px', '100px', '']);
   }
+});
+
+it('C11: a narrow last column does not make ArrowRight shrink the current column', () => {
+  table();
+  act(() => {
+    for (const [id, width] of Object.entries({ a: 200, b: 100, c: 40 })) {
+      const node = head(id) as HTMLElement & { __reactLayoutHandler: (event: unknown) => void };
+      node.__reactLayoutHandler({ nativeEvent: { layout: { width } } });
+    }
+  });
+  expect(handle().getAttribute('aria-valuenow')).toBe('200');
+  expect(Number(handle().getAttribute('aria-valuemax'))).toBeGreaterThanOrEqual(200);
+  press('ArrowRight');
+  expect(['', '200px']).toContain(head('a').style.width);
+});
+
+it('C12: a resizable columnheader is named by its header alone', () => {
+  table();
+  const first = screen.getAllByRole('columnheader')[0];
+  expect(first.getAttribute('aria-label')).toBe('Alpha');
+  expect(screen.getByRole('columnheader', { name: 'Alpha' })).toBe(first);
+});
+
+it('C13: a column can opt out of its resize handle', () => {
+  table({ columns: [{ ...columns[0], resizable: false }, columns[1], columns[2]] });
+  expect(screen.queryByTestId('product-table-resize-a')).toBeNull();
+  expect(screen.getByTestId('product-table-resize-b')).toBeTruthy();
+});
+
+it('C14: removing the active handle restores table text selection', () => {
+  const { container, rerender } = table(); layout(); grant();
+  const selector = '[data-class~="web:select-none"]';
+  expect(container.querySelector(selector)).toBe(screen.getByRole('table'));
+  rerender(<ProductTable items={items} columns={[columns[1], columns[2]]} resizableColumns />);
+  expect(container.querySelector(selector)).toBeNull();
 });
