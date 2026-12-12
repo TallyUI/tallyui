@@ -153,6 +153,20 @@ function draft(wrap: (node: ReactNode) => ReactNode) {
 }
 
 describe('receipt label-value separator', () => {
+  const referenced: ReceiptData = { ...base, payments: [{ method: 'cash', amountMinor: 900, reference: 'TX-9' }] };
+
+  it('the payment reference reads its order from the catalogue', () => {
+    render(<I18nProvider locale="fr" resources={{ fr: { 'receipt.amount_reference': '{reference} — {amount}' } }}>
+      <Receipt receipt={referenced} newSale={none} />
+    </I18nProvider>);
+    expect(screen.getByText(`TX-9 — ${usd(900)}`)).toBeTruthy();
+  });
+
+  it('the payment reference without a provider', () => {
+    render(<Receipt receipt={referenced} newSale={none} />);
+    expect(screen.getByText(`${usd(900)} · TX-9`)).toBeTruthy();
+  });
+
   it('uses the English separator without a provider', () => {
     render(<Receipt receipt={pairs} newSale={none} />);
     expect(screen.getByTestId('receipt-customer-tax-id').textContent).toBe('VAT: FR123');
