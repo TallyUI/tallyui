@@ -1,6 +1,8 @@
-export function chordKeycaps(chord: string, mac: boolean): string[] {
+export type KeycapNames = { Alt: string; Ctrl: string; Shift: string; Meta: string };
+
+export function chordKeycaps(chord: string, mac: boolean, names: KeycapNames = { Alt: 'Alt', Ctrl: 'Ctrl', Shift: 'Shift', Meta: 'Meta' }): string[] {
   const labels: Record<string, string> = {
-    Alt: mac ? '⌥' : 'Alt', Ctrl: mac ? '⌃' : 'Ctrl', Shift: mac ? '⇧' : 'Shift', Meta: mac ? '⌘' : 'Meta',
+    Alt: mac ? '⌥' : names.Alt, Ctrl: mac ? '⌃' : names.Ctrl, Shift: mac ? '⇧' : names.Shift, Meta: mac ? '⌘' : names.Meta,
     ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓', Slash: '/',
   };
   return chord.split('+').map(key => Object.hasOwn(labels, key) ? labels[key] : key);

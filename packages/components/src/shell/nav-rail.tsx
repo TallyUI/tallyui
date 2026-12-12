@@ -42,7 +42,7 @@ export function NavRail({ items, activeId, onNavigate, footer, className, testID
           pointerEvents="none"
           className="absolute left-full top-2 z-50 ml-3 rounded-md border border-border bg-popover px-3 py-1.5 shadow-md"
         >
-          <Text className="text-sm text-popover-foreground" numberOfLines={1}>{navItemLabel(item)}</Text>
+          <Text className="text-sm text-popover-foreground" numberOfLines={1}>{navItemLabel(item, t)}</Text>
         </View>
       )}
     </View>
