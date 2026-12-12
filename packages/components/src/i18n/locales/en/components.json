@@ -151,6 +151,7 @@
 	"closure_sheet.print_z": "Print the Z report",
 	"closure_sheet.print_closure": "Print closure",
 	"closure_sheet.title_written": "Closure #{number} written",
+	"closure_sheet.drawer": "Drawer",
 	"recount_sheet.title": "Recount",
 	"recount_sheet.reason": "Reason for recount",
 	"recount_sheet.reason_too_long": "Keep the reason to 500 characters",
