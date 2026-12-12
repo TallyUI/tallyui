@@ -217,12 +217,12 @@ export function RegisterPanel({
           )}
           {!side && !blind && terms?.cardsToCheck && terms.cardsToCheck.count > 0 && (
             <View testID="register-panel-cards-to-check" className="min-h-11 flex-row items-center justify-between">
-              <Text>{`${t('register_panel.cards_to_check')} · ${terms.cardsToCheck.count}`}</Text>
+              <Text>{t('register.label_count', { label: t('register_panel.cards_to_check'), number: terms.cardsToCheck.count })}</Text>
               <Text className="tabular-nums">{formatMoney({ amount: terms.cardsToCheck.amountMinor, currency })}</Text>
             </View>
           )}
           {!side && !blind && terms?.terminalRefundsOwed && terms.terminalRefundsOwed.count > 0 && <View testID="register-panel-terminal-refunds-owed" className="min-h-11 flex-row items-center justify-between">
-            <Text>{`${t('register_panel.refunds_owed')} · ${terms.terminalRefundsOwed.count}`}</Text>
+            <Text>{t('register.label_count', { label: t('register_panel.refunds_owed'), number: terms.terminalRefundsOwed.count })}</Text>
             <Text className="tabular-nums">{formatMoney({ amount: terms.terminalRefundsOwed.amountMinor, currency })}</Text></View>}
           <Button
             testID="register-panel-movements"
@@ -233,11 +233,11 @@ export function RegisterPanel({
             <Text>{t('register_panel.paid_in_out')}</Text>
           </Button>
           {expanded &&
-            activeMovements.map((row) => (
-              <View key={row.id} className="min-h-11 flex-row items-center gap-2">
+            activeMovements.map((row) => {
+              const type = row.type === 'paid_in' ? t('register.paid_in') : row.type === 'paid_out' ? t('register.paid_out') : t('register.no_sale');
+              return <View key={row.id} className="min-h-11 flex-row items-center gap-2">
                 <Text testID={`movement-row-${row.id}`} className="flex-1">
-                  {row.type === 'paid_in' ? t('register.paid_in') : row.type === 'paid_out' ? t('register.paid_out') : t('register.no_sale')}
-                  {!blind ? ` · ${formatMoney({ amount: row.amountMinor, currency })} · ${row.reason}` : ''}
+                  {blind ? type : t('register_panel.movement_line', { type, amount: formatMoney({ amount: row.amountMinor, currency }), reason: row.reason })}
                 </Text>
                 <Button
                   variant="ghost"
@@ -248,8 +248,8 @@ export function RegisterPanel({
                 >
                   <Text>{t('register_panel.undo')}</Text>
                 </Button>
-              </View>
-            ))}
+              </View>;
+            })}
           {!!error && <Text className="text-destructive">{error}</Text>}
           {lastClosure && (
             <View testID="register-panel-last-closure" className="min-h-11 flex-row items-center justify-between gap-2 border-t border-border pt-3">

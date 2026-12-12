@@ -181,12 +181,12 @@ export function ClosureSheet({ register, currency, onPrint, onDone }: ClosureShe
             })}
             {cardsToCheck && cardsToCheck.count > 0 && (
               <View testID="closure-cards-to-check" className="flex-row justify-between">
-                <Text>{`${t('register_panel.cards_to_check')} · ${cardsToCheck.count}`}</Text>
+                <Text>{t('register.label_count', { label: t('register_panel.cards_to_check'), number: cardsToCheck.count })}</Text>
                 <Text>{formatMoney({ amount: cardsToCheck.amountMinor, currency })}</Text>
               </View>
             )}
             {terminalRefundsOwed && terminalRefundsOwed.count > 0 && <View testID="closure-terminal-refunds-owed" className="flex-row justify-between">
-              <Text>{`${t('register_panel.refunds_owed')} · ${terminalRefundsOwed.count}`}</Text>
+              <Text>{t('register.label_count', { label: t('register_panel.refunds_owed'), number: terminalRefundsOwed.count })}</Text>
               <Text>{formatMoney({ amount: terminalRefundsOwed.amountMinor, currency })}</Text></View>}
           </View>
         )}

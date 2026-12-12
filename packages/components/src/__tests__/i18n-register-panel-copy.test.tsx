@@ -15,6 +15,7 @@ const fr = { fr: {
   'register.paid_in': 'Entrée d’espèces',
   'register.paid_out': 'Sortie d’espèces',
   'register.no_sale': 'Sans vente',
+  'register.label_count': '{label} ({number})',
   'register_panel.register': 'Caisse',
   'register_panel.close_panel': 'Fermer le panneau',
   'register_panel.sales_this_session_one': '{count} vente cette session',
@@ -27,6 +28,7 @@ const fr = { fr: {
   'register_panel.cards_to_check': 'Paiements par carte à vérifier',
   'register_panel.refunds_owed': 'Remboursements dus',
   'register_panel.paid_in_out': 'Entrées / sorties',
+  'register_panel.movement_line': '{type} : {amount} ({reason})',
   'register_panel.undo': 'Annuler',
   'register_side.closed_at': 'fermée à {time}',
   'register_side.open_since': 'ouverte depuis {time}',
@@ -102,12 +104,12 @@ describe('register views in French', () => {
     for (const name of ['Entrée d’espèces', 'Sortie d’espèces', 'Sans vente', 'Fermer la caisse', 'Approuver']) {
       expect(button(name)).toBeTruthy();
     }
-    for (const label of ['Montant attendu dans le tiroir', 'Autres moyens de paiement', 'Paiements par carte à vérifier · 7',
-      'Remboursements dus · 8', 'Approbation requise', 'Le magasin a refusé la validation de cette clôture. Un responsable doit la valider à nouveau.']) {
+    for (const label of ['Montant attendu dans le tiroir', 'Autres moyens de paiement', 'Paiements par carte à vérifier (7)',
+      'Remboursements dus (8)', 'Approbation requise', 'Le magasin a refusé la validation de cette clôture. Un responsable doit la valider à nouveau.']) {
       expect(screen.getByText(label)).toBeTruthy();
     }
     fireEvent.click(button('Entrées / sorties'));
-    expect(screen.getByTestId(`movement-row-${movement.id}`).textContent).toBe('Sortie d’espèces · €7.00 · Milk');
+    expect(screen.getByTestId(`movement-row-${movement.id}`).textContent).toBe('Sortie d’espèces : €7.00 (Milk)');
     expect(button('Annuler')).toBe(screen.getByTestId(`movement-void-${movement.id}`));
     await seedSale('sale-2');
     expect(await screen.findByText('2 ventes cette session')).toBe(screen.getByTestId('register-panel-sales-count'));
@@ -168,11 +170,11 @@ it('describes a closed session with its age and named opener', () => {
 
 it('labels every visible ledger row and its count', () => {
   render(<RegisterSideLedger terms={terms} blind={false} currency="EUR" />, { wrapper });
-  expect(screen.getByText('Carte · 1')).toBeTruthy();
+  expect(screen.getByText('Carte (1)')).toBeTruthy();
   fireEvent.click(screen.getByTestId('register-panel-expected'));
-  for (const label of ['Fonds de caisse', 'Ventes en espèces · 1', 'Remboursements en espèces · 2', 'Remboursements tardifs · 3',
-    'Entrée d’espèces · 4', 'Sortie d’espèces · 5', 'Sans vente · 6', 'Montant attendu dans le tiroir', 'Autres moyens de paiement',
-    'Paiements par carte à vérifier · 7', 'Remboursements dus · 8']) {
+  for (const label of ['Fonds de caisse', 'Ventes en espèces (1)', 'Remboursements en espèces (2)', 'Remboursements tardifs (3)',
+    'Entrée d’espèces (4)', 'Sortie d’espèces (5)', 'Sans vente (6)', 'Montant attendu dans le tiroir', 'Autres moyens de paiement',
+    'Paiements par carte à vérifier (7)', 'Remboursements dus (8)']) {
     expect(screen.getByText(label)).toBeTruthy();
   }
 });
