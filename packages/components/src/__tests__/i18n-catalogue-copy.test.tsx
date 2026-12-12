@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ConnectorProvider } from '@tallyui/core';
@@ -201,7 +201,7 @@ describe('catalogue copy catalogue', () => {
 describe('a French catalogue reaches each catalogue component', () => {
   it('Catalogue with no products says catalogue_empty', () => {
     render(french(<Catalogue {...props} products={[]} lastSyncedAt={synced} />));
-    expect(screen.getByText('Aucun produit pour le moment.')).toBeTruthy();
+    expect(within(screen.getByTestId('catalogue-empty')).getByText('Aucun produit pour le moment.')).toBeTruthy();
     expect(screen.queryByText('No products yet.')).toBeNull();
   });
 
@@ -214,7 +214,7 @@ describe('a French catalogue reaches each catalogue component', () => {
   it('Catalogue with a query that matches nothing names the query', () => {
     render(french(connected(<Catalogue {...props} products={products} lastSyncedAt={synced} />)));
     fireEvent.change(searchbox(), { target: { value: 'zzz ' } });
-    expect(screen.getByText('Aucun produit ne correspond à « zzz ».')).toBeTruthy();
+    expect(within(screen.getByTestId('catalogue-empty')).getByText('Aucun produit ne correspond à « zzz ».')).toBeTruthy();
   });
 
   it("Catalogue's search placeholder", () => {

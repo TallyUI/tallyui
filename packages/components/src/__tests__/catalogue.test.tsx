@@ -377,7 +377,7 @@ describe('Catalogue', () => {
     fireEvent.keyDown(input, { key: 'Enter' });
     expect(onSelect).not.toHaveBeenCalled();
     expect(input.value).toBe('missing');
-    expect(screen.getByText('No products match "missing".')).toBeTruthy();
+    expect(within(screen.getByTestId('catalogue-empty')).getByText('No products match "missing".')).toBeTruthy();
   });
   it('selects a single variant by tapping its product', () => {
     const { onSelect } = mount();
@@ -438,7 +438,7 @@ describe('Catalogue', () => {
   });
   it('shows an empty catalogue', () => {
     mount([], new Date('2026-10-06T10:00:00Z'));
-    expect(screen.getByText('No products yet.')).toBeTruthy();
+    expect(within(screen.getByTestId('catalogue-empty')).getByText('No products yet.')).toBeTruthy();
   });
   it('says Loading products… on an empty grid before the first sync completes', () => {
     mount([]);
@@ -447,11 +447,11 @@ describe('Catalogue', () => {
   });
   it('a loading={false} override shows No products yet. even without a sync', () => {
     render(<Catalogue products={[]} traits={traits} currency="EUR" onSelect={vi.fn()} lastSyncedAt={null} loading={false} />);
-    expect(screen.getByText('No products yet.')).toBeTruthy();
+    expect(within(screen.getByTestId('catalogue-empty')).getByText('No products yet.')).toBeTruthy();
   });
   it('shows No products yet. after a failed first pull', () => {
     render(<Catalogue products={[]} traits={traits} currency="EUR" onSelect={vi.fn()} lastSyncedAt={null} pullError={new Error('offline')} />);
-    expect(screen.getByText('No products yet.')).toBeTruthy();
+    expect(within(screen.getByTestId('catalogue-empty')).getByText('No products yet.')).toBeTruthy();
     expect(screen.queryByText('Loading products…')).toBeNull();
   });
   it('still says Loading products… before the first sync with a null pullError', () => {
@@ -478,10 +478,10 @@ describe('Catalogue', () => {
     const props = { products: [], traits, currency: 'EUR', onSelect: vi.fn(), lastSyncedAt: null };
     const view = render(<Catalogue {...props} loading={false} />);
     expect(screen.queryByTestId('catalogue-loading')).toBeNull();
-    expect(screen.getByText('No products yet.')).toBeTruthy();
+    expect(within(screen.getByTestId('catalogue-empty')).getByText('No products yet.')).toBeTruthy();
     view.rerender(<Catalogue {...props} pullError={new Error('offline')} />);
     expect(screen.queryByTestId('catalogue-loading')).toBeNull();
-    expect(screen.getByText('No products yet.')).toBeTruthy();
+    expect(within(screen.getByTestId('catalogue-empty')).getByText('No products yet.')).toBeTruthy();
   });
   it('the table view draws the header and skeleton rows while loading', () => {
     render(
@@ -497,7 +497,7 @@ describe('Catalogue', () => {
   it('still shows the no-match message while loading', () => {
     const { input } = mount([]);
     fireEvent.change(input, { target: { value: 'missing' } });
-    expect(screen.getByText('No products match "missing".')).toBeTruthy();
+    expect(within(screen.getByTestId('catalogue-empty')).getByText('No products match "missing".')).toBeTruthy();
   });
   it('renders a stock badge on every tile from the tile\'s own (already-overlaid) product, without an "as of"', () => {
     const soldOut = { id: 'boots', title: 'Green Boots', status: 'published', variants: [
@@ -694,7 +694,7 @@ describe('Catalogue category nav', () => {
   it('ignores a stored category while the nav is hidden', () => {
     render(<Catalogue {...props} products={[]} categories={[{ id: 'pcat_bags', name: 'Bags' }]}
       loadViewState={() => ({ categoryId: 'pcat_bags' })} loading={false} />);
-    expect(screen.getByText('No products yet.')).toBeTruthy();
+    expect(within(screen.getByTestId('catalogue-empty')).getByText('No products yet.')).toBeTruthy();
     expect(screen.queryByText('No products in Bags.')).toBeNull();
 
     cleanup();
@@ -732,7 +732,7 @@ describe('Catalogue category nav', () => {
     fireEvent.click(screen.getByTestId('category-pcat_hats'));
     fireEvent.change(screen.getByPlaceholderText('Search or scan barcode / SKU'), { target: { value: 'Shirt' } });
     expect(screen.queryAllByTestId(/^product-tile-/)).toHaveLength(0);
-    expect(screen.getByText('No products match "Shirt".')).toBeTruthy();
+    expect(within(screen.getByTestId('catalogue-empty')).getByText('No products match "Shirt".')).toBeTruthy();
   });
 
   it('shows all products for a missing stored category and only reports the load', async () => {
@@ -752,7 +752,7 @@ describe('Catalogue category nav', () => {
       .toEqual(['All products', 'Bags']);
     fireEvent.click(screen.getByTestId('category-pcat_bags'));
     expect(screen.queryAllByTestId(/^product-tile-/)).toHaveLength(0);
-    expect(screen.getByText('No products in Bags.')).toBeTruthy();
+    expect(within(screen.getByTestId('catalogue-empty')).getByText('No products in Bags.')).toBeTruthy();
   });
 
   it('leaves supplied items as given and reports the chosen category', () => {
@@ -1203,18 +1203,18 @@ describe('Catalogue with app-filtered items', () => {
 
   it('names the picked filters when only items is empty', () => {
     render(<Catalogue {...props} items={[]} />);
-    expect(screen.getByText('No products match the picked filters.')).toBeTruthy();
+    expect(within(screen.getByTestId('catalogue-empty')).getByText('No products match the picked filters.')).toBeTruthy();
   });
 
   it('names the typed query instead of the picked filters', () => {
     render(<Catalogue {...props} items={[]} />);
     fireEvent.change(screen.getByPlaceholderText('Search or scan barcode / SKU'), { target: { value: 'hat' } });
-    expect(screen.getByText('No products match "hat".')).toBeTruthy();
+    expect(within(screen.getByTestId('catalogue-empty')).getByText('No products match "hat".')).toBeTruthy();
   });
 
   it('says there are no products yet when products and items are empty', () => {
     render(<Catalogue {...props} products={[]} items={[]} />);
-    expect(screen.getByText('No products yet.')).toBeTruthy();
+    expect(within(screen.getByTestId('catalogue-empty')).getByText('No products yet.')).toBeTruthy();
   });
 
   it('shows the loading state before the picked filters message', () => {

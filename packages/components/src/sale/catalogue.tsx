@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react';
-import { Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { AccessibilityInfo, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { cn } from '@tallyui/theme';
 import { resolvePrice, useProductStock, useStockOverlaid, useStockOverlayAsOf, type ProductTraits, type ProductCategory, type VariantSummary } from '@tallyui/core';
 import { catalogueEntries, findEntryByCode, searchProducts, variantPriceLabel, sortProducts, productSortValue, PRODUCT_SORT_FIELDS,
@@ -346,9 +346,10 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
   const stockAsOf = laterOf(laterOf(lastStockCheckAt, validOverlayAsOf), lastSyncedAt);
   const t = useT();
   const header = useRef<View>(null);
-  useShortcut('sale.search', () => {
-    (header.current as unknown as HTMLElement | null)?.querySelector<HTMLElement>('[role="searchbox"]')?.focus();
-  });
+  function focusSearch() {
+    if (Platform.OS === 'web') (header.current as unknown as HTMLElement | null)?.querySelector<HTMLElement>('[role="searchbox"]')?.focus();
+  }
+  useShortcut('sale.search', focusSearch);
   // draft is the input's text; query is the committed search, searchDebounceMs after the last keystroke.
   const [draft, setDraft] = useState(queryProp ?? '');
   const [query, setQuery] = useState(queryProp ?? '');
@@ -639,6 +640,10 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
   // Where the text would say "Loading products…", v2 holds the screen in the shape of what is coming; the words stay
   // as the accessible label.
   const showLoading = isLoading && emptyCase === 'other' && !activeCategory;
+  const emptyAnnouncement = !showLoading && results.length === 0 ? emptyText : '';
+  useEffect(() => {
+    if (emptyAnnouncement && Platform.OS === 'ios') AccessibilityInfo.announceForAccessibility(emptyAnnouncement);
+  }, [emptyAnnouncement]);
   const poster = tileLayout === 'poster';
   // A poster row is a square the column's width, less the loading container's 8 px of horizontal padding (its p-1);
   // before the first layout (width 0) the card's row stands in.
@@ -668,6 +673,7 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
   function clearSearch() {
     clearTimeout(pendingQuery.current);
     setDraft(''); setQuery(''); reportQuery(''); onQueryChange?.('');
+    focusSearch();
   }
   function clearFilters() {
     if (pickedFilters) {
@@ -677,6 +683,7 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
         onTermPicksChange?.({});
       }
     } else changeFilters({ ...filters, inStock: false });
+    focusSearch();
   }
 
   const searchInput = <SearchInput value={draft} onChangeText={(text) => {
@@ -765,6 +772,9 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
           </View>
         ) : null}
       </View>
+      {/* Keep the live region mounted so screen readers announce changes to its text. */}
+      <Text testID="catalogue-status" accessibilityLiveRegion="polite" pointerEvents="none"
+        className="absolute h-px w-px overflow-hidden opacity-0">{emptyAnnouncement}</Text>
       {draws(rowsSlot) ? <View testID="catalogue-rows" className="gap-4 p-4">{rowsSlot}</View> : null}
       <DealStage>{(deal) => atRoot ? <CategoryBrowseGrid categories={categoryList} counts={counts} total={shown.length} columns={gridColumns}
         onOpen={(id, node) => deal.open(node, () => { setCrumbFocus(true); if (id === null) setAllOpen(true); else changeState({ type: 'setCategory', categoryId: id }); }, id)} /> : <LevelWrap level={!!level} onBack={() => deal.back(() => latestBack.current())}>
