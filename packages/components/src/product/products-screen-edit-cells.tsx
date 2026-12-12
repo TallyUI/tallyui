@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator } from 'react-native';
 import { FontTextInput } from '../ui/input/font-text-input';
 import { ProductEditPricesChangedError, resolvePrice, useFormatMoney, useMoneyFormat,
@@ -73,14 +73,27 @@ export function EditablePriceCell({ doc, field, edit, traits, context, currencyS
   const price = snapshot?.[field];
   const [text, setText] = useState('');
   const [error, setError] = useState<string>();
+  const [typedDuringRead, setTypedDuringRead] = useState(false);
+  const [commitQueued, setCommitQueued] = useState(false);
+  const latest = useRef({ typedDuringRead, commit });
+  useEffect(() => { latest.current = { typedDuringRead, commit }; });
   useEffect(() => {
     const fresh = snapshot?.[field];
-    setText(fresh?.amount == null ? '' : moneyInputText(fresh.amount, fresh.currency, format));
+    if (latest.current.typedDuringRead) setTypedDuringRead(false);
+    else setText(fresh?.amount == null ? '' : moneyInputText(fresh.amount, fresh.currency, format));
     setError(undefined);
   }, [snapshot, field, format]);
+  useEffect(() => {
+    if (commitQueued && cell?.phase === 'open') { setCommitQueued(false); latest.current.commit(); }
+    if (commitQueued && cell?.phase === 'idle') { setCommitQueued(false); setTypedDuringRead(false); }
+  }, [cell?.phase, commitQueued]);
 
   if (!target || !cell) return <Text>{pulled ? display(pulled) : '—'}</Text>;
   const hint = (cell.phase === 'open' || cell.phase === 'saving') && price && shown ? basisHint(t, price, shown) : undefined;
+  function blurOrSubmit() {
+    if (cell?.phase === 'reading' && typedDuringRead) setCommitQueued(true);
+    else commit();
+  }
   function commit() {
     if (!target || cell?.phase !== 'open' || !price) return;
     const amount = field === 'salePrice' && !text.trim() ? null : parsePrice(text, price.currency, format);
@@ -99,9 +112,13 @@ export function EditablePriceCell({ doc, field, edit, traits, context, currencyS
       <Text testID="product-edit-locked">{t('product_edit.not_editable')}</Text>
     </> : <><FontTextInput testID={`product-edit-${field}`} accessibilityLabel={t(field === 'basePrice' ? 'products_screen.regular_price' : 'products_screen.sale_price')}
       inputMode="decimal" className="min-w-0 rounded-md border border-border bg-background px-3 py-2 text-right text-foreground"
-      value={cell.phase === 'open' || cell.phase === 'saving' ? text : pulled ? moneyInputText(pulled.amount, pulled.currency, format) : ''}
-      onFocus={() => edit.open(target, field)} onBlur={commit} onSubmitEditing={commit}
-      onChangeText={(next) => { if (cell.phase === 'open') { setText(next); setError(undefined); } }} />
+      value={cell.phase === 'open' || cell.phase === 'saving' || (cell.phase === 'reading' && typedDuringRead) ? text : pulled ? moneyInputText(pulled.amount, pulled.currency, format) : ''}
+      onFocus={() => edit.open(target, field)} onBlur={blurOrSubmit} onSubmitEditing={blurOrSubmit}
+      onChangeText={(next) => {
+        if (cell.phase !== 'open' && cell.phase !== 'reading') return;
+        setText(next); setError(undefined);
+        if (cell.phase === 'reading') setTypedDuringRead(true);
+      }} />
       {hint ? <Text testID="product-edit-basis" className="text-right text-xs text-muted-foreground">{hint}</Text> : null}
     </>}
     {cell.phase === 'reading' || cell.phase === 'saving' ? <ActivityIndicator size="small" testID="product-edit-busy" /> : null}
@@ -120,11 +137,24 @@ export function EditableStockCell({ doc, edit, traits }: CellProps) {
   const manage = snapshot?.manageStock?.value;
   const [text, setText] = useState('');
   const [error, setError] = useState<string>();
+  const [typedDuringRead, setTypedDuringRead] = useState(false);
+  const [commitQueued, setCommitQueued] = useState(false);
+  const latest = useRef({ typedDuringRead, commit });
+  useEffect(() => { latest.current = { typedDuringRead, commit }; });
   useEffect(() => {
-    setText(String(snapshot?.stockOnHand?.quantity ?? ''));
+    if (latest.current.typedDuringRead) setTypedDuringRead(false);
+    else setText(String(snapshot?.stockOnHand?.quantity ?? ''));
     setError(undefined);
   }, [snapshot]);
+  useEffect(() => {
+    if (commitQueued && cell?.phase === 'open') { setCommitQueued(false); latest.current.commit(); }
+    if (commitQueued && cell?.phase === 'idle') { setCommitQueued(false); setTypedDuringRead(false); }
+  }, [cell?.phase, commitQueued]);
 
+  function blurOrSubmit() {
+    if (cell?.phase === 'reading' && typedDuringRead) setCommitQueued(true);
+    else commit();
+  }
   function commit() {
     if (!target || cell?.phase !== 'open' || !stock) return;
     if (text.trim() === '' && stock.quantity === null) return;
@@ -148,9 +178,13 @@ export function EditableStockCell({ doc, edit, traits }: CellProps) {
     {!target || locked ? <Text testID="product-stock-quantity">{quantity === undefined ? '—' : String(quantity)}</Text>
       : <FontTextInput testID="product-edit-stockOnHand" accessibilityLabel={t('products_screen.stock_on_hand')} inputMode="numeric"
         className="min-w-0 rounded-md border border-border bg-background px-3 py-2 text-foreground"
-        value={showSnapshot ? text : String(quantity ?? '')} onFocus={() => edit.open(target, 'stockOnHand')}
-        onBlur={commit} onSubmitEditing={commit}
-        onChangeText={(next) => { if (cell?.phase === 'open') { setText(next); setError(undefined); } }} />}
+        value={showSnapshot || (cell?.phase === 'reading' && typedDuringRead) ? text : String(quantity ?? '')} onFocus={() => edit.open(target, 'stockOnHand')}
+        onBlur={blurOrSubmit} onSubmitEditing={blurOrSubmit}
+        onChangeText={(next) => {
+          if (cell?.phase !== 'open' && cell?.phase !== 'reading') return;
+          setText(next); setError(undefined);
+          if (cell.phase === 'reading') setTypedDuringRead(true);
+        }} />}
     {locked ? <Text testID="product-edit-locked">{t('product_edit.not_editable')}</Text> : null}
     {cell?.phase === 'reading' || cell?.phase === 'saving' ? <ActivityIndicator size="small" testID="product-edit-busy" /> : null}
     {target && error ? <Text testID="product-edit-error">{error}</Text> : null}
