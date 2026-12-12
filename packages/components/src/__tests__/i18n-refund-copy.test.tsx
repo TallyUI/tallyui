@@ -1,6 +1,6 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
-import { formatMoney } from '@tallyui/core';
+import { ConnectorProvider, formatMoney, type TallyConnector } from '@tallyui/core';
 import { PortalHost } from '@tallyui/primitives';
 import { I18nProvider } from '../i18n';
 import { RefundForm, type RefundFormProps } from '../order/refund-form';
@@ -14,8 +14,10 @@ const fr = { fr: {
   'common.shipping': 'Livraison',
   'common.cancel': 'Annuler',
   'pos_cart.enter_number': 'Saisissez un nombre.',
+  'pos_cart.enter_price': 'Saisissez un prix.',
   'pos_cart.enter_price_min': 'Saisissez un prix de 0 ou plus.',
   'pos_cart.max_decimals': 'Utilisez au plus {digits} décimales.',
+  'pos_cart.whole_amount': 'Utilisez un montant entier.',
   'refund_form.invalid_cash_rounding': 'L’arrondi en espèces empêche de rembourser cette commande uniquement sur son moyen de paiement initial.',
   'refund_form.invalid_remainder': 'La part du reliquat doit être un nombre entier d’unités mineures.',
   'refund_form.invalid_update_plugin': 'Mettez à jour l’extension de la boutique pour rembourser une partie de {name}.',
@@ -221,4 +223,53 @@ it('translates parse errors for signed adjustments and unsigned shipping', () =>
   fireEvent.change(adjustment, { target: { value: '' } });
   fireEvent.change(screen.getByTestId('refund-shipping'), { target: { value: '-5' } });
   expect(screen.getByTestId('refund-invalid').textContent).toBe('Saisissez un prix de 0 ou plus.');
+});
+
+it('translates the shipping limit refusal', () => {
+  renderForm({ refundableShippingMinor: 500 });
+  fireEvent.change(screen.getByTestId('refund-shipping'), { target: { value: '6' } });
+  expect(screen.getByTestId('refund-invalid').textContent).toBe(`Les frais de livraison ne peuvent pas dépasser ${eur(500)}.`);
+});
+
+it('translates the refusal of a total at or below zero', () => {
+  renderForm();
+  fireEvent.change(screen.getByTestId('refund-adjustment'), { target: { value: '-1' } });
+  expect(screen.getByTestId('refund-invalid').textContent).toBe('Le montant à rembourser doit être supérieur à zéro.');
+});
+
+it('translates the update-plugin refusal', () => {
+  render(<I18nProvider locale="fr" resources={fr}>
+    <ConnectorProvider connector={{ lineTotalsShrinkOnReturn: true } as unknown as TallyConnector}>
+      <RefundForm {...fixture} lines={[fixture.lines[0]!]} refunds={[]} refundedMinor={0} onConfirm={vi.fn()} onCancel={vi.fn()} />
+    </ConnectorProvider>
+  </I18nProvider>);
+  plus('line-a');
+  expect(screen.getByTestId('refund-invalid').textContent).toBe('Mettez à jour l’extension de la boutique pour rembourser une partie de Shirt.');
+});
+
+it('translates the cash step notice', () => {
+  renderForm({ cashIncrementMinor: 7 });
+  plus('line-b');
+  expect(screen.getByTestId('refund-cash-step').textContent).toBe(`Impossible de rendre exactement ${eur(600)} en espèces. Le plus petit échelon est de ${eur(7)}.`);
+});
+
+it('translates the busy confirm button', async () => {
+  renderForm({ onConfirm: () => new Promise(() => {}) });
+  plus('line-b');
+  fireEvent.change(screen.getByTestId('refund-reason'), { target: { value: 'Abîmé' } });
+  fireEvent.click(screen.getByTestId('refund-submit'));
+  await act(async () => { fireEvent.click(screen.getByTestId('refund-confirm')); });
+  expect(screen.getByTestId('refund-confirm').textContent).toBe('Remboursement en cours…');
+});
+
+it('translates the missing amount after a lone minus', () => {
+  renderForm();
+  fireEvent.change(screen.getByTestId('refund-adjustment'), { target: { value: '-' } });
+  expect(screen.getByTestId('refund-invalid').textContent).toBe('Saisissez un prix.');
+});
+
+it('translates the whole-amount error for a zero-decimal currency', () => {
+  renderForm({ currency: 'JPY' });
+  fireEvent.change(screen.getByTestId('refund-adjustment'), { target: { value: '1.5' } });
+  expect(screen.getByTestId('refund-invalid').textContent).toBe('Utilisez un montant entier.');
 });
