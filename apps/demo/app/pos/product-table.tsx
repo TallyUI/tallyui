@@ -1,4 +1,4 @@
-// The v2 product table row: a thumbnail leads each row and a + (or > for variants) ends it, on a real sale; once a product is in the cart its count takes the +'s place.
+// The v2 product table has resizable columns: a thumbnail leads each row and a + (or > for variants) ends it, on a real sale; once a product is in the cart its count takes the +'s place.
 import { View } from 'react-native';
 import { Stack } from 'expo-router';
 import { Cart, Catalogue } from '@tallyui/components';
@@ -26,7 +26,7 @@ function Sale() {
     <Stack.Screen options={{ title: 'Product table' }} />
     <View className="flex-1">
       <Catalogue products={products} traits={traits} currency="EUR" lastSyncedAt={null} defaultViewState={{ view: 'table' }}
-        tableRow={{ thumbnail: true, addButton: true }} onSelect={(entry) => sale.add(entry, traits)} cartLines={sale.order.lineItems} />
+        resizableColumns tableRow={{ thumbnail: true, addButton: true }} onSelect={(entry) => sale.add(entry, traits)} cartLines={sale.order.lineItems} />
     </View>
     <View className="w-96 border-l border-border" testID="product-table-cart"><Cart sale={sale} /></View>
   </View>;
