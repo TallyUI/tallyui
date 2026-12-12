@@ -48,7 +48,7 @@ export function ClosureStats({ rows, sessions, currency, blind, partial, unknown
 
   const resultKey = { short: 'closures.result_short', over: 'closures.result_over', exact: 'closures.result_exact' } as const;
   const resultNote = Object.entries(results).filter(([, count]) => count > 0)
-    .map(([kind, count]) => t(resultKey[kind as keyof typeof results], { count })).join(' · ');
+    .map(([kind, count]) => t(resultKey[kind as keyof typeof results], { count })).join(t('common.detail_separator'));
   const tone = !unknown && !partial && !withheld && (discrepancy < 0 ? 'text-destructive' : discrepancy > 0 && 'text-success');
   const cells = [
     ['discrepancy', t('closures.stat_discrepancy'), !withheld && discrepancy !== 0 ? signed(discrepancy) : '—', withheld ? '' : resultNote],
