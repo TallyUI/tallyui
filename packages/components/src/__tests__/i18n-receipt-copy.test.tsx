@@ -139,6 +139,10 @@ const exempt: ReceiptData = { ...base, totals: { ...base.totals, taxExempt: true
 const posOrder = { id: '0192aaaa-bbbb-7ccc-8ddd-eeee12345678', createdAt: '2026-10-06T12:12:46.000Z',
   serverRefs: { displayId: '136', orderId: '136', totalMinor: 886 } } as PosOrder;
 const none = () => {};
+const pairs: ReceiptData = { ...base,
+  header: { ...base.header, customerTaxIds: [{ type: 'eu_vat', value: 'FR123', label: 'VAT' }] },
+  lineItems: [{ ...base.lineItems[0], attributes: { Size: 'L' } }],
+};
 
 /** A draft (an order without its posOrder) renders its order id's last 8 characters. */
 function draft(wrap: (node: ReactNode) => ReactNode) {
@@ -147,6 +151,24 @@ function draft(wrap: (node: ReactNode) => ReactNode) {
   render(wrap(<Receipt order={sale.order} store={{ name: 'Shop' }} cashier="Alex" registerId="register-1" newSale={none} />));
   return sale.order.id.slice(-8);
 }
+
+describe('receipt label-value separator', () => {
+  it('uses the English separator without a provider', () => {
+    render(<Receipt receipt={pairs} newSale={none} />);
+    expect(screen.getByTestId('receipt-customer-tax-id').textContent).toBe('VAT: FR123');
+    expect(screen.getByText('Size: L')).toBeTruthy();
+    expect(screen.getByLabelText(`Subtotal: ${usd(900)}`)).toBeTruthy();
+  });
+
+  it('uses the French separator for tax ids, attributes and row labels', () => {
+    render(<I18nProvider locale="fr" resources={{ fr: { 'receipt.label_value': '{label} = {value}' } }}>
+      <Receipt receipt={pairs} newSale={none} />
+    </I18nProvider>);
+    expect(screen.getByTestId('receipt-customer-tax-id').textContent).toBe('VAT = FR123');
+    expect(screen.getByText('Size = L')).toBeTruthy();
+    expect(screen.getByLabelText(`Subtotal = ${usd(900)}`)).toBeTruthy();
+  });
+});
 
 describe('receipt copy catalogue', () => {
   it.each(Object.entries(TABLE))('%s reads %j in English', (key, english) => {

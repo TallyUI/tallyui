@@ -61,7 +61,7 @@ export function Receipt(props: ReceiptProps) {
     ...(props.awaitingStore === true ? { awaitingStore: true } : {}),
   }, posOrder) : props.receipt;
   const money = (amount: number) => formatMoney({ amount, currency: receipt.currency }) ?? '';
-  const row = (label: string, amount: string, bold = false, key?: number, testID?: string) => <View key={key} testID={testID} accessibilityLabel={`${label}: ${amount}`} className="flex-row justify-between gap-4">
+  const row = (label: string, amount: string, bold = false, key?: number, testID?: string) => <View key={key} testID={testID} accessibilityLabel={t('receipt.label_value', { label, value: amount })} className="flex-row justify-between gap-4">
     <Text className={`text-foreground ${bold ? 'font-semibold' : ''}`}>{label}</Text>
     <Text className={`text-right text-foreground ${bold ? 'font-semibold' : ''}`}>{amount}</Text>
   </View>;
@@ -82,10 +82,10 @@ export function Receipt(props: ReceiptProps) {
     {order || receipt.header.cashier ? <Text className="text-muted-foreground">{t('receipt.cashier_line', { name: receipt.header.cashier })}</Text> : null}
     {receipt.register.name ? <Text testID="receipt-register" className="text-muted-foreground">{t('receipt.register_line', { name: receipt.register.name })}</Text> : null}
     {receipt.header.customer && <Text className="text-muted-foreground">{t('receipt.customer_line', { name: receipt.header.customer })}</Text>}
-    {receipt.header.customerTaxIds?.map((id, index) => <Text key={index} testID="receipt-customer-tax-id" className="text-muted-foreground">{`${id.label}: ${id.value}`}</Text>)}
+    {receipt.header.customerTaxIds?.map((id, index) => <Text key={index} testID="receipt-customer-tax-id" className="text-muted-foreground">{t('receipt.label_value', { label: id.label, value: id.value })}</Text>)}
     {receipt.lineItems.map((line, index) => <View key={index}>
       <Text className="text-foreground">{line.name}</Text>
-      {Object.entries(line.attributes ?? {}).map(([name, value]) => <Text key={name} className="text-muted-foreground">{`${name}: ${value}`}</Text>)}
+      {Object.entries(line.attributes ?? {}).map(([name, value]) => <Text key={name} className="text-muted-foreground">{t('receipt.label_value', { label: name, value })}</Text>)}
       {/* Before any discount, then the line's own discounts as sub-rows (TallyUI ADR-063); they add up to the subtotal. */}
       {row(`${line.quantity} × ${money(line.unitPriceMinor)}`, money(line.displayAmountMinor))}
       {/* A row with no cart discount behind it (a carried coupon) prints under its own label. */}

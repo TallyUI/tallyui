@@ -1,6 +1,7 @@
 import { cleanup, render, screen } from '@testing-library/react';
 import type { ComponentProps } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { I18nProvider } from '../i18n';
 import { VariantTile } from '../product/variant-tile';
 
 // vendurepos gap 9.9c: the drill's variant tile follows the grid's Tile Fields (v2 variation-tile.tsx:136,180).
@@ -28,6 +29,13 @@ describe('VariantTile fields', () => {
     expect(text()).not.toContain('Tee');
     expect(screen.queryByTestId('vt-chips')).toBeNull();
     expect(tile().getAttribute('aria-label')).toBe('Tee, Red, L');
+  });
+
+  it('V2b: the tile label reads the list separator from the catalogue', () => {
+    render(<I18nProvider locale="fr" resources={{ fr: { 'common.list_separator': ' · ' } }}>
+      <VariantTile testID="vt" name="Tee" chips={['Red', 'L']} price="€20.00" stockStatus="in_stock" onPress={vi.fn()} fields={{ name: false }} />
+    </I18nProvider>);
+    expect(tile().getAttribute('aria-label')).toBe('Tee · Red · L');
   });
 
   it('V3: with price off, no price shows', () => {

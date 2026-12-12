@@ -72,7 +72,7 @@ function JsonNode({ value, label, name, path, ancestors, collapsed, testID, copy
         <View>
           <View className={`flex-row${group}`}>
             <Pressable className="flex-row flex-wrap shrink" onPress={toggle} accessibilityRole="button"
-              accessibilityLabel={[name, countText].filter(Boolean).join(', ')}
+              accessibilityLabel={name ? t('json_tree.toggle_label', { name, items: countText }) : countText}
               accessibilityState={{ expanded }} aria-expanded={expanded} testID={`${testID}-toggle-${path}`}>
               <Text className={braceClass} accessibilityElementsHidden importantForAccessibility="no" aria-hidden>{showChildren ? '▾' : '▸'} </Text>
               {prefix}

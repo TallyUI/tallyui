@@ -25,7 +25,7 @@ export function VariantTile({ name, chips, price, stockStatus, onPress, testID, 
   const showStock = fields.stock || (stockStatus === 'out_of_stock' && fields.price);
   return (
     <Pressable accessibilityRole="button" testID={testID} onPress={onPress}
-      {...(fields.name ? {} : { accessibilityLabel: [name, ...chips].join(', ') })}>
+      {...(fields.name ? {} : { accessibilityLabel: [name, ...chips].join(t('common.list_separator')) })}>
       {({ pressed }) => <>
         <VStack space="sm" className="rounded-lg border border-border bg-card p-3">
           {fields.name ? <>
