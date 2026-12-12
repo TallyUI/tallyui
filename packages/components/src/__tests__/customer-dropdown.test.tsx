@@ -128,6 +128,21 @@ describe('CustomerDropdown', () => {
     expect(screen.getByText('alice@test.com')).toBeDefined();
   });
 
+  it('translates the option name and email join in search results', async () => {
+    const response = deferred<Customer[]>();
+    const search = vi.fn(() => response.promise);
+    render(<I18nProvider locale="fr" resources={{ fr: { 'customer_dropdown.option_label': '{name} – {email}' } }}>
+      {ui(props({ search }))}
+    </I18nProvider>);
+    fireEvent.click(chip());
+    typeQuery('al');
+    await advance();
+    await act(async () => response.resolve([alice, abby, { id: 'noemail', name: 'Nomail' }]));
+    expect(names()).toContain('Alice Martin – alice@test.com');
+    expect(names()).toContain('Abby – abby@test.com');
+    expect(names()).toContain('Nomail');
+  });
+
   it('drops a stale response', async () => {
     const older = deferred<Customer[]>();
     const newer = deferred<Customer[]>();

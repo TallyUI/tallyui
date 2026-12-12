@@ -18,6 +18,7 @@ const fr = { fr: {
   'printer_form.address': 'Adresse',
   'printer_form.find_printers': 'Rechercher des imprimantes',
   'printer_form.no_printers_found': 'Aucune imprimante trouvée',
+  'printer_form.found_label': '{name} – {address}',
   'printer_form.port': 'Port (fr)',
   'printer_form.printer_language': 'Langage de l’imprimante',
   'printer_form.receipt_language': 'Langue du reçu',
@@ -111,6 +112,13 @@ describe('PrinterForm catalogue copy', () => {
     validFields();
     press('save');
     await waitFor(() => expect(error()).toBe(text));
+  });
+
+  it('translates the found printer row name', async () => {
+    setup({ onDiscover: vi.fn(async () => [{ name: 'Front', address: '10.0.0.7' }]) });
+    press('discover');
+    const row = await screen.findByTestId('printer-form-found-0');
+    expect(row.getAttribute('aria-label')).toBe('Front – 10.0.0.7');
   });
 
   it('translates discovery failures and clears them on a new search', async () => {

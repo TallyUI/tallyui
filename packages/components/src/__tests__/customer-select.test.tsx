@@ -3,6 +3,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { ConnectorProvider } from '@tallyui/core';
 import { CustomerSelect } from '../customer/customer-select';
+import { I18nProvider } from '../i18n';
 import { createTestConnector, wooCustomerDoc } from './helpers';
 
 // react-native-web atomizes className into hashed classes, so copy it to a data attribute.
@@ -80,6 +81,16 @@ describe('CustomerSelect', () => {
       <CustomerSelect customers={[wooCustomerDoc, { ...wooCustomerDoc, id: 2, first_name: 'Bob', email: '' }]} onSelect={() => {}} onSearch={() => {}} />
     </ConnectorProvider>);
     expect(screen.getByRole('option', { name: 'Jane Smith, jane@example.com' })).toBeDefined();
+    expect(screen.getByRole('option', { name: 'Bob Smith' })).toBeDefined();
+  });
+
+  it('translates the row name and email join', () => {
+    render(<I18nProvider locale="fr" resources={{ fr: { 'customer_select.option_label': '{name} – {email}' } }}>
+      <ConnectorProvider connector={createTestConnector('woo')}>
+        <CustomerSelect customers={[wooCustomerDoc, { ...wooCustomerDoc, id: 2, first_name: 'Bob', email: '' }]} onSelect={() => {}} onSearch={() => {}} />
+      </ConnectorProvider>
+    </I18nProvider>);
+    expect(screen.getByRole('option', { name: 'Jane Smith – jane@example.com' })).toBeDefined();
     expect(screen.getByRole('option', { name: 'Bob Smith' })).toBeDefined();
   });
 
