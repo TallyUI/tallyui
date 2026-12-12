@@ -85,7 +85,8 @@ export default function OrderTableScreen() {
         <OrderFilterBar value={filter} onChange={setFilter} fields={FILTER_FIELDS} options={filterOptions} timezone="UTC"
           now={() => DEMO_NOW} />
       </View>
-      <OrderTable items={items} columns={columns} getRowId={(o) => o.id} dayOf={dayOf} onOpen={(o) => setOpened(o.id)} />
+      <OrderTable items={items} columns={columns} getRowId={(o) => o.id} dayOf={dayOf} onOpen={(o) => setOpened(o.id)}
+        resizableColumns />
       <Text testID="order-table-opened" className="p-3 text-sm text-muted-foreground">{opened ? `Opened ${opened}` : 'No order opened'}</Text>
     </View>
   );
