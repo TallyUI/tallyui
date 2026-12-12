@@ -98,7 +98,8 @@ export default function SalesRoomScreen() {
           cashierOptions={[{ value: 'u1', label: 'Aroha' }, { value: 'u2', label: 'Sam' }]}
           registerOptions={REGISTERS}
           allLeftOut={periodOrders.length > 0 && periodOrders.every((order) => leftOut.has(order.id))}
-          cashierName={cashierName} onOpenCard={setOpened} />
+          cashierName={cashierName} onOpenCard={setOpened}
+          actions={<Button testID="sales-export" variant="outline" size="sm" onPress={() => setExported('sales-summary.csv')}><ButtonText>Export CSV</ButtonText></Button>} />
         {opened && !panel && <Text className="text-sm text-muted-foreground">{`Opened ${opened}`}</Text>}
         {exported && <Text className="text-sm text-muted-foreground">{`Exported ${exported}`}</Text>}
         {printed && <Text className="text-sm text-muted-foreground">{printed}</Text>}

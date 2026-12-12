@@ -1,0 +1,90 @@
+import * as React from 'react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { Text } from 'react-native';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { SalesFiltersBar, type SalesFilters, type SalesFiltersBarProps } from '../reports';
+
+const tablet = { width: 1024, height: 768, scale: 1, fontScale: 1 };
+const phone = { width: 390, height: 844, scale: 1, fontScale: 1 };
+let dimensions = tablet;
+vi.mock('react-native', async (importOriginal) => {
+  const rn = await importOriginal<typeof import('react-native')>();
+  const withClass = (Base: React.ElementType) => React.forwardRef((props: { className?: string }, ref) =>
+    <Base ref={ref} {...props} dataSet={{ class: props.className }} />);
+  return { ...rn, useWindowDimensions: () => dimensions, View: withClass(rn.View),
+    Text: withClass(rn.Text), Pressable: withClass(rn.Pressable) };
+});
+afterEach(() => { cleanup(); dimensions = tablet; });
+
+const day = { from: '2026-11-11', to: '2026-11-11' };
+const filters: SalesFilters = { preset: 'today', range: day, compare: 'previous', status: 'done', cashierId: null, registerId: null };
+function setup(props: Partial<SalesFiltersBarProps> = {}) {
+  const onFiltersChange = vi.fn();
+  render(<SalesFiltersBar filters={filters} onFiltersChange={onFiltersChange} timezone="UTC"
+    statusOptions={[{ value: 'done', label: 'Completed & processing' }]}
+    cashierOptions={[{ value: 'u1', label: 'Ana' }]} registerOptions={[{ value: 'r1', label: 'Front' }]} {...props} />);
+  return { onFiltersChange };
+}
+const get = (id: string) => screen.getByTestId(id);
+const classes = (el: Element) => el.getAttribute('data-class')?.split(' ') ?? [];
+const withActions = { actions: <Text testID="export">Export CSV</Text>, accessory: <Text testID="kind-chip">Kind</Text> };
+/** The testids under `id`, in DOM order, out of `ids`. */
+const order = (id: string, ids: string[]) =>
+  Array.from(get(id).querySelectorAll('[data-testid]')).map((el) => el.getAttribute('data-testid')).filter((t) => ids.includes(t ?? ''));
+
+describe('SalesFiltersBar regions (#2161)', () => {
+  it('wide: one row of period, chips and actions, the chips holding the filters', () => {
+    setup(withActions);
+    const root = get('sales-filters');
+    const children = Array.from(root.children);
+    expect(children).toHaveLength(3);
+    expect(children[0].contains(get('sales-filter-period'))).toBe(true);
+    expect(children[1]).toBe(get('sales-filters-chips'));
+    expect(children[2]).toBe(get('sales-filters-actions'));
+    expect(order('sales-filters-chips', ['sales-filter-status', 'sales-filter-cashier', 'sales-filter-register']))
+      .toEqual(['sales-filter-status', 'sales-filter-cashier', 'sales-filter-register']);
+    expect(classes(root)).toContain('flex-row');
+    expect(screen.queryByTestId('sales-filters-top')).toBeNull();
+  });
+
+  it('narrow: the actions share the period line and the chips follow below', () => {
+    dimensions = phone;
+    setup(withActions);
+    const root = get('sales-filters');
+    const top = get('sales-filters-top');
+    expect(root.firstElementChild).toBe(top);
+    expect(top.children).toHaveLength(2);
+    expect(top.children[0].contains(get('sales-filter-period'))).toBe(true);
+    expect(top.children[1]).toBe(get('sales-filters-actions'));
+    expect(root.lastElementChild).toBe(get('sales-filters-chips'));
+    expect(order('sales-filters-chips', ['sales-filter-status', 'kind-chip', 'sales-filter-cashier', 'sales-filter-register']))
+      .toEqual(['sales-filter-status', 'kind-chip', 'sales-filter-cashier', 'sales-filter-register']);
+  });
+
+  it('narrow without actions: no actions wrapper, the period still above the chips', () => {
+    dimensions = phone;
+    setup();
+    expect(screen.queryByTestId('sales-filters-actions')).toBeNull();
+    const root = get('sales-filters');
+    expect(root.firstElementChild?.contains(get('sales-filter-period'))).toBe(true);
+    expect(root.lastElementChild).toBe(get('sales-filters-chips'));
+    expect(get('sales-filters-chips').contains(get('sales-filter-period'))).toBe(false);
+  });
+
+  it('narrow: choosing a cashier from the moved chips still reaches onFiltersChange', () => {
+    dimensions = phone;
+    const { onFiltersChange } = setup(withActions);
+    fireEvent.click(get('sales-filter-cashier'));
+    fireEvent.click(get('sales-filter-cashier-option-u1'));
+    expect(onFiltersChange).toHaveBeenCalledWith({ ...filters, cashierId: 'u1' });
+  });
+
+  it.each([['wide', tablet, ['sales-filters', 'sales-filters-chips']], ['narrow', phone, ['sales-filters-top', 'sales-filters-chips']]])(
+    '%s: the rows align to the top, never centre', (_name, size, rows) => {
+      dimensions = size;
+      setup(withActions);
+      for (const id of rows) expect(classes(get(id))).toContain('items-start');
+      for (const el of Array.from(get('sales-filters').querySelectorAll('[data-class]'))) expect(classes(el)).not.toContain('items-center');
+      expect(classes(get('sales-filters'))).not.toContain('items-center');
+    });
+});
