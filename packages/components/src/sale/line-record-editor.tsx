@@ -12,10 +12,12 @@ import { saleErrorText } from './sale-error-text';
 const button = 'rounded-md border border-border px-3 py-2 min-h-11 items-center justify-center';
 const input = 'min-w-0 rounded-md border border-border bg-background px-3 py-2 text-foreground';
 
-export function LineRecordEditor({ line, currency, canEditPrice, onApply, onClose }: {
+export function LineRecordEditor({ line, currency, canEditPrice, skuMaxLength, onApply, onClose }: {
   line: { name: string; sku?: string; regularUnitPriceMinor?: number; custom?: boolean };
   currency: string;
   canEditPrice: boolean;
+  /** The longest SKU the store accepts; a longer changed SKU is refused in the form. */
+  skuMaxLength?: number;
   /** Returns a refusal to show in the form, or null once saved. */
   onApply: (patch: { name?: string; sku?: string; regularUnitPriceMinor?: number | null }) => string | null;
   onClose: () => void;
@@ -34,6 +36,9 @@ export function LineRecordEditor({ line, currency, canEditPrice, onApply, onClos
     const patch: Parameters<typeof onApply>[0] = {};
     if (name.trim() !== line.name) patch.name = name;
     if (sku.trim() !== (line.sku ?? '')) patch.sku = sku;
+    if (patch.sku !== undefined && skuMaxLength !== undefined && sku.trim().length > skuMaxLength) {
+      return setError(t('pos_cart.sku_too_long', { max: skuMaxLength }));
+    }
     if (canEditPrice && !line.custom) {
       if (price.trim() === '') {
         if (line.regularUnitPriceMinor !== undefined) patch.regularUnitPriceMinor = null;

@@ -27,7 +27,7 @@ import { DiscardPayBack } from './discard-pay-back';
 
 /** `taxLabel` names each tax row; VAT isn't universal, so a platform passes its own (medusapos passes `VAT ${rate}%`). */
 export function Cart({ sale, taxLabel, taxDisplay = 'itemized', canEditPrice = false, onPriceChange, quickDiscounts, taxClasses, afterSubtotal, showTotal = true, couponDiscountMinor, orderActions = true, orderDiscountChips = true, checkout, noteSheet, tenderLedger, picker, lineEditor = 'inline',
-  lineCommit = 'apply', onRemoved, columns, chargeTaxSwitch = true, shippingMethods, checkoutTitle = false,
+  lineCommit = 'apply', onRemoved, columns, chargeTaxSwitch = true, shippingMethods, checkoutTitle = false, skuMaxLength,
   emptyIcon = <ShoppingCartIcon size={48} />, emptyText }:
   { sale: ReturnType<typeof useSale>;
     /** v2's Undo toast: called after one of the Cart's own controls removed a line, fee or shipping row (Remove, the strip's swipe, the popover's Remove or trash, − or a quantity of 0), with the row as it was just before. Pass it to `sale.restore()` to put the row back. Not called when the sale refused the remove, nor for removes the host makes itself. */
@@ -43,6 +43,8 @@ export function Cart({ sale, taxLabel, taxDisplay = 'itemized', canEditPrice = f
     onPriceChange?: (change: { lineId: string; fromMinor: number; toMinor: number; reason?: string }) => void;
     /** v2's quick-discount keys on each line's Price form (e.g. the app's `cart.quickDiscounts` setting); needs `canEditPrice`. */
     quickDiscounts?: readonly number[];
+    /** The store's SKU caps for the line record editor: `custom` for a custom line, `product` for any other line; leave a key out for no cap. */
+    skuMaxLength?: { custom?: number; product?: number };
     /** Rows under the totals' Subtotal, e.g. the platform's coupon chips (passed to CartTotal). */
     afterSubtotal?: ReactNode;
     /** Draws the totals' Total row. Pass `false` for v2's cart, where the total is on the Checkout button (`checkout`). Default `true`. */
@@ -266,6 +268,7 @@ export function Cart({ sale, taxLabel, taxDisplay = 'itemized', canEditPrice = f
       currency={order.currency} currentMinor={line.unitPriceMinor} quickDiscounts={quickDiscounts} onClose={() => setForm(null)}
       onApply={(amount, reason) => applyPrice(line, amount, reason)} /> : null}
     {form?.type === 'edit-line' && form.lineId === line.id ? <LineRecordEditor key={line.id} line={line} currency={order.currency} canEditPrice={canEditPrice}
+      skuMaxLength={line.custom ? skuMaxLength?.custom : skuMaxLength?.product}
       onApply={(patch) => sale.updateLine(line.id, patch)} onClose={() => setForm(null)} /> : null}
   </>;
   return <View dataSet={{ print: 'hide' }} className="flex-1 min-h-0" onLayout={(event) => setCartWidth(event.nativeEvent.layout.width)}>

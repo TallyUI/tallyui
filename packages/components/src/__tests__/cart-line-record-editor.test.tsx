@@ -26,6 +26,67 @@ const editor = () => screen.queryByTestId('line-record-editor');
 
 // Every test here opens the record form, a multi-form jsdom render that can pass 5 s on a CI runner (TallyUI#1572, as #913).
 describe('Cart line record editor', { timeout: 20_000 }, () => {
+  describe('SKU cap', () => {
+    function renderCart(caps: { custom?: number; product?: number }) {
+      render(<SaleHarness>{(sale) => <Cart sale={sale} canEditPrice skuMaxLength={caps} />}</SaleHarness>);
+    }
+    function openShirt(caps: { custom?: number; product?: number }) {
+      renderCart(caps);
+      act(() => sale.add(blue, traits));
+      openEditor();
+    }
+
+    it('LS1: a changed SKU over the product cap stays in the editor without saving', () => {
+      openShirt({ product: 5 });
+      change('SKU', 'ABCDEF');
+      click('Save');
+      expect(editor()).not.toBeNull();
+      expect(screen.getByRole('alert').textContent).toBe('Use at most 5 characters for the SKU.');
+      expect(sale.order.lineItems[0].sku).toBe('BLUE');
+    });
+
+    it('LS2: a trimmed SKU at the product cap saves and closes the editor', () => {
+      openShirt({ product: 5 });
+      change('SKU', ' ABCDE ');
+      click('Save');
+      expect(sale.order.lineItems[0].sku).toBe('ABCDE');
+      expect(editor()).toBeNull();
+    });
+
+    it('LS3: the custom cap does not apply to a product line', () => {
+      openShirt({ custom: 3 });
+      change('SKU', 'ABCDEF');
+      click('Save');
+      expect(sale.order.lineItems[0].sku).toBe('ABCDEF');
+    });
+
+    it('LS4: a custom SKU over the custom cap is refused', () => {
+      renderCart({ custom: 3 });
+      act(() => sale.addCustomLine({ name: 'Misc', priceMinor: 100, sku: 'M1' }));
+      openEditor('Misc');
+      change('SKU', 'ABCD');
+      click('Save');
+      expect(screen.getByRole('alert').textContent).toBe('Use at most 3 characters for the SKU.');
+      expect(sale.order.lineItems[0].sku).toBe('M1');
+    });
+
+    it('LS5: an unchanged SKU over the cap does not prevent a name change', () => {
+      openShirt({ product: 2 });
+      change('Name', 'Gift shirt');
+      click('Save');
+      expect(sale.order.lineItems[0]).toMatchObject({ name: 'Gift shirt', sku: 'BLUE' });
+    });
+
+    it('LS6: the product cap does not apply to a custom line', () => {
+      renderCart({ product: 2 });
+      act(() => sale.addCustomLine({ name: 'Misc', priceMinor: 100, sku: 'M1' }));
+      openEditor('Misc');
+      change('SKU', 'ABCD');
+      click('Save');
+      expect(sale.order.lineItems[0].sku).toBe('ABCD');
+    });
+  });
+
   it('LE1: the strip opens the record with the current name, SKU and regular price', () => {
     addShirt();
     click('Edit total of Shirt');
