@@ -92,3 +92,31 @@ it('X4: prefers store overrides to the French catalogue', () => {
   expect(screen.getByText('Gesamt')).toBeTruthy();
   expect(screen.queryByText('Montant total')).toBeNull();
 });
+
+const frPair = { ...fr, 'customer_display.label_amount': '[{label}] {amount}' };
+const approved: DisplayState['view'] = { screen: 'payment', cart: cart.cart,
+  payment: { state: 'approved', leg: { method: 'cash', amountMinor: 221, tenderedMinor: 300, changeMinor: 79 } } };
+const paired = (view: DisplayState['view'], settings = config) =>
+  <I18nProvider locale="fr" resources={{ fr: frPair }}>{display(view, settings)}</I18nProvider>;
+
+it('X5: reads the label-amount order from the catalogue', () => {
+  render(paired(approved));
+  const text = screen.getByTestId('customer-display-payment').textContent;
+  expect(text).toContain('[Montant remis] ');
+  expect(text).toContain('[Monnaie rendue] ');
+  expect(text).not.toContain('Montant remis $');
+
+  cleanup();
+  render(paired({ screen: 'payment', cart: displayCart({ ...receipt, refundDueMinor: 200 }), payment: { state: 'complete' } }));
+  expect(screen.getByTestId('customer-display-payment').textContent).toContain('[Refund due] ');
+
+  cleanup();
+  render(paired({ screen: 'payment', cart: displayCart({ ...receipt, changeDueMinor: 79 }), payment: { state: 'complete' } }));
+  expect(screen.getByTestId('customer-display-payment').textContent).toContain('[Monnaie rendue] ');
+});
+
+it('X6: store label overrides still fill the pattern', () => {
+  const settings = { ...config, i18n: { tendered: 'Gegeben' } };
+  render(paired(approved, settings));
+  expect(screen.getByTestId('customer-display-payment').textContent).toContain('[Gegeben] ');
+});
