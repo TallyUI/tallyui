@@ -5,7 +5,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { closeSession, startCounting, type useRegisterSession } from '@tallyui/pos';
 import { RegisterColumn } from '../register/register-column';
-import { createRegisterDb, RegisterHarness, seedSession, type RegisterDb } from './register-harness';
+import { backdateSession, createRegisterDb, RegisterHarness, seedSession, type RegisterDb } from './register-harness';
 
 let db: RegisterDb;
 beforeEach(async () => {
@@ -123,6 +123,7 @@ it('renders the count slot while counting, and children once selling', async () 
 
 it('offers Close register when overdue with an empty cart, and starts counting', async () => {
   const session = await seedSession(db);
+  await backdateSession(db, session.id);
   render(
     <RegisterHarness db={db} overrides={{ expectedCloseTime: '00:00' }}>
       {(register) => (
@@ -188,7 +189,8 @@ it('shows the close error and keeps the card when finishing fails', async () => 
 });
 
 it('does not offer Close register when the cart has lines', async () => {
-  await seedSession(db);
+  const session = await seedSession(db);
+  await backdateSession(db, session.id);
   render(
     <RegisterHarness db={db} overrides={{ expectedCloseTime: '00:00' }}>
       {(register) => (

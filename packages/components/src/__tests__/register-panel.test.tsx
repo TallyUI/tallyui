@@ -33,7 +33,7 @@ import { closeSession, writeClosure } from '@tallyui/pos';
 import { I18nProvider, useT } from '../i18n';
 import { RegisterPanel, type RegisterPanelProps } from '../register/register-panel';
 import { describeSession, RegisterSideLedger } from '../register/register-side-sheet';
-import { createRegisterDb, RegisterHarness, seedMovement, seedSession, type RegisterDb } from './register-harness';
+import { backdateSession, createRegisterDb, RegisterHarness, seedMovement, seedSession, type RegisterDb } from './register-harness';
 
 // react-native-web turns nativewind classes into generated ones, so the sheet's placement is read
 // from the className DialogContent hands the primitive; the primitive itself still renders.
@@ -617,6 +617,7 @@ it('side: without onPrintXReport there is no Print X-report button', async () =>
 });
 
 it('side: an overdue session keeps the plain Close register label, the hook giving no close time', async () => {
+  await backdateSession(db, sessionId);
   let overdue = false;
   render(
     <RegisterHarness db={db} overrides={{ expectedCloseTime: '00:00' }}>

@@ -136,7 +136,8 @@ export interface UseRegisterSessionOptions {
   tenderInProgress: boolean;
   /** The count variance, in minor units, over which the app asks for approval. The store's `capabilities.registerApproval.thresholdMinor` wins over it (ADR-082). */
   varianceThreshold?: number;
-  /** `'HH:mm'` on the device's clock; an open session after it is `overdue`. */
+  /** `'HH:mm'` on the device's clock. An open session is `overdue` once this time first passes after it opened:
+   * one opened after the time is due at the same time the next day (WCPOS v2). */
   expectedCloseTime?: string;
   /** The cashier may not see expected figures while counting: pass `useCashier(connector, context).blind` (no `viewReports`). */
   blind?: boolean;
@@ -215,6 +216,17 @@ const closedCount = (counted: Record<string, number>) => ({ ...counted, cash: co
 /** The store's match (ADR-082 d5): the same keys, and each the same figure. */
 const sameVariance = (a: Record<string, number>, b: Record<string, number>) =>
   Object.keys(a).length === Object.keys(b).length && Object.entries(b).every(([method, value]) => a[method] === value);
+
+/** WCPOS v2: the close time first due after the session opened, on the device's clock. A session opened
+ * at or after the day's close time is due at that time the next day; once due, it stays due until closed. */
+function closeDueAt(openedAtGmt: string, expectedCloseTime: string): number | null {
+  const [hour, minute] = expectedCloseTime.split(':').map(Number);
+  const opened = new Date(openedAtGmt);
+  if (!Number.isFinite(hour) || !Number.isFinite(minute) || Number.isNaN(opened.getTime())) return null;
+  const due = new Date(opened.getFullYear(), opened.getMonth(), opened.getDate(), hour, minute);
+  if (due.getTime() <= opened.getTime()) due.setDate(due.getDate() + 1);
+  return due.getTime();
+}
 
 export function useRegisterSession(options: UseRegisterSessionOptions) {
   const { sessions, movements, closures, orders, register, storeKey, registerId, enabled, actor, timezone, tenderInProgress, expectedCloseTime, labels } = options;
@@ -368,9 +380,8 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
     : null;
   const expected = terms ? terms.expected : {};
   const now = new Date();
-  const [hour, minute] = String(expectedCloseTime ?? '').split(':').map(Number);
-  const overdue = session?.status === 'open' && !!expectedCloseTime
-    && now.getTime() > new Date(now.getFullYear(), now.getMonth(), now.getDate(), hour, minute).getTime();
+  const dueAt = session?.status === 'open' && expectedCloseTime ? closeDueAt(session.opened_at_gmt, expectedCloseTime) : null;
+  const overdue = dueAt !== null && now.getTime() > dueAt;
 
   const requireOpen = () => store.requireOpenSession(sessions ?? undefined, registerId, enabled);
   /** The conflict session to act on, read past the query cache; RegisterSessionRequiredError when there is none. */
