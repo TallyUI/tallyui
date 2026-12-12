@@ -257,3 +257,19 @@ it('LP1: under a COMMA store, the keypad price stays canonical (1.500 KWD is 150
   keys('1', 'Decimal point', '5', '0', '0', 'Apply');
   expect(onApply).toHaveBeenCalledExactlyOnceWith(1500);
 });
+
+it('commit="close": the quantity sits in its own bordered box between − and +', () => {
+  open({ kind: 'quantity', value: 3, commit: 'close' });
+  const box = screen.getByTestId('quantity-popover-qty');
+  expect(box.textContent).toBe('3');
+  const fiberKey = Object.keys(box).find((name) => name.startsWith('__reactFiber$'))!;
+  type Fiber = { type?: unknown; memoizedProps?: { testID?: string; className?: string }; return?: Fiber };
+  let fiber: Fiber | undefined = (box as unknown as Record<string, Fiber>)[fiberKey];
+  while (fiber && (typeof fiber.type === 'string' || fiber.memoizedProps?.testID !== 'quantity-popover-qty')) fiber = fiber.return;
+  const classes = fiber?.memoizedProps?.className?.split(/\s+/);
+  expect(classes).toEqual(expect.arrayContaining(['border', 'border-input', 'rounded-md', 'bg-card', 'min-h-11', 'flex-1']));
+  expect(classes).not.toContain('bg-background');
+  const row = box.parentElement!;
+  const ids = Array.from(row.children).map((el) => el.getAttribute('data-testid'));
+  expect(ids).toEqual(['quantity-popover-step-down', 'quantity-popover-qty', 'quantity-popover-step-up']);
+});
