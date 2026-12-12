@@ -79,8 +79,9 @@ const InputField = React.forwardRef<TextInput, TextInputProps>(
       <FontTextInput
         ref={ref}
         editable={!disabled}
+        // min-w-0: a flex item's min width is auto, which for an input is its intrinsic ~20 characters; without it a large font widens the page.
         className={cn(
-          'flex-1 text-sm text-foreground web:outline-none placeholder:text-muted-foreground',
+          'min-w-0 flex-1 text-sm text-foreground web:outline-none placeholder:text-muted-foreground',
           className,
         )}
         {...props}
