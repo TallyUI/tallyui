@@ -7,6 +7,7 @@ import { useT } from '../i18n';
 import { SearchInput } from '../input/search-input';
 import { Avatar, avatarInitials } from '../ui/avatar';
 import { Button } from '../ui/button';
+import { EmptyState } from '../ui/empty-state';
 import { ChevronRightIcon } from '../ui/icon/chevron-right-icon';
 import { ListRow } from '../ui/list-row';
 import { Loader } from '../ui/loader';
@@ -151,16 +152,10 @@ export function CustomersList({ customers, query, onQueryChange, onOpen, onEndRe
         accessibilityLabel={t('customers.loading_customers')} aria-busy className="gap-1 px-3">
         {Array.from({ length: SYNCING_SKELETON_ROWS }, (_, index) => <Skeleton key={index} shape="row" testID={`${testID}-skeleton-row`} />)}
       </View> : loading ? <View testID={`${testID}-loading`} className="items-center py-4"><Loader /></View> : null}
-      {empty && blank ? <View testID={`${testID}-empty`} className="items-center gap-1 p-6">
-        <Text role="heading" className="font-medium">{t('customers.no_customers_yet')}</Text>
-        <Text className="text-center text-sm text-muted-foreground">{t('customers.no_customers_yet_description')}</Text>
-      </View> : null}
-      {empty && !blank ? <View testID={`${testID}-no-results`} className="items-center gap-2 p-6">
-        <Text role="heading" className="font-medium">{t('customers.nothing_matches_search')}</Text>
-        <Button variant="outline" size="sm" testID={`${testID}-clear-search`} onPress={() => onQueryChange('')}>
-          <Text>{t('customers.clear_search')}</Text>
-        </Button>
-      </View> : null}
+      {empty && blank ? <EmptyState testID={`${testID}-empty`} kind="empty" title={t('customers.no_customers_yet')}
+        description={t('customers.no_customers_yet_description')} /> : null}
+      {empty && !blank ? <EmptyState testID={`${testID}-no-results`} kind="no-results" title={t('customers.nothing_matches_search')}
+        action={{ label: t('customers.clear_search'), onPress: () => onQueryChange(''), testID: `${testID}-clear-search` }} /> : null}
     </ScrollView>
     </View>
     {/* v2's caption under the card (Text variant="key"), its text in line with the cells' (the card's 8 + the cell's 12). */}
