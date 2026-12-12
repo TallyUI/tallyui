@@ -149,8 +149,10 @@ reports no session rather than throwing.
   can't close under a payment in progress.
 - `varianceThreshold` — the count variance, in minor units, above which a
   close needs manager approval.
-- `expectedCloseTime` — `'HH:mm'` on the device's clock; an open session
-  past it is `overdue`.
+- `expectedCloseTime` — `'HH:mm'` on the device's clock. A session is due
+  at the first such time after it opened (opened after the time, it is due
+  at the same time the next day, as in WCPOS v2) and is `overdue` from then
+  until it is closed, overnight included.
 - `blind` — hides expected figures from the cashier while counting.
 - `labels` — `{ registerName?, resolveCashierName? }`, for the closure's
   register name and turning a cashier id into a display name.

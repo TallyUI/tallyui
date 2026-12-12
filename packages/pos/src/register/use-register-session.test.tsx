@@ -1817,18 +1817,45 @@ it('writes the closure once, and a repeated close returns the same closure', asy
   expect(register?.stores.store.registers?.register.perpetual_sales_total_minor).toBe(2000);
 });
 
-it('is overdue after the close time while open, and not while counting', async () => {
+it('is overdue once the close time passes on the day it opened, and not while counting', async () => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date(2026, 8, 25, 12, 0));
   const session = await seed();
   const early = await settled({ expectedCloseTime: '13:00' });
   expect(early.current.overdue).toBe(false);
   cleanup();
-  const result = await settled({ expectedCloseTime: '11:00' });
+  vi.setSystemTime(new Date(2026, 8, 25, 13, 1));
+  const result = await settled({ expectedCloseTime: '13:00' });
   expect(result.current.overdue).toBe(true);
   await startCounting(db.register_sessions, session.id);
   await waitFor(() => expect(result.current.session?.status).toBe('counting'));
   expect(result.current.overdue).toBe(false);
+});
+
+it('a register opened after the close time is due at that time the next day', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date(2026, 8, 25, 18, 0));
+  await seed();
+  const opened = await settled({ expectedCloseTime: '17:30' });
+  expect(opened.current.overdue).toBe(false);
+  cleanup();
+  vi.setSystemTime(new Date(2026, 8, 26, 17, 29));
+  const before = await settled({ expectedCloseTime: '17:30' });
+  expect(before.current.overdue).toBe(false);
+  cleanup();
+  vi.setSystemTime(new Date(2026, 8, 26, 17, 31));
+  const after = await settled({ expectedCloseTime: '17:30' });
+  expect(after.current.overdue).toBe(true);
+});
+
+it('a register left open overnight stays overdue', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date(2026, 8, 25, 12, 0));
+  await seed();
+  cleanup();
+  vi.setSystemTime(new Date(2026, 8, 27, 9, 0));
+  const result = await settled({ expectedCloseTime: '13:00' });
+  expect(result.current.overdue).toBe(true);
 });
 
 // ADR-032 (the #156 review): `stampSession`'s check and the app's insert aren't atomic, so a close

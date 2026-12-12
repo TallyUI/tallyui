@@ -29,6 +29,8 @@ function seedFor(state: BarState) {
       registerId: 'demo-register', expectedFloatMinor: 20000, countedFloatMinor: 20000,
       openedBy: 'demo-cashier', businessDay: { year: 2026, month: 9, day: 20 }, storeKey: 'store',
     });
+    // Opened a day ago: WCPOS v2 makes a till opened after its close time due the next day, so only a till left open overnight reads Overdue at once.
+    if (state === 'overdue') await db.register_sessions.findOne(session.id).incrementalPatch({ opened_at_gmt: new Date(Date.now() - 24 * 3_600_000).toISOString() });
     if (state === 'counting') await startCounting(db.register_sessions, session.id);
     if (state === 'approval') {
       await db.register_sessions.findOne(session.id).incrementalPatch({ approval_required: true });
