@@ -119,6 +119,7 @@ describe('EmptyState', () => {
   it.each(['empty', 'no-results', 'failed'] as const)('E9: the %s title is a heading', (kind) => {
     render(<EmptyState testID="e" kind={kind} title="No products yet" />);
     expect(screen.getByRole('heading', { name: 'No products yet' })).toBe(screen.getByTestId('e-title'));
+    expect(screen.getByTestId('e-title').tagName).toBe('H3');
   });
 
   it('E10: the action has a 44 px minimum height and top margin', () => {

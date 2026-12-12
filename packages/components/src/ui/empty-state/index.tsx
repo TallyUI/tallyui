@@ -45,7 +45,7 @@ export function EmptyState({ kind = 'empty', title, description, action, icon, t
           <Glyph size={48} className={KINDS[kind].glyphClass} />
         </View>
       )}
-      <Text testID={id('title')} role="heading" className="text-center text-base font-medium text-foreground">{title}</Text>
+      <Text testID={id('title')} role="heading" aria-level={3} className="text-center text-base font-medium text-foreground">{title}</Text>
       {description ? (
         <Text testID={id('description')} className="max-w-sm text-center text-sm text-muted-foreground">{description}</Text>
       ) : null}
