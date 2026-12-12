@@ -817,6 +817,7 @@
 	"pos_cart.edit_total_of": "Edit total of {name}",
 	"pos_cart.close_actions_of": "Close actions for {name}",
 	"pos_cart.add_customer_note": "Add customer note",
+	"pos_cart.edit_note": "Edit note: {note}",
 	"pos_cart.add_label": "Add {label}",
 	"pos_cart.tax_exempt_hint": "Removes all tax from this order, including fees and shipping.",
 	"common.custom_fields": "Custom fields",

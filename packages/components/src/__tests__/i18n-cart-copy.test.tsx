@@ -10,6 +10,7 @@ import { PortalHost } from '@tallyui/primitives';
 import { CartLine } from '../cart/cart-line';
 import { CartLineStrip } from '../cart/cart-line-strip';
 import { CartNoteInput } from '../cart/cart-note-input';
+import { CartNoteRow } from '../cart/cart-note-row';
 import { CartTotal } from '../cart/cart-total';
 import { I18nProvider, useT } from '../i18n';
 import catalogue from '../i18n/locales/en/components.json';
@@ -181,6 +182,7 @@ const fr = {
     'pos_cart.regular_price_amount': 'Prix normal : {amount}',
     'pos_cart.edit_total_of': 'Modifier le total de {name}',
     'pos_cart.add_customer_note': 'Ajouter une note client',
+    'pos_cart.edit_note': 'Modifier la note : {note}',
     'pos_cart.add_label': 'Ajouter : {label}',
   },
 };
@@ -224,6 +226,19 @@ describe('cart copy catalogue', () => {
 });
 
 describe('a French catalogue reaches each cart component', () => {
+  it('CartNoteRow', () => {
+    render(french(<CartNoteRow text="Cadeau" onPress={vi.fn()} />));
+    expect(screen.getByRole('button', { name: 'Modifier la note : Cadeau' })).toBeTruthy();
+  });
+
+  it('ChargeForm remove buttons', () => {
+    render(french(<ChargeForm currency="EUR" kind="custom" virtual downloadable onApply={vi.fn(() => null)} onClose={vi.fn()} />));
+    fireEvent.click(screen.getByTestId('charge-form-add-virtual'));
+    fireEvent.click(screen.getByTestId('charge-form-add-downloadable'));
+    expect(screen.getByTestId('charge-form-remove-virtual').getAttribute('aria-label')).toBe('Retirer Virtual');
+    expect(screen.getByTestId('charge-form-remove-downloadable').getAttribute('aria-label')).toBe('Retirer Downloadable');
+  });
+
   it('CartTotal', () => {
     render(french(<CartTotal subtotal={{ amount: 3000, currency: 'EUR' }} total={{ amount: 3451, currency: 'EUR' }} locale="en" />));
     expect(screen.getByText('Sous-total')).toBeDefined();
