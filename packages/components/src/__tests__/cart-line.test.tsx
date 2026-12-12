@@ -3,6 +3,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { Text, View } from 'react-native';
 import { CartLine } from '../cart/cart-line';
+import { I18nProvider } from '../i18n';
 
 const eur = (amount: number) => ({ amount, currency: 'EUR' });
 
@@ -16,6 +17,14 @@ describe('CartLine', () => {
     render(<CartLine name="Shirt" attributes={{ Size: 'M', Colour: 'Red' }} quantity={1}
       unitPrice={eur(850)} lineTotal={eur(850)} locale="en" />);
     expect(screen.getByText('Size: M · Colour: Red')).toBeDefined();
+  });
+
+  it('reads the attribute pair from the catalogue', () => {
+    render(<I18nProvider locale="fr" resources={{ fr: { 'common.attribute_value': '{name} = {value}' } }}>
+      <CartLine name="Shirt" attributes={{ Size: 'M', Colour: 'Red' }} quantity={1}
+        unitPrice={eur(850)} lineTotal={eur(850)} locale="en" />
+    </I18nProvider>);
+    expect(screen.getByText('Size = M · Colour = Red')).toBeDefined();
   });
 
   it.each([undefined, {}])('a simple line shows no attributes (%s)', (attributes) => {

@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { formatMoney } from '@tallyui/core';
+import { I18nProvider } from '../i18n';
 import { Tender } from '../sale/tender';
 import { blue, click, pricing, SaleHarness, sale, traits } from './sale-harness';
 
@@ -42,6 +43,30 @@ describe('Tender change headline', () => {
     click(money(5000));
     expect(text('tender-tendered-line')).toBe(`Tendered ${money(5000)} · Total ${money(5000)}`);
     expect(text('tender-entry-hint')).toBe(`Change ${money(1000)}`);
+  });
+
+  it('reads the total suffix from the catalogue', () => {
+    render(<I18nProvider locale="fr" resources={{ fr: { 'pos_checkout.total_after_tendered': '(total {amount})' } }}>
+      <SaleHarness settings={settings}>{(sale) => <Tender sale={sale} />}</SaleHarness>
+    </I18nProvider>);
+    act(() => sale.add(blue, traits));
+    act(() => sale.setUnitPrice(sale.order.lineItems[0].id, 5000));
+    act(() => sale.startTender('cash'));
+    act(() => { sale.addTender({ method: 'cash', amountMinor: 1000 }); });
+    click(money(5000));
+    expect(text('tender-tendered-line')).toBe(`Tendered ${money(5000)} (total ${money(5000)})`);
+  });
+
+  it('keeps the translated Total word in the suffix', () => {
+    render(<I18nProvider locale="fr" resources={{ fr: { 'common.total': 'Gesamt' } }}>
+      <SaleHarness settings={settings}>{(sale) => <Tender sale={sale} />}</SaleHarness>
+    </I18nProvider>);
+    act(() => sale.add(blue, traits));
+    act(() => sale.setUnitPrice(sale.order.lineItems[0].id, 5000));
+    act(() => sale.startTender('cash'));
+    act(() => { sale.addTender({ method: 'cash', amountMinor: 1000 }); });
+    click(money(5000));
+    expect(text('tender-tendered-line')).toBe(`Tendered ${money(5000)} · Gesamt ${money(5000)}`);
   });
 
   it('a method that gives no change never leads with change', () => {
