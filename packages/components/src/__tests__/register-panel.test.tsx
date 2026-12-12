@@ -887,3 +887,45 @@ it('MI7: without movementInline the movement opens over the panel body, which st
   expect(screen.getByTestId('register-panel-paid-out')).toBeTruthy();
   expect(screen.getByTestId('register-panel-sales-count')).toBeTruthy();
 });
+
+it('MI9: closing the panel mid-step and reopening it shows the overview, not the step', async () => {
+  const ui = (open: boolean) => (
+    <RegisterHarness db={db}>
+      {(register) => <RegisterPanel register={register} currency="EUR" registerName="Front" open={open} onOpenChange={vi.fn()} movementInline />}
+    </RegisterHarness>
+  );
+  const { rerender } = render(ui(true));
+  fireEvent.click(await screen.findByTestId('register-panel-paid-out'));
+  expect(screen.getByTestId('movement-sheet')).toBeTruthy();
+  rerender(ui(false));
+  rerender(ui(true));
+  expect(await screen.findByTestId('register-panel-paid-in')).toBeTruthy();
+  expect(screen.queryByTestId('movement-sheet')).toBeNull();
+});
+
+it('MI10: an inline no sale calls onOpenDrawer once and returns to the panel', async () => {
+  const onOpenDrawer = vi.fn();
+  render(
+    <RegisterHarness db={db}>
+      {(register) => <RegisterPanel register={register} currency="EUR" registerName="Front" open onOpenChange={vi.fn()} movementInline onOpenDrawer={onOpenDrawer} />}
+    </RegisterHarness>,
+  );
+  fireEvent.click(await screen.findByTestId('register-panel-no-sale'));
+  fireEvent.change(screen.getByTestId('movement-reason'), { target: { value: 'Wrong change' } });
+  fireEvent.click(confirmButton());
+  await waitFor(() => expect(onOpenDrawer).toHaveBeenCalledTimes(1));
+  await waitFor(() => expect(screen.queryByTestId('movement-sheet')).toBeNull());
+  expect(screen.getByTestId('register-panel-paid-in')).toBeTruthy();
+});
+
+it('MI11: the inline step uses movementReasons and movementKeypad', async () => {
+  render(
+    <RegisterHarness db={db}>
+      {(register) => <RegisterPanel register={register} currency="EUR" registerName="Front" open onOpenChange={vi.fn()} movementInline movementKeypad movementReasons={{ paid_in: ['Till top-up'] }} />}
+    </RegisterHarness>,
+  );
+  fireEvent.click(await screen.findByTestId('register-panel-paid-in'));
+  const body = within(screen.getByTestId('register-panel-body'));
+  expect(body.getByTestId('movement-keypad')).toBeTruthy();
+  expect(body.getByTestId('movement-reason-till-top-up')).toBeTruthy();
+});

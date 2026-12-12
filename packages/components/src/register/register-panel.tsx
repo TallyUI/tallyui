@@ -89,6 +89,9 @@ export function RegisterPanel({
   const maxHeight = Math.max(280, windowHeight - DIALOG_VERTICAL_MARGIN);
   const [movementType, setMovementType] = useState<MovementType | null>(null);
   const step = !!movementInline && movementType !== null;
+  // A closed panel forgets its inline step, so reopening shows the overview (#2306 review). React's
+  // "adjust state when a prop changes" pattern: set during render, guarded so it settles in one pass.
+  if (movementInline && !open && movementType !== null) setMovementType(null);
   const [expanded, setExpanded] = useState(false);
   const [error, setError] = useState('');
   const attempt = async (action: () => Promise<unknown>) => {
