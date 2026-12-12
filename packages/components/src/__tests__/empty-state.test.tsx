@@ -1,7 +1,7 @@
 import * as React from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { CheckIcon, EmptyState } from '../ui';
+import { AlertTriangleIcon, CheckIcon, EmptyState, InfoCircleIcon, SearchIcon } from '../ui';
 
 // react-native-web atomizes className into hashed classes, so copy it to a data attribute.
 vi.mock('react-native', async (importOriginal) => {
@@ -26,14 +26,18 @@ describe('EmptyState', () => {
   });
 
   it.each([
-    ['empty', 'group', 'text-muted-foreground'], ['no-results', 'group', 'text-muted-foreground'], ['failed', 'alert', 'text-warning'],
-  ] as const)('E2: %s has role %s and one %s glyph', (kind, role, glyphClass) => {
+    ['empty', 'group', 'text-muted-foreground', InfoCircleIcon],
+    ['no-results', 'group', 'text-muted-foreground', SearchIcon],
+    ['failed', 'alert', 'text-warning', AlertTriangleIcon],
+  ] as const)('E2: %s has role %s and one %s glyph', (kind, role, glyphClass, Glyph) => {
     render(<EmptyState testID="e" kind={kind} title="Products" />);
     const root = screen.getByTestId('e');
     expect(root.getAttribute('role')).toBe(role);
     const glyphs = root.querySelectorAll('svg');
     expect(glyphs).toHaveLength(1);
     expect(glyphs[0].classList).toContain(glyphClass);
+    const { container } = render(<Glyph />);
+    expect(glyphs[0].innerHTML).toBe(container.querySelector('svg')?.innerHTML);
   });
 
   it('E3: renders only a non-empty description', () => {
