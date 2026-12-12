@@ -20,10 +20,11 @@ const day = { from: '2026-11-11', to: '2026-11-11' };
 const filters: SalesFilters = { preset: 'today', range: day, compare: 'previous', status: 'done', cashierId: null, registerId: null };
 function setup(props: Partial<SalesFiltersBarProps> = {}) {
   const onFiltersChange = vi.fn();
-  render(<SalesFiltersBar filters={filters} onFiltersChange={onFiltersChange} timezone="UTC"
+  const ui = () => <SalesFiltersBar filters={filters} onFiltersChange={onFiltersChange} timezone="UTC"
     statusOptions={[{ value: 'done', label: 'Completed & processing' }]}
-    cashierOptions={[{ value: 'u1', label: 'Ana' }]} registerOptions={[{ value: 'r1', label: 'Front' }]} {...props} />);
-  return { onFiltersChange };
+    cashierOptions={[{ value: 'u1', label: 'Ana' }]} registerOptions={[{ value: 'r1', label: 'Front' }]} {...props} />;
+  const { rerender } = render(ui());
+  return { onFiltersChange, rerender, ui };
 }
 const get = (id: string) => screen.getByTestId(id);
 const classes = (el: Element) => el.getAttribute('data-class')?.split(' ') ?? [];
@@ -36,15 +37,39 @@ describe('SalesFiltersBar regions (#2161)', () => {
   it('wide: one row of period, chips and actions, the chips holding the filters', () => {
     setup(withActions);
     const root = get('sales-filters');
+    const top = get('sales-filters-top');
     const children = Array.from(root.children);
     expect(children).toHaveLength(3);
-    expect(children[0].contains(get('sales-filter-period'))).toBe(true);
+    expect(children[0]).toBe(top);
+    expect(top.children).toHaveLength(1);
+    expect(top.children[0].contains(get('sales-filter-period'))).toBe(true);
+    expect(classes(top)).toContain('shrink-0');
+    expect(classes(top.children[0])).toContain('shrink-0');
     expect(children[1]).toBe(get('sales-filters-chips'));
     expect(children[2]).toBe(get('sales-filters-actions'));
     expect(order('sales-filters-chips', ['sales-filter-status', 'sales-filter-cashier', 'sales-filter-register']))
       .toEqual(['sales-filter-status', 'sales-filter-cashier', 'sales-filter-register']);
     expect(classes(root)).toContain('flex-row');
-    expect(screen.queryByTestId('sales-filters-top')).toBeNull();
+  });
+
+  it.each([767, 768])('places the actions in the correct row at width %i', (width) => {
+    dimensions = { ...tablet, width };
+    setup(withActions);
+    const row = get(width === 767 ? 'sales-filters-top' : 'sales-filters');
+    expect(row.lastElementChild).toBe(get('sales-filters-actions'));
+  });
+
+  it('keeps the same period node when switching to phone and back to tablet', () => {
+    const { rerender, ui } = setup(withActions);
+    const period = get('sales-filter-period');
+    dimensions = phone;
+    rerender(ui());
+    expect(get('sales-filters-top').lastElementChild).toBe(get('sales-filters-actions'));
+    expect(get('sales-filter-period')).toBe(period);
+    dimensions = tablet;
+    rerender(ui());
+    expect(get('sales-filters').lastElementChild).toBe(get('sales-filters-actions'));
+    expect(get('sales-filter-period')).toBe(period);
   });
 
   it('narrow: the actions share the period line and the chips follow below', () => {
@@ -52,6 +77,7 @@ describe('SalesFiltersBar regions (#2161)', () => {
     setup(withActions);
     const root = get('sales-filters');
     const top = get('sales-filters-top');
+    expect(classes(root)).toContain('gap-2');
     expect(root.firstElementChild).toBe(top);
     expect(top.children).toHaveLength(2);
     expect(top.children[0].contains(get('sales-filter-period'))).toBe(true);
@@ -66,7 +92,10 @@ describe('SalesFiltersBar regions (#2161)', () => {
     setup();
     expect(screen.queryByTestId('sales-filters-actions')).toBeNull();
     const root = get('sales-filters');
-    expect(root.firstElementChild?.contains(get('sales-filter-period'))).toBe(true);
+    const top = get('sales-filters-top');
+    expect(root.firstElementChild).toBe(top);
+    expect(top.children).toHaveLength(1);
+    expect(top.children[0].contains(get('sales-filter-period'))).toBe(true);
     expect(root.lastElementChild).toBe(get('sales-filters-chips'));
     expect(get('sales-filters-chips').contains(get('sales-filter-period'))).toBe(false);
   });

@@ -78,7 +78,8 @@ function ChoiceSelect({ id, value, options, onChange }: {
 /**
  * v2's ScopeRow regions: the date, the wrapping chips and the actions at the top right. On a window under 768 wide,
  * the actions share the period's line and the chips go below. TallyUI keeps `items-start` because its choices open
- * inline (#2161).
+ * inline (#2161). The period keeps its place when the window crosses 768 wide, but `actions` remount there,
+ * so a host keeps its own action state outside the bar.
  */
 export function SalesFiltersBar({
   filters, onFiltersChange, timezone, now, earliestDay, statusOptions, cashierOptions, registerOptions,
@@ -113,7 +114,10 @@ export function SalesFiltersBar({
     </View>
   );
   return wide ? (
-    <View testID={`${testIDPrefix}-filters`} className="flex-row items-start gap-2">{period}{chips}{end}</View>
+    <View testID={`${testIDPrefix}-filters`} className="flex-row items-start gap-2">
+      <View testID={`${testIDPrefix}-filters-top`} className="shrink-0 flex-row items-start gap-2">{period}</View>
+      {chips}{end}
+    </View>
   ) : (
     <View testID={`${testIDPrefix}-filters`} className="gap-2">
       <View testID={`${testIDPrefix}-filters-top`} className="flex-row items-start gap-2">{period}{end}</View>
