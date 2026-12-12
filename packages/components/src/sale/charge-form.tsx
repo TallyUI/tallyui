@@ -203,7 +203,7 @@ export function ChargeForm({ currency, lineTax, taxClasses, shippingTaxFromStore
           accessibilityState={{ checked }} aria-checked={checked} onPress={toggle} className={`${button} ${checked ? 'bg-primary' : 'bg-card'}`}
           {...spacePressProps(toggle)}>
           <Text className={checked ? 'text-primary-foreground' : 'text-foreground'}>{label}</Text></Pressable>
-        <Pressable testID={`charge-form-remove-${key}`} accessibilityRole="button" accessibilityLabel={`${t('common.remove')} ${label}`}
+        <Pressable testID={`charge-form-remove-${key}`} accessibilityRole="button" accessibilityLabel={t('common.remove_2', { name: label })}
           onPress={() => setRow(false, false)} className={`${button} bg-card`}>
           <Text className="text-foreground">{t('common.remove')}</Text></Pressable>
       </View> : <Pressable key={key} testID={`charge-form-add-${key}`} accessibilityRole="button" onPress={() => setRow(true, true)}

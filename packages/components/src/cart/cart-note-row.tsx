@@ -2,19 +2,21 @@
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { cn } from '@tallyui/theme';
+import { useT } from '../i18n';
 import { usePointer } from '../scale';
 import { PencilIcon } from '../ui/icon/pencil-icon';
 import { StickyNoteIcon } from '../ui/icon/sticky-note-icon';
 import { Text } from '../ui/text';
 
 export function CartNoteRow({ text, onPress }: { text: string; onPress: () => void }) {
+  const t = useT();
   const [active, setActive] = useState(false);
   const coarse = usePointer() === 'coarse';
   if (text.trim() === '') return null;
 
   return (
     <View className="border-t border-border pt-2">
-      <Pressable testID="cart-note-row" accessibilityRole="button" accessibilityLabel={`Edit note: ${text}`}
+      <Pressable testID="cart-note-row" accessibilityRole="button" accessibilityLabel={t('pos_cart.edit_note', { note: text })}
         hitSlop={{ top: 4, bottom: 4 }} onPress={onPress}
         onHoverIn={() => setActive(true)} onHoverOut={() => setActive(false)}
         onFocus={() => setActive(true)} onBlur={() => setActive(false)}
