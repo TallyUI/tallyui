@@ -85,7 +85,7 @@ export function EditablePriceCell({ doc, field, edit, traits, context, currencyS
   }, [snapshot, field, format]);
   useEffect(() => {
     if (commitQueued && cell?.phase === 'open') { setCommitQueued(false); latest.current.commit(); }
-    if (commitQueued && cell?.phase === 'idle') { setCommitQueued(false); setTypedDuringRead(false); }
+    if (cell?.phase === 'idle') { setCommitQueued(false); setTypedDuringRead(false); }
   }, [cell?.phase, commitQueued]);
 
   if (!target || !cell) return <Text>{pulled ? display(pulled) : '—'}</Text>;
@@ -148,7 +148,7 @@ export function EditableStockCell({ doc, edit, traits }: CellProps) {
   }, [snapshot]);
   useEffect(() => {
     if (commitQueued && cell?.phase === 'open') { setCommitQueued(false); latest.current.commit(); }
-    if (commitQueued && cell?.phase === 'idle') { setCommitQueued(false); setTypedDuringRead(false); }
+    if (cell?.phase === 'idle') { setCommitQueued(false); setTypedDuringRead(false); }
   }, [cell?.phase, commitQueued]);
 
   function blurOrSubmit() {

@@ -128,6 +128,52 @@ describe('Products screen inline editing', () => {
     expect(edit.commit).not.toHaveBeenCalled();
   });
 
+  it('E4f a failed read drops the typed text so a later read shows the fresh value', () => {
+    const { edit, setCell } = renderEditable();
+    const regular = input('Regular price');
+    fireEvent.focus(regular); setCell({ ...idle, phase: 'reading' });
+    change(regular, '99');
+    setCell({ phase: 'idle', snapshot: null, notice: { kind: 'read_failed', field: 'basePrice', error: new Error('x') } });
+    fireEvent.focus(regular); setCell({ ...idle, phase: 'reading' });
+    expect(regular.value).toBe('20.00');
+    setCell({ phase: 'open', snapshot: { basePrice }, notice: null });
+    expect(regular.value).toBe('17.50');
+    fireEvent.blur(regular);
+    expect(edit.commit).not.toHaveBeenCalled();
+  });
+
+  it('E4g a re-read that keeps the old snapshot still keeps text typed during it', () => {
+    const { edit, setCell } = renderEditable({ basePrice });
+    const regular = input('Regular price');
+    setCell({ phase: 'reading', snapshot: { basePrice }, notice: null });
+    change(regular, '30'); expect(regular.value).toBe('30');
+    setCell({ phase: 'open', snapshot: { basePrice: { ...basePrice, amount: 1800 } }, notice: null });
+    expect(regular.value).toBe('30');
+    fireEvent.blur(regular);
+    expect(edit.commit).toHaveBeenCalledWith(target, 'basePrice', 3000);
+  });
+
+  it('E4h a queued invalid entry shows its error once the read opens', () => {
+    const { edit, setCell } = renderEditable();
+    const regular = input('Regular price');
+    fireEvent.focus(regular); setCell({ ...idle, phase: 'reading' });
+    change(regular, 'abc'); fireEvent.blur(regular);
+    setCell({ phase: 'open', snapshot: { basePrice }, notice: null });
+    expect(cellOf(regular).getByTestId('product-edit-error')).toBeTruthy();
+    expect(edit.commit).not.toHaveBeenCalled();
+  });
+
+  it('E4i submit then blur during the read commits once', () => {
+    const { edit, setCell } = renderEditable();
+    const regular = input('Regular price');
+    fireEvent.focus(regular); setCell({ ...idle, phase: 'reading' });
+    change(regular, '99');
+    fireEvent.keyDown(regular, { key: 'Enter' });
+    fireEvent.blur(regular);
+    setCell({ phase: 'open', snapshot: { basePrice }, notice: null });
+    expect(edit.commit).toHaveBeenCalledExactlyOnceWith(target, 'basePrice', 9900);
+  });
+
   it('E5 commits minor units on blur and rejects invalid prices', () => {
     const { edit } = renderEditable({ basePrice });
     const regular = input('Regular price');
