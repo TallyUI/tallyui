@@ -44,7 +44,7 @@ The layout follows WCPOS v2's product edit dialog: the rows in v2's order, the c
 | `onOpenChange` | `(open: boolean) => void` | Required | Called when the sheet asks to close. |
 | `context` | `TraitContext` | - | Passed to the price rows. |
 | `currencySymbol` | `string` | - | Passed to the price rows. |
-| `taxClasses` | `ReadonlyArray<{ id: string; label: string }>` | - | Names for the Tax row, the same list `Cart` takes. `getTaxClass` returns a key (Vendure's tax category id, Woo's slug); the row shows the matching entry's label, or the key when none matches. |
+| `taxClasses` | `ReadonlyArray<{ id: string; label: string }>` | - | Names for the Tax row, the same list `Cart` takes. `getTaxClass` returns a key (Vendure's tax category id, Woo's slug); the row shows the matching entry's label, or the key when none matches. Build it from the store's own list: each `StoreSettings.taxClasses` entry's `slug` is the `id` and its `name` the `label`. |
 | `testID` | `string` | `'product-edit-sheet'` | Prefix for the sheet's test ids. |
 
 ## Rows
