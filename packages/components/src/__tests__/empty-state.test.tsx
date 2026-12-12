@@ -101,6 +101,13 @@ describe('EmptyState', () => {
     expect(announce).not.toHaveBeenCalled();
   });
 
+  it('E7b: on Android a failed state without an action does not announce', () => {
+    Object.assign(Platform, { OS: 'android' });
+    const announce = vi.spyOn(AccessibilityInfo, 'announceForAccessibility');
+    render(<EmptyState kind="failed" title="Load failed" />);
+    expect(announce).not.toHaveBeenCalled();
+  });
+
   it('E8: the 48 by 48 glyph is hidden from screen readers', () => {
     const { container } = render(<EmptyState title="Products" />);
     const glyph = container.querySelector('svg');
