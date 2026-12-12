@@ -76,6 +76,15 @@ describe('Cart line record editor', { timeout: 20_000 }, () => {
       click('Save');
       expect(sale.order.lineItems[0]).toMatchObject({ name: 'Gift shirt', sku: 'BLUE' });
     });
+
+    it('LS6: the product cap does not apply to a custom line', () => {
+      renderCart({ product: 2 });
+      act(() => sale.addCustomLine({ name: 'Misc', priceMinor: 100, sku: 'M1' }));
+      openEditor('Misc');
+      change('SKU', 'ABCD');
+      click('Save');
+      expect(sale.order.lineItems[0].sku).toBe('ABCD');
+    });
   });
 
   it('LE1: the strip opens the record with the current name, SKU and regular price', () => {

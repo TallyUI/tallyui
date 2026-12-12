@@ -493,6 +493,7 @@ describe('ChargeForm reads the store money format (#1086)', () => {
       click('Add to Cart');
       expect(onApply).not.toHaveBeenCalled();
       expect(screen.getByText('Use at most 4 characters for the SKU.')).toBeTruthy();
+      expect(screen.getByRole('alert').textContent).toBe('Use at most 4 characters for the SKU.');
     });
 
     it('K-CAP2: a trimmed SKU at the cap is applied', () => {
@@ -509,6 +510,14 @@ describe('ChargeForm reads the store money format (#1086)', () => {
       const onApply = sku({ skuMaxLength: 2, initial: { name: 'Bag', amountMinor: 100, sku: 'LONGSKU' } });
       click('Save');
       expect(onApply).toHaveBeenCalledWith(expect.objectContaining({ sku: 'LONGSKU' }));
+    });
+
+    it('K-CAP4: a visible, unchanged initial SKU over the cap is refused', () => {
+      const onApply = sku({ sku: true, skuMaxLength: 2, initial: { name: 'Bag', amountMinor: 100, sku: 'LONGSKU' } });
+      expect(screen.getByDisplayValue('LONGSKU')).toBeTruthy();
+      click('Save');
+      expect(onApply).not.toHaveBeenCalled();
+      expect(screen.getByText('Use at most 2 characters for the SKU.')).toBeTruthy();
     });
 
     it('K1: the add-row opens the field and the trimmed SKU is sent', () => {
