@@ -91,7 +91,7 @@ export function BarcodeInputSources({ profiles, controls: { hid, serial }, onRem
             <View className="flex-1 gap-0.5">
               <Text className="text-sm font-medium text-foreground">{profile.name || profile.deviceName || typeLabel}</Text>
               <Text testID={`${id}-detail`} className="text-xs text-muted-foreground">
-                {identity === undefined ? typeLabel : `${typeLabel} · ${identity}`}
+                {identity === undefined ? typeLabel : `${typeLabel}${t('common.detail_separator')}${identity}`}
               </Text>
             </View>
             <View className="flex-row items-center gap-2">

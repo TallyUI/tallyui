@@ -88,9 +88,10 @@ export function OrderDetail({
 }: OrderDetailProps) {
   const t = useT();
   const parts = meta?.filter(part => typeof part === 'string' ? part : part.text);
+  const separator = t('common.detail_separator');
   const metaLine = parts?.length ? (
     <Text testID="order-detail-meta" className="text-xs text-muted-foreground">
-      {parts.map((part, index) => [index ? ' · ' : '', typeof part === 'string' ? part : part.emphasis
+      {parts.map((part, index) => [index ? separator : '', typeof part === 'string' ? part : part.emphasis
         ? <Text key={index} testID="order-detail-meta-emphasis" className="text-foreground">{part.text}</Text> : part.text])}
     </Text>
   ) : null;

@@ -27,6 +27,14 @@ describe('CartLine', () => {
     expect(screen.getByText('Size = M · Colour = Red')).toBeDefined();
   });
 
+  it('joins attributes with the locale separator', () => {
+    render(<I18nProvider locale="en" resources={{ en: { 'common.detail_separator': ' / ' } }}>
+      <CartLine name="Shirt" attributes={{ Size: 'M', Colour: 'Red' }} quantity={1}
+        unitPrice={eur(850)} lineTotal={eur(850)} locale="en" />
+    </I18nProvider>);
+    expect(screen.getByText('Size: M / Colour: Red')).toBeDefined();
+  });
+
   it.each([undefined, {}])('a simple line shows no attributes (%s)', (attributes) => {
     const { container } = render(<CartLine name="Shirt" attributes={attributes} quantity={1}
       unitPrice={eur(850)} lineTotal={eur(850)} locale="en" />);

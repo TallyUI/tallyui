@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import { forwardRef, useEffect, type ElementType } from 'react';
 import { Text } from 'react-native';
 import { PortalHost } from '@tallyui/primitives';
+import { I18nProvider } from '../i18n';
 import { OrderDetail } from '../order/order-detail';
 import { Button } from '../ui/button';
 import { Text as UIText } from '../ui/text';
@@ -94,6 +95,13 @@ describe('OrderDetail', () => {
     render(<OrderDetail {...base} meta={['A', { text: 'B' }, { text: '', emphasis: true }, 'C']} />);
     expect(screen.getByTestId('order-detail-meta').textContent).toBe('A · B · C');
     expect(screen.queryByTestId('order-detail-meta-emphasis')).toBeNull();
+  });
+  it('joins the meta line with the locale separator, around an emphasized part', () => {
+    render(<I18nProvider locale="en" resources={{ en: { 'common.detail_separator': ' / ' } }}>
+      <OrderDetail {...base} meta={['A', { text: 'B', emphasis: true }, 'C']} />
+    </I18nProvider>);
+    expect(screen.getByTestId('order-detail-meta').textContent).toBe('A / B / C');
+    expect(screen.getByTestId('order-detail-meta-emphasis').textContent).toBe('B');
   });
   it('places the accessory in the row without changing the meta text', () => {
     render(<OrderDetail {...base} meta={storeMeta} metaAccessory={badge} />);

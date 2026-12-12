@@ -57,7 +57,7 @@ export function CartLine({ name, attributes, quantity, unitPrice, regularUnitPri
   columns, sku, imageUrl, onSplit, picking = false, locale, className, wrapTotal, ...props }: CartLineProps) {
   const formatMoney = useFormatMoney();
   const t = useT();
-  const options = Object.entries(attributes ?? {}).map(([key, value]) => t('common.attribute_value', { name: key, value })).join(' · ');
+  const options = Object.entries(attributes ?? {}).map(([key, value]) => t('common.attribute_value', { name: key, value })).join(t('common.detail_separator'));
   const sameCurrency = regularUnitPrice?.currency === unitPrice.currency;
   const regular = (columns?.price?.onSale ?? true) && regularUnitPrice && sameCurrency && regularUnitPrice.amount > unitPrice.amount
     ? formatMoney(regularUnitPrice, locale) ?? '—' : null;
