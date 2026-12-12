@@ -1,5 +1,24 @@
 # @tallyui/components
 
+## 6.28.0
+
+### Minor Changes
+
+- 3dd355b: Catalogue takes `resizableColumns` and passes it to the table view's ProductTable, so the POS products table resizes its columns as in WCPOS v2.
+- ebfb387: OrderTable: opt into `resizableColumns` to resize columns by dragging a header edge, using the arrow keys, or using accessibility actions, as on WCPOS v2's orders screen. The last flexible column fills the remaining space, fixed-width columns and the Open column stay fixed, and widths reset when the table unmounts.
+  Set `OrderTableColumn.resizable` to `false` to omit that column's resize handle.
+  Every header now carries the test id `<testID>-head-<column id>`, with or without `resizableColumns`.
+- 0d60c0d: RegisterPanel takes `notices`, host content drawn at the top of the panel as WCPOS v2 draws its refused-update notice, and `refusedMovementIds`, which marks refused movement rows.
+
+### Patch Changes
+
+- 32b1b4b: ProductTable and OrderTable with `resizableColumns`: the last flexible column now keeps a 64 px minimum, resized or not. After the first resize, the other flexible columns shrink in proportion when the table narrows, down to 64 px, and return to their widths when it widens, so the last column no longer collapses and the row no longer overflows.
+- aba3f62: EmptyState titles are now level 3 headings for screen readers, and action buttons are at least 44 px tall. CustomersList now uses EmptyState for an empty list and for searches with no matches, keeping the same messages and Clear search action.
+  - @tallyui/core@6.28.0
+  - @tallyui/pos@6.28.0
+  - @tallyui/primitives@6.28.0
+  - @tallyui/theme@6.28.0
+
 ## 6.27.0
 
 ### Minor Changes
