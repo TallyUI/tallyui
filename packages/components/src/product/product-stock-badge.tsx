@@ -84,7 +84,7 @@ export function ProductStockBadge({ doc, showQuantity = false, showAsOf = true, 
       <Text className={cn('text-xs font-semibold', styles.text)}>
         {word}
         {status !== 'out_of_stock' && showQuantity && quantity != null ? ` (${quantity})` : ''}
-        {asOf && showAsOf ? <Text className="text-xs font-normal text-muted-foreground">{` · ${t('pos_products.stock_as_of', { time: formatAsOf(asOf) })}`}</Text> : null}
+        {asOf && showAsOf ? <Text className="text-xs font-normal text-muted-foreground">{`${t('common.detail_separator')}${t('pos_products.stock_as_of', { time: formatAsOf(asOf) })}`}</Text> : null}
       </Text>
     </HStack>
   );

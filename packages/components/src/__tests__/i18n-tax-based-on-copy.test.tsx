@@ -24,6 +24,7 @@ const fr = { fr: {
   'tax_settings.option_billing': 'Adresse de facturation du client',
   'tax_settings.option_base': 'Adresse de base de la boutique',
   'common.country': 'Pays',
+  'common.detail_separator': ' – ',
   'common.state': 'Région',
   'common.city': 'Ville',
   'common.postcode': 'Code postal',
@@ -73,8 +74,8 @@ describe('TaxBasedOn copy', () => {
     expect(step(1)).toBe('Calculée à partir deAdresse de base de la boutiqueModifier dans Réglages › Taxe');
     expect(step(2)).toContain('Adresse de la boutique');
     expect(step(2)).toContain('PaysAURégionNSWVilleSydneyCode postal2000');
-    expect(screen.getByTestId('tax-based-on-rate-1').textContent).toBe('GST · partout en Australia (AU)10%');
-    expect(screen.getByTestId('tax-based-on-rate-5').textContent).toBe('NY Local · code postal 90*, 100*1%');
+    expect(screen.getByTestId('tax-based-on-rate-1').textContent).toBe('GST – partout en Australia (AU)10%');
+    expect(screen.getByTestId('tax-based-on-rate-5').textContent).toBe('NY Local – code postal 90*, 100*1%');
     expect(step(3)).toContain('Taux correspondants');
     expect(screen.getByTestId('tax-based-on-view-all').textContent).toContain('Voir tous les taux de taxe');
   });
@@ -87,7 +88,7 @@ describe('TaxBasedOn copy', () => {
     });
     expect(screen.getByTestId('tax-based-on-value').textContent).toBe(value);
     expect(step(2)).toContain('Adresse de la commande');
-    expect(screen.getByTestId('tax-based-on-rate-2').textContent).toBe('Any · partout0%');
+    expect(screen.getByTestId('tax-based-on-rate-2').textContent).toBe('Any – partout0%');
   });
 
   it.each([

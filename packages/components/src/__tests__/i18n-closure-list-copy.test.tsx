@@ -52,6 +52,7 @@ const fr = { fr: {
   'closures.word_over': 'Excédent',
   'closures.word_short': 'Manquant',
   'closures.yesterday': 'Hier',
+  'common.detail_separator': ' – ',
 } };
 const setup = (rows: readonly ClosureRow[], props: Partial<ClosureListProps> = {}) => render(
   <I18nProvider locale="fr" resources={fr}><ClosureList {...defaults} rows={rows} {...props} /></I18nProvider>,
@@ -65,7 +66,7 @@ describe('ClosureList translations', () => {
     setup([row('short'), row('over', yesterday, { counted: { cash: 1025 } })]);
     expect(within(get(`closure-day-${today}`)).getByText('Aujourd’hui')).toBeTruthy();
     expect(within(get(`closure-day-${yesterday}`)).getByText('Hier')).toBeTruthy();
-    expect(text(`closure-day-${today}`)).toContain(`Montant compté : ${money(975)} · `);
+    expect(text(`closure-day-${today}`)).toContain(`Montant compté : ${money(975)} – `);
     expect(text(`closure-day-${today}`)).toContain(`${money(25)} en moins`);
     expect(text('closures-filter-all')).toBe('Toutes');
     expect(text('closures-filter-open')).toBe('Ouvertes');
