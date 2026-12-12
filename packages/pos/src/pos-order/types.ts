@@ -1,6 +1,6 @@
 import type { CommandError, CommandServerRefs, CommandWarning, OrderAddress, OrderCreateEnvelope, OrderCreateLine, OrderCreateTaxExemptReason, PaymentMethodKind, TaxRounding } from '@tallyui/core';
 import type { CashRounding, DisplayTotals, FeeLine, ShippingLine } from '../order/types';
-import type { PayBackKind } from './pay-back';
+import type { HoldEndReason, PayBackKind } from './pay-back';
 
 export type PosOrderSyncStatus = 'pending' | 'applied' | 'rejected';
 
@@ -80,7 +80,11 @@ export interface PosOrderPayment {
   paidBackMinor?: number;
   /** How it was paid back: `cash_returned` from the drawer, or `terminal_refund_owed` for the cashier to refund on the terminal. Recorded once; nothing prompts a second payout. pos_orders v29. */
   paidBackKind?: PayBackKind;
+  /** Amount that left a reopened sale's held card leg when it ended, ≥ 1; never sent; pos_orders v30. */
   holdCancelledMinor?: number;
+  /** How the hold ended, written with holdCancelledMinor. Older rows lack this field and read as 'cancelled' through readHoldEndReason.
+   * No schema bump: payment items accept undeclared properties, like a line's taxInclusive. */
+  holdEndReason?: HoldEndReason;
   reference?: string;
   /** When the till recorded the leg (`Payment.takenAt`); absent on store-held and older legs. */
   takenAt?: string;

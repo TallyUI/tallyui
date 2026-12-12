@@ -1571,6 +1571,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
           if (typeof stored === 'string') throw new Error(HOLD_CANCEL_NOT_SAVED);
           if (!stored.holdCancelledMinor) {
             stored.holdCancelledMinor = stored.amountMinor;
+            stored.holdEndReason = 'cancelled';
             stored.amountMinor = 0;
             if (data.payments.every((payment) => payment.amountMinor === 0)) data.attentionHandledFor = data.commandId;
             data.updatedAt = new Date().toISOString();
@@ -1619,6 +1620,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
           if (typeof stored === 'string') throw new Error(HOLD_RELEASE_NOT_SAVED);
           if (!stored.holdCancelledMinor) {
             stored.holdCancelledMinor = stored.amountMinor;
+            stored.holdEndReason = 'released';
             stored.amountMinor = 0;
             if (data.payments.every((payment) => payment.amountMinor === 0)) data.attentionHandledFor = data.commandId;
             data.updatedAt = new Date().toISOString();

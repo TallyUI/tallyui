@@ -3,6 +3,16 @@ import type { Order, Payment } from '../order/types';
 import type { PosOrderPayment } from './types';
 import { countsTowardPaid } from '../tender/payment-legs';
 
+/** How a reopened sale's held card leg ended (vendurepos/app#875). 'cancelled' means the provider confirmed the cancel.
+ * 'released' means the till let the hold go after the provider had no record of it (#1980); it may still be held at the provider. */
+export type HoldEndReason = 'released' | 'cancelled';
+
+/** An ended hold written before the field existed reads as 'cancelled'. */
+export function readHoldEndReason(payment: { holdCancelledMinor?: number; holdEndReason?: HoldEndReason }): HoldEndReason | undefined {
+  if ((payment.holdCancelledMinor ?? 0) <= 0) return undefined;
+  return payment.holdEndReason === 'released' ? 'released' : 'cancelled';
+}
+
 export type PayBackKind = 'cash_returned' | 'terminal_refund_owed';
 export type PayBackRefusal = 'server_leg' | 'leg_not_refundable';
 export interface PayBackCut { paymentId: string; minor: number; kind: PayBackKind }
