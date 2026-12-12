@@ -189,18 +189,23 @@ it('shows the close error and keeps the card when finishing fails', async () => 
 });
 
 it('does not offer Close register when the cart has lines', async () => {
+  let overdue = false;
   const session = await seedSession(db);
   await backdateSession(db, session.id);
   render(
     <RegisterHarness db={db} overrides={{ expectedCloseTime: '00:00' }}>
-      {(register) => (
+      {(register) => {
+        overdue = register.overdue;
+        return (
         <RegisterColumn register={register} registerId="register" registers={registers} onPick={vi.fn()} currency="EUR">
           <div data-testid="cart">Cart</div>
         </RegisterColumn>
-      )}
+        );
+      }}
     </RegisterHarness>,
   );
-  await waitFor(() => expect(screen.getByTestId('cart')).toBeTruthy());
+  await waitFor(() => expect(overdue).toBe(true));
+  expect(screen.getByTestId('cart')).toBeTruthy();
   expect(screen.queryByTestId('register-column-overdue')).toBeNull();
 });
 
