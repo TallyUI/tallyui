@@ -156,9 +156,9 @@ describe('HandoverSlip in French', () => {
     expect(text('handover-slip-unsent-till-updates')).toBe(unsentUpdates);
   });
 
-  it('joins a hand-over slip with no register name', () => {
+  it('joins a hand-over slip with an empty register name', () => {
     const slip: HandoverSlipProps['slip'] = {
-      cashierName: 'Sam', openedByName: 'Alex', openedAtTime: '08:00',
+      registerName: '', cashierName: 'Sam', openedByName: 'Alex', openedAtTime: '08:00',
       expected: { cash: 15000 }, salesCount: 1, unsentSales: 1, unsentTillUpdates: 1,
     };
     render(<I18nProvider locale="fr" resources={fr}><HandoverSlip slip={slip} currency="USD" /></I18nProvider>);
