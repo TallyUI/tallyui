@@ -2,6 +2,7 @@ import * as React from 'react';
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { StoreClosure } from '@tallyui/core';
+import { I18nProvider } from '../i18n';
 import { ClosureStats, type ClosureRow, type ClosureStatsProps, type OpenSessionRow } from '../reports';
 
 const tablet = { width: 1024, height: 768, scale: 1, fontScale: 1 };
@@ -48,6 +49,11 @@ describe('ClosureStats', () => {
     expect(tone()).toContain('font-bold');
     view.rerender(<ClosureStats {...defaults} blind />);
     expect(view.container.firstChild).toBeNull();
+  });
+
+  it('joins the result note with the locale separator', () => {
+    render(<I18nProvider locale="en" resources={{ en: { 'common.detail_separator': ' / ' } }}><ClosureStats {...defaults} /></I18nProvider>);
+    expect(note('discrepancy')).toBe('1 short / 1 over / 1 exact');
   });
 
   it('dashes every money tile and blanks every note while the read is unavailable', () => {

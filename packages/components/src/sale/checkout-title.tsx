@@ -23,9 +23,10 @@ export function CheckoutTitle({ order, locale, hour12, now = new Date(), testID 
     rest.push(created.toDateString() === now.toDateString() ? t('pos_checkout.today') : created.toLocaleDateString(locale, { day: 'numeric', month: 'short' }));
     rest.push(created.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit', hour12 }));
   }
+  const separator = t('common.detail_separator');
   // Only the reference is bold, as in v2's title (#1954); the rest is normal weight.
   return <Text testID={testID} role="heading" aria-level={2} className="px-3 py-2 text-sm text-foreground">
     <Text className="font-semibold">{orderReference(order)}</Text>
-    {` · ${rest.join(' · ')}`}
+    {`${separator}${rest.join(separator)}`}
   </Text>;
 }

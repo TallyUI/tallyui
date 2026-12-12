@@ -51,3 +51,10 @@ it('P6: amounts render verbatim, whatever their currency or shape', () => {
   expect(text('tender-change')).toBe('Change 12,50 kr');
   expect(text('tender-paid-tenders')).toBe('Card JPY 1250 · Cash 12,50 kr');
 });
+
+it('P7: the tender list takes the locale separator', () => {
+  render(<I18nProvider locale="en" resources={{ en: { 'common.detail_separator': ' / ' } }}>
+    <PaidHeadline change="€2.50" tenders={[{ key: 'a', title: 'Card', amount: '€10.00' }, { key: 'b', title: 'Cash', amount: '€5.00' }]} />
+  </I18nProvider>);
+  expect(text('tender-paid-tenders')).toBe('Card €10.00 / Cash €5.00');
+});
