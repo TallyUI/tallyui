@@ -61,7 +61,8 @@ it('H3 formats Ctrl+Shift+Slash both ways', () => {
 });
 
 it('H3b uses given non-Mac names', () => {
-  expect(chordKeycaps('Ctrl+Shift+Slash', false, { Alt: 'Alt', Ctrl: 'Strg', Shift: 'Umschalt', Meta: 'Win' })).toEqual(['Strg', 'Umschalt', '/']);
+  expect(chordKeycaps('Ctrl+Alt+Shift+Meta+Slash', false, { Alt: 'Wahl', Ctrl: 'Strg', Shift: 'Umschalt', Meta: 'Win' }))
+    .toEqual(['Strg', 'Wahl', 'Umschalt', 'Win', '/']);
 });
 
 it('H4 runs Checkout exactly once after the title leaves the document', () => {
