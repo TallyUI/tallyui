@@ -15,7 +15,7 @@ import { NavRail } from '@tallyui/components';
 <NavRail items={navItems} activeId="pos" onNavigate={(id) => router.navigate(`/${id}`)} />
 ```
 
-`AppShell` renders it on wide windows, so most apps never use it directly. It is a `navigation` landmark labelled "Main" (catalogue key `shell_nav.main`, so a locale can translate it). Items with `group: 'bottom'` sit at the foot of the column. Each item is icon-only, and its label shows to the right on hover or keyboard focus. The rail is 16 spacing units wide, so it follows the scale step. It paints the `sidebar` tokens, and the active item lifts to the `rail-selected` square, as WCPOS v2's rail.
+`AppShell` renders it on wide windows, so most apps never use it directly. It is a `navigation` landmark labelled "Main" (catalogue key `shell_nav.main`, so a locale can translate it). Items with `group: 'bottom'` sit at the foot of the column. Each item is icon-only, and its label shows to the right on hover or keyboard focus. While a badge with a `badgeLabel` is shown, the hint and the accessible name join the two through `shell_nav.label_with_badge`. The rail is 16 spacing units wide, so it follows the scale step. It paints the `sidebar` tokens, and the active item lifts to the `rail-selected` square, as WCPOS v2's rail.
 
 ## Props
 
