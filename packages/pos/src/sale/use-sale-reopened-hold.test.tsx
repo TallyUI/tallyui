@@ -6,7 +6,7 @@ import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createOrderBuilder, orderDraftSchema, writeOrderDraft } from '../order';
 import { createSimulatedDriver, type PaymentDriver } from '../payment-driver';
-import { AFTER_CLOSE_PAYMENTS_CHANGED, finalizeOrder, posOrderCollection, reopenRefusedOrder, uuidv7, type PosOrder } from '../pos-order';
+import { AFTER_CLOSE_PAYMENTS_CHANGED, finalizeOrder, posOrderCollection, readHoldEndReason, reopenRefusedOrder, uuidv7, type PosOrder } from '../pos-order';
 import { countedTillPayments, countsAsZTransaction } from '../pos-order/till-payments';
 import { closingByRegister } from '../register/closing';
 import { registerSessionCreator } from '../register/schemas';
@@ -63,7 +63,8 @@ it('H1: a confirmed single hold leaves the Z and the draft can close', async () 
   expect(await cancel()).toEqual({ outcome: 'cancelled' });
   expect(reverse.mock.calls).toEqual([[{ legId, providerRefs: { paymentIntentId: 'pi_hold' }, amountMinor: 100, currency }]]);
   const row = await original();
-  expect(row.payments).toMatchObject([{ id: legId, amountMinor: 0, holdCancelledMinor: 100 }]);
+  expect(row.payments).toMatchObject([{ id: legId, amountMinor: 0, holdCancelledMinor: 100, holdEndReason: 'cancelled' }]);
+  expect(readHoldEndReason(row.payments[0])).toBe('cancelled');
   expect(row.attentionHandledFor).toBe(doc.commandId);
   expect(countedTillPayments(row)).toEqual([]);
   expect(countsAsZTransaction(row)).toBe(false);
@@ -293,7 +294,8 @@ it('H21: releasing an unknown single hold removes it from the till and Z and all
   await cancelUnknown();
   expect(await release()).toEqual({ outcome: 'cancelled' });
   const row = await original();
-  expect(row.payments).toMatchObject([{ id: legId, amountMinor: 0, holdCancelledMinor: 100 }]);
+  expect(row.payments).toMatchObject([{ id: legId, amountMinor: 0, holdCancelledMinor: 100, holdEndReason: 'released' }]);
+  expect(readHoldEndReason(row.payments[0])).toBe('released');
   expect(row.attentionHandledFor).toBe(doc.commandId);
   expect(countedTillPayments(row)).toEqual([]);
   expect(countsAsZTransaction(row)).toBe(false);
@@ -306,7 +308,9 @@ it('H22: a mixed sale completes with just the carried and replacement cash', asy
   const { doc, sale, legId, cancelUnknown, release, original } = await reopened({ cash: 40 });
   await cancelUnknown();
   expect(await release()).toEqual({ outcome: 'cancelled' });
-  expect((await original()).payments.find(payment => payment.id === legId)).toMatchObject({ amountMinor: 0, holdCancelledMinor: 60 });
+  const row = await original();
+  expect(row.payments.find(payment => payment.id === legId)).toMatchObject({ amountMinor: 0, holdCancelledMinor: 60, holdEndReason: 'released' });
+  expect(row.payments.find(payment => payment.method === 'cash')).not.toHaveProperty('holdEndReason');
   act(() => { sale.current.addTender({ method: 'cash', amountMinor: 60 }); });
   await act(async () => sale.current.complete());
   expect(sale.current.error).toBeNull();
@@ -347,7 +351,7 @@ it('H25: a successful second cancel writes the cancelled amount only once', asyn
   await cancelUnknown();
   expect(await cancel()).toEqual({ outcome: 'cancelled' });
   const before = await original();
-  expect(before.payments).toMatchObject([{ amountMinor: 0, holdCancelledMinor: 100 }]);
+  expect(before.payments).toMatchObject([{ amountMinor: 0, holdCancelledMinor: 100, holdEndReason: 'cancelled' }]);
   expect((await release()).outcome).toBe('refused');
   expect(await original()).toStrictEqual(before);
 });
@@ -424,4 +428,14 @@ it('H31: park and resume forget an armed release', async () => {
   await cancelUnknown();
   expect(await release()).toEqual({ outcome: 'cancelled' });
   expect((await original()).payments.find(payment => payment.id === legId)).toMatchObject({ amountMinor: 0, holdCancelledMinor: 100 });
+});
+
+it('H32: a cancel after a release keeps the release', async () => {
+  const { cancelUnknown, release, original, cancel } = await reopened();
+  await cancelUnknown();
+  expect(await release()).toEqual({ outcome: 'cancelled' });
+  const before = await original();
+  expect(before.payments[0]).toMatchObject({ holdCancelledMinor: 100, holdEndReason: 'released' });
+  await cancel();
+  expect(await original()).toStrictEqual(before);
 });
