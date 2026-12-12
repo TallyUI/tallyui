@@ -21,6 +21,7 @@ const TABLE: Record<string, string> = {
   // New keys.
   'orders.needs_attention': 'Needs attention', 'orders.recent': 'Recent', 'orders.loading': 'Loading orders…', 'orders.empty': 'No sales yet. Completed sales appear here.',
   'orders.row_title': 'Order {reference} · {items}', 'orders.open_order_label': 'Open order {reference}', 'orders.try_payment_again': 'Try the payment again',
+  'orders.row_summary': '{date} · {total} · {status}',
   'orders.row_hint': 'Shows the items and payments of this sale', 'orders.synced_not_paid': 'Synced, not paid', 'orders.status_pending': 'Waiting to sync',
   'orders.status_applied': 'Synced', 'orders.status_rejected': 'Not accepted', 'orders.refund_owed_amount': 'Refund owed {amount}', 'orders.refund_due_amount': 'Refund due {amount}',
   'orders.customer_note_line': 'Customer note: {note}', 'orders.reopened_parked': 'Reopened as a parked sale.', 'orders.resume_order_label': 'Resume order {reference}',
@@ -47,6 +48,7 @@ const fr = { fr: {
   'pos_cart.items_count_one': '{count} article', 'pos_cart.items_count_other': '{count} articles', 'common.cash': 'Espèces', 'pos_cart.card_terminal': 'Terminal de paiement',
   'parked_sales.resume': 'Reprendre', 'common.open': 'Ouvrir', 'common.retry': 'Réessayer', 'orders.needs_attention': 'À traiter', 'orders.recent': 'Récentes',
   'orders.loading': 'Chargement des commandes…', 'orders.empty': 'Aucune vente pour le moment.', 'orders.row_title': 'Commande {reference} – {items}',
+  'orders.row_summary': '{status} – {date} – {total}',
   'orders.open_order_label': 'Ouvrir la commande {reference}', 'orders.try_payment_again': 'Retenter le paiement', 'orders.row_hint': 'Affiche les articles et paiements',
   'orders.synced_not_paid': 'Synchronisée, non payée', 'orders.status_pending': 'En attente de synchro', 'orders.status_applied': 'Synchronisée', 'orders.status_rejected': 'Refusée',
   'orders.refund_owed_amount': 'Remboursement dû {amount}', 'orders.refund_due_amount': 'À rembourser {amount}', 'orders.customer_note_line': 'Note du client : {note}',
@@ -111,10 +113,11 @@ describe.each(LOCALES)('$name', ({ wrap, copy }) => {
       order('w', { syncStatus: 'applied', payments: [{ id: 'leg-card', method: 'external', amountMinor: 1200 }], warnings: [capture] })];
     show({ orders, history: [historyRow('h1')], onOpen: vi.fn() });
     expect(screen.getByText(title('R-h1', 3))).toBeTruthy();
+    expect(screen.getByText(fill('orders.row_summary', { date: formatDate('2026-09-25T09:00:00.000Z'), total: eur(1500), status: 'Delivered' }))).toBeTruthy();
     expect(pair(screen.getByTestId('history-open-h1'))).toEqual([copy['common.open'], fill('orders.open_order_label', { reference: 'R-h1' })]);
     for (const [id, status, count] of [['p', 'orders.status_pending', 1], ['a', 'orders.status_applied', 2], ['r', 'orders.status_rejected', 2], ['w', 'orders.synced_not_paid', 2]] as const) {
       const row = screen.getAllByTestId(`order-row-${id}`)[0], reference = orderReference(orders.find((sale) => sale.id === id)!);
-      expect(row.textContent).toBe(`${title(reference, count)}${formatDate(orders[0].createdAt)} · ${eur(1200)} · ${copy[status]}`);
+      expect(row.textContent).toBe(`${title(reference, count)}${fill('orders.row_summary', { date: formatDate(orders[0].createdAt), total: eur(1200), status: copy[status] })}`);
       expect(document.getElementById(row.getAttribute('aria-describedby')!)!.textContent).toBe(copy['orders.row_hint']);
       expect(pair(screen.getAllByTestId(`order-open-${id}`)[0])).toEqual([copy['common.open'], fill('orders.open_order_label', { reference })]);
     }

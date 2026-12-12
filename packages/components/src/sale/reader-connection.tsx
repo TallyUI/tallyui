@@ -113,11 +113,10 @@ export function ReaderConnection({
   let line: string;
   // The name the settings show ("WisePad 3"), never the SDK key or the serial.
   if (connected && status.reader)
-    line = [
-      readerName(status.reader, t),
-      t('pos_checkout.reader_connected'),
-      status.reader.battery == null ? null : t('pos_checkout.reader_battery_percent', { battery: status.reader.battery }),
-    ].filter(Boolean).join(' · ');
+    line = t('pos_checkout.reader_state_line', {
+      reader: readerName(status.reader, t),
+      state: status.reader.battery == null ? t('pos_checkout.reader_connected') : t('pos_checkout.reader_connected_battery', { battery: status.reader.battery }),
+    });
   else if (status.connection === 'updating')
     line = t('pos_checkout.reader_updating', { progress: status.progress == null ? '' : `${Math.round(status.progress * 100)}%` });
   else if (working || status.connection === 'connecting' || status.connection === 'discovering') line = t('pos_checkout.reader_connecting');

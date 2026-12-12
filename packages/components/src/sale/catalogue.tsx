@@ -705,7 +705,7 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
         {(statusText || statusAccessory) ? (
           <View testID="catalogue-status-row" className="flex-row items-center gap-2">
             {statusText ? <Text className="flex-1 text-xs text-muted-foreground" numberOfLines={statusAccessory ? 1 : undefined}>
-              {statusText}{query.trim() ? ` · ${t('pos_products.matching_count', { matching: results.length.toLocaleString() })}` : ''}
+              {query.trim() ? t('pos_products.status_matching', { status: statusText, matching: t('pos_products.matching_count', { matching: results.length.toLocaleString() }) }) : statusText}
             </Text> : null}
             {statusAccessory}
           </View>
@@ -733,7 +733,7 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
                 <Text className="font-semibold text-foreground">{entry.variant.title}</Text>
                 <Text className="text-muted-foreground">{entry.variant.sku}</Text>
                 <Text className="text-foreground">{variantPriceLabel(entry.variant, currency)}</Text>
-                <Text className="text-muted-foreground">{t(STOCK_STATUS_KEYS[entry.variant.stock.status] ?? STOCK_STATUS_KEYS.unknown)} · {stockAsOf ? t('pos_products.stock_as_of', { time: formatStockSyncTime(stockAsOf, undefined, hour12) }) : t('pos_products.stock_not_yet_synced')}</Text>
+                <Text className="text-muted-foreground">{t('pos_products.variant_stock_line', { stock: t(STOCK_STATUS_KEYS[entry.variant.stock.status] ?? STOCK_STATUS_KEYS.unknown), synced: stockAsOf ? t('pos_products.stock_as_of', { time: formatStockSyncTime(stockAsOf, undefined, hour12) }) : t('pos_products.stock_not_yet_synced') })}</Text>
               </Pressable>
             ))}
             <Pressable accessibilityRole="button" onPress={() => setChooserId(null)} className="rounded-md border border-border bg-card px-4 py-3">

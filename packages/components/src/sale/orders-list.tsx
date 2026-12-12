@@ -385,7 +385,7 @@ export function OrdersList({ orders, onRetry, formatDate = defaultFormatDate, fo
             const row = order;
             return <View key={`history:${row.id}`} testID={`history-row-${row.id}`} className="gap-1 rounded-md border border-border bg-card p-3">
               <Text className="text-foreground">{t('orders.row_title', { reference: row.reference, items: t('pos_cart.items_count', { count: row.itemCount }) })}</Text>
-              <Text className="text-muted-foreground">{formatDate(row.placedAt)} · {formatMoney({ amount: row.totalMinor, currency: row.currency })} · {row.stateLabel}</Text>
+              <Text className="text-muted-foreground">{t('orders.row_summary', { date: formatDate(row.placedAt), total: formatMoney({ amount: row.totalMinor, currency: row.currency }), status: row.stateLabel })}</Text>
               {onOpen ? <Pressable accessibilityRole="button" accessibilityLabel={t('orders.open_order_label', { reference: row.reference })}
                 testID={`history-open-${row.id}`} onPress={() => onOpen(row)}
                 className="rounded-md border border-border px-4 py-2">
@@ -430,7 +430,7 @@ export function OrdersList({ orders, onRetry, formatDate = defaultFormatDate, fo
                 return next;
               })}>
               <Text className="text-foreground">{t('orders.row_title', { reference: orderReference(order), items: t('pos_cart.items_count', { count }) })}</Text>
-              <Text className="text-muted-foreground">{formatDate(order.createdAt)} · {formatMoney({ amount: order.totalMinor, currency: order.currency })} · {captureNotPaid(order) ? t('orders.synced_not_paid') : t(STATUS_KEYS[order.syncStatus])}</Text>
+              <Text className="text-muted-foreground">{t('orders.row_summary', { date: formatDate(order.createdAt), total: formatMoney({ amount: order.totalMinor, currency: order.currency }), status: captureNotPaid(order) ? t('orders.synced_not_paid') : t(STATUS_KEYS[order.syncStatus]) })}</Text>
             </Pressable>
             {onOpen ? <Pressable accessibilityRole="button" accessibilityLabel={t('orders.open_order_label', { reference: orderReference(order) })}
               testID={`order-open-${order.id}`} onPress={() => onOpen(order)}
