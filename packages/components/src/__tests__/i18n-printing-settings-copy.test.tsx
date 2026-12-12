@@ -81,6 +81,15 @@ describe('PrintingSettings in French', () => {
     expect(text('printer-row-star-connection')).toBe('10.0.0.7:9100 – Star');
   });
 
+  it('joins a portless vendor printer to its vendor with the catalogue separator', () => {
+    show({ printers: [
+      { id: 'bt-epson', name: 'Mobile', connectionType: 'bluetooth', address: 'AA:BB', vendor: 'epson' },
+      { id: 'usb-star', name: 'Back', connectionType: 'usb', vendor: 'star' },
+    ] });
+    expect(text('printer-row-bt-epson-connection')).toBe('AA:BB – Epson');
+    expect(text('printer-row-usb-star-connection')).toBe('? – Star');
+  });
+
   it('translates the menu of a non-default printer', () => {
     show({ onCopySetupReport: vi.fn() });
     openMenu('epson');
