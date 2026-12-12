@@ -313,7 +313,7 @@ describe('Catalogue category browse', () => {
   it('L7: a level with no results draws the empty state and no back poster', () => {
     render(<Catalogue {...props} categoryBrowse="tiles" items={[]} />);
     fireEvent.click(screen.getByTestId('category-tile-pcat_hats'));
-    expect(screen.getByText('No products in Hats.')).toBeTruthy();
+    expect(within(screen.getByTestId('catalogue-empty')).getByText('No products in Hats.')).toBeTruthy();
     expect(screen.queryByTestId('category-level-parent')).toBeNull();
   });
 });
