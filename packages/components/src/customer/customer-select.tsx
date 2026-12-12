@@ -149,7 +149,7 @@ function CustomerSelectView<Doc>({
                     label={label}
                     asChild
                   >
-                    <Pressable accessibilityLabel={email ? `${label}, ${email}` : label} className="border-b border-border px-3 py-2">
+                    <Pressable accessibilityLabel={email ? t('customer_select.option_label', { name: label, email }) : label} className="border-b border-border px-3 py-2">
                       {card(customer)}
                     </Pressable>
                   </Select.Item>

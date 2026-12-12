@@ -118,7 +118,7 @@ export function CustomerDropdown({ search, browse, selected, onSelect, onError, 
                 <Text className="text-foreground">{t('common.guest')}</Text>
               </Pressable>
               {customers.map((customer) => <Pressable key={customer.id} role="option" aria-selected={selected?.id === customer.id} testID={`customer-dropdown-option-${customer.id}`}
-                accessibilityLabel={customer.email ? `${customer.name}, ${customer.email}` : customer.name} onPress={() => pick(customer)} className={row}>
+                accessibilityLabel={customer.email ? t('customer_dropdown.option_label', { name: customer.name, email: customer.email }) : customer.name} onPress={() => pick(customer)} className={row}>
                 <Avatar tone="primary" className="h-6 w-6" fallback={avatarInitials(customer.name)} aria-hidden />
                 <View className="flex-1"><Text className="text-foreground">{customer.name}</Text>
                   {customer.email ? <Text className="text-sm text-muted-foreground">{customer.email}</Text> : null}</View>

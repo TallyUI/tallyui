@@ -165,7 +165,7 @@ export function PrinterForm({
             <View testID="printer-form-found" className="gap-1">
               {found.map((result, index) => (
                 <ListRow key={index} size="sm" testID={`printer-form-found-${index}`}
-                  accessibilityLabel={`${result.name}, ${result.address}`} onPress={() => choose(result)}>
+                  accessibilityLabel={t('printer_form.found_label', { name: result.name, address: result.address })} onPress={() => choose(result)}>
                   <Text>{result.name}</Text>
                   <Text className="text-sm text-muted-foreground">{result.address}</Text>
                 </ListRow>
