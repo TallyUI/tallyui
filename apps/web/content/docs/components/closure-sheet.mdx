@@ -32,4 +32,4 @@ A count note given at close shows as a muted `Note · …` line, blind or not.
 | `currency` | `string` | required | ISO 4217 code used to display closure figures |
 | `onPrint` | `() => void \| Promise<void>` | --- | Handles printing; the button is absent when omitted or while blind, and thrown errors appear inline |
 | `onDone` | `() => void` | required | Called on Done or when the dialog is dismissed |
-| `presentation` | `'dialog' \| 'side'` | `'dialog'` | `'dialog'` is the centred "Register closed" dialog. `'side'` is WCPOS v2's right-hand sheet titled "Closure #n written": the figures scroll, and the footer holds Print closure (outline) and Done (primary) in one row |
+| `presentation` | `'dialog' \| 'side'` | `'dialog'` | `'dialog'` is the centred "Register closed" dialog. `'side'` is WCPOS v2's right-hand sheet titled "Closure #n written": the figures scroll, and the footer holds Print closure (outline) and Done (primary) in one row. The side sheet also lists v2's Drawer ledger (Float, Cash sales, Cash refunds, Paid in, Paid out, Expected, Counted; omitted when those lines do not add up to the expected cash) and heads the other tenders "Other tenders" |

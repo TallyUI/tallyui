@@ -25,6 +25,8 @@ export { useClosureRecount, type ClosureRecount, type RecountResult } from './us
 export { useStoreClosure, type StoreClosureState, type StoreClosureTarget } from './use-store-closure';
 export { closureFigures } from './closure-figures';
 export type { ClosureFigures } from './closure-figures';
+export { closureDrawerLedger } from './closure-drawer-ledger';
+export type { ClosureDrawerLedger } from './closure-drawer-ledger';
 export { suggestFloat } from './float-suggestion';
 export type { FloatSuggestion } from './float-suggestion';
 export type { Correction, RecordedFigures } from './settled-figures';

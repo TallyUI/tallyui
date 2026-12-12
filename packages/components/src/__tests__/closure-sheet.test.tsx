@@ -18,7 +18,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { AccessibilityInfo } from 'react-native';
 import { ClosureSheet } from '../register/closure-sheet';
 import { createRegisterDb, RegisterHarness, seedSession, type RegisterDb } from './register-harness';
-import { closeSession, closureCommand, registerCommandCollection, writeClosure, type Closure, type PosOrder, type RegisterCommandCollection } from '@tallyui/pos';
+import { closeSession, closureCommand, recordMovement, registerCommandCollection, writeClosure, type Closure, type PosOrder, type RegisterCommandCollection } from '@tallyui/pos';
 import type { TaxRounding } from '@tallyui/core';
 
 let db: RegisterDb;
@@ -48,6 +48,33 @@ async function closeWithCount(
       ? { register_name: '', closed_by_name: '', approved_by_name: approval.approvedByName }
       : undefined,
   });
+}
+
+async function closeWithMovements(
+  counted: number,
+  moves: { type: 'paid_in' | 'paid_out'; amountMinor: number }[],
+  extra: { tillExpected?: Record<string, number>; otherTenders?: Record<string, number> } = {},
+) {
+  const session = await seedSession(db, 10000);
+  for (const move of moves) {
+    await recordMovement(db.register_sessions, db.cash_movements, db.closures, { sessionId: session.id, ...move, reason: 'Test', actor: '7' });
+  }
+  const otherTenders = extra.otherTenders ?? {};
+  const closed = await closeSession(db.register_sessions, session.id, { counted: { cash: counted, ...otherTenders } });
+  return writeClosure({
+    closures: db.closures, register: db.register_sessions, storeKey: 'store', session: closed, counted, otherTenders,
+    movements: (await db.cash_movements.find().exec()).map((row) => row.toJSON()), orders: [], softwareVersion: '1.0.0',
+    ...(extra.tillExpected ? { tillExpected: extra.tillExpected } : {}),
+  });
+}
+
+async function renderSideClosure(overrides?: Parameters<typeof RegisterHarness>[0]['overrides']) {
+  render(
+    <RegisterHarness db={db} overrides={overrides}>
+      {(register) => <ClosureSheet register={register} currency="EUR" presentation="side" onDone={() => {}} />}
+    </RegisterHarness>,
+  );
+  await screen.findByTestId('closure-sheet');
 }
 
 async function renderClosure(overrides?: Parameters<typeof RegisterHarness>[0]['overrides'], onPrint?: () => void | Promise<void>) {
@@ -417,4 +444,83 @@ it('CS6: a failed side print shows its error as an alert outside the scrolling b
   await waitFor(() => expect(screen.getByTestId('closure-print-error').textContent).toBe('Printer offline'));
   expect(screen.getByTestId('closure-print-error').getAttribute('role')).toBe('alert');
   expect(within(screen.getByTestId('closure-body')).queryByTestId('closure-print-error')).toBeNull();
+});
+
+it('DL1: the side sheet shows the drawer ledger in v2 order, with signed refunds and paid out', async () => {
+  const { breakdowns, expected, counted } = await closeWithMovements(10400, [
+    { type: 'paid_in', amountMinor: 700 }, { type: 'paid_out', amountMinor: 300 },
+  ]);
+  await renderSideClosure();
+  const ledger = screen.queryByTestId('closure-drawer-ledger');
+  expect(ledger, JSON.stringify({ breakdowns, expected, counted })).not.toBeNull();
+  expect(screen.getByTestId('closure-drawer-eyebrow').textContent).toBe('Drawer');
+  const rows = Array.from(ledger!.querySelectorAll('[data-testid^="closure-ledger-"]'));
+  expect(rows.map((row) => row.getAttribute('data-testid'))).toEqual([
+    'float', 'cash-sales', 'cash-refunds', 'paid-in', 'paid-out', 'expected', 'counted',
+  ].map((key) => `closure-ledger-${key}`));
+  expect(rows.map((row) => row.textContent)).toEqual([
+    'Float€100.00', 'Cash sales€0.00', 'Cash refunds€0.00', 'Paid in€7.00',
+    'Paid out−€3.00', 'Expected€104.00', 'Counted€104.00',
+  ]);
+});
+
+it("DL2: no ledger when the closure's terms do not add up (a host tillExpected override)", async () => {
+  await closeWithMovements(10000, [], { tillExpected: { cash: 99999 } });
+  await renderSideClosure();
+  expect(screen.queryByTestId('closure-drawer-ledger')).toBeNull();
+  expect(screen.getByTestId('closure-variance-cash')).toBeTruthy();
+});
+
+it('DL3: no ledger and no Other tenders heading while blind', async () => {
+  await closeWithMovements(10000, [], { otherTenders: { external: 0 } });
+  await renderSideClosure({ blind: true });
+  expect(screen.queryByTestId('closure-drawer-ledger')).toBeNull();
+  expect(screen.queryByTestId('closure-other-tenders')).toBeNull();
+});
+
+it('DL4: the dialog presentation draws no ledger and no Other tenders heading', async () => {
+  await closeWithMovements(10000, [{ type: 'paid_in', amountMinor: 700 }], { otherTenders: { external: 0 } });
+  await renderClosure();
+  expect(screen.queryByTestId('closure-drawer-ledger')).toBeNull();
+  expect(screen.queryByTestId('closure-other-tenders')).toBeNull();
+  expect(screen.getByTestId('closure-counted-external')).toBeTruthy();
+});
+
+it('DL5: the side sheet heads the non-cash tenders with Other tenders', async () => {
+  await closeWithMovements(10000, [], { otherTenders: { external: 2200 } });
+  await renderSideClosure();
+  const heading = screen.getByTestId('closure-other-tenders');
+  expect(heading.textContent).toBe('Other tenders');
+  expect(heading.compareDocumentPosition(screen.getByTestId('closure-counted-external')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});
+
+it('DL6: a cash-only side sheet has no Other tenders heading', async () => {
+  await closeWithMovements(10000, []);
+  await renderSideClosure();
+  expect(screen.queryByTestId('closure-other-tenders')).toBeNull();
+});
+
+it('DL7: the side ledger signs cash and late refunds, with the late refunds row after Cash refunds', async () => {
+  const closure = await closeWithMovements(10400, [
+    { type: 'paid_in', amountMinor: 700 }, { type: 'paid_out', amountMinor: 300 },
+  ]);
+  await closure.incrementalPatch({
+    breakdowns: {
+      ...closure.breakdowns,
+      payment_methods: { ...(closure.breakdowns.payment_methods as Record<string, unknown>), cash: { sales_minor: 2000, refunds_minor: 500 } },
+      late_refunds: [{ refund_id: 'late-1', order_id: 'order-1', session_id: 'earlier', by_method: { cash: 300, card: 100 }, amount_minor: 400 }],
+    },
+    expected: { ...closure.expected, cash: 11600 },
+    counted: { ...closure.counted, cash: 11600 },
+  });
+  await renderSideClosure();
+  const ledger = screen.getByTestId('closure-drawer-ledger');
+  const rows = Array.from(ledger.querySelectorAll('[data-testid^="closure-ledger-"]'));
+  expect(rows.map((row) => row.getAttribute('data-testid'))).toEqual([
+    'float', 'cash-sales', 'cash-refunds', 'late-refunds', 'paid-in', 'paid-out', 'expected', 'counted',
+  ].map((key) => `closure-ledger-${key}`));
+  expect(rows.map((row) => row.textContent)).toEqual([
+    'Float€100.00', 'Cash sales€20.00', 'Cash refunds−€5.00', 'Late refunds−€3.00',
+    'Paid in€7.00', 'Paid out−€3.00', 'Expected€116.00', 'Counted€116.00',
+  ]);
 });

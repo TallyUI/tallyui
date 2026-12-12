@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Animated, ScrollView, View } from 'react-native';
 import type { useRegisterSession } from '@tallyui/pos';
-import { closureFigures, countVariance, TAX_ROUNDING_MIXED_NOTE, TAX_STORE_PAID_NOTE, REFUND_TAX_NOTE, LATE_REFUND_NOTE, varianceText } from '@tallyui/pos';
+import { closureDrawerLedger, closureFigures, countVariance, TAX_ROUNDING_MIXED_NOTE, TAX_STORE_PAID_NOTE, REFUND_TAX_NOTE, LATE_REFUND_NOTE, varianceText } from '@tallyui/pos';
 
 import { useFormatMoney, minorUnitDigits } from '@tallyui/core';
 import { useT } from '../i18n';
@@ -65,6 +65,7 @@ export interface ClosureSheetProps {
  * Unlike WCPOS (which still shows counted cash to a blind cashier), every figure here is hidden
  * while blind, per the register-screens-b design, since TallyUI's closure lists every tender.
  * `presentation="side"` follows WCPOS v2's eod-3 side sheet ("Closure #n written", Print closure and Done in one footer row; TallyUI#1960).
+ * Its figures add v2's DRAWER ledger (`closureDrawerLedger`, omitted when its terms do not add up to expected cash) and an Other tenders heading.
  */
 export function ClosureSheet({ register, currency, onPrint, onDone, presentation = 'dialog' }: ClosureSheetProps) {
   const t = useT();
@@ -77,6 +78,7 @@ export function ClosureSheet({ register, currency, onPrint, onDone, presentation
   if (!closure) return null;
   const methods = Object.keys(closure.counted);
   const { cardsToCheck, terminalRefundsOwed } = closureFigures(closure);
+  const ledger = presentation === 'side' ? closureDrawerLedger(closure) : null;
   const approvedByName = closure.breakdowns.approved_by_name;
   const approvedById = closure.breakdowns.approved_by;
   const note = closure.breakdowns.variance_note;
@@ -160,6 +162,38 @@ export function ClosureSheet({ register, currency, onPrint, onDone, presentation
                 </View>
               );
             })()}
+            {ledger && (
+              <View testID="closure-drawer-ledger">
+                <Text testID="closure-drawer-eyebrow" className="text-muted-foreground text-xs font-semibold uppercase">
+                  {t('closure_sheet.drawer')}
+                </Text>
+                {([
+                  ['float', 'register_side.float', ledger.floatMinor, false],
+                  ['cash-sales', 'register_side.cash_sales', ledger.cashSalesMinor, false],
+                  ['cash-refunds', 'register_side.cash_refunds', ledger.cashRefundsMinor, true],
+                  ['late-refunds', 'register_side.late_refunds', ledger.lateCashRefundsMinor, true],
+                  ['paid-in', 'register.paid_in', ledger.paidInMinor, false],
+                  ['paid-out', 'register.paid_out', ledger.paidOutMinor, true],
+                  ['expected', 'closure_panel.expected', ledger.expectedMinor, false],
+                  ['counted', 'closure_panel.counted', ledger.countedMinor, false],
+                ] as const).map(([key, label, amount, signedOut]) => {
+                  if (key === 'late-refunds' && amount <= 0) return null;
+                  return (
+                    <View key={key} testID={`closure-ledger-${key}`} className="min-h-11 flex-row items-center justify-between gap-2 border-b border-border">
+                      <Text className={key === 'expected' ? 'font-semibold' : undefined}>{t(label)}</Text>
+                      <Text className={key === 'expected' ? 'tabular-nums font-semibold' : 'tabular-nums'}>
+                        {signedOut && amount > 0 ? '−' : ''}{formatMoney({ amount, currency }) ?? ''}
+                      </Text>
+                    </View>
+                  );
+                })}
+              </View>
+            )}
+            {presentation === 'side' && methods.some((method) => method !== 'cash') && (
+              <Text testID="closure-other-tenders" className="text-muted-foreground text-xs font-semibold uppercase">
+                {t('register_panel.other_tenders')}
+              </Text>
+            )}
             {methods.filter((method) => method !== 'cash').map((method) => {
               const countedMinor = closure.counted[method] ?? 0;
               const expectedMinor = closure.expected[method] ?? 0;
