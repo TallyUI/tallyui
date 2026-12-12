@@ -257,3 +257,13 @@ it('LP1: under a COMMA store, the keypad price stays canonical (1.500 KWD is 150
   keys('1', 'Decimal point', '5', '0', '0', 'Apply');
   expect(onApply).toHaveBeenCalledExactlyOnceWith(1500);
 });
+
+it('commit="close": the quantity sits in its own bordered box between − and +', () => {
+  open({ kind: 'quantity', value: 3, commit: 'close' });
+  const box = screen.getByTestId('quantity-popover-qty');
+  expect(box.textContent).toBe('3');
+  expect(box.getAttribute('class')).toContain('border');
+  const row = box.parentElement!;
+  const ids = Array.from(row.children).map((el) => el.getAttribute('data-testid'));
+  expect(ids).toEqual(['quantity-popover-step-down', 'quantity-popover-qty', 'quantity-popover-step-up']);
+});

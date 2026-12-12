@@ -154,7 +154,10 @@ export function LinePopover({ kind, lineName, currency, value, onApply, quickDis
               : <Pressable testID="quantity-popover-step-down" accessibilityRole="button" accessibilityLabel={t('pos_cart.quantity_decrease')}
                 disabled={shown <= 1} accessibilityState={{ disabled: shown <= 1 }} onPress={() => { if (shown > 1) step(shown - 1); }}
                 className={cn(button, 'bg-card', shown <= 1 && 'opacity-50')}><Text className="text-foreground">−</Text></Pressable>}
-            <Text className="flex-1 text-center tabular-nums text-popover-foreground">{format(shown)}</Text>
+            {/* v2's bordered quantity box between − and + (medusapos refill 03a.3). */}
+            <View testID="quantity-popover-qty" className="min-h-11 flex-1 items-center justify-center rounded-md border border-input bg-background px-3 py-2">
+              <Text className="text-center tabular-nums text-popover-foreground">{format(shown)}</Text>
+            </View>
             <Pressable testID="quantity-popover-step-up" accessibilityRole="button" accessibilityLabel={t('pos_cart.quantity_increase')}
               onPress={() => step(shown + 1)} className={`${button} bg-card`}><Text className="text-foreground">+</Text></Pressable>
           </View> : null}
