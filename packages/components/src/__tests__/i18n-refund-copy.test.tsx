@@ -1,6 +1,6 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
-import { formatMoney } from '@tallyui/core';
+import { ConnectorProvider, formatMoney, type TallyConnector } from '@tallyui/core';
 import { PortalHost } from '@tallyui/primitives';
 import { I18nProvider } from '../i18n';
 import { RefundForm, type RefundFormProps } from '../order/refund-form';
@@ -14,7 +14,10 @@ const fr = { fr: {
   'common.shipping': 'Livraison',
   'common.cancel': 'Annuler',
   'pos_cart.enter_number': 'Saisissez un nombre.',
+  'pos_cart.enter_price': 'Saisissez un prix.',
+  'pos_cart.enter_price_min': 'Saisissez un prix de 0 ou plus.',
   'pos_cart.max_decimals': 'Utilisez au plus {digits} décimales.',
+  'pos_cart.whole_amount': 'Utilisez un montant entier.',
   'refund_form.invalid_cash_rounding': 'L’arrondi en espèces empêche de rembourser cette commande uniquement sur son moyen de paiement initial.',
   'refund_form.invalid_remainder': 'La part du reliquat doit être un nombre entier d’unités mineures.',
   'refund_form.invalid_update_plugin': 'Mettez à jour l’extension de la boutique pour rembourser une partie de {name}.',
@@ -146,4 +149,127 @@ it('translates the admin notice action', () => {
     <RefundNeedsAdminNotice reason="session_closed" onCheckAgain={vi.fn()} />
   </I18nProvider>);
   expect(screen.getByTestId('refund-needs-admin-check-again').textContent).toBe('Vérifier à nouveau');
+});
+
+it('translates the refund total, cancel action and missing reason', () => {
+  renderForm();
+  expect(screen.getByText('Total du remboursement')).toBeTruthy();
+  expect(screen.getByTestId('refund-cancel').textContent).toBe('Annuler');
+  plus('line-b');
+  expect(screen.getByTestId('refund-invalid').textContent).toBe('Indiquez un motif.');
+});
+
+it('translates the action on the confirmation screen', () => {
+  renderForm();
+  plus('line-b');
+  fireEvent.change(screen.getByTestId('refund-reason'), { target: { value: 'Abîmé' } });
+  fireEvent.click(screen.getByTestId('refund-submit'));
+  expect(screen.getByTestId('refund-confirm').textContent).toBe('Effectuer le remboursement');
+});
+
+it('translates the destination when only the original method is allowed', () => {
+  renderForm({ originalMethod: { title: 'Card', available: true, only: true } });
+  expect(screen.getByTestId('refund-destination-only').textContent).toBe('Rembourser sur Card');
+});
+
+it('translates the unavailable original method notice', () => {
+  renderForm({ originalMethod: { title: 'Card', available: false } });
+  expect(screen.getByText(fr.fr['refund_form.method_unavailable'])).toBeTruthy();
+});
+
+it('translates the cash rounding error for original-method-only refunds', () => {
+  renderForm({ originalMethod: { title: 'Card', available: true, only: true }, cashRoundingMinor: 2 });
+  expect(screen.getByTestId('refund-invalid').textContent).toBe(fr.fr['refund_form.invalid_cash_rounding']);
+});
+
+it('translates the fractional remainder error for original-method-only refunds', () => {
+  renderForm({ originalMethod: { title: 'Card', available: true, only: true }, remainderShareMinor: 0.5 });
+  expect(screen.getByTestId('refund-invalid').textContent).toBe(fr.fr['refund_form.invalid_remainder']);
+});
+
+it('translates the rounding row when all refundable units are selected', () => {
+  renderForm({ cashRoundingMinor: 2 });
+  plus('line-a');
+  plus('line-a');
+  plus('line-b');
+  expect(screen.getByText('Arrondi')).toBeTruthy();
+});
+
+it('translates the remainder row when all refundable units are selected', () => {
+  renderForm({ originalMethod: { title: 'Card', available: true, only: true }, remainderShareMinor: 3 });
+  plus('line-a');
+  plus('line-a');
+  plus('line-b');
+  expect(screen.getByText('Reliquat')).toBeTruthy();
+});
+
+it('translates the adjustment, reason and shipping input labels', () => {
+  renderForm({ refundableShippingMinor: 500 });
+  expect(screen.getByLabelText('Ajustement')).toBe(screen.getByTestId('refund-adjustment'));
+  expect(screen.getByLabelText('Motif')).toBe(screen.getByTestId('refund-reason'));
+  expect(screen.getByLabelText('Livraison')).toBe(screen.getByTestId('refund-shipping'));
+  expect(screen.getByTestId('refund-adjustment').getAttribute('aria-label')).toBe('Ajustement');
+  expect(screen.getByTestId('refund-reason').getAttribute('aria-label')).toBe('Motif');
+  expect(screen.getByTestId('refund-shipping').getAttribute('aria-label')).toBe('Livraison');
+});
+
+it('translates parse errors for signed adjustments and unsigned shipping', () => {
+  renderForm({ refundableShippingMinor: 500 });
+  const adjustment = screen.getByTestId('refund-adjustment');
+  fireEvent.change(adjustment, { target: { value: '-abc' } });
+  expect(screen.getByTestId('refund-invalid').textContent).toBe('Saisissez un nombre.');
+  fireEvent.change(adjustment, { target: { value: '-1.234' } });
+  expect(screen.getByTestId('refund-invalid').textContent).toBe('Utilisez au plus 2 décimales.');
+  fireEvent.change(adjustment, { target: { value: '' } });
+  fireEvent.change(screen.getByTestId('refund-shipping'), { target: { value: '-5' } });
+  expect(screen.getByTestId('refund-invalid').textContent).toBe('Saisissez un prix de 0 ou plus.');
+});
+
+it('translates the shipping limit refusal', () => {
+  renderForm({ refundableShippingMinor: 500 });
+  fireEvent.change(screen.getByTestId('refund-shipping'), { target: { value: '6' } });
+  expect(screen.getByTestId('refund-invalid').textContent).toBe(`Les frais de livraison ne peuvent pas dépasser ${eur(500)}.`);
+});
+
+it('translates the refusal of a total at or below zero', () => {
+  renderForm();
+  fireEvent.change(screen.getByTestId('refund-adjustment'), { target: { value: '-1' } });
+  expect(screen.getByTestId('refund-invalid').textContent).toBe('Le montant à rembourser doit être supérieur à zéro.');
+});
+
+it('translates the update-plugin refusal', () => {
+  render(<I18nProvider locale="fr" resources={fr}>
+    <ConnectorProvider connector={{ lineTotalsShrinkOnReturn: true } as unknown as TallyConnector}>
+      <RefundForm {...fixture} lines={[fixture.lines[0]!]} refunds={[]} refundedMinor={0} onConfirm={vi.fn()} onCancel={vi.fn()} />
+    </ConnectorProvider>
+  </I18nProvider>);
+  plus('line-a');
+  expect(screen.getByTestId('refund-invalid').textContent).toBe('Mettez à jour l’extension de la boutique pour rembourser une partie de Shirt.');
+});
+
+it('translates the cash step notice', () => {
+  renderForm({ cashIncrementMinor: 7 });
+  plus('line-b');
+  expect(screen.getByTestId('refund-cash-step').textContent).toBe(`Impossible de rendre exactement ${eur(600)} en espèces. Le plus petit échelon est de ${eur(7)}.`);
+});
+
+it('translates the busy confirm button', async () => {
+  renderForm({ onConfirm: () => new Promise(() => {}) });
+  plus('line-b');
+  fireEvent.change(screen.getByTestId('refund-reason'), { target: { value: 'Abîmé' } });
+  fireEvent.click(screen.getByTestId('refund-submit'));
+  await act(async () => { fireEvent.click(screen.getByTestId('refund-confirm')); });
+  expect(screen.getByTestId('refund-confirm').textContent).toBe('Remboursement en cours…');
+});
+
+it('translates the missing amount after a lone minus', () => {
+  renderForm();
+  fireEvent.change(screen.getByTestId('refund-adjustment'), { target: { value: '-' } });
+  expect(screen.getByTestId('refund-invalid').textContent).toBe('Saisissez un prix.');
+});
+
+it('translates the whole-amount error for a zero-decimal currency', () => {
+  renderForm({ currency: 'JPY' });
+  fireEvent.change(screen.getByTestId('refund-adjustment'), { target: { value: '1.5' } });
+  expect(screen.getByTestId('refund-invalid').textContent).toBe('Utilisez un montant entier.');
 });
