@@ -7,7 +7,7 @@ import { RegisterBar } from '../register/register-bar';
 import { RegisterColumn } from '../register/register-column';
 import { RegisterPanel } from '../register/register-panel';
 import { describeSession, RegisterSideLedger } from '../register/register-side-sheet';
-import { createRegisterDb, RegisterHarness, seedMovement, seedSession } from './register-harness';
+import { backdateSession, createRegisterDb, RegisterHarness, seedMovement, seedSession } from './register-harness';
 
 const fr = { fr: {
   'common.cash': 'Espèces',
@@ -142,6 +142,7 @@ describe('register views in French', () => {
   });
 
   it.each([false, true])('labels the close action when interrupted is %s', async (interrupted) => {
+    await backdateSession(db, session.id);
     if (interrupted) await closeSession(db.register_sessions, session.id, { counted: { cash: 10000 } });
     render(<RegisterHarness db={db} overrides={{ expectedCloseTime: '00:00' }}>{(register) => (
       <RegisterColumn register={register} registerId="register" registers={[{ id: 'register', name: 'Front' }]}

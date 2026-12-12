@@ -64,6 +64,12 @@ export function seedSession(db: RegisterDb, countedFloatMinor = 10000, registerI
   });
 }
 
+/** Moves a seeded session's opening back by `hours`, as a till left open since an earlier day: with
+ * `expectedCloseTime: '00:00'` it then reads overdue (WCPOS v2 makes a session opened after the time due the next day). */
+export async function backdateSession(db: RegisterDb, sessionId: string, hours = 24) {
+  await db.register_sessions.findOne(sessionId).incrementalPatch({ opened_at_gmt: new Date(Date.now() - hours * 3_600_000).toISOString() });
+}
+
 export function seedMovement(
   db: RegisterDb,
   sessionId: string,
