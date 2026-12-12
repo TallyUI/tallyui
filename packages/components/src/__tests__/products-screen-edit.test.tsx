@@ -73,7 +73,7 @@ describe('Products screen inline editing', () => {
     expect(row().getByRole('switch', { name: 'Manage' }).getAttribute('aria-disabled')).toBe('true');
   });
 
-  it('E4 reads on focus, ignores typing during the read and shows the fresh snapshot', () => {
+  it('E4 reads on focus and an untouched cell shows the fresh snapshot', () => {
     const { edit, setCell } = renderEditable();
     const regular = input('Regular price');
     expect(regular.value).toBe('20.00');
@@ -81,13 +81,111 @@ describe('Products screen inline editing', () => {
     expect(edit.open).toHaveBeenCalledWith(target, 'basePrice');
     setCell({ ...idle, phase: 'reading' });
     expect(cellOf(regular).getByTestId('product-edit-busy')).toBeTruthy();
-    change(regular, '99');
-    expect(regular.value).toBe('20.00');
-    fireEvent.blur(regular);
-    expect(edit.commit).not.toHaveBeenCalled();
     setCell({ phase: 'open', snapshot: { basePrice }, notice: null });
     expect(regular.value).toBe('17.50');
     expect(cellOf(regular).queryByTestId('product-edit-busy')).toBeNull();
+  });
+
+  it('E4b keeps a regular price typed during the read and commits it once the read opens', () => {
+    const { edit, setCell } = renderEditable();
+    const regular = input('Regular price');
+    fireEvent.focus(regular); setCell({ ...idle, phase: 'reading' });
+    change(regular, '99'); expect(regular.value).toBe('99');
+    fireEvent.blur(regular); expect(edit.commit).not.toHaveBeenCalled();
+    setCell({ phase: 'open', snapshot: { basePrice }, notice: null });
+    expect(regular.value).toBe('99');
+    expect(edit.commit).toHaveBeenCalledExactlyOnceWith(target, 'basePrice', 9900);
+  });
+
+  it('E4c keeps typed text across the read without committing until blur', () => {
+    const { edit, setCell } = renderEditable();
+    const regular = input('Regular price');
+    fireEvent.focus(regular); setCell({ ...idle, phase: 'reading' });
+    change(regular, '99');
+    setCell({ phase: 'open', snapshot: { basePrice }, notice: null });
+    expect(regular.value).toBe('99'); expect(edit.commit).not.toHaveBeenCalled();
+    fireEvent.blur(regular);
+    expect(edit.commit).toHaveBeenCalledWith(target, 'basePrice', 9900);
+  });
+
+  it('E4d queues a stock count typed during the read', () => {
+    const { edit, setCell } = renderEditable();
+    const stock = input('Stock on hand');
+    fireEvent.focus(stock); expect(edit.open).toHaveBeenCalledWith(target, 'stockOnHand');
+    setCell({ ...idle, phase: 'reading' });
+    change(stock, '7'); expect(stock.value).toBe('7');
+    fireEvent.blur(stock); expect(edit.commit).not.toHaveBeenCalled();
+    setCell({ phase: 'open', snapshot: { stockOnHand }, notice: null });
+    expect(stock.value).toBe('7'); expect(edit.commit).toHaveBeenCalledWith(target, 'stockOnHand', 7);
+  });
+
+  it('E4e commits nothing when the read fails', () => {
+    const { edit, setCell } = renderEditable();
+    const regular = input('Regular price');
+    fireEvent.focus(regular); setCell({ ...idle, phase: 'reading' });
+    change(regular, '99'); fireEvent.blur(regular);
+    setCell({ phase: 'idle', snapshot: null, notice: { kind: 'read_failed', field: 'basePrice', error: new Error('x') } });
+    expect(edit.commit).not.toHaveBeenCalled();
+  });
+
+  it('E4f a failed read drops the typed text so a later read shows the fresh value', () => {
+    const { edit, setCell } = renderEditable();
+    const regular = input('Regular price');
+    fireEvent.focus(regular); setCell({ ...idle, phase: 'reading' });
+    change(regular, '99');
+    setCell({ phase: 'idle', snapshot: null, notice: { kind: 'read_failed', field: 'basePrice', error: new Error('x') } });
+    fireEvent.focus(regular); setCell({ ...idle, phase: 'reading' });
+    expect(regular.value).toBe('20.00');
+    setCell({ phase: 'open', snapshot: { basePrice }, notice: null });
+    expect(regular.value).toBe('17.50');
+    fireEvent.blur(regular);
+    expect(edit.commit).toHaveBeenCalledExactlyOnceWith(target, 'basePrice', 1750);
+  });
+
+  it('E4g a re-read that keeps the old snapshot still keeps text typed during it', () => {
+    const { edit, setCell } = renderEditable({ basePrice });
+    const regular = input('Regular price');
+    setCell({ phase: 'reading', snapshot: { basePrice }, notice: null });
+    change(regular, '30'); expect(regular.value).toBe('30');
+    setCell({ phase: 'open', snapshot: { basePrice: { ...basePrice, amount: 1800 } }, notice: null });
+    expect(regular.value).toBe('30');
+    fireEvent.blur(regular);
+    expect(edit.commit).toHaveBeenCalledWith(target, 'basePrice', 3000);
+  });
+
+  it('E4h a queued invalid entry shows its error once the read opens', () => {
+    const { edit, setCell } = renderEditable();
+    const regular = input('Regular price');
+    fireEvent.focus(regular); setCell({ ...idle, phase: 'reading' });
+    change(regular, 'abc'); fireEvent.blur(regular);
+    setCell({ phase: 'open', snapshot: { basePrice }, notice: null });
+    expect(cellOf(regular).getByTestId('product-edit-error')).toBeTruthy();
+    expect(edit.commit).not.toHaveBeenCalled();
+  });
+
+  it('E4i submit then blur during the read commits once', () => {
+    const { edit, setCell } = renderEditable();
+    const regular = input('Regular price');
+    fireEvent.focus(regular); setCell({ ...idle, phase: 'reading' });
+    change(regular, '99');
+    fireEvent.keyDown(regular, { key: 'Enter' });
+    fireEvent.blur(regular);
+    setCell({ phase: 'open', snapshot: { basePrice }, notice: null });
+    expect(edit.commit).toHaveBeenCalledExactlyOnceWith(target, 'basePrice', 9900);
+  });
+
+  it('E4j a failed stock read drops the typed count so a later read shows the fresh value', () => {
+    const { edit, setCell } = renderEditable();
+    const stock = input('Stock on hand');
+    fireEvent.focus(stock); setCell({ ...idle, phase: 'reading' });
+    change(stock, '7');
+    setCell({ phase: 'idle', snapshot: null, notice: { kind: 'read_failed', field: 'stockOnHand', error: new Error('x') } });
+    fireEvent.focus(stock); setCell({ ...idle, phase: 'reading' });
+    expect(stock.value).not.toBe('7');
+    setCell({ phase: 'open', snapshot: { stockOnHand }, notice: null });
+    expect(stock.value).toBe('52');
+    fireEvent.blur(stock);
+    expect(edit.commit).not.toHaveBeenCalledWith(target, 'stockOnHand', 7);
   });
 
   it('E5 commits minor units on blur and rejects invalid prices', () => {
