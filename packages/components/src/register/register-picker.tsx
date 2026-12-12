@@ -88,7 +88,7 @@ export function RegisterPicker({ registers, onPick, className }: RegisterPickerP
             } else {
               label = t('register.not_opened');
             }
-            const line = detail ? `${label} · ${detail}` : label;
+            const line = detail ? t('register.status_line', { status: label, detail }) : label;
             return (
               <ListRow
                 key={register.id}
