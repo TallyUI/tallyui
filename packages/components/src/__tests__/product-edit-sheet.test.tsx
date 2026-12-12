@@ -261,4 +261,26 @@ describe('ProductEditSheet', () => {
     const saves = ['save-name', 'save-sku', 'save-status', 'save-categories', 'meta-origin-save', 'meta-size-save', 'meta-origin-remove', 'meta-add'];
     for (const save of saves) expect(disabled(save), save).toBe(true);
   }, 20_000);
+
+  const classes = [{ id: '2', label: 'Reduced rate' }, { id: '5', label: 'Zero rate' }];
+  function renderTax(cls: string | undefined, status: 'taxable' | 'none', taxClasses?: typeof classes) {
+    const { edit } = fakeController();
+    render(<ConnectorProvider connector={medusaConnector} traitContext={{ currency: 'EUR' }}>
+      <ProductEditSheet doc={doc} edit={edit} open onOpenChange={vi.fn()} taxClasses={taxClasses}
+        traits={{ ...medusaProductTraits, getTaxClass: () => cls, getTaxStatus: () => status }} />
+      <PortalHost />
+    </ConnectorProvider>);
+  }
+
+  it.each([['2', classes, 'Reduced rate'], ['5', classes, 'Zero rate'], ['9', classes, '9'], ['2', undefined, '2']] as const)(
+    'ES16 shows tax class %s as the mapped label or key', (cls, mapper, expected) => {
+      renderTax(cls, 'taxable', mapper);
+      expect(byId('readonly-tax').textContent).toBe(expected);
+    });
+
+  it.each([['2', 'none', 'Not taxable'], [undefined, 'taxable', 'Standard']] as const)(
+    'ES17 preserves the tax fallback for class %s and status %s', (cls, status, expected) => {
+      renderTax(cls, status, classes);
+      expect(byId('readonly-tax').textContent).toBe(expected);
+    });
 });

@@ -44,6 +44,7 @@ The layout follows WCPOS v2's product edit dialog: the rows in v2's order, the c
 | `onOpenChange` | `(open: boolean) => void` | Required | Called when the sheet asks to close. |
 | `context` | `TraitContext` | - | Passed to the price rows. |
 | `currencySymbol` | `string` | - | Passed to the price rows. |
+| `taxClasses` | `ReadonlyArray<{ id: string; label: string }>` | - | Names for the Tax row, the same list `Cart` takes. `getTaxClass` returns a key (Vendure's tax category id, Woo's slug); the row shows the matching entry's label, or the key when none matches. Build it from the store's own list: each `StoreSettings.taxClasses` entry's `slug` is the `id` and its `name` the `label`. |
 | `testID` | `string` | `'product-edit-sheet'` | Prefix for the sheet's test ids. |
 
 ## Rows
@@ -58,7 +59,7 @@ A row is writable when the store's snapshot offers its field. A variant target (
 | SKU | The snapshot has `sku`. An empty SKU clears it. |
 | Barcode | Never; read from the document. |
 | Stock | The snapshot has `stockOnHand` or `manageStock`. Same cell as the products screen. |
-| Tax | Never; shows the tax class, Standard, or Not taxable. |
+| Tax | Never; shows the tax class (named from `taxClasses` when given), Standard, or Not taxable. |
 | Categories | The snapshot has `categories`. The row title is the connector's own word for them, and the checked ids are sent in the store's order. |
 | Status | The snapshot has `status`. Shows the store's own status labels. |
 | Variations | Never; shows the count. Variations are edited one by one from the product list. |
