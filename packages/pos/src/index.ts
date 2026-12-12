@@ -209,10 +209,10 @@ export { mintUuid, readRegister, ensureRegister, observeRegister$, getBoundRegis
 export type { RegisterHost, RegisterCounters, RegisterBucket, RegisterStore, RegisterDocument } from './register';
 export { RegisterSessionRequiredError, RegisterSessionClosedError, RegisterNeedsUpgradeError, RegisterSessionConflictError, RegisterTakeOverError, isKnownSessionStatus, RegisterMovementAmountError, RegisterMovementReasonError, RegisterMovementStrandedError, openSessionSelector, requireOpenSession, stampSession, openSession, startCounting, backToSelling, closeSession, recordMovement, voidMovement, writeClosure } from './register';
 export type { RegisterSessionCollection, CashMovementCollection, ClosureCollection } from './register';
-export { deriveSettled, closureFigures, exportCsv, labelKeys, clampClosureScope, selectClosureRows, mergeClosureRows, storeClosureOf, useClosureRows, ENGLISH_CLOSURE_LABELS } from './register';
+export { deriveSettled, closureFigures, closureDrawerLedger, exportCsv, labelKeys, clampClosureScope, selectClosureRows, mergeClosureRows, storeClosureOf, useClosureRows, ENGLISH_CLOSURE_LABELS } from './register';
 export { RECOUNT_REASON_LIMIT, settledOf, recountTenders, recountCounted, recountReason, recountApproval, useClosureRecount, useStoreClosure } from './register';
 export type { ClosureRecount, RecountResult, StoreClosureState, StoreClosureTarget } from './register';
-export type { Correction, RecordedFigures, ClosureScope, ClosureFigures, ClosureListRow, ClosureRows, ClosureRowsOptions, ClosureRowsStatus } from './register';
+export type { Correction, RecordedFigures, ClosureScope, ClosureFigures, ClosureDrawerLedger, ClosureListRow, ClosureRows, ClosureRowsOptions, ClosureRowsStatus } from './register';
 export { formatClosureDate, buildClosureDocument, buildXReportDocument, TAX_ROUNDING_MIXED_NOTE, TAX_STORE_PAID_NOTE, REFUND_TAX_NOTE, LATE_REFUND_NOTE, registerFactsLogger, recordRegisterFact, type ClosureContext, type Actor, type RegisterFact, createClosureContext, formatDecimalMoney, type CreateClosureContextOptions } from './register';
 import { minorToDecimal as registerMinorToDecimal } from './register';
 /** @deprecated Use `minorToMajor(minor, digits)` from `@tallyui/core`, which also rejects an amount that is not a safe integer. */
