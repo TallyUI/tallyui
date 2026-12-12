@@ -63,6 +63,11 @@ describe('ReaderConnection', () => {
     expect(line()).toBe('WisePad 3 · Connected · 80%');
   });
 
+  it('(rc1b) shows a flat battery as 0%, not as no battery', () => {
+    render(<ReaderConnection driver={fakeDriver({ connection: 'connected', reader: { ...wisePad, battery: 0 } })} method={method} />);
+    expect(line()).toBe('WisePad 3 · Connected · 0%');
+  });
+
   it('(rc-fr) the connected line follows the locale', () => {
     const resources = { fr: {
       'pos_checkout.reader_state_line': '{state} : {reader}',
