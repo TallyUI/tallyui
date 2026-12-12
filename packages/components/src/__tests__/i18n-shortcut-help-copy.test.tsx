@@ -17,7 +17,7 @@ const fr = { fr: {
 } };
 
 const de = { de: {
-  'shortcut_help.key_alt': 'Alt', 'shortcut_help.key_ctrl': 'Strg',
+  'shortcut_help.key_alt': 'Wahl', 'shortcut_help.key_ctrl': 'Strg',
   'shortcut_help.key_shift': 'Umschalt', 'shortcut_help.key_meta': 'Win',
 } };
 
@@ -78,11 +78,11 @@ it('S4 keeps the English heading and labels without an i18n provider', () => {
 
 it('S5 translates the non-Mac modifier keycaps', () => {
   render(<I18nProvider locale="de" resources={de}>
-    <Harness bindings={{ 'sale.search': 'Ctrl+Shift+Meta+F' }}><ShortcutHelpSheet mac={false} /></Harness>
+    <Harness bindings={{ 'sale.search': 'Ctrl+Alt+Shift+Meta+F' }}><ShortcutHelpSheet mac={false} /></Harness>
   </I18nProvider>);
   altSlash();
-  for (const key of ['Strg', 'Umschalt', 'Win']) expect(row('sale.search')).toContain(key);
-  for (const key of ['Ctrl', 'Shift', 'Meta']) expect(row('sale.search')).not.toContain(key);
+  expect(row('sale.search')).toMatch(/StrgWahlUmschaltWinF$/);
+  for (const key of ['Ctrl', 'Alt', 'Shift', 'Meta']) expect(row('sale.search')).not.toContain(key);
 });
 
 it('S6 keeps the Mac glyphs whatever the locale', () => {
