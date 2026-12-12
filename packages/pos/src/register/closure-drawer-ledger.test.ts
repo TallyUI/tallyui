@@ -45,6 +45,19 @@ describe('closureDrawerLedger', () => {
     expect(closureDrawerLedger(closure(l3(500), l3Cash))).toEqual(l3Ledger);
   });
 
+  it('L3b: voided_by alone skips a movement', () => {
+    const movements = [{ ...paidIn, id: 'p9', voided_by: 'v9' }, paidOut];
+    expect(closureDrawerLedger(closure({ ...base, payment_methods: cashMethods(2000, 0), movements }, l3Cash))).toEqual(l3Ledger);
+  });
+
+  it('L3c: a void row alone skips the movement it names, but not another', () => {
+    const movements = [
+      { ...paidIn, id: 'p1' }, { ...paidIn, id: 'p2' }, { type: 'void', id: 'v1', voids: 'p1', amountMinor: 500 },
+    ];
+    expect(closureDrawerLedger(closure({ ...base, movements }, { expected: 10500, counted: 10500 })))
+      .toEqual({ ...ledger, paidInMinor: 500, expectedMinor: 10500, countedMinor: 10500 });
+  });
+
   it('L4: a void row alone cancels a paid-out', () => {
     const movements = [{ ...paidOut, id: 'o1', voided_by: null }, { type: 'void', voids: 'o1', amountMinor: 700 }];
     expect(closureDrawerLedger(closure({ ...base, movements }, { expected: 10000, counted: 10000 }))).toEqual(ledger);
@@ -73,16 +86,17 @@ describe('closureDrawerLedger', () => {
   });
 
   const { opening_float: _float, ...withoutFloat } = l2;
+  // Each expected cash is the sum with the unreadable term read as 0, so only the read rule, not the guard, gives null.
   it.each([
-    ['U1', closure(withoutFloat, l2Cash)],
-    ['U2', closure({ ...l2, opening_float: { counted_minor: '10000' } }, l2Cash)],
-    ['U3', closure({ ...l2, payment_methods: cashMethods(5000.5, 1200) }, l2Cash)],
-    ['U4', closure({ ...l2, payment_methods: { cash: { sales_minor: 5000 } } }, l2Cash)],
-    ['U5', closure({ ...l2, payment_methods: [] }, l2Cash)],
-    ['U6', closure({ ...l2, late_refunds: {} }, l2Cash)],
-    ['U7', closure({ ...l2, late_refunds: [{ by_method: { cash: null, card: 200 } }] }, l2Cash)],
-    ['U8', closure({ ...l2, movements: [{ ...paidIn, amountMinor: NaN }, paidOut] }, l2Cash)],
-    ['U9', closure({ ...l2, movements: 'none' }, l2Cash)],
+    ['U1', closure(withoutFloat, { ...l2Cash, expected: 3300 })],
+    ['U2', closure({ ...l2, opening_float: { counted_minor: '10000' } }, { ...l2Cash, expected: 3300 })],
+    ['U3', closure({ ...l2, payment_methods: cashMethods(5000.5, 1200) }, { ...l2Cash, expected: 8300 })],
+    ['U4', closure({ ...l2, payment_methods: { cash: { sales_minor: 5000 } } }, { ...l2Cash, expected: 14500 })],
+    ['U5', closure({ ...l2, payment_methods: [] }, { ...l2Cash, expected: 9500 })],
+    ['U6', closure({ ...l2, late_refunds: {} }, { ...l2Cash, expected: 13600 })],
+    ['U7', closure({ ...l2, late_refunds: [{ by_method: { cash: null, card: 200 } }] }, { ...l2Cash, expected: 13600 })],
+    ['U8', closure({ ...l2, movements: [{ ...paidIn, amountMinor: NaN }, paidOut] }, { ...l2Cash, expected: 12800 })],
+    ['U9', closure({ ...l2, movements: 'none' }, { ...l2Cash, expected: 13500 })],
     ['U10', closure(l2, { counted: l2Cash.counted })],
     ['U11', closure(l2, { expected: l2Cash.expected })],
   ] as const)('U: an unreadable term gives null (%s)', (_id, input) => {
