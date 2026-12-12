@@ -96,10 +96,12 @@ describe('Vendure order money precision', () => {
   });
 
   it('rounds the gross and the net once each for line tax', () => {
-    const lines = [{ ...yen.lines[0], linePrice: 39950, linePriceWithTax: 43945 }];
+    const lines = [{ ...yen.lines[0], linePrice: 39950, linePriceWithTax: 43945, proratedLinePrice: 39950, proratedLinePriceWithTax: 43945 }];
     const line = toVendureStoreOrder({ ...yen, lines }, false).lines[0];
     expect(line.subtotalTaxMinor).toBe(39);
     expect(line.subtotalMinor + line.subtotalTaxMinor).toBe(439);
+    expect(line.taxMinor).toBe(39);
+    expect(line.totalMinor + line.taxMinor).toBe(439);
   });
 
   it('keeps shipping and fee gross rounded once', () => {
@@ -121,8 +123,8 @@ describe('Vendure order money precision', () => {
   });
 
   it('rounds the discount gross once', () => {
-    for (const [amountWithTax, expectedTax] of [[-165, 0], [-180, 1]]) {
-      const discount = { description: 'Promotion', amount: -150, amountWithTax };
+    for (const [amount, amountWithTax, expectedTax] of [[-150, -165, 0], [-150, -180, 1], [-125, -170, 0]]) {
+      const discount = { description: 'Promotion', amount, amountWithTax };
       const order = toVendureStoreOrder({ ...yen, discounts: [discount, discount] }, false);
       expect(order.discountMinor).toBe(3);
       expect(order.discountTaxMinor).toBe(expectedTax);
