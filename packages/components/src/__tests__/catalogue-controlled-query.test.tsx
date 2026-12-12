@@ -39,7 +39,8 @@ const dimensions = { width: 1280, height: 800, scale: 1, fontScale: 1 };
 vi.mock('react-native', async (importOriginal) => ({
   ...await importOriginal<typeof import('react-native')>(), useWindowDimensions: () => dimensions,
 }));
-vi.mock('../ui', () => ({
+vi.mock('../ui', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../ui')>(),
   VStack: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
 }));
 
