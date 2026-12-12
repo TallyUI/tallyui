@@ -262,7 +262,11 @@ it('commit="close": the quantity sits in its own bordered box between − and +'
   open({ kind: 'quantity', value: 3, commit: 'close' });
   const box = screen.getByTestId('quantity-popover-qty');
   expect(box.textContent).toBe('3');
-  expect(box.getAttribute('class')).toContain('border');
+  const fiberKey = Object.keys(box).find((name) => name.startsWith('__reactFiber$'))!;
+  type Fiber = { type?: unknown; memoizedProps?: { testID?: string; className?: string }; return?: Fiber };
+  let fiber: Fiber | undefined = (box as unknown as Record<string, Fiber>)[fiberKey];
+  while (fiber && (typeof fiber.type === 'string' || fiber.memoizedProps?.testID !== 'quantity-popover-qty')) fiber = fiber.return;
+  expect(fiber?.memoizedProps?.className?.split(/\s+/)).toEqual(expect.arrayContaining(['border', 'border-input', 'rounded-md']));
   const row = box.parentElement!;
   const ids = Array.from(row.children).map((el) => el.getAttribute('data-testid'));
   expect(ids).toEqual(['quantity-popover-step-down', 'quantity-popover-qty', 'quantity-popover-step-up']);
