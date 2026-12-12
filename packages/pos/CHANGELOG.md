@@ -1,5 +1,34 @@
 # @tallyui/pos
 
+## 6.26.0
+
+### Minor Changes
+
+- b3194dc: The cart line Total now shows what the line costs after its own discounts, its share of the order discounts and its coupons, as WCPOS v2 does. The Subtotal column still shows the figure before discounts. pos adds `displayLineTotalMinor(order, lineId)`, a pure function that gives that figure in the store's display mode. On WooCommerce it returns Woo's own line figure, so the display's rounding cent stays in Subtotal. It is not stored, and order.create is unchanged.
+
+  A column missing from a saved cart column order now goes just before its default neighbour, or at the end if that neighbour is also missing. So a store whose order was saved before the Subtotal column existed sees Subtotal before Total.
+
+- 4605f11: The cart gains WCPOS v2's Subtotal column (Cart Settings › Columns), off by default and placed between Regular Price and Total. It shows quantity × unit price before discounts and coupons: CartLine takes it as `lineSubtotal`, and the Cart passes each line's display amount. Fee and shipping rows leave the cell empty. pos's `cart.columns` setting and `CART_COLUMN_IDS` gain `subtotal`. v2's Tax switch on Subtotal and Total is not included.
+- 3cb83cd: `closureDrawerLedger(closure)` reads a written closure's cash terms (float, cash sales and refunds, late cash refunds, paid in, paid out, expected, counted) for WCPOS v2's eod-3 drawer ledger. It gives null when a term is unreadable or the terms do not add up to the expected cash.
+
+  `ClosureSheet presentation="side"` lists WCPOS v2's Drawer ledger under the cash hero (Float, Cash sales, Cash refunds, Paid in, Paid out, Expected, Counted, from `closureDrawerLedger`) and heads the non-cash tenders "Other tenders". The dialog presentation is unchanged.
+
+- e4deb42: `DrawerTerms` gains an optional `voids` count, set by `deriveDrawerTerms`. It counts the session's standing voids: its `void` register movements that are not themselves voided. This is the figure for WCPOS v2's till strip "N voids". A void that another void reverses does not count, and nor does a void from another session. No total or `expected` figure changes.
+- 5e91d68: `OpenSaleTabs` shows a sale that waits for the store to confirm it, as WCPOS v2 does. `OpenSale` gains an optional `awaitingStore` that the app sets from its upload queue; `openSales` leaves it unset. Such a tab reads "Paid · awaiting store", or "Awaiting store · {due} due" while a balance remains. It shows this ahead of Partly paid, with no total or age, on a warning chip when the tab is inactive and as muted text on the open tab. New catalogue keys: `pos_checkout.chip_paid_awaiting_store` and `pos_checkout.chip_awaiting_store_due`.
+- c1180cc: When a reopened sale's card hold ends, the payment now records whether the provider cancelled it or the till released it. Use `readHoldEndReason` to read the distinction; older ended holds read as `cancelled`.
+- 47732f2: Star printers can take a standalone cash-drawer kick. `canOpenDrawer` now accepts a profile whose `language` is `'star-prnt'` or `'star-line'`; until now it refused it. For those profiles `openDrawerJob` sends the Star pulse (`ESC BEL`, pin 2 or pin 5), as WCPOS v2 does. An ESC/POS profile still gets the same bytes as before. The system dialog still cannot open a drawer.
+
+### Patch Changes
+
+- d6aada0: `useRegisterSession`'s `overdue` follows WCPOS v2: a register opened after `expectedCloseTime` is due at that time the next day instead of reading Overdue at once, and one left open overnight stays overdue until it is closed.
+- 40dee33: Reopening a store order into the till now keeps the customer's tax IDs (`StoreOrder.customer.taxIds`) on the cart customer, so the re-sent order and the new receipt carry them. The list is cleaned the same way `setCustomer` cleans a picked customer's list.
+
+  If the cleaning refuses the list, the order still reopens: the cart keeps the customer without tax IDs. `reopenStoreOrder`'s `reopened` outcome then carries `taxIdsDropped` (`REOPEN_TAX_IDS_DROPPED`, newly exported) for the app to show the cashier.
+
+- 86ac3d5: `StoreOrder.customer` gains optional `phone` and `taxIds` (`CustomerTaxId[]`), so a connector can carry the customer's phone and tax IDs as the store records them on the order. Each is absent when the store records none or the connector does not read it; `taxIds` is never an empty array. A store-order reprint already printed `taxIds` on the plain receipt; the WCPOS receipt source for a store order (`wcposSourceFromStoreOrder`) now carries them too, as the till's own sources do. The phone is not printed.
+- Updated dependencies [86ac3d5]
+  - @tallyui/core@6.26.0
+
 ## 6.25.0
 
 ### Minor Changes
