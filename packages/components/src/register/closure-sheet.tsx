@@ -98,6 +98,12 @@ export function ClosureSheet({ register, currency, onPrint, onDone, presentation
       setBusy(false);
     }
   };
+  // Outside `body`: in the side sheet the body scrolls, so the error sits just above the pinned Print button, never below the fold (#2307 review).
+  const printError = !!error && (
+    <Text testID="closure-print-error" role="alert" className="text-destructive">
+      {error}
+    </Text>
+  );
   const check = (
     <Animated.View
       testID="closure-check"
@@ -228,11 +234,6 @@ export function ClosureSheet({ register, currency, onPrint, onDone, presentation
             {LATE_REFUND_NOTE}
           </Text>
         )}
-        {!!error && (
-          <Text testID="closure-print-error" className="text-destructive">
-            {error}
-          </Text>
-        )}
       </>
   );
   const content = presentation === 'side' ? (
@@ -244,6 +245,7 @@ export function ClosureSheet({ register, currency, onPrint, onDone, presentation
         <ScrollView testID="closure-body" className="flex-1" contentContainerClassName="gap-4">
           {body}
         </ScrollView>
+        {printError}
         <View testID="closure-footer" className="flex-row gap-2 border-t border-border pt-4">
           {!blind && !!onPrint && (
             <Button testID="closure-print" variant="outline" className="min-h-11 flex-1" disabled={busy} onPress={print}>
@@ -262,6 +264,7 @@ export function ClosureSheet({ register, currency, onPrint, onDone, presentation
         {/* The number stays visible, blind or not: the Z report references it (the Front desk, 2026-09-28). */}
         <Text testID="closure-number" className="text-muted-foreground min-h-11">{t('closure_panel.title', { number: closure.number })}</Text>
         {body}
+        {printError}
         {!blind && !!onPrint && (
           <Button testID="closure-print" className="min-h-14" disabled={busy} onPress={print}>
             <Text>{busy ? t('closure_panel.printing') : t('closure_sheet.print_z')}</Text>

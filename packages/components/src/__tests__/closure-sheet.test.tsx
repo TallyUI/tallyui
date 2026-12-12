@@ -387,3 +387,34 @@ it('CS4: the default dialog keeps its title, number line and Z-report label, wit
   expect(screen.queryByTestId('closure-footer')).toBeNull();
   expect(screen.queryByTestId('closure-body')).toBeNull();
 });
+
+it('CS5: side Print shows Printing… and is disabled while printing', async () => {
+  await closeWithCount(10000);
+  const onPrint = vi.fn(() => new Promise<void>(() => {}));
+  render(
+    <RegisterHarness db={db}>
+      {(register) => <ClosureSheet register={register} currency="EUR" presentation="side" onPrint={onPrint} onDone={() => {}} />}
+    </RegisterHarness>,
+  );
+  await screen.findByTestId('closure-sheet');
+  const print = () => screen.getByTestId('closure-print') as HTMLButtonElement;
+  expect(print().disabled).toBe(false);
+  fireEvent.click(print());
+  await waitFor(() => expect(print().textContent).toBe('Printing…'));
+  expect(print().disabled).toBe(true);
+});
+
+it('CS6: a failed side print shows its error as an alert outside the scrolling body', async () => {
+  await closeWithCount(10000);
+  const onPrint = vi.fn(async () => { throw new Error('Printer offline'); });
+  render(
+    <RegisterHarness db={db}>
+      {(register) => <ClosureSheet register={register} currency="EUR" presentation="side" onPrint={onPrint} onDone={() => {}} />}
+    </RegisterHarness>,
+  );
+  await screen.findByTestId('closure-sheet');
+  fireEvent.click(screen.getByTestId('closure-print'));
+  await waitFor(() => expect(screen.getByTestId('closure-print-error').textContent).toBe('Printer offline'));
+  expect(screen.getByTestId('closure-print-error').getAttribute('role')).toBe('alert');
+  expect(within(screen.getByTestId('closure-body')).queryByTestId('closure-print-error')).toBeNull();
+});
