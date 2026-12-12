@@ -249,6 +249,15 @@ describe('input sources', () => {
     expect(text(`scanner-profile-${serialProfile.deviceKey}-detail`)).toBe('Bluetooth serial / abc');
   });
 
+  it('IS3c: a device with no identity shows its type alone, with no separator', () => {
+    render(<I18nProvider locale="en" resources={{ en: { 'common.detail_separator': ' / ' } }}>{settings({ ...sources(), profiles: [
+      { connectionType: 'keyboard', deviceKey: 'kb', deviceName: '' },
+      { connectionType: 'hid-pos', deviceKey: 'half', deviceName: '', vendorId: 1504 },
+    ] })}</I18nProvider>);
+    expect(text('scanner-profile-kb-detail')).toBe('Keyboard mode');
+    expect(text('scanner-profile-half-detail')).toBe('HID POS');
+  });
+
   it.each([
     ['keyboard', 'Registered', 'Registered'], ['usb-serial', 'Connected', 'Not plugged in'],
     ['bluetooth-spp', 'Connected', 'Not in range'], ['bluetooth-le', 'Connected', 'Not in range'],

@@ -214,6 +214,13 @@ it('records paid out and Undo inserts a void', async () => {
   await waitFor(async () => expect((await db.cash_movements.findOne(rows[0].id).exec())?.voided_by).toBeTruthy());
 });
 
+it('joins a movement row type, amount and reason with the catalogue separator', async () => {
+  await renderPanel();
+  fireEvent.click(screen.getByTestId('register-panel-movements'));
+  const [row] = await db.cash_movements.find().exec();
+  expect((await screen.findByTestId(`movement-row-${row!.id}`)).textContent).toBe('Paid out · €7.00 · Milk');
+});
+
 it('no sale hides amount and opens the resolved drawer', async () => {
   await renderPanel();
   fireEvent.click(screen.getByTestId('register-panel-no-sale'));
@@ -831,6 +838,7 @@ it('LC4 blind shows the number and date but no count or word', async () => {
   expect(detail).toContain(new Date(c.closed_at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }));
   expect(detail).not.toContain('95.00');
   expect(detail).not.toMatch(/Short|Over|Exact/);
+  expect(detail).toBe([`Closure ${c.number}`, new Date(c.closed_at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })].join(' · '));
 });
 
 it('LC5 keeps the previous closure while a new session is open', async () => {

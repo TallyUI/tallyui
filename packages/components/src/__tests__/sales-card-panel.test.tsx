@@ -244,6 +244,13 @@ describe('SalesCards legends', () => {
     const row = within(screen.getByTestId('card-payments')).getByText('Other').parentElement;
     expect(row?.textContent).toContain(money(300));
   });
+
+  it('joins each top product share and sold count with the catalogue separator', () => {
+    render(<SalesCards figures={costed} currency="EUR" />);
+    const products = within(screen.getByTestId('card-products'));
+    expect(products.getByText('60.0% · 1 sold')).toBeTruthy();
+    expect(products.getByText('40.0% · 1 sold')).toBeTruthy();
+  });
 });
 
 // ADR-094, front desk 22 Nov Q3: a 10.02 sale at 10% taken as 10.00 in cash. Rounding is in gross, in no rate's net or tax.
