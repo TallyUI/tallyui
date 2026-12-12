@@ -1,6 +1,7 @@
 import * as React from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { AccessibilityInfo, Platform } from 'react-native';
 import { AlertTriangleIcon, CheckIcon, EmptyState, InfoCircleIcon, SearchIcon } from '../ui';
 
 // react-native-web atomizes className into hashed classes, so copy it to a data attribute.
@@ -8,10 +9,11 @@ vi.mock('react-native', async (importOriginal) => {
   const rn = await importOriginal<typeof import('react-native')>();
   const withClass = (Base: React.ElementType) =>
     React.forwardRef((props: { className?: string }, ref) => <Base ref={ref} {...props} dataSet={{ class: props.className }} />);
-  return { ...rn, View: withClass(rn.View), Text: withClass(rn.Text) };
+  return { ...rn, View: withClass(rn.View), Text: withClass(rn.Text), Pressable: withClass(rn.Pressable) };
 });
 
-afterEach(cleanup);
+const os = Platform.OS;
+afterEach(() => { cleanup(); vi.restoreAllMocks(); Object.assign(Platform, { OS: os }); });
 const classes = (el: Element) => (el.getAttribute('data-class') ?? '').split(' ');
 
 describe('EmptyState', () => {
@@ -40,6 +42,11 @@ describe('EmptyState', () => {
     expect(glyphs[0].innerHTML).toBe(container.querySelector('svg')?.innerHTML);
   });
 
+  it('E2b: a failed state with an action is a group', () => {
+    render(<EmptyState testID="e" kind="failed" title="Products" action={{ label: 'Retry', onPress: vi.fn() }} />);
+    expect(screen.getByTestId('e').getAttribute('role')).toBe('group');
+  });
+
   it('E3: renders only a non-empty description', () => {
     const { rerender } = render(<EmptyState testID="e" title="Products" description="Try another search" />);
     expect(screen.getByTestId('e-description').textContent).toBe('Try another search');
@@ -54,6 +61,7 @@ describe('EmptyState', () => {
     const { rerender } = render(<EmptyState testID="e" title="Products" action={action} />);
     const button = screen.getByTestId('e-action');
     expect(button.textContent).toBe('Clear filters');
+    expect(classes(button)).toContain('border-input');
     fireEvent.click(button);
     expect(action.onPress).toHaveBeenCalledTimes(1);
     rerender(<EmptyState testID="e" title="Products" action={{ ...action, testID: 'clear' }} />);
@@ -67,14 +75,37 @@ describe('EmptyState', () => {
   it('E5: the glyph can be hidden or replaced', () => {
     const { container, rerender } = render(<EmptyState kind="no-results" title="Products" icon={null} />);
     expect(container.querySelectorAll('svg')).toHaveLength(0);
-    rerender(<EmptyState kind="no-results" title="Products" icon={CheckIcon} />);
+    rerender(<EmptyState kind="failed" title="Products" icon={CheckIcon} />);
     expect(container.querySelectorAll('svg')).toHaveLength(1);
+    expect(container.querySelector('svg')?.classList).toContain('text-warning');
     expect(container.querySelector('svg path')?.getAttribute('d')).toBe('m5 12 5 5L20 7');
     expect(container.querySelector('svg circle')).toBeNull();
   });
 
   it('E6: merges the root classes', () => {
-    render(<EmptyState testID="e" title="Products" className="bg-card" />);
-    expect(classes(screen.getByTestId('e'))).toEqual(expect.arrayContaining(['py-10', 'bg-card']));
+    render(<EmptyState testID="e" title="Products" className="bg-card py-4" />);
+    const rootClasses = classes(screen.getByTestId('e'));
+    expect(rootClasses).toEqual(expect.arrayContaining(['py-4', 'bg-card']));
+    expect(rootClasses).not.toContain('py-10');
+  });
+
+  it('E7: on iOS only a failed state without an action announces its title once on mount', () => {
+    Object.assign(Platform, { OS: 'ios' });
+    const announce = vi.spyOn(AccessibilityInfo, 'announceForAccessibility');
+    const { rerender } = render(<EmptyState kind="failed" title="Load failed" />);
+    rerender(<EmptyState kind="failed" title="Still unavailable" />);
+    expect(announce.mock.calls).toEqual([['Load failed']]);
+    announce.mockClear();
+    render(<EmptyState kind="failed" title="Load failed" action={{ label: 'Retry', onPress: vi.fn() }} />);
+    render(<EmptyState kind="empty" title="No products" />);
+    expect(announce).not.toHaveBeenCalled();
+  });
+
+  it('E8: the 48 by 48 glyph is hidden from screen readers', () => {
+    const { container } = render(<EmptyState title="Products" />);
+    const glyph = container.querySelector('svg');
+    expect(glyph?.getAttribute('width')).toBe('48');
+    expect(glyph?.getAttribute('height')).toBe('48');
+    expect(glyph?.parentElement?.getAttribute('aria-hidden')).toBe('true');
   });
 });

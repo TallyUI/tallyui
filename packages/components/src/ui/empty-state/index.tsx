@@ -1,5 +1,5 @@
-import type * as React from 'react';
-import { View } from 'react-native';
+import * as React from 'react';
+import { AccessibilityInfo, Platform, View } from 'react-native';
 import { cn } from '@tallyui/theme';
 import { Button } from '../button';
 import { AlertTriangleIcon } from '../icon/alert-triangle-icon';
@@ -27,15 +27,24 @@ const KINDS = {
 } as const;
 
 export function EmptyState({ kind = 'empty', title, description, action, icon, testID, className }: EmptyStateProps): React.JSX.Element {
+  const alerting = kind === 'failed' && !action;
+  const spoken = React.useRef(alerting ? title : undefined);
+  React.useEffect(() => {
+    if (spoken.current && Platform.OS === 'ios') AccessibilityInfo.announceForAccessibility(spoken.current);
+  }, []);
   const Glyph = icon ?? KINDS[kind].glyph;
   const id = (part: string) => (testID ? `${testID}-${part}` : undefined);
   return (
     <View
       testID={testID}
-      role={kind === 'failed' ? 'alert' : 'group'}
+      role={alerting ? 'alert' : 'group'}
       className={cn('items-center justify-center gap-2 px-6 py-10', className)}
     >
-      {icon !== null && <Glyph className={KINDS[kind].glyphClass} />}
+      {icon !== null && (
+        <View aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+          <Glyph size={48} className={KINDS[kind].glyphClass} />
+        </View>
+      )}
       <Text testID={id('title')} className="text-center text-base font-medium text-foreground">{title}</Text>
       {description ? (
         <Text testID={id('description')} className="max-w-sm text-center text-sm text-muted-foreground">{description}</Text>

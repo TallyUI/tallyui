@@ -32,7 +32,7 @@ function CatalogueNoResults({ clearFilters }: { clearFilters: () => void }) {
 | `title` | `string` | Required | Heading that explains the state |
 | `description` | `string` | — | Text below the title; omitted when empty |
 | `action` | `EmptyStateAction` | — | Optional button below the message |
-| `icon` | `React.ComponentType<SvgIconProps> \| null` | Kind's glyph | Pass a component to replace the glyph or `null` to hide it |
+| `icon` | `React.ComponentType<SvgIconProps> \| null` | Kind's glyph | The glyph is drawn at 48 × 48 and hidden from screen readers; pass a component to replace it or `null` to omit it |
 | `testID` | `string` | — | Identifies the root and prefixes the title, description and default action IDs |
 | `className` | `string` | — | Additional classes for the root |
 
@@ -50,4 +50,6 @@ function CatalogueNoResults({ clearFilters }: { clearFilters: () => void }) {
 |------|-------|-------------|------|
 | `empty` | `InfoCircleIcon` | `text-muted-foreground` | `group` |
 | `no-results` | `SearchIcon` | `text-muted-foreground` | `group` |
-| `failed` | `AlertTriangleIcon` | `text-warning` | `alert` |
+| `failed` | `AlertTriangleIcon` | `text-warning` | `alert` without an action, `group` with one |
+
+A failed state without an action announces its title (on iOS, once on mount); one with an action is a plain group, as `Notice` treats a band that holds controls, so the screen should not also raise an alert `Notice` for the same error.
