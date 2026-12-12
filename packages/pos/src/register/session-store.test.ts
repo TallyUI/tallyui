@@ -21,6 +21,7 @@ import { posOrderCollection } from '../pos-order/schema';
 import type { PosOrder } from '../pos-order/types';
 import type { PosRefund } from '../refund/pos-refund';
 import { refundTaxOf } from '../refund/refund-tax';
+import { closureDrawerLedger } from './closure-drawer-ledger';
 import { deriveDrawerTerms, deriveExpected, paymentLedgerRows, terminalRefundsOwedRows } from './expected';
 import { ensureRegister, readRegister } from './register-document';
 import { cashMovementSchema, closureSchema, registerSessionCreator, type RegisterSession } from './schemas';
@@ -137,6 +138,7 @@ describe('closure refunds (ADR-080 amendment 1)', () => {
     expect(closure.toJSON().breakdowns.refund_ids).toStrictEqual(['cash-refund', 'card-refund']);
     expect(closure.toJSON().breakdowns.pending_refund_ids).toStrictEqual(['pending-refund']);
     expect(await perpetualRefunds()).toBe(1400);
+    expect(closureDrawerLedger(closure.toJSON())).toMatchObject({ cashSalesMinor: 5000, cashRefundsMinor: 1000, lateCashRefundsMinor: 0, expectedMinor: closure.toJSON().till_expected.cash });
   });
 
   it('adds a payment method that has refunds but no sales', async () => {
@@ -163,6 +165,7 @@ describe('closure refunds (ADR-080 amendment 1)', () => {
     const closure = await writeClosure({ ...args, tillExpected, refunds: [refund('cash', args.session.id, { cash: 1000 })] });
     expect(closure.toJSON().till_expected).toStrictEqual(tillExpected);
     expect(closure.period_refunds_total_minor).toBe(1000);
+    expect(closureDrawerLedger(closure.toJSON())).toBeNull();
   });
 
   it('omits refund id keys when no refunds argument is passed', async () => {
@@ -291,6 +294,30 @@ it('void inserts a write-once reversal and marks its target', async () => {
   expect(repeated.id).toBe(reversal.id);
   expect(await db.cash_movements.count().exec()).toBe(2);
   expect(row.getLatest().voided_by).toBe(reversal.id);
+});
+
+it("a written closure's drawer ledger adds up with a voided movement (item 31)", async () => {
+  await ensureRegister(db.register_sessions, 'web');
+  const session = await openSession(db.register_sessions, input);
+  await recordMovement(db.register_sessions, db.cash_movements, db.closures, {
+    sessionId: session.id, type: 'paid_in', amountMinor: 700, reason: 'Change', actor: '7',
+  });
+  await recordMovement(db.register_sessions, db.cash_movements, db.closures, {
+    sessionId: session.id, type: 'paid_out', amountMinor: 300, reason: 'Milk', actor: '7',
+  });
+  const stamps = await recordMovement(db.register_sessions, db.cash_movements, db.closures, {
+    sessionId: session.id, type: 'paid_out', amountMinor: 200, reason: 'Stamps', actor: '7',
+  });
+  await voidMovement(db.register_sessions, db.cash_movements, stamps.id, '7');
+  const counted = 10400;
+  const closed = await closeSession(db.register_sessions, session.id, { counted: { cash: counted }, closedBy: '7' });
+  const closure = await writeClosure({
+    closures: db.closures, register: db.register_sessions, storeKey: 'store', session: closed, counted, otherTenders: {},
+    movements: (await db.cash_movements.find().exec()).map((row) => row.toJSON()), orders: [], softwareVersion: '1.0.0',
+  });
+  const ledger = closureDrawerLedger(closure.toJSON());
+  expect(ledger).toMatchObject({ paidInMinor: 700, paidOutMinor: 300, cashSalesMinor: 0, expectedMinor: closure.toJSON().till_expected.cash });
+  expect(ledger!.floatMinor + 700 - 300).toBe(closure.toJSON().till_expected.cash);
 });
 
 it('gates counting and missing sessions, and expires the expected snapshot before money actions', async () => {
@@ -1532,6 +1559,7 @@ describe('refund cash rounding on the Z (ADR-080 amendment 4)', () => {
         expectIdentity(closure, 637, 64);
         expect(closure.period_refunds_total_minor).toBe(300);
         expect(closure.breakdowns).toMatchObject({ cash_rounding_minor: 4, refunds_tax_minor: 27 });
+        expect(closureDrawerLedger(closure)).toMatchObject({ cashRefundsMinor: 300, expectedMinor: float + 1005 - 300 });
         expect(closure.variance.cash).toBe(0);
       });
 
@@ -1548,6 +1576,7 @@ describe('refund cash rounding on the Z (ADR-080 amendment 4)', () => {
         expectOwnFigures(closure);
         expect(closure.breakdowns.late_refunds).toStrictEqual([{ refund_id: 'web-refund', order_id: 'web-order', session_id: sessionId,
           by_method: { cash: 300 }, amount_minor: 300, tax_minor: 27, tax_rates: [{ rate_ppm: 100_000, net_minor: 273, tax_minor: 27 }] }]);
+        expect(closureDrawerLedger(closure)).toMatchObject({ lateCashRefundsMinor: 300, cashRefundsMinor: 0, expectedMinor: float + 1005 - 300 });
         expect(closure.till_expected.cash).toBe(float + 1005 - 300);
         expect(closure.variance.cash).toBe(0);
       });
