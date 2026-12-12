@@ -25,7 +25,7 @@ import { useT } from '../i18n';
 import { draws } from '../lib/draws';
 import { SearchInput } from '../input';
 import { useShortcut, useShortcutBlock } from '../shell/shortcuts';
-import { VStack, IconButton, PlusIcon, ChevronDownIcon, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui';
+import { VStack, EmptyState, IconButton, PlusIcon, ChevronDownIcon, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui';
 import { skeletonCount } from '../ui/skeleton';
 import { useMinTarget } from '../scale/min-target';
 import { usePointer } from '../scale/use-pointer';
@@ -626,13 +626,16 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
   }
 
   const loadingText = t('pos_products.loading_products');
-  const emptyText = query.trim() ? t('pos_products.no_products_match_query', { query: query.trim() }) : activeCategory ? t('pos_products.no_products_in_category', { category: activeCategory.name })
-    : (activeTerms.length > 0 || ((saleFiltered || featuredFiltered) && shown.length > 0)) && items === undefined ? t('pos_products.no_products_match_filters')
-    : stockFiltered && items === undefined && shown.length > 0 ? t('pos_products.no_products_in_stock')
+  const pickedFilters = items === undefined && (activeTerms.length > 0 || ((saleFiltered || featuredFiltered) && shown.length > 0));
+  const noStock = stockFiltered && items === undefined && shown.length > 0;
+  const emptyCase: 'empty' | 'query' | 'filters' | 'other' = query.trim() ? 'query' : activeCategory ? 'other'
+    : pickedFilters || noStock ? 'filters' : isLoading || (items !== undefined && shown.length > 0) ? 'other' : 'empty';
+  const emptyText = emptyCase === 'query' ? t('pos_products.no_products_match_query', { query: query.trim() }) : activeCategory ? t('pos_products.no_products_in_category', { category: activeCategory.name })
+    : pickedFilters ? t('pos_products.no_products_match_filters') : noStock ? t('pos_products.no_products_in_stock')
     : isLoading ? loadingText : items !== undefined && shown.length > 0 ? t('pos_products.no_products_match_filters') : t('pos_products.catalogue_empty');
   // Where the text would say "Loading products…", v2 holds the screen in the shape of what is coming; the words stay
   // as the accessible label.
-  const showLoading = emptyText === loadingText;
+  const showLoading = isLoading && emptyCase === 'other' && !activeCategory;
   const poster = tileLayout === 'poster';
   // A poster row is a square the column's width, less the loading container's 8 px of horizontal padding (its p-1);
   // before the first layout (width 0) the card's row stands in.
@@ -654,7 +657,22 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
         </View>
       ))}
     </View>
-  ) : <Text className="mt-10 text-center text-sm text-muted-foreground">{emptyText}</Text>;
+  ) : <EmptyState testID="catalogue-empty" title={emptyText} kind={emptyCase === 'empty' ? 'empty' : 'no-results'}
+    description={emptyCase === 'empty' && pullError == null ? t('pos_products.catalogue_empty_description') : undefined}
+    action={emptyCase === 'query' ? { label: t('pos_products.clear_search'), testID: 'catalogue-clear-search', onPress: clearSearch }
+      : emptyCase === 'filters' ? { label: t('pos_products.clear_filters'), testID: 'catalogue-clear-filters', onPress: clearFilters } : undefined} />;
+
+  function clearSearch() {
+    clearTimeout(pendingQuery.current);
+    setDraft(''); setQuery(''); reportQuery(''); onQueryChange?.('');
+  }
+  function clearFilters() {
+    if (filters.inStock || filters.onSale || filters.featured) changeFilters({ ...filters, inStock: false, onSale: false, featured: false });
+    if (activeTerms.length > 0) {
+      if (termPicksProp === undefined) setInternalTermPicks({});
+      onTermPicksChange?.({});
+    }
+  }
 
   const searchInput = <SearchInput value={draft} onChangeText={(text) => {
     // A search typed inside a level leaves it and spans every product (v2 browse/use-browse-path.ts:521-534).

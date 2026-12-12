@@ -1395,18 +1395,18 @@ describe('Catalogue On Sale chip', () => {
   it('shows the picked filters message when On Sale hides all products with In Stock on', () => {
     render(<Catalogue {...props} products={[base]} />);
     toggle();
-    expect(screen.getByTestId('grid').textContent).toBe('No products match the picked filters.');
+    expect(screen.getByTestId('catalogue-empty-title').textContent).toBe('No products match the picked filters.');
   });
 
   it('shows the picked filters message when On Sale hides all products with In Stock off', () => {
     render(<Catalogue {...props} products={[base]} loading={false} filters={{ inStock: false, featured: false, onSale: true }} />);
-    expect(screen.getByTestId('grid').textContent).toBe('No products match the picked filters.');
+    expect(screen.getByTestId('catalogue-empty-title').textContent).toBe('No products match the picked filters.');
   });
 
   it('keeps the empty catalogue message when On Sale is on', () => {
     render(<Catalogue {...props} products={[]} loading={false} />);
     toggle();
-    expect(screen.getByTestId('grid').textContent).toBe('No products yet.');
+    expect(screen.getByTestId('catalogue-empty-title').textContent).toBe('No products yet.');
   });
 
   it('keeps a Medusa product when only its second variant is on sale', () => {
@@ -1502,12 +1502,12 @@ describe('Catalogue On Sale chip', () => {
 
     it('S5: says no products in stock, not picked filters, when salePrices is false', () => {
       render(<Catalogue {...wooProps} products={outOfStock} traits={noSaleTraits} filters={stockAndSale} />);
-      expect(screen.getByTestId('grid').textContent).toBe('No products in stock.');
+      expect(screen.getByTestId('catalogue-empty-title').textContent).toBe('No products in stock.');
     });
 
     it('S5b: says no products match the picked filters with default traits', () => {
       render(<Catalogue {...wooProps} products={outOfStock} filters={stockAndSale} />);
-      expect(screen.getByTestId('grid').textContent).toBe('No products match the picked filters.');
+      expect(screen.getByTestId('catalogue-empty-title').textContent).toBe('No products match the picked filters.');
     });
 
     it('S6: draws On Sale when salePrices is true', () => {
@@ -1555,7 +1555,7 @@ describe('Catalogue Featured chip', () => {
       variants: product.variants.map((variant) => ({ ...variant, manage_inventory: true, inventory_quantity: 0 })),
     }));
     render(<Catalogue {...props} products={soldOut} traits={traits} filters={{ inStock: true, featured: true, onSale: false }} />);
-    expect(screen.getByTestId('grid').textContent).toBe('No products in stock.');
+    expect(screen.getByTestId('catalogue-empty-title').textContent).toBe('No products in stock.');
   });
 
   it('shows supplied items in their given order when Featured is on', () => {
@@ -1565,7 +1565,7 @@ describe('Catalogue Featured chip', () => {
 
   it('shows the picked filters message when Featured hides every product', () => {
     render(<Catalogue {...props} products={[regular]} filters={filters} />);
-    expect(screen.getByTestId('grid').textContent).toBe('No products match the picked filters.');
+    expect(screen.getByTestId('catalogue-empty-title').textContent).toBe('No products match the picked filters.');
   });
 });
 
@@ -1634,7 +1634,17 @@ describe('Catalogue term pills', { timeout: 20_000 }, () => {
     show();
     pick('f2', 'z1');
     pick('f1', 'red');
-    expect(screen.getByTestId('grid').textContent).toBe('No products match the picked filters.');
+    expect(screen.getByTestId('catalogue-empty-title').textContent).toBe('No products match the picked filters.');
+  });
+
+  it('CE5: Clear filters clears all term picks and restores the tiles', () => {
+    const onTermPicksChange = vi.fn();
+    show({ onTermPicksChange });
+    pick('f2', 'z1');
+    pick('f1', 'red');
+    press('catalogue-clear-filters');
+    expect(onTermPicksChange).toHaveBeenLastCalledWith({});
+    expect(tiles()).toEqual(['Blue Hat', 'Red Shirt', 'Plain Mug']);
   });
 
   it("T8: the pill's search filters its terms by name", () => {

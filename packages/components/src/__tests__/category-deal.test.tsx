@@ -27,7 +27,10 @@ vi.mock('../input', () => ({
     <input value={value} placeholder={placeholder} onChange={(event) => onChangeText(event.target.value)} />
   ),
 }));
-vi.mock('../ui', () => ({ VStack: ({ children }: { children?: ReactNode }) => <div>{children}</div> }));
+vi.mock('../ui', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../ui')>(),
+  VStack: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
+}));
 
 const traits = medusaConnector.traits.product;
 const mugs = { id: 'pcat_mugs', name: 'Mugs' };
