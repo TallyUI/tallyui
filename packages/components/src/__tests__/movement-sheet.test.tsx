@@ -784,3 +784,29 @@ it('MI4: without inline there is no Back button or inline heading', () => {
   expect(screen.queryByTestId('movement-title')).toBeNull();
   expect(screen.getByTestId('movement-sheet')).toBeTruthy();
 });
+
+it('MI8: inline Back is disabled while the movement is recording', async () => {
+  const onOpenChange = vi.fn();
+  render(
+    <RegisterHarness db={db}>
+      {(register) => (
+        <MovementSheet
+          inline
+          register={{ ...register, actions: { ...register.actions, recordMovement: () => new Promise<never>(() => {}) } }}
+          type="paid_in"
+          currency="EUR"
+          onOpenChange={onOpenChange}
+        />
+      )}
+    </RegisterHarness>,
+  );
+  const back = () => screen.getByTestId('movement-back') as HTMLButtonElement;
+  expect(back().disabled).toBe(false);
+  fireEvent.change(screen.getByTestId('movement-amount'), { target: { value: '20' } });
+  fireEvent.change(screen.getByTestId('movement-reason'), { target: { value: 'Till top-up' } });
+  fireEvent.click(confirmButton());
+  await waitFor(() => expect(confirmButton().textContent).toBe('Recording…'));
+  expect(back().disabled).toBe(true);
+  fireEvent.click(back());
+  expect(onOpenChange).not.toHaveBeenCalled();
+});
