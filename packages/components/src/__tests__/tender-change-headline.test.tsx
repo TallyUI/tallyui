@@ -57,6 +57,18 @@ describe('Tender change headline', () => {
     expect(text('tender-tendered-line')).toBe(`Tendered ${money(5000)} (total ${money(5000)})`);
   });
 
+  it('keeps the translated Total word in the suffix', () => {
+    render(<I18nProvider locale="fr" resources={{ fr: { 'common.total': 'Gesamt' } }}>
+      <SaleHarness settings={settings}>{(sale) => <Tender sale={sale} />}</SaleHarness>
+    </I18nProvider>);
+    act(() => sale.add(blue, traits));
+    act(() => sale.setUnitPrice(sale.order.lineItems[0].id, 5000));
+    act(() => sale.startTender('cash'));
+    act(() => { sale.addTender({ method: 'cash', amountMinor: 1000 }); });
+    click(money(5000));
+    expect(text('tender-tendered-line')).toBe(`Tendered ${money(5000)} · Gesamt ${money(5000)}`);
+  });
+
   it('a method that gives no change never leads with change', () => {
     start(3451);
     fireEvent.click(screen.getByTestId('tender-method-external'));

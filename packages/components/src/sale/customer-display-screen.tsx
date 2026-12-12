@@ -66,7 +66,7 @@ export function CustomerDisplayScreen({ state }: { state: DisplayState }) {
         entry.methodTitle ?? (config?.i18n.refund_owed_method_fallback ?? tr('customer_display.refund_owed_method_fallback')));
     const testID = `customer-display-paid-back-${index}`, amount = money(entry.amountMinor);
     return view.screen === 'payment' && view.payment.state === 'complete'
-      ? <Text key={index} testID={testID} className={`text-lg ${CARD_TEXT.complete}`}>{`${label} ${amount}`}</Text>
+      ? <Text key={index} testID={testID} className={`text-lg ${CARD_TEXT.complete}`}>{pair(label, amount)}</Text>
       : <View key={index} testID={testID}>{row(label, amount)}</View>;
   }) : receipt.refundDueMinor && receipt.refundDueMinor > 0
     ? <View testID="customer-display-refund-due">{row(refundDueLabel, money(receipt.refundDueMinor))}</View> : null;

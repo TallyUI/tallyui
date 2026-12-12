@@ -913,7 +913,7 @@
 	"pos_checkout.server_leg_unknown": "Check this card payment before you void it or take payment again. If the customer was charged, refund it with the card provider.",
 	"pos_checkout.check_payment": "Check payment",
 	"pos_checkout.tendered": "Tendered",
-	"pos_checkout.total_after_tendered": "· Total {amount}",
+	"pos_checkout.total_after_tendered": "· {total} {amount}",
 	"pos_checkout.tendered_change": "Tendered {tendered} · change {change}",
 	"pos_checkout.this_payment": "This payment",
 	"pos_checkout.to_pay": "To pay",

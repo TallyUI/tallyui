@@ -533,7 +533,7 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
     {balance > 0 ? <View testID="tender-figure" className="items-center gap-1">
       {changeLeads ? <>
         <Text testID="tender-entry-hint" className="text-4xl font-bold text-success">{hint}</Text>
-        <Text testID="tender-tendered-line" className="min-h-6 text-sm text-muted-foreground">{t('pos_checkout.tendered')} <Text testID="tender-entry-amount" className="font-semibold text-foreground">{money(figures.entryMinor)}</Text>{order.totalMinor !== balance ? ` ${t('pos_checkout.total_after_tendered', { amount: money(order.totalMinor) })}` : ''}</Text>
+        <Text testID="tender-tendered-line" className="min-h-6 text-sm text-muted-foreground">{t('pos_checkout.tendered')} <Text testID="tender-entry-amount" className="font-semibold text-foreground">{money(figures.entryMinor)}</Text>{order.totalMinor !== balance ? ` ${t('pos_checkout.total_after_tendered', { total: t('common.total'), amount: money(order.totalMinor) })}` : ''}</Text>
         {roundedFrom !== null ? <Text className="text-sm text-muted-foreground">{t('pos_checkout.rounded_from', { amount: money(roundedFrom) })}</Text> : null}
       </> : <>
         <Text testID="tender-entry-amount" className={cn('text-4xl font-bold text-foreground', !state.entryDirty && 'opacity-70')}>{money(figures.entryMinor)}</Text>

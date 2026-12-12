@@ -1,5 +1,6 @@
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, expect, it } from 'vitest';
+import { formatMoney } from '@tallyui/core';
 import { displayCart, type DisplayConfig, type DisplayPayment, type DisplayState, type ReceiptData } from '@tallyui/pos';
 import { I18nProvider } from '../i18n';
 import { CustomerDisplayScreen } from '../sale/customer-display-screen';
@@ -94,6 +95,7 @@ it('X4: prefers store overrides to the French catalogue', () => {
 });
 
 const frPair = { ...fr, 'customer_display.label_amount': '[{label}] {amount}' };
+const money = (amount: number) => formatMoney({ amount, currency: 'USD' }, 'en-US')!;
 const approved: DisplayState['view'] = { screen: 'payment', cart: cart.cart,
   payment: { state: 'approved', leg: { method: 'cash', amountMinor: 221, tenderedMinor: 300, changeMinor: 79 } } };
 const paired = (view: DisplayState['view'], settings = config) =>
@@ -102,23 +104,29 @@ const paired = (view: DisplayState['view'], settings = config) =>
 it('X5: reads the label-amount order from the catalogue', () => {
   render(paired(approved));
   const text = screen.getByTestId('customer-display-payment').textContent;
-  expect(text).toContain('[Montant remis] ');
-  expect(text).toContain('[Monnaie rendue] ');
+  expect(text).toContain(`[Montant remis] ${money(300)}`);
+  expect(text).toContain(`[Monnaie rendue] ${money(79)}`);
   expect(text).not.toContain('Montant remis $');
 
   cleanup();
   render(paired({ screen: 'payment', cart: displayCart({ ...receipt, refundDueMinor: 200 }), payment: { state: 'complete' } }));
-  expect(screen.getByTestId('customer-display-payment').textContent).toContain('[Refund due] ');
+  expect(screen.getByTestId('customer-display-payment').textContent).toContain(`[Refund due] ${money(200)}`);
 
   cleanup();
   render(paired({ screen: 'payment', cart: displayCart({ ...receipt, changeDueMinor: 79 }), payment: { state: 'complete' } }));
-  expect(screen.getByTestId('customer-display-payment').textContent).toContain('[Monnaie rendue] ');
+  expect(screen.getByTestId('customer-display-payment').textContent).toContain(`[Monnaie rendue] ${money(79)}`);
 });
 
 it('X6: store label overrides still fill the pattern', () => {
-  const settings = { ...config, i18n: { tendered: 'Gegeben' } };
+  const settings = { ...config, i18n: { tendered: 'Gegeben', change: 'Wechselgeld', refund_due: 'Erstattung' } };
   render(paired(approved, settings));
-  expect(screen.getByTestId('customer-display-payment').textContent).toContain('[Gegeben] ');
+  const text = screen.getByTestId('customer-display-payment').textContent;
+  expect(text).toContain(`[Gegeben] ${money(300)}`);
+  expect(text).toContain(`[Wechselgeld] ${money(79)}`);
+
+  cleanup();
+  render(paired({ screen: 'payment', cart: displayCart({ ...receipt, refundDueMinor: 200 }), payment: { state: 'complete' } }, settings));
+  expect(screen.getByTestId('customer-display-payment').textContent).toContain(`[Erstattung] ${money(200)}`);
 });
 
 it('X7: reads the item attribute pair from the catalogue', () => {
@@ -131,4 +139,9 @@ it('X7: reads the item attribute pair from the catalogue', () => {
   cleanup();
   render(display({ screen: 'cart', cart: displayCart(withLine) }));
   expect(screen.getByText('Size: Large')).toBeTruthy();
+});
+
+it('X8: the paid-back lines of a completed sale read the pattern', () => {
+  render(paired({ screen: 'payment', cart: displayCart({ ...receipt, paidBack: [{ method: 'cash', kind: 'cash_returned', amountMinor: 300 }] }), payment: { state: 'complete' } }));
+  expect(screen.getByTestId('customer-display-paid-back-0').textContent).toBe(`[Cash returned] ${money(300)}`);
 });
