@@ -45,6 +45,14 @@ it('places notices before the reapproval card', async () => {
   expect(position & Node.DOCUMENT_POSITION_FOLLOWING).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
 });
 
+it('places notices above the side hero', async () => {
+  await seedSession(db);
+  render(panel({ presentation: 'side', notices: notice }));
+  const body = within(await screen.findByTestId('register-panel-body'));
+  const position = body.getByTestId('register-panel-notices').compareDocumentPosition(await body.findByTestId('register-panel-hero'));
+  expect(position & Node.DOCUMENT_POSITION_FOLLOWING).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+});
+
 it('omits the notices container for absent, null, and false notices', async () => {
   await seedSession(db);
   const { rerender } = render(panel());
@@ -52,15 +60,16 @@ it('omits the notices container for absent, null, and false notices', async () =
   expect(screen.queryByTestId('register-panel-notices')).toBeNull();
   for (const notices of [null, false]) {
     rerender(panel({ notices }));
+    expect(screen.getByTestId('register-panel')).toBeTruthy();
     expect(screen.queryByTestId('register-panel-notices')).toBeNull();
   }
 });
 
 it('shows the panel without a session or closure only when there are notices', async () => {
-  const { rerender } = render(panel());
-  expect(screen.queryByTestId('register-panel')).toBeNull();
-  rerender(panel({ notices: notice }));
+  const { rerender } = render(panel({ notices: notice }));
   expect(within(await screen.findByTestId('register-panel')).getByTestId('host-notice')).toBeTruthy();
+  rerender(panel());
+  await waitFor(() => expect(screen.queryByTestId('register-panel')).toBeNull());
 });
 
 it('hides notices in the inline movement step and restores them on Back', async () => {

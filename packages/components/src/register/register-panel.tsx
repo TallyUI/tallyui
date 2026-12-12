@@ -61,9 +61,9 @@ export interface RegisterPanelProps {
   movementInline?: boolean;
   /** Passed to MovementSheet's `onOpenDrawer`: a recorded no-sale calls it to open the cash drawer. Without it, a no-sale only records the row. */
   onOpenDrawer?: () => void;
-  /** The host's notices, drawn at the top of the panel body, above the approval card and the figures, in both presentations; hidden while an inline movement step shows. WCPOS v2 keeps its refused-update notice here. The panel draws no frame around it. While notices are given, the panel shows even with no session and no closure. */
+  /** The host's notices, drawn at the top of the panel body, above the approval card and the figures, in both presentations; hidden while an inline movement step shows. WCPOS v2 keeps its refused-update notice here. The panel draws no frame around it. While notices are given, the panel shows even with no session and no closure. Pass undefined, null or false when there is nothing to show: an empty array or empty string still counts as a notice. */
   notices?: ReactNode;
-  /** Ids of movements the host's outbox refused. Each such row in the Paid in / Paid out list gets a 'Refused' mark beside its text. The row itself is unchanged. */
+  /** Ids of movements the host's outbox refused. Each such movement row (Paid in, Paid out or No sale) gets a 'Refused' mark beside its text. The row itself is unchanged. */
   refusedMovementIds?: ReadonlySet<string>;
 }
 
