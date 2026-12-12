@@ -206,6 +206,9 @@ it('translates the adjustment, reason and shipping input labels', () => {
   expect(screen.getByLabelText('Ajustement')).toBe(screen.getByTestId('refund-adjustment'));
   expect(screen.getByLabelText('Motif')).toBe(screen.getByTestId('refund-reason'));
   expect(screen.getByLabelText('Livraison')).toBe(screen.getByTestId('refund-shipping'));
+  expect(screen.getByTestId('refund-adjustment').getAttribute('aria-label')).toBe('Ajustement');
+  expect(screen.getByTestId('refund-reason').getAttribute('aria-label')).toBe('Motif');
+  expect(screen.getByTestId('refund-shipping').getAttribute('aria-label')).toBe('Livraison');
 });
 
 it('translates parse errors for signed adjustments and unsigned shipping', () => {
