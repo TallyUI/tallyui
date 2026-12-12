@@ -1,5 +1,6 @@
 import { assertOrderFiltersSupported, type StoreOrder, type StoreOrderLine, type SyncContext, type TallyConnector } from '@tallyui/core';
 import { getVendureOrder, listVendureOrderDetails, type VendureOrder } from './orders';
+import { DEFAULT_VENDURE_MONEY_PRECISION, vendureIsoMinor } from './money-precision';
 
 const nonEmpty = (value: unknown) => (typeof value === 'string' && value.length > 0 ? value : undefined);
 // Payments that took no money.
@@ -17,7 +18,8 @@ function snapshotTaxExempt(value: unknown): boolean {
 }
 
 /** Maps a Vendure Admin API order (getVendureOrder's fields) to a `StoreOrder` (ADR-081). */
-export function toVendureStoreOrder(order: VendureOrder, pricesIncludeTax: boolean): StoreOrder {
+export function toVendureStoreOrder(order: VendureOrder, pricesIncludeTax: boolean, moneyPrecision = DEFAULT_VENDURE_MONEY_PRECISION): StoreOrder {
+  const rescale = (amount: number) => vendureIsoMinor(amount, moneyPrecision, order.currencyCode);
   if (typeof order.orderPlacedAt !== 'string' || Number.isNaN(new Date(order.orderPlacedAt).getTime())) {
     throw new Error('Vendure sent an unexpected order response');
   }
@@ -48,29 +50,29 @@ export function toVendureStoreOrder(order: VendureOrder, pricesIncludeTax: boole
         name: nonEmpty(line.customFields?.tallyCustomName) ?? line.productVariant.name,
         ...(sku ? { sku } : {}),
         quantity: line.quantity,
-        subtotalMinor: line.linePrice,
-        subtotalTaxMinor: line.linePriceWithTax - line.linePrice,
-        totalMinor: line.proratedLinePrice,
-        taxMinor: line.proratedLinePriceWithTax - line.proratedLinePrice,
+        subtotalMinor: rescale(line.linePrice),
+        subtotalTaxMinor: rescale(line.linePriceWithTax - line.linePrice),
+        totalMinor: rescale(line.proratedLinePrice),
+        taxMinor: rescale(line.proratedLinePriceWithTax - line.proratedLinePrice),
       };
     }),
-    fees: order.surcharges.map((s) => ({ name: s.description, totalMinor: s.price, taxMinor: s.priceWithTax - s.price })),
+    fees: order.surcharges.map((s) => ({ name: s.description, totalMinor: rescale(s.price), taxMinor: rescale(s.priceWithTax - s.price) })),
     shipping: order.shippingLines.map((l) => ({
-      name: l.shippingMethod.name, totalMinor: l.discountedPrice, taxMinor: l.discountedPriceWithTax - l.discountedPrice,
+      name: l.shippingMethod.name, totalMinor: rescale(l.discountedPrice), taxMinor: rescale(l.discountedPriceWithTax - l.discountedPrice),
     })),
     // Vendure's couponCodes carry no amount and its discounts name no coupon, so no coupon line can be built; the discount is in the line totals and discountMinor.
     coupons: [],
-    taxLines: order.taxSummary.map((t) => ({ label: t.description, ratePpm: Math.round(t.taxRate * 10000), amountMinor: t.taxTotal })),
+    taxLines: order.taxSummary.map((t) => ({ label: t.description, ratePpm: Math.round(t.taxRate * 10000), amountMinor: rescale(t.taxTotal) })),
     // Vendure records a discount as a negative amount.
-    discountMinor: order.discounts.reduce((sum, d) => sum - d.amount, 0),
-    discountTaxMinor: order.discounts.reduce((sum, d) => sum - (d.amountWithTax - d.amount), 0),
-    taxMinor: order.totalWithTax - order.total,
-    totalMinor: order.totalWithTax,
+    discountMinor: rescale(order.discounts.reduce((sum, d) => sum - d.amount, 0)),
+    discountTaxMinor: rescale(order.discounts.reduce((sum, d) => sum - (d.amountWithTax - d.amount), 0)),
+    taxMinor: rescale(order.totalWithTax - order.total),
+    totalMinor: rescale(order.totalWithTax),
     // No title or kind: a Vendure payment names only its method code.
-    payments: (order.payments ?? []).filter((p) => !UNPAID_PAYMENT_STATES.includes(p.state)).map((p) => ({ method: p.method, amountMinor: p.amount })),
+    payments: (order.payments ?? []).filter((p) => !UNPAID_PAYMENT_STATES.includes(p.state)).map((p) => ({ method: p.method, amountMinor: rescale(p.amount) })),
     refunds: (order.payments ?? []).flatMap((p) => p.refunds).filter((r) => r.state !== 'Failed').map((r) => {
       const reason = nonEmpty(r.reason);
-      return { id: r.id, amountMinor: r.total, ...(reason ? { reason } : {}) };
+      return { id: r.id, amountMinor: rescale(r.total), ...(reason ? { reason } : {}) };
     }),
   };
 }
@@ -78,7 +80,7 @@ export function toVendureStoreOrder(order: VendureOrder, pricesIncludeTax: boole
 const wholeNumber = (value: number | undefined, fallback: number) => (value === undefined || !Number.isFinite(value) ? fallback : Math.trunc(value));
 
 /** Vendure order history (ADR-081), read-only through the Admin API; needs the ReadOrder permission. */
-export function createVendureOrders(options: { pricesIncludeTax?: boolean; tallyFields?: boolean } = {}): Required<Pick<TallyConnector, 'listOrders' | 'getOrders'>> {
+export function createVendureOrders(options: { pricesIncludeTax?: boolean; tallyFields?: boolean; moneyPrecision?: number } = {}): Required<Pick<TallyConnector, 'listOrders' | 'getOrders'>> {
   const tally = options.tallyFields === false ? { tallyFields: false } : {};
   const pricesIncludeTax = options.pricesIncludeTax === true;
   return {
@@ -90,7 +92,7 @@ export function createVendureOrders(options: { pricesIncludeTax?: boolean; tally
       const skip = (page - 1) * perPage;
       const search = query.search?.trim();
       const { items, totalItems } = await listVendureOrderDetails(context, { skip, take: perPage, ...(search ? { search } : {}), ...tally });
-      return { orders: items.map((o) => toVendureStoreOrder(o, pricesIncludeTax)), hasMore: skip + items.length < totalItems, total: totalItems };
+      return { orders: items.map((o) => toVendureStoreOrder(o, pricesIncludeTax, options.moneyPrecision)), hasMore: skip + items.length < totalItems, total: totalItems };
     },
 
     async getOrders(context: SyncContext, ids: readonly string[]) {
@@ -101,7 +103,7 @@ export function createVendureOrders(options: { pricesIncludeTax?: boolean; tally
         if (order === null) continue;
         // Never placed: a cart, not order history.
         if (order.orderPlacedAt === null) continue;
-        orders.push(toVendureStoreOrder(order, pricesIncludeTax));
+        orders.push(toVendureStoreOrder(order, pricesIncludeTax, options.moneyPrecision));
       }
       return orders;
     },
