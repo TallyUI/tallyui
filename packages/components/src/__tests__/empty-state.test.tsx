@@ -115,4 +115,14 @@ describe('EmptyState', () => {
     expect(glyph?.getAttribute('height')).toBe('48');
     expect(glyph?.parentElement?.getAttribute('aria-hidden')).toBe('true');
   });
+
+  it.each(['empty', 'no-results', 'failed'] as const)('E9: the %s title is a heading', (kind) => {
+    render(<EmptyState testID="e" kind={kind} title="No products yet" />);
+    expect(screen.getByRole('heading', { name: 'No products yet' })).toBe(screen.getByTestId('e-title'));
+  });
+
+  it('E10: the action has a 44 px minimum height and top margin', () => {
+    render(<EmptyState testID="e" title="Products" action={{ label: 'Clear filters', onPress: vi.fn() }} />);
+    expect(classes(screen.getByTestId('e-action'))).toEqual(expect.arrayContaining(['min-h-11', 'mt-2']));
+  });
 });

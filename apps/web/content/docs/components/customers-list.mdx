@@ -16,6 +16,8 @@ const [query, setQuery] = useState('');
 
 The app owns the search call, the paging, the route and opening the editor; the list only draws what it is given.
 
+The empty and no-results states use `EmptyState` with testIDs `<testID>-empty` and `<testID>-no-results`, respectively; Clear search keeps `<testID>-clear-search`.
+
 At 768 wide or more the list draws WCPOS v2's customers table: avatar, first name, last name, email, the whole billing address on several lines shaped by its country, and the date created; narrower, it keeps one row per customer.
 
 As in v2, the rows sit in a bordered, rounded card, and under it a muted caption reads `Showing N of M`, or `Showing N` when `total` is omitted or smaller than the rows drawn.

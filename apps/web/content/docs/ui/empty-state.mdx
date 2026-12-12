@@ -29,9 +29,9 @@ function CatalogueNoResults({ clearFilters }: { clearFilters: () => void }) {
 | Prop | Type | Default | Description |
 |------|------|---------|-------------|
 | `kind` | `'empty' \| 'no-results' \| 'failed'` | `'empty'` | Selects the glyph, its color and the accessibility role |
-| `title` | `string` | Required | Heading that explains the state |
+| `title` | `string` | Required | Heading (role heading) that explains the state |
 | `description` | `string` | — | Text below the title; omitted when empty |
-| `action` | `EmptyStateAction` | — | Optional button below the message |
+| `action` | `EmptyStateAction` | — | Optional button below the message, at least 44 px tall |
 | `icon` | `React.ComponentType<SvgIconProps> \| null` | Kind's glyph | The glyph is drawn at 48 × 48 and hidden from screen readers; pass a component to replace it or `null` to omit it |
 | `testID` | `string` | — | Identifies the root and prefixes the title, description and default action IDs |
 | `className` | `string` | — | Additional classes for the root |

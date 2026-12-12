@@ -74,6 +74,29 @@ describe('CustomersList', () => {
     expect(onQueryChange).toHaveBeenCalledExactlyOnceWith('');
   });
 
+  it('CL-E1: the empty block shows a heading, description and one glyph', () => {
+    render(<CustomersList {...props({ customers: [] })} />);
+    const block = screen.getByTestId('customers-list-empty');
+    const content = within(block);
+    const title = content.getByTestId('customers-list-empty-title');
+    expect(content.getByRole('heading', { name: 'No customers yet' })).toBe(title);
+    expect(title.textContent).toBe('No customers yet');
+    expect(content.getByTestId('customers-list-empty-description').textContent).toBe('Customers you add, and anyone who buys from you, will appear here.');
+    expect(block.querySelectorAll('svg')).toHaveLength(1);
+  });
+
+  it('CL-E2: the no-results block keeps the Clear search button and its ID', () => {
+    const onQueryChange = vi.fn();
+    render(<CustomersList {...props({ customers: [], query: 'zz', onQueryChange })} />);
+    const content = within(screen.getByTestId('customers-list-no-results'));
+    expect(content.getByRole('heading', { name: 'No customers match your search' })).toBe(content.getByTestId('customers-list-no-results-title'));
+    const button = content.getByRole('button', { name: 'Clear search' });
+    expect(button).toBe(content.getByTestId('customers-list-clear-search'));
+    fireEvent.click(button);
+    expect(onQueryChange).toHaveBeenCalledExactlyOnceWith('');
+    expect(screen.queryByTestId('customers-list-no-results-action')).toBeNull();
+  });
+
   it('CL6: loading with no rows and no query draws five skeleton rows, no loading row and no empty block', () => {
     render(<I18nProvider locale="en"><CustomersList {...props({ customers: [], loading: true })} /></I18nProvider>);
     const skeleton = screen.getByTestId('customers-list-skeleton');
