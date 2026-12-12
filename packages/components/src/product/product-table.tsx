@@ -4,6 +4,7 @@ import { FlatList, Platform, Pressable, View, type ViewProps } from 'react-nativ
 import { useProductTraits, useTraitContext, useStockOverlaid, type ProductTraits, type TraitContext } from '@tallyui/core';
 import { productSortValue, sortProducts, type ProductSort, type ProductSortValue } from '@tallyui/pos';
 import { cn } from '@tallyui/theme';
+import { ColumnResizeHandle, useColumnWidths } from '../lib/column-resize';
 import { draws } from '../lib/draws';
 import { useT } from '../i18n';
 import en from '../i18n/locales/en/components.json';
@@ -54,6 +55,8 @@ export interface ProductTableColumn<Doc = any> {
   sortValue?: (doc: Doc) => ProductSortValue;
   /** Flex weight of the column; default 1. */
   flex?: number;
+  /** With `resizableColumns`, false draws no resize handle on this column (a thumbnail with a fixed size). Default true. */
+  resizable?: boolean;
 }
 
 // The web keydown fields the selectable row reads.
@@ -104,6 +107,10 @@ export interface ProductTableProps extends Omit<ViewProps, 'children'> {
    * with more than one variant. A press calls onToggleExpand, never onSelect; needs onToggleExpand and renderExpanded,
    * and makes such rows expandable without showThumbnail. Default false. */
   variationsButton?: boolean;
+  /** v2's column resize: drag a header's right edge, or focus it and press the arrow keys, to set that column's width.
+   * The last column takes what is left and has no handle; the image and add columns stay fixed. Widths live in the table
+   * and reset when it unmounts, as v2's do. Default false. */
+  resizableColumns?: boolean;
   /** With no items, draw the header and skeleton rows instead of emptyState, as WCPOS v2's DataTableSkeleton. */
   loading?: boolean;
   className?: string;
@@ -139,7 +146,7 @@ export function ProductTable({
   items, traits: traitsProp, columns, sort, defaultSort = null, onSortChange, sortItems = true, onSelect,
   searchSlot, filterSlot, emptyState, showUnsellable = false, currencySymbol, showThumbnail = false,
   filterPlacement = 'top',
-  showAddButton = false, cartQuantity, isExpanded, onToggleExpand, renderExpanded, variationsButton = false, loading = false, className, ...viewProps
+  showAddButton = false, cartQuantity, isExpanded, onToggleExpand, renderExpanded, variationsButton = false, resizableColumns = false, loading = false, className, ...viewProps
 }: ProductTableProps): JSX.Element {
   const t = useT();
   // Without a ConnectorProvider, custom columns can render without traits.
@@ -158,6 +165,11 @@ export function ProductTable({
   const resolvedColumns = useMemo(() => columns ?? (traits
     ? defaultProductColumns(traits, context, { currencySymbol, t }) : []), [columns, traits, context, currencySymbol, t]);
   const [internalSort, setInternalSort] = useState(defaultSort);
+  const ids = useMemo(() => resolvedColumns.map((column) => column.id), [resolvedColumns]);
+  const columnWidths = useColumnWidths(ids);
+  const [resizing, setResizing] = useState(false);
+  const columnStyle = (column: ProductTableColumn) => resizableColumns ? columnWidths.style(column.id, column.flex ?? 1) : { flex: column.flex ?? 1 };
+  const rowData = useMemo(() => [isExpanded, resizableColumns ? columnWidths.widths : null], [isExpanded, resizableColumns, columnWidths.widths]);
   const [skeletonHeight, setSkeletonHeight] = useState(0);
   const activeSort = sort === undefined ? internalSort : sort;
   const visibleItems = showUnsellable || !traits ? items : items.filter((item) => traits!.isSellable(item));
@@ -178,14 +190,15 @@ export function ProductTable({
       {draws(searchSlot) ? <View className="px-3 py-2">{searchSlot}</View> : null}
       {(filterPlacement === 'top' || !showTable) && draws(filterSlot) ? <View className="px-3 pb-2">{filterSlot}</View> : null}
       {showTable ? (
-        <Table className="flex-1">
+        <Table className={cn('flex-1', resizing && 'web:select-none')}>
           <TableHeader>
             <TableRow>
               {thumbnail ? <TableHead aria-label={t('common.image')} style={{ width: thumb + CELL_PAD_X }} className="h-9 flex-none px-3 py-0" /> : null}
               {resolvedColumns.map((column) => (
-                <TableHead key={column.id} style={{ flex: column.flex ?? 1 }}
+                <TableHead key={column.id} style={columnStyle(column)} testID={'product-table-head-' + column.id}
+                  onLayout={resizableColumns ? columnWidths.onHeadLayout(column.id) : undefined}
                   className={cn('h-9 justify-center px-3 py-0', column.align && ALIGN[column.align])}
-                  aria-label={column.hideHeader ? column.header : undefined}
+                  aria-label={column.hideHeader || resizableColumns ? column.header : undefined}
                   {...(column.sortValue ? { 'aria-sort': activeSort?.field === column.id
                     ? (activeSort.dir === 'asc' ? 'ascending' : 'descending') : 'none' } : {})}>
                   {column.sortValue ? (
@@ -203,6 +216,10 @@ export function ProductTable({
                       </View>
                     </Pressable>
                   ) : <Text numberOfLines={1}>{column.hideHeader ? '' : column.header}</Text>}
+                  {resizableColumns && column.resizable !== false && column.id !== ids[ids.length - 1] ? <ColumnResizeHandle
+                    testID={'product-table-resize-' + column.id} label={t('pos_products.resize_column', { column: column.header })}
+                    range={columnWidths.range(column.id)} onResize={(width) => columnWidths.resize(column.id, width)}
+                    onDragChange={setResizing} /> : null}
                 </TableHead>
               ))}
               {addButton ? <TableHead aria-label={t('common.actions')} style={{ width: ACTION_WIDTH }} className="h-9 flex-none px-3 py-0" /> : null}
@@ -212,7 +229,7 @@ export function ProductTable({
           {rows.length ? <TableBody className="flex-1">
             <FlatList
               data={rows}
-              extraData={isExpanded}
+              extraData={rowData}
               keyExtractor={(item, index) => String(item.id ?? index)}
               initialNumToRender={INITIAL_ROWS}
               maxToRenderPerBatch={BATCH_ROWS}
@@ -232,7 +249,7 @@ export function ProductTable({
                         <ProductImage doc={item} size={thumb} showPlaceholder className="rounded-md" /></Pressable> :
                       <ProductImage doc={item} size={thumb} showPlaceholder className="rounded-md" />}</TableCell> : null}
                     {resolvedColumns.map((column, cell) => (
-                      <TableCell key={column.id} style={{ flex: column.flex ?? 1 }}
+                      <TableCell key={column.id} style={columnStyle(column)}
                         className={cn('px-3 py-1.5', column.align && ALIGN[column.align])}>{column.render(item)}
                         {cell === 0 && expandable && variationsButton ? <Pressable accessibilityRole="button" aria-expanded={expanded}
                           testID={'product-row-variations-' + key} className="mt-0.5 self-start flex-row items-center gap-1"
@@ -282,7 +299,7 @@ export function ProductTable({
                   {thumbnail ? <TableCell style={{ width: thumb + CELL_PAD_X }} className="flex-none px-3 py-1.5">
                     <Skeleton style={{ width: thumb, height: thumb }} className="flex-none rounded-md" /></TableCell> : null}
                   {resolvedColumns.map((column) => (
-                    <TableCell key={column.id} style={{ flex: column.flex ?? 1 }}
+                    <TableCell key={column.id} style={columnStyle(column)}
                       className={cn('px-3 py-1.5', column.align && ALIGN[column.align])}><Skeleton shape="line" className="w-3/4" /></TableCell>
                   ))}
                   {addButton ? <TableCell style={{ width: ACTION_WIDTH }} className="flex-none px-0 py-1.5" /> : null}

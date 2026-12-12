@@ -1053,6 +1053,7 @@
 	"pos_products.show_variations": "Show variations",
 	"pos_products.sku_value": "SKU {sku}",
 	"pos_products.sort_by_column": "Sort by {column}",
+	"pos_products.resize_column": "Resize {column} column",
 	"pos_products.stock_as_of": "as of {time}",
 	"pos_products.stock_not_yet_synced": "not yet synced",
 	"pos_products.variant_stock_line": "{stock} · {synced}",
