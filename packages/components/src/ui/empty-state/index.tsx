@@ -1,0 +1,51 @@
+import type * as React from 'react';
+import { View } from 'react-native';
+import { cn } from '@tallyui/theme';
+import { Button } from '../button';
+import { AlertTriangleIcon } from '../icon/alert-triangle-icon';
+import { InfoCircleIcon } from '../icon/info-circle-icon';
+import { SearchIcon } from '../icon/search-icon';
+import type { SvgIconProps } from '../icon/svg-icon';
+import { Text } from '../text';
+
+type EmptyStateAction = { label: string; onPress: () => void; testID?: string };
+type EmptyStateProps = {
+  /** Default 'empty'. */
+  kind?: 'empty' | 'no-results' | 'failed';
+  title: string;
+  description?: string;
+  action?: EmptyStateAction;
+  /** The kind's glyph by default; `null` draws none. */
+  icon?: React.ComponentType<SvgIconProps> | null;
+  testID?: string; className?: string;
+};
+
+const KINDS = {
+  empty: { glyph: InfoCircleIcon, glyphClass: 'text-muted-foreground' },
+  'no-results': { glyph: SearchIcon, glyphClass: 'text-muted-foreground' },
+  failed: { glyph: AlertTriangleIcon, glyphClass: 'text-warning' },
+} as const;
+
+export function EmptyState({ kind = 'empty', title, description, action, icon, testID, className }: EmptyStateProps): React.JSX.Element {
+  const Glyph = icon ?? KINDS[kind].glyph;
+  const id = (part: string) => (testID ? `${testID}-${part}` : undefined);
+  return (
+    <View
+      testID={testID}
+      role={kind === 'failed' ? 'alert' : 'group'}
+      className={cn('items-center justify-center gap-2 px-6 py-10', className)}
+    >
+      {icon !== null && <Glyph className={KINDS[kind].glyphClass} />}
+      <Text testID={id('title')} className="text-center text-base font-medium text-foreground">{title}</Text>
+      {description ? (
+        <Text testID={id('description')} className="max-w-sm text-center text-sm text-muted-foreground">{description}</Text>
+      ) : null}
+      {action && (
+        <Button variant="outline" size="sm" className="mt-2" testID={action.testID ?? id('action')} onPress={action.onPress}>
+          <Text>{action.label}</Text>
+        </Button>
+      )}
+    </View>
+  );
+}
+export type { EmptyStateProps, EmptyStateAction };

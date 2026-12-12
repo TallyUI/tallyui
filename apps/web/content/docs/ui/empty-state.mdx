@@ -1,0 +1,53 @@
+---
+title: EmptyState
+description: EmptyState explains why a view has no content and can offer an action to take next.
+---
+
+## Import
+
+```tsx
+import { EmptyState } from '@tallyui/components';
+```
+
+## Usage
+
+```tsx
+function CatalogueNoResults({ clearFilters }: { clearFilters: () => void }) {
+  return (
+    <EmptyState
+      kind="no-results"
+      title="Nothing here matches the filters"
+      description="Clear the filters to see all products."
+      action={{ label: 'Clear filters', onPress: clearFilters }}
+    />
+  );
+}
+```
+
+## Props
+
+| Prop | Type | Default | Description |
+|------|------|---------|-------------|
+| `kind` | `'empty' \| 'no-results' \| 'failed'` | `'empty'` | Selects the glyph, its color and the accessibility role |
+| `title` | `string` | Required | Heading that explains the state |
+| `description` | `string` | — | Text below the title; omitted when empty |
+| `action` | `EmptyStateAction` | — | Optional button below the message |
+| `icon` | `React.ComponentType<SvgIconProps> \| null` | Kind's glyph | Pass a component to replace the glyph or `null` to hide it |
+| `testID` | `string` | — | Identifies the root and prefixes the title, description and default action IDs |
+| `className` | `string` | — | Additional classes for the root |
+
+### EmptyStateAction
+
+| Prop | Type | Default | Description |
+|------|------|---------|-------------|
+| `label` | `string` | Required | Visible button text |
+| `onPress` | `() => void` | Required | Called when the button is pressed |
+| `testID` | `string` | Parent `testID` + `-action`, if available | Identifies the button in tests |
+
+## Kinds
+
+| Kind | Glyph | Glyph class | Role |
+|------|-------|-------------|------|
+| `empty` | `InfoCircleIcon` | `text-muted-foreground` | `group` |
+| `no-results` | `SearchIcon` | `text-muted-foreground` | `group` |
+| `failed` | `AlertTriangleIcon` | `text-warning` | `alert` |
