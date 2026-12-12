@@ -499,3 +499,28 @@ it('DL6: a cash-only side sheet has no Other tenders heading', async () => {
   await renderSideClosure();
   expect(screen.queryByTestId('closure-other-tenders')).toBeNull();
 });
+
+it('DL7: the side ledger signs cash and late refunds, with the late refunds row after Cash refunds', async () => {
+  const closure = await closeWithMovements(10400, [
+    { type: 'paid_in', amountMinor: 700 }, { type: 'paid_out', amountMinor: 300 },
+  ]);
+  await closure.incrementalPatch({
+    breakdowns: {
+      ...closure.breakdowns,
+      payment_methods: { ...(closure.breakdowns.payment_methods as Record<string, unknown>), cash: { sales_minor: 2000, refunds_minor: 500 } },
+      late_refunds: [{ refund_id: 'late-1', order_id: 'order-1', session_id: 'earlier', by_method: { cash: 300, card: 100 }, amount_minor: 400 }],
+    },
+    expected: { ...closure.expected, cash: 11600 },
+    counted: { ...closure.counted, cash: 11600 },
+  });
+  await renderSideClosure();
+  const ledger = screen.getByTestId('closure-drawer-ledger');
+  const rows = Array.from(ledger.querySelectorAll('[data-testid^="closure-ledger-"]'));
+  expect(rows.map((row) => row.getAttribute('data-testid'))).toEqual([
+    'float', 'cash-sales', 'cash-refunds', 'late-refunds', 'paid-in', 'paid-out', 'expected', 'counted',
+  ].map((key) => `closure-ledger-${key}`));
+  expect(rows.map((row) => row.textContent)).toEqual([
+    'Float€100.00', 'Cash sales€20.00', 'Cash refunds−€5.00', 'Late refunds−€3.00',
+    'Paid in€7.00', 'Paid out−€3.00', 'Expected€116.00', 'Counted€116.00',
+  ]);
+});
