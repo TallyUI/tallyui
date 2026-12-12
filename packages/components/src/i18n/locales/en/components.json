@@ -1229,6 +1229,7 @@
 	"receipt.email_queued": "Receipt email queued",
 	"receipt.email_sent": "Email sent",
 	"pos_checkout.new_sale": "New sale",
+	"pos_checkout.today": "Today",
 	"receipt.print_again": "Print again",
 	"receipt.print_receipt": "Print receipt",
 	"receipt.tax_inclusive": "incl. {label}",
