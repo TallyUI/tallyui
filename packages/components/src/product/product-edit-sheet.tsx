@@ -28,6 +28,9 @@ export interface ProductEditSheetProps {
   /** Passed to the price rows. */
   context?: TraitContext;
   currencySymbol?: string;
+  /** Names a tax class for the Tax row: `getTaxClass` returns a key (Vendure's tax category id, Woo's slug).
+   * Return undefined to show the key itself. */
+  taxClassLabel?: (taxClass: string) => string | undefined;
   /** Default 'product-edit-sheet'. */
   testID?: string;
 }
@@ -79,7 +82,7 @@ function Verb({ id, label, disabled, busy, onPress }: { id: string; label: strin
   </Button>;
 }
 
-export function ProductEditSheet({ doc, edit, traits, open, onOpenChange, context, currencySymbol, testID = 'product-edit-sheet' }: ProductEditSheetProps): JSX.Element {
+export function ProductEditSheet({ doc, edit, traits, open, onOpenChange, context, currencySymbol, taxClassLabel, testID = 'product-edit-sheet' }: ProductEditSheetProps): JSX.Element {
   const t = useT();
   const target = edit.targetOf(doc);
   const cell = target ? edit.stateOf(target) : IDLE;
@@ -198,10 +201,11 @@ export function ProductEditSheet({ doc, edit, traits, open, onOpenChange, contex
   rows.push(<Row key="stock" id={id('row-stock')} title={t('common.stock')}>
     <EditableStockCell doc={doc} edit={edit} traits={traits} />
   </Row>);
+  const notTaxable = traits.getTaxStatus?.(doc, target?.variantId) === 'none';
+  const taxClass = notTaxable ? undefined : traits.getTaxClass?.(doc, target?.variantId);
   rows.push(<Row key="tax" id={id('row-tax')} title={t('product_edit.tax')}>
     <Text testID={id('readonly-tax')} className="text-sm text-foreground">
-      {traits.getTaxStatus?.(doc, target?.variantId) === 'none' ? t('product_edit.not_taxable')
-        : traits.getTaxClass?.(doc, target?.variantId) || t('product_edit.standard')}
+      {notTaxable ? t('product_edit.not_taxable') : taxClass ? taxClassLabel?.(taxClass) || taxClass : t('product_edit.standard')}
     </Text>
   </Row>);
   if (!variant) {
