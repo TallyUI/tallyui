@@ -48,9 +48,13 @@ export const createVendureConnector = (options: {
   barcodeField?: string; stockLocationId?: string; pricesIncludeTax?: boolean; updatedAtSkewMs?: number;
   globalTrackInventory?: boolean; globalOutOfStockThreshold?: number;
   tallyFields?: boolean;
+  /** Store's `moneyStrategyPrecision` (default 2): read once with `vendureMoneyPrecision` at setup and store in the app; on connect, re-read and call `checkVendureMoneyPrecision`. */
+  moneyPrecision?: number;
   /** Admin API product and variant custom field names, checked as scalar by the caller, selected as is, and stored on `customFields`. */
   customFields?: VendureCustomFieldNames;
 } = {}): TallyConnector => {
+  const { moneyPrecision } = options;
+  if (moneyPrecision !== undefined && (!Number.isInteger(moneyPrecision) || moneyPrecision < 0 || moneyPrecision > 8)) throw new RangeError('Money precision must be an integer from 0 to 8');
   // The id reconcile's corrections reach `products` only through this pull adapter (ADR-060).
   const idFeed = createReconcileFeed({ fetchByIds: createFetchByIds(options.barcodeField, options.customFields) });
   return {
@@ -71,6 +75,7 @@ export const createVendureConnector = (options: {
       product: createVendureProductTraits(
         options.barcodeField, options.stockLocationId, options.pricesIncludeTax,
         options.globalTrackInventory, options.globalOutOfStockThreshold,
+        moneyPrecision,
       ),
     },
 
@@ -107,7 +112,7 @@ export const createVendureConnector = (options: {
     productEdit: vendureProductEdit,
 
     // Order history (ADR-081): needs the administrator's ReadOrder permission.
-    ...createVendureOrders({ pricesIncludeTax: options.pricesIncludeTax, tallyFields: options.tallyFields }),
+    ...createVendureOrders({ pricesIncludeTax: options.pricesIncludeTax, tallyFields: options.tallyFields, moneyPrecision }),
 
     // Re-reads a restored session's capabilities; with an API key and no sign-in, the only reader.
     capabilities: (context) => readVendureCapabilities(context.baseUrl, context.headers, { fetch: context.fetch, signal: context.signal }),
@@ -130,6 +135,7 @@ export { createVendureVariantFeedReplication } from './replication/variant-feed'
 export { vendureStockReconcile } from './reconcile/stock';
 export { vendureStoreSettings } from './store-settings';
 export { vendureGlobalStockSettings } from './global-settings';
+export { toIsoMinor, vendureMoneyPrecision, checkVendureMoneyPrecision, VendureMoneyPrecisionError, DEFAULT_VENDURE_MONEY_PRECISION } from './money-precision';
 export { searchVendureCustomers, createVendureCustomer, getVendureCustomer, updateVendureCustomer, toVendureCustomer, listVendureCustomers, type VendureCustomerListOptions } from './customers';
 export { listVendureOrders, getVendureOrder, listVendureOrderDetails, type VendureOrderListOptions, type VendureOrderList, type VendureOrderSummary, type VendureOrder } from './orders';
 export { createVendureOrders, toVendureStoreOrder } from './store-orders';

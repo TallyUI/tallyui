@@ -85,6 +85,72 @@ const plainFixture: VendureOrder = {
 
 afterEach(() => vi.restoreAllMocks());
 
+describe('Vendure order money precision', () => {
+  const yen = { ...fixture, currencyCode: 'JPY' };
+
+  it('reads the order total independently of the rounded line totals', () => {
+    const lines = yen.lines.map((line) => ({ ...line, linePrice: 19950, linePriceWithTax: 19950, proratedLinePrice: 19950, proratedLinePriceWithTax: 19950 }));
+    const order = toVendureStoreOrder({ ...yen, lines, total: 39900, totalWithTax: 39900 }, false);
+    expect(order.lines.map((line) => line.totalMinor)).toEqual([200, 200]);
+    expect(order.totalMinor).toBe(399);
+  });
+
+  it('rounds the gross and the net once each for line tax', () => {
+    const lines = [{ ...yen.lines[0], linePrice: 39950, linePriceWithTax: 43945, proratedLinePrice: 39950, proratedLinePriceWithTax: 43945 }];
+    const line = toVendureStoreOrder({ ...yen, lines }, false).lines[0];
+    expect(line.subtotalTaxMinor).toBe(39);
+    expect(line.subtotalMinor + line.subtotalTaxMinor).toBe(439);
+    expect(line.taxMinor).toBe(39);
+    expect(line.totalMinor + line.taxMinor).toBe(439);
+  });
+
+  it('keeps shipping and fee gross rounded once', () => {
+    const shippingLines = [{ ...yen.shippingLines[0], price: 19950, priceWithTax: 21945, discountedPrice: 19950, discountedPriceWithTax: 21945 }];
+    const surcharges = [{ ...yen.surcharges[0], price: 19950, priceWithTax: 21945 }];
+    const order = toVendureStoreOrder({ ...yen, shippingLines, surcharges }, false);
+    for (const charge of [order.shipping[0], order.fees[0]]) {
+      expect(charge.totalMinor).toBe(200);
+      expect(charge.taxMinor).toBe(19);
+      expect(charge.totalMinor + charge.taxMinor).toBe(219);
+    }
+  });
+
+  it("reads the order net as Vendure's total", () => {
+    const order = toVendureStoreOrder({ ...yen, total: 19950, totalWithTax: 21945 }, false);
+    expect(order.totalMinor).toBe(219);
+    expect(order.taxMinor).toBe(19);
+    expect(order.totalMinor - order.taxMinor).toBe(200);
+  });
+
+  it('rounds the discount gross once', () => {
+    for (const [amount, amountWithTax, expectedTax] of [[-150, -165, 0], [-150, -180, 1], [-125, -170, 0]]) {
+      const discount = { description: 'Promotion', amount, amountWithTax };
+      const order = toVendureStoreOrder({ ...yen, discounts: [discount, discount] }, false);
+      expect(order.discountMinor).toBe(3);
+      expect(order.discountTaxMinor).toBe(expectedTax);
+    }
+  });
+
+  it('sums raw discounts before rounding', () => {
+    const discount = { description: 'Promotion', amount: -150, amountWithTax: -150 };
+    expect(toVendureStoreOrder({ ...yen, discounts: [discount, discount] }, false).discountMinor).toBe(3);
+  });
+
+  it('rescales both payments and refunds', () => {
+    const payment = yen.payments![0];
+    const payments = [{ ...payment, amount: 39900, refunds: [{ ...payment.refunds[0], total: 19950 }] }];
+    const order = toVendureStoreOrder({ ...yen, payments }, false);
+    expect(order.payments[0].amountMinor).toBe(399);
+    expect(order.refunds[0].amountMinor).toBe(200);
+  });
+
+  it('uses the connector precision in getOrders', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(Response.json({ data: { order: { ...fixture, totalWithTax: 17490 } } }));
+    const orders = await createVendureConnector({ moneyPrecision: 3 }).getOrders!(context, [fixture.id]);
+    expect(orders[0].totalMinor).toBe(1749);
+  });
+});
+
 describe('Vendure store orders', () => {
   it.each(['{"version":1,"taxExempt":true}', '{"taxExempt":true}'])('maps the exempt marker from %j', (tallySnapshot) => {
     const customFields = { ...fixture.customFields!, tallySnapshot };

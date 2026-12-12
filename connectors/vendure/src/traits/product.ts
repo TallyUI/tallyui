@@ -1,4 +1,5 @@
-import type { ProductTraits, StockLevel } from '@tallyui/core';
+import { minorUnitDigits, type ProductTraits, type StockLevel } from '@tallyui/core';
+import { DEFAULT_VENDURE_MONEY_PRECISION, vendureIsoMinor } from '../money-precision';
 
 function productStock(variants: StockLevel[]): StockLevel {
   if (!variants.length) return { status: 'unknown' };
@@ -84,7 +85,7 @@ function variantOptions(doc: { optionGroups?: VendureOptionGroup[] }, variant: {
  *
  * Key differences from other connectors:
  * - Product name is `name` (same as WooCommerce, unlike Medusa's `title`)
- * - Price is on `variants[].price` or `priceWithTax`, according to the channel (integer cents)
+ * - Price is on `variants[].price` or `priceWithTax`, according to the channel (integers at the store's money precision)
  * - Images use `featuredAsset.preview` and `assets[].preview`
  * - Stock status is a string from the Shop API: 'IN_STOCK', 'OUT_OF_STOCK', 'LOW_STOCK'
  * - Categories are `collections[].name` (Vendure's equivalent of categories)
@@ -97,6 +98,7 @@ export function createVendureProductTraits(
   pricesIncludeTax = false,
   globalTrackInventory = true,
   globalOutOfStockThreshold = 0,
+  moneyPrecision = DEFAULT_VENDURE_MONEY_PRECISION,
 ): ProductTraits {
 const priceField = pricesIncludeTax ? 'priceWithTax' : 'price';
 const traits: ProductTraits = {
@@ -108,12 +110,11 @@ const traits: ProductTraits = {
 
   getPrices: (doc, context) => {
     const variant = liveVariants(doc)[0];
-    // Both price fields are already integers in minor units.
     const amount = variant?.[priceField];
     if (amount == null) return [];
-    const currency = String(variant.currencyCode ?? context?.currency ?? 'XXX').toUpperCase();
+    const currency = (variant.currencyCode ?? context?.currency)?.toUpperCase();
     // Vendure applies sales as order-level promotions, so there is no sale entry.
-    return [{ amount, currency, kind: 'base' }];
+    return [{ amount: vendureIsoMinor(amount, moneyPrecision, currency), currency: currency ?? 'XXX', kind: 'base' }];
   },
 
   getVariants: (doc, context) => liveVariants(doc).map((variant: any) => ({
@@ -143,17 +144,16 @@ const traits: ProductTraits = {
     variantStock(variant, stockLocationId, globalTrackInventory, globalOutOfStockThreshold))),
 
   getPrice: (doc) => {
-    // Vendure stores prices as integers in smallest currency unit (cents)
-    const amount = liveVariants(doc)[0]?.[priceField];
-    if (amount == null) return undefined;
-    return (amount / 100).toFixed(2);
+    const price = traits.getPrices(doc)[0];
+    if (!price) return undefined;
+    const decimals = price.currency && price.currency !== 'XXX' ? minorUnitDigits(price.currency) : moneyPrecision;
+    const digits = Math.abs(price.amount).toString().padStart(decimals + 1, '0');
+    return (price.amount < 0 ? '-' : '') + (decimals ? `${digits.slice(0, -decimals)}.${digits.slice(-decimals)}` : digits);
   },
 
   getRegularPrice: (doc) => {
     // Vendure has no separate regular/sale price — promotions happen at checkout
-    const amount = liveVariants(doc)[0]?.[priceField];
-    if (amount == null) return undefined;
-    return (amount / 100).toFixed(2);
+    return traits.getPrice(doc);
   },
 
   getSalePrice: () => {

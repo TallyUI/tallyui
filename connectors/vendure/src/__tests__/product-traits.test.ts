@@ -14,6 +14,35 @@ import { vendureStockReconcile } from '../reconcile/stock';
 
 addRxPlugin(RxDBDevModePlugin);
 
+describe('Vendure price precision', () => {
+  const yen = { variants: [{ id: '1', price: 19990, currencyCode: 'JPY' }] };
+  const noCurrency = { variants: [{ id: '1', price: 12345 }] };
+
+  it('reads the same rounded JPY price on the product and variant', () => {
+    const prices = [{ amount: 200, currency: 'JPY', kind: 'base' }];
+    expect(vendureProductTraits.getPrices(yen)).toEqual(prices);
+    expect(vendureProductTraits.getVariants!(yen)[0].prices).toEqual(prices);
+  });
+
+  it('expands a KWD price to fils', () => {
+    expect(vendureProductTraits.getPrices({ variants: [{ price: 1234, currencyCode: 'KWD' }] })[0].amount).toBe(12340);
+  });
+
+  it('leaves a price without a currency unchanged', () => {
+    expect(createVendureConnector({ moneyPrecision: 3 }).traits.product.getPrices(noCurrency)).toEqual([{ amount: 12345, currency: 'XXX', kind: 'base' }]);
+  });
+
+  it.each(['getPrice', 'getRegularPrice'] as const)('formats %s at the currency or store precision', (accessor) => {
+    expect(vendureProductTraits[accessor](yen)).toBe('200');
+    expect(createVendureConnector({ moneyPrecision: 3 }).traits.product[accessor](noCurrency)).toBe('12.345');
+  });
+
+  it('uses the connector precision for USD prices', () => {
+    const traits = createVendureConnector({ moneyPrecision: 3 }).traits.product;
+    expect(traits.getPrices({ variants: [{ price: 12345, currencyCode: 'USD' }] })[0].amount).toBe(1235);
+  });
+});
+
 describe('Vendure isSellable / getVariantCount', () => {
   it('allows enabled products', () => {
     expect(vendureProductTraits.isSellable({ enabled: true })).toBe(true);
