@@ -38,6 +38,7 @@ export function SessionCard({ session, currency, timezone, blind, cashierId, onP
 
   const time = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
     ...(timezone === 'device' ? {} : { timeZone: timezone }) });
+  const since = t('session_card.since', { time: time.format(new Date(session.openedAt)), cashier: session.openedByName ?? t('session_card.cashier_fallback') });
   const print = async () => {
     setPrinting(true);
     setFailed(false);
@@ -68,11 +69,10 @@ export function SessionCard({ session, currency, timezone, blind, cashierId, onP
       </>}>
         <View testID="session-status" className="flex-row items-center gap-1.5">
           <View aria-hidden className={statusDotVariants({ variant: session.status === 'counting' ? 'warning' : 'ok' })} />
-          <Text className="shrink">{`${session.status === 'counting' ? t('register.status_counting') : t('register.status_open')} · ${session.registerName}`}</Text>
+          <Text className="shrink">{t('session_card.status_register', { status: session.status === 'counting' ? t('register.status_counting') : t('register.status_open'), register: session.registerName })}</Text>
         </View>
         <Text className="text-sm text-muted-foreground">
-          {t('session_card.since', { time: time.format(new Date(session.openedAt)), cashier: session.openedByName ?? t('session_card.cashier_fallback') })}
-          {session.sales !== undefined && ` · ${t('session_card.sales_count', { count: session.sales })}`}
+          {session.sales !== undefined ? t('session_card.since_sales', { since, sales: t('session_card.sales_count', { count: session.sales }) }) : since}
         </Text>
       </ListRow>
       {failed && <Text testID="session-print-error" className="text-destructive text-sm">{t('session_card.print_failed')}</Text>}

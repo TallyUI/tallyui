@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { PaymentMethodDescriptor } from '@tallyui/core';
 import type { DriverStatus, PaymentDriver } from '@tallyui/pos';
+import { I18nProvider } from '../i18n';
 import { TerminalLegView, type TerminalLegViewProps } from '../sale/terminal-leg-view';
 
 // react-native-web atomizes className into hashed classes, so copy it to a data attribute (as status-badge.test.tsx).
@@ -178,5 +179,12 @@ describe('TerminalLegView', () => {
     expect(status().textContent).toBe('Payment cancelled');
     expect(dotClasses()).not.toContain('bg-destructive');
     expect(screen.getByTestId('terminal-leg-retry').textContent).toBe('Try again');
+  });
+
+  it('(t15) the reader line reads its order from the catalogue', () => {
+    render(<I18nProvider locale="fr" resources={{ fr: { 'pos_checkout.reader_method_line': '{reader} ({method})' } }}>
+      <TerminalLegView {...props({ driver: fakeDriver('app', { connection: 'connected', reader: { id: 'r1', label: 'Counter 1', transport: 'bluetooth' } }) })} />
+    </I18nProvider>);
+    expect(screen.getByTestId('terminal-leg-reader').textContent).toBe('Counter 1 (terminal)');
   });
 });

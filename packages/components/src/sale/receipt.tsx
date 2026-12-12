@@ -105,7 +105,7 @@ export function Receipt(props: ReceiptProps) {
     {row(t('common.total'), money(totals.totalMinor), true)}
     {receipt.payments.map((payment, index) => row(payment.method === 'cash' ? t('receipt.cash_tendered')
       : order || payment.method === 'external' ? t('pos_cart.card_terminal') : payment.method,
-      money(payment.amountMinor) + (payment.reference ? ` · ${payment.reference}` : ''), false, index))}
+      payment.reference ? t('receipt.amount_reference', { amount: money(payment.amountMinor), reference: payment.reference }) : money(payment.amountMinor), false, index))}
     {(order && !receipt.paidBack) || receipt.changeDueMinor > 0 ? row(t('pos_checkout.change'), money(receipt.changeDueMinor)) : null}
     {receipt.paidBack ? receipt.paidBack.map((entry, index) => row(entry.kind === 'cash_returned' ? t('customer_display.cash_returned')
       : t('customer_display.refund_owed', { method: entry.methodTitle ?? t('customer_display.refund_owed_method_fallback') }),

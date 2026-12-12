@@ -10,6 +10,7 @@ import { RecountSheet, type RecountSheetProps } from '../register/recount-sheet'
 import { createRegisterDb, RegisterHarness, seedSession, type RegisterDb } from './register-harness';
 
 const fr = { fr: {
+  'register.label_count': '{label} ({number})',
   'common.cash': 'Espèces',
   'register_count.tender_card': 'Carte',
   'register_count.variance_short': 'en moins',
@@ -175,8 +176,8 @@ describe('ClosureSheet in French', () => {
     expect(screen.getByText('Attendu')).toBeTruthy();
     expect(screen.getByTestId('closure-counted-external').textContent).toBe('Compté : €22.00');
     expect(screen.getByTestId('closure-expected-external').textContent).toBe('Attendu : €0.00');
-    expect(screen.getByText('Paiements par carte à vérifier · 1')).toBeTruthy();
-    expect(screen.getByText('Remboursements dus · 2')).toBeTruthy();
+    expect(screen.getByText('Paiements par carte à vérifier (1)')).toBeTruthy();
+    expect(screen.getByText('Remboursements dus (2)')).toBeTruthy();
     expect(screen.getByTestId('closure-approved-by').textContent).toBe('Approuvé par Morgan Lee');
     expect((await screen.findByTestId('closure-approval-unverified')).textContent).toBe('Approbation pas encore vérifiée par le magasin');
     expect(screen.getByTestId('closure-variance-note').textContent).toBe('Remarque · Float short');

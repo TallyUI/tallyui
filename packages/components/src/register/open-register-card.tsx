@@ -79,8 +79,9 @@ export function OpenRegisterCard({ register, currency, configuredFloatMinor, key
     <>
       <Text className="text-muted-foreground">{t('register.last_closure')}</Text>
       <Text className="text-muted-foreground">
-        {t('register.closure_n', { n: lastClosure.number })}
-        {!register.blind && lastCountedMinor != null && ` · ${formatMoney({ amount: lastCountedMinor, currency })}`}
+        {!register.blind && lastCountedMinor != null
+          ? t('register.closure_amount', { closure: t('register.closure_n', { n: lastClosure.number }), amount: formatMoney({ amount: lastCountedMinor, currency }) })
+          : t('register.closure_n', { n: lastClosure.number })}
       </Text>
     </>
   );

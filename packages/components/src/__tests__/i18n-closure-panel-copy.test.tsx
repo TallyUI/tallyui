@@ -29,6 +29,7 @@ const fr = { fr: {
   'register_count.exact': 'Juste',
   'register_count.variance_short': 'en moins',
   'closure_panel.approved_by': 'Approuvé par {name}',
+  'closure_panel.actor_approved': '{approved} ({actor})',
   'closure_panel.correction_late_movement': 'Mouvement tardif',
   'closure_panel.correction_late_refund': 'Remboursement tardif',
   'closure_panel.correction_late_sale': 'Vente tardive',
@@ -108,7 +109,7 @@ describe('ClosurePanel translations', () => {
     ] }));
     expect(text('corrections')).toBe('Rectifications');
     expect(text('correction-1')).toContain('Recomptage');
-    expect(screen.getByText('Ana · Approuvé par Mo & Jo')).toBeTruthy();
+    expect(screen.getByText('Approuvé par Mo & Jo (Ana)')).toBeTruthy();
     expect(text('correction-2')).toContain('Vente tardive');
     expect(text('correction-3')).toContain('Remboursement tardif');
     expect(text('correction-4')).toContain('Mouvement tardif');

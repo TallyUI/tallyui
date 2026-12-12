@@ -205,24 +205,24 @@ export function RegisterSideLedger({ terms, blind, currency }: FiguresProps) {
         {open && <View testID="register-panel-ledger-lines">
           <Line label={t('register_side.float')} amount={money(terms.floatMinor)} />
           {rows.map(({ labelKey, term, sign }) => (
-            <Line key={labelKey} label={`${t(labelKey)} · ${term.count}`} amount={`${sign}${money(term.amountMinor)}`} />
+            <Line key={labelKey} label={t('register.label_count', { label: t(labelKey), number: term.count })} amount={`${sign}${money(term.amountMinor)}`} />
           ))}
-          {terms.noSales > 0 && <Line label={`${t('register.no_sale')} · ${terms.noSales}`} />}
+          {terms.noSales > 0 && <Line label={t('register.label_count', { label: t('register.no_sale'), number: terms.noSales })} />}
         </View>}
       </View>
       {others.length > 0 && (
         <View testID="register-panel-other-tenders">
           <Text className="text-muted-foreground text-sm font-semibold">{t('register_panel.other_tenders')}</Text>
           {others.map(([method, term]) => (
-            <Line key={method} label={`${tenderText(method, t)} · ${term.count}`} amount={money(term.amountMinor)} />
+            <Line key={method} label={t('register.label_count', { label: tenderText(method, t), number: term.count })} amount={money(term.amountMinor)} />
           ))}
         </View>
       )}
       {terms.cardsToCheck && terms.cardsToCheck.count > 0 && <View testID="register-panel-cards-to-check">
-        <Line label={`${t('register_panel.cards_to_check')} · ${terms.cardsToCheck.count}`} amount={money(terms.cardsToCheck.amountMinor)} />
+        <Line label={t('register.label_count', { label: t('register_panel.cards_to_check'), number: terms.cardsToCheck.count })} amount={money(terms.cardsToCheck.amountMinor)} />
       </View>}
       {terms.terminalRefundsOwed && terms.terminalRefundsOwed.count > 0 && <View testID="register-panel-terminal-refunds-owed">
-        <Line label={`${t('register_panel.refunds_owed')} · ${terms.terminalRefundsOwed.count}`} amount={money(terms.terminalRefundsOwed.amountMinor)} />
+        <Line label={t('register.label_count', { label: t('register_panel.refunds_owed'), number: terms.terminalRefundsOwed.count })} amount={money(terms.terminalRefundsOwed.amountMinor)} />
       </View>}
     </>
   );

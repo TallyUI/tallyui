@@ -12,6 +12,8 @@ const fr = { fr: {
   'session_card.print_x_report': 'Imprimer le rapport X',
   'session_card.print_failed': "Échec de l'impression. Réessayez.",
   'session_card.since': 'depuis {time} · {cashier}',
+  'session_card.since_sales': '{since} – {sales}',
+  'session_card.status_register': '{register} – {status}',
   'session_card.cashier_fallback': 'Caissier',
   'session_card.sales_count_one': '{count} vente',
   'session_card.sales_count_other': '{count} ventes',
@@ -20,6 +22,7 @@ const fr = { fr: {
   'orders_checklist.left_out_one': '{count} exclue',
   'orders_checklist.left_out_other': '{count} exclues',
   'orders_checklist.include_order': 'Inclure la commande {number}',
+  'orders_checklist.time_cashier': '{cashier}, {time}',
   'orders_checklist.none': 'Aucune commande sur cette période',
   'orders_checklist.more_one': 'et {count} de plus',
   'orders_checklist.more_other': 'et {count} de plus',
@@ -40,14 +43,21 @@ describe('SessionCard translations', () => {
   it('shows the expected label, unescaped opener, singular sale and print feedback in French', async () => {
     renderSession({ session: { ...session, openedByName: 'Ana & Bo', sales: 1 }, onPrintXReport: vi.fn().mockRejectedValue(new Error('offline')) });
     expect(screen.getByText('Attendu')).toBeTruthy();
-    expect(screen.getByText('depuis 09:30 · Ana & Bo · 1 vente')).toBeTruthy();
+    expect(screen.getByTestId('session-status').textContent).toBe('Front – Ouvert');
+    expect(screen.getByText('depuis 09:30 · Ana & Bo – 1 vente')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Imprimer le rapport X' }));
     expect((await screen.findByTestId('session-print-error')).textContent).toBe("Échec de l'impression. Réessayez.");
   });
 
   it('uses the French cashier fallback and plural sales', () => {
     renderSession({ session: { ...session, openedByName: undefined, sales: 2 } });
-    expect(screen.getByText('depuis 09:30 · Caissier · 2 ventes')).toBeTruthy();
+    expect(screen.getByText('depuis 09:30 · Caissier – 2 ventes')).toBeTruthy();
+  });
+
+  it('shows the French counting status and leaves out sales when unknown', () => {
+    renderSession({ session: { ...session, status: 'counting', sales: undefined } });
+    expect(screen.getByTestId('session-status').textContent).toBe('Front – Comptage en cours');
+    expect(screen.getByText('depuis 09:30 · Ana')).toBeTruthy();
   });
 });
 
@@ -67,6 +77,7 @@ describe('OrdersChecklist translations', () => {
     expect(screen.getByText('Toutes les commandes')).toBeTruthy();
     expect(screen.getByText('2 exclues')).toBeTruthy();
     expect(screen.getByRole('checkbox', { name: 'Inclure la commande 1001' })).toBeTruthy();
+    expect(screen.getAllByText('Ana, 09:30')).toHaveLength(60);
     expect(screen.getByText('et 1 de plus')).toBeTruthy();
   });
 

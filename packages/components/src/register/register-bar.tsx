@@ -97,7 +97,7 @@ export function RegisterBar({
   const pillText = pill ? registerBarPillText(t, pill, awaitingStore ?? 0) : null;
   const named = multiRegister && registerId !== null && registerName ? registerName : '';
   // Store · Register: the larger container first, as every v2 line that names both reads.
-  const place = storeName ? (named ? `${storeName} · ${named}` : storeName) : named;
+  const place = storeName ? (named ? t('register_bar.store_register', { store: storeName, register: named }) : storeName) : named;
   return (
     <HStack testID="register-bar" className={cn('bg-card border-border h-12 gap-2 border-b px-2', className)}
       style={coarse ? { minHeight: band } : undefined}>

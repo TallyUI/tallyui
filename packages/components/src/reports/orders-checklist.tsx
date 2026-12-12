@@ -38,7 +38,7 @@ export function OrdersChecklist({ rows, leftOut, excluded, onLeftOutChange }: {
               className="size-5" checked={checked} onCheckedChange={(include) => toggle([id], include)} />
             <View className="min-w-0 flex-1">
               <Text className="font-semibold" numberOfLines={1}>{number}</Text>
-              <Text className="text-muted-foreground">{`${time} · ${cashier}`}</Text>
+              <Text className="text-muted-foreground">{t('orders_checklist.time_cashier', { time, cashier })}</Text>
             </View>
             <View className="shrink items-end">
               <Text className="tabular-nums">{total}</Text>

@@ -23,7 +23,7 @@ export function HandoverSlip({ slip, currency }: HandoverSlipProps) {
   const formatMoney = useFormatMoney();
   const register = [slip.registerName, slip.openedAtTime && t('handover_slip.open_since', { time: slip.openedAtTime }), slip.openedByName]
     .filter(Boolean)
-    .join(' · ');
+    .join(t('common.detail_separator'));
   return (
     <View testID="handover-slip" className="gap-2">
       <Text testID="handover-slip-title" className="text-lg font-semibold">{t('handover_slip.title')}</Text>

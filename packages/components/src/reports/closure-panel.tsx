@@ -143,7 +143,7 @@ export function ClosurePanel({ state, currency, online, onRecount, onPrint, onCl
               {corrections.map((correction) => (
                 <View key={correction.id} testID={`closure-panel-correction-${correction.id}`}>
                   <Text className="font-semibold">{t(correctionLabels[correction.type])}</Text>
-                  <Text>{correction.actor.name}{correction.approver && ` · ${t('closure_panel.approved_by', { name: correction.approver.name })}`}</Text>
+                  <Text>{correction.approver ? t('closure_panel.actor_approved', { actor: correction.actor.name, approved: t('closure_panel.approved_by', { name: correction.approver.name }) }) : correction.actor.name}</Text>
                   {!!correction.reason.trim() && <Text>{correction.reason}</Text>}
                   <Text className="text-muted-foreground">{defaultFormatDate(correction.created_at)}</Text>
                 </View>
