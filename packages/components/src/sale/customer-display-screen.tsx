@@ -78,7 +78,7 @@ export function CustomerDisplayScreen({ state }: { state: DisplayState }) {
         <Text className="w-14 text-xl text-muted-foreground">{`${line.quantity} ×`}</Text>
         <View className="flex-1">
           <Text className="text-xl font-semibold text-foreground">{line.name}</Text>
-          {Object.entries(line.attributes ?? {}).map(([name, value]) => <Text key={name} className="text-base text-muted-foreground">{`${name}: ${value}`}</Text>)}
+          {Object.entries(line.attributes ?? {}).map(([name, value]) => <Text key={name} className="text-base text-muted-foreground">{tr('common.attribute_value', { name, value })}</Text>)}
         </View>
         <Text className="text-xl font-semibold text-foreground">{money(line.displayAmountMinor)}</Text>
       </View>)}

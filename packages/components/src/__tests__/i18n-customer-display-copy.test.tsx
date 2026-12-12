@@ -120,3 +120,15 @@ it('X6: store label overrides still fill the pattern', () => {
   render(paired(approved, settings));
   expect(screen.getByTestId('customer-display-payment').textContent).toContain('[Gegeben] ');
 });
+
+it('X7: reads the item attribute pair from the catalogue', () => {
+  const withLine: ReceiptData = { ...receipt, lineItems: [{ name: 'Tea', sku: '', quantity: 1, unitPriceMinor: 300,
+    lineTotalMinor: 300, displayAmountMinor: 300, displayDiscounts: [], attributes: { Size: 'Large' } }] };
+  render(<I18nProvider locale="fr" resources={{ fr: { ...fr, 'common.attribute_value': '{name} = {value}' } }}>
+    {display({ screen: 'cart', cart: displayCart(withLine) })}
+  </I18nProvider>);
+  expect(screen.getByText('Size = Large')).toBeTruthy();
+  cleanup();
+  render(display({ screen: 'cart', cart: displayCart(withLine) }));
+  expect(screen.getByText('Size: Large')).toBeTruthy();
+});
