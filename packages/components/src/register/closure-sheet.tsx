@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Animated, View } from 'react-native';
+import { AccessibilityInfo, Animated, ScrollView, View } from 'react-native';
 import type { useRegisterSession } from '@tallyui/pos';
 import { closureFigures, countVariance, TAX_ROUNDING_MIXED_NOTE, TAX_STORE_PAID_NOTE, REFUND_TAX_NOTE, LATE_REFUND_NOTE, varianceText } from '@tallyui/pos';
 
@@ -49,6 +49,11 @@ export interface ClosureSheetProps {
   /** Renders no print button when absent — printing is a later job (registers c2). */
   onPrint?: () => void | Promise<void>;
   onDone: () => void;
+  /**
+   * `'dialog'` (the default) is the centred "Register closed" dialog. `'side'` is WCPOS v2's eod-3 right-hand sheet:
+   * titled "Closure #n written", the figures scroll, and the footer holds Print closure (outline) and Done (primary) in one row.
+   */
+  presentation?: 'dialog' | 'side';
 }
 
 /**
@@ -59,8 +64,9 @@ export interface ClosureSheetProps {
  * an optional hook for a host that later wires up printing; without it, no button renders.
  * Unlike WCPOS (which still shows counted cash to a blind cashier), every figure here is hidden
  * while blind, per the register-screens-b design, since TallyUI's closure lists every tender.
+ * `presentation="side"` follows WCPOS v2's eod-3 side sheet ("Closure #n written", Print closure and Done in one footer row; TallyUI#1960).
  */
-export function ClosureSheet({ register, currency, onPrint, onDone }: ClosureSheetProps) {
+export function ClosureSheet({ register, currency, onPrint, onDone, presentation = 'dialog' }: ClosureSheetProps) {
   const t = useT();
   const formatMoney = useFormatMoney();
   const { lastClosure: closure, blind } = register;
@@ -92,26 +98,19 @@ export function ClosureSheet({ register, currency, onPrint, onDone }: ClosureShe
       setBusy(false);
     }
   };
-  return (
-    <Dialog
-      open
-      onOpenChange={(open) => {
-        if (!open) onDone();
-      }}
+  const check = (
+    <Animated.View
+      testID="closure-check"
+      style={{ opacity, transform: [{ scale }] }}
+      className="bg-success/10 h-10 w-10 items-center justify-center rounded-full"
     >
-      <DialogContent testID="closure-sheet">
-        <Animated.View
-          testID="closure-check"
-          style={{ opacity, transform: [{ scale }] }}
-          className="bg-success/10 h-10 w-10 items-center justify-center rounded-full"
-        >
-          <Text className="text-success text-lg font-bold" aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-            {'✓'}
-          </Text>
-        </Animated.View>
-        <DialogTitle testID="closure-title">{t('closure_sheet.title')}</DialogTitle>
-        {/* The number stays visible, blind or not: the Z report references it (the Front desk, 2026-09-28). */}
-        <Text testID="closure-number" className="text-muted-foreground min-h-11">{t('closure_panel.title', { number: closure.number })}</Text>
+      <Text className="text-success text-lg font-bold" aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+        {'✓'}
+      </Text>
+    </Animated.View>
+  );
+  const body = (
+      <>
         {!blind && (
           <View testID="closure-figures" className="gap-3">
             {methods.includes('cash') && (() => {
@@ -234,6 +233,35 @@ export function ClosureSheet({ register, currency, onPrint, onDone }: ClosureShe
             {error}
           </Text>
         )}
+      </>
+  );
+  const content = presentation === 'side' ? (
+      <DialogContent testID="closure-sheet" side="right" className="flex-col overflow-hidden">
+        <View className="flex-row items-center gap-3">
+          {check}
+          <DialogTitle testID="closure-title">{t('closure_sheet.title_written', { number: closure.number })}</DialogTitle>
+        </View>
+        <ScrollView testID="closure-body" className="flex-1" contentContainerClassName="gap-4">
+          {body}
+        </ScrollView>
+        <View testID="closure-footer" className="flex-row gap-2 border-t border-border pt-4">
+          {!blind && !!onPrint && (
+            <Button testID="closure-print" variant="outline" className="min-h-11 flex-1" disabled={busy} onPress={print}>
+              <Text>{busy ? t('closure_panel.printing') : t('closure_sheet.print_closure')}</Text>
+            </Button>
+          )}
+          <Button testID="closure-done" className="min-h-11 flex-1" onPress={onDone}>
+            <Text>{t('common.done')}</Text>
+          </Button>
+        </View>
+      </DialogContent>
+  ) : (
+      <DialogContent testID="closure-sheet">
+        {check}
+        <DialogTitle testID="closure-title">{t('closure_sheet.title')}</DialogTitle>
+        {/* The number stays visible, blind or not: the Z report references it (the Front desk, 2026-09-28). */}
+        <Text testID="closure-number" className="text-muted-foreground min-h-11">{t('closure_panel.title', { number: closure.number })}</Text>
+        {body}
         {!blind && !!onPrint && (
           <Button testID="closure-print" className="min-h-14" disabled={busy} onPress={print}>
             <Text>{busy ? t('closure_panel.printing') : t('closure_sheet.print_z')}</Text>
@@ -243,6 +271,15 @@ export function ClosureSheet({ register, currency, onPrint, onDone }: ClosureShe
           <Text>{t('common.done')}</Text>
         </Button>
       </DialogContent>
+  );
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open) onDone();
+      }}
+    >
+      {content}
     </Dialog>
   );
 }

@@ -13,7 +13,7 @@
 //   onPrint, showing a busy state, when given one'.
 // - 'updates the title to the server number once acknowledged': no server-number adoption
 //   (registers c2); the local `number` never changes after the closure is written.
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { AccessibilityInfo } from 'react-native';
 import { ClosureSheet } from '../register/closure-sheet';
@@ -327,4 +327,63 @@ it('the completion checkmark animates in when motion is not reduced', async () =
   await closeWithCount(10000);
   await renderClosure();
   await waitFor(() => expect(screen.getByTestId('closure-check').style.opacity).toBe('1'));
+});
+
+it('CS1: side presentation titles the sheet with the closure number and keeps the figures in the body', async () => {
+  await closeWithCount(10000);
+  render(
+    <RegisterHarness db={db}>
+      {(register) => <ClosureSheet register={register} currency="EUR" presentation="side" onDone={() => {}} />}
+    </RegisterHarness>,
+  );
+  await screen.findByTestId('closure-sheet');
+  expect(screen.getByTestId('closure-title').textContent).toBe('Closure #1 written');
+  expect(screen.queryByTestId('closure-number')).toBeNull();
+  const body = within(screen.getByTestId('closure-body'));
+  expect(body.getByTestId('closure-variance-cash')).toBeTruthy();
+  expect(body.getByTestId('closure-counted-cash')).toBeTruthy();
+});
+
+it('CS2: side footer holds Print closure and Done in one row; Done calls onDone and Print calls onPrint', async () => {
+  await closeWithCount(10000);
+  const onPrint = vi.fn();
+  const onDone = vi.fn();
+  render(
+    <RegisterHarness db={db}>
+      {(register) => <ClosureSheet register={register} currency="EUR" presentation="side" onPrint={onPrint} onDone={onDone} />}
+    </RegisterHarness>,
+  );
+  await screen.findByTestId('closure-sheet');
+  const footer = within(screen.getByTestId('closure-footer'));
+  expect(footer.getByTestId('closure-print').textContent).toBe('Print closure');
+  expect(footer.getByTestId('closure-done').textContent).toBe('Done');
+  fireEvent.click(footer.getByTestId('closure-print'));
+  await waitFor(() => expect(onPrint).toHaveBeenCalledTimes(1));
+  fireEvent.click(footer.getByTestId('closure-done'));
+  expect(onDone).toHaveBeenCalledTimes(1);
+});
+
+it('CS3: side presentation while blind shows the numbered title and Done, but no figures or Print', async () => {
+  await closeWithCount(10000);
+  const onPrint = vi.fn();
+  render(
+    <RegisterHarness db={db} overrides={{ blind: true }}>
+      {(register) => <ClosureSheet register={register} currency="EUR" presentation="side" onPrint={onPrint} onDone={() => {}} />}
+    </RegisterHarness>,
+  );
+  await screen.findByTestId('closure-sheet');
+  expect(screen.getByTestId('closure-title').textContent).toBe('Closure #1 written');
+  expect(screen.queryByTestId('closure-print')).toBeNull();
+  expect(screen.queryByTestId('closure-figures')).toBeNull();
+  expect(within(screen.getByTestId('closure-footer')).getByTestId('closure-done')).toBeTruthy();
+});
+
+it('CS4: the default dialog keeps its title, number line and Z-report label, with no side footer', async () => {
+  await closeWithCount(10000);
+  await renderClosure(undefined, vi.fn());
+  expect(screen.getByTestId('closure-title').textContent).toBe('Register closed');
+  expect(screen.getByTestId('closure-number').textContent).toBe('Closure #1');
+  expect(screen.getByTestId('closure-print').textContent).toBe('Print the Z report');
+  expect(screen.queryByTestId('closure-footer')).toBeNull();
+  expect(screen.queryByTestId('closure-body')).toBeNull();
 });
