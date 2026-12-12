@@ -21,7 +21,7 @@ const [filters, setFilters] = React.useState<SalesFilters>({
   cashierOptions={cashierOptions} registerOptions={registerOptions} />
 ```
 
-The bar shows a [DateRangeMenu](./date-range-menu) for the period, then a status choice (unless `hideStatus`), the `accessory`, and a cashier and a register choice. The bar follows v2's ScopeRow regions: the period, then the choices in a wrapping middle, then `actions` at the top right. On a window under 768 wide, `actions` stay on the period's line and the choices go on the lines below. Every row aligns to the top, not v2's centre, because the choices open inline and centring would push the period and `actions` down. The cashier choice starts with Everyone and the register choice with All registers; choosing Everyone or All registers sets that filter to `null`. Every change calls `onFiltersChange` with the whole filter object. [SalesRoom](./sales-room) renders this bar above its hero.
+The bar shows a [DateRangeMenu](./date-range-menu) for the period, then a status choice (unless `hideStatus`), the `accessory`, and a cashier and a register choice. The bar follows v2's ScopeRow regions: the period, then the choices in a wrapping middle, then `actions` at the top right. On a window under 768 wide, `actions` stay on the period's line and the choices go on the lines below. Every row aligns to the top, not v2's centre, because the choices open inline and centring would push the period and `actions` down. When the window crosses 768 wide, the period and the choices stay mounted but `actions` remount, so keep any state an action needs in the host. The cashier choice starts with Everyone and the register choice with All registers; choosing Everyone or All registers sets that filter to `null`. Every change calls `onFiltersChange` with the whole filter object. [SalesRoom](./sales-room) renders this bar above its hero.
 
 ## Props
 
@@ -36,9 +36,9 @@ The bar shows a [DateRangeMenu](./date-range-menu) for the period, then a status
 | `cashierOptions` | `SalesOption[]` | required | Cashier choices, after Everyone |
 | `registerOptions` | `SalesOption[]` | required | Register choices, after All registers |
 | `actions` | `ReactNode` | — | The row's right end, as in v2: Print summary or Export CSV |
-| `accessory` | `ReactNode` | — | A host's own chip, straight after Status (after the period when Status is hidden) |
+| `accessory` | `ReactNode` | — | A host's own chip, straight after Status (first among the choices when Status is hidden) |
 | `hideStatus` | `boolean` | `false` | Leaves out the Status choice, for a screen whose rows have no status, such as closures; pass `statusOptions={[]}` |
-| `testIDPrefix` | `string` | `'sales'` | Prefix of every testid in the bar: `<prefix>-filters`, `<prefix>-filter-period`, `<prefix>-filter-status`, `<prefix>-filter-cashier`, `<prefix>-filter-register`, `<prefix>-filters-chips` around the choices, `<prefix>-filters-top` around the period and `actions` on a narrow window, and `<prefix>-filters-actions` around `actions` |
+| `testIDPrefix` | `string` | `'sales'` | Prefix of every testid in the bar: `<prefix>-filters`, `<prefix>-filter-period`, `<prefix>-filter-status`, `<prefix>-filter-cashier`, `<prefix>-filter-register`, `<prefix>-filters-chips` around the choices, `<prefix>-filters-top` around the period (and `actions` on a narrow window), and `<prefix>-filters-actions` around `actions` |
 
 ### SalesFilters
 
