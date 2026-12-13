@@ -17,7 +17,7 @@ import { DateRangeMenu } from '@tallyui/components';
   onChange={({ preset, range }) => setFilters({ ...filters, preset, range })} />
 ```
 
-The trigger shows the preset name and the range, for example “This Week · 3–10 Nov”. The menu lists the presets Today, Yesterday, This Week, Last Week, This Month and Last Month, worked out in store time by `presetRange` from `@tallyui/pos`, beside a range calendar that ends today. A preset row applies at once. **Done** applies the calendar's range, and names it with a preset when the range matches one, otherwise as a custom range. Below 768 px wide the presets stack above the calendar. [SalesFiltersBar](./sales-filters-bar) uses this menu for its period.
+The trigger shows the preset name and the range, for example “This Week · 3–10 Nov”. The menu lists the presets Today, Yesterday, This Week, Last Week, This Month and Last Month, worked out in store time by `presetRange` from `@tallyui/pos`, beside a range calendar that ends today. A preset row applies at once. **Done** applies the calendar's range, and names it with a preset when the range matches one, otherwise as a custom range. Below 768 px wide the presets are one horizontally scrolling row of chips above the calendar, without the heading. The menu is capped at 92% of the window height: the presets and calendar scroll, and Done stays in view. [SalesFiltersBar](./sales-filters-bar) uses this menu for its period.
 
 ## Props
 
