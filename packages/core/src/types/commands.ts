@@ -46,6 +46,9 @@ export interface OrderRefundPayload {
 /** An order.refund command with the shared idempotency envelope (ADR-080). */
 export type OrderRefundEnvelope<P = OrderRefundPayload> =
   Omit<CommandEnvelope<P>, 'type' | 'version'> & { type: 'order.refund'; version: 1 | 2 };
+declare const orderRefundWire: unique symbol;
+/** A connector's store-unit order.refund payload (#2331): built once, when the command is built, and sent in place of the ISO payload on every send of that command id. Only a connector's builder makes one (vendureRefundToStore); never build one on a resend. */
+export type OrderRefundWire = Readonly<Record<string, unknown>> & { readonly [orderRefundWire]: true };
 /** The server's refund total, tender attribution and platform refunds (ADR-080). */
 export interface OrderRefundResult {
   totalMinor: number;

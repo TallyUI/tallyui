@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { CommandError, CommandResult, OrderRefundEnvelope, OrderRefundResult } from '@tallyui/core';
+import type { CommandError, CommandResult, OrderRefundEnvelope, OrderRefundResult, OrderRefundWire } from '@tallyui/core';
 import { parseCommandResult } from '@tallyui/core/server';
 import type { CommandTransport, TransportOutcome } from '../outbox/types';
 import { sendOrderRefund } from './send-order-refund';
@@ -22,6 +22,13 @@ const refund: OrderRefundResult = {
 const applied: CommandResult = { id: envelope.id, status: 'applied', refund };
 
 describe('sendOrderRefund', () => {
+  it('S1: sends the wire as payload without the wire key', async () => {
+    const wire = { ...envelope.payload, totalMinor: 100000 } as unknown as OrderRefundWire;
+    const send = vi.fn<CommandTransport<OrderRefundEnvelope>['send']>().mockResolvedValue({ kind: 'results', results: [applied] });
+    await sendOrderRefund({ send }, { ...envelope, wire });
+    expect(send.mock.calls).toStrictEqual([[[{ ...envelope, payload: wire }]]]);
+  });
+
   it.each([envelope.id, 'other-id'])('maps needsAdmin only for the envelope id (%s)', async (id) => {
     const transport: CommandTransport<OrderRefundEnvelope> = { send: async () => ({
       kind: 'retry', reason: 'needs_admin:session_closed', retryAfterMs: 5000,

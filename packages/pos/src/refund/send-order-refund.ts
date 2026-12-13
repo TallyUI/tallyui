@@ -1,4 +1,4 @@
-import type { CommandError, OrderRefundEnvelope, OrderRefundResult } from '@tallyui/core';
+import type { CommandError, OrderRefundEnvelope, OrderRefundResult, OrderRefundWire } from '@tallyui/core';
 import { parseCommandResult } from '@tallyui/core';
 import type { CommandTransport } from '../outbox/types';
 
@@ -11,13 +11,19 @@ export type OrderRefundOutcome =
   | { kind: 'unauthorized' };
 
 /** Online only, never queued (ADR-080). On unknown or needs_admin, resend the same envelope (same id; Check again).
- * After rejected, a new attempt needs a new id. Refused and unauthorized mean the store did not take the batch. */
+ * After rejected, a new attempt needs a new id. Refused and unauthorized mean the store did not take the batch.
+ * A stored wire replaces the ISO payload on send without sending the wire key itself. */
 export async function sendOrderRefund(
-  transport: CommandTransport<OrderRefundEnvelope>, envelope: OrderRefundEnvelope,
+  transport: CommandTransport<OrderRefundEnvelope>, envelope: OrderRefundEnvelope & { wire?: OrderRefundWire },
 ): Promise<OrderRefundOutcome> {
   let outcome;
   try {
-    outcome = await transport.send([envelope]);
+    if (Object.hasOwn(envelope, 'wire')) {
+      const { wire, ...bare } = envelope;
+      outcome = await transport.send([(wire === undefined ? bare : { ...bare, payload: wire }) as OrderRefundEnvelope]);
+    } else {
+      outcome = await transport.send([envelope]);
+    }
   } catch {
     return { kind: 'unknown', reason: 'transport_error' };
   }

@@ -8,6 +8,7 @@
 // Changed: the outbox's `sync_status` assertions are gone (no outbox on these collections), and
 // so is the gate's refusal of a `sync_status: 'failed'` session, which only the outbox sets.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { OrderRefundWire } from '@tallyui/core';
 import { createRxDatabase, type RxDatabase } from 'rxdb';
 import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
 import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
@@ -1402,6 +1403,21 @@ describe('refund cash rounding on the Z (ADR-080 amendment 4)', () => {
     const closure = await close(id, [order], [returned], float + 1000);
     expect(closure.period_refunds_total_minor).toBe(0);
     expect(closure.breakdowns.cash_rounding_minor).toBe(-2);
+  });
+
+  it('Z-wire: rounding and refund totals use ISO amounts with or without a wire', async () => {
+    const first = await open();
+    const order = sale('previous-session', -2);
+    const plain = await close(first.id, [], [refund(order, first.id, 2, -10)], float - 990);
+    const second = await open();
+    const returned = refund(order, second.id, 2, -10);
+    const { payload } = returned.envelope;
+    returned.envelope.wire = { ...payload, cashRoundingMinor: payload.cashRoundingMinor! * 100, adjustmentMinor: payload.adjustmentMinor * 100 } as unknown as OrderRefundWire;
+    const wired = await close(second.id, [], [returned], float - 990);
+    expect(plain.breakdowns.cash_rounding_minor).toBe(2);
+    expect(plain.period_refunds_total_minor).toBe(990);
+    expect(wired.breakdowns.cash_rounding_minor).toBe(plain.breakdowns.cash_rounding_minor);
+    expect(wired.period_refunds_total_minor).toBe(plain.period_refunds_total_minor);
   });
 
   it('Z6: v1 ignores a stray cashRoundingMinor field', async () => {

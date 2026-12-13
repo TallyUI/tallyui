@@ -141,6 +141,7 @@ export { listVendureOrders, getVendureOrder, listVendureOrderDetails, type Vendu
 export { createVendureOrders, toVendureStoreOrder } from './store-orders';
 export { vendureOrderEdit } from './order-edit';
 export { vendureRefundable, vendureLineRefundWithTax, type VendureRefundableLine, type VendureRefundable } from './refunds';
+export { VendureRefundPrecisionError, vendureRefundToStore, vendureRefundResultToIso } from './refund-wire';
 
 export { ConnectorUnauthorizedError } from '@tallyui/core';
 export { VendureTimezoneConfigError } from './replication/products';

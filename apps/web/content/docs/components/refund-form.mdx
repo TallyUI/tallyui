@@ -29,6 +29,7 @@ import { RefundForm } from '@tallyui/components';
 - Shipping above `refundableShippingMinor` prevents confirmation.
 - The refund total is the amount returned by `priceRefund` plus shipping and the signed adjustment, plus the emptying refund's cash rounding, and, with `originalMethod.only`, its `remainderShareMinor`.
 - Confirmation requires a positive total no greater than `orderTotalMinor - refundedMinor`.
+- The refund that empties every line and the shipping, with no adjustment, cash rounding or remainder share, is capped at `orderTotalMinor - refundedMinor` when its rounded line figures exceed that by at most one minor unit per line. Line figures rounded to the currency can add up to more than the order total the store holds; a larger excess is still refused.
 - The refund that takes every line's whole remaining quantity adds `cashRoundingMinor` to the total. With `refundVersion` 1 (the default) it is also folded into `adjustmentMinor`; with `refundVersion` 2 it is handed back as the value's own `cashRoundingMinor`, and `adjustmentMinor` is goodwill only.
 - A cash refund that is not a multiple of `cashIncrementMinor` shows a one-line notice; the refund itself is not rounded and the notice does not prevent confirmation.
 - Confirmation requires a non-blank reason.

@@ -132,6 +132,50 @@ it('hands back the payload priced by priceRefund', async () => {
   })).toStrictEqual([]);
 });
 
+describe('emptying a refund with rounded line figures', () => {
+  function selectBoth() {
+    const { onConfirm } = renderForm({ currency: 'JPY', orderTotalMinor: 399, refundedMinor: 0, refunds: [],
+      lines: fixture.lines.map(line => ({ ...line, quantity: 1, totalMinor: 200, taxMinor: 0 })) });
+    plus('line-a');
+    plus('line-b');
+    fireEvent.change(screen.getByTestId('refund-reason'), { target: { value: 'Return' } });
+    return onConfirm;
+  }
+  const remaining = formatMoney({ amount: 399, currency: 'JPY' });
+
+  it('F-cap1: shows and submits the remaining total instead of the rounded line sum', async () => {
+    const onConfirm = selectBoth();
+    expect(screen.getByTestId('refund-total').textContent).toBe(remaining);
+    const submit = screen.getByTestId('refund-submit') as HTMLButtonElement;
+    expect(submit.disabled).toBe(false);
+    fireEvent.click(submit);
+    fireEvent.click(screen.getByTestId('refund-confirm'));
+    await waitFor(() => expect(onConfirm).toHaveBeenCalledTimes(1));
+    expect(onConfirm.mock.calls[0][0].totalMinor).toBe(399);
+  });
+
+  it('F-cap3: refuses an emptying refund three minor units over the remaining total for two lines', () => {
+    const { onConfirm } = renderForm({ currency: 'JPY', orderTotalMinor: 397, refundedMinor: 0, refunds: [],
+      lines: fixture.lines.map(line => ({ ...line, quantity: 1, totalMinor: 200, taxMinor: 0 })) });
+    plus('line-a');
+    plus('line-b');
+    fireEvent.change(screen.getByTestId('refund-reason'), { target: { value: 'Return' } });
+    expect(screen.getByTestId('refund-total').textContent).toBe(formatMoney({ amount: 400, currency: 'JPY' }));
+    expect(screen.getByTestId('refund-invalid').textContent).toBe(`You can refund at most ${formatMoney({ amount: 397, currency: 'JPY' })}.`);
+    const submit = screen.getByTestId('refund-submit') as HTMLButtonElement;
+    expect(submit.disabled).toBe(true);
+    fireEvent.click(submit);
+    expect(onConfirm).not.toHaveBeenCalled();
+  });
+
+  it('F-cap2: does not cap an adjustment over the remaining amount', () => {
+    selectBoth();
+    fireEvent.change(screen.getByTestId('refund-adjustment'), { target: { value: '1' } });
+    expect(screen.getByTestId('refund-invalid').textContent).toBe(`You can refund at most ${remaining}.`);
+    expect((screen.getByTestId('refund-submit') as HTMLButtonElement).disabled).toBe(true);
+  });
+});
+
 it('disables confirm without a reason or with nothing to refund', () => {
   renderForm();
   const submit = screen.getByTestId('refund-submit') as HTMLButtonElement;
