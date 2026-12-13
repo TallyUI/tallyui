@@ -520,6 +520,34 @@ describe('ChargeForm reads the store money format (#1086)', () => {
       expect(screen.getByText('Use at most 2 characters for the SKU.')).toBeTruthy();
     });
 
+    it('K-CAP5: with sku and no skuMaxLength, a SKU over 64 is refused', () => {
+      const onApply = sku({ sku: true });
+      fireEvent.click(addRow()!);
+      input('SKU', 'C'.repeat(65));
+      input('Amount', '2');
+      click('Add to Cart');
+      expect(onApply).not.toHaveBeenCalled();
+      expect(screen.getByRole('alert').textContent).toBe('Use at most 64 characters for the SKU.');
+    });
+
+    it('K-CAP6: a name over 255 is refused without applying', () => {
+      const onApply = sku();
+      input('Name', 'N'.repeat(256));
+      input('Amount', '2');
+      click('Add to Cart');
+      expect(onApply).not.toHaveBeenCalled();
+      expect(screen.getByRole('alert').textContent).toBe('Use at most 255 characters for the name.');
+    });
+
+    it('K-CAP7: a name of 255 is applied', () => {
+      const onApply = sku();
+      const name = 'N'.repeat(255);
+      input('Name', name);
+      input('Amount', '2');
+      click('Add to Cart');
+      expect(onApply).toHaveBeenCalledWith(expect.objectContaining({ name }));
+    });
+
     it('K1: the add-row opens the field and the trimmed SKU is sent', () => {
       const onApply = sku({ sku: true });
       expect(addRow()).toBeTruthy();
