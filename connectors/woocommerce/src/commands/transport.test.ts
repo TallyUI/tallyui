@@ -184,6 +184,7 @@ describe('createWooCommandTransport', () => {
       ['  <b>&quot;ten&quot;</b>\n &amp; &lt; &gt; &#39; &apos; &#x24;  ', '"ten" & \' \' $', 'ten'],
       ['&lt;script&gt;alert(1)&lt;/script&gt; <scr<script>ipt>x', 'scriptalert(1)/script iptx', undefined],
       ['Coupon &quot;ten&quot; &#99999999; &#x110000;', 'Coupon "ten" &#99999999; &#x110000;', 'ten'],
+      ['Coupon &quot;ten&quot; &#0; &#xD800;', 'Coupon "ten" &#0; &#xD800;', 'ten'],
       ['&#x10FFFF;', String.fromCodePoint(0x10FFFF), undefined],
       ['<b> \n </b>', 'status_400', undefined], [undefined, 'status_400', undefined], [123, 'status_400', undefined],
     ])('rejects the captured coupon refusal %s without retrying', async (message, decoded, couponCode) => {
