@@ -91,6 +91,7 @@ describe('submitOrderRefund', () => {
       .mockResolvedValueOnce({ kind: 'results', results: [{ ...applied, id: nextEnvelope.id }] });
     const first = await submitOrderRefund({ refunds, transport: { send }, envelope, wire });
     expect(first.record.status).toBe('rejected');
+    expect(send.mock.calls[0][0][0].payload).toStrictEqual(wire);
     const { record } = await submitOrderRefund({ refunds, transport: { send }, envelope: nextEnvelope, wire: otherWire });
     expect(record.envelope).toStrictEqual({ ...nextEnvelope, wire: otherWire });
     expect(send.mock.calls[1][0]).toStrictEqual([{ ...nextEnvelope, payload: otherWire }]);

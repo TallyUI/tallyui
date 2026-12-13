@@ -123,6 +123,7 @@ export function RefundForm({
   const remaining = orderTotalMinor - refundedMinor;
   // The order total is what the store holds; line figures rounded to the currency can add to a minor unit more per line (#2331).
   if (typeof totalMinor === 'number' && emptiesLines && shippingMinor === refundableShippingMinor && adjustmentMinor === 0
+    && roundingShareMinor === 0 && remainderMinor === 0
     && totalMinor > remaining && totalMinor - remaining <= priced.lines.length) totalMinor = remaining;
   const destination = ownPaymentOnly ? 'original_method' : originalMethod?.available ? (picked ?? 'original_method') : 'cash';
   const cashStep = destination === 'cash' && Number.isInteger(cashIncrementMinor) && cashIncrementMinor! > 1 && typeof totalMinor === 'number' && totalMinor > 0 && totalMinor % cashIncrementMinor! !== 0;

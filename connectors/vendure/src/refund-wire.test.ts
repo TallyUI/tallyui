@@ -5,6 +5,7 @@ import { VendureRefundPrecisionError, vendureRefundResultToIso, vendureRefundToS
 const context = { connectorId: 'vendure', baseUrl: 'https://vendure.test', headers: {}, signal: new AbortController().signal };
 const jpy = { precision: 2, currency: 'JPY' };
 const payload: OrderRefundPayload = {
+  clientOrderId: 'client-order', cashierRef: 'cashier',
   clientRefundId: 'r', orderId: 'o', lines: [{ orderLineId: 'line', quantity: 1, restock: true }],
   shippingMinor: 0, adjustmentMinor: 0, totalMinor: 199, destination: 'cash', reason: 'Return',
   registerId: 'register', sessionId: 'session', createdAt: '2026-10-07T10:00:00.000Z',
@@ -35,7 +36,7 @@ it('T1: USD at p2 needs neither a copy nor an order read', async () => {
 
 it('T2: reprices the second JPY unit from the store line', async () => {
   readOrder(order);
-  expect(await vendureRefundToStore(context, payload, jpy)).toStrictEqual({ ...payload, totalMinor: 19950 });
+  expect(await vendureRefundToStore(context, payload, jpy)).toStrictEqual({ ...payload, totalMinor: 19950, shippingMinor: 0, adjustmentMinor: 0 });
 });
 
 it.each([[501, 50050], [300, 30000]])('T3: JPY shipping %i becomes %i store units', async (shippingMinor, rawShipping) => {
@@ -66,6 +67,12 @@ it.each([
 ] as const)('T5: refuses the request at %s', async (field, rawOrder, request) => {
   readOrder(rawOrder);
   await expect(vendureRefundToStore(context, { ...request, lines: [...request.lines] }, jpy)).rejects.toMatchObject({ field });
+});
+
+it('T6: converts v2 JPY cash rounding at p2 and keeps createdAt', async () => {
+  readOrder(order);
+  const wire = await vendureRefundToStore(context, { ...payload, cashRoundingMinor: -1, totalMinor: 198 }, jpy);
+  expect(wire).toMatchObject({ cashRoundingMinor: -100, createdAt: payload.createdAt });
 });
 
 it('R1: converts both ordered splits to the same ISO total', () => {
