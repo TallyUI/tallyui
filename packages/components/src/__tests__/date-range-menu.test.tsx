@@ -1,9 +1,15 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PortalHost } from '@tallyui/primitives';
 import { DateRangeMenu, type DateRangeMenuProps } from '../reports/date-range-menu';
 
-afterEach(cleanup);
+const tablet = { width: 1024, height: 768, scale: 1, fontScale: 1 };
+let dimensions = tablet;
+vi.mock('react-native', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('react-native')>()),
+  useWindowDimensions: () => dimensions,
+}));
+afterEach(() => { cleanup(); dimensions = tablet; });
 
 // 09:00 on Wednesday 11 November in Auckland, still the 10th in UTC.
 const now = () => new Date('2026-11-10T20:00:00Z');
@@ -18,6 +24,28 @@ function open(value: DateRangeMenuProps['value'] = today) {
 }
 
 describe('DateRangeMenu', () => {
+  it('DC1: caps the phone menu at 588px', () => {
+    dimensions = { ...tablet, width: 360, height: 640 };
+    open();
+    expect(screen.getByTestId('reports-period-menu').style.maxHeight).toBe('588px');
+  });
+
+  it('DC2: keeps Done in the menu but outside the scrollable presets and calendar', () => {
+    dimensions = { ...tablet, width: 360, height: 640 };
+    open();
+    const menu = within(screen.getByTestId('reports-period-menu'));
+    const body = within(menu.getByTestId('reports-period-body'));
+    expect(body.getByTestId('reports-period-today')).toBeTruthy();
+    expect(body.getByTestId('reports-period-calendar')).toBeTruthy();
+    expect(body.queryByTestId('reports-period-apply')).toBeNull();
+    expect(menu.getByTestId('reports-period-apply')).toBeTruthy();
+  });
+
+  it('DC3: caps the tablet menu at 706px', () => {
+    open();
+    expect(screen.getByTestId('reports-period-menu').style.maxHeight).toBe('706px');
+  });
+
   it('reports a preset row at once with its range in store time, and closes', () => {
     const onChange = open();
     expect(screen.getByTestId('reports-period-today').getAttribute('aria-selected')).toBe('true');
