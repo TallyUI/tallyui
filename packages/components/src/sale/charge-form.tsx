@@ -98,7 +98,9 @@ export function ChargeForm({ currency, lineTax, taxClasses, shippingTaxFromStore
     if (showSku && skuText.trim().length > skuMaxLength) {
       return setError(t('pos_cart.sku_too_long', { max: skuMaxLength }));
     }
-    if (name.trim().length > ORDER_NAME_MAX) return setError(t('pos_cart.name_too_long', { max: ORDER_NAME_MAX }));
+    if (name.trim() !== (initial?.name ?? '') && name.trim().length > ORDER_NAME_MAX) {
+      return setError(t('pos_cart.name_too_long', { max: ORDER_NAME_MAX }));
+    }
     // v2's fee rules (add-fee.tsx:48-55): `pos_cart.fee_amount_negative`, and zero refused with
     // `pos_cart.discount_amount_invalid` (climb F28). Shipping and custom items accept zero.
     // The negative check comes first, so a fee never shows parsePrice's "0 or more".

@@ -548,6 +548,32 @@ describe('ChargeForm reads the store money format (#1086)', () => {
       expect(onApply).toHaveBeenCalledWith(expect.objectContaining({ name }));
     });
 
+    it('K-CAP8: an unchanged initial name over 255 is applied', () => {
+      const name = 'F'.repeat(300);
+      const onApply = sku({ kind: 'fee', initial: { name, amountMinor: 100 } });
+      input('Amount', '2');
+      click('Save');
+      expect(onApply).toHaveBeenCalledWith(expect.objectContaining({ name }));
+      expect(screen.queryByRole('alert')).toBeNull();
+    });
+
+    it('K-CAP9: an edited name over 255 is refused even when the initial name was long', () => {
+      const onApply = sku({ kind: 'fee', initial: { name: 'F'.repeat(300), amountMinor: 100 } });
+      input('Name', 'G'.repeat(256));
+      click('Save');
+      expect(onApply).not.toHaveBeenCalled();
+      expect(screen.getByRole('alert').textContent).toBe('Use at most 255 characters for the name.');
+    });
+
+    it('K-CAP10: a name of 255 with surrounding spaces is applied', () => {
+      const onApply = sku();
+      const name = 'N'.repeat(255);
+      input('Name', '  ' + name + '  ');
+      input('Amount', '2');
+      click('Add to Cart');
+      expect(onApply).toHaveBeenCalledWith(expect.objectContaining({ name }));
+    });
+
     it('K1: the add-row opens the field and the trimmed SKU is sent', () => {
       const onApply = sku({ sku: true });
       expect(addRow()).toBeTruthy();
