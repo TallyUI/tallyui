@@ -1,5 +1,21 @@
 # @tallyui/connector-woocommerce
 
+## 6.29.0
+
+### Minor Changes
+
+- 95743ed: The WooCommerce product traits add `getTerms`. It returns each product tag as a term in a Tag group, in the product's order, and leaves out tags without a name. With `showFilterBar` and `termPills`, Catalogue now shows a Tag pill for WooCommerce stores. Brands are not terms yet.
+
+### Patch Changes
+
+- 82d337d: WooCommerce coupon refusal messages now go through the same HTML entity decoder as category and tag names. A refusal that carries `&#0;` or a surrogate reference such as `&#xD800;` keeps it as written, instead of putting a NUL or a broken character in the message the cashier sees. A non-breaking space (`&nbsp;`, as in a price with a spaced currency symbol) now reads as a plain space instead of the literal `&nbsp;`.
+- b35778a: Category and tag names from WooCommerce are now shown with their HTML entities decoded. WordPress returns term names escaped, so the till showed `Fish &amp; Chips` in category columns, the product edit sheet and Tag pills; it now shows `Fish & Chips`. The decode happens when the traits read a name, so stored documents and category ids are unchanged.
+- Updated dependencies [ac5a659]
+- Updated dependencies [652c54a]
+- Updated dependencies [6e6e00b]
+- Updated dependencies [f8dd4c7]
+  - @tallyui/core@6.29.0
+
 ## 6.28.0
 
 ### Patch Changes

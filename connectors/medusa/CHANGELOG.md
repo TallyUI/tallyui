@@ -1,5 +1,55 @@
 # @tallyui/connector-medusa
 
+## 6.29.0
+
+### Minor Changes
+
+- bd010fe: `createMedusaConnector` and `createMedusaAdminUserConnector` take an optional `stockLocationId`, the till's Medusa stock location. With it, a variant's stock counts only that location's levels, so a shop till no longer shows warehouse stock as sellable. Without it (or with an empty string), stock still sums every location. Product replication and the stock reconcile now read each level's `location_id`; products stored before the upgrade pick it up from the stock reconcile's next pass or their next replication, so a host without the stock reconcile should resync products.
+- 8689780: Medusa store orders now list their promotion codes. `toMedusaStoreOrder` fills `coupons` from the item and shipping-method promotion adjustments (`ORDER_FIELDS` now selects `*items.adjustments` and `*shipping_methods.adjustments`), with one entry per code. Each line's discount and discount tax are shared between its codes in proportion to their amounts. An adjustment that is not tax-inclusive carries a net amount, so it is first scaled to gross by the line's own discount. The codes sum exactly to the order's `discountMinor` and `discountTaxMinor`, so a reprint lists each code with its own amount. An adjustment without a code still takes its share of the rounding but is not listed.
+
+  Reopening an order with a coupon is still refused. The refusal now tells the cashier why: the till cannot apply a coupon again when it reopens an order, so the change has to be made in the store.
+
+- f364ccb: New `medusaTaxClassLabels(settings)`, a display-only list of the store's override tax classes, each `{ id: 'override:<rateId>', label }` with the rate's name (or its percent when the name is blank).
+
+  - **Use it for** `ProductEditSheet`'s `taxClasses`. The Tax row then names a Medusa override rate instead of showing the raw `override:` key.
+  - **Never pass it to** `Cart` or `ChargeForm` `taxClasses`. Their tax chips would then offer override classes for custom lines.
+
+- ac5a659: Medusa product and product-type tax overrides now reach the till.
+
+  - `storeSettings` adds an `override:<taxRateId>` key to `taxRatesPpm` for each override rate in the store country's tax region.
+  - Each `createMedusaConnector()` instance's `getTaxClass` picks the right key for a product. A product rule beats a type rule, and ties go to Medusa's list order.
+  - A host that restores cached settings calls the new `hydrateMedusaTaxOverrides(connector, settings)`. If the overrides cannot be indexed, `getTaxClass` throws instead of charging the default rate.
+  - The region's default rate stays the default even when it carries rules.
+  - Province tax regions and shipping-option overrides are not applied yet.
+  - The static `medusaProductTraits` export has no `getTaxClass`.
+
+- 32210de: Medusa province tax regions now apply at the till's stock location.
+
+  - `createMedusaConnector({ stockLocationId })` reads that location's address. Medusa taxes a till order on that address.
+  - When the address province has its own tax region in the store country, `taxRatesPpm` and `getTaxClass` follow Medusa's ranking. Province rules come first, then the province default, then country rules, then the country default.
+  - A combinable province rate adds the country's best rate for the product. The key for that case is `override:<provinceRateId>+<countryRateId>`, and its label reads "<province name> + <country name>".
+  - Settings are the same as before in four cases: no stock location id, no province on the address, no matching province region, or a location in another country.
+  - The province, the default rate ids and the combinable rate ids travel in `pricingContext`, so `hydrateMedusaTaxOverrides` restores the same classes from cached settings.
+
+- 387cce3: The Medusa product traits add `getTerms`. It returns each product tag as a term in a Tag group, in the product's order, using the tag's value as its name. With `showFilterBar` and `termPills`, Catalogue now shows a Tag pill for Medusa stores (#1238). Tags without a value are left out. Collections are not terms yet.
+- 6e6e00b: `StoreOrderRefund` gains an optional `refundedAt`: when the store recorded the refund, as an ISO 8601 UTC instant (#1961).
+
+  | Connector   | Source of `refundedAt`                                            |
+  | ----------- | ----------------------------------------------------------------- |
+  | Medusa      | the refund's `created_at`                                         |
+  | Vendure     | the refund's `createdAt`. The order query now selects that field. |
+  | WooCommerce | not filled yet (#2352)                                            |
+
+  An unreadable date leaves the field out and never makes the order unreadable.
+
+### Patch Changes
+
+- Updated dependencies [ac5a659]
+- Updated dependencies [652c54a]
+- Updated dependencies [6e6e00b]
+- Updated dependencies [f8dd4c7]
+  - @tallyui/core@6.29.0
+
 ## 6.28.0
 
 ### Patch Changes

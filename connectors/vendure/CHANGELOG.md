@@ -1,5 +1,35 @@
 # @tallyui/connector-vendure
 
+## 6.29.0
+
+### Minor Changes
+
+- 6e6e00b: `StoreOrderRefund` gains an optional `refundedAt`: when the store recorded the refund, as an ISO 8601 UTC instant (#1961).
+
+  | Connector   | Source of `refundedAt`                                            |
+  | ----------- | ----------------------------------------------------------------- |
+  | Medusa      | the refund's `created_at`                                         |
+  | Vendure     | the refund's `createdAt`. The order query now selects that field. |
+  | WooCommerce | not filled yet (#2352)                                            |
+
+  An unreadable date leaves the field out and never makes the order unreadable.
+
+- f8dd4c7: Vendure refunds work when the store keeps money more precisely or less precisely than the currency (JPY or KWD at the default precision 2, #2331).
+
+  - `vendureRefundToStore` builds the store-unit refund payload once, when the refund is built. It reprices lines from a fresh order read with the store's own rule, scales other amounts exactly or refuses them, and refuses a till total outside a derived rounding bound. `vendureRefundResultToIso` converts the store's answer back to ISO minor units; `VendureRefundPrecisionError` names the refused field.
+  - `submitOrderRefund` takes an optional `wire` (core type `OrderRefundWire`). It is stored once with the command and sent as the payload on every send of that command id, resends included. The stored envelope stays in ISO minor units for every reader. With no `wire` nothing changes.
+  - `RefundForm` caps the refund that empties the order at the remaining total when rounded line figures exceed it by at most one minor unit per line.
+
+### Patch Changes
+
+- 539e64d: An empty `stockLocationId` now counts as unset: stock sums every location instead of showing every tracked variant sold out. A host that stores an unset till location as an empty string sees real stock again.
+- 905acce: Vendure product edit works when the store keeps money at a different precision from the currency, such as JPY or KWD at Vendure's default precision 2 (#2331). The product sheet reads the base price in the currency's own minor units (raw 19990 is 200 yen). A price change is checked against a fresh read and sent in the store's units, with the store's own stored price as `from`. A price the store cannot hold exactly, such as 1.234 KWD at precision 2, is refused without a request. Stores whose precision matches the currency are unchanged.
+- Updated dependencies [ac5a659]
+- Updated dependencies [652c54a]
+- Updated dependencies [6e6e00b]
+- Updated dependencies [f8dd4c7]
+  - @tallyui/core@6.29.0
+
 ## 6.28.0
 
 ### Minor Changes
