@@ -421,6 +421,29 @@ describe('WooCommerce product traits', () => {
       ] })).toEqual([{ id: 'Coffee', name: 'Coffee' }]);
     });
   });
+
+  describe('getTerms', () => {
+    it('returns Tag terms with string ids in document order', () => {
+      expect(wooProductTraits.getTerms!({ tags: [
+        { id: 12, name: 'Organic', slug: 'organic' },
+        { id: 7, name: 'Fair trade', slug: 'fair-trade' },
+      ] })).toEqual([
+        { group: 'tag', groupName: 'Tag', id: '12', name: 'Organic' },
+        { group: 'tag', groupName: 'Tag', id: '7', name: 'Fair trade' },
+      ]);
+    });
+
+    it('returns an empty array when tags are missing or empty', () => {
+      expect(wooProductTraits.getTerms!(minimalProduct)).toEqual([]);
+      expect(wooProductTraits.getTerms!({ tags: [] })).toEqual([]);
+    });
+
+    it('drops nameless tags and uses the name for a null id', () => {
+      expect(wooProductTraits.getTerms!({ tags: [
+        { id: 1, name: '' }, { id: null, name: 'Local' }, { id: 3 },
+      ] })).toEqual([{ group: 'tag', groupName: 'Tag', id: 'Local', name: 'Local' }]);
+    });
+  });
 });
 
 describe('WooCommerce neutral price and stock', () => {
