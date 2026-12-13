@@ -186,7 +186,7 @@ describe('Vendure orders', () => {
       taxSummary { description taxRate taxBase taxTotal }
       discounts { description amount amountWithTax }
       couponCodes
-      payments { id method amount state transactionId createdAt metadata refunds { id total items shipping adjustment state reason metadata lines { orderLineId quantity } } }
+      payments { id method amount state transactionId createdAt metadata refunds { id createdAt total items shipping adjustment state reason metadata lines { orderLineId quantity } } }
       fulfillments { id state method trackingCode }
     } }`;
     expect(plain.query.replace(/\s+/g, ' ').trim()).toBe(expected.replace(/\s+/g, ' ').trim());
@@ -227,7 +227,7 @@ describe('Vendure orders', () => {
       taxSummary { description taxRate taxBase taxTotal }
       discounts { description amount amountWithTax }
       couponCodes
-      payments { id method amount state transactionId createdAt metadata refunds { id total items shipping adjustment state reason metadata lines { orderLineId quantity } } }
+      payments { id method amount state transactionId createdAt metadata refunds { id createdAt total items shipping adjustment state reason metadata lines { orderLineId quantity } } }
       fulfillments { id state method trackingCode }
     } totalItems } }`;
     expect(plain.query.replace(/\s+/g, ' ').trim()).toBe(expected.replace(/\s+/g, ' ').trim());
