@@ -2,10 +2,8 @@
 '@tallyui/components': patch
 ---
 
-`Catalogue`: scanning or entering the code of a product the store doesn't sell now counts as a miss.
+`Catalogue`: a code lookup (Enter in the search box) checks sellable products first.
 
-- **What counts as unsellable:** anything `traits.isSellable` rejects, such as a draft, archived or disabled product, or a Medusa product with no price in the region.
-- **What happens on a miss:** `onCodeMiss(code)` is called, and the search box keeps the code.
-- **Before this change:** the product was selected and could be added to the sale. A priced draft went in quietly, and an unpriced product failed with a missing-price error.
-- **A draft that shares a barcode or SKU** with a published product no longer hides it.
+- **A draft, archived or disabled product that shares a barcode or SKU** with a sellable product no longer hides it. The sellable product is selected.
 - **Out-of-stock products** are unaffected and still scan in.
+- **A code that matches only an unsellable product** goes to `onSelect`, and the cart refuses it with "Not for sale at this till" (see the `NOT_FOR_SALE` entry in this release). `onCodeMiss` fires only for a code that matches no product at all.
