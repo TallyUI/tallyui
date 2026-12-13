@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { formatMoney, paymentMethodOf, type ReceiptTemplate } from '@tallyui/core';
 import { createOrderBuilder } from '../order/order-builder';
 import type { Order } from '../order/types';
+import { finalizeOrder } from '../pos-order/finalize';
 import type { PosOrder } from '../pos-order/types';
 import { encodeEscPos } from '../print/escpos/encode';
 import { buildReceiptData, cutInChange } from '../receipt/build-receipt-data';
@@ -14,6 +15,7 @@ const format = { formatMoney: (minor: number) => `USD ${(minor / 100).toFixed(2)
 const cash = { id: 'cash', method: 'cash', amountMinor: 70, tenderedMinor: 70, changeMinor: 0, paidBackMinor: 30, paidBackKind: 'cash_returned' } as const;
 const card = { id: 'card', method: 'external', methodId: 'reader', amountMinor: 70, paidBackMinor: 30, paidBackKind: 'terminal_refund_owed' } as const;
 const zeroCash = { ...cash, amountMinor: 0, tenderedMinor: 50, changeMinor: 50 };
+const uncut = { id: 'cash0', method: 'cash', amountMinor: 100, tenderedMinor: 120, changeMinor: 20 } as const;
 function payBackSale(payments: PosOrder['payments']) {
   const builder = createOrderBuilder({ currency: 'USD', taxContext: { getTaxRatePpm: () => 0, pricesIncludeTax: false } });
   const totalMinor = payments.reduce((sum, leg) => sum + leg.amountMinor, 0);
@@ -33,6 +35,7 @@ const returned = 'Cash returned';
 const owed = 'Refund owed to this payment method';
 const cases: [string, PosOrder['payments'], [string, number][], number, number, number[], number?, string[]?][] = [
   ['F2T', f2t, [[returned, 10]], 20, 30, [50]],
+  ['uncut change, then a partly cut leg', [uncut, { ...f2t[0], id: 'cash2' }], [[returned, 10]], 40, 50, [120, 50]],
   ['F2T0', [zeroCash], [[returned, 30]], 20, 50, [50]],
   ['V1', [cash], [[returned, 30]], 0, 30, [100]],
   ['V1-0', [exactZero], [[returned, 30]], 0, 30, [30]],
@@ -98,6 +101,37 @@ describe.each(cases)('%s', (_name, legs, cuts, change, cashBack, amounts, refund
       expect(lines.map((line) => line.match(/USD \d+\.\d{2}$/)?.[0])).toStrictEqual(formatted);
     }
   });
+});
+
+function roundedPayBackDraft(): Order {
+  const builder = createOrderBuilder({ currency: 'USD', taxContext: { getTaxRatePpm: () => 0, pricesIncludeTax: false } });
+  builder.addLine({ productId: 'keep', name: 'Keep', unitPrice: { amount: 72, currency: 'USD' } });
+  const removed = builder.addLine({ productId: 'gone', name: 'Gone', unitPrice: { amount: 130, currency: 'USD' } });
+  const payment = { method: 'cash', amountMinor: 100, sessionId: 's-1', reopened: true } as const;
+  const firstPaymentId = builder.addPayment(payment);
+  builder.addPayment(payment);
+  builder.removeItem(removed);
+  builder.setCashRoundings([{ paymentId: firstPaymentId, minor: -2 }]);
+  return { ...builder.getSnapshot(), reopenedFor: 'unknown_variant' };
+}
+
+it('T3: a pay-back sale with an ADR-094 cash rounding prints and balances the rounded total, live and reprint', () => {
+  const order = roundedPayBackDraft();
+  const stored = finalizeOrder(order, { capabilities: { orderCreate: 1, cashRounding: true } });
+  expect(stored.totalMinor).toBe(70);
+  for (const receipt of [buildReceiptData(order, config, stored), buildReceiptDataFromPosOrder(stored, config)]) {
+    expect(receipt.rounding).toStrictEqual({ name: 'Rounding', amountMinor: -2 });
+    expect(receipt.totals.totalMinor).toBe(70);
+    const paid = receipt.payments.reduce((sum, leg) => sum + leg.amountMinor, 0);
+    const cashReturned = receipt.paidBack!.reduce((sum, cut) => sum + (cut.kind === 'cash_returned' ? cut.amountMinor : 0), 0);
+    const balance = paid - receipt.changeDueMinor - cashReturned;
+    expect(balance).toBe(70);
+    expect(balance).toBe(receipt.totals.totalMinor);
+    expect(balance).toBe(72 + receipt.rounding!.amountMinor);
+  }
+  for (const source of [wcposSourceFromPosOrder(stored, config), wcposSourceFromSentOrder(order, config, stored)]) {
+    expect(source.payments.reduce((sum, leg) => sum + leg.amountMinor, 0) - source.changeMinor!).toBe(70);
+  }
 });
 
 it('prints the full tender and returned cash on the V1 payment row on both WCPOS paths', () => {

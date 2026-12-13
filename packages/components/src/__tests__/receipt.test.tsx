@@ -14,8 +14,8 @@ const store = { name: 'Shop' };
 afterEach(() => cleanup());
 
 describe('receipt pay-back rows', () => {
-  const cash = { id: 'cash', method: 'cash', amountMinor: 600, paidBackMinor: 400, paidBackKind: 'cash_returned' } as const;
-  const card = { ...cash, method: 'external', id: 'card', methodId: 'reader', paidBackKind: 'terminal_refund_owed' } as const;
+  const cash = { id: 'cash', method: 'cash', amountMinor: 600, tenderedMinor: 600, changeMinor: 0, paidBackMinor: 400, paidBackKind: 'cash_returned' } as const;
+  const card = { id: 'card', method: 'external', methodId: 'reader', amountMinor: 600, paidBackMinor: 400, paidBackKind: 'terminal_refund_owed' } as const;
   function show(payments: PosOrder['payments'], reprint: boolean, title?: string) {
     const paymentMethods = title === undefined ? undefined : [{ ...paymentMethodOf('external'), id: 'reader', title }];
     const totalMinor = payments.reduce((sum, leg) => sum + leg.amountMinor, 0);
@@ -48,15 +48,22 @@ describe('receipt pay-back rows', () => {
     expect(screen.queryByText('Change')).toBeNull();
   });
 
+  it.each([false, true])('T2: a later card cut to 0 next to a kept card prints one card row and its Refund owed row, reprint=%s', (reprint) => {
+    show([{ id: 'card1', method: 'external', methodId: 'reader', amountMinor: 500 }, { ...card, id: 'card2', amountMinor: 0, paidBackMinor: 600 }], reprint, 'Card');
+    expect(screen.getByTestId('receipt-paid-back-0').textContent).toBe(`Refund owed to Card${money(600)}`);
+    expect(screen.getAllByLabelText(/^(Cash tendered|Card terminal): /).map((row) => row.getAttribute('aria-label'))).toStrictEqual([`Card terminal: ${money(500)}`]);
+    expect(screen.queryByTestId('receipt-paid-back-1')).toBeNull();
+  });
+
   it('V5: zero cash prints what was handed over, its cash-returned row and the owed card refund', () => {
-    show([{ ...cash, amountMinor: 0, paidBackMinor: 200 }, card], false);
+    show([{ ...cash, amountMinor: 0, tenderedMinor: 0, paidBackMinor: 200 }, card], false);
     expect(screen.getByLabelText(`Cash tendered: ${money(200)}`)).toBeTruthy();
     expect(screen.getByTestId('receipt-paid-back-0').textContent).toBe(`Cash returned${money(200)}`);
     expect(screen.getByTestId('receipt-paid-back-1').textContent).toBe(`Refund owed to this payment method${money(400)}`);
   });
 
   it('V26: prints both cash returns in stored order, with each payment as handed over', () => {
-    show([cash, { ...cash, id: 'cash2', amountMinor: 0, paidBackMinor: 200 }], false);
+    show([cash, { ...cash, id: 'cash2', amountMinor: 0, tenderedMinor: 0, paidBackMinor: 200 }], false);
     expect(screen.getAllByText('Cash tendered')).toHaveLength(2);
     expect(screen.getByLabelText(`Cash tendered: ${money(1000)}`)).toBeTruthy();
     expect(screen.getByLabelText(`Cash tendered: ${money(200)}`)).toBeTruthy();
@@ -68,7 +75,7 @@ describe('receipt pay-back rows', () => {
     it.each<[string, PosOrder['payments'], string[]]>([
       ['V1', [cash], [`Cash tendered: ${money(1000)}`]],
       ['V3', [card], [`Card terminal: ${money(600)}`]],
-      ['V5', [{ ...cash, amountMinor: 0, paidBackMinor: 200 }, card], [`Cash tendered: ${money(200)}`, `Card terminal: ${money(600)}`]],
+      ['V5', [{ ...cash, amountMinor: 0, tenderedMinor: 0, paidBackMinor: 200 }, card], [`Cash tendered: ${money(200)}`, `Card terminal: ${money(600)}`]],
       ['F2T', [{ ...cash, amountMinor: 20, tenderedMinor: 50, changeMinor: 30, paidBackMinor: 10 }], [`Cash tendered: ${money(50)}`]],
     ])(`%s: prints payment amounts in stored order, reprint=${reprint}`, (_name, payments, labels) => {
       show(payments, reprint);

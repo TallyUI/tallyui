@@ -109,6 +109,9 @@ describe('live receipt refund-due', () => {
   const cash = { id: 'cash', method: 'cash', amountMinor: 70, tenderedMinor: 70, changeMinor: 0, paidBackMinor: 30, paidBackKind: 'cash_returned' } as const;
   const card = { id: 'card', method: 'external', methodId: 'reader', amountMinor: 70, paidBackMinor: 30, paidBackKind: 'terminal_refund_owed' } as const;
   const zeroCash = { ...cash, amountMinor: 0, tenderedMinor: 50, changeMinor: 50 };
+  const uncut = { id: 'cash0', method: 'cash', amountMinor: 100, tenderedMinor: 120, changeMinor: 20 } as const;
+  const mixedCash = [uncut, { ...cash, id: 'cash2', amountMinor: 20, tenderedMinor: 50, changeMinor: 30, paidBackMinor: 10 }];
+  const keptCardThenZeroCard: PosOrder['payments'] = [{ id: 'card1', method: 'external', methodId: 'reader', amountMinor: 50 }, { ...card, id: 'card2', amountMinor: 0, paidBackMinor: 100 }];
   function payBackSale(payments: PosOrder['payments']) {
     const builder = createOrderBuilder({ currency: 'USD', taxContext: { getTaxRatePpm: () => 0, pricesIncludeTax: false } });
     const totalMinor = payments.reduce((sum, leg) => sum + leg.amountMinor, 0);
@@ -136,6 +139,30 @@ describe('live receipt refund-due', () => {
       if (owed) expect(receipt.refundDueMinor).toBe(owed);
       else expect(receipt).not.toHaveProperty('refundDueMinor');
       expect(receipt.paidBack).toStrictEqual(cuts.map((amountMinor, index) => ({ method: payments[index].method, amountMinor, kind: payments[index].paidBackKind })));
+    }
+  });
+
+  it("T1: the live receipt keeps each cash leg's own change, the reprint carries the same total change", () => {
+    const { order, stored } = payBackSale(mixedCash);
+    const live = buildReceiptData(order, config, stored);
+    expect(live.payments.map((leg) => leg.changeMinor)).toStrictEqual([20, 20]);
+    const reprint = buildReceiptDataFromPosOrder(stored, config);
+    for (const receipt of [live, reprint]) {
+      expect(receipt.payments.map((leg) => leg.amountMinor)).toStrictEqual([120, 50]);
+      expect(receipt.changeDueMinor).toBe(40);
+      expect(receipt.paidBack).toStrictEqual([{ method: 'cash', amountMinor: 10, kind: 'cash_returned' }]);
+      expect(receipt).not.toHaveProperty('refundDueMinor');
+    }
+    for (const leg of reprint.payments) expect(leg).not.toHaveProperty('changeMinor');
+  });
+
+  it('T2: a later card cut to 0 next to an earlier kept card: one card row and the refund owed, live and reprint', () => {
+    const { order, stored } = payBackSale(keptCardThenZeroCard);
+    for (const receipt of [buildReceiptData(order, config, stored), buildReceiptDataFromPosOrder(stored, config)]) {
+      expect(receipt.payments.map(({ method, amountMinor }) => ({ method, amountMinor }))).toStrictEqual([{ method: 'external', amountMinor: 50 }]);
+      expect(receipt.changeDueMinor).toBe(0);
+      expect(receipt.refundDueMinor).toBe(100);
+      expect(receipt.paidBack).toStrictEqual([{ method: 'external', amountMinor: 100, kind: 'terminal_refund_owed' }]);
     }
   });
 
