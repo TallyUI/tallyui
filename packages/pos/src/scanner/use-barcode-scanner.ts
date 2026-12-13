@@ -31,8 +31,9 @@ export interface UseBarcodeScannerOptions {
  * @example
  * useBarcodeScanner({ onScan: (code) => {
  *   const twin = retailCodeTwin(code);
- *   const entry = findEntryByCode(entries, code)
- *     ?? (twin ? entries.find(({ variant }) => variant.barcode === twin) : undefined);
+ *   const sellable = entries.filter((e) => traits.isSellable(e.product));
+ *   const entry = findEntryByCode(sellable, code)
+ *     ?? (twin ? sellable.find(({ variant }) => variant.barcode === twin) : undefined);
  *   if (entry) addEntryToCart(builder, entry, traits, currency);
  *   else setSearchTerm(code); // searchProducts returns just the exact barcode/SKU matches
  * } });

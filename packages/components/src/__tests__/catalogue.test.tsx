@@ -680,6 +680,69 @@ describe('Catalogue', () => {
   });
 });
 
+describe('code scan of an unsellable product', { timeout: 20_000 }, () => {
+  const variant = { id: 'one', title: 'One size', sku: 'ONE', prices: [{ amount: 5, currency_code: 'eur' }], manage_inventory: false };
+  const draft = { id: 'draft', title: 'Draft', status: 'draft', variants: [{ ...variant, barcode: 'DRAFT-001' }] };
+  const noPrice = { id: 'no-price', title: 'No price', status: 'published',
+    variants: [{ ...variant, barcode: 'NOPRICE-1', calculated_price: null }] };
+
+  it.each([
+    { code: 'DRAFT-001', product: draft },
+    { code: 'NOPRICE-1', product: noPrice },
+  ])('reports $code as a miss and keeps the code in the input', ({ code, product }) => {
+    const onCodeMiss = vi.fn();
+    const { input, onSelect } = mount([product], null, null, undefined, undefined, onCodeMiss);
+    fireEvent.change(input, { target: { value: code } });
+    expect(() => fireEvent.keyDown(input, { key: 'Enter' })).not.toThrow();
+    expect(onCodeMiss).toHaveBeenCalledExactlyOnceWith(code);
+    expect(onSelect).not.toHaveBeenCalled();
+    expect(input.value).toBe(code);
+  });
+
+  it('reports the SKU of a draft Woo simple product as a miss', () => {
+    const product = { id: 1, name: 'Draft', type: 'simple', status: 'draft', sku: 'WOO-DRAFT', regular_price: '5', stock_status: 'instock' };
+    const onSelect = vi.fn(), onCodeMiss = vi.fn();
+    render(<Catalogue products={[product]} traits={wooProductTraits} currency="EUR" onSelect={onSelect} onCodeMiss={onCodeMiss} lastSyncedAt={null} />);
+    const input = screen.getByPlaceholderText('Search or scan barcode / SKU');
+    fireEvent.change(input, { target: { value: 'WOO-DRAFT' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(onCodeMiss).toHaveBeenCalledExactlyOnceWith('WOO-DRAFT');
+    expect(onSelect).not.toHaveBeenCalled();
+  });
+
+  it('selects a published Medusa product even when stock is zero', () => {
+    const product = { id: 'sold-out', title: 'Sold out', status: 'published',
+      variants: [{ ...variant, barcode: 'SOLDOUT-1', manage_inventory: true, inventory_quantity: 0 }] };
+    const onCodeMiss = vi.fn();
+    const { input, onSelect } = mount([product], null, null, undefined, undefined, onCodeMiss);
+    fireEvent.change(input, { target: { value: 'SOLDOUT-1' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(onSelect).toHaveBeenCalledExactlyOnceWith({ product, variant: traits.getVariants!(product)[0] });
+    expect(onCodeMiss).not.toHaveBeenCalled();
+  });
+
+  it('reports and shows the stripped barcode of a draft product', () => {
+    const onCodeMiss = vi.fn();
+    const { input, onSelect } = mount([draft], null, null, undefined, undefined, onCodeMiss, { codePrefix: '[', codeSuffix: ']' });
+    fireEvent.change(input, { target: { value: '[DRAFT-001]' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(onCodeMiss).toHaveBeenCalledExactlyOnceWith('DRAFT-001');
+    expect(onSelect).not.toHaveBeenCalled();
+    expect(input.value).toBe('DRAFT-001');
+  });
+
+  it('SU6: selects the published product when a draft with the same barcode comes first', () => {
+    const published = { id: 'live', title: 'Live', status: 'published',
+      variants: [{ ...variant, id: 'live-one', barcode: 'DRAFT-001' }] };
+    const onCodeMiss = vi.fn();
+    const { input, onSelect } = mount([draft, published], null, null, undefined, undefined, onCodeMiss);
+    fireEvent.change(input, { target: { value: 'DRAFT-001' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(onSelect).toHaveBeenCalledExactlyOnceWith({ product: published, variant: traits.getVariants!(published)[0] });
+    expect(onCodeMiss).not.toHaveBeenCalled();
+  });
+});
+
 describe('Catalogue category nav', () => {
   const hat = { ...products[0], categories: [{ id: 'pcat_hats', name: 'Hats' }] };
   const shirt = { ...products[1], categories: [{ id: 'pcat_shirts', name: 'Shirts' }] };

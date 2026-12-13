@@ -142,7 +142,7 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
   codePrefix?: string;
   /** A till's scanner setting, as v2's Barcode Scanner Suffix: removed from the end of the text before Enter's code lookup, when present there. When Enter selects nothing, the search box shows the text without them. */
   codeSuffix?: string;
-  /** Enter in the search box found no product by that barcode or SKU: called with the trimmed text less `codePrefix` / `codeSuffix`; the search then shows that code when the affixes came off, and otherwise keeps the typed text.
+  /** Enter in the search box found no sellable product (`traits.isSellable`) by that barcode or SKU: called with the trimmed text less `codePrefix` / `codeSuffix`; the search then shows that code when the affixes came off, and otherwise keeps the typed text.
    * Not called for empty text or text shorter than `minCodeLength`. Scans the app takes through useBarcodeScanner are its own. */
   onCodeMiss?: (code: string) => void;
   /** Controlled view state; changes are reported through onStateChange. */
@@ -328,7 +328,7 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
   // Idempotent (the adapter's overlay returns just the fields the stock map sets), so an app that already
   // merges the overlay itself keeps working, and can drop its own merge.
   const overlaid = useStockOverlaid(products) as Doc[];
-  // ProductGrid and ProductTable hide unsellable products, so Catalogue counts what they draw. Code scans and the drill keep the full list.
+  // ProductGrid and ProductTable hide unsellable products, so Catalogue counts what they draw. The drill keeps the full list.
   const shown = useMemo(() => overlaid.filter((doc) => traits.isSellable(doc)), [overlaid, traits]);
   const categoryList = useMemo(() => categories ?? listCategories(shown, traits), [categories, shown, traits]);
   const counts = useMemo(() => {
@@ -423,6 +423,8 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
   const [loadingHeight, setLoadingHeight] = useState(0);
   const gridColumns = resolveGridColumns(state.gridColumns, width);
   const entries = useMemo(() => catalogueEntries(overlaid, traits, { currency }), [overlaid, traits, currency]);
+  // Scan only sellable entries so a draft sharing a code never hides the published product.
+  const scannable = useMemo(() => entries.filter((entry) => traits.isSellable(entry.product)), [entries, traits]);
   // v2's In Stock pill drops backorders unless inStockKeepsBackorder is set; a stock the backend did not report stays.
   const stockFiltered = showFilterBar && filters.inStock;
   const hiddenStock = stockFiltered ? (inStockKeepsBackorder ? IN_STOCK_KEEPS_BACKORDER_HIDES : IN_STOCK_HIDES) : HIDES_NONE;
@@ -704,7 +706,7 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
       const affixed = code !== draft.trim();
       const showCode = () => { clearTimeout(pendingQuery.current); setDraft(code); setQuery(code); reportQuery(code); onQueryChange?.(code); };
       if (minCodeLength && code.length < minCodeLength) { if (affixed) showCode(); return; }
-      const entry = findEntryByCode(entries, code);
+      const entry = findEntryByCode(scannable, code);
       if (entry) { clearTimeout(pendingQuery.current); select(entry); setDraft(''); setQuery(''); reportQuery(''); onQueryChange?.(''); }
       else { if (affixed) showCode(); if (code) onCodeMiss?.(code); }
     }} />;
