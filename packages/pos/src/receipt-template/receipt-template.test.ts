@@ -99,6 +99,18 @@ describe('receipt templates', () => {
     expect(html).toContain('height: 4.2em');
   });
 
+  it('both thermal templates drop the Order row when the order number is blank, and keep it otherwise', () => {
+    const blank = { ...fixture, header: { ...fixture.header, orderNumber: '' } };
+    for (const paper of ['58mm', '80mm'] as const) {
+      const numberedRows = rows(renderReceiptHtml(fixture, { ...options, paper }));
+      expect(numberedRows.filter((row) => row.startsWith('Order |'))).toEqual(['Order | ord-1001']);
+      const blankRows = rows(renderReceiptHtml(blank, { ...options, paper }));
+      expect(blankRows.some((row) => row.startsWith('Order |'))).toBe(false);
+      expect(blankRows).toContain('Date | 2026-11-10');
+      expect(blankRows).toContain('Order discount | −EUR 0.50');
+    }
+  });
+
   it('template data and both default templates show Refund due on a reopened sale paid beyond its new total, and no Change', () => {
     const reopened: ReceiptData = {
       ...fixture, payments: [{ method: 'external', amountMinor: 1955 }], changeDueMinor: 0, refundDueMinor: 800,
