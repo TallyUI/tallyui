@@ -138,3 +138,83 @@ it.each([
   await connector.storeSettings!(context, { country: 'de' });
   expect(connector.traits.product.getTaxClass!(book)).toBe('override:txr_b');
 });
+
+const provinceDefault = { id: 'txr_by', name: 'DE-BY VAT', rate: 18, is_default: true };
+const provinceBook = { id: 'txr_bybook', rate: 10, rules: [{ reference: 'product', reference_id: book.id }] };
+const combined = { ...provinceDefault, is_combinable: true };
+
+async function liveProvince(rates: Record<string, unknown>[], factory = createMedusaConnector) {
+  const context: SyncContext = {
+    connectorId: 'medusa', baseUrl: 'https://medusa.test', headers: {},
+    fetch: async (input) => {
+      const { pathname } = new URL(String(input));
+      if (pathname === '/admin/stores') return Response.json(fixture.stores);
+      if (pathname === '/admin/regions') return Response.json(fixture.regions);
+      if (pathname === '/admin/price-preferences') return Response.json(fixture.pricePreferences);
+      if (pathname === '/admin/api-keys') return Response.json(fixture.apiKeys);
+      if (pathname === '/admin/stock-locations/sloc_1') return Response.json({ stock_location: { address: { country_code: 'DE', province: 'DE-BY' } } });
+      if (pathname === '/admin/tax-regions') return Response.json({ tax_regions: [
+        { id: 'txreg_de', country_code: 'de', province_code: null, tax_rates: [
+          { id: 'txr_de', rate: 19, is_default: true },
+          { id: 'txr_food', name: ' Food ', rate: 7, rules: [{ reference: 'product_type', reference_id: food.type_id }] },
+          { id: 'txr_cbook', name: ' ', rate: 5, rules: [{ reference: 'product', reference_id: book.id }] },
+        ] },
+        { id: 'txreg_by', country_code: 'de', province_code: 'de-by', parent_id: 'txreg_de', tax_rates: rates },
+      ] });
+      throw new Error(`Unexpected request: ${pathname}`);
+    },
+  };
+  const connector = factory({ stockLocationId: 'sloc_1' });
+  const current = await connector.storeSettings!(context, { country: 'de' });
+  return { connector, current, product: connector.traits.product };
+}
+
+it.each([
+  ['X-P1: province default outranks both country rules', [provinceDefault], undefined, undefined],
+  ['X-P2: province book rule overrides the default', [provinceDefault, provinceBook], 'override:txr_bybook', undefined],
+  ['X-P3: province default combines with the matching country rule', [combined], 'override:txr_by+txr_cbook', 'override:txr_by+txr_food'],
+] as const)('%s; X-P5: JSON hydration preserves both classes', async (_name, rates, bookKey, foodKey) => {
+  const { current, product } = await liveProvince([...rates]);
+  const restored = hydrated(JSON.parse(JSON.stringify(current)));
+  for (const traits of [product, restored.traits.product]) {
+    expect(traits.getTaxClass!(food)).toBe(foodKey);
+    expect(traits.getTaxClass!(book)).toBe(bookKey);
+    expect(traits.getTaxClass!({ id: 'plain' })).toBeUndefined();
+  }
+  hydrateMedusaTaxOverrides(restored, settings);
+  expect(restored.traits.product.getTaxClass!(food)).toBe('override:txr_f');
+});
+
+it('X-P4: a null default skipped by allTaxRates still combines at zero percent', async () => {
+  const { current, product } = await liveProvince([{ ...combined, rate: null }]);
+  expect(current.allTaxRates?.map(({ id }) => id)).not.toContain('txr_by');
+  expect(current.taxRatesPpm).toEqual({ default: 190000, 'override:txr_by+txr_food': 70000, 'override:txr_by+txr_cbook': 50000 });
+  expect(product.getTaxClass!(food)).toBe('override:txr_by+txr_food');
+});
+
+it('X-P6: a missing resolved province key throws the hydration error', async () => {
+  const { current } = await liveProvince([combined]);
+  const product = hydrated({ ...current, taxRatesPpm: { default: 370000 } }).traits.product;
+  expect(() => product.getTaxClass!(food)).toThrow('hydrateMedusaTaxOverrides');
+});
+
+it('X-P7: absent allTaxRates throws even when the map has only the default', async () => {
+  const { current } = await liveProvince([provinceDefault]);
+  const product = hydrated({ ...current, allTaxRates: undefined }).traits.product;
+  expect(() => product.getTaxClass!(food)).toThrow('hydrateMedusaTaxOverrides');
+});
+
+it('X-P8: combined labels use both names, percent for blanks, and 0% for missing parts', async () => {
+  const { current } = await liveProvince([combined]);
+  expect(medusaTaxClassLabels(current)).toEqual([
+    { id: 'override:txr_by+txr_food', label: 'DE-BY VAT + Food' }, { id: 'override:txr_by+txr_cbook', label: 'DE-BY VAT + 5%' },
+  ]);
+  const missing = { ...current, allTaxRates: current.allTaxRates?.filter(({ id }) => id !== 'txr_by') };
+  expect(medusaTaxClassLabels(missing)[0]?.label).toBe('0% + Food');
+  expect(medusaTaxClassLabels({ ...current, allTaxRates: undefined })).toEqual([]);
+});
+
+it('X-P9: the admin-user connector hydrates the province from its own storeSettings', async () => {
+  const { product } = await liveProvince([combined], createMedusaAdminUserConnector);
+  expect(product.getTaxClass!(food)).toBe('override:txr_by+txr_food');
+});
