@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
+import { ORDER_CUSTOM_LINE_SKU_MAX, ORDER_NAME_MAX } from '../commands'
 import type { OrderCreatePayload } from '../types'
 import { payloadBoundErrors, payloadShapeErrors } from './order-payload-shape'
 
@@ -181,5 +182,39 @@ describe('string bounds and NUL', () => {
       .toEqual(['currency: expected a string', 'clientOrderId: expected no NUL character'])
     const nul = { ...payload.lines[0], title: 'x\u0000' }
     expect(payloadShapeErrors({ ...payload, lines: Array.from({ length: 12 }, () => nul) })).toHaveLength(10)
+  })
+})
+
+describe('custom line and charge bounds follow the core constants', () => {
+  const withFields = ({ name = 'Coffee', sku = 'coffee', feeName = 'Service' }) => ({
+    ...payload,
+    lines: [{ ...payload.lines[0], variantId: undefined, custom: { name, sku, taxStatus: 'none' } }],
+    fees: [{ clientFeeId: 'fee_1', name: feeName, amountMinor: 100, taxMinor: 0, taxStatus: 'none' }],
+  })
+
+  it('PB1: a custom line name may be ORDER_NAME_MAX long and not one more', () => {
+    expect(payloadBoundErrors(withFields({ name: 'x'.repeat(ORDER_NAME_MAX) }))).toEqual([])
+    expect(payloadBoundErrors(withFields({ name: 'x'.repeat(ORDER_NAME_MAX + 1) })))
+      .toEqual([`lines[0].custom.name: expected at most ${ORDER_NAME_MAX} characters`])
+  })
+
+  it('PB2: a custom line sku may be ORDER_CUSTOM_LINE_SKU_MAX long and not one more', () => {
+    expect(payloadBoundErrors(withFields({ sku: 'x'.repeat(ORDER_CUSTOM_LINE_SKU_MAX) }))).toEqual([])
+    expect(payloadBoundErrors(withFields({ sku: 'x'.repeat(ORDER_CUSTOM_LINE_SKU_MAX + 1) })))
+      .toEqual([`lines[0].custom.sku: expected at most ${ORDER_CUSTOM_LINE_SKU_MAX} characters`])
+  })
+
+  it('PB3: a fee name may be ORDER_NAME_MAX long and not one more', () => {
+    expect(payloadBoundErrors(withFields({ feeName: 'x'.repeat(ORDER_NAME_MAX) }))).toEqual([])
+    expect(payloadBoundErrors(withFields({ feeName: 'x'.repeat(ORDER_NAME_MAX + 1) })))
+      .toEqual([`fees[0].name: expected at most ${ORDER_NAME_MAX} characters`])
+  })
+
+  it('PB4: a catalogue line title may be ORDER_NAME_MAX long and not one more', () => {
+    const line = { ...payload.lines[0], title: 'x'.repeat(ORDER_NAME_MAX) }
+    expect(payloadBoundErrors({ ...payload, lines: [line] })).toEqual([])
+    line.title += 'x'
+    expect(payloadBoundErrors({ ...payload, lines: [line] }))
+      .toEqual([`lines[0].title: expected at most ${ORDER_NAME_MAX} characters`])
   })
 })
