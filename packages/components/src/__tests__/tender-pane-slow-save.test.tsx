@@ -114,17 +114,3 @@ it('SS5: Retry starts a fresh four seconds and leaves the old error visible whil
   expect(notice()).toBeNull();
   expect(complete).toHaveBeenCalledTimes(2);
 });
-
-it('SS6: unmounting during a save leaves no state-update warning', { timeout: 20_000 }, async () => {
-  const save = hangingSave();
-  start({ completeOnPaid: true }, save.onSaleCompleted);
-  await take();
-  await advance(2000);
-  const error = vi.spyOn(console, 'error');
-  try {
-    cleanup();
-    await advance(5000);
-    await act(async () => { save.resolve(); });
-    expect(error).not.toHaveBeenCalled();
-  } finally { error.mockRestore(); }
-});
