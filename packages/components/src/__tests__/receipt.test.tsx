@@ -48,10 +48,10 @@ describe('receipt pay-back rows', () => {
     expect(screen.queryByText('Change')).toBeNull();
   });
 
-  it.each([false, true])('T2: a card cut to 0 prints its Refund owed row and no card payment row, reprint=%s', (reprint) => {
-    show([{ ...card, amountMinor: 0, paidBackMinor: 600 }, { id: 'cash3', method: 'cash', amountMinor: 500, tenderedMinor: 500, changeMinor: 0 }], reprint);
-    expect(screen.getByTestId('receipt-paid-back-0').textContent).toBe(`Refund owed to this payment method${money(600)}`);
-    expect(screen.getAllByLabelText(/^(Cash tendered|Card terminal): /).map((row) => row.getAttribute('aria-label'))).toStrictEqual([`Cash tendered: ${money(500)}`]);
+  it.each([false, true])('T2: a later card cut to 0 next to a kept card prints one card row and its Refund owed row, reprint=%s', (reprint) => {
+    show([{ id: 'card1', method: 'external', methodId: 'reader', amountMinor: 500 }, { ...card, id: 'card2', amountMinor: 0, paidBackMinor: 600 }], reprint, 'Card');
+    expect(screen.getByTestId('receipt-paid-back-0').textContent).toBe(`Refund owed to Card${money(600)}`);
+    expect(screen.getAllByLabelText(/^(Cash tendered|Card terminal): /).map((row) => row.getAttribute('aria-label'))).toStrictEqual([`Card terminal: ${money(500)}`]);
     expect(screen.queryByTestId('receipt-paid-back-1')).toBeNull();
   });
 

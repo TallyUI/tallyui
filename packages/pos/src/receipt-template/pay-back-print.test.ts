@@ -35,7 +35,7 @@ const returned = 'Cash returned';
 const owed = 'Refund owed to this payment method';
 const cases: [string, PosOrder['payments'], [string, number][], number, number, number[], number?, string[]?][] = [
   ['F2T', f2t, [[returned, 10]], 20, 30, [50]],
-  ['uncut change + cut partly', [{ ...f2t[0], id: 'cash2' }, uncut], [[returned, 10]], 40, 50, [50, 120]],
+  ['uncut change, then a partly cut leg', [uncut, { ...f2t[0], id: 'cash2' }], [[returned, 10]], 40, 50, [120, 50]],
   ['F2T0', [zeroCash], [[returned, 30]], 20, 50, [50]],
   ['V1', [cash], [[returned, 30]], 0, 30, [100]],
   ['V1-0', [exactZero], [[returned, 30]], 0, 30, [30]],
@@ -105,30 +105,32 @@ describe.each(cases)('%s', (_name, legs, cuts, change, cashBack, amounts, refund
 
 function roundedPayBackDraft(): Order {
   const builder = createOrderBuilder({ currency: 'USD', taxContext: { getTaxRatePpm: () => 0, pricesIncludeTax: false } });
-  builder.addLine({ productId: 'keep', name: 'Keep', unitPrice: { amount: 70, currency: 'USD' } });
+  builder.addLine({ productId: 'keep', name: 'Keep', unitPrice: { amount: 72, currency: 'USD' } });
   const removed = builder.addLine({ productId: 'gone', name: 'Gone', unitPrice: { amount: 130, currency: 'USD' } });
   const payment = { method: 'cash', amountMinor: 100, sessionId: 's-1', reopened: true } as const;
-  builder.addPayment(payment);
+  const firstPaymentId = builder.addPayment(payment);
   builder.addPayment(payment);
   builder.removeItem(removed);
-  const draft = builder.getSnapshot();
-  return { ...draft, reopenedFor: 'unknown_variant', cashRoundings: [{ paymentId: draft.payments[0].id, minor: 1 }], totalMinor: draft.totalMinor + 1 };
+  builder.setCashRoundings([{ paymentId: firstPaymentId, minor: -2 }]);
+  return { ...builder.getSnapshot(), reopenedFor: 'unknown_variant' };
 }
 
-it('T3: a pay-back sale with an ADR-094 cash rounding balances to the rounded total, live and reprint', () => {
+it('T3: a pay-back sale with an ADR-094 cash rounding prints and balances the rounded total, live and reprint', () => {
   const order = roundedPayBackDraft();
   const stored = finalizeOrder(order, { capabilities: { orderCreate: 1, cashRounding: true } });
-  expect(stored.totalMinor).toBe(71);
+  expect(stored.totalMinor).toBe(70);
   for (const receipt of [buildReceiptData(order, config, stored), buildReceiptDataFromPosOrder(stored, config)]) {
-    expect(receipt.rounding).toStrictEqual({ name: 'Rounding', amountMinor: 1 });
+    expect(receipt.rounding).toStrictEqual({ name: 'Rounding', amountMinor: -2 });
+    expect(receipt.totals.totalMinor).toBe(70);
     const paid = receipt.payments.reduce((sum, leg) => sum + leg.amountMinor, 0);
     const cashReturned = receipt.paidBack!.reduce((sum, cut) => sum + (cut.kind === 'cash_returned' ? cut.amountMinor : 0), 0);
     const balance = paid - receipt.changeDueMinor - cashReturned;
-    expect(balance).toBe(stored.totalMinor);
-    expect(balance).not.toBe(stored.totalMinor - 1);
+    expect(balance).toBe(70);
+    expect(balance).toBe(receipt.totals.totalMinor);
+    expect(balance).toBe(72 + receipt.rounding!.amountMinor);
   }
   for (const source of [wcposSourceFromPosOrder(stored, config), wcposSourceFromSentOrder(order, config, stored)]) {
-    expect(source.payments.reduce((sum, leg) => sum + leg.amountMinor, 0) - source.changeMinor!).toBe(stored.totalMinor);
+    expect(source.payments.reduce((sum, leg) => sum + leg.amountMinor, 0) - source.changeMinor!).toBe(70);
   }
 });
 
