@@ -569,7 +569,7 @@ describe('Vendure stock locations', () => {
     { stockLocationId: '1', stockOnHand: 10, stockAllocated: 3 },
     { stockLocationId: '2', stockOnHand: 5, stockAllocated: 0 },
   ] }] };
-  it.each([['1', 7], [undefined, 12], ['missing', 0]] as const)(
+  it.each([['1', 7], [undefined, 12], ['', 12], ['missing', 0]] as const)(
     'computes available stock for location %s', (stockLocationId, quantity) => {
       const traits = createVendureConnector({ stockLocationId }).traits.product;
       expect(traits.getStock(doc)).toEqual({ status: quantity > 0 ? 'in_stock' : 'out_of_stock', quantity });
