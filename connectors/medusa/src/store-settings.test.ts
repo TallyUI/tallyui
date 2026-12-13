@@ -25,11 +25,12 @@ const emptyPage = () => ok({ tax_regions: [], count: 0, offset: 0, limit: 100 })
  * country's tax-regions read; `allPages` are the pages of the all-tax-regions read (#673), by
  * offset / 100, one empty page by default. Any other request rejects.
  */
-function routeFetch(responses: Response[], allPages: Response[] = [emptyPage()]) {
+function routeFetch(responses: Response[], allPages: Response[] = [emptyPage()], stockLocation?: Response) {
   const [storesRes, regionsRes, pricePrefRes, apiKeysRes, countryTaxRegionsRes] = responses;
   return vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
     const url = new URL(String(input));
     const offset = url.searchParams.get('offset');
+    if (stockLocation && url.pathname.startsWith('/admin/stock-locations/')) return stockLocation;
     const response =
       url.pathname === '/admin/tax-regions'
         ? offset !== null
@@ -422,7 +423,82 @@ describe('medusaStoreSettings allTaxRates', () => {
 
     await medusaStoreSettings(context, { country: 'de' });
     expect(requestUrls(spy).filter((url) => url.includes('/admin/tax-regions') && !url.includes('offset='))).toEqual([
-      'https://medusa.test/admin/tax-regions?country_code=de&limit=1000&fields=id,country_code,province_code,*tax_rates,*tax_rates.rules',
+      'https://medusa.test/admin/tax-regions?country_code=de&limit=1000&fields=id,country_code,province_code,parent_id,*tax_rates,*tax_rates.rules',
     ]);
+  });
+});
+
+describe('stock location tax settings', () => {
+  afterEach(() => vi.restoreAllMocks());
+  const de = { id: 'txreg_de', country_code: 'de', province_code: null, tax_rates: [
+    { id: 'txr_de', rate: 19, is_default: true },
+    { id: 'txr_food', rate: 7, rules: [{ reference: 'product_type', reference_id: 'ptyp_food' }] },
+    { id: 'txr_cbook', rate: 5, rules: [{ reference: 'product', reference_id: 'prod_book' }] },
+  ] };
+  const by = { id: 'txr_by', is_default: true, rate: 18 };
+  const address = { country_code: 'DE', province: 'DE-BY' };
+  const countryPricing = { region_id: 'reg_1', currency_code: 'eur', publishable_key: 'pk_x' };
+  const countryRates = { default: 190000, 'override:txr_food': 70000, 'override:txr_cbook': 50000 };
+  const provincePricing = { ...countryPricing, tax_country: 'de', tax_province: 'de-by', tax_province_default: 'txr_by', tax_country_default: 'txr_de', tax_combinable: '' };
+  const locationOptions = { stockLocationId: 'sloc_1' };
+  const locationUrl = 'https://medusa.test/admin/stock-locations/sloc_1?fields=id,*address';
+  const read = () => medusaStoreSettings(context, { country: 'de' }, locationOptions);
+
+  function serve(locationResponse = ok({ stock_location: { address } }), rates: Record<string, unknown>[] = [by], parent = 'txreg_de') {
+    const tax = [de, { id: 'txreg_by', country_code: 'de', province_code: 'de-by', parent_id: parent, tax_rates: rates }];
+    return routeFetch([store(), regions([{ id: 'reg_1', countries: [{ iso_2: 'de' }, { iso_2: 'fr' }] }]), pricePreferences(), apiKeys([{ id: 'apk_1' }]), taxRegions(tax)], [taxRegions(tax)], locationResponse);
+  }
+
+  it('S-P1: no stock location request or province keys without a location id', async () => {
+    const spy = serve();
+    const settings = await medusaStoreSettings(context, { country: 'de' });
+    expect(settings.taxRatesPpm).toEqual(countryRates);
+    expect(settings.pricingContext).toEqual(countryPricing);
+    expect(requestUrls(spy).some((url) => new URL(url).pathname.startsWith('/admin/stock-locations/'))).toBe(false);
+  });
+
+  it.each([
+    ['S-P2: null province', { address: { ...address, province: null } }],
+    ['S-P2: empty province', { address: { ...address, province: '' } }],
+    ['S-P3: no matching province region', { address: { ...address, province: 'DE-HE' } }],
+    ['S-P4: different country', { address: { ...address, country_code: 'DK' } }],
+    ['S-P5: null address', { address: null }], ['S-P5: missing address', {}],
+    ['P-R8: province is not trimmed', { address: { ...address, province: ' de-by' } }],
+  ])('%s keeps country settings', async (_name, stock_location) => {
+    const spy = serve(ok({ stock_location }));
+    const settings = await read();
+    expect(settings.taxRatesPpm).toEqual(countryRates);
+    expect(settings.pricingContext).toEqual(countryPricing);
+    expect(requestUrls(spy).filter((url) => url.includes('/admin/stock-locations/'))).toEqual([locationUrl]);
+  });
+
+  it.each([
+    ['S-P6: uppercase province matches; its default outranks country rules', [by], 'txreg_de', {}, { default: 180000 }],
+    ['S-P7: province book rule', [by, { id: 'txr_bybook', rate: 10, rules: [{ reference: 'product', reference_id: 'prod_book' }] }], 'txreg_de', {}, { default: 180000, 'override:txr_bybook': 100000 }],
+    ['S-P8: province default combines with the best country rate', [{ ...by, is_combinable: true }], 'txreg_de', { tax_combinable: by.id }, { default: 370000, 'override:txr_by+txr_food': 250000, 'override:txr_by+txr_cbook': 230000 }],
+    ['S-P9: wrong parent disables combination', [{ ...by, is_combinable: true }], 'other', {}, { default: 180000 }],
+    ['S-P10: no province default', [], 'txreg_de', { tax_province_default: '' }, countryRates],
+    ['S-P11: null province default', [{ ...by, rate: null }], 'txreg_de', {}, { default: 0 }],
+  ] satisfies [string, Record<string, unknown>[], string, Record<string, string>, Record<string, number>][])('%s', async (_name, rates, parent, pricing, expected) => {
+    serve(undefined, rates, parent);
+    const settings = await read();
+    expect(settings.taxRatesPpm).toEqual(expected);
+    expect(settings.pricingContext).toEqual({ ...provincePricing, ...pricing });
+  });
+
+  it.each([401, 404])('S-P12: stock location HTTP %i', async (status) => {
+    serve(new Response(null, { status }));
+    const result = read();
+    if (status === 401) await expect(result).rejects.toBeInstanceOf(ConnectorUnauthorizedError);
+    else {
+      await expect(result).rejects.toBeInstanceOf(StoreSettingsError);
+      await expect(result).rejects.toMatchObject({ code: 'failed' });
+    }
+  });
+
+  it('S-P13: no stock location request while a country choice is required', async () => {
+    const spy = serve();
+    await expect(medusaStoreSettings(context, undefined, locationOptions)).rejects.toMatchObject({ code: 'choice_required' });
+    expect(requestUrls(spy).some((url) => url.includes('/admin/stock-locations/'))).toBe(false);
   });
 });

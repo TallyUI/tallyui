@@ -1,8 +1,11 @@
 import type { StoreSettings, TallyConnector } from '@tallyui/core';
 import type { MedusaProductDocument } from './schemas/products';
+import { provinceKey, provinceRates } from './tax-provinces';
+import type { ProvinceRate } from './tax-provinces';
 
 /** Prefix of a taxRatesPpm key that names one Medusa override rate: `override:<taxRateId>`. */
 const OVERRIDE_PREFIX = 'override:';
+const HYDRATE_ERROR = 'Medusa tax overrides are not hydrated for these settings: call hydrateMedusaTaxOverrides(connector, settings) with settings that keep allTaxRates';
 
 /**
  * Display names for Medusa's override tax classes, for ProductEditSheet's `taxClasses`: one entry per
@@ -12,11 +15,20 @@ const OVERRIDE_PREFIX = 'override:';
  * override classes for custom lines.
  */
 export function medusaTaxClassLabels(settings: StoreSettings): Array<{ id: string; label: string }> {
+  if (!settings.allTaxRates) return [];
   const remaining = new Set(Object.keys(settings.taxRatesPpm));
   const labels: Array<{ id: string; label: string }> = [];
   for (const rate of settings.allTaxRates ?? []) {
     const id = OVERRIDE_PREFIX + rate.id;
     if (remaining.delete(id)) labels.push({ id, label: rate.name.trim() || `${rate.rate}%` });
+  }
+  const label = (id: string) => {
+    const rate = settings.allTaxRates?.find((entry) => entry.id === id);
+    return rate?.name.trim() || `${rate?.rate ?? 0}%`;
+  };
+  for (const id of remaining) {
+    const pair = /^override:([^+]+)\+([^+]+)$/.exec(id);
+    if (pair) labels.push({ id, label: `${label(pair[1]!)} + ${label(pair[2]!)}` });
   }
   return labels;
 }
@@ -40,10 +52,14 @@ export function createTaxOverrideIndex(): {
   const byProduct = new Map<string, string>();
   const byType = new Map<string, string>();
   let incomplete = false;
+  let province: { rates: ProvinceRate[]; settings: StoreSettings } | undefined;
   return {
     hydrate(settings) {
       byProduct.clear();
       byType.clear();
+      const rates = provinceRates(settings);
+      province = rates && { rates, settings };
+      if (province) return;
       const overrideKeys = new Set(Object.keys(settings.taxRatesPpm).filter((key) => key.startsWith(OVERRIDE_PREFIX)));
       const found = new Set<string>();
       for (const rate of settings.allTaxRates ?? []) {
@@ -58,7 +74,13 @@ export function createTaxOverrideIndex(): {
       incomplete = found.size !== overrideKeys.size;
     },
     getTaxClass(doc) {
-      if (incomplete) throw new Error('Medusa tax overrides are not hydrated for these settings: call hydrateMedusaTaxOverrides(connector, settings) with settings that keep allTaxRates');
+      if (province) {
+        if (!province.settings.allTaxRates) throw new Error(HYDRATE_ERROR);
+        const key = provinceKey(province.rates, doc.id, doc.type_id as string | undefined);
+        if (key !== undefined && !(key in province.settings.taxRatesPpm)) throw new Error(HYDRATE_ERROR);
+        return key;
+      }
+      if (incomplete) throw new Error(HYDRATE_ERROR);
       return byProduct.get(doc.id) ?? (doc.type_id ? byType.get(doc.type_id as string) : undefined);
     },
   };

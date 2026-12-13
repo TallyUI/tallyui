@@ -106,6 +106,7 @@ export const medusaAdminUserAuth: ConnectorAuth = {
  *
  * Connects to Medusa backends via the Admin API.
  * `stockLocationId` is the till's Medusa stock location (`sloc_…`); stock then counts only that location's levels, and without it stock sums every location.
+ * It also sets the tax province: Medusa taxes a till order on the stock location's address.
  * Products are stored in RxDB using a schema that mirrors the Medusa API shape.
  *
  * ```ts
@@ -130,7 +131,7 @@ export function createMedusaConnector(options: { stockLocationId?: string } = {}
     ...medusaConnectorParts,
     traits: { product },
     storeSettings: async (context, choice) => {
-      const settings = await medusaStoreSettings(context, choice);
+      const settings = await medusaStoreSettings(context, choice, { stockLocationId: options.stockLocationId });
       taxIndex.hydrate(settings);
       return settings;
     },

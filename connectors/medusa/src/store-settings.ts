@@ -1,6 +1,7 @@
 import { ConnectorUnauthorizedError, noResponse, StoreSettingsError } from '@tallyui/core';
 import type { StoreSettings, StoreSettingsChoice, StoreTaxRate, SyncContext } from '@tallyui/core';
 import { overrideTaxRatesPpm } from './tax-overrides';
+import { provinceRates, provinceTaxRatesPpm, TAX_KEYS } from './tax-provinces';
 
 type Store = { id: string; default_region_id: string | null };
 type Country = { iso_2: string };
@@ -14,9 +15,10 @@ type TaxRate = {
   code: string | null;
   rate: number | null;
   is_default: boolean;
+  is_combinable?: boolean;
   rules?: { reference: string; reference_id: string }[];
 };
-type TaxRegion = { id: string; country_code: string; province_code: string | null; tax_rates?: TaxRate[] };
+type TaxRegion = { id: string; country_code: string; province_code: string | null; parent_id?: string | null; tax_rates?: TaxRate[] };
 
 const TAX_REGIONS_PAGE_SIZE = 100;
 // As Woo's rate list: at most 100 pages, so a misbehaving count can never loop for ever.
@@ -89,7 +91,7 @@ async function allMedusaTaxRates(context: SyncContext): Promise<StoreTaxRate[]> 
  * needs a choice reports every choice known at that point, so the app asks
  * once.
  */
-export const medusaStoreSettings = async (context: SyncContext, choice?: StoreSettingsChoice): Promise<StoreSettings> => {
+export const medusaStoreSettings = async (context: SyncContext, choice?: StoreSettingsChoice, options: { stockLocationId?: string } = {}): Promise<StoreSettings> => {
   const [storeRes, regionsRes, pricePrefRes, apiKeysRes] = await Promise.all([
     get(context, '/admin/stores?fields=id,default_region_id'),
     get(context, '/admin/regions?limit=1000&fields=id,name,currency_code,*countries'),
@@ -113,7 +115,7 @@ export const medusaStoreSettings = async (context: SyncContext, choice?: StoreSe
   // Once the country is known, its tax region tells us the rate; ambiguity is reported below either way.
   let taxRegions: TaxRegion[] = [];
   if (countryCode !== undefined) {
-    const taxRegionsRes = await get(context, `/admin/tax-regions?country_code=${encodeURIComponent(countryCode)}&limit=1000&fields=id,country_code,province_code,*tax_rates,*tax_rates.rules`);
+    const taxRegionsRes = await get(context, `/admin/tax-regions?country_code=${encodeURIComponent(countryCode)}&limit=1000&fields=id,country_code,province_code,parent_id,*tax_rates,*tax_rates.rules`);
     taxRegions = taxRegionsRes.tax_regions ?? [];
   }
 
@@ -144,9 +146,12 @@ export const medusaStoreSettings = async (context: SyncContext, choice?: StoreSe
   };
 
   // Only once every choice is made, so a choice_required path makes no extra request.
-  const allTaxRates = await allMedusaTaxRates(context);
+  const [allTaxRates, location] = await Promise.all([
+    allMedusaTaxRates(context),
+    options.stockLocationId ? get(context, `/admin/stock-locations/${encodeURIComponent(options.stockLocationId)}?fields=id,*address`) : undefined,
+  ]);
 
-  return {
+  const settings: StoreSettings = {
     currency: region.currency_code.toUpperCase(),
     pricesIncludeTax,
     taxRatesPpm,
@@ -159,4 +164,19 @@ export const medusaStoreSettings = async (context: SyncContext, choice?: StoreSe
     },
     allTaxRates,
   };
+  const address = location?.stock_location?.address;
+  const province: string | null = address?.province ? address.province.toLowerCase() : null;
+  const provinceRegion = province && address.country_code?.toLowerCase() === countryCode.toLowerCase() && taxRegions.find((tr) => tr.province_code === province);
+  // Medusa's tax-module-service.js prioritizeRates ranks the shipping address, which the plugin takes from the stock location.
+  if (countryTaxRegion && provinceRegion) {
+    settings.pricingContext = {
+      ...settings.pricingContext,
+      [TAX_KEYS.country]: countryTaxRegion.country_code, [TAX_KEYS.province]: province,
+      [TAX_KEYS.provinceDefault]: provinceRegion.tax_rates?.find((rate) => rate.is_default)?.id ?? '',
+      [TAX_KEYS.countryDefault]: defaultRate?.id ?? '',
+      [TAX_KEYS.combinable]: provinceRegion.parent_id === countryTaxRegion.id ? (provinceRegion.tax_rates ?? []).filter((rate) => rate.is_combinable).map((rate) => rate.id).join(',') : '',
+    };
+    settings.taxRatesPpm = provinceTaxRatesPpm(provinceRates(settings)!);
+  }
+  return settings;
 };
