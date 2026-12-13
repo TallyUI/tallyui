@@ -187,7 +187,7 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
   /** Extra text a product is found by, e.g. the values of the store's added search fields (v2's search meta keys). Joins the word
    * search only, not the exact barcode/SKU lookup. */
   searchText?: (product: Doc) => ReadonlyArray<string | number | null | undefined>;
-  /** The number of products shown after Catalogue's own search and filters (the status line's matching count), reported after mount and whenever it changes. With `items`, the length of `items`. */
+  /** The number of products shown after Catalogue's own search and filters (the status line's matching count), reported after mount and whenever it changes. Unsellable products are not counted, including with `items`. */
   onResultsChange?: (count: number) => void;
   /** Ask for a value for each of a variant's local "Any" option groups before onSelect (#495); set it only when the store accepts order.create version 6. */
   pickAnyOptions?: boolean;
@@ -327,7 +327,9 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
   const isLoading = loading ?? (lastSyncedAt === null && pullError == null);
   // Idempotent (the adapter's overlay returns just the fields the stock map sets), so an app that already
   // merges the overlay itself keeps working, and can drop its own merge.
-  const shown = useStockOverlaid(products) as Doc[];
+  const overlaid = useStockOverlaid(products) as Doc[];
+  // ProductGrid and ProductTable hide unsellable products, so Catalogue counts what they draw. Code scans and the drill keep the full list.
+  const shown = useMemo(() => overlaid.filter((doc) => traits.isSellable(doc)), [overlaid, traits]);
   const categoryList = useMemo(() => categories ?? listCategories(shown, traits), [categories, shown, traits]);
   const counts = useMemo(() => {
     const counts = new Map<string, number>();
@@ -339,7 +341,8 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
     return counts;
   }, [shown, traits]);
   const activeCategory = showCategoryNav ? categoryList.find((category) => category.id === state.categoryId) : undefined;
-  const suppliedItems = useStockOverlaid(items ?? products) as Doc[];
+  const overlaidItems = useStockOverlaid(items ?? products) as Doc[];
+  const suppliedItems = useMemo(() => overlaidItems.filter((doc) => traits.isSellable(doc)), [overlaidItems, traits]);
   const overlayAsOf = useStockOverlayAsOf();
   const parsedOverlayAsOf = overlayAsOf ? new Date(overlayAsOf) : undefined;
   const validOverlayAsOf = parsedOverlayAsOf && !isNaN(parsedOverlayAsOf.getTime()) ? parsedOverlayAsOf : undefined;
@@ -419,7 +422,7 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
   const [width, setWidth] = useState(0);
   const [loadingHeight, setLoadingHeight] = useState(0);
   const gridColumns = resolveGridColumns(state.gridColumns, width);
-  const entries = useMemo(() => catalogueEntries(shown, traits, { currency }), [shown, traits, currency]);
+  const entries = useMemo(() => catalogueEntries(overlaid, traits, { currency }), [overlaid, traits, currency]);
   // v2's In Stock pill drops backorders unless inStockKeepsBackorder is set; a stock the backend did not report stays.
   const stockFiltered = showFilterBar && filters.inStock;
   const hiddenStock = stockFiltered ? (inStockKeepsBackorder ? IN_STOCK_KEEPS_BACKORDER_HIDES : IN_STOCK_HIDES) : HIDES_NONE;
