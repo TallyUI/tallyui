@@ -4,6 +4,23 @@ import type { MedusaProductDocument } from './schemas/products';
 /** Prefix of a taxRatesPpm key that names one Medusa override rate: `override:<taxRateId>`. */
 const OVERRIDE_PREFIX = 'override:';
 
+/**
+ * Display names for Medusa's override tax classes, for ProductEditSheet's `taxClasses`: one entry per
+ * `override:<rateId>` key in `settings.taxRatesPpm` whose rate is in `settings.allTaxRates`, labelled with the rate's
+ * name (or `<rate>%` when the name is blank), in `allTaxRates` order. The default class has no entry (the sheet shows
+ * its own word for it). Display only: never pass it to Cart or ChargeForm `taxClasses`, whose chips would then offer
+ * override classes for custom lines.
+ */
+export function medusaTaxClassLabels(settings: StoreSettings): Array<{ id: string; label: string }> {
+  const remaining = new Set(Object.keys(settings.taxRatesPpm));
+  const labels: Array<{ id: string; label: string }> = [];
+  for (const rate of settings.allTaxRates ?? []) {
+    const id = OVERRIDE_PREFIX + rate.id;
+    if (remaining.delete(id)) labels.push({ id, label: rate.name.trim() || `${rate.rate}%` });
+  }
+  return labels;
+}
+
 /** taxRatesPpm entries for a country tax region's override rates, in the region's list order. */
 export function overrideTaxRatesPpm(rates: ReadonlyArray<{ id: string; rate: number | null; rules?: { reference: string; reference_id: string }[] }>): Record<string, number> {
   const entries: Record<string, number> = {};

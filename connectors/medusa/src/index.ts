@@ -205,7 +205,7 @@ export { medusaProductReplication } from './replication/products';
 export { createMedusaVariantFeedReplication } from './replication/variant-feed';
 export { medusaStockReconcile } from './reconcile/stock';
 export { medusaStoreSettings } from './store-settings';
-export { hydrateMedusaTaxOverrides } from './tax-overrides';
+export { hydrateMedusaTaxOverrides, medusaTaxClassLabels } from './tax-overrides';
 export { medusaOrderEdit } from './order-edit';
 export { searchMedusaCustomers, searchMedusaCustomersPage, createMedusaCustomer, getMedusaCustomer, updateMedusaCustomer, toCustomer } from './customers';
 export {
