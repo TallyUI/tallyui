@@ -263,11 +263,11 @@ describe('ProductEditSheet', () => {
   }, 20_000);
 
   const classes = [{ id: '2', label: 'Reduced rate' }, { id: '5', label: 'Zero rate' }];
-  function renderTax(cls: string | undefined, status: 'taxable' | 'none', taxClasses?: typeof classes) {
+  function renderTax(cls: string | undefined | (() => string | undefined), status: 'taxable' | 'none', taxClasses?: typeof classes) {
     const { edit } = fakeController();
     render(<ConnectorProvider connector={medusaConnector} traitContext={{ currency: 'EUR' }}>
       <ProductEditSheet doc={doc} edit={edit} open onOpenChange={vi.fn()} taxClasses={taxClasses}
-        traits={{ ...medusaProductTraits, getTaxClass: () => cls, getTaxStatus: () => status }} />
+        traits={{ ...medusaProductTraits, getTaxClass: typeof cls === 'function' ? cls : () => cls, getTaxStatus: () => status }} />
       <PortalHost />
     </ConnectorProvider>);
   }
@@ -283,4 +283,10 @@ describe('ProductEditSheet', () => {
       renderTax(cls, status, classes);
       expect(byId('readonly-tax').textContent).toBe(expected);
     });
+
+  it('ES18 shows Unknown when getTaxClass throws and keeps the sheet', () => {
+    renderTax(() => { throw new Error('incomplete tax override index'); }, 'taxable');
+    expect(byId('readonly-tax').textContent).toBe('Unknown');
+    expect(byId('readonly-barcode')).toBeTruthy();
+  });
 });

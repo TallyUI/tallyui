@@ -1222,6 +1222,7 @@
 	"product_edit.status_confirm_description": "Saving “{label}” removes {name} from the till's product list at the next sync. Cashiers cannot sell it until its status changes back in the store.",
 	"product_edit.status_confirm_title": "Take this product off the till?",
 	"product_edit.tax": "Tax",
+	"product_edit.tax_unknown": "Unknown",
 	"product_edit.title": "Edit {name}",
 	"product_edit.value": "Value",
 	"product_edit.variations": "Variations",
