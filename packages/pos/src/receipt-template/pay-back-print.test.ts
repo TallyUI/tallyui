@@ -107,7 +107,7 @@ function roundedPayBackDraft(): Order {
   const builder = createOrderBuilder({ currency: 'USD', taxContext: { getTaxRatePpm: () => 0, pricesIncludeTax: false } });
   builder.addLine({ productId: 'keep', name: 'Keep', unitPrice: { amount: 70, currency: 'USD' } });
   const removed = builder.addLine({ productId: 'gone', name: 'Gone', unitPrice: { amount: 130, currency: 'USD' } });
-  const payment = { method: 'cash', amountMinor: 100, sessionId: 's-1', reopened: true };
+  const payment = { method: 'cash', amountMinor: 100, sessionId: 's-1', reopened: true } as const;
   builder.addPayment(payment);
   builder.addPayment(payment);
   builder.removeItem(removed);
