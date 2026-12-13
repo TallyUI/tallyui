@@ -1,4 +1,4 @@
-import type { CommandError, OrderRefundEnvelope, OrderRefundResult } from '@tallyui/core';
+import type { CommandError, OrderRefundEnvelope, OrderRefundResult, OrderRefundWire } from '@tallyui/core';
 import { addRxPlugin, type RxCollection, type RxCollectionCreator, type RxJsonSchema } from 'rxdb';
 import { RxDBMigrationSchemaPlugin } from 'rxdb/plugins/migration-schema';
 import type { PosRefundTax } from './refund-tax';
@@ -6,7 +6,8 @@ import type { PosRefundTax } from './refund-tax';
 export type PosRefundStatus = 'pending' | 'applied' | 'rejected' | 'unsent';
 export interface PosRefund {
   id: string; commandId: string; orderId: string; sessionId: string; registerId: string;
-  envelope: OrderRefundEnvelope;
+  /** The ISO envelope every reader uses, plus the connector's wire payload when there is one (sent, never read). */
+  envelope: OrderRefundEnvelope & { wire?: OrderRefundWire };
   status: PosRefundStatus;
   result?: OrderRefundResult;
   duplicate?: boolean;

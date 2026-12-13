@@ -118,8 +118,12 @@ export function RefundForm({
   const remainderMinor = emptiesLines && ownPaymentOnly && Number.isSafeInteger(remainderShareMinor) ? remainderShareMinor : 0;
   const shippingMinor = refundableShippingMinor > 0 ? parseAmount(shippingText, currency, false, format) : 0;
   const adjustmentMinor = parseAmount(adjustmentText, currency, true, format);
-  const totalMinor = typeof shippingMinor === 'number' && typeof adjustmentMinor === 'number'
+  let totalMinor = typeof shippingMinor === 'number' && typeof adjustmentMinor === 'number'
     ? priced.totalMinor + shippingMinor + adjustmentMinor + roundingShareMinor + remainderMinor : undefined;
+  const remaining = orderTotalMinor - refundedMinor;
+  // The order total is what the store holds; line figures rounded to the currency can add to a minor unit more per line (#2331).
+  if (typeof totalMinor === 'number' && emptiesLines && shippingMinor === refundableShippingMinor && adjustmentMinor === 0
+    && totalMinor > remaining && totalMinor - remaining <= priced.lines.length) totalMinor = remaining;
   const destination = ownPaymentOnly ? 'original_method' : originalMethod?.available ? (picked ?? 'original_method') : 'cash';
   const cashStep = destination === 'cash' && Number.isInteger(cashIncrementMinor) && cashIncrementMinor! > 1 && typeof totalMinor === 'number' && totalMinor > 0 && totalMinor % cashIncrementMinor! !== 0;
   const invalid = ownPaymentOnly && cashRoundingMinor !== 0 ? t('refund_form.invalid_cash_rounding')

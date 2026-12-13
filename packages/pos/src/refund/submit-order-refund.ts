@@ -1,4 +1,4 @@
-import type { OrderRefundEnvelope } from '@tallyui/core';
+import type { OrderRefundEnvelope, OrderRefundWire } from '@tallyui/core';
 import { RxError } from 'rxdb';
 import type { CommandTransport } from '../outbox/types';
 import type { PosRefund, PosRefundCollection } from './pos-refund';
@@ -22,6 +22,9 @@ const inFlight = new WeakMap<PosRefundCollection, Map<string, Promise<unknown>>>
 export async function submitOrderRefund(args: {
   refunds: PosRefundCollection; transport: CommandTransport<OrderRefundEnvelope>;
   envelope: OrderRefundEnvelope; now?: () => string;
+  /** The connector's store-unit payload, built once when the command is built (e.g. vendureRefundToStore).
+   * Stored with the first write of this command id and never replaced; every send of this id, a resend after a restart included, sends the stored one. Never rebuild it on a resend. */
+  wire?: OrderRefundWire;
   /** The refund's tax by rate (refundTaxOf), recorded when an attempt is first written: a resend of the same envelope keeps it, a new envelope replaces it (ADR-097). */
   tax?: PosRefundTax;
   /** The register session open now. Pass it, so that an answer landing after the refund's own session closed counts on the session that hands the money over (#1537). */
@@ -40,12 +43,13 @@ export async function submitOrderRefund(args: {
   }
 }
 
-async function submitOnce({ refunds, transport, envelope, tax, openSessionId, now = () => new Date().toISOString() }: {
+async function submitOnce({ refunds, transport, envelope, wire, tax, openSessionId, now = () => new Date().toISOString() }: {
   refunds: PosRefundCollection; transport: CommandTransport<OrderRefundEnvelope>;
-  envelope: OrderRefundEnvelope; now?: () => string; tax?: PosRefundTax;
+  envelope: OrderRefundEnvelope & { wire?: OrderRefundWire }; wire?: OrderRefundWire; now?: () => string; tax?: PosRefundTax;
   openSessionId?: () => string | undefined | Promise<string | undefined>;
 }): Promise<{ outcome: OrderRefundOutcome; record: PosRefund }> {
   const id = envelope.payload.clientRefundId;
+  const stored = wire !== undefined ? { ...envelope, wire } : envelope;
   // The record may already be held by the store unless this call wrote its pending attempt (#1285).
   let mayBeHeld = true;
   let doc = await refunds.findOne(id).exec();
@@ -54,7 +58,7 @@ async function submitOnce({ refunds, transport, envelope, tax, openSessionId, no
     const { orderId, sessionId, registerId } = envelope.payload;
     try {
       doc = await refunds.insert({
-        id, commandId: envelope.id, orderId, sessionId, registerId, envelope,
+        id, commandId: envelope.id, orderId, sessionId, registerId, envelope: stored,
         status: 'pending', createdAt: at, updatedAt: at, ...(tax ? { tax } : {}),
       });
       mayBeHeld = false;
@@ -88,18 +92,24 @@ async function submitOnce({ refunds, transport, envelope, tax, openSessionId, no
       record = doc.toJSON() as PosRefund;
       continue;
     }
-    doc = await doc.incrementalModify((stored) => {
+    doc = await doc.incrementalModify((previous) => {
       mayBeHeld = true;
-      if (stored.status !== 'rejected' && stored.status !== 'unsent') return stored;
-      const { result, duplicate, error, tax: staleTax, ...rest } = stored;
+      if (previous.status !== 'rejected' && previous.status !== 'unsent') return previous;
+      const { result, duplicate, error, tax: staleTax, ...rest } = previous;
       void staleTax;
       mayBeHeld = false;
-      return { ...rest, ...(tax ? { tax } : {}), commandId: envelope.id, envelope, status: 'pending', updatedAt: now() };
+      return { ...rest, ...(tax ? { tax } : {}), commandId: envelope.id, envelope: stored, status: 'pending', updatedAt: now() };
     });
     record = doc.toJSON() as PosRefund;
     if (record.commandId === envelope.id) break;
   }
-  const outcome = await sendOrderRefund(transport, envelope);
+  let toSend = envelope;
+  if (record.envelope.wire !== undefined) toSend = record.envelope;
+  else if (Object.hasOwn(envelope, 'wire')) {
+    const { wire: _wire, ...bare } = envelope;
+    toSend = bare;
+  }
+  const outcome = await sendOrderRefund(transport, toSend);
   // #1537: the session open when the applied answer lands is the one whose drawer hands the money over.
   // #1537: an app's open-session lookup that throws (no session open) must not lose the store's applied answer.
   const open = outcome.kind === 'applied' && openSessionId ? await Promise.resolve().then(openSessionId).catch(() => undefined) : undefined;

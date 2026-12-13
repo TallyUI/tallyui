@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { StoreOrder, TaxRounding } from '@tallyui/core';
+import type { OrderRefundWire, StoreOrder, TaxRounding } from '@tallyui/core';
 import { createOrderBuilder } from '../order/order-builder';
 import { finalizeOrder } from '../pos-order/finalize';
 import type { PosOrder } from '../pos-order/types';
@@ -354,7 +354,7 @@ it("a store order's unpaid remainder follows needsPayment", () => {
   expect(taken({ ...storeOrder, needsPayment: true })).toBe(1540);
 });
 
-it('maps only an applied PosRefund, dated when it was made', () => {
+it.each(['no wire', 'A-wire'])('%s: maps only an applied PosRefund, dated when it was made', (mode) => {
   const refund: PosRefund = {
     id: 'r1', commandId: 'cmd1', orderId: 'o1', sessionId: 's1', registerId: 't1', status: 'applied',
     createdAt: '2026-11-04T09:00:00.000Z', updatedAt: '2026-11-04T10:00:00.000Z',
@@ -370,6 +370,7 @@ it('maps only an applied PosRefund, dated when it was made', () => {
   expect(reportRefundFromPosRefund(refund)).toEqual({ id: 'r1', orderId: 'o1', at: refund.envelope.payload.createdAt, amountMinor: 450, reason: 'Return' });
   for (const status of ['pending', 'rejected', 'unsent'] as const) expect(reportRefundFromPosRefund({ ...refund, status })).toBeUndefined();
   const { result: _result, ...withoutResult } = refund;
+  if (mode === 'A-wire') withoutResult.envelope = { ...refund.envelope, wire: { totalMinor: 50000 } as unknown as OrderRefundWire };
   expect(reportRefundFromPosRefund({ ...withoutResult, status: 'pending', error: {
     code: 'needs_admin', message: 'Ask a manager.', data: { reason: 'session_closed', at: refund.updatedAt },
   } })).toBeUndefined();
