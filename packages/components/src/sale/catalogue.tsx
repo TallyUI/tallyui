@@ -707,8 +707,11 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
       const affixed = code !== draft.trim();
       const showCode = () => { clearTimeout(pendingQuery.current); setDraft(code); setQuery(code); reportQuery(code); onQueryChange?.(code); };
       if (minCodeLength && code.length < minCodeLength) { if (affixed) showCode(); return; }
-      const entry = findEntryByCode(scannable, code) ?? findEntryByCode(entries, code);
-      if (entry) { clearTimeout(pendingQuery.current); select(entry); setDraft(''); setQuery(''); reportQuery(''); onQueryChange?.(''); }
+      const match = findEntryByCode(scannable, code);
+      const entry = match ?? findEntryByCode(entries, code);
+      if (entry) { clearTimeout(pendingQuery.current);
+        if (match) select(match); else { closePicker(); setChooserId(null); onSelect(entry); }
+        setDraft(''); setQuery(''); reportQuery(''); onQueryChange?.(''); }
       else { if (affixed) showCode(); if (code) onCodeMiss?.(code); }
     }} />;
   const levelItems = level && results.length > 0 ? [LEVEL_PARENT, ...results] : results;

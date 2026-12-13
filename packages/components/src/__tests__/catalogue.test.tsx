@@ -731,7 +731,7 @@ describe('code scan of an unsellable product', { timeout: 20_000 }, () => {
     expect(input.value).toBe('');
   });
 
-  it('selects an unpriced variant by barcode when its sibling has a price', () => {
+  it('selects an unpriced variant of a sellable product by barcode (the cart refuses it)', () => {
     const product = { id: 'pp', title: 'Partly priced', status: 'published', variants: [
       { ...variant, id: 'pp-a', barcode: 'PP-A' }, { ...variant, id: 'pp-b', barcode: 'PP-B', calculated_price: null },
     ] };
@@ -1353,6 +1353,19 @@ describe('Catalogue Any picks (#495)', () => {
     fireEvent.click(picker.getByRole('button', { name: 'Cancel' }));
     expect(screen.queryByLabelText('Choose options')).toBeNull();
     expect(onSelect).not.toHaveBeenCalled();
+  });
+
+  it('sends a recognised draft straight to onSelect without opening the picker', () => {
+    const product = { ...tee(), status: 'draft' };
+    const variant = wooProductTraits.getVariants!(product, { currency: 'EUR' })[0];
+    const onSelect = vi.fn();
+    render(<Catalogue products={[product]} traits={wooProductTraits} currency="EUR" onSelect={onSelect}
+      lastSyncedAt={null} pickAnyOptions />);
+    const input = screen.getByPlaceholderText('Search or scan barcode / SKU');
+    fireEvent.change(input, { target: { value: 'TEE-BLACK' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(onSelect).toHaveBeenCalledExactlyOnceWith({ product, variant });
+    expect(screen.queryByLabelText('Choose options')).toBeNull();
   });
 
   it('opens the picker from a scanned code too', () => {

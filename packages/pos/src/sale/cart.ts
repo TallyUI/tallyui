@@ -7,6 +7,12 @@ export class CartError extends Error {}
 
 /** The CartError message from addEntryToCart when traits.isSellable rejects the product or the variant has no price in the sale currency. */
 export const NOT_FOR_SALE = 'Not for sale at this till';
+/** Returns the price in the sale currency, or throws if the entry is not for sale. */
+export function assertForSale<Doc>(entry: CatalogueEntry<Doc>, traits: ProductTraits<Doc>, currency: string) {
+  const resolved = resolvePrice(entry.variant.prices, currency);
+  if (!traits.isSellable(entry.product) || !resolved) throw new CartError(NOT_FOR_SALE);
+  return resolved;
+}
 
 // Separators a connector puts between a product name and the rest of a variant's full name.
 const SEPARATORS = /^[\s\-–—·:/,]+/;
@@ -28,8 +34,7 @@ export function entryLineName<Doc>(entry: CatalogueEntry<Doc>, traits: ProductTr
 export function addEntryToCart<Doc>(builder: OrderBuilder, entry: CatalogueEntry<Doc>,
   traits: ProductTraits<Doc>, currency: string, stockPoolId?: string): string {
   const { product, variant } = entry;
-  const resolved = resolvePrice(variant.prices, currency);
-  if (!traits.isSellable(product) || !resolved) throw new CartError(NOT_FOR_SALE);
+  const resolved = assertForSale(entry, traits, currency);
   const picks = entry.picks ?? {};
   const groups = Object.keys(picks).length ? traits.getVariantOptions?.(product) ?? [] : [];
   // Only a local group (no id) the variant leaves as "Any" can be picked, and only with one of its values (#495).
