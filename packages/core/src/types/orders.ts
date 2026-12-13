@@ -67,6 +67,8 @@ export interface StoreOrderRefundLine { /** A `StoreOrderLine.id` of the same or
 /** A refund the store already recorded against the order. */
 export interface StoreOrderRefund {
   id: string; /** Positive. */ amountMinor: number; reason?: string;
+  /** When the store recorded the refund: ISO 8601, UTC, with a `Z`. Absent when the store's order read gives no readable date (WooCommerce's order read has none). */
+  refundedAt?: string;
   /** The lines this refund paid back, when the store records them; absent when it cannot say (#1324). A line is on the store refund that paid it back and never repeated on another: a till refund split over tenders is one store refund. When an order's refunds together name more of a line than was ordered, none of them carry lines. */
   lines?: StoreOrderRefundLine[];
 }

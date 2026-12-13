@@ -51,8 +51,8 @@ const tillOrder: StoreOrder = {
   totalMinor: 11280,
   payments: [{ id: 'pay_01M7TS2D7ZNGSWY0F0X1HP55M8', method: 'pp_system_default', amountMinor: 11280 }],
   refunds: [
-    { id: 'ref_01M7TS2QXJ9G73JM62903BWGMX', amountMinor: 500, reason: 'FIX540 partial refund' },
-    { id: 'ref_01M7TS4Z49RBMAZDBWNVNZ08Q0', amountMinor: 100 },
+    { id: 'ref_01M7TS2QXJ9G73JM62903BWGMX', amountMinor: 500, reason: 'FIX540 partial refund', refundedAt: '2026-11-19T20:48:27.570Z' },
+    { id: 'ref_01M7TS4Z49RBMAZDBWNVNZ08Q0', amountMinor: 100, refundedAt: '2026-11-19T20:49:40.489Z' },
   ],
 };
 
@@ -61,6 +61,22 @@ describe('Medusa order history', () => {
 
   it('maps a recorded till order', () => {
     expect(toMedusaStoreOrder(L[0])).toStrictEqual(tillOrder);
+  });
+
+  it('RA1: a refund without a readable created_at has no refundedAt', () => {
+    const raw = structuredClone(L[0]);
+    const refunds: { created_at?: string }[] = raw.payment_collections[1]!.payments[0]!.refunds;
+    delete refunds[0]!.created_at;
+    refunds[1]!.created_at = 'nope';
+    const mapped = toMedusaStoreOrder(raw).refunds;
+    expect(mapped).toMatchObject(tillOrder.refunds.map(({ id, amountMinor }) => ({ id, amountMinor })));
+    for (const refund of mapped) expect(refund).not.toHaveProperty('refundedAt');
+  });
+
+  it('RA2: a created_at with an offset reads as UTC', () => {
+    const raw = structuredClone(L[0]);
+    raw.payment_collections[1]!.payments[0]!.refunds[0]!.created_at = '2026-11-19T22:48:27.570+02:00';
+    expect(toMedusaStoreOrder(raw).refunds[0]!.refundedAt).toBe('2026-11-19T20:48:27.570Z');
   });
 
   it('maps the detail order', () => {
@@ -469,7 +485,7 @@ describe('refund lines (#1324)', () => {
     const body = { orders: [{ id: L[1].id, refunds: [{ id: refundId, amountMinor: 500, lines: [line] }] }] };
     vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(adminOf(L[0])).mockResolvedValueOnce(adminOf(other)).mockResolvedValueOnce(plugin(body));
     const [first, second] = await getOrders(ctx6, [L[0].id, L[1].id]);
-    expect(second!.refunds).toStrictEqual([{ id: refundId, amountMinor: 500, reason: 'FIX540 partial refund', lines: [line] }]);
+    expect(second!.refunds).toStrictEqual([{ id: refundId, amountMinor: 500, reason: 'FIX540 partial refund', refundedAt: '2026-11-19T20:48:27.570Z', lines: [line] }]);
     expect(first!.refunds.find((refund) => refund.id === refundId)).not.toHaveProperty('lines');
   });
 

@@ -3,6 +3,7 @@ import { getVendureOrder, listVendureOrderDetails, type VendureOrder } from './o
 import { DEFAULT_VENDURE_MONEY_PRECISION, vendureIsoMinor } from './money-precision';
 
 const nonEmpty = (value: unknown) => (typeof value === 'string' && value.length > 0 ? value : undefined);
+const refundDate = (value: unknown) => typeof value === 'string' && Number.isFinite(Date.parse(value)) ? { refundedAt: new Date(value).toISOString() } : {};
 // Payments that took no money.
 const UNPAID_PAYMENT_STATES = ['Declined', 'Error', 'Cancelled'];
 
@@ -74,7 +75,7 @@ export function toVendureStoreOrder(order: VendureOrder, pricesIncludeTax: boole
     payments: (order.payments ?? []).filter((p) => !UNPAID_PAYMENT_STATES.includes(p.state)).map((p) => ({ method: p.method, amountMinor: rescale(p.amount) })),
     refunds: (order.payments ?? []).flatMap((p) => p.refunds).filter((r) => r.state !== 'Failed').map((r) => {
       const reason = nonEmpty(r.reason);
-      return { id: r.id, amountMinor: rescale(r.total), ...(reason ? { reason } : {}) };
+      return { id: r.id, amountMinor: rescale(r.total), ...(reason ? { reason } : {}), ...refundDate(r.createdAt) };
     }),
   };
 }

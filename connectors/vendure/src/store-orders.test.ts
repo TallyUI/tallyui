@@ -55,7 +55,7 @@ const fixture: VendureOrder = {
     id: 'payment-1', method: 'cash', amount: 1500, state: 'Settled', transactionId: '',
     createdAt: '2026-01-02T10:00:00.000Z', metadata: {},
     refunds: [
-      { id: 'refund-1', total: 600, items: 600, shipping: 0, adjustment: 0, state: 'Settled', reason: 'Return', metadata: {}, lines: [{ orderLineId: 'line-1', quantity: 1 }] },
+      { id: 'refund-1', createdAt: '2026-01-02T11:00:00.000Z', total: 600, items: 600, shipping: 0, adjustment: 0, state: 'Settled', reason: 'Return', metadata: {}, lines: [{ orderLineId: 'line-1', quantity: 1 }] },
       { id: 'refund-2', total: 120, items: 0, shipping: 120, adjustment: 0, state: 'Pending', reason: '', metadata: {}, lines: [] },
       { id: 'refund-3', total: 240, items: 240, shipping: 0, adjustment: 0, state: 'Failed', reason: 'Failed return', metadata: {}, lines: [] },
     ],
@@ -198,9 +198,17 @@ describe('Vendure store orders', () => {
       ],
       discountMinor: 400, discountTaxMinor: 80, taxMinor: 249, totalMinor: 1749,
       payments: [{ method: 'cash', amountMinor: 1500 }, { method: 'card', amountMinor: 249 }],
-      refunds: [{ id: 'refund-1', amountMinor: 600, reason: 'Return' }, { id: 'refund-2', amountMinor: 120 }],
+      refunds: [{ id: 'refund-1', amountMinor: 600, reason: 'Return', refundedAt: '2026-01-02T11:00:00.000Z' }, { id: 'refund-2', amountMinor: 120 }],
     };
     expect(toVendureStoreOrder(fixture, false)).toStrictEqual(expected);
+  });
+
+  it('RA3: a refund with an unreadable createdAt has no refundedAt', () => {
+    const order = structuredClone(fixture);
+    order.payments![0]!.refunds[0]!.createdAt = 'nope';
+    const refund = toVendureStoreOrder(order, false).refunds[0];
+    expect(refund?.id).toBe('refund-1');
+    expect(refund).not.toHaveProperty('refundedAt');
   });
 
   it('maps an order without plugin fields', () => {
@@ -229,6 +237,7 @@ describe('Vendure store orders', () => {
       skip: 0, take: 25, sort: { orderPlacedAt: 'DESC', id: 'DESC' }, filter: { orderPlacedAt: { isNull: false } },
     } });
     expect(sent.query).toContain('proratedLinePrice');
+    expect(sent.query).toMatch(/refunds \{ id createdAt /);
     expect(sent.query).toContain('tallyClientOrderId');
   });
 

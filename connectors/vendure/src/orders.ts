@@ -93,7 +93,7 @@ export interface VendureOrder extends VendureOrderSummary {
     transactionId: string;
     createdAt: string;
     metadata: unknown;
-    refunds: { id: string; total: number; items: number; shipping: number; adjustment: number; state: string; reason: string; metadata: unknown; lines: { orderLineId: string; quantity: number }[] }[];
+    refunds: { id: string; createdAt?: string; total: number; items: number; shipping: number; adjustment: number; state: string; reason: string; metadata: unknown; lines: { orderLineId: string; quantity: number }[] }[];
   }[];
   fulfillments?: { id: string; state: string; method: string; trackingCode: string }[];
   customFields?: VendureOrderSummary['customFields'] & {
@@ -124,7 +124,7 @@ const ORDER_DETAIL_FIELDS_END = `
   taxSummary { description taxRate taxBase taxTotal }
   discounts { description amount amountWithTax }
   couponCodes
-  payments { id method amount state transactionId createdAt metadata refunds { id total items shipping adjustment state reason metadata lines { orderLineId quantity } } }
+  payments { id method amount state transactionId createdAt metadata refunds { id createdAt total items shipping adjustment state reason metadata lines { orderLineId quantity } } }
   fulfillments { id state method trackingCode }
 `;
 const ORDER_DETAIL_FIELDS = `${ORDER_DETAIL_FIELDS_START}${ORDER_DETAIL_FIELDS_END}`;
