@@ -210,7 +210,7 @@ function freezeTaxExemptReason(reason: Order['taxExemptReason']): PosOrder['taxE
 
 /**
  * Turns a fully paid builder Order into a pending PosOrder without mutating it. The PosOrder holds the sent form,
- * frozen: line names and v3 discount labels are cut to PAYLOAD_STRING_MAX with NUL stripped (`cutText`), and a
+ * frozen: line names are cut to ORDER_NAME_MAX and v3 discount labels to PAYLOAD_STRING_MAX, both with NUL stripped (`cutText`), and a
  * customer email or id the shape check would refuse is left out, so `toOrderCreateEnvelope` sends it unchanged.
  */
 export function finalizeOrder(order: Order, options: FinalizeOptions = {}): PosOrder {

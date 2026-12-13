@@ -331,7 +331,7 @@ function payloadStrings(payload: Record<string, unknown>): Array<[string, string
     const items = payload[field]
     if (Array.isArray(items)) items.forEach((item, index) => {
       if (object(item)) for (const key of field === 'lines' ? ['clientLineId', 'variantId', 'title'] : ['clientPaymentId', 'method', 'reference']) {
-        found.push([item[key], `${field}[${index}].${key}`, 255])
+        found.push([item[key], `${field}[${index}].${key}`, key === 'title' ? ORDER_NAME_MAX : 255])
       }
       if (object(item) && field === 'payments') found.push([item.methodId, `payments[${index}].methodId`, 64])
     })

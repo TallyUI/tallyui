@@ -209,4 +209,12 @@ describe('custom line and charge bounds follow the core constants', () => {
     expect(payloadBoundErrors(withFields({ feeName: 'x'.repeat(ORDER_NAME_MAX + 1) })))
       .toEqual([`fees[0].name: expected at most ${ORDER_NAME_MAX} characters`])
   })
+
+  it('PB4: a catalogue line title may be ORDER_NAME_MAX long and not one more', () => {
+    const line = { ...payload.lines[0], title: 'x'.repeat(ORDER_NAME_MAX) }
+    expect(payloadBoundErrors({ ...payload, lines: [line] })).toEqual([])
+    line.title += 'x'
+    expect(payloadBoundErrors({ ...payload, lines: [line] }))
+      .toEqual([`lines[0].title: expected at most ${ORDER_NAME_MAX} characters`])
+  })
 })

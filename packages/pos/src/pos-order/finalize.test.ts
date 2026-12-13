@@ -2,7 +2,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath, URL } from 'node:url';
-import { resolveCapabilities, type CustomerTaxId, type TaxRounding } from '@tallyui/core';
+import { ORDER_NAME_MAX, resolveCapabilities, type CustomerTaxId, type TaxRounding } from '@tallyui/core';
 import { medusaAdminUserConnector } from '@tallyui/connector-medusa';
 import { couponPricingBasis, createOrderBuilder } from '../order/order-builder';
 import { taxLinesByRate } from '../tax/exact';
@@ -478,6 +478,16 @@ describe('freezeSentForm', () => {
     expect(frozen).toStrictEqual(expected);
     expect(stored).toStrictEqual(before);
     expect(freezeSentForm(frozen)).toBe(frozen);
+  });
+
+  it('FS-N1: freezeSentForm cuts a line name and a fee name to ORDER_NAME_MAX', () => {
+    const stored = finalizeOrder(discountedSale().getSnapshot(), { capabilities: { orderCreate: 3 } });
+    stored.lines[0].name = 'N'.repeat(ORDER_NAME_MAX + 5);
+    stored.fees = [{ id: 'fee_1', name: 'F'.repeat(ORDER_NAME_MAX + 5), amountMinor: 100, taxStatus: 'none',
+      taxLines: [], netMinor: 100, taxMicros: '0' }];
+    const frozen = freezeSentForm(stored);
+    expect(frozen.lines[0].name).toBe(`${'N'.repeat(ORDER_NAME_MAX - 1)}…`);
+    expect(frozen.fees?.[0].name).toBe(`${'F'.repeat(ORDER_NAME_MAX - 1)}…`);
   });
 
   it('returns the same object for an already-frozen order', () => {
