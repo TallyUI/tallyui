@@ -22,6 +22,8 @@ const unexpected = () => new CustomerServiceError('server', 'unexpected response
 const isRow = (value: unknown): value is Row => typeof value === 'object' && value !== null && !Array.isArray(value);
 const rows = (value: unknown): Row[] => (Array.isArray(value) ? value.filter(isRow) : []);
 const nonEmpty = (value: unknown) => (typeof value === 'string' && value.length > 0 ? value : undefined);
+// An unreadable refund date leaves the order readable without the timestamp.
+const refundDate = (value: unknown) => typeof value === 'string' && Number.isFinite(Date.parse(value)) ? { refundedAt: new Date(value).toISOString() } : {};
 const required = (value: unknown): string => {
   if (typeof value !== 'string' || value.length === 0) throw unexpected();
   return value;
@@ -125,7 +127,7 @@ export function toMedusaStoreOrder(raw: unknown): StoreOrder {
     }),
     refunds: payments.flatMap((payment) => rows(payment.refunds)).map((refund) => {
       const reason = nonEmpty(refund.note);
-      return { id: required(refund.id), amountMinor: Math.abs(minor(refund.amount)), ...(reason ? { reason } : {}) };
+      return { id: required(refund.id), amountMinor: Math.abs(minor(refund.amount)), ...(reason ? { reason } : {}), ...refundDate(refund.created_at) };
     }),
   };
 }
