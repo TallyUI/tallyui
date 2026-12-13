@@ -29,6 +29,8 @@ Connects to MedusaJS v2 backends via the Admin API. Fetches products with varian
 
 **Auth:** Admin API Token (Bearer)
 
+**Stock location:** pass the till's Medusa stock location to `createMedusaConnector({ stockLocationId })` (or `createMedusaAdminUserConnector`), and a variant's stock counts only that location's levels, stocked less reserved. Without it, stock sums every location. A product replicated before a connector version that reads level locations still sums until the stock reconcile next overlays it.
+
 **Built on it:** [Medusa POS](https://medusapos.com) · [live demo](https://demo.medusapos.com/demo)
 
 ### Shopify
