@@ -97,6 +97,28 @@ describe('submitOrderRefund', () => {
     expect(send.mock.calls[1][0]).toStrictEqual([{ ...nextEnvelope, payload: otherWire }]);
   });
 
+  it('W6: resubmitting an unsent command keeps and resends its first wire', async () => {
+    send.mockResolvedValueOnce({ kind: 'unauthorized' });
+    const first = await submitOrderRefund({ refunds, transport: { send }, envelope, wire });
+    expect(first.record.status).toBe('unsent');
+    const { record } = await submitOrderRefund({ refunds, transport: { send }, envelope, wire: otherWire });
+    expect(record.envelope.wire).toStrictEqual(wire);
+    const resent = send.mock.calls[1][0][0];
+    expect(JSON.stringify(resent)).toBe(JSON.stringify(send.mock.calls[0][0][0]));
+    expect(resent.payload).toStrictEqual(wire);
+  });
+
+  it('W7: resubmitting a pending command stored without a wire ignores the new wire', async () => {
+    send.mockRejectedValueOnce(new Error('network'));
+    const first = await submitOrderRefund({ refunds, transport: { send }, envelope });
+    expect(first.record.status).toBe('pending');
+    const { record } = await submitOrderRefund({ refunds, transport: { send }, envelope, wire });
+    expect(record.envelope).not.toHaveProperty('wire');
+    const resent = send.mock.calls[1][0][0];
+    expect(resent).not.toHaveProperty('wire');
+    expect(resent.payload).toStrictEqual(envelope.payload);
+  });
+
   it('A1: a submitted refund records its tax, and a resend does not rewrite it', async () => {
     const tax = { taxMinor: 100, rates: [{ code: 'GST', ratePpm: 100000, netMinor: 1000, taxMinor: 100 }] };
     send.mockResolvedValueOnce(needsAdmin).mockImplementation(async ([sent]) => ({ kind: 'results', results: [{ ...applied, id: sent.id }] }));
