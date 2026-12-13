@@ -52,4 +52,14 @@ describe('Catalogue excludes unsellable products', () => {
     expect(screen.getByTestId('category-tile-pcat_hats')).toBeTruthy();
     expect(screen.queryByTestId('category-tile-pcat_shirts')).toBeNull();
   });
+
+  it('CU7: omits a category chip when only drafts belong to it', () => {
+    const products = [
+      { ...hat, categories: [{ id: 'pcat_hats', name: 'Hats' }] },
+      { ...draft, categories: [{ id: 'pcat_shirts', name: 'Shirts' }] },
+    ];
+    render(<ConnectorProvider connector={medusaConnector}><Catalogue {...props} products={products} showCategoryNav /></ConnectorProvider>);
+    expect(screen.getByTestId('category-nav-pcat_hats')).toBeTruthy();
+    expect(screen.queryByTestId('category-nav-pcat_shirts')).toBeNull();
+  });
 });
