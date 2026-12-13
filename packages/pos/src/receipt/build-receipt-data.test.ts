@@ -109,6 +109,9 @@ describe('live receipt refund-due', () => {
   const cash = { id: 'cash', method: 'cash', amountMinor: 70, tenderedMinor: 70, changeMinor: 0, paidBackMinor: 30, paidBackKind: 'cash_returned' } as const;
   const card = { id: 'card', method: 'external', methodId: 'reader', amountMinor: 70, paidBackMinor: 30, paidBackKind: 'terminal_refund_owed' } as const;
   const zeroCash = { ...cash, amountMinor: 0, tenderedMinor: 50, changeMinor: 50 };
+  const uncut = { id: 'cash0', method: 'cash', amountMinor: 100, tenderedMinor: 120, changeMinor: 20 } as const;
+  const mixedCash = [{ ...cash, id: 'cash2', amountMinor: 20, tenderedMinor: 50, changeMinor: 30, paidBackMinor: 10 }, uncut];
+  const zeroCardAndCash: PosOrder['payments'] = [{ ...card, amountMinor: 0, paidBackMinor: 100 }, { id: 'cash3', method: 'cash', amountMinor: 50, tenderedMinor: 50, changeMinor: 0 }];
   function payBackSale(payments: PosOrder['payments']) {
     const builder = createOrderBuilder({ currency: 'USD', taxContext: { getTaxRatePpm: () => 0, pricesIncludeTax: false } });
     const totalMinor = payments.reduce((sum, leg) => sum + leg.amountMinor, 0);
@@ -127,6 +130,8 @@ describe('live receipt refund-due', () => {
     ['V5', [{ ...cash, amountMinor: 0, tenderedMinor: 0 }, card], [30, 70], 0, 30, [30, 30]],
     ['F2T', [{ ...cash, amountMinor: 20, tenderedMinor: 50, changeMinor: 30, paidBackMinor: 10 }], [50], 20, 0, [10]],
     ['F2T0', [zeroCash], [50], 20, 0, [30]],
+    ['T1 uncut change + F2T', mixedCash, [50, 120], 40, 0, [10]],
+    ['T2 card to 0 + kept cash', zeroCardAndCash, [50], 0, 100, [100]],
     ['F2T2/V26', [{ ...cash, amountMinor: 90, tenderedMinor: 90, paidBackMinor: 10 }, { ...zeroCash, id: 'cash2' }], [100, 50], 20, 0, [10, 30]],
   ])('%s: live and reprint show each payment as handed over, the original change and the separate leg cuts', (_row, payments, amounts, change, owed, cuts) => {
     const { order, stored } = payBackSale(payments);
@@ -136,6 +141,20 @@ describe('live receipt refund-due', () => {
       if (owed) expect(receipt.refundDueMinor).toBe(owed);
       else expect(receipt).not.toHaveProperty('refundDueMinor');
       expect(receipt.paidBack).toStrictEqual(cuts.map((amountMinor, index) => ({ method: payments[index].method, amountMinor, kind: payments[index].paidBackKind })));
+    }
+  });
+
+  it('T1: live and reprint preserve the original change on each cash leg', () => {
+    const { order, stored } = payBackSale(mixedCash);
+    for (const receipt of [buildReceiptData(order, config, stored), buildReceiptDataFromPosOrder(stored, config)]) {
+      expect(receipt.payments.map((leg) => leg.changeMinor)).toStrictEqual([20, 20]);
+    }
+  });
+
+  it('T2: live and reprint show only the kept cash payment', () => {
+    const { order, stored } = payBackSale(zeroCardAndCash);
+    for (const receipt of [buildReceiptData(order, config, stored), buildReceiptDataFromPosOrder(stored, config)]) {
+      expect(receipt.payments.map((leg) => leg.method)).toStrictEqual(['cash']);
     }
   });
 
