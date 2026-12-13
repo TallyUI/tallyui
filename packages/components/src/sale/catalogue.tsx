@@ -142,7 +142,7 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
   codePrefix?: string;
   /** A till's scanner setting, as v2's Barcode Scanner Suffix: removed from the end of the text before Enter's code lookup, when present there. When Enter selects nothing, the search box shows the text without them. */
   codeSuffix?: string;
-  /** Enter in the search box found no product by that barcode or SKU: called with the trimmed text less `codePrefix` / `codeSuffix`; the search then shows that code when the affixes came off, and otherwise keeps the typed text.
+  /** Enter in the search box found no sellable product (`traits.isSellable`) by that barcode or SKU: called with the trimmed text less `codePrefix` / `codeSuffix`; the search then shows that code when the affixes came off, and otherwise keeps the typed text.
    * Not called for empty text or text shorter than `minCodeLength`. Scans the app takes through useBarcodeScanner are its own. */
   onCodeMiss?: (code: string) => void;
   /** Controlled view state; changes are reported through onStateChange. */
