@@ -481,6 +481,35 @@ describe('Medusa product traits', () => {
       ] })).toEqual([{ id: 'Coffee', name: 'Coffee' }]);
     });
   });
+
+  describe('getTerms', () => {
+    const doc = { tags: [
+      { id: 'ptag_01', value: 'Organic' }, { id: 'ptag_02', value: 'Fair trade' },
+    ] };
+    const expected = [
+      { group: 'tag', groupName: 'Tag', id: 'ptag_01', name: 'Organic' },
+      { group: 'tag', groupName: 'Tag', id: 'ptag_02', name: 'Fair trade' },
+    ];
+
+    it('returns tag terms in document order', () => {
+      expect(medusaProductTraits.getTerms!(doc)).toEqual(expected);
+    });
+
+    it('returns no terms for missing or empty tags', () => {
+      expect(medusaProductTraits.getTerms!(fullProduct)).toEqual([]);
+      expect(medusaProductTraits.getTerms!({ tags: [] })).toEqual([]);
+    });
+
+    it('drops tags without values and uses the value for a null id', () => {
+      expect(medusaProductTraits.getTerms!({ tags: [
+        { id: 'ptag_01', value: '' }, { id: null, value: 'Local' }, { id: 'ptag_03' },
+      ] })).toEqual([{ group: 'tag', groupName: 'Tag', id: 'Local', name: 'Local' }]);
+    });
+
+    it('returns the same terms with a stock location', () => {
+      expect(createMedusaProductTraits('sloc_1').getTerms!(doc)).toEqual(expected);
+    });
+  });
 });
 
 describe('product-level getStock', () => {

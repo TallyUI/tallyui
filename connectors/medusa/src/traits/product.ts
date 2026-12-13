@@ -233,6 +233,14 @@ return {
   getCategories: (doc) =>
     (doc.categories ?? []).filter((cat: any) => cat.name)
       .map((cat: any) => ({ id: cat.id != null ? String(cat.id) : cat.name, name: cat.name })),
+
+  // Medusa tags are the product's terms; the collection is not synced yet (#1238).
+  getTerms: (doc) => {
+    const tags: { id?: string | number | null; value?: string | null }[] = doc.tags ?? [];
+    return tags.flatMap((tag) => tag.value ? [{
+      group: 'tag', groupName: 'Tag', id: tag.id != null ? String(tag.id) : tag.value, name: tag.value,
+    }] : []);
+  },
 };
 }
 
