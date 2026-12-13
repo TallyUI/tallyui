@@ -67,6 +67,24 @@ describe('Medusa stock at the till location', () => {
   it('LOC7: product fields carry each inventory level location ID', () => {
     expect(MEDUSA_PRODUCT_FIELDS.split(',')).toContain('+variants.inventory_items.inventory.location_levels.location_id');
   });
+
+  it('LOC9: an empty stock location sums every location', () => {
+    expect(createMedusaProductTraits('').getStock(doc)).toEqual({ status: 'in_stock', quantity: 19 });
+  });
+
+  it('LOC10: a numeric location id matches its string form', () => {
+    const inventory_items = [{ required_quantity: 1, inventory: { location_levels: [
+      { location_id: 5, stocked_quantity: 3, reserved_quantity: 0 },
+      { location_id: 6, stocked_quantity: 8, reserved_quantity: 0 },
+    ] } }];
+    expect(createMedusaProductTraits('5').getStock({ variants: [{ ...variant, inventory_items }] }))
+      .toEqual({ status: 'in_stock', quantity: 3 });
+  });
+
+  it('LOC11: an untracked variant is in stock whatever the location', () => {
+    expect(createMedusaProductTraits('sloc_none').getStock({ variants: [{ ...variant, manage_inventory: false }] }))
+      .toEqual({ status: 'in_stock' });
+  });
 });
 
 describe('Medusa isSellable / getVariantCount', () => {

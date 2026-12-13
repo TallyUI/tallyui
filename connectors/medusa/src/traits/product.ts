@@ -21,6 +21,7 @@ function productStock(variants: StockLevel[]): StockLevel {
  * and take the scarcest item. Null when neither is present.
  * With a till location, only matching levels count for items with location IDs;
  * items without location IDs still sum every level.
+ * An empty till location counts as unset.
  */
 function variantQuantity(variant: any, stockLocationId?: string): number | null {
   if (variant?.inventory_quantity != null) return variant.inventory_quantity;
@@ -30,7 +31,7 @@ function variantQuantity(variant: any, stockLocationId?: string): number | null 
   return Math.min(
     ...known.map((item) => {
       const levels: any[] = item.inventory.location_levels;
-      const counted = stockLocationId != null && levels.some((level) => level?.location_id != null)
+      const counted = stockLocationId && levels.some((level) => level?.location_id != null)
         ? levels.filter((level) => String(level?.location_id) === stockLocationId) : levels;
       const available = counted.reduce(
         (sum: number, level) =>
