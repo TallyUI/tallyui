@@ -640,7 +640,7 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
   // Where the text would say "Loading products…", v2 holds the screen in the shape of what is coming; the words stay
   // as the accessible label.
   const showLoading = isLoading && emptyCase === 'other' && !activeCategory;
-  const emptyAnnouncement = !showLoading && results.length === 0 ? emptyText : '';
+  const emptyAnnouncement = !showLoading && !atRoot && (state.view === 'table' || drillEntries.length === 0) && results.length === 0 ? emptyText : '';
   useEffect(() => {
     if (emptyAnnouncement && Platform.OS === 'ios') AccessibilityInfo.announceForAccessibility(emptyAnnouncement);
   }, [emptyAnnouncement]);
