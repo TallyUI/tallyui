@@ -34,12 +34,14 @@ export type MedusaProductCheckpoint = {
 
 // The Admin API does not compute variants.inventory_quantity (only the Store
 // API does), so fetch the inventory levels the traits sum instead.
+// The location ID lets the traits count only the till's own location.
 export const MEDUSA_PRODUCT_FIELDS = [
   '*variants',
   '*variants.prices',
   '+variants.inventory_items.required_quantity',
   '+variants.inventory_items.inventory.location_levels.stocked_quantity',
   '+variants.inventory_items.inventory.location_levels.reserved_quantity',
+  '+variants.inventory_items.inventory.location_levels.location_id',
   '*images',
   '*categories',
   '*tags',
