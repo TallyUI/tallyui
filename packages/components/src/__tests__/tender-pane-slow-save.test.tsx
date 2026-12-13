@@ -163,3 +163,22 @@ it('SS8: a stored sale offers Continue instead of the slow-save notice', { timeo
   expect(screen.getByText('This sale is stored and will be sent. Continue to the next sale.')).toBeTruthy();
   await act(async () => { save.resolve(); });
 });
+
+it('SS9: a hanging save that fails after a refused press clears the notice and offers Retry', { timeout: 20_000 }, async () => {
+  const save = hangingSave();
+  const onSaleCompleted = vi.fn<Completed>(save.onSaleCompleted).mockImplementationOnce(() => { throw new Error('first attempt failed'); });
+  start({ completeOnPaid: true }, onSaleCompleted);
+  await take();
+  await act(async () => { press('tender-complete'); });
+  await advance(2000);
+  closingByRegister.set('register-1', new Promise(() => {}) as never);
+  await act(async () => { press('tender-complete'); });
+  expect(screen.getByRole('alert').textContent).toBe('The register is closing. Wait for the close to finish, then try again.');
+  closingByRegister.delete('register-1');
+  await advance(2000);
+  expect(notice()).not.toBeNull();
+  await act(async () => { save.reject(new Error('disk full')); });
+  expect(notice()).toBeNull();
+  expect(screen.getAllByRole('alert').map((alert) => alert.textContent)).toContain('The sale could not be saved: disk full');
+  expect(screen.getByTestId('tender-complete').textContent).toBe('Retry');
+});
