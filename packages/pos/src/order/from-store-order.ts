@@ -18,7 +18,7 @@ export const STORE_ORDER_REBUILD_REFUSALS: Record<StoreOrderRebuildReason, strin
   store_id: 'The store gave no usable id for part of this order',
   refund: 'This order has a refund recorded',
   payment_record: "The till cannot read this order's payment records",
-  coupon: 'This order has a coupon the till cannot rebuild',
+  coupon: 'This order used a coupon, and the till cannot apply a coupon again when it reopens an order. Change it in the store instead.',
   discount: 'This order has a discount the till cannot rebuild',
   product: 'A line of this order has no product',
   quantity: 'A line of this order has a quantity the till cannot rebuild',

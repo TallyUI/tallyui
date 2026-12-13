@@ -43,7 +43,7 @@ const tillOrder: StoreOrder = {
   shipping: [
     { id: 'ordsm_01M7TS23XR0J1GFB0YN67ED588', name: 'Express Shipping', totalMinor: 750, taxMinor: 143, methodId: 'so_01M35QW1EZCRFSXM2S7FYABYEX' },
   ],
-  coupons: [],
+  coupons: [{ code: 'FIX540-LINE10', discountMinor: 570, discountTaxMinor: 108 }],
   taxLines: [{ label: 'FIX540 DE VAT 19%', code: 'FIX540-DE19', ratePpm: 190000, amountMinor: 1801 }],
   discountMinor: 570,
   discountTaxMinor: 108,
