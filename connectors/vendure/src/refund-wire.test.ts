@@ -76,6 +76,24 @@ it('T6: converts v2 JPY cash rounding at p2 and keeps createdAt', async () => {
   expect(wire).toMatchObject({ cashRoundingMinor: -100, createdAt: payload.createdAt });
 });
 
+it('T7: accepts the rounded JPY till share inside the per-line bound but refuses a larger gap', async () => {
+  const rawLine = { id: 'line', quantity: 5, proratedLinePriceWithTax: 320850, proratedLinePrice: 283178 };
+  const earlier = { state: 'Settled', shipping: 0, total: 64170, lines: [{ orderLineId: 'line', quantity: 1 }] };
+  const rawOrder = { ...order, lines: [rawLine], payments: [{ state: 'Settled', amount: 320850, refunds: [earlier] }] };
+  const totalMinor = vendureIsoMinor(rawLine.proratedLinePrice, jpy.precision, jpy.currency);
+  const taxMinor = vendureIsoMinor(rawLine.proratedLinePriceWithTax, jpy.precision, jpy.currency) - totalMinor;
+  expect(totalMinor).toBe(2832);
+  expect(taxMinor).toBe(377);
+  const isoLine = { id: rawLine.id, quantity: rawLine.quantity, totalMinor, taxMinor };
+  const request = { ...payload, lines: [{ ...payload.lines[0], quantity: 3 }], totalMinor: 1927 };
+  expect(priceRefund([isoLine], [earlier], request.lines).totalMinor).toBe(1927);
+
+  readOrder(rawOrder);
+  expect((await vendureRefundToStore(context, request, jpy)).totalMinor).toBe(192510);
+  readOrder(rawOrder);
+  await expect(vendureRefundToStore(context, { ...request, totalMinor: 1930 }, jpy)).rejects.toMatchObject({ field: 'totalMinor' });
+});
+
 it('R1: converts both ordered splits to the same ISO total', () => {
   const result = vendureRefundResultToIso(applied, jpy);
   expect(result.refund).toStrictEqual({ totalMinor: 200, byMethod: { cash: 100, card: 100 }, refunds: refund.refunds.map(entry => ({ ...entry, totalMinor: 100 })) });
@@ -93,6 +111,14 @@ it('R3: converts amount_mismatch data and leaves quantity_exceeds alone', () => 
   expect(vendureRefundResultToIso(result, jpy)).toStrictEqual({ ...result, error: { ...error, data: { expectedMinor: 200, serverMinor: 201, orderId: 'o' } } });
   const quantity = { ...result, error: { code: 'quantity_exceeds', message: 'Too many' } };
   expect(vendureRefundResultToIso(quantity, jpy)).toBe(quantity);
+});
+
+it('R4: converts refund entries as cumulative JPY shares', () => {
+  const refunds = ['a', 'b', 'c'].map(id => ({ id, paymentId: 'p1', totalMinor: 6650, state: 'Settled' }));
+  const result = vendureRefundResultToIso({ ...applied, refund: { totalMinor: 19950, byMethod: { cash: 19950 }, refunds } }, jpy);
+  expect(result.refund?.refunds.map(entry => entry.totalMinor)).toStrictEqual([67, 66, 67]);
+  expect(result.refund).toMatchObject({ totalMinor: 200, byMethod: { cash: 200 } });
+  expect(parseCommandResult(result)).toStrictEqual(result);
 });
 
 function mulberry32(seed: number) {

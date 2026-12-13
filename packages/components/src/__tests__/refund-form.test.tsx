@@ -154,6 +154,20 @@ describe('emptying a refund with rounded line figures', () => {
     expect(onConfirm.mock.calls[0][0].totalMinor).toBe(399);
   });
 
+  it('F-cap3: refuses an emptying refund three minor units over the remaining total for two lines', () => {
+    const { onConfirm } = renderForm({ currency: 'JPY', orderTotalMinor: 397, refundedMinor: 0, refunds: [],
+      lines: fixture.lines.map(line => ({ ...line, quantity: 1, totalMinor: 200, taxMinor: 0 })) });
+    plus('line-a');
+    plus('line-b');
+    fireEvent.change(screen.getByTestId('refund-reason'), { target: { value: 'Return' } });
+    expect(screen.getByTestId('refund-total').textContent).toBe(formatMoney({ amount: 400, currency: 'JPY' }));
+    expect(screen.getByTestId('refund-invalid').textContent).toBe(`You can refund at most ${formatMoney({ amount: 397, currency: 'JPY' })}.`);
+    const submit = screen.getByTestId('refund-submit') as HTMLButtonElement;
+    expect(submit.disabled).toBe(true);
+    fireEvent.click(submit);
+    expect(onConfirm).not.toHaveBeenCalled();
+  });
+
   it('F-cap2: does not cap an adjustment over the remaining amount', () => {
     selectBoth();
     fireEvent.change(screen.getByTestId('refund-adjustment'), { target: { value: '1' } });
