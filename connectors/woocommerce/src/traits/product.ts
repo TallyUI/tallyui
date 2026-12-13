@@ -136,4 +136,12 @@ export const wooProductTraits: ProductTraits = {
   getCategories: (doc) =>
     (doc.categories ?? []).filter((cat: any) => cat.name)
       .map((cat: any) => ({ id: cat.id != null ? String(cat.id) : cat.name, name: cat.name })),
+
+  // WooCommerce product tags are the product's terms; brands are not synced yet.
+  getTerms: (doc) => {
+    const tags: { id?: number | string | null; name?: string | null }[] = doc.tags ?? [];
+    return tags.flatMap((tag) => tag.name ? [{
+      group: 'tag', groupName: 'Tag', id: tag.id != null ? String(tag.id) : tag.name, name: tag.name,
+    }] : []);
+  },
 };
