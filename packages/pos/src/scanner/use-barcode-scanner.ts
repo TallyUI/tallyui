@@ -33,7 +33,7 @@ export interface UseBarcodeScannerOptions {
  *   const twin = retailCodeTwin(code);
  *   const entry = findEntryByCode(entries, code)
  *     ?? (twin ? entries.find(({ variant }) => variant.barcode === twin) : undefined);
- *   if (entry) addEntryToCart(builder, entry, traits, currency);
+ *   if (entry && traits.isSellable(entry.product)) addEntryToCart(builder, entry, traits, currency);
  *   else setSearchTerm(code); // searchProducts returns just the exact barcode/SKU matches
  * } });
  */

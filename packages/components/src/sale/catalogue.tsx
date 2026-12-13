@@ -328,7 +328,7 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
   // Idempotent (the adapter's overlay returns just the fields the stock map sets), so an app that already
   // merges the overlay itself keeps working, and can drop its own merge.
   const overlaid = useStockOverlaid(products) as Doc[];
-  // ProductGrid and ProductTable hide unsellable products, so Catalogue counts what they draw. Code scans and the drill keep the full list.
+  // ProductGrid and ProductTable hide unsellable products, so Catalogue counts what they draw. The drill keeps the full list.
   const shown = useMemo(() => overlaid.filter((doc) => traits.isSellable(doc)), [overlaid, traits]);
   const categoryList = useMemo(() => categories ?? listCategories(shown, traits), [categories, shown, traits]);
   const counts = useMemo(() => {
@@ -705,7 +705,7 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
       const showCode = () => { clearTimeout(pendingQuery.current); setDraft(code); setQuery(code); reportQuery(code); onQueryChange?.(code); };
       if (minCodeLength && code.length < minCodeLength) { if (affixed) showCode(); return; }
       const entry = findEntryByCode(entries, code);
-      if (entry) { clearTimeout(pendingQuery.current); select(entry); setDraft(''); setQuery(''); reportQuery(''); onQueryChange?.(''); }
+      if (entry && traits.isSellable(entry.product)) { clearTimeout(pendingQuery.current); select(entry); setDraft(''); setQuery(''); reportQuery(''); onQueryChange?.(''); }
       else { if (affixed) showCode(); if (code) onCodeMiss?.(code); }
     }} />;
   const levelItems = level && results.length > 0 ? [LEVEL_PARENT, ...results] : results;
