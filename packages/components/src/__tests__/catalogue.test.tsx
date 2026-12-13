@@ -689,25 +689,25 @@ describe('code scan of an unsellable product', { timeout: 20_000 }, () => {
   it.each([
     { code: 'DRAFT-001', product: draft },
     { code: 'NOPRICE-1', product: noPrice },
-  ])('reports $code as a miss and keeps the code in the input', ({ code, product }) => {
+  ])('hands the recognised code $code to onSelect', ({ code, product }) => {
     const onCodeMiss = vi.fn();
     const { input, onSelect } = mount([product], null, null, undefined, undefined, onCodeMiss);
     fireEvent.change(input, { target: { value: code } });
     expect(() => fireEvent.keyDown(input, { key: 'Enter' })).not.toThrow();
-    expect(onCodeMiss).toHaveBeenCalledExactlyOnceWith(code);
-    expect(onSelect).not.toHaveBeenCalled();
-    expect(input.value).toBe(code);
+    expect(onSelect).toHaveBeenCalledExactlyOnceWith({ product, variant: traits.getVariants!(product)[0] });
+    expect(onCodeMiss).not.toHaveBeenCalled();
+    expect(input.value).toBe('');
   });
 
-  it('reports the SKU of a draft Woo simple product as a miss', () => {
+  it('hands the SKU of a draft Woo simple product to onSelect', () => {
     const product = { id: 1, name: 'Draft', type: 'simple', status: 'draft', sku: 'WOO-DRAFT', regular_price: '5', stock_status: 'instock' };
     const onSelect = vi.fn(), onCodeMiss = vi.fn();
     render(<Catalogue products={[product]} traits={wooProductTraits} currency="EUR" onSelect={onSelect} onCodeMiss={onCodeMiss} lastSyncedAt={null} />);
     const input = screen.getByPlaceholderText('Search or scan barcode / SKU');
     fireEvent.change(input, { target: { value: 'WOO-DRAFT' } });
     fireEvent.keyDown(input, { key: 'Enter' });
-    expect(onCodeMiss).toHaveBeenCalledExactlyOnceWith('WOO-DRAFT');
-    expect(onSelect).not.toHaveBeenCalled();
+    expect(onSelect).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ product }));
+    expect(onCodeMiss).not.toHaveBeenCalled();
   });
 
   it('selects a published Medusa product even when stock is zero', () => {
@@ -721,14 +721,26 @@ describe('code scan of an unsellable product', { timeout: 20_000 }, () => {
     expect(onCodeMiss).not.toHaveBeenCalled();
   });
 
-  it('reports and shows the stripped barcode of a draft product', () => {
+  it('selects a draft product by its stripped barcode', () => {
     const onCodeMiss = vi.fn();
     const { input, onSelect } = mount([draft], null, null, undefined, undefined, onCodeMiss, { codePrefix: '[', codeSuffix: ']' });
     fireEvent.change(input, { target: { value: '[DRAFT-001]' } });
     fireEvent.keyDown(input, { key: 'Enter' });
-    expect(onCodeMiss).toHaveBeenCalledExactlyOnceWith('DRAFT-001');
-    expect(onSelect).not.toHaveBeenCalled();
-    expect(input.value).toBe('DRAFT-001');
+    expect(onSelect).toHaveBeenCalledExactlyOnceWith({ product: draft, variant: traits.getVariants!(draft)[0] });
+    expect(onCodeMiss).not.toHaveBeenCalled();
+    expect(input.value).toBe('');
+  });
+
+  it('selects an unpriced variant by barcode when its sibling has a price', () => {
+    const product = { id: 'pp', title: 'Partly priced', status: 'published', variants: [
+      { ...variant, id: 'pp-a', barcode: 'PP-A' }, { ...variant, id: 'pp-b', barcode: 'PP-B', calculated_price: null },
+    ] };
+    const onCodeMiss = vi.fn();
+    const { input, onSelect } = mount([product], null, null, undefined, undefined, onCodeMiss);
+    fireEvent.change(input, { target: { value: 'PP-B' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(onSelect).toHaveBeenCalledExactlyOnceWith({ product, variant: traits.getVariants!(product)[1] });
+    expect(onCodeMiss).not.toHaveBeenCalled();
   });
 
   it('SU6: selects the published product when a draft with the same barcode comes first', () => {
