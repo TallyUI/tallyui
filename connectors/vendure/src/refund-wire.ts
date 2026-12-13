@@ -49,8 +49,21 @@ export async function vendureRefundToStore(context: SyncContext, payload: OrderR
 
   const isoTotal = BigInt(payload.totalMinor);
   const difference = precision >= exponent ? isoTotal * BigInt(factor) - rawTotal : isoTotal - rawTotal * BigInt(factor);
-  const count = payload.lines.length + Number(fullShipping);
-  if (2n * (difference < 0n ? -difference : difference) > BigInt(count) * BigInt(factor)) {
+  const isoUnit = precision >= exponent ? BigInt(factor) : 1n;
+  const storeUnit = precision >= exponent ? 1n : BigInt(factor);
+  const bound = BigInt(payload.lines.length) * (5n * isoUnit + 2n * storeUnit) + BigInt(Number(fullShipping)) * BigInt(factor);
+  // A sanity net against scale and wrong-order errors (#2331, front desk 13 Dec 2026), not a pricing check:
+  // the wire carries the raw recompute and the store stays the authority. Derived bound, per line, between the
+  // till's ISO figure (core priceRefund on the store-orders.ts mapping) and the store's raw figure:
+  // - ISO rounding of net and of tax: the mapping's tax is rescale(gross) - rescale(net), so net + tax is one
+  //   ISO rounding of gross; times the refunded share that is at most 1/2 ISO minor (0 when the store is coarser
+  //   than ISO, where rescaling is exact).
+  // - the two half-up cumulative shares, of net and of tax: each a difference of two roundings, under 1 ISO minor.
+  // - raw to ISO: 0, because the comparison is made exactly in the finer of the two units.
+  // - the store-unit step: the plugin's cumulative share of gross (vendureLineRefundWithTax), under 1 store unit.
+  // So 5/2 ISO minor + 1 store unit per line. Full shipping keeps half a coarse unit (#2331 Q-B); partial
+  // shipping, adjustment and cash rounding are scaled exactly or refused above, so they add nothing.
+  if (2n * (difference < 0n ? -difference : difference) > bound) {
     throw new VendureRefundPrecisionError('totalMinor', 'Refund total differs from the store total by more than rounding');
   }
   return { ...payload, shippingMinor, adjustmentMinor, ...(payload.cashRoundingMinor !== undefined ? { cashRoundingMinor } : {}), totalMinor } as unknown as OrderRefundWire;

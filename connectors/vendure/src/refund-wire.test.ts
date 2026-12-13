@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { parseCommandResult, type CommandResult, type OrderRefundPayload } from '@tallyui/core';
+import { parseCommandResult, priceRefund, type CommandResult, type OrderRefundPayload } from '@tallyui/core';
 import { VendureRefundPrecisionError, vendureRefundResultToIso, vendureRefundToStore } from './index';
+import { vendureIsoMinor } from './money-precision';
 
 const context = { connectorId: 'vendure', baseUrl: 'https://vendure.test', headers: {}, signal: new AbortController().signal };
 const jpy = { precision: 2, currency: 'JPY' };
@@ -92,4 +93,63 @@ it('R3: converts amount_mismatch data and leaves quantity_exceeds alone', () => 
   expect(vendureRefundResultToIso(result, jpy)).toStrictEqual({ ...result, error: { ...error, data: { expectedMinor: 200, serverMinor: 201, orderId: 'o' } } });
   const quantity = { ...result, error: { code: 'quantity_exceeds', message: 'Too many' } };
   expect(vendureRefundResultToIso(quantity, jpy)).toBe(quantity);
+});
+
+function mulberry32(seed: number) {
+  return () => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let value = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    value ^= value + Math.imul(value ^ (value >>> 7), 61 | value);
+    return ((value ^ (value >>> 14)) >>> 0) / 2 ** 32;
+  };
+}
+
+it.each(['JPY', 'KWD'])('P1: %s accepts till shares but refuses scale and twin-order errors', async (currency) => {
+  const random = mulberry32(2331);
+  const integer = (min: number, max: number) => min + Math.floor(random() * (max - min + 1));
+  const iso = (raw: number) => vendureIsoMinor(raw, 2, currency);
+  for (let index = 0; index < 300; index++) {
+    const lines = Array.from({ length: integer(1, 3) }, (_, lineIndex) => {
+      const Q = integer(1, 6);
+      const r = integer(0, Q - 1);
+      const q = integer(1, Q - r);
+      const G = currency === 'JPY' ? integer(Q * 10000, Q * 1000000) : integer(Q * 10, Q * 100000);
+      const rate = [0, 50000, 80000, 100000, 150000, 200000, integer(0, 250000)][integer(0, 6)];
+      const N = Math.round(G * 1e6 / (1e6 + rate));
+      return { id: `line-${lineIndex}`, G, N, Q, r, q };
+    });
+    const S = index % 2 === 0 ? (currency === 'JPY' ? integer(100, 500000) : integer(10, 50000)) : 0;
+    const shippingMinor = iso(S);
+    const earlier = lines.filter(({ r }) => r > 0).map(({ id, r }) => ({ orderLineId: id, quantity: r }));
+    const request = lines.map(({ id, q }) => ({ orderLineId: id, quantity: q, restock: true }));
+    const rawOrder = { ...order, currencyCode: currency, shippingWithTax: S,
+      lines: lines.map(({ id, Q, G, N }) => ({ id, quantity: Q, proratedLinePriceWithTax: G, proratedLinePrice: N })),
+      payments: [{ state: 'Settled', amount: lines.reduce((sum, { G }) => sum + G, S), refunds: [{ state: 'Settled',
+        shipping: 0, total: lines.reduce((sum, { r, G, Q }) => sum + Math.round(r * G / Q), 0), lines: earlier }] }] };
+    const tillTotal = (multiple: number) => {
+      const isoLines = lines.map(({ id, Q, G, N }) => ({ id, quantity: Q, totalMinor: iso(multiple * N),
+        taxMinor: iso(multiple * G) - iso(multiple * N) }));
+      return priceRefund(isoLines, [{ lines: earlier }], request).totalMinor + shippingMinor;
+    };
+    const rawTotal = lines.reduce((sum, { r, q, G, Q }) => sum + Math.round((r + q) * G / Q) - Math.round(r * G / Q), S);
+    const build = (totalMinor: number) => {
+      readOrder(rawOrder);
+      return vendureRefundToStore(context, { ...payload, lines: request, shippingMinor, totalMinor }, { precision: 2, currency });
+    };
+    const message = JSON.stringify({ seed: 2331, index, currency, lines, S });
+    await expect(build(tillTotal(1)), message).resolves.toMatchObject({ totalMinor: rawTotal });
+    await expect(build(rawTotal), message).rejects.toMatchObject({ field: 'totalMinor' });
+    await expect(build(tillTotal(2)), message).rejects.toMatchObject({ field: 'totalMinor' });
+  }
+});
+
+it('P1: USD at p2 returns each payload unchanged without reading an order', async () => {
+  const random = mulberry32(2331);
+  const fetch = vi.spyOn(globalThis, 'fetch');
+  for (let index = 0; index < 50; index++) {
+    const request = { ...payload, totalMinor: Math.floor(random() * 1000000), shippingMinor: Math.floor(random() * 5000) };
+    const message = JSON.stringify({ seed: 2331, index, request });
+    await expect(vendureRefundToStore(context, request, { precision: 2, currency: 'USD' }), message).resolves.toBe(request);
+    expect(fetch, message).not.toHaveBeenCalled();
+  }
 });
