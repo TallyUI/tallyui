@@ -1,5 +1,37 @@
 # @tallyui/core
 
+## 6.29.0
+
+### Minor Changes
+
+- 652c54a: Cart and ChargeForm now cap SKUs and names at the order.create bounds by default, so a host that passes no caps can no longer let a cashier type a value the store will refuse or cut. A custom line's SKU is capped at 64 characters, a catalogue line's at 100, and any new or changed name at 255 (a longer name kept by the store still saves unchanged). A `skuMaxLength` the host passes still wins. Core exports the two new bounds as `ORDER_CUSTOM_LINE_SKU_MAX` and `ORDER_NAME_MAX`, next to `ORDER_LINE_SKU_MAX`.
+- 6e6e00b: `StoreOrderRefund` gains an optional `refundedAt`: when the store recorded the refund, as an ISO 8601 UTC instant (#1961).
+
+  | Connector   | Source of `refundedAt`                                            |
+  | ----------- | ----------------------------------------------------------------- |
+  | Medusa      | the refund's `created_at`                                         |
+  | Vendure     | the refund's `createdAt`. The order query now selects that field. |
+  | WooCommerce | not filled yet (#2352)                                            |
+
+  An unreadable date leaves the field out and never makes the order unreadable.
+
+- f8dd4c7: Vendure refunds work when the store keeps money more precisely or less precisely than the currency (JPY or KWD at the default precision 2, #2331).
+
+  - `vendureRefundToStore` builds the store-unit refund payload once, when the refund is built. It reprices lines from a fresh order read with the store's own rule, scales other amounts exactly or refuses them, and refuses a till total outside a derived rounding bound. `vendureRefundResultToIso` converts the store's answer back to ISO minor units; `VendureRefundPrecisionError` names the refused field.
+  - `submitOrderRefund` takes an optional `wire` (core type `OrderRefundWire`). It is stored once with the command and sent as the payload on every send of that command id, resends included. The stored envelope stays in ISO minor units for every reader. With no `wire` nothing changes.
+  - `RefundForm` caps the refund that empties the order at the remaining total when rounded line figures exceed it by at most one minor unit per line.
+
+### Patch Changes
+
+- ac5a659: Medusa product and product-type tax overrides now reach the till.
+
+  - `storeSettings` adds an `override:<taxRateId>` key to `taxRatesPpm` for each override rate in the store country's tax region.
+  - Each `createMedusaConnector()` instance's `getTaxClass` picks the right key for a product. A product rule beats a type rule, and ties go to Medusa's list order.
+  - A host that restores cached settings calls the new `hydrateMedusaTaxOverrides(connector, settings)`. If the overrides cannot be indexed, `getTaxClass` throws instead of charging the default rate.
+  - The region's default rate stays the default even when it carries rules.
+  - Province tax regions and shipping-option overrides are not applied yet.
+  - The static `medusaProductTraits` export has no `getTaxClass`.
+
 ## 6.28.0
 
 ## 6.27.0

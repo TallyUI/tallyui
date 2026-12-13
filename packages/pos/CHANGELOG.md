@@ -1,5 +1,32 @@
 # @tallyui/pos
 
+## 6.29.0
+
+### Minor Changes
+
+- 9d1435f: A product the channel does not sell, or a variant with no price in the sale currency, is now refused at the cart with one notice, "Not for sale at this till" (`NOT_FOR_SALE`, a `CartError` from `addEntryToCart`). This holds whether the product was scanned, tapped or found by search. It replaces the "No EUR price for …" message. It also comes before the stock refusal, so an out-of-stock draft gets this notice too. Lines already in the cart are left as they are.
+
+  Catalogue's code lookup now hands a recognised code of an unsellable product to `onSelect`, so the cashier gets that notice instead of a "not found" miss. It goes there directly, without opening the options picker first. A sellable product sharing the code still wins, and `onCodeMiss` now fires only for a code that matches no product at all.
+
+- f8dd4c7: Vendure refunds work when the store keeps money more precisely or less precisely than the currency (JPY or KWD at the default precision 2, #2331).
+
+  - `vendureRefundToStore` builds the store-unit refund payload once, when the refund is built. It reprices lines from a fresh order read with the store's own rule, scales other amounts exactly or refuses them, and refuses a till total outside a derived rounding bound. `vendureRefundResultToIso` converts the store's answer back to ISO minor units; `VendureRefundPrecisionError` names the refused field.
+  - `submitOrderRefund` takes an optional `wire` (core type `OrderRefundWire`). It is stored once with the command and sent as the payload on every send of that command id, resends included. The stored envelope stays in ISO minor units for every reader. With no `wire` nothing changes.
+  - `RefundForm` caps the refund that empties the order at the remaining total when rounded line figures exceed it by at most one minor unit per line.
+
+### Patch Changes
+
+- 8689780: Medusa store orders now list their promotion codes. `toMedusaStoreOrder` fills `coupons` from the item and shipping-method promotion adjustments (`ORDER_FIELDS` now selects `*items.adjustments` and `*shipping_methods.adjustments`), with one entry per code. Each line's discount and discount tax are shared between its codes in proportion to their amounts. An adjustment that is not tax-inclusive carries a net amount, so it is first scaled to gross by the line's own discount. The codes sum exactly to the order's `discountMinor` and `discountTaxMinor`, so a reprint lists each code with its own amount. An adjustment without a code still takes its share of the rounding but is not listed.
+
+  Reopening an order with a coupon is still refused. The refusal now tells the cashier why: the till cannot apply a coupon again when it reopens an order, so the change has to be made in the store.
+
+- c3c7a27: The Standard receipt templates (58 mm, 80 mm and HTML) print the Order row only when `order.number` is non-empty. A host can print an unpaid bill through the Standard template with a blank order number, the bill's title in `document.title` and no payments, and it prints no empty Order row. Receipts with an order number print as before (#2082).
+- Updated dependencies [ac5a659]
+- Updated dependencies [652c54a]
+- Updated dependencies [6e6e00b]
+- Updated dependencies [f8dd4c7]
+  - @tallyui/core@6.29.0
+
 ## 6.28.0
 
 ### Patch Changes

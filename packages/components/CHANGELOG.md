@@ -1,5 +1,55 @@
 # @tallyui/components
 
+## 6.29.0
+
+### Minor Changes
+
+- 652c54a: Cart and ChargeForm now cap SKUs and names at the order.create bounds by default, so a host that passes no caps can no longer let a cashier type a value the store will refuse or cut. A custom line's SKU is capped at 64 characters, a catalogue line's at 100, and any new or changed name at 255 (a longer name kept by the store still saves unchanged). A `skuMaxLength` the host passes still wins. Core exports the two new bounds as `ORDER_CUSTOM_LINE_SKU_MAX` and `ORDER_NAME_MAX`, next to `ORDER_LINE_SKU_MAX`.
+
+### Patch Changes
+
+- 6c1cf4f: Catalogue speaks its empty message to screen readers (a polite live region, `catalogue-status`), and Clear search and Clear filters return focus to the search box on the web.
+- 296e587: Catalogue's hidden empty-state status stays silent while the category tiles or an open variation drill are on screen, so a screen reader no longer hears "No products" over a screen that shows tiles.
+- 9aeb1ca: Catalogue counts only the products it can show. A search, category or filter that matches only unsellable products (for example Medusa drafts) now shows and announces its empty state. The matching count, `onResultsChange`, the product tally, and the category tiles and chips leave unsellable products out. Code scans and the variation drill are unchanged.
+- 657e171: The Reports period menu (`DateRangeMenu`) and the Orders date pill now fit on short phones.
+
+  - **Height:** at every width, each popover is capped at 92% of the window height. The presets and calendar scroll, and Done stays pinned.
+  - **Presets below 768px:** one horizontally scrolling row of chips above the calendar, replacing the stacked list. The Reports menu drops its "Date Range" heading there.
+  - **From 768px up:** the presets stay in a column beside the calendar.
+
+- f940209: `Input.Field` can shrink below its intrinsic width (`min-w-0`), so a large-font amount field (OpenRegisterCard, RegisterCount, MovementSheet's keypad entry, customer display pairing) no longer widens a narrow page.
+- 523b527: `ProductEditSheet`'s `taxClasses` doc now names Medusa's `override:<taxRateId>` keys and `medusaTaxClassLabels(settings)`, and no longer says it is always the same list `Cart` takes.
+- 57c6891: ProductEditSheet no longer crashes when the connector cannot resolve a product's tax class. The Medusa connector throws when its tax-override index is incomplete, and the Tax row now shows Unknown instead. Adding the product to a cart still fails loudly, so a wrong rate is never charged.
+- 4865d35: ProductTable and OrderTable resize handles share the `common.resize_column` label key; `pos_products.resize_column` is gone. The English text is unchanged. Hosts that translated `pos_products.resize_column` through I18nProvider `resources` move that translation to `common.resize_column`.
+- 9d1435f: A product the channel does not sell, or a variant with no price in the sale currency, is now refused at the cart with one notice, "Not for sale at this till" (`NOT_FOR_SALE`, a `CartError` from `addEntryToCart`). This holds whether the product was scanned, tapped or found by search. It replaces the "No EUR price for …" message. It also comes before the stock refusal, so an out-of-stock draft gets this notice too. Lines already in the cart are left as they are.
+
+  Catalogue's code lookup now hands a recognised code of an unsellable product to `onSelect`, so the cashier gets that notice instead of a "not found" miss. It goes there directly, without opening the options picker first. A sellable product sharing the code still wins, and `onCodeMiss` now fires only for a code that matches no product at all.
+
+- 81fa9aa: `Catalogue`: a code lookup (Enter in the search box) checks sellable products first.
+
+  - **A draft, archived or disabled product that shares a barcode or SKU** with a sellable product no longer hides it. The sellable product is selected.
+  - **Out-of-stock products** are unaffected and still scan in.
+  - **A code that matches only an unsellable product** goes to `onSelect`, and the cart refuses it with "Not for sale at this till" (see the `NOT_FOR_SALE` entry in this release). `onCodeMiss` fires only for a code that matches no product at all.
+
+- 58bf14b: `TenderPane` (and `Tender`) shows "The store isn't answering. Keep waiting." when a completion it started (Complete sale, Retry, or the `completeOnPaid` call) is still running after 4 seconds. The notice clears as soon as that completion succeeds or fails. Nothing else changes: the button, its Retry label and the save itself are unchanged.
+- f8dd4c7: Vendure refunds work when the store keeps money more precisely or less precisely than the currency (JPY or KWD at the default precision 2, #2331).
+
+  - `vendureRefundToStore` builds the store-unit refund payload once, when the refund is built. It reprices lines from a fresh order read with the store's own rule, scales other amounts exactly or refuses them, and refuses a till total outside a derived rounding bound. `vendureRefundResultToIso` converts the store's answer back to ISO minor units; `VendureRefundPrecisionError` names the refused field.
+  - `submitOrderRefund` takes an optional `wire` (core type `OrderRefundWire`). It is stored once with the command and sent as the payload on every send of that command id, resends included. The stored envelope stays in ISO minor units for every reader. With no `wire` nothing changes.
+  - `RefundForm` caps the refund that empties the order at the remaining total when rounded line figures exceed it by at most one minor unit per line.
+
+- Updated dependencies [8689780]
+- Updated dependencies [ac5a659]
+- Updated dependencies [9d1435f]
+- Updated dependencies [652c54a]
+- Updated dependencies [c3c7a27]
+- Updated dependencies [6e6e00b]
+- Updated dependencies [f8dd4c7]
+  - @tallyui/pos@6.29.0
+  - @tallyui/core@6.29.0
+  - @tallyui/primitives@6.29.0
+  - @tallyui/theme@6.29.0
+
 ## 6.28.0
 
 ### Minor Changes
