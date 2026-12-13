@@ -69,6 +69,8 @@ it('X10: restoring JSON settings on a fresh instance restores the same matches',
   for (const doc of [book, food]) {
     expect(restored.traits.product.getTaxClass!(doc)).toBe(live.traits.product.getTaxClass!(doc));
   }
+  expect(restored.traits.product.getTaxClass!(book)).toBe('override:txr_b');
+  expect(restored.traits.product.getTaxClass!(food)).toBe('override:txr_f');
 });
 
 it('X11: rehydrating without overrides clears product and type matches and incomplete state', () => {

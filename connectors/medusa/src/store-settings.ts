@@ -135,9 +135,8 @@ export const medusaStoreSettings = async (context: SyncContext, choice?: StoreSe
 
   // The country's own tax region (province_code null); a province-level one is not the store's rate.
   const countryTaxRegion = taxRegions.find((tr) => tr.province_code === null);
-  // Rates with rules are never the default; product and product-type overrides become `override:` keys.
-  const eligibleRates = (countryTaxRegion?.tax_rates ?? []).filter((r) => !r.rules || r.rules.length === 0);
-  const defaultRate = eligibleRates.find((r) => r.is_default);
+  // Medusa applies the region's default rate to every item, whatever rules it carries; product and product-type rules also make it an `override:` key at the same rate.
+  const defaultRate = (countryTaxRegion?.tax_rates ?? []).find((r) => r.is_default);
   // No tax region, or no default rate: Medusa's system provider adds no tax line, so default is 0 — never a silent guess.
   const taxRatesPpm = {
     default: defaultRate?.rate != null ? Math.round(defaultRate.rate * 10_000) : 0,

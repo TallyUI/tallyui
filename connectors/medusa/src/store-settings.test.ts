@@ -167,7 +167,7 @@ describe('medusaStoreSettings', () => {
     expect(Object.values(settings.taxRatesPpm).every(Number.isInteger)).toBe(true);
   });
 
-  it('a rate with rules is an override key, never the default', async () => {
+  it('a default rate with a product rule stays the default and is also an override key', async () => {
     mockFetch(
       store(null),
       regions([{ id: 'reg_a' }]),
@@ -177,7 +177,20 @@ describe('medusaStoreSettings', () => {
     );
 
     const settings = await medusaStoreSettings(context, { country: 'de' });
-    expect(settings.taxRatesPpm).toEqual({ default: 0, 'override:txr_r': 100000 });
+    expect(settings.taxRatesPpm).toEqual({ default: 100000, 'override:txr_r': 100000 });
+  });
+
+  it('a default rate with only a customer_group rule stays the default without an override key', async () => {
+    mockFetch(
+      store(null),
+      regions([{ id: 'reg_a' }]),
+      pricePreferences(),
+      apiKeys([{ id: 'k1' }]),
+      taxRegions([{ country_code: 'de', province_code: null, tax_rates: [{ id: 'txr_d', rate: 19, is_default: true, rules: [{ reference: 'customer_group', reference_id: 'cg_1' }] }] }]),
+    );
+
+    const settings = await medusaStoreSettings(context, { country: 'de' });
+    expect(settings.taxRatesPpm).toEqual({ default: 190000 });
   });
 
   const overrideReads = () => [store(null), regions([{ id: 'reg_a' }]), pricePreferences(), apiKeys([{ id: 'k1' }])];
