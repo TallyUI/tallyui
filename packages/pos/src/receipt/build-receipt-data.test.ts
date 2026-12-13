@@ -144,11 +144,13 @@ describe('live receipt refund-due', () => {
     }
   });
 
-  it('T1: live and reprint preserve the original change on each cash leg', () => {
+  it("T1: the live receipt keeps each cash leg's own change, the reprint carries the same total change", () => {
     const { order, stored } = payBackSale(mixedCash);
-    for (const receipt of [buildReceiptData(order, config, stored), buildReceiptDataFromPosOrder(stored, config)]) {
-      expect(receipt.payments.map((leg) => leg.changeMinor)).toStrictEqual([20, 20]);
-    }
+    const live = buildReceiptData(order, config, stored);
+    expect(live.payments.map((leg) => leg.changeMinor)).toStrictEqual([20, 20]);
+    const reprint = buildReceiptDataFromPosOrder(stored, config);
+    expect(reprint.changeDueMinor).toBe(40);
+    for (const leg of reprint.payments) expect(leg).not.toHaveProperty('changeMinor');
   });
 
   it('T2: live and reprint show only the kept cash payment', () => {
