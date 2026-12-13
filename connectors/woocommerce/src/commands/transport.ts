@@ -2,6 +2,7 @@
 import { minorUnitDigits, moneyFromDecimalString, moneyFromMajor, woocommerceTax, type CommandResult, type OrderAddress, type OrderCreateEnvelope } from '@tallyui/core';
 import { WCPOS_UUID_META_KEY } from '../replication/products';
 import { wooCashRoundingGate, wooLedgerVersion, wooMultiplePaymentsGate, wooPluginSupportsCoupons, wooTaxExemptGate } from '../store-settings';
+import { decodeHtmlEntities } from '../traits/decode-entities';
 import { createWooCall, type Answer } from './http';
 import { paymentRecordBody, wooRecordMethods, type WooRecordMethods } from './money-body';
 
@@ -89,11 +90,7 @@ function wooAnyAttributeKey(name: string): string | undefined {
 }
 
 function decodeCouponMessage(message: unknown): string {
-  const entities: Record<string, string> = { quot: '"', amp: '&', lt: '<', gt: '>', apos: "'" };
-  return stripTags(typeof message === 'string' ? message : '')
-    .replace(/&(quot|amp|lt|gt|apos|#\d+|#x[\da-f]+);/gi, (_, entity: string) => entities[entity.toLowerCase()]
-      ?? ((value: number) => value > 0x10FFFF ? _ : String.fromCodePoint(value))(
-        parseInt(entity.slice(entity[1].toLowerCase() === 'x' ? 2 : 1), entity[1].toLowerCase() === 'x' ? 16 : 10)))
+  return decodeHtmlEntities(stripTags(typeof message === 'string' ? message : ''))
     .replace(/[<>]/g, '')
     .replace(/\s+/g, ' ').trim() || 'status_400';
 }
