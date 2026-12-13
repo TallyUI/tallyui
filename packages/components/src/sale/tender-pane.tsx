@@ -190,12 +190,14 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
   const mounted = useRef(false);
   const [slow, setSlow] = useState(false);
   const saving = useRef<{ promise: Promise<void>; timer: ReturnType<typeof setTimeout> } | null>(null);
-  useLayoutEffect(() => () => { clearTimeout(saving.current?.timer); saving.current = null; }, []);
+  useLayoutEffect(() => {
+    setSlow(false);
+    return () => { clearTimeout(saving.current?.timer); saving.current = null; };
+  }, [order.id]);
+  // Tracking lives in the pane: a pane remounted during a save starts without the notice.
   const trackComplete = useCallback((complete: Sale['complete']) => {
     const promise = complete();
-    if (saving.current?.promise === promise) return;
-    clearTimeout(saving.current?.timer);
-    setSlow(false);
+    if (saving.current) return;
     saving.current = { promise, timer: setTimeout(() => setSlow(true), SLOW_SAVE_MS) };
     const settle = () => {
       if (saving.current?.promise !== promise) return;
@@ -739,7 +741,7 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
       <Text className="text-center font-semibold text-primary-foreground">{t(completeOnPaid && autoTried && sale.error ? 'tender.retry_complete' : 'tender.complete_sale')}</Text>
     </Pressable>
     {sale.error ? <Text accessibilityRole="alert" className="text-destructive">{saleErrorText(t, sale.error)}</Text> : null}
-    {slow ? <Text accessibilityRole="alert" testID="tender-slow-save" className="text-foreground">{t('tender.slow_save')}</Text> : null}
+    {slow && !sale.canContinue ? <Text accessibilityRole="alert" testID="tender-slow-save" className="text-foreground">{t('tender.slow_save')}</Text> : null}
     {sale.canContinue ? <>
       <Text className="text-foreground">{t('tender.stored_will_send')}</Text>
       <Pressable accessibilityRole="button" onPress={() => sale.continueSale()} className="rounded-md bg-primary px-4 py-3">
