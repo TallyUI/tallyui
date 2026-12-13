@@ -19,10 +19,13 @@ function amount(value: unknown): Ratio {
   return ratio(digits, 10n ** BigInt(scale));
 }
 
-function allocate(values: Ratio[], unit: bigint): bigint[] {
+function roundedTotal(values: Ratio[], unit: bigint): bigint {
+  const { n, d } = values.reduce(add, zero);
+  return (n * unit + (n < 0n ? -(d / 2n) : d / 2n)) / d;
+}
+
+function allocate(values: Ratio[], unit: bigint, target: bigint): bigint[] {
   const scaled = values.map(({ n, d }) => ratio(n * unit, d));
-  const { n, d } = scaled.reduce(add, zero);
-  const target = (n + (n < 0n ? -(d / 2n) : d / 2n)) / d;
   const floors = scaled.map(({ n, d }) => n / d - (n % d < 0n ? 1n : 0n));
   let remaining = target - floors.reduce((sum, floor) => sum + floor, 0n);
   const ranked = scaled.map(({ n, d }, index) => ({ index, n: n - floors[index]! * d, d }));
@@ -38,7 +41,9 @@ function allocate(values: Ratio[], unit: bigint): bigint[] {
   return floors;
 }
 
-/** Medusa's tax-inclusive adjustments carry gross amounts; other adjustments carry net amounts. */
+/** Medusa's tax-inclusive adjustments carry gross amounts; other adjustments carry net amounts.
+ * Net and tax are each allocated by largest remainder to the order's own rounded figures, so neither is negative.
+ * Gross per code is net + tax. */
 export function medusaCoupons(owners: readonly Record<string, unknown>[], currency: string): StoreOrder['coupons'] {
   const buckets = new Map<string, { gross: Ratio; tax: Ratio }>();
   const uncoded = { gross: zero, tax: zero };
@@ -69,9 +74,13 @@ export function medusaCoupons(owners: readonly Record<string, unknown>[], curren
   if (!buckets.size) return [];
   const ordered = [...buckets.values(), uncoded];
   const unit = 10n ** BigInt(minorUnitDigits(currency));
-  const gross = allocate(ordered.map((bucket) => bucket.gross), unit);
-  const net = allocate(ordered.map((bucket) => subtract(bucket.gross, bucket.tax)), unit);
+  const netValues = ordered.map((bucket) => subtract(bucket.gross, bucket.tax));
+  const grossTarget = roundedTotal(ordered.map((bucket) => bucket.gross), unit);
+  const netTarget = roundedTotal(netValues, unit);
+  const taxTarget = grossTarget - netTarget;
+  const net = allocate(netValues, unit, netTarget);
+  const tax = allocate(ordered.map((bucket) => bucket.tax), unit, taxTarget);
   return [...buckets.keys()].map((code, index) => ({
-    code, discountMinor: Number(net[index]!), discountTaxMinor: Number(gross[index]! - net[index]!),
+    code, discountMinor: Number(net[index]!), discountTaxMinor: Number(tax[index]!),
   }));
 }
