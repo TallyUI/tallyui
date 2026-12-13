@@ -29,7 +29,8 @@ describe('Medusa auth', () => {
   it('shares connector identity and objects with the secret-key connector', () => {
     expect(medusaAdminUserConnector.id).toBe(medusaConnector.id);
     expect(medusaAdminUserConnector.schemas).toBe(medusaConnector.schemas);
-    expect(medusaAdminUserConnector.traits).toBe(medusaConnector.traits);
+    // Product traits are per instance because each carries its own tax-override index.
+    expect(medusaAdminUserConnector.traits).not.toBe(medusaConnector.traits);
     expect(medusaAdminUserConnector.sync).toBe(medusaConnector.sync);
     // Each is built by its factory with its own reconcile feed (#307), so the replication is not shared.
     expect(medusaAdminUserConnector.replication).not.toBe(medusaConnector.replication);

@@ -1,5 +1,6 @@
 import { ConnectorUnauthorizedError, noResponse, StoreSettingsError } from '@tallyui/core';
 import type { StoreSettings, StoreSettingsChoice, StoreTaxRate, SyncContext } from '@tallyui/core';
+import { overrideTaxRatesPpm } from './tax-overrides';
 
 type Store = { id: string; default_region_id: string | null };
 type Country = { iso_2: string };
@@ -54,7 +55,7 @@ function channelName(key: ApiKey): string {
 
 /**
  * Every tax region's rates, in Medusa's order, for an app's "View all tax rates" table (#673).
- * Display only: the cart's rate stays `taxRatesPpm`. A rate with no percentage is left out.
+ * Product override rules also supply the connector's tax-override index.
  */
 async function allMedusaTaxRates(context: SyncContext): Promise<StoreTaxRate[]> {
   const rates: StoreTaxRate[] = [];
@@ -64,11 +65,11 @@ async function allMedusaTaxRates(context: SyncContext): Promise<StoreTaxRate[]> 
     const regions: TaxRegion[] = res.tax_regions ?? [];
     for (const region of regions) {
       for (const rate of region.tax_rates ?? []) {
-        if (rate.rate == null) continue;
+        if (rate.rate == null && !rate.rules?.length) continue; // Medusa charges 0% for a null rate with rules.
         rates.push({
           id: rate.id,
           name: rate.name || rate.code || rate.id,
-          rate: String(rate.rate),
+          rate: String(rate.rate ?? 0),
           // Codes as Medusa stores them (lower case); the app formats them.
           location: region.province_code !== null ? { country: region.country_code, region: region.province_code } : { country: region.country_code },
           ...(rate.rules?.length ? { rules: rate.rules.map((r) => ({ reference: r.reference, referenceId: r.reference_id })) } : {}),
@@ -112,7 +113,7 @@ export const medusaStoreSettings = async (context: SyncContext, choice?: StoreSe
   // Once the country is known, its tax region tells us the rate; ambiguity is reported below either way.
   let taxRegions: TaxRegion[] = [];
   if (countryCode !== undefined) {
-    const taxRegionsRes = await get(context, `/admin/tax-regions?country_code=${encodeURIComponent(countryCode)}&limit=1000&fields=id,country_code,province_code,*tax_rates`);
+    const taxRegionsRes = await get(context, `/admin/tax-regions?country_code=${encodeURIComponent(countryCode)}&limit=1000&fields=id,country_code,province_code,*tax_rates,*tax_rates.rules`);
     taxRegions = taxRegionsRes.tax_regions ?? [];
   }
 
@@ -134,11 +135,13 @@ export const medusaStoreSettings = async (context: SyncContext, choice?: StoreSe
 
   // The country's own tax region (province_code null); a province-level one is not the store's rate.
   const countryTaxRegion = taxRegions.find((tr) => tr.province_code === null);
-  // A rate with rules is a product/customer-specific override, not a tax class, and is never the default.
-  const eligibleRates = (countryTaxRegion?.tax_rates ?? []).filter((r) => !r.rules || r.rules.length === 0);
-  const defaultRate = eligibleRates.find((r) => r.is_default);
+  // Medusa applies the region's default rate to every item, whatever rules it carries; product and product-type rules also make it an `override:` key at the same rate.
+  const defaultRate = (countryTaxRegion?.tax_rates ?? []).find((r) => r.is_default);
   // No tax region, or no default rate: Medusa's system provider adds no tax line, so default is 0 — never a silent guess.
-  const taxRatesPpm = { default: defaultRate?.rate != null ? Math.round(defaultRate.rate * 10_000) : 0 };
+  const taxRatesPpm = {
+    default: defaultRate?.rate != null ? Math.round(defaultRate.rate * 10_000) : 0,
+    ...overrideTaxRatesPpm(countryTaxRegion?.tax_rates ?? []),
+  };
 
   // Only once every choice is made, so a choice_required path makes no extra request.
   const allTaxRates = await allMedusaTaxRates(context);

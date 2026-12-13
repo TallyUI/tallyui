@@ -3,7 +3,7 @@ import { ConnectorUnauthorizedError, StoreSettingsError } from '@tallyui/core';
 import type { SyncContext } from '@tallyui/core';
 
 import { medusaStoreSettings } from './store-settings';
-import { medusaConnector } from './index';
+import { createMedusaConnector } from './index';
 import fixture from './store-settings.fixture.json';
 
 const context: SyncContext = { connectorId: 'medusa', baseUrl: 'https://medusa.test', headers: { Authorization: 'Basic abc' } };
@@ -50,8 +50,10 @@ const requestUrls = (spy: ReturnType<typeof routeFetch>) => spy.mock.calls.map((
 describe('medusaStoreSettings', () => {
   afterEach(() => vi.restoreAllMocks());
 
-  it("is wired as the connector's storeSettings", () => {
-    expect(medusaConnector.storeSettings).toBe(medusaStoreSettings);
+  it("the connector's storeSettings wraps medusaStoreSettings", () => {
+    const { storeSettings } = createMedusaConnector();
+    expect(typeof storeSettings).toBe('function');
+    expect(storeSettings).not.toBe(medusaStoreSettings);
   });
 
   it('matches the recorded medusa-dev shape with no choice: choice_required, 7 countries and one channel', async () => {
@@ -165,15 +167,65 @@ describe('medusaStoreSettings', () => {
     expect(Object.values(settings.taxRatesPpm).every(Number.isInteger)).toBe(true);
   });
 
-  it('a rate with rules is ignored', async () => {
+  it('a default rate with a product rule stays the default and is also an override key', async () => {
     mockFetch(
       store(null),
       regions([{ id: 'reg_a' }]),
       pricePreferences(),
       apiKeys([{ id: 'k1' }]),
-      taxRegions([{ country_code: 'de', province_code: null, tax_rates: [{ rate: 10, is_default: true, rules: [{ reference: 'product' }] }] }]),
+      taxRegions([{ country_code: 'de', province_code: null, tax_rates: [{ id: 'txr_r', rate: 10, is_default: true, rules: [{ reference: 'product', reference_id: 'prod_1' }] }] }]),
     );
 
+    const settings = await medusaStoreSettings(context, { country: 'de' });
+    expect(settings.taxRatesPpm).toEqual({ default: 100000, 'override:txr_r': 100000 });
+  });
+
+  it('a default rate with only a customer_group rule stays the default without an override key', async () => {
+    mockFetch(
+      store(null),
+      regions([{ id: 'reg_a' }]),
+      pricePreferences(),
+      apiKeys([{ id: 'k1' }]),
+      taxRegions([{ country_code: 'de', province_code: null, tax_rates: [{ id: 'txr_d', rate: 19, is_default: true, rules: [{ reference: 'customer_group', reference_id: 'cg_1' }] }] }]),
+    );
+
+    const settings = await medusaStoreSettings(context, { country: 'de' });
+    expect(settings.taxRatesPpm).toEqual({ default: 190000 });
+  });
+
+  const overrideReads = () => [store(null), regions([{ id: 'reg_a' }]), pricePreferences(), apiKeys([{ id: 'k1' }])];
+  const bookRate = { id: 'txr_b', rate: 7, rules: [{ reference: 'product', reference_id: 'prod_book' }] };
+
+  it('S-O1: country product and product-type overrides follow the default in list order, not as custom-line classes', async () => {
+    mockFetch(...overrideReads(), taxRegions([{ country_code: 'de', province_code: null, tax_rates: [
+      { id: 'txr_de', rate: 19, is_default: true }, bookRate,
+      { id: 'txr_f', rate: 5, rules: [{ reference: 'product_type', reference_id: 'ptyp_food' }] },
+    ] }]));
+
+    const settings = await medusaStoreSettings(context, { country: 'de' });
+    expect(settings.taxRatesPpm).toEqual({ default: 190000, 'override:txr_b': 70000, 'override:txr_f': 50000 });
+    expect(Object.keys(settings.taxRatesPpm)).toEqual(['default', 'override:txr_b', 'override:txr_f']);
+    expect(settings.taxClasses).toBeUndefined();
+  });
+
+  it('S-O2: a null override rate is zero in both settings representations', async () => {
+    const list = [{ country_code: 'de', province_code: null, tax_rates: [{ ...bookRate, rate: null }] }];
+    routeFetch([...overrideReads(), taxRegions(list)], [taxRegions(list)]);
+    const settings = await medusaStoreSettings(context, { country: 'de' });
+    expect(settings.taxRatesPpm).toEqual({ default: 0, 'override:txr_b': 0 });
+    expect(settings.allTaxRates).toMatchObject([{ id: 'txr_b', rate: '0' }]);
+  });
+
+  it('S-O3: a rate with only a shipping-option rule gives no override key', async () => {
+    mockFetch(...overrideReads(), taxRegions([{ country_code: 'de', province_code: null, tax_rates: [
+      { id: 'txr_s', rate: 5, rules: [{ reference: 'shipping_option', reference_id: 'so_1' }] },
+    ] }]));
+    const settings = await medusaStoreSettings(context, { country: 'de' });
+    expect(settings.taxRatesPpm).toEqual({ default: 0 });
+  });
+
+  it('S-O4: a province product rule gives no override key', async () => {
+    mockFetch(...overrideReads(), taxRegions([{ country_code: 'de', province_code: 'BY', tax_rates: [bookRate] }]));
     const settings = await medusaStoreSettings(context, { country: 'de' });
     expect(settings.taxRatesPpm).toEqual({ default: 0 });
   });
@@ -370,7 +422,7 @@ describe('medusaStoreSettings allTaxRates', () => {
 
     await medusaStoreSettings(context, { country: 'de' });
     expect(requestUrls(spy).filter((url) => url.includes('/admin/tax-regions') && !url.includes('offset='))).toEqual([
-      'https://medusa.test/admin/tax-regions?country_code=de&limit=1000&fields=id,country_code,province_code,*tax_rates',
+      'https://medusa.test/admin/tax-regions?country_code=de&limit=1000&fields=id,country_code,province_code,*tax_rates,*tax_rates.rules',
     ]);
   });
 });

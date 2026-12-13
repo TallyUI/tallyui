@@ -23,7 +23,7 @@ export interface StoreSettings {
    *  `saleTaxContexts` (@tallyui/pos) re-matches only when the app passes the connector's `orderCreate` capability and it
    *  is 8 or more, since only order.create 8 tells the server which address the sale was taxed on (#722). */
   taxRateTable?: WooTaxRate[];
-  /** Every tax rate the store defines, wherever it applies, for an app's "all tax rates" table (#669). Display only: the cart reads `taxRatesPpm` and `taxRates`, never this. Absent when the connector did not read the list. */
+  /** Every tax rate the store defines, wherever it applies, for an app's "all tax rates" table (#669). The cart reads `taxRatesPpm` and `taxRates`, never this; a connector may index it (Medusa builds its tax-override index from these rules). Absent when the connector did not read the list. */
   allTaxRates?: StoreTaxRate[];
   taxRoundAtSubtotal?: boolean;
   /** WooCommerce's calculate coupon discounts sequentially setting. */

@@ -12,6 +12,7 @@ import { fetchByIds, fetchPages, MAX_IDS_PER_REQUEST, variantIds } from './recon
 import { fetchPages as fetchPricePages, fingerprint as priceFingerprint } from './reconcile/prices';
 import { fetchPages as fetchCalculatedPricePages, fingerprint as calculatedPriceFingerprint } from './reconcile/calculated-prices';
 import { medusaStoreSettings } from './store-settings';
+import { createTaxOverrideIndex, registerTaxOverrideIndex } from './tax-overrides';
 import { medusaProductEdit } from './product-edit';
 import { medusaOrderEdit } from './order-edit';
 import { createMedusaOrders, MEDUSA_ORDER_FILTERS } from './orders';
@@ -121,8 +122,17 @@ export function createMedusaConnector(): TallyConnector {
   const idFeed = createReconcileFeed({ fetchByIds });
   // fetchByIds asks for at most this many ids per request; the runner budgets a page's refetch by requests.
   const refetchBatchSize = MAX_IDS_PER_REQUEST;
+  const taxIndex = createTaxOverrideIndex();
+  const product = { ...medusaProductTraits, getTaxClass: taxIndex.getTaxClass };
+  registerTaxOverrideIndex(product, taxIndex);
   return {
     ...medusaConnectorParts,
+    traits: { product },
+    storeSettings: async (context, choice) => {
+      const settings = await medusaStoreSettings(context, choice);
+      taxIndex.hydrate(settings);
+      return settings;
+    },
     replication: {
       // One replication per collection: the product, variant and id-reconcile
       // feeds share it (ADR-060). The variant feed catches price-only edits,
@@ -143,7 +153,7 @@ export function createMedusaConnector(): TallyConnector {
   };
 }
 
-// Everything but the reconcile feed and what is wired to it: stateless, so every instance shares it.
+// Shared stateless parts; each instance wires its own reconcile feed, product traits and storeSettings.
 const medusaConnectorParts = {
   // Medusa's live item totals shrink once a return is received; refunds price from the plugin's sold figures (contract 7).
   lineTotalsShrinkOnReturn: true,
@@ -158,18 +168,12 @@ const medusaConnectorParts = {
     products: medusaProductSchema,
   },
 
-  traits: {
-    product: medusaProductTraits,
-  },
-
   sync: {
     products: medusaProductSync,
   },
 
-  storeSettings: medusaStoreSettings,
-
   // No capabilities read here: the plugin's routes authenticate users only, so this connector can't send orders through the plugin either.
-} satisfies Omit<TallyConnector, 'replication' | 'reconcile'>;
+} satisfies Omit<TallyConnector, 'replication' | 'reconcile' | 'traits' | 'storeSettings'>;
 
 /** Medusa connector using an admin user's Bearer JWT; like createMedusaConnector(), one per store session with its own feed. */
 export const createMedusaAdminUserConnector = (): TallyConnector => ({
@@ -200,6 +204,7 @@ export { medusaProductReplication } from './replication/products';
 export { createMedusaVariantFeedReplication } from './replication/variant-feed';
 export { medusaStockReconcile } from './reconcile/stock';
 export { medusaStoreSettings } from './store-settings';
+export { hydrateMedusaTaxOverrides } from './tax-overrides';
 export { medusaOrderEdit } from './order-edit';
 export { searchMedusaCustomers, searchMedusaCustomersPage, createMedusaCustomer, getMedusaCustomer, updateMedusaCustomer, toCustomer } from './customers';
 export {
