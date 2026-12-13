@@ -3,7 +3,7 @@ import { combinePullAdapters, createReconcileFeed, SignInError, type ConnectorAu
 import { readCapabilities } from './capabilities';
 import { searchMedusaCustomers, searchMedusaCustomersPage, createMedusaCustomer, getMedusaCustomer, updateMedusaCustomer } from './customers';
 import { medusaProductSchema } from './schemas/products';
-import { medusaProductTraits } from './traits/product';
+import { createMedusaProductTraits } from './traits/product';
 import { medusaProductSync } from './sync/products';
 import { MEDUSA_PULL_BATCH_SIZE, medusaProductReplication } from './replication/products';
 import { createMedusaVariantFeedReplication } from './replication/variant-feed';
@@ -105,6 +105,7 @@ export const medusaAdminUserAuth: ConnectorAuth = {
  * sign-in or store change: it owns the reconcile feed, whose queued work must never reach another store's database (#307).
  *
  * Connects to Medusa backends via the Admin API.
+ * `stockLocationId` is the till's Medusa stock location (`sloc_…`); stock then counts only that location's levels, and without it stock sums every location.
  * Products are stored in RxDB using a schema that mirrors the Medusa API shape.
  *
  * ```ts
@@ -117,13 +118,13 @@ export const medusaAdminUserAuth: ConnectorAuth = {
  * </ConnectorProvider>
  * ```
  */
-export function createMedusaConnector(): TallyConnector {
+export function createMedusaConnector(options: { stockLocationId?: string } = {}): TallyConnector {
   // The id reconcile's corrections reach `products` only through this pull adapter (ADR-060).
   const idFeed = createReconcileFeed({ fetchByIds });
   // fetchByIds asks for at most this many ids per request; the runner budgets a page's refetch by requests.
   const refetchBatchSize = MAX_IDS_PER_REQUEST;
   const taxIndex = createTaxOverrideIndex();
-  const product = { ...medusaProductTraits, getTaxClass: taxIndex.getTaxClass };
+  const product = { ...createMedusaProductTraits(options.stockLocationId), getTaxClass: taxIndex.getTaxClass };
   registerTaxOverrideIndex(product, taxIndex);
   return {
     ...medusaConnectorParts,
@@ -176,8 +177,8 @@ const medusaConnectorParts = {
 } satisfies Omit<TallyConnector, 'replication' | 'reconcile' | 'traits' | 'storeSettings'>;
 
 /** Medusa connector using an admin user's Bearer JWT; like createMedusaConnector(), one per store session with its own feed. */
-export const createMedusaAdminUserConnector = (): TallyConnector => ({
-  ...createMedusaConnector(), auth: medusaAdminUserAuth, capabilities: medusaCapabilities,
+export const createMedusaAdminUserConnector = (options: { stockLocationId?: string } = {}): TallyConnector => ({
+  ...createMedusaConnector(options), auth: medusaAdminUserAuth, capabilities: medusaCapabilities,
   productEdit: medusaProductEdit,
   orderEdit: medusaOrderEdit,
   searchCustomers: medusaSearchCustomers, searchCustomersPage: medusaSearchCustomersPage, createCustomer: medusaCreateCustomer, getCustomer: medusaGetCustomer, updateCustomer: medusaUpdateCustomer,

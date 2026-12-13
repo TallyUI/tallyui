@@ -19,16 +19,22 @@ function productStock(variants: StockLevel[]): StockLevel {
  * otherwise sum available stock (stocked minus reserved) across locations
  * for each inventory item, divided by the units the variant needs of it,
  * and take the scarcest item. Null when neither is present.
+ * With a till location, only matching levels count for items with location IDs;
+ * items without location IDs still sum every level.
+ * An empty till location counts as unset.
  */
-function variantQuantity(variant: any): number | null {
+function variantQuantity(variant: any, stockLocationId?: string): number | null {
   if (variant?.inventory_quantity != null) return variant.inventory_quantity;
   const items: any[] = variant?.inventory_items ?? [];
   const known = items.filter((item) => item?.inventory?.location_levels);
   if (!known.length) return null;
   return Math.min(
     ...known.map((item) => {
-      const available = item.inventory.location_levels.reduce(
-        (sum: number, level: any) =>
+      const levels: any[] = item.inventory.location_levels;
+      const counted = stockLocationId && levels.some((level) => level?.location_id != null)
+        ? levels.filter((level) => String(level?.location_id) === stockLocationId) : levels;
+      const available = counted.reduce(
+        (sum: number, level) =>
           sum + Number(level?.stocked_quantity ?? 0) - Number(level?.reserved_quantity ?? 0),
         0,
       );
@@ -92,10 +98,10 @@ function pricedMajor(doc: MedusaProductDocument, which: 'current' | 'base'): str
   return money ? moneyToMajor(money).toFixed(2) : undefined;
 }
 
-function variantStock(variant: any): StockLevel {
+function variantStock(variant: any, stockLocationId?: string): StockLevel {
   if (!variant) return { status: 'unknown' };
   if (variant.manage_inventory === false) return { status: 'in_stock' };
-  const quantity = variantQuantity(variant);
+  const quantity = variantQuantity(variant, stockLocationId);
   if (quantity == null) return { status: 'unknown' };
   if (quantity > 0) return { status: 'in_stock', quantity };
   return { status: variant.allow_backorder ? 'backorder' : 'out_of_stock', quantity };
@@ -112,7 +118,8 @@ function variantStock(variant: any): StockLevel {
  * - Categories use `name`, tags use `value`
  * - Stock is per-variant: `inventory_quantity` (Store API) or inventory levels (Admin API)
  */
-export const medusaProductTraits: ProductTraits = {
+export function createMedusaProductTraits(stockLocationId?: string): ProductTraits {
+return {
   getId: (doc) => doc.id,
 
   getName: (doc) => doc.title ?? '',
@@ -124,7 +131,7 @@ export const medusaProductTraits: ProductTraits = {
 
   getPrices: (doc) => variantPrices(doc.variants?.[0]),
 
-  getStock: (doc) => productStock((doc.variants ?? []).map(variantStock)),
+  getStock: (doc) => productStock((doc.variants ?? []).map((variant: MedusaVariantDocument) => variantStock(variant, stockLocationId))),
 
   getVariants: (doc) => (doc.variants ?? []).map((v: any) => ({
     id: v.id,
@@ -132,7 +139,7 @@ export const medusaProductTraits: ProductTraits = {
     sku: v.sku || undefined,
     barcode: v.barcode || v.ean || v.upc || undefined,
     prices: variantPrices(v),
-    stock: variantStock(v),
+    stock: variantStock(v, stockLocationId),
   })),
 
   // getPrice, getRegularPrice and getSalePrice: deprecated; use `getPrices`. In priced mode the
@@ -187,13 +194,13 @@ export const medusaProductTraits: ProductTraits = {
     if (variant.manage_inventory === false) return 'instock';
     if (variant.allow_backorder) return 'onbackorder';
 
-    const qty = variantQuantity(variant);
+    const qty = variantQuantity(variant, stockLocationId);
     if (qty == null) return 'unknown';
     return qty > 0 ? 'instock' : 'outofstock';
   },
 
   getStockQuantity: (doc) => {
-    return variantQuantity(doc.variants?.[0]);
+    return variantQuantity(doc.variants?.[0], stockLocationId);
   },
 
   hasVariants: (doc) => {
@@ -227,3 +234,6 @@ export const medusaProductTraits: ProductTraits = {
     (doc.categories ?? []).filter((cat: any) => cat.name)
       .map((cat: any) => ({ id: cat.id != null ? String(cat.id) : cat.name, name: cat.name })),
 };
+}
+
+export const medusaProductTraits = createMedusaProductTraits();

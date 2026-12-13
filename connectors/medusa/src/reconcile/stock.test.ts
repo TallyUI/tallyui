@@ -28,7 +28,7 @@ describe('medusaStockReconcile', () => {
     for await (const p of medusaStockReconcile.fetchPages(context)) pages.push(p);
 
     expect(pages).toHaveLength(2);
-    expect(pages[0].get('iitem_2')).toEqual([{ stocked_quantity: 10, reserved_quantity: 1 }]);
+    expect(pages[0].get('iitem_2')).toEqual([{ stocked_quantity: 10, reserved_quantity: 1, location_id: 'sloc_1' }]);
     expect(fetch).toHaveBeenCalledTimes(2);
     const urls = fetch.mock.calls.map(([url]) => new URL(url as string));
     expect(urls[0].pathname).toBe('/admin/inventory-items');
@@ -71,5 +71,20 @@ describe('medusaStockReconcile', () => {
   it('returns undefined for identical quantities in a different order', () => {
     const stock = new Map<string, unknown>([['iitem_1', levels([[4, 0], [10, 1]])], ['iitem_other', levels([[0, 0]])]]);
     expect(medusaStockReconcile.overlay(doc, stock)).toBeUndefined();
+  });
+
+  it('LOC8: compares quantities per location and overlays missing location IDs', () => {
+    const local = [
+      { location_id: 'sloc_a', stocked_quantity: 5, reserved_quantity: 0 },
+      { location_id: 'sloc_b', stocked_quantity: 2, reserved_quantity: 0 },
+    ];
+    const swapped = [{ ...local[0], stocked_quantity: 2 }, { ...local[1], stocked_quantity: 5 }];
+    const product = (location_levels: { stocked_quantity: number; reserved_quantity: number; location_id?: string }[]) => ({
+      variants: [{ inventory_items: [{ inventory_item_id: 'iitem_1', inventory: { location_levels } }] }],
+    });
+    const stock = new Map([['iitem_1', swapped]]);
+    expect(medusaStockReconcile.overlay(product(local), stock)).toEqual(product(swapped));
+    expect(medusaStockReconcile.overlay(product([...swapped].reverse()), stock)).toBeUndefined();
+    expect(medusaStockReconcile.overlay(product(levels([[2, 0], [5, 0]])), stock)).toEqual(product(swapped));
   });
 });

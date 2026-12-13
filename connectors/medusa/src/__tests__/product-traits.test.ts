@@ -1,5 +1,91 @@
 import { describe, it, expect } from 'vitest';
-import { medusaProductTraits } from '../traits/product';
+import { createMedusaProductTraits, medusaProductTraits } from '../traits/product';
+import { createMedusaAdminUserConnector, createMedusaConnector } from '../index';
+import { MEDUSA_PRODUCT_FIELDS } from '../replication/products';
+
+describe('Medusa stock at the till location', () => {
+  const variant = { id: 'var_1', manage_inventory: true, inventory_items: [
+    { required_quantity: 1, inventory: { location_levels: [
+      { location_id: 'sloc_shop', stocked_quantity: 12, reserved_quantity: 2 },
+      { location_id: 'sloc_wh', stocked_quantity: 10, reserved_quantity: 1 },
+    ] } },
+    { required_quantity: 2, inventory: { location_levels: [
+      { location_id: 'sloc_shop', stocked_quantity: 12, reserved_quantity: 3 },
+      { location_id: 'sloc_wh', stocked_quantity: 45, reserved_quantity: 2 },
+    ] } },
+  ] };
+  const doc = { variants: [variant] };
+  const shop = createMedusaProductTraits('sloc_shop');
+
+  it('LOC1: without a stock location, stock sums every location', () => {
+    const expected = { status: 'in_stock', quantity: 19 };
+    expect(medusaProductTraits.getStock(doc)).toEqual(expected);
+    expect(createMedusaProductTraits().getStock(doc)).toEqual(expected);
+  });
+
+  it('LOC2: only shop levels count toward the scarcest bundle item', () => {
+    const expected = { status: 'in_stock', quantity: 4 };
+    expect(shop.getStock(doc)).toEqual(expected);
+    expect(shop.getVariants!(doc)[0].stock).toEqual(expected);
+    expect(shop.getStockQuantity(doc)).toBe(4);
+  });
+
+  it('LOC3: an item missing at the shop counts zero, including on backorder', () => {
+    const [first, second] = variant.inventory_items;
+    const missing = { ...variant, inventory_items: [first, { ...second, inventory: {
+      location_levels: second.inventory.location_levels.filter((level) => level.location_id === 'sloc_wh'),
+    } }] };
+    const soldOut = { variants: [missing] };
+    const backorder = { variants: [{ ...missing, allow_backorder: true }] };
+    expect(shop.getStock(soldOut)).toEqual({ status: 'out_of_stock', quantity: 0 });
+    expect(shop.getStockStatus(soldOut)).toBe('outofstock');
+    expect(shop.getStock(backorder)).toEqual({ status: 'backorder', quantity: 0 });
+    expect(shop.getStockStatus(backorder)).toBe('onbackorder');
+  });
+
+  it('LOC4: levels without location IDs fall back to the full sum', () => {
+    const inventory_items = variant.inventory_items.map(({ required_quantity, inventory }) => ({
+      required_quantity, inventory: { location_levels: inventory.location_levels.map(({ stocked_quantity, reserved_quantity }) =>
+        ({ stocked_quantity, reserved_quantity })) },
+    }));
+    expect(shop.getStock({ variants: [{ ...variant, inventory_items }] })).toEqual({ status: 'in_stock', quantity: 19 });
+  });
+
+  it('LOC5: Store API inventory_quantity still wins', () => {
+    expect(shop.getStock({ variants: [{ ...variant, inventory_quantity: 7 }] })).toEqual({ status: 'in_stock', quantity: 7 });
+  });
+
+  it('LOC6: both connector factories pass the stock location to the product traits', () => {
+    for (const createConnector of [createMedusaConnector, createMedusaAdminUserConnector]) {
+      const { product } = createConnector({ stockLocationId: 'sloc_shop' }).traits;
+      expect(product.getStock(doc)).toEqual({ status: 'in_stock', quantity: 4 });
+      expect(product.getTaxClass).toBeTypeOf('function');
+    }
+    expect(createMedusaConnector().traits.product.getStock(doc)).toEqual({ status: 'in_stock', quantity: 19 });
+  });
+
+  it('LOC7: product fields carry each inventory level location ID', () => {
+    expect(MEDUSA_PRODUCT_FIELDS.split(',')).toContain('+variants.inventory_items.inventory.location_levels.location_id');
+  });
+
+  it('LOC9: an empty stock location sums every location', () => {
+    expect(createMedusaProductTraits('').getStock(doc)).toEqual({ status: 'in_stock', quantity: 19 });
+  });
+
+  it('LOC10: a numeric location id matches its string form', () => {
+    const inventory_items = [{ required_quantity: 1, inventory: { location_levels: [
+      { location_id: 5, stocked_quantity: 3, reserved_quantity: 0 },
+      { location_id: 6, stocked_quantity: 8, reserved_quantity: 0 },
+    ] } }];
+    expect(createMedusaProductTraits('5').getStock({ variants: [{ ...variant, inventory_items }] }))
+      .toEqual({ status: 'in_stock', quantity: 3 });
+  });
+
+  it('LOC11: an untracked variant is in stock whatever the location', () => {
+    expect(createMedusaProductTraits('sloc_none').getStock({ variants: [{ ...variant, manage_inventory: false }] }))
+      .toEqual({ status: 'in_stock' });
+  });
+});
 
 describe('Medusa isSellable / getVariantCount', () => {
   it('allows published products', () => {

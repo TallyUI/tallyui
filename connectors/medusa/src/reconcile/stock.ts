@@ -1,18 +1,18 @@
 import type { StockReconcileAdapter } from '@tallyui/core';
 import { adminGet } from '../admin-get';
 
-type Level = { stocked_quantity: number; reserved_quantity: number };
+type Level = { stocked_quantity: number; reserved_quantity: number; location_id?: string };
 
 /** Admin API list limit; about 6 requests for 5,000 inventory items. */
 const PAGE_SIZE = 1000;
 const FIELDS = 'id,location_levels.stocked_quantity,location_levels.reserved_quantity,location_levels.location_id';
 
 /**
- * Sorted quantity pairs. Local documents carry no location_id, so compare
- * quantities only and a first pass does not rewrite every document.
+ * Compare quantities per location so swapping counts between locations is a change.
+ * Documents replicated without location IDs are overlaid once with the reconciled levels.
  */
 const pairsKey = (levels: Level[] = []) =>
-  levels.map((l) => JSON.stringify([l.stocked_quantity, l.reserved_quantity])).sort().join();
+  levels.map((l) => JSON.stringify([l.location_id ?? '', l.stocked_quantity, l.reserved_quantity])).sort().join();
 
 /**
  * Stock reconciler for Medusa v2 products (ADR-060). Inventory changes never
@@ -27,7 +27,9 @@ export const medusaStockReconcile: StockReconcileAdapter = {
       const data = await adminGet(`/admin/inventory-items?${params}`, context) as { inventory_items: Array<{ id: string; location_levels?: Level[] }>; count: number };
       count = data.count;
       yield new Map(data.inventory_items.map((item) => [item.id, (item.location_levels ?? [])
-        .map(({ stocked_quantity, reserved_quantity }) => ({ stocked_quantity, reserved_quantity }))]));
+        .map(({ stocked_quantity, reserved_quantity, location_id }) => ({
+          stocked_quantity, reserved_quantity, ...(location_id === undefined ? {} : { location_id }),
+        }))]));
     }
   },
   overlay(doc, stock) {
