@@ -1634,6 +1634,7 @@
 	"sync_status.retrying_in": "Retrying in {seconds} s.",
 	"tender.complete_sale": "Complete sale",
 	"tender.retry_complete": "Retry",
+	"tender.slow_save": "The store isn't answering. Keep waiting.",
 	"tender.continue": "Continue",
 	"tender.not_taken": "That payment wasn't taken: nothing is due, or the amount isn't valid.",
 	"tender.offline_tile": "Offline",

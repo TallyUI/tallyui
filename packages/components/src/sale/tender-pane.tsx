@@ -44,6 +44,8 @@ type Approval = { orderId: string; frozen: string; input: Parameters<Sale['addTe
 type Terminal = { phase: TerminalLegPhase; amountMinor: number; outcome: 'failed' | 'voided' | null; failureReason: string | null; method: PaymentMethodDescriptor; driver: PaymentDriver };
 /** collectTerminalLeg's `unrecorded` reasons that leave a partial leg, which TenderLedger's partial line shows: an under-charge and an over-charge. */
 const PARTIAL_REASONS: readonly (string | null)[] = ['under_charge', 'over_charge'];
+/** #1241: how long a completion this pane started may run before the pane says the store isn't answering (the Tally Woo checkout memo's 4 s). */
+const SLOW_SAVE_MS = 4000;
 
 export interface TenderPaneProps {
   sale: Sale;
@@ -68,7 +70,7 @@ export interface TenderPaneProps {
   beforeTake?: (take: { methodId: string; amountMinor: number }) => boolean | Promise<boolean>;
   /** After the pane records a new leg, with addTender's id. */
   onTaken?: (paymentId: string) => void;
-  /** WCPOS v2's one-step checkout: when a leg this pane records leaves nothing due, the pane calls sale.complete() itself, once. A refused or failed complete leaves the leg recorded and turns Complete sale into Retry, with the reason under it; Retry only calls sale.complete() again. Default false: Complete sale stays a second press. */
+  /** WCPOS v2's one-step checkout: when a leg this pane records leaves nothing due, the pane calls sale.complete() itself, once. A refused or failed complete leaves the leg recorded and turns Complete sale into Retry, with the reason under it; Retry only calls sale.complete() again. Default false: Complete sale stays a second press. After 4 s of a completion it started, the pane says the store isn't answering until that completion settles (#1241). */
   completeOnPaid?: boolean;
   /** Shows "Offline" beside Split and an offline line on every method tile (see `settlesLater`). Advisory: nothing is disabled. */
   offline?: boolean;
@@ -186,6 +188,23 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
   const voiding = useVoidInFlight(order.id);
   const send = (action: TenderAction) => { if (!pending) dispatch(action); };
   const mounted = useRef(false);
+  const [slow, setSlow] = useState(false);
+  const saving = useRef<{ promise: Promise<void>; timer: ReturnType<typeof setTimeout> } | null>(null);
+  useLayoutEffect(() => () => { clearTimeout(saving.current?.timer); saving.current = null; }, []);
+  const trackComplete = useCallback((complete: Sale['complete']) => {
+    const promise = complete();
+    if (saving.current?.promise === promise) return;
+    clearTimeout(saving.current?.timer);
+    setSlow(false);
+    saving.current = { promise, timer: setTimeout(() => setSlow(true), SLOW_SAVE_MS) };
+    const settle = () => {
+      if (saving.current?.promise !== promise) return;
+      clearTimeout(saving.current.timer);
+      saving.current = null;
+      setSlow(false);
+    };
+    void promise.then(settle, settle);
+  }, []);
   const [approvals, setApprovals] = useState<Approval[]>([]);
   const outstanding = useRef(new Set<string>());
   useLayoutEffect(() => {
@@ -319,8 +338,8 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
     if (autoComplete.current === null || !canComplete || current.stage.kind !== 'tender') return;
     autoComplete.current = null;
     setAutoTried(true);
-    void current.complete();
-  }, [canComplete, legsKey, completeOnPaid]);
+    trackComplete(current.complete);
+  }, [canComplete, legsKey, completeOnPaid, trackComplete]);
   if (stage.kind !== 'tender') return null;
 
   const percent = percentHeld && !percentStale;
@@ -715,11 +734,12 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
     </> : null}
     {goneLine ? <Text testID="tender-line-unavailable" className="text-destructive">{t({ remove: 'pos_checkout.line_unavailable', discard: 'pos_checkout.line_unavailable_discard', cancel_payment: 'pos_checkout.line_unavailable_cancel' }[goneLineWayOut(order) ?? 'remove'])}</Text> : null}
     <DiscardPayBack sale={sale} testID="tender-discard-pay-back" />
-    <Pressable testID="tender-complete" accessibilityRole="button" disabled={!canComplete} onPress={sale.complete}
+    <Pressable testID="tender-complete" accessibilityRole="button" disabled={!canComplete} onPress={() => trackComplete(sale.complete)}
       className={cn('rounded-md bg-primary px-4 py-3', !canComplete && 'opacity-50')}>
       <Text className="text-center font-semibold text-primary-foreground">{t(completeOnPaid && autoTried && sale.error ? 'tender.retry_complete' : 'tender.complete_sale')}</Text>
     </Pressable>
     {sale.error ? <Text accessibilityRole="alert" className="text-destructive">{saleErrorText(t, sale.error)}</Text> : null}
+    {slow ? <Text accessibilityRole="alert" testID="tender-slow-save" className="text-foreground">{t('tender.slow_save')}</Text> : null}
     {sale.canContinue ? <>
       <Text className="text-foreground">{t('tender.stored_will_send')}</Text>
       <Pressable accessibilityRole="button" onPress={() => sale.continueSale()} className="rounded-md bg-primary px-4 py-3">
