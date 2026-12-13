@@ -3,7 +3,7 @@ import { Pressable, Text, View, useWindowDimensions } from 'react-native';
 import { buildReceiptData, capturedMinor, displayLineTotalMinor, goneLineWayOut, isInMotion, META_CHANGE_REFUSED, META_INVALID, TAX_EXEMPT_REASON_LOCKED, TAX_EXEMPT_REASON_NEEDS_TEXT, TAX_EXEMPT_REASON_NOT_EXEMPT, TAX_EXEMPT_REASON_UNAVAILABLE } from '@tallyui/pos';
 import type { useSale } from '@tallyui/pos';
 import type { SaleRemoval } from '@tallyui/pos';
-import { useFormatMoney, type PaymentMethodDescriptor } from '@tallyui/core';
+import { ORDER_CUSTOM_LINE_SKU_MAX, ORDER_LINE_SKU_MAX, useFormatMoney, type PaymentMethodDescriptor } from '@tallyui/core';
 import { CartColumnHeads, CartFoot, CartLine, CartLineActions, CartPanel, CartTotal, type CartFootAction } from '../cart';
 import { CartChargeLine } from '../cart/cart-charge-line';
 import { CartLineStrip, CartLineStripGroup, type CartLineStripProps } from '../cart/cart-line-strip';
@@ -43,7 +43,7 @@ export function Cart({ sale, taxLabel, taxDisplay = 'itemized', canEditPrice = f
     onPriceChange?: (change: { lineId: string; fromMinor: number; toMinor: number; reason?: string }) => void;
     /** v2's quick-discount keys on each line's Price form (e.g. the app's `cart.quickDiscounts` setting); needs `canEditPrice`. */
     quickDiscounts?: readonly number[];
-    /** The store's SKU caps for the line record editor: `custom` for a custom line, `product` for any other line; leave a key out for no cap. */
+    /** The store's SKU caps for the line record editor. An omitted key defaults to the order.create bound: `custom` 64, `product` 100. */
     skuMaxLength?: { custom?: number; product?: number };
     /** Rows under the totals' Subtotal, e.g. the platform's coupon chips (passed to CartTotal). */
     afterSubtotal?: ReactNode;
@@ -268,7 +268,7 @@ export function Cart({ sale, taxLabel, taxDisplay = 'itemized', canEditPrice = f
       currency={order.currency} currentMinor={line.unitPriceMinor} quickDiscounts={quickDiscounts} onClose={() => setForm(null)}
       onApply={(amount, reason) => applyPrice(line, amount, reason)} /> : null}
     {form?.type === 'edit-line' && form.lineId === line.id ? <LineRecordEditor key={line.id} line={line} currency={order.currency} canEditPrice={canEditPrice}
-      skuMaxLength={line.custom ? skuMaxLength?.custom : skuMaxLength?.product}
+      skuMaxLength={line.custom ? skuMaxLength?.custom ?? ORDER_CUSTOM_LINE_SKU_MAX : skuMaxLength?.product ?? ORDER_LINE_SKU_MAX}
       onApply={(patch) => sale.updateLine(line.id, patch)} onClose={() => setForm(null)} /> : null}
   </>;
   return <View dataSet={{ print: 'hide' }} className="flex-1 min-h-0" onLayout={(event) => setCartWidth(event.nativeEvent.layout.width)}>

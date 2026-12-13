@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { FontTextInput } from '../ui/input/font-text-input';
-import { normalizeMoneyText, useCurrencySymbol, useMoneyFormat } from '@tallyui/core';
+import { normalizeMoneyText, ORDER_CUSTOM_LINE_SKU_MAX, ORDER_NAME_MAX, useCurrencySymbol, useMoneyFormat } from '@tallyui/core';
 import { useT } from '../i18n';
 import { useShortcutBlock } from '../shell/shortcuts';
 import { moneyInputText } from '../lib/money-input';
@@ -30,7 +30,7 @@ export interface ChargeFormProps {
   shippingMethods?: ReadonlyArray<{ id: string; label: string }>;
   /** On the custom kind, shows v2's "+ SKU" add-row after the tax rows; pressing it shows the SKU field. */
   sku?: boolean;
-  /** With `sku`, the longest SKU the store accepts; a longer one is refused in the form. */
+  /** With `sku`, the longest SKU the store accepts; defaults to the order.create custom line bound of 64. */
   skuMaxLength?: number;
   /** On the custom kind, shows v2's "+ Virtual" add-row. */
   virtual?: boolean;
@@ -60,7 +60,7 @@ const DEFAULT_NAME_KEY: Record<'fee' | 'shipping' | 'custom', string> = { fee: '
 
 /** `onApply` returns a refusal to show inline, or null once applied. */
 export function ChargeForm({ currency, lineTax, taxClasses, shippingTaxFromStore, shippingNoTax, kind: fixedKind, initial, sku, allowPercent,
-  pricesIncludeTax, shippingMethods, virtual, downloadable, skuMaxLength, onApply, onClose }: ChargeFormProps) {
+  pricesIncludeTax, shippingMethods, virtual, downloadable, skuMaxLength = ORDER_CUSTOM_LINE_SKU_MAX, onApply, onClose }: ChargeFormProps) {
   // #1545 ruling (a): an inline form silences chords while open (it is mounted only while open)
   useShortcutBlock(true);
   const currencySymbol = useCurrencySymbol();
@@ -95,8 +95,11 @@ export function ChargeForm({ currency, lineTax, taxClasses, shippingTaxFromStore
   // Desk ruling (#1060): a percent fee is of the cart in the store's mode, so it has no switch and no amountIncludesTax.
   const showIncludesTax = pricesIncludeTax !== undefined && kind !== 'custom' && !percentMode;
   function apply() {
-    if (showSku && skuMaxLength !== undefined && skuText.trim().length > skuMaxLength) {
+    if (showSku && skuText.trim().length > skuMaxLength) {
       return setError(t('pos_cart.sku_too_long', { max: skuMaxLength }));
+    }
+    if (name.trim() !== (initial?.name ?? '') && name.trim().length > ORDER_NAME_MAX) {
+      return setError(t('pos_cart.name_too_long', { max: ORDER_NAME_MAX }));
     }
     // v2's fee rules (add-fee.tsx:48-55): `pos_cart.fee_amount_negative`, and zero refused with
     // `pos_cart.discount_amount_invalid` (climb F28). Shipping and custom items accept zero.

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { FontTextInput } from '../ui/input/font-text-input';
-import { useCurrencySymbol, useMoneyFormat } from '@tallyui/core';
+import { ORDER_NAME_MAX, useCurrencySymbol, useMoneyFormat } from '@tallyui/core';
 import { useT } from '../i18n';
 import { useShortcutBlock } from '../shell/shortcuts';
 import { moneyInputText } from '../lib/money-input';
@@ -36,6 +36,9 @@ export function LineRecordEditor({ line, currency, canEditPrice, skuMaxLength, o
     const patch: Parameters<typeof onApply>[0] = {};
     if (name.trim() !== line.name) patch.name = name;
     if (sku.trim() !== (line.sku ?? '')) patch.sku = sku;
+    if (patch.name !== undefined && name.trim().length > ORDER_NAME_MAX) {
+      return setError(t('pos_cart.name_too_long', { max: ORDER_NAME_MAX }));
+    }
     if (patch.sku !== undefined && skuMaxLength !== undefined && sku.trim().length > skuMaxLength) {
       return setError(t('pos_cart.sku_too_long', { max: skuMaxLength }));
     }

@@ -85,6 +85,37 @@ describe('Cart line record editor', { timeout: 20_000 }, () => {
       click('Save');
       expect(sale.order.lineItems[0].sku).toBe('ABCD');
     });
+
+    it('LS7: with no caps passed, a product SKU over 100 is refused', () => {
+      addShirt();
+      openEditor();
+      change('SKU', 'A'.repeat(101));
+      click('Save');
+      expect(screen.getByRole('alert').textContent).toBe('Use at most 100 characters for the SKU.');
+      expect(sale.order.lineItems[0].sku).toBe('BLUE');
+    });
+
+    it('LS8: with no caps passed, a custom SKU over 64 is refused and 64 saves', () => {
+      render(<SaleHarness>{(sale) => <Cart sale={sale} canEditPrice />}</SaleHarness>);
+      act(() => sale.addCustomLine({ name: 'Misc', priceMinor: 100, sku: 'M1' }));
+      openEditor('Misc');
+      change('SKU', 'C'.repeat(65));
+      click('Save');
+      expect(screen.getByRole('alert').textContent).toBe('Use at most 64 characters for the SKU.');
+      expect(sale.order.lineItems[0].sku).toBe('M1');
+      change('SKU', 'C'.repeat(64));
+      click('Save');
+      expect(sale.order.lineItems[0].sku).toBe('C'.repeat(64));
+    });
+
+    it('LS9: a changed name over 255 is refused', () => {
+      addShirt();
+      openEditor();
+      change('Name', 'N'.repeat(256));
+      click('Save');
+      expect(screen.getByRole('alert').textContent).toBe('Use at most 255 characters for the name.');
+      expect(sale.order.lineItems[0].name).toBe('Shirt');
+    });
   });
 
   it('LE1: the strip opens the record with the current name, SKU and regular price', () => {
