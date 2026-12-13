@@ -14,6 +14,7 @@ import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
 import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
 import type { OrderCreateEnvelope, OrderUpdateEnvelope, StoreSettings as PricingSettings } from '@tallyui/core';
 import { medusaConnector } from '@tallyui/connector-medusa';
+import { wooProductTraits } from '@tallyui/connector-woocommerce';
 import type { LogEntry } from '../logging';
 import { createOrderBuilder, orderDraftSchema, writeOrderDraft, type CustomerSummary, type OrderBuilder } from '../order';
 import { createOrderOutbox, outboxLogger, useOrderOutbox, type CommandTransport } from '../outbox';
@@ -27,6 +28,7 @@ import {
 } from '../register';
 import { registerSessionCreator } from '../register/schemas';
 import { catalogueEntries } from './catalogue';
+import { NOT_FOR_SALE } from './cart';
 import { DISCOUNTS_UNSUPPORTED, HUNG_SAVE_CHECK_MS, PAYMENT_TAKEN, SALE_PARTLY_PAID, SALE_SAVING, saleLogger, useSale } from './use-sale';
 
 const traits = medusaConnector.traits.product;
@@ -320,7 +322,7 @@ describe('sale', () => {
   it('reports CartError without adding an unpriced line', () => {
     const { result } = renderSale(pricing);
     act(() => result.current.add({ ...entries[0], variant: { ...entries[0].variant, prices: [] } }, traits));
-    expect(result.current.error).toBe('No EUR price for Shirt · Blue');
+    expect(result.current.error).toBe(NOT_FOR_SALE);
     expect(result.current.order.lineItems).toEqual([]);
   });
 
@@ -2440,8 +2442,19 @@ describe('add() returns the line or the refusal (#662)', () => {
 
   it('returns the CartError message, the same one error shows, and adds no line', () => {
     const { result } = renderSale(pricing);
-    expect(added(result, { ...entries[0], variant: { ...entries[0].variant, prices: [] } })).toBe('No EUR price for Shirt · Blue');
-    expect(result.current.error).toBe('No EUR price for Shirt · Blue');
+    expect(added(result, { ...entries[0], variant: { ...entries[0].variant, prices: [] } })).toBe(NOT_FOR_SALE);
+    expect(result.current.error).toBe(NOT_FOR_SALE);
+    expect(result.current.order.lineItems).toEqual([]);
+  });
+
+  it('returns the refusal when a draft Woo product is tapped', () => {
+    const draft = { id: 1, name: 'Mug', type: 'simple', status: 'draft', regular_price: '5' };
+    const [entry] = catalogueEntries([draft], wooProductTraits, { currency: 'EUR' });
+    const { result } = renderSale(pricing);
+    let returned: unknown;
+    act(() => { returned = result.current.add(entry, wooProductTraits); });
+    expect(returned).toBe(NOT_FOR_SALE);
+    expect(result.current.error).toBe(NOT_FOR_SALE);
     expect(result.current.order.lineItems).toEqual([]);
   });
 

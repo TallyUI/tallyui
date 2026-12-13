@@ -142,7 +142,8 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
   codePrefix?: string;
   /** A till's scanner setting, as v2's Barcode Scanner Suffix: removed from the end of the text before Enter's code lookup, when present there. When Enter selects nothing, the search box shows the text without them. */
   codeSuffix?: string;
-  /** Enter in the search box found no sellable product (`traits.isSellable`) by that barcode or SKU: called with the trimmed text less `codePrefix` / `codeSuffix`; the search then shows that code when the affixes came off, and otherwise keeps the typed text.
+  /** Enter in the search box found no product by that barcode or SKU: called with the trimmed text less `codePrefix` / `codeSuffix`; the search then shows that code when the affixes came off, and otherwise keeps the typed text.
+   * A product `traits.isSellable` rejects, or a variant with no price in the sale currency, is handed to `onSelect`, where the cart refuses it with a notice.
    * Not called for empty text or text shorter than `minCodeLength`. Scans the app takes through useBarcodeScanner are its own. */
   onCodeMiss?: (code: string) => void;
   /** Controlled view state; changes are reported through onStateChange. */
@@ -423,7 +424,7 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
   const [loadingHeight, setLoadingHeight] = useState(0);
   const gridColumns = resolveGridColumns(state.gridColumns, width);
   const entries = useMemo(() => catalogueEntries(overlaid, traits, { currency }), [overlaid, traits, currency]);
-  // Scan only sellable entries so a draft sharing a code never hides the published product.
+  // Scan sellable entries first so a draft sharing a code never hides the published product; other recognised codes still reach the cart.
   const scannable = useMemo(() => entries.filter((entry) => traits.isSellable(entry.product)), [entries, traits]);
   // v2's In Stock pill drops backorders unless inStockKeepsBackorder is set; a stock the backend did not report stays.
   const stockFiltered = showFilterBar && filters.inStock;
@@ -706,8 +707,11 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
       const affixed = code !== draft.trim();
       const showCode = () => { clearTimeout(pendingQuery.current); setDraft(code); setQuery(code); reportQuery(code); onQueryChange?.(code); };
       if (minCodeLength && code.length < minCodeLength) { if (affixed) showCode(); return; }
-      const entry = findEntryByCode(scannable, code);
-      if (entry) { clearTimeout(pendingQuery.current); select(entry); setDraft(''); setQuery(''); reportQuery(''); onQueryChange?.(''); }
+      const match = findEntryByCode(scannable, code);
+      const entry = match ?? findEntryByCode(entries, code);
+      if (entry) { clearTimeout(pendingQuery.current);
+        if (match) select(match); else { closePicker(); setChooserId(null); onSelect(entry); }
+        setDraft(''); setQuery(''); reportQuery(''); onQueryChange?.(''); }
       else { if (affixed) showCode(); if (code) onCodeMiss?.(code); }
     }} />;
   const levelItems = level && results.length > 0 ? [LEVEL_PARENT, ...results] : results;

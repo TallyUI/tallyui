@@ -6,6 +6,7 @@ import { medusaConnector } from '@tallyui/connector-medusa';
 import { TaxProvider } from '../tax';
 import { taxProviderProps } from '../store-settings';
 import { catalogueEntries } from './catalogue';
+import { NOT_FOR_SALE } from './cart';
 import { INVALID_QUANTITY, useSale } from './use-sale';
 
 const traits = medusaConnector.traits.product;
@@ -80,6 +81,14 @@ describe('useSale stock guard', () => {
     const { result } = renderSale(guarded);
     act(() => { expect(result.current.add(withStock({ status: 'out_of_stock' }), traits)).toBe('Shirt · Blue out of stock'); });
     expect(result.current.error).toBe('Shirt · Blue out of stock');
+    expect(result.current.order.lineItems).toHaveLength(0);
+  });
+
+  it('refuses an out-of-stock draft as not for sale, not as out of stock', () => {
+    const { result } = renderSale(guarded);
+    const draft = { ...withStock({ status: 'out_of_stock', quantity: 0 }), product: { ...entry.product, status: 'draft' } };
+    act(() => { expect(result.current.add(draft, traits)).toBe(NOT_FOR_SALE); });
+    expect(result.current.error).toBe(NOT_FOR_SALE);
     expect(result.current.order.lineItems).toHaveLength(0);
   });
 

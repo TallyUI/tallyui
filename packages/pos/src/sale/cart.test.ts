@@ -1,8 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import { medusaConnector } from '@tallyui/connector-medusa';
+import { wooProductTraits } from '@tallyui/connector-woocommerce';
 import { createOrderBuilder } from '../order';
 import { catalogueEntries } from './catalogue';
-import { addEntryToCart, CartError, entryLineName } from './cart';
+import { addEntryToCart, CartError, entryLineName, NOT_FOR_SALE } from './cart';
 
 const traits = medusaConnector.traits.product;
 const product = {
@@ -131,13 +132,46 @@ describe('addEntryToCart', () => {
     addEntryToCart(builder, catalogueEntries([noSku], traits)[0], traits, 'EUR');
     expect(builder.getSnapshot().lineItems[0].sku).toBe('');
   });
-  it('throws CartError with the currency and product name when there is no EUR price', () => {
+  it('refuses a variant with no EUR price as not for sale', () => {
     const unpriced = { ...product, variants: [{ ...product.variants[0], prices: [{ amount: 10, currency_code: 'usd' }] }] };
     const builder = orderBuilder();
     const add = () => addEntryToCart(builder, catalogueEntries([unpriced], traits)[0], traits, 'EUR');
     expect(add).toThrow(CartError);
-    expect(add).toThrow('No EUR price for Shirt');
+    expect(add).toThrow(new CartError(NOT_FOR_SALE));
     expect(builder.getSnapshot().lineItems).toHaveLength(0);
+  });
+
+  it.each(['draft', 'pending', 'private'])('refuses a %s Woo product', (status) => {
+    const simple = { id: 1, name: 'Mug', type: 'simple', status, regular_price: '5' };
+    const [item] = catalogueEntries([simple], wooProductTraits, { currency: 'EUR' });
+    const builder = orderBuilder();
+    const add = () => addEntryToCart(builder, item, wooProductTraits, 'EUR');
+    expect(add).toThrow(CartError);
+    expect(add).toThrow(new CartError(NOT_FOR_SALE));
+    expect(builder.getSnapshot().lineItems).toEqual([]);
+  });
+
+  it('refuses only the variant without a price in the sale currency', () => {
+    const [priced, unpriced] = catalogueEntries([{ ...product, status: 'published', variants: [
+      { ...product.variants[0], id: 'a' }, { id: 'b', prices: [{ amount: 10, currency_code: 'usd' }] },
+    ] }], traits);
+    const builder = orderBuilder();
+    expect(() => addEntryToCart(builder, unpriced, traits, 'EUR')).toThrow(new CartError(NOT_FOR_SALE));
+    expect(builder.getSnapshot().lineItems).toEqual([]);
+    addEntryToCart(builder, priced, traits, 'EUR');
+    expect(builder.getSnapshot().lineItems).toMatchObject([{ variantId: 'a', unitPriceMinor: 1000 }]);
+  });
+
+  it('leaves the existing line unchanged when its product becomes a draft', () => {
+    const simple = { id: 1, name: 'Mug', type: 'simple', status: 'publish', regular_price: '5' };
+    const [item] = catalogueEntries([simple], wooProductTraits, { currency: 'EUR' });
+    const builder = orderBuilder();
+    addEntryToCart(builder, item, wooProductTraits, 'EUR');
+    const before = builder.getSnapshot().lineItems;
+    expect(before).toMatchObject([{ quantity: 1 }]);
+    const draft = { ...item, product: { ...simple, status: 'draft' } };
+    expect(() => addEntryToCart(builder, draft, wooProductTraits, 'EUR')).toThrow(new CartError(NOT_FOR_SALE));
+    expect(builder.getSnapshot().lineItems).toEqual(before);
   });
 });
 

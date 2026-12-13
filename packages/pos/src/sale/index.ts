@@ -10,7 +10,7 @@ export type { CouponRefusal, SaleDiscountCodes, SaleDiscountState } from './disc
 export { createStorePricedDiscountCodes } from './store-priced-discount-codes';
 export type { StorePricedAccepted, StorePricedCodePricing, StorePricedDiscountCodesOptions } from './store-priced-discount-codes';
 export * as woocommerceDiscountCodes from './woocommerce';
-export { addEntryToCart, CartError } from './cart';
+export { addEntryToCart, CartError, NOT_FOR_SALE } from './cart';
 export { catalogueEntries, findEntryByCode, variantPriceLabel } from './catalogue';
 export type { CatalogueEntry } from './catalogue';
 export { variantFits, matchVariant, disabledOptions } from './variant-match';

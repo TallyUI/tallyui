@@ -23,6 +23,7 @@ type Doc = { id: string; price: number; taxClass?: string };
 const traits = {
   getId: (doc: Doc) => doc.id, getName: (doc: Doc) => doc.id, getVariantCount: () => 1, getImageUrl: () => undefined,
   getTaxClass: (doc: Doc) => doc.taxClass,
+  isSellable: () => true,
 } as unknown as ProductTraits<Doc>;
 const entry = (doc: Doc) => ({ product: doc, variant: { id: doc.id, sku: doc.id, prices: [{ amount: doc.price, currency: 'EUR', kind: 'base' }] } }) as unknown as CatalogueEntry<Doc>;
 

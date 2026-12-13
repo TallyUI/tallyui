@@ -33,7 +33,7 @@ import { readSession } from '../register/session-store';
 import { readFresh } from '../rxdb';
 import { createLogger } from '../logging';
 import type { CatalogueEntry } from './catalogue';
-import { addEntryToCart, CartError, entryLineName } from './cart';
+import { addEntryToCart, assertForSale, CartError, entryLineName } from './cart';
 import { stockRefusal, stockWarning } from './stock-guard';
 import { productCategories } from '../product/categories';
 import { asCouponRefusal, COUPONS_UNSUPPORTED, type CouponRefusal, type SaleDiscountCodes, type SaleDiscountState } from './discount-codes';
@@ -943,6 +943,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       const held = editRefusal(); if (held) return held;
       const builder = builderNow.current;
       try {
+        assertForSale(entry, traits, madeWith.current.currency);
         if (builder.getSnapshot().taxExempt) {
           const inclusive = resolvePrice(entry.variant.prices, madeWith.current.currency)?.current.taxInclusive;
           if (inclusive !== undefined && inclusive !== builder.getSnapshot().pricesIncludeTax) {

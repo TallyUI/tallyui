@@ -32,8 +32,9 @@ export interface UseBarcodeScannerOptions {
  * useBarcodeScanner({ onScan: (code) => {
  *   const twin = retailCodeTwin(code);
  *   const sellable = entries.filter((e) => traits.isSellable(e.product));
- *   const entry = findEntryByCode(sellable, code)
+ *   const entry = findEntryByCode(sellable, code) ?? findEntryByCode(entries, code)
  *     ?? (twin ? sellable.find(({ variant }) => variant.barcode === twin) : undefined);
+ *   // addEntryToCart throws CartError(NOT_FOR_SALE) for an unsellable or unpriced entry, which the app shows as a notice.
  *   if (entry) addEntryToCart(builder, entry, traits, currency);
  *   else setSearchTerm(code); // searchProducts returns just the exact barcode/SKU matches
  * } });
