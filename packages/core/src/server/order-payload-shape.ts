@@ -1,4 +1,4 @@
-import { ORDER_LINE_SKU_MAX, ORDER_META_KEY_MAX, ORDER_META_MAX, ORDER_NOTE_MAX, ORDER_TAX_EXEMPT_CERTIFICATE_MAX, ORDER_TAX_EXEMPT_REASON_MAX, ORDER_TAX_ID_TYPE_MAX, ORDER_TAX_ID_VALUE_MAX, ORDER_TAX_IDS_MAX } from '../commands'
+import { ORDER_CUSTOM_LINE_SKU_MAX, ORDER_LINE_SKU_MAX, ORDER_META_KEY_MAX, ORDER_META_MAX, ORDER_NAME_MAX, ORDER_NOTE_MAX, ORDER_TAX_EXEMPT_CERTIFICATE_MAX, ORDER_TAX_EXEMPT_REASON_MAX, ORDER_TAX_ID_TYPE_MAX, ORDER_TAX_ID_VALUE_MAX, ORDER_TAX_IDS_MAX } from '../commands'
 
 /** Shape errors of an order.create payload, e.g. ['lines: expected a non-empty array',
  * 'payments[0].method: expected a string']; [] when the shape is valid, at most ten. Checks
@@ -338,7 +338,7 @@ function payloadStrings(payload: Record<string, unknown>): Array<[string, string
   }
   if (Array.isArray(payload.lines)) payload.lines.forEach((line, index) => {
     if (object(line) && object(line.custom)) for (const key of ['name', 'sku', 'taxClass', 'taxStatus']) {
-      found.push([line.custom[key], `lines[${index}].custom.${key}`, key === 'name' ? 255 : 64])
+      found.push([line.custom[key], `lines[${index}].custom.${key}`, key === 'name' ? ORDER_NAME_MAX : key === 'sku' ? ORDER_CUSTOM_LINE_SKU_MAX : 64])
     }
   })
   for (const field of ['fees', 'shipping']) for (const prefix of ['', 'display.']) {
@@ -347,7 +347,7 @@ function payloadStrings(payload: Record<string, unknown>): Array<[string, string
     if (Array.isArray(items)) items.forEach((item, index) => {
       if (object(item)) for (const key of prefix ? [field === 'fees' ? 'clientFeeId' : 'clientShippingId']
         : [field === 'fees' ? 'clientFeeId' : 'clientShippingId', 'name', 'taxClass', 'taxStatus', ...(field === 'shipping' ? ['methodId'] : [])]) {
-        found.push([item[key], `${prefix}${field}[${index}].${key}`, key.startsWith('client') ? 36 : key === 'name' ? 255 : 64])
+        found.push([item[key], `${prefix}${field}[${index}].${key}`, key.startsWith('client') ? 36 : key === 'name' ? ORDER_NAME_MAX : 64])
       }
     })
   }

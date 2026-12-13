@@ -1,4 +1,4 @@
-import { minorUnitDigits, ORDER_LINE_SKU_MAX, ORDER_META_KEY_MAX, ORDER_NOTE_MAX, ORDER_TAX_ID_TYPE_MAX, ORDER_TAX_ID_VALUE_MAX, type CustomerAddress, type OrderAddress, type ServerCapabilities, type TaxRounding,
+import { minorUnitDigits, ORDER_LINE_SKU_MAX, ORDER_META_KEY_MAX, ORDER_NAME_MAX, ORDER_NOTE_MAX, ORDER_TAX_ID_TYPE_MAX, ORDER_TAX_ID_VALUE_MAX, type CustomerAddress, type OrderAddress, type ServerCapabilities, type TaxRounding,
   ORDER_TAX_EXEMPT_REASON_MAX, ORDER_TAX_EXEMPT_CERTIFICATE_MAX, defaultPaymentMethods, type PaymentMethodDescriptor, type woocommerceTax } from '@tallyui/core';
 import { chargeOrderModeMinor } from '../order/order-builder';
 import { saleAddresses } from '../order/sale-addresses';
@@ -105,17 +105,17 @@ export function freezeSentForm(order: PosOrder): PosOrder {
   const note = order.note === undefined ? undefined : cutText(order.note, ORDER_NOTE_MAX);
   changed ||= note !== order.note;
   const lines = order.lines.map((line) => {
-    const name = cutText(line.name, PAYLOAD_STRING_MAX);
+    const name = cutText(line.name, ORDER_NAME_MAX);
     const sku = cutText(line.sku, ORDER_LINE_SKU_MAX);
     const catalogueSku = line.catalogueSku === undefined ? undefined : cutText(line.catalogueSku, ORDER_LINE_SKU_MAX);
     changed ||= name !== line.name || sku !== line.sku || catalogueSku !== line.catalogueSku;
-    const custom = line.custom && { ...line.custom, name: cutText(line.custom.name, PAYLOAD_STRING_MAX) };
+    const custom = line.custom && { ...line.custom, name: cutText(line.custom.name, ORDER_NAME_MAX) };
     changed ||= custom !== undefined && custom.name !== line.custom!.name;
     return { ...line, name, sku, ...(catalogueSku !== undefined ? { catalogueSku } : {}), ...(custom ? { custom } : {}) };
   });
   const charges = { fees: order.fees, shipping: order.shipping };
   for (const field of ['fees', 'shipping'] as const) if (charges[field]) charges[field] = charges[field]!.map((charge) => {
-    const name = cutText(charge.name, PAYLOAD_STRING_MAX);
+    const name = cutText(charge.name, ORDER_NAME_MAX);
     changed ||= name !== charge.name;
     return { ...charge, name };
   });
@@ -128,7 +128,7 @@ export function freezeSentForm(order: PosOrder): PosOrder {
     }),
   })) };
   for (const field of ['fees', 'shipping'] as const) if (display?.[field]) display[field] = display[field]!.map((row) => {
-    const name = cutText(row.name, PAYLOAD_STRING_MAX);
+    const name = cutText(row.name, ORDER_NAME_MAX);
     changed ||= name !== row.name;
     return { ...row, name };
   });
