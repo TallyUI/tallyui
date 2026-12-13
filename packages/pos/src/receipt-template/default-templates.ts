@@ -19,7 +19,9 @@ function receiptTemplate(columns: number, labelWidth: number, amountWidth: numbe
   {{#document.isReprint}}
   <align mode="center"><text>Copy {{document.reprintCount}}</text></align>
   {{/document.isReprint}}
+  {{#order.number}}
   <row><col width="${labelWidth}">Order</col><col width="*" align="right">{{order.number}}</col></row>
+  {{/order.number}}
   <row><col width="${labelWidth}">Date</col><col width="*" align="right">{{order.date}}</col></row>
   {{#cashier}}
   <row><col width="${labelWidth}">{{cashierLabel}}</col><col width="*" align="right">{{cashier}}</col></row>
@@ -102,7 +104,7 @@ export const DEFAULT_RECEIPT_HTML_TEMPLATE: string = `<article style="font-famil
   {{#document.isReprint}}<p style="text-align: center; margin: 0;">Copy {{document.reprintCount}}</p>{{/document.isReprint}}
   <table style="width: 100%; border-collapse: collapse;">
     <tbody>
-      <tr><td>Order</td><td style="text-align: right; white-space: nowrap;">{{order.number}}</td></tr>
+      {{#order.number}}<tr><td>Order</td><td style="text-align: right; white-space: nowrap;">{{order.number}}</td></tr>{{/order.number}}
       <tr><td>Date</td><td style="text-align: right; white-space: nowrap;">{{order.date}}</td></tr>
       {{#cashier}}<tr><td>{{cashierLabel}}</td><td style="text-align: right; white-space: nowrap;">{{cashier}}</td></tr>{{/cashier}}
       {{#register}}<tr><td>Register</td><td style="text-align: right; white-space: nowrap;">{{register}}</td></tr>{{/register}}

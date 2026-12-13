@@ -95,6 +95,27 @@ describe('DEFAULT_RECEIPT_HTML_TEMPLATE', () => {
     expect(printed).toContain('Total');
   });
 
+  it('SH-B1 a blank order number prints no Order row, and Date still prints', () => {
+    const html = render({ ...full, order: { ...full.order, number: '' } });
+    const printedRows = rows(html);
+    expect(printedRows.some(([label]) => label === 'Order')).toBe(false);
+    expect(printedRows).toContainEqual(['Date', '10 Nov 2026, 09:30']);
+    expect(html).not.toContain('undefined');
+  });
+
+  it('SH-B2 an unpaid bill prints title, lines and totals, with no order number or payment block', () => {
+    const bill = {
+      ...full, order: { ...full.order, number: '' }, payments: [], change: '',
+      document: { ...full.document, title: 'Bill — not paid', isReprint: false },
+    };
+    delete bill.paidBack;
+    const html = render(bill);
+    const printed = text(html);
+    for (const value of ['Bill — not paid', 'Flat white', 'Croissant', 'Subtotal', 'Total']) expect(printed).toContain(value);
+    expect(rows(html).some(([label]) => label === 'Order')).toBe(false);
+    for (const label of ['Change', 'Refund due', 'Cash returned']) expect(printed).not.toContain(label);
+  });
+
   it('SH4 prints Refund due only without paidBack', () => {
     const data = { ...full, refundDue: '€3.00' };
     expect(rows(render(data)).map(([label]) => label)).not.toContain('Refund due');
