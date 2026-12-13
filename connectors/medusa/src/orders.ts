@@ -3,6 +3,7 @@ import {
   type OrderFilterField, type ServerCapabilities, type StoreOrder, type StoreOrderLine, type StoreOrderPage, type StoreOrderRefundLine, type SyncContext,
   type TallyConnector,
 } from '@tallyui/core';
+import { medusaCoupons } from './coupons';
 import { toAddress } from './customers';
 import { medusaMinor, medusaNetMinor, medusaSumMinor } from './money';
 
@@ -16,7 +17,8 @@ const MAX_PER_PAGE = 100;
  */
 export const ORDER_FIELDS = 'id,display_id,status,created_at,currency_code,email,customer_id,metadata,total,subtotal,tax_total,'
   + 'discount_total,discount_tax_total,credit_line_total,*customer,*items,*items.tax_lines,*shipping_methods,*shipping_methods.tax_lines,'
-  + '*payment_collections,*payment_collections.payments,*payment_collections.payments.refunds,*billing_address,*shipping_address';
+  + '*payment_collections,*payment_collections.payments,*payment_collections.payments.refunds,*billing_address,*shipping_address,'
+  + '*items.adjustments,*shipping_methods.adjustments';
 
 const unexpected = () => new CustomerServiceError('server', 'unexpected response');
 const isRow = (value: unknown): value is Row => typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -112,7 +114,7 @@ export function toMedusaStoreOrder(raw: unknown): StoreOrder {
       const methodId = nonEmpty(method.shipping_option_id);
       return { ...(id ? { id } : {}), name: nonEmpty(method.name) ?? '', ...split(method.total, method.tax_total), ...(methodId ? { methodId } : {}) };
     }),
-    coupons: [],
+    coupons: medusaCoupons([...items, ...shippingMethods], currency),
     // Each rate's tax lines summed exactly, then rounded once.
     taxLines: [...taxGroups.values()].map(({ label, code, rate, totals }) => ({
       label, ...(code ? { code } : {}), ratePpm: Math.round(rate * 10000), amountMinor: medusaSumMinor(currency, totals),
