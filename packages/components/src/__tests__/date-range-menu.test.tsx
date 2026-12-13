@@ -24,6 +24,33 @@ function open(value: DateRangeMenuProps['value'] = today) {
 }
 
 describe('DateRangeMenu', () => {
+  it('DP1: groups all six phone presets in the row without a heading', () => {
+    dimensions = { ...tablet, width: 360, height: 640 };
+    open();
+    const body = within(screen.getByTestId('reports-period-body'));
+    const row = within(body.getByTestId('reports-period-presets'));
+    for (const preset of ['today', 'yesterday', 'thisWeek', 'lastWeek', 'thisMonth', 'lastMonth']) {
+      expect(row.getByTestId(`reports-period-${preset}`)).toBeTruthy();
+    }
+    expect(screen.queryByText('Date Range')).toBeNull();
+  });
+
+  it('DP2: marks today selected and applies this week from the phone row', () => {
+    dimensions = { ...tablet, width: 360, height: 640 };
+    const onChange = open();
+    const row = within(screen.getByTestId('reports-period-presets'));
+    expect(row.getByTestId('reports-period-today').getAttribute('aria-selected')).toBe('true');
+    fireEvent.click(row.getByTestId('reports-period-thisWeek'));
+    expect(onChange).toHaveBeenCalledExactlyOnceWith({ preset: 'thisWeek', range: { from: '2026-11-09', to: '2026-11-11' } });
+    expect(screen.queryByTestId('reports-period-menu')).toBeNull();
+  });
+
+  it('DP3: keeps the heading and omits the chip row on tablets', () => {
+    open();
+    expect(screen.queryByTestId('reports-period-presets')).toBeNull();
+    expect(screen.getByText('Date Range')).toBeTruthy();
+  });
+
   it('DC1: caps the phone menu at 588px', () => {
     dimensions = { ...tablet, width: 360, height: 640 };
     open();

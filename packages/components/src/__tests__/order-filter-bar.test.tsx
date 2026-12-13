@@ -43,6 +43,23 @@ function setup(props: Partial<OrderFilterBarProps> = {}) {
 }
 
 describe('OrderFilterBar', () => {
+  it('DP4: picks yesterday from the phone date preset row', () => {
+    dimensions = { ...tablet, width: 360, height: 640 };
+    const onChange = setup({ fields: ['dateRange'] });
+    press('order-filter-date');
+    const body = within(screen.getByTestId('order-filter-date-body'));
+    const row = within(body.getByTestId('order-filter-date-presets'));
+    fireEvent.click(row.getByTestId('order-filter-date-yesterday'));
+    expect(onChange).toHaveBeenCalledExactlyOnceWith({ dateRange: { from: '2026-11-10', to: '2026-11-10' } });
+    expect(screen.queryByTestId('order-filter-date-popover')).toBeNull();
+  });
+
+  it('DP5: omits the date preset row on tablets', () => {
+    setup({ fields: ['dateRange'] });
+    press('order-filter-date');
+    expect(within(screen.getByTestId('order-filter-date-body')).queryByTestId('order-filter-date-presets')).toBeNull();
+  });
+
   it('DC4: caps the phone date popover and keeps Done outside the scrollable body', () => {
     dimensions = { ...tablet, width: 360, height: 640 };
     setup({ fields: ['dateRange'] });

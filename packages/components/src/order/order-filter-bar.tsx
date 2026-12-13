@@ -112,7 +112,7 @@ function DatePill({ value, onPick, onClear, timezone, now, icon }: {
         style={{ maxHeight: Math.floor(height * POPOVER_HEIGHT_CAP) }}>
         <ScrollView testID={`${id}-body`} style={{ flexGrow: 0, flexShrink: 1 }}>
         <View className={cn(wide && 'flex-row')}>
-          <DatePresetList testID={id} selected={selected} className={cn('p-1', wide && 'w-40 shrink-0')}
+          <DatePresetList testID={id} selected={selected} layout={wide ? 'column' : 'row'} className={wide ? 'p-1 w-40 shrink-0' : 'pb-1'}
             onChoose={(preset) => {
               setOpen(false);
               onPick(presetRange(preset, at, timezone));
