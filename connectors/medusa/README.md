@@ -21,8 +21,16 @@ A Medusa tax rate with product or product-type rules is an override. It applies 
 
 **Failure.** If settings carry override keys but `allTaxRates` cannot name every one of them, `getTaxClass` throws rather than tax those lines at the default rate. A rate deleted between the two reads `storeSettings` makes can cause this; the next refresh clears it. An instance that has never been given settings knows no overrides, and taxes every line at the default rate.
 
+**Province tax regions.** Medusa taxes a till order on the till's stock location address. With `createMedusaConnector({ stockLocationId })`, `storeSettings` reads that address.
+- Province mode applies when the address province has its own tax region in the store country. `taxRatesPpm` and `getTaxClass` then follow Medusa's ranking: province rules, then the province default, then country rules, then the country default.
+- A province's default rate therefore beats a country override.
+- A combinable province rate adds the country's best rate for the product. It is keyed `override:<provinceRateId>+<countryRateId>` and labelled "<province name> + <country name>".
+- The province and the rate ids it needs travel in `pricingContext`, so `hydrateMedusaTaxOverrides` gives the same classes from cached settings.
+- Without a location id, a province, or a matching province region, everything stays at country level.
+
 **Limits.**
-- Province tax regions are not applied yet. Medusa ranks a province's default rate above a country override, so a store with province regions can still differ from Medusa.
+- A stock location in another country than the chosen one is taxed at the chosen country's rates; Medusa would use the location's country.
+- When several rates of equal rank match one product, the till takes the first in the order the Admin API lists them; Medusa ranks its own query's order.
 - Shipping-option overrides are not applied: Medusa taxes a matching shipping line at the override rate, the till at the default.
 - Override keys are not tax classes: they never appear in `taxClasses`, so a custom line cannot pick one.
 
