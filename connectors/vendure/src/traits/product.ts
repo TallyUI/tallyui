@@ -40,7 +40,7 @@ function variantStock(
   let onHandLessAllocated: number | undefined;
   if (variant.stockLevels != null) {
     onHandLessAllocated = variant.stockLevels
-      .filter((level: any) => stockLocationId == null || String(level.stockLocationId) === stockLocationId)
+      .filter((level: any) => !stockLocationId || String(level.stockLocationId) === stockLocationId)
       .reduce((sum: number, level: any) => sum + level.stockOnHand - level.stockAllocated, 0);
   } else if (variant.stockOnHand != null) {
     onHandLessAllocated = variant.stockOnHand;
