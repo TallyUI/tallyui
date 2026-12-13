@@ -8,7 +8,17 @@ import { DateRangeMenu } from '../reports/date-range-menu';
 import { SalesFiltersBar, type SalesFilters } from '../reports/filters-bar';
 import { SalesHero } from '../reports/hero';
 
-afterEach(cleanup);
+let dimensions: { width: number; height: number; scale: number; fontScale: number } | undefined;
+
+vi.mock('react-native', async (importOriginal) => {
+  const rn = await importOriginal<typeof import('react-native')>();
+  return { ...rn, useWindowDimensions: () => dimensions ?? rn.useWindowDimensions() };
+});
+
+afterEach(() => {
+  cleanup();
+  dimensions = undefined;
+});
 
 const fr = { fr: {
   'common.done': 'Terminé',
@@ -82,6 +92,7 @@ describe('SalesFiltersBar translations', () => {
 
 describe('DateRangeMenu translations', () => {
   it('translates the trigger, preset rows, heading, hint and apply button', () => {
+    dimensions = { width: 1024, height: 768, scale: 1, fontScale: 1 };
     setup(<DateRangeMenu value={filters} onChange={vi.fn()} timezone="Pacific/Auckland" now={now} />);
     expect(text('reports-period')).toBe("Aujourd'hui – 11 Nov");
     press('reports-period');
@@ -92,6 +103,16 @@ describe('DateRangeMenu translations', () => {
     expect(screen.getByText('Période')).toBeTruthy();
     expect(screen.getByText('Touchez un jour, ou deux jours pour une plage.')).toBeTruthy();
     expect(text('reports-period-apply')).toBe('Terminé');
+  });
+
+  it('DP6: translates the phone preset chips', () => {
+    setup(<DateRangeMenu value={filters} onChange={vi.fn()} timezone="Pacific/Auckland" now={now} />);
+    press('reports-period');
+    for (const [preset, expected] of Object.entries({
+      today: "Aujourd'hui", yesterday: 'Hier', thisWeek: 'Cette semaine', lastWeek: 'Semaine dernière',
+      thisMonth: 'Ce mois-ci', lastMonth: 'Mois dernier',
+    })) expect(text(`reports-period-${preset}`)).toBe(expected);
+    expect(screen.queryByText('Période')).toBeNull();
   });
 
   it('translates the custom trigger and keeps the English date format', () => {

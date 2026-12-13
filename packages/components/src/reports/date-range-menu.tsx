@@ -4,7 +4,7 @@
  * English (`core.json`). Presets are worked out in store time by pos `presetRange`.
  */
 import { useState, type JSX } from 'react';
-import { Pressable, Text, useWindowDimensions, View } from 'react-native';
+import { Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native';
 import { DATE_PRESETS, presetRange, type DatePreset, type DayRange, type StoreDay } from '@tallyui/pos';
 import { cn } from '@tallyui/theme';
 import { useT } from '../i18n';
@@ -30,6 +30,8 @@ const PRESET_KEYS: Record<DatePreset, string> = {
 };
 // v2's phone boundary (app-shell.tsx); below it the presets stack above the calendar.
 export const WIDE_MIN_WIDTH = 768;
+// v2's phone sheet cap (SHEET_CAP, max-h-[92%]); a taller popover scrolls its body and keeps Done in view.
+export const POPOVER_HEIGHT_CAP = 0.92;
 
 const format = (day: string, options: Intl.DateTimeFormatOptions) =>
   new Intl.DateTimeFormat('en-GB', { ...options, timeZone: 'UTC' }).format(new Date(`${day}T00:00:00Z`));
@@ -42,10 +44,26 @@ export function rangeLabel({ from, to }: DayRange): string {
   return `${dayLabel(from)} – ${dayLabel(to)}`;
 }
 
-export function DatePresetList({ testID, selected, onChoose, className }: {
+export function DatePresetList({ testID, selected, onChoose, className, layout = 'column' }: {
   testID: string; selected?: DatePreset; onChoose: (preset: DatePreset) => void; className?: string;
+  layout?: 'column' | 'row';
 }): JSX.Element {
   const t = useT();
+  if (layout === 'row') return (
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} testID={`${testID}-presets`}
+      className={className} contentContainerClassName="flex-row items-center gap-2 px-2 py-1">
+      {DATE_PRESETS.map((preset) => {
+        const active = selected === preset;
+        return (
+          <Pressable key={preset} testID={`${testID}-${preset}`} accessibilityRole="button"
+            accessibilityState={{ selected: active }} aria-selected={active} onPress={() => onChoose(preset)}
+            className={cn('min-h-11 justify-center rounded-full border px-3 active:opacity-80', active ? 'border-primary/30 bg-primary/10' : 'border-border bg-card')}>
+            <Text className={cn('text-sm', active ? 'font-medium text-primary' : 'text-foreground')}>{t(PRESET_KEYS[preset])}</Text>
+          </Pressable>
+        );
+      })}
+    </ScrollView>
+  );
   return (
     <View className={cn('gap-0.5', className)}>
       {DATE_PRESETS.map((preset) => {
@@ -68,7 +86,7 @@ export function DateRangeMenu({
   const t = useT();
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<DayRange>(value.range);
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
   const wide = width >= WIDE_MIN_WIDTH;
   const clock = () => (now ?? (() => new Date()))();
   const today = presetRange('today', clock(), timezone).from;
@@ -98,17 +116,20 @@ export function DateRangeMenu({
         <Text className="text-sm text-foreground">{t('date_range.trigger', { preset: label, range: rangeLabel(value.range) })}</Text>
       </PopoverTrigger>
       <PopoverContent testID={`${testID}-menu`} align="start" className="p-0"
-        style={{ width: wide ? Math.min(556, width) : Math.min(360, width) }}>
+        style={{ width: wide ? Math.min(556, width) : Math.min(360, width), maxHeight: Math.floor(height * POPOVER_HEIGHT_CAP) }}>
+        <ScrollView testID={`${testID}-body`} style={{ flexGrow: 0, flexShrink: 1 }}>
+        {!wide && <DatePresetList layout="row" testID={testID} selected={value.preset === 'custom' ? undefined : value.preset} onChoose={choose} />}
         <View className={cn(wide && 'flex-row')}>
-          <View className={cn('gap-0.5 p-2', wide && 'w-48 shrink-0')}>
+          {wide && <View className="gap-0.5 p-2 w-48 shrink-0">
             <Text className="px-2 py-1 text-xs font-medium text-muted-foreground">{t('date_range.heading')}</Text>
             <DatePresetList testID={testID} selected={value.preset === 'custom' ? undefined : value.preset} onChoose={choose} />
-          </View>
+          </View>}
           <View className="flex-1 p-2">
             <Calendar testID={`${testID}-calendar`} mode="range" value={draft} onChange={setDraft}
               today={today} max={today} min={earliestDay} />
           </View>
         </View>
+        </ScrollView>
         <View className="flex-row items-center gap-2 border-t border-border p-2">
           <Text className="flex-1 text-sm text-muted-foreground">{t('date_range.hint')}</Text>
           <Pressable testID={`${testID}-apply`} accessibilityRole="button" onPress={done}

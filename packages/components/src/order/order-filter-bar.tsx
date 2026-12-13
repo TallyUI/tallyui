@@ -12,7 +12,7 @@ import { DATE_PRESETS, presetRange, type DayRange, type OrderFilterValue } from 
 import { cn } from '@tallyui/theme';
 import { Chip, ComboboxPill, labelOf, PillIcon, TRIGGER_RESET, type FilterOption } from '../filter/filter-pills';
 import { useT } from '../i18n';
-import { DatePresetList, rangeLabel, WIDE_MIN_WIDTH } from '../reports/date-range-menu';
+import { DatePresetList, POPOVER_HEIGHT_CAP, rangeLabel, WIDE_MIN_WIDTH } from '../reports/date-range-menu';
 import { Button } from '../ui/button';
 import { Calendar } from '../ui/calendar';
 import { Popover, PopoverContent, PopoverTrigger } from '../ui/popover';
@@ -90,7 +90,8 @@ function DatePill({ value, onPick, onClear, timezone, now, icon }: {
   const [draft, setDraft] = useState<DayRange | null>(value ?? null);
   const at = (now ?? (() => new Date()))();
   const today = presetRange('today', at, timezone);
-  const wide = useWindowDimensions().width >= WIDE_MIN_WIDTH;
+  const { width, height } = useWindowDimensions();
+  const wide = width >= WIDE_MIN_WIDTH;
   const selected = value && DATE_PRESETS.find((preset) => sameRange(value, presetRange(preset, at, timezone)));
   const label = !value ? t('order_filter_bar.date_range')
     : sameRange(value, today) ? t('order_filter_bar.today')
@@ -107,9 +108,11 @@ function DatePill({ value, onPick, onClear, timezone, now, icon }: {
     <Popover open={open} onOpenChange={openChange}>
       <Chip id={id} on={!!value} label={label} onClear={onClear} icon={icon}
         trigger={(text) => <PopoverTrigger testID={id} role="button" className="min-h-11 flex-row items-center web:focus:outline-none">{text}</PopoverTrigger>} />
-      <PopoverContent testID={`${id}-popover`} align="start" className="w-auto p-2">
+      <PopoverContent testID={`${id}-popover`} align="start" className="w-auto p-2"
+        style={{ maxHeight: Math.floor(height * POPOVER_HEIGHT_CAP) }}>
+        <ScrollView testID={`${id}-body`} style={{ flexGrow: 0, flexShrink: 1 }}>
         <View className={cn(wide && 'flex-row')}>
-          <DatePresetList testID={id} selected={selected} className={cn('p-1', wide && 'w-40 shrink-0')}
+          <DatePresetList testID={id} selected={selected} layout={wide ? 'column' : 'row'} className={wide ? 'p-1 w-40 shrink-0' : 'pb-1'}
             onChoose={(preset) => {
               setOpen(false);
               onPick(presetRange(preset, at, timezone));
@@ -118,6 +121,7 @@ function DatePill({ value, onPick, onClear, timezone, now, icon }: {
             <Calendar testID={`${id}-calendar`} mode="range" value={draft} onChange={setDraft} today={today.from} max={today.from} />
           </View>
         </View>
+        </ScrollView>
         <View className="flex-row justify-end pt-2">
           <Pressable testID={`${id}-done`} accessibilityRole="button" onPress={done}
             className="h-10 justify-center rounded-md bg-primary px-4 active:opacity-90">

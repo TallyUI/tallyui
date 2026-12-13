@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { OrderFilterField } from '@tallyui/core';
@@ -7,7 +7,13 @@ import { PortalHost } from '@tallyui/primitives';
 import { OrderFilterBar, type OrderFilterBarProps, type OrderFilterPill } from '../order/order-filter-bar';
 import { rangeLabel } from '../reports/date-range-menu';
 
-afterEach(cleanup);
+const tablet = { width: 1024, height: 768, scale: 1, fontScale: 1 };
+let dimensions = tablet;
+vi.mock('react-native', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('react-native')>()),
+  useWindowDimensions: () => dimensions,
+}));
+afterEach(() => { cleanup(); dimensions = tablet; });
 
 const ALL: OrderFilterField[] = ['status', 'customerId', 'cashierId', 'registerId', 'paymentMethod', 'storeId', 'createdVia', 'dateRange'];
 const OPTIONS: NonNullable<OrderFilterBarProps['options']> = {
@@ -37,6 +43,35 @@ function setup(props: Partial<OrderFilterBarProps> = {}) {
 }
 
 describe('OrderFilterBar', () => {
+  it('DP4: picks yesterday from the phone date preset row', () => {
+    dimensions = { ...tablet, width: 360, height: 640 };
+    const onChange = setup({ fields: ['dateRange'] });
+    press('order-filter-date');
+    const body = within(screen.getByTestId('order-filter-date-body'));
+    const row = within(body.getByTestId('order-filter-date-presets'));
+    fireEvent.click(row.getByTestId('order-filter-date-yesterday'));
+    expect(onChange).toHaveBeenCalledExactlyOnceWith({ dateRange: { from: '2026-11-10', to: '2026-11-10' } });
+    expect(screen.queryByTestId('order-filter-date-popover')).toBeNull();
+  });
+
+  it('DP5: omits the date preset row on tablets', () => {
+    setup({ fields: ['dateRange'] });
+    press('order-filter-date');
+    expect(within(screen.getByTestId('order-filter-date-body')).queryByTestId('order-filter-date-presets')).toBeNull();
+  });
+
+  it('DC4: caps the phone date popover and keeps Done outside the scrollable body', () => {
+    dimensions = { ...tablet, width: 360, height: 640 };
+    setup({ fields: ['dateRange'] });
+    press('order-filter-date');
+    const popover = screen.getByTestId('order-filter-date-popover');
+    expect(popover.style.maxHeight).toBe('588px');
+    const body = within(within(popover).getByTestId('order-filter-date-body'));
+    expect(body.getByTestId('order-filter-date-today')).toBeTruthy();
+    expect(body.queryByTestId('order-filter-date-done')).toBeNull();
+    expect(within(popover).getByTestId('order-filter-date-done')).toBeTruthy();
+  });
+
   it("renders the seven chips in v2's order with v2's labels", () => {
     setup();
     expect(chipIds()).toEqual(['order-filter-status', 'order-filter-payment-method', 'order-filter-customer',
