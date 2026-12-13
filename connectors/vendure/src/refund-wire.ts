@@ -63,6 +63,9 @@ export async function vendureRefundToStore(context: SyncContext, payload: OrderR
   // - the store-unit step: the plugin's cumulative share of gross (vendureLineRefundWithTax), under 1 store unit.
   // So 5/2 ISO minor + 1 store unit per line. Full shipping keeps half a coarse unit (#2331 Q-B); partial
   // shipping, adjustment and cash rounding are scaled exactly or refused above, so they add nothing.
+  // A remainder share (RefundForm remainderShareMinor) enters totalMinor alone and counts in full; Vendure prices
+  // by cumulative share, so it is 0 here. The RefundForm cap lowers the emptying refund by up to 1 ISO minor per
+  // line; there the share error is at most 3/2 ISO + 1/2, so the capped total still fits the bound.
   if (2n * (difference < 0n ? -difference : difference) > bound) {
     throw new VendureRefundPrecisionError('totalMinor', 'Refund total differs from the store total by more than rounding');
   }
