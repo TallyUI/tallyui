@@ -28,8 +28,9 @@ export interface ProductEditSheetProps {
   /** Passed to the price rows. */
   context?: TraitContext;
   currencySymbol?: string;
-  /** Names for the Tax row, the same list `Cart` takes: `getTaxClass` returns a key (Vendure's tax category id,
-   * Woo's slug), shown as the label of the entry with that id, or as the key when none matches. */
+  /** Names for the Tax row: `getTaxClass` returns a key (Vendure's tax category id, Woo's slug, Medusa's
+   * `override:<taxRateId>`), shown as the label of the entry with that id, or as the key when none matches.
+   * Woo and Vendure can pass the list `Cart` takes; Medusa passes `medusaTaxClassLabels(settings)`, which is display only. */
   taxClasses?: ReadonlyArray<{ id: string; label: string }>;
   /** Default 'product-edit-sheet'. */
   testID?: string;
