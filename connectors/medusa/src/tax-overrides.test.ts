@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import type { StoreSettings, SyncContext } from '@tallyui/core';
-import { createMedusaAdminUserConnector, createMedusaConnector, hydrateMedusaTaxOverrides, medusaProductTraits } from './index';
+import { createMedusaAdminUserConnector, createMedusaConnector, hydrateMedusaTaxOverrides, medusaProductTraits, medusaTaxClassLabels } from './index';
 import fixture from './store-settings.fixture.json';
 
 const book = { id: 'prod_book', title: 'Book', status: 'published', variants: [{ id: 'variant_1' }] };
@@ -11,6 +11,27 @@ const foodRate = { id: 'txr_f', name: 'Food', rate: '5', location: { country: 'd
 const settings: StoreSettings = {
   ...standard, taxRatesPpm: { default: 190000, 'override:txr_b': 70000, 'override:txr_f': 50000 }, allTaxRates: [foodRate, bookRate],
 };
+
+it('TL1: labels follow allTaxRates order', () => {
+  expect(medusaTaxClassLabels(settings)).toEqual([
+    { id: 'override:txr_f', label: 'Food' }, { id: 'override:txr_b', label: 'Books' },
+  ]);
+});
+
+it('TL2: a blank name uses the percentage, even if a later duplicate has a name', () => {
+  expect(medusaTaxClassLabels({ ...settings, allTaxRates: [{ ...foodRate, name: '  ' }, foodRate] }))
+    .toEqual([{ id: 'override:txr_f', label: '5%' }]);
+});
+
+it('TL3: labels require both an override key and its rate', () => {
+  expect(medusaTaxClassLabels({ ...settings, taxRatesPpm: { default: 190000, 'override:txr_b': 70000, 'override:txr_gone': 50000 } }))
+    .toEqual([{ id: 'override:txr_b', label: 'Books' }]);
+});
+
+it('TL4: missing rates or no override keys give no labels', () => {
+  expect(medusaTaxClassLabels({ ...settings, allTaxRates: undefined })).toEqual([]);
+  expect(medusaTaxClassLabels({ ...standard, allTaxRates: [bookRate] })).toEqual([]);
+});
 
 function hydrated(current: StoreSettings = settings) {
   const connector = createMedusaConnector();

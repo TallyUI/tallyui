@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ConnectorProvider, type ProductEditSnapshot, type ProductEditTarget } from '@tallyui/core';
-import { medusaConnector, medusaProductTraits } from '@tallyui/connector-medusa';
+import { ConnectorProvider, type ProductEditSnapshot, type ProductEditTarget, type StoreSettings } from '@tallyui/core';
+import { medusaConnector, medusaProductTraits, medusaTaxClassLabels } from '@tallyui/connector-medusa';
 import { PortalHost } from '@tallyui/primitives';
 import type { ProductEditCell, ProductEditController } from '@tallyui/pos';
 import { ProductEditSheet } from '../product/product-edit-sheet';
@@ -289,4 +289,13 @@ describe('ProductEditSheet', () => {
     expect(byId('readonly-tax').textContent).toBe('Unknown');
     expect(byId('readonly-barcode')).toBeTruthy();
   });
+
+  it('ES19: a Medusa override class shows its rate name, not the raw key', () => {
+    const s: StoreSettings = {
+      currency: 'EUR', pricesIncludeTax: false, taxRatesPpm: { default: 190000, 'override:txr_b': 70000 },
+      allTaxRates: [{ id: 'txr_b', name: 'Books', rate: '7', location: { country: 'de' }, rules: [{ reference: 'product', referenceId: 'prod_book' }] }],
+    };
+    renderTax('override:txr_b', 'taxable', medusaTaxClassLabels(s));
+    expect(byId('readonly-tax').textContent).toBe('Books');
+  }, 20_000);
 });
