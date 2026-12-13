@@ -423,6 +423,8 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
   const [loadingHeight, setLoadingHeight] = useState(0);
   const gridColumns = resolveGridColumns(state.gridColumns, width);
   const entries = useMemo(() => catalogueEntries(overlaid, traits, { currency }), [overlaid, traits, currency]);
+  // Scan only sellable entries so a draft sharing a code never hides the published product.
+  const scannable = useMemo(() => entries.filter((entry) => traits.isSellable(entry.product)), [entries, traits]);
   // v2's In Stock pill drops backorders unless inStockKeepsBackorder is set; a stock the backend did not report stays.
   const stockFiltered = showFilterBar && filters.inStock;
   const hiddenStock = stockFiltered ? (inStockKeepsBackorder ? IN_STOCK_KEEPS_BACKORDER_HIDES : IN_STOCK_HIDES) : HIDES_NONE;
@@ -704,8 +706,8 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
       const affixed = code !== draft.trim();
       const showCode = () => { clearTimeout(pendingQuery.current); setDraft(code); setQuery(code); reportQuery(code); onQueryChange?.(code); };
       if (minCodeLength && code.length < minCodeLength) { if (affixed) showCode(); return; }
-      const entry = findEntryByCode(entries, code);
-      if (entry && traits.isSellable(entry.product)) { clearTimeout(pendingQuery.current); select(entry); setDraft(''); setQuery(''); reportQuery(''); onQueryChange?.(''); }
+      const entry = findEntryByCode(scannable, code);
+      if (entry) { clearTimeout(pendingQuery.current); select(entry); setDraft(''); setQuery(''); reportQuery(''); onQueryChange?.(''); }
       else { if (affixed) showCode(); if (code) onCodeMiss?.(code); }
     }} />;
   const levelItems = level && results.length > 0 ? [LEVEL_PARENT, ...results] : results;

@@ -730,6 +730,17 @@ describe('code scan of an unsellable product', { timeout: 20_000 }, () => {
     expect(onSelect).not.toHaveBeenCalled();
     expect(input.value).toBe('DRAFT-001');
   });
+
+  it('SU6: selects the published product when a draft with the same barcode comes first', () => {
+    const published = { id: 'live', title: 'Live', status: 'published',
+      variants: [{ ...variant, id: 'live-one', barcode: 'DRAFT-001' }] };
+    const onCodeMiss = vi.fn();
+    const { input, onSelect } = mount([draft, published], null, null, undefined, undefined, onCodeMiss);
+    fireEvent.change(input, { target: { value: 'DRAFT-001' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(onSelect).toHaveBeenCalledExactlyOnceWith({ product: published, variant: traits.getVariants!(published)[0] });
+    expect(onCodeMiss).not.toHaveBeenCalled();
+  });
 });
 
 describe('Catalogue category nav', () => {
