@@ -202,10 +202,16 @@ export function ProductEditSheet({ doc, edit, traits, open, onOpenChange, contex
     <EditableStockCell doc={doc} edit={edit} traits={traits} />
   </Row>);
   const notTaxable = traits.getTaxStatus?.(doc, target?.variantId) === 'none';
-  const taxClass = notTaxable ? undefined : traits.getTaxClass?.(doc, target?.variantId);
+  let taxClass: string | undefined | null;
+  try {
+    taxClass = notTaxable ? undefined : traits.getTaxClass?.(doc, target?.variantId);
+  } catch {
+    // A connector may throw on an unresolved class (Medusa's incomplete override index); this sheet is display only.
+    taxClass = null;
+  }
   rows.push(<Row key="tax" id={id('row-tax')} title={t('product_edit.tax')}>
     <Text testID={id('readonly-tax')} className="text-sm text-foreground">
-      {notTaxable ? t('product_edit.not_taxable') : taxClass ? taxClasses?.find((entry) => entry.id === taxClass)?.label || taxClass : t('product_edit.standard')}
+      {taxClass === null ? t('product_edit.tax_unknown') : notTaxable ? t('product_edit.not_taxable') : taxClass ? taxClasses?.find((entry) => entry.id === taxClass)?.label || taxClass : t('product_edit.standard')}
     </Text>
   </Row>);
   if (!variant) {
