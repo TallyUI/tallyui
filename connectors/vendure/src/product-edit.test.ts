@@ -160,3 +160,83 @@ describe('Vendure product edit', () => {
     expect(calls()).toEqual([{ url: 'https://vendure.test/tally/v1/products/prod/edit?variantId=var', method: 'GET', body: undefined }]);
   });
 });
+
+describe('Vendure product edit money precision', () => {
+  const store = createVendureConnector({ moneyPrecision: 2 }).productEdit!;
+  const priceSnapshot = (currency: string, amount: number) => ({ ...snapshot, basePrice: { ...snapshot.basePrice, currency, amount } });
+  const priceChange = (currency: string, from: number, to: number) => ({ ...change, basis: { ...change.basis, currency }, from, to });
+
+  it.each(['USD', 'XXX', ''])('posts %j amounts unchanged without a read', async (currency) => {
+    const update = priceChange(currency, 1500, 1250);
+    const saved = { status: 'saved', snapshot: priceSnapshot(currency, 1250) };
+    const { context, calls } = fixture(Response.json(saved));
+    expect(await store.update(context, target, update)).toEqual(saved);
+    expect(calls()).toEqual([expect.objectContaining({ method: 'POST', body: JSON.stringify({ change: update, variantId: target.variantId }) })]);
+  });
+
+  it.each([
+    { currency: 'JPY', raw: 19990, iso: 200 },
+    { currency: 'KWD', raw: 123, iso: 1230 },
+  ])('reads $currency basePrice in ISO units without changing other keys', async ({ currency, raw, iso }) => {
+    const { context } = fixture(Response.json({ snapshot: priceSnapshot(currency, raw) }));
+    expect(await store.read(context, target)).toEqual(priceSnapshot(currency, iso));
+  });
+
+  it.each([
+    { currency: 'JPY', precision: 2, from: 200, to: 250, rawFrom: 19990, rawTo: 25000 },
+    { currency: 'KWD', precision: 2, from: 1230, to: 1250, rawFrom: 123, rawTo: 125 },
+    { currency: 'JPY', precision: 3, from: 200, to: 250, rawFrom: 199900, rawTo: 250000 },
+  ])('writes raw $currency prices at precision $precision', async ({ currency, precision, from, to, rawFrom, rawTo }) => {
+    const productEdit = createVendureConnector({ moneyPrecision: precision }).productEdit!;
+    const { context, calls } = fixture(Response.json({ snapshot: priceSnapshot(currency, rawFrom) }),
+      Response.json({ status: 'saved', snapshot: priceSnapshot(currency, rawTo) }));
+    expect(await productEdit.update(context, target, priceChange(currency, from, to))).toEqual({ status: 'saved', snapshot: priceSnapshot(currency, to) });
+    expect(calls().map(call => call.method)).toEqual(['GET', 'POST']);
+    expect(JSON.parse(String(calls()[1].body))).toEqual({ change: priceChange(currency, rawFrom, rawTo), variantId: target.variantId });
+  });
+
+  it.each([
+    { from: 199, to: 250, status: 'conflict' },
+    { from: 200, to: 200, status: 'already' },
+  ])('returns $status from the fresh ISO price without posting', async ({ from, to, status }) => {
+    const { context, calls } = fixture(Response.json({ snapshot: priceSnapshot('JPY', 19990) }));
+    expect(await store.update(context, target, priceChange('JPY', from, to))).toEqual({ status, snapshot: priceSnapshot('JPY', 200) });
+    expect(calls().map(call => call.method)).toEqual(['GET']);
+  });
+
+  it('returns the ISO price from a conflict after the GET', async () => {
+    const { context, calls } = fixture(Response.json({ snapshot: priceSnapshot('JPY', 19990) }),
+      Response.json({ status: 'conflict', snapshot: priceSnapshot('JPY', 21000) }));
+    expect(await store.update(context, target, priceChange('JPY', 200, 250))).toEqual({ status: 'conflict', snapshot: priceSnapshot('JPY', 210) });
+    expect(calls().map(call => call.method)).toEqual(['GET', 'POST']);
+  });
+
+  it('refuses an inexact KWD price without a request', async () => {
+    const { context, calls } = fixture();
+    expect(await store.update(context, target, priceChange('KWD', 1230, 1234))).toEqual({ status: 'refused', code: 'invalid',
+      message: 'This store keeps KWD prices to 2 decimal places, so this price cannot be saved exactly.' });
+    expect(calls()).toEqual([]);
+  });
+
+  it.each([
+    { currency: 'KWD', to: 1234.5 },
+    { currency: 'JPY', to: Number.MAX_SAFE_INTEGER },
+  ])('refuses unsafe input or scaling without a message or request: $currency $to', async ({ currency, to }) => {
+    const { context, calls } = fixture();
+    expect(await store.update(context, target, priceChange(currency, 200, to))).toEqual({ status: 'refused', code: 'invalid' });
+    expect(calls()).toEqual([]);
+  });
+
+  it('posts a sku unchanged and converts its saved basePrice', async () => {
+    const update = { field: 'sku', from: 'OLD', to: 'MUG-1' } as const;
+    const { context, calls } = fixture(Response.json({ status: 'saved', snapshot: priceSnapshot('JPY', 19990) }));
+    expect(await store.update(context, target, update)).toEqual({ status: 'saved', snapshot: priceSnapshot('JPY', 200) });
+    expect(calls()).toEqual([expect.objectContaining({ method: 'POST', body: JSON.stringify({ change: update, variantId: target.variantId }) })]);
+  });
+
+  it('refuses a missing target on the GET without posting', async () => {
+    const { context, calls } = fixture(Response.json({ snapshot: null }));
+    expect(await store.update(context, target, priceChange('JPY', 200, 250))).toEqual({ status: 'refused', code: 'not_found' });
+    expect(calls().map(call => call.method)).toEqual(['GET']);
+  });
+});

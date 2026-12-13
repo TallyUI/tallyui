@@ -1,8 +1,9 @@
-import { CustomerServiceError, decideProductEdit, type ProductEdit, type ProductEditChange, type ProductEditResult, type ProductEditSnapshot, type ProductEditTarget, type SyncContext } from '@tallyui/core';
+import { CustomerServiceError, decideProductEdit, minorUnitDigits, type ProductEdit, type ProductEditChange, type ProductEditResult, type ProductEditSnapshot, type ProductEditTarget, type SyncContext } from '@tallyui/core';
+import { DEFAULT_VENDURE_MONEY_PRECISION, vendureIsoMinor } from './money-precision';
 import { routeRefusal } from './session-probe';
 
 // The Vendure POS plugin's GET and POST /tally/v1/products/:id/edit (#2031). The plugin runs the compare-and-set in one
-// locked transaction, so this passes ADR-095's contract through and never reads before it writes.
+// locked transaction on the raw stored price.
 
 // The permissions the plugin's GET and POST /tally/v1/products/:id/edit accept (their @Allow, product-edit.controller.ts);
 // a signed-in 403 lacks all of them.
@@ -64,7 +65,7 @@ function toResult(body: unknown): ProductEditResult | undefined {
   return { status, code, ...(message === undefined ? {} : { message }) };
 }
 
-async function read(context: SyncContext, target: ProductEditTarget): Promise<ProductEditSnapshot | null> {
+async function readRaw(context: SyncContext, target: ProductEditTarget): Promise<ProductEditSnapshot | null> {
   const response = await request(context, target);
   const body = await answer(response);
   if (body === NOT_FOUND) return null;
@@ -72,15 +73,45 @@ async function read(context: SyncContext, target: ProductEditTarget): Promise<Pr
   return body.snapshot as ProductEditSnapshot | null;
 }
 
-export const vendureProductEdit: ProductEdit = {
-  read,
+function isoSnapshot(snapshot: ProductEditSnapshot, precision: number): ProductEditSnapshot {
+  const { basePrice } = snapshot;
+  // Leave salePrice unchanged: the Vendure plugin never offers it.
+  if (!basePrice) return snapshot;
+  return { ...snapshot, basePrice: { ...basePrice, amount: vendureIsoMinor(basePrice.amount, precision, basePrice.currency) } };
+}
+
+async function read(context: SyncContext, target: ProductEditTarget, precision: number) {
+  const raw = await readRaw(context, target);
+  return raw && isoSnapshot(raw, precision);
+}
+
+export const createVendureProductEdit = (moneyPrecision = DEFAULT_VENDURE_MONEY_PRECISION): ProductEdit => ({
+  read: (context, target) => read(context, target, moneyPrecision),
   async update(context, target, change) {
     // Vendure never offers these fields; core decides from a fresh read, so a field missing from the snapshot is a conflict
     // as every connector answers (integration conformance), where the plugin would answer invalid.
     if (change.field === 'salePrice' || change.field === 'categories' || change.field === 'meta') {
-      const decision = decideProductEdit(change, await read(context, target));
+      const decision = decideProductEdit(change, await read(context, target, moneyPrecision));
       if ('status' in decision) return decision;
       throw new CustomerServiceError('server', 'unexpected write decision');
+    }
+    if (change.field === 'basePrice') {
+      const { currency } = change.basis;
+      const exponent = !currency || currency === 'XXX' ? moneyPrecision : minorUnitDigits(currency);
+      if (exponent !== moneyPrecision) {
+        if (!Number.isSafeInteger(change.to)) return { status: 'refused', code: 'invalid' };
+        const factor = 10 ** Math.abs(moneyPrecision - exponent);
+        if (moneyPrecision < exponent && change.to % factor !== 0) {
+          return { status: 'refused', code: 'invalid', message: `This store keeps ${currency} prices to ${moneyPrecision} decimal places, so this price cannot be saved exactly.` };
+        }
+        const scaled = moneyPrecision > exponent ? change.to * factor : change.to / factor;
+        if (!Number.isSafeInteger(scaled)) return { status: 'refused', code: 'invalid' };
+        const raw = await readRaw(context, target);
+        const decision = decideProductEdit(change, raw && isoSnapshot(raw, moneyPrecision));
+        if ('status' in decision) return decision;
+        // The plugin's compare-and-set on the raw from still guards a change between the GET and the POST.
+        change = { ...change, from: raw!.basePrice!.amount, to: scaled };
+      }
     }
     const response = await request(context, target, change);
     if (response.status === 400) {
@@ -92,6 +123,6 @@ export const vendureProductEdit: ProductEdit = {
     if (body === NOT_FOUND) return { status: 'refused', code: 'not_found' };
     const result = toResult(body);
     if (!result) throw unexpected(response);
-    return result;
+    return 'snapshot' in result ? { ...result, snapshot: isoSnapshot(result.snapshot, moneyPrecision) } : result;
   },
-};
+});
