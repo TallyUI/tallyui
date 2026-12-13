@@ -1,6 +1,7 @@
 import { moneyFromMajor } from '@tallyui/core';
 import type { ProductPrice, ProductTraits, StockStatus } from '@tallyui/core';
 import { wooProductBarcode } from '../replication/products';
+import { decodeHtmlEntities } from './decode-entities';
 
 /** WooCommerce's stock_status strings, mapped to the neutral enum. */
 const WOO_STOCK_STATUS: Record<string, StockStatus> = {
@@ -131,17 +132,17 @@ export const wooProductTraits: ProductTraits = {
   getBarcode: (doc) => wooProductBarcode(doc),
 
   getCategoryNames: (doc) =>
-    (doc.categories ?? []).map((cat: any) => cat.name).filter(Boolean),
+    (doc.categories ?? []).map((cat: any) => cat.name).filter(Boolean).map(decodeHtmlEntities),
 
   getCategories: (doc) =>
     (doc.categories ?? []).filter((cat: any) => cat.name)
-      .map((cat: any) => ({ id: cat.id != null ? String(cat.id) : cat.name, name: cat.name })),
+      .map((cat: any) => ({ id: cat.id != null ? String(cat.id) : cat.name, name: decodeHtmlEntities(cat.name) })),
 
   // WooCommerce product tags are the product's terms; brands are not synced yet.
   getTerms: (doc) => {
     const tags: { id?: number | string | null; name?: string | null }[] = doc.tags ?? [];
     return tags.flatMap((tag) => tag.name ? [{
-      group: 'tag', groupName: 'Tag', id: tag.id != null ? String(tag.id) : tag.name, name: tag.name,
+      group: 'tag', groupName: 'Tag', id: tag.id != null ? String(tag.id) : tag.name, name: decodeHtmlEntities(tag.name),
     }] : []);
   },
 };

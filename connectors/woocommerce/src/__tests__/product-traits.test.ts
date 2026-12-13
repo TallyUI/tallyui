@@ -446,6 +446,28 @@ describe('WooCommerce product traits', () => {
   });
 });
 
+describe('HTML entities in names', () => {
+  it('returns decoded category names', () => {
+    expect(wooProductTraits.getCategoryNames({ categories: [
+      { id: 3, name: 'Fish &amp; Chips' },
+    ] })).toEqual(['Fish & Chips']);
+  });
+
+  it('decodes category labels but keeps the raw fallback id', () => {
+    expect(wooProductTraits.getCategories!({ categories: [
+      { id: 3, name: 'Fish &amp; Chips' }, { id: null, name: 'Tea &amp; Coffee' },
+    ] })).toEqual([
+      { id: '3', name: 'Fish & Chips' }, { id: 'Tea &amp; Coffee', name: 'Tea & Coffee' },
+    ]);
+  });
+
+  it('returns decoded tag names', () => {
+    expect(wooProductTraits.getTerms!({ tags: [
+      { id: 5, name: 'Gluten &amp; dairy free', slug: 'gf' },
+    ] })).toEqual([{ group: 'tag', groupName: 'Tag', id: '5', name: 'Gluten & dairy free' }]);
+  });
+});
+
 describe('WooCommerce neutral price and stock', () => {
   const doc = { regular_price: '20.00', price: '15.99', sale_price: '15.99', on_sale: true,
     stock_status: 'instock', manage_stock: true, stock_quantity: 4 };
