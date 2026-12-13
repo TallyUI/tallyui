@@ -197,7 +197,7 @@ describe('Vendure orders', () => {
     expect(sent.query).toContain('refunds');
     expect(sent.query).toContain('orderLineId');
     expect(sent.query.replace(/\s+/g, ' ').trim()).toContain('orderPlacedQuantity proratedUnitPrice proratedUnitPriceWithTax proratedLinePriceWithTax');
-    expect(sent.query.replace(/\s+/g, ' ').trim()).toContain('refunds { id total items shipping adjustment state reason metadata lines { orderLineId quantity } }');
+    expect(sent.query.replace(/\s+/g, ' ').trim()).toContain('refunds { id createdAt total items shipping adjustment state reason metadata lines { orderLineId quantity } }');
     expect(sent.query).toMatch(/lines\s*{\s*customFields\s*{ tallyCustomName tallyCustomSku tallyUnitPrice tallyPriceIncludesTax tallyClientLineId }/);
     expect(sent.query).toContain('customFields { tallyClientOrderId tallySaleAt tallyRegisterId tallySessionId tallyCashierRef tallyRejected tallyRejectedClientOrderId tallyPayments tallySnapshot tallyShipping }');
   });
