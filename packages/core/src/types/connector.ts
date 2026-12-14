@@ -443,6 +443,14 @@ export interface TallyConnector {
   storeSettings?: (context: SyncContext, choice?: StoreSettingsChoice) => Promise<StoreSettings>;
 
   /**
+   * Called by the app with the settings it adopts: the ones it shows and prices with, after it drops any stale read
+   * (`useStoreSettings` calls it for each result it accepts, before `ready`). A connector that keeps state built
+   * from settings (Medusa's tax-override index) rebuilds it here, so a read the app dropped never changes how a
+   * sale is taxed (#2380). Optional; a connector without such state leaves it out.
+   */
+  adoptStoreSettings?: (settings: StoreSettings) => void;
+
+  /**
    * Re-reads the store's contract capabilities (ADR-062) for a session
    * restored without signing in again — otherwise a restored session would
    * block discounts until the cashier signed in again. `undefined` means

@@ -92,7 +92,7 @@ export function registerTaxOverrideIndex(productTraits: TallyConnector['traits']
   indexes.set(productTraits, index);
 }
 
-/** Builds `connector`'s tax-override index from `settings`, the same way the instance's own `storeSettings` does; a host that restores cached settings calls it before selling. */
+/** Rebuilds the index from `settings` whether or not the instance has adopted settings. A host restoring cached settings calls it before selling; `useStoreSettings` hosts need nothing more. */
 export function hydrateMedusaTaxOverrides(connector: TallyConnector, settings: StoreSettings): void {
   const index = indexes.get(connector.traits.product);
   if (!index) throw new TypeError('hydrateMedusaTaxOverrides: not a connector made by createMedusaConnector()');

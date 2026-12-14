@@ -125,6 +125,7 @@ export function createMedusaConnector(options: { stockLocationId?: string } = {}
   // fetchByIds asks for at most this many ids per request; the runner budgets a page's refetch by requests.
   const refetchBatchSize = MAX_IDS_PER_REQUEST;
   const taxIndex = createTaxOverrideIndex();
+  let adopted = false;
   const product = { ...createMedusaProductTraits(options.stockLocationId), getTaxClass: taxIndex.getTaxClass };
   registerTaxOverrideIndex(product, taxIndex);
   return {
@@ -132,8 +133,13 @@ export function createMedusaConnector(options: { stockLocationId?: string } = {}
     traits: { product },
     storeSettings: async (context, choice) => {
       const settings = await medusaStoreSettings(context, choice, { stockLocationId: options.stockLocationId });
-      taxIndex.hydrate(settings);
+      // Until a host adopts settings its latest read builds the index (6.29.0); after that only adoption does, so a read the till drops never retaxes a sale (#2380).
+      if (!adopted) taxIndex.hydrate(settings);
       return settings;
+    },
+    adoptStoreSettings: (settings) => {
+      adopted = true;
+      taxIndex.hydrate(settings);
     },
     replication: {
       // One replication per collection: the product, variant and id-reconcile

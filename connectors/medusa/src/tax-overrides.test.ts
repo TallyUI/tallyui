@@ -204,6 +204,53 @@ it('X-P7: absent allTaxRates throws even when the map has only the default', asy
   expect(() => product.getTaxClass!(food)).toThrow('hydrateMedusaTaxOverrides');
 });
 
+function bookContext(id: string, rate: number): SyncContext {
+  return {
+    connectorId: 'medusa', baseUrl: 'https://medusa.test', headers: {},
+    fetch: async (input) => {
+      const { pathname } = new URL(String(input));
+      if (pathname === '/admin/stores') return Response.json(fixture.stores);
+      if (pathname === '/admin/regions') return Response.json(fixture.regions);
+      if (pathname === '/admin/price-preferences') return Response.json(fixture.pricePreferences);
+      if (pathname === '/admin/api-keys') return Response.json(fixture.apiKeys);
+      if (pathname === '/admin/tax-regions') return Response.json({ tax_regions: [{ country_code: 'de', province_code: null, tax_rates: [
+        { id, rate, rules: [{ reference: 'product', reference_id: book.id }] },
+      ] }] });
+      throw new Error(`Unexpected request: ${pathname}`);
+    },
+  };
+}
+
+it('X16: without adoption, a second storeSettings read rebuilds the index', async () => {
+  const connector = createMedusaConnector();
+  await connector.storeSettings!(bookContext('txr_b', 7), { country: 'de' });
+  expect(connector.traits.product.getTaxClass!(book)).toBe('override:txr_b');
+  await connector.storeSettings!(bookContext('txr_c', 5), { country: 'de' });
+  expect(connector.traits.product.getTaxClass!(book)).toBe('override:txr_c');
+});
+
+it('X17: after adoption, a later read leaves A’s key until adopting B moves it to B’s key', async () => {
+  const connector = createMedusaConnector();
+  connector.adoptStoreSettings!(settings);
+  const settingsB = await connector.storeSettings!(bookContext('txr_c', 5), { country: 'de' });
+  expect(connector.traits.product.getTaxClass!(book)).toBe('override:txr_b');
+  connector.adoptStoreSettings!(settingsB);
+  expect(connector.traits.product.getTaxClass!(book)).toBe('override:txr_c');
+});
+
+it('X18: after adoption, hydrateMedusaTaxOverrides(connector, other) rebuilds the index', () => {
+  const connector = createMedusaConnector();
+  connector.adoptStoreSettings!(standard);
+  hydrateMedusaTaxOverrides(connector, settings);
+  expect(connector.traits.product.getTaxClass!(book)).toBe('override:txr_b');
+});
+
+it('X19: createMedusaAdminUserConnector() has adoptStoreSettings, and it drives that instance’s getTaxClass', () => {
+  const connector = createMedusaAdminUserConnector();
+  connector.adoptStoreSettings!(settings);
+  expect(connector.traits.product.getTaxClass!(book)).toBe('override:txr_b');
+});
+
 it('X-P8: combined labels use both names, percent for blanks, and 0% for missing parts', async () => {
   const { current } = await liveProvince([combined]);
   expect(medusaTaxClassLabels(current)).toEqual([
