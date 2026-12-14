@@ -139,6 +139,13 @@ it('reports a version refusal at the original batch index after a local rejectio
   expect(outcome).toStrictEqual({ kind: 'refused', status: 400, reason: 'Invalid commands[1].version' });
 });
 
+it('keeps the version refusal index when the local rejection follows the named command', async () => {
+  const send = vi.fn(async (_batch: AnyCommandEnvelope[]) => ({ kind: 'refused', status: 400, reason: 'Invalid commands[0].version' }));
+  const outcome = await createVendureOrderTransport({ send }, { precision: 0 }).send([sale('A'), sale('C'), inexactSale()]);
+  expect(send.mock.calls[0][0]).toHaveLength(2);
+  expect(outcome).toStrictEqual({ kind: 'refused', status: 400, reason: 'Invalid commands[0].version' });
+});
+
 it('returns other refusal reasons unchanged after a local rejection', async () => {
   const refused = { kind: 'refused', status: 400, reason: 'Bad body' };
   const send = vi.fn(async (_batch: AnyCommandEnvelope[]) => refused);
