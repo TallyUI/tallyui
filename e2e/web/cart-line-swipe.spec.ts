@@ -134,6 +134,8 @@ test.describe('Cart line strip swipe (PARITY row 3)', () => {
     await dragLeft(page, await openingDistance(row), row, 'Shirt');
     await expect(row.getByRole('button', { name: 'Remove Shirt' })).toBeVisible();
     await row.getByTestId('cart-line-close').click();
+    // Close sat where the Total was: the pointer now rests on the closed Total, which peeks, so move it away.
+    await page.mouse.move(5, 5);
     await expect.poll(() => translateX(slider), { timeout: 2000 }).toBe(0);
     // The body's select-none ends with the drag (the name's Text sets select-text itself, so the triple-click alone cannot show it).
     expect(await body.evaluate((node) => getComputedStyle(node).userSelect)).not.toBe('none');
