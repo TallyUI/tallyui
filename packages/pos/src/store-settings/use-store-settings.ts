@@ -91,16 +91,16 @@ export function useStoreSettings(options: ResolveStoreSettingsOptions & { hold?:
   // arriving after a store switch made that request stale is ignored, so it can't apply an old
   // pick to the new store. `known`, when given, is the rounding that request already read, so
   // a pick doesn't read it again.
-  const resolve = useCallback((choice?: StoreSettingsChoice, from?: number, known?: Promise<TaxRounding | undefined>, previous?: Extract<StoreSettingsState, { state: 'ready' }>) => {
+  const resolve = useCallback((choice?: StoreSettingsChoice, from?: number, known?: Promise<TaxRounding | undefined>, previous?: Extract<StoreSettingsState, { state: 'ready' }>, options?: ResolveStoreSettingsOptions) => {
     if (from !== undefined && from !== requestRef.current) return;
-    const requestOptions = optionsRef.current;
+    const requestOptions = options ?? optionsRef.current;
     const { connector, context } = requestOptions;
     const setState = (value: StoreSettingsState) => setEntry({ value, connector, context });
     clearTimeout(retryTimerRef.current);
     const request = ++requestRef.current;
     const current = () => request === requestRef.current;
     const ready = (value: Omit<Extract<StoreSettingsState, { state: 'ready' }>, 'state' | 'refresh'>) => {
-      const next: Extract<StoreSettingsState, { state: 'ready' }> = { state: 'ready', ...value, refresh: () => resolve(value.choice, request, undefined, next) };
+      const next: Extract<StoreSettingsState, { state: 'ready' }> = { state: 'ready', ...value, refresh: () => resolve(value.choice, request, undefined, next, requestOptions) };
       return next;
     };
     if (previous) {
@@ -116,7 +116,7 @@ export function useStoreSettings(options: ResolveStoreSettingsOptions & { hold?:
           const adopted = taxRounding ? { ...result.settings, taxRounding } : result.settings;
           setState(ready({ settings: adopted, choice: result.choice }));
         } else if (result.status === 'choose')
-          setState({ state: 'choose', choices: result.choices, initial: result.initial, choose: (pick) => resolve(pick, request, rounding) });
+          setState({ state: 'choose', choices: result.choices, initial: result.initial, choose: (pick) => resolve(pick, request, rounding, undefined, requestOptions) });
         else setState({ state: 'unsupported' });
       },
       // A retry keeps the choice that failed: a new pick is saved only once it resolves.
@@ -126,7 +126,7 @@ export function useStoreSettings(options: ResolveStoreSettingsOptions & { hold?:
           setState(ready({ settings: previous.settings, choice: previous.choice, refreshError: error }));
           return;
         }
-        const retry = () => resolve(choice, request);
+        const retry = () => resolve(choice, request, undefined, undefined, requestOptions);
         if (error instanceof StoreCapabilitiesUnavailableError) {
           const delay = retryDelayRef.current;
           const nextRetryAt = Date.now() + delay;
@@ -157,7 +157,11 @@ export function useStoreSettings(options: ResolveStoreSettingsOptions & { hold?:
     return held;
   }, [entry, connector, context, options.hold, shown]);
   useLayoutEffect(() => {
-    shownRef.current = { value: returned, connector, context };
+    const committed = shownRef.current;
+    if (committed.connector !== connector || committed.context !== context || committed.value.state !== returned.state ||
+      (returned.state === 'ready' && committed.value.state === 'ready' && committed.value.settings !== returned.settings)) {
+      shownRef.current = { value: returned, connector, context };
+    }
     if (returned.state === 'ready' && (adoptedRef.current?.connector !== connector || adoptedRef.current.settings !== returned.settings)) {
       adoptedRef.current = { connector, settings: returned.settings };
       connector.adoptStoreSettings?.(returned.settings);
