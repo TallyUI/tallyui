@@ -21,9 +21,9 @@ const hover = (on: boolean) => fireEvent[on ? 'pointerEnter' : 'pointerLeave'](s
 const peeked = () => vi.mocked(Animated.spring).mock.calls.filter(([, config]) => config.toValue === -PEEK).length;
 const springs = (config: object) => expect(Animated.spring).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining(config));
 
-async function strip(onEdit = vi.fn(), onRemove = vi.fn(), rowWidth?: number) {
+async function strip(onEdit = vi.fn(), onRemove = vi.fn(), rowWidth?: number, withName = false) {
   render(<CartLineStrip name="Bag" onEdit={onEdit} onRemove={onRemove}>
-    {(wrapTotal) => <View>{wrapTotal(<Text>€1.20</Text>)}</View>}</CartLineStrip>);
+    {(wrapTotal) => <View>{withName && <Text>Bag name</Text>}{wrapTotal(<Text>€1.20</Text>)}</View>}</CartLineStrip>);
   await act(async () => {});
   // react-native-web keeps a View's onLayout on its node (useElementLayout); jsdom has no ResizeObserver to call it.
   const node = screen.getByTestId('cart-line-strip-actions') as HTMLElement & { __reactLayoutHandler: (event: unknown) => void };
@@ -268,6 +268,8 @@ describe('CartLineStrip', () => {
     for (const target of [screen.getByRole('button', { name: 'Remove Bag' }), screen.getByTestId('cart-line-total'), screen.getByText('€1.20')]) {
       fireEvent.pointerDown(target);
       expect(expanded('Bag')).toBe('true');
+      fireEvent.pointerUp(target);
+      expect(expanded('Bag')).toBe('true');
     }
   });
 
@@ -291,6 +293,47 @@ describe('CartLineStrip', () => {
     vi.mocked(Animated.spring).mockClear();
     fireEvent.pointerDown(document.body);
     expect(Animated.spring).not.toHaveBeenCalled();
+  });
+
+  const pressName = async (rowWidth?: number) => {
+    await strip(undefined, undefined, rowWidth, true);
+    click('Edit total of Bag');
+    const name = screen.getByText('Bag name');
+    fireEvent.pointerDown(name);
+    return name;
+  };
+
+  it('P5: releasing a press on the name closes the strip', async () => {
+    const name = await pressName();
+    expect(expanded('Bag')).toBe('true');
+    fireEvent.pointerUp(name);
+    expect(screen.queryByRole('button', { name: 'Remove Bag' })).toBeNull();
+    expect(expanded('Bag')).toBe('false');
+  });
+
+  it('P6: a claimed drag on the name is not a press', async () => {
+    capturePan();
+    const name = await pressName(400);
+    act(() => pan.onPanResponderGrant!(event, gesture(0)));
+    fireEvent.pointerUp(name);
+    expect(expanded('Bag')).toBe('true');
+  });
+
+  it('P7: cancelling a press on the name leaves the strip open', async () => {
+    const name = await pressName();
+    fireEvent.pointerCancel(document);
+    fireEvent.pointerUp(name);
+    expect(expanded('Bag')).toBe('true');
+  });
+
+  it('P8: pressing the name on iOS leaves the strip open', async () => {
+    const os = Platform.OS;
+    (Platform as { OS: string }).OS = 'ios';
+    try {
+      const name = await pressName();
+      fireEvent.pointerUp(name);
+      expect(expanded('Bag')).toBe('true');
+    } finally { (Platform as { OS: string }).OS = os; }
   });
 
   it('the Total opens the strip onto Edit and Remove, Remove removes, and the removed row takes no more presses', async () => {

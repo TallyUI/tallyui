@@ -31,7 +31,7 @@ export type CartLineStripProps = {
   children: (wrapTotal: (content: ReactNode) => ReactNode) => ReactNode;
 };
 
-/** A cart row with v2's hidden strip: pressing the row's Total slides a solid Remove in from the right over the price and total (the quantity and name stay in view), with Edit beside it when `onEdit` is given and, on web, Close (Escape and a press outside the row too). */
+/** A cart row with v2's hidden strip: pressing the row's Total slides a solid Remove in from the right over the price and total (the quantity and name stay in view), with Edit beside it when `onEdit` is given and, on web, Close (Escape and a press outside the buttons too). */
 export function CartLineStrip({ name, onEdit, onRemove, children }: CartLineStripProps): JSX.Element {
   const group = useContext(OpenStrip);
   const t = useT();
@@ -45,6 +45,7 @@ export function CartLineStrip({ name, onEdit, onRemove, children }: CartLineStri
   const edit = useRef<View>(null);
   const remove = useRef<View>(null);
   const actions = useRef<View>(null);
+  const bodyPress = useRef(false);
   const focusOnOpen = useRef(false);
   // `open` at event time: react-native-web binds a Pressable's hover-out listener at hover-in and keeps that closure (modules/useHover).
   const opened = useRef(false);
@@ -93,15 +94,28 @@ export function CartLineStrip({ name, onEdit, onRemove, children }: CartLineStri
       }
     };
     document.addEventListener('keydown', keyDown);
-    // v2 (line-items.mdx:134): in the browser, a press anywhere outside the row puts its buttons away; the press still does its own job.
+    // v2 (line-items.mdx:134), "anywhere outside the buttons": a press on the row's own body counts too, once released without a drag.
     const pointerDown = (event: Event) => {
-      if (leaving.current || (row.current as unknown as HTMLElement | null)?.contains(event.target as Node)) return;
-      drag.current.settle(false);
+      if (leaving.current) return;
+      const target = event.target as Node;
+      if (!(row.current as unknown as HTMLElement | null)?.contains(target)) drag.current.settle(false);
+      else if (!(actions.current as unknown as HTMLElement | null)?.contains(target) && !(total.current as unknown as HTMLElement | null)?.contains(target)) bodyPress.current = true;
     };
+    const pointerUp = () => {
+      if (!bodyPress.current) return;
+      bodyPress.current = false;
+      if (!leaving.current) drag.current.settle(false);
+    };
+    const pointerCancel = () => { bodyPress.current = false; };
     document.addEventListener('pointerdown', pointerDown, true);
+    document.addEventListener('pointerup', pointerUp, true);
+    document.addEventListener('pointercancel', pointerCancel, true);
     return () => {
       document.removeEventListener('keydown', keyDown);
       document.removeEventListener('pointerdown', pointerDown, true);
+      document.removeEventListener('pointerup', pointerUp, true);
+      document.removeEventListener('pointercancel', pointerCancel, true);
+      bodyPress.current = false;
     };
   }, [open]);
   const clamp = (x: number) => Math.min(0, Math.max(-drag.current.row, x));
@@ -144,6 +158,7 @@ export function CartLineStrip({ name, onEdit, onRemove, children }: CartLineStri
     onMoveShouldSetPanResponder: (_, { dx, dy }) => !leaving.current && drag.current.row > 0
       && Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy) && (drag.current.claimed = dx, true),
     onPanResponderGrant: () => {
+      bodyPress.current = false;
       unselect();
       startDrag();
       const { claimed } = drag.current;
