@@ -5,6 +5,7 @@ import { Button, Text } from '../ui';
 import { XIcon } from '../ui/icon/x-icon';
 import { ARM, EASE_EXIT, PANEL_SLIDE_OUT, PEEK, PEEK_SPRING } from '../lib/motion';
 import { useReducedMotion } from '../lib/use-reduced-motion';
+import { usePointer } from '../scale/use-pointer';
 import { releaseOutcome } from './line-strip-geometry';
 import { useT } from '../i18n';
 // A release this long after the last move is not a flick: PanResponder's vx is the last move's speed and survives a pause (react-native-web PanResponder index.js:234-235).
@@ -31,10 +32,12 @@ export type CartLineStripProps = {
   children: (wrapTotal: (content: ReactNode) => ReactNode) => ReactNode;
 };
 
-/** A cart row with v2's hidden strip: pressing the row's Total slides a solid Remove in from the right over the price and total (the quantity and name stay in view), with Edit beside it when `onEdit` is given and, on web, Close (Escape and a press outside the buttons too). */
+/** A cart row with v2's hidden strip: pressing the row's Total slides a solid Remove in from the right over the price and total (the quantity and name stay in view), with Edit beside it when `onEdit` is given and, on web with a mouse, Close (on web, Escape and a press outside the buttons close it too). */
 export function CartLineStrip({ name, onEdit, onRemove, children }: CartLineStripProps): JSX.Element {
   const group = useContext(OpenStrip);
   const t = useT();
+  // v2 line-items.mdx:130, Close "shows with a mouse"; usePointer is v2's device check.
+  const mouse = usePointer() === 'fine';
   const reduced = useReducedMotion() !== false;
   const offset = useRef(new Animated.Value(0)).current;
   // The strip is sweeping across the row or removal is committing: nothing else may move the strip.
@@ -215,7 +218,7 @@ export function CartLineStrip({ name, onEdit, onRemove, children }: CartLineStri
           onPress={() => { if (leaving.current) return; total.current?.focus(); settle(false); onEdit(); }}><Text>{t('pos_cart.edit_line')}</Text></Button> : null}
         <Button ref={remove} {...closedProps} variant="destructive" testID="cart-line-remove" accessibilityLabel={t('common.remove_2', { name })} className={block}
           onPress={leave}><Text>{t('pos_cart.remove_line')}</Text></Button>
-        {Platform.OS === 'web' ? <Button {...closedProps} variant="secondary" testID="cart-line-close" accessibilityLabel={t('pos_cart.close_actions_of', { name })} className="h-auto min-w-11 rounded-none px-3"
+        {Platform.OS === 'web' && mouse ? <Button {...closedProps} variant="secondary" testID="cart-line-close" accessibilityLabel={t('pos_cart.close_actions_of', { name })} className="h-auto min-w-11 rounded-none px-3"
           onPress={() => { if (leaving.current) return; total.current?.focus(); settle(false); }}><XIcon size={16} /></Button> : null}
       </View>
     </Animated.View>
