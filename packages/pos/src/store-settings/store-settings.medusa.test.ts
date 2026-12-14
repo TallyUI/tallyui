@@ -38,7 +38,7 @@ describe('resolveStoreSettings with medusaConnector', () => {
     const second = await resolveStoreSettings(options, choice);
     expect(second.status).toBe('ready');
     if (second.status !== 'ready') return;
-    const pricingContext = { region_id: 'reg_01M35QW1ACR84WNR3T0SVK6M1C', currency_code: 'eur', publishable_key: 'pk_test_fixture' };
+    const pricingContext = { region_id: 'reg_01M35QW1ACR84WNR3T0SVK6M1C', currency_code: 'eur', publishable_key: 'pk_test_fixture', tax_country: 'de' };
     expect(second.settings).toMatchObject({ currency: 'EUR', pricingContext });
     expect(second.choice).toEqual(choice);
     expect(saveChoice).toHaveBeenCalledExactlyOnceWith(choice);
