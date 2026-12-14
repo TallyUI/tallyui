@@ -10,7 +10,7 @@ A Medusa tax rate with product or product-type rules is an override. It applies 
 
 **Settings.** `storeSettings` puts one `taxRatesPpm` key per override rate of the store country's own tax region, named `override:<taxRateId>`. Each connector instance's `getTaxClass` returns that key for a product the rate names. The rate's rules are read from `allTaxRates`.
 
-**Precedence.** Medusa's order applies: a product rule beats a product-type rule. When two rates name the same product, the one Medusa lists first wins. That is usually the order the rates were created in, but Medusa does not guarantee it. A rate with no percentage counts as 0%.
+**Precedence.** Medusa's order applies: a product rule beats a product-type rule. When two rates in the same tax region name the same product (or the same product type), the one with the lowest rate id wins, in the till as in Medusa. Medusa has no documented rule for this tie. Its tax module lists rates in its default order, rate id ascending, and keeps that order between equal priorities, so the till does the same. Medusa's generated ids grow with creation time, so the rate created first usually wins. A rate with no percentage counts as 0%.
 
 **The default rate.** The region's default rate applies to every other line, even when it carries rules of its own.
 
@@ -34,7 +34,6 @@ A Medusa tax rate with product or product-type rules is an override. It applies 
 
 **Limits.**
 - When the location's country is covered by another region with the same currency, the plugin may file the order under that region, while the till prices from the chosen region.
-- When several rates of equal rank match one product, the till takes the first in the order the Admin API lists them; Medusa ranks its own query's order.
 - Shipping-option overrides are not applied: Medusa taxes a matching shipping line at the override rate, the till at the default.
 - Override keys are not tax classes: they never appear in `taxClasses`, so a custom line cannot pick one.
 
