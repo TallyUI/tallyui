@@ -99,7 +99,8 @@ export const medusaStoreSettings = async (context: SyncContext, choice?: StoreSe
     get(context, '/admin/api-keys?type=publishable&limit=1000&fields=id,title,token,revoked_at,sales_channels.id,sales_channels.name'),
   ]);
 
-  const region = resolveRegion(regionsRes.regions ?? [], storeRes.stores?.[0], choice);
+  const regions: Region[] = regionsRes.regions ?? [];
+  const region = resolveRegion(regions, storeRes.stores?.[0], choice);
 
   const pricePreferences: PricePreference[] = pricePrefRes.price_preferences ?? [];
   const pref =
@@ -111,13 +112,6 @@ export const medusaStoreSettings = async (context: SyncContext, choice?: StoreSe
   const chosenCountry = choice?.country?.toLowerCase();
   // A chosen country outside the region is a mismatch, never silently replaced: the tax rate would differ from what the server charges.
   const countryCode = chosenCountry ? countries.find((c) => c.iso_2.toLowerCase() === chosenCountry)?.iso_2 : countries.length === 1 ? countries[0]!.iso_2 : undefined;
-
-  // Once the country is known, its tax region tells us the rate; ambiguity is reported below either way.
-  let taxRegions: TaxRegion[] = [];
-  if (countryCode !== undefined) {
-    const taxRegionsRes = await get(context, `/admin/tax-regions?country_code=${encodeURIComponent(countryCode)}&limit=1000&fields=id,country_code,province_code,parent_id,*tax_rates,*tax_rates.rules`);
-    taxRegions = taxRegionsRes.tax_regions ?? [];
-  }
 
   const apiKeys: ApiKey[] = apiKeysRes.api_keys ?? [];
   const availableKeys = apiKeys.filter((k) => !k.revoked_at);
@@ -135,6 +129,24 @@ export const medusaStoreSettings = async (context: SyncContext, choice?: StoreSe
     });
   }
 
+  const location = options.stockLocationId ? await get(context, `/admin/stock-locations/${encodeURIComponent(options.stockLocationId)}?fields=id,*address`) : undefined;
+  const address = location?.stock_location?.address;
+  // Medusa taxes the shipping address, supplied by the till's stock location (get-item-tax-lines.js:7-32).
+  let taxCountry = countryCode.toLowerCase();
+  if (options.stockLocationId) {
+    if (typeof address?.country_code !== 'string' || !address.country_code) throw new StoreSettingsError('failed', "the till's stock location has no address with a country; set it in Medusa");
+    taxCountry = address.country_code.toLowerCase();
+    // medusapos picks a same-currency region covering the location (sale-region.ts, plan.ts:110-111).
+    if (!regions.some((candidate) => candidate.currency_code === region.currency_code && candidate.countries?.some((country) => country.iso_2.toLowerCase() === taxCountry))) {
+      throw new StoreSettingsError('failed', `the till's stock location is in ${taxCountry.toUpperCase()}, which no ${region.currency_code.toUpperCase()} region covers; Medusa refuses POS orders there`);
+    }
+  }
+
+  const [taxRegionsRes, allTaxRates] = await Promise.all([
+    get(context, `/admin/tax-regions?country_code=${encodeURIComponent(taxCountry)}&limit=1000&fields=id,country_code,province_code,parent_id,*tax_rates,*tax_rates.rules`),
+    allMedusaTaxRates(context),
+  ]);
+  const taxRegions: TaxRegion[] = taxRegionsRes.tax_regions ?? [];
   // The country's own tax region (province_code null); a province-level one is not the store's rate.
   const countryTaxRegion = taxRegions.find((tr) => tr.province_code === null);
   // Medusa applies the region's default rate to every item, whatever rules it carries; product and product-type rules also make it an `override:` key at the same rate.
@@ -144,12 +156,6 @@ export const medusaStoreSettings = async (context: SyncContext, choice?: StoreSe
     default: defaultRate?.rate != null ? Math.round(defaultRate.rate * 10_000) : 0,
     ...overrideTaxRatesPpm(countryTaxRegion?.tax_rates ?? []),
   };
-
-  // Only once every choice is made, so a choice_required path makes no extra request.
-  const [allTaxRates, location] = await Promise.all([
-    allMedusaTaxRates(context),
-    options.stockLocationId ? get(context, `/admin/stock-locations/${encodeURIComponent(options.stockLocationId)}?fields=id,*address`) : undefined,
-  ]);
 
   const settings: StoreSettings = {
     currency: region.currency_code.toUpperCase(),
@@ -161,17 +167,17 @@ export const medusaStoreSettings = async (context: SyncContext, choice?: StoreSe
       region_id: region.id,
       currency_code: region.currency_code.toLowerCase(),
       publishable_key: channelKey.token,
+      [TAX_KEYS.country]: taxCountry,
     },
     allTaxRates,
   };
-  const address = location?.stock_location?.address;
   const province: string | null = address?.province ? address.province.toLowerCase() : null;
-  const provinceRegion = province && address.country_code?.toLowerCase() === countryCode.toLowerCase() && taxRegions.find((tr) => tr.province_code === province);
+  const provinceRegion = province && address.country_code.toLowerCase() === taxCountry && taxRegions.find((tr) => tr.province_code === province);
   // Medusa's tax-module-service.js prioritizeRates ranks the shipping address, which the plugin takes from the stock location.
   if (countryTaxRegion && provinceRegion) {
     settings.pricingContext = {
       ...settings.pricingContext,
-      [TAX_KEYS.country]: countryTaxRegion.country_code, [TAX_KEYS.province]: province,
+      [TAX_KEYS.country]: taxCountry, [TAX_KEYS.province]: province,
       [TAX_KEYS.provinceDefault]: provinceRegion.tax_rates?.find((rate) => rate.is_default)?.id ?? '',
       [TAX_KEYS.countryDefault]: defaultRate?.id ?? '',
       [TAX_KEYS.combinable]: provinceRegion.parent_id === countryTaxRegion.id ? (provinceRegion.tax_rates ?? []).filter((rate) => rate.is_combinable).map((rate) => rate.id).join(',') : '',
