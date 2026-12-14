@@ -53,14 +53,15 @@ describe.skipIf(!baseUrl || !email || !password)('live Medusa tax rate ties', ()
       });
       expect(cart.ok).toBe(true);
       const { cart: { id } } = await cart.json();
-      const lines = await fetch(`${url}/store/carts/${id}?fields=id,*items,*items.tax_lines`, { headers: storeHeaders });
+      const lines = await fetch(`${url}/store/carts/${id}?fields=id,item_tax_total,*items,*items.tax_lines`, { headers: storeHeaders });
       expect(lines.ok).toBe(true);
-      const { cart: { items: [line] } } = await lines.json();
+      const { cart: stored } = await lines.json();
+      const [line] = stored.items;
       expect(line.tax_lines).toHaveLength(1);
-      expect(line.tax_lines[0].rate_id).toBe(low);
+      expect(line.tax_lines[0].tax_rate_id).toBe(low);
       expect(Math.round(line.tax_lines[0].rate * 10_000)).toBe(ppm);
       const tillTax = line.unit_price * ppm / (settings.pricesIncludeTax ? 1_000_000 + ppm : 1_000_000);
-      expect(line.tax_total).toBeCloseTo(tillTax, 2);
+      expect(stored.item_tax_total).toBeCloseTo(tillTax, 2);
     } finally {
       const deleted = await Promise.all(created.map((id) => fetch(`${url}/admin/tax-rates/${id}`, { method: 'DELETE', headers: context.headers })));
       for (const response of deleted) expect(response.ok).toBe(true);
