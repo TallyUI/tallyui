@@ -63,7 +63,7 @@ const flick = (releasedAt: number) => act(() => {
   pan.onPanResponderMove!(event, gesture(-170, 0, 0, 900));
   pan.onPanResponderRelease!(touchedAt(releasedAt), gesture(-170, 0, -0.9, 900));
 });
-const translate = () => (screen.getByTestId('cart-line-row').children[1] as HTMLElement).style.transform;
+const translate = () => (screen.getByTestId('cart-line-strip') as HTMLElement).style.transform;
 
 describe('releaseOutcome', () => {
   const at = (revealed: number, velocityX = 0, rowWidth = 400) => releaseOutcome({ revealed, velocityX, rowWidth, stripWidth: 160 });
@@ -308,6 +308,24 @@ describe('CartLineStrip', () => {
     expect(Animated.spring).toHaveBeenCalledTimes(count);
   });
 
+  it('A1: an accessibility tap on the Total opens the strip, and a second closes it', async () => {
+    await strip();
+    // react-native-web keeps the prop off the DOM: read it off the current fiber (the one whose props the node holds), whose closure has this render's open.
+    type Fiber = { memoizedProps: { onAccessibilityTap?: () => void }; return: Fiber | null; alternate: Fiber | null };
+    const tap = () => {
+      const node = screen.getByTestId('cart-line-total') as unknown as Record<string, unknown>;
+      const key = (prefix: string) => node[Object.keys(node).find((k) => k.startsWith(prefix))!];
+      let fiber: Fiber | null = key('__reactFiber$') as Fiber;
+      if (fiber.memoizedProps !== key('__reactProps$')) fiber = fiber.alternate;
+      while (fiber && !fiber.memoizedProps.onAccessibilityTap) fiber = fiber.return;
+      act(() => fiber!.memoizedProps.onAccessibilityTap!());
+    };
+    tap();
+    expect(expanded('Bag')).toBe('true');
+    tap();
+    expect(expanded('Bag')).toBe('false');
+  });
+
   it('Edit calls onEdit and closes the strip', async () => {
     const { onEdit } = await strip();
     click('Edit total of Bag');
@@ -436,8 +454,8 @@ describe('CartLineStrip', () => {
     hover(true);
     hover(false);
     expect(Animated.spring).not.toHaveBeenCalled();
-    // The row's second child is the body that slides (react-native-web writes { translateX: 0 } as translateX(0px), StyleSheet/preprocess.js).
-    expect((screen.getByTestId('cart-line-row').children[1] as HTMLElement).style.transform).toBe('translateX(0px)');
+    // The strip stays at rest (react-native-web writes { translateX: 0 } as translateX(0px), StyleSheet/preprocess.js).
+    expect(translate()).toBe('translateX(0px)');
   });
 
   it('H3: an open strip does not peek, and hovering out does not close it', async () => {
@@ -483,6 +501,19 @@ describe('CartLineStrip', () => {
     expect(screen.getByRole('button', { name: 'Remove Bag' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Edit Bag' })).toBeTruthy();
     expect(onRemove).not.toHaveBeenCalled();
+  });
+
+  it('D1b: a claimed drag clears the text selection the press began, on grant and on each move', async () => {
+    capturePan();
+    await strip(undefined, undefined, 400);
+    const select = () => getSelection()!.selectAllChildren(screen.getByTestId('cart-line-row'));
+    act(select);
+    expect(getSelection()!.toString()).not.toBe('');
+    act(() => { pan.onPanResponderGrant!(event, gesture(0)); });
+    expect(getSelection()!.toString()).toBe('');
+    act(select);
+    act(() => { pan.onPanResponderMove!(event, gesture(-40)); });
+    expect(getSelection()!.toString()).toBe('');
   });
 
   it('D2: a drag short of half the strip goes home', async () => {
@@ -534,6 +565,15 @@ describe('CartLineStrip', () => {
     });
     expect(offset.__getValue()).toBe(0);
     expect(translate()).toBe('translateX(0px)');
+  });
+
+  it('S1: opening the strip moves the actions without moving the body', async () => {
+    vi.mocked(AccessibilityInfo.isReduceMotionEnabled).mockResolvedValue(true);
+    capturePan();
+    await strip(undefined, undefined, 400);
+    click('Edit total of Bag');
+    expect(translate()).toBe('translateX(-160px)');
+    expect((screen.getByTestId('cart-line-row').children[1] as HTMLElement).style.transform).toBe('');
   });
 
   it('D7: with reduced motion, the drag still follows and the release snaps', async () => {

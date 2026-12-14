@@ -1222,7 +1222,7 @@ describe('Cart product line strip', () => {
     swipeRemove(id, 'Shirt');
     expect(sale.order.lineItems.map((line) => line.id)).toEqual([id]);
     expect(strip(id).queryByRole('button', { name: 'Remove Shirt' })).toBeNull();
-    expect((lineRow(id).children[1] as HTMLElement).style.transform).toBe('translateX(0px)');
+    expect(within(lineRow(id)).getByTestId('cart-line-strip').style.transform).toBe('translateX(0px)');
   });
 
   it('C4: a swiped-off line comes back at its index through removal and restore', async () => {

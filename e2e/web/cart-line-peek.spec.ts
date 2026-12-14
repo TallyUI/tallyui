@@ -7,7 +7,7 @@ async function translateX(element: Locator) {
 }
 
 test.describe('Cart line strip (refill r4 13b)', () => {
-  test('hovering a line\'s Total peeks the row 16 px left, and hovering out brings it home', async ({ page }) => {
+  test('hovering a line\'s Total peeks the strip 16 px in, and hovering out brings it home', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto('/pos/sale-charges');
 
@@ -20,15 +20,15 @@ test.describe('Cart line strip (refill r4 13b)', () => {
     await form.getByRole('button', { name: 'Add to Cart' }).click();
     await expect(form).toHaveCount(0);
 
-    // The row's second child is the body that slides; the first is the strip under it.
-    const body = page.getByTestId('cart-fee-0').getByTestId('cart-line-row').locator(':scope > *').nth(1);
-    expect(await translateX(body)).toBe(0);
+    // The strip slides in over the Total.
+    const slider = page.getByTestId('cart-fee-0').getByTestId('cart-line-row').getByTestId('cart-line-strip');
+    expect(await translateX(slider)).toBe(0);
 
     await page.getByRole('button', { name: 'Edit total of Bag', exact: true }).hover();
-    await expect.poll(() => translateX(body), { timeout: 1000 }).toBeCloseTo(-16, 0);
+    await expect.poll(() => translateX(slider)).toBeCloseTo(-16, 0);
 
     await page.mouse.move(0, 0);
-    await expect.poll(() => translateX(body)).toBeCloseTo(0, 0);
+    await expect.poll(() => translateX(slider)).toBeCloseTo(0, 0);
     // A peek opens nothing: the strip's buttons stay hidden.
     await expect(page.getByRole('button', { name: 'Remove Bag' })).toHaveCount(0);
   });
