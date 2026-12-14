@@ -1092,6 +1092,7 @@ only.
 | `payload.openingFloat.countedMinor` | informational | 1 |
 | `payload.openingFloat.expectedMinor` (optional) | informational | 1 |
 | `payload.openingFloat.varianceMinor` (optional, signed) | informational | 1 |
+| `payload.countNote` (string, 1 to 1000 code points, no NUL; omitted when the till has no note) | informational | 5 |
 | `payload.orderIds` | instruction | 1 |
 | `payload.movementIds` | instruction | 1 |
 

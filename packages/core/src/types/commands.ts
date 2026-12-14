@@ -305,6 +305,8 @@ export interface RegisterClosureSubmitPayload {
   unsyncedCount: number; unsyncedTotalMinor: number; softwareVersion: string;
   /** Register v4 only (contract 4, desk ruling 2026-12-04): The session's opening float as the till froze it in the closure (WCPOS v2 sends it as breakdowns.opening_float); absent for a closure without one. */
   openingFloat?: { countedMinor: number; expectedMinor?: number; varianceMinor?: number };
+  /** Register v5 only (contract 5, #1218): the cashier's count note as countNoteOf cleans it (WCPOS v2 sends it as breakdowns.variance_note); absent when the closure has none. */
+  countNote?: string;
   orderIds: string[]; movementIds: string[];
 }
 

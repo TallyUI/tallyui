@@ -3665,13 +3665,18 @@ interface OrderCreatePayload {
       | `register.session.transition` | `sessionId`, `status` (`open`, `counting` or `closed`), `at`; when closing only, optional `counted` (tender → minor units), `closedBy`, `approvedBy` |
       | `register.movement.record` | `movementId`, `sessionId`, `type` (`paid_in`, `paid_out` or `no_sale`), `amountMinor`, `reason`, `createdAt`; optional `createdBy` |
       | `register.movement.void` | `movementId` (the void's own id), `sessionId`, `voids` (the voided movement's id), `createdAt`; optional `createdBy` |
-      | `register.closure.submit` | `closureId`, `sessionId`, `registerId`, `number`, `openedAt`, `closedAt`, `tillExpected`, `counted`, `periodSalesTotalMinor`, `periodRefundsTotalMinor`, `perpetualSalesTotalMinor`, `perpetualRefundsTotalMinor`, `unsyncedCount`, `unsyncedTotalMinor`, `softwareVersion`, `orderIds`, `movementIds`; optional `businessDay`, `closedBy`, `approvedBy`, `openingFloat` (`countedMinor`, optional `expectedMinor`, `varianceMinor`) |
+      | `register.closure.submit` | `closureId`, `sessionId`, `registerId`, `number`, `openedAt`, `closedAt`, `tillExpected`, `counted`, `periodSalesTotalMinor`, `periodRefundsTotalMinor`, `perpetualSalesTotalMinor`, `perpetualRefundsTotalMinor`, `unsyncedCount`, `unsyncedTotalMinor`, `softwareVersion`, `orderIds`, `movementIds`; optional `businessDay`, `closedBy`, `approvedBy`, `openingFloat` (`countedMinor`, optional `expectedMinor`, `varianceMinor`), `countNote` (version 5 only) |
 
       - The closure payload leaves out the till's `expected`, `variance`,
         print fields and server fields. It omits `breakdowns` except for
         `breakdowns.opening_float`, which it carries as `openingFloat` because
         WCPOS v2 sends `breakdowns.opening_float` with every close. The server
         derives expected cash from its own ledger. (amended 2026-12-04)
+      - At register contract 5 the closure also carries
+        `breakdowns.variance_note` as `countNote`, the cashier's count note
+        cleaned by core's `countNoteOf` and capped at 1000 code points,
+        because WCPOS v2 sends `breakdowns.variance_note` with a close. Below
+        5 it is never sent. (amended 2026-12-14, #1218)
       - `approvedBy` is `breakdowns.approved_by` when that is a non-empty
         string.
       - **Movement amounts:** `amountMinor` is always positive, and `type`

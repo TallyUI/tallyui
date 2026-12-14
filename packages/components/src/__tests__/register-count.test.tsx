@@ -432,6 +432,11 @@ it("passes approve()'s approvedBy and approvedByName to closeSession, and the Z 
 
 const typeNote = (value: string) => fireEvent.change(screen.getByTestId('count-note'), { target: { value } });
 
+it('CN-cap: the count note input has a 1000-character limit', async () => {
+  await renderCounting();
+  expect(screen.getByTestId('count-note').getAttribute('maxlength')).toBe('1000');
+});
+
 it('a note typed before Close reaches the closure', async () => {
   const session = await renderCounting();
   expect(screen.getByTestId('count-note').getAttribute('placeholder')).toBe('Explain any difference');

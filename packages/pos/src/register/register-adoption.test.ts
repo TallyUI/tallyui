@@ -498,6 +498,22 @@ describe('adoptRegisterResults', () => {
       expect(payload).not.toHaveProperty('openingFloat');
     });
 
+    it.each([5, 4])('(RN-note%s) renumber keeps the note only on a v5 row', async (version) => {
+      const id = await closeWith(3000, '2026-11-10T17:00:00.000Z');
+      await reconcile();
+      const row = await submit(id);
+      const openingFloat = { countedMinor: 10000 };
+      await row.incrementalPatch({ version, payload: { ...row.toJSON().payload, openingFloat, countNote: 'Till short' } });
+      await refuse(id, counters(41, 500000, 2000));
+      await renumber();
+      const after = (await submit(id)).toJSON();
+      expect(after.version).toBe(version);
+      expect(after.payload.number).toBe(42);
+      expect(after.payload.openingFloat).toStrictEqual(openingFloat);
+      if (version === 5) expect(after.payload.countNote).toBe('Till short');
+      else expect(after.payload).not.toHaveProperty('countNote');
+    });
+
     it('(RN-float4) a v4 row keeps its openingFloat when renumbered', async () => {
       const id = await closeWith(3000, '2026-11-10T17:00:00.000Z');
       await reconcile();
@@ -1213,6 +1229,32 @@ describe('ADR-082 unit 4: live at the store, approval status and reapproval', ()
         expect(await db.register_commands.find().exec()).toHaveLength(1);
       });
     }
+
+    it.each([['R-note5', 5], ['R-note5-down', 4]] as const)('(%s) reapproves a v5 row at contract %i', async (_label, registerContract) => {
+      const openingFloat = { countedMinor: 10000 };
+      await seed({ version: 5, payload: { ...payload, openingFloat, countNote: 'Till short' } });
+      await reapprove({ registerContract });
+      const after = await current();
+      expect(after.version).toBe(registerContract);
+      expect(after.payload).toStrictEqual({ ...payload, openingFloat, ...(registerContract === 5 ? { countNote: 'Till short' } : {}),
+        approval: 'new-proof', approvedBy: '9' });
+    });
+
+    it('(R-note4) drops a note on a v4 row even when the store advertises 5', async () => {
+      await seed({ version: 4, payload: { ...payload, countNote: 'Till short' } });
+      await reapprove({ registerContract: 5 });
+      const after = await current();
+      expect(after.version).toBe(4);
+      expect(after.payload).not.toHaveProperty('countNote');
+    });
+
+    it('(R-note5-at-3) a v5 row reapproved at contract 3 goes to version 3 without the float or the note', async () => {
+      await seed({ version: 5, payload: { ...payload, openingFloat: { countedMinor: 10000 }, countNote: 'Till short' } });
+      await reapprove({ registerContract: 3 });
+      const after = await current();
+      expect(after.version).toBe(3);
+      expect(after.payload).toStrictEqual({ ...payload, approval: 'new-proof', approvedBy: '9' });
+    });
 
     it('(R-float4) a version-4 row keeps version 4 and its openingFloat', async () => {
       const openingFloat = { countedMinor: 5000 };

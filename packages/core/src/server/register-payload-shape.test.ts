@@ -136,6 +136,24 @@ it('limits errors to ten and rejects non-object payloads', () => {
   for (const payload of [null, [], 1]) expect(registerPayloadErrors('register.session.open', payload)).toEqual(['payload: expected an object'])
 })
 
+it('S-note1: accepts a count note without a version and at version 5', () => {
+  const payload = { ...closure, countNote: 'Short by a euro' }
+  expect(registerPayloadErrors('register.closure.submit', payload)).toEqual([])
+  expect(registerPayloadErrors('register.closure.submit', payload, 5)).toEqual([])
+})
+
+it('S-note2: refuses a count note at version 4', () => {
+  expect(registerPayloadErrors('register.closure.submit', { ...closure, countNote: 'Short by a euro' }, 4))
+    .toEqual(['countNote: expected register version 5 or later'])
+})
+
+it('S-note3: checks note content and measures the limit in code points', () => {
+  const errors = (countNote: unknown) => registerPayloadErrors('register.closure.submit', { ...closure, countNote }, 5)
+  for (const value of [5, '', '  ', 'é'.repeat(1001)]) expect(errors(value)).toEqual([expect.stringMatching(/^countNote: /)])
+  expect(errors('a\u0000b')).toEqual(['countNote: expected no NUL character'])
+  expect(errors('😀'.repeat(1000))).toEqual([])
+})
+
 it('S1: closure.submit accepts a well-formed openingFloat', () => {
   for (const openingFloat of [{ countedMinor: 9950, expectedMinor: 10000, varianceMinor: -50 }, { countedMinor: 0 }]) {
     expect(registerPayloadErrors('register.closure.submit', { ...closure, openingFloat })).toStrictEqual([])

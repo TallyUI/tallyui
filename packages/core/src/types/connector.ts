@@ -52,7 +52,7 @@ export interface SignInResult {
 /** The highest `order.create` contract version a store's server currently accepts (ADR-062). */
 export interface ServerCapabilities {
   orderCreate: number;
-  /** The highest `register` contract version; absent or 0 means no register sync. 3 adds the closure approval (ADR-082); 4 adds the closure's openingFloat. */
+  /** The highest `register` contract version; absent or 0 means no register sync. 3 adds the closure approval (ADR-082); 4 adds the closure's openingFloat; 5 adds the closure's countNote. */
   register?: number;
   /** The highest `order.refund` version; absent or 0 means the store takes no refunds and the app hides the action (ADR-080). */
   orderRefund?: number;

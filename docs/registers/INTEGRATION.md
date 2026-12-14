@@ -380,6 +380,18 @@ take over and supersede are ADR-078.
     carries it. A closure that 6.10.0 queued below version 4 with the float is
     requeued without it when it is renumbered or reapproved
     (`register-adoption.ts`); otherwise it is sent as queued.
+  - **Version 5** adds the count note (#1218). `register.closure.submit` goes
+    as version 5 with `countNote`, the cashier's note from the count screen,
+    which the till keeps as `breakdowns.variance_note`. Before sending, core's
+    `countNoteOf` removes NUL, other control characters and lone surrogates,
+    keeps line feeds, trims, and cuts the note to 1000 code points
+    (`COUNT_NOTE_MAX_CODE_POINTS`). A note left blank is not sent. Advertise 5
+    only once the store keeps `countNote`; the WooCommerce connector posts it
+    as WCPOS v2's `breakdowns.variance_note`. A store that prints the note or
+    exports it to a spreadsheet must escape it, because it is the cashier's own
+    text. A closure queued below version 5 keeps its bytes. Renumbering keeps
+    the note only on a version 5 row, and reapproval keeps it only for a
+    version 5 row at contract 5.
 - **A local command ledger.** `reconcileRegisterCommands` appends each fact to
   `register_commands` with a fixed key, a per-register `seq` and fixed bytes,
   so a retry sends the same command. The ledger is never pruned.

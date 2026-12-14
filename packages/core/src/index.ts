@@ -137,6 +137,8 @@ export * as woocommerceCoupons from './coupons/woocommerce';
 export { parseCommandResult, CommandResultError } from './server/command-result';
 // Browser-safe: register-figures.ts has no imports. The till and demo backends derive the same session figures.
 export { deriveSessionFigures, deriveVariance } from './server/register-figures';
+// Browser-safe: count-note.ts has no imports. The till, its count screen and the connectors clean and cap the count note the same way.
+export { COUNT_NOTE_MAX_CODE_POINTS, countNoteOf } from './server/count-note';
 // Browser-safe: tax-rate.ts has no imports. The till and servers convert percentages to the same integer ppm.
 export { ratePpmFromPercent } from './server/tax-rate';
 // Browser-safe: round-ratio.ts has no imports. The till and servers round exact ratios the same way.
