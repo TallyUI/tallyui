@@ -132,9 +132,11 @@ export function createMedusaConnector(options: { stockLocationId?: string } = {}
     traits: { product },
     storeSettings: async (context, choice) => {
       const settings = await medusaStoreSettings(context, choice, { stockLocationId: options.stockLocationId });
-      taxIndex.hydrate(settings);
+      // Until a host adopts settings or hydrates cached ones, its latest read builds the index (6.29.0); after that only those calls do (#2380).
+      taxIndex.read(settings);
       return settings;
     },
+    adoptStoreSettings: (settings) => taxIndex.adopt(settings),
     replication: {
       // One replication per collection: the product, variant and id-reconcile
       // feeds share it (ADR-060). The variant feed catches price-only edits,

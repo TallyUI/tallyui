@@ -20,6 +20,69 @@ function deferred<T>() {
 }
 
 describe('useStoreSettings', () => {
+  describe('adoptStoreSettings', () => {
+    const taxRounding: TaxRounding = { granularity: 'per_rate_group_items', mode: 'half_up' };
+    const withRounding: SyncContext = { ...context, capabilities: { orderCreate: 3, taxRounding } };
+    function mount(connector: TallyConnector, initial = context) {
+      return renderHook(({ ctx }) => useStoreSettings({ connector, context: ctx, loadChoice: () => undefined, saveChoice: vi.fn() }),
+        { initialProps: { ctx: initial } });
+    }
+
+    it('S-A1: a resolved result is adopted once with the ready settings object, before ready is observed', async () => {
+      const pending = deferred<StoreSettings>();
+      const adoptStoreSettings = vi.fn<(value: StoreSettings) => void>();
+      const { result } = mount({ ...fakeConnector(() => pending.promise), adoptStoreSettings }, withRounding);
+      const observed: StoreSettingsState['state'][] = [];
+      adoptStoreSettings.mockImplementation(() => { observed.push(result.current.state); });
+      await act(async () => pending.resolve(settings));
+      expect(observed).toEqual(['loading']);
+      expect(result.current.state).toBe('ready');
+      if (result.current.state === 'ready') expect(adoptStoreSettings.mock.calls[0][0]).toBe(result.current.settings);
+    });
+
+    it('S-A2: when the context changes mid-flight, only the second result is adopted', async () => {
+      const first = deferred<StoreSettings>();
+      const stale = { ...settings, currency: 'USD' };
+      const storeSettings = vi.fn<NonNullable<TallyConnector['storeSettings']>>()
+        .mockReturnValueOnce(first.promise).mockResolvedValueOnce(settings);
+      const adoptStoreSettings = vi.fn();
+      const { result, rerender } = mount({ ...fakeConnector(storeSettings), adoptStoreSettings });
+      await waitFor(() => expect(storeSettings).toHaveBeenCalledOnce());
+      rerender({ ctx: { ...context } });
+      await waitFor(() => expect(result.current.state).toBe('ready'));
+      await act(async () => first.resolve(stale));
+      expect(adoptStoreSettings).toHaveBeenCalledExactlyOnceWith(settings);
+    });
+
+    it('S-A3: a rejected refresh keeps ready with the old settings without adopting again', async () => {
+      const failure = new StoreSettingsError('failed', 'offline');
+      const storeSettings = vi.fn<NonNullable<TallyConnector['storeSettings']>>()
+        .mockResolvedValueOnce(settings).mockRejectedValueOnce(failure);
+      const adoptStoreSettings = vi.fn();
+      const { result } = mount({ ...fakeConnector(storeSettings), adoptStoreSettings });
+      await waitFor(() => expect(result.current.state).toBe('ready'));
+      const ready = result.current;
+      if (ready.state !== 'ready') return;
+      await act(async () => ready.refresh());
+      expect(result.current).toMatchObject({ state: 'ready', refreshError: failure });
+      if (result.current.state === 'ready') expect(result.current.settings).toBe(ready.settings);
+      expect(adoptStoreSettings).toHaveBeenCalledExactlyOnceWith(settings);
+    });
+
+    it('S-A4: a connector without adoptStoreSettings still reaches ready', async () => {
+      const { result } = mount(fakeConnector(async () => settings));
+      await waitFor(() => expect(result.current.state).toBe('ready'));
+    });
+
+    it('S-A5: the adopted object includes context taxRounding and is the state’s settings object', async () => {
+      const adoptStoreSettings = vi.fn<(value: StoreSettings) => void>();
+      const { result } = mount({ ...fakeConnector(async () => settings), adoptStoreSettings }, withRounding);
+      await waitFor(() => expect(result.current.state).toBe('ready'));
+      expect(adoptStoreSettings).toHaveBeenCalledExactlyOnceWith({ ...settings, taxRounding });
+      if (result.current.state === 'ready') expect(adoptStoreSettings.mock.calls[0][0]).toBe(result.current.settings);
+    });
+  });
+
   it('is loading, then ready', async () => {
     const pending = deferred<StoreSettings>();
     const connector = fakeConnector(() => pending.promise);

@@ -14,10 +14,10 @@ A Medusa tax rate with product or product-type rules is an override. It applies 
 
 **The default rate.** The region's default rate applies to every other line, even when it carries rules of its own.
 
-**Building the index.** The index behind `getTaxClass` belongs to the instance. Its own `storeSettings` builds it.
+**Building the index.** The index behind `getTaxClass` belongs to the instance. Until the host chooses settings, its own `storeSettings` builds it. Once the host calls `adoptStoreSettings(settings)` (`useStoreSettings` does this for each result it accepts) or `hydrateMedusaTaxOverrides`, only those two calls rebuild it, so a read the till drops never moves it.
 - A host that restores cached settings without calling `storeSettings` must call `hydrateMedusaTaxOverrides(connector, settings)` before selling. It must keep `allTaxRates` in what it caches.
 - The standalone `medusaStoreSettings` export builds no index. A host that calls it directly must pass its result to `hydrateMedusaTaxOverrides` as well.
-- The index follows the last `storeSettings` call that completed. If the host rejects those settings afterwards, rebuild the index from the settings it keeps.
+- A host that never adopts or hydrates gets an index that follows the last `storeSettings` call that completed. If it rejects those settings afterwards, it must rebuild the index from the settings it keeps.
 
 **Failure.** If settings carry override keys but `allTaxRates` cannot name every one of them, `getTaxClass` throws rather than tax those lines at the default rate. A rate deleted between the two reads `storeSettings` makes can cause this; the next refresh clears it. An instance that has never been given settings knows no overrides, and taxes every line at the default rate.
 

@@ -56,6 +56,7 @@ function readTaxRounding({ connector, context }: ResolveStoreSettingsOptions): P
  * The ready settings carry the store's `taxRounding` from the capabilities, so `taxProviderProps` passes it on (#324).
  * The capabilities are read beside the settings, before `ready`, so each resolve emits the settings once, with the
  * rounding already known: no later change of `settings` holds a sale.
+ * Each settings result it accepts is passed to `connector.adoptStoreSettings` before `ready`; a result it drops never is.
  * Unknown rounding keeps settings unresolved and retries by itself; show "Can't reach the store's settings yet. Retrying…" while `nextRetryAt` is set.
  * A till-class or invalid-credentials sign-in error is not retried by itself, so the app prompts to sign in or update the till.
  * An app shows a sign-in prompt when the `error` state's error is a `ConnectorUnauthorizedError` with `code: 'unauthorized'`
@@ -88,6 +89,7 @@ export function useStoreSettings(options: ResolveStoreSettingsOptions): StoreSet
     if (from !== undefined && from !== requestRef.current) return;
     clearTimeout(retryTimerRef.current);
     const request = ++requestRef.current;
+    const { connector } = optionsRef.current;
     const current = () => request === requestRef.current;
     const ready = (value: Omit<Extract<StoreSettingsState, { state: 'ready' }>, 'state' | 'refresh'>) => {
       const next: Extract<StoreSettingsState, { state: 'ready' }> = { state: 'ready', ...value, refresh: () => resolve(value.choice, request, undefined, next) };
@@ -102,9 +104,11 @@ export function useStoreSettings(options: ResolveStoreSettingsOptions): StoreSet
       ([result, taxRounding]) => {
         if (!current()) return;
         if (!previous) retryDelayRef.current = INITIAL_RETRY_MS;
-        if (result.status === 'ready')
-          setState(ready({ settings: taxRounding ? { ...result.settings, taxRounding } : result.settings, choice: result.choice }));
-        else if (result.status === 'choose')
+        if (result.status === 'ready') {
+          const adopted = taxRounding ? { ...result.settings, taxRounding } : result.settings;
+          connector.adoptStoreSettings?.(adopted);
+          setState(ready({ settings: adopted, choice: result.choice }));
+        } else if (result.status === 'choose')
           setState({ state: 'choose', choices: result.choices, initial: result.initial, choose: (pick) => resolve(pick, request, rounding) });
         else setState({ state: 'unsupported' });
       },
