@@ -112,6 +112,7 @@ function PaymentCard({ receipt, payment, money, t, pair, refundDueLabel, childre
   const title = { started: t('present_card'), approved: t('approved'), declined: t('declined'), complete: t('paid_in_full') }[payment.state];
   const message = complete ? t('thank_you') : payment.message ?? (payment.state === 'declined' ? t('try_another_card') : undefined);
   const text = CARD_TEXT[payment.state];
+  const method = payment.leg?.method.trim();
   return <View className="gap-4">
     {complete ? null : <View>{children}{paid > 0 ? <View className="flex-row justify-between py-1">
       <Text className="text-lg text-success">{t('paid_so_far')}</Text><Text className="text-lg text-success">{money(paid)}</Text>
@@ -119,6 +120,10 @@ function PaymentCard({ receipt, payment, money, t, pair, refundDueLabel, childre
     <View className={`gap-2 rounded-xl p-6 ${CARD[payment.state]}`}>
       <Text className={`text-sm font-semibold uppercase ${text}`}>{title}</Text>
       <Text className={`text-4xl font-bold ${text}`}>{money(complete ? receipt.totals.totalMinor : payment.leg?.amountMinor ?? due)}</Text>
+      {complete && payment.legs?.length ? payment.legs.map((leg, index) => {
+        const label = leg.method.trim();
+        return label ? <Text key={index} testID={`customer-display-payment-leg-${index}`} className={`text-base ${text} opacity-80`}>{pair(label, money(leg.amountMinor))}</Text> : null;
+      }) : method ? <Text testID="customer-display-payment-method" className={`text-base ${text} opacity-80`}>{method}</Text> : null}
       {!complete && payment.leg?.tenderedMinor !== undefined ? <>
         <Text className={`text-lg ${text}`}>{pair(t('tendered'), money(payment.leg.tenderedMinor))}</Text>
         <Text className={`text-lg ${text}`}>{pair(t('change'), money(payment.leg.changeMinor ?? 0))}</Text>

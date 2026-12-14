@@ -3,7 +3,7 @@
  * core/screens/main/pos/customer-display/snapshot-source.tsx and core/services/customer-display/ledger.ts.
  * Not ported: v2's coupon debounce (TallyUI has no COUPON_TOTALS_DEBOUNCE_MS yet) and its mount counter (one publisher per link).
  */
-import { defaultPaymentMethods } from '@tallyui/core';
+import { defaultPaymentMethods, type PaymentMethodDescriptor } from '@tallyui/core';
 import type { Order, Payment, SentOrder } from '../order';
 import { markPayBackCuts, payBackCuts } from '../pos-order/pay-back';
 import type { PosOrder } from '../pos-order/types';
@@ -17,7 +17,7 @@ import type { DisplayPayment } from './protocol';
 export interface SaleDisplayOptions {
   /** The receipt config used to build what the display shows. Default: `{ storeName: '' }`. */
   receipt?: ReceiptConfig;
-  /** A payment method id to the title shown on the display (v2's methodTitles). Default: the id itself. */
+  /** Without this override the publisher sends the connector descriptor title (receipt.paymentMethods, matched by methodId ?? method), or '' when none matches. */
   methodTitle?: (method: string) => string;
   /** Shown with a declined leg (v2 passes its translated "payment declined"). Default: no message. */
   declinedMessage?: string;
@@ -36,16 +36,26 @@ export interface SaleDisplayPublisher {
 export function derivePaymentEvent(
   previous: readonly Payment[], next: readonly Payment[],
   wasCompleted: boolean, completed: boolean,
-  balanceDueMinor: number, options: Pick<SaleDisplayOptions, 'methodTitle' | 'declinedMessage'> = {},
+  balanceDueMinor: number, options: Pick<SaleDisplayOptions, 'methodTitle' | 'declinedMessage'> & { paymentMethods?: readonly PaymentMethodDescriptor[] } = {},
 ): DisplayPayment | null {
+  const label = (payment: Payment) => {
+    if (options.methodTitle) return options.methodTitle(payment.method);
+    if (!options.paymentMethods) return payment.method;
+    const descriptor = options.paymentMethods.find(({ id }) => id === (payment.methodId ?? payment.method))
+      ?? (payment.methodId === undefined ? defaultPaymentMethods().find(({ id }) => id === payment.method) : undefined);
+    return descriptor?.title.trim() ?? '';
+  };
   const leg = (payment: Payment) => ({
-    method: options.methodTitle ? options.methodTitle(payment.method) : payment.method, amountMinor: payment.amountMinor,
+    method: label(payment), amountMinor: payment.amountMinor,
     ...(payment.tenderedMinor !== undefined ? { tenderedMinor: payment.tenderedMinor, changeMinor: payment.changeMinor } : {}),
   });
-  if (!wasCompleted && completed) {
-    const last = next.filter((payment) => legStatus(payment) === 'captured').at(-1);
-    return { state: 'complete', ...(last ? { leg: leg(last) } : {}) };
-  }
+  const complete = (row?: Payment): DisplayPayment => {
+    const captured = next.filter((payment) => legStatus(payment) === 'captured');
+    const last = row ?? captured.at(-1);
+    return { state: 'complete', ...(last ? { leg: leg(last) } : {}),
+      ...(captured.length >= 2 ? { legs: captured.map((payment) => ({ method: label(payment), amountMinor: payment.amountMinor })) } : {}) };
+  };
+  if (!wasCompleted && completed) return complete();
   const before = new Map(previous.map((payment) => [payment.id, payment]));
   const row = next.filter((payment) => {
     const old = before.get(payment.id);
@@ -53,7 +63,7 @@ export function derivePaymentEvent(
   }).at(-1);
   if (!row) return null;
   const status = legStatus(row);
-  if (balanceDueMinor === 0 && status === 'captured') return { state: 'complete', leg: leg(row) };
+  if (balanceDueMinor === 0 && status === 'captured') return complete(row);
   if (status === 'failed' || status === 'voided') {
     const { declinedMessage } = options;
     return { state: 'declined', leg: leg(row), ...(declinedMessage === undefined ? {} : { message: declinedMessage }) };
@@ -98,7 +108,7 @@ export function createSaleDisplayPublisher(link: DisplayLink, options: SaleDispl
       delete receipt.header.customerTaxIds;
       // A switch to another sale is never a payment event.
       const event = sameOrder ? derivePaymentEvent(prior?.payments ?? [], shown.payments, prior?.completed ?? false,
-        completed, shown.balanceDueMinor, options) : null;
+        completed, shown.balanceDueMinor, { ...options, paymentMethods: options.receipt?.paymentMethods ?? defaultPaymentMethods() }) : null;
       if (event) {
         lastPayment = { orderId: shown.id, payment: event };
         send('payment', receipt, event);

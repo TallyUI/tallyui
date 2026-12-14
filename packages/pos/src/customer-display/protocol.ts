@@ -9,7 +9,13 @@ export type PaymentPhase = 'started' | 'approved' | 'declined' | 'complete';
 export interface DisplayTemplate { id: string | number; version: number }
 /** The cart snapshot: the receipt as it stands, and whether lines were dropped to fit the message cap. */
 export interface DisplayCart { receipt: ReceiptData; linesTruncated: boolean }
-export interface DisplayPayment { state: PaymentPhase; leg?: { method: string; amountMinor: number; tenderedMinor?: number; changeMinor?: number }; message?: string }
+export interface DisplayPayment {
+  state: PaymentPhase;
+  leg?: { method: string; amountMinor: number; tenderedMinor?: number; changeMinor?: number };
+  /** A completed split payment: one entry per captured leg, in order; `method` is the label, `''` when the leg has none. */
+  legs?: { method: string; amountMinor: number }[];
+  message?: string;
+}
 export interface DisplayConfig {
   contract: '1.0';
   display: { id: string; name: string };
@@ -59,7 +65,8 @@ const PHASES: readonly unknown[] = ['started', 'approved', 'declined', 'complete
 const PAYLOAD_CHECKS: { [A in DisplayAction]: (p: Obj) => boolean } = {
   'cart.updated': isCart,
   'payment.state': (p) => isCart(p) && PHASES.includes(p.state) && (p.message === undefined || isStr(p.message))
-    && (p.leg === undefined || (isObj(p.leg) && isStr(p.leg.method) && isNum(p.leg.amountMinor))),
+    && (p.leg === undefined || (isObj(p.leg) && isStr(p.leg.method) && isNum(p.leg.amountMinor)))
+    && (p.legs === undefined || (Array.isArray(p.legs) && p.legs.every((leg) => isObj(leg) && isStr(leg.method) && isNum(leg.amountMinor)))),
   'display.idle': (p) => isStr(p.reason),
   'display.hello': (p) => isTemplate(p.template),
   'display.config': (p) => p.contract === '1.0'

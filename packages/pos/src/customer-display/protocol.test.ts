@@ -12,6 +12,7 @@ const config = {
 const envelopes: DisplayEnvelope[] = [
   makeEnvelope('cart.updated', cart, 'a'),
   makeEnvelope('payment.state', { ...cart, state: 'approved', leg: { method: 'Card', amountMinor: 100 }, message: 'Thanks' }, 'b'),
+  makeEnvelope('payment.state', { ...cart, state: 'complete', legs: [{ method: '', amountMinor: 200 }, { method: 'Cash', amountMinor: 300 }] }, 'split'),
   makeEnvelope('display.idle', { reason: 'no_cart' }, 'c'),
   makeEnvelope('display.hello', { template: { id: 'default', version: 1 } }, 'd'),
   makeEnvelope('display.config', config, 'e'),
@@ -46,6 +47,9 @@ describe('display envelope', () => {
     ['display.idle', null],
     ['cart.updated', { ...cart, receipt: { ...cart.receipt, lineItems: [{ quantity: 1, displayAmountMinor: 1 }] } }],
     ['payment.state', { ...cart, state: 'refunded' }],
+    ['payment.state', { ...cart, state: 'complete', legs: 'x' }],
+    ['payment.state', { ...cart, state: 'complete', legs: [{ amountMinor: 1 }] }],
+    ['payment.state', { ...cart, state: 'complete', legs: [{ method: 'Cash', amountMinor: '1' }] }],
     ['display.hello', {}],
     ['display.config', { ...config, contract: '2.0' }],
   ])('refuses a bad %s payload', (action, payload) => {

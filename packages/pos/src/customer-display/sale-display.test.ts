@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { paymentMethodOf } from '@tallyui/core';
 import { createOrderBuilder, type Order, type Payment } from '../order';
 import type { PosOrder } from '../pos-order';
 import type { ReceiptData } from '../receipt/types';
@@ -12,6 +13,33 @@ const pay = (id: string, status?: Payment['status'], amountMinor = 1000, method 
 const leg = (amountMinor = 1000, method = 'card') => ({ method, amountMinor });
 
 describe('derivePaymentEvent', () => {
+  const stripe = { ...paymentMethodOf('external'), id: 'pp_stripe', title: ' Stripe ' };
+  it.each([
+    ['external', 'pp_stripe', [stripe], 'Stripe'],
+    ['external', 'missing', [stripe], ''],
+    ['cash', undefined, [stripe], 'Cash'],
+    ['cash', undefined, [{ ...paymentMethodOf('cash'), title: 'Bar' }], 'Bar'],
+    ['external', 'cash', [], ''],
+    ['external', 'pp_stripe', [{ ...stripe, title: '   ' }], ''],
+  ] as const)('labels pending %s / %s using the supplied descriptors', (method, methodId, paymentMethods, expected) => {
+    const row = { ...pay('a', 'pending', 500, method), ...(methodId === undefined ? {} : { methodId }) };
+    expect(derivePaymentEvent([], [row], false, false, 500, { paymentMethods })?.leg?.method).toBe(expected);
+  });
+  it('prefers the methodTitle override, called with the wire method', () => {
+    const row = { ...pay('a', 'pending', 500, 'external'), methodId: stripe.id };
+    expect(derivePaymentEvent([], [row], false, false, 500, { paymentMethods: [stripe], methodTitle: (method) => `T:${method}` })?.leg?.method).toBe('T:external');
+  });
+  it.each([true, false])('lists captured legs in order at zero balance (receipt transition: %s)', (completed) => {
+    const cash = pay('a', 'captured', 300, 'cash'), failed = pay('b', 'failed', 200, 'external');
+    const rows = [cash, failed, pay('c', 'captured', 700, 'external')];
+    expect(derivePaymentEvent([cash, failed], rows, false, completed, 0, { paymentMethods: [] })).toEqual({
+      state: 'complete', leg: leg(700, 'Card terminal'), legs: [leg(300, 'Cash'), leg(700, 'Card terminal')],
+    });
+  });
+  it('omits legs for a completed single tender', () => {
+    const event = derivePaymentEvent([], [pay('a', 'captured', 500, 'cash')], false, true, 0, { paymentMethods: [] });
+    expect(event).toStrictEqual({ state: 'complete', leg: leg(500, 'Cash') });
+  });
   it('D1: an approved cash pick carries tender and change; a plain leg carries neither', () => {
     const pick = { ...pay('pick', 'captured', 500, 'cash'), tenderedMinor: 2000, changeMinor: 1500, units: { line: 1 } };
     expect(derivePaymentEvent([], [pick], false, false, 1500)).toEqual({
@@ -27,7 +55,7 @@ describe('derivePaymentEvent', () => {
 
   it('1: a sale that becomes completed is complete, with the last captured leg', () => {
     const next = [pay('a', 'captured', 400, 'cash'), pay('b', undefined, 600), pay('c', 'failed', 50)];
-    expect(derivePaymentEvent(next, next, false, true, 0)).toEqual({ state: 'complete', leg: leg(600) });
+    expect(derivePaymentEvent(next, next, false, true, 0)).toEqual({ state: 'complete', leg: leg(600), legs: [leg(400, 'cash'), leg(600)] });
   });
   it('1: a completed sale with no captured leg is complete with no leg', () => {
     expect(derivePaymentEvent([], [pay('a', 'voided')], false, true, 1000)).toEqual({ state: 'complete' });
@@ -137,6 +165,19 @@ function realLink() {
 }
 
 describe('createSaleDisplayPublisher', () => {
+  it('uses the receipt connector title for a pending voucher', () => {
+    const { link, payments } = recorder(), sale = newSale();
+    const voucher = { ...paymentMethodOf('external'), id: 'voucher', title: 'Gift voucher' };
+    sale.addPayment({ method: 'external', methodId: voucher.id, status: 'pending', amountMinor: 500 });
+    createSaleDisplayPublisher(link, { receipt: { storeName: '', paymentMethods: [voucher] } }).update({ order: sale.getSnapshot(), stage: tender });
+    expect(payments()).toEqual([{ state: 'started', leg: leg(500, 'Gift voucher') }]);
+  });
+  it.each([{ method: 'cash' }, { method: 'external', methodId: 'cash' }])('uses the default cash descriptor for $method without receipt methods', (method) => {
+    const { link, payments } = recorder(), sale = newSale();
+    sale.addPayment({ ...method, status: 'pending', amountMinor: 500 });
+    createSaleDisplayPublisher(link).update({ order: sale.getSnapshot(), stage: tender });
+    expect(payments()).toEqual([{ state: 'started', leg: leg(500, 'Cash') }]);
+  });
   it("T9: the customer display is not sent the customer's tax IDs", () => {
     const { link, calls } = recorder();
     const sale = newSale();
@@ -171,15 +212,15 @@ describe('createSaleDisplayPublisher', () => {
     show();
     sale.setPaymentStatus(card, 'authorized');
     show();
-    expect(payments()).toEqual([{ state: 'started', leg: leg(600) }, { state: 'approved', leg: leg(600) }]);
+    expect(payments()).toEqual([{ state: 'started', leg: leg(600, '') }, { state: 'approved', leg: leg(600, '') }]);
     // Capture adds the row, so the call is sent again.
     sale.setPaymentStatus(card, 'captured');
     show();
-    expect(payments()).toEqual([{ state: 'started', leg: leg(600) }, { state: 'approved', leg: leg(600) }, { state: 'approved', leg: leg(600) }]);
+    expect(payments()).toEqual([{ state: 'started', leg: leg(600, '') }, { state: 'approved', leg: leg(600, '') }, { state: 'approved', leg: leg(600, '') }]);
     expect(calls.at(-1)![1]!.payments.map(({ method, amountMinor }) => ({ method, amountMinor }))).toEqual([leg(600)]);
     sale.addPayment({ method: 'cash', amountMinor: 400, status: 'captured' });
     show();
-    expect(payments().slice(3)).toEqual([{ state: 'complete', leg: leg(400, 'cash') }]);
+    expect(payments().slice(3)).toEqual([{ state: 'complete', leg: leg(400, 'Cash'), legs: [leg(600, ''), leg(400, 'Cash')] }]);
   });
 
   it('P1: only captured legs reach the display receipt', () => {
@@ -222,9 +263,9 @@ describe('createSaleDisplayPublisher', () => {
     sale.setPaymentStatus(cash, 'voided');
     publisher.update({ order: sale.getSnapshot(), stage: tender });
     expect(payments()).toEqual([
-      { state: 'approved', leg: leg(300, 'cash') },
-      { state: 'started', leg: leg(200) },
-      { state: 'declined', leg: leg(300, 'cash') },
+      { state: 'approved', leg: leg(300, 'Cash') },
+      { state: 'started', leg: leg(200, '') },
+      { state: 'declined', leg: leg(300, 'Cash') },
     ]);
   });
 
@@ -247,7 +288,7 @@ describe('createSaleDisplayPublisher', () => {
     publisher.update({ order: sale.getSnapshot(), stage: tender });
     sale.setPaymentStatus(card, 'failed');
     publisher.update({ order: sale.getSnapshot(), stage: tender });
-    expect(payments()).toEqual([{ state: 'started', leg: leg() }, { state: 'declined', leg: leg(), message: 'Payment declined' }]);
+    expect(payments()).toEqual([{ state: 'started', leg: leg(1000, '') }, { state: 'declined', leg: leg(1000, ''), message: 'Payment declined' }]);
   });
 
   it('5: in tender, an update that changes no leg sends nothing again', () => {
@@ -260,7 +301,7 @@ describe('createSaleDisplayPublisher', () => {
     sale.addPayment({ method: 'card', amountMinor: 1000, status: 'pending' });
     publisher.update({ order: sale.getSnapshot(), stage: tender });
     publisher.update({ order: { ...sale.getSnapshot() }, stage: tender });
-    expect(calls.map((call) => call[2])).toEqual([{ state: 'started' }, { state: 'started', leg: leg() }]);
+    expect(calls.map((call) => call[2])).toEqual([{ state: 'started' }, { state: 'started', leg: leg(1000, '') }]);
   });
 
   it('6: the receipt stage is complete with the last captured leg', () => {
@@ -272,7 +313,7 @@ describe('createSaleDisplayPublisher', () => {
     sale.addPayment({ method: 'cash', amountMinor: 400 });
     const done = sale.getSnapshot();
     publisher.update({ order: done, stage: receiptStage(done) });
-    expect(payments()).toEqual([{ state: 'started' }, { state: 'complete', leg: leg(400, 'cash') }]);
+    expect(payments()).toEqual([{ state: 'started' }, { state: 'complete', leg: leg(400, 'Cash'), legs: [leg(600, ''), leg(400, 'Cash')] }]);
   });
 
   it('7: through the link, a receipt then a new empty sale goes idle only after afterCompleteMs', () => {
@@ -284,7 +325,7 @@ describe('createSaleDisplayPublisher', () => {
     publisher.update({ order: done, stage: receiptStage(done) });
     publisher.update({ order: createOrderBuilder({ currency: 'USD', taxContext }).getSnapshot(), stage: cart });
     expect(actions()).toEqual(['payment.state']);
-    expect(sent[0].payload).toMatchObject({ state: 'complete', leg: leg(1000, 'cash') });
+    expect(sent[0].payload).toMatchObject({ state: 'complete', leg: leg(1000, 'Cash') });
     expect(timers.map(({ ms }) => ms)).toEqual([8000]);
     fire();
     expect(actions()).toEqual(['payment.state', 'display.idle']);
@@ -319,7 +360,7 @@ describe('createSaleDisplayPublisher', () => {
     publisher.update({ order: second.getSnapshot(), stage: cart });
     second.setPaymentStatus(card, 'authorized');
     publisher.update({ order: second.getSnapshot(), stage: cart });
-    expect(payments()).toEqual([{ state: 'started', leg: leg(500) }, 'cart', { state: 'approved', leg: leg(300) }]);
+    expect(payments()).toEqual([{ state: 'started', leg: leg(500, '') }, 'cart', { state: 'approved', leg: leg(300, '') }]);
   });
 
   it('11: close shows idle once, and later calls do nothing', () => {

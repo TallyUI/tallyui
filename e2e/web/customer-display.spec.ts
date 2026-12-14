@@ -21,7 +21,8 @@ test.describe('Customer display over BroadcastChannel (ADR-084 3)', () => {
     await page.getByRole('button', { name: 'Take payment' }).click();
     await expect(display.getByTestId('customer-display-payment')).toContainText('Please present your card€5.00');
     await page.getByRole('button', { name: 'Complete payment' }).click();
-    await expect(display.getByTestId('customer-display-payment')).toContainText('Paid in full€5.00Change €5.00Thank you');
+    await expect(display.getByTestId('customer-display-payment')).toContainText('Paid in full€5.00CashChange €5.00Thank you');
+    await expect(display.getByTestId('customer-display-payment-method')).toHaveText('Cash');
     // The demo's afterCompleteMs is 3 s: the till cleared the cart at once, and the display still thanks the customer.
     await display.waitForTimeout(1500);
     await expect(display.getByTestId('customer-display-payment')).toBeVisible();
