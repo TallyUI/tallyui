@@ -7,6 +7,7 @@ import { releaseOutcome } from '../cart/line-strip-geometry';
 import { ARM, EASE_EXIT, PANEL_SLIDE_OUT, PEEK } from '../lib/motion';
 
 type Done = (result: { finished: boolean }) => void;
+const matchMedia = window.matchMedia;
 const fake = (cb?: Done) => { cb?.({ finished: true }); };
 let start: (cb?: Done) => void = fake;
 let held: Done[] = [];
@@ -81,6 +82,10 @@ describe('releaseOutcome', () => {
 
 describe('CartLineStrip', () => {
   beforeEach(() => {
+    window.matchMedia = vi.fn((media: string) => ({
+      media, matches: media === '(pointer: fine)' || media === '(hover: hover)',
+      addEventListener: vi.fn(), removeEventListener: vi.fn(),
+    }) as unknown as MediaQueryList);
     start = fake;
     captured = false;
     held = [];
@@ -88,7 +93,7 @@ describe('CartLineStrip', () => {
     vi.spyOn(Animated, 'timing').mockImplementation(animation);
     vi.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(false);
   });
-  afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+  afterEach(() => { cleanup(); vi.restoreAllMocks(); window.matchMedia = matchMedia; });
 
   const expanded = (name: string) => screen.getByRole('button', { name: `Edit total of ${name}` }).getAttribute('aria-expanded');
   function groupWithCloser() {
@@ -227,6 +232,39 @@ describe('CartLineStrip', () => {
       click('Edit total of Bag');
       expect(screen.queryByTestId('cart-line-close')).toBeNull();
     } finally { (Platform as { OS: string }).OS = os; }
+  });
+
+  it("C7: a touch-screen browser's strip has no Close, and Escape still closes it", async () => {
+    window.matchMedia = vi.fn(() => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }) as unknown as MediaQueryList);
+    await strip();
+    click('Edit total of Bag');
+    expect(screen.queryByTestId('cart-line-close')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Remove Bag' })).not.toBeNull();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('button', { name: 'Remove Bag' })).toBeNull();
+  });
+
+  it('C8: a fine pointer without hover is not a mouse', async () => {
+    window.matchMedia = vi.fn((media: string) => ({ matches: media === '(pointer: fine)', addEventListener: vi.fn(), removeEventListener: vi.fn() }) as unknown as MediaQueryList);
+    await strip();
+    click('Edit total of Bag');
+    expect(screen.queryByTestId('cart-line-close')).toBeNull();
+  });
+
+  it('C9: Close appears when a mouse arrives', async () => {
+    let matches = false;
+    const listeners = new Set<() => void>();
+    window.matchMedia = vi.fn(() => ({
+      get matches() { return matches; },
+      addEventListener: (_type: string, listener: () => void) => listeners.add(listener),
+      removeEventListener: (_type: string, listener: () => void) => listeners.delete(listener),
+    }) as unknown as MediaQueryList);
+    await strip();
+    click('Edit total of Bag');
+    expect(screen.queryByTestId('cart-line-close')).toBeNull();
+    matches = true;
+    act(() => listeners.forEach(listener => listener()));
+    expect(screen.queryByTestId('cart-line-close')).not.toBeNull();
   });
 
   it('C4: Escape on a closed strip leaves it closed without starting a spring', async () => {
