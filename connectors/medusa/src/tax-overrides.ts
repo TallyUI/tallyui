@@ -65,7 +65,8 @@ export function createTaxOverrideIndex(): {
       if (province) return;
       const overrideKeys = new Set(Object.keys(settings.taxRatesPpm).filter((key) => key.startsWith(OVERRIDE_PREFIX)));
       const found = new Set<string>();
-      for (const rate of settings.allTaxRates ?? []) {
+      // Medusa picks the lowest rate id among matches of equal priority.
+      for (const rate of [...(settings.allTaxRates ?? [])].sort((left, right) => left.id < right.id ? -1 : left.id > right.id ? 1 : 0)) {
         const key = OVERRIDE_PREFIX + rate.id;
         if (!overrideKeys.has(key)) continue;
         found.add(key);

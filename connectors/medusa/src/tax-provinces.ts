@@ -22,16 +22,17 @@ export function resolveMedusaRates(rates: ProvinceRate[], productId: string | un
   let country: ProvinceRate | undefined;
   let bestScore = Infinity;
   let countryScore = Infinity;
+  // Medusa lists by id ASC (medusa-internal-service.js:95-103,142), then stably sorts by score (tax-module-service.js:210,417-446).
   for (const rate of rates) {
     const productMatch = productId && rate.rules.some((rule) => rule.reference === 'product' && rule.referenceId === productId);
     const typeMatch = typeId && rate.rules.some((rule) => rule.reference === 'product_type' && rule.referenceId === typeId);
     const priority = productMatch ? 1 : typeMatch ? 2 : rate.isDefault ? 3 : Infinity;
     const score = priority + (rate.province ? 0 : 3);
-    if (score < bestScore) {
+    if (score < bestScore || (score === bestScore && winner && rate.id < winner.id)) {
       winner = rate;
       bestScore = score;
     }
-    if (!rate.province && score < countryScore) {
+    if (!rate.province && (score < countryScore || (score === countryScore && country && rate.id < country.id))) {
       country = rate;
       countryScore = score;
     }

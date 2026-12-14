@@ -49,8 +49,28 @@ it('P-R6: without a province candidate, the country rules and default apply', ()
   expect(provinceTaxRatesPpm(list)).toEqual({ default: 190000, 'override:txr_food': 70000, 'override:txr_cbook': 50000 });
 });
 
-it('P-R7: between province rates on the same type the first listed wins', () => {
-  const second = { ...byFood, id: 'txr_second' };
-  expect(provinceKey(rates([by, byFood, second]), undefined, food.referenceId)).toBe('override:txr_byfood');
-  expect(provinceKey(rates([by, second, byFood]), undefined, food.referenceId)).toBe('override:txr_second');
+it('P-R7: province rules on the same type pick the lowest id in either order', () => {
+  const list = rates([by, byFood, { ...byFood, id: 'txr_byaaa' }]);
+  for (const order of [list, [...list].reverse()]) {
+    expect(provinceKey(order, undefined, food.referenceId)).toBe('override:txr_byaaa');
+  }
+});
+
+it('P-R8: without a province candidate, tied country product rules pick the lowest id in either order', () => {
+  const list = rates([{ ...byBook, id: 'txr_cbaa', location: { country: 'de' } }], '', '');
+  for (const order of [list, [...list].reverse()]) {
+    expect(provinceKey(order, book.referenceId, undefined)).toBe('override:txr_cbaa');
+  }
+});
+
+it('P-R9: a combinable province winner adds the lowest tied country product rate id in either order', () => {
+  const list = rates([byFood, { ...byBook, id: 'txr_cbaa', location: { country: 'de' } }], 'txr_byfood');
+  for (const order of [list, [...list].reverse()]) {
+    expect(provinceKey(order, book.referenceId, food.referenceId)).toBe('override:txr_byfood+txr_cbaa');
+  }
+});
+
+it('P-R10: a province type rule beats a country product rule with a lower id', () => {
+  const list = rates([{ ...byFood, id: 'txr_zzz' }]);
+  expect(provinceKey(list, book.referenceId, food.referenceId)).toBe('override:txr_zzz');
 });
