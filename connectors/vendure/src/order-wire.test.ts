@@ -1,4 +1,4 @@
-import type { AnyCommandEnvelope, CommandResult, CommandWarning, OrderCreateEnvelope, OrderCreatePayload } from '@tallyui/core';
+import type { AnyCommandEnvelope, CommandResult, CommandWarning, OrderCreateEnvelope, OrderCreatePayload, OrderUpdateEnvelope, OrderUpdatePayload } from '@tallyui/core';
 import { expect, it, vi } from 'vitest';
 import { createVendureOrderTransport, VendureOrderPrecisionError, vendureOrderCreateResultToIso, vendureOrderCreateToStore } from './order-wire';
 
@@ -133,10 +133,47 @@ it('returns a retry unchanged even for a batch with a local rejection', async ()
   expect(await createVendureOrderTransport({ send }, { precision: 0 }).send([inexactSale(), sale('A')])).toBe(retry);
 });
 
-it('sends an order.update unchanged', async () => {
-  const create = sale('A');
-  const update = { ...create, type: 'order.update', version: 1, payload: { ...create.payload, orderId: 'store', createVersion: create.version } } as const;
-  const send = vi.fn(async (_batch: AnyCommandEnvelope[]) => ({ kind: 'results', results: [] }));
+function updateFixture(unit = 100): OrderUpdateEnvelope {
+  const payload: OrderUpdatePayload = { ...fixture(unit), orderId: 'store', baseRevision: 'r1', createVersion: 9 };
+  payload.lines[0].storeLineId = 'sl';
+  payload.fees![0].storeLineId = 'sl';
+  payload.shipping![0].storeLineId = 'sl';
+  payload.payments[0].paymentId = 'sp';
+  return { ...sale('B'), type: 'order.update', version: 1, payload };
+}
+
+it('scales order.update money without changing store IDs, revision, version or display', async () => {
+  const update = updateFixture();
+  const send = vi.fn(async (_batch: OrderUpdateEnvelope[]) => ({ kind: 'results', results: [] }));
   await createVendureOrderTransport({ send }, { precision: 3 }).send([update]);
+  const [sent] = send.mock.calls[0][0];
+  expect(sent).toStrictEqual(updateFixture(1000));
+  expect(sent.payload.display).toBe(update.payload.display);
+});
+
+it('sends the same order.update envelope at ISO precision', async () => {
+  const update = updateFixture();
+  const send = vi.fn(async (_batch: OrderUpdateEnvelope[]) => ({ kind: 'results', results: [] }));
+  await createVendureOrderTransport({ send }, { precision: 2 }).send([update]);
   expect(send.mock.calls[0][0][0]).toBe(update);
+});
+
+it('refuses an inexact order.update without sending it', async () => {
+  const update = updateFixture();
+  update.payload.lines[0].unitPriceMinor = 1543;
+  const send = vi.fn();
+  const outcome = await createVendureOrderTransport({ send }, { precision: 0 }).send([update]);
+  expect(send).not.toHaveBeenCalled();
+  expect(outcome).toStrictEqual({ kind: 'results', results: [refusal] });
+});
+
+it('maps order.update store totals and mismatch warnings back to ISO', async () => {
+  const update = updateFixture();
+  const result = (totalMinor: number, expectedMinor: number, serverMinor: number, bridgeMinor: number): CommandResult => ({
+    id: update.id, status: 'applied', serverRefs: { orderId: 'store', totalMinor },
+    warnings: [{ code: 'total_mismatch', expectedMinor, serverMinor, bridgeMinor }],
+  });
+  const send = vi.fn(async (_batch: OrderUpdateEnvelope[]) => ({ kind: 'results', results: [result(15430, 15431, 15435, -15)] }));
+  const outcome = await createVendureOrderTransport({ send }, { precision: 3 }).send([update]);
+  expect(outcome).toStrictEqual({ kind: 'results', results: [result(1543, 1543, 1544, -2)] });
 });

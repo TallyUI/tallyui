@@ -1,4 +1,4 @@
-import { minorUnitDigits, type AnyCommandEnvelope, type CommandResult, type CommandWarning, type OrderCreatePayload } from '@tallyui/core';
+import { minorUnitDigits, type AnyCommandEnvelope, type CommandResult, type CommandWarning, type OrderCreatePayload, type OrderUpdatePayload } from '@tallyui/core';
 import { vendureIsoMinor } from './money-precision';
 
 export class VendureOrderPrecisionError extends Error {
@@ -11,7 +11,8 @@ function orderExponent(precision: number, currency: string): number {
   return !currency || currency === 'XXX' ? precision : minorUnitDigits(currency);
 }
 
-export function vendureOrderCreateToStore(payload: OrderCreatePayload, { precision }: { precision: number }): OrderCreatePayload {
+/** Converts an order.create or order.update payload to exact store money units. */
+export function vendureOrderCreateToStore<P extends OrderCreatePayload | OrderUpdatePayload>(payload: P, { precision }: { precision: number }): P {
   const { currency } = payload;
   const exponent = orderExponent(precision, currency);
   if (precision === exponent) return payload;
@@ -103,6 +104,7 @@ export function vendureOrderCreateResultToIso(result: CommandResult, { precision
   return mapped;
 }
 
+/** Sends order.create or order.update in store money units and maps results back to ISO. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- preserve the caller's transport signature without depending on pos
 export function createVendureOrderTransport<T extends { send(batch: any[], context?: any): Promise<any> }>(transport: T, options: { precision: number }): T {
   orderExponent(options.precision, '');
@@ -110,8 +112,8 @@ export function createVendureOrderTransport<T extends { send(batch: any[], conte
     const toSend: AnyCommandEnvelope[] = [], localRejections: CommandResult[] = [];
     const currencies = new Map<string, string>();
     for (const envelope of batch) {
-      if (envelope.type !== 'order.create') { toSend.push(envelope); continue; }
-      const payload = envelope.payload as OrderCreatePayload;
+      if (envelope.type !== 'order.create' && envelope.type !== 'order.update') { toSend.push(envelope); continue; }
+      const payload = envelope.payload as OrderCreatePayload | OrderUpdatePayload;
       try {
         const converted = vendureOrderCreateToStore(payload, options);
         toSend.push(converted === payload ? envelope : { ...envelope, payload: converted });
