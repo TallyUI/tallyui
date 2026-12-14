@@ -67,6 +67,8 @@ describe('Star builders', () => {
     // codepage(), line 1349; table numbers from codepageMappings['star-prnt'].star, line 3501
     ['codePage cp437 (the default)', () => starLine().codePage(), [ESC, GS, 0x74, 1]],
     ['codePage cp858', () => starLine(cp858).codePage(), [ESC, GS, 0x74, 4]],
+    ['codePage cp866', () => starLine(ESCPOS_CODE_PAGES.cp866).codePage(), [ESC, GS, 0x74, 10]],
+    ['codePage cp737', () => starLine(ESCPOS_CODE_PAGES.cp737).codePage(), [ESC, GS, 0x74, 15]],
     ['align left', () => starLine().align('left'), [ESC, GS, 0x61, 0]], // align(), line 844
     ['align center', () => starLine().align('center'), [ESC, GS, 0x61, 1]],
     ['align right', () => starLine().align('right'), [ESC, GS, 0x61, 2]],

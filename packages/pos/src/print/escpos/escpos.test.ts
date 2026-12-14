@@ -129,6 +129,26 @@ describe('encodeEscPos', () => {
     expect(Array.from(escpos(ESCPOS_CODE_PAGES.cp858).codePage().text('€').bytes())).toEqual([ESC, 0x74, 19, 0xd5]);
   });
 
+  it('CP-G1 encodes Greek letters and tonos vowels on cp737', () => {
+    expect(Array.from(escpos(ESCPOS_CODE_PAGES.cp737).codePage().text('Σύνολο ΆΈΉ ς').bytes()))
+      .toEqual([ESC, 0x74, 14, 0x91, 0xe7, 0xa4, 0xa6, 0xa2, 0xa6, 0x20, 0xea, 0xeb, 0xec, 0x20, 0xaa]);
+  });
+
+  it('CP-C1 encodes Cyrillic letters on cp866', () => {
+    expect(Array.from(escpos(ESCPOS_CODE_PAGES.cp866).codePage().text('Итого Ёё Єє Її Ўў').bytes()))
+      .toEqual([ESC, 0x74, 17, 0x88, 0xe2, 0xae, 0xa3, 0xae, 0x20, 0xf0, 0xf1, 0x20, 0xf2, 0xf3, 0x20, 0xf4, 0xf5, 0x20, 0xf6, 0xf7]);
+  });
+
+  it('CP-C2 folds missing Cyrillic lookalikes to Latin letters', () => {
+    const text = 'С\u0456чень \u0406\u0456 \u0408\u0458 \u0405\u0455 Ґ';
+    expect(foldText(text, ESCPOS_CODE_PAGES.cp866)).toBe('Сiчень Ii Jj Ss ?');
+    expect(foldText(text, ESCPOS_CODE_PAGES.cp437)).toBe('?i???? Ii Jj Ss ?');
+  });
+
+  it('CP-C3 folds missing currency symbols on cp866', () => {
+    expect(foldText('₽100 €5', ESCPOS_CODE_PAGES.cp866)).toBe('RUB\u00a0100\u00a0EUR\u00a05');
+  });
+
   it('FT1 folds missing currency symbols to ISO codes with a space next to digits', () => {
     const { cp437, cp858 } = ESCPOS_CODE_PAGES;
     for (const [input, expected] of [
@@ -170,8 +190,10 @@ describe('encodeEscPos', () => {
   it('builds the other commands, and the code pages fill 0x80-0xFF', () => {
     expect(Array.from(escpos().align('right').size(2, 3).cut('full').bytes()))
       .toEqual([ESC, 0x61, 2, GS, 0x21, 0x12, GS, 0x56, 0x41, 0]);
-    expect(Array.from(ESCPOS_CODE_PAGES.cp437.high)).toHaveLength(128);
-    expect(Array.from(ESCPOS_CODE_PAGES.cp858.high)).toHaveLength(128);
+    for (const { high } of Object.values(ESCPOS_CODE_PAGES)) {
+      expect(Array.from(high)).toHaveLength(128);
+      expect(new Set(Array.from(high)).size).toBe(128);
+    }
   });
 });
 

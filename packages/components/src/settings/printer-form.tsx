@@ -15,7 +15,7 @@ import { ToggleGroup, ToggleGroupItem } from '../ui/toggle-group';
 export type PrinterFormDraft = Omit<PrinterProfile, 'id'>;
 
 /** Receipt Language choices, labelled by language as in WCPOS v2. A Record over the encoder's pages, so a new page fails typecheck until it has a label. */
-const CODE_PAGE_KEYS: Record<EscPosCodePageName, string> = { cp437: 'printer_form.code_page_cp437', cp858: 'printer_form.code_page_cp858' };
+const CODE_PAGE_KEYS: Record<EscPosCodePageName, string> = { cp437: 'printer_form.code_page_cp437', cp858: 'printer_form.code_page_cp858', cp866: 'printer_form.code_page_cp866', cp737: 'printer_form.code_page_cp737' };
 
 /** A way the host can reach a printer. */
 export type PrinterConnection = PrinterProfile['connectionType'];

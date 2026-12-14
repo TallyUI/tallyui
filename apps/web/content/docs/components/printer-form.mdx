@@ -63,7 +63,7 @@ Each field is a row with its label in a 128 px column on the left and the contro
 
 Paper Width is a preset for Characters per Line (58 mm sets it to 32 and 80 mm sets it to 42); 32 shows as 58 mm, 42 or 48 as 80 mm, and any other value shows no preset. No separate paper width is stored.
 
-Receipt Language shows for ESC/POS printers only and sets the profile's `codePage`. Automatic leaves it absent, so the encoder uses `cp437`. English is `cp437` and Western European is `cp858`, the pages `ESCPOS_CODE_PAGES` holds. A stored page that is not one of these shows no choice pressed and is saved unchanged, as is a stored page while another printer language is chosen.
+Receipt Language shows for ESC/POS printers only and sets the profile's `codePage`. Automatic leaves it absent, so the encoder uses `cp437`. English is `cp437`, Western European is `cp858`, Cyrillic is `cp866` and Greek is `cp737`, the pages `ESCPOS_CODE_PAGES` holds. On Cyrillic, І, Ј and Ѕ print as the Latin letters they look like, and Ґ prints as `?`. A stored page that is not one of these shows no choice pressed and is saved unchanged, as is a stored page while another printer language is chosen.
 
 ## Connections and discovery
 

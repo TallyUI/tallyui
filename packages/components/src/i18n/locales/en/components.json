@@ -1090,6 +1090,8 @@
 	"printer_form.automatic": "Automatic",
 	"printer_form.code_page_cp437": "English",
 	"printer_form.code_page_cp858": "Western European",
+	"printer_form.code_page_cp866": "Cyrillic",
+	"printer_form.code_page_cp737": "Greek",
 	"printer_form.paper_width": "Paper Width",
 	"printer_form.characters_per_line": "Characters per Line",
 	"printer_form.auto_cut": "Auto Cut",
