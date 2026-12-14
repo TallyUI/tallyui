@@ -485,6 +485,19 @@ describe('CartLineStrip', () => {
     expect(onRemove).not.toHaveBeenCalled();
   });
 
+  it('D1b: a claimed drag clears the text selection the press began, on grant and on each move', async () => {
+    capturePan();
+    await strip(undefined, undefined, 400);
+    const select = () => getSelection()!.selectAllChildren(screen.getByTestId('cart-line-row'));
+    act(select);
+    expect(getSelection()!.toString()).not.toBe('');
+    act(() => { pan.onPanResponderGrant!(event, gesture(0)); });
+    expect(getSelection()!.toString()).toBe('');
+    act(select);
+    act(() => { pan.onPanResponderMove!(event, gesture(-40)); });
+    expect(getSelection()!.toString()).toBe('');
+  });
+
   it('D2: a drag short of half the strip goes home', async () => {
     capturePan();
     const { onRemove } = await strip(undefined, undefined, 400);

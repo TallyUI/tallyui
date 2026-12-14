@@ -13,10 +13,11 @@ test('opening the strip keeps the name in place and in view', async ({ page }) =
   await total.click();
   await expect(total).toHaveAttribute('aria-expanded', 'true');
   const actions = row.getByTestId('cart-line-strip-actions');
+  // Arrived, not just still: before the spring's first frame the strip sits still off the viewport, where elementFromPoint finds nothing.
+  const rowBox = (await row.boundingBox())!;
   await expect.poll(async () => {
-    const first = (await actions.boundingBox())!;
-    await page.waitForTimeout(100);
-    return Math.abs((await actions.boundingBox())!.x - first.x);
+    const box = (await actions.boundingBox())!;
+    return Math.abs(box.x + box.width - (rowBox.x + rowBox.width));
   }).toBeLessThanOrEqual(1);
   expect(Math.abs((await name.boundingBox())!.x - before.x)).toBeLessThanOrEqual(1);
   const textRight = await name.evaluate((node) => {

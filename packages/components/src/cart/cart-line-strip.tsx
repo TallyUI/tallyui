@@ -134,12 +134,16 @@ export function CartLineStrip({ name, onEdit, onRemove, children }: CartLineStri
     if (web.current.holding && node.hasPointerCapture(web.current.pointer)) node.releasePointerCapture(web.current.pointer);
     web.current.holding = false;
   };
+  // The body stays put under a drag, so the pointer crosses the row's own select-text Text and Chromium stretches the mouse-down's selection
+  // over it: a claimed drag clears it on every move (#1650, e2e E6). A press that never claims keeps its selection (e2e E7's triple-click).
+  const unselect = () => { if (Platform.OS === 'web' && typeof window !== 'undefined') window.getSelection?.()?.removeAllRanges(); };
   // Created once; its handlers read drag.current, so they never hold a stale render's row width.
   const pan = useRef<PanResponderInstance | null>(null);
   pan.current ??= PanResponder.create({
     onMoveShouldSetPanResponder: (_, { dx, dy }) => !leaving.current && drag.current.row > 0
       && Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy) && (drag.current.claimed = dx, true),
     onPanResponderGrant: () => {
+      unselect();
       startDrag();
       const { claimed } = drag.current;
       // PanResponder zeroes dx at grant (react-native Libraries/Interaction/PanResponder.js onResponderGrant; react-native-web vendor PanResponder index.js:330), so the claimed distance joins the base.
@@ -149,7 +153,7 @@ export function CartLineStrip({ name, onEdit, onRemove, children }: CartLineStri
       // grabbed mid-spring can jump once by the distance between the spring's target and its real place; the immediate base above is where it starts until then.
       offset.stopAnimation((value) => { drag.current.base = value + claimed; });
     },
-    onPanResponderMove: (_, { dx }) => offset.setValue(clamp(drag.current.base + dx)),
+    onPanResponderMove: (_, { dx }) => { unselect(); offset.setValue(clamp(drag.current.base + dx)); },
     onPanResponderRelease: (event, { dx, vx, _accountsForMovesUpTo }) => {
       endDrag();
       drag.current.claimed = 0;

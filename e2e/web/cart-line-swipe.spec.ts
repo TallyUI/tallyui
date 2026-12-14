@@ -114,7 +114,8 @@ test.describe('Cart line strip swipe (PARITY row 3)', () => {
     await page.mouse.down();
     await page.mouse.move(to, y, { steps: 12 });
     // react-native-web ends a responder on selectionchange; the strip refuses termination, so the release past removePoint still removes.
-    // With the pointer over the catalogue, the drag has painted no text selection (#1650).
+    // With the pointer over the catalogue, the drag has painted no text selection (#1650): not over the catalogue, and not over the
+    // row's own quantity and name, which the pointer crosses now that the body stays put (the strip clears it on each move).
     expect(await page.evaluate(() => getSelection()!.toString())).toBe('');
     await page.mouse.up();
     await expect(row).toHaveCount(0);
