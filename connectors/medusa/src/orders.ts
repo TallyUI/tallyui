@@ -53,6 +53,10 @@ export function toMedusaStoreOrder(raw: unknown): StoreOrder {
   const customerId = nonEmpty(person.id) ?? nonEmpty(raw.customer_id);
   const name = [person.first_name, person.last_name].filter((part) => typeof part === 'string').join(' ').trim();
   const email = nonEmpty(person.email) ?? nonEmpty(raw.email);
+  const taxIds = rows(metadata.tally_customer_tax_ids).flatMap((row) => {
+    const type = nonEmpty(row.type), value = nonEmpty(row.value), country = nonEmpty(row.country);
+    return type && value ? [{ type, value, ...(country ? { country } : {}) }] : [];
+  });
   // The order's own addresses: a row mapped like a customer's, kept only when it has a field.
   const address = (value: unknown) => {
     const mapped = isRow(value) ? toAddress(value as Parameters<typeof toAddress>[0]) : {};
@@ -87,8 +91,8 @@ export function toMedusaStoreOrder(raw: unknown): StoreOrder {
     placedAt: placed.toISOString(),
     currency,
     pricesIncludeTax: items.length > 0 && items.every((item) => item.is_tax_inclusive === true),
-    customer: customerId || name || email
-      ? { ...(customerId ? { id: customerId } : {}), ...(name ? { name } : {}), ...(email ? { email } : {}) }
+    customer: customerId || name || email || taxIds.length
+      ? { ...(customerId ? { id: customerId } : {}), ...(name ? { name } : {}), ...(email ? { email } : {}), ...(taxIds.length ? { taxIds } : {}) }
       : null,
     ...(billingAddress ? { billingAddress } : {}),
     ...(shippingAddress ? { shippingAddress } : {}),
