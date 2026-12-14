@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { useState } from 'react';
 import { Text, TextInput, View } from 'react-native';
@@ -14,6 +14,30 @@ function commonAncestor(a: Element, b: Element): Element | null {
 }
 
 describe('CartPanel', () => {
+  it('calls onLinesScroll for changed vertical offsets but not horizontal-only scrolling', () => {
+    vi.useFakeTimers();
+    try {
+      const onLinesScroll = vi.fn();
+      render(<CartPanel testID="panel" items={items} renderItem={(item) => <Text>{item.name}</Text>} onLinesScroll={onLinesScroll} />);
+      const lines = screen.getByTestId('panel').firstElementChild!;
+      fireEvent.scroll(lines, { target: { scrollTop: 40 } });
+      expect(onLinesScroll).toHaveBeenCalledTimes(1);
+      vi.advanceTimersByTime(16);
+      fireEvent.scroll(lines, { target: { scrollLeft: 20 } });
+      expect(onLinesScroll).toHaveBeenCalledTimes(1);
+      vi.advanceTimersByTime(16);
+      fireEvent.scroll(lines, { target: { scrollTop: 0 } });
+      expect(onLinesScroll).toHaveBeenCalledTimes(2);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('keeps rendering the items when scrolled without onLinesScroll', () => {
+    render(<CartPanel testID="panel" items={items} renderItem={(item) => <Text>{item.name}</Text>} />);
+    fireEvent.scroll(screen.getByTestId('panel').firstElementChild!, { target: { scrollTop: 40 } });
+    expect(screen.getByText('Coffee')).toBeDefined();
+    expect(screen.getByText('Grinder')).toBeDefined();
+  });
+
   it('renders generic items with their indices', () => {
     render(<CartPanel items={items} renderItem={(item, index) => <Text>{index}: {item.name}</Text>} />);
     expect(screen.getByText('0: Coffee')).toBeDefined();

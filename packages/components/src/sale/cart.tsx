@@ -275,7 +275,7 @@ export function Cart({ sale, taxLabel, taxDisplay = 'itemized', canEditPrice = f
     {checkoutTitle && sale.stage.kind === 'tender' ? <CheckoutTitle order={order} hour12={typeof checkoutTitle === 'object' ? checkoutTitle.hour12 : undefined} testID="cart-checkout-title" /> : null}
     {empty ? null : <CartColumnHeads showPrice={showPrice} columns={columns} picking={picker !== undefined} />}
     <CartLineStripGroup>
-    <CartPanel items={order.lineItems} renderItem={renderItem} pulseKey={(line) => line.quantity} identity={order.id}
+    {(closeOpen) => <CartPanel onLinesScroll={closeOpen} items={order.lineItems} renderItem={renderItem} pulseKey={(line) => line.quantity} identity={order.id}
     footerClassName="px-2 py-2"
     emptyState={empty ? <View testID="cart-empty" className="flex-1 items-center justify-center gap-3 px-3 py-6">
       {emptyIcon === null ? null : <View aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
@@ -395,7 +395,7 @@ export function Cart({ sale, taxLabel, taxDisplay = 'itemized', canEditPrice = f
             setTaxExemptReasonRefused(ok === false);
           },
         } : undefined} /> : null}
-    </View>} />
+    </View>} />}
     </CartLineStripGroup>
   </View>;
 }

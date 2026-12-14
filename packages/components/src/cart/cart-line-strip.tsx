@@ -11,12 +11,13 @@ import { useT } from '../i18n';
 const STILL_MS = 50;
 
 // The strip open in a group, as the function that closes it: v2's cart shows one line's buttons at a time (line-items.mdx:134).
-const OpenStrip = createContext<{ current: (() => void) | null } | null>(null);
+const OpenStrip = createContext<{ current: ((reason?: 'scroll') => void) | null } | null>(null);
 
-/** Groups CartLineStrips so that opening one closes the others, as v2's cart shows one line's buttons at a time. The Cart puts its rows in one. */
-export function CartLineStripGroup({ children }: { children: ReactNode }): JSX.Element {
-  const open = useRef<(() => void) | null>(null);
-  return <OpenStrip.Provider value={open}>{children}</OpenStrip.Provider>;
+/** Groups strips so only one opens at a time. A function child receives a stable callback that closes the open strip unless keyboard focus is inside its buttons. */
+export function CartLineStripGroup({ children }: { children: ReactNode | ((closeOpen: () => void) => ReactNode) }): JSX.Element {
+  const open = useRef<((reason?: 'scroll') => void) | null>(null);
+  const closeOpen = useRef(() => open.current?.('scroll')).current;
+  return <OpenStrip.Provider value={open}>{typeof children === 'function' ? children(closeOpen) : children}</OpenStrip.Provider>;
 }
 
 export type CartLineStripProps = {
@@ -75,7 +76,7 @@ export function CartLineStrip({ name, onEdit, onRemove, children }: CartLineStri
   // The pan handlers are created once: they read the widths, the drag's base and the latest settle and leave through this ref.
   const drag = useRef({ row: 0, strip: 0, base: 0, claimed: 0, settle, leave });
   Object.assign(drag.current, { row: rowWidth ?? 0, strip: stripWidth, settle, leave });
-  const closeSelf = useRef(() => drag.current.settle(false)).current;
+  const closeSelf = useRef((reason?: 'scroll') => { if (reason === 'scroll' && Platform.OS === 'web' && typeof document !== 'undefined' && (actions.current as unknown as HTMLElement | null)?.contains(document.activeElement)) return; drag.current.settle(false); }).current;
   useEffect(() => () => { if (group?.current === closeSelf) group.current = null; }, [group, closeSelf]);
   useEffect(() => {
     if (!open || Platform.OS !== 'web' || typeof document === 'undefined') return;
