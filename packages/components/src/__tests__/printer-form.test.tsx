@@ -271,11 +271,13 @@ describe('PrinterForm', () => {
     expect(screen.queryByTestId('printer-form-drawer-pin2')).toBeNull();
   });
 
-  it('CP1: offers Automatic, English and Western European for ESC/POS with Automatic pressed', () => {
+  it('CP1: offers four receipt languages for ESC/POS with Automatic pressed', () => {
     const { onSave } = setup();
     expect(screen.getByTestId('printer-form-code-page-auto').textContent).toBe('Automatic');
     expect(screen.getByTestId('printer-form-code-page-cp437').textContent).toBe('English');
     expect(screen.getByTestId('printer-form-code-page-cp858').textContent).toBe('Western European');
+    expect(screen.getByTestId('printer-form-code-page-cp866').textContent).toBe('Cyrillic');
+    expect(screen.getByTestId('printer-form-code-page-cp737').textContent).toBe('Greek');
     expect(screen.getByTestId('printer-form-code-page-auto').getAttribute('aria-pressed')).toBe('true');
     validFields();
     press('save');
@@ -310,7 +312,7 @@ describe('PrinterForm', () => {
 
   it('CP5: keeps an unknown stored page with no choice pressed', () => {
     const { onSave } = setup({ printer: { ...printer, codePage: 'windows1252' } });
-    for (const value of ['auto', 'cp437', 'cp858']) {
+    for (const value of ['auto', 'cp437', 'cp858', 'cp866', 'cp737']) {
       expect(screen.getByTestId(`printer-form-code-page-${value}`).getAttribute('aria-pressed')).not.toBe('true');
     }
     press('save');
@@ -340,6 +342,15 @@ describe('PrinterForm', () => {
     validFields();
     press('test');
     expect(onTest).toHaveBeenCalledExactlyOnceWith({ ...expectedDraft, codePage: 'cp858' });
+  });
+
+  it('CP9: choosing Greek saves codePage cp737', () => {
+    const { onSave } = setup();
+    press('code-page-cp737');
+    expect(screen.getByTestId('printer-form-code-page-cp737').getAttribute('aria-pressed')).toBe('true');
+    validFields();
+    press('save');
+    expect(onSave).toHaveBeenCalledExactlyOnceWith({ ...expectedDraft, codePage: 'cp737' });
   });
 
   it('disables Save and shows a loader until an asynchronous refusal settles', async () => {
