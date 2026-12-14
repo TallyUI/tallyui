@@ -38,6 +38,18 @@ test("a short drag on the open row's name is a drag, not a press", async ({ page
   await page.emulateMedia({ reducedMotion: 'reduce' });
   const total = page.getByRole('button', { name: 'Edit total of Shirt', exact: true });
   await total.click();
+  await expect(total).toHaveAttribute('aria-expanded', 'true');
+  type ExpandedWindow = Window & { __expanded: (string | null)[] };
+  await total.evaluate(node => {
+    const values: (string | null)[] = [];
+    (window as ExpandedWindow).__expanded = values;
+    new MutationObserver(records => {
+      records.forEach((_, index) => {
+        const next = records[index + 1];
+        values.push(next ? next.oldValue : node.getAttribute('aria-expanded'));
+      });
+    }).observe(node, { attributeFilter: ['aria-expanded'], attributeOldValue: true });
+  });
   const { x, y } = await page.getByTestId('cart-line-row').getByText('Shirt', { exact: true }).evaluate(node => {
     const range = document.createRange();
     range.selectNodeContents(node);
@@ -49,4 +61,7 @@ test("a short drag on the open row's name is a drag, not a press", async ({ page
   await page.mouse.move(x + 30, y, { steps: 5 });
   await page.mouse.up();
   await expect(total).toHaveAttribute('aria-expanded', 'true');
+  await page.waitForTimeout(300);
+  const values = await page.evaluate(() => (window as ExpandedWindow).__expanded);
+  expect(values).not.toContain('false');
 });
