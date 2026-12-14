@@ -427,6 +427,32 @@ describe('wooClosures', () => {
     });
   });
 
+  describe('C8 count note', () => {
+    it('lists and gets the same count note', async () => {
+      const row = { ...fullRow(), breakdowns: { variance_note: 'Till short' } };
+      routes['GET closures'] = () => Response.json([row]);
+      routes[`GET closures/${closureId}`] = () => Response.json(row);
+      expect((await wooClosures.list(ctx())).items[0].countNote).toBe('Till short');
+      expect((await wooClosures.get(ctx(), closureId))?.countNote).toBe('Till short');
+    });
+
+    it.each([
+      ['empty breakdowns', { ...fullRow(), breakdowns: {} }],
+      ['a blank note', { ...fullRow(), breakdowns: { variance_note: '   ' } }],
+      ['a non-string note', { ...fullRow(), breakdowns: { variance_note: 5 } }],
+      ['a blind row', blind({ ...fullRow(), breakdowns: { variance_note: 'x' } })],
+    ] as const)('omits the count note for %s', async (_name, row) => {
+      routes['GET closures'] = () => Response.json([row]);
+      expect((await wooClosures.list(ctx())).items[0]).not.toHaveProperty('countNote');
+    });
+
+    it('cleans the count note before listing it', async () => {
+      const row = { ...fullRow(), breakdowns: { variance_note: '  a\u0000b  ' } };
+      routes['GET closures'] = () => Response.json([row]);
+      expect((await wooClosures.list(ctx())).items[0].countNote).toBe('ab');
+    });
+  });
+
   describe('A1 unauthorized', () => {
     const unauthorized = () => new Response(null, { status: 401 });
     it.each([

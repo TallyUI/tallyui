@@ -134,6 +134,7 @@
 	"closure_panel.expected": "Expected",
 	"closure_panel.expected_amount": "Expected {amount}",
 	"closure_panel.loading": "Loading…",
+	"closure_panel.note": "Note · {note}",
 	"closure_panel.print": "Print closure",
 	"closure_panel.print_failed": "Printing failed. Try again.",
 	"closure_panel.printing": "Printing…",

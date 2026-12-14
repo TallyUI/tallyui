@@ -129,6 +129,11 @@ it('storeClosureOf maps every figure and leaves absent what the row lacks', () =
   expect(Object.keys(mapped).sort()).toEqual(Object.keys(required).sort());
 });
 
+it('storeClosureOf trims the count note and omits a blank one', () => {
+  expect(storeClosureOf(row({ breakdowns: { variance_note: ' Till short ' } })).countNote).toBe('Till short');
+  expect(storeClosureOf(row({ breakdowns: { variance_note: '  ' } }))).not.toHaveProperty('countNote');
+});
+
 it("merge: a pending local row wins over the store's row", () => {
   const local = row({ id: 'device', server_closure_id: 'server', counted: { cash: 100 } });
   const closure = storeClosureOf(local);

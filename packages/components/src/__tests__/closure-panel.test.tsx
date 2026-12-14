@@ -93,6 +93,21 @@ describe('ClosurePanel', () => {
     expect(text('correction-1')).toContain('Recount');
   });
 
+  it('shows the count note', () => {
+    setup(state({ ...closure, countNote: 'Till short' }));
+    expect(text('note')).toBe('Note · Till short');
+  });
+
+  it('omits the note line when the closure has no count note', () => {
+    setup(state(closure));
+    expect(screen.queryByTestId('closure-panel-note')).toBeNull();
+  });
+
+  it('shows the count note when the store withheld the figures', () => {
+    setup(state({ ...closure, expected: undefined, corrections: [recount(1, { cash: 10000 })], countNote: 'Till short' }));
+    expect(text('note')).toBe('Note · Till short');
+  });
+
   it('shows no money when the store withheld the figures', () => {
     setup(state({ ...closure, expected: undefined, corrections: [recount(1, { cash: 10000 })] }));
     expect(screen.queryByTestId('closure-panel-figures')).toBeNull();
