@@ -60,7 +60,7 @@ const CURRENCY_CODES: Record<string, string> = {
  * `normalizeThermalText` first (dashes and the minus sign to `-`, curly quotes to ASCII, no-break and thin
  * spaces to a space); an unambiguous currency symbol the page lacks becomes its ISO code, as in v2's
  * `format-money.ts`. A character the page has stays; `×` becomes `x`; missing Cyrillic lookalikes become Latin letters; an accented letter outside the
- * page loses its accent (`ź` → `z`); anything else prints as `?`.
+ * page loses its accent when the bare letter prints (`ź` → `z`, `Ѐ` → `Е` on cp866); anything else prints as `?`.
  * As in Intl's code display, a no-break space joins the code and amount so wrapping keeps them together; the builder prints it as a space.
  */
 export function foldText(text: string, page: EscPosCodePage): string {
@@ -81,7 +81,7 @@ export function foldText(text: string, page: EscPosCodePage): string {
     const latin = CYRILLIC_TO_LATIN[char];
     if (latin) return latin;
     const base = char.normalize('NFD').replace(/[\u0300-\u036F]/g, '');
-    return PRINTABLE_ASCII.test(base) ? base : '?';
+    return Array.from(base).length === 1 && (PRINTABLE_ASCII.test(base) || page.high.includes(base)) ? base : '?';
   }).join('');
 }
 

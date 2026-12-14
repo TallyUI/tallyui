@@ -149,6 +149,16 @@ describe('encodeEscPos', () => {
     expect(foldText('₽100 €5', ESCPOS_CODE_PAGES.cp866)).toBe('RUB\u00a0100\u00a0EUR\u00a05');
   });
 
+  it.each([
+    [ESCPOS_CODE_PAGES.cp866, 'ЀЍ ΐ', 'ЕИ ?'],
+    [ESCPOS_CODE_PAGES.cp737, 'ΐΰ Ѐ', 'ιυ ?'],
+    [ESCPOS_CODE_PAGES.cp437, 'Ѐ', '?'],
+  ] as const)('CP-C4 an accented letter whose bare letter is on the page prints the bare letter', (page, input, expected) => {
+    const result = foldText(input, page);
+    expect(result).toBe(expected);
+    expect(result).toHaveLength(input.length);
+  });
+
   it('FT1 folds missing currency symbols to ISO codes with a space next to digits', () => {
     const { cp437, cp858 } = ESCPOS_CODE_PAGES;
     for (const [input, expected] of [
