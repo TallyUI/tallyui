@@ -187,3 +187,41 @@ it('C16: before a drag only the last head has a minimum width', () => {
   expect(head('a').style.minWidth).toBe('');
   expect(head('c').style.minWidth).toBe('64px');
 });
+
+const fixed = { id: 'd', header: 'Delta', width: 56, flex: 3, render: renderDoc };
+
+it('W1: fixed width overrides flex even when resizing is off', () => {
+  table({ resizableColumns: false, columns: [...columns, fixed] });
+  expect(head('d').style.width).toBe('56px');
+  expect(head('d').style.flexGrow).not.toBe('3');
+  expect(head('d').dataset.class).toContain('flex-none');
+  expect(within(screen.getByTestId('product-row-' + items[0].id)).getAllByRole('cell')[3].style.width).toBe('56px');
+});
+
+it('W2: neither the last flexible column nor the fixed column has a handle', () => {
+  table({ columns: [...columns, fixed] });
+  expect(handle()).toBeTruthy();
+  expect(screen.getByTestId('product-table-resize-b')).toBeTruthy();
+  expect(screen.queryByTestId('product-table-resize-c')).toBeNull();
+  expect(screen.queryByTestId('product-table-resize-d')).toBeNull();
+});
+
+it('W3: ArrowRight widens a column without measuring the fixed column', () => {
+  table({ columns: [...columns, fixed] }); layout();
+  expect(press('ArrowRight')).toBe(true);
+  expect(head('a').style.width).toBe('216px');
+});
+
+it('W4: dragging leaves the fixed head and cell at their declared width', () => {
+  table({ columns: [...columns, fixed] }); layout(); press('ArrowRight'); drag(40);
+  expect(head('d').style.width).toBe('56px');
+  expect(head('d').style.minWidth).toBe('');
+  expect(within(screen.getByTestId('product-row-' + items[0].id)).getAllByRole('cell')[3].style.width).toBe('56px');
+});
+
+it('W5: every skeleton row respects the fixed column width', () => {
+  table({ loading: true, items: [], columns: [...columns, fixed] });
+  for (const row of screen.getAllByTestId('product-table-skeleton-row')) {
+    expect(within(row).getAllByRole('cell')[3].style.width).toBe('56px');
+  }
+});

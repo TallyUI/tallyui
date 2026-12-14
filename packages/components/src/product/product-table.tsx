@@ -53,8 +53,10 @@ export interface ProductTableColumn<Doc = any> {
   render: (doc: Doc) => ReactNode;
   /** The value the header sort orders by; omit to make the column unsortable. */
   sortValue?: (doc: Doc) => ProductSortValue;
-  /** Flex weight of the column; default 1. */
+  /** Flex weight of the column; default 1. Ignored when `width` is set. */
   flex?: number;
+  /** A fixed width in px; the column never resizes. */
+  width?: number;
   /** With `resizableColumns`, false draws no resize handle on this column (a thumbnail with a fixed size). Default true. */
   resizable?: boolean;
 }
@@ -165,10 +167,11 @@ export function ProductTable({
   const resolvedColumns = useMemo(() => columns ?? (traits
     ? defaultProductColumns(traits, context, { currencySymbol, t }) : []), [columns, traits, context, currencySymbol, t]);
   const [internalSort, setInternalSort] = useState(defaultSort);
-  const ids = useMemo(() => resolvedColumns.map((column) => column.id), [resolvedColumns]);
-  const columnWidths = useColumnWidths(ids);
+  const flexIds = useMemo(() => resolvedColumns.filter((column) => column.width === undefined).map((column) => column.id), [resolvedColumns]);
+  const columnWidths = useColumnWidths(flexIds);
   const [resizing, setResizing] = useState(false);
-  const columnStyle = (column: ProductTableColumn) => resizableColumns ? columnWidths.style(column.id, column.flex ?? 1) : { flex: column.flex ?? 1 };
+  const columnStyle = (column: ProductTableColumn) => column.width !== undefined ? { width: column.width }
+    : resizableColumns ? columnWidths.style(column.id, column.flex ?? 1) : { flex: column.flex ?? 1 };
   const rowData = useMemo(() => [isExpanded, resizableColumns ? columnWidths.widths : null], [isExpanded, resizableColumns, columnWidths.widths]);
   const [skeletonHeight, setSkeletonHeight] = useState(0);
   const activeSort = sort === undefined ? internalSort : sort;
@@ -196,8 +199,8 @@ export function ProductTable({
               {thumbnail ? <TableHead aria-label={t('common.image')} style={{ width: thumb + CELL_PAD_X }} className="h-9 flex-none px-3 py-0" /> : null}
               {resolvedColumns.map((column) => (
                 <TableHead key={column.id} style={columnStyle(column)} testID={'product-table-head-' + column.id}
-                  onLayout={resizableColumns ? columnWidths.onHeadLayout(column.id) : undefined}
-                  className={cn('h-9 justify-center px-3 py-0', column.align && ALIGN[column.align])}
+                  onLayout={resizableColumns && column.width === undefined ? columnWidths.onHeadLayout(column.id) : undefined}
+                  className={cn('h-9 justify-center px-3 py-0', column.width !== undefined && 'flex-none', column.align && ALIGN[column.align])}
                   aria-label={column.hideHeader || resizableColumns ? column.header : undefined}
                   {...(column.sortValue ? { 'aria-sort': activeSort?.field === column.id
                     ? (activeSort.dir === 'asc' ? 'ascending' : 'descending') : 'none' } : {})}>
@@ -216,7 +219,8 @@ export function ProductTable({
                       </View>
                     </Pressable>
                   ) : <Text numberOfLines={1}>{column.hideHeader ? '' : column.header}</Text>}
-                  {resizableColumns && column.resizable !== false && column.id !== ids[ids.length - 1] ? <ColumnResizeHandle
+                  {resizableColumns && column.resizable !== false && column.width === undefined
+                    && column.id !== flexIds[flexIds.length - 1] ? <ColumnResizeHandle
                     testID={'product-table-resize-' + column.id} label={t('common.resize_column', { column: column.header })}
                     range={columnWidths.range(column.id)} onResize={(width) => columnWidths.resize(column.id, width)}
                     onDragChange={setResizing} /> : null}
@@ -250,7 +254,7 @@ export function ProductTable({
                       <ProductImage doc={item} size={thumb} showPlaceholder className="rounded-md" />}</TableCell> : null}
                     {resolvedColumns.map((column, cell) => (
                       <TableCell key={column.id} style={columnStyle(column)}
-                        className={cn('px-3 py-1.5', column.align && ALIGN[column.align])}>{column.render(item)}
+                        className={cn('px-3 py-1.5', column.width !== undefined && 'flex-none', column.align && ALIGN[column.align])}>{column.render(item)}
                         {cell === 0 && expandable && variationsButton ? <Pressable accessibilityRole="button" aria-expanded={expanded}
                           testID={'product-row-variations-' + key} className="mt-0.5 self-start flex-row items-center gap-1"
                           onPress={(event) => { event.stopPropagation?.(); onToggleExpand!(item); }}>
@@ -300,7 +304,7 @@ export function ProductTable({
                     <Skeleton style={{ width: thumb, height: thumb }} className="flex-none rounded-md" /></TableCell> : null}
                   {resolvedColumns.map((column) => (
                     <TableCell key={column.id} style={columnStyle(column)}
-                      className={cn('px-3 py-1.5', column.align && ALIGN[column.align])}><Skeleton shape="line" className="w-3/4" /></TableCell>
+                      className={cn('px-3 py-1.5', column.width !== undefined && 'flex-none', column.align && ALIGN[column.align])}><Skeleton shape="line" className="w-3/4" /></TableCell>
                   ))}
                   {addButton ? <TableCell style={{ width: ACTION_WIDTH }} className="flex-none px-0 py-1.5" /> : null}
                 </TableRow>
