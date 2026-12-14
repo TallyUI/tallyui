@@ -63,6 +63,45 @@ describe('Medusa order history', () => {
     expect(toMedusaStoreOrder(L[0])).toStrictEqual(tillOrder);
   });
 
+  describe('customer tax IDs (metadata.tally_customer_tax_ids)', () => {
+    const valid = { type: 'VAT', value: ' DE123 ', country: 'de' };
+
+    it('keeps the recorded order and omits country when absent', () => {
+      const entries = [valid, { type: 'local', value: '42' }];
+      const { customer } = toMedusaStoreOrder({ ...detail, metadata: { ...detail.metadata, tally_customer_tax_ids: entries } });
+      expect(customer?.taxIds).toEqual(entries);
+      expect('country' in customer!.taxIds![1]!).toBe(false);
+    });
+
+    it('leaves the customer unchanged for missing, non-array or empty metadata values', () => {
+      const baseline = toMedusaStoreOrder(detail).customer;
+      for (const fields of [{}, ...[null, 'vat', valid, []].map((value) => ({ tally_customer_tax_ids: value }))]) {
+        const { customer } = toMedusaStoreOrder({ ...detail, metadata: { ...detail.metadata, ...fields } });
+        expect('taxIds' in customer!).toBe(false);
+        expect(customer).toStrictEqual(baseline);
+      }
+    });
+
+    it('drops malformed entries and copies only valid fields', () => {
+      const entries = [valid, null, 3, { type: '', value: 'x' }, { type: 'vat', value: 7 }, { type: 'vat' },
+        { type: 'vat', value: 'DE1', country: 5, label: 'L', extra: 1 }];
+      const { customer } = toMedusaStoreOrder({ ...detail, metadata: { ...detail.metadata, tally_customer_tax_ids: entries } });
+      expect(customer?.taxIds).toStrictEqual([valid, { type: 'vat', value: 'DE1' }]);
+    });
+
+    it('keeps a customer identified only by tax IDs', () => {
+      const raw = { ...detail, customer: null, customer_id: null, email: null };
+      expect(toMedusaStoreOrder({ ...raw, metadata: { ...raw.metadata, tally_customer_tax_ids: [valid] } }).customer).toStrictEqual({ taxIds: [valid] });
+      expect(toMedusaStoreOrder(raw).customer).toBeNull();
+    });
+
+    it('omits taxIds when every entry is malformed', () => {
+      const entries = [null, { type: 1, value: 'x' }, { type: 'vat', value: '' }];
+      const { customer } = toMedusaStoreOrder({ ...detail, metadata: { ...detail.metadata, tally_customer_tax_ids: entries } });
+      expect('taxIds' in customer!).toBe(false);
+    });
+  });
+
   it('RA1: a refund without a readable created_at has no refundedAt', () => {
     const raw = structuredClone(L[0]);
     const refunds: { created_at?: string }[] = raw.payment_collections[1]!.payments[0]!.refunds;
