@@ -1,5 +1,12 @@
 # @tallyui/connector-medusa
 
+## 6.32.0
+
+### Patch Changes
+
+- 90b635b: Store orders read from Medusa carry the customer's tax IDs the sale was made with (`customer.taxIds`, from the order's `metadata.tally_customer_tax_ids`); a malformed entry is ignored.
+  - @tallyui/core@6.32.0
+
 ## 6.31.0
 
 ### Minor Changes
