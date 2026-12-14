@@ -28,6 +28,17 @@ const row = (name: string) => screen.getByText(name).parentElement!.parentElemen
 afterEach(() => { cleanup(); dimensions = tablet; });
 
 describe('Cart', () => {
+  it('closes the open product strip when the lines scroll vertically', () => {
+    render(<SaleHarness>{(sale) => <Cart sale={sale} />}</SaleHarness>);
+    act(() => sale.add(blue, traits));
+    const total = screen.getByRole('button', { name: 'Edit total of Shirt' });
+    fireEvent.click(total);
+    expect(total.getAttribute('aria-expanded')).toBe('true');
+    const lines = screen.getByTestId('cart-footer').parentElement!.previousElementSibling!;
+    fireEvent.scroll(lines, { target: { scrollTop: 40 } });
+    expect(total.getAttribute('aria-expanded')).toBe('false');
+  });
+
   it.each([undefined, 1, 2, 3, 4])('hides Add charge below orderCreate 5 (%s)', (orderCreate) => {
     render(<SaleHarness capabilities={orderCreate === undefined ? undefined : { orderCreate }}>{(sale) => <Cart sale={sale} />}</SaleHarness>);
     expect(screen.queryByRole('button', { name: 'Add charge' })).toBeNull();
