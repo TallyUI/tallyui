@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { errorKind, SignInError } from '@tallyui/core';
 import type { StoreSettings, StoreSettingsChoice, StoreSettingsChoices, TaxRounding } from '@tallyui/core';
 import { resolveStoreSettings } from './resolve-store-settings';
@@ -56,13 +56,17 @@ function readTaxRounding({ connector, context }: ResolveStoreSettingsOptions): P
  * The ready settings carry the store's `taxRounding` from the capabilities, so `taxProviderProps` passes it on (#324).
  * The capabilities are read beside the settings, before `ready`, so each resolve emits the settings once, with the
  * rounding already known: no later change of `settings` holds a sale.
- * Each settings result it accepts is passed to `connector.adoptStoreSettings` before `ready`; a result it drops never is.
+ * The settings it returns as `ready` are passed to `connector.adoptStoreSettings` in the commit that first returns them (a layout effect),
+ * so an event never sees the index ahead of the returned settings; a result it drops never is adopted.
+ * With `hold: true` (for example while a sale is open), it keeps returning, and the connector keeps, the settings it showed when the hold began;
+ * on release it returns and adopts the newest accepted result once.
  * Unknown rounding keeps settings unresolved and retries by itself; show "Can't reach the store's settings yet. Retrying…" while `nextRetryAt` is set.
  * A till-class or invalid-credentials sign-in error is not retried by itself, so the app prompts to sign in or update the till.
  * An app shows a sign-in prompt when the `error` state's error is a `ConnectorUnauthorizedError` with `code: 'unauthorized'`
  * or a `SignInError` with `code: 'invalid_credentials'`, and an update prompt for `code: 'till_update_required'`.
  *
  * ```tsx
+ * // Pass hold: true while a sale is open on the current settings.
  * const store = useStoreSettings({ connector, context, loadChoice, saveChoice });
  * if (store.state === 'choose')
  *   return <StoreSettingsChoiceScreen choices={store.choices} initial={store.initial} onSubmit={store.choose} />;
@@ -72,7 +76,7 @@ function readTaxRounding({ connector, context }: ResolveStoreSettingsOptions): P
  * return <TaxProvider {...taxProviderProps(store.settings)}>{children}</TaxProvider>;
  * ```
  */
-export function useStoreSettings(options: ResolveStoreSettingsOptions): StoreSettingsState {
+export function useStoreSettings(options: ResolveStoreSettingsOptions & { hold?: boolean }): StoreSettingsState {
   const { connector, context } = options;
   const optionsRef = useRef(options);
   optionsRef.current = options;
@@ -80,6 +84,8 @@ export function useStoreSettings(options: ResolveStoreSettingsOptions): StoreSet
   const retryTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const retryDelayRef = useRef(INITIAL_RETRY_MS);
   const [state, setState] = useState<StoreSettingsState>(LOADING);
+  const shownRef = useRef<StoreSettingsState>(LOADING);
+  const adoptedRef = useRef<StoreSettings | undefined>(undefined);
 
   // `from`, when given, is the request that created the `choose`/`retry` calling this: a call
   // arriving after a store switch made that request stale is ignored, so it can't apply an old
@@ -89,7 +95,6 @@ export function useStoreSettings(options: ResolveStoreSettingsOptions): StoreSet
     if (from !== undefined && from !== requestRef.current) return;
     clearTimeout(retryTimerRef.current);
     const request = ++requestRef.current;
-    const { connector } = optionsRef.current;
     const current = () => request === requestRef.current;
     const ready = (value: Omit<Extract<StoreSettingsState, { state: 'ready' }>, 'state' | 'refresh'>) => {
       const next: Extract<StoreSettingsState, { state: 'ready' }> = { state: 'ready', ...value, refresh: () => resolve(value.choice, request, undefined, next) };
@@ -106,7 +111,6 @@ export function useStoreSettings(options: ResolveStoreSettingsOptions): StoreSet
         if (!previous) retryDelayRef.current = INITIAL_RETRY_MS;
         if (result.status === 'ready') {
           const adopted = taxRounding ? { ...result.settings, taxRounding } : result.settings;
-          connector.adoptStoreSettings?.(adopted);
           setState(ready({ settings: adopted, choice: result.choice }));
         } else if (result.status === 'choose')
           setState({ state: 'choose', choices: result.choices, initial: result.initial, choose: (pick) => resolve(pick, request, rounding) });
@@ -141,5 +145,15 @@ export function useStoreSettings(options: ResolveStoreSettingsOptions): StoreSet
     };
   }, [connector, context, resolve]);
 
-  return state;
+  const shown = shownRef.current;
+  const returned = options.hold && state.state === 'ready' && shown.state === 'ready'
+    ? { ...state, settings: shown.settings, choice: shown.choice } : state;
+  useLayoutEffect(() => {
+    shownRef.current = returned;
+    if (returned.state === 'ready' && adoptedRef.current !== returned.settings) {
+      adoptedRef.current = returned.settings;
+      connector.adoptStoreSettings?.(returned.settings);
+    }
+  });
+  return returned;
 }

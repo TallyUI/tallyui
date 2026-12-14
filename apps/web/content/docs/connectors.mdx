@@ -105,7 +105,7 @@ All four connectors ship with pull-only product replication adapters. Each adapt
 | `replication` | no | Provides per-collection adapters for the RxDB replication protocol. |
 | `reconcile` | no | Periodically re-reads state that replication misses. |
 | `storeSettings(context, choice?)` | no | Reads the store's currency, tax inclusivity, tax rates and pricing context once after sign-in without writing to the store. |
-| `adoptStoreSettings(settings)` | no | Receives the settings the app adopts, after it drops any stale read; `useStoreSettings` calls it before `ready`. Medusa rebuilds its tax-override index here, so a dropped read never changes how a sale is taxed. |
+| `adoptStoreSettings(settings)` | no | Receives the settings the app adopts, after it drops any stale read; `useStoreSettings` calls it in the commit that returns those settings, so a tap never sees the index ahead of the till's settings. Medusa rebuilds its tax-override index here, so a dropped read never changes how a sale is taxed. |
 | `capabilities(context)` | no | Re-reads contract capabilities for a restored session, returning `undefined` for an inconclusive read and potentially throwing when the store refuses it. |
 | `paymentMethods(context)` | no | Reads payment methods in display order; when absent, the till uses `defaultPaymentMethods()`. |
 | `receiptTemplates(context, kind?)` | no | Reads renderable store print templates online in store order for a kind (default `receipt`), returning `[]` when none exist; when absent, the till keeps its built-in layouts. |

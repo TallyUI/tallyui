@@ -444,7 +444,7 @@ export interface TallyConnector {
 
   /**
    * Called by the app with the settings it adopts: the ones it shows and prices with, after it drops any stale read
-   * (`useStoreSettings` calls it for each result it accepts, before `ready`). A connector that keeps state built
+   * (`useStoreSettings` calls it in the commit that returns those settings as `ready`, and not while the host holds older ones). A connector that keeps state built
    * from settings (Medusa's tax-override index) rebuilds it here, so a read the app dropped never changes how a
    * sale is taxed (#2380). Optional; a connector without such state leaves it out.
    */
