@@ -57,6 +57,8 @@ test.describe('Cart charges (order.create 5)', () => {
       await expect(footer.getByRole('button', { name: 'Cash', exact: true })).toHaveCount(0);
 
       // Remove sits in v2's line strip, opened by pressing the row's Total.
+      // Scrolling the cart closes an open strip (v2), so bring the whole row into view before opening it, as a person would see it.
+      await page.getByTestId('cart-fee-0').scrollIntoViewIfNeeded();
       await page.getByRole('button', { name: 'Edit total of Bag', exact: true }).click();
       await page.getByRole('button', { name: 'Remove Bag' }).click();
       await expect(page.getByTestId('cart-fee-0')).toHaveCount(0);
