@@ -48,16 +48,25 @@ test('scrolling a clipped row into view keeps its keyboard actions open', async 
   await expect(total).toHaveAttribute('aria-expanded', 'true');
 });
 
-test('content getting shorter at the bottom keeps the open strip', async ({ page }) => {
+test('the lines shrinking until they fit keeps the open strip', async ({ page }) => {
   const { lines } = await overflowingCart(page);
-  await lines.evaluate((node) => { node.scrollTop = node.scrollHeight; });
+  const total = page.getByRole('button', { name: 'Edit total of Mug', exact: true });
+  await total.scrollIntoViewIfNeeded();
   await page.waitForTimeout(300);
-  const total = page.getByRole('button', { name: /^Edit total of / }).last();
-  await total.click();
-  await expect(total).toHaveAttribute('aria-expanded', 'true');
   const top = await lines.evaluate((node) => node.scrollTop);
-  await lines.evaluate((node) => { (node.firstElementChild!.firstElementChild as HTMLElement).style.display = 'none'; });
-  await expect.poll(() => lines.evaluate((node) => node.scrollTop)).toBeLessThan(top);
+  expect(top).toBeGreaterThan(0);
+  await total.click();
+  await page.waitForTimeout(300);
+  await expect(total).toHaveAttribute('aria-expanded', 'true');
+  await lines.evaluate((node) => {
+    // Disable anchoring so the browser clamps to the bottom edge instead of anchoring the rows above.
+    node.style.overflowAnchor = 'none';
+    for (const child of Array.from(node.firstElementChild!.children)) {
+      if (!child.querySelector('[aria-label="Edit total of Mug"]')) (child as HTMLElement).style.display = 'none';
+    }
+  });
+  await expect.poll(() => lines.evaluate((node) => node.scrollTop)).toBe(0);
+  expect(await lines.evaluate((node) => node.scrollHeight <= node.clientHeight)).toBe(true);
   await page.waitForTimeout(300);
   await expect(total).toHaveAttribute('aria-expanded', 'true');
 });

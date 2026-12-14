@@ -79,8 +79,9 @@ export function CartPanel<T>({
       <ScrollView className="flex-1 min-h-0" contentContainerClassName="flex-grow" scrollEventThrottle={onLinesScroll && 16}
         onScroll={onLinesScroll && (({ nativeEvent: { contentOffset: { y }, contentSize: { height }, layoutMeasurement: { height: viewHeight } } }) => {
           if (y !== lastY.current) {
-            // Shorter content or a taller region pulls the offset back to the bottom edge; that is not the person scrolling (#2402).
-            const clamped = height > viewHeight && y < lastY.current && y >= height - viewHeight - 1;
+            // Shorter content or a taller region pulls the offset back to the bottom edge (to 0 once the lines fit);
+            // that is not the person scrolling (#2402). jsdom has no layout (0 sizes).
+            const clamped = viewHeight > 0 && y < lastY.current && y >= height - viewHeight - 1;
             lastY.current = y;
             if (!clamped) onLinesScroll();
           }

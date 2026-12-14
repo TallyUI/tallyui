@@ -59,6 +59,10 @@ describe('CartPanel', () => {
     checkScrolls([[500, 400, 1], [450, 100, 2]]);
   });
 
+  it('does not call onLinesScroll when the lines shrink until they fit', () => {
+    checkScrolls([[500, 400, 1], [80, 0, 1]]);
+  });
+
   it('keeps rendering the items when scrolled without onLinesScroll', () => {
     render(<CartPanel testID="panel" items={items} renderItem={(item) => <Text>{item.name}</Text>} />);
     fireEvent.scroll(screen.getByTestId('panel').firstElementChild!, { target: { scrollTop: 40 } });
