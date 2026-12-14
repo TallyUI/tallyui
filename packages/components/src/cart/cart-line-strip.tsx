@@ -83,8 +83,8 @@ export function CartLineStrip({ name, onEdit, onRemove, children }: CartLineStri
     if (!open || Platform.OS !== 'web' || typeof document === 'undefined') return;
     if (focusOnOpen.current) {
       focusOnOpen.current = false;
-      // The strip still sits past the row's right edge here: without preventScroll Chromium scrolls the row to the button.
-      if (!leaving.current) ((edit.current ?? remove.current) as unknown as HTMLElement | null)?.focus({ preventScroll: true });
+      // The strip still sits past the row's right edge here. On web, overflow: clip keeps the row from being a scroll container, so focus scrolls only the Cart's lines vertically to bring the row into view.
+      if (!leaving.current) (edit.current ?? remove.current)?.focus();
     }
     const keyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && !event.defaultPrevented && !leaving.current) {

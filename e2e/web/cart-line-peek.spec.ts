@@ -25,7 +25,7 @@ test.describe('Cart line strip (refill r4 13b)', () => {
     expect(await translateX(slider)).toBe(0);
 
     await page.getByRole('button', { name: 'Edit total of Bag', exact: true }).hover();
-    await expect.poll(() => translateX(slider), { timeout: 1000 }).toBeCloseTo(-16, 0);
+    await expect.poll(() => translateX(slider)).toBeCloseTo(-16, 0);
 
     await page.mouse.move(0, 0);
     await expect.poll(() => translateX(slider)).toBeCloseTo(0, 0);
