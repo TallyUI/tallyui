@@ -35,6 +35,8 @@ test('wheeling the Cart lines closes the open strip', async ({ page }) => {
 test('scrolling a clipped row into view keeps its keyboard actions open', async ({ page }) => {
   const { lines, total } = await overflowingCart(page);
   await lines.evaluate((node) => { node.scrollTop = 4; });
+  // Let the Cart see the 4 px scroll first, so the focus scroll back to 0 is a change it sees (react-native-web's scroll-end event comes 100 ms after the last scroll, ScrollViewBase.js).
+  await page.waitForTimeout(300);
   await total.focus();
   await page.keyboard.press('Enter');
   // Focusing Edit scrolls the clipped row into view; wait for that scroll, then past react-native-web's scroll-end event (100 ms after the last scroll, ScrollViewBase.js), which may carry it.
