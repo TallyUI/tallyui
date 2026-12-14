@@ -254,6 +254,45 @@ describe('CartLineStrip', () => {
     expect(screen.getByRole('button', { name: 'Remove Bag' })).toBeTruthy();
   });
 
+  it('P1: pressing outside an open web strip closes it', async () => {
+    await strip();
+    click('Edit total of Bag');
+    expect(screen.getByRole('button', { name: 'Remove Bag' })).toBeTruthy();
+    fireEvent.pointerDown(document.body);
+    expect(screen.queryByRole('button', { name: 'Remove Bag' })).toBeNull();
+  });
+
+  it('P2: pressing Remove, the Total or its text leaves the strip open', async () => {
+    await strip();
+    click('Edit total of Bag');
+    for (const target of [screen.getByRole('button', { name: 'Remove Bag' }), screen.getByTestId('cart-line-total'), screen.getByText('€1.20')]) {
+      fireEvent.pointerDown(target);
+      expect(expanded('Bag')).toBe('true');
+    }
+  });
+
+  it('P3: pressing outside an open iOS strip leaves it open', async () => {
+    const os = Platform.OS;
+    (Platform as { OS: string }).OS = 'ios';
+    try {
+      await strip();
+      click('Edit total of Bag');
+      fireEvent.pointerDown(document.body);
+      expect(expanded('Bag')).toBe('true');
+    } finally { (Platform as { OS: string }).OS = os; }
+  });
+
+  it('P4: an outside press starts no spring while closed or after unmount', async () => {
+    await strip();
+    fireEvent.pointerDown(document.body);
+    expect(Animated.spring).not.toHaveBeenCalled();
+    click('Edit total of Bag');
+    cleanup();
+    vi.mocked(Animated.spring).mockClear();
+    fireEvent.pointerDown(document.body);
+    expect(Animated.spring).not.toHaveBeenCalled();
+  });
+
   it('the Total opens the strip onto Edit and Remove, Remove removes, and the removed row takes no more presses', async () => {
     const { onRemove } = await strip();
     expect(screen.queryByRole('button', { name: 'Remove Bag' })).toBeNull();

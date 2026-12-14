@@ -31,7 +31,7 @@ export type CartLineStripProps = {
   children: (wrapTotal: (content: ReactNode) => ReactNode) => ReactNode;
 };
 
-/** A cart row with v2's hidden strip under it: pressing the row's Total slides the row left onto a solid Remove, with Edit beside it when `onEdit` is given and, on web, Close (Escape too). */
+/** A cart row with v2's hidden strip under it: pressing the row's Total slides the row left onto a solid Remove, with Edit beside it when `onEdit` is given and, on web, Close (Escape and a press outside the row too). */
 export function CartLineStrip({ name, onEdit, onRemove, children }: CartLineStripProps): JSX.Element {
   const group = useContext(OpenStrip);
   const t = useT();
@@ -40,6 +40,7 @@ export function CartLineStrip({ name, onEdit, onRemove, children }: CartLineStri
   // The row is flying off or its removal is committing: nothing else may move it.
   const leaving = useRef(false);
   const [open, setOpen] = useState(false);
+  const row = useRef<View>(null);
   const total = useRef<View>(null);
   const edit = useRef<View>(null);
   const remove = useRef<View>(null);
@@ -91,7 +92,16 @@ export function CartLineStrip({ name, onEdit, onRemove, children }: CartLineStri
       }
     };
     document.addEventListener('keydown', keyDown);
-    return () => document.removeEventListener('keydown', keyDown);
+    // v2 (line-items.mdx:134): in the browser, a press anywhere outside the row puts its buttons away; the press still does its own job.
+    const pointerDown = (event: Event) => {
+      if (leaving.current || (row.current as unknown as HTMLElement | null)?.contains(event.target as Node)) return;
+      drag.current.settle(false);
+    };
+    document.addEventListener('pointerdown', pointerDown, true);
+    return () => {
+      document.removeEventListener('keydown', keyDown);
+      document.removeEventListener('pointerdown', pointerDown, true);
+    };
   }, [open]);
   const clamp = (x: number) => Math.min(0, Math.max(-drag.current.row, x));
   // Web only, after v2's strip (line-strip.tsx:150-187, 500-512): while it drags, the body holds the pointer's capture, which keeps Chromium from
@@ -176,7 +186,7 @@ export function CartLineStrip({ name, onEdit, onRemove, children }: CartLineStri
     {open ? null : <View className="absolute inset-y-0 left-0" style={{ right: -PEEK * 2 }} />}</Pressable>;
   const block = 'h-auto min-w-16 rounded-none px-5';
   const closedProps = open ? {} : { tabIndex: -1, focusable: false } as const;
-  return <View testID="cart-line-row" className="relative overflow-hidden" onLayout={(event) => setRowWidth(event.nativeEvent.layout.width)}>
+  return <View testID="cart-line-row" ref={row} className="relative overflow-hidden" onLayout={(event) => setRowWidth(event.nativeEvent.layout.width)}>
     <View testID="cart-line-strip" className="absolute inset-y-0 right-0 flex-row items-stretch justify-end bg-destructive"
       style={rowWidth === undefined ? undefined : { width: rowWidth }} pointerEvents={open ? 'auto' : 'none'}
       accessibilityElementsHidden={!open} importantForAccessibility={open ? 'auto' : 'no-hide-descendants'} aria-hidden={!open}>
