@@ -133,6 +133,24 @@ it('returns a retry unchanged even for a batch with a local rejection', async ()
   expect(await createVendureOrderTransport({ send }, { precision: 0 }).send([inexactSale(), sale('A')])).toBe(retry);
 });
 
+it('reports a version refusal at the original batch index after a local rejection', async () => {
+  const send = vi.fn(async (_batch: AnyCommandEnvelope[]) => ({ kind: 'refused', status: 400, reason: 'Invalid commands[0].version' }));
+  const outcome = await createVendureOrderTransport({ send }, { precision: 0 }).send([inexactSale(), sale('A')]);
+  expect(outcome).toStrictEqual({ kind: 'refused', status: 400, reason: 'Invalid commands[1].version' });
+});
+
+it('returns other refusal reasons unchanged after a local rejection', async () => {
+  const refused = { kind: 'refused', status: 400, reason: 'Bad body' };
+  const send = vi.fn(async (_batch: AnyCommandEnvelope[]) => refused);
+  expect(await createVendureOrderTransport({ send }, { precision: 0 }).send([inexactSale(), sale('A')])).toBe(refused);
+});
+
+it('keeps the version refusal index when no commands were rejected locally', async () => {
+  const send = vi.fn(async (_batch: AnyCommandEnvelope[]) => ({ kind: 'refused', status: 400, reason: 'Invalid commands[1].version' }));
+  const outcome = await createVendureOrderTransport({ send }, { precision: 2 }).send([sale('A'), sale('C')]);
+  expect(outcome.reason).toBe('Invalid commands[1].version');
+});
+
 function updateFixture(unit = 100): OrderUpdateEnvelope {
   const payload: OrderUpdatePayload = { ...fixture(unit), orderId: 'store', baseRevision: 'r1', createVersion: 9 };
   payload.lines[0].storeLineId = 'sl';

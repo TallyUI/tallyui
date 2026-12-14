@@ -110,13 +110,15 @@ export function createVendureOrderTransport<T extends { send(batch: any[], conte
   orderExponent(options.precision, '');
   return { ...transport, async send(batch: AnyCommandEnvelope[], context?: unknown) {
     const toSend: AnyCommandEnvelope[] = [], localRejections: CommandResult[] = [];
+    const sentIndex: number[] = [];
     const currencies = new Map<string, string>();
-    for (const envelope of batch) {
-      if (envelope.type !== 'order.create' && envelope.type !== 'order.update') { toSend.push(envelope); continue; }
+    for (const [index, envelope] of batch.entries()) {
+      if (envelope.type !== 'order.create' && envelope.type !== 'order.update') { toSend.push(envelope); sentIndex.push(index); continue; }
       const payload = envelope.payload as OrderCreatePayload | OrderUpdatePayload;
       try {
         const converted = vendureOrderCreateToStore(payload, options);
         toSend.push(converted === payload ? envelope : { ...envelope, payload: converted });
+        sentIndex.push(index);
         currencies.set(envelope.id, payload.currency);
       } catch (error) {
         if (!(error instanceof VendureOrderPrecisionError)) throw error;
@@ -125,6 +127,11 @@ export function createVendureOrderTransport<T extends { send(batch: any[], conte
     }
     if (!toSend.length) return { kind: 'results', results: localRejections };
     const outcome = await transport.send(toSend, context);
+    if (outcome.kind === 'refused' && typeof outcome.reason === 'string') {
+      const match = /^Invalid commands\[(\d+)\]\.version$/.exec(outcome.reason);
+      const index = match ? sentIndex[Number(match[1])] : undefined;
+      if (index !== undefined) return { ...outcome, reason: `Invalid commands[${index}].version` };
+    }
     if (outcome.kind !== 'results') return outcome;
     const mapped = outcome.results.map((result: CommandResult) => {
       const currency = currencies.get(result.id);
