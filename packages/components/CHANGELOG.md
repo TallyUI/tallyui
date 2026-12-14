@@ -1,5 +1,24 @@
 # @tallyui/components
 
+## 6.32.0
+
+### Minor Changes
+
+- 3d35caf: Scrolling the Cart's lines now closes an open line strip, as in WCPOS v2. `CartPanel` gains an optional `onLinesScroll` prop, called when its lines region scrolls vertically.
+- c8f2b0f: On web, a press anywhere outside an open cart line strip's row now closes the strip, as in WCPOS v2.
+- 4bdaf79: An open cart line strip now slides in over the line's price and total, so the quantity and name stay in view, as in WCPOS v2; before, the whole row slid left. Remove now sweeps the red strip across the row before the line goes.
+- 15b2acf: The customer display names the tender: one quiet line under the payment amount with the connector's own label (the payment method descriptor's title, matched by the leg's `methodId`, else its method), one line per leg with its amount on a completed split payment, and nothing for a leg with no label. **The default label changed.** A host that passes no `methodTitle` to `createSaleDisplayPublisher` used to send the raw method id (for example `external`); it now sends the descriptor title from `receipt.paymentMethods` (default: the core Cash and Card terminal methods), or an empty label, which the display does not show, when none matches. Pass `methodTitle` to keep your own labels. `DisplayPayment` gains an optional `legs` list.
+
+### Patch Changes
+
+- d5e49ed: On web, a press on an open cart line's own name, quantity or other cells (not the Total) now closes its strip, as in WCPOS v2; a drag that starts there still drags the strip.
+- Updated dependencies [15b2acf]
+- Updated dependencies [47d1824]
+  - @tallyui/pos@6.32.0
+  - @tallyui/core@6.32.0
+  - @tallyui/primitives@6.32.0
+  - @tallyui/theme@6.32.0
+
 ## 6.31.0
 
 ### Minor Changes

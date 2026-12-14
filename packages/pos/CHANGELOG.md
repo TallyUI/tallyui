@@ -1,5 +1,16 @@
 # @tallyui/pos
 
+## 6.32.0
+
+### Minor Changes
+
+- 15b2acf: The customer display names the tender: one quiet line under the payment amount with the connector's own label (the payment method descriptor's title, matched by the leg's `methodId`, else its method), one line per leg with its amount on a completed split payment, and nothing for a leg with no label. **The default label changed.** A host that passes no `methodTitle` to `createSaleDisplayPublisher` used to send the raw method id (for example `external`); it now sends the descriptor title from `receipt.paymentMethods` (default: the core Cash and Card terminal methods), or an empty label, which the display does not show, when none matches. Pass `methodTitle` to keep your own labels. `DisplayPayment` gains an optional `legs` list.
+- 47d1824: `useStoreSettings` exposes `heldBack: true` on its held `ready` state when a newer accepted result differs from the one shown.
+
+### Patch Changes
+
+- @tallyui/core@6.32.0
+
 ## 6.31.0
 
 ### Minor Changes
