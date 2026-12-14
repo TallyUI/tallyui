@@ -16,6 +16,8 @@
 
 ## 6.29.0
 
+> **Known issue, fixed in 6.30.0:** when two store-settings reads overlapped, a read the till dropped could still rebuild the Medusa tax-override index, so a product with a tax override could be taxed at the wrong rate (#2380). Upgrade to 6.30.0 rather than use this version.
+
 ### Minor Changes
 
 - bd010fe: `createMedusaConnector` and `createMedusaAdminUserConnector` take an optional `stockLocationId`, the till's Medusa stock location. With it, a variant's stock counts only that location's levels, so a shop till no longer shows warehouse stock as sellable. Without it (or with an empty string), stock still sums every location. Product replication and the stock reconcile now read each level's `location_id`; products stored before the upgrade pick it up from the stock reconcile's next pass or their next replication, so a host without the stock reconcile should resync products.
