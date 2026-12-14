@@ -26,6 +26,23 @@ const cart = displayCart(receipt);
 const show = (state: DisplayState) => render(<CustomerDisplayScreen state={state} />);
 
 describe('CustomerDisplayScreen', () => {
+  it.each([['started', 'Stripe'], ['complete', 'Cash'], ['declined', 'Stripe']] as const)('shows the tender under the %s amount', (state, method) => {
+    show({ config, view: { screen: 'payment', cart, payment: { state, leg: { method, amountMinor: 500 } } } });
+    expect(screen.getByTestId('customer-display-payment-method').textContent).toBe(method);
+    expect(screen.getByTestId('customer-display-payment').textContent).toContain(`${money(state === 'complete' ? 330 : 500)}${method}`);
+  });
+  it.each(['', '  ', undefined])('omits a single tender line without a label (%s)', (method) => {
+    show({ config, view: { screen: 'payment', cart, payment: { state: 'started', ...(method === undefined ? {} : { leg: { method, amountMinor: 500 } }) } } });
+    expect(screen.queryByTestId('customer-display-payment-method')).toBeNull();
+  });
+  it.each(['Cash', ''])('shows only labelled split legs, retaining their indices (first label: %s)', (first) => {
+    const legs = [{ method: first, amountMinor: 300 }, { method: ' Stripe ', amountMinor: 700 }];
+    show({ config, view: { screen: 'payment', cart, payment: { state: 'complete', leg: legs[1], legs } } });
+    if (first) expect(screen.getByTestId('customer-display-payment-leg-0').textContent).toBe(`Cash ${money(300)}`);
+    else expect(screen.queryByTestId('customer-display-payment-leg-0')).toBeNull();
+    expect(screen.getByTestId('customer-display-payment-leg-1').textContent).toBe(`Stripe ${money(700)}`);
+    expect(screen.queryByTestId('customer-display-payment-method')).toBeNull();
+  });
   it('D3: shows picked cash tender and change while paid and due count only the applied money', () => {
     const pickedCart = displayCart({
       ...receipt, totals: { ...receipt.totals, totalMinor: 2000 },
@@ -34,7 +51,7 @@ describe('CustomerDisplayScreen', () => {
     const leg = { method: 'cash', amountMinor: 500, tenderedMinor: 2000, changeMinor: 1500 };
     show({ config, view: { screen: 'payment', cart: pickedCart, payment: { state: 'approved', leg } } });
     const text = screen.getByTestId('customer-display-payment').textContent;
-    expect(text).toContain(`Approved${money(500)}Tendered ${money(2000)}Change ${money(1500)}`);
+    expect(text).toContain(`Approved${money(500)}cashTendered ${money(2000)}Change ${money(1500)}`);
     expect(text).toContain(`Paid so far${money(800)}`);
     cleanup();
     show({ config, view: { screen: 'payment', cart: pickedCart, payment: {

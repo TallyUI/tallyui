@@ -19,8 +19,8 @@ export function displayReducer(state: DisplayState, envelope: DisplayEnvelope): 
     case 'cart.updated':
       return { ...state, view: { screen: 'cart', cart: envelope.payload } };
     case 'payment.state': {
-      const { receipt, linesTruncated, state: phase, leg, message } = envelope.payload;
-      const payment: DisplayPayment = { state: phase, ...(leg ? { leg } : {}), ...(message !== undefined ? { message } : {}) };
+      const { receipt, linesTruncated, state: phase, leg, legs, message } = envelope.payload;
+      const payment: DisplayPayment = { state: phase, ...(leg ? { leg } : {}), ...(legs ? { legs } : {}), ...(message !== undefined ? { message } : {}) };
       return { ...state, view: { screen: 'payment', cart: { receipt, linesTruncated }, payment } };
     }
     case 'display.hello':

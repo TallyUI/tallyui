@@ -32,6 +32,14 @@ describe('display state', () => {
     expect(displayReducer(done, makeEnvelope('display.idle', { reason: 'no_cart' })).view).toEqual({ screen: 'idle', reason: 'no_cart' });
   });
 
+  it('carries split legs only when the payment envelope includes them', () => {
+    const legs = [{ method: 'Cash', amountMinor: 300 }, { method: 'Stripe', amountMinor: 700 }];
+    const split = displayReducer(initialDisplayState, makeEnvelope('payment.state', { ...cart, state: 'complete', legs }));
+    expect(split.view).toStrictEqual({ screen: 'payment', cart, payment: { state: 'complete', legs } });
+    const single = displayReducer(split, makeEnvelope('payment.state', { ...cart, state: 'complete' }));
+    expect(single.view).toStrictEqual({ screen: 'payment', cart, payment: { state: 'complete' } });
+  });
+
   it('takes the config and keeps the view', () => {
     const shown = displayReducer(initialDisplayState, makeEnvelope('cart.updated', cart));
     const configured = displayReducer(shown, makeEnvelope('display.config', config));
