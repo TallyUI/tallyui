@@ -44,13 +44,16 @@ export function overrideTaxRatesPpm(rates: ReadonlyArray<{ id: string; rate: num
   return entries;
 }
 
-/** One connector instance's tax-override index. Before hydration, no overrides are known. */
+/** One instance's tax-override index, rebuilt by storeSettings until adoptStoreSettings or hydrateMedusaTaxOverrides takes over. */
 export function createTaxOverrideIndex(): {
   getTaxClass: (doc: MedusaProductDocument, variantId?: string) => string | undefined;
   hydrate: (settings: StoreSettings) => void;
+  adopt: (settings: StoreSettings) => void;
+  read: (settings: StoreSettings) => void;
 } {
   const byProduct = new Map<string, string>();
   const byType = new Map<string, string>();
+  let adopted = false;
   let incomplete = false;
   let province: { rates: ProvinceRate[]; settings: StoreSettings } | undefined;
   return {
@@ -73,6 +76,13 @@ export function createTaxOverrideIndex(): {
       }
       incomplete = found.size !== overrideKeys.size;
     },
+    adopt(settings) {
+      adopted = true;
+      this.hydrate(settings);
+    },
+    read(settings) {
+      if (!adopted) this.hydrate(settings);
+    },
     getTaxClass(doc) {
       if (province) {
         if (!province.settings.allTaxRates) throw new Error(HYDRATE_ERROR);
@@ -92,9 +102,9 @@ export function registerTaxOverrideIndex(productTraits: TallyConnector['traits']
   indexes.set(productTraits, index);
 }
 
-/** Rebuilds the index from `settings` whether or not the instance has adopted settings. A host restoring cached settings calls it before selling; `useStoreSettings` hosts need nothing more. */
+/** Rebuilds the index from `settings` and counts as adoption: the instance's own `storeSettings` reads no longer move it, only `adoptStoreSettings` or another `hydrateMedusaTaxOverrides` does. */
 export function hydrateMedusaTaxOverrides(connector: TallyConnector, settings: StoreSettings): void {
   const index = indexes.get(connector.traits.product);
   if (!index) throw new TypeError('hydrateMedusaTaxOverrides: not a connector made by createMedusaConnector()');
-  index.hydrate(settings);
+  index.adopt(settings);
 }

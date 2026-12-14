@@ -2,7 +2,7 @@ import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { StoreSettingsError } from '@tallyui/core';
 import type { SyncContext, TallyConnector } from '@tallyui/core';
-import { createMedusaConnector } from '@tallyui/connector-medusa';
+import { createMedusaConnector, hydrateMedusaTaxOverrides } from '@tallyui/connector-medusa';
 import { createOrderBuilder, createTaxContext, taxProviderProps, useStoreSettings } from '@tallyui/pos';
 import type { StoreSettingsState } from '@tallyui/pos';
 import fixture from '../../../connectors/medusa/src/store-settings.fixture.json';
@@ -122,4 +122,40 @@ it('I7: unmount with a read in flight; the read lands after unmount', async () =
   unmount();
   await act(async () => open());
   expectStoreB(connector, adopted);
+});
+
+it('I8: cached settings keep their index until the hook adopts store B', async () => {
+  const { connector, mount, storeA, storeB, open } = race();
+  open();
+  const cachedA = await createMedusaConnector().storeSettings!(storeA, { country: 'de' });
+  hydrateMedusaTaxOverrides(connector, cachedA);
+  const gate = deferred();
+  connector.capabilities.mockReturnValueOnce(gate.promise.then(() => capabilities));
+  const fetch = vi.fn(storeB.fetch!);
+  const read = vi.spyOn(connector, 'storeSettings');
+  const { result } = mount({ ...storeB, capabilities: undefined, fetch });
+  await waitFor(() => expect(fetch.mock.calls.some(([input]) => new URL(String(input)).pathname === '/admin/tax-regions')).toBe(true));
+  await act(async () => { await read.mock.results[0]!.value; });
+  expect(result.current.state).toBe('loading');
+  expect(connector.traits.product.getTaxClass!(book)).toBe('override:txr_b');
+  await act(async () => gate.resolve());
+  await waitFor(() => expect(result.current.state).toBe('ready'));
+  expectStoreB(connector, result.current);
+});
+
+it('I9: a refresh with failed capabilities keeps store B’s settings and index', async () => {
+  const { connector, mount, storeA, storeB, open } = race();
+  const fetch = vi.fn(storeB.fetch!);
+  const { result } = mount({ ...storeB, capabilities: undefined, fetch });
+  await waitFor(() => expect(result.current.state).toBe('ready'));
+  const ready = result.current;
+  if (ready.state !== 'ready') return;
+  open();
+  fetch.mockImplementation(storeA.fetch!);
+  connector.capabilities.mockRejectedValueOnce(new Error('Capabilities unavailable'));
+  const read = vi.spyOn(connector, 'storeSettings');
+  act(() => ready.refresh());
+  await waitFor(() => expect(result.current).toMatchObject({ state: 'ready', refreshError: expect.any(Error) }));
+  await read.mock.results[0]!.value;
+  expectStoreB(connector, result.current);
 });

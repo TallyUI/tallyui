@@ -251,6 +251,15 @@ it('X19: createMedusaAdminUserConnector() has adoptStoreSettings, and it drives 
   expect(connector.traits.product.getTaxClass!(book)).toBe('override:txr_b');
 });
 
+it('X20: a read after cached hydration leaves the index unchanged until adoption', async () => {
+  const connector = createMedusaConnector();
+  hydrateMedusaTaxOverrides(connector, settings);
+  const settingsB = await connector.storeSettings!(bookContext('txr_c', 5), { country: 'de' });
+  expect(connector.traits.product.getTaxClass!(book)).toBe('override:txr_b');
+  connector.adoptStoreSettings!(settingsB);
+  expect(connector.traits.product.getTaxClass!(book)).toBe('override:txr_c');
+});
+
 it('X-P8: combined labels use both names, percent for blanks, and 0% for missing parts', async () => {
   const { current } = await liveProvince([combined]);
   expect(medusaTaxClassLabels(current)).toEqual([
