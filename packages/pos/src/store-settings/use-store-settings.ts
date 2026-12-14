@@ -59,7 +59,9 @@ function readTaxRounding({ connector, context }: ResolveStoreSettingsOptions): P
  * The settings it returns as `ready` are passed to `connector.adoptStoreSettings` in the commit that first returns them (a layout effect),
  * so an event never sees the index ahead of the returned settings; a result it drops never is adopted.
  * With `hold: true` (for example while a sale is open), it keeps returning, and the connector keeps, the settings it showed when the hold began;
- * a store switch ends that hold, and on release it returns and adopts the newest accepted result once.
+ * the hold lasts through any change of `context`, while requests for the new context still run.
+ * It ends only when `hold` is false or the connector instance changes, so a host switching stores sets `hold: false` itself.
+ * On release it returns and adopts the newest accepted result for the current context once.
  * Unknown rounding keeps settings unresolved and retries by itself; show "Can't reach the store's settings yet. Retrying…" while `nextRetryAt` is set.
  * A till-class or invalid-credentials sign-in error is not retried by itself, so the app prompts to sign in or update the till.
  * An app shows a sign-in prompt when the `error` state's error is a `ConnectorUnauthorizedError` with `code: 'unauthorized'`
@@ -151,7 +153,7 @@ export function useStoreSettings(options: ResolveStoreSettingsOptions & { hold?:
   const shown = shownRef.current;
   const returned = useMemo(() => {
     const latest = entry.connector === connector && entry.context === context ? entry.value : LOADING;
-    if (!options.hold || shown.value.state !== 'ready' || shown.connector !== connector || shown.context !== context) return latest;
+    if (!options.hold || shown.value.state !== 'ready' || shown.connector !== connector) return latest;
     if (latest.state === 'ready') return { ...latest, settings: shown.value.settings, choice: shown.value.choice };
     const { refreshing: _refreshing, ...held } = shown.value;
     return held;
