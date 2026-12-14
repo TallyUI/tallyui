@@ -308,6 +308,24 @@ describe('CartLineStrip', () => {
     expect(Animated.spring).toHaveBeenCalledTimes(count);
   });
 
+  it('A1: an accessibility tap on the Total opens the strip, and a second closes it', async () => {
+    await strip();
+    // react-native-web keeps the prop off the DOM: read it off the current fiber (the one whose props the node holds), whose closure has this render's open.
+    type Fiber = { memoizedProps: { onAccessibilityTap?: () => void }; return: Fiber | null; alternate: Fiber | null };
+    const tap = () => {
+      const node = screen.getByTestId('cart-line-total') as unknown as Record<string, unknown>;
+      const key = (prefix: string) => node[Object.keys(node).find((k) => k.startsWith(prefix))!];
+      let fiber: Fiber | null = key('__reactFiber$') as Fiber;
+      if (fiber.memoizedProps !== key('__reactProps$')) fiber = fiber.alternate;
+      while (fiber && !fiber.memoizedProps.onAccessibilityTap) fiber = fiber.return;
+      act(() => fiber!.memoizedProps.onAccessibilityTap!());
+    };
+    tap();
+    expect(expanded('Bag')).toBe('true');
+    tap();
+    expect(expanded('Bag')).toBe('false');
+  });
+
   it('Edit calls onEdit and closes the strip', async () => {
     const { onEdit } = await strip();
     click('Edit total of Bag');

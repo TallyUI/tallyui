@@ -83,7 +83,8 @@ export function CartLineStrip({ name, onEdit, onRemove, children }: CartLineStri
     if (!open || Platform.OS !== 'web' || typeof document === 'undefined') return;
     if (focusOnOpen.current) {
       focusOnOpen.current = false;
-      if (!leaving.current) (edit.current ?? remove.current)?.focus();
+      // The strip still sits past the row's right edge here: without preventScroll Chromium scrolls the row to the button.
+      if (!leaving.current) ((edit.current ?? remove.current) as unknown as HTMLElement | null)?.focus({ preventScroll: true });
     }
     const keyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && !event.defaultPrevented && !leaving.current) {
@@ -185,10 +186,10 @@ export function CartLineStrip({ name, onEdit, onRemove, children }: CartLineStri
       focusOnOpen.current = !open;
       settle(!open);
     } }) /* RN's Pressable types lack onKeyDown; react-native-web passes it to the host button. */}
-    onPress={() => settle(!open)} onHoverIn={() => peek(true)} onHoverOut={() => peek(false)}>{content}</Pressable>;
+    onPress={() => settle(!open)} onAccessibilityTap={() => settle(!open)} /* VoiceOver's double-tap: an open strip covers the Total's activation point. */ onHoverIn={() => peek(true)} onHoverOut={() => peek(false)}>{content}</Pressable>;
   const block = 'h-auto min-w-16 rounded-none px-5';
   const closedProps = open ? {} : { tabIndex: -1, focusable: false } as const;
-  return <View testID="cart-line-row" ref={row} className="relative overflow-hidden" onLayout={(event) => setRowWidth(event.nativeEvent.layout.width)}>
+  return <View testID="cart-line-row" ref={row} className="relative overflow-hidden web:overflow-clip" onLayout={(event) => setRowWidth(event.nativeEvent.layout.width)}>
     <Animated.View testID="cart-line-strip" className="absolute inset-y-0 flex-row items-stretch justify-start bg-destructive"
       style={{ left: '100%', zIndex: 1, transform: [{ translateX: shown }], width: rowWidth }} pointerEvents={open ? 'auto' : 'none'}
       accessibilityElementsHidden={!open} importantForAccessibility={open ? 'auto' : 'no-hide-descendants'} aria-hidden={!open}>
