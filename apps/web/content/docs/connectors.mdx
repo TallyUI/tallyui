@@ -31,6 +31,8 @@ Connects to MedusaJS v2 backends via the Admin API. Fetches products with varian
 
 **Stock location:** pass the till's Medusa stock location to `createMedusaConnector({ stockLocationId })` (or `createMedusaAdminUserConnector`), and a variant's stock counts only that location's levels, stocked less reserved. Without it, or with an empty string, stock sums every location. A product stored before this option existed has no location on its levels and still sums every location until the stock reconcile (`startStockReconcile` from `@tallyui/database`) overlays it on its next pass, or until the product replicates again. A host that does not run the stock reconcile should resync products after upgrading.
 
+**Tax country:** with a stock location, `storeSettings` taxes at the location's country and province, because Medusa taxes the POS order at that address. The chosen region and country still set the currency and prices, and `pricingContext.tax_country` names the country that taxed. Settings fail with a clear error for a location with no address country, or one in a country that no region with the till's currency covers, because the MedusaPOS plugin refuses those orders.
+
 **Built on it:** [Medusa POS](https://medusapos.com) · [live demo](https://demo.medusapos.com/demo)
 
 ### Shopify
