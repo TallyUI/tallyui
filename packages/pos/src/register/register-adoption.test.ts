@@ -1248,6 +1248,14 @@ describe('ADR-082 unit 4: live at the store, approval status and reapproval', ()
       expect(after.payload).not.toHaveProperty('countNote');
     });
 
+    it('(R-note5-at-3) a v5 row reapproved at contract 3 goes to version 3 without the float or the note', async () => {
+      await seed({ version: 5, payload: { ...payload, openingFloat: { countedMinor: 10000 }, countNote: 'Till short' } });
+      await reapprove({ registerContract: 3 });
+      const after = await current();
+      expect(after.version).toBe(3);
+      expect(after.payload).toStrictEqual({ ...payload, approval: 'new-proof', approvedBy: '9' });
+    });
+
     it('(R-float4) a version-4 row keeps version 4 and its openingFloat', async () => {
       const openingFloat = { countedMinor: 5000 };
       await seed({ version: 4, payload: { ...payload, openingFloat } });

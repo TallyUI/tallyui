@@ -182,6 +182,15 @@ describe('createWooRegisterTransport: register.closure.submit', () => {
     expect(calls).toStrictEqual([]);
   });
 
+  it('WN4: posts a note of exactly 1000 code points, emoji or ASCII', async () => {
+    for (const countNote of ['😀'.repeat(1000), 'a'.repeat(1000)]) {
+      const { calls, transport } = store();
+      const outcome = await transport.send([{ ...closure({ countNote }), version: 5 }]);
+      expect(outcome).toMatchObject({ kind: 'results', results: [{ status: 'applied' }] });
+      expect(calls[1].body.breakdowns).toStrictEqual({ variance_note: countNote });
+    }
+  });
+
   it('W4: no openingFloat posts breakdowns {}', async () => {
     const { calls, transport } = store();
     await transport.send([closure()]);
