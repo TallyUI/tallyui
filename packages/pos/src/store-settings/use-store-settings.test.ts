@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
-import { createElement, useEffect } from 'react';
+import { createElement, useLayoutEffect } from 'react';
 import { act, render, renderHook, waitFor } from '@testing-library/react';
 import { ConnectorUnauthorizedError, SignInError, StoreSettingsError } from '@tallyui/core';
 import type { ServerCapabilities, StoreSettings, StoreSettingsChoice, SyncContext, TallyConnector, TaxRounding } from '@tallyui/core';
@@ -36,23 +36,26 @@ describe('useStoreSettings', () => {
         if (rendered.state === 'ready') expect(rendered.settings).toBe(value);
       });
       const connector = { ...fakeConnector(storeSettings), adoptStoreSettings };
-      function Till(props: { hold: boolean; context: SyncContext }) {
-        const store = useStoreSettings({ ...props, connector, loadChoice: () => undefined, saveChoice: vi.fn() });
+      const commits: { context: SyncContext; connector: TallyConnector; store: StoreSettingsState }[] = [];
+      function Till(props: { hold: boolean; context: SyncContext; connector: typeof connector }) {
+        const store = useStoreSettings({ ...props, loadChoice: () => undefined, saveChoice: vi.fn() });
         rendered = store;
-        useEffect(() => {
-          if (store.state === 'ready') expect(adoptStoreSettings.mock.lastCall?.[0]).toBe(store.settings);
+        useLayoutEffect(() => {
+          commits.push({ context: props.context, connector: props.connector, store });
+          if (store.state === 'ready') expect(props.connector.adoptStoreSettings.mock.lastCall?.[0]).toBe(store.settings);
         });
         return null;
       }
-      const view = render(createElement(Till, { hold, context: initial }));
+      const view = render(createElement(Till, { hold, context: initial, connector }));
       return {
+        commits,
         adoptStoreSettings,
         state: () => rendered.state,
         ready: () => {
           if (rendered.state !== 'ready') throw new Error(`Expected ready, got ${rendered.state}`);
           return rendered;
         },
-        rerender: (held: boolean, ctx = initial) => view.rerender(createElement(Till, { hold: held, context: ctx })),
+        rerender: (held: boolean, ctx = initial, next = connector) => view.rerender(createElement(Till, { hold: held, context: ctx, connector: next })),
       };
     }
 
@@ -165,6 +168,45 @@ describe('useStoreSettings', () => {
       await act(async () => pending.resolve(settingsB));
       expect(till.ready().settings).toBe(settingsB);
       expect(till.adoptStoreSettings.mock.calls).toEqual([[settings], [settingsB]]);
+    });
+
+    it('S-H6: a fast context switch while held never commits the previous store’s settings', async () => {
+      const next = { ...context, baseUrl: 'https://other.test' };
+      const till = renderTill(async (ctx) => ctx === next ? settingsB : settings, true);
+      await waitFor(() => expect(till.ready().settings).toBe(settings));
+      till.rerender(true, next);
+      await waitFor(() => expect(till.ready().settings).toBe(settingsB));
+      const switched = till.commits.filter((commit) => commit.context === next);
+      expect(switched[0].store.state).toBe('loading');
+      for (const { store } of switched) if (store.state === 'ready') expect(store.settings).toBe(settingsB);
+      expect(till.adoptStoreSettings.mock.calls).toEqual([[settings], [settingsB]]);
+    });
+
+    it.each([true, false])('S-H7: a connector swap never commits the previous connector’s settings (hold: %s)', async (hold) => {
+      const till = renderTill(async () => settings, hold);
+      await waitFor(() => expect(till.ready().settings).toBe(settings));
+      const next = { ...fakeConnector(async () => settingsB), adoptStoreSettings: vi.fn<(value: StoreSettings) => void>() };
+      till.rerender(hold, context, next);
+      await waitFor(() => expect(till.ready().settings).toBe(settingsB));
+      const switched = till.commits.filter((commit) => commit.connector === next);
+      expect(switched[0].store.state).toBe('loading');
+      for (const { store } of switched) if (store.state === 'ready') expect(store.settings).toBe(settingsB);
+      expect(till.adoptStoreSettings).toHaveBeenCalledExactlyOnceWith(settings);
+      expect(next.adoptStoreSettings).toHaveBeenCalledExactlyOnceWith(settingsB);
+    });
+
+    it('S-H8: a refresh requiring a choice keeps held settings until release', async () => {
+      const storeSettings = vi.fn().mockResolvedValueOnce(settings).mockRejectedValueOnce(new StoreSettingsError('choice_required', 'pick a country', choices));
+      const till = renderTill(storeSettings, true);
+      await waitFor(() => expect(till.ready().settings).toBe(settings));
+      act(() => till.ready().refresh());
+      expect(till.ready().refreshing).toBe(true);
+      await act(async () => {});
+      expect(till.ready().settings).toBe(settings);
+      expect(till.ready()).not.toHaveProperty('refreshing');
+      till.rerender(false);
+      expect(till.state()).toBe('choose');
+      expect(till.adoptStoreSettings).toHaveBeenCalledExactlyOnceWith(settings);
     });
   });
 

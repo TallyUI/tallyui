@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { errorKind, SignInError } from '@tallyui/core';
 import type { StoreSettings, StoreSettingsChoice, StoreSettingsChoices, TaxRounding } from '@tallyui/core';
 import { resolveStoreSettings } from './resolve-store-settings';
@@ -59,7 +59,7 @@ function readTaxRounding({ connector, context }: ResolveStoreSettingsOptions): P
  * The settings it returns as `ready` are passed to `connector.adoptStoreSettings` in the commit that first returns them (a layout effect),
  * so an event never sees the index ahead of the returned settings; a result it drops never is adopted.
  * With `hold: true` (for example while a sale is open), it keeps returning, and the connector keeps, the settings it showed when the hold began;
- * on release it returns and adopts the newest accepted result once.
+ * a store switch ends that hold, and on release it returns and adopts the newest accepted result once.
  * Unknown rounding keeps settings unresolved and retries by itself; show "Can't reach the store's settings yet. Retrying…" while `nextRetryAt` is set.
  * A till-class or invalid-credentials sign-in error is not retried by itself, so the app prompts to sign in or update the till.
  * An app shows a sign-in prompt when the `error` state's error is a `ConnectorUnauthorizedError` with `code: 'unauthorized'`
@@ -83,9 +83,9 @@ export function useStoreSettings(options: ResolveStoreSettingsOptions & { hold?:
   const requestRef = useRef(0);
   const retryTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const retryDelayRef = useRef(INITIAL_RETRY_MS);
-  const [state, setState] = useState<StoreSettingsState>(LOADING);
-  const shownRef = useRef<StoreSettingsState>(LOADING);
-  const adoptedRef = useRef<StoreSettings | undefined>(undefined);
+  const [entry, setEntry] = useState({ value: LOADING as StoreSettingsState, connector, context });
+  const shownRef = useRef(entry);
+  const adoptedRef = useRef<{ connector: typeof connector; settings: StoreSettings } | undefined>(undefined);
 
   // `from`, when given, is the request that created the `choose`/`retry` calling this: a call
   // arriving after a store switch made that request stale is ignored, so it can't apply an old
@@ -93,6 +93,9 @@ export function useStoreSettings(options: ResolveStoreSettingsOptions & { hold?:
   // a pick doesn't read it again.
   const resolve = useCallback((choice?: StoreSettingsChoice, from?: number, known?: Promise<TaxRounding | undefined>, previous?: Extract<StoreSettingsState, { state: 'ready' }>) => {
     if (from !== undefined && from !== requestRef.current) return;
+    const requestOptions = optionsRef.current;
+    const { connector, context } = requestOptions;
+    const setState = (value: StoreSettingsState) => setEntry({ value, connector, context });
     clearTimeout(retryTimerRef.current);
     const request = ++requestRef.current;
     const current = () => request === requestRef.current;
@@ -104,8 +107,8 @@ export function useStoreSettings(options: ResolveStoreSettingsOptions & { hold?:
       const { refreshError: _error, ...refreshing } = previous;
       setState({ ...refreshing, refreshing: true });
     } else setState(LOADING);
-    const rounding = known ?? readTaxRounding(optionsRef.current);
-    Promise.all([resolveStoreSettings(optionsRef.current, choice), rounding]).then(
+    const rounding = known ?? readTaxRounding(requestOptions);
+    Promise.all([resolveStoreSettings(requestOptions, choice), rounding]).then(
       ([result, taxRounding]) => {
         if (!current()) return;
         if (!previous) retryDelayRef.current = INITIAL_RETRY_MS;
@@ -146,12 +149,17 @@ export function useStoreSettings(options: ResolveStoreSettingsOptions & { hold?:
   }, [connector, context, resolve]);
 
   const shown = shownRef.current;
-  const returned = options.hold && state.state === 'ready' && shown.state === 'ready'
-    ? { ...state, settings: shown.settings, choice: shown.choice } : state;
+  const returned = useMemo(() => {
+    const latest = entry.connector === connector && entry.context === context ? entry.value : LOADING;
+    if (!options.hold || shown.value.state !== 'ready' || shown.connector !== connector || shown.context !== context) return latest;
+    if (latest.state === 'ready') return { ...latest, settings: shown.value.settings, choice: shown.value.choice };
+    const { refreshing: _refreshing, ...held } = shown.value;
+    return held;
+  }, [entry, connector, context, options.hold, shown]);
   useLayoutEffect(() => {
-    shownRef.current = returned;
-    if (returned.state === 'ready' && adoptedRef.current !== returned.settings) {
-      adoptedRef.current = returned.settings;
+    shownRef.current = { value: returned, connector, context };
+    if (returned.state === 'ready' && (adoptedRef.current?.connector !== connector || adoptedRef.current.settings !== returned.settings)) {
+      adoptedRef.current = { connector, settings: returned.settings };
       connector.adoptStoreSettings?.(returned.settings);
     }
   });
