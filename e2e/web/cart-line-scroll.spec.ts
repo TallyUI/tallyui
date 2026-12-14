@@ -1,6 +1,6 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
-test('wheeling the Cart lines closes the open strip', async ({ page }) => {
+async function overflowingCart(page: Page) {
   await page.setViewportSize({ width: 1280, height: 480 });
   await page.goto('/pos/sale-charges');
   await page.getByRole('button', { name: 'Add Shirt' }).click();
@@ -18,6 +18,11 @@ test('wheeling the Cart lines closes the open strip', async ({ page }) => {
   }
   expect(await overflow()).toBeGreaterThan(0);
   const total = page.getByRole('button', { name: 'Edit total of Shirt', exact: true });
+  return { lines, total };
+}
+
+test('wheeling the Cart lines closes the open strip', async ({ page }) => {
+  const { lines, total } = await overflowingCart(page);
   await total.click();
   await expect(total).toHaveAttribute('aria-expanded', 'true');
   await lines.hover();
@@ -25,4 +30,15 @@ test('wheeling the Cart lines closes the open strip', async ({ page }) => {
   await page.mouse.wheel(0, 180);
   await expect.poll(() => lines.evaluate((node) => node.scrollTop)).toBeGreaterThan(top);
   await expect(total).toHaveAttribute('aria-expanded', 'false');
+});
+
+test('scrolling a clipped row into view keeps its keyboard actions open', async ({ page }) => {
+  const { lines, total } = await overflowingCart(page);
+  await lines.evaluate((node) => { node.scrollTop = 4; });
+  await total.focus();
+  await page.keyboard.press('Enter');
+  await expect(total).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.getByRole('button', { name: 'Edit Shirt', exact: true })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(total).toHaveAttribute('aria-expanded', 'true');
 });

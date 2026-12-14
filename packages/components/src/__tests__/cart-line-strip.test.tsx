@@ -118,6 +118,30 @@ describe('CartLineStrip', () => {
     expect(expanded('B')).toBe('true');
   });
 
+  it('G3: closeOpen leaves the strip open when Remove has focus', () => {
+    const closeOpen = groupWithCloser();
+    click('Edit total of A');
+    act(() => screen.getByRole('button', { name: 'Remove A' }).focus());
+    act(closeOpen);
+    expect(expanded('A')).toBe('true');
+  });
+
+  it('G4: a focused Total allows a scroll close, and focused actions allow another strip to open', () => {
+    const closeOpen = groupWithCloser();
+    const total = screen.getByRole('button', { name: 'Edit total of A' });
+    act(() => total.focus());
+    fireEvent.click(total);
+    expect(expanded('A')).toBe('true');
+    act(closeOpen);
+    expect(expanded('A')).toBe('false');
+
+    fireEvent.click(total);
+    act(() => screen.getByRole('button', { name: 'Remove A' }).focus());
+    click('Edit total of B');
+    expect(expanded('A')).toBe('false');
+    expect(expanded('B')).toBe('true');
+  });
+
   async function twoStrips(grouped: boolean) {
     const rows = (names: string[]) => names.map((name) => <CartLineStrip key={name} name={name} onRemove={vi.fn()}>
       {(wrapTotal) => <View>{wrapTotal(<Text>€1</Text>)}</View>}</CartLineStrip>);
