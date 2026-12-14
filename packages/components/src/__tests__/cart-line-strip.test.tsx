@@ -63,7 +63,7 @@ const flick = (releasedAt: number) => act(() => {
   pan.onPanResponderMove!(event, gesture(-170, 0, 0, 900));
   pan.onPanResponderRelease!(touchedAt(releasedAt), gesture(-170, 0, -0.9, 900));
 });
-const translate = () => (screen.getByTestId('cart-line-row').children[1] as HTMLElement).style.transform;
+const translate = () => (screen.getByTestId('cart-line-strip') as HTMLElement).style.transform;
 
 describe('releaseOutcome', () => {
   const at = (revealed: number, velocityX = 0, rowWidth = 400) => releaseOutcome({ revealed, velocityX, rowWidth, stripWidth: 160 });
@@ -436,8 +436,8 @@ describe('CartLineStrip', () => {
     hover(true);
     hover(false);
     expect(Animated.spring).not.toHaveBeenCalled();
-    // The row's second child is the body that slides (react-native-web writes { translateX: 0 } as translateX(0px), StyleSheet/preprocess.js).
-    expect((screen.getByTestId('cart-line-row').children[1] as HTMLElement).style.transform).toBe('translateX(0px)');
+    // The strip stays at rest (react-native-web writes { translateX: 0 } as translateX(0px), StyleSheet/preprocess.js).
+    expect(translate()).toBe('translateX(0px)');
   });
 
   it('H3: an open strip does not peek, and hovering out does not close it', async () => {
@@ -534,6 +534,15 @@ describe('CartLineStrip', () => {
     });
     expect(offset.__getValue()).toBe(0);
     expect(translate()).toBe('translateX(0px)');
+  });
+
+  it('S1: opening the strip moves the actions without moving the body', async () => {
+    vi.mocked(AccessibilityInfo.isReduceMotionEnabled).mockResolvedValue(true);
+    capturePan();
+    await strip(undefined, undefined, 400);
+    click('Edit total of Bag');
+    expect(translate()).toBe('translateX(-160px)');
+    expect((screen.getByTestId('cart-line-row').children[1] as HTMLElement).style.transform).toBe('');
   });
 
   it('D7: with reduced motion, the drag still follows and the release snaps', async () => {

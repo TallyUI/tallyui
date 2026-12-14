@@ -44,13 +44,12 @@ test.describe('Cart line strip swipe (PARITY row 3)', () => {
   test('E1: a drag past half the strip opens the strip onto Edit and Remove', async ({ page }) => {
     await addBag(page);
     const row = page.getByTestId('cart-fee-0').getByTestId('cart-line-row');
-    // The row's second child is the body that slides; the first is the strip under it.
-    const body = row.locator(':scope > *').nth(1);
+    const slider = row.getByTestId('cart-line-strip');
     const strip = (await row.getByTestId('cart-line-strip-actions').boundingBox())!.width;
 
     await dragLeft(page, await openingDistance(row));
     await expect(page.getByRole('button', { name: 'Remove Bag' })).toBeVisible();
-    await expect.poll(async () => Math.abs((await translateX(body)) + strip), { timeout: 2000 }).toBeLessThanOrEqual(2);
+    await expect.poll(async () => Math.abs((await translateX(slider)) + strip), { timeout: 2000 }).toBeLessThanOrEqual(2);
   });
 
   test('E2: a drag past 70 % of the row removes the line', async ({ page }) => {
@@ -125,15 +124,16 @@ test.describe('Cart line strip swipe (PARITY row 3)', () => {
     await addShirt(page);
     const row = page.getByTestId('cart-line-row').filter({ hasText: 'Shirt' });
     const body = row.locator(':scope > *').nth(1);
+    const slider = row.getByTestId('cart-line-strip');
     // 5 px, short of the strip's 8 px claim: no drag starts and the strip stays closed.
     await dragLeft(page, 5, row, 'Shirt');
     await expect(row.getByRole('button', { name: 'Remove Shirt' })).toBeHidden();
-    expect(await translateX(body)).toBe(0);
-    // A completed drag, open and then closed by the Total, leaves the text selectable again.
+    expect(await translateX(slider)).toBe(0);
+    // A completed drag, opened and then closed with Close, leaves the text selectable again.
     await dragLeft(page, await openingDistance(row), row, 'Shirt');
     await expect(row.getByRole('button', { name: 'Remove Shirt' })).toBeVisible();
-    await row.getByTestId('cart-line-total').click();
-    await expect.poll(() => translateX(body), { timeout: 2000 }).toBe(0);
+    await row.getByTestId('cart-line-close').click();
+    await expect.poll(() => translateX(slider), { timeout: 2000 }).toBe(0);
     // The body's select-none ends with the drag (the name's Text sets select-text itself, so the triple-click alone cannot show it).
     expect(await body.evaluate((node) => getComputedStyle(node).userSelect)).not.toBe('none');
     await row.getByText('Shirt', { exact: true }).click({ clickCount: 3 });

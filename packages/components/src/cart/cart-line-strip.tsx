@@ -1,4 +1,4 @@
-// Ported from WCPOS v2 packages/core/src/screens/main/pos/cart/cells/line-strip.tsx (press to open, Remove flies the row off; the Total peeks on hover; drag to open or fling off by v2's release rule (line-strip.geometry.ts); no remove-point haptic or Edit swallow) and cells/edit-cart-item-button.tsx; MIT, WCPOS.
+// Ported from WCPOS v2 packages/core/src/screens/main/pos/cart/cells/line-strip.tsx (press to open, Remove sweeps the strip over the row; the Total peeks on hover; drag to open or fling off by v2's release rule (line-strip.geometry.ts); no remove-point haptic or Edit swallow) and cells/edit-cart-item-button.tsx; MIT, WCPOS.
 import { createContext, useContext, useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 import { Animated, PanResponder, Platform, Pressable, View, type PanResponderInstance } from 'react-native';
 import { Button, Text } from '../ui';
@@ -31,13 +31,13 @@ export type CartLineStripProps = {
   children: (wrapTotal: (content: ReactNode) => ReactNode) => ReactNode;
 };
 
-/** A cart row with v2's hidden strip under it: pressing the row's Total slides the row left onto a solid Remove, with Edit beside it when `onEdit` is given and, on web, Close (Escape and a press outside the row too). */
+/** A cart row with v2's hidden strip: pressing the row's Total slides a solid Remove in from the right over the price and total (the quantity and name stay in view), with Edit beside it when `onEdit` is given and, on web, Close (Escape and a press outside the row too). */
 export function CartLineStrip({ name, onEdit, onRemove, children }: CartLineStripProps): JSX.Element {
   const group = useContext(OpenStrip);
   const t = useT();
   const reduced = useReducedMotion() !== false;
   const offset = useRef(new Animated.Value(0)).current;
-  // The row is flying off or its removal is committing: nothing else may move it.
+  // The strip is sweeping across the row or removal is committing: nothing else may move the strip.
   const leaving = useRef(false);
   const [open, setOpen] = useState(false);
   const row = useRef<View>(null);
@@ -145,7 +145,7 @@ export function CartLineStrip({ name, onEdit, onRemove, children }: CartLineStri
       // PanResponder zeroes dx at grant (react-native Libraries/Interaction/PanResponder.js onResponderGrant; react-native-web vendor PanResponder index.js:330), so the claimed distance joins the base.
       drag.current.base = (opened.current ? -drag.current.strip : 0) + claimed;
       drag.current.claimed = 0;
-      // The row's real place: the callback is synchronous on the JS driver (web). On the native driver it can land after the first moves, so a row
+      // The strip's real place: the callback is synchronous on the JS driver (web). On the native driver it can land after the first moves, so a strip
       // grabbed mid-spring can jump once by the distance between the spring's target and its real place; the immediate base above is where it starts until then.
       offset.stopAnimation((value) => { drag.current.base = value + claimed; });
     },
@@ -171,7 +171,7 @@ export function CartLineStrip({ name, onEdit, onRemove, children }: CartLineStri
     if (on) Animated.spring(offset, { ...PEEK_SPRING, toValue: -PEEK, useNativeDriver: Platform.OS !== 'web' }).start();
     else settle(false);
   };
-  // A peek retargeted mid-close keeps the spring's velocity (SpringAnimation.start), so the bounce could swing past 0 and bare the strip's red at the left: never right of rest.
+  // A peek retargeted mid-close keeps the spring's velocity: the strip is never right of rest, so no gap opens at the row's right edge.
   const shown = useRef(offset.interpolate({ inputRange: [-1, 0], outputRange: [-1, 0], extrapolateRight: 'clamp' })).current;
   const wrapTotal = (content: ReactNode) => <Pressable ref={total} testID="cart-line-total" accessibilityRole="button"
     accessibilityLabel={t('pos_cart.edit_total_of', { name })} accessibilityState={{ expanded: open }} aria-expanded={open} className="justify-center"
@@ -181,14 +181,12 @@ export function CartLineStrip({ name, onEdit, onRemove, children }: CartLineStri
       focusOnOpen.current = !open;
       settle(!open);
     } }) /* RN's Pressable types lack onKeyDown; react-native-web passes it to the host button. */}
-    onPress={() => settle(!open)} onHoverIn={() => peek(true)} onHoverOut={() => peek(false)}>{content}
-    {/* v2's HOVER_REACH: past the bounce, so the Total never slides out from under a resting pointer; closed only, or it would take Edit's presses. */}
-    {open ? null : <View className="absolute inset-y-0 left-0" style={{ right: -PEEK * 2 }} />}</Pressable>;
+    onPress={() => settle(!open)} onHoverIn={() => peek(true)} onHoverOut={() => peek(false)}>{content}</Pressable>;
   const block = 'h-auto min-w-16 rounded-none px-5';
   const closedProps = open ? {} : { tabIndex: -1, focusable: false } as const;
   return <View testID="cart-line-row" ref={row} className="relative overflow-hidden" onLayout={(event) => setRowWidth(event.nativeEvent.layout.width)}>
-    <View testID="cart-line-strip" className="absolute inset-y-0 right-0 flex-row items-stretch justify-end bg-destructive"
-      style={rowWidth === undefined ? undefined : { width: rowWidth }} pointerEvents={open ? 'auto' : 'none'}
+    <Animated.View testID="cart-line-strip" className="absolute inset-y-0 flex-row items-stretch justify-start bg-destructive"
+      style={{ left: '100%', zIndex: 1, transform: [{ translateX: shown }], width: rowWidth }} pointerEvents={open ? 'auto' : 'none'}
       accessibilityElementsHidden={!open} importantForAccessibility={open ? 'auto' : 'no-hide-descendants'} aria-hidden={!open}>
       <View ref={actions} testID="cart-line-strip-actions" className="flex-row items-stretch" onLayout={(event) => setStripWidth(event.nativeEvent.layout.width)}>
         {onEdit ? <Button ref={edit} {...closedProps} variant="default" testID="cart-line-edit" accessibilityLabel={t('common.edit_2', { name })} className={block}
@@ -198,7 +196,7 @@ export function CartLineStrip({ name, onEdit, onRemove, children }: CartLineStri
         {Platform.OS === 'web' ? <Button {...closedProps} variant="secondary" testID="cart-line-close" accessibilityLabel={t('pos_cart.close_actions_of', { name })} className="h-auto min-w-11 rounded-none px-3"
           onPress={() => { if (leaving.current) return; total.current?.focus(); settle(false); }}><XIcon size={16} /></Button> : null}
       </View>
-    </View>
-    <Animated.View ref={body} {...pan.current.panHandlers} className={dragging ? 'web:select-none bg-background' : 'bg-background'} style={{ transform: [{ translateX: shown }] }}>{children(wrapTotal)}</Animated.View>
+    </Animated.View>
+    <Animated.View ref={body} {...pan.current.panHandlers} className={dragging ? 'web:select-none bg-background' : 'bg-background'}>{children(wrapTotal)}</Animated.View>
   </View>;
 }
