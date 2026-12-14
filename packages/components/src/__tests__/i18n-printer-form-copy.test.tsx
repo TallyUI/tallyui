@@ -25,6 +25,8 @@ const fr = { fr: {
   'printer_form.automatic': 'Automatique',
   'printer_form.code_page_cp437': 'Anglais',
   'printer_form.code_page_cp858': 'Europe occidentale',
+  'printer_form.code_page_cp866': 'Cyrillique',
+  'printer_form.code_page_cp737': 'Grec',
   'printer_form.paper_width': 'Largeur du papier',
   'printer_form.characters_per_line': 'Caractères par ligne',
   'printer_form.auto_cut': 'Coupe automatique',
@@ -68,7 +70,7 @@ describe('PrinterForm catalogue copy', () => {
       'Connexion': ['Réseau', 'Boîte de dialogue d’impression', 'Bluetooth (fr)', 'USB (fr)'],
       'Fournisseur': ['Epson', 'Star', 'Générique'],
       'Langage de l’imprimante': ['ESC/POS', 'StarPRNT', 'Star Line'],
-      'Langue du reçu': ['Automatique', 'Anglais', 'Europe occidentale'],
+      'Langue du reçu': ['Automatique', 'Anglais', 'Europe occidentale', 'Cyrillique', 'Grec'],
       'Largeur du papier': ['58 mm', '80 mm'],
       'Connecteur du tiroir': ['Pin 2 (fr)', 'Pin 5 (fr)'],
     })) {
