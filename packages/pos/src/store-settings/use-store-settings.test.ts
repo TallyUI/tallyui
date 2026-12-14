@@ -347,6 +347,40 @@ describe('useStoreSettings', () => {
       }
       expect(till.adoptStoreSettings.mock.calls).toEqual([[settings], [settingsB]]);
     });
+
+    it.each([false, true])('S-H14: a held context change whose request fails keeps the held settings; release shows the error (strict: %s)', async (strict) => {
+      const country = { ...context, country: 'de' };
+      const till = renderTill(async (ctx) => {
+        if (ctx === country) throw new Error('boom');
+        return settings;
+      }, false, context, strict);
+      await waitFor(() => expect(till.ready().settings).toBe(settings));
+      const start = till.commits.length;
+      till.rerender(true);
+      await act(async () => till.rerender(true, country));
+      for (const { store } of till.commits.slice(start)) expect(store).toMatchObject({ state: 'ready', settings });
+      expect(till.adoptStoreSettings).toHaveBeenCalledExactlyOnceWith(settings);
+      till.rerender(false, country);
+      expect(till.state()).toBe('error');
+      expect(till.adoptStoreSettings.mock.calls).toEqual([[settings]]);
+    });
+
+    it.each([false, true])('S-H15: a held context change that needs a choice keeps the held settings; release shows the choice (strict: %s)', async (strict) => {
+      const country = { ...context, country: 'de' };
+      const till = renderTill(async (ctx) => {
+        if (ctx === country) throw new StoreSettingsError('choice_required', 'pick a country', choices);
+        return settings;
+      }, false, context, strict);
+      await waitFor(() => expect(till.ready().settings).toBe(settings));
+      const start = till.commits.length;
+      till.rerender(true);
+      await act(async () => till.rerender(true, country));
+      for (const { store } of till.commits.slice(start)) expect(store).toMatchObject({ state: 'ready', settings });
+      expect(till.adoptStoreSettings).toHaveBeenCalledExactlyOnceWith(settings);
+      till.rerender(false, country);
+      expect(till.state()).toBe('choose');
+      expect(till.adoptStoreSettings.mock.calls).toEqual([[settings]]);
+    });
   });
 
   it('is loading, then ready', async () => {
