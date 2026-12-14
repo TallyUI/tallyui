@@ -1,5 +1,20 @@
 # @tallyui/connector-medusa
 
+## 6.31.0
+
+### Minor Changes
+
+- 3453764: Medusa: with a `stockLocationId`, the till now taxes at the stock location's country and province, as Medusa taxes the POS order, instead of at the chosen country. The chosen region and country still set the currency and prices. `pricingContext.tax_country` names the country that taxed (#2371).
+
+  **A till can now stop at store settings.** A till whose stock location has no address country now stops at settings with "the till's stock location has no address with a country; set it in Medusa". A till whose location is in a country that no region with the till's currency covers stops with "the till's stock location is in XX, which no EUR region covers; Medusa refuses POS orders there" (with its own country and currency). The MedusaPOS plugin creates no order at such a location, so these tills could not complete a sale before either. Fix the location's address or regions in Medusa Admin, then retry.
+
+### Patch Changes
+
+- cc2fd78: When two Medusa tax rates in the same tax region match a product at the same priority (two product rules on one product, two product-type rules on one type, or two country rates competing to be added to a combinable province rate), the till now picks the rate with the lowest id, as Medusa's tax module does (#2371). Before, it picked whichever rate the admin API listed first, which could tax the sale at a different rate from the Medusa order. Stores with no such ties see no change.
+- Updated dependencies [51480ee]
+- Updated dependencies [784d2b4]
+  - @tallyui/core@6.31.0
+
 ## 6.30.0
 
 ### Patch Changes
