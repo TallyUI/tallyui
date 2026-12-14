@@ -1,5 +1,22 @@
 # @tallyui/connector-woocommerce
 
+## 6.31.0
+
+### Minor Changes
+
+- 51480ee: The closure history shows the cashier's count note (#1218).
+
+  - `StoreClosure` gains an optional `countNote`, cleaned by `countNoteOf`.
+  - The WooCommerce connector reads it from the store's `breakdowns.variance_note`. A blind user's row has none.
+  - `storeClosureOf` carries a local closure's note, so a closure this till has not synced yet shows it too.
+  - `ClosurePanel` shows `Note · <note>` under the figures, as WCPOS v2 does. The line shows even when the store withholds the figures.
+
+### Patch Changes
+
+- Updated dependencies [51480ee]
+- Updated dependencies [784d2b4]
+  - @tallyui/core@6.31.0
+
 ## 6.30.0
 
 ### Minor Changes
