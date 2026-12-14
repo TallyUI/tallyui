@@ -59,9 +59,27 @@ it('X4: a product match beats an earlier product-type match', () => {
   expect(hydrated().traits.product.getTaxClass!({ ...book, type_id: food.type_id })).toBe('override:txr_b');
 });
 
-it('X5: the first allTaxRates match wins between two product rules', () => {
-  const connector = hydrated({ ...settings, allTaxRates: [{ ...foodRate, rules: bookRate.rules }, bookRate] });
-  expect(connector.traits.product.getTaxClass!(book)).toBe('override:txr_f');
+it('X5: two product rules on one product pick the lowest id in either order', () => {
+  const lower = { ...bookRate, id: 'txr_a' };
+  const taxRatesPpm = { ...standard.taxRatesPpm, 'override:txr_b': 70000, 'override:txr_a': 70000 };
+  for (const allTaxRates of [[bookRate, lower], [lower, bookRate]]) {
+    expect(hydrated({ ...standard, taxRatesPpm, allTaxRates }).traits.product.getTaxClass!(book)).toBe('override:txr_a');
+  }
+});
+
+it('X21: two product-type rules on one type pick the lowest id in either order', () => {
+  const lower = { ...foodRate, id: 'txr_e' };
+  const taxRatesPpm = { ...standard.taxRatesPpm, 'override:txr_f': 50000, 'override:txr_e': 50000 };
+  for (const allTaxRates of [[foodRate, lower], [lower, foodRate]]) {
+    expect(hydrated({ ...standard, taxRatesPpm, allTaxRates }).traits.product.getTaxClass!(food)).toBe('override:txr_e');
+  }
+});
+
+it('X22: a product rule beats a type rule with a lower id', () => {
+  const allTaxRates = [{ ...foodRate, id: 'txr_a' }, { ...bookRate, id: 'txr_z' }];
+  const taxRatesPpm = { ...standard.taxRatesPpm, 'override:txr_a': 50000, 'override:txr_z': 70000 };
+  const product = hydrated({ ...standard, taxRatesPpm, allTaxRates }).traits.product;
+  expect(product.getTaxClass!({ ...book, type_id: food.type_id })).toBe('override:txr_z');
 });
 
 it('X6: a zero-percent override still selects its own key', () => {
