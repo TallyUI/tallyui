@@ -20,6 +20,8 @@ export interface StoreClosure {
   /** The till's opening float in minor units: `counted` is the cash counted in, `expected` what the till expected (as WCPOS v2 shows, counted else expected).
    * Each half is absent when the store did not give it; the whole field is absent when neither is (a blind user's row has no float). */
   openingFloat?: { counted?: number; expected?: number };
+  /** The cashier's count note as `countNoteOf` cleans it (#1218). Absent when the closure has none or the store withholds it; a blind user's row has no breakdowns. */
+  countNote?: string;
   printedAt?: string; printCount: number; lastPrintedAt?: string;
   expected?: Record<string, number>; tillExpected?: Record<string, number>; counted?: Record<string, number>; variance?: Record<string, number>;
   periodSalesTotalMinor?: number; periodRefundsTotalMinor?: number; perpetualSalesTotalMinor?: number; perpetualRefundsTotalMinor?: number;

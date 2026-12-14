@@ -1,5 +1,5 @@
 // Woo 24: the store's Z closures against WCPOS 2.0.4 (API/V2/Closures_Controller.php, Services/Closure_Store.php), ADR-093.
-import { ConnectorUnauthorizedError, minorUnitDigits, noResponse, type ClosureReads, type Correction, type StoreClosure, type SyncContext } from '@tallyui/core';
+import { ConnectorUnauthorizedError, countNoteOf, minorUnitDigits, noResponse, type ClosureReads, type Correction, type StoreClosure, type SyncContext } from '@tallyui/core';
 import { wooDecimal, wooSignedMinor } from './commands/register-transport';
 import { wooStoreCurrency } from './registers';
 import { throwIfUnauthorized } from './unauthorized';
@@ -86,6 +86,7 @@ function toClosure(row: unknown, currency: string): StoreClosure {
     closedBy: typeof row.closed_by === 'number' && Number.isInteger(row.closed_by) && row.closed_by > 0
       ? { id: String(row.closed_by), ...(typeof closerName === 'string' && closerName !== '' ? { name: closerName } : {}) } : undefined,
     openingFloat: openingFloat(row.breakdowns, currency),
+    countNote: isRow(row.breakdowns) ? countNoteOf(row.breakdowns.variance_note) : undefined,
     printedAt: typeof row.printed_at_gmt === 'string' ? storeTime(row.printed_at_gmt) : undefined,
     lastPrintedAt: typeof row.last_printed_at_gmt === 'string' ? storeTime(row.last_printed_at_gmt) : undefined,
     expected: map('expected'), tillExpected: map('till_expected'), counted: map('counted'), variance: map('variance'),

@@ -4,7 +4,7 @@
  * WCPOS `next` `3b5331b5c` `use-closure-rows.ts` — `ClosureScope`, `clampClosureScope` and
  * `selectClosureRows`. The paging hook is ported in `use-closure-rows.ts`.
  */
-import type { StoreClosure } from '@tallyui/core';
+import { countNoteOf, type StoreClosure } from '@tallyui/core';
 import { businessDayOf } from './session-store';
 import type { Closure } from './schemas';
 
@@ -76,12 +76,14 @@ export interface ClosureListRow {
 
 /** A local closure in the store's shape (ADR-093 `StoreClosure`). */
 export function storeClosureOf(row: Closure): StoreClosure {
+  const countNote = countNoteOf(row.breakdowns?.variance_note);
   return {
     id: row.server_closure_id ?? row.id, number: row.number, registerId: row.register_id, sessionId: row.session_id,
     reason: 'end_of_day', // Local closures carry no reason; the Woo connector's default (closures.ts:64).
     ...(row.business_day && { businessDay: row.business_day }),
     openedAt: row.opened_at, closedAt: row.closed_at,
     ...(row.closed_by && { closedBy: { id: row.closed_by } }),
+    ...(countNote !== undefined && { countNote }),
     ...(typeof row.printed_at === 'string' && { printedAt: row.printed_at }), printCount: row.print_count,
     expected: row.expected, tillExpected: row.till_expected, counted: row.counted, variance: row.variance,
     periodSalesTotalMinor: row.period_sales_total_minor, periodRefundsTotalMinor: row.period_refunds_total_minor,

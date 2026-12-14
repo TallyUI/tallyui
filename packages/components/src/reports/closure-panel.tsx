@@ -134,6 +134,8 @@ export function ClosurePanel({ state, currency, online, onRecount, onPrint, onCl
               })}
             </View>
           )}
+          {/* v2 closure-body.tsx:234-238: words, not money, so it shows even when the store withholds figures. */}
+          {!!closure?.countNote && <Text testID="closure-panel-note" className="text-muted-foreground">{t('closure_panel.note', { note: closure.countNote })}</Text>}
           {/* The notice names recorded money, so it never shows when the store withheld figures.
               A late sale, refund or movement settles without a recount: never say "0 recounts" (v2 closure-body.tsx:240-251). */}
           {notice && <Notice testID="closure-panel-settled" tone="warning" title={notice} />}
