@@ -37,6 +37,9 @@ test('scrolling a clipped row into view keeps its keyboard actions open', async 
   await lines.evaluate((node) => { node.scrollTop = 4; });
   await total.focus();
   await page.keyboard.press('Enter');
+  // Focusing Edit scrolls the clipped row into view; wait for that scroll, then past react-native-web's scroll-end event (100 ms after the last scroll, ScrollViewBase.js), which may carry it.
+  await expect.poll(() => lines.evaluate((node) => node.scrollTop)).toBe(0);
+  await page.waitForTimeout(300);
   await expect(total).toHaveAttribute('aria-expanded', 'true');
   await expect(page.getByRole('button', { name: 'Edit Shirt', exact: true })).toBeFocused();
   await page.keyboard.press('Tab');
