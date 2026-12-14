@@ -196,6 +196,7 @@ it('W1: fixed width overrides flex even when resizing is off', () => {
   expect(head('d').style.flexGrow).not.toBe('3');
   expect(head('d').dataset.class).toContain('flex-none');
   expect(within(screen.getByTestId('product-row-' + items[0].id)).getAllByRole('cell')[3].style.width).toBe('56px');
+  expect(within(screen.getByTestId('product-row-' + items[0].id)).getAllByRole('cell')[3].dataset.class).toContain('flex-none');
 });
 
 it('W2: neither the last flexible column nor the fixed column has a handle', () => {
@@ -223,5 +224,6 @@ it('W5: every skeleton row respects the fixed column width', () => {
   table({ loading: true, items: [], columns: [...columns, fixed] });
   for (const row of screen.getAllByTestId('product-table-skeleton-row')) {
     expect(within(row).getAllByRole('cell')[3].style.width).toBe('56px');
+    expect(within(row).getAllByRole('cell')[3].dataset.class).toContain('flex-none');
   }
 });
