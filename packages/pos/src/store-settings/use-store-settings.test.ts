@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
-import { createElement, startTransition, Suspense, use, useLayoutEffect } from 'react';
+import { createElement, startTransition, StrictMode, Suspense, use, useLayoutEffect } from 'react';
 import type { ReactNode } from 'react';
 import { act, render, renderHook, waitFor } from '@testing-library/react';
 import { ConnectorUnauthorizedError, SignInError, StoreSettingsError } from '@tallyui/core';
@@ -30,7 +30,7 @@ describe('useStoreSettings', () => {
         { initialProps: { ctx: initial } });
     }
 
-    function renderTill(storeSettings: NonNullable<TallyConnector['storeSettings']>, hold = false, initial = context) {
+    function renderTill(storeSettings: NonNullable<TallyConnector['storeSettings']>, hold = false, initial = context, strict = false) {
       let rendered: StoreSettingsState;
       const adoptStoreSettings = vi.fn((value: StoreSettings) => {
         expect(rendered.state).toBe('ready');
@@ -47,7 +47,7 @@ describe('useStoreSettings', () => {
         });
         return null;
       }
-      const view = render(createElement(Till, { hold, context: initial, connector }));
+      const view = render(createElement(Till, { hold, context: initial, connector }), { reactStrictMode: strict });
       return {
         commits,
         adoptStoreSettings,
@@ -158,33 +158,46 @@ describe('useStoreSettings', () => {
       expect(till.adoptStoreSettings).toHaveBeenCalledExactlyOnceWith(settings);
     });
 
-    it('S-H5: a store switch while held shows loading then adopts the new store settings', async () => {
-      const pending = deferred<StoreSettings>();
-      const storeSettings = vi.fn().mockResolvedValueOnce(settings).mockReturnValueOnce(pending.promise);
-      const till = renderTill(storeSettings);
+    for (const pendingOnRelease of [false, true]) {
+      it.each([false, true])(`S-H5: a held store switch keeps A until release (pending: ${pendingOnRelease}, strict: %s)`, async (strict) => {
+        const next = { ...context, baseUrl: 'https://other.test' };
+        const pending = deferred<StoreSettings>();
+        const till = renderTill(async (ctx) => ctx === next ? pending.promise : settings, false, context, strict);
+        await waitFor(() => expect(till.ready().settings).toBe(settings));
+        till.rerender(true);
+        till.rerender(true, next);
+        if (!pendingOnRelease) await act(async () => pending.resolve(settingsB));
+        expect(till.ready().settings).toBe(settings);
+        for (const { store } of till.commits.filter((commit) => commit.context === next)) {
+          expect(store).toMatchObject({ state: 'ready', settings });
+        }
+        expect(till.adoptStoreSettings).toHaveBeenCalledExactlyOnceWith(settings);
+        till.rerender(false, next);
+        if (pendingOnRelease) {
+          expect(till.state()).toBe('loading');
+          await act(async () => pending.resolve(settingsB));
+        }
+        expect(till.ready().settings).toBe(settingsB);
+        expect(till.adoptStoreSettings.mock.calls).toEqual([[settings], [settingsB]]);
+      });
+    }
+
+    it.each([false, true])('S-H6: a fast context switch keeps the held settings in every commit (strict: %s)', async (strict) => {
+      const next = { ...context, baseUrl: 'https://other.test' };
+      const till = renderTill(async (ctx) => ctx === next ? settingsB : settings, true, context, strict);
       await waitFor(() => expect(till.ready().settings).toBe(settings));
-      till.rerender(true);
-      till.rerender(true, { ...context, baseUrl: 'https://other.test' });
-      expect(till.state()).toBe('loading');
-      await act(async () => pending.resolve(settingsB));
+      await act(async () => till.rerender(true, next));
+      for (const { store } of till.commits.filter((commit) => commit.context === next)) {
+        expect(store).toMatchObject({ state: 'ready', settings });
+      }
+      expect(till.adoptStoreSettings).toHaveBeenCalledExactlyOnceWith(settings);
+      till.rerender(false, next);
       expect(till.ready().settings).toBe(settingsB);
       expect(till.adoptStoreSettings.mock.calls).toEqual([[settings], [settingsB]]);
     });
 
-    it('S-H6: a fast context switch while held never commits the previous store’s settings', async () => {
-      const next = { ...context, baseUrl: 'https://other.test' };
-      const till = renderTill(async (ctx) => ctx === next ? settingsB : settings, true);
-      await waitFor(() => expect(till.ready().settings).toBe(settings));
-      till.rerender(true, next);
-      await waitFor(() => expect(till.ready().settings).toBe(settingsB));
-      const switched = till.commits.filter((commit) => commit.context === next);
-      expect(switched[0].store.state).toBe('loading');
-      for (const { store } of switched) if (store.state === 'ready') expect(store.settings).toBe(settingsB);
-      expect(till.adoptStoreSettings.mock.calls).toEqual([[settings], [settingsB]]);
-    });
-
-    it.each([true, false])('S-H7: a connector swap never commits the previous connector’s settings (hold: %s)', async (hold) => {
-      const till = renderTill(async () => settings, hold);
+    it.each([[false, false], [false, true], [true, false], [true, true]])('S-H7: a connector swap never commits the previous connector’s settings (hold: %s, strict: %s)', async (hold, strict) => {
+      const till = renderTill(async () => settings, hold, context, strict);
       await waitFor(() => expect(till.ready().settings).toBe(settings));
       const next = { ...fakeConnector(async () => settingsB), adoptStoreSettings: vi.fn<(value: StoreSettings) => void>() };
       till.rerender(hold, context, next);
@@ -210,7 +223,7 @@ describe('useStoreSettings', () => {
       expect(till.adoptStoreSettings).toHaveBeenCalledExactlyOnceWith(settings);
     });
 
-    it.each([true, false])('S-H9: refreshing committed A while a transition to B is suspended (hold: %s)', async (hold) => {
+    it.each([[false, false], [false, true], [true, false], [true, true]])('S-H9: refreshing committed A while a transition to B is suspended (hold: %s, strict: %s)', async (hold, strict) => {
       const next = { ...context, baseUrl: 'https://other.test' };
       const pending = deferred<StoreSettings>();
       const storeSettings = vi.fn(async (ctx: SyncContext) => ctx === next ? pending.promise : settings);
@@ -219,8 +232,8 @@ describe('useStoreSettings', () => {
       const gate = deferred<void>();
       const enteredGate = deferred<void>();
       const commits: { ctx: SyncContext; store: StoreSettingsState; adopted?: StoreSettings }[] = [];
-      function Till({ ctx }: { ctx: SyncContext }) {
-        const store = useStoreSettings({ connector, context: ctx, hold, loadChoice: () => undefined, saveChoice: vi.fn() });
+      function Till({ ctx, held }: { ctx: SyncContext; held: boolean }) {
+        const store = useStoreSettings({ connector, context: ctx, hold: held, loadChoice: () => undefined, saveChoice: vi.fn() });
         useLayoutEffect(() => {
           commits.push({ ctx, store, adopted: adoptStoreSettings.mock.lastCall?.[0] });
         });
@@ -235,32 +248,45 @@ describe('useStoreSettings', () => {
         createRoot(host: HTMLElement): { render(tree: ReactNode): void; unmount(): void };
       }>('react-dom/client');
       const root = createRoot(document.createElement('div'));
-      const draw = (ctx: SyncContext) => root.render(createElement(Suspense, { fallback: null },
-        createElement(Till, { ctx }), ctx === next ? createElement(Gate) : null));
+      const draw = (ctx: SyncContext, held = hold) => {
+        const tree = createElement(Suspense, { fallback: null }, createElement(Till, { ctx, held }), ctx === next ? createElement(Gate) : null);
+        root.render(strict ? createElement(StrictMode, null, tree) : tree);
+      };
       const env = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
       const previous = env.IS_REACT_ACT_ENVIRONMENT;
       env.IS_REACT_ACT_ENVIRONMENT = false;
       try {
         draw(context);
         await vi.waitFor(() => expect(commits.at(-1)?.store.state).toBe('ready'));
+        const readyStart = commits.length - 1;
+        const mountCalls = storeSettings.mock.calls.length;
         startTransition(() => draw(next));
         await enteredGate.promise;
         const committed = commits.at(-1)!;
         expect(committed.ctx).toBe(context);
         if (committed.store.state !== 'ready') throw new Error('Expected committed A to be ready');
+        storeSettings.mockResolvedValueOnce(settingsC);
         committed.store.refresh();
-        await vi.waitFor(() => expect(storeSettings).toHaveBeenCalledTimes(2));
+        await vi.waitFor(() => expect(storeSettings).toHaveBeenCalledTimes(mountCalls + 1));
         gate.resolve();
         await vi.waitFor(() => expect(commits.at(-1)?.ctx).toBe(next));
-        pending.resolve(settingsB);
+        await act(async () => pending.resolve(settingsB));
+        const releaseStart = commits.length;
+        if (hold) {
+          for (const { store, adopted } of commits.slice(readyStart)) {
+            expect(store).toMatchObject({ state: 'ready', settings });
+            expect(adopted).toBe(settings);
+          }
+          draw(next, false);
+        }
         await vi.waitFor(() => expect(commits.at(-1)?.store).toMatchObject({ state: 'ready', settings: settingsB }));
-        for (const { ctx, store, adopted } of commits) {
+        for (const { ctx, store, adopted } of hold ? commits.slice(releaseStart) : commits) {
           if (store.state === 'ready') {
             expect(adopted).toBe(store.settings);
             if (ctx === next) expect(store.settings).toBe(settingsB);
           } else if (ctx === next) expect(store.state).toBe('loading');
         }
-        expect(storeSettings.mock.calls[1][0]).toBe(context);
+        expect(storeSettings.mock.calls[mountCalls][0]).toBe(context);
       } finally {
         root.unmount();
         env.IS_REACT_ACT_ENVIRONMENT = previous;
@@ -285,6 +311,41 @@ describe('useStoreSettings', () => {
       till.rerender(false, context, next);
       await waitFor(() => expect(till.ready().settings).toBe(settings));
       expect(next.adoptStoreSettings).toHaveBeenCalledExactlyOnceWith(settings);
+    });
+
+    it.each([false, true])('S-H12: same-store context changes resolve in the background until release (strict: %s)', async (strict) => {
+      const country = { ...context, country: 'de' };
+      const retry = { ...country, attempt: 2 };
+      const storeSettings = vi.fn(async (ctx: SyncContext) => ctx === retry ? settingsC : ctx === country ? settingsB : settings);
+      const till = renderTill(storeSettings, false, context, strict);
+      await waitFor(() => expect(till.ready().settings).toBe(settings));
+      const heldStart = till.commits.length;
+      till.rerender(true);
+      for (const ctx of [country, retry]) {
+        await act(async () => till.rerender(true, ctx));
+        expect(storeSettings.mock.lastCall?.[0]).toBe(ctx);
+      }
+      for (const { store } of till.commits.slice(heldStart)) expect(store).toMatchObject({ state: 'ready', settings });
+      expect(till.adoptStoreSettings).toHaveBeenCalledExactlyOnceWith(settings);
+      till.rerender(false, retry);
+      expect(till.ready().settings).toBe(settingsC);
+      expect(till.adoptStoreSettings.mock.calls).toEqual([[settings], [settingsC]]);
+    });
+
+    it.each([false, true])('S-H13: releasing before a store switch shows loading then adopts B (strict: %s)', async (strict) => {
+      const next = { ...context, baseUrl: 'https://other.test' };
+      const till = renderTill(async (ctx) => ctx === next ? settingsB : settings, true, context, strict);
+      await waitFor(() => expect(till.ready().settings).toBe(settings));
+      till.rerender(false);
+      till.rerender(false, next);
+      await waitFor(() => expect(till.ready().settings).toBe(settingsB));
+      const switched = till.commits.filter((commit) => commit.context === next);
+      expect(switched[0].store.state).toBe('loading');
+      for (const { store } of switched) {
+        if (store.state === 'ready') expect(store.settings).toBe(settingsB);
+        else expect(store.state).toBe('loading');
+      }
+      expect(till.adoptStoreSettings.mock.calls).toEqual([[settings], [settingsB]]);
     });
   });
 
