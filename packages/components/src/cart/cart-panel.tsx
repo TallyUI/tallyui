@@ -16,7 +16,7 @@ export interface CartPanelProps<T> extends Omit<VStackProps, 'children'> {
   header?: ReactNode;
   /** Content after the lines, inside the scrolling region (e.g. discount chips); shown even with no lines, so it isn't hidden by an empty cart */
   afterItems?: ReactNode;
-  /** Called when the person scrolls the lines' region vertically (e.g. to put away an open line strip); not when shorter content or a taller region pulls the offset back to the bottom edge */
+  /** Called when the person scrolls the lines' region vertically (e.g. to put away an open line strip); not when shorter content or a taller region pulls the offset back to the bottom edge, or to the top once the lines fit */
   onLinesScroll?: () => void;
   /** Footer slot (e.g. totals, checkout button) */
   footer?: ReactNode;

@@ -60,7 +60,11 @@ describe('CartPanel', () => {
   });
 
   it('does not call onLinesScroll when the lines shrink until they fit', () => {
-    checkScrolls([[500, 400, 1], [80, 0, 1]]);
+    checkScrolls([[500, 400, 1], [100, 0, 1]]);
+  });
+
+  it('still calls onLinesScroll when the person scrolls up a few pixels from the bottom edge', () => {
+    checkScrolls([[500, 400, 1], [500, 397, 2]]);
   });
 
   it('keeps rendering the items when scrolled without onLinesScroll', () => {
