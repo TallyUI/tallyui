@@ -336,6 +336,26 @@ describe('CartLineStrip', () => {
     } finally { (Platform as { OS: string }).OS = os; }
   });
 
+  it('P9: pressing Remove after a lost name release leaves the strip open', async () => {
+    await pressName();
+    const remove = screen.getByRole('button', { name: 'Remove Bag' });
+    fireEvent.pointerDown(remove);
+    fireEvent.pointerUp(remove);
+    expect(expanded('Bag')).toBe('true');
+    expect(screen.getByRole('button', { name: 'Remove Bag' })).toBeTruthy();
+  });
+
+  it('P10: only the pointer that pressed the name can close the strip on release', async () => {
+    await strip(undefined, undefined, undefined, true);
+    click('Edit total of Bag');
+    const name = screen.getByText('Bag name');
+    fireEvent.pointerDown(name, { pointerId: 1 });
+    fireEvent.pointerUp(document.body, { pointerId: 2 });
+    expect(expanded('Bag')).toBe('true');
+    fireEvent.pointerUp(name, { pointerId: 1 });
+    expect(expanded('Bag')).toBe('false');
+  });
+
   it('the Total opens the strip onto Edit and Remove, Remove removes, and the removed row takes no more presses', async () => {
     const { onRemove } = await strip();
     expect(screen.queryByRole('button', { name: 'Remove Bag' })).toBeNull();
