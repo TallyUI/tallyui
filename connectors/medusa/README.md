@@ -30,7 +30,6 @@ A Medusa tax rate with product or product-type rules is an override. It applies 
 
 **Limits.**
 - A stock location in another country than the chosen one is taxed at the chosen country's rates; Medusa would use the location's country.
-- When several rates of equal rank match one product, the till takes the first in the order the Admin API lists them; Medusa ranks its own query's order.
 - Shipping-option overrides are not applied: Medusa taxes a matching shipping line at the override rate, the till at the default.
 - Override keys are not tax classes: they never appear in `taxClasses`, so a custom line cannot pick one.
 
