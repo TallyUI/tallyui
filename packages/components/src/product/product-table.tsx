@@ -110,7 +110,7 @@ export interface ProductTableProps extends Omit<ViewProps, 'children'> {
    * and makes such rows expandable without showThumbnail. Default false. */
   variationsButton?: boolean;
   /** v2's column resize: drag a header's right edge, or focus it and press the arrow keys, to set that column's width.
-   * The last column takes what is left and has no handle; the image and add columns stay fixed. Widths live in the table
+   * The last column without a `width` takes what is left and has no handle; fixed-width columns and the image and add columns stay fixed. Widths live in the table
    * and reset when it unmounts, as v2's do. Default false. */
   resizableColumns?: boolean;
   /** With no items, draw the header and skeleton rows instead of emptyState, as WCPOS v2's DataTableSkeleton. */
