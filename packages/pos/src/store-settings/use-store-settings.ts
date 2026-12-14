@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { deepEqual } from 'rxdb';
 import { errorKind, SignInError } from '@tallyui/core';
 import type { StoreSettings, StoreSettingsChoice, StoreSettingsChoices, TaxRounding } from '@tallyui/core';
 import { resolveStoreSettings } from './resolve-store-settings';
@@ -7,6 +8,8 @@ import type { ResolveStoreSettingsOptions } from './resolve-store-settings';
 export type StoreSettingsState =
   | { state: 'loading' }
   | { state: 'ready'; settings: StoreSettings; choice?: StoreSettingsChoice;
+      /** Only while `hold` is true: a newer accepted result (ready with other settings or choice, `choose` or `unsupported`) is held back; `settings` are still the held ones. Absent when not held and once released. */
+      heldBack?: true;
       /** Re-reads the store's settings and tax rounding in place, for a "sync" button; the till stays `ready` meanwhile. A call while one runs is ignored. */
       refresh: () => void;
       /** True while a refresh runs; `settings` are still the ones in hand. */
@@ -62,6 +65,7 @@ function readTaxRounding({ connector, context }: ResolveStoreSettingsOptions): P
  * the hold lasts through any change of `context`, while requests for the new context still run.
  * It ends only when `hold` is false or the connector instance changes, so a host switching stores sets `hold: false` itself.
  * On release it returns and adopts the newest accepted result for the current context once.
+ * `heldBack: true` marks a newer accepted result held back, for a host notice such as "Store settings changed; this applies after the current sale".
  * Unknown rounding keeps settings unresolved and retries by itself; show "Can't reach the store's settings yet. Retrying…" while `nextRetryAt` is set.
  * A till-class or invalid-credentials sign-in error is not retried by itself, so the app prompts to sign in or update the till.
  * An app shows a sign-in prompt when the `error` state's error is a `ConnectorUnauthorizedError` with `code: 'unauthorized'`
@@ -154,9 +158,13 @@ export function useStoreSettings(options: ResolveStoreSettingsOptions & { hold?:
   const returned = useMemo(() => {
     const latest = entry.connector === connector && entry.context === context ? entry.value : LOADING;
     if (!options.hold || shown.value.state !== 'ready' || shown.connector !== connector) return latest;
-    if (latest.state === 'ready') return { ...latest, settings: shown.value.settings, choice: shown.value.choice };
-    const { refreshing: _refreshing, ...held } = shown.value;
-    return held;
+    if (latest.state === 'ready') {
+      const { settings, choice } = shown.value;
+      const differs = !deepEqual(latest.settings, settings) || !deepEqual(latest.choice, choice);
+      return { ...latest, settings, choice, ...(differs && { heldBack: true as const }) };
+    }
+    const { refreshing: _refreshing, heldBack: _heldBack, ...held } = shown.value;
+    return latest.state === 'choose' || latest.state === 'unsupported' ? { ...held, heldBack: true as const } : held;
   }, [entry, connector, context, options.hold, shown]);
   useLayoutEffect(() => {
     const committed = shownRef.current;
