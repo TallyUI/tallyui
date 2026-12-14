@@ -293,6 +293,80 @@ describe('useStoreSettings', () => {
       }
     });
 
+    it('HB1/HB4: a changed refresh is marked but not adopted until release', async () => {
+      const till = renderTill(vi.fn().mockResolvedValueOnce(settings).mockResolvedValueOnce(settingsB));
+      await waitFor(() => expect(till.ready().settings).toBe(settings));
+      till.rerender(true);
+      await act(async () => till.ready().refresh());
+      expect(till.ready().heldBack).toBe(true);
+      expect(till.ready().settings).toBe(settings);
+      expect(till.adoptStoreSettings.mock.calls).toEqual([[settings]]);
+      till.rerender(false);
+      expect(till.ready().heldBack).toBeUndefined();
+      expect(till.ready().settings).toBe(settingsB);
+      expect(till.adoptStoreSettings.mock.calls).toEqual([[settings], [settingsB]]);
+    });
+
+    it('HB2: a context that requires a choice marks the held settings', async () => {
+      const next = { ...context };
+      const till = renderTill(async (ctx) => {
+        if (ctx === next) throw new StoreSettingsError('choice_required', 'pick a country', choices);
+        return settings;
+      });
+      await waitFor(() => expect(till.ready().settings).toBe(settings));
+      await act(async () => till.rerender(true, next));
+      expect(till.ready().settings).toBe(settings);
+      expect(till.ready().heldBack).toBe(true);
+    });
+
+    it('HB3: an equal refresh does not mark the held settings', async () => {
+      const till = renderTill(vi.fn().mockResolvedValueOnce(settings).mockResolvedValueOnce({ ...settings }));
+      await waitFor(() => expect(till.ready().settings).toBe(settings));
+      till.rerender(true);
+      await act(async () => till.ready().refresh());
+      expect(till.ready().heldBack).toBeUndefined();
+    });
+
+    it('HB5: an unheld refresh never commits heldBack', async () => {
+      const till = renderTill(vi.fn().mockResolvedValueOnce(settings).mockResolvedValueOnce(settingsB));
+      await waitFor(() => expect(till.ready().settings).toBe(settings));
+      await act(async () => till.ready().refresh());
+      expect(till.ready().settings).toBe(settingsB);
+      for (const { store } of till.commits) expect(store).not.toHaveProperty('heldBack');
+    });
+
+    it('HB6: neither a pending refresh nor its failure marks the held settings', async () => {
+      const pending = deferred<void>();
+      const error = new Error('refresh failed');
+      const till = renderTill(vi.fn().mockResolvedValueOnce(settings).mockImplementationOnce(async () => {
+        await pending.promise;
+        throw error;
+      }));
+      await waitFor(() => expect(till.ready().settings).toBe(settings));
+      till.rerender(true);
+      act(() => till.ready().refresh());
+      expect(till.ready().refreshing).toBe(true);
+      expect(till.ready().heldBack).toBeUndefined();
+      await act(async () => pending.resolve());
+      expect(till.ready().refreshError).toBe(error);
+      expect(till.ready().heldBack).toBeUndefined();
+    });
+
+    it('HB7: an unsupported context marks the held settings, but the next pending context does not', async () => {
+      const till = renderTill(async () => settings);
+      await waitFor(() => expect(till.ready().settings).toBe(settings));
+      till.rerender(true);
+      const { connector } = till.commits[0];
+      delete connector.storeSettings;
+      await act(async () => till.rerender(true, { ...context }));
+      expect(till.ready().heldBack).toBe(true);
+      const pending = deferred<StoreSettings>();
+      connector.storeSettings = () => pending.promise;
+      await act(async () => till.rerender(true, { ...context }));
+      expect(till.ready().settings).toBe(settings);
+      expect(till.ready().heldBack).toBeUndefined();
+    });
+
     it('S-H10: an unchanged held render returns the same object', async () => {
       const till = renderTill(vi.fn().mockResolvedValueOnce(settings).mockResolvedValueOnce(settingsB));
       await waitFor(() => expect(till.ready().settings).toBe(settings));
