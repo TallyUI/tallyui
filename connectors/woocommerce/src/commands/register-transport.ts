@@ -1,5 +1,5 @@
 // Woo 23: register commands against WCPOS 2.0.4's routes (API/V2/Sessions_Controller.php:38-56, Closures_Controller.php:215-241).
-import { minorUnitDigits, noResponse, type ApproverCredentials, type CommandResult, type RegisterClosureSubmitPayload, type RegisterCommandEnvelope, type RegisterCommandResult,
+import { COUNT_NOTE_MAX_CODE_POINTS, minorUnitDigits, noResponse, type ApproverCredentials, type CommandResult, type RegisterClosureSubmitPayload, type RegisterCommandEnvelope, type RegisterCommandResult,
   type RegisterMovementRecordPayload, type RegisterMovementVoidPayload, type RegisterSessionOpenPayload,
   type RegisterSessionTransitionPayload, type SyncContext } from '@tallyui/core';
 import { wooThresholdMinor } from '../store-settings';
@@ -132,6 +132,11 @@ export function createWooRegisterTransport(options: WooRegisterTransportOptions)
           || (float.varianceMinor !== undefined && !Number.isSafeInteger(float.varianceMinor)))) {
           return rejected(id, 'invalid_payload', 'A closure opening float must be whole minor units, counted and expected at 0 or more.');
         }
+        const note = p.countNote;
+        if (note !== undefined && (typeof note !== 'string' || note.trim().length === 0 || note.includes('\u0000')
+          || Array.from(note).length > COUNT_NOTE_MAX_CODE_POINTS)) {
+          return rejected(id, 'invalid_payload', `A closure count note must be text of 1 to ${COUNT_NOTE_MAX_CODE_POINTS} characters with no NUL.`);
+        }
         const counting = await post(`sessions/${p.sessionId}/status`, { status: 'counting', at: p.closedAt });
         if (counting.status !== 200 && counting.status !== 409) {
           return answered(counting, (answer) => answer.status === 404 ? rejected(id, 'register_session_unknown', answer.body?.message) : undefined);
@@ -140,11 +145,14 @@ export function createWooRegisterTransport(options: WooRegisterTransportOptions)
           id: p.closureId, session_id: p.sessionId, number: p.number, opened_at: p.openedAt, closed_at: p.closedAt,
           ...(typeof p.businessDay === 'string' && p.businessDay ? { business_day: p.businessDay } : {}),
           software_version: p.softwareVersion,
-          breakdowns: float ? { opening_float: {
-            expected: float.expectedMinor === undefined ? null : wooDecimal(float.expectedMinor, digits),
-            counted: wooDecimal(float.countedMinor, digits),
-            variance: float.varianceMinor === undefined ? null : wooDecimal(float.varianceMinor, digits),
-          } } : {},
+          breakdowns: {
+            ...(float ? { opening_float: {
+              expected: float.expectedMinor === undefined ? null : wooDecimal(float.expectedMinor, digits),
+              counted: wooDecimal(float.countedMinor, digits),
+              variance: float.varianceMinor === undefined ? null : wooDecimal(float.varianceMinor, digits),
+            } } : {}),
+            ...(note === undefined ? {} : { variance_note: note }),
+          },
           till_expected: wooTenders(p.tillExpected, digits), counted: wooTenders(p.counted, digits),
           period_sales_total: decimal(p.periodSalesTotalMinor), period_refunds_total: decimal(p.periodRefundsTotalMinor),
           perpetual_sales_total: decimal(p.perpetualSalesTotalMinor), perpetual_refunds_total: decimal(p.perpetualRefundsTotalMinor),

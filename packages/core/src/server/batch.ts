@@ -126,7 +126,7 @@ export function precheckCommand(envelope: Pick<AnyCommandEnvelope | ValidatedCom
         `register version ${envelope.version} is not supported; this server supports ${supported.register.join(', ')}`,
         { register: Math.max(...supported.register) })
     }
-    return shapeRefusal(envelope.id, registerPayloadErrors(envelope.type, envelope.payload))
+    return shapeRefusal(envelope.id, registerPayloadErrors(envelope.type, envelope.payload, envelope.version))
   }
   const command = envelope as CommandEnvelope<OrderCreatePayload>
   if (!supported.orderCreate.includes(command.version)) {

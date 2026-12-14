@@ -9,7 +9,7 @@ import {
   validAmount,
 } from '@tallyui/pos';
 
-import { useCurrencySymbol, useFormatMoney, useMoneyFormat, minorUnitDigits } from '@tallyui/core';
+import { COUNT_NOTE_MAX_CODE_POINTS, useCurrencySymbol, useFormatMoney, useMoneyFormat, minorUnitDigits } from '@tallyui/core';
 import { cn } from '@tallyui/theme';
 import { useT } from '../i18n';
 import { decimalRows, typeDecimal } from '../input/decimal-entry';
@@ -335,10 +335,12 @@ export function RegisterCount({ register, currency, approve, onPrint, failureTex
           </View>
         )}
         {/* v2's count note, blind or not; the store keeps a blank one as null. */}
+        {/* Caps input at the count note's wire limit (#1218); the till still cuts at 1000 code points before sending. */}
         <Label testID="count-note-label" nativeID="count-note-label">{t('register_count.note')}</Label>
         <Input>
           <Input.Field
             testID="count-note"
+            maxLength={COUNT_NOTE_MAX_CODE_POINTS}
             placeholder={t('register_count.note_placeholder')}
             value={note}
             onChangeText={setNote}

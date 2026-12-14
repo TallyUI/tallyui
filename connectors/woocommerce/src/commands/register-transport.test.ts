@@ -159,6 +159,29 @@ describe('createWooRegisterTransport: register.closure.submit', () => {
     expect(calls[1].body.breakdowns).toStrictEqual({ opening_float: { expected: null, counted: '0.00', variance: null } });
   });
 
+  it('WN1: posts the count note as variance_note with its line feed', async () => {
+    const { calls, transport } = store();
+    await transport.send([{ ...closure({ countNote: 'Till short\nby a euro' }), version: 5 }]);
+    expect(calls[1].body.breakdowns).toStrictEqual({ variance_note: 'Till short\nby a euro' });
+  });
+
+  it('WN2: posts the count note beside the opening float', async () => {
+    const { calls, transport } = store();
+    const openingFloat = { countedMinor: 10000, expectedMinor: 10000, varianceMinor: 0 };
+    await transport.send([{ ...closure({ openingFloat, countNote: 'Till short' }), version: 5 }]);
+    expect(calls[1].body.breakdowns).toStrictEqual({ opening_float: { expected: '100.00', counted: '100.00', variance: '0.00' }, variance_note: 'Till short' });
+  });
+
+  it('WN3: refuses a malformed count note without posting', async () => {
+    const { calls, transport } = store();
+    for (const countNote of [null, 5, '', '  ', 'a\u0000b', 'é'.repeat(1001)]) {
+      expect(await transport.send([{ ...closure({ countNote }), version: 5 }])).toMatchObject({ kind: 'results', results: [{ status: 'rejected', error: {
+        code: 'invalid_payload', message: 'A closure count note must be text of 1 to 1000 characters with no NUL.',
+      } }] });
+    }
+    expect(calls).toStrictEqual([]);
+  });
+
   it('W4: no openingFloat posts breakdowns {}', async () => {
     const { calls, transport } = store();
     await transport.send([closure()]);

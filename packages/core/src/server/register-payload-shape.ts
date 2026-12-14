@@ -1,7 +1,8 @@
+import { COUNT_NOTE_MAX_CODE_POINTS } from './count-note'
 import { isPlainObject, shapeErrors } from './shape-errors'
 
-/** Shape errors before a register command claims a ledger row. Unknown top-level keys are allowed. */
-export function registerPayloadErrors(type: string, payload: unknown): string[] {
+/** Shape errors before a register command claims a ledger row. Unknown top-level keys are allowed. With `version`, a field newer than that version is refused. */
+export function registerPayloadErrors(type: string, payload: unknown, version?: number): string[] {
   const { errors, check, noNul } = shapeErrors()
   if (!isPlainObject(payload)) return ['payload: expected an object']
   const string = (field: string, optional = false) => {
@@ -87,6 +88,13 @@ export function registerPayloadErrors(type: string, payload: unknown): string[] 
           if (expectedMinor !== undefined) check(Number.isSafeInteger(expectedMinor) && (expectedMinor as number) >= 0, 'openingFloat.expectedMinor', 'a safe integer >= 0')
           if (varianceMinor !== undefined) check(Number.isSafeInteger(varianceMinor), 'openingFloat.varianceMinor', 'a safe integer')
         }
+      }
+      if (payload.countNote !== undefined) {
+        check(version === undefined || version >= 5, 'countNote', 'register version 5 or later')
+        const note = payload.countNote
+        check(typeof note === 'string' && note.trim().length > 0 && Array.from(note).length <= COUNT_NOTE_MAX_CODE_POINTS,
+          'countNote', `a non-blank string of at most ${COUNT_NOTE_MAX_CODE_POINTS} code points`)
+        noNul(note, 'countNote')
       }
       for (const field of ['orderIds', 'movementIds']) {
         const value = payload[field]

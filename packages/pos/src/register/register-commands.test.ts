@@ -129,7 +129,7 @@ describe('closureCommand', () => {
     expect(JSON.stringify(command)).toBe(JSON.stringify(closureCommand(closure)));
   });
 
-  it.each([[3, 3], [4, 4], [5, 4]])('carries approval for contract %s at version %s', (registerContract, version) => {
+  it.each([[3, 3], [4, 4], [5, 5]])('carries approval for contract %s at version %s', (registerContract, version) => {
     const command = closureCommand(closure, { registerContract, approval: 'proof' });
     expect(command.version).toBe(version);
     expect(command.payload).toStrictEqual({ ...v1Payload, approvedBy: 'manager', approval: 'proof' });
@@ -210,9 +210,37 @@ describe('closureCommand openingFloat', () => {
     expect(at3.payload).not.toHaveProperty('openingFloat');
     for (const registerContract of [4, 5]) {
       const command = closureCommand(withFloat, { registerContract });
-      expect(command.version).toBe(4);
+      expect(command.version).toBe(registerContract);
       expect(command.payload.openingFloat).toStrictEqual({ countedMinor: 10000, expectedMinor: 10000, varianceMinor: 0 });
     }
+  });
+});
+
+describe('closureCommand countNote', () => {
+  const noted = { ...closure, breakdowns: { ...closure.breakdowns, variance_note: '  Short by\u0000 a euro\n' } };
+
+  it.each([undefined, 0, 1, 2, 3, 4])('CN1: a note does not change the bytes at contract %s', (registerContract) => {
+    const command = closureCommand(noted, { registerContract });
+    expect(command.version).toBe((registerContract ?? 0) >= 3 ? registerContract : 1);
+    expect(JSON.stringify(command)).toBe(JSON.stringify(closureCommand(closure, { registerContract })));
+    expect(command.payload).not.toHaveProperty('countNote');
+  });
+
+  it('CN2: version 5 omits an absent or cleaned-empty note', () => {
+    for (const row of [closure, { ...closure, breakdowns: { ...closure.breakdowns, variance_note: ' \u0007 ' } }]) {
+      const command = closureCommand(row, { registerContract: 5 });
+      expect(command.version).toBe(5);
+      expect(command.payload).not.toHaveProperty('countNote');
+    }
+  });
+
+  it('CN3: version 5 carries the cleaned, capped note immediately before approval', () => {
+    const command = closureCommand(noted, { registerContract: 5, approval: 'proof' });
+    expect(command.version).toBe(5);
+    expect(command.payload.countNote).toBe('Short by a euro');
+    expect(Object.keys(command.payload).slice(-3)).toEqual(['movementIds', 'countNote', 'approval']);
+    const long = { ...closure, breakdowns: { ...closure.breakdowns, variance_note: 'x'.repeat(1200) } };
+    expect(closureCommand(long, { registerContract: 5 }).payload.countNote).toBe('x'.repeat(1000));
   });
 });
 
@@ -222,6 +250,7 @@ describe('register versions', () => {
       sessionOpenCommand(session), sessionOpenCommand(session, { registerContract: 2 }), sessionOpenCommand(session, { registerContract: 3 }),
       closureCommand(closure, {}), closureCommand(closure, { registerContract: 3 }),
       closureCommand(closure, { registerContract: 4 }),
+      closureCommand(closure, { registerContract: 5 }),
     ];
     expect([...new Set(built.map((command) => command.version))].sort((a, b) => a - b)).toEqual([...SUPPORTED_REGISTER_VERSIONS]);
   });
@@ -280,6 +309,24 @@ describe('register command ledger', () => {
     const payload = JSON.parse(JSON.stringify(row.payload));
     if (registerContract === 3) expect(payload).not.toHaveProperty('openingFloat');
     else expect(payload.openingFloat).toStrictEqual({ countedMinor: 10000, expectedMinor: 10000, varianceMinor: 0 });
+  });
+
+  it.each([4, 5])('(L-note) reconciles the note at contract %s without rewriting a queued row on upgrade', async (registerContract) => {
+    const session = await open();
+    const closed = await closeSession(db.register_sessions, session.id, { counted: { cash: 8600 }, approval: 'proof', note: 'Till short' });
+    const saved = await write(closed);
+    await reconcile(undefined, undefined, { registerContract });
+    const row = (await ledger()).find((row) => row.key === `closure.submit:${saved.id}`)!;
+    expect(row.version).toBe(registerContract);
+    const bytes = JSON.stringify(row.payload);
+    if (registerContract === 5) expect(JSON.parse(bytes).countNote).toBe('Till short');
+    else {
+      expect(JSON.parse(bytes)).not.toHaveProperty('countNote');
+      await reconcile(undefined, undefined, { registerContract: 5 });
+      const after = (await ledger()).find((entry) => entry.key === row.key)!;
+      expect(after).toStrictEqual(row);
+      expect(JSON.stringify(after.payload)).toBe(bytes);
+    }
   });
 
   it('a closure queued at contract 2 stays version 1 when the store later says 3', async () => {
