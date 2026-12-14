@@ -47,3 +47,17 @@ test('scrolling a clipped row into view keeps its keyboard actions open', async 
   await page.keyboard.press('Tab');
   await expect(total).toHaveAttribute('aria-expanded', 'true');
 });
+
+test('content getting shorter at the bottom keeps the open strip', async ({ page }) => {
+  const { lines } = await overflowingCart(page);
+  await lines.evaluate((node) => { node.scrollTop = node.scrollHeight; });
+  await page.waitForTimeout(300);
+  const total = page.getByRole('button', { name: /^Edit total of / }).last();
+  await total.click();
+  await expect(total).toHaveAttribute('aria-expanded', 'true');
+  const top = await lines.evaluate((node) => node.scrollTop);
+  await lines.evaluate((node) => { (node.firstElementChild!.firstElementChild as HTMLElement).style.display = 'none'; });
+  await expect.poll(() => lines.evaluate((node) => node.scrollTop)).toBeLessThan(top);
+  await page.waitForTimeout(300);
+  await expect(total).toHaveAttribute('aria-expanded', 'true');
+});

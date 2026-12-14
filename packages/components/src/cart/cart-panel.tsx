@@ -16,7 +16,7 @@ export interface CartPanelProps<T> extends Omit<VStackProps, 'children'> {
   header?: ReactNode;
   /** Content after the lines, inside the scrolling region (e.g. discount chips); shown even with no lines, so it isn't hidden by an empty cart */
   afterItems?: ReactNode;
-  /** Called when the lines' scrolling region scrolls vertically (e.g. to put away an open line strip) */
+  /** Called when the person scrolls the lines' region vertically (e.g. to put away an open line strip); not when shorter content or a taller region pulls the offset back to the bottom edge */
   onLinesScroll?: () => void;
   /** Footer slot (e.g. totals, checkout button) */
   footer?: ReactNode;
@@ -77,8 +77,13 @@ export function CartPanel<T>({
       {draws(header) ? <View className="border-b border-border px-3 py-2">{header}</View> : null}
 
       <ScrollView className="flex-1 min-h-0" contentContainerClassName="flex-grow" scrollEventThrottle={onLinesScroll && 16}
-        onScroll={onLinesScroll && (({ nativeEvent: { contentOffset: { y } } }) => {
-          if (y !== lastY.current) { lastY.current = y; onLinesScroll(); }
+        onScroll={onLinesScroll && (({ nativeEvent: { contentOffset: { y }, contentSize: { height }, layoutMeasurement: { height: viewHeight } } }) => {
+          if (y !== lastY.current) {
+            // Shorter content or a taller region pulls the offset back to the bottom edge; that is not the person scrolling (#2402).
+            const clamped = height > viewHeight && y < lastY.current && y >= height - viewHeight - 1;
+            lastY.current = y;
+            if (!clamped) onLinesScroll();
+          }
         })}>
         {pulseKey ? <MotionRows items={items} keyOf={keyExtractor ?? defaultKey} pulseKey={pulseKey} identity={identity}
           renderItem={renderItem} empty={draws(emptyState) ? emptyState : null} /> : hasItems

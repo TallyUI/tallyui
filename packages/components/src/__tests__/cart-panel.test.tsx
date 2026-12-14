@@ -31,6 +31,34 @@ describe('CartPanel', () => {
     } finally { vi.useRealTimers(); }
   });
 
+  function checkScrolls(events: [scrollHeight: number, scrollTop: number, calls: number][]) {
+    vi.useFakeTimers();
+    try {
+      const onLinesScroll = vi.fn();
+      render(<CartPanel testID="panel" items={items} renderItem={(item) => <Text>{item.name}</Text>} onLinesScroll={onLinesScroll} />);
+      const lines = screen.getByTestId('panel').firstElementChild!;
+      Object.defineProperty(lines, 'offsetHeight', { configurable: true, value: 100 });
+      for (const [scrollHeight, scrollTop, calls] of events) {
+        Object.defineProperty(lines, 'scrollHeight', { configurable: true, value: scrollHeight });
+        fireEvent.scroll(lines, { target: { scrollTop } });
+        expect(onLinesScroll).toHaveBeenCalledTimes(calls);
+        vi.advanceTimersByTime(16);
+      }
+    } finally { vi.useRealTimers(); }
+  }
+
+  it('does not call onLinesScroll when shorter content pulls the offset back to the bottom edge', () => {
+    checkScrolls([[500, 400, 1], [450, 350, 1], [420, 320, 1]]);
+  });
+
+  it('still calls onLinesScroll when the person scrolls up from the bottom edge or down to it', () => {
+    checkScrolls([[500, 400, 1], [500, 250, 2], [500, 400, 3]]);
+  });
+
+  it('still calls onLinesScroll when the person scrolls up while content shrinks, away from the edge', () => {
+    checkScrolls([[500, 400, 1], [450, 100, 2]]);
+  });
+
   it('keeps rendering the items when scrolled without onLinesScroll', () => {
     render(<CartPanel testID="panel" items={items} renderItem={(item) => <Text>{item.name}</Text>} />);
     fireEvent.scroll(screen.getByTestId('panel').firstElementChild!, { target: { scrollTop: 40 } });
