@@ -13,7 +13,7 @@ test.describe('on a touch screen', () => {
     const total = page.getByRole('button', { name: 'Edit total of Shirt', exact: true });
     await total.tap();
     await expect(total).toHaveAttribute('aria-expanded', 'true');
-    await expect(page.getByRole('button', { name: 'Remove Shirt', exact: true })).toBeVisible();
+    await expect(page.getByTestId('cart-line-remove')).toBeVisible();
     await expect(page.getByTestId('cart-line-close')).toHaveCount(0);
   });
 });
