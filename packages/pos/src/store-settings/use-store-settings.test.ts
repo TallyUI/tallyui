@@ -367,6 +367,29 @@ describe('useStoreSettings', () => {
       expect(till.ready().heldBack).toBeUndefined();
     });
 
+    it('HB8: a changed choice marks equal settings as held back', async () => {
+      const firstChoice = { country: 'de' };
+      const nextChoice = { country: 'fr' };
+      const next = { ...context };
+      const adoptStoreSettings = vi.fn<(value: StoreSettings) => void>();
+      const connector = { ...fakeConnector(async (ctx) => ctx === next ? { ...settings } : settings), adoptStoreSettings };
+      const { result, rerender } = renderHook(
+        ({ ctx, hold }) => useStoreSettings({
+          connector, context: ctx, hold, loadChoice: () => ctx === next ? nextChoice : firstChoice, saveChoice: vi.fn(),
+        }),
+        { initialProps: { ctx: context, hold: false } },
+      );
+      await waitFor(() => expect(result.current).toMatchObject({ state: 'ready', choice: firstChoice }));
+      rerender({ ctx: context, hold: true });
+      await act(async () => rerender({ ctx: next, hold: true }));
+      expect(result.current).toMatchObject({ state: 'ready', heldBack: true });
+      if (result.current.state !== 'ready') throw new Error('Expected ready');
+      expect(result.current.choice).toEqual(firstChoice);
+      expect(result.current.settings).toBe(settings);
+      expect(adoptStoreSettings).toHaveBeenCalledTimes(1);
+      expect(adoptStoreSettings.mock.calls[0][0]).toBe(settings);
+    });
+
     it('S-H10: an unchanged held render returns the same object', async () => {
       const till = renderTill(vi.fn().mockResolvedValueOnce(settings).mockResolvedValueOnce(settingsB));
       await waitFor(() => expect(till.ready().settings).toBe(settings));
