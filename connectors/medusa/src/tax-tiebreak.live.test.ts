@@ -12,7 +12,11 @@ describe.skipIf(!baseUrl || !email || !password)('live Medusa tax rate ties', ()
     const url = baseUrl!;
     const { token } = await medusaAdminUserAuth.signIn!(url, { email: email!, password: password! });
     const context = { connectorId: 'medusa', baseUrl: url, headers: medusaAdminUserAuth.getHeaders({ token }) };
-    const settings0 = await medusaStoreSettings(context, { country: 'de' });
+    const response = await fetch(`${url}/admin/regions?limit=100&fields=id,*countries`, { headers: context.headers });
+    expect(response.ok).toBe(true);
+    const { regions: storeRegions }: { regions: { id: string; countries: { iso_2: string }[] }[] } = await response.json();
+    const regionId = storeRegions.find((region) => region.countries.some((country) => country.iso_2.toLowerCase() === 'de'))!.id;
+    const settings0 = await medusaStoreSettings(context, { region: regionId, country: 'de' });
     const { region_id, publishable_key } = settings0.pricingContext!;
     const storeHeaders = { 'x-publishable-api-key': publishable_key!, 'Content-Type': 'application/json' };
 
@@ -35,7 +39,7 @@ describe.skipIf(!baseUrl || !email || !password)('live Medusa tax rate ties', ()
         created.push((await response.json()).tax_rate.id);
       }
 
-      const settings = await medusaStoreSettings(context, { country: 'de' });
+      const settings = await medusaStoreSettings(context, { region: regionId, country: 'de' });
       const index = createTaxOverrideIndex();
       index.hydrate(settings);
       const key = index.getTaxClass({ id: product.id, type_id: product.type_id } as MedusaProductDocument);
