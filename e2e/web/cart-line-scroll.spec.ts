@@ -51,6 +51,8 @@ test('scrolling a clipped row into view keeps its keyboard actions open', async 
 test('the lines shrinking until they fit keeps the open strip', async ({ page }) => {
   const { lines } = await overflowingCart(page);
   const total = page.getByRole('button', { name: 'Edit total of Mug', exact: true });
+  await lines.evaluate((node) => { node.scrollTop = node.scrollHeight; });
+  await page.waitForTimeout(300);
   await total.scrollIntoViewIfNeeded();
   await page.waitForTimeout(300);
   const top = await lines.evaluate((node) => node.scrollTop);
