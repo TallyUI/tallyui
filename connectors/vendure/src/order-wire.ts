@@ -1,4 +1,4 @@
-import { minorUnitDigits, type AnyCommandEnvelope, type CommandResult, type CommandWarning, type OrderCreatePayload } from '@tallyui/core';
+import { minorUnitDigits, type AnyCommandEnvelope, type CommandResult, type CommandWarning, type OrderCreatePayload, type OrderUpdatePayload } from '@tallyui/core';
 import { vendureIsoMinor } from './money-precision';
 
 export class VendureOrderPrecisionError extends Error {
@@ -11,7 +11,8 @@ function orderExponent(precision: number, currency: string): number {
   return !currency || currency === 'XXX' ? precision : minorUnitDigits(currency);
 }
 
-export function vendureOrderCreateToStore(payload: OrderCreatePayload, { precision }: { precision: number }): OrderCreatePayload {
+/** Converts an order.create or order.update payload to exact store money units. */
+export function vendureOrderCreateToStore<P extends OrderCreatePayload | OrderUpdatePayload>(payload: P, { precision }: { precision: number }): P {
   const { currency } = payload;
   const exponent = orderExponent(precision, currency);
   if (precision === exponent) return payload;
@@ -103,18 +104,21 @@ export function vendureOrderCreateResultToIso(result: CommandResult, { precision
   return mapped;
 }
 
+/** Sends order.create or order.update in store money units and maps results back to ISO. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- preserve the caller's transport signature without depending on pos
 export function createVendureOrderTransport<T extends { send(batch: any[], context?: any): Promise<any> }>(transport: T, options: { precision: number }): T {
   orderExponent(options.precision, '');
   return { ...transport, async send(batch: AnyCommandEnvelope[], context?: unknown) {
     const toSend: AnyCommandEnvelope[] = [], localRejections: CommandResult[] = [];
+    const sentIndex: number[] = [];
     const currencies = new Map<string, string>();
-    for (const envelope of batch) {
-      if (envelope.type !== 'order.create') { toSend.push(envelope); continue; }
-      const payload = envelope.payload as OrderCreatePayload;
+    for (const [index, envelope] of batch.entries()) {
+      if (envelope.type !== 'order.create' && envelope.type !== 'order.update') { toSend.push(envelope); sentIndex.push(index); continue; }
+      const payload = envelope.payload as OrderCreatePayload | OrderUpdatePayload;
       try {
         const converted = vendureOrderCreateToStore(payload, options);
         toSend.push(converted === payload ? envelope : { ...envelope, payload: converted });
+        sentIndex.push(index);
         currencies.set(envelope.id, payload.currency);
       } catch (error) {
         if (!(error instanceof VendureOrderPrecisionError)) throw error;
@@ -123,6 +127,11 @@ export function createVendureOrderTransport<T extends { send(batch: any[], conte
     }
     if (!toSend.length) return { kind: 'results', results: localRejections };
     const outcome = await transport.send(toSend, context);
+    if (outcome.kind === 'refused' && typeof outcome.reason === 'string') {
+      const match = /^Invalid commands\[(\d+)\]\.version$/.exec(outcome.reason);
+      const index = match ? sentIndex[Number(match[1])] : undefined;
+      if (index !== undefined) return { ...outcome, reason: `Invalid commands[${index}].version` };
+    }
     if (outcome.kind !== 'results') return outcome;
     const mapped = outcome.results.map((result: CommandResult) => {
       const currency = currencies.get(result.id);

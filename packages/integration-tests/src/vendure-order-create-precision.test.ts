@@ -6,9 +6,9 @@ import { createRxDatabase } from 'rxdb';
 import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
 import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
 import { createVendureConnector, createVendureOrderTransport } from '@tallyui/connector-vendure';
-import type { OrderCreateEnvelope } from '@tallyui/core';
+import type { OrderCreateEnvelope, OrderUpdateEnvelope } from '@tallyui/core';
 import { readFresh } from '@tallyui/core/rxdb';
-import { createOrderBuilder, finalizeOrder, toOrderCreateEnvelope } from '@tallyui/pos';
+import { createOrderBuilder, finalizeOrder, toOrderCreateEnvelope, toOrderUpdateEnvelope } from '@tallyui/pos';
 import { createOrderOutbox } from '@tallyui/pos/outbox/order-outbox';
 import { addPosOrderCollection } from '@tallyui/pos/pos-order/open';
 import type { PosOrder } from '@tallyui/pos/pos-order/types';
@@ -67,4 +67,21 @@ it('rejects an inexact sale on the till, retaining its original ISO amounts', as
       expect(stored.payments).toStrictEqual(order.payments);
     } finally { outbox.stop(); }
   } finally { await db.remove(); }
+});
+
+it('sends a reopened EUR sale in precision-3 store units and keeps its ISO display', async () => {
+  const traits = createVendureConnector({ pricesIncludeTax: true, moneyPrecision: 3 }).traits.product;
+  const [price] = traits.getPrices({ id: 'p', name: 'Item', variants: [{ id: 'v', sku: 'S', priceWithTax: 15431, currencyCode: 'EUR', enabled: true }] } as never);
+  const builder = createOrderBuilder({ currency: 'EUR', taxContext: { getTaxRatePpm: () => 0, pricesIncludeTax: true } });
+  builder.addLine({ productId: 'p', name: 'Item', unitPrice: price });
+  builder.addPayment({ method: 'external', methodId: 'card', amountMinor: 1543 });
+  const order = finalizeOrder(builder.getSnapshot(), { registerId: 'r', cashierRef: 'c', capabilities });
+  const envelope = toOrderUpdateEnvelope({ ...order, storeOrderId: 'store', baseRevision: 'r1' }, 'device', 1, { maxVersion: 11 });
+  const send = vi.fn(async (_batch: OrderUpdateEnvelope[]) => ({ kind: 'results', results: [] }));
+  await createVendureOrderTransport({ send }, { precision: 3 }).send([envelope]);
+  const [sent] = send.mock.calls[0][0];
+  expect(sent.payload.lines[0].unitPriceMinor).toBe(15430);
+  expect(sent.payload.payments[0].amountMinor).toBe(15430);
+  expect(sent.payload.orderId).toBe('store');
+  expect(sent.payload.display).toMatchObject({ exponent: 2, totalMinor: 1543 });
 });
