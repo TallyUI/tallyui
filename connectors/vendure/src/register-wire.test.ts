@@ -1,0 +1,76 @@
+import { expect, it, vi } from 'vitest';
+import { createVendureRegisterTransport } from './index';
+
+const active = { register: 6, moneyUnits: 'store' } as const;
+const results = (...rows: object[]) => ({ kind: 'results', results: rows });
+function setup(currency: string | undefined, precision: number, outcome: object = results(), capabilities: Parameters<typeof createVendureRegisterTransport>[1]['capabilities'] = () => active) {
+  const send = vi.fn<(batch: object[], context?: unknown) => Promise<object>>().mockResolvedValue(outcome);
+  return { send, wire: createVendureRegisterTransport({ send }, { precision, currency, capabilities }) };
+}
+const envelope = (type: string, payload: object, version = 1) => ({ id: type, type: `register.${type}`, version, payload });
+const batch = (unit: number, version = 1) => [
+  envelope('session.open', { sessionId: 's', countedFloatMinor: unit, expectedFloatMinor: 2 * unit, openingVarianceMinor: -unit }, version),
+  envelope('session.transition', { counted: { cash: unit, card: 2 * unit } }, version),
+  envelope('movement.record', { amountMinor: unit }, version), envelope('movement.void', { voids: 'm' }, version),
+  envelope('closure.submit', { sessionId: 's', countNote: 'note', approval: 'proof', orderIds: ['o'], tillExpected: { cash: unit }, counted: { cash: 2 * unit },
+    periodSalesTotalMinor: unit, periodRefundsTotalMinor: -unit, perpetualSalesTotalMinor: 3 * unit, perpetualRefundsTotalMinor: -2 * unit,
+    unsyncedTotalMinor: unit, openingFloat: { countedMinor: unit, expectedMinor: 2 * unit, varianceMinor: -unit } }, version),
+];
+it.each([[undefined, 2, undefined], ['JPY', 2, { register: 6 }], ['JPY', 2, { ...active, register: 5 }], ['EUR', 2, active], ['KWD', 3, active]] as const)(
+  'passes %s p%i through by identity for %j', async (currency, precision, caps) => {
+    const outcome = results(), input = batch(10), context = {}, { wire, send } = setup(currency, precision, outcome, () => caps);
+    expect(await wire.send(input, context)).toBe(outcome);
+    expect(send.mock.calls[0][0]).toBe(input); expect(send.mock.calls[0][1]).toBe(context);
+  });
+it.each([2, 3].flatMap(precision => [undefined, '', 'eur', 'XXX', 'EURO'].map(currency => ({ precision, currency }))))(
+  'refuses unknown $currency before comparing precision $precision', async ({ currency, precision }) => {
+    const { wire, send } = setup(currency, precision);
+    expect(await wire.send(batch(10))).toEqual({ kind: 'refused', status: 0, reason: 'vendure_currency_unknown' });
+    expect(send).not.toHaveBeenCalled();
+  });
+it.each([['JPY', 2, 1000], ['EUR', 3, 100], ['KWD', 2, 1]] as const)('sends exact %s p%i register amounts', async (currency, precision, unit) => {
+  const { wire, send } = setup(currency, precision), other = { type: 'order.create', id: 'order', version: 2, payload: {} };
+  await wire.send([...batch(10), other]);
+  expect(send.mock.calls[0][0]).toStrictEqual([...batch(unit, 6), other]); expect(send.mock.calls[0][0][5]).toBe(other);
+});
+it.each([['KWD', 11, true], ['KWD', 11, false], ['JPY', Number.MAX_SAFE_INTEGER, false]] as const)(
+  '%s refuses movement %i and stops the ledger (prefix %s)', async (currency, amountMinor, prefix) => {
+    const [open, , movement, , closure] = batch(10), register = { session: { openingFloatMinor: 10 } };
+    const { wire, send } = setup(currency, 2, results({ id: open.id, status: 'applied', register }));
+    const message = currency === 'KWD' ? 'This store keeps KWD money to 2 decimal places; amountMinor (11) cannot be sent exactly' : "amountMinor is too large to send in this store's money units";
+    const rejected = { id: movement.id, status: 'rejected', error: { code: 'store_precision', message, data: { field: 'amountMinor' } } };
+    expect(await wire.send([...(prefix ? [open] : []), { ...movement, payload: { amountMinor } }, closure])).toStrictEqual(
+      results(...(prefix ? [{ id: open.id, status: 'applied', register: { session: { openingFloatMinor: 100 } } }] : []), rejected));
+    if (prefix) expect(send.mock.calls).toEqual([[[batch(1, 6)[0]], undefined]]); else expect(send).not.toHaveBeenCalled();
+  });
+const figures = (cash: number, openingFloatMinor: number, sales: number, refunds: number, expected: number, variance: number) => ({
+  session: { id: 's', expected: { cash }, openingFloatMinor, salesCount: 7 }, counters: { lastClosureNumber: 7, perpetualSalesTotalMinor: sales, perpetualRefundsTotalMinor: refunds },
+  closure: { id: 'c', expected: { cash: expected }, variance: { cash: variance } },
+});
+const applied = (register: object) => ({ id: 'session.open', status: 'applied', register });
+it('rounds register figures half away from zero without changing other fields', async () => {
+  const { wire } = setup('JPY', 2, results(applied(figures(19950, 1000050, 10049, -50, 150, -50))));
+  expect(await wire.send(batch(10))).toStrictEqual(results(applied(figures(200, 10001, 100, -1, 2, -1))));
+});
+const failure = (status: string, code: string, data?: object) => ({ id: 'session.open', status, error: { code, message: 'detail', ...(data ? { data } : {}) } });
+it.each([['EUR', 3, 10005, 1000, 'rejected'], ['EUR', 3, 10005, 1000, 'duplicate'], ['JPY', 2, 10049, 100, 'rejected'],
+  ['JPY', 2, 0, 0, 'rejected'], ['KWD', 2, 5, 50, 'rejected'], ['KWD', 2, Number.MAX_SAFE_INTEGER, undefined, 'duplicate'],
+  ['EUR', 3, -1, undefined, 'rejected']] as const)('bounds %s p%i threshold %i to %s on %s', async (currency, precision, raw, bound, status) => {
+  const approval = (data?: object) => failure(status, 'register_approval_required', data);
+  const { wire } = setup(currency, precision, results(approval({ thresholdMinor: raw, variance: { cash: 10010 } })));
+  expect(await wire.send(batch(10))).toStrictEqual(results(approval(bound === undefined ? undefined : { thresholdMinor: bound,
+    variance: { cash: currency === 'EUR' ? 1001 : currency === 'JPY' ? 100 : 100100 } })));
+});
+it('converts only the money counters in a closure-number refusal', async () => {
+  const invalid = (sales: number, refunds: number) => failure('rejected', 'register_closure_number_invalid', { counters: {
+    lastClosureNumber: 7, perpetualSalesTotalMinor: sales, perpetualRefundsTotalMinor: refunds } });
+  expect(await setup('JPY', 2, results(invalid(10049, 150))).wire.send(batch(10))).toStrictEqual(results(invalid(100, 2)));
+});
+it.each([failure('rejected', 'other', { x: 19950 }), applied({ session: { openingFloatMinor: 1.5 } }),
+  { ...applied({ session: { openingFloatMinor: 150 } }), id: 'not-sent' }])('preserves unchanged result %j', async row => {
+  const outcome = await setup('JPY', 2, results(row)).wire.send(batch(10));
+  expect((outcome as ReturnType<typeof results>).results[0]).toBe(row);
+});
+it.each(['retry', 'refused', 'unauthorized'])('returns %s by identity', async kind => {
+  const outcome = { kind }; expect(await setup('JPY', 2, outcome).wire.send(batch(10))).toBe(outcome);
+});

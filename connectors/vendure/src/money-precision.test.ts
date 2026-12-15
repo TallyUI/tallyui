@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { checkVendureChannelCurrency, checkVendureCurrencyPrecision, vendureChannelCurrency, VendureChannelCurrencyError, VendureCurrencyPrecisionError } from './index';
 import { checkVendureMoneyPrecision, createVendureConnector, toIsoMinor, toVendureStoreOrder, VendureMoneyPrecisionError, vendureMoneyPrecision } from './index';
 
 describe('toIsoMinor', () => {
@@ -29,6 +30,29 @@ describe('Vendure store money precision', () => {
     const context = settings({ moneyStrategyPrecision: 3 });
     await expect(vendureMoneyPrecision(context)).resolves.toBe(3);
     expect(JSON.parse(context.fetch.mock.calls[0][1]!.body as string).query).toContain('moneyStrategyPrecision');
+  });
+
+  it.each(['EUR', undefined, '', 'eur'])('reads only an uppercase channel currency: %s', async defaultCurrencyCode => {
+    const context = settings(null);
+    context.fetch.mockResolvedValue(Response.json({ data: { activeChannel: { defaultCurrencyCode } } }));
+    const code = vendureChannelCurrency(context);
+    if (defaultCurrencyCode === 'EUR') await expect(code).resolves.toBe('EUR');
+    else await expect(code).rejects.toThrow('Vendure sent an unexpected channel currency');
+    expect(JSON.parse(context.fetch.mock.calls[0][1]!.body as string).query).toBe('query { activeChannel { defaultCurrencyCode } }');
+  });
+  it('refuses a currency that needs more digits than the store keeps', () => {
+    const check = () => checkVendureCurrencyPrecision('KWD', 2);
+    expect(check).toThrow(VendureCurrencyPrecisionError);
+    expect(check).toThrow("This store keeps KWD to 2 decimal places; KWD needs 3. Set the store's money precision to 3.");
+  });
+  it.each([['KWD', 3], ['EUR', 2], ['JPY', 2]] as const)('accepts %s at precision %i', (currency, precision) => {
+    expect(() => checkVendureCurrencyPrecision(currency, precision)).not.toThrow();
+  });
+  it('refuses a changed channel currency', () => {
+    expect(() => checkVendureChannelCurrency('EUR', 'EUR')).not.toThrow();
+    const check = () => checkVendureChannelCurrency('EUR', 'USD');
+    expect(check).toThrow(VendureChannelCurrencyError);
+    expect(check).toThrow(expect.objectContaining({ stored: 'EUR', live: 'USD', message: 'This Vendure channel now uses USD instead of EUR. Sync is stopped so money is not misread: sign in to the store again.' }));
   });
 
   it.each([{}, { moneyStrategyPrecision: null }, null])('defaults an absent precision to two', async (config) => {

@@ -34,3 +34,26 @@ export class VendureMoneyPrecisionError extends Error {
 export function checkVendureMoneyPrecision(stored: number, live: number): void {
   if (stored !== live) throw new VendureMoneyPrecisionError(stored, live);
 }
+
+export async function vendureChannelCurrency(context: SyncContext): Promise<string> {
+  const response = await gql(context, 'query { activeChannel { defaultCurrencyCode } }');
+  const code = response.data?.activeChannel?.defaultCurrencyCode;
+  if (typeof code !== 'string' || !/^[A-Z]{3}$/.test(code)) throw new Error('Vendure sent an unexpected channel currency');
+  return code;
+}
+export class VendureCurrencyPrecisionError extends Error {
+  name = 'VendureCurrencyPrecisionError';
+}
+export function checkVendureCurrencyPrecision(currency: string, precision: number): void {
+  const exponent = minorUnitDigits(currency);
+  if (exponent > precision) throw new VendureCurrencyPrecisionError(`This store keeps ${currency} to ${precision} decimal places; ${currency} needs ${exponent}. Set the store's money precision to ${exponent}.`);
+}
+export class VendureChannelCurrencyError extends Error {
+  name = 'VendureChannelCurrencyError';
+  constructor(readonly stored: string, readonly live: string) {
+    super(`This Vendure channel now uses ${live} instead of ${stored}. Sync is stopped so money is not misread: sign in to the store again.`);
+  }
+}
+export function checkVendureChannelCurrency(stored: string, live: string): void {
+  if (stored !== live) throw new VendureChannelCurrencyError(stored, live);
+}
