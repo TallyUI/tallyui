@@ -116,4 +116,20 @@ describe('Woo order.create 16', () => {
     expect(pushes).toHaveLength(2);
     expect(pushes[1].body).toStrictEqual(pushes[0].body);
   });
+
+  it('T10: a part-quantity custom line carries its virtual and downloadable facts at 16 (ADR-091)', async () => {
+    const { calls, transport } = store({ total: '7.50' });
+    const createdAt = '2026-10-06T10:00:00.000Z';
+    const envelope: OrderCreateEnvelope = { id: uuid(1), type: 'order.create', version: 16, createdAt, deviceId: uuid(2), attempt: 1,
+      payload: { clientOrderId: uuid(3), createdAt, currency: 'EUR', pricesIncludeTax: false, subtotalMinor: 750, taxMinor: 0, totalMinor: 750,
+        payments: [{ clientPaymentId: uuid(5), method: 'cash', amountMinor: 750 }],
+        lines: [{ clientLineId: uuid(4), quantity: 1.5, unitPriceMinor: 500,
+          custom: { name: 'Gift card', taxStatus: 'taxable', virtual: true, downloadable: true } }] } };
+    expect(await transport.send([envelope])).toStrictEqual({ kind: 'results', results: [{ id: envelope.id, status: 'applied',
+      serverRefs: { orderId: '115', displayId: '115', totalMinor: 750 } }] });
+    const line = calls.find(call => call.path === 'push/orders')?.body.payload.line_items[0];
+    expect(line).toMatchObject({ quantity: 1.5, subtotal: '7.50', total: '7.50' });
+    expect(line.meta_data[0].key).toBe('_woocommerce_pos_data');
+    expect(line.meta_data[0].value).toBe('{"price":"5.00","regular_price":"5.00","tax_status":"taxable","virtual":true,"downloadable":true}');
+  });
 });
