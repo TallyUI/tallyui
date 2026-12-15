@@ -1,9 +1,11 @@
 import { ORDER_CUSTOM_LINE_SKU_MAX, ORDER_LINE_SKU_MAX, ORDER_META_KEY_MAX, ORDER_META_MAX, ORDER_NAME_MAX, ORDER_NOTE_MAX, ORDER_TAX_EXEMPT_CERTIFICATE_MAX, ORDER_TAX_EXEMPT_REASON_MAX, ORDER_TAX_ID_TYPE_MAX, ORDER_TAX_ID_VALUE_MAX, ORDER_TAX_IDS_MAX } from '../commands'
+import { isWireQuantity } from '../quantity'
 
 /** Shape errors of an order.create payload, e.g. ['lines: expected a non-empty array',
  * 'payments[0].method: expected a string']; [] when the shape is valid, at most ten. Checks
  * presence, types, the `customerId` (64) and `sessionId` (36) bounds, and U+0000 in any string;
- * numbers are finite numbers, and value ranges are the planner's job. A plugin runs it before its
+ * numbers are finite numbers. A fractional line quantity must be a wire quantity (isWireQuantity, ADR-091);
+ * whole-number ranges are still the planner's job. A plugin runs it before its
  * replay lookup; every other length bound is payloadBoundErrors', after that lookup. The NUL check
  * runs last, so the earlier checks' errors keep their order. */
 export function payloadShapeErrors(payload: unknown): string[] {
@@ -49,7 +51,14 @@ export function payloadShapeErrors(payload: unknown): string[] {
       if (isLines && item.taxInclusive !== undefined) {
         check(typeof item.taxInclusive === 'boolean', `${path}.taxInclusive`, 'a boolean')
       }
-      for (const key of isLines ? ['quantity', 'unitPriceMinor'] : ['amountMinor']) number(item[key], `${path}.${key}`)
+      if (isLines) {
+        const { quantity } = item
+        number(quantity, `${path}.quantity`)
+        if (typeof quantity === 'number' && Number.isFinite(quantity) && !Number.isInteger(quantity)) {
+          check(isWireQuantity(quantity), `${path}.quantity`, 'a positive number of at most six decimal places below 2^33')
+        }
+        number(item.unitPriceMinor, `${path}.unitPriceMinor`)
+      } else number(item.amountMinor, `${path}.amountMinor`)
       if (!isLines) {
         for (const key of ['tenderedMinor', 'changeMinor']) {
           if (item[key] !== undefined) number(item[key], `${path}.${key}`)

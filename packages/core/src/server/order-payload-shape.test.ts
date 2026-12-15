@@ -35,9 +35,27 @@ it.each([undefined, null, {}, { email: '' }])('accepts optional customer %j', cu
 it('leaves value rules to the planner and accepts absent optional fields and empty payments', () => {
   expect(payloadShapeErrors({
     ...payload, createdAt: '', currency: '', subtotalMinor: -1, taxMinor: 0.5, totalMinor: Number.MAX_VALUE,
-    lines: [{ clientLineId: '', variantId: '', quantity: -0.5, unitPriceMinor: -1 }], payments: [],
+    lines: [{ clientLineId: '', variantId: '', quantity: -1, unitPriceMinor: -1 }], payments: [],
   })).toEqual([])
   expect(payloadShapeErrors({ ...payload, payments: [{ clientPaymentId: '', method: 'custom', amountMinor: -1 }] })).toEqual([])
+})
+
+const quantityErrors = (quantity: unknown) => payloadShapeErrors({ ...payload, lines: [{ ...payload.lines[0], quantity }] })
+
+it.each([-0.5, 1e-13, 1e-7, 0.1 + 0.2, 1.0000001, 5000000000.0000105, 2 ** 33 + 0.5])('rejects non-wire fraction %s', quantity => {
+  expect(quantityErrors(quantity)).toEqual(['lines[0].quantity: expected a positive number of at most six decimal places below 2^33'])
+})
+
+it.each([0.000001, 0.3, 1.5, 8589934591.5])('accepts wire fraction %s', quantity => {
+  expect(quantityErrors(quantity)).toEqual([])
+})
+
+it.each([0, -1, 2 ** 40, 2 ** 53])('leaves whole quantity %s to the planner', quantity => {
+  expect(quantityErrors(quantity)).toEqual([])
+})
+
+it.each(['1', NaN, Infinity])('requires a finite number instead of %s', quantity => {
+  expect(quantityErrors(quantity)).toEqual(['lines[0].quantity: expected a finite number'])
 })
 
 it.each([undefined, null, [], 'payload', 1, true])('rejects non-object payload %j', value => {
