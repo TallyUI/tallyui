@@ -203,6 +203,7 @@ export function precheckCommand(envelope: Pick<AnyCommandEnvelope | ValidatedCom
     : command.version < 12 && v12Fields.length ? v12Fields.map(field => `${field} requires version 12`).join('; ')
     : command.version < 13 && payload.taxExemptReason !== undefined ? 'taxExemptReason requires version 13'
     : command.version < 14 && v14Fields.length ? v14Fields.map(field => `${field} requires version 14`).join('; ')
+    : command.version < 15 && payload.cashierCheckId !== undefined ? 'cashierCheckId requires version 15'
     : command.version >= 9 && couponsWithoutLines.length ? 'version 9 requires coupons[].lines'
     : command.version === 8 && payload.taxAddress === undefined ? 'version 8 requires taxAddress'
     : command.version >= 9 && command.version < 11 && payload.taxAddress === undefined && (payload.customer?.billing !== undefined || payload.customer?.shipping !== undefined)

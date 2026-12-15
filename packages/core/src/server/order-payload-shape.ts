@@ -141,6 +141,7 @@ export function payloadShapeErrors(payload: unknown): string[] {
   for (const field of ['registerId', 'cashierRef', 'locationId']) {
     if (payload[field] !== undefined) check(typeof payload[field] === 'string', field, 'a string')
   }
+  if (payload.cashierCheckId !== undefined) check(typeof payload.cashierCheckId === 'string' && payload.cashierCheckId.length > 0, 'cashierCheckId', 'a non-empty string')
   if (payload.note !== undefined) check(typeof payload.note === 'string' && payload.note.length > 0, 'note', 'a non-empty string')
   for (const field of ['fees', 'shipping', 'lines']) {
     const items = payload[field]
@@ -323,7 +324,7 @@ function payloadStrings(payload: Record<string, unknown>): Array<[string, string
   const found: Array<[unknown, string, number | undefined]> = []
   const object = (value: unknown): value is Record<string, unknown> =>
     typeof value === 'object' && value !== null && !Array.isArray(value)
-  for (const field of ['clientOrderId', 'createdAt', 'currency', 'registerId', 'cashierRef', 'locationId']) found.push([payload[field], field, 255])
+  for (const field of ['clientOrderId', 'createdAt', 'currency', 'registerId', 'cashierRef', 'cashierCheckId', 'locationId']) found.push([payload[field], field, 255])
   found.push([payload.note, 'note', ORDER_NOTE_MAX])
   if (object(payload.taxExemptReason)) found.push([payload.taxExemptReason.text, 'taxExemptReason.text', ORDER_TAX_EXEMPT_REASON_MAX],
     [payload.taxExemptReason.certificateId, 'taxExemptReason.certificateId', ORDER_TAX_EXEMPT_CERTIFICATE_MAX])

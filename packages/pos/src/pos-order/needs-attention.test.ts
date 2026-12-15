@@ -68,6 +68,16 @@ describe('needsAttention', () => {
     expect(needsAttention([unknown, taxed])).toEqual([taxed]);
   });
 
+  const cashierWarning = { code: 'cashier_check_refused', cashierCheckId: 'chk_1', reason: 'expired' } as const;
+  it('does not flag an applied sale for a refused cashier check alone', () => {
+    expect(needsAttention([{ ...sale(), syncStatus: 'applied', warnings: [cashierWarning] }])).toEqual([]);
+  });
+
+  it('still flags an applied sale with customer_ignored alongside a refused cashier check', () => {
+    const order: PosOrder = { ...sale(), syncStatus: 'applied', warnings: [cashierWarning, { code: 'customer_ignored', customerId: 'c1' }] };
+    expect(needsAttention([order])).toEqual([order]);
+  });
+
   it('does not flag register_session_unknown alone, but flags it with insufficient_stock', () => {
     const base = sale();
     const waiting: PosOrder = { ...base, id: 'waiting', syncStatus: 'applied',

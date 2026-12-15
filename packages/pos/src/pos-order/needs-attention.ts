@@ -29,7 +29,8 @@ function roundingBridgeTolerance(order: PosOrder, discountsAreTaxedRows: boolean
  * session closed (`lateSessionId`) or with local warnings (whatever the sync status), or pending with a `commandId` in
  * `stuckCommandIds` (the outbox's `OutboxState.stuck`: the store keeps failing it), newest first.
  * A warning code this till version doesn't know is not shown here (`knownWarnings`). Never changes `orders`.
- * `register_session_unknown` is not shown, because the store counts the order once its session arrives (ADR-078).
+ * `register_session_unknown` is not shown, because the store counts the order once its session arrives (ADR-078),
+ * nor is `cashier_check_refused`, since the sale stands and the cashier cannot act on it.
  * A `total_mismatch` whose rounding bridge is within ADR-048's tolerance (|`bridgeMinor`| ≤ ⌈(lines + fees + shipping) / 2⌉)
  * is not shown for itself: the row's notice says it.
  * A connector declaring `discountsAreTaxedRows` adds the discounted lines to that row count.
@@ -47,6 +48,7 @@ export function needsAttention(orders: PosOrder[], options: { stuckCommandIds?: 
       || (order.syncStatus === 'pending' && order.error?.code === UPDATE_UNSENDABLE)
       || (order.localWarnings?.length ?? 0) > 0
       || (order.syncStatus === 'applied' && knownWarnings(order.warnings).some((warning) => warning.code !== 'register_session_unknown'
+        && warning.code !== 'cashier_check_refused'
         && !(warning.code === 'total_mismatch' && warning.bridgeMinor !== undefined && Math.abs(warning.bridgeMinor) <= roundingBridgeTolerance(order, options.discountsAreTaxedRows === true))))
       || order.lateSessionId !== undefined
       || (order.syncStatus === 'pending' && options.stuckCommandIds?.includes(order.commandId) === true);

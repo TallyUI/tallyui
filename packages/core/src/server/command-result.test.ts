@@ -261,6 +261,21 @@ it('accepts a customer_ignored (64 characters at most) and drops an extra reason
   expect(parseCommandResult(value).warnings).toEqual([{ code: 'customer_ignored', customerId: 'c'.repeat(64) }])
 })
 
+const cashierWarning = { code: 'cashier_check_refused', cashierCheckId: 'chk_1', reason: 'expired' }
+it('keeps only the known cashier_check_refused fields on an applied result', () => {
+  expect(parseCommandResult({ ...applied, warnings: [{ ...cashierWarning, extra: true }] })).toEqual({ ...applied, warnings: [cashierWarning] })
+})
+
+it.each([
+  ['cashierCheckId', { ...cashierWarning, cashierCheckId: '' }], ['cashierCheckId', { ...cashierWarning, cashierCheckId: 'x'.repeat(256) }],
+  ['cashierCheckId', { ...cashierWarning, cashierCheckId: 7 }], ['reason', { ...cashierWarning, reason: '' }],
+  ['reason', { ...cashierWarning, reason: 'x'.repeat(256) }], ['reason', { code: cashierWarning.code, cashierCheckId: 'chk_1' }],
+] as const)('rejects cashier_check_refused with an invalid %s: %j', (field, warning) => {
+  const error = thrown({ ...applied, warnings: [warning] })
+  expect(error).toBeInstanceOf(CommandResultError)
+  expect((error as Error).message).toBe(`Invalid warnings[0].${field}`)
+})
+
 it('accepts a register_session_unknown and drops extra keys', () => {
   const warning = { code: 'register_session_unknown', sessionId: 's'.repeat(64) }
   expect(parseCommandResult({ ...applied, warnings: [{ ...warning, extra: true }] }).warnings).toEqual([warning])
