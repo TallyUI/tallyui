@@ -77,7 +77,7 @@ export interface VendureOrder extends VendureOrderSummary {
     };
   }[];
   shippingLines: { shippingMethod: { name: string }; price: number; priceWithTax: number; discountedPrice: number; discountedPriceWithTax: number }[];
-  surcharges: { description: string; sku: string; price: number; priceWithTax: number }[];
+  surcharges: { id: string; description: string; sku: string; price: number; priceWithTax: number }[];
   subTotal: number;
   subTotalWithTax: number;
   shipping: number;
@@ -119,7 +119,7 @@ const ORDER_DETAIL_FIELDS_END = `
     discounts { description amount amountWithTax }
   }
   shippingLines { shippingMethod { name } price priceWithTax discountedPrice discountedPriceWithTax }
-  surcharges { description sku price priceWithTax }
+  surcharges { id description sku price priceWithTax }
   subTotal subTotalWithTax shipping shippingWithTax total totalWithTax
   taxSummary { description taxRate taxBase taxTotal }
   discounts { description amount amountWithTax }

@@ -43,7 +43,7 @@ const fixture: VendureOrder = {
     },
   }],
   shippingLines: [{ shippingMethod: { name: 'Delivery' }, price: 200, priceWithTax: 240, discountedPrice: 100, discountedPriceWithTax: 120 }],
-  surcharges: [{ description: 'Service', sku: 'SERVICE', price: 100, priceWithTax: 120 }],
+  surcharges: [{ id: 's1', description: 'Service', sku: 'SERVICE', price: 100, priceWithTax: 120 }],
   subTotal: 1300, subTotalWithTax: 1509, shipping: 100, shippingWithTax: 120,
   taxSummary: [
     { description: 'Standard', taxRate: 20, taxBase: 1100, taxTotal: 220 },

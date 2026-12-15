@@ -34,7 +34,7 @@ const detail: VendureOrder = {
     },
   }],
   shippingLines: [{ shippingMethod: { name: 'Collection' }, price: 0, priceWithTax: 0, discountedPrice: 0, discountedPriceWithTax: 0 }],
-  surcharges: [{ description: 'Service', sku: 'SERVICE', price: 0, priceWithTax: 0 }],
+  surcharges: [{ id: 's1', description: 'Service', sku: 'SERVICE', price: 0, priceWithTax: 0 }],
   taxSummary: [{ description: 'Standard', taxRate: 20, taxBase: 1000, taxTotal: 200 }],
   discounts: [{ description: 'Promotion', amount: -200, amountWithTax: -240 }],
   couponCodes: ['COFFEE'],
@@ -181,7 +181,7 @@ describe('Vendure orders', () => {
         discounts { description amount amountWithTax }
       }
       shippingLines { shippingMethod { name } price priceWithTax discountedPrice discountedPriceWithTax }
-      surcharges { description sku price priceWithTax }
+      surcharges { id description sku price priceWithTax }
       subTotal subTotalWithTax shipping shippingWithTax total totalWithTax
       taxSummary { description taxRate taxBase taxTotal }
       discounts { description amount amountWithTax }
@@ -222,7 +222,7 @@ describe('Vendure orders', () => {
         discounts { description amount amountWithTax }
       }
       shippingLines { shippingMethod { name } price priceWithTax discountedPrice discountedPriceWithTax }
-      surcharges { description sku price priceWithTax }
+      surcharges { id description sku price priceWithTax }
       subTotal subTotalWithTax shipping shippingWithTax total totalWithTax
       taxSummary { description taxRate taxBase taxTotal }
       discounts { description amount amountWithTax }

@@ -1,7 +1,11 @@
 import { minorUnitDigits, type CommandResult, type OrderRefundPayload, type OrderRefundWire, type SyncContext } from '@tallyui/core';
 import { toIsoMinor, vendureIsoMinor } from './money-precision';
-import { getVendureOrder } from './orders';
+import { getVendureOrder, type VendureOrder } from './orders';
 import { vendureLineRefundWithTax, vendureRefundable } from './refunds';
+
+const DISCOUNT = 'TALLY-DISCOUNT'; // vendurepos packages/vendure-plugin/src/service/constants.ts:84-86
+const ROUNDING = 'TALLY-ROUNDING'; // vendurepos packages/vendure-plugin/src/service/constants.ts:84-86
+const CASH_ROUNDING = 'TALLY-CASH-ROUNDING'; // vendurepos packages/vendure-plugin/src/service/constants.ts:84-86
 
 export class VendureRefundPrecisionError extends Error {
   name = 'VendureRefundPrecisionError';
@@ -11,6 +15,39 @@ export class VendureRefundPrecisionError extends Error {
 function refundExponent(precision: number, currency: string): number {
   if (!Number.isInteger(precision) || precision < 0 || precision > 8) throw new RangeError('Money precision must be an integer from 0 to 8');
   return !currency || currency === 'XXX' ? precision : minorUnitDigits(currency);
+}
+
+function lineTotalsForRefund(order: VendureOrder, refundable: ReturnType<typeof vendureRefundable>, quantities: Map<string, number>) {
+  const totals = new Map(order.lines.map(line => [line.id, line.proratedLinePriceWithTax]));
+  const result = { totals, discountCount: 0 };
+  const discounts = order.surcharges.filter(item => item.sku === DISCOUNT);
+  if (!discounts.length) return result;
+  let links: unknown;
+  try { links = JSON.parse(order.customFields?.tallySnapshot ?? '').lineDiscounts; } catch { /* unlinked */ }
+  if (typeof links === 'object' && links !== null && !Array.isArray(links)) {
+    const entries = Object.entries(links);
+    if (discounts.some(item => !entries.some(([, id]) => String(id) === String(item.id)))) return;
+    for (const [lineId, surchargeId] of entries) {
+      const surcharge = discounts.find(item => String(item.id) === String(surchargeId));
+      if (!surcharge) return;
+      const line = order.lines.find(item => String(item.id) === lineId);
+      if (line) {
+        totals.set(line.id, line.proratedLinePriceWithTax + surcharge.priceWithTax);
+        if (quantities.has(line.id)) result.discountCount++;
+      }
+    }
+    return result;
+  }
+  let id = order.lines[0]?.id;
+  if (order.lines.length !== 1) {
+    const previousHadLines = order.payments?.some(payment => payment.refunds?.some(({ state, metadata, lines }) => lines?.length && (state !== 'Failed'
+      || (typeof metadata === 'object' && metadata !== null && 'tallyFailedObservedAt' in metadata && typeof metadata.tallyFailedObservedAt === 'string' && metadata.tallyFailedObservedAt.length > 0))));
+    if (previousHadLines || !quantities.size || !refundable.lines.every(line => line.quantity - line.refundedQuantity === (quantities.get(line.orderLineId) ?? 0))) return;
+    id = [...quantities.keys()].sort((first, second) => String(first).localeCompare(String(second), undefined, { numeric: true })).at(-1)!;
+  }
+  totals.set(id, totals.get(id)! + discounts.reduce((sum, item) => sum + item.priceWithTax, 0));
+  if (quantities.has(id)) result.discountCount = discounts.length;
+  return result;
 }
 
 /** Build time only, never on a resend (#2331): returns the store-unit payload to pass to submitOrderRefund as `wire`. */
@@ -24,15 +61,20 @@ export async function vendureRefundToStore(context: SyncContext, payload: OrderR
   if (order.currencyCode !== currency) throw new VendureRefundPrecisionError('currency', `Order currency ${order.currencyCode} does not match ${currency}`);
 
   const refundable = vendureRefundable(order);
-  let rawLines = 0n;
-  for (const [index, { orderLineId, quantity }] of payload.lines.entries()) {
+  const quantities = new Map<string, number>();
+  const requested = payload.lines.map(({ orderLineId, quantity }, index) => {
     const line = refundable.lines.find(item => item.orderLineId === orderLineId);
     if (!line) throw new VendureRefundPrecisionError(`lines[${index}].orderLineId`, `Order line ${orderLineId} was not found`);
     if (!Number.isInteger(quantity) || quantity < 1 || quantity > line.refundableQuantity) {
       throw new VendureRefundPrecisionError(`lines[${index}].quantity`, `Quantity must be a whole number from 1 to ${line.refundableQuantity}`);
     }
-    rawLines += BigInt(vendureLineRefundWithTax(line, quantity));
-  }
+    quantities.set(orderLineId, (quantities.get(orderLineId) ?? 0) + quantity);
+    return { line, quantity };
+  });
+  const discounted = lineTotalsForRefund(order, refundable, quantities);
+  if (!discounted && requested.length) throw new VendureRefundPrecisionError('lines', 'Cannot assign the order discounts to the refunded lines');
+  const rawLines = requested.reduce((sum, { line, quantity }) => sum + BigInt(vendureLineRefundWithTax({ ...line,
+    lineTotalWithTax: discounted!.totals.get(line.orderLineId)! }, quantity)), 0n);
   const exact = (amount: number, field: string) => {
     if (precision < exponent && amount % factor !== 0) {
       throw new VendureRefundPrecisionError(field, `This store keeps money to ${precision} decimal places; ${field} cannot be held exactly`);
@@ -42,8 +84,15 @@ export async function vendureRefundToStore(context: SyncContext, payload: OrderR
   const fullShipping = payload.shippingMinor > 0 && payload.shippingMinor === vendureIsoMinor(refundable.shippingWithTax, precision, currency);
   const shippingMinor = fullShipping ? refundable.shippingWithTax : exact(payload.shippingMinor, 'shippingMinor');
   const adjustmentMinor = exact(payload.adjustmentMinor, 'adjustmentMinor');
-  const cashRoundingMinor = exact(payload.cashRoundingMinor ?? 0, 'cashRoundingMinor');
-  const rawTotal = rawLines + BigInt(shippingMinor) + BigInt(adjustmentMinor) + BigInt(cashRoundingMinor);
+  const everythingLeft = requested.length > 0 && refundable.lines.every(line => line.refundableQuantity === (quantities.get(line.orderLineId) ?? 0));
+  const rounding = everythingLeft ? order.surcharges.filter(item => item.sku === ROUNDING || item.sku === CASH_ROUNDING) : [];
+  const cash = rounding.filter(item => item.sku === CASH_ROUNDING);
+  const cashRoundingMinor = cash.reduce((sum, item) => sum + item.priceWithTax, 0);
+  if (payload.cashRoundingMinor !== undefined && (!everythingLeft || cash.some(item => precision > exponent && item.priceWithTax % factor !== 0)
+    || payload.cashRoundingMinor !== cash.reduce((sum, item) => sum + vendureIsoMinor(item.priceWithTax, precision, currency), 0))) {
+    throw new VendureRefundPrecisionError('cashRoundingMinor', 'Cash rounding must exactly match the store on a refund of everything left');
+  }
+  const rawTotal = rawLines + BigInt(shippingMinor) + BigInt(adjustmentMinor) + rounding.reduce((sum, item) => sum + BigInt(item.priceWithTax), 0n);
   const totalMinor = Number(rawTotal);
   if (!Number.isSafeInteger(totalMinor)) throw new RangeError('Refund total must be a safe integer');
 
@@ -51,7 +100,8 @@ export async function vendureRefundToStore(context: SyncContext, payload: OrderR
   const difference = precision >= exponent ? isoTotal * BigInt(factor) - rawTotal : isoTotal - rawTotal * BigInt(factor);
   const isoUnit = precision >= exponent ? BigInt(factor) : 1n;
   const storeUnit = precision >= exponent ? 1n : BigInt(factor);
-  const bound = BigInt(payload.lines.length) * (5n * isoUnit + 2n * storeUnit) + BigInt(Number(fullShipping)) * BigInt(factor);
+  const bound = BigInt(payload.lines.length) * (5n * isoUnit + 2n * storeUnit) + BigInt(Number(fullShipping)) * BigInt(factor)
+    + BigInt((discounted?.discountCount ?? 0) + rounding.length) * isoUnit;
   // A sanity net against scale and wrong-order errors (#2331, front desk 13 Dec 2026), not a pricing check:
   // the wire carries the raw recompute and the store stays the authority. Derived bound, per line, between the
   // till's ISO figure (core priceRefund on the store-orders.ts mapping) and the store's raw figure:
@@ -63,6 +113,8 @@ export async function vendureRefundToStore(context: SyncContext, payload: OrderR
   // - the store-unit step: the plugin's cumulative share of gross (vendureLineRefundWithTax), under 1 store unit.
   // So 5/2 ISO minor + 1 store unit per line. Full shipping keeps half a coarse unit (#2331 Q-B); partial
   // shipping, adjustment and cash rounding are scaled exactly or refused above, so they add nothing.
+  // Each discount placed on a refunded line adds at most 1/2 ISO minor from rescaling that surcharge.
+  // Each rounding surcharge on an everything-left refund likewise adds at most 1/2 ISO minor.
   // A remainder share (RefundForm remainderShareMinor) enters totalMinor alone and counts in full; Vendure prices
   // by cumulative share, so it is 0 here. The RefundForm cap lowers the emptying refund by up to 1 ISO minor per
   // line; there the share error is at most 3/2 ISO + 1/2, so the capped total still fits the bound.
