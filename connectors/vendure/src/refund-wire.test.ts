@@ -73,7 +73,7 @@ it.each([
 it('T6 / S17: takes v2 JPY cash rounding from the order and keeps createdAt', async () => {
   readOrder({ ...order, surcharges: [{ id: 'S3', sku: 'TALLY-CASH-ROUNDING', priceWithTax: -100 }] });
   const wire = await vendureRefundToStore(context, { ...payload, cashRoundingMinor: -1, totalMinor: 198 }, jpy);
-  expect(wire).toMatchObject({ cashRoundingMinor: -100, createdAt: payload.createdAt });
+  expect(wire).toMatchObject({ cashRoundingMinor: -100, totalMinor: 19850, createdAt: payload.createdAt });
 });
 
 it('T7: accepts the rounded JPY till share inside the per-line bound but refuses a larger gap', async () => {

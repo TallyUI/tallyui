@@ -113,8 +113,11 @@ export async function vendureRefundToStore(context: SyncContext, payload: OrderR
   // - the store-unit step: the plugin's cumulative share of gross (vendureLineRefundWithTax), under 1 store unit.
   // So 5/2 ISO minor + 1 store unit per line. Full shipping keeps half a coarse unit (#2331 Q-B); partial
   // shipping, adjustment and cash rounding are scaled exactly or refused above, so they add nothing.
-  // Each discount placed on a refunded line adds at most 1/2 ISO minor from rescaling that surcharge.
-  // Each rounding surcharge on an everything-left refund likewise adds at most 1/2 ISO minor.
+  // Each discount placed on a refunded line adds at most 1/2 ISO minor, and so does each rounding surcharge on an
+  // everything-left refund: the ISO producer for those terms is the vendurepos app's till mirror
+  // (apps/pos/lib/till-refund.ts), which prices each line over its rescaled total plus its rescaled discount and
+  // returns each rescaled rounding surcharge. The store-orders.ts mapping above turns these surcharges into fees, so
+  // a total priced from it on a discounted order is refused here, failing closed.
   // A remainder share (RefundForm remainderShareMinor) enters totalMinor alone and counts in full; Vendure prices
   // by cumulative share, so it is 0 here. The RefundForm cap lowers the emptying refund by up to 1 ISO minor per
   // line; there the share error is at most 3/2 ISO + 1/2, so the capped total still fits the bound.
