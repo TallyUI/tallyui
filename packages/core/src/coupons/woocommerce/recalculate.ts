@@ -17,6 +17,7 @@ import {
 	addNumberPrecision,
 	getRoundingPrecision,
 	roundHalfUp,
+	roundTaxTotal,
 } from '../../tax/woocommerce/precision';
 import { getLineItemTaxStatus, parsePosData } from './pos-data';
 import { normalizeTaxClass } from '../../tax/woocommerce/tax-class';
@@ -273,12 +274,18 @@ export function recalculateCoupons(input: RecalculateInput): RecalculateResult {
 	// A fractional quantity (ADR-091) takes the WC_Discounts port, which caps and walks
 	// sequential prices itself; whole-number sales keep the path below.
 	const fractional = currentItems.some((item) => !Number.isInteger(item.quantity));
-	// $item->price in cents (class-wc-discounts.php:118-122), keyed by lineIndex.
+	// $item->price in cents (class-wc-discounts.php:117-121), keyed by lineIndex; the inclusive
+	// part is WC's stored subtotal_tax (class-wc-order-item-product.php:230-235).
 	const priceCents = new Map<number, number>();
 	if (fractional) {
 		lineItems.forEach((line, index) => {
-			const tax = pricesIncludeTax ? roundHalfUp(Number(line.subtotal_tax), dp) : 0;
-			priceCents.set(index, addNumberPrecision(Number(line.subtotal), dp) + addNumberPrecision(tax, dp));
+			const rates = (line.taxes ?? []).map((t) => Number(t.subtotal ?? t.total ?? 0) || 0);
+			if (rates.length === 0) rates.push(Number(line.subtotal_tax || 0) || 0);
+			const tax = taxRoundAtSubtotal
+				? rates.reduce((sum, r) => sum + r, 0)
+				: rates.reduce((sum, r) => sum + roundTaxTotal(r, dp, pricesIncludeTax), 0);
+			const net = addNumberPrecision(Number(line.subtotal || 0) || 0, dp);
+			priceCents.set(index, net + (pricesIncludeTax ? addNumberPrecision(tax, dp) : 0));
 		});
 	}
 	const configs = activeCouponLines.map((cl) => couponConfigs.get(cl.code.toLowerCase()));

@@ -260,3 +260,61 @@ describe('applyCouponsFractional edges derived from the PHP', () => {
 		expect(Number(result.lineItems[0].total)).toBeCloseTo(1.517907, 4);
 	});
 });
+
+describe('the inclusive price base is WC’s stored subtotal tax', () => {
+	/** One inclusive line of 1.5 on class line-0; `rates` is [rate %, the line's subtotal tax at that rate]. */
+	const sale = (net: string, rates: [string, string][], coupon: Coupon, taxRoundAtSubtotal = false) => {
+		const taxRates = rates.map(([rate], i) => ({ id: i + 1, rate, compound: false, order: i + 1, priority: i + 1, class: 'line-0' }));
+		const subtotalTax = rates.reduce((sum, [, tax]) => sum + Number(tax), 0).toFixed(6);
+		const result = recalculateCoupons({
+			lineItems: [
+				{
+					product_id: 11,
+					quantity: 1.5,
+					tax_class: 'line-0',
+					subtotal: net,
+					total: net,
+					taxes: rates.map(([, tax], i) => ({ id: i + 1, subtotal: tax, total: tax })),
+					subtotal_tax: subtotalTax,
+					total_tax: subtotalTax,
+				},
+			],
+			couponLines: [{ code: 'c0' }],
+			couponConfigs: new Map([
+				[
+					'c0',
+					{
+						...coupon,
+						product_ids: [],
+						excluded_product_ids: [],
+						product_categories: [],
+						excluded_product_categories: [],
+						exclude_sale_items: false,
+					},
+				],
+			]),
+			pricesIncludeTax: true,
+			calcDiscountsSequentially: false,
+			taxRates,
+			productCategories: new Map(),
+			taxRoundAtSubtotal,
+			dp: 2,
+		});
+		return Number(result.lineItems[0].total);
+	};
+
+	it('T1: a half-cent tie rounds half down', () => {
+		// Derived from the PHP (wc-core-functions.php:1894-1899): 125 + wc_round_tax_total(12.5) = 137 cents, 1.25 - 1.37 / 1.1.
+		expect(sale('1.250000', [['10.0000', '0.125000']], fp(5))).toBeCloseTo(0.004545, 4);
+	});
+
+	it('T2: each rate rounds on its own before the sum', () => {
+		// Derived from the PHP (class-wc-order-item-product.php:230-235): 130 + 6 + 9 = 145 cents, 1.30 - 1.45 / 1.12.
+		expect(sale('1.300000', [['5.0000', '0.065000'], ['7.0000', '0.091000']], fp(5))).toBeCloseTo(0.005357, 4);
+	});
+
+	it('T3: round at subtotal keeps the raw tax sum', () => {
+		// Derived from the PHP (class-wc-order-item-product.php:230-235, class-wc-discounts.php:410): 135.63 cents, 10% is 14 cents, 1.233 - 0.14 / 1.1.
+		expect(sale('1.233000', [['10.0000', '0.123300']], pct(10), true)).toBeCloseTo(1.105727, 4);
+	});
+});
