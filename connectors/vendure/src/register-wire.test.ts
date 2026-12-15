@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { createVendureRegisterTransport } from './index';
+import { createVendureRegisterTransport, vendureRecountCountedToStore, vendureStoreMinor } from './index';
 
 const active = { register: 6, moneyUnits: 'store' } as const;
 const results = (...rows: object[]) => ({ kind: 'results', results: rows });
@@ -44,12 +44,22 @@ it.each([['KWD', 11, true], ['KWD', 11, false], ['JPY', Number.MAX_SAFE_INTEGER,
   '%s refuses movement %i and stops the ledger (prefix %s)', async (currency, amountMinor, prefix) => {
     const [open, , movement, , closure] = batch(10), register = { session: { openingFloatMinor: 10 } };
     const { wire, send } = setup(currency, 2, results({ id: open.id, status: 'applied', register }));
-    const message = currency === 'KWD' ? 'This store keeps KWD money to 2 decimal places; amountMinor (11) cannot be sent exactly' : "amountMinor is too large to send in this store's money units";
-    const rejected = { id: movement.id, status: 'rejected', error: { code: 'store_precision', message, data: { field: 'amountMinor' } } };
+    const message = currency === 'KWD' ? 'This store keeps KWD to 2 decimal places, so 0.011 cannot be recorded exactly. Ask the store owner to set the money precision to 3.' : "amountMinor is too large to send in this store's money units";
+    const data = currency === 'KWD' ? { field: 'amountMinor', currency, precision: 2, amountMinor: 11, needed: 3 } : { field: 'amountMinor' };
+    const rejected = { id: movement.id, status: 'rejected', error: { code: 'store_precision', message, data } };
     expect(await wire.send([...(prefix ? [open] : []), { ...movement, payload: { amountMinor } }, closure])).toStrictEqual(
       results(...(prefix ? [{ id: open.id, status: 'applied', register: { session: { openingFloatMinor: 100 } } }] : []), rejected));
     if (prefix) expect(send.mock.calls).toEqual([[[batch(1, 6)[0]], undefined]]); else expect(send).not.toHaveBeenCalled();
   });
+it('formats the refused amount at the currency\'s decimals', () => {
+  expect(() => vendureStoreMinor(-1011, 'x', 2, 'KWD')).toThrow('so -1.011 cannot be recorded exactly');
+  expect(() => vendureStoreMinor(5, 'x', 1, 'KWD')).toThrowError(expect.objectContaining({
+    message: expect.stringContaining('so 0.005 cannot be recorded exactly'), data: { currency: 'KWD', precision: 1, amountMinor: 5, needed: 3 },
+  }));
+  expect(() => vendureRecountCountedToStore({ cash: 11 }, { currency: 'KWD', precision: 2, capabilities: active })).toThrowError(expect.objectContaining({
+    field: 'counted.cash', data: { currency: 'KWD', precision: 2, amountMinor: 11, needed: 3 },
+  }));
+});
 const figures = (cash: number, openingFloatMinor: number, sales: number, refunds: number, expected: number, variance: number) => ({
   session: { id: 's', expected: { cash }, openingFloatMinor, salesCount: 7 }, counters: { lastClosureNumber: 7, perpetualSalesTotalMinor: sales, perpetualRefundsTotalMinor: refunds },
   closure: { id: 'c', expected: { cash: expected }, variance: { cash: variance } },

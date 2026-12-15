@@ -3,7 +3,7 @@ import { toIsoMinor } from './money-precision';
 
 export class VendureRegisterPrecisionError extends Error {
   name = 'VendureRegisterPrecisionError';
-  constructor(readonly field: string, message: string) { super(message); }
+  constructor(readonly field: string, message: string, readonly data?: { currency: string; precision: number; amountMinor: number; needed: number }) { super(message); }
 }
 
 export function vendureStoreMinor(amount: unknown, field: string, precision: number, currency: string): number {
@@ -11,8 +11,13 @@ export function vendureStoreMinor(amount: unknown, field: string, precision: num
   const tooLarge = () => new VendureRegisterPrecisionError(field, `${field} is too large to send in this store's money units`);
   if (typeof amount !== 'number' || !Number.isSafeInteger(amount)) throw tooLarge();
   const raw = BigInt(amount);
-  if (precision < exponent && raw % factor !== 0n) throw new VendureRegisterPrecisionError(field,
-    `This store keeps ${currency} money to ${precision} decimal places; ${field} (${amount}) cannot be sent exactly`);
+  if (precision < exponent && raw % factor !== 0n) {
+    const digits = (raw < 0n ? -raw : raw).toString().padStart(exponent + 1, '0');
+    const formatted = `${raw < 0n ? '-' : ''}${digits.slice(0, -exponent)}.${digits.slice(-exponent)}`;
+    throw new VendureRegisterPrecisionError(field,
+      `This store keeps ${currency} to ${precision} decimal places, so ${formatted} cannot be recorded exactly. Ask the store owner to set the money precision to ${exponent}.`,
+      { currency, precision, amountMinor: amount, needed: exponent });
+  }
   const scaled = Number(precision > exponent ? raw * factor : raw / factor);
   if (!Number.isSafeInteger(scaled)) throw tooLarge();
   return scaled;
@@ -76,7 +81,7 @@ export function createVendureRegisterTransport<T extends { send(batch: any[], co
         toSend.push({ ...envelope, version: 6, payload });
       } catch (error) {
         if (!(error instanceof VendureRegisterPrecisionError)) throw error;
-        local.push({ id: envelope.id, status: 'rejected', error: { code: 'store_precision', message: error.message, data: { field: error.field } } });
+        local.push({ id: envelope.id, status: 'rejected', error: { code: 'store_precision', message: error.message, data: { field: error.field, ...error.data } } });
         break;
       }
     }
