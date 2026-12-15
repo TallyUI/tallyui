@@ -6,13 +6,18 @@ import {
 	type CouponDiscountConfig,
 	type PerItemDiscount,
 } from './discount';
+import { applyCouponsFractional } from './discount-fractional';
 import {
 	calculateCouponDiscountTaxSplit,
 	computeDiscountedLineItems,
 	type CouponLineItem,
 } from './helpers';
 import { calculateTaxes } from '../../tax/woocommerce/calculate-taxes';
-import { getRoundingPrecision, roundHalfUp } from '../../tax/woocommerce/precision';
+import {
+	addNumberPrecision,
+	getRoundingPrecision,
+	roundHalfUp,
+} from '../../tax/woocommerce/precision';
 import { getLineItemTaxStatus, parsePosData } from './pos-data';
 import { normalizeTaxClass } from '../../tax/woocommerce/tax-class';
 
@@ -265,13 +270,29 @@ export function recalculateCoupons(input: RecalculateInput): RecalculateResult {
 	// Sort by price descending (WC behavior)
 	currentItems.sort((a, b) => b.price - a.price);
 
+	// A fractional quantity (ADR-091) takes the WC_Discounts port, which caps and walks
+	// sequential prices itself; whole-number sales keep the path below.
+	const fractional = currentItems.some((item) => !Number.isInteger(item.quantity));
+	// $item->price in cents (class-wc-discounts.php:118-122), keyed by lineIndex.
+	const priceCents = new Map<number, number>();
+	if (fractional) {
+		lineItems.forEach((line, index) => {
+			const tax = pricesIncludeTax ? roundHalfUp(Number(line.subtotal_tax), dp) : 0;
+			priceCents.set(index, addNumberPrecision(Number(line.subtotal), dp) + addNumberPrecision(tax, dp));
+		});
+	}
+	const configs = activeCouponLines.map((cl) => couponConfigs.get(cl.code.toLowerCase()));
+	const precomputed = fractional
+		? applyCouponsFractional(configs, currentItems, priceCents, calcDiscountsSequentially, dp)
+		: [];
+
 	// Track cumulative inclusive-price discounts per line item.
 	// WC's WC_Discounts::get_discounted_price_in_cents() caps each coupon's
 	// actual allocation by the remaining item value after prior coupons,
 	// regardless of sequential mode.
 	const cumulativeDiscounts = new Map<number, number>();
 
-	const updatedCouponLines = activeCouponLines.map((cl) => {
+	const updatedCouponLines = activeCouponLines.map((cl, index) => {
 		const config = couponConfigs.get(cl.code.toLowerCase());
 		if (!config) {
 			return {
@@ -281,7 +302,10 @@ export function recalculateCoupons(input: RecalculateInput): RecalculateResult {
 			};
 		}
 
-		const discountResult = calculateCouponDiscount(config, currentItems, dp);
+		const perItem = precomputed[index] ?? [];
+		const discountResult = fractional
+			? { perItem, totalDiscount: perItem.reduce((sum, e) => sum + e.discount, 0) }
+			: calculateCouponDiscount(config, currentItems, dp);
 
 		// Cap each per-item discount by the remaining item value after
 		// prior coupons. This prevents over-allocation when stacking
@@ -291,7 +315,7 @@ export function recalculateCoupons(input: RecalculateInput): RecalculateResult {
 		// coupons, so item.price * item.quantity IS the remaining value — using
 		// cumulativeDiscounts would double-count. In non-sequential mode, all
 		// coupons see the original price, so we track cumulative discounts to cap.
-		for (const entry of discountResult.perItem) {
+		for (const entry of fractional ? [] : discountResult.perItem) {
 			const idx = entry.lineIndex ?? -1;
 			const item = currentItems.find((i) => i.lineIndex === idx);
 			if (!item) continue;
@@ -357,7 +381,7 @@ export function recalculateCoupons(input: RecalculateInput): RecalculateResult {
 
 		// In sequential mode, also reduce item prices so the next coupon's
 		// discount *calculation* (not just allocation) uses the reduced price.
-		if (calcDiscountsSequentially) {
+		if (calcDiscountsSequentially && !fractional) {
 			currentItems = currentItems.map((item) => {
 				const discount =
 					item.lineIndex != null
