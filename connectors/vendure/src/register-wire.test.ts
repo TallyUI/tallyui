@@ -28,6 +28,13 @@ it.each([2, 3].flatMap(precision => [undefined, '', 'eur', 'XXX', 'EURO'].map(cu
     expect(await wire.send(batch(10))).toEqual({ kind: 'refused', status: 0, reason: 'vendure_currency_unknown' });
     expect(send).not.toHaveBeenCalled();
   });
+it.each([undefined, 'XXX'])('refuses the whole mixed batch for currency %s', async currency => {
+  const { wire, send } = setup(currency, 2), [open, , movement] = batch(10);
+  const order = { id: 'order', type: 'order.create', version: 1, payload: {} };
+  const refund = { id: 'refund', type: 'order.refund', version: 1, payload: {} };
+  expect(await wire.send([order, open, refund, movement])).toEqual({ kind: 'refused', status: 0, reason: 'vendure_currency_unknown' });
+  expect(send).not.toHaveBeenCalled();
+});
 it.each([['JPY', 2, 1000], ['EUR', 3, 100], ['KWD', 2, 1]] as const)('sends exact %s p%i register amounts', async (currency, precision, unit) => {
   const { wire, send } = setup(currency, precision), other = { type: 'order.create', id: 'order', version: 2, payload: {} };
   await wire.send([...batch(10), other]);

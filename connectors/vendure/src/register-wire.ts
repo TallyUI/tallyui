@@ -44,6 +44,7 @@ export function createVendureRegisterTransport<T extends { send(batch: any[], co
   return { ...transport, async send(batch: AnyCommandEnvelope[], context?: unknown) {
     const caps = options.capabilities();
     if (!(caps?.moneyUnits === 'store' && (caps.register ?? 0) >= 6)) return transport.send(batch, context);
+    // The whole batch is refused, order commands too: splitting it would let later commands overtake earlier ones in the queue.
     if (typeof currency !== 'string' || !/^[A-Z]{3}$/.test(currency) || currency === 'XXX') return { kind: 'refused', status: 0, reason: 'vendure_currency_unknown' };
     const exponent = minorUnitDigits(currency);
     if (precision === exponent) return transport.send(batch, context);
