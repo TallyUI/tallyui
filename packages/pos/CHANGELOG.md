@@ -1,5 +1,23 @@
 # @tallyui/pos
 
+## 6.34.0
+
+### Minor Changes
+
+- 3f0afec: The till sends order.create 16 for a sale with a part quantity, as stored and never rounded, and stores it in pos_orders schema 32 (identity migration).
+  finalize refuses a part-quantity sale unless the store declares `decimalQuantity` and order.create 16, and refuses it with any coupon.
+  Whole-number sales send the same bytes as before.
+  Core exports `isWireQuantity`, and a NaN quantity is reported as not a finite number.
+
+### Patch Changes
+
+- 0e8da41: order.create 16 carries a fractional line quantity on the 10^-6 grid, checked by the server shape and version gate. The quantity helpers (`QUANTITY_PLACES`, `isValidQuantity`, `lineGrossMinor`, `addQuantities`) now live in core; `@tallyui/pos` re-exports them unchanged.
+  `parseCommandResult` and `knownWarnings` take an optional `orderCreateVersion`: a fractional `insufficient_stock` quantity is kept only when it is 16 or more, so a host replaying a v16 result passes the version it sent.
+  `isValidQuantity` no longer accepts a quantity that rounds to zero units.
+- Updated dependencies [0e8da41]
+- Updated dependencies [3f0afec]
+  - @tallyui/core@6.34.0
+
 ## 6.33.0
 
 ### Minor Changes

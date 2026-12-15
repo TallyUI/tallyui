@@ -1,5 +1,17 @@
 # @tallyui/connector-vendure
 
+## 6.34.0
+
+### Minor Changes
+
+- b19c22d: Use `vendureRegisterApprovalToStore` before posting an approval and `vendureRegisterReadToIso`, `vendureClosureReadToIso`, and `vendureSalesReportToIso` when reading store figures. Convert each tender with `vendurePaymentMethodToIso` so an unpayable rounding increment affects only that method. Refund rejections now convert `expectedRoundingMinor` exactly or replace it with `expectedRoundingOffGrid: true` when it cannot be paid (closes #2426).
+
+### Patch Changes
+
+- Updated dependencies [0e8da41]
+- Updated dependencies [3f0afec]
+  - @tallyui/core@6.34.0
+
 ## 6.33.0
 
 ### Minor Changes
