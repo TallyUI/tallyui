@@ -25,7 +25,11 @@ function mapTotals(totals: Record<string, number>, scale: (amount: number, tende
   return Object.fromEntries(Object.entries(totals).map(([tender, amount]) => [tender, scale(amount, tender)]));
 }
 
-// The vendurepos host must pass every closure (list items, get, last, markPrinted, recount result), register, refund and settle outcome through these before TallyUI sees them.
+// With moneyUnits: 'store', the vendurepos host must convert every read before TallyUI sees it: pass every closure (list items, get, last, markPrinted, recount result) through vendureStoreClosureToIso,
+// every register through vendureRegisterInfoToIso, every refund through vendureStoreRefundToIso and every settle outcome through vendureSettleOutcomeToIso.
+// On both sign-in and restored/API-key paths, pass capabilities (including the registerApproval threshold) through vendureCapabilitiesToIso once the channel currency is known; it throws without one.
+// Before sending a recount, settle payment or settle reversal, pass it through vendureRecountCountedToStore, vendureSettlePayToStore or vendureSettleReverseToStore, respectively.
+// The register transport converts register commands itself.
 export function vendureRegisterInfoToIso(info: RegisterInfo, units: VendureMoneyUnits): RegisterInfo {
   const scale = conversion(units);
   return scale && info.defaultFloatMinor !== undefined ? { ...info, defaultFloatMinor: scale.read(info.defaultFloatMinor) } : info;

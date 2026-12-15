@@ -89,7 +89,7 @@ it('requeues the refused movement and sends the remaining ledger in sequence', a
   for (const command of rows) expect((await stored(command)).syncStatus).toBe('applied');
 });
 
-it.each([99, 100])('adopts rounded JPY open counters on a till at %i', async (salesMinor) => {
+it.each([[99, 100], [100, 100], [101, 101]])('adopts rounded JPY open counters on a till at %i (bucket %i)', async (salesMinor, expected) => {
   const { collection, sessions, row, send, outbox, stored } = await setup('JPY', 2);
   await ensureRegister(sessions, 'web');
   await advancePerpetual(sessions, 'store', 'register', { salesMinor, refundsMinor: 0 });
@@ -101,7 +101,7 @@ it.each([99, 100])('adopts rounded JPY open counters on a till at %i', async (sa
   expect((await stored(open)).result?.counters).toEqual({ lastClosureNumber: 7, perpetualSalesTotalMinor: 100, perpetualRefundsTotalMinor: 0 });
   await adoptRegisterResults({ commands: collection, sessions, registerId: 'register', host: sessions, storeKey: 'store' });
   const bucket = (await readRegister(sessions))?.stores.store?.registers?.register;
-  expect(bucket?.perpetual_sales_total_minor).toEqual(100);
+  expect(bucket?.perpetual_sales_total_minor).toEqual(expected);
   expect(bucket?.last_closure_number).toEqual(7);
 });
 
