@@ -36,7 +36,7 @@ it('V15-1 sends the v14 payload plus the check id and passes server validation',
   expect(payloadShapeErrors(at15.payload)).toEqual([]);
   expect(payloadBoundErrors(at15.payload)).toEqual([]);
   const { properties } = posOrderCollection().schema;
-  expect([ORDER_CREATE_MAX_VERSION, CASHIER_CHECK_ID_ORDER_CREATE_VERSION, properties.sentVersion.maximum, properties.downgradedFrom.maximum]).toStrictEqual([15, 15, 15, 15]);
+  expect([ORDER_CREATE_MAX_VERSION, CASHIER_CHECK_ID_ORDER_CREATE_VERSION, properties.sentVersion.maximum, properties.downgradedFrom.maximum]).toStrictEqual([16, 15, 16, 16]);
 });
 
 it('V15-1b keeps the guest customer null at 15 without custom-line facts', () => {

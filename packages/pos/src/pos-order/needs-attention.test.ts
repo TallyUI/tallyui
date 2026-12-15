@@ -14,6 +14,13 @@ function sale(): PosOrder {
 }
 
 describe('needsAttention', () => {
+  it('W1 reads a fractional stock warning only from version 16', () => {
+    const order: PosOrder = { ...sale(), syncStatus: 'applied', sentVersion: 16,
+      warnings: [{ code: 'insufficient_stock', variantId: 'blue', quantity: 0.5 }] };
+    expect(needsAttention([order])).toEqual([order]);
+    expect(needsAttention([{ ...order, sentVersion: 15 }])).toEqual([]);
+  });
+
   it.each([
     { code: 'payment_capture_failed', clientPaymentId: 'leg-card', paymentIntentId: 'pi-1', holdReleased: true },
     { code: 'payment_capture_uncertain', clientPaymentId: 'leg-card', paymentIntentId: 'pi-1' },

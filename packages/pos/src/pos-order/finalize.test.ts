@@ -8,11 +8,51 @@ import { couponPricingBasis, createOrderBuilder } from '../order/order-builder';
 import { taxLinesByRate } from '../tax/exact';
 import type { LogEntry } from '../logging';
 import { outboxLogger } from '../outbox/logger';
-import { toOrderCreateEnvelope } from './command';
+import { toOrderCreateEnvelope, UnsupportedOrderVersionError } from './command';
 import { TAX_IDS_INVALID } from '../order/tax-ids';
-import { finalizeOrder, freezeSentForm, withSentForm } from './finalize';
+import { finalizeOrder, freezeSentForm, PART_QUANTITY_COUPONS, withSentForm } from './finalize';
 import { uuidv7 } from './uuidv7';
 import type { PosOrderLocalWarning } from './types';
+
+describe('part quantities at finalize', () => {
+  const capabilities = { orderCreate: 16, decimalQuantity: 1 } as const;
+  function snapshot(quantity = 1.5, coupon = false, exempt = false) {
+    const builder = createOrderBuilder({ currency: 'EUR', allowDecimalQuantity: true,
+      taxContext: { pricesIncludeTax: false, getTaxRatePpm: () => 0 } });
+    const lineId = builder.addLine({ productId: exempt ? 'custom:label' : 'label', name: 'Label', quantity,
+      unitPrice: { amount: 1000, currency: 'EUR' }, ...(exempt ? { custom: true, virtual: true } : {}) });
+    if (coupon) builder.setCoupons(['ten'], { kind: 'store-priced', basis: couponPricingBasis(builder.getSnapshot()),
+      priced: new Map([['ten', { couponId: 'promo', lines: [{ lineId, amountMinor: 10 }] }]]) });
+    if (exempt) {
+      builder.setTaxExempt(true);
+      builder.setTaxExemptReason({ text: 'Charity' });
+    }
+    builder.addPayment({ method: 'cash', amountMinor: builder.getSnapshot().totalMinor });
+    return builder.getSnapshot();
+  }
+  it.each([{ orderCreate: 16 }, { orderCreate: 15, decimalQuantity: 1 }] as const)('F1/F2 requires both capabilities: %o', caps => {
+    const finalize = () => finalizeOrder(snapshot(), { capabilities: caps });
+    expect(finalize).toThrow(UnsupportedOrderVersionError);
+    expect(finalize).toThrow(expect.objectContaining({ needed: 16, supported: caps.orderCreate }));
+  });
+  it('F3 preserves the fractional quantity', () => {
+    expect(finalizeOrder(snapshot(), { capabilities }).lines[0].quantity).toBe(1.5);
+  });
+  it('F4 refuses a fractional sale with a store-priced coupon', () => {
+    expect(() => finalizeOrder(snapshot(1.5, true), { capabilities })).toThrow(new Error(PART_QUANTITY_COUPONS));
+  });
+  it('F5 keeps the coupon on a whole-number sale', () => {
+    expect(finalizeOrder(snapshot(1, true), { capabilities }).coupons?.[0]).toMatchObject({ code: 'ten', discountMinor: 10 });
+  });
+  it('F6 refuses a float sum instead of rounding it for the wire', () => {
+    const order = snapshot(0.1 + 0.2);
+    expect(() => finalizeOrder(order, { capabilities })).toThrow(/^finalize: a part quantity must have at most six decimal places$/);
+  });
+  it('F7 accepts a required reason on a fractional exempt sale with a virtual custom line', () => {
+    const order = finalizeOrder(snapshot(1.5, false, true), { capabilities: { ...capabilities, taxExempt: true, taxExemptReason: 'required' } });
+    expect(order).toMatchObject({ lines: [{ quantity: 1.5, custom: { virtual: true } }], taxExempt: true, taxExemptReason: { text: 'Charity' } });
+  });
+});
 
 function sale() {
   const builder = createOrderBuilder({ currency: 'EUR', taxContext: { getTaxRatePpm: () => 190000, pricesIncludeTax: false } });

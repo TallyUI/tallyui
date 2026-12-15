@@ -13,6 +13,10 @@ import en from '../i18n/locales/en/components.json';
 
 const t = ((key: string) => `T:${key}`) as never;
 const catalogue = en as Record<string, string>;
+it('S1 translates the part-quantity coupon refusal with the catalogue key', () => {
+  expect(saleErrorText(t, pos.PART_QUANTITY_COUPONS)).toBe('T:pos_sale.part_quantity_coupons');
+  expect(catalogue['pos_sale.part_quantity_coupons']).toBe(pos.PART_QUANTITY_COUPONS);
+});
 const exported = pos as unknown as Record<string, unknown>;
 const posSource = (path: string) => readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../../../pos/src', path), 'utf8');
 // `export const NAME = '…'`, "…" or `…`, optionally `: string`, the value maybe on the next line; or the leg refusal (value undefined).

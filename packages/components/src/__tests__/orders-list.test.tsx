@@ -552,6 +552,13 @@ describe('OrdersList', () => {
     expect(screen.getByRole('link', { name: 'Send feedback' })).toBeTruthy();
   });
 
+  it.each([16, 15] as const)('W1 shows the fractional stock warning only at 16 (sent at %i)', sentVersion => {
+    const warned = order('warned', { syncStatus: 'applied', sentVersion,
+      warnings: [{ code: 'insufficient_stock', variantId: 'blue', quantity: 0.5 }] });
+    render(<OrdersList orders={[warned]} onRetry={async () => 0} formatDate={formatDate} />);
+    expect(screen.queryAllByText('0.5 sold without stock: Blue shirt')).toHaveLength(sentVersion === 16 ? 2 : 0);
+  });
+
   it('lists attention first, including errors, both warnings, totals and server display IDs', () => {
     // A single, one-item line (unlike this file's other orders' default quantity of 2), to match
     // medusapos/app's savedSale() and its "1 item"/"3 items" assertions below.

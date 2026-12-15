@@ -196,7 +196,7 @@ export function precheckCommand(envelope: Pick<AnyCommandEnvelope | ValidatedCom
   // Version 16 (ADR-091): a fractional line quantity.
   const v16Fields: string[] = []
   if (Array.isArray(lines)) lines.forEach((line, index) => {
-    if (typeof line?.quantity === 'number' && !Number.isInteger(line.quantity)) v16Fields.push(`lines[${index}].quantity`)
+    if (typeof line?.quantity === 'number' && Number.isFinite(line.quantity) && !Number.isInteger(line.quantity)) v16Fields.push(`lines[${index}].quantity`)
   })
   let versionError = command.version < 5 && v5Fields.length ? v5Fields.map(field => `${field} requires version 5`).join('; ')
     : command.version < 6 && v6Fields.length ? v6Fields.map(field => `${field} requires version 6`).join('; ')

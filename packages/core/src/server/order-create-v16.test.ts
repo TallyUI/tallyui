@@ -37,6 +37,9 @@ it('checks order.update against its createVersion', () => {
 })
 
 const offGrid = payload(1.0000001)
+it('C1 reports a NaN quantity as non-finite, not as requiring version 16', () => {
+  expect(create(15, payload(NaN))).toEqual(refused('lines[0].quantity: expected a finite number'))
+})
 it('rejects an off-grid fraction at v16', () => { expect(create(16, offGrid)).toEqual(refused(shapeError)) })
 it('checks the version before the shape in a direct precheck', () => { expect(create(15, offGrid)).toEqual(refused(versionError)) })
 it('reports the shape error in the plugin’s pre-replay check', () => { expect(payloadShapeErrors(offGrid)).toEqual([shapeError]) })

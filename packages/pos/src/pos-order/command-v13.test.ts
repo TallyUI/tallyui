@@ -55,7 +55,7 @@ it('V2 keeps cap 12 bytes when the reason is dropped or absent (F2, F3, F9)', ()
 it('V3 pins the reason and golden version to 13, and the till and stored maxima to 15 (ADR-099)', () => {
   const { properties } = posOrderCollection().schema;
   expect([ORDER_CREATE_MAX_VERSION, TAX_EXEMPT_REASON_ORDER_CREATE_VERSION, properties.sentVersion.maximum,
-    properties.downgradedFrom.maximum, JSON.parse(readFileSync(fixturePath, 'utf8')).version]).toStrictEqual([15, 13, 15, 15, 13]);
+    properties.downgradedFrom.maximum, JSON.parse(readFileSync(fixturePath, 'utf8')).version]).toStrictEqual([16, 13, 16, 16, 13]);
 });
 
 it('V4 freezes reason and certificate, dropping empty fields', () => {

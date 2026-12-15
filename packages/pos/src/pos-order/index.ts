@@ -1,6 +1,6 @@
 export type { PosOrderSyncStatus, PosOrderLine, PosOrderCoupon, PosOrderPayment, PosOrderLocalWarning, PosOrderServerFailures, PosOrder, PosOrderStoreSettlement } from './types';
 export { uuidv7 } from './uuidv7';
-export { AFTER_CLOSE_PAYMENTS_CHANGED, finalizeOrder } from './finalize';
+export { AFTER_CLOSE_PAYMENTS_CHANGED, PART_QUANTITY_COUPONS, finalizeOrder } from './finalize';
 export { planPayBack, payBackDescriptor, payBackCuts, markPayBackCuts, planDiscardPayBack, discardedWithPayBack, readHoldEndReason } from './pay-back';
 export type { HoldEndReason, PayBackKind, PayBackCut, PayBackPlan, PayBackRefusal, DiscardPayBackPlan } from './pay-back';
 export type { FinalizeOptions } from './finalize';
