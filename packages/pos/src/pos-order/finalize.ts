@@ -22,6 +22,7 @@ export interface FinalizeOptions {
   // No `sessionId`: `stampSession` is the only way to set a sale's session, because it checks the
   // session is live. Tests and migrations that need a stamped order spread `{ ...order, sessionId }`.
   cashierRef?: string;
+  cashierCheckId?: string;
   now?: Date;
   /** Tests only: replaces uuidv7. Every id it returns must be at most 255 characters with no NUL (order.create's bound). */
   newId?: () => string;
@@ -335,6 +336,7 @@ export function finalizeOrder(order: Order, options: FinalizeOptions = {}): PosO
   // v3 also sends each line discount's id and each tax code (as taxByRate's codes); an id is never clamped.
   const v3 = (options.capabilities?.orderCreate ?? 1) >= 3;
   const references: Array<[string, string | undefined]> = [['registerId', registerId], ['cashierRef', options.cashierRef],
+    ['cashierCheckId', options.cashierCheckId],
     ...order.lineItems.flatMap((line, i): Array<[string, string | undefined]> => {
       const name = `"${cutText(line.name, MESSAGE_NAME_MAX)}"`;
       return [line.variantId !== undefined ? [`${name}: the variant id`, line.variantId] : [`${name}: the product id`, line.productId],
@@ -501,6 +503,7 @@ export function finalizeOrder(order: Order, options: FinalizeOptions = {}): PosO
     ...(registerId !== undefined ? { registerId } : {}),
     ...(afterClose ? { countedInClosureOf: afterClose.sessionId } : {}),
     ...(options.cashierRef !== undefined ? { cashierRef: options.cashierRef } : {}),
+    ...(options.cashierCheckId ? { cashierCheckId: options.cashierCheckId } : {}),
     ...(localWarnings?.length ? { localWarnings } : {}),
   });
   if (posOrder.taxExempt && options.capabilities?.taxExemptReason === 'required' && !sendsTaxExemptReason(posOrder, options.capabilities.orderCreate)) {

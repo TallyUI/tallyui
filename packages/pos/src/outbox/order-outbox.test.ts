@@ -568,6 +568,28 @@ describe('order outbox', () => {
     expect(JSON.stringify({ ...restarted, attempt: original.attempt })).toBe(JSON.stringify(original));
   });
 
+  it('OB-CCI downgrades a cashier check under the same command id and resends the downgraded bytes', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const input = { ...v3Order(), cashierCheckId: 'chk_1' };
+    await collection.insert(input);
+    const first = setup({ getMaxOrderCreateVersion: vi.fn().mockReturnValueOnce(15).mockReturnValue(14) });
+    first.send.mockResolvedValueOnce({ kind: 'results', results: [unsupported(input, 14)] }).mockResolvedValueOnce({ kind: 'retry', reason: 'offline' });
+    await first.outbox.flush();
+    first.outbox.stop();
+    const sent = first.send.mock.calls[0][0][0], original = first.send.mock.calls[1][0][0];
+    expect(sent).toMatchObject({ id: input.commandId, version: 15, payload: { cashierCheckId: 'chk_1' } });
+    expect(original).toMatchObject({ id: sent.id, version: toOrderCreateEnvelope(input, 'device-1', 1, { maxVersion: 14 }).version });
+    expect(original.version).toBeLessThan(15);
+    expect('cashierCheckId' in original.payload).toBe(false);
+    expect((await collection.findOne(input.id).exec())?.toJSON()).toMatchObject({ sentVersion: original.version, downgradedFrom: 15 });
+    const next = setup({ getMaxOrderCreateVersion: () => 15 });
+    await next.outbox.flush();
+    const restarted = next.send.mock.calls[0][0][0];
+    expect(restarted).toMatchObject({ id: original.id, version: original.version });
+    expect(commandFingerprint(restarted)).toBe(commandFingerprint(original));
+    expect(JSON.stringify({ ...restarted, attempt: original.attempt })).toBe(JSON.stringify(original));
+  });
+
   it('without getMaxOrderCreateVersion an unsupported result becomes plain rejected', async () => {
     const input = v3Order();
     await collection.insert(input);

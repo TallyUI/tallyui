@@ -7,7 +7,7 @@ import { sentPayments } from './pay-back';
 import type { PosOrder, PosOrderLine } from './types';
 
 /** The highest order.create version this till sends; pos_orders' sentVersion and downgradedFrom maxima must equal it. */
-export const ORDER_CREATE_MAX_VERSION = 14 as const;
+export const ORDER_CREATE_MAX_VERSION = 15 as const;
 /** order.create 10 (ruling A, 2026-11-18) is 9 plus each payment's `methodId`, the payment method's own id on the platform. */
 export const PAYMENT_METHOD_ID_ORDER_CREATE_VERSION = 10 as const;
 /** order.create 11 (ADR-086 d2, amended 2026-11-19) is 10 plus the customer's addresses on a sale not taxed by address, as informational fields. */
@@ -18,6 +18,8 @@ export const INFORMATIONAL_EXTRAS_ORDER_CREATE_VERSION = 12 as const;
 export const TAX_EXEMPT_REASON_ORDER_CREATE_VERSION = 13 as const;
 /** order.create 14 (ADR-099) is 13 plus a custom line's informational `virtual` and `downloadable`. */
 export const CUSTOM_LINE_FACTS_ORDER_CREATE_VERSION = 14 as const;
+/** order.create 15 is 14 plus the store's opaque `cashierCheckId`, echoed from the cashier's check. */
+export const CASHIER_CHECK_ID_ORDER_CREATE_VERSION = 15 as const;
 /** The send-time options of order.create: the server's cap, and the custom-line facts it records (ADR-099 d3). */
 type CreateOptions = { maxVersion?: number; customLineFacts?: ServerCapabilities['customLineFacts'] };
 /** Whether order.create at maxVersion would carry this order's tax-exempt reason; false when it would not or cannot be built. */
@@ -173,6 +175,7 @@ function wireChargeMinor(order: PosOrder, charge: { id: string; amountMinor: num
  * Version 13 is 12 plus `taxExemptReason`, on 12's terms, only for an exempt sale that stores one; below 13 the reason is not sent.
  * Version 14 (ADR-099) is 13 plus a custom line's `virtual` and `downloadable`, on 12's terms, only when `customLineFacts` lists every
  * fact on the sale (or the order was already sent at 14, so a retry keeps its bytes); otherwise no fact is sent and the version is 13's.
+ * Version 15 is 14 plus the sale's cashierCheckId, on 12's terms, when the cap allows 15 and any custom-line facts are sent too; otherwise the id is not sent.
  * Orders with Any picks (#495) need version 6 too, carrying a line's `anyAttributes`, and coupons only when they have some.
  * A reopened sale (`storeOrderId`) throws: it goes as `order.update` (`toOrderUpdateEnvelope`).
  */
@@ -223,8 +226,12 @@ function createEnvelope(order: PosOrder, deviceId: string, attempt: number, opti
   // on the sale. An order already sent at 14 keeps 14 without the trait, so a retry resends its bytes.
   const factLines = order.lines.filter((line) => line.custom?.virtual || line.custom?.downloadable);
   const factsSent = factLines.length > 0 && cap !== undefined && cap >= CUSTOM_LINE_FACTS_ORDER_CREATE_VERSION && base >= 4 && (!redeemable.length || couponLines)
-    && (order.sentVersion === CUSTOM_LINE_FACTS_ORDER_CREATE_VERSION || factLines.every((line) =>
+    && ((order.sentVersion ?? 0) >= CUSTOM_LINE_FACTS_ORDER_CREATE_VERSION || factLines.every((line) =>
       (!line.custom!.virtual || options?.customLineFacts?.virtual) && (!line.custom!.downloadable || options?.customLineFacts?.downloadable)));
+  // Version 15 is 14 plus the cashier check id, on 12's terms, only when the sale stores one. A sale with a custom-line
+  // fact goes at 15 only when its facts go too, so an order sent at 15 always carried them. Otherwise the id is not sent.
+  const checkSent = order.cashierCheckId !== undefined && cap !== undefined && cap >= CASHIER_CHECK_ID_ORDER_CREATE_VERSION
+    && base >= 4 && (!redeemable.length || couponLines) && (factLines.length === 0 || factsSent);
   const version = (factsSent ? 14 : reasonSent ? 13 : extras ? 12 : untaxedAddresses ? 11 : methodIds ? 10 : couponLines && base === 6 && cap !== undefined && cap >= 9 ? 9 : taxAddress ? TAX_ADDRESS_ORDER_CREATE_VERSION
     : note && base >= 3 && cap !== undefined && cap >= 7 ? 7 : base) as OrderCreateEnvelope['version'];
   const withTaxAddress = version === 8 || (version >= 9 && taxAddress !== undefined);
@@ -247,7 +254,7 @@ function createEnvelope(order: PosOrder, deviceId: string, attempt: number, opti
   const { fees: _fees, shipping: _shipping, coupons: _coupons, ...storedDisplay } = { ...order.display! };
   const displayCoupons = carried.length ? _coupons?.filter(({ code }) => redeemable.some((coupon) => coupon.code === code)) : _coupons;
   return {
-    id: order.commandId, type: 'order.create', version, createdAt: order.createdAt, deviceId, attempt,
+    id: order.commandId, type: 'order.create', version: checkSent ? CASHIER_CHECK_ID_ORDER_CREATE_VERSION : version, createdAt: order.createdAt, deviceId, attempt,
     payload: {
       clientOrderId: order.id, createdAt: order.createdAt, currency: order.currency, pricesIncludeTax: order.pricesIncludeTax,
       lines: order.lines.map((line, i) => ({
@@ -330,6 +337,7 @@ function createEnvelope(order: PosOrder, deviceId: string, attempt: number, opti
         : (email ? { email } : null),
       ...(order.registerId !== undefined ? { registerId: order.registerId } : {}),
       ...(order.cashierRef !== undefined ? { cashierRef: order.cashierRef } : {}),
+      ...(checkSent ? { cashierCheckId: order.cashierCheckId } : {}),
       ...(base >= 3 && typeof sessionId === 'string' && sessionId.length > 0 && sessionId.length <= 36 ? { sessionId } : {}),
       ...(version >= 7 && note ? { note } : {}),
       ...(withTaxAddress ? { taxAddress } : {}),
@@ -369,7 +377,7 @@ export function pairStoreIds(payload: OrderCreatePayload, order: PosOrder): Pick
 
 /** Builds at order.create version 5 or more (a store's cap below 5 throws UnsupportedOrderVersionError(5, cap)).
  * Refuses a row without baseRevision or figures, and pairs store ids by client id. The wrapped create payload carries the
- * custom-line facts at createVersion 14 under order.create's rule (ADR-099 d8). */
+ * custom-line facts at createVersion 14 under order.create's rule (ADR-099 d8). It carries the cashier check id at createVersion 15 under order.create's rule. */
 export function toOrderUpdateEnvelope(order: PosOrder, deviceId: string, attempt = 1, options?: CreateOptions): OrderUpdateEnvelope {
   if (order.taxExemptReason !== undefined) throw new Error(`Order ${order.id}: a tax-exempt reason is never sent on order.update`);
   if (order.storeOrderId === undefined) throw new Error(`Order ${order.id} has no storeOrderId: it is sent as order.create`);

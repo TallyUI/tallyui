@@ -2188,6 +2188,20 @@ describe('app configuration outside the order.create bounds', () => {
     expect(result.current.stage.kind).toBe('receipt');
   });
 
+  it('refuses completion with an over-long cashierCheckId and stores the corrected id', async () => {
+    const onSaleCompleted = vi.fn();
+    const { result, rerender } = renderWithOpts(saleOpts({ cashierCheckId: 'k'.repeat(300), onSaleCompleted }));
+    expect(result.current.error).toBe('cashierCheckId is too long (max 255 characters)');
+    addSaleLines(result);
+    act(() => result.current.startTender('external'));
+    await act(async () => { await result.current.complete(); });
+    expect(onSaleCompleted).not.toHaveBeenCalled();
+    rerender(saleOpts({ cashierCheckId: 'chk_1', onSaleCompleted }));
+    expect(result.current.error).toBeNull();
+    await act(async () => { await result.current.complete(); });
+    expect(onSaleCompleted).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ cashierCheckId: 'chk_1' }));
+  });
+
   it.each([
     ['a 255-character email', { id: 'cus_1', name: 'Long', email: `${'a'.repeat(246)}@test.com` }, 'email'],
     ['a customerId with a NUL', { id: 'cus\u00001', name: 'Nul', email: 'nul@test.com' }, 'id'],

@@ -187,6 +187,8 @@ export interface PosOrder {
    */
   taxRounding: TaxRounding;
   cashierRef?: string;
+  /** The store's cashier check id the till echoes at order.create 15 (1 to 255 characters); absent when the host passed none. */
+  cashierCheckId?: string;
   syncStatus: PosOrderSyncStatus;
   commandId: string;
   serverRefs?: CommandServerRefs;
