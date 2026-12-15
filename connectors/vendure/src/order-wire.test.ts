@@ -22,6 +22,46 @@ function fixture(unit = 100): OrderCreatePayload {
   };
 }
 
+type MoneyPaths<T, P extends string = ''> = T extends object ? {
+  [Key in keyof T & string]-?: Key extends (P extends '' ? 'display' : never) ? never
+    : Key extends `${string}Minor` | 'minor' ? `${P}${Key}`
+    : NonNullable<T[Key]> extends readonly (infer Item)[] ? MoneyPaths<Item, `${P}${Key}[].`>
+    : MoneyPaths<NonNullable<T[Key]>, `${P}${Key}.`>
+}[keyof T & string] : never;
+const MONEY_PATHS = [
+  'subtotalMinor', 'discountMinor', 'taxMinor', 'totalMinor',
+  'lines[].unitPriceMinor', 'lines[].regularUnitPriceMinor', 'lines[].discountMinor',
+  'fees[].amountMinor', 'fees[].taxMinor', 'shipping[].amountMinor', 'shipping[].taxMinor',
+  'coupons[].discountMinor', 'coupons[].discountTaxMinor', 'coupons[].lines[].discountMinor', 'coupons[].lines[].discountTaxMinor',
+  'payments[].amountMinor', 'payments[].tenderedMinor', 'payments[].changeMinor', 'cashRoundings[].minor',
+  'taxByRate[].netMinor', 'taxByRate[].taxMinor', 'taxByRate[].grossMinor',
+] as const;
+type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends (<T>() => T extends B ? 1 : 2) ? true : false;
+// Keep both payloads' non-display money fields in exact agreement with the paths exercised below.
+const _samePayloadPaths: Equal<MoneyPaths<OrderCreatePayload>, MoneyPaths<OrderUpdatePayload>> = true;
+const _allPathsListed: Equal<MoneyPaths<OrderCreatePayload>, (typeof MONEY_PATHS)[number]> = true;
+
+function moneyValues(payload: OrderCreatePayload, path: (typeof MONEY_PATHS)[number]) {
+  let values: unknown[] = [payload];
+  for (const segment of path.split('.')) {
+    const array = segment.endsWith('[]'), key = array ? segment.slice(0, -2) : segment;
+    values = values.flatMap(row => {
+      const value = (row as Record<string, unknown>)[key];
+      return array ? (Array.isArray(value) ? value : []) : value == null ? [] : [value];
+    });
+  }
+  return values as number[];
+}
+
+it('scales every listed money path', () => {
+  const input = fixture(), output = vendureOrderCreateToStore(fixture(), { precision: 3 });
+  for (const path of MONEY_PATHS) {
+    const values = moneyValues(input, path);
+    expect(values.length, path).toBeGreaterThan(0);
+    expect(moneyValues(output, path), path).toStrictEqual(values.map(value => value * 10));
+  }
+});
+
 it.each([[3, 1000], [0, 1]])('scales every wire figure at precision %i, not the display or the input', (precision, unit) => {
   const payload = fixture();
   const converted = vendureOrderCreateToStore(payload, { precision });
