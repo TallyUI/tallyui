@@ -79,7 +79,13 @@ export function vendureOrderCreateResultToIso(result: CommandResult, { precision
       case 'tax_rate_mismatch': {
         const rounded = figures(row, 'expectedMinor', 'serverMinor');
         if (rounded.expectedMinor === rounded.serverMinor) return undefined;
-        if (rounded.code === 'total_mismatch' && typeof rounded.bridgeMinor === 'number') {
+        if (rounded.code === 'total_mismatch' && 'bridgeMinor' in row) {
+          const validBridge = Number.isSafeInteger(row.bridgeMinor) && row.bridgeMinor !== 0
+            && row.bridgeMinor === row.expectedMinor - row.serverMinor;
+          if (!validBridge) {
+            const { bridgeMinor: _bridgeMinor, ...withoutBridge } = rounded;
+            return withoutBridge;
+          }
           const bridgeMinor = rounded.expectedMinor - rounded.serverMinor;
           if (bridgeMinor !== rounded.bridgeMinor) return { ...rounded, bridgeMinor };
         }

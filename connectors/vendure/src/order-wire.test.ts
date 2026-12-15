@@ -121,12 +121,12 @@ it('maps store refs, warnings and total mismatch details to ISO with rounding', 
       { code: 'line_figures_mismatch', lines: [{ lineId: 'line', field: 'subtotalMinor', tillMinor: expected, serverMinor: server }] }, stock,
     ],
   });
-  const raw = applied(15431, 15435, -15, 15430);
+  const raw = applied(15431, 15435, -4, 15430);
   const converted = vendureOrderCreateResultToIso(raw, options);
   expect(converted).toStrictEqual(applied(1543, 1544, -1, 1543));
   expect(parseCommandResult(converted)).toStrictEqual(converted);
   expect(converted.warnings?.at(-1)).toBe(stock);
-  expect(raw).toStrictEqual(applied(15431, 15435, -15, 15430));
+  expect(raw).toStrictEqual(applied(15431, 15435, -4, 15430));
   expect(vendureOrderCreateResultToIso(raw, { ...options, precision: 2 })).toBe(raw);
   const rejected = (tillMinor: number, serverMinor: number): CommandResult => ({ id: 'A', status: 'rejected',
     error: { code: 'total_mismatch', message: 'Different total', data: { fields: [{ field: 'taxMinor', tillMinor, serverMinor }] } } });
@@ -137,11 +137,35 @@ it('maps store refs, warnings and total mismatch details to ISO with rounding', 
 
 it('keeps the rounded total difference as a bridge accepted by core', () => {
   const input: CommandResult = { id: 'A', status: 'duplicate', warnings: [
-    { code: 'total_mismatch', expectedMinor: 15431, serverMinor: 15435, bridgeMinor: -15 },
+    { code: 'total_mismatch', expectedMinor: 15431, serverMinor: 15435, bridgeMinor: -4 },
   ] };
   const output = vendureOrderCreateResultToIso(input, { precision: 3, currency: 'EUR' });
   expect(output).not.toBe(input);
   expect(output.warnings).toStrictEqual([{ code: 'total_mismatch', expectedMinor: 1543, serverMinor: 1544, bridgeMinor: -1 }]);
+  expect(knownWarnings(output.warnings)).toStrictEqual(output.warnings);
+});
+
+it('keeps a valid negative EUR bridge after rounding', () => {
+  const output = vendureOrderCreateResultToIso({ id: 'A', status: 'duplicate', warnings: [
+    { code: 'total_mismatch', expectedMinor: 15430, serverMinor: 15440, bridgeMinor: -10 },
+  ] }, { precision: 3, currency: 'EUR' });
+  expect(output.warnings).toStrictEqual([{ code: 'total_mismatch', expectedMinor: 1543, serverMinor: 1544, bridgeMinor: -1 }]);
+  expect(knownWarnings(output.warnings)).toStrictEqual(output.warnings);
+});
+
+it.each([-15, 0, -999])('omits invalid EUR bridge %i after rounding', (bridgeMinor) => {
+  const output = vendureOrderCreateResultToIso({ id: 'A', status: 'duplicate', warnings: [
+    { code: 'total_mismatch', expectedMinor: 15430, serverMinor: 15440, bridgeMinor },
+  ] }, { precision: 3, currency: 'EUR' });
+  expect(output.warnings).toStrictEqual([{ code: 'total_mismatch', expectedMinor: 1543, serverMinor: 1544 }]);
+  expect(output.warnings?.[0]).not.toHaveProperty('bridgeMinor');
+});
+
+it('keeps a valid positive JPY bridge after rounding', () => {
+  const output = vendureOrderCreateResultToIso({ id: 'A', status: 'duplicate', warnings: [
+    { code: 'total_mismatch', expectedMinor: 100000, serverMinor: 99851, bridgeMinor: 149 },
+  ] }, { precision: 2, currency: 'JPY' });
+  expect(output.warnings).toStrictEqual([{ code: 'total_mismatch', expectedMinor: 1000, serverMinor: 999, bridgeMinor: 1 }]);
   expect(knownWarnings(output.warnings)).toStrictEqual(output.warnings);
 });
 
@@ -186,7 +210,7 @@ const roundedEqualWarnings: CommandWarning[] = [
 it('drops rounded-equal EUR warnings but keeps stock and a distinct rounded total', () => {
   const stock: CommandWarning = { code: 'insufficient_stock', variantId: 'variant', quantity: 99 };
   const output = vendureOrderCreateResultToIso({ id: 'A', status: 'applied', serverRefs: { orderId: 'order', totalMinor: 15430 }, warnings: [
-    ...roundedEqualWarnings, stock, { code: 'total_mismatch', expectedMinor: 15431, serverMinor: 15435, bridgeMinor: -15 },
+    ...roundedEqualWarnings, stock, { code: 'total_mismatch', expectedMinor: 15431, serverMinor: 15435, bridgeMinor: -4 },
   ] }, { precision: 3, currency: 'EUR' });
   expect(output.warnings).toStrictEqual([stock, { code: 'total_mismatch', expectedMinor: 1543, serverMinor: 1544, bridgeMinor: -1 }]);
   expect(output.warnings?.[0]).toBe(stock);
@@ -319,7 +343,7 @@ it('maps order.update store totals and mismatch warnings back to ISO', async () 
     id: update.id, status: 'applied', serverRefs: { orderId: 'store', totalMinor },
     warnings: [{ code: 'total_mismatch', expectedMinor, serverMinor, bridgeMinor }],
   });
-  const send = vi.fn(async (_batch: OrderUpdateEnvelope[]) => ({ kind: 'results', results: [result(15430, 15431, 15435, -15)] }));
+  const send = vi.fn(async (_batch: OrderUpdateEnvelope[]) => ({ kind: 'results', results: [result(15430, 15431, 15435, -4)] }));
   const outcome = await createVendureOrderTransport({ send }, { precision: 3 }).send([update]);
   expect(outcome).toStrictEqual({ kind: 'results', results: [result(1543, 1543, 1544, -1)] });
 });
