@@ -9,6 +9,7 @@ Stores that sell by weight or length need to record part of a unit on a sale lin
 ## The version
 
 - **order.create 16 is 15 plus a line `quantity` that may be a fraction.** A fraction must be above 0, have at most six decimal places and be below 2^33. Monetary figures stay in whole minor units.
+- 16 includes 14's custom-line facts (`virtual`, `downloadable`). A connector with a 16 lane must take them (ADR-091, amended 2026-12-15).
 - At any version, the shape check refuses a fraction outside those bounds with `invalid_payload`. Below 16, the version gate refuses a valid fraction with `invalid_payload` (`lines[i].quantity requires version 16`).
 - A whole-number sale never needs 16. Whole-number quantities are checked as before: the planner refuses a whole quantity of 0 or less with `invalid_quantity` at every version, including 16.
 - `lineGrossMinor` computes the line's gross as price × quantity in units of 10^-6, rounded once to whole minor units, half away from zero.

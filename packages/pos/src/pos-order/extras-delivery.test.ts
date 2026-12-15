@@ -39,6 +39,7 @@ it.each<[string, Order, ReturnType<typeof extrasNotSent>]>([
     { taxIds: true, meta: true, skuLineIds: ['l1'], virtualLineIds: [], downloadableLineIds: ['c2'] }],
   ['X5 tax ids, meta and an edited SKU at 13 stay sent beside a virtual line', order({ ...all, lines: [...all.lines, virtualLine], sentVersion: 13 }),
     { ...none, virtualLineIds: ['c1'] }],
+  ['X6 part-quantity virtual and downloadable custom lines at 16 (ADR-091)', order({ lines: [{ ...virtualLine, quantity: 1.5 }, { ...downloadableLine, quantity: 0.25 }], sentVersion: 16 }), none],
 ])('%s', (_name, input, expected) => {
   expect(extrasNotSent(input)).toEqual(expected);
 });

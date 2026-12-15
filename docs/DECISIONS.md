@@ -7166,6 +7166,11 @@ interface OrderCreatePayload {
     receipt and reprints.
   - **Setting side effect.** On the store, `decimal_qty` also makes WooCommerce's stock amounts float store-wide.
     That is the store owner's choice, and it is noted on the TallyUI setting's docs page.
+- **Amended 2026-12-15 (front desk ruling on #2427):** order.create 16 includes 14's custom-line facts; a connector
+  with a 16 lane must take them. The till sends a fractional sale's `virtual` and `downloadable` facts at 16 even
+  when the store's `customLineFacts` trait does not list them, so an order sent at 14 or later always carried its
+  facts and the till's "not sent" notice stays empty for it. The WooCommerce connector lists both facts on its 16
+  lane.
 - **Consequences:** one pos_orders bump and one order.create bump; integer-only sales are unchanged on both. Older
   tills never send a fractional order of their own; a fractional store order read by an older till is refused at
   rebuild, which is safe. The build is about three PRs: pos maths and `isValidQuantity`, storage and wire, and the
