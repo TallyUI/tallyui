@@ -18,7 +18,7 @@ async function seed(db: DemoRegisterDb) {
 export default function RegisterPanelScreen() {
   const { register, ready } = useDemoRegister({ seed });
   const [open, setOpen] = useState(true);
-  const { side } = useLocalSearchParams<{ side?: string }>();
+  const { side, inline } = useLocalSearchParams<{ side?: string; inline?: string }>();
   const sideProps = side === '1'
     ? { presentation: 'side' as const, storeName: 'Demo store', openedBy: { name: 'Demo cashier' } }
     : {};
@@ -31,7 +31,7 @@ export default function RegisterPanelScreen() {
         </Button>
         {/* v2 screens/v2/register.jpg: the panel's Paid in / Paid out take the amount on a keypad. */}
         {ready && open && (
-          <RegisterPanel movementKeypad register={register} currency="EUR" registerName="Front counter" open onOpenChange={setOpen} {...sideProps} />
+          <RegisterPanel movementKeypad register={register} currency="EUR" registerName="Front counter" open onOpenChange={setOpen} movementInline={inline === '1'} {...sideProps} />
         )}
       </View>
     </>
