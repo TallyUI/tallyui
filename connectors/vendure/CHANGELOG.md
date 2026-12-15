@@ -1,5 +1,23 @@
 # @tallyui/connector-vendure
 
+## 6.33.0
+
+### Minor Changes
+
+- 04ace4d: On a Vendure store that keeps money to more or fewer decimal places than the currency (3 for EUR, 2 for JPY), sales now reach the store at their right amounts: wrap the order outbox's transport with createVendureOrderTransport. A sale the store cannot hold exactly is refused on the till instead of being sent.
+- 7a09260: Hosts on a `moneyUnits: 'store'` plugin can use ISO readers and exact store-unit writers for closures, registers, refunds, settlement and the approval threshold.
+- e4267f8: Add a Vendure register transport for contract 6 that sends exact store-unit amounts and converts register answers back to ISO minor units. Hosts can check the channel currency and precision before syncing.
+
+### Patch Changes
+
+- 98dbe8d: createVendureOrderTransport also sends order.update (a reopened sale's new state) in the store's money units, and refuses one the store cannot hold exactly.
+- 7a09260: When a store cannot record a register amount exactly, show the cashier the amount and the required precision. Include the figures in the error data so apps can localise the message.
+- 668df26: On a store that keeps more decimals than the currency, createVendureOrderTransport drops a mismatch warning whose till and store figures round to the same amount, instead of reporting a difference of nothing.
+- Updated dependencies [f0f423b]
+- Updated dependencies [8e95777]
+- Updated dependencies [e4267f8]
+  - @tallyui/core@6.33.0
+
 ## 6.32.0
 
 ### Patch Changes

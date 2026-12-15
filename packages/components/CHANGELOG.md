@@ -1,5 +1,27 @@
 # @tallyui/components
 
+## 6.33.0
+
+### Minor Changes
+
+- 3ddbfbc: Thermal receipts can print Greek (`cp737`) and Cyrillic (`cp866`). The Printer form offers both under Receipt Language. Greek uses ESC/POS table 14, as Epson- and Sunmi-compatible printers number it.
+
+### Patch Changes
+
+- f33bad8: An open cart line strip stays open when the Cart's lines get shorter while scrolled to the bottom, or shrink until they fit. A scroll the person makes still closes it, as in WCPOS v2.
+- f0f423b: Add the optional `cashierCheckId` to order.create 15 and order.refund 3. Stores can report `cashier_check_refused` without refusing the command or flagging it for cashier attention.
+- 5877b31: A sale the till holds back because the store keeps money to fewer decimal places (store_precision) now says it wasn't sent, instead of saying the online store refused it.
+- 02475e9: An open cart line strip shows Close only with a mouse, as in WCPOS v2. On a touch screen, a press outside, a scroll or a swipe back closes it.
+- Updated dependencies [f0f423b]
+- Updated dependencies [8e95777]
+- Updated dependencies [3ddbfbc]
+- Updated dependencies [31888e4]
+- Updated dependencies [e4267f8]
+  - @tallyui/core@6.33.0
+  - @tallyui/pos@6.33.0
+  - @tallyui/primitives@6.33.0
+  - @tallyui/theme@6.33.0
+
 ## 6.32.0
 
 ### Minor Changes

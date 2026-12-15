@@ -1,5 +1,16 @@
 # @tallyui/core
 
+## 6.33.0
+
+### Minor Changes
+
+- f0f423b: Add the optional `cashierCheckId` to order.create 15 and order.refund 3. Stores can report `cashier_check_refused` without refusing the command or flagging it for cashier attention.
+- 8e95777: fiscalFiguresErrors and precheckCommand take the store's money precision and compare the ISO display block with store-unit payload figures exactly; ServerCapabilities gains moneyUnits from /tally/v1/info; new types RegisterClosureNumberInvalidData, RegisterErrorDataMap and CommandErrorDataMap. Without a precision, nothing changes.
+
+### Patch Changes
+
+- e4267f8: Add a Vendure register transport for contract 6 that sends exact store-unit amounts and converts register answers back to ISO minor units. Hosts can check the channel currency and precision before syncing.
+
 ## 6.32.0
 
 ## 6.31.0
