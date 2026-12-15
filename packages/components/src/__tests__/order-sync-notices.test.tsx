@@ -432,6 +432,12 @@ describe('OrderSyncNotices store warnings', () => {
       warnings: [{ code: 'register_session_unknown', sessionId: 's-1' }] })} />);
     expect(container.textContent).toBe('');
   });
+
+  it('renders nothing for cashier_check_refused', () => {
+    const { container } = render(<OrderSyncNotices order={order('w', { syncStatus: 'applied',
+      warnings: [{ code: 'cashier_check_refused', cashierCheckId: 'chk_1', reason: 'expired' }] })} />);
+    expect(container.textContent).toBe('');
+  });
 });
 
 describe('OrderSyncNotices children', () => {

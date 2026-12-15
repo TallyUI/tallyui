@@ -2,6 +2,17 @@ import { describe, expect, it } from 'vitest';
 import { knownWarnings } from './known-warnings';
 
 describe('knownWarnings', () => {
+  const cashierWarning = { code: 'cashier_check_refused', cashierCheckId: 'chk_1', reason: 'expired' };
+  it('rebuilds cashier_check_refused from its known keys', () => {
+    expect(knownWarnings([{ ...cashierWarning, extra: true }])).toStrictEqual([cashierWarning]);
+  });
+
+  it.each([{ ...cashierWarning, cashierCheckId: '' }, { ...cashierWarning, cashierCheckId: 'x'.repeat(256) },
+    { ...cashierWarning, cashierCheckId: 7 }, { ...cashierWarning, reason: '' }, { ...cashierWarning, reason: 'x'.repeat(256) },
+    { code: cashierWarning.code, cashierCheckId: 'chk_1' }])('drops malformed cashier_check_refused %j', warning => {
+    expect(knownWarnings([warning])).toEqual([]);
+  });
+
   describe('capture warnings', () => {
     for (const variant of [{ code: 'payment_capture_failed', holdReleased: false }, { code: 'payment_capture_uncertain' }]) {
       const clientPaymentId = 'c'.repeat(64);

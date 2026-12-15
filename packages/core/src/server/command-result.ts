@@ -135,6 +135,12 @@ export function parseCommandResult(value: unknown): CommandResult {
         }
         return { code: item.code, customerId: item.customerId }
       }
+      if (item.code === 'cashier_check_refused') {
+        const { code, cashierCheckId, reason } = item
+        if (typeof cashierCheckId !== 'string' || cashierCheckId === '' || cashierCheckId.length > 255) throw new CommandResultError(`Invalid ${field}.cashierCheckId`)
+        if (typeof reason !== 'string' || reason === '' || reason.length > 255) throw new CommandResultError(`Invalid ${field}.reason`)
+        return { code, cashierCheckId, reason }
+      }
       if (item.code === 'register_session_unknown') {
         if (typeof item.sessionId !== 'string' || item.sessionId.length === 0 || item.sessionId.length > 64) {
           throw new CommandResultError(`Invalid ${field}.sessionId`)

@@ -9,6 +9,14 @@ it("pins case 1's envelope to the order-create-v3 fixture, so a fixture change c
   expect(vectors[0].envelope).toEqual({ type, version, payload })
 })
 
+it('includes the cashier check id in the command fingerprint', () => {
+  const sale = { ...orderCreateV3Fixture, version: 15 }
+  const fingerprint = (cashierCheckId: string) => commandFingerprint({ ...sale, payload: { ...sale.payload, cashierCheckId } })
+  expect(fingerprint('chk_1')).not.toBe(fingerprint('chk_2'))
+  expect(fingerprint('chk_1')).not.toBe(commandFingerprint(sale))
+  expect(fingerprint('chk_1')).toBe(fingerprint('chk_1'))
+})
+
 const envelopes = [
   vectors[0].envelope,
   { type: 'order.create', version: 1, payload: { z: 1, a: { d: [3, 1, 2], c: 'x' }, b: undefined, m: null } },

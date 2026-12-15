@@ -1,12 +1,13 @@
 import { isPlainObject, shapeErrors } from './shape-errors'
 
-/** Strict shape errors per ADR-070 and ADR-080 for order.refund v1 and v2; plugins run this before any lookup. */
+/** Strict shape errors per ADR-070 and ADR-080 for order.refund v1–v3; plugins run this before any lookup. */
 export function refundPayloadErrors(payload: unknown, version = 1): string[] {
   const { errors, check, noNul } = shapeErrors()
   if (!isPlainObject(payload)) return ['payload: expected an object']
   const fields = ['clientRefundId', 'orderId', 'registerId', 'sessionId', 'clientOrderId', 'cashierRef',
     'lines', 'shippingMinor', 'totalMinor', 'adjustmentMinor', 'destination', 'reason', 'createdAt']
   if (version >= 2) fields.push('cashRoundingMinor')
+  if (version >= 3) fields.push('cashierCheckId')
   for (const key of Object.keys(payload)) {
     if (!fields.includes(key) && errors.length < 10) {
       errors.push(`${key.includes('\u0000') ? JSON.stringify(key) : key}: unknown field for order.refund version ${version}`)
@@ -18,6 +19,11 @@ export function refundPayloadErrors(payload: unknown, version = 1): string[] {
     check(typeof value === 'string' && value.length > 0 && value.length <= 64,
       field, 'a non-empty string of at most 64 characters')
     noNul(value, field)
+  }
+  if (version >= 3 && payload.cashierCheckId !== undefined) {
+    const value = payload.cashierCheckId
+    check(typeof value === 'string' && value.length > 0 && value.length <= 255, 'cashierCheckId', 'a non-empty string of at most 255 characters')
+    noNul(value, 'cashierCheckId')
   }
   check(Array.isArray(payload.lines) && payload.lines.length <= 500, 'lines', 'an array of at most 500 lines')
   const seen = new Set<string>()

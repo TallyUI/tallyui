@@ -55,6 +55,7 @@ describe('command types', () => {
 
   it('permits an OrderRefundEnvelope in AnyCommandEnvelope (ADR-080)', () => {
     expectTypeOf<OrderRefundEnvelope>().toExtend<AnyCommandEnvelope>();
+    expectTypeOf<OrderRefundEnvelope['version']>().toEqualTypeOf<1 | 2 | 3>();
   });
 
   it('defaults batches to order envelopes and permits register envelopes explicitly', () => {
@@ -81,7 +82,7 @@ describe('command types', () => {
   });
 
   it('defines the warning codes', () => {
-    expectTypeOf<CommandWarning['code']>().toEqualTypeOf<'total_mismatch' | 'insufficient_stock' | 'tax_rate_mismatch' | 'customer_ignored' | 'figures_mismatch' | 'register_session_unknown' | 'line_figures_mismatch' | 'payment_capture_failed' | 'payment_capture_uncertain'>();
+    expectTypeOf<CommandWarning['code']>().toEqualTypeOf<'total_mismatch' | 'insufficient_stock' | 'tax_rate_mismatch' | 'customer_ignored' | 'cashier_check_refused' | 'figures_mismatch' | 'register_session_unknown' | 'line_figures_mismatch' | 'payment_capture_failed' | 'payment_capture_uncertain'>();
   });
 
   it('pins bridgeMinor as optional on total_mismatch', () => {
@@ -89,10 +90,10 @@ describe('command types', () => {
   });
 
   it('pins the envelope versions: 2 for a discounted order.create (ADR-062), 3 for one carrying ADR-065\'s figures, 4 with net discounts (#286), 6 with coupons (ADR-077), 7 with the sale\'s note (ADR-083), 8 with the tax address (#722), 9 with coupon lines (#790), 10 with payment method ids, 11 with untaxed customer addresses (ADR-086 d2 amended), 12 with tax ids, a line SKU and order meta (ADR-092), 13 with a tax exemption reason, 14 with a custom line\'s virtual and downloadable (ADR-099)', () => {
-    expectTypeOf<OrderCreateEnvelope['version']>().toEqualTypeOf<1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14>();
-    expectTypeOf<CommandEnvelope<OrderCreatePayload>['version']>().toEqualTypeOf<1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14>();
+    expectTypeOf<OrderCreateEnvelope['version']>().toEqualTypeOf<1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15>();
+    expectTypeOf<CommandEnvelope<OrderCreatePayload>['version']>().toEqualTypeOf<1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15>();
     expectTypeOf<RegisterCommandEnvelope['version']>().toEqualTypeOf<number>();
-    expectTypeOf<CommandEnvelope['version']>().toEqualTypeOf<1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14>();
+    expectTypeOf<CommandEnvelope['version']>().toEqualTypeOf<1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15>();
     expectTypeOf<OrderCreatePayload['taxExemptReason']>().toEqualTypeOf<OrderCreateTaxExemptReason | undefined>();
     expectTypeOf<ServerCapabilities['taxExemptReason']>().toEqualTypeOf<'optional' | 'required' | undefined>();
     expectTypeOf<NonNullable<OrderCreatePayload['lines'][number]['custom']>['virtual']>().toEqualTypeOf<true | undefined>();

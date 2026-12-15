@@ -15,8 +15,9 @@ export interface CommandEnvelope<P = unknown> {
    *  11 is 10 plus the customer's addresses on a sale with no taxAddress, as informational fields (ADR-086 d2 amended).
    *  12 is 11 plus the customer's tax ids, a catalogue line's edited SKU and order meta, as informational fields (ADR-092).
    *  13 is 12 plus taxExemptReason, a staff-only reason on a tax-exempt sale.
-   *  14 is 13 plus a custom line's `virtual` and `downloadable`, informational (ADR-099). */
-  version: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14;
+   *  14 is 13 plus a custom line's `virtual` and `downloadable`, informational (ADR-099).
+   *  15 is 14 plus the optional cashierCheckId, carried only when the sale has one. */
+  version: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15;
   payload: P;
   createdAt: string; // ISO 8601, client clock
   deviceId: string;
@@ -38,14 +39,16 @@ export interface OrderRefundLine { orderLineId: string; quantity: number; restoc
 export interface OrderRefundPayload {
   clientRefundId: string; orderId: string; clientOrderId?: string; lines: OrderRefundLine[];
   shippingMinor: number; adjustmentMinor: number; totalMinor: number;
-  /** order.refund v2 only (ADR-080 amendment 4): the sale's cash rounding (ADR-094), signed as stored, on the refund that takes every line's whole remaining quantity; already counted in totalMinor, never in adjustmentMinor. Absent on v1 and when the sale has none. */
+  /** order.refund v2+ (ADR-080 amendment 4): the sale's cash rounding (ADR-094), signed as stored, on the refund that takes every line's whole remaining quantity; already counted in totalMinor, never in adjustmentMinor. Absent on v1 and when the sale has none. */
   cashRoundingMinor?: number;
   destination: 'original_method' | 'cash'; reason: string;
   registerId: string; sessionId: string; cashierRef?: string; createdAt: string;
+  /** order.refund version 3: the store-issued cashier check id the till echoes, opaque, 1 to 255 characters; independent of cashierRef. */
+  cashierCheckId?: string;
 }
 /** An order.refund command with the shared idempotency envelope (ADR-080). */
 export type OrderRefundEnvelope<P = OrderRefundPayload> =
-  Omit<CommandEnvelope<P>, 'type' | 'version'> & { type: 'order.refund'; version: 1 | 2 };
+  Omit<CommandEnvelope<P>, 'type' | 'version'> & { type: 'order.refund'; version: 1 | 2 | 3 };
 declare const orderRefundWire: unique symbol;
 /** A connector's store-unit order.refund payload (#2331): built once, when the command is built, and sent in place of the ISO payload on every send of that command id. Only a connector's builder makes one (vendureRefundToStore); never build one on a resend. */
 export type OrderRefundWire = Readonly<Record<string, unknown>> & { readonly [orderRefundWire]: true };
@@ -116,8 +119,9 @@ export interface OrderUpdateReopenRequiredData { orderStatus: string }
  * 11 is 10 plus the customer's addresses on a sale with no taxAddress, as informational fields (ADR-086 d2 amended).
  * 12 is 11 plus the customer's tax ids, a catalogue line's edited SKU and order meta, as informational fields (ADR-092).
  * 13 is 12 plus taxExemptReason, a staff-only reason on a tax-exempt sale.
- * 14 is 13 plus a custom line's `virtual` and `downloadable`, informational (ADR-099). */
-export type OrderCreateEnvelope = CommandEnvelope<OrderCreatePayload> & { type: 'order.create'; version: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 };
+ * 14 is 13 plus a custom line's `virtual` and `downloadable`, informational (ADR-099).
+ * 15 is 14 plus the optional cashierCheckId, carried only when the sale has one. */
+export type OrderCreateEnvelope = CommandEnvelope<OrderCreatePayload> & { type: 'order.create'; version: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 };
 
 /** Outcome of processing a command. */
 export type CommandStatus = 'applied' | 'duplicate' | 'rejected';
@@ -165,6 +169,9 @@ export type CommandWarning =
    * the sale was kept as a guest sale rather than held (ADR-070).
    */
   | { code: 'customer_ignored'; customerId: string }
+  /** The store recorded the sale or refund but did not accept its cashierCheckId (expired, unknown or another cashier's).
+   * Never a refusal of the command; the store keeps the note. Not shown on the attention list: the cashier cannot act on it. */
+  | { code: 'cashier_check_refused'; cashierCheckId: string; reason: string }
   /**
    * The order named a session the store did not hold when it applied the order (register v2).
    * The store keeps the id on the order, and an open or alias that arrives later counts it.
@@ -518,6 +525,8 @@ export interface OrderCreatePayload {
   taxAddress?: 'billing' | 'shipping';
   registerId?: string;
   cashierRef?: string;
+  /** order.create version 15: the store-issued cashier check id the till echoes, opaque, 1 to 255 characters; independent of cashierRef. */
+  cashierCheckId?: string;
   locationId?: string;
   /** Version 3+: the register session the sale was taken for, stamped or late (ADR-032). A late sale names the session that refused its stamp; the server tells the two apart by the session's closure `orderIds`. Absent when the sale had no session. */
   sessionId?: string;

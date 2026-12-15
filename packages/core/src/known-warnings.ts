@@ -49,6 +49,7 @@ function lineFiguresMismatchLines(lines: unknown): LineFiguresMismatchLine[] | n
  * characters, a non-empty `field` (kept when unknown), two differing safe integers, and a `lineId` and `field` pair of its own.
  * A `payment_capture_uncertain` requires strings of 1 to 64 characters for `clientPaymentId` and 1 to 255 for `paymentIntentId`.
  * A `payment_capture_failed` requires the same ids and a boolean `holdReleased`.
+ * A `cashier_check_refused` requires strings of 1 to 255 characters for both `cashierCheckId` and `reason`.
  */
 export function knownWarnings(warnings: unknown): CommandWarning[] {
   if (!Array.isArray(warnings)) return [];
@@ -83,6 +84,13 @@ export function knownWarnings(warnings: unknown): CommandWarning[] {
         const { customerId } = warning;
         if (typeof customerId !== 'string' || customerId === '' || customerId.length > 64) continue;
         kept.push({ code: 'customer_ignored', customerId });
+        break;
+      }
+      case 'cashier_check_refused': {
+        const { code, cashierCheckId, reason } = warning;
+        if (typeof cashierCheckId !== 'string' || cashierCheckId === '' || cashierCheckId.length > 255) continue;
+        if (typeof reason !== 'string' || reason === '' || reason.length > 255) continue;
+        kept.push({ code, cashierCheckId, reason });
         break;
       }
       case 'register_session_unknown': {

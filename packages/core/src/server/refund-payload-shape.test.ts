@@ -10,6 +10,19 @@ const payload: OrderRefundPayload = {
   destination: 'original_method', reason: 'Returned item', createdAt: '2026-01-01T08:00:00.000Z',
 }
 
+it.each([
+  [3, { cashierCheckId: 'chk_1' }, []],
+  [2, { cashierCheckId: 'chk_1' }, ['cashierCheckId: unknown field for order.refund version 2']],
+  [3, { cashRoundingMinor: 2 }, []],
+] as const)('checks v%s refund fields %j', (version, fields, errors) => {
+  expect(refundPayloadErrors({ ...payload, ...fields }, version)).toEqual(errors)
+})
+
+it.each(['', 7, 'a'.repeat(256), 'a\0b'])('rejects invalid v3 cashierCheckId %j', cashierCheckId => {
+  expect(refundPayloadErrors({ ...payload, cashierCheckId }, 3)).toEqual([`cashierCheckId: expected ${
+    cashierCheckId === 'a\0b' ? 'no NUL character' : 'a non-empty string of at most 255 characters'}`])
+})
+
 it('T1 rejects cash rounding in v1, including the default version', () => {
   const rounded = { ...payload, cashRoundingMinor: 2 }
   const errors = ['cashRoundingMinor: unknown field for order.refund version 1']
