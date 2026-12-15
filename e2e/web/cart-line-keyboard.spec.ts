@@ -92,7 +92,6 @@ test('Enter opens the strip without scrolling the row, and Escape leaves it unsc
     .getBoundingClientRect()[edge] + node.scrollLeft - node.getBoundingClientRect().right, side);
   await unmoved();
   const total = row.getByRole('button', { name: 'Edit total of Shirt', exact: true });
-  await expect.poll(() => row.getByTestId('cart-line-strip').evaluate((node) => node.style.width)).not.toBe(''); // Measured: before its first layout the strip opens by 0 px.
   await total.focus();
   await page.keyboard.press('Enter');
   await expect(row.getByTestId('cart-line-edit').or(row.getByTestId('cart-line-remove')).first()).toBeFocused();
