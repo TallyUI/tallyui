@@ -1,5 +1,17 @@
 # @tallyui/connector-woocommerce
 
+## 6.34.0
+
+### Minor Changes
+
+- bf8dac9: A stock WCPOS 2.0.7+ store with decimal quantities on declares order.create 16; line totals are exact for part quantities, and a cashier check id, which Woo cannot carry, is dropped with a cashier_check_refused warning.
+
+### Patch Changes
+
+- Updated dependencies [0e8da41]
+- Updated dependencies [3f0afec]
+  - @tallyui/core@6.34.0
+
 ## 6.33.0
 
 ### Patch Changes
