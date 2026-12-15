@@ -30,6 +30,12 @@ function mapTotals(totals: Record<string, number>, scale: (amount: number, tende
 // On both sign-in and restored/API-key paths, pass capabilities (including the registerApproval threshold) through vendureCapabilitiesToIso once the channel currency is known; it throws without one.
 // Before sending a recount, settle payment or settle reversal, pass it through vendureRecountCountedToStore, vendureSettlePayToStore or vendureSettleReverseToStore, respectively.
 // The register transport converts register commands itself.
+// Pass the approval body through vendureRegisterApprovalToStore before POST, every register read through vendureRegisterReadToIso,
+// closure reads not reached through a register read through vendureClosureReadToIso, and every sales report through vendureSalesReportToIso.
+// Pass each payment method on its own through vendurePaymentMethodToIso; mark a method that throws unavailable while the others keep working.
+// Report totals are converted from the store's own totals, never summed from rounded parts, so the parts may not add up exactly to the total.
+// Each figure goes through exactly one converter. vendureStoreClosureToIso is for core StoreClosure values; vendureClosureReadToIso is for the plugin's closure read; vendureRegisterReadToIso already converts closures.items, so never pass a converted value through a second converter.
+// A host refuses a k ≠ 0 store that does not advertise moneyUnits; these converters assume it.
 export function vendureRegisterInfoToIso(info: RegisterInfo, units: VendureMoneyUnits): RegisterInfo {
   const scale = conversion(units);
   return scale && info.defaultFloatMinor !== undefined ? { ...info, defaultFloatMinor: scale.read(info.defaultFloatMinor) } : info;
@@ -94,4 +100,75 @@ export function vendureSettlePayToStore(request: SettlePayRequest, units: Omit<V
 export function vendureSettleReverseToStore(request: SettleReverseRequest, units: VendureMoneyUnits): SettleReverseRequest {
   const scale = conversion(units);
   return scale ? { ...request, legs: request.legs.map((leg, index) => ({ ...leg, amountMinor: scale.write(leg.amountMinor, `legs[${index}].amountMinor`) })) } : request;
+}
+
+function scalePaths<T extends object>(input: T, paths: string[], scale: (amount: number, field: string) => number): T {
+  function visit(value: unknown, [step, ...rest]: string[], field: string): unknown {
+    if (!step) return typeof value === 'number' ? scale(value, field) : value;
+    if (!value || typeof value !== 'object') return value;
+    const source = value as Record<string, unknown>;
+    let result = source;
+    const keys = step === '*' ? Object.keys(source) : step === '[]' ? (Array.isArray(value) ? value.keys() : []) : [step];
+    for (const key of keys) {
+      if (!Object.hasOwn(source, key)) continue;
+      const child = visit(source[key], rest, typeof key === 'number' ? `${field}[${key}]` : field ? `${field}.${key}` : key);
+      if (Object.is(child, source[key])) continue;
+      if (result === source) result = (Array.isArray(value) ? value.slice() : { ...source }) as Record<string, unknown>;
+      result[key] = child;
+    }
+    return result;
+  }
+  return paths.reduce((result, path) => visit(result, path.replaceAll('[]', '.[]').split('.'), '') as T, input);
+}
+
+const closurePaths = ['tillExpected.*', 'counted.*', 'expected.*', 'variance.*', 'periodSalesTotalMinor', 'periodRefundsTotalMinor',
+  'perpetualSalesTotalMinor', 'perpetualRefundsTotalMinor', 'unsyncedTotalMinor', 'countedFloatMinor', 'paidInMinor', 'paidOutMinor'];
+const registerPaths = ['counters.perpetualSalesTotalMinor', 'counters.perpetualRefundsTotalMinor', 'session.countedFloatMinor', 'session.expected.*',
+  'session.paidInMinor', 'session.paidOutMinor', 'session.movements[].amountMinor', 'session.failedRefunds[].amountMinor',
+  ...closurePaths.map(path => `closures.items[].${path}`)];
+const reportPaths = ['orders.salesMinor', 'orders.taxMinor', 'orders.discountsMinor', 'orders.medianMinor', 'orders.largestMinor',
+  'unsettled.salesMinor', 'unsettled.receivedMinor', 'unsettled.received[].amountMinor', 'notPaid.salesMinor', 'notPaid.receivedMinor',
+  'notPaid.received[].amountMinor', 'refunds.totalMinor', 'byMethod[].salesMinor', 'byMethod[].refundsMinor', 'byDay[].salesMinor',
+  'byDay[].refundsMinor', 'byHour[].salesMinor', 'byHour[].refundsMinor', 'products[].salesMinor', 'taxes[].baseMinor', 'taxes[].taxMinor',
+  'categories[].salesMinor', 'cashRounding.salesMinor', 'cashRounding.refundedMinor', 'cashRounding.netMinor', 'cashiers[].salesMinor',
+  'brands[].salesMinor', 'online.salesMinor'];
+
+/** POST /tally/v1/register-approvals body: variance.* ISO → store, exact or VendureRegisterPrecisionError. A body without variance is returned as is.
+ * Exact only when the variance was computed in store units; at k ≠ 0 a host approves by closureId. */
+export function vendureRegisterApprovalToStore<T extends object>(body: T, units: VendureMoneyUnits): T {
+  const scale = conversion(units);
+  return scale ? scalePaths(body, ['variance.*'], scale.write) : body;
+}
+
+/** GET /tally/v1/registers/:id: the Register read paths, store → ISO; each closures.items[] element as vendureClosureReadToIso. */
+export function vendureRegisterReadToIso<T extends object>(read: T, units: VendureMoneyUnits): T {
+  const scale = conversion(units);
+  return scale ? scalePaths(read, registerPaths, scale.read) : read;
+}
+
+/** One closure as the plugin reads it (TallyClosureRead): the Closure read paths, store → ISO. */
+export function vendureClosureReadToIso<T extends object>(closure: T, units: VendureMoneyUnits): T {
+  const scale = conversion(units);
+  return scale ? scalePaths(closure, closurePaths, scale.read) : closure;
+}
+
+/** GET /tally/v1/reports/sales v1-v6: the Sales report paths, store → ISO, each converted from the store's own figure. */
+export function vendureSalesReportToIso<T extends object>(report: T, units: VendureMoneyUnits): T {
+  const scale = conversion(units);
+  return scale ? scalePaths(report, reportPaths, scale.read) : report;
+}
+
+/** One /info payment method: rounding.incrementMinor store → ISO, exact or VendureRegisterPrecisionError. */
+export function vendurePaymentMethodToIso<T extends object>(method: T, units: VendureMoneyUnits): T {
+  const scale = conversion(units);
+  if (!scale) return method;
+  return scalePaths(method, ['rounding.incrementMinor'], (amountMinor, path) => {
+    const { precision, currency } = units;
+    if (precision > scale.exponent && amountMinor % 10 ** (precision - scale.exponent) !== 0) {
+      const field = 'code' in method && typeof method.code === 'string' ? `paymentMethods.${method.code}.${path}` : path;
+      throw new VendureRegisterPrecisionError(field, `This cash method's rounding cannot be paid in ${currency}; fix it in the store.`,
+        { currency: currency as string, precision, amountMinor, needed: scale.exponent });
+    }
+    return scale.read(amountMinor);
+  });
 }

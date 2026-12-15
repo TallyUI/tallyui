@@ -74,13 +74,13 @@ export async function vendureRefundToStore(context: SyncContext, payload: OrderR
 
 /** The store's answer back to ISO minor units; pure, safe on every answer. */
 export function vendureRefundResultToIso(result: CommandResult, { precision, currency }: { precision: number; currency: string }): CommandResult {
-  if (refundExponent(precision, currency) === precision) return result;
+  const exponent = refundExponent(precision, currency);
+  if (exponent === precision) return result;
   const iso = (amount: number) => vendureIsoMinor(amount, precision, currency);
   const { refund, error } = result;
-  if (refund) {
-    if (!Number.isSafeInteger(refund.totalMinor) || !refund.byMethod || typeof refund.byMethod !== 'object' || Array.isArray(refund.byMethod)
-      || !Object.values(refund.byMethod).every(Number.isSafeInteger) || (refund.ownPaymentMinor !== undefined && !Number.isSafeInteger(refund.ownPaymentMinor))
-      || !Array.isArray(refund.refunds) || !refund.refunds.every(entry => Number.isSafeInteger(entry?.totalMinor))) return result;
+  if (refund && Number.isSafeInteger(refund.totalMinor) && refund.byMethod && typeof refund.byMethod === 'object' && !Array.isArray(refund.byMethod)
+    && Object.values(refund.byMethod).every(Number.isSafeInteger) && (refund.ownPaymentMinor === undefined || Number.isSafeInteger(refund.ownPaymentMinor))
+    && Array.isArray(refund.refunds) && refund.refunds.every(entry => Number.isSafeInteger(entry?.totalMinor))) {
     let running = 0;
     const share = (amount: number) => {
       const before = iso(running);
@@ -91,13 +91,27 @@ export function vendureRefundResultToIso(result: CommandResult, { precision, cur
     const own = refund.ownPaymentMinor === undefined ? {} : { ownPaymentMinor: share(refund.ownPaymentMinor) };
     running = 0;
     const refunds = refund.refunds.map(entry => ({ ...entry, totalMinor: share(entry.totalMinor) }));
-    return { ...result, refund: { ...refund, totalMinor: iso(refund.totalMinor), byMethod, ...own, refunds } };
-  }
-  if (result.status === 'rejected' && error?.code === 'amount_mismatch' && error.data) {
+    result = { ...result, refund: { ...refund, totalMinor: iso(refund.totalMinor), byMethod, ...own, refunds } };
+  } else if (!refund && result.status === 'rejected' && error?.code === 'amount_mismatch' && error.data) {
     const { expectedMinor, serverMinor } = error.data;
     if (Number.isSafeInteger(expectedMinor) && Number.isSafeInteger(serverMinor)) {
-      return { ...result, error: { ...error, data: { ...error.data, expectedMinor: iso(expectedMinor as number), serverMinor: iso(serverMinor as number) } } };
+      result = { ...result, error: { ...error, data: { ...error.data, expectedMinor: iso(expectedMinor as number), serverMinor: iso(serverMinor as number) } } };
     }
+  }
+  const data = result.error?.data;
+  const raw = data?.expectedRoundingMinor;
+  if (result.status === 'rejected' && result.error && data && typeof raw === 'number') {
+    if (Number.isSafeInteger(raw) && (precision < exponent || raw % 10 ** (precision - exponent) === 0)) {
+      try {
+        return { ...result, error: { ...result.error, data: { ...data, expectedRoundingMinor: iso(raw) } } };
+      } catch (error) {
+        if (!(error instanceof RangeError)) throw error;
+      }
+    }
+    // An off-grid rounding cannot be paid in this currency: the till shows the rejection and never re-sends it.
+    const next: typeof data = { ...data, expectedRoundingOffGrid: true };
+    delete next.expectedRoundingMinor;
+    return { ...result, error: { ...result.error, data: next } };
   }
   return result;
 }

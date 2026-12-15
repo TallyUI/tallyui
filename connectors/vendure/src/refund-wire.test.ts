@@ -121,6 +121,52 @@ it('R4: converts refund entries as cumulative JPY shares', () => {
   expect(parseCommandResult(result)).toStrictEqual(result);
 });
 
+function rejection(data: Record<string, unknown>, code = 'cash_rounding_mismatch'): CommandResult {
+  return { id: 'cmd', status: 'rejected', error: { code, message: 'Mismatch', data: { orderId: 'o', ...data } } };
+}
+
+it('R5: converts an exact expected rounding in a JPY rejection', () => {
+  expect(vendureRefundResultToIso(rejection({ expectedRoundingMinor: 200 }), jpy)).toStrictEqual(rejection({ expectedRoundingMinor: 2 }));
+});
+
+it.each([250, -250])('R6: removes an unpayable expected rounding of %d and keeps the rejection', expectedRoundingMinor => {
+  const result = rejection({ expectedRoundingMinor });
+  expect(vendureRefundResultToIso(result, jpy)).toStrictEqual(rejection({ expectedRoundingOffGrid: true }));
+  expect(result).toStrictEqual(rejection({ expectedRoundingMinor }));
+});
+
+it('R7: multiplies an expected rounding for KWD', () => {
+  expect(vendureRefundResultToIso(rejection({ expectedRoundingMinor: 5 }), { precision: 2, currency: 'KWD' }))
+    .toStrictEqual(rejection({ expectedRoundingMinor: 50 }));
+});
+
+it('R8: removes an off-grid rounding after converting an amount mismatch', () => {
+  const result = rejection({ expectedMinor: 20049, serverMinor: 20051, expectedRoundingMinor: 250 }, 'amount_mismatch');
+  expect(vendureRefundResultToIso(result, jpy)).toStrictEqual(rejection({ expectedMinor: 200, serverMinor: 201, expectedRoundingOffGrid: true }, 'amount_mismatch'));
+});
+
+it('R9: skips matching precision and leaves a nonnumeric expected rounding alone', () => {
+  const usd = rejection({ expectedRoundingMinor: 3 }), text = rejection({ expectedRoundingMinor: '250' });
+  expect(vendureRefundResultToIso(usd, { precision: 2, currency: 'USD' })).toBe(usd);
+  expect(vendureRefundResultToIso(text, jpy)).toStrictEqual(rejection({ expectedRoundingMinor: '250' }));
+});
+
+it.each([['JPY', Number.MAX_SAFE_INTEGER + 1], ['KWD', Number.MAX_SAFE_INTEGER]] as const)(
+  'R10: marks an unsafe raw or converted %s rounding without throwing', (currency, expectedRoundingMinor) => {
+    expect(vendureRefundResultToIso(rejection({ expectedRoundingMinor }), { precision: 2, currency }))
+      .toStrictEqual(rejection({ expectedRoundingOffGrid: true }));
+  });
+
+it.each([
+  [200, { expectedRoundingMinor: 2 }],
+  [250, { expectedRoundingOffGrid: true }],
+] as const)('R11: handles an amount_mismatch rounding refusal of %d in JPY', (expectedRoundingMinor, expected) => {
+  const data = { expectedRoundingMinor, requestedRoundingMinor: 300 };
+  const result = rejection(data, 'amount_mismatch');
+  expect(vendureRefundResultToIso(result, jpy)).toStrictEqual(rejection({ ...expected, requestedRoundingMinor: 300 }, 'amount_mismatch'));
+  expect(result).toStrictEqual(rejection(data, 'amount_mismatch'));
+});
+
 function mulberry32(seed: number) {
   return () => {
     seed = (seed + 0x6d2b79f5) | 0;
