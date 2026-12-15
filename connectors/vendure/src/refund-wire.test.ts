@@ -13,7 +13,7 @@ const payload: OrderRefundPayload = {
 };
 const line = { id: 'line', quantity: 2, proratedLinePriceWithTax: 39900 };
 const order = {
-  id: 'o', currencyCode: 'JPY', lines: [line], shippingWithTax: 0,
+  id: 'o', currencyCode: 'JPY', lines: [line], shippingWithTax: 0, surcharges: [],
   payments: [{ state: 'Settled', amount: 39900, refunds: [{ state: 'Settled', shipping: 0, total: 19950, lines: [{ orderLineId: 'line', quantity: 1 }] }] }],
 };
 function readOrder(value: unknown) {
@@ -27,7 +27,7 @@ const refund = {
 };
 const applied: CommandResult = { id: 'cmd', status: 'applied', refund };
 
-it('T1: USD at p2 needs neither a copy nor an order read', async () => {
+it('T1 / S16: USD at p2 needs neither a copy nor an order read', async () => {
   const fetch = vi.spyOn(globalThis, 'fetch');
   const usd = { precision: 2, currency: 'USD' };
   expect(await vendureRefundToStore(context, payload, usd)).toBe(payload);
@@ -70,10 +70,10 @@ it.each([
   await expect(vendureRefundToStore(context, { ...request, lines: [...request.lines] }, jpy)).rejects.toMatchObject({ field });
 });
 
-it('T6: converts v2 JPY cash rounding at p2 and keeps createdAt', async () => {
-  readOrder(order);
+it('T6 / S17: takes v2 JPY cash rounding from the order and keeps createdAt', async () => {
+  readOrder({ ...order, surcharges: [{ id: 'S3', sku: 'TALLY-CASH-ROUNDING', priceWithTax: -100 }] });
   const wire = await vendureRefundToStore(context, { ...payload, cashRoundingMinor: -1, totalMinor: 198 }, jpy);
-  expect(wire).toMatchObject({ cashRoundingMinor: -100, createdAt: payload.createdAt });
+  expect(wire).toMatchObject({ cashRoundingMinor: -100, totalMinor: 19850, createdAt: payload.createdAt });
 });
 
 it('T7: accepts the rounded JPY till share inside the per-line bound but refuses a larger gap', async () => {
@@ -92,6 +92,102 @@ it('T7: accepts the rounded JPY till share inside the per-line bound but refuses
   expect((await vendureRefundToStore(context, request, jpy)).totalMinor).toBe(192510);
   readOrder(rawOrder);
   await expect(vendureRefundToStore(context, { ...request, totalMinor: 1930 }, jpy)).rejects.toMatchObject({ field: 'totalMinor' });
+});
+
+const baseLines = [{ id: 'L1', quantity: 2, proratedLinePriceWithTax: 190400 }, { id: 'L2', quantity: 3, proratedLinePriceWithTax: 100000 }];
+const discount = { id: 'S1', sku: 'TALLY-DISCOUNT', priceWithTax: -25000 };
+const bridge = { id: 'S2', sku: 'TALLY-ROUNDING', priceWithTax: -300 };
+const cash = { id: 'S3', sku: 'TALLY-CASH-ROUNDING', priceWithTax: -200 };
+const rounding = [bridge, cash];
+const linked = '{"lineDiscounts":{"L1":"S1"}}';
+const unlinked = '{"display":{}}';
+const first = [{ orderLineId: 'L1', quantity: 1, restock: true }];
+const all = baseLines.map(({ id, quantity }) => ({ orderLineId: id, quantity, restock: true }));
+const remaining = [...first, all[1]];
+
+function refundCase(surcharges: typeof discount[], tallySnapshot: string | null, lines: typeof first, totalMinor: number,
+  options: { previousTotal?: number; cashRoundingMinor?: number; singleLine?: boolean; adjustmentMinor?: number } = {}) {
+  const refunds = options.previousTotal === undefined ? [] : [{ state: 'Settled', shipping: 0, total: options.previousTotal, lines: first }];
+  readOrder({ ...order, lines: options.singleLine ? baseLines.slice(0, 1) : baseLines, surcharges, customFields: { tallySnapshot },
+    payments: [{ state: 'Settled', amount: 290400, refunds }] });
+  return vendureRefundToStore(context, { ...payload, lines, totalMinor, adjustmentMinor: options.adjustmentMinor ?? 0,
+    ...(options.cashRoundingMinor === undefined ? {} : { cashRoundingMinor: options.cashRoundingMinor }) }, jpy);
+}
+
+it('S1: partial refund with a linked discount', async () => {
+  await expect(refundCase([discount], linked, first, 827)).resolves.toMatchObject({ totalMinor: 82700 });
+});
+it('S2: second partial refund with a linked discount', async () => {
+  await expect(refundCase([discount], linked, first, 827, { previousTotal: 82700 })).resolves.toMatchObject({ totalMinor: 82700 });
+});
+it('S3: cumulative shares return both halves of an odd discounted total', async () => {
+  const odd = [{ ...discount, priceWithTax: -11901 }];
+  await expect(refundCase(odd, linked, first, 893)).resolves.toMatchObject({ totalMinor: 89250 });
+  await expect(refundCase(odd, linked, first, 892, { previousTotal: 89250 })).resolves.toMatchObject({ totalMinor: 89249 });
+});
+it.each([
+  ['S4: everything left with both roundings', rounding, null, all, 2899, undefined, 289900],
+  ['S5: everything left after a partial', rounding, null, remaining, 1947, 95200, 194700],
+  ['S6: everything left with a linked discount and both roundings', [discount, ...rounding], linked, all, 2649, undefined, 264900],
+  ['S14b: two on-grid cash surcharges', [{ ...cash, priceWithTax: -100 }, { ...cash, id: 'S4', priceWithTax: -100 }], null, all, 2902, undefined, 290200],
+] as const)('%s', async (_name, surcharges, snapshot, lines, totalMinor, previousTotal, raw) => {
+  await expect(refundCase([...surcharges], snapshot, lines, totalMinor, { cashRoundingMinor: -2, previousTotal }))
+    .resolves.toMatchObject({ totalMinor: raw, cashRoundingMinor: -200 });
+});
+it('S7: everything left with an unlinked discount', async () => {
+  expect((await refundCase([discount], unlinked, all, 2654)).totalMinor).toBe(265400);
+});
+it('S9: a single-line order takes every unlinked discount', async () => {
+  await expect(refundCase([discount], null, first, 827, { singleLine: true })).resolves.toMatchObject({ totalMinor: 82700 });
+});
+it.each([
+  ['S8: unlinked partial refund', [discount], unlinked, first, 952, undefined],
+  ['S10: discount missing from links', [discount, { ...discount, id: 'S4b', priceWithTax: -1000 }], linked, first, 827, undefined],
+  ['S11: link names missing surcharge', [discount], '{"lineDiscounts":{"L2":"S1","L1":"S9"}}', first, 952, undefined],
+  ['S18: empty links', [discount], '{"lineDiscounts":{}}', first, 827, undefined],
+  ['S19: link names non-discount surcharge', [discount, { id: 'F1', sku: 'TALLY-FEE', priceWithTax: 500 }], '{"lineDiscounts":{"L2":"S1","L1":"F1"}}', first, 952, undefined],
+  ['S22: unlinked everything-left after a line refund', [discount], unlinked, remaining, 1702, 95200],
+] as const)('%s', async (_name, surcharges, snapshot, lines, totalMinor, previousTotal) => {
+  await expect(refundCase([...surcharges], snapshot, lines, totalMinor, { previousTotal })).rejects.toMatchObject({ name: 'VendureRefundPrecisionError', field: 'lines' });
+});
+it.each([
+  ['S12: partial refund excludes rounding', first, 952, 95200],
+  ['S14c: missing cash field on an emptying refund', all, 2899, 289900],
+] as const)('%s', async (_name, lines, totalMinor, raw) => {
+  const wire = await refundCase(rounding, null, lines, totalMinor);
+  expect(wire.totalMinor).toBe(raw);
+  expect(wire).not.toHaveProperty('cashRoundingMinor');
+});
+it.each([
+  ['S13: cash field on a partial refund', rounding, first, 950, -2],
+  ['S14: cash field disagrees with the store', rounding, all, 2899, -3],
+  ['S14d: off-grid cash with lower ISO total', [{ ...cash, priceWithTax: -150 }], all, 2902, -2],
+  ['S14d: off-grid cash with higher ISO total', [{ ...cash, priceWithTax: -150 }], all, 2903, -2],
+] as const)('%s', async (_name, surcharges, lines, totalMinor, cashRoundingMinor) => {
+  await expect(refundCase([...surcharges], null, lines, totalMinor, { cashRoundingMinor })).rejects.toMatchObject({ name: 'VendureRefundPrecisionError', field: 'cashRoundingMinor' });
+});
+it('S15: one rounding surcharge extends the doubled bound by one ISO unit', async () => {
+  await expect(refundCase([{ ...bridge, priceWithTax: -352 }], null, all, 2906)).resolves.toMatchObject({ totalMinor: 290048 });
+  await expect(refundCase([{ ...bridge, priceWithTax: -353 }], null, all, 2906)).rejects.toMatchObject({ field: 'totalMinor' });
+});
+it('S20: two lines can link to the same discount', async () => {
+  await expect(refundCase([discount], '{"lineDiscounts":{"L1":"S1","L2":"S1"}}', [all[1]], 750)).resolves.toMatchObject({ totalMinor: 75000 });
+});
+it('S21: invalid snapshot JSON uses the unlinked rule', async () => {
+  await expect(refundCase([discount], 'not json', all, 2654)).resolves.toMatchObject({ totalMinor: 265400 });
+  await expect(refundCase([discount], 'not json', first, 827)).rejects.toMatchObject({ field: 'lines' });
+});
+it('S23: a refund without lines ignores a discount refusal', async () => {
+  await expect(refundCase([discount], unlinked, [], 5, { adjustmentMinor: 5 })).resolves.toMatchObject({ totalMinor: 500 });
+});
+it('S24: a placed discount extends the doubled bound by one ISO unit', async () => {
+  const rawOrder = { ...order, lines: [{ id: 'L1', quantity: 1, proratedLinePriceWithTax: 100000 }],
+    surcharges: [{ ...discount, priceWithTax: -25001 }], customFields: { tallySnapshot: linked },
+    payments: [{ state: 'Settled', amount: 74999, refunds: [] }] };
+  readOrder(rawOrder);
+  await expect(vendureRefundToStore(context, { ...payload, lines: first, totalMinor: 753 }, jpy)).resolves.toMatchObject({ totalMinor: 74999 });
+  readOrder(rawOrder);
+  await expect(vendureRefundToStore(context, { ...payload, lines: first, totalMinor: 754 }, jpy)).rejects.toMatchObject({ field: 'totalMinor' });
 });
 
 it('R1: converts both ordered splits to the same ISO total', () => {

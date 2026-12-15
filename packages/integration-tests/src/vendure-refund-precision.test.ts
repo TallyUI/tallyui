@@ -16,7 +16,7 @@ it('C1: a capped 199 JPY refund sends 19950 store units and records the 200 JPY 
   const envelope: OrderRefundEnvelope = { id: 'command', type: 'order.refund', version: 1, createdAt, deviceId: 'till', attempt: 1,
     payload: { clientRefundId: 'refund', orderId: 'order', lines: [{ orderLineId: 'line', quantity: 1, restock: true }],
       shippingMinor: 0, adjustmentMinor: 0, totalMinor: 199, destination: 'cash', reason: 'Return', registerId: 'register', sessionId: 'session', createdAt } };
-  const order = { id: 'order', currencyCode: 'JPY', shippingWithTax: 0, lines: [{ id: 'line', quantity: 2, proratedLinePriceWithTax: 39900 }],
+  const order = { id: 'order', currencyCode: 'JPY', shippingWithTax: 0, surcharges: [], lines: [{ id: 'line', quantity: 2, proratedLinePriceWithTax: 39900 }],
     payments: [{ state: 'Settled', amount: 39900, refunds: [{ state: 'Settled', total: 19950, shipping: 0, lines: [{ orderLineId: 'line', quantity: 1 }] }] }] };
   vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(Response.json({ data: { order } }));
   const wire = await vendureRefundToStore(context, envelope.payload, options);
@@ -47,7 +47,7 @@ it('C2: the cashier sees 3330 KWD minor units from the store while the envelope 
   const envelope: OrderRefundEnvelope = { id: 'command', type: 'order.refund', version: 1, createdAt, deviceId: 'till', attempt: 1,
     payload: { clientRefundId: 'refund', orderId: 'order', lines: [{ orderLineId: 'line', quantity: 1, restock: true }],
       shippingMinor: 0, adjustmentMinor: 0, totalMinor: 3338, destination: 'cash', reason: 'Return', registerId: 'register', sessionId: 'session', createdAt } };
-  const order = { id: 'order', currencyCode: 'KWD', shippingWithTax: 0, lines: [{ id: 'line', quantity: 3, proratedLinePriceWithTax: 1001, proratedLinePrice: 910 }],
+  const order = { id: 'order', currencyCode: 'KWD', shippingWithTax: 0, surcharges: [], lines: [{ id: 'line', quantity: 3, proratedLinePriceWithTax: 1001, proratedLinePrice: 910 }],
     payments: [{ state: 'Settled', amount: 1001, refunds: [{ state: 'Settled', total: 334, shipping: 0, lines: [{ orderLineId: 'line', quantity: 1 }] }] }] };
   vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(Response.json({ data: { order } }));
   const wire = await vendureRefundToStore(context, envelope.payload, options);
