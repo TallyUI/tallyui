@@ -60,7 +60,7 @@ describe('order.create v12: tax ids, a catalogue line\'s edited SKU and order me
   it('pins the stored maxima to the till maximum of 14 and the golden version to 12', () => {
     const { properties } = posOrderCollection().schema;
     expect(INFORMATIONAL_EXTRAS_ORDER_CREATE_VERSION).toBe(12);
-    expect(ORDER_CREATE_MAX_VERSION).toBe(15);
+    expect(ORDER_CREATE_MAX_VERSION).toBe(16);
     expect(properties.sentVersion.maximum).toBe(ORDER_CREATE_MAX_VERSION);
     expect(properties.downgradedFrom.maximum).toBe(ORDER_CREATE_MAX_VERSION);
     expect(JSON.parse(readFileSync(fixturePath, 'utf8')).version).toBe(12);

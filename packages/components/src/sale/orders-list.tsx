@@ -194,7 +194,7 @@ export function OrderSyncNotices({ order, stuck, children, retryLabel }: OrderSy
       {t('orders.downloadable_not_sent', { names: order.lines.filter((line) => extras.downloadableLineIds.includes(line.id)).map((line) => line.name).join(', ') })}
     </Text> : null}
     {children}
-    {knownWarnings(order.warnings).filter((warning) => warning.code !== 'register_session_unknown' && warning.code !== 'cashier_check_refused').map((warning, index) => <View key={index} className="border-l-4 border-warning pl-2"><Text className="text-foreground">
+    {knownWarnings(order.warnings, order.sentVersion).filter((warning) => warning.code !== 'register_session_unknown' && warning.code !== 'cashier_check_refused').map((warning, index) => <View key={index} className="border-l-4 border-warning pl-2"><Text className="text-foreground">
       {warning.code === 'insufficient_stock'
         ? t('orders.warning_sold_without_stock', { quantity: warning.quantity, name: order.lines.find((line) => line.variantId === warning.variantId)?.name })
         : warning.code === 'tax_rate_mismatch'

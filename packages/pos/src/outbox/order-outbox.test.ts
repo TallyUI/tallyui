@@ -81,6 +81,56 @@ afterEach(async () => {
 });
 
 describe('order outbox', () => {
+  function fractionalOrder(custom = false, taxedByAddress = false) {
+    const builder = createOrderBuilder({ currency: 'EUR', allowDecimalQuantity: true,
+      taxContext: { pricesIncludeTax: false, getTaxRatePpm: () => taxedByAddress ? 190000 : 0 } });
+    const location = { country: 'US', state: 'NY', city: 'Albany', postcode: '12207' };
+    if (taxedByAddress) builder.setCustomer({ id: 'buyer', name: 'Buyer', email: 'buyer@example.com', billing: location });
+    builder.addLine({ productId: custom ? 'custom:label' : 'label', name: 'Label', unitPrice: { amount: 333, currency: 'EUR' },
+      quantity: 1.5, ...(custom ? { custom: true, virtual: true } : {}) });
+    builder.addPayment({ method: 'cash', amountMinor: builder.getSnapshot().totalMinor });
+    return finalizeOrder(builder.getSnapshot(), { capabilities: { orderCreate: 16, decimalQuantity: 1 },
+      ...(taxedByAddress ? { taxLocation: { taxBasedOn: 'billing', addressUsed: 'billing', location } } : {}) });
+  }
+
+  it('O1 sends the required 16 despite cap 15, then rejects without downgrading or rounding', async () => {
+    const input = fractionalOrder();
+    await collection.insert(input);
+    const { outbox, send } = setup({ getMaxOrderCreateVersion: () => 15 });
+    send.mockResolvedValueOnce({ kind: 'results', results: [unsupported(input, 15)] });
+    await outbox.flush();
+    expect(send.mock.calls.map(([batch]) => batch.map(command => command.version))).toEqual([[16]]);
+    expect((await collection.findOne(input.id).exec())?.toJSON()).toMatchObject({ syncStatus: 'rejected', sentVersion: 16,
+      error: { code: 'unsupported_version', message: 'This sale needs order.create version 16; the server supports up to 15.' }, lines: [{ quantity: 1.5 }] });
+  });
+
+  it('O2 sends the same unlisted custom fact after a transient failure', async () => {
+    const input = fractionalOrder(true);
+    await collection.insert(input);
+    const options = { getMaxOrderCreateVersion: () => 16, getCustomLineFacts: () => undefined };
+    const first = setup(options);
+    first.send.mockResolvedValueOnce({ kind: 'retry', reason: 'offline' });
+    await first.outbox.flush();
+    first.outbox.stop();
+    const next = setup(options);
+    await next.outbox.flush();
+    expect(first.send).toHaveBeenCalledTimes(1);
+    expect(next.send).toHaveBeenCalledTimes(1);
+    const original = first.send.mock.calls[0][0][0], resent = next.send.mock.calls[0][0][0];
+    expect(original).toMatchObject({ version: 16, payload: { lines: [{ quantity: 1.5, custom: { virtual: true } }] } });
+    expect(resent.version).toBe(16);
+    expect(resent.payload).toStrictEqual(original.payload);
+  });
+
+  it('O3 builds at 16 in the first run with a custom line, billing tax and an unknown cap', async () => {
+    const input = fractionalOrder(true, true);
+    await collection.insert(input);
+    const { outbox, send } = setup({ getMaxOrderCreateVersion: async () => { throw new Error('offline'); } });
+    await outbox.flush();
+    expect(send.mock.calls.map(([batch]) => batch.map(command => command.version))).toEqual([[16]]);
+    expect(send.mock.calls[0][0][0].payload).toMatchObject({ taxAddress: 'billing', lines: [{ quantity: 1.5, custom: { virtual: true } }] });
+  });
+
   it.each([
     ['idempotency_mismatch', false], ['coupon_invalid', false], ['total_mismatch', false], ['unknown_variant', false],
     // #1925: the payload alone decides these on every server that sends them, so a resend fails the same way.

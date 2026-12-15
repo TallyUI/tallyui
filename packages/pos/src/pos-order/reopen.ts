@@ -2,6 +2,7 @@ import type { ServerCapabilities } from '@tallyui/core';
 import type { RxCollection } from 'rxdb';
 import { couponPricingBasis, createOrderBuilder, type StorePricedCoupon } from '../order/order-builder';
 import { writeOrderDraft } from '../order/order-drafts';
+import { lineGrossMinor } from '../order/quantity';
 import { isTakenAt } from '../order/taken-at';
 import type { Order, SaleTaxInput } from '../order/types';
 import { readSession, type ClosureCollection, type RegisterSessionCollection } from '../register/session-store';
@@ -190,7 +191,7 @@ export async function reopenRefusedOrder(orderId: string, deps: {
       // Shares split ex-tax and tax separately, so on an inclusive line their sum can be a unit off the price; a line one
       // coupon priced holds the exact total, else the shares in the line's own mode serve. The equality guard proves it.
       const exact = (i: number) => {
-        const line = order.lines[i], total = line.unitPriceMinor * line.quantity - line.discountMinor - line.netMinor;
+        const line = order.lines[i], total = lineGrossMinor(line.unitPriceMinor, line.quantity) - line.discountMinor - line.netMinor;
         return coupons.filter((coupon) => coupon.lines!.some(({ lineId }) => lineId === line.id)).length === 1
           && order.taxRounding?.granularity !== 'woocommerce' && total >= 0 ? total : undefined;
       };

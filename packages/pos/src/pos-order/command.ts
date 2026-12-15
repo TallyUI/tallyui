@@ -2,12 +2,13 @@ import { ORDER_META_KEY_MAX, ORDER_META_MAX, ORDER_NOTE_MAX, ORDER_TAX_ID_TYPE_M
 import type { OrderCreateEnvelope, OrderCreateLine, OrderCreateMeta, OrderCreatePayload, OrderCreateTaxId, OrderUpdateEnvelope, OrderUpdatePayload, ServerCapabilities } from '@tallyui/core';
 import { MICROS_PER_MINOR, roundMicrosToMinor, taxMicros } from '../tax/exact';
 import { woocommerceChargeTaxMinor, woocommerceLine } from '../order/woocommerce-tax';
+import { lineGrossMinor } from '../order/quantity';
 import type { LineTaxLine } from '../order/types';
 import { sentPayments } from './pay-back';
 import type { PosOrder, PosOrderLine } from './types';
 
 /** The highest order.create version this till sends; pos_orders' sentVersion and downgradedFrom maxima must equal it. */
-export const ORDER_CREATE_MAX_VERSION = 15 as const;
+export const ORDER_CREATE_MAX_VERSION = 16 as const;
 /** order.create 10 (ruling A, 2026-11-18) is 9 plus each payment's `methodId`, the payment method's own id on the platform. */
 export const PAYMENT_METHOD_ID_ORDER_CREATE_VERSION = 10 as const;
 /** order.create 11 (ADR-086 d2, amended 2026-11-19) is 10 plus the customer's addresses on a sale not taxed by address, as informational fields. */
@@ -20,6 +21,8 @@ export const TAX_EXEMPT_REASON_ORDER_CREATE_VERSION = 13 as const;
 export const CUSTOM_LINE_FACTS_ORDER_CREATE_VERSION = 14 as const;
 /** order.create 15 is 14 plus the store's opaque `cashierCheckId`, echoed from the cashier's check. */
 export const CASHIER_CHECK_ID_ORDER_CREATE_VERSION = 15 as const;
+/** order.create 16 (ADR-091) is 15 plus a line quantity that may be a fraction on the 10^-6 grid; only a sale with a fractional line goes at 16. */
+export const DECIMAL_QUANTITY_ORDER_CREATE_VERSION = 16 as const;
 /** The send-time options of order.create: the server's cap, and the custom-line facts it records (ADR-099 d3). */
 type CreateOptions = { maxVersion?: number; customLineFacts?: ServerCapabilities['customLineFacts'] };
 /** Whether order.create at maxVersion would carry this order's tax-exempt reason; false when it would not or cannot be built. */
@@ -106,20 +109,21 @@ export const editedSku = (line: PosOrderLine) => !line.custom && line.catalogueS
  */
 export function netDiscountMinor(line: PosOrderLine, order: Pick<PosOrder, 'pricesIncludeTax' | 'taxRounding' | 'coupons' | 'currency'>): number {
   if (!(line.taxInclusive ?? order.pricesIncludeTax) || line.discountMinor === 0) return line.discountMinor;
+  const gross = lineGrossMinor(line.unitPriceMinor, line.quantity);
   const woocommerce = order.taxRounding?.granularity === 'woocommerce', stored: readonly LineTaxLine[] = line.taxLines;
-  const afterDiscount = line.unitPriceMinor * line.quantity - line.discountMinor;
+  const afterDiscount = gross - line.discountMinor;
   if (woocommerce && (order.coupons?.length || stored.some((tax) => tax.compound))) {
     const rates = stored.map((tax, i) => ({ id: i, code: tax.code ?? '', label: '', rate: (tax.ratePpm / 10000).toFixed(4),
       priority: i, compound: tax.compound ?? false, shipping: true }));
     // Only netMicros is read: the net before any coupon, which roundAtSubtotal does not change.
     const net = (minor: number) => BigInt(woocommerceLine(minor, rates, true, order.currency, false).netMicros);
-    return roundMicrosToMinor(net(line.unitPriceMinor * line.quantity) - net(afterDiscount));
+    return roundMicrosToMinor(net(gross) - net(afterDiscount));
   }
   const ratePpm = line.taxLines.reduce((sum, tax) => sum + tax.ratePpm, 0);
   // A store-priced coupon leaves stored taxLines after the coupon; the line discount needs tax before it.
   const taxAfter = !woocommerce && line.netMinor < afterDiscount ? taxMicros(afterDiscount, ratePpm, true)
     : line.taxLines.reduce((sum, tax) => sum + BigInt(tax.taxMicros), 0n);
-  const taxBefore = taxMicros(line.unitPriceMinor * line.quantity, ratePpm, true);
+  const taxBefore = taxMicros(gross, ratePpm, true);
   return roundMicrosToMinor(BigInt(line.discountMinor) * MICROS_PER_MINOR - taxBefore + taxAfter);
 }
 
@@ -190,6 +194,10 @@ function createEnvelope(order: PosOrder, deviceId: string, attempt: number, opti
   const grossMinor = order.lines.reduce((sum, line) => sum + line.discountMinor, 0);
   const content = contentVersion(order);
   const cap = options?.maxVersion === undefined ? order.sentVersion : Math.min(options.maxVersion, order.sentVersion ?? options.maxVersion);
+  const fractional = order.lines.some((line) => !Number.isInteger(line.quantity));
+  if (fractional && (cap === undefined || cap < DECIMAL_QUANTITY_ORDER_CREATE_VERSION)) {
+    throw new UnsupportedOrderVersionError(DECIMAL_QUANTITY_ORDER_CREATE_VERSION, cap ?? content);
+  }
   if (floor !== undefined && cap !== undefined && cap < floor) throw new UnsupportedOrderVersionError(floor, cap);
   if (content === 5 && cap !== undefined && cap < 5) throw new UnsupportedOrderVersionError(5, cap);
   if (content === 6 && cap !== undefined && cap < 6) throw new UnsupportedOrderVersionError(6, cap);
@@ -226,12 +234,16 @@ function createEnvelope(order: PosOrder, deviceId: string, attempt: number, opti
   // on the sale. An order already sent at 14 keeps 14 without the trait, so a retry resends its bytes.
   const factLines = order.lines.filter((line) => line.custom?.virtual || line.custom?.downloadable);
   const factsSent = factLines.length > 0 && cap !== undefined && cap >= CUSTOM_LINE_FACTS_ORDER_CREATE_VERSION && base >= 4 && (!redeemable.length || couponLines)
-    && ((order.sentVersion ?? 0) >= CUSTOM_LINE_FACTS_ORDER_CREATE_VERSION || factLines.every((line) =>
+    && ((order.sentVersion ?? 0) >= CUSTOM_LINE_FACTS_ORDER_CREATE_VERSION || fractional || factLines.every((line) =>
       (!line.custom!.virtual || options?.customLineFacts?.virtual) && (!line.custom!.downloadable || options?.customLineFacts?.downloadable)));
   // Version 15 is 14 plus the cashier check id, on 12's terms, only when the sale stores one. A sale with a custom-line
   // fact goes at 15 only when its facts go too, so an order sent at 15 always carried them. Otherwise the id is not sent.
   const checkSent = order.cashierCheckId !== undefined && cap !== undefined && cap >= CASHIER_CHECK_ID_ORDER_CREATE_VERSION
     && base >= 4 && (!redeemable.length || couponLines) && (factLines.length === 0 || factsSent);
+  // A fractional sale goes at 16 with its stored quantities and facts, with figures and no coupons. Never round it to fit.
+  if (fractional && (base < 4 || redeemable.length > 0 || carried.length > 0)) {
+    throw new UnsupportedOrderVersionError(DECIMAL_QUANTITY_ORDER_CREATE_VERSION, cap ?? base);
+  }
   const version = (factsSent ? 14 : reasonSent ? 13 : extras ? 12 : untaxedAddresses ? 11 : methodIds ? 10 : couponLines && base === 6 && cap !== undefined && cap >= 9 ? 9 : taxAddress ? TAX_ADDRESS_ORDER_CREATE_VERSION
     : note && base >= 3 && cap !== undefined && cap >= 7 ? 7 : base) as OrderCreateEnvelope['version'];
   const withTaxAddress = version === 8 || (version >= 9 && taxAddress !== undefined);
@@ -254,7 +266,7 @@ function createEnvelope(order: PosOrder, deviceId: string, attempt: number, opti
   const { fees: _fees, shipping: _shipping, coupons: _coupons, ...storedDisplay } = { ...order.display! };
   const displayCoupons = carried.length ? _coupons?.filter(({ code }) => redeemable.some((coupon) => coupon.code === code)) : _coupons;
   return {
-    id: order.commandId, type: 'order.create', version: checkSent ? CASHIER_CHECK_ID_ORDER_CREATE_VERSION : version, createdAt: order.createdAt, deviceId, attempt,
+    id: order.commandId, type: 'order.create', version: fractional ? DECIMAL_QUANTITY_ORDER_CREATE_VERSION : checkSent ? CASHIER_CHECK_ID_ORDER_CREATE_VERSION : version, createdAt: order.createdAt, deviceId, attempt,
     payload: {
       clientOrderId: order.id, createdAt: order.createdAt, currency: order.currency, pricesIncludeTax: order.pricesIncludeTax,
       lines: order.lines.map((line, i) => ({

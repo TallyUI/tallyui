@@ -1,6 +1,7 @@
 import { minorUnitDigits, ORDER_LINE_SKU_MAX, ORDER_META_KEY_MAX, ORDER_NAME_MAX, ORDER_NOTE_MAX, ORDER_TAX_ID_TYPE_MAX, ORDER_TAX_ID_VALUE_MAX, type CustomerAddress, type OrderAddress, type ServerCapabilities, type TaxRounding,
   ORDER_TAX_EXEMPT_REASON_MAX, ORDER_TAX_EXEMPT_CERTIFICATE_MAX, defaultPaymentMethods, type PaymentMethodDescriptor, type woocommerceTax } from '@tallyui/core';
 import { chargeOrderModeMinor } from '../order/order-builder';
+import { isWireQuantity } from '../order/quantity';
 import { saleAddresses } from '../order/sale-addresses';
 import { cleanTaxIds, TAX_IDS_INVALID } from '../order/tax-ids';
 import { isTakenAt } from '../order/taken-at';
@@ -9,7 +10,7 @@ import { countsTowardPaid, legStatus } from '../tender/payment-legs';
 import { DEFAULT_TAX_ROUNDING, taxLinesByRate } from '../tax/exact';
 import { taxedLinesFor } from '../tax/taxed-lines';
 import { outboxLogger } from '../outbox/logger';
-import { cutText, PAYLOAD_STRING_MAX, REVISION_MAX, sendable, sendsTaxExemptReason, TAX_EXEMPT_REASON_ORDER_CREATE_VERSION, UnsupportedOrderVersionError } from './command';
+import { cutText, DECIMAL_QUANTITY_ORDER_CREATE_VERSION, PAYLOAD_STRING_MAX, REVISION_MAX, sendable, sendsTaxExemptReason, TAX_EXEMPT_REASON_ORDER_CREATE_VERSION, UnsupportedOrderVersionError } from './command';
 import type { PosOrder, PosOrderLocalWarning, PosOrderPayment } from './types';
 import { planPayBack, type PayBackCut } from './pay-back';
 import { isUuid, uuidv7 } from './uuidv7';
@@ -45,6 +46,8 @@ function orderAddress(address: CustomerAddress | undefined): OrderAddress | unde
 
 // Front desk 2026-11-21 (Q-B1): an after-close sale keeps the payments its closed session's closure counted.
 export const AFTER_CLOSE_PAYMENTS_CHANGED = 'This sale was counted in a closed register. Its payments must stay as that closure counted them.';
+/** ADR-091, desk ruling Q0 of 15 Dec 2026: coupon units come later and lift this refusal. */
+export const PART_QUANTITY_COUPONS = 'A sale with a part quantity can’t take a coupon yet. Remove the coupon, or make every quantity a whole number.';
 
 type TaxedRow = { taxLines: ReadonlyArray<{ code?: string; ratePpm: number; taxMicros: string }> };
 type Charge = Pick<ChargeLine, 'totalMinor' | 'taxLines'>;
@@ -238,6 +241,16 @@ export function finalizeOrder(order: Order, options: FinalizeOptions = {}): PosO
   }
   if (order.cashRoundings?.length && options.capabilities?.cashRounding !== true) {
     throw new Error('finalize: cash rounding needs a store whose connector declares the cashRounding capability');
+  }
+  if (order.lineItems.some((line) => !Number.isInteger(line.quantity))) {
+    const supported = options.capabilities?.orderCreate ?? 1;
+    if (options.capabilities?.decimalQuantity !== 1 || supported < DECIMAL_QUANTITY_ORDER_CREATE_VERSION) {
+      throw new UnsupportedOrderVersionError(DECIMAL_QUANTITY_ORDER_CREATE_VERSION, supported);
+    }
+    if (order.coupons?.length) throw new Error(PART_QUANTITY_COUPONS);
+    if (order.lineItems.some((line) => !Number.isInteger(line.quantity) && !isWireQuantity(line.quantity))) {
+      throw new Error('finalize: a part quantity must have at most six decimal places');
+    }
   }
   const taxExemptReason = freezeTaxExemptReason(order.taxExemptReason);
   if (taxExemptReason && !order.taxExempt) throw new Error('finalize: a tax-exempt reason needs a tax-exempt sale');

@@ -1,6 +1,6 @@
 # order.create version 16: fractional line quantities
 
-Status: built in `@tallyui/core` (server checks); the till does not send it yet.
+Status: built in `@tallyui/core` (server checks) and sent by `@tallyui/pos` for a sale with a part quantity.
 
 ## Why
 
@@ -13,6 +13,10 @@ Stores that sell by weight or length need to record part of a unit on a sale lin
 - A whole-number sale never needs 16. Whole-number quantities are checked as before: the planner refuses a whole quantity of 0 or less with `invalid_quantity` at every version, including 16.
 - `lineGrossMinor` computes the line's gross as price × quantity in units of 10^-6, rounded once to whole minor units, half away from zero.
 - Refunds stay whole-number in this version.
+
+## The till
+
+The till sends 16 only for a sale with a fractional line, and only when the store declares `decimalQuantity` and order.create 16. Finalize refuses a fractional sale otherwise, and refuses it with any coupon. Whole-number sales are sent as before. If the store refuses a 16 sale as unsupported, the till does not downgrade it: the sale ends `unsupported_version`.
 
 ## Fingerprint
 

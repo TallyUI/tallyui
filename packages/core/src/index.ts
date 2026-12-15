@@ -144,6 +144,6 @@ export { COUNT_NOTE_MAX_CODE_POINTS, countNoteOf } from './server/count-note';
 export { ratePpmFromPercent } from './server/tax-rate';
 // Browser-safe: round-ratio.ts has no imports. The till and servers round exact ratios the same way.
 export { roundRatio, type RoundingMode } from './server/round-ratio';
-export { QUANTITY_PLACES, isValidQuantity, lineGrossMinor, addQuantities } from './quantity';
+export { QUANTITY_PLACES, isValidQuantity, isWireQuantity, lineGrossMinor, addQuantities } from './quantity';
 // Browser-safe: refund-share.ts imports only types and round-ratio. The till and servers share one BigInt refund share (desk, 22 Nov).
 export { refundableLines, priceRefund, type RefundableOrderLine, type EarlierRefund, type RefundableLine, type PricedRefundLine, type PricedRefund } from './server/refund-share';

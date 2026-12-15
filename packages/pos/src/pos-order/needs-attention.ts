@@ -47,7 +47,7 @@ export function needsAttention(orders: PosOrder[], options: { stuckCommandIds?: 
     return (order.syncStatus === 'rejected' && !settledOnStore(order))
       || (order.syncStatus === 'pending' && order.error?.code === UPDATE_UNSENDABLE)
       || (order.localWarnings?.length ?? 0) > 0
-      || (order.syncStatus === 'applied' && knownWarnings(order.warnings).some((warning) => warning.code !== 'register_session_unknown'
+      || (order.syncStatus === 'applied' && knownWarnings(order.warnings, order.sentVersion).some((warning) => warning.code !== 'register_session_unknown'
         && warning.code !== 'cashier_check_refused'
         && !(warning.code === 'total_mismatch' && warning.bridgeMinor !== undefined && Math.abs(warning.bridgeMinor) <= roundingBridgeTolerance(order, options.discountsAreTaxedRows === true))))
       || order.lateSessionId !== undefined
