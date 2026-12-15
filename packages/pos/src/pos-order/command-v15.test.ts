@@ -105,3 +105,43 @@ it('V15-8 keeps both payment legs and all figures byte-equal to v14', () => {
     expect(JSON.stringify(at15[field])).toBe(JSON.stringify(at14[field]));
   }
 });
+
+it('V15-9 drops the id when a coupon has no lines', () => {
+  function wooSale(checkId?: string) {
+    const builder = createOrderBuilder({ currency: 'EUR', taxContext: {
+      pricesIncludeTax: true, getTaxRatePpm: () => 190000, rounding: { granularity: 'woocommerce', roundAtSubtotal: false },
+      getTaxRates: () => [{ id: 1, code: 'VAT', label: 'VAT', rate: '19.0000', priority: 1, compound: false, shipping: true }],
+    }, couponContext: {
+      configs: new Map([['c', { discount_type: 'percent', amount: '10', limit_usage_to_x_items: null,
+        product_ids: [], excluded_product_ids: [], product_categories: [], excluded_product_categories: [], exclude_sale_items: false }]]),
+      couponIds: new Map([['c', '303']]), productCategories: new Map(), calcDiscountsSequentially: false,
+    } });
+    const lineId = builder.addLine({ productId: 'p', name: 'p', unitPrice: { amount: 1190, currency: 'EUR' } });
+    builder.applyLineDiscount(lineId, { type: 'percentage', value: 10 });
+    builder.setCoupons(['c']);
+    builder.addPayment({ method: 'cash', amountMinor: builder.getSnapshot().totalMinor });
+    let nextId = 0;
+    const order = finalizeOrder(builder.getSnapshot(), { cashierCheckId: checkId, capabilities: { orderCreate: 15 },
+      now: new Date('2026-11-18T10:00:00.000Z'), newId: () => `019f8a40-7800-7000-8000-${String(++nextId).padStart(12, '0')}` });
+    order.display!.lines[0].discounts[0].discountId = 'discount_line';
+    return order;
+  }
+  const order = wooSale(id), sent = envelope(order, 15);
+  expect(order.coupons![0]).not.toHaveProperty('lines');
+  expect('cashierCheckId' in sent.payload).toBe(false);
+  expect(sent.version).toBeLessThan(15);
+  expect(JSON.stringify(sent)).toBe(JSON.stringify(envelope(wooSale(), 15)));
+  expect(precheckCommand(sent, supported)).toBeUndefined();
+});
+
+it('V15-10 drops the id on a sale with no figures', () => {
+  const builder = createOrderBuilder({ currency: 'EUR', taxContext: { getTaxRatePpm: () => 0, pricesIncludeTax: false } });
+  builder.addLine({ productId: 'p1', name: 'Item', unitPrice: { amount: 100, currency: 'EUR' } });
+  builder.addPayment({ method: 'cash', amountMinor: 100 });
+  const { display: _display, taxByRate: _taxByRate, ...bare } = finalizeOrder(builder.getSnapshot(), { cashierCheckId: id });
+  const sent = envelope(bare, 15);
+  expect('cashierCheckId' in sent.payload).toBe(false);
+  expect(sent.version).toBeLessThan(4);
+  expect(JSON.stringify(sent)).toBe(JSON.stringify(envelope({ ...bare, cashierCheckId: undefined }, 15)));
+  expect(precheckCommand(sent, supported)).toBeUndefined();
+});
