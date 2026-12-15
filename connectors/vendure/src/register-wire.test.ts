@@ -33,7 +33,7 @@ it.each([['JPY', 2, 1000], ['EUR', 3, 100], ['KWD', 2, 1]] as const)('sends exac
   await wire.send([...batch(10), other]);
   expect(send.mock.calls[0][0]).toStrictEqual([...batch(unit, 6), other]); expect(send.mock.calls[0][0][5]).toBe(other);
 });
-it.each([['KWD', 11, true], ['KWD', 11, false], ['JPY', Number.MAX_SAFE_INTEGER, false]] as const)(
+it.each([['KWD', 11, true], ['KWD', 11, false], ['JPY', Number.MAX_SAFE_INTEGER, false], ['JPY', 1.5, false]] as const)(
   '%s refuses movement %i and stops the ledger (prefix %s)', async (currency, amountMinor, prefix) => {
     const [open, , movement, , closure] = batch(10), register = { session: { openingFloatMinor: 10 } };
     const { wire, send } = setup(currency, 2, results({ id: open.id, status: 'applied', register }));
