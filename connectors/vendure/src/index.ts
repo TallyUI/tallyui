@@ -49,7 +49,8 @@ export const createVendureConnector = (options: {
   globalTrackInventory?: boolean; globalOutOfStockThreshold?: number;
   tallyFields?: boolean;
   /** Store's `moneyStrategyPrecision` (default 2): read once with `vendureMoneyPrecision` at setup and store in the app; on connect, re-read and call `checkVendureMoneyPrecision`.
-   * On both sign-in and restored or API-key paths, read `vendureChannelCurrency` at setup, call `checkVendureCurrencyPrecision` and store the currency; on connect call `checkVendureChannelCurrency` and pass precision and currency to `createVendureRegisterTransport`. */
+   * On both sign-in and restored or API-key paths, read `vendureChannelCurrency` at setup, call `checkVendureCurrencyPrecision` and store the currency; on connect call `checkVendureChannelCurrency` and pass precision and currency to `createVendureRegisterTransport`.
+   * With store units, convert register reads and writes with the functions named in register-reads.ts, including vendureCapabilitiesToIso on both paths. */
   moneyPrecision?: number;
   /** Admin API product and variant custom field names, checked as scalar by the caller, selected as is, and stored on `customFields`. */
   customFields?: VendureCustomFieldNames;
@@ -138,7 +139,9 @@ export { vendureStoreSettings } from './store-settings';
 export { vendureGlobalStockSettings } from './global-settings';
 export { toIsoMinor, vendureMoneyPrecision, checkVendureMoneyPrecision, VendureMoneyPrecisionError, DEFAULT_VENDURE_MONEY_PRECISION } from './money-precision';
 export { vendureChannelCurrency, checkVendureCurrencyPrecision, VendureCurrencyPrecisionError, checkVendureChannelCurrency, VendureChannelCurrencyError } from './money-precision';
-export { createVendureRegisterTransport, VendureRegisterPrecisionError } from './register-wire';
+export { createVendureRegisterTransport, VendureRegisterPrecisionError, vendureStoreMinor, vendureThresholdBound } from './register-wire';
+export { vendureRegisterInfoToIso, vendureStoreClosureToIso, vendureStoreRefundToIso, vendureSettleOutcomeToIso, vendureCapabilitiesToIso,
+  vendureRecountCountedToStore, vendureSettlePayToStore, vendureSettleReverseToStore, type VendureMoneyUnits } from './register-reads';
 export { searchVendureCustomers, createVendureCustomer, getVendureCustomer, updateVendureCustomer, toVendureCustomer, listVendureCustomers, type VendureCustomerListOptions } from './customers';
 export { listVendureOrders, getVendureOrder, listVendureOrderDetails, type VendureOrderListOptions, type VendureOrderList, type VendureOrderSummary, type VendureOrder } from './orders';
 export { createVendureOrders, toVendureStoreOrder } from './store-orders';

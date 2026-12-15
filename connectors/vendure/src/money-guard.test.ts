@@ -1,11 +1,15 @@
-import type { AnyCommandEnvelope, CommandErrorDataMap, RegisterClosureSubmitPayload, RegisterCommandResult, RegisterCommandType,
+import type { ClosureReads, RegisterInfo, ServerCapabilities, SettleOutcome, SettlePayRequest, SettleReverseRequest, StoreClosure, StoreRefund,
+  AnyCommandEnvelope, CommandErrorDataMap, RegisterClosureSubmitPayload, RegisterCommandResult, RegisterCommandType,
   RegisterErrorDataMap, RegisterMovementRecordPayload, RegisterMovementVoidPayload, RegisterSessionOpenPayload, RegisterSessionTransitionPayload } from '@tallyui/core';
 import { expect, it, vi } from 'vitest';
-import { createVendureRegisterTransport } from './index';
+import { createVendureRegisterTransport, vendureRegisterInfoToIso, vendureStoreClosureToIso, vendureStoreRefundToIso, vendureSettleOutcomeToIso,
+  vendureCapabilitiesToIso, vendureRecountCountedToStore, vendureSettlePayToStore, vendureSettleReverseToStore } from './index';
 
-// Limit: money must be a …Minor/minor key or a string-indexed number record; a record keyed by a literal union (Record<'cash' | 'card', number>) or a plain number without the suffix is not seen, so core must not add one.
+// Limit: unsuffixed scalar money must be named in ScalarMoney; money records must be string-indexed, not keyed by a literal union.
+type ScalarMoney = 'counted' | 'expected' | 'cash_delta' | 'sales_delta' | 'refunds_delta';
 type MoneyPaths<T, P extends string = ''> = T extends object ? {
   [Key in keyof T & string]-?: Key extends `${string}Minor` | 'minor' ? `${P}${Key}`
+    : NonNullable<T[Key]> extends number ? Key extends ScalarMoney ? `${P}${Key}` : never
     : string extends keyof NonNullable<T[Key]> ? NonNullable<NonNullable<T[Key]>[string]> extends number ? `${P}${Key}{}` : MoneyPaths<NonNullable<T[Key]>, `${P}${Key}.`>
     : NonNullable<T[Key]> extends readonly (infer Item)[] ? MoneyPaths<Item, `${P}${Key}[].`>
     : MoneyPaths<NonNullable<T[Key]>, `${P}${Key}.`>
@@ -52,6 +56,25 @@ const ERROR_DATA = {
   'register.movement.void': registerErrors, 'register.closure.submit': registerErrors,
 } as const satisfies { readonly [K in keyof CommandErrorDataMap]: { readonly [C in keyof CommandErrorDataMap[K]]: readonly { path: MoneyPaths<CommandErrorDataMap[K][C]>; rule: Rule }[] } };
 type ListedPath<Entries> = Entries extends readonly (infer Entry)[] ? Entry extends { path: infer Path } ? Path : never : never;
+interface ReadTypes { closure: StoreClosure; register: RegisterInfo; refund: StoreRefund; outcome: SettleOutcome; capabilities: ServerCapabilities }
+interface WriteTypes { recount: Parameters<ClosureReads['recount']>[2]; pay: SettlePayRequest; reverse: SettleReverseRequest }
+const READS = {
+  closure: [{ path: 'expected{}', rule: 'half-away' }, { path: 'tillExpected{}', rule: 'half-away' }, { path: 'counted{}', rule: 'half-away' },
+    { path: 'variance{}', rule: 'half-away' }, { path: 'openingFloat.counted', rule: 'half-away' }, { path: 'openingFloat.expected', rule: 'half-away' },
+    { path: 'periodSalesTotalMinor', rule: 'half-away' }, { path: 'periodRefundsTotalMinor', rule: 'half-away' }, { path: 'perpetualSalesTotalMinor', rule: 'half-away' },
+    { path: 'perpetualRefundsTotalMinor', rule: 'half-away' }, { path: 'unsyncedTotalMinor', rule: 'half-away' },
+    { path: 'corrections[].figures.expected_delta{}', rule: 'half-away' }, { path: 'corrections[].figures.cash_delta', rule: 'half-away' },
+    { path: 'corrections[].figures.sales_delta', rule: 'half-away' }, { path: 'corrections[].figures.refunds_delta', rule: 'half-away' },
+    { path: 'corrections[].figures.counted{}', rule: 'half-away' }, { path: 'corrections[].figures.variance{}', rule: 'half-away' }],
+  register: [{ path: 'defaultFloatMinor', rule: 'half-away' }], refund: [{ path: 'amountMinor', rule: 'half-away' }],
+  outcome: [{ path: 'capturedMinor', rule: 'half-away' }], capabilities: [{ path: 'registerApproval.thresholdMinor', rule: 'floor-bound' }],
+} as const satisfies { [K in keyof ReadTypes]: readonly { path: MoneyPaths<ReadTypes[K]>; rule: Rule }[] };
+const WRITES = {
+  recount: [{ path: 'counted{}', rule: 'scale' }], pay: [{ path: 'payments[].amountMinor', rule: 'scale' }, { path: 'payments[].tenderedMinor', rule: 'scale' }],
+  reverse: [{ path: 'legs[].amountMinor', rule: 'scale' }],
+} as const satisfies { [K in keyof WriteTypes]: readonly { path: MoneyPaths<WriteTypes[K]>; rule: Rule }[] };
+type _ReadMismatches = AssertNever<{ [K in keyof ReadTypes]: Equal<MoneyPaths<ReadTypes[K]>, ListedPath<typeof READS[K]>> extends true ? never : K }[keyof ReadTypes]>;
+type _WriteMismatches = AssertNever<{ [K in keyof WriteTypes]: Equal<MoneyPaths<WriteTypes[K]>, ListedPath<typeof WRITES[K]>> extends true ? never : K }[keyof WriteTypes]>;
 type ErrorTable = typeof ERROR_DATA;
 type _ErrorMismatches = AssertNever<{
   [K in keyof CommandErrorDataMap]: { [C in keyof CommandErrorDataMap[K]]: Equal<MoneyPaths<CommandErrorDataMap[K][C]>,
@@ -105,6 +128,30 @@ it.each(registerTypes)('scales the listed %s payload paths', async type => {
 });
 const counters = { lastClosureNumber: 250, perpetualSalesTotalMinor: 250, perpetualRefundsTotalMinor: 250 };
 const storeTotals = { cash: 250, card: 250 };
+const units = { ...options, capabilities: options.capabilities() };
+it('rounds every listed read path by its rule', () => {
+  const amounts = storeTotals, counters = { number: 12, printCount: 2, unsyncedCount: 4, correctionsCount: 1 };
+  const correction = { id: 8, type: 'recount', created_at: 'date', actor: { id: 'a', name: 'actor' }, approver: null, reason: 'reason',
+    figures: { expected_delta: amounts, counted: amounts, variance: amounts, cash_delta: 250, sales_delta: 250, refunds_delta: 250 } } as const;
+  const converted = {
+    closure: vendureStoreClosureToIso({ id: 'c', registerId: 'r', sessionId: 's', openedAt: 'open', closedAt: 'close', reason: 'reason', ...counters,
+      expected: amounts, tillExpected: amounts, counted: amounts, variance: amounts, openingFloat: { counted: 250, expected: 250 }, corrections: [correction],
+      periodSalesTotalMinor: 250, periodRefundsTotalMinor: 250, perpetualSalesTotalMinor: 250, perpetualRefundsTotalMinor: 250, unsyncedTotalMinor: 250 }, units),
+    register: vendureRegisterInfoToIso({ id: 'r', name: 'Till', defaultFloatMinor: 250 }, units),
+    refund: vendureStoreRefundToIso({ id: 'f', orderId: 'o', refundedAt: 'date', currency: 'JPY', amountMinor: 250 }, units),
+    outcome: vendureSettleOutcomeToIso({ kind: 'changed', status: 'paid', capturedMinor: 250 }, units),
+    capabilities: vendureCapabilitiesToIso({ ...units.capabilities, registerApproval: { thresholdMinor: 250 } }, units),
+  };
+  for (const key of Object.keys(READS) as (keyof ReadTypes)[]) for (const { path, rule } of READS[key]) checkPath(converted[key], path, rule === 'floor-bound' ? 2 : 3);
+  expect(converted.closure).toMatchObject({ ...counters, corrections: [{ id: 8 }] });
+});
+it('scales every listed write path', () => {
+  const request = { storeOrderId: 'o', clientOrderId: 'c', attemptId: 'a' };
+  const converted = { recount: { counted: vendureRecountCountedToStore(totals, units) },
+    pay: vendureSettlePayToStore({ ...request, currency: 'JPY', payments: [{ id: 'p', method: 'cash', amountMinor: 70, tenderedMinor: 70 }] }, units),
+    reverse: vendureSettleReverseToStore({ ...request, legs: [{ paymentId: 'p', commandId: 'v', amountMinor: 70 }] }, units) };
+  for (const key of Object.keys(WRITES) as (keyof WriteTypes)[]) for (const { path } of WRITES[key]) checkPath(converted[key], path, 7000);
+});
 it.each(registerTypes)('rounds each %s result money path half away from zero', async type => {
   const register = { session: { expected: storeTotals, openingFloatMinor: 250 }, counters, closure: { expected: storeTotals, variance: storeTotals } };
   const send = async ([{ id }]: { id: string }[]) => ({ kind: 'results', results: [{ id, status: 'applied', register }] });

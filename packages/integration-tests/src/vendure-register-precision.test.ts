@@ -6,7 +6,9 @@ import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
 import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
 import { createVendureRegisterTransport } from '@tallyui/connector-vendure';
 import { createRegisterOutbox, type RegisterOutboxOptions } from '@tallyui/pos/outbox/register-outbox';
+import { adoptRegisterResults, reapproveClosure } from '@tallyui/pos/register/register-adoption';
 import { registerCommandCollection, type RegisterCommand, type RegisterCommandCollection } from '@tallyui/pos/register/register-commands';
+import { advancePerpetual, ensureRegister, readRegister } from '@tallyui/pos/register/register-document';
 import { registerSessionCreator } from '@tallyui/pos/register/schemas';
 import type { RegisterSessionCollection } from '@tallyui/pos/register/session-store';
 import { uuidv7 } from '@tallyui/pos/pos-order/uuidv7';
@@ -28,7 +30,7 @@ async function setup(currency: string | undefined, precision: number, capabiliti
   const outbox = createRegisterOutbox({ collection, sessions, transport, deviceId: 'device' });
   onTestFinished(() => outbox.stop());
   const stored = async (command: RegisterCommand) => (await collection.storageInstance.findDocumentsById([command.key], false))[0];
-  return { collection, row, sessionId, closureAt, send, outbox, stored };
+  return { collection, sessions, row, sessionId, closureAt, send, outbox, stored };
 }
 it.each([['KWD', 2], ['EUR', 3]] as const)('persists the %s refusal without crossing the register ledger', async (currency, precision) => {
   const { collection, row, sessionId, closureAt, send, outbox, stored } = await setup(currency, precision);
@@ -85,4 +87,55 @@ it('requeues the refused movement and sends the remaining ledger in sequence', a
   await firstValueFrom(outbox.state$.pipe(filter(state => !state.sending && state.pending === 0)));
   expect(sentIds()).toEqual([[open.commandId], [inexact.commandId, movement.commandId, closure.commandId]]);
   for (const command of rows) expect((await stored(command)).syncStatus).toBe('applied');
+});
+
+it.each([[99, 100], [100, 100], [101, 101]])('adopts rounded JPY open counters on a till at %i (bucket %i)', async (salesMinor, expected) => {
+  const { collection, sessions, row, send, outbox, stored } = await setup('JPY', 2);
+  await ensureRegister(sessions, 'web');
+  await advancePerpetual(sessions, 'store', 'register', { salesMinor, refundsMinor: 0 });
+  const open = row(1, 'register.session.open', { countedFloatMinor: 0 });
+  const counters = { lastClosureNumber: 7, perpetualSalesTotalMinor: 10049, perpetualRefundsTotalMinor: 0 };
+  send.mockResolvedValue({ kind: 'results', results: [{ id: open.commandId, status: 'applied', register: { counters } }] });
+  await collection.insert(open);
+  await outbox.flush();
+  expect((await stored(open)).result?.counters).toEqual({ lastClosureNumber: 7, perpetualSalesTotalMinor: 100, perpetualRefundsTotalMinor: 0 });
+  await adoptRegisterResults({ commands: collection, sessions, registerId: 'register', host: sessions, storeKey: 'store' });
+  const bucket = (await readRegister(sessions))?.stores.store?.registers?.register;
+  expect(bucket?.perpetual_sales_total_minor).toEqual(expected);
+  expect(bucket?.last_closure_number).toEqual(7);
+});
+
+it('stores rounded JPY counters as the base for renumbering a refused closure', async () => {
+  const { collection, closureAt, send, outbox, stored } = await setup('JPY', 2);
+  const closure = closureAt(1);
+  const counters = { lastClosureNumber: 41, perpetualSalesTotalMinor: 10049, perpetualRefundsTotalMinor: 0 };
+  const error = { code: 'register_closure_number_invalid', message: 'Invalid closure number', data: { counters } };
+  send.mockResolvedValue({ kind: 'results', results: [{ id: closure.commandId, status: 'rejected', error }] });
+  await collection.insert(closure);
+  await outbox.flush();
+  const answer = await stored(closure);
+  expect(answer.syncStatus).toBe('rejected');
+  expect(answer.error).toEqual({ ...error, data: { counters: { lastClosureNumber: 41, perpetualSalesTotalMinor: 100, perpetualRefundsTotalMinor: 0 } } });
+});
+
+it('holds a refused EUR closure until reapproved and resends its count in store units', async () => {
+  const { collection, sessionId, closureAt, send, outbox, stored } = await setup('EUR', 3);
+  const base = closureAt(1), closure = { ...base, key: 'closure.submit:closure', payload: { ...base.payload, closureId: 'closure' } };
+  const approval = { code: 'register_approval_required', message: 'Approval required', data: { sessionId, thresholdMinor: 10005, variance: { cash: 10010 } } };
+  send.mockResolvedValueOnce({ kind: 'results', results: [{ id: closure.commandId, status: 'rejected', error: approval }] });
+  await collection.insert(closure);
+  await outbox.flush();
+  expect((await stored(closure)).syncStatus).toBe('rejected');
+  await outbox.flush();
+  expect(send).toHaveBeenCalledTimes(1);
+  await reapproveClosure({ commands: collection, closureId: 'closure', approval: 'proof', approvedBy: '9', registerContract: 6 });
+  const pending = await stored(closure);
+  expectPending(pending);
+  expect([pending.key, pending.seq]).toEqual([closure.key, closure.seq]);
+  expect(pending.commandId).not.toBe(closure.commandId);
+  send.mockResolvedValueOnce({ kind: 'results', results: [{ id: pending.commandId, status: 'applied' }] });
+  await outbox.flush();
+  expect(send.mock.calls[1][0]).toMatchObject([{ id: pending.commandId, version: 6, payload: { approval: 'proof', approvedBy: '9' } }]);
+  expect(send.mock.calls[1][0][0].payload.counted).toEqual({ cash: 10010 });
+  expect((await stored(closure)).syncStatus).toBe('applied');
 });
