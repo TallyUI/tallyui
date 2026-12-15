@@ -300,6 +300,24 @@ it.each([{ cashRoundings: [{ paymentId: 'payment_1', minor: 1.5 }] }, { totalMin
   expect(fiscalFiguresErrors({ ...storeSale('EUR', 2, 10000, 1600), ...invalid }, { precision: 3 }).length).toBeGreaterThan(0)
 })
 
+it.each([
+  { field: 'payload.taxMinor', fee: null },
+  { field: 'fee.amountMinor', fee: { amountMinor: 1.5, taxMinor: 190 }, displayAmount: 100 },
+  { field: 'converted fee.taxMinor', fee: { amountMinor: 1000, taxMinor: 1.5, amountIncludesTax: false }, displayAmount: 119 },
+  { field: 'display fee.amountMinor', fee: { amountMinor: 1000, taxMinor: 190 }, displayAmount: 1.5 },
+] as const)('refuses fractional $field at EUR p3 without throwing', invalid => {
+  const order = storeSale('EUR', 2, 10000, 1600)
+  if (invalid.fee === null) {
+    order.taxMinor = 1.5
+  } else {
+    order.fees = [{ clientFeeId: 'fee_1', name: 'Fee', taxStatus: 'taxable', ...invalid.fee }]
+    order.display!.fees = [{ clientFeeId: 'fee_1', amountMinor: invalid.displayAmount }]
+  }
+  const check = () => fiscalFiguresErrors(order, { precision: 3 })
+  expect(check).not.toThrow()
+  expect(check().length).toBeGreaterThan(0)
+})
+
 it.each([-1, 1.5])('rejects invalid precision %i', precision => {
   expect(() => fiscalFiguresErrors(payload, { precision })).toThrow(TypeError)
 })
