@@ -157,6 +157,16 @@ it.each([['JPY', Number.MAX_SAFE_INTEGER + 1], ['KWD', Number.MAX_SAFE_INTEGER]]
       .toStrictEqual(rejection({ expectedRoundingOffGrid: true }));
   });
 
+it.each([
+  [200, { expectedRoundingMinor: 2 }],
+  [250, { expectedRoundingOffGrid: true }],
+] as const)('R11: handles an amount_mismatch rounding refusal of %d in JPY', (expectedRoundingMinor, expected) => {
+  const data = { expectedRoundingMinor, requestedRoundingMinor: 300 };
+  const result = rejection(data, 'amount_mismatch');
+  expect(vendureRefundResultToIso(result, jpy)).toStrictEqual(rejection({ ...expected, requestedRoundingMinor: 300 }, 'amount_mismatch'));
+  expect(result).toStrictEqual(rejection(data, 'amount_mismatch'));
+});
+
 function mulberry32(seed: number) {
   return () => {
     seed = (seed + 0x6d2b79f5) | 0;
