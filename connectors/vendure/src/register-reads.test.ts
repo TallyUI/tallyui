@@ -1,5 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import { type VendureMoneyUnits, VendureRegisterPrecisionError, vendureRegisterInfoToIso, vendureStoreClosureToIso, vendureStoreRefundToIso,
+  vendureClosureReadToIso, vendurePaymentMethodToIso, vendureRegisterApprovalToStore, vendureRegisterReadToIso, vendureSalesReportToIso,
   vendureSettleOutcomeToIso, vendureCapabilitiesToIso, vendureRecountCountedToStore, vendureSettlePayToStore, vendureSettleReverseToStore } from './index';
 
 const active = { moneyUnits: 'store' } as const;
@@ -97,4 +98,143 @@ it('leaves absent fields and unchanged settlement outcomes alone', () => {
   expect(vendureStoreClosureToIso({ ...closure, openingFloat: { counted: 0 } }, jpy)).toStrictEqual({ ...closure, openingFloat: { counted: 0 } });
   expect(vendureRegisterInfoToIso({ id: 'r', name: 'Till' }, jpy)).toStrictEqual({ id: 'r', name: 'Till' });
   expect(vendureCapabilitiesToIso(active, jpy)).toStrictEqual(active);
+});
+
+const kwd = { ...jpy, currency: 'KWD' };
+const eur = { ...jpy, currency: 'EUR', precision: 3 };
+
+function closureRead(amount: number) {
+  return { number: 12, unsyncedCount: 7, reason: 'end', tillExpected: { cash: amount, card: amount }, counted: { cash: amount },
+    expected: { cash: amount }, variance: { cash: -amount }, periodSalesTotalMinor: amount, periodRefundsTotalMinor: amount,
+    perpetualSalesTotalMinor: amount, perpetualRefundsTotalMinor: amount, unsyncedTotalMinor: amount, countedFloatMinor: amount,
+    paidInMinor: amount, paidOutMinor: amount };
+}
+
+function registerRead(amount: number, smaller: number) {
+  return { id: 'r', name: 'Till', counters: { perpetualSalesTotalMinor: amount, perpetualRefundsTotalMinor: smaller },
+    session: { status: 'open', countedFloatMinor: amount, expected: { cash: amount, external: smaller }, paidInMinor: amount,
+      paidOutMinor: smaller, movements: [{ id: 'm', amountMinor: -amount }], failedRefunds: [{ amountMinor: smaller }] },
+    closures: { items: [closureRead(amount), closureRead(smaller)] } };
+}
+
+function salesReport(amount: number) {
+  return { orders: { salesMinor: amount, taxMinor: amount, discountsMinor: amount, medianMinor: amount, largestMinor: null, count: 150 },
+    unsettled: { salesMinor: amount, receivedMinor: amount, received: [{ amountMinor: amount }], unexplainedOrderCount: 150 },
+    notPaid: { salesMinor: amount, receivedMinor: amount, received: [{ amountMinor: amount }] }, refunds: { totalMinor: amount, count: 150 },
+    byMethod: [{ method: 'cash', salesMinor: amount, refundsMinor: amount, orderCount: 150, refundCount: 150 }],
+    byDay: [{ salesMinor: amount, refundsMinor: amount }], byHour: [{ salesMinor: amount, refundsMinor: amount }],
+    products: [{ salesMinor: amount, quantity: 150 }], taxes: [{ baseMinor: amount, taxMinor: amount, ratePercent: 150 }],
+    categories: [{ salesMinor: amount, itemCount: 150 }], cashRounding: { salesMinor: amount, refundedMinor: amount, netMinor: -amount },
+    cashiers: [{ salesMinor: amount }], brands: [{ salesMinor: amount }], online: null };
+}
+
+it.each([{ ...jpy, capabilities: undefined }, { ...eur, precision: 2 }])('V1: returns inputs by reference when conversion is inactive: %o', units => {
+  const raw = Number.MAX_SAFE_INTEGER + 1;
+  const approval = { variance: { cash: raw, external: -raw }, reason: 'r' };
+  const register = registerRead(raw, raw), closure = closureRead(raw), report = salesReport(raw);
+  const fullReport = { ...report, orders: { ...report.orders, largestMinor: raw }, online: { salesMinor: raw } };
+  const method = { code: 'cash', rounding: { incrementMinor: raw, mode: 'nearest' } };
+  expect(vendureRegisterApprovalToStore(approval, units)).toBe(approval);
+  expect(vendureRegisterReadToIso(register, units)).toBe(register);
+  expect(vendureClosureReadToIso(closure, units)).toBe(closure);
+  expect(vendureSalesReportToIso(fullReport, units)).toBe(fullReport);
+  expect(vendurePaymentMethodToIso(method, units)).toBe(method);
+});
+
+it('V2: writes signed approval variances without mutating the request', () => {
+  const body = { variance: { cash: -7, external: 3 }, reason: 'r' };
+  expect(vendureRegisterApprovalToStore(body, jpy)).toStrictEqual({ variance: { cash: -700, external: 300 }, reason: 'r' });
+  expect(body).toStrictEqual({ variance: { cash: -7, external: 3 }, reason: 'r' });
+});
+
+it('V3: names the inexact approval variance', () => {
+  const convert = () => vendureRegisterApprovalToStore({ variance: { cash: 255 } }, kwd);
+  expect(convert).toThrowError(VendureRegisterPrecisionError);
+  expect(convert).toThrowError(expect.objectContaining({ field: 'variance.cash' }));
+});
+
+it('V4: a closureId approval has no variance to convert', () => {
+  const body = { closureId: 'c' };
+  expect(vendureRegisterApprovalToStore(body, jpy)).toBe(body);
+});
+
+it('V5: rounds each register figure and both embedded closures', () => {
+  const register = registerRead(250, 249);
+  expect(vendureRegisterReadToIso(register, jpy)).toStrictEqual(registerRead(3, 2));
+  expect(register).toStrictEqual(registerRead(250, 249));
+});
+
+it('V6: multiplies the live session figures on a partial register read', () => {
+  expect(vendureRegisterReadToIso({ session: { countedFloatMinor: 25, expected: { cash: 7 } } }, kwd))
+    .toStrictEqual({ session: { countedFloatMinor: 250, expected: { cash: 70 } } });
+});
+
+it('V7: rounds signed figures on a standalone closure', () => {
+  expect(vendureClosureReadToIso(closureRead(1235), eur)).toStrictEqual(closureRead(124));
+});
+
+it('V8: scales every v6 report figure, leaving nulls, counts and rates alone', () => {
+  expect(vendureSalesReportToIso(salesReport(250), jpy)).toStrictEqual(salesReport(3));
+});
+
+it('V8b: converts largest and online figures when present', () => {
+  expect(vendureSalesReportToIso({ orders: { largestMinor: 250 }, online: { salesMinor: 250 } }, jpy))
+    .toStrictEqual({ orders: { largestMinor: 3 }, online: { salesMinor: 3 } });
+});
+
+it('V9: converts the store total independently of its rounded parts', () => {
+  const report = { orders: { salesMinor: 300 }, byMethod: [{ method: 'cash', salesMinor: 150 }, { method: 'card', salesMinor: 150 }] };
+  expect(vendureSalesReportToIso(report, jpy)).toStrictEqual({ orders: { salesMinor: 3 },
+    byMethod: [{ method: 'cash', salesMinor: 2 }, { method: 'card', salesMinor: 2 }] });
+});
+
+it('V10: converts a v1 report without manufacturing later sections', () => {
+  const v1 = (amount: number) => ({ orders: { salesMinor: amount, taxMinor: amount, discountsMinor: amount }, refunds: { totalMinor: amount },
+    byMethod: [{ salesMinor: amount, refundsMinor: amount }], byDay: [{ salesMinor: amount, refundsMinor: amount }] });
+  expect(vendureSalesReportToIso(v1(250), jpy)).toStrictEqual(v1(3));
+});
+
+const cashOk = { code: 'cash', rounding: { incrementMinor: 1000, mode: 'nearest' } };
+const cashBad = { code: 'cash-jp', rounding: { incrementMinor: 50 } };
+const card = { code: 'card', rounding: null };
+
+it('V11: converts an exact cash increment', () => {
+  expect(vendurePaymentMethodToIso(cashOk, jpy)).toStrictEqual({ code: 'cash', rounding: { incrementMinor: 10, mode: 'nearest' } });
+});
+
+it.each([
+  [cashBad, jpy, 'paymentMethods.cash-jp.rounding.incrementMinor', 0],
+  [{ rounding: { incrementMinor: 5 } }, eur, 'rounding.incrementMinor', 2],
+] as const)('V12: refuses the off-grid increment on %o', (method, units, field, needed) => {
+  const convert = () => vendurePaymentMethodToIso(method, units);
+  expect(convert).toThrowError(VendureRegisterPrecisionError);
+  expect(convert).toThrowError(expect.objectContaining({ field, message: `This cash method's rounding cannot be paid in ${units.currency}; fix it in the store.`,
+    data: { currency: units.currency, precision: units.precision, amountMinor: method.rounding.incrementMinor, needed } }));
+});
+
+it.each([card, { code: 'card' }])('V13: preserves an unrounded method by reference: %o', method => {
+  expect(vendurePaymentMethodToIso(method, jpy)).toBe(method);
+});
+
+it('V14: multiplies a cash increment for KWD', () => {
+  expect(vendurePaymentMethodToIso({ rounding: { incrementMinor: 5 } }, kwd)).toStrictEqual({ rounding: { incrementMinor: 50 } });
+});
+
+it('V15: an unusable cash method does not stop other tenders', () => {
+  const results = [cashBad, cashOk, card].map(method => {
+    try { return vendurePaymentMethodToIso(method, jpy); } catch (error) { return error; }
+  });
+  expect(results[0]).toBeInstanceOf(VendureRegisterPrecisionError);
+  expect(results[1]).toStrictEqual({ code: 'cash', rounding: { incrementMinor: 10, mode: 'nearest' } });
+  expect(results[2]).toBe(card);
+});
+
+it('copies only changed paths and skips nonnumeric leaves and non-object branches', () => {
+  const unchanged = { amountMinor: '250' };
+  const session = { expected: undefined, movements: [unchanged, null, { amountMinor: 250 }] };
+  const register = { session, counters: { perpetualSalesTotalMinor: 0 }, closures: false };
+  const result = vendureRegisterReadToIso(register, jpy);
+  expect(result.session.movements).toStrictEqual([unchanged, null, { amountMinor: 3 }]);
+  expect(result.session.movements[0]).toBe(unchanged);
+  expect(result.counters).toBe(register.counters);
 });
