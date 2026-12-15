@@ -3,9 +3,10 @@ import type { AnyCommandEnvelope, CommandErrorDataMap, RegisterClosureSubmitPayl
 import { expect, it, vi } from 'vitest';
 import { createVendureRegisterTransport } from './index';
 
+// Limit: money must be a …Minor/minor key or a string-indexed number record; a record keyed by a literal union (Record<'cash' | 'card', number>) or a plain number without the suffix is not seen, so core must not add one.
 type MoneyPaths<T, P extends string = ''> = T extends object ? {
   [Key in keyof T & string]-?: Key extends `${string}Minor` | 'minor' ? `${P}${Key}`
-    : string extends keyof NonNullable<T[Key]> ? NonNullable<T[Key]>[string] extends number ? `${P}${Key}{}` : MoneyPaths<NonNullable<T[Key]>, `${P}${Key}.`>
+    : string extends keyof NonNullable<T[Key]> ? NonNullable<NonNullable<T[Key]>[string]> extends number ? `${P}${Key}{}` : MoneyPaths<NonNullable<T[Key]>, `${P}${Key}.`>
     : NonNullable<T[Key]> extends readonly (infer Item)[] ? MoneyPaths<Item, `${P}${Key}[].`>
     : MoneyPaths<NonNullable<T[Key]>, `${P}${Key}.`>
 }[keyof T & string] : never;
@@ -84,39 +85,46 @@ function checkPath(row: unknown, path: string, expected: number) {
   for (const value of values) expect(value, path).toBe(expected);
 }
 const options = { currency: 'JPY', precision: 2, capabilities: () => ({ register: 6, moneyUnits: 'store' } as const) };
-const totals = { cash: 7, card: 7 };
+const totals = { cash: 70, card: 70 };
 const payloads = {
-  'register.session.open': { countedFloatMinor: 7, expectedFloatMinor: 7, openingVarianceMinor: 7 },
-  'register.session.transition': { counted: totals }, 'register.movement.record': { amountMinor: 7 }, 'register.movement.void': {},
-  'register.closure.submit': { tillExpected: totals, counted: totals, periodSalesTotalMinor: 7, periodRefundsTotalMinor: 7, perpetualSalesTotalMinor: 7,
-    perpetualRefundsTotalMinor: 7, unsyncedTotalMinor: 7, openingFloat: { countedMinor: 7, expectedMinor: 7, varianceMinor: 7 }, number: 4, unsyncedCount: 4 },
+  'register.session.open': { countedFloatMinor: 70, expectedFloatMinor: 70, openingVarianceMinor: 70 },
+  'register.session.transition': { counted: totals }, 'register.movement.record': { amountMinor: 70 }, 'register.movement.void': {},
+  'register.closure.submit': { tillExpected: totals, counted: totals, periodSalesTotalMinor: 70, periodRefundsTotalMinor: 70, perpetualSalesTotalMinor: 70,
+    perpetualRefundsTotalMinor: 70, unsyncedTotalMinor: 70, openingFloat: { countedMinor: 70, expectedMinor: 70, varianceMinor: 70 }, number: 4, unsyncedCount: 4 },
 } satisfies Record<RegisterCommandType, object>;
 const closure = { type: 'register.closure.submit', id: 'closure', version: 1, payload: payloads['register.closure.submit'] };
-it.each(Object.keys(REGISTER_PAYLOAD) as RegisterCommandType[])('scales the listed %s payload paths', async type => {
+const registerTypes = Object.keys(REGISTER_PAYLOAD) as RegisterCommandType[];
+it.each(registerTypes)('scales the listed %s payload paths', async type => {
   expect(COMMAND_WIRE[type], type).toBe('register-wire');
   const send = vi.fn(async (_batch: { type: RegisterCommandType; payload: object }[]) => ({ kind: 'results', results: [] }));
   await createVendureRegisterTransport({ send }, options).send([{ ...closure, type, payload: payloads[type] }]);
   const [[sent]] = send.mock.calls[0];
   expect(sent.type, type).toBe(type);
-  for (const { path } of REGISTER_PAYLOAD[type]) checkPath(sent.payload, path, 700);
+  for (const { path } of REGISTER_PAYLOAD[type]) checkPath(sent.payload, path, 7000);
   if (type === 'register.closure.submit') for (const path of ['number', 'unsyncedCount']) checkPath(sent.payload, path, 4);
 });
 const counters = { lastClosureNumber: 250, perpetualSalesTotalMinor: 250, perpetualRefundsTotalMinor: 250 };
 const storeTotals = { cash: 250, card: 250 };
-it('rounds each register result money path half away from zero', async () => {
+it.each(registerTypes)('rounds each %s result money path half away from zero', async type => {
   const register = { session: { expected: storeTotals, openingFloatMinor: 250 }, counters, closure: { expected: storeTotals, variance: storeTotals } };
   const send = async ([{ id }]: { id: string }[]) => ({ kind: 'results', results: [{ id, status: 'applied', register }] });
-  const { results: [answer] } = await createVendureRegisterTransport({ send }, options).send([closure]);
+  const envelope = { ...closure, type, payload: payloads[type] };
+  const { results: [answer] } = await createVendureRegisterTransport({ send }, options).send([envelope]);
   for (const { path } of REGISTER_RESULT) checkPath(answer.register, path, 3);
   checkPath(answer.register, 'counters.lastClosureNumber', 250);
 });
-it.each(['rejected', 'duplicate'])('converts each %s register error path by its rule', async status => {
-  for (const [code, paths] of Object.entries(ERROR_DATA['register.closure.submit'])) {
+const errorCases = [{ options, raw: 250, halfAway: 3, floorBound: 2 },
+  { options: { ...options, currency: 'KWD', precision: 2 }, raw: 25, halfAway: 250, floorBound: 250 },
+];
+it.each(registerTypes.flatMap(type => ['rejected', 'duplicate'].map(status => ({ type, status }))))('converts each $type $status error path by its rule', async ({ type, status }) => {
+  for (const { options: store, raw, halfAway, floorBound } of errorCases) for (const [code, paths] of Object.entries(ERROR_DATA[type])) {
     if (!paths.length) continue;
-    const data = code === 'register_closure_number_invalid' ? { counters } : { sessionId: 'session', thresholdMinor: 250, variance: storeTotals };
+    const data = code === 'register_closure_number_invalid' ? { counters: { lastClosureNumber: raw, perpetualSalesTotalMinor: raw, perpetualRefundsTotalMinor: raw } }
+      : { sessionId: 'session', thresholdMinor: raw, variance: { cash: raw, card: raw } };
     const send = async ([{ id }]: { id: string }[]) => ({ kind: 'results', results: [{ id, status, error: { code, data } }] });
-    const { results: [answer] } = await createVendureRegisterTransport({ send }, options).send([closure]);
-    for (const { path, rule } of paths) checkPath(answer.error.data, path, rule === 'floor-bound' ? 2 : 3);
-    if (code === 'register_closure_number_invalid') checkPath(answer.error.data, 'counters.lastClosureNumber', 250);
+    const envelope = { ...closure, type, payload: payloads[type] };
+    const { results: [answer] } = await createVendureRegisterTransport({ send }, store).send([envelope]);
+    for (const { path, rule } of paths) checkPath(answer.error.data, path, rule === 'floor-bound' ? floorBound : halfAway);
+    if (code === 'register_closure_number_invalid') checkPath(answer.error.data, 'counters.lastClosureNumber', raw);
   }
 });
