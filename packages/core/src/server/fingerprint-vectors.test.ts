@@ -21,7 +21,13 @@ const envelopes = [
   vectors[0].envelope,
   { type: 'order.create', version: 1, payload: { z: 1, a: { d: [3, 1, 2], c: 'x' }, b: undefined, m: null } },
   { type: 'register.movement.record', version: 1, payload: { items: [1, undefined, 'é', -0.5], reason: 'café "quoted"' } },
+  { type: orderCreateV3Fixture.type, version: 16, payload: { ...orderCreateV3Fixture.payload,
+    lines: [{ ...orderCreateV3Fixture.payload.lines[0], quantity: 1.5 }, { ...orderCreateV3Fixture.payload.lines[1], quantity: 0.000001 }] } },
 ]
+
+it('pins the fractional vector envelope to the fixture with only version and quantities changed', () => {
+  expect(vectors[3].envelope).toEqual(envelopes[3])
+})
 
 vectors.forEach(({ name, canonical, fingerprint }, index) => {
   it(`pins the canonical bytes and SHA-256 for ${name}`, () => {

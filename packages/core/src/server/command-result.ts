@@ -1,3 +1,4 @@
+import { isWireQuantity } from '../quantity'
 import type { CommandResult, RegisterCommandResult } from '../types'
 
 /** parseCommandResult's refusal; its message names the first bad field. A plugin maps it
@@ -7,8 +8,9 @@ export class CommandResultError extends Error {
 }
 
 /** Validates a CommandResult (e.g. one read back from the ledger). Throws
- *  CommandResultError naming the first bad field. */
-export function parseCommandResult(value: unknown): CommandResult {
+ *  CommandResultError naming the first bad field. orderCreateVersion is the version of the order.create the result answers;
+ *  a fractional insufficient_stock quantity is accepted only when it is 16 or more (ADR-091 decision 5). */
+export function parseCommandResult(value: unknown, orderCreateVersion?: number): CommandResult {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {
     throw new CommandResultError('Invalid result: expected object')
   }
@@ -113,10 +115,12 @@ export function parseCommandResult(value: unknown): CommandResult {
         if (typeof item.variantId !== 'string' || item.variantId.length === 0) {
           throw new CommandResultError(`Invalid ${field}.variantId`)
         }
-        if (!Number.isInteger(item.quantity) || (item.quantity as number) < 1) {
+        const { quantity } = item
+        if (typeof quantity !== 'number' || !(Number.isInteger(quantity) ? quantity >= 1
+          : orderCreateVersion !== undefined && orderCreateVersion >= 16 && isWireQuantity(quantity))) {
           throw new CommandResultError(`Invalid ${field}.quantity`)
         }
-        return { code: item.code, variantId: item.variantId, quantity: item.quantity as number }
+        return { code: item.code, variantId: item.variantId, quantity }
       }
       if (item.code === 'tax_rate_mismatch') {
         if (!Number.isSafeInteger(item.ratePpm) || (item.ratePpm as number) < 0) {

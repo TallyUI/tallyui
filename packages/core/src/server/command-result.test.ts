@@ -29,6 +29,28 @@ it.each([applied, rejected, { id: 'command_123', status: 'duplicate', serverRefs
   }
 )
 
+const stockResult = (quantity: unknown) => ({ ...applied, warnings: [{ code: 'insufficient_stock', variantId: 'coffee', quantity }] })
+
+it.each([0.5, 1.000001])('keeps wire stock quantity %s for v16', quantity => {
+  expect(parseCommandResult(stockResult(quantity), 16)).toEqual(stockResult(quantity))
+})
+
+it('refuses a fractional stock quantity for v15', () => {
+  expect(() => parseCommandResult(stockResult(1.5), 15)).toThrow('warnings[0].quantity')
+})
+
+it.each([0, -1, 1.0000001, 1e-7, 1e-13, NaN, '1'])('refuses invalid stock quantity %s for v16', quantity => {
+  const parse = () => parseCommandResult(stockResult(quantity), 16)
+  expect(parse).toThrow(CommandResultError)
+  expect(parse).toThrow('warnings[0].quantity')
+})
+
+it('still accepts whole stock quantities outside the safe integers', () => {
+  const result = stockResult(2 ** 53)
+  expect(parseCommandResult(result)).toEqual(result)
+  expect(parseCommandResult(result, 16)).toEqual(result)
+})
+
 it('accepts absent optional fields and an empty displayId', () => {
   expect(parseCommandResult({ id: 'c', status: 'duplicate' })).toEqual({ id: 'c', status: 'duplicate' })
   expect(parseCommandResult({ ...applied, serverRefs: { ...serverRefs, displayId: '' } }).serverRefs?.displayId).toBe('')

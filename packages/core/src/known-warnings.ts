@@ -1,3 +1,4 @@
+import { isWireQuantity } from './quantity';
 import type { CommandWarning } from './types/commands';
 
 function isSafeInt(value: unknown): value is number {
@@ -37,6 +38,8 @@ function lineFiguresMismatchLines(lines: unknown): LineFiguresMismatchLine[] | n
 
 /**
  * The till's single reader of stored warnings. `[]` for anything that isn't a warnings array.
+ * `orderCreateVersion` is the version of the order.create the result answers; a fractional `insufficient_stock`
+ * quantity is accepted only when it is 16 or more (ADR-091 decision 5).
  * A `total_mismatch`'s `bridgeMinor` is dropped (the rest of the warning is kept) when it's
  * absent, `null`, not a safe integer, zero, or not equal to `expectedMinor - serverMinor`.
  * A `tax_rate_mismatch` with a negative `ratePpm` is dropped entirely; zero stays valid.
@@ -51,7 +54,7 @@ function lineFiguresMismatchLines(lines: unknown): LineFiguresMismatchLine[] | n
  * A `payment_capture_failed` requires the same ids and a boolean `holdReleased`.
  * A `cashier_check_refused` requires strings of 1 to 255 characters for both `cashierCheckId` and `reason`.
  */
-export function knownWarnings(warnings: unknown): CommandWarning[] {
+export function knownWarnings(warnings: unknown, orderCreateVersion?: number): CommandWarning[] {
   if (!Array.isArray(warnings)) return [];
   const kept: CommandWarning[] = [];
   for (const item of warnings) {
@@ -70,8 +73,10 @@ export function knownWarnings(warnings: unknown): CommandWarning[] {
       }
       case 'insufficient_stock': {
         if (typeof warning.variantId !== 'string' || warning.variantId === '') continue;
-        if (!isSafeInt(warning.quantity) || warning.quantity < 1) continue;
-        kept.push({ code: 'insufficient_stock', variantId: warning.variantId, quantity: warning.quantity });
+        const { quantity } = warning;
+        if (typeof quantity !== 'number' || !(Number.isInteger(quantity) ? isSafeInt(quantity) && quantity >= 1
+          : orderCreateVersion !== undefined && orderCreateVersion >= 16 && isWireQuantity(quantity))) continue;
+        kept.push({ code: 'insufficient_stock', variantId: warning.variantId, quantity });
         break;
       }
       case 'tax_rate_mismatch': {

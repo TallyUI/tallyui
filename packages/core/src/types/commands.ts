@@ -16,8 +16,9 @@ export interface CommandEnvelope<P = unknown> {
    *  12 is 11 plus the customer's tax ids, a catalogue line's edited SKU and order meta, as informational fields (ADR-092).
    *  13 is 12 plus taxExemptReason, a staff-only reason on a tax-exempt sale.
    *  14 is 13 plus a custom line's `virtual` and `downloadable`, informational (ADR-099).
-   *  15 is 14 plus the optional cashierCheckId, carried only when the sale has one. */
-  version: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15;
+   *  15 is 14 plus the optional cashierCheckId, carried only when the sale has one.
+   *  16 is 15 plus a line quantity that may be a fraction on the 10^-6 grid (ADR-091); a whole-number sale never needs 16. */
+  version: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16;
   payload: P;
   createdAt: string; // ISO 8601, client clock
   deviceId: string;
@@ -120,8 +121,9 @@ export interface OrderUpdateReopenRequiredData { orderStatus: string }
  * 12 is 11 plus the customer's tax ids, a catalogue line's edited SKU and order meta, as informational fields (ADR-092).
  * 13 is 12 plus taxExemptReason, a staff-only reason on a tax-exempt sale.
  * 14 is 13 plus a custom line's `virtual` and `downloadable`, informational (ADR-099).
- * 15 is 14 plus the optional cashierCheckId, carried only when the sale has one. */
-export type OrderCreateEnvelope = CommandEnvelope<OrderCreatePayload> & { type: 'order.create'; version: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 };
+ * 15 is 14 plus the optional cashierCheckId, carried only when the sale has one.
+ * 16 is 15 plus a line quantity that may be a fraction on the 10^-6 grid (ADR-091); a whole-number sale never needs 16. */
+export type OrderCreateEnvelope = CommandEnvelope<OrderCreatePayload> & { type: 'order.create'; version: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 };
 
 /** Outcome of processing a command. */
 export type CommandStatus = 'applied' | 'duplicate' | 'rejected';
@@ -151,7 +153,7 @@ export type CommandWarning =
   | {
       /**
        * One per variant this sale took below zero stock. `quantity` is the units of this sale that
-       * stock did not cover (medusapos plugin 0.2.0 and later); older servers sent the variant's
+       * stock did not cover (medusapos plugin 0.2.0 and later), a fraction on the 10^-6 grid when the line's quantity was (version 16); older servers sent the variant's
        * whole shortfall under the same field.
        */
       code: 'insufficient_stock'; variantId: string; quantity: number;
@@ -344,6 +346,7 @@ export interface OrderCreateLine {
   title?: string;
   /** Version 12 (ADR-092): a catalogue line's SKU as the cashier edited it, 1–100 characters; a custom line uses `custom.sku`. */
   sku?: string;
+  /** Above 0. A whole number below version 16; from 16 it may be a fraction on the 10^-6 grid below 2^33 (ADR-091). */
   quantity: number;
   unitPriceMinor: number;
   /** Version 6 recorded figure: the product's regular (not sale) unit price, in the line's tax mode and integer minor units, when the till knew it. */
@@ -361,7 +364,7 @@ export interface OrderCreateLine {
   /**
    * Version 2 (ADR-062): this line's total discount, its own line discounts plus its allocated share of
    * the order discount, in the line's own tax mode and integer minor units. The line is taxed on
-   * `unitPriceMinor × quantity − discountMinor`. Present only when above 0.
+   * `lineGrossMinor(unitPriceMinor, quantity) − discountMinor` (exact for whole numbers; a fractional quantity rounds once, half away from zero, ADR-091). Present only when above 0.
    * Version 4+ (#286): tax-exclusive (net) in every mode; an inclusive line's is `net(A) − net(A − D)`.
    */
   discountMinor?: number;

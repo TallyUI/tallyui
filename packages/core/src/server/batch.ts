@@ -193,6 +193,11 @@ export function precheckCommand(envelope: Pick<AnyCommandEnvelope | ValidatedCom
       if (line?.custom?.[field] !== undefined) v14Fields.push(`lines[${index}].custom.${field}`)
     }
   })
+  // Version 16 (ADR-091): a fractional line quantity.
+  const v16Fields: string[] = []
+  if (Array.isArray(lines)) lines.forEach((line, index) => {
+    if (typeof line?.quantity === 'number' && !Number.isInteger(line.quantity)) v16Fields.push(`lines[${index}].quantity`)
+  })
   let versionError = command.version < 5 && v5Fields.length ? v5Fields.map(field => `${field} requires version 5`).join('; ')
     : command.version < 6 && v6Fields.length ? v6Fields.map(field => `${field} requires version 6`).join('; ')
     : command.version < 7 && payload.note !== undefined ? 'note requires version 7'
@@ -205,6 +210,7 @@ export function precheckCommand(envelope: Pick<AnyCommandEnvelope | ValidatedCom
     : command.version < 13 && payload.taxExemptReason !== undefined ? 'taxExemptReason requires version 13'
     : command.version < 14 && v14Fields.length ? v14Fields.map(field => `${field} requires version 14`).join('; ')
     : command.version < 15 && payload.cashierCheckId !== undefined ? 'cashierCheckId requires version 15'
+    : command.version < 16 && v16Fields.length ? v16Fields.map(field => `${field} requires version 16`).join('; ')
     : command.version >= 9 && couponsWithoutLines.length ? 'version 9 requires coupons[].lines'
     : command.version === 8 && payload.taxAddress === undefined ? 'version 8 requires taxAddress'
     : command.version >= 9 && command.version < 11 && payload.taxAddress === undefined && (payload.customer?.billing !== undefined || payload.customer?.shipping !== undefined)

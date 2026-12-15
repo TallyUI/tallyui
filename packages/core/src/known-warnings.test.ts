@@ -55,6 +55,22 @@ describe('knownWarnings', () => {
     expect(knownWarnings([warning])).toEqual([warning]);
   });
 
+  const stockWarnings = (quantity: number) => [{ code: 'insufficient_stock', variantId: 'blue', quantity }];
+  it('keeps a fractional shortfall for v16', () => {
+    expect(knownWarnings(stockWarnings(0.5), 16)).toEqual(stockWarnings(0.5));
+  });
+  it('drops fractional shortfalls without v16', () => {
+    expect(knownWarnings(stockWarnings(0.5))).toEqual([]);
+    expect(knownWarnings(stockWarnings(0.5), 15)).toEqual([]);
+  });
+  it.each([0, 1.0000001, -0.5, 1e-13])('drops invalid stock quantity %s at v16', quantity => {
+    expect(knownWarnings(stockWarnings(quantity), 16)).toEqual([]);
+  });
+  it('still drops whole stock quantities outside the safe integers', () => {
+    expect(knownWarnings(stockWarnings(2 ** 53))).toEqual([]);
+    expect(knownWarnings(stockWarnings(2 ** 53), 16)).toEqual([]);
+  });
+
   it('keeps a tax_rate_mismatch warning', () => {
     const warning = { code: 'tax_rate_mismatch', ratePpm: 200000, expectedMinor: 120, serverMinor: 100 };
     expect(knownWarnings([warning])).toEqual([warning]);
