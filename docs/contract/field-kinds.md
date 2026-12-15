@@ -255,6 +255,7 @@ must equal the order's tax mode when charges are present; subtotal excludes char
 | `payload.customer.taxIds[].country` | informational (ADR-092), optional ISO 3166-1 alpha-2 code | 12 |
 | `payload.registerId` | informational | 1 |
 | `payload.cashierRef` | informational | 1 |
+| `payload.cashierCheckId` | informational, store-issued id the till echoes, 1–255 characters | 15 |
 | `payload.locationId` | instruction | 1 |
 | `payload.sessionId` | instruction (honoured by recording) | 3 |
 | `payload.note` | informational (ADR-083) | 7 |
@@ -863,6 +864,7 @@ carries no currency field, and quantities, not prices, for its lines
 | `payload.registerId` | instruction | yes | string, 1–64 characters | 1 |
 | `payload.sessionId` | instruction | yes | string, 1–64 characters | 1 |
 | `payload.cashierRef` | informational | no | string, 1–64 characters when present | 1 |
+| `payload.cashierCheckId` | informational | no | string, 1–255 characters, no NUL, when present: the store-issued cashier check id the till echoes | 3 |
 | `payload.createdAt` | informational, client time | yes | ISO 8601 string, the till's clock | 1 |
 
 ### What the server checks
@@ -880,11 +882,13 @@ the rest are the refusal codes of ADR-080 decision 5
   when it lists none (`unsupportedOptional` in `batch.ts`). At a
   supported version it then repeats the shape check and refuses a
   malformed payload as `invalid_payload`, at most ten errors (#1346).
-  The till's own capability is
-  `SUPPORTED_ORDER_REFUND_VERSIONS = [1, 2]`
+  Core checks
+  `SUPPORTED_ORDER_REFUND_VERSIONS = [1, 2, 3]`
   (`packages/core/src/server/versions.ts`). Version 2 is version 1 plus
   the optional `cashRoundingMinor` below (ADR-080 amendment 4); the till
-  sends it only to a server that lists 2.
+  sends it only to a server that lists 2. Version 3 is version 2 plus the
+  optional `cashierCheckId`; core checks it, and the till does not build
+  it yet.
 - **The payload as a whole.** It must be a plain object, or the only
   error is `payload: expected an object` (`refund-payload-shape.ts:4–9`).
   A field outside the table is `<field>: unknown field for order.refund
@@ -942,7 +946,7 @@ the rest are the refusal codes of ADR-080 decision 5
   the refund (`docs/DECISIONS.md:5386`). In version 1 it also carries a
   rounded sale's cash rounding on the refund that empties every line
   (ADR-094 item 4); in version 2 it is goodwill only.
-- **`cashRoundingMinor`** (version 2 only). Optional; when present, a
+- **`cashRoundingMinor`** (version 2 and later). Optional; when present, a
   non-zero safe integer, either sign (`refund-payload-shape.ts:49`); in
   version 1 it is an unknown field. The till sends it only on the
   refund that takes every line's whole remaining quantity of a sale with

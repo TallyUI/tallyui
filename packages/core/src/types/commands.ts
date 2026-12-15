@@ -16,7 +16,7 @@ export interface CommandEnvelope<P = unknown> {
    *  12 is 11 plus the customer's tax ids, a catalogue line's edited SKU and order meta, as informational fields (ADR-092).
    *  13 is 12 plus taxExemptReason, a staff-only reason on a tax-exempt sale.
    *  14 is 13 plus a custom line's `virtual` and `downloadable`, informational (ADR-099).
-   *  15 is 14 plus the optional cashierCheckId, sent only when the sale has one. */
+   *  15 is 14 plus the optional cashierCheckId, carried only when the sale has one. */
   version: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15;
   payload: P;
   createdAt: string; // ISO 8601, client clock
@@ -120,7 +120,7 @@ export interface OrderUpdateReopenRequiredData { orderStatus: string }
  * 12 is 11 plus the customer's tax ids, a catalogue line's edited SKU and order meta, as informational fields (ADR-092).
  * 13 is 12 plus taxExemptReason, a staff-only reason on a tax-exempt sale.
  * 14 is 13 plus a custom line's `virtual` and `downloadable`, informational (ADR-099).
- * 15 is 14 plus the optional cashierCheckId, sent only when the sale has one. */
+ * 15 is 14 plus the optional cashierCheckId, carried only when the sale has one. */
 export type OrderCreateEnvelope = CommandEnvelope<OrderCreatePayload> & { type: 'order.create'; version: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 };
 
 /** Outcome of processing a command. */
@@ -525,7 +525,7 @@ export interface OrderCreatePayload {
   taxAddress?: 'billing' | 'shipping';
   registerId?: string;
   cashierRef?: string;
-  /** Version 15 (order.refund 3): the store-issued cashier check id the till echoes, opaque, 1 to 255 characters; independent of cashierRef. */
+  /** order.create version 15: the store-issued cashier check id the till echoes, opaque, 1 to 255 characters; independent of cashierRef. */
   cashierCheckId?: string;
   locationId?: string;
   /** Version 3+: the register session the sale was taken for, stamped or late (ADR-032). A late sale names the session that refused its stamp; the server tells the two apart by the session's closure `orderIds`. Absent when the sale had no session. */

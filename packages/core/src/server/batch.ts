@@ -84,8 +84,9 @@ function unsupportedOptional(envelope: { id: string; type: string; version: numb
  * The replay lookup goes before precheckCommand so an already-applied command always replays
  * as `duplicate`, even once a later @tallyui/core tightens what precheckCommand accepts.
  *
- * `supported` is the SERVER's own list (what its /info advertises), never core's constants, which are the
- * till's capability (#297). The version check, the `unsupported_version` message and its `data` all use it:
+ * `supported` is the SERVER's own list (what its /info advertises), never core's constants, which list the
+ * versions core can check (#297); the till may build fewer. The version check, the `unsupported_version`
+ * message and its `data` all use it:
  * `precheckCommand(envelope, { orderCreate: [1, 2, 3], register: [1], orderRefund: [1], orderReopen: [1], orderUpdate: [1] })` (`orderRefund`, `orderReopen` and `orderUpdate` are optional).
  * `cashRounding` is the server's own word too (ADR-094): without `true`, an order.create (or an order.update's create part)
  * carrying `cashRoundings` is refused as `invalid_payload`, never sent on with the field dropped, which would be a wrong total.
