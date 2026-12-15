@@ -257,7 +257,9 @@ it.each([1230, 1234])('compares ISO total %i exactly at KWD p2', displayTotal =>
 
 it.each([
   ['EUR', false, 100, true], ['EUR', false, 101, false], ['EUR', true, 119, true], ['EUR', true, 120, true], ['EUR', true, 121, false],
+  ['EUR', true, 118, true], ['EUR', true, 117, false],
   ['KWD', false, 1000, true], ['KWD', false, 1001, false], ['KWD', true, 1191, true], ['KWD', true, 1192, false],
+  ['KWD', true, 1189, true], ['KWD', true, 1188, false],
 ] as const)('compares %s fees, converted=%s, display=%i', (currency, converted, amountMinor, valid) => {
   const eur = currency === 'EUR'
   const order = storeSale(currency, eur ? 2 : 3, eur ? 10000 : 100, eur ? 1600 : 16)
@@ -267,11 +269,11 @@ it.each([
   expect(fiscalFiguresErrors(order, { precision: eur ? 3 : 2 }).some(error => error.startsWith('display.fees[0].amountMinor'))).toBe(!valid)
 })
 
-it.each([120, 121])('allows one ISO unit on converted EUR p3 shipping: %i', amountMinor => {
+it.each([117, 118, 120, 121])('allows one ISO unit either side on converted EUR p3 shipping: %i', amountMinor => {
   const order = storeSale('EUR', 2, 10000, 1600)
   order.shipping = [{ clientShippingId: 'ship_1', name: 'Post', taxStatus: 'taxable', amountMinor: 1000, taxMinor: 190, amountIncludesTax: false }]
   order.display!.shipping = [{ clientShippingId: 'ship_1', amountMinor }]
-  expect(fiscalFiguresErrors(order, { precision: 3 }).some(error => error.startsWith('display.shipping[0].amountMinor'))).toBe(amountMinor === 121)
+  expect(fiscalFiguresErrors(order, { precision: 3 }).some(error => error.startsWith('display.shipping[0].amountMinor'))).toBe(amountMinor === 117 || amountMinor === 121)
 })
 
 const legError = (index: number) => `cashRoundings[${index}].minor: expected a whole ISO minor unit${precisionSuffix}`
