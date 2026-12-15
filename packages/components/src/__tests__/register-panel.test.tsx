@@ -1008,3 +1008,25 @@ it('K5: with movementInline, Escape in the amount field closes the step and leav
   expect(screen.getByTestId('register-panel-paid-in')).toBeTruthy();
   expect(onOpenChange).not.toHaveBeenCalledWith(false);
 });
+
+it('K6: with movementInline, Escape in the amount field while recording keeps the step', async () => {
+  const onOpenChange = vi.fn();
+  render(
+    <RegisterHarness db={db}>
+      {(register) => (
+        <RegisterPanel
+          register={{ ...register, actions: { ...register.actions, recordMovement: () => new Promise<never>(() => {}) } }}
+          currency="EUR" registerName="Front" open onOpenChange={onOpenChange} movementInline
+        />
+      )}
+    </RegisterHarness>,
+  );
+  fireEvent.click(await screen.findByTestId('register-panel-paid-in'));
+  fireEvent.change(screen.getByTestId('movement-amount'), { target: { value: '5' } });
+  fireEvent.change(screen.getByTestId('movement-reason'), { target: { value: 'Float top-up' } });
+  fireEvent.click(confirmButton());
+  await waitFor(() => expect((screen.getByTestId('movement-back') as HTMLButtonElement).disabled).toBe(true));
+  fireEvent.keyDown(screen.getByTestId('movement-amount'), { key: 'Escape' });
+  expect(screen.getByTestId('movement-sheet')).toBeTruthy();
+  expect(onOpenChange).not.toHaveBeenCalledWith(false);
+});
