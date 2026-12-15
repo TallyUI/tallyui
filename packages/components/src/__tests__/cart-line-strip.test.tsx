@@ -973,4 +973,34 @@ describe('CartLineStrip', () => {
       expect(expanded('Bag')).toBe('false');
     });
   });
+
+  describe('opened before layout (#2404)', () => {
+    // As strip(), but the actions' layout fires only when the test calls layout().
+    async function unmeasured() {
+      render(<CartLineStrip name="Bag" onEdit={vi.fn()} onRemove={vi.fn()}>
+        {(wrapTotal) => <View>{wrapTotal(<Text>€1.20</Text>)}</View>}</CartLineStrip>);
+      await act(async () => {});
+    }
+    const layout = (width: number) => {
+      const node = screen.getByTestId('cart-line-strip-actions') as HTMLElement & { __reactLayoutHandler: (event: unknown) => void };
+      act(() => node.__reactLayoutHandler({ nativeEvent: { layout: { x: 0, y: 0, width, height: 44 } } }));
+    };
+
+    it('OL1: a strip opened before its first layout slides to the measured width', async () => {
+      vi.mocked(AccessibilityInfo.isReduceMotionEnabled).mockResolvedValue(true);
+      await unmeasured();
+      click('Edit total of Bag');
+      expect(expanded('Bag')).toBe('true');
+      expect(translate()).toBe('translateX(0px)');
+      layout(160);
+      expect(translate()).toBe('translateX(-160px)');
+    });
+
+    it('OL2: a closed strip stays at rest when its buttons are measured', async () => {
+      vi.mocked(AccessibilityInfo.isReduceMotionEnabled).mockResolvedValue(true);
+      await unmeasured();
+      layout(160);
+      expect(translate()).toBe('translateX(0px)');
+    });
+  });
 });

@@ -154,6 +154,13 @@ export function CartLineStrip({ name, onEdit, onRemove, children }: CartLineStri
     if (web.current.holding && node.hasPointerCapture(web.current.pointer)) node.releasePointerCapture(web.current.pointer);
     web.current.holding = false;
   };
+  // A strip opened before its buttons' first layout opened by 0 px: once they are measured (or their width changes, as on a locale switch), an open strip
+  // moves to their width the way settle does. A drag holds it; at the drag's end the release's own settle has already sent an open strip there.
+  useEffect(() => {
+    if (!opened.current || leaving.current || dragging) return;
+    if (reduced) offset.setValue(-stripWidth);
+    else Animated.spring(offset, { toValue: -stripWidth, overshootClamping: true, useNativeDriver: Platform.OS !== 'web' }).start();
+  }, [stripWidth, reduced, dragging, offset]);
   // The body stays put under a drag, so the pointer crosses the row's own select-text Text and Chromium stretches the mouse-down's selection
   // over it: a claimed drag clears it on every move (#1650, e2e E6). A press that never claims keeps its selection (e2e E7's triple-click).
   const unselect = () => { if (Platform.OS === 'web' && typeof window !== 'undefined') window.getSelection?.()?.removeAllRanges(); };
