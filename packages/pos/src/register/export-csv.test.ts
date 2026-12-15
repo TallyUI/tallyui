@@ -28,7 +28,7 @@ const row = {
 it('exports the shown rows with stable columns, all tenders, direction, badge precedence and UTF-8 names', () => {
   const csv = exportCsv([row], 2, t, {}, 'Café');
   expect(csv.split('\r\n')[0]).toBe(
-    '"reports.csv_business_day","reports.csv_closure","reports.csv_register","reports.csv_store","reports.csv_opened","reports.csv_closed","reports.csv_closer","reports.document.expected (cash)","register.counted (cash)","register.variance (cash)","reports.document.expected (card)","register.counted (card)","register.variance (card)","reports.csv_status"',
+    '"reports.csv_business_day","reports.csv_closure","reports.csv_register","reports.csv_store","reports.csv_opened","reports.csv_closed","reports.csv_closer","reports.document.expected (cash)","register.counted (cash)","register.variance (cash)","reports.document.expected (card)","register.counted (card)","register.variance (card)","reports.csv_status","reports.csv_note"',
   );
   expect(csv).toContain('"2026-09-17","4","Front,""desk""\n二","Café"');
   expect(csv).toContain(
@@ -36,6 +36,18 @@ it('exports the shown rows with stable columns, all tenders, direction, badge pr
   );
   expect(exportCsv([{ ...row, unsynced_count: 0 }], 2, t)).toContain('"reports.corrected"');
   expect(exportCsv([], 2, t)).not.toContain('2026-09-17');
+});
+it('ends with an empty cell when the count note is absent', () => {
+  expect(exportCsv([row], 2, t).endsWith(',""')).toBe(true);
+});
+it.each([
+  ['Till short\nby 1', '"Till short\nby 1"'],
+  ['   ', '""'],
+  ['=SUM(A1)', '"\'=SUM(A1)"'],
+  ['a\u0000b', '"ab"'],
+])('exports count note %j as the last cell %j', (note, cell) => {
+  const csv = exportCsv([{ ...row, breakdowns: { ...row.breakdowns, variance_note: note } }], 2, t);
+  expect(csv.endsWith(`,${cell}`)).toBe(true);
 });
 it.each(['=cmd', '+cmd', '-cmd', '@cmd'])('neutralizes text starting with %s', (name) => {
   expect(exportCsv([{ ...row, breakdowns: { closed_by_name: name } }], 2, t)).toContain(`"'${name}"`);
