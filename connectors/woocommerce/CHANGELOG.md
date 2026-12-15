@@ -1,5 +1,13 @@
 # @tallyui/connector-woocommerce
 
+## 6.34.0
+
+### Patch Changes
+
+- Updated dependencies [0e8da41]
+- Updated dependencies [3f0afec]
+  - @tallyui/core@6.34.0
+
 ## 6.33.0
 
 ### Patch Changes
