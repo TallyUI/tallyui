@@ -225,7 +225,9 @@ function refusalOf<T>(run: () => T): T | string {
 
 /** Call under a `TaxProvider`: its tax context and the settings' currency price every sale. */
 export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscountsSequentially' | 'preventOverselling'>, opts: {
-  registerId: string; cashierRef: string; capabilities?: ServerCapabilities;
+  registerId: string; cashierRef: string;
+  /** The store's cashier check id for the cashier on this register, sent at order.create 15; an empty string is no id. */
+  cashierCheckId?: string; capabilities?: ServerCapabilities;
   /** The methods the till offers (uvp): the pay-back's refund rules and the cash rounding rule on a reopened unknown_variant sale. Absent is defaultPaymentMethods(). */
   paymentMethods?: readonly PaymentMethodDescriptor[];
   /** The platform's discount codes (ADR-077 amendment 3), e.g. woocommerceDiscountCodes.createDiscountCodes(source); without them, applyCoupon refuses with COUPONS_UNSUPPORTED. */
@@ -349,7 +351,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   }
   // App configuration is checked on every render (so on mount and on each change), by finalize's own rule, which
   // stays the backstop: while it's bad, `error` shows it and complete() refuses, before the first sale's money.
-  const configError = referenceError('cashierRef', opts.cashierRef) ?? referenceError('registerId', opts.registerId);
+  const configError = referenceError('cashierRef', opts.cashierRef) ?? referenceError('cashierCheckId', opts.cashierCheckId) ?? referenceError('registerId', opts.registerId);
   // The pending completion: the order complete() built for this tender attempt. The ref is read
   // synchronously by complete() and the lock; `saving` mirrors it (true from complete()'s entry) for rendering.
   const pending = useRef<{ order: Order; posOrder: PosOrder } | null>(null);
@@ -1739,6 +1741,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       }
       try {
         posOrder = finalizeOrder(current, { registerId: opts.registerId, cashierRef: opts.cashierRef, capabilities: opts.capabilities,
+          ...(opts.cashierCheckId !== undefined ? { cashierCheckId: opts.cashierCheckId } : {}),
           ...(opts.paymentMethods ? { paymentMethods: opts.paymentMethods } : {}),
           ...(localWarnings.length ? { localWarnings } : {}),
           // #722: the address the sale's lines were taxed on, kept with their context (taxNow), never a newer function's.

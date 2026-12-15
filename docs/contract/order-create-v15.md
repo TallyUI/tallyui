@@ -1,6 +1,6 @@
 # order.create version 15: the cashier check id
 
-Status: built in `@tallyui/core` (server checks). The till does not send the id yet.
+Status: built in `@tallyui/core` (server checks) and sent by `@tallyui/pos`.
 
 ## Why
 
@@ -13,6 +13,12 @@ A store that verifies its cashier issues a check id. The till can echo it on the
 - Earlier versions refuse `cashierCheckId`. For `order.update`, the wrapped sale's `createVersion` must be at least 15 to carry it.
 - The command fingerprint includes `cashierCheckId` when present. Omitting it leaves the payload unchanged.
 - Lengths are counted as JavaScript string length (UTF-16 code units), like every other bound in the contract.
+
+## The till
+
+- `@tallyui/pos` sends 15 only when the sale stores an id, the store takes 15, and the sale meets order.create 12's terms; a sale with a custom-line fact goes at 15 only when its facts are sent too.
+- Below 15 the till drops the id and sends the sale as before. Nothing goes on the attention list.
+- A new sale sent at 15 that the store refuses as unsupported is resent without the id at the highest lower version its content allows (a sale that needs a version above the store's goes no lower, as before), and every later resend has the same fingerprint. `order.update` does not downgrade.
 
 ## When the store refuses the id
 

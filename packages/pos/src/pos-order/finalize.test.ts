@@ -404,12 +404,19 @@ describe('finalizeOrder refuses a pass-through reference outside the order.creat
 
   it.each([
     ['an over-long cashierRef', paid(), { cashierRef: 'c'.repeat(256) }, 'cashierRef is too long (max 255 characters)'],
+    ['an over-long cashierCheckId', paid(), { cashierCheckId: 'k'.repeat(256) }, 'cashierCheckId is too long (max 255 characters)'],
+    ['a cashierCheckId with a NUL', paid(), { cashierCheckId: 'k\u0000' }, 'cashierCheckId contains a NUL character'],
     ['a payment reference with a NUL', paid('ref\u0000'), {}, "the external payment's reference contains a NUL character"],
     ['an over-long registerId', paid(), { registerId: 'r'.repeat(256) }, 'registerId is too long (max 255 characters)'],
   ] as const)('refuses %s, naming the field, before any id is minted', (_name, input, options, message) => {
     const newId = vi.fn(uuidv7);
     expect(() => finalizeOrder(input, { ...options, newId })).toThrow(new Error(`finalize: ${message}`));
     expect(newId).not.toHaveBeenCalled();
+  });
+
+  it('stores the cashier check id unless it is empty', () => {
+    expect(finalizeOrder(paid(), { cashierCheckId: 'chk_1' }).cashierCheckId).toBe('chk_1');
+    expect('cashierCheckId' in finalizeOrder(paid(), { cashierCheckId: '' })).toBe(false);
   });
 
   it("checks the variantId the envelope sends, or the productId when there's none, naming the line", () => {

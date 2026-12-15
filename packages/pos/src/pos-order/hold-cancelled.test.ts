@@ -50,7 +50,7 @@ it.each<[Pick<PosOrderPayment, 'amountMinor' | 'holdCancelledMinor' | 'holdEndRe
 });
 
 it('H34: version 30 round-trips a released hold without declaring the field', async () => {
-  expect(posOrderSchema.version).toBe(30);
+  expect(posOrderSchema.version).toBe(31);
   expect(posOrderSchema.properties.payments.items).not.toHaveProperty('additionalProperties');
   const db = await createRxDatabase({ name: `released${uuidv7().replaceAll('-', '')}`, multiInstance: false,
     storage: wrappedValidateAjvStorage({ storage: getRxStorageMemory() }) });
