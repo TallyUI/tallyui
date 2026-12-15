@@ -27,4 +27,35 @@ describe('decodeHtmlEntities', () => {
   it('decodes a non-breaking space', () => {
     expect(decodeHtmlEntities('a&nbsp;b')).toBe('a\u00a0b');
   });
+
+  it('decodes Latin-1 names', () => {
+    expect(decodeHtmlEntities('Caf&eacute; &Eacute;cole &copy; &szlig; &yuml; &iexcl;')).toBe('Café École © ß ÿ ¡');
+  });
+
+  it('decodes typographic names', () => {
+    expect(decodeHtmlEntities('Men&rsquo;s &ldquo;Q&rdquo; a&ndash;b a&mdash;b &hellip; &euro;5 &trade; &Yuml; &OElig;'))
+      .toBe('Men’s “Q” a–b a—b … €5 ™ Ÿ Œ');
+  });
+
+  it('keeps names it does not know, case-sensitively', () => {
+    for (const value of ['&EACUTE;', '&Rsquo;', '&constructor;', '&toString;', '&eacute', '&e acute;']) {
+      expect(decodeHtmlEntities(value)).toBe(value);
+    }
+  });
+
+  it('maps numeric 128 to 159 through Windows-1252', () => {
+    expect(decodeHtmlEntities('&#150;')).toBe('–');
+    expect(decodeHtmlEntities('&#x96;')).toBe('–');
+    expect(decodeHtmlEntities('&#128;')).toBe('€');
+    expect(decodeHtmlEntities('&#146;')).toBe('’');
+    expect(decodeHtmlEntities('&#159;')).toBe('Ÿ');
+    expect(decodeHtmlEntities('&#129;')).toBe('\u0081');
+  });
+
+  it('decodes the first and last Latin-1 entries by position', () => {
+    expect(decodeHtmlEntities('&iexcl;')).toBe('¡');
+    expect(decodeHtmlEntities('&yuml;')).toBe('ÿ');
+    expect(decodeHtmlEntities('&times;')).toBe('×');
+    expect(decodeHtmlEntities('&divide;')).toBe('÷');
+  });
 });
