@@ -107,6 +107,8 @@ export interface ServerCapabilities {
   customLineFacts?: { virtual?: true; downloadable?: true };
   /** ADR-091 d6: 1 when this server accepts a fractional line quantity and the store wants fractions. Absent: quantities stay whole numbers. Only WooCommerce sets it (the store's `decimal_qty` on stock WCPOS 2.0.7+); Medusa and Vendure never do. */
   decimalQuantity?: 1;
+  /** Amendment 2 R9: `'store'` when the store's `/tally/v1` wire carries money in the store's own units, from `/info`'s top-level `moneyUnits`. Absent: the wire is in ISO minor units, as before. Each connector says what it does with it. */
+  moneyUnits?: 'store';
 }
 
 /** #287, ADR-071. `custom`: the till computes as when absent; that server never emits `figures_mismatch` for subtotal or tax. */
@@ -207,6 +209,7 @@ const maxVersion = (list: unknown): number | undefined => {
  * `orderUpdate` is the max of `contracts["order.update"]` when valid, otherwise absent (ADR-090).
  * `customerDisplay` is present only when `parseDisplayAdvertisement` accepts it; a malformed one warns (ADR-085).
  * `receiptEmail` is `v` of `receiptEmail: { v }` when `v` is a safe integer above 0; a malformed one is left out and warns.
+ * `moneyUnits` is kept when it is `'store'`; a malformed value is left out and warns.
  * `pluginContract` is the top-level `pluginContract` when it is a safe integer of 1 or more; a malformed one is left out and warns (#1114).
  * `customLineFacts` is kept when its only keys are `virtual` and/or `downloadable`, each `true`; `{}` is left out, and any other value is left out and warns (ADR-099).
  * Absent `taxRounding` uses the default; a present malformed value is unknown, so settings wait.
@@ -217,7 +220,7 @@ export function parseInfoCapabilities(body: unknown, warn?: (reason: string) => 
     warn?.('non-object info body: capabilities unknown');
     return undefined;
   }
-  const { contracts, taxRounding, lineTax, registerApproval, coupons, customerDisplay, receiptEmail, pluginContract, customLineFacts } = body as { contracts?: Record<string, unknown> | null; taxRounding?: unknown; lineTax?: unknown; registerApproval?: unknown; coupons?: unknown; customerDisplay?: unknown; receiptEmail?: unknown; pluginContract?: unknown; customLineFacts?: unknown };
+  const { contracts, taxRounding, lineTax, registerApproval, coupons, customerDisplay, receiptEmail, pluginContract, customLineFacts, moneyUnits } = body as { contracts?: Record<string, unknown> | null; taxRounding?: unknown; lineTax?: unknown; registerApproval?: unknown; coupons?: unknown; customerDisplay?: unknown; receiptEmail?: unknown; pluginContract?: unknown; customLineFacts?: unknown; moneyUnits?: unknown };
   const register = maxVersion(contracts?.register);
   const orderRefund = maxVersion(contracts?.['order.refund']);
   const orderReopen = maxVersion(contracts?.['order.reopen']);
@@ -234,7 +237,9 @@ export function parseInfoCapabilities(body: unknown, warn?: (reason: string) => 
   const contractOk = typeof pluginContract === 'number' && Number.isSafeInteger(pluginContract) && pluginContract >= 1;
   if (pluginContract !== undefined && !contractOk) warn?.(`malformed pluginContract: ${JSON.stringify(pluginContract)}`);
   const facts = parseCustomLineFacts(customLineFacts, warn);
+  if (moneyUnits !== undefined && moneyUnits !== 'store') warn?.('ignoring a malformed moneyUnits');
   return { orderCreate: maxVersion(contracts?.['order.create']) ?? 1,
+    ...(moneyUnits === 'store' ? { moneyUnits } : {}),
     ...(orderRefund !== undefined ? { orderRefund } : {}),
     ...(orderReopen !== undefined ? { orderReopen } : {}),
     ...(orderUpdate !== undefined ? { orderUpdate } : {}),

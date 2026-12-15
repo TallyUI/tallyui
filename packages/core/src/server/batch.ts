@@ -93,9 +93,12 @@ function unsupportedOptional(envelope: { id: string; type: string; version: numb
  * A tax-exempt order.create carrying coupons also requires `taxExemptCoupons`.
  * `taxExemptReason` permits a reason at 13 when 'optional' or 'required', and 'required' refuses an exempt sale without one.
  * Likewise, a fee or shipping charge carrying `amountIncludesTax` is refused unless the server declares `chargeTaxMode: true`.
+ * `moneyPrecision` supplies the store's precision for store-unit `/tally/v1` order figures (Amendment 2); absent means ISO, as before.
  */
 export function precheckCommand(envelope: Pick<AnyCommandEnvelope | ValidatedCommandEnvelope, 'id' | 'type' | 'version' | 'payload'>,
-  supported: { orderCreate: readonly number[]; register: readonly number[]; orderRefund?: readonly number[]; orderReopen?: readonly number[]; orderUpdate?: readonly number[]; cashRounding?: boolean; chargeTaxMode?: boolean; taxExempt?: boolean; taxExemptCoupons?: boolean; taxExemptReason?: 'optional' | 'required' }): CommandResult | undefined {
+  supported: { orderCreate: readonly number[]; register: readonly number[]; orderRefund?: readonly number[]; orderReopen?: readonly number[]; orderUpdate?: readonly number[]; cashRounding?: boolean; chargeTaxMode?: boolean; taxExempt?: boolean; taxExemptCoupons?: boolean; taxExemptReason?: 'optional' | 'required';
+    /** The store's money precision when the server's `/tally/v1` order figures are in store units (Amendment 2); absent means they are ISO, as before. */
+    moneyPrecision?: number }): CommandResult | undefined {
   // An empty list would send Math.max() of nothing (-Infinity, null in JSON) as the server's version.
   for (const key of ['orderCreate', 'register'] as const) {
     if (!supported[key]?.length) throw new TypeError(`precheckCommand: supported.${key} must list at least one version`)
@@ -228,7 +231,7 @@ export function precheckCommand(envelope: Pick<AnyCommandEnvelope | ValidatedCom
   }
   const shape = payloadShapeErrors(payload)
   const errors = shape.length ? shape
-    : v3 && display !== undefined && taxByRate !== undefined ? fiscalFiguresErrors(payload) : []
+    : v3 && display !== undefined && taxByRate !== undefined ? fiscalFiguresErrors(payload, { precision: supported.moneyPrecision }) : []
   if (errors.length) {
     return rejected(command.id, 'invalid_payload', firstTen(errors))
   }

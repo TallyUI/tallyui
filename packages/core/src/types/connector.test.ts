@@ -247,6 +247,20 @@ describe('parseInfoCapabilities coupons (#709)', () => {
   });
 });
 
+describe('parseInfoCapabilities moneyUnits (Amendment 2 R9)', () => {
+  it.each([[{ moneyUnits: 'store' }, { moneyUnits: 'store' }], [{}, {}]])('reads %j without warning', (body, expected) => {
+    const warn = vi.fn();
+    expect(parseInfoCapabilities(body, warn)).toStrictEqual({ orderCreate: 1, ...expected });
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it.each(['iso', true, {}, null])('ignores malformed moneyUnits %j', moneyUnits => {
+    const warn = vi.fn();
+    expect(parseInfoCapabilities({ moneyUnits }, warn)).toStrictEqual({ orderCreate: 1 });
+    expect(warn).toHaveBeenCalledExactlyOnceWith('ignoring a malformed moneyUnits');
+  });
+});
+
 describe('parseInfoCapabilities receiptEmail (vendurepos 12.1b)', () => {
   const base = { contracts: { 'order.create': [1], register: [1, 2, 3] }, coupons: true };
 

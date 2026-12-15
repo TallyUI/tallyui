@@ -3,6 +3,7 @@ import type {
   AnyCommandEnvelope,
   CommandBatchRequest,
   CommandEnvelope,
+  CommandErrorDataMap,
   CommandType,
   CommandResult,
   CommandWarning,
@@ -14,16 +15,26 @@ import type {
   OrderCreatePayment,
   OrderCreateTaxExemptReason,
   OrderRefundEnvelope,
+  OrderRefundOrderStateData,
   OrderReopenEnvelope,
+  OrderReopenOrderStateData,
   OrderUpdateEnvelope,
   OrderUpdatePayload,
   RegisterCommandEnvelope,
+  RegisterClosureNumberInvalidData,
   RegisterCommandType,
   ServerCapabilities,
 } from '@tallyui/core';
 import type { OrderCreateFee, OrderCreateShipping } from './commands';
 
 describe('command types', () => {
+  it('maps typed refusal data by command and code', () => {
+    expectTypeOf<keyof CommandErrorDataMap>().toEqualTypeOf<AnyCommandEnvelope['type']>();
+    expectTypeOf<CommandErrorDataMap['register.closure.submit']['register_closure_number_invalid']>().toEqualTypeOf<RegisterClosureNumberInvalidData>();
+    expectTypeOf<CommandErrorDataMap['order.refund']['order_state']>().toEqualTypeOf<OrderRefundOrderStateData>();
+    expectTypeOf<CommandErrorDataMap['order.reopen']['order_state']>().toEqualTypeOf<OrderReopenOrderStateData>();
+  });
+
   it('permits an OrderUpdateEnvelope in AnyCommandEnvelope (ADR-090)', () => {
     expectTypeOf<OrderUpdateEnvelope>().toExtend<AnyCommandEnvelope>();
     expectTypeOf<OrderUpdateEnvelope['type']>().toEqualTypeOf<'order.update'>();

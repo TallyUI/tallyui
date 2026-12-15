@@ -224,3 +224,80 @@ it('F10: accepts a return line beside a sold line', () => {
   v3.display!.lines = [{ clientLineId: 'line_1', amountMinor: 1000, discounts: [] }, { clientLineId: 'line_2', amountMinor: -300, discounts: [] }]
   expect(fiscalFiguresErrors(v3)).toEqual([])
 })
+
+const storeSale = (currency: string, exponent: number, totalMinor: number, taxMinor: number) => {
+  const order = structuredClone(payload)
+  Object.assign(order, { currency, totalMinor, taxMinor })
+  Object.assign(order.display!, { currency, exponent })
+  Object.assign(order.taxByRate![0], { netMinor: totalMinor - taxMinor, taxMinor, grossMinor: totalMinor })
+  return order
+}
+const precisionSuffix = " at the store's precision"
+const totalMismatch = 'display.totalMinor: expected payload.totalMinor'
+
+it.each([1000, 1001])('preserves ISO checks and messages at EUR p2 for total %i', totalMinor => {
+  const order = { ...payload, totalMinor }
+  expect(fiscalFiguresErrors(order)).toEqual(totalMinor === 1000 ? [] : [totalMismatch])
+  expect(fiscalFiguresErrors(order, { precision: 2 })).toEqual(fiscalFiguresErrors(order))
+})
+
+it('compares total and tax exactly at EUR p3 and JPY p2', () => {
+  const order = storeSale('EUR', 2, 10000, 1600)
+  expect(fiscalFiguresErrors(order, { precision: 3 })).toEqual([])
+  expect(fiscalFiguresErrors({ ...order, totalMinor: 10001 }, { precision: 3 })).toEqual([totalMismatch + precisionSuffix])
+  expect(fiscalFiguresErrors(storeSale('EUR', 2, 10000, 1601), { precision: 3 })).toEqual(['display.taxMinor: expected payload.taxMinor' + precisionSuffix])
+  expect(fiscalFiguresErrors(storeSale('JPY', 0, 100000, 16000), { precision: 2 })).toEqual([])
+})
+
+it.each([1230, 1234])('compares ISO total %i exactly at KWD p2', displayTotal => {
+  const order = storeSale('KWD', 3, 123, 16)
+  order.display!.lines[0].amountMinor = order.display!.subtotalMinor = order.display!.totalMinor = displayTotal
+  expect(fiscalFiguresErrors(order, { precision: 2 })).toEqual(displayTotal === 1230 ? [] : [totalMismatch + precisionSuffix])
+})
+
+it.each([
+  ['EUR', false, 100, true], ['EUR', false, 101, false], ['EUR', true, 119, true], ['EUR', true, 120, true], ['EUR', true, 121, false],
+  ['KWD', false, 1000, true], ['KWD', false, 1001, false], ['KWD', true, 1191, true], ['KWD', true, 1192, false],
+] as const)('compares %s fees, converted=%s, display=%i', (currency, converted, amountMinor, valid) => {
+  const eur = currency === 'EUR'
+  const order = storeSale(currency, eur ? 2 : 3, eur ? 10000 : 100, eur ? 1600 : 16)
+  order.fees = [{ clientFeeId: 'fee_1', name: 'Fee', taxStatus: 'taxable', amountMinor: eur ? 1000 : 100, taxMinor: eur ? 190 : 19,
+    ...(converted ? { amountIncludesTax: false } : {}) }]
+  order.display!.fees = [{ clientFeeId: 'fee_1', amountMinor }]
+  expect(fiscalFiguresErrors(order, { precision: eur ? 3 : 2 }).some(error => error.startsWith('display.fees[0].amountMinor'))).toBe(!valid)
+})
+
+it.each([120, 121])('allows one ISO unit on converted EUR p3 shipping: %i', amountMinor => {
+  const order = storeSale('EUR', 2, 10000, 1600)
+  order.shipping = [{ clientShippingId: 'ship_1', name: 'Post', taxStatus: 'taxable', amountMinor: 1000, taxMinor: 190, amountIncludesTax: false }]
+  order.display!.shipping = [{ clientShippingId: 'ship_1', amountMinor }]
+  expect(fiscalFiguresErrors(order, { precision: 3 }).some(error => error.startsWith('display.shipping[0].amountMinor'))).toBe(amountMinor === 121)
+})
+
+const legError = (index: number) => `cashRoundings[${index}].minor: expected a whole ISO minor unit${precisionSuffix}`
+it.each([
+  ['JPY', [50, 50], 1001, [legError(0), legError(1)]], ['JPY', [-150], 999, [legError(0), I1 + precisionSuffix]],
+  ['JPY', [-200, 100], 999, []], ['KWD', [-1], 1220, []],
+] as const)('checks each %s p2 cash rounding leg and the total: %j', (currency, legs, displayTotal, errors) => {
+  const jpy = currency === 'JPY'
+  const order = storeSale(currency, jpy ? 0 : 3, jpy ? displayTotal * 100 : 122, 0)
+  order.taxByRate = []
+  order.display!.taxMinor = 0
+  order.display!.lines[0].amountMinor = order.display!.subtotalMinor = jpy ? 1000 : 1230
+  order.display!.totalMinor = displayTotal
+  order.cashRoundings = legs.map(minor => ({ paymentId: 'payment_1', minor }))
+  expect(fiscalFiguresErrors(order, { precision: 2 })).toEqual(errors)
+})
+
+it.each(['XXX', ''])('keeps identity without a usable currency: %j', currency => {
+  const order = storeSale(currency, 2, 1000, 160)
+  expect(fiscalFiguresErrors(order, { precision: 3 })).toEqual(fiscalFiguresErrors(order))
+})
+
+it.each([{ cashRoundings: [{ paymentId: 'payment_1', minor: 1.5 }] }, { totalMinor: 1.5 }])('refuses unsafe store figures: %j', invalid => {
+  expect(fiscalFiguresErrors({ ...storeSale('EUR', 2, 10000, 1600), ...invalid }, { precision: 3 }).length).toBeGreaterThan(0)
+})
+
+it.each([-1, 1.5])('rejects invalid precision %i', precision => {
+  expect(() => fiscalFiguresErrors(payload, { precision })).toThrow(TypeError)
+})
