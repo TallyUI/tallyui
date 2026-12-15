@@ -31,6 +31,26 @@ const required = (value: unknown): string => {
   return value;
 };
 
+// Weights use ratePpm (rates rounded to 4 decimals, as on order-level rows). For finer rates a row can differ from Medusa's exact split by one or more minor units, but the rows always sum to the basis.
+function taxRowsFor(rates: ReadonlyArray<{ code?: string; ratePpm: number }>, basis: number) {
+  if (!rates.length || !Number.isSafeInteger(basis) || basis < 0 || rates.some(({ ratePpm }) => !Number.isSafeInteger(ratePpm) || ratePpm < 0)) return undefined;
+  const result = rates.map(({ code, ratePpm }) => ({ ...(code === undefined ? {} : { code }), ratePpm, amountMinor: 0 }));
+  if (!basis) return result;
+  const weight = rates.reduce((sum, { ratePpm }) => sum + BigInt(ratePpm), 0n);
+  if (!weight) return undefined;
+  let left = BigInt(basis);
+  const remainders = result.map((row, index) => {
+    const numerator = BigInt(basis) * BigInt(row.ratePpm);
+    const floor = numerator / weight;
+    row.amountMinor = Number(floor);
+    left -= floor;
+    return { index, remainder: numerator % weight };
+  });
+  remainders.sort((first, second) => first.remainder === second.remainder ? first.index - second.index : first.remainder > second.remainder ? -1 : 1);
+  for (const { index } of remainders.slice(0, Number(left))) result[index].amountMinor++;
+  return result;
+}
+
 /** Maps a Medusa v2 admin order (selected with ORDER_FIELDS) to a `StoreOrder` (ADR-081). Reads plain numbers only, never `raw_*` or `summary`. */
 export function toMedusaStoreOrder(raw: unknown): StoreOrder {
   if (!isRow(raw) || typeof raw.created_at !== 'string' || typeof raw.status !== 'string') throw unexpected();
@@ -39,9 +59,13 @@ export function toMedusaStoreOrder(raw: unknown): StoreOrder {
   const currency = required(raw.currency_code).toUpperCase();
   const minor = (amount: unknown) => medusaMinor(amount, currency);
   /** A gross amount and its tax as net + tax, the gross rounded once. */
-  const split = (gross: unknown, tax: unknown) => {
+  const split = (gross: unknown, tax: unknown, taxLinesRaw?: unknown) => {
     const totalMinor = medusaNetMinor(gross, tax, currency);
-    return { totalMinor, taxMinor: minor(gross) - totalMinor };
+    const taxMinor = minor(gross) - totalMinor;
+    const taxRows = rows(taxLinesRaw);
+    const taxLines = taxRows.every(({ rate }) => typeof rate === 'number' && Number.isFinite(rate) && rate >= 0)
+      ? taxRowsFor(taxRows.map(({ code, rate }) => ({ code: nonEmpty(code), ratePpm: Math.round((rate as number) * 10000) })), taxMinor) : undefined;
+    return { totalMinor, taxMinor, ...(taxLines ? { taxLines } : {}) };
   };
 
   const metadata = isRow(raw.metadata) ? raw.metadata : {};
@@ -109,14 +133,14 @@ export function toMedusaStoreOrder(raw: unknown): StoreOrder {
       return {
         id: required(item.id), ...(clientLineId ? { clientLineId } : {}), ...(productId ? { productId } : {}), ...(variantId ? { variantId } : {}),
         name: nonEmpty(item.title) ?? nonEmpty(item.product_title) ?? '', ...(sku ? { sku } : {}), quantity,
-        subtotalMinor: before.totalMinor, subtotalTaxMinor: before.taxMinor, ...split(item.total, item.tax_total),
+        subtotalMinor: before.totalMinor, subtotalTaxMinor: before.taxMinor, ...split(item.total, item.tax_total, item.tax_lines),
       };
     }),
     fees: [],
     shipping: shippingMethods.map((method) => {
       const id = nonEmpty(method.id);
       const methodId = nonEmpty(method.shipping_option_id);
-      return { ...(id ? { id } : {}), name: nonEmpty(method.name) ?? '', ...split(method.total, method.tax_total), ...(methodId ? { methodId } : {}) };
+      return { ...(id ? { id } : {}), name: nonEmpty(method.name) ?? '', ...split(method.total, method.tax_total, method.tax_lines), ...(methodId ? { methodId } : {}) };
     }),
     coupons: medusaCoupons([...items, ...shippingMethods], currency),
     // Each rate's tax lines summed exactly, then rounded once.
@@ -269,7 +293,13 @@ function withSoldFigures(orders: StoreOrder[], byOrder: ReturnType<typeof soldFi
   return orders.map((order) => {
     const figures = byOrder.get(order.id);
     if (!figures) return order;
-    return { ...order, lines: order.lines.map((line) => figures.has(line.id) ? { ...line, ...figures.get(line.id) } : line) };
+    return { ...order, lines: order.lines.map((line) => {
+      const sold = figures.get(line.id);
+      if (!sold) return line;
+      const { taxLines: liveRows, ...rest } = line;
+      const taxLines = liveRows && taxRowsFor(liveRows, sold.soldTaxMinor);
+      return { ...rest, ...sold, ...(taxLines ? { taxLines } : {}) };
+    }) };
   });
 }
 
