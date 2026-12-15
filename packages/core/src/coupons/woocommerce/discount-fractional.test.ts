@@ -2,6 +2,7 @@
 // WooCommerce 11.3.1 store's own, from the vet rows named by id (2026-12-15 vets, rows R*, X*, Y*, CTL*).
 import { describe, expect, it } from 'vitest';
 
+import { applyCouponsFractional } from './discount-fractional';
 import { calculateOrderTotals } from './order-totals';
 import { recalculateCoupons } from './recalculate';
 
@@ -214,5 +215,48 @@ describe('recalculateCoupons routing', () => {
 		{ id: 'Y3w', lines: [Y3_LINES.Q, Y3_LINES.P1], coupons: [pct(10, 1)], order: 21.62 },
 	])('$id, a whole-number sale, keeps today\'s path', (row) => {
 		expect(replay(row).orderTotal).toBeCloseTo(row.order, 2);
+	});
+});
+
+describe('applyCouponsFractional edges derived from the PHP', () => {
+	const percent = (amount: string): CouponDiscountConfig => ({
+		discount_type: 'percent',
+		amount,
+		limit_usage_to_x_items: null,
+		product_ids: [],
+		excluded_product_ids: [],
+		product_categories: [],
+		excluded_product_categories: [],
+		exclude_sale_items: false,
+	});
+	const one = (price: number, cents: number, amount: string) =>
+		applyCouponsFractional(
+			[percent(amount)],
+			[{ lineIndex: 0, product_id: 1, quantity: 1, price, subtotal: String(price), total: String(price), categories: [], on_sale: false }],
+			new Map([[0, cents]]),
+			false,
+			2
+		);
+
+	it('E1: the percent target normalises before it rounds half down', () => {
+		// Derived from the PHP (NumberUtil.php:33, :55): floor(3.5000000000000004) is 3; the target normalises to 3.5 and rounds half down to 3.
+		const result = one(0.5, 50, '7');
+		expect(result).toHaveLength(1);
+		expect(result[0]).toHaveLength(1);
+		expect(result[0][0]).toMatchObject({ product_id: 1, lineIndex: 0 });
+		expect(result[0][0].discount).toBeCloseTo(0.03, 6);
+	});
+
+	it('E2: the percent target rounds half down', () => {
+		// Derived from the PHP (class-wc-discounts.php:410, WC_DISCOUNT_ROUNDING_MODE): floor(50.5) is 50; wc_round_discount(50.5, 0) is 50.
+		const result = one(5.05, 505, '10');
+		expect(result[0]).toHaveLength(1);
+		expect(result[0][0].discount).toBeCloseTo(0.5, 6);
+	});
+
+	it('E3: the inclusive price base uses the line-rounded subtotal tax', () => {
+		// Derived from the PHP (class-wc-discounts.php:117-121, :449): min(1000, 499.5455 / 1.5) is 333.0303 cents, 4.545455 - 3.027548.
+		const { result } = replay({ incl: true, lines: [['P', 1.5]], coupons: [fp(10, 1)] });
+		expect(Number(result.lineItems[0].total)).toBeCloseTo(1.517907, 4);
 	});
 });
