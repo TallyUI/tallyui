@@ -1,5 +1,20 @@
 # @tallyui/pos
 
+## 6.33.0
+
+### Minor Changes
+
+- 3ddbfbc: Thermal receipts can print Greek (`cp737`) and Cyrillic (`cp866`). The Printer form offers both under Receipt Language. Greek uses ESC/POS table 14, as Epson- and Sunmi-compatible printers number it.
+- 31888e4: `useSale` and `finalizeOrder` take an optional `cashierCheckId`; `pos_orders` goes to schema version 31 (identity migration) and stores it, and the till sends it at order.create 15 (`ORDER_CREATE_MAX_VERSION` is 15) when the store takes 15. Below 15 the id is dropped.
+
+### Patch Changes
+
+- f0f423b: Add the optional `cashierCheckId` to order.create 15 and order.refund 3. Stores can report `cashier_check_refused` without refusing the command or flagging it for cashier attention.
+- Updated dependencies [f0f423b]
+- Updated dependencies [8e95777]
+- Updated dependencies [e4267f8]
+  - @tallyui/core@6.33.0
+
 ## 6.32.0
 
 ### Minor Changes
