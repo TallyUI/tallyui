@@ -1,5 +1,5 @@
-import { useRef, useState } from 'react';
-import { Pressable, View, type TextInput } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Pressable, View, type NativeSyntheticEvent, type TextInput, type TextInputKeyPressEventData } from 'react-native';
 import type { MovementType, useRegisterSession } from '@tallyui/pos';
 import { movementFieldError, normalizeAmount, parseMinor } from '@tallyui/pos';
 
@@ -66,6 +66,8 @@ export interface MovementSheetProps {
   keypad?: boolean;
   /** v2's Pay in / Pay out step: the form is drawn in place inside its host (RegisterPanel's `movementInline`), not in its own Dialog, with a Back button that calls `onOpenChange(false)`. Default false. */
   inline?: boolean;
+  /** With `inline`: once mounted, focus moves to the amount field, or to Back for a no-sale. Ignored without `inline`. Default false. */
+  autoFocus?: boolean;
 }
 
 /**
@@ -81,7 +83,7 @@ export interface MovementSheetProps {
  * The second press is armed only for the after-figure the cashier saw; a drawer change requires arming again.
  * With `inline`, the same form is drawn in place (no Dialog) under a Back button, for a host that shows it as a step, as v2's register panel does.
  */
-export function MovementSheet({ register, type, currency, registerName, onDone, onOpenChange, onOpenDrawer, reasons, keypad, inline }: MovementSheetProps) {
+export function MovementSheet({ register, type, currency, registerName, onDone, onOpenChange, onOpenDrawer, reasons, keypad, inline, autoFocus }: MovementSheetProps) {
   const t = useT();
   const amountQuestion = type === 'paid_out' ? t('register.amount_question_paid_out') : t('register.amount_question_paid_in');
   const currencySymbol = useCurrencySymbol();
@@ -98,6 +100,15 @@ export function MovementSheet({ register, type, currency, registerName, onDone, 
   const busyRef = useRef(false);
   const [error, setError] = useState('');
   const reasonRef = useRef<TextInput>(null);
+  const amountRef = useRef<TextInput>(null);
+  const backRef = useRef<View>(null);
+  useEffect(() => {
+    if (inline && autoFocus) (amountRef.current ?? backRef.current)?.focus();
+  }, [inline, autoFocus]);
+  // RNW's TextInput stops keydown bubbling, so the host Dialog never hears a field's Escape: inline, it is Back (#2375).
+  const escape = inline ? { onKeyPress: (e: NativeSyntheticEvent<TextInputKeyPressEventData>) => {
+    if (e.nativeEvent.key === 'Escape' && !busy) onOpenChange(false);
+  } } : {};
   const chips = reasons
     ? reasons.map((label) => ({ key: label.toLowerCase().replace(/[^a-z0-9]+/g, '-'), label }))
     : REASON_KEYS[type].map(({ key, labelKey }) => ({ key, label: t(labelKey) }));
@@ -175,7 +186,9 @@ export function MovementSheet({ register, type, currency, registerName, onDone, 
                 </Text>
               </Input.Left>
               <Input.Field
+                ref={amountRef}
                 testID="movement-amount"
+                {...escape}
                 value={amount}
                 onChangeText={editAmount}
                 keyboardType="decimal-pad"
@@ -217,6 +230,7 @@ export function MovementSheet({ register, type, currency, registerName, onDone, 
           <Input.Field
             ref={reasonRef}
             testID="movement-reason"
+            {...escape}
             placeholder={t('movement_sheet.reason')}
             value={reason}
             onChangeText={setReason}
@@ -244,7 +258,7 @@ export function MovementSheet({ register, type, currency, registerName, onDone, 
   if (inline) return (
     <View testID="movement-sheet" className="gap-3">
       <View className="flex-row items-center gap-2">
-        <Button testID="movement-back" variant="ghost" className="min-h-11" disabled={busy} onPress={() => onOpenChange(false)}>
+        <Button ref={backRef} testID="movement-back" variant="ghost" className="min-h-11" disabled={busy} onPress={() => onOpenChange(false)}>
           <Text>{t('common.back')}</Text>
         </Button>
         <Text testID="movement-title" role="heading" aria-level={3} className="text-lg font-semibold text-foreground">{t(LABEL_KEYS[type])}</Text>

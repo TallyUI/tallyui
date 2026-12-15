@@ -1,5 +1,5 @@
-import { type ReactNode, useState } from 'react';
-import { ScrollView, useWindowDimensions, View } from 'react-native';
+import { type ReactNode, useRef, useState } from 'react';
+import { Platform, ScrollView, useWindowDimensions, View } from 'react-native';
 import type { ApprovalNeeded, MovementType, useRegisterSession } from '@tallyui/pos';
 import { countVariance } from '@tallyui/pos';
 
@@ -99,6 +99,13 @@ export function RegisterPanel({
   // A closed panel forgets its inline step, so reopening shows the overview (#2306 review). React's
   // "adjust state when a prop changes" pattern: set during render, guarded so it settles in one pass.
   if (movementInline && !open && movementType !== null) setMovementType(null);
+  // Web (#2308): a step closed by Back, Escape or a recorded movement hands focus back to its trigger. The panel's
+  // content commits through the Portal a render later, so the trigger's ref callback focuses it once it attaches.
+  const returnTo = useRef<MovementType | null>(null);
+  const closeStep = () => {
+    returnTo.current = movementType;
+    setMovementType(null);
+  };
   const [expanded, setExpanded] = useState(false);
   const [error, setError] = useState('');
   const attempt = async (action: () => Promise<unknown>) => {
@@ -141,6 +148,8 @@ export function RegisterPanel({
         side={side ? 'right' : 'center'}
         className={`flex-col overflow-hidden ${className ?? ''}`}
         style={side ? undefined : { maxHeight }}
+        // While a step shows, Escape is its Back (#2375): the step closes and the panel stays open.
+        onEscapeKeyDown={step ? (event) => { event.preventDefault(); closeStep(); } : undefined}
       >
         {/* The heading stays visible; a phone-height viewport must never push it under the page
             header (the Front desk review, 2026-09-28) — only the body below it scrolls. */}
@@ -157,10 +166,11 @@ export function RegisterPanel({
           </DialogClose>
         </View>
         {!step && <Text testID="register-panel-sales-count">{t('register_panel.sales_this_session', { count: salesCount })}</Text>}
-        <ScrollView testID="register-panel-body" className="flex-1" contentContainerClassName={side ? 'gap-4' : 'gap-3'}>
+        <ScrollView testID="register-panel-body" keyboardShouldPersistTaps="handled" className="flex-1" contentContainerClassName={side ? 'gap-4' : 'gap-3'}>
           {step && movementType ? (
             <MovementSheet
               inline
+              autoFocus={Platform.OS === 'web'}
               register={register}
               type={movementType}
               currency={currency}
@@ -169,9 +179,9 @@ export function RegisterPanel({
               keypad={movementKeypad}
               onOpenDrawer={onOpenDrawer}
               onOpenChange={(value) => {
-                if (!value) setMovementType(null);
+                if (!value) closeStep();
               }}
-              onDone={() => setMovementType(null)}
+              onDone={closeStep}
             />
           ) : <>
           {hasNotices && <View testID="register-panel-notices" className="gap-2">{notices}</View>}
@@ -214,6 +224,11 @@ export function RegisterPanel({
             {(['paid_in', 'paid_out', 'no_sale'] as const).map((type) => (
               <Button
                 key={type}
+                ref={(node) => {
+                  if (!node || returnTo.current !== type) return;
+                  returnTo.current = null;
+                  if (Platform.OS === 'web') node.focus();
+                }}
                 testID={`register-panel-${type.replace('_', '-')}`}
                 className="min-h-14 flex-1"
                 variant="outline"

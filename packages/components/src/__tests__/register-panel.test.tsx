@@ -47,6 +47,17 @@ vi.mock('@tallyui/primitives', async (importOriginal) => {
   });
   return { ...actual, Dialog: { ...actual.Dialog, Content } };
 });
+// react-native-web drops ScrollView's native-only props before the DOM, so K4 reads them as RegisterPanel passed them.
+const scrollProps = vi.hoisted(() => new Map<string, Record<string, unknown>>());
+vi.mock('react-native', async (importOriginal) => {
+  const rn = await importOriginal<typeof import('react-native')>();
+  const { createElement, forwardRef } = await import('react');
+  const ScrollView = forwardRef<unknown, { testID?: string }>(function RecordedScrollView(props, ref) {
+    if (props.testID) scrollProps.set(props.testID, props);
+    return createElement(rn.ScrollView as never, { ...props, ref });
+  });
+  return { ...rn, ScrollView };
+});
 
 let db: RegisterDb;
 let sessionId = '';
@@ -937,4 +948,85 @@ it('MI11: the inline step uses movementReasons and movementKeypad', async () => 
   const body = within(screen.getByTestId('register-panel-body'));
   expect(body.getByTestId('movement-keypad')).toBeTruthy();
   expect(body.getByTestId('movement-reason-till-top-up')).toBeTruthy();
+});
+
+it('K1: with movementInline, Escape closes the Paid in step and leaves the panel open', async () => {
+  const onOpenChange = vi.fn();
+  render(
+    <RegisterHarness db={db}>
+      {(register) => <RegisterPanel register={register} currency="EUR" registerName="Front" open onOpenChange={onOpenChange} movementInline />}
+    </RegisterHarness>,
+  );
+  fireEvent.click(await screen.findByTestId('register-panel-paid-in'));
+  expect(screen.getByTestId('movement-sheet')).toBeTruthy();
+  fireEvent.keyDown(document, { key: 'Escape' });
+  expect(screen.queryByTestId('movement-sheet')).toBeNull();
+  expect(screen.getByTestId('register-panel')).toBeTruthy();
+  expect(screen.getByTestId('register-panel-paid-in')).toBeTruthy();
+  expect(onOpenChange).not.toHaveBeenCalledWith(false);
+});
+
+it('K2: with movementInline and no step showing, Escape dismisses the panel', async () => {
+  const onOpenChange = vi.fn();
+  render(
+    <RegisterHarness db={db}>
+      {(register) => <RegisterPanel register={register} currency="EUR" registerName="Front" open onOpenChange={onOpenChange} movementInline />}
+    </RegisterHarness>,
+  );
+  await screen.findByTestId('register-panel-paid-in');
+  fireEvent.keyDown(document, { key: 'Escape' });
+  expect(onOpenChange).toHaveBeenCalledWith(false);
+});
+
+it('K3: without movementInline, Escape closes the movement dialog and not the panel', async () => {
+  const onOpenChange = vi.fn();
+  await renderPanel(undefined, onOpenChange);
+  fireEvent.click(screen.getByTestId('register-panel-paid-in'));
+  expect(screen.getByTestId('movement-sheet')).toBeTruthy();
+  fireEvent.keyDown(document, { key: 'Escape' });
+  expect(screen.queryByTestId('movement-sheet')).toBeNull();
+  expect(screen.getByTestId('register-panel')).toBeTruthy();
+  expect(onOpenChange).not.toHaveBeenCalledWith(false);
+});
+
+it("K4: the panel body keeps taps 'handled' while the native keyboard is up", async () => {
+  await renderPanel();
+  expect(scrollProps.get('register-panel-body')?.keyboardShouldPersistTaps).toBe('handled');
+});
+
+it('K5: with movementInline, Escape in the amount field closes the step and leaves the panel open', async () => {
+  const onOpenChange = vi.fn();
+  render(
+    <RegisterHarness db={db}>
+      {(register) => <RegisterPanel register={register} currency="EUR" registerName="Front" open onOpenChange={onOpenChange} movementInline />}
+    </RegisterHarness>,
+  );
+  fireEvent.click(await screen.findByTestId('register-panel-paid-in'));
+  // react-native-web's TextInput reports keydown as onKeyPress and stops it there, so it never reaches document.
+  fireEvent.keyDown(screen.getByTestId('movement-amount'), { key: 'Escape' });
+  expect(screen.queryByTestId('movement-sheet')).toBeNull();
+  expect(screen.getByTestId('register-panel-paid-in')).toBeTruthy();
+  expect(onOpenChange).not.toHaveBeenCalledWith(false);
+});
+
+it('K6: with movementInline, Escape in the amount field while recording keeps the step', async () => {
+  const onOpenChange = vi.fn();
+  render(
+    <RegisterHarness db={db}>
+      {(register) => (
+        <RegisterPanel
+          register={{ ...register, actions: { ...register.actions, recordMovement: () => new Promise<never>(() => {}) } }}
+          currency="EUR" registerName="Front" open onOpenChange={onOpenChange} movementInline
+        />
+      )}
+    </RegisterHarness>,
+  );
+  fireEvent.click(await screen.findByTestId('register-panel-paid-in'));
+  fireEvent.change(screen.getByTestId('movement-amount'), { target: { value: '5' } });
+  fireEvent.change(screen.getByTestId('movement-reason'), { target: { value: 'Float top-up' } });
+  fireEvent.click(confirmButton());
+  await waitFor(() => expect((screen.getByTestId('movement-back') as HTMLButtonElement).disabled).toBe(true));
+  fireEvent.keyDown(screen.getByTestId('movement-amount'), { key: 'Escape' });
+  expect(screen.getByTestId('movement-sheet')).toBeTruthy();
+  expect(onOpenChange).not.toHaveBeenCalledWith(false);
 });
