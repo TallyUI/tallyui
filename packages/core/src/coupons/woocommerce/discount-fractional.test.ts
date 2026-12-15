@@ -318,3 +318,28 @@ describe('the inclusive price base is WC’s stored subtotal tax', () => {
 		expect(sale('1.233000', [['10.0000', '0.123300']], pct(10), true)).toBeCloseTo(1.105727, 4);
 	});
 });
+
+describe('inclusive combinations derived from the PHP', () => {
+	const lineTotals = (row: Pick<Row, 'lines' | 'coupons' | 'incl' | 'seq'>) =>
+		replay(row).result.lineItems.map((line) => Number(line.total));
+
+	it('IC1: fixed_product with a limit discounts one unit of the inclusive price', () => {
+		// Derived from the PHP (class-wc-discounts.php), not a live row
+		const [p] = lineTotals({ incl: true, lines: [['P', 1.5]], coupons: [fp(0.5, 1)] });
+		expect(p).toBeCloseTo(4.09091, 4);
+	});
+
+	it('IC2: two stacked percent coupons, not sequential, each work on the full price', () => {
+		// Derived from the PHP (class-wc-discounts.php), not a live row
+		const [p, c] = lineTotals({ incl: true, lines: [['P', 1.5], ['C', 2]], coupons: [pct(10), pct(10)] });
+		expect(p).toBeCloseTo(3.636364, 4);
+		expect(c).toBeCloseTo(1.618182, 4);
+	});
+
+	it('IC3: two stacked percent coupons, sequential, the second works on what is left', () => {
+		// Derived from the PHP (class-wc-discounts.php), not a live row
+		const [p, c] = lineTotals({ incl: true, seq: true, lines: [['P', 1.5], ['C', 2]], coupons: [pct(10), pct(10)] });
+		expect(p).toBeCloseTo(3.681819, 4);
+		expect(c).toBeCloseTo(1.636364, 4);
+	});
+});
