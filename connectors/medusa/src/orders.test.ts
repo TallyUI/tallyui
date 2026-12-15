@@ -31,17 +31,20 @@ const tillOrder: StoreOrder = {
       productId: 'prod_01M35QWE8VPHP03ST5P0M2YKKR', variantId: 'variant_01M35QWENHRZW4M1V6J9C1HX89',
       name: 'Tarnwell Classic Joggers', sku: 'TLY-00004-L', quantity: 1,
       subtotalMinor: 5699, subtotalTaxMinor: 1083, totalMinor: 5129, taxMinor: 975,
+      taxLines: [{ code: 'FIX540-DE19', ratePpm: 190000, amountMinor: 975 }],
     },
     {
       id: 'ordli_01M7TS1E009FVGAKAB7AAMY0KK', clientLineId: '0199f540-0000-7000-8000-00000000b002',
       productId: 'prod_01M35QXQ67KS0S57WV693E0JMA', variantId: 'variant_01M35QXQ7SCEG8GP5Q7EAMV65Y',
       name: 'Fixture Mug', sku: 'TLY-FIXTURE-MUG', quantity: 3,
       subtotalMinor: 3600, subtotalTaxMinor: 684, totalMinor: 3600, taxMinor: 684,
+      taxLines: [{ code: 'FIX540-DE19', ratePpm: 190000, amountMinor: 684 }],
     },
   ],
   fees: [],
   shipping: [
-    { id: 'ordsm_01M7TS23XR0J1GFB0YN67ED588', name: 'Express Shipping', totalMinor: 750, taxMinor: 143, methodId: 'so_01M35QW1EZCRFSXM2S7FYABYEX' },
+    { id: 'ordsm_01M7TS23XR0J1GFB0YN67ED588', name: 'Express Shipping', totalMinor: 750, taxMinor: 143, methodId: 'so_01M35QW1EZCRFSXM2S7FYABYEX',
+      taxLines: [{ code: 'FIX540-DE19', ratePpm: 190000, amountMinor: 143 }] },
   ],
   coupons: [{ code: 'FIX540-LINE10', discountMinor: 570, discountTaxMinor: 108 }],
   taxLines: [{ label: 'FIX540 DE VAT 19%', code: 'FIX540-DE19', ratePpm: 190000, amountMinor: 1801 }],
@@ -56,11 +59,63 @@ const tillOrder: StoreOrder = {
   ],
 };
 
+function expectTaxAmounts(line: Pick<StoreOrder['lines'][number], 'taxLines' | 'taxMinor' | 'soldTaxMinor'>, amounts: number[]) {
+  expect(line.taxLines?.map((row) => row.amountMinor)).toStrictEqual(amounts);
+  expect(line.taxLines?.reduce((sum, row) => sum + row.amountMinor, 0)).toBe(line.soldTaxMinor ?? line.taxMinor);
+}
+
 describe('Medusa order history', () => {
   afterEach(() => vi.restoreAllMocks());
 
   it('maps a recorded till order', () => {
-    expect(toMedusaStoreOrder(L[0])).toStrictEqual(tillOrder);
+    const order = toMedusaStoreOrder(L[0]);
+    expect(order).toStrictEqual(tillOrder);
+    expectTaxAmounts(order.lines[0]!, [975]);
+  });
+
+  describe('per-rate tax rows', () => {
+    const raw = L[0];
+    const item = raw.items[0]!;
+    const shipping = raw.shipping_methods[0]!;
+    const fractional = { total: 2.414475, tax_total: 0.314475, tax_lines: [{ rate: 5, total: 0.105 }, { rate: 9.975, total: 0.209475 }] };
+
+    it.each([
+      { name: 'C2 exact', fields: { total: 11.5, tax_total: 1.5, tax_lines: [{ rate: 5, total: 0.5 }, { rate: 10, total: 1 }] }, amounts: [50, 100] },
+      { name: 'C3 residue', fields: fractional, amounts: [10, 21] },
+      { name: 'C3b lower index wins a tie', fields: { total: 0.33, tax_total: 0.03, tax_lines: [{ rate: 5, total: 0.015 }, { rate: 5, total: 0.015 }] }, amounts: [2, 1] },
+    ])('$name', ({ fields, amounts }) => {
+      const { lines: [line] } = toMedusaStoreOrder({ ...raw, items: [{ ...item, ...fields }] });
+      expectTaxAmounts(line, amounts);
+      expect(line.taxLines).toStrictEqual(fields.tax_lines.map(({ rate }, index) => ({ ratePpm: Math.round(rate * 10000), amountMinor: amounts[index] })));
+    });
+
+    it('C4 allocates shipping rounding residue against the charge tax', () => {
+      const order = toMedusaStoreOrder({ ...raw, shipping_methods: [{ ...shipping, ...fractional }] });
+      expectTaxAmounts(order.shipping[0]!, [10, 21]);
+    });
+
+    it('C5 omits taxLines on both owners without rows', () => {
+      const order = toMedusaStoreOrder({ ...raw, items: [{ ...item, tax_lines: [] }], shipping_methods: [{ name: 'Free', total: 0, tax_total: 0 }] });
+      expect(order.lines[0]).not.toHaveProperty('taxLines');
+      expect(order.shipping[0]).not.toHaveProperty('taxLines');
+    });
+
+    it.each([{ name: 'C7 zero rate', rate: 0 }, { name: 'C7b fully discounted', rate: 19 }])('$name retains its zero row', ({ rate }) => {
+      const { lines: [line] } = toMedusaStoreOrder({ ...raw, items: [{ ...item, total: 0, tax_total: 0, tax_lines: [{ code: 'tax', rate, total: 0 }] }] });
+      expect(line.taxLines).toStrictEqual([{ code: 'tax', ratePpm: rate * 10000, amountMinor: 0 }]);
+      expectTaxAmounts(line, [0]);
+    });
+
+    it.each([{ name: 'C8 negative rate', rate: -5 }, { name: 'C8b zero weight for positive tax', rate: 0 }])('$name omits only that line’s rows', ({ rate }) => {
+      const order = toMedusaStoreOrder({ ...raw, items: [{ ...item, tax_lines: [{ rate, total: item.tax_total }] }, raw.items[1]] });
+      expect(order.lines[0]).not.toHaveProperty('taxLines');
+      expect(order.lines[1]).toStrictEqual(tillOrder.lines[1]);
+      expectTaxAmounts(order.lines[1]!, [684]);
+    });
+
+    it('C8c still rejects the order when a rate is a string', () => {
+      expect(() => toMedusaStoreOrder({ ...raw, items: [{ ...item, tax_lines: [{ rate: '19', total: item.tax_total }] }] })).toThrow(CustomerServiceError);
+    });
   });
 
   describe('customer tax IDs (metadata.tally_customer_tax_ids)', () => {
@@ -448,6 +503,25 @@ describe('refund lines (#1324)', () => {
       return { ...body, orders: [{ ...body.orders[0]!, id: orderId, lines }] };
     };
     const soldLines = [tillOrder.lines[0], { ...tillOrder.lines[1], ...mug }];
+
+    it.each([
+      { name: 'C6a sold after one return', ctx: ctx7, returned: 1, amounts: [150, 299] },
+      { name: 'C6b live below contract 7', ctx: ctx6, returned: 1, amounts: [100, 200] },
+      { name: 'C6c sold after full return', ctx: ctx7, returned: 3, amounts: [150, 299] },
+    ])('$name', async ({ ctx, returned, amounts }) => {
+      const full = returned === 3;
+      const item = { ...L[0].items[1], unit_price: 10, quantity: 3, total: full ? 0 : 22.995, tax_total: full ? 0 : 2.995,
+        tax_lines: [{ rate: 5, total: full ? 0 : 1 }, { rate: 9.975, total: full ? 0 : 1.995 }] };
+      const raw = { ...L[0], items: [item] };
+      expectTaxAmounts(toMedusaStoreOrder(raw).lines[0]!, full ? [0, 0] : [100, 200]);
+      const figures = { ...mug, soldTotalMinor: 3000, soldTaxMinor: 449, returnedQuantity: returned };
+      vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(adminOf(raw)).mockResolvedValueOnce(plugin(soldBody([figures])));
+      const [order] = await getOrders(ctx, [raw.id]);
+      const line = order!.lines[0]!;
+      if (ctx === ctx6) expect(line).not.toHaveProperty('soldTaxMinor');
+      else expect(line.soldTaxMinor).toBe(449);
+      expectTaxAmounts(line, amounts);
+    });
 
     it('getOrders merges sold figures by line and keeps the refund lines', async () => {
       vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(adminOf(L[0])).mockResolvedValueOnce(plugin(soldBody()));
