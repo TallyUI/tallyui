@@ -1,5 +1,13 @@
 # @tallyui/connector-vendure
 
+## 6.34.1
+
+### Patch Changes
+
+- c8180d2: Include till discounts in Vendure refund line amounts and return the order's rounding when refunding everything left on stores with non-ISO money precision.
+  `VendureOrder` surcharges now carry their `id`.
+  - @tallyui/core@6.34.1
+
 ## 6.34.0
 
 ### Minor Changes
