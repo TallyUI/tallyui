@@ -19,9 +19,8 @@ export const SUPPORTED_ORDER_CREATE_VERSIONS: readonly number[] = [1, 2, 3, 4, 5
  * contract ≥ 3; ADR-082).
  * 4 (closure.submit, contract ≥ 4) is 3 plus the optional openingFloat (desk ruling, 2026-12-04).
  * 5 (closure.submit, contract ≥ 5) is 4 plus the optional countNote (#1218).
- * 6 (every register command, Amendment 2) is 5 in the store's money units; connector-vendure stamps it on a store advertising `moneyUnits: 'store'`.
  */
-export const SUPPORTED_REGISTER_VERSIONS: readonly number[] = [1, 2, 3, 4, 5, 6]
+export const SUPPORTED_REGISTER_VERSIONS: readonly number[] = [1, 2, 3, 4, 5]
 /** The till's capability for order.refund versions (ADR-080); a server passes its own. 2 (ADR-080 amendment 4) is 1 plus the optional cashRoundingMinor. */
 export const SUPPORTED_ORDER_REFUND_VERSIONS: readonly number[] = [1, 2]
 /** The till's capability for order.reopen versions (ADR-090); a server passes its own. */
