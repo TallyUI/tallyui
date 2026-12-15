@@ -43,6 +43,7 @@ export type {
   CommandBatchRequest, CommandBatchResponse, BatchTooLargeBody,
   RegisterCommandResult, RegisterSessionOpenPayload, RegisterSessionAlreadyOpenData, RegisterSessionSupersededData,
   RegisterApprovalRequiredData, RegisterApprovalInvalidData,
+  RegisterClosureNumberInvalidData, RegisterErrorDataMap, CommandErrorDataMap,
   RegisterSessionTransitionPayload,
   RegisterMovementRecordPayload, RegisterMovementVoidPayload, RegisterClosureSubmitPayload,
 } from './commands';

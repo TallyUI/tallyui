@@ -284,6 +284,10 @@ export interface RegisterApprovalRequiredData {
 export interface RegisterApprovalInvalidData {
   reason: 'unknown' | 'expired' | 'used' | 'session_mismatch' | 'variance_mismatch';
 }
+/** error.data for register_closure_number_invalid: the store's counters, which the till renumbers its unsent closures from (@tallyui/pos renumberClosures). */
+export interface RegisterClosureNumberInvalidData {
+  counters: { lastClosureNumber: number; perpetualSalesTotalMinor: number; perpetualRefundsTotalMinor: number };
+}
 export interface RegisterSessionTransitionPayload {
   sessionId: string; status: 'open' | 'counting' | 'closed'; at: string;
   /** Closing only. */ counted?: Record<string, number>; closedBy?: string; approvedBy?: string;
@@ -560,3 +564,25 @@ export interface CommandBatchResponse {
 
 /** The `413` body for a batch over the limit (ADR-038; Front desk ruling 18). */
 export type BatchTooLargeBody = { code: 'batch_too_large'; maxCommands: number; message: string };
+
+export interface RegisterErrorDataMap {
+  register_session_already_open: RegisterSessionAlreadyOpenData;
+  register_session_superseded: RegisterSessionSupersededData;
+  register_closure_number_invalid: RegisterClosureNumberInvalidData;
+  register_approval_required: RegisterApprovalRequiredData;
+  register_approval_invalid: RegisterApprovalInvalidData;
+}
+/** Amendment 2 R7: the typed error.data of each command's refusals, by command type and code. It applies to a `rejected` result and to a `duplicate` that replays one. A code absent here carries no typed data. Every `…Data` interface in this file is listed here (command-error-data-map.test.ts). */
+export interface CommandErrorDataMap {
+  'order.create': { coupon_invalid: OrderCreateCouponInvalidData; total_mismatch: OrderCreateTotalMismatchData };
+  'order.update': { coupon_invalid: OrderCreateCouponInvalidData; total_mismatch: OrderCreateTotalMismatchData;
+    payment_in_motion: OrderReopenPaymentInMotionData; reopen_required: OrderUpdateReopenRequiredData };
+  'order.refund': { quantity_exceeds: OrderRefundQuantityExceedsData; amount_mismatch: OrderRefundAmountMismatchData;
+    order_state: OrderRefundOrderStateData; no_open_session: OrderRefundNoOpenSessionData };
+  'order.reopen': { payment_in_motion: OrderReopenPaymentInMotionData; order_state: OrderReopenOrderStateData };
+  'register.session.open': RegisterErrorDataMap;
+  'register.session.transition': RegisterErrorDataMap;
+  'register.movement.record': RegisterErrorDataMap;
+  'register.movement.void': RegisterErrorDataMap;
+  'register.closure.submit': RegisterErrorDataMap;
+}

@@ -373,6 +373,23 @@ describe('precheckCommand', () => {
     expect(precheckCommand(asCreate(3, { ...v1Payload, display, taxByRate }) as never, server)).toBeUndefined()
   })
 
+  it.each([['order.create', asCreate, server], ['order.update', asUpdate, updateCapable]] as const)('checks store-unit %s figures', (_type, build, supported) => {
+    const display = { currency: 'EUR', exponent: 2, taxInclusive: false, subtotalMinor: 1000, discountMinor: 0, taxMinor: 100,
+      totalMinor: 1100, orderDiscountMinor: 0, lines: [{ clientLineId: 'l1', amountMinor: 1000, discounts: [] }] }
+    const taxByRate = [{ ratePpm: 100000, netMinor: 1000, taxMinor: 100, grossMinor: 1100 }]
+    const payload = { ...v1Payload, display, taxByRate }
+    const envelope = build(3, payload) as never
+    const precise = { ...supported, moneyPrecision: 3 }
+    expect(precheckCommand(envelope, supported)).toBeUndefined()
+    expect(precheckCommand(envelope, precise)).toMatchObject({ status: 'rejected', error: {
+      code: 'invalid_payload', message: expect.stringContaining("at the store's precision"),
+    } })
+    const scaled = { ...payload, subtotalMinor: 10000, taxMinor: 1000, totalMinor: 11000,
+      lines: [{ ...payload.lines[0], unitPriceMinor: 10000 }], taxByRate: [{ ...taxByRate[0], netMinor: 10000, taxMinor: 1000, grossMinor: 11000 }],
+      payments: [{ ...payload.payments[0], amountMinor: 11000, tenderedMinor: 20000, changeMinor: 9000 }] }
+    expect(precheckCommand(build(3, scaled) as never, precise)).toBeUndefined()
+  })
+
   it.each(both)('accepts a valid %s at create version %i', (_type, version, payload, build) => {
     expect(precheckCommand(build(version, payload) as never, updateCapable)).toBeUndefined()
   })
