@@ -37,6 +37,7 @@ const REFUSAL_KEYS = new Map([
   ['unsupported_currency', 'orders.refusal_unsupported_currency'],
   ['coupon_invalid', 'orders.refusal_coupon_invalid'],
   ['total_mismatch', 'orders.refusal_total_mismatch'],
+  ['store_precision', 'orders.refusal_store_precision'],
 ]);
 // Any other code, or none: platform_error's sentence, as the generic fallback (approved by the Front desk, 2026-09-30).
 const refusalKey = (code: string | undefined) => REFUSAL_KEYS.get(code ?? '') ?? 'orders.refusal_platform_error';

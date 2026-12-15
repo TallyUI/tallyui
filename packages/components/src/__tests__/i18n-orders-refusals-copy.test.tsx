@@ -27,6 +27,7 @@ const TABLE: Record<string, string> = {
   'orders.refusal_unsupported_currency': "The online store refused this sale: the store doesn't take this currency.",
   'orders.refusal_coupon_invalid': "The online store refused this sale: a coupon on it isn't valid now. Reopen it to sell it again.",
   'orders.refusal_total_mismatch': "The online store refused this sale: its total didn't match the store's. Reopen it to sell it again.",
+  'orders.refusal_store_precision': "This sale wasn't sent to the online store. The store rounds money to fewer decimal places than this sale uses. Tell the store owner.",
   'orders.refusal_store_configuration_press': 'The online store refused this sale: a setting on the store needs changing. Once the store owner fixes it, press {label}.',
   'orders.refusal_store_configuration_no_button': 'The online store refused this sale: a setting on the store needs changing. Ask the store owner to fix it.',
   'orders.update_unsendable_press': "The store can't accept this change yet. Ask the owner to update the POS plugin, then press {label}.",
@@ -71,6 +72,7 @@ const fr = { fr: {
   'orders.refusal_unsupported_currency': 'La boutique n’accepte pas cette devise.',
   'orders.refusal_coupon_invalid': 'Un coupon de cette vente n’est plus valide.',
   'orders.refusal_total_mismatch': 'Le total ne correspond pas à celui de la boutique.',
+  'orders.refusal_store_precision': 'Ce terminal n’a pas envoyé cette vente.',
   'orders.refusal_store_configuration_press': 'Appuyez sur {label} après correction du réglage.',
   'orders.refusal_store_configuration_no_button': 'Demandez au propriétaire de corriger le réglage.',
   'orders.update_unsendable_press': 'Après la mise à jour, appuyez sur {label}.',
@@ -104,7 +106,7 @@ describe.each(LOCALES)('$name', ({ wrap, copy }) => {
   const show = (props: OrderSyncNoticesProps) => render(wrap(<OrderSyncNotices {...props} />)).container.textContent;
   const rejected = (code: string) => order('r', { syncStatus: 'rejected', error: { code, message: 'store message' } });
   it.each(['invalid_payload', 'unsupported_version', 'idempotency_mismatch', 'store_configuration', 'platform_error', 'internal_error', 'insufficient_stock',
-    'unsupported_tax_mode', 'unknown_variant', 'invalid_quantity', 'underpaid', 'unsupported_currency', 'coupon_invalid', 'total_mismatch'])('shows the %s refusal', (code) => {
+    'unsupported_tax_mode', 'unknown_variant', 'invalid_quantity', 'underpaid', 'unsupported_currency', 'coupon_invalid', 'total_mismatch', 'store_precision'])('shows the %s refusal', (code) => {
     expect(show({ order: rejected(code) })).toBe(copy[`orders.refusal_${code}`]);
   });
   it.each([undefined, 'toString'])('falls back for %s', (code) => {

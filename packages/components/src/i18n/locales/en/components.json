@@ -706,6 +706,7 @@
 	"orders.refusal_unsupported_currency": "The online store refused this sale: the store doesn't take this currency.",
 	"orders.refusal_coupon_invalid": "The online store refused this sale: a coupon on it isn't valid now. Reopen it to sell it again.",
 	"orders.refusal_total_mismatch": "The online store refused this sale: its total didn't match the store's. Reopen it to sell it again.",
+	"orders.refusal_store_precision": "This sale wasn't sent to the online store. The store rounds money to fewer decimal places than this sale uses. Tell the store owner.",
 	"orders.refusal_store_configuration_press": "The online store refused this sale: a setting on the store needs changing. Once the store owner fixes it, press {label}.",
 	"orders.refusal_store_configuration_no_button": "The online store refused this sale: a setting on the store needs changing. Ask the store owner to fix it.",
 	"orders.update_unsendable_press": "The store can't accept this change yet. Ask the owner to update the POS plugin, then press {label}.",
