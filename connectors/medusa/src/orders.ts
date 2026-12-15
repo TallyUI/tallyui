@@ -31,6 +31,7 @@ const required = (value: unknown): string => {
   return value;
 };
 
+// Weights use ratePpm (rates rounded to 4 decimals, as on order-level rows). For finer rates a row can differ from Medusa's exact split by one or more minor units, but the rows always sum to the basis.
 function taxRowsFor(rates: ReadonlyArray<{ code?: string; ratePpm: number }>, basis: number) {
   if (!rates.length || !Number.isSafeInteger(basis) || basis < 0 || rates.some(({ ratePpm }) => !Number.isSafeInteger(ratePpm) || ratePpm < 0)) return undefined;
   const result = rates.map(({ code, ratePpm }) => ({ ...(code === undefined ? {} : { code }), ratePpm, amountMinor: 0 }));

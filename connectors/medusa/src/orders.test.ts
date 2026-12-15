@@ -89,6 +89,14 @@ describe('Medusa order history', () => {
       expect(line.taxLines).toStrictEqual(fields.tax_lines.map(({ rate }, index) => ({ ratePpm: Math.round(rate * 10000), amountMinor: amounts[index] })));
     });
 
+    it('rounds a 0.57% line rate to the same ppm as the order row', () => {
+      const fields = { total: 100.57, tax_total: 0.57, tax_lines: [{ code: 'R57', rate: 0.57, total: 0.57 }] };
+      const order = toMedusaStoreOrder({ ...raw, items: [{ ...item, ...fields }] });
+      const lineRate = order.lines[0]!.taxLines?.[0]?.ratePpm;
+      expect(lineRate).toBe(5700);
+      expect(lineRate).toBe(order.taxLines.find(({ code }) => code === 'R57')?.ratePpm);
+    });
+
     it('C4 allocates shipping rounding residue against the charge tax', () => {
       const order = toMedusaStoreOrder({ ...raw, shipping_methods: [{ ...shipping, ...fractional }] });
       expectTaxAmounts(order.shipping[0]!, [10, 21]);
@@ -521,6 +529,17 @@ describe('refund lines (#1324)', () => {
       if (ctx === ctx6) expect(line).not.toHaveProperty('soldTaxMinor');
       else expect(line.soldTaxMinor).toBe(449);
       expectTaxAmounts(line, amounts);
+    });
+
+    it('drops the live zero-rate row when it cannot split positive sold tax', async () => {
+      const item = { ...L[0].items[1], total: 36, tax_total: 0, tax_lines: [{ rate: 0, total: 0 }] };
+      const raw = { ...L[0], items: [item] };
+      expect(toMedusaStoreOrder(raw).lines[0]!.taxLines).toStrictEqual([{ ratePpm: 0, amountMinor: 0 }]);
+      const figures = { ...mug, soldTotalMinor: 3600, soldTaxMinor: 5, returnedQuantity: 0 };
+      vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(adminOf(raw)).mockResolvedValueOnce(plugin(soldBody([figures])));
+      const [order] = await getOrders(ctx7, [raw.id]);
+      expect(order!.lines[0]!.soldTaxMinor).toBe(5);
+      expect(order!.lines[0]).not.toHaveProperty('taxLines');
     });
 
     it('getOrders merges sold figures by line and keeps the refund lines', async () => {
