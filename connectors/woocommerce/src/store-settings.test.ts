@@ -751,11 +751,11 @@ describe('readWooCapabilities', () => {
   it.each([
     ['2.0.7', { capabilities: ['products_id_fast_path'] }],
     ['2.0.10', {}],
-  ] as const)('D1: a stock %s store with decimal_qty on declares decimalQuantity 1', async (wcpos_version, status) => {
+  ] as const)('D1: a stock %s store with decimal_qty on declares order version 16 and decimalQuantity 1', async (wcpos_version, status) => {
     storesBody = [{ ...stores[0], decimal_qty: true }];
     statusBody = status;
     siteBody = { wcpos_version };
-    expect(await readWooCapabilities(context)).toMatchObject({ orderCreate: 14, decimalQuantity: 1 });
+    expect(await readWooCapabilities(context)).toMatchObject({ orderCreate: 16, decimalQuantity: 1 });
   });
 
   it.each([false, undefined, 'yes'])('D2: a stock 2.0.7 store with decimal_qty %j declares no decimalQuantity', async (decimal_qty) => {
@@ -780,6 +780,13 @@ describe('readWooCapabilities', () => {
     const caps = await readWooCapabilities(context);
     expect(caps).toMatchObject({ orderCreate });
     expect(caps).not.toHaveProperty('decimalQuantity');
+  });
+
+  it('D4: a stock 2.0.7 store with decimal_qty on still declares customLineFacts', async () => {
+    storesBody = [{ ...stores[0], decimal_qty: true }];
+    statusBody = { capabilities: ['products_id_fast_path'] };
+    siteBody = { wcpos_version: '2.0.7' };
+    expect((await readWooCapabilities(context))?.customLineFacts).toEqual({ virtual: true, downloadable: true });
   });
 
   // Desk ruling, 3 Dec 2026: no exemption-reason capability on Woo. Every stock 2.0.7 exclusive store declares taxExempt,

@@ -31,6 +31,11 @@ const WOO_ORDER_LINES_20_FLOOR: readonly [number, number, number] = [2, 0, 4];
 const WOO_ORDER_CREATE_20_9_FLOOR: readonly [number, number, number] = [2, 0, 7];
 // 14 is 13 plus a custom line's virtual and downloadable, written into `_woocommerce_pos_data` as v2 does; WCPOS has read them since 1.9.0 (ADR-099 d7).
 const WOO_LEDGER_ORDER_CREATE_VERSION = 14;
+// 15 is 14 plus cashierCheckId, which this connector does not map: the transport sends the sale without it and adds a
+// cashier_check_refused warning, reason 'unsupported' (desk ruling Q3, 2026-12-15). 16 is 15 plus a fractional line
+// quantity, declared only with the store's decimal_qty on: WCPOS 2.0.7 retypes a wc/v3 line quantity to a number then
+// (includes/Services/Decimal_Quantities.php:47-48,66-67 at v2.0.7). ADR-091.
+const WOO_DECIMAL_ORDER_CREATE_VERSION = 16;
 const WOO_TAX_EXEMPT_20_FLOOR: readonly [number, number, number] = [2, 0, 5];
 // Stock 2.0.4 to 2.0.6 stop at 6: v7's note and v8's tax address were proven only from 2.0.7 (20 Nov stock 2.0.4 proof; desk ruling).
 const WOO_ORDER_LINES_20_CAP = 6;
@@ -257,9 +262,10 @@ export async function readWooCapabilities(context: SyncContext): Promise<ServerC
     }
     const linesVersion = coupons ? WOO_TAX_ADDRESS_ORDER_CREATE_VERSION : WOO_ORDER_CREATE_VERSION;
     const fork = capabilities.includes('order_create_v5');
-    // The flag decides when present; else stock 2.0.7+ gets WOO_LEDGER_ORDER_CREATE_VERSION (14); 2.0.4 to 2.0.6 get 6, stock 1.10.20+ with no array gets 7; a failed /status gets 3.
+    // The flag decides when present; else stock 2.0.7+ gets 14, or 16 with decimal_qty on; 2.0.4 to 2.0.6 get 6, stock 1.10.20+ with no array gets 7; a failed /status gets 3.
     const orderCreate = flagged === undefined ? WOO_BASE_ORDER_CREATE_VERSION : fork ? linesVersion
-      : wooOnOrderLines20Line(wcposVersion) ? (atLeast(wcposVersion, WOO_ORDER_CREATE_20_9_FLOOR) ? WOO_LEDGER_ORDER_CREATE_VERSION : Math.min(WOO_ORDER_LINES_20_CAP, linesVersion))
+      : wooOnOrderLines20Line(wcposVersion) ? (atLeast(wcposVersion, WOO_ORDER_CREATE_20_9_FLOOR)
+        ? (stores[0].decimal_qty === true ? WOO_DECIMAL_ORDER_CREATE_VERSION : WOO_LEDGER_ORDER_CREATE_VERSION) : Math.min(WOO_ORDER_LINES_20_CAP, linesVersion))
       : !flagged && wooOnOrderLinesLine(wcposVersion) ? Math.min(WOO_ORDER_LINES_VERSION_CAP, linesVersion) : WOO_BASE_ORDER_CREATE_VERSION;
     const thresholdMinor = wooThresholdMinor(stores[0].variance_threshold, stores[0].currency);
     return {
@@ -277,9 +283,9 @@ export async function readWooCapabilities(context: SyncContext): Promise<ServerC
       ...(thresholdMinor !== undefined ? { registerApproval: { thresholdMinor } } : {}),
       // WCPOS 2.0's per-store register_sessions setting: the register transport sends to sessions, movements and closures; 4 because the transport maps openingFloat to breakdowns.opening_float; 5 because it maps countNote to breakdowns.variance_note, which WCPOS 2.0 stores as sent (#1218).
       ...(stores[0].register_sessions === true ? { register: 5 } : {}),
-      ...(orderCreate === 14 ? { customLineFacts: { virtual: true, downloadable: true } } : {}),
+      ...(orderCreate >= WOO_LEDGER_ORDER_CREATE_VERSION ? { customLineFacts: { virtual: true, downloadable: true } } : {}),
       // ADR-091 (amended 2 Dec 2026, desk Q-A): the store's "Enable decimal quantities", only on the stock 2.0.7+ ledger lane, where WCPOS retypes a line quantity to a number.
-      ...(orderCreate === WOO_LEDGER_ORDER_CREATE_VERSION && stores[0].decimal_qty === true ? { decimalQuantity: 1 as const } : {}),
+      ...(orderCreate === WOO_DECIMAL_ORDER_CREATE_VERSION ? { decimalQuantity: 1 as const } : {}),
     };
   } catch (error) {
     if (error instanceof ConnectorUnauthorizedError) throw error;

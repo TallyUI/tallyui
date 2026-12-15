@@ -1,5 +1,5 @@
 // ADR-073; M3-spike-paid-push.md proves paid order pushes against WCPOS 1.10.20.
-import { minorUnitDigits, moneyFromDecimalString, moneyFromMajor, woocommerceTax, type CommandResult, type OrderAddress, type OrderCreateEnvelope } from '@tallyui/core';
+import { isWireQuantity, lineGrossMinor, minorUnitDigits, moneyFromDecimalString, moneyFromMajor, woocommerceTax, type CommandResult, type OrderAddress, type OrderCreateEnvelope } from '@tallyui/core';
 import { WCPOS_UUID_META_KEY } from '../replication/products';
 import { wooCashRoundingGate, wooLedgerVersion, wooMultiplePaymentsGate, wooPluginSupportsCoupons, wooTaxExemptGate } from '../store-settings';
 import { decodeHtmlEntities } from '../traits/decode-entities';
@@ -163,18 +163,29 @@ export function toWooOrderPayload(envelope: OrderCreateEnvelope, local?: WooLoca
       ? inclusiveNet(netMicros, id) : major(amountMinor);
   const line_items = [];
   for (const line of p.lines) {
+    if (!Number.isInteger(line.quantity) && !isWireQuantity(line.quantity)) {
+      return { error: { code: 'invalid_payload', message: `Line ${line.clientLineId} has a quantity off the 0.000001 grid.` } };
+    }
     const inclusive = line.taxInclusive ?? p.pricesIncludeTax;
     const stored = local?.lines.find((entry) => entry.id === line.clientLineId);
-    let total = major(line.unitPriceMinor * line.quantity - (line.discountMinor ?? 0));
-    let subtotal = total;
+    let total: string;
     if (inclusive) {
       const net = inclusiveNet(stored?.netMicros, line.clientLineId);
       if (typeof net !== 'string') return net;
-      subtotal = total = net;
+      total = net;
+    } else {
+      try {
+        total = major(lineGrossMinor(line.unitPriceMinor, line.quantity) - (line.discountMinor ?? 0));
+      } catch (error) {
+        if (!(error instanceof RangeError)) throw error;
+        return { error: { code: 'invalid_payload', message: `Line ${line.clientLineId} has an amount out of range.` } };
+      }
     }
+    let subtotal = total;
     const custom = line.custom;
     let price = major(line.unitPriceMinor);
     if (p.coupons?.length) {
+      if (!Number.isInteger(line.quantity)) return { error: { code: 'invalid_payload', message: `Line ${line.clientLineId} has a part quantity; a sale with a coupon takes whole quantities only.` } };
       // An inclusive line's wire discount is net and can round to 0 (#1342): the stored gross one is what Woo needs.
       const discount = !inclusive ? line.discountMinor ?? 0
         : stored?.discountMinor ?? ((line.discountMinor ?? 0) > 0 ? undefined : 0);
@@ -445,10 +456,12 @@ export function createWooCommandTransport(options: WooCommandTransportOptions): 
             const code = failed?.body?.code;
             const terminal = typeof code === 'string' && (code.startsWith('wcpos_') || code === 'rest_invalid_param' || code === 'rest_forbidden');
             if (!failed) {
+              const warnings = [];
+              if (totalMinor !== envelope.payload.totalMinor) warnings.push({ code: 'total_mismatch' as const, expectedMinor: envelope.payload.totalMinor, serverMinor: totalMinor });
+              // Woo has no cashier check: the sale goes without the id and the drop is recorded (desk ruling Q3, 2026-12-15).
+              if (envelope.payload.cashierCheckId !== undefined) warnings.push({ code: 'cashier_check_refused' as const, cashierCheckId: envelope.payload.cashierCheckId, reason: 'unsupported' });
               results.push({ id: envelope.id, status: 'applied', serverRefs: { orderId, displayId, totalMinor },
-                ...(totalMinor !== envelope.payload.totalMinor ? { warnings: [{
-                  code: 'total_mismatch' as const, expectedMinor: envelope.payload.totalMinor, serverMinor: totalMinor,
-                }] } : {}) });
+                ...(warnings.length ? { warnings } : {}) });
               continue;
             } else if (failed.status === 401) outcome = { kind: 'unauthorized' };
             // The store was rolled back below 2.0 under this transport: /site is read again.
