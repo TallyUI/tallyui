@@ -180,6 +180,15 @@ it('S21: invalid snapshot JSON uses the unlinked rule', async () => {
 it('S23: a refund without lines ignores a discount refusal', async () => {
   await expect(refundCase([discount], unlinked, [], 5, { adjustmentMinor: 5 })).resolves.toMatchObject({ totalMinor: 500 });
 });
+it('S24: a placed discount extends the doubled bound by one ISO unit', async () => {
+  const rawOrder = { ...order, lines: [{ id: 'L1', quantity: 1, proratedLinePriceWithTax: 100000 }],
+    surcharges: [{ ...discount, priceWithTax: -25001 }], customFields: { tallySnapshot: linked },
+    payments: [{ state: 'Settled', amount: 74999, refunds: [] }] };
+  readOrder(rawOrder);
+  await expect(vendureRefundToStore(context, { ...payload, lines: first, totalMinor: 753 }, jpy)).resolves.toMatchObject({ totalMinor: 74999 });
+  readOrder(rawOrder);
+  await expect(vendureRefundToStore(context, { ...payload, lines: first, totalMinor: 754 }, jpy)).rejects.toMatchObject({ field: 'totalMinor' });
+});
 
 it('R1: converts both ordered splits to the same ISO total', () => {
   const result = vendureRefundResultToIso(applied, jpy);
