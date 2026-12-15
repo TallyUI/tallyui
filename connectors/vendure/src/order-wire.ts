@@ -54,9 +54,10 @@ export function vendureOrderCreateToStore<P extends OrderCreatePayload | OrderUp
   return converted;
 }
 
-function mapChanged<Row>(rows: Row[], convert: (row: Row) => Row): Row[] {
-  const mapped = rows.map(convert);
-  return mapped.some((row, index) => row !== rows[index]) ? mapped : rows;
+function mapChanged<Row>(rows: Row[], convert: (row: Row) => Row, keep?: (row: Row) => boolean): Row[] {
+  let mapped = rows.map(convert);
+  if (keep) mapped = mapped.filter(keep);
+  return mapped.length !== rows.length || mapped.some((row, index) => row !== rows[index]) ? mapped : rows;
 }
 
 export function vendureOrderCreateResultToIso(result: CommandResult, { precision, currency }: { precision: number; currency: string }): CommandResult {
@@ -72,16 +73,32 @@ export function vendureOrderCreateResultToIso(result: CommandResult, { precision
     return mapped;
   }
   const pair = <Row extends { tillMinor: number; serverMinor: number }>(row: Row) => figures(row, 'tillMinor', 'serverMinor');
-  function warning(row: CommandWarning): CommandWarning {
+  function warning(row: CommandWarning): CommandWarning | undefined {
     switch (row.code) {
-      case 'total_mismatch': return figures(row, 'expectedMinor', 'serverMinor', 'bridgeMinor');
-      case 'tax_rate_mismatch': return figures(row, 'expectedMinor', 'serverMinor');
+      case 'total_mismatch':
+      case 'tax_rate_mismatch': {
+        const rounded = figures(row, 'expectedMinor', 'serverMinor');
+        if (rounded.expectedMinor === rounded.serverMinor) return undefined;
+        if (rounded.code === 'total_mismatch' && 'bridgeMinor' in row) {
+          const validBridge = Number.isSafeInteger(row.bridgeMinor) && row.bridgeMinor !== 0
+            && row.bridgeMinor === row.expectedMinor - row.serverMinor;
+          if (!validBridge) {
+            const { bridgeMinor: _bridgeMinor, ...withoutBridge } = rounded;
+            return withoutBridge;
+          }
+          const bridgeMinor = rounded.expectedMinor - rounded.serverMinor;
+          if (bridgeMinor !== rounded.bridgeMinor) return { ...rounded, bridgeMinor };
+        }
+        return rounded;
+      }
       case 'figures_mismatch': {
-        const fields = mapChanged(row.fields, pair);
+        const fields = mapChanged(row.fields, pair, field => field.tillMinor !== field.serverMinor);
+        if (!fields.length) return undefined;
         return fields === row.fields ? row : { ...row, fields };
       }
       case 'line_figures_mismatch': {
-        const lines = mapChanged(row.lines, pair);
+        const lines = mapChanged(row.lines, pair, line => line.tillMinor !== line.serverMinor);
+        if (!lines.length) return undefined;
         return lines === row.lines ? row : { ...row, lines };
       }
       default: return row;
@@ -94,8 +111,13 @@ export function vendureOrderCreateResultToIso(result: CommandResult, { precision
     if (refs !== serverRefs) mapped = { ...mapped, serverRefs: refs };
   }
   if (warnings) {
-    const converted = mapChanged(warnings, warning);
-    if (converted !== warnings) mapped = { ...mapped, warnings: converted };
+    const converted = warnings.map(warning).filter(row => row !== undefined);
+    if (!converted.length) {
+      mapped = { ...mapped };
+      delete mapped.warnings;
+    } else if (converted.length !== warnings.length || converted.some((row, index) => row !== warnings[index])) {
+      mapped = { ...mapped, warnings: converted };
+    }
   }
   if (result.status === 'rejected' && error?.code === 'total_mismatch' && Array.isArray(error.data?.fields)) {
     const fields = mapChanged(error.data.fields, row => row && typeof row === 'object' ? figures(row, 'tillMinor', 'serverMinor') : row);
