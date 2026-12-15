@@ -138,7 +138,9 @@ export { vendureStoreSettings } from './store-settings';
 export { vendureGlobalStockSettings } from './global-settings';
 export { toIsoMinor, vendureMoneyPrecision, checkVendureMoneyPrecision, VendureMoneyPrecisionError, DEFAULT_VENDURE_MONEY_PRECISION } from './money-precision';
 export { vendureChannelCurrency, checkVendureCurrencyPrecision, VendureCurrencyPrecisionError, checkVendureChannelCurrency, VendureChannelCurrencyError } from './money-precision';
-export { createVendureRegisterTransport, VendureRegisterPrecisionError } from './register-wire';
+export { createVendureRegisterTransport, VendureRegisterPrecisionError, vendureStoreMinor, vendureThresholdBound } from './register-wire';
+export { vendureRegisterInfoToIso, vendureStoreClosureToIso, vendureStoreRefundToIso, vendureSettleOutcomeToIso, vendureCapabilitiesToIso,
+  vendureRecountCountedToStore, vendureSettlePayToStore, vendureSettleReverseToStore, type VendureMoneyUnits } from './register-reads';
 export { searchVendureCustomers, createVendureCustomer, getVendureCustomer, updateVendureCustomer, toVendureCustomer, listVendureCustomers, type VendureCustomerListOptions } from './customers';
 export { listVendureOrders, getVendureOrder, listVendureOrderDetails, type VendureOrderListOptions, type VendureOrderList, type VendureOrderSummary, type VendureOrder } from './orders';
 export { createVendureOrders, toVendureStoreOrder } from './store-orders';

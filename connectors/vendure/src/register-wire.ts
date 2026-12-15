@@ -6,6 +6,25 @@ export class VendureRegisterPrecisionError extends Error {
   constructor(readonly field: string, message: string) { super(message); }
 }
 
+export function vendureStoreMinor(amount: unknown, field: string, precision: number, currency: string): number {
+  const exponent = minorUnitDigits(currency), factor = 10n ** BigInt(Math.abs(precision - exponent));
+  const tooLarge = () => new VendureRegisterPrecisionError(field, `${field} is too large to send in this store's money units`);
+  if (typeof amount !== 'number' || !Number.isSafeInteger(amount)) throw tooLarge();
+  const raw = BigInt(amount);
+  if (precision < exponent && raw % factor !== 0n) throw new VendureRegisterPrecisionError(field,
+    `This store keeps ${currency} money to ${precision} decimal places; ${field} (${amount}) cannot be sent exactly`);
+  const scaled = Number(precision > exponent ? raw * factor : raw / factor);
+  if (!Number.isSafeInteger(scaled)) throw tooLarge();
+  return scaled;
+}
+
+export function vendureThresholdBound(threshold: unknown, precision: number, exponent: number): number | undefined {
+  if (typeof threshold !== 'number' || !Number.isSafeInteger(threshold) || threshold < 0) return undefined;
+  const factor = 10n ** BigInt(Math.abs(precision - exponent));
+  const bound = Number(precision > exponent ? BigInt(threshold) / factor : BigInt(threshold) * factor);
+  return Number.isSafeInteger(bound) ? bound : undefined;
+}
+
 const payloadPaths: Record<RegisterCommandType, string[]> = {
   'register.session.open': ['countedFloatMinor', 'expectedFloatMinor', 'openingVarianceMinor'],
   'register.session.transition': ['counted.*'],
@@ -48,17 +67,7 @@ export function createVendureRegisterTransport<T extends { send(batch: any[], co
     if (typeof currency !== 'string' || !/^[A-Z]{3}$/.test(currency) || currency === 'XXX') return { kind: 'refused', status: 0, reason: 'vendure_currency_unknown' };
     const exponent = minorUnitDigits(currency);
     if (precision === exponent) return transport.send(batch, context);
-    const factor = 10n ** BigInt(Math.abs(precision - exponent));
-    function exact(amount: unknown, field: string) {
-      const tooLarge = () => new VendureRegisterPrecisionError(field, `${field} is too large to send in this store's money units`);
-      if (typeof amount !== 'number' || !Number.isSafeInteger(amount)) throw tooLarge();
-      const raw = BigInt(amount);
-      if (precision < exponent && raw % factor !== 0n) throw new VendureRegisterPrecisionError(field,
-        `This store keeps ${currency} money to ${precision} decimal places; ${field} (${amount}) cannot be sent exactly`);
-      const scaled = Number(precision > exponent ? raw * factor : raw / factor);
-      if (!Number.isSafeInteger(scaled)) throw tooLarge();
-      return scaled;
-    }
+    const exact = (amount: unknown, field: string) => vendureStoreMinor(amount, field, precision, currency);
     const toSend: AnyCommandEnvelope[] = [], local: CommandResult[] = [];
     for (const envelope of batch) {
       if (!isRegister(envelope)) { toSend.push(envelope); continue; }
@@ -84,9 +93,8 @@ export function createVendureRegisterTransport<T extends { send(batch: any[], co
       let data = error.data;
       if (error.code === 'register_approval_required') {
         const threshold = data.thresholdMinor;
-        const bound = typeof threshold === 'number' && Number.isSafeInteger(threshold) && threshold >= 0
-          ? Number(precision > exponent ? BigInt(threshold) / factor : BigInt(threshold) * factor) : NaN;
-        if (!Number.isSafeInteger(bound)) {
+        const bound = vendureThresholdBound(threshold, precision, exponent);
+        if (bound === undefined) {
           const { data: _data, ...withoutData } = error;
           return { ...next, error: withoutData };
         }
