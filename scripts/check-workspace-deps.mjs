@@ -157,6 +157,8 @@ const COMPONENTS_POS_ALLOWLIST = new Set([
   'COUPON_CODE_EMPTY', 'COUPON_SALE_CHANGED',
   // #1982 fix1: the discard pay-back's leg refusal, a pure string builder (no hook, no store) sale-error-text maps to its keys.
   'discardLegNotRefundable',
+  // D1-PR3b (ADR-091): the fractional-sale coupon refusal sale-error-text maps to its key; a pure string.
+  'PART_QUANTITY_COUPONS',
 ]);
 const POS_MSG = 'components may import only types and allow-listed pure functions from pos';
 const POS_NAMED_RE = /(?:import|export)\s+(type\s+)?\{([^}]*)\}\s*from\s*['"]@tallyui\/pos['"]/g;
