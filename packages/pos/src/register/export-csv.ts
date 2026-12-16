@@ -2,11 +2,13 @@
  * A CSV export of the closures currently shown: one column per tender the visible rows use, an
  * expected-only tender kept as a zero-counted shortage, quoting and formula guarding from
  * `../csv`, and CRLF between lines (LEDGER.md #26, #27).
+ * The last column is the count note (register contract 5, #1218), cleaned by `countNoteOf` and empty when the closure has none.
  * Port provenance (ADR-032 amendment 1): WCPOS `next` `3b5331b5c`
  * `export-csv.ts`. Money is a2's integer minor units: an `exponent` parameter (as in a1's
  * `parseMinor`/`varianceText`) formats each cell back to the decimal string WCPOS's server sent,
  * e.g. `1250` at exponent 2 becomes `'12.50'`.
  */
+import { countNoteOf } from '@tallyui/core';
 import { toCsv, type CsvColumn } from '../csv';
 import { minorToDecimal } from './money';
 import type { Closure } from './schemas';
@@ -58,6 +60,7 @@ export function exportCsv(
       ];
     }),
     { header: t('reports.csv_status'), value: (row) => row.unsynced_count > 0 ? t('register.unsynced') : row.corrections_count ? t('reports.corrected') : '' },
+    { header: t('reports.csv_note'), value: (row) => countNoteOf(row.breakdowns.variance_note) ?? '' },
   ];
   return toCsv(rows, columns);
 }
