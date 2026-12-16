@@ -166,6 +166,7 @@
     "scale-provider",
     "font-provider",
     "---Translations---",
-    "i18n-provider"
+    "i18n-provider",
+    "sale-error-text"
   ]
 }
