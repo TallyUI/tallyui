@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { createRxDatabase, fillWithDefaultSettings } from 'rxdb';
 import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
 import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
+import { adminRejected } from './admin-rejected';
 import { addPosOrderCollection } from './open';
 import { addPosOrderCollectionTests, olderCollection } from './open.test-helper';
 import { storeOrderLeft } from './store-order-left';
@@ -84,6 +85,37 @@ describe('canCancelOnStore', () => {
     ['a reverse the store refused', refused({ storeSettlement: settlement('refused', 'reverse') }), true],
   ])('%s', (_name, order, expected) => {
     expect(canCancelOnStore(order)).toBe(expected);
+  });
+});
+
+describe('admin-rejected sale (#2447)', () => {
+  const twins = (recorded: number) => {
+    const data = { orderId: 'ord_1', recorded };
+    const error = { code: 'platform_error', message: 'x', data };
+    const plain = refused({ error, payments: [{ id: uuidv7(), method: 'cash', amountMinor: 1000 }, { id: uuidv7(), method: 'external', amountMinor: 2000 }], totalMinor: 3000 });
+    return { plain, rejected: { ...plain, error: { ...error, data: { ...data, platformCode: 'TALLY_ADMIN_REJECTED' } } } };
+  };
+
+  it('AR1: only the plain refusal can cancel the unpaid order', () => {
+    const { plain, rejected } = twins(0);
+    expect(canCancelOnStore(plain)).toBe(true);
+    expect(canCancelOnStore(rejected)).toBe(false);
+  });
+  it('AR2: only the plain refusal can pay the unrecorded leg', () => {
+    const { plain, rejected } = twins(1);
+    expect(canPayRestOnStore(plain)).toBe(true);
+    expect(canPayRestOnStore(rejected)).toBe(false);
+  });
+  it('AR3: only the plain refusal can reverse the recorded leg', () => {
+    const { plain, rejected } = twins(1);
+    expect(canReverseOnStore(plain)).toBe(true);
+    expect(canReverseOnStore(rejected)).toBe(false);
+  });
+  it('AR4: the admin-rejected sale retains its store order id without a settlement', () => {
+    const { rejected } = twins(0);
+    expect(adminRejected(rejected)).toBe(true);
+    expect(storeOrderLeft(rejected)).toEqual({ orderId: 'ord_1', reference: 'ord_1', recordedMinor: 0 });
+    expect(settledOnStore(rejected)).toBe(false);
   });
 });
 

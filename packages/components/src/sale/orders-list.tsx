@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { terminalRefundOwedMinor } from '@tallyui/pos';
 import { useFormatMoney, useOptionalConnector, knownWarnings, type SettleOutcome } from '@tallyui/core';
-import { canCancelOnStore, canPayRestOnStore, canReverseOnStore, captureNotPaid, extrasNotSent, isRequeueableOrder, needsAdminReasonOf, needsAttention, noteDelivery, refundDueOf, REOPENABLE_CODES, settledOnStore, storeOrderLeft, TILL_SESSION_CLOSED, tillPayments, unrecordedLegs, UPDATE_UNSENDABLE, type OutboxState, type PosOrder, type ReopenRefusal } from '@tallyui/pos';
+import { adminRejected, canCancelOnStore, canPayRestOnStore, canReverseOnStore, captureNotPaid, extrasNotSent, isRequeueableOrder, needsAdminReasonOf, needsAttention, noteDelivery, refundDueOf, REOPENABLE_CODES, settledOnStore, storeOrderLeft, TILL_SESSION_CLOSED, tillPayments, unrecordedLegs, UPDATE_UNSENDABLE, type OutboxState, type PosOrder, type ReopenRefusal } from '@tallyui/pos';
 import { orderReference } from './order-reference';
 import { shortTime } from './since-text';
 import { ConfirmDialog } from '../ui/confirm-dialog';
@@ -162,7 +162,8 @@ export function OrderSyncNotices({ order, stuck, children, retryLabel }: OrderSy
     {sentence && !settled ? <Text className="text-destructive">{sentence}</Text> : null}
     {settledText ? <Text testID={`order-settlement-${order.id}`} className={settled ? 'text-foreground' : 'text-destructive'}>{settledText}</Text> : null}
     {/* What the store had recorded at the refusal, not the order's state now. */}
-    {left && !settledText ? <Text testID={`order-left-on-store-${order.id}`} className="text-destructive">
+    {/* An admin reject cancelled the store order (#2447): nothing is left on it. */}
+    {left && !settledText && !adminRejected(order) ? <Text testID={`order-left-on-store-${order.id}`} className="text-destructive">
       {left.recordedMinor === 0
         ? t('orders.left_pending', { reference: left.reference })
         : t('orders.left_part_paid', { reference: left.reference, recorded: formatMoney({ amount: left.recordedMinor, currency: order.currency }), total: formatMoney({ amount: order.totalMinor, currency: order.currency }) })}
