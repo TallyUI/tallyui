@@ -122,6 +122,19 @@ it('P5/P10: neither discard writes over or removes the first record', async () =
   expect(kept.data).toBe(first.data);
 });
 
+it('P12: concurrent discard approvals preserve the first approver', async () => {
+  const doc = await db.pos_drafts.insert({ id: 'paid', data: paidData });
+  const { result } = renderHook(() => useParkedSales(db.pos_drafts));
+  await act(async () => {
+    await Promise.all([
+      result.current.discardWithApproval(doc.id, approval),
+      result.current.discardWithApproval(doc.id, { ...approval, approvedBy: 'second' }),
+    ]);
+  });
+  const stored = (await db.pos_drafts.findOne(doc.id).exec())!;
+  expect(discardedRecord(stored.data)!.approvedBy).toBe('manager');
+});
+
 it('P8: approval still removes an empty draft', async () => {
   await db.pos_drafts.insert({ id: 'empty', data: '{}' });
   const { result } = renderHook(() => useParkedSales(db.pos_drafts));

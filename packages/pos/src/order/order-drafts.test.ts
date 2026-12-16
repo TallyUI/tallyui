@@ -193,6 +193,9 @@ describe('recorded parked discard', () => {
 
   it('T2: only taken legs or unreadable data need approval', () => {
     expect(draftNeedsDiscardApproval(JSON.stringify({ payments: [cash] }))).toBe(true);
+    expect(draftNeedsDiscardApproval(JSON.stringify({ payments: [null, cash] }))).toBe(true);
+    expect(draftNeedsDiscardApproval('{"payments":"x"}')).toBe(true);
+    expect(draftNeedsDiscardApproval('{}')).toBe(false);
     for (const payments of [[], [{ ...cash, status: 'pending' }], [{ ...cash, reopened: true }], [{ ...cash, sessionId: undefined }]]) {
       expect(draftNeedsDiscardApproval(JSON.stringify({ payments }))).toBe(false);
     }

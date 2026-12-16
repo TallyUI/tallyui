@@ -61,10 +61,13 @@ export function discardedRecord(data: unknown): ParkedDiscardRecord | undefined 
   } catch { return undefined; }
 }
 
+/** Payments that cannot be read need discard approval. */
 export function draftNeedsDiscardApproval(data: unknown): boolean {
   try {
     const saved = savedDraft(data);
-    return saved === null || typeof saved !== 'object' || parkedTakenLegs(data).length > 0;
+    if (saved === null || typeof saved !== 'object') return true;
+    const { payments } = saved;
+    return payments !== undefined && (!Array.isArray(payments) || sessionTakenLegs(payments).length > 0);
   } catch { return true; }
 }
 
