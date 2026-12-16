@@ -1,5 +1,14 @@
 # @tallyui/components
 
+## 6.38.0
+
+### Patch Changes
+
+- @tallyui/core@6.38.0
+- @tallyui/pos@6.38.0
+- @tallyui/primitives@6.38.0
+- @tallyui/theme@6.38.0
+
 ## 6.37.0
 
 ### Minor Changes
