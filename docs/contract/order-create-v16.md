@@ -17,7 +17,7 @@ Stores that sell by weight or length need to record part of a unit on a sale lin
 
 ## The till
 
-The till sends 16 only for a sale with a fractional line, and only when the store declares `decimalQuantity` and order.create 16. Finalize refuses a fractional sale otherwise, and refuses it with any coupon. Whole-number sales are sent as before. If the store refuses a 16 sale as unsupported, the till does not downgrade it: the sale ends `unsupported_version`.
+The till sends 16 only for a sale with a fractional line, and only when the store declares `decimalQuantity` and order.create 16. Finalize refuses a fractional sale otherwise. A fractional sale may carry coupons. A WooCommerce one goes at 16 with code-only coupons, because the WooCommerce transport posts the codes and the store recomputes them (order-create-v9.md, "WooCommerce mapping"); a `/tally/v1` server's `precheckCommand` still refuses a coupon without `lines` at 16. Whole-number sales are sent as before. If the store refuses a 16 sale as unsupported, the till does not downgrade it: the sale ends `unsupported_version`.
 
 ## Fingerprint
 

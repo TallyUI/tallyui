@@ -75,7 +75,7 @@ it('E6 refuses a fractional sale with no cap', () => {
   const { sentVersion: _sent, ...order } = sale();
   refuses(order);
 });
-it('E7a sends a WooCommerce coupon on a fractional sale at 16', () => {
+it('E7a sends a WooCommerce coupon on a fractional sale at 16 with code-only coupons, which a /tally/v1 server refuses', () => {
   const builder = createOrderBuilder({ currency: 'USD', allowDecimalQuantity: true,
     taxContext: { pricesIncludeTax: false, rounding: { granularity: 'woocommerce', roundAtSubtotal: false },
       getTaxRatePpm: () => { throw new Error('WooCommerce must use the rate list'); },
@@ -94,7 +94,9 @@ it('E7a sends a WooCommerce coupon on a fractional sale at 16', () => {
   expect(sent.payload.coupons).toMatchObject([{ code: 'ten', couponId: '303', discountMinor: 50, discountTaxMinor: 5 }]);
   expect(sent.payload.totalMinor).toBe(495);
   expect(sent.payload.display!.coupons).toEqual([{ code: 'ten', amountMinor: 50 }]);
-  expect(precheckCommand(sent, supported)).toBeUndefined();
+  // The WooCommerce transport posts codes and never calls precheckCommand (desk ruling 16 Dec 2026); a /tally/v1 server still requires lines.
+  expect(precheckCommand(sent, supported)).toMatchObject({ id: sent.id, status: 'rejected',
+    error: { code: 'invalid_payload', message: 'version 9 requires coupons[].lines' } });
   expect(payloadShapeErrors(sent.payload)).toEqual([]);
   expect(payloadBoundErrors(sent.payload)).toEqual([]);
 });
@@ -111,6 +113,15 @@ it("E7b sends a carried coupon's line shares on a fractional sale at 16", () => 
 it.each([false, true])('E7c refuses a fractional coupon sale at cap 15 (carried: %s)', carried => {
   const order = sale({ coupon: true });
   refuses(carried ? { ...order, coupons: order.coupons!.map(coupon => ({ ...coupon, carried: true as const })) } : order, 15);
+});
+
+it('E7d accepts a store-priced coupon with line shares at 16 on a /tally/v1 server', () => {
+  const order = sale({ coupon: true });
+  const sent = envelope(order, 16);
+  const { lineId, discountMinor, discountTaxMinor } = order.coupons![0].lines![0];
+  expect(sent.version).toBe(16);
+  expect(sent.payload.coupons![0].lines).toEqual([{ clientLineId: lineId, discountMinor, discountTaxMinor }]);
+  expect(precheckCommand(sent, supported)).toBeUndefined();
 });
 
 const virtual = { virtual: true } as const;
