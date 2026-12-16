@@ -1,5 +1,11 @@
 # @tallyui/database
 
+## 6.37.0
+
+### Patch Changes
+
+- @tallyui/core@6.37.0
+
 ## 6.36.0
 
 ### Patch Changes
