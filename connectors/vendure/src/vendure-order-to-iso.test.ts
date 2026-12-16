@@ -130,6 +130,42 @@ it('C2: converts every payment and every refund regardless of state', () => {
     .toEqual([[3, 6, 0, 0], [1, 0, 1, 0], [2, 2, 0, 0]]);
 });
 
+it('C3: converts every other money field', () => {
+  const order = {
+    ...yen,
+    payments: [{
+      ...yen.payments![0],
+      refunds: [{ ...yen.payments![0].refunds[0], adjustment: -150 }, ...yen.payments![0].refunds.slice(1)],
+    }, ...yen.payments!.slice(1)],
+  };
+  const iso = vendureOrderToIso(order, 2);
+  expect(iso.lines[0].proratedUnitPrice).toBe(5);
+  expect(iso.lines[0].proratedUnitPriceWithTax).toBe(5);
+  expect(iso.lines[0].unitPriceWithTax).toBe(7);
+  expect(iso.lines[0].discountedLinePrice).toBe(10);
+  expect(iso.lines[0].discountedLinePriceWithTax).toBe(12);
+  expect(iso.lines[0].discounts[0].amountWithTax).toBe(-2);
+  expect(iso.shippingLines[0].price).toBe(2);
+  expect(iso.shippingLines[0].priceWithTax).toBe(2);
+  expect(iso.subTotal).toBe(13);
+  expect(iso.subTotalWithTax).toBe(15);
+  expect(iso.shipping).toBe(1);
+  expect(iso.shippingWithTax).toBe(1);
+  expect(iso.taxSummary[0].taxBase).toBe(11);
+  expect(iso.taxSummary[1].taxBase).toBe(4);
+  expect(iso.discounts[0].amount).toBe(-4);
+  expect(iso.discounts[0].amountWithTax).toBe(-5);
+  expect(iso.payments![0].refunds[0].adjustment).toBe(-2);
+});
+
+it('C4: multiplies when the store keeps fewer digits than the currency', () => {
+  const iso = vendureOrderToIso({ ...fixture, currencyCode: 'KWD' }, 2);
+  expect(iso.lines[0].unitPrice).toBe(6000);
+  expect(iso.lines[0].discounts[0].amount).toBe(-2000);
+  expect(iso.total).toBe(15000);
+  expect(iso.payments![0].refunds[0].total).toBe(6000);
+});
+
 it('S1: converts only summary totals without adding detail keys', () => {
   const { id, code, state, orderPlacedAt, updatedAt, totalQuantity, total, totalWithTax, customer } = fixture;
   const { tallyPayments: _payments, tallySnapshot: _snapshot, tallyShipping: _shipping, ...customFields } = fixture.customFields!;
