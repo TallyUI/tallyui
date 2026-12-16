@@ -1,5 +1,18 @@
 # @tallyui/components
 
+## 6.39.0
+
+### Patch Changes
+
+- 62bf57e: An admin-rejected sale no longer offers cancel, pay the rest or reverse on the store, no longer shows the 'left on the store' line, and can be marked handled (#2447). `adminRejected` is exported from `@tallyui/pos`.
+- 47e742b: In tiles mode, a `query` that arrives in the same update as a category change (a saved filter that sets both) keeps the category open; a query on its own still leaves it.
+- Updated dependencies [62bf57e]
+- Updated dependencies [650261a]
+  - @tallyui/pos@6.39.0
+  - @tallyui/core@6.39.0
+  - @tallyui/primitives@6.39.0
+  - @tallyui/theme@6.39.0
+
 ## 6.38.0
 
 ### Patch Changes

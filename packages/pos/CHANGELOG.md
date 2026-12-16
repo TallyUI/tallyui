@@ -1,5 +1,16 @@
 # @tallyui/pos
 
+## 6.39.0
+
+### Minor Changes
+
+- 650261a: A sale with a part quantity can take coupons: `finalizeOrder` no longer refuses it (`PART_QUANTITY_COUPONS` is kept but deprecated), the till sends it at order.create 16 with its coupons, and the WooCommerce transport sends each line's price as the unit price less its per-unit cut, rounded to six places, halves away from zero. A sold line's price never goes below 0, a return line's price is not floored at 0, and an exclusive sold line discounted past its gross is refused as `invalid_payload`.
+
+### Patch Changes
+
+- 62bf57e: An admin-rejected sale no longer offers cancel, pay the rest or reverse on the store, no longer shows the 'left on the store' line, and can be marked handled (#2447). `adminRejected` is exported from `@tallyui/pos`.
+  - @tallyui/core@6.39.0
+
 ## 6.38.0
 
 ### Patch Changes
