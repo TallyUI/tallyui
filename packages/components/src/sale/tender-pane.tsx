@@ -313,14 +313,18 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
   }, [approvals, stage.kind, sale, taken]);
   const offered = offeredMethods(methods, drivers);
   const driverOf = (descriptor: PaymentMethodDescriptor | null) => drivers ? driverForMethod(drivers, descriptor) : undefined;
-  const blockedOf = offered.map((tile) => ({ tile, key: unavailableKey(driverOf(tile)) }));
-  const choosable = blockedOf.flatMap(({ tile, key }) => key === null ? [tile] : []);
-  const unavailable = blockedOf.flatMap(({ tile, key }) => key === null ? [] : [{ tile, key }]);
+  const blockedOf = offered.map((tile) => {
+    if (tile.unavailable) return { tile, reason: tile.unavailable.message };
+    const key = unavailableKey(driverOf(tile));
+    return { tile, reason: key === null ? null : t(key, { title: tile.title }) };
+  });
+  const choosable = blockedOf.flatMap(({ tile, reason }) => reason === null ? [tile] : []);
+  const unavailable = blockedOf.flatMap(({ tile, reason }) => reason === null ? [] : [{ tile, reason }]);
   // The till's own voids read manual methods only: sale.voidTender cannot give back what a reader charged.
   const tillMethods = offeredMethods(methods);
   // The pay-back plan and its method title read the sale's list, the one line removal and finalize use.
   const planMethods = sale.paymentMethods;
-  const descriptorOf = (id: string) => offered.find((method) => method.id === id);
+  const descriptorOf = (id: string) => offered.find((method) => method.id === id && !method.unavailable);
   const method = state.methodId ? descriptorOf(state.methodId) ?? null : null;
   // A device method collects on its provider's reader (collectTerminalLeg); Send waits for a connected reader.
   const driver = driverOf(method);
@@ -388,8 +392,8 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
   const settleLimit = ((!partPick && sale.capabilities?.cashRounding === true && figures.roundingMinor !== 0) || (promoted && pickTarget !== balance))
     && (order.cashRoundings ?? []).length > CASH_PICK_ENTRIES_MAX
     && !(zeroDue && lastCounted !== undefined && (order.cashRoundings ?? []).some((e) => e.paymentId === lastCounted.id));
-  // With no other method, a cash-only store frees an entry by voiding its latest rounded cash leg, which no later cash leg's entry blocks; a device method offered with its driver is another way.
-  const otherWay = offered.some((m) => !(wireMethodOf(m) === 'cash' && m.defaults.rounding));
+  // With no other method, a cash-only store frees an entry by voiding its latest rounded cash leg, which no later cash leg's entry blocks; a device method offered with its driver is another way; a method marked `unavailable` is not.
+  const otherWay = offered.some((m) => !m.unavailable && !(wireMethodOf(m) === 'cash' && m.defaults.rounding));
   const lastRounded = order.payments.filter(countsTowardPaid).filter((leg) => leg.method === 'cash' && (order.cashRoundings ?? []).some((e) => e.paymentId === leg.id)).at(-1);
   const entryChange = zeroDue ? 0 : partPick ? changeMinor(figures.entryMinor, figures.appliedMinor, givesChange)
     : changeMinor(figures.entryMinor, Math.min(figures.appliedMinor, Math.max(0, balance - inMotionMinor(order.payments)) + figures.roundingMinor), givesChange);
@@ -637,11 +641,11 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
             : t('pos_checkout.not_available_right_now_n', { n: unavailable.length })}</Text>
           <View style={unavailableOpen ? { transform: [{ rotate: '180deg' }] } : undefined}><ChevronDownIcon size={16} className="text-muted-foreground" /></View>
         </Pressable>
-        {unavailableOpen && unavailable.map(({ tile, key }) => {
+        {unavailableOpen && unavailable.map(({ tile, reason }) => {
           const Icon = tile.kind === 'cash' ? BanknoteIcon : CreditCardIcon;
           return <View key={tile.id} testID={`tender-unavailable-${tile.id}`} className="flex-row items-center gap-2 rounded-md bg-muted p-2">
             <Icon size={20} /><Text className="text-sm text-foreground">{tile.title}</Text>
-            <Text testID={`tender-unavailable-${tile.id}-reason`} className="flex-1 text-sm text-muted-foreground">{t(key, { title: tile.title })}</Text>
+            <Text testID={`tender-unavailable-${tile.id}-reason`} className="flex-1 text-sm text-muted-foreground">{reason}</Text>
           </View>;
         })}
       </> : null}

@@ -1283,6 +1283,14 @@ it('PK17: at 16 entries on a cash-only store whose cash cannot be voided the hin
   expect(text('tender-entry-hint')).toBe(settleLimitParkCopy(500));
 });
 
+it('PK17b: an unavailable method is not another way: the hint says to void the latest cash payment', async () => {
+  const methods = [...cashOnly, { ...card, unavailable: { message: 'Card machine is offline' } }];
+  await sixteenEntries(501, 500, 1003, methods);
+  press('tender-method-cash');
+  expect(disabled('tender-take')).toBe(true);
+  expect(text('tender-entry-hint')).toBe(settleLimitVoidCopy(500));
+});
+
 const cashAndTillCash = [...cashOnly, { ...cash, id: 'till-cash', capabilities: { ...cash.capabilities, void: false }, defaults: { ...cash.defaults, rounding: five } }];
 it('PK18: at 16 entries on a cash-only store a later plain cash part payment is not the leg the hint means', async () => {
   await sixteenEntries(501, 500, 1003, cashAndTillCash);
