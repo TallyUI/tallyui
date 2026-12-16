@@ -189,9 +189,15 @@ describe('ClosurePanel', () => {
 
   it('L5: names the changed tender without repeating unchanged cash figures', () => {
     setup(state({ ...closure, corrections: [reversedRefund] }));
-    expect(text('settled')).toBe('Card settled after a late sale, refund, movement or recount. Cash is as recorded.');
+    expect(text('settled')).toBe('Card settled after a late sale, refund or movement. Cash is as recorded.');
     expect(text('settled')).not.toContain(money(9500));
     expect(text('settled')).not.toContain(money(10000));
+  });
+
+  it('L6: keeps the recount notice when only card changes', () => {
+    setup(state({ ...closure, corrections: [recount(1, { cash: 9500, card: 4000 })] }));
+    expect(text('settled')).toMatch(/after 1 recount\.$/);
+    expect(text('settled')).not.toContain('Cash is as recorded');
   });
 
   it('offers Recount only with onRecount, disabled offline', () => {

@@ -148,7 +148,7 @@
 	"closure_panel.settled_late": "Recorded {recorded} · {result}. Settled at {settled} after a late sale, refund or movement.",
 	"closure_panel.settled_recounts_one": "Recorded {recorded} · {result}. Settled at {settled} after {count} recount.",
 	"closure_panel.settled_recounts_other": "Recorded {recorded} · {result}. Settled at {settled} after {count} recounts.",
-	"closure_panel.settled_tenders": "{tenders} settled after a late sale, refund, movement or recount. Cash is as recorded.",
+	"closure_panel.settled_tenders": "{tenders} settled after a late sale, refund or movement. Cash is as recorded.",
 	"closure_panel.title": "Closure #{number}",
 	"closure_panel.title_empty": "Closure",
 	"closure_panel.variance_eyebrow": "Variance · {word}",

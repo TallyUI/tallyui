@@ -53,13 +53,13 @@ export function ClosurePanel({ state, currency, online, onRecount, onPrint, onCl
 
   let notice: string | undefined;
   const touchedTenders = [...new Set(Array.from(settled?.touched ?? [], key => key.slice(key.indexOf('.') + 1)))];
-  if (touchedTenders.length > 0 && !touchedTenders.includes('cash')) {
+  const recounts = corrections.filter((correction) => correction.type === 'recount').length;
+  if (touchedTenders.length > 0 && !touchedTenders.includes('cash') && recounts === 0) {
     notice = t('closure_panel.settled_tenders', { tenders: touchedTenders.map(tender => tenderText(tender, t)).join(', ') });
   } else if (closure && settled && settled.touched.size > 0) {
     const recorded = closure.counted?.cash ?? 0;
     const recordedVariance = closure.variance?.cash ?? countVariance(recorded, closure.expected?.cash ?? 0);
     const result = varianceText(recordedVariance, digits, formatMajor, (key) => varianceWord(key, t));
-    const recounts = corrections.filter((correction) => correction.type === 'recount').length;
     notice = recounts > 0
       ? t('closure_panel.settled_recounts', { count: recounts, recorded: money(recorded), result, settled: money(settled.counted.cash ?? 0) })
       : t('closure_panel.settled_late', { recorded: money(recorded), result, settled: money(settled.counted.cash ?? 0) });
