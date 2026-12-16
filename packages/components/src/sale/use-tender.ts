@@ -9,7 +9,7 @@ export type TenderPicker = { picked: Readonly<Record<string, number>>; paid: Rea
 
 /** The offered method `startTender`'s wire method opens on: that id when offered, else the first offered method recording it, else the method itself. */
 export function openingMethodId(method: string, methods?: PaymentMethodDescriptor[]): string {
-  const offered = offeredMethods(methods);
+  const offered = offeredMethods(methods).filter((descriptor) => !descriptor.unavailable);
   if (offered.some(({ id }) => id === method)) return method;
   return offered.find((descriptor) => wireMethodOf(descriptor) === method)?.id ?? method;
 }

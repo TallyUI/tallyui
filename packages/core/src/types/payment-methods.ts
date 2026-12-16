@@ -76,6 +76,8 @@ export interface PaymentMethodDescriptor {
     /** Whether taking the payment opens the cash drawer. */
     openDrawer: boolean;
   };
+  /** Set when the store offers the method but it cannot be used right now. `message` is the connector's own one-line reason, shown to the cashier as given. Absent: the method is usable. */
+  unavailable?: { message: string };
 }
 
 /** The descriptor of one of today's two wire methods: its `id` is the `PaymentMethodKind`. */
