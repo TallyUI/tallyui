@@ -1,5 +1,14 @@
 # @tallyui/components
 
+## 6.34.1
+
+### Patch Changes
+
+- @tallyui/core@6.34.1
+- @tallyui/pos@6.34.1
+- @tallyui/primitives@6.34.1
+- @tallyui/theme@6.34.1
+
 ## 6.34.0
 
 ### Patch Changes
