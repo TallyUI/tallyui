@@ -181,6 +181,48 @@ it('HL15: a throw then two busy refusals leave the live sale held', async () => 
   expect(leg.captureBarred).toBeUndefined();
 });
 
+it("HL16: a second collect on the same sale never reuses the held leg's id", async () => {
+  const { result, legId } = await heldSale('pi_16');
+  const held = { ...result.current.order.payments[0] };
+  const driver = heldDriver();
+  const second = await act(() => collectTerminalLeg({ ...input, driver, amountMinor: 500, sale: result.current }));
+  expect(second.legId).toEqual(expect.any(String));
+  expect(second.legId).not.toBe(legId);
+  expect(driver.collect).toHaveBeenCalledWith(expect.objectContaining({ legId: second.legId }));
+  expect(held.status).toBe('pending');
+  expect(result.current.order.payments.find(payment => payment.id === legId)).toEqual(held);
+});
+
+it('HL17: after park and resume, the restored held leg is only ever checked, never collected', async () => {
+  const { result: original, legId } = await heldSale();
+  act(() => original.current.cancelTender());
+  expect(original.current.stage.kind).toBe('cart');
+  expect(await act(() => original.current.park())).toBeNull();
+  const draftId = (await db.pos_drafts.findOne().exec(true)).primary;
+  cleanup();
+
+  const { result } = renderSale();
+  expect(await act(() => result.current.resume(draftId))).toBeNull();
+  const [leg] = result.current.order.payments;
+  expect(leg).toMatchObject({ id: legId, status: 'pending' });
+  expect(leg.paymentIntentId).toBeUndefined();
+
+  const client = { collect: vi.fn().mockResolvedValue({ ok: false, code: 'stripe_refused', retryable: false }), status: vi.fn(), cancel: vi.fn() };
+  const driver = createServerTerminalDriver({ provider: 'stripe_terminal', client, pollMs: 0 });
+  await driver.connect!({ id: 'tmr_1', label: 'Front', transport: 'network' }, null);
+  const checked = await act(() => settleTerminalLeg({ ...input, driver, leg, sale: result.current }));
+  expect(checked.outcome).toBe('held');
+  expect(result.current.order.payments[0]).toMatchObject({ id: legId, status: 'pending' });
+  expect(client.collect).not.toHaveBeenCalled();
+
+  await act(() => collectTerminalLeg({ ...input, driver, amountMinor: 500, sale: result.current }));
+  expect(client.collect).toHaveBeenCalled();
+  for (const [request] of client.collect.mock.calls) {
+    expect(request.clientPaymentId).toEqual(expect.any(String));
+    expect(request.clientPaymentId).not.toBe(legId);
+  }
+});
+
 it('W1 checks the current capture bar before the sale rerenders', async () => {
   const { result, driver, legId } = await heldSale('pi_1');
   expect(result.current.order.payments[0].captureBarred).toBeUndefined();
