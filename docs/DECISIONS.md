@@ -8197,7 +8197,7 @@ interface OrderCreatePayload {
   - An unreadable draft was always discardable.
 - **Decision.**
   1. **A3, written down here.** A parked sale holding a payment in motion (a held or authorized card leg) cannot be discarded (`PARKED_PAYMENT_IN_MOTION`), with or without an approval.
-  2. **Plain discard refuses money.** On both paths, a draft that holds taken legs (`parkedTakenLegs`), or whose data cannot be read, refuses with `PARKED_DISCARD_NEEDS_APPROVAL`. A draft with no money discards as before.
+  2. **Plain discard refuses money.** On both paths, a draft that holds taken legs (the ones `parkedTakenLegs` counts on the Z), or whose data or payments cannot be read, refuses with `PARKED_DISCARD_NEEDS_APPROVAL`. A draft with no money discards as before. "No money" follows the count: a captured leg with no `sessionId` (from before S3) or one marked `reopened` counts on no Z, so it needs no approval.
   3. **The approved discard is a tombstone, not a delete.**
      - `useParkedSales().discardWithApproval(id, { sessionId, approvedBy, approvedByName?, reason? })` stamps `discarded: { at, sessionId, approvedBy, approvedByName?, reason? }` as a top-level key of the draft's `data` JSON, as T10's `parkedBy` is.
      - An unreadable draft is wrapped as `{ discarded, raw }`, with `raw` kept byte for byte.
