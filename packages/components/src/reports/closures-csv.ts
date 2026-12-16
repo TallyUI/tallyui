@@ -17,6 +17,7 @@ export function closuresCsv(rows: readonly ClosureRow[], options: { currency: st
       options.storeName || closure.storeId || '', closure.openedAt, closure.closedAt, row.closerName || 'Cashier',
       ...tenders.flatMap(tender => {
         const expected = figures?.expected[tender], counted = figures?.counted[tender];
+        if (tender !== 'cash' && counted === undefined) return [expected === undefined ? '' : decimal(expected), '', ''];
         const result = figures?.variance[tender] ?? (expected === undefined ? null : (counted ?? 0) - expected);
         return [expected === undefined ? '' : decimal(expected),
           counted === undefined && expected === undefined ? '' : decimal(counted ?? 0),

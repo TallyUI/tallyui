@@ -34,6 +34,29 @@ describe('closuresCsv', () => {
     expect(closuresCsv([onlyExpected], options)).toContain('"10.00","0.00","10.00 short",""');
   });
 
+  const uncountedCard = { ...row.closure, expected: { cash: 1000, card: 500 }, counted: { cash: 1000 } };
+
+  it.each([undefined, { cash: 0, card: -500 }])('leaves uncounted card cells empty with variance %j', variance => {
+    const closure = { ...uncountedCard, variance };
+    const [header, cells] = closuresCsv([{ ...row, closure }], options).split('\r\n').map(line => line.split(','));
+    expect(cells[header.indexOf('"Expected (card)"')]).toBe('"5.00"');
+    expect(cells[header.indexOf('"Counted (card)"')]).toBe('""');
+    expect(cells[header.indexOf('"Variance (card)"')]).toBe('""');
+    expect(cells[header.indexOf('"Counted (cash)"')]).toBe('"10.00"');
+    expect(cells[header.indexOf('"Variance (cash)"')]).toBe('"0.00 Exact"');
+  });
+
+  it('updates expected card after a late sale without exporting a count or variance', () => {
+    const closure = { ...uncountedCard, corrections: [{
+      id: 1, type: 'late_sale' as const, created_at: '2026-12-02T09:00:00Z', actor: { id: 'a', name: 'Ana' },
+      approver: null, reason: 'Late card sale', figures: { expected_delta: { card: 200 } },
+    }] };
+    const [header, cells] = closuresCsv([{ ...row, closure }], options).split('\r\n').map(line => line.split(','));
+    expect(cells[header.indexOf('"Expected (card)"')]).toBe('"7.00"');
+    expect(cells[header.indexOf('"Counted (card)"')]).toBe('""');
+    expect(cells[header.indexOf('"Variance (card)"')]).toBe('""');
+  });
+
   it("exports a recounted closure's SETTLED figures and keeps Corrected", () => {
     const recounted = { ...row, closure: { ...row.closure, variance: { cash: -25 }, corrections: [{
       id: 1, type: 'recount' as const, created_at: '2026-12-02T09:00:00Z', actor: { id: 'a', name: 'Ana' },
