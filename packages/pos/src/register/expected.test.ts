@@ -49,6 +49,11 @@ describe('countEachSaleOnce (U3 a)', () => {
     expect(countEachSaleOnce({ ...input, currency: 'eur', orders: [], drafts })).toMatchObject({ drafts, otherCurrencyDrafts: [] });
   });
 
+  it('C2b: a draft currency in lower case counts in the session currency', () => {
+    const drafts = [parked('eur')];
+    expect(countEachSaleOnce({ ...input, currency: 'EUR', orders: [], drafts })).toMatchObject({ drafts, otherCurrencyDrafts: [] });
+  });
+
   it('C3: without a currency every draft counts as before', () => {
     const drafts = [parked('USD')];
     expect(countEachSaleOnce({ ...input, orders: [], drafts })).toMatchObject({ drafts, otherCurrencyDrafts: [] });
