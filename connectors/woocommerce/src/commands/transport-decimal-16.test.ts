@@ -103,6 +103,43 @@ describe('Woo order.create 16', () => {
       meta_data: [{ key: '_woocommerce_pos_data', value: '{"price":"3.33","regular_price":"3.33"}' }] });
   });
 
+  it.each([
+    ['W6', undefined, '{"price":"0.00","regular_price":"0.00"}'],
+    ['W7', 333, '{"price":"0.00","regular_price":"3.33"}'],
+  ] as const)('%s: a fully discounted part quantity posts a zero price with a coupon', async (_row, regular, meta) => {
+    const { calls, transport } = store({ total: '0.00' });
+    const envelope = order(1.5, 333, 0, 0, 500);
+    if (regular !== undefined) envelope.payload.lines[0].regularUnitPriceMinor = regular;
+    envelope.payload.coupons = [{ code: 'ten', couponId: '303', discountMinor: 50, discountTaxMinor: 5 }];
+    expect(await transport.send([envelope])).toMatchObject({ kind: 'results', results: [{ status: 'applied' }] });
+    expect(calls.find(call => call.path === 'push/orders')?.body.payload.line_items[0]).toEqual({ product_id: 80, quantity: 1.5, subtotal: '0.00', total: '0.00',
+      meta_data: [{ key: '_woocommerce_pos_data', value: meta }] });
+  });
+
+  it('W8: a fully discounted inclusive part quantity posts a zero price with a coupon', async () => {
+    const { calls, transport } = store({ total: '0.00' });
+    const envelope = order(1.5, 333, 0, 0, 500);
+    envelope.payload.pricesIncludeTax = true;
+    envelope.payload.coupons = [{ code: 'ten', couponId: '303', discountMinor: 50, discountTaxMinor: 5 }];
+    const local = { lines: [{ id: uuid(4), netMicros: '0', discountMinor: 500, taxLines: [{ rateId: 1, compound: false, ratePpm: 100000 }] }] };
+    expect(await transport.send([envelope], { local: { orders: new Map([[envelope.id, local]]) } })).toMatchObject({ kind: 'results', results: [{ status: 'applied' }] });
+    const meta = calls.find(call => call.path === 'push/orders')?.body.payload.line_items[0].meta_data[0];
+    expect(meta.key).toBe('_woocommerce_pos_data');
+    expect(meta.value).toContain('"price":"0.00"');
+    expect(meta.value).not.toContain('-');
+  });
+
+  it('W9: an inclusive coupon line with a non-integer minor price is rejected before push', async () => {
+    const { calls, transport } = store();
+    const envelope = order(2, 3.5);
+    envelope.payload.pricesIncludeTax = true;
+    envelope.payload.coupons = [{ code: 'ten', couponId: '303', discountMinor: 50, discountTaxMinor: 5 }];
+    const local = { lines: [{ id: uuid(4), netMicros: '700000000', discountMinor: 0, taxLines: [{ rateId: 1, compound: false, ratePpm: 100000 }] }] };
+    expect(await transport.send([envelope], { local: { orders: new Map([[envelope.id, local]]) } })).toMatchObject({ kind: 'results', results: [{ status: 'rejected',
+      error: { code: 'invalid_payload', message: `Line ${uuid(4)} has an amount out of range.` } }] });
+    expect(calls.some(call => call.path === 'push/orders')).toBe(false);
+  });
+
   it.each(['chk_1', undefined])('T7: a sale with check id %s is applied without sending it', async (cashierCheckId) => {
     const { calls, transport } = store();
     const envelope = order();

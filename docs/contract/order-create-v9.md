@@ -80,7 +80,7 @@ server's stored total equals the payload's `totalMinor`.
 - A whole-number WooCommerce order never goes at 9: its replay coupons have no `lines` (see "When the till sends 9").
 - A WooCommerce order with a part quantity goes at 16 with code-only coupons, without `lines`. Its transport posts the codes and the store recomputes them. This is the WooCommerce transport's rule, not a `/tally/v1` exception: `precheckCommand` still refuses a coupon without `lines` at 9 and above, 16 included.
 - The WooCommerce connector posts `coupon_lines` and lets WooCommerce apply them. On a tax-inclusive line it posts the
-  WooCommerce net of the line's pre-coupon gross (`unitPriceMinor × quantity − discountMinor`), worked out from the
+  WooCommerce net of the line's pre-coupon gross (`lineGrossMinor(unitPriceMinor, quantity) − discountMinor`: the line gross rounded once, ADR-091), worked out from the
   line's stored rates, never the stored `netMicros`.
 - Since 3.20.1 the matrix test (`packages/integration-tests/src/woo-inclusive-coupon-matrix.test.ts`) checks this
   against real WooCommerce orders.

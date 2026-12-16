@@ -240,7 +240,8 @@ function createEnvelope(order: PosOrder, deviceId: string, attempt: number, opti
   // fact goes at 15 only when its facts go too, so an order sent at 15 always carried them. Otherwise the id is not sent.
   const checkSent = order.cashierCheckId !== undefined && cap !== undefined && cap >= CASHIER_CHECK_ID_ORDER_CREATE_VERSION
     && base >= 4 && (!redeemable.length || couponLines) && (factLines.length === 0 || factsSent);
-  // A fractional sale goes at 16 with its stored quantities, facts and coupons, and with figures. Never round it to fit.
+  // A fractional sale goes at 16 with its stored quantities and figures; its coupons go with lines, or code-only on WooCommerce
+  // (whose replay coupons carry no lines, so its custom lines' facts do not go). Never round it to fit.
   if (fractional && base < 4) {
     throw new UnsupportedOrderVersionError(DECIMAL_QUANTITY_ORDER_CREATE_VERSION, cap ?? base);
   }

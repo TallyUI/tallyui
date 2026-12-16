@@ -189,14 +189,23 @@ export function toWooOrderPayload(envelope: OrderCreateEnvelope, local?: WooLoca
       const discount = !inclusive ? line.discountMinor ?? 0
         : stored?.discountMinor ?? ((line.discountMinor ?? 0) > 0 ? undefined : 0);
       if (discount === undefined) return { error: { code: 'unsupported_tax_mode', message: "Tax-inclusive prices need the till's WooCommerce tax figures; update the till." } };
-      const qMicros = BigInt(Math.round(line.quantity * 1e6)), minor = BigInt(lineGrossMinor(line.unitPriceMinor, line.quantity)) - BigInt(discount);
+      let qMicros: bigint, minor: bigint;
+      try {
+        qMicros = BigInt(Math.round(line.quantity * 1e6));
+        minor = BigInt(lineGrossMinor(line.unitPriceMinor, line.quantity)) - BigInt(discount);
+      } catch (error) {
+        if (!(error instanceof RangeError)) throw error;
+        return { error: { code: 'invalid_payload', message: `Line ${line.clientLineId} has an amount out of range.` } };
+      }
       if (inclusive) {
         const net = inclusiveNet(preCouponNetMicros(minor, digits, stored), line.clientLineId);
         if (typeof net !== 'string') return net;
         subtotal = total = net;
       }
       // Use unit price less the per-unit cut: 0.7 × 3.33 rounds to 2.33, but 2.33 / 0.7 = 3.328571 reads as on sale below 3.33, so WCPOS would refuse an exclude_sale_items coupon.
-      const numerator = BigInt(line.unitPriceMinor) * qMicros - BigInt(discount) * 1000000n;
+      // A discount up to the rounded gross can pass the exact unit price × q on a part quantity: the price floors at 0, never a negative string.
+      const raw = BigInt(line.unitPriceMinor) * qMicros - BigInt(discount) * 1000000n;
+      const numerator = raw < 0n ? 0n : raw;
       const divisor = qMicros * 10n ** BigInt(digits), micros = (numerator * 1000000n * 2n + divisor) / (divisor * 2n);
       price = numerator % qMicros === 0n ? major(Number(numerator / qMicros))
         : `${micros / 1000000n}.${(micros % 1000000n).toString().padStart(6, '0')}`;
