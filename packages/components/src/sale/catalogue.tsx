@@ -172,7 +172,7 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
   items?: Doc[];
   /** Sets the search from outside, e.g. a saved filter button that carries a search, or a scanned code the app caught outside the box.
    * When it changes to a value that is not an echo of `onQueryChange`, the box shows it and the search filters by it at once (no
-   * debounce, a pending keystroke dropped, no `onQueryChange` call). A non-empty value leaves an open category level, as typing does, unless it arrives in the same update as a category change (a saved filter that sets both keeps the category open).
+   * debounce, a pending keystroke dropped, no `onQueryChange` call). A non-empty value leaves an open category level, as typing does, unless it arrives in the same render as a category change (a saved filter that sets both keeps the category open). A host that keeps the category and the search in separate stores, so that they reach Catalogue in two renders, gets the category first and then the search, which leaves the level. Setting the category that is already open is not a change, so a search set with it leaves the level.
    * An echo is a value Catalogue reported and the prop has not yet passed back. Echoes must arrive in report order, as a React state
    * setter delivers them: a host that reorders them, or skips some (useDeferredValue, startTransition), can have an outside set taken
    * for an echo. A report equal to the prop while nothing is in flight expects no echo, and without `onQueryChange` nothing is
