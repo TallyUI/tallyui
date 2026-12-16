@@ -1,5 +1,15 @@
 # @tallyui/connector-vendure
 
+## 6.38.0
+
+### Minor Changes
+
+- 47933f6: `vendureOrderToIso(order, moneyPrecision)` converts an Admin API order's money from the store's units to ISO minor units, with the same rounding as `toVendureStoreOrder`, so a screen that reads the raw order shows the receipt's figures.
+
+### Patch Changes
+
+- @tallyui/core@6.38.0
+
 ## 6.37.0
 
 ### Patch Changes
