@@ -17,24 +17,55 @@ describe('countEachSaleOnce (U3 a)', () => {
   });
 
   it('E2: a stored order drops the live legs and roundings', () => {
-    expect(countEachSaleOnce({ ...input, liveSaleId: saleId })).toEqual({ drafts: [], liveLegs: [], liveRoundings: [] });
+    expect(countEachSaleOnce({ ...input, liveSaleId: saleId })).toEqual({ drafts: [], otherCurrencyDrafts: [], liveLegs: [], liveRoundings: [] });
   });
 
   it('E3: the live sale drops its draft', () => {
-    expect(countEachSaleOnce({ ...input, orders: [], liveSaleId: saleId })).toEqual({ drafts: [], liveLegs: input.liveLegs, liveRoundings: input.liveRoundings });
+    expect(countEachSaleOnce({ ...input, orders: [], liveSaleId: saleId })).toEqual({ drafts: [], otherCurrencyDrafts: [], liveLegs: input.liveLegs, liveRoundings: input.liveRoundings });
   });
 
   it('E4: while saving, no live id claims the draft', () => {
-    expect(countEachSaleOnce({ ...input, orders: [], liveLegs: [], liveRoundings: [] })).toEqual({ drafts: input.drafts, liveLegs: [], liveRoundings: [] });
+    expect(countEachSaleOnce({ ...input, orders: [], liveLegs: [], liveRoundings: [] })).toEqual({ drafts: input.drafts, otherCurrencyDrafts: [], liveLegs: [], liveRoundings: [] });
   });
 
   it('E5: another session’s order drops neither a draft nor a live sale', () => {
     const orders = [{ sessionId: 'elsewhere', saleId }, { sessionId: 'elsewhere', saleId: 'live' }];
-    expect(countEachSaleOnce({ ...input, orders, liveSaleId: 'live' })).toEqual({ drafts: input.drafts, liveLegs: input.liveLegs, liveRoundings: input.liveRoundings });
+    expect(countEachSaleOnce({ ...input, orders, liveSaleId: 'live' })).toEqual({ drafts: input.drafts, otherCurrencyDrafts: [], liveLegs: input.liveLegs, liveRoundings: input.liveRoundings });
   });
 
   it('E6: a stored order without a sale id drops nothing', () => {
-    expect(countEachSaleOnce({ ...input, orders: [{ sessionId }], liveSaleId: 'live' })).toEqual({ drafts: input.drafts, liveLegs: input.liveLegs, liveRoundings: input.liveRoundings });
+    expect(countEachSaleOnce({ ...input, orders: [{ sessionId }], liveSaleId: 'live' })).toEqual({ drafts: input.drafts, otherCurrencyDrafts: [], liveLegs: input.liveLegs, liveRoundings: input.liveRoundings });
+  });
+
+  const parked = (currency?: string) => ({ id: saleId, data: JSON.stringify({ currency, payments: [{ id: 'leg', method: 'cash', amountMinor: 500, sessionId }] }) });
+
+  it('C1: a draft in another currency is set aside', () => {
+    const drafts = [parked('USD')];
+    expect(countEachSaleOnce({ ...input, currency: 'EUR', orders: [], drafts })).toMatchObject({ drafts: [], otherCurrencyDrafts: drafts });
+  });
+
+  it('C2: currency compares case-insensitively', () => {
+    const drafts = [parked('EUR')];
+    expect(countEachSaleOnce({ ...input, currency: 'eur', orders: [], drafts })).toMatchObject({ drafts, otherCurrencyDrafts: [] });
+  });
+
+  it('C2b: a draft currency in lower case counts in the session currency', () => {
+    const drafts = [parked('eur')];
+    expect(countEachSaleOnce({ ...input, currency: 'EUR', orders: [], drafts })).toMatchObject({ drafts, otherCurrencyDrafts: [] });
+  });
+
+  it('C3: without a currency every draft counts as before', () => {
+    const drafts = [parked('USD')];
+    expect(countEachSaleOnce({ ...input, orders: [], drafts })).toMatchObject({ drafts, otherCurrencyDrafts: [] });
+  });
+
+  it('C4: a draft with no readable currency counts as before', () => {
+    const drafts = [{ id: 'broken', data: 'not JSON' }, parked()];
+    expect(countEachSaleOnce({ ...input, currency: 'EUR', orders: [], drafts })).toMatchObject({ drafts, otherCurrencyDrafts: [] });
+  });
+
+  it('C5: the sale-id rule applies before the currency rule', () => {
+    expect(countEachSaleOnce({ ...input, currency: 'EUR', drafts: [parked('USD')] })).toMatchObject({ drafts: [], otherCurrencyDrafts: [] });
   });
 });
 

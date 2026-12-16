@@ -125,6 +125,7 @@ reports no session rather than throwing.
 - `drafts` (required) — the sale's `order_drafts` collection, or `null` if
   the app never parks a sale. A parked sale's taken legs count on the Z of
   the session that took them.
+- `currency` (optional) — pass the session currency from the host. A parked sale in another currency stays off the tender sums; the Z lists its legs taken in this session by currency and method in `breakdowns.other_currency_parked`.
 - `liveSale` (required) — a getter returning `{ takenLegs, saving, cashRoundings, saleId }`
   (`sale.registerView()`), or `null` if the app has no live sale. A leg still
   in the cart (after `cancelTender`, say) then counts on its session's Z.

@@ -10,7 +10,7 @@
  * A refund's ownPaymentMinor (#1914), the store's own payment refunded outside the till, is never a tender and never counted.
  */
 import { type CommandError, legMethodId } from '@tallyui/core';
-import { parkedTakenLegs } from '../order/order-drafts';
+import { parkedCurrency, parkedTakenLegs } from '../order/order-drafts';
 import type { CashRounding, Payment } from '../order/types';
 import { sentPayments } from '../pos-order/pay-back';
 import { countedTillPayments, paymentsToCheck } from '../pos-order/till-payments';
@@ -21,22 +21,31 @@ import type { PosRefund } from '../refund/pos-refund';
  * One sale counts once (U3 (a), Front desk 2026-12-16): its stored order first, then the live sale, then its draft.
  * The sale id joins them: a stored order's `saleId`, the live sale's id and a draft document's `id`. Only stored orders
  * bound to `sessionId` with a string `saleId` take precedence. A draft or a live sale without an id counts as before.
+ * Per the 16 Dec ruling, a parked sale in another currency stays off the session's tender sums.
  */
 export function countEachSaleOnce<D extends { id?: string; data?: unknown }>(input: {
   sessionId: string;
+  currency?: string;
   orders: readonly Pick<PosOrder, 'saleId' | 'sessionId'>[];
   drafts: readonly D[];
   liveSaleId?: string;
   liveLegs: readonly Payment[];
   liveRoundings: readonly CashRounding[];
-}): { drafts: D[]; liveLegs: Payment[]; liveRoundings: CashRounding[] } {
+}): { drafts: D[]; otherCurrencyDrafts: D[]; liveLegs: Payment[]; liveRoundings: CashRounding[] } {
   const stored = new Set<string>();
   for (const order of input.orders) {
     if (order.sessionId === input.sessionId && typeof order.saleId === 'string') stored.add(order.saleId);
   }
   const storedLive = typeof input.liveSaleId === 'string' && stored.has(input.liveSaleId);
+  const currency = typeof input.currency === 'string' && input.currency.toUpperCase();
+  const drafts: D[] = [], otherCurrencyDrafts: D[] = [];
+  for (const draft of input.drafts) {
+    if (typeof draft.id === 'string' && (stored.has(draft.id) || draft.id === input.liveSaleId)) continue;
+    const draftCurrency = currency && parkedCurrency(draft.data);
+    (draftCurrency && draftCurrency.toUpperCase() !== currency ? otherCurrencyDrafts : drafts).push(draft);
+  }
   return {
-    drafts: input.drafts.filter(({ id }) => typeof id !== 'string' || (!stored.has(id) && id !== input.liveSaleId)),
+    drafts, otherCurrencyDrafts,
     liveLegs: storedLive ? [] : [...input.liveLegs],
     liveRoundings: storedLive ? [] : [...input.liveRoundings],
   };

@@ -1119,7 +1119,7 @@ describe('cash rounding on the Z (ADR-094)', () => {
   // #1281: a parked or live sale's rounding counts as its leg's money does (S3), on the Z of the session that took the leg.
   const leg = (sessionId: string, id = 'leg', extra: Record<string, unknown> = {}) =>
     ({ id, method: 'cash', amountMinor: 1000, tenderedMinor: 1000, changeMinor: 0, status: 'captured', sessionId, ...extra }) as unknown as Payment;
-  const draftOf = (payments: unknown[], cashRoundings: unknown) => ({ data: JSON.stringify({ payments, cashRoundings }) });
+  const draftOf = (payments: unknown[], cashRoundings: unknown, currency?: string) => ({ data: JSON.stringify({ payments, cashRoundings, currency }) });
   const roundedOrder = (sessionId: string, legSessionId = sessionId): PosOrder => {
     const builder = createOrderBuilder({ currency: 'EUR', taxContext: { pricesIncludeTax: true, getTaxRatePpm: () => 100_000 } });
     builder.addLine({ productId: 'p', name: 'Item', unitPrice: { amount: 1002, currency: 'EUR' } });
@@ -1201,6 +1201,46 @@ describe('cash rounding on the Z (ADR-094)', () => {
       expect(closure.period_sales_total_minor).toBe(2000);
       expect(closure.till_expected.cash).toBe(12000);
       expect(closure.breakdowns.cash_rounding_minor).toBe(-4);
+    });
+  });
+
+  describe('parked sale currency', () => {
+    const cash = (id: string) => leg(id, 'leg', { amountMinor: 500, tenderedMinor: 500 });
+
+    it('Z8: a parked sale in another currency is off the sums and on its own line', async () => {
+      const closure = await closeWith((id) => ({ currency: 'EUR', drafts: [{ id: 'sale-1',
+        ...draftOf([cash(id), leg(id, 'card-leg', { method: 'card', amountMinor: 300 })], [], 'USD'),
+      }] }));
+      expect(closure.till_expected).toEqual({ cash: 10000 });
+      expect(closure.breakdowns.payment_methods).toEqual({});
+      expect(closure.period_sales_total_minor).toBe(0);
+      expect(closure.breakdowns.other_currency_parked).toEqual([{ draft_id: 'sale-1', currency: 'USD', by_method: { cash: 500, card: 300 } }]);
+    });
+
+    it('Z9: a parked sale in the session currency counts as before', async () => {
+      const closure = await closeWith((id) => ({ currency: 'EUR', drafts: [draftOf([cash(id)], [], 'EUR')] }), 500);
+      expect(closure.till_expected).toEqual({ cash: 10500 });
+      expect(closure.breakdowns.payment_methods).toEqual({ cash: { sales_minor: 500, refunds_minor: 0 } });
+      expect(closure.period_sales_total_minor).toBe(500);
+      expect(closure.breakdowns).not.toHaveProperty('other_currency_parked');
+    });
+
+    it('Z10: without a currency the Z is as before', async () => {
+      const closure = await closeWith((id) => ({ drafts: [draftOf([cash(id)], [], 'USD')] }), 500);
+      expect(closure.till_expected).toEqual({ cash: 10500 });
+      expect(closure.breakdowns.payment_methods).toEqual({ cash: { sales_minor: 500, refunds_minor: 0 } });
+      expect(closure.period_sales_total_minor).toBe(500);
+      expect(closure.breakdowns).not.toHaveProperty('other_currency_parked');
+    });
+
+    it("Z11: an other-currency draft's rounding is off the Z", async () => {
+      const closure = await closeWith((id) => ({ currency: 'EUR', drafts: [draftOf([cash(id)], [{ paymentId: 'leg', minor: 2 }], 'USD')] }));
+      expect(closure.breakdowns).not.toHaveProperty('cash_rounding_minor');
+    });
+
+    it('Z12: an other-currency draft is listed only on the session that took its legs', async () => {
+      const closure = await closeWith(() => ({ currency: 'EUR', drafts: [draftOf([cash('elsewhere')], [], 'USD')] }));
+      expect(closure.breakdowns).not.toHaveProperty('other_currency_parked');
     });
   });
 
