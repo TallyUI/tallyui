@@ -150,10 +150,10 @@ export function ClosurePanel({ state, currency, online, onRecount, onPrint, onCl
                 <View key={id} testID={`closure-panel-correction-${id}`}>
                   <Text className="font-semibold">{t(type === 'late_refund' && (figures.refunds_delta ?? 0) < 0 ? 'closure_panel.correction_refund_reversed' : correctionLabels[type])}</Text>
                   <Text>{approver ? t('closure_panel.actor_approved', { actor: actor.name, approved: t('closure_panel.approved_by', { name: approver.name }) }) : actor.name}</Text>
-                  {type !== 'recount' && <>
-                    {!!figures.cash_delta && <Text testID={`closure-panel-correction-${id}-delta-cash`}>{t('closure_panel.delta_expected', { tender: tenderText('cash', t), amount: signedMoney(figures.cash_delta) })}</Text>}
+                  {type === 'late_movement' && !!figures.cash_delta && <Text testID={`closure-panel-correction-${id}-delta-cash`}>{t('closure_panel.delta_expected', { tender: tenderText('cash', t), amount: signedMoney(figures.cash_delta) })}</Text>}
+                  {(type === 'late_sale' || type === 'late_refund') && <>
                     {Object.entries(figures.expected_delta ?? {}).map(([tender, delta]) => delta !== 0 && (
-                      <Text key={tender} testID={`closure-panel-correction-${id}-delta-${tender === 'cash' && figures.cash_delta !== undefined ? 'cash-expected' : tender}`}>
+                      <Text key={tender} testID={`closure-panel-correction-${id}-delta-${tender}`}>
                         {t('closure_panel.delta_expected', { tender: tenderText(tender, t), amount: signedMoney(delta) })}
                       </Text>
                     ))}
