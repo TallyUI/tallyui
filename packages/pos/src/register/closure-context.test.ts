@@ -38,6 +38,13 @@ it('creates a context with normalized currency and merged labels', () => {
   expect(context).not.toHaveProperty('breakdowns');
 });
 
+it('T1: carries tenderLabels only when given', () => {
+  const options = { currency: 'USD', store: {} };
+  const tenderLabels = { external: 'Card terminal' };
+  expect(createClosureContext({ ...options, tenderLabels }).tenderLabels).toEqual(tenderLabels);
+  expect(createClosureContext(options)).not.toHaveProperty('tenderLabels');
+});
+
 it('builds the local closure fixture without invalid display strings', () => {
   const local = closureLocalRow as unknown as Closure;
   const context = createClosureContext({ currency: 'USD', store: { name: 'S' }, locale: 'en-US' });

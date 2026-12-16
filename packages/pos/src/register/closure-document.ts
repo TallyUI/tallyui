@@ -53,6 +53,8 @@ export type ClosureContext = {
   i18n: Record<string, string>;
   /** Overrides an X-report's `server_expected` tender map, in minor units. */
   expected?: Record<string, number>;
+  /** Method id → the till's display name, for tender sections and payment-method rows (#2461). */
+  tenderLabels?: Record<string, string>;
   /**
    * `buildXReportDocument`'s own breakdowns merge only (unlike `buildClosureDocument`'s frozen
    * `Closure.breakdowns`): its money fields are still expected as decimal strings, not minor
@@ -76,6 +78,8 @@ export type CreateClosureContextOptions = {
   /** Merged over ENGLISH_CLOSURE_LABELS; extra keys pass through to i18n. */
   labels?: Record<string, string>;
   expected?: Record<string, number>;
+  /** Method id → the till's display name, for tender sections and payment-method rows (#2461). */
+  tenderLabels?: Record<string, string>;
   breakdowns?: Record<string, unknown>;
 };
 
@@ -91,6 +95,7 @@ export function createClosureContext(options: CreateClosureContextOptions): Clos
     i18n: { ...ENGLISH_CLOSURE_LABELS, ...options.labels },
     ...(options.softwareName !== undefined ? { softwareName: options.softwareName } : {}),
     ...(options.expected !== undefined ? { expected: options.expected } : {}),
+    ...(options.tenderLabels !== undefined ? { tenderLabels: options.tenderLabels } : {}),
     ...(options.breakdowns !== undefined ? { breakdowns: options.breakdowns } : {}),
   };
 }
@@ -228,10 +233,11 @@ function envelope<R extends Values>(row: R, context: ClosureContext, xreport = f
   const tenders = [...new Set([...Object.keys(counted), ...Object.keys(expected)])].map((name) => {
     const variance = own(variances, name) ?? '';
     const method = Object.values(methods).find((m) => m.method === name) ?? own(methods, name);
+    const label = own(context.tenderLabels ?? {}, name);
     return money(
       {
         name,
-        label: method?.name || name.charAt(0).toUpperCase() + name.slice(1),
+        label: typeof label === 'string' && label ? label : method?.name || name.charAt(0).toUpperCase() + name.slice(1),
         expected: own(expected, name) ?? '', counted: own(counted, name) ?? '', variance,
         has_variance: Number(variance || 0) !== 0,
         variance_label:
@@ -290,7 +296,12 @@ function envelope<R extends Values>(row: R, context: ClosureContext, xreport = f
       breakdowns: {
         ...breakdowns,
         labels,
-        payment_methods: rows('payment_methods', ['sales', 'refunds']),
+        payment_methods: Object.entries(methods).map(([entryKey, value]) => {
+          const method = value.method ?? entryKey;
+          const label = own(context.tenderLabels ?? {}, String(method));
+          const name = typeof label === 'string' && label ? label : value.name ?? method;
+          return money({ ...value, method, name }, ['sales', 'refunds']);
+        }),
         tax_rates: rows('tax_rates', ['net', 'tax', 'gross']),
         opening_float: money((breakdowns.opening_float ?? {}) as Values, ['expected', 'counted', 'variance']),
         movements: ((breakdowns.movements ?? []) as BreakdownMovement[]).map((m) => ({
