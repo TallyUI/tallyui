@@ -320,6 +320,39 @@ describe('createServerTerminalDriver', () => {
     expectCalls(collectCall, collectCall);
   });
 
+  describe('no-hold decline needs a leg that never threw (6.40.0 gate)', () => {
+    const codes = ['reader_busy', 'reader_offline', 'unknown_reader', 'store_configuration', 'invalid_payload', 'stripe_refused'];
+
+    it.each(codes)('G1: after a throw, %s without an intent stays unknown', async code => {
+      client.collect.mockRejectedValueOnce(offline).mockResolvedValueOnce({ ok: false, code, retryable: false });
+      await expectUnknown(driver.collect(input), undefined);
+      expectCalls(collectCall, collectCall);
+    });
+
+    it.each(codes)('G2: a leg whose collect threw and went unknown is never collected again (%s)', async code => {
+      client.collect.mockRejectedValue(offline);
+      await expectUnknown(driver.collect(input), undefined);
+      expectCalls(collectCall, collectCall, collectCall);
+      client.collect.mockResolvedValue({ ok: false, code, retryable: false });
+      await expect(driver.collect(input)).rejects.toThrow(deadLegError);
+      expectCalls(collectCall, collectCall, collectCall);
+    });
+
+    it.each(codes)('G3: a leg whose collect threw keeps its intent, so a later %s cannot decline as no hold', async code => {
+      const paymentIntentId = 'pi_g3';
+      client.collect.mockRejectedValueOnce(offline).mockResolvedValueOnce({ ...declined, paymentIntentId, failureReason: 'card_declined' });
+      expect(await driver.collect(input)).toMatchObject({ outcome: 'declined', failureReason: 'card_declined' });
+
+      client.collect.mockResolvedValue({ ok: false, code, retryable: false });
+      client.cancel.mockResolvedValue({ ...cancelled, paymentIntentId });
+      client.status.mockResolvedValue({ ...cancelled, paymentIntentId });
+      const result = await driver.collect(input);
+      expectCalls(collectCall, collectCall, ['collect', { ...request, paymentIntentId }], ['cancel', { ...ref, paymentIntentId }], ['status', { ...ref, paymentIntentId }]);
+      expect(result).not.toMatchObject({ outcome: 'declined', failureReason: code });
+      expect(result.outcome).toBe('cancelled');
+    });
+  });
+
   it.each([['reader_offline', false], ['unknown_reader', false], ['store_configuration', false], ['invalid_payload', false], ['reader_busy', true], ['stripe_refused', false], ['stripe_refused', true]] as const)('S2: %s without an intent declines', async (code, retryable) => {
     client.collect.mockResolvedValue({ ok: false, code, retryable });
     expect(await driver.collect(input)).toEqual({ ...declinedResult, providerRefs: {}, failureReason: code });
