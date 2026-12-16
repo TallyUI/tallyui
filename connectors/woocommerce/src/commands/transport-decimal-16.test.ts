@@ -75,13 +75,32 @@ describe('Woo order.create 16', () => {
     expect(calls.some(call => call.path === 'push/orders')).toBe(false);
   });
 
-  it('T6: rejects a part quantity with a coupon before the push', async () => {
-    const { calls, transport } = store();
-    const envelope = order(1.5, 333, 450, 45);
+  it.each([
+    ['W1', 1.5, 500, 45, undefined, undefined, '5.45', '5.00', '{"price":"3.33","regular_price":"3.33"}'],
+    ['W3', 0.7, 233, 23, undefined, 333, '2.56', '2.33', '{"price":"3.33","regular_price":"3.33"}'],
+    ['W4', 2, 665, 67, 1, undefined, '7.32', '6.65', '{"price":"3.325000","regular_price":"3.325000"}'],
+    ['W5', 1.5, 450, 45, 50, undefined, '4.95', '4.50', '{"price":"2.996667","regular_price":"2.996667"}'],
+  ] as const)('%s: pushes the exact unit price with a coupon', async (_row, quantity, subtotal, tax, discount, regular, total, wire, meta) => {
+    const { calls, transport } = store({ total });
+    const envelope = order(quantity, 333, subtotal, tax, discount);
+    if (regular !== undefined) envelope.payload.lines[0].regularUnitPriceMinor = regular;
     envelope.payload.coupons = [{ code: 'ten', couponId: '303', discountMinor: 50, discountTaxMinor: 5 }];
-    expect(await transport.send([envelope])).toMatchObject({ kind: 'results', results: [{ status: 'rejected',
-      error: { code: 'invalid_payload', message: `Line ${uuid(4)} has a part quantity; a sale with a coupon takes whole quantities only.` } }] });
-    expect(calls.some(call => call.path === 'push/orders')).toBe(false);
+    expect(await transport.send([envelope])).toMatchObject({ kind: 'results', results: [{ status: 'applied' }] });
+    const payload = calls.find(call => call.path === 'push/orders')?.body.payload;
+    expect(payload.line_items[0]).toEqual({ product_id: 80, quantity, subtotal: wire, total: wire,
+      meta_data: [{ key: '_woocommerce_pos_data', value: meta }] });
+    expect(payload.coupon_lines).toEqual([{ code: 'ten' }]);
+  });
+
+  it('W2: pushes the pre-coupon net of the rounded inclusive line gross', async () => {
+    const { calls, transport } = store({ total: '5.00' });
+    const envelope = order(1.5, 333, 455, 45);
+    envelope.payload.pricesIncludeTax = true;
+    envelope.payload.coupons = [{ code: 'ten', couponId: '303', discountMinor: 50, discountTaxMinor: 5 }];
+    const local = { lines: [{ id: uuid(4), netMicros: '454545500', discountMinor: 0, taxLines: [{ rateId: 1, compound: false, ratePpm: 100000 }] }] };
+    expect(await transport.send([envelope], { local: { orders: new Map([[envelope.id, local]]) } })).toMatchObject({ kind: 'results', results: [{ status: 'applied' }] });
+    expect(calls.find(call => call.path === 'push/orders')?.body.payload.line_items[0]).toEqual({ product_id: 80, quantity: 1.5, subtotal: '4.545455', total: '4.545455',
+      meta_data: [{ key: '_woocommerce_pos_data', value: '{"price":"3.33","regular_price":"3.33"}' }] });
   });
 
   it.each(['chk_1', undefined])('T7: a sale with check id %s is applied without sending it', async (cashierCheckId) => {

@@ -240,8 +240,8 @@ function createEnvelope(order: PosOrder, deviceId: string, attempt: number, opti
   // fact goes at 15 only when its facts go too, so an order sent at 15 always carried them. Otherwise the id is not sent.
   const checkSent = order.cashierCheckId !== undefined && cap !== undefined && cap >= CASHIER_CHECK_ID_ORDER_CREATE_VERSION
     && base >= 4 && (!redeemable.length || couponLines) && (factLines.length === 0 || factsSent);
-  // A fractional sale goes at 16 with its stored quantities and facts, with figures and no coupons. Never round it to fit.
-  if (fractional && (base < 4 || redeemable.length > 0 || carried.length > 0)) {
+  // A fractional sale goes at 16 with its stored quantities, facts and coupons, and with figures. Never round it to fit.
+  if (fractional && base < 4) {
     throw new UnsupportedOrderVersionError(DECIMAL_QUANTITY_ORDER_CREATE_VERSION, cap ?? base);
   }
   const version = (factsSent ? 14 : reasonSent ? 13 : extras ? 12 : untaxedAddresses ? 11 : methodIds ? 10 : couponLines && base === 6 && cap !== undefined && cap >= 9 ? 9 : taxAddress ? TAX_ADDRESS_ORDER_CREATE_VERSION
