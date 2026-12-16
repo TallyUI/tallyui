@@ -8183,3 +8183,35 @@ interface OrderCreatePayload {
   - A server render without `locale` takes the server's locale; an SSR app must always pass `locale`. The provider page says so.
   - Plurals rely on `Intl.PluralRules`. Its support on the platform apps' Hermes versions is checked in slice 1.
   - Not decided here: other languages' source and pipeline, and how medusapos and vendurepos choose their locale (their own repos).
+
+## ADR-103 A parked sale that holds money is discarded only with an approval, and leaves a record (U6, ruling A3)
+
+- **Sources.**
+  - vendurepos U6 slice 2 (vendurepos#506).
+  - The design note `~/agent/handoff/tallyui-vets/2026-12-16-design-u6-parked-discard-record.md`, with the desk's rulings appended.
+  - Ruling A3 (4 Dec 2026).
+- **Ruling.** Front desk, 16 Dec 2026, verbatim: "U6 parked discard record — Q1: yes, the currency fix first as its own one-way PR; other-currency legs off the tender sums, shown on the named line with their currency. Q2: yes, bug fix with a CONSUMERS entry. Q3: yes. Added: a tombstone is pruned only after every Z that names it is frozen AND stored, never on close being pressed."
+- **Context.**
+  - `useParkedSales().discard` and `OrderManager.deleteParkedOrder` used to `remove()` the draft.
+  - A parked sale holding cash taken on the open session then dropped out of the session's expected figures and its Z, and nothing recorded why.
+  - An unreadable draft was always discardable.
+- **Decision.**
+  1. **A3, written down here.** A parked sale holding a payment in motion (a held or authorized card leg) cannot be discarded (`PARKED_PAYMENT_IN_MOTION`), with or without an approval.
+  2. **Plain discard refuses money.** On both paths, a draft that holds taken legs (`parkedTakenLegs`), or whose data cannot be read, refuses with `PARKED_DISCARD_NEEDS_APPROVAL`. A draft with no money discards as before.
+  3. **The approved discard is a tombstone, not a delete.**
+     - `useParkedSales().discardWithApproval(id, { sessionId, approvedBy, approvedByName?, reason? })` stamps `discarded: { at, sessionId, approvedBy, approvedByName?, reason? }` as a top-level key of the draft's `data` JSON, as T10's `parkedBy` is.
+     - An unreadable draft is wrapped as `{ discarded, raw }`, with `raw` kept byte for byte.
+     - There is no schema bump and no new collection.
+     - Approval is the host's own gate, as for the close variance; TallyUI adds no permission.
+  4. **The money keeps counting, with no change to the count.** A tombstone stays in `drafts`, so its taken legs count on the session that took them, exactly as before the discard.
+  5. **A tombstone is not a parked sale.**
+     - It never lists in `parkedOrderSummaries$`.
+     - It never resumes or switches in (`PARKED_SALE_DISCARDED`).
+     - It never holds a store order.
+     - It never reopens: `reopenRefusedOrder` refuses `discarded_draft`.
+     - A second discard of either kind leaves the first record unchanged.
+  6. **Still to come.** The named Z line `breakdowns.discarded_parked_sales[]` (slice B2); pruning only once every Z that names the tombstone is frozen and stored (B3); `ParkedSales` sending such a row to the host's approval (B4).
+- **Consequences.**
+  - A host that discarded paid drafts with `discard` now gets a refusal and must call `discardWithApproval` with its own approval. This is the bug fix: the money stays on the Z.
+  - Tombstones accumulate in `order_drafts` until B3 prunes them.
+  - The outbox discard of a rejected order is not covered here (#2467: a repro first).
