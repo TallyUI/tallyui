@@ -13,7 +13,7 @@ import { createRxDatabase, type RxDatabase } from 'rxdb';
 import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
 import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
 import { createOrderBuilder } from '../order/order-builder';
-import { orderDraftSchema, restoreOrderDraft, stampDiscarded } from '../order/order-drafts';
+import { orderDraftSchema, restoreOrderDraft, sessionTakenLegs, stampDiscarded, writeOrderDraft } from '../order/order-drafts';
 import type { Payment } from '../order/types';
 import { toOrderCreateEnvelope } from '../pos-order/command';
 import { finalizeOrder } from '../pos-order/finalize';
@@ -507,6 +507,38 @@ it.each(['pending', 'discarded', 'different sale', 'finalized'])('counts refused
   expect(closure.breakdowns.payment_methods).toEqual({ cash: { sales_minor: salesMinor, refunds_minor: 0 } });
   expect(closure.period_sales_total_minor).toBe(salesMinor);
   expect(closure.order_ids).toEqual(stored.filter((order) => state !== 'finalized' || order.id !== orders[2].id).map((order) => order.id));
+});
+
+it.each(['parked', 'live'])('RO1: a reopened refused sale counts its new leg once on the Z (%s)', async (mode) => {
+  await ensureRegister(db.register_sessions, 'web');
+  const session = await openSession(db.register_sessions, input);
+  const { pos_orders, order_drafts } = await db.addCollections({ pos_orders: posOrderCollection(), order_drafts: { schema: orderDraftSchema } });
+  const taxContext = { pricesIncludeTax: false, getTaxRatePpm: () => 0 };
+  const builder = createOrderBuilder({ currency: 'EUR', taxContext });
+  builder.addLine({ productId: 'shirt', name: 'Shirt', unitPrice: { amount: 1000, currency: 'EUR' } });
+  builder.addPayment({ method: 'cash', amountMinor: 1000, sessionId: session.id });
+  const refused: PosOrder = { ...finalizeOrder(builder.getSnapshot()), sessionId: session.id,
+    syncStatus: 'rejected', error: { code: 'coupon_invalid', message: 'Refused' } };
+  expect(refused.saleId).not.toBe(refused.id);
+  await pos_orders.insert(refused);
+  await reopenRefusedOrder(refused.id, { orders: pos_orders, drafts: order_drafts, sessions: db.register_sessions, taxContext });
+  const draft = (await order_drafts.findOne(refused.id).exec())!;
+  const restored = restoreOrderDraft(JSON.parse(draft.data), { currency: 'EUR', taxContext });
+  restored.addLine({ productId: 'hat', name: 'Hat', unitPrice: { amount: 600, currency: 'EUR' } });
+  restored.addPayment({ method: 'cash', amountMinor: 600, sessionId: session.id });
+  const snapshot = restored.getSnapshot();
+  if (mode === 'parked') await writeOrderDraft(order_drafts, snapshot);
+
+  const closed = await closeSession(db.register_sessions, session.id, { counted: { cash: 11600 } });
+  const closure = await writeClosure({
+    closures: db.closures, register: db.register_sessions, storeKey: 'store', session: closed, counted: 11600,
+    otherTenders: {}, movements: [], softwareVersion: '1.0.0',
+    orders: (await pos_orders.find().exec()).map((row) => row.toJSON() as PosOrder),
+    drafts: (await order_drafts.find().exec()).map((row) => row.toJSON()),
+    ...(mode === 'live' && { liveSaleId: snapshot.id, liveLegs: sessionTakenLegs(snapshot.payments) }),
+  });
+  expect(closure.expected).toEqual({ cash: 11600 });
+  expect(closure.period_sales_total_minor).toBe(1600);
 });
 
 // Without an approver the session's `approved_by` stays unset (the schema has no default), and
