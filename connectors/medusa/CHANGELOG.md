@@ -1,5 +1,15 @@
 # @tallyui/connector-medusa
 
+## 6.39.0
+
+### Minor Changes
+
+- 8b4b259: A paired Medusa customer display reads the store's display advertisement (`GET /tally/v1/display/info`, plugin contract 14), so it uses the store's ICE servers.
+
+### Patch Changes
+
+- @tallyui/core@6.39.0
+
 ## 6.38.0
 
 ### Patch Changes
