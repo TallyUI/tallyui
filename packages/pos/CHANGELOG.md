@@ -1,5 +1,16 @@
 # @tallyui/pos
 
+## 6.35.0
+
+### Minor Changes
+
+- d0d467c: The closure CSV export ends with a Note column: the cashier's count note (register contract 5). Hosts add a translation for the `reports.csv_note` key.
+
+### Patch Changes
+
+- Updated dependencies [b00411d]
+  - @tallyui/core@6.35.0
+
 ## 6.34.1
 
 ### Patch Changes

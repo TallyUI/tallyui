@@ -1,5 +1,18 @@
 # @tallyui/components
 
+## 6.35.0
+
+### Patch Changes
+
+- ef6d00d: RegisterPanel's inline movement step now closes on Escape without closing the panel, keeps taps under the native keyboard, and on web moves focus into the step and back to its trigger.
+- eb4d914: A cart line's strip opened before its first layout now slides fully into view once its buttons are measured.
+- Updated dependencies [d0d467c]
+- Updated dependencies [b00411d]
+  - @tallyui/pos@6.35.0
+  - @tallyui/core@6.35.0
+  - @tallyui/primitives@6.35.0
+  - @tallyui/theme@6.35.0
+
 ## 6.34.1
 
 ### Patch Changes
