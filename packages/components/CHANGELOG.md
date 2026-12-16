@@ -1,5 +1,19 @@
 # @tallyui/components
 
+## 6.37.0
+
+### Minor Changes
+
+- 6410e59: `CartLineStripGroup` is exported, so a cart built from `CartLineStrip` rows shows one strip at a time and can close it on scroll, as the Cart does.
+- 62e9c3e: `saleErrorText(t, error)` is exported, so an app that shows a sale's error itself shows the same translated text TallyUI's components show.
+
+### Patch Changes
+
+- @tallyui/core@6.37.0
+- @tallyui/pos@6.37.0
+- @tallyui/primitives@6.37.0
+- @tallyui/theme@6.37.0
+
 ## 6.36.0
 
 ### Minor Changes
