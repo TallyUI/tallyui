@@ -288,7 +288,7 @@ function envelope<R extends Values>(row: R, context: ClosureContext, xreport = f
       ...(discardedParkedSales.length ? {
         has_discarded_parked_sales: true,
         discarded_parked_sales: discardedParkedSales.map(({ draftId, customer, approvedBy, approvedByName, discardedAt, unreadable, currency, totalMinor, byMethod }) => {
-          const minor = unreadable ? totalMinor : Object.values(byMethod).reduce((sum, value) => sum + value, 0);
+          const minor = unreadable ? totalMinor : Object.keys(byMethod).length === 0 ? undefined : Object.values(byMethod).reduce((sum, value) => sum + value, 0);
           const amount = minor === undefined ? null : minorToDecimal(minor, currency === undefined ? context.exponent : minorUnitDigits(currency));
           return { draft_id: draftId, name: `${context.i18n.discarded_parked_sale} ${draftId}`, customer: customer ?? '',
             approved_by: approvedBy ?? '', approved_by_name: approvedByName ?? approvedBy ?? '', discarded_at: formatClosureDate(discardedAt, context),
