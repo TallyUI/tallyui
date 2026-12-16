@@ -6,7 +6,8 @@ type Settlement = Pick<CollectResult, 'outcome' | 'failureReason'>;
 type CancelResult = { answer: ServerTerminalAnswer } | { threw: true };
 
 // A refusal that proves no hold was made, when no call for the leg threw (ruling B S2, amended 4 Dec).
-const NO_HOLD_REFUSALS = new Set(['reader_busy', 'reader_offline', 'unknown_reader', 'store_configuration', 'invalid_payload']);
+// The 16 Dec ruling (#2469) includes the provider's refusal to create a payment.
+const NO_HOLD_REFUSALS = new Set(['reader_busy', 'reader_offline', 'unknown_reader', 'store_configuration', 'invalid_payload', 'stripe_refused']);
 
 function settled(answer: ServerTerminalAnswer): Settlement | null {
   if (answer.ok) {

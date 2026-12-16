@@ -207,7 +207,7 @@ describe('createServerTerminalDriver', () => {
     expectCalls(collectCall, statusCall, ['collect', withIntent], ['collect', withIntent]);
   });
 
-  it.each(['client_payment_id_reused', 'payment_recorded', 'already_captured', 'reader_offline'])(
+  it.each(['client_payment_id_reused', 'payment_recorded', 'already_captured', 'reader_offline', 'stripe_refused'])(
     'C4: %s with an intent settles without retry', async code => {
       client.collect.mockResolvedValueOnce({ ok: false, code, retryable: false, paymentIntentId: 'pi_1' });
       client.cancel.mockResolvedValueOnce(cancelled);
@@ -314,7 +314,13 @@ describe('createServerTerminalDriver', () => {
     expectCalls(collectCall);
   });
 
-  it.each([['reader_offline', false], ['unknown_reader', false], ['store_configuration', false], ['invalid_payload', false], ['reader_busy', true]] as const)('S2: %s without an intent declines', async (code, retryable) => {
+  it('D1d: stripe_refused after a throw does not prove there was no hold', async () => {
+    client.collect.mockRejectedValueOnce(offline).mockResolvedValueOnce({ ok: false, code: 'stripe_refused', retryable: false });
+    await expectUnknown(driver.collect(input), undefined);
+    expectCalls(collectCall, collectCall);
+  });
+
+  it.each([['reader_offline', false], ['unknown_reader', false], ['store_configuration', false], ['invalid_payload', false], ['reader_busy', true], ['stripe_refused', false], ['stripe_refused', true]] as const)('S2: %s without an intent declines', async (code, retryable) => {
     client.collect.mockResolvedValue({ ok: false, code, retryable });
     expect(await driver.collect(input)).toEqual({ ...declinedResult, providerRefs: {}, failureReason: code });
     expectCalls(...(retryable ? [collectCall, collectCall, collectCall] : [collectCall]));
