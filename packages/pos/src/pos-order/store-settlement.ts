@@ -1,3 +1,4 @@
+import { adminRejected } from './admin-rejected';
 import { sentPayments } from './pay-back';
 import { storeOrderLeft } from './store-order-left';
 import type { PosOrder } from './types';
@@ -17,12 +18,15 @@ export function settledOnStore(order: LeftOrder | Pick<PosOrder, 'storeSettlemen
   return !left || left.recordedMinor === 0;
 }
 
+// An admin-rejected sale's store order was cancelled by the reject (#2447): nothing to settle.
 /**
  * Whether the till may cancel the store order a refused sale left behind (#1101): there is one (`storeOrderLeft`), the
  * store had recorded nothing paid on it, it is not settled (`settledOnStore`), and there is no settlement yet, or a
  * cancel (whose `sending` attempt a repeat finishes), or one the store changed or refused.
+ * Never for an admin-rejected sale (#2447).
  */
 export function canCancelOnStore(order: LeftOrder): boolean {
+  if (adminRejected(order)) return false;
   if (order.storeSettlement?.code === TILL_SESSION_CLOSED) return false;
   const left = storeOrderLeft(order);
   if (!left || left.recordedMinor !== 0 || settledOnStore(order)) return false;
@@ -46,8 +50,9 @@ export function unrecordedLegs(order: Pick<PosOrder, 'error' | 'payments'>): Pos
   return sentPayments(order.payments).slice(recordedCount(order));
 }
 
-/** Whether the till can take its recorded legs off the store order and cancel it (#1101 slice 4). */
+/** Whether the till can take its recorded legs off the store order and cancel it (#1101 slice 4). Never for an admin-rejected sale (#2447). */
 export function canReverseOnStore(order: LeftOrder): boolean {
+  if (adminRejected(order)) return false;
   if (order.storeSettlement?.code === TILL_SESSION_CLOSED) return false;
   const left = storeOrderLeft(order), stored = order.storeSettlement;
   if (!left || left.recordedMinor <= 0 || settledOnStore(order)) return false;
@@ -62,8 +67,10 @@ export function canReverseOnStore(order: LeftOrder): boolean {
  * 3): the store had recorded some of the sale, it is not settled, every leg left has an amount, the settlement is not
  * `gone` (the order is not on the store, so a press could only read 404 again), and there is no settlement yet, or a
  * pay (whose `sending` attempt a repeat finishes), or one the store changed or refused without a reverse leg taken off.
+ * Never for an admin-rejected sale (#2447).
  */
 export function canPayRestOnStore(order: LeftOrder): boolean {
+  if (adminRejected(order)) return false;
   if (order.storeSettlement?.code === TILL_SESSION_CLOSED) return false;
   const left = storeOrderLeft(order);
   if (!left || left.recordedMinor <= 0 || settledOnStore(order)) return false;

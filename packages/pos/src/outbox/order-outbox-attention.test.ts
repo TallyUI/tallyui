@@ -134,6 +134,18 @@ describe('state.rejected follows the handled mark (desk item 7)', () => {
     expect((await firstValueFrom(outbox.state$)).rejected).toBe(1);
     expect((await attention()).map(({ id }) => id)).toEqual([input.id]);
   });
+
+  it('AC4 stops counting a marked admin-rejected refusal with a store order id', async () => {
+    const input = order(1); await collection.insert(input);
+    const { outbox, send } = setup();
+    send.mockResolvedValueOnce({ kind: 'results', results: [{ id: input.commandId, status: 'rejected',
+      error: { code: 'platform_error', message: 'Rejected', data: { orderId: '115', platformCode: 'TALLY_ADMIN_REJECTED' } } }] });
+    await outbox.flush();
+    expect(await markAttentionHandled(collection, input.id)).toBe(true);
+    await refreshOutboxState(outbox);
+    expect((await firstValueFrom(outbox.state$)).rejected).toBe(0);
+    expect(await attention()).toEqual([]);
+  });
 });
 
 describe('a refusal that names a store order (#1101)', () => {

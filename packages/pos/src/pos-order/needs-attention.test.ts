@@ -260,6 +260,11 @@ describe('attention handled (ADR-092 6f)', () => {
     const order = left({ orderId: '115', displayId: '1001', recorded: 1 });
     expect(needsAttention([order])).toEqual([order]);
   });
+  it('N3a hides a stamped admin-rejected refusal with a store order id', () => {
+    const data = { orderId: 'ord_1', platformCode: 'TALLY_ADMIN_REJECTED', recorded: 0 };
+    const order = { ...left(data), error: { code: 'platform_error', message: 'x', data } };
+    expect(needsAttention([order])).toEqual([]);
+  });
   it('N4 still hides a stamped refusal without data.orderId, and a stamped applied order with a warning', () => {
     const applied: PosOrder = { ...left({ orderId: '115' }), syncStatus: 'applied', warnings: [{ code: 'insufficient_stock', variantId: 'blue', quantity: 1 }] };
     expect(needsAttention([left({ storeCode: 'wcpos_command_conflict' }), applied])).toEqual([]);

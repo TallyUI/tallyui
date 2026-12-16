@@ -5,7 +5,7 @@ import { cleanup, render, screen } from '@testing-library/react';
 import { Text } from 'react-native';
 import { afterEach, describe, expect, it } from 'vitest';
 import { formatMoney } from '@tallyui/core';
-import { TILL_SESSION_CLOSED, UPDATE_UNSENDABLE, UPDATE_UNSENDABLE_MESSAGE, type PosOrder } from '@tallyui/pos';
+import { adminRejected, TILL_SESSION_CLOSED, UPDATE_UNSENDABLE, UPDATE_UNSENDABLE_MESSAGE, type PosOrder } from '@tallyui/pos';
 import { OrderSyncNotices } from '../sale/orders-list';
 
 afterEach(() => cleanup());
@@ -187,6 +187,20 @@ describe('OrderSyncNotices refusals', () => {
 });
 
 describe('OrderSyncNotices order left on the store (#1101)', () => {
+  const data = { orderId: 'ord_1', recorded: 0 };
+  const error = { code: 'platform_error', message: 'x', data };
+  const plain = order('x', { syncStatus: 'rejected', error });
+  it('N-AR1: an admin-rejected sale shows no left-on-store line', () => {
+    const sale = { ...plain, error: { ...error, data: { ...data, platformCode: 'TALLY_ADMIN_REJECTED' } } };
+    expect(adminRejected(sale)).toBe(true);
+    render(<OrderSyncNotices order={sale} />);
+    expect(screen.queryByTestId(`order-left-on-store-${sale.id}`)).toBeNull();
+  });
+  it('N-AR2: the plain refusal still shows its left-on-store line', () => {
+    render(<OrderSyncNotices order={plain} />);
+    expect(screen.getByTestId(`order-left-on-store-${plain.id}`)).toBeTruthy();
+  });
+
   const INSUFFICIENT_STOCK = "The online store refused this sale: it doesn't have enough stock of one of the items.";
   const INVALID_PAYLOAD = "The online store refused this sale: this till sent it in a form the store can't read. Ask the store owner to look at the till's sync log.";
   const NOTHING_PAID = 'Order #115 was left pending on the online store. Nothing was paid there.';

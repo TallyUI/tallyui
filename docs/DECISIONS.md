@@ -7240,7 +7240,11 @@ interface OrderCreatePayload {
        fresh refusal brings it back. A pending order refuses the stamp. `pos_orders` is till-local, so the write
        breaks no replication rule. Amended 2026-11-25 (#1101): the stamp does not hide a refused sale whose order the
        store created (`storeOrderLeft`). Amended again 2026-11-25 (#1101): a refused sale settled on the store
-       (`storeSettlement` done or gone) leaves `needsAttention`.
+       (`storeSettlement` done or gone) leaves `needsAttention`. Amended 2026-12-16 (#2447): an admin-rejected sale
+       (`adminRejected`) is the exception to the first amendment. The plugin's reject already cancelled its store
+       order, so the stamp hides it even when it carries `data.orderId`, and the till offers no cancel, pay the rest
+       or reverse on that order. `storeOrderLeft` still returns the id, so the Z exclusion (`adminRejectedOrderIds`) is
+       unchanged.
   7. **Storage:** `pos_orders` goes to schema version 18. It adds `customer.taxIds`, `meta`, a line's edited `sku`
      and `attentionHandledFor`, and lets `sentVersion` and `downgradedFrom` be 12. The migration is the identity,
      through `addPosOrderCollection`. `ORDER_CREATE_MAX_VERSION` becomes 12.
