@@ -4,7 +4,7 @@ import { createRxDatabase, type RxDatabase } from 'rxdb';
 import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
 import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
 import { createOrderBuilder } from './order-builder';
-import { orderDraftSchema, PARKED_PAYMENT_IN_MOTION, writeOrderDraft } from './order-drafts';
+import { discardedRecord, orderDraftSchema, PARKED_DISCARD_NEEDS_APPROVAL, PARKED_PAYMENT_IN_MOTION, writeOrderDraft } from './order-drafts';
 import { useParkedSales } from './use-parked-sales';
 
 let db: RxDatabase;
@@ -50,6 +50,7 @@ it('returns an empty list without drafts and rejects discard', async () => {
   const { result } = renderHook(() => useParkedSales(undefined));
   expect(result.current.parked).toEqual([]);
   await expect(result.current.discard('missing')).rejects.toThrow('useParkedSales: discard() needs the drafts collection');
+  await expect(result.current.discardWithApproval('missing', approval)).rejects.toThrow('useParkedSales: discardWithApproval() needs the drafts collection');
 });
 
 const options = { currency: 'EUR', taxContext: { pricesIncludeTax: false, getTaxRatePpm: () => 0 } };
@@ -79,12 +80,81 @@ it('P4: discards a draft with only voided and failed legs', async () => {
   expect(await db.pos_drafts.findOne(id).exec()).toBeNull();
 });
 
-it('P5: discards a draft with unreadable data', async () => {
+const approval = { sessionId: 'session', approvedBy: 'manager', approvedByName: 'Alex', reason: 'Abandoned sale' };
+const paidData = JSON.stringify({ payments: [{ id: 'leg', amountMinor: 1000, method: 'cash', sessionId: 'session', status: 'captured' }] });
+
+it('P3/P7: unreadable data needs approval and is preserved on discard', async () => {
   const id = await writeOrderDraft(db.pos_drafts, createOrderBuilder(options).getSnapshot());
   await (await db.pos_drafts.findOne(id).exec())!.incrementalPatch({ data: 'not json' });
   const { result } = renderHook(() => useParkedSales(db.pos_drafts));
-  await act(async () => { await result.current.discard(id); });
-  expect(await db.pos_drafts.findOne(id).exec()).toBeNull();
+  await expect(result.current.discard(id)).rejects.toThrow(PARKED_DISCARD_NEEDS_APPROVAL);
+  expect((await db.pos_drafts.findOne(id).exec())!.data).toBe('not json');
+  await act(async () => { await result.current.discardWithApproval(id, { ...approval, approvedByName: '', reason: '' }); });
+  const stored = JSON.parse((await db.pos_drafts.findOne(id).exec())!.data);
+  expect(stored).toEqual({ raw: 'not json', discarded: { at: expect.any(String), sessionId: approval.sessionId, approvedBy: approval.approvedBy } });
+});
+
+it('P2/P6: only an approved discard hides a taken payment and it preserves the draft', async () => {
+  const fields = { id: 'paid', customerName: 'Customer', itemCount: 1, total: 2500, parkedAt: '2026-12-16T12:00:00.000Z' };
+  const doc = await db.pos_drafts.insert({ ...fields, data: paidData });
+  const { result } = renderHook(() => useParkedSales(db.pos_drafts));
+  await waitFor(() => expect(result.current.parked.map(row => row.id)).toEqual(['paid']));
+  await expect(result.current.discard('paid')).rejects.toThrow(PARKED_DISCARD_NEEDS_APPROVAL);
+  expect((await db.pos_drafts.findOne('paid').exec())!.revision).toBe(doc.revision);
+  await act(async () => { await result.current.discardWithApproval('paid', approval); });
+  const saved = (await db.pos_drafts.findOne('paid').exec())!.toJSON();
+  expect(saved).toMatchObject(fields);
+  const record = discardedRecord(saved.data)!;
+  expect(record).toEqual({ ...approval, at: new Date(record.at).toISOString() });
+  expect(JSON.parse(saved.data).payments).toEqual(JSON.parse(paidData).payments);
+  await waitFor(() => expect(result.current.parked).toEqual([]));
+});
+
+it('P5/P10: neither discard writes over or removes the first record', async () => {
+  await db.pos_drafts.insert({ id: 'paid', data: paidData });
+  const { result } = renderHook(() => useParkedSales(db.pos_drafts));
+  await act(async () => { await result.current.discardWithApproval('paid', approval); });
+  const first = (await db.pos_drafts.findOne('paid').exec())!;
+  await result.current.discard('paid');
+  await result.current.discardWithApproval('paid', { ...approval, approvedBy: 'second' });
+  const kept = (await db.pos_drafts.findOne('paid').exec())!;
+  expect(kept.revision).toBe(first.revision);
+  expect(kept.data).toBe(first.data);
+});
+
+it('P12: concurrent discard approvals preserve the first approver', async () => {
+  const doc = await db.pos_drafts.insert({ id: 'paid', data: paidData });
+  const { result } = renderHook(() => useParkedSales(db.pos_drafts));
+  await act(async () => {
+    await Promise.all([
+      result.current.discardWithApproval(doc.id, approval),
+      result.current.discardWithApproval(doc.id, { ...approval, approvedBy: 'second' }),
+    ]);
+  });
+  const stored = (await db.pos_drafts.findOne(doc.id).exec())!;
+  expect(discardedRecord(stored.data)!.approvedBy).toBe('manager');
+});
+
+it('P8: approval still removes an empty draft', async () => {
+  await db.pos_drafts.insert({ id: 'empty', data: '{}' });
+  const { result } = renderHook(() => useParkedSales(db.pos_drafts));
+  await act(async () => { await result.current.discardWithApproval('empty', approval); });
+  expect(await db.pos_drafts.findOne('empty').exec()).toBeNull();
+});
+
+it('P9: approval cannot discard a payment in motion', async () => {
+  const data = JSON.stringify({ payments: [...JSON.parse(paidData).payments, { method: 'external', status: 'pending' }] });
+  const doc = await db.pos_drafts.insert({ id: 'mixed', data });
+  const { result } = renderHook(() => useParkedSales(db.pos_drafts));
+  await expect(result.current.discardWithApproval(doc.id, approval)).rejects.toThrow(PARKED_PAYMENT_IN_MOTION);
+  expect((await db.pos_drafts.findOne(doc.id).exec())!.revision).toBe(doc.revision);
+});
+
+it.each(['approvedBy', 'sessionId'])('P11: rejects an empty %s before writing', async key => {
+  const doc = await db.pos_drafts.insert({ id: 'paid', data: paidData });
+  const { result } = renderHook(() => useParkedSales(db.pos_drafts));
+  await expect(result.current.discardWithApproval(doc.id, { ...approval, [key]: '' })).rejects.toThrow(TypeError);
+  expect((await db.pos_drafts.findOne(doc.id).exec())!.revision).toBe(doc.revision);
 });
 
 it('P6: discarding an unknown id resolves without removing another draft', async () => {

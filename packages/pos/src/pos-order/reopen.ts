@@ -1,7 +1,7 @@
 import type { ServerCapabilities } from '@tallyui/core';
 import type { RxCollection } from 'rxdb';
 import { couponPricingBasis, createOrderBuilder, type StorePricedCoupon } from '../order/order-builder';
-import { writeOrderDraft } from '../order/order-drafts';
+import { discardedRecord, writeOrderDraft } from '../order/order-drafts';
 import { lineGrossMinor } from '../order/quantity';
 import { isTakenAt } from '../order/taken-at';
 import type { Order, SaleTaxInput } from '../order/types';
@@ -14,7 +14,7 @@ import type { PosOrder } from './types';
 
 export const REOPENABLE_CODES: readonly string[] = ['coupon_invalid', 'total_mismatch', 'unknown_variant'];
 export type ReopenRefusal = 'not_found' | 'store_order' | 'not_rejected' | 'code_not_reopenable' | 'already_replaced' | 'session_closed'
-  | 'coupon_carry_inexact' | 'carried_draft_exists' | 'paid_back';
+  | 'coupon_carry_inexact' | 'carried_draft_exists' | 'discarded_draft' | 'paid_back';
 export class ReopenRefusedOrderError extends Error {
   constructor(readonly orderId: string, readonly reason: ReopenRefusal, readonly toCollectMinor?: number) {
     super(`Cannot reopen order ${orderId}: ${reason}`);
@@ -36,6 +36,7 @@ function sameFigures(draft: Order, order: PosOrder): boolean {
  * When that carry is not exact it refuses `coupon_carry_inexact`, with `toCollectMinor` the amount still to collect without them.
  * `{ withoutCoupons: true }` is the explicit drop: the sale reopens without its coupons and the cashier collects the difference.
  * It refuses `carried_draft_exists` when the parked draft already carries a coupon, rather than return that draft.
+ * It refuses `discarded_draft` when this till discarded its parked draft with approval: a fresh draft would drop its taken money from the Z.
  */
 export async function reopenRefusedOrder(orderId: string, deps: {
   orders: RxCollection<PosOrder>;
@@ -85,6 +86,7 @@ export async function reopenRefusedOrder(orderId: string, deps: {
     } else if (!session || session.status !== 'open') throw new ReopenRefusedOrderError(orderId, 'session_closed');
   }
   const existing = await deps.drafts.findOne(orderId).exec();
+  if (existing && discardedRecord(existing.data)) throw new ReopenRefusedOrderError(orderId, 'discarded_draft');
   const parked = existing && (afterClose || options?.withoutCoupons) ? JSON.parse(String(existing.data)) as Order : undefined;
   // Parked while the session was open, its money is in the closed closure: reopen refuses it after close (resume is not gated).
   if (afterClose && parked && !parked.afterClose) throw new ReopenRefusedOrderError(orderId, 'session_closed');

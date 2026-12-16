@@ -10,7 +10,7 @@ import { saleAddresses, sameAddresses } from '../order/sale-addresses';
 import { STORE_ORDER_REBUILD_REFUSALS } from '../order/from-store-order';
 import { isLiveLeg } from '../order/order-builder';
 import { isValidQuantity } from '../order/quantity';
-import { sessionTakenLegs } from '../order/order-drafts';
+import { discardedRecord, PARKED_SALE_DISCARDED, sessionTakenLegs } from '../order/order-drafts';
 import { hasUnresolvedPartial, type CashRounding, type Payment } from '../order/types';
 import { cleanTaxIds, TAX_IDS_INVALID } from '../order/tax-ids';
 import { patchSale } from '../order/tax-exempt';
@@ -1853,6 +1853,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       if (!opts.drafts) return false;
       const drafts = await opts.drafts.find().exec();
       return drafts.some((doc) => {
+        if (discardedRecord(doc.toJSON().data)) return false;
         try {
           const saved: Order = JSON.parse(doc.toJSON().data);
           return saved.storeOrder?.id === orderId;
@@ -1890,6 +1891,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         if (holdsTakenPayment()) return SALE_PARTLY_PAID;
         const doc = await opts.drafts.findOne(draftId).exec();
         if (!doc) return 'That parked sale is no longer there';
+        if (discardedRecord(doc.toJSON().data)) return PARKED_SALE_DISCARDED;
         const saved: Order = JSON.parse(doc.toJSON().data);
         if (saved.currency.toUpperCase() !== settings.currency.toUpperCase()) return 'That parked sale is in another currency';
         // Taxed for the customer the draft restores (a refused one isn't).
