@@ -229,12 +229,12 @@ export function ClosureSheet({ register, currency, onPrint, onDone, presentation
               <Text>{formatMoney({ amount: terminalRefundsOwed.amountMinor, currency })}</Text></View>}
             {/* U6: information only; these amounts are already in the tenders above. */}
             {discardedParkedSales.map((entry) => {
-              const amount = entry.unreadable ? entry.totalMinor ?? 0 : Object.values(entry.byMethod).reduce((sum, minor) => sum + minor, 0);
+              const amount = entry.unreadable ? entry.totalMinor : Object.values(entry.byMethod).reduce((sum, minor) => sum + minor, 0);
               return (
                 <View key={entry.draftId} testID={`closure-discarded-${entry.draftId}`} className="gap-1">
                   <View className="flex-row justify-between">
                     <Text>{t('closure_sheet.discarded_parked_sale', { id: entry.draftId })}</Text>
-                    <Text testID={`closure-discarded-${entry.draftId}-amount`}>{formatMoney({ amount, currency: entry.currency ?? currency })}</Text>
+                    {amount !== undefined && <Text testID={`closure-discarded-${entry.draftId}-amount`}>{formatMoney({ amount, currency: entry.currency ?? currency })}</Text>}
                   </View>
                   {!!(entry.approvedByName ?? entry.approvedBy) && (
                     <Text className="text-muted-foreground text-xs">{t('closure_panel.approved_by', { name: entry.approvedByName ?? entry.approvedBy })}</Text>

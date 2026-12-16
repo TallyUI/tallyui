@@ -213,6 +213,17 @@ it('DS5: omits discarded sale rows without a frozen summary', async () => {
   expect(screen.queryByTestId(/closure-discarded-/)).toBeNull();
 });
 
+it('DS6: an unreadable sale without a recorded total shows its row and note but no amount', async () => {
+  const closure = await closeWithCount(10000);
+  await closure.incrementalPatch({ breakdowns: { ...closure.breakdowns,
+    discarded_parked_sales: [{ draft_id: 'raw', by_method: {}, unreadable: true }],
+  } });
+  await renderClosure({ blind: false });
+  expect(screen.getByTestId('closure-discarded-raw')).toBeTruthy();
+  expect(screen.getByTestId('closure-discarded-raw-note').textContent).toBe('Recorded at park, payments unreadable');
+  expect(screen.queryByTestId('closure-discarded-raw-amount')).toBeNull();
+});
+
 it('renders no print button without onPrint, and calls onPrint, showing a busy state, when given one', async () => {
   await closeWithCount(10000);
   await renderClosure();

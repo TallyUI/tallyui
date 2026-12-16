@@ -600,6 +600,13 @@ it('E3: without discarded sales the closure has no discarded sale section', () =
   expect(closure).not.toHaveProperty('discarded_parked_sales');
 });
 
+it('E4: an unreadable sale without a recorded total has a note but no amount', () => {
+  const eur = createClosureContext({ currency: 'EUR', store: {} });
+  const discarded_parked_sales = [{ draft_id: 'raw', by_method: {}, unreadable: true }];
+  const { closure } = buildClosureDocument({ ...row, breakdowns: { ...row.breakdowns, discarded_parked_sales } }, eur);
+  expect(closure.discarded_parked_sales).toMatchObject([{ draft_id: 'raw', amount: null, amount_display: '', note: 'Recorded at park, payments unreadable' }]);
+});
+
 it("the Z document's rounding line is labelled and the printed figures add up", () => {
   const rounded: Closure = { ...row, period_sales_total_minor: 1000, breakdowns: { ...row.breakdowns,
     tax_rates: { 100000: { name: 'Tax 10%', net_minor: 911, tax_minor: 91, gross_minor: 1002 } }, cash_rounding_minor: -2 } };

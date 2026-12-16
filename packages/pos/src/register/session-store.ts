@@ -574,16 +574,16 @@ export async function writeClosure({
   });
   const discarded_parked_sales = [...countedSale.drafts, ...countedSale.otherCurrencyDrafts].flatMap((draft) => {
     const discard = discardedRecord(draft.data);
-    if (!discard) return [];
+    if (!discard || !draft.id) return [];
     const all = parkedTakenLegs(draft.data);
     const here = all.filter((leg) => leg.sessionId === session.id);
-    if (!here.length && (all.length || discard.sessionId !== session.id)) return [];
+    if (!here.length && discard.sessionId !== session.id) return [];
     const byMethod = new Map<string, number>();
     for (const { method, amountMinor } of here) byMethod.set(method, (byMethod.get(method) ?? 0) + amountMinor);
     let unreadable: boolean;
     try { unreadable = !Array.isArray(JSON.parse(String(draft.data)).payments); } catch { unreadable = true; }
     return [{
-      draft_id: draft.id ?? '', parked_at: draft.parkedAt ?? null, customer: draft.customerName || null,
+      draft_id: draft.id, parked_at: draft.parkedAt ?? null, customer: draft.customerName || null,
       total_minor: Number.isInteger(draft.total) ? draft.total : null, by_method: Object.fromEntries(byMethod),
       approved_by: discard.approvedBy, approved_by_name: discard.approvedByName ?? null, discarded_at: discard.at,
       ...(discard.reason ? { reason: discard.reason } : {}), ...(unreadable ? { unreadable: true } : {}),
@@ -735,7 +735,7 @@ export async function writeClosure({
       ...(session.count_note?.trim() ? { variance_note: session.count_note } : {}),
       payment_methods,
       ...(other_currency_parked.length ? { other_currency_parked } : {}),
-      // U6 (desk ruling 16 Dec): each discarded parked sale this Z holds money of, named; information only, its legs are already in the tenders.
+      // U6 (desk ruling 16 Dec): each discarded parked sale this Z holds money of, and each this session discarded, named; information only, its legs are already in the tenders.
       ...(discarded_parked_sales.length ? { discarded_parked_sales } : {}),
       tax_rates: Object.fromEntries(
         [...taxRates.values()].sort((a, b) => a.ratePpm - b.ratePpm || ((a.code ?? '') < (b.code ?? '') ? -1 : (a.code ?? '') > (b.code ?? '') ? 1 : 0)).map(({ ratePpm, code, net_minor, tax_minor }) => [ // Numeric keys sorted automatically; identity keys need an explicit sort.

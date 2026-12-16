@@ -1313,22 +1313,28 @@ describe('cash rounding on the Z (ADR-094)', () => {
       expect(secondZ.breakdowns.discarded_parked_sales).toEqual([{ ...entry, by_method: { card: 400 } }]);
     });
 
-    it('Z15: the discarding session does not list a sale with only another session’s legs', async () => {
+    it("Z15: a sale with only another session's legs is named on the Z of the session that discarded it, and on no other", async () => {
       const { data } = draftOf([leg('first', 'cash', { amountMinor: 300 })], [], 'EUR');
       const closure = await closeWith((sessionId) => ({ drafts: [{ id: 'sale', data: stampDiscarded(data, { ...approval, sessionId }) }] }));
-      expect(closure.breakdowns).not.toHaveProperty('discarded_parked_sales');
+      expect(closure.breakdowns.discarded_parked_sales).toEqual([{ draft_id: 'sale', parked_at: null, customer: null, total_minor: null,
+        by_method: {}, approved_by: 'mgr', approved_by_name: null, discarded_at: approval.at }]);
+      const unrelated = await closeWith(() => ({ drafts: [{ id: 'sale', data: stampDiscarded(data, { ...approval, sessionId: 'other' }) }] }));
+      expect(unrelated.breakdowns).not.toHaveProperty('discarded_parked_sales');
     });
 
     it('Z16: unreadable and legless sales belong to the discarding session, ordered by discard time then id', async () => {
       const closure = await closeWith((sessionId) => ({ drafts: [
         { id: 'unreadable', total: 750, data: stampDiscarded('{', { ...approval, sessionId }) },
         { id: 'elsewhere', data: stampDiscarded('{', { ...approval, sessionId: 'other' }) },
+        { id: 'nonarray', data: stampDiscarded(JSON.stringify({ payments: 'x' }), { ...approval, sessionId }) },
+        { id: 'legless-elsewhere', data: stampDiscarded(draftOf([], []).data, { ...approval, sessionId: 'other' }) },
         { id: 'legless', data: stampDiscarded(draftOf([], []).data, { ...approval, sessionId }) },
         { id: 'yesterday', data: stampDiscarded(draftOf([], []).data, { ...approval, sessionId, at: '2026-12-15T10:00:00Z' }) },
       ] }));
       const entry = { parked_at: null, customer: null, total_minor: null, by_method: {}, approved_by: 'mgr', approved_by_name: null, discarded_at: approval.at };
       expect(closure.breakdowns.discarded_parked_sales).toEqual([
         { ...entry, draft_id: 'yesterday', discarded_at: '2026-12-15T10:00:00Z' }, { ...entry, draft_id: 'legless' },
+        { ...entry, draft_id: 'nonarray', unreadable: true },
         { ...entry, draft_id: 'unreadable', total_minor: 750, unreadable: true },
       ]);
     });
@@ -1350,6 +1356,11 @@ describe('cash rounding on the Z (ADR-094)', () => {
       expect(plain.breakdowns).not.toHaveProperty('discarded_parked_sales');
       const empty = await closeWith(() => ({}));
       expect(empty.breakdowns).not.toHaveProperty('discarded_parked_sales');
+    });
+
+    it('Z19: a discarded draft without an id is not listed even when this session took a leg', async () => {
+      const closure = await closeWith((sessionId) => ({ drafts: [{ data: stampDiscarded(draftOf([cash(sessionId)], []).data, { ...approval, sessionId }) }] }), 500);
+      expect(closure.breakdowns).not.toHaveProperty('discarded_parked_sales');
     });
   });
 
