@@ -564,8 +564,10 @@ collects the rest with another leg.
   server says so in a capability, and the till then journals the captured
   amount as a paid leg. This is not started and was kept out of #1662 by the
   2 Dec ruling;
-- until then, a sale with an unresolved partial can only be discarded after
-  a warning that names the amount. Autosave of such a sale is #1357.
+- until then, the till refuses to discard a sale with an unresolved partial
+  (`PARTIAL_UNRESOLVED`: void or refund what the reader took first), and
+  that refusal stays (front desk ruling, 16 Dec). Autosave of such a sale
+  is #1357.
 
 ## Split payment
 
