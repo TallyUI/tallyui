@@ -4,7 +4,7 @@ import type { TaxContext } from '../tax/types';
 import { createOrderBuilder, type OrderBuilder } from './order-builder';
 import type { Order } from './types';
 import { capturedMinor, isInMotion } from '../tender/payment-legs';
-import { writeOrderDraft, restoreOrderDraft, draftHoldsPaymentInMotion, PARKED_PAYMENT_IN_MOTION, ACTIVE_SALE_HAS_PAYMENT, parkedOrderSummaries$, type ParkedOrderSummary } from './order-drafts';
+import { writeOrderDraft, restoreOrderDraft, discardedRecord, draftHoldsPaymentInMotion, draftNeedsDiscardApproval, PARKED_DISCARD_NEEDS_APPROVAL, PARKED_SALE_DISCARDED, PARKED_PAYMENT_IN_MOTION, ACTIVE_SALE_HAS_PAYMENT, parkedOrderSummaries$, type ParkedOrderSummary } from './order-drafts';
 
 export type { ParkedOrderSummary } from './order-drafts';
 
@@ -63,6 +63,7 @@ export function createOrderManager(options: OrderManagerOptions): OrderManager {
       if (!doc) throw new Error(`Parked order ${orderId} not found`);
 
       const json = doc.toJSON() as any;
+      if (discardedRecord(json.data)) throw new Error(PARKED_SALE_DISCARDED);
       const savedOrder: Order = JSON.parse(json.data);
 
       const builder = restoreOrderDraft(savedOrder, { currency, taxContext, keepTaxRates: capturedMinor(savedOrder.payments ?? []) !== 0 });
@@ -77,7 +78,10 @@ export function createOrderManager(options: OrderManagerOptions): OrderManager {
     async deleteParkedOrder(orderId) {
       const doc = await draftsCollection.findOne(orderId).exec();
       if (!doc) return;
-      if (draftHoldsPaymentInMotion(doc.toJSON().data)) throw new Error(PARKED_PAYMENT_IN_MOTION);
+      const { data } = doc.toJSON();
+      if (discardedRecord(data)) return;
+      if (draftHoldsPaymentInMotion(data)) throw new Error(PARKED_PAYMENT_IN_MOTION);
+      if (draftNeedsDiscardApproval(data)) throw new Error(PARKED_DISCARD_NEEDS_APPROVAL);
       await doc.remove();
     },
   };

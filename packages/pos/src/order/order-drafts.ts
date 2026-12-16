@@ -47,6 +47,33 @@ const savedDraft = (data: unknown) => JSON.parse(String(data)) as Partial<Order>
 /** Desk ruling A3 (4 Dec 2026): a parked sale holding a payment in motion (a held or authorized card leg) cannot be discarded. */
 export const PARKED_PAYMENT_IN_MOTION = 'This parked sale has a payment in progress. Resume it and finish or void the payment before you discard it.';
 
+/** U6: who approved a discard of a parked sale that holds money, and on which open session it happened. */
+export interface ParkedDiscardApproval { sessionId: string; approvedBy: string; approvedByName?: string; reason?: string }
+/** U6: the record stamped on a discarded parked draft, a top-level `discarded` key of its `data` JSON (as T10's `parkedBy`). */
+export interface ParkedDiscardRecord extends ParkedDiscardApproval { at: string }
+export const PARKED_DISCARD_NEEDS_APPROVAL = 'This parked sale holds a payment. Discarding it needs a manager approval, and it stays on the register report.';
+export const PARKED_SALE_DISCARDED = 'That parked sale was discarded';
+
+export function discardedRecord(data: unknown): ParkedDiscardRecord | undefined {
+  try {
+    const { discarded } = savedDraft(data) as { discarded?: ParkedDiscardRecord };
+    if (discarded && typeof discarded === 'object' && [discarded.at, discarded.sessionId, discarded.approvedBy].every(value => typeof value === 'string' && value.length > 0)) return discarded;
+  } catch { return undefined; }
+}
+
+export function draftNeedsDiscardApproval(data: unknown): boolean {
+  try {
+    const saved = savedDraft(data);
+    return saved === null || typeof saved !== 'object' || parkedTakenLegs(data).length > 0;
+  } catch { return true; }
+}
+
+export function stampDiscarded(data: unknown, record: ParkedDiscardRecord): string {
+  let saved: Partial<Order> | undefined;
+  try { saved = savedDraft(data); } catch { saved = undefined; }
+  return JSON.stringify(saved !== null && typeof saved === 'object' ? { ...saved, discarded: record } : { discarded: record, raw: String(data) });
+}
+
 /** Ruling A3: OrderManager.newOrder and resumeOrder refuse to drop an active sale that holds captured money or a payment in motion. */
 export const ACTIVE_SALE_HAS_PAYMENT = 'The active sale has a payment on it. Park it, or finish or void the payment, before you start or resume another sale.';
 
@@ -307,8 +334,9 @@ export function restoreOrderDraft(saved: Order & { cashRoundingParts?: unknown }
 export function parkedOrderSummaries$(drafts: RxCollection): Observable<ParkedOrderSummary[]> {
   return drafts.find().$.pipe(
     map((docs) =>
-      docs.map((doc) => {
+      docs.flatMap((doc) => {
         const json = doc.toJSON() as any;
+        if (discardedRecord(json.data)) return [];
         return {
           id: json.id,
           customerName: json.customerName || undefined,

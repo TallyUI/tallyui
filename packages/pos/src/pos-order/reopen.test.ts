@@ -4,7 +4,7 @@ import { createRxDatabase, type RxCollection, type RxDatabase } from 'rxdb';
 import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
 import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
 import { createOrderBuilder, type OrderCouponContext } from '../order/order-builder';
-import { orderDraftSchema, restoreOrderDraft } from '../order/order-drafts';
+import { orderDraftSchema, restoreOrderDraft, stampDiscarded } from '../order/order-drafts';
 import type { Order } from '../order/types';
 import { registerSessionCreator } from '../register/schemas';
 import type { RegisterSessionCollection } from '../register/session-store';
@@ -453,6 +453,17 @@ it('a retry after an unmarked reopen keeps the draft unchanged and marks the ord
   expect((await db.order_drafts.findOne(id).exec())!.toJSON()).toMatchObject({ data: first.data, parkedAt: first.parkedAt });
   expect(upsert).not.toHaveBeenCalled();
   expect((await db.pos_orders.findOne(document.id).exec())!.reopenedAt).toBe(now.toISOString());
+});
+
+it('R1: refuses to reopen over a discarded draft', async () => {
+  const order = await db.pos_orders.insert(storedOrder());
+  const id = await reopenRefusedOrder(order.id, deps());
+  const doc = (await db.order_drafts.findOne(id).exec())!;
+  const stamped = await doc.incrementalPatch({ data: stampDiscarded(doc.data, { at: now.toISOString(), sessionId: 'session', approvedBy: 'manager' }) });
+  const reopened = reopenRefusedOrder(id, deps());
+  await expect(reopened).rejects.toBeInstanceOf(ReopenRefusedOrderError);
+  await expect(reopened).rejects.toMatchObject({ orderId: id, reason: 'discarded_draft' });
+  expect((await db.order_drafts.findOne(id).exec())!.revision).toBe(stamped.revision);
 });
 
 it('writes a new draft after the reopened draft is discarded', async () => {

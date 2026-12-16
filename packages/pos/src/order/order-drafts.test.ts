@@ -6,7 +6,7 @@ import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
 import { uuidv7 } from '../pos-order/uuidv7';
 import { createOrderBuilder } from './order-builder';
 import { firstValueFrom } from 'rxjs';
-import { orderDraftSchema, parkedOrderSummaries$, restoreOrderDraft, writeOrderDraft } from './order-drafts';
+import { discardedRecord, draftNeedsDiscardApproval, orderDraftSchema, parkedOrderSummaries$, parkedTakenLegs, restoreOrderDraft, stampDiscarded, writeOrderDraft } from './order-drafts';
 import type { TaxContext } from '../tax';
 import { hasUnresolvedPartial, type Order } from './types';
 
@@ -176,6 +176,48 @@ describe('parked rounding parts (ADR-094 item 8)', () => {
       { paymentId: 'p', minor: 2, kind: 'unknown', dependsOn: [] },
       { paymentId: 'x', minor: -2, kind: 'unknown', dependsOn: [] },
     ]);
+  });
+});
+
+describe('recorded parked discard', () => {
+  const record = { at: '2026-12-16T12:00:00.000Z', sessionId: 'session', approvedBy: 'manager' };
+  const cash = { id: 'leg', method: 'cash', amountMinor: 1000, status: 'captured', sessionId: 'session' };
+
+  it('T1: recognizes only complete discard records', () => {
+    expect(discardedRecord(JSON.stringify({ discarded: record }))).toEqual(record);
+    for (const discarded of [undefined, null, {}, { ...record, approvedBy: '' }, { ...record, at: '' }, { ...record, sessionId: 7 }]) {
+      expect(discardedRecord(JSON.stringify({ discarded }))).toBeUndefined();
+    }
+    expect(discardedRecord('not json')).toBeUndefined();
+  });
+
+  it('T2: only taken legs or unreadable data need approval', () => {
+    expect(draftNeedsDiscardApproval(JSON.stringify({ payments: [cash] }))).toBe(true);
+    for (const payments of [[], [{ ...cash, status: 'pending' }], [{ ...cash, reopened: true }], [{ ...cash, sessionId: undefined }]]) {
+      expect(draftNeedsDiscardApproval(JSON.stringify({ payments }))).toBe(false);
+    }
+    for (const data of ['not json', 'null', '42']) expect(draftNeedsDiscardApproval(data)).toBe(true);
+  });
+
+  it('T3: stamping preserves the saved order and its taken legs', () => {
+    const data = JSON.stringify({ ...sale(), parkedBy: 'cashier', payments: [cash] });
+    const stamped = stampDiscarded(data, record);
+    const { discarded, ...saved } = JSON.parse(stamped);
+    expect(discarded).toEqual(record);
+    expect(saved).toEqual(JSON.parse(data));
+    expect(parkedTakenLegs(stamped)).toEqual(parkedTakenLegs(data));
+  });
+
+  it('T4: preserves unreadable data without inventing legs', () => {
+    const stamped = stampDiscarded('not json', record);
+    expect(JSON.parse(stamped)).toEqual({ discarded: record, raw: 'not json' });
+    expect(parkedTakenLegs(stamped)).toEqual([]);
+  });
+
+  it('T5: only the plain neighbors list', async () => {
+    await db.order_drafts.bulkInsert(['a', 'b', 'c'].map(id => ({ id, data: id === 'b' ? stampDiscarded('{}', record) : '{}' })));
+    const summaries = await firstValueFrom(parkedOrderSummaries$(db.order_drafts));
+    expect(summaries.map(row => row.id).sort()).toEqual(['a', 'c']);
   });
 });
 

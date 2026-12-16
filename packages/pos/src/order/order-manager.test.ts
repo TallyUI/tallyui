@@ -6,7 +6,7 @@ import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
 import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
 import { createOrderManager } from './order-manager';
 import { createOrderBuilder } from './order-builder';
-import { ACTIVE_SALE_HAS_PAYMENT, PARKED_PAYMENT_IN_MOTION, writeOrderDraft } from './order-drafts';
+import { ACTIVE_SALE_HAS_PAYMENT, PARKED_DISCARD_NEEDS_APPROVAL, PARKED_PAYMENT_IN_MOTION, PARKED_SALE_DISCARDED, stampDiscarded, writeOrderDraft } from './order-drafts';
 import type { ProductTraits } from '@tallyui/core';
 import type { TaxContext } from '../tax/types';
 import type { DisplayTotals } from './types';
@@ -292,6 +292,21 @@ describe('OrderManager', () => {
     const id = await writeOrderDraft(db.pos_drafts, builder.getSnapshot());
     await expect(mgr.deleteParkedOrder(id)).rejects.toThrow(PARKED_PAYMENT_IN_MOTION);
     expect(await db.pos_drafts.findOne(id).exec()).not.toBeNull();
+  });
+
+  it('O1/O2/O3: refuses to delete taken money and neither deletes nor resumes its tombstone', async () => {
+    const mgr = createOrderManager({ currency: 'USD', taxContext, draftsCollection: db.pos_drafts });
+    const builder = createOrderBuilder({ currency: 'USD', taxContext });
+    builder.addPayment({ method: 'cash', amountMinor: 1000, sessionId: 'session' });
+    const id = await writeOrderDraft(db.pos_drafts, builder.getSnapshot());
+    await expect(mgr.deleteParkedOrder(id)).rejects.toThrow(PARKED_DISCARD_NEEDS_APPROVAL);
+    const doc = (await db.pos_drafts.findOne(id).exec())!;
+    const data = stampDiscarded(doc.data, { at: new Date().toISOString(), sessionId: 'session', approvedBy: 'manager' });
+    const stamped = await doc.incrementalPatch({ data });
+    await mgr.deleteParkedOrder(id);
+    expect((await db.pos_drafts.findOne(id).exec())!.revision).toBe(stamped.revision);
+    await expect(mgr.resumeOrder(id)).rejects.toThrow(PARKED_SALE_DISCARDED);
+    expect((await db.pos_drafts.findOne(id).exec())!.revision).toBe(stamped.revision);
   });
 
   it('M2: deletes a parked order whose only leg is voided', async () => {

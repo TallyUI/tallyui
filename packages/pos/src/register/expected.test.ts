@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { orderBuilderFromStoreOrder } from '../order/from-store-order';
+import { stampDiscarded } from '../order/order-drafts';
 import { adminRejectedOrderIds } from '../pos-order/admin-rejected';
 import { finalizeOrder } from '../pos-order/finalize';
 import type { PosOrder } from '../pos-order/types';
@@ -38,6 +39,11 @@ describe('countEachSaleOnce (U3 a)', () => {
   });
 
   const parked = (currency?: string) => ({ id: saleId, data: JSON.stringify({ currency, payments: [{ id: 'leg', method: 'cash', amountMinor: 500, sessionId }] }) });
+
+  it('K1: keeps a discarded draft among the counted drafts', () => {
+    const drafts = [{ id: saleId, data: stampDiscarded(parked('EUR').data, { at: new Date().toISOString(), sessionId, approvedBy: 'manager' }) }];
+    expect(countEachSaleOnce({ ...input, currency: 'EUR', orders: [], drafts }).drafts).toEqual(drafts);
+  });
 
   it('C1: a draft in another currency is set aside', () => {
     const drafts = [parked('USD')];

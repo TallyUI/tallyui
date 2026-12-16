@@ -51,6 +51,7 @@ const REOPEN_REFUSAL_KEY_BY_REASON: Record<ReopenRefusal, string> = {
   already_replaced: 'orders.reopen_refused_already_replaced',
   session_closed: 'orders.reopen_refused_session_closed',
   carried_draft_exists: 'orders.reopen_refused_carried_draft_exists',
+  discarded_draft: 'orders.reopen_refused_discarded_draft',
   coupon_carry_inexact: 'orders.reopen_refused_coupon_carry_inexact',
 };
 /** Looked up through a Map, so a stray code such as 'toString' never reaches Object.prototype; any other reason shows the generic line, never the code. */

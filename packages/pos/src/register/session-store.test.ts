@@ -13,7 +13,7 @@ import { createRxDatabase, type RxDatabase } from 'rxdb';
 import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
 import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
 import { createOrderBuilder } from '../order/order-builder';
-import { orderDraftSchema, restoreOrderDraft } from '../order/order-drafts';
+import { orderDraftSchema, restoreOrderDraft, stampDiscarded } from '../order/order-drafts';
 import type { Payment } from '../order/types';
 import { toOrderCreateEnvelope } from '../pos-order/command';
 import { finalizeOrder } from '../pos-order/finalize';
@@ -1242,6 +1242,24 @@ describe('cash rounding on the Z (ADR-094)', () => {
       const closure = await closeWith(() => ({ currency: 'EUR', drafts: [draftOf([cash('elsewhere')], [], 'USD')] }));
       expect(closure.breakdowns).not.toHaveProperty('other_currency_parked');
     });
+  });
+
+  it('K2: discarding a parked cash payment leaves the session Z figures unchanged', async () => {
+    await ensureRegister(db.register_sessions, 'web');
+    const opened = await openSession(db.register_sessions, input);
+    const session = await closeSession(db.register_sessions, opened.id, { counted: { cash: 11000 } });
+    const draft = draftOf([leg(session.id)], [], 'EUR');
+    const write = (data: string) => writeClosure({ closures: db.closures, register: db.register_sessions, storeKey: 'store', session,
+      counted: 11000, otherTenders: {}, movements: [], orders: [], softwareVersion: '1.0.0', currency: 'EUR', drafts: [{ id: 'sale', data }] });
+    const plain = (await write(draft.data)).toJSON();
+    expect(plain).toMatchObject({ till_expected: { cash: 11000 }, breakdowns: { payment_methods: { cash: { sales_minor: 1000, refunds_minor: 0 } } }, period_sales_total_minor: 1000 });
+    await db.remove();
+    await openDatabase(`stamped${Math.random().toString(36).slice(2)}`);
+    await ensureRegister(db.register_sessions, 'web');
+    const stamped = await write(stampDiscarded(draft.data, { at: new Date().toISOString(), sessionId: session.id, approvedBy: 'manager' }));
+    expect(stamped.till_expected.cash).toBe(plain.till_expected.cash);
+    expect(stamped.breakdowns.payment_methods).toEqual(plain.breakdowns.payment_methods);
+    expect(stamped.period_sales_total_minor).toBe(plain.period_sales_total_minor);
   });
 
   it('a closure leaves out a card leg the store could not capture', async () => {
