@@ -1,5 +1,5 @@
 // ADR-073; M3-spike-paid-push.md proves paid order pushes against WCPOS 1.10.20.
-import { isWireQuantity, lineGrossMinor, minorUnitDigits, moneyFromDecimalString, moneyFromMajor, woocommerceTax, type CommandResult, type OrderAddress, type OrderCreateEnvelope } from '@tallyui/core';
+import { isWireQuantity, lineGrossMinor, minorUnitDigits, moneyFromDecimalString, moneyFromMajor, roundRatio, woocommerceTax, type CommandResult, type OrderAddress, type OrderCreateEnvelope } from '@tallyui/core';
 import { WCPOS_UUID_META_KEY } from '../replication/products';
 import { wooCashRoundingGate, wooLedgerVersion, wooMultiplePaymentsGate, wooPluginSupportsCoupons, wooTaxExemptGate } from '../store-settings';
 import { decodeHtmlEntities } from '../traits/decode-entities';
@@ -185,20 +185,37 @@ export function toWooOrderPayload(envelope: OrderCreateEnvelope, local?: WooLoca
     const custom = line.custom;
     let price = major(line.unitPriceMinor);
     if (p.coupons?.length) {
-      if (!Number.isInteger(line.quantity)) return { error: { code: 'invalid_payload', message: `Line ${line.clientLineId} has a part quantity; a sale with a coupon takes whole quantities only.` } };
       // An inclusive line's wire discount is net and can round to 0 (#1342): the stored gross one is what Woo needs.
       const discount = !inclusive ? line.discountMinor ?? 0
         : stored?.discountMinor ?? ((line.discountMinor ?? 0) > 0 ? undefined : 0);
       if (discount === undefined) return { error: { code: 'unsupported_tax_mode', message: "Tax-inclusive prices need the till's WooCommerce tax figures; update the till." } };
-      const quantity = BigInt(line.quantity), minor = BigInt(line.unitPriceMinor) * quantity - BigInt(discount);
+      let qMicros: bigint, minor: bigint;
+      try {
+        qMicros = BigInt(Math.round(line.quantity * 1e6));
+        minor = BigInt(lineGrossMinor(line.unitPriceMinor, line.quantity)) - BigInt(discount);
+      } catch (error) {
+        if (!(error instanceof RangeError)) throw error;
+        return { error: { code: 'invalid_payload', message: `Line ${line.clientLineId} has an amount out of range.` } };
+      }
+      // A sold line discounted past its gross is refused, as the inclusive path refuses a negative net.
+      if (!inclusive && line.unitPriceMinor >= 0 && minor < 0n) {
+        return { error: { code: 'invalid_payload', message: `Line ${line.clientLineId} has a discount above its price.` } };
+      }
       if (inclusive) {
         const net = inclusiveNet(preCouponNetMicros(minor, digits, stored), line.clientLineId);
         if (typeof net !== 'string') return net;
         subtotal = total = net;
       }
-      const divisor = quantity * 10n ** BigInt(digits), micros = (minor * 1000000n * 2n + divisor) / (divisor * 2n);
-      price = minor % quantity === 0n ? major(Number(minor / quantity))
-        : `${micros / 1000000n}.${(micros % 1000000n).toString().padStart(6, '0')}`;
+      // Use unit price less the per-unit cut: 0.7 × 3.33 rounds to 2.33, but 2.33 / 0.7 = 3.328571 reads as on sale below 3.33, so WCPOS would refuse an exclude_sale_items coupon.
+      // A discount up to the rounded gross can pass the exact unit price × q on a part quantity: a sold line's price floors at 0, never a negative string. A return line (negative unit price) keeps its negative price.
+      const raw = BigInt(line.unitPriceMinor) * qMicros - BigInt(discount) * 1000000n;
+      const numerator = raw < 0n && line.unitPriceMinor >= 0 ? 0n : raw;
+      const divisor = qMicros * 10n ** BigInt(digits);
+      // A return line's price is negative: round its size half away from zero and keep the sign in front.
+      const micros = roundRatio(numerator * 1000000n, divisor);
+      const sign = micros < 0n ? '-' : '', size = micros < 0n ? -micros : micros;
+      price = numerator % qMicros === 0n ? major(Number(numerator / qMicros))
+        : `${sign}${size / 1000000n}.${(size % 1000000n).toString().padStart(6, '0')}`;
     }
     const regular_price = p.coupons?.length && line.regularUnitPriceMinor !== undefined ? major(line.regularUnitPriceMinor) : price;
     const picked = (line.anyAttributes ?? []).flatMap((name) => {

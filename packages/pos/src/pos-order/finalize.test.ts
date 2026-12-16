@@ -10,7 +10,7 @@ import type { LogEntry } from '../logging';
 import { outboxLogger } from '../outbox/logger';
 import { toOrderCreateEnvelope, UnsupportedOrderVersionError } from './command';
 import { TAX_IDS_INVALID } from '../order/tax-ids';
-import { finalizeOrder, freezeSentForm, PART_QUANTITY_COUPONS, withSentForm } from './finalize';
+import { finalizeOrder, freezeSentForm, withSentForm } from './finalize';
 import { uuidv7 } from './uuidv7';
 import type { PosOrderLocalWarning } from './types';
 
@@ -38,8 +38,10 @@ describe('part quantities at finalize', () => {
   it('F3 preserves the fractional quantity', () => {
     expect(finalizeOrder(snapshot(), { capabilities }).lines[0].quantity).toBe(1.5);
   });
-  it('F4 refuses a fractional sale with a store-priced coupon', () => {
-    expect(() => finalizeOrder(snapshot(1.5, true), { capabilities })).toThrow(new Error(PART_QUANTITY_COUPONS));
+  it('F4 keeps a store-priced coupon on a fractional sale', () => {
+    const order = finalizeOrder(snapshot(1.5, true), { capabilities });
+    expect(order.lines[0].quantity).toBe(1.5);
+    expect(order.coupons?.[0]).toMatchObject({ code: 'ten', discountMinor: 10 });
   });
   it('F5 keeps the coupon on a whole-number sale', () => {
     expect(finalizeOrder(snapshot(1, true), { capabilities }).coupons?.[0]).toMatchObject({ code: 'ten', discountMinor: 10 });

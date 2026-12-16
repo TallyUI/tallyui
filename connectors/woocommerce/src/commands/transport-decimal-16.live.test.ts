@@ -12,7 +12,8 @@ const uuid = () => {
   const id = randomUUID();
   return `${id.slice(0, 14)}7${id.slice(15)}`;
 };
-const rows = [
+const rows: Array<[mode: 'excl' | 'incl' | 'off', row: string, quantity: number, subtotalMinor: number, taxMinor: number, discountMinor?: number,
+  coupon?: { env: 'WOO_D16_COUPON_C10' | 'WOO_D16_COUPON_NOSALE'; discountMinor: number; discountTaxMinor: number; totalMinor: number; regular?: true }]> = [
   ['excl', 'R1', 1.5, 500, 50],
   ['excl', 'R1f', 2.5, 833, 83],
   ['excl', 'R3', 1.5, 450, 45, 50],
@@ -22,11 +23,14 @@ const rows = [
   ['excl', 'R14', 2, 666, 67],
   ['incl', 'R2', 1.5, 455, 45],
   ['off', 'R1', 1.5, 500, 50],
-] as const;
+  ['excl', 'R5s', 1.5, 500, 45, undefined, { env: 'WOO_D16_COUPON_C10', discountMinor: 50, discountTaxMinor: 5, totalMinor: 495 }],
+  ['incl', 'R6s', 1.5, 455, 41, undefined, { env: 'WOO_D16_COUPON_C10', discountMinor: 45, discountTaxMinor: 5, totalMinor: 450 }],
+  ['excl', 'L07', 0.7, 233, 13, undefined, { env: 'WOO_D16_COUPON_NOSALE', discountMinor: 100, discountTaxMinor: 10, totalMinor: 146, regular: true }],
+];
 
 describe.skipIf(!env.WOO_D16_BASE_URL || !env.WOO_D16_TOKEN_FILE || !env.WOO_D16_PRODUCT_ID || !env.WOO_D16_MODE)('live stock WooCommerce POS decimal quantities', () => {
-  for (const [mode, row, quantity, subtotalMinor, taxMinor, discountMinor] of rows) {
-    it.skipIf(env.WOO_D16_MODE !== mode || (row === 'R9' && !env.WOO_D16_ZERO_PRODUCT_ID))(`${mode} ${row}`, { timeout: 120000 }, async () => {
+  for (const [mode, row, quantity, subtotalMinor, taxMinor, discountMinor, coupon] of rows) {
+    it.skipIf(env.WOO_D16_MODE !== mode || (row === 'R9' && !env.WOO_D16_ZERO_PRODUCT_ID) || (coupon !== undefined && !env[coupon.env]))(`${mode} ${row}`, { timeout: 120000 }, async () => {
       const baseUrl = env.WOO_D16_BASE_URL!;
       const token = (await readFile(env.WOO_D16_TOKEN_FILE!, 'utf8')).trim();
       const getHeaders = () => woocommerceConnector.auth.getHeaders({ token });
@@ -37,15 +41,17 @@ describe.skipIf(!env.WOO_D16_BASE_URL || !env.WOO_D16_TOKEN_FILE || !env.WOO_D16
         return response.json();
       };
       const productId = row === 'R9' ? env.WOO_D16_ZERO_PRODUCT_ID! : env.WOO_D16_PRODUCT_ID!;
-      const createdAt = new Date().toISOString(), totalMinor = subtotalMinor + taxMinor;
+      const createdAt = new Date().toISOString(), totalMinor = coupon?.totalMinor ?? subtotalMinor + taxMinor;
       const clientLineId = uuid(), discount = discountMinor === undefined ? {} : { discountMinor };
       const envelope: OrderCreateEnvelope = { id: uuid(), type: 'order.create', version: row === 'R14' ? 15 : 16, createdAt, deviceId: 'till', attempt: 1,
         payload: { clientOrderId: uuid(), createdAt, currency: 'USD', pricesIncludeTax: mode === 'incl', subtotalMinor, taxMinor, totalMinor, ...discount,
           ...(row === 'R14' ? { cashierCheckId: 'chk_live_r14' } : {}),
-          lines: [{ clientLineId, variantId: productId, unitPriceMinor: 333, quantity, ...discount }],
+          ...(coupon ? { coupons: [{ code: env[coupon.env]!, couponId: env[coupon.env]!, discountMinor: coupon.discountMinor, discountTaxMinor: coupon.discountTaxMinor }] } : {}),
+          lines: [{ clientLineId, variantId: productId, unitPriceMinor: 333, quantity, ...discount, ...(coupon?.regular ? { regularUnitPriceMinor: 333 } : {}) }],
           payments: [{ clientPaymentId: uuid(), method: 'cash', methodId: 'pos_cash', amountMinor: totalMinor, tenderedMinor: totalMinor }],
         } };
-      const context = mode === 'incl' ? { local: { orders: new Map([[envelope.id, { lines: [{ id: clientLineId, netMicros: '454545500' }] }]]) } } : undefined;
+      const context = mode === 'incl' ? { local: { orders: new Map([[envelope.id, { lines: [{ id: clientLineId, netMicros: '454545500',
+        ...(coupon ? { discountMinor: 0, taxLines: [{ rateId: 1, compound: false, ratePpm: 100000 }] } : {}) }] }]]) } } : undefined;
       const send = async () => {
         expect(payloadShapeErrors(envelope.payload)).toEqual([]);
         return transport.send([envelope], context);
@@ -61,6 +67,7 @@ describe.skipIf(!env.WOO_D16_BASE_URL || !env.WOO_D16_TOKEN_FILE || !env.WOO_D16
         const result = outcome.results[0], orderId = result.serverRefs!.orderId;
         expect(result.warnings ?? []).not.toContainEqual(expect.objectContaining({ code: 'total_mismatch' }));
         const order = await read(`orders/${orderId}`);
+        if (coupon) expect(order.coupon_lines).toMatchObject([{ code: env[coupon.env] }]);
         const line = order.line_items[0];
         console.log(`${label} order ${orderId} quantity ${line.quantity} subtotal ${line.subtotal} total ${line.total} total_tax ${line.total_tax} order total ${order.total}`);
         if (row === 'R14') {

@@ -24,7 +24,7 @@ function sale({ whole = false, facts, coupon = false, cashierCheckId }: {
     unitPrice: { amount: 1000, currency: 'EUR' }, ...(facts ? { custom: true, ...facts } : {}) });
   if (coupon) builder.setCoupons(['ten'], { kind: 'store-priced', basis: couponPricingBasis(builder.getSnapshot()),
     priced: new Map([['ten', { couponId: 'promo', lines: [{ lineId, amountMinor: 10 }] }]]) });
-  builder.addPayment({ method: 'cash', amountMinor: whole ? builder.getSnapshot().totalMinor : 500 });
+  builder.addPayment({ method: 'cash', amountMinor: whole || coupon ? builder.getSnapshot().totalMinor : 500 });
   let nextId = 0;
   return finalizeOrder(builder.getSnapshot(), { capabilities: { orderCreate: 16, decimalQuantity: 1 }, cashierCheckId,
     now: new Date('2026-12-15T10:00:00Z'), newId: () => `id-${++nextId}` });
@@ -75,9 +75,53 @@ it('E6 refuses a fractional sale with no cap', () => {
   const { sentVersion: _sent, ...order } = sale();
   refuses(order);
 });
-it.each([false, true])('E7 refuses a fractional coupon sale even at 16 (carried: %s)', carried => {
-  const coupon = sale({ whole: true, coupon: true }).coupons![0];
-  refuses({ ...sale(), coupons: [{ ...coupon, ...(carried ? { carried: true } : {}) }] }, 16);
+it('E7a sends a WooCommerce coupon on a fractional sale at 16 with code-only coupons, which a /tally/v1 server refuses', () => {
+  const builder = createOrderBuilder({ currency: 'USD', allowDecimalQuantity: true,
+    taxContext: { pricesIncludeTax: false, rounding: { granularity: 'woocommerce', roundAtSubtotal: false },
+      getTaxRatePpm: () => { throw new Error('WooCommerce must use the rate list'); },
+      getTaxRates: () => [{ id: 1, code: 'rate-1', label: 'Rate 1', rate: '10.0000', priority: 1, compound: false, shipping: true }] },
+    couponContext: { configs: new Map([['ten', { discount_type: 'percent', amount: '10', limit_usage_to_x_items: null,
+      product_ids: [], excluded_product_ids: [], product_categories: [], excluded_product_categories: [], exclude_sale_items: false }]]),
+      couponIds: new Map([['ten', '303']]), productCategories: new Map(), calcDiscountsSequentially: false } });
+  builder.addLine({ productId: 'coffee', name: 'Coffee', quantity: 1.5, unitPrice: { amount: 333, currency: 'USD' } });
+  builder.setCoupons(['ten']);
+  builder.addPayment({ method: 'cash', amountMinor: builder.getSnapshot().totalMinor });
+  let nextId = 0;
+  const order = finalizeOrder(builder.getSnapshot(), { capabilities: { orderCreate: 16, decimalQuantity: 1 },
+    now: new Date('2026-12-16T10:00:00Z'), newId: () => `id-${++nextId}` });
+  const sent = envelope(order, 16);
+  expect(sent.version).toBe(16);
+  expect(sent.payload.coupons).toMatchObject([{ code: 'ten', couponId: '303', discountMinor: 50, discountTaxMinor: 5 }]);
+  expect(sent.payload.totalMinor).toBe(495);
+  expect(sent.payload.display!.coupons).toEqual([{ code: 'ten', amountMinor: 50 }]);
+  // The WooCommerce transport posts codes and never calls precheckCommand (desk ruling 16 Dec 2026); a /tally/v1 server still requires lines.
+  expect(precheckCommand(sent, supported)).toMatchObject({ id: sent.id, status: 'rejected',
+    error: { code: 'invalid_payload', message: 'version 9 requires coupons[].lines' } });
+  expect(payloadShapeErrors(sent.payload)).toEqual([]);
+  expect(payloadBoundErrors(sent.payload)).toEqual([]);
+});
+
+it("E7b sends a carried coupon's line shares on a fractional sale at 16", () => {
+  const order = sale({ coupon: true });
+  const sent = envelope({ ...order, coupons: order.coupons!.map(coupon => ({ ...coupon, carried: true as const })) }, 16);
+  expect(sent.version).toBe(16);
+  expect(sent.payload.coupons).toBeUndefined();
+  expect(sent.payload.lines[0].discountMinor).toBe(10);
+  expect(sent.payload.discountMinor).toBe(10);
+});
+
+it.each([false, true])('E7c refuses a fractional coupon sale at cap 15 (carried: %s)', carried => {
+  const order = sale({ coupon: true });
+  refuses(carried ? { ...order, coupons: order.coupons!.map(coupon => ({ ...coupon, carried: true as const })) } : order, 15);
+});
+
+it('E7d accepts a store-priced coupon with line shares at 16 on a /tally/v1 server', () => {
+  const order = sale({ coupon: true });
+  const sent = envelope(order, 16);
+  const { lineId, discountMinor, discountTaxMinor } = order.coupons![0].lines![0];
+  expect(sent.version).toBe(16);
+  expect(sent.payload.coupons![0].lines).toEqual([{ clientLineId: lineId, discountMinor, discountTaxMinor }]);
+  expect(precheckCommand(sent, supported)).toBeUndefined();
 });
 
 const virtual = { virtual: true } as const;

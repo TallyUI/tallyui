@@ -46,7 +46,7 @@ function orderAddress(address: CustomerAddress | undefined): OrderAddress | unde
 
 // Front desk 2026-11-21 (Q-B1): an after-close sale keeps the payments its closed session's closure counted.
 export const AFTER_CLOSE_PAYMENTS_CHANGED = 'This sale was counted in a closed register. Its payments must stay as that closure counted them.';
-/** ADR-091, desk ruling Q0 of 15 Dec 2026: coupon units come later and lift this refusal. */
+/** @deprecated No longer thrown: D1 PR 2b-lift (16 Dec 2026) lets a part-quantity sale take coupons. Kept so hosts' error tables keep their entry. */
 export const PART_QUANTITY_COUPONS = 'A sale with a part quantity can’t take a coupon yet. Remove the coupon, or make every quantity a whole number.';
 
 type TaxedRow = { taxLines: ReadonlyArray<{ code?: string; ratePpm: number; taxMicros: string }> };
@@ -247,7 +247,6 @@ export function finalizeOrder(order: Order, options: FinalizeOptions = {}): PosO
     if (options.capabilities?.decimalQuantity !== 1 || supported < DECIMAL_QUANTITY_ORDER_CREATE_VERSION) {
       throw new UnsupportedOrderVersionError(DECIMAL_QUANTITY_ORDER_CREATE_VERSION, supported);
     }
-    if (order.coupons?.length) throw new Error(PART_QUANTITY_COUPONS);
     if (order.lineItems.some((line) => !Number.isInteger(line.quantity) && !isWireQuantity(line.quantity))) {
       throw new Error('finalize: a part quantity must have at most six decimal places');
     }
