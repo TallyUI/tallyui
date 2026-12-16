@@ -166,6 +166,11 @@ describe('TerminalLegView', () => {
     expect(status().textContent).toContain('some_new_reason');
   });
 
+  it('R1: stripe_refused shows that no payment was started', () => {
+    render(<TerminalLegView {...props({ phase: 'final', outcome: 'failed', failureReason: 'stripe_refused' })} />);
+    expect(status().textContent).toBe('Payment failed: The card provider refused it, so no payment was started. Try again.');
+  });
+
   it('(t13) a failed leg\'s current step is red', () => {
     const driver = fakeDriver();
     const { rerender } = render(<TerminalLegView {...props({ driver, phase: 'collecting' })} />);

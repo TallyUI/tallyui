@@ -48,6 +48,7 @@ const REASON_LABEL: Record<string, string> = {
   refused: 'pos_checkout.reason_refused',
   not_found: 'pos_checkout.reason_not_found',
   amount_mismatch: 'pos_checkout.reason_amount_mismatch',
+  stripe_refused: 'pos_checkout.reason_stripe_refused',
   reader_session_lost: 'pos_checkout.reader_session_lost',
 };
 

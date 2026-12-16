@@ -1,8 +1,9 @@
 /** A payment's state as the store's server reports it. `authorized`: the card holds the money and the server captures it when the order is recorded. */
 export type ServerTerminalState = 'pending' | 'authorized' | 'declined' | 'cancelled';
 
-/** The refusal codes a server terminal may answer (the 4 Dec VendurePOS collect contract); any other string is kept. */
+/** The refusal codes a server terminal may answer (the 4 Dec VendurePOS collect contract), including the provider's refusal to create a payment; any other string is kept. */
 export type ServerTerminalRefusalCode =
+  | 'stripe_refused'
   | 'unknown_payment' | 'client_payment_id_reused' | 'payment_recorded' | 'already_captured' | 'payment_cancelled'
   | 'unknown_reader' | 'reader_busy' | 'reader_offline' | 'store_configuration' | 'invalid_payload';
 
