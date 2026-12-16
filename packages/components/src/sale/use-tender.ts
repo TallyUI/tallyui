@@ -7,7 +7,7 @@ type Sale = ReturnType<typeof useSale>;
 export type TenderPicker = { picked: Readonly<Record<string, number>>; paid: Readonly<Record<string, number>>;
   unitMinor: (lineId: string, units: number) => number; onPick: (lineId: string, units: number) => void };
 
-/** The offered method `startTender`'s wire method opens on: that id when offered, else the first offered method recording it, else the method itself. */
+/** The offered, available method `startTender`'s wire method opens on: that id when offered and not `unavailable`, else the first such method recording it, else the method itself. */
 export function openingMethodId(method: string, methods?: PaymentMethodDescriptor[]): string {
   const offered = offeredMethods(methods).filter((descriptor) => !descriptor.unavailable);
   if (offered.some(({ id }) => id === method)) return method;

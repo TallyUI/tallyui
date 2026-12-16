@@ -392,8 +392,8 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
   const settleLimit = ((!partPick && sale.capabilities?.cashRounding === true && figures.roundingMinor !== 0) || (promoted && pickTarget !== balance))
     && (order.cashRoundings ?? []).length > CASH_PICK_ENTRIES_MAX
     && !(zeroDue && lastCounted !== undefined && (order.cashRoundings ?? []).some((e) => e.paymentId === lastCounted.id));
-  // With no other method, a cash-only store frees an entry by voiding its latest rounded cash leg, which no later cash leg's entry blocks; a device method offered with its driver is another way.
-  const otherWay = offered.some((m) => !(wireMethodOf(m) === 'cash' && m.defaults.rounding));
+  // With no other method, a cash-only store frees an entry by voiding its latest rounded cash leg, which no later cash leg's entry blocks; a device method offered with its driver is another way; a method marked `unavailable` is not.
+  const otherWay = offered.some((m) => !m.unavailable && !(wireMethodOf(m) === 'cash' && m.defaults.rounding));
   const lastRounded = order.payments.filter(countsTowardPaid).filter((leg) => leg.method === 'cash' && (order.cashRoundings ?? []).some((e) => e.paymentId === leg.id)).at(-1);
   const entryChange = zeroDue ? 0 : partPick ? changeMinor(figures.entryMinor, figures.appliedMinor, givesChange)
     : changeMinor(figures.entryMinor, Math.min(figures.appliedMinor, Math.max(0, balance - inMotionMinor(order.payments)) + figures.roundingMinor), givesChange);
