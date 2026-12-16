@@ -1,6 +1,7 @@
-import { assertOrderFiltersSupported, type StoreOrder, type StoreOrderLine, type SyncContext, type TallyConnector } from '@tallyui/core';
-import { getVendureOrder, listVendureOrderDetails, type VendureOrder } from './orders';
+import { assertOrderFiltersSupported, minorUnitDigits, type StoreOrder, type StoreOrderLine, type SyncContext, type TallyConnector } from '@tallyui/core';
+import { getVendureOrder, listVendureOrderDetails, type VendureOrder, type VendureOrderSummary } from './orders';
 import { DEFAULT_VENDURE_MONEY_PRECISION, vendureIsoMinor } from './money-precision';
+import { VendureRegisterPrecisionError } from './register-wire';
 
 const nonEmpty = (value: unknown) => (typeof value === 'string' && value.length > 0 ? value : undefined);
 const refundDate = (value: unknown) => typeof value === 'string' && Number.isFinite(Date.parse(value)) ? { refundedAt: new Date(value).toISOString() } : {};
@@ -77,6 +78,66 @@ export function toVendureStoreOrder(order: VendureOrder, pricesIncludeTax: boole
       const reason = nonEmpty(r.reason);
       return { id: r.id, amountMinor: rescale(r.total), ...(reason ? { reason } : {}), ...refundDate(r.createdAt) };
     }),
+  };
+}
+
+/**
+ * Converts every money field of an Admin API order (summary or detail) from store units to ISO minor units.
+ * Each field is rounded on its own as in `toVendureStoreOrder`, so figures match its StoreOrder but parts may not add up exactly to totals.
+ * A line's `tallyUnitPrice` is in store units and is converted too. Returns the input itself when no conversion applies.
+ * Throws VendureRegisterPrecisionError for a precision it cannot use or a figure it cannot convert. Pass each order through once.
+ */
+export function vendureOrderToIso<T extends VendureOrderSummary | VendureOrder>(order: T, moneyPrecision: number): T {
+  if (!Number.isInteger(moneyPrecision) || moneyPrecision < 0 || moneyPrecision > 8) {
+    throw new VendureRegisterPrecisionError('moneyPrecision', "This store's money precision cannot be read, so its order cannot be shown");
+  }
+  const { currencyCode } = order;
+  if (!currencyCode || currencyCode === 'XXX' || minorUnitDigits(currencyCode) === moneyPrecision) return order;
+
+  const rescale = (value: number, path: string) => {
+    try {
+      return vendureIsoMinor(value, moneyPrecision, currencyCode);
+    } catch (error) {
+      if (error instanceof RangeError) throw new VendureRegisterPrecisionError(path, `${path} is too large to show in ${currencyCode}`);
+      throw error;
+    }
+  };
+  const fields = <Key extends string>(row: Record<Key, number>, prefix: string, ...keys: Key[]) => {
+    const converted: Partial<Record<Key, number>> = {};
+    for (const key of keys) if (key in row) converted[key] = rescale(row[key], prefix + key);
+    return converted;
+  };
+  const summary = { ...order, ...fields(order, '', 'total', 'totalWithTax') };
+  const detail: VendureOrderSummary | VendureOrder = order;
+  if (!('lines' in detail)) return summary;
+  const discounts = (rows: VendureOrder['discounts'], prefix: string) => rows.map((row, index) => ({
+    ...row, ...fields(row, `${prefix}.${index}.`, 'amount', 'amountWithTax'),
+  }));
+  return {
+    ...summary, ...fields(detail, '', 'subTotal', 'subTotalWithTax', 'shipping', 'shippingWithTax'),
+    lines: detail.lines.map((line, index) => {
+      const prefix = `lines.${index}.`;
+      return {
+        ...line, ...fields(line, prefix, 'proratedUnitPrice', 'proratedUnitPriceWithTax', 'proratedLinePrice', 'proratedLinePriceWithTax',
+          'unitPrice', 'unitPriceWithTax', 'linePrice', 'linePriceWithTax', 'discountedLinePrice', 'discountedLinePriceWithTax'),
+        discounts: discounts(line.discounts, `${prefix}discounts`),
+        ...(typeof line.customFields?.tallyUnitPrice === 'number' && { customFields: {
+          ...line.customFields, tallyUnitPrice: rescale(line.customFields.tallyUnitPrice, `${prefix}customFields.tallyUnitPrice`),
+        } }),
+      };
+    }),
+    shippingLines: detail.shippingLines.map((row, index) => ({
+      ...row, ...fields(row, `shippingLines.${index}.`, 'price', 'priceWithTax', 'discountedPrice', 'discountedPriceWithTax'),
+    })),
+    surcharges: detail.surcharges.map((row, index) => ({ ...row, ...fields(row, `surcharges.${index}.`, 'price', 'priceWithTax') })),
+    taxSummary: detail.taxSummary.map((row, index) => ({ ...row, ...fields(row, `taxSummary.${index}.`, 'taxBase', 'taxTotal') })),
+    discounts: discounts(detail.discounts, 'discounts'),
+    ...(detail.payments && { payments: detail.payments.map((payment, index) => ({
+      ...payment, ...fields(payment, `payments.${index}.`, 'amount'),
+      refunds: payment.refunds.map((refund, refundIndex) => ({
+        ...refund, ...fields(refund, `payments.${index}.refunds.${refundIndex}.`, 'total', 'items', 'shipping', 'adjustment'),
+      })),
+    })) }),
   };
 }
 
