@@ -224,6 +224,19 @@ it('DS6: an unreadable sale without a recorded total shows its row and note but 
   expect(screen.queryByTestId('closure-discarded-raw-amount')).toBeNull();
 });
 
+it('DS7: a readable discarded sale with no money on this Z shows its name and approver but no amount or note', async () => {
+  const closure = await closeWithCount(10000);
+  await closure.incrementalPatch({ breakdowns: { ...closure.breakdowns,
+    discarded_parked_sales: [{ draft_id: 'earlier', by_method: {}, approved_by: 'mgr' }],
+  } });
+  await renderClosure({ blind: false });
+  const row = screen.getByTestId('closure-discarded-earlier');
+  expect(row.textContent).toContain('Discarded parked sale earlier');
+  expect(row.textContent).toContain('Approved by mgr');
+  expect(screen.queryByTestId('closure-discarded-earlier-amount')).toBeNull();
+  expect(screen.queryByTestId('closure-discarded-earlier-note')).toBeNull();
+});
+
 it('renders no print button without onPrint, and calls onPrint, showing a busy state, when given one', async () => {
   await closeWithCount(10000);
   await renderClosure();
