@@ -47,7 +47,9 @@ import { createRxDatabase, newRxError, type RxCollection, type RxDatabase } from
 import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
 import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
 import type { LogEntry } from '../logging';
-import { orderDraftSchema } from '../order/order-drafts';
+import { createOrderBuilder } from '../order/order-builder';
+import { orderDraftSchema, restoreOrderDraft, sessionTakenLegs, writeOrderDraft } from '../order/order-drafts';
+import { finalizeOrder } from '../pos-order/finalize';
 import { addPosOrderCollection } from '../pos-order/open';
 import { reopenRefusedOrder } from '../pos-order/reopen';
 import type { PosOrder, PosOrderPayment } from '../pos-order/types';
@@ -1156,6 +1158,36 @@ describe('the live sale on the Z (#1281)', () => {
         const closure = await result.current.actions.closeSession({ counted: { cash: 11000 } });
         expect(closure.period_sales_total_minor).toBe(1000);
         expect(closure.breakdowns.cash_rounding_minor).toBe(-2);
+      });
+    });
+
+    it.each(['parked', 'live'])('RO2: a reopened refused sale counts its new leg once in expected cash and the Z (%s)', async (mode) => {
+      const session = await seed();
+      const { order_drafts: drafts } = await db.addCollections({ order_drafts: { schema: orderDraftSchema } });
+      const taxContext = { pricesIncludeTax: false, getTaxRatePpm: () => 0 };
+      const builder = createOrderBuilder({ currency: 'EUR', taxContext });
+      builder.addLine({ productId: 'shirt', name: 'Shirt', unitPrice: { amount: 1000, currency: 'EUR' } });
+      builder.addPayment({ method: 'cash', amountMinor: 1000, sessionId: session.id });
+      const refused: PosOrder = { ...finalizeOrder(builder.getSnapshot()), sessionId: session.id,
+        syncStatus: 'rejected', error: { code: 'coupon_invalid', message: 'Refused' } };
+      await db.pos_orders.insert(refused);
+      await reopenRefusedOrder(refused.id, { orders: db.pos_orders, drafts, sessions: db.register_sessions, taxContext });
+      const draft = (await drafts.findOne(refused.id).exec())!;
+      const restored = restoreOrderDraft(JSON.parse(draft.data), { currency: 'EUR', taxContext });
+      restored.addLine({ productId: 'hat', name: 'Hat', unitPrice: { amount: 600, currency: 'EUR' } });
+      restored.addPayment({ method: 'cash', amountMinor: 600, sessionId: session.id });
+      const snapshot = restored.getSnapshot();
+      if (mode === 'parked') await writeOrderDraft(drafts, snapshot);
+      const liveSale = mode === 'parked' ? null : () => ({
+        takenLegs: sessionTakenLegs(snapshot.payments), saving: false, cashRoundings: [], saleId: snapshot.id,
+      });
+
+      const result = await settled({ drafts, liveSale, varianceThreshold: 0 });
+      await waitFor(() => expect(result.current.expected.cash).toBe(11600));
+      await act(async () => {
+        const closure = await result.current.actions.closeSession({ counted: { cash: 11600 } });
+        expect(closure.expected).toEqual({ cash: 11600 });
+        expect(closure.period_sales_total_minor).toBe(1600);
       });
     });
 
