@@ -89,6 +89,7 @@ export {
   type CartFootProps,
   type CartFootAction,
   CartLineStrip,
+  CartLineStripGroup,
   type CartLineStripProps,
 } from './cart';
 

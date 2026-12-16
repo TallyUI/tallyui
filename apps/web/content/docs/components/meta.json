@@ -33,6 +33,7 @@
     "cart-columns-form",
     "cart-line",
     "cart-line-strip",
+    "cart-line-strip-group",
     "cart-total",
     "cart-panel",
     "discount-badge",
