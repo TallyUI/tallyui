@@ -1,6 +1,6 @@
 // #1219 (ADR-085 Medusa U7): the medusapos display signalling client, against a fake plugin over core's memory server.
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { DisplaySignallingError, type DisplaySignallingErrorCode, type SyncContext, type TillDevice } from '@tallyui/core';
+import { DEFAULT_ICE_SERVERS, DisplaySignallingError, type DisplayAdvertisement, type DisplaySignallingErrorCode, type SyncContext, type TillDevice } from '@tallyui/core';
 import { displaySignallingContract } from '@tallyui/core/server';
 import { createFakeDisplayServer, type RecordedRequest } from './__tests__/display-signalling-server';
 import { readCapabilities } from './capabilities';
@@ -11,9 +11,9 @@ const START = Date.UTC(2026, 10, 11, 9);
 const BASE = 'http://medusa.test/tally/v1';
 const CONSOLE = ['log', 'info', 'warn', 'error', 'debug'] as const;
 
-function setup() {
+function setup(advertisement?: DisplayAdvertisement) {
   let now = START;
-  const fake = createFakeDisplayServer({ now: () => now });
+  const fake = createFakeDisplayServer({ now: () => now, advertisement });
   return { ...fake, h: { ...fake.harness, advance: async (ms: number) => { now += ms; } } };
 }
 type Fake = ReturnType<typeof setup>;
@@ -70,7 +70,7 @@ async function tillRun(f: Fake) {
   return { a, device, codes, secrets: [device.deviceKey, result.token, claim.claimSecret, other.claimSecret, ...codes] };
 }
 
-/** Pairs a display, then makes each of the 5 display calls once, claim with a token. */
+/** Pairs a display, then makes each of the 6 display calls once, claim with a token. */
 async function displayRun(f: Fake) {
   const p = await paired(f);
   const { code } = await s.mint(p.a, p.device);
@@ -80,6 +80,7 @@ async function displayRun(f: Fake) {
   await s.displaySendSignal(p.d, p.token, { type: 'answer', payload: 'a1' });
   await s.displayReceiveSignals(p.d, p.token);
   await s.readSnapshot(p.d, p.token);
+  await s.readAdvertisement!(p.d, p.token);
   return { ...p, claim, code, log: f.requests.slice(before), secrets: [p.device.deviceKey, p.token, p.claim.claimSecret, claim.claimSecret, p.code, code] };
 }
 
@@ -157,7 +158,7 @@ describe('medusaDisplaySignalling requests (#1219)', () => {
     const { log, token, claim, code } = await displayRun(f);
     expect(log.map((r) => `${r.method} ${pathOf(r)}`)).toEqual([
       'POST /tally/v1/display/claim', 'POST /tally/v1/display/collect', 'POST /tally/v1/display/signals',
-      'POST /tally/v1/display/signals/drain', 'GET /tally/v1/display/snapshot',
+      'POST /tally/v1/display/signals/drain', 'GET /tally/v1/display/snapshot', 'GET /tally/v1/display/info',
     ]);
     for (const r of log) {
       expect(r.headers).not.toHaveProperty('authorization');
@@ -175,7 +176,7 @@ describe('medusaDisplaySignalling requests (#1219)', () => {
       ...(r.url.includes(secret) ? [`${i}:url`] : []), ...(r.body.includes(secret) ? [`${i}:body`] : []),
       ...Object.entries(r.headers).filter(([, v]) => v.includes(secret)).map(([k]) => `${i}:${k}`),
     ]);
-    expect(where(token)).toEqual(['0:body', '2:x-tally-display-token', '3:x-tally-display-token', '4:x-tally-display-token']);
+    expect(where(token)).toEqual(['0:body', '2:x-tally-display-token', '3:x-tally-display-token', '4:x-tally-display-token', '5:x-tally-display-token']);
     expect(where(claim.claimSecret)).toEqual(['1:body']);
   });
 
@@ -207,6 +208,7 @@ describe('medusaDisplaySignalling requests (#1219)', () => {
     const cases: Array<[DisplaySignallingErrorCode, () => Promise<unknown>]> = [
       ['device_refused', () => s.mint(p.a, { deviceId: p.device.deviceId, deviceKey: wrongKey })],
       ['token_refused', () => s.readSnapshot(p.d, wrongToken)],
+      ['token_refused', () => s.readAdvertisement!(p.d, wrongToken)],
       ['collect_refused', () => s.collect(p.d, unknownSecret)],
       ['not_found', () => s.forget(p.a, p.device, 'no-such-display')],
       ['forbidden', () => s.mint(viewer, p.device)],
@@ -388,6 +390,50 @@ describe('medusaDisplaySignalling behaviour (#1219)', () => {
     const second = f.requests.at(-1)!;
     expect(JSON.parse(second.body)).toStrictEqual({ code: without, displayName: 'Fresh' });
     expect(second.headers).not.toHaveProperty('x-tally-display-token');
+  });
+});
+
+describe('readAdvertisement (#1579)', () => {
+  it('A1 reads the store advertisement with only the display token', async () => {
+    const advertisement = { iceServers: [{ urls: 'turn:turn.example:3478', username: 'u', credential: 'c' }], snapshot: false };
+    const f = setup(advertisement), p = await paired(f);
+    const before = f.requests.length;
+    expect(await s.readAdvertisement!(p.d, p.token)).toStrictEqual(advertisement);
+    const requests = f.requests.slice(before);
+    expect(requests).toHaveLength(1);
+    const request = requests[0]!;
+    expect(request.method).toBe('GET');
+    expect(request.url).toBe(`${BASE}/display/info`);
+    expect(request.credentials).toBe('omit');
+    expect(request.headers['x-tally-display-token'] === p.token).toBe(true);
+    expect(request.headers).not.toHaveProperty('authorization');
+  });
+
+  it('A2 reads the default ICE servers with snapshots enabled', async () => {
+    const f = setup(), p = await paired(f);
+    expect(await s.readAdvertisement!(p.d, p.token)).toStrictEqual({ iceServers: [...DEFAULT_ICE_SERVERS], snapshot: true });
+  });
+
+  it.each([
+    [200, {}, 'server'],
+    [200, { customerDisplay: { iceServers: [] } }, 'server'],
+    [404, { message: 'Not Found' }, 'server'],
+    [403, { code: 'token_refused', message: 'x' }, 'token_refused'],
+  ] as const)('A3 maps %i %j to %s', async (status, body, expected) => {
+    const f = setup(), p = await paired(f);
+    f.fail(new Response(JSON.stringify(body), { status }));
+    expect(await codeOf(s.readAdvertisement!(p.d, p.token))).toBe(expected);
+  });
+
+  it('A3 maps a rejected request to network', async () => {
+    const f = setup(), p = await paired(f);
+    f.fail('reject');
+    expect(await codeOf(s.readAdvertisement!(p.d, p.token))).toBe('network');
+  });
+
+  it('A4 exposes readAdvertisement on the connector', () => {
+    expect('readAdvertisement' in s).toBe(true);
+    expect(typeof s.readAdvertisement).toBe('function');
   });
 });
 

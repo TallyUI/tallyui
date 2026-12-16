@@ -2,7 +2,7 @@
 // #1219). Stateless: one request per seam call, no retry. A refusal is only ever `new DisplaySignallingError(code)`:
 // no server text, status, URL, header, body or cause reaches it, so no key, token, secret or code can leak through it.
 import {
-  DisplaySignallingError,
+  DisplaySignallingError, parseDisplayAdvertisement,
   type DisplayRecord, type DisplaySignalling, type DisplaySignallingContext, type DisplaySignallingErrorCode,
   type PendingPairing, type SignalMessage, type SyncContext, type TillDevice,
 } from '@tallyui/core';
@@ -192,5 +192,12 @@ export const medusaDisplaySignalling: DisplaySignalling = {
   async readSnapshot(dctx, token) {
     const { snapshot } = await read(await request(shown(dctx, token), 'GET', '/display/snapshot'));
     return snapshot ?? null;
+  },
+  // #1579: a paired display reads GET /tally/v1/display/info (plugin contract 14).
+  async readAdvertisement(dctx, token) {
+    const { customerDisplay } = await read(await request(shown(dctx, token), 'GET', '/display/info'));
+    const advertisement = parseDisplayAdvertisement(customerDisplay);
+    if (!advertisement) throw refuse('server');
+    return advertisement;
   },
 };

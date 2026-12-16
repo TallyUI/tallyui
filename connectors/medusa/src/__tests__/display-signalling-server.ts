@@ -1,6 +1,6 @@
 // A fake medusapos plugin for the display signalling routes (#1219, ADR-085 Medusa U7): HTTP in front of core's memory
 // server, answering as the plugin's spec says. Every request is recorded, so tests can read what the client sent.
-import { DisplaySignallingError, type DisplaySignallingContext, type SignalMessage, type SyncContext, type TillDevice } from '@tallyui/core';
+import { DisplaySignallingError, type DisplayAdvertisement, type DisplaySignallingContext, type SignalMessage, type SyncContext, type TillDevice } from '@tallyui/core';
 import { createMemoryDisplaySignalling, type DisplaySignallingHarness } from '@tallyui/core/server';
 import { medusaDisplaySignalling } from '../display-signalling';
 
@@ -34,10 +34,10 @@ const asSignal = (value: unknown): SignalMessage => {
   return { type, payload: asString(body.payload) };
 };
 
-export function createFakeDisplayServer({ now }: { now: () => number }): {
+export function createFakeDisplayServer({ now, advertisement }: { now: () => number; advertisement?: DisplayAdvertisement }): {
   harness: DisplaySignallingHarness; requests: RecordedRequest[]; fail(next: Response | 'reject'): void;
 } {
-  const mem = createMemoryDisplaySignalling({ now });
+  const mem = createMemoryDisplaySignalling({ now, advertisement });
   const s = mem.signalling;
   const requests: RecordedRequest[] = [];
   /** Bearer token → the memory server's session context. */
@@ -96,6 +96,10 @@ export function createFakeDisplayServer({ now }: { now: () => number }): {
     }
     if (route === 'POST /display/signals/drain') return { signals: await s.displayReceiveSignals(dctx, token) };
     if (route === 'GET /display/snapshot') return { snapshot: await s.readSnapshot(dctx, token) };
+    if (route === 'GET /display/info') {
+      const advert = await s.readAdvertisement!(dctx, token);
+      return { customerDisplay: { v: 1, iceServers: advert.iceServers, snapshot: advert.snapshot ? 1 : 0 } };
+    }
     throw new BadRequest();
   };
 
