@@ -37,7 +37,7 @@ export function useParkedSales(drafts: RxCollection | undefined): {
     if (discardedRecord(data)) return;
     if (draftHoldsPaymentInMotion(data)) throw new Error(PARKED_PAYMENT_IN_MOTION);
     if (!draftNeedsDiscardApproval(data)) { await doc.remove(); return; }
-    await doc.incrementalModify(current => discardedRecord(current.data) ? current : { ...current, data: stampDiscarded(current.data, {
+    await doc.incrementalModify((current: { data: string } & Record<string, unknown>) => discardedRecord(current.data) ? current : { ...current, data: stampDiscarded(current.data, {
       at: new Date().toISOString(), sessionId, approvedBy,
       ...(typeof approvedByName === 'string' && approvedByName ? { approvedByName } : {}),
       ...(typeof reason === 'string' && reason ? { reason } : {}),
