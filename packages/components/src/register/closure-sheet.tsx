@@ -77,7 +77,7 @@ export function ClosureSheet({ register, currency, onPrint, onDone, presentation
   const [error, setError] = useState('');
   if (!closure) return null;
   const methods = Object.keys(closure.counted);
-  const { cardsToCheck, terminalRefundsOwed } = closureFigures(closure);
+  const { cardsToCheck, terminalRefundsOwed, discardedParkedSales } = closureFigures(closure);
   const ledger = presentation === 'side' ? closureDrawerLedger(closure) : null;
   const approvedByName = closure.breakdowns.approved_by_name;
   const approvedById = closure.breakdowns.approved_by;
@@ -227,6 +227,24 @@ export function ClosureSheet({ register, currency, onPrint, onDone, presentation
             {terminalRefundsOwed && terminalRefundsOwed.count > 0 && <View testID="closure-terminal-refunds-owed" className="flex-row justify-between">
               <Text>{t('register.label_count', { label: t('register_panel.refunds_owed'), number: terminalRefundsOwed.count })}</Text>
               <Text>{formatMoney({ amount: terminalRefundsOwed.amountMinor, currency })}</Text></View>}
+            {/* U6: information only; these amounts are already in the tenders above. */}
+            {discardedParkedSales.map((entry) => {
+              const amount = entry.unreadable ? entry.totalMinor : Object.values(entry.byMethod).reduce((sum, minor) => sum + minor, 0);
+              return (
+                <View key={entry.draftId} testID={`closure-discarded-${entry.draftId}`} className="gap-1">
+                  <View className="flex-row justify-between">
+                    <Text>{t('closure_sheet.discarded_parked_sale', { id: entry.draftId })}</Text>
+                    {amount !== undefined && <Text testID={`closure-discarded-${entry.draftId}-amount`}>{formatMoney({ amount, currency: entry.currency ?? currency })}</Text>}
+                  </View>
+                  {!!(entry.approvedByName ?? entry.approvedBy) && (
+                    <Text className="text-muted-foreground text-xs">{t('closure_panel.approved_by', { name: entry.approvedByName ?? entry.approvedBy })}</Text>
+                  )}
+                  {entry.unreadable && (
+                    <Text testID={`closure-discarded-${entry.draftId}-note`} className="text-muted-foreground text-xs">{t('closure_sheet.discarded_unreadable')}</Text>
+                  )}
+                </View>
+              );
+            })}
           </View>
         )}
         {/* Not a figure: shows who approved the close even while blind. */}

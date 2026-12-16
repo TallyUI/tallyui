@@ -19,7 +19,7 @@ import { replacedOrderIds } from '../pos-order/reopened';
 import { countedTillPayments, countsAsZTransaction, tillPayments } from '../pos-order/till-payments';
 import type { PosRefund } from '../refund/pos-refund';
 import { readFresh } from '../rxdb';
-import { parkedCashRoundings, parkedCurrency, parkedTakenLegs } from '../order/order-drafts';
+import { discardedRecord, parkedCashRoundings, parkedCurrency, parkedTakenLegs } from '../order/order-drafts';
 import type { CashRounding, Payment } from '../order/types';
 import { countEachSaleOnce, deriveExpected, liveLedgerRows, parkedLedgerRows, paymentLedgerRows, refundAmounts, refundCountingSession, refundsOfStandingSales, terminalRefundsOwedRows, toCheckLedgerRows } from './expected';
 import { recordRegisterFact } from './facts';
@@ -513,11 +513,11 @@ export async function writeClosure({
   /** Any `pos_orders`; those whose `sessionId` is this session's are counted; those whose `toCheckSessionId` is this session's count in its cards to check only. */
   orders: readonly PosOrder[];
   /**
-   * `order_drafts` documents: a parked sale's legs taken in this session count here (S3). Optional here only because
+   * `order_drafts` documents: a parked sale's legs taken in this session count here (S3); the document's `customerName`, `total` and `parkedAt` name a discarded one on the Z. Optional here only because
    * `useRegisterSession`, the real caller, always passes it and `liveLegs`; any other caller must pass both, or cash taken
    * in this session but not yet on an order is missing from its Z.
    */
-  drafts?: readonly { id?: string; data?: unknown }[];
+  drafts?: readonly { id?: string; data?: unknown; customerName?: string; total?: number; parkedAt?: string }[];
   currency?: string;
   /** The live sale's id (`registerView().saleId`): a draft with this id counts nothing while the live sale counts (U3 (a)); a stored order of this session with this `saleId` counts instead of both. */
   liveSaleId?: string;
@@ -572,6 +572,24 @@ export async function writeClosure({
     for (const { method, amountMinor } of legs) byMethod.set(method, (byMethod.get(method) ?? 0) + amountMinor);
     return legs.length ? [{ draft_id: id ?? '', currency: parkedCurrency(data)!.toUpperCase(), by_method: Object.fromEntries(byMethod) }] : [];
   });
+  const discarded_parked_sales = [...countedSale.drafts, ...countedSale.otherCurrencyDrafts].flatMap((draft) => {
+    const discard = discardedRecord(draft.data);
+    if (!discard || !draft.id) return [];
+    const all = parkedTakenLegs(draft.data);
+    const here = all.filter((leg) => leg.sessionId === session.id);
+    if (!here.length && discard.sessionId !== session.id) return [];
+    const byMethod = new Map<string, number>();
+    for (const { method, amountMinor } of here) byMethod.set(method, (byMethod.get(method) ?? 0) + amountMinor);
+    let unreadable: boolean;
+    try { unreadable = !Array.isArray(JSON.parse(String(draft.data)).payments); } catch { unreadable = true; }
+    return [{
+      draft_id: draft.id, parked_at: draft.parkedAt ?? null, customer: draft.customerName || null,
+      total_minor: Number.isInteger(draft.total) ? draft.total : null, by_method: Object.fromEntries(byMethod),
+      approved_by: discard.approvedBy, approved_by_name: discard.approvedByName ?? null, discarded_at: discard.at,
+      ...(discard.reason ? { reason: discard.reason } : {}), ...(unreadable ? { unreadable: true } : {}),
+      ...(countedSale.otherCurrencyDrafts.includes(draft) ? { currency: parkedCurrency(draft.data)!.toUpperCase() } : {}),
+    }];
+  }).sort((left, right) => left.discarded_at.localeCompare(right.discarded_at) || left.draft_id.localeCompare(right.draft_id));
   const rows = [...paymentLedgerRows(bound), ...parkedLedgerRows(countedSale.drafts), ...liveLedgerRows(countedSale.liveLegs)]
     .filter((row) => row.session_id === session.id);
   const entries = movements.filter((row) => row.session_id === session.id);
@@ -717,6 +735,8 @@ export async function writeClosure({
       ...(session.count_note?.trim() ? { variance_note: session.count_note } : {}),
       payment_methods,
       ...(other_currency_parked.length ? { other_currency_parked } : {}),
+      // U6 (desk ruling 16 Dec): each discarded parked sale this Z holds money of, and each this session discarded, named; information only, its legs are already in the tenders.
+      ...(discarded_parked_sales.length ? { discarded_parked_sales } : {}),
       tax_rates: Object.fromEntries(
         [...taxRates.values()].sort((a, b) => a.ratePpm - b.ratePpm || ((a.code ?? '') < (b.code ?? '') ? -1 : (a.code ?? '') > (b.code ?? '') ? 1 : 0)).map(({ ratePpm, code, net_minor, tax_minor }) => [ // Numeric keys sorted automatically; identity keys need an explicit sort.
           taxRateKey(code, ratePpm), { name: `Tax ${ratePpm / 10000}%${[...taxRates.values()].filter((row) => row.ratePpm === ratePpm).length > 1 && code ? ` (${code})` : ''}`, rate_ppm: ratePpm, ...(code ? { code } : {}), net_minor, tax_minor, gross_minor: net_minor + tax_minor },

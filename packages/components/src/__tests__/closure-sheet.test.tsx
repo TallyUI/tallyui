@@ -161,6 +161,69 @@ it('VR2: prints frozen refunds owed below the cards to check', async () => {
   expect(screen.queryByTestId(/refund-owed-action/)).toBeNull();
 });
 
+it('DS1: shows the discarded sale and its paid amount below refunds owed', async () => {
+  const closure = await closeWithCount(10000);
+  await closure.incrementalPatch({ breakdowns: { ...closure.breakdowns,
+    discarded_parked_sales: [{ draft_id: 'sale-1', by_method: { cash: 300, card: 400 }, approved_by: 'mgr', approved_by_name: 'Sam', total_minor: 1500 }],
+    terminal_refunds_owed: { count: 1, amount_minor: 100 },
+  } });
+  await renderClosure({ blind: false });
+  const row = screen.getByTestId('closure-discarded-sale-1');
+  expect(row.textContent).toContain('Discarded parked sale sale-1');
+  expect(row.textContent).toContain('Approved by Sam');
+  expect(screen.getByTestId('closure-discarded-sale-1-amount').textContent).toBe('€7.00');
+  expect(screen.getByTestId('closure-terminal-refunds-owed').compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(screen.queryByTestId('closure-discarded-sale-1-note')).toBeNull();
+});
+
+it('DS2: hides discarded parked sales while blind', async () => {
+  const closure = await closeWithCount(10000);
+  await closure.incrementalPatch({ breakdowns: { ...closure.breakdowns,
+    discarded_parked_sales: [{ draft_id: 'sale-1', by_method: { cash: 300, card: 400 }, approved_by: 'mgr', approved_by_name: 'Sam', total_minor: 1500 }],
+  } });
+  await renderClosure({ blind: true });
+  expect(screen.queryByTestId('closure-discarded-sale-1')).toBeNull();
+});
+
+it('DS3: shows the recorded total, unreadable note and approver ID', async () => {
+  const closure = await closeWithCount(10000);
+  await closure.incrementalPatch({ breakdowns: { ...closure.breakdowns,
+    discarded_parked_sales: [{ draft_id: 'raw', by_method: {}, total_minor: 850, unreadable: true, approved_by: 'mgr' }],
+  } });
+  await renderClosure({ blind: false });
+  expect(screen.getByTestId('closure-discarded-raw-amount').textContent).toBe('€8.50');
+  expect(screen.getByTestId('closure-discarded-raw-note').textContent).toBe('Recorded at park, payments unreadable');
+  expect(screen.getByTestId('closure-discarded-raw').textContent).toContain('Approved by mgr');
+});
+
+it('DS4: formats the discarded amount in the currency of the sale', async () => {
+  const closure = await closeWithCount(10000);
+  await closure.incrementalPatch({ breakdowns: { ...closure.breakdowns,
+    discarded_parked_sales: [{ draft_id: 'yen', currency: 'JPY', by_method: { cash: 1500 } }],
+  } });
+  await renderClosure({ blind: false });
+  const amount = screen.getByTestId('closure-discarded-yen-amount').textContent;
+  expect(amount).toContain('1,500');
+  expect(amount).not.toContain('€');
+});
+
+it('DS5: omits discarded sale rows without a frozen summary', async () => {
+  await closeWithCount(10000);
+  await renderClosure({ blind: false });
+  expect(screen.queryByTestId(/closure-discarded-/)).toBeNull();
+});
+
+it('DS6: an unreadable sale without a recorded total shows its row and note but no amount', async () => {
+  const closure = await closeWithCount(10000);
+  await closure.incrementalPatch({ breakdowns: { ...closure.breakdowns,
+    discarded_parked_sales: [{ draft_id: 'raw', by_method: {}, unreadable: true }],
+  } });
+  await renderClosure({ blind: false });
+  expect(screen.getByTestId('closure-discarded-raw')).toBeTruthy();
+  expect(screen.getByTestId('closure-discarded-raw-note').textContent).toBe('Recorded at park, payments unreadable');
+  expect(screen.queryByTestId('closure-discarded-raw-amount')).toBeNull();
+});
+
 it('renders no print button without onPrint, and calls onPrint, showing a busy state, when given one', async () => {
   await closeWithCount(10000);
   await renderClosure();

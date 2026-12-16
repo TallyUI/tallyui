@@ -1274,6 +1274,94 @@ describe('cash rounding on the Z (ADR-094)', () => {
       const closure = await closeWith(() => ({ currency: 'EUR', drafts: [draftOf([cash('elsewhere')], [], 'USD')] }));
       expect(closure.breakdowns).not.toHaveProperty('other_currency_parked');
     });
+
+    const approval = { at: '2026-12-16T10:00:00Z', approvedBy: 'mgr' };
+
+    it('Z13: the named sale explains its taken cash without changing the figures', async () => {
+      await ensureRegister(db.register_sessions, 'web');
+      const opened = await openSession(db.register_sessions, input);
+      const session = await closeSession(db.register_sessions, opened.id, { counted: { cash: 10600 } });
+      const draft = { id: 'sale', customerName: 'Alex', total: 950, parkedAt: '2026-12-16T09:00:00Z',
+        ...draftOf([leg(session.id, 'first', { amountMinor: 200 }), leg(session.id, 'second', { amountMinor: 400 })], [], 'EUR') };
+      const write = (data: string) => writeClosure({ closures: db.closures, register: db.register_sessions, storeKey: 'store', session,
+        counted: 10600, otherTenders: {}, movements: [], orders: [], softwareVersion: '1.0.0', currency: 'EUR', drafts: [{ ...draft, data }] });
+      const plain = (await write(draft.data)).toJSON();
+      await db.remove();
+      await openDatabase(`stamped${Math.random().toString(36).slice(2)}`);
+      await ensureRegister(db.register_sessions, 'web');
+      const stamped = await write(stampDiscarded(draft.data, { ...approval, sessionId: session.id, approvedByName: 'Sam', reason: 'Cancelled' }));
+      expect(stamped.breakdowns.discarded_parked_sales).toEqual([{ draft_id: 'sale', parked_at: draft.parkedAt, customer: 'Alex',
+        total_minor: 950, by_method: { cash: 600 }, approved_by: 'mgr', approved_by_name: 'Sam', discarded_at: approval.at, reason: 'Cancelled' }]);
+      expect(stamped.till_expected).toEqual(plain.till_expected);
+      expect(stamped.breakdowns.payment_methods).toEqual(plain.breakdowns.payment_methods);
+      expect(stamped.period_sales_total_minor).toBe(plain.period_sales_total_minor);
+    });
+
+    it('Z14: each session lists only the legs it took from the same discarded sale', async () => {
+      await ensureRegister(db.register_sessions, 'web');
+      const first = await openSession(db.register_sessions, input);
+      const firstClosed = await closeSession(db.register_sessions, first.id, { counted: { cash: 10300 } });
+      const second = await openSession(db.register_sessions, input);
+      const secondClosed = await closeSession(db.register_sessions, second.id, { counted: { cash: 10000, card: 400 } });
+      const { data } = draftOf([leg(first.id, 'cash', { amountMinor: 300 }), leg(second.id, 'card', { method: 'card', amountMinor: 400 })], [], 'EUR');
+      const drafts = [{ id: 'shared', data: stampDiscarded(data, { ...approval, sessionId: second.id }) }];
+      const common = { closures: db.closures, register: db.register_sessions, storeKey: 'store', movements: [], orders: [], currency: 'EUR', softwareVersion: '1.0.0', drafts };
+      const firstZ = await writeClosure({ ...common, session: firstClosed, counted: 10300, otherTenders: {} });
+      const secondZ = await writeClosure({ ...common, session: secondClosed, counted: 10000, otherTenders: { card: 400 } });
+      const entry = { draft_id: 'shared', parked_at: null, customer: null, total_minor: null, approved_by: 'mgr', approved_by_name: null, discarded_at: approval.at };
+      expect(firstZ.breakdowns.discarded_parked_sales).toEqual([{ ...entry, by_method: { cash: 300 } }]);
+      expect(secondZ.breakdowns.discarded_parked_sales).toEqual([{ ...entry, by_method: { card: 400 } }]);
+    });
+
+    it("Z15: a sale with only another session's legs is named on the Z of the session that discarded it, and on no other", async () => {
+      const { data } = draftOf([leg('first', 'cash', { amountMinor: 300 })], [], 'EUR');
+      const closure = await closeWith((sessionId) => ({ drafts: [{ id: 'sale', data: stampDiscarded(data, { ...approval, sessionId }) }] }));
+      expect(closure.breakdowns.discarded_parked_sales).toEqual([{ draft_id: 'sale', parked_at: null, customer: null, total_minor: null,
+        by_method: {}, approved_by: 'mgr', approved_by_name: null, discarded_at: approval.at }]);
+      const unrelated = await closeWith(() => ({ drafts: [{ id: 'sale', data: stampDiscarded(data, { ...approval, sessionId: 'other' }) }] }));
+      expect(unrelated.breakdowns).not.toHaveProperty('discarded_parked_sales');
+    });
+
+    it('Z16: unreadable and legless sales belong to the discarding session, ordered by discard time then id', async () => {
+      const closure = await closeWith((sessionId) => ({ drafts: [
+        { id: 'unreadable', total: 750, data: stampDiscarded('{', { ...approval, sessionId }) },
+        { id: 'elsewhere', data: stampDiscarded('{', { ...approval, sessionId: 'other' }) },
+        { id: 'nonarray', data: stampDiscarded(JSON.stringify({ payments: 'x' }), { ...approval, sessionId }) },
+        { id: 'legless-elsewhere', data: stampDiscarded(draftOf([], []).data, { ...approval, sessionId: 'other' }) },
+        { id: 'legless', data: stampDiscarded(draftOf([], []).data, { ...approval, sessionId }) },
+        { id: 'yesterday', data: stampDiscarded(draftOf([], []).data, { ...approval, sessionId, at: '2026-12-15T10:00:00Z' }) },
+      ] }));
+      const entry = { parked_at: null, customer: null, total_minor: null, by_method: {}, approved_by: 'mgr', approved_by_name: null, discarded_at: approval.at };
+      expect(closure.breakdowns.discarded_parked_sales).toEqual([
+        { ...entry, draft_id: 'yesterday', discarded_at: '2026-12-15T10:00:00Z' }, { ...entry, draft_id: 'legless' },
+        { ...entry, draft_id: 'nonarray', unreadable: true },
+        { ...entry, draft_id: 'unreadable', total_minor: 750, unreadable: true },
+      ]);
+    });
+
+    it('Z17: a discarded USD sale is named in USD and stays outside the EUR sums', async () => {
+      const closure = await closeWith((sessionId) => ({ currency: 'EUR', drafts: [{ id: 'usd',
+        data: stampDiscarded(draftOf([cash(sessionId)], [], 'usd').data, { ...approval, sessionId }) }] }));
+      const foreign = { draft_id: 'usd', currency: 'USD', by_method: { cash: 500 } };
+      expect(closure.breakdowns.other_currency_parked).toEqual([foreign]);
+      expect(closure.breakdowns.discarded_parked_sales).toEqual([{ ...foreign, parked_at: null, customer: null, total_minor: null,
+        approved_by: 'mgr', approved_by_name: null, discarded_at: approval.at }]);
+      expect(closure.till_expected).toEqual({ cash: 10000 });
+      expect(closure.breakdowns.payment_methods).toEqual({});
+      expect(closure.period_sales_total_minor).toBe(0);
+    });
+
+    it('Z18: without a discarded sale the key is absent', async () => {
+      const plain = await closeWith((id) => ({ drafts: [{ id: 'plain', ...draftOf([leg(id, 'cash', { amountMinor: 600 })], [], 'EUR') }] }), 600);
+      expect(plain.breakdowns).not.toHaveProperty('discarded_parked_sales');
+      const empty = await closeWith(() => ({}));
+      expect(empty.breakdowns).not.toHaveProperty('discarded_parked_sales');
+    });
+
+    it('Z19: a discarded draft without an id is not listed even when this session took a leg', async () => {
+      const closure = await closeWith((sessionId) => ({ drafts: [{ data: stampDiscarded(draftOf([cash(sessionId)], []).data, { ...approval, sessionId }) }] }), 500);
+      expect(closure.breakdowns).not.toHaveProperty('discarded_parked_sales');
+    });
   });
 
   it('K2: discarding a parked cash payment leaves the session Z figures unchanged', async () => {

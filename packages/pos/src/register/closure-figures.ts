@@ -18,6 +18,8 @@ export type ClosureFigures = {
   refundCount?: number;
   cardsToCheck?: { count: number; amountMinor: number };
   terminalRefundsOwed?: { count: number; amountMinor: number };
+  discardedParkedSales: { draftId: string; parkedAt?: string; customer?: string; totalMinor?: number; byMethod: Record<string, number>;
+    approvedBy?: string; approvedByName?: string; discardedAt?: string; reason?: string; unreadable: boolean; currency?: string }[];
   cashiers: { id: string; name: string }[];
   taxRoundingMixed: boolean;
   taxIncludesStorePaid: boolean;
@@ -81,6 +83,20 @@ export function closureFigures(closure: Pick<Closure, 'breakdowns'>): ClosureFig
       varianceMinor: integer(float.variance_minor),
     }),
     paymentMethods, taxRates, movements,
+    discardedParkedSales: list(b.discarded_parked_sales).flatMap((value) => {
+      const entry = record(value);
+      const draftId = text(entry?.draft_id);
+      if (!entry || !draftId) return [];
+      const byMethod = Object.fromEntries(Object.entries(record(entry.by_method) ?? {}).flatMap(([method, raw]) => {
+        const minor = integer(raw);
+        return minor === undefined ? [] : [[method, minor] as const];
+      }));
+      return [{ draftId, byMethod, unreadable: entry.unreadable === true, ...known({
+        parkedAt: text(entry.parked_at), customer: text(entry.customer), totalMinor: integer(entry.total_minor),
+        approvedBy: text(entry.approved_by), approvedByName: text(entry.approved_by_name), discardedAt: text(entry.discarded_at),
+        reason: text(entry.reason), currency: text(entry.currency),
+      }) }];
+    }),
     ...(count !== undefined && count > 0 && amountMinor !== undefined ? { cardsToCheck: { count, amountMinor } } : {}),
     ...(owedCount !== undefined && owedCount > 0 && owedMinor !== undefined ? { terminalRefundsOwed: { count: owedCount, amountMinor: owedMinor } } : {}),
     ...known({ transactionCount: integer(b.transaction_count), refundCount: integer(b.refund_count) }),
