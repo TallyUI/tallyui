@@ -47,11 +47,15 @@ export function ClosurePanel({ state, currency, online, onRecount, onPrint, onCl
   const tenders = settled ? [...new Set([...Object.keys(settled.counted), ...Object.keys(settled.expected)])] : [];
   const formatMoney = useFormatMoney();
   const money = (minor: number) => formatMoney({ amount: minor, currency }) ?? '';
+  const signedMoney = (minor: number) => `${minor < 0 ? '−' : '+'}${money(Math.abs(minor))}`;
   const digits = minorUnitDigits(currency);
   const formatMajor = (major: number) => money(Math.round(major * 10 ** digits));
 
   let notice: string | undefined;
-  if (closure && settled && settled.touched.size > 0) {
+  const touchedTenders = [...new Set(Array.from(settled?.touched ?? [], key => key.slice(key.indexOf('.') + 1)))];
+  if (touchedTenders.length > 0 && !touchedTenders.includes('cash')) {
+    notice = t('closure_panel.settled_tenders', { tenders: touchedTenders.map(tender => tenderText(tender, t)).join(', ') });
+  } else if (closure && settled && settled.touched.size > 0) {
     const recorded = closure.counted?.cash ?? 0;
     const recordedVariance = closure.variance?.cash ?? countVariance(recorded, closure.expected?.cash ?? 0);
     const result = varianceText(recordedVariance, digits, formatMajor, (key) => varianceWord(key, t));
@@ -142,12 +146,22 @@ export function ClosurePanel({ state, currency, online, onRecount, onPrint, onCl
           {corrections.length > 0 && (
             <>
               <Text testID="closure-panel-corrections" className="text-muted-foreground text-xs font-semibold uppercase">{t('closure_panel.corrections')}</Text>
-              {corrections.map((correction) => (
-                <View key={correction.id} testID={`closure-panel-correction-${correction.id}`}>
-                  <Text className="font-semibold">{t(correctionLabels[correction.type])}</Text>
-                  <Text>{correction.approver ? t('closure_panel.actor_approved', { actor: correction.actor.name, approved: t('closure_panel.approved_by', { name: correction.approver.name }) }) : correction.actor.name}</Text>
-                  {!!correction.reason.trim() && <Text>{correction.reason}</Text>}
-                  <Text className="text-muted-foreground">{defaultFormatDate(correction.created_at)}</Text>
+              {corrections.map(({ id, type, figures, actor, approver, reason, created_at }) => (
+                <View key={id} testID={`closure-panel-correction-${id}`}>
+                  <Text className="font-semibold">{t(type === 'late_refund' && (figures.refunds_delta ?? 0) < 0 ? 'closure_panel.correction_refund_reversed' : correctionLabels[type])}</Text>
+                  <Text>{approver ? t('closure_panel.actor_approved', { actor: actor.name, approved: t('closure_panel.approved_by', { name: approver.name }) }) : actor.name}</Text>
+                  {type !== 'recount' && <>
+                    {!!figures.cash_delta && <Text testID={`closure-panel-correction-${id}-delta-cash`}>{t('closure_panel.delta_expected', { tender: tenderText('cash', t), amount: signedMoney(figures.cash_delta) })}</Text>}
+                    {Object.entries(figures.expected_delta ?? {}).map(([tender, delta]) => delta !== 0 && (
+                      <Text key={tender} testID={`closure-panel-correction-${id}-delta-${tender === 'cash' && figures.cash_delta !== undefined ? 'cash-expected' : tender}`}>
+                        {t('closure_panel.delta_expected', { tender: tenderText(tender, t), amount: signedMoney(delta) })}
+                      </Text>
+                    ))}
+                    {!!figures.sales_delta && <Text testID={`closure-panel-correction-${id}-delta-sales`}>{t('closure_panel.delta_sales', { amount: signedMoney(figures.sales_delta) })}</Text>}
+                    {!!figures.refunds_delta && <Text testID={`closure-panel-correction-${id}-delta-refunds`}>{t('closure_panel.delta_refunds', { amount: signedMoney(figures.refunds_delta) })}</Text>}
+                  </>}
+                  {!!reason.trim() && <Text>{reason}</Text>}
+                  <Text className="text-muted-foreground">{defaultFormatDate(created_at)}</Text>
                 </View>
               ))}
             </>

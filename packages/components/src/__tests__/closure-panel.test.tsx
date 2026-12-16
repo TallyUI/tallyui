@@ -22,6 +22,9 @@ const lateSale = (id: number, cash: number): Correction => ({
   actor: { id: 'a', name: 'Ana' }, approver: null, reason: '',
 });
 const money = (minor: number) => formatMoney({ amount: minor, currency: 'EUR' });
+const reversedRefund: Correction = {
+  ...lateSale(1, 0), type: 'late_refund', figures: { expected_delta: { external: 1200 }, refunds_delta: -1200 },
+};
 const text = (part: string) => screen.getByTestId(`closure-panel-${part}`).textContent;
 
 function setup(value: StoreClosureState, props: Partial<ClosurePanelProps> = {}) {
@@ -144,6 +147,51 @@ describe('ClosurePanel', () => {
     for (const value of ['Recount', 'Ana · Approved by Mo', 'Miscount', time]) expect(text('correction-1')).toContain(value);
     expect(text('correction-2')).toContain('Late refund');
     expect(text('correction-2')).not.toContain('Approved by');
+  });
+
+  it('L1: labels a reversed refund and shows its signed card and refund amounts', () => {
+    setup(state({ ...closure, corrections: [reversedRefund] }));
+    expect(text('correction-1')).toContain('Refund reversed');
+    expect(text('correction-1')).not.toContain('Late refund');
+    expect(text('correction-1-delta-external')).toBe(`Card expected +${money(1200)}`);
+    expect(text('correction-1-delta-refunds')).toBe(`Refunds −${money(1200)}`);
+  });
+
+  it('L2: labels a late refund and shows its signed cash and refund amounts', () => {
+    setup(state({ ...closure, corrections: [{ ...reversedRefund, figures: { expected_delta: { cash: -200 }, refunds_delta: 200 } }] }));
+    expect(text('correction-1')).toContain('Late refund');
+    expect(text('correction-1-delta-cash')).toBe(`Cash expected −${money(200)}`);
+    expect(text('correction-1-delta-refunds')).toBe(`Refunds +${money(200)}`);
+  });
+
+  it('L3: keeps the late refund label and omits absent and zero refund amounts', () => {
+    setup(state({ ...closure, corrections: [
+      { ...reversedRefund, figures: {} }, { ...reversedRefund, id: 2, figures: { refunds_delta: 0 } },
+    ] }));
+    for (const id of [1, 2]) {
+      expect(text(`correction-${id}`)).toContain('Late refund');
+      expect(screen.queryByTestId(`closure-panel-correction-${id}-delta-refunds`)).toBeNull();
+    }
+  });
+
+  it('L4: shows non-zero sale and movement deltas, and none for a recount', () => {
+    setup(state({ ...closure, corrections: [
+      { ...lateSale(1, 500), figures: { expected_delta: { cash: 500, voucher: 0 }, sales_delta: 500 } },
+      { ...lateSale(2, 0), type: 'late_movement', figures: { cash_delta: -300 } },
+      recount(3, { cash: 9500 }),
+    ] }));
+    expect(text('correction-1-delta-cash')).toBe(`Cash expected +${money(500)}`);
+    expect(text('correction-1-delta-sales')).toBe(`Sales +${money(500)}`);
+    expect(screen.queryByTestId('closure-panel-correction-1-delta-voucher')).toBeNull();
+    expect(text('correction-2-delta-cash')).toBe(`Cash expected −${money(300)}`);
+    expect(screen.queryAllByTestId(/^closure-panel-correction-3-delta-/)).toHaveLength(0);
+  });
+
+  it('L5: names the changed tender without repeating unchanged cash figures', () => {
+    setup(state({ ...closure, corrections: [reversedRefund] }));
+    expect(text('settled')).toBe('Card settled after a late sale, refund, movement or recount. Cash is as recorded.');
+    expect(text('settled')).not.toContain(money(9500));
+    expect(text('settled')).not.toContain(money(10000));
   });
 
   it('offers Recount only with onRecount, disabled offline', () => {
