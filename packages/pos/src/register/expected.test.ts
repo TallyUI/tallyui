@@ -1,10 +1,42 @@
-import { expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { orderBuilderFromStoreOrder } from '../order/from-store-order';
 import { adminRejectedOrderIds } from '../pos-order/admin-rejected';
 import { finalizeOrder } from '../pos-order/finalize';
 import type { PosOrder } from '../pos-order/types';
 import type { PosRefund } from '../refund/pos-refund';
-import { deriveDrawerTerms, deriveExpected, paymentLedgerRows, refundAmounts, refundCountingSession, refundsOfStandingSales, takingsByMethod, terminalRefundsOwedRows, toCheckLedgerRows, type RefundRow } from './expected';
+import { countEachSaleOnce, deriveDrawerTerms, deriveExpected, paymentLedgerRows, refundAmounts, refundCountingSession, refundsOfStandingSales, takingsByMethod, terminalRefundsOwedRows, toCheckLedgerRows, type RefundRow } from './expected';
+
+describe('countEachSaleOnce (U3 a)', () => {
+  const sessionId = 'session';
+  const saleId = 'sale-1';
+  const input = { sessionId, orders: [{ sessionId, saleId }], drafts: [{ id: saleId }],
+    liveLegs: [{ id: 'leg', method: 'cash' as const, amountMinor: 1000 }], liveRoundings: [{ paymentId: 'leg', minor: -2 }] };
+
+  it('E1: a stored order drops only its draft', () => {
+    expect(countEachSaleOnce({ ...input, drafts: [...input.drafts, { id: 'other' }] }).drafts).toEqual([{ id: 'other' }]);
+  });
+
+  it('E2: a stored order drops the live legs and roundings', () => {
+    expect(countEachSaleOnce({ ...input, liveSaleId: saleId })).toEqual({ drafts: [], liveLegs: [], liveRoundings: [] });
+  });
+
+  it('E3: the live sale drops its draft', () => {
+    expect(countEachSaleOnce({ ...input, orders: [], liveSaleId: saleId })).toEqual({ drafts: [], liveLegs: input.liveLegs, liveRoundings: input.liveRoundings });
+  });
+
+  it('E4: while saving, no live id claims the draft', () => {
+    expect(countEachSaleOnce({ ...input, orders: [], liveLegs: [], liveRoundings: [] })).toEqual({ drafts: input.drafts, liveLegs: [], liveRoundings: [] });
+  });
+
+  it('E5: another session’s order drops neither a draft nor a live sale', () => {
+    const orders = [{ sessionId: 'elsewhere', saleId }, { sessionId: 'elsewhere', saleId: 'live' }];
+    expect(countEachSaleOnce({ ...input, orders, liveSaleId: 'live' })).toEqual({ drafts: input.drafts, liveLegs: input.liveLegs, liveRoundings: input.liveRoundings });
+  });
+
+  it('E6: a stored order without a sale id drops nothing', () => {
+    expect(countEachSaleOnce({ ...input, orders: [{ sessionId }], liveSaleId: 'live' })).toEqual({ drafts: input.drafts, liveLegs: input.liveLegs, liveRoundings: input.liveRoundings });
+  });
+});
 
 it('GS: owed rows follow each leg’s session stamp, falling back to its order', () => {
   const order: PosOrder = { id: 'net', commandId: 'command-net', sessionId: 'A', syncStatus: 'applied', createdAt: 'now', updatedAt: 'now',

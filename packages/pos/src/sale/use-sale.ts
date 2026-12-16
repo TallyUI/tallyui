@@ -1810,12 +1810,14 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
      * `cashRoundings` are the sale's cash rounding entries on those legs, copied, counted on the Z with them (#1281).
      * `saving` is true while a completion is in flight or pending, including after a failed save, and while a
      * `park()` or `resume()` is in flight.
+     * `saleId` is the live sale's id, the key `useRegisterSession` uses to count the sale once (U3 (a)).
      */
-    registerView(): { takenLegs: Payment[]; saving: boolean; cashRoundings: CashRounding[] } {
+    registerView(): { takenLegs: Payment[]; saving: boolean; cashRoundings: CashRounding[]; saleId: string } {
       const snapshot = builderNow.current.getSnapshot();
       const takenLegs = stageNow.current.kind === 'receipt' ? [] : sessionTakenLegs(snapshot.payments, countedLeg);
       const taken = new Set(takenLegs.map((leg) => leg.id));
       return {
+        saleId: snapshot.id,
         takenLegs,
         saving: inFlight.current !== null || pending.current !== null || moving.current > 0,
         cashRoundings: (snapshot.cashRoundings ?? []).filter((entry) => taken.has(entry.paymentId)).map((entry) => ({ ...entry })),

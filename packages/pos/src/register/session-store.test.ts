@@ -1137,6 +1137,73 @@ describe('cash rounding on the Z (ADR-094)', () => {
     });
   }
 
+  describe('one sale counts once (U3 a)', () => {
+    const saleId = 'sale-1';
+    const rounding = [{ paymentId: 'leg', minor: -2 }];
+    const draft = (sessionId: string) => ({ id: saleId, ...draftOf([leg(sessionId)], rounding) });
+    const live = (sessionId: string) => ({ liveSaleId: saleId, liveLegs: [leg(sessionId)], liveRoundings: rounding });
+
+    it('Z1: a stored order counts instead of its draft', async () => {
+      const closure = await closeWith((id) => ({ orders: [{ ...roundedOrder(id), saleId }], drafts: [draft(id)] }), 1000);
+      expect(closure.period_sales_total_minor).toBe(1000);
+      expect(closure.till_expected.cash).toBe(11000);
+      expect(closure.breakdowns.cash_rounding_minor).toBe(-2);
+    });
+
+    it('Z2: a stored order counts instead of the live sale', async () => {
+      const closure = await closeWith((id) => ({ orders: [{ ...roundedOrder(id), saleId }], ...live(id) }), 1000);
+      expect(closure.period_sales_total_minor).toBe(1000);
+      expect(closure.till_expected.cash).toBe(11000);
+      expect(closure.breakdowns.cash_rounding_minor).toBe(-2);
+    });
+
+    it('Z3: the live sale counts instead of its draft', async () => {
+      const closure = await closeWith((id) => ({ drafts: [draft(id)], ...live(id) }), 1000);
+      expect(closure.period_sales_total_minor).toBe(1000);
+      expect(closure.till_expected.cash).toBe(11000);
+      expect(closure.breakdowns.cash_rounding_minor).toBe(-2);
+    });
+
+    it('Z4: a stored order of another session does not drop this draft', async () => {
+      const closure = await closeWith((id) => ({ orders: [{ ...roundedOrder('elsewhere'), saleId }], drafts: [draft(id)] }), 1000);
+      expect(closure.period_sales_total_minor).toBe(1000);
+      expect(closure.till_expected.cash).toBe(11000);
+      expect(closure.breakdowns.cash_rounding_minor).toBe(-2);
+    });
+
+    it('Z5: a stored split tender counts each method once', async () => {
+      const closure = await closeWith((id) => {
+        const order = roundedOrder(id);
+        const external = { method: 'external' as const, amountMinor: 700, sessionId: id };
+        return { orders: [{ ...order, saleId, payments: [...order.payments, { ...external, id: 'stored-card' }] }],
+          drafts: [{ id: saleId, ...draftOf([leg(id), { ...external, id: 'card' }], rounding) }] };
+      }, 1000);
+      expect(closure.period_sales_total_minor).toBe(1700);
+      expect(closure.till_expected.cash).toBe(11000);
+      expect(closure.breakdowns.cash_rounding_minor).toBe(-2);
+      expect(closure.breakdowns.payment_methods).toEqual({ cash: { sales_minor: 1000, refunds_minor: 0 }, external: { sales_minor: 700, refunds_minor: 0 } });
+    });
+
+    it('Z6: a refused order and a new leg under its order id both count', async () => {
+      const closure = await closeWith((id) => ({ orders: [{ ...roundedOrder(id), id: 'refused-1', saleId: 'sale-0', syncStatus: 'rejected' }],
+        drafts: [{ id: 'refused-1', ...draftOf([leg(id, 'new-leg')], []) }] }), 2000);
+      expect(closure.period_sales_total_minor).toBe(2000);
+      expect(closure.till_expected.cash).toBe(12000);
+      expect(closure.breakdowns.cash_rounding_minor).toBe(-2);
+    });
+
+    it('Z7: a legacy order without saleId does not drop a draft', async () => {
+      const closure = await closeWith((id) => {
+        const order = roundedOrder(id);
+        delete order.saleId;
+        return { orders: [order], drafts: [draft(id)] };
+      }, 2000);
+      expect(closure.period_sales_total_minor).toBe(2000);
+      expect(closure.till_expected.cash).toBe(12000);
+      expect(closure.breakdowns.cash_rounding_minor).toBe(-4);
+    });
+  });
+
   it('a closure leaves out a card leg the store could not capture', async () => {
     const closure = await closeWith((id) => {
       const order = roundedOrder(id);

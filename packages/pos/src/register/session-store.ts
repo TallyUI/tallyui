@@ -21,7 +21,7 @@ import type { PosRefund } from '../refund/pos-refund';
 import { readFresh } from '../rxdb';
 import { parkedCashRoundings, parkedTakenLegs } from '../order/order-drafts';
 import type { CashRounding, Payment } from '../order/types';
-import { deriveExpected, liveLedgerRows, parkedLedgerRows, paymentLedgerRows, refundAmounts, refundCountingSession, refundsOfStandingSales, terminalRefundsOwedRows, toCheckLedgerRows } from './expected';
+import { countEachSaleOnce, deriveExpected, liveLedgerRows, parkedLedgerRows, paymentLedgerRows, refundAmounts, refundCountingSession, refundsOfStandingSales, terminalRefundsOwedRows, toCheckLedgerRows } from './expected';
 import { recordRegisterFact } from './facts';
 import { isOwnPaymentOnly, refundOwnPaymentMinor, tillShareOfRefundTax } from './refund-till-share';
 import { MAX_REASON_LENGTH } from './movement-input';
@@ -489,6 +489,7 @@ export async function writeClosure({
   movements,
   orders,
   drafts,
+  liveSaleId,
   liveLegs,
   liveRoundings,
   refunds,
@@ -515,7 +516,9 @@ export async function writeClosure({
    * `useRegisterSession`, the real caller, always passes it and `liveLegs`; any other caller must pass both, or cash taken
    * in this session but not yet on an order is missing from its Z.
    */
-  drafts?: readonly { data?: unknown }[];
+  drafts?: readonly { id?: string; data?: unknown }[];
+  /** The live sale's id (`registerView().saleId`): a draft with this id counts nothing while the live sale counts (U3 (a)); a stored order of this session with this `saleId` counts instead of both. */
+  liveSaleId?: string;
   /** The live sale's taken legs (`useSale`'s `registerView().takenLegs`, S3): those taken in this session count here. See `drafts`. */
   liveLegs?: readonly Payment[];
   /** The live sale's cash rounding entries (`registerView().cashRoundings`, #1281): one on a `liveLegs` leg taken in this session counts here. */
@@ -559,7 +562,8 @@ export async function writeClosure({
   const lateRefunds = (standingRefunds ?? []).filter((refund) => refund.status === 'applied' && refund.appliedSessionId === session.id
     && refund.sessionId !== session.id && !isOwnPaymentOnly(refund));
   // S3: a leg counts in the session that took it, here or on another session's Z, never on both.
-  const rows = [...paymentLedgerRows(bound), ...parkedLedgerRows(drafts ?? []), ...liveLedgerRows(liveLegs ?? [])]
+  const countedSale = countEachSaleOnce({ sessionId: session.id, orders, drafts: drafts ?? [], liveSaleId, liveLegs: liveLegs ?? [], liveRoundings: liveRoundings ?? [] });
+  const rows = [...paymentLedgerRows(bound), ...parkedLedgerRows(countedSale.drafts), ...liveLedgerRows(countedSale.liveLegs)]
     .filter((row) => row.session_id === session.id);
   const entries = movements.filter((row) => row.session_id === session.id);
   const till_expected =
@@ -644,8 +648,8 @@ export async function writeClosure({
       return leg !== undefined && (leg.sessionId ?? order.sessionId) === session.id;
     }).map((entry) => entry.minor);
   })) + sum([
-    ...(drafts ?? []).map((row) => ({ legs: parkedTakenLegs(row.data), entries: parkedCashRoundings(row.data) })),
-    { legs: liveLegs ?? [], entries: liveRoundings ?? [] },
+    ...countedSale.drafts.map((row) => ({ legs: parkedTakenLegs(row.data), entries: parkedCashRoundings(row.data) })),
+    { legs: countedSale.liveLegs, entries: countedSale.liveRoundings },
   ].flatMap(({ legs, entries }) => entries
     .filter((entry) => legs.some((leg) => leg.id === entry.paymentId && leg.sessionId === session.id))
     .map((entry) => entry.minor))) - refundedCashRoundingMinor;

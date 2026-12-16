@@ -28,7 +28,7 @@ import { countsAsZTransaction } from '../pos-order/till-payments';
 import type { PosRefund, PosRefundCollection } from '../refund/pos-refund';
 import { readFresh, watchFresh } from '../rxdb';
 import { closingByRegister, notifyClosing, subscribeClosing } from './closing';
-import { deriveDrawerTerms, deriveExpected, liveLedgerRows, parkedLedgerRows, paymentLedgerRows, refundsOfStandingSales, terminalRefundsOwedRows, toCheckLedgerRows, type LedgerRow } from './expected';
+import { countEachSaleOnce, deriveDrawerTerms, deriveExpected, liveLedgerRows, parkedLedgerRows, paymentLedgerRows, refundsOfStandingSales, terminalRefundsOwedRows, toCheckLedgerRows, type LedgerRow } from './expected';
 import { recordRegisterFact, registerFactsLogger, type Actor } from './facts';
 import { closeNeedsApproval, closureVariance } from './register-count.helpers';
 import {
@@ -116,8 +116,9 @@ export interface UseRegisterSessionOptions {
    * const sale = useSale(…)
    * saleRef.current = sale
    * ```
+   * `saleId` (the live sale's id) lets the figures count a sale once when its draft or stored order is also present.
    */
-  liveSale: (() => { takenLegs: readonly Payment[]; saving: boolean; cashRoundings?: readonly CashRounding[] }) | null;
+  liveSale: (() => { takenLegs: readonly Payment[]; saving: boolean; cashRoundings?: readonly CashRounding[]; saleId?: string }) | null;
   /** The register document's host, for the closure number and perpetual totals (`writeClosure`); `null` while it opens. */
   register: RegisterHost | null;
   /** The app's neutral store key (see `bindRegister`). */
@@ -371,12 +372,13 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
   const salesIds = new Set(sales.map((order) => order.id));
   const carried = (data?.carried ?? []).filter((order) => !salesIds.has(order.id));
   const parked = data?.parked;
-  const parkedRows = useMemo(() => parkedLedgerRows(parked ?? []), [parked]);
   // The drawer ledger's terms; their `expected` is `deriveExpected`'s own result for the same rows.
   const sale = options.liveSale?.();
-  const terms = session
+  const countedSale = session && countEachSaleOnce({ sessionId: session.id, orders: sales, drafts: parked ?? [], liveSaleId: sale?.saving ? undefined : sale?.saleId,
+    liveLegs: sale?.saving ? [] : sale?.takenLegs ?? [], liveRoundings: sale?.saving ? [] : sale?.cashRoundings ?? [] });
+  const terms = session && countedSale
     ? deriveDrawerTerms({ owedRows: terminalRefundsOwedRows([...sales, ...carried].filter((order) => !replaced.has(order.id))),
-      toCheckRows: toCheckLedgerRows([...sales, ...carried].filter((order) => !replaced.has(order.id))), session: { id: session.id, countedFloatMinor: session.counted_float_minor }, movements: entries, ledgerRowsBySession: ledgerRows(sales, [...parkedRows, ...liveLedgerRows(sale?.saving ? [] : sale?.takenLegs ?? [])], replaced), refunds: refundsOfStandingSales(data?.refundRows ?? [], new Set(data?.rejectedIds ?? [])) })
+      toCheckRows: toCheckLedgerRows([...sales, ...carried].filter((order) => !replaced.has(order.id))), session: { id: session.id, countedFloatMinor: session.counted_float_minor }, movements: entries, ledgerRowsBySession: ledgerRows(sales, [...parkedLedgerRows(countedSale.drafts), ...liveLedgerRows(countedSale.liveLegs)], replaced), refunds: refundsOfStandingSales(data?.refundRows ?? [], new Set(data?.rejectedIds ?? [])) })
     : null;
   const expected = terms ? terms.expected : {};
   const now = new Date();
@@ -411,17 +413,17 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
   // One read of the live sale: its taken legs and their rounding entries (#1281), both empty while it saves.
   const liveTaken = () => {
     const sale = live().liveSale?.();
-    return sale?.saving ? { liveLegs: [], liveRoundings: [] } : { liveLegs: sale?.takenLegs ?? [], liveRoundings: sale?.cashRoundings ?? [] };
+    return { liveSaleId: sale?.saving ? undefined : sale?.saleId, liveLegs: sale?.saving ? [] : sale?.takenLegs ?? [], liveRoundings: sale?.saving ? [] : sale?.cashRoundings ?? [] };
   };
-  const liveLegs = () => liveTaken().liveLegs;
   // As `writeClosure` derives the Z's expected figures, from the same rows, past the query cache.
   const freshExpected = async (row: RegisterSession) => {
     const { movements, orders, refunds } = live();
+    const sales = await readFresh(orders, { selector: { sessionId: row.id } });
+    const countedSale = countEachSaleOnce({ sessionId: row.id, orders: sales, drafts: await parkedFresh(), ...liveTaken() });
     return deriveExpected({
       session: { id: row.id, countedFloatMinor: row.counted_float_minor },
       movements: await readFresh(movements, { selector: { session_id: row.id } }),
-      ledgerRowsBySession: ledgerRows(await readFresh(orders, { selector: { sessionId: row.id } }),
-        [...parkedLedgerRows(await parkedFresh()), ...liveLedgerRows(liveLegs())]),
+      ledgerRowsBySession: ledgerRows(sales, [...parkedLedgerRows(countedSale.drafts), ...liveLedgerRows(countedSale.liveLegs)]),
       refunds: refunds ? refundsOfStandingSales(await readFresh(refunds, { selector: { $or: [{ sessionId: row.id }, { appliedSessionId: row.id }] } }), adminRejectedOrderIds(await readFresh(orders, { selector: { syncStatus: 'rejected' } }))) : undefined,
     });
   };
