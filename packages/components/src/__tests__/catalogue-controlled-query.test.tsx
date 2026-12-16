@@ -3,6 +3,7 @@ import { useState, type ComponentProps, type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ConnectorProvider } from '@tallyui/core';
 import { medusaConnector } from '@tallyui/connector-medusa';
+import { DEFAULT_CATALOGUE_VIEW_STATE, type CatalogueViewState } from '@tallyui/pos';
 import type { CategoryNavProps, ProductGrid } from '../product';
 import { Catalogue } from '../sale/catalogue';
 
@@ -336,5 +337,67 @@ describe('Catalogue outside query in a category level', () => {
     expect(screen.queryByTestId('category-browse')).toBeNull();
     expect(within(screen.getByTestId('grid')).getAllByTestId(/^product-tile-/).map((tile) => tile.getAttribute('data-testid')))
       .toEqual(['product-tile-Red Shirt', 'product-tile-Hat and Shirt']);
+  });
+
+  const onStateChange = vi.fn<(state: CatalogueViewState) => void>();
+  beforeEach(() => { onStateChange.mockClear(); });
+  function Host({ category, text, viewState = DEFAULT_CATALOGUE_VIEW_STATE }:
+    { category: string | null; text: string; viewState?: CatalogueViewState }) {
+    const [state, setState] = useState(viewState);
+    const [query, setQuery] = useState<string | undefined>();
+    onStateChange.mockImplementation(setState);
+    return <>
+      <button onClick={() => { setState({ ...state, categoryId: category }); setQuery(text); }}>host-both</button>
+      <button onClick={() => setState({ ...state, categoryId: category })}>host-category</button>
+      <button onClick={() => setQuery(text)}>host-query</button>
+      <Catalogue {...props} categoryBrowse="tiles" viewState={state} onStateChange={onStateChange} query={query} />
+    </>;
+  }
+  const hats = { ...DEFAULT_CATALOGUE_VIEW_STATE, categoryId: 'pcat_hats' };
+  const gridTiles = () => within(screen.getByTestId('grid')).getAllByTestId(/^product-tile-/)
+    .map((tile) => tile.getAttribute('data-testid'));
+
+  it('Q9: a category and query set together keep the requested level', () => {
+    render(<Host category="pcat_shirts" text="hat" />);
+    fireEvent.click(screen.getByText('host-both'));
+    expect(screen.getByTestId('category-crumb')).toBeTruthy();
+    expect(gridTiles()).toEqual(['product-tile-Hat and Shirt']);
+    expect(onStateChange).not.toHaveBeenCalledWith(expect.objectContaining({ categoryId: null }));
+  });
+
+  it('Q10: a query set after the category leaves the level', () => {
+    render(<Host category="pcat_hats" text="hat" />);
+    fireEvent.click(screen.getByText('host-category'));
+    expect(screen.getByTestId('category-crumb')).toBeTruthy();
+    fireEvent.click(screen.getByText('host-query'));
+    expect(screen.queryByTestId('category-crumb')).toBeNull();
+    expect(gridTiles()).toEqual(['product-tile-Blue Hat', 'product-tile-Hat and Shirt']);
+  });
+
+  it('Q11: a category set after the query opens the filtered level', () => {
+    render(<Host category="pcat_shirts" text="hat" />);
+    fireEvent.click(screen.getByText('host-query'));
+    expect(screen.queryByTestId('category-crumb')).toBeNull();
+    fireEvent.click(screen.getByText('host-category'));
+    expect(screen.getByTestId('category-crumb')).toBeTruthy();
+    expect(gridTiles()).toEqual(['product-tile-Hat and Shirt']);
+    expect(onStateChange).not.toHaveBeenCalledWith(expect.objectContaining({ categoryId: null }));
+  });
+
+  it('Q12: switching categories with a query keeps the new level', () => {
+    render(<Host viewState={hats} category="pcat_shirts" text="hat" />);
+    expect(screen.getByTestId('category-crumb')).toBeTruthy();
+    fireEvent.click(screen.getByText('host-both'));
+    expect(screen.getByTestId('category-crumb')).toBeTruthy();
+    expect(gridTiles()).toEqual(['product-tile-Hat and Shirt']);
+    expect(onStateChange).not.toHaveBeenCalledWith(expect.objectContaining({ categoryId: null }));
+  });
+
+  it('Q13: clearing the category with a query searches every product', () => {
+    render(<Host viewState={hats} category={null} text="hat" />);
+    expect(screen.getByTestId('category-crumb')).toBeTruthy();
+    fireEvent.click(screen.getByText('host-both'));
+    expect(screen.queryByTestId('category-crumb')).toBeNull();
+    expect(gridTiles()).toEqual(['product-tile-Blue Hat', 'product-tile-Hat and Shirt']);
   });
 });
