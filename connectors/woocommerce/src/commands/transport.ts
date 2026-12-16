@@ -197,15 +197,19 @@ export function toWooOrderPayload(envelope: OrderCreateEnvelope, local?: WooLoca
         if (!(error instanceof RangeError)) throw error;
         return { error: { code: 'invalid_payload', message: `Line ${line.clientLineId} has an amount out of range.` } };
       }
+      // A sold line discounted past its gross is refused, as the inclusive path refuses a negative net.
+      if (!inclusive && line.unitPriceMinor >= 0 && minor < 0n) {
+        return { error: { code: 'invalid_payload', message: `Line ${line.clientLineId} has a discount above its price.` } };
+      }
       if (inclusive) {
         const net = inclusiveNet(preCouponNetMicros(minor, digits, stored), line.clientLineId);
         if (typeof net !== 'string') return net;
         subtotal = total = net;
       }
       // Use unit price less the per-unit cut: 0.7 × 3.33 rounds to 2.33, but 2.33 / 0.7 = 3.328571 reads as on sale below 3.33, so WCPOS would refuse an exclude_sale_items coupon.
-      // A discount up to the rounded gross can pass the exact unit price × q on a part quantity: the price floors at 0, never a negative string.
+      // A discount up to the rounded gross can pass the exact unit price × q on a part quantity: a sold line's price floors at 0, never a negative string. A return line (negative unit price) keeps its negative price.
       const raw = BigInt(line.unitPriceMinor) * qMicros - BigInt(discount) * 1000000n;
-      const numerator = raw < 0n ? 0n : raw;
+      const numerator = raw < 0n && line.unitPriceMinor >= 0 ? 0n : raw;
       const divisor = qMicros * 10n ** BigInt(digits), micros = (numerator * 1000000n * 2n + divisor) / (divisor * 2n);
       price = numerator % qMicros === 0n ? major(Number(numerator / qMicros))
         : `${micros / 1000000n}.${(micros % 1000000n).toString().padStart(6, '0')}`;

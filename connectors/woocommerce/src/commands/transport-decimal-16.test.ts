@@ -123,10 +123,11 @@ describe('Woo order.create 16', () => {
     envelope.payload.coupons = [{ code: 'ten', couponId: '303', discountMinor: 50, discountTaxMinor: 5 }];
     const local = { lines: [{ id: uuid(4), netMicros: '0', discountMinor: 500, taxLines: [{ rateId: 1, compound: false, ratePpm: 100000 }] }] };
     expect(await transport.send([envelope], { local: { orders: new Map([[envelope.id, local]]) } })).toMatchObject({ kind: 'results', results: [{ status: 'applied' }] });
-    const meta = calls.find(call => call.path === 'push/orders')?.body.payload.line_items[0].meta_data[0];
+    const line = calls.find(call => call.path === 'push/orders')?.body.payload.line_items[0];
+    expect(line).toMatchObject({ subtotal: '0.000000', total: '0.000000' });
+    const meta = line.meta_data[0];
     expect(meta.key).toBe('_woocommerce_pos_data');
-    expect(meta.value).toContain('"price":"0.00"');
-    expect(meta.value).not.toContain('-');
+    expect(meta.value).toBe('{"price":"0.00","regular_price":"0.00"}');
   });
 
   it('W9: an inclusive coupon line with a non-integer minor price is rejected before push', async () => {
@@ -137,6 +138,29 @@ describe('Woo order.create 16', () => {
     const local = { lines: [{ id: uuid(4), netMicros: '700000000', discountMinor: 0, taxLines: [{ rateId: 1, compound: false, ratePpm: 100000 }] }] };
     expect(await transport.send([envelope], { local: { orders: new Map([[envelope.id, local]]) } })).toMatchObject({ kind: 'results', results: [{ status: 'rejected',
       error: { code: 'invalid_payload', message: `Line ${uuid(4)} has an amount out of range.` } }] });
+    expect(calls.some(call => call.path === 'push/orders')).toBe(false);
+  });
+
+  it.each([
+    ['W10', 1, -300, 700, '7.00', '{"price":"-3.00","regular_price":"-3.00"}'],
+    ['W11', 1.5, -333, 500, '5.00', '{"price":"-3.33","regular_price":"-3.33"}'],
+  ] as const)('%s: preserves the price of an exclusive return in a mixed coupon sale', async (_row, quantity, unitPriceMinor, net, total, meta) => {
+    const { calls, transport } = store({ total });
+    const envelope = order(1, 1000, net, 0);
+    envelope.payload.coupons = [{ code: 'ten', couponId: '303', discountMinor: 50, discountTaxMinor: 5 }];
+    envelope.payload.lines.push({ clientLineId: uuid(6), variantId: '81', quantity, unitPriceMinor });
+    expect(await transport.send([envelope])).toMatchObject({ kind: 'results', results: [{ status: 'applied' }] });
+    const lines = calls.find(call => call.path === 'push/orders')?.body.payload.line_items;
+    expect(lines[0].meta_data[0]).toEqual({ key: '_woocommerce_pos_data', value: '{"price":"10.00","regular_price":"10.00"}' });
+    expect(lines[1].meta_data[0]).toEqual({ key: '_woocommerce_pos_data', value: meta });
+  });
+
+  it('W12: rejects an exclusive coupon line discounted past its gross before push', async () => {
+    const { calls, transport } = store();
+    const envelope = order(1, 100, 100, 0, 150);
+    envelope.payload.coupons = [{ code: 'ten', couponId: '303', discountMinor: 50, discountTaxMinor: 5 }];
+    expect(await transport.send([envelope])).toMatchObject({ kind: 'results', results: [{ status: 'rejected',
+      error: { code: 'invalid_payload', message: `Line ${uuid(4)} has a discount above its price.` } }] });
     expect(calls.some(call => call.path === 'push/orders')).toBe(false);
   });
 
