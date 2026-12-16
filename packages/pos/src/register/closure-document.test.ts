@@ -76,6 +76,40 @@ const context: ClosureContext = {
   // that's really just this test's translations being a hand-picked subset.
   i18n: closureFixture.i18n as Record<string, string>,
 };
+const tenderRow: Closure = {
+  ...row,
+  counted: { cash: 17800, external: 12000 },
+  expected: { cash: 18000, external: 12000 },
+  breakdowns: {
+    ...row.breakdowns,
+    payment_methods: {
+      cash: { sales_minor: 13000, refunds_minor: 5000 },
+      external: { sales_minor: 12000, refunds_minor: 0 },
+    },
+  },
+};
+
+it('T2: tender labels name the tender and its payment-method row', () => {
+  const { closure } = buildClosureDocument(tenderRow, { ...context, tenderLabels: { external: 'Card terminal' } });
+  expect(closure.tenders).toMatchObject([{ name: 'cash', label: 'Cash' }, { name: 'external', label: 'Card terminal' }]);
+  expect(closure.breakdowns.payment_methods).toMatchObject([
+    { method: 'cash', name: 'cash' }, { method: 'external', name: 'Card terminal' },
+  ]);
+});
+
+it('T3: without tender labels the names are as before and rows carry method', () => {
+  const { closure } = buildClosureDocument(tenderRow, context);
+  expect(closure.tenders.find((tender) => tender.name === 'external')?.label).toBe('External');
+  expect(closure.breakdowns.payment_methods).toMatchObject([
+    { method: 'cash', name: 'cash' }, { method: 'external', name: 'external' },
+  ]);
+});
+
+it('T4: an empty tender label falls back', () => {
+  const { closure } = buildClosureDocument(tenderRow, { ...context, tenderLabels: { external: '' } });
+  expect(closure.tenders.find((tender) => tender.name === 'external')?.label).toBe('External');
+});
+
 it("createClosureContext softwareName names the closure document's software; default TallyUI", () => {
   const options = { currency: 'USD', store: {} };
   expect(buildClosureDocument(row, createClosureContext(options)).software.name).toBe('TallyUI');
@@ -396,6 +430,15 @@ const xSession: RegisterSession = {
   expected_float_minor: 18000,
   counted: { cash: 17800, card: 12000 },
 };
+it('T5: the X-report uses tender labels too', () => {
+  const { closure } = buildXReportDocument(xSession, {
+    ...context, expected: { external: 100 }, tenderLabels: { external: 'Card terminal' },
+    breakdowns: { payment_methods: { external: { method: 'external', sales: '1.00', refunds: '0.00' } } },
+  });
+  expect(closure.tenders.find((tender) => tender.name === 'external')?.label).toBe('Card terminal');
+  expect(closure.breakdowns.payment_methods).toMatchObject([{ method: 'external', name: 'Card terminal' }]);
+});
+
 // buildXReportDocument's own `context.breakdowns` merge is unchanged by this review (only
 // buildClosureDocument's frozen, minor-unit breakdowns needed the fix): it still expects decimal
 // strings, so this stays a separate, decimal-shaped breakdowns object, not `row.breakdowns`.
