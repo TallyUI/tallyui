@@ -1,5 +1,19 @@
 # @tallyui/components
 
+## 6.36.0
+
+### Minor Changes
+
+- 3570445: `PaymentMethodDescriptor.unavailable?: { message }` marks a method the store offers but cannot use right now. TenderPane lists it under "not available right now" with the connector's message, never opens on it and offers no Take or Send on it.
+
+### Patch Changes
+
+- Updated dependencies [3570445]
+  - @tallyui/core@6.36.0
+  - @tallyui/pos@6.36.0
+  - @tallyui/primitives@6.36.0
+  - @tallyui/theme@6.36.0
+
 ## 6.35.0
 
 ### Patch Changes
