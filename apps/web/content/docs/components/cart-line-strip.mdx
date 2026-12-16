@@ -41,7 +41,7 @@ The row can also be dragged sideways; the strip follows the drag. On release it 
 
 Hovering a closed Total with a pointer peeks the strip 16 px in over the Total with a small bounce, and moving the pointer away springs it back.
 
-In the [Cart](/docs/components/cart), only one row shows its strip at a time, as in WCPOS v2: opening a product, fee or shipping row's strip closes any other that is open. Strips drawn outside the Cart open on their own.
+In the [Cart](/docs/components/cart), only one row shows its strip at a time, as in WCPOS v2: opening a product, fee or shipping row's strip closes any other that is open. To get the same in a cart of your own, put its strips in a [CartLineStripGroup](/docs/components/cart-line-strip-group); strips with no group above them open on their own.
 Scrolling the Cart's lines closes the open strip, as in WCPOS v2. On web, a press anywhere outside the strip's buttons closes it too, the row's own name or quantity included, and that press still does its own job; a drag that starts on the row is still a drag.
 
 `onRemove` may refuse: a string returned from it is a refusal, and the row comes back.

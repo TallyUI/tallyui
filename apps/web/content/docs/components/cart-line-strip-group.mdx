@@ -1,0 +1,36 @@
+---
+title: CartLineStripGroup
+description: Groups CartLineStrip rows so only one shows its strip at a time, as in WCPOS v2's cart.
+---
+
+## Import
+
+```tsx
+import { CartLineStripGroup, CartLineStrip, CartPanel } from '@tallyui/components';
+```
+
+## Usage
+
+Opening one strip in the group closes any other open strip in that group. Strips with no group above them open on their own.
+
+A function child receives `closeOpen`, a stable callback that closes the open strip. The Cart passes it to [CartPanel](/docs/components/cart-panel) so scrolling the lines closes the strip. On web, `closeOpen` leaves the strip open while keyboard focus is inside its buttons.
+
+Here `renderRow` returns a [CartLineStrip](/docs/components/cart-line-strip) for each line.
+
+```tsx
+<CartLineStripGroup>
+  {(closeOpen) => <CartPanel onLinesScroll={closeOpen} items={lines} renderItem={renderRow} />}
+</CartLineStripGroup>
+```
+
+If the list has no scroll to close on, pass the rows as plain children:
+
+```tsx
+<CartLineStripGroup>{rows}</CartLineStripGroup>
+```
+
+## Props
+
+| Prop | Type | Default | Description |
+|------|------|---------|-------------|
+| `children` | `ReactNode \| ((closeOpen: () => void) => ReactNode)` | required | Rows to group, or a function that receives `closeOpen` and renders the list |
