@@ -1,5 +1,5 @@
 // ADR-073; M3-spike-paid-push.md proves paid order pushes against WCPOS 1.10.20.
-import { isWireQuantity, lineGrossMinor, minorUnitDigits, moneyFromDecimalString, moneyFromMajor, woocommerceTax, type CommandResult, type OrderAddress, type OrderCreateEnvelope } from '@tallyui/core';
+import { isWireQuantity, lineGrossMinor, minorUnitDigits, moneyFromDecimalString, moneyFromMajor, roundRatio, woocommerceTax, type CommandResult, type OrderAddress, type OrderCreateEnvelope } from '@tallyui/core';
 import { WCPOS_UUID_META_KEY } from '../replication/products';
 import { wooCashRoundingGate, wooLedgerVersion, wooMultiplePaymentsGate, wooPluginSupportsCoupons, wooTaxExemptGate } from '../store-settings';
 import { decodeHtmlEntities } from '../traits/decode-entities';
@@ -210,9 +210,12 @@ export function toWooOrderPayload(envelope: OrderCreateEnvelope, local?: WooLoca
       // A discount up to the rounded gross can pass the exact unit price × q on a part quantity: a sold line's price floors at 0, never a negative string. A return line (negative unit price) keeps its negative price.
       const raw = BigInt(line.unitPriceMinor) * qMicros - BigInt(discount) * 1000000n;
       const numerator = raw < 0n && line.unitPriceMinor >= 0 ? 0n : raw;
-      const divisor = qMicros * 10n ** BigInt(digits), micros = (numerator * 1000000n * 2n + divisor) / (divisor * 2n);
+      const divisor = qMicros * 10n ** BigInt(digits);
+      // A return line's price is negative: round its size half away from zero and keep the sign in front.
+      const micros = roundRatio(numerator * 1000000n, divisor);
+      const sign = micros < 0n ? '-' : '', size = micros < 0n ? -micros : micros;
       price = numerator % qMicros === 0n ? major(Number(numerator / qMicros))
-        : `${micros / 1000000n}.${(micros % 1000000n).toString().padStart(6, '0')}`;
+        : `${sign}${size / 1000000n}.${(size % 1000000n).toString().padStart(6, '0')}`;
     }
     const regular_price = p.coupons?.length && line.regularUnitPriceMinor !== undefined ? major(line.regularUnitPriceMinor) : price;
     const picked = (line.anyAttributes ?? []).flatMap((name) => {

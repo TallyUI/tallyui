@@ -164,6 +164,30 @@ describe('Woo order.create 16', () => {
     expect(calls.some(call => call.path === 'push/orders')).toBe(false);
   });
 
+  it('W13: rounds an inclusive return price below one in magnitude with a leading minus sign', async () => {
+    const { calls, transport } = store({ total: '10.00' });
+    const envelope = order(1, 1000, 1000, 0);
+    envelope.payload.coupons = [{ code: 'ten', couponId: '303', discountMinor: 50, discountTaxMinor: 5 }];
+    envelope.payload.lines.push({ clientLineId: uuid(6), variantId: '81', quantity: 0.7, unitPriceMinor: -333, taxInclusive: true });
+    const local = { lines: [{ id: uuid(6), netMicros: '0', discountMinor: -233, taxLines: [{ rateId: 1, compound: false, ratePpm: 100000 }] }] };
+    expect(await transport.send([envelope], { local: { orders: new Map([[envelope.id, local]]) } })).toMatchObject({ kind: 'results', results: [{ status: 'applied' }] });
+    const lines = calls.find(call => call.path === 'push/orders')?.body.payload.line_items;
+    expect(lines[0].meta_data[0]).toEqual({ key: '_woocommerce_pos_data', value: '{"price":"10.00","regular_price":"10.00"}' });
+    expect(lines[1]).toMatchObject({ subtotal: '0.000000', total: '0.000000' });
+    expect(lines[1].meta_data[0]).toEqual({ key: '_woocommerce_pos_data', value: '{"price":"-0.001429","regular_price":"-0.001429"}' });
+  });
+
+  it('W14: posts an exclusive discounted return price with a single leading minus sign', async () => {
+    const { calls, transport } = store({ total: '10.00' });
+    const envelope = order(1, 2000, 1000, 0);
+    envelope.payload.coupons = [{ code: 'ten', couponId: '303', discountMinor: 50, discountTaxMinor: 5 }];
+    envelope.payload.lines.push({ clientLineId: uuid(6), variantId: '81', quantity: 3, unitPriceMinor: -333, discountMinor: 1 });
+    expect(await transport.send([envelope])).toMatchObject({ kind: 'results', results: [{ status: 'applied' }] });
+    const lines = calls.find(call => call.path === 'push/orders')?.body.payload.line_items;
+    expect(lines[0].meta_data[0]).toEqual({ key: '_woocommerce_pos_data', value: '{"price":"20.00","regular_price":"20.00"}' });
+    expect(lines[1].meta_data[0]).toEqual({ key: '_woocommerce_pos_data', value: '{"price":"-3.333333","regular_price":"-3.333333"}' });
+  });
+
   it.each(['chk_1', undefined])('T7: a sale with check id %s is applied without sending it', async (cashierCheckId) => {
     const { calls, transport } = store();
     const envelope = order();
