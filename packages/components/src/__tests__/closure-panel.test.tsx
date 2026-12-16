@@ -200,6 +200,33 @@ describe('ClosurePanel', () => {
     expect(text('settled')).not.toContain('Cash is as recorded');
   });
 
+  it('D1: shows only the cash movement when other deltas are present', () => {
+    setup(state({ ...closure, corrections: [
+      { ...lateSale(1, 0), type: 'late_movement', figures: { cash_delta: -300, expected_delta: { cash: -300 }, sales_delta: 400 } },
+    ] }));
+    expect(text('correction-1-delta-cash')).toBe(`Cash expected −${money(300)}`);
+    expect(screen.queryAllByTestId(/^closure-panel-correction-1-delta-/)).toHaveLength(1);
+  });
+
+  it('D2: shows expected cash and sales for a late sale, not the movement amount', () => {
+    setup(state({ ...closure, corrections: [
+      { ...lateSale(1, 500), figures: { cash_delta: 999, expected_delta: { cash: 500 }, sales_delta: 500 } },
+    ] }));
+    expect(text('correction-1-delta-cash')).toBe(`Cash expected +${money(500)}`);
+    expect(text('correction-1-delta-sales')).toBe(`Sales +${money(500)}`);
+    expect(text('correction-1')).not.toContain(money(999));
+    expect(screen.queryAllByTestId(/^closure-panel-correction-1-delta-/)).toHaveLength(2);
+  });
+
+  it('D3: shows expected cash and refunds for a late refund, not the movement amount', () => {
+    setup(state({ ...closure, corrections: [
+      { ...reversedRefund, figures: { cash_delta: 700, expected_delta: { cash: -200 }, refunds_delta: 200 } },
+    ] }));
+    expect(text('correction-1-delta-cash')).toBe(`Cash expected −${money(200)}`);
+    expect(text('correction-1-delta-refunds')).toBe(`Refunds +${money(200)}`);
+    expect(text('correction-1')).not.toContain(money(700));
+  });
+
   it('offers Recount only with onRecount, disabled offline', () => {
     const onRecount = vi.fn();
     setup(state(closure));
