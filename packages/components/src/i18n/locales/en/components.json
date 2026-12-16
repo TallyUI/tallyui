@@ -130,6 +130,7 @@
 	"closure_panel.corrections": "Corrections",
 	"closure_panel.counted": "Counted",
 	"closure_panel.counted_amount": "Counted {amount}",
+	"closure_panel.not_counted": "Not counted",
 	"closure_panel.empty": "No closure to show",
 	"closure_panel.expected": "Expected",
 	"closure_panel.expected_amount": "Expected {amount}",

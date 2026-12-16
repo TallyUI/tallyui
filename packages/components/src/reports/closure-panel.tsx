@@ -120,15 +120,15 @@ export function ClosurePanel({ state, currency, online, onRecount, onPrint, onCl
                 );
               })()}
               {tenders.filter((tender) => tender !== 'cash').map((tender) => {
-                const countedMinor = settled.counted[tender] ?? 0;
+                const countedMinor = settled.counted[tender];
                 const expectedMinor = settled.expected[tender] ?? 0;
-                const varianceMinor = settled.variance[tender] ?? countVariance(countedMinor, expectedMinor);
+                const varianceMinor = countedMinor === undefined ? undefined : settled.variance[tender] ?? countVariance(countedMinor, expectedMinor);
                 return (
                   <View key={tender} className="gap-1">
                     <Text className="text-muted-foreground text-xs font-semibold">{tenderText(tender, t)}</Text>
-                    <Text testID={`closure-panel-counted-${tender}`} className="min-h-11 tabular-nums">{t('closure_panel.counted_amount', { amount: money(countedMinor) })}</Text>
+                    <Text testID={`closure-panel-counted-${tender}`} className="min-h-11 tabular-nums">{countedMinor === undefined ? t('closure_panel.not_counted') : t('closure_panel.counted_amount', { amount: money(countedMinor) })}</Text>
                     <Text testID={`closure-panel-expected-${tender}`} className="min-h-11 tabular-nums">{t('closure_panel.expected_amount', { amount: money(expectedMinor) })}</Text>
-                    <Text testID={`closure-panel-variance-${tender}`} className="min-h-11 tabular-nums">{varianceText(varianceMinor, digits, formatMajor, (key) => varianceWord(key, t))}</Text>
+                    {varianceMinor !== undefined && <Text testID={`closure-panel-variance-${tender}`} className="min-h-11 tabular-nums">{varianceText(varianceMinor, digits, formatMajor, (key) => varianceWord(key, t))}</Text>}
                   </View>
                 );
               })}
