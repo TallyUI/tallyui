@@ -14,7 +14,7 @@ import type { LogEntry } from '../logging';
 import { catalogueEntries, REGISTER_CLOSING, saleLogger, useSale } from '../sale';
 import { TaxProvider } from '../tax';
 import { taxProviderProps } from '../store-settings';
-import { orderDraftSchema } from '../order/order-drafts';
+import { orderDraftSchema, writeOrderDraft } from '../order/order-drafts';
 import { addPosOrderCollection, type PosOrder } from '../pos-order';
 import { ensureRegister } from './register-document';
 import { cashMovementSchema, closureSchema, registerSessionCreator } from './schemas';
@@ -269,6 +269,14 @@ describe('the tender pins its session, through the real hooks (#172 race)', () =
       });
       return closure!;
     }
+
+    it('P1: the cart and its own draft count cash once at close', async () => {
+      const { now, order_drafts } = await cashLeftInCart();
+      await act(async () => { await writeOrderDraft(order_drafts, now().sale.order); });
+      expect(now().sale.registerView().saleId).toBe(now().sale.order.id);
+      const closure = await closeAround(now, async () => {});
+      expect(closure.till_expected.cash).toBe(1400);
+    });
 
     it('C1: a complete() during the close is refused, and the leg counts on the Z from the cart', async () => {
       const { now, completed } = await cashLeftInCart();

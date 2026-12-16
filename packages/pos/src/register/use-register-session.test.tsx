@@ -1139,6 +1139,45 @@ describe('the live sale on the Z (#1281)', () => {
     saving, cashRoundings: [{ paymentId: 'leg', minor: -2 }],
   });
 
+  describe('one sale counts once (U3 a)', () => {
+    async function withDraft() {
+      const session = await seed();
+      const { order_drafts } = await db.addCollections({ order_drafts: { schema: orderDraftSchema } });
+      const taken = live(session.id, false)();
+      await order_drafts.insert({ id: 'sale-1', data: JSON.stringify({ payments: taken.takenLegs, cashRoundings: taken.cashRoundings }) });
+      return { session, drafts: order_drafts, taken };
+    }
+
+    it('H3: the live sale counts instead of its draft in expected cash and the Z', async () => {
+      const { drafts, taken } = await withDraft();
+      const result = await settled({ drafts, liveSale: () => ({ ...taken, saleId: 'sale-1' }), varianceThreshold: 0 });
+      expect(result.current.expected.cash).toBe(11000);
+      await act(async () => {
+        const closure = await result.current.actions.closeSession({ counted: { cash: 11000 } });
+        expect(closure.period_sales_total_minor).toBe(1000);
+        expect(closure.breakdowns.cash_rounding_minor).toBe(-2);
+      });
+    });
+
+    it('H4: the draft counts when its live sale is saving', async () => {
+      const { drafts } = await withDraft();
+      const result = await settled({ drafts, liveSale: () => ({ takenLegs: [], saving: true, saleId: 'sale-1' }) });
+      expect(result.current.expected.cash).toBe(11000);
+    });
+
+    it('H5: the stored order counts instead of its draft in expected cash and the Z', async () => {
+      const { drafts, session } = await withDraft();
+      await sale('stored', session.id, [{ method: 'cash', amountMinor: 1000 }], { saleId: 'sale-1' });
+      const result = await settled({ drafts, varianceThreshold: 0 });
+      expect(result.current.expected.cash).toBe(11000);
+      await act(async () => {
+        const closure = await result.current.actions.closeSession({ counted: { cash: 11000 } });
+        expect(closure.period_sales_total_minor).toBe(1000);
+        expect(closure.till_expected.cash).toBe(11000);
+      });
+    });
+  });
+
   it('H1: closeSession counts the live sale\'s rounding with its leg', async () => {
     const session = await seed();
     const result = await settled({ liveSale: live(session.id, false) });

@@ -11,11 +11,36 @@
  */
 import { type CommandError, legMethodId } from '@tallyui/core';
 import { parkedTakenLegs } from '../order/order-drafts';
-import type { Payment } from '../order/types';
+import type { CashRounding, Payment } from '../order/types';
 import { sentPayments } from '../pos-order/pay-back';
 import { countedTillPayments, paymentsToCheck } from '../pos-order/till-payments';
-import type { PosOrderStoreSettlement } from '../pos-order/types';
+import type { PosOrder, PosOrderStoreSettlement } from '../pos-order/types';
 import type { PosRefund } from '../refund/pos-refund';
+
+/**
+ * One sale counts once (U3 (a), Front desk 2026-12-16): its stored order first, then the live sale, then its draft.
+ * The sale id joins them: a stored order's `saleId`, the live sale's id and a draft document's `id`. Only stored orders
+ * bound to `sessionId` with a string `saleId` take precedence. A draft or a live sale without an id counts as before.
+ */
+export function countEachSaleOnce<D extends { id?: string; data?: unknown }>(input: {
+  sessionId: string;
+  orders: readonly Pick<PosOrder, 'saleId' | 'sessionId'>[];
+  drafts: readonly D[];
+  liveSaleId?: string;
+  liveLegs: readonly Payment[];
+  liveRoundings: readonly CashRounding[];
+}): { drafts: D[]; liveLegs: Payment[]; liveRoundings: CashRounding[] } {
+  const stored = new Set<string>();
+  for (const order of input.orders) {
+    if (order.sessionId === input.sessionId && typeof order.saleId === 'string') stored.add(order.saleId);
+  }
+  const storedLive = typeof input.liveSaleId === 'string' && stored.has(input.liveSaleId);
+  return {
+    drafts: input.drafts.filter(({ id }) => typeof id !== 'string' || (!stored.has(id) && id !== input.liveSaleId)),
+    liveLegs: storedLive ? [] : [...input.liveLegs],
+    liveRoundings: storedLive ? [] : [...input.liveRoundings],
+  };
+}
 
 export type RefundRow = Pick<PosRefund, 'id' | 'sessionId' | 'appliedSessionId' | 'status' | 'result'>;
 
