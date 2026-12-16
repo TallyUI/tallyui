@@ -145,7 +145,7 @@ export { vendureRegisterInfoToIso, vendureStoreClosureToIso, vendureStoreRefundT
   vendureRecountCountedToStore, vendureSettlePayToStore, vendureSettleReverseToStore, type VendureMoneyUnits } from './register-reads';
 export { searchVendureCustomers, createVendureCustomer, getVendureCustomer, updateVendureCustomer, toVendureCustomer, listVendureCustomers, type VendureCustomerListOptions } from './customers';
 export { listVendureOrders, getVendureOrder, listVendureOrderDetails, type VendureOrderListOptions, type VendureOrderList, type VendureOrderSummary, type VendureOrder } from './orders';
-export { createVendureOrders, toVendureStoreOrder } from './store-orders';
+export { createVendureOrders, toVendureStoreOrder, vendureOrderToIso } from './store-orders';
 export { vendureOrderEdit } from './order-edit';
 export { vendureRefundable, vendureLineRefundWithTax, type VendureRefundableLine, type VendureRefundable } from './refunds';
 export { VendureRefundPrecisionError, vendureRefundToStore, vendureRefundResultToIso } from './refund-wire';
