@@ -1178,6 +1178,21 @@ describe('the live sale on the Z (#1281)', () => {
     });
   });
 
+  it('H6: the screen, the close re-read and the Z agree on an other-currency draft', async () => {
+    const session = await seed();
+    const { order_drafts } = await db.addCollections({ order_drafts: { schema: orderDraftSchema } });
+    const payments = [{ ...live(session.id, false)().takenLegs[0], amountMinor: 500, tenderedMinor: 500 }];
+    await order_drafts.insert({ id: 'sale-1', data: JSON.stringify({ currency: 'USD', payments }) });
+    const result = await settled({ drafts: order_drafts, currency: 'EUR', varianceThreshold: 0 });
+    const cash = result.current.expected.cash;
+    expect(cash).toBe(10000);
+    await act(async () => {
+      const closure = await result.current.actions.closeSession({ counted: { cash } });
+      expect(closure.till_expected.cash).toBe(cash);
+      expect(closure.breakdowns.other_currency_parked).toEqual([{ draft_id: 'sale-1', currency: 'USD', by_method: { cash: 500 } }]);
+    });
+  });
+
   it('H1: closeSession counts the live sale\'s rounding with its leg', async () => {
     const session = await seed();
     const result = await settled({ liveSale: live(session.id, false) });

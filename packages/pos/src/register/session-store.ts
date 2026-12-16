@@ -19,7 +19,7 @@ import { replacedOrderIds } from '../pos-order/reopened';
 import { countedTillPayments, countsAsZTransaction, tillPayments } from '../pos-order/till-payments';
 import type { PosRefund } from '../refund/pos-refund';
 import { readFresh } from '../rxdb';
-import { parkedCashRoundings, parkedTakenLegs } from '../order/order-drafts';
+import { parkedCashRoundings, parkedCurrency, parkedTakenLegs } from '../order/order-drafts';
 import type { CashRounding, Payment } from '../order/types';
 import { countEachSaleOnce, deriveExpected, liveLedgerRows, parkedLedgerRows, paymentLedgerRows, refundAmounts, refundCountingSession, refundsOfStandingSales, terminalRefundsOwedRows, toCheckLedgerRows } from './expected';
 import { recordRegisterFact } from './facts';
@@ -489,6 +489,7 @@ export async function writeClosure({
   movements,
   orders,
   drafts,
+  currency,
   liveSaleId,
   liveLegs,
   liveRoundings,
@@ -517,6 +518,7 @@ export async function writeClosure({
    * in this session but not yet on an order is missing from its Z.
    */
   drafts?: readonly { id?: string; data?: unknown }[];
+  currency?: string;
   /** The live sale's id (`registerView().saleId`): a draft with this id counts nothing while the live sale counts (U3 (a)); a stored order of this session with this `saleId` counts instead of both. */
   liveSaleId?: string;
   /** The live sale's taken legs (`useSale`'s `registerView().takenLegs`, S3): those taken in this session count here. See `drafts`. */
@@ -562,7 +564,14 @@ export async function writeClosure({
   const lateRefunds = (standingRefunds ?? []).filter((refund) => refund.status === 'applied' && refund.appliedSessionId === session.id
     && refund.sessionId !== session.id && !isOwnPaymentOnly(refund));
   // S3: a leg counts in the session that took it, here or on another session's Z, never on both.
-  const countedSale = countEachSaleOnce({ sessionId: session.id, orders, drafts: drafts ?? [], liveSaleId, liveLegs: liveLegs ?? [], liveRoundings: liveRoundings ?? [] });
+  const countedSale = countEachSaleOnce({ sessionId: session.id, currency, orders, drafts: drafts ?? [], liveSaleId, liveLegs: liveLegs ?? [], liveRoundings: liveRoundings ?? [] });
+  // Information only: these parked amounts are in no tender sum.
+  const other_currency_parked = countedSale.otherCurrencyDrafts.flatMap(({ id, data }) => {
+    const legs = parkedTakenLegs(data).filter((leg) => leg.sessionId === session.id);
+    const byMethod = new Map<string, number>();
+    for (const { method, amountMinor } of legs) byMethod.set(method, (byMethod.get(method) ?? 0) + amountMinor);
+    return legs.length ? [{ draft_id: id ?? '', currency: parkedCurrency(data)!.toUpperCase(), by_method: Object.fromEntries(byMethod) }] : [];
+  });
   const rows = [...paymentLedgerRows(bound), ...parkedLedgerRows(countedSale.drafts), ...liveLedgerRows(countedSale.liveLegs)]
     .filter((row) => row.session_id === session.id);
   const entries = movements.filter((row) => row.session_id === session.id);
@@ -707,6 +716,7 @@ export async function writeClosure({
       // v2's key; the Z shows it when it is not blank.
       ...(session.count_note?.trim() ? { variance_note: session.count_note } : {}),
       payment_methods,
+      ...(other_currency_parked.length ? { other_currency_parked } : {}),
       tax_rates: Object.fromEntries(
         [...taxRates.values()].sort((a, b) => a.ratePpm - b.ratePpm || ((a.code ?? '') < (b.code ?? '') ? -1 : (a.code ?? '') > (b.code ?? '') ? 1 : 0)).map(({ ratePpm, code, net_minor, tax_minor }) => [ // Numeric keys sorted automatically; identity keys need an explicit sort.
           taxRateKey(code, ratePpm), { name: `Tax ${ratePpm / 10000}%${[...taxRates.values()].filter((row) => row.ratePpm === ratePpm).length > 1 && code ? ` (${code})` : ''}`, rate_ppm: ratePpm, ...(code ? { code } : {}), net_minor, tax_minor, gross_minor: net_minor + tax_minor },

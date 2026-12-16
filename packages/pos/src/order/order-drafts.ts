@@ -94,6 +94,14 @@ export function sessionTakenLegs(payments: readonly Payment[], counted: (leg: Pa
   return tillPayments(payments).filter((leg) => countsTowardPaid(leg) && !leg.reopened && !counted(leg) && typeof leg.sessionId === 'string');
 }
 
+/** The parked order's non-empty currency, or undefined for missing or unreadable data. */
+export function parkedCurrency(data: unknown): string | undefined {
+  try {
+    const { currency } = savedDraft(data);
+    return typeof currency === 'string' && currency.length > 0 ? currency : undefined;
+  } catch { return undefined; }
+}
+
 /** S3: a parked draft's taken legs (`sessionTakenLegs`), so their session counts their cash while the sale is parked. Unreadable data has none. */
 export function parkedTakenLegs(data: unknown): Payment[] {
   try {

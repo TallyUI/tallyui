@@ -86,6 +86,8 @@ const openingByRegister = new Map<string, Promise<unknown>>();
 const closedFacts = new Set<string>();
 
 export interface UseRegisterSessionOptions {
+  /** The session's currency. A parked sale in another currency stays off the tender sums (16 Dec ruling). */
+  currency?: string;
   /** `register_sessions`, created with `addRegisterSessionCollection`; `null` while it opens. */
   sessions: RegisterSessionCollection | null;
   /** `cash_movements`; `null` while it opens. */
@@ -375,6 +377,7 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
   // The drawer ledger's terms; their `expected` is `deriveExpected`'s own result for the same rows.
   const sale = options.liveSale?.();
   const countedSale = session && countEachSaleOnce({ sessionId: session.id, orders: sales, drafts: parked ?? [], liveSaleId: sale?.saving ? undefined : sale?.saleId,
+    currency: options.currency,
     liveLegs: sale?.saving ? [] : sale?.takenLegs ?? [], liveRoundings: sale?.saving ? [] : sale?.cashRoundings ?? [] });
   const terms = session && countedSale
     ? deriveDrawerTerms({ owedRows: terminalRefundsOwedRows([...sales, ...carried].filter((order) => !replaced.has(order.id))),
@@ -419,7 +422,7 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
   const freshExpected = async (row: RegisterSession) => {
     const { movements, orders, refunds } = live();
     const sales = await readFresh(orders, { selector: { sessionId: row.id } });
-    const countedSale = countEachSaleOnce({ sessionId: row.id, orders: sales, drafts: await parkedFresh(), ...liveTaken() });
+    const countedSale = countEachSaleOnce({ sessionId: row.id, currency: options.currency, orders: sales, drafts: await parkedFresh(), ...liveTaken() });
     return deriveExpected({
       session: { id: row.id, countedFloatMinor: row.counted_float_minor },
       movements: await readFresh(movements, { selector: { session_id: row.id } }),
@@ -594,6 +597,7 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
         const { cash = 0, ...otherTenders } = closed.counted ?? input.counted;
         // Read past the query cache: the Z's figures are derived from these rows.
         const closure = await store.writeClosure({
+          currency: options.currency,
           closures, register, storeKey, session: closed,
           counted: cash, otherTenders, timezone, softwareVersion: options.softwareVersion,
           movements: await readFresh(movements, { selector: { session_id: closed.id } }),
