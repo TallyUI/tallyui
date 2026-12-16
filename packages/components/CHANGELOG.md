@@ -1,5 +1,22 @@
 # @tallyui/components
 
+## 6.41.0
+
+### Patch Changes
+
+- d858ec2: Correction rows on the closure panel show their signed amounts, a reversed late refund is labelled as such, and a card-only settlement names the tender.
+  Each row shows only the amounts its correction type moves, so a cash amount is never listed twice.
+- b5258b2: The closures CSV now matches the closure panel: when a non-cash tender has no count, its Counted and Variance cells are empty instead of showing 0.00 and a shortage.
+- 224e1f4: A discarded parked sale named on the Z of the session that discarded it, whose money was all counted on another session's Z, now prints no amount on this Z (closure document and closure sheet) instead of 0.00. Its name and approver still show.
+- 4c077b1: Discarding a parked sale that holds a taken payment, or whose saved data can't be read, now needs an approval and leaves a record. Plain `discard` and `deleteParkedOrder` refuse such a draft with `PARKED_DISCARD_NEEDS_APPROVAL`. `useParkedSales().discardWithApproval(id, { sessionId, approvedBy, approvedByName?, reason? })` marks it discarded in place instead of deleting it, so its payments stay on the session's expected figures and its Z. A discarded draft no longer lists, resumes or reopens (`PARKED_SALE_DISCARDED`, reopen refusal `discarded_draft`). A draft with no money discards as before (ADR-103).
+- Updated dependencies [a50f246]
+- Updated dependencies [224e1f4]
+- Updated dependencies [4c077b1]
+  - @tallyui/pos@6.41.0
+  - @tallyui/core@6.41.0
+  - @tallyui/primitives@6.41.0
+  - @tallyui/theme@6.41.0
+
 ## 6.40.0
 
 ### Patch Changes

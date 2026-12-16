@@ -1,5 +1,22 @@
 # @tallyui/pos
 
+## 6.41.0
+
+### Minor Changes
+
+- a50f246: The Z names each discarded parked sale whose money it holds, and each one discarded in that session: `breakdowns.discarded_parked_sales` (read by `closureFigures().discardedParkedSales`, printed by the closure document as "Discarded parked sale <id>"). The amounts are already in the tenders; the line explains them.
+
+  Host contract for `discardWithApproval`: TallyUI records `approvedBy` (and `approvedByName`) as the host's claim and checks nothing. The host decides who may approve a discard and verifies that person before it calls `discardWithApproval`, as it does for a close variance.
+
+  Pruning: a discarded parked draft is kept so its money stays on the register report. A host may remove it only after every Z that names it is frozen and stored, never when close is pressed.
+
+- 4c077b1: Discarding a parked sale that holds a taken payment, or whose saved data can't be read, now needs an approval and leaves a record. Plain `discard` and `deleteParkedOrder` refuse such a draft with `PARKED_DISCARD_NEEDS_APPROVAL`. `useParkedSales().discardWithApproval(id, { sessionId, approvedBy, approvedByName?, reason? })` marks it discarded in place instead of deleting it, so its payments stay on the session's expected figures and its Z. A discarded draft no longer lists, resumes or reopens (`PARKED_SALE_DISCARDED`, reopen refusal `discarded_draft`). A draft with no money discards as before (ADR-103).
+
+### Patch Changes
+
+- 224e1f4: A discarded parked sale named on the Z of the session that discarded it, whose money was all counted on another session's Z, now prints no amount on this Z (closure document and closure sheet) instead of 0.00. Its name and approver still show.
+  - @tallyui/core@6.41.0
+
 ## 6.40.0
 
 ### Minor Changes
