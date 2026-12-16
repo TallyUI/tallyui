@@ -1,5 +1,23 @@
 # @tallyui/components
 
+## 6.40.0
+
+### Patch Changes
+
+- ca033f4: A store's `stripe_refused` with no payment intent now declines the card payment as not started instead of leaving it unknown.
+
+  Host contract: your server terminal client must throw on a transport failure or a timeout, and must never turn one into a refusal code such as `stripe_refused` or `reader_offline`. The till declines a refusal with no payment intent as "no card held", and it only trusts that because a thrown call keeps the payment unknown. A payment leg whose call ever threw is never collected again under the same leg id, in the same app run or after a park and resume (#2476).
+
+- 79d34ce: The closure panel now shows an uncounted tender as "Not counted" with its expected amount, instead of a zero count and a shortfall.
+- Updated dependencies [44c5451]
+- Updated dependencies [bb38bfe]
+- Updated dependencies [ee18eac]
+- Updated dependencies [ca033f4]
+  - @tallyui/pos@6.40.0
+  - @tallyui/core@6.40.0
+  - @tallyui/primitives@6.40.0
+  - @tallyui/theme@6.40.0
+
 ## 6.39.0
 
 ### Patch Changes

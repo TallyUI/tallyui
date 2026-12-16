@@ -1,5 +1,12 @@
 # @tallyui/connector-woocommerce
 
+## 6.40.0
+
+### Patch Changes
+
+- Updated dependencies [ca033f4]
+  - @tallyui/core@6.40.0
+
 ## 6.39.0
 
 ### Minor Changes
