@@ -10,6 +10,7 @@ const withBreakdowns = (overrides: Record<string, unknown>) => ({ breakdowns: { 
 
 it('reads a closure writeClosure wrote', () => {
   expect(closureFigures(closureLocalRow)).toEqual({
+    discardedParkedSales: [],
     openingFloat: { expectedMinor: 10000, countedMinor: 10000, varianceMinor: 0 },
     paymentMethods: [
       { id: 'cash', salesMinor: 13000, refundsMinor: 5000 },
@@ -30,12 +31,14 @@ it('reads a closure writeClosure wrote', () => {
 // none of its money is read, its counts and cashiers are.
 it('reads a closure adopted from the store', () => {
   expect(closureFigures(closureFixture.closure)).toEqual({
+    discardedParkedSales: [],
     openingFloat: {}, paymentMethods: [], taxRates: [], movements: [],
     transactionCount: 12, refundCount: 2,
     cashiers: [{ id: '1', name: 'Alex' }],
     taxRoundingMixed: false, taxIncludesStorePaid: false,
   });
   expect(closureFigures({ breakdowns: {} })).toEqual({
+    discardedParkedSales: [],
     openingFloat: {}, paymentMethods: [], taxRates: [], movements: [], cashiers: [],
     taxRoundingMixed: false, taxIncludesStorePaid: false,
   });
@@ -51,6 +54,16 @@ it('a missing opening float is unknown, never 0 (#1261)', () => {
   expect(odd.openingFloat).toEqual({});
   const counts = closureFigures(withBreakdowns({ transaction_count: null, refund_count: '2' }));
   expect([counts.transactionCount, counts.refundCount]).toEqual([undefined, undefined]);
+});
+
+it('F1: reads discarded sale details, dropping missing ids and non-integer method amounts', () => {
+  const entry = { draft_id: 'sale', parked_at: '09:00', customer: 'Alex', total_minor: 800, by_method: { cash: 600, card: 1.5 },
+    approved_by: 'mgr', approved_by_name: 'Sam', discarded_at: '10:00', reason: 'Cancelled', unreadable: true, currency: 'USD' };
+  expect(closureFigures(withBreakdowns({ discarded_parked_sales: [entry, {}, { draft_id: '' }] })).discardedParkedSales).toEqual([
+    { draftId: 'sale', parkedAt: '09:00', customer: 'Alex', totalMinor: 800, byMethod: { cash: 600 }, approvedBy: 'mgr',
+      approvedByName: 'Sam', discardedAt: '10:00', reason: 'Cancelled', unreadable: true, currency: 'USD' },
+  ]);
+  expect(closureFigures({ breakdowns: {} }).discardedParkedSales).toEqual([]);
 });
 
 it('G3: reads the frozen count and amount of refunds owed', () => {

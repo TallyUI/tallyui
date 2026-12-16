@@ -214,7 +214,7 @@ function envelope<R extends Values>(row: R, context: ClosureContext, xreport = f
       Object.fromEntries(fields.map((key) => [`${key}_display`, context.formatMoney(String(values[key] ?? ''))])),
     ) as T & Record<`${K}_display`, string>;
   const breakdowns = (row.breakdowns ?? {}) as Values;
-  const { cardsToCheck, terminalRefundsOwed, cashiers } = closureFigures({ breakdowns });
+  const { cardsToCheck, terminalRefundsOwed, cashiers, discardedParkedSales } = closureFigures({ breakdowns });
   const labels: Values = {
     opened_by_name: '', closed_by_name: '', approved_by_name: '',
     ...Object.fromEntries(Object.entries(breakdowns).filter(([key]) => key.endsWith('_name'))),
@@ -284,6 +284,17 @@ function envelope<R extends Values>(row: R, context: ClosureContext, xreport = f
             : money({ ...entry, name: context.i18n.late_refund, cash }, ['amount', 'cash', 'tax', 'cash_rounding']);
         }),
         late_refund_note: LATE_REFUND_NOTE,
+      } : {}),
+      ...(discardedParkedSales.length ? {
+        has_discarded_parked_sales: true,
+        discarded_parked_sales: discardedParkedSales.map(({ draftId, customer, approvedBy, approvedByName, discardedAt, unreadable, currency, totalMinor, byMethod }) => {
+          const minor = unreadable ? totalMinor ?? 0 : Object.values(byMethod).reduce((sum, value) => sum + value, 0);
+          const amount = minorToDecimal(minor, currency === undefined ? context.exponent : minorUnitDigits(currency));
+          return { draft_id: draftId, name: `${context.i18n.discarded_parked_sale} ${draftId}`, customer: customer ?? '',
+            approved_by: approvedBy ?? '', approved_by_name: approvedByName ?? approvedBy ?? '', discarded_at: formatClosureDate(discardedAt, context),
+            unreadable, note: unreadable ? context.i18n.discarded_unreadable : '', currency: currency ?? context.currency,
+            amount, amount_display: currency === undefined ? context.formatMoney(amount) : `${amount} ${currency}` };
+        }),
       } : {}),
       opened_at_gmt: row.opened_at,
       opened_by: breakdowns.opened_by ?? null,
