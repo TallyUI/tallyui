@@ -44,9 +44,9 @@ function heldDriver(paymentIntentId?: string, captureBarred = false) {
   } satisfies PaymentDriver;
 }
 
-async function heldSale(paymentIntentId?: string, captureBarred = false) {
+async function heldSale(paymentIntentId?: string, captureBarred = false, priceMinor = 500) {
   const { result } = renderSale();
-  act(() => { result.current.addCustomLine({ name: 'Shirt', priceMinor: 500 }); });
+  act(() => { result.current.addCustomLine({ name: 'Shirt', priceMinor }); });
   const driver = heldDriver(paymentIntentId, captureBarred);
   const collected = await act(() => collectTerminalLeg({ ...input, driver, amountMinor: 500, sale: result.current }));
   const legId = result.current.order.payments[0].id;
@@ -181,8 +181,17 @@ it('HL15: a throw then two busy refusals leave the live sale held', async () => 
   expect(leg.captureBarred).toBeUndefined();
 });
 
+it('HL16a: a second collect is refused while the held leg covers the sale', async () => {
+  const { result, legId } = await heldSale('pi_16a');
+  const driver = heldDriver();
+  const second = await act(() => collectTerminalLeg({ ...input, driver, amountMinor: 500, sale: result.current }));
+  expect(second).toMatchObject({ outcome: 'refused', legId: null });
+  expect(driver.collect).not.toHaveBeenCalled();
+  expect(result.current.order.payments).toMatchObject([{ id: legId, status: 'pending' }]);
+});
+
 it("HL16: a second collect on the same sale never reuses the held leg's id", async () => {
-  const { result, legId } = await heldSale('pi_16');
+  const { result, legId } = await heldSale('pi_16', false, 1000);
   const held = { ...result.current.order.payments[0] };
   const driver = heldDriver();
   const second = await act(() => collectTerminalLeg({ ...input, driver, amountMinor: 500, sale: result.current }));
@@ -194,7 +203,7 @@ it("HL16: a second collect on the same sale never reuses the held leg's id", asy
 });
 
 it('HL17: after park and resume, the restored held leg is only ever checked, never collected', async () => {
-  const { result: original, legId } = await heldSale();
+  const { result: original, legId } = await heldSale(undefined, false, 1000);
   act(() => original.current.cancelTender());
   expect(original.current.stage.kind).toBe('cart');
   expect(await act(() => original.current.park())).toBeNull();
