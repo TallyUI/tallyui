@@ -1,0 +1,25 @@
+---
+title: saleErrorText
+description: saleErrorText turns a sale's error into the text a cashier reads, translated when TallyUI knows the refusal.
+---
+
+## Import
+
+```tsx
+import { saleErrorText, useT } from '@tallyui/components';
+```
+
+## Usage
+
+```tsx
+import { Text } from 'react-native';
+
+function SaleError({ sale }: { sale: { error: string | null } }) {
+  const t = useT();
+  return (
+    <>{sale.error ? <Text>{saleErrorText(t, sale.error)}</Text> : null}</>
+  );
+}
+```
+
+A known refusal from `@tallyui/pos` is shown in the language set by [I18nProvider](/docs/components/i18n-provider). This includes the decimal-places limit and the “not refundable” payment refusals, which keep the payment method’s name. Any other text, such as a store’s own message, is shown as given.

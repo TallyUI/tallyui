@@ -354,3 +354,4 @@ export { FontProvider, useFontType, type FontProviderProps, type FontState, type
 
 // i18n
 export { I18nProvider, useT, type I18nProviderProps, type Catalogues } from './i18n';
+export { saleErrorText } from './sale/sale-error-text';
