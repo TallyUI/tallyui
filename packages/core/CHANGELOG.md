@@ -1,5 +1,7 @@
 # @tallyui/core
 
+## 6.41.0
+
 ## 6.40.0
 
 ### Patch Changes
