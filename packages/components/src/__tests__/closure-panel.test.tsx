@@ -50,6 +50,27 @@ describe('ClosurePanel', () => {
     expect(text('expected-voucher')).toContain(money(300));
   });
 
+  it('U1: an uncounted tender shows expected only', () => {
+    setup(state({ ...closure, expected: { ...closure.expected, external: 531 } }));
+    expect(text('counted-external')).toBe('Not counted');
+    expect(text('expected-external')).toBe(`Expected ${money(531)}`);
+    expect(screen.queryByTestId('closure-panel-variance-external')).toBeNull();
+  });
+
+  it('U2: an uncounted tender hides a settled variance', () => {
+    setup(state({ ...closure, corrections: [{ ...lateSale(1, 0), figures: { expected_delta: { external: 531 } } }] }));
+    expect(text('counted-external')).toBe('Not counted');
+    expect(text('expected-external')).toBe(`Expected ${money(531)}`);
+    expect(screen.queryByTestId('closure-panel-variance-external')).toBeNull();
+  });
+
+  it('U3: a tender counted at zero still shows its shortfall', () => {
+    setup(state({ ...closure, expected: { ...closure.expected, external: 531 }, counted: { ...closure.counted, external: 0 } }));
+    expect(text('counted-external')).toBe(`Counted ${money(0)}`);
+    expect(text('expected-external')).toBe(`Expected ${money(531)}`);
+    expect(text('variance-external')).toBe(`${money(531)} short`);
+  });
+
   it('signs the cash hero short and over', () => {
     setup(state(closure));
     expect(text('variance-cash')).toBe(`−${money(500)}`);
