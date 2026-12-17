@@ -612,6 +612,14 @@ it('OT1: an uncounted other tender shows Not counted and its expected amount wit
   expect(screen.getByTestId('closure-variance-external')).toBeTruthy();
 });
 
+it('OT2: the dialog shows Not counted and no variance for an uncounted other tender', async () => {
+  const closure = await closeWithMovements(10000, [], { otherTenders: { external: 2200 } });
+  await closure.incrementalPatch({ expected: { ...closure.expected, cardx: 531 } });
+  await renderClosure();
+  expect(screen.getByTestId('closure-counted-cardx').textContent).toContain('Not counted');
+  expect(screen.queryByTestId('closure-variance-cardx')).toBeNull();
+});
+
 const noSale = { type: 'no_sale', amountMinor: 0, reason: 'Change', voids: null, created_at_gmt: '2026-12-17T10:00:00Z', created_by: null };
 const sessionBreakdowns = {
   transaction_count: 2,
@@ -634,13 +642,14 @@ it('SS2: zero sales, no cashiers and no No sale shows just Sales0', async () => 
   const closure = await closeWithMovements(10000, []);
   await closure.incrementalPatch({ breakdowns: { ...closure.breakdowns, transaction_count: 0, cashiers: [], movements: [] } });
   await renderSideClosure();
+  expect(screen.getByTestId('closure-session')).toBeTruthy();
   expect(screen.getByTestId('closure-session-sales').textContent).toBe('Sales0');
   expect(screen.queryByTestId('closure-session-average-sale')).toBeNull();
   expect(screen.queryByTestId('closure-session-cashiers')).toBeNull();
   expect(screen.queryByTestId('closure-session-no-sale')).toBeNull();
 });
 
-it('SS2: an older closure with no transaction count or other Session rows omits the heading', async () => {
+it('SS2b: an older closure with no transaction count or other Session rows omits the heading', async () => {
   const closure = await closeWithMovements(10000, []);
   const { transaction_count: _count, ...breakdowns } = closure.breakdowns;
   await closure.incrementalPatch({ breakdowns: { ...breakdowns, cashiers: [], movements: [] } });
@@ -656,4 +665,15 @@ it('SS3: blind side sheets and dialogs omit the Session block even when figures 
   cleanup();
   await renderClosure();
   expect(screen.queryByTestId('closure-session')).toBeNull();
+});
+
+it('SS4: the side sheet shows cards to check before the Session heading', async () => {
+  const closure = await closeWithMovements(10000, []);
+  await closure.incrementalPatch({
+    breakdowns: { ...closure.breakdowns, ...sessionBreakdowns, cards_to_check: { count: 1, amount_minor: 531 } },
+    period_sales_total_minor: 1001,
+  });
+  await renderSideClosure();
+  const cards = screen.getByTestId('closure-cards-to-check');
+  expect(cards.compareDocumentPosition(screen.getByTestId('closure-session')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });

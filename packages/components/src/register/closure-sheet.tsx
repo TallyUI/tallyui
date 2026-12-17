@@ -65,7 +65,7 @@ export interface ClosureSheetProps {
  * Unlike WCPOS (which still shows counted cash to a blind cashier), every figure here is hidden
  * while blind, per the register-screens-b design, since TallyUI's closure lists every tender.
  * `presentation="side"` follows WCPOS v2's eod-3 side sheet ("Closure #n written", Print closure and Done in one footer row; TallyUI#1960).
- * Its figures add v2's DRAWER ledger (`closureDrawerLedger`, omitted when its terms do not add up to expected cash) and an Other tenders heading.
+ * Its figures add v2's DRAWER ledger (`closureDrawerLedger`, omitted when its terms do not add up to expected cash), an Other tenders heading and, last, a Session block (cashiers, sales, average sale, No sale count) from the closure's own figures, hidden while blind.
  */
 export function ClosureSheet({ register, currency, onPrint, onDone, presentation = 'dialog' }: ClosureSheetProps) {
   const t = useT();
@@ -219,37 +219,6 @@ export function ClosureSheet({ register, currency, onPrint, onDone, presentation
                 </View>
               );
             })}
-            {presentation === 'side' && (cashiers.length > 0 || transactionCount !== undefined || noSaleCount > 0) && (
-              <>
-                <Text testID="closure-session" className="text-muted-foreground text-xs font-semibold uppercase">
-                  {t('closure_sheet.session')}
-                </Text>
-                {cashiers.length > 0 && (
-                  <View testID="closure-session-cashiers" className="flex-row justify-between">
-                    <Text>{t('closure_sheet.cashiers')}</Text>
-                    <Text>{cashiers.map(({ name }) => name).join(', ')}</Text>
-                  </View>
-                )}
-                {transactionCount !== undefined && (
-                  <View testID="closure-session-sales" className="flex-row justify-between">
-                    <Text>{t('closure_sheet.sales')}</Text>
-                    <Text>{String(transactionCount)}</Text>
-                  </View>
-                )}
-                {transactionCount !== undefined && transactionCount !== 0 && (
-                  <View testID="closure-session-average-sale" className="flex-row justify-between">
-                    <Text>{t('closure_sheet.average_sale')}</Text>
-                    <Text>{formatMoney({ amount: Math.round(closure.period_sales_total_minor / transactionCount), currency })}</Text>
-                  </View>
-                )}
-                {noSaleCount > 0 && (
-                  <View testID="closure-session-no-sale" className="flex-row justify-between">
-                    <Text>{t('register.no_sale')}</Text>
-                    <Text>{String(noSaleCount)}</Text>
-                  </View>
-                )}
-              </>
-            )}
             {cardsToCheck && cardsToCheck.count > 0 && (
               <View testID="closure-cards-to-check" className="flex-row justify-between">
                 <Text>{t('register.label_count', { label: t('register_panel.cards_to_check'), number: cardsToCheck.count })}</Text>
@@ -277,6 +246,37 @@ export function ClosureSheet({ register, currency, onPrint, onDone, presentation
                 </View>
               );
             })}
+            {presentation === 'side' && (cashiers.length > 0 || transactionCount !== undefined || noSaleCount > 0) && (
+              <>
+                <Text testID="closure-session" className="text-muted-foreground text-xs font-semibold uppercase">
+                  {t('closure_sheet.session')}
+                </Text>
+                {cashiers.length > 0 && (
+                  <View testID="closure-session-cashiers" className="flex-row justify-between">
+                    <Text>{t('closure_sheet.cashiers')}</Text>
+                    <Text className="tabular-nums">{cashiers.map(({ name }) => name).join(', ')}</Text>
+                  </View>
+                )}
+                {transactionCount !== undefined && (
+                  <View testID="closure-session-sales" className="flex-row justify-between">
+                    <Text>{t('closure_sheet.sales')}</Text>
+                    <Text className="tabular-nums">{String(transactionCount)}</Text>
+                  </View>
+                )}
+                {transactionCount !== undefined && transactionCount !== 0 && (
+                  <View testID="closure-session-average-sale" className="flex-row justify-between">
+                    <Text>{t('closure_sheet.average_sale')}</Text>
+                    <Text className="tabular-nums">{formatMoney({ amount: Math.round(closure.period_sales_total_minor / transactionCount), currency })}</Text>
+                  </View>
+                )}
+                {noSaleCount > 0 && (
+                  <View testID="closure-session-no-sale" className="flex-row justify-between">
+                    <Text>{t('register.no_sale')}</Text>
+                    <Text className="tabular-nums">{String(noSaleCount)}</Text>
+                  </View>
+                )}
+              </>
+            )}
           </View>
         )}
         {/* Not a figure: shows who approved the close even while blind. */}
