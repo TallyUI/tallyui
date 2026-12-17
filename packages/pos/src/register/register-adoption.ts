@@ -1,5 +1,5 @@
 import type { ServerCapabilities } from '@tallyui/core';
-import { CLOSURE_HOLDING_REJECTIONS, isRegisterRequeueable, NON_BLOCKING_REJECTIONS } from '../outbox/register-outbox';
+import { CLOSURE_HOLDING_REJECTIONS, isRegisterRequeueable, NON_BLOCKING_REJECTIONS, REGISTER_COMMAND_DROPPED } from '../outbox/register-outbox';
 import { readFresh } from '../rxdb';
 import { uuidv7 } from '../pos-order/uuidv7';
 import { countVariance, overThreshold } from './register-count.helpers';
@@ -229,6 +229,89 @@ export async function abandonSession(input: SessionTarget): Promise<void> {
   });
   chains.set(commands, run.then(() => undefined, () => undefined));
   return run;
+}
+
+export type RegisterDropRefusal = 'not_found' | 'not_rejected' | 'final' | 'conflict_open';
+/**
+ * Gives up on register commands the store refused and will not take (#2510).
+ *
+ * INPUT CONTRACT: the host records the drop at the store FIRST, then calls this with the ids of that record from the
+ * store's 2xx answer (`storeRecordIds`). This function never calls the store and never records the drop itself; it is
+ * the local half that follows the store's record, never "drop first, record later". It throws a TypeError when
+ * `storeRecordIds` is empty.
+ *
+ * Only rejected commands are dropped: a pending one may already be in flight (#2517). Refused, by commandId:
+ * `not_found` (no row with that commandId), `not_rejected` (pending or applied), `final` (its code is already
+ * non-blocking: superseded, abandoned or dropped), `conflict_open` (the `register.session.open` of a session in
+ * `conflict`, or an open the store refused as already open while its session is still `open` or `counting`
+ * because adoption has not run yet).
+ *
+ * A dropped row stays `rejected` with code `register_command_dropped`; its earlier error is kept in `error.data.previous`
+ * and the store's record ids in `error.data.storeRecordIds`. Reconcile does not re-append it (its key stays), the
+ * outbox no longer counts it, does not block on it and never resends it, and wakes to send what it held back.
+ * Runs on the same chain as adoption, take-over and abandon. Resolves to the ids actually dropped and the refusals.
+ */
+export async function dropRegisterCommands({ commands, sessions, commandIds, storeRecordIds, now }: {
+  commands: RegisterCommandCollection; sessions: RegisterSessionCollection; commandIds: string[]; storeRecordIds: string[]; now?: string;
+}): Promise<{ dropped: string[]; refused: { commandId: string; reason: RegisterDropRefusal }[] }> {
+  if (!storeRecordIds.length) throw new TypeError('dropRegisterCommands needs the store record ids of the drop (#2510)');
+  const run = (chains.get(commands) ?? Promise.resolve()).then(async () => {
+    const dropped: string[] = [], refused: { commandId: string; reason: RegisterDropRefusal }[] = [];
+    for (const commandId of new Set(commandIds)) {
+      const [row] = await readFresh(commands, { selector: { commandId } });
+      if (!row) refused.push({ commandId, reason: 'not_found' });
+      else if (row.syncStatus !== 'rejected') refused.push({ commandId, reason: 'not_rejected' });
+      else if (NON_BLOCKING_REJECTIONS.has(row.error?.code ?? '')) refused.push({ commandId, reason: 'final' });
+      else {
+        if (row.type === 'register.session.open') {
+          const [session] = await readFresh(sessions, { selector: { id: row.payload.sessionId as string } });
+          if (session?.status === 'conflict' || (row.error?.code === 'register_session_already_open'
+            && (session?.status === 'open' || session?.status === 'counting'))) {
+            refused.push({ commandId, reason: 'conflict_open' });
+            continue;
+          }
+        }
+        let changed = false;
+        await (await commands.findOne(row.key).exec(true)).incrementalModify((doc) => {
+          changed = doc.commandId === commandId && doc.syncStatus === 'rejected' && !NON_BLOCKING_REJECTIONS.has(doc.error?.code ?? '');
+          if (!changed) return doc;
+          return { ...doc, updatedAt: now ?? new Date().toISOString(), error: { code: REGISTER_COMMAND_DROPPED, message: 'The host dropped this command.',
+            data: { storeRecordIds: [...storeRecordIds], previous: { code: doc.error?.code, message: doc.error?.message } } } };
+        });
+        if (changed) dropped.push(commandId);
+        else refused.push({ commandId, reason: 'not_rejected' });
+      }
+    }
+    return { dropped, refused };
+  });
+  chains.set(commands, run.then(() => undefined, () => undefined));
+  return run;
+}
+
+export type RegisterDropRiskKind = 'unknown_session' | 'expected_cash' | 'session_state' | 'closure_order';
+/**
+ * Read-only (#2510): what dropping these commands would affect, for the host to show before its approval. Writes
+ * nothing, refuses nothing and does not decide; dropRegisterCommands does not cascade to the dependants listed here.
+ */
+export async function previewRegisterDrop({ commands, commandIds }: {
+  commands: RegisterCommandCollection; commandIds: string[];
+}): Promise<{ risks: { commandId: string; kind: RegisterDropRiskKind; dependants: string[] }[] }> {
+  const risks: { commandId: string; kind: RegisterDropRiskKind; dependants: string[] }[] = [];
+  for (const commandId of commandIds) {
+    const [row] = await readFresh(commands, { selector: { commandId } });
+    if (!row) continue;
+    const { type, registerId, payload, seq } = row;
+    if (type === 'register.session.transition' || type === 'register.closure.submit') risks.push({ commandId, kind: 'session_state', dependants: [] });
+    if (type === 'register.movement.void') risks.push({ commandId, kind: 'expected_cash', dependants: [] });
+    if (type !== 'register.session.open' && type !== 'register.movement.record' && type !== 'register.closure.submit') continue;
+    const selector = type === 'register.session.open' ? { registerId, 'payload.sessionId': payload.sessionId }
+      : type === 'register.movement.record' ? { type: 'register.movement.void' as const, 'payload.voids': payload.movementId }
+      : { registerId, type, seq: { $gt: seq } };
+    const rows = await readFresh(commands, { selector: { ...selector, syncStatus: { $ne: 'applied' }, commandId: { $ne: commandId } }, sort: [{ seq: 'asc' }] });
+    risks.push({ commandId, kind: type === 'register.session.open' ? 'unknown_session' : type === 'register.movement.record' ? 'expected_cash' : 'closure_order',
+      dependants: rows.map((dep) => dep.commandId) });
+  }
+  return { risks };
 }
 
 /**

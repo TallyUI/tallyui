@@ -3,7 +3,7 @@ export type { HttpTransportOptions } from './http-transport';
 export { createOrderOutbox, isRequeueable, isRequeueableOrder } from './order-outbox';
 export { cancelOnStore, payRestOnStore, reverseOnStore, type CancelOnStoreDeps, type PayRestOnStoreDeps } from './store-settlement';
 export type { OrderOutboxOptions, OrderOutbox } from './order-outbox';
-export { createRegisterOutbox, isRegisterRequeueable } from './register-outbox';
+export { createRegisterOutbox, isRegisterRequeueable, REGISTER_COMMAND_DROPPED } from './register-outbox';
 export type { RegisterOutboxOptions, RegisterOutbox } from './register-outbox';
 export { useRegisterOutbox } from './use-register-outbox';
 export type { UseRegisterOutboxOptions, UseRegisterOutboxResult } from './use-register-outbox';

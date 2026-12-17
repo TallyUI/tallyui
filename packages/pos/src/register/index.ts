@@ -43,9 +43,9 @@ export { useRegisterSession, RegisterTenderInProgressError, RegisterSaleSavingEr
 export type { ApprovalNeeded, UseRegisterSessionOptions } from './use-register-session';
 export { registerCommandSchema, registerCommandCollection, registerCommandsLogger, sessionOpenCommand, sessionTransitionCommand, movementCommand, closureCommand, reconcileRegisterCommands } from './register-commands';
 export {
-  adoptRegisterResults, takeOverSession, abandonSession, isLiveAtStore, closureApprovalStatus, reapproveClosure, RegisterReapproveError,
+  adoptRegisterResults, takeOverSession, abandonSession, dropRegisterCommands, previewRegisterDrop, isLiveAtStore, closureApprovalStatus, reapproveClosure, RegisterReapproveError,
 } from './register-adoption';
-export type { ClosureApprovalStatus } from './register-adoption';
+export type { ClosureApprovalStatus, RegisterDropRefusal, RegisterDropRiskKind } from './register-adoption';
 export type { RegisterCommand, RegisterCommandCollection } from './register-commands';
 export { switchWarnings, handoverSlip } from './handover';
 export type { SwitchKind, SwitchWarning, SwitchWarningInput, SwitchWarnings, HandoverSlipInput, HandoverSlipData } from './handover';
