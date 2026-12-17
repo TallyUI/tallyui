@@ -21,6 +21,10 @@ const entries = catalogueEntries([{
 }], traits);
 const pricing: StoreSettings = { currency: 'EUR', pricesIncludeTax: false, taxRatesPpm: { default: 250000 } };
 const closed = 'The sale screen closed while the sale was being resumed; resume it again';
+const base = { pricesIncludeTax: false, getTaxRatePpm: () => 100000 };
+const picked = { pricesIncludeTax: false, getTaxRatePpm: () => 200000 };
+const location = { taxBasedOn: 'base', location: { country: '', state: '', city: '', postcode: '' }, addressUsed: 'base' } as const;
+const taxContextFor = (customer: unknown) => ({ taxContext: customer ? picked : base, location });
 
 describe('useSale resume draft ownership', () => {
   let db: RxDatabase;
@@ -297,5 +301,109 @@ describe('useSale resume draft ownership', () => {
     remove.release();
     await expect(resuming).resolves.toBe(closed);
     expect((await db.pos_drafts.findOne(id).exec()).toJSON()).toEqual(before);
+  });
+
+  it('X1 parks the retaxed lines, customer and cash when unmounted during a successful remove', async () => {
+    const { result, unmount } = renderSale({ taxContextFor });
+    const { id } = await parkLines(result);
+    const entered = gate(), remove = gate();
+    wrapRead(undefined, (doc) => {
+      const realRemove = doc.remove.bind(doc);
+      spyRemove(doc).mockImplementation(async () => {
+        entered.release();
+        await remove.wait;
+        return realRemove();
+      });
+    });
+    let resuming!: Promise<string | null>;
+    await act(async () => { resuming = result.current.resume(id); await entered.wait; });
+    const before = result.current.order.totalMinor;
+    act(() => result.current.setCustomer({ id: 'c1', name: 'Alice' }));
+    expect(result.current.order.totalMinor).toBeGreaterThan(before);
+    const { lineItems } = result.current.order;
+    act(() => { expect(result.current.addTender({ method: 'cash', amountMinor: 500 })).not.toBeNull(); });
+    unmount();
+    remove.release();
+    await expect(resuming).resolves.toBe(closed);
+    const saved = JSON.parse((await db.pos_drafts.findOne(id).exec()).toJSON().data);
+    expect(saved.payments).toEqual([expect.objectContaining({ method: 'cash', amountMinor: 500 })]);
+    expect(saved.customer).toMatchObject({ id: 'c1' });
+    expect(saved.lineItems).toEqual(lineItems);
+  });
+
+  it('X3 keeps the live cash and reports the remove error if parking also fails', async () => {
+    const { result } = renderSale();
+    const { id, lineItems } = await parkLines(result);
+    const entered = gate(), remove = gate();
+    const disk = new Error('disk');
+    wrapRead(undefined, (doc) => {
+      spyRemove(doc).mockImplementation(async () => {
+        entered.release();
+        await remove.wait;
+        throw disk;
+      });
+    });
+    let resuming!: Promise<string | null>;
+    await act(async () => { resuming = result.current.resume(id); await entered.wait; });
+    act(() => { expect(result.current.addTender({ method: 'cash', amountMinor: 500 })).not.toBeNull(); });
+    const upsert = vi.spyOn(db.pos_drafts, 'upsert').mockRejectedValueOnce(new Error('write failed'));
+    remove.release();
+    await act(async () => { await expect(resuming).rejects.toBe(disk); });
+    expect(upsert).toHaveBeenCalledOnce();
+    expect(result.current.order.id).toBe(id);
+    expect(result.current.order.lineItems).toEqual(lineItems);
+    expect(result.current.order.payments).toEqual([expect.objectContaining({ method: 'cash', amountMinor: 500 })]);
+  });
+
+  it('X4 parks the retaxed customer and cash and clears the cart after a failed remove', async () => {
+    const { result } = renderSale({ taxContextFor });
+    const { id } = await parkLines(result);
+    const entered = gate(), remove = gate();
+    const disk = new Error('disk');
+    wrapRead(undefined, (doc) => {
+      spyRemove(doc).mockImplementation(async () => {
+        entered.release();
+        await remove.wait;
+        throw disk;
+      });
+    });
+    let resuming!: Promise<string | null>;
+    await act(async () => { resuming = result.current.resume(id); await entered.wait; });
+    const before = result.current.order.totalMinor;
+    act(() => result.current.setCustomer({ id: 'c1', name: 'Alice' }));
+    expect(result.current.order.totalMinor).toBeGreaterThan(before);
+    act(() => { expect(result.current.addTender({ method: 'cash', amountMinor: 500 })).not.toBeNull(); });
+    remove.release();
+    await act(async () => { await expect(resuming).rejects.toBe(disk); });
+    expect(result.current.order.id).not.toBe(id);
+    expect(result.current.order.lineItems).toEqual([]);
+    const saved = JSON.parse((await db.pos_drafts.findOne(id).exec()).toJSON().data);
+    expect(saved.customer).toMatchObject({ id: 'c1' });
+    expect(saved.payments).toEqual([expect.objectContaining({ method: 'cash', amountMinor: 500 })]);
+  });
+
+  it('X5 puts the original draft back after the held sale is edited, replaced and unmounted', async () => {
+    const { result, unmount } = renderSale();
+    const { id } = await parkLines(result);
+    const before = (await db.pos_drafts.findOne(id).exec()).toJSON().data;
+    const entered = gate(), remove = gate();
+    wrapRead(undefined, (doc) => {
+      const realRemove = doc.remove.bind(doc);
+      spyRemove(doc).mockImplementation(async () => {
+        entered.release();
+        await remove.wait;
+        return realRemove();
+      });
+    });
+    let resuming!: Promise<string | null>;
+    await act(async () => { resuming = result.current.resume(id); await entered.wait; });
+    act(() => result.current.add(entries[0], traits));
+    act(() => { result.current.newSale(); result.current.add(entries[1], traits); });
+    expect(result.current.order.id).not.toBe(id);
+    expect(result.current.order.lineItems).toHaveLength(1);
+    unmount();
+    remove.release();
+    await expect(resuming).resolves.toBe(closed);
+    expect((await db.pos_drafts.findOne(id).exec()).toJSON().data).toBe(before);
   });
 });

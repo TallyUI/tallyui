@@ -2219,9 +2219,10 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         // #2496: park changes made during removal if the held sale cannot stay live.
         try { await doc.remove(); }
         catch (error) {
-          if (builderNow.current === builder) {
-            if (builder.getSnapshot() !== heldSnapshot) {
-              try { await writeHeld(opts.drafts, builder); }
+          const now = builderNow.current;
+          if (now.getSnapshot().id === heldSnapshot.id) {
+            if (now.getSnapshot() !== heldSnapshot) {
+              try { await writeHeld(opts.drafts, now); }
               catch { throw error; }
             }
             resetSale(); lookUp = undefined;
@@ -2229,7 +2230,8 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
           throw error;
         }
         if (unmounted.current) {
-          if (builderNow.current === builder && builder.getSnapshot() !== heldSnapshot) await writeHeld(opts.drafts, builder);
+          const now = builderNow.current;
+          if (now.getSnapshot().id === heldSnapshot.id && now.getSnapshot() !== heldSnapshot) await writeHeld(opts.drafts, now);
           else await opts.drafts.upsert(stored);
           lookUp = undefined;
           return RESUME_SCREEN_CLOSED;
