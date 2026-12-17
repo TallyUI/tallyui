@@ -7,6 +7,7 @@ import { AccessibilityInfo, Platform, View } from 'react-native';
 import type { ConnectivityState } from '@tallyui/core';
 import { cn } from '@tallyui/theme';
 import { useT } from '../i18n';
+import { AlertTriangleIcon } from '../ui/icon/alert-triangle-icon';
 import { Toast, ToastClose, ToastDescription, ToastTitle } from '../ui/toast';
 
 // v2's CONNECTIVITY_SETTLE_MS: a verdict that reverts inside it is a flap, not an outage.
@@ -64,11 +65,16 @@ export function ConnectivityToast({ state, testID = 'connectivity-toast' }: Conn
   const { title, description, warning } = TEXT[shown];
   return (
     <View pointerEvents="box-none" className="absolute inset-x-0 top-4 z-50 items-center px-4">
-      <Toast testID={testID} accessibilityLiveRegion="polite" className={cn('max-w-sm', warning ? 'border-warning' : 'border-success')}>
-        <View aria-hidden className={cn('absolute inset-0', warning ? 'bg-warning/15' : 'bg-success/15')} />
+      <Toast
+        testID={testID}
+        accessibilityLiveRegion="polite"
+        // screens/v2/offline.jpg supplies the amber card, glyph and ink; its app-specific Help button is omitted.
+        className={cn('max-w-sm gap-3 p-4 pr-8', warning ? 'border-warning/45 bg-warning-bg' : 'border-success')}
+      >
+        {warning ? <AlertTriangleIcon size={20} className="text-warning-text" /> : <View aria-hidden className="absolute inset-0 bg-success/15" />}
         <View className="flex-1 gap-1">
-          <ToastTitle>{t(title)}</ToastTitle>
-          {description ? <ToastDescription>{t(description)}</ToastDescription> : null}
+          <ToastTitle className={warning ? 'text-warning-text' : undefined}>{t(title)}</ToastTitle>
+          {description ? <ToastDescription className="text-warning-text">{t(description)}</ToastDescription> : null}
         </View>
         <ToastClose accessibilityLabel={t('common.close')} onPress={() => setShown(null)} />
       </Toast>
