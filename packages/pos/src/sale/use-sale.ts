@@ -1589,6 +1589,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       }
       const current = builderNow.current.getSnapshot();
       if (current.id !== orderId || !restartLegsOf(current.payments, restart.current).recheck.includes(legId)) return { ...base, outcome: 'refused', failureReason: 'not_held' };
+      if (moving.current > 0) { setError(SALE_SAVING); return { ...base, collect, failureReason: 'saving' }; }
       if (collect.outcome === 'captured' || collect.outcome === 'authorized') {
         restart.current = { ...restart.current, recheck: restart.current.recheck.filter(id => id !== legId) };
         bumpRestart(count => count + 1);

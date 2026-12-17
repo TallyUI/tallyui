@@ -327,6 +327,43 @@ describe('useSale live restore', () => {
       expect(result.current.order.payments[0]).toMatchObject({ id: 'leg-0', status: 'captured', amountMinor: 1000 });
       expect(warn).toEqual([]);
     });
+
+    it('K12b: an answer during park leaves the captured leg for re-check', async () => {
+      const { id, result } = await restoredSale();
+      let resolve!: (value: CollectResult) => void;
+      driver.settle.mockReturnValue(new Promise(done => { resolve = done; }));
+      const pending = result.current.settleTerminalLeg({ ...press, driver });
+      expect(driver.settle.mock.calls).toEqual([[settleInput]]);
+      const collect = answer('declined');
+      const reply = await act(async () => {
+        const parking = result.current.park();
+        resolve(collect);
+        const settled = await pending;
+        expect(await parking).toBeNull();
+        return settled;
+      });
+      expect(reply).toEqual({ ...base, collect, failureReason: 'saving' });
+      expect(warn).toEqual([]);
+      const saved = JSON.parse(await data(id));
+      expect(saved.payments[0]).toMatchObject({ id: 'leg-0', status: 'captured', amountMinor: 1000 });
+      expect(saved.restart.recheck).toEqual(['leg-0']);
+    });
+
+    it('K13: a successful retry clears the reversal record error', async () => {
+      const { id, result, rerender, expectLeg, check } = await restoredSale();
+      await act(async () => { expect(await result.current.park()).toBeNull(); });
+      rerender({ session: { ...session, id: 's2' } });
+      await act(async () => { expect(await result.current.resume(id)).toBeNull(); });
+      registerFactsLogger.addSink({ id: 'recheck-test', levels: ['warn'], write: () => { throw new Error('sink down'); } });
+      driver.settle.mockResolvedValue(answer('declined'));
+      expect(await check()).toMatchObject({ outcome: 'unrecorded' });
+      expect(result.current.error).toBe(RESTART_REVERSAL_NOT_RECORDED);
+      registerFactsLogger.addSink({ id: 'recheck-test', levels: ['warn'], write: entry => warn.push(entry) });
+      expect(await check()).toMatchObject({ outcome: 'voided' });
+      expect(result.current.error).toBeNull();
+      expectLeg('voided', 500, []);
+      expect(warn.map(entry => entry.data?.context)).toEqual([expect.objectContaining({ type: 'register.restart-leg-reversed-after-close', amountMinor: 1000 })]);
+    });
   });
 
   describe('releaseUncheckedLeg', () => {
