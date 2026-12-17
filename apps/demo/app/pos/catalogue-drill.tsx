@@ -8,10 +8,12 @@ import { TaxProvider, taxProviderProps, useSale } from '@tallyui/pos';
 
 const traits = wooProductTraits;
 const settings: StoreSettings = { currency: 'EUR', pricesIncludeTax: false, taxRatesPpm: { default: 250000 } };
+// Woo prices carry no currency, so pass the store currency through the trait context as a host app would.
+const traitContext = { currency: settings.currency };
 const variation = (id: number, sku: string, price: string, attributes: { name: string; option: string }[]) =>
   ({ id, status: 'publish', sku, regular_price: price, stock_status: 'instock', attributes });
 const products = [
-  { id: 80, name: 'Tee', type: 'variable', status: 'publish', attributes: [
+  { id: 80, name: 'Tee', type: 'variable', status: 'publish', stock_status: 'instock', attributes: [
     { name: 'Size', variation: true, position: 0, options: ['S', 'M', 'L'] },
     { name: 'Colour', variation: true, position: 1, options: ['Red', 'Blue'] },
   ], variation_docs: [
@@ -36,5 +38,5 @@ function Sale() {
 }
 
 export default function CatalogueDrillScreen() {
-  return <ConnectorProvider connector={woocommerceConnector}><TaxProvider {...taxProviderProps(settings)}><Sale /></TaxProvider></ConnectorProvider>;
+  return <ConnectorProvider connector={woocommerceConnector} traitContext={traitContext}><TaxProvider {...taxProviderProps(settings)}><Sale /></TaxProvider></ConnectorProvider>;
 }

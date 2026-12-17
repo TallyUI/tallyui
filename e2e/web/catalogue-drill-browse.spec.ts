@@ -7,6 +7,12 @@ for (const [width, height] of [[390, 844], [1280, 800]] as const) {
     await page.getByTestId('category-tile-15').click();
     await page.getByTestId('product-tile-Tee').click();
     await expect(page.getByTestId('variation-tile-81-photo')).toBeVisible();
+    // Like its variants, the parent tile shows the price in the store currency and the stock status.
+    const parent = page.getByTestId('variations-parent-tile');
+    await expect(parent).toContainText('from €20.00');
+    await expect(parent).toContainText('In Stock');
+    await expect(parent).not.toContainText('$');
+    await expect(parent).not.toContainText('Unknown');
     const back = page.getByTestId('products-breadcrumb-back');
     await expect(back).toBeVisible();
     await expect(back).toHaveText('Clothing');

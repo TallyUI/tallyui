@@ -7,10 +7,18 @@ for (const [width, height] of [[390, 844], [1280, 800]] as const) {
     await page.setViewportSize({ width, height });
     await page.goto('/pos/catalogue-drill');
     await expect(page.getByTestId('catalogue-drill-screen')).toBeVisible();
+    await expect(page.getByTestId('product-tile-Tee')).toContainText('from €20.00');
+    await expect(page.getByTestId('product-tile-Mug')).toContainText('€8.00');
 
     await page.getByTestId('product-tile-Tee').click();
     await expect(page.getByTestId('variations-parent-tile')).toBeVisible();
     for (const id of ['81', '82', '83']) await expect(page.getByTestId(`variation-tile-${id}`)).toBeVisible();
+    // Like its variants, the parent tile shows the price in the store currency and the stock status.
+    const parent = page.getByTestId('variations-parent-tile');
+    await expect(parent).toContainText('from €20.00');
+    await expect(parent).toContainText('In Stock');
+    await expect(parent).not.toContainText('$');
+    await expect(parent).not.toContainText('Unknown');
     await expect(page.getByTestId('product-tile-Mug')).toHaveCount(0);
 
     // The "Products › name" crumb (v2 drill-in.tsx:44-68); at phone width the shared Breadcrumb, as v2's
