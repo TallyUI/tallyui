@@ -1133,6 +1133,7 @@
 	"pos_sale.restart_payment_unchecked": "This card payment was taken before the till restarted and hasn't been checked with the store yet. Check it before you complete the sale.",
 	"pos_sale.restart_leg_unchecked": "This card payment couldn't be checked after the till restarted. Look for it in the store's payments before you release it. If the customer was charged, refund it with the card provider first.",
 	"pos_sale.restart_release_not_recorded": "The release couldn't be recorded, so the card payment is still here. Try again.",
+	"pos_sale.restart_reversal_not_recorded": "The card payment was declined, but the till couldn't record that, so it still shows as paid. Try again.",
 	"pos_sale.partial_unresolved": "The reader took a different amount on this payment. Void or refund what it took before trying again.",
 	"pos_sale.sale_partly_paid": "This sale is partly paid. Take the rest of the payment or void the paid legs first.",
 	"pos_sale.sale_card_in_progress": "A card payment is still in progress. Finish or cancel it before starting a new sale.",

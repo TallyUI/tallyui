@@ -16,6 +16,7 @@ import { cleanTaxIds, TAX_IDS_INVALID } from '../order/tax-ids';
 import { patchSale } from '../order/tax-exempt';
 import { normalizeTaxExemptReason } from '../order/tax-exempt-reason';
 import { collectTerminalLeg as collectTerminalLegOf, settleTerminalLeg as settleTerminalLegOf, type CollectTerminalLegInput, type SettleTerminalLegInput, type TerminalLegResult } from '../payment-driver/collect-terminal-leg';
+import { PAYMENT_STATE_UNKNOWN, PaymentStateUnknownError } from '../payment-driver/payment-state-unknown';
 import { resolvePartialLeg as resolvePartialLegOf, type ResolvePartialLegResult } from '../payment-driver/resolve-partial-leg';
 import type { PaymentDriver } from '../payment-driver/types';
 import { finalizeOrder, uuidv7, type PosOrder } from '../pos-order';
@@ -72,6 +73,7 @@ export const SERVER_LEG_UNKNOWN = "Check this card payment before you void it or
 export const RESTART_PAYMENT_UNCHECKED = "This card payment was taken before the till restarted and hasn't been checked with the store yet. Check it before you complete the sale.";
 export const RESTART_LEG_UNCHECKED = "This card payment couldn't be checked after the till restarted. Look for it in the store's payments before you release it. If the customer was charged, refund it with the card provider first.";
 export const RESTART_RELEASE_NOT_RECORDED = "The release couldn't be recorded, so the card payment is still here. Try again.";
+export const RESTART_REVERSAL_NOT_RECORDED = "The card payment was declined, but the till couldn't record that, so it still shows as paid. Try again.";
 const noRestartLegs: RestartLegs = { recheck: [], unknown: [] };
 function restartLegsOf(payments: readonly Payment[], listed: RestartLegs | undefined): RestartLegs {
   const recheck = new Set<string>(), unknown = new Set<string>();
@@ -410,6 +412,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   const inFlight = useRef<Promise<void> | null>(null);
   const unknownVoids = useRef(new Map<string, string>());
   const restart = useRef(noRestartLegs);
+  const [, bumpRestart] = useState(0);
   // park() and resume() calls in flight, which the register reads as `saving` (#1275).
   const moving = useRef(0);
   // `moving` mirrored for rendering (#2036).
@@ -1567,12 +1570,44 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     collectTerminalLeg(input: Omit<CollectTerminalLegInput, 'sale' | 'currency'>): Promise<TerminalLegResult> {
       return collectTerminalLegOf({ ...input, sale: { ...result, beforeCollect }, currency: builderNow.current.getSnapshot().currency });
     },
-    /** Check payment (ruling B, H1): settleTerminalLeg on this sale, in the sale's currency, on the leg as it is now in the sale. A leg the sale no longer has is refused as not held. Call it from a press, never an effect. */
-    settleTerminalLeg(input: Omit<SettleTerminalLegInput, 'sale' | 'currency' | 'leg'> & { legId: string }): Promise<TerminalLegResult> {
+    /** Check payment (ruling B, H1): settleTerminalLeg on this sale, in the sale's currency, on the leg as it is now in the sale. A restored captured leg in restartLegs.recheck gets one re-read that confirms it or voids it. A leg the sale no longer has is refused as not held. Call it from a press, never an effect. */
+    async settleTerminalLeg(input: Omit<SettleTerminalLegInput, 'sale' | 'currency' | 'leg'> & { legId: string }): Promise<TerminalLegResult> {
       const { legId, ...rest } = input;
-      const leg = builderNow.current.getSnapshot().payments.find((p) => p.id === legId);
-      if (!leg) return Promise.resolve({ legId, amountMinor: null, outcome: 'refused', failureReason: 'not_held', collect: null, chargedMinor: null });
-      return settleTerminalLegOf({ ...rest, leg, sale: result, currency: builderNow.current.getSnapshot().currency });
+      const snapshot = builderNow.current.getSnapshot(), { id: orderId, currency } = snapshot;
+      const leg = snapshot.payments.find(payment => payment.id === legId);
+      if (!leg) return { legId, amountMinor: null, outcome: 'refused', failureReason: 'not_held', collect: null, chargedMinor: null };
+      if (!restartLegsOf(snapshot.payments, restart.current).recheck.includes(legId)) return settleTerminalLegOf({ ...rest, leg, sale: result, currency });
+
+      const { driver, transport } = rest, { amountMinor } = leg;
+      const base: TerminalLegResult = { legId, amountMinor, outcome: 'held', failureReason: null, collect: null, chargedMinor: null };
+      if (typeof driver.settle !== 'function') return { ...base, failureReason: 'settle_unsupported' };
+      let collect;
+      try {
+        collect = await driver.settle({ legId, providerRefs: { paymentIntentId: leg.paymentIntentId }, amountMinor, currency, transport });
+      } catch (error) {
+        return { ...base, failureReason: error instanceof PaymentStateUnknownError ? PAYMENT_STATE_UNKNOWN : error instanceof Error ? error.message : String(error) };
+      }
+      const current = builderNow.current.getSnapshot();
+      if (current.id !== orderId || !restartLegsOf(current.payments, restart.current).recheck.includes(legId)) return { ...base, outcome: 'refused', failureReason: 'not_held' };
+      if (collect.outcome === 'captured' || collect.outcome === 'authorized') {
+        restart.current = { ...restart.current, recheck: restart.current.recheck.filter(id => id !== legId) };
+        bumpRestart(count => count + 1);
+        if (opts.drafts && opts.autosave !== false && stageNow.current.kind !== 'receipt') void queueLiveDraft(opts.drafts);
+        return { ...base, outcome: 'captured', collect };
+      }
+      if (collect.outcome === 'declined' || collect.outcome === 'cancelled') {
+        if (isRegisterClosing(opts.registerId)) { setError(REGISTER_CLOSING); return { ...base, collect, failureReason: 'register_closing' }; }
+        if (leg.sessionId !== undefined && leg.sessionId !== opts.session?.id) {
+          try {
+            recordRegisterFact({ kind: 'restart-leg-reversed-after-close', orderId, legId, amountMinor, currency, legSessionId: leg.sessionId,
+              sessionId: opts.session?.id, registerId: opts.registerId, actor: { id: opts.cashierRef, name: '' } });
+          } catch { setError(RESTART_REVERSAL_NOT_RECORDED); return { ...base, collect, outcome: 'unrecorded', failureReason: 'fact_unrecorded' }; }
+        }
+        builderNow.current.setPaymentStatus(legId, 'voided');
+        clearStaleError();
+        return { ...base, collect, outcome: 'voided' };
+      }
+      return { ...base, collect };
     },
     setTenderStatus(paymentId: string, status: 'authorized' | 'captured' | 'failed'): boolean {
       if (stageNow.current.kind === 'receipt') { setError(SALE_FINISHED); return false; }

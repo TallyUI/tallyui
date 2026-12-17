@@ -5,11 +5,13 @@ import { createRxDatabase, type RxDatabase } from 'rxdb';
 import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
 import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
 import { firstValueFrom } from 'rxjs';
+import { paymentMethodOf } from '@tallyui/core';
 import type { LogEntry } from '../logging';
 import { createOrderBuilder, type Payment } from '../order';
 import { couponPricingBasis } from '../order/order-builder';
 import { liveRecord, orderDraftSchema, parkedOrderSummaries$, sessionTakenLegs, writeOrderDraft } from '../order/order-drafts';
 import type { CashRoundingPart } from '../order/types';
+import { PAYMENT_STATE_UNKNOWN, PaymentStateUnknownError, type CollectResult, type PaymentDriver } from '../payment-driver';
 import { finalizeOrder, posOrderCollection, reopenRefusedOrder, type PosOrder } from '../pos-order';
 import { closingByRegister } from '../register/closing';
 import { countEachSaleOnce, deriveExpected, liveLedgerRows, parkedLedgerRows, paymentLedgerRows } from '../register/expected';
@@ -19,7 +21,7 @@ import type { RegisterSessionCollection } from '../register/session-store';
 import { readFresh } from '../rxdb';
 import { taxProviderProps } from '../store-settings';
 import { createTaxContext, TaxProvider } from '../tax';
-import { REGISTER_CLOSING, RESTART_LEG_UNCHECKED, RESTART_PAYMENT_UNCHECKED, RESTART_RELEASE_NOT_RECORDED, SALE_SAVING, useSale } from './use-sale';
+import { REGISTER_CLOSING, RESTART_LEG_UNCHECKED, RESTART_PAYMENT_UNCHECKED, RESTART_RELEASE_NOT_RECORDED, RESTART_REVERSAL_NOT_RECORDED, SALE_SAVING, useSale } from './use-sale';
 
 const pricing = { currency: 'EUR', pricesIncludeTax: false, taxRatesPpm: { default: 0 } };
 const taxContext = createTaxContext(taxProviderProps(pricing));
@@ -179,10 +181,157 @@ describe('useSale live restore', () => {
     }
   });
 
+  const total = (legs: Payment[]) => legs.reduce((sum, leg) => sum + leg.amountMinor, 0);
+
+  describe('re-read of a restored captured leg', () => {
+    const method = { ...paymentMethodOf('external'), capture: { mode: 'server', provider: 'stripe_terminal', hardware: null } };
+    const press = { legId: 'leg-0', method, transport: 'network' } as const;
+    const settleInput = { legId: 'leg-0', providerRefs: { paymentIntentId: 'pi_1' }, amountMinor: 1000, currency: 'EUR', transport: 'network' };
+    const base = { legId: 'leg-0', amountMinor: 1000, outcome: 'held', collect: null, failureReason: null, chargedMinor: null };
+    const warn: LogEntry[] = [];
+    const driver = {
+      provider: 'stripe_terminal', capabilities: { discovery: 'harness', cancel: 'app', refund: false },
+      availability: () => ({ available: true }), status$: { get: () => ({ connection: 'disconnected', reader: null }), subscribe: () => () => {} },
+      collect: vi.fn<PaymentDriver['collect']>(), settle: vi.fn<NonNullable<PaymentDriver['settle']>>(),
+    } satisfies PaymentDriver;
+    beforeEach(() => {
+      driver.collect.mockReset(); driver.settle.mockReset(); warn.length = 0;
+      registerFactsLogger.addSink({ id: 'recheck-test', levels: ['warn'], write: entry => warn.push(entry) });
+    });
+    afterEach(() => {
+      registerFactsLogger.removeSink('recheck-test');
+      expect(driver.collect).not.toHaveBeenCalled();
+    });
+    const answer = (outcome: CollectResult['outcome'], amountMinor: number | null = null): CollectResult =>
+      ({ outcome, amountMinor, providerRefs: { paymentIntentId: 'pi_1' }, receipt: {}, transport: 'network' });
+    async function restoredSale() {
+      const { id } = await seed('s1', 'register-1', early, [capturedCard, { ...cash, amountMinor: 500 }], { price: 1500 });
+      const { result, rerender } = renderSale();
+      await waitFor(() => expect(result.current.restored).not.toBeNull());
+      await waitFor(async () => expect(JSON.parse(await data(id)).restart.recheck).toEqual(['leg-0']));
+      function expectLeg(status: 'captured' | 'voided', taken: number, recheck: string[]) {
+        expect(result.current.order.payments[0]).toMatchObject({ id: 'leg-0', status, amountMinor: 1000 });
+        expect(total(result.current.registerView().takenLegs)).toBe(taken);
+        expect(result.current.restartLegs.recheck).toEqual(recheck);
+      }
+      expectLeg('captured', 1500, ['leg-0']);
+      return { id, result, rerender, expectLeg, check: (reader: PaymentDriver = driver) => act(() => result.current.settleTerminalLeg({ ...press, driver: reader })) };
+    }
+
+    it.each([['K1', 'captured', 900], ['K2', 'authorized', null]] as const)('%s: %s confirms the recorded amount', async (_label, outcome, amount) => {
+      const { id, result, expectLeg, check } = await restoredSale();
+      const collect = answer(outcome, amount);
+      driver.settle.mockResolvedValue(collect);
+      expect(await check()).toEqual({ ...base, collect, outcome: 'captured' });
+      expect(driver.settle.mock.calls).toEqual([[settleInput]]);
+      expectLeg('captured', 1500, []);
+      expect(warn).toEqual([]);
+      await waitFor(async () => {
+        const saved = JSON.parse(await data(id));
+        expect(saved).not.toHaveProperty('restart');
+        expect(saved.payments[0]).toMatchObject({ id: 'leg-0', status: 'captured', amountMinor: 1000 });
+      });
+      await act(() => result.current.complete());
+      expect(result.current.error).not.toBe(RESTART_PAYMENT_UNCHECKED);
+    });
+
+    it.each([
+      ['K3', new PaymentStateUnknownError('pi_1'), PAYMENT_STATE_UNKNOWN], ['K4', new Error('offline'), 'offline'], ['K5', null, 'settle_unsupported'],
+    ] as const)('%s: %s leaves completion blocked', async (_label, error, failureReason) => {
+      const { id, result, expectLeg, check } = await restoredSale();
+      if (error) driver.settle.mockRejectedValue(error);
+      expect(await check(error ? driver : { ...driver, settle: undefined })).toEqual({ ...base, failureReason });
+      expect(driver.settle).toHaveBeenCalledTimes(error ? 1 : 0);
+      expectLeg('captured', 1500, ['leg-0']);
+      await act(() => result.current.complete());
+      expect(result.current.error).toBe(RESTART_PAYMENT_UNCHECKED);
+      await waitFor(async () => expect(JSON.parse(await data(id)).restart.recheck).toEqual(['leg-0']));
+      expect(warn).toEqual([]);
+    });
+
+    it.each([['K6', 'declined'], ['K7', 'cancelled']] as const)('%s: %s leaves only the cash counted', async (_label, outcome) => {
+      const { id, expectLeg, check } = await restoredSale();
+      const collect = answer(outcome);
+      driver.settle.mockResolvedValue(collect);
+      expect(await check()).toEqual({ ...base, collect, outcome: 'voided' });
+      expect(driver.settle.mock.calls).toEqual([[settleInput]]);
+      expectLeg('voided', 500, []);
+      expect(warn).toEqual([]);
+      await waitFor(async () => {
+        const { payments } = JSON.parse(await data(id));
+        expect(payments[0]).toMatchObject({ id: 'leg-0', status: 'voided' });
+        expect(total(sessionTakenLegs(payments))).toBe(500);
+      });
+    });
+
+    it.each([['K8', false], ['K9', true]] as const)('%s: a closed-session reversal needs its fact (sink throws: %s)', async (_label, throws) => {
+      const { id, result, rerender, expectLeg, check } = await restoredSale();
+      await act(async () => { expect(await result.current.park()).toBeNull(); });
+      rerender({ session: { ...session, id: 's2' } });
+      await act(async () => { expect(await result.current.resume(id)).toBeNull(); });
+      expectLeg('captured', 1500, ['leg-0']);
+      if (throws) registerFactsLogger.addSink({ id: 'recheck-test', levels: ['warn'], write: () => { throw new Error('sink down'); } });
+      const collect = answer('declined');
+      driver.settle.mockResolvedValue(collect);
+      const reply = await check();
+      expect(driver.settle.mock.calls).toEqual([[settleInput]]);
+      if (throws) {
+        expect(reply).toEqual({ ...base, collect, outcome: 'unrecorded', failureReason: 'fact_unrecorded' });
+        expect(result.current.error).toBe(RESTART_REVERSAL_NOT_RECORDED);
+        expectLeg('captured', 1500, ['leg-0']);
+        expect(warn).toEqual([]);
+      } else {
+        expect(reply).toEqual({ ...base, collect, outcome: 'voided' });
+        expectLeg('voided', 500, []);
+        expect(warn.map(entry => entry.data?.context)).toEqual([{ type: 'register.restart-leg-reversed-after-close', sessionId: 's2', registerId: 'register-1',
+          orderId: id, legId: 'leg-0', amountMinor: 1000, currency: 'EUR', legSessionId: 's1' }]);
+        expect(warn[0].data?.terminal).toEqual({ operationId: 'leg0' });
+      }
+    });
+
+    it('K10: an answer after park cannot void the parked card', async () => {
+      const { id, result } = await restoredSale();
+      let resolve!: (value: CollectResult) => void;
+      driver.settle.mockReturnValue(new Promise(done => { resolve = done; }));
+      const pending = result.current.settleTerminalLeg({ ...press, driver });
+      expect(driver.settle.mock.calls).toEqual([[settleInput]]);
+      await act(async () => { expect(await result.current.park()).toBeNull(); });
+      resolve(answer('declined'));
+      expect(await act(() => pending)).toEqual({ ...base, outcome: 'refused', failureReason: 'not_held' });
+      const saved = JSON.parse(await data(id));
+      expect(saved).not.toHaveProperty('live');
+      expect(saved.payments[0]).toMatchObject({ id: 'leg-0', status: 'captured', amountMinor: 1000 });
+      expect(warn).toEqual([]);
+    });
+
+    it('K11: register closing prevents the reversal', async () => {
+      const { result, expectLeg, check } = await restoredSale();
+      const collect = answer('declined');
+      driver.settle.mockResolvedValue(collect);
+      closingByRegister.set('register-1', Promise.resolve() as never);
+      try {
+        expect(await check()).toEqual({ ...base, collect, failureReason: 'register_closing' });
+        expect(result.current.error).toBe(REGISTER_CLOSING);
+        expectLeg('captured', 1500, ['leg-0']);
+        expect(warn).toEqual([]);
+      } finally { closingByRegister.delete('register-1'); }
+    });
+
+    it('K12: an ordinary parked capture is refused without calling settle', async () => {
+      const { id } = await seed('s1', 'register-1', early, [capturedCard], { parkedBy: 'cashier@store.test' });
+      const { result } = renderSale();
+      await act(async () => { expect(await result.current.resume(id)).toBeNull(); });
+      expect(result.current.restartLegs.recheck).toEqual([]);
+      expect(await act(() => result.current.settleTerminalLeg({ ...press, driver }))).toMatchObject({ outcome: 'refused', failureReason: 'not_held' });
+      expect(driver.settle).not.toHaveBeenCalled();
+      expect(result.current.order.payments[0]).toMatchObject({ id: 'leg-0', status: 'captured', amountMinor: 1000 });
+      expect(warn).toEqual([]);
+    });
+  });
+
   describe('releaseUncheckedLeg', () => {
     const released: LogEntry[] = [], type = 'register.restart-leg-released';
     const facts = () => released.map(entry => entry.data?.context).filter(context => (context as { type?: string })?.type === type);
-    const total = (legs: Payment[]) => legs.reduce((sum, leg) => sum + leg.amountMinor, 0);
     async function restoreTwoLegSale() {
       const { id } = await seed('s1', 'register-1', early, [pendingCard, { ...cash, amountMinor: 500 }], { price: 1500 });
       const { result, rerender } = renderSale();
