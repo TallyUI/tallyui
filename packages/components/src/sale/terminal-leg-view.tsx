@@ -49,6 +49,7 @@ const REASON_LABEL: Record<string, string> = {
   not_found: 'pos_checkout.reason_not_found',
   amount_mismatch: 'pos_checkout.reason_amount_mismatch',
   stripe_refused: 'pos_checkout.reason_stripe_refused',
+  store_configuration: 'pos_checkout.reason_store_configuration',
   reader_session_lost: 'pos_checkout.reader_session_lost',
 };
 

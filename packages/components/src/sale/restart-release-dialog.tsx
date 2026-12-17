@@ -13,15 +13,21 @@ export function legRecordedAt(id: string): string | undefined {
   return new Date(ms).toISOString();
 }
 
-export function RestartReleaseDialog({ amount, time, onCancel, onRelease }: { amount: string; time?: string; onCancel: () => void; onRelease: () => void }): JSX.Element {
+export function RestartReleaseDialog({ amount, time, kind = 'no_charge_found', from, onCancel, onRelease }: {
+  amount: string; time?: string; kind?: 'no_charge_found' | 'store_cannot_find' | 'server_amount_differs'; from?: string; onCancel: () => void; onRelease: () => void;
+}): JSX.Element {
   const t = useT();
   const [ticked, setTicked] = useState(false);
-  const line = time !== undefined ? t('pos_checkout.restart_release_tick', { amount, time }) : t('pos_checkout.restart_release_tick_no_time', { amount });
+  const over = kind === 'server_amount_differs', missing = kind === 'store_cannot_find';
+  const description = over ? (from !== undefined ? t('pos_checkout.restart_amount_changed', { till: from, server: amount }) : t('pos_checkout.restart_amount_changed_to', { server: amount }))
+    : t(missing ? 'pos_checkout.restart_not_found_body' : 'pos_checkout.restart_release_body');
+  const line = over || missing ? t(over ? 'pos_checkout.restart_amount_over_tick' : 'pos_checkout.restart_not_found_tick', { amount })
+    : time !== undefined ? t('pos_checkout.restart_release_tick', { amount, time }) : t('pos_checkout.restart_release_tick_no_time', { amount });
   return <Dialog open onOpenChange={(open) => { if (!open) onCancel(); }}>
     <DialogContent testID="restart-release-dialog">
       <DialogTitle>{t('pos_checkout.release_payment_question')}</DialogTitle>
-      <DialogDescription>{t('pos_checkout.restart_release_body')}</DialogDescription>
-      <Text testID="restart-release-dialog-charged">{t('pos_checkout.restart_release_charged')}</Text>
+      <DialogDescription>{description}</DialogDescription>
+      <Text testID="restart-release-dialog-charged">{t(over ? 'pos_checkout.restart_amount_over_note' : 'pos_checkout.restart_release_charged')}</Text>
       <View className="flex-row items-center gap-2">
         <Checkbox testID="restart-release-dialog-tick" accessibilityLabel={line} checked={ticked} onCheckedChange={setTicked} />
         <Text>{line}</Text>
