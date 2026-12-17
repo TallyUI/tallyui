@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { act, cleanup, renderHook } from '@testing-library/react';
+import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createRxDatabase, type RxDatabase } from 'rxdb';
 import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
@@ -8,7 +8,7 @@ import { paymentMethodOf } from '@tallyui/core';
 import type { LogEntry } from '../logging';
 import { createOrderBuilder, type Payment } from '../order';
 import { orderDraftSchema, writeOrderDraft } from '../order/order-drafts';
-import { createPaymentDriverRegistry, PaymentStateUnknownError, type CollectResult, type PaymentDriver } from '../payment-driver';
+import { createPaymentDriverRegistry, PAYMENT_STATE_UNKNOWN, PaymentStateUnknownError, type CollectResult, type PaymentDriver } from '../payment-driver';
 import { posOrderCollection, uuidv7 } from '../pos-order';
 import { closingByRegister } from '../register/closing';
 import { registerFactsLogger } from '../register/facts';
@@ -300,4 +300,35 @@ it('R25: a legacy captured server leg still gets the pre-update completion refus
   const { result } = await restored([captured('leg-0')]);
   expect(result.current.restartLegs.recheck).toEqual([]);
   await act(() => result.current.complete()); expect(result.current.error).toBe(SERVER_LEG_BEFORE_UPDATE);
+});
+
+it('R26: an automatic lookup keeps a cancel-uncertain card pending and barred from capture', async () => {
+  settle.mockRejectedValueOnce(new PaymentStateUnknownError('pi_9', true));
+  const { leg, reply } = await restored();
+  await reply();
+  expect(leg()).toMatchObject({ paymentIntentId: 'pi_9', captureBarred: true, status: 'pending' });
+});
+
+it('R27: an intent takes precedence over notFound on a manual check', async () => {
+  settle.mockRejectedValueOnce(new Error('offline'));
+  const { check, kind, leg, reply } = await restored();
+  expect(await reply()).toMatchObject({ failureReason: 'offline' });
+  settle.mockRejectedValueOnce(new PaymentStateUnknownError('pi_9', false, true));
+  expect(await check()).toMatchObject({ failureReason: PAYMENT_STATE_UNKNOWN });
+  expect(leg().paymentIntentId).toBe('pi_9');
+  expect(kind()).toBeNull();
+});
+
+it('R28: parking clears notFound until the next lookup confirms no charge', async () => {
+  settle.mockRejectedValueOnce(unknown(true));
+  const { orderId, result, kind } = await restored();
+  expect(kind()).toBe('no_charge_found');
+  await act(async () => { expect(await result.current.park()).toBeNull(); });
+  let rejectLookup!: (error: PaymentStateUnknownError) => void;
+  settle.mockReturnValueOnce(new Promise((_, reject) => { rejectLookup = reject; }));
+  await act(async () => { expect(await result.current.resume(orderId)).toBeNull(); });
+  expect(settle).toHaveBeenCalledTimes(2);
+  expect(kind()).toBe('lookup_first');
+  await act(async () => { rejectLookup(unknown(true)); });
+  await waitFor(() => expect(kind()).toBe('no_charge_found'));
 });
