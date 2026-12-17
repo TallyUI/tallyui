@@ -11,6 +11,7 @@ vi.mock('react-native', async (importOriginal) => {
 });
 
 const values = { threshold: 24, minChars: 8, prefix: '', suffix: '' };
+const device = { available: true, connected: false, connectedDeviceKey: null, connect: vi.fn(), disconnect: vi.fn() };
 
 describe('BarcodeScanningSettings row layout', () => {
   it('(BR1) each Scanning label is regular weight in a fixed lg column', () => {
@@ -38,13 +39,45 @@ describe('BarcodeScanningSettings row layout', () => {
     }
   });
 
-  it('(BR3) the Sound row keeps the SettingsRow defaults', () => {
+  it('(BR3) the Sound switch rows use the fixed label column', () => {
     render(<BarcodeScanningSettings values={values} onChange={vi.fn()} sound={{
-      values: { enabled: false, theme: 'classic', volume: 0.15, success: true, failure: true },
+      values: { enabled: true, theme: 'classic', volume: 0.15, success: true, failure: true, haptic: true },
       onChange: vi.fn(), onTest: vi.fn(),
     }} />);
-    const label = screen.getByText('Play a sound on scan');
-    expect(label.getAttribute('data-class')?.split(' ')).toContain('font-medium');
-    expect(label.parentElement?.getAttribute('data-class')?.split(' ')).not.toContain('lg:w-72');
+    for (const label of ['Play a sound on scan', 'Success sound', 'Failure sound', 'Failure vibration']) {
+      const element = screen.getByText(label);
+      const tokens = element.getAttribute('data-class')?.split(' ');
+      expect(tokens).toContain('font-normal');
+      expect(tokens).not.toContain('font-medium');
+      const column = element.parentElement?.getAttribute('data-class')?.split(' ');
+      expect(column).toEqual(expect.arrayContaining(['flex-1', 'lg:w-72', 'lg:flex-none']));
+    }
+  });
+
+  it('(BR4) Direct connection: label in the column, None in the field column, link trigger', () => {
+    render(<BarcodeScanningSettings values={values} onChange={vi.fn()} inputSources={{
+      profiles: [], controls: { hid: device, serial: device }, onRemove: vi.fn(),
+    }} />);
+    const label = screen.getByText('Direct connection');
+    expect(label.getAttribute('data-class')?.split(' ')).toContain('font-normal');
+    const column = label.parentElement?.getAttribute('data-class')?.split(' ');
+    expect(column).toEqual(expect.arrayContaining(['lg:w-72', 'lg:flex-none']));
+    const none = screen.getByTestId('scanner-direct-none');
+    expect(none.getAttribute('data-class')?.split(' ')).toEqual(expect.arrayContaining(['hidden', 'lg:flex']));
+    expect(none.textContent).toBe('None');
+    const trigger = screen.getByTestId('scanner-advanced-trigger');
+    expect(trigger.parentElement?.closest('[data-class~="lg:flex-1"]')).toBeTruthy();
+  });
+
+  it('(BR5) Direct connection with a saved scanner draws no None', () => {
+    render(<BarcodeScanningSettings values={values} onChange={vi.fn()} inputSources={{
+      profiles: [{
+        deviceKey: 'hid:1:2', name: 'Desk', connectionType: 'hid-pos', deviceName: '',
+        vendorId: 1, productId: 2, createdAt: '2026-12-17T00:00:00.000Z',
+      }],
+      controls: { hid: device, serial: device }, onRemove: vi.fn(),
+    }} />);
+    expect(screen.queryByTestId('scanner-direct-none')).toBeNull();
+    expect(screen.getByTestId('scanner-advanced-trigger')).toBeDefined();
   });
 });

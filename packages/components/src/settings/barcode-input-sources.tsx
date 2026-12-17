@@ -12,6 +12,7 @@ import { createSvgIcon } from '../ui/icon/svg-icon';
 import { IconButton } from '../ui/icon-button';
 import { Input } from '../ui/input';
 import { Text } from '../ui/text';
+import { BARCODE_LABEL_COLUMN, BARCODE_LABEL } from './barcode-row-classes';
 import type { BarcodeScanningSettingsProps } from './barcode-scanning-settings';
 import { SettingsGroup } from './settings-group';
 import { SettingsRow } from './settings-row';
@@ -129,10 +130,16 @@ export function BarcodeInputSources({ profiles, controls: { hid, serial }, onRem
         setStatus('');
         setOpen(nextOpen);
       }}>
-        <SettingsRow label={t('barcode_sources.direct_connection')} action={(
-          <DialogTrigger asChild>
-            <Button testID="scanner-advanced-trigger" variant="outline" size="sm"><Text>{trigger}</Text></Button>
-          </DialogTrigger>
+        <SettingsRow label={t('barcode_sources.direct_connection')} labelColumnClassName={BARCODE_LABEL_COLUMN}
+          labelClassName={BARCODE_LABEL} actionClassName="lg:flex-1" action={(
+          <View className="flex-row items-center gap-3">
+            {empty && <View testID="scanner-direct-none" className="hidden lg:flex">
+              <Text className="text-sm text-muted-foreground">{t('barcode_sources.direct_none')}</Text>
+            </View>}
+            <DialogTrigger asChild>
+              <Button testID="scanner-advanced-trigger" variant="link" size="sm" className="ml-auto"><Text>{trigger}</Text></Button>
+            </DialogTrigger>
+          </View>
         )} />
         <DialogContent side="right" showClose closeLabel={t('common.close')} testID="scanner-advanced-content">
           <DialogTitle>{trigger}</DialogTitle>

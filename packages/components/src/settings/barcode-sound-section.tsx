@@ -5,6 +5,7 @@ import { RadioGroup, RadioGroupItem } from '../ui/radio-group';
 import { Slider } from '../ui/slider';
 import { Switch } from '../ui/switch';
 import { Text } from '../ui/text';
+import { BARCODE_LABEL_COLUMN, BARCODE_LABEL } from './barcode-row-classes';
 import type { BarcodeSoundProps, BarcodeSoundTheme } from './barcode-scanning-settings';
 import { SettingsGroup } from './settings-group';
 import { SettingsRow } from './settings-row';
@@ -24,7 +25,7 @@ export function BarcodeSoundSection({ values, onChange, onTest }: BarcodeSoundPr
   const t = useT();
   return (
     <SettingsGroup title={t('barcode_sound.title')} testID="barcode-sound">
-      <SettingsRow label={t('barcode_sound.play_on_scan')} action={
+      <SettingsRow label={t('barcode_sound.play_on_scan')} labelColumnClassName={BARCODE_LABEL_COLUMN} labelClassName={BARCODE_LABEL} action={
         <Switch testID="barcode-sound-enabled" accessibilityLabel={t('barcode_sound.play_on_scan')} checked={values.enabled}
           onCheckedChange={(enabled) => onChange({ enabled })} />
       } />
@@ -58,15 +59,15 @@ export function BarcodeSoundSection({ values, onChange, onTest }: BarcodeSoundPr
             <Button variant="outline" size="sm" testID="barcode-sound-preview-volume" aria-label={t('barcode_sound.preview_success')}
               onPress={() => onTest(values.theme, 'success')}><Text>▶</Text></Button>
           </View>
-          <SettingsRow label={t('barcode_sound.success')} action={
+          <SettingsRow label={t('barcode_sound.success')} labelColumnClassName={BARCODE_LABEL_COLUMN} labelClassName={BARCODE_LABEL} action={
             <Switch testID="barcode-sound-success" accessibilityLabel={t('barcode_sound.success')} checked={values.success}
               onCheckedChange={(success) => onChange({ success })} />
           } />
-          <SettingsRow label={t('barcode_sound.failure')} action={
+          <SettingsRow label={t('barcode_sound.failure')} labelColumnClassName={BARCODE_LABEL_COLUMN} labelClassName={BARCODE_LABEL} action={
             <Switch testID="barcode-sound-failure" accessibilityLabel={t('barcode_sound.failure')} checked={values.failure}
               onCheckedChange={(failure) => onChange({ failure })} />
           } />
-          {values.haptic !== undefined && <SettingsRow label={t('barcode_sound.failure_vibration')} action={
+          {values.haptic !== undefined && <SettingsRow label={t('barcode_sound.failure_vibration')} labelColumnClassName={BARCODE_LABEL_COLUMN} labelClassName={BARCODE_LABEL} action={
             <Switch testID="barcode-sound-haptic" accessibilityLabel={t('barcode_sound.failure_vibration')} checked={values.haptic}
               onCheckedChange={(haptic) => onChange({ haptic })} />
           } />}
