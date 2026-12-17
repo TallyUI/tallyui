@@ -77,8 +77,12 @@ export function createServerTerminalDriver(options: ServerTerminalDriverOptions)
     }
     return { entry: undefined };
   };
-  const readSettlement = async (legId: string, paymentIntentId: string) => {
-    try { return settled(record(legId, await client.status({ clientPaymentId: legId, paymentIntentId }))); } catch { return null; }
+  const readSettlement = async (legId: string, paymentIntentId: string, reportIntent?: (answer: ServerTerminalAnswer) => void) => {
+    try {
+      const answer = record(legId, await client.status({ clientPaymentId: legId, paymentIntentId }));
+      reportIntent?.(answer);
+      return settled(answer);
+    } catch { return null; }
   };
   const listeners = new Set<(status: DriverStatus) => void>();
   let status: DriverStatus = { connection: 'disconnected', reader: null };
@@ -156,11 +160,18 @@ export function createServerTerminalDriver(options: ServerTerminalDriverOptions)
       let lastFailure: 'throw' | { refusal: string } | null = null;
       let threw = false;
       let pollLimit = false;
+      const reported = new Set<string>();
+      const reportIntent = ({ paymentIntentId }: ServerTerminalAnswer) => {
+        if (!input.onIntent || paymentIntentId === undefined || reported.has(paymentIntentId)) return;
+        reported.add(paymentIntentId);
+        try { input.onIntent(paymentIntentId); } catch { return; }
+      };
       try {
         while (!cancelRequested) {
           let answer: ServerTerminalAnswer | undefined;
           try {
             answer = record(legId, ref ? await client.status(ref) : await client.collect({ clientPaymentId: legId, amountMinor, currency, readerId: reader.id, ...providerRefs(legId) }));
+            reportIntent(answer);
             lastFailure = answer.ok ? null : { refusal: answer.code };
           } catch { threw = true; lastFailure = 'throw'; }
           const mapping = answer && settled(answer);
@@ -192,7 +203,7 @@ export function createServerTerminalDriver(options: ServerTerminalDriverOptions)
         }
         // S1: read status after the leg's single cancel, even if it threw.
         const cancelled = await cancelOnce(legId, intent);
-        const checked = await readSettlement(legId, intent);
+        const checked = await readSettlement(legId, intent, reportIntent);
         // #1944: only a cancelled or captured (money taken, the safe side) cancel answer may stand in for the status read; a declined one leaves the leg unknown.
         const cancelMapping = 'answer' in cancelled ? settled(cancelled.answer) : null;
         const mapping = checked ?? (cancelMapping?.outcome === 'cancelled' || cancelMapping?.outcome === 'captured' ? cancelMapping : null);
