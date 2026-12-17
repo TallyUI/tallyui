@@ -1740,6 +1740,13 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     voidRefusal(paymentId: string): VoidRefusal | undefined { return voidRefusalOf(paymentId); },
     /** Which Release the leg takes now (#2466); null: none. */
     restartRelease(paymentId: string): 'lookup_first' | 'no_charge_found' | 'store_cannot_find' | 'server_amount_differs' | null { return releaseKindOf(paymentId) ?? null; },
+    /** The till's amount and the store's for a leg whose amount the store changed after a restart (#2466 d2b). In memory only: null after a park, a resume or a new sale. */
+    restartAmountChange(paymentId: string): { tillMinor: number; serverMinor: number } | null {
+      const tillMinor = tillAmountOf.current.get(paymentId);
+      if (tillMinor === undefined) return null;
+      const leg = builderNow.current.getSnapshot().payments.find(payment => payment.id === paymentId);
+      return leg && legStatus(leg) !== 'voided' && leg.amountMinor !== tillMinor ? { tillMinor, serverMinor: leg.amountMinor } : null;
+    },
     /** The leg stays in order.payments as voided and counts nothing; removeTender removes only a leg that took no money. Refused on the receipt. */
     voidTender(paymentId: string): boolean {
       const refusal = voidRefusalOf(paymentId);

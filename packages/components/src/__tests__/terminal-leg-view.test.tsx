@@ -171,6 +171,11 @@ describe('TerminalLegView', () => {
     expect(status().textContent).toBe('Payment failed: The card provider refused it, so no payment was started. Try again.');
   });
 
+  it('store_configuration asks the store owner to change the setting', () => {
+    render(<TerminalLegView {...props({ phase: 'final', outcome: 'failed', failureReason: 'store_configuration' })} />);
+    expect(status().textContent).toBe('Payment failed: A setting on the store needs changing. Ask the store owner to fix it.');
+  });
+
   it('(t13) a failed leg\'s current step is red', () => {
     const driver = fakeDriver();
     const { rerender } = render(<TerminalLegView {...props({ driver, phase: 'collecting' })} />);
