@@ -10,7 +10,7 @@ import { orderDraftSchema } from '../order';
 import { TaxProvider } from '../tax';
 import { taxProviderProps } from '../store-settings';
 import { catalogueEntries } from './catalogue';
-import { useSale } from './use-sale';
+import { SALE_SAVING, useSale } from './use-sale';
 
 const traits = medusaConnector.traits.product;
 const entries = catalogueEntries([{
@@ -455,5 +455,34 @@ describe('useSale resume draft ownership', () => {
     expect(result.current.order.lineItems).toEqual(restoredLines);
     expect(result.current.order.payments).toEqual(payments);
     expect(await db.pos_drafts.findOne(id).exec()).toBeNull();
+  });
+
+  it('Z1 keeps the held cash leg on disk and clears the cart after a refused reset and failed remove', async () => {
+    const { result } = renderSale();
+    const { id } = await parkLines(result);
+    const entered = gate(), remove = gate();
+    const disk = new Error('disk');
+    wrapRead(undefined, (doc) => {
+      spyRemove(doc).mockImplementationOnce(async () => {
+        entered.release();
+        await remove.wait;
+        throw disk;
+      });
+    });
+    let resuming!: Promise<string | null>;
+    await act(async () => { resuming = result.current.resume(id); await entered.wait; });
+    act(() => { expect(result.current.addTender({ method: 'cash', amountMinor: 500 })).not.toBeNull(); });
+    await act(async () => {
+      const completing = result.current.complete();
+      result.current.newSale();
+      await completing;
+    });
+    expect(result.current.error).toBe(SALE_SAVING);
+    expect(result.current.order.id).toBe(id);
+    remove.release();
+    await act(async () => { await expect(resuming).rejects.toBe(disk); });
+    expect(result.current.order.lineItems).toEqual([]);
+    const saved = JSON.parse((await db.pos_drafts.findOne(id).exec()).toJSON().data);
+    expect(saved.payments).toEqual([expect.objectContaining({ method: 'cash', amountMinor: 500 })]);
   });
 });

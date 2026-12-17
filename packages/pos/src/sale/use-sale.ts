@@ -599,7 +599,6 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   // newSale()'s body (see its doc comment for the guards): `newSale()` is `resetSale()` after newSale's guard, on the default customer.
   function resetSale(customer: CustomerSummary | null = defaulted(), restored?: OrderBuilder, restoredTax?: SaleTax,
     kept?: { addresses: SaleAddresses; addressSource: SaleAddressSource }) {
-    resets.current++;
     if (inFlight.current && !pending.current) return setError(SALE_SAVING);
     if (pending.current && confirmed.current !== pending.current) {
       if (inFlight.current) checkStored(pending.current);
@@ -622,6 +621,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     if (customer !== null) next.setCustomer(customer);
     if (!restored && kept) next.setAddresses(kept.addresses, kept.addressSource);
     builderNow.current = next;
+    resets.current++;
     taxNow.current = tax;
     applied.current.clear();
     keptCoupons.current = undefined; keptLegIds.current = []; resumedLegIds.current = []; resumedTakenIds.current = [];
