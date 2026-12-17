@@ -1,7 +1,7 @@
 // Port of WCPOS v2 (monorepo main) packages/components/src/quantity-keypad/ and price-keypad/ (index.tsx and
 // reducer.ts), lib/decimal-entry.ts and keypad/index.tsx's decimalRow, as the cart cells open them
 // (packages/core/src/screens/main/pos/cart/cells/quantity-keypad.tsx and cells/price.tsx); MIT, WCPOS.
-import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { Animated, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useFormatMoney, minorUnitDigits } from '@tallyui/core';
 import { Popover } from '@tallyui/primitives';
@@ -64,7 +64,6 @@ export function LinePopover({ kind, lineName, currency, value, onApply, quickDis
   // v2's entry: the typed buffer (`.` as its separator), or the lit quick key, a percentage off `value`.
   const [entry, setEntry] = useState<{ buffer: string; percent?: number }>({ buffer: '' });
   const [error, setError] = useState<string | null>(null);
-  const titleId = useId();
   const price = kind === 'price';
   const places = price ? minorUnitDigits(currency) : 0;
   const format = (amount: number) => price ? formatMoney({ amount, currency }) ?? '—' : String(amount);
@@ -134,13 +133,12 @@ export function LinePopover({ kind, lineName, currency, value, onApply, quickDis
       <Popover.Overlay testID={`${kind}-popover-overlay`} style={StyleSheet.absoluteFill}
         tabIndex={-1} focusable={false} accessible={false} importantForAccessibility="no" aria-hidden accessibilityElementsHidden />
       <Popover.Content forceMount testID={`${kind}-popover`} align={price ? 'end' : 'start'} sideOffset={4}
-        aria-labelledby={titleId} aria-describedby={undefined} onEscapeKeyDown={() => { discard.current = true; }}
+        aria-label={title} aria-labelledby={undefined} aria-describedby={undefined} onEscapeKeyDown={() => { discard.current = true; }}
         pointerEvents={open ? 'auto' : 'none'}>
         <Animated.View className="w-64 rounded-md border border-border bg-popover p-4 shadow-md"
           style={{ opacity: panel, transform: Platform.OS === 'web' ? [{ translateY: panel.interpolate({ inputRange: [0, 1], outputRange: [-6, 0] }) }] : undefined }}
           pointerEvents={open ? 'auto' : 'none'}>
         <Panel onKey={onKey} active={open}>
-          <Text nativeID={titleId} className="font-semibold text-popover-foreground">{title}</Text>
           <View className="items-end">
             {regular ? <Text accessibilityLabel={t('pos_cart.regular_price_amount', { amount: regular })} style={{ textDecorationLine: 'line-through' }}
               className="text-sm tabular-nums text-muted-foreground line-through">{regular}</Text> : null}
@@ -173,7 +171,8 @@ export function LinePopover({ kind, lineName, currency, value, onApply, quickDis
           </View> : null}
           {close ? <View className="flex-row">
             <Pressable testID={`${kind}-popover-done`} accessibilityRole="button" accessibilityLabel={t('common.done')}
-              onPress={apply} className={`${button} bg-primary`}><CheckIcon size={20} className="text-primary-foreground" /></Pressable>
+              onPress={apply} className="min-h-11 flex-1 items-center justify-center rounded-md px-3 py-2 web:hover:bg-accent active:bg-accent">
+              <CheckIcon size={20} className="text-primary" /></Pressable>
           </View> : <View className="flex-row gap-2">
             <Pressable testID={`${kind}-popover-apply`} accessibilityRole="button" onPress={apply} className={`${button} bg-primary`}>
               <Text className="font-semibold text-primary-foreground">{t('common.apply')}</Text></Pressable>
