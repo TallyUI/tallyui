@@ -1,5 +1,6 @@
 import { type ReactNode, useRef, useState } from 'react';
 import { Platform, ScrollView, useWindowDimensions, View } from 'react-native';
+import { Path } from 'react-native-svg';
 import type { ApprovalNeeded, MovementType, useRegisterSession } from '@tallyui/pos';
 import { countVariance } from '@tallyui/pos';
 
@@ -9,6 +10,8 @@ import { errorText } from '../lib/error-text';
 import { Button } from '../ui/button';
 import { Dialog, DialogClose, DialogContent, DialogTitle } from '../ui/dialog';
 import { IconButton } from '../ui/icon-button';
+import { CashRegisterIcon } from '../ui/icon/cash-register-icon';
+import { createSvgIcon } from '../ui/icon/svg-icon';
 import { XIcon } from '../ui/icon/x-icon';
 import { Text } from '../ui/text';
 import { MovementSheet } from './movement-sheet';
@@ -18,6 +21,24 @@ import { RegisterSideFooter, RegisterSideHeader, RegisterSideHero, RegisterSideL
 /** Margin kept clear above and below the dialog (LEDGER-free layout fix, 2026-09-28 review):
  * a phone-height viewport must never let the panel's top go under the page header. */
 const DIALOG_VERTICAL_MARGIN = 64;
+
+// Drawn for TallyUI after v2's register tiles (screens/v2/register.jpg); no generic icon name, so an icon set keeps this drawing.
+const PaidInIcon = createSvgIcon('PaidInIcon', () => (
+  <>
+    <Path d="M8 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-2" />
+    <Path d="M4 14h4l1.5 2h5l1.5-2h4" />
+    <Path d="M12 3v8" />
+    <Path d="M9 8l3 3l3-3" />
+  </>
+));
+const PaidOutIcon = createSvgIcon('PaidOutIcon', () => (
+  <>
+    <Path d="M8 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-2" />
+    <Path d="M4 14h4l1.5 2h5l1.5-2h4" />
+    <Path d="M12 11V3" />
+    <Path d="M9 6l3-3l3 3" />
+  </>
+));
 
 export interface RegisterPanelProps {
   /** `useRegisterSession`'s return value: movements, `expected`, `blind`, and every action used here. */
@@ -230,11 +251,12 @@ export function RegisterPanel({
                   if (Platform.OS === 'web') node.focus();
                 }}
                 testID={`register-panel-${type.replace('_', '-')}`}
-                className="min-h-14 flex-1"
+                className="h-auto min-h-14 flex-1 flex-col gap-1 py-2"
                 variant="outline"
                 disabled={session?.status !== 'open'}
                 onPress={() => setMovementType(type)}
               >
+                {type === 'paid_in' ? <PaidInIcon size={20} /> : type === 'paid_out' ? <PaidOutIcon size={20} /> : <CashRegisterIcon size={20} />}
                 <Text>{type === 'paid_in' ? t('register.paid_in') : type === 'paid_out' ? t('register.paid_out') : t('register.no_sale')}</Text>
               </Button>
             ))}
@@ -313,7 +335,7 @@ export function RegisterPanel({
           </>}
         </ScrollView>
         {!step && side && (
-          <RegisterSideFooter canPrint={!blind && !!session} onPrintXReport={onPrintXReport} canClose={!!session} onClose={closeRegister} />
+          <RegisterSideFooter canPrint={!blind && !!session} onPrintXReport={onPrintXReport} canClose={!!session} onClose={closeRegister} onCancel={() => onOpenChange(false)} />
         )}
         {!movementInline && movementType && (
           <MovementSheet

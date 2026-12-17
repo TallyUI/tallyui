@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { View } from 'react-native';
+import { useWindowDimensions, View } from 'react-native';
 import { Path, Rect } from 'react-native-svg';
 import type { TFunction } from 'i18next';
 import type { DrawerTerms, RegisterSession } from '@tallyui/pos';
@@ -11,6 +11,7 @@ import { Button } from '../ui/button';
 import { DialogDescription, DialogTitle } from '../ui/dialog';
 import { ChevronDownIcon } from '../ui/icon/chevron-down-icon';
 import { ChevronUpIcon } from '../ui/icon/chevron-up-icon';
+import { PrinterIcon } from '../ui/icon/printer-icon';
 import { createSvgIcon } from '../ui/icon/svg-icon';
 import { Text } from '../ui/text';
 import { tenderText } from './register-count';
@@ -87,15 +88,23 @@ export function RegisterSideOpener({ session, openedBy }: { session: RegisterSes
   );
 }
 
+// v2's wide-window boundary: narrower or shorter windows use the phone layout.
+const WIDE_MIN_WIDTH = 768;
+const WIDE_MIN_HEIGHT = 480;
+
 /**
- * The fixed footer: Print X-report (when the host prints one; off while blind, without a
+ * The fixed footer: Cancel, Print X-report (when the host prints one; off while blind, without a
  * session or while printing, and v2's "Printing failed. Try again." on a rejection) and Close
  * register. v2's overdue label needs the close time, which `useRegisterSession` does not return.
  */
-export function RegisterSideFooter({ canPrint, onPrintXReport, canClose, onClose }: {
+export function RegisterSideFooter({ canPrint, onPrintXReport, canClose, onClose, onCancel }: {
   canPrint: boolean; onPrintXReport?: () => void | Promise<void>; canClose: boolean; onClose: () => void;
+  onCancel: () => void;
 }) {
   const t = useT();
+  const { width, height } = useWindowDimensions();
+  const phone = width < WIDE_MIN_WIDTH || height < WIDE_MIN_HEIGHT;
+  const buttonClass = phone ? 'min-h-11 w-full' : 'min-h-11';
   const [printing, setPrinting] = useState(false);
   const [failed, setFailed] = useState(false);
   const print = async (run: () => void | Promise<void>) => {
@@ -109,24 +118,34 @@ export function RegisterSideFooter({ canPrint, onPrintXReport, canClose, onClose
       setPrinting(false);
     }
   };
+  const cancel = (
+    <Button testID="register-panel-cancel" variant="outline" className={buttonClass} onPress={onCancel}>
+      <Text>{t('common.cancel')}</Text>
+    </Button>
+  );
+  const close = (
+    <Button testID="register-panel-close" className={buttonClass} disabled={!canClose} onPress={onClose}>
+      <Text>{t('common.close_register')}</Text>
+    </Button>
+  );
   return (
     <View testID="register-panel-footer" className="gap-2 border-t border-border pt-4">
       {failed && <Text testID="register-panel-print-error" className="text-destructive">{t('register_side.print_failed')}</Text>}
-      <View className="flex-row gap-2">
+      <View className={phone ? 'flex-col gap-2' : 'flex-row justify-end gap-2'}>
+        {phone ? close : cancel}
         {onPrintXReport && (
           <Button
             testID="register-panel-print"
             variant="outline"
-            className="min-h-11 flex-1"
+            className={buttonClass}
             disabled={!canPrint || printing}
             onPress={() => void print(onPrintXReport)}
           >
+            <PrinterIcon size={16} />
             <Text>{t('register_side.print_x_report')}</Text>
           </Button>
         )}
-        <Button testID="register-panel-close" className="min-h-11 flex-1" disabled={!canClose} onPress={onClose}>
-          <Text>{t('common.close_register')}</Text>
-        </Button>
+        {phone ? cancel : close}
       </View>
     </View>
   );
@@ -154,11 +173,11 @@ export function RegisterSideHero({ terms, blind, currency, salesCount }: Figures
   const shown = !blind && terms ? terms : null;
   return (
     <View className="gap-1">
-      <View testID="register-panel-hero" className="flex-row flex-wrap items-baseline gap-2">
+      <View testID="register-panel-hero" className="gap-1">
+        <Text className="text-muted-foreground">{t('register_side.in_the_drawer')}</Text>
         <Text className="text-4xl font-semibold tabular-nums">
           {shown ? formatMoney({ amount: shown.expected.cash ?? 0, currency }) : '—'}
         </Text>
-        <Text className="text-muted-foreground">{t('register_side.in_the_drawer')}</Text>
       </View>
       {shown && (
         <View testID="register-panel-session-sales" className="flex-row flex-wrap gap-2">

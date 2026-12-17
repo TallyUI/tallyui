@@ -49,6 +49,7 @@ vi.mock('@tallyui/primitives', async (importOriginal) => {
 });
 // react-native-web drops ScrollView's native-only props before the DOM, so K4 reads them as RegisterPanel passed them.
 const scrollProps = vi.hoisted(() => new Map<string, Record<string, unknown>>());
+const dimensions = vi.hoisted(() => ({ width: 1280, height: 800, scale: 1, fontScale: 1 }));
 vi.mock('react-native', async (importOriginal) => {
   const rn = await importOriginal<typeof import('react-native')>();
   const { createElement, forwardRef } = await import('react');
@@ -56,7 +57,7 @@ vi.mock('react-native', async (importOriginal) => {
     if (props.testID) scrollProps.set(props.testID, props);
     return createElement(rn.ScrollView as never, { ...props, ref });
   });
-  return { ...rn, ScrollView };
+  return { ...rn, ScrollView, useWindowDimensions: () => dimensions };
 });
 
 let db: RegisterDb;
@@ -69,6 +70,7 @@ beforeEach(async () => {
 });
 afterEach(async () => {
   cleanup();
+  Object.assign(dimensions, { width: 1280, height: 800 });
   await db.remove();
 });
 
@@ -467,7 +469,7 @@ it('side: the hero shows the cash expected in the drawer, and session sales thei
   await seedSideFixture();
   await renderSide();
   // 100.00 float + 20.00 cash sales + 5.00 paid in − 7.00 paid out.
-  await waitFor(() => expect(screen.getByTestId('register-panel-hero').textContent).toBe('€118.00in the drawer'));
+  await waitFor(() => expect(screen.getByTestId('register-panel-hero').textContent).toBe('in the drawer€118.00'));
   expect(screen.getByTestId('register-panel-session-sales').textContent).toBe('Session sales€20.00 · 2 sales');
 });
 
@@ -597,12 +599,83 @@ it('side: blind shows a dash in the hero and no ledger, session sales or Other t
     payments: [{ id: 'card-payment-0', method: 'external', amountMinor: 952 }],
   });
   await renderSide({ onPrintXReport: vi.fn() }, { blind: true });
-  expect(screen.getByTestId('register-panel-hero').textContent).toBe('—in the drawer');
+  expect(screen.getByTestId('register-panel-hero').textContent).toBe('in the drawer—');
   expect(screen.queryByTestId('register-panel-ledger')).toBeNull();
   expect(screen.queryByTestId('register-panel-session-sales')).toBeNull();
   expect(screen.queryByTestId('register-panel-other-tenders')).toBeNull();
   expect(screen.getByTestId('register-panel').textContent).not.toContain('€');
   expect((screen.getByTestId('register-panel-print') as HTMLButtonElement).disabled).toBe(true);
+});
+
+it('side: in blind mode Cancel stays enabled and dismisses the panel', async () => {
+  const onOpenChange = vi.fn();
+  await renderSide({ onPrintXReport: vi.fn(), onOpenChange }, { blind: true });
+  const cancel = screen.getByTestId('register-panel-cancel') as HTMLButtonElement;
+  expect(cancel.disabled).toBe(false);
+  fireEvent.click(cancel);
+  expect(onOpenChange).toHaveBeenCalledExactlyOnceWith(false);
+});
+
+it('side: the wide footer reads Cancel, Print X-report, Close register, and Cancel closes the panel', async () => {
+  const onOpenChange = vi.fn();
+  const startCounting = vi.fn();
+  render(
+    <RegisterHarness db={db}>
+      {(register) => (
+        <RegisterPanel register={{ ...register, actions: { ...register.actions, startCounting: () => {
+          startCounting();
+          return register.actions.startCounting();
+        } } }} currency="EUR" open presentation="side" onOpenChange={onOpenChange} onPrintXReport={vi.fn()} />
+      )}
+    </RegisterHarness>,
+  );
+  const footer = within(await screen.findByTestId('register-panel-footer'));
+  const cancel = footer.getByRole('button', { name: 'Cancel' });
+  const print = footer.getByTestId('register-panel-print');
+  const close = footer.getByRole('button', { name: 'Close register' });
+  expect(cancel.compareDocumentPosition(print)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  expect(print.compareDocumentPosition(close)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  expect(print.querySelector('svg')?.compareDocumentPosition(within(print).getByText('Print X-report'))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  fireEvent.click(footer.getByTestId('register-panel-cancel'));
+  expect(onOpenChange).toHaveBeenCalledExactlyOnceWith(false);
+  expect(startCounting).not.toHaveBeenCalled();
+  const [row] = await db.register_sessions.find({ selector: { id: sessionId } }).exec();
+  expect(row?.status).toBe('open');
+});
+
+it('side: on a phone the footer stacks Close register, Print X-report, Cancel', async () => {
+  Object.assign(dimensions, { width: 390, height: 844 });
+  await renderSide({ onPrintXReport: vi.fn() });
+  const footer = within(screen.getByTestId('register-panel-footer'));
+  const close = footer.getByTestId('register-panel-close');
+  const print = footer.getByTestId('register-panel-print');
+  const cancel = footer.getByTestId('register-panel-cancel');
+  expect(close.compareDocumentPosition(print)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  expect(print.compareDocumentPosition(cancel)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+});
+
+it('side: a landscape phone (844x390) stacks the footer as on a phone', async () => {
+  Object.assign(dimensions, { width: 844, height: 390 });
+  await renderSide({ onPrintXReport: vi.fn() });
+  const footer = within(screen.getByTestId('register-panel-footer'));
+  const close = footer.getByTestId('register-panel-close');
+  const print = footer.getByTestId('register-panel-print');
+  const cancel = footer.getByTestId('register-panel-cancel');
+  expect(close.compareDocumentPosition(print)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  expect(print.compareDocumentPosition(cancel)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+});
+
+it('the Paid in, Paid out and No sale tiles show an icon above their label', async () => {
+  await renderPanel();
+  const drawings = ['Paid in', 'Paid out', 'No sale'].map((label) => {
+    const tile = screen.getByTestId(`register-panel-${label.toLowerCase().replace(' ', '-')}`);
+    const svg = tile.querySelector('svg');
+    expect(svg?.compareDocumentPosition(within(tile).getByText(label))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    return svg?.innerHTML;
+  });
+  expect(drawings[0]).not.toBe(drawings[1]);
+  expect(drawings[2]).not.toBe(drawings[0]);
+  expect(drawings[2]).not.toBe(drawings[1]);
 });
 
 it('side: Print X-report calls onPrintXReport, and a rejection says printing failed', async () => {

@@ -18,9 +18,10 @@ async function seed(db: DemoRegisterDb) {
 export default function RegisterPanelScreen() {
   const { register, ready } = useDemoRegister({ seed });
   const [open, setOpen] = useState(true);
+  const [printed, setPrinted] = useState(false);
   const { side, inline } = useLocalSearchParams<{ side?: string; inline?: string }>();
   const sideProps = side === '1'
-    ? { presentation: 'side' as const, storeName: 'Demo store', openedBy: { name: 'Demo cashier' } }
+    ? { presentation: 'side' as const, storeName: 'Demo store', openedBy: { name: 'Demo cashier' }, onPrintXReport: () => setPrinted(true) }
     : {};
   return (
     <>
@@ -29,6 +30,7 @@ export default function RegisterPanelScreen() {
         <Button testID="open-panel" onPress={() => setOpen(true)} disabled={!ready}>
           <Text>Open panel</Text>
         </Button>
+        {printed && <Text testID="demo-x-printed">X report sent to the demo printer</Text>}
         {/* v2 screens/v2/register.jpg: the panel's Paid in / Paid out take the amount on a keypad. */}
         {ready && open && (
           <RegisterPanel movementKeypad register={register} currency="EUR" registerName="Front counter" open onOpenChange={setOpen} movementInline={inline === '1'} {...sideProps} />
