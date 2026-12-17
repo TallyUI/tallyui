@@ -148,4 +148,19 @@ describe('useSale live autosave', () => {
       expect(JSON.parse(data).payments).toEqual(result.current.order.payments);
     });
   });
+
+  it('A11: saves the final cash leg when completion starts in the same act', async () => {
+    const result = renderSale({ onSaleCompleted: () => new Promise<void>(() => {}) });
+    act(() => { result.current.startTender('cash'); });
+    act(() => {
+      result.current.addTender({ method: 'cash', amountMinor: 1000 });
+      void result.current.complete();
+    });
+    await waitFor(async () => {
+      const data = (await db.pos_drafts.findOne(result.current.order.id).exec())?.toJSON().data;
+      expect(liveRecord(data)).toBeDefined();
+      expect(JSON.parse(data).payments).toEqual(result.current.order.payments);
+    });
+    expect(result.current.saving).toBe(true);
+  });
 });

@@ -849,7 +849,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     if (lastAutosaveInputs.current?.every((value, index) => value === inputs[index])) return;
     lastAutosaveInputs.current = inputs;
     const drafts = opts.drafts;
-    if (!drafts || opts.autosave === false || stageNow.current.kind === 'receipt' || busy() || moving.current > 0) return;
+    if (!drafts || opts.autosave === false || stageNow.current.kind === 'receipt' || moving.current > 0) return;
     const snapshot = builderNow.current.getSnapshot(), sessionId = legSessionId();
     // Reopened legs are already in the stored order; a draft under that id would block reopen.
     if (!snapshot.payments.some((leg) => leg.reopened !== true) || !sessionId) {
