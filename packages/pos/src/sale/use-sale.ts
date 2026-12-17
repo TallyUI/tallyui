@@ -205,6 +205,8 @@ function taxInput(customer: CustomerSummary | null, addresses?: SaleAddresses): 
 const REFERENCE_DROPPED = "The terminal's payment reference couldn't be kept";
 // A paid draft's code in `applied`, kept as parked with no `find` at resume: never passed to codes.apply; a re-price replaces it.
 const KEPT = Symbol('kept coupon');
+/** U3 (b): sale ids held by mounted useSale hooks in this tab (single instance), each with its holder count. */
+const mountedSales = new Map<string, number>();
 /**
  * How often a hung save re-asks `isStored`, while the order is built and its save is still in flight
  * and unconfirmed: an app whose tender has no New sale control while saving (the Front desk,
@@ -2137,6 +2139,15 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   };
   const checkedSession = useRef<string>(undefined);
   useEffect(() => {
+    const id = order.id;
+    mountedSales.set(id, (mountedSales.get(id) ?? 0) + 1);
+    return () => {
+      const count = mountedSales.get(id)! - 1;
+      if (count === 0) mountedSales.delete(id);
+      else mountedSales.set(id, count);
+    };
+  }, [order.id]);
+  useEffect(() => {
     const { drafts, orders, registerId } = opts, sessionId = opts.session?.id;
     if (!drafts || !orders || opts.autosave === false || !sessionId || checkedSession.current === sessionId ||
       stageNow.current.kind !== 'cart' || busy() || moving.current !== 0) return;
@@ -2145,10 +2156,9 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       recordRegisterFact({ kind: 'sale-restored', registerId, sessionId, orderId, outcome });
     void (async () => {
       const rows = await readFresh(drafts, { selector: {} });
-      const currentId = builderNow.current.getSnapshot().id;
       const liveDrafts = rows.flatMap(({ id, data }) => {
         const live = liveRecord(data);
-        return live && id !== currentId ? [{ id, data, live }] : [];
+        return live && !mountedSales.has(id) ? [{ id, data, live }] : [];
       });
       const remaining = [];
       for (const draft of liveDrafts) {

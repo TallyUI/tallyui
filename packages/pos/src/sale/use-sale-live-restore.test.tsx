@@ -161,4 +161,43 @@ describe('useSale live restore', () => {
     expect(result.current.order.id === order.id).toBe(action === 'dismiss');
     expect(result.current.restored).toBeNull();
   });
+
+  it('S12: leaves a mounted sale and its live cash draft untouched', async () => {
+    const first = renderSale().result;
+    act(() => { first.current.addCustomLine({ name: 'Item', priceMinor: 1000, taxStatus: 'none' }); });
+    act(() => { first.current.startTender('cash'); });
+    act(() => { expect(first.current.addTender({ method: 'cash', amountMinor: 500 })).toEqual(expect.any(String)); });
+    const { id, payments } = first.current.order;
+    await waitFor(async () => expect(liveRecord(await data(id))).toBeDefined());
+
+    const second = renderSale().result;
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 50)); });
+    expect(second.current.restored).toBeNull();
+    expect(second.current.order.id).not.toBe(id);
+    expect(first.current.order.id).toBe(id);
+    expect(first.current.order.payments).toEqual(payments);
+    const saved = await data(id);
+    expect(liveRecord(saved)).toBeDefined();
+    expect(JSON.parse(saved)).not.toHaveProperty('unfinished');
+    expect(entries.map(entry => entry.data?.context)).not.toContainEqual(expect.objectContaining({ type: 'register.sale-restored' }));
+  });
+
+  it('S13: restores a live draft again after its holder unmounts', async () => {
+    const { id } = await seed();
+    const first = renderSale();
+    await waitFor(() => expect(first.result.current.restored).not.toBeNull());
+    await waitFor(async () => {
+      const live = liveRecord(await data(id));
+      expect(live).toBeDefined();
+      expect(live?.at).not.toBe(early);
+    });
+    expectFact(id, 'restored');
+    first.unmount();
+
+    const second = renderSale().result;
+    await waitFor(() => expect(second.current.restored).not.toBeNull());
+    expect(second.current.order.id).toBe(id);
+    const fact = { type: 'register.sale-restored', sessionId: 's1', registerId: 'register-1', orderId: id, outcome: 'restored' };
+    expect(entries.map(entry => entry.data?.context).filter(context => (context as { type: string }).type === fact.type)).toEqual([fact, fact]);
+  });
 });
