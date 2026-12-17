@@ -228,7 +228,7 @@ export function Cart({ sale, taxLabel, taxDisplay = 'itemized', canEditPrice = f
   const unpaid = (line: typeof order.lineItems[number]) => line.quantity - (picker?.paid[line.id] ?? 0);
   const pickable = (line: typeof order.lineItems[number]) => Number.isInteger(line.quantity) && line.quantity > 0
     && display(line.id).amountMinor >= 0 && unpaid(line) > 0;
-  const renderItem = (line: typeof order.lineItems[number]) => <View testID="cart-line-block" className="border-b border-border">
+  const renderItem = (line: typeof order.lineItems[number]) => <View testID="cart-line-block" className="border-b border-border bg-card">
     <Strip name={line.name} onEdit={() => setForm({ type: 'edit-line', lineId: line.id })} onRemove={() => removeLine(line.id)}>{(wrapTotal) => <CartLine name={line.name} attributes={line.attributes} quantity={line.quantity} unitPrice={money(line.unitPriceMinor)}
       regularUnitPrice={line.regularUnitPriceMinor === undefined ? undefined : money(line.regularUnitPriceMinor)}
       lineTotal={money(displayLineTotalMinor(order, line.id))} lineSubtotal={money(display(line.id).amountMinor)} showPrice={showPrice}
@@ -314,7 +314,7 @@ export function Cart({ sale, taxLabel, taxDisplay = 'itemized', canEditPrice = f
     afterItems={<>
       {(['fees', 'shipping'] as const).map((kind) => <MotionRows key={kind} items={order[kind] ?? []} keyOf={(charge) => charge.id}
         pulseKey={() => 0} identity={order.id} renderItem={(charge, index) =>
-        <View testID={`cart-${kind === 'fees' ? 'fee' : 'shipping'}-${index}`} className="border-b border-border">
+        <View testID={`cart-${kind === 'fees' ? 'fee' : 'shipping'}-${index}`} className="border-b border-border bg-card">
           <Strip name={charge.name} onEdit={() => setForm({ type: 'edit-charge', kind, id: charge.id })}
             onRemove={() => removeCharge(kind, charge.id)}>
             {(wrapTotal) => <CartChargeLine name={charge.name} price={money(charge.amountMinor)} percent={charge.percent}

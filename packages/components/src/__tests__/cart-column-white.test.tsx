@@ -45,7 +45,7 @@ describe('cart column and row styling', () => {
     expect(classes).not.toContain('bg-background');
   });
 
-  it('each cart line has a rule under it', () => {
+  it('each cart line is a white row with a rule under it', () => {
     render(<SaleHarness>{(sale) => <Cart sale={sale} />}</SaleHarness>);
     act(() => {
       sale.add(blue, traits);
@@ -54,12 +54,12 @@ describe('cart column and row styling', () => {
     const blocks = screen.getAllByTestId('cart-line-block');
     expect(blocks).toHaveLength(2);
     for (const block of blocks) {
-      expect(renderedClassName(block)?.split(' ')).toEqual(expect.arrayContaining(['border-b', 'border-border']));
+      expect(renderedClassName(block)?.split(' ')).toEqual(expect.arrayContaining(['border-b', 'border-border', 'bg-card']));
       expect(within(block).getAllByTestId('cart-line-row')).toHaveLength(1);
     }
   });
 
-  it('each fee and shipping line has a rule under it', () => {
+  it('each fee and shipping line is a white row with a rule under it', () => {
     render(<SaleHarness capabilities={{ orderCreate: 5 }}>{(sale) => <Cart sale={sale} />}</SaleHarness>);
     act(() => sale.add(blue, traits));
     for (const [kind, name, amount] of [['Fee', 'Bag', '1.20'], ['Shipping', 'Delivery', '2.40']]) {
@@ -70,7 +70,7 @@ describe('cart column and row styling', () => {
       click('Add to Cart');
     }
     for (const id of ['cart-fee-0', 'cart-shipping-0']) {
-      expect(renderedClassName(screen.getByTestId(id))?.split(' ')).toEqual(expect.arrayContaining(['border-b', 'border-border']));
+      expect(renderedClassName(screen.getByTestId(id))?.split(' ')).toEqual(expect.arrayContaining(['border-b', 'border-border', 'bg-card']));
     }
   });
 });
