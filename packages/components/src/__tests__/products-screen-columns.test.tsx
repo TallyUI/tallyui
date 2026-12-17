@@ -20,6 +20,14 @@ const renderTable = (items: object[], connector: TallyConnector = medusaConnecto
 );
 const row = (id: string) => within(screen.getByTestId('product-row-' + id));
 
+function classOf(node: Element) {
+  const key = Object.keys(node).find((name) => name.startsWith('__reactFiber$'))!;
+  type Fiber = { type?: unknown; memoizedProps?: { className?: string }; return?: Fiber };
+  let fiber = (node as unknown as Record<string, Fiber>)[key];
+  while (fiber && (typeof fiber.type === 'string' || fiber.memoizedProps?.className === undefined)) fiber = fiber.return!;
+  return (fiber?.memoizedProps?.className ?? '').split(/\s+/);
+}
+
 afterEach(() => cleanup());
 
 describe('productsScreenColumns', () => {
@@ -47,6 +55,38 @@ describe('productsScreenColumns', () => {
     const status = row('tracked').getByTestId('product-stock-status');
     expect(status.textContent).toBe('In Stock');
     expect(status.textContent).not.toContain('52');
+  });
+
+  it('Stock Status is a plain dot and word, with no pill', () => {
+    renderTable([tracked]);
+    const text = within(row('tracked').getByTestId('product-stock-status')).getByText('In Stock');
+    const key = Object.keys(text).find((name) => name.startsWith('__reactFiber$'))!;
+    type Fiber = { memoizedProps?: { className?: string; testID?: string }; return: Fiber | null };
+    let fiber: Fiber | null = (text as unknown as Record<string, Fiber>)[key];
+    const classes: string[] = [];
+    while (fiber && fiber.memoizedProps?.testID !== 'product-stock-status') {
+      if (fiber.memoizedProps?.className) classes.push(...fiber.memoizedProps.className.split(/\s+/));
+      fiber = fiber.return;
+    }
+    expect(fiber).toBeTruthy();
+    expect(classes).not.toContain('bg-success/15');
+    expect(classes).not.toContain('rounded-xl');
+    expect(classOf(text)).toContain('font-normal');
+  });
+
+  it('Price is in the foreground colour, also on sale', () => {
+    const mug = { id: 'mug', title: 'Enamel Mug', status: 'published', variants: [{ id: 'mug-white', title: 'White', sku: 'MUG',
+      manage_inventory: true, inventory_quantity: 14, calculated_price: {
+        currency_code: 'eur', original_amount: 12, calculated_amount: 9, calculated_price: { price_list_type: 'sale' } } }] };
+    renderTable([tracked, mug]);
+    const regular = classOf(row('tracked').getByText(/20\.00/));
+    expect(regular).toContain('text-foreground');
+    expect(regular).not.toContain('text-price');
+    const sale = classOf(row('mug').getByText(/9\.00/));
+    expect(sale).toContain('text-foreground');
+    expect(sale).not.toContain('text-sale');
+    expect(sale).not.toContain('text-price');
+    expect(row('mug').getByText(/12\.00/)).toBeDefined();
   });
 
   it('Product shows the variation count for a product with variants', () => {

@@ -15,6 +15,8 @@ export interface ProductStockBadgeProps extends Omit<HStackProps, 'children'> {
   showAsOf?: boolean;
   /** Replaces the status word; the dot and colours still follow the status. The catalogue tile's out-of-stock mark passes "Sold out", as v2's tile words do. */
   label?: string;
+  /** 'pill' (default) draws the status-tinted rounded badge; 'plain' draws only the dot and the word, as v2's Products table does. */
+  variant?: 'pill' | 'plain';
   className?: string;
 }
 
@@ -68,7 +70,7 @@ function formatAsOf(iso: string): string {
  * <ProductStockBadge doc={productDocument} showQuantity />
  * ```
  */
-export function ProductStockBadge({ doc, showQuantity = false, showAsOf = true, label, className, ...props }: ProductStockBadgeProps) {
+export function ProductStockBadge({ doc, showQuantity = false, showAsOf = true, label, variant = 'pill', className, ...props }: ProductStockBadgeProps) {
   const t = useT();
   const { status, quantity, asOf } = useProductStock(doc);
   const word = label ?? t(STOCK_STATUS_KEYS[status] ?? STOCK_STATUS_KEYS.unknown);
@@ -77,11 +79,11 @@ export function ProductStockBadge({ doc, showQuantity = false, showAsOf = true, 
   return (
     <HStack
       space="none"
-      className={cn('gap-1.5 self-start rounded-xl px-2 py-1', styles.badge, className)}
+      className={cn('gap-1.5 self-start', variant === 'plain' ? 'items-center' : ['rounded-xl px-2 py-1', styles.badge], className)}
       {...props}
     >
-      <View className={cn('h-1.5 w-1.5 rounded-full', styles.dot)} />
-      <Text className={cn('text-xs font-semibold', styles.text)}>
+      <View className={cn(variant === 'plain' ? 'h-2 w-2' : 'h-1.5 w-1.5', 'rounded-full', styles.dot)} />
+      <Text className={cn(variant === 'plain' ? 'text-sm font-normal' : 'text-xs font-semibold', styles.text)}>
         {word}
         {status !== 'out_of_stock' && showQuantity && quantity != null ? ` (${quantity})` : ''}
         {asOf && showAsOf ? <Text className="text-xs font-normal text-muted-foreground">{`${t('common.detail_separator')}${t('pos_products.stock_as_of', { time: formatAsOf(asOf) })}`}</Text> : null}
