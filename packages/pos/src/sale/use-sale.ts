@@ -358,6 +358,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   // The live builder, which every mutator reads (#301): newSale() sets it before setBuilder(next) renders, so a
   // call from an older render never reaches a discarded builder. The state only moves the `order` subscription.
   const builderNow = useRef(rendered);
+  const resets = useRef(0);
   const unmounted = useRef(false);
   useEffect(() => {
     unmounted.current = false;
@@ -598,6 +599,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   // newSale()'s body (see its doc comment for the guards): `newSale()` is `resetSale()` after newSale's guard, on the default customer.
   function resetSale(customer: CustomerSummary | null = defaulted(), restored?: OrderBuilder, restoredTax?: SaleTax,
     kept?: { addresses: SaleAddresses; addressSource: SaleAddressSource }) {
+    resets.current++;
     if (inFlight.current && !pending.current) return setError(SALE_SAVING);
     if (pending.current && confirmed.current !== pending.current) {
       if (inFlight.current) checkStored(pending.current);
@@ -2215,12 +2217,13 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
           generation.current++;
         }
         const heldSnapshot = builder.getSnapshot();
+        const heldResets = resets.current;
         const stored = doc.toJSON();
         // #2496: park changes made during removal if the held sale cannot stay live.
         try { await doc.remove(); }
         catch (error) {
           const now = builderNow.current;
-          if (now.getSnapshot().id === heldSnapshot.id) {
+          if (resets.current === heldResets) {
             if (now.getSnapshot() !== heldSnapshot) {
               try { await writeHeld(opts.drafts, now); }
               catch { throw error; }
@@ -2231,7 +2234,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         }
         if (unmounted.current) {
           const now = builderNow.current;
-          if (now.getSnapshot().id === heldSnapshot.id && now.getSnapshot() !== heldSnapshot) await writeHeld(opts.drafts, now);
+          if (resets.current === heldResets && now.getSnapshot() !== heldSnapshot) await writeHeld(opts.drafts, now);
           else await opts.drafts.upsert(stored);
           lookUp = undefined;
           return RESUME_SCREEN_CLOSED;

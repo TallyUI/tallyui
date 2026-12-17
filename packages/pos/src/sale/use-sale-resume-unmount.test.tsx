@@ -406,4 +406,54 @@ describe('useSale resume draft ownership', () => {
     await expect(resuming).resolves.toBe(closed);
     expect((await db.pos_drafts.findOne(id).exec()).toJSON().data).toBe(before);
   });
+
+  it('Y1 preserves the parked cash and same-id store order when the earlier remove fails', async () => {
+    const { result } = renderSale();
+    const parked = await parkLines(result, true);
+    const entered = gate(), remove = gate();
+    const disk = new Error('disk');
+    wrapRead(undefined, (doc) => {
+      spyRemove(doc).mockImplementationOnce(async () => {
+        entered.release();
+        await remove.wait;
+        throw disk;
+      });
+    });
+    let resuming!: Promise<string | null>;
+    await act(async () => { resuming = result.current.resume(parked.id); await entered.wait; });
+    await act(async () => { expect(await result.current.park()).toBeNull(); });
+    const storeOrder = { id: '41', revision: '1' };
+    act(() => { expect(result.current.openStoreOrder({ ...parked, payments: [], storeOrder })).toBeNull(); });
+    remove.release();
+    await act(async () => { await expect(resuming).rejects.toBe(disk); });
+    const saved = JSON.parse((await db.pos_drafts.findOne(parked.id).exec()).toJSON().data);
+    expect(saved.payments).toEqual(parked.payments);
+    expect(result.current.order).toMatchObject({ id: parked.id, payments: [], storeOrder });
+  });
+
+  it('Y2 keeps the second same-id resume live when the first remove fails', async () => {
+    const { result } = renderSale();
+    const { id, lineItems, payments } = await parkLines(result, true);
+    const entered = gate(), remove = gate();
+    const disk = new Error('disk');
+    wrapRead(undefined, (doc) => {
+      spyRemove(doc).mockImplementationOnce(async () => {
+        entered.release();
+        await remove.wait;
+        throw disk;
+      });
+    });
+    let first!: Promise<string | null>;
+    await act(async () => { first = result.current.resume(id); await entered.wait; });
+    const restoredLines = result.current.order.lineItems;
+    expect(restoredLines).toMatchObject(lineItems.map(({ id, variantId, quantity, unitPriceMinor }) => ({ id, variantId, quantity, unitPriceMinor })));
+    await act(async () => { expect(await result.current.park()).toBeNull(); });
+    await act(async () => { expect(await result.current.resume(id)).toBeNull(); });
+    remove.release();
+    await act(async () => { await expect(first).rejects.toBe(disk); });
+    expect(result.current.order.id).toBe(id);
+    expect(result.current.order.lineItems).toEqual(restoredLines);
+    expect(result.current.order.payments).toEqual(payments);
+    expect(await db.pos_drafts.findOne(id).exec()).toBeNull();
+  });
 });
