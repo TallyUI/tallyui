@@ -17,6 +17,9 @@ import { ConfirmDialog } from '../ui/confirm-dialog';
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
 } from '../ui/dropdown-menu';
+import { ExternalLinkIcon } from '../ui/icon/external-link-icon';
+import { PlusIcon } from '../ui/icon/plus-icon';
+import { PrinterIcon } from '../ui/icon/printer-icon';
 import { createSvgIcon } from '../ui/icon/svg-icon';
 import { IconButton } from '../ui/icon-button';
 import { Loader } from '../ui/loader';
@@ -47,7 +50,7 @@ export interface PrintingSettingsProps {
   /** v2's "Copy setup report": adds that item, first in each printer row's menu, and makes the menu show for every row. The app builds
    * and copies the report (clipboard or share sheet) and shows any toast; the component only calls this. */
   onCopySetupReport?: (printer: PrinterProfile) => void;
-  /** v2's "Having trouble?" link under the printer list; pressing it calls this (the app opens its printer docs). Absent: no link. */
+  /** Adds "Having trouble?" under the printer list and "Open the printer guide" under the empty-state hint. Either link calls this to open the app's printer docs. */
   onOpenHelp?: () => void;
   className?: string;
 }
@@ -208,6 +211,7 @@ export function PrintingSettings({
   const [pending, setPending] = useState<PrinterProfile>();
   const [target, setTarget] = useState<PrinterProfile>();
   const hasHardware = printers.some((printer) => !isPrintDialog(printer));
+  const iconClass = hasHardware ? 'text-foreground' : 'text-primary-foreground';
   const askDelete = (printer: PrinterProfile) => {
     setTarget(printer);
     setPending(printer);
@@ -226,15 +230,29 @@ export function PrintingSettings({
               />
             )) : (
               <View testID="printers-empty-state" className="gap-1 px-4 py-6">
+                <View testID="printers-empty-icon" aria-hidden className="items-center pb-1 text-muted-foreground">
+                  <PrinterIcon size={28} className="text-muted-foreground" />
+                </View>
                 <Text className="text-center text-sm font-medium text-foreground">{t('printing_settings.no_printers')}</Text>
                 <Text className="text-center text-sm text-muted-foreground">
                   {t('printing_settings.no_printers_hint')}
                 </Text>
+                {onOpenHelp && (
+                  <View className="items-center">
+                    <Button testID="printers-empty-guide-link" variant="link" size="sm" role="link" className="h-11 gap-1 px-0" onPress={onOpenHelp}>
+                      <Text className="text-xs">{t('printing_settings.open_printer_guide')}</Text>
+                      <View aria-hidden className="text-primary"><ExternalLinkIcon size={12} className="text-primary" /></View>
+                    </Button>
+                  </View>
+                )}
               </View>
             )}
             <View className="p-4">
               {/* Primary until a hardware printer exists, as in v2. */}
               <Button testID="printing-add-printer-button" variant={hasHardware ? 'outline' : 'default'} size="sm" className="self-start" onPress={onAdd}>
+                <View testID="printing-add-printer-icon" aria-hidden className={iconClass}>
+                  <PlusIcon size={16} className={iconClass} />
+                </View>
                 <Text>{t('printing_settings.add_printer')}</Text>
               </Button>
             </View>
