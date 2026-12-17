@@ -1,10 +1,20 @@
+import * as React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { SaleWarning } from '@tallyui/pos';
 import { SaleWarningToast } from '../shell/sale-warning-toast';
 
+// react-native-web atomizes className into hashed classes, so copy it to a data attribute.
+vi.mock('react-native', async (importOriginal) => {
+  const rn = await importOriginal<typeof import('react-native')>();
+  const withClass = (Base: React.ElementType) =>
+    React.forwardRef((props: { className?: string }, ref) => <Base ref={ref} {...props} dataSet={{ class: props.className }} />);
+  return { ...rn, View: withClass(rn.View), Text: withClass(rn.Text) };
+});
+
 const advance = (ms: number) => act(() => { vi.advanceTimersByTime(ms); });
 const toast = () => screen.queryByTestId('sale-warning-toast');
+const classes = (el: Element) => (el.getAttribute('data-class') ?? '').split(' ');
 const shirt = (seq: number): SaleWarning => ({ kind: 'backorder', name: 'Shirt · Blue', seq });
 const firstWarning = () => {
   const view = render(<SaleWarningToast warning={null} />);
@@ -100,5 +110,16 @@ describe('SaleWarningToast', () => {
     rerender(<SaleWarningToast warning={null} />);
     rerender(<SaleWarningToast warning={{ kind: 'backorder', name: 'Mug', seq: 1 }} />);
     expect(toast()?.textContent).toContain('Mug will be backordered');
+  });
+
+  it("(l) draws v2's amber warning card: one triangle glyph, warning ink, compact padding, no wash", () => {
+    firstWarning();
+    const card = screen.getByTestId('sale-warning-toast');
+    expect(card.querySelectorAll('svg')).toHaveLength(1);
+    const cardClasses = classes(card);
+    expect(cardClasses).toEqual(expect.arrayContaining(['bg-warning-bg', 'border-warning/45', 'p-4', 'pr-8', 'gap-3']));
+    for (const token of ['p-6', 'bg-background', 'gap-4']) expect(cardClasses).not.toContain(token);
+    expect(classes(screen.getByText('Shirt · Blue will be backordered'))).toContain('text-warning-text');
+    expect(card.querySelector('[data-class~="bg-warning/15"]')).toBeNull();
   });
 });
