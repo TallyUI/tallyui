@@ -21,8 +21,9 @@ import { useFillView } from './use-customer-pages';
 const SYNCING_SKELETON_ROWS = 5;
 // TallyUI's choice, not a v2 figure: Tailwind's `md` breakpoint, where 'auto' turns the rows into v2's table.
 const TABLE_MIN_WIDTH = 768;
-// v2's table: the avatar and actions columns are fixed; the rest share the width by these weights.
-const AVATAR_WIDTH = 64;
+// v2's table: ui-settings gives avatar_url no width or flex, so getColumnStyle defaults flexGrow to 1.
+const AVATAR_FLEX = 1;
+// The actions column is fixed at 56; the rest share the width by these weights.
 const OPEN_WIDTH = 56;
 const COLUMNS = [['common.first_name', 1], ['common.last_name', 1], ['common.email', 2], ['common.billing_address', 2], ['common.date_created', 1]] as const;
 const DAY = new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
@@ -84,7 +85,7 @@ export function CustomersList({ customers, query, onQueryChange, onOpen, onEndRe
   const openLabel = (customer: Customer) => `${t('customers.open_customer')}: ${customer.name}`;
   const tableRow = (customer: Customer) => {
     const cells = <>
-      <TableCell style={{ width: AVATAR_WIDTH }} className="flex-none items-center justify-center px-0 py-2">
+      <TableCell style={{ flex: AVATAR_FLEX }} className="items-start justify-center px-3 py-2">
         <Avatar tone="primary" fallback={avatarInitials(customer.name)} aria-hidden />
       </TableCell>
       <TableCell style={{ flex: 1 }} className={CELL}><Text numberOfLines={1}>{customer.firstName}</Text></TableCell>
@@ -121,13 +122,14 @@ export function CustomersList({ customers, query, onQueryChange, onOpen, onEndRe
       {actions ? <View className="ml-auto flex-row items-center gap-2">{actions}</View> : null}
     </View>
     {error ? <Text role="alert" testID={`${testID}-error`} className="px-3 py-2 text-sm text-destructive">{error}</Text> : null}
-    {/* v2's list card: bordered, rounded and filled, its edges in line with the search row's padding. */}
-    <View testID={`${testID}-card`} className="mx-2 flex-1 overflow-hidden rounded-lg border border-border bg-card">
+    {/* v2's list card: bordered, rounded and filled, its edges in line with the search row's padding.
+        The 4 px top margin plus the search row's 8 px bottom padding make v2's 12 px gap. */}
+    <View testID={`${testID}-card`} className="mx-2 mt-1 flex-1 overflow-hidden rounded-lg border border-border bg-card">
     <ScrollView testID={`${testID}-scroll`} onScroll={onScroll} scrollEventThrottle={16}
       onLayout={fill.onLayout} onContentSizeChange={fill.onContentSizeChange}>
       {table ? <Table>
         <TableHeader testID={`${testID}-head`}><TableRow>
-          <TableHead style={{ width: AVATAR_WIDTH }} className="flex-none" />
+          <TableHead style={{ flex: AVATAR_FLEX }} className="h-9 px-3 py-0" />
           {COLUMNS.map(([label, flex]) => <TableHead key={label} style={{ flex }} className="h-9 justify-center px-3 py-0">
             <Text numberOfLines={1} className="text-xs uppercase tracking-wide text-muted-foreground">{t(label)}</Text>
           </TableHead>)}
