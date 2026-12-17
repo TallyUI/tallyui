@@ -58,6 +58,7 @@ test.describe('ReceiptSheet v2 layout (receipt.jpg)', () => {
       await expect(value).toHaveText(/^\d+%$/);
       const wellBox = (await well.boundingBox())!;
       const readZoom = async () => Number.parseInt(await value.innerText(), 10);
+      await expect.poll(readZoom).toBeLessThan(100); // A4 (794 px) never fits a sheet at 100%, so this waits for the width fit.
       if (size.width === 1280) {
         const fit = Math.max(10, Math.min(200, Math.floor(((wellBox.width - 24) / 794) * 100)));
         await expect.poll(async () => Math.abs(await readZoom() - fit)).toBeLessThanOrEqual(1);
