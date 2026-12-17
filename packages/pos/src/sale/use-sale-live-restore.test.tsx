@@ -7,10 +7,14 @@ import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
 import { firstValueFrom } from 'rxjs';
 import type { LogEntry } from '../logging';
 import { createOrderBuilder, type Payment } from '../order';
+import { couponPricingBasis } from '../order/order-builder';
 import { liveRecord, orderDraftSchema, parkedOrderSummaries$, writeOrderDraft } from '../order/order-drafts';
-import { finalizeOrder, posOrderCollection } from '../pos-order';
+import { finalizeOrder, posOrderCollection, reopenRefusedOrder, type PosOrder } from '../pos-order';
+import { countEachSaleOnce, deriveExpected, liveLedgerRows, parkedLedgerRows, paymentLedgerRows } from '../register/expected';
 import { registerFactsLogger } from '../register/facts';
+import { registerSessionCreator } from '../register/schemas';
 import type { RegisterSessionCollection } from '../register/session-store';
+import { readFresh } from '../rxdb';
 import { taxProviderProps } from '../store-settings';
 import { createTaxContext, TaxProvider } from '../tax';
 import { useSale } from './use-sale';
@@ -199,5 +203,55 @@ describe('useSale live restore', () => {
     expect(second.current.order.id).toBe(id);
     const fact = { type: 'register.sale-restored', sessionId: 's1', registerId: 'register-1', orderId: id, outcome: 'restored' };
     expect(entries.map(entry => entry.data?.context).filter(context => (context as { type: string }).type === fact.type)).toEqual([fact, fact]);
+  });
+
+  it("S14: a reopened sale's new cash leg survives a restart: 10 stored, 5 new, 15 counted", async () => {
+    const { register_sessions: sessions } = await db.addCollections({ register_sessions: registerSessionCreator() });
+    const registerId = 'register-1', sessionId = session.id;
+    await sessions.insert({ id: sessionId, register_id: registerId, status: 'open', opened_at_gmt: early, counted_float_minor: 0 });
+    const options = { session: { id: sessionId, sessions } };
+    const builder = createOrderBuilder({ currency: 'EUR', taxContext });
+    const lineId = builder.addLine({ productId: 'item', name: 'Item', unitPrice: { amount: 1500, currency: 'EUR' } });
+    builder.setCoupons(['save'], { kind: 'store-priced', basis: couponPricingBasis(builder.getSnapshot()),
+      priced: new Map([['save', { couponId: 'save', lines: [{ lineId, amountMinor: 500 }] }]]) });
+    builder.addPayment({ ...cash, sessionId });
+    const refused: PosOrder = { ...finalizeOrder(builder.getSnapshot(), { capabilities, registerId }), sessionId,
+      syncStatus: 'rejected', error: { code: 'coupon_invalid', message: 'Coupon refused' } };
+    expect(refused).toMatchObject({ totalMinor: 1000, payments: [{ method: 'cash', amountMinor: 1000 }] });
+    await db.pos_orders.insert(refused);
+    const id = await reopenRefusedOrder(refused.id, { orders: db.pos_orders, drafts: db.pos_drafts, sessions, capabilities, taxContext }, { withoutCoupons: true });
+    const first = renderSale(options);
+    await act(async () => { expect(await first.result.current.resume(id)).toBeNull(); });
+    expect(first.result.current.order).toMatchObject({ id: refused.id, balanceDueMinor: 500 });
+    expect(refused.saleId).not.toBe(id);
+    act(() => { first.result.current.startTender('cash'); });
+    act(() => { expect(first.result.current.addTender({ method: 'cash', amountMinor: 500 })).toEqual(expect.any(String)); });
+    const newCash = { method: 'cash', amountMinor: 500, sessionId };
+    await waitFor(async () => {
+      const saved = await data(id);
+      expect(liveRecord(saved)).toMatchObject({ sessionId, registerId });
+      expect(JSON.parse(saved).payments.filter((leg: Payment) => !leg.reopened)).toMatchObject([newCash]);
+    });
+    first.unmount();
+
+    const second = renderSale(options).result;
+    await waitFor(async () => {
+      if (second.current.order.id === id && second.current.restored) {
+        expect(second.current.order.payments.filter(leg => !leg.reopened)).toMatchObject([newCash]);
+      } else {
+        expect(await summaries()).toContainEqual(expect.objectContaining({ id, unfinished: expect.objectContaining({ sessionId }) }));
+      }
+    });
+    expect(entries.map(entry => entry.data?.context)).not.toContainEqual(expect.objectContaining({ type: 'register.sale-restored', orderId: id, outcome: 'stored' }));
+    expect((await data(id)) !== undefined || second.current.order.id === id).toBe(true);
+
+    const orders = await readFresh<PosOrder>(db.pos_orders, { selector: { sessionId } });
+    const drafts = await readFresh<{ id: string; data: string }>(db.pos_drafts, { selector: {} });
+    const view = second.current.registerView();
+    const counted = countEachSaleOnce({ sessionId, orders, drafts, currency: 'EUR', liveSaleId: view.saleId, liveLegs: view.takenLegs, liveRoundings: view.cashRoundings });
+    const stored = paymentLedgerRows(orders), extra = [...parkedLedgerRows(counted.drafts), ...liveLedgerRows(counted.liveLegs)];
+    const expected = deriveExpected({ session: { id: sessionId, countedFloatMinor: 0 }, movements: [], ledgerRowsBySession: [...stored, ...extra] });
+    expect({ stored: stored.map(row => row.amountMinor), extra: extra.map(row => row.amountMinor), cash: expected.cash })
+      .toEqual({ stored: [1000], extra: [500], cash: 1500 });
   });
 });
