@@ -39,6 +39,6 @@ test.describe('A closing line keypad', () => {
     await page.keyboard.press('Escape');
     await page.mouse.click(at.x + at.width / 2, at.y + at.height / 2);
 
-    await expect(page.getByText('Price for Shirt', { exact: true })).toBeVisible();
+    await expect(page.getByRole('dialog', { name: 'Price for Shirt' })).toBeVisible();
   });
 });
