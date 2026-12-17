@@ -209,4 +209,16 @@ describe('useStoreOrderColumns', () => {
     expect(screen.getByTestId('order-table-row-c').querySelector('[data-class*="rounded-full"]')).not.toBeNull();
     expect(screen.getByTestId('order-table-row-n').querySelector('[data-class*="rounded-full"]')).toBeNull();
   });
+
+  it('(s16) customer and cashier pills hold one truncated line', () => {
+    const customerName = 'Alexandra Elizabeth Montgomery-Wellington Bennett';
+    const cashierName = 'Christopher Sebastian Fitzgerald-Harrington Walsh';
+    render(<Table options={{ visible: ['customer', 'cashier'], cashierLabel: () => cashierName }}
+      items={[order({ id: 'a', customer: { id: 'cus_9', name: customerName }, cashierId: 'u1' })]} />);
+    for (const name of [customerName, cashierName]) {
+      const style = getComputedStyle(screen.getByText(name));
+      expect(style.textOverflow).toBe('ellipsis');
+      expect(style.whiteSpace).toBe('nowrap');
+    }
+  });
 });
