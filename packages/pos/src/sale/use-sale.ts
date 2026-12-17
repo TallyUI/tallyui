@@ -80,12 +80,12 @@ export const SERVER_AMOUNT_OVER = "The store took more on a card payment than th
 export const RESTART_AMOUNT_NOT_RECORDED = "The store has this card payment at a different amount, but the till couldn't record that, so it still shows the old amount. Check the payment again.";
 export const RESTART_REVERSAL_NOT_RECORDED = "The card payment was declined, but the till couldn't record that, so it still shows as paid. Try again.";
 const noRestartLegs: RestartLegs = { recheck: [], unknown: [] };
-function restartLegsOf(payments: readonly Payment[], listed: RestartLegs | undefined, lookup: boolean): RestartLegs {
+function restartLegsOf(payments: readonly Payment[], listed: RestartLegs | undefined, lookup: boolean, kept?: RestartLegs): RestartLegs {
   const recheck = new Set<string>(), unknown = new Set<string>();
   for (const leg of payments) {
     if (leg.captureMode !== 'server' || leg.locked || leg.reopened || leg.partial) continue;
     if (legStatus(leg) === 'captured' && (leg.paymentIntentId || (lookup && isUuid(leg.id))) && (!listed || listed.recheck.includes(leg.id))) recheck.add(leg.id);
-    if (legStatus(leg) === 'pending' && (leg.paymentIntentId ? lookup && listed?.unknown.includes(leg.id) : !listed || listed.unknown.includes(leg.id))) unknown.add(leg.id);
+    if (legStatus(leg) === 'pending' && (leg.paymentIntentId ? lookup && !!(listed ?? kept)?.unknown.includes(leg.id) : !listed || listed.unknown.includes(leg.id))) unknown.add(leg.id);
   }
   return { recheck: [...recheck], unknown: [...unknown] };
 }
@@ -1637,7 +1637,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
           notFound.current.add(legId); bumpRestart(count => count + 1);
           return { ...base, failureReason: 'not_found' };
         }
-        if (unknown && (held.paymentIntentId || failure.paymentIntentId)) {
+        if (unknown && !held.paymentIntentId && failure.paymentIntentId) {
           restart.current = { ...restart.current, unknown: restart.current.unknown.filter(id => id !== legId) };
           bumpRestart(count => count + 1);
         }
@@ -2194,7 +2194,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         }
         resetSale(null, builder, restoredTax);
         if (builderNow.current === builder) {
-          restart.current = restartLegsOf(builder.getSnapshot().payments, liveRecord(data) || 'unfinished' in saved ? undefined : saved.restart ?? noRestartLegs, !!opts.restartLookup);
+          restart.current = restartLegsOf(builder.getSnapshot().payments, liveRecord(data) || 'unfinished' in saved ? undefined : saved.restart ?? noRestartLegs, !!opts.restartLookup, saved.restart);
           lookUp = builder;
           applied.current = kept;
           resumedLegIds.current = (source.payments ?? []).filter(isLiveLeg).map((p) => p.id);

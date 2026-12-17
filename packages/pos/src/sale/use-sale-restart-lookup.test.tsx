@@ -7,7 +7,7 @@ import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
 import { paymentMethodOf } from '@tallyui/core';
 import type { LogEntry } from '../logging';
 import { createOrderBuilder, type Payment } from '../order';
-import { orderDraftSchema, writeOrderDraft } from '../order/order-drafts';
+import { orderDraftSchema, type RestartLegs, writeOrderDraft } from '../order/order-drafts';
 import { createPaymentDriverRegistry, PAYMENT_STATE_UNKNOWN, PaymentStateUnknownError, type CollectResult, type PaymentDriver } from '../payment-driver';
 import { posOrderCollection, uuidv7 } from '../pos-order';
 import { closingByRegister } from '../register/closing';
@@ -45,16 +45,16 @@ afterEach(async () => {
   cleanup(); await db.remove();
 });
 
-async function seed(legs: Payment[], price: number) {
+async function seed(legs: Payment[], price: number, restart?: RestartLegs) {
   const builder = createOrderBuilder({ currency: 'EUR', taxContext });
   builder.addLine({ custom: true, productId: 'custom:item', name: 'Item', taxStatus: 'none', unitPrice: { amount: price, currency: 'EUR' } });
   for (const leg of legs) builder.addPayment(leg);
   const order = builder.getSnapshot();
-  await writeOrderDraft(db.pos_drafts, order, undefined, { live: { sessionId: 's1', registerId, at } });
+  await writeOrderDraft(db.pos_drafts, order, undefined, { restart, live: { sessionId: 's1', registerId, at } });
   return order.id;
 }
-async function restored(legs = [pending()], options: { price?: number; option?: boolean; capability?: boolean; sessions?: RegisterSessionCollection } = {}) {
-  const id = legs[0].id, orderId = await seed(legs, options.price ?? 1000);
+async function restored(legs = [pending()], options: { price?: number; option?: boolean; capability?: boolean; sessions?: RegisterSessionCollection; restart?: RestartLegs } = {}) {
+  const id = legs[0].id, orderId = await seed(legs, options.price ?? 1000, options.restart);
   const driver: PaymentDriver = {
     provider: 'stripe_terminal', captureModes: ['server'], capabilities: { discovery: 'harness', cancel: 'app', refund: false, ...(options.capability !== false && { lookup: true }) },
     availability: () => ({ available: true }), status$: { get: () => ({ connection: 'disconnected', reader: null }), subscribe: () => () => {} }, collect: vi.fn(), settle,
@@ -397,5 +397,43 @@ it('R34: without restart lookup, an unknown answer after parking keeps the payme
   await act(async () => { expect(await result.current.park()).toBeNull(); });
   rejectLookup(new PaymentStateUnknownError('pi_1'));
   expect(await reply).toMatchObject({ outcome: 'held', failureReason: PAYMENT_STATE_UNKNOWN });
+  expect(facts()).toEqual([]);
+});
+
+it('R35: an unknown answer on the retry keeps the leg listed', async () => {
+  settle.mockResolvedValue(answer('captured', 800));
+  registerFactsLogger.addSink({ id: 'restart-lookup', levels: ['warn'], write: () => { throw new Error('sink down'); } });
+  const { id, result, leg, reply, check } = await restored();
+  expect(await reply()).toMatchObject({ outcome: 'unrecorded', failureReason: 'fact_unrecorded' });
+  expect(leg()).toMatchObject({ status: 'pending', amountMinor: 1000, paymentIntentId: 'pi_9' });
+  expect(result.current.restartLegs.unknown).toEqual([id]);
+  settle.mockRejectedValueOnce(new PaymentStateUnknownError('pi_9'));
+  expect(await check()).toMatchObject({ failureReason: PAYMENT_STATE_UNKNOWN });
+  expect(result.current.restartLegs.unknown).toEqual([id]);
+  registerFactsLogger.removeSink('restart-lookup');
+  registerFactsLogger.addSink({ id: 'restart-lookup', levels: ['warn'], write: entry => entries.push(entry) });
+  settle.mockResolvedValue(answer('captured', 800));
+  expect(await check()).toMatchObject({ outcome: 'captured' });
+  expect(leg()).toMatchObject({ status: 'captured', amountMinor: 800 });
+  expect(leg().partial).toBeUndefined(); expect(result.current.order.balanceDueMinor).toBe(200);
+  expect(facts()).toMatchObject([{ type: changed, oldAmountMinor: 1000, serverAmountMinor: 800 }]);
+});
+
+it('R36: restore looks up a listed pending leg with an intent once', async () => {
+  const card = { ...pending(), paymentIntentId: 'pi_9' };
+  settle.mockResolvedValue(answer('captured', 800));
+  const { result, leg, reply } = await restored([card], { restart: { recheck: [], unknown: [card.id] } });
+  expect(await reply()).toMatchObject({ outcome: 'captured' });
+  expect(settle).toHaveBeenCalledTimes(1);
+  expect(leg()).toMatchObject({ status: 'captured', amountMinor: 800 });
+  expect(leg().partial).toBeUndefined(); expect(result.current.order.balanceDueMinor).toBe(200);
+  expect(facts()).toMatchObject([{ type: changed, oldAmountMinor: 1000, serverAmountMinor: 800 }]);
+});
+
+it.each(['without a saved list', 'without the lookup option'])('R37: restore leaves a pending leg with an intent unlisted %s', async reason => {
+  const card = { ...pending(), paymentIntentId: 'pi_9' };
+  const { result } = await restored([card], reason === 'without a saved list' ? {} : { option: false, restart: { recheck: [], unknown: [card.id] } });
+  expect(settle).not.toHaveBeenCalled();
+  expect(result.current.restartLegs.unknown).toEqual([]);
   expect(facts()).toEqual([]);
 });
