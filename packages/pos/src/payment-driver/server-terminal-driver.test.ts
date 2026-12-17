@@ -98,6 +98,18 @@ describe('createServerTerminalDriver', () => {
     expect(onIntent).toHaveBeenCalledTimes(withHook ? 1 : 0);
   });
 
+  it.each([false, true])('R4c: preserves the declined post-cancel status when reporting a new intent (throws: %s)', async throwsOnNewIntent => {
+    const onIntent = vi.fn((paymentIntentId: string) => {
+      if (throwsOnNewIntent && paymentIntentId === 'pi_2') throw offline;
+    });
+    client.collect.mockResolvedValueOnce(pending);
+    client.status.mockResolvedValueOnce(invalidPayload).mockResolvedValueOnce({ ...declined, paymentIntentId: 'pi_2' });
+    client.cancel.mockResolvedValueOnce(pending);
+    await expect(driver.collect({ ...input, onIntent })).resolves.toStrictEqual({ ...declinedResult, providerRefs: { paymentIntentId: 'pi_2' } });
+    expectCalls(collectCall, statusCall, cancelCall, statusCall);
+    expect(onIntent.mock.calls).toEqual([['pi_1'], ['pi_2']]);
+  });
+
   it('R5: settle and void do not reuse the collect callback', async () => {
     const onIntent = vi.fn();
     client.collect.mockResolvedValueOnce(authorized);
