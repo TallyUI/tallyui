@@ -222,6 +222,7 @@ function taxInput(customer: CustomerSummary | null, addresses?: SaleAddresses): 
 }
 // The start of the message addOne sets when a terminal reference is dropped; a later tender change keeps it.
 const REFERENCE_DROPPED = "The terminal's payment reference couldn't be kept";
+const RESUME_SCREEN_CLOSED = 'The sale screen closed while the sale was being resumed; resume it again';
 // A paid draft's code in `applied`, kept as parked with no `find` at resume: never passed to codes.apply; a re-price replaces it.
 const KEPT = Symbol('kept coupon');
 /** U3 (b): sale ids held by mounted useSale hooks in this tab (single instance), each with its holder count. */
@@ -356,6 +357,11 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   // The live builder, which every mutator reads (#301): newSale() sets it before setBuilder(next) renders, so a
   // call from an older render never reaches a discarded builder. The state only moves the `order` subscription.
   const builderNow = useRef(rendered);
+  const unmounted = useRef(false);
+  useEffect(() => {
+    unmounted.current = false;
+    return () => { unmounted.current = true; };
+  }, []);
   const paidBackOn = useRef<OrderBuilder | null>(null);
   const goneChecked = useRef<{ builder: OrderBuilder; variantGone: (productId: string, variantId?: string) => boolean } | null>(null);
   const applied = useRef(new Map<string, unknown>());
@@ -2177,9 +2183,8 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
             if (reason !== null) messages.push(`Coupon ${code} was removed: ${reason}.`);
           }
         }
-        await doc.remove();
+        if (unmounted.current) return RESUME_SCREEN_CLOSED;
         if (builderNow.current !== live || live.getSnapshot() !== liveSnapshot) {
-          await writeOrderDraft(opts.drafts, saved);
           return 'The sale changed while it was being resumed; resume it again';
         }
         resetSale(null, builder, restoredTax);
@@ -2193,6 +2198,17 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
           if (keep) { keptCoupons.current = (source.exemptedFrom ?? source).coupons; keptLegIds.current = source.payments.filter(isLiveLeg).map((p) => p.id); }
           appliedWith.current = kept.size ? codes : null;
           generation.current++;
+        }
+        const stored = doc.toJSON();
+        try { await doc.remove(); }
+        catch (error) {
+          if (builderNow.current === builder) { resetSale(); lookUp = undefined; }
+          throw error;
+        }
+        if (unmounted.current) {
+          await opts.drafts.upsert(stored);
+          lookUp = undefined;
+          return RESUME_SCREEN_CLOSED;
         }
         if (messages.length) setError(messages.join(' '));
         return null;
