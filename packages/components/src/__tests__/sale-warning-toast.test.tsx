@@ -122,4 +122,12 @@ describe('SaleWarningToast', () => {
     expect(classes(screen.getByText('Shirt · Blue will be backordered'))).toContain('text-warning-text');
     expect(card.querySelector('[data-class~="bg-warning/15"]')).toBeNull();
   });
+
+  it('(m) the warning glyph is decorative: it sits inside aria-hidden and the toast reads only its title', () => {
+    firstWarning();
+    const svg = screen.getByTestId('sale-warning-toast').querySelector('svg');
+    expect(svg).not.toBeNull();
+    expect(svg?.closest('[aria-hidden="true"]')).toBeTruthy();
+    expect(screen.getByTestId('sale-warning-toast').textContent).toContain('Shirt · Blue will be backordered');
+  });
 });
