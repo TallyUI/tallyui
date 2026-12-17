@@ -91,6 +91,16 @@ it('DC4: the Categories crumb goes to the category tiles and closes the drill', 
   expect(screen.queryByTestId('variations-parent-tile')).toBeNull();
 });
 
+it('DC4b: from All products, the Categories crumb closes the drill too', () => {
+  drill('all');
+  press('products-breadcrumb-root');
+  expect(screen.getByTestId('category-browse')).toBeTruthy();
+  expect(screen.queryByTestId('products-breadcrumb')).toBeNull();
+  press('category-tile-all');
+  expect(screen.getByTestId('product-tile-Tee')).toBeTruthy();
+  expect(screen.queryByTestId('variations-parent-tile')).toBeNull();
+});
+
 it('DC5: at a phone window only the category crumb shows', () => {
   Object.assign(dimensions, { width: 390, height: 844 });
   drill('7');
