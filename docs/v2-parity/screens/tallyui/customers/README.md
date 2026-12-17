@@ -46,8 +46,8 @@ loads unasked and the third page waits for a scroll (`e2e/web/customers-fill.spe
 - Both billing columns show the whole address on several lines, shaped by its country with
   `localized-address-format`, the country code last.
 - Both draw "Showing 10 of N" at the right under the card. v2's caption ends with a sync button; TallyUI's has none
-  (a separate issue: it needs a new icon in all three icon sets). v2's caption sits clear of the screen's bottom edge
-  with its own bottom gutter; TallyUI's sits right on it.
+  (a separate issue: it needs a new icon in all three icon sets). Both captions sit clear of the screen's bottom edge
+  with v2's 12 px gutter below them.
 - v2's Add customer is an icon button in the header bar beside the settings and notification icons; TallyUI's is a
   filled text button before the search field.
 - v2's search has a magnifier icon and stops at about half the width; TallyUI's has no icon and fills the row.

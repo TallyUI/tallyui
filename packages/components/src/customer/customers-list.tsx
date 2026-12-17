@@ -158,7 +158,7 @@ export function CustomersList({ customers, query, onQueryChange, onOpen, onEndRe
         action={{ label: t('customers.clear_search'), onPress: () => onQueryChange(''), testID: `${testID}-clear-search` }} /> : null}
     </ScrollView>
     </View>
-    {/* v2's caption under the card (Text variant="key"), its text in line with the cells' (the card's 8 + the cell's 12). */}
-    {customers.length > 0 ? <Text testID={`${testID}-count`} className="px-5 py-1 text-right text-sm text-muted-foreground">{count}</Text> : null}
+    {/* v2's caption (Text variant="key") lines up with the cells (card's 8 + cell's 12) and keeps a 12 px page gutter below it (CaptionRowInset's pb-gutter), clear of the bottom edge. */}
+    {customers.length > 0 ? <Text testID={`${testID}-count`} className="px-5 pt-1 pb-3 text-right text-sm text-muted-foreground">{count}</Text> : null}
   </View>;
 }

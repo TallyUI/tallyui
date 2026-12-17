@@ -318,4 +318,12 @@ describe('CustomersList card and caption', () => {
     expect(card.contains(screen.getByTestId('customers-list-scroll'))).toBe(true);
     expect(card.compareDocumentPosition(count()!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
+
+  it('C7: the caption keeps v2\'s 12 px bottom gutter (pb-3) clear of the screen edge, 4 px above it', () => {
+    render(<CustomersList {...props({ customers: ten, total: 25 })} />);
+    const classes = renderedClassName(count()!)!.split(/\s+/);
+    expect(classes).toContain('pb-3');
+    expect(classes).toContain('pt-1');
+    expect(classes).not.toContain('py-1');
+  });
 });
