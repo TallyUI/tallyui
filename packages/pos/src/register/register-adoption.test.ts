@@ -167,6 +167,47 @@ describe('adoptRegisterResults', () => {
     expect(transition).toMatchObject({ syncStatus: 'rejected', error: { code: 'register_session_abandoned' } });
   });
 
+  const halfDoneAbandon = async () => {
+    const session = await open();
+    const movement = await recordMovement(db.register_sessions, db.cash_movements, db.closures,
+      { sessionId: session.id, type: 'paid_out', amountMinor: 700, reason: 'Milk', actor: '7' });
+    await conflict(session.id);
+    await (await db.register_commands.findOne(`movement.record:${movement.id}`).exec(true)).incrementalPatch({
+      syncStatus: 'rejected', error: { code: 'register_session_abandoned', message: 'The cashier chose another register.' },
+    });
+    return session;
+  };
+
+  it('adoption leaves a pending take-over alone after a half-done abandon (#2494)', async () => {
+    const session = await halfDoneAbandon();
+    await takeOver(session.id);
+    const before = await stored(session.id);
+    const rows = await readFresh(db.register_commands, { selector: {} });
+    await adopt();
+    expect(await stored(session.id)).toStrictEqual(before);
+    expect(await readFresh(db.register_commands, { selector: {} })).toStrictEqual(rows);
+    expect(before.status).toBe('conflict');
+    expect((await command(session.id)).toJSON()).toMatchObject({ syncStatus: 'pending', payload: { supersedes: 'other' } });
+  });
+
+  it('an applied take-over after a half-done abandon opens the session instead of abandoning it (#2494)', async () => {
+    const session = await halfDoneAbandon();
+    await takeOver(session.id);
+    await (await command(session.id)).incrementalPatch({ syncStatus: 'applied' });
+    await adopt();
+    expect((await stored(session.id)).status).toBe('open');
+    expect((await command(session.id)).syncStatus).toBe('applied');
+  });
+
+  it('a half-done abandon whose open was itself rejected as abandoned is still finished (#2494)', async () => {
+    const session = await halfDoneAbandon();
+    await (await command(session.id)).incrementalPatch({
+      syncStatus: 'rejected', error: { code: 'register_session_abandoned', message: 'The cashier chose another register.' },
+    });
+    await adopt();
+    expect((await stored(session.id)).status).toBe('abandoned');
+  });
+
   it('an abandoned session stays abandoned over its refused open', async () => {
     const s = await open();
     await conflict(s.id);

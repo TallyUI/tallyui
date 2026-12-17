@@ -108,6 +108,7 @@ type SessionTarget = { commands: RegisterCommandCollection; sessions: RegisterSe
  * Applied resumes record the store session (`session.id`) in a missing server_session_id or one holding the row's own id; refused opens make open/counting sessions conflict.
  * Superseded rejections make open/counting sessions terminal; a conflict session leaves only by an applied open or abandon (ADR-078 decision 9); terminal/unknown states stay untouched.
  * Applied conflict opens restore the latest transition's counting state, otherwise open; pending rows do nothing.
+ * Adoption finishes a half-done abandon only when the session's open row is neither pending nor applied (a take-over, #2494).
  * Given `host` and `storeKey`, applied rows also raise the register's counters to the store's (#651, `adoptStoreCounters`; refunds only from answers at the highest closure number among them),
  * and given `closures` too, a closure refused for its number is renumbered once and requeued (#655, `renumberRefused`).
  * Given `closures`, applied closure answers then set the register's perpetual refunds to the store's (`settleStoreRefunds`) when nothing of this till's is unsent.
@@ -126,8 +127,12 @@ export async function adoptRegisterResults({ commands, sessions, registerId, hos
     for (const session of rows) {
       if (session.status === 'conflict' && answers.some((answer) => answer.payload.sessionId === session.id
         && answer.syncStatus === 'rejected' && answer.error?.code === 'register_session_abandoned')) {
-        await finishAbandon({ commands, sessions, sessionId: session.id });
-        continue;
+        const open = await commands.findOne(`session.open:${session.id}`).exec();
+        // #2494: mirror abandonSession's REGISTER_TAKEOVER_PENDING check and preserve an already applied take-over.
+        if (open?.syncStatus !== 'pending' && open?.syncStatus !== 'applied') {
+          await finishAbandon({ commands, sessions, sessionId: session.id });
+          continue;
+        }
       }
       const latest = transitions.find(({ payload }) => payload.sessionId === session.id);
       const modify = (doc: RegisterSession): RegisterSession => {
