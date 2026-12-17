@@ -188,8 +188,8 @@ test('(E5) the Coupon key column is 128 px and the picker starts after it and th
     return { label: box(key), picker: box(dialog.querySelector('[data-testid="add-coupon-combobox"]')!) };
   });
   expect(Math.abs(label.width - 128)).toBeLessThanOrEqual(1);
-  // The row is gap-2: 8 px between the key column and the picker.
-  expect(Math.abs(picker.left - (label.right + 8))).toBeLessThanOrEqual(1);
+  // The row is gap-3: 12 px between the key column and the picker.
+  expect(Math.abs(picker.left - (label.right + 12))).toBeLessThanOrEqual(1);
 });
 
 test('(E6) the coupon trigger ends with a chevron', async ({ page }) => {
@@ -224,6 +224,71 @@ test('(E7) the footer sits at the bottom of the sheet under a rule, on both tabs
 test('(E8) the Coupon tab shows v2\'s New coupon (+) button', async ({ page }) => {
   await couponTab(page);
   await expect(page.getByTestId('add-coupon-new')).toBeVisible();
+});
+
+test('(E9) the sheet is white in light mode', async ({ page }) => {
+  await couponTab(page);
+  await expect(page.getByTestId('add-discount-dialog')).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+});
+
+test('(E10) the segments align with the title and leave 24 px above the Coupon row', async ({ page }) => {
+  await couponTab(page);
+  const { offset, gap } = await page.getByTestId('add-discount-dialog').evaluate(dialog => {
+    const segment = dialog.querySelector('[data-testid="add-discount-kind-coupon"]')!;
+    const group = segment.parentElement!.getBoundingClientRect();
+    const leaves = [...dialog.querySelectorAll('*')].filter(node => node.childElementCount === 0);
+    const title = leaves.find(node => node.textContent === 'Add Discount' && !node.closest('[data-testid="add-discount-submit"]'))!;
+    const key = leaves.find(node => node.textContent === 'Coupon' && !segment.contains(node))!;
+    return { offset: group.left - title.getBoundingClientRect().left, gap: key.parentElement!.getBoundingClientRect().top - group.bottom };
+  });
+  expect(Math.abs(offset)).toBeLessThanOrEqual(1);
+  expect(Math.abs(gap - 24)).toBeLessThanOrEqual(1);
+});
+
+test('(E11) both footer rules span the sheet', async ({ page }) => {
+  await page.getByTestId('open-add-discount').click();
+  const width = await page.getByTestId('add-discount-dialog').evaluate(dialog => dialog.clientWidth);
+  for (const submit of ['add-discount-submit', 'add-coupon-submit']) {
+    if (submit === 'add-coupon-submit') await page.getByTestId('add-discount-kind-coupon').click();
+    const footerWidth = await page.getByTestId(submit).evaluate(node => node.parentElement!.getBoundingClientRect().width);
+    expect(Math.abs(footerWidth - width)).toBeLessThanOrEqual(1);
+  }
+});
+
+test('(E12) the close X is level with the title', async ({ page }) => {
+  await couponTab(page);
+  const dialog = page.getByTestId('add-discount-dialog');
+  const title = (await dialog.getByText('Add Discount', { exact: true }).boundingBox())!;
+  const close = (await dialog.getByTestId('add-discount-dialog-close').boundingBox())!;
+  expect(Math.abs((close.y + close.height / 2) - (title.y + title.height / 2))).toBeLessThanOrEqual(2);
+});
+
+test('(E13) Apply switches from opaque pale blue to primary after picking a coupon (light)', async ({ page }) => {
+  await couponTab(page);
+  const submit = page.getByTestId('add-coupon-submit');
+  await expect(submit).toHaveCSS('background-color', 'rgb(217, 234, 255)');
+  await expect(submit).toHaveCSS('opacity', '1');
+  await page.getByTestId('add-coupon-combobox').click();
+  await page.getByTestId('add-coupon-option-SUMMER10').click();
+  await expect(submit).toHaveCSS('background-color', 'rgb(91, 94, 240)');
+});
+
+test('(E14) the New coupon plus has a muted stroke (light)', async ({ page }) => {
+  await couponTab(page);
+  const icon = page.getByTestId('add-coupon-new').locator('svg').first();
+  expect(await icon.evaluate(svg => getComputedStyle(svg).stroke)).toBe('rgb(101, 108, 121)');
+});
+
+test('(E15) the Quick discount field starts 12 px after its 128 px Amount key', async ({ page }) => {
+  await page.getByTestId('open-add-discount').click();
+  const { width, gap } = await page.getByTestId('add-discount-dialog').evaluate(dialog => {
+    const key = [...dialog.querySelectorAll('*')].find(node => node.childElementCount === 0 && node.textContent === 'Amount'
+      && !node.closest('button, [role="button"]'))!.getBoundingClientRect();
+    const field = dialog.querySelector('[data-testid="discount-amount-input"]')!.getBoundingClientRect();
+    return { width: key.width, gap: field.left - key.right };
+  });
+  expect(Math.abs(width - 128)).toBeLessThanOrEqual(1);
+  expect(Math.abs(gap - 12)).toBeLessThanOrEqual(1);
 });
 
 test('(shots) the empty Coupon tab, light and dark', async ({ page }) => {

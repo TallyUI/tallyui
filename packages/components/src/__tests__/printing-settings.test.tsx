@@ -105,17 +105,28 @@ describe('PrintingSettings', () => {
   it('with only the Print Dialog, shows the empty state and a primary Add Printer', () => {
     const { onAdd } = show({ printers: [dialog] });
     expect(text('printers-empty-state')).toContain('No printers configured');
+    const emptyIcon = screen.getByTestId('printers-empty-icon');
+    expect(screen.getByTestId('printers-empty-state').contains(emptyIcon)).toBe(true);
+    expect(emptyIcon.compareDocumentPosition(screen.getByText('No printers configured')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.getByText(/You can always use the Print Dialog without one\./)).toBeTruthy();
     expect(screen.queryByTestId('printer-row-dialog')).toBeNull();
     expect(variantClass('printing-add-printer-button')).toContain('bg-primary');
     expect(variantClass('printing-add-printer-button')).not.toContain('border-input');
-    fireEvent.click(screen.getByTestId('printing-add-printer-button'));
+    const addButton = screen.getByTestId('printing-add-printer-button');
+    const addIcon = screen.getByTestId('printing-add-printer-icon');
+    expect(addButton.contains(addIcon)).toBe(true);
+    expect(addIcon.compareDocumentPosition(screen.getByText('Add Printer')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(variantClass('printing-add-printer-icon')).toContain('text-primary-foreground');
+    fireEvent.click(addButton);
     expect(onAdd).toHaveBeenCalledTimes(1);
   });
 
   it('with a hardware printer, Add Printer is outline', () => {
     show({ printers: [dialog, bluetooth] });
     expect(screen.queryByTestId('printers-empty-state')).toBeNull();
+    expect(screen.queryByTestId('printers-empty-icon')).toBeNull();
+    expect(variantClass('printing-add-printer-icon')).toContain('text-foreground');
+    expect(variantClass('printing-add-printer-icon')).not.toContain('text-primary-foreground');
     expect(screen.getByTestId('printer-row-dialog')).toBeTruthy();
     expect(variantClass('printing-add-printer-button')).toContain('border-input');
     expect(variantClass('printing-add-printer-button')).not.toContain('bg-primary');
@@ -208,6 +219,28 @@ describe('PrintingSettings report and help link', () => {
     const add = screen.getByTestId('printing-add-printer-button');
     const help = screen.getByTestId('printing-having-trouble');
     expect(add.compareDocumentPosition(help) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('P7: the empty state shows the printer guide link with onOpenHelp', () => {
+    const onOpenHelp = vi.fn();
+    show({ printers: [dialog], onOpenHelp });
+    const guide = screen.getByRole('link', { name: 'Open the printer guide' });
+    expect(guide).toBe(screen.getByTestId('printers-empty-guide-link'));
+    expect(screen.getByTestId('printers-empty-state').contains(guide)).toBe(true);
+    fireEvent.click(guide);
+    expect(onOpenHelp).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('link', { name: 'Having trouble?' })).toBeTruthy();
+  });
+
+  it('P8: no guide link without onOpenHelp, with hardware printers, or while loading', () => {
+    show({ printers: [dialog] });
+    expect(screen.queryByTestId('printers-empty-guide-link')).toBeNull();
+    cleanup();
+    show({ onOpenHelp: vi.fn() });
+    expect(screen.queryByTestId('printers-empty-guide-link')).toBeNull();
+    cleanup();
+    show({ printers: [dialog], loading: true, onOpenHelp: vi.fn() });
+    expect(screen.queryByTestId('printers-empty-guide-link')).toBeNull();
   });
 });
 

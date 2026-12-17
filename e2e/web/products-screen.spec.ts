@@ -61,3 +61,14 @@ test('T6: screenshots in the default state, light and dark', async ({ page }) =>
   await expectRows(page, ['beanie', 'gift-card', 'mug', 'tee']);
   await page.screenshot({ path: `${dir}/tallyui-dark.jpg`, type: 'jpeg', quality: 70 });
 });
+
+test('T7: the table sits in a bordered card with Showing under it', async ({ page }) => {
+  const card = page.getByTestId('products-card');
+  await expect(card).toBeVisible();
+  await expect(card.getByTestId('product-row-beanie')).toHaveCount(1);
+  await expect(card.getByTestId('products-showing')).toHaveCount(0);
+  await expect(card).toHaveCSS('border-top-width', '1px');
+  const cardBox = await card.boundingBox();
+  const showingBox = await page.getByTestId('products-showing').boundingBox();
+  expect(showingBox!.y).toBeGreaterThanOrEqual(cardBox!.y + cardBox!.height - 1);
+});

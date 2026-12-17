@@ -54,7 +54,8 @@ function Table() {
         <ProductFilterBar value={filters} onChange={setFilters} chips={['inStock', 'onSale', 'category']}
           terms={{ category: { options: categories, value: category, onChange: setCategory } }} />
       </View>
-      <View className="flex-1">
+      {/* v2's Products table sits in a bordered card, as in CustomersList. */}
+      <View testID="products-card" className="mx-3 flex-1 overflow-hidden rounded-lg border border-border bg-card">
         <ProductTable items={shown} columns={columns} resizableColumns />
       </View>
       <Text testID="products-showing" className="self-end p-3 text-sm text-muted-foreground">

@@ -1,5 +1,46 @@
 # @tallyui/pos
 
+## 6.44.0
+
+### Minor Changes
+
+- 1841df3: Restored card payments are checked with the store (#2466, second part, pos).
+
+  - **Lookup.** The new `useSale` option `restartLookup: { drivers, methods }` works with a driver that declares `capabilities.lookup`. The server terminal driver declares it when its client has `find`.
+    - A restored pending card leg with no payment intent is looked up once when `resume()` ends, and again on each Check payment.
+    - The answer is recorded intent first, then the store's amount, then the status.
+    - The Release for "no charge found" opens only after the store cannot find the payment. Until then `voidRefusal` returns `restart_lookup_first`.
+  - **Amount.** A recheck that returns a different amount writes the new register fact `restart-leg-amount-changed` first, then sets the leg to the store's amount.
+  - **Over-capture.** When the store took more than the cash tendered can give back as change, `complete()` refuses with `SERVER_AMOUNT_OVER`. `releaseUncheckedLeg(id, { serverAmountDiffers: true })` then records a captured release and voids the leg locally. Ordinary cash change is unchanged.
+  - **Captured legs with no intent.** A captured UUID leg with no intent now needs a recheck. If the store cannot find it, it is released with `{ storeCannotFind: true }`.
+  - **New API.**
+    - `restartRelease(id)` tells the UI which Release a leg takes.
+    - New exports: `RESTART_LOOKUP_FIRST`, `SERVER_AMOUNT_OVER` and `RESTART_AMOUNT_NOT_RECORDED`.
+  - **Collect fix.** `collectTerminalLeg` now records a server intent before refusing an invalid amount.
+  - **Hosts that do not pass `restartLookup`** keep today's Release.
+
+- d14c50e: After a restart, the payment screen offers Check payment or Release according to what the store confirmed.
+  The new `restartAmountChange(id)` getter lets the cart and payment screen show the till and store amounts together.
+- 16798e5: Server terminal lookup by clientPaymentId (#2466, first part). `ServerTerminalClient` gains an optional `find(clientPaymentId)`, and an ok `ServerTerminalAnswer` may carry the server's `amountMinor`. When a held server card leg has no payment intent (the till went down between sending collect and the first answer) and the app's client has `find`, the server terminal driver's `settle` reads the payment through it once; without `find` nothing changes. A `find` answer of `unknown_payment` sets `notFound` on `PaymentStateUnknownError` only when the leg id's UUIDv7 time is at least 60 s old when the answer arrives, so a collect the server is still processing is never read as no payment. A captured result reports the server's amount when the answer carries one; `settleTerminalLeg` records an intent learned this way before it bars capture. The restore lookup, the Release gating and the amount fact follow in the next part.
+
+### Patch Changes
+
+- b64fecb: A change to the tax settings, currency or default customer no longer resets the sale while a parked sale is being resumed, parked or switched. If the cart is still idle once the move finishes, the new sale starts then (#2509).
+- 328a42c: `resume()` no longer loses a parked sale when the sale screen closes mid-resume (#2496).
+
+  - **Hold, then remove.** The hook now holds the restored sale first and removes the parked draft after that.
+  - **Screen closed before the remove.** Nothing is removed, and `resume()` resolves to "The sale screen closed while the sale was being resumed; resume it again".
+  - **Screen closed during the remove.** The draft is put back exactly as read, and `resume()` resolves to the same refusal.
+  - **The remove fails.** The hook lets go of the held sale and rethrows the remove error, so the draft can be resumed again.
+  - **A second safeguard.** Since every sale action now refuses during the move (below), the held sale can't change while its draft is removed. If it did change anyway, the hook would write the change to the draft before letting the sale go. If that write also failed, the hook would keep the sale in memory.
+  - **The current sale changed before the draft was held.** The draft is now left untouched. Before, it was removed and written again.
+  - **Every sale action refuses while a draft moves (#2507).** While `park()`, `resume()` or `switchSale()` is in flight, every action that changes the sale changes nothing and reports `SALE_SAVING`. This covers line and total edits, tenders, voids and releases, `complete()`, `newSale()`, `continueSale()`, `openStoreOrder()`, and a second `park`, `resume` or `switch`. Autosave and the restore lookup carry on as before.
+  - **A switch runs the restore lookup.** `switchSale()` into a draft with an unchecked card leg now runs the automatic restart lookup, as `resume()` does. Before, the lookup was refused because the switch still held its move.
+  - **No parking during a reader collect.** While the sale's own `collectTerminalLeg` is waiting on the reader, `park()` resolves to "Finish or cancel the payment before parking the sale" and writes no draft, even if the host has left the tender. Before, the sale could be parked with the card leg pending; a capture then came back `unrecorded`, and the resumed leg could not be checked.
+
+- Updated dependencies [16798e5]
+  - @tallyui/core@6.44.0
+
 ## 6.43.0
 
 ### Minor Changes

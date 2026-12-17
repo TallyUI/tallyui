@@ -6,7 +6,49 @@ import { ProductStockBadge } from '../product/product-stock-badge';
 import { createTestConnector, wooDoc, medusaDoc } from './helpers';
 import { createVendureConnector } from '@tallyui/connector-vendure';
 
+function classOf(node: Element) {
+  const key = Object.keys(node).find((name) => name.startsWith('__reactFiber$'))!;
+  type Fiber = { type?: unknown; memoizedProps?: { className?: string }; return?: Fiber };
+  let fiber = (node as unknown as Record<string, Fiber>)[key];
+  while (fiber && (typeof fiber.type === 'string' || fiber.memoizedProps?.className === undefined)) fiber = fiber.return!;
+  return (fiber?.memoizedProps?.className ?? '').split(/\s+/);
+}
+
+type ViewFiber = { type: unknown; memoizedProps?: { className?: string }; return: ViewFiber | null; child: ViewFiber | null; sibling: ViewFiber | null };
+
+function badgeContainer(text: Element) {
+  const key = Object.keys(text).find((name) => name.startsWith('__reactFiber$'))!;
+  let fiber: ViewFiber | null = (text as unknown as Record<string, ViewFiber>)[key];
+  while (fiber && fiber.type !== View) fiber = fiber.return;
+  expect(fiber).toBeTruthy();
+  return fiber!;
+}
+
 describe('ProductStockBadge', () => {
+  it('variant plain draws the dot and the word with no pill', () => {
+    render(<ConnectorProvider connector={createTestConnector('woo')}><ProductStockBadge doc={wooDoc} variant="plain" /></ConnectorProvider>);
+    const text = screen.getByText('In Stock');
+    const badge = badgeContainer(text);
+    const classes = badge.memoizedProps?.className?.split(/\s+/);
+    expect(classes).toContain('gap-1.5');
+    for (const token of ['bg-success/15', 'rounded-xl', 'px-2', 'py-1']) expect(classes).not.toContain(token);
+    function hasDot(fiber: ViewFiber | null): boolean {
+      if (!fiber) return false;
+      const tokens = fiber.memoizedProps?.className?.split(/\s+/);
+      return (fiber.type === View && ['bg-success', 'h-2'].every((token) => tokens?.includes(token))) || hasDot(fiber.child) || hasDot(fiber.sibling);
+    }
+    expect(hasDot(badge.child)).toBe(true);
+    expect(classOf(text)).toEqual(expect.arrayContaining(['text-sm', 'font-normal']));
+    expect(classOf(text)).not.toContain('font-semibold');
+  });
+
+  it('the default pill is unchanged', () => {
+    render(<ConnectorProvider connector={createTestConnector('woo')}><ProductStockBadge doc={wooDoc} /></ConnectorProvider>);
+    const text = screen.getByText('In Stock');
+    expect(badgeContainer(text).memoizedProps?.className?.split(/\s+/)).toEqual(expect.arrayContaining(['bg-success/15', 'rounded-xl']));
+    expect(classOf(text)).toEqual(expect.arrayContaining(['text-xs', 'font-semibold']));
+  });
+
   it('renders "In Stock" for WooCommerce in-stock product', () => {
     const connector = createTestConnector('woo');
     render(

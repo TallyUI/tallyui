@@ -9,7 +9,7 @@ const local = closureLocalRow.breakdowns;
 const withBreakdowns = (overrides: Record<string, unknown>) => ({ breakdowns: { ...local, ...overrides } });
 
 it('reads a closure writeClosure wrote', () => {
-  expect(closureFigures(closureLocalRow)).toEqual({
+  expect(closureFigures(withBreakdowns({ items_sold: 6, discount_minor: 150, discount_count: 1 }))).toEqual({
     discardedParkedSales: [],
     openingFloat: { expectedMinor: 10000, countedMinor: 10000, varianceMinor: 0 },
     paymentMethods: [
@@ -21,7 +21,7 @@ it('reads a closure writeClosure wrote', () => {
       id: 'movement-fixture', type: 'paid_out', amountMinor: 500, reason: 'Petty cash', voided: true,
       createdAtGmt: '2026-09-11T10:00:00Z', createdBy: '1',
     }],
-    transactionCount: 12, refundCount: 2,
+    transactionCount: 12, itemsSold: 6, discountMinor: 150, discountCount: 1, refundCount: 2,
     cashiers: [{ id: '1', name: 'Alex' }],
     taxRoundingMixed: false, taxIncludesStorePaid: false,
   });
@@ -42,6 +42,18 @@ it('reads a closure adopted from the store', () => {
     openingFloat: {}, paymentMethods: [], taxRates: [], movements: [], cashiers: [],
     taxRoundingMixed: false, taxIncludesStorePaid: false,
   });
+});
+
+it.each([{ discount_minor: 150 }, { discount_count: 1 }, { discount_minor: Infinity, discount_count: 1 },
+  { discount_minor: 150, discount_count: 1.5 }])('omits both discount figures unless both are integers: %j', (discounts) => {
+  const figures = closureFigures(withBreakdowns(discounts));
+  expect(figures).not.toHaveProperty('discountMinor');
+  expect(figures).not.toHaveProperty('discountCount');
+});
+
+it('omits items sold unless it is an integer', () => {
+  expect(closureFigures(withBreakdowns({ items_sold: '6' }))).not.toHaveProperty('itemsSold');
+  expect(closureFigures(withBreakdowns({ items_sold: 1.5 }))).not.toHaveProperty('itemsSold');
 });
 
 it('a missing opening float is unknown, never 0 (#1261)', () => {

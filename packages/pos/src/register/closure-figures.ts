@@ -15,6 +15,9 @@ export type ClosureFigures = {
   taxRates: { key: string; name?: string; netMinor: number; taxMinor: number; grossMinor: number }[];
   movements: { id: string; type: string; amountMinor: number; reason: string; voided: boolean; createdAtGmt?: string; createdBy?: string }[];
   transactionCount?: number;
+  itemsSold?: number;
+  discountMinor?: number;
+  discountCount?: number;
   refundCount?: number;
   cardsToCheck?: { count: number; amountMinor: number };
   terminalRefundsOwed?: { count: number; amountMinor: number };
@@ -44,6 +47,8 @@ const known = <T extends Values>(values: T) =>
 
 export function closureFigures(closure: Pick<Closure, 'breakdowns'>): ClosureFigures {
   const b = closure.breakdowns;
+  const discountMinor = integer(b.discount_minor);
+  const discountCount = integer(b.discount_count);
   const float = record(b.opening_float) ?? {};
   const cards = record(b.cards_to_check);
   const count = integer(cards?.count);
@@ -100,6 +105,8 @@ export function closureFigures(closure: Pick<Closure, 'breakdowns'>): ClosureFig
     ...(count !== undefined && count > 0 && amountMinor !== undefined ? { cardsToCheck: { count, amountMinor } } : {}),
     ...(owedCount !== undefined && owedCount > 0 && owedMinor !== undefined ? { terminalRefundsOwed: { count: owedCount, amountMinor: owedMinor } } : {}),
     ...known({ transactionCount: integer(b.transaction_count), refundCount: integer(b.refund_count) }),
+    ...known({ itemsSold: integer(b.items_sold) }),
+    ...(discountMinor !== undefined && discountCount !== undefined ? { discountMinor, discountCount } : {}),
     cashiers,
     taxRoundingMixed: b.tax_rounding_mixed === true,
     taxIncludesStorePaid: b.tax_includes_store_paid === true,

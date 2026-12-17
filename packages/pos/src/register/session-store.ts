@@ -625,6 +625,7 @@ export async function writeClosure({
   const taxRates = new Map<string, { ratePpm: number; code?: string; net_minor: number; tax_minor: number }>();
   const roundings = new Set<string>();
   const transactions = bound.filter((order) => countsAsZTransaction(order));
+  const discounts = transactions.flatMap(({ display }) => display ? [display.discountMinor] : []);
   for (const order of transactions) {
     // Grouped by the rule applied: a `custom` sale used the default figures, so it joins the default's group.
     const recorded = order.taxRounding ?? DEFAULT_TAX_ROUNDING;
@@ -769,6 +770,14 @@ export async function writeClosure({
         id, type, amountMinor, reason, voids: voids ?? null, created_at_gmt, created_by: created_by ?? null, voided_by: voided_by ?? null,
       })),
       transaction_count: transactions.length,
+      // TallyUI#2458: count lines with unitPriceMinor >= 0; a reopened store order counts every such line, as in v2.
+      items_sold: sum(transactions.flatMap(({ lines }) => lines.filter((line) => line.unitPriceMinor >= 0).map((line) => line.quantity))),
+      ...(discounts.length === transactions.length ? {
+        // Sum display.discountMinor; omit when any order lacks display.
+        discount_minor: sum(discounts),
+        // Count positive display.discountMinor values; omit when any order lacks display.
+        discount_count: discounts.filter((amount) => amount > 0).length,
+      } : {}),
       refund_count: countedRefunds.length,
       ...(refunds !== undefined ? {
         refund_ids: countedRefunds.map((refund) => refund.id),

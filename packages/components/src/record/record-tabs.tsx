@@ -32,6 +32,9 @@ export interface RecordTabsProps {
 }
 
 const JSON_TAB = 'json';
+// Draw v2's RecordDialog tabs (underlined text, docs/v2-parity/screens/v2/note.jpg) over the shared segmented TabsList.
+const TAB_LIST = 'mx-4 h-auto flex-row rounded-none border-b border-border bg-transparent p-0';
+const TAB_TRIGGER = 'flex-1 -mb-px rounded-none border-b-2 bg-transparent py-2.5 shadow-none';
 
 /** v2's RecordDialog body without its dialog chrome: the record's tabs, then JSON. */
 export function RecordTabs({ tabs, json, copyText, copyOnHover = true, initialTab, footer, testID = 'record-tabs', className }: RecordTabsProps): JSX.Element {
@@ -47,13 +50,13 @@ export function RecordTabs({ tabs, json, copyText, copyOnHover = true, initialTa
   return (
     <Tabs value={active} onValueChange={setValue}>
       <View testID={testID} className={cn('min-h-0 flex-1', className)}>
-        <TabsList className="mx-4 flex-row">
+        <TabsList className={TAB_LIST}>
           {tabs.map(tab => (
-            <TabsTrigger key={tab.value} value={tab.value} className="flex-1" testID={`${testID}-tab-${tab.value}`}>
+            <TabsTrigger key={tab.value} value={tab.value} className={cn(TAB_TRIGGER, active === tab.value ? 'border-primary' : 'border-transparent')} testID={`${testID}-tab-${tab.value}`}>
               <Text>{tab.label}</Text>
             </TabsTrigger>
           ))}
-          <TabsTrigger value={JSON_TAB} className="flex-1" testID={`${testID}-tab-${JSON_TAB}`}>
+          <TabsTrigger value={JSON_TAB} className={cn(TAB_TRIGGER, active === JSON_TAB ? 'border-primary' : 'border-transparent')} testID={`${testID}-tab-${JSON_TAB}`}>
             <Text>{t('common.json')}</Text>
           </TabsTrigger>
         </TabsList>

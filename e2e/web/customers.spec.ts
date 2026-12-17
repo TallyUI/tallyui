@@ -63,6 +63,9 @@ test('(E3) the rows sit in a bordered, rounded card in line with the search row,
   await expect(count).toBeVisible();
   await expect(count).toHaveText(`Showing 10 of ${TOTAL}`);
   expect((await count.boundingBox())!.y).toBeGreaterThanOrEqual(box.y + box.height);
+  expect(await count.evaluate((el) => getComputedStyle(el).paddingBottom)).toBe('12px');
+  const countBox = (await count.boundingBox())!;
+  expect(countBox.y + countBox.height).toBeLessThanOrEqual(page.viewportSize()!.height);
 });
 
 test('(E-S1) at 1280 the search field is a searchbox at most 640 wide, and Add sits at the row\'s right end', async ({ page }) => {
