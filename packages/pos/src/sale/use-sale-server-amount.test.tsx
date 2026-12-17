@@ -8,7 +8,7 @@ import { paymentMethodOf } from '@tallyui/core';
 import type { LogEntry } from '../logging';
 import { createOrderBuilder, type Payment } from '../order';
 import { orderDraftSchema, writeOrderDraft } from '../order/order-drafts';
-import type { PaymentDriver } from '../payment-driver';
+import { createPaymentDriverRegistry, type PaymentDriver } from '../payment-driver';
 import { posOrderCollection, uuidv7, type PosOrder } from '../pos-order';
 import { closingByRegister } from '../register/closing';
 import { registerFactsLogger } from '../register/facts';
@@ -16,7 +16,7 @@ import { registerSessionCreator } from '../register/schemas';
 import type { RegisterSessionCollection } from '../register/session-store';
 import { taxProviderProps } from '../store-settings';
 import { createTaxContext, TaxProvider } from '../tax';
-import { REGISTER_CLOSING, RESTART_AMOUNT_NOT_RECORDED, RESTART_RELEASE_NOT_RECORDED, SALE_SAVING, SERVER_AMOUNT_OVER, useSale } from './use-sale';
+import { REGISTER_CLOSING, RESTART_AMOUNT_NOT_RECORDED, RESTART_RELEASE_NOT_RECORDED, SALE_SAVING, SERVER_AMOUNT_OVER, SERVER_LEG_BEFORE_UPDATE, useSale } from './use-sale';
 
 const pricing = { currency: 'EUR', pricesIncludeTax: false, taxRatesPpm: { default: 0 } };
 const taxContext = createTaxContext(taxProviderProps(pricing));
@@ -48,9 +48,11 @@ afterEach(async () => {
   cleanup(); await db.remove();
 });
 
-function renderSale(sessions: RegisterSessionCollection = db.register_sessions) {
+function renderSale(sessions: RegisterSessionCollection = db.register_sessions, option = true) {
   const session = { id: 's1', sessions };
+  const drivers = createPaymentDriverRegistry(); drivers.register(driver);
   return renderHook((props: { session: typeof session }) => useSale(pricing, { ...props, registerId, cashierRef: 'cashier@store.test', capabilities: { orderCreate: 12 },
+    ...(option && { restartLookup: { drivers, methods: [method] } }),
     drafts: db.pos_drafts, orders: db.pos_orders, onSaleCompleted: async order => { await db.pos_orders.insert(order); } }),
   { initialProps: { session }, wrapper: ({ children }: { children: ReactNode }) => <TaxProvider {...taxProviderProps(pricing)}>{children}</TaxProvider> });
 }
@@ -60,10 +62,10 @@ async function seed(legs: Payment[]) {
   for (const leg of legs) builder.addPayment({ ...leg, sessionId: 's1', takenAt: at });
   await writeOrderDraft(db.pos_drafts, builder.getSnapshot(), undefined, { live: { sessionId: 's1', registerId, at } });
 }
-async function restored(cashLeg: Omit<Payment, 'id'> | null = cash, cardLeg: Omit<Payment, 'id'> = card, sessions?: RegisterSessionCollection) {
-  const cardId = uuidv7(), cashId = uuidv7();
+async function restored(cashLeg: Omit<Payment, 'id'> | null = cash, cardLeg: Omit<Payment, 'id'> & { id?: string } = card, sessions?: RegisterSessionCollection, option = true) {
+  const cardId = cardLeg.id ?? uuidv7(), cashId = uuidv7();
   await seed([{ ...cardLeg, id: cardId }, ...(cashLeg ? [{ ...cashLeg, id: cashId }] : [])]);
-  const { result, rerender } = renderSale(sessions);
+  const { result, rerender } = renderSale(sessions, option);
   await waitFor(() => expect(result.current.restored).not.toBeNull());
   const check = (amountMinor: number | null) => {
     driver.settle.mockResolvedValue({ outcome: 'captured', amountMinor, providerRefs: { paymentIntentId: 'pi_1' }, receipt: {}, transport: 'network' });
@@ -249,4 +251,27 @@ it('A18: a voided cash leg cannot hide an over-capture or prevent its release', 
   expect(result.current.error).toBe(SERVER_AMOUNT_OVER);
   expect(await stored()).toEqual([]);
   expect(await release()).toBe(true);
+});
+
+it('A19: without restart lookup a recheck confirms the leg without changing its amount', async () => {
+  const { result, cardId, check, expectCard } = await restored(null, { ...card, amountMinor: 1500 }, undefined, false);
+  expect(await check(1200)).toMatchObject({ outcome: 'captured' });
+  expectCard(1500, 'captured', false); expect(facts()).toEqual([]);
+  expect(result.current.restartRelease(cardId)).toBeNull();
+});
+
+it('A20: a legacy over-capture keeps the pre-update refusal and can be voided', async () => {
+  const { result, check } = await restored(null, { ...card, id: 'leg-0', amountMinor: 1500 });
+  expect(await check(1600)).toMatchObject({ outcome: 'captured' });
+  await act(() => result.current.complete());
+  expect(result.current.error).toBe(SERVER_LEG_BEFORE_UPDATE);
+  expect(result.current.restartRelease('leg-0')).toBeNull(); expect(result.current.voidRefusal('leg-0')).toBeUndefined();
+});
+
+it('A21: a one-unit card over-capture with no cash blocks completion and offers release', async () => {
+  const { result, cardId, check } = await restored(null, { ...card, amountMinor: 1500 });
+  expect(await check(1501)).toMatchObject({ outcome: 'captured' });
+  await act(() => result.current.complete());
+  expect(result.current.error).toBe(SERVER_AMOUNT_OVER);
+  expect(result.current.restartRelease(cardId)).toBe('server_amount_differs');
 });

@@ -15,7 +15,7 @@ import { registerFactsLogger } from '../register/facts';
 import type { RegisterSessionCollection } from '../register/session-store';
 import { taxProviderProps } from '../store-settings';
 import { createTaxContext, TaxProvider } from '../tax';
-import { REGISTER_CLOSING, RESTART_AMOUNT_NOT_RECORDED, RESTART_LOOKUP_FIRST, RESTART_PAYMENT_UNCHECKED, SERVER_AMOUNT_OVER, SERVER_LEG_BEFORE_UPDATE, useSale } from './use-sale';
+import { REGISTER_CLOSING, RESTART_AMOUNT_NOT_RECORDED, RESTART_CHECK_PAYMENT, RESTART_LOOKUP_FIRST, SERVER_AMOUNT_OVER, SERVER_LEG_BEFORE_UPDATE, useSale } from './use-sale';
 
 const pricing = { currency: 'EUR', pricesIncludeTax: false, taxRatesPpm: { default: 0 } };
 const taxContext = createTaxContext(taxProviderProps(pricing));
@@ -164,21 +164,21 @@ it('R11: skips lookup for a legacy pending id', async () => {
 });
 
 it('R12: a captured card with no intent blocks completion until checked or explicitly released', async () => {
-  const { id, result, release, kind } = await restored([captured()], { option: false });
+  const { id, result, release, kind } = await restored([captured()], { capability: false });
   expect(result.current.restartLegs.recheck).toEqual([id]);
-  await act(() => result.current.complete()); expect(result.current.error).toBe(RESTART_PAYMENT_UNCHECKED);
+  await act(() => result.current.complete()); expect(result.current.error).toBe(RESTART_CHECK_PAYMENT);
   expect(result.current.voidRefusal(id)).toBe('restart_unchecked'); expect(kind()).toBe('store_cannot_find');
   expect(await release(noCharge)).toBe(false); expect(await release(cannotFind)).toBe(true);
 });
 
 it('R12b: the captured release fact has no intent and removes the leg from takings and recheck', async () => {
-  const { id, orderId, result, release, leg } = await restored([captured()], { option: false });
+  const { id, orderId, result, release, leg } = await restored([captured()], { capability: false });
   expect(result.current.registerView().takenLegs).toHaveLength(1);
   expect(await release(cannotFind)).toBe(true);
   expect(facts()).toStrictEqual([{ type: released, orderId, legId: id, amountMinor: 1000, legStatus: 'captured', currency: 'EUR', legSessionId: 's1', sessionId: 's1', registerId }]);
   expect(leg().status).toBe('voided'); expect(result.current.registerView().takenLegs).toEqual([]);
   expect(result.current.restartLegs.recheck).toEqual([]);
-  await act(() => result.current.complete()); expect(result.current.error).not.toBe(RESTART_PAYMENT_UNCHECKED);
+  await act(() => result.current.complete()); expect(result.current.error).not.toBe(RESTART_CHECK_PAYMENT);
 });
 
 it('R13: a captured card is looked up only on request', async () => {
@@ -221,7 +221,7 @@ it.each([unknown(false), new Error('offline')])('R17: a manual error (%s) cannot
 it('R18: releasing in a later session names the original session without looking it up', async () => {
   const find = vi.fn(), findOne = vi.fn(), findDocumentsById = vi.fn();
   const sessions = { find, findOne, storageInstance: { findDocumentsById } } as unknown as RegisterSessionCollection;
-  const { rerender, release } = await restored([captured()], { option: false, sessions });
+  const { rerender, release } = await restored([captured()], { capability: false, sessions });
   rerender({ sessionId: 's2' }); expect(await release(cannotFind)).toBe(true);
   expect(facts()).toMatchObject([{ type: released, legSessionId: 's1', sessionId: 's2' }]);
   for (const read of [find, findOne, findDocumentsById]) expect(read).not.toHaveBeenCalled();
@@ -236,18 +236,19 @@ it('R19: looks up each split leg once and in leg order', async () => {
   expect(result.current.order.balanceDueMinor).toBe(200);
 });
 
-function delayReply() {
+function delayReply(amountMinor = 1000) {
   let resolve!: (value: CollectResult) => void;
   settle.mockReturnValueOnce(new Promise(done => { resolve = done; }));
-  return () => resolve(answer());
+  return () => resolve(answer('captured', amountMinor));
 }
 
 it('R20: closing after lookup starts permits the intent write but not the capture', async () => {
-  const finish = delayReply(), { result, leg, reply } = await restored();
+  const finish = delayReply(), { id, result, leg, reply } = await restored();
   closingByRegister.set(registerId, Promise.resolve() as never);
   await act(async () => { finish(); expect(await reply()).toMatchObject({ outcome: 'held', failureReason: 'register_closing' }); });
   expect(leg()).toMatchObject({ status: 'pending', paymentIntentId: 'pi_9' });
   expect(result.current.error).toBe(REGISTER_CLOSING); expect(facts()).toEqual([]);
+  expect(result.current.restartLegs.unknown).toEqual([id]);
 });
 
 it('R21: ignores the reply after park and starts a fresh lookup at the next resume', async () => {
@@ -276,8 +277,9 @@ it('R22: ignores the old answer after parking and opening another sale with the 
 it('R23: a failed amount fact leaves the pending card and its amount intact but retains the intent', async () => {
   settle.mockResolvedValue(answer('captured', 800));
   registerFactsLogger.addSink({ id: 'at-amount', levels: ['warn'], write: () => { throw new Error('sink down'); } });
-  const { result, leg, reply } = await restored();
+  const { id, result, leg, reply } = await restored();
   expect(await reply()).toMatchObject({ outcome: 'unrecorded', failureReason: 'fact_unrecorded' });
+  expect(result.current.restartLegs.unknown).toEqual([id]);
   expect(leg()).toMatchObject({ status: 'pending', amountMinor: 1000, paymentIntentId: 'pi_9' }); expect(result.current.error).toBe(RESTART_AMOUNT_NOT_RECORDED);
 });
 
@@ -285,7 +287,7 @@ it.each(['pending', 'captured', 'over-captured', 'still rechecking', 'legacy id'
   const withIntent = { ...captured(scenario === 'legacy id' ? 'leg-0' : uuidv7()), paymentIntentId: 'pi_1' };
   const mixed = scenario === 'over-captured' || scenario === 'legacy id';
   const legs = mixed ? [withIntent, cash()] : [scenario === 'still rechecking' ? withIntent : scenario === 'pending' ? pending() : captured()];
-  const { result, id, kind, release, check } = await restored(legs, { price: mixed ? 1500 : scenario === 'still rechecking' ? 500 : 1000, option: false });
+  const { result, id, kind, release, check } = await restored(legs, { price: mixed ? 1500 : scenario === 'still rechecking' ? 500 : 1000, capability: false });
   if (mixed) {
     settle.mockResolvedValue(answer('captured', 1200, 'pi_1'));
     expect(await check()).toMatchObject({ outcome: 'captured' });
@@ -331,4 +333,45 @@ it('R28: parking clears notFound until the next lookup confirms no charge', asyn
   expect(kind()).toBe('lookup_first');
   await act(async () => { rejectLookup(unknown(true)); });
   await waitFor(() => expect(kind()).toBe('no_charge_found'));
+});
+
+it('R29: a captured UUID leg without an intent completes without the lookup option', async () => {
+  const { result, kind } = await restored([captured()], { option: false });
+  expect(result.current.restartLegs).toEqual({ recheck: [], unknown: [] });
+  expect(kind()).toBeNull();
+  await act(() => result.current.complete());
+  expect(result.current.error).toBeNull(); expect(result.current.stage.kind).toBe('receipt');
+});
+
+it.each([['R30', 'Check payment'], ['R32', 'park and resume']] as const)('%s: %s applies the server amount after the fact sink recovers', async (_row, retry) => {
+  settle.mockResolvedValue(answer('captured', 800));
+  registerFactsLogger.addSink({ id: 'restart-lookup', levels: ['warn'], write: () => { throw new Error('sink down'); } });
+  const { id, orderId, result, leg, reply, check } = await restored();
+  expect(await reply()).toMatchObject({ outcome: 'unrecorded', failureReason: 'fact_unrecorded' });
+  expect(leg()).toMatchObject({ status: 'pending', amountMinor: 1000, paymentIntentId: 'pi_9' });
+  expect(result.current.restartLegs.unknown).toEqual([id]);
+  registerFactsLogger.removeSink('restart-lookup');
+  registerFactsLogger.addSink({ id: 'restart-lookup', levels: ['warn'], write: entry => entries.push(entry) });
+  if (retry === 'Check payment') expect(await check()).toMatchObject({ outcome: 'captured' });
+  else {
+    await act(async () => { expect(await result.current.park()).toBeNull(); });
+    await act(async () => { expect(await result.current.resume(orderId)).toBeNull(); });
+  }
+  expect(leg()).toMatchObject({ status: 'captured', amountMinor: 800, paymentIntentId: 'pi_9' });
+  expect(leg().partial).toBeUndefined(); expect(result.current.order.balanceDueMinor).toBe(200);
+  expect(facts()).toMatchObject([{ type: changed, legId: id, oldAmountMinor: 1000, serverAmountMinor: 800 }]);
+});
+
+it('R31: Check payment applies the server amount once register closing ends', async () => {
+  const finish = delayReply(800), { id, result, leg, reply, check } = await restored();
+  closingByRegister.set(registerId, Promise.resolve() as never);
+  await act(async () => { finish(); expect(await reply()).toMatchObject({ outcome: 'held', failureReason: 'register_closing' }); });
+  expect(leg()).toMatchObject({ status: 'pending', amountMinor: 1000, paymentIntentId: 'pi_9' });
+  expect(result.current.restartLegs.unknown).toEqual([id]); expect(facts()).toEqual([]);
+  closingByRegister.delete(registerId);
+  settle.mockResolvedValue(answer('captured', 800));
+  expect(await check()).toMatchObject({ outcome: 'captured' });
+  expect(leg()).toMatchObject({ status: 'captured', amountMinor: 800, paymentIntentId: 'pi_9' });
+  expect(leg().partial).toBeUndefined(); expect(result.current.order.balanceDueMinor).toBe(200);
+  expect(facts()).toMatchObject([{ type: changed, legId: id, oldAmountMinor: 1000, serverAmountMinor: 800 }]);
 });

@@ -75,16 +75,17 @@ export const RESTART_PAYMENT_UNCHECKED = "This card payment was taken before the
 export const RESTART_LEG_UNCHECKED = "This card payment couldn't be checked after the till restarted. Look for it in the store's payments before you release it. If the customer was charged, refund it with the card provider first.";
 export const RESTART_RELEASE_NOT_RECORDED = "The release couldn't be recorded, so the card payment is still here. Try again.";
 export const RESTART_LOOKUP_FIRST = 'Check this card payment with the store before you release it.';
+export const RESTART_CHECK_PAYMENT = "This card payment was taken before the till restarted and hasn't been checked with the store yet. Press Check payment on it before you complete the sale.";
 export const SERVER_AMOUNT_OVER = "The store took more on a card payment than this sale needs, and the till can't give that back as cash. Refund the card payment with the card provider, release it here, then take the right amount.";
 export const RESTART_AMOUNT_NOT_RECORDED = "The store has this card payment at a different amount, but the till couldn't record that, so it still shows the old amount. Check the payment again.";
 export const RESTART_REVERSAL_NOT_RECORDED = "The card payment was declined, but the till couldn't record that, so it still shows as paid. Try again.";
 const noRestartLegs: RestartLegs = { recheck: [], unknown: [] };
-function restartLegsOf(payments: readonly Payment[], listed: RestartLegs | undefined): RestartLegs {
+function restartLegsOf(payments: readonly Payment[], listed: RestartLegs | undefined, lookup: boolean): RestartLegs {
   const recheck = new Set<string>(), unknown = new Set<string>();
   for (const leg of payments) {
     if (leg.captureMode !== 'server' || leg.locked || leg.reopened || leg.partial) continue;
-    if (legStatus(leg) === 'captured' && (leg.paymentIntentId || isUuid(leg.id)) && (!listed || listed.recheck.includes(leg.id))) recheck.add(leg.id);
-    if (!leg.paymentIntentId && legStatus(leg) === 'pending' && (!listed || listed.unknown.includes(leg.id))) unknown.add(leg.id);
+    if (legStatus(leg) === 'captured' && (leg.paymentIntentId || (lookup && isUuid(leg.id))) && (!listed || listed.recheck.includes(leg.id))) recheck.add(leg.id);
+    if (legStatus(leg) === 'pending' && (leg.paymentIntentId ? lookup && listed?.unknown.includes(leg.id) : !listed || listed.unknown.includes(leg.id))) unknown.add(leg.id);
   }
   return { recheck: [...recheck], unknown: [...unknown] };
 }
@@ -465,7 +466,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   function releaseKindOf(paymentId: string) {
     const { payments } = builderNow.current.getSnapshot(), leg = payments.find(payment => payment.id === paymentId);
     if (!leg) return;
-    const legs = restartLegsOf(payments, restart.current);
+    const legs = restartLegsOf(payments, restart.current, !!opts.restartLookup);
     if (legs.unknown.includes(paymentId)) return isUuid(paymentId) && lookupFor(leg) && !notFound.current.has(paymentId) ? 'lookup_first' : 'no_charge_found';
     if (legs.recheck.includes(paymentId) && !leg.paymentIntentId) return lookupFor(leg) && !notFound.current.has(paymentId) ? 'lookup_first' : 'store_cannot_find';
     if (overCapturedLegOf(paymentId)) return 'server_amount_differs';
@@ -485,9 +486,10 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     return cashVoidRefusal(snapshot, paymentId, builderNow.current.getCashRoundingParts());
   }
   function overCapturedLegOf(paymentId: string) {
+    if (!opts.restartLookup) return false;
     const snapshot = builderNow.current.getSnapshot(), leg = snapshot.payments.find(payment => payment.id === paymentId);
     return stageNow.current.kind !== 'receipt' && leg?.captureMode === 'server' && legStatus(leg) === 'captured' && !!leg.paymentIntentId
-      && !leg.locked && !leg.reopened && !leg.partial && isUuid(leg.id) && !restartLegsOf(snapshot.payments, restart.current).recheck.includes(paymentId)
+      && !leg.locked && !leg.reopened && !leg.partial && isUuid(leg.id) && !restartLegsOf(snapshot.payments, restart.current, !!opts.restartLookup).recheck.includes(paymentId)
       && changeOverCash({ ...snapshot, payments: snapshot.payments.filter(countsTowardPaid) }) > 0;
   }
   function showVoidRefusal(refusal: VoidRefusal) {
@@ -917,7 +919,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     const queuedGeneration = generation.current, parts = builderNow.current.getCashRoundingParts();
     return queueAutosave(snapshot.id, sessionId, async () => {
       if (generation.current !== queuedGeneration || moving.current > 0) return;
-      await writeOrderDraft(drafts, snapshot, parts, { restart: restartLegsOf(snapshot.payments, restart.current), live: { sessionId, registerId: opts.registerId, at: new Date().toISOString() } });
+      await writeOrderDraft(drafts, snapshot, parts, { restart: restartLegsOf(snapshot.payments, restart.current, !!opts.restartLookup), live: { sessionId, registerId: opts.registerId, at: new Date().toISOString() } });
     });
   }
 
@@ -948,7 +950,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     const stale = keptCodes() && !snapshot.coupons?.length;
     if (stale && liveLeg()) return COUPONS_REPRICING; // a parked live leg would be re-priced on resume (as main refuses)
     await autosaves.current;
-    return writeOrderDraft(drafts, stale ? patchSale(snapshot, { coupons: keptCoupons.current, couponPricesStale: true }) : snapshot, builderNow.current.getCashRoundingParts(), { parkedBy: opts.cashierRef, restart: restartLegsOf(snapshot.payments, restart.current) }).then(() => null);
+    return writeOrderDraft(drafts, stale ? patchSale(snapshot, { coupons: keptCoupons.current, couponPricesStale: true }) : snapshot, builderNow.current.getCashRoundingParts(), { parkedBy: opts.cashierRef, restart: restartLegsOf(snapshot.payments, restart.current, !!opts.restartLookup) }).then(() => null);
   }
   function payBackDraft() {
     const snapshot = builderNow.current.getSnapshot();
@@ -1037,7 +1039,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     /** U3 (b): set when this sale was restored from its live draft after the till restarted; cleared when the sale changes or dismissRestored() is called. */
     restored,
     /** Restored server legs awaiting a store check before completion, or with an unknown outcome that bars local void. */
-    restartLegs: restartLegsOf(order.payments, restart.current),
+    restartLegs: restartLegsOf(order.payments, restart.current, !!opts.restartLookup),
     /** Dismiss the notice that this sale was restored after restart. */
     dismissRestored() { setRestored(null); },
     addresses, addressSource: order.addressSource ?? (addresses.billing || addresses.shipping ? 'customer' as const : undefined),
@@ -1608,7 +1610,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       const snapshot = builderNow.current.getSnapshot(), { id: orderId, currency } = snapshot;
       const leg = snapshot.payments.find(payment => payment.id === legId);
       if (!leg) return { legId, amountMinor: null, outcome: 'refused', failureReason: 'not_held', collect: null, chargedMinor: null };
-      const legs = restartLegsOf(snapshot.payments, restart.current);
+      const legs = restartLegsOf(snapshot.payments, restart.current, !!opts.restartLookup);
       const unknown = legs.unknown.includes(legId) && !!opts.restartLookup && rest.driver.capabilities.lookup === true;
       if (!unknown && !legs.recheck.includes(legId)) return settleTerminalLegOf({ ...rest, leg, sale: result, currency });
 
@@ -1619,11 +1621,12 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       try {
         collect = await driver.settle({ legId, providerRefs: { paymentIntentId: leg.paymentIntentId }, amountMinor, currency, transport });
       } catch (error) {
+        if (!opts.restartLookup) return { ...base, failureReason: error instanceof PaymentStateUnknownError ? PAYMENT_STATE_UNKNOWN : error instanceof Error ? error.message : String(error) };
         if (!unknown && !(error instanceof PaymentStateUnknownError)) return { ...base, failureReason: error instanceof Error ? error.message : String(error) };
         failure = error;
       }
       const current = builderNow.current.getSnapshot();
-      if (current.id !== orderId || !restartLegsOf(current.payments, restart.current)[unknown ? 'unknown' : 'recheck'].includes(legId)) return { ...base, outcome: 'refused', failureReason: 'not_held' };
+      if (current.id !== orderId || !restartLegsOf(current.payments, restart.current, !!opts.restartLookup)[unknown ? 'unknown' : 'recheck'].includes(legId)) return { ...base, outcome: 'refused', failureReason: 'not_held' };
       if (moving.current > 0) { setError(SALE_SAVING); return { ...base, collect: collect ?? null, failureReason: 'saving' }; }
       const held = current.payments.find(payment => payment.id === legId)!;
       if (!collect) {
@@ -1634,12 +1637,16 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
           notFound.current.add(legId); bumpRestart(count => count + 1);
           return { ...base, failureReason: 'not_found' };
         }
+        if (unknown && (held.paymentIntentId || failure.paymentIntentId)) {
+          restart.current = { ...restart.current, unknown: restart.current.unknown.filter(id => id !== legId) };
+          bumpRestart(count => count + 1);
+        }
         return { ...base, failureReason: PAYMENT_STATE_UNKNOWN };
       }
       const taking = collect.outcome === 'captured' || collect.outcome === 'authorized', intent = collect.providerRefs.paymentIntentId;
       if ((unknown || taking) && !held.paymentIntentId && typeof intent === 'string' && intent) builderNow.current.setPaymentIntent(legId, intent);
       if (taking) {
-        const server = collect.amountMinor;
+        const server = opts.restartLookup ? collect.amountMinor : undefined;
         if (typeof server === 'number' && (!Number.isSafeInteger(server) || server <= 0)) return { ...base, collect, failureReason: 'invalid_amount' };
         const differs = typeof server === 'number' && server !== leg.amountMinor;
         if ((unknown || differs) && isRegisterClosing(opts.registerId)) { setError(REGISTER_CLOSING); return { ...base, collect, failureReason: 'register_closing' }; }
@@ -1928,9 +1935,12 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       setSaving(true);
       const snapshot = builderNow.current.getSnapshot();
       if (snapshot.payments.some(isInMotion)) { setSaving(false); setError(PAYMENT_IN_MOTION); return; }
-      if (restartLegsOf(snapshot.payments, restart.current).recheck.length) { setSaving(false); setError(RESTART_PAYMENT_UNCHECKED); return; }
+      const { recheck } = restartLegsOf(snapshot.payments, restart.current, !!opts.restartLookup);
+      if (recheck.length) {
+        setSaving(false); setError(opts.restartLookup && snapshot.payments.some(leg => !leg.paymentIntentId && recheck.includes(leg.id)) ? RESTART_CHECK_PAYMENT : RESTART_PAYMENT_UNCHECKED); return;
+      }
       const counted = { ...snapshot, payments: snapshot.payments.filter(countsTowardPaid) };
-      if (changeOverCash(counted) > 0 && counted.payments.some(leg => leg.captureMode === 'server' && !leg.locked)) { setSaving(false); setError(SERVER_AMOUNT_OVER); return; }
+      if (counted.payments.some(leg => overCapturedLegOf(leg.id))) { setSaving(false); setError(SERVER_AMOUNT_OVER); return; }
       if (couponsUnpriced()) { setSaving(false); setError(carriedCoupon() ? COUPON_CARRY_STALE : COUPONS_REPRICING); return; }
       if (snapshot.payments.some(legacyServerLeg)) { setSaving(false); setError(SERVER_LEG_BEFORE_UPDATE); return; }
       if (snapshot.payments.some((leg) => leg.captureBarred === true && countsTowardPaid(leg))) { setSaving(false); setError(HOLD_CANCEL_UNFINISHED); return; }
@@ -2184,7 +2194,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         }
         resetSale(null, builder, restoredTax);
         if (builderNow.current === builder) {
-          restart.current = restartLegsOf(builder.getSnapshot().payments, liveRecord(data) || 'unfinished' in saved ? undefined : saved.restart ?? noRestartLegs);
+          restart.current = restartLegsOf(builder.getSnapshot().payments, liveRecord(data) || 'unfinished' in saved ? undefined : saved.restart ?? noRestartLegs, !!opts.restartLookup);
           lookUp = builder;
           applied.current = kept;
           resumedLegIds.current = (source.payments ?? []).filter(isLiveLeg).map((p) => p.id);
@@ -2316,7 +2326,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   };
   async function lookUpRestored(builder: OrderBuilder) {
     const { payments } = builder.getSnapshot();
-    for (const legId of restartLegsOf(payments, restart.current).unknown) {
+    for (const legId of restartLegsOf(payments, restart.current, !!opts.restartLookup).unknown) {
       if (builderNow.current !== builder) return;
       if (!isUuid(legId)) continue;
       const lookup = lookupFor(payments.find(leg => leg.id === legId)!);
