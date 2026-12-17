@@ -67,6 +67,17 @@ export function liveRecord(data: unknown): LiveRecord | undefined {
   } catch { return undefined; }
 }
 
+/** U3 (b): an unfinished live draft becomes an ordinary parked sale, marked unfinished, from the session that wrote it. No-op when it is not live. */
+export async function demoteLiveDraft(drafts: RxCollection, id: string, at: string): Promise<void> {
+  const doc = await drafts.findOne(id).exec();
+  await doc?.incrementalModify((current: { data: string }) => {
+    const live = liveRecord(current.data);
+    if (!live) return current;
+    const { live: _, ...saved } = JSON.parse(current.data);
+    return { ...current, data: JSON.stringify({ ...saved, unfinished: { sessionId: live.sessionId, at } }) };
+  });
+}
+
 function unfinishedRecord(data: unknown): UnfinishedRecord | undefined {
   try {
     const { unfinished } = savedDraft(data) as { unfinished?: UnfinishedRecord };

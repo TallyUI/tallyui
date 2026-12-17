@@ -10,7 +10,7 @@ import { saleAddresses, sameAddresses } from '../order/sale-addresses';
 import { STORE_ORDER_REBUILD_REFUSALS } from '../order/from-store-order';
 import { isLiveLeg } from '../order/order-builder';
 import { isValidQuantity } from '../order/quantity';
-import { discardedRecord, liveRecord, PARKED_SALE_DISCARDED, sessionTakenLegs } from '../order/order-drafts';
+import { demoteLiveDraft, discardedRecord, liveRecord, PARKED_SALE_DISCARDED, sessionTakenLegs } from '../order/order-drafts';
 import { hasUnresolvedPartial, type CashRounding, type Payment } from '../order/types';
 import { cleanTaxIds, TAX_IDS_INVALID } from '../order/tax-ids';
 import { patchSale } from '../order/tax-exempt';
@@ -347,6 +347,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   }
   const [order, setOrder] = useState(() => rendered.getSnapshot());
   const [stage, setStage] = useState<SaleStage>({ kind: 'cart' });
+  const [restored, setRestored] = useState<{ at: string } | null>(null);
   const [saleError, setError] = useState<string | null>(null);
   const [warning, setWarning] = useState<SaleWarning | null>(null);
   const warningSeq = useRef(0);
@@ -541,6 +542,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       if (inFlight.current) checkStored(pending.current);
       return setError(SALE_SAVING);
     }
+    setRestored(null);
     clearLiveDraft();
     confirm(null); pending.current = null;
     inFlight.current = null;
@@ -967,6 +969,10 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   }
   const result = {
     order, stage, error,
+    /** U3 (b): set when this sale was restored from its live draft after the till restarted; cleared when the sale changes or dismissRestored() is called. */
+    restored,
+    /** Dismiss the notice that this sale was restored after restart. */
+    dismissRestored() { setRestored(null); },
     addresses, addressSource: order.addressSource ?? (addresses.billing || addresses.shipping ? 'customer' as const : undefined),
     /** Last backorder warning after an add or quantity raise past stock on a notify product with preventOverselling on. Never cleared; compare seq for the host-placed toast (A2). */
     warning,
@@ -2129,5 +2135,53 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       if (pending.current && confirmed.current === pending.current) result.newSale();
     },
   };
+  const checkedSession = useRef<string>(undefined);
+  useEffect(() => {
+    const { drafts, orders, registerId } = opts, sessionId = opts.session?.id;
+    if (!drafts || !orders || opts.autosave === false || !sessionId || checkedSession.current === sessionId ||
+      stageNow.current.kind !== 'cart' || busy() || moving.current !== 0) return;
+    checkedSession.current = sessionId;
+    const record = (orderId: string, outcome: 'stored' | 'restored' | 'unfinished') =>
+      recordRegisterFact({ kind: 'sale-restored', registerId, sessionId, orderId, outcome });
+    void (async () => {
+      const rows = await readFresh(drafts, { selector: {} });
+      const currentId = builderNow.current.getSnapshot().id;
+      const liveDrafts = rows.flatMap(({ id, data }) => {
+        const live = liveRecord(data);
+        return live && id !== currentId ? [{ id, data, live }] : [];
+      });
+      const remaining = [];
+      for (const draft of liveDrafts) {
+        if ((await readFresh(orders, { selector: { saleId: draft.id } })).length) {
+          const doc = await drafts.findOne(draft.id).exec();
+          await doc?.remove();
+          record(draft.id, 'stored');
+        } else remaining.push(draft);
+      }
+      let newest: (typeof liveDrafts)[number] | undefined;
+      for (const draft of remaining) {
+        if (draft.live.sessionId === sessionId && draft.live.registerId === registerId &&
+          (JSON.parse(draft.data).payments ?? []).every((leg: Payment) => leg.captureMode === undefined || leg.captureMode === 'manual') &&
+          (!newest || draft.live.at > newest.live.at)) newest = draft;
+      }
+      const cart = builderNow.current.getSnapshot();
+      let restoredId: string | undefined;
+      if (newest && stageNow.current.kind === 'cart' && !cart.lineItems.length && !cart.fees?.length && !cart.shipping?.length && !cart.payments.length &&
+        await result.resume(newest.id, { keepParkedPrices: true }) === null) {
+        restoredId = newest.id;
+        setRestored({ at: new Date().toISOString() });
+        record(newest.id, 'restored');
+      }
+      for (const { id } of remaining) {
+        if (id === restoredId) continue;
+        await demoteLiveDraft(drafts, id, new Date().toISOString());
+        record(id, 'unfinished');
+      }
+    })().catch((error: unknown) => {
+      try {
+        recordRegisterFact({ kind: 'sale-autosave-failed', orderId: '', sessionId, registerId, error: error instanceof Error ? error.message : String(error) });
+      } catch { /* A failing sink must not stop the sale. */ }
+    });
+  });
   return result;
 }

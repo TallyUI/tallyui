@@ -16,6 +16,7 @@
  * session refused the stamp (ADR-032 amendment "Late sale"). Its `sessionId` is the session it
  * tried, and its durable subject is the order.
  * TallyUI addition (U3 (b)): `sale-autosave-failed` warns when a live sale draft could not be updated.
+ * TallyUI addition (U3 (b)): `sale-restored` records the outcome for a live draft found after restart.
  */
 import { createLogger } from '../logging';
 import { mintUuid } from './register-document';
@@ -41,6 +42,7 @@ export type RegisterFact =
   | (Human & { kind: 'approval-granted'; approvedBy: string | null })
   | (Human & { kind: 'variance-over-threshold'; variance: number; threshold: number | undefined })
   | (Pair & { kind: 'sale-autosave-failed'; orderId: string; error: string })
+  | (Pair & { kind: 'sale-restored'; orderId: string; outcome: 'restored' | 'unfinished' | 'stored' })
   | (Pair & { kind: 'late-sale'; orderId: string; actor?: Actor });
 
 /** A human action without its own durable record gets a fresh attempt id; a durable action (a
@@ -74,6 +76,8 @@ export function recordRegisterFact(fact: RegisterFact): void {
     // The cashier also rides on the entry itself, so a Logs screen's Actions preset finds it (#656).
     cashier);
   switch (fact.kind) {
+    case 'sale-restored':
+      return emit('Sale restored after restart', 'register.sale-restored', { orderId: fact.orderId, outcome: fact.outcome });
     case 'sale-autosave-failed':
       return emit('Sale autosave failed', 'register.sale-autosave-failed', { orderId: fact.orderId, error: fact.error }, 'warn');
     case 'session-opened':

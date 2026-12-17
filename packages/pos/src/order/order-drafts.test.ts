@@ -6,7 +6,7 @@ import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
 import { uuidv7 } from '../pos-order/uuidv7';
 import { createOrderBuilder } from './order-builder';
 import { firstValueFrom } from 'rxjs';
-import { discardedRecord, draftNeedsDiscardApproval, liveRecord, orderDraftSchema, parkedCashRoundings, parkedOrderSummaries$, parkedTakenLegs, restoreOrderDraft, stampDiscarded, writeOrderDraft } from './order-drafts';
+import { demoteLiveDraft, discardedRecord, draftNeedsDiscardApproval, liveRecord, orderDraftSchema, parkedCashRoundings, parkedOrderSummaries$, parkedTakenLegs, restoreOrderDraft, stampDiscarded, writeOrderDraft } from './order-drafts';
 import type { TaxContext } from '../tax';
 import { hasUnresolvedPartial, type Order } from './types';
 
@@ -276,6 +276,20 @@ describe('U3 (b) live draft record', () => {
     expect(JSON.parse(data).live).toEqual(live);
     expect(liveRecord(data)).toEqual(live);
     expect(await summaries()).toEqual([]);
+  });
+
+  it('demoteLiveDraft turns a live draft into a listed unfinished parked sale and leaves a parked one alone', async () => {
+    const id = await writeOrderDraft(db.order_drafts, sale(), undefined, { live });
+    const at = '2026-12-17T11:00:00.000Z';
+    const { live: _, ...saved } = JSON.parse(await stored(id));
+    await demoteLiveDraft(db.order_drafts, id, at);
+    expect(JSON.parse(await stored(id))).toEqual({ ...saved, unfinished: { sessionId: live.sessionId, at } });
+    expect(await summaries()).toMatchObject([{ id, unfinished: { sessionId: live.sessionId, at } }]);
+
+    const parked = await writeOrderDraft(db.order_drafts, sale(), undefined, { parkedBy: 'cashier-7' });
+    const before = await stored(parked);
+    await demoteLiveDraft(db.order_drafts, parked, at);
+    expect(await stored(parked)).toBe(before);
   });
 
   it('L2: preserves parkedBy alongside live and omits live when not supplied', async () => {
