@@ -34,6 +34,11 @@ test.describe('Sales room print preview', () => {
     await expect(preview.locator('h1')).toHaveText('Payments');
     await expect(preview.locator('table')).toBeVisible();
     await expect(preview.getByText('Demo store', { exact: false })).toBeVisible();
+    // At 100% the report fills the well without a stray horizontal overflow (a classic scrollbar would show it).
+    await expect(page.getByTestId('receipt-preview-zoom-value')).toHaveText('100%');
+    await expect.poll(() => page.getByTestId('receipt-preview-frame').evaluate((frame) => frame.style.width)).toMatch(/px$/);
+    const pan = await page.getByTestId('receipt-preview-pan').evaluate((el) => ({ scroll: el.scrollWidth, client: el.clientWidth }));
+    expect(pan.scroll).toBeLessThanOrEqual(pan.client);
     await page.screenshot({ path: 'test-results/r7d-report-print-preview.png' });
 
     await expect(page.getByTestId('report-print-preview')).toHaveAttribute('sandbox', '');

@@ -60,19 +60,27 @@ test.describe('ReceiptSheet v2 layout (receipt.jpg)', () => {
       const readZoom = async () => Number.parseInt(await value.innerText(), 10);
       await expect.poll(readZoom).toBeLessThan(100); // A4 (794 px) never fits a sheet at 100%, so this waits for the width fit.
       if (size.width === 1280) {
-        const fit = Math.max(10, Math.min(200, Math.floor(((wellBox.width - 24) / 794) * 100)));
+        const fit = Math.max(10, Math.min(200, Math.floor(((wellBox.width - 26) / 794) * 100))); // 12 px pad and 1 px border each side
         await expect.poll(async () => Math.abs(await readZoom() - fit)).toBeLessThanOrEqual(1);
         const zoom = await readZoom();
         expect(zoom).toBeLessThan(100);
         await expect.poll(async () => Math.abs((await frame.boundingBox())!.width - 794 * zoom / 100)).toBeLessThanOrEqual(2);
       }
+      // Two steps out, so the frame is clearly narrower than the well (at the fit it nearly fills it).
+      const zoomOut = page.getByTestId('receipt-preview-zoom-out');
+      for (let step = 0; step < 2; step++) {
+        const before = await readZoom();
+        await zoomOut.click();
+        await expect.poll(readZoom).toBeLessThan(before);
+      }
       const oldZoom = await readZoom();
+      await expect.poll(async () => Math.abs((await frame.boundingBox())!.width - 794 * oldZoom / 100)).toBeLessThanOrEqual(2);
       const oldWidth = (await frame.boundingBox())!.width;
-      // A frame narrower than the well stays centred (a vertical scrollbar may take up to 16 px on one side).
+      // A frame narrower than the well stays centred; headless Chromium hides scrollbars, so within 2 px.
       await expect.poll(async () => {
         const [f, w] = [(await frame.boundingBox())!, (await well.boundingBox())!];
         return Math.abs(f.x + f.width / 2 - w.x - w.width / 2);
-      }).toBeLessThanOrEqual(8);
+      }).toBeLessThanOrEqual(2);
       await page.getByTestId('receipt-preview-zoom-in').click();
       await expect(value).toHaveText(`${(Math.floor(oldZoom / 10) + 1) * 10}%`);
       await expect.poll(async () => (await frame.boundingBox())!.width).toBeGreaterThan(oldWidth);

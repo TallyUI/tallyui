@@ -228,6 +228,8 @@ export function ReceiptEmailForm({ email, onDone }: ReceiptEmailFormProps): JSX.
 const ZOOM_STEPS = Array.from({ length: 20 }, (_, index) => (index + 1) * 10);
 // Inset on each side of the preview canvas, in px.
 const CANVAS_PAD = 12;
+// The well's 1 px border (Tailwind `border`), on each side; its onLayout width includes it.
+const WELL_BORDER = 1;
 
 // v2's receipt-preview-viewport-utils.ts: fit to width, rounding down to a whole percent.
 function pickAutoFitZoom(paperW: number, availW: number) {
@@ -247,7 +249,7 @@ function PreviewWell({ paperWidth, pickedZoom, onPickZoom, children }: Pick<Rece
   const t = useT();
   const [wellWidth, setWellWidth] = useState<number | null>(null);
   const [contentHeight, setContentHeight] = useState<number | null>(null);
-  const availW = wellWidth === null ? null : wellWidth - 2 * CANVAS_PAD;
+  const availW = wellWidth === null ? null : wellWidth - 2 * (CANVAS_PAD + WELL_BORDER);
   const canvasW = paperWidth ?? availW;
   const fitZoom = paperWidth !== undefined && availW !== null ? pickAutoFitZoom(paperWidth, availW) : 100;
   const zoom = pickedZoom ?? fitZoom;
