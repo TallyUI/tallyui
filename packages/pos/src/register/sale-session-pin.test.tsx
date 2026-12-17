@@ -14,7 +14,7 @@ import type { LogEntry } from '../logging';
 import { catalogueEntries, REGISTER_CLOSING, saleLogger, useSale } from '../sale';
 import { TaxProvider } from '../tax';
 import { taxProviderProps } from '../store-settings';
-import { orderDraftSchema, writeOrderDraft } from '../order/order-drafts';
+import { liveRecord, orderDraftSchema, writeOrderDraft } from '../order/order-drafts';
 import { addPosOrderCollection, type PosOrder } from '../pos-order';
 import { ensureRegister } from './register-document';
 import { cashMovementSchema, closureSchema, registerSessionCreator } from './schemas';
@@ -303,7 +303,7 @@ describe('the tender pins its session, through the real hooks (#172 race)', () =
     it('C3: a park() during the close is refused, writing no draft, and the leg counts once', async () => {
       const { now, order_drafts } = await cashLeftInCart();
       const closure = await closeAround(now, async () => { expect(await now().sale.park()).toBe(REGISTER_CLOSING); });
-      expect(await order_drafts.find().exec()).toEqual([]);
+      expect((await order_drafts.find().exec()).filter((doc) => !liveRecord(doc.toJSON().data))).toEqual([]);
       expect(now().sale.order.payments).toEqual([expect.objectContaining({ method: 'cash', amountMinor: 400 })]);
       expect(closure.till_expected.cash).toBe(1400);
       expect(sales(closure, 'cash')).toBe(400);
@@ -338,7 +338,7 @@ describe('the tender pins its session, through the real hooks (#172 race)', () =
       const { now, order_drafts } = await cashLeftInCart();
       act(() => { expect(now().sale.addTender({ method: 'cash', amountMinor: 600 })).toEqual(expect.any(String)); });
       const closure = await closeAround(now, async () => { expect(await now().sale.switchSale(null)).toBe(REGISTER_CLOSING); });
-      expect(await order_drafts.find().exec()).toEqual([]);
+      expect((await order_drafts.find().exec()).filter((doc) => !liveRecord(doc.toJSON().data))).toEqual([]);
       expect(now().sale.order.payments).toHaveLength(2);
       expect(closure.till_expected.cash).toBe(2000);
       expect(sales(closure, 'cash')).toBe(1000);
@@ -393,5 +393,68 @@ describe('the tender pins its session, through the real hooks (#172 race)', () =
     expect(order.sessionId).toBe(confirmed!.id);
     expect(order).not.toHaveProperty('lateSessionId');
     expect(saleWarnings).toHaveLength(1);
+  });
+
+  it('U3 (b) no dip: expected cash stays put from the save until the stored order lists and after newSale', async () => {
+    const stored: PosOrder[] = [];
+    const { now, open, order_drafts } = await wired(async (order) => { stored.push(order); });
+    const session = await open(1000);
+    act(() => { now().sale.addCustomLine({ name: 'Item', priceMinor: 1000, taxStatus: 'none' }); });
+    act(() => { now().sale.startTender('cash', { session }); });
+    act(() => { now().sale.addTender({ method: 'cash', amountMinor: 1000 }); });
+    const id = now().sale.order.id;
+    const draft = () => order_drafts.findOne(id).exec();
+    await waitFor(async () => {
+      expect(liveRecord((await draft())?.toJSON().data)).toBeDefined();
+      expect(now().register.expected.cash).toBe(2000);
+    });
+    let saving!: Promise<void>;
+    act(() => {
+      saving = now().sale.complete();
+      expect(now().sale.registerView().saving).toBe(true);
+      expect(now().register.expected.cash).toBe(2000);
+    });
+    expect(now().register.expected.cash).toBe(2000);
+    await act(async () => { await saving; });
+    expect(now().sale.stage.kind).toBe('receipt');
+    expect(liveRecord((await draft())?.toJSON().data)).toBeDefined();
+    expect(now().register.expected.cash).toBe(2000);
+    await act(async () => { await db.pos_orders.insert(stored[0]); });
+    await waitFor(() => expect(now().register.salesCount).toBe(1));
+    expect(now().register.expected.cash).toBe(2000);
+    act(() => { now().sale.newSale(); });
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); });
+    await waitFor(async () => expect(await draft()).toBeNull());
+    expect(now().register.expected.cash).toBe(2000);
+  });
+
+  it('U3 (b) no dip, one step: expected cash includes the final leg while saving and through newSale', async () => {
+    const stored: PosOrder[] = [];
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const { now, open, order_drafts } = await wired(async (order) => { stored.push(order); await gate; });
+    const session = await open(1000);
+    act(() => { now().sale.addCustomLine({ name: 'Item', priceMinor: 1000, taxStatus: 'none' }); });
+    act(() => { now().sale.startTender('cash', { session }); });
+    const id = now().sale.order.id;
+    const draft = () => order_drafts.findOne(id).exec();
+    let saving!: Promise<void>;
+    act(() => {
+      now().sale.addTender({ method: 'cash', amountMinor: 1000 });
+      saving = now().sale.complete();
+    });
+    await waitFor(() => expect(now().register.expected.cash).toBe(2000));
+    expect(now().sale.registerView().saving).toBe(true);
+    await act(async () => { release(); await saving; });
+    expect(now().sale.stage.kind).toBe('receipt');
+    expect(liveRecord((await draft())?.toJSON().data)).toBeDefined();
+    expect(now().register.expected.cash).toBe(2000);
+    await act(async () => { await db.pos_orders.insert(stored[0]); });
+    await waitFor(() => expect(now().register.salesCount).toBe(1));
+    expect(now().register.expected.cash).toBe(2000);
+    act(() => { now().sale.newSale(); });
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); });
+    await waitFor(async () => expect(await draft()).toBeNull());
+    expect(now().register.expected.cash).toBe(2000);
   });
 });

@@ -566,8 +566,12 @@ collects the rest with another leg.
   2 Dec ruling;
 - until then, the till refuses to discard a sale with an unresolved partial
   (`PARTIAL_UNRESOLVED`: void or refund what the reader took first), and
-  that refusal stays (front desk ruling, 16 Dec). Autosave of such a sale
-  is #1357.
+  that refusal stays (front desk ruling, 16 Dec). A sale holding a payment
+  leg is autosaved as a live draft (#1357, U3 b): after a restart the newest
+  same-session, same-register draft holding only till legs comes back into
+  the cart, and any other (an earlier session's, or one holding a card
+  terminal leg) is listed as an unfinished parked sale. Restoring a terminal
+  leg, held unknown until the server re-read settles it, is U3 (c).
 
 ## Split payment
 

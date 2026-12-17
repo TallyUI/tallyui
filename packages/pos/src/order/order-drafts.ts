@@ -39,6 +39,8 @@ export interface ParkedOrderSummary {
   firstItem?: string;
   /** T10: the `cashierRef` of the cashier who last parked it, read from the draft's data; absent on a draft written without one (before T10, OrderManager, a reopened order), which every cashier sees. */
   parkedBy?: string;
+  /** U3 (b): set on a demoted live draft: the session it was taken in and when it was last saved; the UI labels it an unfinished sale. */
+  unfinished?: UnfinishedRecord;
 }
 
 /** A draft's saved order; throws on data that is not JSON. */
@@ -53,6 +55,35 @@ export interface ParkedDiscardApproval { sessionId: string; approvedBy: string; 
 export interface ParkedDiscardRecord extends ParkedDiscardApproval { at: string }
 export const PARKED_DISCARD_NEEDS_APPROVAL = 'This parked sale holds a payment. Discarding it needs a manager approval, and it stays on the register report.';
 export const PARKED_SALE_DISCARDED = 'That parked sale was discarded';
+
+/** U3 (b): the autosave record on a live sale's draft, a top-level `live` key of its `data` JSON (as T10's `parkedBy`). */
+export interface LiveRecord { sessionId: string; registerId?: string; at: string }
+/** U3 (b): a live draft demoted to a parked sale (an unfinished sale from an earlier session), a top-level `unfinished` key. */
+export interface UnfinishedRecord { sessionId: string; at: string }
+export function liveRecord(data: unknown): LiveRecord | undefined {
+  try {
+    const { live } = savedDraft(data) as { live?: LiveRecord };
+    if (live && typeof live === 'object' && [live.sessionId, live.at, ...('registerId' in live ? [live.registerId] : [])].every(value => typeof value === 'string' && value.length > 0)) return live;
+  } catch { return undefined; }
+}
+
+/** U3 (b): an unfinished live draft becomes an ordinary parked sale, marked unfinished, from the session that wrote it. No-op when it is not live. */
+export async function demoteLiveDraft(drafts: RxCollection, id: string, at: string): Promise<void> {
+  const doc = await drafts.findOne(id).exec();
+  await doc?.incrementalModify((current: { data: string }) => {
+    const live = liveRecord(current.data);
+    if (!live) return current;
+    const { live: _, ...saved } = JSON.parse(current.data);
+    return { ...current, data: JSON.stringify({ ...saved, unfinished: { sessionId: live.sessionId, at } }) };
+  });
+}
+
+function unfinishedRecord(data: unknown): UnfinishedRecord | undefined {
+  try {
+    const { unfinished } = savedDraft(data) as { unfinished?: UnfinishedRecord };
+    if (unfinished && typeof unfinished === 'object' && [unfinished.sessionId, unfinished.at].every(value => typeof value === 'string' && value.length > 0)) return unfinished;
+  } catch { return undefined; }
+}
 
 export function discardedRecord(data: unknown): ParkedDiscardRecord | undefined {
   try {
@@ -104,11 +135,13 @@ function restorePartial({ method, status: legStatus, partial }: Payment): Pick<P
   return {};
 }
 
-function draftExtras(data: unknown): Pick<ParkedOrderSummary, 'paidMinor' | 'balanceDueMinor' | 'firstItem' | 'parkedBy'> {
+function draftExtras(data: unknown): Pick<ParkedOrderSummary, 'paidMinor' | 'balanceDueMinor' | 'firstItem' | 'parkedBy' | 'unfinished'> {
   try {
     const saved = savedDraft(data);
     const { parkedBy } = saved as { parkedBy?: unknown };
+    const unfinished = unfinishedRecord(data);
     return { paidMinor: capturedMinor(saved.payments ?? []), balanceDueMinor: saved.balanceDueMinor, firstItem: saved.lineItems?.[0]?.name,
+      ...(unfinished ? { unfinished } : {}),
       ...(typeof parkedBy === 'string' && parkedBy ? { parkedBy } : {}) };
   } catch {
     return {}; // an unreadable draft still lists, without these figures
@@ -155,11 +188,11 @@ export function parkedCashRoundings(data: unknown): CashRounding[] {
 }
 
 /** T10: `options.parkedBy` (a non-empty `cashierRef`) is stamped as a top-level key of the `data` JSON, never a schema property. */
-export async function writeOrderDraft(drafts: RxCollection, snapshot: Order, parts?: readonly CashRoundingPart[], options?: { parkedBy?: string }): Promise<string> {
+export async function writeOrderDraft(drafts: RxCollection, snapshot: Order, parts?: readonly CashRoundingPart[], options?: { parkedBy?: string; live?: LiveRecord }): Promise<string> {
   const saved = parts?.length ? { ...snapshot, cashRoundingParts: parts } : snapshot;
   await drafts.upsert({
     id: snapshot.id,
-    data: JSON.stringify(options?.parkedBy ? { ...saved, parkedBy: options.parkedBy } : saved),
+    data: JSON.stringify({ ...saved, ...(options?.parkedBy ? { parkedBy: options.parkedBy } : {}), ...(options?.live ? { live: options.live } : {}) }),
     customerName: snapshot.customer?.name ?? '',
     itemCount: snapshot.lineItems.length,
     total: snapshot.totalMinor,
@@ -340,6 +373,7 @@ export function parkedOrderSummaries$(drafts: RxCollection): Observable<ParkedOr
       docs.flatMap((doc) => {
         const json = doc.toJSON() as any;
         if (discardedRecord(json.data)) return [];
+        if (liveRecord(json.data)) return [];
         return {
           id: json.id,
           customerName: json.customerName || undefined,

@@ -6,12 +6,13 @@ import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
 import { uuidv7 } from '../pos-order/uuidv7';
 import { createOrderBuilder } from './order-builder';
 import { firstValueFrom } from 'rxjs';
-import { discardedRecord, draftNeedsDiscardApproval, orderDraftSchema, parkedOrderSummaries$, parkedTakenLegs, restoreOrderDraft, stampDiscarded, writeOrderDraft } from './order-drafts';
+import { demoteLiveDraft, discardedRecord, draftNeedsDiscardApproval, liveRecord, orderDraftSchema, parkedCashRoundings, parkedOrderSummaries$, parkedTakenLegs, restoreOrderDraft, stampDiscarded, writeOrderDraft } from './order-drafts';
 import type { TaxContext } from '../tax';
 import { hasUnresolvedPartial, type Order } from './types';
 
 // A parked sale keeps each leg's takenAt; a draft from before it restores without the key.
 const taxContext: TaxContext = { pricesIncludeTax: false, getTaxRatePpm: () => 0 };
+const cash = { id: 'leg', method: 'cash', amountMinor: 1000, status: 'captured', sessionId: 'session' } as const;
 let db: RxDatabase<{ order_drafts: RxCollection }>;
 beforeEach(async () => {
   db = await createRxDatabase({ name: `drafts${uuidv7().replaceAll('-', '')}`,
@@ -181,7 +182,6 @@ describe('parked rounding parts (ADR-094 item 8)', () => {
 
 describe('recorded parked discard', () => {
   const record = { at: '2026-12-16T12:00:00.000Z', sessionId: 'session', approvedBy: 'manager' };
-  const cash = { id: 'leg', method: 'cash', amountMinor: 1000, status: 'captured', sessionId: 'session' };
 
   it('T1: recognizes only complete discard records', () => {
     expect(discardedRecord(JSON.stringify({ discarded: record }))).toEqual(record);
@@ -261,5 +261,79 @@ describe('T10 parkedBy stamp in the draft data', () => {
     const stamped = await restore({ parkedBy: 'cashier-7' });
     expect(stamped).not.toHaveProperty('parkedBy');
     expect(stamped).toEqual(await restore());
+  });
+});
+
+describe('U3 (b) live draft record', () => {
+  const live = { sessionId: 's1', registerId: 'r1', at: '2026-12-17T10:00:00.000Z' };
+  const unfinished = { sessionId: 's0', at: '2026-12-16T09:00:00.000Z' };
+  const stored = async (id: string) => (await db.order_drafts.findOne(id).exec())!.data;
+  const summaries = () => firstValueFrom(parkedOrderSummaries$(db.order_drafts));
+
+  it('L1: writes and reads the live record without listing the sale as parked', async () => {
+    const id = await writeOrderDraft(db.order_drafts, sale(), undefined, { live });
+    const data = await stored(id);
+    expect(JSON.parse(data).live).toEqual(live);
+    expect(liveRecord(data)).toEqual(live);
+    expect(await summaries()).toEqual([]);
+  });
+
+  it('demoteLiveDraft turns a live draft into a listed unfinished parked sale and leaves a parked one alone', async () => {
+    const id = await writeOrderDraft(db.order_drafts, sale(), undefined, { live });
+    const at = '2026-12-17T11:00:00.000Z';
+    const { live: _, ...saved } = JSON.parse(await stored(id));
+    await demoteLiveDraft(db.order_drafts, id, at);
+    expect(JSON.parse(await stored(id))).toEqual({ ...saved, unfinished: { sessionId: live.sessionId, at } });
+    expect(await summaries()).toMatchObject([{ id, unfinished: { sessionId: live.sessionId, at } }]);
+
+    const parked = await writeOrderDraft(db.order_drafts, sale(), undefined, { parkedBy: 'cashier-7' });
+    const before = await stored(parked);
+    await demoteLiveDraft(db.order_drafts, parked, at);
+    expect(await stored(parked)).toBe(before);
+  });
+
+  it('L2: preserves parkedBy alongside live and omits live when not supplied', async () => {
+    const order = sale();
+    const id = await writeOrderDraft(db.order_drafts, order, undefined, { parkedBy: 'cashier-7', live });
+    expect(JSON.parse(await stored(id))).toMatchObject({ parkedBy: 'cashier-7', live });
+    await writeOrderDraft(db.order_drafts, order, undefined, { parkedBy: 'cashier-7' });
+    const data = await stored(id);
+    expect(JSON.parse(data)).not.toHaveProperty('live');
+    expect(liveRecord(data)).toBeUndefined();
+  });
+
+  it('L3: still counts the taken cash leg and its rounding', async () => {
+    const order = { ...sale(), payments: [cash], cashRoundings: [{ paymentId: cash.id, minor: -2 }] };
+    const plain = await stored(await writeOrderDraft(db.order_drafts, order));
+    const stamped = await stored(await writeOrderDraft(db.order_drafts, order, undefined, { live }));
+    expect(parkedTakenLegs(plain)).toEqual([cash]);
+    expect(parkedTakenLegs(stamped)).toEqual(parkedTakenLegs(plain));
+    expect(parkedCashRoundings(plain)).toEqual(order.cashRoundings);
+    expect(parkedCashRoundings(stamped)).toEqual(parkedCashRoundings(plain));
+  });
+
+  it.each(['not json', 'null', '{}', '{"live":{"sessionId":"","at":"x"}}', '{"live":{"sessionId":"s","at":""}}',
+    '{"live":{"sessionId":"s","at":"x","registerId":""}}', '{"live":"s"}'])('L4: rejects %s', data => {
+    expect(liveRecord(data)).toBeUndefined();
+  });
+
+  it('L5: lists unfinished only for a valid record', async () => {
+    await db.order_drafts.insert({ id: 'valid', data: JSON.stringify({ ...sale(), unfinished }) });
+    await db.order_drafts.insert({ id: 'invalid', data: JSON.stringify({ ...sale(), unfinished: { sessionId: '', at: 'x' } }) });
+    await db.order_drafts.insert({ id: 'plain', data: JSON.stringify(sale()) });
+    const rows = await summaries();
+    expect(rows.find(row => row.id === 'valid')?.unfinished).toEqual(unfinished);
+    for (const id of ['invalid', 'plain']) {
+      const row = rows.find(row => row.id === id);
+      expect(row).toBeDefined();
+      expect(row).not.toHaveProperty('unfinished');
+    }
+  });
+
+  it('L6: lists the plain and unfinished drafts but not the live one', async () => {
+    await writeOrderDraft(db.order_drafts, { ...sale(), id: 'a' });
+    await writeOrderDraft(db.order_drafts, { ...sale(), id: 'b' }, undefined, { live });
+    await db.order_drafts.insert({ id: 'c', data: JSON.stringify({ ...sale(), unfinished }) });
+    expect((await summaries()).map(row => row.id).sort()).toEqual(['a', 'c']);
   });
 });

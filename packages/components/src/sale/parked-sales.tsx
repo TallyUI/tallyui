@@ -81,6 +81,7 @@ export function ParkedSales({ sale, parked, onDiscard, onPark, onResume, currenc
               ) : (
                 <>
                   <Text>{formatStockSyncTime(new Date(row.parkedAt), undefined, hour12)}</Text>
+                  {row.unfinished ? <Text testID={`parked-unfinished-${row.id}`} className="text-warning-text">{t('parked_sales.unfinished')}</Text> : null}
                   <Text>{t('pos_cart.items_count', { count: row.itemCount })}</Text>
                   <Text>{formatMoney({ amount: row.totalMinor, currency })}</Text>
                   {!!row.customerName && <Text>{row.customerName}</Text>}

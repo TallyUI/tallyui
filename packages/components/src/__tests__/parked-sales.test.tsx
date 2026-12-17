@@ -189,6 +189,16 @@ it('asks before discarding, keeps the draft on Cancel, and removes it on Confirm
   expect(screen.getByTestId('parked-sales-empty').textContent).toBe('No parked sales.');
 });
 
+it('labels only the parked sale that was unfinished when the till stopped', () => {
+  const parkedAt = '2026-12-17T10:00:00.000Z';
+  const row = { id: 'regular', parkedAt, itemCount: 1, totalMinor: 1250, source: 'local' } as const;
+  renderSheet({ parked: [{ ...row, id: 'interrupted', unfinished: { sessionId: 's1', at: parkedAt } }, row] });
+  const interrupted = within(screen.getByTestId('parked-row-interrupted'));
+  expect(interrupted.getByTestId('parked-unfinished-interrupted').textContent).toBe('Unfinished: the till stopped during this sale');
+  const regular = within(screen.getByTestId('parked-row-regular'));
+  expect(regular.queryByTestId('parked-unfinished-regular')).toBeNull();
+});
+
 it('shows an empty collection and dismisses the sheet', () => {
   const onOpenChange = renderSheet();
   expect(screen.getByText('Parked sales')).toBeTruthy();

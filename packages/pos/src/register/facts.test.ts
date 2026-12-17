@@ -24,6 +24,24 @@ const input = { actor, sessionId: 's', registerId: 'r' };
 const attempt = expect.stringMatching(/^[0-9a-f]{32}$/);
 const last = () => entries[entries.length - 1];
 
+it('logs a failed sale autosave as a warning with its order, without an actor', () => {
+  recordRegisterFact({ kind: 'sale-autosave-failed', sessionId: 's', registerId: 'r', orderId: 'o', error: 'disk full' });
+  expect(last()).toMatchObject({ level: 'warn', data: { context: {
+    type: 'register.sale-autosave-failed', sessionId: 's', registerId: 'r', orderId: 'o', error: 'disk full',
+  } } });
+  expect(last()).not.toHaveProperty('actor');
+  expect(last().data).not.toHaveProperty('actor');
+});
+
+it('logs a restored sale with its outcome, without an actor', () => {
+  recordRegisterFact({ kind: 'sale-restored', sessionId: 's', registerId: 'r', orderId: 'o', outcome: 'restored' });
+  expect(last()).toMatchObject({ level: 'info', message: 'Sale restored after restart', data: { context: {
+    type: 'register.sale-restored', sessionId: 's', registerId: 'r', orderId: 'o', outcome: 'restored',
+  } } });
+  expect(last()).not.toHaveProperty('actor');
+  expect(last().data).not.toHaveProperty('actor');
+});
+
 it('logs approval granted with the requesting cashier and approver id', () => {
   recordRegisterFact({ kind: 'approval-granted', ...input, approvedBy: '8' });
   expect(last()).toMatchObject({

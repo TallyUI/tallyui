@@ -18,7 +18,7 @@ import { LinePopover } from './line-popover';
 import { OrderNoteSheet } from './order-note-sheet';
 import { TenderLedger } from './tender-ledger';
 import { CheckoutTitle } from './checkout-title';
-import { ShoppingCartIcon } from '../ui';
+import { Notice, ShoppingCartIcon } from '../ui';
 import { TextClassContext } from '@tallyui/primitives';
 import { useT } from '../i18n';
 import { useShortcut } from '../shell/shortcuts';
@@ -273,6 +273,10 @@ export function Cart({ sale, taxLabel, taxDisplay = 'itemized', canEditPrice = f
   </>;
   return <View dataSet={{ print: 'hide' }} className="flex-1 min-h-0" onLayout={(event) => setCartWidth(event.nativeEvent.layout.width)}>
     {checkoutTitle && sale.stage.kind === 'tender' ? <CheckoutTitle order={order} hour12={typeof checkoutTitle === 'object' ? checkoutTitle.hour12 : undefined} testID="cart-checkout-title" /> : null}
+    {sale.restored ? <Notice tone="info" testID="cart-restored" title={t('pos_cart.restored_title')}
+      actions={[{ label: t('pos_cart.restored_dismiss'), onPress: () => sale.dismissRestored(), testID: 'cart-restored-dismiss' }]}>
+      <Text>{t('pos_cart.restored_body')}</Text>
+    </Notice> : null}
     {empty ? null : <CartColumnHeads showPrice={showPrice} columns={columns} picking={picker !== undefined} />}
     <CartLineStripGroup>
     {(closeOpen) => <CartPanel onLinesScroll={closeOpen} items={order.lineItems} renderItem={renderItem} pulseKey={(line) => line.quantity} identity={order.id}
