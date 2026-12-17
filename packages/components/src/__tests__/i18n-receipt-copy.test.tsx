@@ -50,6 +50,7 @@ const TABLE: Record<string, string> = {
   'receipt.email_address': 'Email Address', 'receipt.save_email_to_billing_address': 'Save email to the customer',
   'receipt.email_offline_notice': 'This device can’t reach your store right now. The receipt will be emailed automatically when the connection returns.',
   'receipt.send_when_online': 'Send when online', 'receipt.send': 'Send', 'receipt.email_receipt': 'Email Receipt', 'receipt.download_pdf': 'Download PDF',
+  'receipt.zoom_in': 'Zoom in', 'receipt.zoom_out': 'Zoom out',
   'receipt.auto_printer': 'Auto — {name}', 'receipt.send_failed': 'Could not send the receipt.', 'receipt.enter_email': 'Enter an email address.',
 };
 
@@ -109,6 +110,7 @@ const fr = {
     'receipt.save_email_to_billing_address': 'Enregistrer l’e-mail sur le client', 'receipt.email_offline_notice': 'Hors ligne : envoi au retour du réseau.',
     'receipt.send_when_online': 'Envoyer une fois en ligne', 'receipt.send': 'Envoyer', 'receipt.email_receipt': 'Envoyer le reçu',
     'receipt.download_pdf': 'Télécharger le PDF', 'receipt.auto_printer': 'Auto — {name} (par défaut)',
+    'receipt.zoom_in': 'Agrandir', 'receipt.zoom_out': 'Réduire',
     'receipt.send_failed': 'Échec de l’envoi du reçu.', 'receipt.enter_email': 'Saisissez une adresse e-mail.',
   },
 };
@@ -354,6 +356,8 @@ describe.each([
     expect(text('print-sheet-template')).toBe(w('print_sheet.template') + w('receipt.select_template'));
     expect(screen.getByTestId('receipt-template-select').getAttribute('aria-label')).toBe(w('print_sheet.template'));
     expect(text('print-sheet-printer')).toBe(w('print_sheet.printer') + w('print_sheet.browser_dialog'));
+    expect(screen.getByTestId('receipt-preview-zoom-in').getAttribute('aria-label')).toBe(w('receipt.zoom_in'));
+    expect(screen.getByTestId('receipt-preview-zoom-out').getAttribute('aria-label')).toBe(w('receipt.zoom_out'));
     expect(text('receipt-close-button')).toBe(w('common.close'));
     expect(screen.getByTestId('receipt-dialog-close').getAttribute('aria-label')).toBe(w('common.close'));
     expect(text('receipt-email-button')).toBe(w('receipt.email_receipt'));
