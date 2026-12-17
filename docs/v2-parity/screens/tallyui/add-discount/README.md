@@ -18,9 +18,13 @@ load).
 The run also checked that the page still reads "No discount applied" after the refusal (the sheet covers it in the
 shots); that picking SUMMER10 from the list and pressing Apply closes the dialog and records `Coupon SUMMER10`; that
 a listed code typed in lower case (`summer10`) applies as `Coupon SUMMER10`; and that the Quick discount tab with
-Percent and `10` records `Quick discount 10%`. It also measured the Coupon key column at 128 px with the picker 8 px
+Percent and `10` records `Quick discount 10%`. It also measured the Coupon key column at 128 px with the picker 12 px
 after it (E5), the chevron at the trigger's right end (E6), the footer's bottom within 24 px of the sheet's on both
-tabs with a 1 px top rule (E7), and the "+" button (E8). No page errors in the run.
+tabs with a 1 px top rule (E7), the "+" button (E8), a white sheet in light (E9), the segmented control level with
+the title's left edge and 24 px above the Coupon row (E10), both footer rules as wide as the sheet (E11), the close X
+level with the title (E12), the disabled Apply in the theme's pale blue at full opacity and in the primary once a
+coupon is picked (E13), the "+" in the muted foreground (E14), and the Quick tab's Amount key at 128 px with the field
+12 px after it (E15). No page errors in the run.
 
 ## v2
 
@@ -29,15 +33,7 @@ empty-state shots show the same state. The differences that still hold beside it
 
 - Both are full-height sheets docked at the left. v2's sits over the POS, beside its nav rail; the demo's sits over an
   otherwise empty page, at the window's edge.
-- v2's sheet is white in light; TallyUI's is the theme's pale grey-blue background.
-- v2 lines the segmented control and the Coupon row up with the title; TallyUI's body is inset 12 px further than the
-  title (the form's own `px-3`).
-- v2 leaves more room between the segmented control and the Coupon row than TallyUI's 8 px row gap.
-- v2's footer rule runs the sheet's full width; TallyUI's stops at the sheet's padding on each side.
-- v2's disabled Apply is a pale blue; TallyUI's is its primary at half opacity, a violet blue.
-- v2 leaves 12 px between the Coupon key and the picker; TallyUI leaves 8 px (E5 pins the 128 px key column).
-- v2's New coupon "+" is muted grey; TallyUI's is in the foreground colour.
-- v2's close X sits level with the title; TallyUI's sits in the sheet's top-right corner. Dark: TallyUI's X is
-  near-black on the near-black sheet and barely shows (#1882 / #2012).
-- From v2's source, not a capture: v2's Quick discount tab sets Amount in the same 128 px key column
-  (add-discount.tsx, `PropertyRow label={t('pos_cart.amount')}`); TallyUI's Quick tab has no key column.
+- v2's disabled Apply is a pale blue with a white label; TallyUI's is the theme's selected pale blue (`bg-selected`,
+  the Coupon segment's fill) with the selected ink as its label, since a white label on that fill would not read.
+- v2's sheet padding is 16 px; TallyUI's sheets keep their 24 px (`p-6`), so the body, the X and the footer sit 8 px
+  further in from the sheet's edges than v2's.
