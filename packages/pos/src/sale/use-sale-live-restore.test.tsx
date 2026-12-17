@@ -186,6 +186,14 @@ describe('useSale live restore', () => {
     expect(result.current.voidRefusal('leg-0')).toBeUndefined();
   });
 
+  it('L7b: resuming an ordinary park keeps the captured card without a restart check', async () => {
+    const { id } = await seed('s1', 'register-1', early, [capturedCard], { parkedBy: 'cashier@store.test' });
+    const { result } = renderSale();
+    await act(async () => { expect(await result.current.resume(id)).toBeNull(); });
+    expect(result.current.restartLegs).toEqual({ recheck: [], unknown: [] });
+    expect(result.current.order.payments).toMatchObject([{ id: 'leg-0', status: 'captured', amountMinor: 1000 }]);
+  });
+
   it('L9: parking the restored card and cash preserves the rounding dependency', async () => {
     const parts: CashRoundingPart[] = [{ paymentId: 'leg-1', minor: 2, kind: 'settle', dependsOn: ['leg-0'], rule: { incrementMinor: 5, mode: 'nearest' } }];
     const { id } = await seed('s1', 'register-1', early, [capturedCard, { ...cash, amountMinor: 235 }], { price: 1233, parts });
