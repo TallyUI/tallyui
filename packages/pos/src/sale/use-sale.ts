@@ -838,11 +838,17 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   /** The session this tender is pinned to, as complete() stamps the order (S3). */
   const legSessionId = () => (tenderSession.current?.session ?? opts.session)?.id;
 
+  const lastAutosaveInputs = useRef<readonly [Order, SaleStage, boolean, boolean] | null>(null);
   useEffect(() => {
+    // This guard stands in for a deps array, following this file's effect pattern.
+    const inputs = [order, stage, saving, switching] as const;
+    if (lastAutosaveInputs.current?.every((value, index) => value === inputs[index])) return;
+    lastAutosaveInputs.current = inputs;
     const drafts = opts.drafts;
     if (!drafts || opts.autosave === false || stageNow.current.kind === 'receipt' || busy() || moving.current > 0) return;
     const snapshot = builderNow.current.getSnapshot(), sessionId = legSessionId();
-    if (!snapshot.payments.length || !sessionId) {
+    // Reopened legs are already in the stored order; a draft under that id would block reopen.
+    if (!snapshot.payments.some((leg) => leg.reopened !== true) || !sessionId) {
       if (liveDraftId.current === snapshot.id) clearLiveDraft();
       return;
     }
@@ -852,7 +858,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       if (generation.current !== queuedGeneration || moving.current > 0) return;
       await writeOrderDraft(drafts, snapshot, parts, { live: { sessionId, registerId: opts.registerId, at: new Date().toISOString() } });
     });
-  }, [order, stage, saving, switching]);
+  });
 
   function begin(method: 'cash' | 'external', options?: { session?: { id: string; sessions: RegisterSessionCollection } }) {
     if (stageNow.current.kind === 'receipt') return setError(SALE_FINISHED); // a tender gate that answers after complete()

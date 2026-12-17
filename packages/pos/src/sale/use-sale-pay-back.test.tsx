@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { act, cleanup, renderHook } from '@testing-library/react';
+import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { defaultPaymentMethods, paymentMethodOf, type PaymentRounding } from '@tallyui/core';
 import { createRxDatabase, type RxCollection, type RxDatabase } from 'rxdb';
 import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
@@ -7,6 +7,7 @@ import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createOrderBuilder, orderDraftSchema, writeOrderDraft, type Order, type SaleTaxInput } from '../order';
 import { couponPricingBasis } from '../order/order-builder';
+import { liveRecord } from '../order/order-drafts';
 import type { Payment } from '../order/types';
 import { toOrderCreateEnvelope } from '../pos-order/command';
 import { finalizeOrder } from '../pos-order/finalize';
@@ -462,6 +463,25 @@ it('U20b: a new live leg disables pay-back removal', async () => {
   act(() => { expect(sale.current.addTender({ method: 'cash', amountMinor: 10 })).not.toBeNull(); });
   expect(sale.current.order.payments.map((leg) => leg.reopened)).toEqual([true, undefined]);
   expectRefused(sale, SALE_HAS_PAYMENT);
+});
+
+it('A9: a reopened sale autosaves only a leg taken here, and clears it when that leg goes', async () => {
+  const sale = await reopened({ coupon: 10, gone: 'item-0' }, {}, true);
+  const draft = () => db.order_drafts.findOne(sale.current.order.id).exec();
+  await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+  expect(liveRecord((await draft())?.toJSON().data)).toBeUndefined();
+  let newId: string | null = null;
+  act(() => { newId = sale.current.addTender({ method: 'cash', amountMinor: 10 }); });
+  expect(newId).not.toBeNull();
+  await waitFor(async () => {
+    const data = (await draft())?.toJSON().data;
+    expect(liveRecord(data)).toBeDefined();
+    expect(JSON.parse(data).payments).toContainEqual(expect.objectContaining({ id: newId }));
+  });
+  act(() => { sale.current.removeTender(newId!); });
+  expect(sale.current.error).toBeNull();
+  await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+  await waitFor(async () => expect(liveRecord((await draft())?.toJSON().data)).toBeUndefined());
 });
 
 async function expectSessionRefusal(sale: Sale) {
