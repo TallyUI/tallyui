@@ -40,9 +40,9 @@ loads unasked and the third page waits for a scroll (`e2e/web/customers-fill.spe
   (TallyUI's from 768 wide; narrower it keeps one row per customer, name and email stacked, "city, country" at the
   right). v2's Last name head is sorted, with an arrow; TallyUI's heads do not sort, as the app owns the order. v2 says
   "Mon 21 Aug"; TallyUI's default is the device's own short day ("Fri, Aug 21" in en-US), and the host can pass its own.
-- Both tables sit in a bordered, rounded card under the search row. v2's avatar column is wider than TallyUI's 64 px,
-  and v2 leaves a slightly wider gap between the search and the card's top (about 12 px; TallyUI's is the search row's
-  8 px).
+- Both tables sit in a bordered, rounded card 12 px under the search row. Both avatar columns are weight-1 columns like
+  First name, the avatar at the cell's left, 12 px in: at 1280 First name starts about 160 px into v2's card and 169 px
+  into TallyUI's, the same share of a card that is wider here, since v2 also has its sidebar.
 - Both billing columns show the whole address on several lines, shaped by its country with
   `localized-address-format`, the country code last.
 - Both draw "Showing 10 of N" at the right under the card. v2's caption ends with a sync button; TallyUI's has none
