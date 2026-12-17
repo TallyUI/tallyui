@@ -1,20 +1,24 @@
 import type { ServerTerminalAnswer, ServerTerminalClient, ServerTerminalRef } from '@tallyui/core';
+import { uuidv7Ms } from '../pos-order/uuidv7';
 import { PaymentStateUnknownError } from './payment-state-unknown';
 import type { CollectInput, CollectResult, DriverStatus, PaymentDriver } from './types';
 
-type Settlement = Pick<CollectResult, 'outcome' | 'failureReason'>;
+type Settlement = Pick<CollectResult, 'outcome' | 'failureReason'> & { amountMinor?: number };
 type CancelResult = { answer: ServerTerminalAnswer } | { threw: true };
 
 // A refusal that proves no hold was made, when no call for the leg threw (ruling B S2, amended 4 Dec).
 // The 16 Dec ruling (#2469) includes the provider's refusal to create a payment.
 const NO_HOLD_REFUSALS = new Set(['reader_busy', 'reader_offline', 'unknown_reader', 'store_configuration', 'invalid_payload', 'stripe_refused']);
+/** A find answer of unknown_payment counts as "no payment" only for a leg id at least this old (UUIDv7 time), so a collect still being processed server-side is not read as none (desk ruling Q3, #2466). */
+const FIND_NOT_FOUND_AFTER_MS = 60_000;
 
 function settled(answer: ServerTerminalAnswer): Settlement | null {
   if (answer.ok) {
+    const amount = typeof answer.amountMinor === 'number' ? { amountMinor: answer.amountMinor } : {};
     switch (answer.state) {
-      case 'authorized': return { outcome: 'captured', failureReason: null };
-      case 'cancelled': return { outcome: 'cancelled', failureReason: answer.failureReason ?? null };
-      case 'declined': return { outcome: 'declined', failureReason: answer.failureReason ?? 'declined' };
+      case 'authorized': return { outcome: 'captured', failureReason: null, ...amount };
+      case 'cancelled': return { outcome: 'cancelled', failureReason: answer.failureReason ?? null, ...amount };
+      case 'declined': return { outcome: 'declined', failureReason: answer.failureReason ?? 'declined', ...amount };
     }
   } else {
     if (answer.code === 'payment_cancelled') return { outcome: 'cancelled', failureReason: answer.code };
@@ -26,6 +30,8 @@ export interface ServerTerminalDriverOptions {
   /** Matches the payment method's `capture.provider`. */
   provider: string;
   client: ServerTerminalClient;
+  /** Clock for the find age rule; defaults to Date.now. */
+  now?: () => number;
   /** Milliseconds between status calls while the answer is pending; default 1000. */
   pollMs?: number;
   /** Pending `status` answers (not counting collect) before cancelling with `timed_out`; default 120. */
@@ -37,7 +43,7 @@ export interface ServerTerminalDriverOptions {
 }
 
 export function createServerTerminalDriver(options: ServerTerminalDriverOptions): PaymentDriver {
-  const { client, pollMs = 1000, maxPolls = 120, retries = 2, timers = globalThis } = options;
+  const { client, pollMs = 1000, maxPolls = 120, retries = 2, timers = globalThis, now = Date.now } = options;
   const intents = new Map<string, string>();
   const deadLegs = new Set<string>();
   const barred = new Set<string>();
@@ -50,7 +56,7 @@ export function createServerTerminalDriver(options: ServerTerminalDriverOptions)
   };
   const providerRefs = (legId: string) => intents.has(legId) ? { paymentIntentId: intents.get(legId) } : {};
   const result = (input: Pick<CollectInput, 'legId' | 'amountMinor' | 'transport'>, mapping: Settlement): CollectResult => ({
-    ...mapping, providerRefs: providerRefs(input.legId), receipt: {}, amountMinor: mapping.outcome === 'captured' ? input.amountMinor : null, transport: input.transport,
+    ...mapping, providerRefs: providerRefs(input.legId), receipt: {}, amountMinor: mapping.outcome === 'captured' ? (mapping.amountMinor ?? input.amountMinor) : null, transport: input.transport,
   });
   const sendCancel = (legId: string, paymentIntentId: string) => {
     const sent = (async () => record(legId, await client.cancel({ clientPaymentId: legId, paymentIntentId })))();
@@ -130,12 +136,26 @@ export function createServerTerminalDriver(options: ServerTerminalDriverOptions)
     async settle(input) {
       if (input.legId === collectingLeg) throw new Error('collect_in_progress');
       const { paymentIntentId } = input.providerRefs;
-      if (typeof paymentIntentId !== 'string' || !paymentIntentId) throw new PaymentStateUnknownError();
+      const hasIntent = typeof paymentIntentId === 'string' && paymentIntentId !== '';
+      if (!hasIntent && !client.find) throw new PaymentStateUnknownError();
       const seen = (await cancelsAnswered(input.legId)).entry;
       if (input.captureBarred) barred.add(input.legId);
-      intents.set(input.legId, paymentIntentId);
-      const mapping = await readSettlement(input.legId, paymentIntentId);
-      if (!mapping || cancels.get(input.legId) !== seen || !capturable(input.legId, mapping)) throw new PaymentStateUnknownError(paymentIntentId, barred.has(input.legId));
+      let mapping: Settlement | null;
+      let notFound = false;
+      if (hasIntent) {
+        intents.set(input.legId, paymentIntentId);
+        mapping = await readSettlement(input.legId, paymentIntentId);
+      } else {
+        try {
+          const answer = record(input.legId, await client.find!(input.legId));
+          mapping = settled(answer);
+          if (!answer.ok && answer.code === 'unknown_payment' && answer.paymentIntentId === undefined) {
+            const ms = uuidv7Ms(input.legId);
+            notFound = ms !== null && now() - ms >= FIND_NOT_FOUND_AFTER_MS;
+          }
+        } catch { mapping = null; }
+      }
+      if (!mapping || cancels.get(input.legId) !== seen || !capturable(input.legId, mapping)) throw new PaymentStateUnknownError(hasIntent ? paymentIntentId : intents.get(input.legId), barred.has(input.legId), notFound);
       return result(input, mapping);
     },
     async collect(input) {

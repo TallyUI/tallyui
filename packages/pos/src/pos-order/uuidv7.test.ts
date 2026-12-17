@@ -1,9 +1,15 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createUuidv7, uuidv7 } from './uuidv7';
+import { createUuidv7, uuidv7, uuidv7Ms } from './uuidv7';
 
 const pattern = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 describe('uuidv7', () => {
+  it('reads the millisecond timestamp only from a canonical UUIDv7', () => {
+    expect(uuidv7Ms(uuidv7(1_700_000_000_000))).toBe(1_700_000_000_000);
+    expect(uuidv7Ms('01901234-5678-4000-8000-000000000000')).toBeNull();
+    expect(uuidv7Ms('leg-1')).toBeNull();
+  });
+
   it('encodes the timestamp, version and variant with injected random bytes', () => {
     const id = uuidv7(0x0190_1234_5678, (n) => new Uint8Array(n));
     expect(id).toBe('01901234-5678-7000-8000-000000000000');

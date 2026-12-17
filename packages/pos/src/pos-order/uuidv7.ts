@@ -3,6 +3,10 @@ export function isUuid(id: unknown): id is string {
   return typeof id === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id);
 }
 
+export function uuidv7Ms(id: string): number | null {
+  return isUuid(id) && id[14] === '7' ? parseInt(id.slice(0, 8) + id.slice(9, 13), 16) : null;
+}
+
 function format(ms: number, bytes: Uint8Array): string {
   let timestamp = BigInt(ms);
   for (let i = 5; i >= 0; i--) {

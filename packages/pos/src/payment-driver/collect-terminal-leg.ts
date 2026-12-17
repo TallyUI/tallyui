@@ -159,6 +159,9 @@ export async function settleTerminalLeg(input: SettleTerminalLegInput): Promise<
     return applyCollectResult(result, collect, sale, method, legId, legAmount);
   } catch (error) {
     const state = unknownState(error);
+    if (state?.paymentIntentId && state.paymentIntentId !== leg.paymentIntentId && leg.captureMode === 'server') {
+      try { sale.setTenderIntent?.(legId, state.paymentIntentId); } catch (intentWriteError) { void intentWriteError; }
+    }
     if (state?.captureBarred && !leg.captureBarred) sale.barTenderCapture?.(legId);
     return { ...result, outcome: 'held', failureReason: state ? PAYMENT_STATE_UNKNOWN : error instanceof Error ? error.message : String(error) };
   }
