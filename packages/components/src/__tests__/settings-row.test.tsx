@@ -71,4 +71,16 @@ describe('SettingsRow', () => {
     expect(tokens).toContain('px-2');
     expect(tokens).not.toContain('px-4');
   });
+
+  it('(SR7) labelColumnClassName wins over the label column defaults', () => {
+    render(<SettingsRow label="Language" labelColumnClassName="w-40 flex-none" />);
+    const tokens = screen.getByText('Language').parentElement?.getAttribute('data-class')?.split(' ');
+    expect(tokens).toEqual(expect.arrayContaining(['w-40', 'flex-none', 'gap-0.5']));
+    expect(tokens).not.toContain('flex-1');
+  });
+
+  it('(SR8) without it, the label column keeps flex-1 gap-0.5', () => {
+    render(<SettingsRow label="Language" />);
+    expect(screen.getByText('Language').parentElement?.getAttribute('data-class')).toBe('flex-1 gap-0.5');
+  });
 });
