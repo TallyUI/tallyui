@@ -95,6 +95,49 @@ describe('register command drop', () => {
     expect(await row('a')).toStrictEqual(before);
   });
 
+  it('refuses an already-open rejection before adoption marks the session in conflict', async () => {
+    const session = await open();
+    await reconcile();
+    const entry = await command(session.id);
+    await entry.incrementalPatch(refused);
+    expect((await stored(session.id)).status).toBe('open');
+    expect(await drop([entry.commandId])).toEqual({ dropped: [], refused: [{ commandId: entry.commandId, reason: 'conflict_open' }] });
+    expect((await row(entry.commandId)).error?.code).toBe('register_session_already_open');
+  });
+
+  it('drops an already-open rejection after the session is abandoned', async () => {
+    const session = await open();
+    await conflict(session.id);
+    await abandon(session.id);
+    const entry = await command(session.id);
+    expect((await stored(session.id)).status).toBe('abandoned');
+    expect(entry.error?.code).toBe('register_session_already_open');
+    expect(await drop([entry.commandId])).toEqual({ dropped: [entry.commandId], refused: [] });
+    expect((await row(entry.commandId)).error?.code).toBe(REGISTER_COMMAND_DROPPED);
+  });
+
+  it('refuses a row requeued between the drop read and write', async () => {
+    const entry = await insert('a', 1, { syncStatus: 'rejected', error: { code: 'temporary_error', message: 'Try again' } });
+    const { commandId } = entry;
+    const outbox = outboxWith([]);
+    outbox.stop();
+    const findOne = db.register_commands.findOne.bind(db.register_commands);
+    const spy = vi.spyOn(db.register_commands, 'findOne').mockImplementationOnce((key) => {
+      const query = findOne(key);
+      if (key !== entry.key) return query;
+      return { exec: async () => {
+        expect(await outbox.requeue([commandId])).toBe(1);
+        return query.exec(true);
+      } } as typeof query;
+    });
+    try {
+      expect(await drop([commandId])).toEqual({ dropped: [], refused: [{ commandId, reason: 'not_rejected' }] });
+      const current = await row(commandId);
+      expect(current.syncStatus).toBe('pending');
+      expect(current.error?.code).not.toBe(REGISTER_COMMAND_DROPPED);
+    } finally { spy.mockRestore(); }
+  });
+
   it('wakes the outbox and sends the row behind the drop', async () => {
     await insert('a', 1, rejected);
     await insert('b', 2);
@@ -114,6 +157,21 @@ describe('register command drop', () => {
         expect(rejectedCount).toBe(0);
       }, { timeout: 2000 });
     } finally { outbox.stop(); subscription.unsubscribe(); }
+  });
+
+  it('does not wake the outbox when a rejection becomes superseded', async () => {
+    const entry = await insert('a', 1, rejected);
+    await insert('b', 2);
+    const sent: string[] = [];
+    const outbox = outboxWith(sent);
+    try {
+      outbox.start();
+      await outbox.flush();
+      expect(sent).toEqual([]);
+      await entry.incrementalModify((doc) => ({ ...doc, syncStatus: 'rejected', error: { code: 'register_session_superseded', message: 'Superseded' } }));
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      expect(sent).toEqual([]);
+    } finally { outbox.stop(); }
   });
 
   it('does not requeue a dropped row even when named', async () => {
