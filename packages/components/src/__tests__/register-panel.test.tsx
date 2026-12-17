@@ -607,6 +607,15 @@ it('side: blind shows a dash in the hero and no ledger, session sales or Other t
   expect((screen.getByTestId('register-panel-print') as HTMLButtonElement).disabled).toBe(true);
 });
 
+it('side: in blind mode Cancel stays enabled and dismisses the panel', async () => {
+  const onOpenChange = vi.fn();
+  await renderSide({ onPrintXReport: vi.fn(), onOpenChange }, { blind: true });
+  const cancel = screen.getByTestId('register-panel-cancel') as HTMLButtonElement;
+  expect(cancel.disabled).toBe(false);
+  fireEvent.click(cancel);
+  expect(onOpenChange).toHaveBeenCalledExactlyOnceWith(false);
+});
+
 it('side: the wide footer reads Cancel, Print X-report, Close register, and Cancel closes the panel', async () => {
   const onOpenChange = vi.fn();
   const startCounting = vi.fn();
@@ -645,6 +654,17 @@ it('side: on a phone the footer stacks Close register, Print X-report, Cancel', 
   expect(print.compareDocumentPosition(cancel)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
 });
 
+it('side: a landscape phone (844x390) stacks the footer as on a phone', async () => {
+  Object.assign(dimensions, { width: 844, height: 390 });
+  await renderSide({ onPrintXReport: vi.fn() });
+  const footer = within(screen.getByTestId('register-panel-footer'));
+  const close = footer.getByTestId('register-panel-close');
+  const print = footer.getByTestId('register-panel-print');
+  const cancel = footer.getByTestId('register-panel-cancel');
+  expect(close.compareDocumentPosition(print)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  expect(print.compareDocumentPosition(cancel)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+});
+
 it('the Paid in, Paid out and No sale tiles show an icon above their label', async () => {
   await renderPanel();
   const drawings = ['Paid in', 'Paid out', 'No sale'].map((label) => {
@@ -654,6 +674,8 @@ it('the Paid in, Paid out and No sale tiles show an icon above their label', asy
     return svg?.innerHTML;
   });
   expect(drawings[0]).not.toBe(drawings[1]);
+  expect(drawings[2]).not.toBe(drawings[0]);
+  expect(drawings[2]).not.toBe(drawings[1]);
 });
 
 it('side: Print X-report calls onPrintXReport, and a rejection says printing failed', async () => {
