@@ -181,4 +181,32 @@ describe('useSale resume draft ownership', () => {
     expect(upsert).not.toHaveBeenCalled();
     expect((await db.pos_drafts.findOne(id).exec())?.toJSON()).toEqual(before);
   });
+
+  it('U6 a failed remove keeps a payment taken while the remove was in flight', async () => {
+    const { result } = renderSale();
+    const { id, lineItems } = await parkLines(result);
+    const entered = gate(), remove = gate();
+    const disk = new Error('disk');
+    wrapRead(undefined, (doc) => {
+      spyRemove(doc).mockImplementation(async () => {
+        entered.release();
+        await remove.wait;
+        throw disk;
+      });
+    });
+    let resuming!: Promise<string | null>;
+    await act(async () => { resuming = result.current.resume(id); await entered.wait; });
+    act(() => { expect(result.current.addTender({ method: 'cash', amountMinor: 500 })).not.toBeNull(); });
+    remove.release();
+    await act(async () => { await expect(resuming).rejects.toBe(disk); });
+    expect(result.current.order.id).toBe(id);
+    expect(result.current.order.lineItems).toEqual(lineItems);
+    expect(result.current.order.payments).toHaveLength(1);
+    expect(result.current.order.payments).toMatchObject([{ method: 'cash', amountMinor: 500 }]);
+    expect(await db.pos_drafts.findOne(id).exec()).not.toBeNull();
+    await act(async () => { expect(await result.current.park()).toBeNull(); });
+    const payments = JSON.parse((await db.pos_drafts.findOne(id).exec()).toJSON().data).payments;
+    expect(payments).toHaveLength(1);
+    expect(payments).toMatchObject([{ amountMinor: 500 }]);
+  });
 });

@@ -2210,10 +2210,11 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
           appliedWith.current = kept.size ? codes : null;
           generation.current++;
         }
+        const heldSnapshot = builder.getSnapshot();
         const stored = doc.toJSON();
         try { await doc.remove(); }
         catch (error) {
-          if (builderNow.current === builder) { resetSale(); lookUp = undefined; }
+          if (builderNow.current === builder && builder.getSnapshot() === heldSnapshot) { resetSale(); lookUp = undefined; }
           throw error;
         }
         if (unmounted.current) {
