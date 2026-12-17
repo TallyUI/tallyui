@@ -10,7 +10,7 @@ import { cn } from '@tallyui/theme';
 import { PillIcon } from '../filter/filter-pills';
 import { useT } from '../i18n';
 import { spacePressProps } from '../lib/space-press';
-import { CashRegisterIcon, ShoppingCartIcon, UserIcon } from '../ui';
+import { CashRegisterIcon, ShoppingCartCheckIcon, UserStarIcon } from '../ui';
 import { DateRangeMenu, WIDE_MIN_WIDTH } from './date-range-menu';
 
 export { dayLabel } from './date-range-menu';
@@ -106,12 +106,12 @@ export function SalesFiltersBar({
     <View testID={`${testIDPrefix}-filters-chips`} className={cn('flex-row flex-wrap items-start gap-2', wide && 'min-w-0 flex-1')}>
       {!hideStatus && (
         <ChoiceSelect id={`${testIDPrefix}-filter-status`} value={filters.status} options={statusOptions}
-          icon={<ShoppingCartIcon size={16} />}
+          icon={<ShoppingCartCheckIcon size={16} />}
           onChange={(status) => onFiltersChange({ ...filters, status })} />
       )}
       {accessory}
       <ChoiceSelect id={`${testIDPrefix}-filter-cashier`} value={filters.cashierId ?? ALL}
-        icon={<UserIcon size={16} />}
+        icon={<UserStarIcon size={16} />}
         options={[{ value: ALL, label: t('filters_bar.everyone') }, ...cashierOptions]}
         onChange={(value) => onFiltersChange({ ...filters, cashierId: value === ALL ? null : value })} />
       <ChoiceSelect id={`${testIDPrefix}-filter-register`} value={filters.registerId ?? ALL}

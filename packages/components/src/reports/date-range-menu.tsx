@@ -45,6 +45,13 @@ export function rangeLabel({ from, to }: DayRange): string {
   return `${dayLabel(from)} – ${dayLabel(to)}`;
 }
 
+/** The trigger's dates, as v2's `periodLabel`: `November` for This Month or Last Month, `Wed 11 Nov` for one day, else `rangeLabel`. */
+function periodDates(preset: DatePreset | 'custom', range: DayRange): string {
+  if (preset === 'thisMonth' || preset === 'lastMonth') return format(range.from, { month: 'long' });
+  if (range.from === range.to) return format(range.from, { weekday: 'short', day: 'numeric', month: 'short' });
+  return rangeLabel(range);
+}
+
 export function DatePresetList({ testID, selected, onChoose, className, layout = 'column' }: {
   testID: string; selected?: DatePreset; onChoose: (preset: DatePreset) => void; className?: string;
   layout?: 'column' | 'row';
@@ -109,7 +116,7 @@ export function DateRangeMenu({
     onChange({ preset: preset ?? 'custom', range: draft });
   };
   const label = value.preset === 'custom' ? t('date_range.custom') : t(PRESET_KEYS[value.preset]);
-  const full = t('date_range.trigger', { preset: label, range: rangeLabel(value.range) });
+  const full = t('date_range.trigger', { preset: label, range: periodDates(value.preset, value.range) });
 
   return (
     <Popover open={open} onOpenChange={openChange}>

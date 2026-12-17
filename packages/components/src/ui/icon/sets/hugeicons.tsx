@@ -46,6 +46,17 @@ function HugeiconsCart(props: SvgProps) {
   );
 }
 
+function HugeiconsCartDone(props: SvgProps) {
+  return (
+    <Svg {...props} viewBox="0 0 24 24">
+      <G fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5">
+        <Path d="M10.5 20.25a.75.75 0 1 1-1.5 0a.75.75 0 0 1 1.5 0m8.5 0a.75.75 0 1 1-1.5 0a.75.75 0 0 1 1.5 0M2 3h.207c1.324 0 1.987 0 2.419.402s.479 1.063.573 2.384l.251 3.519c.142 1.989.213 2.983.515 3.791a6 6 0 0 0 3.931 3.661c.828.243 1.83.243 3.836.243c2.105 0 3.158 0 4.01-.258a6 6 0 0 0 4-4C22 11.89 22 10.843 22 8.75M11.5 6h-6" />
+        <Path d="M15 7s1 0 2 2c0 0 2.177-5 5-6" />
+      </G>
+    </Svg>
+  );
+}
+
 function HugeiconsCash(props: SvgProps) {
   return (
     <Svg {...props} viewBox="0 0 24 24">
@@ -53,6 +64,18 @@ function HugeiconsCash(props: SvgProps) {
         <Path d="M2.017 13.5C4.217 13.5 6 15.283 6 17.483m12 0v-.092a3.89 3.89 0 0 1 3.89-3.891M6 3.516c0 2.2-1.783 3.982-3.983 3.982M18 3.516c0 2.18 1.769 3.951 3.942 3.982" />
         <Path d="M16 3.5H8c-2.828 0-4.243 0-5.121.879C2 5.257 2 6.672 2 9.5v2c0 2.828 0 4.243.879 5.121c.878.879 2.293.879 5.121.879h8c2.828 0 4.243 0 5.121-.879C22 15.743 22 14.328 22 11.5v-2c0-2.828 0-4.243-.879-5.121C20.243 3.5 18.828 3.5 16 3.5m-11 17h14" />
         <Path d="M15 10.5a3 3 0 1 1-6 0a3 3 0 0 1 6 0" />
+      </G>
+    </Svg>
+  );
+}
+
+function HugeiconsCashier(props: SvgProps) {
+  return (
+    <Svg {...props} viewBox="0 0 24 24">
+      <G fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5">
+        <Path d="M11.995 13.566L11 13.5q-.532.015-1 .038c-3.7.181-6.716 3.268-7 6.962" />
+        <Circle cx="11" cy="6.5" r="4" />
+        <Path d="m17.898 15.006l.66 1.241c.09.173.33.34.532.371l1.196.187c.765.12.945.642.394 1.157l-.93.875a.74.74 0 0 0-.195.64l.266 1.082c.21.858-.273 1.19-1.08.741l-1.12-.624a.86.86 0 0 0-.743 0l-1.121.624c-.803.448-1.29.113-1.08-.74l.266-1.084a.74.74 0 0 0-.195-.639l-.93-.875c-.547-.515-.37-1.037.394-1.157l1.196-.187a.8.8 0 0 0 .529-.37l.66-1.243c.36-.674.945-.674 1.3 0" />
       </G>
     </Svg>
   );
@@ -384,7 +407,9 @@ export const hugeiconsIconSet: Required<IconSet> = {
   address: HugeiconsAddress,
   card: HugeiconsCard,
   cart: HugeiconsCart,
+  cartDone: HugeiconsCartDone,
   cash: HugeiconsCash,
+  cashier: HugeiconsCashier,
   category: HugeiconsCategory,
   check: HugeiconsCheck,
   chevronDown: HugeiconsChevronDown,

@@ -43,6 +43,18 @@ function TablerCart(props: SvgProps) {
   );
 }
 
+function TablerCartDone(props: SvgProps) {
+  return (
+    <Svg {...props} viewBox="0 0 24 24">
+      <G fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5">
+        <Path d="M4 19a2 2 0 1 0 4 0a2 2 0 0 0-4 0" />
+        <Path d="M11.5 17H6V3H4" />
+        <Path d="m6 5l14 1l-1 7H6m9 6l2 2l4-4" />
+      </G>
+    </Svg>
+  );
+}
+
 function TablerCash(props: SvgProps) {
   return (
     <Svg {...props} viewBox="0 0 24 24">
@@ -51,6 +63,14 @@ function TablerCash(props: SvgProps) {
         <Path d="M7 10a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1z" />
         <Path d="M12 14a2 2 0 1 0 4 0a2 2 0 0 0-4 0" />
       </G>
+    </Svg>
+  );
+}
+
+function TablerCashier(props: SvgProps) {
+  return (
+    <Svg {...props} viewBox="0 0 24 24">
+      <Path fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" d="M8 7a4 4 0 1 0 8 0a4 4 0 0 0-8 0M6 21v-2a4 4 0 0 1 4-4h.5m7.3 5.817l-2.172 1.138a.392.392 0 0 1-.568-.41l.415-2.411l-1.757-1.707a.389.389 0 0 1 .217-.665l2.428-.352l1.086-2.193a.392.392 0 0 1 .702 0l1.086 2.193l2.428.352a.39.39 0 0 1 .217.665l-1.757 1.707l.414 2.41a.39.39 0 0 1-.567.411z" />
     </Svg>
   );
 }
@@ -350,7 +370,9 @@ export const tablerIconSet: Required<IconSet> = {
   address: TablerAddress,
   card: TablerCard,
   cart: TablerCart,
+  cartDone: TablerCartDone,
   cash: TablerCash,
+  cashier: TablerCashier,
   category: TablerCategory,
   check: TablerCheck,
   chevronDown: TablerChevronDown,

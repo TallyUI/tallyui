@@ -94,7 +94,7 @@ describe('DateRangeMenu translations', () => {
   it('translates the trigger, preset rows, heading, hint and apply button', () => {
     dimensions = { width: 1024, height: 768, scale: 1, fontScale: 1 };
     setup(<DateRangeMenu value={filters} onChange={vi.fn()} timezone="Pacific/Auckland" now={now} />);
-    expect(text('reports-period')).toBe("Aujourd'hui – 11 Nov");
+    expect(text('reports-period')).toBe("Aujourd'hui – Wed 11 Nov");
     press('reports-period');
     for (const [preset, expected] of Object.entries({
       today: "Aujourd'hui", yesterday: 'Hier', thisWeek: 'Cette semaine', lastWeek: 'Semaine dernière',
