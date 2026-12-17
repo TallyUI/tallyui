@@ -27,11 +27,13 @@ import { DiscardPayBack } from './discard-pay-back';
 
 /** `taxLabel` names each tax row; VAT isn't universal, so a platform passes its own (medusapos passes `VAT ${rate}%`). */
 export function Cart({ sale, taxLabel, taxDisplay = 'itemized', canEditPrice = false, onPriceChange, quickDiscounts, taxClasses, afterSubtotal, showTotal = true, couponDiscountMinor, orderActions = true, orderDiscountChips = true, checkout, noteSheet, tenderLedger, picker, lineEditor = 'inline',
-  lineCommit = 'apply', onRemoved, columns, chargeTaxSwitch = true, shippingMethods, checkoutTitle = false, skuMaxLength,
+  lineCommit = 'apply', onRemoved, onOpenParked, columns, chargeTaxSwitch = true, shippingMethods, checkoutTitle = false, skuMaxLength,
   emptyIcon = <ShoppingCartIcon size={48} />, emptyText }:
   { sale: ReturnType<typeof useSale>;
     /** v2's Undo toast: called after one of the Cart's own controls removed a line, fee or shipping row (Remove, the strip's swipe, the popover's Remove or trash, − or a quantity of 0), with the row as it was just before. Pass it to `sale.restore()` to put the row back. Not called when the sale refused the remove, nor for removes the host makes itself. */
     onRemoved?: (removal: SaleRemoval) => void;
+    /** #2497: Open Parked on the notice that the till moved unfinished sales to Parked (sale.demoted). Absent: the notice offers Dismiss only. */
+    onOpenParked?: () => void;
     /** Names each tax row from its rate. The second argument carries the row's own tax `code` (when it has one) and `ratePpm`, so two rates with the same percentage can be told apart. */
     taxLabel?: (ratePpm: number, rate: { code?: string; ratePpm: number }) => string;
     /** `itemized` (default): one row per rate, under `taxLabel`. `single`: one "Total Tax" row with the order's total tax, drawn only when that is not 0. */
@@ -280,12 +282,19 @@ export function Cart({ sale, taxLabel, taxDisplay = 'itemized', canEditPrice = f
       ? t(over ? 'pos_cart.restart_amount_over_line_from' : 'pos_cart.restart_amount_changed_line', { till: formatMoney(money(change.tillMinor)) ?? '', server })
       : t('pos_cart.restart_amount_over_line', { server })}</Text>;
   });
+  const count = sale.demoted.length;
+  const reason = sale.demoted.every(entry => entry.reason === sale.demoted[0]?.reason) ? sale.demoted[0]?.reason : undefined;
+  const dismissDemoted = { label: t('pos_cart.demoted_dismiss'), onPress: () => sale.dismissDemoted(), testID: 'cart-demoted-dismiss' };
   return <View dataSet={{ print: 'hide' }} className="flex-1 min-h-0" onLayout={(event) => setCartWidth(event.nativeEvent.layout.width)}>
     {checkoutTitle && sale.stage.kind === 'tender' ? <CheckoutTitle order={order} hour12={typeof checkoutTitle === 'object' ? checkoutTitle.hour12 : undefined} testID="cart-checkout-title" /> : null}
     {sale.restored ? <Notice tone="info" testID="cart-restored" title={t('pos_cart.restored_title')}
       actions={[{ label: t('pos_cart.restored_dismiss'), onPress: () => sale.dismissRestored(), testID: 'cart-restored-dismiss' }]}>
       <Text>{t('pos_cart.restored_body')}</Text>
     </Notice> : null}
+    {count > 0 ? <Notice tone="info" testID="cart-demoted" title={reason === 'other-register' ? t('pos_cart.demoted_other_register', { count })
+      : reason === 'other-session' ? t('pos_cart.demoted_other_session', { count })
+      : reason === 'card-payment' ? t('pos_cart.demoted_card_payment', { count }) : t('pos_cart.demoted_unfinished', { count })}
+      actions={onOpenParked ? [{ label: t('pos_cart.demoted_open'), onPress: onOpenParked, testID: 'cart-demoted-open' }, dismissDemoted] : [dismissDemoted]} /> : null}
     {sale.restartLegs.unknown.length || sale.restartLegs.recheck.length || restartAmounts.length ? <Notice tone="warning" testID="cart-restart-legs" title={t('pos_cart.restart_title')}>
       {order.payments.filter((leg) => sale.restartLegs.unknown.includes(leg.id)).map((leg) => <Text key={leg.id} testID={`cart-restart-unknown-${leg.id}`}>{t('pos_cart.restart_unknown_line', { amount: formatMoney({ amount: leg.amountMinor, currency: order.currency }) ?? '' })}</Text>)}
       {order.payments.filter((leg) => sale.restartLegs.recheck.includes(leg.id)).map((leg) => <Text key={leg.id} testID={`cart-restart-recheck-${leg.id}`}>{t('pos_cart.restart_recheck_line', { amount: formatMoney({ amount: leg.amountMinor, currency: order.currency }) ?? '' })}</Text>)}

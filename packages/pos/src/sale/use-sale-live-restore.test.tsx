@@ -106,6 +106,7 @@ describe('useSale live restore', () => {
     });
     expect(await summaries()).toEqual([]);
     expectFact(order.id, 'restored');
+    expect(result.current.demoted).toEqual([]);
   });
 
   it('S2: deletes the live draft of a stored order instead of restoring it', async () => {
@@ -118,22 +119,57 @@ describe('useSale live restore', () => {
     expect(result.current.order).toMatchObject({ lineItems: [], payments: [] });
     expect(result.current.restored).toBeNull();
     expectFact(order.id, 'stored');
+    expect(result.current.demoted).toEqual([]);
   });
 
   it.each([
-    ['S3: other session', 's0', 'register-1', cash],
-    ['S4: other register', 's1', 'register-2', cash],
-    ['S5/L4: partial server capture', 's1', 'register-1', { ...capturedCard, amountMinor: 600, partial: { chargedMinor: 600, status: 'captured', providerRefs: {} } }],
-  ] as const)('%s becomes an unfinished parked sale', async (_label, sessionId, registerId, leg) => {
+    ['S3: other session', 's0', 'register-1', cash, 'other-session'],
+    ['S4: other register', 's1', 'register-2', cash, 'other-register'],
+    ['S5/L4: partial server capture', 's1', 'register-1', { ...capturedCard, amountMinor: 600, partial: { chargedMinor: 600, status: 'captured', providerRefs: {} } }, 'card-payment'],
+  ] as const)('%s becomes an unfinished parked sale', async (_label, sessionId, registerId, leg, reason) => {
     const order = await seed(sessionId, registerId, early, [leg]);
     const { result } = renderSale();
     await expectDemoted(order.id, sessionId);
+    await waitFor(() => expect(result.current.demoted).toEqual([{ id: order.id, reason }]));
     expect(result.current.order).toMatchObject({ lineItems: [], payments: [] });
     expect(result.current.restored).toBeNull();
     expectFact(order.id, 'unfinished');
     const payments: Payment[] = JSON.parse(await data(order.id)).payments;
     expect(payments).toEqual(order.payments);
     expect(sessionTakenLegs(payments).reduce((sum, payment) => sum + payment.amountMinor, 0)).toBe(leg.amountMinor);
+  });
+
+  it('D1: with no session the scan waits, and the notice entries appear once a session opens', async () => {
+    const order = await seed('s0');
+    const { result, rerender } = renderSale({ session: undefined });
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 50)); });
+    expect(result.current.demoted).toEqual([]);
+    expect(liveRecord(await data(order.id))).toMatchObject({ sessionId: 's0' });
+    rerender({ session });
+    await expectDemoted(order.id, 's0');
+    await waitFor(() => expect(result.current.demoted).toEqual([{ id: order.id, reason: 'other-session' }]));
+  });
+
+  it('D2: dismissDemoted() clears the entries and a new sale does not', async () => {
+    const order = await seed('s0');
+    const { result } = renderSale();
+    const expected = [{ id: order.id, reason: 'other-session' }];
+    await waitFor(() => expect(result.current.demoted).toEqual(expected));
+    act(() => result.current.newSale());
+    expect(result.current.demoted).toEqual(expected);
+    act(() => result.current.dismissDemoted());
+    expect(result.current.demoted).toEqual([]);
+  });
+
+  it("D3: a later session's scan adds to the entries", async () => {
+    const first = await seed('s0');
+    const { result, rerender } = renderSale({ session });
+    await waitFor(() => expect(result.current.demoted).toEqual([{ id: first.id, reason: 'other-session' }]));
+    const second = await seed('s0', 'register-1', late);
+    rerender({ session: { ...session, id: 's2' } });
+    await waitFor(() => expect(result.current.demoted).toEqual([
+      { id: first.id, reason: 'other-session' }, { id: second.id, reason: 'other-session' },
+    ]));
   });
 
   it('L1: restores the captured card to the register count but refuses completion', async () => {
@@ -580,6 +616,7 @@ describe('useSale live restore', () => {
     const newer = await seed('s1', 'register-1', late);
     const { result } = renderSale();
     await expectDemoted(older.id, 's1');
+    await waitFor(() => expect(result.current.demoted).toEqual([{ id: older.id, reason: 'not-restored' }]));
     await waitFor(() => expect(result.current.order.id).toBe(newer.id));
     expect(result.current.restored).not.toBeNull();
   });
@@ -603,6 +640,7 @@ describe('useSale live restore', () => {
     const resume = vi.spyOn(result.current, 'resume');
     await expectDemoted(order.id, 's1');
     expect(resume).not.toHaveBeenCalled();
+    await waitFor(() => expect(result.current.demoted).toEqual([{ id: order.id, reason: 'not-restored' }]));
     expect(result.current.order).toEqual(cart);
     expect(result.current.restored).toBeNull();
   });

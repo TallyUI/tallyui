@@ -379,6 +379,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   const [order, setOrder] = useState(() => rendered.getSnapshot());
   const [stage, setStage] = useState<SaleStage>({ kind: 'cart' });
   const [restored, setRestored] = useState<{ at: string } | null>(null);
+  const [demoted, setDemoted] = useState<readonly { id: string; reason: 'other-session' | 'other-register' | 'card-payment' | 'not-restored' }[]>([]);
   const [saleError, setError] = useState<string | null>(null);
   const [warning, setWarning] = useState<SaleWarning | null>(null);
   const warningSeq = useRef(0);
@@ -1060,6 +1061,10 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     restartLegs: restartLegsOf(order.payments, restart.current, canLookUp),
     /** Dismiss the notice that this sale was restored after restart. */
     dismissRestored() { setRestored(null); },
+    /** #2497: the live drafts this sale's mount scan moved to Unfinished (parked), each with why it was not brought back; empty when none. The scan waits for a session id, so with no session it stays empty until one opens. Cleared only by dismissDemoted(). */
+    demoted,
+    /** Dismiss the notice that the mount scan moved drafts to Unfinished. */
+    dismissDemoted() { setDemoted([]); },
     addresses, addressSource: order.addressSource ?? (addresses.billing || addresses.shipping ? 'customer' as const : undefined),
     /** Last backorder warning after an add or quantity raise past stock on a notify product with preventOverselling on. Never cleared; compare seq for the host-placed toast (A2). */
     warning,
@@ -2438,9 +2443,11 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         } else remaining.push(draft);
       }
       let newest: (typeof liveDrafts)[number] | undefined;
+      const eligibleLegs = (data: string): boolean => (JSON.parse(data).payments ?? []).every((leg: Payment) =>
+        leg.captureMode === undefined || leg.captureMode === 'manual' || (leg.captureMode === 'server' && !leg.partial));
       for (const draft of remaining) {
         if (draft.live.sessionId === sessionId && draft.live.registerId === registerId &&
-          (JSON.parse(draft.data).payments ?? []).every((leg: Payment) => leg.captureMode === undefined || leg.captureMode === 'manual' || (leg.captureMode === 'server' && !leg.partial)) &&
+          eligibleLegs(draft.data) &&
           (!newest || draft.live.at > newest.live.at)) newest = draft;
       }
       const cart = builderNow.current.getSnapshot();
@@ -2451,10 +2458,13 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         setRestored({ at: new Date().toISOString() });
         record(newest.id, 'restored');
       }
-      for (const { id } of remaining) {
+      for (const { id, data, live } of remaining) {
         if (id === restoredId) continue;
         await demoteLiveDraft(drafts, id, new Date().toISOString());
         record(id, 'unfinished');
+        const reason = live.registerId !== registerId ? 'other-register' : live.sessionId !== sessionId ? 'other-session' :
+          !eligibleLegs(data) ? 'card-payment' : 'not-restored';
+        setDemoted((previous) => previous.some((entry) => entry.id === id) ? previous : [...previous, { id, reason }]);
       }
     })().catch((error: unknown) => {
       try {
