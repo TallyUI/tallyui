@@ -6,6 +6,7 @@ import { woocommerceConnector, wooProductTraits } from '@tallyui/connector-wooco
 import { PortalHost } from '@tallyui/primitives';
 import { variantPriceLabel, type TileFields } from '@tallyui/pos';
 import { Catalogue } from '../sale/catalogue';
+import type { ProductFilterChip } from '../sale/product-filter-bar';
 
 afterEach(cleanup);
 const wrapper = ({ children }: { children: ReactNode }) =>
@@ -27,12 +28,12 @@ const tee = { id: 80, name: 'Tee', type: 'variable', status: 'publish', attribut
 type Style = 'list' | 'popover' | 'drill';
 type CartLine = { productId: string; variantId?: string; quantity: number; custom?: true };
 function mount(props: { variationsStyle?: Style; pickAnyOptions?: boolean; products?: object[]; cartLines?: CartLine[];
-  tileFields?: Partial<TileFields> } = {}) {
+  tileFields?: Partial<TileFields>; showFilterBar?: boolean; filterChips?: readonly ProductFilterChip[] } = {}) {
   const onSelect = vi.fn();
   const products = props.products ?? [tee];
   const view = render(<Catalogue products={products} traits={wooProductTraits} currency="EUR" onSelect={onSelect}
     lastSyncedAt={null} variationsStyle={props.variationsStyle} pickAnyOptions={props.pickAnyOptions} cartLines={props.cartLines}
-    tileFields={props.tileFields} />, { wrapper });
+    tileFields={props.tileFields} showFilterBar={props.showFilterBar} filterChips={props.filterChips} />, { wrapper });
   return { onSelect, view };
 }
 const variants = (product: object) => wooProductTraits.getVariants!(product, { currency: 'EUR' });
@@ -47,6 +48,17 @@ it('D1: a variable tile swaps the grid for the parent tile and its variant tiles
   expect(screen.queryByTestId('product-tile-Tee')).toBeNull();
   expect(screen.queryByLabelText('Choose variant')).toBeNull();
   expect(onSelect).not.toHaveBeenCalled();
+});
+
+it('VP1: drilled in, the pills but In Stock are dimmed; back out, they are live', () => {
+  mount({ variationsStyle: 'drill', showFilterBar: true, filterChips: ['inStock', 'featured', 'onSale'] });
+  const disabled = (chip: ProductFilterChip) => screen.getByTestId(`filter-chip-${chip}`).getAttribute('aria-disabled');
+  expect(disabled('featured')).not.toBe('true');
+  press('product-tile-Tee');
+  expect(disabled('featured')).toBe('true');
+  expect(disabled('inStock')).not.toBe('true');
+  press('variations-parent-tile');
+  expect(disabled('featured')).not.toBe('true');
 });
 
 it('D2: a variant tile shows its option chips in group order and its price', () => {

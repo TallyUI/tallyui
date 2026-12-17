@@ -154,6 +154,57 @@ function renderedClassName(node: Element) {
   return fiber.memoizedProps?.className;
 }
 
+describe('level="variations"', () => {
+  const termGroups = [{ id: 'colour', label: 'Colour', options: [], onChange: vi.fn() }];
+
+  it('LV1: every pill but In Stock is dimmed and aria-disabled', () => {
+    render(<ProductFilterBar level="variations" value={DEFAULT_PRODUCT_FILTERS} onChange={vi.fn()} onTermPress={vi.fn()} termGroups={termGroups} />);
+    for (const id of ['featured', 'onSale', 'category', 'tag', 'brand', 'group-colour']) {
+      const chip = screen.getByTestId(`filter-chip-${id}`);
+      expect(chip.getAttribute('aria-disabled')).toBe('true');
+      expect(renderedClassName(chip)?.split(' ')).toContain('opacity-45');
+    }
+    const stock = screen.getByTestId('filter-chip-inStock');
+    expect(stock.getAttribute('aria-disabled')).not.toBe('true');
+    expect(renderedClassName(stock)?.split(' ')).not.toContain('opacity-45');
+  });
+
+  it('LV2: a dimmed pill does nothing; In Stock still toggles', () => {
+    const onChange = vi.fn();
+    const onTermPress = vi.fn();
+    render(<><ProductFilterBar level="variations" value={DEFAULT_PRODUCT_FILTERS} onChange={onChange} onTermPress={onTermPress} termGroups={termGroups} /><PortalHost /></>);
+    press('filter-chip-featured');
+    press('filter-chip-tag');
+    press('filter-chip-group-colour');
+    expect(onChange).not.toHaveBeenCalled();
+    expect(onTermPress).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('filter-chip-group-colour-menu')).toBeNull();
+    press('filter-chip-inStock');
+    expect(onChange).toHaveBeenCalledExactlyOnceWith({ ...DEFAULT_PRODUCT_FILTERS, inStock: false });
+  });
+
+  it('LV3: a dimmed term pill shows its picked label with no clear and no chip menu', () => {
+    render(<><ProductFilterBar level="variations" value={DEFAULT_PRODUCT_FILTERS} onChange={vi.fn()}
+      terms={{ tag: { options: TAGS, value: 't1', onChange: vi.fn() } }} chipMenu={() => [{ key: 'hide', label: 'Hide', onSelect: vi.fn() }]} /><PortalHost /></>);
+    const tag = screen.getByTestId('filter-chip-tag');
+    expect(tag.textContent).toBe('Summer');
+    expect(screen.queryByTestId('filter-chip-tag-remove')).toBeNull();
+    fireEvent.contextMenu(tag);
+    expect(screen.queryByTestId('chip-menu-tag')).toBeNull();
+  });
+
+  it("LV4: the reason is the pill's description", () => {
+    render(<ProductFilterBar level="variations" value={DEFAULT_PRODUCT_FILTERS} onChange={vi.fn()} />);
+    const id = screen.getByTestId('filter-chip-featured').getAttribute('aria-describedby');
+    expect(id && document.getElementById(id)?.textContent).toBe('A product filter; not used inside a product’s variations.');
+  });
+
+  it('LV5: at the default level no pill is dimmed', () => {
+    render(<ProductFilterBar value={DEFAULT_PRODUCT_FILTERS} onChange={vi.fn()} onTermPress={vi.fn()} termGroups={termGroups} />);
+    for (const chip of screen.getAllByTestId(/^filter-chip-/)) expect(chip.getAttribute('aria-disabled')).not.toBe('true');
+  });
+});
+
 describe('wrapping and chip icons', () => {
   const props = { value: DEFAULT_PRODUCT_FILTERS, onChange: vi.fn(), onTermPress: vi.fn() };
   const ids = ['filter-chip-inStock', 'filter-chip-featured', 'filter-chip-onSale', 'filter-chip-category', 'filter-chip-tag', 'filter-chip-brand'];

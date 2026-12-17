@@ -41,6 +41,14 @@ vi.mock('../ui', async (importOriginal) => ({
   VStack: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
 }));
 
+function classOf(node: Element) {
+  const key = Object.keys(node).find((name) => name.startsWith('__reactFiber$'))!;
+  type Fiber = { type?: unknown; memoizedProps?: { className?: string }; return?: Fiber };
+  let fiber = (node as unknown as Record<string, Fiber>)[key];
+  while (fiber && (typeof fiber.type === 'string' || fiber.memoizedProps?.className === undefined)) fiber = fiber.return!;
+  return (fiber?.memoizedProps?.className ?? '').split(/\s+/);
+}
+
 const traits = medusaConnector.traits.product;
 const categories = [{ id: 'pcat_hats', name: 'Hats' }, { id: 'pcat_shirts', name: 'Shirts' }];
 const products = [
@@ -242,6 +250,33 @@ describe('Catalogue category browse', () => {
     render(<Catalogue {...props} categoryBrowse="tiles" />);
     search('Hat');
     expect(screen.queryByTestId('category-browse-footer')).toBeNull();
+  });
+
+  it('F6: the header and footer sit on the page, with no band or rule', () => {
+    render(<Catalogue {...props} categoryBrowse="tiles" footer={<span>Showing 3 of 3</span>} />);
+    const checkChrome = () => {
+      const header = classOf(screen.getByTestId('catalogue-header'));
+      const footer = classOf(screen.getByTestId('catalogue-footer'));
+      expect(header).not.toContain('border-b');
+      expect(header).not.toContain('bg-card');
+      expect(footer).not.toContain('border-t');
+      expect(footer).not.toContain('bg-card');
+    };
+    checkChrome();
+    cleanup();
+    render(<Catalogue {...props} categoryBrowse="tiles" defaultViewState={{ categoryId: 'pcat_hats' }} footer={<span>Showing 3 of 3</span>} />);
+    expect(screen.getByTestId('category-level-parent')).toBeTruthy();
+    checkChrome();
+  });
+
+  it('F7: the root tally alone sits at the right; with a host footer it leads', () => {
+    render(<Catalogue {...props} categoryBrowse="tiles" />);
+    expect(classOf(screen.getByTestId('catalogue-footer'))).toContain('justify-end');
+    cleanup();
+    render(<Catalogue {...props} categoryBrowse="tiles" footer={<span>Showing 3 of 3</span>} />);
+    const footer = screen.getByTestId('catalogue-footer');
+    expect(classOf(footer)).not.toContain('justify-end');
+    expect(footer.textContent).toBe('2 categories · Showing 3 of 3');
   });
 
   it('P6: when every supplied category is empty the root is the product grid', () => {
