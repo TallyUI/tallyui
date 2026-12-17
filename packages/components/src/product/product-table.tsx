@@ -247,14 +247,14 @@ export function ProductTable({
                 const expanded = expandable && (isExpanded?.(item) ?? false);
                 const cells = (
                   <>
-                    {thumbnail ? <TableCell style={{ width: thumb + CELL_PAD_X }} className="flex-none px-3 py-1.5">
+                    {thumbnail ? <TableCell style={{ width: thumb + CELL_PAD_X }} className="flex-none justify-center px-3 py-1.5">
                       {expandable ? <Pressable accessibilityRole="button" accessibilityLabel={t('pos_products.show_variations')} aria-expanded={expanded}
                         testID={'product-row-expand-' + key} onPress={(event) => { event.stopPropagation?.(); onToggleExpand!(item); }}>
                         <ProductImage doc={item} size={thumb} showPlaceholder className="rounded-md" /></Pressable> :
                       <ProductImage doc={item} size={thumb} showPlaceholder className="rounded-md" />}</TableCell> : null}
                     {resolvedColumns.map((column, cell) => (
                       <TableCell key={column.id} style={columnStyle(column)}
-                        className={cn('px-3 py-1.5', column.width !== undefined && 'flex-none', column.align && ALIGN[column.align])}>{column.render(item)}
+                        className={cn('justify-center px-3 py-1.5', column.width !== undefined && 'flex-none', column.align && ALIGN[column.align])}>{column.render(item)}
                         {cell === 0 && expandable && variationsButton ? <Pressable accessibilityRole="button" aria-expanded={expanded}
                           testID={'product-row-variations-' + key} className="mt-0.5 self-start flex-row items-center gap-1"
                           onPress={(event) => { event.stopPropagation?.(); onToggleExpand!(item); }}>
@@ -300,13 +300,13 @@ export function ProductTable({
               onLayout={(event) => setSkeletonHeight(event.nativeEvent.layout.height)}>
               {Array.from({ length: skeletonCount(skeletonHeight, skeletonRow) }, (_, row) => (
                 <TableRow key={row} testID="product-table-skeleton-row" className="border-b border-border" style={{ minHeight: skeletonRow }}>
-                  {thumbnail ? <TableCell style={{ width: thumb + CELL_PAD_X }} className="flex-none px-3 py-1.5">
+                  {thumbnail ? <TableCell style={{ width: thumb + CELL_PAD_X }} className="flex-none justify-center px-3 py-1.5">
                     <Skeleton style={{ width: thumb, height: thumb }} className="flex-none rounded-md" /></TableCell> : null}
                   {resolvedColumns.map((column) => (
                     <TableCell key={column.id} style={columnStyle(column)}
-                      className={cn('px-3 py-1.5', column.width !== undefined && 'flex-none', column.align && ALIGN[column.align])}><Skeleton shape="line" className="w-3/4" /></TableCell>
+                      className={cn('justify-center px-3 py-1.5', column.width !== undefined && 'flex-none', column.align && ALIGN[column.align])}><Skeleton shape="line" className="w-3/4" /></TableCell>
                   ))}
-                  {addButton ? <TableCell style={{ width: ACTION_WIDTH }} className="flex-none px-0 py-1.5" /> : null}
+                  {addButton ? <TableCell style={{ width: ACTION_WIDTH }} className="flex-none justify-center px-0 py-1.5" /> : null}
                 </TableRow>
               ))}
             </TableBody>

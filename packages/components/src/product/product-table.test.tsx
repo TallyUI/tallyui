@@ -45,6 +45,13 @@ describe('ProductTable', () => {
     expect(screen.getAllByRole('cell')).toHaveLength(18);
   });
 
+  it('V2: body cells centre vertically beside the thumbnail', () => {
+    render(table({ showThumbnail: true, showAddButton: true, onSelect: () => {} }));
+    const cells = within(screen.getByTestId('product-row-1')).getAllByRole('cell');
+    expect(cells).toHaveLength(8);
+    for (const cell of cells) expect(renderedClassName(cell)?.split(' ')).toContain('justify-center');
+  });
+
   it("uses a traits prop in place of the provider's for the Category column and its sort", () => {
     render(table({
       items: [{ ...items[0], categories: [{ name: 'Alpha' }] }, { ...items[1], categories: [{ name: 'Zeta' }] }],
@@ -436,6 +443,14 @@ describe('ProductTable loading', () => {
     expect(cells).toHaveLength(6);
     for (const cell of cells) expect(cell.querySelectorAll('[aria-busy="true"]')).toHaveLength(1);
     expect(screen.getByLabelText('Loading').getAttribute('aria-busy')).toBe('true');
+  });
+
+  it('V1: skeleton cells centre vertically, with the thumbnail', () => {
+    render(table({ items: [], loading: true, showThumbnail: true, showAddButton: true, onSelect: () => {} }));
+    const [row] = screen.getAllByTestId('product-table-skeleton-row');
+    const cells = within(row).getAllByRole('cell');
+    expect(cells).toHaveLength(8);
+    for (const cell of cells) expect(renderedClassName(cell)?.split(' ')).toContain('justify-center');
   });
 
   it('loading with items draws the items', () => {
