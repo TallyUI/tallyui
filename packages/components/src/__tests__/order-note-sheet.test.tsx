@@ -4,6 +4,11 @@ import { ORDER_META_MAX } from '@tallyui/core';
 import { PortalHost } from '@tallyui/primitives';
 import { OrderNoteSheet, type OrderNoteSheetProps } from '../sale/order-note-sheet';
 
+// The wide sheet: RN Web reads the window as 0 x 0 under jsdom, which is a phone.
+vi.mock('react-native', async (importOriginal) => ({
+  ...await importOriginal<typeof import('react-native')>(), useWindowDimensions: () => ({ width: 1280, height: 800, scale: 1, fontScale: 1 }),
+}));
+
 afterEach(cleanup);
 
 describe('OrderNoteSheet', () => {
