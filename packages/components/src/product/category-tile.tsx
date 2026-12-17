@@ -48,7 +48,7 @@ export interface CategoryTileProps {
   count?: number;
   /** Draws two cards behind the tile, as v2's poster tile does (default false). */
   stacked?: boolean;
-  /** The corner mark: `folder` for a category, `all` (a grid) for the All products tile. Decoration only. */
+  /** The corner mark: `folder` for a category, `all` (a grid) for the All products tile. A bare glyph in the tile's ink on a tint or the filled face; a small card circle over a photo (v2 poster-tile Mark). Decoration only. */
   mark?: 'folder' | 'all';
   /** Draws v2's back badge, a left chevron top-right in the mark's circle, as on a level's first tile. Decoration only (default false). */
   back?: boolean;
@@ -92,9 +92,9 @@ export function CategoryTile({ name, imageUrl, tintKey, filled = false, count, s
         </View>
         {mark ? (
           <View testID={`${id}-mark`} aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
-            className="absolute top-2 left-2 size-6 items-center justify-center rounded-full border border-border bg-card">
-            <Icon size="sm" className="text-muted-foreground">
-              {mark === 'all' ? <ViewGridIcon size={16} /> : <CategoryIcon size={16} />}
+            className={cn('absolute top-2 left-2', photo && 'size-6 items-center justify-center rounded-full border border-border bg-card')}>
+            <Icon testID={`${id}-mark-icon`} size={photo ? 'sm' : 'md'} className={photo ? 'text-muted-foreground' : filled ? 'text-primary-foreground' : tinted ? 'text-foreground' : 'text-primary'}>
+              {mark === 'all' ? <ViewGridIcon size={photo ? 16 : 20} /> : <CategoryIcon size={photo ? 16 : 20} />}
             </Icon>
           </View>
         ) : null}
