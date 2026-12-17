@@ -263,7 +263,7 @@ function PreviewWell({ paperWidth, pickedZoom, onPickZoom, children }: Pick<Rece
           <Text className={zoom <= 10 ? 'text-muted-foreground/50' : undefined}>−</Text>
         </Pressable>
         <View testID="receipt-preview-zoom-value" className="min-w-[44px] items-center justify-center border-l border-r border-border px-2">
-          <Text className="text-xs tabular-nums">{`${zoom}%`}</Text>
+          <Text accessibilityRole="text" className="text-xs tabular-nums">{`${zoom}%`}</Text>
         </View>
         <Pressable testID="receipt-preview-zoom-in" accessibilityRole="button" accessibilityLabel={t('receipt.zoom_in')}
           disabled={zoom >= 200} accessibilityState={{ disabled: zoom >= 200 }} className="h-7 w-7 items-center justify-center"
@@ -271,10 +271,14 @@ function PreviewWell({ paperWidth, pickedZoom, onPickZoom, children }: Pick<Rece
           <Text className={zoom >= 200 ? 'text-muted-foreground/50' : undefined}>+</Text>
         </Pressable>
       </View>
-      <ScrollView className="min-h-0 flex-1" contentContainerStyle={{ padding: CANVAS_PAD, alignItems: canvasW === null ? 'stretch' : 'center' }}>
-        <View testID="receipt-preview-frame" className="overflow-hidden bg-background" style={frameStyle}>
-          <View testID="receipt-preview-canvas" onLayout={({ nativeEvent }) => setContentHeight(nativeEvent.layout.height)} style={canvasStyle}>{children}</View>
-        </View>
+      {/* Vertical scroll outside, horizontal pan inside: a frame wider than the well starts at its left pad and scrolls to its right edge; a narrower one is centred. */}
+      <ScrollView className="min-h-0 flex-1" contentContainerStyle={{ paddingVertical: CANVAS_PAD }}>
+        <ScrollView horizontal testID="receipt-preview-pan"
+          contentContainerStyle={{ flexGrow: 1, paddingHorizontal: CANVAS_PAD, justifyContent: canvasW === null ? 'flex-start' : 'center' }}>
+          <View testID="receipt-preview-frame" className="overflow-hidden bg-background" style={frameStyle}>
+            <View testID="receipt-preview-canvas" onLayout={({ nativeEvent }) => setContentHeight(nativeEvent.layout.height)} style={canvasStyle}>{children}</View>
+          </View>
+        </ScrollView>
       </ScrollView>
     </View>
   );
