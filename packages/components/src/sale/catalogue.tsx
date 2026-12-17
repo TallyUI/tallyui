@@ -428,7 +428,15 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
     });
     if (!open) setVariantFilters((current) => { const next = { ...current }; delete next[key]; return next; });
   }
+  const rootRef = useRef<View>(null);
   const [width, setWidth] = useState(0);
+  // On web, measure before the first paint so a remount never draws the grid at width 0 (TallyUI#2459); onLayout still tracks later changes.
+  // Read offsetWidth because that is what onLayout reports on web.
+  useLayoutEffect(() => {
+    if (Platform.OS !== 'web') return;
+    const measuredWidth = (rootRef.current as unknown as HTMLElement | null)?.offsetWidth ?? 0;
+    if (Number.isFinite(measuredWidth) && measuredWidth > 0) setWidth(measuredWidth);
+  }, []);
   const [loadingHeight, setLoadingHeight] = useState(0);
   const gridColumns = resolveGridColumns(state.gridColumns, width);
   const entries = useMemo(() => catalogueEntries(overlaid, traits, { currency }), [overlaid, traits, currency]);
@@ -728,7 +736,7 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
     level ? <DealCell index={index} count={levelItems.length}>{render(product)}</DealCell> : render(product);
 
   return (
-    <View className="flex-1" onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
+    <View ref={rootRef} className="flex-1" onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
       <View ref={header} className="gap-2 border-b border-border bg-card px-4 pb-3 pt-3">
         {(cameraScan && cameraScanner) || showViewToggle || draws(searchAccessory) ? (
           <View testID="catalogue-search-row" className="flex-row items-center gap-2" style={coarse ? { minHeight: band } : undefined}>
