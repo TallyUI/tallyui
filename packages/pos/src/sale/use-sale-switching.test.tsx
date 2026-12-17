@@ -171,23 +171,24 @@ describe('useSale switching (#2036)', () => {
     expect(runs(seen)).toEqual([true, false]); // one true run, from the park through the inner resume
   });
 
-  it('W3b: overlapping resumes keep it true until the last one ends', async () => {
+  it('W3b: a refused overlapping resume leaves switching true until the first ends', async () => {
     const { result } = renderSale();
     const first = await parkOne(result, entries[0]);
     const second = await parkOne(result, entries[1]);
+    const held = result.current.order, before = (await db.pos_drafts.find().exec()).map(doc => doc.toJSON());
     const release = gateFindOne();
     seen = [];
     let a!: Promise<string | null>, b!: Promise<string | null>;
     act(() => { a = result.current.resume(first); b = result.current.resume(second); });
+    expect(await b).toBe(SALE_SAVING);
+    expect(result.current.order).toBe(held);
+    expect((await db.pos_drafts.find().exec()).map(doc => doc.toJSON())).toEqual(before);
+    expect(result.current.switching).toBe(true);
     await act(async () => {
       release(first);
       expect(await a).toBeNull();
     });
-    expect(result.current.switching).toBe(true);
-    await act(async () => {
-      release(second);
-      expect(await b).toBe('The sale changed while it was being resumed; resume it again');
-    });
+    expect(result.current.order.id).toBe(first);
     expect(result.current.switching).toBe(false);
     expect(runs(seen)).toEqual([true, false]);
   });

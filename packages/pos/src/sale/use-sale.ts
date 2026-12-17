@@ -223,6 +223,7 @@ function taxInput(customer: CustomerSummary | null, addresses?: SaleAddresses): 
 }
 // The start of the message addOne sets when a terminal reference is dropped; a later tender change keeps it.
 const REFERENCE_DROPPED = "The terminal's payment reference couldn't be kept";
+const RESUME_SCREEN_CLOSED = 'The sale screen closed while the sale was being resumed; resume it again';
 // A paid draft's code in `applied`, kept as parked with no `find` at resume: never passed to codes.apply; a re-price replaces it.
 const KEPT = Symbol('kept coupon');
 /** U3 (b): sale ids held by mounted useSale hooks in this tab (single instance), each with its holder count. */
@@ -357,6 +358,12 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   // The live builder, which every mutator reads (#301): newSale() sets it before setBuilder(next) renders, so a
   // call from an older render never reaches a discarded builder. The state only moves the `order` subscription.
   const builderNow = useRef(rendered);
+  const resets = useRef(0);
+  const unmounted = useRef(false);
+  useEffect(() => {
+    unmounted.current = false;
+    return () => { unmounted.current = true; };
+  }, []);
   const paidBackOn = useRef<OrderBuilder | null>(null);
   const goneChecked = useRef<{ builder: OrderBuilder; variantGone: (productId: string, variantId?: string) => boolean } | null>(null);
   const applied = useRef(new Map<string, unknown>());
@@ -424,6 +431,8 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   const [, bumpRestart] = useState(0);
   // park() and resume() calls in flight, which the register reads as `saving` (#1275).
   const moving = useRef(0);
+  // park()'s guard for in-flight terminal collects on this sale (#2499).
+  const collecting = useRef(0);
   // `moving` mirrored for rendering (#2036).
   const [switching, setSwitching] = useState(false);
   function startMove() { if (moving.current++ === 0) setSwitching(true); }
@@ -433,17 +442,17 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   // The latest capabilities, for a check that runs from an older render's closure (a tender gate's answer).
   const capabilitiesNow = useRef(opts.capabilities);
   capabilitiesNow.current = opts.capabilities;
-  /** True, with SALE_SAVING shown, from complete()'s entry (inFlight) through a pending retry: the sale can't change. */
+  /** Shows SALE_SAVING during a draft move or from complete()'s entry through a pending retry. */
   function locked() {
-    const active = busy();
+    const active = busy() || moving.current > 0;
     if (active) setError(SALE_SAVING);
     return active;
   }
-  /** locked() without its error. */
+  /** A completion is in flight or pending, independent of draft moves. */
   function busy() { return !!(inFlight.current || pending.current); }
-  /** Line and total changes' guard: SALE_SAVING while busy, SALE_FINISHED on the receipt, SALE_HAS_PAYMENT while an unlocked leg is captured or in motion; sets it as the error. */
+  /** Line and total changes' guard: SALE_SAVING while saving or moving, SALE_FINISHED on the receipt, SALE_HAS_PAYMENT while an unlocked leg is captured or in motion; sets it as the error. */
   function editRefusal(): string | null {
-    const refusal = busy() ? SALE_SAVING : stageNow.current.kind === 'receipt' ? SALE_FINISHED : liveLeg() ? SALE_HAS_PAYMENT : null;
+    const refusal = busy() || moving.current > 0 ? SALE_SAVING : stageNow.current.kind === 'receipt' ? SALE_FINISHED : liveLeg() ? SALE_HAS_PAYMENT : null;
     if (refusal) setError(refusal);
     return refusal;
   }
@@ -473,6 +482,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     if (overCapturedLegOf(paymentId)) return 'server_amount_differs';
   }
   function voidRefusalOf(paymentId: string): VoidRefusal | undefined {
+    if (moving.current > 0) return 'saving';
     if (stageNow.current.kind === 'receipt') return 'sale_finished';
     const snapshot = builderNow.current.getSnapshot(), payment = snapshot.payments.find((p) => p.id === paymentId);
     if (payment && countedLeg(payment)) return 'after_close';
@@ -614,6 +624,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     if (customer !== null) next.setCustomer(customer);
     if (!restored && kept) next.setAddresses(kept.addresses, kept.addressSource);
     builderNow.current = next;
+    resets.current++;
     taxNow.current = tax;
     applied.current.clear();
     keptCoupons.current = undefined; keptLegIds.current = []; resumedLegIds.current = []; resumedTakenIds.current = [];
@@ -638,7 +649,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   // the leg is voided, removed or fails; that changes the order, and this effect prices them again.
   useEffect(() => {
     if (order.couponPricesStale && applied.current.size > 0 && !repricing.current
-      && stageNow.current.kind !== 'receipt' && !busy() && !liveLeg() && stopped.current?.order !== order) void (appliedWith.current ? reprice() : dropKept());
+      && stageNow.current.kind !== 'receipt' && !busy() && moving.current === 0 && !liveLeg() && stopped.current?.order !== order) void (appliedWith.current ? reprice() : dropKept());
   });
   useEffect(() => {
     const variantGone = opts.variantGone;
@@ -953,6 +964,10 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     await autosaves.current;
     return writeOrderDraft(drafts, stale ? patchSale(snapshot, { coupons: keptCoupons.current, couponPricesStale: true }) : snapshot, builderNow.current.getCashRoundingParts(), { parkedBy: opts.cashierRef, restart: restartLegsOf(snapshot.payments, restart.current, canLookUp) }).then(() => null);
   }
+  function writeHeld(drafts: NonNullable<typeof opts.drafts>, builder: OrderBuilder) {
+    const snapshot = builder.getSnapshot();
+    return writeOrderDraft(drafts, snapshot, builder.getCashRoundingParts(), { parkedBy: opts.cashierRef, restart: restartLegsOf(snapshot.payments, restart.current, canLookUp) });
+  }
   function payBackDraft() {
     const snapshot = builderNow.current.getSnapshot();
     if (snapshot.reopenedFor !== 'unknown_variant') return false;
@@ -974,7 +989,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     return snapshot.afterClose ? { refusal: REOPEN_SESSION_CLOSED } : discardPlan(snapshot.payments);
   }
   function payBackRemoval(lineId: string): string | null {
-    if (busy()) return SALE_SAVING;
+    if (busy() || moving.current > 0) return SALE_SAVING;
     if (stageNow.current.kind === 'receipt') return SALE_FINISHED;
     const builder = builderNow.current, snapshot = builder.getSnapshot();
     if (snapshot.coupons?.length || snapshot.discounts.some((discount) => discount.couponCode !== undefined) || carriedCoupon()) return REOPEN_COUPON_LINES;
@@ -1457,6 +1472,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
      * opened just before (#170 race). A repeat call mid-tender keeps the first pin.
      */
     startTender(method: 'cash' | 'external', options?: { session?: { id: string; sessions: RegisterSessionCollection } }) {
+      if (moving.current > 0) return setError(SALE_SAVING);
       if (stageNow.current.kind === 'receipt') return setError(SALE_FINISHED); // never re-tender a finished sale
       const taxIdsRefused = taxIdsRefusal();
       if (taxIdsRefused) return setError(taxIdsRefused);
@@ -1489,6 +1505,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     setTender,
     /** ADR-072: external is capped at the balance due; change comes only from cash. A cash leg records the amount applied, the amount handed over (`tenderedMinor`) and the change (`changeMinor`). A leg is captured unless a status says otherwise; a leg in motion is held against the external cap. Units are checked against the units legs hold (`heldUnitsByLine`), but a leg's amount is not tied to its units' money here; the pane enforces that (#1133). A cash part pick rounds its target less the live entries on a cashRounding store, and one that reaches the whole-settle due is taken as that settle (ADR-094 item 7). */
     addTender(input: { method: 'cash' | 'external'; methodId?: string; captureMode?: string; amountMinor: number; tenderedMinor?: number; reference?: string; units?: Readonly<Record<string, number>>; status?: 'pending' | 'authorized' | 'captured'; rounding?: PaymentRounding }): string | null {
+      if (moving.current > 0) { setError(SALE_SAVING); return null; }
       const { rounding, ...tender } = input;
       if (stageNow.current.kind === 'receipt') { setError(SALE_FINISHED); return null; }
       if (rounding && tender.method !== 'cash') return null;
@@ -1581,6 +1598,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         pickMinor !== tender.amountMinor ? { minor: pickMinor - tender.amountMinor, kind: 'pick', dependsOn: [] } : undefined);
     },
     markPartialTender(paymentId: string, partial: NonNullable<Payment['partial']>): boolean {
+      if (moving.current > 0) return false;
       return builderNow.current.setPaymentPartial(paymentId, partial);
     },
     tenderPartial(paymentId: string): NonNullable<Payment['partial']> | null {
@@ -1597,19 +1615,26 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     },
     /** #1662 S1b: the cashier's press on a leg the reader charged a different amount: a reader void (`driver.void`, in the sale's currency) or the refund the cashier confirmed. resolvePartialLeg on this sale; call it from a press, never an effect. */
     resolvePartialLeg(input: { action: 'void'; legId: string; driver: PaymentDriver } | { action: 'refunded'; legId: string }): Promise<ResolvePartialLegResult> {
+      if (moving.current > 0) return Promise.resolve({ outcome: 'refused', reason: SALE_SAVING });
       return resolvePartialLegOf(input.action === 'void'
         ? { ...input, sale: result, currency: builderNow.current.getSnapshot().currency }
         : { ...input, sale: result });
     },
     /** collectTerminalLeg on this sale, in the sale's currency: records the pending leg, asks the reader, applies the outcome. Call it from a press, never an effect. */
     collectTerminalLeg(input: Omit<CollectTerminalLegInput, 'sale' | 'currency'>): Promise<TerminalLegResult> {
-      return collectTerminalLegOf({ ...input, sale: { ...result, beforeCollect }, currency: builderNow.current.getSnapshot().currency });
+      collecting.current++;
+      return collectTerminalLegOf({ ...input, sale: { ...result, beforeCollect }, currency: builderNow.current.getSnapshot().currency })
+        .finally(() => { collecting.current--; });
     },
     /** Check payment and restore lookup read the held leg with the driver and apply the answer only while that restored leg is still held. */
     async settleTerminalLeg(input: Omit<SettleTerminalLegInput, 'sale' | 'currency' | 'leg'> & { legId: string }): Promise<TerminalLegResult> {
       const { legId, ...rest } = input;
       const snapshot = builderNow.current.getSnapshot(), { id: orderId, currency } = snapshot;
       const leg = snapshot.payments.find(payment => payment.id === legId);
+      if (moving.current > 0) {
+        setError(SALE_SAVING);
+        return { legId, amountMinor: leg?.amountMinor ?? null, outcome: 'held', failureReason: 'saving', collect: null, chargedMinor: null };
+      }
       if (!leg) return { legId, amountMinor: null, outcome: 'refused', failureReason: 'not_held', collect: null, chargedMinor: null };
       const legs = restartLegsOf(snapshot.payments, restart.current, canLookUp);
       const unknown = legs.unknown.includes(legId) && !!opts.restartLookup && rest.driver.capabilities.lookup === true;
@@ -1703,12 +1728,12 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     },
     /** Desk ruling A: records a server-capture leg's payment intent (OrderBuilder.setPaymentIntent). Sets no error; false on the receipt or while the sale is locked. */
     setTenderIntent(paymentId: string, paymentIntentId: string): boolean {
-      if (stageNow.current.kind === 'receipt' || busy()) return false;
+      if (stageNow.current.kind === 'receipt' || busy() || moving.current > 0) return false;
       return builderNow.current.setPaymentIntent(paymentId, paymentIntentId);
     },
     /** Desk ruling B: bars capture of a pending server leg (OrderBuilder.barPaymentCapture). Sets no error; false on the receipt or while the sale is locked. */
     barTenderCapture(paymentId: string): boolean {
-      if (stageNow.current.kind === 'receipt' || busy()) return false;
+      if (stageNow.current.kind === 'receipt' || busy() || moving.current > 0) return false;
       return builderNow.current.barPaymentCapture(paymentId);
     },
     /** ADR-094 item 8: the read-only parts used to check a void. */
@@ -1741,6 +1766,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     },
     /** Release an unchecked card with no charge or an over-captured card refunded at the provider, recording the fact before voiding the leg. */
     releaseUncheckedLeg(paymentId: string, confirm: { noChargeFound: true } | { storeCannotFind: true } | { serverAmountDiffers: true }): boolean {
+      if (moving.current > 0) { setError(SALE_SAVING); return false; }
       const refusal = voidRefusalOf(paymentId);
       if (refusal === 'restart_lookup_first') { showVoidRefusal(refusal); return false; }
       if (!confirm || typeof confirm !== 'object') return false;
@@ -1756,7 +1782,6 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
           return false;
         }
       }
-      if (moving.current > 0) { setError(SALE_SAVING); return false; }
       if (isRegisterClosing(opts.registerId)) { setError(REGISTER_CLOSING); return false; }
       const snapshot = builderNow.current.getSnapshot(), leg = snapshot.payments.find(payment => payment.id === paymentId)!;
       try {
@@ -1884,6 +1909,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     },
     /** ADR-072: remove one tender and its dropped-reference warning. An id not among the payments changes nothing. Refused on the receipt. */
     removeTender(paymentId: string): void {
+      if (moving.current > 0) return setError(SALE_SAVING);
       if (stageNow.current.kind === 'receipt') return setError(SALE_FINISHED);
       const payment = builderNow.current.getSnapshot().payments.find((p) => p.id === paymentId);
       if (payment && countedLeg(payment)) return setError(AFTER_CLOSE_PAYMENTS_CHANGED);
@@ -1933,9 +1959,11 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
      * another is in flight returns that call's promise, and a call on the receipt does nothing. While
      * `cashierRef` or `registerId` is out of bounds (shown as `error`), a call does nothing either,
      * unless it's the Retry of a pending completion, which was built with the options as they were.
+     * Refused with `SALE_SAVING` while a park, resume or switch is in flight.
      * Refused with `REGISTER_CLOSING`, changing nothing, while a close for this register is in flight (#1275).
      */
-    complete: () => configError && !pending.current && !inFlight.current ? Promise.resolve()
+    complete: () => moving.current > 0 ? (setError(SALE_SAVING), Promise.resolve())
+      : configError && !pending.current && !inFlight.current ? Promise.resolve()
       : isRegisterClosing(opts.registerId) ? (setError(REGISTER_CLOSING), Promise.resolve()) : once(async () => {
       attempts.current++;
       confirm(null);
@@ -2046,8 +2074,10 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
      * with SALE_PARTLY_PAID, changing nothing, as `closeSale` refuses it; the receipt and a confirmed stored
      * pending completion are unchanged.
      * An unfinished sale with an unlocked leg in motion refuses with SALE_CARD_IN_PROGRESS, changing nothing.
+     * Refused with `SALE_SAVING` while a park, resume or switch is in flight.
      */
     newSale() {
+      if (moving.current > 0) return setError(SALE_SAVING);
       if (stageNow.current.kind !== 'receipt' && !inFlight.current && !pending.current && builderNow.current.getSnapshot().payments.some((p) => !p.locked && isInMotion(p))) return setError(SALE_CARD_IN_PROGRESS);
       if (stageNow.current.kind !== 'receipt' && !inFlight.current && !pending.current && holdsTakenPayment()) return setError(SALE_PARTLY_PAID);
       resetSale();
@@ -2075,10 +2105,12 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     /**
      * Parks the cart in `drafts`; resolves to a refusal message, or null once parked.
      * Refused with `REGISTER_CLOSING` while a close for this register is in flight (#1275).
+     * Refuses with 'Finish or cancel the payment before parking the sale' while a terminal collect on this sale is in flight (#2499).
      */
     async park(): Promise<string | null> {
       if (locked()) return SALE_SAVING;
       if (isRegisterClosing(opts.registerId)) return REGISTER_CLOSING;
+      if (collecting.current > 0) return 'Finish or cancel the payment before parking the sale';
       startMove();
       try {
         if (!opts.drafts) throw new Error('useSale: park() needs the drafts option');
@@ -2126,10 +2158,11 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     },
     /**
      * Resumes a draft into an empty cart; resolves to a refusal message, or null once resumed; refused with SALE_PARTLY_PAID while the live sale holds a taken payment.
+     * Refused with `SALE_SAVING` while a park, resume or switch is in flight.
      * Refused with `REGISTER_CLOSING` while a close for this register is in flight (#1275).
      */
     async resume(draftId: string, options?: { keepParkedPrices?: boolean }): Promise<string | null> {
-      if (locked()) return SALE_SAVING;
+      if (busy()) { setError(SALE_SAVING); return SALE_SAVING; }
       if (isRegisterClosing(opts.registerId)) return REGISTER_CLOSING;
       startMove();
       let lookUp: OrderBuilder | undefined;
@@ -2195,9 +2228,8 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
             if (reason !== null) messages.push(`Coupon ${code} was removed: ${reason}.`);
           }
         }
-        await doc.remove();
+        if (unmounted.current) return RESUME_SCREEN_CLOSED;
         if (builderNow.current !== live || live.getSnapshot() !== liveSnapshot) {
-          await writeOrderDraft(opts.drafts, saved);
           return 'The sale changed while it was being resumed; resume it again';
         }
         resetSale(null, builder, restoredTax);
@@ -2212,6 +2244,29 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
           appliedWith.current = kept.size ? codes : null;
           generation.current++;
         }
+        const heldSnapshot = builder.getSnapshot();
+        const heldResets = resets.current;
+        const stored = doc.toJSON();
+        // #2496: park changes made during removal if the held sale cannot stay live.
+        try { await doc.remove(); }
+        catch (error) {
+          const now = builderNow.current;
+          if (resets.current === heldResets) {
+            if (now.getSnapshot() !== heldSnapshot) {
+              try { await writeHeld(opts.drafts, now); }
+              catch { throw error; }
+            }
+            resetSale(); lookUp = undefined;
+          }
+          throw error;
+        }
+        if (unmounted.current) {
+          const now = builderNow.current;
+          if (resets.current === heldResets && now.getSnapshot() !== heldSnapshot) await writeHeld(opts.drafts, now);
+          else await opts.drafts.upsert(stored);
+          lookUp = undefined;
+          return RESUME_SCREEN_CLOSED;
+        }
         if (messages.length) setError(messages.join(' '));
         return null;
       } finally { endMove(); if (lookUp) void lookUpRestored(lookUp); }
@@ -2219,6 +2274,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     /**
      * Opens the parked draft `draftId`, or an empty sale for null (New), as a tab switch (u19, v2 cart/tabs.tsx):
      * parks the current sale first when it has lines, fees or shipping (a receipt is done and is not parked).
+     * The inner resume takes over the move until removal finishes, so its restore lookup starts after the move.
      * Refused, changing nothing, while saving, for a partly paid sale or an empty sale holding a taken payment (SALE_PARTLY_PAID), a payment in motion or
      * the tender stage. Resolves to a refusal (park's, or `resume`'s for the chosen draft), or null.
      * Refused with `REGISTER_CLOSING` while a close for this register is in flight (#1275).
@@ -2241,7 +2297,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
           if (builderNow.current !== builder || builder.getSnapshot() !== snapshot) return 'The sale changed while it was being parked; park it again';
         }
         resetSale();
-        return draftId === null ? null : await result.resume(draftId);
+        return draftId === null ? null : resumeDuringSwitch(draftId);
       } finally { endMove(); }
     },
     discardPayBack,
@@ -2329,8 +2385,14 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
      * its receipt is not shown. Otherwise does nothing.
      */
     continueSale() {
+      if (moving.current > 0) return setError(SALE_SAVING);
       if (pending.current && confirmed.current === pending.current) result.newSale();
     },
+  };
+  const resumeDuringSwitch = result.resume;
+  result.resume = (draftId, options) => {
+    if (moving.current > 0) { setError(SALE_SAVING); return Promise.resolve(SALE_SAVING); }
+    return resumeDuringSwitch(draftId, options);
   };
   async function lookUpRestored(builder: OrderBuilder) {
     const { payments } = builder.getSnapshot();

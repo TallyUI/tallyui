@@ -22,7 +22,7 @@ import { closeSession, writeClosure, type ClosureCollection, type RegisterSessio
 import { createTaxContext, TaxProvider } from '../tax';
 import { goneLineWayOut } from './gone-line';
 import { CUSTOMER_RETAX_REFUSED, REOPEN_COUPON_LINES, REOPEN_LAST_LINE, REOPEN_LEG_NOT_REFUNDABLE, REOPEN_SERVER_LEG,
-  REOPEN_SESSION_CLOSED, REOPEN_ROUNDING_CHANGED, REOPEN_LINE_UNAVAILABLE, REOPEN_LINE_UNAVAILABLE_DISCARD, REOPEN_LINE_UNAVAILABLE_CANCEL, REOPEN_LINE_STILL_SOLD, SALE_HAS_PAYMENT, useSale } from './use-sale';
+  REOPEN_SESSION_CLOSED, REOPEN_ROUNDING_CHANGED, REOPEN_LINE_UNAVAILABLE, REOPEN_LINE_UNAVAILABLE_DISCARD, REOPEN_LINE_UNAVAILABLE_CANCEL, REOPEN_LINE_STILL_SOLD, SALE_HAS_PAYMENT, SALE_SAVING, useSale } from './use-sale';
 
 const currency = 'EUR', registerId = 'register-a', sessionId = 'session-a', capabilities = { orderCreate: 12, cashRounding: true };
 let db: RxDatabase<{ pos_orders: RxCollection<PosOrder>; order_drafts: RxCollection; register_sessions: RegisterSessionCollection; closures: ClosureCollection }>;
@@ -87,6 +87,35 @@ async function reopened(config: Fixture = {}, opts: Partial<Options> = {}, witho
   return (await resume(id, config, opts)).result;
 }
 type Sale = ReturnType<typeof renderSale>['result'];
+function gate() {
+  let release!: () => void;
+  const wait = new Promise<void>((resolve) => { release = resolve; });
+  return { wait, release };
+}
+async function holdRemove(sale: Sale, id: string) {
+  const entered = gate(), remove = gate();
+  const findOne = db.order_drafts.findOne.bind(db.order_drafts);
+  vi.spyOn(db.order_drafts, 'findOne').mockImplementationOnce(((draftId: string) => {
+    const query = findOne(draftId), exec = query.exec;
+    query.exec = (async () => {
+      query.exec = exec;
+      const doc = await query.exec();
+      if (doc) {
+        const realRemove = doc.remove.bind(doc);
+        Object.defineProperty(doc, 'remove', { configurable: true, writable: true, value: doc.remove });
+        vi.spyOn(doc, 'remove').mockImplementationOnce(async () => {
+          entered.release(); await remove.wait;
+          return realRemove();
+        });
+      }
+      return doc;
+    }) as typeof query.exec;
+    return query;
+  }) as typeof findOne);
+  let resuming!: Promise<string | null>;
+  await act(async () => { resuming = sale.current.resume(id); await entered.wait; });
+  return { resuming, release: remove.release };
+}
 function remove(sale: Sale, index = sale.current.order.lineItems.length - 1) {
   act(() => { sale.current.remove(sale.current.order.lineItems[index].id); });
 }
@@ -120,6 +149,22 @@ async function complete(sale: Sale) {
   expect(stored.refundDueMinor).toBe(paidBack || undefined);
   return stored;
 }
+
+it('PB-M: refuses line removal while a pay-back draft is resuming', async () => {
+  const row = await refused({}), id = await reopenRefusedOrder(row.id, deps({}));
+  const { result: sale } = renderSale();
+  const move = await holdRemove(sale, id);
+  const before = sale.current.order, lineIds = before.lineItems.map(item => item.id);
+  try {
+    act(() => { sale.current.remove(lineIds[0]); });
+    expect(sale.current.error).toBe(SALE_SAVING);
+    expect(sale.current.order.lineItems.map(item => item.id)).toEqual(lineIds);
+    expect(withoutUpdatedAt(sale.current.order)).toStrictEqual(withoutUpdatedAt(before));
+  } finally {
+    await act(async () => { move.release(); expect(await move.resuming).toBeNull(); });
+  }
+  expect(sale.current.order.lineItems.map(item => item.id)).toEqual(lineIds);
+});
 
 it('P1: exposes the configured payment methods or the defaults when omitted', () => {
   const methods = cashMethods();

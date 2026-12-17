@@ -53,7 +53,7 @@ async function seed(legs: Payment[], price: number, restart?: RestartLegs) {
   await writeOrderDraft(db.pos_drafts, order, undefined, { restart, live: { sessionId: 's1', registerId, at } });
   return order.id;
 }
-async function restored(legs = [pending()], options: { price?: number; option?: boolean; capability?: boolean; sessions?: RegisterSessionCollection; restart?: RestartLegs } = {}) {
+async function restored(legs = [pending()], options: { price?: number; option?: boolean; capability?: boolean; sessions?: RegisterSessionCollection; restart?: RestartLegs; via?: 'switch' } = {}) {
   const id = legs[0].id, orderId = await seed(legs, options.price ?? 1000, options.restart);
   const driver: PaymentDriver = {
     provider: 'stripe_terminal', captureModes: ['server'], capabilities: { discovery: 'harness', cancel: 'app', refund: false, ...(options.capability !== false && { lookup: true }) },
@@ -65,7 +65,7 @@ async function restored(legs = [pending()], options: { price?: number; option?: 
     ...(options.option !== false && { restartLookup: { drivers, methods: [method] } }),
   }), { initialProps: { sessionId: 's1' }, wrapper: ({ children }: { children: ReactNode }) => <TaxProvider {...taxProviderProps(pricing)}>{children}</TaxProvider> });
   const automatic = vi.spyOn(result.current, 'settleTerminalLeg');
-  await act(async () => { expect(await result.current.resume(orderId)).toBeNull(); });
+  await act(async () => { expect(await (options.via === 'switch' ? result.current.switchSale(orderId) : result.current.resume(orderId))).toBeNull(); });
   const check = () => act(() => result.current.settleTerminalLeg({ legId: id, driver, method, transport: 'network' }));
   const release = (confirm: Parameters<typeof result.current.releaseUncheckedLeg>[1]) => act(() => result.current.releaseUncheckedLeg(id, confirm));
   return { id, orderId, result, rerender, check, release, kind: () => result.current.restartRelease(id), leg: () => result.current.order.payments[0],
@@ -92,6 +92,15 @@ it('R1c: manual Check without the option still records a partial', async () => {
 it('R2: checks once at resume and keeps the intent on an unknown result', async () => {
   settle.mockRejectedValue(new PaymentStateUnknownError('pi_9'));
   const { id, result, leg, kind } = await restored();
+  expect(settle.mock.calls).toStrictEqual([[{ legId: id, providerRefs: { paymentIntentId: undefined }, amountMinor: 1000, currency: 'EUR', transport: 'network' }]]);
+  expect(leg()).toMatchObject({ paymentIntentId: 'pi_9', status: 'pending' });
+  expect(result.current.restartLegs.unknown).toEqual([]);
+  expect(kind()).toBeNull(); expect(facts()).toEqual([]);
+});
+
+it('R2s: checks once after switching to a draft and keeps the intent on an unknown result', async () => {
+  settle.mockRejectedValue(new PaymentStateUnknownError('pi_9'));
+  const { id, result, leg, kind } = await restored([pending()], { via: 'switch' });
   expect(settle.mock.calls).toStrictEqual([[{ legId: id, providerRefs: { paymentIntentId: undefined }, amountMinor: 1000, currency: 'EUR', transport: 'network' }]]);
   expect(leg()).toMatchObject({ paymentIntentId: 'pi_9', status: 'pending' });
   expect(result.current.restartLegs.unknown).toEqual([]);

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { act, cleanup, renderHook } from '@testing-library/react';
+import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createRxDatabase, type RxCollection, type RxDatabase } from 'rxdb';
 import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
@@ -259,4 +259,51 @@ it('W3 returns failed and fails the held leg on decline', async () => {
   const checked = await act(() => result.current.settleTerminalLeg({ driver, method, legId, transport: 'network' }));
   expect(checked.outcome).toBe('failed');
   expect(result.current.order.payments[0].status).toBe('failed');
+});
+
+it.each(['held', 'failed'] as const)('C1 refuses park during a collect and parks after the leg is %s', async outcome => {
+  const { result } = renderSale();
+  act(() => { result.current.addCustomLine({ name: 'Shirt', priceMinor: 1000 }); });
+  const driver = heldDriver();
+  let resolve!: (value: CollectResult) => void, reject!: (error: Error) => void;
+  driver.collect.mockReturnValue(new Promise((done, fail) => { resolve = done; reject = fail; }));
+  let collect!: ReturnType<typeof result.current.collectTerminalLeg>;
+  act(() => { collect = result.current.collectTerminalLeg({ driver, method, amountMinor: 1000, transport: input.transport }); });
+  await waitFor(() => expect(driver.collect).toHaveBeenCalled());
+
+  act(() => result.current.cancelTender());
+  expect(await act(() => result.current.park())).toBe('Finish or cancel the payment before parking the sale');
+  expect(await db.pos_drafts.count().exec()).toBe(0);
+  expect(result.current.order.payments).toMatchObject([{ status: 'pending' }]);
+
+  const collected = await act(() => {
+    if (outcome === 'held') reject(new PaymentStateUnknownError());
+    else resolve({ outcome: 'declined', amountMinor: null, providerRefs: {}, receipt: {}, transport: 'network', failureReason: 'card_declined' });
+    return collect;
+  });
+  expect(collected.outcome).toBe(outcome);
+  expect(result.current.order.payments).toMatchObject([{ status: outcome === 'held' ? 'pending' : 'failed' }]);
+  expect(await act(() => result.current.park())).toBeNull();
+  expect(await db.pos_drafts.count().exec()).toBe(1);
+});
+
+it('C2 records the reader capture after refusing park during the collect', async () => {
+  const { result } = renderSale();
+  act(() => { result.current.addCustomLine({ name: 'Shirt', priceMinor: 1000 }); });
+  const driver = heldDriver();
+  let resolve!: (value: CollectResult) => void;
+  driver.collect.mockReturnValue(new Promise(done => { resolve = done; }));
+  let collect!: ReturnType<typeof result.current.collectTerminalLeg>;
+  act(() => { collect = result.current.collectTerminalLeg({ driver, method, amountMinor: 1000, transport: input.transport }); });
+  await waitFor(() => expect(driver.collect).toHaveBeenCalled());
+
+  act(() => result.current.cancelTender());
+  expect(await act(() => result.current.park())).toBe('Finish or cancel the payment before parking the sale');
+  const collected = await act(() => {
+    resolve({ outcome: 'captured', amountMinor: 1000, providerRefs: { paymentIntentId: 'pi_9' }, receipt: {}, transport: 'network' });
+    return collect;
+  });
+  expect(collected.outcome).toBe('captured');
+  expect(result.current.order.payments).toMatchObject([{ status: 'captured', paymentIntentId: 'pi_9' }]);
+  expect(await db.pos_drafts.count().exec()).toBe(0);
 });
