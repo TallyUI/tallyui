@@ -71,6 +71,7 @@ export const SERVER_LEG_BEFORE_UPDATE = "This card payment was taken before an u
 export const SERVER_LEG_UNKNOWN = "Check this card payment before you void it or take payment again. If the customer was charged, refund it with the card provider.";
 export const RESTART_PAYMENT_UNCHECKED = "This card payment was taken before the till restarted and hasn't been checked with the store yet. Check it before you complete the sale.";
 export const RESTART_LEG_UNCHECKED = "This card payment couldn't be checked after the till restarted. Look for it in the store's payments before you release it. If the customer was charged, refund it with the card provider first.";
+export const RESTART_RELEASE_NOT_RECORDED = "The release couldn't be recorded, so the card payment is still here. Try again.";
 const noRestartLegs: RestartLegs = { recheck: [], unknown: [] };
 function restartLegsOf(payments: readonly Payment[], listed: RestartLegs | undefined): RestartLegs {
   const recheck = new Set<string>(), unknown = new Set<string>();
@@ -1613,6 +1614,27 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         return false;
       }
       if (isReopenedHold(builderNow.current.getSnapshot().payments.find((leg) => leg.id === paymentId))) return false;
+      builderNow.current.setPaymentStatus(paymentId, 'voided');
+      droppedReferences.current.delete(paymentId);
+      clearStaleError();
+      return true;
+    },
+    /** U3 (c): release a restored card payment the till couldn't check (restartLegs.unknown) after the cashier found no charge in the store's payments. The register fact is written first; a failed write refuses. Returns whether the leg was released. */
+    releaseUncheckedLeg(paymentId: string, confirm: { noChargeFound: true }): boolean {
+      if (confirm?.noChargeFound !== true) return false;
+      const refusal = voidRefusalOf(paymentId);
+      if (refusal !== 'restart_unchecked') {
+        if (refusal) showVoidRefusal(refusal);
+        return false;
+      }
+      if (moving.current > 0) { setError(SALE_SAVING); return false; }
+      if (isRegisterClosing(opts.registerId)) { setError(REGISTER_CLOSING); return false; }
+      const snapshot = builderNow.current.getSnapshot(), leg = snapshot.payments.find(payment => payment.id === paymentId)!;
+      try {
+        recordRegisterFact({ kind: 'restart-leg-released', orderId: snapshot.id, legId: leg.id, amountMinor: leg.amountMinor,
+          currency: snapshot.currency, legSessionId: leg.sessionId, sessionId: opts.session?.id, registerId: opts.registerId,
+          actor: { id: opts.cashierRef, name: '' } });
+      } catch { setError(RESTART_RELEASE_NOT_RECORDED); return false; }
       builderNow.current.setPaymentStatus(paymentId, 'voided');
       droppedReferences.current.delete(paymentId);
       clearStaleError();

@@ -11,6 +11,7 @@ import { couponPricingBasis } from '../order/order-builder';
 import { liveRecord, orderDraftSchema, parkedOrderSummaries$, sessionTakenLegs, writeOrderDraft } from '../order/order-drafts';
 import type { CashRoundingPart } from '../order/types';
 import { finalizeOrder, posOrderCollection, reopenRefusedOrder, type PosOrder } from '../pos-order';
+import { closingByRegister } from '../register/closing';
 import { countEachSaleOnce, deriveExpected, liveLedgerRows, parkedLedgerRows, paymentLedgerRows } from '../register/expected';
 import { registerFactsLogger } from '../register/facts';
 import { registerSessionCreator } from '../register/schemas';
@@ -18,7 +19,7 @@ import type { RegisterSessionCollection } from '../register/session-store';
 import { readFresh } from '../rxdb';
 import { taxProviderProps } from '../store-settings';
 import { createTaxContext, TaxProvider } from '../tax';
-import { RESTART_LEG_UNCHECKED, RESTART_PAYMENT_UNCHECKED, useSale } from './use-sale';
+import { REGISTER_CLOSING, RESTART_LEG_UNCHECKED, RESTART_PAYMENT_UNCHECKED, RESTART_RELEASE_NOT_RECORDED, useSale } from './use-sale';
 
 const pricing = { currency: 'EUR', pricesIncludeTax: false, taxRatesPpm: { default: 0 } };
 const taxContext = createTaxContext(taxProviderProps(pricing));
@@ -176,6 +177,116 @@ describe('useSale live restore', () => {
       await act(async () => { await result.current.complete(); });
       expect(result.current.error).toBe(RESTART_PAYMENT_UNCHECKED);
     }
+  });
+
+  describe('releaseUncheckedLeg', () => {
+    const released: LogEntry[] = [], type = 'register.restart-leg-released';
+    const facts = () => released.map(entry => entry.data?.context).filter(context => (context as { type?: string })?.type === type);
+    const total = (legs: Payment[]) => legs.reduce((sum, leg) => sum + leg.amountMinor, 0);
+    async function restoreTwoLegSale() {
+      const { id } = await seed('s1', 'register-1', early, [pendingCard, { ...cash, amountMinor: 500 }], { price: 1500 });
+      const { result, rerender } = renderSale();
+      await waitFor(() => expect(result.current.restored).not.toBeNull());
+      return { id, result, rerender };
+    }
+    beforeEach(() => {
+      released.length = 0;
+      registerFactsLogger.addSink({ id: 'release-test', levels: ['warn'], write: (entry) => released.push(entry) });
+    });
+    afterEach(() => {
+      registerFactsLogger.removeSink('release-test');
+      registerFactsLogger.removeSink('release-throws');
+    });
+
+    it('R1: records the release and autosaves the void without changing the 500 taken', async () => {
+      const { id, result } = await restoreTwoLegSale();
+      expect(total(result.current.registerView().takenLegs)).toBe(500);
+      act(() => { expect(result.current.releaseUncheckedLeg('leg-0', { noChargeFound: true })).toBe(true); });
+      expect(result.current.order.payments[0]).toMatchObject({ id: 'leg-0', status: 'voided' });
+      expect(result.current.restartLegs).toEqual({ recheck: [], unknown: [] });
+      expect(total(result.current.registerView().takenLegs)).toBe(500);
+      expect(result.current.error).toBeNull();
+      expect(facts()).toEqual([{ type, sessionId: 's1', registerId: 'register-1', orderId: id, legId: 'leg-0', amountMinor: 1000, currency: 'EUR', legSessionId: 's1' }]);
+      await waitFor(async () => {
+        const { payments } = JSON.parse(await data(id));
+        expect(payments[0]).toMatchObject({ id: 'leg-0', status: 'voided' });
+        expect(total(sessionTakenLegs(payments))).toBe(500);
+      });
+    });
+
+    it('R2: a second release does not write another fact', async () => {
+      const { result } = await restoreTwoLegSale();
+      act(() => { expect(result.current.releaseUncheckedLeg('leg-0', { noChargeFound: true })).toBe(true); });
+      act(() => { expect(result.current.releaseUncheckedLeg('leg-0', { noChargeFound: true })).toBe(false); });
+      expect(facts()).toHaveLength(1);
+      expect(result.current.order.payments[0]).toMatchObject({ id: 'leg-0', status: 'voided' });
+      expect(total(result.current.registerView().takenLegs)).toBe(500);
+      expect(result.current.error).toBeNull();
+    });
+
+    it('R3: a throwing fact sink leaves the unchecked leg pending', async () => {
+      const { result } = await restoreTwoLegSale();
+      registerFactsLogger.addSink({ id: 'release-throws', levels: ['warn'], write: () => { throw new Error('sink down'); } });
+      act(() => { expect(result.current.releaseUncheckedLeg('leg-0', { noChargeFound: true })).toBe(false); });
+      expect(result.current.error).toBe(RESTART_RELEASE_NOT_RECORDED);
+      expect(result.current.order.payments[0]).toMatchObject({ id: 'leg-0', status: 'pending' });
+      expect(result.current.restartLegs.unknown).toEqual(['leg-0']);
+      expect(total(result.current.registerView().takenLegs)).toBe(500);
+    });
+
+    it('R4: missing or false confirmation leaves the leg pending without a fact', async () => {
+      const { result } = await restoreTwoLegSale();
+      for (const confirm of [{ noChargeFound: false }, {}]) {
+        act(() => { expect(result.current.releaseUncheckedLeg('leg-0', confirm as never)).toBe(false); });
+        expect(result.current.order.payments[0]).toMatchObject({ id: 'leg-0', status: 'pending' });
+        expect(facts()).toEqual([]);
+        expect(result.current.error).toBeNull();
+      }
+    });
+
+    it('R5: a live pending card still offers local void, not release', () => {
+      const { result } = renderSale();
+      act(() => { result.current.addCustomLine({ name: 'Item', priceMinor: 1000, taxStatus: 'none' }); });
+      act(() => { expect(result.current.addTender(pendingCard)).toEqual(expect.any(String)); });
+      const { id } = result.current.order.payments[0];
+      act(() => { expect(result.current.releaseUncheckedLeg(id, { noChargeFound: true })).toBe(false); });
+      expect(result.current.order.payments[0]).toMatchObject(pendingCard);
+      expect(result.current.order.payments[0].paymentIntentId).toBeUndefined();
+      expect(result.current.voidRefusal(id)).toBeUndefined();
+      expect(facts()).toEqual([]);
+    });
+
+    it('R6: a restored pending card with an intent cannot be released', async () => {
+      await seed('s1', 'register-1', early, [{ ...pendingCard, paymentIntentId: 'pi_1' }]);
+      const { result } = renderSale();
+      await waitFor(() => expect(result.current.restored).not.toBeNull());
+      act(() => { expect(result.current.releaseUncheckedLeg('leg-0', { noChargeFound: true })).toBe(false); });
+      expect(facts()).toEqual([]);
+      expect(result.current.order.payments[0]).toMatchObject({ id: 'leg-0', status: 'pending', paymentIntentId: 'pi_1' });
+    });
+
+    it('R7: a closing register refuses release without a fact', async () => {
+      const { result } = await restoreTwoLegSale();
+      closingByRegister.set('register-1', Promise.resolve() as never);
+      try {
+        act(() => { expect(result.current.releaseUncheckedLeg('leg-0', { noChargeFound: true })).toBe(false); });
+        expect(result.current.error).toBe(REGISTER_CLOSING);
+        expect(facts()).toEqual([]);
+        expect(result.current.order.payments[0]).toMatchObject({ id: 'leg-0', status: 'pending' });
+      } finally { closingByRegister.delete('register-1'); }
+    });
+
+    it('R8: release after park and resume distinguishes the open session from the leg session', async () => {
+      const { id, result, rerender } = await restoreTwoLegSale();
+      await act(async () => { expect(await result.current.park()).toBeNull(); });
+      rerender({ session: { ...session, id: 's2' } });
+      await act(async () => { expect(await result.current.resume(id)).toBeNull(); });
+      expect(total(result.current.registerView().takenLegs)).toBe(500);
+      act(() => { expect(result.current.releaseUncheckedLeg('leg-0', { noChargeFound: true })).toBe(true); });
+      expect(result.current.order.payments[0]).toMatchObject({ id: 'leg-0', status: 'voided' });
+      expect(total(result.current.registerView().takenLegs)).toBe(500);
+      expect(facts()).toMatchObject([{ sessionId: 's2', legSessionId: 's1', amountMinor: 1000 }]);
+    });
   });
 
   it('L7: an ordinary park keeps the local void for a pending card without an intent', async () => {

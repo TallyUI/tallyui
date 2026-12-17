@@ -17,6 +17,7 @@
  * tried, and its durable subject is the order.
  * TallyUI addition (U3 (b)): `sale-autosave-failed` warns when a live sale draft could not be updated.
  * TallyUI addition (U3 (b)): `sale-restored` records the outcome for a live draft found after restart.
+ * TallyUI addition (U3 (c)): 'restart-leg-released' records a cashier releasing a restored card payment the till could not check, written before the leg is voided.
  */
 import { createLogger } from '../logging';
 import { mintUuid } from './register-document';
@@ -43,6 +44,7 @@ export type RegisterFact =
   | (Human & { kind: 'variance-over-threshold'; variance: number; threshold: number | undefined })
   | (Pair & { kind: 'sale-autosave-failed'; orderId: string; error: string })
   | (Pair & { kind: 'sale-restored'; orderId: string; outcome: 'restored' | 'unfinished' | 'stored' })
+  | (Pair & { kind: 'restart-leg-released'; orderId: string; legId: string; amountMinor: number; currency: string; legSessionId: string | undefined; actor: Actor })
   | (Pair & { kind: 'late-sale'; orderId: string; actor?: Actor });
 
 /** A human action without its own durable record gets a fresh attempt id; a durable action (a
@@ -58,6 +60,8 @@ function identity(fact: RegisterFact): { operationId: string } {
       return { operationId: fact.movementId.replace(/-/g, '') };
     case 'late-sale':
       return { operationId: fact.orderId.replace(/-/g, '') };
+    case 'restart-leg-released':
+      return { operationId: fact.legId.replace(/-/g, '') };
     default:
       return attempt();
   }
@@ -76,6 +80,10 @@ export function recordRegisterFact(fact: RegisterFact): void {
     // The cashier also rides on the entry itself, so a Logs screen's Actions preset finds it (#656).
     cashier);
   switch (fact.kind) {
+    case 'restart-leg-released': {
+      const { orderId, legId, amountMinor, currency, legSessionId } = fact;
+      return emit('Unchecked card payment released after restart', 'register.restart-leg-released', { orderId, legId, amountMinor, currency, legSessionId }, 'warn');
+    }
     case 'sale-restored':
       return emit('Sale restored after restart', 'register.sale-restored', { orderId: fact.orderId, outcome: fact.outcome });
     case 'sale-autosave-failed':
