@@ -19,7 +19,7 @@ import type { RegisterSessionCollection } from '../register/session-store';
 import { readFresh } from '../rxdb';
 import { taxProviderProps } from '../store-settings';
 import { createTaxContext, TaxProvider } from '../tax';
-import { REGISTER_CLOSING, RESTART_LEG_UNCHECKED, RESTART_PAYMENT_UNCHECKED, RESTART_RELEASE_NOT_RECORDED, useSale } from './use-sale';
+import { REGISTER_CLOSING, RESTART_LEG_UNCHECKED, RESTART_PAYMENT_UNCHECKED, RESTART_RELEASE_NOT_RECORDED, SALE_SAVING, useSale } from './use-sale';
 
 const pricing = { currency: 'EUR', pricesIncludeTax: false, taxRatesPpm: { default: 0 } };
 const taxContext = createTaxContext(taxProviderProps(pricing));
@@ -207,6 +207,8 @@ describe('useSale live restore', () => {
       expect(total(result.current.registerView().takenLegs)).toBe(500);
       expect(result.current.error).toBeNull();
       expect(facts()).toEqual([{ type, sessionId: 's1', registerId: 'register-1', orderId: id, legId: 'leg-0', amountMinor: 1000, currency: 'EUR', legSessionId: 's1' }]);
+      expect(released.filter(entry => (entry.data?.context as { type?: string })?.type === type)
+        .map(entry => entry.data?.terminal)).toEqual([{ operationId: 'leg0' }]);
       await waitFor(async () => {
         const { payments } = JSON.parse(await data(id));
         expect(payments[0]).toMatchObject({ id: 'leg-0', status: 'voided' });
@@ -286,6 +288,18 @@ describe('useSale live restore', () => {
       expect(result.current.order.payments[0]).toMatchObject({ id: 'leg-0', status: 'voided' });
       expect(total(result.current.registerView().takenLegs)).toBe(500);
       expect(facts()).toMatchObject([{ sessionId: 's2', legSessionId: 's1', amountMinor: 1000 }]);
+    });
+
+    it('R9: release during a pending park reports SALE_SAVING without recording a fact', async () => {
+      const { result } = await restoreTwoLegSale();
+      let parking!: Promise<string | null>;
+      act(() => {
+        parking = result.current.park();
+        expect(result.current.releaseUncheckedLeg('leg-0', { noChargeFound: true })).toBe(false);
+      });
+      expect(result.current.error).toBe(SALE_SAVING);
+      await act(async () => { await parking; });
+      expect(facts()).toEqual([]);
     });
   });
 
