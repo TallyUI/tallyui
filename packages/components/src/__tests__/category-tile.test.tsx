@@ -5,9 +5,15 @@ import { CategoryTile } from '../product/category-tile';
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 function renderedClassName(node: Element) {
-  const key = Object.keys(node).find((name) => name.startsWith('__reactFiber$'))!;
-  type Fiber = { type?: unknown; memoizedProps?: { className?: string }; return?: Fiber };
-  let fiber = (node as unknown as Record<string, Fiber>)[key];
+  const keys = Object.keys(node);
+  const fiberKey = keys.find((name) => name.startsWith('__reactFiber$'))!;
+  const propsKey = keys.find((name) => name.startsWith('__reactProps$'))!;
+  type Fiber = { type?: unknown; memoizedProps?: { className?: string }; return?: Fiber; alternate?: Fiber | null };
+  const record = node as unknown as Record<string, unknown>;
+  let fiber = record[fiberKey] as Fiber;
+  // The node keeps the fiber it was created with; after an update the current fiber may be its alternate,
+  // the one whose props the node now holds.
+  if (fiber.alternate && fiber.alternate.memoizedProps === record[propsKey]) fiber = fiber.alternate;
   while (fiber && (typeof fiber.type === 'string' || fiber.memoizedProps?.className === undefined)) fiber = fiber.return!;
   return fiber.memoizedProps?.className;
 }
