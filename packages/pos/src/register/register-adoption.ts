@@ -243,7 +243,8 @@ export type RegisterDropRefusal = 'not_found' | 'not_rejected' | 'final' | 'conf
  * Only rejected commands are dropped: a pending one may already be in flight (#2517). Refused, by commandId:
  * `not_found` (no row with that commandId), `not_rejected` (pending or applied), `final` (its code is already
  * non-blocking: superseded, abandoned or dropped), `conflict_open` (the `register.session.open` of a session in
- * `conflict`, or an open the store refused as already open unless its session was abandoned).
+ * `conflict`, or an open the store refused as already open while its session is still `open` or `counting`
+ * because adoption has not run yet).
  *
  * A dropped row stays `rejected` with code `register_command_dropped`; its earlier error is kept in `error.data.previous`
  * and the store's record ids in `error.data.storeRecordIds`. Reconcile does not re-append it (its key stays), the
@@ -264,7 +265,8 @@ export async function dropRegisterCommands({ commands, sessions, commandIds, sto
       else {
         if (row.type === 'register.session.open') {
           const [session] = await readFresh(sessions, { selector: { id: row.payload.sessionId as string } });
-          if (session?.status === 'conflict' || (row.error?.code === 'register_session_already_open' && session?.status !== 'abandoned')) {
+          if (session?.status === 'conflict' || (row.error?.code === 'register_session_already_open'
+            && (session?.status === 'open' || session?.status === 'counting'))) {
             refused.push({ commandId, reason: 'conflict_open' });
             continue;
           }

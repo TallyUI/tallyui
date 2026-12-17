@@ -116,6 +116,32 @@ describe('register command drop', () => {
     expect((await row(entry.commandId)).error?.code).toBe(REGISTER_COMMAND_DROPPED);
   });
 
+  it('drops an already-open rejection when the session is closed', async () => {
+    const session = await open();
+    await reconcile();
+    const entry = await command(session.id);
+    await (await db.register_sessions.findOne(session.id).exec(true)).incrementalPatch({ status: 'closed' });
+    await entry.incrementalPatch(refused);
+    expect(await drop([entry.commandId])).toEqual({ dropped: [entry.commandId], refused: [] });
+    expect((await row(entry.commandId)).error?.code).toBe(REGISTER_COMMAND_DROPPED);
+  });
+
+  it('refuses an already-open rejection when the session is counting', async () => {
+    const session = await open();
+    await reconcile();
+    const entry = await command(session.id);
+    await (await db.register_sessions.findOne(session.id).exec(true)).incrementalPatch({ status: 'counting' });
+    await entry.incrementalPatch(refused);
+    expect(await drop([entry.commandId])).toEqual({ dropped: [], refused: [{ commandId: entry.commandId, reason: 'conflict_open' }] });
+    expect((await row(entry.commandId)).error?.code).toBe('register_session_already_open');
+  });
+
+  it('drops an already-open rejection when the session is missing', async () => {
+    await insert('open', 1, { ...refused, type: 'register.session.open', payload: { sessionId: 'missing' } });
+    expect(await drop(['open'])).toEqual({ dropped: ['open'], refused: [] });
+    expect((await row('open')).error?.code).toBe(REGISTER_COMMAND_DROPPED);
+  });
+
   it('refuses a row requeued between the drop read and write', async () => {
     const entry = await insert('a', 1, { syncStatus: 'rejected', error: { code: 'temporary_error', message: 'Try again' } });
     const { commandId } = entry;
