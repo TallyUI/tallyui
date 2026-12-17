@@ -198,6 +198,20 @@ describe('CustomersList table', () => {
     expect(created).not.toBe('');
   });
 
+  it('T-A1: the avatar column is a weight-1 column like First name, its avatar at the left, 12 px in', () => {
+    render(<CustomersList {...props({ customers: [dan], layout: 'table' })} />);
+    const headers = head()!.querySelectorAll('[role="columnheader"]');
+    const cell = row('dan').querySelector('[role="cell"]')!;
+    for (const node of [headers[0], cell]) {
+      expect(renderedStyle(node)).toEqual({ flex: 1 });
+      const classes = renderedClassName(node)!.split(/\s+/);
+      expect(classes).not.toContain('flex-none');
+      expect(classes).toContain('px-3');
+    }
+    expect(renderedClassName(cell)!.split(/\s+/)).toContain('items-start');
+    expect(renderedStyle(headers[1])).toEqual({ flex: 1 });
+  });
+
   it('T2: layout="list", and auto before any layout, draw the rows with no head', () => {
     render(<CustomersList {...props({ layout: 'list' })} />);
     expect(head()).toBeNull();
@@ -275,6 +289,14 @@ function renderedClassName(node: Element) {
   return fiber.memoizedProps?.className;
 }
 
+function renderedStyle(node: Element) {
+  const key = Object.keys(node).find((name) => name.startsWith('__reactFiber$'))!;
+  type Fiber = { type?: unknown; memoizedProps?: { style?: unknown }; return?: Fiber };
+  let fiber = (node as unknown as Record<string, Fiber>)[key];
+  while (fiber && (typeof fiber.type === 'string' || fiber.memoizedProps?.style === undefined)) fiber = fiber.return!;
+  return fiber.memoizedProps?.style;
+}
+
 describe('CustomersList card and caption', () => {
   const ten: Customer[] = Array.from({ length: 10 }, (_, index) => ({ id: `c${index}`, name: `Customer ${index}` }));
   const count = () => screen.queryByTestId('customers-list-count');
@@ -325,5 +347,12 @@ describe('CustomersList card and caption', () => {
     expect(classes).toContain('pb-3');
     expect(classes).toContain('pt-1');
     expect(classes).not.toContain('py-1');
+  });
+
+  it('C8: the card sits 4 px under the search row\'s 8 px padding (mt-1), v2\'s 12 px gap', () => {
+    render(<CustomersList {...props()} />);
+    const classes = renderedClassName(screen.getByTestId('customers-list-card'))!.split(/\s+/);
+    expect(classes).toContain('mt-1');
+    expect(classes).toContain('mx-2');
   });
 });
