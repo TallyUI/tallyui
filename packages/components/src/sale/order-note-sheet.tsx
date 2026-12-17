@@ -152,7 +152,7 @@ export function OrderNoteSheet({ value, onChangeText, onOpenChange, label, taxEx
         {customFields ? <View className="gap-2" testID="order-custom-fields">
           <Label nativeID="order-custom-fields-label">{t('common.custom_fields')}</Label>
           {customFields.entries.map((entry, index) => entry.key.startsWith('_') ? null :
-            <View key={entry.key} className="flex-row items-center gap-2">
+            <View key={entry.key} className="flex-row items-center gap-3">
               <Text className={phone ? 'flex-1' : 'w-32 shrink-0'} testID={`order-custom-field-key-${index}`}>{entry.key}</Text>
               <Input className="flex-1" disabled={customFields.readOnly}><Input.Field testID={`order-custom-field-value-${index}`} accessibilityLabel={entry.key} aria-disabled={customFields.readOnly}
                 value={entry.value} maxLength={ORDER_NOTE_MAX} onChangeText={(text) => customFields.onSet(entry.key, text)} /></Input>
@@ -160,7 +160,7 @@ export function OrderNoteSheet({ value, onChangeText, onOpenChange, label, taxEx
                 onPress={() => customFields.onSet(entry.key, null)}><Text>{t('common.remove')}</Text></Button>}
             </View>)}
           {/* v2's meta-data-form.tsx "Hidden fields" row; its rows open read-only here, as TallyUI refuses every "_" write. */}
-          {hiddenCount > 0 ? <View className="flex-row items-center gap-2" testID="order-hidden-fields">
+          {hiddenCount > 0 ? <View className="flex-row items-center gap-3" testID="order-hidden-fields">
             <Text testID="order-hidden-fields-label" className={phone ? undefined : 'w-32 shrink-0'}>{t('common.hidden_fields')}</Text>
             <Text testID="order-hidden-fields-count" className="flex-1 text-muted-foreground">{t('pos_cart.fields_count', { count: hiddenCount })}</Text>
             <Button variant="ghost" testID="order-hidden-fields-toggle" aria-expanded={hiddenOpen}
@@ -168,7 +168,7 @@ export function OrderNoteSheet({ value, onChangeText, onOpenChange, label, taxEx
               onPress={() => setHiddenOpen(!hiddenOpen)}><Text>{hiddenOpen ? t('common.hide') : t('common.show')}</Text></Button>
           </View> : null}
           {hiddenOpen ? customFields.entries.map((entry, index) => entry.key.startsWith('_') ?
-            <View key={entry.key} className="flex-row items-center gap-2 pl-4">
+            <View key={entry.key} className="flex-row items-center gap-3 pl-4">
               <Text className={phone ? 'flex-1' : 'w-32 shrink-0'} testID={`order-hidden-field-key-${index}`}>{entry.key}</Text>
               <Text className="flex-1 text-muted-foreground" testID={`order-hidden-field-value-${index}`}>{entry.value}</Text>
             </View> : null) : null}

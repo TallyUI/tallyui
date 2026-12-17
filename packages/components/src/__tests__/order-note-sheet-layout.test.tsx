@@ -76,6 +76,8 @@ it('NL5 puts custom field keys and Hidden fields in the label column on a wide w
   expect(classes(screen.getByTestId('order-custom-field-key-0'))).toContain('w-32');
   expect(classes(screen.getByTestId('order-hidden-fields-label'))).toContain('w-32');
   expect(screen.getByTestId('order-hidden-fields-count').textContent).toBe('1 field');
+  expect(classes(screen.getByTestId('order-custom-field-key-0').parentElement!)).toContain('gap-3');
+  expect(classes(screen.getByTestId('order-hidden-fields'))).toContain('gap-3');
   cleanup();
   Object.assign(dimensions, phone);
   renderSheet({ customFields });
