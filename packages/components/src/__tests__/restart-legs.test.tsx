@@ -175,3 +175,10 @@ it('C2: empty restart lists hide the cart notice', timing, () => {
   show([unknown, recheck], neither, { cart: true });
   expect(screen.queryByTestId('cart-restart-legs')).toBeNull();
 });
+
+it('C3: the cart lists only the recheck amount when no leg is unknown', timing, () => {
+  show([unknown, recheck], { unknown: [], recheck: [recheck.id] }, { cart: true });
+  const notice = within(screen.getByTestId('cart-restart-legs'));
+  expect(notice.getByTestId(`cart-restart-recheck-${recheck.id}`).textContent).toContain('8.00');
+  expect(screen.queryByTestId(`cart-restart-unknown-${unknown.id}`)).toBeNull();
+});
