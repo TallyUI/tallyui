@@ -27,3 +27,41 @@ for (const [width, height] of [[390, 844], [1280, 800]] as const) {
     await expect(page.getByTestId('filter-chip-featured')).not.toHaveAttribute('aria-disabled', 'true');
   });
 }
+
+test('a dimmed pill shows its reason on hover and on keyboard focus, and a press changes nothing', async ({ page }, testInfo) => {
+  const reason = 'A product filter; not used inside a product’s variations.';
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/pos/catalogue-drill-browse');
+  await page.getByTestId('category-tile-15').click();
+  await page.getByTestId('product-tile-Tee').click();
+  const featured = page.getByTestId('filter-chip-featured');
+  const tip = page.getByRole('tooltip');
+  await expect(featured).toHaveAttribute('aria-disabled', 'true');
+  await expect(featured).toHaveAccessibleName('Featured');
+  await expect(featured).toHaveAccessibleDescription(reason);
+
+  await featured.hover();
+  await expect(tip).toBeVisible();
+  await expect(tip).toHaveText(reason);
+  await page.screenshot({ path: testInfo.outputPath('dimmed-pill-hover.png') });
+  await page.mouse.move(0, 0);
+  await expect(tip).toHaveCount(0);
+
+  await page.getByTestId('filter-chip-inStock').focus();
+  await page.keyboard.press('Tab');
+  await expect(featured).toBeFocused();
+  await expect(tip).toBeVisible();
+  await expect(tip).toHaveText(reason);
+
+  const tiles = page.getByTestId(/^variation-tile-\d+$/);
+  const count = await tiles.count();
+  const look = async () => featured.evaluate((el) => el.outerHTML);
+  const before = await look();
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Space');
+  await featured.click({ force: true }); // Playwright will not click an aria-disabled element unforced
+  await expect(tiles).toHaveCount(count);
+  expect(await look()).toBe(before);
+  await page.getByTestId('products-breadcrumb-back').click();
+  await expect(page.getByTestId('filter-chip-featured')).toHaveAttribute('aria-pressed', 'false');
+});

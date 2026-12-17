@@ -129,9 +129,12 @@ export function ProductFilterBar({ value, onChange, chips = PRODUCT_FILTER_CHIPS
     ? t('pos_products.product_filter_not_in_variations') : undefined;
   const iconFor = (id: string, on: boolean, node: ReactElement | null | undefined) =>
     node ? <PillIcon testID={`chip-icon-${id}`} on={on}>{node}</PillIcon> : null;
+  // A dimmed pill has no onPress and no `disabled`, so hover and keyboard focus still open its tooltip; on web it sets
+  // aria-disabled on its node (catalogue-drill-browse.spec.ts checks the attribute, the hover, the focus and a click).
+  const markDisabled = (node: unknown) => { if (Platform.OS === 'web' && node instanceof HTMLElement) node.setAttribute('aria-disabled', 'true'); };
   const dimmedPill = (id: string, on: boolean, label: string, icon: ReactElement | null | undefined) => (
     <Tooltip key={id}><TooltipTrigger asChild>
-      <Pressable testID={`filter-chip-${id}`} role="button" disabled aria-disabled accessibilityHint={reason}
+      <Pressable ref={markDisabled} testID={`filter-chip-${id}`} role="button" aria-disabled accessibilityHint={reason}
         aria-describedby={hintId} className={cn(chipClass(on), 'opacity-45')}>
         {iconFor(id, on, icon)}
         <Text className={cn('text-sm', on ? 'text-primary' : 'text-foreground')}>{label}</Text>

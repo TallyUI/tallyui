@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import type { ReactNode } from 'react';
+import { useLayoutEffect, type ReactElement, type ReactNode } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { ConnectorProvider } from '@tallyui/core';
 import { woocommerceConnector, wooProductTraits } from '@tallyui/connector-woocommerce';
@@ -28,12 +28,14 @@ const tee = { id: 80, name: 'Tee', type: 'variable', status: 'publish', attribut
 type Style = 'list' | 'popover' | 'drill';
 type CartLine = { productId: string; variantId?: string; quantity: number; custom?: true };
 function mount(props: { variationsStyle?: Style; pickAnyOptions?: boolean; products?: object[]; cartLines?: CartLine[];
-  tileFields?: Partial<TileFields>; showFilterBar?: boolean; filterChips?: readonly ProductFilterChip[] } = {}) {
+  tileFields?: Partial<TileFields>; showFilterBar?: boolean; filterChips?: readonly ProductFilterChip[]; showViewToggle?: boolean;
+  filterChipIcon?: (chip: ProductFilterChip) => ReactElement | null } = {}) {
   const onSelect = vi.fn();
   const products = props.products ?? [tee];
   const view = render(<Catalogue products={products} traits={wooProductTraits} currency="EUR" onSelect={onSelect}
     lastSyncedAt={null} variationsStyle={props.variationsStyle} pickAnyOptions={props.pickAnyOptions} cartLines={props.cartLines}
-    tileFields={props.tileFields} showFilterBar={props.showFilterBar} filterChips={props.filterChips} />, { wrapper });
+    tileFields={props.tileFields} showFilterBar={props.showFilterBar} filterChips={props.filterChips} showViewToggle={props.showViewToggle}
+    filterChipIcon={props.filterChipIcon} />, { wrapper });
   return { onSelect, view };
 }
 const variants = (product: object) => wooProductTraits.getVariants!(product, { currency: 'EUR' });
@@ -59,6 +61,29 @@ it('VP1: drilled in, the pills but In Stock are dimmed; back out, they are live'
   expect(disabled('inStock')).not.toBe('true');
   press('variations-parent-tile');
   expect(disabled('featured')).not.toBe('true');
+});
+
+it('VP2: a drill left open when the view switches to table puts the pills back at products level', () => {
+  // The drill closes in an effect after the switch, so In Stock's icon reads Featured in every commit that draws the table.
+  const inTable: (string | null)[] = [];
+  function Probe() {
+    useLayoutEffect(() => {
+      if (screen.queryByTestId('view-toggle-grid')) inTable.push(screen.getByTestId('filter-chip-featured').getAttribute('aria-disabled'));
+    });
+    return null;
+  }
+  mount({ variationsStyle: 'drill', showFilterBar: true, filterChips: ['inStock', 'featured', 'onSale'], showViewToggle: true,
+    filterChipIcon: (id) => (id === 'inStock' ? <Probe /> : null) });
+  const chip = (id: ProductFilterChip) => screen.getByTestId(`filter-chip-${id}`);
+  press('product-tile-Tee');
+  expect(chip('featured').getAttribute('aria-disabled')).toBe('true');
+  press('view-toggle-table');
+  expect(inTable.length).toBeGreaterThan(0);
+  expect(inTable).not.toContain('true');
+  for (const id of ['featured', 'onSale'] as const) expect(chip(id).getAttribute('aria-disabled')).not.toBe('true');
+  expect(chip('featured').getAttribute('aria-pressed')).toBe('false');
+  press('filter-chip-featured');
+  expect(chip('featured').getAttribute('aria-pressed')).toBe('true');
 });
 
 it('D2: a variant tile shows its option chips in group order and its price', () => {
