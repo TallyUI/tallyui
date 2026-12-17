@@ -515,6 +515,29 @@ describe('useSale live restore', () => {
     expect(JSON.parse(await data(id)).cashRoundingParts).toEqual(parts);
   });
 
+  it('L11: resuming an unfinished sale refuses a local void of its pending card', async () => {
+    const order = await seed('s0', 'register-1', early, [pendingCard, { ...cash, amountMinor: 500 }], { price: 1500 });
+    const { result } = renderSale();
+    await expectDemoted(order.id, 's0');
+    await act(async () => { expect(await result.current.resume(order.id)).toBeNull(); });
+    expect(result.current.restartLegs).toEqual({ recheck: [], unknown: ['leg-0'] });
+    expect(result.current.voidRefusal('leg-0')).toBe('restart_unchecked');
+    act(() => { expect(result.current.voidTender('leg-0')).toBe(false); });
+    expect(result.current.error).toBe(RESTART_LEG_UNCHECKED);
+    expect(result.current.order.payments[0]).toMatchObject({ id: 'leg-0', status: 'pending' });
+  });
+
+  it('L12: resuming an unfinished sale requires a captured card recheck before completion', async () => {
+    const order = await seed('s0', 'register-1', early, [capturedCard]);
+    const { result } = renderSale({ onSaleCompleted: async stored => { await db.pos_orders.insert(stored); } });
+    await expectDemoted(order.id, 's0');
+    await act(async () => { expect(await result.current.resume(order.id)).toBeNull(); });
+    expect(result.current.restartLegs).toEqual({ recheck: ['leg-0'], unknown: [] });
+    await act(() => result.current.complete());
+    expect(result.current.error).toBe(RESTART_PAYMENT_UNCHECKED);
+    expect(await db.pos_orders.find().exec()).toEqual([]);
+  });
+
   it.each([['S6: autosave disabled', { autosave: false }], ['S7: orders absent', { orders: undefined }]] as const)(
     '%s leaves the live draft untouched', async (_label, overrides) => {
       const order = await seed();
