@@ -275,3 +275,17 @@ it('A21: a one-unit card over-capture with no cash blocks completion and offers 
   expect(result.current.error).toBe(SERVER_AMOUNT_OVER);
   expect(result.current.restartRelease(cardId)).toBe('server_amount_differs');
 });
+
+it('A22: the amount change is specific to the changed leg and forgotten on park and resume', async () => {
+  const { result, check, cardId, cashId } = await restored(), id = result.current.order.id;
+  expect(await check(800)).toMatchObject({ outcome: 'captured' });
+  expect(result.current.restartAmountChange(cardId)).toEqual({ tillMinor: 1000, serverMinor: 800 });
+  expect(result.current.restartAmountChange(cashId)).toBeNull();
+  await act(async () => { expect(await result.current.park()).toBeNull(); });
+  await act(async () => { expect(await result.current.resume(id)).toBeNull(); });
+  expect(result.current.restartAmountChange(cardId)).toBeNull();
+  await act(async () => { expect(await result.current.park()).toBeNull(); });
+  const fresh = await restored();
+  expect(await fresh.check(1000)).toMatchObject({ outcome: 'captured' });
+  expect(fresh.result.current.restartAmountChange(fresh.cardId)).toBeNull();
+});

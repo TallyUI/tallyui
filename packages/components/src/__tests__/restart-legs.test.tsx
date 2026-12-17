@@ -20,6 +20,7 @@ const at = '2026-12-17T14:02:00.000Z';
 const server = { method: 'external', methodId: 'server-reader', captureMode: 'server' };
 const unknown: Payment = { ...server, id: v7(at), status: 'pending', amountMinor: 1250 };
 const recheck: Payment = { ...server, id: 'leg-recheck', status: 'captured', amountMinor: 800, paymentIntentId: 'pi_9', takenAt: at };
+const over: Payment = { ...recheck, id: 'leg-over', amountMinor: 1250 };
 const liveHeld: Payment = { ...server, id: 'leg-live', status: 'pending', amountMinor: 500 };
 const liveIntent: Payment = { ...liveHeld, id: 'leg-intent', paymentIntentId: 'pi_live' };
 const unknownOnly = { unknown: [unknown.id], recheck: [] };
@@ -30,8 +31,9 @@ const dialog = 'restart-release-dialog';
 const openRelease = (leg = unknown) => press(id(leg, 'restart-release'));
 const tickAndConfirm = async () => { await press(`${dialog}-tick`); await press(`${dialog}-confirm`); };
 
-function show(legs: Payment[] = [unknown], restartLegs = unknownOnly as typeof sale.restartLegs, { cart, beforeVoid, afterVoid, withoutSettle, failureReason }: {
+function show(legs: Payment[] = [unknown], restartLegs = unknownOnly as typeof sale.restartLegs, { cart, beforeVoid, afterVoid, withoutSettle, failureReason, kind, change }: {
   cart?: boolean; beforeVoid?: (leg: Payment) => boolean; afterVoid?: (leg: Payment, released: boolean) => void; withoutSettle?: boolean; failureReason?: string;
+  kind?: ReturnType<typeof sale.restartRelease>; change?: { tillMinor: number; serverMinor: number } | null;
 } = {}) {
   const settle = vi.fn<NonNullable<PaymentDriver['settle']>>();
   const driver: PaymentDriver = { ...createSimulatedDriver({ timing: { connectMs: 0, decisionMs: 0, readWindowMs: 0 } }), captureModes: ['server'], settle };
@@ -40,7 +42,9 @@ function show(legs: Payment[] = [unknown], restartLegs = unknownOnly as typeof s
   drivers.register(driver);
   const release = vi.fn<typeof sale.releaseUncheckedLeg>().mockReturnValue(true);
   const reread = vi.fn<typeof sale.settleTerminalLeg>().mockResolvedValue({ legId: recheck.id, amountMinor: 800, outcome: failureReason ? 'held' : 'captured', failureReason: failureReason ?? null, collect: null, chargedMinor: null });
-  const view = (current: typeof sale) => ({ ...current, order: { ...current.order, payments: legs }, restartLegs, restored: null, releaseUncheckedLeg: release, settleTerminalLeg: reread });
+  const view = (current: typeof sale): typeof sale => ({ ...current, order: { ...current.order, payments: legs }, restartLegs, restored: null, releaseUncheckedLeg: release, settleTerminalLeg: reread,
+    restartRelease: (id) => restartLegs.unknown.includes(id) ? (kind === undefined ? 'no_charge_found' : kind) : restartLegs.recheck.includes(id) || legs.some(leg => leg.id === over.id && leg.id === id) ? kind ?? null : null,
+    restartAmountChange: () => change ?? null });
   render(<><SaleHarness settings={settings} capabilities={{ orderCreate: 12 }}>{(current) => cart ? <Cart sale={view(current)} />
     : <TenderLedger sale={view(current)} methods={methods} drivers={drivers} beforeVoid={beforeVoid} afterVoid={afterVoid} />}</SaleHarness><PortalHost /></>);
   act(() => sale.add(blue, traits));
@@ -51,7 +55,7 @@ function show(legs: Payment[] = [unknown], restartLegs = unknownOnly as typeof s
 
 it('T1: an unchecked payment offers release instead of void or check', timing, () => {
   show();
-  expect(screen.getByTestId(id(unknown, 'restart-unknown')).textContent).toBe("The till restarted before this card payment could be checked. Look for it in the store's payments. If the customer was charged, refund it with the card provider first, then release it here.");
+  expect(screen.getByTestId(id(unknown, 'restart-unknown')).textContent).toBe("The till couldn't confirm this card payment. Look for it in the store's payments and with the card provider. If the customer was charged, refund it with the card provider first, then release it here.");
   expect(screen.getByTestId(id(unknown, 'restart-release')).textContent).toBe('Release payment');
   for (const suffix of ['held-void', 'void', 'check', 'unknown']) expect(screen.queryByTestId(id(unknown, suffix))).toBeNull();
 });
@@ -181,4 +185,91 @@ it('C3: the cart lists only the recheck amount when no leg is unknown', timing, 
   const notice = within(screen.getByTestId('cart-restart-legs'));
   expect(notice.getByTestId(`cart-restart-recheck-${recheck.id}`).textContent).toContain('8.00');
   expect(screen.queryByTestId(`cart-restart-unknown-${unknown.id}`)).toBeNull();
+});
+
+it('D1: lookup first offers Check payment but neither release nor void', timing, () => {
+  show([unknown], unknownOnly, { kind: 'lookup_first' });
+  expect(screen.getByTestId(id(unknown, 'restart-unknown')).textContent).toBe('Check this card payment with the store.');
+  expect(screen.getByTestId(id(unknown, 'restart-check')).textContent).toBe('Check payment');
+  for (const suffix of ['restart-release', 'held-void', 'void']) expect(screen.queryByTestId(id(unknown, suffix))).toBeNull();
+});
+
+it('D2: an unconfirmed lookup asks the cashier to check again', timing, async () => {
+  const { reread, driver } = show([unknown], unknownOnly, { kind: 'lookup_first', failureReason: 'payment_state_unknown' });
+  await press(id(unknown, 'restart-check'));
+  expect(reread.mock.calls).toEqual([[{ driver, method, legId: unknown.id, transport: 'network' }]]);
+  expect(screen.getByTestId(id(unknown, 'restart-lookup-retry')).textContent).toBe("The store couldn't confirm this card payment yet. Check again in a minute.");
+});
+
+it('D3: a not-found lookup does not ask the cashier to retry', timing, async () => {
+  show([unknown], unknownOnly, { kind: 'lookup_first', failureReason: 'not_found' });
+  await press(id(unknown, 'restart-check'));
+  expect(screen.queryByTestId(id(unknown, 'restart-lookup-retry'))).toBeNull();
+});
+
+it('D4: no charge found requires confirmation of the original release copy', timing, async () => {
+  const { release } = show([unknown], unknownOnly, { kind: 'no_charge_found' });
+  expect(screen.getByTestId(id(unknown, 'restart-unknown')).textContent).toBe("The till couldn't confirm this card payment. Look for it in the store's payments and with the card provider. If the customer was charged, refund it with the card provider first, then release it here.");
+  await openRelease();
+  expect(within(screen.getByTestId(dialog)).getByText("The till restarted before it could check this card payment. Release it only after you have looked in the store's payments and found no charge.")).toBeTruthy();
+  await tickAndConfirm();
+  expect(release.mock.calls).toEqual([[unknown.id, { noChargeFound: true }]]);
+});
+
+it('D5: a captured payment missing from the store requires the provider confirmation', timing, async () => {
+  const { release } = show([recheck], recheckOnly, { kind: 'store_cannot_find' });
+  expect(screen.getByTestId(id(recheck, 'restart-recheck')).textContent).toBe('The till recorded this card payment as taken and the store cannot find it. If the customer was charged, refund it with the card provider first, then release it here.');
+  expect(screen.queryByTestId(id(recheck, 'restart-check'))).toBeNull();
+  await openRelease(recheck);
+  expect(within(screen.getByTestId(dialog)).getByText('The till recorded this card payment as taken and the store cannot find it. Release it only after you have checked with the card provider.')).toBeTruthy();
+  expect(screen.getByTestId(`${dialog}-tick`).getAttribute('aria-label')).toBe('No charge of €8.00 left with the card provider');
+  await press(`${dialog}-confirm`);
+  expect(release).not.toHaveBeenCalled();
+  await tickAndConfirm();
+  expect(release.mock.calls).toEqual([[recheck.id, { storeCannotFind: true }]]);
+});
+
+it('D6: over-capture shows both amounts and requires confirming the refunded amount', timing, async () => {
+  const { release } = show([over], neither, { kind: 'server_amount_differs', change: { tillMinor: 1000, serverMinor: 1250 } });
+  const description = 'The store changed this card payment from €10.00 to €12.50.';
+  const refund = 'This sale needs less. Refund the card payment with the card provider first, then release it here and take the right amount.';
+  expect(screen.getByTestId(id(over, 'restart-amount')).textContent).toBe(description);
+  expect(screen.getByTestId(id(over, 'restart-amount-over')).textContent).toBe(refund);
+  await openRelease(over);
+  expect(within(screen.getByTestId(dialog)).getByText(description)).toBeTruthy();
+  expect(screen.getByTestId(`${dialog}-charged`).textContent).toBe(refund);
+  expect(screen.getByTestId(`${dialog}-tick`).getAttribute('aria-label')).toBe('The store has this card payment at a different amount, and €12.50 has been refunded with the card provider');
+  await tickAndConfirm();
+  expect(release.mock.calls).toEqual([[over.id, { serverAmountDiffers: true }]]);
+});
+
+it('D7: over-capture without a remembered till amount names only the store amount', timing, async () => {
+  show([over], neither, { kind: 'server_amount_differs', change: null });
+  const description = 'The store changed this card payment to €12.50.';
+  expect(screen.getByTestId(id(over, 'restart-amount')).textContent).toBe(description);
+  await openRelease(over);
+  expect(within(screen.getByTestId(dialog)).getByText(description)).toBeTruthy();
+});
+
+it('D8: a changed amount without over-capture has no release', timing, () => {
+  show([recheck], neither, { kind: null, change: { tillMinor: 1000, serverMinor: 800 } });
+  expect(screen.getByTestId(id(recheck, 'restart-amount')).textContent).toBe('The store changed this card payment from €10.00 to €8.00.');
+  expect(screen.queryByTestId(id(recheck, 'restart-release'))).toBeNull();
+});
+
+it('D9: a not-found recheck is not described as pending', timing, async () => {
+  show([recheck], recheckOnly, { kind: 'lookup_first', failureReason: 'not_found' });
+  await press(id(recheck, 'restart-check'));
+  expect(screen.queryByTestId(id(recheck, 'restart-recheck-error'))).toBeNull();
+});
+
+it('C4: an over-capture outside the restart lists shows both amounts in the cart', timing, () => {
+  show([over], neither, { cart: true, kind: 'server_amount_differs', change: { tillMinor: 1000, serverMinor: 1250 } });
+  const notice = within(screen.getByTestId('cart-restart-legs'));
+  expect(notice.getByTestId(`cart-restart-over-${over.id}`).textContent).toBe('The store changed a card payment from €10.00 to €12.50, more than this sale needs. Refund it with the card provider, then release it on the payment screen.');
+});
+
+it('C5: a changed payment outside the restart lists shows the amount change in the cart', timing, () => {
+  show([recheck], neither, { cart: true, kind: null, change: { tillMinor: 1000, serverMinor: 800 } });
+  expect(screen.getByTestId(`cart-restart-amount-${recheck.id}`).textContent).toBe('The store changed a card payment from €10.00 to €8.00.');
 });

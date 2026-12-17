@@ -272,15 +272,24 @@ export function Cart({ sale, taxLabel, taxDisplay = 'itemized', canEditPrice = f
       skuMaxLength={line.custom ? skuMaxLength?.custom ?? ORDER_CUSTOM_LINE_SKU_MAX : skuMaxLength?.product ?? ORDER_LINE_SKU_MAX}
       onApply={(patch) => sale.updateLine(line.id, patch)} onClose={() => setForm(null)} /> : null}
   </>;
+  const restartAmounts = order.payments.flatMap(leg => {
+    const over = sale.restartRelease(leg.id) === 'server_amount_differs', change = sale.restartAmountChange(leg.id);
+    if (!over && !change) return [];
+    const server = formatMoney(money(change?.serverMinor ?? leg.amountMinor)) ?? '';
+    return <Text key={leg.id} testID={`cart-restart-${over ? 'over' : 'amount'}-${leg.id}`}>{change
+      ? t(over ? 'pos_cart.restart_amount_over_line_from' : 'pos_cart.restart_amount_changed_line', { till: formatMoney(money(change.tillMinor)) ?? '', server })
+      : t('pos_cart.restart_amount_over_line', { server })}</Text>;
+  });
   return <View dataSet={{ print: 'hide' }} className="flex-1 min-h-0" onLayout={(event) => setCartWidth(event.nativeEvent.layout.width)}>
     {checkoutTitle && sale.stage.kind === 'tender' ? <CheckoutTitle order={order} hour12={typeof checkoutTitle === 'object' ? checkoutTitle.hour12 : undefined} testID="cart-checkout-title" /> : null}
     {sale.restored ? <Notice tone="info" testID="cart-restored" title={t('pos_cart.restored_title')}
       actions={[{ label: t('pos_cart.restored_dismiss'), onPress: () => sale.dismissRestored(), testID: 'cart-restored-dismiss' }]}>
       <Text>{t('pos_cart.restored_body')}</Text>
     </Notice> : null}
-    {sale.restartLegs.unknown.length || sale.restartLegs.recheck.length ? <Notice tone="warning" testID="cart-restart-legs" title={t('pos_cart.restart_title')}>
+    {sale.restartLegs.unknown.length || sale.restartLegs.recheck.length || restartAmounts.length ? <Notice tone="warning" testID="cart-restart-legs" title={t('pos_cart.restart_title')}>
       {order.payments.filter((leg) => sale.restartLegs.unknown.includes(leg.id)).map((leg) => <Text key={leg.id} testID={`cart-restart-unknown-${leg.id}`}>{t('pos_cart.restart_unknown_line', { amount: formatMoney({ amount: leg.amountMinor, currency: order.currency }) ?? '' })}</Text>)}
       {order.payments.filter((leg) => sale.restartLegs.recheck.includes(leg.id)).map((leg) => <Text key={leg.id} testID={`cart-restart-recheck-${leg.id}`}>{t('pos_cart.restart_recheck_line', { amount: formatMoney({ amount: leg.amountMinor, currency: order.currency }) ?? '' })}</Text>)}
+      {restartAmounts}
     </Notice> : null}
     {empty ? null : <CartColumnHeads showPrice={showPrice} columns={columns} picking={picker !== undefined} />}
     <CartLineStripGroup>
