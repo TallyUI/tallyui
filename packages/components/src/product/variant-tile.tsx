@@ -9,11 +9,13 @@ import { PressVeil } from './press-veil';
 import { ProductImage } from './product-image';
 import { STOCK_STATUS_KEYS } from './product-stock-badge';
 
-// v2's variation tile (P/tiles/variation-tile.tsx:129-213): the product name small above one chip per option value
+// v2's variation tile (P/tiles/variation-tile.tsx:129-213): the photo heads the tile, then the small product name above one chip per option value
 // (P/option-chips.tsx:7-23), then price and stock. The chips are labels; a tap on the tile adds the variant.
 // Its words follow the grid's Tile Fields as v2's gridFields (variation-tile.tsx:136,180): name off keeps name and
 // chips as the label, SKU then barcode after the price, and out of stock still shows while the price does.
-export function VariantTile({ name, chips, price, stockStatus, onPress, testID, fields: tileFields, sku, barcode, inCart }: {
+export function VariantTile({ doc, name, chips, price, stockStatus, onPress, testID, fields: tileFields, sku, barcode, inCart }: {
+  /** The parent product's document; its photo heads the tile as v2's variation tile picture (VariantSummary carries no image of its own). */
+  doc?: unknown;
   name: string; chips: string[]; price?: string; stockStatus: StockStatus; onPress: () => void; testID: string;
   fields?: Partial<TileFields>; sku?: string; barcode?: string;
   /** How many of this variant the cart holds, top-right as v2's per-variation InCartCount (variation-tile.tsx:176-177). */
@@ -28,6 +30,7 @@ export function VariantTile({ name, chips, price, stockStatus, onPress, testID, 
       {...(fields.name ? {} : { accessibilityLabel: [name, ...chips].join(t('common.list_separator')) })}>
       {({ pressed }) => <>
         <VStack space="sm" className="rounded-lg border border-border bg-card p-3">
+          {doc != null ? <ProductImage doc={doc} size={80} className="self-center rounded-md" testID={`${testID}-photo`} aria-hidden /> : null}
           {fields.name ? <>
             <Text className="text-xs text-muted-foreground" numberOfLines={1}>{name}</Text>
             <View testID={`${testID}-chips`} className="flex-row flex-wrap gap-1">
