@@ -137,4 +137,15 @@ describe('useSale live autosave', () => {
     expect(result.current.stage.kind).toBe('receipt');
     expect(result.current.registerView()).not.toHaveProperty('saleId');
   });
+
+  it('A10: saves a queued cash leg while completion is pending', async () => {
+    const result = renderSale({ onSaleCompleted: () => new Promise<void>(() => {}) });
+    takeCash(result, 1000);
+    act(() => { void result.current.complete(); });
+    await waitFor(async () => {
+      const data = (await db.pos_drafts.findOne(result.current.order.id).exec())?.toJSON().data;
+      expect(liveRecord(data)).toBeDefined();
+      expect(JSON.parse(data).payments).toEqual(result.current.order.payments);
+    });
+  });
 });
