@@ -78,7 +78,7 @@ const noRestartLegs: RestartLegs = { recheck: [], unknown: [] };
 function restartLegsOf(payments: readonly Payment[], listed: RestartLegs | undefined): RestartLegs {
   const recheck = new Set<string>(), unknown = new Set<string>();
   for (const leg of payments) {
-    if (leg.captureMode !== 'server' || leg.locked || leg.reopened) continue;
+    if (leg.captureMode !== 'server' || leg.locked || leg.reopened || leg.partial) continue;
     if (leg.paymentIntentId && legStatus(leg) === 'captured' && (!listed || listed.recheck.includes(leg.id))) recheck.add(leg.id);
     if (!leg.paymentIntentId && legStatus(leg) === 'pending' && (!listed || listed.unknown.includes(leg.id))) unknown.add(leg.id);
   }

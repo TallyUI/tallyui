@@ -538,6 +538,16 @@ describe('useSale live restore', () => {
     expect(await db.pos_orders.find().exec()).toEqual([]);
   });
 
+  it('L13: resuming an unfinished sale leaves a pending partial without a restart mark', async () => {
+    const leg = { ...pendingCard, amountMinor: 600, partial: { chargedMinor: 600, status: 'captured', providerRefs: {} } } as const;
+    const order = await seed('s0', 'register-1', early, [leg]);
+    const { result } = renderSale();
+    await expectDemoted(order.id, 's0');
+    await act(async () => { expect(await result.current.resume(order.id)).toBeNull(); });
+    expect(result.current.restartLegs).toEqual({ recheck: [], unknown: [] });
+    expect(result.current.voidRefusal('leg-0')).toBe('partial_unresolved');
+  });
+
   it.each([['S6: autosave disabled', { autosave: false }], ['S7: orders absent', { orders: undefined }]] as const)(
     '%s leaves the live draft untouched', async (_label, overrides) => {
       const order = await seed();
