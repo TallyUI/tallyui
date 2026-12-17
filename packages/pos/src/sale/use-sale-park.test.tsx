@@ -76,7 +76,7 @@ describe('useSale park and resume', () => {
     expect(result.current.stage).toEqual({ kind: 'cart' });
   });
 
-  it('refuses to clear a cart that changed while parking', async () => {
+  it('refuses a cart edit while parking the original sale', async () => {
     let release!: () => void;
     const gate = new Promise<void>((resolve) => { release = resolve; });
     const upsert = db.pos_drafts.upsert.bind(db.pos_drafts);
@@ -89,19 +89,21 @@ describe('useSale park and resume', () => {
     const before = result.current.order;
     let parking!: Promise<string | null>;
     act(() => { parking = result.current.park(); });
-    act(() => result.current.add(entries[1], traits));
+    act(() => { expect(result.current.add(entries[1], traits)).toBe(SALE_SAVING); });
+    expect(result.current.order).toBe(before);
+    expect(await db.pos_drafts.find().exec()).toEqual([]);
     await act(async () => {
       release();
-      expect(await parking).toBe('The sale changed while it was being parked; park it again');
+      expect(await parking).toBeNull();
     });
-    expect(result.current.order.id).toBe(before.id);
-    expect(result.current.order.lineItems.map((line) => line.variantId)).toEqual(['blue', 'red']);
+    expect(result.current.order.id).not.toBe(before.id);
+    expect(result.current.order.lineItems).toEqual([]);
     const drafts = await db.pos_drafts.find().exec();
     expect(drafts).toHaveLength(1);
     expect(JSON.parse(drafts[0].toJSON().data)).toEqual({ ...JSON.parse(JSON.stringify(before)), parkedBy: 'cashier@store.test' });
   });
 
-  it('refuses to replace a cart that changed while resuming', async () => {
+  it('refuses a cart edit while resuming the original draft', async () => {
     const { result } = renderSale();
     act(() => result.current.add(entries[0], traits));
     const before = result.current.order;
@@ -109,7 +111,7 @@ describe('useSale park and resume', () => {
     let release!: () => void;
     const gate = new Promise<void>((resolve) => { release = resolve; });
     const findOne = db.pos_drafts.findOne.bind(db.pos_drafts);
-    vi.spyOn(db.pos_drafts, 'findOne').mockImplementation(((id: string) => {
+    vi.spyOn(db.pos_drafts, 'findOne').mockImplementationOnce(((id: string) => {
       const query = findOne(id);
       const exec = query.exec.bind(query);
       query.exec = (async () => {
@@ -120,17 +122,16 @@ describe('useSale park and resume', () => {
     }) as typeof findOne);
     let resuming!: Promise<string | null>;
     act(() => { resuming = result.current.resume(before.id); });
-    act(() => result.current.add(entries[1], traits));
+    const held = result.current.order;
+    act(() => { expect(result.current.add(entries[1], traits)).toBe(SALE_SAVING); });
+    expect(result.current.order).toBe(held);
+    expect(JSON.parse((await db.pos_drafts.find().exec())[0].toJSON().data)).toEqual({ ...JSON.parse(JSON.stringify(before)), parkedBy: 'cashier@store.test' });
     await act(async () => {
       release();
-      expect(await resuming).toBe('The sale changed while it was being resumed; resume it again');
+      expect(await resuming).toBeNull();
     });
-    expect(result.current.order.lineItems.map((line) => line.variantId)).toEqual(['red']);
-    const draft = await db.pos_drafts.findOne(before.id).exec();
-    expect(draft).not.toBeNull();
-    expect(draft!.toJSON().id).toBe(before.id);
-    // T10: the resume race write-back re-writes the parsed saved JSON, so the stamp survives it.
-    expect(JSON.parse(draft!.toJSON().data)).toEqual({ ...JSON.parse(JSON.stringify(before)), parkedBy: 'cashier@store.test' });
+    expect(result.current.order.lineItems).toEqual(before.lineItems);
+    expect(await db.pos_drafts.findOne(before.id).exec()).toBeNull();
   });
 
   it('restores the order id, lines, quantities, prices and discounts, and removes the draft', async () => {
@@ -304,7 +305,7 @@ describe('useSale park and resume', () => {
       expect(await parkedBy(id)).toBe('b');
     });
 
-    it("S4: another cashier's interrupted resume leaves the stamp unchanged", async () => {
+    it("S4: a refused cart edit leaves the first cashier's stamp unchanged during resume", async () => {
       const a = renderSale({ cashierRef: 'a@store.test' });
       act(() => a.result.current.add(entries[0], traits));
       const id = a.result.current.order.id;
@@ -314,7 +315,7 @@ describe('useSale park and resume', () => {
       let release!: () => void;
       const gate = new Promise<void>((resolve) => { release = resolve; });
       const findOne = db.pos_drafts.findOne.bind(db.pos_drafts);
-      vi.spyOn(db.pos_drafts, 'findOne').mockImplementation(((draftId: string) => {
+      vi.spyOn(db.pos_drafts, 'findOne').mockImplementationOnce(((draftId: string) => {
         const query = findOne(draftId);
         const exec = query.exec.bind(query);
         query.exec = (async () => { await gate; return exec(); }) as typeof query.exec;
@@ -322,13 +323,17 @@ describe('useSale park and resume', () => {
       }) as typeof findOne);
       let resuming!: Promise<string | null>;
       act(() => { resuming = result.current.resume(id); });
-      act(() => result.current.add(entries[1], traits));
+      const held = result.current.order, before = (await db.pos_drafts.find().exec())[0].toJSON();
+      act(() => { expect(result.current.add(entries[1], traits)).toBe(SALE_SAVING); });
+      expect(result.current.order).toBe(held);
+      expect((await db.pos_drafts.find().exec())[0].toJSON()).toEqual(before);
+      expect(JSON.parse(before.data).parkedBy).toBe('a@store.test');
       await act(async () => {
         release();
-        expect(await resuming).toBe('The sale changed while it was being resumed; resume it again');
+        expect(await resuming).toBeNull();
       });
-      const draft = await db.pos_drafts.findOne(id).exec();
-      expect(JSON.parse(draft!.toJSON().data).parkedBy).toBe('a@store.test');
+      expect(result.current.order.id).toBe(id);
+      expect(await db.pos_drafts.findOne(id).exec()).toBeNull();
     });
   });
 });

@@ -253,7 +253,7 @@ it('S17 refuses exemption when an unpaid sale carries a coupon', async () => {
   expect(result.current.error).toBe(TAX_EXEMPT_LOCKED);
 });
 
-it('S18 puts the exempt draft back unchanged when a resume without the capability is interrupted', async () => {
+it('S18 keeps the exempt draft unchanged when an edit during resume without the capability is refused', async () => {
   const { result, rerender, options } = renderSale();
   add(result); toggle(result, true);
   const before = result.current.order;
@@ -270,14 +270,15 @@ it('S18 puts the exempt draft back unchanged when a resume without the capabilit
   }) as typeof findOne);
   let resuming!: Promise<string | null>;
   act(() => { resuming = result.current.resume(before.id); });
-  add(result);
-  await act(async () => {
-    release();
-    expect(await resuming).toBe('The sale changed while it was being resumed; resume it again');
-  });
-  const draft = await db.pos_drafts.findOne(before.id).exec();
+  const held = result.current.order;
+  act(() => { expect(result.current.add(entries[0], traits)).toBe(SALE_SAVING); });
+  expect(result.current.order).toBe(held);
+  const [draft] = await db.pos_drafts.find().exec();
   expect(JSON.parse(draft!.toJSON().data)).toMatchObject({ taxExempt: true, exemptedFrom: expect.any(Object) });
   expect(JSON.parse(draft!.toJSON().data)).toEqual({ ...JSON.parse(JSON.stringify(before)), parkedBy: 'cashier@store.test' });
+  await act(async () => { release(); expect(await resuming).toBeNull(); });
+  expect(result.current.taxExempt).toBe(false);
+  expect(await db.pos_drafts.findOne(before.id).exec()).toBeNull();
 });
 
 it('S19 restores the same coupon and order tax after a stale park as a never-exempt sale', async () => {
