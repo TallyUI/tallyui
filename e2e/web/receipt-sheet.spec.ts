@@ -131,9 +131,10 @@ test.describe('ReceiptSheet v2 layout (receipt.jpg)', () => {
       expect((await frame.boundingBox())!.width).toBeGreaterThan(wellBox.width);
       // The left edge is never cut off: it sits at or right of the well's left edge.
       expect((await frame.boundingBox())!.x).toBeGreaterThanOrEqual(wellBox.x);
-      // Scrolling the pan to its end brings the frame's right edge into the well.
-      await page.getByTestId('receipt-preview-pan').evaluate((node) => { node.scrollLeft = node.scrollWidth; });
+      // A user's horizontal wheel over the well pans the frame's right edge into view.
+      await well.hover();
       await expect.poll(async () => {
+        await page.mouse.wheel(3000, 0);
         const box = (await frame.boundingBox())!;
         return box.x + box.width;
       }).toBeLessThanOrEqual(wellBox.x + wellBox.width + 1);
