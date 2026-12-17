@@ -1,0 +1,140 @@
+import * as React from 'react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { PortalHost } from '@tallyui/primitives';
+import { OrderNoteSheet, type OrderNoteSheetProps } from '../sale/order-note-sheet';
+import { Button } from '../ui/button';
+import { Text } from '../ui/text';
+
+const dimensions = { width: 1280, height: 800, scale: 1, fontScale: 1 };
+vi.mock('react-native', async (importOriginal) => {
+  const rn = await importOriginal<typeof import('react-native')>();
+  const withClass = (Base: React.ElementType) => React.forwardRef((props: { className?: string; dataSet?: object }, ref) =>
+    <Base ref={ref} {...props} dataSet={{ ...props.dataSet, class: props.className }} />);
+  return { ...rn, View: withClass(rn.View), Text: withClass(rn.Text), useWindowDimensions: () => dimensions };
+});
+
+beforeEach(() => { Object.assign(dimensions, { width: 1280, height: 800 }); });
+afterEach(cleanup);
+
+function renderSheet(props: Partial<OrderNoteSheetProps> = {}) {
+  render(<><OrderNoteSheet value="" onChangeText={vi.fn()} onOpenChange={vi.fn()} {...props} /><PortalHost /></>);
+}
+
+function classes(element: Element) {
+  return element.getAttribute('data-class')?.split(/\s+/) ?? [];
+}
+
+const rowIds = ['order-note-row', 'order-tax-exempt-reason-row', 'order-tax-exempt-certificate-row'];
+const exempt = {
+  taxExempt: { checked: true, onCheckedChange: vi.fn() },
+  taxExemptReason: { required: false, text: '', certificateId: '', onChange: vi.fn() },
+};
+const phone = { width: 390, height: 844 };
+
+it('NL1 puts each label in a 128 px column left of its field on a wide window', () => {
+  renderSheet(exempt);
+  for (const id of rowIds) {
+    const row = screen.getByTestId(id);
+    expect(classes(row)).toContain('flex-row');
+    expect(classes(row.firstElementChild!)).toContain('w-32');
+  }
+});
+
+it('NL2 stacks each label above its field on a phone', () => {
+  Object.assign(dimensions, phone);
+  renderSheet(exempt);
+  for (const id of rowIds) {
+    const row = screen.getByTestId(id);
+    expect(classes(row)).not.toContain('flex-row');
+    expect(classes(row.firstElementChild!)).not.toContain('w-32');
+  }
+  const label = document.getElementById('order-note-label')!;
+  expect(label.compareDocumentPosition(screen.getByTestId('order-note-input')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});
+
+it('NL3 treats a phone on its side as a phone', () => {
+  Object.assign(dimensions, { width: 844, height: 390 });
+  renderSheet();
+  expect(classes(screen.getByTestId('order-note-row'))).not.toContain('flex-row');
+});
+
+it('NL4 puts the Tax exempt hint under its label with the switch to the right', () => {
+  renderSheet(exempt);
+  const row = within(screen.getByTestId('order-tax-exempt-row'));
+  const label = row.getByText('Tax exempt');
+  const hint = row.getByText('Removes all tax from this order, including fees and shipping.');
+  const toggle = row.getByTestId('order-tax-exempt-switch');
+  expect(label.parentElement).toBe(hint.parentElement);
+  expect(label.compareDocumentPosition(hint) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(hint.compareDocumentPosition(toggle) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});
+
+it('NL5 puts custom field keys and Hidden fields in the label column on a wide window, flex on a phone', () => {
+  const customFields = { entries: [{ key: 'Table', value: '12' }, { key: '_secret', value: 'x' }], onSet: vi.fn(() => true) };
+  renderSheet({ customFields });
+  expect(classes(screen.getByTestId('order-custom-field-key-0'))).toContain('w-32');
+  expect(classes(screen.getByTestId('order-hidden-fields-label'))).toContain('w-32');
+  expect(screen.getByTestId('order-hidden-fields-count').textContent).toBe('1 field');
+  expect(classes(screen.getByTestId('order-custom-field-key-0').parentElement!)).toContain('gap-3');
+  expect(classes(screen.getByTestId('order-hidden-fields'))).toContain('gap-3');
+  cleanup();
+  Object.assign(dimensions, phone);
+  renderSheet({ customFields });
+  expect(classes(screen.getByTestId('order-custom-field-key-0'))).toContain('flex-1');
+  expect(classes(screen.getByTestId('order-custom-field-key-0'))).not.toContain('w-32');
+  expect(classes(screen.getByTestId('order-hidden-fields-label'))).not.toContain('w-32');
+});
+
+const actions = <Button testID="host-void"><Text>Void</Text></Button>;
+function footerButtons(footer: HTMLElement) {
+  return within(footer).getAllByRole('button').map((button) => button.getAttribute('data-testid'));
+}
+
+it('PF1 stacks the phone footer as Print, Close, then the host actions under a rule', () => {
+  Object.assign(dimensions, phone);
+  const onOpenChange = vi.fn();
+  const onPrint = vi.fn();
+  renderSheet({ onOpenChange, onPrint, actions });
+  const footer = screen.getByTestId('order-note-footer');
+  expect(footerButtons(footer)).toEqual(['order-note-print', 'order-note-close', 'host-void']);
+  expect(classes(footer)).not.toContain('flex-row');
+  expect(classes(within(footer).getByTestId('order-note-actions'))).toContain('border-t');
+  expect(classes(within(footer).getByTestId('order-note-actions'))).not.toContain('mr-auto');
+  fireEvent.click(within(footer).getByTestId('order-note-print'));
+  expect(onOpenChange).toHaveBeenCalledWith(false);
+  expect(onPrint).toHaveBeenCalledOnce();
+  expect(onOpenChange.mock.invocationCallOrder[0]).toBeLessThan(onPrint.mock.invocationCallOrder[0]);
+});
+
+it('PF2 keeps the wide footer row as Void, Close, Print', () => {
+  renderSheet({ actions, onPrint: vi.fn() });
+  const footer = screen.getByTestId('order-note-footer');
+  expect(footerButtons(footer)).toEqual(['host-void', 'order-note-close', 'order-note-print']);
+  expect(classes(footer)).toContain('flex-row');
+  expect(classes(within(footer).getByTestId('order-note-actions'))).toContain('mr-auto');
+});
+
+it('PF3 puts Print above Close on a phone without actions', () => {
+  Object.assign(dimensions, phone);
+  const onOpenChange = vi.fn();
+  const onPrint = vi.fn();
+  renderSheet({ onPrint, onOpenChange });
+  const footer = screen.getByTestId('order-note-footer');
+  expect(footerButtons(footer)).toEqual(['order-note-print', 'order-note-close']);
+  expect(screen.queryByTestId('order-note-actions')).toBeNull();
+  fireEvent.click(within(footer).getByTestId('order-note-close'));
+  expect(onOpenChange).toHaveBeenCalledWith(false);
+  expect(onPrint).not.toHaveBeenCalled();
+});
+
+it('PF4 shows Close then the host actions on a phone with actions but no Print', () => {
+  Object.assign(dimensions, phone);
+  const onOpenChange = vi.fn();
+  renderSheet({ actions, onOpenChange });
+  const footer = screen.getByTestId('order-note-footer');
+  expect(footerButtons(footer)).toEqual(['order-note-close', 'host-void']);
+  expect(screen.queryByTestId('order-note-print')).toBeNull();
+  fireEvent.click(within(footer).getByTestId('order-note-close'));
+  expect(onOpenChange).toHaveBeenCalledWith(false);
+});

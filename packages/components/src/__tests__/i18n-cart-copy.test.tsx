@@ -505,7 +505,8 @@ describe.each(LOCALES)('OrderNoteSheet %s', (_, wrap, c) => {
     const { rerender } = render(sheet({ customFields: { entries: fields.slice(0, 2), onSet: vi.fn(() => true) } }));
     expect(screen.getByText(c.customFields)).toBeTruthy();
     expect(screen.getByRole('button', { name: c.removeGift }).textContent).toBe(c.remove);
-    expect(screen.getByTestId('order-hidden-fields-count').parentElement!.textContent).toBe(`${c.hidden} ${c.one}`);
+    expect(screen.getByTestId('order-hidden-fields-label').textContent).toBe(c.hidden);
+    expect(screen.getByTestId('order-hidden-fields-count').textContent).toBe(c.one);
     expect(screen.getByRole('button', { name: c.showName }).textContent).toBe(c.show);
     fireEvent.click(screen.getByTestId('order-hidden-fields-toggle'));
     expect(screen.getByRole('button', { name: c.hideName }).textContent).toBe(c.hide);

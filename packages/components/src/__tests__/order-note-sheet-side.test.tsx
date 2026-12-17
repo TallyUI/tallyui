@@ -30,7 +30,9 @@ vi.mock('react-native', async (importOriginal) => {
   const rn = await importOriginal<typeof import('react-native')>();
   const withClass = (Base: React.ElementType) => React.forwardRef((props: { className?: string; dataSet?: object }, ref) =>
     <Base ref={ref} {...props} dataSet={{ ...props.dataSet, class: props.className }} />);
-  return { ...rn, View: withClass(rn.View) };
+  return { ...rn, View: withClass(rn.View),
+    // The wide sheet: RN Web reads the window as 0 x 0 under jsdom, which is a phone.
+    useWindowDimensions: () => ({ width: 1280, height: 800, scale: 1, fontScale: 1 }) };
 });
 
 beforeEach(() => { sides.length = 0; buttons.length = 0; });
