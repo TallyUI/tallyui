@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createRxDatabase, type RxDatabase } from 'rxdb';
+import { createRxDatabase, type RxDatabase, type RxDocument } from 'rxdb';
 import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
 import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
 import { firstValueFrom } from 'rxjs';
@@ -64,6 +64,21 @@ describe('useSale live restore', () => {
   }
   const data = async (id: string) => (await db.pos_drafts.findOne(id).exec())?.toJSON().data;
   const summaries = () => firstValueFrom(parkedOrderSummaries$(db.pos_drafts));
+  function wrapRead(wait?: Promise<void>, onDoc?: (doc: RxDocument) => void) {
+    const findOne = db.pos_drafts.findOne.bind(db.pos_drafts);
+    vi.spyOn(db.pos_drafts, 'findOne').mockImplementationOnce(((id: string) => {
+      const query = findOne(id);
+      const exec = query.exec;
+      query.exec = (async () => {
+        query.exec = exec;
+        if (wait) await wait;
+        const doc = await query.exec();
+        if (doc) onDoc?.(doc);
+        return doc;
+      }) as typeof query.exec;
+      return query;
+    }) as typeof findOne);
+  }
   const expectFact = (orderId: string, outcome: string) => {
     expect(entries.map(entry => entry.data?.context).filter(context => (context as { type: string }).type === 'register.sale-restored'))
       .toEqual([{ type: 'register.sale-restored', sessionId: 's1', registerId: 'register-1', orderId, outcome }]);
@@ -691,5 +706,44 @@ describe('useSale live restore', () => {
     const expected = deriveExpected({ session: { id: sessionId, countedFloatMinor: 0 }, movements: [], ledgerRowsBySession: [...stored, ...extra] });
     expect({ stored: stored.map(row => row.amountMinor), extra: extra.map(row => row.amountMinor), cash: expected.cash })
       .toEqual({ stored: [1000], extra: [500], cash: 1500 });
+  });
+
+  it('S15: a mount scan racing a cashier resume demotes the live draft and keeps it resumable', async () => {
+    const live = await seed();
+    const parked = await seed('s1', 'register-1', early, [], { parkedBy: 'cashier@store.test' });
+    const { result, rerender } = renderSale({ session: undefined });
+    let release!: () => void, cashier!: Promise<string | null>;
+    wrapRead(new Promise<void>((resolve) => { release = resolve; }));
+    act(() => { rerender({ session }); });
+    await act(async () => {
+      cashier = result.current.resume(parked.id);
+      await new Promise((resolve) => setTimeout(resolve, 150));
+    });
+    try {
+      const unfinished = { sessionId: 's1', at: expect.any(String) };
+      await waitFor(async () => {
+        const saved = JSON.parse(await data(live.id));
+        expect(saved).not.toHaveProperty('live');
+        expect(saved.unfinished).toEqual(unfinished);
+      });
+      const parkedSummaries = await summaries();
+      expect(parkedSummaries).toHaveLength(2);
+      expect(parkedSummaries).toEqual(expect.arrayContaining([
+        expect.objectContaining({ id: live.id, unfinished }), expect.objectContaining({ id: parked.id }),
+      ]));
+      expect(result.current.error).toBe(SALE_SAVING);
+      expect(result.current.restored).toBeNull();
+      expectFact(live.id, 'unfinished');
+    } finally {
+      release();
+      await act(async () => { expect(await cashier).toBeNull(); });
+    }
+    expect(result.current.order.id).toBe(parked.id);
+    expect(result.current.error).toBeNull();
+    expect(result.current.restored).toBeNull();
+    await act(async () => { expect(await result.current.park()).toBeNull(); });
+    await act(async () => { expect(await result.current.resume(live.id)).toBeNull(); });
+    expect(result.current.order.id).toBe(live.id);
+    expect(result.current.order.payments).toEqual(live.payments);
   });
 });
