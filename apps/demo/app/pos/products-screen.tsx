@@ -5,7 +5,7 @@
 import { useMemo, useState } from 'react';
 import { Text, View } from 'react-native';
 import { Stack } from 'expo-router';
-import { DEFAULT_PRODUCT_FILTERS, ProductFilterBar, ProductTable, SearchInput, useProductsScreenColumns } from '@tallyui/components';
+import { DEFAULT_PRODUCT_FILTERS, ProductFilterBar, ProductTable, SearchInput, useProductsScreenColumns, useT } from '@tallyui/components';
 import { medusaConnector } from '@tallyui/connector-medusa';
 import { ConnectorProvider, resolvePrice, useProductTraits } from '@tallyui/core';
 import { inCategory, listCategories, searchProducts } from '@tallyui/pos';
@@ -31,6 +31,7 @@ const products = [
 const currency = 'EUR';
 
 function Table() {
+  const t = useT();
   const traits = useProductTraits();
   const columns = useProductsScreenColumns();
   const [query, setQuery] = useState('');
@@ -49,7 +50,7 @@ function Table() {
   return (
     <>
       <View className="gap-2 p-3">
-        <SearchInput value={query} onChangeText={setQuery} placeholder="Search Products" accessibilityLabel="Search products"
+        <SearchInput value={query} onChangeText={setQuery} placeholder={t('products_screen.search_products')} accessibilityLabel={t('products_screen.search_products_label')}
           testID="products-search" className="max-w-xl" />
         <ProductFilterBar value={filters} onChange={setFilters} chips={['inStock', 'onSale', 'category']}
           terms={{ category: { options: categories, value: category, onChange: setCategory } }} />
@@ -59,7 +60,7 @@ function Table() {
         <ProductTable items={shown} columns={columns} resizableColumns />
       </View>
       <Text testID="products-showing" className="self-end p-3 text-sm text-muted-foreground">
-        Showing {shown.length} of {products.length}
+        {t('common.showing_of', { shown: shown.length, total: products.length })}
       </Text>
     </>
   );

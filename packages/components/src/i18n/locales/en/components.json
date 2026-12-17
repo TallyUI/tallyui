@@ -1300,6 +1300,8 @@
 	"products_screen.manage": "Manage",
 	"products_screen.regular_price": "Regular price",
 	"products_screen.sale_price": "Sale price",
+	"products_screen.search_products": "Search Products",
+	"products_screen.search_products_label": "Search products",
 	"products_screen.stock_on_hand": "Stock on hand",
 	"products_screen.stock_status": "Stock Status",
 	"products.downloadable": "Downloadable",
