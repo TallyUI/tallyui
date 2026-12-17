@@ -71,14 +71,15 @@ test.describe('ReceiptSheet v2 layout (receipt.jpg)', () => {
       await expect(value).toHaveText(`${(Math.floor(oldZoom / 10) + 1) * 10}%`);
       await expect.poll(async () => (await frame.boundingBox())!.width).toBeGreaterThan(oldWidth);
 
+      const settledWell = (await well.boundingBox())!;
       const stepper = (await page.getByTestId('receipt-preview-zoom').boundingBox())!;
-      const rightGap = wellBox.x + wellBox.width - stepper.x - stepper.width;
+      const rightGap = settledWell.x + settledWell.width - stepper.x - stepper.width;
       expect(rightGap).toBeGreaterThanOrEqual(0);
       expect(rightGap).toBeLessThanOrEqual(16);
-      expect(stepper.x).toBeGreaterThanOrEqual(wellBox.x);
-      expect(stepper.y).toBeGreaterThanOrEqual(wellBox.y);
-      expect(stepper.y - wellBox.y).toBeLessThanOrEqual(16);
-      expect(stepper.y + stepper.height).toBeLessThanOrEqual(wellBox.y + wellBox.height);
+      expect(stepper.x).toBeGreaterThanOrEqual(settledWell.x);
+      expect(stepper.y).toBeGreaterThanOrEqual(settledWell.y);
+      expect(stepper.y - settledWell.y).toBeLessThanOrEqual(16);
+      expect(stepper.y + stepper.height).toBeLessThanOrEqual(settledWell.y + settledWell.height);
 
       const row = page.getByTestId('print-sheet-template');
       const rowBox = (await row.boundingBox())!;

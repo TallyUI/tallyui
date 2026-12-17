@@ -32,7 +32,8 @@ export default function ReceiptSheetScreen() {
   const [printerId, setPrinterId] = useState<string | null>(null);
   const onTemplateChange = (id: string) => { setTemplateId(id); setPrinterId(null); };
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  useEffect(() => () => clearTimeout(timer.current), []);
+  const pdfTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => { clearTimeout(timer.current); clearTimeout(pdfTimer.current); }, []);
 
   const onPrint = () => {
     setPrinting(true);
@@ -40,7 +41,7 @@ export default function ReceiptSheetScreen() {
   };
   const onDownloadPdf = () => {
     setDownloadingPdf(true);
-    timer.current = setTimeout(() => setDownloadingPdf(false), 1000);
+    pdfTimer.current = setTimeout(() => setDownloadingPdf(false), 1000);
   };
 
   return (

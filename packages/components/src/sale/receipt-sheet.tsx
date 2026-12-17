@@ -256,13 +256,13 @@ function PreviewWell({ paperWidth, pickedZoom, onPickZoom, children }: Pick<Rece
   const canvasStyle = canvasW === null ? undefined : { width: canvasW, transform: [{ scale }], transformOrigin: 'top left' };
   return (
     <View testID="receipt-preview" onLayout={({ nativeEvent }) => setWellWidth(nativeEvent.layout.width)} className="relative min-h-0 flex-1 rounded-md border border-border bg-muted">
-      <View testID="receipt-preview-zoom" className="absolute top-2 right-2 z-10 flex-row items-stretch overflow-hidden rounded-lg border bg-background/95">
+      <View testID="receipt-preview-zoom" className="absolute top-2 right-2 z-10 flex-row items-stretch overflow-hidden rounded-lg border border-border bg-background/95">
         <Pressable testID="receipt-preview-zoom-out" accessibilityRole="button" accessibilityLabel={t('receipt.zoom_out')}
           disabled={zoom <= 10} accessibilityState={{ disabled: zoom <= 10 }} className="h-7 w-7 items-center justify-center"
           onPress={() => onPickZoom(stepPreviewZoom(zoom, -1))}>
           <Text className={zoom <= 10 ? 'text-muted-foreground/50' : undefined}>−</Text>
         </Pressable>
-        <View testID="receipt-preview-zoom-value" className="min-w-[44px] items-center justify-center border-l border-r px-2">
+        <View testID="receipt-preview-zoom-value" className="min-w-[44px] items-center justify-center border-l border-r border-border px-2">
           <Text className="text-xs tabular-nums">{`${zoom}%`}</Text>
         </View>
         <Pressable testID="receipt-preview-zoom-in" accessibilityRole="button" accessibilityLabel={t('receipt.zoom_in')}
