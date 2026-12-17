@@ -6,7 +6,7 @@
  * Props-only: the sheet renders no receipt and prints nothing itself.
  */
 import { useState, type JSX, type ReactNode } from 'react';
-import { ScrollView, View } from 'react-native';
+import { Pressable, ScrollView, View } from 'react-native';
 import { cn } from '@tallyui/theme';
 import { Dialog, DialogClose, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '../ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
@@ -69,6 +69,12 @@ export interface ReceiptSheetProps {
   onDownloadPdf?: () => void;
   /** Download PDF shows its loading state and cannot be pressed. */
   downloadingPdf?: boolean;
+  /**
+   * The preview's paper width in px (v2's paper sizes: A4 794, 80 mm 302, 58 mm 219). With it the preview is laid out
+   * at that width and opens at the zoom that fills the well's width, as v2 does; without it the preview is laid out at
+   * the well's width and opens at 100%.
+   */
+  paperWidth?: number;
   /** The preview. */
   children: ReactNode;
 }
@@ -83,6 +89,16 @@ function SheetRow({ testID, label, children }: { testID: string; label: string; 
   );
 }
 
+/** v2's print-sheet row: the label in a fixed key column and the value filling the rest. */
+function KeyRow({ testID, label, children }: { testID: string; label: string; children: ReactNode }) {
+  return (
+    <View testID={testID} className="min-h-11 flex-row items-center gap-3">
+      <Text className="w-[140px] shrink-0 text-sm font-medium text-foreground">{label}</Text>
+      <View className="min-w-0 flex-1">{children}</View>
+    </View>
+  );
+}
+
 function TemplateValue({ templates, templateId, onTemplateChange }:
   Pick<ReceiptSheetProps, 'templates' | 'templateId' | 'onTemplateChange'>) {
   const t = useT();
@@ -91,10 +107,10 @@ function TemplateValue({ templates, templateId, onTemplateChange }:
   return (
     <Select value={current ? { value: current.id, label: current.title } : undefined}
       onValueChange={(option) => { if (option && option.value !== templateId) onTemplateChange?.(option.value); }}>
-      <SelectTrigger testID="receipt-template-select" accessibilityLabel={t('print_sheet.template')} className="h-11 w-56 gap-2">
+      <SelectTrigger testID="receipt-template-select" accessibilityLabel={t('print_sheet.template')} className="h-11 w-full gap-2">
         <SelectValue placeholder={t('receipt.select_template')} className="shrink text-sm text-foreground" numberOfLines={1} />
       </SelectTrigger>
-      <SelectContent className="w-56">
+      <SelectContent>
         {templates.map((template) => (
           <SelectItem key={template.id} value={template.id} label={template.title} disabled={template.disabled}
             testID={`receipt-template-${template.id}`} className={cn('min-h-11', template.disabled && 'opacity-50')}>
@@ -121,10 +137,10 @@ function PrinterValue({ printers, printerId, autoPrinterName, onPrinterChange }:
     <Select value={value} onValueChange={(option) => {
       if (option && option.value !== value.value) onPrinterChange?.(option.value === AUTO ? null : option.value);
     }}>
-      <SelectTrigger testID="receipt-printer-select" accessibilityLabel={t('print_sheet.printer')} className="h-11 w-56 gap-2">
+      <SelectTrigger testID="receipt-printer-select" accessibilityLabel={t('print_sheet.printer')} className="h-11 w-full gap-2">
         <SelectValue placeholder={t('receipt.select_printer')} className="shrink text-sm text-foreground" numberOfLines={1} />
       </SelectTrigger>
-      <SelectContent className="w-56">
+      <SelectContent>
         <SelectItem value={AUTO} label={t('common.auto')} testID="receipt-printer-auto" className="min-h-11">
           <Text className="text-sm">{t('common.auto')}</Text>
         </SelectItem>
@@ -208,14 +224,77 @@ export function ReceiptEmailForm({ email, onDone }: ReceiptEmailFormProps): JSX.
   );
 }
 
+// v2's receipt-preview-viewport-utils.ts: manual zoom runs from 10% through 200%.
+const ZOOM_STEPS = Array.from({ length: 20 }, (_, index) => (index + 1) * 10);
+// Inset on each side of the preview canvas, in px.
+const CANVAS_PAD = 12;
+// The well's 1 px border (Tailwind `border`), on each side; its onLayout width includes it.
+const WELL_BORDER = 1;
+
+// v2's receipt-preview-viewport-utils.ts: fit to width, rounding down to a whole percent.
+function pickAutoFitZoom(paperW: number, availW: number) {
+  if (paperW <= 0 || availW <= 0) return 100;
+  return Math.max(10, Math.min(200, Math.floor((availW / paperW) * 100)));
+}
+
+// v2's receipt-preview-viewport-utils.ts: step to the next stop even from a non-step fit.
+function stepPreviewZoom(zoom: number, direction: -1 | 1) {
+  if (direction === 1) return ZOOM_STEPS.find((step) => step > zoom) ?? 200;
+  return ZOOM_STEPS.reduce((last, step) => step < zoom ? step : last, 10);
+}
+
+function PreviewWell({ paperWidth, pickedZoom, onPickZoom, children }: Pick<ReceiptSheetProps, 'paperWidth' | 'children'> & {
+  pickedZoom: number | null; onPickZoom: (zoom: number) => void;
+}) {
+  const t = useT();
+  const [wellWidth, setWellWidth] = useState<number | null>(null);
+  const [contentHeight, setContentHeight] = useState<number | null>(null);
+  const availW = wellWidth === null ? null : wellWidth - 2 * (CANVAS_PAD + WELL_BORDER);
+  const canvasW = paperWidth ?? availW;
+  const fitZoom = paperWidth !== undefined && availW !== null ? pickAutoFitZoom(paperWidth, availW) : 100;
+  const zoom = pickedZoom ?? fitZoom;
+  const scale = zoom / 100;
+  const frameStyle = canvasW !== null && contentHeight !== null ? { width: canvasW * scale, height: contentHeight * scale } : undefined;
+  const canvasStyle = canvasW === null ? undefined : { width: canvasW, transform: [{ scale }], transformOrigin: 'top left' };
+  return (
+    <View testID="receipt-preview" onLayout={({ nativeEvent }) => setWellWidth(nativeEvent.layout.width)} className="relative min-h-0 flex-1 rounded-md border border-border bg-muted">
+      <View testID="receipt-preview-zoom" className="absolute top-2 right-2 z-10 flex-row items-stretch overflow-hidden rounded-lg border border-border bg-background/95">
+        <Pressable testID="receipt-preview-zoom-out" accessibilityRole="button" accessibilityLabel={t('receipt.zoom_out')}
+          disabled={zoom <= 10} accessibilityState={{ disabled: zoom <= 10 }} className="h-7 w-7 items-center justify-center"
+          onPress={() => onPickZoom(stepPreviewZoom(zoom, -1))}>
+          <Text className={zoom <= 10 ? 'text-muted-foreground/50' : undefined}>−</Text>
+        </Pressable>
+        <View testID="receipt-preview-zoom-value" className="min-w-[44px] items-center justify-center border-l border-r border-border px-2">
+          <Text accessibilityRole="text" className="text-xs tabular-nums">{`${zoom}%`}</Text>
+        </View>
+        <Pressable testID="receipt-preview-zoom-in" accessibilityRole="button" accessibilityLabel={t('receipt.zoom_in')}
+          disabled={zoom >= 200} accessibilityState={{ disabled: zoom >= 200 }} className="h-7 w-7 items-center justify-center"
+          onPress={() => onPickZoom(stepPreviewZoom(zoom, 1))}>
+          <Text className={zoom >= 200 ? 'text-muted-foreground/50' : undefined}>+</Text>
+        </Pressable>
+      </View>
+      {/* Vertical scroll outside, horizontal pan inside: a frame wider than the well starts at its left pad and scrolls to its right edge; a narrower one is centred. */}
+      <ScrollView className="min-h-0 flex-1" contentContainerStyle={{ paddingVertical: CANVAS_PAD }}>
+        <ScrollView horizontal testID="receipt-preview-pan"
+          contentContainerStyle={{ flexGrow: 1, paddingHorizontal: CANVAS_PAD, justifyContent: canvasW === null ? 'flex-start' : 'center' }}>
+          <View testID="receipt-preview-frame" className="overflow-hidden bg-background" style={frameStyle}>
+            <View testID="receipt-preview-canvas" onLayout={({ nativeEvent }) => setContentHeight(nativeEvent.layout.height)} style={canvasStyle}>{children}</View>
+          </View>
+        </ScrollView>
+      </ScrollView>
+    </View>
+  );
+}
+
 export function ReceiptSheet({ open, onOpenChange, title, templates, templateId, onTemplateChange,
   printerLabel, printers, printerId, autoPrinterName, onPrinterChange,
-  onPrint, printing = false, printed = false, printLabel, onEmail, email, onDownloadPdf, downloadingPdf = false, children }: ReceiptSheetProps): JSX.Element {
+  onPrint, printing = false, printed = false, printLabel, onEmail, email, onDownloadPdf, downloadingPdf = false, paperWidth, children }: ReceiptSheetProps): JSX.Element {
   const t = useT();
   const [sent, setSent] = useState<'sent' | 'queued' | null>(null);
   const [emailOpen, setEmailOpen] = useState(false);
-  // Closing the sheet closes the form too, so it opens fresh next time.
-  if (!open && (emailOpen || sent)) { setEmailOpen(false); setSent(null); }
+  const [pickedZoom, setPickedZoom] = useState<number | null>(null);
+  // Closing the sheet resets the form and the cashier's zoom.
+  if (!open && (emailOpen || sent || pickedZoom !== null)) { setEmailOpen(false); setSent(null); setPickedZoom(null); }
   const onEmailPress = email ? () => { setSent(null); setEmailOpen((was) => !was); } : onEmail;
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -226,19 +305,19 @@ export function ReceiptSheet({ open, onOpenChange, title, templates, templateId,
         </DialogHeader>
         <View>
           {templates.length === 0 ? null : (
-            <SheetRow testID="print-sheet-template" label={t('print_sheet.template')}>
+            <KeyRow testID="print-sheet-template" label={t('print_sheet.template')}>
               <TemplateValue templates={templates} templateId={templateId} onTemplateChange={onTemplateChange} />
-            </SheetRow>
+            </KeyRow>
           )}
           {/* v2's printer-switcher.tsx when the app passes printers; otherwise the app's one label. */}
-          <SheetRow testID="print-sheet-printer" label={t('print_sheet.printer')}>
+          <KeyRow testID="print-sheet-printer" label={t('print_sheet.printer')}>
             {printers && printers.length > 0 ? (
               <PrinterValue printers={printers} printerId={printerId} autoPrinterName={autoPrinterName} onPrinterChange={onPrinterChange} />
             ) : <Text className="text-sm text-foreground">{printerLabel ?? t('print_sheet.browser_dialog')}</Text>}
-          </SheetRow>
+          </KeyRow>
         </View>
-        {/* v2 draws its own WebView preview with zoom and loading states; here the app's preview is the child. */}
-        <ScrollView className="flex-1" contentContainerClassName="pb-2">{children}</ScrollView>
+        {/* v2's preview well and zoom; TallyUI measures the app's children in place of a WebView. */}
+        <PreviewWell paperWidth={paperWidth} pickedZoom={pickedZoom} onPickZoom={setPickedZoom}>{children}</PreviewWell>
         {email && emailOpen ? <ReceiptEmailForm email={email} onDone={(queued) => { setEmailOpen(false); setSent(queued ? 'queued' : 'sent'); }} /> : null}
         {email && sent ? <EmailSentLine queued={sent === 'queued'} /> : null}
         {/* v2's footer also has Sync order, which TallyUI does not have. `email` draws v2's form above, and the app sends. Download PDF is drawn when `onDownloadPdf` is given. */}

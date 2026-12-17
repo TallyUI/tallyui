@@ -45,3 +45,107 @@ test.describe('ReceiptSheet email form (vendurepos gap 12.1b)', () => {
     });
   }
 });
+
+test.describe('ReceiptSheet v2 layout (receipt.jpg)', () => {
+  for (const size of sizes) {
+    test(`fits and zooms the paper, aligns the picker and downloads at ${size.width}x${size.height}`, async ({ page }) => {
+      await page.setViewportSize(size);
+      await page.goto('/pos/receipt-sheet?open=1');
+      const well = page.getByTestId('receipt-preview');
+      const value = page.getByTestId('receipt-preview-zoom-value');
+      const frame = page.getByTestId('receipt-preview-frame');
+      await expect(well).toBeVisible();
+      await expect(value).toHaveText(/^\d+%$/);
+      const wellBox = (await well.boundingBox())!;
+      const readZoom = async () => Number.parseInt(await value.innerText(), 10);
+      await expect.poll(readZoom).toBeLessThan(100); // A4 (794 px) never fits a sheet at 100%, so this waits for the width fit.
+      if (size.width === 1280) {
+        const fit = Math.max(10, Math.min(200, Math.floor(((wellBox.width - 26) / 794) * 100))); // 12 px pad and 1 px border each side
+        await expect.poll(async () => Math.abs(await readZoom() - fit)).toBeLessThanOrEqual(1);
+        const zoom = await readZoom();
+        expect(zoom).toBeLessThan(100);
+        await expect.poll(async () => Math.abs((await frame.boundingBox())!.width - 794 * zoom / 100)).toBeLessThanOrEqual(2);
+      }
+      // Two steps out, so the frame is clearly narrower than the well (at the fit it nearly fills it).
+      const zoomOut = page.getByTestId('receipt-preview-zoom-out');
+      for (let step = 0; step < 2; step++) {
+        const before = await readZoom();
+        await zoomOut.click();
+        await expect.poll(readZoom).toBeLessThan(before);
+      }
+      const oldZoom = await readZoom();
+      await expect.poll(async () => Math.abs((await frame.boundingBox())!.width - 794 * oldZoom / 100)).toBeLessThanOrEqual(2);
+      const oldWidth = (await frame.boundingBox())!.width;
+      // A frame narrower than the well stays centred; headless Chromium hides scrollbars, so within 2 px.
+      await expect.poll(async () => {
+        const [f, w] = [(await frame.boundingBox())!, (await well.boundingBox())!];
+        return Math.abs(f.x + f.width / 2 - w.x - w.width / 2);
+      }).toBeLessThanOrEqual(2);
+      await page.getByTestId('receipt-preview-zoom-in').click();
+      await expect(value).toHaveText(`${(Math.floor(oldZoom / 10) + 1) * 10}%`);
+      await expect.poll(async () => (await frame.boundingBox())!.width).toBeGreaterThan(oldWidth);
+      // The scaled canvas sits at the frame's top left, and the frame is as tall as the scaled canvas.
+      const canvas = page.getByTestId('receipt-preview-canvas');
+      const frameFit = async () => {
+        const [f, c] = [(await frame.boundingBox())!, (await canvas.boundingBox())!];
+        return Math.abs(f.x - c.x) <= 1 && Math.abs(f.y - c.y) <= 1 && Math.abs(f.height - c.height) <= 2
+          ? 'fits' : `frame ${f.x},${f.y} h${f.height} vs canvas ${c.x},${c.y} h${c.height}`;
+      };
+      await expect.poll(frameFit).toBe('fits');
+
+      const settledWell = (await well.boundingBox())!;
+      const stepper = (await page.getByTestId('receipt-preview-zoom').boundingBox())!;
+      const rightGap = settledWell.x + settledWell.width - stepper.x - stepper.width;
+      expect(rightGap).toBeGreaterThanOrEqual(0);
+      expect(rightGap).toBeLessThanOrEqual(16);
+      expect(stepper.x).toBeGreaterThanOrEqual(settledWell.x);
+      expect(stepper.y).toBeGreaterThanOrEqual(settledWell.y);
+      expect(stepper.y - settledWell.y).toBeLessThanOrEqual(16);
+      expect(stepper.y + stepper.height).toBeLessThanOrEqual(settledWell.y + settledWell.height);
+
+      const row = page.getByTestId('print-sheet-template');
+      const rowBox = (await row.boundingBox())!;
+      const trigger = (await row.getByTestId('receipt-template-select').boundingBox())!;
+      expect(Math.abs(trigger.x - rowBox.x - (140 + 12))).toBeLessThanOrEqual(2);
+      expect(Math.abs(trigger.x + trigger.width - rowBox.x - rowBox.width)).toBeLessThanOrEqual(2);
+
+      const email = page.getByTestId('receipt-email-button');
+      const pdf = page.getByTestId('receipt-download-pdf-button');
+      const print = page.getByTestId('receipt-print-button');
+      for (const button of [email, pdf, print]) await expect(button).toBeVisible();
+      if (size.width === 1280) {
+        const pdfX = (await pdf.boundingBox())!.x;
+        expect((await email.boundingBox())!.x).toBeLessThan(pdfX);
+        expect(pdfX).toBeLessThan((await print.boundingBox())!.x);
+      }
+      await pdf.click();
+      await expect(pdf).toBeDisabled();
+      await expect(pdf).toBeEnabled({ timeout: 3000 });
+    });
+
+    test(`pans a frame wider than the well at 200% at ${size.width}x${size.height}`, async ({ page }) => {
+      await page.setViewportSize(size);
+      await page.goto('/pos/receipt-sheet?open=1');
+      const well = page.getByTestId('receipt-preview');
+      const value = page.getByTestId('receipt-preview-zoom-value');
+      const frame = page.getByTestId('receipt-preview-frame');
+      await expect.poll(async () => Number.parseInt(await value.innerText(), 10)).toBeLessThan(100);
+      for (let step = 0; step < 20 && (await value.innerText()) !== '200%'; step++) {
+        await page.getByTestId('receipt-preview-zoom-in').click();
+      }
+      await expect(value).toHaveText('200%');
+      await expect.poll(async () => (await frame.boundingBox())!.width).toBeGreaterThan(794 * 2 - 2);
+      const wellBox = (await well.boundingBox())!;
+      expect((await frame.boundingBox())!.width).toBeGreaterThan(wellBox.width);
+      // The left edge is never cut off: it sits at or right of the well's left edge.
+      expect((await frame.boundingBox())!.x).toBeGreaterThanOrEqual(wellBox.x);
+      // A user's horizontal wheel over the well pans the frame's right edge into view.
+      await well.hover();
+      await expect.poll(async () => {
+        await page.mouse.wheel(3000, 0);
+        const box = (await frame.boundingBox())!;
+        return box.x + box.width;
+      }).toBeLessThanOrEqual(wellBox.x + wellBox.width + 1);
+    });
+  }
+});

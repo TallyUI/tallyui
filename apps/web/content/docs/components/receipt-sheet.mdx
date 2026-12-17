@@ -45,6 +45,8 @@ This is the layout of WCPOS v2's receipt print sheet: the title, a Template row 
 
 The Template row shows a picker when there is more than one template, the template's title when there is one, and is left out when there are none. A disabled template is listed but cannot be chosen. The Printer row shows `printerLabel`, or, when `printers` is given, WCPOS v2's printer switcher: Auto first, reading `Auto — <name>` with `autoPrinterName`, then each printer by name or id. The app keeps the pick and resets it on a template change, as v2 does. Email Receipt appears only when `onEmail` or `email` is given; with `onEmail` alone, open your own email form from it. Download PDF appears only when `onDownloadPdf` is given; the sheet makes no PDF, so the app makes and saves it in `onDownloadPdf`, and passes `downloadingPdf` while it works. Close calls `onOpenChange(false)`.
 
+The Template and Printer labels occupy a fixed `140px` column; the picker fills the rest of the row. The preview sits in a grey inset well. Its `− value% +` stepper has buttons labelled “Zoom out” and “Zoom in” that move to the next multiple of 10, from `10%` to `200%`. Pass `paperWidth` to lay out the preview at a paper width in pixels (A4: `794`, 80 mm: `302`, 58 mm: `219`) and open at the zoom that fits the well. Without it, the preview uses the available width and opens at `100%`. Closing the sheet clears the cashier’s zoom choice.
+
 ## Email form
 
 Pass `email` and Email Receipt opens WCPOS v2's email form inside the sheet, between the preview and the footer: an "Email Address" field prefilled from `defaultAddress`, a "Save email to the customer" switch (off) when `saveToCustomer` is set, v2's offline notice when `offline` is set, and Send, which reads "Send when online" when offline. Each opening starts from `defaultAddress` with the switch off; closing the sheet closes the form.
@@ -91,6 +93,7 @@ Send refuses an address that is not `name@domain` (one `@`, no spaces) inline ("
 | `email` | `ReceiptSheetEmail` | — | Draws Email Receipt, which opens the sheet's email form; takes the place of `onEmail` |
 | `onDownloadPdf` | `() => void` | — | Draws Download PDF, which calls it |
 | `downloadingPdf` | `boolean` | `false` | Download PDF shows a spinner and cannot be pressed |
+| `paperWidth` | `number` | available width | Paper width in pixels; when set, the initial zoom fits the paper to the well |
 | `children` | `ReactNode` | required | The preview |
 
 ### ReceiptSheetTemplate

@@ -26,16 +26,22 @@ export default function ReceiptSheetScreen() {
   const [open, setOpen] = useState(params.open === '1');
   const [templateId, setTemplateId] = useState('receipt');
   const [printing, setPrinting] = useState(false);
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
   const [printed, setPrinted] = useState(false);
   // The printer pick holds for this print only and resets when the template changes, as in v2.
   const [printerId, setPrinterId] = useState<string | null>(null);
   const onTemplateChange = (id: string) => { setTemplateId(id); setPrinterId(null); };
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  useEffect(() => () => clearTimeout(timer.current), []);
+  const pdfTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => { clearTimeout(timer.current); clearTimeout(pdfTimer.current); }, []);
 
   const onPrint = () => {
     setPrinting(true);
     timer.current = setTimeout(() => { setPrinting(false); setPrinted(true); }, 1000);
+  };
+  const onDownloadPdf = () => {
+    setDownloadingPdf(true);
+    pdfTimer.current = setTimeout(() => setDownloadingPdf(false), 1000);
   };
 
   return (
@@ -45,6 +51,9 @@ export default function ReceiptSheetScreen() {
       <ReceiptSheet open={open} onOpenChange={setOpen} templates={params.one === '1' ? TEMPLATES.slice(0, 1) : TEMPLATES}
         templateId={templateId} onTemplateChange={onTemplateChange} printers={PRINTERS} printerId={printerId}
         autoPrinterName="Front counter" onPrinterChange={setPrinterId} onPrint={onPrint} printing={printing} printed={printed}
+        onDownloadPdf={onDownloadPdf} downloadingPdf={downloadingPdf}
+        // A4 in CSS px, v2's PAPER_DIMENSIONS.a4, so the sheet opens at the width fit as in v2's screenshot.
+        paperWidth={794}
         email={{ defaultAddress: 'jo@example.com', onSend: async ({ address }) => (address === REFUSED ? 'The store refused this address.' : null) }}>
         <ReceiptPreview items={ITEMS} subtotal="€12.70" tax="€3.18" total="€15.88"
           headerSlot={<Text className="text-sm font-semibold text-foreground">Demo Café</Text>} />

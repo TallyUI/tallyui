@@ -423,6 +423,61 @@ describe('printer switcher', () => {
   });
 });
 
+describe('ReceiptSheet preview well (v2 receipt.jpg)', () => {
+  const value = () => screen.getByTestId('receipt-preview-zoom-value').textContent;
+  const zoomIn = () => screen.getByRole('button', { name: 'Zoom in' });
+  const zoomOut = () => screen.getByRole('button', { name: 'Zoom out' });
+
+  it('contains the preview body and opens at 100% with named zoom controls', () => {
+    const body = <Text>Preview body</Text>;
+    render(<><ReceiptSheet open onOpenChange={vi.fn()} templates={[]} onPrint={vi.fn()}>{body}</ReceiptSheet><PortalHost /></>);
+    expect(screen.getByTestId('receipt-preview').contains(screen.getByText('Preview body'))).toBe(true);
+    expect(value()).toBe('100%');
+    expect(zoomOut()).toBeTruthy();
+    expect(zoomIn()).toBeTruthy();
+  });
+
+  it('steps up to 110% and back down to 90%', () => {
+    setup();
+    fireEvent.click(zoomIn());
+    expect(value()).toBe('110%');
+    fireEvent.click(zoomOut());
+    fireEvent.click(zoomOut());
+    expect(value()).toBe('90%');
+  });
+
+  it.each([[9, zoomOut, '10%'], [10, zoomIn, '200%']] as const)('disables the control after %i presses at its limit', (count, control, limit) => {
+    setup();
+    const button = control();
+    for (let press = 0; press < count; press++) fireEvent.click(button);
+    expect(value()).toBe(limit);
+    expect(button.getAttribute('aria-disabled')).toBe('true');
+    fireEvent.click(button);
+    expect(value()).toBe(limit);
+  });
+
+  it('drops the picked zoom when the sheet closes', () => {
+    const sheet = (open: boolean) => <><ReceiptSheet open={open} onOpenChange={vi.fn()} templates={[]} onPrint={vi.fn()}><Text>Preview</Text></ReceiptSheet><PortalHost /></>;
+    const { rerender } = render(sheet(true));
+    fireEvent.click(zoomIn());
+    fireEvent.click(zoomIn());
+    expect(value()).toBe('120%');
+    rerender(sheet(false));
+    rerender(sheet(true));
+    expect(value()).toBe('100%');
+  });
+
+  it('starts at 100% with A4 paper before layout', () => {
+    setup({ paperWidth: 794 });
+    expect(value()).toBe('100%');
+  });
+
+  it('keeps the template picker inside its row', () => {
+    setup();
+    expect(screen.getByTestId('print-sheet-template').contains(screen.getByTestId('receipt-template-select'))).toBe(true);
+  });
+});
+
 describe('Download PDF', () => {
   it('D1: Download PDF is drawn only with onDownloadPdf', () => {
     setup();

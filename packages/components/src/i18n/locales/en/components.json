@@ -1364,6 +1364,8 @@
 	"receipt.send": "Send",
 	"receipt.email_receipt": "Email Receipt",
 	"receipt.download_pdf": "Download PDF",
+	"receipt.zoom_in": "Zoom in",
+	"receipt.zoom_out": "Zoom out",
 	"receipt.auto_printer": "Auto — {name}",
 	"receipt.awaiting_store": "Awaiting store · not yet confirmed",
 	"receipt.send_failed": "Could not send the receipt.",
