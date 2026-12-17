@@ -90,6 +90,53 @@ describe('tints (v2 tintOf)', () => {
   });
 });
 
+describe('mark (v2 poster-tile Mark)', () => {
+  it('M1: draws a bare grid in primary-foreground ink on the filled tile', () => {
+    render(<CategoryTile name="All products" filled mark="all" />);
+    const mark = renderedClassName(screen.getByTestId('category-tile-mark'));
+    expect(mark).not.toContain('rounded-full');
+    expect(mark).not.toContain('bg-card');
+    expect(mark).not.toContain('border');
+    const ink = renderedClassName(screen.getByTestId('category-tile-mark-icon'))?.split(/\s+/);
+    expect(ink).toContain('text-primary-foreground');
+    expect(ink).not.toContain('text-muted-foreground');
+  });
+
+  it('M2: draws a bare folder in foreground ink on a tint', () => {
+    render(<CategoryTile name="Clothing" tintKey="a" mark="folder" />);
+    const mark = renderedClassName(screen.getByTestId('category-tile-mark'));
+    expect(mark).not.toContain('rounded-full');
+    expect(mark).not.toContain('bg-card');
+    const ink = renderedClassName(screen.getByTestId('category-tile-mark-icon'))?.split(/\s+/);
+    expect(ink).toContain('text-foreground');
+    expect(ink).not.toContain('text-muted-foreground');
+  });
+
+  it('M3: draws a bare folder in primary ink on the primary wash', () => {
+    render(<CategoryTile name="Clothing" mark="folder" />);
+    expect(renderedClassName(screen.getByTestId('category-tile-mark'))).not.toContain('rounded-full');
+    const ink = renderedClassName(screen.getByTestId('category-tile-mark-icon'))?.split(/\s+/);
+    expect(ink).toContain('text-primary');
+    expect(ink).not.toContain('text-muted-foreground');
+  });
+
+  it('M4: keeps the muted folder in a card circle over a photo', () => {
+    render(<CategoryTile name="Clothing" imageUrl="https://example.test/a.jpg" mark="folder" />);
+    const mark = renderedClassName(screen.getByTestId('category-tile-mark'));
+    expect(mark).toContain('rounded-full');
+    expect(mark).toContain('border-border');
+    expect(mark).toContain('bg-card');
+    expect(renderedClassName(screen.getByTestId('category-tile-mark-icon'))).toContain('text-muted-foreground');
+  });
+
+  it('M5: keeps the back badge in a card circle on the filled tile', () => {
+    render(<CategoryTile name="All products" filled back />);
+    const back = renderedClassName(screen.getByTestId('category-tile-back'));
+    expect(back).toContain('rounded-full');
+    expect(back).toContain('bg-card');
+  });
+});
+
 describe('CategoryTile', () => {
   it('renders the category photo', () => {
     const onPress = vi.fn();
