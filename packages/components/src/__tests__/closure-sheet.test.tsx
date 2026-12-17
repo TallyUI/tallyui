@@ -600,3 +600,60 @@ it('DL7: the side ledger signs cash and late refunds, with the late refunds row 
     'Paid in€7.00', 'Paid out−€3.00', 'Expected€116.00', 'Counted€116.00',
   ]);
 });
+
+it('OT1: an uncounted other tender shows Not counted and its expected amount without a variance', async () => {
+  const closure = await closeWithMovements(10000, [], { otherTenders: { external: 2200 } });
+  await closure.incrementalPatch({ expected: { ...closure.expected, cardx: 531 } });
+  await renderSideClosure();
+  expect(screen.getByTestId('closure-other-tenders')).toBeTruthy();
+  expect(screen.getByTestId('closure-counted-cardx').textContent).toContain('Not counted');
+  expect(screen.getByTestId('closure-expected-cardx').textContent).toContain('€5.31');
+  expect(screen.queryByTestId('closure-variance-cardx')).toBeNull();
+  expect(screen.getByTestId('closure-variance-external')).toBeTruthy();
+});
+
+const noSale = { type: 'no_sale', amountMinor: 0, reason: 'Change', voids: null, created_at_gmt: '2026-12-17T10:00:00Z', created_by: null };
+const sessionBreakdowns = {
+  transaction_count: 2,
+  cashiers: [{ id: 'c1', name: 'Ana' }, { id: 'c2', name: 'Ben' }],
+  movements: [{ ...noSale, id: 'm1', voided_by: null }, { ...noSale, id: 'm2', voided_by: 'v1' }],
+};
+
+it('SS1: the Session block shows cashiers, sales, average sale and only live No sale opens', async () => {
+  const closure = await closeWithMovements(10000, []);
+  await closure.incrementalPatch({ breakdowns: { ...closure.breakdowns, ...sessionBreakdowns }, period_sales_total_minor: 1001 });
+  await renderSideClosure();
+  expect(screen.getByTestId('closure-session').textContent).toBe('Session');
+  expect(screen.getByTestId('closure-session-cashiers').textContent).toBe('CashiersAna, Ben');
+  expect(screen.getByTestId('closure-session-sales').textContent).toBe('Sales2');
+  expect(screen.getByTestId('closure-session-average-sale').textContent).toBe('Average sale€5.01');
+  expect(screen.getByTestId('closure-session-no-sale').textContent).toBe('No sale1');
+});
+
+it('SS2: zero sales, no cashiers and no No sale shows just Sales0', async () => {
+  const closure = await closeWithMovements(10000, []);
+  await closure.incrementalPatch({ breakdowns: { ...closure.breakdowns, transaction_count: 0, cashiers: [], movements: [] } });
+  await renderSideClosure();
+  expect(screen.getByTestId('closure-session-sales').textContent).toBe('Sales0');
+  expect(screen.queryByTestId('closure-session-average-sale')).toBeNull();
+  expect(screen.queryByTestId('closure-session-cashiers')).toBeNull();
+  expect(screen.queryByTestId('closure-session-no-sale')).toBeNull();
+});
+
+it('SS2: an older closure with no transaction count or other Session rows omits the heading', async () => {
+  const closure = await closeWithMovements(10000, []);
+  const { transaction_count: _count, ...breakdowns } = closure.breakdowns;
+  await closure.incrementalPatch({ breakdowns: { ...breakdowns, cashiers: [], movements: [] } });
+  await renderSideClosure();
+  expect(screen.queryByTestId('closure-session')).toBeNull();
+});
+
+it('SS3: blind side sheets and dialogs omit the Session block even when figures are present', async () => {
+  const closure = await closeWithMovements(10000, []);
+  await closure.incrementalPatch({ breakdowns: { ...closure.breakdowns, ...sessionBreakdowns }, period_sales_total_minor: 1001 });
+  await renderSideClosure({ blind: true });
+  expect(screen.queryByTestId('closure-session')).toBeNull();
+  cleanup();
+  await renderClosure();
+  expect(screen.queryByTestId('closure-session')).toBeNull();
+});
