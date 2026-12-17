@@ -10,7 +10,7 @@ import { saleAddresses, sameAddresses } from '../order/sale-addresses';
 import { STORE_ORDER_REBUILD_REFUSALS } from '../order/from-store-order';
 import { isLiveLeg } from '../order/order-builder';
 import { isValidQuantity } from '../order/quantity';
-import { demoteLiveDraft, discardedRecord, liveRecord, PARKED_SALE_DISCARDED, sessionTakenLegs } from '../order/order-drafts';
+import { demoteLiveDraft, discardedRecord, liveRecord, PARKED_SALE_DISCARDED, sessionTakenLegs, type RestartLegs } from '../order/order-drafts';
 import { hasUnresolvedPartial, type CashRounding, type Payment } from '../order/types';
 import { cleanTaxIds, TAX_IDS_INVALID } from '../order/tax-ids';
 import { patchSale } from '../order/tax-exempt';
@@ -69,6 +69,18 @@ export const PAYMENT_IN_MOTION = 'Finish or void the payment in progress before 
 export const SERVER_LEG_BEFORE_UPDATE = "This card payment was taken before an update and can't be sent with this sale. Refund it with the card provider, then void it here and take the card again.";
 /** A held server card leg (ruling B, H2/H3): its outcome is unknown. The host shows this next to Check payment and Void. */
 export const SERVER_LEG_UNKNOWN = "Check this card payment before you void it or take payment again. If the customer was charged, refund it with the card provider.";
+export const RESTART_PAYMENT_UNCHECKED = "This card payment was taken before the till restarted and hasn't been checked with the store yet. Check it before you complete the sale.";
+export const RESTART_LEG_UNCHECKED = "This card payment couldn't be checked after the till restarted. Look for it in the store's payments before you release it. If the customer was charged, refund it with the card provider first.";
+const noRestartLegs: RestartLegs = { recheck: [], unknown: [] };
+function restartLegsOf(payments: readonly Payment[], listed: RestartLegs | undefined): RestartLegs {
+  const recheck = new Set<string>(), unknown = new Set<string>();
+  for (const leg of payments) {
+    if (leg.captureMode !== 'server' || leg.locked || leg.reopened) continue;
+    if (leg.paymentIntentId && legStatus(leg) === 'captured' && (!listed || listed.recheck.includes(leg.id))) recheck.add(leg.id);
+    if (!leg.paymentIntentId && legStatus(leg) === 'pending' && (!listed || listed.unknown.includes(leg.id))) unknown.add(leg.id);
+  }
+  return { recheck: [...recheck], unknown: [...unknown] };
+}
 /** A captured server-capture leg whose id is not a UUID: taken before 6.11, so the store can't match it (#1799). */
 function legacyServerLeg(payment: Payment) {
   return payment.captureMode === 'server' && legStatus(payment) === 'captured' && !isUuid(payment.id);
@@ -140,7 +152,7 @@ export const CASH_SETTLE_LIMIT = 'Too many rounded cash payments on this sale: t
 /** voidTender's refusal for cashVoidRefusal's 'later_cash_rounding' (ADR-094 item 6); the components translate it as pos_checkout.void_later_cash_first. */
 export const VOID_LATER_CASH_FIRST = 'Void the later cash payment first.';
 /** Why voidTender would refuse a payment now (#1495); sale.voidRefusal returns it, and voidTender maps it to its error. */
-export type VoidRefusal = 'sale_finished' | 'after_close' | 'leg_locked' | 'saving' | 'not_voidable' | 'later_cash_rounding' | 'partial_unresolved';
+export type VoidRefusal = 'sale_finished' | 'after_close' | 'leg_locked' | 'saving' | 'not_voidable' | 'later_cash_rounding' | 'partial_unresolved' | 'restart_unchecked';
 /** On the receipt the finished sale refuses edits and re-tender with this; `add` starts the next sale instead (v2 #2861). */
 export const SALE_FINISHED = 'This sale is finished. Start a new sale to change it.';
 /** startTender and complete() refuse with this while the order's store-priced coupons are stale or being priced again (TallyUI#710). */
@@ -396,6 +408,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   // The complete() call in flight, and the stage as of the last render or receipt, both read synchronously.
   const inFlight = useRef<Promise<void> | null>(null);
   const unknownVoids = useRef(new Map<string, string>());
+  const restart = useRef(noRestartLegs);
   // park() and resume() calls in flight, which the register reads as `saving` (#1275).
   const moving = useRef(0);
   // `moving` mirrored for rendering (#2036).
@@ -438,12 +451,14 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     if (payment?.locked) return 'leg_locked';
     if (payment?.reopened && !isReopenedHold(payment)) return 'leg_locked';
     if (busy()) return 'saving';
+    if (restartLegsOf(snapshot.payments, restart.current).unknown.includes(paymentId)) return 'restart_unchecked';
     if (payment && hasUnresolvedPartial(payment)) return 'partial_unresolved';
     if (!payment || (payment.method !== 'cash' && payment.method !== 'external') || (!isReopenedHold(payment) && !tillCanVoidLeg(payment) && !legacyServerLeg(payment))) return 'not_voidable';
     return cashVoidRefusal(snapshot, paymentId, builderNow.current.getCashRoundingParts());
   }
   function showVoidRefusal(refusal: VoidRefusal) {
     const message = { sale_finished: SALE_FINISHED, after_close: AFTER_CLOSE_PAYMENTS_CHANGED, saving: SALE_SAVING,
+      restart_unchecked: RESTART_LEG_UNCHECKED,
       later_cash_rounding: VOID_LATER_CASH_FIRST, partial_unresolved: PARTIAL_UNRESOLVED, leg_locked: null, not_voidable: null }[refusal];
     if (message) setError(message);
   }
@@ -552,6 +567,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     tenderSession.current = null;
     droppedReferences.current.clear();
     unknownVoids.current.clear();
+    restart.current = noRestartLegs;
     setSaving(false);
     madeWith.current = { taxContext, currency: settings.currency, taxContextFor: opts.taxContextFor };
     const tax = restoredTax ?? contextFor(taxInput(customer, kept?.addresses));
@@ -865,7 +881,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     const queuedGeneration = generation.current, parts = builderNow.current.getCashRoundingParts();
     return queueAutosave(snapshot.id, sessionId, async () => {
       if (generation.current !== queuedGeneration || moving.current > 0) return;
-      await writeOrderDraft(drafts, snapshot, parts, { live: { sessionId, registerId: opts.registerId, at: new Date().toISOString() } });
+      await writeOrderDraft(drafts, snapshot, parts, { restart: restartLegsOf(snapshot.payments, restart.current), live: { sessionId, registerId: opts.registerId, at: new Date().toISOString() } });
     });
   }
 
@@ -896,7 +912,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     const stale = keptCodes() && !snapshot.coupons?.length;
     if (stale && liveLeg()) return COUPONS_REPRICING; // a parked live leg would be re-priced on resume (as main refuses)
     await autosaves.current;
-    return writeOrderDraft(drafts, stale ? patchSale(snapshot, { coupons: keptCoupons.current, couponPricesStale: true }) : snapshot, builderNow.current.getCashRoundingParts(), { parkedBy: opts.cashierRef }).then(() => null);
+    return writeOrderDraft(drafts, stale ? patchSale(snapshot, { coupons: keptCoupons.current, couponPricesStale: true }) : snapshot, builderNow.current.getCashRoundingParts(), { parkedBy: opts.cashierRef, restart: restartLegsOf(snapshot.payments, restart.current) }).then(() => null);
   }
   function payBackDraft() {
     const snapshot = builderNow.current.getSnapshot();
@@ -984,6 +1000,8 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     order, stage, error,
     /** U3 (b): set when this sale was restored from its live draft after the till restarted; cleared when the sale changes or dismissRestored() is called. */
     restored,
+    /** Restored server legs awaiting a store check before completion, or with an unknown outcome that bars local void. */
+    restartLegs: restartLegsOf(order.payments, restart.current),
     /** Dismiss the notice that this sale was restored after restart. */
     dismissRestored() { setRestored(null); },
     addresses, addressSource: order.addressSource ?? (addresses.billing || addresses.shipping ? 'customer' as const : undefined),
@@ -1769,6 +1787,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       setSaving(true);
       const snapshot = builderNow.current.getSnapshot();
       if (snapshot.payments.some(isInMotion)) { setSaving(false); setError(PAYMENT_IN_MOTION); return; }
+      if (restartLegsOf(snapshot.payments, restart.current).recheck.length) { setSaving(false); setError(RESTART_PAYMENT_UNCHECKED); return; }
       if (couponsUnpriced()) { setSaving(false); setError(carriedCoupon() ? COUPON_CARRY_STALE : COUPONS_REPRICING); return; }
       if (snapshot.payments.some(legacyServerLeg)) { setSaving(false); setError(SERVER_LEG_BEFORE_UPDATE); return; }
       if (snapshot.payments.some((leg) => leg.captureBarred === true && countsTowardPaid(leg))) { setSaving(false); setError(HOLD_CANCEL_UNFINISHED); return; }
@@ -1961,7 +1980,8 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         const doc = await opts.drafts.findOne(draftId).exec();
         if (!doc) return 'That parked sale is no longer there';
         if (discardedRecord(doc.toJSON().data)) return PARKED_SALE_DISCARDED;
-        const saved: Order = JSON.parse(doc.toJSON().data);
+        const data = doc.toJSON().data;
+        const saved: Order & { restart?: RestartLegs } = JSON.parse(data);
         if (saved.currency.toUpperCase() !== settings.currency.toUpperCase()) return 'That parked sale is in another currency';
         // Taxed for the customer the draft restores (a refused one isn't).
         const restoredTax = contextFor(taxInput(saved.customer && !customerRefusal(saved.customer) ? saved.customer : null, saved.addresses));
@@ -2020,6 +2040,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         }
         resetSale(null, builder, restoredTax);
         if (builderNow.current === builder) {
+          restart.current = restartLegsOf(builder.getSnapshot().payments, liveRecord(data) || 'unfinished' in saved ? undefined : saved.restart ?? noRestartLegs);
           applied.current = kept;
           resumedLegIds.current = (source.payments ?? []).filter(isLiveLeg).map((p) => p.id);
           // A pre-4.2 leg voided before the park carries no takenAt and holds no money the till still has: it is dropped (desk, 23 Nov).
@@ -2182,7 +2203,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       let newest: (typeof liveDrafts)[number] | undefined;
       for (const draft of remaining) {
         if (draft.live.sessionId === sessionId && draft.live.registerId === registerId &&
-          (JSON.parse(draft.data).payments ?? []).every((leg: Payment) => leg.captureMode === undefined || leg.captureMode === 'manual') &&
+          (JSON.parse(draft.data).payments ?? []).every((leg: Payment) => leg.captureMode === undefined || leg.captureMode === 'manual' || (leg.captureMode === 'server' && !leg.partial)) &&
           (!newest || draft.live.at > newest.live.at)) newest = draft;
       }
       const cart = builderNow.current.getSnapshot();

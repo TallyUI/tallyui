@@ -8,7 +8,8 @@ import { firstValueFrom } from 'rxjs';
 import type { LogEntry } from '../logging';
 import { createOrderBuilder, type Payment } from '../order';
 import { couponPricingBasis } from '../order/order-builder';
-import { liveRecord, orderDraftSchema, parkedOrderSummaries$, writeOrderDraft } from '../order/order-drafts';
+import { liveRecord, orderDraftSchema, parkedOrderSummaries$, sessionTakenLegs, writeOrderDraft } from '../order/order-drafts';
+import type { CashRoundingPart } from '../order/types';
 import { finalizeOrder, posOrderCollection, reopenRefusedOrder, type PosOrder } from '../pos-order';
 import { countEachSaleOnce, deriveExpected, liveLedgerRows, parkedLedgerRows, paymentLedgerRows } from '../register/expected';
 import { registerFactsLogger } from '../register/facts';
@@ -17,7 +18,7 @@ import type { RegisterSessionCollection } from '../register/session-store';
 import { readFresh } from '../rxdb';
 import { taxProviderProps } from '../store-settings';
 import { createTaxContext, TaxProvider } from '../tax';
-import { useSale } from './use-sale';
+import { RESTART_LEG_UNCHECKED, RESTART_PAYMENT_UNCHECKED, useSale } from './use-sale';
 
 const pricing = { currency: 'EUR', pricesIncludeTax: false, taxRatesPpm: { default: 0 } };
 const taxContext = createTaxContext(taxProviderProps(pricing));
@@ -25,6 +26,8 @@ const session = { id: 's1', sessions: {} as RegisterSessionCollection };
 const capabilities = { orderCreate: 12 };
 const early = '2026-12-17T10:00:00.000Z', late = '2026-12-17T11:00:00.000Z';
 const cash = { method: 'cash', status: 'captured', amountMinor: 1000 } as const;
+const pendingCard = { method: 'external', methodId: 'card', captureMode: 'server', status: 'pending', amountMinor: 1000 } as const;
+const capturedCard = { ...pendingCard, status: 'captured', paymentIntentId: 'pi_1' } as const;
 type Options = Partial<Parameters<typeof useSale>[1]>;
 
 describe('useSale live restore', () => {
@@ -47,11 +50,13 @@ describe('useSale live restore', () => {
       capabilities, session, drafts: db.pos_drafts, orders: db.pos_orders, ...overrides,
     }), { initialProps, wrapper: ({ children }: { children: ReactNode }) => <TaxProvider {...taxProviderProps(pricing)}>{children}</TaxProvider> });
   }
-  async function seed(sessionId = 's1', registerId = 'register-1', at = early, legs: Omit<Payment, 'id'>[] = [cash]) {
+  async function seed(sessionId = 's1', registerId = 'register-1', at = early, legs: Omit<Payment, 'id'>[] = [cash],
+    options: { parkedBy?: string; price?: number; parts?: CashRoundingPart[] } = {}) {
     const builder = createOrderBuilder({ currency: 'EUR', taxContext });
-    builder.addLine({ custom: true, productId: 'custom:item', name: 'Item', taxStatus: 'none', unitPrice: { amount: 1000, currency: 'EUR' } });
-    const order = { ...builder.getSnapshot(), payments: legs.map((leg, index) => ({ ...leg, sessionId, id: `leg-${index}`, takenAt: at })) };
-    await writeOrderDraft(db.pos_drafts, order, undefined, { live: { sessionId, registerId, at } });
+    builder.addLine({ custom: true, productId: 'custom:item', name: 'Item', taxStatus: 'none', unitPrice: { amount: options.price ?? 1000, currency: 'EUR' } });
+    const order = { ...builder.getSnapshot(), payments: legs.map((leg, index) => ({ ...leg, sessionId, id: `leg-${index}`, takenAt: at })),
+      ...(options.parts ? { cashRoundings: options.parts.map(({ paymentId, minor }) => ({ paymentId, minor })) } : {}) };
+    await writeOrderDraft(db.pos_drafts, order, options.parts, options.parkedBy ? { parkedBy: options.parkedBy } : { live: { sessionId, registerId, at } });
     return order;
   }
   const data = async (id: string) => (await db.pos_drafts.findOne(id).exec())?.toJSON().data;
@@ -100,7 +105,7 @@ describe('useSale live restore', () => {
   it.each([
     ['S3: other session', 's0', 'register-1', cash],
     ['S4: other register', 's1', 'register-2', cash],
-    ['S5: server capture', 's1', 'register-1', { ...cash, method: 'card', captureMode: 'server', paymentIntentId: 'intent-1' }],
+    ['S5/L4: partial server capture', 's1', 'register-1', { ...capturedCard, amountMinor: 600, partial: { chargedMinor: 600, status: 'captured', providerRefs: {} } }],
   ] as const)('%s becomes an unfinished parked sale', async (_label, sessionId, registerId, leg) => {
     const order = await seed(sessionId, registerId, early, [leg]);
     const { result } = renderSale();
@@ -108,6 +113,87 @@ describe('useSale live restore', () => {
     expect(result.current.order).toMatchObject({ lineItems: [], payments: [] });
     expect(result.current.restored).toBeNull();
     expectFact(order.id, 'unfinished');
+    const payments: Payment[] = JSON.parse(await data(order.id)).payments;
+    expect(payments).toEqual(order.payments);
+    expect(sessionTakenLegs(payments).reduce((sum, payment) => sum + payment.amountMinor, 0)).toBe(leg.amountMinor);
+  });
+
+  it('L1: restores the captured card to the register count but refuses completion', async () => {
+    const order = await seed('s1', 'register-1', early, [capturedCard]);
+    const { result } = renderSale({ onSaleCompleted: async stored => { await db.pos_orders.insert(stored); } });
+    await waitFor(() => expect(result.current.restored).not.toBeNull());
+    expect(result.current.stage.kind).toBe('cart');
+    expect(result.current.order).toMatchObject({ id: order.id, lineItems: [{ name: 'Item' }], payments: order.payments, totalMinor: 1000 });
+    expectFact(order.id, 'restored');
+    expect(result.current.restartLegs).toEqual({ recheck: ['leg-0'], unknown: [] });
+    expect(result.current.registerView().takenLegs).toEqual(order.payments);
+    await act(async () => { await result.current.complete(); });
+    expect(result.current.error).toBe(RESTART_PAYMENT_UNCHECKED);
+    expect(await db.pos_orders.find().exec()).toEqual([]);
+  });
+
+  it('L2/L8: blocks a local void for the unknown card and autosaves its restart id', async () => {
+    const order = await seed('s1', 'register-1', early, [pendingCard]);
+    const { result } = renderSale();
+    await waitFor(() => expect(result.current.restored).not.toBeNull());
+    const restart = { recheck: [], unknown: ['leg-0'] };
+    expect(result.current.restartLegs).toEqual(restart);
+    expect(result.current.registerView().takenLegs).toEqual([]);
+    expect(result.current.voidRefusal('leg-0')).toBe('restart_unchecked');
+    act(() => { expect(result.current.voidTender('leg-0')).toBe(false); });
+    expect(result.current.error).toBe(RESTART_LEG_UNCHECKED);
+    expect(result.current.order.payments).toMatchObject([{ id: 'leg-0', status: 'pending' }]);
+    await waitFor(async () => expect(JSON.parse(await data(order.id))).toMatchObject({ live: { sessionId: 's1' }, restart }));
+  });
+
+  it('L3: restores a pending card with an intent without a restart refusal', async () => {
+    await seed('s1', 'register-1', early, [{ ...pendingCard, paymentIntentId: 'pi_1' }]);
+    const { result } = renderSale();
+    await waitFor(() => expect(result.current.restored).not.toBeNull());
+    expect(result.current.restartLegs).toEqual({ recheck: [], unknown: [] });
+    expect(result.current.voidRefusal('leg-0')).toBeUndefined();
+  });
+
+  it.each([
+    ['L5', pendingCard, { recheck: [], unknown: ['leg-0'] }],
+    ['L6', capturedCard, { recheck: ['leg-0'], unknown: [] }],
+  ] as const)('%s: park and resume in another session retains the restart refusal', async (_label, leg, restart) => {
+    const { id } = await seed('s1', 'register-1', early, [leg]);
+    const { result, rerender } = renderSale();
+    await waitFor(() => expect(result.current.restored).not.toBeNull());
+    await act(async () => { expect(await result.current.park()).toBeNull(); });
+    const parked = JSON.parse(await data(id));
+    expect(parked.restart).toEqual(restart);
+    expect(parked).not.toHaveProperty('live');
+    expect(result.current.restartLegs).toEqual({ recheck: [], unknown: [] });
+    rerender({ session: { ...session, id: 's2' } });
+    await act(async () => { expect(await result.current.resume(id)).toBeNull(); });
+    expect(result.current.restartLegs).toEqual(restart);
+    if (leg.status === 'pending') {
+      act(() => { expect(result.current.voidTender('leg-0')).toBe(false); });
+      expect(result.current.error).toBe(RESTART_LEG_UNCHECKED);
+    } else {
+      await act(async () => { await result.current.complete(); });
+      expect(result.current.error).toBe(RESTART_PAYMENT_UNCHECKED);
+    }
+  });
+
+  it('L7: an ordinary park keeps the local void for a pending card without an intent', async () => {
+    const { id } = await seed('s1', 'register-1', early, [pendingCard], { parkedBy: 'cashier@store.test' });
+    const { result } = renderSale();
+    await act(async () => { expect(await result.current.resume(id)).toBeNull(); });
+    expect(result.current.restartLegs).toEqual({ recheck: [], unknown: [] });
+    expect(result.current.voidRefusal('leg-0')).toBeUndefined();
+  });
+
+  it('L9: parking the restored card and cash preserves the rounding dependency', async () => {
+    const parts: CashRoundingPart[] = [{ paymentId: 'leg-1', minor: 2, kind: 'settle', dependsOn: ['leg-0'], rule: { incrementMinor: 5, mode: 'nearest' } }];
+    const { id } = await seed('s1', 'register-1', early, [capturedCard, { ...cash, amountMinor: 235 }], { price: 1233, parts });
+    const { result } = renderSale();
+    await waitFor(() => expect(result.current.restored).not.toBeNull());
+    expect(result.current.restartLegs).toEqual({ recheck: ['leg-0'], unknown: [] });
+    await act(async () => { expect(await result.current.park()).toBeNull(); });
+    expect(JSON.parse(await data(id)).cashRoundingParts).toEqual(parts);
   });
 
   it.each([['S6: autosave disabled', { autosave: false }], ['S7: orders absent', { orders: undefined }]] as const)(
