@@ -126,6 +126,16 @@ describe('register command drop', () => {
     expect((await row(entry.commandId)).error?.code).toBe(REGISTER_COMMAND_DROPPED);
   });
 
+  it('drops an already-open rejection when the session is superseded', async () => {
+    const session = await open();
+    await reconcile();
+    const entry = await command(session.id);
+    await (await db.register_sessions.findOne(session.id).exec(true)).incrementalPatch({ status: 'superseded' });
+    await entry.incrementalPatch(refused);
+    expect(await drop([entry.commandId])).toEqual({ dropped: [entry.commandId], refused: [] });
+    expect((await row(entry.commandId)).error?.code).toBe(REGISTER_COMMAND_DROPPED);
+  });
+
   it('refuses an already-open rejection when the session is counting', async () => {
     const session = await open();
     await reconcile();
