@@ -46,10 +46,14 @@ it('reads a closure adopted from the store', () => {
 
 it.each([{ discount_minor: 150 }, { discount_count: 1 }, { discount_minor: Infinity, discount_count: 1 },
   { discount_minor: 150, discount_count: 1.5 }])('omits both discount figures unless both are integers: %j', (discounts) => {
-  const figures = closureFigures(withBreakdowns({ items_sold: '6', ...discounts }));
+  const figures = closureFigures(withBreakdowns(discounts));
   expect(figures).not.toHaveProperty('discountMinor');
   expect(figures).not.toHaveProperty('discountCount');
-  expect(figures).not.toHaveProperty('itemsSold');
+});
+
+it('omits items sold unless it is an integer', () => {
+  expect(closureFigures(withBreakdowns({ items_sold: '6' }))).not.toHaveProperty('itemsSold');
+  expect(closureFigures(withBreakdowns({ items_sold: 1.5 }))).not.toHaveProperty('itemsSold');
 });
 
 it('a missing opening float is unknown, never 0 (#1261)', () => {

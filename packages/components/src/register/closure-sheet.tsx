@@ -65,7 +65,7 @@ export interface ClosureSheetProps {
  * Unlike WCPOS (which still shows counted cash to a blind cashier), every figure here is hidden
  * while blind, per the register-screens-b design, since TallyUI's closure lists every tender.
  * `presentation="side"` follows WCPOS v2's eod-3 side sheet ("Closure #n written", Print closure and Done in one footer row; TallyUI#1960).
- * Its figures add v2's DRAWER ledger (`closureDrawerLedger`, omitted when its terms do not add up to expected cash), an Other tenders heading and, last, a Session block (cashiers, sales, average sale, No sale count) from the closure's own figures, hidden while blind.
+ * Its figures add v2's DRAWER ledger (`closureDrawerLedger`, omitted when its terms do not add up to expected cash), an Other tenders heading and, last, a Session block (cashiers, sales, items sold, discounts, average sale, No sale count) from the closure's own figures, hidden while blind.
  */
 export function ClosureSheet({ register, currency, onPrint, onDone, presentation = 'dialog' }: ClosureSheetProps) {
   const t = useT();
