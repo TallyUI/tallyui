@@ -19,6 +19,7 @@ const fr = { fr: {
   'printing_settings.delete': 'Supprimer',
   'printing_settings.no_printers': 'Aucune imprimante configurée',
   'printing_settings.no_printers_hint': 'Ajoutez une imprimante pour y envoyer directement les reçus. Sans imprimante, la boîte de dialogue d’impression reste disponible.',
+  'printing_settings.open_printer_guide': 'Ouvrir le guide des imprimantes',
   'printing_settings.add_printer': 'Ajouter une imprimante',
   'printing_settings.having_trouble': 'Un problème ?',
   'printing_settings.receipt_templates': 'Modèles de reçu',
@@ -103,6 +104,7 @@ describe('PrintingSettings in French', () => {
     expect(screen.getByText('Aucune imprimante configurée')).toBeTruthy();
     expect(screen.getByText(fr.fr['printing_settings.no_printers_hint'])).toBeTruthy();
     expect(text('printing-add-printer-button')).toBe('Ajouter une imprimante');
+    expect(screen.getByRole('link', { name: 'Ouvrir le guide des imprimantes' })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Un problème ?' })).toBeTruthy();
   });
 
