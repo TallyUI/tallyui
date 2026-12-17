@@ -682,8 +682,10 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   // A layout effect, on live idleness (#301): it runs inside the settings' commit, before any tap can be handled, and
   // the rendered `idle` would miss a line added since this render (it would then be dropped with the old builder).
   // A new default customer starts a new sale on it at once when idle, as v2 seeds its new cart again; never held pending.
+  // The idle reset waits while a draft moves and runs again on the render that ends the move (#2509).
   function refuseIdleReset() { if (!resetRefused.current) setError(SALE_PARTLY_PAID); resetRefused.current = true; }
   useLayoutEffect(() => {
+    if (moving.current > 0) return; // #2509: a change waits for the move; endMove's re-render runs this again
     const live = builderNow.current.getSnapshot();
     const liveIdle = stageNow.current.kind === 'cart' && !live.lineItems.length && !live.fees?.length && !live.shipping?.length && !inFlight.current && !pending.current;
     const newDefault = defaultSeen.current !== defaultKey;

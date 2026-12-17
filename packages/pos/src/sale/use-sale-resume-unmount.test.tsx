@@ -6,9 +6,9 @@ import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
 import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
 import { paymentMethodOf, type StoreSettings } from '@tallyui/core';
 import { medusaConnector } from '@tallyui/connector-medusa';
-import { orderDraftSchema } from '../order';
+import { createOrderBuilder, orderDraftSchema, writeOrderDraft } from '../order';
 import { createSimulatedDriver } from '../payment-driver';
-import { TaxProvider } from '../tax';
+import { createTaxContext, TaxProvider } from '../tax';
 import { taxProviderProps } from '../store-settings';
 import { catalogueEntries } from './catalogue';
 import { SALE_SAVING, useSale } from './use-sale';
@@ -109,6 +109,33 @@ describe('useSale resume draft ownership', () => {
     await act(async () => { resuming = result.current.resume(id); await entered.wait; });
     return { resuming, release: remove.release };
   }
+
+  it.each(['default customer', 'taxContextFor'])('I1: an idle reset for %s waits until the resume ends', async (change) => {
+    const taxProps = taxProviderProps(pricing), taxContext = createTaxContext(taxProps);
+    const builder = createOrderBuilder({ currency: 'EUR', taxContext });
+    builder.setNote('Collect at the counter');
+    const order = builder.getSnapshot();
+    await writeOrderDraft(db.pos_drafts, order, undefined, { parkedBy: 'cashier@store.test' });
+    const { result, rerender } = renderHook((overrides: Partial<Parameters<typeof useSale>[1]>) => useSale(pricing, {
+      registerId: 'register-1', cashierRef: 'cashier@store.test', capabilities: { orderCreate: 2 },
+      drafts: db.pos_drafts, ...overrides,
+    }), { initialProps: {}, wrapper: ({ children }: { children: ReactNode }) => <TaxProvider {...taxProps}>{children}</TaxProvider> });
+    const move = await holdRemove(result, order.id);
+    try {
+      act(() => rerender(change === 'default customer'
+        ? { defaultCustomer: { id: 'c-default', name: 'Walk-in', email: 'walkin@store.test' } }
+        : { taxContextFor: () => ({ taxContext, location }) }));
+      expect(result.current.order.id).toBe(order.id);
+      expect(result.current.order.note).toBe(order.note);
+      if (change === 'default customer') expect(result.current.order.customer).toBeNull();
+    } finally {
+      await act(async () => { move.release(); expect(await move.resuming).toBeNull(); });
+    }
+    expect(result.current.order.id).not.toBe(order.id);
+    expect(result.current.order.note).toBe('');
+    if (change === 'default customer') expect(result.current.order.customer?.id).toBe('c-default');
+    expect(await db.pos_drafts.findOne(order.id).exec()).toBeNull();
+  });
 
   it('Z2 refuses completion before a failed remove can leave a paid draft', async () => {
     const onSaleCompleted = vi.fn(), disk = new Error('disk');
