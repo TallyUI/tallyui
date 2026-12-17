@@ -86,7 +86,10 @@ const products = [
   ] },
 ];
 
-afterEach(() => cleanup());
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 
 function mount(items = products, lastSyncedAt: Date | null = null, lastStockCheckAt: Date | null = null, hour12?: boolean, minCodeLength?: number, onCodeMiss?: (code: string) => void,
   affixes: { codePrefix?: string; codeSuffix?: string } = {}) {
@@ -524,18 +527,15 @@ describe('Catalogue', () => {
       expect(grid.getAttribute('data-columns')).toBe(String(columns));
     }
   });
+
   it('draws the real column count on the first frame on web (TallyUI#2459)', () => {
-    const measure = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
-      width: 722, height: 0, x: 0, y: 0, top: 0, right: 0, bottom: 0, left: 0, toJSON: () => ({}),
-    });
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(722);
     mount();
     expect(screen.getByTestId('grid').getAttribute('data-columns')).toBe('4');
-    measure.mockRestore();
   });
+
   it('onLayout still wins after the first-frame measure', () => {
-    const measure = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
-      width: 722, height: 0, x: 0, y: 0, top: 0, right: 0, bottom: 0, left: 0, toJSON: () => ({}),
-    });
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(722);
     mount();
     const grid = screen.getByTestId('grid');
     const pane = grid.parentElement as HTMLElement & {
@@ -544,7 +544,6 @@ describe('Catalogue', () => {
     expect(grid.getAttribute('data-columns')).toBe('4');
     act(() => pane.__reactLayoutHandler({ nativeEvent: { layout: { width: 300 } } }));
     expect(grid.getAttribute('data-columns')).toBe('2');
-    measure.mockRestore();
   });
   // The Front desk review (2026-09-28): an app puts a register control at the end of the status
   // row, at phone width, without disturbing the status text's own layout.

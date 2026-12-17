@@ -431,10 +431,11 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
   const rootRef = useRef<View>(null);
   const [width, setWidth] = useState(0);
   // On web, measure before the first paint so a remount never draws the grid at width 0 (TallyUI#2459); onLayout still tracks later changes.
+  // Read offsetWidth because that is what onLayout reports on web.
   useLayoutEffect(() => {
     if (Platform.OS !== 'web') return;
-    const measuredWidth = (rootRef.current as unknown as HTMLElement | null)?.getBoundingClientRect?.().width;
-    if (typeof measuredWidth === 'number' && Number.isFinite(measuredWidth) && measuredWidth > 0) setWidth(measuredWidth);
+    const measuredWidth = (rootRef.current as unknown as HTMLElement | null)?.offsetWidth ?? 0;
+    if (Number.isFinite(measuredWidth) && measuredWidth > 0) setWidth(measuredWidth);
   }, []);
   const [loadingHeight, setLoadingHeight] = useState(0);
   const gridColumns = resolveGridColumns(state.gridColumns, width);
