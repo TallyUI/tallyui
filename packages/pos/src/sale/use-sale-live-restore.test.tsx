@@ -218,7 +218,7 @@ describe('useSale live restore', () => {
       return { id, result, rerender, expectLeg, check: (reader: PaymentDriver = driver) => act(() => result.current.settleTerminalLeg({ ...press, driver: reader })) };
     }
 
-    it.each([['K1', 'captured', 900], ['K2', 'authorized', null]] as const)('%s: %s confirms the recorded amount', async (_label, outcome, amount) => {
+    it.each([['K1', 'captured', 1000], ['K2', 'authorized', null]] as const)('%s: %s confirms the recorded amount', async (_label, outcome, amount) => {
       const { id, result, expectLeg, check } = await restoredSale();
       const collect = answer(outcome, amount);
       driver.settle.mockResolvedValue(collect);

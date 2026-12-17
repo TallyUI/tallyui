@@ -101,7 +101,7 @@ export function createServerTerminalDriver(options: ServerTerminalDriverOptions)
   return {
     provider: options.provider,
     captureModes: ['server'],
-    capabilities: { discovery: 'harness', cancel: 'app', refund: false },
+    capabilities: { discovery: 'harness', cancel: 'app', refund: false, ...(typeof client.find === 'function' ? { lookup: true } : {}) },
     availability: () => ({ available: true }),
     async connect(reader) { publish({ connection: 'connected', reader }); },
     async disconnect() {

@@ -8,6 +8,8 @@ export interface DriverCapabilities {
   /** `app`: the till can cancel a collection; `on_device`: only the reader can. */
   cancel: 'app' | 'on_device';
   refund: boolean;
+  /** The driver can look a payment up by its leg id when it has no intent (`settle` without an intent). */
+  lookup?: boolean;
 }
 export interface ReaderInfo {
   id: string;

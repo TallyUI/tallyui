@@ -109,6 +109,8 @@ export async function collectTerminalLeg(input: CollectTerminalLegInput): Promis
 
 function applyCollectResult(result: TerminalLegResult, collect: CollectResult, sale: TerminalLegSale, method: PaymentMethodDescriptor, legId: string, legAmount: number): TerminalLegResult {
   result.collect = collect;
+  const intent = collect.providerRefs?.paymentIntentId;
+  if ((collect.outcome === 'captured' || collect.outcome === 'authorized') && method.capture.mode === 'server' && typeof intent === 'string') sale.setTenderIntent?.(legId, intent);
   if (collect.amountMinor != null && (!Number.isSafeInteger(collect.amountMinor) || collect.amountMinor < 0)) {
     return { ...result, outcome: 'unrecorded', failureReason: 'invalid_amount' };
   }
@@ -118,8 +120,6 @@ function applyCollectResult(result: TerminalLegResult, collect: CollectResult, s
     result.outcome = 'voided';
   } else if (collect.outcome === 'captured' || collect.outcome === 'authorized') {
     result.outcome = 'unrecorded';
-    const intent = collect.providerRefs?.paymentIntentId;
-    if (method.capture.mode === 'server' && typeof intent === 'string') sale.setTenderIntent?.(legId, intent);
     if (typeof collect.amountMinor === 'number' && collect.amountMinor !== legAmount) {
       const recorded = sale.markPartialTender(legId, { chargedMinor: collect.amountMinor, status: collect.outcome, providerRefs: collect.providerRefs,
         ...(typeof collect.providerRefs.reference === 'string' ? { reference: collect.providerRefs.reference } : {}) });

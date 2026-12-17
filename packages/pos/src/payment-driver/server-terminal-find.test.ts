@@ -1,7 +1,7 @@
 import { paymentMethodOf, type ServerTerminalClient } from '@tallyui/core';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { uuidv7 } from '../pos-order/uuidv7';
-import { settleTerminalLeg } from './collect-terminal-leg';
+import { collectTerminalLeg, settleTerminalLeg } from './collect-terminal-leg';
 import { PaymentStateUnknownError } from './payment-state-unknown';
 import { createServerTerminalDriver } from './server-terminal-driver';
 
@@ -150,4 +150,18 @@ it('F18: collect reports the server amount from an authorized status answer', as
   client.status.mockResolvedValue({ ...authorized, amountMinor: 1300 });
   await expect(driver.collect({ ...input, method, handoff: null, tipEligibleMinor: null })).resolves.toMatchObject({ outcome: 'captured', amountMinor: 1300 });
   expect(client.find).not.toHaveBeenCalled();
+});
+
+it('D1: declares lookup only when the client has find', () => {
+  expect(driver.capabilities.lookup).toBe(true);
+  const { collect, status, cancel } = client;
+  expect(createServerTerminalDriver({ provider, client: { collect, status, cancel } }).capabilities).not.toHaveProperty('lookup');
+});
+
+it('D2: records the server intent even when the capture amount is invalid', async () => {
+  sale.addTender.mockReturnValue('leg id');
+  const collect = vi.fn<typeof driver.collect>().mockResolvedValue({ outcome: 'captured', amountMinor: -1, providerRefs: { paymentIntentId: 'pi_5' }, receipt: {}, transport: 'network' });
+  const reply = await collectTerminalLeg({ ...input, driver: { ...driver, collect }, sale, method });
+  expect(sale.setTenderIntent).toHaveBeenCalledExactlyOnceWith('leg id', 'pi_5');
+  expect(reply.failureReason).toBe('invalid_amount');
 });

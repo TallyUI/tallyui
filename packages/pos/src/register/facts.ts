@@ -19,6 +19,7 @@
  * TallyUI addition (U3 (b)): `sale-restored` records the outcome for a live draft found after restart.
  * TallyUI addition (U3 (c)): 'restart-leg-released' records a cashier releasing a restored card payment the till could not check, written before the leg is voided.
  * 'restart-leg-reversed-after-close' records a declined re-check before voiding a card payment counted on a closed session.
+ * 'restart-leg-amount-changed' records the till and store amounts before changing a restored payment.
  */
 import { createLogger } from '../logging';
 import { mintUuid } from './register-document';
@@ -45,7 +46,8 @@ export type RegisterFact =
   | (Human & { kind: 'variance-over-threshold'; variance: number; threshold: number | undefined })
   | (Pair & { kind: 'sale-autosave-failed'; orderId: string; error: string })
   | (Pair & { kind: 'sale-restored'; orderId: string; outcome: 'restored' | 'unfinished' | 'stored' })
-  | (Pair & { kind: 'restart-leg-released'; orderId: string; legId: string; amountMinor: number; currency: string; legSessionId: string | undefined; actor: Actor })
+  | (Pair & { kind: 'restart-leg-amount-changed'; orderId: string; legId: string; oldAmountMinor: number; serverAmountMinor: number; currency: string; legSessionId: string | undefined; actor: Actor })
+  | (Pair & { kind: 'restart-leg-released'; orderId: string; legId: string; amountMinor: number; currency: string; legSessionId: string | undefined; actor: Actor; legStatus?: 'captured'; tillAmountMinor?: number; serverAmountMinor?: number; paymentIntentId?: string })
   | (Pair & { kind: 'restart-leg-reversed-after-close'; orderId: string; legId: string; amountMinor: number; currency: string; legSessionId: string; actor: Actor })
   | (Pair & { kind: 'late-sale'; orderId: string; actor?: Actor });
 
@@ -87,9 +89,15 @@ export function recordRegisterFact(fact: RegisterFact): void {
       const { orderId, legId, amountMinor, currency, legSessionId } = fact;
       return emit('Card payment counted on a closed session was declined on re-check', 'register.restart-leg-reversed-after-close', { orderId, legId, amountMinor, currency, legSessionId }, 'warn');
     }
+    case 'restart-leg-amount-changed': {
+      const { orderId, legId, oldAmountMinor, serverAmountMinor, currency, legSessionId } = fact;
+      return emit('Card payment amount changed to the store amount after restart', 'register.restart-leg-amount-changed', { orderId, legId, oldAmountMinor, serverAmountMinor, currency, legSessionId }, 'warn');
+    }
     case 'restart-leg-released': {
-      const { orderId, legId, amountMinor, currency, legSessionId } = fact;
-      return emit('Unchecked card payment released after restart', 'register.restart-leg-released', { orderId, legId, amountMinor, currency, legSessionId }, 'warn');
+      const { orderId, legId, amountMinor, currency, legSessionId, legStatus, tillAmountMinor, serverAmountMinor, paymentIntentId } = fact;
+      return emit('Unchecked card payment released after restart', 'register.restart-leg-released', { orderId, legId, amountMinor, currency, legSessionId,
+        ...(legStatus !== undefined && { legStatus }), ...(tillAmountMinor !== undefined && { tillAmountMinor }),
+        ...(serverAmountMinor !== undefined && { serverAmountMinor }), ...(paymentIntentId !== undefined && { paymentIntentId }) }, 'warn');
     }
     case 'sale-restored':
       return emit('Sale restored after restart', 'register.sale-restored', { orderId: fact.orderId, outcome: fact.outcome });

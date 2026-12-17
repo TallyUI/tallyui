@@ -212,6 +212,20 @@ function freezeTaxExemptReason(reason: Order['taxExemptReason']): PosOrder['taxE
   return { text, ...(certificateId ? { certificateId } : {}) };
 }
 
+function changeParts(order: Order) {
+  const reopened = order.storeOrder !== undefined;
+  const lockedMinor = order.payments.reduce((sum, p) => sum + (p.locked ? p.amountMinor : 0), 0);
+  const heldByStore = reopened && lockedMinor >= order.totalMinor;
+  const payBack = order.reopenedFor === 'unknown_variant' && !order.storeOrder && !order.afterClose && order.paidMinor > order.totalMinor;
+  const change = heldByStore || payBack ? 0 : order.paidMinor - order.totalMinor;
+  const cash = order.payments.reduce((sum, p) => sum + (p.method === 'cash' && !p.locked && p.tenderedMinor === undefined ? p.amountMinor : 0), 0);
+  return { reopened, lockedMinor, heldByStore, payBack, change, cash };
+}
+export function changeOverCash(order: Order): number {
+  const { change, cash } = changeParts(order);
+  return Math.max(0, change - cash);
+}
+
 /**
  * Turns a fully paid builder Order into a pending PosOrder without mutating it. The PosOrder holds the sent form,
  * frozen: line names are cut to ORDER_NAME_MAX and v3 discount labels to PAYLOAD_STRING_MAX, both with NUL stripped (`cutText`), and a
@@ -306,7 +320,7 @@ export function finalizeOrder(order: Order, options: FinalizeOptions = {}): PosO
   }
   // A reopened sale's store ids (ADR-090 D7c5), checked before any id is minted: a dropped or bent id makes the store
   // take a kept line or a captured payment as new. Gate 1 is core's id rule, gate 3 its uniqueness rule.
-  const reopened = order.storeOrder !== undefined;
+  const { reopened, lockedMinor, heldByStore, payBack, change: initialChange, cash } = changeParts(order);
   const storeLineIds = [...order.lineItems, ...(order.fees ?? []), ...(order.shipping ?? [])]
     .flatMap((item) => item.storeLineId !== undefined ? [item.storeLineId] : []);
   const storePaymentIds = order.payments.flatMap((payment) => payment.storePaymentId !== undefined ? [payment.storePaymentId] : []);
@@ -325,14 +339,11 @@ export function finalizeOrder(order: Order, options: FinalizeOptions = {}): PosO
     throw new Error('finalize: a payment the store already holds must be locked, external and carry its store id');
   }
   // Desk Q6: once the store's own legs cover the new total, the sale completes as refund-due and takes nothing here.
-  const lockedMinor = order.payments.reduce((sum, p) => sum + (p.locked ? p.amountMinor : 0), 0);
-  const heldByStore = reopened && lockedMinor >= order.totalMinor;
   if (heldByStore && order.payments.some((p) => !p.locked)) {
     throw new Error('finalize: the store already holds the new total; remove the payments taken here');
   }
   const refundDue = heldByStore ? lockedMinor - order.totalMinor : 0;
   if (order.paidMinor < order.totalMinor) throw new Error('finalize: underpaid');
-  const payBack = order.reopenedFor === 'unknown_variant' && !order.storeOrder && !order.afterClose && order.paidMinor > order.totalMinor;
   let cuts: PayBackCut[] = [];
   if (payBack) {
     const legs = order.payments.filter(countsTowardPaid);
@@ -341,8 +352,7 @@ export function finalizeOrder(order: Order, options: FinalizeOptions = {}): PosO
     if ('refusal' in plan) throw new Error(`finalize: pay-back refused (${plan.refusal})`);
     cuts = plan.cuts;
   }
-  let change = heldByStore || payBack ? 0 : order.paidMinor - order.totalMinor;
-  const cash = order.payments.reduce((sum, p) => sum + (p.method === 'cash' && !p.locked && p.tenderedMinor === undefined ? p.amountMinor : 0), 0);
+  let change = initialChange;
   if (change > cash) throw new Error('finalize: change exceeds cash');
   // Refused before any id is minted, so such a value never reaches the stored order or the outbox.
   // v3 also sends each line discount's id and each tax code (as taxByRate's codes); an id is never clamped.
