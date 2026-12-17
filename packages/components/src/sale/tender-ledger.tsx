@@ -303,7 +303,7 @@ export function TenderLedger({ sale, methods, closing = false, confirmVoid = fal
             disabled={heldDisabled} accessibilityState={{ disabled: heldDisabled }} className="self-start min-h-11 justify-center px-2" onPress={() => (confirmVoid ? setAsking(leg.id) : void (held ? voidHeld(leg) : voidReopenedHold(leg)))}>
             <Text className="text-destructive">{t('pos_checkout.cancel_payment')}</Text>
           </Pressable>
-          {heldErrors[leg.id] !== undefined ? <Text testID={`tender-leg-${leg.id}-held-error`} className="text-sm text-destructive">{releasable(leg) ? t('pos_checkout.server_leg_unknown')
+          {heldErrors[leg.id] !== undefined && heldErrors[leg.id] !== 'restart_lookup_retry' && heldErrors[leg.id] !== 'restart_pending' ? <Text testID={`tender-leg-${leg.id}-held-error`} className="text-sm text-destructive">{releasable(leg) ? t('pos_checkout.server_leg_unknown')
             : heldErrors[leg.id] === 'already_captured' || heldErrors[leg.id] === 'payment_recorded' ? t('pos_checkout.held_void_already_taken')
             : heldErrors[leg.id] === 'declined' ? t('pos_checkout.held_void_declined') : t('pos_checkout.partial_void_failed', { reason: heldErrors[leg.id] })}</Text> : null}
           {releasable(leg) ? <Pressable testID={`tender-leg-${leg.id}-release`} accessibilityRole="button" accessibilityLabel={t('pos_checkout.release_payment')}
