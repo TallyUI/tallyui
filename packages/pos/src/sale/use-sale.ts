@@ -431,6 +431,8 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   const [, bumpRestart] = useState(0);
   // park() and resume() calls in flight, which the register reads as `saving` (#1275).
   const moving = useRef(0);
+  // park()'s guard for in-flight terminal collects on this sale (#2499).
+  const collecting = useRef(0);
   // `moving` mirrored for rendering (#2036).
   const [switching, setSwitching] = useState(false);
   function startMove() { if (moving.current++ === 0) setSwitching(true); }
@@ -1620,7 +1622,9 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     },
     /** collectTerminalLeg on this sale, in the sale's currency: records the pending leg, asks the reader, applies the outcome. Call it from a press, never an effect. */
     collectTerminalLeg(input: Omit<CollectTerminalLegInput, 'sale' | 'currency'>): Promise<TerminalLegResult> {
-      return collectTerminalLegOf({ ...input, sale: { ...result, beforeCollect }, currency: builderNow.current.getSnapshot().currency });
+      collecting.current++;
+      return collectTerminalLegOf({ ...input, sale: { ...result, beforeCollect }, currency: builderNow.current.getSnapshot().currency })
+        .finally(() => { collecting.current--; });
     },
     /** Check payment and restore lookup read the held leg with the driver and apply the answer only while that restored leg is still held. */
     async settleTerminalLeg(input: Omit<SettleTerminalLegInput, 'sale' | 'currency' | 'leg'> & { legId: string }): Promise<TerminalLegResult> {
@@ -2101,10 +2105,12 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     /**
      * Parks the cart in `drafts`; resolves to a refusal message, or null once parked.
      * Refused with `REGISTER_CLOSING` while a close for this register is in flight (#1275).
+     * Refuses with 'Finish or cancel the payment before parking the sale' while a terminal collect on this sale is in flight (#2499).
      */
     async park(): Promise<string | null> {
       if (locked()) return SALE_SAVING;
       if (isRegisterClosing(opts.registerId)) return REGISTER_CLOSING;
+      if (collecting.current > 0) return 'Finish or cancel the payment before parking the sale';
       startMove();
       try {
         if (!opts.drafts) throw new Error('useSale: park() needs the drafts option');
