@@ -165,4 +165,43 @@ describe('RecordTabs', () => {
     expect(isHidden(screen.getByText('V'))).toBe(false);
     expect(isHidden(screen.getByTestId('record-tabs-json'))).toBe(true);
   });
+
+  it('(g) draws v2\'s underlined text tabs: a bordered transparent row, the selected tab underlined in primary', () => {
+    render(<RecordTabs json={order} tabs={[{ value: 'view', label: 'View', content: <Text>view body</Text> }]} />);
+    const row = ownClassName(screen.getByRole('tablist')).split(' ');
+    expect(row).toContain('border-b');
+    expect(row).toContain('border-border');
+    expect(row).toContain('bg-transparent');
+    expect(row).not.toContain('bg-muted');
+    expect(row).not.toContain('rounded-md');
+
+    const view = screen.getByTestId('record-tabs-tab-view');
+    const json = screen.getByTestId('record-tabs-tab-json');
+    const viewClasses = ownClassName(view).split(' ');
+    expect(viewClasses).toContain('border-b-2');
+    expect(viewClasses).toContain('border-primary');
+    expect(viewClasses).toContain('bg-transparent');
+    expect(viewClasses).not.toContain('bg-background');
+    expect(viewClasses).not.toContain('shadow-sm');
+    expect(viewClasses).not.toContain('border-transparent');
+    expect(ownClassName(json)).toContain('border-transparent');
+    expect(ownClassName(json)).not.toContain('border-primary');
+
+    fireEvent.click(json);
+    const currentClassName = (node: Element) => {
+      type Fiber = { type: unknown; memoizedProps: { className?: string }; return: Fiber; alternate: Fiber };
+      const props = node as unknown as Record<string, unknown>;
+      const field = (prefix: string) => props[Object.keys(node).find(name => name.startsWith(prefix))!];
+      let fiber = field('__reactFiber$') as Fiber;
+      if (fiber.memoizedProps !== field('__reactProps$')) fiber = fiber.alternate;
+      while (typeof fiber.type === 'string') fiber = fiber.return;
+      return fiber.memoizedProps.className;
+    };
+    const selectedJson = currentClassName(json);
+    const inactiveView = currentClassName(view);
+    expect(selectedJson).toContain('border-primary');
+    expect(selectedJson).not.toContain('border-transparent');
+    expect(inactiveView).toContain('border-transparent');
+    expect(inactiveView).not.toContain('border-primary');
+  });
 });
