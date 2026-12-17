@@ -942,7 +942,9 @@ an "added to cart" toast slides in.
 
 **v2:** the source shows lines that can be swiped, peeked with a spring and
 flown off on removal (`pos/cart/cells/line-strip.tsx:177-261`, reduce-motion
-aware). Open-order tabs fade in and out (`pos/cart/tabs.tsx:127, 446`).
+aware). Open-order tabs themselves do not animate: the only tab motion is the
+"+" cell widening to "New" with its label fading (`pos/cart/tabs.tsx:127,
+446-451`), already matched in `OpenSaleTabs` (re-read 17 Dec).
 
 | App | Status | Kind | Fix in | What differs |
 |---|---|---|---|---|
