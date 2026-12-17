@@ -568,10 +568,15 @@ collects the rest with another leg.
   (`PARTIAL_UNRESOLVED`: void or refund what the reader took first), and
   that refusal stays (front desk ruling, 16 Dec). A sale holding a payment
   leg is autosaved as a live draft (#1357, U3 b): after a restart the newest
-  same-session, same-register draft holding only till legs comes back into
-  the cart, and any other (an earlier session's, or one holding a card
-  terminal leg) is listed as an unfinished parked sale. Restoring a terminal
-  leg, held unknown until the server re-read settles it, is U3 (c).
+  same-session, same-register draft holding only till legs and whole server
+  card legs comes back into the cart, and any other (an earlier session's,
+  one holding a device card leg, or one holding a partial server leg) is
+  listed as an unfinished parked sale (U3 c). A restored captured server leg
+  stays counted and blocks completion until one re-read confirms or voids
+  it. A restored pending leg with no payment intent counts nothing, has no
+  local void, and is released only after the cashier confirms that the
+  store's payments show no charge, with a register fact written first (front
+  desk rulings, 17 Dec). Checking that leg by clientPaymentId is #2466.
 
 ## Split payment
 

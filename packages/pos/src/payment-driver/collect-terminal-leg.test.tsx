@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { act, cleanup, renderHook } from '@testing-library/react';
-import { paymentMethodOf, type PaymentMethodDescriptor } from '@tallyui/core';
+import { paymentMethodOf, type PaymentMethodDescriptor, type ServerTerminalAnswer } from '@tallyui/core';
 import { wooProductTraits as traits } from '@tallyui/connector-woocommerce';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { catalogueEntries } from '../sale/catalogue';
@@ -8,8 +8,9 @@ import { PARTIAL_UNRESOLVED, PAYMENT_IN_MOTION, useSale } from '../sale/use-sale
 import { TaxProvider } from '../tax';
 import { capturedMinor, inMotionMinor } from '../tender/payment-legs';
 import { heldUnitsByLine } from '../tender/split-units';
-import { collectTerminalLeg, type TerminalLegResult, type TerminalLegSale } from './collect-terminal-leg';
+import { BEFORE_COLLECT_WAIT_MS, collectTerminalLeg, type TerminalLegResult, type TerminalLegSale } from './collect-terminal-leg';
 import { PaymentStateUnknownError } from './payment-state-unknown';
+import { createServerTerminalDriver } from './server-terminal-driver';
 import { createSimulatedDriver, SIMULATED_TIMING, type SimulatedReaderId } from './simulated-driver';
 import type { CollectResult, PaymentDriver } from './types';
 
@@ -97,10 +98,97 @@ function liveSale(quantity = 1) {
 
 afterEach(cleanup);
 
+describe('terminal collect write-ahead', () => {
+  it('R7: waits for the recorded leg’s write-ahead, then clears its timer and collects', async () => {
+    vi.useFakeTimers();
+    try {
+      let finish!: () => void;
+      const beforeCollect = vi.fn(() => new Promise<void>(resolve => { finish = resolve; }));
+      const sale = { ...fakeSale(), beforeCollect };
+      const collect = vi.fn(async () => authorized);
+      const collecting = collectTerminalLeg({ ...input, sale, driver: stub(collect) });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(beforeCollect.mock.calls).toEqual([['leg-1']]);
+      expect(collect).not.toHaveBeenCalled();
+      finish();
+      expect((await collecting).outcome).toBe('authorized');
+      expect(sale.addTender.mock.invocationCallOrder[0]).toBeLessThan(beforeCollect.mock.invocationCallOrder[0]);
+      expect(sale.tenderAmount.mock.invocationCallOrder[0]).toBeLessThan(beforeCollect.mock.invocationCallOrder[0]);
+      expect(beforeCollect.mock.invocationCallOrder[0]).toBeLessThan(collect.mock.invocationCallOrder[0]);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it.each([
+    ['R8: rejected', () => Promise.reject(new Error('write failed'))],
+    ['R9: throwing', () => { throw new Error('write failed'); }],
+  ] as const)('%s write-ahead does not change collection', async (_label, hook) => {
+    const beforeCollect = vi.fn(hook);
+    const sale = { ...fakeSale(), beforeCollect };
+    const collect = vi.fn(async () => authorized);
+    const baseline = await collectTerminalLeg({ ...input, sale: fakeSale(), driver: stub(async () => authorized) });
+    expect(await collectTerminalLeg({ ...input, sale, driver: stub(collect) })).toEqual(baseline);
+    expect(beforeCollect).toHaveBeenCalledOnce();
+    expect(collect).toHaveBeenCalledOnce();
+  });
+
+  it('R10: waits only up to the write-ahead limit', async () => {
+    vi.useFakeTimers();
+    try {
+      const sale = { ...fakeSale(), beforeCollect: () => new Promise<void>(() => {}) };
+      const collect = vi.fn(async () => authorized);
+      const collecting = collectTerminalLeg({ ...input, sale, driver: stub(collect) });
+      await vi.advanceTimersByTimeAsync(BEFORE_COLLECT_WAIT_MS - 1);
+      expect(collect).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(collect).toHaveBeenCalledOnce();
+      expect((await collecting).outcome).toBe('authorized');
+    } finally { vi.useRealTimers(); }
+  });
+
+  it.each(['addTender', 'tenderAmount'] as const)('R11: skips write-ahead if %s refuses', async refused => {
+    const sale = { ...fakeSale(), beforeCollect: vi.fn() };
+    sale[refused].mockReturnValue(null);
+    const collect = vi.fn(async () => authorized);
+    expect((await collectTerminalLeg({ ...input, sale, driver: stub(collect) })).outcome).toBe('refused');
+    expect(sale.beforeCollect).not.toHaveBeenCalled();
+    expect(collect).not.toHaveBeenCalled();
+  });
+});
+
 describe('server leg id and intent (desk ruling A)', () => {
   const serverMethod = { ...method, capture: { ...method.capture, mode: 'server' } } as PaymentMethodDescriptor;
   const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
   const withIntent = { ...authorized, providerRefs: { paymentIntentId: 'pi_1' } };
+
+  it.each([['R12', serverMethod], ['R13', method]] as const)('%s: forwards intents during server collect only', async (_label, descriptor) => {
+    const sale = { ...fakeSale(), setTenderIntent: vi.fn() };
+    const driver = stub(async ({ onIntent }) => {
+      onIntent?.('pi_9');
+      if (descriptor === serverMethod) expect(sale.setTenderIntent.mock.calls).toEqual([['leg-1', 'pi_9']]);
+      else expect(onIntent).toBeUndefined();
+      return { ...authorized, outcome: 'captured' };
+    });
+    expect((await collectTerminalLeg({ ...input, method: descriptor, sale, driver })).outcome).toBe('captured');
+  });
+
+  it('R14: the pending sale leg holds the intent while the status read is in flight', async () => {
+    const sale = liveSale();
+    let started!: () => void;
+    let finish!: (answer: ServerTerminalAnswer) => void;
+    const polling = new Promise<void>(resolve => { started = resolve; });
+    const pending = { ok: true, paymentIntentId: 'pi_1', state: 'pending' } as const;
+    const client = { collect: async () => pending, cancel: vi.fn(), status: () => new Promise<ServerTerminalAnswer>(resolve => { finish = resolve; started(); }) };
+    const driver = createServerTerminalDriver({ provider: 'simulated', client, pollMs: 0 });
+    await driver.connect!({ id: 'reader', label: 'Reader', transport: 'bluetooth' }, null);
+    const collecting = sale.start(driver, serverMethod);
+    await act(async () => { await polling; });
+    expect(sale.result.current.order.payments).toMatchObject([{ status: 'pending', captureMode: 'server', paymentIntentId: 'pi_1' }]);
+    await act(async () => {
+      finish({ ...pending, state: 'authorized' });
+      expect((await collecting).outcome).toBe('captured');
+    });
+  });
 
   it('N5: authorizes the server leg without recording a NUL intent', async () => {
     const sale = liveSale();

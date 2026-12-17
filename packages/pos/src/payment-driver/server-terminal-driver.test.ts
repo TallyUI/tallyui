@@ -62,6 +62,74 @@ describe('createServerTerminalDriver', () => {
     await driver.connect!(reader, null);
   });
 
+  it('R1: reports a pending intent before polling and not again on authorization', async () => {
+    const onIntent = vi.fn();
+    client.collect.mockResolvedValueOnce(pending);
+    client.status.mockResolvedValueOnce(authorized);
+    expect(await driver.collect({ ...input, onIntent })).toEqual(captured);
+    expect(onIntent.mock.calls).toEqual([['pi_1']]);
+    expect(onIntent.mock.invocationCallOrder[0]).toBeLessThan(client.status.mock.invocationCallOrder[0]);
+  });
+
+  it('R2: reports the intent learned after a thrown collect is retried', async () => {
+    const onIntent = vi.fn();
+    client.collect.mockRejectedValueOnce(offline).mockResolvedValueOnce(pending);
+    client.status.mockResolvedValueOnce(authorized);
+    expect(await driver.collect({ ...input, onIntent })).toEqual(captured);
+    expect(onIntent.mock.calls).toEqual([['pi_1']]);
+    expect(onIntent.mock.invocationCallOrder[0]).toBeGreaterThan(client.collect.mock.invocationCallOrder[1]);
+    expect(onIntent.mock.invocationCallOrder[0]).toBeLessThan(client.status.mock.invocationCallOrder[0]);
+  });
+
+  it('R3: no intent is reported for refusals without one', async () => {
+    const onIntent = vi.fn();
+    client.collect.mockResolvedValueOnce({ ok: false, code: 'reader_busy', retryable: true }).mockResolvedValueOnce({ ok: false, code: 'stripe_refused' });
+    expect(await driver.collect({ ...input, onIntent })).toEqual({ ...declinedResult, providerRefs: {}, failureReason: 'stripe_refused' });
+    expectCalls(collectCall, collectCall);
+    expect(onIntent).not.toHaveBeenCalled();
+  });
+
+  it.each([false, true])('R4: identical calls and result with a throwing callback or none (hook: %s)', async withHook => {
+    const onIntent = vi.fn(() => { throw offline; });
+    client.collect.mockResolvedValueOnce(pending);
+    client.status.mockResolvedValueOnce(authorized);
+    expect(await driver.collect(withHook ? { ...input, onIntent } : input)).toEqual(captured);
+    expectCalls(collectCall, statusCall);
+    expect(onIntent).toHaveBeenCalledTimes(withHook ? 1 : 0);
+  });
+
+  it.each([false, true])('R4c: preserves the declined post-cancel status when reporting a new intent (throws: %s)', async throwsOnNewIntent => {
+    const onIntent = vi.fn((paymentIntentId: string) => {
+      if (throwsOnNewIntent && paymentIntentId === 'pi_2') throw offline;
+    });
+    client.collect.mockResolvedValueOnce(pending);
+    client.status.mockResolvedValueOnce(invalidPayload).mockResolvedValueOnce({ ...declined, paymentIntentId: 'pi_2' });
+    client.cancel.mockResolvedValueOnce(pending);
+    await expect(driver.collect({ ...input, onIntent })).resolves.toStrictEqual({ ...declinedResult, providerRefs: { paymentIntentId: 'pi_2' } });
+    expectCalls(collectCall, statusCall, cancelCall, statusCall);
+    expect(onIntent.mock.calls).toEqual([['pi_1'], ['pi_2']]);
+  });
+
+  it('R5: settle and void do not reuse the collect callback', async () => {
+    const onIntent = vi.fn();
+    client.collect.mockResolvedValueOnce(authorized);
+    expect(await driver.collect({ ...input, onIntent })).toEqual(captured);
+    client.status.mockResolvedValueOnce({ ...authorized, paymentIntentId: 'pi_2' });
+    client.cancel.mockResolvedValueOnce({ ...cancelled, paymentIntentId: 'pi_3' });
+    expect((await driver.settle!(voidInput)).outcome).toBe('captured');
+    expect(await driver.void!(voidInput)).toEqual({ ok: true });
+    expectCalls(collectCall, statusCall, cancelCall);
+    expect(onIntent.mock.calls).toEqual([['pi_1']]);
+  });
+
+  it('R6: reports each distinct intent once even if the first one returns', async () => {
+    const onIntent = vi.fn();
+    client.collect.mockResolvedValueOnce(pending);
+    client.status.mockResolvedValueOnce({ ...pending, paymentIntentId: 'pi_2' }).mockResolvedValueOnce(authorized);
+    expect(await driver.collect({ ...input, onIntent })).toEqual(captured);
+    expect(onIntent.mock.calls).toEqual([['pi_1'], ['pi_2']]);
+  });
+
   it('authorized answer resolves captured with the payment intent', async () => {
     client.collect.mockResolvedValueOnce(authorized);
     expect(await driver.collect(input)).toEqual(captured);

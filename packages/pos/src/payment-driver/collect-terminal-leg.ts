@@ -5,10 +5,14 @@ import type { PaymentTransport } from '../tender/tender-state';
 import { PAYMENT_STATE_UNKNOWN } from './payment-state-unknown';
 import type { CollectResult, PaymentDriver } from './types';
 
+/** The longest a write-ahead may hold up the reader. */
+export const BEFORE_COLLECT_WAIT_MS = 1500;
+
 /** The useSale leg calls collectTerminalLeg needs: pass the live sale object. */
 export interface TerminalLegSale {
   addTender(input: { method: 'external'; methodId?: string; captureMode?: string; amountMinor: number; status: 'pending'; units?: Readonly<Record<string, number>> }): string | null;
   tenderAmount(paymentId: string): number | null;
+  beforeCollect?(legId: string): Promise<void> | void;
   markPartialTender(paymentId: string, partial: NonNullable<Payment['partial']>): boolean;
   setTenderStatus(paymentId: string, status: 'authorized' | 'captured' | 'failed'): boolean;
   setTenderIntent?(paymentId: string, paymentIntentId: string): boolean;
@@ -72,9 +76,19 @@ export async function collectTerminalLeg(input: CollectTerminalLegInput): Promis
     if (legAmount === null) return { ...result, outcome: 'refused' };
     result.amountMinor = legAmount;
 
+    if (sale.beforeCollect) {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const timeout = new Promise<void>(resolve => { timer = setTimeout(resolve, BEFORE_COLLECT_WAIT_MS); });
+      await Promise.race([Promise.resolve().then(() => sale.beforeCollect?.(legId)), timeout]).catch(() => undefined);
+      clearTimeout(timer);
+    }
     let collect: CollectResult;
     try {
-      collect = await driver.collect({ legId, amountMinor: legAmount, currency, method, transport, handoff: input.handoff ?? null, tipEligibleMinor: null });
+      collect = await driver.collect({ legId, amountMinor: legAmount, currency, method, transport, handoff: input.handoff ?? null, tipEligibleMinor: null,
+        ...(method.capture.mode === 'server' ? { onIntent(paymentIntentId: string) {
+          try { sale.setTenderIntent?.(legId, paymentIntentId); } catch { return; }
+        } } : {}),
+      });
       if (typeof collect?.outcome !== 'string') throw new Error('invalid collect result');
     } catch (error) {
       const state = unknownState(error);

@@ -12,6 +12,7 @@ import { useT } from '../i18n';
 import { ConfirmDialog } from '../ui/confirm-dialog';
 import { heldTillLeg } from './held-leg';
 import { offeredMethods } from './offered-methods';
+import { legRecordedAt, RestartReleaseDialog } from './restart-release-dialog';
 import { shortTime } from './since-text';
 import { payBackCuts, payBackLine, refundDueMinor, tillChangeMinor } from './till-change';
 import { claimVoid, releaseVoid, warnUnpairedBeforeVoid } from './void-in-flight';
@@ -67,6 +68,7 @@ export function TenderLedger({ sale, methods, closing = false, confirmVoid = fal
   const [askingRefund, setAskingRefund] = useState<string | null>(null);
   /** #1944: the held leg whose release the cashier is confirming after its void answered `unknown_payment`. */
   const [releasing, setReleasing] = useState<string | null>(null);
+  const [restartReleasing, setRestartReleasing] = useState<string | null>(null);
   const [resolving, setResolving] = useState<ReadonlySet<string>>(new Set());
   const [heldBusy, setHeldBusy] = useState<ReadonlySet<string>>(new Set());
   const [heldErrors, setHeldErrors] = useState<Record<string, string | undefined>>({});
@@ -189,6 +191,24 @@ export function TenderLedger({ sale, methods, closing = false, confirmVoid = fal
     } finally { setHeldBusy((ids) => { const next = new Set(ids); next.delete(leg.id); return next; }); }
   };
 
+  const releaseRestart = async (leg: Payment) => {
+    setHeldBusy((ids) => new Set(ids).add(leg.id));
+    try {
+      if (beforeVoid) {
+        if (!claimVoid(order.id, leg.id)) return;
+        setVoiding((ids) => new Set(ids).add(leg.id));
+        try { if (await beforeVoid(leg) === false) return; } catch { return; } finally {
+          releaseVoid(order.id, leg.id);
+          setVoiding((ids) => { const next = new Set(ids); next.delete(leg.id); return next; });
+        }
+      }
+      const released = sale.releaseUncheckedLeg(leg.id, { noChargeFound: true });
+      try { afterVoid?.(leg, released); } catch { /* the host reports its own error */ }
+    } finally { setHeldBusy((ids) => { const next = new Set(ids); next.delete(leg.id); return next; }); }
+  };
+
+  const restartLeg = order.payments.find((leg) => leg.id === restartReleasing && sale.restartLegs.unknown.includes(leg.id));
+  const recordedAt = restartLeg ? legRecordedAt(restartLeg.id) : undefined;
   const legs = <View testID="tender-ledger" className="gap-1">
     {order.payments.length === 0 ? <Text className="text-muted-foreground">{t('pos_checkout.no_payments_yet')}</Text> : order.payments.map((leg) => {
       const status = legStatus(leg);
@@ -196,7 +216,10 @@ export function TenderLedger({ sale, methods, closing = false, confirmVoid = fal
       const note = legNote?.(leg);
       const descriptor = descriptorOf(leg);
       const inFlight = taking || voiding.has(leg.id);
-      const held = isHeld(leg), provider = held ? heldDriver(leg) : undefined;
+      const restartUnknown = !taking && sale.restartLegs.unknown.includes(leg.id);
+      const restartRecheck = !taking && sale.restartLegs.recheck.includes(leg.id);
+      const held = isHeld(leg) && !restartUnknown, provider = held ? heldDriver(leg) : undefined;
+      const check = restartRecheck ? heldDriver(leg) : undefined;
       const heldDisabled = heldBusy.has(leg.id) || voiding.has(leg.id);
       const { partial } = leg;
       const taken = partial ? money(partial.chargedMinor) : '';
@@ -239,6 +262,25 @@ export function TenderLedger({ sale, methods, closing = false, confirmVoid = fal
               ? t('pos_checkout.partial_void_failed', { reason: result.reason! }) : result.outcome === 'unrecorded' ? t('pos_checkout.partial_void_unrecorded', { taken }) : t('pos_checkout.partial_refused')}</Text> : null}
           </> : null}
         </> : null}
+        {restartUnknown ? <>
+          <Text testID={`tender-leg-${leg.id}-restart-unknown`}>{t('pos_checkout.restart_unknown_note')}</Text>
+          <Pressable testID={`tender-leg-${leg.id}-restart-release`} accessibilityRole="button" accessibilityLabel={t('pos_checkout.release_payment')}
+            disabled={heldDisabled} accessibilityState={{ disabled: heldDisabled }} className="self-start min-h-11 justify-center px-2" onPress={() => setRestartReleasing(leg.id)}>
+            <Text className="text-destructive">{t('pos_checkout.release_payment')}</Text></Pressable>
+        </> : null}
+        {restartRecheck ? <>
+          <Text testID={`tender-leg-${leg.id}-restart-recheck`}>{t('pos_checkout.restart_recheck_note')}</Text>
+          {typeof check?.driver.settle === 'function' ? <Pressable testID={`tender-leg-${leg.id}-restart-check`} accessibilityRole="button" accessibilityLabel={t('pos_checkout.check_payment')}
+            disabled={heldDisabled} accessibilityState={{ disabled: heldDisabled }} className="self-start min-h-11 justify-center px-2" onPress={async () => {
+              setHeldErrors((errors) => ({ ...errors, [leg.id]: undefined }));
+              setHeldBusy((ids) => new Set(ids).add(leg.id));
+              try {
+                const reply = await sale.settleTerminalLeg({ driver: check.driver, method: check.descriptor, legId: leg.id, transport: check.driver.status$.get().reader?.transport ?? 'network' });
+                if (reply.outcome === 'held' && reply.failureReason !== 'saving' && reply.failureReason !== 'register_closing') setHeldErrors((errors) => ({ ...errors, [leg.id]: 'restart_pending' }));
+              } finally { setHeldBusy((ids) => { const next = new Set(ids); next.delete(leg.id); return next; }); }
+            }}><Text>{t('pos_checkout.check_payment')}</Text></Pressable> : null}
+          {heldErrors[leg.id] === 'restart_pending' ? <Text testID={`tender-leg-${leg.id}-restart-recheck-error`} className="text-sm text-destructive">{t('pos_checkout.restart_recheck_pending')}</Text> : null}
+        </> : null}
         {held ? <>
           {!releasable(leg) ? <Text testID={`tender-leg-${leg.id}-unknown`}>{t('pos_checkout.server_leg_unknown')}</Text> : null}
           {leg.paymentIntentId && typeof provider?.driver.settle === 'function' ? <Pressable testID={`tender-leg-${leg.id}-check`} accessibilityRole="button" accessibilityLabel={t('pos_checkout.check_payment')}
@@ -264,7 +306,7 @@ export function TenderLedger({ sale, methods, closing = false, confirmVoid = fal
             <Text className="text-destructive">{t('pos_checkout.release_payment')}</Text>
           </Pressable> : null}
         </> : null}
-        {!partial && descriptor && canVoidLeg(leg, descriptor) && !heldTillLeg(order, leg) ? <Pressable testID={`tender-leg-${leg.id}-void`} accessibilityRole="button" accessibilityLabel={t('pos_checkout.cancel_payment')}
+        {!partial && descriptor && canVoidLeg(leg, descriptor) && !heldTillLeg(order, leg) && !restartUnknown ? <Pressable testID={`tender-leg-${leg.id}-void`} accessibilityRole="button" accessibilityLabel={t('pos_checkout.cancel_payment')}
           disabled={inFlight} accessibilityState={{ disabled: inFlight }}
           onPress={() => (confirmVoid ? setAsking(leg.id) : void cancel(leg))} className="self-start min-h-11 justify-center px-2">
           <Text className="text-destructive">{t('pos_checkout.cancel_payment')}</Text>
@@ -284,6 +326,8 @@ export function TenderLedger({ sale, methods, closing = false, confirmVoid = fal
       description={t('pos_checkout.release_payment_note', { intent: releaseLeg.paymentIntentId })} confirmLabel={t('pos_checkout.release_payment')}
       open={!taking && releasable(releaseLeg)} onOpenChange={(open) => { if (!open) setReleasing(null); }}
       onConfirm={() => { if (releasable(releaseLeg)) void (isReopenedHold(releaseLeg) ? releaseReopened(releaseLeg) : cancel(releaseLeg)); }} /> : null}
+    {restartLeg && !taking ? <RestartReleaseDialog amount={money(restartLeg.amountMinor)} time={recordedAt ? shortTime(recordedAt) : undefined}
+      onCancel={() => setRestartReleasing(null)} onRelease={() => { setRestartReleasing(null); void releaseRestart(restartLeg); }} /> : null}
     {refund && askingRefund !== null ? <ConfirmDialog testID="tender-leg-partial-refund-dialog" tone="default" title={t('pos_checkout.partial_refund_question')}
       description={t('pos_checkout.partial_refund_note')} open={!taking} onOpenChange={(open) => { if (!open) setAskingRefund(null); }}
       confirmLabel={refund.reference ? t('pos_checkout.partial_refund_confirm', { taken: money(refund.chargedMinor), reference: refund.reference }) : t('pos_checkout.partial_refund_confirm_noref', { taken: money(refund.chargedMinor) })}

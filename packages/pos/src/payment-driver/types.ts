@@ -28,6 +28,8 @@ export type DriverAvailability =
   | { available: true }
   | { available: false; reason: 'web' | 'permission' | 'bluetooth_off' | 'not_logged_in' | 'unsupported' };
 export interface CollectInput {
+  /** Reports each distinct payment intent as the driver learns it during collection. */
+  onIntent?(paymentIntentId: string): void;
   /** The payment leg's id; a driver may use it to make its provider reference. */
   legId: string;
   /** The leg's amount in minor units of `currency`. */

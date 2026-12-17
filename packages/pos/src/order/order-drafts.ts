@@ -58,6 +58,7 @@ export const PARKED_SALE_DISCARDED = 'That parked sale was discarded';
 
 /** U3 (b): the autosave record on a live sale's draft, a top-level `live` key of its `data` JSON (as T10's `parkedBy`). */
 export interface LiveRecord { sessionId: string; registerId?: string; at: string }
+export type RestartLegs = { recheck: readonly string[]; unknown: readonly string[] };
 /** U3 (b): a live draft demoted to a parked sale (an unfinished sale from an earlier session), a top-level `unfinished` key. */
 export interface UnfinishedRecord { sessionId: string; at: string }
 export function liveRecord(data: unknown): LiveRecord | undefined {
@@ -188,11 +189,12 @@ export function parkedCashRoundings(data: unknown): CashRounding[] {
 }
 
 /** T10: `options.parkedBy` (a non-empty `cashierRef`) is stamped as a top-level key of the `data` JSON, never a schema property. */
-export async function writeOrderDraft(drafts: RxCollection, snapshot: Order, parts?: readonly CashRoundingPart[], options?: { parkedBy?: string; live?: LiveRecord }): Promise<string> {
+export async function writeOrderDraft(drafts: RxCollection, snapshot: Order, parts?: readonly CashRoundingPart[], options?: { parkedBy?: string; live?: LiveRecord; restart?: RestartLegs }): Promise<string> {
   const saved = parts?.length ? { ...snapshot, cashRoundingParts: parts } : snapshot;
   await drafts.upsert({
     id: snapshot.id,
-    data: JSON.stringify({ ...saved, ...(options?.parkedBy ? { parkedBy: options.parkedBy } : {}), ...(options?.live ? { live: options.live } : {}) }),
+    data: JSON.stringify({ ...saved, ...(options?.parkedBy ? { parkedBy: options.parkedBy } : {}), ...(options?.live ? { live: options.live } : {}),
+      ...(options?.restart?.recheck.length || options?.restart?.unknown.length ? { restart: options.restart } : {}) }),
     customerName: snapshot.customer?.name ?? '',
     itemCount: snapshot.lineItems.length,
     total: snapshot.totalMinor,

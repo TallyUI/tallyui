@@ -116,6 +116,7 @@ export function Cart({ sale, taxLabel, taxDisplay = 'itemized', canEditPrice = f
   const t = useT();
   const rowLabel = taxLabel ?? ((ratePpm: number) => t('pos_cart.tax_rate_label', { rate: ratePpm / 10000 }));
   const { order } = sale;
+  const formatMoney = useFormatMoney();
   const unavailableKey = { remove: 'pos_cart.line_unavailable', discard: 'pos_cart.line_unavailable_discard', cancel_payment: 'pos_cart.line_unavailable_cancel' }[goneLineWayOut(order) ?? 'remove'];
   const [noteOpen, setNoteOpen] = useState(false);
   const [taxExemptRefused, setTaxExemptRefused] = useState(false);
@@ -276,6 +277,10 @@ export function Cart({ sale, taxLabel, taxDisplay = 'itemized', canEditPrice = f
     {sale.restored ? <Notice tone="info" testID="cart-restored" title={t('pos_cart.restored_title')}
       actions={[{ label: t('pos_cart.restored_dismiss'), onPress: () => sale.dismissRestored(), testID: 'cart-restored-dismiss' }]}>
       <Text>{t('pos_cart.restored_body')}</Text>
+    </Notice> : null}
+    {sale.restartLegs.unknown.length || sale.restartLegs.recheck.length ? <Notice tone="warning" testID="cart-restart-legs" title={t('pos_cart.restart_title')}>
+      {order.payments.filter((leg) => sale.restartLegs.unknown.includes(leg.id)).map((leg) => <Text key={leg.id} testID={`cart-restart-unknown-${leg.id}`}>{t('pos_cart.restart_unknown_line', { amount: formatMoney({ amount: leg.amountMinor, currency: order.currency }) ?? '' })}</Text>)}
+      {order.payments.filter((leg) => sale.restartLegs.recheck.includes(leg.id)).map((leg) => <Text key={leg.id} testID={`cart-restart-recheck-${leg.id}`}>{t('pos_cart.restart_recheck_line', { amount: formatMoney({ amount: leg.amountMinor, currency: order.currency }) ?? '' })}</Text>)}
     </Notice> : null}
     {empty ? null : <CartColumnHeads showPrice={showPrice} columns={columns} picking={picker !== undefined} />}
     <CartLineStripGroup>
