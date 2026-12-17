@@ -186,6 +186,14 @@ export async function takeOverSession({ commands, sessions, sessionId, now, regi
     const [session] = await readFresh(sessions, { selector: { id: sessionId } });
     const row = await commands.findOne(`session.open:${sessionId}`).exec();
     if (session?.status !== 'conflict' || !row) throw new RegisterSessionRequiredError();
+    // #2494, ADR-078 decision 9: a half-done abandon is finished, never taken over.
+    if (row.syncStatus === 'rejected') {
+      const rejected = await readFresh(commands, { selector: { 'payload.sessionId': sessionId, syncStatus: 'rejected' } });
+      if (rejected.some((command) => command.error?.code === 'register_session_abandoned')) {
+        await finishAbandon({ commands, sessions, sessionId, now });
+        throw new RegisterSessionRequiredError();
+      }
+    }
     await row.incrementalModify((doc) => {
       if (doc.syncStatus !== 'rejected' || doc.error?.code !== 'register_session_already_open'
         || typeof doc.error.data?.sessionId !== 'string') throw new RegisterSessionRequiredError();
