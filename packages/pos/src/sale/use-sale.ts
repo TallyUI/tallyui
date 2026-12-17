@@ -10,7 +10,7 @@ import { saleAddresses, sameAddresses } from '../order/sale-addresses';
 import { STORE_ORDER_REBUILD_REFUSALS } from '../order/from-store-order';
 import { isLiveLeg } from '../order/order-builder';
 import { isValidQuantity } from '../order/quantity';
-import { discardedRecord, PARKED_SALE_DISCARDED, sessionTakenLegs } from '../order/order-drafts';
+import { discardedRecord, liveRecord, PARKED_SALE_DISCARDED, sessionTakenLegs } from '../order/order-drafts';
 import { hasUnresolvedPartial, type CashRounding, type Payment } from '../order/types';
 import { cleanTaxIds, TAX_IDS_INVALID } from '../order/tax-ids';
 import { patchSale } from '../order/tax-exempt';
@@ -248,6 +248,12 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   defaultCustomer?: CustomerSummary | null;
   /** Where `park()` keeps parked carts; create it with `orderDraftSchema` */
   drafts?: RxCollection;
+  /**
+   * U3 (b): while the live sale holds a payment leg, keep it in `drafts` under its own id, stamped `live` (never listed as
+   * parked), so a reload can restore it. On by default when `drafts` is given and a session is in force; `false` turns it off.
+   * A write that fails never stops the sale: it logs a `sale-autosave-failed` register fact once per sale.
+   */
+  autosave?: boolean;
   /** #1895: the till's pos_orders. discardAndPayBack() records the pay-back on the refused original here; without it, it refuses DISCARD_PAY_BACK_FAILED. */
   orders?: RxCollection<PosOrder>;
   /**
@@ -448,6 +454,26 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   const repricing = useRef<Promise<string | null> | null>(null);
   const [couponsRepricing, setCouponsRepricing] = useState(false);
   const generation = useRef(0);
+  const autosaves = useRef<Promise<void>>(Promise.resolve());
+  const liveDraftId = useRef<string>(undefined);
+  const lastFailure = useRef<string>(undefined);
+  function queueAutosave(orderId: string, sessionId: string | undefined, job: () => Promise<void>) {
+    autosaves.current = autosaves.current.then(job).catch((error: unknown) => {
+      if (lastFailure.current === orderId) return;
+      lastFailure.current = orderId;
+      try {
+        recordRegisterFact({ kind: 'sale-autosave-failed', orderId, sessionId, registerId: opts.registerId, error: error instanceof Error ? error.message : String(error) });
+      } catch { /* A failing sink must not stop later autosaves. */ }
+    });
+  }
+  function clearLiveDraft() {
+    const id = liveDraftId.current, drafts = opts.drafts;
+    liveDraftId.current = undefined;
+    if (id && drafts) queueAutosave(id, legSessionId(), async () => {
+      const doc = await drafts.findOne(id).exec();
+      if (doc && liveRecord(doc.toJSON().data)) await doc.remove();
+    });
+  }
   // #1095: a removal from an older epoch is stale; bumped by every resetSale (new sale, park, resume, switch, receipt exit)
   // and every accepted customer change (setCustomer, setAddresses, setTaxIds).
   const removalEpoch = useRef(0);
@@ -515,6 +541,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       if (inFlight.current) checkStored(pending.current);
       return setError(SALE_SAVING);
     }
+    clearLiveDraft();
     confirm(null); pending.current = null;
     inFlight.current = null;
     tenderSession.current = null;
@@ -811,6 +838,22 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   /** The session this tender is pinned to, as complete() stamps the order (S3). */
   const legSessionId = () => (tenderSession.current?.session ?? opts.session)?.id;
 
+  useEffect(() => {
+    const drafts = opts.drafts;
+    if (!drafts || opts.autosave === false || stageNow.current.kind === 'receipt' || busy() || moving.current > 0) return;
+    const snapshot = builderNow.current.getSnapshot(), sessionId = legSessionId();
+    if (!snapshot.payments.length || !sessionId) {
+      if (liveDraftId.current === snapshot.id) clearLiveDraft();
+      return;
+    }
+    liveDraftId.current = snapshot.id;
+    const queuedGeneration = generation.current, parts = builderNow.current.getCashRoundingParts();
+    queueAutosave(snapshot.id, sessionId, async () => {
+      if (generation.current !== queuedGeneration || moving.current > 0) return;
+      await writeOrderDraft(drafts, snapshot, parts, { live: { sessionId, registerId: opts.registerId, at: new Date().toISOString() } });
+    });
+  }, [order, stage, saving, switching]);
+
   function begin(method: 'cash' | 'external', options?: { session?: { id: string; sessions: RegisterSessionCollection } }) {
     if (stageNow.current.kind === 'receipt') return setError(SALE_FINISHED); // a tender gate that answers after complete()
     if (locked()) return;
@@ -831,6 +874,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   async function writeParked(drafts: NonNullable<typeof opts.drafts>, snapshot: Order): Promise<string | null> {
     const stale = keptCodes() && !snapshot.coupons?.length;
     if (stale && liveLeg()) return COUPONS_REPRICING; // a parked live leg would be re-priced on resume (as main refuses)
+    await autosaves.current;
     return writeOrderDraft(drafts, stale ? patchSale(snapshot, { coupons: keptCoupons.current, couponPricesStale: true }) : snapshot, builderNow.current.getCashRoundingParts(), { parkedBy: opts.cashierRef }).then(() => null);
   }
   function payBackDraft() {
@@ -1806,18 +1850,18 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     /**
      * S3: the live sale's legs its session counts now and no stored order counts yet, for `useRegisterSession`'s
      * `liveSale`: captured till legs stamped with a session, not reopened and not counted by an after-close sale's closure
-     * (`sessionTakenLegs`, the rule a parked draft's legs follow). `[]` on the receipt, whose stored order counts them.
+     * (`sessionTakenLegs`, the rule a parked draft's legs follow). `[]` on the receipt.
      * `cashRoundings` are the sale's cash rounding entries on those legs, copied, counted on the Z with them (#1281).
      * `saving` is true while a completion is in flight or pending, including after a failed save, and while a
      * `park()` or `resume()` is in flight.
-     * `saleId` is the live sale's id, the key `useRegisterSession` uses to count the sale once (U3 (a)).
+     * On the receipt there is no `saleId`, so the live draft counts until the finished sale's stored order appears.
      */
-    registerView(): { takenLegs: Payment[]; saving: boolean; cashRoundings: CashRounding[]; saleId: string } {
+    registerView(): { takenLegs: Payment[]; saving: boolean; cashRoundings: CashRounding[]; saleId?: string } {
       const snapshot = builderNow.current.getSnapshot();
       const takenLegs = stageNow.current.kind === 'receipt' ? [] : sessionTakenLegs(snapshot.payments, countedLeg);
       const taken = new Set(takenLegs.map((leg) => leg.id));
       return {
-        saleId: snapshot.id,
+        ...(stageNow.current.kind === 'receipt' ? {} : { saleId: snapshot.id }),
         takenLegs,
         saving: inFlight.current !== null || pending.current !== null || moving.current > 0,
         cashRoundings: (snapshot.cashRoundings ?? []).filter((entry) => taken.has(entry.paymentId)).map((entry) => ({ ...entry })),

@@ -15,6 +15,7 @@
  * TallyUI's own addition (registers c1a): `late-sale`, a sale whose money was taken but whose
  * session refused the stamp (ADR-032 amendment "Late sale"). Its `sessionId` is the session it
  * tried, and its durable subject is the order.
+ * TallyUI addition (U3 (b)): `sale-autosave-failed` warns when a live sale draft could not be updated.
  */
 import { createLogger } from '../logging';
 import { mintUuid } from './register-document';
@@ -39,6 +40,7 @@ export type RegisterFact =
   | (Human & Movement & { kind: 'movement-voided'; voids: string })
   | (Human & { kind: 'approval-granted'; approvedBy: string | null })
   | (Human & { kind: 'variance-over-threshold'; variance: number; threshold: number | undefined })
+  | (Pair & { kind: 'sale-autosave-failed'; orderId: string; error: string })
   | (Pair & { kind: 'late-sale'; orderId: string; actor?: Actor });
 
 /** A human action without its own durable record gets a fresh attempt id; a durable action (a
@@ -62,15 +64,18 @@ function identity(fact: RegisterFact): { operationId: string } {
 export function recordRegisterFact(fact: RegisterFact): void {
   const terminal = identity(fact);
   const pair = { sessionId: fact.sessionId, registerId: fact.registerId };
+  const cashier = 'actor' in fact ? { actor: fact.actor } : undefined;
   const emit = (
     message: string,
     type: string,
     context: Record<string, unknown> = {},
     level: 'info' | 'warn' = 'info',
-  ) => registerFactsLogger[level](message, { actor: fact.actor, terminal, context: { type, ...pair, ...context } },
+  ) => registerFactsLogger[level](message, { ...cashier, terminal, context: { type, ...pair, ...context } },
     // The cashier also rides on the entry itself, so a Logs screen's Actions preset finds it (#656).
-    fact.actor ? { actor: fact.actor } : undefined);
+    cashier);
   switch (fact.kind) {
+    case 'sale-autosave-failed':
+      return emit('Sale autosave failed', 'register.sale-autosave-failed', { orderId: fact.orderId, error: fact.error }, 'warn');
     case 'session-opened':
       return emit('Register session opened', 'register.session-opened', { amount: fact.amount, variance: fact.variance });
     case 'counting-started':
