@@ -471,7 +471,7 @@ it('A9: a reopened sale autosaves only a leg taken here, and clears it when that
   await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
   expect(liveRecord((await draft())?.toJSON().data)).toBeUndefined();
   let newId: string | null = null;
-  act(() => { newId = sale.current.addTender({ method: 'cash', amountMinor: 10 }); });
+  act(() => { newId = sale.current.addTender({ method: 'external', status: 'pending', captureMode: 'manual', amountMinor: 10 }); });
   expect(newId).not.toBeNull();
   await waitFor(async () => {
     const data = (await draft())?.toJSON().data;
