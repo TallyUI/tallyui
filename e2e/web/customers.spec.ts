@@ -8,11 +8,11 @@ let errors: string[] = [];
 const DEMO = readFileSync('apps/demo/app/pos/customers.tsx', 'utf8');
 const TOTAL = (DEMO.slice(DEMO.indexOf('const ROWS'), DEMO.indexOf('];', DEMO.indexOf('const ROWS'))).match(/\['/g) ?? []).length;
 
-// At 1280 wide the list is v2's table. It starts 189 px down, inside the card; under the card is the 26 px count caption.
+// At 1280 wide the list is v2's table. It starts 193 px down, inside the card; under the card is the 34 px count caption.
 // Its 38 px head and ten rows (93 px with a four-line address, 112 px with five) are 1039 px tall. The list loads its next
-// page at once while the rows come within a tenth of its height of filling it (#1881): from 1161 high (a 945 px list) page
-// 2 loads at once. Before its first layout the list draws 57 px rows (570 px for ten), which already ask for page 2 from 734 high (a 518 px list). At 640 the list is 424 px: the
-// first-paint rows overflow it by 146 px and the table by 615 px, both more than 42.4, so 10, 20, 25 come by scrolling.
+// page at once while the rows come within a tenth of its height of filling it (#1881): from 1173 high (a 945 px list) page
+// 2 loads at once. Before its first layout the list draws 57 px rows (570 px for ten), which already ask for page 2 from 746 high (a 518 px list). At 640 the list is 412 px: the
+// first-paint rows overflow it by 158 px and the table by 627 px, both more than 41.2, so 10, 20, 25 come by scrolling.
 // customers-fill.spec.ts covers the rows-fit case at 1300.
 test.use({ viewport: { width: 1280, height: 640 } });
 test.beforeEach(async ({ page }) => {
@@ -63,6 +63,9 @@ test('(E3) the rows sit in a bordered, rounded card in line with the search row,
   const firstName = (await page.getByRole('columnheader', { name: 'First Name' }).boundingBox())!;
   expect(firstName.x - box.x).toBeGreaterThanOrEqual(150);
   expect(firstName.x - box.x).toBeLessThanOrEqual(170);
+  // The avatar column's head is as wide as its cells, so First Name stays over the first row's First Name cell.
+  const firstNameCell = (await page.locator(ROWS).first().locator('[role="cell"]').nth(1).boundingBox())!;
+  expect(Math.abs(firstName.x - firstNameCell.x)).toBeLessThanOrEqual(1);
   const cell = page.locator(ROWS).first().locator('[role="cell"]').first();
   const avatar = (await cell.locator(':scope > :first-child').boundingBox())!;
   expect(avatar.x - box.x).toBeGreaterThanOrEqual(11);
