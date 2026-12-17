@@ -10,8 +10,11 @@ import { DEFAULT_INITIAL_BACKOFF_MS, DEFAULT_MAX_BACKOFF_MS, retryDelay } from '
 import { safeErrorMessage, safeErrorString } from './safe-error';
 import type { CommandTransport, OutboxState } from './types';
 
+/** Local, final refusal written by dropRegisterCommands (#2510): the host gave up on the command; the store never sees it. */
+export const REGISTER_COMMAND_DROPPED = 'register_command_dropped';
+
 /** Final rejections that do not stop their register's ledger (ADR-078): the commands behind them are still sent. */
-export const NON_BLOCKING_REJECTIONS: ReadonlySet<string> = new Set(['register_session_superseded', 'register_session_abandoned']);
+export const NON_BLOCKING_REJECTIONS: ReadonlySet<string> = new Set(['register_session_superseded', 'register_session_abandoned', REGISTER_COMMAND_DROPPED]);
 
 /** Refused approvals (ADR-082 decision 6). Like NON_BLOCKING_REJECTIONS they do not stop their register's ledger,
  * but its next `register.closure.submit` and every command after it wait: the store numbers closures in order. */
@@ -24,7 +27,7 @@ export const CLOSURE_HOLDING_REJECTIONS: ReadonlySet<string> = new Set(['registe
 const REGISTER_NOT_REQUEUEABLE: ReadonlySet<string> = new Set(['register_session_already_open',
   'register_session_closed', 'register_approval_required', 'register_approval_invalid', 'register_closure_exists',
   'register_closure_number_invalid', 'register_session_superseded', 'register_session_abandoned',
-  'register_supersede_forbidden', 'idempotency_mismatch']);
+  'register_supersede_forbidden', 'idempotency_mismatch', REGISTER_COMMAND_DROPPED]);
 /** Whether the register outbox's requeue() resends a rejection with this code. */
 export function isRegisterRequeueable(code: string | undefined): boolean {
   return !REGISTER_NOT_REQUEUEABLE.has(code ?? '');
@@ -305,8 +308,8 @@ export function createRegisterOutbox(options: RegisterOutboxOptions): RegisterOu
       stopped = false;
       watchBackendMissing();
       if (!subscription) subscription = collection.$.subscribe((event) => {
-        if (event.documentData?.syncStatus === 'pending' &&
-          (event.operation === 'INSERT' || event.operation === 'UPDATE')) {
+        if ((event.documentData?.syncStatus === 'pending' && (event.operation === 'INSERT' || event.operation === 'UPDATE')) ||
+          (event.operation === 'UPDATE' && event.documentData?.syncStatus === 'rejected' && event.documentData.error?.code === REGISTER_COMMAND_DROPPED)) {
           insertedDuringRun = true;
           flush().catch(() => {});
         }
