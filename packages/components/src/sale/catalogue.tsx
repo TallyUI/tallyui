@@ -814,14 +814,17 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
           renderExpanded={tableRow?.expand ? variantRows : undefined} variationsButton={tableRow?.variationsButton}
           cartQuantity={(doc) => quantities.get(traits.getId(doc)) ?? 0} />
       ) : drillEntries.length > 0 ? <LevelWrap level onBack={() => setDrillId(null)}>
-        {/* v2 drill-in.tsx:44-68: "Products › name" above the variant tiles; at phone width the Breadcrumb drops the separator. */}
+        {/* v2 drill-in.tsx:45-56 defaults to Products; browse-stage.tsx:362-371 uses the category chain inside a level. */}
         <Breadcrumb testID="products-breadcrumb" phone={phone} autoFocus
-          parents={[{ label: t('pos_products.products_crumb'), testID: 'products-breadcrumb-back', onPress: () => setDrillId(null) }]}
+          parents={level ? [
+            { label: t('common.categories'), testID: 'products-breadcrumb-root', onPress: () => { setDrillId(null); latestBack.current(); } },
+            { label: activeCategory?.name ?? t('pos_products.browse_all_products'), testID: 'products-breadcrumb-back', onPress: () => setDrillId(null) },
+          ] : [{ label: t('pos_products.products_crumb'), testID: 'products-breadcrumb-back', onPress: () => setDrillId(null) }]}
           here={traits.getName(drillEntries[0].product)} />
         <ProductGrid numColumns={gridColumns} showUnsellable
         items={[{ id: 'parent' }, ...drillEntries.map((entry) => ({ id: `variant-${entry.variant.id}`, entry }))]}
         renderItem={({ entry }: { entry?: CatalogueEntry<Doc> }) => entry
-          ? <VariantTile testID={`variation-tile-${entry.variant.id}`} name={traits.getName(entry.product)} chips={chipsOf(entry)}
+          ? <VariantTile doc={entry.product} testID={`variation-tile-${entry.variant.id}`} name={traits.getName(entry.product)} chips={chipsOf(entry)}
             price={variantPriceLabel(entry.variant, currency)} stockStatus={entry.variant.stock.status} onPress={() => select(entry)}
             fields={fields} sku={entry.variant.sku} barcode={entry.variant.barcode}
             inCart={variantQuantities.get(entry.variant.id) ?? 0} />
