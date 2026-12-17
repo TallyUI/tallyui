@@ -45,7 +45,7 @@ export interface RegisterBarProps {
 // the foreground, so the state never reads by colour alone. MIT, WCPOS.
 function PillDot({ label, testID }: { label: string; testID?: string }) {
   return (
-    <View testID={testID} className="shrink flex-row items-center gap-1.5">
+    <View testID={testID} className="shrink-0 flex-row items-center gap-1.5">
       <View aria-hidden className="size-2 shrink-0 rounded-full bg-warning" />
       <Text className="shrink text-sm text-foreground" numberOfLines={1}>{label}</Text>
     </View>
@@ -116,7 +116,7 @@ export function RegisterBar({
           </Text>
         ) : null}
         {pillText && (onPressPill ? (
-          <Pressable testID="register-bar-pill" className="shrink" accessibilityRole="button" accessibilityLabel={pillText} onPress={onPressPill}>
+          <Pressable testID="register-bar-pill" className="shrink-0" accessibilityRole="button" accessibilityLabel={pillText} onPress={onPressPill}>
             <PillDot label={pillText} />
           </Pressable>
         ) : (
