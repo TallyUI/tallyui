@@ -117,7 +117,24 @@ it('PF2 keeps the wide footer row as Void, Close, Print', () => {
 
 it('PF3 puts Print above Close on a phone without actions', () => {
   Object.assign(dimensions, phone);
-  renderSheet({ onPrint: vi.fn() });
-  expect(footerButtons(screen.getByTestId('order-note-footer'))).toEqual(['order-note-print', 'order-note-close']);
+  const onOpenChange = vi.fn();
+  const onPrint = vi.fn();
+  renderSheet({ onPrint, onOpenChange });
+  const footer = screen.getByTestId('order-note-footer');
+  expect(footerButtons(footer)).toEqual(['order-note-print', 'order-note-close']);
   expect(screen.queryByTestId('order-note-actions')).toBeNull();
+  fireEvent.click(within(footer).getByTestId('order-note-close'));
+  expect(onOpenChange).toHaveBeenCalledWith(false);
+  expect(onPrint).not.toHaveBeenCalled();
+});
+
+it('PF4 shows Close then the host actions on a phone with actions but no Print', () => {
+  Object.assign(dimensions, phone);
+  const onOpenChange = vi.fn();
+  renderSheet({ actions, onOpenChange });
+  const footer = screen.getByTestId('order-note-footer');
+  expect(footerButtons(footer)).toEqual(['order-note-close', 'host-void']);
+  expect(screen.queryByTestId('order-note-print')).toBeNull();
+  fireEvent.click(within(footer).getByTestId('order-note-close'));
+  expect(onOpenChange).toHaveBeenCalledWith(false);
 });
