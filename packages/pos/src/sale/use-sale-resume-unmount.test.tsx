@@ -182,7 +182,7 @@ describe('useSale resume draft ownership', () => {
     expect((await db.pos_drafts.findOne(id).exec())?.toJSON()).toEqual(before);
   });
 
-  it('U6 a failed remove keeps a payment taken while the remove was in flight', async () => {
+  it('U6 a failed remove parks the payment taken during removal and clears the cart', async () => {
     const { result } = renderSale();
     const { id, lineItems } = await parkLines(result);
     const entered = gate(), remove = gate();
@@ -199,14 +199,103 @@ describe('useSale resume draft ownership', () => {
     act(() => { expect(result.current.addTender({ method: 'cash', amountMinor: 500 })).not.toBeNull(); });
     remove.release();
     await act(async () => { await expect(resuming).rejects.toBe(disk); });
-    expect(result.current.order.id).toBe(id);
-    expect(result.current.order.lineItems).toEqual(lineItems);
-    expect(result.current.order.payments).toHaveLength(1);
-    expect(result.current.order.payments).toMatchObject([{ method: 'cash', amountMinor: 500 }]);
-    expect(await db.pos_drafts.findOne(id).exec()).not.toBeNull();
-    await act(async () => { expect(await result.current.park()).toBeNull(); });
-    const payments = JSON.parse((await db.pos_drafts.findOne(id).exec()).toJSON().data).payments;
-    expect(payments).toHaveLength(1);
-    expect(payments).toMatchObject([{ amountMinor: 500 }]);
+    expect(result.current.order.id).not.toBe(id);
+    expect(result.current.order.lineItems).toEqual([]);
+    const saved = JSON.parse((await db.pos_drafts.findOne(id).exec()).toJSON().data);
+    expect(saved.lineItems).toEqual(lineItems);
+    expect(saved.payments).toEqual([expect.objectContaining({ method: 'cash', amountMinor: 500 })]);
+  });
+
+  it('U7 puts the lines and new payment back when unmounted during a successful remove', async () => {
+    const { result, unmount } = renderSale();
+    const { id, lineItems } = await parkLines(result);
+    const entered = gate(), remove = gate();
+    wrapRead(undefined, (doc) => {
+      const realRemove = doc.remove.bind(doc);
+      spyRemove(doc).mockImplementation(async () => {
+        entered.release();
+        await remove.wait;
+        return realRemove();
+      });
+    });
+    let resuming!: Promise<string | null>;
+    await act(async () => { resuming = result.current.resume(id); await entered.wait; });
+    act(() => { expect(result.current.addTender({ method: 'cash', amountMinor: 500 })).not.toBeNull(); });
+    unmount();
+    remove.release();
+    await expect(resuming).resolves.toBe(closed);
+    const saved = JSON.parse((await db.pos_drafts.findOne(id).exec()).toJSON().data);
+    expect(saved.lineItems).toEqual(lineItems);
+    expect(saved.payments).toEqual([expect.objectContaining({ method: 'cash', amountMinor: 500 })]);
+  });
+
+  it('U8 saves the new payment when unmounted during a failed remove', async () => {
+    const { result, unmount } = renderSale();
+    const { id } = await parkLines(result);
+    const entered = gate(), remove = gate();
+    const disk = new Error('disk');
+    wrapRead(undefined, (doc) => {
+      spyRemove(doc).mockImplementation(async () => {
+        entered.release();
+        await remove.wait;
+        throw disk;
+      });
+    });
+    let resuming!: Promise<string | null>;
+    await act(async () => { resuming = result.current.resume(id); await entered.wait; });
+    act(() => { expect(result.current.addTender({ method: 'cash', amountMinor: 500 })).not.toBeNull(); });
+    unmount();
+    remove.release();
+    await expect(resuming).rejects.toBe(disk);
+    const saved = JSON.parse((await db.pos_drafts.findOne(id).exec()).toJSON().data);
+    expect(saved.payments).toEqual([expect.objectContaining({ method: 'cash', amountMinor: 500 })]);
+  });
+
+  it('U9 leaves a replacement sale and the original draft alone after a failed remove', async () => {
+    const { result } = renderSale();
+    const { id } = await parkLines(result);
+    const before = (await db.pos_drafts.findOne(id).exec()).toJSON();
+    const entered = gate(), remove = gate();
+    const disk = new Error('disk');
+    wrapRead(undefined, (doc) => {
+      spyRemove(doc).mockImplementation(async () => {
+        entered.release();
+        await remove.wait;
+        throw disk;
+      });
+    });
+    let resuming!: Promise<string | null>;
+    await act(async () => { resuming = result.current.resume(id); await entered.wait; });
+    act(() => { result.current.newSale(); result.current.add(entries[1], traits); });
+    const replacement = result.current.order;
+    expect(replacement.id).not.toBe(id);
+    expect(replacement.lineItems).toHaveLength(1);
+    remove.release();
+    await act(async () => { await expect(resuming).rejects.toBe(disk); });
+    expect(result.current.order).toEqual(replacement);
+    const stored = (await db.pos_drafts.findOne(id).exec()).toJSON();
+    expect(stored).toEqual(before);
+    expect(JSON.parse(stored.data).payments).toEqual([]);
+  });
+
+  it('U10 puts the exact stored draft back when unmounted without changing the held sale', async () => {
+    const { result, unmount } = renderSale();
+    const { id } = await parkLines(result);
+    const before = (await db.pos_drafts.findOne(id).exec()).toJSON();
+    const entered = gate(), remove = gate();
+    wrapRead(undefined, (doc) => {
+      const realRemove = doc.remove.bind(doc);
+      spyRemove(doc).mockImplementation(async () => {
+        entered.release();
+        await remove.wait;
+        return realRemove();
+      });
+    });
+    let resuming!: Promise<string | null>;
+    await act(async () => { resuming = result.current.resume(id); await entered.wait; });
+    unmount();
+    remove.release();
+    await expect(resuming).resolves.toBe(closed);
+    expect((await db.pos_drafts.findOne(id).exec()).toJSON()).toEqual(before);
   });
 });

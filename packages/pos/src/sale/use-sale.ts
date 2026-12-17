@@ -959,6 +959,10 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     await autosaves.current;
     return writeOrderDraft(drafts, stale ? patchSale(snapshot, { coupons: keptCoupons.current, couponPricesStale: true }) : snapshot, builderNow.current.getCashRoundingParts(), { parkedBy: opts.cashierRef, restart: restartLegsOf(snapshot.payments, restart.current, canLookUp) }).then(() => null);
   }
+  function writeHeld(drafts: NonNullable<typeof opts.drafts>, builder: OrderBuilder) {
+    const snapshot = builder.getSnapshot();
+    return writeOrderDraft(drafts, snapshot, builder.getCashRoundingParts(), { parkedBy: opts.cashierRef, restart: restartLegsOf(snapshot.payments, restart.current, canLookUp) });
+  }
   function payBackDraft() {
     const snapshot = builderNow.current.getSnapshot();
     if (snapshot.reopenedFor !== 'unknown_variant') return false;
@@ -2212,13 +2216,21 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         }
         const heldSnapshot = builder.getSnapshot();
         const stored = doc.toJSON();
+        // #2496: park changes made during removal if the held sale cannot stay live.
         try { await doc.remove(); }
         catch (error) {
-          if (builderNow.current === builder && builder.getSnapshot() === heldSnapshot) { resetSale(); lookUp = undefined; }
+          if (builderNow.current === builder) {
+            if (builder.getSnapshot() !== heldSnapshot) {
+              try { await writeHeld(opts.drafts, builder); }
+              catch { throw error; }
+            }
+            resetSale(); lookUp = undefined;
+          }
           throw error;
         }
         if (unmounted.current) {
-          await opts.drafts.upsert(stored);
+          if (builderNow.current === builder && builder.getSnapshot() !== heldSnapshot) await writeHeld(opts.drafts, builder);
+          else await opts.drafts.upsert(stored);
           lookUp = undefined;
           return RESUME_SCREEN_CLOSED;
         }
