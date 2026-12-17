@@ -437,3 +437,14 @@ it.each(['without a saved list', 'without the lookup option'])('R37: restore lea
   expect(result.current.restartLegs.unknown).toEqual([]);
   expect(facts()).toEqual([]);
 });
+
+it('R38: a pending leg with an intent is not offered no charge found when its driver cannot look it up', async () => {
+  const card = { ...pending(), paymentIntentId: 'pi_9' };
+  const { result, kind, release, leg } = await restored([card], { capability: false, restart: { recheck: [], unknown: [card.id] } });
+  expect(settle).not.toHaveBeenCalled();
+  expect(result.current.restartLegs.unknown).toEqual([]);
+  expect(kind()).toBeNull();
+  expect(await release(noCharge)).toBe(false);
+  expect(leg()).toMatchObject({ status: 'pending', paymentIntentId: 'pi_9', amountMinor: 1000 });
+  expect(facts()).toEqual([]);
+});
