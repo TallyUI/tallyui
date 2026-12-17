@@ -113,7 +113,35 @@ describe('SalesFiltersBar regions (#2161)', () => {
       dimensions = size;
       setup(withActions);
       for (const id of rows) expect(classes(get(id))).toContain('items-start');
-      for (const el of Array.from(get('sales-filters').querySelectorAll('[data-class]'))) expect(classes(el)).not.toContain('items-center');
+      const top = get('sales-filters-top');
+      for (const el of [top, get('sales-filters-chips'), top.children[0]]) expect(classes(el)).not.toContain('items-center');
       expect(classes(get('sales-filters'))).not.toContain('items-center');
     });
+});
+
+describe('SalesFiltersBar v2 look (REPORT-FILTER-PILLS)', () => {
+  it('draws status, cashier and register as rounded-full pills with a glyph before the label', () => {
+    setup();
+    for (const [id, label] of [['sales-filter-status', 'Completed & processing'], ['sales-filter-cashier', 'Everyone'], ['sales-filter-register', 'All registers']]) {
+      expect(classes(get(id))).toContain('rounded-full');
+      expect(classes(get(id))).not.toContain('rounded-md');
+      expect(get(id).firstElementChild).toBe(get(`${id}-icon`));
+      expect(get(id).textContent).toBe(label);
+    }
+  });
+
+  it('draws the period trigger borderless, the preset bold and the range muted, with a chevron', () => {
+    setup();
+    const period = get('sales-filter-period');
+    for (const token of ['border', 'border-border', 'bg-card']) expect(classes(period)).not.toContain(token);
+    const preset = get('sales-filter-period-preset');
+    const range = get('sales-filter-period-range');
+    expect(classes(preset)).toContain('font-semibold');
+    expect(classes(preset)).toContain('text-foreground');
+    expect(preset.textContent).toBe('Today');
+    expect(classes(range)).toContain('text-muted-foreground');
+    expect(range.textContent).toBe(' · 11 Nov');
+    expect(get('sales-filter-period-chevron')).toBeTruthy();
+    expect(period.textContent).toBe('Today · 11 Nov');
+  });
 });

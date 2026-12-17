@@ -8,6 +8,7 @@ import { Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-na
 import { DATE_PRESETS, presetRange, type DatePreset, type DayRange, type StoreDay } from '@tallyui/pos';
 import { cn } from '@tallyui/theme';
 import { useT } from '../i18n';
+import { ChevronDownIcon } from '../ui';
 import { Calendar } from '../ui/calendar';
 import { Popover, PopoverContent, PopoverTrigger } from '../ui/popover';
 
@@ -108,12 +109,19 @@ export function DateRangeMenu({
     onChange({ preset: preset ?? 'custom', range: draft });
   };
   const label = value.preset === 'custom' ? t('date_range.custom') : t(PRESET_KEYS[value.preset]);
+  const full = t('date_range.trigger', { preset: label, range: rangeLabel(value.range) });
 
   return (
     <Popover open={open} onOpenChange={openChange}>
       <PopoverTrigger testID={testID} accessibilityRole="button"
-        className="rounded-md border border-border bg-card px-3 py-2">
-        <Text className="text-sm text-foreground">{t('date_range.trigger', { preset: label, range: rangeLabel(value.range) })}</Text>
+        className="min-h-11 flex-row items-center gap-1 rounded-md px-1 active:opacity-80">
+        <Text className="text-sm" numberOfLines={1}>
+          {full.startsWith(label) ? <>
+            <Text testID={`${testID}-preset`} className="font-semibold text-foreground">{label}</Text>
+            <Text testID={`${testID}-range`} className="text-muted-foreground">{full.slice(label.length)}</Text>
+          </> : <Text testID={`${testID}-range`} className="text-muted-foreground">{full}</Text>}
+        </Text>
+        <ChevronDownIcon size={16} testID={`${testID}-chevron`} className="text-muted-foreground" />
       </PopoverTrigger>
       <PopoverContent testID={`${testID}-menu`} align="start" className="p-0"
         style={{ width: wide ? Math.min(556, width) : Math.min(360, width), maxHeight: Math.floor(height * POPOVER_HEIGHT_CAP) }}>

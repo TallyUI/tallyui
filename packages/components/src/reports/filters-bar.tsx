@@ -7,8 +7,10 @@ import { useState, type JSX, type ReactNode } from 'react';
 import { Pressable, Text, useWindowDimensions, View } from 'react-native';
 import type { DatePreset, DayRange, StoreDay } from '@tallyui/pos';
 import { cn } from '@tallyui/theme';
+import { PillIcon } from '../filter/filter-pills';
 import { useT } from '../i18n';
 import { spacePressProps } from '../lib/space-press';
+import { CashRegisterIcon, ShoppingCartIcon, UserIcon } from '../ui';
 import { DateRangeMenu, WIDE_MIN_WIDTH } from './date-range-menu';
 
 export { dayLabel } from './date-range-menu';
@@ -47,7 +49,8 @@ export interface SalesFiltersBarProps {
 
 const ALL = 'all';
 
-function ChoiceSelect({ id, value, options, onChange }: {
+function ChoiceSelect({ id, icon, value, options, onChange }: {
+  icon: ReactNode;
   id: string; value: string; options: SalesOption[]; onChange: (value: string) => void;
 }): JSX.Element {
   const [open, setOpen] = useState(false);
@@ -55,7 +58,8 @@ function ChoiceSelect({ id, value, options, onChange }: {
   return (
     <View className="gap-1">
       <Pressable testID={id} accessibilityRole="button" onPress={() => setOpen(!open)}
-        className="rounded-md border border-border bg-card px-3 py-2">
+        className="min-h-11 flex-row items-center gap-1.5 rounded-full border border-border bg-card px-3 active:opacity-80">
+        <PillIcon testID={`${id}-icon`} on={false}>{icon}</PillIcon>
         <Text className="text-sm text-foreground">{chosen?.label ?? value}</Text>
       </Pressable>
       {open && (
@@ -102,13 +106,16 @@ export function SalesFiltersBar({
     <View testID={`${testIDPrefix}-filters-chips`} className={cn('flex-row flex-wrap items-start gap-2', wide && 'min-w-0 flex-1')}>
       {!hideStatus && (
         <ChoiceSelect id={`${testIDPrefix}-filter-status`} value={filters.status} options={statusOptions}
+          icon={<ShoppingCartIcon size={16} />}
           onChange={(status) => onFiltersChange({ ...filters, status })} />
       )}
       {accessory}
       <ChoiceSelect id={`${testIDPrefix}-filter-cashier`} value={filters.cashierId ?? ALL}
+        icon={<UserIcon size={16} />}
         options={[{ value: ALL, label: t('filters_bar.everyone') }, ...cashierOptions]}
         onChange={(value) => onFiltersChange({ ...filters, cashierId: value === ALL ? null : value })} />
       <ChoiceSelect id={`${testIDPrefix}-filter-register`} value={filters.registerId ?? ALL}
+        icon={<CashRegisterIcon size={16} />}
         options={[{ value: ALL, label: t('filters_bar.all_registers') }, ...registerOptions]}
         onChange={(value) => onFiltersChange({ ...filters, registerId: value === ALL ? null : value })} />
     </View>

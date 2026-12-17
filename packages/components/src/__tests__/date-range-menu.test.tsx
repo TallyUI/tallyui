@@ -98,6 +98,20 @@ describe('DateRangeMenu', () => {
     expect(onChange).toHaveBeenCalledExactlyOnceWith({ preset: 'yesterday', range: { from: '2026-11-10', to: '2026-11-10' } });
   });
 
+  it('splits the custom trigger into its bold name and muted range', () => {
+    const onChange = vi.fn<(value: DateRangeMenuProps['value']) => void>();
+    const menu = (value: DateRangeMenuProps['value']) =>
+      <><DateRangeMenu value={value} onChange={onChange} timezone="Pacific/Auckland" now={now} /><PortalHost /></>;
+    const { rerender } = render(menu(today));
+    press('reports-period');
+    press('reports-period-calendar-day-2026-11-06');
+    press('reports-period-calendar-day-2026-11-03');
+    press('reports-period-apply');
+    rerender(menu(onChange.mock.calls[0][0]));
+    expect(screen.getByTestId('reports-period-preset').textContent).toBe('Custom range');
+    expect(screen.getByTestId('reports-period-range').textContent).toMatch(/^ · /);
+  });
+
   it('drops an abandoned draft: closing without Done and reopening shows the value again', () => {
     const onChange = open();
     press('reports-period-calendar-day-2026-11-03');
