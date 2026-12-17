@@ -638,12 +638,14 @@ it('SS1: the Session block shows cashiers, sales, average sale and only live No 
   expect(screen.getByTestId('closure-session-no-sale').textContent).toBe('No sale1');
 });
 
-it('SS2: zero sales, no cashiers and no No sale shows just Sales0', async () => {
+it('SS2: an empty session shows zero sales, items and discounts', async () => {
   const closure = await closeWithMovements(10000, []);
   await closure.incrementalPatch({ breakdowns: { ...closure.breakdowns, transaction_count: 0, cashiers: [], movements: [] } });
   await renderSideClosure();
   expect(screen.getByTestId('closure-session')).toBeTruthy();
   expect(screen.getByTestId('closure-session-sales').textContent).toBe('Sales0');
+  expect(screen.getByTestId('closure-session-items-sold').textContent).toBe('Items sold0');
+  expect(screen.getByTestId('closure-session-discounts').textContent).toBe('Discounts0 · €0.00');
   expect(screen.queryByTestId('closure-session-average-sale')).toBeNull();
   expect(screen.queryByTestId('closure-session-cashiers')).toBeNull();
   expect(screen.queryByTestId('closure-session-no-sale')).toBeNull();
@@ -651,10 +653,12 @@ it('SS2: zero sales, no cashiers and no No sale shows just Sales0', async () => 
 
 it('SS2b: an older closure with no transaction count or other Session rows omits the heading', async () => {
   const closure = await closeWithMovements(10000, []);
-  const { transaction_count: _count, ...breakdowns } = closure.breakdowns;
+  const { transaction_count: _count, items_sold: _items, discount_minor: _discount, discount_count: _discountCount, ...breakdowns } = closure.breakdowns;
   await closure.incrementalPatch({ breakdowns: { ...breakdowns, cashiers: [], movements: [] } });
   await renderSideClosure();
   expect(screen.queryByTestId('closure-session')).toBeNull();
+  expect(screen.queryByTestId('closure-session-items-sold')).toBeNull();
+  expect(screen.queryByTestId('closure-session-discounts')).toBeNull();
 });
 
 it('SS3: blind side sheets and dialogs omit the Session block even when figures are present', async () => {
@@ -676,4 +680,28 @@ it('SS4: the side sheet shows cards to check before the Session heading', async 
   await renderSideClosure();
   const cards = screen.getByTestId('closure-cards-to-check');
   expect(cards.compareDocumentPosition(screen.getByTestId('closure-session')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});
+
+it('SS5: the side sheet shows Items sold and Discounts between Sales and Average sale', async () => {
+  const closure = await closeWithMovements(10000, []);
+  await closure.incrementalPatch({ breakdowns: { ...closure.breakdowns, transaction_count: 2, items_sold: 6, discount_minor: 150, discount_count: 1 } });
+  await renderSideClosure();
+  const sales = screen.getByTestId('closure-session-sales');
+  const items = screen.getByTestId('closure-session-items-sold');
+  const discounts = screen.getByTestId('closure-session-discounts');
+  const average = screen.getByTestId('closure-session-average-sale');
+  expect(items.textContent).toBe('Items sold6');
+  expect(discounts.textContent).toBe('Discounts1 · €1.50');
+  expect(sales.compareDocumentPosition(items) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(items.compareDocumentPosition(discounts) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(discounts.compareDocumentPosition(average) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});
+
+it('SS6: items sold alone shows the Session heading but no Discounts row', async () => {
+  const closure = await closeWithMovements(10000, []);
+  await closure.incrementalPatch({ breakdowns: { items_sold: 6 } });
+  await renderSideClosure();
+  expect(screen.getByTestId('closure-session')).toBeTruthy();
+  expect(screen.getByTestId('closure-session-items-sold').textContent).toBe('Items sold6');
+  expect(screen.queryByTestId('closure-session-discounts')).toBeNull();
 });

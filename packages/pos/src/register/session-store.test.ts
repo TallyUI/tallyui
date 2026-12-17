@@ -883,11 +883,71 @@ describe('store settlements on the Z', () => {
     expect(storedTerms(id, orders).terminalRefundsOwed).toEqual({ count: 0, amountMinor: 0 });
     const { breakdowns } = await close(id, 11000, orders);
     expect(breakdowns).not.toHaveProperty('terminal_refunds_owed');
-    expect(Object.keys(breakdowns).sort()).toEqual(['approved_by', 'cashiers', 'movements', 'opened_by', 'opening_float',
+    expect(Object.keys(breakdowns).sort()).toEqual(['approved_by', 'cashiers', 'items_sold', 'movements', 'opened_by', 'opening_float',
       'payment_methods', 'refund_count', 'tax_rates', 'transaction_count']);
-    expect(breakdowns).toEqual({ approved_by: null, cashiers: [], movements: [], opened_by: '7',
+    expect(breakdowns).toEqual({ approved_by: null, cashiers: [], items_sold: 0, movements: [], opened_by: '7',
       opening_float: { expected_minor: 10000, counted_minor: 10000, variance_minor: 0 }, payment_methods: { cash: { sales_minor: 1000, refunds_minor: 0 } },
       refund_count: 0, tax_rates: {}, transaction_count: 1 });
+  });
+
+  const item = { id: 'item', productId: 'shirt', name: 'Shirt', sku: 'S', quantity: 1, unitPriceMinor: 100,
+    discountMinor: 0, netMinor: 100, taxLines: [] };
+  const display = { taxInclusive: false, subtotalMinor: 250, discountMinor: 150, orderDiscountMinor: 150,
+    taxMinor: 0, totalMinor: 100, lines: [], currency: 'EUR', exponent: 2 };
+
+  it('IS1: counts quantities across sales, including kept store lines and zero-price items', async () => {
+    await ensureRegister(db.register_sessions, 'web');
+    const { id } = await openSession(db.register_sessions, input);
+    const orders = [
+      { ...storedSale(id, [{ id: 'prior', storePaymentId: 'store-leg', method: 'cash', amountMinor: 200 }]), storeOrderId: 'store-sale',
+        lines: [{ ...item, storeLineId: 'kept', quantity: 2, netMinor: 200 }, { ...item, id: 'free', unitPriceMinor: 0, netMinor: 0, quantity: 3 }] },
+      { ...storedSale(id, [{ id: 'cash', method: 'cash', amountMinor: 100 }]), id: 'second', lines: [item] },
+    ];
+    const { breakdowns } = await close(id, 10100, orders);
+    expect(breakdowns.items_sold).toBe(6);
+    expect(breakdowns.items_sold).toBe(orders.flatMap((order) => order.lines).filter((line) => line.unitPriceMinor >= 0)
+      .reduce((total, line) => total + line.quantity, 0));
+  });
+
+  it('IS2: an exchange counts the sold items but not the return', async () => {
+    await ensureRegister(db.register_sessions, 'web');
+    const { id } = await openSession(db.register_sessions, input);
+    const orders = [{ ...storedSale(id, [{ id: 'cash', method: 'cash', amountMinor: 100 }]),
+      lines: [{ ...item, quantity: 2, netMinor: 200 }, { ...item, id: 'return', unitPriceMinor: -100, netMinor: -100 }] }];
+    expect((await close(id, 10100, orders)).breakdowns.items_sold).toBe(2);
+  });
+
+  it('DS1: freezes the displayed discount and counts only discounted sales', async () => {
+    await ensureRegister(db.register_sessions, 'web');
+    const { id } = await openSession(db.register_sessions, input);
+    const orders = [
+      { ...storedSale(id, [{ id: 'first', method: 'cash', amountMinor: 100 }]), display },
+      { ...storedSale(id, [{ id: 'second', method: 'cash', amountMinor: 250 }]), id: 'second',
+        display: { ...display, discountMinor: 0, orderDiscountMinor: 0, totalMinor: 250 } },
+    ];
+    const { breakdowns } = await close(id, 10350, orders);
+    expect(breakdowns).toMatchObject({ discount_minor: 150, discount_count: 1 });
+    expect(breakdowns.discount_minor).toBe(orders.reduce((total, order) => total + order.display.discountMinor, 0));
+    expect(breakdowns.discount_count).toBe(orders.filter((order) => order.display.discountMinor > 0).length);
+  });
+
+  it('DS2: one missing display omits both discount figures but keeps items sold', async () => {
+    await ensureRegister(db.register_sessions, 'web');
+    const { id } = await openSession(db.register_sessions, input);
+    const orders = [{ ...storedSale(id, []), display }, { ...storedSale(id, []), id: 'legacy', lines: [item] }];
+    const { breakdowns } = await close(id, 10000, orders);
+    expect(breakdowns).not.toHaveProperty('discount_minor');
+    expect(breakdowns).not.toHaveProperty('discount_count');
+    expect(breakdowns.items_sold).toBe(1);
+  });
+
+  it('IS3: neither another session’s sale nor a rejected Z transaction contributes figures', async () => {
+    await ensureRegister(db.register_sessions, 'web');
+    const { id } = await openSession(db.register_sessions, input);
+    const orders: PosOrder[] = [{ ...storedSale('other-session', []), lines: [{ ...item, quantity: 5 }], display },
+      { ...storedSale(id, []), id: 'rejected', lines: [item], syncStatus: 'rejected',
+        error: { code: 'platform_error', message: 'rejected', data: { platformCode: 'TALLY_ADMIN_REJECTED' } } }];
+    expect((await close(id, 10000, orders)).breakdowns).toMatchObject({ items_sold: 0, discount_minor: 0, discount_count: 0 });
   });
 
   it('G1: cash returned counts as one net cash sale and nothing owed', async () => {
@@ -1584,6 +1644,7 @@ describe('refund cash rounding on the Z (ADR-080 amendment 4)', () => {
     const closure = await close(id, [order], [refund(order, id, 2)]);
     expect(closure.period_sales_total_minor).toBe(taken);
     expect(closure.period_sales_total_minor).toBe(closure.period_refunds_total_minor);
+    expect(closure.breakdowns.items_sold).toBe(1);
     expect(closure.till_expected.cash).toBe(float);
     expect(closure.variance.cash).toBe(0);
     expect(closure.breakdowns).not.toHaveProperty('cash_rounding_minor');
