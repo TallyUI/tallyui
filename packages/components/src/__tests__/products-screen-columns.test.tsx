@@ -81,12 +81,23 @@ describe('productsScreenColumns', () => {
     renderTable([tracked, mug]);
     const regular = classOf(row('tracked').getByText(/20\.00/));
     expect(regular).toContain('text-foreground');
+    expect(regular).toContain('font-normal');
     expect(regular).not.toContain('text-price');
     const sale = classOf(row('mug').getByText(/9\.00/));
     expect(sale).toContain('text-foreground');
+    expect(sale).toContain('font-normal');
     expect(sale).not.toContain('text-sale');
     expect(sale).not.toContain('text-price');
     expect(row('mug').getByText(/12\.00/)).toBeDefined();
+  });
+
+  it('Price keeps the no-price dash muted', () => {
+    renderTable([{ id: 'unpriced', title: 'Unpriced', status: 'published',
+      variants: [{ id: 'u1', title: 'U1', sku: 'U1', manage_inventory: false }] }]);
+    const classes = classOf(row('unpriced').getByText('-'));
+    expect(classes).toContain('text-muted-foreground');
+    expect(classes).toContain('font-normal');
+    expect(classes).not.toContain('text-foreground');
   });
 
   it('Product shows the variation count for a product with variants', () => {

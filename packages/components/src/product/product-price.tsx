@@ -35,6 +35,7 @@ export interface ProductPriceProps extends Omit<TextProps, 'children'> {
   formatFrom?: (price: string) => string;
   /** Show the price a sale replaces, struck through. Default true. False renders an on-sale price like a regular one. */
   showWas?: boolean;
+  /** The no-price dash keeps its muted colour. */
   className?: string;
 }
 
@@ -82,7 +83,7 @@ export function ProductPrice({ doc, currency, locale, currencySymbol = '$', clas
 
   if (!resolved) {
     return (
-      <Text className={cn('text-sm text-muted-foreground', className)} {...textProps}>
+      <Text className={cn('text-sm', className, 'text-muted-foreground')} {...textProps}>
         -
       </Text>
     );
