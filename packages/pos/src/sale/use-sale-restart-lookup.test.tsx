@@ -375,3 +375,27 @@ it('R31: Check payment applies the server amount once register closing ends', as
   expect(leg().partial).toBeUndefined(); expect(result.current.order.balanceDueMinor).toBe(200);
   expect(facts()).toMatchObject([{ type: changed, legId: id, oldAmountMinor: 1000, serverAmountMinor: 800 }]);
 });
+
+it('R33: without restart lookup, a restored card larger than the sale is not an over-capture', async () => {
+  const card = { ...captured(), paymentIntentId: 'pi_1' };
+  const { id, result, check, leg, kind } = await restored([card], { price: 500, option: false });
+  expect(result.current.restartLegs.recheck).toEqual([id]);
+  settle.mockResolvedValue(answer('captured', 1000, 'pi_1'));
+  expect(await check()).toMatchObject({ outcome: 'captured' });
+  expect(leg().amountMinor).toBe(1000);
+  expect(kind()).toBeNull();
+  await act(() => result.current.complete());
+  expect(result.current.error).not.toBe(SERVER_AMOUNT_OVER);
+});
+
+it('R34: without restart lookup, an unknown answer after parking keeps the payment-state refusal', async () => {
+  const card = { ...captured(), paymentIntentId: 'pi_1' };
+  const { result, check } = await restored([card], { option: false });
+  let rejectLookup!: (error: PaymentStateUnknownError) => void;
+  settle.mockReturnValueOnce(new Promise((_, reject) => { rejectLookup = reject; }));
+  const reply = Promise.resolve(check());
+  await act(async () => { expect(await result.current.park()).toBeNull(); });
+  rejectLookup(new PaymentStateUnknownError('pi_1'));
+  expect(await reply).toMatchObject({ outcome: 'held', failureReason: PAYMENT_STATE_UNKNOWN });
+  expect(facts()).toEqual([]);
+});
