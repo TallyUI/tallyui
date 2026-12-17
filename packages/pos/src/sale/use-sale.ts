@@ -468,6 +468,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         recordRegisterFact({ kind: 'sale-autosave-failed', orderId, sessionId, registerId: opts.registerId, error: error instanceof Error ? error.message : String(error) });
       } catch { /* A failing sink must not stop later autosaves. */ }
     });
+    return autosaves.current;
   }
   function clearLiveDraft() {
     const id = liveDraftId.current, drafts = opts.drafts;
@@ -850,19 +851,29 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     lastAutosaveInputs.current = inputs;
     const drafts = opts.drafts;
     if (!drafts || opts.autosave === false || stageNow.current.kind === 'receipt' || moving.current > 0) return;
+    void queueLiveDraft(drafts);
+  });
+
+  function queueLiveDraft(drafts: RxCollection) {
     const snapshot = builderNow.current.getSnapshot(), sessionId = legSessionId();
     // Reopened legs are already in the stored order; a draft under that id would block reopen.
     if (!snapshot.payments.some((leg) => leg.reopened !== true) || !sessionId) {
       if (liveDraftId.current === snapshot.id) clearLiveDraft();
-      return;
+      return autosaves.current;
     }
     liveDraftId.current = snapshot.id;
     const queuedGeneration = generation.current, parts = builderNow.current.getCashRoundingParts();
-    queueAutosave(snapshot.id, sessionId, async () => {
+    return queueAutosave(snapshot.id, sessionId, async () => {
       if (generation.current !== queuedGeneration || moving.current > 0) return;
       await writeOrderDraft(drafts, snapshot, parts, { live: { sessionId, registerId: opts.registerId, at: new Date().toISOString() } });
     });
-  });
+  }
+
+  function beforeCollect() {
+    const drafts = opts.drafts;
+    if (!drafts || opts.autosave === false || stageNow.current.kind === 'receipt' || moving.current > 0) return;
+    return queueLiveDraft(drafts);
+  }
 
   function begin(method: 'cash' | 'external', options?: { session?: { id: string; sessions: RegisterSessionCollection } }) {
     if (stageNow.current.kind === 'receipt') return setError(SALE_FINISHED); // a tender gate that answers after complete()
@@ -1535,7 +1546,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     },
     /** collectTerminalLeg on this sale, in the sale's currency: records the pending leg, asks the reader, applies the outcome. Call it from a press, never an effect. */
     collectTerminalLeg(input: Omit<CollectTerminalLegInput, 'sale' | 'currency'>): Promise<TerminalLegResult> {
-      return collectTerminalLegOf({ ...input, sale: result, currency: builderNow.current.getSnapshot().currency });
+      return collectTerminalLegOf({ ...input, sale: { ...result, beforeCollect }, currency: builderNow.current.getSnapshot().currency });
     },
     /** Check payment (ruling B, H1): settleTerminalLeg on this sale, in the sale's currency, on the leg as it is now in the sale. A leg the sale no longer has is refused as not held. Call it from a press, never an effect. */
     settleTerminalLeg(input: Omit<SettleTerminalLegInput, 'sale' | 'currency' | 'leg'> & { legId: string }): Promise<TerminalLegResult> {
