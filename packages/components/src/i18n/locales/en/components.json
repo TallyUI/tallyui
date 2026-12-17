@@ -156,6 +156,8 @@
 	"closure_sheet.approval_unverified": "Approval not yet verified by the store",
 	"closure_sheet.average_sale": "Average sale",
 	"closure_sheet.cashiers": "Cashiers",
+	"closure_sheet.discounts": "Discounts",
+	"closure_sheet.items_sold": "Items sold",
 	"closure_sheet.note": "Note · {note}",
 	"closure_sheet.print_z": "Print the Z report",
 	"closure_sheet.print_closure": "Print closure",

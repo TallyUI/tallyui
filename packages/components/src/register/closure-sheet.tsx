@@ -65,7 +65,7 @@ export interface ClosureSheetProps {
  * Unlike WCPOS (which still shows counted cash to a blind cashier), every figure here is hidden
  * while blind, per the register-screens-b design, since TallyUI's closure lists every tender.
  * `presentation="side"` follows WCPOS v2's eod-3 side sheet ("Closure #n written", Print closure and Done in one footer row; TallyUI#1960).
- * Its figures add v2's DRAWER ledger (`closureDrawerLedger`, omitted when its terms do not add up to expected cash), an Other tenders heading and, last, a Session block (cashiers, sales, average sale, No sale count) from the closure's own figures, hidden while blind.
+ * Its figures add v2's DRAWER ledger (`closureDrawerLedger`, omitted when its terms do not add up to expected cash), an Other tenders heading and, last, a Session block (cashiers, sales, items sold, discounts, average sale, No sale count) from the closure's own figures, hidden while blind.
  */
 export function ClosureSheet({ register, currency, onPrint, onDone, presentation = 'dialog' }: ClosureSheetProps) {
   const t = useT();
@@ -77,7 +77,8 @@ export function ClosureSheet({ register, currency, onPrint, onDone, presentation
   const [error, setError] = useState('');
   if (!closure) return null;
   const methods = [...new Set([...Object.keys(closure.counted), ...Object.keys(closure.expected)])];
-  const { cardsToCheck, terminalRefundsOwed, discardedParkedSales, cashiers, transactionCount, movements } = closureFigures(closure);
+  const { cardsToCheck, terminalRefundsOwed, discardedParkedSales, cashiers, transactionCount, movements,
+    itemsSold, discountMinor, discountCount } = closureFigures(closure);
   const noSaleCount = movements.filter(({ type, voided }) => type === 'no_sale' && !voided).length;
   const ledger = presentation === 'side' ? closureDrawerLedger(closure) : null;
   const approvedByName = closure.breakdowns.approved_by_name;
@@ -246,7 +247,7 @@ export function ClosureSheet({ register, currency, onPrint, onDone, presentation
                 </View>
               );
             })}
-            {presentation === 'side' && (cashiers.length > 0 || transactionCount !== undefined || noSaleCount > 0) && (
+            {presentation === 'side' && (cashiers.length > 0 || transactionCount !== undefined || noSaleCount > 0 || itemsSold !== undefined || discountMinor !== undefined) && (
               <>
                 <Text testID="closure-session" className="text-muted-foreground text-xs font-semibold uppercase">
                   {t('closure_sheet.session')}
@@ -261,6 +262,18 @@ export function ClosureSheet({ register, currency, onPrint, onDone, presentation
                   <View testID="closure-session-sales" className="flex-row justify-between">
                     <Text>{t('closure_sheet.sales')}</Text>
                     <Text className="tabular-nums">{String(transactionCount)}</Text>
+                  </View>
+                )}
+                {itemsSold !== undefined && (
+                  <View testID="closure-session-items-sold" className="flex-row justify-between">
+                    <Text>{t('closure_sheet.items_sold')}</Text>
+                    <Text className="tabular-nums">{String(itemsSold)}</Text>
+                  </View>
+                )}
+                {discountMinor !== undefined && (
+                  <View testID="closure-session-discounts" className="flex-row justify-between">
+                    <Text>{t('closure_sheet.discounts')}</Text>
+                    <Text className="tabular-nums">{`${discountCount} · ${formatMoney({ amount: discountMinor, currency })}`}</Text>
                   </View>
                 )}
                 {transactionCount !== undefined && transactionCount !== 0 && (
