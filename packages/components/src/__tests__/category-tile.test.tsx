@@ -29,12 +29,11 @@ describe('tints (v2 tintOf)', () => {
     expect(renderedClassName(screen.getByText('C'))).toContain('text-primary');
   });
 
-  it('T3: uses foreground ink for the initial and count on a tint', () => {
+  it('T3: draws no initial on a tint, and uses foreground ink for the count', () => {
     render(<CategoryTile name="Clothing" tintKey="a" count={3} />);
-    const initial = renderedClassName(screen.getByText('C'));
+    expect(screen.queryByTestId('category-tile-fallback')).toBeNull();
+    expect(screen.queryByText('C')).toBeNull();
     const count = renderedClassName(screen.getByText('3 products'));
-    expect(initial).toContain('text-foreground');
-    expect(initial).not.toContain('text-primary');
     expect(count).toContain('text-foreground');
     expect(count).not.toContain('text-muted-foreground');
   });
@@ -61,16 +60,17 @@ describe('tints (v2 tintOf)', () => {
     expect(renderedClassName(screen.getByText('3 products'))).toContain('text-muted-foreground');
   });
 
-  it('T8: a failed photo falls back to the keyed tint and foreground initial', () => {
+  it('T8: a failed photo falls back to the keyed tint with no initial', () => {
     const loads: HTMLImageElement[] = [];
     vi.stubGlobal('Image', function Image() { const img = document.createElement('img'); loads.push(img); return img; });
     render(<CategoryTile name="Clothing" tintKey="a" imageUrl="https://example.test/clothing.jpg" />);
     fireEvent.error(loads[0]);
-    expect(screen.getByTestId('category-tile-fallback')).toBeTruthy();
+    expect(screen.queryByTestId('category-tile-fallback')).toBeNull();
+    expect(screen.queryByTestId('category-tile-image')).toBeNull();
+    expect(screen.queryByText('C')).toBeNull();
     const face = renderedClassName(screen.getByTestId('category-tile-face'));
     expect(face).toContain('bg-tile-tint-1');
     expect(face).not.toContain('bg-card');
-    expect(renderedClassName(screen.getByText('C'))).toContain('text-foreground');
   });
 
   it.each([
@@ -134,6 +134,41 @@ describe('mark (v2 poster-tile Mark)', () => {
     const back = renderedClassName(screen.getByTestId('category-tile-back'));
     expect(back).toContain('rounded-full');
     expect(back).toContain('bg-card');
+  });
+
+  it('M6: a failed photo leaves a bare folder in foreground ink on the tint', () => {
+    const loads: HTMLImageElement[] = [];
+    vi.stubGlobal('Image', function Image() { const img = document.createElement('img'); loads.push(img); return img; });
+    render(<CategoryTile name="Clothing" tintKey="a" imageUrl="https://example.test/clothing.jpg" mark="folder" />);
+    fireEvent.error(loads[0]);
+    const mark = renderedClassName(screen.getByTestId('category-tile-mark'));
+    expect(mark).not.toContain('rounded-full');
+    expect(mark).not.toContain('bg-card');
+    expect(mark).not.toContain('border');
+    const ink = renderedClassName(screen.getByTestId('category-tile-mark-icon'))?.split(/\s+/);
+    expect(ink).toContain('text-foreground');
+    expect(ink).not.toContain('text-muted-foreground');
+  });
+
+  it('M7: the glyph is 20 px without a photo and 16 px over one', () => {
+    render(<CategoryTile name="Clothing" tintKey="a" mark="folder" />);
+    const tintIcon = screen.getByTestId('category-tile-mark-icon');
+    const tintClasses = renderedClassName(tintIcon)?.split(/\s+/);
+    expect(tintClasses).toContain('h-5');
+    expect(tintClasses).toContain('w-5');
+    expect(tintIcon.querySelector('svg')?.getAttribute('width')).toBe('20');
+
+    cleanup();
+    render(<CategoryTile name="Clothing" imageUrl="https://example.test/a.jpg" mark="folder" />);
+    const photoIcon = screen.getByTestId('category-tile-mark-icon');
+    const photoClasses = renderedClassName(photoIcon)?.split(/\s+/);
+    expect(photoClasses).toContain('h-4');
+    expect(photoClasses).toContain('w-4');
+    expect(photoIcon.querySelector('svg')?.getAttribute('width')).toBe('16');
+
+    cleanup();
+    render(<CategoryTile name="All products" filled mark="all" />);
+    expect(screen.getByTestId('category-tile-mark-icon').querySelector('svg')?.getAttribute('width')).toBe('20');
   });
 });
 

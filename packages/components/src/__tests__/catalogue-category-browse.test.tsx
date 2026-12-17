@@ -110,7 +110,9 @@ describe('Catalogue category browse', () => {
     const hats = within(screen.getByTestId('category-tile-pcat_hats'));
     expect(hats.getByTestId('category-tile-pcat_hats-image')).toBeTruthy();
     expect(screen.getByTestId('category-tile-pcat_hats').querySelector('img')?.getAttribute('src')).toBe('https://example.test/hats.jpg');
-    expect(within(screen.getByTestId('category-tile-pcat_shirts')).getByTestId('category-tile-pcat_shirts-fallback')).toBeTruthy();
+    const shirts = within(screen.getByTestId('category-tile-pcat_shirts'));
+    expect(shirts.queryByTestId('category-tile-pcat_shirts-image')).toBeNull();
+    expect(shirts.queryByTestId('category-tile-pcat_shirts-fallback')).toBeNull();
   });
 
   it('opens a category under the crumb and goes back', () => {
