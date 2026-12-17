@@ -1,5 +1,24 @@
 # @tallyui/components
 
+## 6.44.0
+
+### Minor Changes
+
+- d14c50e: After a restart, the payment screen offers Check payment or Release according to what the store confirmed.
+  The new `restartAmountChange(id)` getter lets the cart and payment screen show the till and store amounts together.
+
+### Patch Changes
+
+- Updated dependencies [b64fecb]
+- Updated dependencies [1841df3]
+- Updated dependencies [d14c50e]
+- Updated dependencies [328a42c]
+- Updated dependencies [16798e5]
+  - @tallyui/pos@6.44.0
+  - @tallyui/core@6.44.0
+  - @tallyui/primitives@6.44.0
+  - @tallyui/theme@6.44.0
+
 ## 6.43.0
 
 ### Minor Changes
