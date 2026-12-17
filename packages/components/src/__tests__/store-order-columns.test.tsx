@@ -12,7 +12,7 @@ vi.mock('react-native', async (importOriginal) => {
   const rn = await importOriginal<typeof import('react-native')>();
   const withClass = (Base: React.ElementType) =>
     React.forwardRef((props: { className?: string }, ref) => <Base ref={ref} {...props} dataSet={{ class: props.className }} />);
-  return { ...rn, Text: withClass(rn.Text) };
+  return { ...rn, Text: withClass(rn.Text), View: withClass(rn.View) };
 });
 
 type Fields = Pick<StoreOrder, 'id'> & Partial<StoreOrder>;
@@ -30,6 +30,8 @@ function Table({ options, ...props }: { options?: Partial<StoreOrderColumnsOptio
 const columnsOf = (options: Partial<StoreOrderColumnsOptions> = {}) =>
   renderHook(() => useStoreOrderColumns({ ...baseOptions, ...options })).result.current;
 const rowIds = () => screen.getAllByTestId(/^order-table-row-/).map((row) => row.getAttribute('data-testid')!.slice(16));
+const pillOf = (text: string) => screen.getByText(text).parentElement!;
+const classesOf = (el: Element) => el.getAttribute('data-class')?.split(' ') ?? [];
 const all = ['status', 'number', 'customer', 'date_created', 'date_paid', 'created_via', 'cashier', 'register', 'payment_method', 'total'];
 
 afterEach(() => cleanup());
@@ -173,5 +175,38 @@ describe('useStoreOrderColumns', () => {
     const rowText = screen.getByTestId('order-table-row-o').textContent;
     expect(rowText).toContain('u7');
     expect(rowText).toContain('reg2');
+  });
+
+  it('(s12) a customer is an outlined rounded pill, and still a filter button', () => {
+    const onFilterCustomer = vi.fn();
+    const customer = { id: 'cus_9', name: 'Ana' };
+    render(<Table options={{ onFilterCustomer }} items={[order({ id: 'a', customer })]} />);
+    expect(classesOf(pillOf('Ana'))).toEqual(expect.arrayContaining(['rounded-full', 'border', 'border-border']));
+    expect(classesOf(screen.getByText('Ana'))).toContain('text-sm');
+    const button = screen.getByTestId('store-order-customer-a');
+    expect(button.contains(pillOf('Ana'))).toBe(true);
+    fireEvent.click(button);
+    expect(onFilterCustomer).toHaveBeenCalledTimes(1);
+    expect(onFilterCustomer).toHaveBeenCalledWith(customer);
+  });
+
+  it('(s13) a guest is a pill that does not filter', () => {
+    render(<Table options={{ onFilterCustomer: vi.fn() }} items={[order({ id: 'g', customer: null })]} />);
+    expect(classesOf(pillOf('Guest'))).toEqual(expect.arrayContaining(['rounded-full', 'border']));
+    expect(screen.queryByRole('button', { name: 'Filter orders by Guest' })).toBeNull();
+  });
+
+  it('(s14) without onFilterCustomer a customer is still a pill, and not a button', () => {
+    render(<Table items={[order({ id: 'a', customer: { id: 'cus_9', name: 'Ana' } })]} />);
+    expect(classesOf(pillOf('Ana'))).toContain('rounded-full');
+    expect(screen.queryByTestId('store-order-customer-a')).toBeNull();
+  });
+
+  it('(s15) a cashier is a pill, and an order with no cashier draws none', () => {
+    render(<Table options={{ visible: ['cashier'], cashierLabel: (id) => (id === 'u1' ? 'Brenda Walsh' : undefined) }}
+      items={[order({ id: 'c', cashierId: 'u1' }), order({ id: 'n' })]} />);
+    expect(classesOf(pillOf('Brenda Walsh'))).toEqual(expect.arrayContaining(['rounded-full', 'border']));
+    expect(screen.getByTestId('order-table-row-c').querySelector('[data-class*="rounded-full"]')).not.toBeNull();
+    expect(screen.getByTestId('order-table-row-n').querySelector('[data-class*="rounded-full"]')).toBeNull();
   });
 });

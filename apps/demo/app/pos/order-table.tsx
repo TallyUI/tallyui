@@ -1,9 +1,9 @@
 // WCPOS v2's orders table: six columns, a header that toggles each sort asc ↔ desc, and an "Open order" chevron,
-// under v2's filter pill row (Status, Payment Method, Customer, Date range, Clear all).
+// in a bordered card below the search field and filter pills, with a Showing count under the card.
 import { useState } from 'react';
 import { View } from 'react-native';
 import { Stack } from 'expo-router';
-import { OrderFilterBar, OrderTable, Text, useStoreOrderColumns } from '@tallyui/components';
+import { OrderFilterBar, OrderTable, SearchInput, Text, useStoreOrderColumns } from '@tallyui/components';
 import type { OrderFilterField, StoreOrder, StoreOrderPayment } from '@tallyui/core';
 import type { OrderFilterValue } from '@tallyui/pos';
 
@@ -71,23 +71,39 @@ function matches(o: StoreOrder, f: OrderFilterValue): boolean {
     && (f.dateRange === undefined || (f.dateRange.from <= day && day <= f.dateRange.to));
 }
 
+// The demo's stand-in for a connector's search.
+function matchesQuery(o: StoreOrder, query: string): boolean {
+  const q = query.trim().toLowerCase();
+  return !q || o.reference.toLowerCase().includes(q) || (o.customer?.name?.toLowerCase().includes(q) ?? false);
+}
+
 export default function OrderTableScreen() {
   const [opened, setOpened] = useState<string>();
   const [filter, setFilter] = useState<OrderFilterValue>({});
+  const [query, setQuery] = useState('');
   const columns = useStoreOrderColumns({
     formatDate: (iso) => dateFormat.format(new Date(iso)), onFilterStatus: (status) => setFilter((f) => ({ ...f, status })),
+    onFilterCustomer: (customer) => setFilter((f) => ({ ...f, customerId: customer.id })),
   });
-  const items = orders.filter((o) => matches(o, filter));
+  const items = orders.filter((o) => matches(o, filter) && matchesQuery(o, query));
   return (
     <View className="flex-1 bg-background" testID="order-table-screen">
       <Stack.Screen options={{ title: 'OrderTable' }} />
-      <View className="p-3">
+      <View className="gap-2 p-3">
+        <SearchInput value={query} onChangeText={setQuery} placeholder="Search Orders" accessibilityLabel="Search orders"
+          testID="orders-search" className="max-w-xl" />
         <OrderFilterBar value={filter} onChange={setFilter} fields={FILTER_FIELDS} options={filterOptions} timezone="UTC"
           now={() => DEMO_NOW} />
       </View>
-      <OrderTable items={items} columns={columns} getRowId={(o) => o.id} dayOf={dayOf} onOpen={(o) => setOpened(o.id)}
-        resizableColumns />
-      <Text testID="order-table-opened" className="p-3 text-sm text-muted-foreground">{opened ? `Opened ${opened}` : 'No order opened'}</Text>
+      {/* v2 places the orders table inside a bordered card. */}
+      <View testID="orders-card" className="mx-3 flex-1 overflow-hidden rounded-lg border border-border bg-card">
+        <OrderTable items={items} columns={columns} getRowId={(o) => o.id} dayOf={dayOf} onOpen={(o) => setOpened(o.id)}
+          resizableColumns />
+      </View>
+      <View className="flex-row items-center justify-between p-3">
+        <Text testID="order-table-opened" className="text-sm text-muted-foreground">{opened ? `Opened ${opened}` : 'No order opened'}</Text>
+        <Text testID="orders-showing" className="text-sm text-muted-foreground">Showing {items.length} of {orders.length}</Text>
+      </View>
     </View>
   );
 }

@@ -1,6 +1,6 @@
 // WCPOS v2's orders columns for StoreOrder rows. Ids, headers and the default set: v2
 // initial-settings.json:375-490; sort fields: v2 collection-map.ts:512-565 (customer sorts by name, not id).
-import { Pressable } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { minorUnitDigits, moneyToMajor, useFormatMoney, type Money, type StoreOrder } from '@tallyui/core';
 import { useT } from '../i18n';
 import { Text } from '../ui';
@@ -26,6 +26,10 @@ export const DEFAULT_STORE_ORDER_COLUMNS = ['status', 'number', 'customer', 'dat
 
 const paymentText = (o: StoreOrder) => o.payments.map((p) => p.title ?? p.method).join(' + ');
 
+// v2's customer and cashier cells: an outlined, fully rounded pill holding one truncated line (orders.jpg).
+const PILL = 'max-w-full self-start rounded-full border border-border px-3 py-1.5';
+const pill = (text: string) => <View className={PILL}><Text numberOfLines={1} className="text-sm">{text}</Text></View>;
+
 /** v2's orders columns for `StoreOrder` rows, in v2's order, filtered by `visible`. */
 export function useStoreOrderColumns(options: StoreOrderColumnsOptions): OrderTableColumn<StoreOrder>[] {
   const t = useT();
@@ -47,18 +51,21 @@ export function useStoreOrderColumns(options: StoreOrderColumnsOptions): OrderTa
     { id: 'customer', header: t('store_order_columns.customer'), sortValue: customerName, render: (o) => {
       const name = customerName(o) ?? t('common.guest');
       const id = o.customer?.id;
+      const chip = pill(name);
       return onFilterCustomer && id ? (
         <Pressable accessibilityRole="button" accessibilityLabel={t('store_order_columns.filter_by', { name })} testID={'store-order-customer-' + o.id}
-          onPress={() => onFilterCustomer({ id, name: o.customer?.name })}><Text>{name}</Text></Pressable>
-      ) : <Text>{name}</Text>;
+          className="max-w-full self-start" onPress={() => onFilterCustomer({ id, name: o.customer?.name })}>{chip}</Pressable>
+      ) : chip;
     } },
     { id: 'date_created', header: t('common.date_created'), render: (o) => <Text>{formatDate(o.placedAt)}</Text>,
       sortValue: (o) => Date.parse(o.placedAt) },
     { id: 'date_paid', header: t('store_order_columns.date_paid'), render: (o) => <Text>{o.paidAt ? formatDate(o.paidAt) : ''}</Text>,
       sortValue: (o) => (o.paidAt ? Date.parse(o.paidAt) : undefined) },
     { id: 'created_via', header: t('store_order_columns.created_via'), render: (o) => <Text>{o.createdVia ?? ''}</Text> },
-    { id: 'cashier', header: t('store_order_columns.cashier'),
-      render: (o) => <Text>{(o.cashierId && cashierLabel?.(o.cashierId)) || o.cashierId || ''}</Text> },
+    { id: 'cashier', header: t('store_order_columns.cashier'), render: (o) => {
+      const text = (o.cashierId && cashierLabel?.(o.cashierId)) || o.cashierId || '';
+      return text ? pill(text) : null;
+    } },
     { id: 'register', header: t('store_order_columns.register'),
       render: (o) => <Text>{(o.registerId && registerLabel?.(o.registerId)) || o.registerId || ''}</Text> },
     { id: 'payment_method', header: t('store_order_columns.payment_method'), render: (o) => <Text>{paymentText(o)}</Text>, sortValue: paymentText },

@@ -127,6 +127,38 @@ test.describe('OrderTable (v2 orders list)', () => {
     await expect(page.getByTestId('order-table-opened')).toHaveText('Opened ord_1009');
   });
 
+  test('(e7) the table sits in a bordered card with Showing under it', async ({ page }) => {
+    const card = page.getByTestId('orders-card');
+    const showing = page.getByTestId('orders-showing');
+    await expect(card).toBeVisible();
+    await expect(card.getByTestId('order-table-row-ord_1004')).toHaveCount(1);
+    await expect(card.getByTestId('orders-showing')).toHaveCount(0);
+    await expect(card).toHaveCSS('border-top-width', '1px');
+    await expect(showing).toHaveText('Showing 8 of 8');
+    const cardBox = (await card.boundingBox())!;
+    expect((await showing.boundingBox())!.y).toBeGreaterThanOrEqual(cardBox.y + cardBox.height - 1);
+  });
+
+  test('(e8) Search Orders narrows the rows and the count', async ({ page }) => {
+    const search = page.getByTestId('orders-search');
+    await search.fill('ana');
+    await expectRows(page, ['ord_9']);
+    await expect(page.getByTestId('orders-showing')).toHaveText('Showing 1 of 8');
+    await search.fill('#1009');
+    await expectRows(page, ['ord_1009']);
+    await search.fill('100');
+    await expectRows(page, ['ord_1001', 'ord_1002', 'ord_1004', 'ord_1007', 'ord_1009']);
+    await search.fill('');
+    await expect(rows(page)).toHaveCount(8);
+  });
+
+  test('(e9) a customer pill filters by that customer and opens nothing', async ({ page }) => {
+    await page.getByTestId('store-order-customer-ord_1009').click();
+    await expectRows(page, ['ord_1009']);
+    await expect(page.getByTestId('order-filter-customer')).toHaveText('Finn Byrne');
+    await expect(page.getByTestId('order-table-opened')).toHaveText('No order opened');
+  });
+
   test('saves the parity screenshot beside v2', async ({ page }) => {
     const dir = `${SCREENS}/tallyui/order-table`;
     mkdirSync(dir, { recursive: true });
