@@ -66,6 +66,28 @@ describe('discountLabel', () => {
 });
 
 describe('DiscountForm', () => {
+  it('(L1) only the inline body supplies its own side padding', () => {
+    const props = { currency: 'EUR', onApply: vi.fn(), onClose: vi.fn() };
+    const dialog = render(<DiscountForm layout="dialog" {...props} />);
+    expect(classes(screen.getByRole('group'))).toContain('flex-1');
+    expect(classes(screen.getByRole('group'))).not.toContain('px-3');
+    dialog.unmount();
+    render(<DiscountForm {...props} />);
+    expect(classes(screen.getByRole('group'))).toContain('px-3');
+  });
+
+  it('(K4) only the dialog has an Amount key column and a card-colored field', () => {
+    const props = { currency: 'EUR', onApply: vi.fn(), onClose: vi.fn() };
+    const dialog = render(<DiscountForm layout="dialog" {...props} />);
+    const amountKey = () => screen.getAllByText('Amount').find(node => !node.closest('button, [role="button"]'));
+    expect(classes(amountKey()!)).toEqual(expect.arrayContaining(['w-32', 'shrink-0']));
+    expect(classes(screen.getByTestId('discount-amount-input'))).toContain('bg-card');
+    dialog.unmount();
+    render(<DiscountForm {...props} />);
+    expect(amountKey()).toBeUndefined();
+    expect(classes(screen.getByRole('textbox'))).toContain('bg-background');
+  });
+
   it('applying a valid entry calls onApply and closes the form', () => {
     const onApply = vi.fn().mockReturnValue(null);
     const onClose = vi.fn();
@@ -393,6 +415,37 @@ describe('DiscountForm coupon tab', () => {
     expect(screen.getByText('No coupons found')).toBeTruthy();
   });
 
+  it('(L2) leaves extra space below the segments', () => {
+    renderTabs();
+    expect(classes(screen.getByTestId('add-discount-kind-quick').parentElement!)).toContain('mb-4');
+  });
+
+  it('(L3) extends both footer rules while keeping their actions inset', () => {
+    renderTabs();
+    expect(classes(submit().parentElement!)).toEqual(expect.arrayContaining(['-mx-6', 'px-6']));
+    press('add-discount-kind-quick');
+    expect(classes(screen.getByTestId('add-discount-submit').parentElement!)).toEqual(expect.arrayContaining(['-mx-6', 'px-6']));
+  });
+
+  it('(K1) switches Apply from the selected palette to primary when a coupon is picked', () => {
+    renderTabs();
+    expect(classes(submit())).toContain('bg-selected');
+    expect(classes(submit())).not.toContain('bg-primary');
+    expect(classes(submit())).not.toContain('opacity-50');
+    expect(classes(screen.getByText('Apply'))).toContain('text-selected-foreground');
+    pick('SUMMER10');
+    expect(classes(submit())).toContain('bg-primary');
+    expect(classes(submit())).not.toContain('bg-selected');
+    expect(classes(screen.getByText('Apply'))).toContain('text-primary-foreground');
+  });
+
+  it('(K3) spaces the Coupon key and picker 12 px apart', () => {
+    renderTabs();
+    const segment = screen.getByTestId('add-discount-kind-coupon');
+    const key = screen.getAllByText('Coupon').find(node => !segment.contains(node))!;
+    expect(classes(key.parentElement!)).toContain('gap-3');
+  });
+
   it('(D1) draws the Quick discount / Coupon tabs as an attached segmented control with the selected fill', () => {
     render(<DiscountForm layout="dialog" currency="EUR" onApply={vi.fn()} onClose={vi.fn()} onApplyCoupon={vi.fn()} />);
     const quick = screen.getByTestId('add-discount-kind-quick');
@@ -506,6 +559,14 @@ describe('DiscountForm coupon tab', () => {
         onApplyCoupon={onApplyCoupon} coupons={COUPONS} {...props} /><PortalHost /></>);
       return { onApplyCoupon, onClose };
     }
+
+    it('(K2) draws the New coupon plus in the muted foreground', () => {
+      renderNew({ onNewCoupon: vi.fn() });
+      press('add-discount-kind-coupon');
+      const icon = screen.getByTestId('add-coupon-new').querySelector('svg')!;
+      expect(classes(icon)).toContain('text-muted-foreground');
+      expect(classes(icon)).not.toContain('text-foreground');
+    });
 
     it('T1: without onNewCoupon there is no New coupon button', () => {
       renderNew({});

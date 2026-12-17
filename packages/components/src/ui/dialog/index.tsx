@@ -37,7 +37,7 @@ const DialogContent = React.forwardRef<
   React.ComponentRef<typeof DialogPrimitive.Content>,
   React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> & {
     side?: keyof typeof SIDE_CLASS;
-    /** v2's dialog chrome: a close X in the top-right corner; opt-in so existing dialogs are unchanged (desk ruling 18 Nov). */
+    /** v2's dialog chrome: a close X at the right, level with the title; opt-in so existing dialogs are unchanged (desk ruling 18 Nov). */
     showClose?: boolean;
     /** v2's dialog chrome: the close X's accessible name; opt-in so existing dialogs are unchanged (desk ruling 18 Nov). */
     closeLabel?: string;
@@ -48,7 +48,7 @@ const DialogContent = React.forwardRef<
   const { mounted, scrim, panel } = useOverlayMotion(open, true, side === 'center' ? DIALOG_MOTION : SHEET_MOTION);
   const [width, setWidth] = React.useState(() => Dimensions.get('window').width);
   const close = showClose ? (
-    <View className="absolute right-1 top-1">
+    <View className="absolute right-4 top-4">
       <DialogClose asChild>
         <IconButton variant="ghost" size="sm" testID={props.testID ? `${props.testID}-close` : 'dialog-close'} accessibilityLabel={closeLabel}><XIcon size={18} /></IconButton>
       </DialogClose>

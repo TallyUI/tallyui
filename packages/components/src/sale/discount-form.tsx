@@ -89,8 +89,8 @@ function CouponTab({ coupons, currency, onApplyCoupon, onClose, onNewCoupon, new
   }
   return <>
     {error ? <Text accessibilityRole="alert" className="text-destructive">{couponRefusalText(t, error, formatAmount)}</Text> : null}
-    {/* v2's PropertyRow: a 128 px key column (w-32), the picker taking the rest. */}
-    <View className="flex-row items-center gap-2"><Text className="w-32 shrink-0 text-base text-foreground">{t('common.coupon')}</Text>
+    {/* v2's PropertyRow: a 128 px key column (w-32), then a 12 px gap before the picker. */}
+    <View className="flex-row items-center gap-3"><Text className="w-32 shrink-0 text-base text-foreground">{t('common.coupon')}</Text>
       <View className="flex-1">
         {/* Always controlled: undefined would hand the primitive its own stale copy of the last pick (aria-selected). '' matches no row. */}
         <Combobox open={open} onOpenChange={setOpen} value={{ value: picked ?? '', label: picked ?? '' }} searchValue={search}
@@ -121,16 +121,17 @@ function CouponTab({ coupons, currency, onApplyCoupon, onClose, onNewCoupon, new
         <IconButton variant="ghost" testID="add-coupon-new" accessibilityLabel={t('pos_cart.new_coupon')} disabled={!!newCouponDisabledReason}
           accessibilityHint={newCouponDisabledReason || undefined} onPress={onNewCoupon}
           aria-describedby={newCouponDisabledReason ? hintId : undefined}>
-          <View className="text-foreground"><PlusIcon size={20} className="text-foreground" /></View>
+          <View className="text-muted-foreground"><PlusIcon size={20} className="text-muted-foreground" /></View>
         </IconButton>
       </TooltipTrigger><TooltipContent><Text>{newCouponDisabledReason || t('pos_cart.new_coupon')}</Text></TooltipContent></Tooltip> : null}
       {/* RN-web drops accessibilityHint; aria-describedby carries it on web. */}
       {onNewCoupon && newCouponDisabledReason ? <Text id={hintId} className="hidden">{newCouponDisabledReason}</Text> : null}
     </View>
-    <DialogFooter bordered className="mt-auto">
+    {/* Both footers span the host sheet's p-6 while keeping their actions inset. */}
+    <DialogFooter bordered className="-mx-6 mt-auto px-6">
       <Pressable accessibilityRole="button" onPress={onClose} className={`${button} bg-card`}><Text className="text-foreground">{t('common.cancel')}</Text></Pressable>
-      <Pressable testID="add-coupon-submit" accessibilityRole="button" disabled={code === null || applying} onPress={() => void apply()} className={`${button} bg-primary ${code === null || applying ? 'opacity-50' : ''}`}>
-        <Text className="font-semibold text-primary-foreground">{t('common.apply')}</Text></Pressable>
+      <Pressable testID="add-coupon-submit" accessibilityRole="button" disabled={code === null || applying} onPress={() => void apply()} className={`${button} ${code === null || applying ? 'bg-selected' : 'bg-primary'}`}>
+        <Text className={`font-semibold ${code === null || applying ? 'text-selected-foreground' : 'text-primary-foreground'}`}>{t('common.apply')}</Text></Pressable>
     </DialogFooter>
   </>;
 }
@@ -157,7 +158,7 @@ export function DiscountForm({ title, currency, onApply, onClose, layout = 'inli
   const t = useT();
   const dialog = layout === 'dialog';
   // The dialog body fills a sheet's height so its footer (mt-auto) sits at the bottom; no bottom padding past the sheet's own.
-  const root = dialog ? 'flex-1 gap-2 px-3 pt-2' : 'gap-2 px-3 py-2';
+  const root = dialog ? 'flex-1 gap-2' : 'gap-2 px-3 py-2';
   const [kind, setKind] = useState<'quick' | 'coupon'>('quick'); // v2 add-discount-sheet.tsx:14 opens on Quick discount.
   const [type, setType] = useState<Discount['type']>(dialog ? 'fixed' : 'percentage'); // v2 add-discount.tsx:44 opens at Amount.
   const [text, setText] = useState('');
@@ -177,11 +178,11 @@ export function DiscountForm({ title, currency, onApply, onClose, layout = 'inli
   const field = <FontTextInput accessibilityLabel={t('pos_cart.discount_value')} value={text} onChangeText={setText} onSubmitEditing={apply}
     autoFocus={autoFocus}
     inputMode="decimal" placeholder={type === 'percentage' ? '%' : currency} testID={dialog ? 'discount-amount-input' : undefined}
-    className="min-w-0 flex-1 rounded-md border border-border bg-background px-3 py-2 text-foreground" />;
+    className={`min-w-0 flex-1 rounded-md border border-border ${dialog ? 'bg-card' : 'bg-background'} px-3 py-2 text-foreground`} />;
   const cancel = <Pressable accessibilityRole="button" onPress={onClose} className={`${button} bg-card`}>
     <Text className="text-foreground">{t('common.cancel')}</Text></Pressable>;
   // v2 add-discount-sheet.tsx:22-34: the Quick discount / Coupon segments, only when the app can apply a coupon.
-  const tabs = dialog && onApplyCoupon ? <ToggleGroup type="single" attached value={kind} aria-label={t('pos_cart.discount_kind')}
+  const tabs = dialog && onApplyCoupon ? <ToggleGroup type="single" attached className="mb-4" value={kind} aria-label={t('pos_cart.discount_kind')}
     onValueChange={(value) => { if (value) setKind(value as 'quick' | 'coupon'); }}>
     {(['quick', 'coupon'] as const).map((id) => <ToggleGroupItem key={id} value={id} testID={`add-discount-kind-${id}`}>
       <UIText className="text-base">{id === 'quick' ? t('pos_cart.quick_discount') : t('common.coupon')}</UIText></ToggleGroupItem>)}
@@ -192,11 +193,12 @@ export function DiscountForm({ title, currency, onApply, onClose, layout = 'inli
   return <View role="group" accessibilityLabel={title ?? t('common.discount')} className={root}>
     {tabs}
     {title === undefined || dialog ? null : <Text className="font-semibold text-foreground">{title}</Text>}
-    <View className="flex-row gap-2">
-      {dialog ? <>{field}<View testID="discount-percent-switch" className="flex-row gap-2">{toggle}</View></> : <>{toggle}{field}</>}
-    </View>
+    {dialog ? <View className="flex-row items-center gap-3">
+      <Text className="w-32 shrink-0 text-base text-foreground">{t('common.amount')}</Text>
+      {field}<View testID="discount-percent-switch" className="flex-row gap-2">{toggle}</View>
+    </View> : <View className="flex-row gap-2">{toggle}{field}</View>}
     {error ? <Text accessibilityRole="alert" className="text-destructive">{saleErrorText(t, error)}</Text> : null}
-    {dialog ? <DialogFooter bordered className="mt-auto">{cancel}<Pressable testID="add-discount-submit" accessibilityRole="button" onPress={apply}
+    {dialog ? <DialogFooter bordered className="-mx-6 mt-auto px-6">{cancel}<Pressable testID="add-discount-submit" accessibilityRole="button" onPress={apply}
       className={`${button} bg-primary`}><Text className="font-semibold text-primary-foreground">{t('pos_cart.add_discount')}</Text></Pressable></DialogFooter>
       : <View className="flex-row gap-2">
       <Pressable accessibilityRole="button" onPress={apply} className={`${button} bg-primary`}>
