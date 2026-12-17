@@ -62,6 +62,14 @@ describe('ProductTable v2 columns', () => {
     }
   });
 
+  it('centres every body cell vertically, as v2', () => {
+    for (const cell of screen.getAllByRole('cell')) {
+      expect(classes(cell)).toContain('justify-center');
+    }
+    const priceCell = screen.getByText('5').closest('[role="cell"]')!;
+    expect(classes(priceCell)).toContain('items-end');
+  });
+
   it('hides the image label while preserving accessible head and sort names', () => {
     expect(screen.getByRole('columnheader', { name: 'Image' }).textContent).toBe('');
     expect(screen.getByRole('columnheader', { name: 'Name' }).hasAttribute('aria-label')).toBe(false);
