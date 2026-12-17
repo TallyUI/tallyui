@@ -237,6 +237,7 @@ export interface OrderBuilder {
    * session that captured the leg), only on a leg that has none yet.
    */
   setPaymentStatus(paymentId: string, status: PaymentLegStatus, takenAt?: string, sessionId?: string): boolean;
+  setServerPaymentAmount(paymentId: string, amountMinor: number): boolean;
   /** Records a server-capture leg's payment intent. False (nothing changes) for an unknown, locked or non-server leg, an intent that is not 1 to 255 characters, or a leg that already holds a different intent; true without a change when it holds the same one. */
   setPaymentIntent(paymentId: string, paymentIntentId: string): boolean;
   /** Bar a pending server leg (or a reopened captured one with an intent) from being recorded captured after an uncertain or confirmed cancel; permanent for a live leg, lifted only by liftPaymentCaptureBar (#1905). */
@@ -995,6 +996,15 @@ export function createOrderBuilder(options: OrderBuilderOptions): OrderBuilder {
         const goodsMinor = order.totalMinor - (order.cashRoundings ?? []).reduce((sum, entry) => sum + entry.minor, 0);
         parts = rederiveParts({ goodsMinor, payments, parts, stoppedLegId: paymentId });
       }
+      emit();
+      return true;
+    },
+
+    setServerPaymentAmount(paymentId, amountMinor) {
+      const leg = payments.find(payment => payment.id === paymentId);
+      if (!leg || leg.captureMode !== 'server' || leg.locked || (legStatus(leg) !== 'pending' && legStatus(leg) !== 'captured')
+        || !Number.isSafeInteger(amountMinor) || amountMinor <= 0) return false;
+      payments = payments.map(payment => payment.id === paymentId ? { ...payment, amountMinor } : payment);
       emit();
       return true;
     },

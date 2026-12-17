@@ -21,7 +21,7 @@ import { resolvePartialLeg as resolvePartialLegOf, type ResolvePartialLegResult 
 import type { PaymentDriver } from '../payment-driver/types';
 import { finalizeOrder, uuidv7, type PosOrder } from '../pos-order';
 import { isUuid } from '../pos-order/uuidv7';
-import { AFTER_CLOSE_PAYMENTS_CHANGED, afterCloseChanged, MESSAGE_NAME_MAX, referenceError, referenceReason, withSentForm } from '../pos-order/finalize';
+import { AFTER_CLOSE_PAYMENTS_CHANGED, afterCloseChanged, changeOverCash, MESSAGE_NAME_MAX, referenceError, referenceReason, withSentForm } from '../pos-order/finalize';
 import { CUSTOM_LINE_FACTS_ORDER_CREATE_VERSION, CUSTOMER_REFUSALS, customerRefusal, cutText, PAYLOAD_STRING_MAX, TAX_EXEMPT_REASON_ORDER_CREATE_VERSION, UNTAXED_ADDRESS_ORDER_CREATE_VERSION } from '../pos-order/command';
 import { ADDRESS_ZONE_UNKNOWN, addressTenderRefusal } from './address-zone';
 import { goneClearHeld, goneLineWayOut, goneMarksToClear } from './gone-line';
@@ -73,6 +73,8 @@ export const SERVER_LEG_UNKNOWN = "Check this card payment before you void it or
 export const RESTART_PAYMENT_UNCHECKED = "This card payment was taken before the till restarted and hasn't been checked with the store yet. Check it before you complete the sale.";
 export const RESTART_LEG_UNCHECKED = "This card payment couldn't be checked after the till restarted. Look for it in the store's payments before you release it. If the customer was charged, refund it with the card provider first.";
 export const RESTART_RELEASE_NOT_RECORDED = "The release couldn't be recorded, so the card payment is still here. Try again.";
+export const SERVER_AMOUNT_OVER = "The store took more on a card payment than this sale needs, and the till can't give that back as cash. Refund the card payment with the card provider, release it here, then take the right amount.";
+export const RESTART_AMOUNT_NOT_RECORDED = "The store has this card payment at a different amount, but the till couldn't record that, so it still shows the old amount. Check the payment again.";
 export const RESTART_REVERSAL_NOT_RECORDED = "The card payment was declined, but the till couldn't record that, so it still shows as paid. Try again.";
 const noRestartLegs: RestartLegs = { recheck: [], unknown: [] };
 function restartLegsOf(payments: readonly Payment[], listed: RestartLegs | undefined): RestartLegs {
@@ -412,6 +414,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   const inFlight = useRef<Promise<void> | null>(null);
   const unknownVoids = useRef(new Map<string, string>());
   const restart = useRef(noRestartLegs);
+  const tillAmountOf = useRef(new Map<string, number>());
   const [, bumpRestart] = useState(0);
   // park() and resume() calls in flight, which the register reads as `saving` (#1275).
   const moving = useRef(0);
@@ -459,6 +462,12 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     if (payment && hasUnresolvedPartial(payment)) return 'partial_unresolved';
     if (!payment || (payment.method !== 'cash' && payment.method !== 'external') || (!isReopenedHold(payment) && !tillCanVoidLeg(payment) && !legacyServerLeg(payment))) return 'not_voidable';
     return cashVoidRefusal(snapshot, paymentId, builderNow.current.getCashRoundingParts());
+  }
+  function overCapturedLegOf(paymentId: string) {
+    const snapshot = builderNow.current.getSnapshot(), leg = snapshot.payments.find(payment => payment.id === paymentId);
+    return stageNow.current.kind !== 'receipt' && leg?.captureMode === 'server' && legStatus(leg) === 'captured' && !!leg.paymentIntentId
+      && !leg.locked && !leg.reopened && !leg.partial && isUuid(leg.id) && !restartLegsOf(snapshot.payments, restart.current).recheck.includes(paymentId)
+      && changeOverCash({ ...snapshot, payments: snapshot.payments.filter(countsTowardPaid) }) > 0;
   }
   function showVoidRefusal(refusal: VoidRefusal) {
     const message = { sale_finished: SALE_FINISHED, after_close: AFTER_CLOSE_PAYMENTS_CHANGED, saving: SALE_SAVING,
@@ -572,6 +581,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     droppedReferences.current.clear();
     unknownVoids.current.clear();
     restart.current = noRestartLegs;
+    tillAmountOf.current.clear();
     setSaving(false);
     madeWith.current = { taxContext, currency: settings.currency, taxContextFor: opts.taxContextFor };
     const tax = restoredTax ?? contextFor(taxInput(customer, kept?.addresses));
@@ -1591,6 +1601,17 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       if (current.id !== orderId || !restartLegsOf(current.payments, restart.current).recheck.includes(legId)) return { ...base, outcome: 'refused', failureReason: 'not_held' };
       if (moving.current > 0) { setError(SALE_SAVING); return { ...base, collect, failureReason: 'saving' }; }
       if (collect.outcome === 'captured' || collect.outcome === 'authorized') {
+        const server = collect.amountMinor;
+        if (typeof server === 'number' && (!Number.isSafeInteger(server) || server <= 0)) return { ...base, collect, failureReason: 'invalid_amount' };
+        if (typeof server === 'number' && server !== leg.amountMinor) {
+          if (isRegisterClosing(opts.registerId)) { setError(REGISTER_CLOSING); return { ...base, collect, failureReason: 'register_closing' }; }
+          try {
+            recordRegisterFact({ kind: 'restart-leg-amount-changed', orderId, legId, oldAmountMinor: leg.amountMinor, serverAmountMinor: server, currency,
+              legSessionId: leg.sessionId, sessionId: opts.session?.id, registerId: opts.registerId, actor: { id: opts.cashierRef, name: '' } });
+          } catch { setError(RESTART_AMOUNT_NOT_RECORDED); return { ...base, collect, outcome: 'unrecorded', failureReason: 'fact_unrecorded' }; }
+          builderNow.current.setServerPaymentAmount(legId, server);
+          if (!tillAmountOf.current.has(legId)) tillAmountOf.current.set(legId, leg.amountMinor);
+        }
         restart.current = { ...restart.current, recheck: restart.current.recheck.filter(id => id !== legId) };
         bumpRestart(count => count + 1);
         if (opts.drafts && opts.autosave !== false && stageNow.current.kind !== 'receipt') void queueLiveDraft(opts.drafts);
@@ -1655,24 +1676,33 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       clearStaleError();
       return true;
     },
-    /** U3 (c): release a restored card payment the till couldn't check (restartLegs.unknown) after the cashier found no charge in the store's payments. The register fact is written first; a failed write refuses. Returns whether the leg was released. */
-    releaseUncheckedLeg(paymentId: string, confirm: { noChargeFound: true }): boolean {
-      if (confirm?.noChargeFound !== true) return false;
-      const refusal = voidRefusalOf(paymentId);
-      if (refusal !== 'restart_unchecked') {
-        if (refusal) showVoidRefusal(refusal);
-        return false;
+    /** Release an unchecked card with no charge or an over-captured card refunded at the provider, recording the fact before voiding the leg. */
+    releaseUncheckedLeg(paymentId: string, confirm: { noChargeFound: true } | { serverAmountDiffers: true }): boolean {
+      if (!confirm || typeof confirm !== 'object') return false;
+      const captured = 'serverAmountDiffers' in confirm && confirm.serverAmountDiffers === true;
+      if (captured) {
+        if (!overCapturedLegOf(paymentId)) return false;
+      } else {
+        if (!('noChargeFound' in confirm) || confirm.noChargeFound !== true) return false;
+        const refusal = voidRefusalOf(paymentId);
+        if (refusal !== 'restart_unchecked') {
+          if (refusal) showVoidRefusal(refusal);
+          return false;
+        }
       }
       if (moving.current > 0) { setError(SALE_SAVING); return false; }
       if (isRegisterClosing(opts.registerId)) { setError(REGISTER_CLOSING); return false; }
       const snapshot = builderNow.current.getSnapshot(), leg = snapshot.payments.find(payment => payment.id === paymentId)!;
       try {
         recordRegisterFact({ kind: 'restart-leg-released', orderId: snapshot.id, legId: leg.id, amountMinor: leg.amountMinor,
+          ...(captured && { legStatus: 'captured', serverAmountMinor: leg.amountMinor, paymentIntentId: leg.paymentIntentId,
+            ...(tillAmountOf.current.has(leg.id) && { tillAmountMinor: tillAmountOf.current.get(leg.id) }) }),
           currency: snapshot.currency, legSessionId: leg.sessionId, sessionId: opts.session?.id, registerId: opts.registerId,
           actor: { id: opts.cashierRef, name: '' } });
       } catch { setError(RESTART_RELEASE_NOT_RECORDED); return false; }
       builderNow.current.setPaymentStatus(paymentId, 'voided');
       droppedReferences.current.delete(paymentId);
+      if (captured) tillAmountOf.current.delete(paymentId);
       clearStaleError();
       return true;
     },
@@ -1846,6 +1876,8 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       const snapshot = builderNow.current.getSnapshot();
       if (snapshot.payments.some(isInMotion)) { setSaving(false); setError(PAYMENT_IN_MOTION); return; }
       if (restartLegsOf(snapshot.payments, restart.current).recheck.length) { setSaving(false); setError(RESTART_PAYMENT_UNCHECKED); return; }
+      const counted = { ...snapshot, payments: snapshot.payments.filter(countsTowardPaid) };
+      if (changeOverCash(counted) > 0 && counted.payments.some(leg => leg.captureMode === 'server' && !leg.locked)) { setSaving(false); setError(SERVER_AMOUNT_OVER); return; }
       if (couponsUnpriced()) { setSaving(false); setError(carriedCoupon() ? COUPON_CARRY_STALE : COUPONS_REPRICING); return; }
       if (snapshot.payments.some(legacyServerLeg)) { setSaving(false); setError(SERVER_LEG_BEFORE_UPDATE); return; }
       if (snapshot.payments.some((leg) => leg.captureBarred === true && countsTowardPaid(leg))) { setSaving(false); setError(HOLD_CANCEL_UNFINISHED); return; }
@@ -1870,7 +1902,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       // A leg with no takenAt yet (setTender's pre-filled one) was taken now; store, reopened and resumed pre-4.2 legs keep what they have.
       // Only this copy is stamped, never the builder, so a retry (pending.current) keeps this attempt's instant.
       const completedAt = new Date().toISOString(), sessionId = legSessionId();
-      const current = { ...snapshot, payments: snapshot.payments.filter(countsTowardPaid)
+      const current = { ...snapshot, payments: counted.payments
         .map((payment) => payment.takenAt === undefined && !payment.locked && !payment.reopened && !resumedTakenIds.current.includes(payment.id)
           ? { ...payment, takenAt: completedAt, ...(sessionId !== undefined && payment.sessionId === undefined ? { sessionId } : {}) } : payment) };
       const localWarnings = current.payments.filter((payment) => droppedReferences.current.has(payment.id))
