@@ -155,6 +155,28 @@ it('the store and register line follows the locale', () => {
   expect(screen.getByTestId('register-bar-name').textContent).toBe('Avant – Rue Principale');
 });
 
+it('places the status pill right after the store name, inside the growing name group', () => {
+  const props = { register: stub(), registerId: 'r', online: false, multiRegister: false, storeName: 'US Store', onOpenPanel: vi.fn() };
+  const { rerender } = render(<RegisterBar {...props} />);
+  const name = screen.getByTestId('register-bar-name');
+  const pill = screen.getByTestId('register-bar-pill');
+  expect(pill.parentElement).toBe(name.parentElement);
+  expect(name.parentElement?.getAttribute('data-class')).toContain('flex-1');
+  expect(name.compareDocumentPosition(pill) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+  rerender(<RegisterBar {...props} onPressPill={vi.fn()} />);
+  expect(screen.getByTestId('register-bar-pill').parentElement).toBe(screen.getByTestId('register-bar-name').parentElement);
+});
+
+it('draws the cashier avatar on the primary colour', () => {
+  render(
+    <RegisterBar register={stub()} registerId="r" online multiRegister={false} onOpenPanel={vi.fn()} cashier={{ name: 'Bea Ray' }} />,
+  );
+  const circle = screen.getByText('BR').parentElement?.getAttribute('data-class');
+  expect(circle).toContain('bg-primary');
+  expect(circle).not.toContain('bg-muted');
+});
+
 it('renders the cashier and the sync slot it is given', () => {
   const onPress = vi.fn();
   render(
