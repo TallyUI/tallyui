@@ -240,6 +240,9 @@ const shirt = { id: 'shirt', title: 'Red Shirt', status: 'published', variants: 
   { id: 'large', title: 'Large', sku: 'SHIRT-L', prices: [{ amount: 25, currency_code: 'eur' }], manage_inventory: true, inventory_quantity: 0 },
 ] };
 
+const whole = (text: string) => (_: string, node: Element | null) =>
+  node?.textContent === text && !Array.from(node.children).some((child) => child.textContent === text);
+
 describe('product parts copy catalogue', () => {
   it.each(Object.entries(TABLE))('%s reads %j in English', (key, english) => {
     expect((catalogue as Record<string, string>)[key]).toBe(english);
@@ -333,10 +336,10 @@ describe('a French catalogue reaches each product part', () => {
     expect(screen.getByText('(au lieu de €20.00)')).toBeTruthy();
     cleanup();
     render(french(medusa(<ProductPrice doc={rangeDoc} locale="en-US" />)));
-    expect(screen.getByText('à partir de €10.00')).toBeTruthy();
+    expect(screen.getByText(whole('à partir de €10.00'))).toBeTruthy();
     cleanup();
     render(french(medusa(<ProductPrice doc={rangeDoc} locale="en-US" fromLabel="ab" />)));
-    expect(screen.getByText('ab €10.00')).toBeTruthy();
+    expect(screen.getByText(whole('ab €10.00'))).toBeTruthy();
   });
 
   it('CameraScanButton open and closed', () => {

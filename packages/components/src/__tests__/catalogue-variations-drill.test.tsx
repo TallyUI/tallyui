@@ -298,14 +298,17 @@ it("S5: back in the grid, the product tile still shows the product's total", () 
 }, 20_000);
 
 // T8 (#1947, 02c.2): the parent tile draws the tapped tile's own words (v2 ParentTile, useProductWords), so the price stays.
-const tilePrice = (testID: string) => within(screen.getByTestId(testID)).getByText(/\d\.\d\d/).textContent;
+const whole = (text: string) => (_: string, node: Element | null) =>
+  node?.textContent === text && !Array.from(node.children).some((child) => child.textContent === text);
+const tilePrice = (testID: string) =>
+  within(screen.getByTestId(testID)).getByText(whole('from $20.00')).textContent;
 
 it('P1: the parent tile shows the price the tapped tile showed', () => {
   mount({ variationsStyle: 'drill' });
   const before = tilePrice('product-tile-Tee');
   expect(before).toBe('from $20.00');
   press('product-tile-Tee');
-  expect(within(screen.getByTestId('variations-parent-tile')).getByText(before!)).toBeTruthy();
+  expect(within(screen.getByTestId('variations-parent-tile')).getByText(whole(before!))).toBeTruthy();
 }, 20_000);
 
 it('P2: the parent tile keeps the title and its Back label', () => {

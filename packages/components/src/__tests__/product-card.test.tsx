@@ -4,6 +4,9 @@ import { ConnectorProvider, formatMoney } from '@tallyui/core';
 import { ProductCard } from '../product/product-card';
 import { createTestConnector, medusaDoc, wooDoc } from './helpers';
 
+const whole = (text: string) => (_: string, node: Element | null) =>
+  node?.textContent === text && !Array.from(node.children).some((child) => child.textContent === text);
+
 describe('ProductCard', () => {
   it('renders product name and price', () => {
     const connector = createTestConnector('woo');
@@ -28,7 +31,7 @@ describe('ProductCard', () => {
       </ConnectorProvider>
     );
     const price = formatMoney({ amount: 1000, currency: 'EUR' });
-    expect(screen.getByText(`from ${price}`)).toBeDefined();
+    expect(screen.getByText(whole(`from ${price}`))).toBeDefined();
   });
 
   it('calls onPress when tapped', () => {
