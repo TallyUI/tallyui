@@ -283,3 +283,14 @@ it('commit="close": the quantity sits as plain text between − and +', () => {
   const ids = Array.from(row.children).map((el) => el.getAttribute('data-testid'));
   expect(ids).toEqual(['quantity-popover-step-down', 'quantity-popover-qty', 'quantity-popover-step-up']);
 });
+
+it('commit="close": a 13-digit quantity stays one clipped line in its cell, and Done still writes all of it', () => {
+  const onApply = open({ kind: 'quantity', value: 3, commit: 'close' });
+  physical(...'1234567890123'.split(''));
+  const text = screen.getByTestId('quantity-popover-qty-value');
+  expect(text.textContent).toBe('1234567890123');
+  expect(getComputedStyle(text).whiteSpace).toBe('nowrap');
+  expect(getComputedStyle(text).textOverflow).toBe('ellipsis');
+  fireEvent.click(screen.getByTestId('quantity-popover-done'));
+  expect(onApply).toHaveBeenCalledExactlyOnceWith(1234567890123);
+});

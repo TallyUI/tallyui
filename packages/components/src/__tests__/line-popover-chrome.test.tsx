@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { PortalHost } from '@tallyui/primitives';
 import { LinePopover, type LinePopoverProps } from '../sale/line-popover';
@@ -56,6 +56,28 @@ it('the quantity stepper row draws v2\'s flat cells under a hairline', () => {
       expect(face).toContain('active:bg-accent');
     }
   }
+});
+
+it('the stepper qty clips in its cell and steps down a size past five characters', () => {
+  open({ kind: 'quantity', commit: 'close', value: 3 });
+  const cell = classes(screen.getByTestId('quantity-popover-qty'));
+  expect(cell).toContain('overflow-hidden');
+  expect(cell).toContain('min-w-0');
+  expect(cell).toContain('px-0');
+  expect(cell).not.toContain('px-3');
+  const text = screen.getByTestId('quantity-popover-qty-value');
+  expect(classes(text)).toContain('max-w-full');
+  expect(classes(text)).toContain('text-lg');
+  for (const key of '12345') act(() => { fireEvent.keyDown(document, { key }); });
+  expect(classes(text)).toContain('text-lg');
+  act(() => { fireEvent.keyDown(document, { key: '6' }); });
+  expect(classes(text)).toContain('text-xs');
+  expect(classes(text)).not.toContain('text-lg');
+});
+
+it('the value line above the keypad keeps to the panel width', () => {
+  open({ kind: 'price' });
+  expect(classes(screen.getByTestId('price-popover-value'))).toContain('max-w-full');
 });
 
 it('at 1 the trash cell is flat too', () => {
