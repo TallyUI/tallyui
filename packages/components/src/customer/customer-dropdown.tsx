@@ -12,6 +12,7 @@ import { Avatar, avatarInitials, Input, UserIcon } from '../ui';
 import { MapPinIcon } from '../ui/icon/map-pin-icon';
 import { Text as UiText } from '../ui/text';
 import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip';
+import type { AddressEditorValue } from './address-editor';
 import { customerErrorText } from './customer-picker';
 import { nearListEnd, useCustomerPages } from './use-customer-pages';
 
@@ -25,6 +26,8 @@ export interface CustomerDropdownProps {
   /** The first customers to list for an empty query (v2's customer browse, e.g. the first 50 by last name). Absent: an empty query lists Guest alone. `page` (1-based) asks for the next 50 when the cashier reaches the end of the list; absent means the first page. */
   browse?: (page?: number) => Promise<Customer[]>;
   selected: Customer | null;
+  /** The sale's addresses. While the sale is a Guest (`selected` null), the chip names the person on them as v2: billing's first and last name, else shipping's, with their initials; with no name, billing's email beside the Guest glyph; else Guest. Ignored when a customer is selected. */
+  addresses?: AddressEditorValue;
   /** A customer, or null for Guest. */
   onSelect: (customer: Customer | null) => void;
   /** Called for errors the dropdown can't explain to the cashier, including `ConnectorUnauthorizedError`: sign in again only when its `code` is `'unauthorized'` (401). `'forbidden'` (403) means signed in but not allowed; never sign out for it. */
@@ -53,8 +56,12 @@ export function GuestGlyph({ size }: { size?: 'xs' } = {}) {
   </View>;
 }
 
+function addressName(address: AddressEditorValue['billing']) {
+  return [address?.firstName?.trim(), address?.lastName?.trim()].filter(Boolean).join(' ');
+}
+
 /** v2's cart-header customer chip (the sale's customer, or Guest); it opens a search panel anchored under it, Guest first. */
-export function CustomerDropdown({ search, browse, selected, onSelect, onError, online, debounceMs = 250, className, testID = 'customer-dropdown-chip', onEditAddress, hasAddress = false, disabledReason }: CustomerDropdownProps) {
+export function CustomerDropdown({ search, browse, selected, addresses, onSelect, onError, online, debounceMs = 250, className, testID = 'customer-dropdown-chip', onEditAddress, hasAddress = false, disabledReason }: CustomerDropdownProps) {
   const [open, setOpen] = useState(false);
   const hintId = useId();
   const reason = disabledReason || undefined;
@@ -66,7 +73,8 @@ export function CustomerDropdown({ search, browse, selected, onSelect, onError, 
   const pages = useCustomerPages({ search, browse, query, online, debounceMs, active: open, describe: (error) => customerErrorText(error, t), onError });
   const { customers, error } = pages;
   const chip = useRef<View>(null);
-  const name = selected?.name ?? t('common.guest');
+  const personName = selected?.name ?? (addressName(addresses?.billing) || addressName(addresses?.shipping) || undefined);
+  const name = personName ?? (addresses?.billing?.email?.trim() || t('common.guest'));
   const onScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
     if (nearListEnd(event)) void pages.more();
   };
@@ -82,7 +90,7 @@ export function CustomerDropdown({ search, browse, selected, onSelect, onError, 
     className={split ? 'min-w-0 shrink flex-row items-center gap-1.5 rounded-l-full px-3 web:hover:bg-accent'
       : cn('min-h-11 min-w-0 shrink flex-row items-center gap-1.5 rounded-full border border-border px-3', open ? 'border-primary/30 bg-primary/10' : 'bg-card')}>
     {open ? <><View className="text-muted-foreground"><UserIcon size={16} className="text-muted-foreground" /></View><Text className="text-foreground">{t('customer_dropdown.select_customer')}</Text></>
-      : <>{selected ? <Avatar tone="primary" className="h-6 w-6 shrink-0" fallback={avatarInitials(selected.name)} aria-hidden /> : <GuestGlyph />}
+      : <>{personName !== undefined ? <Avatar tone="primary" className="h-6 w-6 shrink-0" fallback={avatarInitials(personName)} aria-hidden /> : <GuestGlyph />}
         <Text numberOfLines={1} className="min-w-0 shrink text-foreground">{name}</Text></>}
   </Popover.Trigger>;
   // With a reason and no address there is nothing to edit or remove, so the pin is disabled; with an address it opens the
