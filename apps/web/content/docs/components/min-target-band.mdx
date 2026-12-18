@@ -28,6 +28,27 @@ By default the band grows only vertically so neighbouring controls in a dense st
 
 React Native Web ignores `hitSlop`. On iOS, touches outside a parent are ignored unless a child overflows it. The band provides that overflowing child.
 
+## Clear space
+
+The band extends above and below the control by half the difference in their heights. On the web, each `View` is its own stacking layer, so a later sibling within reach paints over the band and takes the touches there. A `zIndex` on the band stays inside the control's layer. A `zIndex` on a `Button` inside a wrapper stays inside the wrapper's layer.
+
+Keep that much clear space around the control, or give the host's outermost wrapper (the element that sits beside the later sibling) `z-10`. The band then takes only the touches in the overlap. The sibling keeps every touch outside the band.
+
+```tsx
+import { Button, MinTargetBand, Text } from '@tallyui/components';
+import { View } from 'react-native';
+
+<View className="gap-2">
+  <View className="z-10 self-start">
+    <Button variant="link" size="sm" role="link" className="h-auto px-0 py-0" onPress={openGuide}>
+      <Text className="text-xs">Setup guide</Text>
+      <MinTargetBand />
+    </Button>
+  </View>
+  <DirectConnectionRow />
+</View>
+```
+
 ## Props
 
 | Prop | Type | Default | Description |

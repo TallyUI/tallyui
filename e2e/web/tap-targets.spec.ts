@@ -149,3 +149,64 @@ test.describe('tap targets under a fine pointer', () => {
     await expect(page.getByTestId('min-target-band')).toHaveCount(0);
   });
 });
+
+test.describe('a band beside a later sibling at 360 under a coarse pointer', () => {
+  test.use({ viewport: { width: 360, height: 800 }, hasTouch: true, isMobile: true });
+
+  test.beforeEach(async ({ page }) => {
+    await page.goto('/pos/tap-targets?scale=regular');
+    await expect(page.getByTestId('tap-targets-link-lifted')).toBeVisible();
+  });
+
+  async function stack(page: Page, kind: 'plain' | 'lifted') {
+    const measured = await page.evaluate((kind) => {
+      document.querySelector(`[data-testid="tap-targets-stack-${kind}"]`)!.scrollIntoView({ block: 'nearest' });
+      const link = document.querySelector(`[data-testid="tap-targets-link-${kind}"]`)!;
+      const band = link.querySelector('[data-testid="min-target-band"]')!.firstElementChild!.getBoundingClientRect();
+      const rowElement = document.querySelector(`[data-testid="tap-targets-row-${kind}"]`)!;
+      const row = rowElement.getBoundingClientRect();
+      const box = link.getBoundingClientRect();
+      const cx = box.left + box.width / 2;
+      const hits = (element: Element, x: number, rect: DOMRect) => {
+        let count = 0;
+        for (let y = rect.top - 20; y <= rect.bottom + 20; y += 0.5) {
+          const hit = document.elementFromPoint(x, y);
+          if (hit && element.contains(hit)) count += 1;
+        }
+        return count * 0.5;
+      };
+      return {
+        band: band.toJSON(), row: row.toJSON(), cx, overlap: band.bottom - row.top,
+        linkExtent: hits(link, cx, band),
+        rowAtLink: hits(rowElement, cx, row),
+        rowBeside: hits(rowElement, band.right + 8, row),
+      };
+    }, kind);
+    console.log(`band stack ${kind}: ${JSON.stringify(measured)}`);
+    return measured;
+  }
+
+  test('S1: a plain host loses the overlap to the later row', async ({ page }) => {
+    const { overlap, linkExtent, band } = await stack(page, 'plain');
+    expect(overlap).toBeGreaterThan(2);
+    expect(linkExtent).toBeLessThan(MIN_EXTENT);
+    expect(Math.abs(linkExtent - (band.height - overlap))).toBeLessThanOrEqual(1);
+  });
+
+  test('S2: a lifted host holds 44 px and takes only the overlap from the row', async ({ page }) => {
+    const { overlap, linkExtent, rowAtLink, rowBeside, row, band } = await stack(page, 'lifted');
+    expect(overlap).toBeGreaterThan(2);
+    expect(linkExtent).toBeGreaterThanOrEqual(MIN_EXTENT);
+    expect(Math.abs(rowAtLink - (row.height - overlap))).toBeLessThanOrEqual(1);
+    expect(rowBeside).toBeGreaterThanOrEqual(row.height - 0.5);
+    expect(band.right + 8).toBeLessThan(row.right);
+  });
+
+  test('S3: a tap in the overlap goes to the lifted link, a tap below the band to the row', async ({ page }) => {
+    const { cx, row, overlap, band } = await stack(page, 'lifted');
+    await page.touchscreen.tap(cx, row.top + overlap / 2);
+    await expect(page.getByTestId('tap-targets-band-pressed')).toHaveText('link-lifted');
+    await page.touchscreen.tap(cx, band.bottom + 4);
+    await expect(page.getByTestId('tap-targets-band-pressed')).toHaveText('row-lifted');
+  });
+});
