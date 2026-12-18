@@ -122,6 +122,32 @@ it('pin 4: a stock-only ready quote at 0 confirms and says no money goes back', 
   }, {}]]);
 });
 
+it('a ready quote with only stock-only lines but a shipping total refunds that total', async () => {
+  const { quote, onConfirm } = setup({ ...fixture, refundableShippingMinor: 500 });
+  plus('line-b');
+  fireEvent.change(screen.getByTestId('refund-shipping'), { target: { value: '5,00' } });
+  fireEvent.change(screen.getByTestId('refund-reason'), { target: { value: 'Damaged' } });
+  quote({
+    status: 'ready', totalMinor: 500,
+    lines: [{ orderLineId: 'line-b', quantity: 1, netMinor: 0, taxMinor: 0, stockOnly: true }],
+  });
+  expect(screen.queryByTestId('refund-stock-only')).toBeNull();
+  expect(screen.getByTestId('refund-total').textContent).toBe(eur(500));
+  const submit = screen.getByTestId('refund-submit') as HTMLButtonElement;
+  expect(submit.disabled).toBe(false);
+  expect(submit.textContent).not.toBe('Return to stock');
+  expect(submit.textContent).toContain(eur(500));
+  fireEvent.click(submit);
+  const confirmText = screen.getByTestId('refund-confirm-text').textContent;
+  expect(confirmText).toContain(eur(500));
+  expect(confirmText).not.toContain('No money goes back');
+  await act(async () => { fireEvent.click(screen.getByTestId('refund-confirm')); });
+  expect(onConfirm.mock.calls).toStrictEqual([[{
+    lines: [{ orderLineId: 'line-b', quantity: 1, restock: true }],
+    shippingMinor: 500, adjustmentMinor: 0, totalMinor: 500, destination: 'cash', reason: 'Damaged',
+  }, {}]]);
+});
+
 it("a loading quote's estimate includes shipping and adjustment", () => {
   const { quote } = setup({ ...fixture, refundableShippingMinor: 500 });
   plus('line-a');
