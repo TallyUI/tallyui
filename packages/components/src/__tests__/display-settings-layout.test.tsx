@@ -46,6 +46,7 @@ it('keeps each section in its own card by default', () => {
   }
   for (const id of ['fonts', 'icons']) {
     expect(screen.getByTestId(`settings-${id}-auto-row`).getAttribute('data-class')?.split(' ')).toContain('px-4');
+    expect(classesOf(screen.getByTestId(`settings-${id}-auto-row`))).toContain('py-3');
   }
 });
 
@@ -92,6 +93,8 @@ it("flat draws v2's ruled sections with no side padding", () => {
   expect(rows).toHaveLength(10);
   for (const row of rows) {
     expect(row.getAttribute('data-class')?.split(' ')).not.toContain('px-4');
+    expect(classesOf(row)).toContain('py-2');
+    expect(classesOf(row)).not.toContain('py-3');
   }
 });
 

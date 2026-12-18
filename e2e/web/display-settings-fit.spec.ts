@@ -79,4 +79,26 @@ test.describe('flat at 1280x800 spacing', () => {
     const fonts = await box(page, page.getByTestId('display-settings-fonts'));
     expect(Math.abs(fonts.y - (control.y + control.height) - 20), 'Scale control to Fonts rule').toBeLessThanOrEqual(1);
   });
+
+  test("flat: Fonts and Icons option rows take v2's 8 px padding and the Icons rows pitch 36 px", async ({ page }) => {
+    await open(page, '');
+    for (const kind of ['fonts', 'icons']) {
+      const rows = page.getByTestId(new RegExp(`^settings-${kind}-.+-row$`));
+      const count = await rows.count();
+      expect(count).toBeGreaterThan(1);
+      let prev: { y: number } | undefined;
+      for (let i = 0; i < count; i++) {
+        const row = rows.nth(i);
+        await expect(row).toHaveCSS('padding-top', '8px');
+        await expect(row).toHaveCSS('padding-bottom', '8px');
+        if (kind === 'icons') {
+          const next = await box(page, row);
+          if (prev) {
+            expect(Math.abs(next.y - prev.y - 36), `Icons row ${i} pitch`).toBeLessThanOrEqual(1);
+          }
+          prev = next;
+        }
+      }
+    }
+  });
 });
