@@ -4,7 +4,7 @@ import { Text } from 'react-native';
 import { formatMoney } from '@tallyui/core';
 import { PortalHost } from '@tallyui/primitives';
 import { CashierSheet, type CashierSheetDrawer, type CashierSheetHandTo, type CashierSheetPlace, type CashierSheetProps } from '../register/cashier-sheet';
-import { renderedClassName } from './fiber';
+import { findFiber, renderedClasses, renderedClassName } from './fiber';
 
 afterEach(cleanup);
 
@@ -101,14 +101,56 @@ describe('CashierSheet', () => {
     expect(x).not.toBe(close);
   });
 
-  it('C6: Sign out is outline-destructive and pushed left from 640 px', () => {
+  it('C6: Sign out is a 44 px outline button, red border, neutral label, pushed left from 640 px', () => {
     show({ showClose: true });
     const signOut = screen.getByTestId('cashier-sheet-sign-out');
     const classes = renderedClassName(signOut)!.split(/\s+/);
+    expect(classes).toContain('h-11');
     expect(classes).toContain('border-destructive');
     expect(classes).toContain('sm:mr-auto');
     expect(classes).not.toContain('bg-destructive');
-    expect(renderedClassName(screen.getByText('Sign out'))!.split(/\s+/)).toContain('text-destructive');
+    const label = renderedClassName(screen.getByText('Sign out'))!.split(/\s+/);
+    expect(label).toContain('text-foreground');
+    expect(label).not.toContain('text-destructive');
+  });
+
+  it('E1: the sheet sets its own insets, not the shared p-6', () => {
+    show({ foot: <Text>Admin</Text> });
+    const sheet = renderedClasses(screen.getByTestId('cashier-sheet'));
+    expect(sheet).toContain('p-0');
+    expect(sheet).toContain('gap-0');
+    expect(sheet).not.toContain('p-6');
+    expect(sheet).not.toContain('gap-4');
+    const body = findFiber(screen.getByTestId('cashier-sheet-body'), fiber => typeof fiber.memoizedProps?.contentContainerClassName === 'string');
+    expect(body?.memoizedProps?.contentContainerClassName).toContain('px-4');
+    const foot = renderedClasses(screen.getByTestId('cashier-sheet-foot'));
+    expect(foot).toEqual(expect.arrayContaining(['px-4', 'py-3', 'border-t']));
+    const footer = renderedClasses(screen.getByTestId('cashier-sheet-sign-out').parentElement!);
+    expect(footer).toEqual(expect.arrayContaining(['px-4', 'pb-4', 'border-t']));
+  });
+
+  it('E2: the header ✕ sits in the corner', () => {
+    show();
+    const x = renderedClasses(screen.getByTestId('cashier-sheet-x'));
+    expect(x).toEqual(expect.arrayContaining(['absolute', 'right-1', 'top-1', 'h-11', 'w-11']));
+    const header = renderedClasses(screen.getByTestId('cashier-sheet-avatar').parentElement!);
+    expect(header).toEqual(expect.arrayContaining(['pl-4', 'pr-14']));
+    cleanup();
+    show({ showHeaderClose: false });
+    const withoutClose = renderedClasses(screen.getByTestId('cashier-sheet-avatar').parentElement!);
+    expect(withoutClose).toContain('pr-4');
+    expect(withoutClose).not.toContain('pr-14');
+  });
+
+  it('E3: Close is 44 px', () => {
+    show({ showClose: true });
+    expect(renderedClasses(screen.getByTestId('cashier-sheet-close'))).toContain('h-11');
+  });
+
+  it('E4: the Store and Register labels sit flush left', () => {
+    show({ store: { name: 'Main St' }, register: { name: 'Till 2' } });
+    expect(renderedClasses(screen.getByTestId('cashier-sheet-store'))).not.toContain('px-3');
+    expect(renderedClasses(screen.getByTestId('cashier-sheet-register'))).not.toContain('px-3');
   });
 
   it('S1: the sheet is drawn on the card surface', () => {

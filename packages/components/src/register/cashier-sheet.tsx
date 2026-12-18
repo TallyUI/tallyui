@@ -1,5 +1,6 @@
 import { Pressable, ScrollView, View } from 'react-native';
 import { useFormatMoney } from '@tallyui/core';
+import { cn } from '@tallyui/theme';
 
 import { useT } from '../i18n';
 import { PressVeil } from '../product/press-veil';
@@ -87,18 +88,19 @@ export function CashierSheet({ cashier, description, salesToday, onSignOut, sign
   return (
     <Dialog open onOpenChange={onOpenChange}>
       {/* v2's dialog surface is bg-card (dialog/index.tsx:221). */}
-      <DialogContent side="right" testID="cashier-sheet" className="flex-col overflow-hidden bg-card">
-        <DialogHeader className="flex-row items-center gap-3">
+      {/* This sheet sets its own 16 px insets so the foot and footer rules span the full width as in v2, leaving the shared sheet's p-6 alone. */}
+      <DialogContent side="right" testID="cashier-sheet" className="flex-col gap-0 overflow-hidden bg-card p-0">
+        <DialogHeader className={cn('relative flex-row items-center gap-3 py-3 pl-4', showHeaderClose ? 'pr-14' : 'pr-4')}>
           {/* As with customer avatars, the name follows the avatar. */}
           <Avatar size="xs" tone="primary" testID="cashier-sheet-avatar" aria-hidden src={cashier.avatar} alt={cashier.name} fallback={avatarInitials(cashier.name)} />
           <View className="min-w-0 flex-1 gap-1">
             <DialogTitle numberOfLines={1}>{cashier.name}</DialogTitle>
             {!!description && <DialogDescription testID="cashier-sheet-description">{description}</DialogDescription>}
           </View>
-          {/* v2's h-ctl gives the control a 44 px touch target. */}
-          {showHeaderClose && <DialogClose asChild><IconButton variant="ghost" size="sm" className="h-11 w-11" testID="cashier-sheet-x" accessibilityLabel={t('common.close')}><XIcon size={18} /></IconButton></DialogClose>}
+          {/* v2's h-ctl gives the control a 44 px touch target in the sheet's corner, as v2. */}
+          {showHeaderClose && <DialogClose asChild><IconButton variant="ghost" size="sm" className="absolute right-1 top-1 h-11 w-11" testID="cashier-sheet-x" accessibilityLabel={t('common.close')}><XIcon size={18} /></IconButton></DialogClose>}
         </DialogHeader>
-        <ScrollView testID="cashier-sheet-body" className="flex-1">
+        <ScrollView testID="cashier-sheet-body" className="flex-1" contentContainerClassName="px-4">
           {salesToday && (
             <View testID="cashier-sheet-sales-today" className="flex-row items-center justify-between px-3 py-2.5">
               <View>
@@ -122,12 +124,12 @@ export function CashierSheet({ cashier, description, salesToday, onSignOut, sign
             {register && <PlaceRow id="register" label={t('cashier_sheet.register')} place={register} paying={paying} />}
           </View>}
         </ScrollView>
-        {foot != null && foot !== false && <View testID="cashier-sheet-foot" className="flex-row flex-wrap items-center gap-4 border-t border-border px-3 py-2">{foot}</View>}
-        <DialogFooter bordered className="gap-2">
-          <Button variant="outline" className="border-destructive sm:mr-auto" testID="cashier-sheet-sign-out" disabled={signOutDisabled} onPress={onSignOut}>
-            <Text className="text-destructive">{t('cashier_sheet.sign_out')}</Text>
+        {foot != null && foot !== false && <View testID="cashier-sheet-foot" className="flex-row flex-wrap items-center gap-4 border-t border-border px-4 py-3">{foot}</View>}
+        <DialogFooter bordered className="gap-2 px-4 pb-4">
+          <Button variant="outline" className="h-11 border-destructive sm:mr-auto" testID="cashier-sheet-sign-out" disabled={signOutDisabled} onPress={onSignOut}>
+            <Text>{t('cashier_sheet.sign_out')}</Text>
           </Button>
-          {showClose && <Button variant="outline" testID="cashier-sheet-close" onPress={() => onOpenChange(false)}><Text>{t('common.close')}</Text></Button>}
+          {showClose && <Button variant="outline" className="h-11" testID="cashier-sheet-close" onPress={() => onOpenChange(false)}><Text>{t('common.close')}</Text></Button>}
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -138,7 +140,7 @@ export function CashierSheet({ cashier, description, salesToday, onSignOut, sign
 function PlaceRow({ id, label, place, paying }: { id: 'store' | 'register'; label: string; place: CashierSheetPlace; paying: boolean }) {
   const t = useT();
   return (
-    <View testID={`cashier-sheet-${id}`} className="px-3 py-2">
+    <View testID={`cashier-sheet-${id}`} className="py-2">
       <View className="min-h-11 flex-row items-center gap-3">
         <Text className="w-32 shrink-0 text-sm text-muted-foreground">{label}</Text>
         <Text className="min-w-0 flex-1" numberOfLines={1}>{place.name}</Text>
