@@ -172,6 +172,25 @@ function over(fg: string, bg: string, alpha: number): string {
   }).join('');
 }
 
+describe.each([['light', light], ['dark', dark]] as const)('%s toast ink', (_, colors) => {
+  // ToastTitle, ToastDescription and ToastClose share ink across Toast variants, AddedToCartToast, ConnectivityToast and SaleWarningToast.
+  const pairs = [
+    ['default', colors.foreground, colors.background],
+    ['add to cart and online', colors.foreground, over(colors.success, colors.background, 0.15)],
+    ['warning', colors['warning-text'], colors['warning-bg']],
+    ['destructive', colors['destructive-foreground'], colors.destructive],
+    ['success', colors['success-foreground'], colors.success],
+  ] as const;
+
+  it.each(pairs)('%s words meet 4.5:1', (_, ink, surface) => {
+    expect(contrast(ink, surface)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it.each(pairs)('%s ✕ meets 3:1 (WCAG 1.4.11)', (_, ink, surface) => {
+    expect(contrast(ink, surface)).toBeGreaterThanOrEqual(3);
+  });
+});
+
 describe.each([['light', light], ['dark', dark]] as const)('%s badge tint contrast', (_, colors) => {
   describe.each(['background', 'card'])('on %s', (surface) => {
     it.each(['success', 'info', 'warning', 'destructive'])('foreground on a 15%% %s tint meets AA', (status) => {

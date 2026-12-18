@@ -39,6 +39,8 @@ All variants share the base classes: `group pointer-events-auto relative flex w-
 
 The outer container. Accepts a `variant` prop for visual differentiation.
 
+The variant sets the ink for the title, description and ✕ (`default` uses `text-foreground`, `destructive` uses `text-destructive-foreground`, and `success` uses `text-success-foreground`), and a colour class passed by the caller wins.
+
 | Prop | Type | Default | Description |
 |------|------|---------|-------------|
 | `variant` | `'default' \| 'destructive' \| 'success'` | `'default'` | Visual style of the toast |
@@ -50,17 +52,21 @@ Plus all React Native `ViewProps`.
 
 The heading text inside a toast.
 
-Default classes: `text-sm font-semibold`
+The default classes are `text-sm font-semibold` plus the toast's ink.
 
 ### ToastDescription
 
 The body text inside a toast.
 
-Default classes: `text-sm opacity-90`
+The default classes are `text-sm opacity-90` plus the toast's ink.
 
 ### ToastClose
 
 A close button in the top-right corner. On web, on a device that can hover, it appears while the toast is hovered or the button has focus; touch-only devices and native always show it (#2004).
+
+| Prop | Type | Default | Description |
+|------|------|---------|-------------|
+| `iconClassName` | `string` | `--` | Classes for the ✕ glyph, e.g. `text-warning-text` on a warning toast. |
 
 Default classes: `absolute right-2 top-2 rounded-md p-1 web:can-hover:opacity-0 web:transition-opacity web:hover:opacity-100 web:focus:opacity-100 web:group-hover:opacity-100`
 
