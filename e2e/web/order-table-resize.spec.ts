@@ -102,3 +102,13 @@ test('E7: the bar is invisible at rest and shows on hover', async ({ page }) => 
   await handle(page).hover();
   await expect.poll(() => bar.evaluate((node) => getComputedStyle(node).backgroundColor)).not.toBe('rgba(0, 0, 0, 0)');
 });
+
+test('E8: after a mouse drag the bar hides once the pointer leaves, and a key press shows it', async ({ page }) => {
+  const bar = page.getByTestId('order-table-resize-status-bar');
+  await drag(page, 20);
+  await expect(handle(page)).toBeFocused();
+  await page.mouse.move(640, 700);
+  await expect.poll(() => bar.evaluate((node) => getComputedStyle(node).backgroundColor)).toBe('rgba(0, 0, 0, 0)');
+  await page.keyboard.press('ArrowRight');
+  await expect.poll(() => bar.evaluate((node) => getComputedStyle(node).backgroundColor)).not.toBe('rgba(0, 0, 0, 0)');
+});
