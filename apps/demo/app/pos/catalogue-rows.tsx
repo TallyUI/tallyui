@@ -1,7 +1,7 @@
 // The v2 rows proof: a notice between the filter chips and the products (v2's ListColumn `rows`).
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
 import { Stack } from 'expo-router';
-import { Cart, Catalogue } from '@tallyui/components';
+import { Cart, Catalogue, LockIcon, Notice } from '@tallyui/components';
 import { medusaConnector } from '@tallyui/connector-medusa';
 import { ConnectorProvider, type StoreSettings } from '@tallyui/core';
 import { TaxProvider, taxProviderProps, useSale } from '@tallyui/pos';
@@ -22,9 +22,8 @@ function Sale() {
     <View className="flex-1">
       <Catalogue products={products} traits={traits} currency="EUR" lastSyncedAt={null} showFilterBar
         onSelect={(entry) => sale.add(entry, traits)} cartLines={sale.order.lineItems}
-        rowsSlot={<View className="flex-row items-center gap-2 rounded-md border border-border bg-card px-3 py-2">
-          <Text className="text-sm text-foreground">Price check only until the register is open.</Text>
-        </View>} />
+        rowsSlot={<Notice tone="info" icon={LockIcon} title="Price check only until the register is open."
+          testID="catalogue-rows-locked-notice" />} />
     </View>
     <View className="w-96 border-l border-border"><Cart sale={sale} /></View>
   </View>;

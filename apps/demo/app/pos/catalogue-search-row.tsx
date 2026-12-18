@@ -1,11 +1,11 @@
-// The v2 search row proof: the view toggle and the app's own control beside the search (v2's PageBar children).
+// The v2 search row proof: scan, view toggle and product settings beside the search (v2's PageBar children).
 import { useState } from 'react';
-import { Pressable, Text, View, useWindowDimensions } from 'react-native';
+import { View, useWindowDimensions } from 'react-native';
 import { Stack, useLocalSearchParams } from 'expo-router';
-import { AddedToCartToast, type AddedToCartEvent, Cart, Catalogue } from '@tallyui/components';
+import { AddedToCartToast, type AddedToCartEvent, Cart, Catalogue, FiltersIcon, IconButton } from '@tallyui/components';
 import { medusaConnector } from '@tallyui/connector-medusa';
 import { ConnectorProvider, type StoreSettings } from '@tallyui/core';
-import { TaxProvider, taxProviderProps, useSale } from '@tallyui/pos';
+import { catalogueEntries, findEntryByCode, TaxProvider, taxProviderProps, useSale } from '@tallyui/pos';
 
 const traits = medusaConnector.traits.product;
 const settings: StoreSettings = {
@@ -15,6 +15,7 @@ const products = [
   { id: 'shirt', title: 'Shirt', status: 'published', variants: [{ id: 'shirt-blue', title: 'Blue', sku: 'SHIRT', prices: [{ amount: 12.5, currency_code: 'eur' }] }] },
   { id: 'mug', title: 'Mug', status: 'published', variants: [{ id: 'mug-white', title: 'White', sku: 'MUG', prices: [{ amount: 8, currency_code: 'eur' }] }] },
 ];
+const entries = catalogueEntries(products, traits);
 
 function Sale() {
   const sale = useSale(settings, { registerId: 'demo-register', cashierRef: 'demo-cashier', capabilities: { orderCreate: 5, lineTax: { none: true, classes: true } } });
@@ -32,9 +33,14 @@ function Sale() {
           sale.add(entry, traits);
           setAdded((prev) => ({ key: (Number(prev?.key) || 0) + 1, name: traits.getName(entry.product) }));
         }} cartLines={sale.order.lineItems}
-        searchAccessory={<Pressable testID="demo-product-settings" accessibilityRole="button" accessibilityLabel="Product settings" className="rounded-md border border-border bg-card px-3 py-2">
-          <Text className="text-sm text-foreground">Settings</Text>
-        </Pressable>} />
+        cameraScan cameraScanner={{ onDetected: (code) => {
+          const entry = findEntryByCode(entries, code);
+          if (entry) sale.add(entry, traits);
+        } }}
+        searchAccessory={<IconButton variant="ghost" testID="demo-product-settings"
+          accessibilityLabel="Product settings" onPress={() => undefined}>
+          <View className="text-foreground"><FiltersIcon size={20} className="text-foreground" /></View>
+        </IconButton>} />
     </View>
     {phone ? null : <View className="w-96 border-l border-border"><Cart sale={sale} /></View>}
     <AddedToCartToast added={added} />
