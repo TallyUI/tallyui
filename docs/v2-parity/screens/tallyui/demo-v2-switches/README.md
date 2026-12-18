@@ -29,8 +29,8 @@ No page errors in the run.
 
 - `docs/v2-parity/screens/v2/note.jpg` is v2's Order details. Both have the Customer note, the Tax exempt switch with
   the same line, and custom fields (and, with `noteSheet.json`, the Form / JSON tabs, drawn by both as underlined
-  text), each label on the left of its field (stacked above it on a phone). Differences: v2 runs its tab row the full
-  width of the fields where `RecordTabs` insets it by `mx-4`, has the
+  text, the tab row running the full width of the fields), each label on the left of its field (stacked above it on a
+  phone). Differences: v2 has the
   Hand over section (Status, Cashier, Store, Register, Send), "+ Currency" and "+ Custom field"
   buttons, and a Void / Close / Print / Sync order foot; TallyUI lists the added fields inline with an "Add custom
   field" button, then Close, and Print beside it when the host passes `onPrint` (desk Q5: Close + Print only; v2's

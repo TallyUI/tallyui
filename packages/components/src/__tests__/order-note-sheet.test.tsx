@@ -11,6 +11,14 @@ vi.mock('react-native', async (importOriginal) => ({
 
 afterEach(cleanup);
 
+function ownClassName(node: Element) {
+  const key = Object.keys(node).find(name => name.startsWith('__reactFiber$'))!;
+  type Fiber = { type: unknown; memoizedProps: { className?: string }; return?: Fiber };
+  let fiber: Fiber | undefined = (node as unknown as Record<string, Fiber>)[key];
+  while (fiber && typeof fiber.type === 'string') fiber = fiber.return;
+  return fiber?.memoizedProps.className ?? '';
+}
+
 describe('OrderNoteSheet', () => {
   it('shows Order details with the Customer note field', () => {
     render(<><OrderNoteSheet value="Gift wrap" onChangeText={vi.fn()} onOpenChange={vi.fn()} /><PortalHost /></>);
@@ -263,6 +271,12 @@ describe('OrderNoteSheet', () => {
     expect(within(form).queryByTestId('order-note-close')).toBeNull();
     fireEvent.click(screen.getByTestId('order-note-close'));
     expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  it('J3 with json, the tab row runs the full width of the fields', { timeout: 20_000 }, () => {
+    render(<><OrderNoteSheet value="" onChangeText={vi.fn()} onOpenChange={vi.fn()} json={{ note: 'hello' }} /><PortalHost /></>);
+    const row = ownClassName(screen.getByRole('tablist')).split(' ');
+    expect(row.some(name => name.startsWith('mx-'))).toBe(false);
   });
 
   it('P1 without onPrint the footer is Close only, as before', { timeout: 20_000 }, () => {

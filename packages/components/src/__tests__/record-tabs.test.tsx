@@ -204,4 +204,27 @@ describe('RecordTabs', () => {
     expect(inactiveView).toContain('border-transparent');
     expect(inactiveView).not.toContain('border-primary');
   });
+
+  it('(h) insets the tab row and the JSON tab by 16 px by default', () => {
+    render(<RecordTabs json={order} tabs={[{ value: 'view', label: 'View', content: <Text>view body</Text> }]} />);
+    expect(ownClassName(screen.getByRole('tablist')).split(' ')).toContain('mx-4');
+    const node = screen.getByTestId('record-tabs-json');
+    const key = Object.keys(node).find(name => name.startsWith('__reactFiber$'))!;
+    type Fiber = { memoizedProps: { contentContainerClassName?: string }; return?: Fiber };
+    let fiber: Fiber | undefined = (node as unknown as Record<string, Fiber>)[key];
+    while (fiber && typeof fiber.memoizedProps.contentContainerClassName !== 'string') fiber = fiber.return;
+    expect(fiber?.memoizedProps.contentContainerClassName).toBe('p-4');
+  });
+
+  it('(i) inset={false} runs the tab row the full width and the JSON tab without side padding', () => {
+    render(<RecordTabs json={order} inset={false} tabs={[{ value: 'view', label: 'View', content: <Text>view body</Text> }]} />);
+    const row = ownClassName(screen.getByRole('tablist')).split(' ');
+    expect(row.some(name => name.startsWith('mx-'))).toBe(false);
+    const node = screen.getByTestId('record-tabs-json');
+    const key = Object.keys(node).find(name => name.startsWith('__reactFiber$'))!;
+    type Fiber = { memoizedProps: { contentContainerClassName?: string }; return?: Fiber };
+    let fiber: Fiber | undefined = (node as unknown as Record<string, Fiber>)[key];
+    while (fiber && typeof fiber.memoizedProps.contentContainerClassName !== 'string') fiber = fiber.return;
+    expect(fiber?.memoizedProps.contentContainerClassName).toBe('py-4');
+  });
 });
