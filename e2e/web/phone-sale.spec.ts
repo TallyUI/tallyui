@@ -1,7 +1,8 @@
 import { test, expect } from '@playwright/test';
 import { parityShot } from './parity-shot';
 
-// The phone sale screen: v2's Products / Cart bottom tab bar (pos-phone-tab-bar.tsx), both panes kept mounted.
+// The phone sale screen: v2's Products / Cart bottom tab bar (pos-phone-tab-bar.tsx), both panes kept mounted; the cart
+// ends in v2's checkout foot with the open-sale tabs under it (sale-phone.jpg), and Checkout is the whole phone body.
 test.describe('Phone sale at 390x844', () => {
   test('bottom tabs switch between the catalogue and the cart', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
@@ -24,6 +25,31 @@ test.describe('Phone sale at 390x844', () => {
     await expect(tile).toBeAttached();
     await expect(tile).toBeHidden();
 
+    // v2's foot: ⋮ and one Checkout button, no Cash / Card terminal pair; the open-sale tabs sit on the tab bar.
+    await expect(page.getByTestId('cart-checkout')).toBeVisible();
+    await expect(page.getByTestId('cart-checkout')).toContainText('Checkout');
+    await expect(page.getByTestId('cart-foot-more')).toBeVisible();
+    await expect(page.getByText('Card terminal').filter({ visible: true })).toHaveCount(0);
+    const strip = page.getByTestId('open-sale-tabs');
+    await expect(strip).toBeVisible();
+    const stripBox = await strip.boundingBox();
+    const barBox = await bar.boundingBox();
+    expect(stripBox!.y + stripBox!.height).toBeLessThanOrEqual(barBox!.y + 2);
+
     await page.screenshot({ path: parityShot('docs/v2-parity/screens/tallyui/sale-phone.png') });
+
+    // + parks the sale through the drafts collection; its tab switches back to it.
+    const tabs = strip.locator('[role="tab"][data-testid^="open-sale-tab-"]');
+    await page.getByTestId('new-sale-tab').click();
+    await expect(page.getByTestId('pos-tab-cart-count')).toBeHidden();
+    await expect(tabs).toHaveCount(1);
+    await expect(tabs.first()).toHaveAttribute('aria-selected', 'false');
+    await tabs.first().click();
+    await expect(page.getByTestId('pos-tab-cart-count')).toHaveText('1');
+
+    // Checkout is the whole phone body: no tab bar.
+    await page.getByTestId('cart-checkout').click();
+    await expect(page.getByTestId('pos-checkout-column')).toBeVisible();
+    await expect(bar).toBeHidden();
   });
 });
