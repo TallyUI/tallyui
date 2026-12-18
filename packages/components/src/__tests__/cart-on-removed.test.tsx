@@ -5,6 +5,7 @@ import { PortalHost } from '@tallyui/primitives';
 import { Cart } from '../sale/cart';
 import { blue, click, SaleHarness, sale, traits } from './sale-harness';
 
+const NAME_LABEL = { Fee: 'Fee Name', Shipping: 'Shipping Method Title', 'Custom item': 'Name' } as const;
 const tablet = { width: 1024, height: 768, scale: 1, fontScale: 1 };
 let dimensions = tablet;
 vi.mock('react-native', async (importOriginal) => ({
@@ -59,10 +60,10 @@ it('OR4: the charge strip reports the fee and shipping snapshots', { timeout: 20
   const onRemoved = vi.fn();
   render(<SaleHarness capabilities={{ orderCreate: 5 }}>{(sale) => <Cart sale={sale} onRemoved={onRemoved} />}</SaleHarness>);
   act(() => sale.add(blue, traits));
-  for (const [kind, name, amount] of [['Fee', 'Bag', '1.20'], ['Shipping', 'Delivery', '2.40']]) {
+  for (const [kind, name, amount] of [['Fee', 'Bag', '1.20'], ['Shipping', 'Delivery', '2.40']] as const) {
     click('Add charge');
     click(kind);
-    fireEvent.change(screen.getByRole('textbox', { name: 'Name' }), { target: { value: name } });
+    fireEvent.change(screen.getByRole('textbox', { name: NAME_LABEL[kind] }), { target: { value: name } });
     fireEvent.change(screen.getByRole('textbox', { name: 'Amount' }), { target: { value: amount } });
     click('Add to Cart');
   }

@@ -13,11 +13,13 @@ async function amountBeside(label: Locator) {
   return minor(await label.locator('xpath=following-sibling::*[1]').innerText());
 }
 
+const NAME_LABEL = { Fee: 'Fee Name', Shipping: 'Shipping Method Title', 'Custom item': 'Name' } as const;
+
 async function addCharge(page: Page, kind: 'Fee' | 'Shipping' | 'Custom item', name: string, amount: string, noTax = false) {
   await page.getByRole('button', { name: 'Add charge', exact: true }).click();
   const form = page.getByTestId('charge-form');
   await form.getByRole('button', { name: kind, exact: true }).click();
-  await form.getByRole('textbox', { name: 'Name' }).fill(name);
+  await form.getByRole('textbox', { name: NAME_LABEL[kind], exact: true }).fill(name);
   await form.getByRole('textbox', { name: 'Amount' }).fill(amount);
   if (noTax) await form.getByRole('switch', { name: 'No tax' }).click();
   await form.getByRole('button', { name: 'Add to Cart' }).click();
@@ -156,7 +158,7 @@ test('Add charge › Shipping picks a Shipping Method, as v2 add-shipping.tsx (D
   await page.screenshot({ path: 'test-results/d7-shipping-method.png' });
   await flatRate.click();
   await expect(method).toHaveText('Flat rate');
-  await form.getByRole('textbox', { name: 'Name' }).fill('Courier');
+  await form.getByRole('textbox', { name: 'Shipping Method Title' }).fill('Courier');
   await form.getByRole('textbox', { name: 'Amount' }).fill('5.00');
   await form.getByRole('button', { name: 'Add to Cart' }).click();
   await expect(form).toHaveCount(0);

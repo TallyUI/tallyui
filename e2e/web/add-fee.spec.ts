@@ -33,7 +33,7 @@ test('(F1) the full-height sheet opens on the left', async ({ page }) => {
 
 test('(F2) the fields start 12 px after their 128 px keys', async ({ page }) => {
   const dialog = await openSheet(page);
-  for (const name of ['Name', 'Amount']) {
+  for (const name of ['Fee Name', 'Amount']) {
     const measure = async () => {
       const key = await dialog.evaluate((panel, label) => {
         const leaf = [...panel.querySelectorAll('*')].find(node => node.childElementCount === 0 && node.textContent === label)!;
@@ -73,7 +73,7 @@ test('(F3) the bordered footer sits at the bottom with Cancel then Add to Cart o
 test('(F4) adding a fee closes the sheet and displays the applied amount', async ({ page }) => {
   await page.getByTestId('open-add-fee').click();
   const dialog = page.getByTestId('add-fee-dialog');
-  await dialog.getByRole('textbox', { name: 'Name' }).fill('Service');
+  await dialog.getByRole('textbox', { name: 'Fee Name' }).fill('Service');
   await dialog.getByRole('textbox', { name: 'Amount' }).fill('2.50');
   await dialog.getByRole('button', { name: 'Add to Cart' }).click();
   await expect(dialog).toHaveCount(0);

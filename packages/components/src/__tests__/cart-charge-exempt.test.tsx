@@ -31,7 +31,7 @@ function edit(name: string) {
 }
 
 function rename(name: string, value: string) {
-  fireEvent.change(edit(name).getByRole('textbox', { name: 'Name' }), { target: { value } });
+  fireEvent.change(edit(name).getByRole('textbox', { name: name === 'Post' ? 'Shipping Method Title' : 'Fee Name' }), { target: { value } });
   click('Save');
 }
 
