@@ -1,5 +1,27 @@
 # @tallyui/pos
 
+## 6.45.0
+
+### Minor Changes
+
+- 0d92bbd: The closure freezes items sold and discounts (TallyUI#2458), and the side closure sheet shows them.
+- d75ce93: useSale returns the live drafts its mount scan moved to Unfinished (`demoted`, each with a reason) and `dismissDemoted()`; Cart shows a one-line notice with Open Parked (`onOpenParked`) and Dismiss.
+- 232bf1f: RefundForm takes an optional `unroundedBasis` and passes it to `priceRefund` and `refundTaxOf`, whose new optional `unrounded` argument keeps its per-rate rows on the capped line figures. `priceRefund` refuses a basis line whose unrounded gross is more than one minor unit per unit away from the line's paid figure (a wrong currency or a 100x figure), and the form shows a message instead of refunding. Without the basis nothing changes (#2668).
+  In own-payment-only mode, RefundForm refuses `unroundedBasis` together with a non-zero `remainderShareMinor` on the refund that empties the order.
+- b8f34ce: `priceRefund` takes an optional fourth argument, `UnroundedRefundBasis`: each line's unrounded gross as the store holds it, the currency, and optionally what earlier refunds already took. With it, the cumulative amount refunded on the order's lines stays at or under the floor of the unrounded value of the units returned so far, and the refund that returns the last unit takes exactly what is left of what was paid. Without it, results are unchanged (TallyUI#2495).
+- aff09c2: Register: a host can now drop register commands that the store refused and will not take, so they stop holding back the ones behind them (#2510). The host records the drop at the store first, then calls `dropRegisterCommands` with the store's record ids. Each dropped row stays rejected with the new final code `REGISTER_COMMAND_DROPPED` and keeps its earlier error as evidence. The outbox never resends it, stops blocking on it, and wakes to send what it held back. Commands that are pending, applied, already final, or the open of a session in conflict are refused, each with its reason. `previewRegisterDrop` is read-only: it lists what a drop would affect (an unknown session, expected cash, session state, closure order) and the unsent commands behind each, for the host to show before asking for approval.
+
+### Patch Changes
+
+- 248ba3b: A guest sale with a billing name is now named by it, as WCPOS v2 does. Its open-sale tab reads the billing first and last name instead of `Guest · …`, and so does its row in ParkedSales. CheckoutTitle names it by the billing name, then the shipping name, then the billing email, then Guest. `openSales` and `parkedOrderSummaries$` carry the new optional `billingName`, read from the sale's addresses. A sale with a customer still shows the customer's name.
+- 03fe48c: The Sales summary report table is now available through the POS helper `salesSummaryTable`.
+- 140ece3: `formatStockSyncTime` (the catalogue's stock "as of" time and the parked-sales time) now formats a date and time from another day together with one `Intl.DateTimeFormat`, so the locale supplies its own joiner (Japanese `9月23日 16:05`) instead of a fixed `", "`. English and French output is unchanged. `createEscPosTransport`'s `format` option now also takes `locale`, which sets the default receipt date's language, as it already does for `encodeEscPos`.
+- c5be366: Choose another register is no longer undone by Take over (#2494). If the till stopped part-way through an abandon, Take over now finishes the abandon and refuses with `RegisterSessionRequiredError`, so the commands the abandon rejected can't be stranded behind a session the store reopened. The start-up adoption pass also leaves a take-over that is still waiting for the store, or that the store applied, as it is.
+- e399660: CheckoutTitle (and so Cart's checkout title), the ParkedSales row time and the Catalogue variant chooser's "stock as of" time now follow the I18nProvider language instead of the device locale; an explicit CheckoutTitle `locale` still wins. `receiptTemplateData` (and `renderReceiptHtml`, `encodeEscPos`) take a `locale` option (`en_US` or `en-US`) for the default receipt date; an invalid one falls back to the device default, and a `formatDate` you pass still wins. `renderStoreReceiptTemplate` passes `context.store.locale` on the tallyui data model.
+- Updated dependencies [232bf1f]
+- Updated dependencies [b8f34ce]
+  - @tallyui/core@6.45.0
+
 ## 6.44.0
 
 ### Minor Changes

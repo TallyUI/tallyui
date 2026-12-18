@@ -1,5 +1,16 @@
 # @tallyui/core
 
+## 6.45.0
+
+### Minor Changes
+
+- b8f34ce: `priceRefund` takes an optional fourth argument, `UnroundedRefundBasis`: each line's unrounded gross as the store holds it, the currency, and optionally what earlier refunds already took. With it, the cumulative amount refunded on the order's lines stays at or under the floor of the unrounded value of the units returned so far, and the refund that returns the last unit takes exactly what is left of what was paid. Without it, results are unchanged (TallyUI#2495).
+
+### Patch Changes
+
+- 232bf1f: RefundForm takes an optional `unroundedBasis` and passes it to `priceRefund` and `refundTaxOf`, whose new optional `unrounded` argument keeps its per-rate rows on the capped line figures. `priceRefund` refuses a basis line whose unrounded gross is more than one minor unit per unit away from the line's paid figure (a wrong currency or a 100x figure), and the form shows a message instead of refunding. Without the basis nothing changes (#2668).
+  In own-payment-only mode, RefundForm refuses `unroundedBasis` together with a non-zero `remainderShareMinor` on the refund that empties the order.
+
 ## 6.44.0
 
 ### Minor Changes
