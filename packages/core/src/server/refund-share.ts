@@ -13,7 +13,8 @@ export type RefundableOrderLine = Pick<StoreOrderLine, 'id' | 'quantity' | 'tota
  * Each line's totalMinor is what that refund gave it in minor units. Quantities and amounts count by magnitude.
  * With an unrounded basis and totalMinor on every earlier line, each share is capped at what the line has left
  * until any excess must spill across the selection. Missing amounts give no per-line guarantee.
- * A line whose last units are refunded takes its whole remaining amount first, so no headroom is stranded.
+ * A line whose last units are refunded takes its whole remaining amount first when the refund amount covers it;
+ * when the amount is below, headroom can be stranded and a later step may spill.
  */
 export interface EarlierRefund { lines: ReadonlyArray<Pick<OrderRefundLine, 'orderLineId' | 'quantity'> & { totalMinor?: number }> }
 

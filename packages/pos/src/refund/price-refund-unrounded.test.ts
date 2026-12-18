@@ -595,6 +595,23 @@ describe('with earlier line amounts (#2705)', () => {
     expect(priceRefund([A, B, C], history, request, eur).priced.map((line) => line.totalMinor)).toStrictEqual([2, 36, 107]);
   });
 
+  it('floors an emptying line when the amount equals its remaining amount exactly', () => {
+    const L0 = { id: 'L0', quantity: 1, totalMinor: 148, taxMinor: 0 };
+    const L1 = { id: 'L1', quantity: 6, totalMinor: 4, taxMinor: 0 };
+    const request = [{ ...oneA, orderLineId: 'L0' }, { ...oneB, orderLineId: 'L1' }];
+    expect(priceRefund([L0, L1], [], request, eur).priced.map((line) => line.totalMinor)).toStrictEqual([148, 0]);
+  });
+
+  it('keeps the other lines capped after the floor', () => {
+    const A = { id: 'A', quantity: 4, totalMinor: 100, taxMinor: 0 };
+    const B = { id: 'B', quantity: 2, totalMinor: 60, taxMinor: 0 };
+    const C = { id: 'C', quantity: 2, totalMinor: 180, taxMinor: 0 };
+    const D = { id: 'D', quantity: 1, totalMinor: 50, taxMinor: 0 };
+    const history = [{ lines: [{ ...oneA, orderLineId: 'A', totalMinor: 98 }] }];
+    const request = [{ ...oneA, orderLineId: 'A' }, { ...oneB, orderLineId: 'B' }, { ...oneB, orderLineId: 'C' }, { ...oneB, orderLineId: 'D' }];
+    expect(priceRefund([A, B, C, D], history, request, eur).priced.map((line) => line.totalMinor)).toStrictEqual([2, 36, 107, 50]);
+  });
+
   it('counts negative line amounts by magnitude', () => {
     const negative = [{ lines: [{ ...req[0], quantity: -1, totalMinor: -1 }, { ...req[1], quantity: -1, totalMinor: 0 }] }];
     expect(priceRefund([A, B], negative, req, eur).priced).toStrictEqual(second);
