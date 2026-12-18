@@ -49,15 +49,14 @@ loads unasked and the third page waits for a scroll (`e2e/web/customers-fill.spe
   (a separate issue: it needs a new icon in all three icon sets). Both captions sit clear of the screen's bottom edge
   with v2's 12 px gutter below them.
 - v2's Add customer is an icon button in the header bar beside the settings and notification icons; TallyUI's is a
-  filled text button before the search field.
-- v2's search has a magnifier icon and stops at about half the width; TallyUI's has no icon and fills the row.
-- Dark: the dialog's close X is near-black on the near-black panel and barely shows, and the Add customer button's
-  dark indigo text on a light indigo fill is low in contrast (the dialog's Add Customer save button is the same).
-  (tracked in #1882)
+  "+" icon button at the right end of the search row.
+- Both searches have a magnifier icon and stop at about half the width: TallyUI's field is at most 640 px wide.
+- Dark: the dialog's close X and the "+" Add customer icon are light glyphs on the dark panel and read well (web icons
+  take the theme's text colour since #2012, which closed #1882). The dialog's Add Customer save button is below the
+  fold in both dialog shots.
 - TallyUI shows two header bars, "pos" and "Customers", above the list; v2 has one search row at the top and a left
   navigation sidebar.
-- Dark: the avatar initials are dark indigo on a light indigo circle, the same pairing as the button, and low in
-  contrast.
+- Dark: the avatar initials are dark indigo on a light indigo circle and low in contrast.
 
 The repo has no v2 shot of the customer editor form: `customer-create.jpg` shows only the cart menu's "Add new
 customer" entry. So the Add and Edit shots have no v2 counterpart to stand beside.
