@@ -164,6 +164,28 @@ describe('BarcodeScanningSettings row layout', () => {
     expect(title).toContain('text-base');
     expect(title).not.toContain('text-sm');
   });
+
+  it("(BR9) every row key is regular weight in muted ink, as v2's PropertyRow key", async () => {
+    await React.act(async () => {
+      render(<BarcodeScanningSettings values={values} onChange={vi.fn()} sound={{
+        values: { enabled: true, theme: 'classic', volume: 0.15, success: true, failure: true, haptic: true },
+        onChange: vi.fn(), onTest: vi.fn(),
+      }} inputSources={{
+        profiles: [], controls: { hid: device, serial: device }, onRemove: vi.fn(),
+      }} />);
+    });
+    for (const label of [
+      'Barcode Average Time Input Threshold (ms)', 'Barcode Minimum Length', 'Barcode Scanner Prefix',
+      'Barcode Scanner Suffix', 'Play a sound on scan', 'Sound theme', 'Volume', 'Success sound',
+      'Failure sound', 'Failure vibration', 'Direct connection',
+    ]) {
+      const tokens = screen.getByText(label, { exact: true }).getAttribute('data-class')?.split(' ');
+      expect(tokens).toContain('text-muted-foreground');
+      expect(tokens).toContain('font-normal');
+      expect(tokens).not.toContain('text-foreground');
+      expect(tokens).not.toContain('font-medium');
+    }
+  });
 });
 
 describe('BarcodeScanningSettings flat sections', () => {

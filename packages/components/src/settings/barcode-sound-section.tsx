@@ -31,7 +31,7 @@ export function BarcodeSoundSection({ values, onChange, onTest }: BarcodeSoundPr
       } />
       {values.enabled && (
         <View testID="barcode-sound-options">
-          <Text className="pl-4 pt-3 text-sm font-medium text-foreground">{t('barcode_sound.theme')}</Text>
+          <Text className={`pl-4 pt-3 text-sm ${BARCODE_LABEL}`}>{t('barcode_sound.theme')}</Text>
           <RadioGroup className="gap-0" aria-label={t('barcode_sound.theme')} value={values.theme}
             onValueChange={(theme) => onChange({ theme: theme as BarcodeSoundTheme })}>
             {THEMES.map(({ theme, labelKey, descriptionKey }) => (
