@@ -149,6 +149,8 @@ it('PF5 the wide Print draws the printer glyph before its word', () => {
   expect(icon.compareDocumentPosition(within(print).getByText('Print')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   const close = within(footer).getByTestId('order-note-close');
   expect(within(close).queryByTestId('order-note-print-icon')).toBeNull();
+  expect(close.querySelector('svg')).toBeNull();
+  expect(print.querySelector('svg')).not.toBeNull();
 });
 
 it('PF6 the phone Print draws the printer glyph before its word', () => {
@@ -160,4 +162,8 @@ it('PF6 the phone Print draws the printer glyph before its word', () => {
   expect(icon).toBeTruthy();
   expect(icon.getAttribute('aria-hidden')).toBe('true');
   expect(icon.compareDocumentPosition(within(print).getByText('Print')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  const close = within(footer).getByTestId('order-note-close');
+  expect(within(close).queryByTestId('order-note-print-icon')).toBeNull();
+  expect(close.querySelector('svg')).toBeNull();
+  expect(print.querySelector('svg')).not.toBeNull();
 });

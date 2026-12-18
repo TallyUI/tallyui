@@ -16,10 +16,24 @@ const display = <DisplaySettings settings={settings} setSetting={vi.fn<DisplaySe
 
 afterEach(cleanup);
 
+const classesOf = (element: Element) => element.getAttribute('data-class')?.split(' ') ?? [];
+
 it('keeps each section in its own card by default', () => {
   render(display);
+  const root = classesOf(screen.getByTestId('display-settings-theme').parentElement!);
+  expect(root).toContain('gap-6');
+  expect(root).not.toContain('gap-4');
   for (const id of ['theme', 'scale', 'fonts', 'icons']) {
-    expect(screen.getByTestId(`display-settings-${id}`).getAttribute('data-class')?.split(' ')).not.toContain('border-t');
+    const group = screen.getByTestId(`display-settings-${id}`);
+    expect(classesOf(group)).not.toContain('border-t');
+    const header = classesOf(group.children[0]!);
+    expect(header).toContain('px-4');
+    expect(header).toContain('py-2');
+    const box = classesOf(group.children[1]!);
+    expect(box).toContain('rounded-lg');
+    expect(box).toContain('border');
+    expect(box).toContain('border-border');
+    expect(box).toContain('bg-card');
   }
   expect(screen.getByRole('radiogroup', { name: 'Theme' }).getAttribute('data-class')?.split(' ')).toContain('p-3');
   expect(screen.getByTestId('settings-scale-box').getAttribute('data-class')?.split(' ')).toContain('p-3');
@@ -30,6 +44,19 @@ it('keeps each section in its own card by default', () => {
 
 it("flat draws v2's ruled sections with no side padding", () => {
   render(<DisplaySettings settings={settings} setSetting={vi.fn<DisplaySettingsProps['setSetting']>()} variant="flat" />);
+  const root = classesOf(screen.getByTestId('display-settings-theme').parentElement!);
+  expect(root).toContain('gap-4');
+  expect(root).not.toContain('gap-6');
+  for (const id of ['theme', 'scale', 'fonts', 'icons']) {
+    const group = screen.getByTestId(`display-settings-${id}`);
+    const header = classesOf(group.children[0]!);
+    expect(header).toContain('py-2');
+    expect(header).not.toContain('px-4');
+    const box = classesOf(group.children[1]!);
+    expect(box).not.toContain('rounded-lg');
+    expect(box).not.toContain('border');
+    expect(box).not.toContain('bg-card');
+  }
   expect(screen.getByTestId('display-settings-theme').getAttribute('data-class')?.split(' ')).not.toContain('border-t');
   for (const id of ['scale', 'fonts', 'icons']) {
     const classes = screen.getByTestId(`display-settings-${id}`).getAttribute('data-class')?.split(' ');

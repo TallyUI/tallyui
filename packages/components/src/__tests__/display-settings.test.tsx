@@ -35,6 +35,28 @@ describe('DisplaySettings', () => {
     expect(screen.getAllByRole('radio')).toHaveLength(13);
   });
 
+  it('names each font and icon radio by its visible label, once', () => {
+    setup();
+    for (const [id, text] of [
+      ['settings-fonts-auto', 'Match theme'],
+      ['settings-fonts-manrope', 'Manrope'],
+      ['settings-icons-auto', 'Match theme'],
+      ['settings-icons-phosphor', 'Phosphor'],
+    ] as const) {
+      const radio = screen.getByTestId(id);
+      expect(radio.getAttribute('aria-label')).toBeNull();
+      const labelID = radio.getAttribute('aria-labelledby');
+      expect(labelID).not.toBeNull();
+      const label = document.getElementById(labelID!);
+      expect(label).not.toBeNull();
+      expect(screen.getByTestId(`${id}-row`).contains(label)).toBe(true);
+      expect(label!.textContent).toBe(text);
+    }
+    expect(screen.getByRole('radio', { name: 'Manrope' })).toBe(screen.getByTestId('settings-fonts-manrope'));
+    expect(screen.getByTestId('settings-fonts-auto').getAttribute('aria-labelledby'))
+      .not.toBe(screen.getByTestId('settings-icons-auto').getAttribute('aria-labelledby'));
+  });
+
   it('describes the theme and shows the default display values', () => {
     setup();
     expect(screen.getByText('Choose a theme for the app.')).toBeTruthy();
