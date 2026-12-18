@@ -75,3 +75,27 @@ test.describe('Line price keypad over the till', () => {
     await expect.poll(() => background(key)).toBe('rgb(34, 39, 46)'); // accent = muted, #22272e
   });
 });
+
+test.describe('Line quantity keypad, commit="close"', () => {
+  const SUBPIXEL = 1;
+  for (const { width, height } of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
+    test(`a 13-digit quantity stays inside its cell at ${width}x${height}`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await page.goto('/pos/sale-charges?editor=popover&commit=close');
+      await page.getByRole('button', { name: 'Add Shirt' }).click();
+      await page.getByTestId('quantity-popover-trigger').first().click();
+      await expect(page.getByTestId('quantity-popover')).toBeVisible();
+      await page.keyboard.type('1234567890123');
+      const value = page.getByTestId('quantity-popover-qty-value');
+      await expect(value).toHaveText('1234567890123');
+      const text = (await value.boundingBox())!;
+      const cell = (await page.getByTestId('quantity-popover-qty').boundingBox())!;
+      const down = (await page.getByTestId('quantity-popover-step-down').boundingBox())!;
+      const up = (await page.getByTestId('quantity-popover-step-up').boundingBox())!;
+      expect(text.x).toBeGreaterThanOrEqual(cell.x - SUBPIXEL);
+      expect(text.x + text.width).toBeLessThanOrEqual(cell.x + cell.width + SUBPIXEL);
+      expect(text.x).toBeGreaterThanOrEqual(down.x + down.width - SUBPIXEL);
+      expect(text.x + text.width).toBeLessThanOrEqual(up.x + SUBPIXEL);
+    });
+  }
+});
