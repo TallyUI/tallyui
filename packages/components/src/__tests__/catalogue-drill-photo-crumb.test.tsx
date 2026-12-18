@@ -31,9 +31,10 @@ const mug = { id: 90, name: 'Mug', type: 'simple', status: 'publish', sku: 'MUG'
   categories: [{ id: 8, name: 'Kitchen' }] };
 const press = (testID: string) => fireEvent.click(screen.getByTestId(testID));
 
-function drill(category?: string, product: object = tee) {
+function drill(category?: string, product: object = tee, tileLayout?: 'card' | 'poster') {
   render(<Catalogue products={category ? [product, mug] : [product]} traits={wooProductTraits} currency="EUR" onSelect={vi.fn()}
-    lastSyncedAt={null} variationsStyle="drill" {...(category ? { showCategoryNav: true, categoryBrowse: 'tiles' as const } : {})} />, { wrapper });
+    lastSyncedAt={null} variationsStyle="drill" tileLayout={tileLayout}
+    {...(category ? { showCategoryNav: true, categoryBrowse: 'tiles' as const } : {})} />, { wrapper });
   if (category) press(`category-tile-${category}`);
   press('product-tile-Tee');
 }
@@ -52,6 +53,22 @@ it("VP1: each variant tile shows the product's photo, hidden from assistive tech
 it('VP2: a product without a photo draws no photo on its variant tiles', () => {
   drill(undefined, teeWithoutPhoto);
   expect(screen.getByTestId('variation-tile-81')).toBeTruthy();
+  expect(screen.queryByTestId('variation-tile-81-photo')).toBeNull();
+});
+
+it("VP3: in the poster layout each variant tile draws the product's photo in its square", () => {
+  drill(undefined, tee, 'poster');
+  for (const id of [81, 82, 83]) {
+    const square = within(screen.getByTestId(`variation-tile-${id}-square`));
+    const photo = square.getByTestId(`variation-tile-${id}-photo`);
+    expect(photo.querySelector('img')?.getAttribute('src')).toBe(tee.images[0].src);
+    expect(screen.queryByTestId(`variation-tile-${id}-fallback`)).toBeNull();
+  }
+});
+
+it('VP4: in the poster layout a product without a photo draws the initial, no photo', () => {
+  drill(undefined, teeWithoutPhoto, 'poster');
+  expect(screen.getByTestId('variation-tile-81-fallback')).toBeTruthy();
   expect(screen.queryByTestId('variation-tile-81-photo')).toBeNull();
 });
 

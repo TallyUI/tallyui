@@ -111,6 +111,35 @@ describe('BarcodeScanningSettings row layout', () => {
     expect(action?.getAttribute('data-class')?.split(' ')).toEqual(expect.arrayContaining(['flex-1', 'flex-row']));
     expect(action).toBe(column?.nextElementSibling);
   });
+
+  it("(BR7) a saved scanner row, the registered hint and the Sound theme rows keep v2's inset", () => {
+    render(<BarcodeScanningSettings values={values} onChange={vi.fn()} sound={{
+      values: { enabled: true, theme: 'classic', volume: 0.15, success: true, failure: true, haptic: true },
+      onChange: vi.fn(), onTest: vi.fn(),
+    }} inputSources={{
+      profiles: [{
+        deviceKey: 'hid:1:2', name: 'Desk', connectionType: 'hid-pos', deviceName: '',
+        vendorId: 1, productId: 2, createdAt: '2026-12-17T00:00:00.000Z',
+      }],
+      controls: { hid: device, serial: device }, onRemove: vi.fn(),
+    }} />);
+    const profile = screen.getByTestId('scanner-profile-hid:1:2').getAttribute('data-class')?.split(' ');
+    expect(profile).toContain('py-3');
+    expect(profile).not.toContain('px-4');
+    const hint = screen.getByTestId('scanner-registered-hint').getAttribute('data-class')?.split(' ');
+    expect(hint).toContain('py-3');
+    expect(hint).not.toContain('px-4');
+    const label = screen.getByText('Sound theme').getAttribute('data-class')?.split(' ');
+    expect(label).toContain('pl-4');
+    expect(label).not.toContain('px-4');
+    for (const theme of ['classic', 'checkout', 'soft']) {
+      const row = screen.getByTestId(`barcode-sound-theme-${theme}`).closest('[data-class~="flex-row"][data-class~="py-3"]');
+      expect(row).toBeTruthy();
+      const tokens = row?.getAttribute('data-class')?.split(' ');
+      expect(tokens).toContain('pl-4');
+      expect(tokens).not.toContain('px-4');
+    }
+  });
 });
 
 describe('BarcodeScanningSettings flat sections', () => {
