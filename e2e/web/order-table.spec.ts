@@ -202,6 +202,8 @@ test.describe('OrderTable on a phone (390)', () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
     await expect(page.getByRole('rowheader', { name: /^today$/i })).toBeVisible();
     await expect(page.getByRole('rowheader', { name: /^yesterday$/i })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Open order', exact: true })).toHaveCount(0);
+    await expect(page.getByTestId('order-table-list-row-ord_1002')).toHaveAccessibleName(/1002/);
     await page.getByTestId('order-table-list-row-ord_1002').tap();
     await expect(page.getByTestId('order-table-opened')).toHaveText('Opened ord_1002');
   });

@@ -230,7 +230,6 @@ export function OrderTable<Row>({
               } : {})}>
                 {list ? (
                   <ListRow testID={`${testID}-list-row-${id}`} bodyClassName="gap-1" onPress={onOpen ? () => onOpen(item) : undefined}
-                    accessibilityLabel={onOpen ? t('order_table.open_order') : undefined}
                     trailing={<>{listRow.trailing?.(item)}{onOpen ? (
                       <View className="text-muted-foreground"><ChevronRightIcon size={18} className="text-muted-foreground" /></View>
                     ) : null}</>}>

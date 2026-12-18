@@ -330,6 +330,24 @@ describe('OrderTable list layout', () => {
       expect(lines[0].getAttribute('data-class')?.split(' ')).toEqual(expect.arrayContaining(['h-5', 'w-full']));
     }
   });
+
+  it('(L7) names each row by its content, not a fixed Open order', () => {
+    render(table({ layout: 'list', listRow, onOpen: vi.fn() }));
+    expect(screen.queryAllByRole('button', { name: 'Open order' })).toHaveLength(0);
+    for (const item of items) {
+      const row = screen.getByTestId('order-table-list-row-' + item.id);
+      expect(row.hasAttribute('aria-label')).toBe(false);
+      expect(screen.getByRole('button', { name: (name) => name.split(' ').includes('B:' + item.reference) })).toBe(row);
+    }
+  });
+
+  it('(L8) without onOpen a list row is no button and draws no chevron', () => {
+    render(table({ layout: 'list', listRow }));
+    expect(screen.queryAllByRole('button')).toHaveLength(0);
+    for (const item of items) {
+      expect(screen.getByTestId('order-table-list-row-' + item.id).querySelector('svg')).toBeNull();
+    }
+  });
 });
 
 describe('row keyboard (web)', () => {
