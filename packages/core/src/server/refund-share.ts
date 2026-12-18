@@ -18,7 +18,7 @@ export interface UnroundedRefundBasis {
   currency: string;
   /** Each line's unrounded gross (net plus tax) for its whole quantity, as an exact non-negative major-unit decimal, e.g. "11.781". A line left out uses its basis gross (pricingBase net + tax). */
   lines: ReadonlyArray<{ orderLineId: string; grossMajor: string }>;
-  /** What earlier refunds already took on the order's lines (line amounts only: no shipping, adjustment or cash rounding), in minor units. Absent: the cap this rule gives the earlier quantities, T(before). */
+  /** What earlier refunds already took on the order's lines (line amounts only: no shipping, adjustment or cash rounding), in minor units. Pass it whenever earlier refunds were priced any other way (old figures, by hand, or by the store). Absent: the earlier refunds are taken to be T(before), what this rule gives their quantities, and no refund gets the one-minor-unit minimum, so the running total never passes the paid figure. */
   refundedMinor?: number;
 }
 
@@ -173,7 +173,8 @@ export function priceRefund(
   const remaining = paid - already;
   let refund = remaining;
   if (!last) {
-    const minimum = selected > 0n && remaining > 0n ? 1n : 0n;
+    // Without refundedMinor the earlier refunds are taken to be T(before), so a minimum would pay past it (#2686).
+    const minimum = refundedMinor !== undefined && selected > 0n && remaining > 0n ? 1n : 0n;
     const difference = (before + selected) / denominator - already;
     refund = difference < minimum ? minimum : difference > remaining ? remaining : difference;
   }
