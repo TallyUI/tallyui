@@ -157,10 +157,11 @@ const SECTIONS = [
 
 interface TemplateRowProps extends Pick<PrintingSettingsProps, 'printers' | 'onRoutingChange'> {
   template: RoutedTemplate;
+  first: boolean;
   overrideId: string | undefined;
 }
 
-function TemplateRow({ template, printers, overrideId, onRoutingChange }: TemplateRowProps): JSX.Element {
+function TemplateRow({ template, first, printers, overrideId, onRoutingChange }: TemplateRowProps): JSX.Element {
   const t = useT();
   const { id, title, engine, paper } = template;
   const autoLabel = t('printing_settings.auto_printer', {
@@ -174,12 +175,12 @@ function TemplateRow({ template, printers, overrideId, onRoutingChange }: Templa
   // v2 shows a bare "Thermal"; an unset paper is 80mm because resolvePrinter/templateColumns and renderReceiptHtml treat it so.
   const typeLabel = engine === 'thermal' ? t('printing_settings.thermal', { paper: paper ?? '80mm' }) : 'HTML';
   return (
-    <View testID={`template-row-${id}`} className="gap-3 px-4 py-3 sm:flex-row sm:items-center">
+    <View testID={`template-row-${id}`} className={cn('gap-3 px-4 py-3 sm:flex-row sm:items-center', !first && 'border-t border-border')}>
       <View className="flex-1 flex-row items-center gap-2">
-        <Text className="text-sm font-medium text-foreground">{title}</Text>
-        <Text testID={`template-row-${id}-type`} className="rounded border border-border px-1.5 text-xs text-muted-foreground">
-          {typeLabel}
-        </Text>
+        <Text className="min-w-0 flex-1 text-sm font-medium text-foreground">{title}</Text>
+        <View testID={`template-row-${id}-type`} className="h-5 shrink-0 justify-center rounded bg-muted px-1.5">
+          <Text className="text-xs font-semibold text-muted-foreground">{typeLabel}</Text>
+        </View>
       </View>
       <Select value={selected}
         onValueChange={(option) => { if (option) onRoutingChange?.(id, option.value === AUTO ? null : option.value); }}>
@@ -271,8 +272,8 @@ export function PrintingSettings({
         const rows = templates.filter((template) => template.kind === kind);
         return (
           <SettingsGroup key={kind} title={t(titleKey)} description={t('printing_settings.templates_description')}>
-            {rows.length > 0 ? rows.map((template) => (
-              <TemplateRow key={template.id} template={template} printers={printers}
+            {rows.length > 0 ? rows.map((template, index) => (
+              <TemplateRow key={template.id} template={template} first={index === 0} printers={printers}
                 overrideId={routing[template.id]} onRoutingChange={onRoutingChange} />
             )) : (
               <Text testID={`templates-empty-${kind}`} className="px-4 py-3 text-sm text-muted-foreground">{t('printing_settings.no_templates')}</Text>
