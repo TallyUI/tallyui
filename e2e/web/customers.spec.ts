@@ -9,7 +9,7 @@ let errors: string[] = [];
 const DEMO = readFileSync('apps/demo/app/pos/customers.tsx', 'utf8');
 const TOTAL = (DEMO.slice(DEMO.indexOf('const ROWS'), DEMO.indexOf('];', DEMO.indexOf('const ROWS'))).match(/\['/g) ?? []).length;
 
-// At 1280 wide the list is v2's table. It starts 193 px down, inside the card; under the card is the 34 px count caption.
+// At 1280 wide the list is v2's table. It starts 129 px down, inside the card; under the card is the 34 px count caption.
 // Its 38 px head and ten rows (93 px with a four-line address, 112 px with five) are 1039 px tall. The list loads its next
 // page at once while the rows come within a tenth of its height of filling it (#1881): from 1173 high (a 945 px list) page
 // 2 loads at once. Before its first layout the list draws 57 px rows (570 px for ten), which already ask for page 2 from 746 high (a 518 px list). At 640 the list is 412 px: the
@@ -52,13 +52,11 @@ test('(E3) the rows sit in a bordered, rounded card in line with the search row,
   const card = page.getByTestId('customers-list-card');
   const style = await card.evaluate((el) => { const css = getComputedStyle(el); return [css.borderTopWidth, css.borderTopLeftRadius]; });
   expect(style).toEqual(['1px', '8px']);
-  // The search row's padding is the card's gutter: its left edge meets the search field's bordered frame (the field's
-  // parent; the text input sits inside it), its right edge the row's last control (the demo's Add button).
+  // The search row's padding sets both card gutters. The card's left edge meets the search field's bordered frame.
   const box = (await card.boundingBox())!;
-  const add = (await page.getByTestId('customers-add').boundingBox())!;
   const search = (await page.getByTestId('customers-list-search').locator('..').boundingBox())!;
   expect(Math.abs(box.x - search.x)).toBeLessThanOrEqual(1);
-  expect(Math.abs(box.x + box.width - (add.x + add.width))).toBeLessThanOrEqual(1);
+  expect(Math.abs((page.viewportSize()!.width - (box.x + box.width)) - box.x)).toBeLessThanOrEqual(1);
   expect(Math.abs(box.y - (search.y + search.height) - 12)).toBeLessThanOrEqual(1);
   const firstName = (await page.getByRole('columnheader', { name: 'First Name' }).boundingBox())!;
   expect(firstName.x - box.x).toBeGreaterThanOrEqual(150);
@@ -131,7 +129,7 @@ test('(E-SYNC-GAP) each sync menu item keeps 8 px between its icon and its label
   }
 });
 
-test('(E-S1) at 1280 the search field is a searchbox at most 640 wide, and Add sits at the row\'s right end', async ({ page }) => {
+test('(E-S1) at 1280 the search field is a searchbox at most 640 wide, and Add sits in the header bar above it', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   const searchbox = page.getByRole('searchbox', { name: 'Search customers' });
   await expect(searchbox).toBeVisible();
@@ -141,9 +139,16 @@ test('(E-S1) at 1280 the search field is a searchbox at most 640 wide, and Add s
   // The floor pins the field's flex-1: without it the field shrinks to its content, about 200 wide.
   expect(frame.width).toBeGreaterThanOrEqual(640 - 2);
   const add = (await page.getByTestId('customers-add').boundingBox())!;
-  const card = (await page.getByTestId('customers-list-card').boundingBox())!;
-  expect(add.x).toBeGreaterThanOrEqual(frame.x + frame.width);
-  expect(Math.abs(card.x + card.width - (add.x + add.width))).toBeLessThanOrEqual(16);
+  expect(add.y + add.height).toBeLessThanOrEqual(frame.y);
+  expect(page.viewportSize()!.width - (add.x + add.width)).toBeLessThanOrEqual(24);
+});
+
+test('(E-H1) one header bar: the root "pos" bar is hidden and Add sits in the "Customers" bar', async ({ page }) => {
+  await expect(page.getByText('pos', { exact: true })).toHaveCount(0);
+  const title = (await page.getByText('Customers', { exact: true }).boundingBox())!;
+  const add = (await page.getByTestId('customers-add').boundingBox())!;
+  expect(Math.abs((add.y + add.height / 2) - (title.y + title.height / 2))).toBeLessThanOrEqual(4);
+  expect(title.y).toBeLessThan(64);
 });
 
 test('(E4) after scrolling loads the next page, the caption reads "Showing 20 of N"', async ({ page }) => {

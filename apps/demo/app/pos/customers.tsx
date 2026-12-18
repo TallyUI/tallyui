@@ -1,7 +1,7 @@
 // WCPOS v2's Customers screen (screens/main/customers): search, list paged in 10s, Add and Edit over stub store calls.
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ScrollView, useWindowDimensions, View } from 'react-native';
-import { Stack } from 'expo-router';
+import { Stack, useNavigation } from 'expo-router';
 import {
   Button, CustomerEditor, CustomersList, Dialog, DialogContent, DialogHeader, DialogTitle, UserPlusIcon,
 } from '@tallyui/components';
@@ -60,6 +60,13 @@ const nameOf = (customer: Pick<Customer, 'firstName' | 'lastName' | 'email'>) =>
 const later = <T,>(value: () => T) => new Promise<T>((resolve) => setTimeout(() => resolve(value()), WAIT_MS));
 
 export default function CustomersScreen() {
+  const navigation = useNavigation();
+  useEffect(() => {
+    // v2's Customers screen has one bar, so hide the root stack's `pos` bar while this screen shows.
+    const parent = navigation.getParent();
+    parent?.setOptions({ headerShown: false });
+    return () => parent?.setOptions({ headerShown: true });
+  }, [navigation]);
   const { height } = useWindowDimensions();
   const [customers, setCustomers] = useState(CUSTOMERS);
   const [query, setQuery] = useState('');
@@ -105,13 +112,19 @@ export default function CustomersScreen() {
 
   return (
     <View className="flex-1 bg-background">
-      <Stack.Screen options={{ title: 'Customers' }} />
+      <Stack.Screen options={{
+        title: 'Customers',
+        // v2's Add customer icon sits on the right side of the header bar.
+        headerRight: () => (
+          <Button variant="ghost" size="icon" accessibilityLabel="Add customer" testID="customers-add" onPress={() => edit()}>
+            <View className="text-muted-foreground"><UserPlusIcon size={20} className="text-muted-foreground" /></View>
+          </Button>
+        ),
+      }} />
       <CustomersList customers={matches.slice(0, shown)} query={query} onQueryChange={changeQuery} onEndReached={more} onOpen={edit}
         total={matches.length}
         // The demo has no server, so a sync waits the stub delay and re-reads its fixtures from the first page.
-        onSync={sync} syncing={syncing} onClearAndSync={clearAndSync}
-        actions={<Button variant="ghost" size="icon" accessibilityLabel="Add customer" testID="customers-add" onPress={() => edit()}>
-          <View className="text-muted-foreground"><UserPlusIcon size={20} className="text-muted-foreground" /></View></Button>} />
+        onSync={sync} syncing={syncing} onClearAndSync={clearAndSync} />
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent showClose testID="customers-editor-dialog" className="flex-col overflow-hidden" style={{ maxHeight: Math.max(280, height - 64) }}>
           <DialogHeader><DialogTitle>{target ? 'Edit customer' : 'Add customer'}</DialogTitle></DialogHeader>
