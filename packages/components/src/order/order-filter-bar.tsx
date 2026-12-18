@@ -67,7 +67,7 @@ function SelectPill({ id, offLabel, selected, onClear, icon, children }: {
   return (
     <Select value={selected}>
       <Chip id={id} on={!!selected} label={selected?.label ?? offLabel} onClear={onClear} icon={icon}
-        trigger={(label) => <SelectTrigger testID={id} className={TRIGGER_RESET}>{label}</SelectTrigger>} />
+        trigger={(label) => <SelectTrigger testID={id} className={TRIGGER_RESET} chevron={false}>{label}</SelectTrigger>} />
       <SelectContent testID={`${id}-menu`}>{children}</SelectContent>
     </Select>
   );

@@ -32,6 +32,17 @@ describe('ViewToggle', () => {
 });
 
 describe('ViewToggle variant="icon"', () => {
+  it("inks its glyph muted, as v2's IconButton", () => {
+    const onChange = vi.fn();
+    const { rerender } = render(<ViewToggle variant="icon" value="grid" onChange={onChange} />);
+    const table = screen.getByTestId('view-toggle-table').querySelector('svg')?.classList;
+    expect(table).toContain('text-muted-foreground');
+    expect(table).not.toContain('text-foreground');
+    rerender(<ViewToggle variant="icon" value="table" onChange={onChange} />);
+    const grid = screen.getByTestId('view-toggle-grid').querySelector('svg')?.classList;
+    expect(grid).toContain('text-muted-foreground');
+    expect(grid).not.toContain('text-foreground');
+  });
   it('draws one button that switches to the other view', () => {
     const onChange = vi.fn();
     const { rerender } = render(<ViewToggle variant="icon" value="grid" onChange={onChange} />);

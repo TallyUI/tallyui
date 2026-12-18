@@ -83,9 +83,10 @@ describe('CameraScanButton icon colour', () => {
   afterEach(cleanup);
   const classOf = () => (screen.getByTestId('camera-scan-button').querySelector('svg')?.getAttribute('class') ?? '').split(/\s+/);
 
-  it('is the foreground when closed and text-secondary-foreground when open', () => {
+  it('is muted when closed and text-secondary-foreground when open', () => {
     render(<CameraScanButton open={false} onPress={vi.fn()} />);
-    expect(classOf()).toContain('text-foreground');
+    expect(classOf()).toContain('text-muted-foreground');
+    expect(classOf()).not.toContain('text-foreground');
     expect(classOf()).not.toContain('text-secondary-foreground');
     cleanup();
     render(<CameraScanButton open onPress={vi.fn()} />);
