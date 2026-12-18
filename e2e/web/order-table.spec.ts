@@ -159,6 +159,19 @@ test.describe('OrderTable (v2 orders list)', () => {
     await expect(page.getByTestId('order-table-opened')).toHaveText('No order opened');
   });
 
+  test('(e10) the Cashier column shows each order\'s cashier pill, blank without one', async ({ page }) => {
+    await expect(page.getByTestId('order-table-head-cashier')).toBeVisible();
+    await expect(page.getByTestId('order-table-row-ord_9')).toContainText('Brenda Walsh');
+    await expect(page.getByTestId('order-table-row-ord_1010')).not.toContainText('Brenda Walsh');
+  });
+
+  test('(e11) the filter pills draw v2\'s glyphs', async ({ page }) => {
+    for (const pill of ['status', 'paymentMethod', 'customer', 'date']) {
+      await expect(page.getByTestId('pill-icon-' + pill).locator('svg')).toHaveCount(1);
+    }
+    await expect(page.getByTestId('order-filter-status')).toHaveText('Status');
+  });
+
   test('saves the parity screenshot beside v2', async ({ page }) => {
     const dir = `${SCREENS}/tallyui/order-table`;
     await page.screenshot({ path: parityShot(`${dir}/demo-order-table-light.jpg`), type: 'jpeg' });

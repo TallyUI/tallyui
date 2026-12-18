@@ -1,9 +1,12 @@
-// WCPOS v2's orders table: seven columns, a header that toggles each sort asc ↔ desc, and an "Open order" chevron,
+// WCPOS v2's orders table: eight columns, with v2's Cashier pills, a header that toggles each sort asc ↔ desc, and an "Open order" chevron,
 // in a bordered card below the search field and filter pills, with a Showing count under the card.
 import { useState } from 'react';
 import { View } from 'react-native';
 import { Stack } from 'expo-router';
-import { OrderFilterBar, OrderTable, SearchInput, Text, useStoreOrderColumns, useT } from '@tallyui/components';
+import {
+  CalendarIcon, CreditCardIcon, DEFAULT_STORE_ORDER_COLUMNS, OrderFilterBar, type OrderFilterPill, OrderTable,
+  SearchInput, ShoppingCartCheckIcon, Text, UserIcon, useStoreOrderColumns, useT,
+} from '@tallyui/components';
 import type { OrderFilterField, StoreOrder, StoreOrderPayment } from '@tallyui/core';
 import type { OrderFilterValue } from '@tallyui/pos';
 
@@ -16,28 +19,38 @@ const demoOrder = (fields: DemoFields): StoreOrder => ({
 const cash = (amountMinor: number): StoreOrderPayment => ({ method: 'pos_cash', title: 'Cash', amountMinor });
 const card = (amountMinor: number): StoreOrderPayment => ({ method: 'pos_card', title: 'Card', amountMinor });
 
+// The demo's stand-in for a connector's cashier names. v2's orders.jpg shows Brenda Walsh.
+const CASHIERS: Record<string, string> = { usr_1: 'Brenda Walsh' };
+
 // Eight orders over two days; '#9' and '#10' show the Order Number sort is natural, not by character.
 const orders: StoreOrder[] = [
   demoOrder({ id: 'ord_9', reference: '#9', status: 'completed', customer: { id: 'cus_1', name: 'Ana Silva' },
+    cashierId: 'usr_1',
     placedAt: '2026-12-01T09:12:00Z', payments: [cash(1250)], totalMinor: 1250 }),
   demoOrder({ id: 'ord_10', reference: '#10', status: 'refunded', customer: { id: 'cus_2', name: 'Ben Okafor' },
+    cashierId: 'usr_1',
     billingAddress: { firstName: 'Ben', lastName: 'Okafor', address1: '42 Westwood Close', city: 'Adelaide',
       state: 'SA', postcode: '5183', country: 'AU' },
     placedAt: '2026-12-01T11:40:00Z', payments: [card(4800)], totalMinor: 4800, refunds: [{ id: 'ref_1', amountMinor: 4800 }] }),
   demoOrder({ id: 'ord_1001', reference: '#1001', status: 'completed', customer: null,
+    cashierId: 'usr_1',
     billingAddress: { country: 'US' },
     placedAt: '2026-12-01T14:05:00Z', payments: [cash(899)], totalMinor: 899 }),
   demoOrder({ id: 'ord_1002', reference: '#1002', status: 'on-hold', customer: { id: 'cus_3', name: 'Chloé Martin' },
+    cashierId: 'usr_1',
     billingAddress: { firstName: 'Chloé', lastName: 'Martin', company: 'Atelier Martin', address1: '12 rue de la Paix',
       postcode: '75002', city: 'Paris', country: 'FR' },
     placedAt: '2026-12-01T16:30:00Z', payments: [cash(5600), card(10000)], totalMinor: 15600 }),
   demoOrder({ id: 'ord_1004', reference: '#1004', status: 'processing', customer: { id: 'cus_4', name: 'Dev Patel' },
+    cashierId: 'usr_1',
     billingAddress: { firstName: 'Dev', lastName: 'Patel', address1: '770 Spring Court', address2: 'Apt 4',
       city: 'Santa Fe', state: 'NM', postcode: '87595', country: 'US' },
     placedAt: '2026-12-02T08:55:00Z', payments: [card(2347)], totalMinor: 2347 }),
   demoOrder({ id: 'ord_1007', reference: '#1007', status: 'pos-open', customer: { id: 'cus_5', name: 'Ema Novak' },
+    cashierId: 'usr_1',
     placedAt: '2026-12-02T10:20:00Z', payments: [cash(450)], totalMinor: 450 }),
   demoOrder({ id: 'ord_1009', reference: '#1009', status: 'completed', customer: { id: 'cus_6', name: 'Finn Byrne' },
+    cashierId: 'usr_1',
     placedAt: '2026-12-02T12:45:00Z', payments: [cash(2210), card(5000)], totalMinor: 7210 }),
   demoOrder({ id: 'ord_1010', reference: '#1010', status: 'pending', customer: { id: 'cus_7', name: 'Gia Rossi' },
     placedAt: '2026-12-02T15:10:00Z', payments: [card(3099)], totalMinor: 3099 }),
@@ -48,8 +61,16 @@ const dayFormat = new Intl.DateTimeFormat('en-AU', { weekday: 'short', day: 'num
 // The demo keys days in UTC; a host keys them in its own zone.
 const dayOf = (o: StoreOrder) => ({ key: o.placedAt.slice(0, 10), label: dayFormat.format(new Date(o.placedAt)) });
 
-// The demo's stand-in for a connector's `orderFilters`; the demo has no cashiers, registers or stores.
+// The demo's stand-in for a connector's `orderFilters`. It has no cashier, register or store filters.
 const FILTER_FIELDS: readonly OrderFilterField[] = ['status', 'paymentMethod', 'customerId', 'dateRange'];
+// v2's filter-bar pills use status cartDone, payment method card, customer customer, date range calendar.
+const pillIcon = (pill: OrderFilterPill) => {
+  if (pill === 'status') return <ShoppingCartCheckIcon size={16} />;
+  if (pill === 'paymentMethod') return <CreditCardIcon size={16} />;
+  if (pill === 'customer') return <UserIcon size={16} />;
+  if (pill === 'date') return <CalendarIcon size={16} />;
+  return null;
+};
 // The demo's orders are 1-2 Dec 2026, so the date presets land on them.
 const DEMO_NOW = new Date('2026-12-02T18:00:00Z');
 // orderStatusLabel is not exported from @tallyui/components, so the demo copies its labels.
@@ -90,6 +111,8 @@ export default function OrderTableScreen() {
   const [filter, setFilter] = useState<OrderFilterValue>({});
   const [query, setQuery] = useState('');
   const columns = useStoreOrderColumns({
+    visible: [...DEFAULT_STORE_ORDER_COLUMNS, 'cashier'],
+    cashierLabel: (id) => CASHIERS[id],
     formatDate: (iso) => dateFormat.format(new Date(iso)), onFilterStatus: (status) => setFilter((f) => ({ ...f, status })),
     onFilterCustomer: (customer) => setFilter((f) => ({ ...f, customerId: customer.id })),
   });
@@ -102,7 +125,7 @@ export default function OrderTableScreen() {
           accessibilityLabel={t('order_table.search_orders_label')}
           testID="orders-search" className="max-w-xl" />
         <OrderFilterBar value={filter} onChange={setFilter} fields={FILTER_FIELDS} options={filterOptions} timezone="UTC"
-          now={() => DEMO_NOW} />
+          now={() => DEMO_NOW} pillIcon={pillIcon} />
       </View>
       {/* v2 places the orders table inside a bordered card. */}
       <View testID="orders-card" className="mx-3 flex-1 overflow-hidden rounded-lg border border-border bg-card">

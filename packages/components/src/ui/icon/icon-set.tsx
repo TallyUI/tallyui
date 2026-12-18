@@ -6,7 +6,7 @@ import type { SvgProps } from 'react-native-svg';
 /** The icon names TallyUI draws: WCPOS v2's names by meaning (vocabulary.json), so v2's family maps apply by key;
  * `copy` is TallyUI's own, since v2 has no copy glyph. */
 export const ICON_NAMES = [
-  'alert', 'address', 'card', 'cart', 'cartDone', 'cash', 'cashier', 'category', 'check', 'chevronDown', 'chevronLeft', 'chevronRight',
+  'alert', 'address', 'calendar', 'card', 'cart', 'cartDone', 'cash', 'cashier', 'category', 'check', 'chevronDown', 'chevronLeft', 'chevronRight',
   'chevronUp',
   'close', 'copy', 'customer', 'customers', 'discount', 'dragHandle', 'edit', 'gift', 'health', 'info', 'menu', 'more',
   'note', 'openExternal', 'plus', 'print', 'receipt', 'register', 'reports', 'scan', 'search', 'settings', 'support',

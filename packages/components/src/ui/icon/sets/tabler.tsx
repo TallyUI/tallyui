@@ -23,6 +23,14 @@ function TablerAddress(props: SvgProps) {
   );
 }
 
+function TablerCalendar(props: SvgProps) {
+  return (
+    <Svg {...props} viewBox="0 0 24 24">
+      <Path fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" d="M4 7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zm12-4v4M8 3v4m-4 4h16m-9 4h1m0 0v3" />
+    </Svg>
+  );
+}
+
 function TablerCard(props: SvgProps) {
   return (
     <Svg {...props} viewBox="0 0 24 24">
@@ -368,6 +376,7 @@ function TablerWarning(props: SvgProps) {
 export const tablerIconSet: Required<IconSet> = {
   alert: TablerAlert,
   address: TablerAddress,
+  calendar: TablerCalendar,
   card: TablerCard,
   cart: TablerCart,
   cartDone: TablerCartDone,
