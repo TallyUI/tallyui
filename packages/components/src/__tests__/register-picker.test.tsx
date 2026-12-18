@@ -8,7 +8,7 @@ vi.mock('react-native', async (importOriginal) => {
   const rn = await importOriginal<typeof import('react-native')>();
   const withClass = (Base: React.ElementType) => React.forwardRef((props: { className?: string }, ref) =>
     <Base {...props} ref={ref} dataSet={{ class: props.className }} />);
-  return { ...rn, View: withClass(rn.View), Pressable: withClass(rn.Pressable) };
+  return { ...rn, View: withClass(rn.View), Text: withClass(rn.Text), Pressable: withClass(rn.Pressable) };
 });
 
 afterEach(() => cleanup());
@@ -37,6 +37,7 @@ it('draws flush, with no card or title, and asks which register this is', () => 
   const registers = [{ id: 'front', name: 'Front' }, { id: 'back', name: 'Back office' }];
   render(<RegisterPicker registers={registers} onPick={vi.fn()} />);
   expect(screen.queryByText('Choose a register')).toBeNull();
+  expect(screen.queryByText('Choose register')).toBeNull();
   const prompt = screen.getByTestId('register-picker-prompt');
   expect(prompt.textContent).toBe('Which register is this device at?');
   const row = screen.getByTestId('register-picker-row-front');
@@ -86,16 +87,74 @@ it('draws each register as a flush list row', () => {
   }
 });
 
+it('draws the register name in medium weight', () => {
+  render(<RegisterPicker registers={[{ id: 'front', name: 'Front' }]} onPick={vi.fn()} />);
+  expect(screen.getByText('Front').getAttribute('data-class')).toContain('font-medium');
+});
+
+it('draws the status line at body size in foreground ink', () => {
+  const registers: RegisterPickerRegister[] = [
+    { id: 'front', name: 'Front', status: 'open' },
+    { id: 'back', name: 'Back office' },
+  ];
+  render(<RegisterPicker registers={registers} onPick={vi.fn()} />);
+  const status = screen.getByTestId('register-picker-row-front-status');
+  const dot = status.querySelector('[aria-hidden]')?.getAttribute('data-class')?.split(' ');
+  expect(dot).toContain('size-2');
+  expect(dot).not.toContain('size-1.5');
+  const label = status.lastElementChild?.getAttribute('data-class')?.split(' ');
+  expect(label).toEqual(expect.arrayContaining(['text-sm', 'text-foreground']));
+  expect(label).not.toContain('text-xs');
+  expect(screen.getByText('Not opened').getAttribute('data-class')?.split(' ')).toEqual(expect.arrayContaining(['text-sm', 'text-foreground']));
+});
+
 it('says so when there are no registers to choose', () => {
   render(<RegisterPicker registers={[]} onPick={vi.fn()} />);
   expect(screen.getByTestId('register-picker-empty')).toBeTruthy();
   expect(screen.getByTestId('register-picker-empty').textContent).toBe('No registers are set up for this store yet.');
 });
 
+it('draws the empty list as a card with the register glyph', () => {
+  render(<RegisterPicker registers={[]} onPick={vi.fn()} />);
+  expect(screen.getByTestId('register-picker-empty').querySelectorAll('svg')).toHaveLength(1);
+  expect(screen.getByTestId('register-picker-empty-title').textContent).toBe('No registers are set up for this store yet.');
+});
+
+it('draws the unreachable gate card instead of the rows', () => {
+  const registers = [{ id: 'front', name: 'Front' }, { id: 'back', name: 'Back office' }];
+  const onRetry = vi.fn();
+  const onOpenGuide = vi.fn();
+  render(<RegisterPicker registers={registers} onPick={vi.fn()} unreachable switchHint onRetry={onRetry} onOpenGuide={onOpenGuide} />);
+  expect(screen.getByTestId('register-picker-unreachable-title').textContent).toBe("Can't reach this store's registers");
+  expect(screen.getByTestId('register-picker-unreachable-description').textContent).toBe('Check the connection, then try again.');
+  expect(screen.queryByTestId('register-picker-prompt')).toBeNull();
+  expect(screen.queryAllByTestId(/^register-picker-row-/)).toHaveLength(0);
+  expect(screen.queryByTestId('register-picker-switch-hint')).toBeNull();
+  expect(screen.queryByTestId('register-picker-empty')).toBeNull();
+  const retry = screen.getByTestId('register-picker-unreachable-retry');
+  expect(retry.textContent).toBe('Try again');
+  fireEvent.click(retry);
+  expect(onRetry).toHaveBeenCalledTimes(1);
+  const guide = screen.getByTestId('register-picker-unreachable-guide');
+  expect(guide.getAttribute('role')).toBe('link');
+  expect(guide.textContent).toBe('Register guide');
+  expect(guide.querySelector('svg')).toBeTruthy();
+  fireEvent.click(guide);
+  expect(onOpenGuide).toHaveBeenCalledTimes(1);
+});
+
+it('leaves out the retry and guide controls it has no callback for', () => {
+  render(<RegisterPicker registers={[]} onPick={vi.fn()} unreachable />);
+  expect(screen.getByTestId('register-picker-unreachable')).toBeTruthy();
+  expect(screen.queryByTestId('register-picker-unreachable-retry')).toBeNull();
+  expect(screen.queryByTestId('register-picker-unreachable-guide')).toBeNull();
+});
+
 const openedAt = '2026-12-11T15:12:00Z';
 const closedAt = '2026-12-10T22:00:00Z';
 const time = new Date(openedAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
 const date = new Date(closedAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+const closedTime = new Date(closedAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
 
 it.each<[Partial<RegisterPickerRegister>, string, string?]>([
   [{ status: 'open', openedAt, actor: 'Brenda' }, `Open since ${time} · Brenda`, 'bg-success'],
@@ -107,7 +166,7 @@ it.each<[Partial<RegisterPickerRegister>, string, string?]>([
   [{ status: 'open', actor: '' }, 'Open'],
   [{ status: 'counting', actor: 'Sam' }, 'Counting · Sam', 'bg-warning'],
   [{ status: 'counting' }, 'Counting'],
-  [{ status: 'closed', actor: 'Sam', lastClosure: { number: 41, closedAt } }, `Closed · last closure #41, ${date}`, 'bg-muted-foreground'],
+  [{ status: 'closed', actor: 'Sam', lastClosure: { number: 41, closedAt } }, `Closed · last closure #41, ${date}, ${closedTime}`, 'bg-muted-foreground'],
   [{ status: 'closed', lastClosure: { number: 41 } }, 'Closed · last closure #41'],
   [{ status: 'closed', lastClosure: { number: 41, closedAt: '' } }, 'Closed · last closure #41'],
   [{ status: 'closed', lastClosure: { number: '' } }, 'Closed'],

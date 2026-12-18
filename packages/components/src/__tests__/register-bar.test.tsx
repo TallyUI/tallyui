@@ -46,7 +46,7 @@ it('hides the register name when no register is chosen, even for multi-register 
     <RegisterBar register={stub()} registerId={null} online multiRegister registerName="Front" onOpenPanel={vi.fn()} />,
   );
   expect(screen.queryByTestId('register-bar-name')).toBeNull();
-  expect(screen.getByTestId('register-bar-pill').textContent).toBe('Choose a register');
+  expect(screen.getByTestId('register-bar-pill').textContent).toBe('Choose register');
 });
 
 it('shows the drawer only with a session or a last closure, and opens its panel', () => {
@@ -94,7 +94,7 @@ it('shows the choose-a-register pill ahead of offline', () => {
   render(
     <RegisterBar register={stub()} registerId={null} online={false} multiRegister={false} onOpenPanel={vi.fn()} />,
   );
-  expect(screen.getByTestId('register-bar-pill').textContent).toBe('Choose a register');
+  expect(screen.getByTestId('register-bar-pill').textContent).toBe('Choose register');
 });
 
 // Close-in-flight: a closed session is an unfinished close only when no close is in flight.

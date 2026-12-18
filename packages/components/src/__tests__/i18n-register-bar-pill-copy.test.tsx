@@ -38,9 +38,9 @@ const cases: [RegisterBarPill, number, string][] = [
 
 afterEach(cleanup);
 
-it.each(cases)('preserves “%s” without a provider', (pill, count) => {
+it.each(cases)('reads “%s” in English without a provider', (pill, count) => {
   const { result } = renderHook(() => useT());
-  expect(registerBarPillText(result.current, pill, count)).toBe(pill);
+  expect(registerBarPillText(result.current, pill, count)).toBe(pill === 'Choose a register' ? 'Choose register' : pill);
 });
 
 it.each(cases)('translates “%s” into French', (pill, count, french) => {

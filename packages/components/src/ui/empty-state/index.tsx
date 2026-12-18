@@ -17,6 +17,8 @@ type EmptyStateProps = {
   action?: EmptyStateAction;
   /** The kind's glyph by default; `null` draws none. */
   icon?: React.ComponentType<SvgIconProps> | null;
+  /** Extra controls drawn under the message (and under `action`), centred in a row: e.g. a retry and a guide link. */
+  children?: React.ReactNode;
   testID?: string; className?: string;
 };
 
@@ -26,7 +28,7 @@ const KINDS = {
   failed: { glyph: AlertTriangleIcon, glyphClass: 'text-warning-text' },
 } as const;
 
-export function EmptyState({ kind = 'empty', title, description, action, icon, testID, className }: EmptyStateProps): React.JSX.Element {
+export function EmptyState({ kind = 'empty', title, description, action, icon, children, testID, className }: EmptyStateProps): React.JSX.Element {
   const alerting = kind === 'failed' && !action;
   const spoken = React.useRef(alerting ? title : undefined);
   React.useEffect(() => {
@@ -53,6 +55,9 @@ export function EmptyState({ kind = 'empty', title, description, action, icon, t
         <Button variant="outline" size="sm" className="mt-2 min-h-11" testID={action.testID ?? id('action')} onPress={action.onPress}>
           <Text>{action.label}</Text>
         </Button>
+      )}
+      {children !== null && children !== undefined && children !== false && (
+        <View className="mt-2 flex-row flex-wrap items-center justify-center gap-4">{children}</View>
       )}
     </View>
   );

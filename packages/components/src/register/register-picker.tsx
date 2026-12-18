@@ -2,7 +2,11 @@ import { ScrollView, View } from 'react-native';
 
 import { useT } from '../i18n';
 import { shortTime } from '../sale/since-text';
+import { Button } from '../ui/button';
+import { EmptyState } from '../ui/empty-state';
+import { CashRegisterIcon } from '../ui/icon/cash-register-icon';
 import { ChevronRightIcon } from '../ui/icon/chevron-right-icon';
+import { ExternalLinkIcon } from '../ui/icon/external-link-icon';
 import { ListRow } from '../ui/list-row';
 import { StatusBadge } from '../ui/status-badge';
 import { Text } from '../ui/text';
@@ -26,6 +30,12 @@ export interface RegisterPickerProps {
   onPick: (id: string) => void;
   /** Shows v2's footnote under the rows, "Change it later from your avatar · Switch register.". Set it only when the app offers that switch. Default `false`. */
   switchHint?: boolean;
+  /** The store's registers could not be loaded: the picker draws v2's gate card instead of the rows, prompt and footnote. Default `false`. */
+  unreachable?: boolean;
+  /** Shown on the unreachable card as "Try again"; omit it and the card has no retry. */
+  onRetry?: () => void;
+  /** Shown on the unreachable card as "Register guide" with an external-link glyph; omit it and the card has no guide link. The app opens its own guide. */
+  onOpenGuide?: () => void;
   className?: string;
 }
 
@@ -53,18 +63,45 @@ function validNumber(value: number | string | undefined | null): number | string
  * Each register is a `ListRow`: v2's flush 56 pt row with a hairline.
  * Each row shows the register's live state when the app passes `status` (v2's picker badge: open
  * since, counting, closed with the last closure), and 'Not opened' when it does not.
+ * When the store's registers are unreachable, v2's gate card replaces the list with optional retry and guide controls.
  */
-export function RegisterPicker({ registers, onPick, switchHint, className }: RegisterPickerProps) {
+export function RegisterPicker({ registers, onPick, switchHint, unreachable, onRetry, onOpenGuide, className }: RegisterPickerProps) {
   const t = useT();
+  const showRows = !unreachable && registers.length > 0;
   return (
     <View testID="register-picker" className={className}>
         <ScrollView>
-          {registers.length > 0 && (
+          {unreachable ? (
+            <EmptyState
+              testID="register-picker-unreachable"
+              icon={CashRegisterIcon}
+              title={t('register.unreachable_title')}
+              description={t('register.unreachable_description')}
+            >
+              {(onRetry || onOpenGuide) && (
+                <>
+                  {onRetry && (
+                    <Button testID="register-picker-unreachable-retry" variant="ghost" size="sm" className="min-h-11" onPress={onRetry}>
+                      <Text>{t('register.try_again')}</Text>
+                    </Button>
+                  )}
+                  {onOpenGuide && (
+                    <Button testID="register-picker-unreachable-guide" variant="link" size="sm" role="link" className="h-11 gap-1 px-0" onPress={onOpenGuide}>
+                      <Text>{t('register.guide')}</Text>
+                      <View aria-hidden className="text-primary"><ExternalLinkIcon size={12} className="text-primary" /></View>
+                    </Button>
+                  )}
+                </>
+              )}
+            </EmptyState>
+          ) : registers.length === 0 ? (
+            <EmptyState testID="register-picker-empty" icon={CashRegisterIcon} title={t('register.no_registers')} />
+          ) : (
             <Text testID="register-picker-prompt" className="text-muted-foreground text-sm px-3 pt-2 pb-1">
               {t('register.which_register')}
             </Text>
           )}
-          {registers.map((register) => {
+          {showRows && registers.map((register) => {
             const { status, actor, openedAt, lastClosure } = register;
             let label: string;
             let detail: string | undefined;
@@ -86,6 +123,7 @@ export function RegisterPicker({ registers, onPick, switchHint, className }: Reg
               if (n !== undefined) {
                 detail = when === undefined ? t('register.status_last_closure', { n }) : t('register.status_last_closure_on', {
                   n, date: new Date(when).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }),
+                  time: shortTime(when),
                 });
               }
             } else {
@@ -99,21 +137,16 @@ export function RegisterPicker({ registers, onPick, switchHint, className }: Reg
                 onPress={() => onPick(register.id)}
                 trailing={<ChevronRightIcon size={16} className="text-muted-foreground" />}
               >
-                <Text numberOfLines={1}>{register.name}</Text>
+                <Text numberOfLines={1} className="font-medium">{register.name}</Text>
                 {variant ? (
-                  <StatusBadge testID={`register-picker-row-${register.id}-status`} size="caption" variant={variant} label={line} />
+                  <StatusBadge testID={`register-picker-row-${register.id}-status`} variant={variant} label={line} />
                 ) : (
-                  <Text testID={`register-picker-row-${register.id}-status`} className="text-muted-foreground text-xs shrink">{line}</Text>
+                  <Text testID={`register-picker-row-${register.id}-status`} className="text-sm text-foreground shrink">{line}</Text>
                 )}
               </ListRow>
             );
           })}
-          {registers.length === 0 && (
-            <Text testID="register-picker-empty" className="text-muted-foreground p-4">
-              {t('register.no_registers')}
-            </Text>
-          )}
-          {switchHint && registers.length > 0 && (
+          {switchHint && showRows && (
             <Text testID="register-picker-switch-hint" className="text-muted-foreground text-xs px-3 py-2">
               {t('register.switch_hint')}
             </Text>
