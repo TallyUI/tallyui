@@ -1,11 +1,13 @@
 import { useMemo, useRef, useState } from 'react';
-import { Platform, ScrollView, Text } from 'react-native';
+import { Platform, ScrollView, Text, useWindowDimensions, View } from 'react-native';
 import { Stack, router } from 'expo-router';
-import { Button, ReceiptSheet, SalesCardPanel, SalesRoom, Text as ButtonText, type ReceiptSheetTemplate, type SalesFilters, type SalesPanelId } from '@tallyui/components';
-import { DEFAULT_REPORT_TEMPLATE, buildReportDocument, comparisonRange, createClosureContext, createSystemPrintTransport, daysOf, inRange, presetRange, renderLogiclessTemplate, salesFigures, toPrintError, type ReportOrder, type ReportRefund } from '@tallyui/pos';
+import { Button, IconButton, PrinterIcon, ReceiptSheet, SalesCardPanel, SalesRoom, Text as ButtonText, type ReceiptSheetTemplate, type SalesFilters, type SalesPanelId } from '@tallyui/components';
+import { DEFAULT_REPORT_TEMPLATE, buildReportDocument, comparisonRange, createClosureContext, createSystemPrintTransport, daysOf, inRange, presetRange, renderLogiclessTemplate, salesFigures, toPrintError, type ReportOrder, type ReportRefund, type ReportTable, type SalesFigures } from '@tallyui/pos';
 
 // The demo passes no printHtml, so native printing rejects as unavailable and the sheet shows the error.
 const PRINT = createSystemPrintTransport();
+const WIDE_MIN_WIDTH = 768; // Matches the filters bar's breakpoint.
+const NZD = new Intl.NumberFormat('en-NZ', { style: 'currency', currency: 'NZD' });
 const TIMEZONE = 'Pacific/Auckland';
 const ORDER_TIME = new Intl.DateTimeFormat('en-US', { timeZone: TIMEZONE, hourCycle: 'h23', hour: '2-digit', minute: '2-digit' });
 const HOUR = 3_600_000;
@@ -51,14 +53,47 @@ const REPORT_TEMPLATES: ReceiptSheetTemplate[] = [{ id: 'report', title: 'Report
 const REGISTERS = [{ value: 'r1', label: 'Front counter' }, { value: 'r2', label: 'Window' }];
 const cashierName = (id: string) => ({ u1: 'Aroha', u2: 'Sam' } as Record<string, string>)[id];
 
+function summaryTable(figures: SalesFigures): ReportTable {
+  const { totals, payments, taxes } = figures;
+  const dated = totals.refundBasis === 'dated';
+  const refunded = dated ? totals.refundsMinor : totals.embeddedRefundsMinor;
+  // The demo's currency is NZD, which has two decimals.
+  const row = (key: string, label: string, count: number | '', minor: number | '') => ({
+    key, cells: [label, String(count), minor === '' ? '' : NZD.format(minor / 100)],
+    raw: [label, count, minor === '' ? '' : minor / 100],
+  });
+  const total = (label: string, minor: number) => ({
+    total: [label, '', NZD.format(minor / 100)], totalRaw: [label, '', minor / 100],
+  });
+  const sales = total('Total sales', totals.grossMinor);
+  return {
+    head: ['', 'Count', 'Amount'], keys: ['label', 'count', 'amount'],
+    types: ['text', 'number', 'money'], align: ['left', 'right', 'right'], rows: [], ...sales,
+    groups: [
+      { key: 'sales', label: 'Sales', ...sales, rows: [
+        row('orders', 'Orders', totals.orderCount, ''),
+        row('net', 'Net sales', '', totals.netMinor),
+        row('tax', 'Tax', '', totals.taxMinor),
+        ...(refunded > 0 ? [row('refunded', 'Refunded', dated ? figures.refunds.count : '', -refunded)] : []),
+        row('discounts', 'Discounts', '', totals.discountMinor),
+      ] },
+      { key: 'payments', label: 'Payment methods', ...total('Taken', payments.takenMinor),
+        rows: payments.rows.map(({ method, label, orders, amountMinor }) => row(method, label, orders, amountMinor)) },
+      ...(taxes.length ? [{ key: 'taxes', label: 'Taxes', ...total('Tax collected', taxes.reduce((sum, tax) => sum + tax.taxMinor, 0)),
+        rows: taxes.map(({ key, label, taxMinor }) => row(key, label || 'Tax', '', taxMinor)) }] : []),
+    ],
+  };
+}
+
 export default function SalesRoomScreen() {
+  const wide = useWindowDimensions().width >= WIDE_MIN_WIDTH;
   const [filters, setFilters] = useState<SalesFilters>(() => ({
     preset: 'today', range: presetRange('today', new Date(), TIMEZONE), compare: 'previous', status: 'done', cashierId: null, registerId: null,
   }));
   const [opened, setOpened] = useState<string>();
   const [exported, setExported] = useState<string>();
   const [printed, setPrinted] = useState<string>();
-  const [report, setReport] = useState<{ title: string; html: string }>();
+  const [report, setReport] = useState<{ title: string; html: string; printLabel: string }>();
   const [reportPrinted, setReportPrinted] = useState(false);
   const [reportPrinting, setReportPrinting] = useState(false);
   const [reportError, setReportError] = useState<string>();
@@ -85,6 +120,24 @@ export default function SalesRoomScreen() {
     });
   }, [filters, filteredOrders, periodOrders, leftOut]);
 
+  function openReport(table: ReportTable, key: string, title: string, printLabel: string) {
+    // The demo has no store-zone day boundaries, so the range days are printed as UTC days.
+    const context = createClosureContext({ currency: 'NZD', store: { name: 'Demo store' }, timezone: 'UTC' });
+    const document = buildReportDocument(table, {
+      key, title, label: `${figures.range.from} – ${figures.range.to}`,
+      storeId: 'demo', registerId: filters.registerId ?? '',
+      registerName: REGISTERS.find((register) => register.value === filters.registerId)?.label ?? 'All registers',
+      from: `${figures.range.from}T00:00:00Z`, to: `${figures.range.to}T23:59:59Z`, generatedAt: context.printedAt,
+    }, context);
+    setPrinted(`Printed ${document.report.title}: ${document.report.count} rows`);
+    printJob.current++;
+    setReportPrinting(false);
+    setReport({ title: document.report.title, printLabel, html: renderLogiclessTemplate(DEFAULT_REPORT_TEMPLATE, document) });
+    setReportPrinted(false);
+    setReportError(undefined);
+  }
+  const printSummary = () => openReport(summaryTable(figures), 'sales-summary', 'Sales summary', 'Print summary');
+
   return (
     <>
       <Stack.Screen options={{ title: 'Sales room' }} />
@@ -99,7 +152,16 @@ export default function SalesRoomScreen() {
           registerOptions={REGISTERS}
           allLeftOut={periodOrders.length > 0 && periodOrders.every((order) => leftOut.has(order.id))}
           cashierName={cashierName} onOpenCard={setOpened}
-          actions={<Button testID="sales-export" variant="outline" size="sm" onPress={() => setExported('sales-summary.csv')}><ButtonText>Export CSV</ButtonText></Button>} />
+          actions={<View className="flex-row items-center gap-2">
+            {wide
+              ? <Button testID="sales-print-summary" variant="outline" size="sm" accessibilityLabel="Print summary" onPress={printSummary}>
+                  <PrinterIcon size={16} className="text-foreground" /><ButtonText>Print summary</ButtonText>
+                </Button>
+              : <IconButton testID="sales-print-summary" variant="outline" size="sm" accessibilityLabel="Print summary" onPress={printSummary}>
+                  <PrinterIcon size={16} className="text-foreground" />
+                </IconButton>}
+            <Button testID="sales-export" variant="outline" size="sm" onPress={() => setExported('sales-summary.csv')}><ButtonText>Export CSV</ButtonText></Button>
+          </View>} />
         {opened && !panel && <Text className="text-sm text-muted-foreground">{`Opened ${opened}`}</Text>}
         {exported && <Text className="text-sm text-muted-foreground">{`Exported ${exported}`}</Text>}
         {printed && <Text className="text-sm text-muted-foreground">{printed}</Text>}
@@ -110,20 +172,7 @@ export default function SalesRoomScreen() {
           refundTime={(refund) => ORDER_TIME.format(new Date(refund.at))}
           cashierName={cashierName} onClose={() => setOpened(undefined)} onExportCsv={(csv, filename) => setExported(filename)}
           onPrint={(table) => {
-            // The demo has no store-zone day boundaries, so the range days are printed as UTC days.
-            const context = createClosureContext({ currency: 'NZD', store: { name: 'Demo store' }, timezone: 'UTC' });
-            const document = buildReportDocument(table, {
-              key: `sales-${panel}`, title: PANEL_TITLES[panel], label: `${figures.range.from} – ${figures.range.to}`,
-              storeId: 'demo', registerId: filters.registerId ?? '',
-              registerName: REGISTERS.find((register) => register.value === filters.registerId)?.label ?? 'All registers',
-              from: `${figures.range.from}T00:00:00Z`, to: `${figures.range.to}T23:59:59Z`, generatedAt: context.printedAt,
-            }, context);
-            setPrinted(`Printed ${document.report.title}: ${document.report.count} rows`);
-            printJob.current++;
-            setReportPrinting(false);
-            setReport({ title: document.report.title, html: renderLogiclessTemplate(DEFAULT_REPORT_TEMPLATE, document) });
-            setReportPrinted(false);
-            setReportError(undefined);
+            openReport(table, `sales-${panel}`, PANEL_TITLES[panel], 'Print report');
             return true;
           }} />
       )}
@@ -134,7 +183,7 @@ export default function SalesRoomScreen() {
           setReport(undefined);
         }
       }}
-        title={report?.title ?? 'Report'} templates={REPORT_TEMPLATES} templateId="report" printLabel="Print report"
+        title={report?.title ?? 'Report'} templates={REPORT_TEMPLATES} templateId="report" printLabel={report?.printLabel ?? 'Print report'}
         printing={reportPrinting} printed={reportPrinted} onPrint={() => {
           if (!report) return;
           const job = ++printJob.current;
