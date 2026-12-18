@@ -53,12 +53,24 @@ it('forwards className to its root View', () => {
   expect(screen.getByTestId('register-picker').getAttribute('data-class')?.split(' ')).toContain('flex-1');
 });
 
+it('gives the scroll area no zero flex-basis when the host passes no className', () => {
+  // The docs example renders the picker with no className.
+  render(<RegisterPicker registers={[]} unreachable onPick={vi.fn()} />);
+  expect(screen.getByTestId('register-picker').getAttribute('data-class')).toBeNull();
+  const node = screen.getByTestId('register-picker').firstElementChild!;
+  const scrollView = findFiber(node, (fiber) => fiber.type === ScrollView);
+  expect(scrollView).toBeDefined();
+  const classes = (scrollView?.memoizedProps?.className as string).split(' ');
+  expect(classes).not.toContain('flex-1');
+  expect(classes).toContain('flex-grow');
+});
+
 it('centres the unreachable gate card in the picker', () => {
   render(<RegisterPicker registers={[]} unreachable onPick={vi.fn()} />);
   const node = screen.getByTestId('register-picker').firstElementChild!;
   const scrollView = findFiber(node, (fiber) => fiber.type === ScrollView);
   expect(scrollView).toBeDefined();
-  expect(scrollView?.memoizedProps?.className).toBe('flex-1');
+  expect(scrollView?.memoizedProps?.className).toBe('flex-grow');
   expect(scrollView?.memoizedProps?.contentContainerClassName).toBe('flex-grow justify-center');
 });
 
@@ -67,7 +79,7 @@ it('centres the no-registers empty state in the picker', () => {
   const node = screen.getByTestId('register-picker').firstElementChild!;
   const scrollView = findFiber(node, (fiber) => fiber.type === ScrollView);
   expect(scrollView).toBeDefined();
-  expect(scrollView?.memoizedProps?.className).toBe('flex-1');
+  expect(scrollView?.memoizedProps?.className).toBe('flex-grow');
   expect(scrollView?.memoizedProps?.contentContainerClassName).toBe('flex-grow justify-center');
 });
 
@@ -77,6 +89,7 @@ it('keeps the register rows top-aligned', () => {
   const node = screen.getByTestId('register-picker').firstElementChild!;
   const scrollView = findFiber(node, (fiber) => fiber.type === ScrollView);
   expect(scrollView).toBeDefined();
+  expect(scrollView?.memoizedProps?.className).toBe('flex-grow');
   expect(scrollView?.memoizedProps?.contentContainerClassName).toBeUndefined();
 });
 
