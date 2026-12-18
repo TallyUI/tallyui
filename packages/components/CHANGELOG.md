@@ -1,5 +1,36 @@
 # @tallyui/components
 
+## 6.47.0
+
+### Minor Changes
+
+- 5202412: RefundForm and RefundModal can take the store's refund quote (#2736). `onSelectionChange` reports the cashier's selection with a `selectionKey` from the new `refundSelectionKey` in `@tallyui/pos`. The caller prices it through the store and passes the result back as `quote`. A matching ready quote supplies the shown and submitted total, the line figures and the tax by rate. A loading, stale, refused or failed quote shows the local figure marked Estimate, and Confirm stays off. A failed quote offers Retry through `onRetry`. A ready quote whose lines are all stock-only confirms at 0. Without these props both components behave as before. `@tallyui/pos` gains the `RefundSelection`, `RefundQuote` and `RefundQuoteLine` types and `refundSelectionKey`.
+
+### Patch Changes
+
+- 94b0ae5: The catalogue's search row, filter pills, breadcrumb, product grid and category grid share one 12 px gutter, as v2 does, and the auto column count allows for the grid's wider padding. The search field text, filter pill labels and pill picker rows are 14 px (`text-base`), as v2's.
+- 497e435: Tests pin that ChargeForm's Name (per kind), Amount, SKU and Shipping Method fields pass their visible label as the native accessibility label that VoiceOver reads (CHARGE-FORM-NATIVE-LABELS).
+- b4f9d29: With `layout="dialog"`, `DiscountForm` no longer names itself as a group on either the Quick discount or the Coupon tab, so the host dialog's title is its only name, as `ChargeForm`'s dialog body already does. The inline layout keeps its group named by `title` (default "Discount"). Both layouts' root now carries `testID="discount-form"`.
+- 0e36ff6: Display › Fonts rows show v2's Aa, tabular 12.50 and display-face Total specimens in each set's faces and their trailing samples select the option, and the barcode sound theme rows put each description inline beside its label on one 44 px line, as v2.
+- c35a6ee: Tests only: the Add Fee e2e waits for the left sheet to finish sliding in before measuring it, and a ChargeForm unit test
+  pins that only the dialog layout stretches the name field and the Amount border with flex-1.
+- 9b4ba1d: Printing settings: Add Printer's wrapper drops its inert z-10 now that Having trouble? has no touch band. Display settings: a test pins that the Match theme font row follows the app's active type set; FontSamples loses its unused id prop.
+- b5cc247: BarcodeScanningSettings' "Troubleshooting guide", TaxCalculationSettings' "Set in WooCommerce" links and RegisterPicker's "Register guide" draw at their text height under a fine pointer, as WCPOS v2's docs links, and RegisterPicker's "Try again" takes Button sm's 36 px, so the unreachable gate's row is v2's height. Under a coarse pointer each keeps its 44 px touch target. The tax links gain the testIDs `settings-tax-locked-<id>-link`.
+- 742d431: Printing settings: the Add printer button and the Receipt templates section title read in sentence case, as WCPOS v2 and the Report templates title already do.
+- 83d0a08: PrintingSettings: under a fine pointer "Open the printer guide" and "Having trouble?" draw at their text height, as v2's docs links, so they sit close to Add Printer as in WCPOS v2. Under a coarse pointer the guide link keeps a 44 px touch band and "Having trouble?" is 44 px tall, as before, because Add Printer sits too close above it for a band.
+- 8129bd0: With an unrounded basis, `priceRefund` and `RefundForm` now cap each line at its remaining paid amount when every earlier refund line includes `totalMinor` (#2705). Any excess is split by weight across the selected lines, preserving the order refund total. If any earlier amount is missing, the split stays unchanged.
+- 547dd9e: `RegisterCount` keeps its count list at least 128 px tall on a host shorter than its header and footer: the whole count (header, list, footer) then scrolls as one so Close stays reachable, while a tall host keeps the header and footer pinned around the list as before.
+- c3522c9: BarcodeScanningSettings: the Scanner section's no-setup line, registered hint, setup guide link and Direct connection row sit in v2's 8 px stack instead of their own padding. Under a coarse pointer the setup guide link keeps its 44 px tap target.
+- 8ff5341: The Add Fee, Add Shipping and Custom item sheets' Name, SKU and Amount boxes are 44 px tall, level with the unit buttons. The register side sheet's content sits 16 px in, its footer rule runs the full sheet width and its close button is a 44 px target in the corner. The cashier sheet's Another account row uses an 18 px muted plus and regular text, as in WCPOS v2.
+- 0f75bba: Poster product and variant tiles draw their name and price at 14 px, as WCPOS v2's tiles do. Tinted category tiles drop their grey edge. The variant drill's parent tile draws its back badge the same way the category tiles do: a white disc with a border and a chevron.
+- Updated dependencies [94b0ae5]
+- Updated dependencies [8129bd0]
+- Updated dependencies [5202412]
+  - @tallyui/pos@6.47.0
+  - @tallyui/core@6.47.0
+  - @tallyui/primitives@6.47.0
+  - @tallyui/theme@6.47.0
+
 ## 6.46.0
 
 ### Minor Changes
