@@ -85,6 +85,19 @@ test.describe('at 1280x800', () => {
     const soundTitle = await page.getByTestId('barcode-sound').getByText('Sound', { exact: true }).boundingBox();
     expect(Math.abs(soundTitle!.y - sound!.y - 16)).toBeLessThanOrEqual(1);
   });
+
+  test("F8: row keys are muted, as v2's", async ({ page }) => {
+    await page.goto(ROUTE);
+    const minimumLength = await page.getByText('Barcode Minimum Length', { exact: true }).evaluate((el) => getComputedStyle(el).color);
+    const direct = await page.getByText('Direct connection', { exact: true }).evaluate((el) => getComputedStyle(el).color);
+    const none = await page.getByTestId('scanner-direct-none').getByText('None', { exact: true })
+      .evaluate((el) => getComputedStyle(el).color);
+    const noSetup = await page.getByTestId('scanner-no-setup-needed').evaluate((el) => getComputedStyle(el).color);
+    for (const color of [minimumLength, direct]) {
+      expect(color).toBe(none);
+      expect(color).not.toBe(noSetup);
+    }
+  });
 });
 
 test.describe('at 375x667', () => {
