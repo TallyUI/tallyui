@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState, type JSX, type ReactNode } from 'react';
-import { FlatList, Pressable, View } from 'react-native';
+import { FlatList, Pressable, View, useWindowDimensions } from 'react-native';
 import { sortProducts } from '@tallyui/pos';
 import { cn } from '@tallyui/theme';
 import { ColumnResizeHandle, useColumnWidths } from '../lib/column-resize';
@@ -55,7 +55,7 @@ export interface OrderTableProps<Row> {
   /** v2's coarse orders row (orders/row.tsx): the body lines and what goes before the chevron. With it, `layout` can draw a list. */
   listRow?: { body(row: Row): ReactNode; trailing?(row: Row): ReactNode };
   /** `'auto'` (default) draws the list when `listRow` is set and the table is under 768 wide, else the table; `'table'` and
-   * `'list'` force one. Without `listRow` the table is always drawn. Before the first layout, `'auto'` draws the table. */
+   * `'list'` force one. Without `listRow` the table is always drawn. Before the first layout, `'auto'` goes by the window's width. */
   layout?: 'auto' | 'table' | 'list';
   getRowId(row: Row): string;
   /** Controlled when defined. */
@@ -96,7 +96,10 @@ export function OrderTable<Row>({
 }: OrderTableProps<Row>): JSX.Element {
   const t = useT();
   const [width, setWidth] = useState<number>();
-  const list = listRow !== undefined && (layout === 'list' || (layout === 'auto' && width !== undefined && width < LIST_MAX_WIDTH));
+  // The window seeds the first frame; once onLayout reports, the table's own width decides.
+  const window = useWindowDimensions();
+  const measured = width ?? window.width;
+  const list = listRow !== undefined && (layout === 'list' || (layout === 'auto' && measured < LIST_MAX_WIDTH));
   // Only flexible columns resize; the last of them takes what is left.
   const flexIds = useMemo(() => columns.filter((column) => column.width === undefined).map((column) => column.id), [columns]);
   const columnWidths = useColumnWidths(flexIds);

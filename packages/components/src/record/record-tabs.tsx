@@ -3,6 +3,7 @@ import { ScrollView, View } from 'react-native';
 import { cn } from '@tallyui/theme';
 import { useT } from '../i18n';
 import { draws } from '../lib/draws';
+import { MinTargetBand } from '../scale/min-target';
 import { IconButton } from '../ui/icon-button';
 import { XIcon } from '../ui/icon/x-icon';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../ui/tabs';
@@ -62,11 +63,13 @@ export function RecordTabs({ tabs, json, copyText, copyOnHover = true, initialTa
     <Tabs value={active} onValueChange={setValue}>
       <View testID={testID} className={cn('min-h-0 flex-1', className)}>
         {title || onClose ? (
-          <View testID={`${testID}-header`} className={cn('flex-row items-center gap-2 pt-3', inset && 'mx-4')}>
+          // z-10: the close's coarse-pointer band overflows the row, and the tab row drawn after it would cover the band.
+          <View testID={`${testID}-header`} className={cn('z-10 flex-row items-center gap-2 pt-3', inset && 'mx-4')}>
             {title ? <Text testID={`${testID}-title`} role="heading" numberOfLines={1} className="min-w-0 flex-1 text-lg font-semibold text-foreground">{title}</Text> : <View className="flex-1" />}
             {onClose ? (
               <IconButton variant="ghost" size="sm" testID={`${testID}-close`} accessibilityLabel={t('common.close')} onPress={onClose}>
                 <XIcon size={18} />
+                <MinTargetBand square />
               </IconButton>
             ) : null}
           </View>
