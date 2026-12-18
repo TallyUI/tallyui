@@ -43,6 +43,7 @@ test('a dimmed pill shows its reason on hover and on keyboard focus, and a press
   const featured = page.getByTestId('filter-chip-featured');
   const tip = page.getByRole('tooltip');
   await expect(featured).toHaveAttribute('aria-disabled', 'true');
+  await expect(featured).toHaveCSS('cursor', 'default');
   await expect(featured).toHaveAccessibleName('Featured');
   await expect(featured).toHaveAccessibleDescription(reason);
 

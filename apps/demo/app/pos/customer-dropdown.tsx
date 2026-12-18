@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
-import { Stack } from 'expo-router';
+import { Stack, useLocalSearchParams } from 'expo-router';
 import {
   AddressEditor, Button, CustomerDropdown, Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, Text, useT,
   type AddressEditorValue,
@@ -32,6 +32,8 @@ const US_STATES = [{ value: 'CA', label: 'California' }, { value: 'NY', label: '
 const statesFor = (country: string) => (country === 'US' ? US_STATES : undefined);
 
 export default function CustomerDropdownScreen() {
+  const { addressLocked } = useLocalSearchParams<{ addressLocked?: string }>();
+  const disabledReason = addressLocked === '1' ? 'Addresses are locked in this demo.' : undefined;
   const t = useT();
   const { height } = useWindowDimensions();
   const [selected, setSelected] = useState<Customer | null>(null);
@@ -52,7 +54,7 @@ export default function CustomerDropdownScreen() {
       <View className="max-w-md rounded-lg border border-border bg-card">
         <View className="flex-row items-center gap-2 border-b border-border px-2 py-2">
           <CustomerDropdown search={search} browse={browse} selected={selected} onSelect={pick} online
-            onEditAddress={() => setEditing(true)} hasAddress={hasAddress} />
+            onEditAddress={() => setEditing(true)} hasAddress={hasAddress} disabledReason={disabledReason} />
           <Pressable testID="customer-dropdown-demo-add" accessibilityRole="button" accessibilityLabel="Add customer"
             className="h-11 w-11 shrink-0 items-center justify-center rounded-full border border-border bg-card" onPress={() => setAddRequested(true)}>
             <Text className="text-lg text-foreground">+</Text>
@@ -67,7 +69,7 @@ export default function CustomerDropdownScreen() {
           <ScrollView className="flex-1" testID="address-editor-body">
             {/* Keyed by customer, so shipping's link to billing is read again for each. */}
             <AddressEditor key={selected?.id ?? 'guest'} value={addresses} onChange={setAddresses} countries={countries} statesFor={statesFor}
-              defaultCountry="GB" />
+              defaultCountry="GB" disabledReason={disabledReason} />
           </ScrollView>
           <DialogFooter bordered className="flex-row items-center justify-between gap-2">
             <Text className="flex-1 text-sm text-muted-foreground">{t('pos_cart.changes_save_to_order')}</Text>

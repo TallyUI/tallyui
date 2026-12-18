@@ -7,6 +7,7 @@ import { Text as MenuText } from '../ui/text';
 import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip';
 import { XIcon } from '../ui/icon/x-icon';
 import { useT } from '../i18n';
+import { reasonDisabledProps } from '../lib/reason-disabled';
 
 export type { FilterOption };
 
@@ -129,13 +130,11 @@ export function ProductFilterBar({ value, onChange, chips = PRODUCT_FILTER_CHIPS
     ? t('pos_products.product_filter_not_in_variations') : undefined;
   const iconFor = (id: string, on: boolean, node: ReactElement | null | undefined) =>
     node ? <PillIcon testID={`chip-icon-${id}`} on={on}>{node}</PillIcon> : null;
-  // A dimmed pill has no onPress and no `disabled`, so hover and keyboard focus still open its tooltip; on web it sets
-  // aria-disabled on its node (catalogue-drill-browse.spec.ts checks the attribute, the hover, the focus and a click).
-  const markDisabled = (node: unknown) => { if (Platform.OS === 'web' && node instanceof HTMLElement) node.setAttribute('aria-disabled', 'true'); };
-  const dimmedPill = (id: string, on: boolean, label: string, icon: ReactElement | null | undefined) => (
+  // See reasonDisabledProps for why dimmed pills omit disabled and onPress.
+  const dimmedPill = (id: string, on: boolean, pressed: boolean | undefined, label: string, icon: ReactElement | null | undefined) => (
     <Tooltip key={id}><TooltipTrigger asChild>
-      <Pressable ref={markDisabled} testID={`filter-chip-${id}`} role="button" aria-disabled accessibilityHint={reason}
-        aria-describedby={hintId} className={cn(chipClass(on), 'opacity-45')}>
+      <Pressable testID={`filter-chip-${id}`} role="button" aria-pressed={pressed}
+        {...reasonDisabledProps(reason, hintId)} className={cn(chipClass(on), 'opacity-45')}>
         {iconFor(id, on, icon)}
         <Text className={cn('text-sm', on ? 'text-primary' : 'text-foreground')}>{label}</Text>
       </Pressable>
@@ -146,7 +145,8 @@ export function ProductFilterBar({ value, onChange, chips = PRODUCT_FILTER_CHIPS
       {shown.map((chip) => {
         const term = isToggle(chip) ? undefined : terms?.[chip];
         if (level === 'variations' && chip !== 'inStock') {
-          return dimmedPill(chip, isToggle(chip) ? value[chip] : term?.value !== undefined,
+          const on = isToggle(chip) ? value[chip] : term?.value !== undefined;
+          return dimmedPill(chip, on, isToggle(chip) ? on : undefined,
             term?.value !== undefined ? labelOf([...term.options], term.value) : t(LABELS[chip]), chipIcon?.(chip));
         }
         if (term) {
@@ -172,7 +172,7 @@ export function ProductFilterBar({ value, onChange, chips = PRODUCT_FILTER_CHIPS
           )}</ChipMenu>
         );
       })}
-      {termGroups?.map((group) => level === 'variations' ? dimmedPill(`group-${group.id}`, group.value !== undefined,
+      {termGroups?.map((group) => level === 'variations' ? dimmedPill(`group-${group.id}`, group.value !== undefined, undefined,
         group.value !== undefined ? labelOf([...group.options], group.value) : group.label, groupIcon?.(group.id)) : (
         <ChipMenu key={`filter-chip-group-${group.id}`} id={`group-${group.id}`} items={groupMenu?.(group.id)}>{(menu) => (
         <ComboboxPill id={`filter-chip-group-${group.id}`} offLabel={group.label} {...menu}

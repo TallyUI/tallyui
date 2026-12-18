@@ -442,6 +442,7 @@ describe('CustomerDropdown disabledReason', () => {
     const onEditAddress = vi.fn();
     render(ui(props({ onEditAddress, hasAddress: true, disabledReason: REASON })));
     expect(pin().getAttribute('aria-disabled')).not.toBe('true');
+    expect(pin().style.cursor).not.toBe('default');
     fireEvent.click(pin());
     expect(onEditAddress).toHaveBeenCalledOnce();
     expect(described()).toBe(REASON);
@@ -451,6 +452,9 @@ describe('CustomerDropdown disabledReason', () => {
     const onEditAddress = vi.fn();
     render(ui(props({ onEditAddress, disabledReason: REASON })));
     expect(pin().getAttribute('aria-disabled')).toBe('true');
+    expect(pin().hasAttribute('disabled')).toBe(false);
+    expect(pin().getAttribute('tabindex')).not.toBe('-1');
+    expect(pin().style.cursor).toBe('default');
     fireEvent.click(pin());
     expect(onEditAddress).not.toHaveBeenCalled();
     expect(described()).toBe(REASON);
@@ -478,6 +482,21 @@ describe('CustomerDropdown disabledReason', () => {
     const node = matches[0]!;
     const fiber = findFiber(node, (fiber) => typeof fiber.type !== 'string' && fiber.memoizedProps?.children === REASON);
     expect(fiber?.memoizedProps?.className).toContain('text-popover-foreground');
+  });
+
+  it('CD-R5 the same pin becomes enabled when an address appears and the reason remains', () => {
+    const onEditAddress = vi.fn();
+    const initial = props({ onEditAddress, disabledReason: REASON });
+    const { rerender } = render(ui(initial));
+    const button = pin();
+    expect(button.getAttribute('aria-disabled')).toBe('true');
+    expect(button.style.cursor).toBe('default');
+    rerender(ui({ ...initial, hasAddress: true }));
+    expect(pin()).toBe(button);
+    expect(button.getAttribute('aria-disabled')).not.toBe('true');
+    expect(button.style.cursor).not.toBe('default');
+    fireEvent.click(button);
+    expect(onEditAddress).toHaveBeenCalledOnce();
   });
 });
 

@@ -1,7 +1,7 @@
 // WCPOS v2's Add Discount sheet (add-coupon.tsx), Quick discount and Coupon tabs, over a stub coupon check.
 import { useState } from 'react';
 import { ScrollView } from 'react-native';
-import { Stack } from 'expo-router';
+import { Stack, useLocalSearchParams } from 'expo-router';
 import {
   Button, Dialog, DialogContent, DialogHeader, DialogTitle, DiscountForm, Text, type DiscountCoupon,
 } from '@tallyui/components';
@@ -21,6 +21,7 @@ async function applyCoupon(code: string): Promise<string | null> {
 }
 
 export default function AddDiscountScreen() {
+  const { newCouponOff } = useLocalSearchParams<{ newCouponOff?: string }>();
   const [open, setOpen] = useState(false);
   const [applied, setApplied] = useState<string | null>(null);
   const quick = (discount: Discount) => {
@@ -42,6 +43,7 @@ export default function AddDiscountScreen() {
         <DialogContent testID="add-discount-dialog" side="left" showClose className="bg-card">
           <DialogHeader><DialogTitle>Add Discount</DialogTitle></DialogHeader>
           <DiscountForm layout="dialog" currency="EUR" onApply={quick} onClose={() => setOpen(false)}
+            newCouponDisabledReason={newCouponOff === '1' ? 'New coupons are created when the store is reachable.' : undefined}
             coupons={COUPONS} onApplyCoupon={coupon} onNewCoupon={() => setApplied('New coupon (demo)')} />
         </DialogContent>
       </Dialog>
