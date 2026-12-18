@@ -8,7 +8,6 @@ const DropdownMenu = DropdownMenuPrimitive.Root;
 const DropdownMenuTrigger = DropdownMenuPrimitive.Trigger;
 const DropdownMenuGroup = DropdownMenuPrimitive.Group;
 const DropdownMenuPortal = DropdownMenuPrimitive.Portal;
-const DropdownMenuSub = DropdownMenuPrimitive.Sub;
 const DropdownMenuRadioGroup = DropdownMenuPrimitive.RadioGroup;
 
 // zIndex 50 matches the Content's z-50 and a Dialog's fixed z-50 layer: without it the overlay stacks under an open
@@ -179,20 +178,60 @@ const DropdownMenuSeparator = React.forwardRef<
 });
 DropdownMenuSeparator.displayName = 'DropdownMenuSeparator';
 
+const SubFocusContext = React.createContext<{
+  trigger: React.MutableRefObject<HTMLElement | null>;
+  content: React.MutableRefObject<HTMLElement | null>;
+  focusFirst: React.MutableRefObject<boolean>;
+} | null>(null);
+
+function DropdownMenuSub(props: React.ComponentProps<typeof DropdownMenuPrimitive.Sub>) {
+  const trigger = React.useRef<HTMLElement | null>(null);
+  const content = React.useRef<HTMLElement | null>(null);
+  const focusFirst = React.useRef(false);
+  const value = React.useMemo(() => ({ trigger, content, focusFirst }), []);
+  return <SubFocusContext.Provider value={value}><DropdownMenuPrimitive.Sub {...props} /></SubFocusContext.Provider>;
+}
+DropdownMenuSub.displayName = 'DropdownMenuSub';
+
+function firstItem(menu: HTMLElement): HTMLElement | undefined {
+  return Array.from(menu.querySelectorAll<HTMLElement>('[role="menuitem"],[role="checkbox"],[role="radio"]'))
+    .find((item) => item.closest('[role="menu"]') === menu && item.getAttribute('aria-disabled') !== 'true');
+}
+
+// ArrowRight opens a sub menu into its first item and ArrowLeft closes it back to its trigger, the WAI-ARIA menu pattern v2's Radix menu follows.
 const DropdownMenuSubTrigger = React.forwardRef<
   React.ComponentRef<typeof DropdownMenuPrimitive.SubTrigger>,
   React.ComponentPropsWithoutRef<typeof DropdownMenuPrimitive.SubTrigger> & { inset?: boolean }
 >(function DropdownMenuSubTrigger({ className, inset, children, ...props }, ref) {
+  const { trigger, content, focusFirst } = React.useContext(SubFocusContext)!;
+  const { open, onOpenChange } = DropdownMenuPrimitive.useSubContext();
+  const setTriggerRef = React.useCallback((node: View | null) => {
+    trigger.current = node as unknown as HTMLElement | null;
+    if (typeof ref === 'function') ref(node);
+    else if (ref) ref.current = node;
+  }, [ref, trigger]);
+  const onKeyDown = (event: React.KeyboardEvent) => {
+    (props as { onKeyDown?: React.KeyboardEventHandler }).onKeyDown?.(event);
+    if (event.defaultPrevented || event.key !== 'ArrowRight' || props.disabled) return;
+    event.preventDefault();
+    if (open && content.current) {
+      firstItem(content.current)?.focus({ preventScroll: true });
+    } else if (!open) {
+      focusFirst.current = true;
+      onOpenChange(true);
+    }
+  };
   return (
     <TextClassContext.Provider value="select-none text-sm">
       <DropdownMenuPrimitive.SubTrigger
-        ref={ref}
+        ref={Platform.OS === 'web' ? setTriggerRef : ref}
         className={cn(
           'flex cursor-default select-none flex-row items-center rounded-sm px-2 py-1.5 text-sm outline-none web:focus:bg-accent',
           inset && 'pl-8',
           className,
         )}
         {...props}
+        {...(Platform.OS === 'web' && { onKeyDown })}
       >
         {children}
       </DropdownMenuPrimitive.SubTrigger>
@@ -205,14 +244,36 @@ const DropdownMenuSubContent = React.forwardRef<
   React.ComponentRef<typeof DropdownMenuPrimitive.SubContent>,
   React.ComponentPropsWithoutRef<typeof DropdownMenuPrimitive.SubContent>
 >(function DropdownMenuSubContent({ className, ...props }, ref) {
+  const { trigger, content, focusFirst } = React.useContext(SubFocusContext)!;
+  const { open, onOpenChange } = DropdownMenuPrimitive.useSubContext();
+  const setContentRef = React.useCallback((node: View | null) => {
+    content.current = node as unknown as HTMLElement | null;
+    if (typeof ref === 'function') ref(node);
+    else if (ref) ref.current = node;
+  }, [ref, content]);
+  React.useEffect(() => {
+    const node = content.current;
+    if (Platform.OS !== 'web' || !open || !node || !focusFirst.current) return;
+    focusFirst.current = false;
+    firstItem(node)?.focus({ preventScroll: true });
+  }, [open, content, focusFirst]);
+  const onKeyDown = (event: React.KeyboardEvent<HTMLElement>) => {
+    (props as { onKeyDown?: React.KeyboardEventHandler }).onKeyDown?.(event);
+    if (event.defaultPrevented || event.key !== 'ArrowLeft') return;
+    if ((event.target as HTMLElement).closest('[role="menu"]') !== event.currentTarget) return;
+    event.preventDefault();
+    onOpenChange(false);
+    trigger.current?.focus({ preventScroll: true });
+  };
   return (
     <DropdownMenuPrimitive.SubContent
-      ref={ref}
+      ref={Platform.OS === 'web' ? setContentRef : ref}
       className={cn(
         'z-50 min-w-[8rem] overflow-hidden rounded-md border border-border bg-popover p-1 text-popover-foreground shadow-lg',
         className,
       )}
       {...props}
+      {...(Platform.OS === 'web' && { onKeyDown })}
     />
   );
 });
