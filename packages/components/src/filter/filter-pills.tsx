@@ -3,7 +3,7 @@
  * (MIT, WCPOS).
  */
 import { useRef, useState, type ReactNode } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, Text, View, type AccessibilityActionEvent } from 'react-native';
 import { TextClassContext } from '@tallyui/primitives';
 import { cn } from '@tallyui/theme';
 import { Combobox, ComboboxContent, ComboboxEmpty, ComboboxInput, ComboboxItem, ComboboxList, ComboboxTrigger } from '../ui/combobox';
@@ -45,6 +45,7 @@ export function Chip({ id, on, label, icon, onClear, trigger }: {
 }
 
 export type PillMenuEvent = { defaultPrevented: boolean; preventDefault: () => void }; // the web `contextmenu` event, as a chip menu reads it
+export type PillKeyEvent = { key: string; shiftKey: boolean; preventDefault: () => void };
 
 /** v2's picker search (screens/v2/categories.jpg): a rounded bordered field whose focus is one 2 px primary border, as SearchInput's, not a strip ruled off the list. Lives inside the menu, so its focus state resets when the menu closes. */
 function PickerSearch({ id, placeholder }: { id: string; placeholder: string }) {
@@ -60,12 +61,16 @@ function PickerSearch({ id, placeholder }: { id: string; placeholder: string }) 
   );
 }
 
-export function ComboboxPill({ id, offLabel, placeholder, value, options, onSearch, onPick, onClear, icon, checks = false, onLongPress, onContextMenu }: {
+export function ComboboxPill({ id, offLabel, placeholder, value, options, onSearch, onPick, onClear, icon, checks = false,
+  onLongPress, onContextMenu, onKeyDown, accessibilityActions, onAccessibilityAction }: {
   icon?: ReactNode;
   /** Rows draw v2's checkbox, filled on the picked term (WCPOS v2 MenuRow `checkbox`). */
   checks?: boolean;
-  /** Forwarded to the trigger: ProductFilterBar's chip menu (a long press; a right-click on web). */
+  /** Forwarded to the trigger for ProductFilterBar's chip menu and screen-reader actions. A long press opens the menu, as do right-click, Shift+F10 and the Menu key on web. */
   onLongPress?: () => void; onContextMenu?: (event: PillMenuEvent) => void;
+  onKeyDown?: (event: PillKeyEvent) => void;
+  accessibilityActions?: readonly { name: string; label: string }[];
+  onAccessibilityAction?: (event: AccessibilityActionEvent) => void;
   id: string; offLabel: string; placeholder: string; value?: string; options: FilterOption[];
   onSearch?: (text: string) => void; onPick: (value: string) => void; onClear: () => void;
 }) {
@@ -77,7 +82,8 @@ export function ComboboxPill({ id, offLabel, placeholder, value, options, onSear
     <Combobox value={selected} onValueChange={(next) => { if (next) onPick(next.value); }} searchValue={search}
       onSearchValueChange={(text) => { setSearch(text); onSearch?.(text); }}>
       <Chip id={id} on={!!selected} label={selected?.label ?? offLabel} onClear={onClear} icon={icon}
-        trigger={(label) => <ComboboxTrigger testID={id} className={TRIGGER_RESET} onLongPress={onLongPress} {...{ onContextMenu }}>{label}</ComboboxTrigger>} />
+        trigger={(label) => <ComboboxTrigger testID={id} className={TRIGGER_RESET} onLongPress={onLongPress}
+          {...{ onContextMenu, onKeyDown, accessibilityActions, onAccessibilityAction }}>{label}</ComboboxTrigger>} />
       <ComboboxContent testID={`${id}-menu`}>
         <PickerSearch id={id} placeholder={placeholder} />
         <ComboboxList>

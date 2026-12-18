@@ -1,7 +1,7 @@
 import { Fragment, useId, useRef, type ReactElement, type ReactNode } from 'react';
-import { Platform, Pressable, ScrollView, Text, View } from 'react-native';
+import { Platform, Pressable, ScrollView, Text, View, type AccessibilityActionEvent } from 'react-native';
 import { cn } from '@tallyui/theme';
-import { chipClass, ComboboxPill, labelOf, PillIcon, type FilterOption, type PillMenuEvent } from '../filter/filter-pills';
+import { chipClass, ComboboxPill, labelOf, PillIcon, type FilterOption, type PillKeyEvent, type PillMenuEvent } from '../filter/filter-pills';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '../ui/dropdown-menu';
 import { Text as MenuText } from '../ui/text';
 import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip';
@@ -77,7 +77,13 @@ export interface ProductFilterBarProps {
   className?: string;
 }
 
-type MenuHandlers = { onLongPress?: () => void; onContextMenu?: (event: PillMenuEvent) => void };
+type MenuHandlers = {
+  onLongPress?: () => void;
+  onContextMenu?: (event: PillMenuEvent) => void;
+  onKeyDown?: (event: PillKeyEvent) => void;
+  accessibilityActions?: readonly { name: string; label: string }[];
+  onAccessibilityAction?: (event: AccessibilityActionEvent) => void;
+};
 
 /** Wraps a chip with v2's hidden, zero-size menu trigger (filter-bar.tsx `BarSlot`); a long press or a web right-click opens it. No items: the chip alone. */
 function ChipMenu({ id, items = [], children }: { id: string; items?: readonly FilterChipMenuItem[]; children: (open: MenuHandlers) => ReactElement }) {
@@ -90,10 +96,22 @@ function ChipMenu({ id, items = [], children }: { id: string; items?: readonly F
     event.preventDefault();
     open();
   } : undefined;
+  const onKeyDown = Platform.OS === 'web' ? (event: PillKeyEvent) => {
+    if (event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey)) {
+      event.preventDefault();
+      open();
+    }
+  } : undefined;
   return (
     <View>
       <DropdownMenu>
-        {children({ onLongPress: open, onContextMenu })}
+        {children({
+          onLongPress: open, onContextMenu, onKeyDown,
+          accessibilityActions: items.map((item) => ({ name: `menu:${item.key}`, label: item.label })),
+          onAccessibilityAction: ({ nativeEvent: { actionName } }) => {
+            items.find((item) => `menu:${item.key}` === actionName)?.onSelect();
+          },
+        })}
         <DropdownMenuTrigger ref={triggerRef} tabIndex={-1} aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants" />
         <DropdownMenuContent testID={`chip-menu-${id}`} overlayTestID={`chip-scrim-${id}`}>
           {items.map((item, i) => (
