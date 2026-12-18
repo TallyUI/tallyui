@@ -8,7 +8,8 @@ vi.mock('react-native', async (importOriginal) => {
   const rn = await importOriginal<typeof import('react-native')>();
   const withClass = (Base: React.ElementType) =>
     React.forwardRef((props: { className?: string }, ref) => <Base ref={ref} {...props} dataSet={{ class: props.className }} />);
-  return { ...rn, View: withClass(rn.View), Text: withClass(rn.Text), Pressable: withClass(rn.Pressable) };
+  return { ...rn, View: withClass(rn.View), Text: withClass(rn.Text), Pressable: withClass(rn.Pressable),
+    Animated: { ...rn.Animated, View: withClass(rn.Animated.View) } };
 });
 
 afterEach(cleanup);
@@ -45,16 +46,43 @@ it('the quantity stepper row draws v2\'s flat cells under a hairline', () => {
   const row = classes(screen.getByTestId('quantity-popover-steppers'));
   expect(row).toContain('border-b');
   expect(row).toContain('border-border');
-  expect(row).toContain('-mx-4');
-  expect(row).toContain('px-4');
+  expect(row).not.toContain('-mx-4');
+  expect(row).not.toContain('px-4');
+  expect(row).not.toContain('gap-2');
   for (const cell of ['step-down', 'qty', 'step-up']) {
     const face = classes(screen.getByTestId(`quantity-popover-${cell}`));
+    expect(face).toContain('h-12');
     for (const token of ['border', 'border-input', 'border-border', 'bg-card']) expect(face).not.toContain(token);
     if (cell !== 'qty') {
-      expect(face).toContain('min-h-11');
+      expect(face).not.toContain('min-h-11');
       expect(face).toContain('web:hover:bg-accent');
       expect(face).toContain('active:bg-accent');
     }
+  }
+});
+
+it("the compact quantity panel is v2's 144 px edge-to-edge keypad", () => {
+  open({ kind: 'quantity', commit: 'close', value: 3 });
+  const panel = classes(screen.getByTestId('quantity-popover-panel'));
+  expect(panel).toContain('w-36');
+  expect(panel).not.toContain('w-64');
+  expect(panel).not.toContain('p-4');
+  const key = classes(screen.getByTestId('quantity-popover-keypad-key-5'));
+  expect(key).toContain('h-12');
+  expect(key).not.toContain('px-4');
+  expect(key).not.toContain('min-h-11');
+  expect(classes(screen.getByTestId('quantity-popover-keypad'))).not.toContain('gap-2');
+  expect(classes(screen.getByTestId('quantity-popover-done'))).toContain('h-12');
+});
+
+it('the price panel and the apply quantity panel keep their padded size', () => {
+  for (const props of [{ kind: 'price', commit: 'close' }, { kind: 'quantity' }] as const) {
+    open(props);
+    const panel = classes(screen.getByTestId(`${props.kind}-popover-panel`));
+    expect(panel).toEqual(expect.arrayContaining(['w-64', 'p-4']));
+    const key = classes(screen.getByTestId(`${props.kind}-popover-keypad-key-5`));
+    expect(key).toEqual(expect.arrayContaining(['min-h-11', 'px-4']));
+    cleanup();
   }
 });
 
@@ -83,7 +111,7 @@ it('the value line above the keypad keeps to the panel width', () => {
 it('at 1 the trash cell is flat too', () => {
   open({ kind: 'quantity', commit: 'close', value: 1, onRemove: () => {} });
   const face = classes(screen.getByTestId('quantity-popover-remove'));
-  expect(face).toContain('min-h-11');
+  expect(face).toContain('h-12');
   expect(face).toContain('web:hover:bg-accent');
   expect(face).toContain('active:bg-accent');
   for (const token of ['border', 'border-border', 'bg-card']) expect(face).not.toContain(token);
