@@ -3,12 +3,13 @@
 // collection so + parks the sale and a tab switches back; Checkout opens the tender pane, then the receipt, as the phone body.
 // v2's register bar (menu, Store · Register, cashier) heads the screen inside the demo's AppShell so the menu opens
 // the phone drawer.
+// The Cart tab opens with v2's Customer row (the shared CustomerDropdown on the sale's customer) above the line table.
 import { useEffect, useState, type ReactNode } from 'react';
 import { ScrollView, View } from 'react-native';
 import { Stack, useLocalSearchParams, useNavigation } from 'expo-router';
-import { AppShell, Cart, Catalogue, OpenSaleTabs, POSLayout, Receipt, RegisterBar, ScaleProvider, Tender, Text } from '@tallyui/components';
+import { AppShell, Cart, Catalogue, CustomerDropdown, OpenSaleTabs, POSLayout, Receipt, RegisterBar, ScaleProvider, Tender, Text } from '@tallyui/components';
 import { medusaConnector } from '@tallyui/connector-medusa';
-import { ConnectorProvider, type StoreSettings } from '@tallyui/core';
+import { ConnectorProvider, type Customer, type StoreSettings } from '@tallyui/core';
 import { TaxProvider, openSales, taxProviderProps, useParkedSales, useSale } from '@tallyui/pos';
 import { DEMO_NAV } from '../../lib/demo-nav';
 import { DEMO_ACTOR, useDemoRegister, type DemoRegisterDb } from '../../lib/use-demo-register';
@@ -22,9 +23,16 @@ const products = [
   { id: 'mug', title: 'Mug', status: 'published', variants: [{ id: 'mug-white', title: 'White', sku: 'MUG', prices: [{ amount: 8, currency_code: 'eur' }] }] },
 ];
 
+const customers: Customer[] = [['alice', 'Alice Martin'], ['sam', 'Sam Lee']].map(([id, name]) => ({ id, name, email: `${id}@example.com` }));
+const search = (query: string) => Promise.resolve(customers.filter((customer) =>
+  `${customer.name} ${customer.email}`.toLowerCase().includes(query.trim().toLowerCase())));
+const browse = () => Promise.resolve(customers);
+
 function Sale({ db, header }: { db: DemoRegisterDb; header: ReactNode }) {
   const sale = useSale(settings, { registerId: 'demo-register', cashierRef: 'demo-cashier', drafts: db.order_drafts, capabilities: { orderCreate: 5, lineTax: { none: true, classes: true } } });
   const { parked } = useParkedSales(db.order_drafts);
+  const customer = sale.order.customer;
+  const selected = customer ? customers.find((row) => row.id === customer.id) ?? null : null;
   const cartCount = sale.order.lineItems.reduce((sum, line) => sum + line.quantity, 0);
   const { stage } = sale;
   // sale-charges.tsx's phone panes: the tender with its own ledger, then the receipt.
@@ -37,6 +45,11 @@ function Sale({ db, header }: { db: DemoRegisterDb; header: ReactNode }) {
   return <POSLayout layout="stacked" tabBar="bottom" cartCount={cartCount} renderCheckout={renderCheckout}
     headerSlot={header}
     cartSlot={<View className="flex-1">
+      <View testID="phone-sale-customer-row" className="flex-row items-center border-b border-border bg-card px-2 py-1.5">
+        <CustomerDropdown search={search} browse={browse} selected={selected} addresses={sale.addresses} online
+          onSelect={(picked) => sale.setCustomer(picked ? { id: picked.id, name: picked.name, email: picked.email } : null)}
+          className="min-w-0 flex-1" />
+      </View>
       <Cart sale={sale} showTotal={false} checkout={{ onCheckout: () => sale.startTender('cash') }} noteSheet={{}} />
       <OpenSaleTabs sales={openSales(sale.order, parked)} currency="EUR" onSelect={(id) => void sale.switchSale(id)}
         onNew={() => void sale.switchSale(null)} />

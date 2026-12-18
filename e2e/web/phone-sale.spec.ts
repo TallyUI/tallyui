@@ -1,7 +1,8 @@
 import { test, expect } from '@playwright/test';
 import { parityShot } from './parity-shot';
 
-// v2's register bar heads the phone sale screen. The Products / Cart bottom tab bar (pos-phone-tab-bar.tsx)
+// v2's register bar heads the phone sale screen and the Customer row heads the Cart tab.
+// The Products / Cart bottom tab bar (pos-phone-tab-bar.tsx)
 // keeps both panes mounted. The cart ends in v2's checkout foot with the open-sale tabs under it (sale-phone.jpg),
 // and Checkout is the whole phone body.
 test.describe('Phone sale at 390x844', () => {
@@ -34,6 +35,16 @@ test.describe('Phone sale at 390x844', () => {
 
     await page.getByTestId('pos-tab-cart').click();
     await expect(page.getByTestId('pos-tab-cart')).toHaveAttribute('aria-selected', 'true');
+    const customerRow = page.getByTestId('phone-sale-customer-row');
+    await expect(customerRow).toBeVisible();
+    await expect(customerRow).toContainText('Customer');
+    const chip = customerRow.getByTestId('customer-dropdown-chip');
+    await expect(chip).toHaveText('Guest');
+    const customerBox = await customerRow.boundingBox();
+    const qtyBox = await page.getByRole('columnheader', { name: 'Qty' }).boundingBox();
+    expect(customerBox!.y + customerBox!.height).toBeLessThanOrEqual(qtyBox!.y + 1);
+    expect(customerBox!.height).toBeGreaterThanOrEqual(44);
+
     await expect(page.getByTestId('cart-footer')).toBeVisible();
     await expect(tile).toBeAttached();
     await expect(tile).toBeHidden();
@@ -50,6 +61,10 @@ test.describe('Phone sale at 390x844', () => {
     expect(stripBox!.y + stripBox!.height).toBeLessThanOrEqual(barBox!.y + 2);
 
     await page.screenshot({ path: parityShot('docs/v2-parity/screens/tallyui/sale-phone.png') });
+
+    await chip.click();
+    await page.getByTestId('customer-dropdown-option-alice').click();
+    await expect(chip.getByText('Alice Martin', { exact: true })).toBeVisible();
 
     // + parks the sale through the drafts collection; its tab switches back to it.
     const tabs = strip.locator('[role="tab"][data-testid^="open-sale-tab-"]');
