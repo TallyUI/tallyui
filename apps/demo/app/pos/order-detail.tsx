@@ -126,6 +126,7 @@ export default function OrderDetailScreen() {
   const { edit } = result;
   const [refundOpen, setRefundOpen] = useState(false);
   const [refundNote, setRefundNote] = useState('');
+  const [actionNote, setActionNote] = useState('');
   const [copied, setCopied] = useState(false);
   // v2's JSON tab copy: the web clipboard, a rejection ignored; native shows the note only.
   const copyText = (text: string) => {
@@ -144,12 +145,15 @@ export default function OrderDetailScreen() {
       <Stack.Screen options={{ title: 'OrderDetail' }} />
       <ScrollView testID="order-detail-page" className="flex-1 bg-background" contentContainerClassName="p-4">
         <View className="w-full max-w-[560px] self-end border-l border-border bg-background" style={{ height: 760 }}>
+          {/* Stubs: the demo deletes and re-opens nothing; each shows a note. */}
           <RecordTabs json={shown} copyText={copyText} footer={
             <OrderDetailActions orderNumber="Order #35895"
+              onDelete={() => setActionNote('Deleted Order #35895 (demo: nothing was sent)')}
               onRefund={() => setRefundOpen(true)}
               onReceipt={() => {}}
               onSync={() => {}}
               syncDisabled={editParam === 'off'}
+              onReopen={() => setActionNote('Re-opened Order #35895 (demo: nothing was sent)')}
               onClose={() => (router.canGoBack() ? router.back() : router.replace('/pos'))}
             />
           } tabs={[{
@@ -173,8 +177,12 @@ export default function OrderDetailScreen() {
                 tax={money(shown.taxMinor)}
                 taxLines={shown.taxLines.map((line) => ({ label: line.label, amount: money(line.amountMinor) }))}
                 total={money(shown.totalMinor)}
-                footerSlot={refundNote
-                  ? <Text testID="order-detail-refund-note" className="text-sm text-foreground">{refundNote}</Text> : undefined}
+                footerSlot={refundNote || actionNote ? (
+                  <View className="gap-1">
+                    {refundNote ? <Text testID="order-detail-refund-note" className="text-sm text-foreground">{refundNote}</Text> : null}
+                    {actionNote ? <Text testID="order-detail-action-note" className="text-sm text-foreground">{actionNote}</Text> : null}
+                  </View>
+                ) : undefined}
               />
             ),
           }, ...(edit.kind === 'none' ? [] : [{ value: 'edit', label: 'Edit', content: editContent }])]} />
