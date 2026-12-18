@@ -168,7 +168,7 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
   categoryBrowse?: 'chips' | 'tiles';
   /** Replaces the categories derived from the listed products. */
   categories?: ProductCategory[];
-  /** App-filtered, sorted list shown as given; products still drives scanning and variant choices. */
+  /** App-filtered, sorted list shown as given; in an open category level of the tiles browse, only its items in that category. products still drives scanning, variant choices and the category tiles. */
   items?: Doc[];
   /** Sets the search from outside, e.g. a saved filter button that carries a search, or a scanned code the app caught outside the box.
    * When it changes to a value that is not an echo of `onQueryChange`, the box shows it and the search filters by it at once (no
@@ -256,7 +256,7 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
   rowsSlot?: ReactNode;
   /** Drawn under the grid, table or category tiles, full width and outside the scrolling list (v2's "17 products ⟳" footer).
    *  In the category tiles browse, a tally leads the line, followed by " · " and the supplied node. The tally is the category
-   *  count at the tiles, "{n} options" in a variations drill, or "Showing {drawn} of {all products}" in a level or a search.
+   *  count at the tiles, "{n} options" in a variations drill, or "Showing {drawn} of {all products, or all supplied items when items is set}" in a level or a search.
    *  A function receives that tally (e.g. "2 categories" at the tiles) and `undefined` outside the tiles browse. Its result
    *  is the whole line so the host can join the tally into its own as v2's ProductsFooter `prefix` does.
    *  Default none. An empty node or result draws no host footer. */
@@ -476,7 +476,8 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
     onTermPicksChange?.(next);
   }
   const results = useMemo(() => {
-    if (items !== undefined) return suppliedItems;
+    // In the tiles browse an open category level draws only its supplied items; elsewhere they are drawn as given.
+    if (items !== undefined) return browsing && activeCategory ? suppliedItems.filter((doc) => inCategory(doc, activeCategory.id, traits)) : suppliedItems;
     const matched = searchProducts(activeCategory
       ? shown.filter((doc) => inCategory(doc, activeCategory.id, traits)) : shown, query, traits, searchText);
     const stocked = stockFiltered
@@ -491,7 +492,7 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
     const sortValue = state.view === 'table' && !(PRODUCT_SORT_FIELDS as readonly string[]).includes(field)
       ? columns?.find((column) => column.id === field)?.sortValue : undefined;
     return sortProducts(filtered, state.sort, sortValue ?? ((doc, field) => productSortValue(doc, field, traits, { currency })));
-  }, [items, suppliedItems, shown, query, traits, searchText, state.sort, state.view, columns, currency, showCategoryNav, activeCategory, stockFiltered, hiddenStock, saleFiltered, featuredFiltered, activeTerms]);
+  }, [items, suppliedItems, shown, query, traits, searchText, state.sort, state.view, columns, currency, showCategoryNav, browsing, activeCategory, stockFiltered, hiddenStock, saleFiltered, featuredFiltered, activeTerms]);
   const latestOnQueryChange = useRef(onQueryChange);
   useEffect(() => { latestOnQueryChange.current = onQueryChange; }, [onQueryChange]);
   const latestOnResultsChange = useRef(onResultsChange);
@@ -519,10 +520,10 @@ export function Catalogue<Doc>({ products, traits, currency, onSelect, statusTex
   // A product that leaves the catalogue leaves its drill; so do a new search, a category change and the table view.
   useEffect(() => { if (drillId !== null && drillEntries.length === 0) setDrillId(null); }, [drillId, drillEntries]);
   useEffect(() => { setDrillId(null); }, [query, activeCategory?.id, state.view]);
-  // v2 products/footer.tsx: every browse view has a tally: the root's category count, a drill's options, else "Showing N of M".
+  // v2 products/footer.tsx: every browse view has a tally: the root's category count, a drill's options, else "Showing N of M". With `items`, M counts the supplied list.
   const tally = !browsing ? undefined : atRoot ? terms
     : state.view !== 'table' && drillEntries.length > 0 ? t('pos_products.n_options', { count: drillEntries.length })
-    : t('common.showing_of', { shown: results.length.toLocaleString(), total: shown.length.toLocaleString() });
+    : t('common.showing_of', { shown: results.length.toLocaleString(), total: (items !== undefined ? suppliedItems : shown).length.toLocaleString() });
   const footerNode = typeof footer === 'function' ? footer(tally) : footer;
   const hasFooter = draws(footerNode);
   // v2 products/footer.tsx `prefix`: a footer function joins the browse tally into its own.
