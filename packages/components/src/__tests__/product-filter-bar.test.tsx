@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PortalHost } from '@tallyui/primitives';
 import { DEFAULT_PRODUCT_FILTERS, ProductFilterBar, type ProductTermFilter } from '../sale/product-filter-bar';
+import { renderedClassName } from './fiber';
 
 afterEach(() => cleanup());
 
@@ -146,14 +147,6 @@ describe('termGroups', () => {
   });
 });
 
-function renderedClassName(node: Element) {
-  const key = Object.keys(node).find((name) => name.startsWith('__reactFiber$'))!;
-  type Fiber = { type?: unknown; memoizedProps?: { className?: string }; return?: Fiber };
-  let fiber = (node as unknown as Record<string, Fiber>)[key];
-  while (fiber && (typeof fiber.type === 'string' || fiber.memoizedProps?.className === undefined)) fiber = fiber.return!;
-  return fiber.memoizedProps?.className;
-}
-
 describe('level="variations"', () => {
   const termGroups = [{ id: 'colour', label: 'Colour', options: [], onChange: vi.fn() }];
 
@@ -197,6 +190,21 @@ describe('level="variations"', () => {
     render(<ProductFilterBar level="variations" value={DEFAULT_PRODUCT_FILTERS} onChange={vi.fn()} />);
     const id = screen.getByTestId('filter-chip-featured').getAttribute('aria-describedby');
     expect(id && document.getElementById(id)?.textContent).toBe('A product filter; not used inside a product’s variations.');
+  });
+
+  it('LV6: dimmed toggles keep their pressed state and all dimmed pills show the default cursor', () => {
+    render(<ProductFilterBar level="variations" value={{ ...DEFAULT_PRODUCT_FILTERS, featured: true }}
+      onChange={vi.fn()} onTermPress={vi.fn()} termGroups={termGroups} />);
+    const featured = screen.getByTestId('filter-chip-featured');
+    expect(featured.getAttribute('aria-pressed')).toBe('true');
+    expect(featured.getAttribute('aria-disabled')).toBe('true');
+    expect(screen.getByTestId('filter-chip-onSale').getAttribute('aria-pressed')).toBe('false');
+    for (const id of ['featured', 'onSale', 'category', 'tag', 'brand', 'group-colour']) {
+      const chip = screen.getByTestId(`filter-chip-${id}`);
+      expect(chip.hasAttribute('disabled')).toBe(false);
+      expect(chip.style.cursor).toBe('default');
+    }
+    expect(screen.getByTestId('filter-chip-inStock').style.cursor).not.toBe('default');
   });
 
   it('LV5: at the default level no pill is dimmed', () => {

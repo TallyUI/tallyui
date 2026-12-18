@@ -86,14 +86,17 @@ export function CashierSheet({ cashier, description, salesToday, onSignOut, sign
   const formatMoney = useFormatMoney();
   return (
     <Dialog open onOpenChange={onOpenChange}>
-      <DialogContent side="right" testID="cashier-sheet" className="flex-col">
+      {/* v2's dialog surface is bg-card (dialog/index.tsx:221). */}
+      <DialogContent side="right" testID="cashier-sheet" className="flex-col bg-card">
         <DialogHeader className="flex-row items-center gap-3">
-          <Avatar size="xs" tone="primary" testID="cashier-sheet-avatar" src={cashier.avatar} alt={cashier.name} fallback={avatarInitials(cashier.name)} />
+          {/* As with customer avatars, the name follows the avatar. */}
+          <Avatar size="xs" tone="primary" testID="cashier-sheet-avatar" aria-hidden src={cashier.avatar} alt={cashier.name} fallback={avatarInitials(cashier.name)} />
           <View className="min-w-0 flex-1 gap-1">
             <DialogTitle numberOfLines={1}>{cashier.name}</DialogTitle>
             {!!description && <DialogDescription testID="cashier-sheet-description">{description}</DialogDescription>}
           </View>
-          {showHeaderClose && <DialogClose asChild><IconButton variant="ghost" size="sm" testID="cashier-sheet-x" accessibilityLabel={t('common.close')}><XIcon size={18} /></IconButton></DialogClose>}
+          {/* v2's h-ctl gives the control a 44 px touch target. */}
+          {showHeaderClose && <DialogClose asChild><IconButton variant="ghost" size="sm" className="h-11 w-11" testID="cashier-sheet-x" accessibilityLabel={t('common.close')}><XIcon size={18} /></IconButton></DialogClose>}
         </DialogHeader>
         <View className="flex-1">
           {salesToday && (
@@ -161,7 +164,8 @@ function HandTo({ handTo, paying }: { handTo: CashierSheetHandTo; paying: boolea
       {handTo.cashiers.map(({ id, name, avatar, openCarts = 0 }) => (
         <Pressable key={id} testID={`cashier-sheet-hand-to-${id}`} accessibilityRole="button" disabled={disabled} onPress={() => handTo.onHandTo(id)} className="flex-row items-center gap-3 px-3 py-2.5">
           {({ pressed }) => <>
-            <Avatar size="md" src={avatar} alt={name} fallback={avatarInitials(name)} />
+            {/* v2's md (36 px) on the primary disc. */}
+            <Avatar size="md" tone="primary" className="h-9 w-9" testID={`cashier-sheet-hand-to-${id}-avatar`} aria-hidden src={avatar} alt={name} fallback={avatarInitials(name)} />
             <View className="min-w-0 flex-1">
               <Text className="font-medium" numberOfLines={1}>{name}</Text>
               {openCarts > 0 && <Text testID={`cashier-sheet-open-carts-${id}`} className="text-sm text-muted-foreground">{t('cashier_sheet.open_carts', { count: openCarts })}</Text>}
@@ -201,7 +205,7 @@ function DrawerDoor({ drawer }: { drawer: CashierSheetDrawer }) {
             {open && <View className="flex-row items-center gap-1">
               <Text testID="cashier-sheet-drawer-opener" className="text-sm text-muted-foreground">{f?.kind === 'pending' ? t('cashier_sheet.figures_pending')
                 : openerLine}</Text>
-              {f?.kind !== 'pending' && drawer.opener && <Avatar size="sm" src={drawer.opener.avatar} alt={drawer.opener.name} fallback={avatarInitials(drawer.opener.name)} />}
+              {f?.kind !== 'pending' && drawer.opener && <Avatar size="sm" tone="primary" src={drawer.opener.avatar} alt={drawer.opener.name} fallback={avatarInitials(drawer.opener.name)} />}
             </View>}
           </View>
           <Text testID="cashier-sheet-drawer-figure" className={f ? 'text-xl font-semibold tabular-nums' : undefined}>{amount}</Text>

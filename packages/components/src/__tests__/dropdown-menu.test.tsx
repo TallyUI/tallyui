@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { PortalHost } from '@tallyui/primitives';
 import { DropdownMenu, DropdownMenuContent } from '../ui/dropdown-menu';
 import { Text } from '../ui/text';
+import { fiberPath } from './fiber';
 
 afterEach(cleanup);
 
@@ -65,11 +66,8 @@ describe('DropdownMenuContent overlay (#2025)', () => {
     menu('scrim');
     // react-native-web folds focusable into the tabindex D4 already pins, so the DOM cannot show it; read the props the
     // Overlay element was given instead: the outermost fiber above the node that carries the overlay's testID.
-    const node = screen.getByTestId('scrim') as unknown as Record<string, unknown>;
-    type Fiber = { memoizedProps?: Record<string, unknown>; return: Fiber | null };
-    let fiber = node[Object.keys(node).find((key) => key.startsWith('__reactFiber$'))!] as Fiber | null;
-    let overlayProps: Record<string, unknown> | undefined;
-    for (; fiber; fiber = fiber.return) if (fiber.memoizedProps?.testID === 'scrim') overlayProps = fiber.memoizedProps;
+    const node = screen.getByTestId('scrim');
+    const overlayProps = fiberPath(node).filter((fiber) => fiber.memoizedProps?.testID === 'scrim').at(-1)?.memoizedProps;
     expect(overlayProps?.accessible).toBe(false);
     expect(overlayProps?.focusable).toBe(false);
   });

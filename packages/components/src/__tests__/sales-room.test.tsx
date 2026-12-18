@@ -371,16 +371,17 @@ describe('SalesFiltersBar slots', () => {
     expect(screen.queryByTestId('sales-filters-actions')).toBeNull();
   });
 
-  it('places the accessory after Status and before the cashier', () => {
+  it('places the cashier first, then Status, then the accessory', () => {
     setup(figures, { accessory: <Text testID="kind-chip">Kind</Text> });
     const elements = Array.from(screen.getByTestId('sales-filters').querySelectorAll('[data-testid]'));
     const period = elements.indexOf(screen.getByTestId('sales-filter-period'));
+    const cashier = elements.indexOf(screen.getByTestId('sales-filter-cashier'));
     const status = elements.indexOf(screen.getByTestId('sales-filter-status'));
     const accessory = elements.indexOf(screen.getByTestId('kind-chip'));
     expect(period).toBeGreaterThanOrEqual(0);
-    expect(status).toBeGreaterThan(period);
+    expect(cashier).toBeGreaterThan(period);
+    expect(cashier).toBeLessThan(status);
     expect(accessory).toBeGreaterThan(status);
-    expect(elements.indexOf(screen.getByTestId('sales-filter-cashier'))).toBeGreaterThan(accessory);
   });
 
   it('omits only Status when hidden and still selects a cashier', () => {
@@ -393,14 +394,15 @@ describe('SalesFiltersBar slots', () => {
     expect(onFiltersChange).toHaveBeenCalledWith({ ...filters, cashierId: 'u1' });
   });
 
-  it('places the accessory between period and cashier when Status is hidden', () => {
+  it('places the accessory after the cashier when Status is hidden', () => {
     setup(figures, { hideStatus: true, accessory: <Text testID="kind-chip">Kind</Text> });
     const elements = Array.from(screen.getByTestId('sales-filters').querySelectorAll('[data-testid]'));
     const period = elements.indexOf(screen.getByTestId('sales-filter-period'));
+    const cashier = elements.indexOf(screen.getByTestId('sales-filter-cashier'));
     const accessory = elements.indexOf(screen.getByTestId('kind-chip'));
     expect(period).toBeGreaterThanOrEqual(0);
-    expect(accessory).toBeGreaterThan(period);
-    expect(elements.indexOf(screen.getByTestId('sales-filter-cashier'))).toBeGreaterThan(accessory);
+    expect(cashier).toBeGreaterThan(period);
+    expect(accessory).toBeGreaterThan(cashier);
   });
 
   it('uses the host prefix for the row, filters and cashier options', () => {

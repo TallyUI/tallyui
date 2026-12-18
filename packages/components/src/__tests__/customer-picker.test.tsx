@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ConnectorUnauthorizedError, CustomerServiceError, type Customer, type CustomerInput } from '@tallyui/core';
 import { CustomerPicker } from '../customer/customer-picker';
 import { I18nProvider } from '../i18n';
+import { renderedClassName, renderedProp } from './fiber';
 
 const alice: Customer = { id: 'alice', name: 'Alice', email: 'alice@test.com' };
 const abby: Customer = { id: 'abby', name: 'Abby', email: 'abby@test.com' };
@@ -27,22 +28,6 @@ const searchAlice = async (props: Partial<Parameters<typeof CustomerPicker>[0]> 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 
-function renderedClassName(node: Element) {
-  const key = Object.keys(node).find((name) => name.startsWith('__reactFiber$'))!;
-  type Fiber = { type?: unknown; memoizedProps?: { className?: string }; return?: Fiber };
-  let fiber = (node as unknown as Record<string, Fiber>)[key];
-  while (fiber && (typeof fiber.type === 'string' || fiber.memoizedProps?.className === undefined)) fiber = fiber.return!;
-  return fiber.memoizedProps?.className;
-}
-
-function renderedNumberOfLines(node: Element) {
-  const key = Object.keys(node).find((name) => name.startsWith('__reactFiber$'))!;
-  type Fiber = { type?: unknown; memoizedProps?: { numberOfLines?: number }; return?: Fiber };
-  let fiber = (node as unknown as Record<string, Fiber>)[key];
-  while (fiber && (typeof fiber.type === 'string' || fiber.memoizedProps?.numberOfLines === undefined)) fiber = fiber.return!;
-  return fiber?.memoizedProps?.numberOfLines;
-}
-
 describe('CustomerPicker chosen customer', () => {
   const selected: Customer = { id: 'ab', name: 'Alice Brown', email: 'alice@test.com', billing: { address1: '1 High St', city: 'Leeds' } };
 
@@ -66,7 +51,7 @@ describe('CustomerPicker chosen customer', () => {
     render(<CustomerPicker search={vi.fn()} selected={selected} onSelect={vi.fn()} online />);
     const name = within(screen.getByTestId('customer-picker-chosen')).getByText('Alice Brown');
     expect(renderedClassName(name)?.split(' ')).toContain('shrink');
-    expect(renderedNumberOfLines(name)).toBe(1);
+    expect(renderedProp(name, 'numberOfLines', { skipHost: true })).toBe(1);
   });
 
   it('shows neither the chip nor Remove customer when no customer is selected', () => {

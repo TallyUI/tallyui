@@ -5,19 +5,12 @@ import { formatMoney } from '@tallyui/core';
 import type { OpenSale } from '@tallyui/pos';
 import { CROSSFADE, EASE, NEW_TAB_WIDTH, PLUS_WIDTH } from '../lib/motion';
 import { OpenSaleTabs } from '../sale/open-sale-tabs';
+import { renderedClassName } from './fiber';
 
 const sale = (id: string, extra: Partial<OpenSale> = {}): OpenSale => ({
   id, itemCount: 1, totalMinor: 2250, paidMinor: 0, balanceDueMinor: 2250, current: false, ...extra,
 });
 const eur = (amount: number) => formatMoney({ amount, currency: 'EUR' });
-
-function renderedClassName(node: Element) {
-  const key = Object.keys(node).find((name) => name.startsWith('__reactFiber$'))!;
-  type Fiber = { type?: unknown; memoizedProps?: { className?: string }; return?: Fiber };
-  let fiber = (node as unknown as Record<string, Fiber>)[key];
-  while (fiber && (typeof fiber.type === 'string' || fiber.memoizedProps?.className === undefined)) fiber = fiber.return!;
-  return fiber.memoizedProps?.className;
-}
 
 function renderTabs(sales: OpenSale[]) {
   const onSelect = vi.fn();
@@ -97,6 +90,23 @@ describe('OpenSaleTabs', () => {
       expect(screen.queryByTestId('open-sale-tab-a-age')).toBeNull();
       expect(screen.getByTestId('open-sale-chip-a').textContent).toBe('Paid · awaiting store');
     } finally { vi.useRealTimers(); }
+  });
+
+  it('draws the new-sale cell as a thin 18px plus icon, not a "+" character', async () => {
+    renderTabs([sale('a', { current: true })]);
+    await act(async () => {});
+    const cell = screen.getByTestId('new-sale-tab');
+    const svg = cell.querySelector('svg')!;
+    expect(svg).not.toBeNull();
+    expect(svg.getAttribute('width')).toBe('18');
+    expect(svg.getAttribute('height')).toBe('18');
+    expect(svg.getAttribute('stroke-width')).toBe('1.5');
+    expect(cell.textContent).not.toContain('+');
+    expect(svg.getAttribute('class')).not.toContain('text-primary');
+    cleanup();
+    renderTabs([sale('a')]);
+    await act(async () => {});
+    expect(screen.getByTestId('new-sale-tab').querySelector('svg')?.getAttribute('class')).toContain('text-primary');
   });
 
   it('selects the pressed tab, and + starts a new sale unless the cart is already blank', () => {
@@ -187,6 +197,17 @@ describe('OpenSaleTabs age', () => {
     vi.setSystemTime(new Date('2026-11-17T12:00:00.000Z'));
   });
   afterEach(() => vi.useRealTimers());
+
+  it("sets a parked tab's total and age one step up, at v2's key size", async () => {
+    renderTabs([sale('a', { parkedAt: '2026-11-17T07:00:00Z' }), sale('d', { current: true })]);
+    await act(async () => {});
+    const amount = renderedClassName(screen.getByTestId('open-sale-tab-a-amount'));
+    const age = renderedClassName(screen.getByTestId('open-sale-tab-a-age'));
+    expect(amount).toContain('text-sm');
+    expect(amount).not.toContain('text-xs');
+    expect(age).toContain('text-sm');
+    expect(age).not.toContain('text-xs');
+  });
 
   it('shows the age in hours after the total once a parked sale has waited an hour', () => {
     renderTabs([

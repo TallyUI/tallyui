@@ -126,9 +126,17 @@ describe('AddressEditor disabledReason', { timeout: 20_000 }, () => {
   it('AE-R1 billing Edit is disabled and does not open the parts; Remove stays enabled and removes', () => {
     const onChange = mount({ billing: BILLING }, { disabledReason: REASON });
     expect(disabled('address-editor-billing-edit')).toBe(true);
+    const edit = screen.getByTestId('address-editor-billing-edit');
+    expect(edit.hasAttribute('disabled')).toBe(false);
+    expect(edit.getAttribute('tabindex')).not.toBe('-1');
+    expect(edit.style.cursor).toBe('default');
     press('address-editor-billing-edit');
     expect(screen.queryByTestId('address-editor-billing-address1')).toBeNull();
     expect(disabled('address-editor-billing-remove')).toBe(false);
+    const remove = screen.getByTestId('address-editor-billing-remove');
+    expect(remove.hasAttribute('disabled')).toBe(false);
+    expect(remove.getAttribute('tabindex')).not.toBe('-1');
+    expect(remove.style.cursor).not.toBe('default');
     expect(screen.getByTestId('address-editor-billing-remove').hasAttribute('aria-describedby')).toBe(false);
     press('address-editor-billing-remove');
     expect(last(onChange)).toStrictEqual({ billing: undefined });
@@ -138,6 +146,12 @@ describe('AddressEditor disabledReason', { timeout: 20_000 }, () => {
     const onChange = mount({}, { disabledReason: REASON, defaultCountry: 'GB' });
     expect(disabled('address-editor-billing-add')).toBe(true);
     expect(disabled('address-editor-shipping-add')).toBe(true);
+    for (const id of ['address-editor-billing-add', 'address-editor-shipping-add']) {
+      const add = screen.getByTestId(id);
+      expect(add.hasAttribute('disabled')).toBe(false);
+      expect(add.getAttribute('tabindex')).not.toBe('-1');
+      expect(add.style.cursor).toBe('default');
+    }
     press('address-editor-billing-add');
     press('address-editor-shipping-add');
     expect(onChange).not.toHaveBeenCalled();

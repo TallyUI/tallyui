@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { medusaConnector } from '@tallyui/connector-medusa';
 import { Catalogue } from '../sale/catalogue';
 import type { CategoryNavProps, ProductGrid } from '../product';
+import { renderedClasses, renderedClassName } from './fiber';
 
 vi.mock('../product', () => ({
   CategoryNav: ({ categories, selectedId, onSelect }: CategoryNavProps) => (
@@ -41,14 +42,6 @@ vi.mock('../ui', async (importOriginal) => ({
   VStack: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
 }));
 
-function classOf(node: Element) {
-  const key = Object.keys(node).find((name) => name.startsWith('__reactFiber$'))!;
-  type Fiber = { type?: unknown; memoizedProps?: { className?: string }; return?: Fiber };
-  let fiber = (node as unknown as Record<string, Fiber>)[key];
-  while (fiber && (typeof fiber.type === 'string' || fiber.memoizedProps?.className === undefined)) fiber = fiber.return!;
-  return (fiber?.memoizedProps?.className ?? '').split(/\s+/);
-}
-
 const traits = medusaConnector.traits.product;
 const categories = [{ id: 'pcat_hats', name: 'Hats' }, { id: 'pcat_shirts', name: 'Shirts' }];
 const products = [
@@ -69,14 +62,6 @@ const products = [
 const props = { products, traits, currency: 'EUR', onSelect: vi.fn(), lastSyncedAt: null, showCategoryNav: true };
 
 afterEach(() => { cleanup(); Object.assign(dimensions, { width: 1280, height: 800 }); });
-
-function renderedClassName(node: Element) {
-  const key = Object.keys(node).find((name) => name.startsWith('__reactFiber$'))!;
-  type Fiber = { type?: unknown; memoizedProps?: { className?: string }; return?: Fiber };
-  let fiber = (node as unknown as Record<string, Fiber>)[key];
-  while (fiber && (typeof fiber.type === 'string' || fiber.memoizedProps?.className === undefined)) fiber = fiber.return!;
-  return fiber.memoizedProps?.className;
-}
 
 describe('Catalogue category browse', () => {
   it('T6: fills All products and tints each category by id', () => {
@@ -257,8 +242,8 @@ describe('Catalogue category browse', () => {
   it('F6: the header and footer sit on the page, with no band or rule', () => {
     render(<Catalogue {...props} categoryBrowse="tiles" footer={<span>Showing 3 of 3</span>} />);
     const checkChrome = () => {
-      const header = classOf(screen.getByTestId('catalogue-header'));
-      const footer = classOf(screen.getByTestId('catalogue-footer'));
+      const header = renderedClasses(screen.getByTestId('catalogue-header'));
+      const footer = renderedClasses(screen.getByTestId('catalogue-footer'));
       expect(header).not.toContain('border-b');
       expect(header).not.toContain('bg-card');
       expect(footer).not.toContain('border-t');
@@ -273,11 +258,11 @@ describe('Catalogue category browse', () => {
 
   it('F7: the root tally alone sits at the right; with a host footer it leads', () => {
     render(<Catalogue {...props} categoryBrowse="tiles" />);
-    expect(classOf(screen.getByTestId('catalogue-footer'))).toContain('justify-end');
+    expect(renderedClasses(screen.getByTestId('catalogue-footer'))).toContain('justify-end');
     cleanup();
     render(<Catalogue {...props} categoryBrowse="tiles" footer={<span>Showing 3 of 3</span>} />);
     const footer = screen.getByTestId('catalogue-footer');
-    expect(classOf(footer)).not.toContain('justify-end');
+    expect(renderedClasses(footer)).not.toContain('justify-end');
     expect(footer.textContent).toBe('2 categories · Showing 3 of 3');
   });
 

@@ -3,23 +3,12 @@ import { render, screen } from '@testing-library/react';
 import { View } from 'react-native';
 import { ConnectorProvider } from '@tallyui/core';
 import { ProductStockBadge } from '../product/product-stock-badge';
+import { findFiber, renderedClasses, type Fiber } from './fiber';
 import { createTestConnector, wooDoc, medusaDoc } from './helpers';
 import { createVendureConnector } from '@tallyui/connector-vendure';
 
-function classOf(node: Element) {
-  const key = Object.keys(node).find((name) => name.startsWith('__reactFiber$'))!;
-  type Fiber = { type?: unknown; memoizedProps?: { className?: string }; return?: Fiber };
-  let fiber = (node as unknown as Record<string, Fiber>)[key];
-  while (fiber && (typeof fiber.type === 'string' || fiber.memoizedProps?.className === undefined)) fiber = fiber.return!;
-  return (fiber?.memoizedProps?.className ?? '').split(/\s+/);
-}
-
-type ViewFiber = { type: unknown; memoizedProps?: { className?: string }; return: ViewFiber | null; child: ViewFiber | null; sibling: ViewFiber | null };
-
 function badgeContainer(text: Element) {
-  const key = Object.keys(text).find((name) => name.startsWith('__reactFiber$'))!;
-  let fiber: ViewFiber | null = (text as unknown as Record<string, ViewFiber>)[key];
-  while (fiber && fiber.type !== View) fiber = fiber.return;
+  const fiber = findFiber(text, (fiber) => fiber.type === View);
   expect(fiber).toBeTruthy();
   return fiber!;
 }
@@ -29,24 +18,24 @@ describe('ProductStockBadge', () => {
     render(<ConnectorProvider connector={createTestConnector('woo')}><ProductStockBadge doc={wooDoc} variant="plain" /></ConnectorProvider>);
     const text = screen.getByText('In Stock');
     const badge = badgeContainer(text);
-    const classes = badge.memoizedProps?.className?.split(/\s+/);
+    const classes = (badge.memoizedProps?.className as string | undefined)?.split(/\s+/);
     expect(classes).toContain('gap-1.5');
     for (const token of ['bg-success/15', 'rounded-xl', 'px-2', 'py-1']) expect(classes).not.toContain(token);
-    function hasDot(fiber: ViewFiber | null): boolean {
+    function hasDot(fiber: Fiber | null): boolean {
       if (!fiber) return false;
-      const tokens = fiber.memoizedProps?.className?.split(/\s+/);
+      const tokens = (fiber.memoizedProps?.className as string | undefined)?.split(/\s+/);
       return (fiber.type === View && ['bg-success', 'h-2'].every((token) => tokens?.includes(token))) || hasDot(fiber.child) || hasDot(fiber.sibling);
     }
     expect(hasDot(badge.child)).toBe(true);
-    expect(classOf(text)).toEqual(expect.arrayContaining(['text-sm', 'font-normal']));
-    expect(classOf(text)).not.toContain('font-semibold');
+    expect(renderedClasses(text)).toEqual(expect.arrayContaining(['text-sm', 'font-normal']));
+    expect(renderedClasses(text)).not.toContain('font-semibold');
   });
 
   it('the default pill is unchanged', () => {
     render(<ConnectorProvider connector={createTestConnector('woo')}><ProductStockBadge doc={wooDoc} /></ConnectorProvider>);
     const text = screen.getByText('In Stock');
-    expect(badgeContainer(text).memoizedProps?.className?.split(/\s+/)).toEqual(expect.arrayContaining(['bg-success/15', 'rounded-xl']));
-    expect(classOf(text)).toEqual(expect.arrayContaining(['text-xs', 'font-semibold']));
+    expect((badgeContainer(text).memoizedProps?.className as string | undefined)?.split(/\s+/)).toEqual(expect.arrayContaining(['bg-success/15', 'rounded-xl']));
+    expect(renderedClasses(text)).toEqual(expect.arrayContaining(['text-xs', 'font-semibold']));
   });
 
   it('renders "In Stock" for WooCommerce in-stock product', () => {
@@ -90,10 +79,8 @@ describe('ProductStockBadge', () => {
     );
     const text = screen.getByText('Sold out');
     expect(screen.queryByText('Out of Stock')).toBeNull();
-    const key = Object.keys(text).find((name) => name.startsWith('__reactFiber$'))!;
-    type Fiber = { type: unknown; memoizedProps?: { className?: string }; return: Fiber | null };
-    let badge: Fiber | null = (text as unknown as Record<string, Fiber>)[key];
-    while (badge && !(badge.type === View && badge.memoizedProps?.className?.split(' ').includes('bg-destructive/15'))) badge = badge.return;
+    const badge = findFiber(text, (fiber) => fiber.type === View &&
+      !!(fiber.memoizedProps?.className as string | undefined)?.split(' ').includes('bg-destructive/15'));
     expect(badge).toBeTruthy();
   });
 

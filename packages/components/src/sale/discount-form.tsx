@@ -5,6 +5,7 @@ import { formatMoney, useFormatMoney, useMoneyFormat, minorUnitDigits, moneyFrom
 import type { AppliedDiscount, CouponRefusal, Discount } from '@tallyui/pos';
 import { DiscountBadge } from '../cart';
 import { useT } from '../i18n';
+import { clearReasonDisabled, reasonDisabledProps } from '../lib/reason-disabled';
 import { useShortcutBlock } from '../shell/shortcuts';
 import { DialogFooter } from '../ui/dialog';
 import { IconButton } from '../ui/icon-button';
@@ -118,9 +119,9 @@ function CouponTab({ coupons, currency, onApplyCoupon, onClose, onNewCoupon, new
       </View>
       {/* v2 add-coupon.tsx:110-143: "+" beside the picker; a disabled one gives its reason as tooltip and accessibilityHint. */}
       {onNewCoupon ? <Tooltip><TooltipTrigger asChild>
-        <IconButton variant="ghost" testID="add-coupon-new" accessibilityLabel={t('pos_cart.new_coupon')} disabled={!!newCouponDisabledReason}
-          accessibilityHint={newCouponDisabledReason || undefined} onPress={onNewCoupon}
-          aria-describedby={newCouponDisabledReason ? hintId : undefined}>
+        <IconButton variant="ghost" testID="add-coupon-new" accessibilityLabel={t('pos_cart.new_coupon')}
+          {...(newCouponDisabledReason ? reasonDisabledProps(newCouponDisabledReason, hintId) : { ref: clearReasonDisabled })}
+          onPress={newCouponDisabledReason ? undefined : onNewCoupon} className={newCouponDisabledReason ? 'opacity-50' : undefined}>
           <View className="text-muted-foreground"><PlusIcon size={20} className="text-muted-foreground" /></View>
         </IconButton>
       </TooltipTrigger><TooltipContent><Text>{newCouponDisabledReason || t('pos_cart.new_coupon')}</Text></TooltipContent></Tooltip> : null}

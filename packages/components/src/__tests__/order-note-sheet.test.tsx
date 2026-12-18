@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ORDER_META_MAX } from '@tallyui/core';
 import { PortalHost } from '@tallyui/primitives';
 import { OrderNoteSheet, type OrderNoteSheetProps } from '../sale/order-note-sheet';
+import { ownClassName } from './fiber';
 
 // The wide sheet: RN Web reads the window as 0 x 0 under jsdom, which is a phone.
 vi.mock('react-native', async (importOriginal) => ({
@@ -10,14 +11,6 @@ vi.mock('react-native', async (importOriginal) => ({
 }));
 
 afterEach(cleanup);
-
-function ownClassName(node: Element) {
-  const key = Object.keys(node).find(name => name.startsWith('__reactFiber$'))!;
-  type Fiber = { type: unknown; memoizedProps: { className?: string }; return?: Fiber };
-  let fiber: Fiber | undefined = (node as unknown as Record<string, Fiber>)[key];
-  while (fiber && typeof fiber.type === 'string') fiber = fiber.return;
-  return fiber?.memoizedProps.className ?? '';
-}
 
 describe('OrderNoteSheet', () => {
   it('shows Order details with the Customer note field', () => {
@@ -276,7 +269,10 @@ describe('OrderNoteSheet', () => {
   it('J3 with json, the tab row runs the full width of the fields', { timeout: 20_000 }, () => {
     render(<><OrderNoteSheet value="" onChangeText={vi.fn()} onOpenChange={vi.fn()} json={{ note: 'hello' }} /><PortalHost /></>);
     const row = ownClassName(screen.getByRole('tablist')).split(' ');
-    expect(row.some(name => name.startsWith('mx-'))).toBe(false);
+    const FLUSH_ROW = [
+      'inline-flex', 'items-center', 'justify-center', 'h-auto', 'flex-row', 'rounded-none', 'border-b', 'border-border', 'bg-transparent', 'p-0',
+    ];
+    expect([...row].sort()).toEqual([...FLUSH_ROW].sort());
   });
 
   it('P1 without onPrint the footer is Close only, as before', { timeout: 20_000 }, () => {

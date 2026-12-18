@@ -62,12 +62,12 @@ function renderHero(value: SalesFilters) {
 }
 
 describe('SalesHero translations', () => {
-  it('translates the companions, missing comparison label and daily radios, keeping the English weekday', () => {
+  it('translates the companions, missing comparison label and daily radios with a French weekday', () => {
     renderHero(filters);
     for (const name of ['Commandes', 'Panier moyen', 'Articles']) expect(screen.getByText(name)).toBeTruthy();
     expect(screen.getByTestId('hero-delta').getAttribute('aria-label')).toBe('Pas de comparaison');
     expect(screen.getByRole('radio', { name: 'vs hier' })).toBeTruthy();
-    expect(screen.getByRole('radio', { name: 'vs Wednesday dernier' })).toBeTruthy();
+    expect(screen.getByRole('radio', { name: 'vs mercredi dernier' })).toBeTruthy();
   });
 
   it.each([
@@ -94,8 +94,9 @@ describe('DateRangeMenu translations', () => {
   it('translates the trigger, preset rows, heading, hint and apply button', () => {
     dimensions = { width: 1024, height: 768, scale: 1, fontScale: 1 };
     setup(<DateRangeMenu value={filters} onChange={vi.fn()} timezone="Pacific/Auckland" now={now} />);
-    expect(text('reports-period')).toBe("Aujourd'hui – Wed 11 Nov");
+    expect(text('reports-period')).toBe("Aujourd'hui – mer. 11 nov.");
     press('reports-period');
+    expect(text('reports-period-calendar-title')).toBe('novembre 2026');
     for (const [preset, expected] of Object.entries({
       today: "Aujourd'hui", yesterday: 'Hier', thisWeek: 'Cette semaine', lastWeek: 'Semaine dernière',
       thisMonth: 'Ce mois-ci', lastMonth: 'Mois dernier',
@@ -115,9 +116,28 @@ describe('DateRangeMenu translations', () => {
     expect(screen.queryByText('Période')).toBeNull();
   });
 
-  it('translates the custom trigger and keeps the English date format', () => {
+  it('translates the custom trigger and shows both dates in French', () => {
     setup(<DateRangeMenu value={{ preset: 'custom', range: { from: '2026-10-28', to: '2026-11-03' } }}
       onChange={vi.fn()} timezone="Pacific/Auckland" now={now} />);
-    expect(text('reports-period')).toBe('Plage personnalisée – 28 Oct – 3 Nov');
+    expect(text('reports-period')).toBe('Plage personnalisée – 28 oct. – 3 nov.');
+  });
+
+  it('shows the full French month name for This Month', () => {
+    setup(<DateRangeMenu value={{ preset: 'thisMonth', range: { from: '2026-11-01', to: '2026-11-11' } }}
+      onChange={vi.fn()} timezone="Pacific/Auckland" now={now} />);
+    expect(text('reports-period')).toBe('Ce mois-ci – novembre');
+  });
+
+  it('shows the French month once for a range within a month', () => {
+    setup(<DateRangeMenu value={{ preset: 'custom', range: { from: '2026-11-09', to: '2026-11-11' } }}
+      onChange={vi.fn()} timezone="Pacific/Auckland" now={now} />);
+    expect(text('reports-period')).toBe('Plage personnalisée – 9–11 nov.');
+  });
+
+  it('formats Today for fr_CA and falls back to the French catalogue', () => {
+    render(<I18nProvider locale="fr_CA" resources={fr}>
+      <DateRangeMenu value={filters} onChange={vi.fn()} timezone="Pacific/Auckland" now={now} />
+    </I18nProvider>);
+    expect(text('reports-period')).toBe("Aujourd'hui – mer. 11 nov.");
   });
 });

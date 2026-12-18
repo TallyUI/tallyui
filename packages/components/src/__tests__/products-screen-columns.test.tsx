@@ -4,6 +4,7 @@ import { ConnectorProvider, type TallyConnector } from '@tallyui/core';
 import { medusaConnector, medusaProductTraits } from '@tallyui/connector-medusa';
 import { ProductTable } from '../product/product-table';
 import { productsScreenColumns, useProductsScreenColumns } from '../product/products-screen-columns';
+import { fiberPath, renderedClasses, type Fiber } from './fiber';
 
 const price = [{ amount: 20, currency_code: 'eur' }];
 const variant = (id: string, stock: Record<string, unknown>) => ({ id, title: id, sku: id.toUpperCase(), prices: price, ...stock });
@@ -19,14 +20,6 @@ const renderTable = (items: object[], connector: TallyConnector = medusaConnecto
   <ConnectorProvider connector={connector} traitContext={{ currency: 'EUR' }}><Table items={items} /></ConnectorProvider>,
 );
 const row = (id: string) => within(screen.getByTestId('product-row-' + id));
-
-function classOf(node: Element) {
-  const key = Object.keys(node).find((name) => name.startsWith('__reactFiber$'))!;
-  type Fiber = { type?: unknown; memoizedProps?: { className?: string }; return?: Fiber };
-  let fiber = (node as unknown as Record<string, Fiber>)[key];
-  while (fiber && (typeof fiber.type === 'string' || fiber.memoizedProps?.className === undefined)) fiber = fiber.return!;
-  return (fiber?.memoizedProps?.className ?? '').split(/\s+/);
-}
 
 afterEach(() => cleanup());
 
@@ -60,18 +53,20 @@ describe('productsScreenColumns', () => {
   it('Stock Status is a plain dot and word, with no pill', () => {
     renderTable([tracked]);
     const text = within(row('tracked').getByTestId('product-stock-status')).getByText('In Stock');
-    const key = Object.keys(text).find((name) => name.startsWith('__reactFiber$'))!;
-    type Fiber = { memoizedProps?: { className?: string; testID?: string }; return: Fiber | null };
-    let fiber: Fiber | null = (text as unknown as Record<string, Fiber>)[key];
+    let fiber: Fiber | undefined;
     const classes: string[] = [];
-    while (fiber && fiber.memoizedProps?.testID !== 'product-stock-status') {
-      if (fiber.memoizedProps?.className) classes.push(...fiber.memoizedProps.className.split(/\s+/));
-      fiber = fiber.return;
+    for (const current of fiberPath(text)) {
+      if (current.memoizedProps?.testID === 'product-stock-status') {
+        fiber = current;
+        break;
+      }
+      const className = current.memoizedProps?.className as string | undefined;
+      if (className) classes.push(...className.split(/\s+/));
     }
     expect(fiber).toBeTruthy();
     expect(classes).not.toContain('bg-success/15');
     expect(classes).not.toContain('rounded-xl');
-    expect(classOf(text)).toContain('font-normal');
+    expect(renderedClasses(text)).toContain('font-normal');
   });
 
   it('Price is in the foreground colour, also on sale', () => {
@@ -79,11 +74,11 @@ describe('productsScreenColumns', () => {
       manage_inventory: true, inventory_quantity: 14, calculated_price: {
         currency_code: 'eur', original_amount: 12, calculated_amount: 9, calculated_price: { price_list_type: 'sale' } } }] };
     renderTable([tracked, mug]);
-    const regular = classOf(row('tracked').getByText(/20\.00/));
+    const regular = renderedClasses(row('tracked').getByText(/20\.00/));
     expect(regular).toContain('text-foreground');
     expect(regular).toContain('font-normal');
     expect(regular).not.toContain('text-price');
-    const sale = classOf(row('mug').getByText(/9\.00/));
+    const sale = renderedClasses(row('mug').getByText(/9\.00/));
     expect(sale).toContain('text-foreground');
     expect(sale).toContain('font-normal');
     expect(sale).not.toContain('text-sale');
@@ -94,7 +89,7 @@ describe('productsScreenColumns', () => {
   it('Price keeps the no-price dash muted', () => {
     renderTable([{ id: 'unpriced', title: 'Unpriced', status: 'published',
       variants: [{ id: 'u1', title: 'U1', sku: 'U1', manage_inventory: false }] }]);
-    const classes = classOf(row('unpriced').getByText('-'));
+    const classes = renderedClasses(row('unpriced').getByText('-'));
     expect(classes).toContain('text-muted-foreground');
     expect(classes).toContain('font-normal');
     expect(classes).not.toContain('text-foreground');

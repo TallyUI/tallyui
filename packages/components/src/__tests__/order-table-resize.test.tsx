@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { PanResponder, Text, type AccessibilityActionEvent, type GestureResponderEvent,
   type PanResponderCallbacks, type PanResponderGestureState } from 'react-native';
 import { OrderTable, type OrderTableColumn, type OrderTableProps } from '../order/order-table';
+import { findFiber } from './fiber';
 
 // As order-table.test.tsx: forward the ref, which the keyboard rows need, and copy className to data-class.
 vi.mock('react-native', async (importOriginal) => {
@@ -43,15 +44,8 @@ const drag = (dx: number) => { grant(); move(dx); release(dx); };
 const cellsOf = (id: string) => screen.getAllByText(id).map((node) => node.closest<HTMLElement>('[role="cell"]')!);
 
 function accessibilityAction(node: HTMLElement) {
-  const key = Object.keys(node).find((name) => name.startsWith('__reactFiber$'))!;
-  type Fiber = { memoizedProps: { onAccessibilityAction?: (event: AccessibilityActionEvent) => void };
-    return?: Fiber; alternate?: Fiber; stateNode: { current: Fiber } };
-  let fiber = (node as unknown as Record<string, Fiber>)[key];
-  let root = fiber;
-  while (root.return) root = root.return;
-  if (root !== root.stateNode.current) fiber = fiber.alternate!;
-  while (!fiber.memoizedProps.onAccessibilityAction) fiber = fiber.return!;
-  return fiber.memoizedProps.onAccessibilityAction;
+  const fiber = findFiber(node, (fiber) => !!fiber.memoizedProps?.onAccessibilityAction);
+  return fiber!.memoizedProps!.onAccessibilityAction as (event: AccessibilityActionEvent) => void;
 }
 
 beforeEach(() => {

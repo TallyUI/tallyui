@@ -59,4 +59,20 @@ describe('toast ink', () => {
     expect(classes(screen.getByText('Shirt added to cart'))).toContain('text-foreground');
     expect(classes(screen.getByText('✕'))).toContain('text-foreground');
   });
+
+  it.each([
+    ['default', {}],
+    ['destructive', { variant: 'destructive' }],
+    ['success', { variant: 'success' }],
+  ] as const)('(TI7) %s description and title carry no opacity class', (_, props) => {
+    render(
+      <Toast {...props}>
+        <ToastTitle>Title</ToastTitle>
+        <ToastDescription>Description</ToastDescription>
+      </Toast>,
+    );
+    for (const el of [screen.getByText('Title'), screen.getByText('Description')]) {
+      expect(classes(el)).not.toContainEqual(expect.stringMatching(/(^|:)opacity-/));
+    }
+  });
 });

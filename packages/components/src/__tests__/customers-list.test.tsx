@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Customer } from '@tallyui/core';
 import { CustomersList, type CustomersListProps } from '../customer/customers-list';
 import { I18nProvider } from '../i18n';
+import { renderedClassName, renderedProp } from './fiber';
 
 const ada: Customer = { id: 'ada', name: 'Ada Lovelace', email: 'ada@example.test', billing: { city: 'London', country: 'GB' } };
 const bo: Customer = { id: 'bo', name: 'Bo' };
@@ -203,13 +204,13 @@ describe('CustomersList table', () => {
     const headers = head()!.querySelectorAll('[role="columnheader"]');
     const cell = row('dan').querySelector('[role="cell"]')!;
     for (const node of [headers[0], cell]) {
-      expect(renderedStyle(node)).toEqual({ flex: 1 });
+      expect(renderedProp(node, 'style', { skipHost: true })).toEqual({ flex: 1 });
       const classes = renderedClassName(node)!.split(/\s+/);
       expect(classes).not.toContain('flex-none');
       expect(classes).toContain('px-3');
     }
     expect(renderedClassName(cell)!.split(/\s+/)).toContain('items-start');
-    expect(renderedStyle(headers[1])).toEqual({ flex: 1 });
+    expect(renderedProp(headers[1], 'style', { skipHost: true })).toEqual({ flex: 1 });
   });
 
   it('T2: layout="list", and auto before any layout, draw the rows with no head', () => {
@@ -279,23 +280,6 @@ describe('CustomersList table', () => {
     expect(within(row('dan')).getByText('Santa Fe, US')).toBeDefined();
   });
 });
-
-// jsdom renders no NativeWind classes: read the className the nearest component above a host node was rendered with (as line-popover-trigger.test.tsx).
-function renderedClassName(node: Element) {
-  const key = Object.keys(node).find((name) => name.startsWith('__reactFiber$'))!;
-  type Fiber = { type?: unknown; memoizedProps?: { className?: string }; return?: Fiber };
-  let fiber = (node as unknown as Record<string, Fiber>)[key];
-  while (fiber && (typeof fiber.type === 'string' || fiber.memoizedProps?.className === undefined)) fiber = fiber.return!;
-  return fiber.memoizedProps?.className;
-}
-
-function renderedStyle(node: Element) {
-  const key = Object.keys(node).find((name) => name.startsWith('__reactFiber$'))!;
-  type Fiber = { type?: unknown; memoizedProps?: { style?: unknown }; return?: Fiber };
-  let fiber = (node as unknown as Record<string, Fiber>)[key];
-  while (fiber && (typeof fiber.type === 'string' || fiber.memoizedProps?.style === undefined)) fiber = fiber.return!;
-  return fiber.memoizedProps?.style;
-}
 
 describe('CustomersList card and caption', () => {
   const ten: Customer[] = Array.from({ length: 10 }, (_, index) => ({ id: `c${index}`, name: `Customer ${index}` }));

@@ -66,6 +66,11 @@ describe('OrderFilterBar with a French catalogue', () => {
     expect(screen.getByTestId('order-filter-date').textContent).toBe(label);
   });
 
+  it('shows a custom date range in French', () => {
+    setup({ value: { dateRange: { from: '2026-10-28', to: '2026-11-03' } } });
+    expect(screen.getByTestId('order-filter-date').textContent).toBe('28 oct. – 3 nov.');
+  });
+
   it('translates the empty payment menu', () => {
     setup({ options: { ...OPTIONS, paymentMethod: [] } });
     press('order-filter-payment-method');

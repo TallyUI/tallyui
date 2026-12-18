@@ -4,6 +4,7 @@ import { Text } from 'react-native';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { OrderDetail } from '../order/order-detail';
 import { RecordTabs, type RecordTab } from '../record';
+import { findFiber, ownClassName } from './fiber';
 
 afterEach(cleanup);
 
@@ -16,17 +17,13 @@ const isHidden = (el: HTMLElement) => {
   expect(panel).not.toBeNull();
   return panel?.getAttribute('aria-hidden') === 'true';
 };
-// jsdom renders no NativeWind classes: read the className the nearest component above a host node was rendered with
-// (copied from json-tree.test.tsx).
-function ownClassName(node: Element) {
-  const key = Object.keys(node).find(name => name.startsWith('__reactFiber$'))!;
-  type Fiber = { type: unknown; memoizedProps: { className?: string }; return?: Fiber };
-  let fiber: Fiber | undefined = (node as unknown as Record<string, Fiber>)[key];
-  while (fiber && typeof fiber.type === 'string') fiber = fiber.return;
-  return fiber?.memoizedProps.className ?? '';
-}
 
 describe('RecordTabs', () => {
+  const FLUSH_ROW = [
+    'inline-flex', 'items-center', 'justify-center', 'h-auto', 'flex-row', 'rounded-none', 'border-b', 'border-border', 'bg-transparent', 'p-0',
+  ];
+  const INSET_ROW = [...FLUSH_ROW, 'mx-4'];
+
   it('draws the footer under every tab, outside the panels', () => {
     render(<RecordTabs json={order} tabs={[{ value: 'view', label: 'View', content: <Text>view body</Text> }]} footer={<Text>pinned</Text>} />);
     const footer = screen.getByTestId('record-tabs-footer');
@@ -188,17 +185,8 @@ describe('RecordTabs', () => {
     expect(ownClassName(json)).not.toContain('border-primary');
 
     fireEvent.click(json);
-    const currentClassName = (node: Element) => {
-      type Fiber = { type: unknown; memoizedProps: { className?: string }; return: Fiber; alternate: Fiber };
-      const props = node as unknown as Record<string, unknown>;
-      const field = (prefix: string) => props[Object.keys(node).find(name => name.startsWith(prefix))!];
-      let fiber = field('__reactFiber$') as Fiber;
-      if (fiber.memoizedProps !== field('__reactProps$')) fiber = fiber.alternate;
-      while (typeof fiber.type === 'string') fiber = fiber.return;
-      return fiber.memoizedProps.className;
-    };
-    const selectedJson = currentClassName(json);
-    const inactiveView = currentClassName(view);
+    const selectedJson = ownClassName(json);
+    const inactiveView = ownClassName(view);
     expect(selectedJson).toContain('border-primary');
     expect(selectedJson).not.toContain('border-transparent');
     expect(inactiveView).toContain('border-transparent');
@@ -207,24 +195,19 @@ describe('RecordTabs', () => {
 
   it('(h) insets the tab row and the JSON tab by 16 px by default', () => {
     render(<RecordTabs json={order} tabs={[{ value: 'view', label: 'View', content: <Text>view body</Text> }]} />);
-    expect(ownClassName(screen.getByRole('tablist')).split(' ')).toContain('mx-4');
+    const row = ownClassName(screen.getByRole('tablist')).split(' ');
+    expect([...row].sort()).toEqual([...INSET_ROW].sort());
     const node = screen.getByTestId('record-tabs-json');
-    const key = Object.keys(node).find(name => name.startsWith('__reactFiber$'))!;
-    type Fiber = { memoizedProps: { contentContainerClassName?: string }; return?: Fiber };
-    let fiber: Fiber | undefined = (node as unknown as Record<string, Fiber>)[key];
-    while (fiber && typeof fiber.memoizedProps.contentContainerClassName !== 'string') fiber = fiber.return;
-    expect(fiber?.memoizedProps.contentContainerClassName).toBe('p-4');
+    const fiber = findFiber(node, (fiber) => typeof fiber.memoizedProps?.contentContainerClassName === 'string');
+    expect(fiber?.memoizedProps?.contentContainerClassName).toBe('p-4');
   });
 
   it('(i) inset={false} runs the tab row the full width and the JSON tab without side padding', () => {
     render(<RecordTabs json={order} inset={false} tabs={[{ value: 'view', label: 'View', content: <Text>view body</Text> }]} />);
     const row = ownClassName(screen.getByRole('tablist')).split(' ');
-    expect(row.some(name => name.startsWith('mx-'))).toBe(false);
+    expect([...row].sort()).toEqual([...FLUSH_ROW].sort());
     const node = screen.getByTestId('record-tabs-json');
-    const key = Object.keys(node).find(name => name.startsWith('__reactFiber$'))!;
-    type Fiber = { memoizedProps: { contentContainerClassName?: string }; return?: Fiber };
-    let fiber: Fiber | undefined = (node as unknown as Record<string, Fiber>)[key];
-    while (fiber && typeof fiber.memoizedProps.contentContainerClassName !== 'string') fiber = fiber.return;
-    expect(fiber?.memoizedProps.contentContainerClassName).toBe('py-4');
+    const fiber = findFiber(node, (fiber) => typeof fiber.memoizedProps?.contentContainerClassName === 'string');
+    expect(fiber?.memoizedProps?.contentContainerClassName).toBe('py-4');
   });
 });

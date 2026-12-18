@@ -39,7 +39,7 @@ export interface SalesFiltersBarProps {
   registerOptions: SalesOption[];
   /** The row's right end, as v2's ScopeRow: Print summary or Export CSV. */
   actions?: ReactNode;
-  /** Rendered straight after the Status choice (after the period when Status is hidden): a host's own chip. */
+  /** Rendered straight after the Status choice (after the cashier choice when Status is hidden): a host's own chip. */
   accessory?: ReactNode;
   /** Leaves the Status choice out, for a screen whose rows have no status (closures). Default false. */
   hideStatus?: boolean;
@@ -104,16 +104,16 @@ export function SalesFiltersBar({
   // items-start, not v2's items-center: ChoiceSelect opens inline, and centring would push the period and actions down.
   const chips = (
     <View testID={`${testIDPrefix}-filters-chips`} className={cn('flex-row flex-wrap items-start gap-2', wide && 'min-w-0 flex-1')}>
+      <ChoiceSelect id={`${testIDPrefix}-filter-cashier`} value={filters.cashierId ?? ALL}
+        icon={<UserStarIcon size={16} />}
+        options={[{ value: ALL, label: t('filters_bar.everyone') }, ...cashierOptions]}
+        onChange={(value) => onFiltersChange({ ...filters, cashierId: value === ALL ? null : value })} />
       {!hideStatus && (
         <ChoiceSelect id={`${testIDPrefix}-filter-status`} value={filters.status} options={statusOptions}
           icon={<ShoppingCartCheckIcon size={16} />}
           onChange={(status) => onFiltersChange({ ...filters, status })} />
       )}
       {accessory}
-      <ChoiceSelect id={`${testIDPrefix}-filter-cashier`} value={filters.cashierId ?? ALL}
-        icon={<UserStarIcon size={16} />}
-        options={[{ value: ALL, label: t('filters_bar.everyone') }, ...cashierOptions]}
-        onChange={(value) => onFiltersChange({ ...filters, cashierId: value === ALL ? null : value })} />
       <ChoiceSelect id={`${testIDPrefix}-filter-register`} value={filters.registerId ?? ALL}
         icon={<CashRegisterIcon size={16} />}
         options={[{ value: ALL, label: t('filters_bar.all_registers') }, ...registerOptions]}

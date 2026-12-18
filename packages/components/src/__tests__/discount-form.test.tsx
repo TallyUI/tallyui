@@ -6,6 +6,7 @@ import { PortalHost } from '@tallyui/primitives';
 import { COUPONS_NEED_CONNECTION, DISCOUNTS_UNSUPPORTED, type AppliedDiscount, type CouponRefusal } from '@tallyui/pos';
 import { I18nProvider } from '../i18n';
 import { DiscountChips, DiscountForm, discountLabel, parseDiscount, type DiscountCoupon } from '../sale/discount-form';
+import { renderedClassName } from './fiber';
 
 // react-native-web 0.21 drops accessibilityHint from the DOM, so the real IconButton renders through a wrapper that
 // records the props it was given, by testID.
@@ -19,16 +20,7 @@ vi.mock('../ui/icon-button', async (importOriginal) => {
   } };
 });
 
-// jsdom renders no NativeWind classes: read the className the nearest component above a host node was rendered with
-// (json-tree.test.tsx's helper, skipping wrappers that pass no className, such as the font wrapper around Text).
-function ownClassName(node: Element) {
-  const key = Object.keys(node).find(name => name.startsWith('__reactFiber$'))!;
-  type Fiber = { type: unknown; memoizedProps: { className?: string }; return?: Fiber };
-  let fiber: Fiber | undefined = (node as unknown as Record<string, Fiber>)[key];
-  while (fiber && (typeof fiber.type === 'string' || fiber.memoizedProps.className === undefined)) fiber = fiber.return;
-  return fiber?.memoizedProps.className ?? '';
-}
-const classes = (node: Element) => ownClassName(node).split(' ');
+const classes = (node: Element) => (renderedClassName(node) ?? '').split(' ');
 
 describe('parseDiscount', () => {
   it.each([
@@ -582,6 +574,7 @@ describe('DiscountForm coupon tab', () => {
       const button = screen.getByRole('button', { name: 'New coupon' });
       expect(button).toBe(screen.getByTestId('add-coupon-new'));
       expect(button.getAttribute('aria-disabled')).toBeNull();
+      expect(button.style.cursor).not.toBe('default');
       expect(iconButtonProps.get('add-coupon-new')?.accessibilityHint).toBeUndefined();
       fireEvent.click(button);
       expect(onNewCoupon).toHaveBeenCalledTimes(1);
@@ -596,7 +589,15 @@ describe('DiscountForm coupon tab', () => {
       const button = screen.getByTestId('add-coupon-new');
       expect(button.getAttribute('aria-label')).toBe('New coupon');
       expect(button.getAttribute('aria-disabled')).toBe('true');
+      expect(button.hasAttribute('disabled')).toBe(false);
+      expect(button.getAttribute('tabindex')).not.toBe('-1');
+      expect(button.style.cursor).toBe('default');
+      const props = iconButtonProps.get('add-coupon-new');
+      expect(props?.['aria-disabled']).toBe(true);
+      expect(props?.disabled).toBeUndefined();
+      expect(props?.onPress).not.toBe(onNewCoupon);
       fireEvent.click(button);
+      fireEvent.keyDown(button, { key: 'Enter' });
       expect(onNewCoupon).not.toHaveBeenCalled();
       expect(iconButtonProps.get('add-coupon-new')?.accessibilityHint).toBe(OFFLINE);
     });
@@ -624,6 +625,22 @@ describe('DiscountForm coupon tab', () => {
       press('add-discount-kind-coupon');
       expect(screen.getByTestId('add-coupon-new').hasAttribute('aria-describedby')).toBe(false);
       expect(document.body.textContent).not.toContain(OFFLINE);
+    });
+
+    it('T7: when the store is reachable again the same New coupon button becomes enabled', () => {
+      const onNewCoupon = vi.fn();
+      const props = { onApply: vi.fn(), onClose: vi.fn(), onApplyCoupon: vi.fn(), coupons: COUPONS, onNewCoupon };
+      const { rerender } = render(<><DiscountForm layout="dialog" currency="EUR" {...props} newCouponDisabledReason={OFFLINE} /><PortalHost /></>);
+      press('add-discount-kind-coupon');
+      const button = screen.getByTestId('add-coupon-new');
+      expect(button.getAttribute('aria-disabled')).toBe('true');
+      expect(button.style.cursor).toBe('default');
+      rerender(<><DiscountForm layout="dialog" currency="EUR" {...props} /><PortalHost /></>);
+      expect(screen.getByTestId('add-coupon-new')).toBe(button);
+      expect(button.getAttribute('aria-disabled')).toBeNull();
+      expect(button.style.cursor).not.toBe('default');
+      fireEvent.click(button);
+      expect(onNewCoupon).toHaveBeenCalledOnce();
     });
   });
 });

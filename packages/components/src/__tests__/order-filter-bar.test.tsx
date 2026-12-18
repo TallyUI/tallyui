@@ -6,6 +6,7 @@ import type { OrderFilterValue } from '@tallyui/pos';
 import { PortalHost } from '@tallyui/primitives';
 import { OrderFilterBar, type OrderFilterBarProps, type OrderFilterPill } from '../order/order-filter-bar';
 import { rangeLabel } from '../reports/date-range-menu';
+import { renderedClassName } from './fiber';
 
 const tablet = { width: 1024, height: 768, scale: 1, fontScale: 1 };
 let dimensions = tablet;
@@ -255,7 +256,7 @@ describe('OrderFilterBar', () => {
     };
     expect(label({ from: '2026-11-11', to: '2026-11-11' })).toBe('Today');
     expect(label({ from: '2026-11-10', to: '2026-11-10' })).toBe('Yesterday');
-    expect(label({ from: '2026-11-09', to: '2026-11-09' })).toBe(rangeLabel({ from: '2026-11-09', to: '2026-11-09' }));
+    expect(label({ from: '2026-11-09', to: '2026-11-09' })).toBe(rangeLabel({ from: '2026-11-09', to: '2026-11-09' }, 'en'));
     expect(label({ from: '2026-10-28', to: '2026-11-03' })).toBe('28 Oct – 3 Nov');
   });
 
@@ -269,15 +270,6 @@ describe('OrderFilterBar', () => {
     expect(onChange).toHaveBeenCalledExactlyOnceWith(initial);
   });
 });
-
-// The className a component was given (react-native-web renders its own classes), read from the nearest composite fiber.
-function renderedClassName(node: Element) {
-  const key = Object.keys(node).find((name) => name.startsWith('__reactFiber$'))!;
-  type Fiber = { type?: unknown; memoizedProps?: { className?: string }; return?: Fiber };
-  let fiber = (node as unknown as Record<string, Fiber>)[key];
-  while (fiber && (typeof fiber.type === 'string' || fiber.memoizedProps?.className === undefined)) fiber = fiber.return!;
-  return fiber.memoizedProps?.className;
-}
 
 describe('OrderFilterBar pill icons', () => {
   const IDS = ['order-filter-status', 'order-filter-payment-method', 'order-filter-customer', 'order-filter-cashier',

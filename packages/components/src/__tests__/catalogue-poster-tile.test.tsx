@@ -6,6 +6,7 @@ import { medusaConnector } from '@tallyui/connector-medusa';
 import type { TileFields } from '@tallyui/pos';
 import { Catalogue } from '../sale/catalogue';
 import type { ProductGrid } from '../product';
+import { renderedClasses } from './fiber';
 
 // #1222. The harness of catalogue-tile-fields.test.tsx (its mocks, products and mount, copied), but ProductImage draws
 // a marker so a drawn picture is visible, and the cap has a thumbnail.
@@ -58,15 +59,6 @@ function mount(tileLayout?: 'card' | 'poster', tileFields?: Partial<TileFields>,
 }
 const tile = (name: string) => screen.getByTestId(`product-tile-${name}`);
 const face = (name: string) => screen.getByTestId(`product-tile-${name}-face`);
-// jsdom renders no NativeWind classes: read the className the nearest component above a host node was rendered with
-// (as line-popover-trigger.test.tsx does).
-function classOf(node: Element) {
-  const key = Object.keys(node).find((name) => name.startsWith('__reactFiber$'))!;
-  type Fiber = { type?: unknown; memoizedProps?: { className?: string }; return?: Fiber };
-  let fiber = (node as unknown as Record<string, Fiber>)[key];
-  while (fiber && (typeof fiber.type === 'string' || fiber.memoizedProps?.className === undefined)) fiber = fiber.return!;
-  return (fiber?.memoizedProps?.className ?? '').split(/\s+/);
-}
 const ALL_OFF: TileFields = { name: false, price: false, onSale: false, sku: false, barcode: false, categories: false, stock: false };
 
 describe('Catalogue tileLayout="poster"', () => {
@@ -75,8 +67,8 @@ describe('Catalogue tileLayout="poster"', () => {
       mount(layout);
       expect(screen.queryAllByTestId(/^product-tile-.*-face$/)).toHaveLength(0);
       expect(tile('Sale Cap').contains(screen.getByTestId('image-cap'))).toBe(true);
-      expect(classOf(within(tile('Sale Cap')).getByText(/16\.00/))).toContain('text-sale');
-      expect(classOf(within(tile('Plain Mug')).getByText(/5\.00/))).toContain('text-price');
+      expect(renderedClasses(within(tile('Sale Cap')).getByText(/16\.00/))).toContain('text-sale');
+      expect(renderedClasses(within(tile('Plain Mug')).getByText(/5\.00/))).toContain('text-price');
       cleanup();
     }
   });
@@ -84,7 +76,7 @@ describe('Catalogue tileLayout="poster"', () => {
   it('L2: a product with an image draws a square face holding the picture, with no fallback', () => {
     mount('poster');
     expect(tile('Sale Cap').contains(face('Sale Cap'))).toBe(true);
-    expect(classOf(face('Sale Cap'))).toContain('aspect-square');
+    expect(renderedClasses(face('Sale Cap'))).toContain('aspect-square');
     expect(face('Sale Cap').contains(screen.getByTestId('image-cap'))).toBe(true);
     expect(screen.queryByTestId('product-tile-Sale Cap-fallback')).toBeNull();
   });
@@ -103,16 +95,16 @@ describe('Catalogue tileLayout="poster"', () => {
     const fallback = screen.getByTestId('product-tile-Plain Mug-fallback');
     expect(face('Plain Mug').contains(words)).toBe(true);
     expect(fallback.compareDocumentPosition(words) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(classOf(words)).toEqual(expect.arrayContaining(['absolute', 'bottom-0']));
+    expect(renderedClasses(words)).toEqual(expect.arrayContaining(['absolute', 'bottom-0']));
     expect(words.textContent).toContain('Plain Mug');
   });
 
   it('L5: the price is bold in the foreground colour, with the struck was-price kept', () => {
     mount('poster');
-    const mugPrice = classOf(within(tile('Plain Mug')).getByText(/5\.00/));
+    const mugPrice = renderedClasses(within(tile('Plain Mug')).getByText(/5\.00/));
     expect(mugPrice).toEqual(expect.arrayContaining(['text-foreground', 'font-bold']));
     expect(mugPrice).not.toContain('text-price');
-    const capPrice = classOf(within(tile('Sale Cap')).getByText(/16\.00/));
+    const capPrice = renderedClasses(within(tile('Sale Cap')).getByText(/16\.00/));
     expect(capPrice).not.toContain('text-sale');
     expect(capPrice).not.toContain('text-price');
     expect(tile('Sale Cap').textContent).toMatch(/\(was .*20\.00\)/);
@@ -120,7 +112,7 @@ describe('Catalogue tileLayout="poster"', () => {
 
   it('L5b: the poster name is bold, the card name is not', () => {
     mount('poster');
-    const nameClasses = () => classOf(within(tile('Plain Mug')).getByText('Plain Mug'));
+    const nameClasses = () => renderedClasses(within(tile('Plain Mug')).getByText('Plain Mug'));
     expect(nameClasses()).toContain('font-bold');
     expect(nameClasses()).not.toContain('font-medium');
     cleanup();
@@ -161,7 +153,7 @@ describe('Catalogue tileLayout="poster"', () => {
     mountLoading('poster');
     const tiles = screen.getAllByTestId('catalogue-loading-tile');
     expect(tiles.length).toBeGreaterThan(0);
-    for (const loadingTile of tiles) expect(classOf(loadingTile)).toContain('aspect-square');
+    for (const loadingTile of tiles) expect(renderedClasses(loadingTile)).toContain('aspect-square');
     expect(screen.queryByTestId('catalogue-loading-band')).toBeNull();
     cleanup();
     mountLoading();

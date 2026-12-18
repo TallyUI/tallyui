@@ -5,6 +5,7 @@ import { AccessibilityInfo, Animated, PanResponder, Platform, Text, View, type G
 import { CartLineStrip, CartLineStripGroup } from '../cart/cart-line-strip';
 import { releaseOutcome } from '../cart/line-strip-geometry';
 import { ARM, EASE_EXIT, PANEL_SLIDE_OUT, PEEK } from '../lib/motion';
+import { findFiber } from './fiber';
 
 type Done = (result: { finished: boolean }) => void;
 const matchMedia = window.matchMedia;
@@ -412,14 +413,10 @@ describe('CartLineStrip', () => {
   it('A1: an accessibility tap on the Total opens the strip, and a second closes it', async () => {
     await strip();
     // react-native-web keeps the prop off the DOM: read it off the current fiber (the one whose props the node holds), whose closure has this render's open.
-    type Fiber = { memoizedProps: { onAccessibilityTap?: () => void }; return: Fiber | null; alternate: Fiber | null };
     const tap = () => {
-      const node = screen.getByTestId('cart-line-total') as unknown as Record<string, unknown>;
-      const key = (prefix: string) => node[Object.keys(node).find((k) => k.startsWith(prefix))!];
-      let fiber: Fiber | null = key('__reactFiber$') as Fiber;
-      if (fiber.memoizedProps !== key('__reactProps$')) fiber = fiber.alternate;
-      while (fiber && !fiber.memoizedProps.onAccessibilityTap) fiber = fiber.return;
-      act(() => fiber!.memoizedProps.onAccessibilityTap!());
+      const node = screen.getByTestId('cart-line-total');
+      const fiber = findFiber(node, (fiber) => !!fiber.memoizedProps?.onAccessibilityTap);
+      act(() => (fiber!.memoizedProps!.onAccessibilityTap as () => void)());
     };
     tap();
     expect(expanded('Bag')).toBe('true');

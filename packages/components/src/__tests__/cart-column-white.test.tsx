@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CartLineStrip } from '../cart/cart-line-strip';
 import { POSLayout } from '../layout/pos-layout';
 import { Cart } from '../sale/cart';
+import { renderedClassName } from './fiber';
 import { blue, click, SaleHarness, sale, traits } from './sale-harness';
 
 const tablet = { width: 1024, height: 768, scale: 1, fontScale: 1 };
@@ -13,17 +14,6 @@ vi.mock('react-native', async (importOriginal) => ({
 }));
 
 afterEach(cleanup);
-
-function renderedClassName(node: Element) {
-  const key = Object.keys(node).find((name) => name.startsWith('__reactFiber$'))!;
-  const propsKey = Object.keys(node).find((name) => name.startsWith('__reactProps$'))!;
-  type Fiber = { type?: unknown; memoizedProps?: { className?: string }; return?: Fiber; alternate?: Fiber };
-  let fiber = (node as unknown as Record<string, Fiber>)[key];
-  // After an update the alternate may be the fiber whose props the node holds.
-  if (fiber.memoizedProps !== (node as unknown as Record<string, unknown>)[propsKey]) fiber = fiber.alternate!;
-  while (fiber && (typeof fiber.type === 'string' || fiber.memoizedProps?.className === undefined)) fiber = fiber.return!;
-  return fiber.memoizedProps?.className;
-}
 
 describe('cart column and row styling', () => {
   it('the split cart column is white with a left rule', () => {

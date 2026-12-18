@@ -3,7 +3,9 @@
 import { useId, useState, type JSX, type ReactElement } from 'react';
 import { View } from 'react-native';
 import type { CustomerAddress } from '@tallyui/core';
+import { cn } from '@tallyui/theme';
 import { useT } from '../i18n';
+import { reasonDisabledProps } from '../lib/reason-disabled';
 import { Button } from '../ui/button';
 import { Text } from '../ui/text';
 import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip';
@@ -25,9 +27,9 @@ export interface AddressEditorProps {
   disabledReason?: string;
 }
 
-/** A disabled Add or Edit gives its reason as tooltip, accessibilityHint and, on web, aria-describedby (as discount-form's New coupon). */
+/** Keep Add and Edit focusable for their reason tooltip while withholding the action. */
 const gate = (reason: string | undefined, hintId: string | undefined) =>
-  reason ? { disabled: true, accessibilityHint: reason, 'aria-describedby': hintId } : {};
+  reason ? reasonDisabledProps(reason, hintId) : {};
 const withTip = (reason: string | undefined, control: ReactElement) => reason
   ? <Tooltip><TooltipTrigger asChild>{control}</TooltipTrigger><TooltipContent><Text>{reason}</Text></TooltipContent></Tooltip> : control;
 
@@ -54,8 +56,8 @@ function AddressRow({ id, heading, address, open, onEdit, onRemove, disabledReas
   const t = useT();
   const text = summary(address);
   const verb = (name: string, copy: string, onPress: () => void, expanded?: boolean, reason?: string) => withTip(reason, <Button variant="link" size="sm"
-    testID={`${id}-${name}`} onPress={onPress} aria-expanded={expanded} {...gate(reason, hintId)}
-    className="h-11 px-2"><Text>{copy}</Text></Button>);
+    testID={`${id}-${name}`} onPress={reason ? undefined : onPress} aria-expanded={expanded} {...gate(reason, hintId)}
+    className={cn('h-11 px-2', reason && 'opacity-50 web:hover:no-underline')}><Text>{copy}</Text></Button>);
   return <View className="gap-1">
     <Text className="text-sm font-medium text-foreground">{heading}</Text>
     <View className="flex-row items-center gap-1">
@@ -76,8 +78,8 @@ export function AddressEditor({ value, onChange, countries, statesFor, defaultCo
   const { billing, shipping } = value;
   const toggle = (name: 'billing' | 'shipping') => () => setOpen((current) => ({ ...current, [name]: !current[name] }));
   const add = (name: 'billing' | 'shipping', label: string) => withTip(reason, <Button variant="link" size="sm" testID={`${testID}-${name}-add`}
-    onPress={() => { onChange({ ...value, [name]: defaultCountry ? { country: defaultCountry } : {} }); setOpen((current) => ({ ...current, [name]: true })); }}
-    {...gate(reason, hintId)} className="h-11 self-start px-0"><Text>{t('common.add_value', { label })}</Text></Button>);
+    onPress={reason ? undefined : () => { onChange({ ...value, [name]: defaultCountry ? { country: defaultCountry } : {} }); setOpen((current) => ({ ...current, [name]: true })); }}
+    {...gate(reason, hintId)} className={cn('h-11 self-start px-0', reason && 'opacity-50 web:hover:no-underline')}><Text>{t('common.add_value', { label })}</Text></Button>);
   const remove = (name: 'billing' | 'shipping') => () => {
     onChange({ ...value, [name]: undefined });
     setOpen((current) => ({ ...current, [name]: false }));
