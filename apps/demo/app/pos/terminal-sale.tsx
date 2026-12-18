@@ -47,8 +47,8 @@ function Sale() {
       </ScrollView>
       : undefined;
   const cart = stage.kind === 'tender'
-    ? <Cart sale={sale} showTotal={false} tenderLedger={{ methods }} picker={tender.picker} />
-    : <Cart sale={sale} showTotal={false} checkout={{ onCheckout: () => sale.startTender('cash') }} />;
+    ? <Cart sale={sale} lineEditor="popover" lineCommit="close" showTotal={false} tenderLedger={{ methods }} picker={tender.picker} />
+    : <Cart sale={sale} lineEditor="popover" lineCommit="close" showTotal={false} checkout={{ onCheckout: () => sale.startTender('cash') }} />;
   return <>
     <Stack.Screen options={{ title: 'Terminal sale' }} />
     <View className="flex-row flex-wrap gap-2 p-2">

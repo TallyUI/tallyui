@@ -18,6 +18,8 @@ test.describe('at 1280x800', () => {
   test('P1: the section list sits beside the Printing card', async ({ page }) => {
     await page.goto(`${ROUTE}?empty=1`);
     await expect(page.getByTestId('printers-empty-state')).toBeVisible();
+    await expect(page.getByText('pos', { exact: true })).toHaveCount(0);
+    await expect(page.getByText('PrintingSettings', { exact: true })).toHaveCount(0);
     const nav = page.getByTestId('settings-nav');
     const card = page.getByTestId('settings-card');
     await expect(nav.getByTestId('settings-nav-printing')).toHaveAttribute('aria-current', 'page');

@@ -28,7 +28,7 @@ function Sale() {
       <Catalogue products={products} traits={traits} currency="EUR" lastSyncedAt={null} defaultViewState={{ view: 'table' }}
         resizableColumns tableRow={{ thumbnail: true, addButton: true }} onSelect={(entry) => sale.add(entry, traits)} cartLines={sale.order.lineItems} />
     </View>
-    <View className="w-96 border-l border-border" testID="product-table-cart"><Cart sale={sale} /></View>
+    <View className="w-96 border-l border-border" testID="product-table-cart"><Cart sale={sale} lineEditor="popover" lineCommit="close" /></View>
   </View>;
 }
 

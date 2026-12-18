@@ -25,7 +25,7 @@ function Sale() {
         rowsSlot={<Notice tone="info" icon={LockIcon} title="Price check only until the register is open."
           testID="catalogue-rows-locked-notice" />} />
     </View>
-    <View className="w-96 border-l border-border"><Cart sale={sale} /></View>
+    <View className="w-96 border-l border-border"><Cart sale={sale} lineEditor="popover" lineCommit="close" /></View>
   </View>;
 }
 

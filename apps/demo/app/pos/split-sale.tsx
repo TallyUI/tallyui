@@ -27,7 +27,7 @@ function Sale() {
   const renderCheckout = stage.kind === 'tender'
     ? (layout: 'split' | 'stacked') => <ScrollView className="flex-1"><Tender sale={sale} tender={tender} ledger={layout === 'stacked'}
       offline={offline === '1'} settlesLater={offline === '1' ? (method) => method.kind === 'cash' : undefined}
-      pickList={layout === 'stacked' ? <Cart sale={sale} showTotal={false} picker={tender.picker} /> : undefined} /></ScrollView>
+      pickList={layout === 'stacked' ? <Cart sale={sale} lineEditor="popover" lineCommit="close" showTotal={false} picker={tender.picker} /> : undefined} /></ScrollView>
     : stage.kind === 'receipt'
       ? () => <ScrollView testID="sale-receipt" className="flex-1">
         <Receipt order={stage.order} posOrder={stage.posOrder} store={{ name: 'Demo store' }} cashier="Demo cashier"
@@ -35,8 +35,8 @@ function Sale() {
       </ScrollView>
       : undefined;
   const cart = stage.kind === 'tender'
-    ? <Cart sale={sale} showTotal={false} checkoutTitle tenderLedger={{}} picker={tender.picker} />
-    : <Cart sale={sale} showTotal={false} checkout={{ onCheckout: () => sale.startTender('cash') }} />;
+    ? <Cart sale={sale} lineEditor="popover" lineCommit="close" showTotal={false} checkoutTitle tenderLedger={{}} picker={tender.picker} />
+    : <Cart sale={sale} lineEditor="popover" lineCommit="close" showTotal={false} checkout={{ onCheckout: () => sale.startTender('cash') }} />;
   return <>
     <Stack.Screen options={{ title: 'Split sale' }} />
     <POSLayout cartSlot={cart} renderCheckout={renderCheckout}

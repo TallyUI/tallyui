@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ScrollView, useWindowDimensions } from 'react-native';
-import { Stack, useLocalSearchParams } from 'expo-router';
+import { Stack, useLocalSearchParams, useNavigation } from 'expo-router';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, PrinterForm, PrintingSettings } from '@tallyui/components';
 import type { PrinterProfile } from '@tallyui/pos';
 import { SettingsFrame } from '../../lib/settings-frame';
@@ -20,6 +20,13 @@ const TEMPLATES = [
 // The app passes its `printer_profiles` and opens its own add/edit dialog; the demo keeps the printers in state.
 // `?empty=1` shows only the Print Dialog (the empty state).
 export default function PrintingSettingsScreen() {
+  const navigation = useNavigation();
+  useEffect(() => {
+    // v2's settings screen has no top bar, so hide the root stack's pos bar while this screen shows.
+    const parent = navigation.getParent();
+    parent?.setOptions({ headerShown: false });
+    return () => parent?.setOptions({ headerShown: true });
+  }, [navigation]);
   const { height } = useWindowDimensions();
   const { empty } = useLocalSearchParams<{ empty?: string }>();
   const [printers, setPrinters] = useState<PrinterProfile[]>(() => (empty === '1' ? [PRINT_DIALOG] : [PRINT_DIALOG, ...HARDWARE]));
@@ -46,7 +53,7 @@ export default function PrintingSettingsScreen() {
 
   return (
     <>
-      <Stack.Screen options={{ title: 'PrintingSettings' }} />
+      <Stack.Screen options={{ title: 'PrintingSettings', headerShown: false }} />
       <SettingsFrame active="printing" title="Printing">
         <PrintingSettings
           variant="flat"

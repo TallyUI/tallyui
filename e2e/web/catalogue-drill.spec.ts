@@ -43,7 +43,7 @@ for (const [width, height] of [[390, 844], [1280, 800]] as const) {
 
     const cart = page.getByTestId('catalogue-drill-cart');
     await page.getByTestId('variation-tile-81').click();
-    await expect(cart.getByRole('button', { name: /^Decrease / })).toHaveCount(1);
+    await expect(cart.getByRole('button', { name: /^Edit quantity of / })).toHaveCount(1);
     await expect(page.getByTestId('variation-tile-81')).toBeVisible();
 
     await page.getByTestId('variations-parent-tile').click();

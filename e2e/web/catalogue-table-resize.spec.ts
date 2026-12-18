@@ -60,5 +60,5 @@ test('E4: the row add button still adds to the cart after a resize', async ({ pa
   await drag(page, 40);
   await near(nameHead(page), start + 40);
   await page.getByTestId('product-row-add-shirt').click();
-  await expect(page.getByTestId('product-table-cart').getByRole('button', { name: 'Decrease Shirt' })).toBeVisible();
+  await expect(page.getByTestId('product-table-cart').getByRole('button', { name: 'Edit quantity of Shirt' })).toBeVisible();
 });

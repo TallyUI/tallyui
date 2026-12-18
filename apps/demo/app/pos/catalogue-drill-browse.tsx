@@ -51,7 +51,7 @@ function Sale() {
         filterBarAccessory={<QuickFilterPill />}
         variationsStyle="drill" onSelect={(entry) => sale.add(entry, traits)} cartLines={sale.order.lineItems} />
     </View>
-    <View className={phone ? 'h-72 border-t border-border' : 'w-96 border-l border-border'}><Cart sale={sale} /></View>
+    <View className={phone ? 'h-72 border-t border-border' : 'w-96 border-l border-border'}><Cart sale={sale} lineEditor="popover" lineCommit="close" /></View>
   </View>;
 }
 

@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import {
   Text, TextInput, View, type NativeSyntheticEvent, type TextInputKeyPressEventData,
 } from 'react-native';
-import { Stack, useLocalSearchParams } from 'expo-router';
+import { Stack, useLocalSearchParams, useNavigation } from 'expo-router';
 import { BarcodeScanningSettings, type BarcodeScanningValues, type BarcodeSoundValues } from '@tallyui/components';
 import { analyzeScanTrace, type ScannerProfile, type TraceAnalysis, type TraceKey } from '@tallyui/pos';
 import { SettingsFrame } from '../../lib/settings-frame';
@@ -107,6 +107,13 @@ function useLiveTest(values: BarcodeScanningValues) {
 }
 
 export default function BarcodeScanningSettingsScreen() {
+  const navigation = useNavigation();
+  useEffect(() => {
+    // v2's settings screen has no top bar, so hide the root stack's pos bar while this screen shows.
+    const parent = navigation.getParent();
+    parent?.setOptions({ headerShown: false });
+    return () => parent?.setOptions({ headerShown: true });
+  }, [navigation]);
   const [values, setValues] = useState(DEFAULTS);
   // v2 starts with "Play a sound on scan" off.
   const [sound, setSound] = useState<BarcodeSoundValues>({
@@ -120,7 +127,7 @@ export default function BarcodeScanningSettingsScreen() {
   const live = useLiveTest(values);
   return (
     <>
-      <Stack.Screen options={{ title: 'BarcodeScanningSettings' }} />
+      <Stack.Screen options={{ title: 'BarcodeScanningSettings', headerShown: false }} />
       <SettingsFrame active="barcode-scanning" title="Barcode Scanning">
         <BarcodeScanningSettings values={values}
           sound={{
