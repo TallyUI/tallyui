@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ORDER_META_MAX } from '@tallyui/core';
 import { PortalHost } from '@tallyui/primitives';
 import { OrderNoteSheet, type OrderNoteSheetProps } from '../sale/order-note-sheet';
-import { ownClassName } from './fiber';
+import { ownClassName, renderedClasses } from './fiber';
 
 // The wide sheet: RN Web reads the window as 0 x 0 under jsdom, which is a phone.
 vi.mock('react-native', async (importOriginal) => ({
@@ -280,7 +280,7 @@ describe('OrderNoteSheet', () => {
   it('H7 the Hidden fields toggle is a primary link', { timeout: 20_000 }, () => {
     render(sheet({ entries: [{ key: '_private', value: '1' }], onSet: vi.fn() }));
     const toggle = screen.getByTestId('order-hidden-fields-toggle');
-    expect(ownClassName(within(toggle).getByText('Show'))).toContain('text-primary');
+    expect(renderedClasses(within(toggle).getByText('Show'))).toContain('text-primary');
   });
 
   it('J1 draws no tabs without json', { timeout: 20_000 }, () => {
