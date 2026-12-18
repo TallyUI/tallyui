@@ -11,6 +11,10 @@ import {
 } from '@tallyui/core';
 import { useOrderEdit } from '@tallyui/pos';
 
+const square = (fill: string) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><rect width="40" height="40" fill="${fill}"/></svg>`)}`;
+const watchThumb = square('#1f2937');
+const bottleThumb = square('#2563eb');
+
 /**
  * A fake in-memory store with an `orderEdit` surface and `getOrders`, not a platform. It recalculates the order's tax from the
  * billing postcode as a store might on a pending or on-hold order; the numbers are illustrative.
@@ -157,8 +161,8 @@ export default function OrderDetailScreen() {
                 status={shownStatus(shown.status)}
                 meta={['Today · 14:30', 'US Store', shown.customer?.name ?? 'Guest']}
                 lineItems={[
-                  { name: 'Dash Digital Watch', quantity: 1, total: '$92.00' },
-                  { name: 'Affirm Water Bottle', quantity: 2, total: '$14.00' },
+                  { name: 'Dash Digital Watch', quantity: 1, sku: '24-MG02', unitPrice: '$92.00', total: '$92.00', imageUrl: watchThumb },
+                  { name: 'Affirm Water Bottle', quantity: 2, sku: '24-UG06', unitPrice: '$7.00', total: '$14.00', imageUrl: bottleThumb },
                 ]}
                 subtotal="$106.00"
                 discount="-$10.60"

@@ -30,7 +30,10 @@ describe('OrderDetail', () => {
     render(
       <OrderDetail orderNumber="#1042" status="completed" lineItems={lineItems} subtotal="20.00" tax="2.00" total="22.00" />,
     );
-    expect(screen.getByText('Widget x2')).toBeDefined();
+    const line = within(screen.getByTestId('order-detail-line-0'));
+    expect(line.getByText('Widget')).toBeDefined();
+    expect(line.getByText('2')).toBeDefined();
+    expect(line.getByText('20.00')).toBeDefined();
   });
 
   it('renders custom sections via slots', () => {
@@ -69,6 +72,56 @@ describe('OrderDetail', () => {
     { label: 'US 10%', amount: '$9.20' },
     { label: 'US AL 2%', amount: '$2.02' },
   ];
+
+  it('(IT1) heads the items with Qty, Item and Total, and no Price head when no line has a unit price', () => {
+    render(<OrderDetail {...base} />);
+    const head = within(screen.getByTestId('order-detail-items-head'));
+    expect(head.getByText('Qty')).toBeDefined();
+    expect(head.getByText('Item')).toBeDefined();
+    expect(head.getByText('Total')).toBeDefined();
+    expect(head.queryByText('Price')).toBeNull();
+    expect(screen.queryByTestId('order-detail-line-price-0')).toBeNull();
+  });
+
+  it('(IT2) draws the Price head and a muted unit price when a line has one, and an empty cell for a line without', () => {
+    render(<OrderDetail {...base} lineItems={[
+      { name: 'Watch', quantity: 1, unitPrice: '$92.00', total: '$92.00' },
+      { name: 'Bottle', quantity: 2, total: '$14.00' },
+    ]} />);
+    expect(within(screen.getByTestId('order-detail-items-head')).getByText('Price')).toBeDefined();
+    const price = screen.getByTestId('order-detail-line-price-0');
+    expect(price.textContent).toBe('$92.00');
+    expect(price.dataset.class?.split(' ')).toContain('text-muted-foreground');
+    expect(screen.queryByTestId('order-detail-line-price-1')).toBeNull();
+  });
+
+  it('(IT3) draws the line total bold', () => {
+    render(<OrderDetail {...base} />);
+    const total = screen.getByTestId('order-detail-line-total-0');
+    expect(total.textContent).toBe('20.00');
+    expect(total.dataset.class?.split(' ')).toContain('font-bold');
+  });
+
+  it('(IT4) shows the SKU chip and the thumbnail only when given', () => {
+    const { rerender } = render(<OrderDetail {...base} lineItems={[
+      { ...lineItems[0], sku: '24-MG02', imageUrl: 'https://example.test/w.png' },
+    ]} />);
+    expect(screen.getByTestId('order-detail-line-sku-0').textContent).toBe('24-MG02');
+    expect(screen.getByTestId('order-detail-line-image-0')).toBeDefined();
+    rerender(<OrderDetail {...base} />);
+    expect(screen.queryByTestId('order-detail-line-sku-0')).toBeNull();
+    expect(screen.queryByTestId('order-detail-line-image-0')).toBeNull();
+  });
+
+  it('(IT5) heads the Items and Totals sections in semibold foreground', () => {
+    render(<OrderDetail {...base} />);
+    for (const label of ['Items', 'Totals']) {
+      const classes = screen.getByText(label).dataset.class?.split(' ');
+      expect(classes).toContain('font-semibold');
+      expect(classes).toContain('text-foreground');
+      expect(classes).not.toContain('text-muted-foreground');
+    }
+  });
 
   it('renders the meta line joined with " · ", dropping empty parts', () => {
     render(<OrderDetail {...base} meta={['Today · 14:30', '', 'US Store', 'Brenda Walsh']} />);
