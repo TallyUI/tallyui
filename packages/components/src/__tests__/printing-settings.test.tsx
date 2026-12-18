@@ -399,27 +399,33 @@ describe('PrintingSettings help link spacing', () => {
     }) as unknown as MediaQueryList);
   }
 
-  it('LS1: both help links draw at text height, not h-11, in both variants', () => {
-    for (const variant of [undefined, 'flat'] as const) {
-      show({ printers: [dialog], onOpenHelp: vi.fn(), variant });
-      for (const id of ['printers-empty-guide-link', 'printing-having-trouble']) {
-        const classes = variantClass(id);
-        expect(classes).toContain('h-auto');
-        expect(classes).toContain('py-0');
-        expect(classes).not.toMatch(/\bh-11\b/);
+  it('LS1: under a fine pointer both help links draw at text height, not h-11, in both variants', () => {
+    const matchMedia = window.matchMedia;
+    try {
+      finePointer();
+      for (const variant of [undefined, 'flat'] as const) {
+        show({ printers: [dialog], onOpenHelp: vi.fn(), variant });
+        for (const id of ['printers-empty-guide-link', 'printing-having-trouble']) {
+          const classes = variantClass(id);
+          expect(classes).toContain('h-auto');
+          expect(classes).toContain('py-0');
+          expect(classes).not.toMatch(/\bh-11\b/);
+        }
+        cleanup();
       }
-      cleanup();
+    } finally {
+      window.matchMedia = matchMedia;
     }
   });
 
-  it('LS2: under a coarse pointer each help link carries a 44 px band as its last child', () => {
+  it('LS2: under a coarse pointer the guide link carries a 44 px band as its last child, Having trouble? none', () => {
     show({ printers: [dialog], onOpenHelp: vi.fn(), variant: 'flat' });
-    for (const id of ['printers-empty-guide-link', 'printing-having-trouble']) {
-      const link = screen.getByTestId(id);
-      const band = within(link).getByTestId('min-target-band');
-      expect(link.lastElementChild).toBe(band);
-      expect((band.firstElementChild as HTMLElement).style.minHeight).toBe('44px');
-    }
+    const guide = screen.getByTestId('printers-empty-guide-link');
+    const band = within(guide).getByTestId('min-target-band');
+    expect(guide.lastElementChild).toBe(band);
+    expect((band.firstElementChild as HTMLElement).style.minHeight).toBe('44px');
+    const link = screen.getByTestId('printing-having-trouble');
+    expect(within(link).queryByTestId('min-target-band')).toBeNull();
   });
 
   it('LS3: under a fine pointer the help links carry no band', () => {
@@ -447,5 +453,18 @@ describe('PrintingSettings help link spacing', () => {
     show({ printers: [dialog], onOpenHelp: vi.fn(), variant: 'flat' });
     expect(screen.getByTestId('printers-empty-guide-link').parentElement?.getAttribute('data-class')).toContain('mt-1');
     expect(screen.getByTestId('printing-having-trouble').parentElement?.getAttribute('data-class')).toContain('pt-0.5');
+  });
+
+  it('LS6: under a coarse pointer Having trouble? is h-11 and the guide link stays at text height, in both variants', () => {
+    for (const variant of [undefined, 'flat'] as const) {
+      show({ printers: [dialog], onOpenHelp: vi.fn(), variant });
+      expect(variantClass('printing-having-trouble')).toMatch(/\bh-11\b/);
+      expect(variantClass('printing-having-trouble')).not.toContain('h-auto');
+      expect(variantClass('printing-having-trouble')).not.toMatch(/\bpy-0\b/);
+      expect(variantClass('printers-empty-guide-link')).toContain('h-auto');
+      expect(variantClass('printers-empty-guide-link')).toContain('py-0');
+      expect(variantClass('printers-empty-guide-link')).not.toMatch(/\bh-11\b/);
+      cleanup();
+    }
   });
 });

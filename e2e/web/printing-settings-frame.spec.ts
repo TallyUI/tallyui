@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { parityShot } from './parity-shot';
 
 const ROUTE = '/pos/printing-settings';
@@ -101,3 +101,48 @@ test.describe('at 375x667', () => {
     await expect(nav).toHaveCount(0);
   });
 });
+
+// Tap targets (front desk ruling, 2026-11-16): 44 px less one 0.5 px probe step, as tap-targets.spec.ts.
+const MIN_EXTENT = 43.5;
+
+/** The span, every 0.5 px from 40 px above the box to 40 px below it on its centre line, where a touch is the control's. */
+function verticalExtent(page: Page, testId: string) {
+  return page.evaluate((id) => {
+    const el = document.querySelector(`[data-testid="${id}"]`)!;
+    el.scrollIntoView({ block: 'center', inline: 'nearest' });
+    const box = el.getBoundingClientRect();
+    const cx = box.left + box.width / 2;
+    let count = 0;
+    for (let y = box.top - 40; y <= box.bottom + 40; y += 0.5) {
+      const hit = document.elementFromPoint(cx, y);
+      if (hit && el.contains(hit)) count += 1;
+    }
+    return count * 0.5;
+  }, testId);
+}
+
+for (const viewport of [{ width: 360, height: 740 }, { width: 1280, height: 800 }]) {
+  test.describe(`under a coarse pointer at ${viewport.width}x${viewport.height}`, () => {
+    test.use({ viewport, hasTouch: true, isMobile: true });
+
+    for (const empty of [true, false]) {
+      test(`P8: each help link gives the finger 44 px and Add Printer keeps its 36 px box, ${empty ? 'no printers' : 'with printers'}`, async ({ page }) => {
+        await page.goto(empty ? `${ROUTE}?empty=1` : ROUTE);
+        const add = page.getByTestId('printing-add-printer-button');
+        await expect(add).toBeVisible();
+        expect(await page.evaluate(() => window.matchMedia('(pointer: coarse)').matches)).toBe(true);
+        const links = ['printing-having-trouble', ...(empty ? ['printers-empty-guide-link'] : [])];
+        const measured: Record<string, number> = {};
+        for (const id of [...links, 'printing-add-printer-button']) measured[id] = await verticalExtent(page, id);
+        console.log(`hit extents at ${viewport.width}x${viewport.height}${empty ? ' empty' : ''}: ${JSON.stringify(measured)}`);
+        for (const id of links) {
+          expect.soft(measured[id], `${id} vertical extent`).toBeGreaterThanOrEqual(MIN_EXTENT);
+        }
+        const box = (await add.boundingBox())!;
+        expect(box.height).toBeGreaterThanOrEqual(35.5);
+        expect(box.height).toBeLessThanOrEqual(36.5);
+        expect(measured['printing-add-printer-button']).toBeGreaterThanOrEqual(box.height - 0.5);
+      });
+    }
+  });
+}
