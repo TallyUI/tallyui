@@ -224,6 +224,17 @@ function HugeiconsEdit(props: SvgProps) {
   );
 }
 
+function HugeiconsFilters(props: SvgProps) {
+  return (
+    <Svg {...props} viewBox="0 0 24 24">
+      <G fill="none" stroke="currentColor" strokeWidth="1.5">
+        <Path strokeLinecap="round" strokeLinejoin="round" d="M3 7h3M3 17h6m9 0h3M15 7h6" />
+        <Path d="M6 7c0-.932 0-1.398.152-1.765a2 2 0 0 1 1.083-1.083C7.602 4 8.068 4 9 4s1.398 0 1.765.152a2 2 0 0 1 1.083 1.083C12 5.602 12 6.068 12 7s0 1.398-.152 1.765a2 2 0 0 1-1.083 1.083C10.398 10 9.932 10 9 10s-1.398 0-1.765-.152a2 2 0 0 1-1.083-1.083C6 8.398 6 7.932 6 7Zm6 10c0-.932 0-1.398.152-1.765a2 2 0 0 1 1.083-1.083C13.602 14 14.068 14 15 14s1.398 0 1.765.152a2 2 0 0 1 1.083 1.083C18 15.602 18 16.068 18 17s0 1.398-.152 1.765a2 2 0 0 1-1.083 1.083C16.398 20 15.932 20 15 20s-1.398 0-1.765-.152a2 2 0 0 1-1.083-1.083C12 18.398 12 17.932 12 17Z" />
+      </G>
+    </Svg>
+  );
+}
+
 function HugeiconsGift(props: SvgProps) {
   return (
     <Svg {...props} viewBox="0 0 24 24">
@@ -330,6 +341,14 @@ function HugeiconsReceipt(props: SvgProps) {
         <Path d="m8.06 2.725l-.172.137c-.185.147-.278.22-.37.267c-.319.16-.7.139-1-.055c-.086-.056-.17-.14-.337-.306c-.4-.396-.6-.595-.751-.668a1.003 1.003 0 0 0-1.383.568c-.055.158-.055.438-.055.999v17.031c0 .257 0 .385.012.46c.114.736.974 1.09 1.58.649c.061-.045.153-.136.336-.317c.115-.114.173-.172.228-.216a1.51 1.51 0 0 1 1.778-.098c.06.038.123.089.25.19l.136.108c.23.183.346.274.461.336c.448.243.99.243 1.438 0c.115-.062.23-.153.461-.336l.07-.056c.297-.235.446-.353.599-.426a1.51 1.51 0 0 1 1.303 0c.153.073.301.19.598.426l.07.056c.23.183.346.274.461.336c.448.243.99.243 1.438 0c.115-.062.23-.153.461-.336l.136-.108c.127-.101.191-.152.25-.19a1.51 1.51 0 0 1 1.779.098c.054.044.112.101.227.216c.183.181.275.272.337.317c.605.44 1.466.087 1.58-.649c.011-.075.011-.203.011-.46V3.667c0-.561 0-.841-.055-.999a1.003 1.003 0 0 0-1.383-.568c-.15.073-.35.272-.75.668c-.168.166-.252.25-.338.306c-.3.194-.68.215-1 .055c-.092-.047-.185-.12-.37-.267l-.172-.137c-.47-.373-.706-.56-.962-.643a1.5 1.5 0 0 0-.94 0c-.256.084-.491.27-.962.643l-.068.054c-.357.284-.536.425-.734.48a1 1 0 0 1-.532 0c-.198-.055-.377-.196-.734-.48l-.068-.054c-.47-.373-.706-.56-.962-.643a1.5 1.5 0 0 0-.94 0c-.256.084-.491.27-.962.643" />
         <Path d="M11.992 8.5h1.5a1.5 1.5 0 0 1 1.5 1.5m-3-1.5h-1.5a1.5 1.5 0 0 0-1.5 1.5v.5a1.5 1.5 0 0 0 1.5 1.5h3a1.5 1.5 0 0 1 1.5 1.5v.5a1.5 1.5 0 0 1-1.5 1.5h-1.5m0-7V7m0 8.5h-1.5a1.5 1.5 0 0 1-1.5-1.5m3 1.5V17" />
       </G>
+    </Svg>
+  );
+}
+
+function HugeiconsRefresh(props: SvgProps) {
+  return (
+    <Svg {...props} viewBox="0 0 24 24">
+      <Path fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" d="M20.01 2v3.132a.314.314 0 0 1-.556.201A9.98 9.98 0 0 0 12 2C6.477 2 2 6.477 2 12s4.477 10 10 10s10-4.477 10-10" />
     </Svg>
   );
 }
@@ -466,6 +485,7 @@ export const hugeiconsIconSet: Required<IconSet> = {
   discount: HugeiconsDiscount,
   dragHandle: HugeiconsDragHandle,
   edit: HugeiconsEdit,
+  filters: HugeiconsFilters,
   gift: HugeiconsGift,
   health: HugeiconsHealth,
   info: HugeiconsInfo,
@@ -477,6 +497,7 @@ export const hugeiconsIconSet: Required<IconSet> = {
   plus: HugeiconsPlus,
   print: HugeiconsPrint,
   receipt: HugeiconsReceipt,
+  refresh: HugeiconsRefresh,
   register: HugeiconsRegister,
   reports: HugeiconsReports,
   scan: HugeiconsScan,

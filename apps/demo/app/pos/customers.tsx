@@ -102,6 +102,8 @@ export default function CustomersScreen() {
       <Stack.Screen options={{ title: 'Customers' }} />
       <CustomersList customers={matches.slice(0, shown)} query={query} onQueryChange={changeQuery} onEndReached={more} onOpen={edit}
         total={matches.length}
+        // The demo has no server, so a sync re-reads its fixtures from the first page.
+        onSync={() => setShown(PAGE_SIZE)}
         actions={<Button variant="ghost" size="icon" accessibilityLabel="Add customer" testID="customers-add" onPress={() => edit()}>
           <View className="text-muted-foreground"><PlusIcon size={20} className="text-muted-foreground" /></View></Button>} />
       <Dialog open={open} onOpenChange={setOpen}>

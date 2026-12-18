@@ -5,15 +5,19 @@ import type { Customer } from '@tallyui/core';
 import { cn } from '@tallyui/theme';
 import { useT } from '../i18n';
 import { SearchInput } from '../input/search-input';
+import { MinTargetBand } from '../scale/min-target';
 import { Avatar, avatarInitials } from '../ui/avatar';
 import { Button } from '../ui/button';
 import { EmptyState } from '../ui/empty-state';
 import { ChevronRightIcon } from '../ui/icon/chevron-right-icon';
+import { RefreshIcon } from '../ui/icon/refresh-icon';
+import { IconButton } from '../ui/icon-button';
 import { ListRow } from '../ui/list-row';
 import { Loader } from '../ui/loader';
 import { Skeleton } from '../ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../ui/table';
 import { Text } from '../ui/text';
+import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip';
 import { addressLines } from './address-lines';
 import { useFillView } from './use-customer-pages';
 
@@ -47,6 +51,8 @@ export interface CustomersListProps {
   onEndReached?: () => void;
   /** Every customer the query matches, e.g. the connector's `CustomerPage.total`. Omitted, the caption reads 'Showing N'. */
   total?: number;
+  /** Draws v2's sync button at the caption's end; a press calls it. Absent: no button. */
+  onSync?: () => void;
   /** With no rows and a blank query, draws skeleton rows; otherwise a loading row under the rows. */
   loading?: boolean;
   /** A sentence the app wants shown above the rows (a failed search). */
@@ -65,7 +71,7 @@ export interface CustomersListProps {
 
 /** v2's Customers screen list: a search field, then one row per customer, drawn from props. The app owns the search,
  * paging, the route and the editor. */
-export function CustomersList({ customers, query, onQueryChange, onOpen, onEndReached, total, loading = false, error, actions, layout = 'auto',
+export function CustomersList({ customers, query, onQueryChange, onOpen, onEndReached, total, onSync, loading = false, error, actions, layout = 'auto',
   formatCreated = dayOf, className, testID = 'customers-list' }: CustomersListProps) {
   const t = useT();
   const [width, setWidth] = useState<number>();
@@ -160,7 +166,19 @@ export function CustomersList({ customers, query, onQueryChange, onOpen, onEndRe
         action={{ label: t('customers.clear_search'), onPress: () => onQueryChange(''), testID: `${testID}-clear-search` }} /> : null}
     </ScrollView>
     </View>
-    {/* v2's caption (Text variant="key") lines up with the cells (card's 8 + cell's 12) and keeps a 12 px page gutter below it (CaptionRowInset's pb-gutter), clear of the bottom edge. */}
-    {customers.length > 0 ? <Text testID={`${testID}-count`} className="px-5 pt-1 pb-3 text-right text-sm text-muted-foreground">{count}</Text> : null}
+    {/* v2's caption row carries the padding to line up with the cells (card's 8 + cell's 12) and keep a 12 px page gutter below it
+        (CaptionRowInset's pb-gutter), clear of the bottom edge. The sync button sits at its end (v2's SyncButton in the data-table footer). */}
+    {customers.length > 0 || onSync !== undefined ? <View testID={`${testID}-caption`} className="flex-row items-center justify-end gap-1 px-5 pt-1 pb-3">
+      {customers.length > 0 ? <Text testID={`${testID}-count`} className="text-right text-sm text-muted-foreground">{count}</Text> : null}
+      {onSync ? <Tooltip>
+        <TooltipTrigger asChild>
+          <IconButton variant="ghost" className="h-6 w-6" testID={`${testID}-sync`} accessibilityLabel={t('common.sync')} onPress={() => onSync()}>
+            <View className="text-muted-foreground"><RefreshIcon size={16} className="text-muted-foreground" /></View>
+            <MinTargetBand square />
+          </IconButton>
+        </TooltipTrigger>
+        <TooltipContent><Text>{t('common.sync')}</Text></TooltipContent>
+      </Tooltip> : null}
+    </View> : null}
   </View>;
 }

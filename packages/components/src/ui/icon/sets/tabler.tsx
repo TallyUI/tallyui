@@ -205,6 +205,14 @@ function TablerEdit(props: SvgProps) {
   );
 }
 
+function TablerFilters(props: SvgProps) {
+  return (
+    <Svg {...props} viewBox="0 0 24 24">
+      <Path fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" d="M12 6a2 2 0 1 0 4 0a2 2 0 1 0-4 0M4 6h8m4 0h4M6 12a2 2 0 1 0 4 0a2 2 0 1 0-4 0m-2 0h2m4 0h10m-5 6a2 2 0 1 0 4 0a2 2 0 1 0-4 0M4 18h11m4 0h1" />
+    </Svg>
+  );
+}
+
 function TablerGift(props: SvgProps) {
   return (
     <Svg {...props} viewBox="0 0 24 24">
@@ -298,6 +306,14 @@ function TablerReceipt(props: SvgProps) {
   return (
     <Svg {...props} viewBox="0 0 24 24">
       <Path fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" d="M5 21V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16l-3-2l-2 2l-2-2l-2 2l-2-2zM9 7h6m-6 4h6m-2 4h2" />
+    </Svg>
+  );
+}
+
+function TablerRefresh(props: SvgProps) {
+  return (
+    <Svg {...props} viewBox="0 0 24 24">
+      <Path fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" d="M20 11A8.1 8.1 0 0 0 4.5 9M4 5v4h4m-4 4a8.1 8.1 0 0 0 15.5 2m.5 4v-4h-4" />
     </Svg>
   );
 }
@@ -420,6 +436,7 @@ export const tablerIconSet: Required<IconSet> = {
   discount: TablerDiscount,
   dragHandle: TablerDragHandle,
   edit: TablerEdit,
+  filters: TablerFilters,
   gift: TablerGift,
   health: TablerHealth,
   info: TablerInfo,
@@ -431,6 +448,7 @@ export const tablerIconSet: Required<IconSet> = {
   plus: TablerPlus,
   print: TablerPrint,
   receipt: TablerReceipt,
+  refresh: TablerRefresh,
   register: TablerRegister,
   reports: TablerReports,
   scan: TablerScan,
