@@ -43,7 +43,7 @@ export default function DisplaySettingsScreen() {
                 } : undefined}
                 className={cn(
                   'rounded-lg px-3 py-2.5',
-                  id === 'theme' ? 'bg-background shadow-sm' : 'web:hover:bg-background/60',
+                  id === 'theme' ? 'bg-card shadow-sm' : 'web:hover:bg-card/60',
                 )}
               >
                 <Text className="text-sm text-foreground">{label}</Text>
