@@ -71,6 +71,90 @@ describe('without the unrounded basis', () => {
   });
 });
 
+describe('without refundedMinor (#2686)', () => {
+  const t = { id: 't', quantity: 5, totalMinor: 1, taxMinor: 0 };
+  const oneT = { ...oneA, orderLineId: 't' };
+  const threeT = { ...oneT, quantity: 3 };
+  const kwd = { currency: 'KWD', lines: [] };
+
+  it('never refunds more than was paid on a sub-minor line', () => {
+    const refunds: EarlierRefund[] = [];
+    const totals = [[threeT], [oneT], [oneT]].map((request) => {
+      const { totalMinor } = priceRefund([t], refunds, request, kwd);
+      refunds.push({ lines: request });
+      return totalMinor;
+    });
+    expect(totals).toStrictEqual([0, 0, 1]);
+    expect(totals.reduce((sum, total) => sum + total, 0)).toBe(1);
+  });
+
+  it('keeps the one-minor minimum when refundedMinor is given', () => {
+    const refunds: EarlierRefund[] = [];
+    let refundedMinor = 0;
+    const totals = [[threeT], [oneT], [oneT]].map((request) => {
+      const { totalMinor } = priceRefund([t], refunds, request, { ...kwd, refundedMinor });
+      refundedMinor += totalMinor;
+      refunds.push({ lines: request });
+      return totalMinor;
+    });
+    expect(totals).toStrictEqual([1, 0, 0]);
+    expect(refundedMinor).toBe(1);
+  });
+
+  it('keeps the order-wide running total within what was paid on a mixed order', () => {
+    const refunds: EarlierRefund[] = [];
+    let cumulative = 0;
+    for (const request of [[threeT], [oneT, oneB], [oneT], [{ ...oneB, quantity: 2 }]]) {
+      cumulative += priceRefund([t, b], refunds, request, { currency: 'EUR', lines: [] }).totalMinor;
+      expect(cumulative).toBeLessThanOrEqual(804);
+      refunds.push({ lines: request });
+    }
+    expect(cumulative).toBe(804);
+  });
+
+  it('caps the running total at what was paid when the gross is higher', () => {
+    const x = { id: 'x', quantity: 2, totalMinor: 10, taxMinor: 0 };
+    const c0 = { ...c, quantity: 1, totalMinor: 0 };
+    const eur = {
+      currency: 'EUR', lines: [{ orderLineId: 'x', grossMajor: '0.12' }, { orderLineId: 'c', grossMajor: '0' }],
+    };
+    const twoX = { ...twoA, orderLineId: 'x' };
+    const oneC = { ...oneA, orderLineId: 'c' };
+    const refunds: EarlierRefund[] = [];
+    const totals = [[twoX], [oneC]].map((request) => {
+      const { totalMinor } = priceRefund([x, c0], refunds, request, eur);
+      refunds.push({ lines: request });
+      return totalMinor;
+    });
+    expect(totals).toStrictEqual([10, 0]);
+  });
+
+  it('never passes the paid figure in any refund order', () => {
+    for (let quantity = 1; quantity <= 5; quantity++) {
+      for (let totalMinor = 0; totalMinor <= 3; totalMinor++) {
+        const line = { id: 'a', quantity, totalMinor, taxMinor: 0 };
+        // Each bit marks a split between adjacent units.
+        for (let splits = 0; splits < 2 ** (quantity - 1); splits++) {
+          const refunds: EarlierRefund[] = [];
+          let cumulative = 0;
+          let start = 0;
+          for (let end = 1; end <= quantity; end++) {
+            if (end < quantity && (splits & (1 << (end - 1))) === 0) continue;
+            const request = [{ ...oneA, quantity: end - start }];
+            const step = priceRefund([line], refunds, request, kwd);
+            expect(step.totalMinor).toBeGreaterThanOrEqual(0);
+            cumulative += step.totalMinor;
+            expect(cumulative).toBeLessThanOrEqual(totalMinor);
+            refunds.push({ lines: request });
+            start = end;
+          }
+          expect(cumulative).toBe(totalMinor);
+        }
+      }
+    }
+  });
+});
+
 describe('with the unrounded basis', () => {
   it.each([
     { quantity: 3, totalMinor: 297, taxMinor: 56, grossMajor: '3.5343', numerator: 35343n, denominator: 100n },

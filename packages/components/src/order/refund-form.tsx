@@ -40,6 +40,7 @@ export interface RefundFormProps {
    * The store's unrounded line values (UnroundedRefundBasis, #2495): with it the lines are priced under the floor of their unrounded value
    * and the refund that returns the last unit takes what is left of what was paid; refundTaxOf gets the same basis. A basis priceRefund
    * refuses (an id not on the order, a malformed figure, a gross more than one minor unit per unit from the line's paid figure) refuses the form.
+   * Set the basis's refundedMinor when earlier refunds on the order were priced any other way; without it a refund of units worth under one minor unit can return 0.
    * Omit it and the form prices as before.
    */
   unroundedBasis?: UnroundedRefundBasis;
