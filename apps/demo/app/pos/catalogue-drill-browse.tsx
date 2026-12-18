@@ -1,6 +1,8 @@
 // v2 variable.jpg proof: a photo on each variant tile and a Categories › category › product crumb.
-// Also proves sale-wide.jpg chrome (header and footer on the page grey, bold poster name) and dimmed pills in the drill.
-import { View, useWindowDimensions } from 'react-native';
+// Also proves sale-wide.jpg chrome (header and footer on the page grey, bold poster name), dimmed pills
+// and the app's quick filter accessory dimmed and inert in the drill.
+import { useState } from 'react';
+import { Pressable, Text, View, useWindowDimensions } from 'react-native';
 import { Stack } from 'expo-router';
 import { Cart, Catalogue } from '@tallyui/components';
 import { woocommerceConnector, wooProductTraits } from '@tallyui/connector-woocommerce';
@@ -28,6 +30,16 @@ const products = [
     categories: [{ id: 16, name: 'Kitchen' }] },
 ];
 
+function QuickFilterPill() {
+  const [on, setOn] = useState(false);
+  return (
+    <Pressable testID="demo-quick-filter" role="button" aria-pressed={on} onPress={() => setOn((value) => !value)}
+      className={`min-h-11 flex-row items-center rounded-full border px-3 ${on ? 'border-primary/30 bg-primary/10' : 'border-border bg-card'}`}>
+      <Text className={`text-sm ${on ? 'text-primary' : 'text-foreground'}`}>Summer tees</Text>
+    </Pressable>
+  );
+}
+
 function Sale() {
   const sale = useSale(settings, { registerId: 'demo-register', cashierRef: 'demo-cashier', capabilities: { orderCreate: 5, lineTax: { none: true, classes: true } } });
   const phone = useWindowDimensions().width < 768;
@@ -36,6 +48,7 @@ function Sale() {
     <View className="flex-1">
       <Catalogue products={products} traits={traits} currency="EUR" lastSyncedAt={null} showCategoryNav categoryBrowse="tiles"
         showFilterBar filterChips={['inStock', 'featured', 'onSale']} tileLayout="poster"
+        filterBarAccessory={<QuickFilterPill />}
         variationsStyle="drill" onSelect={(entry) => sale.add(entry, traits)} cartLines={sale.order.lineItems} />
     </View>
     <View className={phone ? 'h-72 border-t border-border' : 'w-96 border-l border-border'}><Cart sale={sale} /></View>

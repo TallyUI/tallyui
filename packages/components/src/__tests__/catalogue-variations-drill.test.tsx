@@ -29,13 +29,13 @@ type Style = 'list' | 'popover' | 'drill';
 type CartLine = { productId: string; variantId?: string; quantity: number; custom?: true };
 function mount(props: { variationsStyle?: Style; pickAnyOptions?: boolean; products?: object[]; cartLines?: CartLine[];
   tileFields?: Partial<TileFields>; showFilterBar?: boolean; filterChips?: readonly ProductFilterChip[]; showViewToggle?: boolean;
-  filterChipIcon?: (chip: ProductFilterChip) => ReactElement | null } = {}) {
+  filterBarAccessory?: ReactNode; filterChipIcon?: (chip: ProductFilterChip) => ReactElement | null } = {}) {
   const onSelect = vi.fn();
   const products = props.products ?? [tee];
   const view = render(<Catalogue products={products} traits={wooProductTraits} currency="EUR" onSelect={onSelect}
     lastSyncedAt={null} variationsStyle={props.variationsStyle} pickAnyOptions={props.pickAnyOptions} cartLines={props.cartLines}
     tileFields={props.tileFields} showFilterBar={props.showFilterBar} filterChips={props.filterChips} showViewToggle={props.showViewToggle}
-    filterChipIcon={props.filterChipIcon} />, { wrapper });
+    filterBarAccessory={props.filterBarAccessory} filterChipIcon={props.filterChipIcon} />, { wrapper });
   return { onSelect, view };
 }
 const variants = (product: object) => wooProductTraits.getVariants!(product, { currency: 'EUR' });
@@ -85,6 +85,23 @@ it('VP2: a drill left open when the view switches to table puts the pills back a
   press('filter-chip-featured');
   expect(chip('featured').getAttribute('aria-pressed')).toBe('true');
 });
+
+it('VP3: drilled in, the filter bar accessory is dimmed; back out, it is live', () => {
+  mount({ variationsStyle: 'drill', showFilterBar: true, filterBarAccessory: <span data-testid="bar-accessory">Saved</span> });
+  expect(screen.queryByTestId('product-filter-bar-accessory')).toBeNull();
+  press('product-tile-Tee');
+  expect(screen.getByTestId('product-filter-bar-accessory').getAttribute('inert')).toBe('');
+  press('variations-parent-tile');
+  expect(screen.queryByTestId('product-filter-bar-accessory')).toBeNull();
+  expect(screen.getByTestId('bar-accessory')).toBeTruthy();
+}, 20_000);
+
+it('PT1: in the card layout the parent tile is stacked with its card face', () => {
+  mount({ variationsStyle: 'drill' });
+  press('product-tile-Tee');
+  expect(screen.getByTestId('variations-parent-tile-stack')).toBeTruthy();
+  expect(screen.queryByTestId('variations-parent-tile-face')).toBeNull();
+}, 20_000);
 
 it('D2: a variant tile shows its option chips in group order and its price', () => {
   mount({ variationsStyle: 'drill' });

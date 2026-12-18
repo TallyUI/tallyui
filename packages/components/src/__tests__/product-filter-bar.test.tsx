@@ -203,6 +203,31 @@ describe('level="variations"', () => {
     render(<ProductFilterBar value={DEFAULT_PRODUCT_FILTERS} onChange={vi.fn()} onTermPress={vi.fn()} termGroups={termGroups} />);
     for (const chip of screen.getAllByTestId(/^filter-chip-/)) expect(chip.getAttribute('aria-disabled')).not.toBe('true');
   });
+
+  it('A1: the accessory is wrapped dimmed and inert', () => {
+    render(<ProductFilterBar level="variations" value={DEFAULT_PRODUCT_FILTERS} onChange={vi.fn()}
+      accessory={<button data-testid="bar-accessory">Saved</button>} />);
+    const wrapper = screen.getByTestId('product-filter-bar-accessory');
+    expect(within(wrapper).getByTestId('bar-accessory')).toBeTruthy();
+    expect(wrapper.getAttribute('inert')).toBe('');
+    expect(wrapper.getAttribute('aria-disabled')).toBe('true');
+    expect(renderedClassName(wrapper)?.split(' ')).toContain('opacity-45');
+  });
+
+  it('A2: at products level the accessory has no wrapper', () => {
+    render(<ProductFilterBar value={DEFAULT_PRODUCT_FILTERS} onChange={vi.fn()}
+      accessory={<button data-testid="bar-accessory">Saved</button>} />);
+    expect(screen.queryByTestId('product-filter-bar-accessory')).toBeNull();
+    expect(screen.getByTestId('bar-accessory')).toBeTruthy();
+  });
+
+  it('A3: an empty accessory draws no wrapper in variations', () => {
+    for (const accessory of [false, null, '']) {
+      const { unmount } = render(<ProductFilterBar level="variations" value={DEFAULT_PRODUCT_FILTERS} onChange={vi.fn()} accessory={accessory} />);
+      expect(screen.queryByTestId('product-filter-bar-accessory')).toBeNull();
+      unmount();
+    }
+  });
 });
 
 describe('wrapping and chip icons', () => {
