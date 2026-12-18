@@ -4,6 +4,7 @@
  * the app passes the printers and wires every callback, and opens its own add/edit dialog from `onAdd` / `onEdit` and
  * shows the result of `onTest`. The setup report and docs link are optional (`onCopySetupReport`, `onOpenHelp`);
  * the app does the copying, the toast and opening the docs. Left out (a later row): the test-print toast.
+ * `variant="flat"` draws v2's ruled sections.
  */
 import { useState, type JSX } from 'react';
 import { View } from 'react-native';
@@ -52,6 +53,8 @@ export interface PrintingSettingsProps {
   onCopySetupReport?: (printer: PrinterProfile) => void;
   /** Adds "Having trouble?" under the printer list and "Open the printer guide" under the empty-state hint. Either link calls this to open the app's printer docs. */
   onOpenHelp?: () => void;
+  /** `card` (default) boxes each section in its own bordered card. `flat` draws v2's page: no box around a section, a rule between sections, and the rows start at the section title's left edge. Use it when the host already draws the page card. */
+  variant?: 'card' | 'flat';
   className?: string;
 }
 
@@ -82,17 +85,18 @@ function connectionLabel(printer: PrinterProfile, t: ReturnType<typeof useT>): s
 interface PrinterRowProps extends Pick<PrintingSettingsProps, 'onTest' | 'onEdit' | 'onSetDefault' | 'onCopySetupReport'> {
   printer: PrinterProfile;
   first: boolean;
+  flat: boolean;
   testing: boolean;
   onDelete: (printer: PrinterProfile) => void;
 }
 
-function PrinterRow({ printer, first, testing, onTest, onEdit, onSetDefault, onDelete, onCopySetupReport }: PrinterRowProps): JSX.Element {
+function PrinterRow({ printer, first, flat, testing, onTest, onEdit, onSetDefault, onDelete, onCopySetupReport }: PrinterRowProps): JSX.Element {
   const t = useT();
   const { id, name, isDefault, isBuiltIn } = printer;
   const canSetDefault = !isDefault && !isBuiltIn;
   const canDelete = !isBuiltIn;
   return (
-    <View testID={`printer-row-${id}`} className={cn('gap-3 px-4 py-3 sm:flex-row sm:items-center', !first && 'border-t border-border')}>
+    <View testID={`printer-row-${id}`} className={cn('gap-3 py-3 sm:flex-row sm:items-center', !flat && 'px-4', !first && 'border-t border-border')}>
       <View className="flex-1 gap-0.5">
         <View className="flex-row items-center gap-2">
           <Text className="text-sm font-medium text-foreground">{name}</Text>
@@ -159,10 +163,11 @@ const SECTIONS = [
 interface TemplateRowProps extends Pick<PrintingSettingsProps, 'printers' | 'onRoutingChange'> {
   template: RoutedTemplate;
   first: boolean;
+  flat: boolean;
   overrideId: string | undefined;
 }
 
-function TemplateRow({ template, first, printers, overrideId, onRoutingChange }: TemplateRowProps): JSX.Element {
+function TemplateRow({ template, first, flat, printers, overrideId, onRoutingChange }: TemplateRowProps): JSX.Element {
   const t = useT();
   const { id, title, engine, paper } = template;
   const autoLabel = t('printing_settings.auto_printer', {
@@ -176,7 +181,7 @@ function TemplateRow({ template, first, printers, overrideId, onRoutingChange }:
   // v2 shows a bare "Thermal"; an unset paper is 80mm because resolvePrinter/templateColumns and renderReceiptHtml treat it so.
   const typeLabel = engine === 'thermal' ? t('printing_settings.thermal', { paper: paper ?? '80mm' }) : 'HTML';
   return (
-    <View testID={`template-row-${id}`} className={cn('gap-3 px-4 py-3 sm:flex-row sm:items-center', !first && 'border-t border-border')}>
+    <View testID={`template-row-${id}`} className={cn('gap-3 py-3 sm:flex-row sm:items-center', !flat && 'px-4', !first && 'border-t border-border')}>
       <View className="flex-1 flex-row items-center gap-2">
         <Text className="min-w-0 flex-1 text-sm font-medium text-foreground">{title}</Text>
         <View testID={`template-row-${id}-type`} className="h-5 shrink-0 justify-center rounded bg-muted px-1.5">
@@ -207,12 +212,15 @@ function TemplateRow({ template, first, printers, overrideId, onRoutingChange }:
 export function PrintingSettings({
   printers, loading = false, testingIds = NO_TESTS, onTest, onEdit, onSetDefault, onDelete, onAdd,
   templates, routing = NO_ROUTING, onRoutingChange, onCopySetupReport, onOpenHelp, className,
+  variant = 'card',
 }: PrintingSettingsProps): JSX.Element {
   const t = useT();
   // The dialog is open while `pending` is set; `target` outlives it so the title keeps the name while it closes.
   const [pending, setPending] = useState<PrinterProfile>();
   const [target, setTarget] = useState<PrinterProfile>();
   const hasHardware = printers.some((printer) => !isPrintDialog(printer));
+  // v2 uses gap-1 for SettingsSection, py-3 for DeviceRow and py-2 for inline EmptyState.
+  const flat = variant === 'flat';
   const iconClass = hasHardware ? 'text-foreground' : 'text-primary-foreground';
   const askDelete = (printer: PrinterProfile) => {
     setTarget(printer);
@@ -220,18 +228,19 @@ export function PrintingSettings({
   };
 
   return (
-    <View className={cn('gap-6', className)}>
-      <SettingsGroup title={t('printing_settings.printers')} description={t('printing_settings.printers_description')}>
+    <View className={cn(flat ? 'gap-4' : 'gap-6', className)}>
+      <SettingsGroup variant={variant} testID="printing-printers" title={t('printing_settings.printers')} description={t('printing_settings.printers_description')}>
         {loading ? null : (
           <>
             {hasHardware ? printers.map((printer, index) => (
               <PrinterRow
                 key={printer.id} printer={printer} first={index === 0} testing={testingIds.has(printer.id)}
+                flat={flat}
                 onTest={onTest} onEdit={onEdit} onSetDefault={onSetDefault} onDelete={askDelete}
                 onCopySetupReport={onCopySetupReport}
               />
             )) : (
-              <View testID="printers-empty-state" className="gap-1 px-4 py-6">
+              <View testID="printers-empty-state" className={flat ? 'gap-1 py-6' : 'gap-1 px-4 py-6'}>
                 <View testID="printers-empty-icon" aria-hidden className="items-center pb-1 text-muted-foreground">
                   <PrinterIcon size={28} className="text-muted-foreground" />
                 </View>
@@ -249,7 +258,7 @@ export function PrintingSettings({
                 )}
               </View>
             )}
-            <View className="p-4">
+            <View className={flat ? 'pt-1' : 'p-4'}>
               {/* Primary until a hardware printer exists, as in v2. */}
               <Button testID="printing-add-printer-button" variant={hasHardware ? 'outline' : 'default'} size="sm" className="self-start" onPress={onAdd}>
                 <View testID="printing-add-printer-icon" aria-hidden className={iconClass}>
@@ -259,7 +268,7 @@ export function PrintingSettings({
               </Button>
             </View>
             {onOpenHelp ? (
-              <View className="px-4 pb-4">
+              <View className={flat ? undefined : 'px-4 pb-4'}>
                 <Button testID="printing-having-trouble" variant="link" size="sm" role="link" className="h-11 self-start gap-1 px-0"
                   onPress={onOpenHelp}>
                   <Text className="text-xs">{t('printing_settings.having_trouble')}</Text>
@@ -273,12 +282,16 @@ export function PrintingSettings({
       {templates && !loading && SECTIONS.map(({ kind, titleKey }) => {
         const rows = templates.filter((template) => template.kind === kind);
         return (
-          <SettingsGroup key={kind} title={t(titleKey)} description={t('printing_settings.templates_description')}>
+          <SettingsGroup key={kind} title={t(titleKey)} description={t('printing_settings.templates_description')}
+            variant={variant} testID={`printing-templates-${kind}`} className={flat ? 'border-t border-border pt-4' : undefined}>
             {rows.length > 0 ? rows.map((template, index) => (
               <TemplateRow key={template.id} template={template} first={index === 0} printers={printers}
+                flat={flat}
                 overrideId={routing[template.id]} onRoutingChange={onRoutingChange} />
             )) : (
-              <Text testID={`templates-empty-${kind}`} className="px-4 py-3 text-sm text-muted-foreground">{t('printing_settings.no_templates')}</Text>
+              <Text testID={`templates-empty-${kind}`} className={flat ? 'py-2 text-sm text-muted-foreground' : 'px-4 py-3 text-sm text-muted-foreground'}>
+                {t('printing_settings.no_templates')}
+              </Text>
             )}
           </SettingsGroup>
         );

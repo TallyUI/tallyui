@@ -38,6 +38,8 @@ With only the Print Dialog, the empty state shows a printer icon above "No print
 
 With `templates`, three routing sections follow the Printers section: Receipt Templates, Report templates and Closure templates, each listing the templates of that `kind` in the order given ("No active templates found." when it has none). Each row shows the template's title, a type chip (`Thermal 58mm` or `Thermal 80mm` for a thermal template, an unset paper counting as 80mm, and `HTML` otherwise) and a printer select. Its first choice is Auto, labelled with the printer `resolvePrinter` picks for the template (`Auto — Front counter`), or `Auto — Print Dialog` when it picks none; then every printer by name. When `routing` names a printer that no longer exists, the select shows "Unavailable printer" until another choice is made. Choosing a printer calls `onRoutingChange(templateId, printerId)`; choosing Auto calls `onRoutingChange(templateId, null)`. With `templates`, the delete dialog adds "Receipts routed to it print with Auto instead."
 
+When the host already draws the page card, use `variant="flat"` to remove the section boxes, separate sections with a rule and align rows with the left edge of each title.
+
 ## Props
 
 | Prop | Type | Default | Description |
@@ -55,4 +57,5 @@ With `templates`, three routing sections follow the Printers section: Receipt Te
 | `onRoutingChange` | `(templateId: string, printerId: string \| null) => void` | --- | A template's printer chosen; `null` is Auto |
 | `onCopySetupReport` | `(printer: PrinterProfile) => void` | --- | Adds "Copy setup report", first in each row's menu, and shows the menu for every row; the app copies the report and shows any toast |
 | `onOpenHelp` | `() => void` | --- | Draws "Having trouble?" under the printer list and "Open the printer guide" in the empty state. Pressing either link calls this so the app can open its docs. Absent: no links |
+| `variant` | `'card' \| 'flat'` | `'card'` | `flat` draws no box around each section and a rule between sections, with rows at the title's edge, for a host that already draws the page card |
 | `className` | `string` | --- | Override container styles |
