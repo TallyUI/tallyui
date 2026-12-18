@@ -38,6 +38,8 @@ export { TrashIcon } from './icon/trash-icon';
 export { AlertTriangleIcon } from './icon/alert-triangle-icon';
 export { AlertCircleIcon } from './icon/alert-circle-icon';
 export { InfoCircleIcon } from './icon/info-circle-icon';
+export { UserStarIcon } from './icon/user-star-icon';
+export { ShoppingCartCheckIcon } from './icon/shopping-cart-check-icon';
 export { Loader, loaderVariants, type LoaderProps } from './loader';
 export { Skeleton, skeletonCount, SKELETON_MAX_ROWS, type SkeletonProps } from './skeleton';
 export { Badge, badgeVariants, badgeTextVariants, type BadgeProps } from './badge';

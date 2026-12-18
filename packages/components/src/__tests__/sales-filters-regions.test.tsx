@@ -130,6 +130,13 @@ describe('SalesFiltersBar v2 look (REPORT-FILTER-PILLS)', () => {
     }
   });
 
+  it('keeps the 44px hit area (min-h-11) on the period trigger and every pill', () => {
+    setup();
+    for (const id of ['sales-filter-period', 'sales-filter-status', 'sales-filter-cashier', 'sales-filter-register']) {
+      expect(classes(get(id))).toContain('min-h-11');
+    }
+  });
+
   it('draws the period trigger borderless, the preset bold and the range muted, with a chevron', () => {
     setup();
     const period = get('sales-filter-period');
@@ -140,8 +147,8 @@ describe('SalesFiltersBar v2 look (REPORT-FILTER-PILLS)', () => {
     expect(classes(preset)).toContain('text-foreground');
     expect(preset.textContent).toBe('Today');
     expect(classes(range)).toContain('text-muted-foreground');
-    expect(range.textContent).toBe(' · 11 Nov');
+    expect(range.textContent).toBe(' · Wed 11 Nov');
     expect(get('sales-filter-period-chevron')).toBeTruthy();
-    expect(period.textContent).toBe('Today · 11 Nov');
+    expect(period.textContent).toBe('Today · Wed 11 Nov');
   });
 });
