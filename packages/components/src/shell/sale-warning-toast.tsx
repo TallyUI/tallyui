@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Platform, View } from 'react-native';
 import type { SaleWarning } from '@tallyui/pos';
 import { useT } from '../i18n';
+import { AlertTriangleIcon } from '../ui/icon/alert-triangle-icon';
 import { Toast, ToastClose, ToastTitle } from '../ui/toast';
 
 // TallyUI's choice, matching AddedToCartToast: v2's sonner default duration was not read. A new warning restarts it.
@@ -43,15 +44,22 @@ export function SaleWarningToast({ warning, testID = 'sale-warning-toast' }: Sal
   }, [title]);
 
   if (title === null) return null;
-  // top-24, not AddedToCartToast's top-4: v2 raises both toasts on the same tap and its sonner Toaster stacks them. A one-line toast is 67.5 px (p-6 plus border), so the top-4 slot ends at 83.5 px and top-24 (96 px) clears it.
+  // top-24, not AddedToCartToast's top-4: v2 raises both toasts on the same tap and its sonner Toaster stacks them.
+  // AddedToCartToast's one-line height stays 67.5 px (the shared Toast's p-6 plus border), so top-24 (96 px) still clears it. This toast's compact padding does not move the slot.
   // TallyUI's toasts are host-placed, so this one takes its own slot below the add toast and never covers it.
   return (
     <View pointerEvents="box-none" className="absolute inset-x-0 top-24 z-50 items-center px-4">
       {/* role=alert with polite: a web live region inserted with its text is often not announced; the role makes it announce, polite keeps it from interrupting (differs from AddedToCartToast on purpose). */}
-      <Toast testID={testID} accessibilityLiveRegion="polite" accessibilityRole="alert" className="max-w-sm border-warning">
-        <View aria-hidden className="absolute inset-0 bg-warning/15" />
+      <Toast
+        testID={testID}
+        accessibilityLiveRegion="polite"
+        accessibilityRole="alert"
+        // v2's type: 'warning' toast in screens/v2/offline.jpg supplies the amber card, glyph and ink, as in ConnectivityToast.
+        className="max-w-sm gap-3 p-4 pr-8 border-warning/45 bg-warning-bg"
+      >
+        <AlertTriangleIcon size={20} className="text-warning-text" />
         <View className="flex-1 gap-1">
-          <ToastTitle>{title}</ToastTitle>
+          <ToastTitle className="text-warning-text">{title}</ToastTitle>
         </View>
         <ToastClose accessibilityLabel={t('common.close')} onPress={() => setShown(null)} />
       </Toast>
