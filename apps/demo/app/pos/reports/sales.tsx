@@ -2,7 +2,7 @@ import { useMemo, useRef, useState } from 'react';
 import { Platform, ScrollView, Text, useWindowDimensions, View } from 'react-native';
 import { Stack, router } from 'expo-router';
 import { Button, IconButton, PrinterIcon, ReceiptSheet, SalesCardPanel, SalesRoom, Text as ButtonText, type ReceiptSheetTemplate, type SalesFilters, type SalesPanelId } from '@tallyui/components';
-import { DEFAULT_REPORT_TEMPLATE, buildReportDocument, comparisonRange, createClosureContext, createSystemPrintTransport, daysOf, inRange, presetRange, renderLogiclessTemplate, salesFigures, toPrintError, type ReportOrder, type ReportRefund, type ReportTable, type SalesFigures } from '@tallyui/pos';
+import { DEFAULT_REPORT_TEMPLATE, buildReportDocument, comparisonRange, createClosureContext, createSystemPrintTransport, daysOf, inRange, presetRange, renderLogiclessTemplate, salesFigures, salesSummaryTable, toPrintError, type ReportOrder, type ReportRefund, type ReportTable } from '@tallyui/pos';
 
 // The demo passes no printHtml, so native printing rejects as unavailable and the sheet shows the error.
 const PRINT = createSystemPrintTransport();
@@ -52,40 +52,6 @@ const PANEL_TITLES: Record<SalesPanelId, string> = {
 const REPORT_TEMPLATES: ReceiptSheetTemplate[] = [{ id: 'report', title: 'Report' }];
 const REGISTERS = [{ value: 'r1', label: 'Front counter' }, { value: 'r2', label: 'Window' }];
 const cashierName = (id: string) => ({ u1: 'Aroha', u2: 'Sam' } as Record<string, string>)[id];
-
-function summaryTable(figures: SalesFigures): ReportTable {
-  const { totals, payments, taxes } = figures;
-  const dated = totals.refundBasis === 'dated';
-  const refunded = dated ? totals.refundsMinor : totals.embeddedRefundsMinor;
-  // The demo's currency is NZD, which has two decimals.
-  const row = (key: string, label: string, count: number | '', minor: number | '') => ({
-    key, cells: [label, String(count), minor === '' ? '' : NZD.format(minor / 100)],
-    raw: [label, count, minor === '' ? '' : minor / 100],
-  });
-  const total = (label: string, minor: number) => ({
-    total: [label, '', NZD.format(minor / 100)], totalRaw: [label, '', minor / 100],
-  });
-  const sales = total('Total sales', totals.grossMinor);
-  return {
-    head: ['', 'Count', 'Amount'], keys: ['label', 'count', 'amount'],
-    types: ['text', 'number', 'money'], align: ['left', 'right', 'right'], rows: [], ...sales,
-    groups: [
-      { key: 'sales', label: 'Sales', ...sales, rows: [
-        row('orders', 'Orders', totals.orderCount, ''),
-        row('net', 'Net sales', '', totals.netMinor),
-        row('tax', 'Tax', '', totals.taxMinor),
-        ...(refunded > 0 ? [row('refunded', 'Refunded', dated ? figures.refunds.count : '', -refunded)] : []),
-        row('discounts', 'Discounts', '', totals.discountMinor),
-      ] },
-      { key: 'payments', label: 'Payment methods', ...total('Taken', payments.takenMinor),
-        // Match the Payments card's fallback (components reports/cards.tsx paymentLabel).
-        rows: payments.rows.map(({ method, label, orders, amountMinor }) =>
-          row(method, label || (method === 'unpaid' ? 'Unpaid' : method === 'unknown' ? 'Unknown' : method), orders, amountMinor)) },
-      ...(taxes.length ? [{ key: 'taxes', label: 'Taxes', ...total('Tax collected', taxes.reduce((sum, tax) => sum + tax.taxMinor, 0)),
-        rows: taxes.map(({ key, label, taxMinor }) => row(key, label || 'Tax', '', taxMinor)) }] : []),
-    ],
-  };
-}
 
 export default function SalesRoomScreen() {
   const wide = useWindowDimensions().width >= WIDE_MIN_WIDTH;
@@ -138,7 +104,7 @@ export default function SalesRoomScreen() {
     setReportPrinted(false);
     setReportError(undefined);
   }
-  const printSummary = () => openReport(summaryTable(figures), 'sales-summary', 'Sales summary', 'Print summary');
+  const printSummary = () => openReport(salesSummaryTable(figures, { currency: 'NZD', formatMoney: (minor) => NZD.format(minor / 100) }), 'sales-summary', 'Sales summary', 'Print summary');
 
   return (
     <>

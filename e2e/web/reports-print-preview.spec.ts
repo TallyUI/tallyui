@@ -38,7 +38,7 @@ test.describe('Sales room print preview', () => {
     await expect(preview.locator('h1')).toHaveText('Sales summary');
     await expect(preview.getByText('Total sales').first()).toBeVisible();
     await expect(preview.getByText('Payment methods')).toBeVisible();
-    await expect(preview.getByText('card', { exact: true }).first()).toBeVisible();
+    await expect(preview.getByText('Card', { exact: true }).first()).toBeVisible();
 
     await observePrintFrames(page);
     await printButton.click();
