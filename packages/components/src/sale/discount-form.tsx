@@ -137,7 +137,7 @@ function CouponTab({ coupons, currency, onApplyCoupon, onClose, onNewCoupon, new
   </>;
 }
 
-/** `onApply` returns a refusal to show inline (the capability gate), or null once applied. `layout="dialog"`: v2's Add Discount body. */
+/** `onApply` returns a refusal to show inline (the capability gate), or null once applied. `layout="dialog"`: v2's Add Discount body, unnamed: the host's DialogTitle names it (as ChargeForm's). */
 export function DiscountForm({ title, currency, onApply, onClose, layout = 'inline', autoFocus, onApplyCoupon, coupons = [], onNewCoupon, newCouponDisabledReason }: {
   title?: string; currency: string; onApply: (discount: Discount) => string | null; onClose: () => void; layout?: 'inline' | 'dialog';
   /** Focus the amount field when the form mounts, and again when the Quick discount tab is shown (v2's Alt+D lands in the amount).
@@ -158,6 +158,7 @@ export function DiscountForm({ title, currency, onApply, onClose, layout = 'inli
   useShortcutBlock(true); // #1545 ruling (a): an inline form silences chords while open (it is mounted only while open)
   const t = useT();
   const dialog = layout === 'dialog';
+  const name = dialog ? {} : { role: 'group' as const, accessibilityLabel: title ?? t('common.discount') };
   // The dialog body fills a sheet's height so its footer (mt-auto) sits at the bottom; no bottom padding past the sheet's own.
   const root = dialog ? 'flex-1 gap-2' : 'gap-2 px-3 py-2';
   const [kind, setKind] = useState<'quick' | 'coupon'>('quick'); // v2 add-discount-sheet.tsx:14 opens on Quick discount.
@@ -188,10 +189,10 @@ export function DiscountForm({ title, currency, onApply, onClose, layout = 'inli
     {(['quick', 'coupon'] as const).map((id) => <ToggleGroupItem key={id} value={id} testID={`add-discount-kind-${id}`}>
       <UIText className="text-base">{id === 'quick' ? t('pos_cart.quick_discount') : t('common.coupon')}</UIText></ToggleGroupItem>)}
   </ToggleGroup> : null;
-  if (tabs && onApplyCoupon && kind === 'coupon') return <View role="group" accessibilityLabel={title ?? t('common.discount')} className={root}>
+  if (tabs && onApplyCoupon && kind === 'coupon') return <View testID="discount-form" {...name} className={root}>
     {tabs}<CouponTab coupons={coupons} currency={currency} onApplyCoupon={onApplyCoupon} onClose={onClose}
       onNewCoupon={onNewCoupon} newCouponDisabledReason={newCouponDisabledReason} /></View>;
-  return <View role="group" accessibilityLabel={title ?? t('common.discount')} className={root}>
+  return <View testID="discount-form" {...name} className={root}>
     {tabs}
     {title === undefined || dialog ? null : <Text className="font-semibold text-foreground">{title}</Text>}
     {dialog ? <View className="flex-row items-center gap-3">

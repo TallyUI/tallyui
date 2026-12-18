@@ -61,11 +61,11 @@ describe('DiscountForm', () => {
   it('(L1) only the inline body supplies its own side padding', () => {
     const props = { currency: 'EUR', onApply: vi.fn(), onClose: vi.fn() };
     const dialog = render(<DiscountForm layout="dialog" {...props} />);
-    expect(classes(screen.getByRole('group'))).toContain('flex-1');
-    expect(classes(screen.getByRole('group'))).not.toContain('px-3');
+    expect(classes(screen.getByTestId('discount-form'))).toContain('flex-1');
+    expect(classes(screen.getByTestId('discount-form'))).not.toContain('px-3');
     dialog.unmount();
     render(<DiscountForm {...props} />);
-    expect(classes(screen.getByRole('group'))).toContain('px-3');
+    expect(classes(screen.getByTestId('discount-form'))).toContain('px-3');
   });
 
   it('(K4) only the dialog has an Amount key column and a card-colored field', () => {
@@ -122,13 +122,32 @@ describe('DiscountForm', () => {
     expect(onApply).not.toHaveBeenCalled();
   });
 
-  it('dialog layout: no heading, the field before Percent/Amount, starts at Amount', () => {
+  it('dialog layout: no heading and no group name, the field before Percent/Amount, starts at Amount', () => {
     render(<DiscountForm layout="dialog" title="Order discount" currency="EUR" onApply={vi.fn()} onClose={vi.fn()} />);
     expect(screen.queryByText('Order discount')).toBeNull();
-    expect(screen.getByRole('group', { name: 'Order discount' })).toBeTruthy();
+    expect(screen.queryByRole('group', { name: 'Order discount' })).toBeNull();
     const order = screen.getByTestId('discount-amount-input').compareDocumentPosition(screen.getByTestId('discount-percent-switch'));
     expect(order & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Amount' }).getAttribute('aria-selected')).toBe('true');
+  });
+
+  it('(G1) dialog: neither tab names a group of its own', () => {
+    render(<><DiscountForm layout="dialog" title="Order discount" currency="EUR" onApply={vi.fn()} onClose={vi.fn()}
+      onApplyCoupon={vi.fn()} coupons={[{ code: 'SAVE10' }]} /><PortalHost /></>);
+    expect(screen.queryByRole('group', { name: 'Order discount' })).toBeNull();
+    expect(screen.queryByRole('group', { name: 'Discount' })).toBeNull();
+    fireEvent.click(screen.getByTestId('add-discount-kind-coupon'));
+    expect(screen.getByTestId('add-coupon-combobox')).toBeTruthy();
+    expect(screen.queryByRole('group', { name: 'Order discount' })).toBeNull();
+    expect(screen.queryByRole('group', { name: 'Discount' })).toBeNull();
+    expect(screen.getByTestId('discount-form').getAttribute('role')).toBeNull();
+  });
+
+  it('(G2) inline: the group keeps its title as its name and shows it as a heading', () => {
+    render(<DiscountForm title="Order discount" currency="EUR" onApply={vi.fn()} onClose={vi.fn()} />);
+    expect(screen.getByRole('group', { name: 'Order discount' })).toBeTruthy();
+    expect(screen.getByText('Order discount')).toBeTruthy();
+    expect(screen.getByTestId('discount-form').getAttribute('role')).toBe('group');
   });
 
   it('dialog layout: Add discount applies a fixed entry and closes', () => {
