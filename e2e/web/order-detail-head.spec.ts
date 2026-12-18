@@ -14,18 +14,21 @@ test.afterEach(() => {
   expect(errors).toEqual([]);
 });
 
-test('(h1) the status sits alone under the number, at the left, as v2', async ({ page }) => {
-  const head = page.getByTestId('order-detail-head');
-  await expect(head).toBeVisible();
-  const number = head.getByText('Order #35895', { exact: true });
+test('(h1) the number is the title above the tabs, and the status sits alone under the tabs at the left, as v2', async ({ page }) => {
+  const title = page.getByTestId('record-tabs-title');
+  await expect(title).toBeVisible();
+  await expect(title).toHaveText('Order #35895');
+  await expect(page.getByTestId('order-detail-head')).toBeVisible();
+  await expect(page.getByTestId('order-detail-head').getByText('Order #35895', { exact: true })).toHaveCount(0);
   const status = page.getByTestId('order-detail-status');
-  await expect(number).toBeVisible();
   await expect(status).toBeVisible();
-  const numberBox = (await number.boundingBox())!;
+  const titleBox = (await title.boundingBox())!;
+  const tablistBox = (await page.getByTestId('record-tabs').getByRole('tablist').boundingBox())!;
   const statusBox = (await status.boundingBox())!;
   const metaBox = (await page.getByTestId('order-detail-meta').boundingBox())!;
-  expect(statusBox.y).toBeGreaterThanOrEqual(numberBox.y + numberBox.height - 1);
-  expect(Math.abs(statusBox.x - numberBox.x)).toBeLessThanOrEqual(2);
+  expect(titleBox.y + titleBox.height).toBeLessThanOrEqual(tablistBox.y + 1);
+  expect(statusBox.y).toBeGreaterThanOrEqual(tablistBox.y + tablistBox.height - 1);
+  expect(Math.abs(statusBox.x - titleBox.x)).toBeLessThanOrEqual(2);
   expect(metaBox.y).toBeGreaterThan(statusBox.y + statusBox.height - 1);
 });
 
@@ -50,6 +53,21 @@ test('(h3) the meta names the cashier who rang it up, not the customer, as v2', 
   await expect(page.getByTestId('record-tabs-panel-json')).toContainText('"customer": null');
   await page.getByRole('tab', { name: 'View' }).click();
   await expect(meta).toHaveText('Today · 14:30 · US Store · Brenda Walsh');
+});
+
+test('(h4) the title and its close button stay above the tabs on JSON, and the close button leaves the screen', async ({ page }) => {
+  await page.getByRole('tab', { name: 'JSON' }).click();
+  const title = page.getByTestId('record-tabs-title');
+  const close = page.getByTestId('record-tabs-close');
+  await expect(title).toBeVisible();
+  await expect(title).toHaveText('Order #35895');
+  await expect(close).toBeVisible();
+  await expect(close).toHaveAccessibleName('Close');
+  const titleBox = (await title.boundingBox())!;
+  const closeBox = (await close.boundingBox())!;
+  expect(closeBox.x + closeBox.width).toBeGreaterThan(titleBox.x + titleBox.width);
+  await close.click();
+  await expect(page).toHaveURL(/\/pos\/?$/);
 });
 
 test('(shots) the head, light and dark', async ({ page }) => {
