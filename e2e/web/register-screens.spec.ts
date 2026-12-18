@@ -119,6 +119,32 @@ for (const size of sizes) {
       await shoot(page, 'picker-unreachable', size.label);
     });
 
+    test('RegisterPicker centres the unreachable gate card in its column', async ({ page }) => {
+      await page.goto('/pos/register/picker?state=unreachable');
+      const gate = page.getByTestId('register-picker-unreachable');
+      await expect(gate).toBeVisible();
+      const picker = await page.getByTestId('register-picker').boundingBox();
+      const card = await gate.boundingBox();
+      expect(picker).not.toBeNull();
+      expect(card).not.toBeNull();
+      const pickerCentre = picker!.y + picker!.height / 2;
+      const cardCentre = card!.y + card!.height / 2;
+      expect(Math.abs(cardCentre - pickerCentre), `Gate card centre ${cardCentre}, picker centre ${pickerCentre}`).toBeLessThanOrEqual(2);
+    });
+
+    test('RegisterPicker centres the no-registers empty state in its column', async ({ page }) => {
+      await page.goto('/pos/register/picker?state=empty');
+      const empty = page.getByTestId('register-picker-empty');
+      await expect(empty).toBeVisible();
+      const picker = await page.getByTestId('register-picker').boundingBox();
+      const card = await empty.boundingBox();
+      expect(picker).not.toBeNull();
+      expect(card).not.toBeNull();
+      const pickerCentre = picker!.y + picker!.height / 2;
+      const cardCentre = card!.y + card!.height / 2;
+      expect(Math.abs(cardCentre - pickerCentre), `Empty state centre ${cardCentre}, picker centre ${pickerCentre}`).toBeLessThanOrEqual(2);
+    });
+
     test('OpenRegisterCard prefills the last count and opens', async ({ page }) => {
       await page.goto('/pos/register/open');
       await expect(page.getByTestId('open-register-card')).toBeVisible();
