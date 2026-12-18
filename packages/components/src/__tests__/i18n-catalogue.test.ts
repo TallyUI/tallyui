@@ -7,8 +7,11 @@ import catalogue from '../i18n/locales/en/components.json';
 
 // ADR-102 points 6 and 7: a key missing from the English catalogue fails the build, so a cashier never sees a raw key.
 const src = fileURLToPath(new URL('../', import.meta.url));
+// Demo screens also call t() with catalogue keys (#2532).
+const demo = fileURLToPath(new URL('../../../../apps/demo/app/', import.meta.url));
 const keys = new Set(Object.keys(catalogue));
 const values = catalogue as Record<string, string>;
+const isKey = (literal: string) => keys.has(literal) || keys.has(`${literal}_one`) || keys.has(`${literal}_other`);
 
 // Key-shaped literals in the source that are ids, not translation keys.
 const NOT_KEYS = new Set([
@@ -49,12 +52,12 @@ function sourceFiles(directory: string): string[] {
   });
 }
 
-function matches(pattern: RegExp, group: number): { value: string; where: string }[] {
-  return sourceFiles(src).flatMap((path) => {
+function matches(pattern: RegExp, group: number, root = src): { value: string; where: string }[] {
+  return sourceFiles(root).flatMap((path) => {
     const text = readFileSync(path, 'utf8');
     return [...text.matchAll(pattern)].map((match) => ({
       value: match[group] ?? '',
-      where: `${relative(src, path)}:${text.slice(0, match.index).split('\n').length}`,
+      where: `${relative(root, path)}:${text.slice(0, match.index).split('\n').length}`,
     }));
   });
 }
@@ -62,7 +65,6 @@ function matches(pattern: RegExp, group: number): { value: string; where: string
 describe('English catalogue', () => {
   it('every key-shaped literal in the component source is a catalogue key or a named id', () => {
     const found = matches(/(['"])([a-z][a-z0-9_]*(?:\.[a-z0-9_]+)+)\1/g, 2);
-    const isKey = (literal: string) => keys.has(literal) || keys.has(`${literal}_one`) || keys.has(`${literal}_other`);
     const failures = found
       .filter(({ value }) => !isKey(value) && !NOT_KEYS.has(value))
       .map(({ value, where }) => `${value} (${where})`);
@@ -71,6 +73,19 @@ describe('English catalogue', () => {
     const seen = new Set(found.map(({ value }) => value));
     expect([...NOT_KEYS].filter((id) => !seen.has(id))).toEqual([]);
     expect([...NOT_KEYS].filter((id) => isKey(id))).toEqual([]);
+  });
+
+  it('every t() key in the demo app is a catalogue key', () => {
+    const found = matches(/\bt\(\s*(['"])([^'"]+)\1/g, 2, demo);
+    expect(found.length).toBeGreaterThan(0);
+    const failures = found
+      .filter(({ value }) => !isKey(value))
+      .map(({ value, where }) => `${value} (apps/demo/app/${where})`);
+    expect(failures).toEqual([]);
+
+    // We can't check demo template literals, so write each key as a quoted string.
+    const templates = matches(/\bt\(\s*`([^`]*)`/g, 1, demo);
+    expect(templates.map(({ value, where }) => `${value} (${where})`)).toEqual([]);
   });
 
   it('template-literal t() keys expand only to catalogue keys', () => {
