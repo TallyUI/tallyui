@@ -103,4 +103,48 @@ test.describe('CashierSheet demo wiring', () => {
     await page.getByTestId('cashier-sheet-x').click();
     await expect(page.getByTestId('cashier-sheet')).toBeHidden();
   });
+
+  test.describe('1280×800 insets', () => {
+    test.use({ viewport: { width: 1280, height: 800 } });
+    test('E-e: content 16 px in, ✕ in the corner, full-width rules, 44 px actions, neutral Sign out label', async ({ page }) => {
+      await page.waitForTimeout(500);
+      const { s, avatar, x, foot, footer, signOut, close, label, signOutColor, closeColor } = await page.evaluate(() => {
+        const sheet = document.querySelector('[data-testid="cashier-sheet"]')!;
+        const part = (id: string) => sheet.querySelector(`[data-testid="cashier-sheet-${id}"]`)!;
+        const box = (element: Element) => {
+          const { x, y, width, height } = element.getBoundingClientRect();
+          return { x, y, width, height };
+        };
+        const leaf = (element: Element, text: string) => Array.from(element.querySelectorAll('*')).find(
+          child => child.childElementCount === 0 && child.textContent === text,
+        )!;
+        const signOut = part('sign-out');
+        const close = part('close');
+        return {
+          s: box(sheet), avatar: box(part('avatar')), x: box(part('x')),
+          foot: box(part('foot')), footer: box(signOut.parentElement!),
+          signOut: box(signOut), close: box(close), label: box(leaf(part('store'), 'Store')),
+          signOutColor: getComputedStyle(leaf(signOut, 'Sign out')).color,
+          closeColor: getComputedStyle(leaf(close, 'Close')).color,
+        };
+      });
+      const right = (b: typeof s) => s.x + s.width - (b.x + b.width);
+      expect(Math.abs(avatar.x - s.x - 16)).toBeLessThanOrEqual(2);
+      expect(right(x)).toBeLessThanOrEqual(8);
+      expect(x.y - s.y).toBeLessThanOrEqual(8);
+      expect(Math.abs(x.height - 44)).toBeLessThanOrEqual(1);
+      for (const b of [foot, footer]) {
+        expect(Math.abs(b.x - s.x)).toBeLessThanOrEqual(1);
+        expect(Math.abs(b.width - s.width)).toBeLessThanOrEqual(1);
+      }
+      expect(Math.abs(footer.y - (foot.y + foot.height))).toBeLessThanOrEqual(1);
+      expect(Math.abs(signOut.height - 44)).toBeLessThanOrEqual(1);
+      expect(Math.abs(close.height - 44)).toBeLessThanOrEqual(1);
+      expect(Math.abs(signOut.x - s.x - 16)).toBeLessThanOrEqual(2);
+      expect(Math.abs(right(close) - 16)).toBeLessThanOrEqual(2);
+      expect(Math.abs(s.y + s.height - (signOut.y + signOut.height) - 16)).toBeLessThanOrEqual(2);
+      expect(Math.abs(label.x - s.x - 16)).toBeLessThanOrEqual(2);
+      expect(signOutColor).toBe(closeColor);
+    });
+  });
 });
