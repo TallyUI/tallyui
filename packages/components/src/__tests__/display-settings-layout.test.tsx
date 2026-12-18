@@ -38,7 +38,9 @@ it('keeps each section in its own card by default', () => {
   expect(screen.getByRole('radiogroup', { name: 'Theme' }).getAttribute('data-class')?.split(' ')).toContain('p-3');
   expect(screen.getByTestId('settings-scale-box').getAttribute('data-class')?.split(' ')).toContain('p-3');
   expect(classesOf(screen.getByRole('radiogroup', { name: 'Theme' }))).not.toContain('pt-5');
+  expect(classesOf(screen.getByRole('radiogroup', { name: 'Theme' }))).not.toContain('pt-8');
   expect(classesOf(screen.getByTestId('settings-scale-box'))).not.toContain('pt-5');
+  expect(classesOf(screen.getByTestId('settings-scale-box'))).not.toContain('pb-1');
   for (const name of ['Fonts', 'Icons']) {
     expect(classesOf(screen.getByRole('radiogroup', { name }))).not.toContain('pt-2');
   }
@@ -70,13 +72,19 @@ it("flat draws v2's ruled sections with no side padding", () => {
     expect(classes).toContain('pt-4');
     expect(classes).not.toContain('pt-2');
   }
-  for (const control of [screen.getByRole('radiogroup', { name: 'Theme' }), screen.getByTestId('settings-scale-box')]) {
-    const classes = control.getAttribute('data-class')?.split(' ');
-    expect(classes).toContain('pt-5');
-    expect(classes).toContain('pb-3');
-    expect(classes).not.toContain('py-3');
-    expect(classes).not.toContain('p-3');
-  }
+  const theme = classesOf(screen.getByRole('radiogroup', { name: 'Theme' }));
+  expect(theme).toContain('pt-8');
+  expect(theme).not.toContain('pt-5');
+  expect(theme).not.toContain('pb-3');
+  expect(theme).not.toContain('pb-1');
+  expect(theme).not.toContain('py-3');
+  expect(theme).not.toContain('p-3');
+  const scale = classesOf(screen.getByTestId('settings-scale-box'));
+  expect(scale).toContain('pt-5');
+  expect(scale).toContain('pb-1');
+  expect(scale).not.toContain('pb-3');
+  expect(scale).not.toContain('py-3');
+  expect(scale).not.toContain('p-3');
   for (const name of ['Fonts', 'Icons']) {
     expect(classesOf(screen.getByRole('radiogroup', { name }))).toContain('pt-2');
   }

@@ -62,7 +62,7 @@ for (const { name, query, padding } of VARIANTS) {
 test.describe('flat at 1280x800 spacing', () => {
   test.use({ viewport: WIDE });
 
-  test('flat: the first title sits 16 px under the card header and each rule 16 px above its title', async ({ page }) => {
+  test('flat: v2 spacing under the card header, the status line, the theme cards and the Scale control', async ({ page }) => {
     await open(page, '');
     const header = await box(page, page.getByTestId('settings-card').locator('xpath=./*[1]'));
     const title = await box(page, page.getByTestId('display-settings-theme').getByText('Theme', { exact: true }));
@@ -73,7 +73,10 @@ test.describe('flat at 1280x800 spacing', () => {
     const status = await box(page, page.getByText('Following system theme', { exact: true }));
     const system = await box(page, page.getByTestId('settings-theme-system'));
     const gap = system.y - (status.y + status.height);
-    expect(gap).toBeGreaterThanOrEqual(24);
-    expect(gap).toBeLessThanOrEqual(34);
+    expect(Math.abs(gap - 36), 'status line to theme cards').toBeLessThanOrEqual(1);
+    expect(Math.abs(scale.y - (system.y + system.height) - 16), 'theme cards to Scale rule').toBeLessThanOrEqual(1);
+    const control = await box(page, page.getByRole('group', { name: 'Scale' }));
+    const fonts = await box(page, page.getByTestId('display-settings-fonts'));
+    expect(Math.abs(fonts.y - (control.y + control.height) - 20), 'Scale control to Fonts rule').toBeLessThanOrEqual(1);
   });
 });
