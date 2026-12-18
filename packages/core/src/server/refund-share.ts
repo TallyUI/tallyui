@@ -13,6 +13,7 @@ export type RefundableOrderLine = Pick<StoreOrderLine, 'id' | 'quantity' | 'tota
  * Each line's totalMinor is what that refund gave it in minor units. Quantities and amounts count by magnitude.
  * With an unrounded basis and totalMinor on every earlier line, each share is capped at what the line has left
  * until any excess must spill across the selection. Missing amounts give no per-line guarantee.
+ * A line whose last units are refunded takes its whole remaining amount first, so no headroom is stranded.
  */
 export interface EarlierRefund { lines: ReadonlyArray<Pick<OrderRefundLine, 'orderLineId' | 'quantity'> & { totalMinor?: number }> }
 
@@ -93,6 +94,7 @@ export function priceRefund(
 ): PricedRefund {
   const available = refundableLines(lines, refunds);
   const seen = new Set<string>();
+  const emptying: string[] = [];
   const result: PricedRefund = { lines: [], priced: [], clamped: [], netMinor: 0, taxMinor: 0, totalMinor: 0 };
   for (const { orderLineId, quantity: requestedQuantity, restock } of request) {
     if (!Number.isSafeInteger(requestedQuantity) || requestedQuantity < 0 || seen.has(orderLineId)) {
@@ -111,6 +113,7 @@ export function priceRefund(
     const totalMinor = netMinor + taxMinor;
     result.lines.push({ orderLineId, quantity, restock });
     result.priced.push({ orderLineId, quantity, netMinor, taxMinor, totalMinor });
+    if (quantity === available[index].refundableQuantity) emptying.push(orderLineId);
     result.netMinor += netMinor;
     result.taxMinor += taxMinor;
     result.totalMinor += totalMinor;
@@ -207,6 +210,19 @@ export function priceRefund(
     refund = difference < minimum ? minimum : difference > remaining ? remaining : difference;
   }
 
+  if (complete && emptying.length) {
+    const amounts = new Map<string, bigint>();
+    let floorSum = 0n;
+    for (const orderLineId of emptying) {
+      const cap = caps.get(orderLineId)!;
+      amounts.set(orderLineId, cap);
+      floorSum += cap;
+    }
+    if (refund >= floorSum) {
+      const open = result.priced.filter(({ orderLineId }) => !amounts.has(orderLineId));
+      return splitRefund(result, weights, refund - floorSum, caps, open, amounts);
+    }
+  }
   return splitRefund(result, weights, refund, complete ? caps : undefined);
 }
 
@@ -224,7 +240,7 @@ function splitRefund(result: PricedRefund, weights: Map<string, bigint>, refund:
   });
   // Stable sort preserves request order for equal remainders without reordering priced.
   shares.sort((a, b) => a.remainder > b.remainder ? -1 : a.remainder < b.remainder ? 1 : 0);
-  let over = 0n;
+  let over = open.length ? 0n : leftover;
   for (const { line: { orderLineId }, share } of shares) {
     const total = (amounts.get(orderLineId) ?? 0n) + share + (leftover > 0n ? 1n : 0n);
     if (leftover > 0n) leftover--;
