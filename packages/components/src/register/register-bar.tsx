@@ -45,7 +45,7 @@ export interface RegisterBarProps {
 // the foreground, so the state never reads by colour alone. MIT, WCPOS.
 function PillDot({ label, testID }: { label: string; testID?: string }) {
   return (
-    <View testID={testID} className="shrink flex-row items-center gap-1.5">
+    <View testID={testID} className="shrink-0 flex-row items-center gap-1.5">
       <View aria-hidden className="size-2 shrink-0 rounded-full bg-warning" />
       <Text className="shrink text-sm text-foreground" numberOfLines={1}>{label}</Text>
     </View>
@@ -109,20 +109,20 @@ export function RegisterBar({
           <MinTargetBand square />
         </IconButton>
       )}
-      <View className="min-w-0 flex-1 shrink">
+      <View className="min-w-0 flex-1 shrink flex-row items-center gap-2">
         {place ? (
-          <Text testID="register-bar-name" className={storeName ? 'font-semibold' : undefined} numberOfLines={1}>
+          <Text testID="register-bar-name" className={cn('shrink', storeName && 'font-semibold')} numberOfLines={1}>
             {place}
           </Text>
         ) : null}
+        {pillText && (onPressPill ? (
+          <Pressable testID="register-bar-pill" className="shrink-0" accessibilityRole="button" accessibilityLabel={pillText} onPress={onPressPill}>
+            <PillDot label={pillText} />
+          </Pressable>
+        ) : (
+          <PillDot testID="register-bar-pill" label={pillText} />
+        ))}
       </View>
-      {pillText && (onPressPill ? (
-        <Pressable testID="register-bar-pill" accessibilityRole="button" accessibilityLabel={pillText} onPress={onPressPill}>
-          <PillDot label={pillText} />
-        </Pressable>
-      ) : (
-        <PillDot testID="register-bar-pill" label={pillText} />
-      ))}
       {syncStatus}
       {(session || lastClosure) && (
         <Button
@@ -143,7 +143,7 @@ export function RegisterBar({
           disabled={!cashier.onPress}
           onPress={cashier.onPress}
         >
-          <Avatar size="sm" fallback={avatarInitials(cashier.name)} />
+          <Avatar size="sm" tone="primary" fallback={avatarInitials(cashier.name)} />
         </Pressable>
       )}
     </HStack>
