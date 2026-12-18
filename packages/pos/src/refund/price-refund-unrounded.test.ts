@@ -247,9 +247,31 @@ describe('with the unrounded basis', () => {
   });
 
   it('splits the final balance equally when all selected weights are zero', () => {
+    const c0 = { id: 'c', quantity: 2, totalMinor: 2, taxMinor: 0 };
+    const d0 = { ...c0, id: 'd' };
     const lines = [{ orderLineId: 'c', grossMajor: '0' }, { orderLineId: 'd', grossMajor: '0' }];
-    const result = priceRefund([c, d], [{ lines: tie }], tie, { currency: 'EUR', lines, refundedMinor: 99 });
-    expect(result.priced.map((line) => line.totalMinor)).toStrictEqual([51, 50]);
+    const result = priceRefund([c0, d0], [{ lines: tie }], tie, { currency: 'EUR', lines, refundedMinor: 1 });
+    expect(result.priced.map((line) => line.totalMinor)).toStrictEqual([2, 1]);
+  });
+
+  it('rejects an implausible gross', () => {
+    const j = { id: 'j', quantity: 7, totalMinor: 693, taxMinor: 69 };
+    const request = [{ orderLineId: 'j', quantity: 1, restock: true }];
+    const lines = [{ orderLineId: 'j', grossMajor: '762.3' }];
+    expect(() => priceRefund([j], [], request, { currency: 'EUR', lines })).toThrow(RangeError);
+    expect(priceRefund([j], [], request, { currency: 'JPY', lines }).totalMinor).toBe(108);
+    const oversized = { currency: 'EUR', lines: [{ orderLineId: 'a', grossMajor: '1178.1' }] };
+    expect(() => priceRefund([a], [], [oneA], oversized)).toThrow(RangeError);
+    expect(() => priceRefund([a], [], [], oversized)).toThrow(RangeError);
+  });
+
+  it('accepts a gross up to one minor unit per unit from the paid figure', () => {
+    for (const grossMajor of ['11.88', '11.68']) {
+      expect(() => priceRefund([a], [], [oneA], { currency: 'EUR', lines: [{ orderLineId: 'a', grossMajor }] })).not.toThrow();
+    }
+    for (const grossMajor of ['11.8801', '11.6799']) {
+      expect(() => priceRefund([a], [], [oneA], { currency: 'EUR', lines: [{ orderLineId: 'a', grossMajor }] })).toThrow(RangeError);
+    }
   });
 
   it('validates the basis even when no units remain', () => {

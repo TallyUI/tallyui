@@ -28,6 +28,7 @@ import { RefundForm } from '@tallyui/components';
 - The shipping field is shown only when `refundableShippingMinor` is greater than zero.
 - Shipping above `refundableShippingMinor` prevents confirmation.
 - The refund total is the amount returned by `priceRefund` plus shipping and the signed adjustment, plus the emptying refund's cash rounding, and, with `originalMethod.only`, its `remainderShareMinor`.
+- With `unroundedBasis`, `priceRefund` and `refundTaxOf` both get the basis. A basis `priceRefund` refuses (for example a gross more than one minor unit per unit away from the line's paid figure) shows "The store's refund figures for this order do not match its totals." and the form cannot be confirmed.
 - Confirmation requires a positive total no greater than `orderTotalMinor - refundedMinor`.
 - The refund that empties every line and the shipping, with no adjustment, cash rounding or remainder share, is capped at `orderTotalMinor - refundedMinor` when its rounded line figures exceed that by at most one minor unit per line. Line figures rounded to the currency can add up to more than the order total the store holds; a larger excess is still refused.
 - The refund that takes every line's whole remaining quantity adds `cashRoundingMinor` to the total. With `refundVersion` 1 (the default) it is also folded into `adjustmentMinor`; with `refundVersion` 2 it is handed back as the value's own `cashRoundingMinor`, and `adjustmentMinor` is goodwill only.
@@ -54,6 +55,7 @@ import { RefundForm } from '@tallyui/components';
 | `refundableShippingMinor` | `number` | `0` | Shipping still refundable including tax, in minor units |
 | `shippingLines` | `ReadonlyArray<Pick<StoreOrderCharge, 'totalMinor' \| 'taxMinor' \| 'taxLines'>>` | --- | The order's shipping lines; with them a shipping refund records its tax by rate; without them a shipping refund records no tax |
 | `orderTaxLines` | `ReadonlyArray<{ code?: string; ratePpm: number }>` | --- | The order's own per-rate rows; a single-rate order gives a line with no rows that rate |
+| `unroundedBasis` | `UnroundedRefundBasis` | --- | The store's unrounded line values; lines are priced under the floor of their unrounded value and the last refund takes what is left of what was paid; a basis `priceRefund` refuses shows a message and disables confirmation |
 | `cashRoundingMinor` | `number` | `0` | Signed cash rounding on the order; the emptying refund returns it through `adjustmentMinor` in v1 or as `cashRoundingMinor` in v2 |
 | `remainderShareMinor` | `number` | `0` | With `originalMethod.only`, the emptying refund's remainder share, signed: added to the shown and sent `totalMinor` only, never to `adjustmentMinor` or `cashRoundingMinor`; ignored otherwise; in own-payment-only mode a value that is not a safe integer refuses the form; when it applies, `extra.tax` is absent |
 | `cashIncrementMinor` | `number` | --- | Cash method's rounding increment in minor units; cash refunds off the increment show a notice |

@@ -1,7 +1,7 @@
 import { useRef, useState, type JSX } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { roundRatio, useFormatMoney, useMoneyFormat, useOptionalConnector, type MoneyFormat, type OrderRefundPayload, type StoreOrderCharge, type StoreOrderLine } from '@tallyui/core';
-import { priceRefund, refundableLines, refundTaxOf, type EarlierRefund, type PosRefundTax, type RefundableOrderLine } from '@tallyui/pos';
+import { priceRefund, refundableLines, refundTaxOf, type EarlierRefund, type PosRefundTax, type RefundableOrderLine, type UnroundedRefundBasis } from '@tallyui/pos';
 import { useT } from '../i18n';
 import { QuantityStepper } from '../input/quantity-stepper';
 import { errorText } from '../lib/error-text';
@@ -36,6 +36,13 @@ export interface RefundFormProps {
   shippingLines?: ReadonlyArray<Pick<StoreOrderCharge, 'totalMinor' | 'taxMinor' | 'taxLines'>>;
   /** The order's own per-rate rows (StoreOrder.taxLines); a single-rate order gives a line with no rows that rate (ADR-097). */
   orderTaxLines?: ReadonlyArray<{ code?: string; ratePpm: number }>;
+  /**
+   * The store's unrounded line values (UnroundedRefundBasis, #2495): with it the lines are priced under the floor of their unrounded value
+   * and the refund that returns the last unit takes what is left of what was paid; refundTaxOf gets the same basis. A basis priceRefund
+   * refuses (an id not on the order, a malformed figure, a gross more than one minor unit per unit from the line's paid figure) refuses the form.
+   * Omit it and the form prices as before.
+   */
+  unroundedBasis?: UnroundedRefundBasis;
   /** The order's cash rounding, signed (ADR-094): the sum of its entries, or a WooCommerce order's Rounding fee. The emptying refund returns it through adjustmentMinor in v1 or cashRoundingMinor in v2; default 0. */
   cashRoundingMinor?: number;
   /**
@@ -80,7 +87,7 @@ function parseAmount(text: string, currency: string, signed = false, format?: Mo
 /** Ports WCPOS v2 form.tsx, monorepo main 5ac185b0e; the till never prices lines itself (priceRefund). */
 export function RefundForm({
   lines, refunds, currency, orderReference, orderTotalMinor, refundedMinor = 0,
-  refundableShippingMinor = 0, shippingLines, orderTaxLines, cashRoundingMinor = 0, remainderShareMinor = 0, cashIncrementMinor, originalMethod, defaultRestock = true, online = true,
+  refundableShippingMinor = 0, shippingLines, orderTaxLines, unroundedBasis, cashRoundingMinor = 0, remainderShareMinor = 0, cashIncrementMinor, originalMethod, defaultRestock = true, online = true,
   refundVersion = 1,
   error, onConfirm, onCancel,
 }: RefundFormProps): JSX.Element {
@@ -111,7 +118,19 @@ export function RefundForm({
     return (line.soldTotalMinor === undefined || line.soldTaxMinor === undefined)
       && (quantity < line.quantity || available[index].refundedQuantity > 0);
   });
-  const priced = priceRefund(lines, refunds, request);
+  let basisRefused = false;
+  let priced: ReturnType<typeof priceRefund>;
+  if (unroundedBasis === undefined) {
+    priced = priceRefund(lines, refunds, request);
+  } else {
+    try {
+      priced = priceRefund(lines, refunds, request, unroundedBasis);
+    } catch (error) {
+      if (!(error instanceof RangeError)) throw error;
+      basisRefused = true;
+      priced = priceRefund(lines, refunds, request);
+    }
+  }
   const emptiesLines = priced.lines.length > 0 && available.every(({ orderLineId, refundableQuantity }) => (request.find((line) => line.orderLineId === orderLineId)?.quantity ?? 0) === refundableQuantity);
   const ownPaymentOnly = originalMethod?.only === true;
   const roundingShareMinor = emptiesLines && !ownPaymentOnly ? cashRoundingMinor : 0;
@@ -128,7 +147,8 @@ export function RefundForm({
     ? remaining : uncappedTotalMinor;
   const destination = ownPaymentOnly ? 'original_method' : originalMethod?.available ? (picked ?? 'original_method') : 'cash';
   const cashStep = destination === 'cash' && Number.isInteger(cashIncrementMinor) && cashIncrementMinor! > 1 && typeof totalMinor === 'number' && totalMinor > 0 && totalMinor % cashIncrementMinor! !== 0;
-  const invalid = ownPaymentOnly && cashRoundingMinor !== 0 ? t('refund_form.invalid_cash_rounding')
+  const invalid = basisRefused ? t('refund_form.invalid_basis')
+    : ownPaymentOnly && cashRoundingMinor !== 0 ? t('refund_form.invalid_cash_rounding')
     : ownPaymentOnly && !Number.isSafeInteger(remainderShareMinor) ? t('refund_form.invalid_remainder')
     : typeof shippingMinor === 'string' ? saleErrorText(t, shippingMinor)
     : typeof adjustmentMinor === 'string' ? saleErrorText(t, adjustmentMinor)
@@ -158,6 +178,7 @@ export function RefundForm({
     // #2029: the remainder share's split by rate is the platform's, so its refund carries no tax record and the Z flags that tax partial.
     try { const tax = remainderMinor !== 0 ? undefined : refundTaxOf({
       lines, refunds, request,
+      ...(unroundedBasis ? { unrounded: unroundedBasis } : {}),
       ...(orderTaxLines ? { orderTaxLines } : {}),
       ...((shippingMinor as number) > 0
         ? { shipping: { lines: shippingLines, refundableMinor: refundableShippingMinor, amountMinor: shippingMinor as number } } : {}),
